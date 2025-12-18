@@ -1,0 +1,488 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trade Plan #{{ plan.id }} - {{ plan.side }}@{{ plan.strike }}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; }
+    </style>
+</head>
+<body class="text-gray-100">
+    <!-- Header -->
+    <header class="bg-gray-900/80 backdrop-blur-sm border-b border-gray-700 sticky top-0 z-50">
+        <div class="max-w-4xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <a href="{% url 'trade_plans:dashboard' %}" class="text-gray-400 hover:text-white">
+                        ← Back
+                    </a>
+                    <h1 class="text-xl font-bold text-white">Trade Plan #{{ plan.id }}</h1>
+                </div>
+                <span class="px-3 py-1 rounded-full text-sm
+                    {% if plan.status == 'CLOSED' %}bg-gray-500/20 text-gray-400
+                    {% elif plan.status == 'PENDING' or plan.status == 'READY' %}bg-blue-500/20 text-blue-400
+                    {% elif plan.status == 'EXECUTED' %}bg-yellow-500/20 text-yellow-400
+                    {% else %}bg-gray-500/20 text-gray-400{% endif %}">
+                    {{ plan.status }}
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto px-4 py-6">
+        <!-- Plan Header Card -->
+        <div class="bg-gradient-to-br {% if plan.side == 'CE' %}from-green-900/30 to-green-800/10{% else %}from-red-900/30 to-red-800/10{% endif %} rounded-2xl p-6 border {% if plan.side == 'CE' %}border-green-700{% else %}border-red-700{% endif %} mb-6">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center space-x-4">
+                    <span class="text-4xl">{{ plan.signal_emoji }}</span>
+                    <div>
+                        <h2 class="text-3xl font-bold text-white">
+                            {{ plan.side }} @ {{ plan.strike }}
+                        </h2>
+                        <div class="text-gray-400">
+                            {{ plan.instrument }} | Expiry: {{ plan.expiry_date|date:"d M Y" }} ({{ plan.days_to_expiry }} days)
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="text-right">
+                    <span class="inline-block px-4 py-2 rounded-full text-lg font-bold
+                        {% if plan.confidence_bucket == 'HIGH' %}bg-green-500/20 text-green-400 border border-green-500
+                        {% elif plan.confidence_bucket == 'MEDIUM' %}bg-yellow-500/20 text-yellow-400 border border-yellow-500
+                        {% else %}bg-red-500/20 text-red-400 border border-red-500{% endif %}">
+                        {{ plan.confidence_score }}% {{ plan.confidence_bucket }}
+                    </span>
+                    {% if plan.result %}
+                    <div class="mt-2">
+                        <span class="px-3 py-1 rounded text-sm
+                            {% if plan.result == 'WIN' %}bg-green-500/20 text-green-400
+                            {% elif plan.result == 'LOSS' %}bg-red-500/20 text-red-400
+                            {% else %}bg-gray-500/20 text-gray-400{% endif %}">
+                            {{ plan.result }}
+                            {% if plan.final_pnl_pct %}({{ plan.final_pnl_pct|floatformat:1 }}%){% endif %}
+                        </span>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <div class="text-sm text-gray-400">
+                Created: {{ plan.created_at|date:"d M Y H:i" }}
+            </div>
+        </div>
+
+        <!-- Trade Details Grid -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Spot Price</div>
+                <div class="text-xl font-bold text-white">{{ plan.spot_price|floatformat:2 }}</div>
+            </div>
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Entry Est.</div>
+                <div class="text-xl font-bold text-white">{{ plan.entry_price_est }}</div>
+            </div>
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Stop Loss</div>
+                <div class="text-xl font-bold text-red-400">{{ plan.stop_loss_price }}</div>
+                <div class="text-sm text-gray-500">({{ plan.stop_loss_pct }}%)</div>
+            </div>
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Target</div>
+                <div class="text-xl font-bold text-green-400">{{ plan.target_price }}</div>
+                <div class="text-sm text-gray-500">({{ plan.target_pct }}%)</div>
+            </div>
+        </div>
+
+        <!-- Wait Time & Entry Window -->
+        {% if plan.status == 'PENDING' or plan.status == 'READY' %}
+        <div class="bg-blue-900/30 rounded-xl p-6 border-2 border-blue-500/50 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4 flex items-center space-x-2">
+                <span>⏰</span>
+                <span>Entry Timing</span>
+            </h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="bg-gray-800/50 rounded-lg p-4">
+                    <div class="text-sm text-gray-400 mb-2">Wait Time Estimate</div>
+                    <div class="text-2xl font-bold text-blue-400">{{ plan.wait_time_est_text }}</div>
+                    <div class="text-xs text-gray-500 mt-1">Before entry conditions are met</div>
+                </div>
+                <div class="bg-gray-800/50 rounded-lg p-4">
+                    <div class="text-sm text-gray-400 mb-2">Entry Window</div>
+                    <div class="text-lg font-semibold text-white">
+                        {{ plan.entry_window_from|date:"H:i" }} - {{ plan.entry_window_to|date:"H:i" }}
+                    </div>
+                    <div class="text-xs text-gray-500 mt-1">
+                        {% if plan.is_entry_window_active %}
+                        <span class="text-green-400">✓ Window is ACTIVE</span>
+                        {% else %}
+                        <span class="text-gray-400">Window not active yet</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Multi-Tier Targets (Visual) -->
+        <div class="bg-gradient-to-br from-green-900/20 to-blue-900/20 rounded-xl p-6 border border-green-700/30 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4 flex items-center space-x-2">
+                <span>🎯</span>
+                <span>Target Levels</span>
+            </h3>
+            
+            <div class="space-y-4">
+                <!-- Entry Price Reference -->
+                <div class="flex items-center justify-between p-3 bg-gray-800/50 rounded-lg border border-gray-600">
+                    <div>
+                        <div class="text-sm text-gray-400">Entry Price</div>
+                        <div class="text-xl font-bold text-white">₹{{ plan.entry_price_est }}</div>
+                    </div>
+                    <div class="text-sm text-gray-400">Start Here</div>
+                </div>
+
+                <!-- Target 1 (30%) -->
+                <div class="flex items-center justify-between p-4 bg-green-900/30 rounded-lg border-2 border-green-500/50">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 rounded-full bg-green-500 flex items-center justify-center text-white font-bold text-lg">
+                            T1
+                        </div>
+                        <div>
+                            <div class="text-sm text-green-300">Target 1 - Book 30% Profit</div>
+                            <div class="text-2xl font-bold text-green-400">
+                                ₹{{ target_1_price }}
+                            </div>
+                            <div class="text-xs text-gray-400 mt-1">+30% from entry</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-gray-400">Profit</div>
+                        <div class="text-lg font-bold text-green-400">+₹{{ target_1_profit|floatformat:0 }}</div>
+                    </div>
+                </div>
+
+                <!-- Target 2 (50%) -->
+                <div class="flex items-center justify-between p-4 bg-green-900/40 rounded-lg border-2 border-green-400/50">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 rounded-full bg-green-400 flex items-center justify-center text-white font-bold text-lg">
+                            T2
+                        </div>
+                        <div>
+                            <div class="text-sm text-green-300">Target 2 - Book 50% Profit</div>
+                            <div class="text-2xl font-bold text-green-300">
+                                ₹{{ target_2_price }}
+                            </div>
+                            <div class="text-xs text-gray-400 mt-1">+50% from entry</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-gray-400">Profit</div>
+                        <div class="text-lg font-bold text-green-300">+₹{{ target_2_profit|floatformat:0 }}</div>
+                    </div>
+                </div>
+
+                <!-- Target 3 (100% - Final Target) -->
+                <div class="flex items-center justify-between p-4 bg-green-900/50 rounded-lg border-2 border-green-300/50">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 rounded-full bg-green-300 flex items-center justify-center text-gray-900 font-bold text-lg">
+                            T3
+                        </div>
+                        <div>
+                            <div class="text-sm text-green-200">Target 3 - Final Target (100%)</div>
+                            <div class="text-2xl font-bold text-green-200">
+                                ₹{{ target_3_price }}
+                            </div>
+                            <div class="text-xs text-gray-400 mt-1">+{{ plan.target_pct }}% from entry</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-gray-400">Max Profit</div>
+                        <div class="text-lg font-bold text-green-200">+₹{{ target_3_profit|floatformat:0 }}</div>
+                    </div>
+                </div>
+
+                <!-- Stop Loss -->
+                <div class="flex items-center justify-between p-4 bg-red-900/30 rounded-lg border-2 border-red-500/50">
+                    <div class="flex items-center space-x-4">
+                        <div class="w-12 h-12 rounded-full bg-red-500 flex items-center justify-center text-white font-bold text-lg">
+                            SL
+                        </div>
+                        <div>
+                            <div class="text-sm text-red-300">Stop Loss - Exit if hits</div>
+                            <div class="text-2xl font-bold text-red-400">
+                                ₹{{ plan.stop_loss_price }}
+                            </div>
+                            <div class="text-xs text-gray-400 mt-1">-{{ plan.stop_loss_pct }}% from entry</div>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-sm text-gray-400">Max Loss</div>
+                        <div class="text-lg font-bold text-red-400">-₹{{ sl_loss|floatformat:0 }}</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trading Strategy Note -->
+            <div class="mt-6 p-4 bg-blue-900/20 rounded-lg border border-blue-500/30">
+                <div class="text-sm text-blue-300 font-semibold mb-2">💡 Suggested Strategy:</div>
+                <ul class="text-sm text-gray-300 space-y-1">
+                    <li>• Book 30-40% at Target 1 (secure some profit)</li>
+                    <li>• Book another 30-40% at Target 2 (lock in gains)</li>
+                    <li>• Let remaining 20-30% run to Target 3 or trail SL</li>
+                    <li>• Always exit if Stop Loss is hit</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Position Sizing -->
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Multi-Tier Targets</h3>
+            <div class="grid grid-cols-3 gap-4 mb-4">
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-green-300">{{ plan.target_1_pct }}%</div>
+                    <div class="text-sm text-gray-400">Target 1</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-green-400">{{ plan.target_2_pct }}%</div>
+                    <div class="text-sm text-gray-400">Target 2</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-green-500">{{ plan.target_3_pct }}%</div>
+                    <div class="text-sm text-gray-400">Target 3</div>
+                </div>
+            </div>
+            <div class="border-t border-gray-700 pt-4 flex justify-between">
+                <div>
+                    <span class="text-gray-400">Suggested Lots:</span>
+                    <span class="text-white font-bold ml-2">{{ plan.suggested_lots }}</span>
+                </div>
+                <div>
+                    <span class="text-gray-400">Lot Size:</span>
+                    <span class="text-white ml-2">{{ plan.lot_size }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reason -->
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-3">Why This Trade?</h3>
+            <p class="text-gray-300">{{ plan.reason_text }}</p>
+            
+            {% if plan.result_reason %}
+            <div class="mt-4 pt-4 border-t border-gray-700">
+                <h4 class="text-sm font-medium text-gray-400 mb-2">Result Reason</h4>
+                <p class="text-gray-300">{{ plan.result_reason }}</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Backtest Info -->
+        {% if backtest_stats %}
+        <div class="bg-blue-900/30 rounded-xl p-6 border border-blue-700 mb-6">
+            <h3 class="text-lg font-semibold text-blue-300 mb-4">Historical Backtest</h3>
+            <div class="grid grid-cols-3 gap-4 mb-4">
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-blue-300">{{ backtest_stats.success_rate }}%</div>
+                    <div class="text-sm text-gray-400">Success Rate</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-blue-300">{{ backtest_stats.total_matches }}</div>
+                    <div class="text-sm text-gray-400">Similar Patterns</div>
+                </div>
+                <div class="text-center">
+                    <div class="text-2xl font-bold text-blue-300">{{ backtest_stats.avg_pnl_pct|floatformat:1 }}%</div>
+                    <div class="text-sm text-gray-400">Avg P&L</div>
+                </div>
+            </div>
+            
+            {% if backtest_matches %}
+            <div class="border-t border-blue-700 pt-4 mt-4">
+                <h4 class="text-sm font-medium text-blue-400 mb-3">Top Historical Matches</h4>
+                <div class="space-y-2">
+                    {% for match in backtest_matches %}
+                    <div class="flex justify-between text-sm bg-blue-900/30 rounded p-2">
+                        <span class="text-gray-300">{{ match.date }}</span>
+                        <span class="{% if match.success %}text-green-400{% else %}text-red-400{% endif %}">
+                            {{ match.pnl_pct }}% {% if match.success %}✓{% else %}✗{% endif %}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        <!-- Market Context -->
+        {% if market_context %}
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Market Context at Creation</h3>
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div>
+                    <span class="text-gray-400 text-sm">Trend</span>
+                    <div class="text-white font-medium">{{ market_context.trend|default:"-" }}</div>
+                </div>
+                <div>
+                    <span class="text-gray-400 text-sm">Breakout</span>
+                    <div class="text-white font-medium">{{ market_context.breakout|default:"-" }}</div>
+                </div>
+                <div>
+                    <span class="text-gray-400 text-sm">VIX</span>
+                    <div class="text-white font-medium">{{ market_context.vix|default:"-" }}</div>
+                </div>
+                <div>
+                    <span class="text-gray-400 text-sm">PCR</span>
+                    <div class="text-white font-medium">{{ market_context.pcr|default:"-" }}</div>
+                </div>
+                <div>
+                    <span class="text-gray-400 text-sm">Safety Score</span>
+                    <div class="text-white font-medium">{{ market_context.safety_score|default:"-" }}</div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Executions -->
+        {% if executions %}
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Trade Executions</h3>
+            <div class="space-y-4">
+                {% for exec in executions %}
+                <div class="bg-gray-900/50 rounded-lg p-4">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-2">
+                        <div>
+                            <span class="text-gray-400 text-sm">Entry Time</span>
+                            <div class="text-white">{{ exec.actual_entry_time|date:"d M H:i" }}</div>
+                        </div>
+                        <div>
+                            <span class="text-gray-400 text-sm">Entry Price</span>
+                            <div class="text-white font-medium">{{ exec.actual_entry_price }}</div>
+                        </div>
+                        <div>
+                            <span class="text-gray-400 text-sm">Quantity</span>
+                            <div class="text-white">{{ exec.quantity }} lots</div>
+                        </div>
+                        {% if exec.exit_price %}
+                        <div>
+                            <span class="text-gray-400 text-sm">Exit Price</span>
+                            <div class="text-white font-medium">{{ exec.exit_price }}</div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    
+                    {% if exec.pnl %}
+                    <div class="border-t border-gray-700 pt-2 mt-2 flex justify-between">
+                        <div>
+                            <span class="text-gray-400 text-sm">P&L:</span>
+                            <span class="{% if exec.pnl >= 0 %}text-green-400{% else %}text-red-400{% endif %} font-bold ml-2">
+                                {% if exec.pnl >= 0 %}+{% endif %}₹{{ exec.pnl|floatformat:0|intcomma }}
+                            </span>
+                        </div>
+                        <div>
+                            <span class="{% if exec.pnl_pct >= 0 %}text-green-400{% else %}text-red-400{% endif %} font-medium">
+                                {% if exec.pnl_pct >= 0 %}+{% endif %}{{ exec.pnl_pct|floatformat:1 }}%
+                            </span>
+                        </div>
+                    </div>
+                    {% endif %}
+                    
+                    {% if exec.sl_hit or exec.target_hit %}
+                    <div class="mt-2">
+                        {% if exec.sl_hit %}
+                        <span class="text-red-400 text-sm">Stop Loss Hit</span>
+                        {% elif exec.target_hit %}
+                        <span class="text-green-400 text-sm">Target {{ exec.target_level }} Hit</span>
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Action Buttons -->
+        {% if plan.status == 'PENDING' or plan.status == 'READY' %}
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Actions</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Execute Form -->
+                <form method="post" class="space-y-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="execute">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Entry Price (optional)</label>
+                        <input type="number" step="0.01" name="entry_price" value="{{ plan.entry_price_est }}"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Quantity (lots)</label>
+                        <input type="number" name="quantity" value="{{ plan.suggested_lots }}" min="1"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <button type="submit" 
+                            class="w-full {% if plan.side == 'CE' %}bg-green-600 hover:bg-green-500{% else %}bg-red-600 hover:bg-red-500{% endif %} text-white py-3 rounded-lg font-semibold transition">
+                        Execute Trade
+                    </button>
+                </form>
+                
+                <!-- Dismiss Form -->
+                <form method="post" class="space-y-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="dismiss">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Reason (optional)</label>
+                        <textarea name="reason" rows="3"
+                                  class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white"
+                                  placeholder="Why are you dismissing this plan?"></textarea>
+                    </div>
+                    <button type="submit" 
+                            class="w-full bg-gray-600 hover:bg-gray-500 text-white py-3 rounded-lg font-semibold transition">
+                        Dismiss Plan
+                    </button>
+                </form>
+            </div>
+        </div>
+        {% elif plan.status == 'EXECUTED' %}
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700 mb-6">
+            <h3 class="text-lg font-semibold text-white mb-4">Close Trade</h3>
+            <form method="post" class="max-w-sm">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="close">
+                <div class="mb-4">
+                    <label class="text-sm text-gray-400 block mb-1">Exit Price</label>
+                    <input type="number" step="0.01" name="exit_price" required
+                           class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white"
+                           placeholder="Enter exit price">
+                </div>
+                <button type="submit" 
+                        class="w-full bg-blue-600 hover:bg-blue-500 text-white py-3 rounded-lg font-semibold transition">
+                    Close Trade
+                </button>
+            </form>
+        </div>
+        {% endif %}
+
+        <!-- Notes -->
+        {% if plan.notes %}
+        <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+            <h3 class="text-lg font-semibold text-white mb-3">Notes</h3>
+            <p class="text-gray-300">{{ plan.notes }}</p>
+        </div>
+        {% endif %}
+    </main>
+
+    <!-- Messages -->
+    {% if messages %}
+    <div class="fixed bottom-4 right-4 space-y-2 z-50">
+        {% for message in messages %}
+        <div class="bg-{% if message.tags == 'success' %}green{% elif message.tags == 'error' %}red{% else %}blue{% endif %}-600 text-white px-4 py-3 rounded-lg shadow-lg">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</body>
+</html>

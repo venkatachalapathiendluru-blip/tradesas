@@ -43,7 +43,6 @@ from .models import (
     SniperLevel,
     SniperTrade
 )
-from .analysis import analyze_fii_dii, advanced_market_trap_analysis
 
 # ==========================================================
 # Globals
@@ -241,7 +240,7 @@ def generate_detailed_summary_json(record):
 
     lines = [
         f"📊 Market Recap {record.date.strftime('%d-%b-%Y')}",
-        f"- Nifty opened {record.open}, High {record.high}, Low {record.nifty_low}, Close {record.close}",
+        f"- Nifty opened {record.open}, High {record.high}, Low {record.low}, Close {record.close}",
     ]
     if prev and float(prev.fii_net) < -500:
         lines.append("📉 Yesterday’s heavy FII selling hurt sentiment.")
@@ -334,7 +333,6 @@ def summary_api(request):
 
     data = generate_detailed_summary_json(record)
     return JsonResponse(data)
-
 
 def yahoo_quote(symbol, label):
     try:
@@ -1038,51 +1036,113 @@ def fetch_index_history(
     except Exception as e:
         logger.exception("Error fetching history: %s", e)
         return []
+    
+from concurrent.futures import ThreadPoolExecutor  # for parallel speed-up
+from datetime import datetime, date, time
+import pytz
+
+
 def run_update(auto=False, index="NIFTY"):
+     # ✅ Step 1: Delete last record for this index
+    last_record = (
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .first()
+    )
+    if last_record:
+        print(f"🗑️ Deleting last record for {index}: {last_record.date}")
+        last_record.delete()
     from datetime import datetime, date, time
     import pytz
 
     ist = pytz.timezone("Asia/Kolkata")
     now = datetime.now(ist).time()
 
+    # ⏸ Skip auto updates outside market hours
     if auto and not (time(9, 15) <= now <= time(15, 25)):
-        return "⏸ Outside market hours"
+        return f"⏸ {index}: Outside market hours"
 
-    days = 1 if auto else 30
+    days = 1 if auto else 50
     symbol = {
-    "NIFTY": "^NSEI",
-    "BANKNIFTY": "^NSEBANK",
-    "SENSEX": "^BSESN"
-}.get(index, "^NSEI")  # default to NIFTY
+        "NIFTY": "^NSEI",
+        "BANKNIFTY": "^NSEBANK",
+        "SENSEX": "^BSESN"
+    }.get(index, "^NSEI")
 
-    print('venkat')
+    print(f"🔄 Fetching {days} days data for {index}")
     records = fetch_index_history(symbol, days=days, include_hourly=True, include_30m=True)
     fii_dii_list = fetch_fii_dii()
     fii_dii_map = {datetime.strptime(r["date"], "%Y-%m-%d").date(): r for r in fii_dii_list}
 
+    existing_dates = set(
+        MarketRecord.objects.filter(index=index, interval="1d").values_list("date", flat=True)
+    )
+
+
+    new_records = []
+    skipped_count = 0
+
+    # ✅ Step 2: Only insert if date doesn't exist at all
     for r in records:
         date_val = r["date"]
+        if date_val in existing_dates:
+            skipped_count += 1
+            continue  # no create or update if date exists
+
         fii_info = fii_dii_map.get(date_val, {})
 
-        MarketRecord.objects.update_or_create(
-            index=index,
-            date=date_val,
-            hour=r["hour"],
-            interval=r["interval"],
-            defaults={
-                "open": r["open"], "high": r["high"], "low": r["low"], "close": r["close"],
-                "points": r["points"],
-                "fii_buy": fii_info.get("fii_buy", 0),
-                "fii_sell": fii_info.get("fii_sell", 0),
-                "fii_net": fii_info.get("fii_net", 0),
-                "dii_buy": fii_info.get("dii_buy", 0),
-                "dii_sell": fii_info.get("dii_sell", 0),
-                "dii_net": fii_info.get("dii_net", 0),
-                "pcr": 0,
-            },
+        new_records.append(
+            MarketRecord(
+                index=index,
+                date=date_val,
+                hour=r["hour"],
+                interval=r["interval"],
+                open=r["open"],
+                high=r["high"],
+                low=r["low"],
+                close=r["close"],
+                points=r["points"],
+                fii_buy=fii_info.get("fii_buy", 0),
+                fii_sell=fii_info.get("fii_sell", 0),
+                fii_net=fii_info.get("fii_net", 0),
+                dii_buy=fii_info.get("dii_buy", 0),
+                dii_sell=fii_info.get("dii_sell", 0),
+                dii_net=fii_info.get("dii_net", 0),
+                pcr=0,
+            )
         )
-    return f"✅ Update done for {index} ({'today only' if auto else '30 days'})"
+
+    # ✅ Step 3: Bulk insert for speed
+    created_count = 0
+    if new_records:
+        MarketRecord.objects.bulk_create(new_records, ignore_conflicts=True)
+        created_count = len(new_records)
+
+    msg = (
+        f"✅ {index} update complete — "
+        f"{created_count} new, {skipped_count} skipped (existing dates)"
+    )
+    print(msg)
+    return msg
+
+
+# ✅ NEW: Run all indices (parallel for speed)
+def run_all_updates(auto=False):
+    indices = ["NIFTY", "BANKNIFTY", "SENSEX"]
+    results = []
+
+    # Threaded execution: all 3 update simultaneously (⚠ safe for PostgreSQL/MySQL)
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        futures = [executor.submit(run_update, auto, idx) for idx in indices]
+        for future in futures:
+            results.append(future.result())
+
+    combined = "\n".join(results)
+    print(combined)
+    return combined
+
 def compute_and_store_sniper(record_date=None):
+    print('mmmmmmmmmmmmmmmmmmmmmmmm')
     from datetime import date
     today = record_date or date.today()
 
@@ -1355,6 +1415,7 @@ def detect_trap(snapshot_summary, previous_summary=None):
 
 def sniper_dashboard(request):
     from datetime import date, timedelta
+    # MarketSnapshot.objects.all().delete()
     snapshots = MarketSnapshot.objects.order_by("-timestamp")[:10]
     if "update_sniper" in request.POST:
         compute_and_store_sniper()
@@ -1545,33 +1606,56 @@ def latest_snapshot_time(request):
     if snap:
         return JsonResponse({"last_timestamp": int(snap.timestamp.timestamp())})
     return JsonResponse({"last_timestamp": 0})
+
 # marketdata/views.py
 from django.shortcuts import render, redirect
 from django.core.paginator import Paginator
 from django.core.cache import cache
 from datetime import date, timedelta
 from .models import MarketRecord
+from django.contrib import messages
+
+from django.shortcuts import render, redirect
+from django.contrib import messages
+from django.core.cache import cache
+from datetime import date, timedelta
+from django.core.paginator import Paginator
 
 def record_list(request, index):
-    # MarketRecord.objects.all().delete()
     filter_option = request.GET.get("filter", "all")
     trend_filter = filter_option if filter_option in ["bullish", "bearish", "neutral"] else "all"
     page_number = request.GET.get("page", 1)
 
-    # cache key with index
-    page_cache_key = f"record_list:{index}:{filter_option}:{trend_filter}:{page_number}"
-    cached_response = cache.get(page_cache_key)
-    if cached_response:
-        return cached_response
+    # NEW: Pattern filters
+    pattern_filter = request.GET.get('pattern', '')
+    scan_patterns = request.GET.get('scan_patterns', '')
 
-    # manual update
+    # Cache key with index and filter (including pattern filter)
+    page_cache_key = f"record_list:{index}:{filter_option}:{trend_filter}:{pattern_filter}:{page_number}"
+
+    # ✅ Skip cache for POST requests
+    if request.method == "GET":
+        cached_response = cache.get(page_cache_key)
+        if cached_response:
+            return cached_response
+
+    # ✅ Manual update — triggers ALL indices
     if request.method == "POST" and "update_data" in request.POST:
-        run_update(auto=False, index=index)
+        print("⚙️ Manual full market update triggered...")
+        run_all_updates(auto=False)
+        
+        # ✅ Add success message
+        messages.success(request, "✅ Market data updated successfully!")
+
+        # ✅ Clear cache (so new data is reflected)
+        cache.clear()
+
+        # Redirect to refresh page & show message
         return redirect(f"{index.lower()}_list")
 
-    # auto update
+    # ✅ Auto update (for background or scheduler)
     if request.GET.get("auto_update") == "1":
-        run_update(auto=True, index=index)
+        run_all_updates(auto=True)
 
     # === Base queryset ===
     qs = MarketRecord.objects.filter(interval="1d", index=index).order_by("-date")
@@ -1596,6 +1680,34 @@ def record_list(request, index):
     # --- Convert to list for decision filtering ---
     all_records = list(qs)
 
+    # NEW: Pattern Detection (if requested)
+    if scan_patterns == '1':
+        from .pattern_detector import PatternDetector
+        from .models import CandlestickPattern
+
+        # Get recent records for pattern detection (limit to 30 for performance)
+        recent_records = list(qs[:30])
+        if len(recent_records) >= 3:
+            detector = PatternDetector(recent_records)
+            patterns = detector.detect_all_patterns()
+
+            # Store detected patterns
+            for p in patterns:
+                CandlestickPattern.objects.get_or_create(
+                    record=p['record'],
+                    pattern_type=p['type'],
+                    timeframe=p['timeframe'],
+                    defaults={'confidence': p['confidence']}
+                )
+
+    # NEW: Pattern filtering
+    if pattern_filter:
+        from .models import CandlestickPattern
+        pattern_record_ids = CandlestickPattern.objects.filter(
+            pattern_type=pattern_filter
+        ).values_list('record_id', flat=True)
+        all_records = [r for r in all_records if r.id in pattern_record_ids]
+
     # === Trend filter ===
     if trend_filter == "bullish":
         all_records = [r for r in all_records if r.calculated_decision == "Bullish"]
@@ -1609,7 +1721,6 @@ def record_list(request, index):
     page_obj = paginator.get_page(page_number)
 
     # === Compute bias and percentages ===
-    # === Compute bias and percentages ===
     for rec in page_obj:
         fii = rec.fii_net or 0
         dii = rec.dii_net or 0
@@ -1619,6 +1730,11 @@ def record_list(request, index):
         rec.fii_percent = round((abs(fii) / total_abs) * 100, 1) if total_abs > 0 else 0
         rec.dii_percent = round((abs(dii) / total_abs) * 100, 1) if total_abs > 0 else 0
         rec.final_decision = rec.calculated_decision
+
+        # NEW: Attach pattern data to each record
+        from .models import CandlestickPattern
+        rec.detected_patterns = CandlestickPattern.objects.filter(record=rec)
+        rec.has_warning = rec.detected_patterns.filter(is_current=True).exists()
 
     # === Summary cache ===
     summary_cache_key = f"summary:{index}:{filter_option}:{trend_filter}"
@@ -1644,19 +1760,52 @@ def record_list(request, index):
 
     last = all_records[0] if all_records else None
 
+    # NEW: Pattern statistics
+    from .models import CandlestickPattern
+    pattern_stats = {
+        'total_patterns': CandlestickPattern.objects.filter(record__index=index).count(),
+        'bullish_patterns': CandlestickPattern.objects.filter(
+            record__index=index,
+            pattern_type__in=['Hammer', 'Morning Star', 'Bullish Engulfing', 'Three White Soldiers']
+        ).count(),
+        'bearish_patterns': CandlestickPattern.objects.filter(
+            record__index=index,
+            pattern_type__in=['Shooting Star', 'Evening Star', 'Bearish Engulfing', 'Three Black Crows']
+        ).count(),
+        'success_rate': 0
+    }
+
+    # Calculate success rate
+    total_with_outcome = CandlestickPattern.objects.filter(
+        record__index=index,
+        success__isnull=False
+    ).count()
+    if total_with_outcome > 0:
+        successful = CandlestickPattern.objects.filter(
+            record__index=index,
+            success=True
+        ).count()
+        pattern_stats['success_rate'] = round((successful / total_with_outcome) * 100, 1)
+
     context = {
-        "index": index,   # ✅ dynamic title/header
+        "index": index,
         "records": page_obj,
         "filter_option": filter_option,
         "trend_filter": trend_filter,
+        "pattern_filter": pattern_filter,
+        "pattern_stats": pattern_stats,
+        "available_patterns": CandlestickPattern.PATTERN_CHOICES,
         "last": last,
         **summary,
     }
 
     response = render(request, "marketdata/record_list.html", context)
-    cache.set(page_cache_key, response, 600)
-    return response
 
+    # ✅ Cache GET responses only
+    if request.method == "GET":
+        cache.set(page_cache_key, response, 600)
+
+    return response
 
 # === Wrappers for URL routing ===
 def nifty_list(request):
@@ -1972,145 +2121,355 @@ def live_nifty_data(request):
         "volume":int(latest["Volume"])
     })
 
-def fii_dii_list(request):
-    start_date = request.GET.get("start_date"); end_date = request.GET.get("end_date")
-    qs = FiiDiiRecord.objects.all().order_by("-date")
-    if start_date and end_date: qs = qs.filter(date__range=[start_date,end_date])
-    elif start_date: qs = qs.filter(date=start_date)
-    analysis_map = analyze_fii_dii(qs.order_by('date'), window=60)
-    total_records = qs.count(); matched_count = qs.filter(matched=True).count()
-    divergence_count = total_records - matched_count
-    paginator = Paginator(qs, 5); page_obj = paginator.get_page(request.GET.get("page"))
-    for rec in page_obj:
-        rec.analysis = analysis_map.get(str(rec.date), {"signal":"N/A","matched":None,"suggestion":{"strategy":"","notes":"","confidence":""},"fii_z":0,"dii_z":0,"total_z":0})
-    totals = {"total":0,"matched":0,"bullish":0,"bearish":0,"neutral":0}
-    for d,a in analysis_map.items():
-        totals["total"]+=1
-        if a["matched"] is True: totals["matched"]+=1
-        if a["signal"] in ("StrongBullish","Bullish"): totals["bullish"]+=1
-        elif a["signal"] in ("StrongBearish","Bearish"): totals["bearish"]+=1
-        else: totals["neutral"]+=1
-    accuracy_pct = (totals["matched"]/totals["total"]*100) if totals["total"] else 0
-    context = {"page_obj":page_obj,"start_date":start_date,"end_date":end_date,
-               "total_records":total_records,"matched_count":matched_count,
-               "divergence_count":divergence_count,"totals":totals,"accuracy_pct":round(accuracy_pct,2)}
-    return render(request,"marketdata/fii_dii_list.html",context)
 
-def fii_dii_update(request):
+# ==================== PATTERN DETECTION API ENDPOINTS ====================
+
+@csrf_exempt
+def scan_patterns_api(request):
+    """
+    API endpoint to trigger pattern detection on recent records
+    """
+    if request.method != 'POST':
+        return JsonResponse({"error": "POST method required"}, status=405)
+
+    index = request.POST.get('index', 'NIFTY')
+    days = int(request.POST.get('days', 30))
+
     try:
-        result = update_fii_dii_data()
-        messages.success(request, f"✅ Updated: {result['created']} new, {result['updated']} updated")
+        from .pattern_detector import PatternDetector
+        from .models import CandlestickPattern
+
+        # Fetch records
+        start_date = date.today() - timedelta(days=days)
+        records = MarketRecord.objects.filter(
+            index=index,
+            interval='1d',
+            date__gte=start_date
+        ).order_by('date')
+
+        if not records.exists():
+            return JsonResponse({"error": "No records found"}, status=404)
+
+        # Detect patterns
+        detector = PatternDetector(list(records))
+        patterns = detector.detect_all_patterns()
+
+        # Store patterns
+        new_count = 0
+        for p in patterns:
+            _, created = CandlestickPattern.objects.get_or_create(
+                record=p['record'],
+                pattern_type=p['type'],
+                timeframe=p['timeframe'],
+                defaults={'confidence': p['confidence']}
+            )
+            if created:
+                new_count += 1
+
+        return JsonResponse({
+            "success": True,
+            "new_patterns": new_count,
+            "total_scanned": len(records)
+        })
+
     except Exception as e:
-        messages.error(request, f"⚠️ Update failed: {e}")
-    return redirect("fii_dii_list")
+        logger.error(f"Pattern scan API error: {e}")
+        return JsonResponse({"error": str(e)}, status=500)
 
-def market_trap_dashboard(request):
-    start_date = request.GET.get("start_date"); end_date = request.GET.get("end_date")
-    page_number = request.GET.get("page", 1); action = request.GET.get("action")
-    if action == "update":
-        advanced_market_trap_analysis(start_date, end_date)
-        redirect_url = request.path
-        if start_date and end_date: redirect_url += f"?start_date={start_date}&end_date={end_date}"
-        return redirect(redirect_url)
-    traps_qs = MarketTrap.objects.all().order_by("-date")
-    if start_date and end_date: traps_qs = traps_qs.filter(date__range=[start_date,end_date])
-    elif start_date: traps_qs = traps_qs.filter(date=start_date)
-    if not traps_qs.exists():
-        advanced_market_trap_analysis(start_date, end_date)
-        traps_qs = MarketTrap.objects.all().order_by("-date")
-        if start_date and end_date: traps_qs = traps_qs.filter(date__range=[start_date,end_date])
-        elif start_date: traps_qs = traps_qs.filter(date=start_date)
-    paginator = Paginator(traps_qs, 20); page_obj = paginator.get_page(page_number)
-    trap_results = {str(trap.date):{"trap_detected":trap.trap_detected,"trap_type":trap.trap_type,"confidence":trap.confidence,"fii_dii_signal":trap.fii_dii_signal,"future_decision":trap.future_decision,"related_news":trap.related_news} for trap in page_obj.object_list}
-    chart_data = [{"date":date_str,"confidence":info["confidence"],"trap_detected":info["trap_detected"],"fii_dii_signal":info["fii_dii_signal"]} for date_str,info in trap_results.items()]
-    context = {"trap_results":trap_results,"chart_data":json.dumps(chart_data),
-               "start_date":start_date,"end_date":end_date,"page_obj":page_obj}
-    return render(request,"marketdata/dashboard.html",context)
 
-NSE_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-    "Accept": "application/json, text/plain, */*","Accept-Language": "en-US,en;q=0.9",
-    "Referer": "https://www.nseindia.com/option-chain","Origin": "https://www.nseindia.com",
-    "Connection": "keep-alive","DNT": "1","Upgrade-Insecure-Requests": "1"
-}
-
-def fetch_nifty50_option_chain(expiry=None):
-    url = "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY"
-    session = requests.Session()
-    retries = Retry(total=3, backoff_factor=1, status_forcelist=[429,500,502,503,504])
-    session.mount("https://", HTTPAdapter(max_retries=retries))
+def pattern_details_api(request, pattern_id):
+    """
+    Get detailed information about a specific pattern
+    """
     try:
-        session.get("https://www.nseindia.com/option-chain", headers=NSE_HEADERS, timeout=10)
-        data = session.get(url, headers=NSE_HEADERS, timeout=10).json()
+        from .models import CandlestickPattern
+
+        pattern = CandlestickPattern.objects.get(id=pattern_id)
+
+        return JsonResponse({
+            "id": pattern.id,
+            "pattern_type": pattern.pattern_type,
+            "emoji": pattern.pattern_emoji,
+            "timeframe": pattern.timeframe,
+            "detected_at": pattern.detected_at.strftime('%Y-%m-%d %H:%M'),
+            "confidence": pattern.confidence,
+            "success_rate_historical": pattern.success_rate_historical,
+            "reaction_direction": pattern.reaction_direction,
+            "reaction_magnitude": pattern.reaction_magnitude,
+            "max_gain": pattern.max_gain,
+            "max_loss": pattern.max_loss,
+            "is_current": pattern.is_current,
+            "trade_recommendation": pattern.trade_recommendation,
+            "record_data": {
+                "date": pattern.record.date.strftime('%Y-%m-%d'),
+                "index": pattern.record.index,
+                "close": float(pattern.record.close),
+                "decision": pattern.record.calculated_decision
+            }
+        })
+
+    except CandlestickPattern.DoesNotExist:
+        return JsonResponse({"error": "Pattern not found"}, status=404)
     except Exception as e:
-        logger.error(f"NSE fetch error: {e}"); return [], 0, []
-    all_expiries = data.get("records", {}).get("expiryDates", [])
-    if not expiry and all_expiries: expiry = all_expiries[0]
-    records = [r for r in data.get("records", {}).get("data", []) if r.get("expiryDate") == expiry]
-    underlying = data.get("records", {}).get("underlyingValue", 0)
-    option_data = []
-    for item in records:
-        ce, pe = item.get("CE"), item.get("PE")
-        if ce or pe:
-            option_data.append({
-                "strikePrice": item.get("strikePrice"),
-                "call_ltp": ce.get("lastPrice", 0) if ce else 0,
-                "call_oi": ce.get("openInterest", 0) if ce else 0,
-                "call_iv": ce.get("impliedVolatility", 0) if ce else 0,
-                "put_ltp": pe.get("lastPrice", 0) if pe else 0,
-                "put_oi": pe.get("openInterest", 0) if pe else 0,
-                "put_iv": pe.get("impliedVolatility", 0) if pe else 0,
+        logger.error(f"Pattern details API error: {e}")
+        return JsonResponse({"error": str(e)}, status=500)
+
+
+def pattern_search_api(request):
+    """
+    Live search API for patterns
+    """
+    try:
+        from .models import CandlestickPattern
+
+        search = request.GET.get('search', '')
+        pattern_type = request.GET.get('pattern', '')
+        index = request.GET.get('index', 'NIFTY')
+
+        qs = MarketRecord.objects.filter(interval='1d', index=index).order_by('-date')
+
+        # Pattern filter
+        if pattern_type:
+            pattern_ids = CandlestickPattern.objects.filter(
+                pattern_type=pattern_type
+            ).values_list('record_id', flat=True)
+            qs = qs.filter(id__in=pattern_ids)
+
+        # Search filter
+        if search:
+            qs = qs.filter(
+                Q(date__icontains=search) |
+                Q(decision__icontains=search)
+            )
+
+        # Limit results
+        records = list(qs[:50])
+
+        # Serialize
+        results = []
+        for rec in records:
+            patterns = CandlestickPattern.objects.filter(record=rec)
+            results.append({
+                "id": rec.id,
+                "date": rec.date.strftime('%Y-%m-%d'),
+                "open": float(rec.open),
+                "high": float(rec.high),
+                "low": float(rec.low),
+                "close": float(rec.close),
+                "points": float(rec.points),
+                "decision": rec.calculated_decision,
+                "has_warning": patterns.filter(is_current=True).exists(),
+                "patterns": [{
+                    "id": p.id,
+                    "pattern_type": p.pattern_type,
+                    "emoji": p.pattern_emoji,
+                    "badge_color": p.visual_badge,
+                    "is_current": p.is_current
+                } for p in patterns]
             })
-    return option_data, underlying, all_expiries
 
-def normalize(val, min_val, max_val): return 0.0 if max_val-min_val==0 else float((val-min_val)/(max_val-min_val)*100.0)
+        return JsonResponse({"records": results})
 
-def percentile(sorted_list, p):
-    if not sorted_list: return 0
-    k = (len(sorted_list)-1) * (p/100.0); f = math.floor(k); c = math.ceil(k)
-    if f==c: return sorted_list[int(k)]
-    return sorted_list[int(f)]*(c-k)+sorted_list[int(c)]*(k-f)
+    except Exception as e:
+        logger.error(f"Pattern search API error: {e}")
+        return JsonResponse({"error": str(e)}, status=500)
 
-def option_chain(request):
-    selected_expiry = request.GET.get("expiry")
-    option_data, underlying, all_expiries = fetch_nifty50_option_chain(selected_expiry)
-    if not option_data:
-        return render(request,"marketdata/option_chain.html",{"options":[],"error":"Failed to fetch NSE data.","expiries":all_expiries,"selected_expiry":selected_expiry})
-    call_oi_list=[r["call_oi"] for r in option_data]; put_oi_list=[r["put_oi"] for r in option_data]
-    call_iv_list=[r["call_iv"] for r in option_data]; put_iv_list=[r["put_iv"] for r in option_data]
-    max_call_oi,min_call_oi=max(call_oi_list),min(call_oi_list); max_put_oi,min_put_oi=max(put_oi_list),min(put_oi_list)
-    max_call_iv,min_call_iv=max(call_iv_list),min(call_iv_list); max_put_iv,min_put_iv=max(put_iv_list),min(put_iv_list)
-    for row in option_data:
-        row["call_oi_pct"]=normalize(row["call_oi"],min_call_oi,max_call_oi)
-        row["put_oi_pct"]=normalize(row["put_oi"],min_put_oi,max_put_oi)
-        row["call_iv_pct"]=normalize(row["call_iv"],min_call_iv,max_call_iv)
-        row["put_iv_pct"]=normalize(row["put_iv"],min_put_iv,max_put_iv)
-    atm_strike=min(option_data,key=lambda x: abs(x["strikePrice"]-underlying))["strikePrice"]
-    option_data=sorted(option_data,key=lambda x: abs(x["strikePrice"]-atm_strike))
-    atm_index=next((i for i,r in enumerate(option_data) if r["strikePrice"]==atm_strike),0)
-    start,max_index=max(atm_index-10,0),min(atm_index+11,len(option_data))
-    visible_rows=option_data[start:max_index]
-    call_iv_sorted=sorted([r["call_iv"] for r in visible_rows]); put_iv_sorted=sorted([r["put_iv"] for r in visible_rows])
-    iv_75_call=percentile(call_iv_sorted,75); iv_75_put=percentile(put_iv_sorted,75)
-    for row in visible_rows:
-        row["trap_type"]=None
-        if row["call_oi"]>1.5*(row["put_oi"]+1): row["trap_type"]="resistance_trap"
-        elif row["put_oi"]>1.5*(row["call_oi"]+1): row["trap_type"]="support_trap"
-        elif row["call_iv_pct"]>90 or row["put_iv_pct"]>90: row["trap_type"]="iv_spike"
-        balanced=0.8<=(row["call_oi"]/(row["put_oi"]+1))<=1.2
-        iv_ok=(row["call_iv"]<=iv_75_call*1.1) and (row["put_iv"]<=iv_75_put*1.1)
-        row["safe_trade"]=abs(row["strikePrice"]-atm_strike)<=200 and balanced and iv_ok
-        if row["call_iv"]>=iv_75_call*1.1 or row["put_iv"]>=iv_75_put*1.1:
-            row["suggestion"]="Avoid buying options — IV high. Selling possible (experienced only)."
-        elif row["call_oi"]>1.5*(row["put_oi"]+1): row["suggestion"]="Call-heavy — consider PUT or avoid CALL."
-        elif row["put_oi"]>1.5*(row["call_oi"]+1): row["suggestion"]="Put-heavy — consider CALL or avoid PUT."
-        elif row["safe_trade"]: row["suggestion"]="Safe-trade candidate (balanced OI & IV)."
-        else: row["suggestion"]="Neutral — observe"
-    total_call_oi=sum(r["call_oi"] for r in visible_rows); total_put_oi=sum(r["put_oi"] for r in visible_rows)
-    sentiment="Bullish" if total_call_oi>total_put_oi else "Bearish" if total_put_oi>total_call_oi else "Neutral"
-    summary={"max_call_oi":max(r["call_oi"] for r in visible_rows),"max_put_oi":max(r["put_oi"] for r in visible_rows),
-             "max_call_iv":max(r["call_iv"] for r in visible_rows),"max_put_iv":max(r["put_iv"] for r in visible_rows)}
-    summary["diff_oi"]=summary["max_call_oi"]-summary["max_put_oi"]; summary["diff_iv"]=summary["max_call_iv"]-summary["max_put_iv"]
-    if request.headers.get("x-requested-with")=="XMLHttpRequest":
-        return JsonResponse({"options":visible_rows,"atm_strike":atm_strike,"sentiment":sentiment,"summary":summary},safe=False)
-    return render(request,"marketdata/option_chain.html",{"options":visible_rows,"atm_strike":atm_strike,"sentiment":sentiment,"summary":summary,"underlying":underlying,"expiries":all_expiries,"selected_expiry":selected_expiry or (all_expiries[0] if all_expiries else None)})
+
+# ==========================================================
+# 🔴 LIVE TRADING API - TODAY'S DATA REFRESH
+# ==========================================================
+@csrf_exempt
+def today_data_api(request):
+    """
+    API endpoint for live trading updates.
+    Fetches and returns only today's record for real-time updates.
+    Designed for option traders who need live market data without page reload.
+    """
+    if request.method != 'POST':
+        return JsonResponse({"error": "POST method required"}, status=405)
+
+    try:
+        # Get parameters
+        index = request.POST.get('index', 'NIFTY').upper()
+        date_str = request.POST.get('date')  # YYYY-MM-DD format
+
+        if not date_str:
+            return JsonResponse({"success": False, "error": "Date parameter required"}, status=400)
+
+        # Parse date
+        try:
+            target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        except ValueError:
+            return JsonResponse({"success": False, "error": "Invalid date format"}, status=400)
+
+        # Check if it's today
+        today = date.today()
+        if target_date != today:
+            return JsonResponse({
+                "success": False,
+                "error": "This endpoint only returns today's data"
+            }, status=400)
+
+        # Fetch today's 1d record first (for Open price)
+        try:
+            record = MarketRecord.objects.get(
+                date=target_date,
+                interval='1d',
+                index=index
+            )
+            day_open = float(record.open) if record.open else None
+        except MarketRecord.DoesNotExist:
+            day_open = None
+
+        # Fetch LIVE intraday data (5-minute candles)
+        symbol = "^NSEI" if index == "NIFTY" else "^BSESN" if index == "SENSEX" else "^NSEBANK"
+
+        try:
+            # Fetch latest 5-minute data
+            ticker = yf.Ticker(symbol)
+            df = ticker.history(period="1d", interval="5m")
+
+            if df.empty:
+                return JsonResponse({
+                    "success": False,
+                    "error": "No live market data available yet"
+                })
+
+            # Get latest 5-minute candle
+            latest = df.iloc[-1]
+
+            # Get today's high and low from all 5m candles
+            today_high = float(df['High'].max())
+            today_low = float(df['Low'].min())
+            latest_close = float(latest['Close'])
+
+            # If we don't have day_open, use first 5m candle's open
+            if day_open is None:
+                day_open = float(df.iloc[0]['Open'])
+
+            # Calculate points from day open
+            points = round(latest_close - day_open, 2)
+
+            # Fetch FII/DII data for today
+            fii_dii_data = fetch_fii_dii_map()
+            fii_net = 0
+            dii_net = 0
+            if today in fii_dii_data:
+                fii_net = fii_dii_data[today].get('fii_net', 0)
+                dii_net = fii_dii_data[today].get('dii_net', 0)
+
+            # Update or create the 1d record with latest aggregated data
+            record, created = MarketRecord.objects.update_or_create(
+                date=today,
+                interval='1d',
+                index=index,
+                defaults={
+                    'open': round(day_open, 2),
+                    'high': round(today_high, 2),
+                    'low': round(today_low, 2),
+                    'close': round(latest_close, 2),
+                    'points': points,
+                    'fii_net': fii_net,
+                    'dii_net': dii_net,
+                }
+            )
+
+            logger.info(f"{'Created' if created else 'Updated'} LIVE data for {index}: Close={latest_close}, Points={points}")
+
+        except Exception as e:
+            logger.error(f"Failed to fetch live intraday data: {e}")
+            # Fallback to 1d data if intraday fails
+            try:
+                ticker = yf.Ticker(symbol)
+                df = ticker.history(period="1d", interval="1d")
+
+                if not df.empty:
+                    latest = df.iloc[-1]
+
+                    # Fetch FII/DII data for today
+                    fii_dii_data = fetch_fii_dii_map()
+                    fii_net = 0
+                    dii_net = 0
+                    if today in fii_dii_data:
+                        fii_net = fii_dii_data[today].get('fii_net', 0)
+                        dii_net = fii_dii_data[today].get('dii_net', 0)
+
+                    record, created = MarketRecord.objects.update_or_create(
+                        date=today,
+                        interval='1d',
+                        index=index,
+                        defaults={
+                            'open': round(float(latest['Open']), 2),
+                            'high': round(float(latest['High']), 2),
+                            'low': round(float(latest['Low']), 2),
+                            'close': round(float(latest['Close']), 2),
+                            'points': round(float(latest['Close']) - float(latest['Open']), 2),
+                            'fii_net': fii_net,
+                            'dii_net': dii_net,
+                        }
+                    )
+                else:
+                    return JsonResponse({
+                        "success": False,
+                        "error": "No market data available"
+                    }, status=500)
+            except Exception as e2:
+                logger.error(f"Fallback also failed: {e2}")
+                return JsonResponse({
+                    "success": False,
+                    "error": "Failed to fetch market data"
+                }, status=500)
+
+        # Calculate percentages for FII/DII bars
+        fii_percent = 0
+        dii_percent = 0
+        try:
+            fii_abs = abs(record.fii_net) if record.fii_net else 0
+            dii_abs = abs(record.dii_net) if record.dii_net else 0
+            total = fii_abs + dii_abs
+            if total > 0:
+                fii_percent = min(100, (fii_abs / total) * 100)
+                dii_percent = min(100, (dii_abs / total) * 100)
+        except Exception:
+            pass
+
+        # Prepare response data
+        response_data = {
+            "success": True,
+            "record": {
+                "id": record.id,
+                "date": record.date.strftime('%Y-%m-%d'),
+                "open": float(record.open) if record.open else 0,
+                "low": float(record.low) if record.low else 0,
+                "high": float(record.high) if record.high else 0,
+                "close": float(record.close) if record.close else 0,
+                "points": float(record.points) if record.points else 0,
+                "final_decision": get_decision(record),
+                "fii_net": float(record.fii_net) if record.fii_net else 0,
+                "dii_net": float(record.dii_net) if record.dii_net else 0,
+                "fii_percent": round(fii_percent, 2),
+                "dii_percent": round(dii_percent, 2),
+            },
+            "timestamp": datetime.now().strftime('%H:%M:%S'),
+        }
+
+        logger.info(f"Served live data for {index} on {target_date}: Close={record.close}, Points={record.points}")
+        return JsonResponse(response_data)
+
+    except Exception as e:
+        logger.error(f"Today data API error: {e}")
+        return JsonResponse({
+            "success": False,
+            "error": "Internal server error"
+        }, status=500)
+
+
+# ==========================================================
+# Option Buyer Safety Dashboard View
+# ==========================================================
+def safety_dashboard(request):
+    """
+    Option Buyer Safety Dashboard
+    Displays safety scores and all indicators
+    """
+    return render(request, 'marketdata/safety_dashboard.html')

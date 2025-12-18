@@ -1,0 +1,177 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trade Plan Settings</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; }
+    </style>
+</head>
+<body class="text-gray-100">
+    <!-- Header -->
+    <header class="bg-gray-900/80 backdrop-blur-sm border-b border-gray-700 sticky top-0 z-50">
+        <div class="max-w-2xl mx-auto px-4 py-4">
+            <div class="flex items-center space-x-4">
+                <a href="{% url 'trade_plans:dashboard' %}" class="text-gray-400 hover:text-white">
+                    ← Back
+                </a>
+                <h1 class="text-2xl font-bold text-white">Trade Plan Settings</h1>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-2xl mx-auto px-4 py-6">
+        <form method="post" class="space-y-6">
+            {% csrf_token %}
+            
+            <!-- Feature Toggle -->
+            <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Feature Controls</h2>
+                <div class="space-y-4">
+                    <label class="flex items-center justify-between">
+                        <span class="text-gray-300">Enable Trade Plan Generation</span>
+                        <input type="checkbox" name="enabled" {% if settings.enabled %}checked{% endif %}
+                               class="w-5 h-5 rounded bg-gray-700 border-gray-600 text-blue-600">
+                    </label>
+                    <label class="flex items-center justify-between">
+                        <span class="text-gray-300">Enable Auto-Execution</span>
+                        <input type="checkbox" name="auto_execute_enabled" {% if settings.auto_execute_enabled %}checked{% endif %}
+                               class="w-5 h-5 rounded bg-gray-700 border-gray-600 text-blue-600">
+                    </label>
+                </div>
+            </div>
+
+            <!-- Risk Settings -->
+            <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Risk Management</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Base Lots</label>
+                        <input type="number" name="base_lot" value="{{ settings.base_lot }}" min="1"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Max Lots</label>
+                        <input type="number" name="max_lots" value="{{ settings.max_lots }}" min="1"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Account Size (₹)</label>
+                        <input type="number" name="account_size" value="{{ settings.account_size|floatformat:0 }}" step="1000"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Risk Per Trade (%)</label>
+                        <input type="number" name="risk_per_trade_pct" value="{{ settings.risk_per_trade_pct }}" step="0.5" min="0.5" max="10"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- SL & Target Defaults -->
+            <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Stop Loss & Target Defaults</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Default Stop Loss (%)</label>
+                        <input type="number" name="default_sl_pct" value="{{ settings.default_sl_pct }}" step="1" min="10" max="50"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Default Target (%)</label>
+                        <input type="number" name="default_target_pct" value="{{ settings.default_target_pct }}" step="1" min="20" max="100"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Confidence & Filters -->
+            <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Confidence & Filters</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Min Confidence for Plan</label>
+                        <input type="number" name="min_confidence_for_plan" value="{{ settings.min_confidence_for_plan }}" min="0" max="100"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Min Confidence for Auto-Execute</label>
+                        <input type="number" name="min_confidence_for_auto" value="{{ settings.min_confidence_for_auto }}" min="0" max="100"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Max VIX Threshold</label>
+                        <input type="number" name="max_vix_threshold" value="{{ settings.max_vix_threshold }}" step="0.5" min="10" max="50"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Max Days to Expiry</label>
+                        <input type="number" name="max_days_to_expiry" value="{{ settings.max_days_to_expiry }}" min="1" max="30"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Timing Settings -->
+            <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Timing</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Entry Window (minutes)</label>
+                        <input type="number" name="entry_window_minutes" value="{{ settings.entry_window_minutes }}" min="5" max="60"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Skip First N Minutes</label>
+                        <input type="number" name="skip_first_n_minutes" value="{{ settings.skip_first_n_minutes }}" min="0" max="60"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Backtest Settings -->
+            <div class="bg-gray-800/50 rounded-xl p-6 border border-gray-700">
+                <h2 class="text-lg font-semibold text-white mb-4">Backtest Settings</h2>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Lookback Days</label>
+                        <input type="number" name="backtest_lookback_days" value="{{ settings.backtest_lookback_days }}" min="30" max="1825"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                    <div>
+                        <label class="text-sm text-gray-400 block mb-1">Min Backtest Samples</label>
+                        <input type="number" name="min_backtest_samples" value="{{ settings.min_backtest_samples }}" min="1" max="50"
+                               class="w-full bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-white">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submit -->
+            <div class="flex justify-end space-x-4">
+                <a href="{% url 'trade_plans:dashboard' %}" 
+                   class="px-6 py-3 bg-gray-600 hover:bg-gray-500 rounded-lg font-semibold transition">
+                    Cancel
+                </a>
+                <button type="submit" 
+                        class="px-6 py-3 bg-blue-600 hover:bg-blue-500 rounded-lg font-semibold transition">
+                    Save Settings
+                </button>
+            </div>
+        </form>
+    </main>
+
+    <!-- Messages -->
+    {% if messages %}
+    <div class="fixed bottom-4 right-4 space-y-2 z-50">
+        {% for message in messages %}
+        <div class="bg-{% if message.tags == 'success' %}green{% else %}blue{% endif %}-600 text-white px-4 py-3 rounded-lg shadow-lg">
+            {{ message }}
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+</body>
+</html>

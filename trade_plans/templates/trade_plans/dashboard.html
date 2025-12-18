@@ -1,0 +1,540 @@
+{% load humanize %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trade Plans - Near Expiry</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .pulse-safe { animation: pulse-green 2s infinite; }
+        .pulse-warning { animation: pulse-yellow 2s infinite; }
+        .pulse-danger { animation: pulse-red 2s infinite; }
+        
+        @keyframes pulse-green {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(34, 197, 94, 0); }
+        }
+        @keyframes pulse-yellow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(234, 179, 8, 0); }
+        }
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+            50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
+        }
+        
+        .card-hover:hover { transform: translateY(-2px); transition: transform 0.2s; }
+        
+        body { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); min-height: 100vh; }
+    </style>
+</head>
+<body class="text-gray-100">
+    <!-- Header -->
+    <header class="bg-gray-900/80 backdrop-blur-sm border-b border-gray-700 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <h1 class="text-2xl font-bold text-white">Trade Plans</h1>
+                    <span class="text-gray-400">Near Expiry</span>
+                </div>
+                
+                <!-- Instrument Selector -->
+                <div class="flex items-center space-x-4">
+                    <select id="instrumentSelect" onchange="changeInstrument(this.value)"
+                            class="bg-gray-800 border border-gray-600 rounded-lg px-4 py-2 text-white">
+                        {% for inst in instruments %}
+                        <option value="{{ inst }}" {% if inst == instrument %}selected{% endif %}>{{ inst }}</option>
+                        {% endfor %}
+                    </select>
+                    
+                    <button onclick="generateHistoricalPlans()" 
+                            class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg flex items-center space-x-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span>Generate Historical (30d)</span>
+                    </button>
+                    <a href="{% url 'trade_plans:history' %}" 
+                       class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg">History</a>
+                    <a href="{% url 'trade_plans:settings' %}" 
+                       class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg">Settings</a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 py-6">
+        <!-- Worker Status Timer -->
+        <div id="workerStatus" class="bg-gradient-to-r from-blue-900/50 to-purple-900/50 rounded-xl p-4 mb-6 border border-blue-700/50">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="relative">
+                        <div class="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+                        <div class="absolute inset-0 w-3 h-3 bg-green-500 rounded-full animate-ping"></div>
+                    </div>
+                    <div>
+                        <div class="text-sm font-medium text-white">Background Worker Active</div>
+                        <div class="text-xs text-gray-400">Monitoring market for trade setups</div>
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-2xl font-bold text-white" id="countdown">--</div>
+                    <div class="text-xs text-gray-400">Next check in</div>
+                </div>
+            </div>
+            <div class="mt-3 bg-gray-800/50 rounded-full h-2 overflow-hidden">
+                <div id="progressBar" class="bg-gradient-to-r from-blue-500 to-purple-500 h-full transition-all duration-1000" style="width: 0%"></div>
+            </div>
+        </div>
+        
+        <!-- Status Badges Row -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <!-- Market Mode -->
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Market Mode</div>
+                <div class="flex items-center space-x-2">
+                    {% if market_mode == "SAFE" %}
+                    <span class="w-4 h-4 bg-green-500 rounded-full pulse-safe"></span>
+                    <span class="text-green-400 text-xl font-bold">SAFE</span>
+                    {% elif market_mode == "WARNING" %}
+                    <span class="w-4 h-4 bg-yellow-500 rounded-full pulse-warning"></span>
+                    <span class="text-yellow-400 text-xl font-bold">WARNING</span>
+                    {% elif market_mode == "DANGER" %}
+                    <span class="w-4 h-4 bg-red-500 rounded-full pulse-danger"></span>
+                    <span class="text-red-400 text-xl font-bold">DANGER</span>
+                    {% else %}
+                    <span class="w-4 h-4 bg-gray-500 rounded-full"></span>
+                    <span class="text-gray-400 text-xl font-bold">UNKNOWN</span>
+                    {% endif %}
+                </div>
+            </div>
+            
+            <!-- Next Expiry -->
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Next Expiry</div>
+                <div class="text-xl font-bold text-white">{{ next_expiry|date:"d M" }}</div>
+                <div class="text-sm text-gray-400">{{ days_to_expiry }} days</div>
+            </div>
+            
+            <!-- Safety Score -->
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">Safety Score</div>
+                <div class="text-2xl font-bold {% if safety_score and safety_score >= 60 %}text-green-400{% elif safety_score and safety_score >= 40 %}text-yellow-400{% else %}text-red-400{% endif %}">
+                    {{ safety_score|default:"--" }}/100
+                </div>
+            </div>
+            
+            <!-- VIX -->
+            <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700">
+                <div class="text-sm text-gray-400 mb-1">India VIX</div>
+                <div class="text-2xl font-bold {% if vix_value and vix_value < 15 %}text-green-400{% elif vix_value and vix_value < 20 %}text-yellow-400{% else %}text-red-400{% endif %}">
+                    {{ vix_value|floatformat:2|default:"--" }}
+                </div>
+            </div>
+        </div>
+
+        <!-- Quick Stats -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div class="bg-gray-800/30 rounded-lg p-4 text-center">
+                <div class="text-3xl font-bold text-white">{{ stats.total }}</div>
+                <div class="text-sm text-gray-400">Plans (7d)</div>
+            </div>
+            <div class="bg-gray-800/30 rounded-lg p-4 text-center">
+                <div class="text-3xl font-bold text-green-400">{{ stats.wins }}</div>
+                <div class="text-sm text-gray-400">Wins</div>
+            </div>
+            <div class="bg-gray-800/30 rounded-lg p-4 text-center">
+                <div class="text-3xl font-bold text-red-400">{{ stats.losses }}</div>
+                <div class="text-sm text-gray-400">Losses</div>
+            </div>
+            <div class="bg-gray-800/30 rounded-lg p-4 text-center">
+                <div class="text-3xl font-bold {% if stats.win_rate >= 55 %}text-green-400{% elif stats.win_rate >= 45 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ stats.win_rate }}%</div>
+                <div class="text-sm text-gray-400">Win Rate</div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Main Content - Latest Plan -->
+            <div class="lg:col-span-2">
+                {% if latest_plan %}
+                <!-- Active Trade Plan Card -->
+                <div class="bg-gradient-to-br {% if latest_plan.side == 'CE' %}from-green-900/30 to-green-800/10{% else %}from-red-900/30 to-red-800/10{% endif %} rounded-2xl p-6 border {% if latest_plan.side == 'CE' %}border-green-700{% else %}border-red-700{% endif %} card-hover mb-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center space-x-3">
+                            <span class="text-3xl">{{ latest_plan.signal_emoji }}</span>
+                            <div>
+                                <h2 class="text-2xl font-bold text-white">
+                                    {{ latest_plan.side }} @ {{ latest_plan.strike }}
+                                </h2>
+                                <div class="text-sm text-gray-400">
+                                    {{ latest_plan.instrument }} | Expiry: {{ latest_plan.expiry_date|date:"d M" }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Confidence Badge -->
+                        <div class="text-right">
+                            <span class="inline-block px-4 py-2 rounded-full text-lg font-bold
+                                {% if latest_plan.confidence_bucket == 'HIGH' %}bg-green-500/20 text-green-400 border border-green-500
+                                {% elif latest_plan.confidence_bucket == 'MEDIUM' %}bg-yellow-500/20 text-yellow-400 border border-yellow-500
+                                {% else %}bg-red-500/20 text-red-400 border border-red-500{% endif %}">
+                                {{ latest_plan.confidence_score }}% {{ latest_plan.confidence_bucket }}
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <!-- Trade Details Grid -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+                        <div class="bg-gray-900/50 rounded-lg p-3">
+                            <div class="text-sm text-gray-400">Entry Est.</div>
+                            <div class="text-xl font-bold text-white">{{ latest_plan.entry_price_est }}</div>
+                        </div>
+                        <div class="bg-gray-900/50 rounded-lg p-3">
+                            <div class="text-sm text-gray-400">Stop Loss</div>
+                            <div class="text-xl font-bold text-red-400">{{ latest_plan.stop_loss_price }} ({{ latest_plan.stop_loss_pct }}%)</div>
+                        </div>
+                        <div class="bg-gray-900/50 rounded-lg p-3">
+                            <div class="text-sm text-gray-400">Target</div>
+                            <div class="text-xl font-bold text-green-400">{{ latest_plan.target_price }} ({{ latest_plan.target_pct }}%)</div>
+                        </div>
+                        <div class="bg-gray-900/50 rounded-lg p-3">
+                            <div class="text-sm text-gray-400">Suggested Lots</div>
+                            <div class="text-xl font-bold text-white">{{ latest_plan.suggested_lots }}</div>
+                        </div>
+                    </div>
+                    
+                    <!-- Wait Time & Entry Window -->
+                    <div class="bg-gray-900/50 rounded-lg p-4 mb-4">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <span class="text-gray-400">Wait Time:</span>
+                                <span class="text-white font-semibold ml-2">{{ latest_plan.wait_time_est_text }}</span>
+                            </div>
+                            <div>
+                                <span class="text-gray-400">Entry Window:</span>
+                                <span class="text-white ml-2">Until {{ latest_plan.entry_window_to|time:"H:i" }}</span>
+                                {% if latest_plan.is_entry_window_active %}
+                                <span class="text-green-400 ml-2">(Active)</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Reason -->
+                    <div class="bg-gray-900/50 rounded-lg p-4 mb-4">
+                        <div class="text-sm text-gray-400 mb-1">Why This Trade?</div>
+                        <div class="text-white">{{ latest_plan.reason_text }}</div>
+                    </div>
+                    
+                    <!-- Backtest Stats -->
+                    {% if latest_plan.backtest_result_stats.success_rate %}
+                    <div class="bg-blue-900/30 border border-blue-700 rounded-lg p-4 mb-4">
+                        <div class="flex items-center space-x-2 mb-2">
+                            <svg class="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                            </svg>
+                            <span class="text-blue-400 font-semibold">Historical Backtest</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-4 text-center">
+                            <div>
+                                <div class="text-xl font-bold text-blue-300">{{ latest_plan.backtest_result_stats.success_rate }}%</div>
+                                <div class="text-sm text-gray-400">Success Rate</div>
+                            </div>
+                            <div>
+                                <div class="text-xl font-bold text-blue-300">{{ latest_plan.backtest_result_stats.total_matches }}</div>
+                                <div class="text-sm text-gray-400">Similar Patterns</div>
+                            </div>
+                            <div>
+                                <div class="text-xl font-bold text-blue-300">{{ latest_plan.backtest_result_stats.avg_pnl_pct|floatformat:1 }}%</div>
+                                <div class="text-sm text-gray-400">Avg P&L</div>
+                            </div>
+                        </div>
+                    </div>
+                    {% endif %}
+                    
+                    <!-- Action Buttons -->
+                    <div class="flex space-x-4">
+                        <a href="{% url 'trade_plans:detail' latest_plan.id %}" 
+                           class="flex-1 bg-gray-700 hover:bg-gray-600 text-white py-3 rounded-lg text-center font-semibold transition">
+                            View Details
+                        </a>
+                        <form method="post" action="{% url 'trade_plans:detail' latest_plan.id %}" class="flex-1">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="execute">
+                            <button type="submit" 
+                                    class="w-full {% if latest_plan.side == 'CE' %}bg-green-600 hover:bg-green-500{% else %}bg-red-600 hover:bg-red-500{% endif %} text-white py-3 rounded-lg font-semibold transition">
+                                Execute Trade
+                            </button>
+                        </form>
+                        <form method="post" action="{% url 'trade_plans:detail' latest_plan.id %}" class="flex-1">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="dismiss">
+                            <button type="submit" 
+                                    class="w-full bg-gray-600 hover:bg-gray-500 text-white py-3 rounded-lg font-semibold transition">
+                                Dismiss
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                
+                {% else %}
+                <!-- No Active Plan -->
+                <div class="bg-gray-800/50 rounded-2xl p-8 border border-gray-700 text-center mb-6">
+                    <div class="text-6xl mb-4">📊</div>
+                    <h2 class="text-2xl font-bold text-white mb-2">No Active Trade Plans</h2>
+                    <p class="text-gray-400 mb-6">The system will generate plans when favorable conditions are detected.</p>
+                    
+                    <form method="post" class="inline-block">
+                        {% csrf_token %}
+                        <input type="hidden" name="generate_plan" value="1">
+                        <button type="submit" 
+                                class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-lg font-semibold transition">
+                            Generate Plan Now
+                        </button>
+                    </form>
+                    
+                    {% if not settings.enabled %}
+                    <p class="text-yellow-400 mt-4">
+                        <svg class="w-5 h-5 inline mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        </svg>
+                        Trade plan generation is disabled in settings
+                    </p>
+                    {% endif %}
+                </div>
+                {% endif %}
+                
+                <!-- Beginner Help Panel -->
+                <div class="bg-gray-800/30 rounded-xl p-6 border border-gray-700">
+                    <div class="flex items-center space-x-2 mb-4">
+                        <svg class="w-6 h-6 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <h3 class="text-lg font-semibold text-white">How It Works</h3>
+                    </div>
+                    <div class="space-y-3 text-gray-300 text-sm">
+                        <p><strong>CE (Call Option):</strong> Buy when expecting the market to go UP. Profit if price rises.</p>
+                        <p><strong>PE (Put Option):</strong> Buy when expecting the market to go DOWN. Profit if price falls.</p>
+                        <p><strong>Confidence Score:</strong> Higher is better. HIGH (70+%) = Strong signal, MEDIUM (45-69%) = Moderate, LOW (<45%) = Risky.</p>
+                        <p><strong>Stop Loss:</strong> Exit price if trade goes against you. Limits your loss.</p>
+                        <p><strong>Target:</strong> Profit-taking level. Sell when this price is reached.</p>
+                        <p><strong>Suggested Lots:</strong> Recommended quantity based on your risk settings.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar - Recent History -->
+            <div class="lg:col-span-1">
+                <div class="bg-gray-800/50 rounded-xl border border-gray-700 overflow-hidden">
+                    <div class="p-4 border-b border-gray-700">
+                        <h3 class="font-semibold text-white">Recent Plans</h3>
+                    </div>
+                    <div class="divide-y divide-gray-700">
+                        {% for plan in recent_history %}
+                        <a href="{% url 'trade_plans:detail' plan.id %}" 
+                           class="block p-4 hover:bg-gray-700/50 transition">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-white font-medium">
+                                    {{ plan.signal_emoji }} {{ plan.side }}@{{ plan.strike }}
+                                </span>
+                                <span class="text-xs px-2 py-1 rounded
+                                    {% if plan.status == 'CLOSED' %}
+                                        {% if plan.result == 'WIN' %}bg-green-500/20 text-green-400
+                                        {% elif plan.result == 'LOSS' %}bg-red-500/20 text-red-400
+                                        {% else %}bg-gray-500/20 text-gray-400{% endif %}
+                                    {% elif plan.status == 'PENDING' or plan.status == 'READY' %}bg-blue-500/20 text-blue-400
+                                    {% elif plan.status == 'EXECUTED' %}bg-yellow-500/20 text-yellow-400
+                                    {% else %}bg-gray-500/20 text-gray-400{% endif %}">
+                                    {{ plan.status }}
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between text-sm">
+                                <span class="text-gray-400">{{ plan.created_at|date:"d M H:i" }}</span>
+                                {% if plan.final_pnl_pct %}
+                                <span class="{% if plan.final_pnl_pct >= 0 %}text-green-400{% else %}text-red-400{% endif %}">
+                                    {{ plan.final_pnl_pct|floatformat:1 }}%
+                                </span>
+                                {% else %}
+                                <span class="text-gray-500">{{ plan.confidence_bucket }}</span>
+                                {% endif %}
+                            </div>
+                        </a>
+                        {% empty %}
+                        <div class="p-4 text-center text-gray-400">No recent plans</div>
+                        {% endfor %}
+                    </div>
+                    <div class="p-4 border-t border-gray-700">
+                        <a href="{% url 'trade_plans:history' %}?instrument={{ instrument }}" 
+                           class="text-blue-400 hover:text-blue-300 text-sm">
+                            View All History →
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Messages -->
+    {% if messages %}
+    <div class="fixed bottom-4 right-4 space-y-2 z-50">
+        {% for message in messages %}
+        <div class="bg-{% if message.tags == 'success' %}green{% elif message.tags == 'error' %}red{% elif message.tags == 'warning' %}yellow{% else %}blue{% endif %}-600 text-white px-4 py-3 rounded-lg shadow-lg flex items-center space-x-2">
+            <span>{{ message }}</span>
+            <button onclick="this.parentElement.remove()" class="ml-2 text-white/80 hover:text-white">&times;</button>
+        </div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <script>
+        function changeInstrument(instrument) {
+            window.location.href = "?instrument=" + instrument;
+        }
+        
+        // Generate historical plans
+        function generateHistoricalPlans() {
+            const instrument = document.getElementById('instrumentSelect').value;
+            const button = event.target.closest('button');
+            const originalText = button.innerHTML;
+            
+            // Disable button and show loading
+            button.disabled = true;
+            button.innerHTML = '<svg class="animate-spin h-5 w-5 mr-2 inline" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>Generating...';
+            
+            // Call API
+            fetch('/market-intelligence/trade-plans/api/trade-plans/generate_past_plans/', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify({
+                    days: 30,
+                    instrument: instrument
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                button.disabled = false;
+                button.innerHTML = originalText;
+                
+                if (data.created !== undefined) {
+                    showToast(`Historical plans generated: ${data.created} new plans. Win rate: ${data.stats.win_rate}%`, 'success');
+                    
+                    // Reload after 2 seconds to show new plans
+                    setTimeout(() => window.location.reload(), 2000);
+                } else {
+                    showToast(data.detail || 'Error generating plans', 'error');
+                }
+            })
+            .catch(error => {
+                button.disabled = false;
+                button.innerHTML = originalText;
+                showToast('Error: ' + error.message, 'error');
+            });
+        }
+        
+        // Helper function to get CSRF token
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+        
+        // Show toast notification
+        function showToast(message, type = 'info') {
+            const colors = {
+                'success': 'bg-green-600',
+                'error': 'bg-red-600',
+                'warning': 'bg-yellow-600',
+                'info': 'bg-blue-600'
+            };
+            
+            const toast = document.createElement('div');
+            toast.className = `${colors[type]} text-white px-6 py-4 rounded-lg shadow-lg flex items-center space-x-2 mb-2`;
+            toast.innerHTML = `
+                <span>${message}</span>
+                <button onclick="this.parentElement.remove()" class="ml-2 text-white/80 hover:text-white">&times;</button>
+            `;
+            
+            let container = document.querySelector('.toast-container');
+            if (!container) {
+                container = document.createElement('div');
+                container.className = 'toast-container fixed bottom-4 right-4 space-y-2 z-50';
+                document.body.appendChild(container);
+            }
+            
+            container.appendChild(toast);
+            
+            // Auto-dismiss after 5 seconds
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 5000);
+        }
+        
+        // Worker Status Timer
+        let workerInterval = 120; // 120 seconds between checks
+        let timeRemaining = workerInterval;
+        let lastCheckTime = Date.now();
+        
+        function updateWorkerTimer() {
+            const countdownEl = document.getElementById('countdown');
+            const progressBar = document.getElementById('progressBar');
+            
+            if (!countdownEl || !progressBar) return;
+            
+            // Calculate time since last check
+            const elapsed = Math.floor((Date.now() - lastCheckTime) / 1000);
+            timeRemaining = Math.max(0, workerInterval - elapsed);
+            
+            // Update countdown display
+            const minutes = Math.floor(timeRemaining / 60);
+            const seconds = timeRemaining % 60;
+            countdownEl.textContent = `${minutes}:${seconds.toString().padStart(2, '0')}`;
+            
+            // Update progress bar
+            const progress = ((workerInterval - timeRemaining) / workerInterval) * 100;
+            progressBar.style.width = progress + '%';
+            
+            // Reset when cycle completes
+            if (timeRemaining === 0) {
+                lastCheckTime = Date.now();
+                timeRemaining = workerInterval;
+                // Reload page to show new plans
+                setTimeout(() => window.location.reload(), 1000);
+            }
+        }
+        
+        // Update timer every second
+        setInterval(updateWorkerTimer, 1000);
+        updateWorkerTimer();
+        
+        // Auto-refresh every 30 seconds if there's an active plan
+        {% if latest_plan and latest_plan.status == 'PENDING' or latest_plan.status == 'READY' %}
+        setTimeout(function() {
+            window.location.reload();
+        }, 30000);
+        {% endif %}
+        
+        // Auto-dismiss messages after 5 seconds
+        setTimeout(function() {
+            document.querySelectorAll('.fixed.bottom-4 > div').forEach(function(el) {
+                el.style.opacity = '0';
+                setTimeout(function() { el.remove(); }, 300);
+            });
+        }, 5000);
+    </script>
+</body>
+</html>

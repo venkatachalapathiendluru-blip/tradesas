@@ -2,155 +2,675 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Trading Assistant Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trading Assistant - Unified Dashboard</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
   <style>
-    /* Scrolling ticker animations */
-    @keyframes ticker-left {
-      0%   { transform: translateX(100%); }
+    /* Custom Animations */
+    @keyframes gradient-shift {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-20px); }
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px rgba(99, 102, 241, 0.5); }
+      50% { box-shadow: 0 0 40px rgba(99, 102, 241, 0.8); }
+    }
+
+    @keyframes ticker-scroll {
+      0% { transform: translateX(100%); }
       100% { transform: translateX(-100%); }
     }
-    @keyframes ticker-right {
-      0%   { transform: translateX(-100%); }
-      100% { transform: translateX(100%); }
+
+    @keyframes fade-in-up {
+      from {
+        opacity: 0;
+        transform: translateY(30px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
-    .ticker {
+
+    .gradient-bg {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 25%, #f093fb 50%, #4facfe 75%, #00f2fe 100%);
+      background-size: 400% 400%;
+      animation: gradient-shift 15s ease infinite;
+    }
+
+    .float-animation {
+      animation: float 3s ease-in-out infinite;
+    }
+
+    .pulse-glow {
+      animation: pulse-glow 2s ease-in-out infinite;
+    }
+
+    .ticker-scroll {
       display: inline-block;
-      padding-right: 100%;
-      animation-duration: 20s;
-      animation-timing-function: linear;
-      animation-iteration-count: infinite;
+      animation: ticker-scroll 30s linear infinite;
+      white-space: nowrap;
     }
-    .ticker:hover { animation-play-state: paused; }
-    .ticker-left { animation-name: ticker-left; }
-    .ticker-right { animation-name: ticker-right; }
+
+    .ticker-scroll:hover {
+      animation-play-state: paused;
+    }
+
+    .fade-in-up {
+      animation: fade-in-up 0.6s ease-out forwards;
+    }
+
+    .card-hover {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .card-hover:hover {
+      transform: translateY(-10px) scale(1.02);
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+    }
+
+    .glass-effect {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+
+    .neon-border {
+      box-shadow: 0 0 10px rgba(99, 102, 241, 0.5),
+                  0 0 20px rgba(99, 102, 241, 0.3),
+                  0 0 30px rgba(99, 102, 241, 0.1);
+    }
+
+    /* Number counter animation */
+    .counter {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Skeleton loader */
+    .skeleton {
+      background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+      background-size: 200% 100%;
+      animation: loading 1.5s ease-in-out infinite;
+    }
+
+    @keyframes loading {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    .index-badge {
+      position: relative;
+      overflow: hidden;
+    }
+
+    .index-badge::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -100%;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+      transition: left 0.5s;
+    }
+
+    .index-badge:hover::before {
+      left: 100%;
+    }
   </style>
 </head>
-<body class="bg-gray-100 font-sans">
 
-  <!-- 🔴 Live Scrolling Ticker -->
-  <div class="bg-black overflow-hidden whitespace-nowrap">
-    <div id="ticker-bar" class="ticker ticker-left text-sm py-2 px-4">
-      <span class="text-gray-400">Loading live data...</span>
+<body class="bg-gradient-to-br from-gray-50 to-gray-100 min-h-screen">
+
+  <!-- Live Ticker -->
+  <div class="bg-black overflow-hidden text-white py-2">
+    <div id="ticker-container" class="ticker-scroll">
+      <span class="mx-8 text-sm">
+        <i class="fas fa-chart-line mr-2"></i>Loading market data...
+      </span>
     </div>
   </div>
 
-  <!-- 🔵 Navbar -->
-  <header class="bg-white shadow-lg sticky top-0 z-50">
-    <div class="container mx-auto px-6 py-4 flex justify-between items-center">
-      <h1 class="text-indigo-700 text-2xl font-extrabold flex items-center space-x-2">
-        📊 <span>Trading Assistant</span>
-      </h1>
-      <nav class="hidden md:flex space-x-6 font-medium">
-        <a href="/" class="hover:text-indigo-600">Home</a>
-        <a href="/marketdata/" class="hover:text-indigo-600">Market Data</a>
-        <a href="/marketdata/fii-dii/" class="hover:text-indigo-600">FII/DII</a>
-        <a href="/marketdata/option-chain/" class="hover:text-indigo-600">Option Chain</a>
-        <a href="/marketdata/news/" class="hover:text-indigo-600">News</a>
-      </nav>
-    </div>
-  </header>
+  <!-- Navigation -->
+  <nav class="bg-white shadow-lg sticky top-0 z-50">
+    <div class="container mx-auto px-6 py-4">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center space-x-3">
+          <div class="w-12 h-12 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-2xl font-bold shadow-lg">
+            T
+          </div>
+          <div>
+            <h1 class="text-2xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">
+              Trading Assistant
+            </h1>
+            <p class="text-xs text-gray-500">Real-time Market Intelligence</p>
+          </div>
+        </div>
 
-  <!-- 🟣 Hero Section -->
-  <section class="bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 text-white py-24">
-    <div class="container mx-auto px-6 text-center">
-      <h2 class="text-5xl font-extrabold mb-6 drop-shadow-lg">🚀 Welcome to Your Market Dashboard</h2>
-      <p class="text-lg opacity-90 mb-10">Stay ahead with real-time insights on NIFTY, FII/DII, Option Chains, and the latest market news.</p>
-      <a href="/marketdata/" class="bg-yellow-400 text-indigo-900 px-8 py-4 rounded-full font-bold hover:bg-yellow-300 transition shadow-lg">
-        Explore Market Data
+        <!-- Desktop Navigation -->
+        <div class="hidden md:flex items-center space-x-6">
+          <a href="/" class="flex items-center space-x-2 text-indigo-600 font-semibold">
+            <i class="fas fa-home"></i><span>Dashboard</span>
+          </a>
+          <a href="/marketdata/" class="flex items-center space-x-2 hover:text-indigo-600 transition">
+            <i class="fas fa-chart-bar"></i><span>Market Data</span>
+          </a>
+          <a href="/market-intelligence/trade-plans/" class="flex items-center space-x-2 hover:text-green-600 transition">
+            <i class="fas fa-bullseye"></i><span>Trade Plans</span>
+          </a>
+          <a href="/market-intelligence/pattern-insights/" class="flex items-center space-x-2 hover:text-blue-600 transition">
+            <i class="fas fa-chart-line"></i><span>Pattern Insights</span>
+          </a>
+          <a href="/market-intelligence/daily-insights/" class="flex items-center space-x-2 hover:text-purple-600 transition">
+            <i class="fas fa-calendar-day"></i><span>Daily Insights</span>
+          </a>
+          <a href="/market-intelligence/daily-patterns/" class="flex items-center space-x-2 hover:text-pink-600 transition">
+            <i class="fas fa-chart-area"></i><span>Daily Patterns</span>
+          </a>
+          <a href="/sniper/" class="flex items-center space-x-2 hover:text-indigo-600 transition">
+            <i class="fas fa-crosshairs"></i><span>Sniper</span>
+          </a>
+          <a href="/option_chain/" class="flex items-center space-x-2 hover:text-indigo-600 transition">
+            <i class="fas fa-link"></i><span>Option Chain</span>
+          </a>
+          <a href="/option-reversals/" class="flex items-center space-x-2 hover:text-indigo-600 transition">
+            <i class="fas fa-exchange-alt"></i><span>Reversals</span>
+          </a>
+        </div>
+
+        <!-- Mobile Menu Button -->
+        <button id="mobile-menu-btn" class="md:hidden text-gray-700">
+          <i class="fas fa-bars text-2xl"></i>
+        </button>
+      </div>
+
+      <!-- Mobile Menu -->
+      <div id="mobile-menu" class="hidden md:hidden mt-4 pb-4 space-y-2">
+        <a href="/" class="block py-2 text-indigo-600 font-semibold"><i class="fas fa-home mr-2"></i>Dashboard</a>
+        <a href="/marketdata/" class="block py-2 hover:text-indigo-600"><i class="fas fa-chart-bar mr-2"></i>Market Data</a>
+        <a href="/market-intelligence/trade-plans/" class="block py-2 hover:text-green-600"><i class="fas fa-bullseye mr-2"></i>Trade Plans</a>
+        <a href="/market-intelligence/pattern-insights/" class="block py-2 hover:text-blue-600"><i class="fas fa-chart-line mr-2"></i>Pattern Insights</a>
+        <a href="/market-intelligence/daily-insights/" class="block py-2 hover:text-purple-600"><i class="fas fa-calendar-day mr-2"></i>Daily Insights</a>
+        <a href="/market-intelligence/daily-patterns/" class="block py-2 hover:text-pink-600"><i class="fas fa-chart-area mr-2"></i>Daily Patterns</a>
+        <a href="/sniper/" class="block py-2 hover:text-indigo-600"><i class="fas fa-crosshairs mr-2"></i>Sniper</a>
+        <a href="/option_chain/" class="block py-2 hover:text-indigo-600"><i class="fas fa-link mr-2"></i>Option Chain</a>
+        <a href="/option-reversals/" class="block py-2 hover:text-indigo-600"><i class="fas fa-exchange-alt mr-2"></i>Reversals</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Hero Section with Live Indices -->
+  <section class="gradient-bg text-white py-16">
+    <div class="container mx-auto px-6">
+      <div class="text-center mb-12 fade-in-up">
+        <h2 class="text-5xl md:text-6xl font-extrabold mb-4 drop-shadow-2xl">
+          <i class="fas fa-rocket mr-4"></i>Live Market Dashboard
+        </h2>
+        <p class="text-xl opacity-90">Track NIFTY, SENSEX, BANKNIFTY with AI-powered insights</p>
+      </div>
+
+      <!-- Live Index Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        {% for index, data in market_data.items %}
+        <div class="glass-effect rounded-2xl p-6 card-hover neon-border">
+          <div class="flex justify-between items-start mb-4">
+            <div>
+              <h3 class="text-2xl font-bold">{{ index }}</h3>
+              <p class="text-sm opacity-80">Live Price</p>
+            </div>
+            <div class="index-badge px-3 py-1 rounded-full text-xs font-semibold
+                        {% if data.direction == 'up' %}bg-green-500{% elif data.direction == 'down' %}bg-red-500{% else %}bg-gray-500{% endif %}">
+              {% if data.direction == 'up' %}<i class="fas fa-arrow-up"></i>{% elif data.direction == 'down' %}<i class="fas fa-arrow-down"></i>{% else %}-{% endif %}
+            </div>
+          </div>
+
+          <div class="text-4xl font-bold mb-2 counter">
+            {{ data.price|floatformat:2 }}
+          </div>
+
+          <div class="flex items-center space-x-4 text-sm">
+            <span class="{% if data.change >= 0 %}text-green-300{% else %}text-red-300{% endif %} font-semibold">
+              {% if data.change >= 0 %}+{% endif %}{{ data.change|floatformat:2 }}
+            </span>
+            <span class="{% if data.change_pct >= 0 %}text-green-300{% else %}text-red-300{% endif %} font-semibold">
+              ({% if data.change_pct >= 0 %}+{% endif %}{{ data.change_pct|floatformat:2 }}%)
+            </span>
+          </div>
+        </div>
+        {% empty %}
+        <div class="col-span-3 text-center py-8">
+          <div class="skeleton h-40 rounded-2xl"></div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <!-- Quick Stats -->
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div class="glass-effect rounded-xl p-4 text-center">
+          <div class="text-3xl font-bold counter">{{ stats.total_records }}</div>
+          <div class="text-sm opacity-80">Market Records</div>
+        </div>
+        <div class="glass-effect rounded-xl p-4 text-center">
+          <div class="text-3xl font-bold counter">{{ stats.total_snipers }}</div>
+          <div class="text-sm opacity-80">Sniper Levels</div>
+        </div>
+        <div class="glass-effect rounded-xl p-4 text-center">
+          <div class="text-3xl font-bold counter">{{ stats.total_plans }}</div>
+          <div class="text-sm opacity-80">Trade Plans</div>
+        </div>
+        <div class="glass-effect rounded-xl p-4 text-center">
+          <div class="text-3xl font-bold counter text-green-300">{{ stats.win_rate }}%</div>
+          <div class="text-sm opacity-80">Win Rate</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Dashboard Content -->
+  <section class="container mx-auto px-6 py-12">
+
+    <!-- Feature Cards Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
+
+      <!-- Market Data Card -->
+      <a href="/marketdata/" class="bg-white rounded-2xl shadow-lg p-6 card-hover">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center text-white text-3xl float-animation">
+            <i class="fas fa-chart-line"></i>
+          </div>
+          <span class="text-blue-600 font-semibold"><i class="fas fa-arrow-right"></i></span>
+        </div>
+        <h3 class="text-xl font-bold mb-2">Market Data</h3>
+        <p class="text-gray-600 text-sm mb-4">Historical data, trends & analysis for all indices</p>
+        <div class="flex items-center text-sm text-blue-600 font-semibold">
+          <span>View Details</span>
+          <i class="fas fa-chevron-right ml-2"></i>
+        </div>
       </a>
+
+      <!-- Sniper Card -->
+      <a href="/sniper/" class="bg-white rounded-2xl shadow-lg p-6 card-hover">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-16 h-16 bg-gradient-to-br from-green-500 to-green-600 rounded-xl flex items-center justify-center text-white text-3xl float-animation" style="animation-delay: 0.2s">
+            <i class="fas fa-crosshairs"></i>
+          </div>
+          <span class="text-green-600 font-semibold"><i class="fas fa-arrow-right"></i></span>
+        </div>
+        <h3 class="text-xl font-bold mb-2">Sniper Levels</h3>
+        <p class="text-gray-600 text-sm mb-4">Precision entry/exit points with AI predictions</p>
+        <div class="flex items-center text-sm text-green-600 font-semibold">
+          <span>View Levels</span>
+          <i class="fas fa-chevron-right ml-2"></i>
+        </div>
+      </a>
+
+      <!-- Option Chain Card -->
+      <a href="/option_chain/" class="bg-white rounded-2xl shadow-lg p-6 card-hover">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-16 h-16 bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl flex items-center justify-center text-white text-3xl float-animation" style="animation-delay: 0.4s">
+            <i class="fas fa-link"></i>
+          </div>
+          <span class="text-purple-600 font-semibold"><i class="fas fa-arrow-right"></i></span>
+        </div>
+        <h3 class="text-xl font-bold mb-2">Option Chain</h3>
+        <p class="text-gray-600 text-sm mb-4">Live OI analysis, PCR & max pain calculator</p>
+        <div class="flex items-center text-sm text-purple-600 font-semibold">
+          <span>Analyze Chain</span>
+          <i class="fas fa-chevron-right ml-2"></i>
+        </div>
+      </a>
+
+      <!-- Reversals Card -->
+      <a href="/option-reversals/" class="bg-white rounded-2xl shadow-lg p-6 card-hover">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-16 h-16 bg-gradient-to-br from-orange-500 to-orange-600 rounded-xl flex items-center justify-center text-white text-3xl float-animation" style="animation-delay: 0.6s">
+            <i class="fas fa-exchange-alt"></i>
+          </div>
+          <span class="text-orange-600 font-semibold"><i class="fas fa-arrow-right"></i></span>
+        </div>
+        <h3 class="text-xl font-bold mb-2">Reversals</h3>
+        <p class="text-gray-600 text-sm mb-4">Trend reversal detection & momentum signals</p>
+        <div class="flex items-center text-sm text-orange-600 font-semibold">
+          <span>Check Signals</span>
+          <i class="fas fa-chevron-right ml-2"></i>
+        </div>
+      </a>
+
+      <!-- NEW: Pattern Detection Card -->
+      <a href="/marketdata/nifty/" class="bg-white rounded-2xl shadow-lg p-6 card-hover pulse-glow">
+        <div class="flex items-center justify-between mb-4">
+          <div class="w-16 h-16 bg-gradient-to-br from-pink-500 to-rose-600 rounded-xl flex items-center justify-center text-white text-3xl float-animation" style="animation-delay: 0.8s">
+            <i class="fas fa-chart-candlestick"></i>
+          </div>
+          <span class="px-2 py-1 bg-gradient-to-r from-pink-500 to-rose-600 text-white text-xs font-bold rounded-full">
+            NEW
+          </span>
+        </div>
+        <h3 class="text-xl font-bold mb-2">Pattern Detection</h3>
+        <p class="text-gray-600 text-sm mb-4">AI-powered candlestick pattern analysis & predictions</p>
+        <div class="flex items-center text-sm text-pink-600 font-semibold">
+          <span>Detect Patterns</span>
+          <i class="fas fa-chevron-right ml-2"></i>
+        </div>
+      </a>
+
     </div>
+
+    <!-- Two Column Layout -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+      <!-- Left Column - Recent Activity -->
+      <div class="lg:col-span-2 space-y-6">
+
+        <!-- Latest Sniper Levels -->
+        <div class="bg-white rounded-2xl shadow-lg p-6">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="text-2xl font-bold flex items-center">
+              <i class="fas fa-crosshairs text-green-600 mr-3"></i>
+              Recent Sniper Levels
+            </h3>
+            <a href="/sniper/" class="text-green-600 hover:text-green-700 text-sm font-semibold">
+              View All <i class="fas fa-arrow-right ml-1"></i>
+            </a>
+          </div>
+
+          <div class="space-y-3">
+            {% for sniper in sniper_levels %}
+            <div class="flex items-center justify-between p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition">
+              <div class="flex items-center space-x-4">
+                <div class="w-12 h-12 bg-gradient-to-br from-green-400 to-green-600 rounded-lg flex items-center justify-center text-white font-bold">
+                  {{ sniper.index }}
+                </div>
+                <div>
+                  <div class="font-semibold">{{ sniper.atm }} ATM</div>
+                  <div class="text-sm text-gray-500">{{ sniper.date }}</div>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="font-bold text-lg">{{ sniper.entry|floatformat:2 }}</div>
+                <div class="text-xs {% if sniper.bias == 'Bullish' %}text-green-600{% elif sniper.bias == 'Bearish' %}text-red-600{% else %}text-gray-600{% endif %}">
+                  {{ sniper.bias }}
+                </div>
+              </div>
+            </div>
+            {% empty %}
+            <div class="text-center py-8 text-gray-500">
+              <i class="fas fa-inbox text-4xl mb-3 opacity-50"></i>
+              <p>No sniper levels available</p>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Active Trade Plans -->
+        <div class="bg-white rounded-2xl shadow-lg p-6">
+          <div class="flex items-center justify-between mb-6">
+            <h3 class="text-2xl font-bold flex items-center">
+              <i class="fas fa-bullseye text-purple-600 mr-3"></i>
+              Active Trade Plans
+            </h3>
+            <a href="/tradeapp/" class="text-purple-600 hover:text-purple-700 text-sm font-semibold">
+              View All <i class="fas fa-arrow-right ml-1"></i>
+            </a>
+          </div>
+
+          <div class="space-y-3">
+            {% for plan in active_plans %}
+            <div class="p-4 bg-gradient-to-r from-purple-50 to-blue-50 rounded-xl hover:shadow-md transition">
+              <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-lg">{{ plan.index }}</span>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold
+                            {% if plan.direction == 'Long' %}bg-green-100 text-green-700{% else %}bg-red-100 text-red-700{% endif %}">
+                  {{ plan.direction }}
+                </span>
+              </div>
+              <div class="grid grid-cols-3 gap-2 text-sm">
+                <div>
+                  <span class="text-gray-500">Entry:</span>
+                  <span class="font-semibold ml-1">{{ plan.entry_price|floatformat:2 }}</span>
+                </div>
+                <div>
+                  <span class="text-gray-500">Target:</span>
+                  <span class="font-semibold ml-1 text-green-600">{{ plan.target|floatformat:2 }}</span>
+                </div>
+                <div>
+                  <span class="text-gray-500">SL:</span>
+                  <span class="font-semibold ml-1 text-red-600">{{ plan.stop_loss|floatformat:2 }}</span>
+                </div>
+              </div>
+            </div>
+            {% empty %}
+            <div class="text-center py-8 text-gray-500">
+              <i class="fas fa-clipboard-list text-4xl mb-3 opacity-50"></i>
+              <p>No active trade plans</p>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Right Column - Quick Info -->
+      <div class="space-y-6">
+
+        <!-- Recent Market Records -->
+        <div class="bg-white rounded-2xl shadow-lg p-6">
+          <h3 class="text-xl font-bold mb-4 flex items-center">
+            <i class="fas fa-history text-blue-600 mr-2"></i>
+            Recent Records
+          </h3>
+          <div class="space-y-3">
+            {% for record in recent_records %}
+            <div class="p-3 bg-gray-50 rounded-lg">
+              <div class="flex justify-between items-center">
+                <span class="font-semibold">{{ record.index }}</span>
+                <span class="text-xs text-gray-500">{{ record.date }}</span>
+              </div>
+              <div class="flex justify-between items-center mt-2">
+                <span class="text-sm text-gray-600">{{ record.close|floatformat:2 }}</span>
+                <span class="text-sm font-semibold {% if record.points >= 0 %}text-green-600{% else %}text-red-600{% endif %}">
+                  {% if record.points >= 0 %}+{% endif %}{{ record.points|floatformat:2 }}
+                </span>
+              </div>
+            </div>
+            {% empty %}
+            <p class="text-center text-gray-500 py-4 text-sm">No records available</p>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Recent Reversals -->
+        <div class="bg-white rounded-2xl shadow-lg p-6">
+          <h3 class="text-xl font-bold mb-4 flex items-center">
+            <i class="fas fa-sync-alt text-orange-600 mr-2"></i>
+            Recent Reversals
+          </h3>
+          <div class="space-y-3">
+            {% for reversal in recent_reversals %}
+            <div class="p-3 bg-gradient-to-r from-orange-50 to-yellow-50 rounded-lg">
+              <div class="flex justify-between items-center mb-1">
+                <span class="font-semibold text-sm">{{ reversal.index }}</span>
+                <span class="px-2 py-1 rounded-full text-xs font-semibold
+                            {% if reversal.bias == 'Bullish' %}bg-green-100 text-green-700{% else %}bg-red-100 text-red-700{% endif %}">
+                  {{ reversal.bias }}
+                </span>
+              </div>
+              <div class="text-xs text-gray-600">
+                {{ reversal.timestamp|date:"M d, H:i" }}
+              </div>
+            </div>
+            {% empty %}
+            <p class="text-center text-gray-500 py-4 text-sm">No reversals detected</p>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Quick Actions -->
+        <div class="bg-gradient-to-br from-indigo-500 to-purple-600 rounded-2xl shadow-lg p-6 text-white">
+          <h3 class="text-xl font-bold mb-4">
+            <i class="fas fa-bolt mr-2"></i>Quick Actions
+          </h3>
+          <div class="space-y-2">
+            <button class="w-full bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg py-3 font-semibold transition backdrop-blur">
+              <i class="fas fa-sync-alt mr-2"></i>Refresh Data
+            </button>
+            <button class="w-full bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg py-3 font-semibold transition backdrop-blur">
+              <i class="fas fa-download mr-2"></i>Export Report
+            </button>
+            <button class="w-full bg-white bg-opacity-20 hover:bg-opacity-30 rounded-lg py-3 font-semibold transition backdrop-blur">
+              <i class="fas fa-bell mr-2"></i>Set Alerts
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
   </section>
 
-  <!-- 🟢 Dashboard Cards -->
-  <section class="py-20 container mx-auto px-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
-
-    <a href="/marketdata/" class="card bg-white rounded-2xl shadow-lg p-8 text-center transition transform hover:-translate-y-2 hover:shadow-2xl">
-      <div class="text-indigo-600 text-6xl mb-4">📊</div>
-      <h3 class="text-2xl font-bold mb-3">Market Data</h3>
-      <p class="text-gray-600">Track daily NIFTY records, trends, and in-depth analysis.</p>
-    </a>
-
-    <a href="/marketdata/fii-dii/" class="card bg-white rounded-2xl shadow-lg p-8 text-center transition transform hover:-translate-y-2 hover:shadow-2xl">
-      <div class="text-green-600 text-6xl mb-4">💸</div>
-      <h3 class="text-2xl font-bold mb-3">FII / DII</h3>
-      <p class="text-gray-600">Understand investor moves with foreign & domestic fund data.</p>
-    </a>
-
-    <a href="/marketdata/option-chain/" class="card bg-white rounded-2xl shadow-lg p-8 text-center transition transform hover:-translate-y-2 hover:shadow-2xl">
-      <div class="text-red-600 text-6xl mb-4">📈</div>
-      <h3 class="text-2xl font-bold mb-3">Option Chain</h3>
-      <p class="text-gray-600">Check PCR ratios & detailed option chain analysis for NIFTY.</p>
-    </a>
-
-    <a href="/marketdata/news/" class="card bg-white rounded-2xl shadow-lg p-8 text-center transition transform hover:-translate-y-2 hover:shadow-2xl">
-      <div class="text-yellow-600 text-6xl mb-4">📰</div>
-      <h3 class="text-2xl font-bold mb-3">Market News</h3>
-      <p class="text-gray-600">Stay updated with curated stock market news & insights.</p>
-    </a>
-
-  </section>
-
-  <!-- 🟡 Footer -->
-  <footer class="bg-indigo-700 text-white py-8 text-center">
-    <p class="mb-2">© 2025 Trading Assistant. Built with ❤️ for smarter investing.</p>
-    <p class="text-sm opacity-80">Powered by Django & Groww API</p>
+  <!-- Footer -->
+  <footer class="bg-gray-900 text-white py-12 mt-20">
+    <div class="container mx-auto px-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-8 mb-8">
+        <div>
+          <h4 class="text-xl font-bold mb-4">Trading Assistant</h4>
+          <p class="text-gray-400 text-sm">Your AI-powered companion for smart trading decisions in Indian markets.</p>
+        </div>
+        <div>
+          <h4 class="text-lg font-semibold mb-4">Features</h4>
+          <ul class="space-y-2 text-sm text-gray-400">
+            <li><i class="fas fa-check-circle text-green-500 mr-2"></i>Real-time Market Data</li>
+            <li><i class="fas fa-check-circle text-green-500 mr-2"></i>Sniper Level Detection</li>
+            <li><i class="fas fa-check-circle text-green-500 mr-2"></i>Option Chain Analysis</li>
+            <li><i class="fas fa-check-circle text-green-500 mr-2"></i>Reversal Signals</li>
+            <li><i class="fas fa-check-circle text-pink-500 mr-2"></i>Pattern Detection (NEW)</li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="text-lg font-semibold mb-4">Quick Links</h4>
+          <ul class="space-y-2 text-sm text-gray-400">
+            <li><a href="/marketdata/" class="hover:text-white transition"><i class="fas fa-arrow-right mr-2"></i>Market Data</a></li>
+            <li><a href="/marketdata/nifty/" class="hover:text-pink-400 transition"><i class="fas fa-arrow-right mr-2"></i>Pattern Detection</a></li>
+            <li><a href="/sniper/" class="hover:text-white transition"><i class="fas fa-arrow-right mr-2"></i>Sniper Dashboard</a></li>
+            <li><a href="/option_chain/" class="hover:text-white transition"><i class="fas fa-arrow-right mr-2"></i>Option Chain</a></li>
+            <li><a href="/option-reversals/" class="hover:text-white transition"><i class="fas fa-arrow-right mr-2"></i>Reversals</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="border-t border-gray-800 pt-8 text-center text-sm text-gray-400">
+        <p>&copy; 2025 Trading Assistant. Built with <i class="fas fa-heart text-red-500"></i> for smarter investing.</p>
+        <p class="mt-2">Powered by Django, yfinance & NSE APIs</p>
+      </div>
+    </div>
   </footer>
 
-  <!-- 🟠 Ticker JavaScript -->
+  <!-- JavaScript -->
   <script>
-  function getColor(changeText) {
-    if (changeText.includes('-')) return "text-red-400";
-    if (changeText.includes('+')) return "text-green-400";
-    return "text-gray-300";
-  }
+    // Mobile menu toggle
+    document.getElementById('mobile-menu-btn').addEventListener('click', function() {
+      const menu = document.getElementById('mobile-menu');
+      menu.classList.toggle('hidden');
+    });
 
-  function getArrow(changeText) {
-    if (changeText.includes('-')) return "🔽";
-    if (changeText.includes('+')) return "🔼";
-    return "➖";
-  }
+    // Live ticker update
+    async function updateTicker() {
+      try {
+        const response = await fetch('/marketdata/ticker/');
+        const data = await response.json();
 
-  async function fetchTicker() {
-    try {
-      const response = await fetch("/marketdata/ticker/");
-      const data = await response.json();
+        if (!data.error) {
+          const getColor = (change) => {
+            if (change.includes('-')) return 'text-red-400';
+            if (change.includes('+')) return 'text-green-400';
+            return 'text-gray-400';
+          };
 
-      if (data.error) {
-        document.getElementById("ticker-bar").innerHTML =
-          "<span class='text-red-400'>⚠ Error loading ticker</span>";
-        return;
+          const getArrow = (change) => {
+            if (change.includes('-')) return '▼';
+            if (change.includes('+')) return '▲';
+            return '━';
+          };
+
+          const tickerHTML = `
+            <span class="${getColor(data.nifty.change)} mx-8">
+              <i class="fas fa-chart-line mr-2"></i>
+              NIFTY: ${data.nifty.value} (${data.nifty.change}) ${getArrow(data.nifty.change)}
+            </span>
+            <span class="${getColor(data.sensex.change)} mx-8">
+              <i class="fas fa-chart-bar mr-2"></i>
+              SENSEX: ${data.sensex.value} (${data.sensex.change}) ${getArrow(data.sensex.change)}
+            </span>
+            <span class="${getColor(data.usd_inr.change)} mx-8">
+              <i class="fas fa-dollar-sign mr-2"></i>
+              USD/INR: ${data.usd_inr.value} (${data.usd_inr.change}) ${getArrow(data.usd_inr.change)}
+            </span>
+            <span class="${getColor(data.crude.change)} mx-8">
+              <i class="fas fa-oil-can mr-2"></i>
+              Crude: $${data.crude.value} (${data.crude.change}) ${getArrow(data.crude.change)}
+            </span>
+          `.repeat(3); // Repeat for continuous scroll
+
+          document.getElementById('ticker-container').innerHTML = tickerHTML;
+        }
+      } catch (error) {
+        console.error('Ticker update failed:', error);
       }
-
-      // Build ticker content with arrows
-      let html = `
-        <span class="${getColor(data.nifty.change)} mr-12">📈 NIFTY 50: ${data.nifty.value} (${data.nifty.change}) ${getArrow(data.nifty.change)}</span>
-        <span class="${getColor(data.sensex.change)} mr-12">📉 SENSEX: ${data.sensex.value} (${data.sensex.change}) ${getArrow(data.sensex.change)}</span>
-        <span class="${getColor(data.usd_inr.change)} mr-12">💵 USD/INR: ${data.usd_inr.value} (${data.usd_inr.change}) ${getArrow(data.usd_inr.change)}</span>
-        <span class="${getColor(data.crude.change)} mr-12">🛢 Crude Oil: $${data.crude.value} (${data.crude.change}) ${getArrow(data.crude.change)}</span>
-      `;
-
-      let tickerBar = document.getElementById("ticker-bar");
-      tickerBar.innerHTML = html;
-
-      // Set scroll direction based on NIFTY
-      if (data.nifty.change.includes('-')) {
-        tickerBar.classList.remove("ticker-left");
-        tickerBar.classList.add("ticker-right");
-      } else {
-        tickerBar.classList.remove("ticker-right");
-        tickerBar.classList.add("ticker-left");
-      }
-
-    } catch (err) {
-      document.getElementById("ticker-bar").innerHTML =
-        "<span class='text-red-400'>⚠ Network error</span>";
     }
-  }
 
-  // Fetch every 10 seconds
-  fetchTicker();
-  setInterval(fetchTicker, 10000);
+    // Update ticker every 10 seconds
+    updateTicker();
+    setInterval(updateTicker, 10000);
+
+    // Counter animation for numbers
+    function animateCounter(element) {
+      const target = parseInt(element.textContent);
+      const duration = 1000;
+      const increment = target / (duration / 16);
+      let current = 0;
+
+      const timer = setInterval(() => {
+        current += increment;
+        if (current >= target) {
+          element.textContent = target;
+          clearInterval(timer);
+        } else {
+          element.textContent = Math.floor(current);
+        }
+      }, 16);
+    }
+
+    // Animate counters on page load
+    document.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.counter').forEach(counter => {
+        if (!isNaN(parseInt(counter.textContent))) {
+          animateCounter(counter);
+        }
+      });
+    });
+
+    // Add fade-in animation to cards
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('fade-in-up');
+        }
+      });
+    });
+
+    document.querySelectorAll('.card-hover').forEach(card => {
+      observer.observe(card);
+    });
   </script>
 
 </body>

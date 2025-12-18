@@ -187,20 +187,20 @@ let refreshInterval = 30, countdown = refreshInterval;
 setInterval(() => { document.getElementById("countdown").innerText = countdown; if (countdown<=0){ refreshTradePrices(); countdown=refreshInterval;} countdown--; }, 1000);
 
 // Refresh Live Price
-function refreshTradePrices(){
+{% comment %} function refreshTradePrices(){
   fetch("{% url 'trade_prices_api' %}?expiry=" + document.getElementById("expiry-select").value, {headers:{"X-Requested-With":"XMLHttpRequest"}})
     .then(res=>res.json()).then(data=>{
       document.getElementById("live-nifty").innerText=data.nifty;
       document.getElementById("last-updated").innerText=new Date().toLocaleTimeString("en-IN",{hour12:false});
     });
-}
+} {% endcomment %}
 document.getElementById("manual-refresh").addEventListener("click",()=>{refreshTradePrices();countdown=refreshInterval;});
 
 // New Trade
-document.getElementById("new-trade").addEventListener("click",()=>{
+{% comment %} document.getElementById("new-trade").addEventListener("click",()=>{
   fetch("{% url 'live_trade_plan' %}?expiry="+document.getElementById("expiry-select").value,{headers:{"X-Requested-With":"XMLHttpRequest"}})
     .then(res=>res.json()).then(data=>{alert("✅ New Trade: "+data.direction+" @ "+data.price);location.reload();});
-});
+}); {% endcomment %}
 
 // Expiry Countdown
 function updateExpiryCountdown(){

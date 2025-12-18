@@ -7,6 +7,12 @@
 
 <!-- === Filters === -->
 <form method="get" style="margin-bottom:15px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+   <label>Index:</label>
+  <select name="index" onchange="this.form.submit()" style="padding:4px; border-radius:6px;">
+    <option value="NIFTY" {% if index == "NIFTY" %}selected{% endif %}>NIFTY</option>
+    <option value="BANKNIFTY" {% if index == "BANKNIFTY" %}selected{% endif %}>BANKNIFTY</option>
+    <option value="FINNIFTY" {% if index == "FINNIFTY" %}selected{% endif %}>FINNIFTY</option>
+  </select>
   <label>Days:</label>
   <input type="number" name="days" value="{{ days }}" style="width:70px; padding:4px; border-radius:6px;">
 

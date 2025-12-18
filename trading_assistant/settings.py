@@ -1,20 +1,19 @@
 from pathlib import Path
+import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = "dummy-secret-key"
-DEBUG = True
-ALLOWED_HOSTS = []
-# settings.py
-
+SECRET_KEY = os.getenv("SECRET_KEY", "dummy-secret-key-change-in-production")
+DEBUG = os.getenv("DEBUG", "True") == "True"
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "").split(",") if os.getenv("ALLOWED_HOSTS") else []
 # Celery settings
-CELERY_BROKER_URL = 'redis://localhost:6379/0'
-CELERY_RESULT_BACKEND = 'django-db'
-
-
-
-# Optional timezone config
-CELERY_TIMEZONE = 'Asia/Kolkata'
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", 'redis://localhost:6379/0')
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", 'django-db')
+CELERY_TIMEZONE = os.getenv("TIMEZONE", 'Asia/Kolkata')
 
 CRONJOBS = [
     # generate daily plan at 09:05 AM Mon-Fri
@@ -32,19 +31,29 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django.contrib.humanize",
     "dashboard",
-    'marketdata',
-     "django.contrib.humanize",
-     'django_celery_beat',
-    'django_celery_results',
-      "channels",
-       "django_crontab",
-       "option_reversal",
+    "marketdata",
+    "tradeapp",
+    "option_reversal",
+    "optionchain",
+    "sniper",
+    "trade_plans",  # Near-Expiry Trade Prediction System
+    "django_celery_beat",
+    "django_celery_results",
+    "channels",
+    "django_crontab",
+    "rest_framework",  # Option Buyer Safety System API
 ]
-NEWS_API_KEY = "7cf51a5d2cc641429d3d9167e6bfc299"
+
+# ==========================================================
+# Trade Plans Settings
+# ==========================================================
+TRADE_PLANS_ENABLED = True
+TRADE_PLANS_MAX_LOTS = 10
+NEWS_API_KEY = os.getenv("NEWS_API_KEY", "")
 STATIC_URL = '/static/'
 
-# Add this if you haven't already
 STATICFILES_DIRS = [
     BASE_DIR / "marketdata" / "static",
 ]
@@ -61,10 +70,9 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = "trading_assistant.urls"
-# settings.py
 
-GROWW_API_KEY = "eyJraWQiOiJaTUtjVXciLCJhbGciOiJFUzI1NiJ9.eyJleHAiOjI1NDcyMTQ3NTYsImlhdCI6MTc1ODgxNDc1NiwibmJmIjoxNzU4ODE0NzU2LCJzdWIiOiJ7XCJ0b2tlblJlZklkXCI6XCIzMDUwZTE4Ni0wNDNjLTRlYzQtYTQ5MS01OGU1MGUxMzkxNGRcIixcInZlbmRvckludGVncmF0aW9uS2V5XCI6XCJlMzFmZjIzYjA4NmI0MDZjODg3NGIyZjZkODQ5NTMxM1wiLFwidXNlckFjY291bnRJZFwiOlwiOTdkZjI1ZjYtYjJkOS00ODMzLWI5MmQtYzgxMTg0ZWJjNmNjXCIsXCJkZXZpY2VJZFwiOlwiMjhjZjAyMmQtOTQ2ZC01Y2JmLTkwYWMtY2Q2ZjI0NjUwNzdkXCIsXCJzZXNzaW9uSWRcIjpcImQ1ZDgzMTRmLWUzZDktNDE2Ny1iNTZhLTQ2MmY0ZDk4MWNmZVwiLFwiYWRkaXRpb25hbERhdGFcIjpcIno1NC9NZzltdjE2WXdmb0gvS0EwYkhnM1ZvK1R4a25EYTlnK2tkSkRWSnRSTkczdTlLa2pWZDNoWjU1ZStNZERhWXBOVi9UOUxIRmtQejFFQisybTdRPT1cIixcInJvbGVcIjpcImF1dGgtdG90cFwiLFwic291cmNlSXBBZGRyZXNzXCI6XCIyNDA5OjQwZjA6MTA0OjczMGI6NTFhNjo3M2I1OjZhMTg6MjBjNCwxNjIuMTU4LjE5OC4xOTcsMzUuMjQxLjIzLjEyM1wiLFwidHdvRmFFeHBpcnlUc1wiOjI1NDcyMTQ3NTY0ODd9IiwiaXNzIjoiYXBleC1hdXRoLXByb2QtYXBwIn0.AEDqoL0XDqyVmMJ3tRVuO871OSlQS90cTewnC6DE-P_cnmatddisbrXket1THOOi_UDb-4H934bqyzV6wYcolA"
-USER_SECRET = "3SLPTNRIC5NN3EMM3GGPHWRJUQLNA36M"
+GROWW_API_KEY = os.getenv("GROWW_API_KEY", "")
+USER_SECRET = os.getenv("USER_SECRET", "")
 
 TEMPLATES = [
     {
@@ -103,12 +111,21 @@ DATABASES = {
 AUTH_PASSWORD_VALIDATORS = []
 
 LANGUAGE_CODE = "en-us"
-# TIME_ZONE = "UTC"
-TIME_ZONE = "Asia/Kolkata"
+TIME_ZONE = os.getenv("TIMEZONE", "Asia/Kolkata")
 
 USE_I18N = True
 USE_TZ = True
-# USE_TZ = True
 
 STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+# ==========================================================
+# REST Framework Settings (Option Buyer Safety System)
+# ==========================================================
+REST_FRAMEWORK = {
+    'DEFAULT_PERMISSION_CLASSES': [
+        'rest_framework.permissions.AllowAny',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 100
+}

@@ -1,10 +1,17 @@
 # marketdata/models.py
 from django.db import models
 
+# Import daily pattern model
+from .models_daily_patterns import DailyMarketPattern
+
 # -------------------------------
 # Market Record Model
 # -------------------------------
-from django.db import models
+INDEX_CHOICES = [
+        ("NIFTY", "Nifty 50"),
+        ("SENSEX", "Sensex 30"),
+        ("BANKNIFTY", "Bank Nifty")
+    ]
 class MarketRecord(models.Model):
     INDEX_CHOICES = [
         ("NIFTY", "Nifty 50"),
@@ -249,6 +256,8 @@ class MarketTrap(models.Model):
     def __str__(self):
         return f"{self.date} | Trap: {self.trap_detected} | Type: {self.trap_type} | Decision: {self.future_decision}"
 class OptionChain(models.Model):
+    index = models.CharField(max_length=20, default="NIFTY", choices=[("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")])
+    expiry_date = models.DateField(null=True, blank=True)
     strike_price = models.DecimalField(max_digits=10, decimal_places=2)
     call_ltp = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     call_oi = models.IntegerField(null=True, blank=True)
@@ -257,6 +266,13 @@ class OptionChain(models.Model):
     put_oi = models.IntegerField(null=True, blank=True)
     put_iv = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('index', 'expiry_date', 'strike_price')
+        ordering = ['-expiry_date', 'strike_price']
+
+    def __str__(self):
+        return f"{self.index} {self.expiry_date} {self.strike_price}"
 
 class Order(models.Model):
     ORDER_TYPES = (
@@ -316,7 +332,8 @@ class IntradaySlotStats(models.Model):
 # marketdata/models.py
 from django.db import models
 class SniperLevel(models.Model):
-    date = models.DateField(unique=True)
+    date = models.DateField()
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES, default="NIFTY")
     close_price = models.FloatField()
     atm = models.IntegerField()
     sniper = models.FloatField()
@@ -324,39 +341,43 @@ class SniperLevel(models.Model):
     lower = models.FloatField()
     upper_double = models.FloatField()
     lower_double = models.FloatField()
-    bias = models.CharField(max_length=20, default="Neutral")  # ✅ NEW
+    bias = models.CharField(max_length=20, default="Neutral")
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
 
     class Meta:
         ordering = ["-date"]
+        unique_together = ("date", "index")
 
     def __str__(self):
-        return f"{self.date} ATM:{self.atm} Sniper:{self.sniper}"
-# 
+        return f"{self.index} | {self.date} ATM:{self.atm} Sniper:{self.sniper}"
 class SniperTrade(models.Model):
     sniper = models.ForeignKey(SniperLevel, related_name="trades", on_delete=models.CASCADE)
-    side = models.CharField(max_length=4)             # "CE" / "PE"
+    side = models.CharField(max_length=4)  # CE / PE
     strike = models.IntegerField()
     entry = models.FloatField()
     stoploss = models.FloatField()
     target1 = models.FloatField()
     target2 = models.FloatField(null=True, blank=True)
     risk_reward = models.CharField(max_length=32, null=True, blank=True)
-    confidence = models.IntegerField(default=50)     # 0-100
+    confidence = models.IntegerField(default=50)
     note = models.TextField(null=True, blank=True)
     action = models.CharField(max_length=64, blank=True, null=True)
-    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True) 
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
 
     class Meta:
         ordering = ["-sniper__date", "strike", "side"]
 
     def __str__(self):
-        return f"{self.side}@{self.strike} ({self.confidence}%)"
+        return f"{self.sniper.index} | {self.side}@{self.strike} ({self.confidence}%)"
 
 class MarketSnapshot(models.Model):
     """
     Snapshot captured every N minutes (20m) containing summary metrics and JSON option snapshot.
     """
+    
+
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES, default="NIFTY")  # ✅ NEW FIELD
+
     timestamp = models.DateTimeField()            # when snapshot was taken (timezone-aware)
     date = models.DateField()                     # trading date (date component)
     interval_minutes = models.IntegerField(default=20)
@@ -367,7 +388,7 @@ class MarketSnapshot(models.Model):
     sniper = models.FloatField(null=True, blank=True)
 
     # summary CE/PE PnL numbers (estimates)
-    total_call_profit = models.FloatField(null=True, blank=True)   # hypothetical profit for short/long basket
+    total_call_profit = models.FloatField(null=True, blank=True)
     total_put_profit = models.FloatField(null=True, blank=True)
 
     call_volume = models.BigIntegerField(null=True, blank=True)
@@ -376,22 +397,24 @@ class MarketSnapshot(models.Model):
     put_oi = models.BigIntegerField(null=True, blank=True)
 
     # flags / heuristics
-    trap_flag = models.BooleanField(default=False)    # True if heuristic trap detected
+    trap_flag = models.BooleanField(default=False)
     trap_note = models.TextField(blank=True, null=True)
 
     # recommendation: Take / Avoid / Monitor
     recommendation = models.CharField(max_length=20, default="Monitor")
 
-    # store full raw option chain (small JSON) for later debugging
+    # full option chain JSON for debugging
     raw_chain = models.JSONField(null=True, blank=True)
 
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["-timestamp"]
+        unique_together = ("index", "timestamp")  # ✅ prevent duplicates per index per time
 
     def __str__(self):
-        return f"Snapshot {self.timestamp.isoformat()} rec={self.recommendation}"
+        return f"{self.index} Snapshot {self.timestamp:%Y-%m-%d %H:%M} ({self.recommendation})"
+
 class MarketSignal(models.Model):
     snapshot = models.ForeignKey(MarketSnapshot, related_name="signals", on_delete=models.CASCADE)
     side = models.CharField(max_length=2)  # "CE" / "PE"
@@ -408,3 +431,112 @@ class MarketSignal(models.Model):
 
     def __str__(self):
         return f"{self.side}@{self.strike} ({self.snapshot.timestamp:%H:%M})"
+
+
+class CandlestickPattern(models.Model):
+    """
+    Stores detected candlestick patterns and their outcomes
+    """
+
+    PATTERN_CHOICES = [
+        ('Doji', 'Doji'),
+        ('Hammer', 'Hammer'),
+        ('Shooting Star', 'Shooting Star'),
+        ('Bullish Engulfing', 'Bullish Engulfing'),
+        ('Bearish Engulfing', 'Bearish Engulfing'),
+        ('Morning Star', 'Morning Star'),
+        ('Evening Star', 'Evening Star'),
+        ('Three White Soldiers', 'Three White Soldiers'),
+        ('Three Black Crows', 'Three Black Crows'),
+        ('Harami', 'Harami'),
+        ('Piercing Line', 'Piercing Line'),
+        ('Dark Cloud Cover', 'Dark Cloud Cover'),
+        ('Hanging Man', 'Hanging Man'),
+        ('Inverted Hammer', 'Inverted Hammer'),
+    ]
+
+    DIRECTION_CHOICES = [
+        ('rise', 'Rise'),
+        ('fall', 'Fall'),
+        ('sideways', 'Sideways'),
+    ]
+
+    RECOMMENDATION_CHOICES = [
+        ('TAKE', 'Take Trade'),
+        ('AVOID', 'Avoid Trade'),
+        ('WAIT', 'Wait & Watch'),
+    ]
+
+    # Core Fields
+    record = models.ForeignKey(MarketRecord, on_delete=models.CASCADE, related_name='patterns')
+    pattern_type = models.CharField(max_length=50, choices=PATTERN_CHOICES)
+    timeframe = models.CharField(max_length=10)  # 5m, 30m, 1h, 1d
+    detected_at = models.DateTimeField(auto_now_add=True)
+    confidence = models.FloatField(default=50.0, help_text="Pattern confidence (0-100)")
+
+    # Reaction Tracking
+    reaction_direction = models.CharField(max_length=10, choices=DIRECTION_CHOICES, null=True, blank=True)
+    reaction_magnitude = models.FloatField(null=True, blank=True, help_text="% change after pattern")
+    reaction_duration = models.IntegerField(null=True, blank=True, help_text="Candles until reversal")
+    max_gain = models.FloatField(null=True, blank=True)
+    max_loss = models.FloatField(null=True, blank=True)
+
+    # Success Tracking
+    success = models.BooleanField(null=True, blank=True, help_text="Did pattern prediction work?")
+    success_rate_historical = models.FloatField(default=50.0, help_text="Historical success % for this pattern")
+
+    # Warning System
+    is_current = models.BooleanField(default=False, help_text="Same pattern detected in current market")
+    trade_recommendation = models.CharField(
+        max_length=20,
+        choices=RECOMMENDATION_CHOICES,
+        default='WAIT'
+    )
+
+    # Metadata
+    notes = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-detected_at']
+        indexes = [
+            models.Index(fields=['pattern_type', 'timeframe']),
+            models.Index(fields=['detected_at']),
+            models.Index(fields=['is_current']),
+            models.Index(fields=['record', 'pattern_type']),
+        ]
+
+    def __str__(self):
+        return f"{self.pattern_type} @ {self.record.index} {self.record.date} ({self.timeframe})"
+
+    @property
+    def visual_badge(self):
+        """Badge color for UI"""
+        if self.trade_recommendation == 'TAKE':
+            return 'green'
+        elif self.trade_recommendation == 'AVOID':
+            return 'red'
+        else:
+            return 'yellow'
+
+    @property
+    def pattern_emoji(self):
+        """Visual representation"""
+        emoji_map = {
+            'Doji': '⚖️',
+            'Hammer': '🔨',
+            'Shooting Star': '⭐',
+            'Bullish Engulfing': '🚀',
+            'Bearish Engulfing': '🔻',
+            'Morning Star': '🌅',
+            'Evening Star': '🌆',
+            'Three White Soldiers': '⬆️⬆️⬆️',
+            'Three Black Crows': '⬇️⬇️⬇️',
+            'Harami': '🔄',
+            'Piercing Line': '⬆️',
+            'Dark Cloud Cover': '⬇️',
+            'Hanging Man': '⚠️',
+            'Inverted Hammer': '🔼',
+        }
+        return emoji_map.get(self.pattern_type, '📊')

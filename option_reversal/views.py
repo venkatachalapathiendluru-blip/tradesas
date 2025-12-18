@@ -1,15 +1,44 @@
 from django import forms
 from django.shortcuts import render, redirect
 from django.contrib import messages
-from django.db.models import Avg, Sum
-from datetime import date
+from django.db.models import Avg, Sum, Count, Q
+from django.utils import timezone
+from datetime import date, timedelta, datetime
 from functools import lru_cache
 import pandas as pd
 import holidays
 import json
 
 from marketdata.models import MarketRecord
-from .models import OptionReversal
+from .models import OptionReversal, OptionTrade
+from .calculators import (
+    calculate_strikes,
+    calculate_entry_exit,
+    calculate_risk_reward,
+    recommend_expiry,
+    estimate_greeks,
+    calculate_confidence_score,
+    calculate_win_rate,
+    calculate_position_size
+)
+from .trade_planner import (
+    detect_market_trap,
+    analyze_historical_performance,
+    predict_future_expectation,
+    generate_trade_plan,
+    calculate_lots_for_capital,
+    get_pivot_levels_dict
+)
+from .option_utils import (
+    get_next_expiry_dates,
+    get_nearest_expiry,
+    calculate_entry_target_sl_with_expiry,
+    format_expiry_for_display
+)
+from .expiry_helper import (
+    get_auto_expiry_for_view,
+    get_next_n_expiries as get_next_expiries_new
+)
 
 
 # ==========================================================
@@ -103,11 +132,22 @@ def generate_confluence_signal(reversal_trend, pivot_sentiment):
 
 
 # ==========================================================
-# 3️⃣ Dashboard View
+# 3️⃣ Enhanced Dashboard View with Calculators
 # ==========================================================
 def reversal_list(request):
+    # OptionReversal.objects.all().delete()
     form = ReversalFilterForm(request.GET or None)
     qs = OptionReversal.objects.all()
+
+    # Get capital from request (default 30000)
+    try:
+        user_capital = float(request.GET.get('capital', 30000))
+        user_capital = max(1000, min(user_capital, 10000000))  # Between 1K to 1Cr
+    except:
+        user_capital = 30000
+
+    # Get expiry from request (or use nearest expiry)
+    # Note: We'll determine the index first, then get expiries
 
     if form.is_valid():
         data = form.cleaned_data
@@ -125,7 +165,205 @@ def reversal_list(request):
         data = {}
 
     qs = qs.order_by("-reversal_date")
-    index = data.get("index") or "NIFTY"
+
+    # Default to NIFTY if no index specified
+    index = data.get("index") if data.get("index") else "NIFTY"
+
+    # Get index from URL parameter (takes priority)
+    url_index = request.GET.get('index', '').upper()
+    if url_index in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+        index = url_index
+
+    # Filter by default index if no filters applied
+    if not any([data.get("index"), data.get("interval"), data.get("momentum_bias"), data.get("date_from"), data.get("date_to")]):
+        qs = qs.filter(index=index)
+
+    # Get available expiries for selected index
+    available_expiries = get_next_expiry_dates(index, count=6)
+
+    # Auto-detect expiry from URL or calculate nearest Thursday expiry
+    selected_expiry_str = request.GET.get('expiry', '')
+    selected_expiry, selected_expiry_formatted = get_auto_expiry_for_view(selected_expiry_str, index)
+
+    # Format expiries for template
+    expiries_with_labels = [
+        {
+            'date': exp,
+            'value': exp.strftime('%Y-%m-%d'),
+            'label': format_expiry_for_display(exp),
+            'is_selected': exp == selected_expiry
+        }
+        for exp in available_expiries
+    ]
+
+    # Define lot sizes
+    LOT_SIZES = {
+        "NIFTY": 50,
+        "BANKNIFTY": 15,
+        "SENSEX": 10
+    }
+
+    # === ENRICH REVERSALS WITH CALCULATOR DATA ===
+    enriched_reversals = []
+    for reversal in qs[:50]:  # Limit to 50 for performance
+        # Get latest market data for this index
+        latest_market = MarketRecord.objects.filter(
+            index=reversal.index,
+            interval="1d"
+        ).order_by("-date").first()
+
+        if latest_market and not reversal.spot_price:
+            spot = float(latest_market.close)
+
+            # Calculate strikes
+            strikes = calculate_strikes(spot, reversal.momentum_bias, reversal.index)
+            reversal.spot_price = strikes['spot_price']
+            reversal.atm_strike = strikes['atm_strike']
+            reversal.itm_strike = strikes['itm_strike']
+            reversal.otm_strike = strikes['otm_strike']
+            reversal.deep_otm_strike = strikes['deep_otm_strike']
+
+            # Calculate entry/exit using selected expiry and real/theoretical premiums
+            # Determine option type based on trend
+            if reversal.to_trend == "Bullish":
+                option_type = "CE"
+                recommended_strike = reversal.otm_strike or reversal.atm_strike
+            else:
+                option_type = "PE"
+                recommended_strike = reversal.otm_strike or reversal.atm_strike
+
+            # Get entry, targets, SL based on expiry
+            expiry_based_prices = calculate_entry_target_sl_with_expiry(
+                index=reversal.index,
+                expiry_date=selected_expiry,
+                strike=recommended_strike,
+                option_type=option_type,
+                spot_price=spot,
+                trend=reversal.to_trend
+            )
+
+            reversal.entry_price_min = expiry_based_prices['entry_min']
+            reversal.entry_price_max = expiry_based_prices['entry_max']
+            reversal.target_1 = expiry_based_prices['target_1']
+            reversal.target_2 = expiry_based_prices['target_2']
+            reversal.target_3 = expiry_based_prices['target_3']
+            reversal.stop_loss = expiry_based_prices['stop_loss']
+            reversal.current_premium = expiry_based_prices['current_premium']
+
+            # Calculate risk/reward
+            if reversal.entry_price_min and reversal.stop_loss:
+                avg_entry = (float(reversal.entry_price_min) + float(reversal.entry_price_max)) / 2
+                rr = calculate_risk_reward(
+                    avg_entry,
+                    reversal.stop_loss,
+                    [reversal.target_1, reversal.target_2, reversal.target_3]
+                )
+                reversal.risk_amount = rr['risk_amount']
+                reversal.reward_amount = rr['reward_t2']  # Use T2 as primary reward
+                reversal.risk_reward_ratio = rr['ratio_t2']
+
+            # Calculate confidence score
+            reversal_data = {
+                "new_streak_days": reversal.new_streak_days,
+                "new_change": reversal.new_change,
+                "momentum_bias": reversal.momentum_bias,
+                "to_trend": reversal.to_trend
+            }
+            reversal.confidence_score = calculate_confidence_score(reversal_data)
+
+            # Recommend expiry
+            signal_strength = "STRONG" if reversal.confidence_score >= 80 else "MODERATE" if reversal.confidence_score >= 50 else "WEAK"
+            exp_date, days = recommend_expiry(signal_strength)
+            reversal.recommended_expiry = exp_date
+            reversal.days_to_expiry = days
+
+            # Estimate Greeks
+            if reversal.otm_strike and reversal.days_to_expiry:
+                option_type = "CE" if reversal.momentum_bias == "BUY_CE" else "PE"
+                greeks = estimate_greeks(
+                    reversal.otm_strike,
+                    spot,
+                    reversal.days_to_expiry,
+                    option_type
+                )
+                reversal.delta = greeks['delta']
+                reversal.theta = greeks['theta']
+                reversal.vega = greeks['vega']
+                reversal.gamma = greeks['gamma']
+
+            # Calculate and store pivot levels
+            if not reversal.pivot:
+                high = float(latest_market.high)
+                low = float(latest_market.low)
+                close = float(latest_market.close)
+                P = (high + low + close) / 3
+                reversal.pivot = P
+                reversal.resistance_1 = (2 * P) - low
+                reversal.resistance_2 = P + (high - low)
+                reversal.support_1 = (2 * P) - high
+                reversal.support_2 = P - (high - low)
+
+            # Save the enriched data (optional - can be expensive)
+            # reversal.save()
+
+        # === GENERATE COMPREHENSIVE TRADE PLAN ===
+        lot_size = LOT_SIZES.get(reversal.index, 50)
+
+        # Get recent reversals for trap detection
+        recent_reversals = OptionReversal.objects.filter(
+            index=reversal.index
+        ).order_by("-reversal_date")[:10]
+
+        # Market trap detection
+        trap_analysis = detect_market_trap(reversal, recent_reversals, None)
+        reversal.trap_analysis = trap_analysis
+
+        # Historical analysis
+        similar_reversals = OptionReversal.objects.filter(
+            index=reversal.index,
+            to_trend=reversal.to_trend
+        ).exclude(id=reversal.id)[:20]
+
+        all_trades = OptionTrade.objects.filter(reversal__index=reversal.index)
+        historical_analysis = analyze_historical_performance(reversal, all_trades, similar_reversals)
+        reversal.historical_analysis = historical_analysis
+
+        # Store pivot levels in reversal if available
+        if reversal.pivot and reversal.resistance_1 and reversal.support_1:
+            pivot_dict = {
+                "P": float(reversal.pivot) if reversal.pivot else None,
+                "R1": float(reversal.resistance_1) if reversal.resistance_1 else None,
+                "R2": float(reversal.resistance_2) if reversal.resistance_2 else None,
+                "S1": float(reversal.support_1) if reversal.support_1 else None,
+                "S2": float(reversal.support_2) if reversal.support_2 else None,
+            }
+        else:
+            pivot_dict = {}
+
+        # Future prediction
+        future_prediction = predict_future_expectation(reversal, historical_analysis, pivot_dict)
+        reversal.future_prediction = future_prediction
+
+        # Complete trade plan
+        if reversal.entry_price_max and reversal.stop_loss and reversal.entry_price_min:
+            try:
+                trade_plan = generate_trade_plan(
+                    reversal,
+                    user_capital,
+                    lot_size,
+                    historical_analysis,
+                    trap_analysis,
+                    future_prediction
+                )
+                reversal.trade_plan = trade_plan
+            except Exception as e:
+                # If trade plan generation fails, set to None and continue
+                reversal.trade_plan = None
+                print(f"Trade plan generation failed for {reversal.id}: {e}")
+        else:
+            reversal.trade_plan = None
+
+        enriched_reversals.append(reversal)
 
     # === Pivot Levels ===
     pivot_daily = pivot_weekly = pivot_hourly = None
@@ -161,13 +399,32 @@ def reversal_list(request):
     latest_reversal = qs.first().to_trend if qs.exists() else None
     confluence_signal = generate_confluence_signal(latest_reversal, pivot_sentiment)
 
-    # === Summary ===
+    # === Enhanced Summary with Trading Stats ===
+    all_trades = OptionTrade.objects.filter(reversal__index=index)
+    win_rate_stats = calculate_win_rate(all_trades)
+
+    # Active signals (recent reversals)
+    active_signals = qs.filter(reversal_date__gte=date.today() - timedelta(days=7)).count()
+
     summary = {
         "total": qs.count(),
         "bullish": qs.filter(to_trend="Bullish").count(),
         "bearish": qs.filter(to_trend="Bearish").count(),
         "avg_days": round(qs.aggregate(avg=Avg("new_streak_days"))["avg"] or 0, 2),
         "total_change": round(float(qs.aggregate(sum=Sum("new_change"))["sum"] or 0), 2),
+
+        # NEW: Trading performance
+        "active_signals": active_signals,
+        "total_trades": win_rate_stats.get("total_trades", 0),
+        "win_rate": win_rate_stats.get("win_rate", 0),
+        "wins": win_rate_stats.get("wins", 0),
+        "losses": win_rate_stats.get("losses", 0),
+        "avg_profit": win_rate_stats.get("avg_profit", 0),
+        "avg_loss": win_rate_stats.get("avg_loss", 0),
+        "profit_factor": win_rate_stats.get("profit_factor", 0),
+
+        # NEW: High confidence signals
+        "high_conf_count": len([r for r in enriched_reversals if r.confidence_score and r.confidence_score >= 80]),
     }
 
     # === JSON Safe ===
@@ -180,25 +437,527 @@ def reversal_list(request):
         conf_colors.append("rgba(34,197,94,0.9)" if r.to_trend == "Bullish" else "rgba(239,68,68,0.9)")
         conf_labels.append(f"{r.from_trend} → {r.to_trend}")
 
-    
+    # === Recent Trades ===
+    recent_trades = OptionTrade.objects.filter(reversal__index=index).order_by("-created_at")[:10]
+
+    # Separate signals by recommendation
+    tradeable_signals = [r for r in enriched_reversals if r.trade_plan and r.trade_plan['recommendation'] == 'TAKE']
+    skip_signals = [r for r in enriched_reversals if r.trade_plan and r.trade_plan['recommendation'] == 'SKIP']
+
+    # Calculate average PRI for active signals
+    signals_with_pri = [r for r in enriched_reversals if hasattr(r, 'prediction_reliability') and r.prediction_reliability is not None]
+    if signals_with_pri:
+        avg_reliability = sum(float(r.prediction_reliability) for r in signals_with_pri) / len(signals_with_pri)
+        summary['avg_reliability'] = round(avg_reliability, 1)
+    else:
+        summary['avg_reliability'] = None
+
+    # === Generate Market Expectation Snippets ===
+    def get_expectation_snippet(signal):
+        """Generate AI-like natural language market outlook"""
+        pri = float(signal.prediction_reliability or 50)
+        bias = signal.momentum_bias.upper()
+        conf = float(signal.confidence_score or 50)
+
+        # Estimate IV (use 8% default if not available)
+        iv = 8.0  # Default moderate volatility
+
+        tone = "Sideways"
+        outlook_today = outlook_tomorrow = ""
+
+        if "CE" in bias:  # Bullish bias
+            if pri >= 70:
+                tone = "Bullish"
+                outlook_today = "Strong upside momentum expected"
+                outlook_tomorrow = "Continuation likely if support holds"
+            elif pri >= 50:
+                tone = "Cautious Bullish"
+                outlook_today = "Mild upside possible with consolidation"
+                outlook_tomorrow = "Watch for resistance rejection"
+            else:
+                tone = "Weak Bullish"
+                outlook_today = "Limited upside, range-bound likely"
+                outlook_tomorrow = "May reverse if key support breaks"
+
+        elif "PE" in bias:  # Bearish bias
+            if pri >= 70:
+                tone = "Bearish"
+                outlook_today = "Strong downside pressure expected"
+                outlook_tomorrow = "Selling may continue unless support tested"
+            elif pri >= 50:
+                tone = "Cautious Bearish"
+                outlook_today = "Mild downside with potential bounce"
+                outlook_tomorrow = "Support zone critical for reversal"
+            else:
+                tone = "Weak Bearish"
+                outlook_today = "Limited downside, consolidation likely"
+                outlook_tomorrow = "May reverse if resistance breaks"
+        else:
+            tone = "Sideways"
+            outlook_today = "Range-bound movement expected"
+            outlook_tomorrow = "Breakout possible on volume surge"
+
+        # Add volatility context
+        if iv > 10:
+            outlook_today += " (High volatility environment)"
+        elif iv < 7:
+            outlook_today += " (Low volatility zone)"
+        else:
+            outlook_today += " (Moderate volatility)"
+
+        # Add confidence qualifier
+        if conf >= 80:
+            outlook_tomorrow += " • High confidence"
+        elif conf >= 60:
+            outlook_tomorrow += " • Moderate confidence"
+        else:
+            outlook_tomorrow += " • Watch for confirmation"
+
+        return {
+            "tone": tone,
+            "today": outlook_today,
+            "tomorrow": outlook_tomorrow,
+            "sentiment_emoji": "🟢" if "Bullish" in tone else "🔴" if "Bearish" in tone else "🟡"
+        }
+
+    # Attach expectations to all tradeable signals
+    for signal in tradeable_signals:
+        signal.expectation = get_expectation_snippet(signal)
+
+    # === Calculate Trend Summary ===
+    rising_count = len([s for s in tradeable_signals if hasattr(s, 'prediction_reliability') and s.prediction_reliability and float(s.prediction_reliability) >= 65])
+    declining_count = len([s for s in tradeable_signals if hasattr(s, 'prediction_reliability') and s.prediction_reliability and float(s.prediction_reliability) < 50])
+
+    bullish_signals = len([s for s in tradeable_signals if "CE" in s.momentum_bias])
+    bearish_signals = len([s for s in tradeable_signals if "PE" in s.momentum_bias])
+
+    # Determine overall trend
+    if bullish_signals > bearish_signals:
+        overall_trend = "Bullish 📈"
+        trend_class = "bullish"
+    elif bearish_signals > bullish_signals:
+        overall_trend = "Bearish 📉"
+        trend_class = "bearish"
+    else:
+        overall_trend = "Sideways ➡️"
+        trend_class = "sideways"
+
+    # Calculate expected move (based on avg PRI change)
+    pri_change = 0.0
+    if signals_with_pri:
+        # Estimate based on rising vs declining
+        if rising_count > declining_count:
+            pri_change = 0.5
+        elif declining_count > rising_count:
+            pri_change = -0.3
+
+    expected_move = f"{'+' if pri_change > 0 else ''}{pri_change:.2f}%"
+
+    # Volatility label (default to Moderate)
+    avg_iv = 8.0  # Default
+    volatility_label = "Moderate" if 7 <= avg_iv <= 10 else "High" if avg_iv > 10 else "Low"
+
+    # Daily commentary
+    if trend_class == "sideways":
+        daily_commentary = "Market likely to remain range-bound today. Watch for breakout signals tomorrow."
+    elif trend_class == "bullish":
+        if rising_count > declining_count:
+            daily_commentary = "Strong bullish momentum building. Expect continuation if key resistance breaks."
+        else:
+            daily_commentary = "Bullish bias present but consolidation possible. Watch for pullback opportunities."
+    else:  # bearish
+        if declining_count > rising_count:
+            daily_commentary = "Bearish pressure increasing. Support zones will be critical for reversal."
+        else:
+            daily_commentary = "Bearish bias exists but support may hold. Look for bounce signals."
+
+    # Add to summary
+    summary['overall_trend'] = overall_trend
+    summary['trend_class'] = trend_class
+    summary['expected_move'] = expected_move
+    summary['volatility_label'] = volatility_label
+    summary['daily_commentary'] = daily_commentary
+    summary['rising_count'] = rising_count
+    summary['declining_count'] = declining_count
+
     context = {
         "conf_dates": json.dumps(conf_dates),
         "conf_values": json.dumps(conf_values),
         "conf_colors": json.dumps(conf_colors),
         "conf_labels": json.dumps(conf_labels),
         "form": form,
-        "reversals": qs,
+        "reversals": enriched_reversals,  # All signals
+        "tradeable_signals": tradeable_signals,  # Only TAKE signals
+        "skip_signals": skip_signals,  # Only SKIP signals
         "index": index,
         "pivot_daily": j(pivot_daily),
         "pivot_weekly": j(pivot_weekly),
         "pivot_hourly": j(pivot_hourly),
         "confluence_signal": confluence_signal,
         "summary": summary,
-        "conf_dates": json.dumps(conf_dates),
-        "conf_values": json.dumps(conf_values),
-        "conf_colors": json.dumps(conf_colors),
+
+        # NEW: Enhanced data for option buyers
+        "recent_trades": recent_trades,
+        "user_capital": user_capital,
+        "lot_sizes": LOT_SIZES,
+        "current_lot_size": LOT_SIZES.get(index, 50),
+
+        # Expiry selection (auto-detected from system date)
+        "available_expiries": expiries_with_labels,
+        "selected_expiry": selected_expiry,
+        "selected_expiry_formatted": selected_expiry_formatted,
+
+        # Trade dashboard link
+        "trade_dashboard_url": "/marketdata/trade_dashboard/",
+
+        # Current time for footer
+        "now": datetime.now()
     }
-    return render(request, "option_reversal/reversal_list.html", context)
+
+    # Use buyer terminal template for cleaner UI
+    return render(request, "option_reversal/buyer_terminal.html", context)
+
+
+# ==========================================================
+# Live Market Data API for Ticker
+# ==========================================================
+from django.http import JsonResponse
+
+def market_ticker_api(request):
+    """
+    API endpoint to provide live market data for ticker bar
+    Returns latest prices and changes for NIFTY, BANKNIFTY, SENSEX
+    """
+    try:
+        ticker_data = {}
+
+        for index_name in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+            # Get latest two records to calculate change
+            latest_records = MarketRecord.objects.filter(
+                index=index_name,
+                interval="1d"
+            ).order_by("-date", "-hour")[:2]
+
+            if latest_records and len(latest_records) >= 1:
+                current = latest_records[0]
+                price = float(current.close)
+
+                # Calculate change
+                if len(latest_records) >= 2:
+                    previous = latest_records[1]
+                    prev_price = float(previous.close)
+                    change = price - prev_price
+                    change_percent = (change / prev_price) * 100 if prev_price != 0 else 0
+                else:
+                    # Use open to close change if only one record
+                    change = float(current.close) - float(current.open)
+                    change_percent = (change / float(current.open)) * 100 if float(current.open) != 0 else 0
+
+                ticker_data[index_name.lower()] = {
+                    'price': price,
+                    'change': change,
+                    'changePercent': change_percent,
+                    'timestamp': current.date.isoformat()
+                }
+
+        return JsonResponse(ticker_data)
+
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+# ==========================================================
+# Performance Analytics API for Backtest Results
+# ==========================================================
+def performance_analytics_api(request):
+    """
+    API endpoint to provide performance analytics from backtest results
+
+    Query Parameters:
+        - index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+        - days: Number of days to look back (default: 30)
+
+    Returns:
+        JSON with performance metrics, success ratios, and insights
+    """
+    try:
+        # Get query parameters
+        index = request.GET.get('index', '').upper()
+        days = int(request.GET.get('days', 30))
+
+        # Build base query
+        query = OptionReversal.objects.filter(backtest_status='COMPLETED')
+
+        # Filter by index if specified
+        if index in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+            query = query.filter(index=index)
+
+        # Filter by date range
+        cutoff_date = date.today() - timedelta(days=days)
+        query = query.filter(reversal_date__gte=cutoff_date)
+
+        # Calculate overall metrics
+        total_signals = query.count()
+        pass_count = query.filter(result='PASS').count()
+        fail_count = query.filter(result='FAIL').count()
+        hold_count = query.filter(result='HOLD').count()
+        expired_count = query.filter(result='EXPIRED').count()
+
+        total_resolved = pass_count + fail_count
+        success_ratio = (pass_count / total_resolved * 100) if total_resolved > 0 else 0
+
+        # Performance by signal type (CE vs PE)
+        ce_signals = query.filter(option_signal='BUY_CE')
+        pe_signals = query.filter(option_signal='BUY_PE')
+
+        ce_total = ce_signals.count()
+        ce_pass = ce_signals.filter(result='PASS').count()
+        ce_success = (ce_pass / ce_total * 100) if ce_total > 0 else 0
+
+        pe_total = pe_signals.count()
+        pe_pass = pe_signals.filter(result='PASS').count()
+        pe_success = (pe_pass / pe_total * 100) if pe_total > 0 else 0
+
+        # Find best performing confidence range
+        confidence_ranges = [
+            (0, 50, "Low (<50%)"),
+            (50, 70, "Medium (50-70%)"),
+            (70, 85, "High (70-85%)"),
+            (85, 100, "Very High (85%+)")
+        ]
+
+        best_range = None
+        best_success = 0
+
+        for min_conf, max_conf, label in confidence_ranges:
+            range_query = query.filter(
+                confidence_score__gte=min_conf,
+                confidence_score__lt=max_conf
+            )
+            range_total = range_query.count()
+            range_pass = range_query.filter(result='PASS').count()
+            range_success = (range_pass / range_total * 100) if range_total > 0 else 0
+
+            if range_success > best_success and range_total >= 3:  # Minimum 3 samples
+                best_success = range_success
+                best_range = label
+
+        # Most failed category
+        worst_type = None
+        worst_success = 100
+
+        if ce_success < worst_success and ce_total >= 3:
+            worst_success = ce_success
+            worst_type = "BUY_CE"
+
+        if pe_success < worst_success and pe_total >= 3:
+            worst_success = pe_success
+            worst_type = "BUY_PE"
+
+        # Average metrics
+        avg_profit = query.filter(result='PASS').aggregate(Avg('profit_pct'))['profit_pct__avg'] or 0
+        avg_drawdown = query.aggregate(Avg('drawdown_pct'))['drawdown_pct__avg'] or 0
+
+        # Build response
+        analytics = {
+            'total_signals': total_signals,
+            'pass': pass_count,
+            'fail': fail_count,
+            'hold': hold_count,
+            'expired': expired_count,
+            'success_ratio': round(success_ratio, 2),
+            'resolution_rate': round((total_resolved / total_signals * 100) if total_signals > 0 else 0, 2),
+
+            # By signal type
+            'by_signal_type': {
+                'buy_ce': {
+                    'total': ce_total,
+                    'passed': ce_pass,
+                    'success_rate': round(ce_success, 2)
+                },
+                'buy_pe': {
+                    'total': pe_total,
+                    'passed': pe_pass,
+                    'success_rate': round(pe_success, 2)
+                },
+                'best_performing': 'BUY_CE' if ce_success > pe_success else 'BUY_PE'
+            },
+
+            # Confidence insights
+            'best_confidence_range': best_range or "Insufficient data",
+            'best_confidence_success': round(best_success, 2),
+
+            # Performance insights
+            'most_failed_type': worst_type or "None",
+            'worst_success_rate': round(worst_success, 2),
+
+            # Average metrics
+            'avg_profit_pct': round(float(avg_profit), 2),
+            'avg_drawdown_pct': round(float(avg_drawdown), 2),
+
+            # Meta
+            'last_backtest': query.order_by('-backtest_date').first().backtest_date.isoformat() if query.exists() else None,
+            'date_range': f"Last {days} days",
+            'index': index if index else "All Indices"
+        }
+
+        return JsonResponse(analytics)
+
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+# ==========================================================
+# Prediction Reliability Index (PRI) API
+# ==========================================================
+def reliability_summary_api(request):
+    """
+    API endpoint for Prediction Reliability Index (PRI) summary
+
+    Query Parameters:
+        - index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+        - days: Number of days to look back (default: 30)
+
+    Returns:
+        JSON with reliability metrics and summary
+    """
+    try:
+        from option_reversal.reliability_engine import get_reliability_summary
+
+        # Get query parameters
+        index = request.GET.get('index', '').upper()
+        days = int(request.GET.get('days', 30))
+
+        # Validate index
+        if index and index not in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+            index = None
+
+        # Get summary
+        summary = get_reliability_summary(index=index, days=days)
+
+        return JsonResponse(summary)
+
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+def reliability_evolution_api(request, signal_id):
+    """
+    API endpoint for PRI evolution timeline
+
+    Returns historical PRI snapshots for a specific signal
+    Endpoint: /option-reversals/api/reliability/evolution/<signal_id>/
+
+    Query params:
+    - hours: Hours to look back (default: 24)
+    """
+    from option_reversal.models import ReliabilityHistory
+
+    try:
+        # Get signal
+        signal = OptionReversal.objects.get(id=signal_id)
+
+        # Get hours parameter
+        hours = int(request.GET.get('hours', 24))
+        cutoff_time = timezone.now() - timedelta(hours=hours)
+
+        # Get history
+        history = ReliabilityHistory.objects.filter(
+            signal=signal,
+            timestamp__gte=cutoff_time
+        ).order_by('timestamp')
+
+        # Build timeline
+        timeline = []
+        for snapshot in history:
+            timeline.append({
+                't': snapshot.timestamp.isoformat(),
+                'pri': float(snapshot.pri),
+                'ltp': float(snapshot.ltp),
+                'iv': float(snapshot.iv) if snapshot.iv else None,
+                'dd': float(snapshot.drawdown),
+                'conf': float(snapshot.confidence_score) if snapshot.confidence_score else None,
+                'hist': float(snapshot.historical_success) if snapshot.historical_success else None,
+                'spot': float(snapshot.spot_price) if snapshot.spot_price else None,
+                'pri_change': float(snapshot.pri_change) if snapshot.pri_change else None,
+                'ltp_change': float(snapshot.ltp_change_pct) if snapshot.ltp_change_pct else None,
+                'trend': snapshot.pri_trend,
+                'trend_emoji': snapshot.trend_emoji
+            })
+
+        # Calculate summary stats
+        if timeline:
+            pri_values = [t['pri'] for t in timeline]
+            ltp_values = [t['ltp'] for t in timeline]
+
+            summary = {
+                'min_pri': round(min(pri_values), 2),
+                'max_pri': round(max(pri_values), 2),
+                'avg_pri': round(sum(pri_values) / len(pri_values), 2),
+                'current_pri': pri_values[-1],
+                'pri_range': round(max(pri_values) - min(pri_values), 2),
+                'snapshots_count': len(timeline),
+                'ltp_range': round(max(ltp_values) - min(ltp_values), 2),
+                'volatility': 'HIGH' if (max(pri_values) - min(pri_values)) > 10 else 'LOW'
+            }
+        else:
+            summary = {
+                'min_pri': 0,
+                'max_pri': 0,
+                'avg_pri': 0,
+                'current_pri': 0,
+                'pri_range': 0,
+                'snapshots_count': 0,
+                'ltp_range': 0,
+                'volatility': 'UNKNOWN'
+            }
+
+        return JsonResponse({
+            'signal_id': signal_id,
+            'signal_info': {
+                'index': signal.index,
+                'type': signal.momentum_bias,
+                'strike': signal.otm_strike or signal.atm_strike,
+                'date': signal.reversal_date.isoformat(),
+                'confidence': float(signal.confidence_score) if signal.confidence_score else None
+            },
+            'timeline': timeline,
+            'summary': summary,
+            'hours_back': hours
+        })
+
+    except OptionReversal.DoesNotExist:
+        return JsonResponse({'error': 'Signal not found'}, status=404)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+def live_reliability_trends_api(request):
+    """
+    API endpoint for live PRI trends
+
+    Returns aggregated trends across all signals
+    Endpoint: /option-reversals/api/reliability/trends/
+
+    Query params:
+    - index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+    - hours: Hours to look back (default: 24)
+    """
+    from option_reversal.live_reliability_engine import get_reliability_trends
+
+    try:
+        index = request.GET.get('index', '').upper()
+        if index and index not in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+            index = None
+
+        hours = int(request.GET.get('hours', 24))
+
+        trends = get_reliability_trends(index=index, hours_back=hours)
+
+        return JsonResponse(trends)
+
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
 
 
 def safe_floatify(obj):

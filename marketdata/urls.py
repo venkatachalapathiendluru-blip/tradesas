@@ -21,13 +21,9 @@ urlpatterns = [
     path("summary_api", views.summary_api, name="summary_api"),
 
     path("live-nifty/", views.live_nifty_data, name="live_nifty_data"),
-    path("fii-dii/", views.fii_dii_list, name="fii_dii_list"),
-    path("option-chain/", views.option_chain, name="option_chain"),
     path("news/", views.news_page, name="news_page"),
     path("news/update/", views.update_news, name="update_news"),
     path("set_language/", views.set_language, name="set_language"),
-    path("fii-dii/", views.fii_dii_list, name="fii_dii_list"),
-    path("option-chain/", views.option_chain, name="option_chain"),
     path("ticker/", views.live_ticker, name="live_ticker"),
     path("trade_dashboard/", views.trade_dashboard, name="trade_dashboard"),
     # Sniper Dashboard + API
@@ -40,4 +36,19 @@ urlpatterns = [
 
     # Latest snapshot check (for auto-refresh)
     path("latest-snapshot-time/", views.latest_snapshot_time, name="latest_snapshot_time"),
+
+    # Live trading updates (today's data only)
+    path("api/today-data/", views.today_data_api, name="today_data_api"),
+
+    # =============================
+    # 📊 OPTION BUYER SAFETY SYSTEM
+    # =============================
+    path("safety/", views.safety_dashboard, name="safety_dashboard"),
+
+    # =============================
+    # 📊 PATTERN DETECTION APIS
+    # =============================
+    path("api/scan-patterns/", views.scan_patterns_api, name="scan_patterns_api"),
+    path("api/pattern/<int:pattern_id>/details/", views.pattern_details_api, name="pattern_details_api"),
+    path("api/pattern-search/", views.pattern_search_api, name="pattern_search_api"),
 ]

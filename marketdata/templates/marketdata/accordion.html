@@ -1,47 +1,57 @@
 <style>
-  /* Accordion Section Header */
+  /* Accordion Section Header - NEW THEME */
 .accordion-header {
-  font-weight: 700;
-  padding: 10px;
-  color: #fff;
-  border-radius: 8px 8px 0 0;
+  font-weight: 600;
+  padding: 10px 18px;
+  color: #ffffff;
+  background: #2979FF;
+  border-radius: 8px;
   margin-bottom: 6px;
+  letter-spacing: 0.3px;
 }
 
-/* Interval color themes */
-.accordion-header.hourly { background: linear-gradient(135deg,#5a67d8,#7b2ff7); }
-.accordion-header.m30    { background: linear-gradient(135deg,#38a169,#2f855a); }
-.accordion-header.m5     { background: linear-gradient(135deg,#f59e0b,#d97706); }
-.accordion-header.m2     { background: linear-gradient(135deg,#ef4444,#dc2626); }
+/* ALL Interval headers use consistent blue */
+.accordion-header.hourly,
+.accordion-header.m30,
+.accordion-header.m5,
+.accordion-header.m2 {
+  background: #2979FF;
+}
 
-/* Accordion body scroll */
+/* Accordion body scroll - DARK THEME */
 .accordion-body {
   max-height: 400px;
   overflow-y: auto;
-  border-radius: 0 0 8px 8px;
-  background: #fff;
+  border-radius: 8px;
+  background: #12121E;
   position: relative;
-  --header-shadow: 0 2px 6px rgba(0,0,0,0.15);
 }
 
-/* Sticky headers */
+/* Sticky headers - DARK THEME */
 .accordion-body table thead {
   position: sticky;
   top: 0;
   z-index: 5;
-}
-.accordion-body table thead th {
-  color: #fff;
-  font-weight: 600;
-  box-shadow: var(--header-shadow);
-  transition: box-shadow 0.25s ease-in-out;
+  background: #1A1C27;
 }
 
-/* Interval-specific sticky header colors */
-.accordion-body table.hourly thead th { background: linear-gradient(135deg,#5a67d8,#7b2ff7); }
-.accordion-body table.m30 thead th    { background: linear-gradient(135deg,#38a169,#2f855a); }
-.accordion-body table.m5 thead th     { background: linear-gradient(135deg,#f59e0b,#d97706); }
-.accordion-body table.m2 thead th     { background: linear-gradient(135deg,#ef4444,#dc2626); }
+.accordion-body table thead th {
+  background: #1A1C27 !important;
+  color: #9CA3AF;
+  font-weight: 600;
+  font-size: 11px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #2A2D3A;
+}
+
+/* ALL Interval headers use dark theme */
+.accordion-body table.hourly thead th,
+.accordion-body table.m30 thead th,
+.accordion-body table.m5 thead th,
+.accordion-body table.m2 thead th {
+  background: #1A1C27 !important;
+  color: #9CA3AF !important;
+}
 
 </style>
 

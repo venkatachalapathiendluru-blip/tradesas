@@ -3,17 +3,11 @@ from django.http import JsonResponse
 from django.utils.timezone import localtime
 from django.core.cache import cache
 from requests.adapters import HTTPAdapter, Retry
-import requests, yfinance as yf
+import requests
+import json
+import time
+import yfinance as yf
 from .models import TradePlan, OptionTrade
-
-import requests, json, time
-from requests.adapters import HTTPAdapter, Retry
-import requests, json, time
-from requests.adapters import HTTPAdapter, Retry
-from django.core.cache import cache
-import requests, json, time
-from requests.adapters import HTTPAdapter, Retry
-from django.core.cache import cache
 
 NSE_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -230,13 +224,10 @@ def option_chain_api(request, strike, index="NIFTY"):
 # === Dashboard ===
 def trade_dashboard(request, index="NIFTY"):
     update_trade_status(index)
-
     # Use a full queryset for summary (no slicing)
     full_qs = TradePlan.objects.filter(index=index)
-
     # Then slice separately for recent display
     plans = full_qs.prefetch_related("options").order_by("-created_at")[:20]
-
     # Safe summary counts (work on full_qs)
     summary = {
         "total": full_qs.count(),

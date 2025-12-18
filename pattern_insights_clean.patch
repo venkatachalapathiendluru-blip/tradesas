@@ -1,0 +1,1483 @@
+diff --git a/trade_plans/README.md b/trade_plans/README.md
+new file mode 100644
+index 00000000..b5d382a0
+--- /dev/null
++++ b/trade_plans/README.md
+@@ -0,0 +1,566 @@
++# Trade Plans - Near-Expiry Trade Prediction System
++
++## Overview
++
++The Trade Plans module automatically generates trade predictions for NIFTY weekly expiries based on market intelligence, pattern matching, and historical backtesting.
++
++## Features
++
++- **Automatic Plan Generation**: Creates trade plans when market conditions are favorable
++- **Pattern Matching**: Finds similar historical setups and calculates success rates
++- **Confidence Scoring**: Multi-factor scoring system (trend, volume, backtest, volatility)
++- **Risk Management**: Automatic lot sizing based on confidence and account risk
++- **Multi-tier Targets**: T1 (30%), T2 (50%), T3 (100%) profit targets
++- **Wait Time Estimation**: Predicts when entry conditions will be met
++- **Beginner-Friendly UI**: Clear explanations and visual indicators
++- **Pattern Insights Dashboard**: Analyze historical candlestick patterns and their performance
++
++## Confidence Scoring
++
++The confidence score (0-100) is calculated using weighted factors:
++
++```
++confidence_score = (
++    0.35 * trend_alignment_score +      # Multi-TF trend alignment
++    0.20 * volume_confirmation_score +  # Volume above average
++    0.25 * backtest_success_rate +      # Historical pattern success
++    0.10 * volatility_factor +          # Not too high/low volatility
++    0.10 * structure_score              # Market structure alignment
++)
++```
++
++### Confidence Buckets
++
++- **HIGH** (>=70%): Strong signal, consider full position
++- **MEDIUM** (45-69%): Moderate signal, reduce position size
++- **LOW** (<45%): Weak signal, avoid or paper trade
++
++## Lot Sizing
++
++Suggested lots are calculated based on:
++
++1. **Confidence Factor**: `max(1, floor(base_lot * (confidence / 50)))`
++2. **Risk Limit**: `max_risk / (entry_premium * lot_size * sl_pct)`
++3. **Maximum Cap**: Never exceeds `max_lots` setting
++
++## Configuration
++
++Access settings at `/market-intelligence/trade-plans/settings/`
++
++### Risk Settings
++
++| Setting | Default | Description |
++|---------|---------|-------------|
++| Base Lots | 1 | Starting lot count |
++| Max Lots | 5 | Maximum lots per trade |
++| Risk Per Trade | 2% | Max account risk per trade |
++| Account Size | ₹100,000 | For lot calculation |
++
++### Trade Parameters
++
++| Setting | Default | Description |
++|---------|---------|-------------|
++| Stop Loss | 25% | Default SL percentage |
++| Target | 40% | Default target percentage |
++| Entry Window | 15 min | Time window to enter |
++| Max VIX | 25 | Skip if VIX above this |
++
++### Filters
++
++| Setting | Default | Description |
++|---------|---------|-------------|
++| Min Confidence | 35 | Minimum score to generate plan |
++| Skip First N Min | 15 | Avoid market opening |
++| Max Days to Expiry | 7 | Only near-expiry trades |
++
++## API Endpoints
++
++### List Plans
++```
++GET /market-intelligence/trade-plans/api/trade-plans/
++Query params: instrument, status, confidence, date_from, date_to
++```
++
++### Get Latest Pending Plan
++```
++GET /market-intelligence/trade-plans/api/trade-plans/latest/?instrument=NIFTY
++```
++
++### Execute Plan
++```
++POST /market-intelligence/trade-plans/api/trade-plans/{id}/execute/
++Body: {"entry_price": 100.00, "quantity": 2}
++```
++
++### Dismiss Plan
++```
++POST /market-intelligence/trade-plans/api/trade-plans/{id}/dismiss/
++Body: {"reason": "Market conditions changed"}
++```
++
++### Generate Plan Manually
++```
++POST /market-intelligence/trade-plans/api/trade-plans/generate/
++Body: {"instrument": "NIFTY", "force": true}
++```
++
++### Get Statistics
++```
++GET /market-intelligence/trade-plans/api/trade-plans/stats/?instrument=NIFTY&days=30
++```
++
++### Generate Historical Plans
++```
++POST /market-intelligence/trade-plans/api/trade-plans/generate_past_plans/
++Body: {
++    "days": 30,
++    "instrument": "NIFTY"
++}
++
++# Or with specific date range
++Body: {
++    "start_date": "2024-01-01",
++    "end_date": "2024-01-31",
++    "instrument": "NIFTY"
++}
++
++Response: {
++    "detail": "Historical plans generated successfully",
++    "created": 15,
++    "skipped": 0,
++    "total_historical": 150,
++    "stats": {
++        "instrument": "NIFTY",
++        "date_range": "2024-01-01 to 2024-01-31",
++        "total_plans": 15,
++        "wins": 9,
++        "losses": 6,
++        "win_rate": 60.0
++    }
++}
++```
++
++## Management Commands
++
++### Generate Plans (Worker)
++```bash
++# Run once
++python manage.py market_to_tradeplan_worker --once --instrument NIFTY
++
++# Run continuously (every 2 minutes)
++python manage.py market_to_tradeplan_worker --interval 120
++```
++
++### Monitor Active Trades
++```bash
++# Run once
++python manage.py tradeplan_monitor --once
++
++# Run continuously (every 30 seconds)
++python manage.py tradeplan_monitor --interval 30
++```
++
++### Run Backtests
++```bash
++python manage.py backtest_trade_plans --lookback 730 --sample 500 --instrument NIFTY
++```
++
++### Generate Historical Plans (Backfill)
++```bash
++# Generate plans for last 30 days
++python manage.py generate_past_trade_plans --days 30 --instrument NIFTY
++
++# Generate plans for specific date range
++python manage.py generate_past_trade_plans \
++    --start-date 2024-01-01 \
++    --end-date 2024-01-31 \
++    --instrument NIFTY
++```
++
++## Safety Rules
++
++1. **No Auto-Execute for LOW confidence** (unless `force_auto_low=True`)
++2. **VIX Threshold**: Skip plan generation if VIX > max_vix_threshold
++3. **Entry Window**: Plans expire if not executed within window
++4. **Lot Limits**: Never exceed max_lots setting
++5. **Feature Toggle**: Can disable entire system via settings
++
++## Trade Result Analysis
++
++After trade closes, the system records:
++
++- **WIN**: Target hit before SL
++- **LOSS**: Stop loss triggered
++- **BREAKEVEN**: Closed near entry
++- **EXPIRED_WORTHLESS**: Option expired worthless
++
++### Failure Reason Detection
++
++- False breakout (reversal within X minutes)
++- Shock reversal (large wick)
++- High IV / time decay
++- Partial execution / slippage
++
++## Database Models
++
++### TradePlan
++Main trade plan with all prediction details, targets, and results.
++
++### TradeExecution
++Tracks actual entry/exit with P&L calculation.
++
++### TradePlanSettings
++Singleton configuration for risk and filter parameters.
++
++## Integration
++
++The module integrates with:
++
++- `marketdata.models.MarketRecord` - Price data
++- `marketdata.models_indicators.OptionBuyerSafetyScore` - Safety signals
++- `marketdata.models_indicators.VIXIndicator` - Volatility check
++- `marketdata.models_indicators.MarketStructure` - Trend/breakout detection
++
++## Historical Trade Plan Backfill
++
++The Historical Backfill feature allows you to generate trade plans for past dates using existing historical data. This is useful for:
++
++- **Backtesting Strategy**: Test plan generation logic against historical data
++- **Pattern Analysis**: Identify which market conditions produce highest success rates
++- **Performance Validation**: Verify confidence scoring accuracy over time
++- **Data Enrichment**: Build a comprehensive dataset of historical plans with actual outcomes
++
++### How It Works
++
++1. **Historical Data Loading**: For each day in the lookback period, the system loads:
++   - MarketRecord (all timeframes)
++   - OptionChain data
++   - SniperLevel breakout bands
++   - FiiDiiRecord institutional flow
++   - CandlestickPattern detections
++   - VIX, Safety Score, Market Structure
++
++2. **Plan Generation**: Uses the same `TradePlanGenerator` logic but in "historical mode":
++   - `predicted_at` = historical timestamp (10:00 AM on that date)
++   - `expiry_date` = nearest weekly expiry for that date
++   - `status` = "HISTORICAL"
++   - `plan_origin` = "HISTORICAL"
++
++3. **Result Computation**: Automatically determines WIN/LOSS/BREAKEVEN using future historical data:
++   - Simulates option price movement based on spot price changes
++   - Checks if SL or target was hit before expiry
++   - Records `result`, `result_reason`, and `final_pnl_pct`
++
++4. **Duplicate Prevention**: Skips creating a new plan if one already exists for that date+instrument+strike
++
++### CLI Usage
++
++```bash
++# Generate plans for last 30 days (default)
++python manage.py generate_past_trade_plans --days 30 --instrument NIFTY
++
++# Generate plans for specific date range
++python manage.py generate_past_trade_plans \
++    --start-date 2024-01-01 \
++    --end-date 2024-01-31 \
++    --instrument NIFTY
++
++# Generate for last 90 days
++python manage.py generate_past_trade_plans --days 90 --instrument BANKNIFTY
++```
++
++### API Usage
++
++```bash
++# Using curl
++curl -X POST http://localhost:8000/market-intelligence/trade-plans/api/trade-plans/generate_past_plans/ \
++  -H "Content-Type: application/json" \
++  -d '{"days": 30, "instrument": "NIFTY"}'
++
++# Using httpie
++http POST localhost:8000/market-intelligence/trade-plans/api/trade-plans/generate_past_plans/ \
++  days=30 instrument=NIFTY
++```
++
++### Analyzing Results
++
++After generating historical plans, analyze patterns that produce highest success:
++
++```python
++from trade_plans.models import TradePlan
++from django.db.models import Avg, Count
++
++# Overall win rate for historical plans
++historical = TradePlan.objects.filter(plan_origin="HISTORICAL")
++wins = historical.filter(result="WIN").count()
++losses = historical.filter(result="LOSS").count()
++win_rate = (wins / (wins + losses)) * 100 if (wins + losses) > 0 else 0
++
++print(f"Historical Win Rate: {win_rate:.2f}%")
++
++# Win rate by confidence bucket
++for bucket in ["HIGH", "MEDIUM", "LOW"]:
++    plans = historical.filter(confidence_bucket=bucket)
++    bucket_wins = plans.filter(result="WIN").count()
++    bucket_losses = plans.filter(result="LOSS").count()
++    bucket_rate = (bucket_wins / (bucket_wins + bucket_losses)) * 100 if (bucket_wins + bucket_losses) > 0 else 0
++    print(f"{bucket}: {bucket_rate:.2f}% ({bucket_wins}W/{bucket_losses}L)")
++
++# Best performing patterns
++from django.db.models import Q
++
++breakout_plans = historical.filter(
++    Q(market_context__breakout="UP") | Q(market_context__breakout="DOWN")
++).exclude(market_context__breakout="NONE")
++
++breakout_wins = breakout_plans.filter(result="WIN").count()
++breakout_total = breakout_plans.filter(Q(result="WIN") | Q(result="LOSS")).count()
++breakout_rate = (breakout_wins / breakout_total) * 100 if breakout_total > 0 else 0
++
++print(f"Breakout Plans Win Rate: {breakout_rate:.2f}%")
++```
++
++### Typical Use Cases
++
++1. **Initial Setup**: Generate 90 days of historical plans to build baseline metrics
++2. **Weekly Review**: Generate past week's plans to compare predicted vs actual
++3. **Strategy Tuning**: Adjust confidence weights and re-run historical generation
++4. **Pattern Discovery**: Identify market conditions with >70% success rate
++
++### Important Notes
++
++- Historical plans use `status="HISTORICAL"` and `plan_origin="HISTORICAL"` to distinguish from live plans
++- Result computation uses simplified option pricing (delta ~0.5 for ATM)
++- Weekends are automatically skipped
++- Plans are only generated if sufficient historical data exists
++- Existing plans are never overwritten
++
++## Running Tests
++
++```bash
++# Run all trade plan tests
++python manage.py test trade_plans
++
++# Run only historical backfill tests
++python manage.py test trade_plans.tests_historical
++```
++## Scheduling the Near-Expiry Engine (Recommended Setup)
++
++To ensure the Near-Expiry Trade Plan Engine runs correctly, the
++`market_to_tradeplan_worker` must execute **after each Market Intelligence Engine (MIE) cycle**.
++
++### Market Hours
++Runs only during:
++**09:15 AM – 03:30 PM IST**, Monday–Friday.
++
++### Option 1 — Cron (django-crontab)
++Install:
++    pip install django-crontab
++
++Add to settings.py:
++    CRONJOBS = [
++        # Run MIE every minute
++        ('*/1 9-15 * * 1-5', 'dashboard.cron.update_market_intelligence'),
++
++        # Run plan generator 2 minutes after MIE
++        ('*/2 9-15 * * 1-5', 'trade_plans.cron.run_tradeplan_worker'),
++    ]
++
++Load cron:
++    python manage.py crontab add
++
++Check:
++    python manage.py crontab show
++
++### Option 2 — systemd (recommended for production)
++
++Create service:
++/etc/systemd/system/tradeplan-worker.service
++------------------------------------------------
++[Unit]
++Description=Near Expiry Trade Plan Worker
++After=network.target
++
++[Service]
++User=ubuntu
++WorkingDirectory=/path/to/project
++ExecStart=/usr/bin/python3 manage.py market_to_tradeplan_worker --interval 120
++Restart=always
++
++[Install]
++WantedBy=multi-user.target
++------------------------------------------------
++
++Enable:
++    sudo systemctl enable tradeplan-worker
++    sudo systemctl start tradeplan-worker
++
++### Option 3 — Run both engines manually (development)
++
++Run MIE:
++    python manage.py update_market_intelligence --interval 60
++
++Run Near-Expiry Worker:
++    python manage.py market_to_tradeplan_worker --interval 120
++
++Run Trade Monitor:
++    python manage.py tradeplan_monitor --interval 30
++
++This ensures:
++- MIE updates → provides trend, structure, safety, VIX
++- Worker reads fresh data → generates plans
++- Monitor executes & tracks trades
++
++---
++
++## Pattern Insights Dashboard
++
++The Pattern Insights module provides comprehensive analysis of candlestick patterns detected over time, helping you understand which patterns work best and when.
++
++### Features
++
++- **Pattern Performance Statistics**: View success rates, confidence levels, and frequency for each pattern type
++- **Daily Pattern Detection**: See all patterns detected each day with expandable details
++- **Tendency Analysis**: Understand if a pattern is likely to produce bullish or bearish follow-through
++- **Visual Analytics**: Color-coded success rates, progress bars, and emoji indicators
++- **Filtering**: Filter by date range (7, 15, 30, 60, 90 days) and instrument
++
++### Access
++
++**Web Dashboard**:
++```
++http://127.0.0.1:8000/market-intelligence/pattern-insights/
++```
++
++**API Endpoint**:
++```
++GET /market-intelligence/api/pattern-insights/?days=30&instrument=NIFTY
++```
++
++### API Response Format
++
++```json
++{
++  "days": [
++    {
++      "date": "2025-01-10",
++      "patterns": [
++        {
++          "pattern": "Bullish Engulfing",
++          "timeframe": "15m",
++          "confidence": 68.0,
++          "recommendation": "TAKE",
++          "reaction_direction": "rise",
++          "reaction_magnitude": 1.2,
++          "success": true,
++          "notes": "Strong bullish engulf at support",
++          "emoji": "📈"
++        }
++      ]
++    }
++  ],
++  "pattern_counts": {
++    "Bullish Engulfing": {
++      "count": 6,
++      "success_rate": 66.67,
++      "reversal_rate": 83.33,
++      "avg_confidence": 68.5,
++      "tendency": "Likely bullish follow-through next time",
++      "emoji": "📈",
++      "latest_5_rise": 4,
++      "latest_5_fall": 1
++    }
++  },
++  "total_patterns": 45,
++  "date_range": {
++    "start": "2024-12-01",
++    "end": "2025-01-01"
++  },
++  "instrument": "NIFTY"
++}
++```
++
++### Pattern Statistics
++
++For each pattern type, the dashboard shows:
++
++1. **Count**: Total occurrences in the selected period
++2. **Success Rate**: Percentage of patterns where `success=True`
++   - 🟢 Green (>60%): High reliability
++   - 🟡 Yellow (40-60%): Moderate reliability
++   - 🔴 Red (<40%): Low reliability
++3. **Average Confidence**: Mean confidence score across all occurrences
++4. **Tendency**: Based on latest 5 occurrences
++   - Majority rise → "Likely bullish follow-through next time"
++   - Majority fall → "Likely reversal next time"
++   - Mixed → "Mixed signals - wait for confirmation"
++
++### Usage Examples
++
++**View last 30 days of NIFTY patterns**:
++```bash
++curl "http://localhost:8000/market-intelligence/api/pattern-insights/?days=30&instrument=NIFTY"
++```
++
++**Filter for high-success patterns**:
++```python
++from trade_plans.pattern_insights_api import pattern_insights_api
++from django.test import RequestFactory
++
++factory = RequestFactory()
++request = factory.get('/api/pattern-insights/', {'days': 60, 'instrument': 'NIFTY'})
++response = pattern_insights_api(request)
++data = response.data
++
++# Filter patterns with >70% success rate
++high_success = {
++    name: stats 
++    for name, stats in data['pattern_counts'].items() 
++    if stats['success_rate'] > 70
++}
++```
++
++### Pattern Emojis
++
++Each pattern type has a visual emoji indicator:
++
++- 🎯 Doji
++- 🔨 Hammer
++- ⭐ Shooting Star
++- 📈 Bullish Engulfing
++- 📉 Bearish Engulfing
++- 🌅 Morning Star
++- 🌆 Evening Star
++- ⬆️ Three White Soldiers
++- ⬇️ Three Black Crows
++- 🤰 Harami
++- 🗡️ Piercing Line
++- ☁️ Dark Cloud Cover
++- 🧍 Hanging Man
++- 🔧 Inverted Hammer
++
++### Integration with Trade Plans
++
++Pattern insights help improve trade plan generation by:
++
++1. **Identifying Reliable Patterns**: Focus on patterns with high success rates
++2. **Understanding Context**: See when patterns work best (timeframe, market conditions)
++3. **Avoiding False Signals**: Skip patterns with low historical success
++4. **Timing Entries**: Use tendency analysis to anticipate market direction
++
++### Testing
++
++Run tests for Pattern Insights:
++
++```bash
++python manage.py test trade_plans.tests_pattern_insights
++```
++
++Tests cover:
++- API response structure
++- Pattern grouping by date
++- Statistics computation
++- Success rate formula
++- Instrument filtering
++- Tendency calculation
++- View rendering
+diff --git a/trade_plans/pattern_insights_api.py b/trade_plans/pattern_insights_api.py
+new file mode 100644
+index 00000000..d6588926
+--- /dev/null
++++ b/trade_plans/pattern_insights_api.py
+@@ -0,0 +1,166 @@
++# trade_plans/pattern_insights_api.py
++"""
++Pattern Insights API
++Provides endpoints for analyzing candlestick patterns and their historical performance
++"""
++
++from datetime import date, timedelta
++from collections import defaultdict
++from typing import Dict, List
++
++from django.db.models import Count, Avg, Q
++from rest_framework.decorators import api_view
++from rest_framework.response import Response
++from rest_framework import status
++
++from marketdata.models import CandlestickPattern
++
++
++def get_pattern_emoji(pattern_type: str) -> str:
++    """Return emoji for pattern type"""
++    emoji_map = {
++        'Doji': '🎯',
++        'Hammer': '🔨',
++        'Shooting Star': '⭐',
++        'Bullish Engulfing': '📈',
++        'Bearish Engulfing': '📉',
++        'Morning Star': '🌅',
++        'Evening Star': '🌆',
++        'Three White Soldiers': '⬆️',
++        'Three Black Crows': '⬇️',
++        'Harami': '🤰',
++        'Piercing Line': '🗡️',
++        'Dark Cloud Cover': '☁️',
++        'Hanging Man': '🧍',
++        'Inverted Hammer': '🔧',
++    }
++    return emoji_map.get(pattern_type, '📊')
++
++
++def compute_pattern_statistics(patterns_qs) -> Dict:
++    """
++    Compute statistics for each pattern type
++    
++    Returns:
++        {
++            "pattern_name": {
++                "count": int,
++                "success_rate": float,
++                "reversal_rate": float,
++                "avg_confidence": float,
++                "tendency": str,
++                "emoji": str
++            }
++        }
++    """
++    stats = {}
++    
++    # Group patterns by type
++    pattern_groups = defaultdict(list)
++    for pattern in patterns_qs:
++        pattern_groups[pattern.pattern_type].append(pattern)
++    
++    for pattern_type, pattern_list in pattern_groups.items():
++        total = len(pattern_list)
++        
++        # Success rate (patterns where success=True)
++        success_count = sum(1 for p in pattern_list if p.success is True)
++        success_rate = (success_count / total * 100) if total > 0 else 0
++        
++        # Reversal rate (patterns where reaction_direction matches expected)
++        reversal_count = sum(1 for p in pattern_list if p.reaction_direction in ['rise', 'fall'])
++        reversal_rate = (reversal_count / total * 100) if total > 0 else 0
++        
++        # Average confidence
++        confidences = [p.confidence for p in pattern_list if p.confidence]
++        avg_confidence = sum(confidences) / len(confidences) if confidences else 50.0
++        
++        # Tendency (based on latest 5 occurrences)
++        latest_5 = sorted(pattern_list, key=lambda x: x.detected_at, reverse=True)[:5]
++        rise_count = sum(1 for p in latest_5 if p.reaction_direction == 'rise')
++        fall_count = sum(1 for p in latest_5 if p.reaction_direction == 'fall')
++        
++        if rise_count > fall_count:
++            tendency = "Likely bullish follow-through next time"
++        elif fall_count > rise_count:
++            tendency = "Likely reversal next time"
++        else:
++            tendency = "Mixed signals - wait for confirmation"
++        
++        stats[pattern_type] = {
++            "count": total,
++            "success_rate": round(success_rate, 2),
++            "reversal_rate": round(reversal_rate, 2),
++            "avg_confidence": round(avg_confidence, 2),
++            "tendency": tendency,
++            "emoji": get_pattern_emoji(pattern_type),
++            "latest_5_rise": rise_count,
++            "latest_5_fall": fall_count,
++        }
++    
++    return stats
++
++
++@api_view(['GET'])
++def pattern_insights_api(request):
++    """
++    GET /market-intelligence/api/pattern-insights/?days=30&instrument=NIFTY
++    
++    Returns:
++        - Daily grouped patterns
++        - Pattern statistics
++        - Success rates
++        - Future expectations
++    """
++    # Get query parameters
++    days = int(request.GET.get('days', 30))
++    instrument = request.GET.get('instrument', 'NIFTY')
++    
++    # Calculate date range
++    end_date = date.today()
++    start_date = end_date - timedelta(days=days)
++    
++    # Query patterns
++    patterns_qs = CandlestickPattern.objects.filter(
++        record__index=instrument,
++        record__date__gte=start_date,
++        record__date__lte=end_date
++    ).select_related('record').order_by('-record__date', '-detected_at')
++    
++    # Group by date
++    daily_patterns = defaultdict(list)
++    for pattern in patterns_qs:
++        pattern_date = pattern.record.date
++        daily_patterns[pattern_date].append({
++            "pattern": pattern.pattern_type,
++            "timeframe": pattern.timeframe,
++            "confidence": pattern.confidence,
++            "recommendation": pattern.trade_recommendation,
++            "reaction_direction": pattern.reaction_direction,
++            "reaction_magnitude": pattern.reaction_magnitude,
++            "success": pattern.success,
++            "notes": pattern.notes or "",
++            "emoji": get_pattern_emoji(pattern.pattern_type),
++        })
++    
++    # Convert to list format
++    days_list = []
++    for pattern_date in sorted(daily_patterns.keys(), reverse=True):
++        days_list.append({
++            "date": pattern_date.isoformat(),
++            "patterns": daily_patterns[pattern_date]
++        })
++    
++    # Compute pattern statistics
++    pattern_counts = compute_pattern_statistics(patterns_qs)
++    
++    return Response({
++        "days": days_list,
++        "pattern_counts": pattern_counts,
++        "total_patterns": patterns_qs.count(),
++        "date_range": {
++            "start": start_date.isoformat(),
++            "end": end_date.isoformat(),
++        },
++        "instrument": instrument,
++    })
+diff --git a/trade_plans/pattern_insights_views.py b/trade_plans/pattern_insights_views.py
+new file mode 100644
+index 00000000..abc4a980
+--- /dev/null
++++ b/trade_plans/pattern_insights_views.py
+@@ -0,0 +1,86 @@
++# trade_plans/pattern_insights_views.py
++"""
++Pattern Insights Views
++Django template views for pattern analysis dashboard
++"""
++
++from datetime import date, timedelta
++from django.shortcuts import render
++from django.http import JsonResponse
++
++from marketdata.models import CandlestickPattern
++from .pattern_insights_api import compute_pattern_statistics, get_pattern_emoji
++
++
++def pattern_insights_index(request):
++    """
++    Pattern Insights Dashboard
++    Shows candlestick patterns from last N days with statistics
++    """
++    # Get query parameters
++    days = int(request.GET.get('days', 30))
++    instrument = request.GET.get('instrument', 'NIFTY')
++    
++    # Calculate date range
++    end_date = date.today()
++    start_date = end_date - timedelta(days=days)
++    
++    # Query patterns
++    patterns_qs = CandlestickPattern.objects.filter(
++        record__index=instrument,
++        record__date__gte=start_date,
++        record__date__lte=end_date
++    ).select_related('record').order_by('-record__date', '-detected_at')
++    
++    # Group by date
++    from collections import defaultdict
++    daily_patterns = defaultdict(list)
++    
++    for pattern in patterns_qs:
++        pattern_date = pattern.record.date
++        daily_patterns[pattern_date].append({
++            "id": pattern.id,
++            "pattern": pattern.pattern_type,
++            "timeframe": pattern.timeframe,
++            "confidence": pattern.confidence,
++            "recommendation": pattern.trade_recommendation,
++            "reaction_direction": pattern.reaction_direction,
++            "reaction_magnitude": pattern.reaction_magnitude,
++            "success": pattern.success,
++            "notes": pattern.notes or "",
++            "emoji": get_pattern_emoji(pattern.pattern_type),
++            "detected_at": pattern.detected_at,
++        })
++    
++    # Convert to sorted list
++    days_list = []
++    for pattern_date in sorted(daily_patterns.keys(), reverse=True):
++        days_list.append({
++            "date": pattern_date,
++            "patterns": daily_patterns[pattern_date],
++            "count": len(daily_patterns[pattern_date])
++        })
++    
++    # Compute statistics
++    pattern_stats = compute_pattern_statistics(patterns_qs)
++    
++    # Sort stats by count (most frequent first)
++    sorted_stats = sorted(
++        pattern_stats.items(),
++        key=lambda x: x[1]['count'],
++        reverse=True
++    )
++    
++    context = {
++        "days_list": days_list,
++        "pattern_stats": sorted_stats,
++        "total_patterns": patterns_qs.count(),
++        "date_range": {
++            "start": start_date,
++            "end": end_date,
++        },
++        "instrument": instrument,
++        "days_param": days,
++    }
++    
++    return render(request, 'pattern_insights/index.html', context)
+diff --git a/trade_plans/pattern_urls.py b/trade_plans/pattern_urls.py
+new file mode 100644
+index 00000000..94eaeb14
+--- /dev/null
++++ b/trade_plans/pattern_urls.py
+@@ -0,0 +1,18 @@
++# trade_plans/pattern_urls.py
++"""
++URL routing for Pattern Insights module
++"""
++
++from django.urls import path
++from .pattern_insights_views import pattern_insights_index
++from .pattern_insights_api import pattern_insights_api
++
++app_name = 'pattern_insights'
++
++urlpatterns = [
++    # Web view
++    path('', pattern_insights_index, name='index'),
++    
++    # API endpoint
++    path('api/', pattern_insights_api, name='api'),
++]
+diff --git a/trade_plans/templates/pattern_insights/index.html b/trade_plans/templates/pattern_insights/index.html
+new file mode 100644
+index 00000000..4eddab27
+--- /dev/null
++++ b/trade_plans/templates/pattern_insights/index.html
+@@ -0,0 +1,262 @@
++{% load static %}
++<!DOCTYPE html>
++<html lang="en" class="dark">
++<head>
++    <meta charset="UTF-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1.0">
++    <title>Pattern Insights — Last {{ days_param }} Days</title>
++    <script src="https://cdn.tailwindcss.com"></script>
++    <style>
++        body { background: #0f172a; color: #e2e8f0; }
++        .pattern-card { transition: all 0.3s ease; }
++        .pattern-card:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
++        .collapsible-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
++        .collapsible-content.active { max-height: 2000px; }
++        .progress-bar { transition: width 0.5s ease; }
++    </style>
++</head>
++<body class="min-h-screen">
++    <!-- Header -->
++    <header class="bg-gradient-to-r from-gray-900 to-gray-800 border-b border-gray-700 sticky top-0 z-50">
++        <div class="max-w-7xl mx-auto px-4 py-4">
++            <div class="flex items-center justify-between">
++                <div>
++                    <h1 class="text-3xl font-bold text-white flex items-center space-x-2">
++                        <span>📊</span>
++                        <span>Pattern Insights</span>
++                    </h1>
++                    <p class="text-gray-400 text-sm mt-1">
++                        Last {{ days_param }} days • {{ instrument }} • {{ total_patterns }} patterns detected
++                    </p>
++                </div>
++                <div class="flex items-center space-x-3">
++                    <a href="{% url 'trade_plans:dashboard' %}" 
++                       class="bg-gray-700 hover:bg-gray-600 px-4 py-2 rounded-lg">← Dashboard</a>
++                    <select id="daysFilter" class="bg-gray-700 border border-gray-600 rounded-lg px-4 py-2"
++                            onchange="window.location.href='?days='+this.value+'&instrument={{ instrument }}'">
++                        <option value="7" {% if days_param == 7 %}selected{% endif %}>7 Days</option>
++                        <option value="15" {% if days_param == 15 %}selected{% endif %}>15 Days</option>
++                        <option value="30" {% if days_param == 30 %}selected{% endif %}>30 Days</option>
++                        <option value="60" {% if days_param == 60 %}selected{% endif %}>60 Days</option>
++                        <option value="90" {% if days_param == 90 %}selected{% endif %}>90 Days</option>
++                    </select>
++                </div>
++            </div>
++        </div>
++    </header>
++
++    <main class="max-w-7xl mx-auto px-4 py-6">
++        <!-- Pattern Statistics Section -->
++        <div class="mb-8">
++            <h2 class="text-2xl font-bold text-white mb-4 flex items-center space-x-2">
++                <span>📈</span>
++                <span>Pattern Performance Summary</span>
++            </h2>
++            
++            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
++                {% for pattern_name, stats in pattern_stats %}
++                <div class="bg-gray-800/50 rounded-xl p-4 border border-gray-700 pattern-card">
++                    <div class="flex items-center justify-between mb-3">
++                        <div class="flex items-center space-x-2">
++                            <span class="text-2xl">{{ stats.emoji }}</span>
++                            <h3 class="font-semibold text-white">{{ pattern_name }}</h3>
++                        </div>
++                        <span class="text-gray-400 text-sm">{{ stats.count }}×</span>
++                    </div>
++                    
++                    <!-- Success Rate -->
++                    <div class="mb-3">
++                        <div class="flex items-center justify-between text-sm mb-1">
++                            <span class="text-gray-400">Success Rate</span>
++                            <span class="font-bold {% if stats.success_rate >= 60 %}text-green-400{% elif stats.success_rate >= 40 %}text-yellow-400{% else %}text-red-400{% endif %}">
++                                {{ stats.success_rate }}%
++                            </span>
++                        </div>
++                        <div class="bg-gray-700 rounded-full h-2 overflow-hidden">
++                            <div class="progress-bar h-full {% if stats.success_rate >= 60 %}bg-green-500{% elif stats.success_rate >= 40 %}bg-yellow-500{% else %}bg-red-500{% endif %}"
++                                 style="width: {{ stats.success_rate }}%"></div>
++                        </div>
++                    </div>
++                    
++                    <!-- Avg Confidence -->
++                    <div class="mb-3">
++                        <div class="flex items-center justify-between text-sm mb-1">
++                            <span class="text-gray-400">Avg Confidence</span>
++                            <span class="text-blue-400 font-bold">{{ stats.avg_confidence }}%</span>
++                        </div>
++                        <div class="bg-gray-700 rounded-full h-2 overflow-hidden">
++                            <div class="progress-bar bg-blue-500 h-full" style="width: {{ stats.avg_confidence }}%"></div>
++                        </div>
++                    </div>
++                    
++                    <!-- Tendency -->
++                    <div class="mt-3 pt-3 border-t border-gray-700">
++                        <p class="text-xs text-gray-400 mb-1">Recent Tendency (Last 5):</p>
++                        <p class="text-sm text-white">{{ stats.tendency }}</p>
++                        <div class="flex items-center space-x-2 mt-2 text-xs">
++                            <span class="text-green-400">↑ {{ stats.latest_5_rise }}</span>
++                            <span class="text-gray-500">•</span>
++                            <span class="text-red-400">↓ {{ stats.latest_5_fall }}</span>
++                        </div>
++                    </div>
++                </div>
++                {% empty %}
++                <div class="col-span-3 text-center py-8 text-gray-400">
++                    No patterns detected in the selected period
++                </div>
++                {% endfor %}
++            </div>
++        </div>
++
++        <!-- Daily Patterns Section -->
++        <div>
++            <h2 class="text-2xl font-bold text-white mb-4 flex items-center space-x-2">
++                <span>📅</span>
++                <span>Daily Pattern Detection</span>
++            </h2>
++            
++            <div class="space-y-4">
++                {% for day in days_list %}
++                <div class="bg-gray-800/50 rounded-xl border border-gray-700 overflow-hidden">
++                    <!-- Date Header (Clickable) -->
++                    <div class="p-4 cursor-pointer hover:bg-gray-700/30 transition-colors"
++                         onclick="toggleDay('day-{{ forloop.counter }}')">
++                        <div class="flex items-center justify-between">
++                            <div class="flex items-center space-x-3">
++                                <span class="text-2xl">📅</span>
++                                <div>
++                                    <h3 class="font-bold text-white">{{ day.date|date:"l, F d, Y" }}</h3>
++                                    <p class="text-sm text-gray-400">{{ day.count }} pattern{{ day.count|pluralize }} detected</p>
++                                </div>
++                            </div>
++                            <div class="flex items-center space-x-3">
++                                <span class="bg-blue-600 text-white px-3 py-1 rounded-full text-sm font-semibold">
++                                    {{ day.count }}
++                                </span>
++                                <svg id="arrow-day-{{ forloop.counter }}" class="w-6 h-6 text-gray-400 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
++                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
++                                </svg>
++                            </div>
++                        </div>
++                    </div>
++                    
++                    <!-- Collapsible Content -->
++                    <div id="day-{{ forloop.counter }}" class="collapsible-content">
++                        <div class="px-4 pb-4">
++                            <div class="bg-gray-900/50 rounded-lg overflow-hidden">
++                                <table class="w-full">
++                                    <thead class="bg-gray-800">
++                                        <tr>
++                                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Pattern</th>
++                                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Timeframe</th>
++                                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Confidence</th>
++                                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Recommendation</th>
++                                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Reaction</th>
++                                            <th class="px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase">Result</th>
++                                        </tr>
++                                    </thead>
++                                    <tbody class="divide-y divide-gray-700">
++                                        {% for pattern in day.patterns %}
++                                        <tr class="hover:bg-gray-800/50">
++                                            <td class="px-4 py-3">
++                                                <div class="flex items-center space-x-2">
++                                                    <span class="text-xl">{{ pattern.emoji }}</span>
++                                                    <span class="text-white font-medium">{{ pattern.pattern }}</span>
++                                                </div>
++                                            </td>
++                                            <td class="px-4 py-3">
++                                                <span class="bg-gray-700 px-2 py-1 rounded text-xs text-gray-300">{{ pattern.timeframe }}</span>
++                                            </td>
++                                            <td class="px-4 py-3">
++                                                <div class="flex items-center space-x-2">
++                                                    <div class="w-16 bg-gray-700 rounded-full h-2">
++                                                        <div class="bg-blue-500 h-full rounded-full" style="width: {{ pattern.confidence }}%"></div>
++                                                    </div>
++                                                    <span class="text-sm text-blue-400 font-semibold">{{ pattern.confidence|floatformat:0 }}%</span>
++                                                </div>
++                                            </td>
++                                            <td class="px-4 py-3">
++                                                {% if pattern.recommendation == "TAKE" %}
++                                                <span class="bg-green-600 text-white px-2 py-1 rounded text-xs font-semibold">✓ TAKE</span>
++                                                {% elif pattern.recommendation == "AVOID" %}
++                                                <span class="bg-red-600 text-white px-2 py-1 rounded text-xs font-semibold">✗ AVOID</span>
++                                                {% else %}
++                                                <span class="bg-yellow-600 text-white px-2 py-1 rounded text-xs font-semibold">⏸ WAIT</span>
++                                                {% endif %}
++                                            </td>
++                                            <td class="px-4 py-3">
++                                                {% if pattern.reaction_direction %}
++                                                <div class="flex items-center space-x-1">
++                                                    {% if pattern.reaction_direction == "rise" %}
++                                                    <span class="text-green-400">↑</span>
++                                                    {% elif pattern.reaction_direction == "fall" %}
++                                                    <span class="text-red-400">↓</span>
++                                                    {% else %}
++                                                    <span class="text-gray-400">→</span>
++                                                    {% endif %}
++                                                    {% if pattern.reaction_magnitude %}
++                                                    <span class="text-sm text-gray-300">{{ pattern.reaction_magnitude|floatformat:1 }}%</span>
++                                                    {% endif %}
++                                                </div>
++                                                {% else %}
++                                                <span class="text-gray-500 text-xs">N/A</span>
++                                                {% endif %}
++                                            </td>
++                                            <td class="px-4 py-3">
++                                                {% if pattern.success == True %}
++                                                <span class="text-green-400 font-semibold">✓ Success</span>
++                                                {% elif pattern.success == False %}
++                                                <span class="text-red-400 font-semibold">✗ Failed</span>
++                                                {% else %}
++                                                <span class="text-gray-500 text-xs">Pending</span>
++                                                {% endif %}
++                                            </td>
++                                        </tr>
++                                        {% if pattern.notes %}
++                                        <tr class="bg-gray-900/30">
++                                            <td colspan="6" class="px-4 py-2">
++                                                <p class="text-xs text-gray-400 italic">💡 {{ pattern.notes }}</p>
++                                            </td>
++                                        </tr>
++                                        {% endif %}
++                                        {% endfor %}
++                                    </tbody>
++                                </table>
++                            </div>
++                        </div>
++                    </div>
++                </div>
++                {% empty %}
++                <div class="bg-gray-800/50 rounded-xl p-8 text-center border border-gray-700">
++                    <p class="text-gray-400 text-lg">No patterns detected in the selected period</p>
++                    <p class="text-gray-500 text-sm mt-2">Try selecting a different date range</p>
++                </div>
++                {% endfor %}
++            </div>
++        </div>
++    </main>
++
++    <script>
++        function toggleDay(dayId) {
++            const content = document.getElementById(dayId);
++            const arrow = document.getElementById('arrow-' + dayId);
++            
++            if (content.classList.contains('active')) {
++                content.classList.remove('active');
++                arrow.style.transform = 'rotate(0deg)';
++            } else {
++                content.classList.add('active');
++                arrow.style.transform = 'rotate(180deg)';
++            }
++        }
++        
++        // Auto-expand first day
++        document.addEventListener('DOMContentLoaded', function() {
++            const firstDay = document.getElementById('day-1');
++            if (firstDay) {
++                toggleDay('day-1');
++            }
++        });
++    </script>
++</body>
++</html>
+diff --git a/trade_plans/tests_pattern_insights.py b/trade_plans/tests_pattern_insights.py
+new file mode 100644
+index 00000000..dd5b1dc6
+--- /dev/null
++++ b/trade_plans/tests_pattern_insights.py
+@@ -0,0 +1,328 @@
++# trade_plans/tests_pattern_insights.py
++"""
++Tests for Pattern Insights module
++"""
++
++from datetime import date, timedelta, datetime
++from decimal import Decimal
++
++from django.test import TestCase, Client
++from django.urls import reverse
++
++from marketdata.models import MarketRecord, CandlestickPattern
++from .pattern_insights_api import compute_pattern_statistics, get_pattern_emoji
++
++
++class PatternInsightsAPITestCase(TestCase):
++    """Test Pattern Insights API endpoint"""
++    
++    def setUp(self):
++        """Create test data"""
++        self.client = Client()
++        
++        # Create market records for last 10 days
++        today = date.today()
++        for i in range(10):
++            test_date = today - timedelta(days=i)
++            record = MarketRecord.objects.create(
++                index="NIFTY",
++                date=test_date,
++                interval="15m",
++                open=Decimal("24000"),
++                high=Decimal("24100"),
++                low=Decimal("23900"),
++                close=Decimal("24050"),
++                points=Decimal("50"),
++            )
++            
++            # Create patterns for each record
++            if i % 2 == 0:
++                # Bullish pattern
++                CandlestickPattern.objects.create(
++                    record=record,
++                    pattern_type="Bullish Engulfing",
++                    timeframe="15m",
++                    confidence=70.0,
++                    reaction_direction="rise",
++                    reaction_magnitude=1.5,
++                    success=True,
++                    trade_recommendation="TAKE",
++                    notes="Strong bullish signal"
++                )
++            else:
++                # Bearish pattern
++                CandlestickPattern.objects.create(
++                    record=record,
++                    pattern_type="Shooting Star",
++                    timeframe="15m",
++                    confidence=65.0,
++                    reaction_direction="fall",
++                    reaction_magnitude=1.2,
++                    success=True,
++                    trade_recommendation="AVOID",
++                    notes="Reversal signal"
++                )
++    
++    def test_api_returns_correct_structure(self):
++        """Test API returns expected JSON structure"""
++        url = reverse('pattern_insights:api')
++        response = self.client.get(url, {'days': 10, 'instrument': 'NIFTY'})
++        
++        self.assertEqual(response.status_code, 200)
++        data = response.json()
++        
++        # Check top-level keys
++        self.assertIn('days', data)
++        self.assertIn('pattern_counts', data)
++        self.assertIn('total_patterns', data)
++        self.assertIn('date_range', data)
++        self.assertIn('instrument', data)
++        
++        # Check days structure
++        self.assertIsInstance(data['days'], list)
++        if len(data['days']) > 0:
++            day = data['days'][0]
++            self.assertIn('date', day)
++            self.assertIn('patterns', day)
++            
++            # Check pattern structure
++            if len(day['patterns']) > 0:
++                pattern = day['patterns'][0]
++                self.assertIn('pattern', pattern)
++                self.assertIn('timeframe', pattern)
++                self.assertIn('confidence', pattern)
++                self.assertIn('recommendation', pattern)
++                self.assertIn('emoji', pattern)
++    
++    def test_api_grouping_by_date(self):
++        """Test patterns are correctly grouped by date"""
++        url = reverse('pattern_insights:api')
++        response = self.client.get(url, {'days': 10, 'instrument': 'NIFTY'})
++        
++        data = response.json()
++        
++        # Should have patterns for multiple days
++        self.assertGreater(len(data['days']), 0)
++        
++        # Each day should have at least one pattern
++        for day in data['days']:
++            self.assertGreater(len(day['patterns']), 0)
++    
++    def test_pattern_counts_computed_correctly(self):
++        """Test pattern statistics are computed correctly"""
++        url = reverse('pattern_insights:api')
++        response = self.client.get(url, {'days': 10, 'instrument': 'NIFTY'})
++        
++        data = response.json()
++        pattern_counts = data['pattern_counts']
++        
++        # Should have stats for both pattern types
++        self.assertIn('Bullish Engulfing', pattern_counts)
++        self.assertIn('Shooting Star', pattern_counts)
++        
++        # Check structure of stats
++        for pattern_name, stats in pattern_counts.items():
++            self.assertIn('count', stats)
++            self.assertIn('success_rate', stats)
++            self.assertIn('avg_confidence', stats)
++            self.assertIn('tendency', stats)
++            self.assertIn('emoji', stats)
++            
++            # Validate values
++            self.assertGreater(stats['count'], 0)
++            self.assertGreaterEqual(stats['success_rate'], 0)
++            self.assertLessEqual(stats['success_rate'], 100)
++    
++    def test_success_rate_formula(self):
++        """Test success rate is calculated correctly"""
++        # Create specific test data
++        today = date.today()
++        record = MarketRecord.objects.create(
++            index="BANKNIFTY",
++            date=today,
++            interval="5m",
++            open=Decimal("45000"),
++            high=Decimal("45100"),
++            low=Decimal("44900"),
++            close=Decimal("45050"),
++        )
++        
++        # Create 10 patterns: 7 successful, 3 failed
++        for i in range(10):
++            CandlestickPattern.objects.create(
++                record=record,
++                pattern_type="Hammer",
++                timeframe="5m",
++                confidence=60.0,
++                success=(i < 7),  # First 7 are successful
++                trade_recommendation="TAKE"
++            )
++        
++        url = reverse('pattern_insights:api')
++        response = self.client.get(url, {'days': 1, 'instrument': 'BANKNIFTY'})
++        
++        data = response.json()
++        hammer_stats = data['pattern_counts'].get('Hammer')
++        
++        self.assertIsNotNone(hammer_stats)
++        self.assertEqual(hammer_stats['count'], 10)
++        self.assertEqual(hammer_stats['success_rate'], 70.0)  # 7/10 = 70%
++    
++    def test_api_filters_by_instrument(self):
++        """Test API correctly filters by instrument"""
++        # Create BANKNIFTY data
++        today = date.today()
++        bn_record = MarketRecord.objects.create(
++            index="BANKNIFTY",
++            date=today,
++            interval="15m",
++            open=Decimal("45000"),
++            high=Decimal("45100"),
++            low=Decimal("44900"),
++            close=Decimal("45050"),
++        )
++        CandlestickPattern.objects.create(
++            record=bn_record,
++            pattern_type="Doji",
++            timeframe="15m",
++            confidence=55.0,
++            trade_recommendation="WAIT"
++        )
++        
++        # Query for NIFTY only
++        url = reverse('pattern_insights:api')
++        response = self.client.get(url, {'days': 10, 'instrument': 'NIFTY'})
++        data = response.json()
++        
++        # Should not include BANKNIFTY patterns
++        self.assertNotIn('Doji', data['pattern_counts'])
++        
++        # Query for BANKNIFTY
++        response = self.client.get(url, {'days': 10, 'instrument': 'BANKNIFTY'})
++        data = response.json()
++        
++        # Should include Doji
++        self.assertIn('Doji', data['pattern_counts'])
++
++
++class PatternStatisticsTestCase(TestCase):
++    """Test pattern statistics computation"""
++    
++    def setUp(self):
++        """Create test patterns"""
++        today = date.today()
++        self.record = MarketRecord.objects.create(
++            index="NIFTY",
++            date=today,
++            interval="15m",
++            open=Decimal("24000"),
++            high=Decimal("24100"),
++            low=Decimal("23900"),
++            close=Decimal("24050"),
++        )
++    
++    def test_compute_pattern_statistics(self):
++        """Test statistics computation function"""
++        # Create patterns
++        for i in range(5):
++            CandlestickPattern.objects.create(
++                record=self.record,
++                pattern_type="Hammer",
++                timeframe="15m",
++                confidence=60.0 + i * 5,
++                reaction_direction="rise" if i < 3 else "fall",
++                success=(i < 4),
++                trade_recommendation="TAKE"
++            )
++        
++        patterns = CandlestickPattern.objects.all()
++        stats = compute_pattern_statistics(patterns)
++        
++        self.assertIn('Hammer', stats)
++        hammer_stats = stats['Hammer']
++        
++        self.assertEqual(hammer_stats['count'], 5)
++        self.assertEqual(hammer_stats['success_rate'], 80.0)  # 4/5
++        self.assertEqual(hammer_stats['avg_confidence'], 70.0)  # (60+65+70+75+80)/5
++        self.assertEqual(hammer_stats['latest_5_rise'], 3)
++        self.assertEqual(hammer_stats['latest_5_fall'], 2)
++    
++    def test_tendency_calculation(self):
++        """Test tendency is calculated correctly"""
++        # Create 5 patterns with majority rise
++        for i in range(5):
++            CandlestickPattern.objects.create(
++                record=self.record,
++                pattern_type="Morning Star",
++                timeframe="15m",
++                confidence=65.0,
++                reaction_direction="rise" if i < 4 else "fall",
++                success=True,
++                trade_recommendation="TAKE"
++            )
++        
++        patterns = CandlestickPattern.objects.all()
++        stats = compute_pattern_statistics(patterns)
++        
++        self.assertIn('Morning Star', stats)
++        self.assertIn('bullish', stats['Morning Star']['tendency'].lower())
++    
++    def test_get_pattern_emoji(self):
++        """Test emoji mapping"""
++        self.assertEqual(get_pattern_emoji('Hammer'), '🔨')
++        self.assertEqual(get_pattern_emoji('Shooting Star'), '⭐')
++        self.assertEqual(get_pattern_emoji('Bullish Engulfing'), '📈')
++        self.assertEqual(get_pattern_emoji('Unknown Pattern'), '📊')
++
++
++class PatternInsightsViewTestCase(TestCase):
++    """Test Pattern Insights web view"""
++    
++    def setUp(self):
++        """Create test data"""
++        today = date.today()
++        record = MarketRecord.objects.create(
++            index="NIFTY",
++            date=today,
++            interval="15m",
++            open=Decimal("24000"),
++            high=Decimal("24100"),
++            low=Decimal("23900"),
++            close=Decimal("24050"),
++        )
++        
++        CandlestickPattern.objects.create(
++            record=record,
++            pattern_type="Hammer",
++            timeframe="15m",
++            confidence=70.0,
++            reaction_direction="rise",
++            success=True,
++            trade_recommendation="TAKE",
++            notes="Test pattern"
++        )
++    
++    def test_view_renders_successfully(self):
++        """Test view renders without errors"""
++        url = reverse('pattern_insights:index')
++        response = self.client.get(url)
++        
++        self.assertEqual(response.status_code, 200)
++        self.assertContains(response, 'Pattern Insights')
++    
++    def test_view_displays_patterns(self):
++        """Test view displays pattern data"""
++        url = reverse('pattern_insights:index')
++        response = self.client.get(url)
++        
++        self.assertContains(response, 'Hammer')
++        self.assertContains(response, '15m')
++        self.assertContains(response, 'TAKE')
++    
++    def test_view_respects_days_parameter(self):
++        """Test view respects days query parameter"""
++        url = reverse('pattern_insights:index')
++        response = self.client.get(url, {'days': 7})
++        
++        self.assertEqual(response.status_code, 200)
++        self.assertContains(response, 'Last 7 days')
+diff --git a/trading_assistant/urls.py b/trading_assistant/urls.py
+index 0094ad8b..c1e88051 100644
+--- a/trading_assistant/urls.py
++++ b/trading_assistant/urls.py
+@@ -7,7 +7,15 @@ urlpatterns = [
+     path("marketdata/", include("marketdata.urls")),
+     # path("api/accounts/", include("accounts.urls")),
+     path("option-reversals/", include("option_reversal.urls")),
++    path("option_chain/", include("optionchain.urls")),
++    path("sniper/", include("sniper.urls", namespace="sniper")),
+ 
++    # Option Buyer Safety System API
++    path("api/", include("marketdata.api_urls")),
+ 
+-
++    # Near-Expiry Trade Prediction System
++    path("market-intelligence/trade-plans/", include("trade_plans.urls", namespace="trade_plans")),
++    
++    # Pattern Insights Dashboard
++    path("market-intelligence/pattern-insights/", include("trade_plans.pattern_urls", namespace="pattern_insights")),
+ ]
