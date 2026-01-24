@@ -1,12 +1,11 @@
-services:
-  - type: pserv
-    name: trading-assistant-db
+databases:
+  - name: trading-assistant-db
+    databaseName: trading_assistant
+    user: trading_user
     region: singapore
     plan: free
-    env: sql
-    databaseName: trading_assistant
-    databaseUser: trading_user
 
+services:
   - type: redis
     name: trading-assistant-redis
     region: singapore
