@@ -1,8 +1,9 @@
 services:
-  - type: postgres
+  - type: pserv
     name: trading-assistant-db
     region: singapore
     plan: free
+    env: sql
     databaseName: trading_assistant
     databaseUser: trading_user
 
