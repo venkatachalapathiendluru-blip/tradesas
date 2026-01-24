@@ -18,25 +18,11 @@ services:
         generateValue: true
       - key: DATABASE_URL
         fromDatabase:
-          name: trading-assistant-db
+          name: trading-assistant-db   # must already exist
           property: connectionString
       - key: REDIS_URL
         fromService:
-          name: trading-assistant-redis
+          name: trading-assistant-redis # must already exist
           type: redis
           property: connectionString
-
-  - type: redis
-    name: trading-assistant-redis
-    region: singapore
-    plan: free
-    maxmemoryPolicy: allkeys-lru
-    ipAllowList:
-      - source: 0.0.0.0/0
-        description: Allow internal Render services
-
-databases:
-  - name: trading-assistant-db
-    region: singapore
-    plan: free
 
