@@ -1,45 +1,63 @@
 import yfinance as yf
+import warnings
 from django.shortcuts import render
 from django.db.models import Q
+from django.core.cache import cache
 from datetime import datetime, timedelta
 from marketdata.models import MarketRecord, SniperLevel, SniperTrade, MarketSnapshot
 from option_reversal.models import OptionReversal
 from tradeapp.models import TradePlan
 
+# Suppress yfinance warnings
+warnings.filterwarnings('ignore', module='yfinance')
+
+def get_cached_market_data():
+    """Fetch market data with caching to reduce API calls"""
+    cache_key = 'dashboard_market_data'
+    cached_data = cache.get(cache_key)
+    
+    if cached_data:
+        return cached_data
+    
+    indices = {
+        'NIFTY': '^NSEI',
+        'SENSEX': '^BSESN',
+        'BANKNIFTY': '^NSEBANK'
+    }
+
+    market_data = {}
+    for name, symbol in indices.items():
+        try:
+            ticker = yf.Ticker(symbol)
+            hist = ticker.history(period="2d", interval="1d")
+            if len(hist) >= 2:
+                current = float(hist['Close'].iloc[-1])
+                prev = float(hist['Close'].iloc[-2])
+                change = current - prev
+                change_pct = (change / prev) * 100
+                market_data[name] = {
+                    'price': round(current, 2),
+                    'change': round(change, 2),
+                    'change_pct': round(change_pct, 2),
+                    'direction': 'up' if change > 0 else 'down'
+                }
+            else:
+                market_data[name] = {'price': 0, 'change': 0, 'change_pct': 0, 'direction': 'neutral'}
+        except Exception:
+            # Silently handle failures, use neutral data
+            market_data[name] = {'price': 0, 'change': 0, 'change_pct': 0, 'direction': 'neutral'}
+    
+    # Cache for 1 minute
+    cache.set(cache_key, market_data, 60)
+    return market_data
+
 def dashboard(request):
     context = {}
 
-    # Fetch live market data for all indices
+    # Fetch live market data for all indices (with caching)
     try:
-        indices = {
-            'NIFTY': '^NSEI',
-            'SENSEX': '^BSESN',
-            'BANKNIFTY': '^NSEBANK'
-        }
-
-        market_data = {}
-        for name, symbol in indices.items():
-            try:
-                ticker = yf.Ticker(symbol)
-                hist = ticker.history(period="2d", interval="1d")
-                if len(hist) >= 2:
-                    current = float(hist['Close'].iloc[-1])
-                    prev = float(hist['Close'].iloc[-2])
-                    change = current - prev
-                    change_pct = (change / prev) * 100
-                    market_data[name] = {
-                        'price': round(current, 2),
-                        'change': round(change, 2),
-                        'change_pct': round(change_pct, 2),
-                        'direction': 'up' if change > 0 else 'down'
-                    }
-                else:
-                    market_data[name] = {'price': 0, 'change': 0, 'change_pct': 0, 'direction': 'neutral'}
-            except:
-                market_data[name] = {'price': 0, 'change': 0, 'change_pct': 0, 'direction': 'neutral'}
-
-        context['market_data'] = market_data
-    except Exception as e:
+        context['market_data'] = get_cached_market_data()
+    except Exception:
         context['market_data'] = {}
 
     # Latest sniper levels for all indices

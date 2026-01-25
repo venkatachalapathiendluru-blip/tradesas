@@ -122,6 +122,42 @@ STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # ==========================================================
+# Logging Configuration
+# ==========================================================
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'verbose': {
+            'format': '{levelname} {asctime} {module} {message}',
+            'style': '{',
+        },
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'verbose',
+        },
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
+        },
+        'marketdata': {
+            'handlers': ['console'],
+            'level': 'INFO',
+        },
+        # Suppress yfinance verbose output
+        'yfinance': {
+            'handlers': ['console'],
+            'level': 'ERROR',  # Only show errors, not warnings
+            'propagate': False,
+        },
+    },
+}
+
+# ==========================================================
 # REST Framework Settings (Option Buyer Safety System)
 # ==========================================================
 REST_FRAMEWORK = {

@@ -335,20 +335,46 @@ def summary_api(request):
     return JsonResponse(data)
 
 def yahoo_quote(symbol, label):
+    """Fetch quote with caching to reduce API calls"""
+    cache_key = f"yf_quote_{symbol}"
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+    
     try:
+        # Suppress yfinance warnings
+        import warnings
+        warnings.filterwarnings('ignore')
+        
         ticker = yf.Ticker(symbol)
         hist = ticker.history(period="1d")
+        
         if hist.empty:
-            return {"value": "NA", "change": f"⚠ {label} unavailable"}
-        latest = hist.iloc[-1]
-        change = round(latest["Close"] - latest["Open"], 2)
-        pct = round((change / latest["Open"]) * 100, 2) if latest["Open"] else 0
-        return {"value": round(latest["Close"], 2), "change": f"{change} ({pct}%)"}
+            result = {"value": "NA", "change": f"⚠ {label} unavailable"}
+        else:
+            latest = hist.iloc[-1]
+            change = round(latest["Close"] - latest["Open"], 2)
+            pct = round((change / latest["Open"]) * 100, 2) if latest["Open"] else 0
+            result = {"value": round(latest["Close"], 2), "change": f"{change} ({pct}%)"}
+        
+        # Cache for 30 seconds
+        cache.set(cache_key, result, 30)
+        return result
+        
     except Exception as e:
-        logger.error(f"Yahoo fallback failed for {label}: {e}")
-        return {"value": "NA", "change": f"⚠ {label} unavailable"}
+        # Silently handle errors, log at debug level only
+        logger.debug(f"Yahoo quote fetch failed for {label} ({symbol}): {e}")
+        result = {"value": "NA", "change": f"⚠ {label} unavailable"}
+        cache.set(cache_key, result, 30)
+        return result
 
 def live_ticker(request):
+    """Live ticker endpoint with caching"""
+    cache_key = "live_ticker_data"
+    cached = cache.get(cache_key)
+    if cached:
+        return JsonResponse(cached)
+    
     data = {
         "nifty": yahoo_quote("^NSEI", "NIFTY"),
         "sensex": yahoo_quote("^BSESN", "SENSEX"),
@@ -356,6 +382,9 @@ def live_ticker(request):
         "crude": yahoo_quote("CL=F", "Crude Oil"),
         "sparklines": {"nifty": [], "sensex": []}
     }
+    
+    # Cache for 30 seconds
+    cache.set(cache_key, data, 30)
     return JsonResponse(data)
 
 def fetch_nifty_history(
