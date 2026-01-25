@@ -28,3 +28,4 @@ django-crontab==0.7.1
 # Python utilities
 requests==2.32.3
 pytz==2024.1
+yfinance==0.2.48
