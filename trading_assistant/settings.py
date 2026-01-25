@@ -53,11 +53,6 @@ INSTALLED_APPS = [
 TRADE_PLANS_ENABLED = True
 TRADE_PLANS_MAX_LOTS = 10
 NEWS_API_KEY = os.getenv("NEWS_API_KEY", "")
-STATIC_URL = '/static/'
-
-STATICFILES_DIRS = [
-    BASE_DIR / "marketdata" / "static",
-]
 
 
 MIDDLEWARE = [
