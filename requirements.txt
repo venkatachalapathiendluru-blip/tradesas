@@ -29,6 +29,7 @@ django-crontab==0.7.1
 requests==2.32.3
 pytz==2024.1
 yfinance==0.2.48
+holidays==0.58
 
 # Data analysis & ML
 pandas==2.2.0
