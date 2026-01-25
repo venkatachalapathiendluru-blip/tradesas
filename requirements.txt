@@ -29,6 +29,13 @@ defer==1.0.6
 distro==1.7.0
 distro-info==1.1+ubuntu0.2
 Django==5.2.10
+django-celery-beat==2.5.0
+django-celery-results==2.5.1
+channels==4.0.0
+channels-redis==4.1.0
+dj-database-url==2.1.0
+gunicorn==21.2.0
+whitenoise==6.6.0
 dnspython==2.8.0
 docker==7.0.0
 duplicity==0.8.21
