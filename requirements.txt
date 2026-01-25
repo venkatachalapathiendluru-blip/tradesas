@@ -3,6 +3,7 @@ Django==4.2.11
 gunicorn==21.2.0
 whitenoise==6.6.0
 dj-database-url==2.1.0
+python-dotenv==1.2.1
 
 # Database
 psycopg2-binary==2.9.11
@@ -16,6 +17,7 @@ redis==5.0.1
 # Channels (WebSocket support)
 channels==4.0.0
 channels-redis==4.1.0
+daphne==4.0.0
 
 # Django REST Framework
 djangorestframework==3.14.0
@@ -24,14 +26,5 @@ djangorestframework==3.14.0
 django-crontab==0.7.1
 
 # Python utilities
-python-dotenv==1.2.1
-requests==2.32.5
-pytz==2022.1
-
-# Data processing
-numpy==2.2.6
-pandas==2.1.4
-
-# Authentication & Security
-PyJWT==2.3.0
-cryptography==42.0.5
+requests==2.32.3
+pytz==2024.1
