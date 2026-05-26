@@ -1,972 +1,351 @@
+{% extends "marketdata/base_trading.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Option Buyer Terminal - {{ index|default:"NIFTY" }}</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+{% block title %}Option Reversals — {{ index }}{% endblock %}
 
-  <!-- Font Awesome -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+{% block extra_css %}
+<style>
+/* ── Trade card ── */
+.rev-card{background:var(--bg-panel);border:1.5px solid var(--b);border-radius:14px;margin-bottom:14px;overflow:hidden;}
+.rev-card.BUY_CE{border-color:rgba(0,135,90,.4);}
+.rev-card.BUY_PE{border-color:rgba(192,57,43,.4);}
+.rev-hdr{padding:14px 18px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;transition:background .15s;}
+.rev-hdr:hover{background:rgba(255,255,255,.02);}
+.rev-hdr.BUY_CE{background:rgba(0,135,90,.05);}
+.rev-hdr.BUY_PE{background:rgba(192,57,43,.05);}
+.rev-body{display:none;padding:16px 18px;border-top:1px solid var(--b);}
+.rev-body.open{display:block;}
+.rev-dir{font-size:13px;font-weight:900;padding:5px 14px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;}
+.rev-dir.BUY_CE{background:rgba(0,135,90,.12);color:var(--green);border:1px solid rgba(0,135,90,.3);}
+.rev-dir.BUY_PE{background:rgba(192,57,43,.12);color:var(--red);border:1px solid rgba(192,57,43,.3);}
+.rev-strike{font-size:26px;font-weight:900;font-family:var(--mono);color:var(--t1);}
+.rev-pri{font-size:11px;color:var(--t2);}
 
-  <!-- Google Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+.skip-card{background:rgba(255,255,255,.015);border:1px solid var(--b);border-radius:10px;padding:10px 14px;margin-bottom:8px;opacity:.7;}
+.conf-ring{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;background:conic-gradient(var(--conf-c) calc(var(--conf-pct)*1%),rgba(255,255,255,.06) 0);flex-shrink:0;}
 
-  <!-- Plotly.js for charts -->
-  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+/* ── Index tab ── */
+.idx-tab{padding:6px 18px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .15s;}
+.idx-tab:hover{border-color:var(--blue);color:var(--blue);}
+.idx-tab.act{border-color:var(--blue);background:rgba(33,150,243,.12);color:var(--blue);}
+.idx-tab.NIFTY.act{border-color:var(--blue);background:rgba(33,150,243,.12);color:var(--blue);}
+.idx-tab.BANKNIFTY.act{border-color:var(--green);background:rgba(0,135,90,.12);color:var(--green);}
+.idx-tab.SENSEX.act{border-color:#ab47bc;background:rgba(171,71,188,.1);color:#ab47bc;}
 
-  <style>
-    * {
-      font-family: 'Inter', sans-serif;
-    }
+/* ── Sentiment widget ── */
+.sent-widget{border-radius:12px;padding:14px 16px;border:1.5px solid;margin-bottom:14px;}
+.sent-widget.bullish{border-color:var(--green);background:var(--green-d);}
+.sent-widget.bearish{border-color:var(--red);background:var(--red-d);}
+.sent-widget.neutral{border-color:var(--gold);background:var(--gold-d);}
+.sent-badge{padding:4px 12px;border-radius:20px;font-size:11px;font-weight:800;text-transform:uppercase;}
+.sent-badge.bullish{background:var(--green);color:#fff;}
+.sent-badge.bearish{background:var(--red);color:#fff;}
+.sent-badge.neutral{background:var(--gold);color:#fff;}
 
-    body {
-      background: #f8fafc;
-    }
+/* ── Capital input ── */
+.cap-input{background:rgba(255,255,255,.05);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;width:100px;font-family:var(--mono);}
+.cap-input:focus{outline:none;border-color:var(--blue);}
+.exp-select{background:rgba(255,255,255,.05);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;}
+.exp-select:focus{outline:none;border-color:var(--blue);}
+</style>
+{% endblock %}
 
-    .dark body {
-      background: #0f172a;
-    }
+{% block content %}
 
-    /* Confidence Ring */
-    .confidence-ring {
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
-      background: conic-gradient(#10b981 calc(var(--confidence) * 1%), #e5e7eb 0);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      position: relative;
-    }
+<!-- Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+  <div>
+    <h1 style="font-size:20px;font-weight:900;margin:0;display:flex;align-items:center;gap:8px;">
+      <i class="bi bi-arrow-repeat" style="color:var(--blue);"></i>Option Reversals
+    </h1>
+    <div style="font-size:12px;color:var(--t3);margin-top:3px;">Actionable signals · {{ index }} · {{ selected_expiry_formatted }}</div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    <!-- Capital input -->
+    <div style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:9px;padding:5px 10px;">
+      <i class="bi bi-wallet2" style="color:var(--blue);font-size:13px;"></i>
+      <span style="font-size:11px;color:var(--t3);">₹</span>
+      <input type="number" id="capitalInput" value="{{ user_capital }}" min="1000" max="10000000" step="1000" class="cap-input" style="width:80px;">
+    </div>
+    <!-- Expiry select -->
+    <div style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:9px;padding:5px 10px;">
+      <i class="bi bi-calendar-event" style="color:#ab47bc;font-size:13px;"></i>
+      <select id="expirySelect" onchange="updateExpiry()" class="exp-select" style="background:transparent;border:none;padding:0;">
+        {% for exp in available_expiries %}
+        <option value="{{ exp.value }}" {% if exp.is_selected %}selected{% endif %}>{{ exp.label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <button onclick="refreshData()" id="refreshBtn" style="padding:7px 14px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-weight:700;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+      <i class="bi bi-arrow-clockwise" id="refreshIcon"></i> Refresh
+    </button>
+    <a href="/option-reversals/listing/" style="padding:7px 14px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;text-decoration:none;">
+      <i class="bi bi-list-ul"></i> List View
+    </a>
+  </div>
+</div>
 
-    .confidence-ring::before {
-      content: '';
-      position: absolute;
-      width: 38px;
-      height: 38px;
-      border-radius: 50%;
-      background: white;
-    }
+<!-- Index tabs -->
+<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+  <a href="?index=NIFTY&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}" class="idx-tab NIFTY {% if index == 'NIFTY' %}act{% endif %}">NIFTY 50</a>
+  <a href="?index=BANKNIFTY&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}" class="idx-tab BANKNIFTY {% if index == 'BANKNIFTY' %}act{% endif %}">BANK NIFTY</a>
+  <a href="?index=SENSEX&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}" class="idx-tab SENSEX {% if index == 'SENSEX' %}act{% endif %}">SENSEX</a>
+</div>
 
-    .dark .confidence-ring::before {
-      background: #1e293b;
-    }
-
-    .confidence-value {
-      position: relative;
-      z-index: 1;
-      font-size: 11px;
-      font-weight: 700;
-    }
-
-    /* Live Ticker Animation */
-    @keyframes pulse-green {
-      0%, 100% { background-color: rgba(16, 185, 129, 0.1); }
-      50% { background-color: rgba(16, 185, 129, 0.2); }
-    }
-
-    @keyframes pulse-red {
-      0%, 100% { background-color: rgba(239, 68, 68, 0.1); }
-      50% { background-color: rgba(239, 68, 68, 0.2); }
-    }
-
-    .ticker-up {
-      animation: pulse-green 2s ease-in-out infinite;
-    }
-
-    .ticker-down {
-      animation: pulse-red 2s ease-in-out infinite;
-    }
-
-    /* Card Hover */
-    .trade-card {
-      transition: all 0.2s ease;
-    }
-
-    .trade-card:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
-    }
-
-    .dark .trade-card:hover {
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    }
-
-    /* Updated Badge Pulse */
-    @keyframes pulse-badge {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.6; }
-    }
-
-    .updated-badge {
-      animation: pulse-badge 2s ease-in-out infinite;
-    }
-
-    /* Responsive text sizing */
-    @media (max-width: 640px) {
-      .trade-card {
-        font-size: 14px;
-      }
-    }
-
-    /* Auto-refresh spinner */
-    @keyframes spin {
-      to { transform: rotate(360deg); }
-    }
-
-    .spin {
-      animation: spin 1s linear infinite;
-    }
-
-    /* Scrollbar */
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-
-    ::-webkit-scrollbar-track {
-      background: #f1f5f9;
-    }
-
-    .dark ::-webkit-scrollbar-track {
-      background: #1e293b;
-    }
-
-    ::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 3px;
-    }
-
-    .dark ::-webkit-scrollbar-thumb {
-      background: #475569;
-    }
-
-    /* Mobile optimizations */
-    @media (max-width: 768px) {
-      .mobile-stack > * {
-        width: 100% !important;
-      }
-    }
-  </style>
-</head>
-
-<body class="antialiased transition-colors duration-1000
-             {% if summary.trend_class == 'bullish' %}bg-green-50/30 dark:bg-green-950/10
-             {% elif summary.trend_class == 'bearish' %}bg-red-50/30 dark:bg-red-950/10
-             {% else %}bg-yellow-50/30 dark:bg-yellow-950/10{% endif %}">
-  <!-- Live Ticker Bar -->
-  <div class="sticky top-0 z-50 bg-white dark:bg-slate-800 border-b border-gray-200 dark:border-gray-700 shadow-sm">
-    <div class="container mx-auto px-4 py-2">
-      <div class="flex items-center justify-between overflow-x-auto">
-        <div class="flex items-center space-x-6 text-sm">
-          <div class="flex items-center space-x-2" id="niftyTicker">
-            <span class="font-semibold text-gray-700 dark:text-gray-300">NIFTY</span>
-            <span class="font-bold text-gray-900 dark:text-white" id="niftyPrice">--</span>
-            <span class="text-xs" id="niftyChange">--</span>
-          </div>
-          <div class="flex items-center space-x-2" id="bankniftyTicker">
-            <span class="font-semibold text-gray-700 dark:text-gray-300">BANKNIFTY</span>
-            <span class="font-bold text-gray-900 dark:text-white" id="bankniftyPrice">--</span>
-            <span class="text-xs" id="bankniftyChange">--</span>
-          </div>
-          <div class="flex items-center space-x-2" id="sensexTicker">
-            <span class="font-semibold text-gray-700 dark:text-gray-300">SENSEX</span>
-            <span class="font-bold text-gray-900 dark:text-white" id="sensexPrice">--</span>
-            <span class="text-xs" id="sensexChange">--</span>
-          </div>
-        </div>
-        <div class="text-xs text-gray-500 dark:text-gray-400">
-          <i class="fas fa-circle text-green-500 animate-pulse"></i>
-          <span id="lastUpdate">Live</span>
-        </div>
-      </div>
+<!-- Stats bar -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px;">
+  <div class="metric-card">
+    <div class="metric-label">Active Signals</div>
+    <div class="metric-value" style="color:var(--blue);">{{ summary.active_signals }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Win Rate</div>
+    <div class="metric-value" style="color:var(--green);">{{ summary.win_rate|floatformat:0 }}%</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">High Confidence</div>
+    <div class="metric-value" style="color:var(--gold);">{{ summary.high_conf_count }}</div>
+  </div>
+  <div class="metric-card">
+    <div class="metric-label">Avg Reliability</div>
+    <div class="metric-value" style="color:{% if summary.avg_reliability >= 70 %}var(--green){% elif summary.avg_reliability >= 50 %}var(--gold){% else %}var(--red){% endif %};">
+      {{ summary.avg_reliability|floatformat:1|default:"—" }}
     </div>
   </div>
+</div>
 
-  <!-- Main Container -->
-  <div class="container mx-auto px-4 py-6 max-w-7xl">
+<!-- Market Sentiment -->
+{% if summary.overall_trend %}
+<div class="sent-widget {{ summary.trend_class }}">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+    <div style="font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px;">
+      <i class="bi bi-compass{% if summary.trend_class == 'bullish' %} text-success{% elif summary.trend_class == 'bearish' %} text-danger{% endif %}"></i>
+      Market Sentiment
+    </div>
+    <span class="sent-badge {{ summary.trend_class }}">{{ summary.overall_trend }}</span>
+  </div>
+  <div class="grid-4" style="gap:8px;margin-bottom:10px;">
+    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+      <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Expected Move</div>
+      <div style="font-size:16px;font-weight:800;color:{% if '+' in summary.expected_move|default:'' %}var(--green){% else %}var(--red){% endif %};">{{ summary.expected_move|default:"—" }}</div>
+    </div>
+    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+      <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Volatility</div>
+      <div style="font-size:16px;font-weight:800;color:#ab47bc;">{{ summary.volatility_label|default:"—" }}</div>
+    </div>
+    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+      <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Rising</div>
+      <div style="font-size:16px;font-weight:800;color:var(--green);">{{ summary.rising_count|default:0 }}</div>
+    </div>
+    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+      <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Declining</div>
+      <div style="font-size:16px;font-weight:800;color:var(--red);">{{ summary.declining_count|default:0 }}</div>
+    </div>
+  </div>
+  {% if summary.daily_commentary %}
+  <div class="rule-box rule-note"><b>Commentary:</b> {{ summary.daily_commentary }}</div>
+  {% endif %}
+</div>
+{% endif %}
 
-    <!-- Header -->
-    <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-6">
+<!-- TAKE Signals -->
+<div class="section-label"><i class="bi bi-check-circle-fill" style="color:var(--green);"></i> Take Signals ({{ tradeable_signals|length }})</div>
+
+{% for r in tradeable_signals %}
+<div class="rev-card {{ r.momentum_bias }}">
+  <div class="rev-hdr {{ r.momentum_bias }}" onclick="toggleRev({{ r.id }})">
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <span class="rev-dir {{ r.momentum_bias }}">
+        {% if r.momentum_bias == 'BUY_CE' %}📈 BUY CE{% else %}📉 BUY PE{% endif %}
+      </span>
       <div>
-        <h1 class="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white mb-1">
-          <i class="fas fa-chart-line text-blue-600"></i>
-          Option Buyer Terminal
-        </h1>
-        <p class="text-sm text-gray-600 dark:text-gray-400">
-          Actionable signals for {{ index }} • {{ selected_expiry_formatted }}
-        </p>
-      </div>
-
-      <div class="flex items-center space-x-3 mt-4 md:mt-0">
-        <!-- Capital -->
-        <div class="flex items-center space-x-2 bg-white dark:bg-slate-800 rounded-lg px-3 py-2 border border-gray-200 dark:border-gray-700">
-          <i class="fas fa-wallet text-blue-600"></i>
-          <input type="number" id="capitalInput" value="{{ user_capital }}"
-                 min="1000" max="10000000" step="1000"
-                 class="w-24 text-sm font-semibold bg-transparent text-gray-900 dark:text-white focus:outline-none">
-        </div>
-
-        <!-- Expiry -->
-        <div class="flex items-center space-x-2 bg-white dark:bg-slate-800 rounded-lg px-3 py-2 border border-gray-200 dark:border-gray-700">
-          <i class="fas fa-calendar-alt text-purple-600"></i>
-          <select id="expirySelect" onchange="updateExpiry()"
-                  class="text-sm font-semibold bg-transparent text-gray-900 dark:text-white focus:outline-none cursor-pointer">
-            {% for exp in available_expiries %}
-            <option value="{{ exp.value }}" {% if exp.is_selected %}selected{% endif %}>
-              {{ exp.label }}
-            </option>
-            {% endfor %}
-          </select>
-        </div>
-
-        <!-- Theme Toggle -->
-        <button id="themeToggle" class="p-2 rounded-lg bg-white dark:bg-slate-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-slate-700">
-          <i class="fas fa-moon text-gray-600 dark:text-yellow-400"></i>
-        </button>
-
-        <!-- List View Link -->
-        <a href="/option-reversals/listing/" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold rounded-lg transition-colors">
-          <i class="fas fa-list"></i>
-          <span class="hidden md:inline ml-2">List View</span>
-        </a>
-
-        <!-- Refresh -->
-        <button onclick="refreshData()" id="refreshBtn" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg">
-          <i class="fas fa-sync-alt" id="refreshIcon"></i>
-          <span class="hidden md:inline ml-2">Refresh</span>
-        </button>
-      </div>
-    </div>
-
-    <!-- Index Tabs -->
-    <div class="flex space-x-2 mb-6 overflow-x-auto pb-2">
-      <a href="?index=NIFTY&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}"
-         class="px-6 py-2.5 rounded-lg font-semibold text-sm transition-all whitespace-nowrap {% if index == 'NIFTY' %}bg-blue-600 text-white{% else %}bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700{% endif %}">
-        NIFTY 50
-      </a>
-      <a href="?index=BANKNIFTY&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}"
-         class="px-6 py-2.5 rounded-lg font-semibold text-sm transition-all whitespace-nowrap {% if index == 'BANKNIFTY' %}bg-green-600 text-white{% else %}bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700{% endif %}">
-        BANK NIFTY
-      </a>
-      <a href="?index=SENSEX&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}"
-         class="px-6 py-2.5 rounded-lg font-semibold text-sm transition-all whitespace-nowrap {% if index == 'SENSEX' %}bg-purple-600 text-white{% else %}bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700{% endif %}">
-        SENSEX
-      </a>
-    </div>
-
-    <!-- Stats Bar -->
-    <div class="bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-gray-700 p-4 mb-6">
-      <div class="flex items-center justify-between flex-wrap gap-4">
-        <div class="flex items-center space-x-2">
-          <i class="fas fa-signal text-blue-600"></i>
-          <span class="text-sm text-gray-600 dark:text-gray-400">Active Signals:</span>
-          <span class="text-lg font-bold text-gray-900 dark:text-white">{{ summary.active_signals }}</span>
-        </div>
-        <div class="flex items-center space-x-2">
-          <i class="fas fa-percentage text-green-600"></i>
-          <span class="text-sm text-gray-600 dark:text-gray-400">Win Rate:</span>
-          <span class="text-lg font-bold text-green-600">{{ summary.win_rate|floatformat:0 }}%</span>
-        </div>
-        <div class="flex items-center space-x-2">
-          <i class="fas fa-trophy text-yellow-600"></i>
-          <span class="text-sm text-gray-600 dark:text-gray-400">High Confidence:</span>
-          <span class="text-lg font-bold text-gray-900 dark:text-white">{{ summary.high_conf_count }}</span>
-        </div>
-        {% if summary.avg_reliability %}
-        <div class="flex items-center space-x-2">
-          <i class="fas fa-crystal-ball text-purple-600"></i>
-          <span class="text-sm text-gray-600 dark:text-gray-400">Avg Reliability:</span>
-          <span class="text-lg font-bold {% if summary.avg_reliability >= 70 %}text-green-600{% elif summary.avg_reliability >= 50 %}text-yellow-600{% else %}text-orange-600{% endif %}">
-            {{ summary.avg_reliability|floatformat:1 }}/100
-          </span>
-        </div>
-        {% endif %}
-      </div>
-    </div>
-
-    <!-- Reliability Evolution Trends (Live) -->
-    <div id="trendsWidget" class="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20 rounded-lg border border-purple-200 dark:border-purple-800 p-4 mb-6">
-      <div class="flex items-center justify-between mb-3">
-        <h3 class="text-sm font-bold text-gray-900 dark:text-white flex items-center">
-          <i class="fas fa-chart-area text-purple-600 mr-2"></i>
-          📊 Reliability Evolution (Last 1 Hour)
-        </h3>
-        <span class="text-xs text-gray-500 dark:text-gray-400 updated-badge" id="trendsUpdateTime">
-          <i class="fas fa-sync-alt text-[8px]"></i> Loading...
-        </span>
-      </div>
-      <div class="grid grid-cols-3 gap-4">
-        <div class="text-center">
-          <div class="text-2xl font-bold text-green-600" id="risingCount">--</div>
-          <div class="text-xs text-gray-600 dark:text-gray-400">↗️ Rising Signals</div>
-        </div>
-        <div class="text-center">
-          <div class="text-2xl font-bold text-red-600" id="decliningCount">--</div>
-          <div class="text-xs text-gray-600 dark:text-gray-400">↘️ Declining Signals</div>
-        </div>
-        <div class="text-center">
-          <div class="text-2xl font-bold text-blue-600" id="avgPRIChange">--</div>
-          <div class="text-xs text-gray-600 dark:text-gray-400">📈 Avg PRI Change</div>
+        <div class="rev-strike">{{ r.otm_strike|floatformat:0 }}</div>
+        <div class="rev-pri">
+          Conf: {{ r.trade_plan.adjusted_confidence|default:r.confidence_score|floatformat:0 }}%
+          {% if r.prediction_reliability %} · PRI {{ r.prediction_reliability|floatformat:0 }}/100{% endif %}
         </div>
       </div>
     </div>
-
-    <!-- Top Trend Summary Widget -->
-    <div class="bg-gradient-to-r
-                {% if summary.trend_class == 'bullish' %}from-green-50 via-emerald-50 to-green-50 dark:from-green-900/20 dark:via-emerald-900/20 dark:to-green-900/20
-                {% elif summary.trend_class == 'bearish' %}from-red-50 via-rose-50 to-red-50 dark:from-red-900/20 dark:via-rose-900/20 dark:to-red-900/20
-                {% else %}from-yellow-50 via-amber-50 to-yellow-50 dark:from-yellow-900/20 dark:via-amber-900/20 dark:to-yellow-900/20{% endif %}
-                rounded-lg border
-                {% if summary.trend_class == 'bullish' %}border-green-200 dark:border-green-800
-                {% elif summary.trend_class == 'bearish' %}border-red-200 dark:border-red-800
-                {% else %}border-yellow-200 dark:border-yellow-800{% endif %}
-                p-6 mb-6 shadow-sm">
-
-      <!-- Header -->
-      <div class="flex items-center justify-between mb-4">
-        <h3 class="text-lg font-bold text-gray-900 dark:text-white flex items-center">
-          <i class="fas fa-compass text-xl mr-3
-                    {% if summary.trend_class == 'bullish' %}text-green-600
-                    {% elif summary.trend_class == 'bearish' %}text-red-600
-                    {% else %}text-yellow-600{% endif %}"></i>
-          Market Sentiment
-        </h3>
-        <span class="px-3 py-1 rounded-full text-sm font-bold
-                     {% if summary.trend_class == 'bullish' %}bg-green-600 text-white
-                     {% elif summary.trend_class == 'bearish' %}bg-red-600 text-white
-                     {% else %}bg-yellow-600 text-white{% endif %}">
-          {{ summary.overall_trend }}
-        </span>
+    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
+      <div style="text-align:center;">
+        <div style="font-size:10px;color:var(--t3);">Entry</div>
+        <div style="font-size:13px;font-weight:700;color:var(--blue);">₹{{ r.entry_price_min|floatformat:0 }}–{{ r.entry_price_max|floatformat:0 }}</div>
       </div>
-
-      <!-- Metrics Grid -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-        <div class="text-center p-3 bg-white/50 dark:bg-slate-800/50 rounded-lg">
-          <div class="text-xs text-gray-600 dark:text-gray-400 mb-1">Expected Move</div>
-          <div class="text-2xl font-bold
-                      {% if '+' in summary.expected_move %}text-green-600
-                      {% else %}text-red-600{% endif %}">
-            {{ summary.expected_move }}
-          </div>
-        </div>
-
-        <div class="text-center p-3 bg-white/50 dark:bg-slate-800/50 rounded-lg">
-          <div class="text-xs text-gray-600 dark:text-gray-400 mb-1">Volatility</div>
-          <div class="text-2xl font-bold text-purple-600">{{ summary.volatility_label }}</div>
-        </div>
-
-        <div class="text-center p-3 bg-white/50 dark:bg-slate-800/50 rounded-lg">
-          <div class="text-xs text-gray-600 dark:text-gray-400 mb-1">↗️ Rising</div>
-          <div class="text-2xl font-bold text-green-600">{{ summary.rising_count }}</div>
-        </div>
-
-        <div class="text-center p-3 bg-white/50 dark:bg-slate-800/50 rounded-lg">
-          <div class="text-xs text-gray-600 dark:text-gray-400 mb-1">↘️ Declining</div>
-          <div class="text-2xl font-bold text-red-600">{{ summary.declining_count }}</div>
-        </div>
+      {% if r.current_premium %}
+      <div style="text-align:center;">
+        <div style="font-size:10px;color:var(--t3);">LTP</div>
+        <div style="font-size:13px;font-weight:700;color:#ab47bc;">₹{{ r.current_premium|floatformat:0 }}</div>
       </div>
-
-      <!-- Daily Commentary -->
-      <div class="p-3 bg-white/70 dark:bg-slate-800/70 rounded-lg border-l-4
-                  {% if summary.trend_class == 'bullish' %}border-green-500
-                  {% elif summary.trend_class == 'bearish' %}border-red-500
-                  {% else %}border-yellow-500{% endif %}">
-        <div class="flex items-start space-x-2">
-          <i class="fas fa-comment-dots
-                    {% if summary.trend_class == 'bullish' %}text-green-600
-                    {% elif summary.trend_class == 'bearish' %}text-red-600
-                    {% else %}text-yellow-600{% endif %} mt-0.5"></i>
-          <p class="text-sm text-gray-700 dark:text-gray-300 font-medium">
-            {{ summary.daily_commentary }}
-          </p>
-        </div>
+      {% endif %}
+      <div style="text-align:center;">
+        <div style="font-size:10px;color:var(--t3);">Targets</div>
+        <div style="font-size:13px;font-weight:700;color:var(--green);">₹{{ r.target_1|floatformat:0 }} / {{ r.target_2|floatformat:0 }}</div>
       </div>
-    </div>
-
-    <!-- Trade Cards -->
-    <div class="space-y-4">
-      {% for r in tradeable_signals %}
-      <!-- Accordion Card -->
-      <div class="accordion-card bg-white dark:bg-slate-800 rounded-lg border-l-4
-                  {% if r.momentum_bias == 'BUY_CE' %}border-green-500{% else %}border-red-500{% endif %}
-                  shadow-sm overflow-hidden">
-
-        <!-- Accordion Header (Always Visible - Click to Expand) -->
-        <button onclick="toggleAccordion({{ r.id }})" class="w-full text-left bg-gradient-to-r
-                {% if r.momentum_bias == 'BUY_CE' %}from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20
-                {% else %}from-red-50 to-rose-50 dark:from-red-900/20 dark:to-rose-900/20{% endif %}
-                px-6 py-4 border-b border-gray-200 dark:border-gray-700 hover:opacity-90 transition-opacity">
-
-          <div class="flex items-center justify-between flex-wrap gap-3">
-            <!-- Left: Index + Strike -->
-            <div class="flex items-center space-x-4">
-              <span class="text-2xl">{% if r.momentum_bias == 'BUY_CE' %}📈{% else %}📉{% endif %}</span>
-              <div>
-                <h3 class="text-lg font-bold text-gray-900 dark:text-white">
-                  {{ r.index }} {{ r.otm_strike|floatformat:0 }} {{ r.momentum_bias }}
-                </h3>
-                <p class="text-xs text-gray-600 dark:text-gray-400 mt-0.5">
-                  Confidence: {{ r.trade_plan.adjusted_confidence|default:r.confidence_score|floatformat:0 }}%
-                  {% if r.prediction_reliability %}• PRI: {{ r.prediction_reliability|floatformat:0 }}/100{% endif %}
-                </p>
-              </div>
-            </div>
-
-            <!-- Center: Key Data -->
-            <div class="flex items-center space-x-6">
-              <!-- Entry -->
-              <div class="text-center">
-                <div class="text-xs text-gray-500 dark:text-gray-400">Entry</div>
-                <div class="text-sm font-bold text-blue-600 dark:text-blue-400">
-                  ₹{{ r.entry_price_min|floatformat:0 }}-{{ r.entry_price_max|floatformat:0 }}
-                </div>
-              </div>
-
-              <!-- LTP -->
-              {% if r.current_premium %}
-              <div class="text-center">
-                <div class="text-xs text-gray-500 dark:text-gray-400">LTP</div>
-                <div class="text-sm font-bold text-purple-600 dark:text-purple-400">
-                  ₹{{ r.current_premium|floatformat:0 }}
-                </div>
-              </div>
-              {% endif %}
-
-              <!-- Targets -->
-              <div class="text-center">
-                <div class="text-xs text-gray-500 dark:text-gray-400">Targets</div>
-                <div class="text-sm font-bold text-green-600 dark:text-green-400">
-                  ₹{{ r.target_1|floatformat:0 }} / ₹{{ r.target_2|floatformat:0 }}
-                </div>
-              </div>
-            </div>
-
-            <!-- Right: Expand Icon -->
-            <div class="flex items-center space-x-2">
-              <i class="fas fa-chevron-down transition-transform duration-200" id="accordionIcon{{ r.id }}"></i>
-            </div>
-          </div>
-        </button>
-
-        <!-- Collapsible Card Body (Hidden by Default) -->
-        <div id="accordionBody{{ r.id }}" class="hidden">
-
-          <!-- Market Expectation Snippet -->
-          {% if r.expectation %}
-          <div class="px-6 pt-4 pb-3 bg-gradient-to-r
-                      {% if r.expectation.tone == 'Bullish' or r.expectation.tone == 'Cautious Bullish' %}from-green-50/50 to-emerald-50/50 dark:from-green-900/10 dark:to-emerald-900/10
-                      {% elif r.expectation.tone == 'Bearish' or r.expectation.tone == 'Cautious Bearish' %}from-red-50/50 to-rose-50/50 dark:from-red-900/10 dark:to-rose-900/10
-                      {% else %}from-gray-50/50 to-slate-50/50 dark:from-gray-900/10 dark:to-slate-900/10{% endif %}">
-            <div class="flex items-start space-x-2">
-              <span class="text-lg">{{ r.expectation.sentiment_emoji }}</span>
-              <div class="flex-1">
-                <div class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-1">Market Outlook • {{ r.expectation.tone }}</div>
-                <p class="text-sm text-gray-700 dark:text-gray-300">
-                  <span class="font-medium">Today:</span> {{ r.expectation.today }}
-                </p>
-                <p class="text-sm text-gray-700 dark:text-gray-300 mt-1">
-                  <span class="font-medium">Tomorrow:</span> {{ r.expectation.tomorrow }}
-                </p>
-              </div>
-            </div>
-          </div>
-          {% endif %}
-
-          <div class="p-6">
-          <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-
-            <!-- 1. Strike & Entry -->
-            <div class="lg:col-span-1">
-              <div class="mb-4">
-                <label class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1 block">
-                  Recommended Strike
-                </label>
-                <div class="text-2xl font-black text-gray-900 dark:text-white">
-                  {{ r.otm_strike|floatformat:0 }}
-                </div>
-                <div class="text-sm text-gray-600 dark:text-gray-400 mt-1">
-                  {{ r.trade_plan.capital_allocation.lots }} lot • {{ r.trade_plan.capital_allocation.quantity }} qty
-                </div>
-              </div>
-              <div>
-                <label class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1 block">
-                  Entry Zone
-                </label>
-                <div class="text-lg font-bold text-blue-600 dark:text-blue-400">
-                  ₹{{ r.entry_price_min|floatformat:0 }} – ₹{{ r.entry_price_max|floatformat:0 }}
-                </div>
-                {% if r.current_premium %}
-                <div class="text-xs text-gray-600 dark:text-gray-400 mt-1">
-                  <i class="fas fa-circle text-green-500 animate-pulse text-[6px]"></i>
-                  Current LTP: ₹{{ r.current_premium|floatformat:2 }}
-                </div>
-                {% endif %}
-              </div>
-            </div>
-
-            <!-- 2. Exit Strategy -->
-            <div class="lg:col-span-1">
-              <label class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2 block">
-                Exit Targets
-              </label>
-              <div class="space-y-2">
-                <div class="flex items-center justify-between p-2 bg-green-50 dark:bg-green-900/20 rounded">
-                  <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Target 1 (+50%)</span>
-                  <span class="font-bold text-green-700 dark:text-green-400">₹{{ r.target_1|floatformat:0 }}</span>
-                </div>
-                <div class="flex items-center justify-between p-2 bg-green-50 dark:bg-green-900/20 rounded">
-                  <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Target 2 (+100%)</span>
-                  <span class="font-bold text-green-700 dark:text-green-400">₹{{ r.target_2|floatformat:0 }}</span>
-                </div>
-                <div class="flex items-center justify-between p-2 bg-red-50 dark:bg-red-900/20 rounded border border-red-200 dark:border-red-800">
-                  <span class="text-xs font-medium text-gray-700 dark:text-gray-300">Stop Loss</span>
-                  <span class="font-bold text-red-700 dark:text-red-400">₹{{ r.stop_loss|floatformat:0 }}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- 3. Capital Overview -->
-            <div class="lg:col-span-1">
-              <label class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2 block">
-                Capital Metrics
-              </label>
-              <div class="space-y-2 text-sm">
-                <div class="flex justify-between">
-                  <span class="text-gray-600 dark:text-gray-400">Investment</span>
-                  <span class="font-bold text-gray-900 dark:text-white">₹{{ r.trade_plan.capital_allocation.investment|floatformat:0 }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="text-gray-600 dark:text-gray-400">Max Loss</span>
-                  <span class="font-bold text-red-600 dark:text-red-400">₹{{ r.trade_plan.capital_allocation.max_loss|floatformat:0 }}</span>
-                </div>
-                <div class="flex justify-between">
-                  <span class="text-gray-600 dark:text-gray-400">Potential Profit</span>
-                  <span class="font-bold text-green-600 dark:text-green-400">₹{{ r.trade_plan.capital_allocation.profit_potential|floatformat:0 }}</span>
-                </div>
-                <div class="flex justify-between pt-2 border-t border-gray-200 dark:border-gray-700">
-                  <span class="text-gray-600 dark:text-gray-400">R:R Ratio</span>
-                  <span class="font-bold text-blue-600 dark:text-blue-400">1:{{ r.trade_plan.capital_allocation.rr_ratio|floatformat:1 }}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- 4. Actions -->
-            <div class="lg:col-span-1 flex flex-col justify-between">
-              <div>
-                <label class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2 block">
-                  Quick Actions
-                </label>
-                <div class="space-y-2">
-                  <button onclick="createTrade('{{ r.id }}')" class="w-full px-4 py-2.5 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg transition-colors">
-                    <i class="fas fa-plus-circle mr-2"></i>Create Trade
-                  </button>
-                  <button onclick="addToWatchlist('{{ r.id }}')" class="w-full px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors">
-                    <i class="fas fa-eye mr-2"></i>Watchlist
-                  </button>
-                  <a href="{{ trade_dashboard_url }}" class="block w-full px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold rounded-lg text-center transition-colors">
-                    <i class="fas fa-chart-bar mr-2"></i>Dashboard
-                  </a>
-                </div>
-              </div>
-              <!-- Updated Badge -->
-              <div class="mt-3 text-center">
-                <span class="text-xs text-gray-500 dark:text-gray-400 updated-badge">
-                  <i class="fas fa-sync-alt text-[8px]"></i> Updated just now
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <!-- Quick Tip -->
-          {% if r.trade_plan.what_to_do|length > 0 %}
-          <div class="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border-l-2 border-blue-500">
-            <div class="flex items-start space-x-2">
-              <i class="fas fa-lightbulb text-blue-600 mt-0.5"></i>
-              <p class="text-sm text-gray-700 dark:text-gray-300">
-                <span class="font-semibold">Tip:</span> {{ r.trade_plan.what_to_do.0 }}
-              </p>
-            </div>
-          </div>
-          {% endif %}
-
-          <!-- PRI Evolution Chart (Collapsible) -->
-          <div class="mt-4 border-t border-gray-200 dark:border-gray-700 pt-4">
-            <button onclick="togglePRIChart({{ r.id }})" class="w-full flex items-center justify-between text-sm font-semibold text-gray-700 dark:text-gray-300 hover:text-blue-600 dark:hover:text-blue-400 transition-colors">
-              <span>
-                <i class="fas fa-chart-line mr-2"></i>
-                Reliability Evolution
-              </span>
-              <i class="fas fa-chevron-down" id="chartIcon{{ r.id }}"></i>
-            </button>
-            <div id="priChartContainer{{ r.id }}" class="hidden mt-3">
-              <div id="priChart{{ r.id }}" class="w-full" style="height: 300px;"></div>
-              <p class="text-xs text-gray-500 dark:text-gray-400 text-center mt-2">
-                Last 24 hours • Auto-updates every 5 minutes
-              </p>
-            </div>
-          </div>
-          </div>
-        </div>
-        <!-- End Collapsible Body -->
-
-      </div>
-      {% empty %}
-      <div class="text-center py-12 bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-gray-700">
-        <i class="fas fa-inbox text-4xl text-gray-300 dark:text-gray-600 mb-3"></i>
-        <p class="text-gray-600 dark:text-gray-400">No tradeable signals available</p>
-        <p class="text-sm text-gray-500 dark:text-gray-500 mt-1">Try refreshing or check other indices</p>
-      </div>
-      {% endfor %}
-    </div>
-
-    <!-- Footer -->
-    <div class="mt-8 text-center text-sm text-gray-500 dark:text-gray-400">
-      <p>Auto-refresh every 5 minutes • Last updated: <span id="footerTime">{{ now|date:"H:i:s" }}</span></p>
+      <i class="bi bi-chevron-down" id="rev-ico-{{ r.id }}" style="color:var(--t3);transition:transform .2s;"></i>
     </div>
   </div>
 
-  <!-- JavaScript -->
-  <script>
-    // Theme Toggle
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
+  <div class="rev-body" id="rev-body-{{ r.id }}">
+    <!-- Market Expectation -->
+    {% if r.expectation %}
+    <div style="padding:10px 12px;background:rgba(255,255,255,.02);border-radius:8px;margin-bottom:12px;border-left:3px solid {% if r.expectation.tone == 'Bullish' or 'Bullish' in r.expectation.tone %}var(--green){% elif r.expectation.tone == 'Bearish' or 'Bearish' in r.expectation.tone %}var(--red){% else %}var(--gold){% endif %};">
+      <div style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);margin-bottom:4px;">{{ r.expectation.sentiment_emoji }} {{ r.expectation.tone }}</div>
+      <div style="font-size:12px;color:var(--t1);">Today: {{ r.expectation.today }}</div>
+      <div style="font-size:12px;color:var(--t2);margin-top:3px;">Tomorrow: {{ r.expectation.tomorrow }}</div>
+    </div>
+    {% endif %}
 
-    if (localStorage.getItem('theme') === 'dark') {
-      html.classList.add('dark');
-    }
+    <!-- Key levels grid -->
+    <div style="display:grid;grid-template-columns:repeat(2,1fr) auto auto;gap:8px;margin-bottom:12px;">
+      <div>
+        <div style="font-size:10px;color:var(--t3);margin-bottom:3px;text-transform:uppercase;">Recommended Strike</div>
+        <div style="font-family:var(--mono);font-size:22px;font-weight:900;color:var(--t1);">{{ r.otm_strike|floatformat:0 }}</div>
+        <div style="font-size:11px;color:var(--t2);">{{ r.trade_plan.capital_allocation.lots }} lot · {{ r.trade_plan.capital_allocation.quantity }} qty</div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:var(--t3);margin-bottom:3px;text-transform:uppercase;">Entry Zone</div>
+        <div style="font-family:var(--mono);font-size:18px;font-weight:700;color:var(--blue);">₹{{ r.entry_price_min|floatformat:0 }} – {{ r.entry_price_max|floatformat:0 }}</div>
+        {% if r.current_premium %}<div style="font-size:11px;color:var(--t2);">LTP: ₹{{ r.current_premium|floatformat:2 }}</div>{% endif %}
+      </div>
+    </div>
 
-    themeToggle?.addEventListener('click', () => {
-      html.classList.toggle('dark');
-      localStorage.setItem('theme', html.classList.contains('dark') ? 'dark' : 'light');
-    });
+    <!-- Targets + SL -->
+    <div class="level-grid" style="margin-bottom:12px;">
+      <div class="level-box level-entry"><div class="level-label">Entry</div><div class="level-val">₹{{ r.entry_price_min|floatformat:0 }}–{{ r.entry_price_max|floatformat:0 }}</div></div>
+      <div class="level-box level-t1"><div class="level-label">Target 1</div><div class="level-val">₹{{ r.target_1|floatformat:0 }}</div></div>
+      <div class="level-box level-t2"><div class="level-label">Target 2</div><div class="level-val">₹{{ r.target_2|floatformat:0 }}</div></div>
+      <div class="level-box level-sl"><div class="level-label">Stop Loss</div><div class="level-val">₹{{ r.stop_loss|floatformat:0 }}</div></div>
+    </div>
 
-    // Update Expiry
-    function updateExpiry() {
-      const expiry = document.getElementById('expirySelect').value;
-      const capital = document.getElementById('capitalInput').value;
-      const url = new URL(window.location);
-      url.searchParams.set('expiry', expiry);
-      url.searchParams.set('capital', capital);
-      window.location = url;
-    }
+    <!-- Capital metrics -->
+    <div class="grid-4" style="gap:8px;margin-bottom:12px;">
+      <div class="metric-card" style="padding:10px;">
+        <div class="metric-label">Investment</div>
+        <div style="font-size:14px;font-weight:700;font-family:var(--mono);">₹{{ r.trade_plan.capital_allocation.investment|floatformat:0 }}</div>
+      </div>
+      <div class="metric-card" style="padding:10px;">
+        <div class="metric-label">Max Loss</div>
+        <div style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--red);">₹{{ r.trade_plan.capital_allocation.max_loss|floatformat:0 }}</div>
+      </div>
+      <div class="metric-card" style="padding:10px;">
+        <div class="metric-label">Potential Profit</div>
+        <div style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--green);">₹{{ r.trade_plan.capital_allocation.profit_potential|floatformat:0 }}</div>
+      </div>
+      <div class="metric-card" style="padding:10px;">
+        <div class="metric-label">R:R Ratio</div>
+        <div style="font-size:14px;font-weight:700;font-family:var(--mono);color:var(--blue);">1:{{ r.trade_plan.capital_allocation.rr_ratio|floatformat:1 }}</div>
+      </div>
+    </div>
 
-    // Refresh Data
-    function refreshData() {
-      const icon = document.getElementById('refreshIcon');
-      icon.classList.add('spin');
-      setTimeout(() => {
-        window.location.reload();
-      }, 500);
-    }
+    <!-- Signals -->
+    {% if r.trade_plan.what_to_do %}
+    <div class="rule-box rule-trigger" style="margin-bottom:8px;"><b>▶ What to do:</b> {{ r.trade_plan.what_to_do.0 }}</div>
+    {% endif %}
+    {% if r.trade_plan.avoid_if %}
+    <div class="rule-box rule-avoid"><b>✕ Avoid if:</b> {{ r.trade_plan.avoid_if.0 }}</div>
+    {% endif %}
 
-    // Auto-refresh every 5 minutes
-    let autoRefreshInterval = setInterval(() => {
-      refreshData();
-    }, 300000); // 5 minutes
+    <!-- Confidence bar -->
+    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
+      <div style="font-size:11px;color:var(--t3);">Confidence</div>
+      <div class="conf-track" style="flex:1;height:5px;background:rgba(255,255,255,.07);border-radius:5px;overflow:hidden;">
+        <div style="height:100%;border-radius:5px;background:{% if r.confidence_score >= 70 %}var(--green){% elif r.confidence_score >= 50 %}var(--gold){% else %}var(--red){% endif %};width:{{ r.confidence_score|default:0 }}%;"></div>
+      </div>
+      <div style="font-size:13px;font-weight:800;color:{% if r.confidence_score >= 70 %}var(--green){% elif r.confidence_score >= 50 %}var(--gold){% else %}var(--red){% endif %};">{{ r.confidence_score|floatformat:0 }}%</div>
+    </div>
+  </div>
+</div>
+{% empty %}
+<div class="empty-state">
+  <i class="bi bi-inbox"></i> No tradeable signals for {{ index }}.
+  <div style="margin-top:10px;font-size:12px;color:var(--t2);">Try refreshing or switch to another index.</div>
+  <button onclick="refreshData()" style="margin-top:12px;padding:8px 20px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-weight:700;cursor:pointer;font-size:12px;">
+    <i class="bi bi-arrow-clockwise"></i> Refresh Now
+  </button>
+</div>
+{% endfor %}
 
-    // Accordion Toggle
-    function toggleAccordion(signalId) {
-      const body = document.getElementById(`accordionBody${signalId}`);
-      const icon = document.getElementById(`accordionIcon${signalId}`);
+<!-- SKIP Signals -->
+{% if skip_signals %}
+<div class="section-label" style="margin-top:8px;"><i class="bi bi-x-circle" style="color:var(--red);"></i> Skip Signals ({{ skip_signals|length }})</div>
+{% for r in skip_signals %}
+<div class="skip-card">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span class="rev-dir {{ r.momentum_bias }}" style="font-size:11px;padding:3px 10px;">
+        {% if r.momentum_bias == 'BUY_CE' %}📈 CE{% else %}📉 PE{% endif %}
+      </span>
+      <div>
+        <div style="font-family:var(--mono);font-size:16px;font-weight:700;">{{ r.otm_strike|floatformat:0 }}</div>
+        <div style="font-size:11px;color:var(--t3);">Conf: {{ r.confidence_score|floatformat:0 }}% · Skip</div>
+      </div>
+    </div>
+    <div style="font-size:11px;color:var(--red);">{{ r.skip_reason|default:"Low confidence" }}</div>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
 
-      if (body.classList.contains('hidden')) {
-        body.classList.remove('hidden');
-        icon.classList.add('rotate-180');
-      } else {
-        body.classList.add('hidden');
-        icon.classList.remove('rotate-180');
-      }
-    }
+<!-- Beginner Guide -->
+<div class="page-card" style="margin-top:16px;">
+  <div class="page-hd"><i class="bi bi-mortarboard-fill"></i> Beginner Guide — How to Read These Signals</div>
+  <div class="grid-2" style="gap:12px;">
+    <div class="rule-box rule-note">
+      <b>BUY CE (Call)</b> = You expect the index to go UP before expiry. Profit when the index rises above the strike.
+    </div>
+    <div class="rule-box rule-note">
+      <b>BUY PE (Put)</b> = You expect the index to go DOWN before expiry. Profit when the index falls below the strike.
+    </div>
+    <div class="rule-box rule-note">
+      <b>Entry Zone</b> = The premium price range where you should buy the option. Don't buy above the upper limit.
+    </div>
+    <div class="rule-box rule-note">
+      <b>Stop Loss</b> = If the option premium falls to this level, exit immediately to limit your loss.
+    </div>
+    <div class="rule-box rule-note">
+      <b>Confidence %</b> = How strong the signal is based on historical patterns. 70%+ is strong; below 55% = skip.
+    </div>
+    <div class="rule-box rule-note">
+      <b>Lot Size for {{ index }}:</b> {{ current_lot_size }} shares per lot. Keep position size within 5% of your capital.
+    </div>
+  </div>
+</div>
 
-    // Update Live Ticker
-    async function updateTicker() {
-      try {
-        // Fetch latest market data
-        const response = await fetch('/option-reversals/api/ticker/');
-        if (response.ok) {
-          const data = await response.json();
+{% endblock %}
 
-          // Update NIFTY
-          if (data.nifty) {
-            document.getElementById('niftyPrice').textContent = data.nifty.price.toFixed(2);
-            const change = data.nifty.change;
-            const changePercent = data.nifty.changePercent;
-            const changeEl = document.getElementById('niftyChange');
-            changeEl.textContent = `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)} (${changePercent.toFixed(2)}%)`;
-            changeEl.className = change >= 0 ? 'text-xs text-green-600 font-semibold' : 'text-xs text-red-600 font-semibold';
-            document.getElementById('niftyTicker').className = change >= 0 ? 'flex items-center space-x-2 ticker-up px-2 py-1 rounded' : 'flex items-center space-x-2 ticker-down px-2 py-1 rounded';
-          }
+{% block extra_js %}
+<script>
+function toggleRev(id){
+  const body = document.getElementById('rev-body-'+id);
+  const ico  = document.getElementById('rev-ico-'+id);
+  const open = body.classList.toggle('open');
+  if(ico) ico.style.transform = open ? 'rotate(180deg)' : '';
+}
 
-          // Update BANKNIFTY
-          if (data.banknifty) {
-            document.getElementById('bankniftyPrice').textContent = data.banknifty.price.toFixed(2);
-            const change = data.banknifty.change;
-            const changePercent = data.banknifty.changePercent;
-            const changeEl = document.getElementById('bankniftyChange');
-            changeEl.textContent = `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)} (${changePercent.toFixed(2)}%)`;
-            changeEl.className = change >= 0 ? 'text-xs text-green-600 font-semibold' : 'text-xs text-red-600 font-semibold';
-            document.getElementById('bankniftyTicker').className = change >= 0 ? 'flex items-center space-x-2 ticker-up px-2 py-1 rounded' : 'flex items-center space-x-2 ticker-down px-2 py-1 rounded';
-          }
+function updateExpiry(){
+  const expiry = document.getElementById('expirySelect').value;
+  const capital = document.getElementById('capitalInput').value;
+  const url = new URL(window.location);
+  url.searchParams.set('expiry', expiry);
+  url.searchParams.set('capital', capital);
+  window.location = url;
+}
 
-          // Update SENSEX
-          if (data.sensex) {
-            document.getElementById('sensexPrice').textContent = data.sensex.price.toFixed(2);
-            const change = data.sensex.change;
-            const changePercent = data.sensex.changePercent;
-            const changeEl = document.getElementById('sensexChange');
-            changeEl.textContent = `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)} (${changePercent.toFixed(2)}%)`;
-            changeEl.className = change >= 0 ? 'text-xs text-green-600 font-semibold' : 'text-xs text-red-600 font-semibold';
-            document.getElementById('sensexTicker').className = change >= 0 ? 'flex items-center space-x-2 ticker-up px-2 py-1 rounded' : 'flex items-center space-x-2 ticker-down px-2 py-1 rounded';
-          }
+function refreshData(){
+  const icon = document.getElementById('refreshIcon');
+  icon.classList.add('spinning');
+  setTimeout(() => window.location.reload(), 400);
+}
 
-          // Update last update time
-          const now = new Date();
-          document.getElementById('lastUpdate').textContent = `Live • ${now.toLocaleTimeString()}`;
-          document.getElementById('footerTime').textContent = now.toLocaleTimeString();
-        }
-      } catch (error) {
-        console.error('Ticker update failed:', error);
-      }
-    }
+document.getElementById('capitalInput')?.addEventListener('keypress', e => {
+  if(e.key === 'Enter') updateExpiry();
+});
 
-    // Update ticker every 10 seconds
-    updateTicker();
-    setInterval(updateTicker, 10000);
-
-    // Capital update on Enter
-    document.getElementById('capitalInput')?.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        updateExpiry();
-      }
-    });
-
-    // Trade Actions
-    function createTrade(reversalId) {
-      // Implement trade creation logic
-      console.log('Creating trade for reversal:', reversalId);
-      alert('Trade creation feature coming soon!');
-    }
-
-    function addToWatchlist(reversalId) {
-      // Implement watchlist logic
-      console.log('Adding to watchlist:', reversalId);
-      alert('Watchlist feature coming soon!');
-    }
-
-    // Disable auto-refresh on user interaction
-    document.addEventListener('click', () => {
-      clearInterval(autoRefreshInterval);
-      // Re-enable after 1 minute of inactivity
-      setTimeout(() => {
-        autoRefreshInterval = setInterval(() => {
-          refreshData();
-        }, 300000);
-      }, 60000);
-    }, { once: true });
-
-    // ============================================
-    // PRI Evolution Chart Functions
-    // ============================================
-
-    // Store loaded charts to prevent reloading
-    const loadedCharts = new Set();
-
-    // Toggle PRI Chart visibility
-    function togglePRIChart(signalId) {
-      const container = document.getElementById(`priChartContainer${signalId}`);
-      const icon = document.getElementById(`chartIcon${signalId}`);
-
-      if (container.classList.contains('hidden')) {
-        container.classList.remove('hidden');
-        icon.classList.remove('fa-chevron-down');
-        icon.classList.add('fa-chevron-up');
-
-        // Load chart if not already loaded
-        if (!loadedCharts.has(signalId)) {
-          loadPRIChart(signalId);
-          loadedCharts.add(signalId);
-        }
-      } else {
-        container.classList.add('hidden');
-        icon.classList.remove('fa-chevron-up');
-        icon.classList.add('fa-chevron-down');
-      }
-    }
-
-    // Load PRI evolution chart for a signal
-    async function loadPRIChart(signalId) {
-      try {
-        const response = await fetch(`/option-reversals/api/reliability/evolution/${signalId}/?hours=24`);
-        const data = await response.json();
-
-        if (!data.timeline || data.timeline.length === 0) {
-          document.getElementById(`priChart${signalId}`).innerHTML =
-            '<div class="text-center text-gray-500 py-8">No historical data available yet</div>';
-          return;
-        }
-
-        const timeline = data.timeline;
-        const timestamps = timeline.map(t => new Date(t.t));
-        const priValues = timeline.map(t => t.pri);
-        const ltpValues = timeline.map(t => t.ltp);
-        const ddValues = timeline.map(t => t.dd);
-
-        // PRI trace
-        const priTrace = {
-          x: timestamps,
-          y: priValues,
-          name: 'PRI Score',
-          type: 'scatter',
-          mode: 'lines+markers',
-          line: { color: '#8b5cf6', width: 3 },
-          marker: { size: 6, color: '#8b5cf6' },
-          yaxis: 'y1'
-        };
-
-        // LTP trace (secondary axis)
-        const ltpTrace = {
-          x: timestamps,
-          y: ltpValues,
-          name: 'LTP (₹)',
-          type: 'scatter',
-          mode: 'lines',
-          line: { color: '#10b981', width: 2, dash: 'dot' },
-          yaxis: 'y2'
-        };
-
-        // Drawdown trace (secondary axis)
-        const ddTrace = {
-          x: timestamps,
-          y: ddValues,
-          name: 'Drawdown (%)',
-          type: 'scatter',
-          mode: 'lines',
-          line: { color: '#ef4444', width: 2, dash: 'dash' },
-          fill: 'tozeroy',
-          fillcolor: 'rgba(239, 68, 68, 0.1)',
-          yaxis: 'y2'
-        };
-
-        const layout = {
-          title: {
-            text: `${data.signal_info.index} ${data.signal_info.type} - Reliability Evolution`,
-            font: { size: 14, weight: 'bold' }
-          },
-          xaxis: {
-            title: 'Time',
-            showgrid: true,
-            gridcolor: '#e5e7eb'
-          },
-          yaxis: {
-            title: 'PRI Score (0-100)',
-            range: [0, 100],
-            showgrid: true,
-            gridcolor: '#e5e7eb'
-          },
-          yaxis2: {
-            title: 'LTP / Drawdown',
-            overlaying: 'y',
-            side: 'right',
-            showgrid: false
-          },
-          margin: { t: 40, r: 60, b: 40, l: 60 },
-          legend: {
-            orientation: 'h',
-            y: -0.15,
-            x: 0
-          },
-          hovermode: 'x unified',
-          plot_bgcolor: html.classList.contains('dark') ? '#1e293b' : '#ffffff',
-          paper_bgcolor: html.classList.contains('dark') ? '#1e293b' : '#ffffff',
-          font: {
-            color: html.classList.contains('dark') ? '#e2e8f0' : '#1f2937'
-          }
-        };
-
-        const config = {
-          responsive: true,
-          displayModeBar: true,
-          modeBarButtonsToRemove: ['toImage', 'sendDataToCloud'],
-          displaylogo: false
-        };
-
-        Plotly.newPlot(`priChart${signalId}`, [priTrace, ltpTrace, ddTrace], layout, config);
-
-      } catch (error) {
-        console.error('Error loading PRI chart:', error);
-        document.getElementById(`priChart${signalId}`).innerHTML =
-          '<div class="text-center text-red-500 py-8">Error loading chart</div>';
-      }
-    }
-
-    // ============================================
-    // Live Trends Widget Update
-    // ============================================
-
-    async function updateTrendsWidget() {
-      try {
-        const index = '{{ index }}';  // Current index from template
-        const response = await fetch(`/option-reversals/api/reliability/trends/?index=${index}&hours=1`);
-        const data = await response.json();
-
-        if (data.total_snapshots > 0) {
-          // Update counts
-          document.getElementById('risingCount').textContent = data.rising_count;
-          document.getElementById('decliningCount').textContent = data.declining_count;
-
-          // Update average change with arrow
-          const avgChange = data.avg_pri_change;
-          const changeEl = document.getElementById('avgPRIChange');
-          const arrow = avgChange > 0 ? '↗️' : avgChange < 0 ? '↘️' : '➡️';
-          changeEl.textContent = `${arrow} ${avgChange > 0 ? '+' : ''}${avgChange.toFixed(1)}`;
-
-          // Update timestamp
-          const now = new Date();
-          document.getElementById('trendsUpdateTime').textContent =
-            `Updated ${now.toLocaleTimeString()}`;
-        }
-      } catch (error) {
-        console.error('Error updating trends widget:', error);
-      }
-    }
-
-    // Update trends widget on page load and every 2 minutes
-    updateTrendsWidget();
-    setInterval(updateTrendsWidget, 120000);  // 2 minutes
-
-    // ============================================
-    // Live PRI Refresh
-    // ============================================
-
-    async function refreshLivePRI() {
-      try {
-        const index = '{{ index }}';
-        const response = await fetch(`/option-reversals/api/reliability/?index=${index}`);
-        const data = await response.json();
-
-        // Update PRI badges (would need signal IDs in DOM for this)
-        // This is a placeholder - actual implementation would update each signal's PRI badge
-        console.log('PRI data refreshed:', data);
-
-        // Could update avg_reliability in stats bar
-        if (data.avg_reliability) {
-          const avgReliabilityEl = document.querySelector('[data-avg-reliability]');
-          if (avgReliabilityEl) {
-            avgReliabilityEl.textContent = `${data.avg_reliability}/100`;
-          }
-        }
-      } catch (error) {
-        console.error('Error refreshing live PRI:', error);
-      }
-    }
-
-    // Refresh PRI every 5 minutes
-    setInterval(refreshLivePRI, 300000);
-  </script>
-</body>
-</html>
+/* Auto-expand first card if only 1 tradeable signal */
+const cards = document.querySelectorAll('.rev-body');
+if(cards.length === 1){
+  const firstId = cards[0].id.replace('rev-body-','');
+  toggleRev(firstId);
+}
+</script>
+{% endblock %}

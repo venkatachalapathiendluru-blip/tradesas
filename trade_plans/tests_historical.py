@@ -32,7 +32,7 @@ class HistoricalPlanGeneratorTests(TestCase):
             index="NIFTY",
             date=self.test_date,
             interval="5m",
-            hour=10,
+            hour=dt_time(10, 0),
             open=Decimal("24000.00"),
             high=Decimal("24100.00"),
             low=Decimal("23950.00"),
@@ -132,21 +132,21 @@ class HistoricalPlanGeneratorTests(TestCase):
         entry_date = self.test_date
         expiry_date = entry_date + timedelta(days=3)
         
-        # Create future market data showing price increase
+        # Create future market data showing large price increase (needs ~27% spot move for 40% option gain)
         for i in range(1, 4):
             future_date = entry_date + timedelta(days=i)
             MarketRecord.objects.create(
                 index="NIFTY",
                 date=future_date,
                 interval="1d",
-                hour=15,
+                hour=dt_time(15, 0),
                 open=Decimal("24000.00"),
-                high=Decimal("24500.00"),
+                high=Decimal(str(24000 + i * 3000)),
                 low=Decimal("24000.00"),
-                close=Decimal(str(24000 + i * 200)),  # Increasing price
-                points=Decimal(str(i * 200))
+                close=Decimal(str(24000 + i * 3000)),  # Large increase to hit 40% option target
+                points=Decimal(str(i * 3000))
             )
-        
+
         result = self.generator.compute_historical_result(
             instrument="NIFTY",
             side="CE",
@@ -173,7 +173,7 @@ class HistoricalPlanGeneratorTests(TestCase):
                 index="NIFTY",
                 date=future_date,
                 interval="1d",
-                hour=15,
+                hour=dt_time(15, 0),
                 open=Decimal("24000.00"),
                 high=Decimal("24000.00"),
                 low=Decimal("23000.00"),
@@ -207,7 +207,7 @@ class HistoricalPlanGeneratorTests(TestCase):
                 index="NIFTY",
                 date=future_date,
                 interval="1d",
-                hour=15,
+                hour=dt_time(15, 0),
                 open=Decimal("24000.00"),
                 high=Decimal("24200.00"),
                 low=Decimal("23900.00"),
@@ -288,7 +288,7 @@ class HistoricalPlanAPITests(APITestCase):
             index="NIFTY",
             date=test_date,
             interval="5m",
-            hour=10,
+            hour=dt_time(10, 0),
             open=Decimal("24000.00"),
             high=Decimal("24100.00"),
             low=Decimal("23950.00"),
@@ -299,7 +299,7 @@ class HistoricalPlanAPITests(APITestCase):
     
     def test_generate_past_plans_endpoint_exists(self):
         """Test that the API endpoint exists"""
-        url = reverse('tradeplan-generate-past-plans')
+        url = reverse('trade_plans:tradeplan-generate-past-plans')
         response = self.client.post(url, {"days": 5, "instrument": "NIFTY"})
         
         # Should not return 404
@@ -307,7 +307,7 @@ class HistoricalPlanAPITests(APITestCase):
     
     def test_generate_past_plans_with_days(self):
         """Test generating plans with days parameter"""
-        url = reverse('tradeplan-generate-past-plans')
+        url = reverse('trade_plans:tradeplan-generate-past-plans')
         response = self.client.post(url, {
             "days": 5,
             "instrument": "NIFTY"
@@ -324,7 +324,7 @@ class HistoricalPlanAPITests(APITestCase):
     
     def test_generate_past_plans_with_date_range(self):
         """Test generating plans with date range"""
-        url = reverse('tradeplan-generate-past-plans')
+        url = reverse('trade_plans:tradeplan-generate-past-plans')
         start_date = (date.today() - timedelta(days=10)).strftime("%Y-%m-%d")
         end_date = (date.today() - timedelta(days=5)).strftime("%Y-%m-%d")
         
@@ -354,7 +354,7 @@ class HistoricalPlanAPITests(APITestCase):
         )
         
         # Get plan via API
-        url = reverse('tradeplan-detail', kwargs={'pk': plan.pk})
+        url = reverse('trade_plans:tradeplan-detail', kwargs={'pk': plan.pk})
         response = self.client.get(url)
         
         self.assertEqual(response.status_code, status.HTTP_200_OK)
@@ -392,7 +392,7 @@ class ManagementCommandTests(TestCase):
             index="NIFTY",
             date=test_date,
             interval="5m",
-            hour=10,
+            hour=dt_time(10, 0),
             open=Decimal("24000.00"),
             high=Decimal("24100.00"),
             low=Decimal("23950.00"),
@@ -417,7 +417,7 @@ class ManagementCommandTests(TestCase):
                 index="NIFTY",
                 date=future_date,
                 interval="1d",
-                hour=15,
+                hour=dt_time(15, 0),
                 open=Decimal("24000.00"),
                 close=Decimal("24100.00"),
                 high=Decimal("24100.00"),
@@ -446,7 +446,7 @@ class HistoricalPlanAccuracyTests(TestCase):
             index="NIFTY",
             date=entry_date,
             interval="1d",
-            hour=15,
+            hour=dt_time(15, 0),
             open=Decimal("24000.00"),
             close=Decimal("24000.00"),
             high=Decimal("24000.00"),
@@ -461,7 +461,7 @@ class HistoricalPlanAccuracyTests(TestCase):
                 index="NIFTY",
                 date=future_date,
                 interval="1d",
-                hour=15,
+                hour=dt_time(15, 0),
                 open=Decimal("24000.00"),
                 close=Decimal(str(24000 + i * 400)),  # Strong increase
                 high=Decimal(str(24000 + i * 400)),

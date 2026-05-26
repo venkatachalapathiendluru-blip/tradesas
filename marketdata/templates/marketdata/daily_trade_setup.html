@@ -1,0 +1,1228 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block title %}{{ index }} Daily Setup — TradeAssist{% endblock %}
+
+{% block extra_css %}
+/* ═══ ANIMATIONS ═══════════════════════════════════════════════ */
+@keyframes spin   { to { transform:rotate(360deg) } }
+@keyframes blink  { 0%,100%{opacity:1} 50%{opacity:.2} }
+@keyframes flash  { 0%{opacity:1} 50%{opacity:.3} 100%{opacity:1} }
+@keyframes pulse  { 0%,100%{box-shadow:0 0 0 0 rgba(0,230,118,.4)} 70%{box-shadow:0 0 0 6px rgba(0,230,118,0)} }
+@keyframes pulse-border { 0%,100%{box-shadow:0 0 0 0 rgba(33,150,243,.5)} 70%{box-shadow:0 0 0 6px rgba(33,150,243,0)} }
+@keyframes shake  { 0%,100%{transform:translateX(0)} 20%,60%{transform:translateX(-4px)} 40%,80%{transform:translateX(4px)} }
+.upd { animation:flash .4s ease; }
+
+/* ═══ LOADING ══════════════════════════════════════════════════ */
+#lbar { position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--blue),#ab47bc);z-index:9999;border-radius:0 2px 2px 0;transition:width .3s; }
+
+/* ═══ CLOSE ALERT ══════════════════════════════════════════════ */
+#close-alert { display:none;position:fixed;top:0;left:0;right:0;z-index:8888;padding:11px 20px;text-align:center;font-size:13px;font-weight:700;backdrop-filter:blur(8px);letter-spacing:.3px; }
+#close-alert.warn   { background:rgba(240,194,70,.96);color:#000; }
+#close-alert.danger { background:rgba(220,38,38,.96);color:#fff; }
+#close-alert.closed { background:rgba(18,18,18,.98);color:rgba(255,255,255,.7);border-bottom:1px solid rgba(255,255,255,.08); }
+.shake { animation:shake .4s ease; }
+
+/* ═══ INDEX TABS ═══════════════════════════════════════════════ */
+.idx-tab { padding:6px 18px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .2s;display:inline-block; }
+.idx-tab:hover { border-color:var(--blue);color:var(--blue); }
+.idx-tab.active { border-color:var(--blue);color:#fff;background:var(--blue);box-shadow:0 4px 12px rgba(33,150,243,.3); }
+.idx-tab.loading { opacity:.5;pointer-events:none; }
+.tab-spinner { display:inline-block;width:10px;height:10px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .6s linear infinite;margin-left:4px;vertical-align:middle; }
+
+/* ═══ LIVE DOT ══════════════════════════════════════════════════ */
+.live-dot { width:7px;height:7px;border-radius:50%;background:#00e676;display:inline-block;margin-right:5px;animation:blink 1.4s infinite; }
+
+/* ═══ SECTION HEADER ══════════════════════════════════════════ */
+.sec-hdr { display:flex;align-items:center;gap:8px;margin-bottom:12px; }
+.sec-hdr-icon { width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:13px;flex-shrink:0; }
+.sec-hdr-icon.blue { background:rgba(33,150,243,.15);color:var(--blue); }
+.sec-hdr-icon.green { background:rgba(0,200,83,.12);color:var(--green); }
+.sec-hdr-icon.gold { background:rgba(240,194,70,.12);color:var(--gold); }
+.sec-hdr-icon.red { background:rgba(244,67,54,.12);color:var(--red); }
+.sec-hdr-icon.purple { background:rgba(156,39,176,.12);color:#ab47bc; }
+.sec-hdr-text { font-size:12px;font-weight:800;color:var(--t1);letter-spacing:.3px; }
+.sec-hdr-sub { font-size:10px;color:var(--t3);margin-left:auto; }
+
+/* ═══ BIAS BAR ════════════════════════════════════════════════ */
+.bias-banner { border-radius:14px;padding:14px 20px;margin-bottom:14px;border:1.5px solid;display:flex;align-items:center;gap:16px;flex-wrap:wrap; }
+.bias-banner.Bullish { background:rgba(0,200,83,.05);border-color:rgba(0,200,83,.25); }
+.bias-banner.Bearish { background:rgba(244,67,54,.05);border-color:rgba(244,67,54,.25); }
+.bias-banner.Neutral  { background:rgba(240,194,70,.04);border-color:rgba(240,194,70,.2); }
+.bias-pill { font-size:14px;font-weight:900;padding:5px 16px;border-radius:20px;letter-spacing:.4px; }
+.bias-pill.Bullish { background:rgba(0,200,83,.15);color:var(--green); }
+.bias-pill.Bearish { background:rgba(244,67,54,.15);color:var(--red); }
+.bias-pill.Neutral  { background:rgba(240,194,70,.12);color:var(--gold); }
+.bias-chip { font-size:11px;color:var(--t2);display:flex;align-items:center;gap:5px; }
+.bias-chip b { color:var(--t1);font-family:var(--mono); }
+.iv-pill { font-size:10px;font-weight:700;padding:3px 10px;border-radius:10px;border:1px solid; }
+
+/* ═══ TIMING STRIP ════════════════════════════════════════════ */
+.timing-wrap { background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:12px 16px;margin-bottom:14px;overflow-x:auto; }
+.timing-row { display:flex;align-items:flex-end;gap:0;min-width:520px; }
+.t-node { display:flex;flex-direction:column;align-items:center;gap:3px;min-width:58px; }
+.t-dot { width:11px;height:11px;border-radius:50%;border:2px solid;transition:all .3s; }
+.t-dot.active-node { width:14px;height:14px;animation:pulse 1.5s infinite; }
+.t-line { flex:1;height:2px;margin-bottom:15px; }
+.t-time { font-size:9px;font-weight:800;font-family:var(--mono); }
+.t-label { font-size:8px;color:var(--t3);text-align:center;line-height:1.3; }
+.timing-status { font-size:10px;color:var(--blue);margin-top:8px;font-weight:600; }
+
+/* ═══ TRAP STRIPS ════════════════════════════════════════════ */
+.trap-card { border-radius:10px;padding:10px 14px;margin-bottom:8px;border-left:4px solid;display:flex;gap:12px;align-items:flex-start; }
+.trap-card.red    { background:rgba(244,67,54,.06);border-left-color:var(--red); }
+.trap-card.orange { background:rgba(255,152,0,.06);border-left-color:#ff9800; }
+.trap-card.purple { background:rgba(156,39,176,.06);border-left-color:#ab47bc; }
+.trap-card.green  { background:rgba(0,200,83,.06);border-left-color:var(--green); }
+.trap-sev { font-size:9px;font-weight:800;padding:1px 7px;border-radius:6px;letter-spacing:.4px; }
+.trap-sev.HIGH { background:rgba(244,67,54,.2);color:var(--red); }
+.trap-sev.MED  { background:rgba(255,152,0,.18);color:#ff9800; }
+
+/* ═══ PSYCH BADGES ═══════════════════════════════════════════ */
+.psych-row { display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px; }
+.psych-badge { border-radius:18px;padding:4px 12px;font-size:11px;font-weight:700;border:1px solid; }
+.psych-badge.green  { background:rgba(0,200,83,.08);border-color:rgba(0,200,83,.25);color:var(--green); }
+.psych-badge.red    { background:rgba(244,67,54,.08);border-color:rgba(244,67,54,.25);color:var(--red); }
+.psych-badge.gold   { background:rgba(240,194,70,.08);border-color:rgba(240,194,70,.25);color:var(--gold); }
+.psych-badge.orange { background:rgba(255,152,0,.08);border-color:rgba(255,152,0,.25);color:#ff9800; }
+
+/* ═══ STRIKE GRID ════════════════════════════════════════════ */
+.sg-wrap { overflow-x:auto; }
+.sg-table { width:100%;border-collapse:collapse;font-size:13px; }
+.sg-table th { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.7px;padding:8px 12px;border-bottom:1px solid var(--b);white-space:nowrap; }
+.sg-table td { padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04);font-family:var(--mono);font-weight:700;white-space:nowrap; }
+.sg-table tr.atm { background:rgba(33,150,243,.06); }
+.sg-table tr.atm td:nth-child(4) { border-left:3px solid var(--blue);border-right:3px solid var(--blue); }
+.sg-table tr:hover td { background:rgba(255,255,255,.025); }
+.ce-col { color:var(--green);font-size:15px; }
+.pe-col { color:var(--red);font-size:15px; }
+.delta-ce { color:rgba(0,200,83,.7);font-size:11px; }
+.delta-pe { color:rgba(244,67,54,.7);font-size:11px; }
+.strike-cell { color:var(--t1);font-size:14px;text-align:center; }
+.atm-badge { font-size:8px;font-weight:800;background:var(--blue);color:#fff;border-radius:6px;padding:1px 5px;margin-left:5px;vertical-align:middle; }
+.itm-tag { font-size:8px;color:var(--t3);margin-left:4px;font-weight:400; }
+.action-ce { font-size:9px;font-weight:800;color:var(--green);letter-spacing:.3px; }
+.action-pe { font-size:9px;font-weight:800;color:var(--red);letter-spacing:.3px; }
+
+/* ═══ BUYER METRICS ROW ══════════════════════════════════════ */
+.buyer-metrics { display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--b); }
+.bm-chip { background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;text-align:center;min-width:90px; }
+.bm-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px; }
+.bm-val { font-size:13px;font-weight:800;font-family:var(--mono); }
+
+/* ═══ TRADE PLAN CARDS ═══════════════════════════════════════ */
+.plan-grid { display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px; }
+@media(max-width:640px){ .plan-grid{grid-template-columns:1fr;} }
+.plan-card { background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden; }
+.plan-card-top { padding:14px 18px 12px;border-bottom:1px solid var(--b); }
+.plan-tag { font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:5px; }
+.plan-direction { font-size:24px;font-weight:900;font-family:var(--mono);letter-spacing:-.5px;line-height:1; }
+.conf-bar-wrap { height:4px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:8px;overflow:hidden; }
+.conf-bar { height:100%;border-radius:2px;transition:width .6s; }
+.plan-body { padding:14px 18px; }
+.plan-entry { background:rgba(255,255,255,.04);border-radius:10px;padding:10px 14px;margin-bottom:12px; }
+.plan-entry-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px; }
+.plan-entry-range { font-size:20px;font-weight:900;font-family:var(--mono);color:var(--t1); }
+.plan-entry-curr { font-size:11px;color:var(--t3);margin-top:2px; }
+.tgt-grid { display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin-bottom:10px; }
+.tgt-swing { grid-template-columns:1fr 1fr 1fr 1fr; }
+.tgt-box { border-radius:9px;padding:8px 6px;text-align:center; }
+.tgt-box .tl { font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px; }
+.tgt-box .tv { font-size:14px;font-weight:900;font-family:var(--mono); }
+.t1b { background:rgba(0,200,83,.09);border:1px solid rgba(0,200,83,.2); }
+.t1b .tl,.t1b .tv { color:var(--green); }
+.t2b { background:rgba(0,200,83,.05);border:1px solid rgba(0,200,83,.12); }
+.t2b .tl,.t2b .tv { color:#00c853; }
+.t3b { background:rgba(0,230,118,.03);border:1px solid rgba(0,230,118,.1); }
+.t3b .tl,.t3b .tv { color:#00e676; }
+.slb { background:rgba(244,67,54,.08);border:1px solid rgba(244,67,54,.2); }
+.slb .tl,.slb .tv { color:var(--red); }
+.plan-meta { display:flex;gap:8px;flex-wrap:wrap;padding-top:9px;border-top:1px solid rgba(255,255,255,.06);align-items:center; }
+.rr-badge { font-size:11px;font-weight:700;background:rgba(240,194,70,.1);color:var(--gold);border-radius:7px;padding:3px 9px; }
+.be-chip  { font-size:10px;color:var(--t3); }
+.be-chip b{ color:var(--t1);font-family:var(--mono); }
+.theta-chip { font-size:10px;color:var(--t3); }
+.theta-chip b { color:var(--gold);font-family:var(--mono); }
+.cap-chip { font-size:10px;color:var(--t3); }
+.cap-chip b { color:var(--blue);font-family:var(--mono); }
+.wait-card { background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;display:flex;align-items:center;justify-content:center;min-height:180px; }
+.wait-inner { text-align:center;color:var(--t3); }
+.wait-icon { font-size:28px;margin-bottom:8px; }
+
+/* ═══ FUTURES CARD ════════════════════════════════════════════ */
+.fut-dir-badge { font-size:22px;font-weight:900;font-family:var(--mono); }
+.fut-row { display:flex;justify-content:space-between;align-items:center;padding:8px 14px;border-radius:8px;margin-bottom:6px; }
+.fut-row-lbl { font-size:11px;color:var(--t3); }
+.fut-row-val { font-size:13px;font-weight:800;font-family:var(--mono); }
+.fut-sl  { background:rgba(244,67,54,.07);border-left:3px solid var(--red); }
+.fut-t1  { background:rgba(0,200,83,.07);border-left:3px solid var(--green); }
+.fut-t2  { background:rgba(0,200,83,.04);border-left:3px solid rgba(0,200,83,.4); }
+.fut-t3  { background:rgba(0,230,118,.03);border-left:3px solid rgba(0,230,118,.3); }
+.fut-rule { font-size:11px;color:var(--t2);line-height:1.9;padding:10px 14px;background:rgba(255,255,255,.025);border-radius:8px;margin-top:12px; }
+
+/* ═══ MONDAY CARD ════════════════════════════════════════════ */
+.mon-card { background:linear-gradient(135deg,rgba(33,150,243,.07),rgba(156,39,176,.04));border:1.5px solid rgba(33,150,243,.25);border-radius:14px;padding:18px;margin-bottom:14px; }
+.mon-badge { display:inline-block;padding:4px 14px;border-radius:20px;font-size:11px;font-weight:700; }
+.mon-badge.bull { background:rgba(0,200,83,.15);color:var(--green); }
+.mon-badge.bear { background:rgba(244,67,54,.15);color:var(--red); }
+.mon-badge.neutral { background:rgba(240,194,70,.12);color:var(--gold); }
+.mon-stat-grid { display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin-top:12px; }
+.mon-stat { background:rgba(255,255,255,.04);border-radius:9px;padding:9px 10px;text-align:center; }
+.mon-stat-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px; }
+.mon-stat-val { font-size:16px;font-weight:900;font-family:var(--mono); }
+
+/* ═══ KEY LEVELS ═════════════════════════════════════════════ */
+.levels-row { display:flex;gap:7px;flex-wrap:wrap;margin-bottom:14px; }
+.lv-chip { background:var(--bg-panel);border:1px solid var(--b);border-radius:9px;padding:7px 14px; }
+.lv-lbl { font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px; }
+.lv-val { font-size:13px;font-weight:700;font-family:var(--mono);color:var(--t1); }
+{% endblock %}
+
+{% block content %}
+<div id="lbar"></div>
+<div id="close-alert"></div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  HEADER                                                    -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+
+  <!-- Title + price -->
+  <div>
+    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;">
+      Daily F&amp;O Setup
+    </div>
+    <div style="display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;">
+      <h1 style="font-size:28px;font-weight:900;margin:0;letter-spacing:-.5px;">{{ index }}</h1>
+      <span id="hdr-price" style="font-size:17px;font-weight:700;font-family:var(--mono);color:{% if live_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
+        ₹{{ live_price|floatformat:2 }}&nbsp;{% if live_pct >= 0 %}▲ +{% else %}▼ {% endif %}{{ live_pct }}%
+      </span>
+    </div>
+    <div style="font-size:11px;color:var(--t3);margin-top:4px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <span>Expiry:
+        <b style="color:{% if dte <= 2 %}var(--red){% elif dte <= 4 %}var(--gold){% else %}var(--t1){% endif %};">
+          {{ expiry_date }} ({{ dte }}d)
+        </b>
+        {% if dte == 0 %}<span style="color:var(--red);font-weight:700;"> ⚠ EXPIRY TODAY</span>{% endif %}
+      </span>
+      <span style="color:#00e676;font-size:10px;font-weight:700;display:flex;align-items:center;">
+        <span class="live-dot"></span><span id="live-ts">LIVE</span>
+      </span>
+    </div>
+  </div>
+
+  <!-- Index tabs -->
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <a href="?index=NIFTY"     class="idx-tab {% if index == 'NIFTY' %}active{% endif %}"     onclick="switchIdx(event,'NIFTY')">NIFTY</a>
+    <a href="?index=BANKNIFTY" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}" onclick="switchIdx(event,'BANKNIFTY')">BANKNIFTY</a>
+    <a href="?index=SENSEX"    class="idx-tab {% if index == 'SENSEX' %}active{% endif %}"    onclick="switchIdx(event,'SENSEX')">SENSEX</a>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  TODAY'S {{ index }} TRADE HERO CARD                       -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if short_term or long_term %}
+{% if short_term and short_term.confidence >= 55 and not has_high_alert or short_term and short_term.confidence >= 55 and has_high_alert and overall_bias == 'Bullish' and short_term.direction == 'CE' or short_term and short_term.confidence >= 55 and has_high_alert and overall_bias == 'Bearish' and short_term.direction == 'PE' %}
+{# VALID SIGNAL — show full trade card #}
+<div style="background:{% if short_term.direction == 'CE' %}rgba(34,197,94,.06){% elif short_term.direction == 'PE' %}rgba(244,63,94,.05){% else %}rgba(234,179,8,.05){% endif %};border:1.5px solid {% if short_term.direction == 'CE' %}rgba(34,197,94,.35){% elif short_term.direction == 'PE' %}rgba(244,63,94,.3){% else %}rgba(234,179,8,.3){% endif %};border-radius:16px;padding:20px 22px;margin-bottom:16px;position:relative;overflow:hidden;">
+  <div style="position:absolute;top:0;left:0;right:0;height:3px;background:{% if short_term.direction == 'CE' %}linear-gradient(90deg,var(--green),#00c853){% elif short_term.direction == 'PE' %}linear-gradient(90deg,var(--red),#ff6584){% else %}linear-gradient(90deg,var(--warn),#f59e0b){% endif %}"></div>
+
+  <!-- Header row -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:16px;">
+    <div>
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;color:var(--t3);margin-bottom:6px;">⚡ TODAY'S {{ index }} INTRADAY TRADE{% if index == 'SENSEX' %} · BSE · LOT 10{% endif %}</div>
+      {% if short_term %}
+        <div style="font-size:32px;font-weight:900;font-family:var(--mono);color:{% if short_term.direction == 'CE' %}var(--green){% elif short_term.direction == 'PE' %}var(--red){% else %}var(--gold){% endif %};">
+          {% if short_term.direction == 'CE' %}▲ BUY CE {{ short_term.strike }}{% elif short_term.direction == 'PE' %}▼ BUY PUT {{ short_term.strike }}{% else %}⚖ WAIT{% endif %}
+        </div>
+        <div style="font-size:12px;color:var(--t2);margin-top:4px;font-family:var(--mono);">{{ index }} Spot ₹{{ live_price|floatformat:0 }} · {{ expiry_date }} expiry · {{ dte }}d left{% if index == 'SENSEX' %} · BSE Thursday exp{% endif %}</div>
+      {% endif %}
+    </div>
+    <div style="text-align:right;">
+      {% if short_term %}
+      <div style="font-size:9px;color:var(--t3);margin-bottom:2px;">CONFIDENCE</div>
+      <div style="font-size:34px;font-weight:900;font-family:var(--mono);color:{% if short_term.confidence >= 70 %}var(--green){% elif short_term.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ short_term.confidence }}%</div>
+      <div style="font-size:9px;color:{% if short_term.confidence >= 70 %}var(--green){% elif short_term.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{% if short_term.confidence >= 70 %}HIGH{% elif short_term.confidence >= 55 %}MEDIUM{% else %}LOW — WAIT{% endif %}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if short_term and short_term.direction != 'WAIT' %}
+  <!-- 4 action boxes -->
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px;">
+    <div style="background:{% if short_term.confidence >= 70 %}rgba(34,197,94,.12){% else %}rgba(249,115,22,.1){% endif %};border:1px solid {% if short_term.confidence >= 70 %}rgba(34,197,94,.4){% else %}rgba(249,115,22,.25){% endif %};border-radius:10px;padding:12px;text-align:center;">
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:5px;">
+        {% if short_term.confidence >= 70 %}🚀 BUY NOW{% else %}Entry Zone{% endif %}
+      </div>
+      <div style="font-size:17px;font-weight:800;font-family:var(--mono);color:{% if short_term.confidence >= 70 %}var(--green){% else %}var(--accent){% endif %};">₹{{ short_term.entry_lo }}–{{ short_term.entry_hi }}</div>
+      <div style="font-size:10px;color:{% if short_term.confidence >= 70 %}var(--green){% else %}var(--t2){% endif %};margin-top:3px;">
+        {% if short_term.confidence >= 70 %}Don't wait — buy at market{% else %}Wait for dip to this range{% endif %}
+      </div>
+    </div>
+    <div style="background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:12px;text-align:center;">
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:5px;">Target 1 +{{ short_term.t1_pct }}%</div>
+      <div style="font-size:17px;font-weight:800;font-family:var(--mono);color:var(--green);">₹{{ short_term.t1 }}</div>
+      <div style="font-size:10px;color:var(--t2);margin-top:3px;">Book 50% profit</div>
+    </div>
+    <div style="background:rgba(0,200,83,.05);border:1px solid rgba(0,200,83,.2);border-radius:10px;padding:12px;text-align:center;">
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:5px;">Target 2 +{{ short_term.t2_pct }}%</div>
+      <div style="font-size:17px;font-weight:800;font-family:var(--mono);color:#00c853;">₹{{ short_term.t2 }}</div>
+      <div style="font-size:10px;color:var(--t2);margin-top:3px;">Trail stop → T2</div>
+    </div>
+    <div style="background:rgba(244,63,94,.07);border:1px solid rgba(244,63,94,.2);border-radius:10px;padding:12px;text-align:center;">
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:5px;">Stop Loss –{{ short_term.sl_pct }}%</div>
+      <div style="font-size:17px;font-weight:800;font-family:var(--mono);color:var(--red);">₹{{ short_term.sl }}</div>
+      <div style="font-size:10px;color:var(--t2);margin-top:3px;">Exit immediately</div>
+    </div>
+  </div>
+
+  <!-- Execution steps -->
+  <div style="background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:10px;padding:12px 16px;margin-bottom:12px;">
+    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:8px;">How to Execute This Trade</div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--t2);line-height:1.6;">
+      {% if short_term.confidence >= 70 %}
+      <div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);border-radius:8px;padding:8px 10px;color:var(--green);font-weight:700;font-size:12px;">
+        🚀 HIGH CONFIDENCE — BUY AT MARKET PRICE (₹{{ short_term.prem }}). Do NOT wait for a lower entry. Strong signals means price goes UP, not down.
+      </div>
+      {% else %}
+      <div style="background:rgba(234,179,8,.08);border:1px solid rgba(234,179,8,.25);border-radius:8px;padding:8px 10px;color:var(--warn);font-size:11px;">
+        ⏳ MEDIUM CONFIDENCE — wait for premium to dip to ₹{{ short_term.entry_lo }}–₹{{ short_term.entry_hi }} before entering.
+      </div>
+      {% endif %}
+      <div>1️⃣ &nbsp;{% if short_term.confidence >= 70 %}Enter <b style="color:var(--green);">immediately after 10:00 AM</b> — signal is strong, no need to wait for opening trap to clear{% else %}Wait until <b style="color:var(--t1);">10:00 AM IST</b> — avoid the opening trap (9:15–9:30 AM){% endif %}</div>
+      <div>2️⃣ &nbsp;Open {% if index == 'SENSEX' %}<b style="color:var(--accent);">BSE</b> (not NSE){% else %}your broker app{% endif %} → buy <b style="color:{% if short_term.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ index }} {{ short_term.strike }} {{ short_term.direction }}</b> · expiry {{ expiry_date }}</div>
+      <div>3️⃣ &nbsp;{% if short_term.confidence >= 70 %}<b style="color:var(--green);">Buy at market/current price ₹{{ short_term.prem }}</b> — entry zone ₹{{ short_term.entry_lo }}–₹{{ short_term.entry_hi }} is valid. Do NOT place a lower limit order{% else %}Place a <b style="color:var(--accent);">limit buy</b> at <b style="color:var(--accent);">₹{{ short_term.entry_lo }}–₹{{ short_term.entry_hi }}</b> · Current ≈ <b style="color:var(--t1);">₹{{ short_term.prem }}</b>{% endif %}</div>
+      <div>4️⃣ &nbsp;Set SL at <b style="color:var(--red);">₹{{ short_term.sl }}</b> immediately after buying. Book 50% at T1 = <b style="color:var(--green);">₹{{ short_term.t1 }}</b>, move SL to entry</div>
+      <div>5️⃣ &nbsp;Trail remaining 50% to T2 = <b style="color:var(--green);">₹{{ short_term.t2 }}</b>. Exit <b style="color:var(--t1);">ALL by 2:45 PM</b> — never hold past this</div>
+      {% if dte <= 1 %}<div style="color:var(--red);font-weight:700;">⚠ EXPIRY TOMORROW — exit by 1:30 PM, theta kills value fast after 2 PM</div>{% endif %}
+      {% if index == 'SENSEX' %}<div style="color:var(--info);">ℹ SENSEX trades on <b>BSE</b>. Lot size = <b>10</b> units. Weekly expiry every <b>Thursday</b>. Use a broker with BSE option access (Zerodha, Upstox, Angel).</div>{% endif %}
+    </div>
+  </div>
+
+  <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--t3);">
+    <span>R:R <b style="color:var(--gold);">{{ short_term.rr }}:1</b></span>
+    {% if short_term.breakeven %}<span>Breakeven <b style="color:var(--t1);">₹{{ short_term.breakeven|floatformat:0 }}</b></span>{% endif %}
+    {% if short_term.capital_lot %}<span>Capital 1 lot <b style="color:var(--blue);">₹{{ short_term.capital_lot|floatformat:0 }}</b></span>{% endif %}
+    {% if short_term.theta_lot %}<span>Theta/day <b style="color:var(--gold);">–₹{{ short_term.theta_lot }}</b> {% if dte <= 2 %}<span style="color:var(--red);">(HIGH — near expiry)</span>{% endif %}</span>{% endif %}
+    <span>Lot size <b style="color:var(--t1);">{{ lot_size }}</b></span>
+  </div>
+  {% endif %}
+</div>
+
+{% else %}
+{# LOW CONFIDENCE / BIAS CONFLICT — show wait card #}
+<div style="background:rgba(234,179,8,.05);border:1.5px solid rgba(234,179,8,.3);border-radius:16px;padding:20px 22px;margin-bottom:16px;position:relative;overflow:hidden;">
+  <div style="position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--warn),#f59e0b)"></div>
+
+  <!-- Header row -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:14px;margin-bottom:8px;">
+    <div>
+      <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1.4px;color:var(--t3);margin-bottom:6px;">⚡ TODAY'S {{ index }} INTRADAY TRADE{% if index == 'SENSEX' %} · BSE · LOT 10{% endif %}</div>
+      <div style="font-size:26px;font-weight:900;font-family:var(--mono);color:var(--warn);">⚖ WAIT — NO TRADE</div>
+      <div style="font-size:12px;color:var(--t2);margin-top:4px;">{{ index }} Spot ₹{{ live_price|floatformat:0 }} · {{ expiry_date }} expiry · {{ dte }}d left</div>
+    </div>
+    <div style="text-align:right;">
+      {% if short_term %}
+      <div style="font-size:9px;color:var(--t3);margin-bottom:2px;">CONFIDENCE</div>
+      <div style="font-size:34px;font-weight:900;font-family:var(--mono);color:{% if short_term.confidence >= 70 %}var(--green){% elif short_term.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ short_term.confidence }}%</div>
+      <div style="font-size:9px;color:{% if short_term.confidence >= 70 %}var(--green){% elif short_term.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{% if short_term.confidence >= 70 %}HIGH{% elif short_term.confidence >= 55 %}MEDIUM{% else %}LOW — WAIT{% endif %}</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- WAIT explanation -->
+  <div style="background:rgba(234,179,8,.06);border:1px solid rgba(234,179,8,.25);border-radius:12px;padding:16px 18px;margin-bottom:12px;">
+    <div style="font-size:13px;font-weight:800;color:var(--warn);margin-bottom:8px;">⚖ Why We're Waiting</div>
+    <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--t2);line-height:1.6;">
+      {% if short_term and short_term.confidence < 55 %}
+      <div>• <b style="color:var(--warn);">Confidence {{ short_term.confidence }}% — below 55% threshold.</b> 5m and 30m signals are not aligned well enough. Wait for both timeframes to agree.</div>
+      {% endif %}
+      {% if has_high_alert %}
+      {% for alert in trap_alerts %}{% if alert.severity == 'HIGH' %}
+      <div>• <b style="color:var(--red);">{{ alert.title }}</b> — {{ alert.action|truncatechars:100 }}</div>
+      {% endif %}{% endfor %}
+      {% endif %}
+      {% if short_term and short_term.direction == 'CE' and overall_bias == 'Bearish' %}
+      <div>• Short-term candles suggest UP but overall market bias is <b style="color:var(--red);">BEARISH</b> ({{ bearish_signals }} bearish vs {{ bullish_signals }} bullish signals). Wait for alignment.</div>
+      {% elif short_term and short_term.direction == 'PE' and overall_bias == 'Bullish' %}
+      <div>• Short-term candles suggest DOWN but overall market bias is <b style="color:var(--green);">BULLISH</b> ({{ bullish_signals }} bullish vs {{ bearish_signals }} bearish signals). Wait for alignment.</div>
+      {% endif %}
+      <div style="color:var(--t3);margin-top:4px;">Check again after <b style="color:var(--t1);">10:00 AM IST</b> when more candle data is available and the opening trap clears.</div>
+    </div>
+  </div>
+  {% if index == 'SENSEX' %}
+  <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:9px;padding:10px 14px;font-size:11px;color:var(--t2);">
+    ℹ <b style="color:var(--info);">SENSEX on BSE</b> — Lot size 10 · Weekly expiry every Thursday · Options trade on BSE (not NSE). Use a broker with BSE options access.
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+{% endif %}
+
+{% if dte <= 1 and not short_term and not long_term %}
+<div style="background:rgba(244,63,94,.06);border:1px solid rgba(244,63,94,.3);border-radius:12px;padding:14px 18px;margin-bottom:16px;display:flex;gap:12px;align-items:center;">
+  <span style="font-size:22px;">⚠️</span>
+  <div>
+    <div style="font-size:13px;font-weight:800;color:var(--red);">EXPIRY IN {{ dte }} DAY — No clear signal</div>
+    <div style="font-size:12px;color:var(--t2);margin-top:3px;">Check again after 10:00 AM. Do NOT chase premium on expiry day without a signal.</div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  BIAS BANNER                                               -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div class="bias-banner {{ overall_bias }}">
+  <div class="bias-pill {{ overall_bias }}">
+    {% if overall_bias == 'Bullish' %}📈 BULLISH{% elif overall_bias == 'Bearish' %}📉 BEARISH{% else %}⚖ NEUTRAL{% endif %}
+  </div>
+
+  <div class="bias-chip">
+    <b id="bias-spot">₹{{ live_price|floatformat:0 }}</b>
+    <span id="bias-pct" style="color:{% if live_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">{% if live_pct >= 0 %}+{% endif %}{{ live_pct }}%</span>
+  </div>
+
+  <div class="bias-chip">
+    VIX&nbsp;<b id="bias-vix" style="color:{% if vix %}{% if vix >= 20 %}var(--red){% elif vix <= 12 %}var(--gold){% else %}var(--t1){% endif %}{% else %}var(--t3){% endif %};">{{ vix|floatformat:1|default:"—" }}</b>
+  </div>
+
+  {% if pcr %}
+  <div class="bias-chip">
+    PCR&nbsp;<b style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr }}</b>
+  </div>
+  {% endif %}
+
+  {% if max_pain %}
+  <div class="bias-chip">Max Pain&nbsp;<b style="color:#ab47bc;">{{ max_pain }}</b></div>
+  {% endif %}
+
+  {% if iv_rank is not None %}
+  <div class="iv-pill" style="color:{{ iv_rank_color }};border-color:{{ iv_rank_color }};" data-tip="IV Rank: how expensive options are vs past year. &lt;50% = cheap, &gt;80% = expensive">
+    IV {{ iv_rank }}%
+    <span style="font-size:9px;font-weight:400;opacity:.7;">{% if iv_rank >= 80 %}EXPENSIVE{% elif iv_rank >= 50 %}FAIR{% else %}CHEAP{% endif %}</span>
+  </div>
+  {% endif %}
+
+  <div style="font-size:10px;color:var(--t3);">{{ bullish_signals }}↑ {{ bearish_signals }}↓</div>
+  <a href="/marketdata/decision/?index={{ index }}" style="margin-left:auto;display:inline-flex;align-items:center;gap:7px;padding:7px 16px;background:rgba(33,150,243,.12);border:1.5px solid rgba(33,150,243,.3);border-radius:10px;font-size:12px;font-weight:800;color:var(--blue);text-decoration:none;animation:pulse-border 2.5s infinite;">
+    <i class="bi bi-bullseye"></i> FINAL DECISION
+  </a>
+  <div id="live-lag" style="font-size:10px;color:var(--t3);"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  TIMING STRIP                                              -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div class="timing-wrap">
+  <div class="sec-hdr" style="margin-bottom:10px;">
+    <div class="sec-hdr-icon blue"><i class="bi bi-clock"></i></div>
+    <div class="sec-hdr-text">Intraday Timing Guide</div>
+  </div>
+  <div class="timing-row" id="timing-nodes">
+    <!-- 9:15 Open -->
+    <div class="t-node">
+      <div class="t-dot" id="td0" style="background:#3a3a3a;border-color:#666;"></div>
+      <div class="t-time" style="color:#777;">9:15</div>
+      <div class="t-label">Open</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,#555,var(--green));"></div>
+    <!-- 9:20 Buy Entry -->
+    <div class="t-node">
+      <div class="t-dot" id="td1" style="background:var(--green);border-color:#00e676;"></div>
+      <div class="t-time" style="color:var(--green);">9:20</div>
+      <div class="t-label">BUY<br>Entry</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,var(--green),var(--blue));"></div>
+    <!-- 10:00 Confirm -->
+    <div class="t-node">
+      <div class="t-dot" id="td2" style="background:var(--blue);border-color:#42a5f5;"></div>
+      <div class="t-time" style="color:var(--blue);">10:00</div>
+      <div class="t-label">Bias<br>Confirm</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,var(--blue),#ff9800);"></div>
+    <!-- 12:30 Mid Check -->
+    <div class="t-node">
+      <div class="t-dot" id="td3" style="background:#e65100;border-color:#ff9800;"></div>
+      <div class="t-time" style="color:#ff9800;">12:30</div>
+      <div class="t-label">Mid<br>Check</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,#ff9800,var(--gold));"></div>
+    <!-- 14:30 Book 50% -->
+    <div class="t-node">
+      <div class="t-dot" id="td4" style="background:#b8860b;border-color:var(--gold);"></div>
+      <div class="t-time" style="color:var(--gold);">14:30</div>
+      <div class="t-label">Book<br>50%</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,var(--gold),#ff5722);"></div>
+    <!-- 15:00 Trail SL -->
+    <div class="t-node">
+      <div class="t-dot" id="td5" style="background:#c0392b;border-color:#ff5722;"></div>
+      <div class="t-time" style="color:#ff5722;">15:00</div>
+      <div class="t-label">Trail<br>SL</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,#ff5722,var(--red));"></div>
+    <!-- 15:15 Exit All -->
+    <div class="t-node">
+      <div class="t-dot" id="td6" style="background:var(--red);border-color:#ef5350;"></div>
+      <div class="t-time" style="color:var(--red);">15:15</div>
+      <div class="t-label">EXIT<br>All Opts</div>
+    </div>
+    <div class="t-line" style="background:linear-gradient(90deg,var(--red),#333);"></div>
+    <!-- 15:30 Closed -->
+    <div class="t-node">
+      <div class="t-dot" id="td7" style="background:#2a2a2a;border-color:#444;"></div>
+      <div class="t-time" style="color:#555;">15:30</div>
+      <div class="t-label">Closed</div>
+    </div>
+  </div>
+  <div id="timing-status" class="timing-status"></div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  TRAP ALERTS                                               -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if trap_alerts %}
+<div style="margin-bottom:14px;">
+  <div class="sec-hdr">
+    <div class="sec-hdr-icon red"><i class="bi bi-exclamation-triangle"></i></div>
+    <div class="sec-hdr-text">Market Traps Detected</div>
+    <div class="sec-hdr-sub">{{ trap_alerts|length }} alert{% if trap_alerts|length != 1 %}s{% endif %}</div>
+  </div>
+  {% for alert in trap_alerts %}
+  <div class="trap-card {{ alert.color }}">
+    <div style="font-size:20px;line-height:1;flex-shrink:0;">{{ alert.icon }}</div>
+    <div style="flex:1;min-width:0;">
+      <div style="display:flex;align-items:center;gap:7px;margin-bottom:3px;flex-wrap:wrap;">
+        <span style="font-size:12px;font-weight:800;color:var(--t1);">{{ alert.title }}</span>
+        <span class="trap-sev {{ alert.severity }}">{{ alert.severity }}</span>
+        <span style="font-size:10px;color:var(--t3);">{{ alert.probability }}% reversal prob</span>
+      </div>
+      <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">{{ alert.detail|truncatechars:130 }}</div>
+      <div style="font-size:11px;color:var(--t1);font-weight:600;">→ {{ alert.action|truncatechars:110 }}</div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  PSYCHOLOGY SIGNALS                                        -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if psychology %}
+<div class="psych-row">
+  {% with fg=psychology.fear_greed %}{% if fg %}
+  <span class="psych-badge {{ fg.color }}" title="{{ fg.signal }}">😱 {{ fg.label }}{% if fg.value %} · {{ fg.value }}{% endif %}</span>
+  {% endif %}{% endwith %}
+  {% with pc=psychology.pcr_sentiment %}{% if pc %}
+  <span class="psych-badge {{ pc.color }}" title="{{ pc.signal }}">📊 {{ pc.label }}</span>
+  {% endif %}{% endwith %}
+  {% with hb=psychology.herd_behavior %}{% if hb %}
+  <span class="psych-badge {{ hb.color }}" title="{{ hb.signal }}">🐑 {{ hb.label }}</span>
+  {% endif %}{% endwith %}
+  {% with sr=psychology.signal_reliability %}{% if sr %}
+  <span class="psych-badge {{ sr.color }}" title="{{ sr.signal }}">🎯 {{ sr.label }}</span>
+  {% endif %}{% endwith %}
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  SWING TRADE CARD (below traps, above chain)               -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if long_term %}
+<div class="page-card" style="margin-bottom:14px;border-top:3px solid {% if long_term.direction == 'CE' %}var(--blue){% else %}#ab47bc{% endif %};">
+  <div class="sec-hdr">
+    <div class="sec-hdr-icon {% if long_term.direction == 'CE' %}blue{% else %}red{% endif %}"><i class="bi bi-calendar-check"></i></div>
+    <div>
+      <div class="sec-hdr-text">📅 Swing Trade — {{ long_term.hold }}</div>
+      <div style="font-size:10px;color:var(--t3);">Hold 1–3 days across sessions</div>
+    </div>
+    <div style="margin-left:auto;font-size:26px;font-weight:900;font-family:var(--mono);color:{% if long_term.direction == 'CE' %}var(--blue){% else %}#ab47bc{% endif %};">
+      BUY {{ long_term.direction }} {{ long_term.strike }}
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0;">
+    <div style="text-align:center;background:rgba(249,115,22,.08);border:1px solid rgba(249,115,22,.2);border-radius:9px;padding:10px;">
+      <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Entry</div>
+      <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--accent);">₹{{ long_term.entry_lo }}–{{ long_term.entry_hi }}</div>
+    </div>
+    <div style="text-align:center;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);border-radius:9px;padding:10px;">
+      <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">T1 +{{ long_term.t1_pct }}%</div>
+      <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--green);">₹{{ long_term.t1 }}</div>
+    </div>
+    <div style="text-align:center;background:rgba(0,200,83,.04);border:1px solid rgba(0,200,83,.15);border-radius:9px;padding:10px;">
+      <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">T2 +{{ long_term.t2_pct }}%</div>
+      <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:#00c853;">₹{{ long_term.t2 }}</div>
+    </div>
+    <div style="text-align:center;background:rgba(244,63,94,.06);border:1px solid rgba(244,63,94,.2);border-radius:9px;padding:10px;">
+      <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">SL –{{ long_term.sl_pct }}%</div>
+      <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--red);">₹{{ long_term.sl }}</div>
+    </div>
+  </div>
+  <div style="font-size:11px;color:var(--t2);line-height:1.6;">{{ long_term.basis }}</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--t3);margin-top:8px;">
+    <span>R:R <b style="color:var(--gold);">{{ long_term.rr }}:1</b></span>
+    {% if long_term.breakeven %}<span>Breakeven <b style="color:var(--t1);">₹{{ long_term.breakeven|floatformat:0 }}</b></span>{% endif %}
+    {% if long_term.capital_lot %}<span>Capital 1 lot <b style="color:var(--blue);">₹{{ long_term.capital_lot|floatformat:0 }}</b></span>{% endif %}
+    <span>Confidence <b style="color:{% if long_term.confidence >= 75 %}var(--green){% elif long_term.confidence >= 55 %}var(--gold){% else %}var(--t3){% endif %};">{{ long_term.confidence }}%</b></span>
+  </div>
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  OPTION STRIKE GRID                                        -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if strike_grid %}
+<div class="page-card" style="margin-bottom:14px;">
+  <div class="sec-hdr">
+    <div class="sec-hdr-icon green"><i class="bi bi-table"></i></div>
+    <div class="sec-hdr-text">Option Strikes — Live Premium</div>
+    <div class="sec-hdr-sub">ATM {{ atm }} · {{ expiry_date }} · 2s refresh</div>
+  </div>
+  {% if oc_note %}
+  <div style="font-size:10px;color:var(--t3);margin-bottom:8px;padding:6px 10px;background:rgba(240,194,70,.05);border-radius:7px;border-left:2px solid var(--gold);">{{ oc_note|truncatechars:140 }}</div>
+  {% endif %}
+  <div class="sg-wrap">
+  <table class="sg-table">
+    <thead>
+      <tr>
+        <th style="text-align:right;">CE Premium</th>
+        <th style="text-align:right;">CE Δ</th>
+        <th style="text-align:right;">CE Action</th>
+        <th style="text-align:center;background:rgba(33,150,243,.04);padding:8px 16px;">Strike</th>
+        <th style="text-align:left;">PE Action</th>
+        <th style="text-align:left;">PE Δ</th>
+        <th style="text-align:left;">PE Premium</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in strike_grid %}
+      <tr class="{% if row.is_atm %}atm{% endif %}" id="sg-row-{{ row.strike }}">
+        <!-- CE Premium -->
+        <td style="text-align:right;">
+          <span class="ce-col" id="ce-{{ row.strike }}">₹{{ row.ce_ltp }}</span>
+          {% if row.itm_ce %}<span class="itm-tag">ITM</span>{% endif %}
+        </td>
+        <!-- CE Delta -->
+        <td style="text-align:right;" class="delta-ce">
+          {% if row.ce_delta %}{{ row.ce_delta }}{% else %}—{% endif %}
+        </td>
+        <!-- CE Action -->
+        <td style="text-align:right;">
+          {% if trade_plan and trade_plan.direction == 'CE' and trade_plan.primary_strike == row.strike %}
+            <span class="action-ce">★ PICK</span>
+          {% elif short_term and short_term.direction == 'CE' and short_term.strike == row.strike %}
+            <span class="action-ce">⚡ INTRADAY</span>
+          {% elif long_term and long_term.direction == 'CE' and long_term.strike == row.strike %}
+            <span class="action-ce">📅 SWING</span>
+          {% endif %}
+        </td>
+        <!-- Strike -->
+        <td class="strike-cell" style="background:{% if row.is_atm %}rgba(33,150,243,.06){% else %}transparent{% endif %};">
+          {{ row.strike }}{% if row.is_atm %}<span class="atm-badge">ATM</span>{% endif %}
+        </td>
+        <!-- PE Action -->
+        <td style="text-align:left;">
+          {% if trade_plan and trade_plan.direction == 'PE' and trade_plan.primary_strike == row.strike %}
+            <span class="action-pe">★ PICK</span>
+          {% elif short_term and short_term.direction == 'PE' and short_term.strike == row.strike %}
+            <span class="action-pe">⚡ INTRADAY</span>
+          {% elif long_term and long_term.direction == 'PE' and long_term.strike == row.strike %}
+            <span class="action-pe">📅 SWING</span>
+          {% endif %}
+        </td>
+        <!-- PE Delta -->
+        <td style="text-align:left;" class="delta-pe">
+          {% if row.pe_delta %}{{ row.pe_delta }}{% else %}—{% endif %}
+        </td>
+        <!-- PE Premium -->
+        <td style="text-align:left;">
+          <span class="pe-col" id="pe-{{ row.strike }}">₹{{ row.pe_ltp }}</span>
+          {% if row.itm_pe %}<span class="itm-tag">ITM</span>{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <!-- Buyer metrics footer -->
+  {% if buyer_metrics %}
+  <div class="buyer-metrics">
+    <div class="bm-chip">
+      <div class="bm-lbl">CE 1 Lot Capital</div>
+      <div class="bm-val" style="color:var(--green);">₹{{ buyer_metrics.ce_capital|floatformat:0 }}</div>
+    </div>
+    <div class="bm-chip">
+      <div class="bm-lbl">PE 1 Lot Capital</div>
+      <div class="bm-val" style="color:var(--red);">₹{{ buyer_metrics.pe_capital|floatformat:0 }}</div>
+    </div>
+    <div class="bm-chip">
+      <div class="bm-lbl">CE Theta/day/lot</div>
+      <div class="bm-val" style="color:var(--gold);">–₹{{ buyer_metrics.ce_theta_lot|floatformat:0 }}</div>
+    </div>
+    <div class="bm-chip">
+      <div class="bm-lbl">PE Theta/day/lot</div>
+      <div class="bm-val" style="color:var(--gold);">–₹{{ buyer_metrics.pe_theta_lot|floatformat:0 }}</div>
+    </div>
+    <div class="bm-chip" style="min-width:120px;">
+      <div class="bm-lbl">Lot Size</div>
+      <div class="bm-val" style="color:var(--t1);">{{ buyer_metrics.lot }} units</div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  TRADE PLAN CARDS                                          -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div class="plan-grid">
+
+  <!-- INTRADAY -->
+  {% if short_term %}
+  <div class="plan-card" style="border-top:3px solid {% if short_term.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">
+    <div class="plan-card-top">
+      <div class="plan-tag">⚡ Intraday · {{ short_term.hold }}</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px;">
+        <div class="plan-direction" style="color:{% if short_term.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">
+          BUY {{ short_term.direction }} {{ short_term.strike }}
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-size:8px;color:var(--t3);margin-bottom:2px;">CONFIDENCE</div>
+          <div style="font-size:22px;font-weight:900;font-family:var(--mono);color:{% if short_term.confidence >= 70 %}var(--green){% elif short_term.confidence >= 55 %}var(--gold){% else %}var(--t3){% endif %};">{{ short_term.confidence }}%</div>
+        </div>
+      </div>
+      <div class="conf-bar-wrap">
+        <div class="conf-bar" style="width:{{ short_term.confidence }}%;background:{% if short_term.confidence >= 70 %}var(--green){% elif short_term.confidence >= 55 %}var(--gold){% else %}var(--t3){% endif %};"></div>
+      </div>
+    </div>
+    <div class="plan-body">
+      <div class="plan-entry">
+        <div class="plan-entry-lbl">Entry Range (Premium)</div>
+        <div class="plan-entry-range">₹{{ short_term.entry_lo }} – ₹{{ short_term.entry_hi }}</div>
+        <div class="plan-entry-curr">Current ≈ <b style="color:var(--t1);font-family:var(--mono);">₹{{ short_term.prem }}</b></div>
+      </div>
+      <div class="tgt-grid">
+        <div class="tgt-box t1b"><div class="tl">T1 +{{ short_term.t1_pct }}%</div><div class="tv">₹{{ short_term.t1 }}</div></div>
+        <div class="tgt-box t2b"><div class="tl">T2 +{{ short_term.t2_pct }}%</div><div class="tv">₹{{ short_term.t2 }}</div></div>
+        <div class="tgt-box slb"><div class="tl">SL –{{ short_term.sl_pct }}%</div><div class="tv">₹{{ short_term.sl }}</div></div>
+      </div>
+      <div class="plan-meta">
+        <span class="rr-badge">R:R {{ short_term.rr }}:1</span>
+        {% if short_term.breakeven %}<span class="be-chip">BE: <b>{{ short_term.breakeven|floatformat:0 }}</b></span>{% endif %}
+        {% if short_term.capital_lot %}<span class="cap-chip">Capital: <b>₹{{ short_term.capital_lot|floatformat:0 }}</b></span>{% endif %}
+        {% if short_term.theta_lot %}<span class="theta-chip">Θ –<b>₹{{ short_term.theta_lot }}/day</b></span>{% endif %}
+      </div>
+      <div style="font-size:10px;color:var(--t3);margin-top:7px;">{{ short_term.basis }}</div>
+    </div>
+  </div>
+  {% else %}
+  <div class="wait-card">
+    <div class="wait-inner">
+      <div class="wait-icon">⚡</div>
+      <b style="color:var(--t2);">Intraday: WAIT</b>
+      <div style="font-size:11px;margin-top:5px;">5m + 30m signals conflict</div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- SWING -->
+  {% if long_term %}
+  <div class="plan-card" style="border-top:3px solid {% if long_term.direction == 'CE' %}var(--blue){% else %}#ab47bc{% endif %};">
+    <div class="plan-card-top">
+      <div class="plan-tag">📅 Swing · {{ long_term.hold }}</div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:8px;">
+        <div class="plan-direction" style="color:{% if long_term.direction == 'CE' %}var(--blue){% else %}#ab47bc{% endif %};">
+          BUY {{ long_term.direction }} {{ long_term.strike }}
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-size:8px;color:var(--t3);margin-bottom:2px;">CONFIDENCE</div>
+          <div style="font-size:22px;font-weight:900;font-family:var(--mono);color:{% if long_term.confidence >= 75 %}var(--green){% elif long_term.confidence >= 55 %}var(--gold){% else %}var(--t3){% endif %};">{{ long_term.confidence }}%</div>
+        </div>
+      </div>
+      <div class="conf-bar-wrap">
+        <div class="conf-bar" style="width:{{ long_term.confidence }}%;background:{% if long_term.confidence >= 75 %}var(--green){% elif long_term.confidence >= 55 %}var(--gold){% else %}var(--t3){% endif %};"></div>
+      </div>
+    </div>
+    <div class="plan-body">
+      <div class="plan-entry">
+        <div class="plan-entry-lbl">Entry Range (OTM Premium)</div>
+        <div class="plan-entry-range">₹{{ long_term.entry_lo }} – ₹{{ long_term.entry_hi }}</div>
+        <div class="plan-entry-curr">Current ≈ <b style="color:var(--t1);font-family:var(--mono);">₹{{ long_term.prem }}</b></div>
+      </div>
+      <div class="tgt-grid tgt-swing">
+        <div class="tgt-box t1b"><div class="tl">T1 +{{ long_term.t1_pct }}%</div><div class="tv">₹{{ long_term.t1 }}</div></div>
+        <div class="tgt-box t2b"><div class="tl">T2 +{{ long_term.t2_pct }}%</div><div class="tv">₹{{ long_term.t2 }}</div></div>
+        <div class="tgt-box t3b"><div class="tl">T3 +{{ long_term.t3_pct }}%</div><div class="tv">₹{{ long_term.t3 }}</div></div>
+        <div class="tgt-box slb"><div class="tl">SL –{{ long_term.sl_pct }}%</div><div class="tv">₹{{ long_term.sl }}</div></div>
+      </div>
+      <div class="plan-meta">
+        <span class="rr-badge">R:R {{ long_term.rr }}:1</span>
+        {% if long_term.breakeven %}<span class="be-chip">BE: <b>{{ long_term.breakeven|floatformat:0 }}</b></span>{% endif %}
+        {% if long_term.capital_lot %}<span class="cap-chip">Capital: <b>₹{{ long_term.capital_lot|floatformat:0 }}</b></span>{% endif %}
+        {% if long_term.theta_lot %}<span class="theta-chip">Θ –<b>₹{{ long_term.theta_lot }}/day</b></span>{% endif %}
+      </div>
+      <div style="font-size:10px;color:var(--t3);margin-top:7px;">{{ long_term.basis }}</div>
+    </div>
+  </div>
+  {% else %}
+  <div class="wait-card">
+    <div class="wait-inner">
+      <div class="wait-icon">📅</div>
+      <b style="color:var(--t2);">Swing: WAIT</b>
+      <div style="font-size:11px;margin-top:5px;">1h + 1d signals conflict</div>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  FUTURES TRADE SETUP                                       -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if futures_plan %}
+<div class="page-card" style="margin-bottom:14px;border-top:3px solid {% if futures_plan.direction == 'LONG' %}var(--green){% else %}var(--red){% endif %};">
+  <div class="sec-hdr">
+    <div class="sec-hdr-icon {% if futures_plan.direction == 'LONG' %}green{% else %}red{% endif %}">
+      <i class="bi bi-graph-up-arrow"></i>
+    </div>
+    <div>
+      <div class="sec-hdr-text">{{ index }} Futures</div>
+      <div style="font-size:10px;color:var(--t3);">Entry ≈ ₹{{ futures_plan.entry }} · {{ lot_size }} units · ₹{{ futures_plan.pnl_per_pt }}/pt</div>
+    </div>
+    <div style="margin-left:auto;text-align:right;">
+      <div class="fut-dir-badge" style="color:{% if futures_plan.direction == 'LONG' %}var(--green){% else %}var(--red){% endif %};">
+        {{ futures_plan.direction }} FUT
+      </div>
+      <div style="font-size:10px;margin-top:2px;color:{% if futures_plan.can_hold_overnight %}var(--green){% else %}var(--gold){% endif %};">
+        {{ futures_plan.hold_note }}
+      </div>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+    <!-- Intraday Futures -->
+    <div>
+      <div style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">⚡ Intraday</div>
+      <div class="fut-row fut-sl">
+        <span class="fut-row-lbl">Stop Loss</span>
+        <span class="fut-row-val" style="color:var(--red);">–{{ futures_plan.intra_sl_pts }} pts = –₹{{ futures_plan.intra_sl_inr|floatformat:0 }}</span>
+      </div>
+      <div class="fut-row fut-t1">
+        <span class="fut-row-lbl">Target 1 <span style="color:var(--t3);font-size:10px;">(R:R {{ futures_plan.intra_rr }}:1)</span></span>
+        <span class="fut-row-val" style="color:var(--green);">+{{ futures_plan.intra_t1_pts }} pts = +₹{{ futures_plan.intra_t1_inr|floatformat:0 }}</span>
+      </div>
+      <div class="fut-row fut-t2">
+        <span class="fut-row-lbl">Target 2</span>
+        <span class="fut-row-val" style="color:#00c853;">+{{ futures_plan.intra_t2_pts }} pts = +₹{{ futures_plan.intra_t2_inr|floatformat:0 }}</span>
+      </div>
+    </div>
+    <!-- Swing Futures -->
+    <div>
+      <div style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">
+        📅 Swing (1–3 days)
+        {% if not futures_plan.can_hold_overnight %}<span style="color:var(--red);">⚠ near expiry</span>{% endif %}
+      </div>
+      <div class="fut-row fut-sl">
+        <span class="fut-row-lbl">Stop Loss</span>
+        <span class="fut-row-val" style="color:var(--red);">–{{ futures_plan.swing_sl_pts }} pts = –₹{{ futures_plan.swing_sl_inr|floatformat:0 }}</span>
+      </div>
+      <div class="fut-row fut-t1">
+        <span class="fut-row-lbl">Target 1</span>
+        <span class="fut-row-val" style="color:var(--green);">+{{ futures_plan.swing_t1_pts }} pts = +₹{{ futures_plan.swing_t1_inr|floatformat:0 }}</span>
+      </div>
+      <div class="fut-row fut-t2">
+        <span class="fut-row-lbl">Target 2</span>
+        <span class="fut-row-val" style="color:#00c853;">+{{ futures_plan.swing_t2_pts }} pts = +₹{{ futures_plan.swing_t2_inr|floatformat:0 }}</span>
+      </div>
+      <div class="fut-row fut-t3">
+        <span class="fut-row-lbl">Target 3</span>
+        <span class="fut-row-val" style="color:#00e676;">+{{ futures_plan.swing_t3_pts }} pts = +₹{{ futures_plan.swing_t3_inr|floatformat:0 }}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="fut-rule">
+    <b style="color:var(--t1);">F&amp;O Buyer Rules:</b>
+    &nbsp;✅ Futures: no theta decay, safe overnight when DTE &gt; 2
+    &nbsp;·&nbsp; ✅ Options: only enter inside the premium entry range
+    &nbsp;·&nbsp; ❌ Never average a losing option position
+    &nbsp;·&nbsp; ❌ Never hold options on expiry day past 2:30 PM
+    &nbsp;·&nbsp; 📌 Book T1 (50%) → move SL to entry → ride to T2
+  </div>
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  MONDAY PREDICTION                                         -->
+<!-- ══════════════════════════════════════════════════════════ -->
+{% if monday_pred %}
+<div class="mon-card">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+    <div>
+      <div style="font-size:10px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;">📅 Monday Preview</div>
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span class="mon-badge {% if monday_pred.bias == 'Bullish' %}bull{% elif monday_pred.bias == 'Bearish' %}bear{% else %}neutral{% endif %}">
+          {% if monday_pred.bias == 'Bullish' %}📈 Bullish{% elif monday_pred.bias == 'Bearish' %}📉 Bearish{% else %}⚖ Neutral{% endif %}
+        </span>
+        <span style="font-size:11px;color:var(--t2);">Weekly: <b style="color:{% if monday_pred.weekly_trend == 'UP' %}var(--green){% else %}var(--red){% endif %};">{{ monday_pred.weekly_trend }}</b></span>
+        <span style="font-size:11px;color:var(--t2);">DTE: <b>{{ monday_pred.mon_dte }}d</b></span>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:9px;color:var(--t3);">Expected Gap Open</div>
+      <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:{% if monday_pred.avg_gap_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
+        {% if monday_pred.avg_gap_pct >= 0 %}+{% endif %}{{ monday_pred.avg_gap_pct }}%
+      </div>
+      <div style="font-size:9px;color:var(--t3);">Avg last 15 Mondays</div>
+    </div>
+  </div>
+
+  <!-- Range bar -->
+  <div style="background:rgba(255,255,255,.04);border-radius:10px;padding:12px 14px;margin-bottom:12px;">
+    <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Monday Expected Range</div>
+    <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+      <div style="text-align:center;">
+        <div style="font-size:9px;color:var(--green);">LOW</div>
+        <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:var(--green);">{{ monday_pred.expected_low }}</div>
+      </div>
+      <div style="flex:1;height:5px;background:linear-gradient(90deg,var(--green),rgba(255,255,255,.15),var(--red));border-radius:3px;min-width:60px;"></div>
+      <div style="text-align:center;">
+        <div style="font-size:9px;color:var(--red);">HIGH</div>
+        <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:var(--red);">{{ monday_pred.expected_high }}</div>
+      </div>
+      <div style="margin-left:auto;text-align:right;">
+        <div style="font-size:9px;color:var(--t3);">Est. Open</div>
+        <div style="font-size:17px;font-weight:700;font-family:var(--mono);">≈ {{ monday_pred.mon_open_est }}</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recommended Monday trade -->
+  <div style="border:1px solid {% if monday_pred.direction == 'CE' %}rgba(0,200,83,.3){% else %}rgba(244,67,54,.3){% endif %};border-radius:10px;padding:12px 16px;margin-bottom:12px;background:{% if monday_pred.direction == 'CE' %}rgba(0,200,83,.05){% else %}rgba(244,67,54,.05){% endif %};">
+    <div style="font-size:9px;color:var(--t3);margin-bottom:5px;text-transform:uppercase;letter-spacing:.5px;">Monday Recommended (entry 9:20 AM)</div>
+    <div style="font-size:20px;font-weight:900;color:{% if monday_pred.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">
+      BUY {{ monday_pred.direction }} {{ monday_pred.rec_strike }}
+    </div>
+    <div style="display:flex;gap:16px;margin-top:10px;flex-wrap:wrap;">
+      <div><div style="font-size:9px;color:var(--t3);">Entry</div><b style="font-family:var(--mono);font-size:15px;">₹{{ monday_pred.rec_prem }}</b></div>
+      <div><div style="font-size:9px;color:var(--green);">T1 +50%</div><b style="font-family:var(--mono);font-size:15px;color:var(--green);">₹{{ monday_pred.t1 }}</b></div>
+      <div><div style="font-size:9px;color:#00c853;">T2 +100%</div><b style="font-family:var(--mono);font-size:15px;color:#00c853;">₹{{ monday_pred.t2 }}</b></div>
+      <div><div style="font-size:9px;color:var(--red);">SL –25%</div><b style="font-family:var(--mono);font-size:15px;color:var(--red);">₹{{ monday_pred.sl }}</b></div>
+    </div>
+  </div>
+
+  <!-- Monday stats -->
+  <div class="mon-stat-grid">
+    <div class="mon-stat"><div class="mon-stat-lbl">ATM CE</div><div class="mon-stat-val" style="color:var(--green);">₹{{ monday_pred.ce_atm }}</div></div>
+    <div class="mon-stat"><div class="mon-stat-lbl">ATM PE</div><div class="mon-stat-val" style="color:var(--red);">₹{{ monday_pred.pe_atm }}</div></div>
+    <div class="mon-stat"><div class="mon-stat-lbl">Daily Range ±</div><div class="mon-stat-val" style="color:var(--gold);">{{ monday_pred.daily_move }}</div></div>
+    <div class="mon-stat"><div class="mon-stat-lbl">DTE Monday</div><div class="mon-stat-val" style="color:var(--blue);">{{ monday_pred.mon_dte }}d</div></div>
+  </div>
+
+  <div style="margin-top:10px;font-size:11px;color:var(--t3);line-height:1.8;">
+    ⚠ Enter after <b style="color:var(--t1);">9:20 AM IST</b> — first 5 min are volatile.
+    &nbsp;·&nbsp; <b style="color:var(--t1);">Do NOT carry today's options to Monday</b> — weekend theta destroys 50%+ of premium.
+  </div>
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  KEY LEVELS                                                -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div class="levels-row">
+  {% if trade_plan and trade_plan.direction != 'WAIT' %}
+  <div class="lv-chip"><div class="lv-lbl">Resistance</div><div class="lv-val" style="color:var(--red);">{{ trade_plan.resist_strike }}</div></div>
+  <div class="lv-chip"><div class="lv-lbl">Support</div><div class="lv-val" style="color:var(--green);">{{ trade_plan.support_strike }}</div></div>
+  {% endif %}
+  {% if max_pain %}<div class="lv-chip"><div class="lv-lbl">Max Pain</div><div class="lv-val" style="color:#ab47bc;">{{ max_pain }}</div></div>{% endif %}
+  {% if pivot %}
+  <div class="lv-chip"><div class="lv-lbl">Pivot</div><div class="lv-val" style="color:var(--blue);">{{ pivot.P }}</div></div>
+  <div class="lv-chip"><div class="lv-lbl">R1 / R2</div><div class="lv-val">{{ pivot.R1 }} / {{ pivot.R2 }}</div></div>
+  <div class="lv-chip"><div class="lv-lbl">S1 / S2</div><div class="lv-val">{{ pivot.S1 }} / {{ pivot.S2 }}</div></div>
+  {% endif %}
+  <div class="lv-chip"><div class="lv-lbl">VIX Band (Daily)</div><div class="lv-val"><span style="color:var(--red);">{{ vix_upper_1d|floatformat:0 }}</span> / <span style="color:var(--green);">{{ vix_lower_1d|floatformat:0 }}</span></div></div>
+  <div class="lv-chip"><div class="lv-lbl">VIX Band (Weekly)</div><div class="lv-val"><span style="color:var(--red);">{{ vix_upper_wk|floatformat:0 }}</span> / <span style="color:var(--green);">{{ vix_lower_wk|floatformat:0 }}</span></div></div>
+  {% if vix %}<div class="lv-chip"><div class="lv-lbl">India VIX</div><div class="lv-val" id="metric-vix" style="color:{% if vix >= 24 %}var(--red){% elif vix <= 12 %}var(--gold){% else %}var(--green){% endif %};">{{ vix|floatformat:1 }}</div></div>{% endif %}
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  ASK CLAUDE AI                                             -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<div id="claudePanel" style="display:none;margin-bottom:14px;background:linear-gradient(135deg,rgba(171,71,188,.06),rgba(33,150,243,.04));border:1.5px solid rgba(171,71,188,.3);border-radius:12px;overflow:hidden;">
+  <div style="padding:10px 18px;border-bottom:1px solid rgba(171,71,188,.15);display:flex;justify-content:space-between;align-items:center;">
+    <div style="font-size:12px;font-weight:700;color:#ab47bc;display:flex;align-items:center;gap:6px;"><i class="bi bi-stars"></i> Claude AI Analysis</div>
+    <div style="font-size:10px;color:var(--t3);" id="claudeMeta">claude-sonnet-4-6</div>
+  </div>
+  <div id="claudeLoading" style="display:none;padding:24px;text-align:center;color:var(--t2);font-size:12px;">Analysing market…</div>
+  <div id="claudeBody" style="padding:16px 18px;"></div>
+</div>
+<div style="text-align:center;margin-bottom:20px;">
+  <button id="claudeBtn" onclick="askClaude()" style="padding:9px 24px;border-radius:22px;border:none;background:linear-gradient(135deg,#ab47bc,#2196f3);color:#fff;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 4px 18px rgba(171,71,188,.35);letter-spacing:.3px;">
+    <i class="bi bi-stars"></i> Ask Claude AI
+  </button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════ -->
+<!--  SCRIPTS                                                   -->
+<!-- ══════════════════════════════════════════════════════════ -->
+<script>
+/* ── Tab switcher ── */
+function switchIdx(e, idx) {
+  e.preventDefault();
+  if (idx === '{{ index }}') return;
+  document.querySelectorAll('.idx-tab').forEach(t => {
+    t.classList.remove('active', 'loading');
+    if (t.textContent.trim() === idx) {
+      t.classList.add('loading');
+      t.innerHTML = idx + '<span class="tab-spinner"></span>';
+    }
+  });
+  document.getElementById('lbar').style.width = '45%';
+  setTimeout(() => { document.getElementById('lbar').style.width = '82%'; window.location.href = '?index=' + idx; }, 60);
+}
+
+/* ── Daily Setup realtime via global RT engine (Angel One cached feed) ── */
+(function () {
+  const IDX = '{{ index }}';
+  RT.setIndex(IDX);
+
+  function s(id){ return document.getElementById(id); }
+  function colorPct(p){ return p >= 0 ? 'var(--green)' : 'var(--red)'; }
+
+  RT.on('realtime', function(d){
+    if (d.index !== IDX) return;
+
+    // ── Spot / header ─────────────────────────────────────────────
+    const hdr = s('hdr-price');
+    if (hdr) {
+      const tk = (d.ticker||{})[IDX] || {};
+      const pct = tk.pct || 0;
+      hdr.style.color = colorPct(pct);
+      hdr.textContent = '₹' + d.spot.toFixed(2) + ' ' + (pct >= 0 ? '▲ +' : '▼ ') + Math.abs(pct).toFixed(2) + '%';
+    }
+    const bs = s('bias-spot'); if(bs) bs.textContent = '₹' + Math.round(d.spot).toLocaleString('en-IN');
+    const bv = s('bias-vix');  if(bv && d.vix) bv.textContent = d.vix.toFixed(1);
+    const mv = s('metric-vix'); if(mv && d.vix) mv.textContent = d.vix.toFixed(1);
+    const mp = s('metric-maxpain'); if(mp) mp.textContent = d.max_pain;
+    const mpcr = s('metric-pcr'); if(mpcr) mpcr.textContent = d.pcr;
+
+    // ── Strike grid premiums (real Angel One LTPs) ────────────────
+    (d.chain || []).forEach(row => {
+      const ce = s('ce-' + row.k); if(ce) ce.textContent = '₹' + row.ce;
+      const pe = s('pe-' + row.k); if(pe) pe.textContent = '₹' + row.pe;
+    });
+
+    // ── ATM CE/PE for quick-trade box ────────────────────────────
+    const ace = s('atm-ce-ltp'); if(ace) ace.textContent = '₹' + d.atm_ce;
+    const ape = s('atm-pe-ltp'); if(ape) ape.textContent = '₹' + d.atm_pe;
+
+    // ── Signal / bias ─────────────────────────────────────────────
+    const sig = d.signal || {};
+    const sbias = s('signal-bias'); if(sbias && sig.bias) sbias.textContent = sig.bias;
+    const sconf = s('signal-conf'); if(sconf) sconf.textContent = (sig.confidence||0) + '%';
+    const scwall = s('ce-wall-strike'); if(scwall) scwall.textContent = d.ce_wall;
+    const spwall = s('pe-wall-strike'); if(spwall) spwall.textContent = d.pe_wall;
+    const siv    = s('atm-iv');        if(siv)   siv.textContent = (d.atm_iv||0) + '%';
+
+    // ── Update bias banner / pill with unified direction ──────────
+    const dirBias = sig.direction_bias || '';
+    if (dirBias) {
+      // Map BULLISH→Bullish for CSS class matching
+      const cssDir = dirBias.charAt(0) + dirBias.slice(1).toLowerCase();
+      const banner = document.querySelector('.bias-banner');
+      if (banner) banner.className = banner.className.replace(/\bBullish\b|\bBearish\b|\bNeutral\b/g, cssDir);
+      const pill = document.querySelector('.bias-pill');
+      if (pill) {
+        pill.className = pill.className.replace(/\bBullish\b|\bBearish\b|\bNeutral\b/g, cssDir);
+        const emoji = dirBias === 'BULLISH' ? '📈 BULLISH' : dirBias === 'BEARISH' ? '📉 BEARISH' : '⚖ NEUTRAL';
+        pill.textContent = emoji;
+      }
+    }
+
+    // ── Timestamp ─────────────────────────────────────────────────
+    const lts = s('live-ts');  if(lts) lts.textContent = 'LIVE ' + d.ts;
+    const lag = s('live-lag'); if(lag) lag.textContent = 'updated ' + d.ts;
+  });
+})();
+
+/* ── Market close alert ── */
+(function () {
+  const el = document.getElementById('close-alert');
+  if (!el) return;
+
+  function istNow() {
+    return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+  }
+  function minLeft() {
+    const ist = istNow();
+    if (ist.getDay() === 0 || ist.getDay() === 6) return -999;
+    return (15 - ist.getHours()) * 60 + (30 - ist.getMinutes());
+  }
+  function pad(n) { return n < 10 ? '0' + n : n; }
+
+  let lastRefresh = Date.now();
+
+  function tick() {
+    const ist = istNow();
+    const ml  = minLeft();
+    const isWeekend = ist.getDay() === 0 || ist.getDay() === 6;
+
+    if (isWeekend) {
+      el.className = 'closed'; el.style.display = 'block';
+      el.innerHTML = '🌙 Market Closed — Weekend &nbsp;|&nbsp; Monday Setup shown below';
+      document.body.style.paddingTop = '42px';
+      return;
+    }
+    if (ml < 0 && ist.getHours() >= 15) {
+      el.className = 'closed'; el.style.display = 'block';
+      el.innerHTML = '🔴 Market Closed &nbsp;|&nbsp; Next session Monday 9:15 AM IST &nbsp;|&nbsp; Do NOT hold options overnight';
+      document.body.style.paddingTop = '42px';
+    } else if (ml <= 15 && ml > 0) {
+      el.className = 'danger shake'; el.style.display = 'block';
+      el.innerHTML = `🚨 MARKET CLOSES IN ${Math.floor(ml)} MIN ${pad(60 - ist.getSeconds())} SEC — EXIT ALL OPTION POSITIONS NOW`;
+      document.body.style.paddingTop = '42px';
+      setTimeout(() => el.classList.remove('shake'), 500);
+    } else if (ml <= 30 && ml > 15) {
+      el.className = 'warn'; el.style.display = 'block';
+      el.innerHTML = `⏰ ${Math.floor(ml)} min to close (3:30 PM) — Start booking profits. No new option entries.`;
+      document.body.style.paddingTop = '42px';
+    } else {
+      el.style.display = 'none';
+      document.body.style.paddingTop = '';
+    }
+
+    // Auto full-page refresh every 5 min during market hours
+    if (ml > 0 && ml <= 375 && Date.now() - lastRefresh > 300000) {
+      lastRefresh = Date.now();
+      window.location.reload();
+    }
+  }
+
+  setInterval(tick, 1000);
+  tick();
+})();
+
+/* ── Timing strip: highlight current slot ── */
+(function () {
+  const SLOTS = [
+    { id: 'td0', h: 9,  m: 15, label: '9:15 — Market OPEN' },
+    { id: 'td1', h: 9,  m: 20, label: '9:20 — BUY Entry window' },
+    { id: 'td2', h: 10, m: 0,  label: '10:00 — Confirm bias direction' },
+    { id: 'td3', h: 12, m: 30, label: '12:30 — Mid-day check' },
+    { id: 'td4', h: 14, m: 30, label: '14:30 — Book 50% of profit' },
+    { id: 'td5', h: 15, m: 0,  label: '15:00 — Trail stop loss' },
+    { id: 'td6', h: 15, m: 15, label: '15:15 — Exit ALL options' },
+    { id: 'td7', h: 15, m: 30, label: '15:30 — Market CLOSED' },
+  ];
+  function toMin(h, m) { return h * 60 + m; }
+  function nowIST() {
+    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+    return [d.getHours(), d.getMinutes()];
+  }
+
+  function updateStrip() {
+    const [h, m] = nowIST();
+    const now = toMin(h, m);
+    let cur = -1;
+    for (let i = SLOTS.length - 1; i >= 0; i--) {
+      if (now >= toMin(SLOTS[i].h, SLOTS[i].m)) { cur = i; break; }
+    }
+
+    SLOTS.forEach((s, i) => {
+      const dot = document.getElementById(s.id);
+      if (!dot) return;
+      if (i === cur) {
+        dot.classList.add('active-node');
+        dot.style.boxShadow = '0 0 0 3px rgba(33,150,243,.5)';
+      } else {
+        dot.classList.remove('active-node');
+        dot.style.boxShadow = '';
+      }
+    });
+
+    const statusEl = document.getElementById('timing-status');
+    if (statusEl) {
+      if (cur >= 0 && cur < SLOTS.length - 1) {
+        const next = SLOTS[cur + 1];
+        const diff = toMin(next.h, next.m) - now;
+        statusEl.textContent = '▶ Now: ' + SLOTS[cur].label + '  ·  Next in ' + diff + ' min: ' + next.label;
+      } else if (cur === SLOTS.length - 1) {
+        statusEl.textContent = 'Market closed for today.';
+        statusEl.style.color = 'var(--t3)';
+      } else {
+        statusEl.textContent = 'Market opens at 9:15 AM IST.';
+        statusEl.style.color = 'var(--t3)';
+      }
+    }
+  }
+
+  updateStrip();
+  setInterval(updateStrip, 30000);
+})();
+
+/* ── Claude AI ── */
+function askClaude() {
+  const panel   = document.getElementById('claudePanel');
+  const loading = document.getElementById('claudeLoading');
+  const body    = document.getElementById('claudeBody');
+  const btn     = document.getElementById('claudeBtn');
+  const meta    = document.getElementById('claudeMeta');
+
+  panel.style.display = 'block';
+  loading.style.display = 'block';
+  body.innerHTML = '';
+  btn.disabled = true;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const payload = {
+    index: '{{ index }}',
+    spot: {{ live_price|default:0 }},
+    live_pct: {{ live_pct|default:0 }},
+    vix: {{ vix|default:0 }},
+    pcr: {{ pcr|default:0 }},
+    max_pain: {{ max_pain|default:0 }},
+    dte: {{ dte|default:1 }},
+    atm: {{ atm|default:0 }},
+    overall_bias: '{{ overall_bias }}',
+    atm_ce_ltp: {{ trade_plan.atm_ce_ltp|default:0 }},
+    atm_pe_ltp: {{ trade_plan.atm_pe_ltp|default:0 }},
+    expiry_date: '{{ expiry_date }}',
+    oi_source: '{{ oi_source }}',
+    ce_wall: {% if playbook %}{{ playbook.ce_wall }}{% else %}0{% endif %},
+    pe_wall: {% if playbook %}{{ playbook.pe_wall }}{% else %}0{% endif %},
+    fii_net: {% if latest_fii %}{{ latest_fii.fii_net|default:0 }}{% else %}0{% endif %},
+  };
+
+  fetch('/marketdata/api/claude-analysis/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+    body: JSON.stringify(payload),
+  })
+    .then(r => r.json())
+    .then(d => {
+      loading.style.display = 'none';
+      if (d.error) {
+        body.innerHTML = `<div style="color:var(--red);padding:10px;">${d.error}</div>`;
+      } else {
+        const html = d.analysis
+          .replace(/\*\*(.*?)\*\*/g, '<b style="color:var(--t1);">$1</b>')
+          .replace(/\*(.*?)\*/g, '<i>$1</i>')
+          .replace(/\n/g, '<br>');
+        body.innerHTML = `<div style="font-size:13px;color:var(--t2);line-height:1.75;">${html}</div>
+          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--b);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <span style="font-size:10px;color:var(--t3);">${d.model} · ${d.tokens_used} tokens · ${d.timestamp}</span>
+            <button onclick="askClaude()" style="padding:4px 12px;border-radius:8px;border:1px solid rgba(171,71,188,.4);background:rgba(171,71,188,.1);color:#ab47bc;font-size:11px;cursor:pointer;">↻ Refresh</button>
+          </div>`;
+        meta.textContent = d.model + ' · ' + d.tokens_used + ' tokens · ' + d.timestamp;
+      }
+      btn.disabled = false;
+    })
+    .catch(e => {
+      loading.style.display = 'none';
+      body.innerHTML = `<div style="color:var(--red);padding:10px;">Request failed: ${e.message}</div>`;
+      btn.disabled = false;
+    });
+}
+</script>
+{% endblock %}

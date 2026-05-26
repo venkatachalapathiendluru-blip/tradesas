@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Profile — TradingAssistant Pro</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css"/>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen">
+
+<nav class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between">
+  <a href="/signals/" class="text-lg font-bold text-white"><span class="text-green-400">Trade</span>Assistant</a>
+  <a href="/signals/" class="text-gray-400 text-sm hover:text-white">← Back to Signals</a>
+</nav>
+
+<div class="max-w-2xl mx-auto px-4 py-10">
+  <h1 class="text-2xl font-bold mb-8">Your Profile</h1>
+
+  <!-- Subscription Status -->
+  <div class="bg-gray-900 border {% if sub.is_pro %}border-green-700{% else %}border-gray-700{% endif %} rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-semibold mb-3">Subscription</h2>
+    <div class="flex items-center justify-between">
+      <div>
+        <p class="text-gray-400 text-sm">Current Plan</p>
+        <p class="text-xl font-bold {% if sub.is_pro %}text-green-400{% else %}text-gray-300{% endif %}">
+          {{ sub.get_plan_display }}
+        </p>
+        {% if sub.active_until %}
+        <p class="text-gray-500 text-xs mt-1">Active until {{ sub.active_until|date:"d M Y" }}</p>
+        {% endif %}
+      </div>
+      {% if not sub.is_pro %}
+      <a href="/pricing/" class="bg-green-500 hover:bg-green-400 text-black font-bold px-4 py-2 rounded-lg text-sm">
+        Upgrade to Pro
+      </a>
+      {% else %}
+      <span class="bg-green-900 text-green-400 text-sm px-3 py-1 rounded-full font-semibold">Active ✓</span>
+      {% endif %}
+    </div>
+    {% if sub.is_pro %}
+    <div class="mt-4 text-xs text-gray-500">
+      Subscription ID: {{ sub.razorpay_subscription_id|default:"—" }}<br/>
+      To cancel: <a href="mailto:sivround.help@gmail.com" class="text-blue-400 underline">contact support</a>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Account Details -->
+  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 mb-6">
+    <h2 class="text-lg font-semibold mb-4">Account</h2>
+    <div class="space-y-2 text-sm">
+      <div class="flex justify-between"><span class="text-gray-400">Name</span><span>{{ request.user.get_full_name|default:request.user.email }}</span></div>
+      <div class="flex justify-between"><span class="text-gray-400">Email</span><span>{{ request.user.email }}</span></div>
+      <div class="flex justify-between"><span class="text-gray-400">Joined</span><span>{{ request.user.date_joined|date:"d M Y" }}</span></div>
+    </div>
+  </div>
+
+  <!-- Notification Settings -->
+  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6">
+    <h2 class="text-lg font-semibold mb-4">Notification Settings</h2>
+    <form method="post">
+      {% csrf_token %}
+      <div class="space-y-4">
+        <div>
+          <label class="block text-sm text-gray-400 mb-1">WhatsApp / Phone Number</label>
+          <input type="tel" name="phone" value="{{ profile.phone|default:'' }}"
+                 placeholder="+91 98765 43210"
+                 class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:outline-none focus:border-green-500"/>
+        </div>
+        <div>
+          <label class="block text-sm text-gray-400 mb-1">Telegram Chat ID
+            <span class="text-gray-600">(message @userinfobot to get your ID)</span>
+          </label>
+          <input type="text" name="telegram_chat_id" value="{{ profile.telegram_chat_id|default:'' }}"
+                 placeholder="123456789"
+                 class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white text-sm focus:outline-none focus:border-green-500"/>
+          {% if not sub.is_pro %}
+          <p class="text-yellow-600 text-xs mt-1">Telegram alerts are a Pro feature.</p>
+          {% endif %}
+        </div>
+        <button type="submit"
+                class="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-6 py-2 rounded-lg text-sm">
+          Save Settings
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- API Token -->
+  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 mt-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-lg font-semibold">API Token</h2>
+        <p class="text-gray-500 text-xs mt-1">Use this token to log in via token tab or automate API calls.</p>
+      </div>
+      <span class="text-xs bg-blue-900 text-blue-300 px-2 py-1 rounded-full font-mono font-bold">TOKEN AUTH</span>
+    </div>
+
+    <div class="bg-gray-800 border border-gray-700 rounded-lg px-4 py-3 flex items-center gap-3 mb-4">
+      <code id="tokenDisplay" class="flex-1 text-green-400 font-mono text-xs break-all select-all">
+        {{ api_token.key|slice:":8" }}••••••••••••••••••••••••••••••••••••••••
+      </code>
+      <button onclick="revealToken()" id="revealBtn"
+              class="text-gray-500 hover:text-white text-sm flex-shrink-0" title="Show full token">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.641 0-8.574-3.007-9.964-7.178z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+      </button>
+      <button onclick="copyToken()" id="copyBtn"
+              class="text-gray-500 hover:text-white text-sm flex-shrink-0" title="Copy token">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184"/>
+        </svg>
+      </button>
+    </div>
+
+    {% if api_token.last_used %}
+    <p class="text-gray-600 text-xs mb-4">Last used: {{ api_token.last_used|date:"d M Y H:i" }} IST</p>
+    {% else %}
+    <p class="text-gray-600 text-xs mb-4">Never used</p>
+    {% endif %}
+
+    <form method="post" onsubmit="return confirm('This will invalidate your current token. Continue?')">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="regenerate_token"/>
+      <button type="submit"
+              class="bg-red-900 hover:bg-red-800 text-red-300 font-semibold px-4 py-2 rounded-lg text-sm border border-red-800">
+        Regenerate Token
+      </button>
+    </form>
+
+    <div class="mt-4 bg-gray-800 rounded-lg p-3 text-xs text-gray-500">
+      <strong class="text-gray-400">API Usage:</strong>
+      <code class="block mt-1 text-blue-400 break-all">
+        POST /auth/token/ → {"token": "your-token"} → logs you in
+      </code>
+    </div>
+  </div>
+
+  <div class="mt-6 text-center">
+    <a href="/auth/logout/" class="text-gray-500 text-sm hover:text-red-400">Sign Out</a>
+  </div>
+</div>
+
+<script>
+  const FULL_TOKEN = "{{ api_token.key }}";
+  let revealed = false;
+
+  function revealToken() {
+    revealed = !revealed;
+    document.getElementById('tokenDisplay').textContent = revealed ? FULL_TOKEN : FULL_TOKEN.slice(0,8) + '••••••••••••••••••••••••••••••••••••••••';
+  }
+
+  function copyToken() {
+    navigator.clipboard.writeText(FULL_TOKEN).then(() => {
+      const btn = document.getElementById('copyBtn');
+      btn.title = 'Copied!';
+      btn.style.color = '#4ade80';
+      setTimeout(() => { btn.style.color = ''; btn.title = 'Copy token'; }, 2000);
+    });
+  }
+
+  // Keep CSRF inputs in sync with the live cookie before any POST
+  function getCsrfFromCookie() {
+    const m = document.cookie.match('(^|;) ?csrftoken=([^;]*)(;|$)');
+    return m ? m[2] : '';
+  }
+  document.querySelectorAll('form').forEach(function (f) {
+    f.addEventListener('submit', function () {
+      const tok = getCsrfFromCookie();
+      if (tok) {
+        const inp = f.querySelector('[name=csrfmiddlewaretoken]');
+        if (inp) inp.value = tok;
+      }
+    });
+  });
+</script>
+</body>
+</html>

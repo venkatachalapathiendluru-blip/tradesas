@@ -269,7 +269,6 @@ class HistoricalTradePlanGenerator:
             qs = OptionChain.objects.filter(
                 index=self.instrument,
                 expiry_date=expiry_date,
-                timestamp__date=target_date
             ).order_by("strike_price")
             
             if not qs.exists():
@@ -307,7 +306,6 @@ class HistoricalTradePlanGenerator:
                 index=self.instrument,
                 strike_price=strike,
                 expiry_date=expiry_date,
-                timestamp__date=target_date
             ).order_by("-timestamp").first()
             
             if chain_row:

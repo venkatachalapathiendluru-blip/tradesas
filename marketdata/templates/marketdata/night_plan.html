@@ -1,0 +1,525 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+
+{% block title %}Night Holding Plan — {{ index }}{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ───── Layout ───── */
+.np-wrap   { max-width: 1100px; margin: 0 auto; padding: 0 1rem 3rem; }
+.np-hdr    { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem; margin-bottom:1.5rem; }
+.np-title  { font-size:1.3rem; font-weight:700; color:#e2e8f0; }
+.np-sub    { font-size:.78rem; color:#64748b; margin-top:.15rem; }
+
+/* ───── Index tabs ───── */
+.idx-bar   { display:flex; gap:.4rem; }
+.idx-btn   { padding:.3rem .85rem; border-radius:6px; border:1px solid #1e293b; background:#0f172a; color:#94a3b8; font-size:.8rem; cursor:pointer; text-decoration:none; }
+.idx-btn.active{ background:#1e3a5f; border-color:#3b82f6; color:#93c5fd; font-weight:600; }
+
+/* ───── Live badge ───── */
+.live-dot  { display:inline-block; width:7px; height:7px; border-radius:50%; background:#22c55e; animation:pulse 2s infinite; margin-right:4px; }
+@keyframes pulse{ 0%,100%{opacity:1}50%{opacity:.3} }
+
+/* ───── BIG action card ───── */
+.action-card { border-radius:16px; padding:2rem 2rem 1.5rem; margin-bottom:1rem; text-align:center; }
+.action-card.BULLISH { background:linear-gradient(135deg,#052e16,#166534); border:2px solid #22c55e; }
+.action-card.BEARISH { background:linear-gradient(135deg,#2d0a0a,#7f1d1d); border:2px solid #ef4444; }
+.action-card.NEUTRAL { background:linear-gradient(135deg,#1c1300,#713f12); border:2px solid #f59e0b; }
+
+.action-emoji { font-size:3.5rem; line-height:1; display:block; margin-bottom:.5rem; }
+.action-headline { font-size:1.8rem; font-weight:800; line-height:1.1; margin-bottom:.4rem; }
+.action-headline.BULLISH { color:#4ade80; }
+.action-headline.BEARISH { color:#f87171; }
+.action-headline.NEUTRAL { color:#fbbf24; }
+.action-tagline { font-size:.95rem; color:#94a3b8; margin-bottom:1.2rem; }
+
+/* confidence meter */
+.conf-meter { max-width:320px; margin:0 auto; }
+.conf-label-row { display:flex; justify-content:space-between; font-size:.78rem; margin-bottom:.3rem; }
+.conf-track { height:10px; background:#1e293b; border-radius:5px; overflow:hidden; }
+.conf-fill  { height:100%; border-radius:5px; transition:width .5s; }
+.fill-BULLISH { background:linear-gradient(90deg,#16a34a,#4ade80); }
+.fill-BEARISH { background:linear-gradient(90deg,#dc2626,#f87171); }
+.fill-NEUTRAL { background:linear-gradient(90deg,#d97706,#fbbf24); }
+.conf-chips { display:flex; gap:.5rem; justify-content:center; margin-top:.75rem; flex-wrap:wrap; }
+.chip       { padding:.2rem .65rem; border-radius:999px; font-size:.72rem; font-weight:600; background:#1e293b; color:#94a3b8; }
+.chip.good  { background:#052e16; color:#4ade80; }
+.chip.warn  { background:#1c1300; color:#fbbf24; }
+.chip.bad   { background:#2d0a0a; color:#f87171; }
+
+/* ───── Step-by-step guide ───── */
+.steps-card { background:#0f172a; border:1px solid #1e293b; border-radius:12px; padding:1.25rem 1.5rem; margin-bottom:1rem; }
+.steps-title { font-size:.75rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:#475569; margin-bottom:1rem; }
+.step       { display:flex; gap:.9rem; align-items:flex-start; padding:.65rem 0; border-bottom:1px solid #111827; }
+.step:last-child { border-bottom:none; }
+.step-num   { min-width:2rem; height:2rem; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.78rem; font-weight:700; background:#1e3a5f; color:#93c5fd; flex-shrink:0; }
+.step-body  { flex:1; }
+.step-title { font-size:.88rem; font-weight:700; color:#e2e8f0; }
+.step-desc  { font-size:.8rem; color:#64748b; margin-top:.15rem; }
+.step-val   { font-size:1rem; font-weight:800; margin-top:.3rem; }
+.step-val.green { color:#4ade80; }
+.step-val.red   { color:#f87171; }
+.step-val.yellow{ color:#fbbf24; }
+.step-val.cyan  { color:#67e8f9; }
+
+/* ───── 2-col grid ───── */
+.two-col    { display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-bottom:1rem; }
+@media(max-width:800px){ .two-col{ grid-template-columns:1fr; } }
+
+/* ───── Generic card ───── */
+.np-card   { background:#0f172a; border:1px solid #1e293b; border-radius:12px; padding:1.25rem 1.5rem; }
+.np-card-t { font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.1em; color:#475569; margin-bottom:.85rem; }
+
+/* ───── Signal rows (beginner style) ───── */
+.sig-row    { display:flex; gap:.6rem; align-items:flex-start; padding:.6rem 0; border-bottom:1px solid #111827; }
+.sig-row:last-child { border-bottom:none; }
+.sig-icon   { font-size:1.1rem; flex-shrink:0; margin-top:.05rem; }
+.sig-body   { flex:1; }
+.sig-name   { font-size:.83rem; font-weight:700; color:#e2e8f0; }
+.sig-plain  { font-size:.77rem; color:#64748b; margin-top:.1rem; }
+.sig-badge  { display:inline-block; padding:.12rem .5rem; border-radius:999px; font-size:.68rem; font-weight:700; margin-left:.4rem; }
+.sig-badge.BULLISH{ background:#052e16; color:#4ade80; }
+.sig-badge.BEARISH{ background:#2d0a0a; color:#f87171; }
+.sig-badge.NEUTRAL{ background:#1e293b; color:#94a3b8; }
+.sig-w      { font-size:.65rem; color:#475569; margin-left:.35rem; }
+
+/* ───── Score bar ───── */
+.score-wrap { margin-top:.85rem; }
+.score-row  { display:flex; align-items:center; gap:.7rem; margin-bottom:.4rem; }
+.score-lbl  { font-size:.72rem; font-weight:700; min-width:3.2rem; }
+.score-bar  { flex:1; height:8px; background:#1e293b; border-radius:4px; overflow:hidden; }
+.score-fill-b{ height:100%; background:#16a34a; border-radius:4px; }
+.score-fill-r{ height:100%; background:#dc2626; border-radius:4px; }
+.score-n    { font-size:.72rem; font-weight:700; min-width:1.5rem; text-align:right; }
+
+/* ───── Market numbers ───── */
+.mkt-grid   { display:grid; grid-template-columns:repeat(3,1fr); gap:.6rem; }
+@media(max-width:600px){ .mkt-grid{ grid-template-columns:repeat(2,1fr); } }
+.mkt-item   { background:#111827; border-radius:8px; padding:.6rem .75rem; }
+.mkt-lbl    { font-size:.63rem; text-transform:uppercase; letter-spacing:.07em; color:#475569; }
+.mkt-val    { font-size:.95rem; font-weight:700; color:#e2e8f0; margin-top:.1rem; }
+.mkt-val.up { color:#4ade80; }
+.mkt-val.dn { color:#f87171; }
+
+/* ───── Levels ───── */
+.lvl-grid   { display:grid; grid-template-columns:repeat(4,1fr); gap:.6rem; }
+@media(max-width:600px){ .lvl-grid{ grid-template-columns:repeat(2,1fr); } }
+.lvl-item   { background:#111827; border-radius:8px; padding:.55rem .7rem; }
+.lvl-name   { font-size:.62rem; text-transform:uppercase; letter-spacing:.07em; color:#475569; }
+.lvl-val    { font-size:.95rem; font-weight:700; margin-top:.1rem; }
+.lvl-val.res{ color:#f87171; }
+.lvl-val.sup{ color:#4ade80; }
+.lvl-val.piv{ color:#fbbf24; }
+
+/* ───── Rules ───── */
+.rule       { display:flex; gap:.7rem; padding:.55rem 0; border-bottom:1px solid #111827; font-size:.82rem; color:#cbd5e1; align-items:flex-start; }
+.rule:last-child{ border-bottom:none; }
+.rule-num   { color:#22c55e; font-weight:700; min-width:1.3rem; flex-shrink:0; }
+.rule.danger .rule-num { color:#ef4444; }
+
+/* ───── Global cues ───── */
+.cue-row    { display:flex; justify-content:space-between; align-items:center; padding:.45rem 0; border-bottom:1px solid #111827; font-size:.82rem; }
+.cue-row:last-child{ border-bottom:none; }
+.cue-name   { color:#94a3b8; }
+.chg-badge  { padding:.1rem .45rem; border-radius:4px; font-size:.75rem; font-weight:700; }
+.chg-up     { background:#052e16; color:#4ade80; }
+.chg-dn     { background:#2d0a0a; color:#f87171; }
+.chg-fl     { background:#1e293b; color:#94a3b8; }
+
+/* ───── No trade box ───── */
+.no-trade   { background:#1c1300; border:1px solid #713f12; border-radius:10px; padding:1.2rem 1.4rem; color:#fbbf24; font-size:.88rem; margin-top:.5rem; }
+.no-trade b { color:#fb923c; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="np-wrap">
+
+  {# ── Header ── #}
+  <div class="np-hdr">
+    <div>
+      <div class="np-title">🌙 Night Holding Plan</div>
+      <div class="np-sub">
+        <span class="live-dot"></span>
+        Buy at 3 PM today &nbsp;·&nbsp; Exit tomorrow morning &nbsp;·&nbsp;
+        <span id="np-ts">{{ plan.generated_at }}</span>
+      </div>
+    </div>
+    <div class="idx-bar">
+      {% for idx in indices %}
+      <a href="?index={{ idx }}" class="idx-btn{% if idx == index %} active{% endif %}">{{ idx }}</a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if plan.error %}
+  <div class="no-trade">⚠ Error loading plan: {{ plan.error }}</div>
+  {% else %}
+
+  {# ──────────────────────────────────────────
+     BIG ACTION CARD — what to do tonight
+  ─────────────────────────────────────────── #}
+  <div class="action-card {{ plan.direction }}" id="np-action-card">
+    <span class="action-emoji">
+      {% if plan.direction == "BULLISH" %}📈{% elif plan.direction == "BEARISH" %}📉{% else %}⚖️{% endif %}
+    </span>
+
+    <div class="action-headline {{ plan.direction }}" id="np-headline">
+      {% if plan.direction == "BULLISH" %}
+        Tonight: BUY CALL (CE) on {{ index }}
+      {% elif plan.direction == "BEARISH" %}
+        Tonight: BUY PUT (PE) on {{ index }}
+      {% else %}
+        Tonight: DO NOT TRADE {{ index }}
+      {% endif %}
+    </div>
+
+    <div class="action-tagline" id="np-tagline">
+      {% if plan.direction == "BULLISH" %}
+        Market looks like it will go UP tomorrow — buy a Call option
+      {% elif plan.direction == "BEARISH" %}
+        Market looks like it will go DOWN tomorrow — buy a Put option
+      {% else %}
+        Not enough signals to take a safe trade tonight
+      {% endif %}
+    </div>
+
+    <div class="conf-meter">
+      <div class="conf-label-row">
+        <span style="color:#94a3b8;">Confidence</span>
+        <span style="color:#e2e8f0;font-weight:700;" id="np-conf-pct">{{ plan.conf_pct }}%</span>
+      </div>
+      <div class="conf-track">
+        <div class="conf-fill fill-{{ plan.direction }}" id="np-conf-fill" style="width:{{ plan.conf_pct }}%;"></div>
+      </div>
+      <div class="conf-chips">
+        <span class="chip {% if plan.conf_label == 'HIGH' %}good{% elif plan.conf_label == 'MEDIUM' %}warn{% else %}bad{% endif %}">
+          {{ plan.conf_label }} Confidence
+        </span>
+        <span class="chip">{{ plan.bull_score }} Bullish · {{ plan.bear_score }} Bearish</span>
+        <span class="chip warn">DTE {{ plan.dte }}d</span>
+        <span class="chip">VIX {{ plan.vix }}</span>
+      </div>
+    </div>
+
+    {# Score bars #}
+    <div class="score-wrap" style="max-width:320px;margin:.9rem auto 0;">
+      <div class="score-row">
+        <span class="score-lbl" style="color:#4ade80;">Bullish</span>
+        <div class="score-bar">
+          <div class="score-fill-b" id="np-bull-bar"
+            style="width:{% if plan.bull_score or plan.bear_score %}{% widthratio plan.bull_score plan.bull_score|add:plan.bear_score 100 %}{% else %}50{% endif %}%;"></div>
+        </div>
+        <span class="score-n" style="color:#4ade80;" id="np-bull-score">{{ plan.bull_score }}</span>
+      </div>
+      <div class="score-row">
+        <span class="score-lbl" style="color:#f87171;">Bearish</span>
+        <div class="score-bar">
+          <div class="score-fill-r" id="np-bear-bar"
+            style="width:{% if plan.bull_score or plan.bear_score %}{% widthratio plan.bear_score plan.bull_score|add:plan.bear_score 100 %}{% else %}50{% endif %}%;"></div>
+        </div>
+        <span class="score-n" style="color:#f87171;" id="np-bear-score">{{ plan.bear_score }}</span>
+      </div>
+    </div>
+  </div>
+
+  {# ──────────────────────────────────────────
+     STEP-BY-STEP GUIDE (beginner friendly)
+  ─────────────────────────────────────────── #}
+  {% if plan.trade %}{% with t=plan.trade %}
+  <div class="steps-card">
+    <div class="steps-title">📋 Step-by-step — What to do tonight</div>
+
+    <div class="step">
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <div class="step-title">Open your broker app (Zerodha / Upstox / Angel One)</div>
+        <div class="step-desc">Go to F&O section → Options → {{ index }}</div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <div class="step-title">Search for this exact option</div>
+        <div class="step-desc">Expiry: {{ plan.expiry }} &nbsp;·&nbsp; Strike &amp; Type below</div>
+        <div class="step-val cyan">{{ index }} {{ t.strike }} {{ t.side }} ({{ plan.expiry }})</div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <div class="step-title">Buy within this price range</div>
+        <div class="step-desc">Current premium is ~₹{{ t.prem }}. Do not buy above ₹{{ t.entry_hi }}.</div>
+        <div class="step-val yellow">₹{{ t.entry_lo }} – ₹{{ t.entry_hi }}</div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <div class="step-title">Set a Stop Loss immediately after buying</div>
+        <div class="step-desc">If price falls to this level, exit immediately — do not hold further.</div>
+        <div class="step-val red">SL = ₹{{ t.sl }} &nbsp;&nbsp;(40% below entry)</div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">5</div>
+      <div class="step-body">
+        <div class="step-title">Hold overnight — check at 9:20 AM tomorrow</div>
+        <div class="step-desc">Sell 50% of your quantity when T1 is hit. Move SL to breakeven for the rest.</div>
+        <div class="step-val green">
+          T1 = ₹{{ t.t1 }} &nbsp;·&nbsp; T2 = ₹{{ t.t2 }} &nbsp;·&nbsp; T3 = ₹{{ t.t3 }}
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="step-num">6</div>
+      <div class="step-body">
+        <div class="step-title">Maximum capital for this trade</div>
+        <div class="step-desc">One lot = {{ t.lot }} qty. Never risk more than you can afford to lose.</div>
+        <div class="step-val">₹{{ t.capital|floatformat:0 }} &nbsp;(1 lot · {{ t.lot }} qty)</div>
+      </div>
+    </div>
+  </div>
+  {% endwith %}{% else %}
+  <div class="no-trade">
+    <b>No trade tonight.</b> The system found fewer than {{ plan.conf_pct }}% confidence signals.
+    Check again after 2:30 PM when option chain data becomes more accurate.
+    <br><br>
+    Rule: Only take overnight trades when confidence ≥ 55%.
+  </div>
+  {% endif %}
+
+  {# ──────────────────────────────────────────
+     SIGNALS explained in plain English
+  ─────────────────────────────────────────── #}
+  <div class="np-card" style="margin-bottom:1rem;">
+    <div class="np-card-t">📊 Why this direction? — Signal breakdown</div>
+
+    {% for s in plan.signals %}
+    <div class="sig-row">
+      <div class="sig-icon">
+        {% if s.bias == "BULLISH" %}🟢{% elif s.bias == "BEARISH" %}🔴{% else %}🟡{% endif %}
+      </div>
+      <div class="sig-body">
+        <div class="sig-name">
+          {{ s.name }}
+          <span class="sig-badge {{ s.bias }}">{{ s.bias }}</span>
+          <span class="sig-w">wt {{ s.weight }}</span>
+        </div>
+        <div class="sig-plain">{{ s.reason }}</div>
+      </div>
+    </div>
+    {% endfor %}
+
+    <div style="margin-top:.85rem;padding:.7rem;background:#111827;border-radius:8px;font-size:.75rem;color:#64748b;">
+      <b style="color:#94a3b8;">How to read:</b> Each signal votes UP (Bullish 🟢) or DOWN (Bearish 🔴).
+      Heavier weight = more important. Final direction = whoever scores more wins.
+      Confidence = how much they agree.
+    </div>
+  </div>
+
+  {# ──────────────────────────────────────────
+     Two columns: Market numbers + Key levels
+  ─────────────────────────────────────────── #}
+  <div class="two-col">
+
+    {# Market snapshot #}
+    <div class="np-card">
+      <div class="np-card-t">📉 Today's Market Numbers</div>
+      <div class="mkt-grid">
+        <div class="mkt-item">
+          <div class="mkt-lbl">{{ index }} Price</div>
+          <div class="mkt-val">₹{{ plan.spot|floatformat:0 }}</div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">ATM Strike</div>
+          <div class="mkt-val">{{ plan.atm }}</div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">India VIX</div>
+          <div class="mkt-val {% if plan.vix > 20 %}dn{% elif plan.vix < 14 %}up{% endif %}">{{ plan.vix }}</div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">PCR Ratio</div>
+          <div class="mkt-val {% if plan.pcr >= 1.1 %}up{% elif plan.pcr <= 0.85 %}dn{% endif %}">{{ plan.pcr }}</div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">Max Pain</div>
+          <div class="mkt-val">{{ plan.max_pain }}</div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">Days to Expiry</div>
+          <div class="mkt-val {% if plan.dte <= 1 %}dn{% endif %}">{{ plan.dte }}d</div>
+        </div>
+        {% if plan.tech %}
+        <div class="mkt-item">
+          <div class="mkt-lbl">RSI (14)</div>
+          <div class="mkt-val {% if plan.tech.rsi > 60 %}up{% elif plan.tech.rsi < 40 %}dn{% endif %}">
+            {{ plan.tech.rsi|default:"—" }}
+          </div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">EMA 20</div>
+          <div class="mkt-val">{{ plan.tech.ema20|floatformat:0|default:"—" }}</div>
+        </div>
+        <div class="mkt-item">
+          <div class="mkt-lbl">MACD Hist</div>
+          <div class="mkt-val {% if plan.tech.macd.hist > 0 %}up{% else %}dn{% endif %}">
+            {{ plan.tech.macd.hist|default:"—" }}
+          </div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    {# Key levels #}
+    <div class="np-card">
+      <div class="np-card-t">🏹 Key Price Levels for Tomorrow</div>
+      <div class="lvl-grid">
+        <div class="lvl-item">
+          <div class="lvl-name">Strong Resistance</div>
+          <div class="lvl-val res">{{ plan.key_levels.resistance_strong|floatformat:0 }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Resistance (R1)</div>
+          <div class="lvl-val res">{{ plan.key_levels.resistance|floatformat:0 }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Pivot Point</div>
+          <div class="lvl-val piv">{{ plan.key_levels.pivot|floatformat:0 }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Support (S1)</div>
+          <div class="lvl-val sup">{{ plan.key_levels.support|floatformat:0 }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Strong Support</div>
+          <div class="lvl-val sup">{{ plan.key_levels.support_strong|floatformat:0 }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Call OI Wall</div>
+          <div class="lvl-val res">{{ plan.key_levels.ce_wall }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Put OI Wall</div>
+          <div class="lvl-val sup">{{ plan.key_levels.pe_wall }}</div>
+        </div>
+        <div class="lvl-item">
+          <div class="lvl-name">Max Pain</div>
+          <div class="lvl-val piv">{{ plan.key_levels.max_pain }}</div>
+        </div>
+      </div>
+
+      <div style="margin-top:.85rem;padding:.65rem;background:#111827;border-radius:8px;font-size:.73rem;color:#64748b;">
+        <b style="color:#94a3b8;">Guide:</b>
+        🔴 Resistance = market may struggle to cross these.
+        🟢 Support = market likely to bounce from here.
+        🟡 Pivot = key balance level for the day.
+      </div>
+    </div>
+  </div>
+
+  {# ──────────────────────────────────────────
+     Two columns: Risk rules + Global cues
+  ─────────────────────────────────────────── #}
+  <div class="two-col">
+
+    {# Risk rules #}
+    <div class="np-card">
+      <div class="np-card-t">🔒 Risk Rules — Must Follow</div>
+      {% for rule in plan.risk_rules %}
+      <div class="rule {% if '⚠' in rule %}danger{% endif %}">
+        <span class="rule-num">{{ forloop.counter }}.</span>
+        <span>{{ rule }}</span>
+      </div>
+      {% endfor %}
+    </div>
+
+    {# Global cues #}
+    {% if plan.global_cues %}
+    <div class="np-card">
+      <div class="np-card-t">🌍 Global Markets (check at 8:45 AM)</div>
+      {% for cue in plan.global_cues %}
+      <div class="cue-row">
+        <span class="cue-name">{{ cue.name }}</span>
+        <div style="display:flex;align-items:center;gap:.45rem;">
+          <span style="color:#e2e8f0;font-size:.82rem;font-weight:600;">{{ cue.price }}</span>
+          <span class="chg-badge {% if cue.chg_pct > 0.1 %}chg-up{% elif cue.chg_pct < -0.1 %}chg-dn{% else %}chg-fl{% endif %}">
+            {% if cue.chg_pct > 0 %}+{% endif %}{{ cue.chg_pct }}%
+          </span>
+        </div>
+      </div>
+      {% endfor %}
+      <div style="margin-top:.75rem;font-size:.72rem;color:#475569;">
+        If Dow/NASDAQ is down &gt;1% at 8:45 AM, reconsider taking the trade.
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  {% endif %}{# end error check #}
+</div>
+
+<script>
+// Refresh plan data every 90s
+(function () {
+  const IDX = "{{ index }}";
+  setInterval(function () {
+    fetch("/marketdata/api/night-plan/?index=" + IDX)
+      .then(r => r.json())
+      .then(data => {
+        if (data.status !== "ok") return;
+        const p = data.plan;
+
+        // Timestamp
+        const tsEl = document.getElementById("np-ts");
+        if (tsEl) tsEl.textContent = p.generated_at;
+
+        // Action card colour
+        const card = document.getElementById("np-action-card");
+        if (card) card.className = "action-card " + p.direction;
+
+        // Headline
+        const hl = document.getElementById("np-headline");
+        if (hl) {
+          hl.className = "action-headline " + p.direction;
+          hl.textContent = p.direction === "BULLISH" ? "Tonight: BUY CALL (CE) on {{ index }}"
+                         : p.direction === "BEARISH" ? "Tonight: BUY PUT (PE) on {{ index }}"
+                         : "Tonight: DO NOT TRADE {{ index }}";
+        }
+
+        // Tagline
+        const tl = document.getElementById("np-tagline");
+        if (tl) {
+          tl.textContent = p.direction === "BULLISH" ? "Market looks like it will go UP tomorrow — buy a Call option"
+                         : p.direction === "BEARISH" ? "Market looks like it will go DOWN tomorrow — buy a Put option"
+                         : "Not enough signals to take a safe trade tonight";
+        }
+
+        // Confidence
+        const cf = document.getElementById("np-conf-pct");
+        if (cf) cf.textContent = p.conf_pct + "%";
+        const fill = document.getElementById("np-conf-fill");
+        if (fill) { fill.style.width = p.conf_pct + "%"; fill.className = "conf-fill fill-" + p.direction; }
+
+        // Score bars
+        const total = (p.bull_score + p.bear_score) || 1;
+        const bb = document.getElementById("np-bull-bar");
+        if (bb) bb.style.width = (p.bull_score / total * 100) + "%";
+        const rb = document.getElementById("np-bear-bar");
+        if (rb) rb.style.width = (p.bear_score / total * 100) + "%";
+        const bs = document.getElementById("np-bull-score");
+        if (bs) bs.textContent = p.bull_score;
+        const brs = document.getElementById("np-bear-score");
+        if (brs) brs.textContent = p.bear_score;
+      })
+      .catch(() => {});
+  }, 90000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,198 @@
+/* ============================================
+   MODAL ANALYTICS PREMIUM THEME
+   Inspired by: Lovable, Modern High-Growth SaaS
+   Vibrant, Clean, and Data-Rich
+   ============================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap');
+
+:root {
+  /* --- Modern Vibrant Palette --- */
+  --primary: #7c3aed;       /* Vibrant Violet */
+  --primary-soft: #f5f3ff;
+  --primary-hover: #6d28d9;
+  
+  --bg-app: #f9fafb;
+  --bg-sidebar: #1e1b4b;   /* Deep Indigo Sidebar */
+  --bg-card: #ffffff;
+  --bg-header: #0f172a;     /* Table Header Slate */
+  
+  --text-main: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #9ca3af;
+  
+  --clr-success: #10b981;   /* Emerald */
+  --clr-danger: #ef4444;    /* Rose/Red */
+  --clr-warning: #f59e0b;   /* Amber */
+  
+  --border-color: #f3f4f6;
+  --radius: 12px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+}
+
+body.investor-redesign {
+  background-color: var(--bg-app) !important;
+  color: var(--text-main) !important;
+  font-family: 'Inter', sans-serif;
+  margin: 0; padding: 0;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- SIDEBAR --- */
+.sidebar {
+  width: 240px;
+  background: var(--bg-sidebar);
+  height: 100vh;
+  position: fixed;
+  left: 0; top: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+}
+
+.sidebar-logo {
+  padding: 24px;
+  display: flex; align-items: center; gap: 12px;
+}
+
+.sidebar-logo span {
+  font-size: 1.1rem; font-weight: 700; color: #ffffff;
+}
+
+.sidebar-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 24px;
+  color: #94a3b8; text-decoration: none;
+  font-weight: 500; font-size: 14px;
+  transition: all 0.2s;
+}
+
+.sidebar-item:hover { color: #ffffff; background: rgba(255,255,255,0.05); }
+.sidebar-item.active { 
+  background: rgba(124, 58, 237, 0.15); 
+  color: #c4b5fd;
+  border-right: 3px solid var(--primary);
+}
+
+/* --- MAIN CONTENT --- */
+.main-content {
+  margin-left: 240px;
+  padding: 40px;
+}
+
+.page-title {
+  font-size: 32px; font-weight: 700; margin-bottom: 4px;
+}
+
+/* --- STAT CARDS (LOVABLE STYLE) --- */
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-bottom: 40px;
+}
+
+.stat-card {
+  background: var(--bg-card);
+  padding: 24px;
+  border-radius: 16px;
+  border: 1px solid #f3f4f6;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+}
+
+.stat-label {
+  color: var(--text-muted);
+  font-size: 11px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  margin-bottom: 12px;
+}
+
+.stat-value {
+  font-size: 28px; font-weight: 700;
+  display: flex; align-items: baseline; gap: 8px;
+}
+
+.sparkline-vibrant {
+  margin-top: 12px; height: 40px; width: 100%;
+}
+
+/* --- DATA TABLE --- */
+.table-section-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 16px; padding: 0 4px;
+}
+
+.table-title {
+  font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 10px;
+}
+
+.data-table-container {
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #f3f4f6;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.data-table { width: 100%; border-collapse: collapse; }
+
+.data-table th {
+  background: #0f172a;
+  padding: 16px 20px;
+  color: #ffffff;
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em;
+}
+
+.data-table td {
+  padding: 16px 20px;
+  border-bottom: 1px solid #f9fafb;
+  font-size: 14px;
+}
+
+.data-table tr:hover { background: #fcfcfd; }
+
+/* --- SENTIMENT BADGES (SOLID PILLS) --- */
+.badge-solid {
+  padding: 4px 12px;
+  border-radius: 99px;
+  font-weight: 700; font-size: 10px;
+  color: #ffffff;
+}
+
+.badge-bullish { background: var(--clr-success); }
+.badge-bearish { background: var(--clr-danger); }
+.badge-neutral { background: #94a3b8; }
+
+/* --- BUTTONS --- */
+.btn-modern {
+  height: 38px; padding: 0 20px;
+  border-radius: 10px;
+  font-weight: 600; font-size: 13px;
+  display: inline-flex; align-items: center; gap: 8px;
+  border: none; cursor: pointer; text-decoration: none;
+}
+
+.btn-modern.primary { background: var(--primary); color: #ffffff !important; }
+.btn-modern.outline { background: #ffffff; border: 1px solid #e5e7eb; color: var(--text-main) !important; }
+.btn-modern.danger { background: #fee2e2; color: #ef4444 !important; }
+
+/* Segmented Toggle */
+.segmented-nav {
+  background: #f3f4f6; padding: 4px; border-radius: 10px; display: flex; gap: 2px;
+}
+.segment-item {
+  padding: 6px 16px; border-radius: 7px;
+  font-size: 12px; font-weight: 600; text-decoration: none; color: #6b7280;
+}
+.segment-item.active { background: var(--primary); color: #ffffff; }
+
+/* Bar Chart Mini */
+.bar-chart-mini {
+  display: flex; align-items: flex-end; gap: 3px; height: 30px; margin-top: auto;
+}
+.bar-item { width: 6px; background: #c4b5fd; border-radius: 2px; }

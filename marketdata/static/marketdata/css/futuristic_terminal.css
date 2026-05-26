@@ -1,0 +1,328 @@
+/* ============================================
+   TRADEASSISTANT FUTURISTIC TERMINAL
+   Elite Cyber-Finance UI (10/10 Showcase Grade)
+   Mix: Bloomberg, TradingView, Stripe, Linear
+   ============================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+
+:root {
+  /* --- Deep Cyber Palette --- */
+  --bg-app: #06070a;
+  --bg-terminal: #0b0e14;
+  --bg-sidebar: #090b11;
+  --bg-card: rgba(18, 22, 33, 0.6);
+  --bg-glass: rgba(11, 14, 20, 0.8);
+  
+  /* --- Neon Accents --- */
+  --p-neon: #7c3aed;        /* Cyber Purple */
+  --p-glow: rgba(124, 58, 237, 0.4);
+  --s-neon: #10b981;        /* Emerald Green */
+  --s-glow: rgba(16, 185, 129, 0.3);
+  --d-neon: #ef4444;        /* Crimson Red */
+  --d-glow: rgba(239, 68, 68, 0.3);
+  --w-neon: #f59e0b;        /* Amber Gold */
+  
+  /* --- Text Palette --- */
+  --text-primary: #ffffff;
+  --text-secondary: #94a3b8;
+  --text-muted: #475569;
+  
+  /* --- Structural --- */
+  --border-glass: rgba(255, 255, 255, 0.05);
+  --border-neon: rgba(124, 58, 237, 0.15);
+  --radius: 14px;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+body.investor-redesign {
+  background: 
+    radial-gradient(circle at top left, rgba(124, 58, 237, 0.08), transparent 30%),
+    linear-gradient(180deg, #030712 0%, #020617 100%) !important;
+  color: var(--text-primary) !important;
+  font-family: 'Inter', sans-serif;
+  margin: 0; padding: 0;
+  overflow-x: hidden;
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- TOP TICKER BAR --- */
+.market-ticker {
+  height: 48px;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border-glass);
+  display: flex;
+  align-items: center;
+  padding: 0 24px;
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  z-index: 1100;
+  overflow: hidden;
+}
+
+.ticker-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 24px;
+  border-right: 1px solid var(--border-glass);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.ticker-val { font-weight: 700; color: #fff; }
+.ticker-pct { font-weight: 700; }
+.ticker-pct.up { color: var(--s-neon); }
+.ticker-pct.down { color: var(--d-neon); }
+
+/* --- SIDEBAR COMMAND CENTER --- */
+.sidebar {
+  width: 230px; /* Reduced width */
+  background: linear-gradient(180deg, #090b11 0%, #06070a 100%);
+  height: 100vh;
+  position: fixed;
+  left: 0; top: 0;
+  padding-top: 60px;
+  border-right: 1px solid rgba(255,255,255,0.04);
+  display: flex;
+  flex-direction: column;
+  z-index: 1000;
+}
+
+.sidebar-logo {
+  padding: 32px 20px;
+  display: flex; align-items: center; gap: 12px;
+}
+
+.sidebar-logo span {
+  font-weight: 800; font-size: 1.15rem;
+  letter-spacing: -1px;
+  color: #fff;
+}
+
+.sidebar-item {
+  height: 46px;
+  margin: 0 12px 4px;
+  border-radius: 14px;
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 16px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 500; font-size: 14px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+}
+
+.sidebar-item:hover { color: #fff; background: rgba(255,255,255,0.02); }
+
+.sidebar-item.active {
+  color: #fff;
+  background: linear-gradient(90deg, rgba(124, 58, 237, 0.22), rgba(124, 58, 237, 0.06)) !important;
+}
+
+.sidebar-item.active::after {
+  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+  background: var(--p-neon); border-radius: 0 4px 4px 0;
+  box-shadow: 0 0 12px var(--p-neon);
+}
+
+/* SIDEBAR WIDGET */
+.system-status-widget {
+  margin: auto 16px 24px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+/* --- MAIN CONTENT --- */
+.main-content {
+  margin-left: 230px;
+  padding: 80px 48px 48px;
+}
+
+.page-title {
+  font-size: 42px; font-weight: 800;
+  letter-spacing: -2px;
+  margin-bottom: 4px;
+  background: linear-gradient(180deg, #fff, #94a3b8);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+
+/* --- TERMINAL ACTIONS --- */
+.btn-terminal {
+  height: 44px; padding: 0 24px;
+  border-radius: 10px;
+  font-weight: 700; font-size: 14px;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  display: inline-flex; align-items: center; gap: 10px;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid transparent;
+}
+
+.btn-terminal.primary {
+  background: var(--p-neon);
+  box-shadow: 0 0 12px rgba(124, 58, 237, 0.22);
+  color: #fff !important;
+}
+
+.btn-terminal.glass {
+  background: rgba(255,255,255,0.03);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--border-glass);
+  color: var(--text-primary) !important;
+}
+
+/* --- ANALYTICS CARDS (ELITE) --- */
+.analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  margin-bottom: 48px;
+}
+
+.cyber-card {
+  background: rgba(10, 14, 28, 0.78) !important;
+  backdrop-filter: blur(12px) !important;
+  border: 1px solid var(--border-glass);
+  border-radius: 20px;
+  padding: 32px;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.cyber-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(124, 58, 237, 0.3);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.2);
+}
+
+.card-metric {
+  font-family: var(--font-mono);
+  font-size: 38px; font-weight: 800;
+  margin-bottom: 12px;
+}
+
+.card-label {
+  font-size: 12px; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 2px;
+  color: var(--text-secondary);
+}
+
+/* --- MARKET STRENGTH WIDGET --- */
+.strength-widget {
+  background: var(--bg-glass);
+  border-radius: 24px;
+  padding: 40px;
+  margin-bottom: 48px;
+  border: 1px solid var(--border-glass);
+  display: flex; gap: 48px; align-items: center;
+}
+
+/* --- TRADING TABLE (INSTITUTIONAL) --- */
+.table-container {
+  background: var(--bg-glass);
+  border-radius: 24px;
+  border: 1px solid var(--border-glass);
+  overflow: hidden;
+}
+
+.trading-table {
+  width: 100%; border-collapse: collapse;
+}
+
+.trading-table th {
+  background: #0f172a;
+  padding: 16px 24px;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 11px; font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 2px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.trading-table tr {
+  transition: all 0.18s ease;
+}
+
+.trading-table tr:hover td {
+  background: rgba(124, 58, 237, 0.04) !important;
+  box-shadow: inset 0 0 0 1px rgba(124, 58, 237, 0.12);
+}
+
+.trading-table td {
+  padding: 20px 24px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  font-size: 14px;
+}
+
+/* --- FLOATING CONTROLS --- */
+.floating-terminal {
+  position: fixed;
+  bottom: 24px; right: 24px;
+  display: flex; gap: 16px;
+  z-index: 1200;
+}
+
+.btn-float-neon {
+  height: 50px; padding: 0 28px;
+  border-radius: 25px;
+  background: rgba(11, 14, 20, 0.9);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-glass);
+  color: #fff;
+  font-weight: 800; font-size: 12px;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  cursor: pointer;
+  display: flex; align-items: center; gap: 12px;
+}
+
+/* --- PULSE & BLINK --- */
+.pulse-dot {
+  width: 8px; height: 8px;
+  background: #10B981;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #10B981;
+  animation: pulse-ring 2s infinite;
+}
+
+@keyframes pulse-ring {
+  0% { transform: scale(0.9); opacity: 1; }
+  50% { transform: scale(1.4); opacity: 0.5; }
+  100% { transform: scale(0.9); opacity: 1; }
+}
+
+.blink-trade {
+  animation: blink-anim 1.5s ease-in-out infinite;
+}
+
+@keyframes blink-anim {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* --- MINI CANDLESTICK WIDGET --- */
+.mini-candle-box {
+  display: flex; align-items: flex-end; gap: 4px; height: 32px;
+}
+.candle { width: 6px; border-radius: 1px; position: relative; }
+.candle::after { content: ''; position: absolute; left: 50%; width: 1px; transform: translateX(-50%); }
+.candle.up { background: var(--s-neon); }
+.candle.up::after { height: 10px; top: -10px; background: var(--s-neon); }
+.candle.down { background: var(--d-neon); }
+.candle.down::after { height: 8px; bottom: -8px; background: var(--d-neon); }
+
+/* ANIMATIONS */
+@keyframes dash {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
+}
+
+.spark-path {
+  stroke-dasharray: 1000;
+  animation: dash 5s linear infinite;
+}

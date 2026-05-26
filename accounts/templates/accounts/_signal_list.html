@@ -1,0 +1,73 @@
+{% load account_tags %}
+{% for signal in signals %}
+{% if not sub.is_pro and signal.is_premium and forloop.counter > 3 %}
+<div class="locked-card">
+  <div class="locked-overlay">
+    <div class="locked-content">
+      <div class="locked-icon"><i class="bi bi-lock-fill"></i></div>
+      <div class="locked-title">Pro Signal — Locked</div>
+      <div class="locked-sub">Upgrade to see all signals including post-market review.</div>
+      <a href="/pricing/" class="ub-btn" style="display:inline-flex"><i class="bi bi-lightning-fill"></i>Unlock Pro — ₹99/mo</a>
+    </div>
+  </div>
+  <div class="blurred" style="padding:16px 20px">
+    <div style="font-size:18px;font-weight:800;color:var(--green)">████ ████</div>
+  </div>
+</div>
+{% else %}
+<div class="sig-card {{ signal.direction }}" style="opacity:0.75">
+  <div class="sc-hdr">
+    <div class="sc-left">
+      <span class="sc-dir-badge">{{ signal.direction }}{% if signal.direction == 'BUY' %} CALL{% elif signal.direction == 'SELL' %} PUT{% endif %}</span>
+      <div>
+        <div class="sc-index">{{ signal.index }}</div>
+        <div class="sc-strike">{{ signal.strike }}</div>
+        <div class="sc-time">{{ signal.generated_at|date:"h:i A" }} IST</div>
+      </div>
+    </div>
+    <div class="sc-right">
+      <div style="font-size:10px;color:var(--t3);margin-bottom:2px;font-family:var(--mono)">SPOT</div>
+      <div style="font-family:var(--mono);font-size:16px;font-weight:800;color:var(--t1)">{{ signal.spot }}</div>
+      <div class="outcome-badge ob-{{ signal.outcome }}" style="margin-top:4px">
+        {% if signal.outcome == 'WIN_T1' %}WIN T1
+        {% elif signal.outcome == 'WIN_T2' %}WIN T2
+        {% elif signal.outcome == 'LOSS' %}LOSS{% if signal.trap_type %} · {{ signal.trap_type }}{% endif %}
+        {% elif signal.outcome == 'EXPIRED' %}EXPIRED
+        {% else %}{{ signal.outcome }}{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="sc-meta">
+    <span class="conf-tag conf-{{ signal.confidence }}">{{ signal.confidence }} {{ signal.confidence_score }}/100</span>
+    <span class="sc-mini mini-vix">VIX {{ signal.vix }}</span>
+    <span class="sc-mini mini-pcr">PCR {{ signal.pcr }}</span>
+    {% if signal.event_risk %}
+    <span class="sc-mini" style="background:rgba(239,83,80,.12);color:#ef5350;border-color:rgba(239,83,80,.2)">
+      <i class="bi bi-exclamation-triangle-fill"></i> {{ signal.event_risk }}
+    </span>
+    {% endif %}
+  </div>
+
+  <div class="sc-levels">
+    <div class="sc-lv entry"><div class="lbl">Entry</div><div class="val">{{ signal.entry_lo }}–{{ signal.entry_hi }}</div></div>
+    <div class="sc-lv t1"><div class="lbl">T1</div><div class="val">{{ signal.target1 }}</div></div>
+    <div class="sc-lv t2"><div class="lbl">T2</div><div class="val">{{ signal.target2 }}</div></div>
+    <div class="sc-lv sl"><div class="lbl">SL</div><div class="val">{{ signal.stop_loss }}</div></div>
+  </div>
+
+  {% if signal.trap_type and signal.failure_reason %}
+  <div style="margin-top:8px;background:rgba(239,83,80,.07);border:1px solid rgba(239,83,80,.2);border-radius:8px;padding:10px 12px;font-size:12px;color:var(--t2)">
+    <i class="bi bi-exclamation-triangle-fill" style="color:#ef5350;margin-right:5px"></i>
+    <strong style="color:#ef5350">{{ signal.trap_type }}</strong> — {{ signal.failure_reason }}
+  </div>
+  {% endif %}
+
+  {% if signal.reason %}
+  <div class="sc-reason"><i class="bi bi-cpu" style="color:var(--blue);margin-right:5px"></i>{{ signal.reason }}</div>
+  {% endif %}
+</div>
+{% endif %}
+{% empty %}
+<div style="text-align:center;padding:30px;color:var(--t3);font-size:13px">No signals recorded for today.</div>
+{% endfor %}

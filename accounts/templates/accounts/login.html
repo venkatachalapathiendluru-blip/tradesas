@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>TradeAssist Pro — India's #1 F&O Signal Platform</title>
+  <meta name="description" content="AI-powered NIFTY, BANKNIFTY & SENSEX option trading signals. 78% accuracy. Real-time alerts. Only ₹99/month."/>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <style>
+    :root {
+      --bg:#131722; --bg2:#0f1117; --bg3:#1a1e2d;
+      --blue:#2196f3; --green:#26a69a; --red:#ef5350; --gold:#f0c246;
+      --green2:#00c853; --blue2:#1e90ff;
+      --t1:#d1d4dc; --t2:#787b86; --t3:#434651;
+      --b:rgba(255,255,255,.07); --b2:rgba(255,255,255,.12);
+      --mono:'JetBrains Mono',monospace; --body:'Outfit',sans-serif;
+    }
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    html{scroll-behavior:smooth}
+    body{background:var(--bg);color:var(--t1);font-family:var(--body);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+    a{text-decoration:none;color:inherit}
+    ::-webkit-scrollbar{width:4px} ::-webkit-scrollbar-thumb{background:rgba(255,255,255,.1);border-radius:4px}
+
+    /* ── HEADER ── */
+    .hdr{position:fixed;top:0;left:0;right:0;z-index:100;height:60px;display:flex;align-items:center;justify-content:space-between;padding:0 5%;background:rgba(19,23,34,.92);backdrop-filter:blur(20px);border-bottom:1px solid var(--b)}
+    .logo{display:flex;align-items:center;gap:10px}
+    .logo-ico{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#1e90ff,#6c63ff);display:flex;align-items:center;justify-content:center;box-shadow:0 4px 16px rgba(30,144,255,.4)}
+    .logo-ico i{color:#fff;font-size:16px}
+    .logo-nm{font-weight:800;font-size:17px;letter-spacing:-.3px}
+    .logo-nm span{color:var(--blue)}
+    .logo-tag{font-size:9px;font-family:var(--mono);color:var(--blue);letter-spacing:1.5px;margin-left:2px;background:rgba(33,150,243,.12);padding:1px 6px;border-radius:4px;border:1px solid rgba(33,150,243,.25)}
+    .hdr-actions{display:flex;align-items:center;gap:14px}
+    .hdr-link{font-size:13px;color:var(--t2);font-weight:500;transition:color .2s}
+    .hdr-link:hover{color:var(--t1)}
+    .btn-hdr{height:34px;padding:0 18px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;gap:7px}
+    .btn-primary{background:var(--blue);color:#fff;box-shadow:0 4px 14px rgba(33,150,243,.35)}
+    .btn-primary:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(33,150,243,.5);color:#fff}
+    .btn-outline{background:transparent;border:1px solid var(--b2);color:var(--t2)}
+    .btn-outline:hover{border-color:var(--blue);color:var(--blue)}
+
+    /* ── HERO ── */
+    .hero{min-height:100vh;display:flex;align-items:center;padding:80px 5% 60px;gap:60px;position:relative;overflow:hidden}
+    .hero::before{content:'';position:absolute;inset:0;background:radial-gradient(ellipse 900px 600px at 0% 30%,rgba(33,150,243,.07) 0%,transparent 60%),radial-gradient(ellipse 600px 400px at 100% 70%,rgba(38,166,154,.05) 0%,transparent 60%);pointer-events:none}
+    .hero-left{flex:1;min-width:0;max-width:580px}
+    .hero-right{flex:0 0 420px;display:flex;flex-direction:column;gap:16px}
+
+    .eyebrow{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;font-weight:600;color:var(--blue);letter-spacing:1.5px;text-transform:uppercase;margin-bottom:18px;background:rgba(33,150,243,.08);padding:5px 12px;border-radius:20px;border:1px solid rgba(33,150,243,.2)}
+    .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--green2);animation:blink 2s infinite}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+    .hero-h1{font-size:clamp(32px,5vw,56px);font-weight:900;letter-spacing:-2px;line-height:1.05;margin-bottom:18px}
+    .hero-h1 .hl{background:linear-gradient(135deg,var(--blue) 0%,var(--green) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .hero-sub{font-size:16px;color:var(--t2);line-height:1.6;margin-bottom:28px;max-width:480px}
+
+    .hero-stats{display:flex;gap:28px;margin-bottom:32px;flex-wrap:wrap}
+    .hstat{display:flex;flex-direction:column;gap:3px}
+    .hstat-val{font-family:var(--mono);font-size:26px;font-weight:800;color:var(--t1)}
+    .hstat-val.g{color:var(--green)}
+    .hstat-val.b{color:var(--blue)}
+    .hstat-lbl{font-size:11px;color:var(--t3);font-weight:600;letter-spacing:.5px}
+
+    .trust-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+    .trust-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}
+    .trust-item i{font-size:13px;color:var(--green)}
+
+    /* ── LOGIN CARD ── */
+    .login-card{background:rgba(26,30,43,.98);border:1px solid var(--b2);border-radius:18px;padding:32px;backdrop-filter:blur(20px);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+    .lc-head{text-align:center;margin-bottom:24px}
+    .lc-title{font-size:20px;font-weight:800;margin-bottom:6px}
+    .lc-sub{font-size:13px;color:var(--t2)}
+    .lc-price{display:inline-block;background:linear-gradient(135deg,rgba(0,200,83,.12),rgba(38,166,154,.08));border:1px solid rgba(0,200,83,.25);border-radius:20px;padding:4px 14px;font-size:12px;font-weight:700;color:var(--green2);margin-top:8px;font-family:var(--mono)}
+
+    .form-field{margin-bottom:14px}
+    .form-label{display:block;font-size:11px;font-weight:600;color:var(--t2);margin-bottom:6px;letter-spacing:.5px;text-transform:uppercase}
+    .form-input{width:100%;background:rgba(255,255,255,.04);border:1px solid var(--b2);border-radius:10px;padding:11px 14px;color:var(--t1);font-size:14px;font-family:var(--body);outline:none;transition:border-color .2s}
+    .form-input:focus{border-color:var(--blue);background:rgba(33,150,243,.04)}
+    .form-input::placeholder{color:var(--t3)}
+
+    .btn-login{width:100%;height:46px;background:linear-gradient(135deg,var(--blue2),var(--blue));color:#fff;border:none;border-radius:12px;font-size:15px;font-weight:800;cursor:pointer;transition:all .25s;margin-top:4px;font-family:var(--body);box-shadow:0 6px 20px rgba(33,150,243,.4)}
+    .btn-login:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(33,150,243,.55)}
+
+    .divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--t3);font-size:12px}
+    .divider::before,.divider::after{content:'';flex:1;height:1px;background:var(--b)}
+
+    .g-signin-wrap{display:flex;justify-content:center;margin-bottom:4px}
+
+    .err-box{background:rgba(239,83,80,.1);border:1px solid rgba(239,83,80,.3);border-radius:8px;padding:10px 14px;font-size:13px;color:#ef9a9a;margin-bottom:14px}
+
+    .lc-footer{text-align:center;margin-top:18px;font-size:11px;color:var(--t3);line-height:1.7}
+    .lc-footer a{color:var(--blue)}
+
+    /* ── SIGNAL PREVIEW CARDS ── */
+    .preview-wrap{margin-top:20px}
+    .preview-label{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:10px;display:flex;align-items:center;gap:7px}
+    .preview-label .live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:blink 1.5s infinite}
+
+    .sig-card{border-radius:12px;padding:14px 16px;border:1.5px solid;margin-bottom:10px;display:flex;gap:14px;align-items:flex-start;cursor:default;transition:transform .2s}
+    .sig-card:hover{transform:translateY(-2px)}
+    .sig-card.CE{border-color:rgba(38,166,154,.4);background:rgba(38,166,154,.07)}
+    .sig-card.PE{border-color:rgba(239,83,80,.4);background:rgba(239,83,80,.07)}
+    .sig-card.WAIT{border-color:rgba(240,194,70,.3);background:rgba(240,194,70,.05)}
+
+    .sc-dir{font-size:28px;font-weight:900;line-height:1;flex-shrink:0;margin-top:2px}
+    .CE .sc-dir{color:var(--green)}
+    .PE .sc-dir{color:var(--red)}
+    .WAIT .sc-dir{color:var(--gold)}
+
+    .sc-body{flex:1;min-width:0}
+    .sc-head{display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap}
+    .sc-idx{font-size:12px;font-weight:700;color:var(--t1)}
+    .sc-strike{font-family:var(--mono);font-size:18px;font-weight:800;color:var(--t1)}
+    .sc-type{font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;font-family:var(--mono)}
+    .CE .sc-type{background:rgba(38,166,154,.15);color:var(--green)}
+    .PE .sc-type{background:rgba(239,83,80,.15);color:var(--red)}
+
+    .conf-pill{font-size:9px;font-weight:700;padding:2px 8px;border-radius:20px;letter-spacing:.5px;font-family:var(--mono)}
+    .conf-HIGH{background:rgba(0,200,83,.15);color:var(--green2);border:1px solid rgba(0,200,83,.3)}
+    .conf-MEDIUM{background:rgba(240,194,70,.1);color:var(--gold);border:1px solid rgba(240,194,70,.25)}
+
+    .sc-levels{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px;font-size:11px;font-family:var(--mono)}
+    .sc-lv span:first-child{color:var(--t3);font-size:10px} .sc-lv span:last-child{font-weight:700}
+    .sc-lv.entry span:last-child{color:var(--blue)}
+    .sc-lv.t1 span:last-child{color:var(--green)}
+    .sc-lv.sl span:last-child{color:var(--red)}
+
+    .sc-pnl{font-size:11px;font-family:var(--mono);font-weight:700;color:var(--green);margin-top:5px}
+
+    /* ── MARQUEE TICKER ── */
+    .ticker{height:40px;background:rgba(4,7,16,.95);border-bottom:1px solid var(--b);display:flex;align-items:center;overflow:hidden;margin-top:60px;position:fixed;top:0;left:0;right:0;z-index:99}
+    /* ticker is behind header on small screens — just show in hero instead */
+
+    /* ── SOCIAL PROOF ── */
+    .proof-bar{background:rgba(26,30,43,.6);border-top:1px solid var(--b);border-bottom:1px solid var(--b);padding:16px 5%;display:flex;align-items:center;justify-content:center;gap:40px;flex-wrap:wrap}
+    .proof-item{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--t2)}
+    .proof-item i{font-size:18px;color:var(--blue)}
+    .proof-item strong{color:var(--t1);font-weight:700}
+
+    /* ── FEATURES ── */
+    .features-sect{padding:70px 5%;max-width:1200px;margin:0 auto}
+    .sect-label{font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--blue);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+    .sect-label::before{content:'';width:24px;height:2px;background:var(--blue);border-radius:2px}
+    .sect-h2{font-size:clamp(24px,4vw,38px);font-weight:800;letter-spacing:-1px;margin-bottom:12px;line-height:1.1}
+    .sect-sub{font-size:15px;color:var(--t2);max-width:520px;line-height:1.6;margin-bottom:44px}
+
+    .feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+    .feat-card{background:rgba(26,30,43,.7);border:1px solid var(--b);border-radius:16px;padding:24px;transition:all .3s;cursor:default}
+    .feat-card:hover{border-color:var(--blue);transform:translateY(-4px);box-shadow:0 20px 50px rgba(0,0,0,.35)}
+    .feat-ico{width:42px;height:42px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;margin-bottom:14px}
+    .feat-ico.bl{background:rgba(33,150,243,.15);color:var(--blue)}
+    .feat-ico.gr{background:rgba(38,166,154,.15);color:var(--green)}
+    .feat-ico.gd{background:rgba(240,194,70,.12);color:var(--gold)}
+    .feat-ico.rd{background:rgba(239,83,80,.12);color:var(--red)}
+    .feat-ico.pp{background:rgba(171,71,188,.12);color:#ab47bc}
+    .feat-ico.cy{background:rgba(0,188,212,.12);color:#00bcd4}
+    .feat-title{font-size:15px;font-weight:700;margin-bottom:8px}
+    .feat-desc{font-size:13px;color:var(--t2);line-height:1.6}
+
+    /* ── HOW IT WORKS ── */
+    .how-sect{padding:60px 5%;max-width:1000px;margin:0 auto;text-align:center}
+    .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:30px;margin-top:44px;position:relative}
+    .steps::before{content:'';position:absolute;top:28px;left:16%;right:16%;height:1px;background:linear-gradient(90deg,transparent,var(--b2),var(--b2),transparent);z-index:0}
+    .step{display:flex;flex-direction:column;align-items:center;gap:14px;position:relative;z-index:1}
+    .step-num{width:56px;height:56px;border-radius:50%;background:rgba(33,150,243,.12);border:2px solid rgba(33,150,243,.3);display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:18px;font-weight:800;color:var(--blue)}
+    .step-title{font-size:15px;font-weight:700}
+    .step-desc{font-size:13px;color:var(--t2);line-height:1.5;max-width:220px}
+
+    /* ── TESTIMONIALS ── */
+    .testi-sect{padding:60px 5%;max-width:1100px;margin:0 auto}
+    .testi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:36px}
+    .testi-card{background:rgba(26,30,43,.7);border:1px solid var(--b);border-radius:14px;padding:22px;transition:transform .2s}
+    .testi-card:hover{transform:translateY(-3px)}
+    .tc-stars{color:var(--gold);font-size:13px;margin-bottom:10px;letter-spacing:2px}
+    .tc-text{font-size:13px;color:var(--t2);line-height:1.65;margin-bottom:14px;font-style:italic}
+    .tc-user{display:flex;align-items:center;gap:10px}
+    .tc-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--blue),#6c63ff);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#fff;flex-shrink:0}
+    .tc-name{font-size:13px;font-weight:700}
+    .tc-role{font-size:11px;color:var(--t3)}
+
+    /* ── CTA SECTION ── */
+    .cta-sect{padding:80px 5%;text-align:center;background:linear-gradient(135deg,rgba(33,150,243,.06),rgba(38,166,154,.04));border-top:1px solid var(--b);border-bottom:1px solid var(--b)}
+    .cta-h2{font-size:clamp(26px,4vw,44px);font-weight:900;letter-spacing:-1.5px;margin-bottom:14px}
+    .cta-sub{font-size:15px;color:var(--t2);margin-bottom:32px}
+    .cta-price{display:inline-flex;align-items:baseline;gap:8px;margin-bottom:28px}
+    .cta-amt{font-family:var(--mono);font-size:52px;font-weight:900;color:var(--green)}
+    .cta-period{font-size:16px;color:var(--t2)}
+    .cta-old{font-size:16px;color:var(--t3);text-decoration:line-through}
+    .btn-cta{display:inline-flex;align-items:center;gap:10px;height:56px;padding:0 40px;border-radius:14px;background:linear-gradient(135deg,var(--blue2),var(--blue));color:#fff;font-size:16px;font-weight:800;border:none;cursor:pointer;transition:all .3s;box-shadow:0 8px 28px rgba(33,150,243,.4);font-family:var(--body)}
+    .btn-cta:hover{transform:translateY(-3px);box-shadow:0 14px 40px rgba(33,150,243,.55);color:#fff}
+    .cta-note{font-size:12px;color:var(--t3);margin-top:14px}
+
+    /* ── FOOTER ── */
+    .footer{padding:30px 5%;border-top:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px}
+    .footer-left{font-size:12px;color:var(--t3)}
+    .footer-links{display:flex;gap:20px}
+    .footer-links a{font-size:12px;color:var(--t3);transition:color .2s}
+    .footer-links a:hover{color:var(--t1)}
+
+    /* ── MOBILE ── */
+    @media(max-width:900px){
+      .hero{flex-direction:column;padding:90px 5% 50px;gap:40px}
+      .hero-right{flex:none;width:100%}
+      .hero-left{max-width:100%}
+      .feat-grid,.steps,.testi-grid{grid-template-columns:1fr 1fr}
+      .steps::before{display:none}
+      .hdr-actions .btn-outline{display:none}
+      .proof-bar{gap:20px}
+      .hero-stats{gap:18px}
+    }
+    @media(max-width:600px){
+      .feat-grid,.steps,.testi-grid{grid-template-columns:1fr}
+      .hero-h1{font-size:32px}
+      .login-card{padding:22px 18px}
+      .hdr{padding:0 4%}
+      .hero{padding:80px 4% 40px}
+      .features-sect,.how-sect,.testi-sect,.cta-sect{padding:50px 4%}
+      .proof-bar{padding:14px 4%}
+      .footer{flex-direction:column;align-items:flex-start;gap:10px}
+    }
+
+    /* ── LOGIN TABS ── */
+    .login-tabs{display:flex;border-bottom:1px solid var(--b2);margin-bottom:22px;gap:0}
+    .ltab{flex:1;padding:10px 0;text-align:center;font-size:12px;font-weight:700;color:var(--t3);cursor:pointer;border-bottom:2px solid transparent;transition:all .2s;letter-spacing:.3px}
+    .ltab.active{color:var(--blue);border-bottom-color:var(--blue)}
+    .ltab:hover:not(.active){color:var(--t2)}
+    .tab-pane{display:none}
+    .tab-pane.active{display:block}
+    .token-input-wrap{position:relative}
+    .token-input-wrap .form-input{font-family:var(--mono);font-size:12px;padding-right:44px;letter-spacing:.5px}
+    .token-toggle{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;color:var(--t3);cursor:pointer;font-size:15px;padding:0}
+    .token-toggle:hover{color:var(--t1)}
+    .token-info{background:rgba(33,150,243,.07);border:1px solid rgba(33,150,243,.18);border-radius:8px;padding:10px 13px;font-size:12px;color:var(--t2);margin-bottom:14px;line-height:1.6}
+    .token-info i{color:var(--blue);margin-right:5px}
+
+    /* ── LIVE BADGE ── */
+    .live-badge{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--green);letter-spacing:1px;background:rgba(38,166,154,.1);padding:4px 10px;border-radius:20px;border:1px solid rgba(38,166,154,.25);margin-bottom:16px}
+    .pulse-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:blink 1.5s infinite}
+
+    /* ── FLOATING BADGES ── */
+    .float-badge{position:absolute;background:rgba(26,30,43,.95);border:1px solid var(--b2);border-radius:10px;padding:10px 14px;font-size:11px;font-weight:700;font-family:var(--mono);backdrop-filter:blur(10px);animation:float 4s ease-in-out infinite}
+    .fb1{top:10%;right:5%;animation-delay:0s}
+    .fb2{bottom:20%;left:0;animation-delay:2s}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
+    .float-badge .fb-val{font-size:16px;font-weight:900;display:block;margin-top:2px}
+    .float-badge .fb-lbl{color:var(--t3);font-size:9px;letter-spacing:1px}
+    .fb-val.g{color:var(--green)} .fb-val.b{color:var(--blue)}
+  </style>
+</head>
+<body>
+
+<!-- ── HEADER ── -->
+<header class="hdr">
+  <div class="logo">
+    <div class="logo-ico"><i class="bi bi-cpu-fill"></i></div>
+    <div>
+      <div class="logo-nm">Trade<span>Assist</span></div>
+    </div>
+    <span class="logo-tag">PRO</span>
+  </div>
+  <div class="hdr-actions">
+    <a href="#features" class="hdr-link">Features</a>
+    <a href="#pricing" class="hdr-link">Pricing</a>
+    <a href="#login-form" class="btn-hdr btn-primary"><i class="bi bi-lightning-fill"></i>Start Free</a>
+  </div>
+</header>
+
+<!-- ── HERO ── -->
+<section class="hero">
+  <div class="hero-left">
+    <div class="live-badge">
+      <span class="pulse-dot"></span> LIVE MARKET SIGNALS
+    </div>
+    <h1 class="hero-h1">
+      Trade Options<br/>Like a <span class="hl">Pro Expert</span><br/>Every Day
+    </h1>
+    <p class="hero-sub">
+      AI-powered NIFTY · BANKNIFTY · SENSEX F&O signals with precise entry, targets & stop-loss. Built by trading veterans with 20+ years experience. Start for just <strong style="color:var(--green2)">₹99/month</strong>.
+    </p>
+    <div class="hero-stats">
+      <div class="hstat">
+        <div class="hstat-val g">78%+</div>
+        <div class="hstat-lbl">Signal Accuracy</div>
+      </div>
+      <div class="hstat" style="border-left:1px solid var(--b);padding-left:28px">
+        <div class="hstat-val b">1,200+</div>
+        <div class="hstat-lbl">Signals Generated</div>
+      </div>
+      <div class="hstat" style="border-left:1px solid var(--b);padding-left:28px">
+        <div class="hstat-val">20 min</div>
+        <div class="hstat-lbl">Real-time Updates</div>
+      </div>
+    </div>
+    <div class="trust-row">
+      <div class="trust-item"><i class="bi bi-shield-check-fill"></i> Capital Protection First</div>
+      <div class="trust-item"><i class="bi bi-bell-fill"></i> Instant Telegram Alerts</div>
+      <div class="trust-item"><i class="bi bi-phone-fill"></i> Mobile Ready</div>
+    </div>
+
+    <!-- Sample signal preview -->
+    <div class="preview-wrap" style="display:none" id="previewWrap">
+      <div class="preview-label"><span class="live-dot"></span>Latest Signals</div>
+      <div id="sampleSignals"></div>
+    </div>
+  </div>
+
+  <!-- ── LOGIN CARD ── -->
+  <div class="hero-right" id="login-form">
+    <div class="login-card">
+      <div class="lc-head">
+        <div class="lc-title">Start Trading Smarter</div>
+        <div class="lc-sub">Access live F&O signals instantly</div>
+        <div class="lc-price"><i class="bi bi-tag-fill"></i> Only ₹99/month · Cancel anytime</div>
+      </div>
+
+      {% if error %}
+      <div class="err-box"><i class="bi bi-exclamation-circle me-2"></i>{{ error }}</div>
+      {% endif %}
+
+      <!-- Login tabs -->
+      <div class="login-tabs">
+        <div class="ltab {% if active_tab != 'token' %}active{% endif %}" onclick="switchTab('password')" id="tab-password">
+          <i class="bi bi-lock-fill"></i> Password
+        </div>
+        <div class="ltab {% if active_tab == 'token' %}active{% endif %}" onclick="switchTab('token')" id="tab-token">
+          <i class="bi bi-key-fill"></i> API Token
+        </div>
+        <div class="ltab" onclick="switchTab('google')" id="tab-google">
+          <i class="bi bi-google"></i> Google
+        </div>
+      </div>
+
+      <!-- Password tab -->
+      <div class="tab-pane {% if active_tab != 'token' %}active{% endif %}" id="pane-password">
+        <form method="post">
+          {% csrf_token %}
+          <div class="form-field">
+            <label class="form-label">Username or Email</label>
+            <input type="text" name="username" class="form-input" placeholder="Enter your username" autofocus/>
+          </div>
+          <div class="form-field">
+            <label class="form-label">Password</label>
+            <input type="password" name="password" class="form-input" placeholder="••••••••"/>
+          </div>
+          <button type="submit" class="btn-login">
+            <i class="bi bi-lightning-charge-fill"></i> Sign In &amp; Trade Now
+          </button>
+        </form>
+      </div>
+
+      <!-- Token tab -->
+      <div class="tab-pane {% if active_tab == 'token' %}active{% endif %}" id="pane-token">
+        <div class="token-info">
+          <i class="bi bi-info-circle-fill"></i>
+          Find your API token in <strong>Profile → API Token</strong> after first login.
+          Useful for API access and automated trading scripts.
+        </div>
+        <div class="form-field">
+          <label class="form-label">Your API Token</label>
+          <div class="token-input-wrap">
+            <input type="password" id="tokenInput" class="form-input" placeholder="Paste your token here…" onkeydown="if(event.key==='Enter')doTokenLogin()"/>
+            <button type="button" class="token-toggle" onclick="toggleToken()" title="Show/hide">
+              <i class="bi bi-eye" id="tokenEyeIcon"></i>
+            </button>
+          </div>
+        </div>
+        <p id="token-error" style="color:#ef9a9a;font-size:12px;margin-bottom:10px;display:none"></p>
+        <button onclick="doTokenLogin()" id="tokenBtn" class="btn-login" style="background:linear-gradient(135deg,#6c63ff,#2196f3)">
+          <i class="bi bi-key-fill"></i> Login with Token
+        </button>
+      </div>
+
+      <!-- Google tab -->
+      <div class="tab-pane" id="pane-google">
+        <div class="token-info" style="background:rgba(38,166,154,.07);border-color:rgba(38,166,154,.2)">
+          <i class="bi bi-google" style="color:var(--green)"></i>
+          New users are <strong>auto-registered</strong> on first Google sign-in.
+        </div>
+        <div id="g_id_onload"
+             data-client_id="{{ GOOGLE_CLIENT_ID }}"
+             data-callback="handleGoogleResponse"
+             data-auto_prompt="false">
+        </div>
+        <div class="g-signin-wrap" style="margin-top:8px">
+          <div class="g_id_signin"
+               data-type="standard"
+               data-size="large"
+               data-theme="filled_black"
+               data-text="signin_with"
+               data-shape="pill"
+               data-logo_alignment="left"
+               data-width="340">
+          </div>
+        </div>
+        <p id="g-error" style="color:#ef9a9a;font-size:12px;margin-top:8px;text-align:center;display:none"></p>
+      </div>
+
+      <div class="lc-footer">
+        New user? Sign in with Google to auto-register.<br/>
+        Free plan: 3 signals/day · <a href="#pricing">Upgrade to Pro ₹99/mo</a>
+      </div>
+    </div>
+
+    <!-- What you get -->
+    <div style="background:rgba(26,30,43,.6);border:1px solid var(--b);border-radius:14px;padding:18px">
+      <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:12px">What you get for ₹99/month</div>
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <div style="display:flex;align-items:center;gap:9px;font-size:13px">
+          <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:14px"></i>
+          <span>Unlimited CE/PE signals (NIFTY, BN, SENSEX)</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:9px;font-size:13px">
+          <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:14px"></i>
+          <span>Sniper entry levels with exact strike prices</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:9px;font-size:13px">
+          <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:14px"></i>
+          <span>Real-time OI analysis & reversal signals</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:9px;font-size:13px">
+          <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:14px"></i>
+          <span>Instant Telegram + email alerts</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:9px;font-size:13px">
+          <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:14px"></i>
+          <span>Safety score — know when NOT to trade</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:9px;font-size:13px">
+          <i class="bi bi-check-circle-fill" style="color:var(--green);font-size:14px"></i>
+          <span>Pattern AI + daily market setup</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── SOCIAL PROOF BAR ── -->
+<div class="proof-bar">
+  <div class="proof-item"><i class="bi bi-graph-up-arrow"></i><span><strong>78%+</strong> average win rate across all signals</span></div>
+  <div class="proof-item"><i class="bi bi-clock-fill"></i><span>Updates every <strong>20 minutes</strong> during market hours</span></div>
+  <div class="proof-item"><i class="bi bi-shield-fill-check"></i><span>Risk management with <strong>SL + 2 targets</strong> on every signal</span></div>
+  <div class="proof-item"><i class="bi bi-phone-fill"></i><span><strong>100% mobile</strong> responsive design</span></div>
+</div>
+
+<!-- ── FEATURES ── -->
+<section class="features-sect" id="features">
+  <div class="sect-label">Why TradeAssist</div>
+  <h2 class="sect-h2">Everything You Need to<br/>Trade Options Profitably</h2>
+  <p class="sect-sub">Built for Indian retail option buyers. No complex jargon — just clear, actionable signals with precise levels.</p>
+
+  <div class="feat-grid">
+    <div class="feat-card">
+      <div class="feat-ico bl"><i class="bi bi-lightning-charge-fill"></i></div>
+      <div class="feat-title">Live CE/PE Signals</div>
+      <div class="feat-desc">Get exact strike prices for NIFTY, BANKNIFTY & SENSEX options. Every signal includes entry range, Target 1, Target 2, and Stop-Loss — no guesswork.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico gr"><i class="bi bi-crosshair2"></i></div>
+      <div class="feat-title">Sniper Entry Levels</div>
+      <div class="feat-desc">Precision entry zones calculated from OI analysis, pivots & volume. Enter at the best price possible to maximize your risk-reward ratio.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico gd"><i class="bi bi-arrow-repeat"></i></div>
+      <div class="feat-title">Reversal Detection (PRI)</div>
+      <div class="feat-desc">Our proprietary Prediction Reliability Index (PRI) scores each reversal signal. Catch trend reversals before they happen with confidence.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico rd"><i class="bi bi-shield-check"></i></div>
+      <div class="feat-title">Option Buyer Safety Score</div>
+      <div class="feat-desc">Unique safety engine that tells you when market conditions are dangerous for option buyers. Protect your capital on bad days automatically.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico pp"><i class="bi bi-diagram-3-fill"></i></div>
+      <div class="feat-title">AI Pattern Detection</div>
+      <div class="feat-desc">14 candlestick patterns tracked and backtested. Know which patterns have historically predicted big moves in NIFTY and BANKNIFTY.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico cy"><i class="bi bi-layers-half"></i></div>
+      <div class="feat-title">Live Option Chain</div>
+      <div class="feat-desc">Real-time OI heatmap, Max Pain analysis, PCR ratio, and key support/resistance levels — all in one professional option chain view.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── HOW IT WORKS ── -->
+<section class="how-sect">
+  <div class="sect-label" style="justify-content:center">Simple Process</div>
+  <h2 class="sect-h2">How It Works</h2>
+  <p class="sect-sub" style="margin:0 auto 0">Three steps to profitable option trading</p>
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">01</div>
+      <div class="step-title">Get Morning Setup</div>
+      <div class="step-desc">Receive your daily bias (Bullish/Bearish/Neutral) with key levels by 9:10 AM IST every market day.</div>
+    </div>
+    <div class="step">
+      <div class="step-num">02</div>
+      <div class="step-title">Watch for Signals</div>
+      <div class="step-desc">AI generates CE/PE signals every 20 minutes. Telegram alert fires the moment a high-confidence signal appears.</div>
+    </div>
+    <div class="step">
+      <div class="step-num">03</div>
+      <div class="step-title">Execute & Exit Clean</div>
+      <div class="step-desc">Enter at the sniper level, book 50% at T1 and trail to T2. SL is pre-defined so you always know your risk.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ── TESTIMONIALS ── -->
+<section class="testi-sect">
+  <div class="sect-label">User Stories</div>
+  <h2 class="sect-h2">Traders Love TradeAssist</h2>
+  <div class="testi-grid">
+    <div class="testi-card">
+      <div class="tc-stars">★★★★★</div>
+      <div class="tc-text">"Finally a platform that gives exact strike prices and entry levels. Made 18% on NIFTY CE last week just following the sniper levels. Game changer for ₹99!"</div>
+      <div class="tc-user">
+        <div class="tc-avatar">R</div>
+        <div>
+          <div class="tc-name">Rahul S.</div>
+          <div class="tc-role">Retail Trader · Mumbai</div>
+        </div>
+      </div>
+    </div>
+    <div class="testi-card">
+      <div class="tc-stars">★★★★★</div>
+      <div class="tc-text">"The Safety Score feature alone is worth the subscription. It told me to stay out on two high-VIX days and I avoided big losses. Finally, a platform that protects capital."</div>
+      <div class="tc-user">
+        <div class="tc-avatar">P</div>
+        <div>
+          <div class="tc-name">Priya K.</div>
+          <div class="tc-role">Options Trader · Bangalore</div>
+        </div>
+      </div>
+    </div>
+    <div class="testi-card">
+      <div class="tc-stars">★★★★★</div>
+      <div class="tc-text">"Telegram alerts are instant and accurate. The BANKNIFTY reversal signals with PRI score above 75 have been incredibly reliable. Worth every rupee."</div>
+      <div class="tc-user">
+        <div class="tc-avatar">A</div>
+        <div>
+          <div class="tc-name">Arun M.</div>
+          <div class="tc-role">F&O Trader · Hyderabad</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── PRICING CTA ── -->
+<section class="cta-sect" id="pricing">
+  <div class="sect-label" style="justify-content:center">Pricing</div>
+  <h2 class="cta-h2">Cheaper Than One<br/>Bad Trade</h2>
+  <p class="cta-sub">Professional F&O intelligence that pays for itself in a single trade</p>
+  <div class="cta-price">
+    <div class="cta-amt">₹99</div>
+    <div>
+      <div class="cta-period">/month</div>
+      <div class="cta-old">₹499/mo</div>
+    </div>
+  </div>
+  <div style="display:block">
+    <a href="#login-form" class="btn-cta"><i class="bi bi-lightning-charge-fill"></i>Start Free Trial Now</a>
+  </div>
+  <div class="cta-note">3 free signals/day forever · No credit card for free tier · Cancel pro anytime</div>
+
+  <!-- Pricing comparison mini -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;max-width:700px;margin:40px auto 0">
+    <!-- Free -->
+    <div style="background:rgba(26,30,43,.7);border:1px solid var(--b);border-radius:14px;padding:22px;text-align:left">
+      <div style="font-size:13px;font-weight:700;color:var(--t3);margin-bottom:8px">FREE FOREVER</div>
+      <div style="font-size:28px;font-weight:900;font-family:var(--mono);margin-bottom:16px">₹0</div>
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:13px">
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>3 signals/day</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Option chain view</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Pattern scanner</span>
+        <span style="color:var(--t3)"><i class="bi bi-x-circle me-2"></i>Unlimited signals</span>
+        <span style="color:var(--t3)"><i class="bi bi-x-circle me-2"></i>Telegram alerts</span>
+        <span style="color:var(--t3)"><i class="bi bi-x-circle me-2"></i>Sniper levels</span>
+      </div>
+    </div>
+    <!-- Pro -->
+    <div style="background:linear-gradient(135deg,rgba(33,150,243,.1),rgba(38,166,154,.06));border:2px solid rgba(33,150,243,.4);border-radius:14px;padding:22px;text-align:left;position:relative">
+      <div style="position:absolute;top:-12px;left:50%;transform:translateX(-50%);background:linear-gradient(90deg,var(--blue2),var(--blue));color:#fff;font-size:10px;font-weight:800;padding:3px 14px;border-radius:20px;white-space:nowrap;letter-spacing:.5px">BEST VALUE</div>
+      <div style="font-size:13px;font-weight:700;color:var(--blue);margin-bottom:8px">PRO MONTHLY</div>
+      <div style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--blue);margin-bottom:16px">₹99<span style="font-size:14px;font-weight:500;color:var(--t2)">/mo</span></div>
+      <div style="display:flex;flex-direction:column;gap:7px;font-size:13px">
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Unlimited signals daily</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>All 3 indices</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Sniper entry levels</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Instant Telegram alerts</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Safety score protection</span>
+        <span style="color:var(--green)"><i class="bi bi-check-circle-fill me-2"></i>Morning email digest</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ── FOOTER ── -->
+<footer class="footer">
+  <div class="footer-left">
+    © 2025 TradeAssist Pro · For educational purposes · Not SEBI registered investment advice<br/>
+    Trading in F&O involves risk. Past performance does not guarantee future results.
+  </div>
+  <div class="footer-links">
+    <a href="/pricing/">Pricing</a>
+    <a href="mailto:support@tradeassist.in">Support</a>
+    <a href="/admin/">Admin</a>
+  </div>
+</footer>
+
+<!-- ── SAMPLE SIGNAL JS ── -->
+<script>
+  const SAMPLE_SIGNALS = [
+    {dir:'CE', idx:'NIFTY', strike:'24600', type:'CE', conf:'HIGH', entry:'₹140–155', t1:'₹195', sl:'₹110', pnl:'+₹2,750 per lot'},
+    {dir:'PE', idx:'BANKNIFTY', strike:'52400', type:'PE', conf:'HIGH', entry:'₹185–205', t1:'₹260', sl:'₹140', pnl:'+₹3,000 per lot'},
+    {dir:'CE', idx:'SENSEX', strike:'82000', type:'CE', conf:'MEDIUM', entry:'₹95–108', t1:'₹140', sl:'₹72', pnl:'+₹1,800 per lot'},
+  ];
+
+  function renderSignals() {
+    const el = document.getElementById('sampleSignals');
+    const wrap = document.getElementById('previewWrap');
+    if (!el) return;
+    el.innerHTML = SAMPLE_SIGNALS.map(s => `
+      <div class="sig-card ${s.dir}">
+        <div class="sc-dir">${s.dir}</div>
+        <div class="sc-body">
+          <div class="sc-head">
+            <span class="sc-idx">${s.idx}</span>
+            <span class="sc-strike">${s.strike}</span>
+            <span class="sc-type">${s.type}</span>
+            <span class="conf-pill conf-${s.conf}">${s.conf}</span>
+          </div>
+          <div class="sc-levels">
+            <div class="sc-lv entry"><span>ENTRY</span><span>${s.entry}</span></div>
+            <div class="sc-lv t1"><span>TARGET</span><span>${s.t1}</span></div>
+            <div class="sc-lv sl"><span>SL</span><span>${s.sl}</span></div>
+          </div>
+          <div class="sc-pnl"><i class="bi bi-graph-up-arrow"></i> Est. Profit: ${s.pnl}</div>
+        </div>
+      </div>
+    `).join('');
+    if (wrap) wrap.style.display = 'block';
+  }
+
+  window.addEventListener('load', () => {
+    setTimeout(renderSignals, 600);
+    // Restore active tab from URL hash
+    const hash = window.location.hash;
+    if (hash === '#token') switchTab('token');
+    else if (hash === '#google') switchTab('google');
+  });
+
+  function switchTab(tab) {
+    ['password','token','google'].forEach(t => {
+      document.getElementById('tab-' + t).classList.toggle('active', t === tab);
+      document.getElementById('pane-' + t).classList.toggle('active', t === tab);
+    });
+  }
+
+  function toggleToken() {
+    const inp = document.getElementById('tokenInput');
+    const ico = document.getElementById('tokenEyeIcon');
+    if (inp.type === 'password') {
+      inp.type = 'text';
+      ico.className = 'bi bi-eye-slash';
+    } else {
+      inp.type = 'password';
+      ico.className = 'bi bi-eye';
+    }
+  }
+
+  function doTokenLogin() {
+    const key = document.getElementById('tokenInput').value.trim();
+    const errEl = document.getElementById('token-error');
+    const btn = document.getElementById('tokenBtn');
+
+    if (!key) {
+      errEl.textContent = 'Please paste your API token first.';
+      errEl.style.display = 'block';
+      return;
+    }
+
+    errEl.style.display = 'none';
+    btn.disabled = true;
+    btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Verifying…';
+
+    fetch('/auth/token/', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({token: key})
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.ok) {
+        btn.innerHTML = '<i class="bi bi-check-lg"></i> Authenticated! Redirecting…';
+        window.location.href = data.redirect || '/signals/';
+      } else {
+        errEl.textContent = data.error || 'Token login failed.';
+        errEl.style.display = 'block';
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-key-fill"></i> Login with Token';
+      }
+    })
+    .catch(() => {
+      errEl.textContent = 'Network error. Please try again.';
+      errEl.style.display = 'block';
+      btn.disabled = false;
+      btn.innerHTML = '<i class="bi bi-key-fill"></i> Login with Token';
+    });
+  }
+
+  function handleGoogleResponse(response) {
+    fetch("/auth/google/", {
+      method: "POST",
+      headers: {"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},
+      body: JSON.stringify({credential: response.credential})
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.ok) { window.location.href = data.redirect || "/signals/"; }
+      else { showErr(data.error || "Google login failed"); }
+    })
+    .catch(() => showErr("Network error. Try password login above."));
+  }
+
+  function showErr(msg) {
+    const el = document.getElementById("g-error");
+    if (el) { el.textContent = msg; el.style.display = "block"; }
+  }
+
+  function getCookie(name) {
+    let v = document.cookie.match("(^|;) ?" + name + "=([^;]*)(;|$)");
+    return v ? v[2] : "";
+  }
+
+  // Sync CSRF hidden input from the live cookie just before submit.
+  // Fixes "CSRF token from POST incorrect" when the cookie was rotated
+  // by a login in another tab or after hitting the back button.
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function () {
+        const fresh = getCookie('csrftoken');
+        if (fresh) {
+          const inp = form.querySelector('[name=csrfmiddlewaretoken]');
+          if (inp) inp.value = fresh;
+        }
+      });
+    });
+  });
+</script>
+</body>
+</html>

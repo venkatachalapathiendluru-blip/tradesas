@@ -1,0 +1,364 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+
+{% block title %}Trade Alerts — {{ index }}{% endblock %}
+
+{% block extra_css %}
+<style>
+.alert-card{background:var(--bg-panel);border:1.5px solid var(--b);border-radius:14px;padding:18px 20px;margin-bottom:14px;position:relative;overflow:hidden;}
+.alert-card.CE{border-color:var(--green);}
+.alert-card.PE{border-color:var(--red);}
+.ac-glow{position:absolute;top:0;left:0;right:0;height:3px;}
+.CE .ac-glow{background:linear-gradient(90deg,var(--green),transparent);}
+.PE .ac-glow{background:linear-gradient(90deg,var(--red),transparent);}
+.dir-badge{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:900;}
+.dir-CE{background:rgba(0,135,90,.12);color:var(--green);border:1px solid rgba(0,135,90,.3);}
+.dir-PE{background:rgba(192,57,43,.12);color:var(--red);border:1px solid rgba(192,57,43,.3);}
+.dir-WAIT{background:rgba(240,194,70,.12);color:var(--gold);border:1px solid rgba(240,194,70,.3);}
+.strike-big{font-size:30px;font-weight:900;color:var(--t1);font-family:var(--mono);}
+.lvl-box{background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:8px;padding:8px 10px;text-align:center;}
+.lvl-label{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:3px;}
+.lvl-val{font-size:13px;font-weight:700;font-family:var(--mono);}
+.lvl-entry .lvl-val{color:var(--blue);}
+.lvl-t1 .lvl-val{color:var(--green);}
+.lvl-t2 .lvl-val{color:#00c853;font-size:15px;}
+.lvl-sl .lvl-val{color:var(--red);}
+.conf-bar-wrap{height:5px;background:rgba(255,255,255,.07);border-radius:3px;}
+.conf-bar{height:100%;border-radius:3px;transition:width .4s;}
+.sig-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;}
+.sig-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.02);border:1px solid var(--b);font-size:11px;}
+.sig-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.sig-dot.good{background:var(--green);}
+.sig-dot.warn{background:var(--gold);}
+.sig-dot.bad{background:var(--red);}
+.stat-mini{background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;padding:12px 16px;text-align:center;}
+.stat-mini-val{font-size:22px;font-weight:900;}
+.stat-mini-lbl{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;margin-top:2px;}
+.status-badge{display:inline-block;font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;white-space:nowrap;}
+.sb-open{background:rgba(33,150,243,.15);color:var(--blue);}
+.sb-trig{background:rgba(240,194,70,.15);color:var(--gold);}
+.sb-t1{background:rgba(0,135,90,.15);color:var(--green);}
+.sb-t2{background:rgba(0,200,83,.2);color:#00c853;}
+.sb-sl_h{background:rgba(192,57,43,.15);color:var(--red);}
+.sb-expi{background:rgba(255,255,255,.06);color:var(--t3);}
+.hist-tbl{width:100%;border-collapse:collapse;font-size:12px;}
+.hist-tbl thead th{background:rgba(255,255,255,.04);color:var(--t3);font-size:10px;text-transform:uppercase;letter-spacing:.6px;padding:8px 12px;border-bottom:1px solid var(--b);}
+.hist-tbl tbody td{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.03);}
+.hist-tbl tbody tr:hover td{background:rgba(255,255,255,.02);}
+.diag-box{background:rgba(240,194,70,.05);border:1px solid rgba(240,194,70,.2);border-radius:8px;padding:10px 14px;margin-top:10px;}
+.diag-title{font-size:10px;font-weight:700;text-transform:uppercase;color:var(--gold);margin-bottom:6px;letter-spacing:.6px;}
+.diag-line{font-size:11px;color:var(--t2);}
+.miss-tag{display:inline-block;background:rgba(240,194,70,.12);color:var(--gold);border-radius:4px;padding:1px 7px;font-size:10px;margin:2px;}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- Header -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+  <div>
+    <h2 style="margin:0;font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px;">
+      <i class="bi bi-bell-fill" style="color:var(--blue);"></i>Trade Alerts
+    </h2>
+    <div style="font-size:12px;color:var(--t3);margin-top:3px;">
+      Real-time CE/PE signals · <span id="spotBadge">{{ index }} ₹{{ live_price|floatformat:0 }}
+      <span style="color:{% if live_change >= 0 %}var(--green){% else %}var(--red){% endif %};">({{ live_change|floatformat:2 }}%)</span>
+      </span>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    {% for idx in idx_list %}
+    <a href="?index={{ idx }}" style="padding:5px 13px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid {% if index == idx %}var(--blue){% else %}var(--b){% endif %};color:{% if index == idx %}var(--blue){% else %}var(--t2){% endif %};background:{% if index == idx %}rgba(33,150,243,.1){% else %}transparent{% endif %};">{{ idx }}</a>
+    {% endfor %}
+    <button onclick="generateAlert()" id="genBtn" style="padding:7px 16px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-weight:700;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
+      <i class="bi bi-lightning-fill"></i> Generate Alert
+    </button>
+    <a href="/marketdata/daily-setup/?index={{ index }}" style="padding:7px 12px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;text-decoration:none;">
+      <i class="bi bi-graph-up"></i> Daily Setup
+    </a>
+  </div>
+</div>
+
+<!-- Stats -->
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;">
+  <div class="stat-mini">
+    <div class="stat-mini-val" style="color:var(--blue);">{{ open_alerts|length }}</div>
+    <div class="stat-mini-lbl">Active</div>
+  </div>
+  <div class="stat-mini">
+    <div class="stat-mini-val" style="color:var(--green);">{{ wins }}</div>
+    <div class="stat-mini-lbl">Wins</div>
+  </div>
+  <div class="stat-mini">
+    <div class="stat-mini-val" style="color:var(--red);">{{ losses }}</div>
+    <div class="stat-mini-lbl">Losses</div>
+  </div>
+  <div class="stat-mini">
+    <div class="stat-mini-val" style="color:{% if win_rate >= 60 %}var(--green){% elif win_rate >= 40 %}var(--gold){% else %}var(--red){% endif %};">{{ win_rate }}%</div>
+    <div class="stat-mini-lbl">Win Rate</div>
+  </div>
+</div>
+
+<!-- Active Alerts Section Label -->
+<div class="section-label"><i class="bi bi-broadcast"></i> Active Alerts</div>
+
+{% if open_alerts %}
+{% for alert in open_alerts %}
+{# Detect if this alert contradicts the current market direction #}
+{% if current_direction != 'WAIT' and alert.direction != current_direction %}
+<div style="background:rgba(234,179,8,.07);border:1.5px solid rgba(234,179,8,.4);border-radius:12px;padding:10px 16px;margin-bottom:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+  <span style="font-size:18px;">⚠️</span>
+  <div style="font-size:12px;color:var(--warn);line-height:1.5;flex:1;min-width:200px;">
+    <b>Direction conflict — do NOT enter this trade yet.</b>
+    Alert says <b>{{ alert.direction }}</b> but current signals say
+    <b style="color:{% if current_direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ current_direction }}{% if current_conf %} ({{ current_conf }}% confidence){% endif %}</b>.
+    Close this alert and generate a fresh one when signals realign.
+  </div>
+  <a href="/marketdata/daily-setup/?index={{ index }}" style="white-space:nowrap;font-size:11px;padding:5px 10px;border-radius:6px;background:rgba(234,179,8,.15);color:var(--warn);border:1px solid rgba(234,179,8,.3);text-decoration:none;flex-shrink:0;">View Daily Setup →</a>
+</div>
+{% endif %}
+<div class="alert-card {{ alert.direction }}" id="ac-{{ alert.id }}">
+  <div class="ac-glow"></div>
+  <div style="display:flex;align-items:start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:12px;">
+    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+      <span class="dir-badge dir-{{ alert.direction }}">
+        {% if alert.direction == 'CE' %}▲ BUY CALL{% elif alert.direction == 'PE' %}▼ BUY PUT{% else %}⏸ WAIT{% endif %}
+      </span>
+      <div class="strike-big">{{ alert.strike }}</div>
+      <div>
+        <div style="font-size:10px;color:var(--t3);">ATM {{ alert.atm }} · {{ alert.index }} · {{ alert.timeframe }}</div>
+        <div style="font-size:11px;color:var(--t2);">{{ alert.signal_date|date:"d M Y" }} · {{ alert.get_status_display }}</div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <span class="status-badge sb-{{ alert.status|lower|slice:':4' }}">{{ alert.get_status_display }}</span>
+      {% if current_direction != 'WAIT' and alert.direction != current_direction %}
+      <div style="margin-top:5px;"><span style="background:rgba(234,179,8,.15);color:var(--warn);font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;">⚠ DIRECTION CONFLICT</span></div>
+      {% endif %}
+      <div style="font-size:10px;color:var(--t3);margin-top:4px;">
+        {% if alert.vix_at_signal %}VIX {{ alert.vix_at_signal }}{% endif %}
+        {% if alert.pcr_at_signal %} · PCR {{ alert.pcr_at_signal }}{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Levels -->
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px;">
+    <div class="lvl-box lvl-entry"><div class="lvl-label">Entry</div><div class="lvl-val">₹{{ alert.entry_lo }}–{{ alert.entry_hi }}</div></div>
+    <div class="lvl-box lvl-t1"><div class="lvl-label">Target 1</div><div class="lvl-val">₹{{ alert.target1 }}</div></div>
+    <div class="lvl-box lvl-t2"><div class="lvl-label">Target 2</div><div class="lvl-val">₹{{ alert.target2 }}</div></div>
+    <div class="lvl-box lvl-sl"><div class="lvl-label">Stop Loss</div><div class="lvl-val">₹{{ alert.stop_loss }}</div></div>
+  </div>
+
+  <!-- Confidence -->
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+    <div style="font-size:11px;color:var(--t3);white-space:nowrap;">Confidence</div>
+    <div class="conf-bar-wrap" style="flex:1;">
+      <div class="conf-bar" style="width:{{ alert.confidence }}%;background:{% if alert.confidence >= 70 %}var(--green){% elif alert.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};"></div>
+    </div>
+    <div style="font-size:13px;font-weight:800;color:{% if alert.confidence >= 70 %}var(--green){% elif alert.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ alert.confidence }}%</div>
+    <div style="font-size:12px;color:var(--gold);font-weight:700;">R:R {{ alert.rr_ratio }}:1</div>
+  </div>
+
+  <!-- Signals -->
+  {% if alert.signals_json %}
+  <div class="sig-grid">
+    {% with s=alert.signals_json %}
+    <div class="sig-item">
+      <div class="sig-dot {% if s.backtest.score >= 60 %}good{% elif s.backtest.score >= 40 %}warn{% else %}bad{% endif %}"></div>
+      <div><div style="font-weight:600;">Pattern Match</div><div style="color:var(--t3);">{{ s.backtest.matches }} similar · {{ s.backtest.success_rate }}% success</div></div>
+    </div>
+    <div class="sig-item">
+      <div class="sig-dot {% if s.safety.score >= 60 %}good{% elif s.safety.score >= 40 %}warn{% else %}bad{% endif %}"></div>
+      <div><div style="font-weight:600;">Safety Score</div><div style="color:var(--t3);">{{ s.safety.score }}/100 · {{ s.safety.verdict }}</div></div>
+    </div>
+    <div class="sig-item">
+      <div class="sig-dot {% if s.vix.score >= 60 %}good{% elif s.vix.score >= 40 %}warn{% else %}bad{% endif %}"></div>
+      <div><div style="font-weight:600;">India VIX</div><div style="color:var(--t3);">{{ s.vix.value|default:"—" }} · {{ s.vix.trend }}</div></div>
+    </div>
+    <div class="sig-item">
+      <div class="sig-dot {% if s.fii_dii.score >= 60 %}good{% elif s.fii_dii.score >= 40 %}warn{% else %}bad{% endif %}"></div>
+      <div><div style="font-weight:600;">FII / DII</div><div style="color:var(--t3);">Net ₹{{ s.fii_dii.net_flow|floatformat:0 }} Cr</div></div>
+    </div>
+    {% endwith %}
+  </div>
+  {% endif %}
+
+  {% if alert.trigger_rule %}
+  <div class="rule-box rule-trigger" style="margin-top:10px;"><b>▶ Trigger:</b> {{ alert.trigger_rule }}</div>
+  {% endif %}
+  {% if alert.avoid_rule %}
+  <div class="rule-box rule-avoid"><b>✕ Avoid:</b> {{ alert.avoid_rule }}</div>
+  {% endif %}
+
+  <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
+    <button onclick="closeAlert({{ alert.id }},'TARGET2_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--green);background:rgba(0,135,90,.1);color:var(--green);font-size:11px;font-weight:700;cursor:pointer;">🎯 Target 2 Hit</button>
+    <button onclick="closeAlert({{ alert.id }},'TARGET1_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid rgba(0,135,90,.5);background:rgba(0,135,90,.06);color:#00c853;font-size:11px;font-weight:700;cursor:pointer;">T1 Hit</button>
+    <button onclick="closeAlertPrompt({{ alert.id }},'SL_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--red);background:rgba(192,57,43,.08);color:var(--red);font-size:11px;font-weight:700;cursor:pointer;">❌ SL Hit</button>
+    <button onclick="closeAlert({{ alert.id }},'EXPIRED')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--b);background:rgba(255,255,255,.03);color:var(--t3);font-size:11px;cursor:pointer;">Expire</button>
+  </div>
+</div>
+{% endfor %}
+
+{% else %}
+<div class="empty-state" style="margin-bottom:20px;">
+  <i class="bi bi-bell-slash"></i>
+  No active alerts for {{ index }}.
+  <div style="margin-top:14px;">
+    <button onclick="generateAlert()" style="padding:8px 20px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-weight:700;cursor:pointer;">
+      <i class="bi bi-lightning-fill"></i> Generate Alert Now
+    </button>
+  </div>
+</div>
+{% endif %}
+
+<!-- History -->
+{% if closed_alerts %}
+<div class="section-label" style="margin-top:8px;"><i class="bi bi-clock-history"></i> Alert History</div>
+<div style="overflow-x:auto;background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;">
+  <table class="hist-tbl">
+    <thead>
+      <tr><th>Date</th><th>Dir</th><th>Strike</th><th>Entry</th><th>T1</th><th>T2</th><th>SL</th><th>Conf</th><th>R:R</th><th>Status</th><th>P&L</th><th>Diagnosis</th></tr>
+    </thead>
+    <tbody>
+    {% for alert in closed_alerts %}
+    <tr>
+      <td style="color:var(--t2);white-space:nowrap;">{{ alert.signal_date|date:"d M" }}</td>
+      <td><span class="dir-badge dir-{{ alert.direction }}" style="padding:2px 7px;font-size:10px;">{{ alert.direction }}</span></td>
+      <td style="font-family:var(--mono);font-weight:700;">{{ alert.strike }}</td>
+      <td style="color:var(--blue);font-family:var(--mono);">{{ alert.entry_lo }}-{{ alert.entry_hi }}</td>
+      <td style="color:var(--green);font-family:var(--mono);">{{ alert.target1 }}</td>
+      <td style="color:#00c853;font-family:var(--mono);">{{ alert.target2 }}</td>
+      <td style="color:var(--red);font-family:var(--mono);">{{ alert.stop_loss }}</td>
+      <td style="color:{% if alert.confidence >= 70 %}var(--green){% elif alert.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ alert.confidence }}%</td>
+      <td style="color:var(--t2);">{{ alert.rr_ratio }}</td>
+      <td>
+        {% if alert.status == 'TARGET2_HIT' %}<span class="status-badge sb-t2">🎯 WIN</span>
+        {% elif alert.status == 'TARGET1_HIT' %}<span class="status-badge sb-t1">T1</span>
+        {% elif alert.status == 'SL_HIT' %}<span class="status-badge sb-sl_h">❌ SL</span>
+        {% else %}<span class="status-badge sb-expi">EXP</span>{% endif %}
+      </td>
+      <td>{% if alert.result %}{% if alert.result.pnl_pct %}<span style="color:{% if alert.result.outcome == 'WIN' %}var(--green){% else %}var(--red){% endif %};font-weight:700;">{{ alert.result.pnl_pct }}%</span>{% else %}—{% endif %}{% else %}—{% endif %}</td>
+      <td style="max-width:180px;">{% if alert.result and alert.result.diagnosis_text %}<span title="{{ alert.result.diagnosis_text }}" style="font-size:10px;color:var(--gold);cursor:help;"><i class="bi bi-info-circle"></i> {{ alert.result.diagnosis_text|truncatechars:40 }}</span>{% else %}—{% endif %}</td>
+    </tr>
+    {% if alert.result and alert.result.missed_points %}
+    <tr style="background:rgba(240,194,70,.03);">
+      <td colspan="12" style="padding:6px 12px 10px;">
+        <div class="diag-box">
+          <div class="diag-title"><i class="bi bi-bug"></i> Failure Analysis</div>
+          <div class="diag-line">{{ alert.result.diagnosis_text }}</div>
+          <div style="margin-top:5px;">{% for pt in alert.result.missed_points %}<span class="miss-tag">⚠ {{ pt }}</span>{% endfor %}</div>
+        </div>
+      </td>
+    </tr>
+    {% endif %}
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- Beginner Guide -->
+<div class="page-card" style="margin-top:16px;">
+  <div class="page-hd"><i class="bi bi-mortarboard-fill"></i> How Alerts Work — Beginner Guide</div>
+  <div class="grid-2" style="gap:12px;">
+    <div class="rule-box rule-note">
+      <b>What is a Trade Alert?</b><br>The system analyses historical patterns, VIX, FII flows, and PCR to generate a CE (Call/Buy) or PE (Put/Buy) signal with entry, target, and stop-loss levels.
+    </div>
+    <div class="rule-box rule-note">
+      <b>Confidence Score</b><br>
+      <span style="color:var(--green);font-weight:700;">70%+</span> = Strong signal.
+      <span style="color:var(--gold);font-weight:700;">55–69%</span> = Moderate — use smaller size.
+      <span style="color:var(--red);font-weight:700;">&lt;55%</span> = Weak — skip or observe only.
+    </div>
+    <div class="rule-box rule-note">
+      <b>R:R Ratio</b> (Risk : Reward)<br>R:R of 1:2 means for every ₹1 you risk, you can earn ₹2. Always look for signals with R:R ≥ 1.5.
+    </div>
+    <div class="rule-box rule-note">
+      <b>Failure Diagnosis</b><br>When an alert hits SL, the system analyses <i>why</i>: VIX too low/high, FII contra-signal, PCR mismatch, or expiry theta decay.
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Alerts page — live spot + current premium tracking via RT engine
+(function(){
+  const IDX = '{{ index }}';
+  RT.setIndex(IDX);
+
+  function s(id){ return document.getElementById(id); }
+
+  RT.on('realtime', function(d){
+    if (d.index !== IDX) return;
+
+    // Spot badge in header
+    const sb = s('spotBadge');
+    if(sb){
+      const tk = (d.ticker||{})[IDX] || {};
+      const pct = (tk.pct||0).toFixed(2);
+      const col = (tk.pct||0) >= 0 ? 'var(--green)' : 'var(--red)';
+      sb.innerHTML = IDX + ' ₹' + Math.round(d.spot).toLocaleString('en-IN')
+        + ' <span style="color:' + col + '">(' + (tk.pct >= 0 ? '+' : '') + pct + '%)</span>';
+    }
+
+    // Live premium for each active alert row (id="alert-ltp-{id}")
+    // Match strike from chain data
+    (d.chain||[]).forEach(row => {
+      // CE alert
+      const ce = s('alert-ltp-ce-' + row.k);
+      if(ce){ ce.textContent = '₹' + row.ce; ce.dataset.ltp = row.ce; }
+      // PE alert
+      const pe = s('alert-ltp-pe-' + row.k);
+      if(pe){ pe.textContent = '₹' + row.pe; pe.dataset.ltp = row.pe; }
+    });
+
+    // Update PCR / VIX in alert context bar
+    const apcr = s('alert-pcr'); if(apcr) apcr.textContent = d.pcr;
+    const avix = s('alert-vix'); if(avix && d.vix) avix.textContent = d.vix.toFixed(1);
+    const ats  = s('alert-ts');  if(ats) ats.textContent = d.ts;
+  });
+})();
+
+function generateAlert(){
+  const btn = document.getElementById('genBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<i class="bi bi-arrow-clockwise spinning"></i> Generating…';
+  const fd = new FormData();
+  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  fd.append('index', '{{ index }}');
+  fd.append('timeframe', 'INTRADAY');
+  fetch('/marketdata/api/generate-alert/', {method:'POST', body:fd})
+    .then(r=>r.json())
+    .then(d=>{
+      if(d.status === 'created'){
+        btn.innerHTML = '<i class="bi bi-check-lg"></i> Alert Created!';
+        setTimeout(()=>window.location.reload(), 800);
+      } else {
+        btn.innerHTML = '<i class="bi bi-info-circle"></i> ' + (d.reason || 'Low confidence');
+        btn.style.background = 'var(--gold)';
+        setTimeout(()=>{ btn.innerHTML='<i class="bi bi-lightning-fill"></i> Generate Alert'; btn.style.background=''; btn.disabled=false; }, 3000);
+      }
+    })
+    .catch(()=>{ btn.innerHTML='<i class="bi bi-lightning-fill"></i> Generate Alert'; btn.disabled=false; });
+}
+
+function closeAlert(id, status, exitPrice){
+  const fd = new FormData();
+  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  fd.append('status', status);
+  if(exitPrice) fd.append('exit_price', exitPrice);
+  fetch('/marketdata/api/alerts/'+id+'/close/', {method:'POST', body:fd})
+    .then(r=>r.json())
+    .then(()=>{ document.getElementById('ac-'+id).style.opacity='.4'; setTimeout(()=>window.location.reload(), 500); })
+    .catch(()=>{});
+}
+
+function closeAlertPrompt(id, status){
+  const price = prompt('Exit price (optional):');
+  closeAlert(id, status, price);
+}
+</script>
+{% endblock %}

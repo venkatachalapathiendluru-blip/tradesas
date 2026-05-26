@@ -64,18 +64,18 @@ def analyze_daily_traps(target_date: date, instrument: str = "NIFTY") -> Dict:
             day_close = float(records.last().close)
             
             # False breakout above resistance
-            if day_high > sniper_levels.resistance and day_close < sniper_levels.resistance:
+            if day_high > sniper_levels.upper and day_close < sniper_levels.upper:
                 traps["trap_detected"] = True
                 traps["trap_type"] = "BULL_TRAP"
-                traps["trap_description"] = f"Market broke above {sniper_levels.resistance} but closed below it"
+                traps["trap_description"] = f"Market broke above {sniper_levels.upper} but closed below it"
                 traps["how_to_avoid"] = "Wait for candle close above resistance before entering CE"
                 traps["victims"].append("CE buyers who entered on breakout")
             
             # False breakdown below support
-            elif day_low < sniper_levels.support and day_close > sniper_levels.support:
+            elif day_low < sniper_levels.lower and day_close > sniper_levels.lower:
                 traps["trap_detected"] = True
                 traps["trap_type"] = "BEAR_TRAP"
-                traps["trap_description"] = f"Market broke below {sniper_levels.support} but closed above it"
+                traps["trap_description"] = f"Market broke below {sniper_levels.lower} but closed above it"
                 traps["how_to_avoid"] = "Wait for candle close below support before entering PE"
                 traps["victims"].append("PE buyers who entered on breakdown")
     
@@ -145,11 +145,11 @@ def get_daily_market_summary(target_date: date, instrument: str = "NIFTY") -> Di
     sniper = SniperLevel.objects.filter(index=instrument, date=target_date).first()
     if sniper:
         summary["key_levels"] = {
-            "resistance": float(sniper.resistance),
-            "support": float(sniper.support),
-            "pivot": float(sniper.pivot) if sniper.pivot else None,
-            "breakout_direction": sniper.breakout_direction,
-            "breakout_confirmed": sniper.breakout_confirmed
+            "resistance": float(sniper.upper),
+            "support": float(sniper.lower),
+            "pivot": float(sniper.sniper),
+            "breakout_direction": sniper.bias,
+            "breakout_confirmed": False,
         }
     
     # Patterns

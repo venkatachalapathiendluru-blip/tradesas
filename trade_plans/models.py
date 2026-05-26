@@ -454,3 +454,101 @@ class TradePlanSettings(models.Model):
         """Get or create singleton settings"""
         settings, _ = cls.objects.get_or_create(pk=1)
         return settings
+
+
+class DailyPrediction(models.Model):
+    """
+    Simple daily prediction tracker — record before market open, mark outcome after close.
+    Beginner-friendly: tracks win/loss history to build discipline.
+    """
+    DIRECTION_CHOICES = [
+        ('BULLISH', 'Bullish (Buy CE)'),
+        ('BEARISH', 'Bearish (Buy PE)'),
+        ('SIDEWAYS', 'Sideways (Sell/Spread)'),
+    ]
+    OUTCOME_CHOICES = [
+        ('PENDING', 'Pending'),
+        ('SUCCESS', 'Success (Target Hit)'),
+        ('PARTIAL', 'Partial (Between Entry & Target)'),
+        ('FAILED', 'Failed (SL Hit)'),
+        ('SKIPPED', 'Skipped (Did Not Trade)'),
+    ]
+    INDEX_CHOICES = [
+        ('NIFTY', 'NIFTY 50'),
+        ('BANKNIFTY', 'Bank NIFTY'),
+        ('SENSEX', 'SENSEX'),
+    ]
+
+    # When & What
+    date = models.DateField(default=date.today)
+    index = models.CharField(max_length=15, choices=INDEX_CHOICES, default='NIFTY')
+    direction = models.CharField(max_length=10, choices=DIRECTION_CHOICES)
+
+    # Price levels at prediction time
+    spot_at_prediction = models.DecimalField(max_digits=10, decimal_places=2)
+    entry_level = models.DecimalField(max_digits=10, decimal_places=2, help_text="NIFTY level to enter")
+    target_1 = models.DecimalField(max_digits=10, decimal_places=2)
+    target_2 = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    stop_loss = models.DecimalField(max_digits=10, decimal_places=2)
+
+    # Option details (optional)
+    option_strike = models.IntegerField(null=True, blank=True)
+    option_type = models.CharField(max_length=2, choices=[('CE','CE'),('PE','PE')], null=True, blank=True)
+    option_entry_price = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+
+    # Signals that led to prediction
+    pcr_at_entry = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    vix_at_entry = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    gift_nifty_at_entry = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    notes = models.TextField(blank=True, help_text="Why did you take this trade?")
+
+    # Outcome (fill after market close)
+    outcome = models.CharField(max_length=10, choices=OUTCOME_CHOICES, default='PENDING')
+    actual_close = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    option_exit_price = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    pnl_points = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    lesson_learnt = models.TextField(blank=True, help_text="What did you learn from this trade?")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-date', '-created_at']
+        verbose_name = "Daily Prediction"
+        verbose_name_plural = "Daily Predictions"
+
+    def __str__(self):
+        return f"{self.date} {self.index} {self.direction} → {self.outcome}"
+
+    @property
+    def is_win(self):
+        return self.outcome == 'SUCCESS'
+
+    @property
+    def is_loss(self):
+        return self.outcome == 'FAILED'
+
+    @classmethod
+    def win_rate(cls):
+        decided = cls.objects.filter(outcome__in=['SUCCESS', 'FAILED', 'PARTIAL'])
+        if not decided.exists():
+            return 0
+        wins = decided.filter(outcome='SUCCESS').count()
+        return round(wins / decided.count() * 100, 1)
+
+    @classmethod
+    def streak(cls):
+        """Current win/loss streak"""
+        recent = list(cls.objects.filter(
+            outcome__in=['SUCCESS', 'FAILED']
+        ).values_list('outcome', flat=True)[:10])
+        if not recent:
+            return 0, ''
+        last = recent[0]
+        count = 0
+        for r in recent:
+            if r == last:
+                count += 1
+            else:
+                break
+        return count, 'W' if last == 'SUCCESS' else 'L'

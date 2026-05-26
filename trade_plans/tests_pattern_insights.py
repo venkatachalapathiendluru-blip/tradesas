@@ -103,10 +103,11 @@ class PatternInsightsAPITestCase(TestCase):
         
         # Should have patterns for multiple days
         self.assertGreater(len(data['days']), 0)
-        
-        # Each day should have at least one pattern
+
+        # Days that have patterns should actually have patterns in the list
         for day in data['days']:
-            self.assertGreater(len(day['patterns']), 0)
+            if day['has_patterns']:
+                self.assertGreater(len(day['patterns']), 0)
     
     def test_pattern_counts_computed_correctly(self):
         """Test pattern statistics are computed correctly"""

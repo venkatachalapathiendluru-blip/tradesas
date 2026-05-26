@@ -1,0 +1,653 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>{% block title %}TradeAssist — F&O Intelligence{% endblock %}</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<!-- Inter loaded via CSS @import -->
+<link rel="stylesheet" href="{% static 'marketdata/css/elite_trading.css' %}?v=4.0">
+<style>
+/* ── Groww-inspired light mode ── */
+[data-theme="light"] {
+  --bg:#f0f4f9; --bg-panel:#ffffff; --bg-glass:#f8fafc; --sidebar:#ffffff;
+  --blue:#1b5ec2; --blue-g:rgba(27,94,194,.15); --blue-d:rgba(27,94,194,.09); --blue-b:rgba(27,94,194,.12);
+  --green:#00875a; --green-g:rgba(0,135,90,.15); --green-d:rgba(0,135,90,.09);
+  --red:#c0392b;   --red-g:rgba(192,57,43,.15);  --red-d:rgba(192,57,43,.09);
+  --gold:#b7600a;  --gold-g:rgba(183,96,10,.15); --gold-d:rgba(183,96,10,.09);
+  --t1:#1a1a2e; --t2:#4a5568; --t3:#9aa5b1;
+  --b:rgba(160,174,192,.25); --b2:rgba(160,174,192,.5); --b-bl:rgba(27,94,194,.2);
+  --card:#ffffff; --border:rgba(160,174,192,.25); --text:#1a1a2e;
+}
+[data-theme="light"] body { background:var(--bg); }
+[data-theme="light"] .ticker-strip { background:linear-gradient(90deg,#1a2744,#1e3660); border-color:rgba(0,0,0,.15); }
+[data-theme="light"] .ticker-strip .tn,.ticker-strip .ist { color:rgba(255,255,255,.55); }
+[data-theme="light"] .ticker-strip .tv { color:#fff; }
+[data-theme="light"] .sidebar { background:#fff; border-color:rgba(160,174,192,.25); box-shadow:2px 0 20px rgba(0,0,0,.06); }
+[data-theme="light"] .brand-nm { color:#1a1a2e; }
+[data-theme="light"] .brand-tg { color:var(--blue); }
+[data-theme="light"] .nav-grp-lbl { color:#9aa5b1; }
+[data-theme="light"] .nav-link { color:#4a5568; }
+[data-theme="light"] .nav-link:hover { background:#f0f5ff; color:var(--blue); }
+[data-theme="light"] .nav-link.act { background:linear-gradient(90deg,rgba(27,94,194,.1),transparent); color:var(--blue); border-left-color:var(--blue); }
+[data-theme="light"] .nav-link.act .nico { background:rgba(27,94,194,.12); color:var(--blue); }
+[data-theme="light"] .wrap,.inner,.card,.panel,.page-card { background:transparent; }
+[data-theme="light"] .theme-btn { background:#fff; border-color:rgba(160,174,192,.4); color:#4a5568; }
+
+/* ── page card ── */
+.page-card {
+  background:var(--bg-panel); border:1px solid var(--b); border-radius:14px;
+  padding:20px 24px; margin-bottom:16px;
+}
+.page-hd {
+  font-size:11px; font-weight:700; letter-spacing:1.2px; text-transform:uppercase;
+  color:var(--t3); margin-bottom:14px; display:flex; align-items:center; gap:8px;
+}
+.page-hd i { font-size:13px; color:var(--blue); }
+
+/* ── Expiry badges in sidebar ── */
+.expiry-strip { padding:10px 16px; border-top:1px solid var(--b); margin-top:auto; }
+.exp-row { display:flex; justify-content:space-between; align-items:center; padding:4px 0; font-size:11px; }
+.exp-idx { color:var(--t2); font-weight:600; font-family:var(--mono); }
+.exp-date { color:var(--t3); font-family:var(--mono); font-size:10px; }
+.exp-dte  { font-family:var(--mono); font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; }
+.exp-dte.close  { background:rgba(239,83,80,.15); color:var(--red); }
+.exp-dte.soon   { background:rgba(240,194,70,.15); color:var(--gold); }
+.exp-dte.normal { background:rgba(33,150,243,.1);  color:var(--blue); }
+
+/* ── Tooltip helper ── */
+[data-tip] { position:relative; cursor:help; }
+[data-tip]::after {
+  content:attr(data-tip); position:absolute; bottom:calc(100% + 6px); left:50%;
+  transform:translateX(-50%); background:#1e222d; color:var(--t1); font-size:11px;
+  padding:6px 10px; border-radius:7px; white-space:nowrap; max-width:220px;
+  white-space:normal; text-align:center; pointer-events:none;
+  box-shadow:0 4px 14px rgba(0,0,0,.4); z-index:9999; opacity:0;
+  transition:opacity .15s; line-height:1.4; font-weight:400;
+}
+[data-tip]:hover::after { opacity:1; }
+
+/* ── Bias banner (reusable) ── */
+.bias-banner { border-radius:12px; padding:14px 18px; border:1.5px solid; margin-bottom:16px; }
+.bias-banner.Bullish { border-color:var(--green); background:var(--green-d); }
+.bias-banner.Bearish { border-color:var(--red);   background:var(--red-d); }
+.bias-banner.Neutral { border-color:var(--gold);  background:var(--gold-d); }
+.bias-icon { font-size:24px; font-weight:900; margin-bottom:4px; }
+.bias-icon.Bullish { color:var(--green); }
+.bias-icon.Bearish { color:var(--red); }
+.bias-icon.Neutral { color:var(--gold); }
+
+/* ── Metric card ── */
+.metric-card { background:var(--bg-panel); border:1px solid var(--b); border-radius:12px; padding:14px 16px; text-align:center; }
+.metric-label { font-size:10px; text-transform:uppercase; letter-spacing:.8px; color:var(--t3); margin-bottom:6px; }
+.metric-value { font-size:22px; font-weight:800; font-family:var(--mono); }
+.metric-sub   { font-size:11px; color:var(--t2); margin-top:4px; }
+
+/* ── Level grid ── */
+.level-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+.level-box { background:var(--bg-panel); border:1px solid var(--b); border-radius:10px; padding:10px 12px; text-align:center; }
+.level-label { font-size:9px; text-transform:uppercase; letter-spacing:.6px; color:var(--t3); margin-bottom:4px; }
+.level-val   { font-size:14px; font-weight:700; font-family:var(--mono); }
+.level-entry .level-val { color:var(--blue); }
+.level-t1    .level-val { color:var(--green); }
+.level-t2    .level-val { color:#00c853; font-size:16px; }
+.level-sl    .level-val { color:var(--red); }
+
+/* ── Signal cards ── */
+.signal-card { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border-radius:8px; background:rgba(255,255,255,.02); border:1px solid var(--b); margin-bottom:8px; }
+.signal-dot-wrap { width:10px; height:10px; border-radius:50%; flex-shrink:0; margin-top:2px; }
+.sd-green { background:var(--green); box-shadow:0 0 6px var(--green); }
+.sd-red   { background:var(--red);   box-shadow:0 0 6px var(--red); }
+.sd-gold  { background:var(--gold);  box-shadow:0 0 6px var(--gold); }
+.sd-blue  { background:var(--blue);  box-shadow:0 0 6px var(--blue); }
+.signal-title { font-size:12px; font-weight:600; color:var(--t1); }
+.signal-desc  { font-size:11px; color:var(--t2); margin-top:2px; line-height:1.4; }
+
+/* ── Rule boxes ── */
+.rule-box { padding:8px 12px; border-radius:0 8px 8px 0; font-size:12px; margin-top:8px; line-height:1.5; }
+.rule-trigger { background:rgba(33,150,243,.06); border-left:3px solid var(--blue); color:var(--t2); }
+.rule-avoid   { background:rgba(239,83,80,.06);  border-left:3px solid var(--red);  color:var(--t2); }
+.rule-note    { background:rgba(240,194,70,.06);  border-left:3px solid var(--gold); color:var(--t2); }
+
+/* ── Trade plan card ── */
+.trade-plan-card { border-radius:14px; padding:18px 20px; border:1.5px solid; margin-bottom:14px; }
+.trade-plan-card.CE { border-color:var(--green); background:var(--green-d); }
+.trade-plan-card.PE { border-color:var(--red);   background:var(--red-d); }
+.trade-plan-card.WAIT { border-color:var(--gold); background:var(--gold-d); }
+.plan-dir   { font-size:22px; font-weight:900; }
+.plan-dir.CE   { color:var(--green); }
+.plan-dir.PE   { color:var(--red); }
+.plan-dir.WAIT { color:var(--gold); }
+.plan-strike { font-size:32px; font-weight:900; color:var(--t1); font-family:var(--mono); }
+.rr-badge { background:rgba(171,71,188,.15); color:#ab47bc; border:1px solid rgba(171,71,188,.3); border-radius:8px; padding:4px 10px; font-weight:800; font-size:12px; }
+.entry-range { background:rgba(33,150,243,.08); border:1px solid rgba(33,150,243,.2); border-radius:8px; padding:8px 12px; margin:10px 0; }
+.entry-label { font-size:10px; text-transform:uppercase; letter-spacing:.6px; color:var(--t3); margin-bottom:3px; }
+.entry-value { font-size:18px; font-weight:700; color:var(--blue); font-family:var(--mono); }
+.target-row  { display:flex; gap:8px; flex-wrap:wrap; margin:8px 0; }
+.tgt-t1 { background:rgba(0,135,90,.12); color:var(--green); border:1px solid rgba(0,135,90,.25); border-radius:8px; padding:5px 12px; font-weight:700; }
+.tgt-t2 { background:rgba(0,200,83,.18); color:#00c853; border:1px solid rgba(0,200,83,.3); border-radius:8px; padding:5px 12px; font-weight:700; }
+.sl-pill { background:rgba(192,57,43,.1); color:var(--red); border:1px solid rgba(192,57,43,.25); border-radius:8px; padding:5px 12px; font-weight:700; }
+
+/* ── OI table ── */
+.oi-table { width:100%; border-collapse:collapse; font-size:12px; }
+.oi-table thead th { background:rgba(255,255,255,.03); color:var(--t3); font-size:10px; text-transform:uppercase; letter-spacing:.6px; padding:8px 10px; border-bottom:1px solid var(--b); }
+.oi-table tbody td { padding:8px 10px; border-bottom:1px solid rgba(255,255,255,.03); }
+.oi-table tbody tr:hover td { background:rgba(255,255,255,.02); }
+.oi-table .atm-row td { background:rgba(33,150,243,.07); }
+.oi-table .res-row td { background:rgba(239,83,80,.05); }
+.oi-table .sup-row td { background:rgba(0,135,90,.05); }
+
+/* ── Pivot table ── */
+.pivot-tbl { width:100%; border-collapse:collapse; font-size:12px; }
+.pivot-tbl td { padding:6px 10px; border-bottom:1px solid rgba(255,255,255,.04); }
+.pivot-P td  { background:rgba(33,150,243,.06); }
+.pR { color:var(--red);   font-weight:700; }
+.pP { color:var(--blue);  font-weight:700; }
+.pS { color:var(--green); font-weight:700; }
+
+/* ── Confidence bar ── */
+.conf-wrap { display:flex; align-items:center; gap:10px; }
+.conf-track { flex:1; height:5px; background:rgba(255,255,255,.07); border-radius:5px; overflow:hidden; }
+.conf-fill  { height:100%; border-radius:5px; transition:width .4s ease; }
+
+/* ── FII/DII bar ── */
+.flow-bar { height:5px; border-radius:3px; margin-top:3px; }
+.fii-flow { background:linear-gradient(90deg,var(--green),#00c853); }
+.dii-flow { background:linear-gradient(90deg,var(--blue),#42a5f5); }
+.neg-flow { background:linear-gradient(90deg,var(--red),#ef9a9a); }
+
+/* ── Status badges ── */
+.badge { display:inline-block; font-size:10px; font-weight:700; padding:2px 8px; border-radius:20px; white-space:nowrap; }
+.badge-bull { background:rgba(0,135,90,.15); color:var(--green); }
+.badge-bear { background:rgba(192,57,43,.15); color:var(--red); }
+.badge-neut { background:rgba(240,194,70,.12); color:var(--gold); }
+.badge-info { background:rgba(33,150,243,.15); color:var(--blue); }
+
+/* ── Grid helpers ── */
+.grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+.grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+@media(max-width:900px) { .grid-4,.grid-3 { grid-template-columns:1fr 1fr; } }
+@media(max-width:600px) { .grid-4,.grid-3,.grid-2 { grid-template-columns:1fr; } }
+
+/* ── Section label ── */
+.section-label {
+  font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:1.2px;
+  color:var(--t3); padding:14px 0 8px; display:flex; align-items:center; gap:7px;
+}
+.section-label i { color:var(--blue); font-size:12px; }
+
+/* ── Empty state ── */
+.empty-state { text-align:center; padding:40px 20px; color:var(--t3); }
+.empty-state i { font-size:36px; display:block; margin-bottom:10px; opacity:.25; }
+
+/* ── Spinning ── */
+@keyframes spin360 { to { transform:rotate(360deg); } }
+.spinning { animation:spin360 .8s linear infinite; display:inline-block; }
+
+/* ── Realtime flash animation ── */
+@keyframes rt-flash-anim { 0%{background:rgba(255,214,0,.28)} 100%{background:transparent} }
+.rt-flash { animation: rt-flash-anim .45s ease-out; }
+.live-dot.stale { background: var(--gold) !important; animation: none !important; }
+
+{% block extra_css %}{% endblock %}
+</style>
+{% block extra_head %}{% endblock %}
+</head>
+<body>
+
+<!-- ═══ MOBILE: Hamburger + Overlay ═══ -->
+<button class="mob-menu-btn" id="mobMenuBtn" onclick="toggleSidebar()" aria-label="Menu">
+  <i class="bi bi-list" id="mobMenuIcon"></i>
+</button>
+<div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+<!-- ═══ TICKER STRIP ═══ -->
+<div class="ticker-strip" id="tickerStrip">
+  <div class="ticker-scroll">
+    <div class="ticker-inner" id="tickerInner">
+      <!-- Populated by JS -->
+      <div class="t-chip"><span class="tn">NIFTY</span><span class="tv" id="tk-nifty-v">—</span><span id="tk-nifty-c" class="tu">—</span></div>
+      <div class="t-chip"><span class="tn">SENSEX</span><span class="tv" id="tk-sensex-v">—</span><span id="tk-sensex-c" class="tu">—</span></div>
+      <div class="t-chip"><span class="tn">BANKNIFTY</span><span class="tv" id="tk-bnifty-v">—</span><span id="tk-bnifty-c" class="tu">—</span></div>
+      <div class="t-chip"><span class="tn">INDIA VIX</span><span class="tv" id="tk-vix-v">—</span><span id="tk-vix-c" class="tu">—</span></div>
+      <div class="t-chip" data-tip="NIFTY weekly expiry every Tuesday"><span class="tn">NIFTY EXPIRY</span><span class="tv" id="tk-exp-nifty">—</span><span id="tk-exp-nifty-dte" class="tu">—</span></div>
+      <div class="t-chip" data-tip="SENSEX weekly expiry every Thursday"><span class="tn">SENSEX EXPIRY</span><span class="tv" id="tk-exp-sensex">—</span><span id="tk-exp-sensex-dte" class="tu">—</span></div>
+      <div class="t-chip" data-tip="BANKNIFTY monthly expiry — last Tuesday of month"><span class="tn">BN EXPIRY</span><span class="tv" id="tk-exp-bnifty">—</span><span id="tk-exp-bnifty-dte" class="tu">—</span></div>
+    </div>
+  </div>
+  <div class="ticker-end">
+    <div class="live-badge"><div class="pulse"></div>LIVE</div>
+    <div class="ist" id="clock">--:--:-- IST</div>
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Light / Dark">
+      <i class="bi bi-sun-fill" id="themeIcon"></i>
+    </button>
+  </div>
+</div>
+
+<!-- ═══ SIDEBAR ═══ -->
+<aside class="sidebar">
+
+  <!-- Brand -->
+  <div class="brand">
+    <div class="brand-ico"><i class="bi bi-cpu-fill"></i></div>
+    <div>
+      <div class="brand-nm">Trade<span>Assist</span></div>
+      <div class="brand-tg">F&O INTELLIGENCE · PRO</div>
+    </div>
+  </div>
+
+  <!-- User strip -->
+  <a href="/profile/" class="sb-user" style="text-decoration:none;">
+    <div class="sb-avatar">{{ request.user.username|first|upper }}</div>
+    <div>
+      <div class="sb-uname">{{ request.user.username }}</div>
+      <div class="sb-uplan">{% if request.user.subscription.plan == 'pro' %}PRO PLAN{% else %}FREE PLAN{% endif %}</div>
+    </div>
+    <i class="bi bi-chevron-right sb-user-right"></i>
+  </a>
+
+  <!-- Markets group -->
+  <div class="nav-grp-lbl">Markets</div>
+  <a href="/signals/" class="nav-link {% if active_nav == 'signals' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-lightning-charge-fill"></i></div>Live Signals
+    <span class="nav-tag hot">HOT</span>
+  </a>
+  <a href="/" class="nav-link {% if active_nav == 'dashboard' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-grid-1x2-fill"></i></div>Dashboard
+  </a>
+  <a href="/marketdata/" class="nav-link {% if active_nav == 'history' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-clock-history"></i></div>Historical Data
+  </a>
+
+  <!-- Trading group -->
+  <div class="nav-grp-lbl">Trading</div>
+  <a href="/marketdata/decision/" class="nav-link {% if active_nav == 'decision' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-bullseye"></i></div>Final Decision
+    <span class="nav-tag new">NEW</span>
+  </a>
+  <a href="/marketdata/daily-setup/" class="nav-link {% if active_nav == 'daily' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-terminal-fill"></i></div>Daily Setup
+    <span class="nav-tag live">LIVE</span>
+  </a>
+  <a href="/marketdata/terminal/" class="nav-link {% if active_nav == 'terminal' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-display"></i></div>Terminal
+    <span class="nav-tag new">NEW</span>
+  </a>
+  <a href="/marketdata/alerts/" class="nav-link {% if active_nav == 'alerts' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-bell-fill"></i></div>Alerts
+  </a>
+  <a href="/marketdata/night-plan/" class="nav-link {% if active_nav == 'night_plan' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-moon-stars-fill"></i></div>Night Plan
+    <span class="nav-tag new">3PM</span>
+  </a>
+  <a href="/marketdata/backtest/" class="nav-link {% if active_nav == 'backtest' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-bar-chart-steps"></i></div>Backtest
+  </a>
+  <a href="/option_chain/" class="nav-link {% if active_nav == 'chain' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-layers-half"></i></div>Option Chain
+  </a>
+  <a href="/sniper/dashboard/" class="nav-link {% if active_nav == 'sniper' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-crosshair2"></i></div>Sniper Levels
+  </a>
+
+  <!-- Analysis group -->
+  <div class="nav-grp-lbl">Analysis</div>
+  <a href="/option-reversals/" class="nav-link {% if active_nav == 'reversals' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-arrow-repeat"></i></div>Reversals
+  </a>
+  <a href="/option-reversals/performance/" class="nav-link {% if active_nav == 'signal_performance' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-graph-up-arrow"></i></div>Prediction Log
+  </a>
+  <a href="/marketdata/patterns/" class="nav-link {% if active_nav == 'patterns' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-diagram-3-fill"></i></div>Pattern AI
+  </a>
+  <a href="/marketdata/safety/" class="nav-link {% if active_nav == 'safety' %}act{% endif %}">
+    <div class="nico"><i class="bi bi-shield-check"></i></div>Safety Score
+  </a>
+
+  <!-- Expiry panel -->
+  <div class="expiry-strip" id="expirySidebar">
+    <div class="exp-hdr">Next Expiry</div>
+    <div class="exp-row">
+      <span class="exp-idx">NIFTY</span>
+      <span class="exp-date" id="sb-exp-nifty">—</span>
+      <span class="exp-dte normal" id="sb-dte-nifty">—d</span>
+    </div>
+    <div class="exp-row">
+      <span class="exp-idx">BANKNIFTY</span>
+      <span class="exp-date" id="sb-exp-bnifty">—</span>
+      <span class="exp-dte normal" id="sb-dte-bnifty">—d</span>
+    </div>
+    <div class="exp-row">
+      <span class="exp-idx">SENSEX</span>
+      <span class="exp-date" id="sb-exp-sensex">—</span>
+      <span class="exp-dte normal" id="sb-dte-sensex">—d</span>
+    </div>
+  </div>
+
+  <!-- Bottom links -->
+  <div class="sb-bottom">
+    <a href="/guide/" class="sb-bottom-link">
+      <i class="bi bi-book-half"></i> How to Use
+    </a>
+    <a href="/profile/" class="sb-bottom-link">
+      <i class="bi bi-person-circle"></i> Profile & Token
+    </a>
+    <a href="/logout/" class="sb-bottom-link" style="color:var(--bear);">
+      <i class="bi bi-box-arrow-right"></i> Sign Out
+    </a>
+  </div>
+
+</aside>
+
+<!-- ═══ CONTENT ═══ -->
+<div class="wrap">
+<div class="inner">
+
+{% if messages %}
+<div style="margin-bottom:14px;">
+{% for msg in messages %}
+<div class="toast {% if msg.tags == 'success' %}t-ok{% elif msg.tags == 'error' or msg.tags == 'warning' %}t-warn{% endif %}">
+  {{ msg }}
+</div>
+{% endfor %}
+</div>
+{% endif %}
+
+<!-- ═══ SHARED JS ═══ -->
+<script>
+/* ── IST Clock ── */
+!function(){
+  const el=document.getElementById('clock');
+  const f=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
+  const t=()=>{if(el)el.textContent=f.format(new Date())+' IST';};
+  t(); setInterval(t,1000);
+}();
+
+/* ── Theme toggle ── */
+(function(){
+  const saved=localStorage.getItem('ta_theme')||'dark';
+  applyTheme(saved);
+})();
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme',t);
+  localStorage.setItem('ta_theme',t);
+  const icon=document.getElementById('themeIcon');
+  if(icon) icon.className=t==='dark'?'bi bi-sun-fill':'bi bi-moon-fill';
+}
+function toggleTheme(){
+  const cur=document.documentElement.getAttribute('data-theme');
+  applyTheme(cur==='dark'?'light':'dark');
+}
+
+/* ── Expiry calculator ──
+   NSE/SEBI 2024 schedule:
+   NIFTY   = weekly, Tuesday  (JS weekday 2)
+   BANKNIFTY = monthly, last Tuesday of month
+   SENSEX  = weekly, Thursday (JS weekday 4)
+   Holiday rule: if scheduled expiry is a trading holiday, shift to PREVIOUS trading day.
+── */
+const NSE_HOLIDAYS_2026 = [
+  "2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31",
+  "2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26",
+  "2026-09-14","2026-10-02","2026-10-20","2026-11-08","2026-11-10",
+  "2026-11-24","2026-12-25"
+];
+const NSE_HOLIDAYS_2025 = [
+  "2025-02-26","2025-03-14","2025-03-31","2025-04-10","2025-04-14",
+  "2025-04-18","2025-05-01","2025-08-15","2025-08-27","2025-10-02",
+  "2025-10-24","2025-10-25","2025-11-05","2025-12-25"
+];
+const NSE_HOLIDAYS_SET = new Set([...NSE_HOLIDAYS_2025, ...NSE_HOLIDAYS_2026]);
+
+function isHoliday(d){
+  // Returns true if date is weekend or NSE trading holiday
+  const dow=d.getDay();
+  if(dow===0||dow===6) return true;
+  const s=d.toISOString().slice(0,10);
+  return NSE_HOLIDAYS_SET.has(s);
+}
+function prevTradingDay(d){
+  // Walk back until a non-holiday, non-weekend date (max 5 days)
+  let dt=new Date(d);
+  for(let i=0;i<5;i++){
+    if(!isHoliday(dt)) return dt;
+    dt.setDate(dt.getDate()-1);
+  }
+  return dt;
+}
+function getNextExpiry(jsWeekday){
+  // Returns nearest upcoming holiday-adjusted expiry on jsWeekday (0=Sun…6=Sat)
+  // If today IS that weekday → dte=0 (expiry today)
+  const today=new Date(); today.setHours(0,0,0,0);
+  const todayDay=today.getDay();
+  let diff=(jsWeekday-todayDay+7)%7;
+  const raw=new Date(today);
+  raw.setDate(today.getDate()+diff);
+  const exp=prevTradingDay(raw);
+  exp.setHours(0,0,0,0);
+  const dte=Math.round((exp-today)/(864e5));
+  return {date:exp, dte:dte};
+}
+function getLastTuesdayOfMonth(monthOffset){
+  // Last Tuesday of current month + monthOffset months (raw, before holiday adjustment)
+  const today=new Date();
+  let yr=today.getFullYear(), mo=today.getMonth()+monthOffset;
+  while(mo>11){mo-=12;yr++;}
+  // last day of target month
+  const lastDay=new Date(yr,mo+1,0);
+  const dow=lastDay.getDay();
+  // walk back to Tuesday (JS 2)
+  const offset=(dow-2+7)%7;
+  return new Date(yr,mo,lastDay.getDate()-offset);
+}
+function getNextBNExpiry(){
+  // BANKNIFTY: last Tuesday of each month (holiday-adjusted) — find nearest >= today
+  const today=new Date(); today.setHours(0,0,0,0);
+  for(let m=0;m<4;m++){
+    const raw=getLastTuesdayOfMonth(m); raw.setHours(0,0,0,0);
+    const d=prevTradingDay(raw); d.setHours(0,0,0,0);
+    if(d>=today){ const dte=Math.round((d-today)/(864e5)); return {date:d,dte}; }
+  }
+  const raw=getLastTuesdayOfMonth(1);
+  const d=prevTradingDay(raw); d.setHours(0,0,0,0);
+  const dte=Math.round((d-today)/(864e5));
+  return {date:d,dte};
+}
+function fmtExpiry(d){
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return d.getDate()+' '+months[d.getMonth()];
+}
+function setExpiry(idDate,idDte,info){
+  const {date,dte}=info;
+  const de=document.getElementById(idDate); const dt=document.getElementById(idDte);
+  if(de) de.textContent=fmtExpiry(date);
+  if(dt){ dt.textContent=dte===0?'TODAY':dte+'d'; dt.className='exp-dte '+(dte===0?'close':dte<=2?'close':dte<=4?'soon':'normal'); }
+}
+// Sidebar expiry — NIFTY Tue, BANKNIFTY monthly last-Tue, SENSEX Thu
+setExpiry('sb-exp-nifty',  'sb-dte-nifty',   getNextExpiry(2));   // Tue
+setExpiry('sb-exp-bnifty', 'sb-dte-bnifty',  getNextBNExpiry());  // monthly last-Tue
+setExpiry('sb-exp-sensex', 'sb-dte-sensex',  getNextExpiry(4));   // Thu
+
+// Ticker expiry
+(function(){
+  const ni=getNextExpiry(2);     // NIFTY Tuesday
+  const sn=getNextExpiry(4);     // SENSEX Thursday
+  const bn=getNextBNExpiry();    // BANKNIFTY monthly last-Tue
+  const en=document.getElementById('tk-exp-nifty');
+  const enc=document.getElementById('tk-exp-nifty-dte');
+  const es=document.getElementById('tk-exp-sensex');
+  const esc=document.getElementById('tk-exp-sensex-dte');
+  const ebn=document.getElementById('tk-exp-bnifty');
+  const ebnc=document.getElementById('tk-exp-bnifty-dte');
+  function setTkExp(el,elc,info){
+    if(el) el.textContent=fmtExpiry(info.date);
+    if(elc){ elc.textContent=info.dte===0?'TODAY':info.dte+'d'; elc.className=info.dte===0?'td':info.dte<=2?'td':info.dte<=4?'tu':' '; }
+  }
+  setTkExp(en,enc,ni); setTkExp(es,esc,sn); setTkExp(ebn,ebnc,bn);
+})();
+
+/* ── Global Realtime Engine — Angel One cached feed, 2s poll ── */
+window.RT = (function(){
+  const PREV = {};
+  function fmt(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2}); }
+  function set(id, val){
+    const el = document.getElementById(id);
+    if (!el || el.textContent === String(val)) return;
+    el.textContent = val;
+    el.classList.remove('rt-flash'); void el.offsetWidth; el.classList.add('rt-flash');
+  }
+  function setColor(id, isUp){
+    const el = document.getElementById(id);
+    if (el) el.className = el.className.replace(/\b(tu|td)\b/g,'') + (isUp ? ' tu' : ' td');
+  }
+
+  // Ticker strip (all 3 indices + VIX) — uses NIFTY realtime which carries ticker{}
+  function updateTicker(d){
+    const tk = d.ticker || {};
+    const MAP = {nifty:'NIFTY', sensex:'SENSEX', bnifty:'BANKNIFTY'};
+    Object.entries(MAP).forEach(([prefix, idx]) => {
+      const info = tk[idx] || {};
+      if (!info.spot) return;
+      const v = document.getElementById('tk-'+prefix+'-v');
+      const c = document.getElementById('tk-'+prefix+'-c');
+      if (v) v.textContent = '₹' + fmt(info.spot);
+      if (c) {
+        const pct = (info.pct||0).toFixed(2);
+        const up = (info.pct||0) >= 0;
+        c.textContent = (up ? '▲ +' : '▼ ') + pct + '%';
+        c.className = up ? 'tu' : 'td';
+      }
+    });
+    if (d.index === 'NIFTY') {
+      const vv = document.getElementById('tk-vix-v');
+      const vc = document.getElementById('tk-vix-c');
+      if (vv && d.vix) vv.textContent = d.vix.toFixed(2);
+      if (vc && d.vix) {
+        vc.textContent = d.vix > 20 ? 'HIGH' : d.vix < 13 ? 'LOW' : 'NORMAL';
+        vc.className = d.vix > 20 ? 'td' : d.vix < 13 ? 'tu' : '';
+      }
+    }
+  }
+
+  // Live dot status
+  function updateStatus(d){
+    const dot = document.getElementById('rt-live-dot');
+    const lbl = document.getElementById('rt-live-label');
+    const lag = document.getElementById('rt-lag');
+    if (dot) dot.className = 'live-dot' + (d.status === 'live' ? '' : ' stale');
+    if (lbl) lbl.textContent = 'LIVE ' + (d.ts||'');
+    if (lag) lag.textContent = d.ms + 'ms';
+  }
+
+  // Subscribers: pages register handlers via RT.on('realtime', fn)
+  const _handlers = {};
+  function on(event, fn){ (_handlers[event]||(_handlers[event]=[])).push(fn); }
+  function emit(event, data){ (_handlers[event]||[]).forEach(fn => fn(data)); }
+
+  let _activeIndex = 'NIFTY';
+  function setIndex(idx){ _activeIndex = idx; }
+
+  function poll(){
+    fetch('/marketdata/api/realtime/?index=' + _activeIndex)
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d) return;
+        updateTicker(d);
+        updateStatus(d);
+        emit('realtime', d);
+      })
+      .catch(() => {});
+  }
+
+  // Start
+  poll();
+  setInterval(poll, 2000);
+
+  return { on, setIndex, fmt };
+})();
+</script>
+
+<!-- ═══ 1-DTE THETA CRUSH BANNER ═══ -->
+<div id="expiry-warn-banner" style="display:none;background:#7c1d1d;border:1.5px solid #f43f5e;border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:13px;line-height:1.5;">
+  <span style="font-size:15px;font-weight:800;color:#f43f5e;">⚠️ EXPIRY DAY — THETA CRUSH RISK</span>
+  <div id="expiry-warn-text" style="color:#fca5a5;margin-top:3px;font-size:12px;"></div>
+  <div style="color:#fca5a5;margin-top:2px;font-size:11px;">Option premiums decay rapidly today. If buying, use very tight stops (30–40% SL) and exit before 2:30 PM. Prefer selling strategies.</div>
+</div>
+<script>
+(function(){
+  const ni=getNextExpiry(2); const sn=getNextExpiry(4); const bn=getNextBNExpiry();
+  const cases=[];
+  if(ni.dte<=1) cases.push('NIFTY expires '+(ni.dte===0?'TODAY':'tomorrow'));
+  if(sn.dte<=1) cases.push('SENSEX expires '+(sn.dte===0?'TODAY':'tomorrow'));
+  if(bn.dte<=1) cases.push('BANKNIFTY expires '+(bn.dte===0?'TODAY':'tomorrow'));
+  if(cases.length){
+    document.getElementById('expiry-warn-banner').style.display='block';
+    document.getElementById('expiry-warn-text').textContent=cases.join(' · ');
+  }
+})();
+</script>
+
+{% block content %}{% endblock %}
+
+</div><!-- .inner -->
+</div><!-- .wrap -->
+
+{% block extra_js %}{% endblock %}
+
+<!-- ═══ MOBILE BOTTOM NAV ═══ -->
+<nav class="mob-bottom-nav">
+  <a href="/signals/" class="mob-nav-item {% if active_nav == 'signals' %}act{% endif %}">
+    <i class="bi bi-lightning-charge-fill"></i><span>Signals</span>
+  </a>
+  <a href="/marketdata/daily-setup/" class="mob-nav-item {% if active_nav == 'daily' %}act{% endif %}">
+    <i class="bi bi-terminal-fill"></i><span>Setup</span>
+  </a>
+  <a href="/option_chain/" class="mob-nav-item {% if active_nav == 'chain' %}act{% endif %}">
+    <i class="bi bi-layers-half"></i><span>Chain</span>
+  </a>
+  <a href="/sniper/dashboard/" class="mob-nav-item {% if active_nav == 'sniper' %}act{% endif %}">
+    <i class="bi bi-crosshair2"></i><span>Sniper</span>
+  </a>
+  <a href="/" class="mob-nav-item {% if active_nav == 'dashboard' %}act{% endif %}">
+    <i class="bi bi-grid-1x2-fill"></i><span>Home</span>
+  </a>
+</nav>
+
+<script>
+/* ── Mobile sidebar toggle ── */
+function toggleSidebar(){
+  const sb=document.querySelector('.sidebar');
+  const ov=document.getElementById('sidebarOverlay');
+  const ico=document.getElementById('mobMenuIcon');
+  const isOpen=sb.classList.toggle('open');
+  ov.classList.toggle('open', isOpen);
+  ico.className=isOpen?'bi bi-x-lg':'bi bi-list';
+  document.body.style.overflow=isOpen?'hidden':'';
+}
+function closeSidebar(){
+  const sb=document.querySelector('.sidebar');
+  const ov=document.getElementById('sidebarOverlay');
+  const ico=document.getElementById('mobMenuIcon');
+  sb.classList.remove('open');
+  ov.classList.remove('open');
+  ico.className='bi bi-list';
+  document.body.style.overflow='';
+}
+// Close sidebar on nav link click (mobile)
+document.querySelectorAll('.sidebar .nav-link').forEach(a=>{
+  a.addEventListener('click', ()=>{ if(window.innerWidth<=768) closeSidebar(); });
+});
+// Swipe to close sidebar
+let touchStartX=0;
+document.addEventListener('touchstart', e=>{ touchStartX=e.touches[0].clientX; }, {passive:true});
+document.addEventListener('touchend', e=>{
+  const dx=e.changedTouches[0].clientX - touchStartX;
+  const sb=document.querySelector('.sidebar');
+  if(dx < -50 && sb.classList.contains('open')) closeSidebar();  // swipe left to close
+  if(dx > 50 && touchStartX < 30 && !sb.classList.contains('open')) toggleSidebar(); // swipe right from edge to open
+}, {passive:true});
+</script>
+</body>
+</html>

@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Backtest & Prediction — TradingAssistant Pro</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css"/>
+  <style>
+    body{background:#030712}
+    .win{color:#4ade80}.loss{color:#f87171}.neutral{color:#94a3b8}
+    .conf-high{background:#14532d;color:#86efac}
+    .conf-med{background:#713f12;color:#fde68a}
+    .conf-low{background:#1e293b;color:#64748b}
+    .ltp-box{font-size:2rem;font-weight:800;font-family:monospace;letter-spacing:-1px}
+    .pulse{animation:pulse 1s infinite}
+    @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+    .bar-win{background:#16a34a}.bar-loss{background:#dc2626}.bar-neu{background:#334155}
+  </style>
+</head>
+<body class="text-gray-100 min-h-screen">
+
+<!-- Navbar -->
+<nav class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between">
+  <div class="flex items-center gap-4">
+    <a href="/signals/" class="text-lg font-bold"><span class="text-green-400">Trade</span>Assistant</a>
+    <div class="flex gap-1">
+      {% for idx in indices %}
+      <a href="?index={{ idx }}&days={{ days }}"
+         class="px-3 py-1 rounded text-sm font-medium
+         {% if idx == index %}bg-green-600 text-white{% else %}text-gray-400 hover:text-white hover:bg-gray-800{% endif %}">
+        {{ idx }}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="flex items-center gap-4 text-sm">
+    <a href="?index={{ index }}&days=15" class="{% if days == 15 %}text-green-400{% else %}text-gray-500 hover:text-white{% endif %}">15d</a>
+    <a href="?index={{ index }}&days=30" class="{% if days == 30 %}text-green-400{% else %}text-gray-500 hover:text-white{% endif %}">30d</a>
+    <a href="?index={{ index }}&days=60" class="{% if days == 60 %}text-green-400{% else %}text-gray-500 hover:text-white{% endif %}">60d</a>
+    <a href="/signals/" class="text-gray-500 hover:text-white">← Signals</a>
+  </div>
+</nav>
+
+<div class="max-w-6xl mx-auto px-4 py-6">
+
+  <!-- Page title -->
+  <div class="mb-6">
+    <h1 class="text-2xl font-bold">Backtest & Prediction — {{ index }}</h1>
+    <p class="text-gray-500 text-sm mt-1">{{ bt.days_tested }} trading days tested · Historical accuracy applied to live signal</p>
+  </div>
+
+  <!-- Top row: Stats + Live LTP + Live Prediction -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+
+    <!-- Backtest Stats -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+      <h2 class="font-bold text-gray-300 mb-4">📊 Backtest Results ({{ days }}d)</h2>
+      {% if bt.error %}
+        <p class="text-red-400 text-sm">{{ bt.error }}</p>
+      {% else %}
+      <!-- Win rate bar -->
+      <div class="mb-4">
+        <div class="flex justify-between text-sm mb-1">
+          <span class="text-gray-400">Win Rate</span>
+          <span class="font-bold text-2xl {% if bt.win_rate >= 60 %}text-green-400{% elif bt.win_rate >= 45 %}text-yellow-400{% else %}text-red-400{% endif %}">{{ bt.win_rate }}%</span>
+        </div>
+        <div class="w-full bg-gray-800 rounded-full h-3">
+          <div class="h-3 rounded-full {% if bt.win_rate >= 60 %}bar-win{% elif bt.win_rate >= 45 %}bar-neu{% else %}bar-loss{% endif %}" style="width:{{ bt.win_rate }}%"></div>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center mb-4">
+        <div class="bg-green-900 bg-opacity-40 rounded-lg p-2">
+          <p class="text-xs text-gray-400">Wins</p>
+          <p class="font-bold text-green-400 text-lg">{{ bt.wins }}</p>
+        </div>
+        <div class="bg-red-900 bg-opacity-40 rounded-lg p-2">
+          <p class="text-xs text-gray-400">Losses</p>
+          <p class="font-bold text-red-400 text-lg">{{ bt.losses }}</p>
+        </div>
+        <div class="bg-gray-800 rounded-lg p-2">
+          <p class="text-xs text-gray-400">Neutral</p>
+          <p class="font-bold text-gray-400 text-lg">{{ bt.neutral }}</p>
+        </div>
+      </div>
+      <div class="space-y-1.5 text-sm">
+        <div class="flex justify-between"><span class="text-gray-400">Avg Win</span><span class="text-green-400 font-bold">+{{ bt.avg_win_pct }}%</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">Avg Loss</span><span class="text-red-400 font-bold">{{ bt.avg_loss_pct }}%</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">Avg PnL/trade</span>
+          <span class="font-bold {% if bt.avg_pnl_pct > 0 %}text-green-400{% else %}text-red-400{% endif %}">{{ bt.avg_pnl_pct }}%</span>
+        </div>
+        <div class="flex justify-between border-t border-gray-800 pt-1.5"><span class="text-gray-400">Expectancy</span>
+          <span class="font-bold {% if bt.expectancy > 0 %}text-green-400{% else %}text-red-400{% endif %}">{{ bt.expectancy }}%</span>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Live LTP (updates every second) -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+      <h2 class="font-bold text-gray-300 mb-3">⚡ Live Option LTP</h2>
+      {% if live and live.direction != 'WAIT' %}
+      <div class="text-center mb-4">
+        <p class="text-gray-400 text-sm mb-1">
+          {{ index }} {{ live.strike }} {{ live.direction }}
+          <span class="text-xs text-gray-600">(next expiry)</span>
+        </p>
+        <div class="ltp-box {% if live.direction == 'CE' %}text-green-400{% else %}text-red-400{% endif %}" id="ltp-value">—</div>
+        <p class="text-gray-500 text-xs mt-1">Last updated: <span id="ltp-time">—</span></p>
+      </div>
+      <div class="space-y-1.5 text-sm" id="ltp-details">
+        <div class="flex justify-between"><span class="text-gray-400">Spot</span><span id="ltp-spot" class="font-bold">—</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">IV</span><span id="ltp-iv" class="text-yellow-400 font-bold">—</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">VIX</span><span id="ltp-vix" class="text-yellow-400 font-bold">—</span></div>
+        <div class="flex justify-between border-t border-gray-800 pt-1.5"><span class="text-gray-400">Entry range</span><span class="font-bold">{{ live.entry_lo }} – {{ live.entry_hi }}</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">Stop Loss</span><span class="text-red-400 font-bold">{{ live.stop_loss }}</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">Target 1</span><span class="text-green-400 font-bold">{{ live.target1 }}</span></div>
+        <div class="flex justify-between"><span class="text-gray-400">Target 2</span><span class="text-green-300 font-bold">{{ live.target2 }}</span></div>
+      </div>
+      <div class="mt-3 text-center">
+        <span class="text-xs text-gray-600 pulse" id="ltp-status">● Fetching...</span>
+      </div>
+      {% else %}
+      <div class="text-center py-8 text-gray-600">
+        <p class="text-3xl mb-2">⏳</p>
+        <p class="text-sm">No active signal for {{ index }}</p>
+        <p class="text-xs mt-1 text-gray-700">Direction unclear — signal is WAIT</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Backtested Prediction -->
+    <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+      <h2 class="font-bold text-gray-300 mb-3">🎯 Today's Prediction</h2>
+      {% if live %}
+      <div class="text-center mb-4">
+        {% if live.direction == 'CE' %}
+        <div class="text-5xl mb-2">🟢</div>
+        <p class="text-xl font-bold text-green-400">BUY CALL (CE)</p>
+        {% elif live.direction == 'PE' %}
+        <div class="text-5xl mb-2">🔴</div>
+        <p class="text-xl font-bold text-red-400">BUY PUT (PE)</p>
+        {% else %}
+        <div class="text-5xl mb-2">⚪</div>
+        <p class="text-xl font-bold text-gray-400">WAIT</p>
+        {% endif %}
+        <p class="text-gray-400 text-sm mt-1">{{ index }} {{ live.strike }}</p>
+      </div>
+
+      {% if live.adjusted_score %}
+      <!-- Accuracy-adjusted confidence -->
+      <div class="mb-4">
+        <div class="flex justify-between text-sm mb-1">
+          <span class="text-gray-400">Accuracy-adjusted</span>
+          <span class="font-bold
+            {% if live.adjusted_confidence == 'HIGH' %}text-green-400{% elif live.adjusted_confidence == 'MEDIUM' %}text-yellow-400{% else %}text-red-400{% endif %}">
+            {{ live.adjusted_score }}%
+          </span>
+        </div>
+        <div class="w-full bg-gray-800 rounded-full h-3">
+          <div class="h-3 rounded-full
+            {% if live.adjusted_confidence == 'HIGH' %}bar-win{% elif live.adjusted_confidence == 'MEDIUM' %}bg-yellow-600{% else %}bar-loss{% endif %}"
+            style="width:{{ live.adjusted_score }}%"></div>
+        </div>
+        <p class="text-xs text-gray-500 mt-1">Signal: {{ live.confidence_score }}/100 · Backtest: {{ live.win_rate }}% win rate</p>
+      </div>
+
+      <div class="text-center">
+        <span class="px-4 py-1.5 rounded-full text-sm font-bold
+          {% if live.adjusted_confidence == 'HIGH' %}conf-high{% elif live.adjusted_confidence == 'MEDIUM' %}conf-med{% else %}conf-low{% endif %}">
+          {{ live.adjusted_confidence }} CONFIDENCE
+        </span>
+      </div>
+      {% endif %}
+
+      <div class="mt-4 text-xs text-gray-500 border-t border-gray-800 pt-3">{{ live.reason }}</div>
+
+      {% else %}
+      <p class="text-gray-500 text-sm text-center">No signal data available</p>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <!-- Trade History Table -->
+  <div class="bg-gray-900 border border-gray-800 rounded-xl p-5">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="font-bold text-gray-300">📋 Trade History (last {{ bt.days_tested }} days)</h2>
+      <div class="flex gap-4 text-xs text-gray-500">
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bar-win inline-block"></span> Win</span>
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bar-loss inline-block"></span> Loss</span>
+        <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-gray-600 inline-block"></span> Neutral</span>
+      </div>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="text-gray-500 text-xs border-b border-gray-800">
+            <th class="text-left py-2 pr-4">Date</th>
+            <th class="text-left py-2 pr-4">Signal</th>
+            <th class="text-right py-2 pr-4">Strike</th>
+            <th class="text-right py-2 pr-4">Entry</th>
+            <th class="text-right py-2 pr-4">Exit</th>
+            <th class="text-right py-2 pr-4">SL</th>
+            <th class="text-right py-2 pr-4">T1</th>
+            <th class="text-right py-2 pr-4">PnL%</th>
+            <th class="text-right py-2">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in bt.trades %}
+          <tr class="border-b border-gray-800 hover:bg-gray-800 transition-colors">
+            <td class="py-2 pr-4 text-gray-400 text-xs">{{ t.date }}</td>
+            <td class="py-2 pr-4">
+              <span class="px-2 py-0.5 rounded text-xs font-bold
+                {% if t.direction == 'CE' %}bg-green-900 text-green-400{% else %}bg-red-900 text-red-400{% endif %}">
+                {{ t.direction }}
+              </span>
+            </td>
+            <td class="py-2 pr-4 text-right text-gray-300">{{ t.strike }}</td>
+            <td class="py-2 pr-4 text-right text-gray-300">{{ t.entry }}</td>
+            <td class="py-2 pr-4 text-right
+              {% if t.result == 'LOSS' %}text-red-400{% elif t.result == 'NEUTRAL' %}text-gray-400{% else %}text-green-400{% endif %}">
+              {{ t.exit }}
+            </td>
+            <td class="py-2 pr-4 text-right text-gray-600 text-xs">{{ t.sl }}</td>
+            <td class="py-2 pr-4 text-right text-gray-600 text-xs">{{ t.tgt1 }}</td>
+            <td class="py-2 pr-4 text-right font-bold
+              {% if t.pnl_pct > 0 %}text-green-400{% elif t.pnl_pct < 0 %}text-red-400{% else %}text-gray-400{% endif %}">
+              {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
+            </td>
+            <td class="py-2 text-right">
+              {% if t.result == 'WIN_T2' %}
+                <span class="text-xs text-green-300 font-bold">WIN T2 🎯</span>
+              {% elif t.result == 'WIN_T1' %}
+                <span class="text-xs text-green-400 font-bold">WIN T1 ✅</span>
+              {% elif t.result == 'LOSS' %}
+                <span class="text-xs text-red-400 font-bold">LOSS ❌</span>
+              {% else %}
+                <span class="text-xs text-gray-500">Flat</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+{% if live and live.direction != 'WAIT' %}
+<script>
+const INDEX = "{{ index }}";
+const STRIKE = {{ live.strike }};
+const DIR = "{{ live.direction }}";
+
+let prevLtp = null;
+
+async function fetchLtp() {
+  try {
+    const r = await fetch('/api/live-ltp/?index='+INDEX+'&strike='+STRIKE+'&direction='+DIR+'&dte=5');
+    const d = await r.json();
+    if (!d.ok) return;
+
+    const el = document.getElementById('ltp-value');
+    const ltp = d.ltp.toFixed(1);
+
+    // Color flash on change
+    if (prevLtp !== null && d.ltp !== prevLtp) {
+      el.style.transition = 'color 0.2s';
+      el.style.color = d.ltp > prevLtp ? '#4ade80' : '#f87171';
+      setTimeout(() => {
+        el.style.color = DIR === 'CE' ? '#4ade80' : '#f87171';
+      }, 500);
+    }
+    prevLtp = d.ltp;
+
+    el.textContent = '₹' + ltp;
+    document.getElementById('ltp-spot').textContent = d.spot.toLocaleString('en-IN');
+    document.getElementById('ltp-iv').textContent = d.iv + '%';
+    document.getElementById('ltp-vix').textContent = d.vix;
+    document.getElementById('ltp-time').textContent = new Date().toLocaleTimeString('en-IN', {timeZone:'Asia/Kolkata'});
+    document.getElementById('ltp-status').textContent = '● Live';
+    document.getElementById('ltp-status').style.color = '#4ade80';
+  } catch(e) {
+    document.getElementById('ltp-status').textContent = '● Error - retrying';
+    document.getElementById('ltp-status').style.color = '#f87171';
+  }
+}
+
+// Fetch every 3 seconds
+fetchLtp();
+setInterval(fetchLtp, 3000);
+</script>
+{% endif %}
+</body>
+</html>

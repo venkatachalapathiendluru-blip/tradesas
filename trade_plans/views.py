@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 from django.views.decorators.csrf import csrf_exempt
 
-from .models import TradePlan, TradeExecution, TradePlanSettings
+from .models import TradePlan, TradeExecution, TradePlanSettings, DailyPrediction
 from .plan_generator import generate_trade_plan, get_next_weekly_expiry
 
 
@@ -390,3 +390,90 @@ def api_dismiss_plan(request, plan_id):
         return JsonResponse({"error": "Plan not found"}, status=404)
     except Exception as e:
         return JsonResponse({"error": str(e)}, status=500)
+
+
+# ── PREDICTION TRACKER ────────────────────────────────────────────────────────
+
+def prediction_tracker(request):
+    """
+    Beginner-friendly prediction tracker.
+    - Before market open: record your prediction
+    - After market close: mark success/fail and write lesson
+    """
+    import warnings; warnings.filterwarnings('ignore')
+    import yfinance as yf
+    from decimal import Decimal
+
+    # Live data for pre-filling the form
+    live = {}
+    try:
+        t = yf.Ticker('^NSEI')
+        h = t.history(period='2d', interval='1d')
+        live['spot'] = round(float(h['Close'].iloc[-1]), 2)
+    except:
+        live['spot'] = 0.0
+
+    if request.method == 'POST':
+        action = request.POST.get('action', 'create')
+
+        if action == 'create':
+            pred = DailyPrediction.objects.create(
+                date=date.today(),
+                index=request.POST.get('index', 'NIFTY'),
+                direction=request.POST.get('direction', 'BULLISH'),
+                spot_at_prediction=request.POST.get('spot', live['spot']),
+                entry_level=request.POST.get('entry_level', 0),
+                target_1=request.POST.get('target_1', 0),
+                target_2=request.POST.get('target_2') or None,
+                stop_loss=request.POST.get('stop_loss', 0),
+                option_strike=request.POST.get('option_strike') or None,
+                option_type=request.POST.get('option_type') or None,
+                option_entry_price=request.POST.get('option_entry_price') or None,
+                pcr_at_entry=request.POST.get('pcr') or None,
+                vix_at_entry=request.POST.get('vix') or None,
+                gift_nifty_at_entry=request.POST.get('gift_nifty') or None,
+                notes=request.POST.get('notes', ''),
+            )
+            messages.success(request, f'Prediction saved! ID #{pred.id}. Update outcome after market closes (3:30 PM).')
+            return redirect('trade_plans:prediction_tracker')
+
+        elif action == 'update_outcome':
+            pred_id = request.POST.get('pred_id')
+            pred = get_object_or_404(DailyPrediction, id=pred_id)
+            pred.outcome = request.POST.get('outcome', 'PENDING')
+            pred.actual_close = request.POST.get('actual_close') or None
+            pred.option_exit_price = request.POST.get('option_exit_price') or None
+            pred.lesson_learnt = request.POST.get('lesson_learnt', '')
+            if pred.option_exit_price and pred.option_entry_price:
+                try:
+                    pred.pnl_points = float(pred.option_exit_price) - float(pred.option_entry_price)
+                except:
+                    pass
+            pred.save()
+            messages.success(request, f'Outcome updated → {pred.outcome}')
+            return redirect('trade_plans:prediction_tracker')
+
+    # Stats
+    all_preds = DailyPrediction.objects.all()
+    today_preds = DailyPrediction.objects.filter(date=date.today())
+    decided = all_preds.filter(outcome__in=['SUCCESS', 'FAILED', 'PARTIAL'])
+    wins = all_preds.filter(outcome='SUCCESS').count()
+    losses = all_preds.filter(outcome='FAILED').count()
+    win_rate = round(wins / decided.count() * 100, 1) if decided.exists() else 0
+    streak_count, streak_type = DailyPrediction.streak()
+
+    recent = all_preds[:20]
+
+    context = {
+        'live_spot': live['spot'],
+        'today_preds': today_preds,
+        'recent': recent,
+        'total': all_preds.count(),
+        'wins': wins,
+        'losses': losses,
+        'win_rate': win_rate,
+        'streak_count': streak_count,
+        'streak_type': streak_type,
+        'today': date.today(),
+    }
+    return render(request, 'trade_plans/prediction_tracker.html', context)

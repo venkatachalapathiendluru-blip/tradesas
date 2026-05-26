@@ -25,6 +25,7 @@ urlpatterns = [
     path("history/", views.trade_plans_history, name="history"),
     path("settings/", views.trade_plans_settings_view, name="settings"),
     path("plan/<int:plan_id>/", views.trade_plan_detail, name="detail"),
+    path("predict/", views.prediction_tracker, name="prediction_tracker"),
     
     # API endpoints
     path("api/", include(router.urls)),

@@ -1,0 +1,580 @@
+{% extends 'marketdata/base_trading.html' %}
+{% load static %}
+
+{% block title %}How to Use TradeAssist Pro{% endblock %}
+
+{% block extra_css %}
+  .guide-hero {
+    background: linear-gradient(135deg, rgba(249,115,22,.1), rgba(59,130,246,.07));
+    border: 1px solid rgba(249,115,22,.25); border-radius: 16px;
+    padding: 32px; margin-bottom: 28px; text-align: center;
+  }
+  .guide-hero h1 { font-size: 28px; font-weight: 900; color: var(--t1); margin-bottom: 8px; }
+  .guide-hero h1 span { color: var(--accent); }
+  .guide-hero p { color: var(--t2); font-size: 14px; max-width: 560px; margin: 0 auto; line-height: 1.7; }
+
+  .guide-section {
+    background: var(--bg-card); border: 1px solid var(--b); border-radius: 14px;
+    padding: 24px 28px; margin-bottom: 20px;
+  }
+  .gs-title {
+    font-size: 16px; font-weight: 800; color: var(--t1); margin-bottom: 16px;
+    display: flex; align-items: center; gap: 10px;
+    padding-bottom: 12px; border-bottom: 1px solid var(--b);
+  }
+  .gs-title i { font-size: 18px; color: var(--accent); }
+
+  .step-list { list-style: none; padding: 0; margin: 0; }
+  .step-list li {
+    display: flex; gap: 14px; padding: 10px 0;
+    border-bottom: 1px solid rgba(255,255,255,.04); align-items: flex-start;
+  }
+  .step-list li:last-child { border-bottom: none; }
+  .step-num {
+    width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0;
+    background: rgba(249,115,22,.15); color: var(--accent);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 800; font-family: var(--mono); margin-top: 1px;
+  }
+  .step-body { flex: 1; }
+  .step-title { font-size: 13px; font-weight: 700; color: var(--t1); margin-bottom: 3px; }
+  .step-desc  { font-size: 12px; color: var(--t2); line-height: 1.6; }
+
+  .feature-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 14px; }
+  @media(max-width:700px){ .feature-grid { grid-template-columns: 1fr; } }
+  .feat-card {
+    background: rgba(255,255,255,.02); border: 1px solid var(--b);
+    border-radius: 12px; padding: 16px;
+  }
+  .feat-ico { font-size: 22px; margin-bottom: 8px; display: block; }
+  .feat-name { font-size: 13px; font-weight: 700; color: var(--t1); margin-bottom: 4px; }
+  .feat-desc { font-size: 11px; color: var(--t2); line-height: 1.6; }
+  .feat-url  { font-size: 10px; font-family: var(--mono); color: var(--accent); margin-top: 6px; display: block; }
+
+  .signal-legend { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; margin-top: 12px; }
+  @media(max-width:600px){ .signal-legend { grid-template-columns: 1fr; } }
+  .sl-box {
+    border-radius: 10px; padding: 12px; text-align: center; border: 1px solid;
+  }
+  .sl-box.ce  { background: rgba(34,197,94,.06);  border-color: rgba(34,197,94,.25); }
+  .sl-box.pe  { background: rgba(244,63,94,.06);  border-color: rgba(244,63,94,.25); }
+  .sl-box.wait{ background: rgba(234,179,8,.06);  border-color: rgba(234,179,8,.25); }
+  .sl-dir { font-size: 16px; font-weight: 900; font-family: var(--mono); margin-bottom: 4px; }
+  .ce  .sl-dir { color: var(--bull); }
+  .pe  .sl-dir { color: var(--bear); }
+  .wait .sl-dir{ color: var(--warn); }
+  .sl-name { font-size: 11px; font-weight: 600; color: var(--t1); margin-bottom: 4px; }
+  .sl-info { font-size: 11px; color: var(--t2); line-height: 1.5; }
+
+  .time-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .time-table th { background: rgba(255,255,255,.03); color: var(--t3); font-size: 10px;
+                    text-transform: uppercase; letter-spacing: .7px; padding: 8px 12px;
+                    border-bottom: 1px solid var(--b); text-align: left; }
+  .time-table td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.04); vertical-align: top; }
+  .time-table tr.best td { background: rgba(34,197,94,.04); }
+  .time-table tr.avoid td { background: rgba(244,63,94,.04); }
+
+  .pill { display: inline-block; font-size: 9px; font-weight: 700; padding: 2px 8px;
+           border-radius: 10px; font-family: var(--mono); }
+  .pill-bull { background: rgba(34,197,94,.12); color: var(--bull); }
+  .pill-bear { background: rgba(244,63,94,.12); color: var(--bear); }
+  .pill-warn { background: rgba(234,179,8,.10); color: var(--warn); }
+  .pill-info { background: rgba(59,130,246,.10); color: var(--info); }
+
+  .trap-guide { margin-top: 10px; }
+  .tg-row {
+    display: flex; gap: 12px; padding: 10px 12px; border-radius: 8px;
+    margin-bottom: 6px; background: rgba(255,255,255,.02); border: 1px solid var(--b);
+    align-items: flex-start;
+  }
+  .tg-ico { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  .tg-name { font-size: 12px; font-weight: 700; color: var(--t1); margin-bottom: 2px; }
+  .tg-desc { font-size: 11px; color: var(--t2); line-height: 1.5; }
+
+  .info-box {
+    padding: 12px 16px; border-radius: 10px; font-size: 12px; line-height: 1.6;
+    margin-top: 12px;
+  }
+  .info-box.tip  { background: rgba(34,197,94,.06);  border: 1px solid rgba(34,197,94,.2);  color: var(--t2); }
+  .info-box.warn { background: rgba(234,179,8,.06);  border: 1px solid rgba(234,179,8,.2);  color: var(--t2); }
+  .info-box.note { background: rgba(59,130,246,.06); border: 1px solid rgba(59,130,246,.2); color: var(--t2); }
+  .info-box strong { color: var(--t1); }
+
+  .toc { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-bottom: 24px; }
+  @media(max-width:700px){ .toc { grid-template-columns: repeat(2,1fr); } }
+  @media(max-width:400px){ .toc { grid-template-columns: 1fr; } }
+  .toc-link {
+    background: rgba(255,255,255,.02); border: 1px solid var(--b); border-radius: 10px;
+    padding: 10px 14px; text-decoration: none; color: var(--t2); font-size: 12px;
+    font-weight: 500; transition: all .15s; display: flex; align-items: center; gap: 8px;
+  }
+  .toc-link i { color: var(--accent); font-size: 13px; }
+  .toc-link:hover { background: var(--bg-hover); color: var(--t1); }
+
+  .pg-hd-title { font-size: 22px; font-weight: 900; color: var(--t1); }
+  .pg-hd-sub   { font-size: 13px; color: var(--t2); margin-top: 4px; }
+{% endblock %}
+
+{% block content %}
+
+<!-- Page header -->
+<div style="margin-bottom:24px">
+  <div class="pg-hd-title"><i class="bi bi-book-half" style="color:var(--accent);margin-right:10px"></i>How to Use TradeAssist Pro</div>
+  <div class="pg-hd-sub">Complete guide — from sign-in to placing your first trade on NIFTY, BANKNIFTY, or SENSEX</div>
+</div>
+
+<!-- Table of contents -->
+<div class="toc">
+  <a href="#getting-started" class="toc-link"><i class="bi bi-door-open"></i>Getting Started</a>
+  <a href="#reading-signals" class="toc-link"><i class="bi bi-lightning-charge-fill"></i>Reading Signals</a>
+  <a href="#daily-workflow" class="toc-link"><i class="bi bi-calendar-check"></i>Daily Workflow</a>
+  <a href="#time-windows" class="toc-link"><i class="bi bi-clock"></i>Time Windows</a>
+  <a href="#traps" class="toc-link"><i class="bi bi-shield-exclamation"></i>Trap Detection</a>
+  <a href="#all-tools" class="toc-link"><i class="bi bi-grid-3x3-gap"></i>All Tools</a>
+  <a href="#sensex-guide" class="toc-link"><i class="bi bi-graph-up"></i>SENSEX Guide</a>
+  <a href="#subscription" class="toc-link"><i class="bi bi-star-fill"></i>Free vs Pro</a>
+</div>
+
+<!-- ══════ 1. GETTING STARTED ══════ -->
+<div class="guide-section" id="getting-started">
+  <div class="gs-title"><i class="bi bi-door-open-fill"></i> Getting Started</div>
+  <ol class="step-list">
+    <li>
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <div class="step-title">Sign In</div>
+        <div class="step-desc">Go to <code style="color:var(--accent)">/login/</code>. Enter your email + password, or use Google OAuth. You can also log in with an API Token from the <strong>Profile → API Token</strong> section if you want to automate access.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <div class="step-title">Go to Live Signals</div>
+        <div class="step-desc">Click <strong>Live Signals</strong> in the left sidebar (or visit <code style="color:var(--accent)">/signals/</code>). This is your main trading dashboard. Choose your index: <strong>NIFTY</strong>, <strong>BANKNIFTY</strong>, or <strong>SENSEX</strong> using the tabs at the top.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <div class="step-title">Check Market Status</div>
+        <div class="step-desc">The green banner at the top shows whether the market is OPEN, PRE_MARKET, or WEEKEND. The session progress bar shows how much of today's trading session has elapsed (9:15 AM–3:30 PM IST).</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <div class="step-title">Check IV Rank (Top Row)</div>
+        <div class="step-desc">Four cards show: <strong>IV Rank</strong> (is volatility high or low?), <strong>India VIX</strong> (fear gauge), <strong>Expected Move</strong> (range for the day), and <strong>Days to Expiry</strong>. Low IV (under 25%) = safer for buyers; High IV (above 75%) = caution, premiums are expensive.</div>
+      </div>
+    </li>
+  </ol>
+  <div class="info-box tip"><strong>Tip:</strong> Bookmark <code>/signals/</code> on your phone. The mobile layout shows the full sidebar via the hamburger menu (☰) and a quick bottom nav for NIFTY / BN / SENSEX.</div>
+</div>
+
+<!-- ══════ 2. READING THE SIGNAL CARD ══════ -->
+<div class="guide-section" id="reading-signals">
+  <div class="gs-title"><i class="bi bi-lightning-charge-fill"></i> Reading the Prediction Card</div>
+
+  <div class="signal-legend">
+    <div class="sl-box ce">
+      <div class="sl-dir">▲ CE</div>
+      <div class="sl-name">Buy Call Option</div>
+      <div class="sl-info">Market expected to go UP. Buy a CE (Call) option at the shown strike.</div>
+    </div>
+    <div class="sl-box pe">
+      <div class="sl-dir">▼ PE</div>
+      <div class="sl-name">Buy Put Option</div>
+      <div class="sl-info">Market expected to go DOWN. Buy a PE (Put) option at the shown strike.</div>
+    </div>
+    <div class="sl-box wait">
+      <div class="sl-dir">⚖ WAIT</div>
+      <div class="sl-name">No Clear Signal</div>
+      <div class="sl-info">Conflicting signals — stay in cash. Do NOT force a trade.</div>
+    </div>
+  </div>
+
+  <div style="margin-top:20px">
+    <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:10px">Understanding the 4 Price Boxes</div>
+    <ol class="step-list">
+      <li>
+        <div class="step-num" style="background:rgba(249,115,22,.15);color:var(--accent)">E</div>
+        <div class="step-body">
+          <div class="step-title" style="color:var(--accent)">Entry Zone (e.g. ₹95 – ₹105)</div>
+          <div class="step-desc">Buy the option when its premium is inside this range. If it gaps beyond this zone at open, <strong>skip the trade</strong> — chasing is the #1 mistake.</div>
+        </div>
+      </li>
+      <li>
+        <div class="step-num" style="background:rgba(34,197,94,.15);color:var(--bull)">T1</div>
+        <div class="step-body">
+          <div class="step-title" style="color:var(--bull)">Target 1 — Book 50% profit</div>
+          <div class="step-desc">When the premium reaches T1, sell half your position and move your stop to break-even. Target 1 is typically reached by 11:00–11:30 AM if the signal is valid.</div>
+        </div>
+      </li>
+      <li>
+        <div class="step-num" style="background:rgba(0,200,83,.15);color:#00c853">T2</div>
+        <div class="step-body">
+          <div class="step-title" style="color:#00c853">Target 2 — Trail remaining 50%</div>
+          <div class="step-desc">Let the second half ride with a trailing stop. Exit all by 2:30 PM regardless — never hold options into the last 45 minutes (closing trap zone).</div>
+        </div>
+      </li>
+      <li>
+        <div class="step-num" style="background:rgba(244,63,94,.15);color:var(--bear)">SL</div>
+        <div class="step-body">
+          <div class="step-title" style="color:var(--bear)">Stop Loss — Exit immediately if hit</div>
+          <div class="step-desc">No averaging down. No hoping. If the premium hits Stop Loss, exit the full position instantly. Capital preservation is more important than any single trade.</div>
+        </div>
+      </li>
+    </ol>
+  </div>
+
+  <div style="margin-top:16px">
+    <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:8px">Confidence Score (e.g. HIGH · 58/73)</div>
+    <div style="font-size:12px;color:var(--t2);line-height:1.7">
+      The score is the sum of 7 algo sub-signals: Sniper OI (0–25), Reversal PRI (0–20), PCR (0–15), RSI-14 (0–15), EMA cross (0–10), VIX adj (±15), Time adj (±8).<br>
+      <span class="pill pill-bull">HIGH ≥ 55</span> &nbsp;
+      <span class="pill pill-warn">MEDIUM 35–54</span> &nbsp;
+      <span class="pill" style="background:var(--b);color:var(--t3)">LOW &lt; 35</span> — only trade HIGH or MEDIUM confidence signals.
+    </div>
+  </div>
+
+  <div class="info-box warn" style="margin-top:14px"><strong>Important:</strong> These are algo-generated signals for educational purposes, not SEBI-registered investment advice. Always use your own judgement and never trade more than you can afford to lose.</div>
+</div>
+
+<!-- ══════ 3. DAILY TRADING WORKFLOW ══════ -->
+<div class="guide-section" id="daily-workflow">
+  <div class="gs-title"><i class="bi bi-calendar-check-fill"></i> Daily Trading Workflow</div>
+  <ol class="step-list">
+    <li>
+      <div class="step-num">8:45</div>
+      <div class="step-body">
+        <div class="step-title">Pre-Market Prep → Daily Setup</div>
+        <div class="step-desc">Open <a href="/marketdata/daily-setup/" style="color:var(--accent)">Daily Setup</a> before 9:15 AM. Review yesterday's high/low, key support/resistance, expected move for the day, and VIX. Note the max pain level from the Option Chain — price gravitates here into expiry.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">9:15</div>
+      <div class="step-body">
+        <div class="step-title">Opening Auction — Watch Only</div>
+        <div class="step-desc">The first 15 minutes (9:15–9:30) are the pre-open auction. Do NOT buy options. Observe whether NIFTY opens above or below yesterday's close and the prior-day range.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">9:30</div>
+      <div class="step-body">
+        <div class="step-title">Opening Trap Window — AVOID (9:30–10:00)</div>
+        <div class="step-desc">Retail traders get trapped by fake breakouts in this window. The system marks this as AVOID. Check Live Signals but wait for 10:00 AM before considering an entry.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">10:00</div>
+      <div class="step-body">
+        <div class="step-title">Best Entry Window (10:00–11:30) ✓</div>
+        <div class="step-desc">This is the primary entry window. If the prediction says CE or PE with HIGH/MEDIUM confidence, and the current window says ENTER_NOW, look for a good entry within the Entry Zone on your broker app.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">11:30</div>
+      <div class="step-body">
+        <div class="step-title">Book T1 Profit / Hold or Exit</div>
+        <div class="step-desc">By 11:30 AM, if T1 hasn't hit, the trade is going sideways. Consider exiting half or moving SL to break-even. Don't let a winner become a loser in the midday chop (11:30–1:30).</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">1:30</div>
+      <div class="step-body">
+        <div class="step-title">Afternoon Push (1:30–2:45) — Second Entry</div>
+        <div class="step-desc">If you missed the morning, a second opportunity often appears after 1:30 PM when institutional activity resumes. Signals show SECOND_ENTRY action during this window.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">2:45</div>
+      <div class="step-body">
+        <div class="step-title">Exit All by 2:45 PM — Closing Trap ⛔</div>
+        <div class="step-desc">The last 30 minutes (2:45–3:15 PM) is the Closing Trap. Options lose value rapidly and direction becomes erratic. Always exit <strong>all</strong> intraday positions by 2:45 PM regardless of P&L.</div>
+      </div>
+    </li>
+  </ol>
+</div>
+
+<!-- ══════ 4. TIME WINDOWS ══════ -->
+<div class="guide-section" id="time-windows">
+  <div class="gs-title"><i class="bi bi-clock-fill"></i> Trading Time Windows</div>
+  <table class="time-table">
+    <thead>
+      <tr>
+        <th>Window</th>
+        <th>Time (IST)</th>
+        <th>Action</th>
+        <th>What to Do</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr class="avoid">
+        <td><span class="pill pill-bear">Opening Trap</span></td>
+        <td>9:30 – 10:00</td>
+        <td>AVOID</td>
+        <td>Watch only. Fake breakouts trap retail. Let the range establish.</td>
+      </tr>
+      <tr class="best">
+        <td><span class="pill pill-bull">Morning Trend</span></td>
+        <td>10:00 – 11:30</td>
+        <td>BEST ENTRY ✓</td>
+        <td>Highest probability trades. Enter within the Entry Zone. Target T1 by 11:30.</td>
+      </tr>
+      <tr>
+        <td><span class="pill pill-warn">Midday Chop</span></td>
+        <td>11:30 – 1:30</td>
+        <td>HOLD / NO NEW</td>
+        <td>Low volume, sideways action. Hold existing trades, don't initiate new ones.</td>
+      </tr>
+      <tr>
+        <td><span class="pill pill-info">Afternoon Push</span></td>
+        <td>1:30 – 2:45</td>
+        <td>SECOND ENTRY</td>
+        <td>Institutional activity often moves the index. Valid second entries if signal aligns.</td>
+      </tr>
+      <tr class="avoid">
+        <td><span class="pill pill-bear">Closing Trap</span></td>
+        <td>2:45 – 3:15</td>
+        <td>EXIT ALL ⛔</td>
+        <td>Exit everything. Theta decay accelerates. Never hold options to close.</td>
+      </tr>
+    </tbody>
+  </table>
+  <div class="info-box note" style="margin-top:14px">The Roadmap on the Signals page highlights the <strong>current window</strong> with an orange border and a <strong>◄ NOW</strong> marker so you always know which phase you're in.</div>
+</div>
+
+<!-- ══════ 5. TRAP DETECTION ══════ -->
+<div class="guide-section" id="traps">
+  <div class="gs-title"><i class="bi bi-shield-exclamation-fill"></i> Understanding Traps</div>
+  <div style="font-size:12px;color:var(--t2);margin-bottom:14px;line-height:1.6">Traps are market conditions that frequently cause retail traders to lose money. The system detects 5 types and shows them on the Signals page as colored alert cards.</div>
+  <div class="trap-guide">
+    <div class="tg-row">
+      <div class="tg-ico" style="color:var(--bear)">🐂</div>
+      <div>
+        <div class="tg-name">Bull Trap <span class="pill pill-bear" style="margin-left:6px">PCR &gt; 1.5</span></div>
+        <div class="tg-desc">Market looks bullish but put writers are heavily loaded. A sharp reversal downward is likely. If the signal says CE, be cautious — reduce position size by half.</div>
+      </div>
+    </div>
+    <div class="tg-row">
+      <div class="tg-ico" style="color:var(--bull)">🐻</div>
+      <div>
+        <div class="tg-name">Bear Trap <span class="pill pill-bull" style="margin-left:6px">PCR &lt; 0.7</span></div>
+        <div class="tg-desc">Market looks bearish but call writers are over-loaded, suggesting a reversal upward. If the signal says PE, reduce size or wait for confirmation candle on the chart.</div>
+      </div>
+    </div>
+    <div class="tg-row">
+      <div class="tg-ico" style="color:var(--purple)">🎯</div>
+      <div>
+        <div class="tg-name">Max Pain Pull <span class="pill pill-info" style="margin-left:6px">Spot near max pain</span></div>
+        <div class="tg-desc">Spot price is within 400 points of the max pain level. The index may oscillate or get pulled toward max pain into expiry — reducing directional reliability. Best to wait for a clear breakout.</div>
+      </div>
+    </div>
+    <div class="tg-row">
+      <div class="tg-ico" style="color:var(--warn)">🧱</div>
+      <div>
+        <div class="tg-name">OI Wall <span class="pill pill-warn" style="margin-left:6px">Heavy writing at level</span></div>
+        <div class="tg-desc">Heavy call or put writing is creating a resistance or support wall. The market may struggle to cross this level. Use it to set your T1 just below resistance (for CE) or above support (for PE).</div>
+      </div>
+    </div>
+    <div class="tg-row">
+      <div class="tg-ico" style="color:var(--t3)">💨</div>
+      <div>
+        <div class="tg-name">IV Crush <span class="pill" style="margin-left:6px;background:var(--b);color:var(--t3)">IV Rank &gt; 75%</span></div>
+        <div class="tg-desc">Volatility is at a 52-week high. Option premiums are very expensive. Even if direction is correct, IV can collapse and erode your profits. Prefer spreads (buy CE + sell CE) instead of naked buying.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ 6. ALL TOOLS ══════ -->
+<div class="guide-section" id="all-tools">
+  <div class="gs-title"><i class="bi bi-grid-3x3-gap-fill"></i> All Tools Explained</div>
+  <div class="feature-grid">
+    <div class="feat-card">
+      <i class="bi bi-lightning-charge-fill feat-ico" style="color:var(--accent)"></i>
+      <div class="feat-name">Live Signals</div>
+      <div class="feat-desc">Main trading page. Shows real-time CE/PE prediction with entry zone, targets, stop loss, time roadmap, trap alerts, and market psychology narrative. Refreshes every 20 minutes during market hours.</div>
+      <a href="/signals/" class="feat-url">/signals/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-terminal-fill feat-ico" style="color:var(--bull)"></i>
+      <div class="feat-name">Daily Setup</div>
+      <div class="feat-desc">Morning briefing: key support/resistance, pivot levels, expected daily range, FII/DII flow, global market overview. Use this before 9:30 AM to frame your trading plan for the day.</div>
+      <a href="/marketdata/daily-setup/" class="feat-url">/marketdata/daily-setup/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-layers-half feat-ico" style="color:var(--info)"></i>
+      <div class="feat-name">Option Chain OI</div>
+      <div class="feat-desc">Live option chain showing call/put open interest at each strike. OI walls (high concentration of writing) act as strong support/resistance. PCR (Put/Call Ratio) shown at top. Higher PCR = bullish sentiment.</div>
+      <a href="/option_chain/" class="feat-url">/option_chain/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-crosshair2 feat-ico" style="color:var(--bear)"></i>
+      <div class="feat-name">Sniper Levels</div>
+      <div class="feat-desc">High-precision entry zones based on OI clustering and volume profile. Shows "sniper" support and resistance levels where institutional traders are most active. Best levels to set limit orders.</div>
+      <a href="/sniper/dashboard/" class="feat-url">/sniper/dashboard/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-arrow-repeat feat-ico" style="color:var(--purple)"></i>
+      <div class="feat-name">Reversals</div>
+      <div class="feat-desc">Detects pending reversal patterns using the PRI (Price Reversal Indicator) scoring system. When the score crosses a threshold with OI confirmation, a high-probability reversal trade is flagged.</div>
+      <a href="/option-reversals/" class="feat-url">/option-reversals/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-shield-check feat-ico" style="color:var(--accent)"></i>
+      <div class="feat-name">Safety Score</div>
+      <div class="feat-desc">Composite safety rating (0–100) combining VIX level, PCR extremes, IV rank, open interest concentration, and time-to-expiry. Score above 70 = safer to trade. Below 40 = high risk, reduce position size.</div>
+      <a href="/marketdata/safety/" class="feat-url">/marketdata/safety/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-diagram-3-fill feat-ico" style="color:var(--info)"></i>
+      <div class="feat-name">Pattern AI</div>
+      <div class="feat-desc">AI-detected candlestick and chart patterns on NIFTY/BANKNIFTY/SENSEX. Shows historical pattern accuracy, projected move direction, and confidence percentage for detected setups.</div>
+      <a href="/marketdata/patterns/" class="feat-url">/marketdata/patterns/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-clock-history feat-ico" style="color:var(--warn)"></i>
+      <div class="feat-name">Backtest</div>
+      <div class="feat-desc">Test how the signal algo would have performed on historical data. Select date range and index. Shows win rate, average return, max drawdown, and individual trade breakdown.</div>
+      <a href="/backtest/" class="feat-url">/backtest/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-graph-up-arrow feat-ico" style="color:var(--bull)"></i>
+      <div class="feat-name">Prediction Log</div>
+      <div class="feat-desc">Historical log of all CE/PE predictions with actual outcomes (WIN_T1, WIN_T2, LOSS, EXPIRED). Use this to evaluate algo performance over time and understand which market conditions produce the best results.</div>
+      <a href="/option-reversals/performance/" class="feat-url">/option-reversals/performance/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-bullseye feat-ico" style="color:var(--info)"></i>
+      <div class="feat-name">Final Decision</div>
+      <div class="feat-desc">Combines all sub-signals (OI, RSI, EMA, PCR, VIX) into a single final trade recommendation with weighted scoring. Think of it as the algorithm's final verdict when multiple signals conflict.</div>
+      <a href="/marketdata/decision/" class="feat-url">/marketdata/decision/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-person-circle feat-ico" style="color:var(--t2)"></i>
+      <div class="feat-name">Profile & API Token</div>
+      <div class="feat-desc">Manage your subscription, configure Telegram/WhatsApp alerts, and access your API token. The token lets you log in programmatically or build custom integrations.</div>
+      <a href="/profile/" class="feat-url">/profile/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-display feat-ico" style="color:var(--t2)"></i>
+      <div class="feat-name">Terminal</div>
+      <div class="feat-desc">Advanced trading terminal view with real-time tick data, OI changes, and multi-index monitoring side-by-side. Best used on a larger screen for monitoring multiple positions simultaneously.</div>
+      <a href="/marketdata/terminal/" class="feat-url">/marketdata/terminal/</a>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ 7. SENSEX GUIDE ══════ -->
+<div class="guide-section" id="sensex-guide">
+  <div class="gs-title"><i class="bi bi-graph-up-fill"></i> SENSEX-Specific Guide</div>
+  <ol class="step-list">
+    <li>
+      <div class="step-num">📅</div>
+      <div class="step-body">
+        <div class="step-title">Weekly Expiry — Every Thursday (BSE)</div>
+        <div class="step-desc">SENSEX options expire every <strong>Thursday</strong> on BSE. Near expiry (Tuesday–Thursday), options decay rapidly. Stick to strikes at least 200–300 points OTM to avoid zero-value risk.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">📊</div>
+      <div class="step-body">
+        <div class="step-title">Chart Only Shows Daily / Weekly / Monthly</div>
+        <div class="step-desc">BSE:SENSEX intraday data is not available via the free TradingView widget. Use the <strong>SENSEX signals page</strong> for trade levels and refer to your broker app for intraday candles.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">💰</div>
+      <div class="step-body">
+        <div class="step-title">Lot Size and Premium</div>
+        <div class="step-desc">SENSEX lot size = 10 shares. At spot ~82,000, an ATM option premium is roughly ₹300–500. Full lot margin per trade ≈ ₹3,000–5,000. Always check current premium on BSE/broker before entering.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">📈</div>
+      <div class="step-body">
+        <div class="step-title">SENSEX vs NIFTY Correlation</div>
+        <div class="step-desc">SENSEX (BSE 30 stocks) and NIFTY (NSE 50 stocks) move together ~95% of the time. When they diverge, it's usually a brief anomaly. If NIFTY says CE but SENSEX says WAIT, wait for alignment before trading SENSEX.</div>
+      </div>
+    </li>
+  </ol>
+  <div class="info-box note"><strong>NIFTY Expiry:</strong> Every Tuesday (NSE). &nbsp;|&nbsp; <strong>BANKNIFTY Expiry:</strong> Last Tuesday of each month (NSE). &nbsp;|&nbsp; <strong>SENSEX Expiry:</strong> Every Thursday (BSE). The sidebar shows days-to-expiry (DTE) for all three in real time.</div>
+</div>
+
+<!-- ══════ 8. FREE vs PRO ══════ -->
+<div class="guide-section" id="subscription">
+  <div class="gs-title"><i class="bi bi-star-fill"></i> Free Plan vs Pro Plan</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:18px">
+      <div style="font-size:14px;font-weight:800;color:var(--t2);margin-bottom:12px">Free Plan</div>
+      <ul style="list-style:none;padding:0;margin:0;font-size:12px;color:var(--t2);line-height:2">
+        <li>✓ &nbsp;3 signals per day</li>
+        <li>✓ &nbsp;Live Signals (NIFTY / BANKNIFTY / SENSEX)</li>
+        <li>✓ &nbsp;Daily Setup + Option Chain</li>
+        <li>✓ &nbsp;Safety Score + Sniper Levels</li>
+        <li>✗ &nbsp;Telegram / WhatsApp alerts</li>
+        <li>✗ &nbsp;Unlimited daily signals</li>
+        <li>✗ &nbsp;Prediction Log history</li>
+        <li>✗ &nbsp;Reversal alerts</li>
+      </ul>
+    </div>
+    <div style="background:rgba(249,115,22,.05);border:1px solid rgba(249,115,22,.3);border-radius:12px;padding:18px">
+      <div style="font-size:14px;font-weight:800;color:var(--accent);margin-bottom:12px">Pro Plan — ₹99/month</div>
+      <ul style="list-style:none;padding:0;margin:0;font-size:12px;color:var(--t2);line-height:2">
+        <li style="color:var(--bull)">✓ &nbsp;<strong>Unlimited</strong> daily signals</li>
+        <li style="color:var(--bull)">✓ &nbsp;Telegram + WhatsApp push alerts</li>
+        <li style="color:var(--bull)">✓ &nbsp;Full prediction history log</li>
+        <li style="color:var(--bull)">✓ &nbsp;Reversal alerts (real-time)</li>
+        <li style="color:var(--bull)">✓ &nbsp;Pattern AI + Backtest access</li>
+        <li style="color:var(--bull)">✓ &nbsp;API token access</li>
+        <li>✓ &nbsp;Everything in Free</li>
+        <li>✓ &nbsp;Cancel anytime</li>
+      </ul>
+      <a href="/pricing/" style="display:block;margin-top:14px;background:var(--accent);color:#fff;font-weight:700;font-size:12px;text-align:center;padding:10px;border-radius:8px;text-decoration:none">Upgrade to Pro →</a>
+    </div>
+  </div>
+  <div class="info-box tip" style="margin-top:16px"><strong>How to activate Telegram alerts:</strong> Go to <a href="/profile/" style="color:var(--accent)">Profile</a>, enter your Telegram Chat ID (message @userinfobot on Telegram to get it), and save. Alerts are sent automatically whenever a new HIGH/MEDIUM confidence signal generates (Pro only).</div>
+</div>
+
+<!-- ══════ 9. QUICK REFERENCE ══════ -->
+<div class="guide-section" style="background:linear-gradient(135deg,rgba(249,115,22,.06),rgba(59,130,246,.04))">
+  <div class="gs-title"><i class="bi bi-lightning-fill"></i> Quick Reference — Cheat Sheet</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+    <div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:8px">Always Do</div>
+      <ul style="font-size:12px;color:var(--t2);line-height:1.9;padding-left:16px">
+        <li>Check Daily Setup before 9:15 AM</li>
+        <li>Verify IV Rank before entering</li>
+        <li>Only enter inside the Entry Zone</li>
+        <li>Book T1 profit at 50% and move SL to break-even</li>
+        <li>Exit ALL positions by 2:45 PM</li>
+        <li>Use Safety Score — trade only above 50</li>
+        <li>Reduce size when a Trap card shows</li>
+      </ul>
+    </div>
+    <div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:8px">Never Do</div>
+      <ul style="font-size:12px;color:var(--t2);line-height:1.9;padding-left:16px">
+        <li>Chase entries outside the Entry Zone</li>
+        <li>Trade in Opening Trap (9:30–10:00) window</li>
+        <li>Average down on a losing option trade</li>
+        <li>Hold options into closing (after 2:45 PM)</li>
+        <li>Trade WAIT signals — stay in cash</li>
+        <li>Trade HIGH IV (rank &gt; 75%) without a spread</li>
+        <li>Trade more than 1–2% of capital per signal</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+{% if not sub.is_pro %}
+<div style="text-align:center;padding:24px 0">
+  <a href="/pricing/" style="background:var(--accent);color:#fff;font-weight:800;font-size:14px;padding:14px 32px;border-radius:12px;text-decoration:none;display:inline-block">
+    Upgrade to Pro — ₹99/month →
+  </a>
+  <div style="font-size:11px;color:var(--t3);margin-top:8px">Cancel anytime. Unlimited signals + Telegram alerts.</div>
+</div>
+{% endif %}
+
+{% endblock %}

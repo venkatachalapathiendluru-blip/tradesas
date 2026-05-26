@@ -11,6 +11,7 @@ from django.shortcuts import render, redirect
 from django.http import JsonResponse
 from django.db.models import Q
 from django.core.paginator import Paginator
+from django.contrib.auth.decorators import login_required
 from marketdata.models import SniperLevel, SniperTrade
 
 logger = logging.getLogger(__name__)
@@ -33,23 +34,29 @@ BSE_HEADERS = {
 # ==========================================================
 # 🔗 FETCHERS
 # ==========================================================
-def fetch_option_chain(symbol: str):
-    """Fetch option chain (NIFTY/BANKNIFTY/FINNIFTY)."""
-    url = f"https://www.nseindia.com/api/option-chain-indices?symbol={symbol}"
-    session = requests.Session()
-    retries = Retry(total=3, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
-    session.mount("https://", HTTPAdapter(max_retries=retries))
-    session.get("https://www.nseindia.com/option-chain", headers=NSE_HEADERS, timeout=10)
-    data = session.get(url, headers=NSE_HEADERS, timeout=10).json()
-    return float(data["records"]["underlyingValue"]), data["records"]["data"]
+def fetch_option_chain_for_sniper(symbol: str):
+    """Fetch option chain using synthetic Black-Scholes (NSE is Akamai-blocked)."""
+    from optionchain.services import fetch_option_chain as _fetch_oc
+    idx = "BANKNIFTY" if symbol == "BANKNIFTY" else "NIFTY"
+    option_data, underlying, _, _, _, _, _ = _fetch_oc(index=idx)
+    # Convert synthetic format to NSE-style records expected by sniper
+    nse_style = []
+    for row in option_data:
+        nse_style.append({
+            "strikePrice": row["strikePrice"],
+            "CE": {"openInterest": row["call_oi"], "impliedVolatility": row["call_iv"]},
+            "PE": {"openInterest": row["put_oi"],  "impliedVolatility": row["put_iv"]},
+        })
+    return float(underlying), nse_style
 
 def fetch_sensex_close():
-    """Fetch SENSEX live value from BSE India."""
+    """Fetch SENSEX live value via NSE allIndices / yfinance."""
+    from marketdata.free_live_data import get_index_quote
     try:
-        url = "https://api.bseindia.com/BseIndiaAPI/api/GetSensexData/w"
-        resp = requests.get(url, headers=BSE_HEADERS, timeout=10).json()
-        if "Curvalue" in resp:
-            return float(resp["Curvalue"])
+        q = get_index_quote("SENSEX")
+        price = q.get("price", 0)
+        if price and price > 1000:
+            return float(price)
     except Exception as e:
         logger.error(f"SENSEX fetch failed: {e}")
     return None
@@ -74,7 +81,7 @@ def compute_sniper_for_index(record_date=None, index="NIFTY"):
             bias = "Bullish" if close_price > atm else "Bearish"
 
         else:
-            close_price, option_data = fetch_option_chain(index)
+            close_price, option_data = fetch_option_chain_for_sniper(index)
             step = 100 if index == "BANKNIFTY" else 50
             atm = round(close_price / step) * step
 
@@ -173,9 +180,8 @@ def update_all_indexes(record_date=None, days=0):
 # ==========================================================
 # 🖥 DASHBOARD + API
 # ==========================================================
+@login_required
 def sniper_dashboard(request, index="NIFTY"):
-    # SniperLevel.objects.all().delete()
-    # SniperTrade.objects.all().delete()
     index = request.GET.get("index", index)
     days = int(request.GET.get("days", 30))
     search = request.GET.get("search", "")
@@ -206,8 +212,32 @@ def sniper_dashboard(request, index="NIFTY"):
 
     paginator = Paginator(sniper_list, 30)
     page_obj = paginator.get_page(request.GET.get("page"))
+
+    # Live context from cache
+    live = {}
+    try:
+        from optionchain.data_cache import get as dc_get
+        cached = dc_get(index) or {}
+        sig = cached.get("signal") or {}
+        live = {
+            "spot":      cached.get("spot"),
+            "atm":       cached.get("atm"),
+            "pcr":       cached.get("pcr"),
+            "direction": sig.get("direction", "WAIT"),
+            "confidence": sig.get("confidence_label", "LOW"),
+            "premium":   sig.get("premium"),
+            "sl":        sig.get("sl"),
+            "t1":        sig.get("t1"),
+            "t2":        sig.get("t2"),
+            "ce_wall":   cached.get("ce_wall"),
+            "pe_wall":   cached.get("pe_wall"),
+        }
+    except Exception:
+        pass
+
     return render(request, "sniper/sniper_dashboard.html",
-                  {"page_obj": page_obj, "days": days, "index": index})
+                  {"active_nav": "sniper", "page_obj": page_obj, "days": days,
+                   "index": index, "live": live})
 
 def sniper_api(request):
     index = request.GET.get("index", "NIFTY")

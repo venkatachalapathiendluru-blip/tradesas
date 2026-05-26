@@ -1,15 +1,22 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Daily Trading Insights - {{ instrument }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background: #0f172a; color: #e2e8f0; }
+        body { background: linear-gradient(180deg, #f8fbff 0%, #eef4fb 100%); color: #17324b; }
         .insight-card { transition: all 0.3s ease; }
-        .insight-card:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+        .insight-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(31,111,235,0.12); }
+        header { background: rgba(255,255,255,.94) !important; border-bottom-color: #d7e3f0 !important; }
+        .bg-gray-800\/50, .bg-gray-900\/50, .bg-gray-700, .bg-gray-800, .bg-gradient-to-r, .from-green-900\/50, .to-blue-900\/50 {
+            background: rgba(255,255,255,.94) !important;
+        }
+        .border-gray-700, .border-gray-600, .border-green-500\/50 { border-color: #d7e3f0 !important; }
+        .text-white { color: #17324b !important; }
+        .text-gray-300, .text-gray-400, .text-gray-500 { color: #5f7893 !important; }
     </style>
 </head>
 <body class="min-h-screen">

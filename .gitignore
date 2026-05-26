@@ -64,3 +64,9 @@ celerybeat.pid
 *.bak
 *.tmp
 .cache/
+.antigravitycli/
+.claude/
+staticfiles/
+
+# PID files
+*.pid

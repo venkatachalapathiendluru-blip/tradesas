@@ -1,0 +1,571 @@
+{% load account_tags %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>TradingAssistant Pro</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css"/>
+  <style>
+    *{box-sizing:border-box}
+    body{background:#020617;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e2e8f0}
+    .card{background:#0c1a2e;border:1px solid #1e3a5f;border-radius:14px;padding:18px}
+    .card-ce{background:#0c1a2e;border:2px solid #16a34a;border-radius:14px;padding:18px}
+    .card-pe{background:#0c1a2e;border:2px solid #dc2626;border-radius:14px;padding:18px}
+    .card-wait{background:#0c1a2e;border:2px solid #334155;border-radius:14px;padding:18px}
+    .ltp-big{font-size:2.4rem;font-weight:900;font-family:monospace;letter-spacing:-2px;line-height:1}
+    .spot-num{font-size:1.1rem;font-weight:700;font-family:monospace}
+    .tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700}
+    .tag-ce{background:#14532d;color:#86efac}
+    .tag-pe{background:#450a0a;color:#fca5a5}
+    .tag-wait{background:#1e293b;color:#64748b}
+    .tag-high{background:#14532d;color:#4ade80}
+    .tag-med{background:#713f12;color:#fde68a}
+    .tag-low{background:#1e293b;color:#64748b}
+    .pulse{animation:pl 1.5s infinite}
+    @keyframes pl{0%,100%{opacity:1}50%{opacity:.2}}
+    .flash-g{animation:fg .6s ease}
+    .flash-r{animation:fr .6s ease}
+    @keyframes fg{0%{color:#4ade80}100%{color:inherit}}
+    @keyframes fr{0%{color:#f87171}100%{color:inherit}}
+    .bar{height:8px;background:#1e293b;border-radius:4px;overflow:hidden}
+    .bar-fill{height:100%;border-radius:4px;transition:width .8s}
+    .metric{text-align:center;padding:8px 4px}
+    .metric-val{font-size:1.05rem;font-weight:800;font-family:monospace}
+    .metric-lbl{font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-top:2px}
+    .chain-row:hover{background:#0f172a}
+    .atm-row{background:#0f2a4a!important;border-left:3px solid #3b82f6}
+    th{font-size:10px;color:#475569;text-transform:uppercase;letter-spacing:.4px;padding:5px 8px;text-align:right;border-bottom:1px solid #1e293b}
+    th:first-child{text-align:left}
+    td{font-size:12px;padding:6px 8px;border-bottom:1px solid #0c1a2e;text-align:right}
+    td:first-child{text-align:left}
+    .green{color:#4ade80}.red{color:#f87171}.yellow{color:#fbbf24}.blue{color:#60a5fa}.purple{color:#a78bfa}.gray{color:#64748b}
+    .win{color:#4ade80}.loss{color:#f87171}.neu{color:#64748b}
+    .section-hdr{font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
+    .oc-table{width:100%;border-collapse:collapse}
+  </style>
+</head>
+<body class="min-h-screen">
+
+<!-- NAV -->
+<nav style="background:#020617;border-bottom:1px solid #1e3a5f" class="px-5 py-2.5 flex items-center justify-between sticky top-0 z-50">
+  <div class="flex items-center gap-4">
+    <span class="text-base font-bold"><span class="text-green-400">Trade</span>Assistant <span style="background:#16a34a;color:#fff;font-size:9px;padding:1px 6px;border-radius:3px;font-weight:700">PRO</span></span>
+    <div class="flex items-center gap-1.5 ml-2">
+      <span class="pulse" style="width:7px;height:7px;background:#22c55e;border-radius:50%;display:inline-block"></span>
+      <span class="text-green-400 text-xs font-mono" id="clock">—</span>
+    </div>
+    <span id="mkt-badge" class="text-xs px-2 py-0.5 rounded font-bold ml-1"></span>
+  </div>
+  <div class="flex items-center gap-4">
+    <a href="/signals/" class="text-gray-500 text-xs hover:text-gray-300">Signals</a>
+    <a href="/backtest/?index=NIFTY" class="text-gray-500 text-xs hover:text-gray-300">Backtest</a>
+    <a href="/admin/" class="text-gray-500 text-xs hover:text-gray-300">Admin</a>
+    {% if sub.is_pro %}<span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full font-bold">PRO</span>
+    {% else %}<a href="/pricing/" class="text-xs bg-green-500 text-black font-bold px-3 py-1 rounded-lg">Upgrade ₹99/mo</a>{% endif %}
+    <a href="/auth/logout/" class="text-gray-600 text-xs hover:text-red-400">Logout</a>
+  </div>
+</nav>
+
+<!-- TICKER STRIP -->
+<div style="background:#0a1628;border-bottom:1px solid #1e3a5f" class="px-5 py-2 flex items-center gap-8 overflow-x-auto">
+  {% for idx in indices %}{% with d=market|get_item:idx %}
+  <div class="flex items-center gap-3 shrink-0">
+    <span class="text-gray-500 text-xs font-bold">{{ idx }}</span>
+    <span class="spot-num font-bold" id="ticker-{{ idx }}">{{ d.spot }}</span>
+    <div class="text-xs">
+      <span class="text-gray-600">ATM</span> <span class="text-blue-400 font-bold">{{ d.atm }}</span>
+    </div>
+    <div class="text-xs">
+      <span class="text-gray-600">PCR</span>
+      <span class="font-bold {% if d.pcr > 1.2 %}text-green-400{% elif d.pcr < 0.8 %}text-red-400{% else %}text-gray-300{% endif %}">{{ d.pcr }}</span>
+    </div>
+    <div class="text-xs">
+      <span class="text-gray-600">MaxPain</span> <span class="text-purple-400 font-bold">{{ d.max_pain }}</span>
+    </div>
+  </div>
+  {% endwith %}{% endfor %}
+  <div class="flex items-center gap-2 shrink-0 pl-4" style="border-left:1px solid #1e3a5f">
+    <span class="text-gray-500 text-xs">VIX</span>
+    <span class="text-yellow-400 font-bold" id="vix-val">{{ vix }}</span>
+  </div>
+  <div class="flex items-center gap-2 shrink-0">
+    <span class="text-gray-500 text-xs">Next signal</span>
+    <span class="text-blue-400 font-mono text-xs font-bold" id="next-signal">20:00</span>
+  </div>
+</div>
+
+<!-- MAIN CONTENT -->
+<div class="px-4 py-4 max-w-screen-xl mx-auto">
+
+  <!-- TOP: NIFTY + SENSEX side by side -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+    {% for idx in indices %}{% with d=market|get_item:idx %}
+    <div class="{% if d.signal.direction == 'CE' %}card-ce{% elif d.signal.direction == 'PE' %}card-pe{% else %}card-wait{% endif %}">
+
+      <!-- Index header -->
+      <div class="flex items-start justify-between mb-4">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="text-xl font-bold">{{ idx }}</span>
+            {% if d.signal.direction == 'CE' %}<span class="tag tag-ce">📈 BUY CALL</span>
+            {% elif d.signal.direction == 'PE' %}<span class="tag tag-pe">📉 BUY PUT</span>
+            {% else %}<span class="tag tag-wait">⚪ WAIT</span>{% endif %}
+            <span class="tag {% if d.signal.confidence == 'HIGH' %}tag-high{% elif d.signal.confidence == 'MEDIUM' %}tag-med{% else %}tag-low{% endif %}">
+              {{ d.signal.confidence }} {{ d.signal.confidence_score }}/100
+            </span>
+          </div>
+          <div class="spot-num" id="spot-{{ idx }}">{{ d.spot }}</div>
+          <div class="text-xs text-gray-500 mt-0.5">
+            Support <span class="text-green-400 font-bold">{{ d.support }}</span> &nbsp;·&nbsp;
+            Resist <span class="text-red-400 font-bold">{{ d.resistance }}</span>
+          </div>
+        </div>
+        <!-- Live LTP box -->
+        {% if d.signal.direction != 'WAIT' %}
+        <div class="text-right">
+          <div class="text-xs text-gray-500 mb-0.5">{{ d.signal.strike }} {{ d.signal.direction }} LTP</div>
+          <div class="ltp-big {% if d.signal.direction == 'CE' %}text-green-400{% else %}text-red-400{% endif %}" id="ltp-{{ idx }}">₹{{ d.ltp }}</div>
+          <div class="text-xs text-gray-600 mt-0.5" id="ltptime-{{ idx }}">updating...</div>
+        </div>
+        {% else %}
+        <div class="text-right">
+          <div class="text-xs text-gray-600">ATM CE</div>
+          <div class="text-lg font-bold text-gray-400 font-mono" id="atm-ce-{{ idx }}">₹—</div>
+          <div class="text-xs text-gray-600">ATM PE</div>
+          <div class="text-lg font-bold text-gray-400 font-mono" id="atm-pe-{{ idx }}">₹—</div>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Trade levels (only if signal) -->
+      {% if d.signal.direction != 'WAIT' %}
+      <div class="grid grid-cols-5 gap-1.5 mb-3">
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val text-gray-200">{{ d.signal.entry_lo }}<br/><span class="text-gray-500 text-xs">–{{ d.signal.entry_hi }}</span></div>
+          <div class="metric-lbl">Entry</div>
+        </div>
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val green">{{ d.signal.target1 }}</div>
+          <div class="metric-lbl">Target 1</div>
+        </div>
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val" style="color:#86efac">{{ d.signal.target2 }}</div>
+          <div class="metric-lbl">Target 2</div>
+        </div>
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val red">{{ d.signal.stop_loss }}</div>
+          <div class="metric-lbl">Stop Loss</div>
+        </div>
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val yellow">{{ d.vix }}</div>
+          <div class="metric-lbl">VIX</div>
+        </div>
+      </div>
+      {% else %}
+      <!-- No signal — show ATM LTP -->
+      <div class="grid grid-cols-2 gap-2 mb-3">
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val green" id="atm-ce-{{ idx }}">₹—</div>
+          <div class="metric-lbl">ATM CE LTP</div>
+        </div>
+        <div class="metric" style="background:#0f172a;border-radius:8px">
+          <div class="metric-val red" id="atm-pe-{{ idx }}">₹—</div>
+          <div class="metric-lbl">ATM PE LTP</div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Accuracy bar -->
+      <div class="mb-3">
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-gray-500">Accuracy-adjusted confidence</span>
+          <span class="font-bold {% if d.adj_conf == 'HIGH' %}green{% elif d.adj_conf == 'MEDIUM' %}yellow{% else %}gray{% endif %}">
+            {{ d.adj_score }}% · {{ d.adj_conf }}
+          </span>
+        </div>
+        <div class="bar">
+          <div class="bar-fill {% if d.adj_conf == 'HIGH' %}bg-green-600{% elif d.adj_conf == 'MEDIUM' %}bg-yellow-600{% else %}bg-gray-700{% endif %}"
+               style="width:{{ d.adj_score }}%"></div>
+        </div>
+        <div class="text-xs text-gray-600 mt-1">Signal {{ d.signal.confidence_score }}/100 · Backtest win rate {{ d.bt.win_rate }}% ({{ d.bt.days_tested }}d)</div>
+      </div>
+
+      <!-- Signal reason -->
+      <div class="text-xs text-gray-500 border-t mt-2 pt-2" style="border-color:#1e3a5f">{{ d.signal.reason }}</div>
+    </div>
+    {% endwith %}{% endfor %}
+  </div>
+
+  <!-- SENSEX EXPIRY DAY PANEL -->
+  {% with sx=market|get_item:"SENSEX" %}
+  {% if sx.expiry == "21-MAY-2026" or sx.expiry == "TODAY" %}
+  <div class="mb-4 p-4 rounded-xl" style="background:linear-gradient(135deg,#1a0a2e,#0a1628);border:2px solid #7c3aed">
+    <div class="flex items-center gap-3 mb-4">
+      <span class="text-2xl">⚡</span>
+      <div>
+        <div class="font-bold text-purple-300 text-sm uppercase tracking-wider">SENSEX EXPIRY TODAY — 21 May 2026</div>
+        <div class="text-gray-400 text-xs">Weekly expiry · BSE · ~<span id="exp-mins">—</span> min left &nbsp;·&nbsp; <span class="text-yellow-500 font-semibold">Chain LTPs = Model (approx). Enter real LTP from Groww below ↓</span></div>
+      </div>
+      <div class="ml-auto text-right">
+        <div class="text-xs text-gray-500">Spot</div>
+        <div class="text-xl font-bold font-mono" id="exp-spot">{{ sx.spot }}</div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-3 md:grid-cols-9 gap-2 mb-4" id="expiry-chain">
+      {% for r in sx.chain %}
+      <div class="rounded-lg p-2 text-center {% if r.is_atm %}border border-blue-500{% else %}border border-gray-800{% endif %}"
+           style="background:#0f172a">
+        <div class="text-xs font-bold {% if r.is_atm %}text-blue-400{% else %}text-gray-400{% endif %} mb-1">{{ r.strike }}</div>
+        <div class="text-xs text-green-400 font-mono" id="elt-ce-{{ r.strike }}">CE ₹{{ r.call_ltp }}</div>
+        <div class="text-xs text-red-400 font-mono" id="elt-pe-{{ r.strike }}">PE ₹{{ r.put_ltp }}</div>
+        {% if r.is_atm %}<div class="text-xs text-blue-500 mt-1">◀ ATM</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <!-- Signal for expiry -->
+    {% if sx.signal.direction != 'WAIT' %}
+    <!-- Real LTP input -->
+    <div class="flex items-center gap-3 mb-3 p-3 rounded-xl" style="background:#0f172a;border:1px solid #7c3aed">
+      <div class="text-purple-300 text-sm font-bold shrink-0">Enter Real LTP from Groww/Zerodha:</div>
+      <div class="flex items-center gap-2">
+        <span class="text-gray-400 text-sm">{{ sx.signal.strike }} {{ sx.signal.direction }}</span>
+        <span class="text-yellow-400 font-bold">₹</span>
+        <input type="number" id="real-ltp-input" placeholder="e.g. 214"
+               style="background:#1e293b;border:1px solid #7c3aed;border-radius:6px;padding:6px 10px;color:#fff;font-size:15px;font-weight:700;width:100px;outline:none"
+               oninput="recalcFromRealLtp(this.value)"/>
+        <button onclick="recalcFromRealLtp(document.getElementById('real-ltp-input').value)"
+                style="background:#7c3aed;color:#fff;border:none;padding:7px 14px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">
+          Calculate →
+        </button>
+      </div>
+      <div class="text-gray-600 text-xs ml-2">Model LTP: ₹{{ sx.ltp }} (approx)</div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-6 p-3 rounded-xl" style="background:#0f172a" id="signal-box">
+      <div>
+        <div class="text-xs text-gray-500 mb-0.5">SIGNAL</div>
+        <span class="tag {% if sx.signal.direction == 'PE' %}tag-pe{% else %}tag-ce{% endif %} text-sm px-3 py-1">
+          {{ sx.signal.direction }} {{ sx.signal.strike }}
+        </span>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500">LTP <span class="text-yellow-500 text-xs">(enter above)</span></div>
+        <div class="text-2xl font-bold font-mono {% if sx.signal.direction == 'PE' %}text-red-400{% else %}text-green-400{% endif %}" id="exp-ltp">₹{{ sx.ltp }}</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500">Entry</div>
+        <div class="font-bold font-mono" id="calc-entry">{{ sx.signal.entry_lo }}–{{ sx.signal.entry_hi }}</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500">Target 1 (+50%)</div>
+        <div class="font-bold font-mono text-green-400" id="calc-t1">{{ sx.signal.target1 }}</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500">Target 2 (+100%)</div>
+        <div class="font-bold font-mono" style="color:#86efac" id="calc-t2">{{ sx.signal.target2 }}</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500">Stop Loss (-35%)</div>
+        <div class="font-bold font-mono text-red-400" id="calc-sl">{{ sx.signal.stop_loss }}</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-gray-500">R:R</div>
+        <div class="font-bold font-mono text-blue-400" id="calc-rr">1:1.4</div>
+      </div>
+      <div class="ml-auto text-right">
+        <span class="tag {% if sx.signal.confidence == 'HIGH' %}tag-high{% elif sx.signal.confidence == 'MEDIUM' %}tag-med{% else %}tag-low{% endif %}">
+          {{ sx.signal.confidence }} {{ sx.signal.confidence_score }}/100
+        </span>
+        <div class="text-xs text-gray-600 mt-1">WR {{ sx.bt.win_rate }}%</div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="mt-3 p-2 rounded text-xs" style="background:#1a0a2e;border:1px solid #4c1d95">
+      ⚠ <span class="text-purple-300 font-bold">Expiry Day Risk:</span>
+      <span class="text-gray-400">Premiums decay very fast after 2 PM. Only trade ITM or very near-ATM. Exit before 3:15 PM.</span>
+    </div>
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <!-- OPTION CHAINS side by side -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+    {% for idx in indices %}{% with d=market|get_item:idx %}
+    <div class="card">
+      <div class="section-hdr">📊 {{ idx }} Option Chain — {{ d.expiry }}</div>
+      <table class="oc-table">
+        <thead><tr>
+          <th style="text-align:right">CE OI</th>
+          <th style="text-align:right">CE LTP</th>
+          <th style="text-align:right">CE IV</th>
+          <th style="text-align:center;color:#60a5fa">Strike</th>
+          <th>PE IV</th>
+          <th>PE LTP</th>
+          <th>PE OI</th>
+        </tr></thead>
+        <tbody>
+        {% for r in d.chain %}
+        <tr class="chain-row {% if r.is_atm %}atm-row{% endif %}">
+          <td class="{% if r.is_max_ce %}green font-bold{% endif %}">{{ r.call_oi_k }}K</td>
+          <td class="{% if r.is_atm %}text-gray-200{% else %}text-gray-400{% endif %}">{{ r.call_ltp }}</td>
+          <td class="yellow text-xs">{{ r.call_iv }}%</td>
+          <td style="text-align:center;font-weight:{% if r.is_atm %}800{% else %}500{% endif %};color:{% if r.is_atm %}#60a5fa{% else %}#cbd5e1{% endif %}">
+            {{ r.strike }}{% if r.is_atm %} ◀{% endif %}
+          </td>
+          <td class="yellow text-xs">{{ r.put_iv }}%</td>
+          <td class="{% if r.is_atm %}text-gray-200{% else %}text-gray-400{% endif %}">{{ r.put_ltp }}</td>
+          <td class="{% if r.is_max_pe %}red font-bold{% endif %}">{{ r.put_oi_k }}K</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <div class="flex gap-4 mt-2 text-xs text-gray-500">
+        <span>PCR <span class="font-bold {% if d.pcr > 1.2 %}green{% elif d.pcr < 0.8 %}red{% else %}text-gray-300{% endif %}">{{ d.pcr }}</span></span>
+        <span>MaxPain <span class="purple font-bold">{{ d.max_pain }}</span></span>
+        <span>Resistance <span class="red font-bold">{{ d.resistance }}</span></span>
+        <span>Support <span class="green font-bold">{{ d.support }}</span></span>
+      </div>
+    </div>
+    {% endwith %}{% endfor %}
+  </div>
+
+  <!-- BACKTEST HISTORY side by side -->
+  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+    {% for idx in indices %}{% with d=market|get_item:idx %}
+    <div class="card">
+      <div class="flex items-center justify-between mb-3">
+        <div class="section-hdr mb-0">📋 {{ idx }} Backtest ({{ d.bt.days_tested }}d)</div>
+        <div class="flex gap-3 text-xs">
+          <span class="green font-bold">{{ d.bt.wins }}W</span>
+          <span class="red font-bold">{{ d.bt.losses }}L</span>
+          <span class="gray">{{ d.bt.neutral }}N</span>
+          <span class="text-gray-400">WR <span class="font-bold {% if d.bt.win_rate >= 60 %}green{% elif d.bt.win_rate >= 45 %}yellow{% else %}red{% endif %}">{{ d.bt.win_rate }}%</span></span>
+          <span class="text-gray-400">Avg <span class="font-bold {% if d.bt.avg_pnl_pct > 0 %}green{% else %}red{% endif %}">{{ d.bt.avg_pnl_pct }}%</span></span>
+        </div>
+      </div>
+      <div style="max-height:240px;overflow-y:auto">
+        <table style="width:100%;border-collapse:collapse">
+          <thead><tr>
+            <th style="text-align:left">Date</th>
+            <th>Dir</th><th>Entry</th><th>Exit</th><th>PnL%</th><th>Result</th>
+          </tr></thead>
+          <tbody>
+          {% for t in d.bt.trades %}
+          <tr class="chain-row">
+            <td class="gray text-xs">{{ t.date|slice:"5:" }}</td>
+            <td><span class="tag {% if t.direction == 'CE' %}tag-ce{% else %}tag-pe{% endif %}" style="font-size:10px;padding:1px 5px">{{ t.direction }}</span></td>
+            <td class="text-gray-300">{{ t.entry }}</td>
+            <td class="{% if t.result == 'LOSS' %}red{% elif 'WIN' in t.result %}green{% else %}gray{% endif %}">{{ t.exit }}</td>
+            <td class="font-bold {% if t.pnl_pct > 0 %}green{% elif t.pnl_pct < 0 %}red{% else %}gray{% endif %}">
+              {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
+            </td>
+            <td class="text-xs font-bold {% if t.result == 'WIN_T1' or t.result == 'WIN_T2' %}green{% elif t.result == 'LOSS' %}red{% else %}gray{% endif %}">
+              {% if t.result == 'WIN_T2' %}T2🎯{% elif t.result == 'WIN_T1' %}T1✅{% elif t.result == 'LOSS' %}SL❌{% else %}—{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endwith %}{% endfor %}
+  </div>
+
+</div>
+
+<script>
+// Clock
+function tick(){
+  const ist=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+  const h=ist.getHours(),m=ist.getMinutes(),s=ist.getSeconds(),day=ist.getDay();
+  document.getElementById('clock').textContent=
+    [h,m,s].map(x=>x.toString().padStart(2,'0')).join(':')+' IST';
+  const open=day>=1&&day<=5&&(h*60+m)>=555&&(h*60+m)<=930;
+  const b=document.getElementById('mkt-badge');
+  b.textContent=open?'● Market Open':'● Closed';
+  b.style.background=open?'#14532d':'#450a0a';
+  b.style.color=open?'#4ade80':'#fca5a5';
+}
+setInterval(tick,1000);tick();
+
+// Countdown
+let cd=20*60;
+setInterval(()=>{cd=cd>0?cd-1:20*60;const el=document.getElementById('next-signal');
+  if(el)el.textContent=Math.floor(cd/60).toString().padStart(2,'0')+':'+( cd%60).toString().padStart(2,'0');},1000);
+
+// LTP fetch targets
+const targets=[
+  {% for idx in indices %}{% with d=market|get_item:idx %}
+  {index:'{{ idx }}',strike:{{ d.signal.strike }},dir:'{{ d.signal.direction }}',atm:{{ d.atm }}},
+  {% endwith %}{% endfor %}
+];
+
+const prev={};
+async function fetchLtps(){
+  for(const t of targets){
+    try{
+      const r=await fetch('/api/live-ltp/?index='+t.index+'&strike='+t.strike+'&direction='+t.dir+'&dte=5');
+      const d=await r.json();if(!d.ok)continue;
+
+      // Spot ticker
+      const stk=document.getElementById('ticker-'+t.index);
+      const ssp=document.getElementById('spot-'+t.index);
+      if(stk)stk.textContent=d.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
+      if(ssp)ssp.textContent=d.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
+      document.getElementById('vix-val').textContent=d.vix;
+
+      if(t.dir==='WAIT'){
+        // Show ATM CE and PE LTP
+        const rce=await fetch('/api/live-ltp/?index='+t.index+'&strike='+t.atm+'&direction=CE&dte=5');
+        const rpe=await fetch('/api/live-ltp/?index='+t.index+'&strike='+t.atm+'&direction=PE&dte=5');
+        const dce=await rce.json();const dpe=await rpe.json();
+        const ace=document.getElementById('atm-ce-'+t.index);
+        const ape=document.getElementById('atm-pe-'+t.index);
+        if(ace&&dce.ok)ace.textContent='₹'+dce.ltp.toFixed(1);
+        if(ape&&dpe.ok)ape.textContent='₹'+dpe.ltp.toFixed(1);
+        continue;
+      }
+
+      // Option LTP with flash
+      const el=document.getElementById('ltp-'+t.index);
+      const tel=document.getElementById('ltptime-'+t.index);
+      if(el){
+        const ltp=d.ltp.toFixed(1);
+        if(prev[t.index]!==undefined&&d.ltp!==prev[t.index]){
+          el.className=el.className.replace(/flash-[gr]/g,'');
+          el.classList.add(d.ltp>prev[t.index]?'flash-g':'flash-r');
+        }
+        prev[t.index]=d.ltp;
+        el.textContent='₹'+ltp;
+      }
+      if(tel){
+        const ist=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+        tel.textContent=ist.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+      }
+    }catch(e){}
+  }
+}
+fetchLtps();
+setInterval(fetchLtps,3000);
+
+// Recalculate entry/target/SL from real LTP entered by user
+function recalcFromRealLtp(val){
+  const ltp = parseFloat(val);
+  if(!ltp || ltp <= 0) return;
+
+  const entry_lo = (ltp * 0.93).toFixed(1);
+  const entry_hi = (ltp * 1.07).toFixed(1);
+  const t1       = (ltp * 1.50).toFixed(1);
+  const t2       = (ltp * 2.00).toFixed(1);
+  const sl       = (ltp * 0.65).toFixed(1);
+  const rr       = ((ltp*1.5 - ltp) / (ltp - ltp*0.65)).toFixed(1);
+
+  document.getElementById('exp-ltp').textContent   = '₹'+ltp.toFixed(1);
+  document.getElementById('calc-entry').textContent = entry_lo+'–'+entry_hi;
+  document.getElementById('calc-t1').textContent    = t1;
+  document.getElementById('calc-t2').textContent    = t2;
+  document.getElementById('calc-sl').textContent    = sl;
+  document.getElementById('calc-rr').textContent    = '1:'+rr;
+
+  // Highlight the signal box
+  const box = document.getElementById('signal-box');
+  if(box){ box.style.border='1px solid #a855f7'; box.style.transition='border .3s'; }
+  console.log('Recalculated from real LTP:', ltp, '→ Entry:', entry_lo, '-', entry_hi, 'T1:', t1, 'SL:', sl);
+}
+
+// Expiry countdown
+function updateExpMins(){
+  const ist=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+  const close=new Date(ist);close.setHours(15,30,0,0);
+  const mins=Math.max(0,Math.floor((close-ist)/60000));
+  const el=document.getElementById('exp-mins');
+  if(el)el.textContent=mins;
+}
+setInterval(updateExpMins,30000);updateExpMins();
+
+// SENSEX expiry chain LTP updater (every 3s)
+const SX_CHAIN_STRIKES = [{% for r in market.SENSEX.chain %}{{ r.strike }},{% endfor %}];
+async function updateExpChain(){
+  try{
+    // Fetch SENSEX spot first
+    const rv=await fetch('/api/live-ltp/?index=SENSEX&strike=75600&direction=CE&dte=1');
+    const dv=await rv.json();
+    if(dv.ok){
+      const sp=document.getElementById('exp-spot');
+      if(sp)sp.textContent=dv.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
+    }
+
+    // Fetch LTP for each strike
+    for(const K of SX_CHAIN_STRIKES){
+      const [rce,rpe]=await Promise.all([
+        fetch('/api/live-ltp/?index=SENSEX&strike='+K+'&direction=CE&dte=1'),
+        fetch('/api/live-ltp/?index=SENSEX&strike='+K+'&direction=PE&dte=1')
+      ]);
+      const [dce,dpe]=await Promise.all([rce.json(),rpe.json()]);
+      const eCE=document.getElementById('elt-ce-'+K);
+      const ePE=document.getElementById('elt-pe-'+K);
+      if(eCE&&dce.ok)eCE.textContent='CE ₹'+dce.ltp.toFixed(1);
+      if(ePE&&dpe.ok)ePE.textContent='PE ₹'+dpe.ltp.toFixed(1);
+    }
+
+    // Update signal LTP
+    const sig_dir='{{ market.SENSEX.signal.direction }}';
+    const sig_k={{ market.SENSEX.signal.strike }};
+    if(sig_dir!=='WAIT'){
+      const rs=await fetch('/api/live-ltp/?index=SENSEX&strike='+sig_k+'&direction='+sig_dir+'&dte=1');
+      const ds=await rs.json();
+      const el=document.getElementById('exp-ltp');
+      if(el&&ds.ok)el.textContent='₹'+ds.ltp.toFixed(1);
+    }
+  }catch(e){}
+}
+// Use Groww real IV chain instead of model
+async function updateExpChainGroww(){
+  try{
+    const r=await fetch('/api/groww-chain/?index=SENSEX&expiry=2026-05-21');
+    const d=await r.json();
+    if(!d.ok) return;
+
+    // Update spot
+    const sp=document.getElementById('exp-spot');
+    if(sp)sp.textContent=d.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
+
+    // Update each strike
+    for(const row of d.rows){
+      const K=row.strike;
+      const eCE=document.getElementById('elt-ce-'+K);
+      const ePE=document.getElementById('elt-pe-'+K);
+      if(eCE) eCE.textContent='CE ₹'+row.ce_ltp+' ('+row.ce_iv+'%)';
+      if(ePE) ePE.textContent='PE ₹'+row.pe_ltp+' ('+row.pe_iv+'%)';
+    }
+
+    // Update signal LTP
+    const sig_dir='{{ market.SENSEX.signal.direction }}';
+    const sig_k={{ market.SENSEX.signal.strike }};
+    const sig_row=d.rows.find(r=>r.strike===sig_k);
+    if(sig_row){
+      const ltp=sig_dir==='PE'?sig_row.pe_ltp:sig_row.ce_ltp;
+      const el=document.getElementById('exp-ltp');
+      if(el)el.textContent='₹'+ltp;
+      // Auto-fill the real LTP input
+      const inp=document.getElementById('real-ltp-input');
+      if(inp&&!inp._user_edited)inp.value=ltp;
+    }
+  }catch(e){ console.log('Groww chain error:',e); }
+}
+
+if(SX_CHAIN_STRIKES.length>0){
+  updateExpChainGroww();
+  setInterval(updateExpChainGroww,3000);
+}
+
+// Mark input as user-edited once they type
+const ltpInput=document.getElementById('real-ltp-input');
+if(ltpInput) ltpInput.addEventListener('input',()=>{ltpInput._user_edited=true;});
+</script>
+</body>
+</html>

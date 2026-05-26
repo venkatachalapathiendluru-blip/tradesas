@@ -165,6 +165,24 @@ class OptionReversal(models.Model):
     remarks = models.TextField(blank=True, null=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # ── Outcome tracking (auto-filled by track_signal_outcomes command) ──
+    actual_next_close = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Actual market close on outcome date"
+    )
+    actual_change_pct = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True,
+        help_text="% change on outcome date"
+    )
+    direction_correct = models.BooleanField(
+        null=True, blank=True,
+        help_text="True if predicted direction matched actual market move"
+    )
+    outcome_date = models.DateField(
+        null=True, blank=True,
+        help_text="Date on which the outcome was evaluated"
+    )
+
     class Meta:
         ordering = ["-reversal_date"]
         unique_together = ("index", "interval", "reversal_date", "from_trend", "to_trend")

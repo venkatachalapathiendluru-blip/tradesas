@@ -1,33 +1,61 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+
+{% block title %}Market Monitor — Snapshots{% endblock %}
+
+{% block extra_css %}
+<style>
+.decision-panel{margin-bottom:14px;padding:12px 16px;border-radius:12px;font-weight:600;border:1.5px solid;}
+.decision-panel.bull{background:var(--green-d);border-color:var(--green);color:var(--t1);}
+.decision-panel.bear{background:var(--red-d);border-color:var(--red);color:var(--t1);}
+.decision-panel.avoid{background:var(--gold-d);border-color:var(--gold);color:var(--t1);}
+.decision-panel.neutral{background:rgba(255,255,255,.03);border-color:var(--b);color:var(--t2);}
+.bias-summary{padding:12px 16px;margin-bottom:14px;border-radius:10px;border:1px solid var(--b);background:rgba(255,255,255,.02);}
+.bias-progress{display:flex;height:6px;margin-top:8px;border-radius:6px;overflow:hidden;}
+.bull-bar{background:var(--green);}.bear-bar{background:var(--red);}.neutral-bar{background:var(--t3);}
+.snap-tbl{width:100%;border-collapse:collapse;font-size:12px;}
+.snap-tbl thead th{background:rgba(255,255,255,.04);color:var(--t3);font-size:10px;text-transform:uppercase;letter-spacing:.6px;padding:8px 10px;border-bottom:1px solid var(--b);}
+.snap-tbl tbody td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.03);}
+.snap-tbl tbody tr:hover td{background:rgba(255,255,255,.02);}
+.rec-ce{background:var(--green-d);color:var(--green);padding:2px 7px;border-radius:5px;font-weight:700;}
+.rec-pe{background:var(--red-d);color:var(--red);padding:2px 7px;border-radius:5px;font-weight:700;}
+.rec-avoid{background:var(--gold-d);color:var(--gold);padding:2px 7px;border-radius:5px;font-weight:700;}
+.acc-btn{background:rgba(33,150,243,.15);color:var(--blue);border:1px solid rgba(33,150,243,.3);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;}
+.trades-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:6px;}
+.trades-tbl th{background:rgba(255,255,255,.03);color:var(--t3);padding:5px 8px;font-size:9px;text-transform:uppercase;}
+.trades-tbl td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.03);}
+.f-btn{background:rgba(33,150,243,.12);color:var(--blue);border:1px solid rgba(33,150,243,.25);border-radius:7px;padding:5px 12px;cursor:pointer;font-size:12px;}
+.r-btn{background:rgba(239,83,80,.12);color:var(--red);border:1px solid rgba(239,83,80,.25);border-radius:7px;padding:5px 10px;font-size:12px;text-decoration:none;}
+</style>
+{% endblock %}
+
 {% block content %}
 
-<h2 style="font-family:'Inter',sans-serif; margin-bottom:20px;">
-  📡 Market Monitor — Snapshots (Every 20 mins)
-</h2>
+<div class="page-card">
+<div class="page-hd"><i class="bi bi-broadcast-pin"></i>Market Monitor — Snapshots</div>
 
-<!-- === TRADE DECISION PANEL === -->
+<!-- Decision Panel -->
 <div id="trade-decision" class="decision-panel neutral">
-  <h3 id="decision-title">⚖ Waiting for snapshot...</h3>
-  <p id="decision-note">The system will update after the latest snapshot is loaded.</p>
+  <div id="decision-title" style="font-size:15px;font-weight:800;margin-bottom:3px;">⚖ Waiting for snapshot…</div>
+  <div id="decision-note" style="font-size:12px;color:var(--t2);">System will update after snapshot loads.</div>
 </div>
 
-<!-- === Sticky Bias Summary === -->
-<div class="bias-summary-sticky neutral" id="bias-summary">
-  <div id="dominant-bias">📊 Detecting Market Bias...</div>
-  <div id="bias-text">📊 Calculating bias distribution...</div>
-  <div class="bias-progress" aria-hidden="true">
-    <div class="bar bull-bar"></div>
-    <div class="bar bear-bar"></div>
-    <div class="bar neutral-bar"></div>
+<!-- Bias Summary -->
+<div class="bias-summary" id="bias-summary">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div id="dominant-bias" style="font-size:14px;font-weight:700;">📊 Detecting Market Bias…</div>
+    <div id="bias-text" style="font-size:12px;color:var(--t2);">Calculating distribution…</div>
   </div>
+  <div class="bias-progress" style="margin-top:8px;"><div class="bull-bar" style="width:0%"></div><div class="bear-bar" style="width:0%"></div><div class="neutral-bar" style="flex:1"></div></div>
 </div>
 
-<!-- === Filters === -->
-<form method="get" style="margin-bottom:15px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
-  <label>Date:</label>
-  <input type="date" name="date" value="{{ date }}" style="padding:4px; border-radius:6px;">
+<!-- Filters -->
+<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
+  <label style="font-size:12px;color:var(--t2);">Date:</label>
+  <input type="date" name="date" value="{{ date }}" style="background:var(--bg-panel);border:1px solid var(--b);color:var(--t1);border-radius:6px;padding:5px 8px;font-size:12px;">
 
-  <label>Recommendation:</label>
-  <select name="recommendation" style="padding:4px; border-radius:6px;">
+  <label style="font-size:12px;color:var(--t2);">Rec:</label>
+  <select name="recommendation" style="background:var(--bg-panel);border:1px solid var(--b);color:var(--t1);border-radius:6px;padding:5px 8px;font-size:12px;">
     <option value="">All</option>
     <option value="Prefer CE" {% if recommendation == "Prefer CE" %}selected{% endif %}>Prefer CE</option>
     <option value="Prefer PE" {% if recommendation == "Prefer PE" %}selected{% endif %}>Prefer PE</option>
@@ -35,250 +63,142 @@
     <option value="Monitor" {% if recommendation == "Monitor" %}selected{% endif %}>Monitor</option>
   </select>
 
-  <label>Trap:</label>
+  <label style="font-size:12px;color:var(--t2);">Trap only:</label>
   <input type="checkbox" name="trap" value="1" {% if trap %}checked{% endif %}>
 
-  <button type="submit" class="btn-filter">🔍 Filter</button>
-  <a href="{% url 'market_monitor' %}" class="btn-reset">♻ Reset</a>
+  <button type="submit" class="f-btn"><i class="bi bi-search"></i> Filter</button>
+  <a href="{% url 'market_monitor' %}" class="r-btn"><i class="bi bi-x-circle"></i> Reset</a>
+  <button type="button" id="refreshNow" class="f-btn" onclick="location.reload()"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
 </form>
 
-<p style="margin-bottom:15px;">
-  Page auto-refreshes every 20 minutes. 
-  <button id="refreshNow" class="btn-info">🔄 Refresh Now</button>
-</p>
-
-<!-- === SNAPSHOT TABLE === -->
-<table class="snapshot-table">
+<!-- Snapshot Table -->
+<div style="overflow-x:auto;">
+<table class="snap-tbl">
   <thead>
     <tr>
-      <th>Time</th>
-      <th>ATM</th>
-      <th>Close</th>
-      <th>Calls 💚</th>
-      <th>Puts ❤️</th>
-      <th>Vol (C/P)</th>
-      <th>OI (C/P)</th>
-      <th>Trap</th>
-      <th>Recommendation</th>
-      <th>Signals</th>
+      <th>Time</th><th>ATM</th><th>Close</th><th>Calls</th><th>Puts</th>
+      <th>Vol C/P</th><th>OI C/P</th><th>Trap</th><th>Recommendation</th><th>Signals</th>
     </tr>
   </thead>
   <tbody>
     {% for s in page_obj %}
     <tr>
-      <td>{{ s.timestamp|date:"H:i" }}</td>
-      <td>{{ s.atm }}</td>
-      <td>{{ s.close }}</td>
-      <td style="color:green;">{{ s.total_call_profit }}</td>
-      <td style="color:red;">{{ s.total_put_profit }}</td>
-      <td>{{ s.call_volume }} / {{ s.put_volume }}</td>
-      <td>{{ s.call_oi }} / {{ s.put_oi }}</td>
+      <td style="font-family:var(--mono);color:var(--t2);">{{ s.timestamp|date:"H:i" }}</td>
+      <td style="font-family:var(--mono);font-weight:700;">{{ s.atm }}</td>
+      <td style="font-family:var(--mono);">{{ s.close }}</td>
+      <td style="color:var(--green);">{{ s.total_call_profit }}</td>
+      <td style="color:var(--red);">{{ s.total_put_profit }}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--t2);">{{ s.call_volume }} / {{ s.put_volume }}</td>
+      <td style="font-family:var(--mono);font-size:11px;color:var(--t2);">{{ s.call_oi }} / {{ s.put_oi }}</td>
       <td>
-        {% if s.trap_flag %}
-          ⚠ {{ s.trap_note }}
-        {% else %}
-          —
-        {% endif %}
+        {% if s.trap_flag %}<span style="color:var(--gold);">⚠ {{ s.trap_note }}</span>{% else %}<span style="color:var(--t3);">—</span>{% endif %}
       </td>
       <td class="rec-cell">
-        {% if "CE" in s.recommendation %}
-          <span class="rec-ce">📈 {{ s.recommendation }}</span>
-        {% elif "PE" in s.recommendation %}
-          <span class="rec-pe">📉 {{ s.recommendation }}</span>
-        {% elif "Avoid" in s.recommendation %}
-          <span class="rec-avoid">🚫 {{ s.recommendation }}</span>
-        {% else %}
-          ⚖ {{ s.recommendation }}
-        {% endif %}
+        {% if "CE" in s.recommendation %}<span class="rec-ce">📈 {{ s.recommendation }}</span>
+        {% elif "PE" in s.recommendation %}<span class="rec-pe">📉 {{ s.recommendation }}</span>
+        {% elif "Avoid" in s.recommendation %}<span class="rec-avoid">🚫 {{ s.recommendation }}</span>
+        {% else %}<span style="color:var(--t2);">⚖ {{ s.recommendation }}</span>{% endif %}
       </td>
-      <td>
-        <button class="accordion-btn" data-id="{{ s.id }}">📖 Show</button>
-      </td>
+      <td><button class="acc-btn" data-id="{{ s.id }}"><i class="bi bi-list-ul"></i> Show</button></td>
     </tr>
-    <tr class="accordion-content" id="signals-{{ s.id }}" style="display:none">
-      <td colspan="10">
-        <table class="trades-table">
-          <thead>
-            <tr>
-              <th>Side</th><th>Strike</th><th>LTP</th><th>OI</th>
-              <th>Volume</th><th>EstProfit</th><th>Trap</th><th>Note</th>
-            </tr>
-          </thead>
+    <tr class="acc-row" id="signals-{{ s.id }}" style="display:none;">
+      <td colspan="10" style="padding:0;">
+        <div style="padding:10px;background:rgba(255,255,255,.02);">
+        <table class="trades-tbl">
+          <thead><tr><th>Side</th><th>Strike</th><th>LTP</th><th>OI</th><th>Volume</th><th>Est Profit</th><th>Trap</th><th>Note</th></tr></thead>
           <tbody>
             {% for sig in s.signals.all %}
             <tr>
-              <td>{{ sig.side }}</td>
-              <td>{{ sig.strike }}</td>
-              <td>{{ sig.ltp }}</td>
-              <td>{{ sig.oi }}</td>
-              <td>{{ sig.volume }}</td>
-              <td>{{ sig.est_profit }}</td>
-              <td>{% if sig.trap %}⚠ Yes{% else %}No{% endif %}</td>
-              <td>{{ sig.note }}</td>
+              <td style="font-weight:700;color:{% if sig.side == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ sig.side }}</td>
+              <td style="font-family:var(--mono);">{{ sig.strike }}</td>
+              <td style="font-family:var(--mono);">{{ sig.ltp }}</td>
+              <td style="font-family:var(--mono);">{{ sig.oi }}</td>
+              <td style="font-family:var(--mono);">{{ sig.volume }}</td>
+              <td style="color:var(--green);">{{ sig.est_profit }}</td>
+              <td>{% if sig.trap %}<span style="color:var(--gold);">⚠ Yes</span>{% else %}No{% endif %}</td>
+              <td style="color:var(--t2);">{{ sig.note }}</td>
             </tr>
             {% empty %}
-            <tr><td colspan="8">⚠ No signals</td></tr>
+            <tr><td colspan="8" style="text-align:center;color:var(--t3);">No signals</td></tr>
             {% endfor %}
           </tbody>
         </table>
+        </div>
       </td>
     </tr>
+    {% empty %}
+    <tr><td colspan="10" class="empty-state"><i class="bi bi-inbox"></i> No snapshots found</td></tr>
     {% endfor %}
   </tbody>
 </table>
+</div>
 
 <!-- Pagination -->
-<div class="pagination">
+{% if page_obj.has_other_pages %}
+<div style="display:flex;justify-content:center;gap:6px;margin-top:14px;flex-wrap:wrap;">
   {% if page_obj.has_previous %}
-    <a href="?page={{ page_obj.previous_page_number }}&date={{ date }}">⬅ Prev</a>
+    <a href="?page={{ page_obj.previous_page_number }}&date={{ date }}" class="f-btn" style="padding:4px 10px;">‹</a>
   {% endif %}
-  Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+  <span style="padding:4px 12px;background:rgba(33,150,243,.1);color:var(--blue);border-radius:6px;font-size:12px;">
+    Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+  </span>
   {% if page_obj.has_next %}
-    <a href="?page={{ page_obj.next_page_number }}&date={{ date }}">Next ➡</a>
+    <a href="?page={{ page_obj.next_page_number }}&date={{ date }}" class="f-btn" style="padding:4px 10px;">›</a>
   {% endif %}
 </div>
+{% endif %}
 
-<!-- ===== Floating Study Button ===== -->
-<button id="openStudyBtn" class="study-float-btn" title="Open Study Card">📘 Study</button>
+</div><!-- .page-card -->
 
-<!-- ===== Study Modal ===== -->
-<div id="studyModal" class="modal-root" aria-hidden="true">
-  <div class="modal-backdrop" data-close="true"></div>
-  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="studyTitle">
-    <button class="modal-close" id="closeStudyBtn" aria-label="Close">✕</button>
-    <header><h3 id="studyTitle">📝 Quick Study Card</h3></header>
-    <div class="modal-body">
-      <section class="study-steps">
-        <div class="step pre"><b>Before Market</b> • Note ATM / Upper / Lower</div>
-        <div class="step live"><b>During Market</b> • Price > Upper → CE 📈 • Price < Lower → PE 📉</div>
-        <div class="step rules"><b>Rules</b> • Use SL • Max 1 trade/day • Stay safe</div>
-      </section>
-      <ul id="studyChecklist">
-        <li><input type="checkbox" class="study-item"> Note ATM / Levels</li>
-        <li><input type="checkbox" class="study-item"> Confirm Bias</li>
-        <li><input type="checkbox" class="study-item"> Pick Trade</li>
-        <li><input type="checkbox" class="study-item"> Place SL</li>
-      </ul>
-    </div>
-  </div>
-</div>
+{% endblock %}
 
-<!-- === Styles (panel + table + modal) === -->
-<style>
-/* Decision Panel */
-.decision-panel{margin-bottom:15px;padding:12px;border-radius:10px;font-weight:600;box-shadow:0 3px 10px rgba(0,0,0,0.1);}
-.decision-panel h3{margin:0 0 6px;font-size:18px;}
-.decision-panel p{margin:0;font-size:14px;}
-.decision-panel.bull{background:#d4f7d4;color:#22543d;border-left:6px solid #38a169;}
-.decision-panel.bear{background:#fed7d7;color:#742a2a;border-left:6px solid #e53e3e;}
-.decision-panel.avoid{background:#fef3c7;color:#92400e;border-left:6px solid #f59e0b;}
-.decision-panel.neutral{background:#edf2f7;color:#2d3748;border-left:6px solid #718096;}
-
-/* Bias summary */
-.bias-summary-sticky{position:sticky;top:0;z-index:1000;padding:12px;margin-bottom:15px;border-radius:8px;font-weight:600;font-size:15px;}
-#dominant-bias{font-size:16px;font-weight:700;margin-bottom:6px;}
-.bias-progress{display:flex;height:10px;margin-top:8px;border-radius:6px;overflow:hidden;background:rgba(0,0,0,0.04);}
-.bull-bar{background:#38a169;width:0%;}.bear-bar{background:#e53e3e;width:0%;}.neutral-bar{background:#a0aec0;width:0%;}
-.bias-summary-sticky.bull{background:#d4f7d4;color:#22543d;}
-.bias-summary-sticky.bear{background:#fed7d7;color:#742a2a;}
-.bias-summary-sticky.neutral{background:#edf2f7;color:#2d3748;}
-
-/* Tables */
-.snapshot-table,.trades-table{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:12px;}
-.snapshot-table th,.snapshot-table td,.trades-table th,.trades-table td{border:1px solid #ddd;padding:6px;text-align:center;}
-.snapshot-table thead{background:#2d3748;color:white;}
-.trades-table thead{background:#4a5568;color:white;}
-.rec-ce{background:#d1fae5;color:#065f46;padding:2px 6px;border-radius:6px;font-weight:600;}
-.rec-pe{background:#fee2e2;color:#991b1b;padding:2px 6px;border-radius:6px;font-weight:600;}
-.rec-avoid{background:#fef3c7;color:#92400e;padding:2px 6px;border-radius:6px;font-weight:600;}
-
-/* Buttons */
-.btn-filter{background:#5a67d8;color:white;padding:4px 10px;border:none;border-radius:6px;cursor:pointer;}
-.btn-reset{padding:4px 8px;background:#f56565;color:white;border-radius:6px;text-decoration:none;}
-.btn-info{background:#3182ce;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;}
-.accordion-btn{background:#4f46e5;color:white;border:none;padding:4px 8px;border-radius:6px;cursor:pointer;font-size:12px;}
-.accordion-content{display:none;}
-
-/* Study modal */
-.study-float-btn{position:fixed;right:18px;bottom:18px;z-index:2000;background:#4f46e5;color:white;border:none;padding:12px;border-radius:12px;}
-.modal-root{display:none;position:fixed;inset:0;z-index:3000;align-items:center;justify-content:center;}
-.modal-root.show{display:flex;}
-.modal-backdrop{position:absolute;inset:0;background:rgba(0,0,0,0.5);}
-.modal-panel{position:relative;width:min(600px,95%);background:#fff;border-radius:12px;padding:14px;z-index:2;}
-.modal-close{position:absolute;right:12px;top:12px;background:transparent;border:none;font-size:18px;cursor:pointer;}
-.step{padding:10px;border-radius:8px;margin:6px 0;}
-.step.pre{background:#ecfdf5;border-left:6px solid #10b981;}
-.step.live{background:#eff6ff;border-left:6px solid #3b82f6;}
-.step.rules{background:#fffbeb;border-left:6px solid #f59e0b;}
-.study-remember{margin-top:12px;padding:10px;border-radius:8px;background:#fff7f0;border-left:4px solid #ef4444;color:#7a2b2b;}
-</style>
-
-<!-- === JS === -->
+{% block extra_js %}
 <script>
 // Accordion
-document.querySelectorAll(".accordion-btn").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    const row=document.getElementById("signals-"+btn.dataset.id);
-    row.style.display=row.style.display==="table-row"?"none":"table-row";
+document.querySelectorAll('.acc-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const row = document.getElementById('signals-' + btn.dataset.id);
+    const visible = row.style.display !== 'none';
+    row.style.display = visible ? 'none' : 'table-row';
+    btn.innerHTML = visible ? '<i class="bi bi-list-ul"></i> Show' : '<i class="bi bi-x-lg"></i> Hide';
   });
 });
 
 // Bias summary
-function updateBiasSummary(){
-  let bull=0,bear=0,neutral=0;
-  document.querySelectorAll("td span").forEach(el=>{
-    if(el.classList.contains("rec-ce")) bull++;
-    else if(el.classList.contains("rec-pe")) bear++;
-    else if(el.classList.contains("rec-avoid")) neutral++;
+function updateBias(){
+  let bull=0, bear=0, neutral=0;
+  document.querySelectorAll('td span').forEach(el => {
+    if(el.classList.contains('rec-ce')) bull++;
+    else if(el.classList.contains('rec-pe')) bear++;
+    else if(el.classList.contains('rec-avoid')) neutral++;
   });
-  const total=bull+bear+neutral||1;
-  const bullPct=Math.round(bull/total*100),bearPct=Math.round(bear/total*100),neutralPct=100-bullPct-bearPct;
-  let dominant="⚖ Market Bias: Neutral",domClass="neutral";
-  if(bullPct>bearPct&&bullPct>neutralPct){dominant="🔥⬆ Market Bias: Bullish";domClass="bull";}
-  else if(bearPct>bullPct&&bearPct>neutralPct){dominant="⚡⬇ Market Bias: Bearish";domClass="bear";}
-  document.getElementById("dominant-bias").innerText=dominant;
-  document.getElementById("bias-summary").className="bias-summary-sticky "+domClass;
-  document.getElementById("bias-text").innerHTML=`📊 Distribution → 
-   <b style="color:#38a169;">Bullish: ${bullPct}%</b> | 
-   <b style="color:#e53e3e;">Bearish: ${bearPct}%</b> | 
-   <b style="color:#4a5568;">Neutral: ${neutralPct}%</b>`;
-  document.querySelector(".bull-bar").style.width=bullPct+"%";
-  document.querySelector(".bear-bar").style.width=bearPct+"%";
-  document.querySelector(".neutral-bar").style.width=neutralPct+"%";
+  const total = bull + bear + neutral || 1;
+  const bp = Math.round(bull/total*100), brp = Math.round(bear/total*100), np = 100-bp-brp;
+  let dom = '⚖ Neutral Market';
+  if(bp > brp && bp > np) dom = '🔥 Bullish Bias — Prefer CE';
+  else if(brp > bp && brp > np) dom = '⚡ Bearish Bias — Prefer PE';
+  document.getElementById('dominant-bias').textContent = dom;
+  document.getElementById('bias-text').innerHTML =
+    `<b style="color:var(--green)">Bull ${bp}%</b> · <b style="color:var(--red)">Bear ${brp}%</b> · <b style="color:var(--t3)">Neutral ${np}%</b>`;
+  document.querySelector('.bull-bar').style.width = bp + '%';
+  document.querySelector('.bear-bar').style.width = brp + '%';
+  document.querySelector('.neutral-bar').style.width = np + '%';
 }
-document.addEventListener("DOMContentLoaded", updateBiasSummary);
 
-// Decision Panel
-function updateDecisionPanel(){
-  const latestCell=document.querySelector("td.rec-cell"); 
-  const panel=document.getElementById("trade-decision");
-  const title=document.getElementById("decision-title");
-  const note=document.getElementById("decision-note");
-  if(!latestCell) return;
-  const rec=latestCell.textContent.trim();
-  if(rec.includes("CE")){panel.className="decision-panel bull";title.innerText="✅ Prefer CE — Bullish";note.innerText="Bias favours Calls. Trade CE above Upper.";}
-  else if(rec.includes("PE")){panel.className="decision-panel bear";title.innerText="✅ Prefer PE — Bearish";note.innerText="Bias favours Puts. Trade PE below Lower.";}
-  else if(rec.includes("Avoid")){panel.className="decision-panel avoid";title.innerText="⚠ Avoid Trades";note.innerText="Trap detected. Stay out.";}
-  else{panel.className="decision-panel neutral";title.innerText="⚖ Neutral — Stay Out";note.innerText="Range bound market. Avoid trades.";}
+// Decision panel
+function updateDecision(){
+  const cell = document.querySelector('td.rec-cell');
+  const panel = document.getElementById('trade-decision');
+  const title = document.getElementById('decision-title');
+  const note = document.getElementById('decision-note');
+  if(!cell) return;
+  const rec = cell.textContent.trim();
+  if(rec.includes('CE')){panel.className='decision-panel bull';title.textContent='✅ Prefer CE — Bullish';note.textContent='Bias favours Calls. Trade CE above Upper level.';}
+  else if(rec.includes('PE')){panel.className='decision-panel bear';title.textContent='✅ Prefer PE — Bearish';note.textContent='Bias favours Puts. Trade PE below Lower level.';}
+  else if(rec.includes('Avoid')){panel.className='decision-panel avoid';title.textContent='⚠ Avoid Trades';note.textContent='Trap detected. Stay out of trades.';}
+  else{panel.className='decision-panel neutral';title.textContent='⚖ Neutral — Stay Out';note.textContent='Range bound. Observe further.';}
 }
-document.addEventListener("DOMContentLoaded", updateDecisionPanel);
-
-// Auto refresh
-setTimeout(()=>location.reload(),20*60*1000);
-document.getElementById("refreshNow").addEventListener("click",()=>location.reload());
-
-// Study modal
-const studyModal=document.getElementById("studyModal");
-document.getElementById("openStudyBtn").addEventListener("click",()=>studyModal.classList.add("show"));
-document.getElementById("closeStudyBtn").addEventListener("click",()=>studyModal.classList.remove("show"));
-document.querySelectorAll(".modal-backdrop").forEach(b=>b.addEventListener("click",()=>studyModal.classList.remove("show")));
-
-// Checklist persistence
-const checklistKey="sniper_study_checklist_v1";
-function saveChecklist(){localStorage.setItem(checklistKey,JSON.stringify([...document.querySelectorAll("#studyChecklist .study-item")].map(cb=>cb.checked)));}
-function loadChecklist(){try{JSON.parse(localStorage.getItem(checklistKey)||"[]").forEach((v,i)=>{document.querySelectorAll("#studyChecklist .study-item")[i].checked=v;});}catch(e){}}
-document.addEventListener("DOMContentLoaded", loadChecklist);
-document.querySelectorAll("#studyChecklist .study-item").forEach(cb=>cb.addEventListener("change",saveChecklist));
+document.addEventListener('DOMContentLoaded', () => { updateBias(); updateDecision(); });
+setTimeout(() => location.reload(), 20*60*1000);
 </script>
-
 {% endblock %}

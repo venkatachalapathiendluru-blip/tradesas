@@ -1,0 +1,486 @@
+{% extends "marketdata/base_trading.html" %}
+{% load humanize %}
+{% block title %}Backtest — {{ index }}{% endblock %}
+
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+:root{--green:#22c55e;--red:#f43f5e;--gold:#f59e0b;--accent:#3b82f6;--bg:#0f1117;
+ --bg-panel:#161b27;--b:rgba(255,255,255,.07);--t1:#e2e8f0;--t2:#94a3b8;--t3:#475569;
+ --mono:'JetBrains Mono',monospace;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--t1);font-family:'Inter',sans-serif;font-size:14px;}
+.page-wrap{max-width:1280px;margin:0 auto;padding:16px 16px 80px;}
+.page-hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;}
+.page-title{font-size:22px;font-weight:800;letter-spacing:-.5px;}
+.tab-bar{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;}
+.tab-btn{background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;padding:7px 16px;
+ font-size:12px;font-weight:700;color:var(--t2);cursor:pointer;text-decoration:none;transition:.15s;}
+.tab-btn.act{background:var(--accent);border-color:var(--accent);color:#fff;}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
+@media(max-width:700px){.grid3{grid-template-columns:1fr 1fr;}.grid2{grid-template-columns:1fr;}}
+.stat-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:16px 18px;}
+.stat-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:5px;}
+.stat-val{font-size:28px;font-weight:900;font-family:var(--mono);}
+.stat-sub{font-size:11px;color:var(--t2);margin-top:3px;}
+.section-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:18px;margin-bottom:14px;}
+.sec-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:12px;}
+/* Run button */
+.run-btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 22px;
+ font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:8px;transition:.15s;}
+.run-btn:hover{opacity:.85;}
+.run-btn:disabled{opacity:.4;cursor:not-allowed;}
+/* Trade table */
+.tbl-wrap{overflow-x:auto;}
+table{width:100%;border-collapse:collapse;font-size:12px;}
+th{background:rgba(255,255,255,.04);padding:8px 10px;text-align:left;font-size:9px;
+ font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);
+ border-bottom:1px solid var(--b);white-space:nowrap;}
+td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap;}
+tr.win td{background:rgba(34,197,94,.04);}
+tr.loss td{background:rgba(244,63,94,.04);}
+tr:hover td{background:rgba(255,255,255,.03);}
+.badge{display:inline-block;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:700;}
+.badge-win{background:rgba(34,197,94,.15);color:var(--green);}
+.badge-loss{background:rgba(244,63,94,.15);color:var(--red);}
+.badge-ce{background:rgba(34,197,94,.1);color:var(--green);}
+.badge-pe{background:rgba(244,63,94,.1);color:var(--red);}
+.badge-bhav{background:rgba(59,130,246,.1);color:var(--accent);font-size:9px;}
+.badge-yf{background:rgba(148,163,184,.1);color:var(--t2);font-size:9px;}
+/* Accuracy ring */
+.acc-ring{position:relative;width:100px;height:100px;}
+.acc-svg{transform:rotate(-90deg);}
+.acc-text{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+ justify-content:center;font-family:var(--mono);}
+/* Spinner */
+.spinner{width:20px;height:20px;border:2px solid rgba(255,255,255,.2);border-top-color:#fff;
+ border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+/* Data quality note */
+.quality-note{background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);
+ border-radius:8px;padding:10px 14px;font-size:11px;color:var(--t2);margin-bottom:14px;}
+.quality-note b{color:var(--t1);}
+/* Signal bar */
+.sig-bar-wrap{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-top:4px;}
+.sig-bar-fill{height:100%;border-radius:3px;}
+/* No-trade state */
+.empty-state{text-align:center;padding:60px 20px;color:var(--t3);}
+.empty-icon{font-size:48px;margin-bottom:12px;}
+/* API rec cards */
+.api-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;
+ padding:16px;margin-bottom:10px;}
+.api-name{font-weight:800;font-size:15px;margin-bottom:4px;}
+.api-price{font-size:11px;color:var(--gold);font-weight:700;}
+.api-desc{font-size:12px;color:var(--t2);margin-top:5px;line-height:1.5;}
+.api-impact{font-size:10px;font-weight:700;margin-top:6px;padding:3px 8px;border-radius:5px;
+ display:inline-block;}
+.imp-high{background:rgba(34,197,94,.1);color:var(--green);}
+.imp-med{background:rgba(245,158,11,.1);color:var(--gold);}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-wrap">
+
+<!-- ── Header ── -->
+<div class="page-hdr">
+  <div>
+    <div class="page-title">📊 Signal Backtest</div>
+    <div style="font-size:12px;color:var(--t2);margin-top:2px;">
+      Replay our 5-signal algorithm on 90 days of historical data · verify accuracy before trading with real money
+    </div>
+  </div>
+  <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    <button class="run-btn" id="runBtn" onclick="startBacktest()">
+      <span id="runIcon">▶</span>
+      <span id="runLabel">Run Backtest</span>
+    </button>
+  </div>
+</div>
+
+<!-- ── Index tabs ── -->
+<div class="tab-bar">
+  {% for idx in idx_list %}
+  <a href="?index={{ idx }}" class="tab-btn {% if idx == index %}act{% endif %}">{{ idx }}</a>
+  {% endfor %}
+</div>
+
+{% if running_run %}
+<div style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:10px;
+ padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;">
+  <div class="spinner"></div>
+  <div>
+    <div style="font-weight:700;">Backtest Running…</div>
+    <div style="font-size:11px;color:var(--t2);">Downloading 90 days of historical data + replaying signals. Takes 30–60 seconds.</div>
+  </div>
+</div>
+{% endif %}
+
+{% if latest_run %}
+<!-- ── Data quality note ── -->
+<div class="quality-note">
+  <b>Data quality: {{ latest_run.data_quality }}</b> ·
+  {% if "bhav" in latest_run.data_quality %}
+    Using <b>real NSE BHAV option chain data</b> for PCR, max pain & OI walls — accurate signal replay.
+  {% else %}
+    Using <b>yfinance (spot + VIX only)</b> · PCR is VIX-approximated.
+    <a href="#" onclick="startBhavBackfill();return false;" style="color:var(--accent);margin-left:6px;">
+      ↓ Download BHAV data to improve accuracy
+    </a>
+  {% endif %}
+  · Run date: {{ latest_run.run_date|date:"d M Y H:i" }}
+</div>
+
+<!-- ── Summary stats ── -->
+<div class="grid3">
+  <div class="stat-card" style="border-top:3px solid {% if latest_run.accuracy_pct >= 60 %}var(--green){% elif latest_run.accuracy_pct >= 50 %}var(--gold){% else %}var(--red){% endif %};">
+    <div class="stat-label">Signal Accuracy</div>
+    <div class="stat-val" style="color:{% if latest_run.accuracy_pct >= 60 %}var(--green){% elif latest_run.accuracy_pct >= 50 %}var(--gold){% else %}var(--red){% endif %};">
+      {{ latest_run.accuracy_pct }}%
+    </div>
+    <div class="stat-sub">{{ latest_run.wins }}W · {{ latest_run.losses }}L out of {{ latest_run.total_trades }} trades</div>
+  </div>
+  <div class="stat-card" style="border-top:3px solid var(--accent);">
+    <div class="stat-label">Total Trades</div>
+    <div class="stat-val" style="color:var(--accent);">{{ latest_run.total_trades }}</div>
+    <div class="stat-sub">Last {{ latest_run.period_days }} trading days</div>
+  </div>
+  <div class="stat-card" style="border-top:3px solid {% if latest_run.total_pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
+    <div class="stat-label">Avg P&amp;L per Trade</div>
+    <div class="stat-val" style="color:{% if latest_run.total_pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
+      {% if latest_run.total_pnl_pct >= 0 %}+{% endif %}{{ latest_run.total_pnl_pct }}%
+    </div>
+    <div class="stat-sub">Estimated via Black-Scholes</div>
+  </div>
+</div>
+
+<!-- ── Equity curve ── -->
+{% if equity_json %}
+<div class="section-card">
+  <div class="sec-title">Equity Curve (₹100 starting capital, 1-lot per trade, 35% risk)</div>
+  <canvas id="equityChart" height="120"></canvas>
+</div>
+{% endif %}
+
+<!-- ── CE vs PE breakdown ── -->
+{% if trades %}
+<div class="grid2">
+  {% with dummy=0 %}
+  <div class="section-card">
+    <div class="sec-title">Signal breakdown</div>
+    <div style="margin-bottom:8px;font-size:13px;" id="ceStat">…</div>
+    <div style="margin-bottom:8px;font-size:13px;" id="peStat">…</div>
+    <div style="font-size:12px;color:var(--t2);" id="dataStat">…</div>
+  </div>
+
+  <div class="section-card">
+    <div class="sec-title">Confidence distribution</div>
+    <div id="confBars">
+      <div style="margin-bottom:8px;">
+        <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">70–80% confidence (HIGH)</div>
+        <div class="sig-bar-wrap"><div class="sig-bar-fill" id="band_7080" style="width:0%;background:var(--green);"></div></div>
+        <div style="font-size:10px;color:var(--t3);margin-top:2px;" id="band_7080_lbl"></div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">60–70% confidence (MODERATE)</div>
+        <div class="sig-bar-wrap"><div class="sig-bar-fill" id="band_6070" style="width:0%;background:var(--accent);"></div></div>
+        <div style="font-size:10px;color:var(--t3);margin-top:2px;" id="band_6070_lbl"></div>
+      </div>
+      <div style="margin-bottom:8px;">
+        <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">55–60% confidence (LOW)</div>
+        <div class="sig-bar-wrap"><div class="sig-bar-fill" id="band_5560" style="width:0%;background:var(--gold);"></div></div>
+        <div style="font-size:10px;color:var(--t3);margin-top:2px;" id="band_5560_lbl"></div>
+      </div>
+      <!-- populated by JS below -->
+    </div>
+  </div>
+  {% endwith %}
+</div>
+
+<!-- ── Trade table ── -->
+<div class="section-card">
+  <div class="sec-title">All trades ({{ trades|length }})</div>
+  <div class="tbl-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Signal</th>
+          <th>Conf</th>
+          <th>Spot In</th>
+          <th>Spot Out</th>
+          <th>Chg%</th>
+          <th>Opt Entry (B-S)</th>
+          <th>Opt Exit (B-S)</th>
+          <th>P&amp;L%</th>
+          <th>VIX</th>
+          <th>PCR</th>
+          <th>Data</th>
+          <th>Result</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in trades %}
+        <tr class="{% if t.outcome == 'WIN' %}win{% else %}loss{% endif %}">
+          <td>{{ t.trade_date|date:"d M" }}</td>
+          <td><span class="badge {% if t.signal_dir == 'CE' %}badge-ce{% else %}badge-pe{% endif %}">{{ t.signal_dir }}</span></td>
+          <td style="font-family:var(--mono);color:{% if t.confidence >= 70 %}var(--green){% else %}var(--gold){% endif %};">{{ t.confidence }}%</td>
+          <td style="font-family:var(--mono);">{{ t.spot_entry|floatformat:0 }}</td>
+          <td style="font-family:var(--mono);">{{ t.spot_exit|floatformat:0 }}</td>
+          <td style="font-family:var(--mono);color:{% if t.spot_chg_pct > 0 %}var(--green){% elif t.spot_chg_pct < 0 %}var(--red){% else %}var(--t2){% endif %};">
+            {% if t.spot_chg_pct > 0 %}+{% endif %}{{ t.spot_chg_pct }}%
+          </td>
+          <td style="font-family:var(--mono);">₹{{ t.option_entry|floatformat:1 }}</td>
+          <td style="font-family:var(--mono);">₹{{ t.option_exit|floatformat:1 }}</td>
+          <td style="font-family:var(--mono);color:{% if t.pnl_pct > 0 %}var(--green){% else %}var(--red){% endif %};font-weight:700;">
+            {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
+          </td>
+          <td style="font-family:var(--mono);color:var(--t2);">{{ t.vix }}</td>
+          <td style="font-family:var(--mono);color:var(--t2);">{{ t.pcr }}</td>
+          <td><span class="badge {% if t.data_source == 'bhav' %}badge-bhav{% else %}badge-yf{% endif %}">{{ t.data_source|upper }}</span></td>
+          <td><span class="badge {% if t.outcome == 'WIN' %}badge-win{% else %}badge-loss{% endif %}">{{ t.outcome }}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% else %}
+<!-- ── Empty state ── -->
+<div class="section-card">
+  <div class="empty-state">
+    <div class="empty-icon">📊</div>
+    <div style="font-size:18px;font-weight:700;margin-bottom:8px;">No backtest data yet</div>
+    <div style="font-size:13px;color:var(--t2);max-width:420px;margin:0 auto 20px;">
+      Click <b>Run Backtest</b> to replay our signal algorithm on the last 90 days of historical {{ index }} data.
+      Takes about 30–60 seconds.
+    </div>
+    <button class="run-btn" style="margin:0 auto;" onclick="startBacktest()">
+      ▶ Run First Backtest
+    </button>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── API Recommendations ── -->
+<div class="section-card" style="margin-top:8px;">
+  <div class="sec-title">APIs to purchase — improve signal accuracy</div>
+  <div style="font-size:12px;color:var(--t2);margin-bottom:14px;">
+    These APIs add more signals = higher accuracy. Ranked by impact on Indian market trading.
+  </div>
+
+  <div class="api-card" style="border-left:3px solid var(--green);">
+    <div class="api-name">🥇 NSE BHAV Copies</div>
+    <div class="api-price">FREE — from NSE Archives</div>
+    <div class="api-desc">
+      NSE publishes daily option chain data (OI, premiums, volume) for all F&O instruments.
+      This gives real PCR, Max Pain, and OI walls for backtesting — no estimation needed.
+      <b>Already integrated</b> — click "Download BHAV data" above to start backfilling.
+    </div>
+    <span class="api-impact imp-high">🔥 HIGH IMPACT — Free, already built</span>
+  </div>
+
+  <div class="api-card" style="border-left:3px solid var(--green);">
+    <div class="api-name">🥈 Zerodha Kite Connect</div>
+    <div class="api-price">₹2,000/month (~$24)</div>
+    <div class="api-desc">
+      India's most reliable market data API. Live option chain, historical minute data (up to 60 days),
+      full option OI every minute during market hours. Used by 90% of Indian algo traders.
+      Replaces Angel One SmartAPI with higher reliability and better historical data depth.
+      <b>Share the API key and we'll integrate it in 1 hour.</b>
+    </div>
+    <span class="api-impact imp-high">🔥 HIGH IMPACT — Best live data for India</span>
+  </div>
+
+  <div class="api-card" style="border-left:3px solid var(--gold);">
+    <div class="api-name">🥉 NewsData.io</div>
+    <div class="api-price">$15/month (~₹1,250) — Free tier available (200 req/day)</div>
+    <div class="api-desc">
+      Best news API for Indian markets. Covers Economic Times, Moneycontrol, LiveMint, Business Standard.
+      Categories: business, finance, economy. Returns structured JSON with title + description.
+      We already have TextBlob installed — add it as a <b>News Sentiment signal</b>: bullish news = +1, bearish = −1.
+      Especially powerful around RBI policy, Budget, US Fed meetings.
+      <b>Share the API key and we'll add it as Signal #6 in the algorithm.</b>
+    </div>
+    <span class="api-impact imp-high">🔥 HIGH IMPACT — News drives NIFTY intraday moves</span>
+  </div>
+
+  <div class="api-card" style="border-left:3px solid var(--accent);">
+    <div class="api-name">Truedata</div>
+    <div class="api-price">₹1,500–3,000/month</div>
+    <div class="api-desc">
+      Indian broker-grade data feed. Historical tick data, 5-year option chain history, live OI streaming.
+      Best for building a historical option database going back 2+ years — massively improves backtest accuracy.
+      Allows us to replace ALL B-S estimates with real historical option premiums.
+    </div>
+    <span class="api-impact imp-med">📈 MEDIUM IMPACT — Mainly for longer backtest history</span>
+  </div>
+
+  <div class="api-card" style="border-left:3px solid var(--t3);">
+    <div class="api-name">Alpha Vantage Premium</div>
+    <div class="api-price">$50/month (~₹4,200)</div>
+    <div class="api-desc">
+      News sentiment API with proprietary scoring + technical indicators for global indices.
+      Adds: US market sentiment (S&P500/Nasdaq), which correlates strongly with NIFTY opens.
+      Also useful for SENSEX since it's more global-macro sensitive than NIFTY.
+    </div>
+    <span class="api-impact imp-med">📈 MEDIUM IMPACT — Better global cues</span>
+  </div>
+</div>
+
+</div><!-- /page-wrap -->
+
+<!-- ── Charts + JS ── -->
+{% if equity_json %}
+<script>
+const eqData = {{ equity_json|safe }};
+new Chart(document.getElementById('equityChart').getContext('2d'), {
+  type: 'line',
+  data: {
+    labels: eqData.map(p => p.date),
+    datasets: [{
+      label: 'Portfolio ₹',
+      data: eqData.map(p => p.equity),
+      borderColor: eqData[eqData.length-1].equity >= 100 ? '#22c55e' : '#f43f5e',
+      backgroundColor: eqData[eqData.length-1].equity >= 100
+        ? 'rgba(34,197,94,.08)' : 'rgba(244,63,94,.08)',
+      borderWidth: 2,
+      pointRadius: 0,
+      fill: true,
+      tension: 0.3,
+    }]
+  },
+  options: {
+    responsive: true,
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: ctx => `₹${ctx.parsed.y.toFixed(2)} (${ctx.parsed.y >= 100 ? '+' : ''}${(ctx.parsed.y - 100).toFixed(1)}%)`
+        }
+      }
+    },
+    scales: {
+      x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#475569', maxTicksLimit: 10 } },
+      y: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#475569' },
+           title: { display: true, text: '₹ value', color: '#475569', font: { size: 10 } } }
+    }
+  }
+});
+</script>
+{% endif %}
+
+{% if trades_json %}
+<script>
+// Populate stats from JSON data (avoids Django template loops in JS)
+(function(){
+  const trades = {{ trades_json|safe }};
+  const total = trades.length;
+  let ce=0,cw=0,pe=0,pw=0,bhav=0;
+  let b70=0,w70=0,b60=0,w60=0,b55=0,w55=0;
+  trades.forEach(t => {
+    const win = t.outcome === 'WIN';
+    if(t.signal_dir==='CE'){ce++;if(win)cw++;}else{pe++;if(win)pw++;}
+    if(t.data_source==='bhav')bhav++;
+    if(t.confidence>=70){b70++;if(win)w70++;}
+    else if(t.confidence>=60){b60++;if(win)w60++;}
+    else{b55++;if(win)w55++;}
+  });
+  const pct=(n,d)=>d?Math.round(n/d*100):0;
+  document.getElementById('ceStat').innerHTML=
+    `<b style="color:var(--green)">${ce}</b> CE signals &nbsp;·&nbsp; ${pct(cw,ce)}% win rate`;
+  document.getElementById('peStat').innerHTML=
+    `<b style="color:var(--red)">${pe}</b> PE signals &nbsp;·&nbsp; ${pct(pw,pe)}% win rate`;
+  document.getElementById('dataStat').innerHTML=
+    `<b>${bhav}</b> days with real BHAV data · <b>${total-bhav}</b> days estimated (yfinance+B-S)`;
+  document.getElementById('band_7080').style.width=pct(b70,total)+'%';
+  document.getElementById('band_6070').style.width=pct(b60,total)+'%';
+  document.getElementById('band_5560').style.width=pct(b55,total)+'%';
+  document.getElementById('band_7080_lbl').textContent=b70+' trades · '+pct(w70,b70)+'% win rate';
+  document.getElementById('band_6070_lbl').textContent=b60+' trades · '+pct(w60,b60)+'% win rate';
+  document.getElementById('band_5560_lbl').textContent=b55+' trades · '+pct(w55,b55)+'% win rate';
+})();
+</script>
+{% endif %}
+
+<script>
+let pollTimer = null;
+
+function startBacktest() {
+  const btn   = document.getElementById('runBtn');
+  const icon  = document.getElementById('runIcon');
+  const label = document.getElementById('runLabel');
+  const idx   = new URLSearchParams(location.search).get('index') || 'NIFTY';
+
+  btn.disabled = true;
+  icon.innerHTML = '<div class="spinner" style="width:14px;height:14px;border-width:2px;border-top-color:#fff;border-color:rgba(255,255,255,.3);"></div>';
+  label.textContent = 'Starting…';
+
+  fetch('/marketdata/api/backtest/run/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken': getCsrf()},
+    body: JSON.stringify({index: idx, days: 90}),
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.status === 'already_running') {
+      label.textContent = 'Already running…';
+    } else {
+      label.textContent = 'Running — checking…';
+    }
+    pollTimer = setInterval(pollStatus, 4000);
+  })
+  .catch(() => {
+    btn.disabled = false;
+    icon.textContent = '▶';
+    label.textContent = 'Run Backtest';
+  });
+}
+
+function pollStatus() {
+  const idx = new URLSearchParams(location.search).get('index') || 'NIFTY';
+  fetch(`/marketdata/api/backtest/status/?index=${idx}`)
+    .then(r => r.json())
+    .then(d => {
+      const label = document.getElementById('runLabel');
+      if (d.status === 'DONE') {
+        clearInterval(pollTimer);
+        label.textContent = `Done! Acc: ${d.accuracy_pct}%`;
+        setTimeout(() => location.reload(), 1500);
+      } else if (d.status === 'FAILED') {
+        clearInterval(pollTimer);
+        document.getElementById('runBtn').disabled = false;
+        document.getElementById('runIcon').textContent = '▶';
+        label.textContent = 'Failed — retry';
+        alert('Backtest failed: ' + (d.error_msg || 'Unknown error'));
+      } else if (d.status === 'RUNNING') {
+        label.textContent = 'Running…';
+      }
+    });
+}
+
+function startBhavBackfill() {
+  fetch('/marketdata/api/backtest/bhav/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken': getCsrf()},
+    body: '{}',
+  })
+  .then(r => r.json())
+  .then(() => alert('BHAV download started in background. Check back in 2 minutes.'))
+  .catch(() => alert('Failed to start BHAV download.'));
+}
+
+function getCsrf() {
+  const m = document.cookie.match(/csrftoken=([^;]+)/);
+  return m ? m[1] : '';
+}
+
+// Auto-poll if backtest is running
+{% if running_run %}
+pollTimer = setInterval(pollStatus, 4000);
+{% endif %}
+</script>
+{% endblock %}

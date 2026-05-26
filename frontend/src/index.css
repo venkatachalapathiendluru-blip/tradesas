@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Design tokens — mirrors Django base_trading.html CSS vars ── */
+:root {
+  --bg: #0d1117;
+  --bg-panel: #161b27;
+  --bg-glass: rgba(22,27,39,.7);
+  --sidebar: #111827;
+  --blue: #3b82f6;
+  --blue-d: rgba(59,130,246,.09);
+  --green: #22c55e;
+  --green-d: rgba(34,197,94,.09);
+  --red: #f43f5e;
+  --red-d: rgba(244,63,94,.09);
+  --gold: #f59e0b;
+  --gold-d: rgba(245,158,11,.09);
+  --t1: #e2e8f0;
+  --t2: #94a3b8;
+  --t3: #475569;
+  --b: rgba(255,255,255,.07);
+  --mono: 'JetBrains Mono', monospace;
+  --accent: #3b82f6;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--t1);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root { display: flex; height: 100vh; overflow: hidden; }
+
+/* ── Flash animation for live price updates ── */
+@keyframes rt-flash {
+  0%   { background: rgba(255,214,0,.28) }
+  100% { background: transparent }
+}
+.rt-flash { animation: rt-flash .45s ease-out; }
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--b); border-radius: 2px; }

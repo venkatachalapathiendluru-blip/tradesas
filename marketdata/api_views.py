@@ -358,51 +358,119 @@ class SafetyEngineViewSet(viewsets.ReadOnlyModelViewSet):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def _compute_live_safety(index):
+    """Compute a simplified safety score from live option chain cache. Returns dict matching SafetyScoreSummarySerializer shape."""
+    try:
+        from optionchain.data_cache import get as dc_get
+        data = dc_get(index)
+        if not data:
+            return None
+        vix = float(data.get('vix') or 0)
+        pcr = float(data.get('pcr') or 1.0)
+        signal = data.get('signal') or {}
+        confidence = int(signal.get('confidence') or 50)
+        direction = signal.get('direction', 'WAIT')
+        spot = float(data.get('spot') or 0)
+        ce_wall = float(data.get('ce_wall') or (spot * 1.015))
+        pe_wall = float(data.get('pe_wall') or (spot * 0.985))
+
+        # VIX score (sweet spot 14-22)
+        if 14 <= vix <= 22:
+            vix_score = 80
+        elif 11 <= vix < 14:
+            vix_score = 50  # IV crush risk
+        elif 22 < vix <= 28:
+            vix_score = 60
+        elif vix > 28:
+            vix_score = 30  # extreme fear
+        else:
+            vix_score = 40
+
+        # PCR score (balanced = 0.8-1.3)
+        if 0.8 <= pcr <= 1.3:
+            pcr_score = 75
+        elif 0.6 <= pcr < 0.8:
+            pcr_score = 55  # bearish tilt
+        elif 1.3 < pcr <= 1.6:
+            pcr_score = 55  # bullish tilt
+        elif pcr > 1.6:
+            pcr_score = 35  # extreme
+        else:
+            pcr_score = 40
+
+        # OI wall score: how much room between spot and walls
+        ce_dist = ((ce_wall - spot) / spot * 100) if spot else 1.5
+        pe_dist = ((spot - pe_wall) / spot * 100) if spot else 1.5
+        wall_room = min(ce_dist, pe_dist)
+        oi_score = min(85, int(wall_room * 25))  # 3% room = 75
+
+        # Confidence/structure score
+        structure_score = confidence
+
+        # ATR proxy — use VIX as rough ATR proxy
+        atr_score = min(85, int(vix * 4)) if vix > 10 else 30
+
+        overall = int(atr_score * 0.2 + vix_score * 0.25 + pcr_score * 0.2 + oi_score * 0.2 + structure_score * 0.15)
+
+        if overall >= 65 and direction in ('CE', 'PE'):
+            verdict = 'SAFE_CALL' if direction == 'CE' else 'SAFE_PUT'
+            suggested = 'BUY CALLS — conditions favorable' if direction == 'CE' else 'BUY PUTS — conditions favorable'
+        elif overall >= 50:
+            verdict = 'NEUTRAL'
+            suggested = 'WAIT — mixed signals, reduce size'
+        else:
+            verdict = 'UNSAFE_RANGEBOUND'
+            suggested = 'AVOID — unfavorable conditions'
+
+        positives, negatives = [], []
+        if vix_score >= 70: positives.append(f'VIX {vix:.1f} in sweet spot')
+        elif vix_score < 50: negatives.append(f'VIX {vix:.1f} outside optimal range')
+        if pcr_score >= 70: positives.append(f'PCR {pcr:.2f} balanced')
+        elif pcr_score < 50: negatives.append(f'PCR {pcr:.2f} extreme — caution')
+        if wall_room >= 2: positives.append(f'Option walls give {wall_room:.1f}% room')
+        else: negatives.append(f'Option walls tight — {wall_room:.1f}% room only')
+
+        return {
+            'index': index,
+            'overall_score': overall,
+            'atr_score': atr_score,
+            'vix_score': vix_score,
+            'oi_score': oi_score,
+            'iv_score': pcr_score,
+            'structure_score': structure_score,
+            'verdict': verdict,
+            'risk_level': 'LOW' if overall >= 65 else 'MEDIUM' if overall >= 50 else 'HIGH',
+            'suggested_side': suggested,
+            'reasoning': f'VIX={vix:.1f}, PCR={pcr:.2f}, Confidence={confidence}%, Direction={direction}',
+            'positive_factors': positives,
+            'negative_factors': negatives,
+            'data_source': 'live_cache',
+        }
+    except Exception:
+        return None
+
+
 class SafetyDashboardAPI(APIView):
     """
-    Consolidated API for dashboard - returns all indicators at once
-    GET /api/safety-dashboard/?index=NIFTY
+    Consolidated API for dashboard — returns safety scores for all indices.
+    Falls back to live cache computation when DB indicators are absent.
+    GET /api/safety-dashboard/
     """
 
     def get(self, request):
-        index = request.query_params.get('index', 'NIFTY')
-        today = date.today()
+        INDICES = ['NIFTY', 'BANKNIFTY', 'SENSEX']
+        scores = []
+        for index in INDICES:
+            db_score = OptionBuyerSafetyScore.objects.filter(
+                index=index
+            ).order_by('-timestamp').first()
 
-        # Get latest data for each indicator
-        atr = ATRIndicator.objects.filter(
-            index=index, date=today
-        ).order_by('-created_at').first()
+            if db_score:
+                s = SafetyScoreSummarySerializer(db_score).data
+            else:
+                s = _compute_live_safety(index)
 
-        vix = VIXIndicator.objects.filter(
-            date=today
-        ).order_by('-created_at').first()
+            if s:
+                scores.append(s)
 
-        oi = OpenInterestData.objects.filter(
-            index=index
-        ).order_by('-timestamp').first()
-
-        iv = ImpliedVolatilityData.objects.filter(
-            index=index
-        ).order_by('-timestamp').first()
-
-        structure = MarketStructure.objects.filter(
-            index=index, date=today
-        ).order_by('-created_at').first()
-
-        safety_score = OptionBuyerSafetyScore.objects.filter(
-            index=index
-        ).order_by('-timestamp').first()
-
-        # Serialize data
-        response_data = {
-            'index': index,
-            'timestamp': timezone.now(),
-            'atr': ATRIndicatorSerializer(atr).data if atr else None,
-            'vix': VIXIndicatorSerializer(vix).data if vix else None,
-            'oi': OpenInterestDataSerializer(oi).data if oi else None,
-            'iv': ImpliedVolatilityDataSerializer(iv).data if iv else None,
-            'structure': MarketStructureSerializer(structure).data if structure else None,
-            'safety_score': SafetyScoreSummarySerializer(safety_score).data if safety_score else None
-        }
-
-        return Response(response_data)
+        return Response({'scores': scores, 'timestamp': timezone.now()})

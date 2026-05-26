@@ -38,6 +38,8 @@ class MarketRecord(models.Model):
     dii_net = models.DecimalField(max_digits=15, decimal_places=2, default=0)
 
     pcr = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    volume = models.BigIntegerField(null=True, blank=True)
+    vix = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
     global_markets = models.TextField(default="", blank=True)
     important_news = models.TextField(default="", blank=True)
 
@@ -104,11 +106,12 @@ class MarketRecord(models.Model):
 import datetime
 from django.db import models
 
-def get_next_expiry():
+def get_next_expiry(index="NIFTY"):
+    """NIFTY/BANKNIFTY expire Thursday (weekday=3), SENSEX expires Friday (weekday=4)."""
     today = datetime.date.today()
-    # Nifty weekly expiry is Thursday
-    days_ahead = (3 - today.weekday()) % 7   # Monday=0 ... Thursday=3
-    if days_ahead == 0:   # If today is Thursday, push to next week
+    expiry_weekday = 4 if str(index).upper() == "SENSEX" else 3
+    days_ahead = (expiry_weekday - today.weekday()) % 7
+    if days_ahead == 0:
         days_ahead = 7
     return today + datetime.timedelta(days=days_ahead)
 
@@ -540,3 +543,173 @@ class CandlestickPattern(models.Model):
             'Inverted Hammer': '🔼',
         }
         return emoji_map.get(self.pattern_type, '📊')
+
+
+# ─────────────────────────────────────────────
+# Trade Alert System
+# ─────────────────────────────────────────────
+
+class TradeAlert(models.Model):
+    INDEX_CHOICES = [("NIFTY","NIFTY"),("BANKNIFTY","BANKNIFTY"),("SENSEX","SENSEX")]
+    DIRECTION_CHOICES = [("CE","CE - Buy Call"),("PE","PE - Buy Put"),("WAIT","Wait")]
+    TIMEFRAME_CHOICES = [("INTRADAY","Intraday"),("SWING","Swing (2-5d)"),("POSITIONAL","Positional (1-3w)")]
+    STATUS_CHOICES = [
+        ("OPEN","Open - Waiting for entry"),
+        ("TRIGGERED","Triggered - In trade"),
+        ("TARGET1_HIT","Target 1 Hit"),
+        ("TARGET2_HIT","Target 2 Hit - Full win"),
+        ("SL_HIT","Stop Loss Hit"),
+        ("EXPIRED","Expired"),
+    ]
+
+    index        = models.CharField(max_length=10, choices=INDEX_CHOICES)
+    created_at   = models.DateTimeField(auto_now_add=True)
+    signal_date  = models.DateField()
+    direction    = models.CharField(max_length=6, choices=DIRECTION_CHOICES)
+    timeframe    = models.CharField(max_length=12, choices=TIMEFRAME_CHOICES, default="INTRADAY")
+    atm          = models.IntegerField()
+    strike       = models.IntegerField()
+    entry_lo     = models.DecimalField(max_digits=10, decimal_places=2)
+    entry_hi     = models.DecimalField(max_digits=10, decimal_places=2)
+    target1      = models.DecimalField(max_digits=10, decimal_places=2)
+    target2      = models.DecimalField(max_digits=10, decimal_places=2)
+    stop_loss    = models.DecimalField(max_digits=10, decimal_places=2)
+    rr_ratio     = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    confidence   = models.IntegerField(default=0, help_text="0-100")
+    vix_at_signal= models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    pcr_at_signal= models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    fii_net      = models.DecimalField(max_digits=15, decimal_places=2, default=0)
+    bias         = models.CharField(max_length=10, default="Neutral")
+    status       = models.CharField(max_length=15, choices=STATUS_CHOICES, default="OPEN")
+    signals_json = models.JSONField(default=dict, help_text="All contributing signals and scores")
+    trigger_price= models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    trigger_time = models.DateTimeField(null=True, blank=True)
+    reason       = models.TextField(blank=True)
+    trigger_rule = models.TextField(blank=True)
+    avoid_rule   = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.index} {self.direction} {self.strike} [{self.status}] {self.signal_date}"
+
+    @property
+    def is_active(self):
+        return self.status in ("OPEN", "TRIGGERED")
+
+    @property
+    def confidence_label(self):
+        if self.confidence >= 75: return "HIGH"
+        if self.confidence >= 55: return "MEDIUM"
+        return "LOW"
+
+
+class TradeResult(models.Model):
+    OUTCOME_CHOICES = [
+        ("WIN","Win - Target hit"),
+        ("PARTIAL","Partial - T1 hit, T2 missed"),
+        ("LOSS","Loss - SL hit"),
+        ("EXPIRED","Expired without entry"),
+    ]
+
+    alert         = models.OneToOneField(TradeAlert, on_delete=models.CASCADE, related_name="result")
+    closed_at     = models.DateTimeField(auto_now_add=True)
+    outcome       = models.CharField(max_length=10, choices=OUTCOME_CHOICES)
+    exit_price    = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    pnl_pct       = models.DecimalField(max_digits=7, decimal_places=2, null=True, blank=True)
+    hit_level     = models.CharField(max_length=10, blank=True, help_text="T1/T2/SL/EXPIRED")
+    hold_duration = models.DurationField(null=True, blank=True)
+    # Failure diagnosis
+    failed_signals = models.JSONField(default=list, help_text="Which signals were wrong at failure")
+    diagnosis_text = models.TextField(blank=True, help_text="Human-readable diagnosis of why trade failed")
+    missed_points  = models.JSONField(default=list, help_text="List of missed signals/conditions")
+
+    class Meta:
+        ordering = ["-closed_at"]
+
+    def __str__(self):
+        return f"{self.alert} → {self.outcome} ({self.pnl_pct}%)"
+
+
+# ── Backtest System ──────────────────────────────────────────────────────────
+
+class HistoricalOptionSnapshot(models.Model):
+    """
+    Daily option chain snapshot downloaded from NSE BHAV copies.
+    Stores per-strike OI and closing premium so backtest can use real data.
+    """
+    date         = models.DateField(db_index=True)
+    index        = models.CharField(max_length=12)      # NIFTY / BANKNIFTY
+    expiry       = models.DateField()
+    strike       = models.IntegerField()
+    option_type  = models.CharField(max_length=2)       # CE / PE
+    close_price  = models.DecimalField(max_digits=10, decimal_places=2)
+    open_int     = models.BigIntegerField(default=0)
+    chg_in_oi    = models.BigIntegerField(default=0)
+
+    class Meta:
+        unique_together = ("date", "index", "expiry", "strike", "option_type")
+        indexes = [
+            models.Index(fields=["date", "index"]),
+        ]
+
+    def __str__(self):
+        return f"{self.index} {self.date} {self.strike}{self.option_type}"
+
+
+class BacktestRun(models.Model):
+    STATUS_CHOICES = [
+        ("PENDING",  "Pending"),
+        ("RUNNING",  "Running"),
+        ("DONE",     "Done"),
+        ("FAILED",   "Failed"),
+    ]
+    index        = models.CharField(max_length=12)
+    period_days  = models.IntegerField(default=90)
+    run_date     = models.DateTimeField(auto_now_add=True)
+    status       = models.CharField(max_length=10, choices=STATUS_CHOICES, default="PENDING")
+    total_trades = models.IntegerField(default=0)
+    wins         = models.IntegerField(default=0)
+    losses       = models.IntegerField(default=0)
+    accuracy_pct = models.DecimalField(max_digits=5, decimal_places=1, default=0)
+    avg_rr       = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    total_pnl_pct= models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    data_quality = models.CharField(max_length=20, default="yfinance+BS")  # yfinance+BS / bhav+BS
+    error_msg    = models.TextField(blank=True)
+    celery_task_id = models.CharField(max_length=100, blank=True)
+
+    class Meta:
+        ordering = ["-run_date"]
+
+    def __str__(self):
+        return f"{self.index} {self.period_days}d [{self.status}] acc={self.accuracy_pct}%"
+
+
+class BacktestTrade(models.Model):
+    OUTCOME_CHOICES = [
+        ("WIN",  "Win"),
+        ("LOSS", "Loss"),
+        ("SKIP", "No entry — signal too weak"),
+    ]
+    run          = models.ForeignKey(BacktestRun, on_delete=models.CASCADE, related_name="trades")
+    trade_date   = models.DateField()
+    signal_dir   = models.CharField(max_length=4)    # CE / PE / WAIT
+    confidence   = models.IntegerField(default=0)
+    spot_entry   = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    spot_exit    = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    spot_chg_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    option_entry = models.DecimalField(max_digits=8, decimal_places=2, default=0)  # B-S estimated
+    option_exit  = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    pnl_pct      = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    outcome      = models.CharField(max_length=6, choices=OUTCOME_CHOICES, default="SKIP")
+    signals_used = models.JSONField(default=list)  # which signals fired
+    vix          = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    pcr          = models.DecimalField(max_digits=5, decimal_places=2, default=0)  # 0 if estimated
+    data_source  = models.CharField(max_length=20, default="yfinance")  # yfinance / bhav
+
+    class Meta:
+        ordering = ["trade_date"]
+
+    def __str__(self):
+        return f"{self.run.index} {self.trade_date} {self.signal_dir} → {self.outcome} ({self.pnl_pct}%)"

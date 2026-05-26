@@ -1,358 +1,458 @@
+{% extends "marketdata/base_trading.html" %}
 {% load static %}
-{% load heatmap_filters %}
+{% block title %}{{ index }} Option Chain — TradeAssist{% endblock %}
+{% block extra_css %}
+/* ── Index tabs ─────────────────────────── */
+.idx-tab{padding:7px 18px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .2s;display:inline-block;}
+.idx-tab:hover{border-color:var(--blue);color:var(--blue);}
+.idx-tab.active{border-color:var(--blue);color:#fff;background:var(--blue);}
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>NIFTY Option Chain Dashboard</title>
- 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+/* ── Expiry buttons ─────────────────────── */
+.expiry-btn{padding:5px 12px;border-radius:6px;font-size:11px;font-weight:700;border:1px solid var(--b);background:transparent;color:var(--t2);cursor:pointer;transition:.18s;text-decoration:none;}
+.expiry-btn:hover,.expiry-btn.active{background:rgba(33,150,243,.15);border-color:var(--blue);color:var(--blue);}
 
-<style>
-  /* -------- Base Styling -------- */
-  body {
-    background: linear-gradient(135deg,#eef2f3,#dfe9f3);
-    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    color: #343a40;
-    transition: background-color 0.4s ease, color 0.4s ease;
-  }
-  h2 {
-    font-weight: 800;
-    background: linear-gradient(45deg,#007bff,#6610f2);
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
+/* ── Scrollable table ───────────────────── */
+.oc-wrap{overflow-x:auto;overflow-y:auto;max-height:62vh;position:relative;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.12) transparent;}
+.oc-wrap::-webkit-scrollbar{width:5px;height:5px;}
+.oc-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px;}
 
-  /* -------- Table Styling -------- */
-  table {
-    font-size: 14px;
-    text-align: center;
-    border-collapse: separate;
-    border-spacing: 0 6px;
-  }
-  thead th {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: #212529;
-    color: #fff;
-    border-top-left-radius: 6px;
-    border-top-right-radius: 6px;
-  }
-  tbody tr {
-    background: #fff;
-    border-radius: 6px;
-    transition: transform 0.15s ease, box-shadow 0.2s ease;
-  }
-  tbody tr:hover {
-    transform: translateY(-3px);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
-  }
-  .strike-highlight { background: #f5f7fa !important; font-weight: 700; }
-  .safe-trade { background: #e6f3ff !important; }
-  .resistance_trap { background-color: #ffe5e5 !important; }
-  .support_trap { background-color: #e5ffe5 !important; }
-  .iv_spike { background-color: #fff9cc !important; }
+/* ── Table ──────────────────────────────── */
+.oc-table{width:100%;border-collapse:collapse;font-size:11.5px;min-width:860px;}
+.oc-table thead th{
+  padding:9px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;
+  color:var(--t3);border-bottom:2px solid var(--b);text-align:center;
+  position:sticky;top:0;z-index:10;white-space:nowrap;
+}
+.oc-table thead th.ce-hd {background:rgba(0,135,90,.10);}
+.oc-table thead th.pe-hd {background:rgba(192,57,43,.10);}
+.oc-table thead th.st-hd {background:rgba(33,150,243,.12);}
 
-  /* -------- Summary Cards -------- */
-  .summary-card {
-    border-radius: 14px;
-    padding: 18px;
-    font-weight: 700;
-    color: white;
-    backdrop-filter: blur(6px);
-    background: linear-gradient(145deg, rgba(0,0,0,0.5), rgba(0,0,0,0.35));
-    box-shadow: 0 6px 16px rgba(0,0,0,0.12);
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
-  }
-  .summary-card:hover {
-    transform: translateY(-5px) scale(1.02);
-    box-shadow: 0 10px 22px rgba(0,0,0,0.15);
-  }
+.oc-table tbody td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.03);text-align:center;font-family:var(--mono);transition:background .1s;}
+.oc-table tbody tr:hover td{background:rgba(255,255,255,.04)!important;}
 
-  /* -------- Chart Container -------- */
-  .chart-container {
-    background: #fff;
-    border-radius: 16px;
-    box-shadow: 0 5px 18px rgba(0,0,0,0.08);
-    padding: 20px;
-    transition: transform 0.2s ease;
-  }
-  .chart-container:hover {
-    transform: scale(1.01);
-  }
+/* CE / PE colour */
+.ce-col{color:var(--green);}
+.pe-col{color:var(--red);}
 
-  /* -------- Buttons -------- */
-  .btn-outline-info {
-    border-width: 2px;
-    border-radius: 10px;
-    font-weight: 600;
-    transition: all 0.3s ease;
-  }
-  .btn-outline-info:hover {
-    background: linear-gradient(45deg,#17a2b8,#6610f2);
-    color: #fff;
-    border-color: transparent;
-  }
+/* ATM row */
+.atm-row td{background:rgba(33,150,243,.08)!important;font-weight:700;}
+.atm-row td.st-col{background:rgba(33,150,243,.20)!important;}
+.atm-row{outline:1.5px solid rgba(33,150,243,.35);}
 
-  /* -------- Dark Mode -------- */
-  .dark-mode {
-    background: #0e1117;
-    color: #ddd;
-  }
-  .dark-mode .chart-container { background: #1b1f29; }
-  .dark-mode .summary-card {
-    background: linear-gradient(145deg, #1f2733, #2b3340);
-    color: #f8f9fa;
-  }
-  .dark-mode table tbody tr { background: #1c212d; color: #ddd; }
-  .dark-mode table thead th { background: #343a40; }
-  .dark-mode .btn-outline-info {
-    color: #ddd; border-color: #555;
-  }
-  .dark-mode .btn-outline-info:hover {
-    background: #444; color:#fff;
-  }
+/* ITM shading */
+.ce-itm-row .ce-side{background:rgba(0,135,90,.06);}
+.pe-itm-row .pe-side{background:rgba(192,57,43,.06);}
 
-  /* -------- Arrow Rotation -------- */
-  .arrow-icon {
-    display: inline-block;
-    transition: transform 0.3s ease;
-    margin-left: 6px;
-  }
-  .arrow-rotated {
-    transform: rotate(180deg);
-  }
-</style>
-</head>
-<body>
+/* Strike column */
+.st-col{font-weight:800;color:var(--t1);background:rgba(0,0,0,.15);min-width:80px;}
 
-<div class="container my-4">
-  <!-- Header with Dark Mode Toggle -->
-  <div class="d-flex justify-content-between align-items-center mb-3">
-    <h2>📊 NIFTY Option Chain Dashboard</h2>
-    <div>
-      <button class="btn btn-outline-dark btn-sm me-2" onclick="toggleDarkMode()" id="darkModeBtn">🌙 Dark Mode</button>
+/* OI bar */
+.oi-bar-wrap{display:flex;align-items:center;min-width:50px;}
+.oi-bar{height:5px;border-radius:3px;transition:width .3s;min-width:2px;}
+
+/* Tags */
+.tag{border-radius:3px;padding:1px 5px;font-size:9px;font-weight:700;letter-spacing:.3px;}
+.tag-atm{background:rgba(33,150,243,.2);color:var(--blue);}
+.tag-res{background:rgba(239,83,80,.15);color:var(--red);}
+.tag-sup{background:rgba(0,135,90,.15);color:var(--green);}
+.tag-pain{background:rgba(240,194,70,.2);color:var(--gold);}
+.tag-wall{background:rgba(255,152,0,.2);color:#ff9800;border:1px solid rgba(255,152,0,.3);}
+
+/* Metric cards */
+.oc-stat{flex:1;min-width:140px;padding:12px 14px;border-radius:10px;background:var(--bg-panel);border:1px solid var(--b);}
+.oc-stat-label{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);margin-bottom:4px;}
+.oc-stat-val{font-size:18px;font-weight:800;font-family:var(--mono);}
+.oc-stat-sub{font-size:10px;color:var(--t3);margin-top:2px;}
+
+/* Straddle info bar */
+.straddle-bar{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;background:rgba(33,150,243,.05);border-top:1px solid var(--b);font-size:11px;}
+
+/* Greeks */
+.grk{display:none;}
+
+/* Search */
+.oc-search{width:110px;padding:5px 10px;border-radius:6px;font-size:11px;border:1px solid var(--b);background:rgba(255,255,255,.06);color:var(--t1);outline:none;font-family:var(--mono);}
+.oc-search:focus{border-color:var(--blue);}
+
+/* Countdown */
+#refresh-dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;animation:pulseAnim 2s ease-out infinite;}
+{% endblock %}
+
+{% block content %}
+<!-- ── Header ───────────────────────────────────────────────────────────────── -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+  <div>
+    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;display:flex;align-items:center;gap:5px;">
+      <span id="refresh-dot"></span> Option Chain
     </div>
+    <h1 style="font-size:21px;font-weight:800;margin:0;">{{ index }} F&amp;O Chain</h1>
+    {% if underlying %}
+    <div style="font-size:12px;color:var(--t2);margin-top:3px;">
+      Spot <b style="color:var(--t1);">₹{{ underlying|floatformat:2 }}</b>
+      &nbsp;·&nbsp; PCR <b style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr > 0 and pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</b>
+      &nbsp;·&nbsp; Max Pain <b style="color:var(--gold);">{{ max_pain|floatformat:0 }}</b>
+      &nbsp;·&nbsp; <span id="refresh-timer" style="color:var(--t3);font-family:var(--mono);">↻ 60s</span>
+    </div>
+    {% endif %}
   </div>
-
-  
-
-  {% if error %}
-  <div class="alert alert-danger text-center">{{ error }}</div>
-  {% endif %}
-
-  
-  <!-- Summary Cards -->
-  <div class="row g-12 justify-content-center mb-4">
-    <div class="col-md-2 col-sm-6">
-      <div class="summary-card bg-success text-center">Max Call OI: {{ summary.max_call_oi }}</div>
-    </div>
-    <div class="col-md-2 col-sm-6">
-      <div class="summary-card bg-danger text-center">Max Put OI: {{ summary.max_put_oi }}</div>
-    </div>
-    <div class="col-md-2 col-sm-6">
-      <div class="summary-card bg-warning text-dark text-center">Difference OI: {{ summary.max_call_oi|subtract:summary.max_put_oi }}</div>
-    </div>
-    <div class="col-md-2 col-sm-6">
-      <div class="summary-card bg-info text-white text-center">Max Call IV: {{ summary.max_call_iv }}</div>
-    </div>
-    <div class="col-md-2 col-sm-6">
-      <div class="summary-card bg-primary text-white text-center">Max Put IV: {{ summary.max_put_iv }}</div>
-    </div>
-    <div class="col-md-2 col-sm-6">
-      <div class="summary-card bg-secondary text-white text-center">Difference IV: {{ summary.max_call_iv|subtract:summary.max_put_iv }}</div>
-    </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <a href="?index=NIFTY{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}" class="idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
+    <a href="?index=BANKNIFTY{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
+    <a href="?index=SENSEX{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}" class="idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
   </div>
-
-  <!-- Beginner Notes -->
-  <div class="text-center mb-3">
-    <!-- Expiry Selection -->
-  <form method="get" class="mb-4 text-center">
-     <!-- Sentiment & Underlying -->
-  <div class="text-center mb-4">
-    <span class="badge bg-warning text-dark fs-6">Market Sentiment: {{ sentiment }}</span>
-    <span class=" badge bg-warning text-dark fs-6">Underlying: <b>₹{{ underlying }}</b></span>
-  <label for="expiry" class="me-2 fw-bold">Select Expiry:</label>
-    <select name="expiry" id="expiry" class="form-select d-inline-block w-auto" onchange="this.form.submit()">
-      {% for e in expiries %}
-        <option value="{{ e }}" {% if e == selected_expiry %}selected{% endif %}>{{ e }}</option>
-      {% endfor %}
-    </select>
-      <button class="btn btn-danger text-center " onclick="resetDashboard()">🔄 Reset</button>
-
-  </div>
-
-    
-  </form>
-    <button class="btn btn-outline-info fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#notes" aria-expanded="false">
-      📌 Beginner Trading Notes & Rules (click)
-    </button>
-  </div>
-  <div class="collapse" id="notes">
-    <div class="card card-body note-box mb-4">
-      <h5>Quick Trading Rules</h5>
-      <ul class="list-unstyled">
-        <li>✔ <b>ATM</b>: Closest strike to current index (table is centered here).</li>
-        <li>⚠ <b>Call-heavy</b>: Sellers dominate calls, watch for resistance.</li>
-        <li>⚠ <b>Put-heavy</b>: Strong support potential, watch for upward moves.</li>
-        <li>📊 <b>IV High</b>: Options are expensive; prefer defined-risk strategies.</li>
-        <li>✅ <b>Safe trade</b>: Balanced OI and normal IV — lower-risk candidate.</li>
-        <li>❗ Always confirm with news, global cues, and risk management tools.</li>
-      </ul>
-    </div>
-  </div>
-
-  <!-- Alerts -->
-  <div id="alertsPanel" class="mb-4"></div>
-
-  <!-- Chart -->
-  <div class="chart-container mb-4">
-    <h5 class="text-center mb-3">📊 Call/Put OI vs Strike</h5>
-    <canvas id="oiChart" height="150"></canvas>
-  </div>
-
-  <!-- Option Table -->
-  <div class="table-responsive mb-4" id="optionTable">
-    <table class="table table-bordered table-hover">
-      <thead class="table-dark">
-        <tr>
-          <th title="Call OI">Call OI</th>
-          <th title="Call IV">% Call IV</th>
-          <th title="Call LTP">Call LTP</th>
-          <th title="Strike">Strike</th>
-          <th title="Put LTP">Put LTP</th>
-          <th title="Put IV">% Put IV</th>
-          <th title="Put OI">Put OI</th>
-          <th title="Suggestion">Suggestion</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for row in options %}
-        <tr class="{% if row.strikePrice == atm_strike %} strike-highlight {% endif %}{% if row.trap_type %} {{ row.trap_type }} {% endif %}{% if row.safe_trade %} safe-trade {% endif %}">
-          <td style="background-color: rgba(0,128,0,{{ row.call_oi_pct|opacity }});" title="Call OI: {{ row.call_oi }}">{{ row.call_oi }}</td>
-          <td style="background-color: rgba(0,0,255,{{ row.call_iv_pct|opacity }}); color:white;" title="Call IV: {{ row.call_iv }}">{{ row.call_iv }}</td>
-          <td class="green" title="Call LTP: ₹{{ row.call_ltp }}">₹{{ row.call_ltp }}</td>
-          <td><b>{{ row.strikePrice }}</b></td>
-          <td class="red" title="Put LTP: ₹{{ row.put_ltp }}">₹{{ row.put_ltp }}</td>
-          <td style="background-color: rgba(0,0,255,{{ row.put_iv_pct|opacity }}); color:white;" title="Put IV: {{ row.put_iv }}">{{ row.put_iv }}</td>
-          <td style="background-color: rgba(255,0,0,{{ row.put_oi_pct|opacity }});" title="Put OI: {{ row.put_oi }}">{{ row.put_oi }}</td>
-          <td title="Suggestion">{{ row.suggestion }}</td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-  </div>
-
-  <audio id="alertSound" src="{% static 'sounds/alert.mp3' %}" preload="auto"></audio>
 </div>
 
+<!-- ── Final Decision CTA ─────────────────────────────────────────────────────── -->
+<a href="/marketdata/decision/?index={{ index }}" style="display:flex;align-items:center;gap:12px;padding:12px 20px;background:rgba(33,150,243,.08);border:1.5px solid rgba(33,150,243,.3);border-radius:12px;margin-bottom:12px;text-decoration:none;transition:all .2s;" onmouseover="this.style.background='rgba(33,150,243,.15)'" onmouseout="this.style.background='rgba(33,150,243,.08)'">
+  <i class="bi bi-bullseye" style="font-size:20px;color:var(--blue);"></i>
+  <div>
+    <div style="font-size:12px;font-weight:900;color:var(--blue);letter-spacing:.3px;">GET FINAL TRADE DECISION</div>
+    <div style="font-size:11px;color:var(--t3);">All signals aggregated → one clear BULLISH / BEARISH recommendation with entry, SL & targets</div>
+  </div>
+  <i class="bi bi-arrow-right-circle-fill" style="font-size:16px;color:var(--blue);margin-left:auto;opacity:.7;"></i>
+</a>
+
+<!-- ── Expiry selector ───────────────────────────────────────────────────────── -->
+{% if expiries %}
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;align-items:center;">
+  <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-right:4px;">Expiry:</span>
+  {% for exp in expiries %}
+  <a href="?index={{ index }}&expiry={{ exp }}" class="expiry-btn {% if exp == selected_expiry %}active{% endif %}">{{ exp }}</a>
+  {% endfor %}
+</div>
+{% endif %}
+
+<!-- ── Stat cards row ────────────────────────────────────────────────────────── -->
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+  <!-- PCR -->
+  <div class="oc-stat">
+    <div class="oc-stat-label">PCR ⓘ</div>
+    <div class="oc-stat-val" style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr > 0 and pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</div>
+    <div class="oc-stat-sub">{% if pcr >= 1.2 %}📈 Bullish bias{% elif pcr > 0 and pcr <= 0.8 %}📉 Bearish bias{% else %}⚖ Neutral{% endif %}</div>
+  </div>
+  <!-- Resistance wall -->
+  <div class="oc-stat">
+    <div class="oc-stat-label">Call Wall (Resistance)</div>
+    <div class="oc-stat-val" style="color:var(--red);">{{ summary.max_call_oi_strike }}</div>
+    <div class="oc-stat-sub">OI {{ summary.max_call_oi|floatformat:0 }} contracts</div>
+  </div>
+  <!-- Support wall -->
+  <div class="oc-stat">
+    <div class="oc-stat-label">Put Wall (Support)</div>
+    <div class="oc-stat-val" style="color:var(--green);">{{ summary.max_put_oi_strike }}</div>
+    <div class="oc-stat-sub">OI {{ summary.max_put_oi|floatformat:0 }} contracts</div>
+  </div>
+  <!-- Max pain -->
+  <div class="oc-stat">
+    <div class="oc-stat-label">Max Pain</div>
+    <div class="oc-stat-val" style="color:var(--gold);">{{ max_pain|floatformat:0 }}</div>
+    <div class="oc-stat-sub">Gravity zone for expiry</div>
+  </div>
+  <!-- ATM straddle -->
+  <div class="oc-stat">
+    <div class="oc-stat-label">ATM Straddle</div>
+    <div class="oc-stat-val" style="color:var(--blue);">₹{{ summary.atm_straddle|floatformat:2 }}</div>
+    <div class="oc-stat-sub">↑{{ summary.straddle_upper }} / ↓{{ summary.straddle_lower }}</div>
+  </div>
+  <!-- Sentiment -->
+  <div class="oc-stat">
+    <div class="oc-stat-label">Market Bias</div>
+    <div class="oc-stat-val" style="color:{% if sentiment == 'Bullish' %}var(--green){% elif sentiment == 'Bearish' %}var(--red){% else %}var(--gold){% endif %};">
+      {% if sentiment == 'Bullish' %}📈{% elif sentiment == 'Bearish' %}📉{% else %}⚖{% endif %} {{ sentiment }}
+    </div>
+    <div class="oc-stat-sub">From PCR + OI data</div>
+  </div>
+</div>
+
+<!-- ── Estimated chain warning ───────────────────────────────────────────────── -->
+{% if note %}
+<div style="padding:10px 14px;border-radius:8px;background:rgba(240,194,70,.07);border:1px solid rgba(240,194,70,.25);border-left:4px solid var(--gold);font-size:11.5px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;">
+  <span style="font-size:15px;flex-shrink:0;margin-top:1px;">⚠️</span>
+  <div>
+    <span style="font-weight:700;color:var(--gold);">Estimated Chain</span>
+    <span style="color:var(--t2);">— {{ note }}</span>
+  </div>
+</div>
+{% endif %}
+{% if error %}
+<div style="padding:10px 14px;border-radius:8px;background:rgba(192,57,43,.06);border-left:3px solid var(--red);font-size:12px;color:var(--t2);margin-bottom:14px;">⚠ {{ error }}</div>
+{% endif %}
+
+<!-- ── Main chain card ───────────────────────────────────────────────────────── -->
+<div class="page-card" style="padding:0;overflow:hidden;">
+
+  <!-- Toolbar -->
+  <div style="padding:10px 14px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+    <div style="display:flex;align-items:center;gap:10px;">
+      <span style="font-size:13px;font-weight:700;"><i class="bi bi-layers-half"></i> {{ selected_expiry|default:"—" }}</span>
+      <span style="font-size:10px;color:var(--t3);">{{ index }} · {{ options|length }} strikes</span>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+      <input id="strike-search" class="oc-search" type="number" placeholder="Go to strike…" step="{{ step }}" oninput="jumpToStrike(this.value)" />
+      <span style="font-size:10px;color:var(--green);white-space:nowrap;">■ CE</span>
+      <span style="font-size:10px;color:var(--t3);white-space:nowrap;">■ ATM</span>
+      <span style="font-size:10px;color:var(--red);white-space:nowrap;">■ PE</span>
+      <button id="greeks-btn" onclick="toggleGreeks()"
+        style="padding:4px 11px;border-radius:6px;border:1px solid var(--b);background:var(--bg);color:var(--t2);font-size:11px;cursor:pointer;font-family:inherit;transition:.15s;">
+        <i class="bi bi-calculator"></i> Greeks
+      </button>
+      <button onclick="scrollToAtm()"
+        style="padding:4px 11px;border-radius:6px;border:1px solid var(--blue);background:rgba(33,150,243,.1);color:var(--blue);font-size:11px;cursor:pointer;font-family:inherit;font-weight:700;">
+        ⊙ ATM
+      </button>
+    </div>
+  </div>
+
+  <!-- Scrollable table -->
+  <div class="oc-wrap" id="oc-wrap">
+  {% if options %}
+  <table class="oc-table" id="oc-table">
+    <thead>
+      <tr>
+        <!-- CE side -->
+        <th class="ce-hd ce-col">CE OI{% if note %} <span style="color:var(--gold);font-weight:400;">(Est.)</span>{% endif %}</th>
+        <th class="ce-hd ce-col">OI ▶</th>
+        <th class="ce-hd ce-col">CE LTP</th>
+        <th class="ce-hd ce-col">CE IV</th>
+        <th class="ce-hd ce-col grk">Δ</th>
+        <th class="ce-hd ce-col grk">Θ/d</th>
+        <th class="ce-hd ce-col grk">Vega</th>
+        <!-- Strike -->
+        <th class="st-hd" style="min-width:88px;">Strike</th>
+        <!-- PE side -->
+        <th class="pe-hd pe-col grk">Γ</th>
+        <th class="pe-hd pe-col grk">Θ/d</th>
+        <th class="pe-hd pe-col grk">Δ</th>
+        <th class="pe-hd pe-col">PE IV</th>
+        <th class="pe-hd pe-col">PE LTP</th>
+        <th class="pe-hd pe-col">◀ OI</th>
+        <th class="pe-hd pe-col">PE OI{% if note %} <span style="color:var(--gold);font-weight:400;">(Est.)</span>{% endif %}</th>
+        <!-- Signal -->
+        <th style="min-width:160px;text-align:left;padding-left:10px;">Signal</th>
+      </tr>
+    </thead>
+    <tbody id="oc-body">
+    {% for row in options %}
+    <tr class="oc-row {% if row.strikePrice == atm_strike %}atm-row{% endif %}{% if row.ce_itm %} ce-itm-row{% endif %}{% if row.pe_itm %} pe-itm-row{% endif %}"
+        data-strike="{{ row.strikePrice }}"
+        {% if row.strikePrice == atm_strike %}id="atm-row"{% endif %}>
+
+      <!-- CE side ──────────────────────────────────────────────── -->
+      <td class="ce-col ce-side" style="font-weight:{% if row.is_ce_wall %}800{% else %}500{% endif %};"
+          data-oi="{{ row.call_oi }}">
+        {% if row.is_ce_wall %}<span class="tag tag-wall">WALL</span><br>{% endif %}
+        {{ row.call_oi|floatformat:0 }}
+      </td>
+      <td class="ce-side" style="padding:7px 4px;">
+        <div class="oi-bar-wrap" style="justify-content:flex-end;">
+          <div class="oi-bar" style="width:{{ row.call_oi_pct|floatformat:0 }}%;max-width:54px;background:var(--green);opacity:.8;"></div>
+        </div>
+      </td>
+      <td class="ce-col ce-side" style="font-weight:700;">
+        ₹{{ row.call_ltp|floatformat:2 }}
+        {% if row.ce_itm %}<br><span style="font-size:8px;color:var(--t3);">ITM</span>{% endif %}
+      </td>
+      <td class="ce-col ce-side">{{ row.call_iv|floatformat:1 }}%</td>
+      <td class="ce-col ce-side grk" style="color:var(--green);">{{ row.ce_delta|floatformat:3 }}</td>
+      <td class="ce-col ce-side grk" style="color:var(--gold);">{{ row.ce_theta|floatformat:2 }}</td>
+      <td class="ce-col ce-side grk" style="color:#ab47bc;">{{ row.vega|floatformat:2 }}</td>
+
+      <!-- Strike ───────────────────────────────────────────────── -->
+      <td class="st-col" style="text-align:center;position:relative;">
+        <span style="font-size:12px;">{{ row.strikePrice|floatformat:0 }}</span>
+        {% if row.strikePrice == atm_strike %}
+          <br><span class="tag tag-atm">ATM</span>
+        {% endif %}
+        {% if row.is_max_pain %}
+          <br><span class="tag tag-pain">⚡MAX PAIN</span>
+        {% endif %}
+        {% if row.trap_type == 'resistance_trap' %}
+          <br><span class="tag tag-res">📛 RES</span>
+        {% elif row.trap_type == 'support_trap' %}
+          <br><span class="tag tag-sup">🛡 SUP</span>
+        {% endif %}
+      </td>
+
+      <!-- PE side ──────────────────────────────────────────────── -->
+      <td class="pe-col pe-side grk" style="color:#ab47bc;">{{ row.gamma|floatformat:5 }}</td>
+      <td class="pe-col pe-side grk" style="color:var(--gold);">{{ row.pe_theta|floatformat:2 }}</td>
+      <td class="pe-col pe-side grk" style="color:var(--red);">{{ row.pe_delta|floatformat:3 }}</td>
+      <td class="pe-col pe-side">{{ row.put_iv|floatformat:1 }}%</td>
+      <td class="pe-col pe-side" style="font-weight:700;">
+        ₹{{ row.put_ltp|floatformat:2 }}
+        {% if row.pe_itm %}<br><span style="font-size:8px;color:var(--t3);">ITM</span>{% endif %}
+      </td>
+      <td class="pe-side" style="padding:7px 4px;">
+        <div class="oi-bar-wrap" style="justify-content:flex-start;">
+          <div class="oi-bar" style="width:{{ row.put_oi_pct|floatformat:0 }}%;max-width:54px;background:var(--red);opacity:.8;"></div>
+        </div>
+      </td>
+      <td class="pe-col pe-side" style="font-weight:{% if row.is_pe_wall %}800{% else %}500{% endif %};"
+          data-oi="{{ row.put_oi }}">
+        {% if row.is_pe_wall %}<span class="tag tag-wall">WALL</span><br>{% endif %}
+        {{ row.put_oi|floatformat:0 }}
+      </td>
+
+      <!-- Signal ───────────────────────────────────────────────── -->
+      <td style="font-size:10px;color:var(--t2);text-align:left;padding-left:10px;line-height:1.4;max-width:170px;white-space:normal;">
+        {{ row.suggestion }}
+        {% if row.strikePrice == atm_strike %}
+        <br><span style="color:var(--t3);">BE: ↑₹{{ row.ce_breakeven }} / ↓₹{{ row.pe_breakeven }}</span>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div style="padding:40px;text-align:center;color:var(--t3);">
+    <i class="bi bi-exclamation-circle" style="font-size:32px;display:block;margin-bottom:10px;"></i>
+    {{ error|default:"No option data available." }}
+    <div style="font-size:11px;margin-top:8px;">NSE live data is available during market hours (9:15–3:30 IST).</div>
+  </div>
+  {% endif %}
+  </div><!-- /oc-wrap -->
+
+  <!-- Straddle info bar -->
+  {% if summary.atm_straddle %}
+  <div class="straddle-bar">
+    <span style="color:var(--t3);">ATM Straddle:</span>
+    <b style="color:var(--blue);">₹{{ summary.atm_straddle|floatformat:2 }}</b>
+    <span style="color:var(--t3);">|</span>
+    <span>Break-even range: <b style="color:var(--green);">{{ summary.straddle_lower }}</b> – <b style="color:var(--red);">{{ summary.straddle_upper }}</b></span>
+    <span style="color:var(--t3);">|</span>
+    <span>Expect price to stay inside this range by expiry (straddle seller's zone).</span>
+    <span style="color:var(--t3);">|</span>
+    <span>Total CE OI: <b style="color:var(--green);">{{ summary.total_call_oi|floatformat:0 }}</b></span>
+    <span>Total PE OI: <b style="color:var(--red);">{{ summary.total_put_oi|floatformat:0 }}</b></span>
+  </div>
+  {% endif %}
+</div><!-- /page-card -->
+
+<!-- ── Greeks reference ─────────────────────────────────────────────────────── -->
+<div id="greeks-legend" style="display:none;margin-top:12px;">
+<div class="page-card">
+  <div class="page-hd"><i class="bi bi-calculator"></i> Option Greeks Reference</div>
+  <div class="grid-4" style="gap:10px;">
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(38,166,154,.06);border:1px solid rgba(38,166,154,.15);">
+      <b style="color:var(--green);">Δ Delta (CE: 0→1 / PE: -1→0)</b><br>
+      P&L per ₹1 spot move. ATM ≈ 0.50<br>
+      <em style="color:var(--t3);">Buy when Delta &gt; 0.40 for sensitivity</em>
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(240,194,70,.06);border:1px solid rgba(240,194,70,.15);">
+      <b style="color:var(--gold);">Θ Theta (daily decay, negative)</b><br>
+      Premium lost per day. Near expiry = fast decay<br>
+      <em style="color:var(--t3);">Sell options with Theta &gt; -5 for income</em>
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(171,71,188,.06);border:1px solid rgba(171,71,188,.15);">
+      <b style="color:#ab47bc;">V Vega (per 1% IV change)</b><br>
+      Buy before events (IV spike), sell after (IV crush)<br>
+      <em style="color:var(--t3);">High Vega = sensitive to VIX moves</em>
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(33,150,243,.06);border:1px solid rgba(33,150,243,.15);">
+      <b style="color:var(--blue);">Γ Gamma (rate of Delta change)</b><br>
+      High Gamma near expiry = fast Delta shift<br>
+      <em style="color:var(--t3);">ATM on expiry day has highest Gamma</em>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ── Beginner guide ───────────────────────────────────────────────────────── -->
+<div class="page-card" style="margin-top:12px;">
+  <div class="page-hd"><i class="bi bi-book-fill"></i> How to Read This Chain <span style="font-size:10px;background:rgba(0,135,90,.1);color:var(--green);border-radius:4px;padding:1px 6px;margin-left:4px;">Guide</span></div>
+  <div class="grid-3" style="gap:10px;">
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(192,57,43,.06);border:1px solid rgba(192,57,43,.12);">
+      🔴 <b style="color:var(--red);">Call Wall = RESISTANCE</b><br>Strike with highest CE OI — price struggles to cross above. Sell CE or buy PE near this level.
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(0,135,90,.06);border:1px solid rgba(0,135,90,.12);">
+      🟢 <b style="color:var(--green);">Put Wall = SUPPORT</b><br>Strike with highest PE OI — price bounces up from here. Sell PE or buy CE near this level.
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(240,194,70,.06);border:1px solid rgba(240,194,70,.12);">
+      ⚡ <b style="color:var(--gold);">Max Pain</b><br>Strike where maximum option buyers lose money at expiry. Market tends to gravitate here by Thursday close.
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(33,150,243,.06);border:1px solid rgba(33,150,243,.12);">
+      🔵 <b style="color:var(--blue);">Straddle Break-even</b><br>ATM straddle cost = expected move by expiry. Price MUST move beyond this range for option buyers to profit.
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(171,71,188,.06);border:1px solid rgba(171,71,188,.12);">
+      🎯 <b style="color:#ab47bc;">PCR &gt; 1.2 = BULLISH</b><br>More puts sold = institutions hedging = expect market to hold. PCR &lt; 0.8 = Bearish pressure.
+    </div>
+    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(0,188,212,.06);border:1px solid rgba(0,188,212,.12);">
+      📊 <b style="color:var(--cyan);">OI Bar = Strength</b><br>Longer bar = more open interest = stronger S/R level. Watch for the WALL tag — it marks peak OI.
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
 <script>
-  function initTooltips() {
-    document.querySelectorAll('[title]').forEach(el => new bootstrap.Tooltip(el));
-  }
+// ── Greeks toggle ────────────────────────────────────────────────────────────
+let greeksOn = false;
+function toggleGreeks() {
+  greeksOn = !greeksOn;
+  document.querySelectorAll('.grk').forEach(el => el.style.display = greeksOn ? '' : 'none');
+  document.getElementById('greeks-legend').style.display = greeksOn ? '' : 'none';
+  const btn = document.getElementById('greeks-btn');
+  btn.innerHTML = greeksOn ? '<i class="bi bi-calculator-fill"></i> Hide Greeks' : '<i class="bi bi-calculator"></i> Greeks';
+  btn.style.background   = greeksOn ? 'rgba(33,150,243,.15)' : '';
+  btn.style.color        = greeksOn ? 'var(--blue)' : '';
+  btn.style.borderColor  = greeksOn ? 'var(--blue)' : '';
+}
 
-  function toggleDarkMode() {
-    const btn = document.getElementById('darkModeBtn');
-    document.body.classList.toggle('dark-mode');
-    if(document.body.classList.contains('dark-mode')) {
-      btn.textContent = '☀ Light Mode';
-      localStorage.setItem('darkMode', 'enabled');
-    } else {
-      btn.textContent = '🌙 Dark Mode';
-      localStorage.setItem('darkMode', 'disabled');
-    }
-  }
+// ── Scroll to ATM ────────────────────────────────────────────────────────────
+function scrollToAtm() {
+  const atm  = document.getElementById('atm-row');
+  const wrap = document.getElementById('oc-wrap');
+  if (!atm || !wrap) return;
+  wrap.scrollTo({ top: atm.offsetTop - wrap.clientHeight/2 + atm.offsetHeight/2, behavior: 'smooth' });
+}
 
-  function resetDashboard() {
-      window.location.href = window.location.pathname;
-  }
-
-  document.addEventListener('DOMContentLoaded', () => {
-    if(localStorage.getItem('darkMode') === 'enabled') {
-      document.body.classList.add('dark-mode');
-      document.getElementById('darkModeBtn').textContent = '☀ Light Mode';
-    }
-    initTooltips();
-    refreshData();
-    setInterval(refreshData, 60000);
+// ── Jump to strike ────────────────────────────────────────────────────────────
+function jumpToStrike(val) {
+  if (!val) return;
+  const target = parseFloat(val);
+  let closest = null, minD = Infinity;
+  document.querySelectorAll('.oc-row').forEach(r => {
+    const d = Math.abs(parseFloat(r.dataset.strike) - target);
+    if (d < minD) { minD = d; closest = r; }
   });
+  if (!closest) return;
+  const wrap = document.getElementById('oc-wrap');
+  wrap.scrollTo({ top: closest.offsetTop - wrap.clientHeight/2 + closest.offsetHeight/2, behavior: 'smooth' });
+  closest.style.transition = 'background .3s';
+  closest.style.background = 'rgba(240,194,70,.15)';
+  setTimeout(() => { closest.style.background = ''; }, 1400);
+}
 
-  const ctx = document.getElementById('oiChart').getContext('2d');
-  const oiChart = new Chart(ctx, {
-    type: 'bar',
-    data: { labels: [], datasets: [
-      { label: 'Call OI', data: [], backgroundColor: 'rgba(0,128,0,0.7)' },
-      { label: 'Put OI', data: [], backgroundColor: 'rgba(255,0,0,0.7)' }
-    ]},
-    options: {
-      responsive: true,
-      plugins: {
-        legend: { position: 'top' },
-        tooltip: { mode: 'index', intersect: false }
-      },
-      interaction: { mode: 'nearest', axis: 'x', intersect: false },
-      scales: {
-        x: { title: { display: true, text: 'Strike' } },
-        y: { title: { display: true, text: 'Open Interest' }, beginAtZero: true }
-      }
-    }
-  });
-
-  const alertSound = document.getElementById("alertSound");
-
-  async function refreshData() {
-    try {
-      const res = await fetch("{% url 'optionchain:option_chain' %}", {
-        
-        headers: { 'X-Requested-With': 'XMLHttpRequest' }
-      });
-      const data = await res.json();
-
-      const tbody_html = data.options.map(row => {
-        const call_oi_opacity = (row.call_oi_pct > 1 ? row.call_oi_pct/100 : row.call_oi_pct);
-        const put_oi_opacity = (row.put_oi_pct > 1 ? row.put_oi_pct/100 : row.put_oi_pct);
-        const call_iv_opacity = (row.call_iv_pct > 1 ? row.call_iv_pct/100 : row.call_iv_pct);
-        const put_iv_opacity = (row.put_iv_pct > 1 ? row.put_iv_pct/100 : row.put_iv_pct);
-
-        let classes = "";
-        if(row.strikePrice === data.atm_strike) classes += " strike-highlight";
-        if(row.trap_type) classes += " " + row.trap_type;
-        if(row.safe_trade) classes += " safe-trade";
-
-        return `<tr class="${classes}">
-          <td style="background-color: rgba(0,128,0,${call_oi_opacity});" title="Call OI: ${row.call_oi}">${row.call_oi}</td>
-          <td style="background-color: rgba(0,0,255,${call_iv_opacity}); color:white;" title="Call IV: ${row.call_iv}">${row.call_iv}</td>
-          <td class="green" title="Call LTP: ₹${row.call_ltp}">₹${row.call_ltp}</td>
-          <td><b>${row.strikePrice}</b></td>
-          <td class="red" title="Put LTP: ₹${row.put_ltp}">₹${row.put_ltp}</td>
-          <td style="background-color: rgba(0,0,255,${put_iv_opacity}); color:white;" title="Put IV: ${row.put_iv}">${row.put_iv}</td>
-          <td style="background-color: rgba(255,0,0,${put_oi_opacity});" title="Put OI: ${row.put_oi}">${row.put_oi}</td>
-          <td title="Suggestion">${row.suggestion}</td>
-        </tr>`;
-      }).join("");
-
-      const tableBody = document.querySelector('#optionTable table tbody');
-      if(tableBody) tableBody.innerHTML = tbody_html;
-
-      initTooltips();
-
-      oiChart.data.labels = data.options.map(r => r.strikePrice);
-      oiChart.data.datasets[0].data = data.options.map(r => r.call_oi);
-      oiChart.data.datasets[1].data = data.options.map(r => r.put_oi);
-      oiChart.update();
-
-    } catch (e) {
-      console.error("Refresh error:", e);
-    }
+// ── OI intensity coloring ─────────────────────────────────────────────────────
+(function() {
+  function colorize(selector, hue) {
+    const cells = Array.from(document.querySelectorAll(selector));
+    const vals  = cells.map(c => parseInt(c.dataset.oi) || 0);
+    const maxV  = Math.max(...vals) || 1;
+    cells.forEach((c, i) => {
+      const pct = vals[i] / maxV;
+      if (pct >= 0.85) { c.style.fontWeight='800'; c.style.textShadow='0 0 8px hsla('+hue+',70%,55%,.4)'; }
+      else if (pct >= 0.50) { c.style.fontWeight='600'; }
+    });
   }
+  colorize('[data-oi].ce-side', 142);
+  colorize('[data-oi].pe-side', 4);
+})();
+
+// ── Auto-scroll ATM on load ───────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => { setTimeout(scrollToAtm, 100); });
+
+// ── Countdown & refresh ───────────────────────────────────────────────────────
+(function() {
+  let s = 60;
+  const el = document.getElementById('refresh-timer');
+  const iv = setInterval(() => {
+    s--;
+    if (el) el.textContent = '↻ ' + s + 's';
+    if (s <= 0) { clearInterval(iv); location.reload(); }
+  }, 1000);
+})();
 </script>
-
-</body>
-</html>
+{% endblock %}

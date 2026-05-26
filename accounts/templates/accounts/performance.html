@@ -1,0 +1,506 @@
+{% load humanize %}<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Performance Analytics — TradeAssist</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<style>
+:root{
+  --bg:#131722;--bg2:#1e2130;--bg3:#252a3a;--bg4:#2a2f42;
+  --green:#26a69a;--red:#ef5350;--blue:#2196f3;--yellow:#f0c246;--orange:#ff9800;
+  --t1:#d1d4dc;--t2:#9598a1;--t3:#565a6b;
+  --b:rgba(255,255,255,.07);--brad:10px;
+  font-family:'Outfit',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);min-height:100vh}
+a{color:inherit;text-decoration:none}
+
+/* ── NAV ── */
+nav{background:var(--bg2);border-bottom:1px solid var(--b);padding:0 20px;height:52px;
+  display:flex;align-items:center;gap:8px;position:sticky;top:0;z-index:100}
+.nav-brand{font-size:1.1rem;font-weight:700;color:#fff;margin-right:12px}
+.nav-brand span{color:var(--blue)}
+.nav-link{padding:6px 12px;border-radius:6px;font-size:.85rem;color:var(--t2);transition:.15s}
+.nav-link:hover,.nav-link.active{background:var(--bg3);color:var(--t1)}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+.btn-sm{padding:5px 14px;border-radius:6px;font-size:.82rem;font-weight:600;cursor:pointer;border:none;font-family:inherit}
+.btn-pro{background:var(--blue);color:#fff}
+
+/* ── LAYOUT ── */
+.container{max-width:1200px;margin:0 auto;padding:24px 16px}
+.page-header{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+.page-title{font-size:1.4rem;font-weight:700;color:#fff}
+.page-sub{font-size:.85rem;color:var(--t3);margin-top:2px}
+
+/* ── STAT CARDS ── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:24px}
+.stat-card{background:var(--bg2);border:1px solid var(--b);border-radius:var(--brad);padding:16px 18px}
+.stat-label{font-size:.75rem;color:var(--t3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.stat-val{font-size:1.8rem;font-weight:700;font-family:'JetBrains Mono',monospace;line-height:1}
+.stat-sub{font-size:.75rem;color:var(--t3);margin-top:4px}
+.stat-green .stat-val{color:var(--green)}
+.stat-red .stat-val{color:var(--red)}
+.stat-blue .stat-val{color:var(--blue)}
+.stat-yellow .stat-val{color:var(--yellow)}
+
+/* ── TWO-COLUMN GRID ── */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+@media(max-width:768px){.two-col{grid-template-columns:1fr}}
+
+/* ── PANEL ── */
+.panel{background:var(--bg2);border:1px solid var(--b);border-radius:var(--brad);padding:18px 20px}
+.panel-title{font-size:.85rem;font-weight:600;color:var(--t2);text-transform:uppercase;
+  letter-spacing:.06em;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.panel-title i{color:var(--blue);font-size:1rem}
+
+/* ── TRAP DONUT ── */
+.trap-list{display:flex;flex-direction:column;gap:8px}
+.trap-row{display:flex;align-items:center;gap:10px;font-size:.85rem}
+.trap-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.trap-label{flex:1;color:var(--t1)}
+.trap-bar-wrap{width:120px;height:6px;background:var(--bg3);border-radius:3px;overflow:hidden}
+.trap-bar{height:100%;border-radius:3px}
+.trap-count{font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--t2);min-width:24px;text-align:right}
+
+/* ── 7-DAY BARS ── */
+.day-bars{display:flex;gap:6px;align-items:flex-end;height:80px;margin-bottom:8px}
+.day-col{display:flex;flex-direction:column;align-items:center;flex:1;gap:3px}
+.day-bar-wrap{width:100%;display:flex;flex-direction:column;justify-content:flex-end;height:68px}
+.day-bar{width:100%;border-radius:3px 3px 0 0;min-height:4px;transition:.3s}
+.day-label{font-size:.7rem;color:var(--t3);white-space:nowrap}
+.day-pct{font-size:.7rem;font-family:'JetBrains Mono',monospace;color:var(--t2)}
+
+/* ── INDEX TABLE ── */
+.idx-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.idx-table th{color:var(--t3);font-weight:500;padding:6px 8px;text-align:left;border-bottom:1px solid var(--b)}
+.idx-table td{padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.03)}
+.idx-table tr:last-child td{border-bottom:none}
+.win-badge{background:rgba(38,166,154,.15);color:var(--green);padding:2px 8px;border-radius:4px;font-size:.75rem;font-weight:600}
+.loss-badge{background:rgba(239,83,80,.12);color:var(--red);padding:2px 8px;border-radius:4px;font-size:.75rem;font-weight:600}
+.neutral-badge{background:var(--bg3);color:var(--t2);padding:2px 8px;border-radius:4px;font-size:.75rem}
+
+/* ── FAILURE REASONS TABLE ── */
+.fail-table{width:100%;border-collapse:collapse;font-size:.82rem}
+.fail-table th{color:var(--t3);font-weight:500;padding:8px 10px;text-align:left;border-bottom:1px solid var(--b);white-space:nowrap}
+.fail-table td{padding:10px 10px;border-bottom:1px solid rgba(255,255,255,.03);vertical-align:top}
+.fail-table tr:last-child td{border-bottom:none}
+.trap-chip{display:inline-block;padding:2px 8px;border-radius:4px;font-size:.72rem;font-weight:600;white-space:nowrap}
+.tc-STOP_HUNT{background:rgba(255,152,0,.15);color:var(--orange)}
+.tc-BULL_TRAP{background:rgba(239,83,80,.15);color:var(--red)}
+.tc-BEAR_TRAP{background:rgba(239,83,80,.15);color:var(--red)}
+.tc-NEWS_IMPACT{background:rgba(33,150,243,.15);color:var(--blue)}
+.tc-OI_WALL{background:rgba(240,194,70,.15);color:var(--yellow)}
+.tc-IV_CRUSH{background:rgba(156,39,176,.15);color:#ce93d8}
+.tc-MAX_PAIN{background:rgba(255,152,0,.15);color:var(--orange)}
+.tc-TECHNICAL{background:var(--bg3);color:var(--t3)}
+.tc-{background:var(--bg3);color:var(--t3)}
+.fail-reason{color:var(--t2);font-size:.78rem;line-height:1.4;max-width:400px}
+.fail-reason-toggle{background:none;border:none;color:var(--blue);font-size:.75rem;cursor:pointer;padding:0;font-family:inherit;margin-top:3px}
+
+/* ── EVENT CALENDAR ── */
+.event-list{display:flex;flex-direction:column;gap:8px}
+.event-row{display:flex;align-items:flex-start;gap:12px;padding:10px 12px;
+  background:var(--bg3);border-radius:8px;border-left:3px solid transparent}
+.ev-HIGH{border-left-color:var(--red)}
+.ev-MEDIUM{border-left-color:var(--yellow)}
+.ev-LOW{border-left-color:var(--t3)}
+.ev-date{font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--t2);min-width:60px;padding-top:1px}
+.ev-content{flex:1}
+.ev-title{font-size:.83rem;color:var(--t1);font-weight:500}
+.ev-meta{font-size:.72rem;color:var(--t3);margin-top:2px}
+.ev-sev{font-size:.7rem;font-weight:600;padding:1px 6px;border-radius:3px}
+.ev-sev-HIGH{background:rgba(239,83,80,.15);color:var(--red)}
+.ev-sev-MEDIUM{background:rgba(240,194,70,.15);color:var(--yellow)}
+.ev-sev-LOW{background:var(--bg3);color:var(--t3)}
+.today-chip{background:var(--blue);color:#fff;font-size:.65rem;padding:1px 6px;border-radius:3px;font-weight:700;margin-left:6px;vertical-align:middle}
+
+/* ── EMPTY STATE ── */
+.empty-state{text-align:center;padding:32px 20px;color:var(--t3)}
+.empty-state i{font-size:2rem;display:block;margin-bottom:10px}
+
+/* ── SECTION HEADER ── */
+.section-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.section-title{font-size:1rem;font-weight:600;color:var(--t1)}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <span class="nav-brand">Trade<span>Assist</span></span>
+  <a href="{% url 'accounts:signals' %}" class="nav-link">
+    <i class="bi bi-lightning-charge-fill" style="color:var(--green)"></i> Live Signals
+  </a>
+  <a href="{% url 'accounts:performance' %}" class="nav-link active">
+    <i class="bi bi-bar-chart-line"></i> Performance
+  </a>
+  <a href="{% url 'accounts:backtest' %}" class="nav-link">
+    <i class="bi bi-clock-history"></i> Backtest
+  </a>
+  <div class="nav-right">
+    {% if not sub.is_pro %}
+      <a href="{% url 'accounts:pricing' %}" class="btn-sm btn-pro">Upgrade ₹99/mo</a>
+    {% else %}
+      <span style="font-size:.8rem;color:var(--green)"><i class="bi bi-shield-check"></i> Pro</span>
+    {% endif %}
+    <a href="{% url 'accounts:logout' %}" style="font-size:.8rem;color:var(--t3);margin-left:8px">Logout</a>
+  </div>
+</nav>
+
+<div class="container">
+
+  <!-- Header -->
+  <div class="page-header">
+    <div>
+      <div class="page-title"><i class="bi bi-graph-up-arrow" style="color:var(--blue)"></i> Performance Analytics</div>
+      <div class="page-sub">Last 30 days · {{ total }} resolved signals · Updated daily at 3:35 PM IST</div>
+    </div>
+  </div>
+
+  <!-- Top stat cards -->
+  <div class="stat-grid">
+    <div class="stat-card stat-blue">
+      <div class="stat-label">Total Signals</div>
+      <div class="stat-val">{{ total }}</div>
+      <div class="stat-sub">last 30 days</div>
+    </div>
+    <div class="stat-card {% if win_rate >= 60 %}stat-green{% elif win_rate >= 45 %}stat-yellow{% else %}stat-red{% endif %}">
+      <div class="stat-label">Win Rate</div>
+      <div class="stat-val">{{ win_rate }}%</div>
+      <div class="stat-sub">{{ wins }}W / {{ losses }}L / {{ expired }} expired</div>
+    </div>
+    <div class="stat-card stat-green">
+      <div class="stat-label">Avg Win</div>
+      <div class="stat-val">+{{ avg_win_pnl }}%</div>
+      <div class="stat-sub">premium return on wins</div>
+    </div>
+    <div class="stat-card stat-red">
+      <div class="stat-label">Avg Loss</div>
+      <div class="stat-val">{{ avg_loss_pnl }}%</div>
+      <div class="stat-sub">premium return on losses</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Event Risk Signals</div>
+      <div class="stat-val" style="color:var(--yellow)">{{ event_signals_count }}</div>
+      <div class="stat-sub">generated on event days</div>
+    </div>
+  </div>
+
+  <!-- Row 1: trap breakdown + 7-day chart -->
+  <div class="two-col">
+
+    <!-- Trap / Failure Breakdown -->
+    <div class="panel">
+      <div class="panel-title"><i class="bi bi-diagram-3"></i> Why Signals Failed — Trap Analysis</div>
+      {% if trap_data %}
+        <div class="trap-list" id="trapList"></div>
+        <div style="margin-top:14px;font-size:.75rem;color:var(--t3)">
+          <i class="bi bi-info-circle"></i>
+          Stop hunts &amp; institutional traps account for the majority of option buyer losses.
+          Reduce size on HIGH-PCR days and near major OI walls.
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <i class="bi bi-shield-check"></i>
+          No failure data yet — run signals for a few days.
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- 7-day daily win rate chart -->
+    <div class="panel">
+      <div class="panel-title"><i class="bi bi-bar-chart"></i> 7-Day Daily Win Rate</div>
+      <div class="day-bars" id="dayBars"></div>
+      <div style="display:flex;gap:6px" id="dayLabels"></div>
+      <div style="margin-top:12px;font-size:.75rem;color:var(--t3)">
+        Each bar = % of that day's signals that hit T1 or T2.
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Row 2: index breakdown + upcoming events -->
+  <div class="two-col">
+
+    <!-- Per-index stats -->
+    <div class="panel">
+      <div class="panel-title"><i class="bi bi-table"></i> Performance by Index</div>
+      <table class="idx-table">
+        <thead>
+          <tr>
+            <th>Index</th>
+            <th>Signals</th>
+            <th>Wins</th>
+            <th>Win Rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in index_stats %}
+          <tr>
+            <td><strong>{{ s.index }}</strong></td>
+            <td>{{ s.total }}</td>
+            <td>{{ s.wins }}</td>
+            <td>
+              {% if s.win_rate >= 60 %}
+                <span class="win-badge">{{ s.win_rate }}%</span>
+              {% elif s.win_rate >= 40 %}
+                <span class="neutral-badge">{{ s.win_rate }}%</span>
+              {% else %}
+                <span class="loss-badge">{{ s.win_rate }}%</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Upcoming market events -->
+    <div class="panel">
+      <div class="panel-title"><i class="bi bi-calendar-event"></i> Upcoming Market Events (14 days)</div>
+      {% if upcoming_events %}
+        <div class="event-list">
+          {% for ev in upcoming_events %}
+          <div class="event-row ev-{{ ev.severity }}">
+            <div class="ev-date">
+              {{ ev.date|date:"d M" }}
+              {% if ev.date == today %}<span class="today-chip">TODAY</span>{% endif %}
+            </div>
+            <div class="ev-content">
+              <div class="ev-title">{{ ev.title }}</div>
+              <div class="ev-meta">
+                <span class="ev-sev ev-sev-{{ ev.severity }}">{{ ev.severity }}</span>
+                &nbsp;{{ ev.expected_bias }}
+                {% if ev.actual_nifty_move_pct %}
+                  &nbsp;· Actual: <strong style="color:{% if ev.actual_nifty_move_pct > 0 %}var(--green){% else %}var(--red){% endif %}">
+                    {{ ev.actual_nifty_move_pct|floatformat:2 }}%
+                  </strong>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <i class="bi bi-calendar-x"></i>
+          No scheduled events in the next 14 days.
+        </div>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <!-- Failure reasons detail table -->
+  <div class="panel" style="margin-bottom:24px">
+    <div class="section-hd">
+      <div class="section-title"><i class="bi bi-search" style="color:var(--red)"></i> Recent Loss Signals — Failure Post-Mortem</div>
+    </div>
+
+    {% if recent_losses %}
+    <div style="overflow-x:auto">
+    <table class="fail-table">
+      <thead>
+        <tr>
+          <th>Date / Time</th>
+          <th>Index</th>
+          <th>Direction</th>
+          <th>Trap Type</th>
+          <th>PCR</th>
+          <th>VIX</th>
+          <th>P&L</th>
+          <th>Failure Reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sig in recent_losses %}
+        <tr>
+          <td style="font-family:'JetBrains Mono',monospace;font-size:.78rem;color:var(--t2);white-space:nowrap">
+            {{ sig.generated_at|date:"d M H:i" }}
+          </td>
+          <td><strong>{{ sig.index }}</strong></td>
+          <td>
+            {% if sig.direction == "CE" %}
+              <span style="color:var(--green);font-weight:600">▲ CE</span>
+            {% else %}
+              <span style="color:var(--red);font-weight:600">▼ PE</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="trap-chip tc-{{ sig.trap_type }}">
+              {% if sig.trap_type == "STOP_HUNT" %}🎯 Stop Hunt
+              {% elif sig.trap_type == "BULL_TRAP" %}🐂 Bull Trap
+              {% elif sig.trap_type == "BEAR_TRAP" %}🐻 Bear Trap
+              {% elif sig.trap_type == "NEWS_IMPACT" %}📰 News
+              {% elif sig.trap_type == "OI_WALL" %}🧱 OI Wall
+              {% elif sig.trap_type == "IV_CRUSH" %}💨 IV Crush
+              {% elif sig.trap_type == "MAX_PAIN" %}⚖ Max Pain
+              {% elif sig.trap_type == "TECHNICAL" %}📉 Technical
+              {% else %}— Unknown
+              {% endif %}
+            </span>
+          </td>
+          <td style="font-family:'JetBrains Mono',monospace;font-size:.8rem;
+              color:{% if sig.pcr > 1.3 %}var(--green){% elif sig.pcr < 0.7 %}var(--red){% else %}var(--t2){% endif %}">
+            {{ sig.pcr|floatformat:2 }}
+          </td>
+          <td style="font-family:'JetBrains Mono',monospace;font-size:.8rem;
+              color:{% if sig.vix > 22 %}var(--red){% elif sig.vix < 14 %}var(--green){% else %}var(--t2){% endif %}">
+            {{ sig.vix|floatformat:1 }}
+          </td>
+          <td style="font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--red)">
+            {% if sig.pnl_pct %}{{ sig.pnl_pct|floatformat:1 }}%{% else %}—{% endif %}
+          </td>
+          <td>
+            <div class="fail-reason" id="fr-{{ sig.id }}" style="display:none">{{ sig.failure_reason }}</div>
+            <button class="fail-reason-toggle" onclick="toggleReason({{ sig.id }})">
+              <i class="bi bi-chevron-down" id="fr-icon-{{ sig.id }}"></i> Show analysis
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+      <div class="empty-state">
+        <i class="bi bi-check-circle" style="color:var(--green)"></i>
+        No loss signals with failure analysis yet. Data is populated at 3:35 PM IST daily.
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- Educational: how to avoid traps -->
+  <div class="panel" style="margin-bottom:32px">
+    <div class="panel-title"><i class="bi bi-lightbulb"></i> How to Avoid Common Traps</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;font-size:.83rem">
+
+      <div style="background:var(--bg3);border-radius:8px;padding:14px;border-left:3px solid var(--orange)">
+        <div style="color:var(--orange);font-weight:600;margin-bottom:6px">🎯 Stop Hunt</div>
+        <div style="color:var(--t2);line-height:1.5">
+          Big players push spot 50–100 pts to trigger retail stop-losses, collect the liquidity,
+          then reverse immediately. <strong style="color:var(--t1)">Fix:</strong> Keep SL slightly
+          below a key support level (not at a round number), reduce lot size on low-liquidity sessions.
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:14px;border-left:3px solid var(--red)">
+        <div style="color:var(--red);font-weight:600;margin-bottom:6px">🐂🐻 Bull / Bear Trap</div>
+        <div style="color:var(--t2);line-height:1.5">
+          When everyone is already positioned on one side (PCR extreme), the market goes the
+          other way. <strong style="color:var(--t1)">Fix:</strong> Avoid CE when PCR &lt; 0.65,
+          avoid PE when PCR &gt; 1.45. Wait for PCR to normalise before entering.
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:14px;border-left:3px solid var(--blue)">
+        <div style="color:var(--blue);font-weight:600;margin-bottom:6px">📰 News Impact</div>
+        <div style="color:var(--t2);line-height:1.5">
+          RBI rate decisions, US Fed announcements, and India CPI can move Nifty 2–4% in minutes.
+          <strong style="color:var(--t1)">Fix:</strong> Check the event calendar. On HIGH-impact
+          event days: reduce position size by 50% or sit out entirely.
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:14px;border-left:3px solid var(--yellow)">
+        <div style="color:var(--yellow);font-weight:600;margin-bottom:6px">🧱 OI Wall</div>
+        <div style="color:var(--t2);line-height:1.5">
+          Strike with highest call OI = ceiling for CE buyers. Strike with highest put OI = floor
+          for PE buyers. Option writers defend these levels aggressively.
+          <strong style="color:var(--t1)">Fix:</strong> Check option chain before entry — avoid
+          strikes directly at the OI wall.
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:14px;border-left:3px solid #ce93d8">
+        <div style="color:#ce93d8;font-weight:600;margin-bottom:6px">💨 IV Crush (Expiry)</div>
+        <div style="color:var(--t2);line-height:1.5">
+          On expiry day, IV collapses as uncertainty resolves. Even if direction is right,
+          premium decays faster than the spot move.
+          <strong style="color:var(--t1)">Fix:</strong> Prefer buying options 2–3 days before expiry,
+          not on expiry day itself.
+        </div>
+      </div>
+
+      <div style="background:var(--bg3);border-radius:8px;padding:14px;border-left:3px solid var(--orange)">
+        <div style="color:var(--orange);font-weight:600;margin-bottom:6px">⚖ Max Pain Pull</div>
+        <div style="color:var(--t2);line-height:1.5">
+          In the last 2–3 days before expiry, market makers delta-hedge toward the max pain
+          strike (where all option writers lose least). Spot gravitates there.
+          <strong style="color:var(--t1)">Fix:</strong> Check if max pain is above (avoid PE) or
+          below (avoid CE) current spot near expiry.
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+</div><!-- /container -->
+
+<script>
+// ── Trap breakdown bars ──
+const trapData = {{ trap_data_json|safe }};
+const totalLoss = trapData.reduce((a,t)=>a+t.count, 0);
+const TRAP_COLORS = {
+  STOP_HUNT:'#ff9800', BULL_TRAP:'#ef5350', BEAR_TRAP:'#ef5350',
+  NEWS_IMPACT:'#2196f3', OI_WALL:'#f0c246', IV_CRUSH:'#ce93d8',
+  MAX_PAIN:'#ff9800', TECHNICAL:'#565a6b', '':'#565a6b'
+};
+const trapList = document.getElementById('trapList');
+if(trapList && trapData.length){
+  trapData.forEach(t=>{
+    const pct = totalLoss ? Math.round(t.count/totalLoss*100) : 0;
+    const color = TRAP_COLORS[t.code]||'#565a6b';
+    trapList.innerHTML += `
+      <div class="trap-row">
+        <div class="trap-dot" style="background:${color}"></div>
+        <div class="trap-label">${t.label}</div>
+        <div class="trap-bar-wrap">
+          <div class="trap-bar" style="width:${pct}%;background:${color}"></div>
+        </div>
+        <div class="trap-count">${t.count}</div>
+      </div>`;
+  });
+}
+
+// ── 7-day bars ──
+const daily = {{ daily_stats_json|safe }};
+const barsEl   = document.getElementById('dayBars');
+const labelsEl = document.getElementById('dayLabels');
+if(barsEl && daily.length){
+  daily.forEach(d=>{
+    const wr = d.win_rate;
+    const color = wr >= 60 ? 'var(--green)' : wr >= 40 ? 'var(--yellow)' : 'var(--red)';
+    const height = d.total ? Math.max(8, wr * 0.68) : 4;
+    barsEl.innerHTML += `
+      <div class="day-col">
+        <div class="day-pct">${d.total ? wr+'%' : ''}</div>
+        <div class="day-bar-wrap">
+          <div class="day-bar" style="height:${height}px;background:${color};opacity:${d.total?1:0.2}"></div>
+        </div>
+      </div>`;
+    labelsEl.innerHTML += `<div style="flex:1;text-align:center;font-size:.7rem;color:var(--t3)">${d.date}</div>`;
+  });
+}
+
+// ── Toggle failure reason ──
+function toggleReason(id){
+  const el   = document.getElementById('fr-'+id);
+  const icon = document.getElementById('fr-icon-'+id);
+  const btn  = icon.closest('button');
+  if(el.style.display==='none'){
+    el.style.display='block';
+    icon.className='bi bi-chevron-up';
+    btn.innerHTML='<i class="bi bi-chevron-up" id="fr-icon-'+id+'"></i> Hide analysis';
+  } else {
+    el.style.display='none';
+    btn.innerHTML='<i class="bi bi-chevron-down" id="fr-icon-'+id+'"></i> Show analysis';
+  }
+}
+</script>
+</body>
+</html>

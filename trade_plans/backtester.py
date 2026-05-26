@@ -586,7 +586,7 @@ def calculate_suggested_lots(
     """
     # Confidence-based calculation
     confidence_multiplier = confidence_score / 50
-    confidence_lots = max(1, int(base_lot * confidence_multiplier))
+    confidence_lots = max(1, round(base_lot * confidence_multiplier))
     
     # Risk-based calculation
     max_risk = account_size * risk_per_trade_pct / 100

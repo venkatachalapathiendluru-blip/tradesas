@@ -1,0 +1,46 @@
+{
+  "name": "TradeAssist — F&O Signals",
+  "short_name": "TradeAssist",
+  "description": "AI-powered option signals for NIFTY, BANKNIFTY & SENSEX. 7-component algo, live VIX analysis, trap detection.",
+  "start_url": "/signals/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#131722",
+  "theme_color": "#1e2130",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='24' fill='%231e2130'/><text y='130' x='96' font-size='120' text-anchor='middle' font-family='Arial'>📈</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='64' fill='%231e2130'/><text y='360' x='256' font-size='320' text-anchor='middle' font-family='Arial'>📈</text></svg>",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "screenshots": [],
+  "shortcuts": [
+    {
+      "name": "NIFTY Signals",
+      "url": "/signals/?index=NIFTY",
+      "description": "View live NIFTY signals"
+    },
+    {
+      "name": "Strategy Builder",
+      "url": "/strategy-builder/",
+      "description": "Build option strategies"
+    },
+    {
+      "name": "Performance",
+      "url": "/performance/",
+      "description": "View signal analytics"
+    }
+  ],
+  "related_applications": [],
+  "prefer_related_applications": false
+}

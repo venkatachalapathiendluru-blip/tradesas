@@ -1,18 +1,25 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Pattern Insights — Last {{ days_param }} Days</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background: #0f172a; color: #e2e8f0; }
+        body { background: linear-gradient(180deg, #f8fbff 0%, #eef4fb 100%); color: #17324b; }
         .pattern-card { transition: all 0.3s ease; }
-        .pattern-card:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(0,0,0,0.3); }
+        .pattern-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(31,111,235,0.12); }
         .collapsible-content { max-height: 0; overflow: hidden; transition: max-height 0.3s ease; }
         .collapsible-content.active { max-height: 2000px; }
         .progress-bar { transition: width 0.5s ease; }
+        header { background: rgba(255,255,255,.94) !important; border-bottom-color: #d7e3f0 !important; }
+        .bg-gray-800\/50, .bg-gray-900\/50, .bg-gray-800, .bg-gray-700\/30, .bg-gray-900\/30, .bg-gradient-to-r, .bg-gray-700 {
+            background: rgba(255,255,255,.94) !important;
+        }
+        .border-gray-700 { border-color: #d7e3f0 !important; }
+        .text-white { color: #17324b !important; }
+        .text-gray-400, .text-gray-500, .text-gray-300 { color: #5f7893 !important; }
     </style>
 </head>
 <body class="min-h-screen">

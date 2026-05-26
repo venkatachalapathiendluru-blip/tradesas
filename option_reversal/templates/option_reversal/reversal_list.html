@@ -73,20 +73,11 @@
       -webkit-backdrop-filter: blur(10px);
     }
 
-    .dark .glass-effect {
-      background: rgba(30, 41, 59, 0.9);
-    }
-
     .gradient-border {
       position: relative;
       background: linear-gradient(white, white) padding-box,
                   linear-gradient(135deg, #667eea, #764ba2) border-box;
       border: 2px solid transparent;
-    }
-
-    .dark .gradient-border {
-      background: linear-gradient(rgb(30, 41, 59), rgb(30, 41, 59)) padding-box,
-                  linear-gradient(135deg, #667eea, #764ba2) border-box;
     }
 
     .timeline-dot {
@@ -127,10 +118,6 @@
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
     }
 
-    .dark .hover-lift:hover {
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
-    }
-
     /* Scrollbar Styling */
     ::-webkit-scrollbar {
       width: 8px;
@@ -141,17 +128,9 @@
       background: #f1f5f9;
     }
 
-    .dark ::-webkit-scrollbar-track {
-      background: #1e293b;
-    }
-
     ::-webkit-scrollbar-thumb {
       background: #cbd5e1;
       border-radius: 4px;
-    }
-
-    .dark ::-webkit-scrollbar-thumb {
-      background: #475569;
     }
 
     ::-webkit-scrollbar-thumb:hover {
@@ -173,10 +152,21 @@
   </style>
 </head>
 
-<body class="bg-gradient-to-br from-slate-50 via-blue-50 to-purple-50 dark:from-slate-900 dark:via-slate-800 dark:to-slate-900 min-h-screen">
+  <body class="bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 min-h-screen">
+
+  <!-- Quick Nav -->
+  <div style="background:#ffffff; border-bottom:1px solid #d7e3f0; padding:10px 20px; display:flex; gap:20px; align-items:center; font-size:13px; box-shadow:0 10px 24px rgba(31,111,235,.06);">
+    <span style="color:#1f6feb; font-weight:800; margin-right:10px;">📈 TradingAssistant</span>
+    <a href="/" style="color:#5f7893; text-decoration:none;">🏠 Home</a>
+    <a href="/sniper/dashboard/" style="color:#5f7893; text-decoration:none;">🎯 Sniper</a>
+    <a href="/option_chain/" style="color:#5f7893; text-decoration:none;">📊 Option Chain</a>
+    <a href="/option-reversals/" style="color:#1f6feb; text-decoration:none; font-weight:700;">↔ Reversals</a>
+    <a href="/marketdata/patterns/" style="color:#5f7893; text-decoration:none;">📈 Patterns</a>
+    <a href="/marketdata/" style="color:#5f7893; text-decoration:none;">📉 Market Data</a>
+  </div>
 
   <!-- Header -->
-  <header class="sticky top-0 z-50 glass-effect border-b border-gray-200 dark:border-gray-700">
+  <header class="sticky top-0 z-50 glass-effect border-b border-gray-200">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
       <div class="flex justify-between items-center">
         <!-- Logo & Title -->
@@ -188,30 +178,30 @@
             <h1 class="text-2xl font-bold bg-gradient-to-r from-primary-600 to-purple-600 bg-clip-text text-transparent">
               Option Trading Terminal
             </h1>
-            <p class="text-sm text-gray-600 dark:text-gray-400">Professional Market Analysis & Signals</p>
+            <p class="text-sm text-gray-600">Professional Market Analysis & Signals</p>
           </div>
         </div>
 
         <!-- Actions -->
         <div class="flex items-center space-x-3">
           <!-- Capital Input -->
-          <div class="hidden lg:flex items-center space-x-2 bg-white dark:bg-slate-800 rounded-lg px-4 py-2 shadow-sm border border-gray-200 dark:border-gray-700">
+          <div class="hidden lg:flex items-center space-x-2 bg-white rounded-lg px-4 py-2 shadow-sm border border-gray-200">
             <i class="fas fa-wallet text-primary-500"></i>
-            <span class="text-sm text-gray-600 dark:text-gray-400">Capital:</span>
+            <span class="text-sm text-gray-600">Capital:</span>
             <input type="number" id="capitalInput" value="{{ user_capital }}"
                    min="1000" max="10000000" step="1000"
-                   class="w-24 bg-transparent text-sm font-semibold text-gray-900 dark:text-white focus:outline-none">
+                   class="w-24 bg-transparent text-sm font-semibold text-gray-900 focus:outline-none">
             <button onclick="updateCapital()" class="text-primary-500 hover:text-primary-600">
               <i class="fas fa-check-circle"></i>
             </button>
           </div>
 
           <!-- Expiry Selection -->
-          <div class="hidden lg:flex items-center space-x-2 bg-white dark:bg-slate-800 rounded-lg px-4 py-2 shadow-sm border border-gray-200 dark:border-gray-700">
+          <div class="hidden lg:flex items-center space-x-2 bg-white rounded-lg px-4 py-2 shadow-sm border border-gray-200">
             <i class="fas fa-calendar-alt text-purple-500"></i>
-            <span class="text-sm text-gray-600 dark:text-gray-400">Expiry:</span>
+            <span class="text-sm text-gray-600">Expiry:</span>
             <select id="expirySelect" onchange="updateExpiry()"
-                    class="bg-transparent text-sm font-semibold text-gray-900 dark:text-white focus:outline-none cursor-pointer">
+                    class="bg-transparent text-sm font-semibold text-gray-900 focus:outline-none cursor-pointer">
               {% for exp in available_expiries %}
               <option value="{{ exp.value }}" {% if exp.is_selected %}selected{% endif %}>
                 {{ exp.label }}
@@ -219,11 +209,6 @@
               {% endfor %}
             </select>
           </div>
-
-          <!-- Theme Toggle -->
-          <button id="themeToggle" class="p-2.5 rounded-lg bg-white dark:bg-slate-800 shadow-sm border border-gray-200 dark:border-gray-700 hover:scale-110 transition-transform">
-            <i class="fas fa-moon text-gray-600 dark:text-yellow-400"></i>
-          </button>
 
           <!-- Update Data -->
           <form method="post" action="{% url 'update_reversals' %}" class="inline">
@@ -644,19 +629,6 @@
 
   <!-- JavaScript -->
   <script>
-    // Theme Toggle
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
-
-    if (localStorage.getItem('theme') === 'dark') {
-      html.classList.add('dark');
-    }
-
-    themeToggle?.addEventListener('click', () => {
-      html.classList.toggle('dark');
-      localStorage.setItem('theme', html.classList.contains('dark') ? 'dark' : 'light');
-    });
-
     // Capital Update
     function updateCapital() {
       const capital = document.getElementById('capitalInput').value;

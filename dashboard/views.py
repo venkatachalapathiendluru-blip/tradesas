@@ -1,15 +1,11 @@
-import yfinance as yf
-import warnings
-from django.shortcuts import render
+from django.shortcuts import render, redirect
 from django.db.models import Q
 from django.core.cache import cache
 from datetime import datetime, timedelta
 from marketdata.models import MarketRecord, SniperLevel, SniperTrade, MarketSnapshot
+from marketdata.free_live_data import get_multi_quotes
 from option_reversal.models import OptionReversal
-from tradeapp.models import TradePlan
-
-# Suppress yfinance warnings
-warnings.filterwarnings('ignore', module='yfinance')
+from marketdata.models import TradePlan
 
 def get_cached_market_data():
     """Fetch market data with caching to reduce API calls"""
@@ -19,39 +15,27 @@ def get_cached_market_data():
     if cached_data:
         return cached_data
     
-    indices = {
-        'NIFTY': '^NSEI',
-        'SENSEX': '^BSESN',
-        'BANKNIFTY': '^NSEBANK'
-    }
-
+    quotes = get_multi_quotes(["NIFTY", "SENSEX", "BANKNIFTY"])
     market_data = {}
-    for name, symbol in indices.items():
-        try:
-            ticker = yf.Ticker(symbol)
-            hist = ticker.history(period="2d", interval="1d")
-            if len(hist) >= 2:
-                current = float(hist['Close'].iloc[-1])
-                prev = float(hist['Close'].iloc[-2])
-                change = current - prev
-                change_pct = (change / prev) * 100
-                market_data[name] = {
-                    'price': round(current, 2),
-                    'change': round(change, 2),
-                    'change_pct': round(change_pct, 2),
-                    'direction': 'up' if change > 0 else 'down'
-                }
-            else:
-                market_data[name] = {'price': 0, 'change': 0, 'change_pct': 0, 'direction': 'neutral'}
-        except Exception:
-            # Silently handle failures, use neutral data
-            market_data[name] = {'price': 0, 'change': 0, 'change_pct': 0, 'direction': 'neutral'}
+    for name, quote in quotes.items():
+        market_data[name] = {
+            'price': quote.get('price', 0),
+            'change': quote.get('change', 0),
+            'change_pct': quote.get('change_pct', 0),
+            'direction': quote.get('direction', 'neutral'),
+            'source': quote.get('source', 'none'),
+        }
     
     # Cache for 1 minute
     cache.set(cache_key, market_data, 60)
     return market_data
 
 def dashboard(request):
+    if request.user.is_authenticated:
+        return redirect("/dashboard/")
+    return redirect("/login/")
+
+def _old_dashboard(request):
     context = {}
 
     # Fetch live market data for all indices (with caching)

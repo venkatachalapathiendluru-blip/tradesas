@@ -1,1133 +1,1671 @@
-{% load static %}
+{% load static humanize %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
-{% comment %} <title>NIFTY Market Tracker</title> {% endcomment %}
-<title>{{ index }} Market Tracker</title>
-
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons/font/bootstrap-icons.css" rel="stylesheet">
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'marketdata/css/professional.css' %}?v=20251127v5">
-
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>{{ index }} Historical Data | TradeAssistant</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{% static 'marketdata/css/elite_trading.css' %}?v=3.3">
 <style>
-</style>
+/* ════════════════════════════════════════
+   PROFESSIONAL LIGHT MODE
+   Inspired by Zerodha Kite / Bloomberg
+════════════════════════════════════════ */
+[data-theme="light"] {
+  /* ── Colour palette overrides ── */
+  --blue:   #1d6fd8;
+  --blue-g: rgba(29,111,216,0.18);
+  --blue-d: rgba(29,111,216,0.09);
+  --blue-b: rgba(29,111,216,0.13);
 
+  --green:  #0f9d58;
+  --green-g:rgba(15,157,88,0.18);
+  --green-d:rgba(15,157,88,0.09);
+
+  --red:    #d93025;
+  --red-g:  rgba(217,48,37,0.18);
+  --red-d:  rgba(217,48,37,0.09);
+
+  --gold:   #c47f00;
+  --gold-g: rgba(196,127,0,0.18);
+  --gold-d: rgba(196,127,0,0.09);
+
+  --purple: #7b2d8b;
+  --purple-d:rgba(123,45,139,0.09);
+  --cyan:   #0277bd;
+  --cyan-d: rgba(2,119,189,0.09);
+
+  /* ── Backgrounds ── */
+  --bg:       #eef2f7;
+  --bg-panel: #ffffff;
+  --bg-glass: #f8fafc;
+  --sidebar:  #ffffff;
+
+  /* ── Text ── */
+  --t1: #1a202c;
+  --t2: #4a5568;
+  --t3: #a0aec0;
+
+  /* ── Borders ── */
+  --b:    rgba(160,174,192,0.28);
+  --b2:   rgba(160,174,192,0.5);
+  --b-bl: rgba(29,111,216,0.2);
+}
+
+/* ── Body & Background ── */
+[data-theme="light"] body { background: #eef2f7; }
+[data-theme="light"] body::before {
+  display: block;
+  background:
+    radial-gradient(ellipse 900px 500px at 0% 0%, rgba(29,111,216,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 600px 400px at 100% 100%, rgba(15,157,88,0.03) 0%, transparent 60%);
+}
+
+/* ── Scrollbar ── */
+[data-theme="light"] ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.14); }
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover { background: var(--blue); }
+
+/* ── Ticker strip ── */
+[data-theme="light"] .ticker-strip {
+  background: linear-gradient(90deg, #1a252f 0%, #1e3048 100%);
+  border-color: rgba(0,0,0,0.2);
+}
+[data-theme="light"] .ticker-strip .tn  { color: rgba(255,255,255,0.5); }
+[data-theme="light"] .ticker-strip .tv  { color: #fff; }
+[data-theme="light"] .ticker-strip .ist { color: rgba(255,255,255,0.5); }
+[data-theme="light"] .ticker-strip .t-chip { border-color: rgba(255,255,255,0.08); }
+
+/* ── Sidebar ── */
+[data-theme="light"] .sidebar {
+  background: #fff;
+  border-color: rgba(160,174,192,0.28);
+  box-shadow: 2px 0 20px rgba(0,0,0,0.06);
+}
+[data-theme="light"] .brand-nm { color: #1a202c; }
+[data-theme="light"] .brand-tg { color: var(--blue); }
+[data-theme="light"] .nav-grp-lbl { color: #a0aec0; }
+[data-theme="light"] .nav-link { color: #4a5568; }
+[data-theme="light"] .nav-link:hover { background: #f0f4ff; color: var(--blue); }
+[data-theme="light"] .nav-link:hover .nico { background: rgba(29,111,216,0.1); color: var(--blue); }
+[data-theme="light"] .nav-link.act {
+  background: linear-gradient(90deg, rgba(29,111,216,0.12), rgba(29,111,216,0.03));
+  color: var(--blue);
+}
+[data-theme="light"] .nav-link.act .nico { background: rgba(29,111,216,0.15); color: var(--blue); }
+[data-theme="light"] .nav-pill { background: rgba(29,111,216,0.1); color: var(--blue); border-color: rgba(29,111,216,0.2); }
+[data-theme="light"] .health-box { background: #f8fafc; border-color: rgba(160,174,192,0.28); }
+[data-theme="light"] .h-dot { background: var(--green); box-shadow: 0 0 5px rgba(15,157,88,0.4); }
+
+/* ── Stat cards ── */
+[data-theme="light"] .stat-card {
+  background: #ffffff;
+  border-color: rgba(160,174,192,0.22);
+  box-shadow: 0 2px 16px rgba(0,0,0,0.06), 0 0 0 0 transparent;
+}
+[data-theme="light"] .stat-card:hover {
+  box-shadow: 0 8px 32px rgba(0,0,0,0.1), 0 0 0 1px var(--acc,var(--blue));
+  transform: translateY(-3px);
+}
+/* Muted value colours in light mode — no neon glow */
+[data-theme="light"] .sc-val.g  { color:#0f9d58; text-shadow:none; }
+[data-theme="light"] .sc-val.r  { color:#d93025; text-shadow:none; }
+[data-theme="light"] .sc-val.y  { color:#c47f00; text-shadow:none; }
+[data-theme="light"] .sc-val.bl { color:#1d6fd8; text-shadow:none; }
+[data-theme="light"] .sc-sub    { color:#718096; }
+[data-theme="light"] .sc-prog   { background: rgba(0,0,0,0.07); }
+
+/* ── Page header ── */
+[data-theme="light"] .pg-h1 {
+  background: linear-gradient(135deg, #1a202c 40%, #4a5568);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+[data-theme="light"] .pg-eyebrow { color: var(--blue); }
+[data-theme="light"] .pg-eyebrow .dot { background: var(--blue); }
+
+/* ── Index switcher ── */
+[data-theme="light"] .idx-sw { background: #f0f4fb; border-color: rgba(160,174,192,0.3); }
+[data-theme="light"] .idx-btn { color: #4a5568; }
+[data-theme="light"] .idx-btn:hover { background: rgba(29,111,216,0.08); color: var(--blue); }
+[data-theme="light"] .idx-btn.act { background: var(--blue); color: #fff; box-shadow: 0 4px 14px rgba(29,111,216,0.35); }
+
+/* ── Buttons ── */
+[data-theme="light"] .btn-gh { background: #fff; border-color: rgba(160,174,192,0.4); color: #4a5568; }
+[data-theme="light"] .btn-gh:hover { background: #f0f4ff; border-color: var(--blue); color: var(--blue); }
+[data-theme="light"] .btn-pr { background: var(--blue); box-shadow: 0 4px 14px rgba(29,111,216,0.35); }
+[data-theme="light"] .btn-reset { background: rgba(217,48,37,0.07); border-color: rgba(217,48,37,0.25); color: var(--red); }
+[data-theme="light"] .btn-reset:hover { background: rgba(217,48,37,0.14); }
+
+/* ── Filter section ── */
+[data-theme="light"] .filter-section { background: #fff; border-color: rgba(160,174,192,0.22); box-shadow: 0 2px 16px rgba(0,0,0,0.05); }
+[data-theme="light"] .filter-summary { background: #f8fafc; border-color: rgba(160,174,192,0.22); }
+[data-theme="light"] .chip { border-color: rgba(160,174,192,0.35); color: #4a5568; background: #f8fafc; }
+[data-theme="light"] .chip:hover { border-color:var(--blue); color:var(--blue); background:rgba(29,111,216,0.07); }
+[data-theme="light"] .chip.on-bl { background:rgba(29,111,216,0.1);  border-color:var(--blue); color:var(--blue); }
+[data-theme="light"] .chip.on-g  { background:rgba(15,157,88,0.1);   border-color:var(--green); color:var(--green); }
+[data-theme="light"] .chip.on-r  { background:rgba(217,48,37,0.1);   border-color:var(--red);   color:var(--red); }
+[data-theme="light"] .chip.on-y  { background:rgba(196,127,0,0.1);   border-color:var(--gold);  color:var(--gold); }
+[data-theme="light"] .chip.on-p  { background:rgba(123,45,139,0.1);  border-color:var(--purple);color:var(--purple); }
+[data-theme="light"] .fr-label { color: #a0aec0; }
+[data-theme="light"] .fr-divider { background: rgba(160,174,192,0.3); }
+[data-theme="light"] .search-bar { background: #f8fafc; border-color: rgba(160,174,192,0.35); }
+[data-theme="light"] .search-bar input { color: #1a202c; }
+
+/* ── Table ── */
+[data-theme="light"] .hist-panel { background: #fff; border-color: rgba(160,174,192,0.22); box-shadow: 0 2px 16px rgba(0,0,0,0.05); }
+[data-theme="light"] .hist-head { border-color: rgba(160,174,192,0.2); }
+[data-theme="light"] table.htbl thead th {
+  background: #d6dff0;
+  color: #1e293b;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  border-color: rgba(100,130,180,0.3);
+  border-bottom: 2px solid rgba(29,111,216,0.2);
+}
+[data-theme="light"] table.htbl thead th:hover { color: var(--blue); background: #ccd7ec; }
+[data-theme="light"] table.htbl thead th.srt  { color: var(--blue); background: #c4d1e8; }
+[data-theme="light"] table.htbl tbody tr { border-color: rgba(160,174,192,0.14); }
+[data-theme="light"] table.htbl tbody tr:nth-child(even) td { background: rgba(238,242,247,0.5); }
+[data-theme="light"] table.htbl tbody tr:hover { background: rgba(29,111,216,0.05); }
+[data-theme="light"] .c-date  { color: #1a202c; }
+[data-theme="light"] .c-date small { color: #a0aec0; }
+[data-theme="light"] .c-num   { color: #4a5568; }
+[data-theme="light"] .c-hi    { color: #0f9d58; }
+[data-theme="light"] .c-lo    { color: #d93025; }
+[data-theme="light"] .c-cls   { color: #1a202c; }
+[data-theme="light"] .c-dlt.up { color: #0f9d58; }
+[data-theme="light"] .c-dlt.dn { color: #d93025; }
+[data-theme="light"] .c-pcr   { }   /* inherits colour via inline style */
+[data-theme="light"] .rng-bg  { background: rgba(0,0,0,0.1); }
+[data-theme="light"] .rng-close { background: rgba(0,0,0,0.45); }
+[data-theme="light"] .rng-body.up { background:#0f9d58; box-shadow:0 0 4px rgba(15,157,88,0.25); }
+[data-theme="light"] .rng-body.dn { background:#d93025; box-shadow:0 0 4px rgba(217,48,37,0.25); }
+[data-theme="light"] .spill.bull { background:rgba(15,157,88,0.1);  color:#0f9d58; border-color:rgba(15,157,88,0.25); }
+[data-theme="light"] .spill.bear { background:rgba(217,48,37,0.1); color:#d93025; border-color:rgba(217,48,37,0.25); }
+[data-theme="light"] .spill.neut { background:#f0f4fb; color:#718096; border-color:rgba(160,174,192,0.3); }
+[data-theme="light"] .fdi-trk { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .fdi-fill[style*="green"]  { }  /* colour via inline */
+[data-theme="light"] .ppill   { background:rgba(123,45,139,0.09); color:#7b2d8b; border-color:rgba(123,45,139,0.2); }
+[data-theme="light"] .cbtn    { background:#f4f7fb; border-color:rgba(160,174,192,0.3); color:#718096; }
+[data-theme="light"] .cbtn:hover { background:rgba(29,111,216,0.08); border-color:var(--blue); color:var(--blue); }
+[data-theme="light"] .row-badge { background:rgba(29,111,216,0.09); color:var(--blue); border-color:rgba(29,111,216,0.2); }
+
+/* ── Pagination ── */
+[data-theme="light"] .pgbar { border-color: rgba(160,174,192,0.2); }
+[data-theme="light"] .pginfo { color: #a0aec0; }
+[data-theme="light"] .pga    { background:#f4f7fb; border-color:rgba(160,174,192,0.3); color:#4a5568; }
+[data-theme="light"] .pga:hover { border-color:var(--blue); color:var(--blue); background:rgba(29,111,216,0.07); }
+[data-theme="light"] .pga.cur { background:var(--blue); color:#fff; box-shadow:0 4px 12px rgba(29,111,216,0.35); }
+
+/* ── Floating dock ── */
+[data-theme="light"] .float-dock .dock-btn {
+  background: #fff;
+  border-color: rgba(160,174,192,0.4);
+  color: #1a202c;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.12);
+}
+[data-theme="light"] .float-dock .dock-btn:hover { border-color:var(--blue); box-shadow:0 6px 24px rgba(29,111,216,0.2); }
+
+/* ── Theme toggle ── */
+.theme-btn {
+  width:40px; height:40px; border-radius:10px;
+  display:flex; align-items:center; justify-content:center;
+  background:rgba(255,255,255,0.06); border:1px solid var(--b2);
+  color:var(--t2); cursor:pointer; transition:all .2s; font-size:16px; flex-shrink:0;
+}
+.theme-btn:hover { background:var(--blue-d); border-color:var(--blue); color:var(--blue); }
+[data-theme="light"] .theme-btn { background:#fff; border-color:rgba(160,174,192,0.4); color:#4a5568; box-shadow:0 1px 6px rgba(0,0,0,0.08); }
+[data-theme="light"] .theme-btn:hover { background:#f0f4ff; border-color:var(--blue); color:var(--blue); }
+
+/* ════════════════════════════════════════
+   STAT CARDS
+════════════════════════════════════════ */
+.stat-row {
+  display: grid; grid-template-columns: repeat(4,1fr);
+  gap: 16px; margin-bottom: 20px;
+}
+.stat-card {
+  background: var(--bg-panel); border: 1px solid var(--b);
+  border-radius: var(--rl); padding: 22px 24px;
+  position: relative; overflow: hidden;
+  transition: transform .25s, border-color .25s, box-shadow .25s; cursor: default;
+}
+.stat-card::after {
+  content: ''; position: absolute; top:0;left:0;right:0;height:2px;
+  background: linear-gradient(90deg, transparent, var(--acc,var(--blue)), transparent); opacity:.7;
+}
+.stat-card:hover { transform:translateY(-2px); border-color:var(--acc,var(--blue)); box-shadow:0 12px 36px rgba(0,0,0,.28); }
+.stat-card.g  { --acc:var(--green); }
+.stat-card.r  { --acc:var(--red); }
+.stat-card.y  { --acc:var(--gold); }
+.stat-card.bl { --acc:var(--blue); }
+
+.sc-lbl { font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:12px;display:flex;justify-content:space-between;align-items:center; }
+.sc-val { font-family:var(--mono);font-size:52px;font-weight:700;line-height:1;margin-bottom:10px; }
+.sc-val.g  { color:var(--green); text-shadow:0 0 28px rgba(0,230,118,.2); }
+.sc-val.r  { color:var(--red);   text-shadow:0 0 28px rgba(255,23,68,.2); }
+.sc-val.y  { color:var(--gold);  text-shadow:0 0 28px rgba(255,171,0,.2); }
+.sc-val.bl { color:var(--blue);  text-shadow:0 0 28px rgba(30,144,255,.2); }
+.sc-sub { font-size:11.5px;color:var(--t3);margin-bottom:10px; }
+.sc-sub b { color:var(--acc,var(--blue)); }
+.sc-prog { height:3px;background:rgba(255,255,255,.05);border-radius:3px;overflow:hidden;margin-bottom:12px; }
+.sc-bar  { height:100%;border-radius:3px;transition:width 1.5s cubic-bezier(.4,0,.2,1);box-shadow:0 0 6px var(--acc,var(--blue)); }
+.sc-spark { width:100%;height:38px; }
+.sc-spark path { fill:none;stroke-linecap:round;stroke-linejoin:round; }
+
+/* ════════════════════════════════════════
+   COLLAPSIBLE FILTER PANEL
+════════════════════════════════════════ */
+.filter-toggle-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.filter-section {
+  background: var(--bg-panel); border: 1px solid var(--b);
+  border-radius: var(--rl); padding: 16px 20px;
+  margin-bottom: 20px; display: none; /* hidden by default */
+  flex-direction: column; gap: 12px;
+}
+.filter-section.open { display: flex; }
+
+.filter-row { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+.fr-label { font-size:9.5px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);min-width:64px;flex-shrink:0; }
+.fr-divider { width:1px;height:20px;background:var(--b);margin:0 2px;flex-shrink:0; }
+
+/* Summary bar inside filter */
+.filter-summary {
+  display:flex;align-items:center;gap:16px;
+  padding:9px 14px;
+  background:rgba(255,255,255,.02);
+  border:1px solid var(--b); border-radius:8px;
+  font-size:11px; flex-wrap:wrap;
+}
+[data-theme="light"] .filter-summary { background:rgba(0,0,0,.03); }
+
+.fs-item { display:flex;align-items:center;gap:6px; }
+.fs-dot  { width:7px;height:7px;border-radius:50%;flex-shrink:0; }
+
+/* Filter chips */
+.chip {
+  display:inline-flex;align-items:center;gap:5px;
+  height:30px;padding:0 13px;border-radius:20px;
+  font-size:11.5px;font-weight:600;border:1px solid var(--b);
+  background:transparent;color:var(--t2);cursor:pointer;
+  text-decoration:none;transition:all .18s;white-space:nowrap;font-family:var(--body);
+}
+.chip:hover { border-color:var(--blue);color:var(--blue);background:var(--blue-d); }
+.chip.on-bl { background:var(--blue-d);  border-color:var(--blue); color:var(--blue); }
+.chip.on-g  { background:var(--green-d); border-color:var(--green); color:var(--green); }
+.chip.on-r  { background:var(--red-d);   border-color:var(--red);   color:var(--red); }
+.chip.on-y  { background:var(--gold-d);  border-color:var(--gold);  color:var(--gold); }
+.chip.on-p  { background:var(--purple-d);border-color:var(--purple);color:var(--purple); }
+
+/* Reset button */
+.btn-reset {
+  display:inline-flex;align-items:center;gap:6px;
+  height:30px;padding:0 14px;border-radius:20px;
+  font-size:11.5px;font-weight:700;
+  background:rgba(255,23,68,.08);border:1px solid rgba(255,23,68,.25);
+  color:var(--red);cursor:pointer;text-decoration:none;
+  transition:all .18s;white-space:nowrap;
+}
+.btn-reset:hover { background:rgba(255,23,68,.18);box-shadow:0 0 12px rgba(255,23,68,.2); color:var(--red); }
+
+/* ════════════════════════════════════════
+   HISTORY TABLE PANEL
+════════════════════════════════════════ */
+.hist-panel { background:var(--bg-panel);border:1px solid var(--b);border-radius:var(--rl);overflow:hidden; }
+
+.hist-head {
+  display:flex;justify-content:space-between;align-items:center;
+  padding:16px 22px;border-bottom:1px solid var(--b);gap:12px;flex-wrap:wrap;
+}
+
+.hist-title { font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--t2);display:flex;align-items:center;gap:10px; }
+.row-badge { font-family:var(--mono);font-size:10px;font-weight:700;padding:3px 10px;border-radius:20px;background:var(--blue-d);color:var(--blue);border:1px solid rgba(30,144,255,.2); }
+
+.search-bar { display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;transition:border-color .2s; }
+.search-bar:focus-within { border-color:var(--blue); }
+.search-bar input { background:none;border:none;outline:none;color:var(--t1);font-size:12px;font-family:var(--mono);width:180px; }
+.search-bar input::placeholder { color:var(--t3); }
+[data-theme="light"] .search-bar { background:rgba(0,0,0,.04); }
+
+table.htbl { width:100%;border-collapse:collapse;font-size:13px; }
+
+table.htbl thead th {
+  background:rgba(4,7,16,.95);padding:11px 18px;text-align:left;white-space:nowrap;
+  font-family:var(--mono);font-size:9.5px;font-weight:700;color:var(--t3);
+  letter-spacing:1.5px;text-transform:uppercase;border-bottom:1px solid var(--b);
+  cursor:pointer;user-select:none;transition:color .18s;position:sticky;top:0;z-index:10;
+}
+[data-theme="light"] table.htbl thead th { background:#f1f5f9; }
+table.htbl thead th:hover { color:var(--blue); }
+table.htbl thead th.srt { color:var(--blue); }
+table.htbl thead th .si { opacity:.35;margin-left:4px;font-size:8px; }
+table.htbl thead th.srt .si { opacity:1; }
+
+table.htbl tbody tr { border-bottom:1px solid rgba(255,255,255,.03);transition:background .15s; }
+[data-theme="light"] table.htbl tbody tr { border-color:rgba(0,0,0,.05); }
+table.htbl tbody tr:last-child { border-bottom:none; }
+table.htbl tbody tr:hover { background:rgba(30,144,255,.04); }
+table.htbl td { padding:13px 18px;vertical-align:middle;white-space:nowrap; }
+
+.c-date { font-weight:600;color:var(--t1); }
+.c-date small { display:block;font-size:10px;color:var(--t3);font-family:var(--mono);margin-top:1px; }
+.c-num  { font-family:var(--mono);font-size:12px;color:var(--t2); }
+.c-hi   { font-family:var(--mono);font-size:12px;color:var(--green); }
+.c-lo   { font-family:var(--mono);font-size:12px;color:var(--red); }
+.c-cls  { font-family:var(--mono);font-size:13px;font-weight:700;color:var(--t1); }
+.c-dlt  { font-family:var(--mono);font-size:13px;font-weight:700; }
+.c-dlt.up { color:var(--green); }
+.c-dlt.dn { color:var(--red); }
+.c-pcr  { font-family:var(--mono);font-size:12px;font-weight:700; }
+
+/* OHLC range bar */
+.rng { width:90px;height:20px;position:relative;display:flex;align-items:center; }
+.rng-bg   { position:absolute;left:0;right:0;height:2px;background:rgba(255,255,255,.06);border-radius:2px; }
+[data-theme="light"] .rng-bg { background:rgba(0,0,0,.1); }
+.rng-body { position:absolute;height:7px;border-radius:2px; }
+.rng-body.up { background:var(--green);box-shadow:0 0 4px rgba(0,230,118,.3); }
+.rng-body.dn { background:var(--red);  box-shadow:0 0 4px rgba(255,23,68,.3); }
+.rng-close { position:absolute;width:1.5px;height:14px;background:rgba(255,255,255,.7);border-radius:1px; }
+[data-theme="light"] .rng-close { background:rgba(0,0,0,.5); }
+
+.spill { display:inline-flex;align-items:center;gap:4px;padding:4px 11px;border-radius:20px;font-size:9.5px;font-weight:700;font-family:var(--mono);text-transform:uppercase;letter-spacing:.4px;border:1px solid transparent; }
+.spill.bull { background:var(--green-d);color:var(--green);border-color:rgba(0,230,118,.25); }
+.spill.bear { background:var(--red-d);  color:var(--red);  border-color:rgba(255,23,68,.25); }
+.spill.neut { background:rgba(255,255,255,.04);color:var(--t3);border-color:var(--b); }
+
+.fdi-wrap { display:flex;flex-direction:column;gap:4px;min-width:120px; }
+.fdi-row  { display:flex;align-items:center;gap:5px; }
+.fdi-lbl  { font-family:var(--mono);font-size:9px;color:var(--t3);width:22px;flex-shrink:0; }
+.fdi-trk  { flex:1;height:3px;background:rgba(255,255,255,.05);border-radius:2px;overflow:hidden; }
+[data-theme="light"] .fdi-trk { background:rgba(0,0,0,.08); }
+.fdi-fill { height:100%;border-radius:2px; }
+.fdi-val  { font-family:var(--mono);font-size:10px;font-weight:600;width:52px;text-align:right; }
+
+.ppill { display:inline-flex;align-items:center;padding:2px 7px;border-radius:4px;font-size:9px;font-weight:600;font-family:var(--mono);background:var(--purple-d);color:var(--purple);border:1px solid rgba(213,0,249,.2);margin:1px; }
+
+.cbtn { width:28px;height:28px;border-radius:6px;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.03);border:1px solid var(--b);color:var(--t3);cursor:pointer;transition:all .2s;font-size:12px; }
+.cbtn:hover { background:var(--blue-d);border-color:var(--blue);color:var(--blue); }
+
+/* Pagination */
+.pgbar { display:flex;justify-content:space-between;align-items:center;padding:14px 22px;border-top:1px solid var(--b);flex-wrap:wrap;gap:8px; }
+.pginfo { font-size:11px;color:var(--t3);font-family:var(--mono); }
+.pglinks { display:flex;gap:3px; }
+.pga { width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-family:var(--mono);color:var(--t2);background:rgba(255,255,255,.03);border:1px solid var(--b);cursor:pointer;text-decoration:none;transition:all .18s; }
+.pga:hover { border-color:var(--blue);color:var(--blue);background:var(--blue-d); }
+.pga.cur { background:var(--blue);color:#fff;border-color:var(--blue);box-shadow:0 0 12px rgba(30,144,255,.4); }
+.pga.dis { opacity:.3;pointer-events:none; }
+
+/* No data */
+.empty { padding:70px;text-align:center;color:var(--t3); }
+.empty i { font-size:44px;opacity:.2;display:block;margin-bottom:14px; }
+
+/* Loading spinner on sync btn */
+@keyframes spin { to { transform:rotate(360deg); } }
+.spinning { animation:spin .8s linear infinite;display:inline-block; }
+
+/* EXP badge */
+.exp-badge { font-size:9px;background:var(--gold);color:#000;border-radius:3px;padding:1px 4px;margin-left:4px;font-weight:700;vertical-align:middle; }
+
+/* ── Action buttons ── */
+.act-grp { display:flex;gap:4px;flex-wrap:nowrap; }
+.act-btn {
+  display:inline-flex;align-items:center;gap:3px;
+  padding:3px 7px;border-radius:6px;border:1px solid var(--border);
+  background:rgba(255,255,255,.03);color:var(--t2);
+  font-size:10px;font-weight:600;cursor:pointer;
+  white-space:nowrap;transition:all .15s;
+}
+.act-btn:hover { background:var(--blue-d);border-color:var(--blue);color:var(--blue); }
+.act-btn i { font-size:11px; }
+.act-btn.active { background:var(--blue-d);border-color:var(--blue);color:var(--blue); }
+.act-sum:hover,.act-sum.active { background:rgba(100,220,200,.08);border-color:#64dcdc;color:#64dcdc; }
+.act-1h:hover,.act-1h.active   { background:var(--blue-d);border-color:var(--blue);color:var(--blue); }
+.act-30m:hover,.act-30m.active  { background:rgba(159,122,234,.12);border-color:#9f7aea;color:#9f7aea; }
+.act-5m:hover,.act-5m.active   { background:rgba(246,173,85,.1);border-color:#f6ad55;color:#f6ad55; }
+
+/* ── Accordion row ── */
+.acc-row td { padding:0!important; }
+.acc-cell { padding:0!important; }
+.acc-body { padding:12px 16px;background:var(--card-alt,rgba(255,255,255,.02));border-top:1px solid var(--border); }
+.acc-loading { padding:24px;text-align:center;color:var(--t3);font-size:12px; }
+
+/* ── Trade Plan table ── */
+.tp-body { padding:0; }
+.tp-wrap { overflow-x:auto; }
+.tp-tbl { width:100%;border-collapse:collapse;font-size:12px; }
+.tp-tbl thead th { background:rgba(255,255,255,.04);color:var(--t3);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid var(--border);white-space:nowrap; }
+.tp-tbl tbody td { padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle; }
+.tp-row:hover td { background:rgba(255,255,255,.02); }
+.tp-long td:first-child { border-left:3px solid var(--green); }
+.tp-short td:first-child { border-left:3px solid var(--red); }
+.tp-num { font-family:'JetBrains Mono',monospace;font-size:12px; }
+.tp-dir { font-size:11px;font-weight:700;padding:2px 8px;border-radius:4px; }
+.tp-dir.bull { background:rgba(0,230,118,.12);color:var(--green); }
+.tp-dir.bear { background:rgba(255,23,68,.12);color:var(--red); }
+.tp-conf { font-weight:700;font-size:12px; }
+.tp-conf.gold { color:var(--gold); }
+.tp-badge { font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;white-space:nowrap; }
+.tp-win  { background:rgba(0,230,118,.15);color:var(--green); }
+.tp-loss { background:rgba(255,23,68,.15);color:var(--red); }
+.tp-pend { background:rgba(255,193,7,.15);color:var(--gold); }
+.tp-call { background:rgba(30,144,255,.15);color:var(--blue); }
+.tp-put  { background:rgba(159,122,234,.15);color:#9f7aea; }
+.tp-opts { background:rgba(0,0,0,.2);padding:0 0 0 32px; }
+.act-trade:hover,.act-trade.active { background:rgba(0,230,118,.1);border-color:var(--green);color:var(--green); }
+
+/* ── Summary modal ── */
+#sumModal { position:fixed;inset:0;z-index:8000;display:none;align-items:flex-start;justify-content:flex-end; }
+.sum-backdrop { position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px); }
+.sum-panel {
+  position:relative;z-index:1;width:420px;max-width:95vw;height:100vh;
+  background:var(--card);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;overflow:hidden;
+  animation:slideIn .22s cubic-bezier(.4,0,.2,1);
+}
+@keyframes slideIn { from{transform:translateX(100%)} to{transform:translateX(0)} }
+.sum-head { padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between; }
+.sum-head h3 { margin:0;font-size:14px;font-weight:700;color:var(--text); }
+.sum-close { background:none;border:none;color:var(--t3);font-size:18px;cursor:pointer;padding:4px;border-radius:6px; }
+.sum-close:hover { color:var(--text);background:var(--border); }
+.sum-body { flex:1;overflow-y:auto;padding:16px 20px; }
+.sum-section { margin-bottom:18px; }
+.sum-label { font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:8px; }
+.sum-line { font-size:12px;color:var(--t2);margin-bottom:5px;line-height:1.5; }
+.sum-kv { display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04); }
+.sum-kv:last-child { border:none; }
+.sum-key { font-size:11px;color:var(--t3); }
+.sum-val { font-size:12px;font-weight:600;color:var(--text); }
+.sum-val.up { color:var(--green); }
+.sum-val.dn { color:var(--red); }
+.sum-spinner { padding:40px;text-align:center;color:var(--t3); }
+
+/* ══ Sync Overlay ══ */
+#syncOverlay { position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center; }
+.sov-backdrop { position:absolute;inset:0;background:rgba(0,0,0,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px); }
+.sov-card {
+  position:relative;z-index:1;
+  background:var(--card);border:1px solid var(--border);border-radius:20px;
+  padding:36px 44px 32px;text-align:center;min-width:320px;max-width:380px;
+  box-shadow:0 24px 80px rgba(0,0,0,.6);
+  animation:sovIn .25s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes sovIn { from{opacity:0;transform:scale(.88) translateY(16px)} to{opacity:1;transform:none} }
+
+/* Ring spinner */
+.sov-ring { position:relative;width:72px;height:72px;margin:0 auto 20px; }
+.sov-ring svg { width:100%;height:100%;transform:rotate(-90deg); }
+.sov-track { fill:none;stroke:rgba(255,255,255,.08);stroke-width:4; }
+.sov-arc {
+  fill:none;stroke:var(--blue);stroke-width:4;
+  stroke-linecap:round;
+  stroke-dasharray:164;stroke-dashoffset:164;
+  animation:sovArc 1.6s ease-in-out infinite;
+}
+@keyframes sovArc {
+  0%  { stroke-dashoffset:164;opacity:1; }
+  50% { stroke-dashoffset:20; opacity:1; }
+  100%{ stroke-dashoffset:164;opacity:.4; }
+}
+.sov-icon {
+  position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-size:24px;color:var(--blue);
+  animation:spin 2s linear infinite;
+}
+
+/* Text */
+.sov-title { font-size:17px;font-weight:700;color:var(--text);margin-bottom:6px; }
+.sov-sub   { font-size:12px;color:var(--t2);margin-bottom:20px;min-height:18px; }
+
+/* Steps list */
+.sov-steps { text-align:left;display:flex;flex-direction:column;gap:9px;margin-bottom:20px; }
+.sov-step  { font-size:12px;color:var(--t3);display:flex;align-items:center;gap:9px;transition:color .3s; }
+.sov-step.active { color:var(--text); }
+.sov-step.done   { color:var(--green); }
+.sov-step.fail   { color:var(--gold); }
+.sov-dot {
+  width:8px;height:8px;border-radius:50%;background:var(--border);flex-shrink:0;transition:background .3s;
+}
+.sov-step.active .sov-dot { background:var(--blue);box-shadow:0 0 6px var(--blue);animation:pulse .9s ease-in-out infinite; }
+.sov-step.done   .sov-dot { background:var(--green); }
+.sov-step.fail   .sov-dot { background:var(--gold); }
+@keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.5)} }
+
+/* ETA & bar */
+.sov-eta { font-size:11px;color:var(--t3);margin-bottom:10px; }
+.sov-bar-wrap { height:4px;background:rgba(255,255,255,.07);border-radius:4px;overflow:hidden; }
+.sov-bar {
+  height:100%;width:0%;background:linear-gradient(90deg,var(--blue),var(--green));
+  border-radius:4px;transition:width .4s ease;
+}
+[data-theme="light"] .sov-backdrop { background:rgba(0,0,0,.5); }
+
+/* ── Light mode extra polish ── */
+[data-theme="light"] .stat-card::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,0) 60%, rgba(238,242,247,0.6) 100%);
+  pointer-events: none;
+}
+
+/* Row fade-in animation */
+@keyframes rowIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:none} }
+[data-theme="light"] .drow { animation: rowIn .3s ease forwards; }
+[data-theme="light"] .drow:nth-child(1)  { animation-delay: .03s; opacity:0; }
+[data-theme="light"] .drow:nth-child(2)  { animation-delay: .06s; opacity:0; }
+[data-theme="light"] .drow:nth-child(3)  { animation-delay: .09s; opacity:0; }
+[data-theme="light"] .drow:nth-child(4)  { animation-delay: .12s; opacity:0; }
+[data-theme="light"] .drow:nth-child(5)  { animation-delay: .15s; opacity:0; }
+[data-theme="light"] .drow:nth-child(n+6){ animation-delay: .18s; opacity:0; }
+
+/* Smooth card lift in light mode */
+[data-theme="light"] .stat-card { transition: transform .3s cubic-bezier(.34,1.56,.64,1), box-shadow .3s ease, border-color .2s; }
+[data-theme="light"] .stat-card:hover { transform: translateY(-4px) scale(1.005); }
+
+/* Light mode sidebar sparkline */
+[data-theme="light"] .spark-svg path { stroke: var(--blue); }
+
+/* Active filter indicator on header badge */
+[data-theme="light"] .pg-sub .ok { color: var(--green); }
+[data-theme="light"] .hist-title { color: #4a5568; }
+
+/* Light mode table row hover left border accent */
+[data-theme="light"] table.htbl tbody tr {
+  position: relative;
+  transition: background .15s, box-shadow .15s;
+}
+[data-theme="light"] table.htbl tbody tr:hover {
+  background: linear-gradient(90deg, rgba(29,111,216,0.05) 0%, rgba(29,111,216,0.02) 100%);
+  box-shadow: inset 3px 0 0 var(--blue);
+}
 </style>
 </head>
 <body>
 
-
-<div class="container">
-
-  <!-- Live Market Indicator - Simple Dot -->
-  <div class="live-market-indicator" id="marketIndicator" title="Market Status"></div>
-
-  <!-- Refresh Controls -->
-  <div class="refresh-controls">
-    <button class="btn-live-refresh" id="manualRefreshBtn" onclick="refreshTodayData()"
-            title="Click to refresh today's live market data (Open, High, Low, Close, Points, FII/DII)">
-      <span class="refresh-icon">🔄</span>
-      <span>Refresh Today</span>
+<!-- ═══════════ TICKER ═══════════ -->
+<div class="ticker-strip" id="tickerStrip">
+  <div class="ticker-scroll">
+    <div class="ticker-inner" id="tickerInner">
+      <div class="t-chip"><span class="tn">NIFTY</span><span class="tv" id="tk-nifty-v">—</span><span id="tk-nifty-c" class="tu">—</span></div>
+      <div class="t-chip"><span class="tn">SENSEX</span><span class="tv" id="tk-sensex-v">—</span><span id="tk-sensex-c" class="tu">—</span></div>
+      <div class="t-chip"><span class="tn">BANKNIFTY</span><span class="tv" id="tk-bnifty-v">—</span><span id="tk-bnifty-c" class="tu">—</span></div>
+      <div class="t-chip"><span class="tn">INDIA VIX</span><span class="tv" id="tk-vix-v">—</span><span id="tk-vix-c" class="tu">—</span></div>
+      <div class="t-chip" data-tip="Next NIFTY/BANKNIFTY expiry (Thursday)"><span class="tn">N+BN EXPIRY</span><span class="tv" id="tk-exp-nifty">—</span><span id="tk-exp-nifty-dte" class="tu">—</span></div>
+      <div class="t-chip" data-tip="Next SENSEX expiry (Friday)"><span class="tn">SENSEX EXPIRY</span><span class="tv" id="tk-exp-sensex">—</span><span id="tk-exp-sensex-dte" class="tu">—</span></div>
+    </div>
+  </div>
+  <div class="ticker-end">
+    <div class="live-badge"><div class="pulse"></div>LIVE</div>
+    <div class="ist" id="clock">--:--:-- IST</div>
+    <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Light / Dark">
+      <i class="bi bi-sun-fill" id="themeIcon"></i>
     </button>
-    <button class="auto-refresh-toggle" id="autoRefreshToggle" onclick="toggleAutoRefresh()"
-            title="Toggle automatic refresh every 30 seconds during market hours">
-      <span id="autoRefreshIcon">⏸️</span>
-      <span id="autoRefreshText">Auto: OFF</span>
-    </button>
-    <div class="auto-refresh-timer" id="refreshTimer"></div>
-  </div>
-
-  <!-- Update Notification -->
-  <div class="update-notification" id="updateNotification"></div>
-
-  <!-- Header -->
-  <div class="header">
-    <div class="logo">
-      <img src="https://img.icons8.com/color/48/000000/stock-market.png" alt="Logo"/>
-      {% comment %} <div class="title">NIFTY Market Tracker</div> {% endcomment %}
-      <div class="title">{{ index }} Market Tracker</div>
-    </div>
-      <!-- Index Toggle -->
-    <div class="d-flex gap-2">
-      <a href="{% url 'nifty_list' %}" class="btn {% if index == 'NIFTY' %}btn-primary{% else %}btn-outline-primary{% endif %}">
-        NIFTY
-      </a>
-      <a href="{% url 'sensex_list' %}" class="btn {% if index == 'SENSEX' %}btn-success{% else %}btn-outline-success{% endif %}">
-        SENSEX
-      </a>
-      <a href="{% url 'banknifty_list' %}" class="btn {% if index == 'BANKNIFTY' %}btn-warning{% else %}btn-outline-success{% endif %}">
-        Bank Nifty
-      </a>
-    </div>
-  </div>
-  <a href="{% url 'trade_dashboard' %}"
-   class="btn-trade-dashboard"
-   title="Trade Dashboard">
-   📊
-</a>
-
-  <!-- Theme Toggle Button -->
-  <button id="themeToggle" class="theme-toggle-btn" title="Toggle Theme">
-    🌙
-  </button>
-
-
-<!-- Controls -->
-<div class="controls">
-  {% csrf_token %}
-
-  <!-- Filter Form -->
-  <form method="get" id="filterForm" class="d-flex align-items-center gap-2 flex-grow-1 flex-wrap">
-    <label>
-      <i class="bi bi-funnel"></i> Filter
-    </label>
-    <select name="filter">
-      <option value="all" {% if filter_option == 'all' %}selected{% endif %}>All Records</option>
-      <option value="bullish" {% if trend_filter == 'bullish' %}selected{% endif %}>Bullish</option>
-      <option value="bearish" {% if trend_filter == 'bearish' %}selected{% endif %}>Bearish</option>
-      <option value="neutral" {% if trend_filter == 'neutral' %}selected{% endif %}>Neutral</option>
-      <option value="monday" {% if filter_option == 'monday' %}selected{% endif %}>Monday</option>
-      <option value="tuesday" {% if filter_option == 'tuesday' %}selected{% endif %}>Tuesday</option>
-      <option value="wednesday" {% if filter_option == 'wednesday' %}selected{% endif %}>Wednesday</option>
-      <option value="thursday" {% if filter_option == 'thursday' %}selected{% endif %}>Thursday</option>
-      <option value="friday" {% if filter_option == 'friday' %}selected{% endif %}>Friday</option>
-      <option value="month" {% if filter_option == 'month' %}selected{% endif %}>This Month</option>
-      <option value="3months" {% if filter_option == '3months' %}selected{% endif %}>Last 3 Months</option>
-    </select>
-
-    <button type="submit" class="btn btn-primary">
-      Apply
-    </button>
-  </form>
-
-  <!-- Update Form -->
-  <form method="post" class="d-inline">{% csrf_token %}
-    <button type="submit" name="update_data" class="btn btn-success">
-      Update
-    </button>
-  </form>
-
-  <!-- Reset -->
-  <button onclick="resetAll()" class="btn btn-danger">
-    Reset
-  </button>
-
-</div>
-{% if messages %}
-<div id="message-container" class="alert-container">
-  {% for message in messages %}
-    <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
-      {{ message }}
-      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-  {% endfor %}
-</div>
-{% endif %}
-
-<!-- Summary Cards -->
-<div class="summary-cards">
-  <div class="summary-card bullish">
-    📈 Bullish Days: {{ bullish_days }} ({{ bullish_percent }}%)
-    <div class="progress">
-      <div class="progress-bar bullish" style="width:{{ bullish_percent }}%"></div>
-    </div>
-  </div>
-
-  <div class="summary-card bearish">
-    📉 Bearish Days: {{ bearish_days }} ({{ bearish_percent }}%)
-    <div class="progress">
-      <div class="progress-bar bearish" style="width:{{ bearish_percent }}%"></div>
-    </div>
-  </div>
-
-  <div class="summary-card neutral">
-    ⚖️ Neutral Days: {{ neutral_days }} ({{ neutral_percent }}%)
-    <div class="progress">
-      <div class="progress-bar neutral" style="width:{{ neutral_percent }}%"></div>
-    </div>
-  </div>
-
-  <div class="summary-card total">
-    📊 Total Working Days: {{ total_days }}
-    <div class="progress">
-      <div class="progress-bar total" style="width:100%"></div>
-    </div>
   </div>
 </div>
 
-
-  <!-- Records Table -->
-  <table>
-    <thead>
-      <tr>
-        <th>No</th><th>Date</th><th>Open</th><th>Low</th><th>High</th><th>Close</th>
-        <th>Points</th><th>Decision</th><th>FII Net</th><th>DII Net</th>
-        <th>Bias</th><th>Actions</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for rec in records %}
-      <tr class="{% if rec.has_warning %}warning-row{% endif %}"
-          data-date="{{ rec.date|date:'Y-m-d' }}"
-          data-record-id="{{ rec.id }}"
-          id="record-{{ rec.id }}">
-        <td>{{ forloop.counter0|add:records.start_index }}</td>
-        <td>{{ rec.date|date:"D, M d, Y" }}</td>
-        <td>{{ rec.open }}</td>
-        <td>{{ rec.low }}</td>
-        <td>{{ rec.high }}</td>
-        <td>{{ rec.close }}</td>  
-        <td class="{% if rec.points >= 0 %}points-positive{% else %}points-negative{% endif %}">
-          {% if rec.points >= 0 %}+{% endif %}{{ rec.points }}
-        </td>
-        <td class="{% if rec.final_decision == 'Bullish' %}bullish{% elif rec.final_decision == 'Bearish' %}bearish{% else %}neutral{% endif %}">
-          {% if rec.final_decision == 'Bullish' %}📈{% elif rec.final_decision == 'Bearish' %}📉{% else %}⚖️{% endif %} {{ rec.final_decision }}
-        </td>
-
-      <!-- FII Net -->
-<td>
-  <div class="net-wrapper">
-    <span class="net-value {% if rec.fii_net > 0 %}pos{% elif rec.fii_net < 0 %}neg{% else %}neu{% endif %}">
-      {% if rec.fii_net > 0 %}+{% endif %}{{ rec.fii_net }}
-    </span>
-    <div class="net-bar">
-      <div class="bar-fill {% if rec.fii_net > 0 %}pos{% elif rec.fii_net < 0 %}neg{% else %}neu{% endif %}"
-           style="width:{{ rec.fii_percent|default:0 }}%"></div>
-    </div>
-    <small class="net-label">FII Flow</small>
-  </div>
-</td>
-
-<!-- DII Net -->
-<td>
-  <div class="net-wrapper">
-    <span class="net-value {% if rec.dii_net > 0 %}pos{% elif rec.dii_net < 0 %}neg{% else %}neu{% endif %}">
-      {% if rec.dii_net > 0 %}+{% endif %}{{ rec.dii_net }}
-    </span>
-    <div class="net-bar">
-      <div class="bar-fill {% if rec.dii_net > 0 %}pos{% elif rec.dii_net < 0 %}neg{% else %}neu{% endif %}"
-           style="width:{{ rec.dii_percent|default:0 }}%"></div>
-    </div>
-    <small class="net-label">DII Flow</small>
-  </div>
-</td>
-<td>
-  <div class="bias-wrapper">
-    {% if rec.bias == "Strong Bullish" %}
-      <span class="badge strong-bull">🚀 Strong Bullish</span>
-    {% elif rec.bias == "Strong Bearish" %}
-      <span class="badge strong-bear">🔻 Strong Bearish</span>
-    {% elif rec.bias == "FII Bullish" %}
-      <span class="badge fii-bull">📈 FII Bullish</span>
-    {% elif rec.bias == "DII Bullish" %}
-      <span class="badge dii-bull">📈 DII Bullish</span>
-    {% else %}
-      <span class="badge mixed">⚖️ Neutral</span>
-    {% endif %}
-
-    <!-- Stacked Bar -->
-    <div class="bias-bar">
-      <div class="bias-fii" style="width:{{ rec.fii_percent }}%"></div>
-      <div class="bias-dii" style="width:{{ rec.dii_percent }}%"></div>
-    </div>
-
-    <!-- Tooltip -->
-    <div class="bias-tooltip">
-      FII: {{ rec.fii_percent }}% | DII: {{ rec.dii_percent }}%
+<!-- ═══════════ SIDEBAR ═══════════ -->
+<aside class="sidebar">
+  <div class="brand">
+    <div class="brand-ico"><i class="bi bi-cpu-fill"></i></div>
+    <div>
+      <div class="brand-nm">TradeAssist</div>
+      <div class="brand-tg">F&O INTELLIGENCE</div>
     </div>
   </div>
-</td>
 
-         <td>
-  <div class="d-flex flex-wrap gap-2">
+  <div class="nav-grp-lbl">Markets</div>
+  <a href="/" class="nav-link"><div class="nico"><i class="bi bi-grid-1x2-fill"></i></div>Dashboard</a>
+  <a href="/marketdata/" class="nav-link act">
+    <div class="nico"><i class="bi bi-clock-history"></i></div>Historical Data
+    <span style="font-size:9px;background:rgba(33,150,243,.15);color:var(--blue);border-radius:4px;padding:1px 5px;margin-left:auto;">{{ total_days }}</span>
+  </a>
+
+  <div class="nav-grp-lbl">Trading</div>
+  <a href="/marketdata/daily-setup/" class="nav-link">
+    <div class="nico"><i class="bi bi-terminal-fill"></i></div>Daily Setup
+    <span style="font-size:9px;background:rgba(0,135,90,.15);color:var(--green);border-radius:4px;padding:1px 5px;margin-left:auto;">LIVE</span>
+  </a>
+  <a href="/marketdata/alerts/" class="nav-link">
+    <div class="nico"><i class="bi bi-bell-fill"></i></div>Alerts
+  </a>
+  <a href="/option_chain/" class="nav-link">
+    <div class="nico"><i class="bi bi-layers-half"></i></div>Option Chain
+  </a>
+  <a href="/sniper/dashboard/" class="nav-link">
+    <div class="nico"><i class="bi bi-crosshair2"></i></div>Sniper Levels
+  </a>
+
+  <div class="nav-grp-lbl">Analysis</div>
+  <a href="/option-reversals/" class="nav-link">
+    <div class="nico"><i class="bi bi-arrow-repeat"></i></div>Reversals
+  </a>
+  <a href="/marketdata/patterns/" class="nav-link">
+    <div class="nico"><i class="bi bi-diagram-3-fill"></i></div>Pattern AI
+  </a>
+  <a href="/marketdata/safety/" class="nav-link">
+    <div class="nico"><i class="bi bi-shield-check"></i></div>Safety Score
+  </a>
+
+  <!-- Expiry info panel -->
+  <div class="expiry-strip" id="expirySidebar">
+    <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;">Next Expiry</div>
+    <div class="exp-row"><span class="exp-idx">NIFTY</span><span class="exp-date" id="sb-exp-nifty">—</span><span class="exp-dte normal" id="sb-dte-nifty">—d</span></div>
+    <div class="exp-row"><span class="exp-idx">BANKNIFTY</span><span class="exp-date" id="sb-exp-bnifty">—</span><span class="exp-dte normal" id="sb-dte-bnifty">—d</span></div>
+    <div class="exp-row"><span class="exp-idx">SENSEX</span><span class="exp-date" id="sb-exp-sensex">—</span><span class="exp-dte normal" id="sb-dte-sensex">—d</span></div>
+  </div>
+</aside>
+
+<!-- ═══════════ MAIN ═══════════ -->
+<div class="wrap">
+<div class="inner">
+
+  {% if messages %}
+  <div class="toasts">
+    {% for m in messages %}
+    <div class="toast {% if 'success' in m.tags %}ok{% elif 'warning' in m.tags %}wrn{% else %}err{% endif %}">
+      <i class="bi {% if 'success' in m.tags %}bi-check-circle-fill{% elif 'warning' in m.tags %}bi-exclamation-triangle-fill{% else %}bi-x-circle-fill{% endif %}" style="margin-right:6px;"></i>{{ m }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- ── PAGE HEADER ── -->
+  <div class="pg-head afu">
+    <div>
+      <div class="pg-eyebrow"><div class="dot"></div>Historical Market Data · NSE India</div>
+      <h1 class="pg-h1">{{ index }} Session History</h1>
+      <div class="pg-sub">
+        <span class="ok"><i class="bi bi-database-fill-check" style="font-size:9px;margin-right:3px;"></i>{{ total_days }} Sessions</span>
+        {% if last %}<span class="sep">|</span><span>Last: {{ last.date|date:"d M Y" }}</span>{% endif %}
+        {% if filter_option != 'all' or trend_filter != 'all' %}
+        <span class="sep">|</span>
+        <span style="color:var(--gold);">
+          <i class="bi bi-funnel-fill" style="font-size:9px;margin-right:3px;"></i>
+          Filter active:
+          {% if filter_option != 'all' %}{{ filter_option|capfirst }}{% endif %}
+          {% if trend_filter != 'all' %}· {{ trend_filter|capfirst }}{% endif %}
+        </span>
+        {% endif %}
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <!-- Index switcher -->
+      <div class="idx-sw">
+        <a href="{% url 'nifty_list' %}" class="idx-btn {% if index == 'NIFTY' %}act{% endif %}">NIFTY</a>
+        <a href="{% url 'sensex_list' %}" class="idx-btn {% if index == 'SENSEX' %}act{% endif %}">SENSEX</a>
+        <a href="{% url 'banknifty_list' %}" class="idx-btn {% if index == 'BANKNIFTY' %}act{% endif %}">BANK NIFTY</a>
+      </div>
+
+      <!-- Filter toggle -->
+      <button class="btn btn-gh" id="filterToggleBtn" onclick="toggleFilters()" title="Show/Hide Filters" style="gap:7px;">
+        <i class="bi bi-funnel" id="filterIcon"></i>
+        <span id="filterBtnLabel">Filters</span>
+        {% if filter_option != 'all' or trend_filter != 'all' %}
+        <span style="width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 6px var(--gold);"></span>
+        {% endif %}
+      </button>
+
+      <!-- Reset all filters -->
+      <a href="{% url 'record_list' %}" class="btn-reset" title="Reset all filters">
+        <i class="bi bi-x-circle"></i> Reset
+      </a>
+
+      <!-- Theme toggle -->
+      <button class="theme-btn" id="themeBtn" onclick="toggleTheme()" title="Toggle Light/Dark Mode">
+        <i class="bi bi-sun-fill" id="themeIcon"></i>
+      </button>
+
+      <!-- Sync current index -->
+      <form method="POST" style="display:contents;" id="syncForm" onsubmit="return false;">
+        {% csrf_token %}
+        <button type="button" name="update_data" class="btn btn-pr" id="syncBtn" onclick="showSyncing(this)" title="Sync {{ index }} only">
+          <i class="bi bi-arrow-clockwise" id="syncIcon"></i> Sync
+        </button>
+      </form>
+
+      <!-- Sync All indices -->
+      <form method="POST" action="{% url 'sync_all' %}" style="display:contents;" id="syncAllForm" onsubmit="return false;">
+        {% csrf_token %}
+        <button type="button" class="btn btn-gh" onclick="showSyncing(this)" title="Sync NIFTY + BANKNIFTY + SENSEX at once">
+          <i class="bi bi-arrow-repeat"></i> Sync All
+        </button>
+      </form>
+
+      <!-- Export -->
+      <button class="btn btn-gh" onclick="exportCSV()">
+        <i class="bi bi-download"></i> Export
+      </button>
+    </div>
+  </div>
+
+  <!-- ── STAT CARDS ── -->
+  <div class="stat-row afu d1">
+
+    <div class="stat-card g">
+      <div class="sc-lbl">
+        Bullish Sessions
+        <span style="font-size:9px;padding:2px 8px;border-radius:20px;background:var(--green-d);color:var(--green);border:1px solid rgba(0,230,118,.2);font-weight:700;letter-spacing:.5px;">STRONG</span>
+      </div>
+      <div class="sc-val g cnt" data-t="{{ bullish_days }}">0</div>
+      <div class="sc-sub">Ratio: <b>{{ bullish_percent }}%</b> of {{ total_days }} sessions</div>
+      <div class="sc-prog"><div class="sc-bar" style="background:var(--green);width:0%;" data-w="{{ bullish_percent }}"></div></div>
+      <svg class="sc-spark" viewBox="0 0 120 38">
+        <defs><linearGradient id="sg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#00e676" stop-opacity=".25"/><stop offset="100%" stop-color="#00e676" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 34 Q20 26, 40 28 T80 9 T120 4 L120 38 L0 38 Z" fill="url(#sg)"/>
+        <path d="M0 34 Q20 26, 40 28 T80 9 T120 4" stroke="var(--green)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="stat-card r">
+      <div class="sc-lbl">
+        Bearish Sessions
+        <span style="font-size:9px;padding:2px 8px;border-radius:20px;background:var(--red-d);color:var(--red);border:1px solid rgba(255,23,68,.2);font-weight:700;letter-spacing:.5px;">VOLATILE</span>
+      </div>
+      <div class="sc-val r cnt" data-t="{{ bearish_days }}">0</div>
+      <div class="sc-sub">Ratio: <b>{{ bearish_percent }}%</b> of {{ total_days }} sessions</div>
+      <div class="sc-prog"><div class="sc-bar" style="background:var(--red);width:0%;" data-w="{{ bearish_percent }}"></div></div>
+      <svg class="sc-spark" viewBox="0 0 120 38">
+        <defs><linearGradient id="sr" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ff1744" stop-opacity=".25"/><stop offset="100%" stop-color="#ff1744" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 4 Q20 12, 40 8 T80 26 T120 34 L120 38 L0 38 Z" fill="url(#sr)"/>
+        <path d="M0 4 Q20 12, 40 8 T80 26 T120 34" stroke="var(--red)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="stat-card y">
+      <div class="sc-lbl">
+        Neutral Sessions
+        <span style="font-size:9px;padding:2px 8px;border-radius:20px;background:var(--gold-d);color:var(--gold);border:1px solid rgba(255,171,0,.2);font-weight:700;letter-spacing:.5px;">RANGE</span>
+      </div>
+      <div class="sc-val y cnt" data-t="{{ neutral_days }}">0</div>
+      <div class="sc-sub">Ratio: <b>{{ neutral_percent }}%</b> of {{ total_days }} sessions</div>
+      <div class="sc-prog"><div class="sc-bar" style="background:var(--gold);width:0%;" data-w="{{ neutral_percent }}"></div></div>
+      <svg class="sc-spark" viewBox="0 0 120 38">
+        <defs><linearGradient id="sy" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#ffab00" stop-opacity=".18"/><stop offset="100%" stop-color="#ffab00" stop-opacity="0"/></linearGradient></defs>
+        <path d="M0 20 Q30 24, 60 18 T120 21 L120 38 L0 38 Z" fill="url(#sy)"/>
+        <path d="M0 20 Q30 24, 60 18 T120 21" stroke="var(--gold)" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+      </svg>
+    </div>
+
+    <div class="stat-card bl">
+      <div class="sc-lbl">
+        Total Sessions
+        <span style="font-size:9px;padding:2px 8px;border-radius:20px;background:var(--blue-d);color:var(--blue);border:1px solid rgba(30,144,255,.2);font-weight:700;letter-spacing:.5px;">FULL SYNC</span>
+      </div>
+      <div class="sc-val bl cnt" data-t="{{ total_days }}">0</div>
+      <div class="sc-sub">
+        {% if last %}Latest: <b>{{ last.date|date:"d M Y" }}</b>{% else %}No sessions yet{% endif %}
+      </div>
+      <div class="sc-prog"><div class="sc-bar" style="background:var(--blue);width:0%;" data-w="100"></div></div>
+      <div style="display:flex;align-items:flex-end;gap:3px;height:38px;padding-top:4px;">
+        {% for h in "12345678901234" %}
+        <div style="flex:1;background:rgba(30,144,255,{% cycle '0.2' '0.35' '0.5' '0.7' '0.4' '0.9' '0.3' '0.6' '0.45' '0.8' '0.25' '0.65' '0.55' '1' %});height:{% cycle '30' '50' '70' '90' '55' '100' '40' '75' '60' '85' '35' '70' '50' '95' %}%;border-radius:2px 2px 0 0;"></div>
+        {% endfor %}
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ── COLLAPSIBLE FILTER PANEL ── -->
+  <!-- Auto-open if any filter is active -->
+  <div class="filter-section {% if filter_option != 'all' or trend_filter != 'all' %}open{% endif %}" id="filterPanel">
 
     <!-- Summary -->
-    <button class="btn rounded-circle"
-            data-bs-toggle="tooltip" data-bs-placement="top" title="Daily Summary"
-            onclick="openSummaryModal('{{ rec.date|date:"Y-m-d" }}')">
-    📖</button>
+    <div class="filter-summary">
+      <span style="font-size:10px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1px;margin-right:4px;"><i class="bi bi-bar-chart-fill" style="color:var(--blue);"></i> Summary:</span>
+      <span class="fs-item"><span class="fs-dot" style="background:var(--green);"></span><span style="color:var(--t3);">Bullish</span><span style="font-family:var(--mono);font-weight:700;color:var(--green);">{{ bullish_days }}</span></span>
+      <span class="fs-item"><span class="fs-dot" style="background:var(--red);"></span><span style="color:var(--t3);">Bearish</span><span style="font-family:var(--mono);font-weight:700;color:var(--red);">{{ bearish_days }}</span></span>
+      <span class="fs-item"><span class="fs-dot" style="background:var(--gold);"></span><span style="color:var(--t3);">Neutral</span><span style="font-family:var(--mono);font-weight:700;color:var(--gold);">{{ neutral_days }}</span></span>
+      <span style="margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--t3);">
+        Showing <b id="visCount" style="color:var(--blue);">—</b> of <b style="color:var(--t2);">{{ records|length }}</b> rows on this page
+      </span>
+    </div>
 
-    <!-- Expand -->
-    <button class="btn rounded-circle"
-            data-bs-toggle="tooltip" data-bs-placement="top" title="Expand FII/DII"
-            onclick="event.stopPropagation();toggleExpand('details-{{ rec.id }}')">
-    🔍</button>
+    <!-- Period filter -->
+    <div class="filter-row">
+      <span class="fr-label"><i class="bi bi-calendar3" style="margin-right:4px;"></i>Period</span>
+      <a href="?filter=all{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'all' %}on-bl{% endif %}">
+        <i class="bi bi-infinity" style="font-size:10px;"></i> All Time
+      </a>
+      <a href="?filter=today{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'today' %}on-p{% endif %}">Today</a>
+      <a href="?filter=yesterday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'yesterday' %}on-p{% endif %}">Yesterday</a>
+      <a href="?filter=week{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'week' %}on-p{% endif %}">This Week</a>
+      <a href="?filter=month{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'month' %}on-p{% endif %}">This Month</a>
+      <a href="?filter=3months{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == '3months' %}on-p{% endif %}">3 Months</a>
+    </div>
 
-    <button class="btn rounded-circle btn-toggle"
-            data-bs-toggle="tooltip" title="Hourly"
-            onclick="toggleAccordion('hourly-{{ rec.id }}', this, '{{ rec.id }}', 'hourly')">⏰</button>
-    <button class="btn rounded-circle btn-toggle"
-            data-bs-toggle="tooltip" title="30 Min"
-            onclick="toggleAccordion('m30-{{ rec.id }}', this, '{{ rec.id }}', 'm30')">⏱️</button>
-    <button class="btn rounded-circle btn-toggle"
-            data-bs-toggle="tooltip" title="5 Min"
-            onclick="toggleAccordion('m5-{{ rec.id }}', this, '{{ rec.id }}', 'm5')">⏳</button>
-    <button class="btn rounded-circle btn-toggle"
-            data-bs-toggle="tooltip" title="2 Min"
-            onclick="toggleAccordion('m2-{{ rec.id }}', this, '{{ rec.id }}', 'm2')">⌛</button>
+    <!-- Sentiment filter -->
+    <div class="filter-row">
+      <span class="fr-label"><i class="bi bi-activity" style="margin-right:4px;"></i>Sentiment</span>
+      <a href="?filter={{ filter_option }}" class="chip {% if trend_filter == 'all' %}on-bl{% endif %}">All</a>
+      <a href="?filter={{ filter_option }}&sentiment=bullish" class="chip {% if trend_filter == 'bullish' %}on-g{% endif %}">
+        <i class="bi bi-caret-up-fill" style="font-size:9px;"></i> Bullish
+      </a>
+      <a href="?filter={{ filter_option }}&sentiment=bearish" class="chip {% if trend_filter == 'bearish' %}on-r{% endif %}">
+        <i class="bi bi-caret-down-fill" style="font-size:9px;"></i> Bearish
+      </a>
+      <a href="?filter={{ filter_option }}&sentiment=neutral" class="chip {% if trend_filter == 'neutral' %}on-y{% endif %}">
+        <i class="bi bi-dash" style="font-size:10px;"></i> Neutral
+      </a>
+      <div class="fr-divider"></div>
+      <!-- Quick search -->
+      <div class="search-bar" style="height:30px;padding:4px 11px;">
+        <i class="bi bi-search" style="font-size:11px;color:var(--t3);"></i>
+        <input type="text" id="qsrch" placeholder="Quick search by date or keyword...">
+      </div>
+    </div>
+
+    <!-- Weekday filter -->
+    <div class="filter-row">
+      <span class="fr-label"><i class="bi bi-calendar-week" style="margin-right:4px;"></i>Weekday</span>
+      <a href="?filter=all{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'all' and trend_filter == 'all' %}on-bl{% endif %}">Any</a>
+      <a href="?filter=monday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}"    class="chip {% if filter_option == 'monday' %}on-p{% endif %}">Monday</a>
+      <a href="?filter=tuesday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}"   class="chip {% if filter_option == 'tuesday' %}on-p{% endif %}">Tuesday</a>
+      <a href="?filter=wednesday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == 'wednesday' %}on-p{% endif %}">Wednesday</a>
+      <a href="?filter=thursday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}"  class="chip {% if filter_option == 'thursday' %}on-p{% endif %}">Thursday</a>
+      <a href="?filter=friday{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}"    class="chip {% if filter_option == 'friday' %}on-p{% endif %}">Friday</a>
+      <div class="fr-divider"></div>
+      <!-- Reset all button inside filter panel -->
+      <a href="{% url 'record_list' %}" class="btn-reset">
+        <i class="bi bi-x-circle-fill"></i> Reset All Filters
+      </a>
+    </div>
 
   </div>
-</td>
 
-      </tr>
- <!-- FII/DII Expand -->
-      <tr id="details-{{ rec.id }}" class="expand-row">
-        <td colspan="12">
-          <table>
-            <thead>
-              <tr>
-                <th>FII Buy</th><th>FII Sell</th><th>FII Net</th>
-                <th>DII Buy</th><th>DII Sell</th><th>DII Net</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>{{ rec.fii_buy }}</td>
-                <td>{{ rec.fii_sell }}</td>
-                <td>{{ rec.fii_net }}</td>
-                <td>{{ rec.dii_buy }}</td>
-                <td>{{ rec.dii_sell }}</td>
-                <td>{{ rec.dii_net }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </td>
-      </tr>
-    <!-- Hourly Accordion -->
-<tr id="hourly-{{ rec.id }}" class="accordion-content hourly" style="display:none;">
-  <td colspan="12">
-    <div class="accordion-wrapper">
-      <div class="accordion-body">
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Open</th>
-              <th>High</th>
-              <th>Low</th>
-              <th>Close</th>
-              <th>Points</th>
-              <th>Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td colspan="7">⏳ Loading...</td></tr>
-          </tbody>
-        </table>
+  <!-- ── HISTORY TABLE ── -->
+  <div class="hist-panel afu d3">
+    <div class="hist-head">
+      <div class="hist-title">
+        <i class="bi bi-table" style="color:var(--blue);font-size:14px;"></i>
+        Session Records
+        <span class="row-badge" id="rowBadge">{{ records|length }} rows</span>
+        {% if filter_option != 'all' or trend_filter != 'all' %}
+        <span style="font-size:10px;color:var(--gold);font-weight:600;"><i class="bi bi-funnel-fill" style="font-size:9px;margin-right:3px;"></i>Filtered</span>
+        {% endif %}
       </div>
-    </div>
-  </td>
-</tr>
-
-<!-- M30 Accordion -->
-<tr id="m30-{{ rec.id }}" class="accordion-content m30" style="display:none;">
-  <td colspan="12">
-    <div class="accordion-wrapper">
-      <div class="accordion-body">
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Open</th>
-              <th>High</th>
-              <th>Low</th>
-              <th>Close</th>
-              <th>Points</th>
-              <th>Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td colspan="7">⏳ Loading...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </td>
-</tr>
-
-<!-- M5 Accordion -->
-<tr id="m5-{{ rec.id }}" class="accordion-content m5" style="display:none;">
-  <td colspan="12">
-    <div class="accordion-wrapper">
-      <div class="accordion-body">
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Open</th>
-              <th>High</th>
-              <th>Low</th>
-              <th>Close</th>
-              <th>Points</th>
-              <th>Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td colspan="7">⏳ Loading...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </td>
-</tr>
-
-<!-- M2 Accordion -->
-<tr id="m2-{{ rec.id }}" class="accordion-content m2" style="display:none;">
-  <td colspan="12">
-    <div class="accordion-wrapper">
-      <div class="accordion-body">
-        <table class="table table-sm">
-          <thead>
-            <tr>
-              <th>Time</th>
-              <th>Open</th>
-              <th>High</th>
-              <th>Low</th>
-              <th>Close</th>
-              <th>Points</th>
-              <th>Decision</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td colspan="7">⏳ Loading...</td></tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </td>
-</tr>
-
-
-      {% endfor %}
-      <!-- 🔄 Loading Overlay -->
-<div id="loadingOverlay">
-  <div class="spinner"></div>
-  <div class="loading-text">Updating Market Data...</div>
-</div>
-    </tbody>
-  </table>
-
-  <!-- Pagination -->
-  <div class="pagination">
-    {% if records.has_previous %}
-      <a href="?page={{ records.previous_page_number }}{% if filter_option %}&filter={{ filter_option }}{% endif %}">« Prev</a>
-    {% endif %}
-    {% for num in records.paginator.page_range %}
-      {% if records.number == num %}
-        <span class="current">{{ num }}</span>
-      {% elif num > records.number|add:-3 and num < records.number|add:3 %}
-        <a href="?page={{ num }}{% if filter_option %}&filter={{ filter_option }}{% endif %}">{{ num }}</a>
-      {% endif %}
-    {% endfor %}
-    {% if records.has_next %}
-      <a href="?page={{ records.next_page_number }}{% if filter_option %}&filter={{ filter_option }}{% endif %}">Next »</a>
-    {% endif %}
-  </div>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<!-- Modal -->
-<div class="modal fade" id="summaryModal" tabindex="-1" aria-hidden="true">
-  <div class="modal-dialog modal-xl modal-dialog-centered">
-    <div class="modal-content">
-
-      <!-- Modal Header -->
-      <div class="modal-header text-white">
-        <h5 class="modal-title fw-bold">📖 Daily Market Summary</h5>
-        <div class="ms-auto d-flex gap-2 align-items-center">
-          <select id="langSelect" class="form-select form-select-sm" style="background:#1A1C27;border:1px solid #2A2D3A;color:#E5E7EB;" onchange="loadSummary()">
-            <option value="en">English</option>
-            <option value="hi">हिंदी</option>
-            <option value="te">తెలుగు</option>
-            <option value="ta">தமிழ்</option>
-            <option value="kn">ಕನ್ನಡ</option>
-          </select>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <div class="search-bar">
+          <i class="bi bi-search" style="color:var(--t3);"></i>
+          <input type="text" id="srch" placeholder="Search date, sentiment, PCR...">
         </div>
+        <button class="btn btn-gh" style="height:36px;padding:0 14px;font-size:12px;" onclick="exportCSV()">
+          <i class="bi bi-file-earmark-arrow-down" style="margin-right:4px;"></i>CSV
+        </button>
+        <a href="{% url 'record_list' %}" class="btn-reset" style="height:36px;border-radius:8px;">
+          <i class="bi bi-x-circle"></i> Clear
+        </a>
       </div>
+    </div>
 
-      <!-- Modal Body -->
-      <div class="modal-body" style="max-height:75vh;overflow-y:auto;">
-        <div id="summaryContent" class="text-muted">⏳ Generating summary...</div>
+    <div style="overflow-x:auto;">
+      <table class="htbl" id="histTbl">
+        <thead>
+          <tr>
+            <th onclick="srt(0)">Date <i class="bi bi-arrow-down-up si"></i></th>
+            <th onclick="srt(4)">Close <i class="bi bi-arrow-down-up si"></i></th>
+            <th>OHLC Range</th>
+            <th onclick="srt(6)">Δ Points <i class="bi bi-arrow-down-up si"></i></th>
+            <th>% Chg</th>
+            <th>Day Range%</th>
+            <th>Volume</th>
+            <th>VIX</th>
+            <th onclick="srt(7)">PCR <i class="bi bi-arrow-down-up si"></i></th>
+            <th>Sentiment</th>
+            <th>FII / DII</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tbody">
+          {% for rec in records %}
+          <tr class="drow" data-s="{{ rec.final_decision|lower }}" id="row-{{ rec.id }}">
+            <td class="c-date">
+              {{ rec.date|date:"d M Y" }}
+              <small>{{ rec.date|date:"l" }}</small>
+              {% if rec.is_expiry_week %}<span class="exp-badge">EXP</span>{% endif %}
+            </td>
+            <td class="c-cls" style="font-weight:600;">{{ rec.close }}</td>
+            <td>
+              <div class="rng" data-o="{{ rec.open }}" data-h="{{ rec.high }}" data-l="{{ rec.low }}" data-c="{{ rec.close }}"
+                   title="O:{{ rec.open }} | H:{{ rec.high }} | L:{{ rec.low }} | C:{{ rec.close }}">
+                <div class="rng-bg"></div>
+              </div>
+            </td>
+            <td class="c-dlt {% if rec.points >= 0 %}up{% else %}dn{% endif %}">
+              {% if rec.points >= 0 %}▲ +{% else %}▼ {% endif %}{{ rec.points }}
+            </td>
+            <td class="{% if rec.pct_change and rec.pct_change >= 0 %}up{% elif rec.pct_change %}dn{% endif %}" style="font-size:12px;">
+              {% if rec.pct_change %}{% if rec.pct_change >= 0 %}+{% endif %}{{ rec.pct_change }}%
+              {% else %}<span style="color:var(--t3);">—</span>{% endif %}
+            </td>
+            <td style="font-size:12px;color:var(--t2);">
+              {% if rec.day_range_pct %}{{ rec.day_range_pct }}%{% else %}<span style="color:var(--t3);">—</span>{% endif %}
+            </td>
+            <td style="font-size:12px;color:var(--t2);">
+              {% if rec.volume %}{{ rec.volume|intcomma }}{% else %}<span style="color:var(--t3);">—</span>{% endif %}
+            </td>
+            <td style="font-size:12px;font-weight:600;{% if rec.vix %}{% if rec.vix <= 14 %}color:var(--green){% elif rec.vix <= 20 %}color:var(--gold){% else %}color:var(--red){% endif %}{% endif %}">
+              {% if rec.vix %}{{ rec.vix }}{% else %}<span style="color:var(--t3);">—</span>{% endif %}
+            </td>
+            <td class="c-pcr" style="{% if rec.pcr > 1.2 %}color:var(--red){% elif rec.pcr < 0.8 and rec.pcr > 0 %}color:var(--green){% else %}color:var(--gold){% endif %};">
+              {% if rec.pcr %}{{ rec.pcr }}{% else %}<span style="color:var(--t3);">—</span>{% endif %}
+            </td>
+            <td>
+              {% if rec.final_decision == 'Bullish' %}<span class="spill bull">▲ Bullish</span>
+              {% elif rec.final_decision == 'Bearish' %}<span class="spill bear">▼ Bearish</span>
+              {% else %}<span class="spill neut">— Neutral</span>{% endif %}
+            </td>
+            <td>
+              <div class="fdi-wrap">
+                <div class="fdi-row">
+                  <span class="fdi-lbl">FII</span>
+                  <div class="fdi-trk"><div class="fdi-fill" style="width:{{ rec.fii_percent }}%;background:{% if rec.fii_net > 0 %}var(--green){% else %}var(--red){% endif %};"></div></div>
+                  <span class="fdi-val" style="color:{% if rec.fii_net > 0 %}var(--green){% else %}var(--red){% endif %};">{{ rec.fii_net|floatformat:0 }}</span>
+                </div>
+                <div class="fdi-row">
+                  <span class="fdi-lbl">DII</span>
+                  <div class="fdi-trk"><div class="fdi-fill" style="width:{{ rec.dii_percent }}%;background:{% if rec.dii_net > 0 %}var(--blue){% else %}var(--red){% endif %};"></div></div>
+                  <span class="fdi-val" style="color:{% if rec.dii_net > 0 %}var(--blue){% else %}var(--red){% endif %};">{{ rec.dii_net|floatformat:0 }}</span>
+                </div>
+              </div>
+            </td>
+            <td>
+              <div class="act-grp">
+                <button class="act-btn act-sum" title="Summary" onclick="openSummary('{{ rec.date|date:'Y-m-d' }}','{{ index }}')">
+                  <i class="bi bi-file-text"></i><span>Summary</span>
+                </button>
+                <button class="act-btn act-trade" title="Trade Plan" onclick="toggleAccordion({{ rec.id }},'trade',this)">
+                  <i class="bi bi-graph-up-arrow"></i><span>Trade</span>
+                </button>
+                <button class="act-btn act-1h" title="Hourly" onclick="toggleAccordion({{ rec.id }},'hourly',this)">
+                  <i class="bi bi-clock"></i><span>1H</span>
+                </button>
+                <button class="act-btn act-30m" title="30-min" onclick="toggleAccordion({{ rec.id }},'m30',this)">
+                  <i class="bi bi-clock-history"></i><span>30M</span>
+                </button>
+                <button class="act-btn act-5m" title="5-min" onclick="toggleAccordion({{ rec.id }},'m5',this)">
+                  <i class="bi bi-lightning"></i><span>5M</span>
+                </button>
+              </div>
+            </td>
+          </tr>
+          <!-- Trade Plan inline row -->
+          <tr class="acc-row" id="acc-{{ rec.id }}-trade" style="display:none;">
+            <td colspan="11" class="acc-cell">
+              <div class="acc-body tp-body">
+                {% if rec.day_trade_plans %}
+                <div class="tp-wrap">
+                  <table class="tp-tbl">
+                    <thead><tr>
+                      <th>Time</th><th>Direction</th><th>Entry</th><th>SL</th><th>Target</th>
+                      <th>Confidence</th><th>Status</th><th>Expiry</th><th>Options</th>
+                    </tr></thead>
+                    <tbody>
+                    {% for tp in rec.day_trade_plans %}
+                    <tr class="tp-row {% if tp.direction == 'Long' %}tp-long{% else %}tp-short{% endif %}">
+                      <td>{{ tp.created_at|date:"H:i" }}</td>
+                      <td>
+                        {% if tp.direction == 'Long' %}
+                          <span class="tp-dir bull">▲ Long</span>
+                        {% else %}
+                          <span class="tp-dir bear">▼ Short</span>
+                        {% endif %}
+                      </td>
+                      <td class="tp-num">{{ tp.entry_price }}</td>
+                      <td class="tp-num dn">{{ tp.stop_loss }}</td>
+                      <td class="tp-num up">{{ tp.target }}</td>
+                      <td>
+                        <span class="tp-conf {% if tp.confidence >= 70 %}up{% elif tp.confidence >= 40 %}gold{% else %}dn{% endif %}">
+                          {{ tp.confidence|floatformat:0 }}%
+                        </span>
+                      </td>
+                      <td>
+                        {% if tp.status == "Hit Target" %}<span class="tp-badge tp-win">🎯 Hit</span>
+                        {% elif tp.status == "Stop Loss" %}<span class="tp-badge tp-loss">❌ SL</span>
+                        {% else %}<span class="tp-badge tp-pend">⏳ Open</span>{% endif %}
+                      </td>
+                      <td style="font-size:11px;color:var(--t2);">{{ tp.expiry }}</td>
+                      <td>
+                        <button class="act-btn act-1h" style="font-size:10px;padding:2px 6px;"
+                          onclick="toggleOpts(this,'opts-{{ tp.id }}')">
+                          <i class="bi bi-list-ul"></i> {{ tp.options.count }} opts
+                        </button>
+                      </td>
+                    </tr>
+                    <!-- Option trades sub-row -->
+                    <tr id="opts-{{ tp.id }}" style="display:none;">
+                      <td colspan="9" style="padding:0;">
+                        <div class="tp-opts">
+                          <table class="tp-tbl">
+                            <thead><tr>
+                              <th>Strike</th><th>Type</th><th>LTP</th><th>SL</th><th>Target</th><th>Status</th>
+                            </tr></thead>
+                            <tbody>
+                              {% for opt in tp.options.all %}
+                              <tr>
+                                <td class="tp-num">{{ opt.strike }}</td>
+                                <td><span class="tp-badge {% if opt.type == 'CALL' %}tp-call{% else %}tp-put{% endif %}">{{ opt.type }}</span></td>
+                                <td class="tp-num">{{ opt.ltp }}</td>
+                                <td class="tp-num dn">{{ opt.stop_loss }}</td>
+                                <td class="tp-num up">{{ opt.target }}</td>
+                                <td>
+                                  {% if opt.status == "Hit Target" %}<span class="tp-badge tp-win">🎯 Hit</span>
+                                  {% elif opt.status == "Stop Loss" %}<span class="tp-badge tp-loss">❌ SL</span>
+                                  {% else %}<span class="tp-badge tp-pend">⏳ Open</span>{% endif %}
+                                </td>
+                              </tr>
+                              {% empty %}
+                              <tr><td colspan="6" style="text-align:center;color:var(--t3);font-size:11px;padding:10px;">No option trades</td></tr>
+                              {% endfor %}
+                            </tbody>
+                          </table>
+                        </div>
+                      </td>
+                    </tr>
+                    {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+                {% else %}
+                <div class="acc-loading" style="color:var(--t3);">
+                  <i class="bi bi-info-circle" style="margin-right:6px;"></i>
+                  No trade plan recorded for {{ rec.date|date:"d M Y" }}.
+                  <a href="/marketdata/alerts/" style="color:var(--blue);margin-left:8px;">
+                    Open Trade Dashboard →
+                  </a>
+                </div>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          <!-- Intraday accordion row -->
+          <tr class="acc-row" id="acc-{{ rec.id }}" style="display:none;">
+            <td colspan="11" class="acc-cell">
+              <div class="acc-body" id="acc-body-{{ rec.id }}">
+                <div class="acc-loading"><i class="bi bi-arrow-clockwise spinning"></i> Loading…</div>
+              </div>
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="11">
+            <div class="empty">
+              <i class="bi bi-database-x"></i>
+              <p style="margin-bottom:16px;">No sessions found. Try adjusting your filters.</p>
+              <div style="display:flex;gap:10px;justify-content:center;">
+                <a href="{% url 'record_list' %}" class="btn btn-pr"><i class="bi bi-x-circle" style="margin-right:6px;"></i>Reset Filters</a>
+                <form method="POST" style="display:contents;">{% csrf_token %}
+                  <button type="submit" name="update_data" class="btn btn-gh"><i class="bi bi-arrow-clockwise" style="margin-right:6px;"></i>Sync Data</button>
+                </form>
+              </div>
+            </div>
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Pagination -->
+    {% if records.has_other_pages %}
+    <div class="pgbar">
+      <div class="pginfo">
+        Page <b>{{ records.number }}</b> / {{ records.paginator.num_pages }}
+        &nbsp;·&nbsp; {{ records.paginator.count }} total
+        &nbsp;·&nbsp; Rows {{ records.start_index }}–{{ records.end_index }}
       </div>
+      <div class="pglinks">
+        {% if records.has_previous %}
+          <a href="?page=1&filter={{ filter_option }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="pga" title="First">«</a>
+          <a href="?page={{ records.previous_page_number }}&filter={{ filter_option }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="pga">‹</a>
+        {% else %}
+          <span class="pga dis">«</span><span class="pga dis">‹</span>
+        {% endif %}
+
+        {% for num in records.paginator.page_range %}
+          {% if records.number == num %}<span class="pga cur">{{ num }}</span>
+          {% elif num > records.number|add:'-3' and num < records.number|add:'3' %}
+            <a href="?page={{ num }}&filter={{ filter_option }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="pga">{{ num }}</a>
+          {% endif %}
+        {% endfor %}
+
+        {% if records.has_next %}
+          <a href="?page={{ records.next_page_number }}&filter={{ filter_option }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="pga">›</a>
+          <a href="?page={{ records.paginator.num_pages }}&filter={{ filter_option }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="pga" title="Last">»</a>
+        {% else %}
+          <span class="pga dis">›</span><span class="pga dis">»</span>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+</div><!-- .inner -->
+</div><!-- .wrap -->
+
+<!-- ── Sync Loading Overlay ── -->
+<div id="syncOverlay" style="display:none;">
+  <div class="sov-backdrop"></div>
+  <div class="sov-card">
+    <div class="sov-ring">
+      <svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="26" class="sov-track"/><circle cx="30" cy="30" r="26" class="sov-arc"/></svg>
+      <i class="bi bi-arrow-repeat sov-icon"></i>
+    </div>
+    <div class="sov-title">Syncing <span id="sovIndex">Data</span></div>
+    <div class="sov-sub" id="sovSub">Connecting to data sources…</div>
+    <div class="sov-steps" id="sovSteps">
+      <div class="sov-step" id="ss1"><span class="sov-dot"></span>Fetching OHLC from yfinance</div>
+      <div class="sov-step" id="ss2"><span class="sov-dot"></span>Downloading India VIX</div>
+      <div class="sov-step" id="ss3"><span class="sov-dot"></span>Scraping FII / DII data</div>
+      <div class="sov-step" id="ss4"><span class="sov-dot"></span>Requesting PCR from NSE</div>
+      <div class="sov-step" id="ss5"><span class="sov-dot"></span>Writing to database</div>
+    </div>
+    <div class="sov-eta" id="sovEta">Estimated: ~5–10 s</div>
+    <div class="sov-bar-wrap"><div class="sov-bar" id="sovBar"></div></div>
+  </div>
+</div>
+
+<!-- Floating Sync -->
+<div class="float-dock">
+  <form method="POST" action="{% url 'sync_all' %}" style="display:contents;" onsubmit="return false;">
+    {% csrf_token %}
+    <button type="button" class="dock-btn sync" onclick="showSyncing(this)" title="Sync all 3 indices">
+      <i class="bi bi-arrow-repeat" style="color:var(--green);"></i> SYNC ALL
+    </button>
+  </form>
+</div>
+
+<!-- ── Summary Side Panel ── -->
+<div id="sumModal">
+  <div class="sum-backdrop" onclick="closeSummary()"></div>
+  <div class="sum-panel">
+    <div class="sum-head">
+      <h3><i class="bi bi-file-text" style="color:#64dcdc;margin-right:8px;"></i><span id="sumTitle">Summary</span></h3>
+      <button class="sum-close" onclick="closeSummary()"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="sum-body" id="sumBody">
+      <div class="sum-spinner"><i class="bi bi-arrow-clockwise spinning" style="font-size:24px;"></i></div>
     </div>
   </div>
 </div>
 
-
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script>
-let selectedDate = null;
+/* ── IST Clock ── */
+!function(){ const el=document.getElementById('clock'); const f=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}); const t=()=>{if(el)el.textContent=f.format(new Date())+' IST';}; t(); setInterval(t,1000); }();
 
-function openSummaryModal(date) {
-  selectedDate = date;
-  loadSummary();
-  new bootstrap.Modal(document.getElementById('summaryModal')).show();
-}
-const currentIndex = "{{ index }}"; 
-function loadSummary() {
-  const lang = document.getElementById("langSelect").value;
-  document.getElementById("summaryContent").innerHTML = "⏳ Generating summary...";
-  fetch(`/marketdata/summary_api?date=${selectedDate}&lang=${lang}&index=${currentIndex}`)
-    .then(res => res.json())
-    .then(data => renderSummary(data))
-    .catch(err => {
-      console.error(err);
-      document.getElementById("summaryContent").innerHTML = "⚠ Failed to load summary";
-    });
+/* ── Theme toggle ── */
+(function initTheme(){
+  const saved = localStorage.getItem('ta_theme') || 'dark';
+  applyTheme(saved);
+})();
+
+function applyTheme(t){
+  document.documentElement.setAttribute('data-theme', t);
+  localStorage.setItem('ta_theme', t);
+  const icon = document.getElementById('themeIcon');
+  if(icon) icon.className = t === 'dark' ? 'bi bi-sun-fill' : 'bi bi-moon-fill';
 }
 
-function renderSummary(data) {
-  let html = "";
+function toggleTheme(){
+  const cur = document.documentElement.getAttribute('data-theme');
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+}
 
-  // Quick Summary
-  if (data.summary_lines?.length) {
-    const recapLine = data.summary_lines[1];
-    const openVal = parseFloat(recapLine.match(/opened (\d+\.?\d*)/)[1]);
-    const highVal = parseFloat(recapLine.match(/High (\d+\.?\d*)/)[1]);
-    const lowVal = parseFloat(recapLine.match(/Low (\d+\.?\d*)/)[1]);
-    const closeVal = parseFloat(recapLine.match(/Close (\d+\.?\d*)/)[1]);
-    const pctChange = (((closeVal - openVal) / openVal) * 100).toFixed(2);
+/* ── Expiry calculator ── */
+function getNextExpiry(weekday){
+  const today=new Date(); const todayDay=today.getDay();
+  let diff=(weekday-todayDay+7)%7; if(diff===0) diff=7;
+  const exp=new Date(today); exp.setDate(today.getDate()+diff);
+  return {date:exp, dte:diff};
+}
+function fmtExpiry(d){ const m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']; return d.getDate()+' '+m[d.getMonth()]; }
+function setExpiry(idDate,idDte,weekday){
+  const {date,dte}=getNextExpiry(weekday);
+  const de=document.getElementById(idDate); const dte_el=document.getElementById(idDte);
+  if(de) de.textContent=fmtExpiry(date);
+  if(dte_el){ dte_el.textContent=dte+'d'; dte_el.className='exp-dte '+(dte<=1?'close':dte<=3?'soon':'normal'); }
+}
+setExpiry('sb-exp-nifty','sb-dte-nifty',4);
+setExpiry('sb-exp-bnifty','sb-dte-bnifty',4);
+setExpiry('sb-exp-sensex','sb-dte-sensex',5);
+(function(){
+  const {date:nd,dte:nDte}=getNextExpiry(4); const {date:sd,dte:sDte}=getNextExpiry(5);
+  const en=document.getElementById('tk-exp-nifty'); const enc=document.getElementById('tk-exp-nifty-dte');
+  const es=document.getElementById('tk-exp-sensex'); const esc=document.getElementById('tk-exp-sensex-dte');
+  if(en) en.textContent=fmtExpiry(nd); if(enc){ enc.textContent=nDte+'d'; enc.className=nDte<=1?'td':nDte<=3?'tu':' '; }
+  if(es) es.textContent=fmtExpiry(sd); if(esc){ esc.textContent=sDte+'d'; esc.className=sDte<=1?'td':sDte<=3?'tu':' '; }
+})();
 
-    html += `
-    <div class="section-header quick-summary"><span class="left">📋 Quick Summary</span></div>
-    <div class="p-3 bg-white rounded shadow-sm mb-3">
-      <b>Date:</b> ${data.summary_lines[0]}<br/>
-      <b>Open:</b> ${openVal}, <b>High:</b> ${highVal}, <b>Low:</b> ${lowVal}, <b>Close:</b> ${closeVal}<br/>
-      <b>Bias:</b> ${data.bias}, <b>PCR:</b> ${data.flows.pcr}, <b>% Chg:</b> ${pctChange}%
+/* ── Live ticker ── */
+function fmt(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2}); }
+function loadTicker(){
+  fetch('/marketdata/api/live-quotes/?indices=NIFTY,SENSEX,BANKNIFTY&include_externals=0')
+    .then(r=>r.json()).then(d=>{
+      const q=d.quotes||{};
+      function setChip(prefix,idx){
+        const info=q[idx]||{}; const v=document.getElementById('tk-'+prefix+'-v'); const c=document.getElementById('tk-'+prefix+'-c');
+        if(!v||!info.value) return;
+        v.textContent='₹'+fmt(info.value);
+        const pct=(info.change_pct||0).toFixed(2); const up=info.direction==='up';
+        c.textContent=(up?'▲ +':'▼ ')+pct+'%'; c.className=up?'tu':'td';
+      }
+      setChip('nifty','NIFTY'); setChip('sensex','SENSEX'); setChip('bnifty','BANKNIFTY');
+    }).catch(()=>{});
+}
+loadTicker(); setInterval(loadTicker, 8000);
+
+/* ── Filter panel toggle ── */
+function toggleFilters(){
+  const panel = document.getElementById('filterPanel');
+  const btn   = document.getElementById('filterToggleBtn');
+  const lbl   = document.getElementById('filterBtnLabel');
+  const icon  = document.getElementById('filterIcon');
+  const open  = panel.classList.toggle('open');
+  lbl.textContent  = open ? 'Hide Filters' : 'Filters';
+  icon.className   = open ? 'bi bi-funnel-fill' : 'bi bi-funnel';
+  btn.style.color  = open ? 'var(--blue)' : '';
+}
+
+/* ── Sync loading overlay — background job + polling ── */
+function showSyncing(btn){
+  btn.disabled = true;
+  const btnIcon = btn.querySelector('i');
+  if(btnIcon) btnIcon.className = 'bi bi-arrow-clockwise spinning';
+
+  const form  = btn.closest('form');
+  const isAll = !!(form && form.action && form.action.includes('sync-all'));
+  const idxLabel = isAll ? 'NIFTY + BANKNIFTY + SENSEX' : (document.title.split(' ')[0] || 'Data');
+
+  const ov  = document.getElementById('syncOverlay');
+  const bar = document.getElementById('sovBar');
+  const sub = document.getElementById('sovSub');
+  const eta = document.getElementById('sovEta');
+  document.getElementById('sovIndex').textContent = idxLabel;
+  ov.style.display = 'flex';
+
+  /* Cosmetic step animation */
+  const steps = isAll
+    ? [['ss1',400,4500,false],['ss2',4700,8000,false],['ss3',8200,12000,false],['ss4',12200,14500,true],['ss5',14700,17000,false]]
+    : [['ss1',300,1600,false],['ss2',1700,2700,false],['ss3',2800,3700,false],['ss4',3800,4500,true],['ss5',4600,5400,false]];
+  const subs = isAll
+    ? [[0,'Connecting…'],[400,'Fetching NIFTY history (50 days)…'],[5500,'Fetching BANKNIFTY history…'],[11000,'Fetching SENSEX history…'],[17000,'Writing to database…']]
+    : [[0,'Connecting…'],[300,'Fetching 50-day OHLC…'],[1700,'India VIX…'],[2800,'FII/DII from Groww…'],[4600,'Writing to database…']];
+
+  steps.forEach(([id,on,off,fail])=>{
+    setTimeout(()=>document.getElementById(id).classList.add('active'), on);
+    setTimeout(()=>{
+      const el=document.getElementById(id);
+      el.classList.remove('active');
+      el.classList.add(fail?'fail':'done');
+    }, off);
+  });
+  subs.forEach(([t,txt])=>setTimeout(()=>{sub.textContent=txt;},t));
+
+  /* POST via fetch → get job_id immediately, don't block browser */
+  const fd = new FormData(form);
+  fetch(form.action, {method:'POST', body:fd, headers:{'X-Requested-With':'XMLHttpRequest'}})
+    .then(r=>r.json())
+    .then(({job_id})=>{
+      const start = Date.now();
+      let barPct = 0;
+
+      const poll = setInterval(()=>{
+        const elapsed = Date.now() - start;
+        /* Smooth asymptotic progress — never hits 96 until done */
+        const target = 96*(1-Math.exp(-elapsed/22000));
+        barPct = Math.max(barPct, target);
+        bar.style.width = barPct.toFixed(1) + '%';
+        eta.textContent = Math.floor(elapsed/1000) + 's elapsed';
+
+        fetch('/marketdata/sync-status/?job=' + job_id)
+          .then(r=>r.json())
+          .then(status=>{
+            if(status.state === 'done' || status.state === 'error'){
+              clearInterval(poll);
+              bar.style.width = '100%';
+              sub.textContent = status.state === 'done' ? 'Sync complete! Reloading…' : 'Finished with warnings. Reloading…';
+              eta.textContent = 'Done in ' + Math.floor((Date.now()-start)/1000) + 's';
+              ['ss1','ss2','ss3','ss5'].forEach(id=>{
+                const el=document.getElementById(id);
+                if(!el.classList.contains('done')){el.classList.remove('active');el.classList.add('done');}
+              });
+              setTimeout(()=>window.location.reload(), 900);
+            }
+          }).catch(()=>{});
+      }, 2000);
+    })
+    .catch(()=>form.submit()); /* fallback: normal submit */
+}
+
+/* ── Animated counters ── */
+document.querySelectorAll('.cnt').forEach(el=>{
+  const t=parseInt(el.dataset.t||'0',10);
+  if(!t){el.textContent='0';return;}
+  let s=0; const inc=t/70;
+  const tm=setInterval(()=>{ s=Math.min(s+inc,t); el.textContent=Math.round(s); if(s>=t)clearInterval(tm); },16);
+});
+
+/* ── Progress bars & OHLC ── */
+window.addEventListener('load',()=>{
+  document.querySelectorAll('.sc-bar').forEach(b=>{ setTimeout(()=>{b.style.width=b.dataset.w+'%';},350); });
+  buildRngBars();
+  updateCounts();
+});
+
+function buildRngBars(){
+  document.querySelectorAll('.rng').forEach(bar=>{
+    const o=+bar.dataset.o, h=+bar.dataset.h, l=+bar.dataset.l, c=+bar.dataset.c;
+    if(!h||!l||h===l)return;
+    const W=90, rng=h-l;
+    const oP=((o-l)/rng)*W, cP=((c-l)/rng)*W;
+    const x=Math.min(oP,cP), w=Math.max(Math.abs(cP-oP),3);
+    bar.innerHTML=`<div class="rng-bg"></div>
+      <div class="rng-body ${c>=o?'up':'dn'}" style="left:${x.toFixed(1)}px;width:${w.toFixed(1)}px;top:50%;transform:translateY(-50%);"></div>
+      <div class="rng-close" style="left:${cP.toFixed(1)}px;top:50%;transform:translateY(-50%);"></div>`;
+  });
+}
+
+/* ── Update visible row counts ── */
+function updateCounts(){
+  const rows=[...document.querySelectorAll('.drow')];
+  const vis=rows.filter(r=>r.style.display!=='none').length;
+  const rb=document.getElementById('rowBadge'); if(rb)rb.textContent=vis+' rows';
+  const vc=document.getElementById('visCount'); if(vc)vc.textContent=vis;
+}
+
+/* ── Search (both inputs) ── */
+function doSearch(q){
+  q=q.toLowerCase().trim();
+  document.querySelectorAll('.drow').forEach(r=>{
+    r.style.display = (!q || r.textContent.toLowerCase().includes(q)) ? '' : 'none';
+  });
+  updateCounts();
+}
+['srch','qsrch'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el) el.addEventListener('input',e=>{ doSearch(e.target.value); });
+});
+
+/* ── Table sort ── */
+let sDir={};
+function srt(col){
+  const tb=document.getElementById('tbody');
+  const rows=[...tb.querySelectorAll('tr.drow')];
+  const dir=(sDir[col]=!sDir[col]);
+  document.querySelectorAll('#histTbl thead th').forEach((th,i)=>{
+    th.classList.toggle('srt',i===col);
+    const si=th.querySelector('.si');
+    if(si) si.className=`bi si ${i===col?(dir?'bi-arrow-up':'bi-arrow-down'):'bi-arrow-down-up'}`;
+  });
+  rows.sort((a,b)=>{
+    const av=a.cells[col]?.textContent.trim()||'';
+    const bv=b.cells[col]?.textContent.trim()||'';
+    const an=parseFloat(av.replace(/[^0-9.\-]/g,''));
+    const bn=parseFloat(bv.replace(/[^0-9.\-]/g,''));
+    if(!isNaN(an)&&!isNaN(bn)) return dir?an-bn:bn-an;
+    return dir?av.localeCompare(bv):bv.localeCompare(av);
+  });
+  rows.forEach(r=>tb.appendChild(r));
+}
+
+/* ── CSV Export ── */
+function exportCSV(){
+  const rows=[['Date','Day','Open','High','Low','Close','Delta','PCR','Sentiment','FII Net','DII Net']];
+  document.querySelectorAll('.drow').forEach(r=>{
+    if(r.style.display==='none')return;
+    const c=r.cells;
+    rows.push([
+      c[0]?.childNodes[0]?.textContent?.trim()||'',
+      c[0]?.querySelector('small')?.textContent?.trim()||'',
+      c[1]?.textContent.trim(), c[2]?.textContent.trim(),
+      c[3]?.textContent.trim(), c[4]?.textContent.trim(),
+      c[6]?.textContent.trim(), c[7]?.textContent.trim(),
+      c[8]?.textContent.trim(), '', ''
+    ]);
+  });
+  const csv=rows.map(r=>r.map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,﻿'+encodeURIComponent(csv);
+  a.download='{{ index }}_history.csv'; a.click();
+}
+
+/* ── Toast dismiss ── */
+document.querySelectorAll('.toast').forEach(el=>{
+  setTimeout(()=>{ el.style.opacity='0'; el.style.transition='opacity .4s'; setTimeout(()=>el.remove(),400); },6000);
+});
+
+/* ── Accordion: Trade / Hourly / 30M / 5M ── */
+let _activeAcc = null;
+
+function toggleAccordion(recId, interval, btn){
+  // Trade plan uses a separate pre-rendered row
+  if(interval === 'trade'){
+    const tradeRow = document.getElementById('acc-' + recId + '-trade');
+    const isOpen = tradeRow.style.display !== 'none';
+    // Close any open intraday row too
+    if(_activeAcc && _activeAcc.id === recId){
+      const prev = document.getElementById('acc-' + recId);
+      if(prev) prev.style.display = 'none';
+      if(_activeAcc.btn) _activeAcc.btn.classList.remove('active');
+      _activeAcc = null;
+    }
+    document.querySelectorAll('.act-trade.active').forEach(b=>b.classList.remove('active'));
+    if(isOpen){ tradeRow.style.display='none'; }
+    else { tradeRow.style.display='table-row'; btn.classList.add('active'); }
+    return;
+  }
+
+  const accRow  = document.getElementById('acc-' + recId);
+  const accBody = document.getElementById('acc-body-' + recId);
+  // Also close trade row if open
+  const tradeRow = document.getElementById('acc-' + recId + '-trade');
+  if(tradeRow) tradeRow.style.display = 'none';
+  document.querySelectorAll('.act-trade.active').forEach(b=>b.classList.remove('active'));
+
+  if(_activeAcc && _activeAcc.id === recId && _activeAcc.interval === interval){
+    accRow.style.display = 'none';
+    btn.classList.remove('active');
+    _activeAcc = null;
+    return;
+  }
+  if(_activeAcc){
+    const prev = document.getElementById('acc-' + _activeAcc.id);
+    if(prev) prev.style.display = 'none';
+    if(_activeAcc.btn) _activeAcc.btn.classList.remove('active');
+  }
+
+  btn.classList.add('active');
+  accRow.style.display = 'table-row';
+  _activeAcc = {id: recId, interval, btn};
+  accBody.innerHTML = '<div class="acc-loading"><i class="bi bi-arrow-clockwise spinning"></i> Loading ' + interval.toUpperCase() + ' data…</div>';
+
+  fetch('/marketdata/accordion/' + recId + '/' + interval + '/')
+    .then(r => r.text())
+    .then(html => { accBody.innerHTML = html; })
+    .catch(() => { accBody.innerHTML = '<div class="acc-loading" style="color:var(--red);">Failed to load data.</div>'; });
+}
+
+function toggleOpts(btn, rowId){
+  const row = document.getElementById(rowId);
+  const open = row.style.display !== 'none';
+  row.style.display = open ? 'none' : 'table-row';
+  btn.classList.toggle('active', !open);
+}
+
+/* ── Summary Side Panel ── */
+function openSummary(dateStr, index){
+  const modal = document.getElementById('sumModal');
+  const body  = document.getElementById('sumBody');
+  const title = document.getElementById('sumTitle');
+
+  title.textContent = index + ' — ' + dateStr;
+  body.innerHTML = '<div class="sum-spinner"><i class="bi bi-arrow-clockwise spinning" style="font-size:24px;"></i></div>';
+  modal.style.display = 'flex';
+  document.body.style.overflow = 'hidden';
+
+  fetch('/marketdata/summary_api?date=' + dateStr + '&index=' + index)
+    .then(r => r.json())
+    .then(data => renderSummary(data, body))
+    .catch(e => { body.innerHTML = '<div class="sum-spinner" style="color:var(--red);">Failed to load summary.</div>'; });
+}
+
+function closeSummary(){
+  document.getElementById('sumModal').style.display = 'none';
+  document.body.style.overflow = '';
+}
+
+function renderSummary(d, body){
+  const fmt = n => Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:0});
+  const clr = v => v==='Bullish'?'up':v==='Bearish'?'dn':'';
+  const biasIcon = b => b==='Bullish'?'📈 Bullish':b==='Bearish'?'📉 Bearish':'⚖ Neutral';
+  const biasClr  = b => b==='Bullish'?'var(--green)':b==='Bearish'?'var(--red)':'var(--gold)';
+  const tp = d.trade_plan || {};
+  const pv = d.pivot || {};
+  const vixClrMap = {green:'var(--green)',red:'var(--red)',amber:'var(--gold)',blue:'var(--blue)',lime:'#84cc16'};
+  const vc = vixClrMap[d.vix_color] || 'var(--t2)';
+  const pcClrMap = {green:'var(--green)',red:'var(--red)',amber:'var(--gold)',lime:'#84cc16',orange:'#f97316'};
+  const pc = pcClrMap[d.pcr_color] || 'var(--t2)';
+
+  let h = '';
+
+  // ── Bias Banner ──
+  h += `<div style="border-radius:10px;padding:12px 14px;margin-bottom:14px;border:1.5px solid ${biasClr(d.overall_bias)};background:${biasClr(d.overall_bias)}18;">
+    <div style="font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:1px;">Overall Bias</div>
+    <div style="font-size:18px;font-weight:900;color:${biasClr(d.overall_bias)}">${biasIcon(d.overall_bias)}</div>
+    <div style="font-size:12px;color:var(--t2);margin-top:4px;">
+      Spot <b>₹${fmt(d.spot)}</b>
+      <span style="color:${d.change>=0?'var(--green)':'var(--red)'};">
+        ${d.change>=0?'+':''}${d.change} (${d.pct_change>=0?'+':''}${d.pct_change}%)
+      </span>
+      &nbsp;·&nbsp; ATM <b>${d.atm}</b>
+      &nbsp;·&nbsp; Expiry <b>${d.expiry_date}</b> (${d.dte}d)
+    </div>
+  </div>`;
+
+  // ── Trade Plan Card ──
+  if(tp && tp.direction){
+    const dirClr = tp.direction==='CE'?'var(--green)':tp.direction==='PE'?'var(--red)':'var(--gold)';
+    h += `<div class="sum-section" style="border:1.5px solid ${dirClr};border-radius:10px;padding:12px 14px;background:${dirClr}0d;margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:8px;">
+        <div>
+          <div style="font-size:10px;color:var(--t3);text-transform:uppercase;">Recommended</div>
+          <div style="font-size:20px;font-weight:900;color:${dirClr};">
+            ${tp.direction==='WAIT'?'⏸ WAIT':`BUY ${tp.direction}`}
+          </div>
+          ${tp.direction!=='WAIT'?`<div style="font-size:28px;font-weight:900;color:var(--text);">${tp.primary_strike}</div>`:''}
+        </div>
+        ${tp.direction!=='WAIT'?`<div style="background:rgba(159,122,234,.15);color:#9f7aea;border:1px solid rgba(159,122,234,.3);border-radius:8px;padding:4px 10px;font-weight:800;font-size:13px;">R:R ${tp.rr_t2}:1</div>`:''}
+      </div>
+      ${tp.direction!=='WAIT'?`
+      <div style="background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.25);border-radius:8px;padding:8px 12px;margin-bottom:8px;">
+        <div style="font-size:10px;color:var(--t3);text-transform:uppercase;margin-bottom:3px;">Entry Range (Premium)</div>
+        <div style="font-size:16px;font-weight:700;color:var(--blue);">₹${tp.entry_lo} – ₹${tp.entry_hi}</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <span style="background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.3);border-radius:8px;padding:4px 10px;font-weight:700;">T1 ₹${tp.t1}</span>
+        <span style="background:rgba(34,197,94,.25);color:#16a34a;border:1px solid rgba(34,197,94,.5);border-radius:8px;padding:4px 10px;font-weight:700;">T2 ₹${tp.t2}</span>
+        <span style="background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:4px 10px;font-weight:700;">SL ₹${tp.sl}</span>
+        <span style="background:rgba(167,139,250,.15);color:#9f7aea;border:1px solid rgba(167,139,250,.3);border-radius:8px;padding:4px 10px;font-weight:700;">R:R ${tp.rr_t1}:1</span>
+      </div>`:''}
+      <div style="background:rgba(56,189,248,.06);border-left:3px solid var(--blue);padding:7px 10px;border-radius:0 6px 6px 0;font-size:12px;color:var(--t2);margin-bottom:6px;">
+        <b>▶ Trigger:</b> ${tp.trigger||'—'}
+      </div>
+      <div style="background:rgba(239,68,68,.06);border-left:3px solid var(--red);padding:7px 10px;border-radius:0 6px 6px 0;font-size:12px;color:var(--t2);margin-bottom:6px;">
+        <b>✕ Avoid:</b> ${tp.avoid||'—'}
+      </div>
+      ${tp.vix_note?`<div style="background:rgba(245,158,11,.08);border-left:3px solid var(--gold);padding:7px 10px;border-radius:0 6px 6px 0;font-size:12px;color:var(--gold);">⚡ ${tp.vix_note}</div>`:''}
+      <div style="font-size:11px;color:var(--t3);margin-top:8px;border-top:1px solid rgba(255,255,255,.06);padding-top:6px;">${tp.reason||''}</div>
     </div>`;
   }
 
-  // Market Story
-  if (data.narrative) {
-    html += `<div class="section-header market-story"><span class="left">📘 Market Story</span></div>
-    <div class="p-3 bg-white rounded shadow-sm mb-3">${data.narrative}</div>`;
+  // ── Metrics row: VIX · PCR · DTE ──
+  h += `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
+    <div class="sum-section" style="text-align:center;">
+      <div class="sum-label">India VIX</div>
+      <div style="font-size:20px;font-weight:900;color:${vc};">${d.vix?d.vix.toFixed(1):'N/A'}</div>
+      <div style="font-size:10px;color:${vc};">${d.vix_trend} · ${d.vix_state}</div>
+      <div style="font-size:10px;color:var(--t3);margin-top:3px;">${d.vix_advice}</div>
+    </div>
+    <div class="sum-section" style="text-align:center;">
+      <div class="sum-label">PCR</div>
+      <div style="font-size:20px;font-weight:900;color:${pc};">${d.pcr||'0.00'}</div>
+      <div style="font-size:10px;color:${pc};">${d.pcr_label}</div>
+      <div style="font-size:10px;color:var(--t3);margin-top:3px;">${d.pcr_desc}</div>
+    </div>
+    <div class="sum-section" style="text-align:center;">
+      <div class="sum-label">DTE</div>
+      <div style="font-size:20px;font-weight:900;color:${d.dte<=2?'var(--red)':d.dte<=4?'var(--gold)':'var(--blue)'};">${d.dte}d</div>
+      <div style="font-size:10px;color:var(--t3);">Expiry ${d.expiry_date}</div>
+      <div style="font-size:10px;color:var(--t3);margin-top:3px;">${d.dte===0?'EXPIRY — avoid buying':d.dte<=2?'High theta decay':d.dte<=4?'Moderate theta':'Normal DTE'}</div>
+    </div>
+  </div>`;
+
+  // ── VIX Key Levels ──
+  h += `<div class="sum-section" style="margin-bottom:14px;">
+    <div class="sum-label">VIX-Implied Key Levels</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <div class="sum-kv"><span class="sum-key">Daily Range ±</span><span class="sum-val" style="color:var(--gold);">±${d.vix_daily_move}</span></div>
+      <div class="sum-kv"><span class="sum-key">Weekly Range ±</span><span class="sum-val" style="color:var(--gold);">±${d.vix_weekly_move}</span></div>
+      <div class="sum-kv"><span class="sum-key">📛 Resistance</span><span class="sum-val dn">${d.vix_upper_1d}</span></div>
+      <div class="sum-kv"><span class="sum-key">🛡 Support</span><span class="sum-val up">${d.vix_lower_1d}</span></div>
+      <div class="sum-kv"><span class="sum-key">Week High</span><span class="sum-val dn">${d.vix_upper_wk}</span></div>
+      <div class="sum-kv"><span class="sum-key">Week Low</span><span class="sum-val up">${d.vix_lower_wk}</span></div>
+    </div>
+  </div>`;
+
+  // ── Pivot Levels ──
+  if(pv.P){
+    h += `<div class="sum-section" style="margin-bottom:14px;">
+      <div class="sum-label">Pivot Levels (from this day's OHLC)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;">
+        ${[['R3',pv.R3,'var(--red)','Strong resistance/breakout target'],
+           ['R2',pv.R2,'var(--red)','Secondary resistance'],
+           ['R1',pv.R1,'var(--red)','First resistance'],
+           ['Pivot',pv.P,'var(--blue)','Intraday reference'],
+           ['S1',pv.S1,'var(--green)','First support'],
+           ['S2',pv.S2,'var(--green)','Secondary support'],
+           ['S3',pv.S3,'var(--green)','Strong support/breakdown']].map(([lbl,val,clr,note])=>`
+          <tr style="${lbl==='Pivot'?'background:rgba(30,144,255,.06);':''}">
+            <td style="padding:5px 8px;color:${clr};font-weight:700;width:50px;">${lbl}</td>
+            <td style="padding:5px 8px;font-weight:700;font-family:monospace;">${val}</td>
+            <td style="padding:5px 8px;color:var(--t3);font-size:11px;">${note}</td>
+          </tr>`).join('')}
+      </table>
+    </div>`;
   }
 
-  // Trend Warning
-  if (data.trend_warning) {
-    html += `<div class="section-header trend-warning"><span class="left">⚠️ Trend Alert</span></div>
-    <div class="p-3 bg-white rounded shadow-sm mb-3">${data.trend_warning}</div>`;
-  }
+  // ── FII/DII ──
+  h += `<div class="sum-section" style="margin-bottom:14px;">
+    <div class="sum-label">FII / DII Activity</div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:10px;color:var(--t3);">FII Net</div>
+        <div style="font-size:18px;font-weight:800;color:${d.fii_net>=0?'var(--green)':'var(--red)'};">${d.fii_net>=0?'+':''}${fmt(d.fii_net)} Cr</div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:var(--t3);">DII Net</div>
+        <div style="font-size:18px;font-weight:800;color:${d.dii_net>=0?'var(--blue)':'var(--red)'};">${d.dii_net>=0?'+':''}${fmt(d.dii_net)} Cr</div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:var(--t3);">Combined</div>
+        <div style="font-size:18px;font-weight:800;color:${d.net_flow>=0?'var(--green)':'var(--red)'};">${d.net_flow>=0?'+':''}${fmt(d.net_flow)} Cr</div>
+      </div>
+    </div>
+    ${d.flow_bias?`<div style="margin-top:8px;padding:7px 10px;border-radius:6px;border-left:3px solid ${d.flow_bias==='Bullish'?'var(--green)':'var(--red)'};background:${d.flow_bias==='Bullish'?'rgba(0,230,118,.06)':'rgba(255,23,68,.06)'};font-size:12px;color:var(--t2);">
+      ${d.flow_bias==='Bullish'?'Institutional buying active — bullish support.':'Net institutional selling — bearish pressure.'} (${d.flow_strength})
+    </div>`:''}
+  </div>`;
 
-  // Recap
-  let bull = data.summary_lines.filter(l=>l.includes("Bullish")).length;
-  let bear = data.summary_lines.filter(l=>l.includes("Bearish")).length;
-  let neu = data.summary_lines.filter(l=>l.includes("Neutral")).length;
-  html += `<div class="section-header recap">
-      <span class="left">📊 Recap</span>
-      <span>
-        <span class="badge badge-pos">${bull} Bullish</span>
-        <span class="badge badge-neg">${bear} Bearish</span>
-        <span class="badge badge-neu">${neu} Neutral</span>
-      </span>
-    </div><div class="p-3 bg-white rounded shadow-sm mb-3"><ul>`;
-  data.summary_lines.forEach(line => html += `<li>${line}</li>`);
-  html += `</ul></div>`;
+  // ── OC Note ──
+  if(d.oc_note) h += `<div style="font-size:10px;color:var(--t3);padding:8px 10px;background:rgba(245,158,11,.06);border-left:3px solid var(--gold);border-radius:0 6px 6px 0;margin-bottom:8px;">⚠ ${d.oc_note}</div>`;
 
-  // News
-  if (data.news?.length) {
-    let pos = data.news.filter(n=>n.sentiment==="Positive").length;
-    let neg = data.news.filter(n=>n.sentiment==="Negative").length;
-    let neuNews = data.news.filter(n=>n.sentiment==="Neutral").length;
-    html += `<div class="section-header news">
-      <span class="left">📰 Key News</span>
-      <span>
-        <span class="badge badge-pos">${pos} 🟢</span>
-        <span class="badge badge-neg">${neg} 🔴</span>
-        <span class="badge badge-neu">${neuNews} ⚪</span>
-      </span>
-    </div><div class="p-3 bg-white rounded shadow-sm mb-3"><ul>`;
-    data.news.forEach(n => {
-      let emoji = n.sentiment==="Positive"?"🟢":n.sentiment==="Negative"?"🔴":"⚪";
-      html += `<li>${emoji} ${n.title} <small class="text-muted">(${n.source})</small></li>`;
-    });
-    html += `</ul></div>`;
-  }
-
-  // Intraday
-  if (data.intraday_traps?.length) {
-    html += `<div class="section-header intraday"><span class="left">🕒 Intraday Timeline</span></div>
-      <div class="p-3 bg-white rounded shadow-sm mb-3">
-      <table class="table table-sm table-striped">
-        <thead><tr><th>Time</th><th>Move</th><th>Note</th></tr></thead><tbody>`;
-    data.intraday_traps.forEach(s => {
-      let c = s.direction==="up"?"text-success":"text-danger";
-      html += `<tr><td>${s.time}</td><td class="${c}">${s.points}</td><td>${s.annotation}</td></tr>`;
-    });
-    html += `</tbody></table></div>`;
-  }
-
-  document.getElementById("summaryContent").innerHTML = html;
+  body.innerHTML = h;
 }
 
-function resetAll(){ window.location.href="{% url 'record_list' %}"; }
-function toggleExpand(id){
-  const row = document.getElementById(id);
-  row.style.display = row.style.display === "table-row" ? "none" : "table-row";
-}
-
-function toggleAccordion(id, btn, recId, interval){
-  const row = document.getElementById(id);
-
-  if(row.style.display==="table-row"){
-    row.style.display="none";
-    btn.classList.remove("active");
-    return;
-  }
-
-  // Hide all other accordions
-  document.querySelectorAll(".accordion-content").forEach(r=>r.style.display="none");
-  document.querySelectorAll(".btn-toggle").forEach(b=>b.classList.remove("active"));
-
-  // Show this one
-  row.style.display="table-row";
-  btn.classList.add("active");
-
-  // Load content if empty
-  if(!row.dataset.loaded){
-    fetch(`/marketdata/accordion/${recId}/${interval}/`)
-      .then(res => res.text())
-      .then(html => {
-        row.querySelector("td").innerHTML = html;
-        row.dataset.loaded = "true";
-      })
-      .catch(err => {
-        row.querySelector("td").innerHTML = "⚠ Failed to load data";
-      });
-  }
-}
-
-document.addEventListener("DOMContentLoaded", function() {
-    var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'))
-    tooltipTriggerList.map(function (tooltipTriggerEl) {
-      return new bootstrap.Tooltip(tooltipTriggerEl)
-    })
-  });
-  function loadAccordion(type, recId) {
-  const row = document.getElementById(`${type}-${recId}`);
-  const td = row.querySelector("td");
-
-  // Hide all accordions of this record
-  document.querySelectorAll(`[id$="-${recId}"]`).forEach(r => r.style.display = "none");
-
-  // Show current
-  row.style.display = "table-row";
-  td.innerHTML = `⏳ Loading ${type} data...`;
-
-  fetch(`/marketdata/accordion/${recId}/${type}/`)
-    .then(res => res.text())
-    .then(html => td.innerHTML = html)
-    .catch(err => {
-      console.error(err);
-      td.innerHTML = "⚠️ Failed to load data";
-    });
-}
-function toggleAccordion(id, btn, recId, interval) {
-  const row = document.getElementById(id);
-  const wrapper = row.querySelector(".accordion-wrapper");
-
-  // If already open → close
-  if (wrapper.classList.contains("open")) {
-    wrapper.classList.remove("open");
-    btn.classList.remove("active");
-    return;
-  }
-
-  // Close all other accordions
-  document.querySelectorAll(".accordion-wrapper.open").forEach(w => w.classList.remove("open"));
-  document.querySelectorAll(".btn-toggle.active").forEach(b => b.classList.remove("active"));
-
-  // Ensure row is visible & open this one
-  row.style.display = "table-row";
-  wrapper.classList.add("open");
-  btn.classList.add("active");
-
-  // Load content if not already loaded
-  if (!row.dataset.loaded) {
-    fetch(`/marketdata/accordion/${recId}/${interval}/`)
-      .then(res => res.text())
-      .then(html => {
-        row.querySelector("tbody").innerHTML = html;
-        row.dataset.loaded = "true";
-      })
-      .catch(err => {
-        row.querySelector("tbody").innerHTML =
-          "<tr><td colspan='7'>⚠ Failed to load data</td></tr>";
-      });
-  }
-}
-
-// Hide row completely after collapse animation
-document.addEventListener("DOMContentLoaded", () => {
-  document.querySelectorAll(".accordion-wrapper").forEach(wrapper => {
-    wrapper.addEventListener("transitionend", () => {
-      if (!wrapper.classList.contains("open")) {
-        wrapper.closest("tr").style.display = "none";
-      }
-    });
-  });
-
-  // Fade + shadow effects
-  document.querySelectorAll(".accordion-body").forEach(body => {
-    const updateEffects = () => {
-      const scrollTop = body.scrollTop;
-      const scrollHeight = body.scrollHeight;
-      const clientHeight = body.clientHeight;
-
-      // Top fade toggle
-      if (scrollTop > 0) body.classList.add("has-top-fade");
-      else body.classList.remove("has-top-fade");
-
-      // Bottom fade toggle
-      if (scrollTop + clientHeight < scrollHeight - 1)
-        body.classList.add("has-bottom-fade");
-      else body.classList.remove("has-bottom-fade");
-
-      // Dynamic shadow
-      const intensity = Math.min(scrollTop / 50, 1);
-      const alpha = 0.15 + (0.25 * intensity);
-      body.style.setProperty(
-        "--header-shadow",
-        `0 4px 10px rgba(0,0,0,${alpha.toFixed(2)})`
-      );
-    };
-
-    updateEffects();
-    body.addEventListener("scroll", updateEffects);
-  });
-});
-
-document.addEventListener("DOMContentLoaded", function() {
-  const updateForms = document.querySelectorAll("form button[name='update_data']");
-  updateForms.forEach(btn => {
-    btn.addEventListener("click", function() {
-      // Show overlay immediately when button clicked
-      document.getElementById("loadingOverlay").classList.add("active");
-    });
-  });
-});
-
-document.addEventListener("DOMContentLoaded", function() {
-  // Auto-hide message
-  const alertBox = document.getElementById("message-container");
-  if (alertBox) {
-    setTimeout(() => {
-      alertBox.style.transition = "opacity 1s ease";
-      alertBox.style.opacity = "0";
-      setTimeout(() => alertBox.remove(), 1000);
-
-      // ✅ Clear Django message session (no repeat)
-      fetch(window.location.href, { method: "HEAD" });
-    }, 4000);
-  }
-
-});
-
-// ==================== LIVE MARKET TRADING SYSTEM ====================
-// Expert-level real-time updates for option traders
-
-const MARKET_CONFIG = {
-  openTime: { hour: 9, minute: 15 },
-  closeTime: { hour: 15, minute: 30 },
-  autoRefreshInterval: 30000, // 30 seconds during market hours
-  weekendDays: [0, 6], // Sunday and Saturday
-};
-
-let autoRefreshEnabled = false;
-let autoRefreshTimer = null;
-let countdownTimer = null;
-let nextRefreshTime = 0;
-
-// Check if market is currently open
-function isMarketOpen() {
-  const now = new Date();
-  const day = now.getDay();
-
-  // Weekend check
-  if (MARKET_CONFIG.weekendDays.includes(day)) {
-    return false;
-  }
-
-  const currentHour = now.getHours();
-  const currentMinute = now.getMinutes();
-  const currentTime = currentHour * 60 + currentMinute;
-
-  const marketOpen = MARKET_CONFIG.openTime.hour * 60 + MARKET_CONFIG.openTime.minute;
-  const marketClose = MARKET_CONFIG.closeTime.hour * 60 + MARKET_CONFIG.closeTime.minute;
-
-  return currentTime >= marketOpen && currentTime <= marketClose;
-}
-
-// Update market status indicator
-function updateMarketStatus() {
-  const indicator = document.getElementById('marketIndicator');
-  const refreshControls = document.querySelector('.refresh-controls');
-  const isOpen = isMarketOpen();
-
-  if (isOpen) {
-    indicator.classList.add('active');
-    indicator.classList.remove('inactive');
-    indicator.title = 'Live Market - Trading Active';
-    if (refreshControls) {
-      refreshControls.classList.remove('market-closed');
-    }
-  } else {
-    indicator.classList.remove('active');
-    indicator.classList.add('inactive');
-    indicator.title = 'Market Closed';
-    if (refreshControls) {
-      refreshControls.classList.add('market-closed');
-    }
-  }
-
-  return isOpen;
-}
-
-// Get today's date in YYYY-MM-DD format
-function getTodayDate() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = String(today.getMonth() + 1).padStart(2, '0');
-  const day = String(today.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-// Highlight today's row
-function highlightTodayRow() {
-  const todayDate = getTodayDate();
-  const allRows = document.querySelectorAll('tbody tr[data-date]');
-
-  allRows.forEach(row => {
-    const rowDate = row.getAttribute('data-date');
-    if (rowDate === todayDate) {
-      row.classList.add('today-row');
-    } else {
-      row.classList.remove('today-row');
-    }
-  });
-}
-
-// Show notification
-function showNotification(message, isError = false) {
-  const notification = document.getElementById('updateNotification');
-  notification.textContent = message;
-
-  if (isError) {
-    notification.classList.add('error');
-  } else {
-    notification.classList.remove('error');
-  }
-
-  notification.classList.add('show');
-
-  setTimeout(() => {
-    notification.classList.remove('show');
-  }, 3000);
-}
-
-// Update countdown timer display
-function updateCountdown() {
-  const timerDisplay = document.getElementById('refreshTimer');
-  const secondsLeft = Math.ceil((nextRefreshTime - Date.now()) / 1000);
-
-  if (secondsLeft > 0 && autoRefreshEnabled) {
-    timerDisplay.textContent = `Next: ${secondsLeft}s`;
-  } else {
-    timerDisplay.textContent = '';
-  }
-}
-
-// Refresh today's data via AJAX
-async function refreshTodayData() {
-  const btn = document.getElementById('manualRefreshBtn');
-  const todayDate = getTodayDate();
-  const todayRow = document.querySelector(`tbody tr[data-date="${todayDate}"]`);
-
-  // Check if market is open
-  if (!isMarketOpen()) {
-    showNotification('⚠️ Market is closed. No updates available.', true);
-    return;
-  }
-
-  // Visual feedback
-  btn.classList.add('refreshing');
-  if (todayRow) {
-    todayRow.classList.add('updating');
-  }
-
-  try {
-    // Get CSRF token
-    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
-    const currentIndex = "{{ index }}";
-
-    // Fetch today's updated data
-    const response = await fetch('/marketdata/api/today-data/', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        'X-CSRFToken': csrfToken
-      },
-      body: `index=${currentIndex}&date=${todayDate}`
-    });
-
-    if (!response.ok) {
-      throw new Error('Failed to fetch data');
-    }
-
-    const data = await response.json();
-
-    if (data.success) {
-      updateTodayRow(data.record);
-      showNotification(`✅ Updated: ${data.record.close} (${data.record.points >= 0 ? '+' : ''}${data.record.points})`);
-    } else {
-      showNotification('⚠️ No data available for today', true);
-    }
-
-  } catch (error) {
-    console.error('Refresh error:', error);
-    showNotification('❌ Update failed. Please try again.', true);
-  } finally {
-    btn.classList.remove('refreshing');
-    if (todayRow) {
-      todayRow.classList.remove('updating');
-    }
-  }
-}
-
-// Update today's row with new data (without page reload)
-function updateTodayRow(record) {
-  const todayDate = getTodayDate();
-  const todayRow = document.querySelector(`tbody tr[data-date="${todayDate}"]`);
-
-  if (!todayRow) {
-    console.log('Today row not found, might need to add it');
-    return;
-  }
-
-  // Update cells with smooth transition
-  const cells = todayRow.querySelectorAll('td');
-
-  // Update Open, Low, High, Close
-  if (cells[2]) cells[2].textContent = record.open;
-  if (cells[3]) cells[3].textContent = record.low;
-  if (cells[4]) cells[4].textContent = record.high;
-  if (cells[5]) cells[5].textContent = record.close;
-
-  // Update Points with color
-  if (cells[6]) {
-    cells[6].textContent = (record.points >= 0 ? '+' : '') + record.points;
-    cells[6].className = record.points >= 0 ? 'points-positive' : 'points-negative';
-  }
-
-  // Update Decision
-  if (cells[7]) {
-    const emoji = record.final_decision === 'Bullish' ? '📈' :
-                  record.final_decision === 'Bearish' ? '📉' : '⚖️';
-    cells[7].innerHTML = `${emoji} ${record.final_decision}`;
-    cells[7].className = record.final_decision === 'Bullish' ? 'bullish' :
-                         record.final_decision === 'Bearish' ? 'bearish' : 'neutral';
-  }
-
-  // Update FII Net
-  if (cells[8] && record.fii_net !== undefined) {
-    const netValue = cells[8].querySelector('.net-value');
-    const barFill = cells[8].querySelector('.bar-fill');
-
-    if (netValue) {
-      netValue.textContent = (record.fii_net >= 0 ? '+' : '') + record.fii_net;
-      netValue.className = 'net-value ' + (record.fii_net > 0 ? 'pos' : record.fii_net < 0 ? 'neg' : 'neu');
-    }
-
-    if (barFill) {
-      barFill.style.width = (record.fii_percent || 0) + '%';
-      barFill.className = 'bar-fill ' + (record.fii_net > 0 ? 'pos' : record.fii_net < 0 ? 'neg' : 'neu');
-    }
-  }
-
-  // Update DII Net
-  if (cells[9] && record.dii_net !== undefined) {
-    const netValue = cells[9].querySelector('.net-value');
-    const barFill = cells[9].querySelector('.bar-fill');
-
-    if (netValue) {
-      netValue.textContent = (record.dii_net >= 0 ? '+' : '') + record.dii_net;
-      netValue.className = 'net-value ' + (record.dii_net > 0 ? 'pos' : record.dii_net < 0 ? 'neg' : 'neu');
-    }
-
-    if (barFill) {
-      barFill.style.width = (record.dii_percent || 0) + '%';
-      barFill.className = 'bar-fill ' + (record.dii_net > 0 ? 'pos' : record.dii_net < 0 ? 'neg' : 'neu');
-    }
-  }
-
-  // Add flash effect
-  todayRow.style.transition = 'all 0.3s ease';
-  todayRow.style.transform = 'scale(1.02)';
-  setTimeout(() => {
-    todayRow.style.transform = 'scale(1)';
-  }, 300);
-}
-
-// Toggle auto-refresh
-function toggleAutoRefresh() {
-  autoRefreshEnabled = !autoRefreshEnabled;
-  const toggle = document.getElementById('autoRefreshToggle');
-  const icon = document.getElementById('autoRefreshIcon');
-  const text = document.getElementById('autoRefreshText');
-
-  if (autoRefreshEnabled) {
-    toggle.classList.add('active');
-    icon.textContent = '▶️';
-    text.textContent = 'Auto: ON';
-
-    // Only enable if market is open
-    if (isMarketOpen()) {
-      startAutoRefresh();
-      showNotification('🔄 Auto-refresh enabled (30s interval)');
-    } else {
-      showNotification('⚠️ Auto-refresh will start when market opens', false);
-    }
-  } else {
-    toggle.classList.remove('active');
-    icon.textContent = '⏸️';
-    text.textContent = 'Auto: OFF';
-    stopAutoRefresh();
-    showNotification('⏸️ Auto-refresh paused');
-  }
-
-  // Save preference
-  localStorage.setItem('autoRefreshEnabled', autoRefreshEnabled);
-}
-
-// Start auto-refresh
-function startAutoRefresh() {
-  stopAutoRefresh(); // Clear any existing timer
-
-  if (!isMarketOpen()) {
-    return;
-  }
-
-  // Set next refresh time
-  nextRefreshTime = Date.now() + MARKET_CONFIG.autoRefreshInterval;
-
-  // Start countdown display
-  countdownTimer = setInterval(updateCountdown, 1000);
-
-  // Set refresh timer
-  autoRefreshTimer = setInterval(() => {
-    if (isMarketOpen() && autoRefreshEnabled) {
-      refreshTodayData();
-      nextRefreshTime = Date.now() + MARKET_CONFIG.autoRefreshInterval;
-    } else {
-      stopAutoRefresh();
-    }
-  }, MARKET_CONFIG.autoRefreshInterval);
-}
-
-// Stop auto-refresh
-function stopAutoRefresh() {
-  if (autoRefreshTimer) {
-    clearInterval(autoRefreshTimer);
-    autoRefreshTimer = null;
-  }
-
-  if (countdownTimer) {
-    clearInterval(countdownTimer);
-    countdownTimer = null;
-  }
-
-  const timerDisplay = document.getElementById('refreshTimer');
-  if (timerDisplay) {
-    timerDisplay.textContent = '';
-  }
-}
-
-// Initialize on page load
-document.addEventListener('DOMContentLoaded', function() {
-  // Update market status
-  updateMarketStatus();
-
-  // Highlight today's row
-  highlightTodayRow();
-
-  // Load auto-refresh preference
-  const savedPreference = localStorage.getItem('autoRefreshEnabled');
-  if (savedPreference === 'true' && isMarketOpen()) {
-    // Trigger toggle to enable
-    setTimeout(() => {
-      toggleAutoRefresh();
-    }, 1000);
-  }
-
-  // Update status every minute
-  setInterval(() => {
-    const wasOpen = isMarketOpen();
-    const isNowOpen = updateMarketStatus();
-
-    // If market just opened and auto-refresh is enabled
-    if (isNowOpen && !wasOpen && autoRefreshEnabled) {
-      startAutoRefresh();
-      showNotification('🔔 Market opened! Auto-refresh started.');
-    }
-
-    // If market just closed
-    if (!isNowOpen && wasOpen) {
-      stopAutoRefresh();
-      showNotification('🔔 Market closed. Auto-refresh stopped.');
-    }
-  }, 60000); // Check every minute
-});
-
-// Cleanup on page unload
-window.addEventListener('beforeunload', function() {
-  stopAutoRefresh();
-});
-
-// ==================== THEME TOGGLE SYSTEM ====================
-// Light/Dark mode toggle with localStorage persistence
-
-const themeToggle = document.getElementById("themeToggle");
-const body = document.body;
-
-// Load saved theme preference
-function loadTheme() {
-  const savedTheme = localStorage.getItem("theme");
-
-  if (savedTheme === "light") {
-    body.classList.add("light-theme");
-    themeToggle.textContent = "☀️";
-    themeToggle.title = "Switch to Dark Mode";
-  } else {
-    body.classList.remove("light-theme");
-    themeToggle.textContent = "🌙";
-    themeToggle.title = "Switch to Light Mode";
-  }
-}
-
-// Toggle theme on button click
-themeToggle.addEventListener("click", () => {
-  body.classList.toggle("light-theme");
-
-  if (body.classList.contains("light-theme")) {
-    localStorage.setItem("theme", "light");
-    themeToggle.textContent = "☀️";
-    themeToggle.title = "Switch to Dark Mode";
-  } else {
-    localStorage.setItem("theme", "dark");
-    themeToggle.textContent = "🌙";
-    themeToggle.title = "Switch to Light Mode";
-  }
-});
-
-// Initialize theme on page load
-loadTheme();
-
-
+/* Close summary on Escape */
+document.addEventListener('keydown', e=>{ if(e.key==='Escape') closeSummary(); });
 </script>
-
 </body>
 </html>

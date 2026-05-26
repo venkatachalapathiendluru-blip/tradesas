@@ -4,6 +4,7 @@ from .signals_listing import signals_listing_view, signal_detail_api
 
 urlpatterns = [
     path("", views.reversal_list, name="option_reversal_list"),
+    path("performance/", views.signal_performance_view, name="signal_performance"),
     path("listing/", signals_listing_view, name="signals_listing"),
     path("update/", views.update_reversals, name="update_reversals"),
     path("api/ticker/", views.market_ticker_api, name="market_ticker_api"),

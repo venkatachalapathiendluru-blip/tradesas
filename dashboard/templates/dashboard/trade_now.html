@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Trade Now</title>
+<style>
+:root{
+  --bg:#07090f;--c1:#0d1117;--c2:#161b27;--c3:#1c2333;
+  --green:#00e676;--red:#ff4455;--yellow:#ffd600;--blue:#40c4ff;
+  --green-bg:rgba(0,230,118,.1);--red-bg:rgba(255,68,85,.1);--yellow-bg:rgba(255,214,0,.08);
+  --green-bdr:rgba(0,230,118,.35);--red-bdr:rgba(255,68,85,.35);--yellow-bdr:rgba(255,214,0,.3);
+  --text:#eef0f8;--muted:#5a6a8a;--border:#1a2035;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;}
+
+/* ── TOP BAR ── */
+.topbar{background:var(--c1);padding:10px 16px;display:flex;align-items:center;
+  justify-content:space-between;border-bottom:1px solid var(--border);}
+.brand{font-weight:800;font-size:16px;color:var(--blue);}
+.clock{font-size:13px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--green);
+  display:inline-block;animation:blink 1.2s infinite;margin-right:5px;}
+@keyframes blink{0%,100%{opacity:1}60%{opacity:.1}}
+
+/* ── PRICE TICKER ── */
+.ticker{display:flex;background:#080b12;border-bottom:2px solid var(--border);overflow-x:auto;}
+.ticker::-webkit-scrollbar{display:none;}
+.tk-item{flex:1;min-width:130px;padding:10px 14px;cursor:pointer;border-right:1px solid var(--border);
+  transition:background .1s;text-align:center;position:relative;}
+.tk-item:last-child{border-right:none;}
+.tk-item.active{background:var(--c2);}
+.tk-item.active::after{content:'';position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--blue);}
+.tk-name{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px;}
+.tk-price{font-size:22px;font-weight:900;font-variant-numeric:tabular-nums;display:block;
+  transition:color .2s;letter-spacing:-.3px;}
+.tk-price.up{color:var(--green);}
+.tk-price.dn{color:var(--red);}
+.tk-chg{font-size:12px;font-weight:700;display:block;margin-top:2px;}
+.tk-chg.up{color:var(--green);}
+.tk-chg.dn{color:var(--red);}
+.tk-ohlc{font-size:10px;color:var(--muted);display:block;margin-top:3px;}
+
+/* Price flash animation */
+@keyframes flashG{0%{background:rgba(0,230,118,.25);transform:scale(1.02)}60%{background:rgba(0,230,118,.05)}100%{background:transparent;transform:scale(1)}}
+@keyframes flashR{0%{background:rgba(255,68,85,.25);transform:scale(1.02)}60%{background:rgba(255,68,85,.05)}100%{background:transparent;transform:scale(1)}}
+.flash-g{animation:flashG .4s ease-out;}
+.flash-r{animation:flashR .4s ease-out;}
+
+/* Card price flash */
+@keyframes cpFlashG{0%{color:var(--green)}100%{color:inherit}}
+@keyframes cpFlashR{0%{color:var(--red)}100%{color:inherit}}
+
+/* ── CONTENT ── */
+.content{padding:14px 14px 80px;}
+
+/* ── MAIN SIGNAL CARD ── */
+.signal-card{border-radius:16px;padding:20px;margin-bottom:14px;border:2px solid;}
+.signal-card.bull{background:var(--green-bg);border-color:var(--green-bdr);}
+.signal-card.bear{background:var(--red-bg);border-color:var(--red-bdr);}
+.signal-card.wait{background:var(--yellow-bg);border-color:var(--yellow-bdr);}
+
+/* BIG DIRECTION */
+.dir-label{font-size:13px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px;}
+.dir-label.bull{color:var(--green);}
+.dir-label.bear{color:var(--red);}
+.dir-label.wait{color:var(--yellow);}
+.dir-big{font-size:42px;font-weight:900;line-height:1;letter-spacing:-1px;margin-bottom:4px;}
+.dir-big.bull{color:var(--green);}
+.dir-big.bear{color:var(--red);}
+.dir-big.wait{color:var(--yellow);}
+.dir-strike{font-size:17px;color:var(--muted);margin-bottom:16px;}
+.dir-strike b{color:var(--text);font-size:20px;}
+
+/* LIVE PRICE ROW in card */
+.card-price-row{display:flex;align-items:center;justify-content:space-between;
+  background:rgba(0,0,0,.25);border-radius:10px;padding:10px 14px;margin-bottom:16px;}
+.card-price-val{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;}
+.card-price-val.up{color:var(--green);}
+.card-price-val.dn{color:var(--red);}
+.card-price-val.neu{color:var(--text);}
+.card-price-sub{text-align:right;font-size:12px;color:var(--muted);}
+.card-price-sub b{font-size:14px;color:var(--text);}
+
+/* HOLD TIME — big and prominent */
+.hold-box{border-radius:12px;padding:14px 16px;margin-bottom:16px;
+  background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.07);
+  display:flex;align-items:center;gap:14px;}
+.hold-icon{font-size:28px;flex-shrink:0;}
+.hold-info .lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px;}
+.hold-time{font-size:22px;font-weight:800;color:var(--yellow);}
+.hold-note{font-size:12px;color:var(--muted);margin-top:3px;}
+
+/* ENTRY / TARGET / SL ROW */
+.ets-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:16px;}
+.ets-box{border-radius:10px;padding:12px 10px;text-align:center;}
+.ets-box .lbl{font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px;color:var(--muted);}
+.ets-box .val{font-size:17px;font-weight:800;}
+.ets-box.entry{background:rgba(64,196,255,.08);border:1px solid rgba(64,196,255,.2);}
+.ets-box.entry .val{color:var(--blue);}
+.ets-box.target{background:rgba(0,230,118,.08);border:1px solid rgba(0,230,118,.2);}
+.ets-box.target .val{color:var(--green);}
+.ets-box.sl{background:rgba(255,68,85,.08);border:1px solid rgba(255,68,85,.2);}
+.ets-box.sl .val{color:var(--red);}
+
+/* PNL ROW */
+.pnl-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
+.pnl-box{border-radius:10px;padding:12px;text-align:center;}
+.pnl-box .lbl{font-size:10px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;color:var(--muted);}
+.pnl-box .val{font-size:20px;font-weight:800;}
+.pnl-box.profit{background:rgba(0,230,118,.06);border:1px solid rgba(0,230,118,.18);}
+.pnl-box.profit .val{color:var(--green);}
+.pnl-box.loss{background:rgba(255,68,85,.06);border:1px solid rgba(255,68,85,.18);}
+.pnl-box.loss .val{color:var(--red);}
+
+/* RULES STRIP */
+.rules{background:rgba(0,0,0,.2);border-radius:10px;padding:12px 14px;font-size:12px;
+  color:var(--muted);line-height:2;border-left:3px solid var(--yellow);}
+.rules b{color:var(--text);}
+
+/* WAIT CARD BODY */
+.wait-body{padding:0;}
+.wait-top{display:flex;align-items:center;gap:12px;margin-bottom:14px;}
+.wait-emoji{font-size:36px;flex-shrink:0;}
+.wait-title{font-size:20px;font-weight:800;color:var(--yellow);}
+.wait-msg{font-size:12px;color:var(--muted);margin-top:2px;}
+
+/* DAY STATS */
+.day-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;}
+.ds-box{background:rgba(0,0,0,.3);border-radius:8px;padding:10px;text-align:center;}
+.ds-box .lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;}
+.ds-box .val{font-size:16px;font-weight:700;}
+.ds-box.hi .val{color:var(--green);}
+.ds-box.lo .val{color:var(--red);}
+.ds-box.op .val{color:var(--blue);}
+
+/* TRIGGER LEVELS */
+.triggers{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;}
+.trig-box{border-radius:10px;padding:12px;text-align:center;border:2px dashed;}
+.trig-box .lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
+.trig-box .arrow{font-size:18px;margin-bottom:4px;}
+.trig-box .price{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;}
+.trig-box .action{font-size:10px;margin-top:3px;}
+.trig-box.ce{border-color:rgba(0,230,118,.3);background:rgba(0,230,118,.05);}
+.trig-box.ce .lbl,.trig-box.ce .price,.trig-box.ce .arrow{color:var(--green);}
+.trig-box.ce .action{color:rgba(0,230,118,.7);}
+.trig-box.pe{border-color:rgba(255,68,85,.3);background:rgba(255,68,85,.05);}
+.trig-box.pe .lbl,.trig-box.pe .price,.trig-box.pe .arrow{color:var(--red);}
+.trig-box.pe .action{color:rgba(255,68,85,.7);}
+
+/* ATM PREMIUM */
+.atm-row{display:flex;gap:8px;margin-bottom:10px;}
+.atm-box{flex:1;background:rgba(0,0,0,.25);border-radius:8px;padding:10px;text-align:center;}
+.atm-box .lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;}
+.atm-box .val{font-size:16px;font-weight:700;}
+.atm-box.ce .val{color:var(--green);}
+.atm-box.pe .val{color:var(--red);}
+
+/* ── LEVELS STRIP ── */
+.levels{display:flex;align-items:center;gap:0;margin-bottom:14px;border-radius:12px;overflow:hidden;border:1px solid var(--border);}
+.lv{flex:1;padding:12px 8px;text-align:center;background:var(--c1);}
+.lv:nth-child(2){background:var(--c2);border-left:1px solid var(--border);border-right:1px solid var(--border);}
+.lv .lv-lbl{font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px;}
+.lv .lv-val{font-size:16px;font-weight:700;}
+.lv.sup .lv-val{color:var(--green);}
+.lv.cur .lv-val{color:var(--blue);font-size:18px;}
+.lv.res .lv-val{color:var(--red);}
+
+/* ── SCENARIO PILL ── */
+.scn-pill{display:inline-block;padding:4px 12px;border-radius:20px;font-size:11px;
+  font-weight:700;letter-spacing:.3px;margin-bottom:14px;}
+.scn-pill.bull{background:rgba(0,230,118,.15);color:var(--green);}
+.scn-pill.bear{background:rgba(255,68,85,.15);color:var(--red);}
+.scn-pill.wait{background:rgba(255,214,0,.12);color:var(--yellow);}
+.scn-pill.info{background:rgba(64,196,255,.12);color:var(--blue);}
+
+/* ── LOT INPUT ── */
+.lot-strip{background:var(--c1);padding:8px 14px;display:flex;align-items:center;
+  gap:10px;border-bottom:1px solid var(--border);border-top:1px solid var(--border);}
+.lot-strip label{font-size:12px;color:var(--muted);}
+.lot-input{background:var(--c2);border:1px solid var(--border);color:var(--text);
+  padding:5px 10px;border-radius:6px;font-size:14px;width:70px;outline:none;font-weight:700;}
+.lot-input:focus{border-color:var(--blue);}
+.lot-note{font-size:11px;color:var(--muted);margin-left:auto;}
+
+/* LIVE DOT */
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);
+  display:inline-block;animation:blink 1s infinite;margin-right:4px;vertical-align:middle;}
+
+/* ── SESSION BANNER ── */
+.sess-banner{padding:10px 16px;font-size:13px;font-weight:600;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+.sess-banner.open{background:rgba(0,230,118,.08);border-bottom:1px solid rgba(0,230,118,.2);color:var(--green);}
+.sess-banner.warn{background:rgba(255,214,0,.07);border-bottom:1px solid rgba(255,214,0,.2);color:var(--yellow);}
+.sess-banner.closed{background:rgba(255,68,85,.07);border-bottom:1px solid rgba(255,68,85,.15);color:var(--red);}
+.sess-banner.info{background:rgba(64,196,255,.07);border-bottom:1px solid rgba(64,196,255,.15);color:var(--blue);}
+.countdown{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--yellow);}
+
+/* ── PRE-SESSION CARD ── */
+.pre-card{background:var(--c1);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px;}
+.pre-card h2{font-size:14px;color:var(--blue);margin-bottom:14px;border-bottom:1px solid var(--border);padding-bottom:8px;}
+.pre-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
+.pre-box{background:var(--c2);border-radius:10px;padding:12px;text-align:center;}
+.pre-box .lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;}
+.pre-box .val{font-size:18px;font-weight:700;}
+.pre-box .sub{font-size:11px;color:var(--muted);margin-top:2px;}
+.global-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;}
+.g-chip{background:var(--c2);border-radius:8px;padding:7px 12px;font-size:12px;
+  display:flex;align-items:center;gap:8px;}
+.g-chip .name{color:var(--muted);font-size:10px;}
+.g-chip .price{font-weight:700;}
+.pivot-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;font-size:12px;text-align:center;}
+.pivot-row .pv{background:var(--c2);border-radius:6px;padding:8px 4px;}
+.pivot-row .pv .lbl{font-size:9px;color:var(--muted);margin-bottom:2px;}
+.pivot-row .pv .val{font-weight:700;}
+.pivot-row .pv.mp{background:rgba(255,214,0,.1);}
+.pivot-row .pv.res .val{color:var(--red);}
+.pivot-row .pv.sup .val{color:var(--green);}
+
+/* ── REFRESH ── */
+.refresh{position:fixed;bottom:0;left:0;right:0;background:var(--c1);
+  border-top:1px solid var(--border);padding:8px 14px;
+  display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--muted);
+  z-index:99;}
+.prog{height:2px;background:var(--border);border-radius:1px;width:80px;overflow:hidden;}
+.prog-fill{height:100%;background:var(--blue);border-radius:1px;transition:width 1s linear;}
+
+/* ── NAV LINKS ── */
+.navlinks{display:flex;gap:16px;padding:8px 14px;background:var(--c1);
+  border-bottom:1px solid var(--border);overflow-x:auto;}
+.navlinks::-webkit-scrollbar{display:none;}
+.navlinks a{color:var(--muted);font-size:11px;text-decoration:none;white-space:nowrap;}
+.navlinks a:hover{color:var(--text);}
+
+#loading{text-align:center;padding:60px 20px;color:var(--muted);}
+.spin{display:inline-block;width:20px;height:20px;border:2px solid var(--border);
+  border-top-color:var(--blue);border-radius:50%;animation:spin .8s linear infinite;
+  vertical-align:middle;margin-right:8px;}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- TOP -->
+<div class="topbar">
+  <span class="brand"><span class="dot"></span>TradeNow</span>
+  <span class="clock" id="clock">--:--:--</span>
+</div>
+
+<!-- LIVE PRICE TICKER — updates every 1 second -->
+<div class="ticker">
+  <div class="tk-item active" id="tk-NIFTY" onclick="switchIdx('NIFTY')">
+    <div class="tk-name"><span class="live-dot"></span>NIFTY</div>
+    <span class="tk-price" id="tkp-NIFTY">--</span>
+    <span class="tk-chg" id="tkc-NIFTY"></span>
+    <span class="tk-ohlc" id="tkohlc-NIFTY"></span>
+  </div>
+  <div class="tk-item" id="tk-BANKNIFTY" onclick="switchIdx('BANKNIFTY')">
+    <div class="tk-name"><span class="live-dot"></span>BANK NIFTY</div>
+    <span class="tk-price" id="tkp-BANKNIFTY">--</span>
+    <span class="tk-chg" id="tkc-BANKNIFTY"></span>
+    <span class="tk-ohlc" id="tkohlc-BANKNIFTY"></span>
+  </div>
+  <div class="tk-item" id="tk-SENSEX" onclick="switchIdx('SENSEX')">
+    <div class="tk-name"><span class="live-dot"></span>SENSEX</div>
+    <span class="tk-price" id="tkp-SENSEX">--</span>
+    <span class="tk-chg" id="tkc-SENSEX"></span>
+    <span class="tk-ohlc" id="tkohlc-SENSEX"></span>
+  </div>
+</div>
+
+<!-- LAST UPDATE BAR -->
+<div style="background:#060810;padding:3px 14px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);">
+  <span style="font-size:10px;color:var(--muted);">Last tick: <b id="last-tick" style="color:var(--green);">--:--:--</b></span>
+  <span style="font-size:10px;color:var(--muted);margin-left:auto;">VIX: <b id="vix-display" style="color:var(--yellow);">--</b></span>
+</div>
+
+<!-- SESSION BANNER -->
+<div id="sess-banner" class="sess-banner info">
+  <span id="sess-msg">Loading market session...</span>
+  <span class="countdown" id="sess-countdown"></span>
+</div>
+
+<!-- LOT SIZE -->
+<div class="lot-strip">
+  <label>Your Qty (lot):</label>
+  <input class="lot-input" id="lot-input" type="number" min="1" placeholder="auto" onchange="renderSignal()">
+  <span class="lot-note" id="lot-note"></span>
+</div>
+
+<!-- NAV LINKS -->
+<div class="navlinks">
+  <a href="/">Home</a>
+  <a href="/sniper/dashboard/">Sniper</a>
+  <a href="/option_chain/">Option Chain</a>
+  <a href="/marketdata/daily-setup/">Daily Setup</a>
+  <a href="/market-intelligence/trade-plans/predict/">Prediction Log</a>
+</div>
+
+<div id="pre-session-view" style="display:none;padding:14px 14px 0;"></div>
+
+<div class="content">
+  <div id="loading"><span class="spin"></span>Loading...</div>
+  <div id="main" style="display:none"></div>
+</div>
+
+<div class="refresh">
+  <span id="ref-txt">Signal refresh in 30s</span>
+  <div class="prog"><div class="prog-fill" id="prog" style="width:100%"></div></div>
+  <span id="upd-time">—</span>
+</div>
+
+<script>
+'use strict';
+let D=null, IDX='NIFTY', countdown=10, SESS=null, _sessCountdown=0;
+const _lp={}, _prev={};
+
+const SCN_LABEL={
+  V_BOUNCE:'🔄 V-Bounce Recovery', PANIC_SELL:'🔻 Panic Sell',
+  GAP_UP_BULL:'🚀 Gap Up', MAX_PAIN_PIN:'📌 Max Pain Pin',
+  OVERBOUGHT:'🔴 Overbought', OVERSOLD_BOUNCE:'🟢 Oversold Bounce',
+  TREND_UP:'📈 Uptrend', TREND_DOWN:'📉 Downtrend',
+  DEAD_ZONE:'😴 Dead Zone', EXPIRY_ACCEL:'⚡ Expiry Accel',
+  OPENING_RANGE:'⏳ Opening Range', NORMAL:'📊 Normal',
+};
+const SCN_TYPE={
+  V_BOUNCE:'bull',PANIC_SELL:'bear',GAP_UP_BULL:'bull',
+  MAX_PAIN_PIN:'wait',OVERBOUGHT:'wait',OVERSOLD_BOUNCE:'bull',
+  TREND_UP:'bull',TREND_DOWN:'bear',DEAD_ZONE:'wait',
+  EXPIRY_ACCEL:'info',OPENING_RANGE:'wait',NORMAL:'info',
+};
+
+// Clock
+setInterval(()=>{
+  document.getElementById('clock').textContent=
+    new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+},1000);
+
+// Countdown — 10 second refresh
+setInterval(()=>{
+  countdown--;
+  document.getElementById('ref-txt').textContent=`Refreshing in ${countdown}s`;
+  document.getElementById('prog').style.width=(countdown/10*100)+'%';
+  if(countdown<=0){countdown=10;fetchSignal();}
+},1000);
+
+function N(n,dec=2){return Number(n).toLocaleString('en-IN',{minimumFractionDigits:dec,maximumFractionDigits:dec});}
+function inr(n){return '₹'+Number(n).toLocaleString('en-IN');}
+
+// ── Every-second live price ────────────────────────────────────────────────
+// ── SESSION MANAGER ───────────────────────────────────────────────────────
+const SESS_CONFIG = {
+  MARKET_OPEN:    {cls:'open',  icon:'🟢', label:'MARKET OPEN'},
+  EXPIRY_HOUR:    {cls:'warn',  icon:'⚡', label:'LAST HOUR'},
+  OPENING_RANGE:  {cls:'warn',  icon:'⏳', label:'OPENING RANGE'},
+  PRE_OPEN:       {cls:'info',  icon:'🔔', label:'PRE-OPEN'},
+  PRE_SESSION:    {cls:'info',  icon:'🌅', label:'PRE-SESSION'},
+  DEAD_ZONE:      {cls:'warn',  icon:'😴', label:'DEAD ZONE'},
+  POST_CLOSE:     {cls:'closed',icon:'🔒', label:'CLOSED'},
+  AFTER_HOURS:    {cls:'closed',icon:'🌙', label:'AFTER HOURS'},
+  WEEKEND:        {cls:'closed',icon:'📅', label:'WEEKEND'},
+  HOLIDAY:        {cls:'closed',icon:'🎉', label:'HOLIDAY'},
+};
+
+function fmt_secs(s){
+  const h=Math.floor(s/3600), m=Math.floor((s%3600)/60), sec=s%60;
+  if(h>0) return `${h}h ${m}m`;
+  if(m>0) return `${m}m ${sec}s`;
+  return `${sec}s`;
+}
+
+function updateSessionBanner(){
+  if(!SESS) return;
+  const cfg = SESS_CONFIG[SESS.session] || {cls:'info',icon:'⏺',label:SESS.session};
+  const banner = document.getElementById('sess-banner');
+  const msg    = document.getElementById('sess-msg');
+  const cntd   = document.getElementById('sess-countdown');
+  if(banner) banner.className = 'sess-banner ' + cfg.cls;
+  if(msg)    msg.textContent  = cfg.icon + ' ' + cfg.label + ' — ' + (SESS.message||'');
+  if(cntd && _sessCountdown > 0){
+    cntd.textContent = fmt_secs(_sessCountdown) + ' → ' + (SESS.next_event||'');
+  } else if(cntd){
+    cntd.textContent = SESS.next_event || '';
+  }
+}
+
+async function fetchSession(){
+  try{
+    const r = await fetch('/api/market-session/');
+    SESS = await r.json();
+    _sessCountdown = SESS.countdown_secs || 0;
+    updateSessionBanner();
+
+    // Show pre-session card if market not open
+    if(!SESS.can_trade && SESS.presession){
+      renderPreSession(SESS.presession, SESS);
+    } else if(SESS.can_trade || !SESS.presession){
+      // Clear pre-session view, restore signal card
+      const ps = document.getElementById('pre-session-view');
+      if(ps) ps.style.display = 'none';
+      const main = document.getElementById('main');
+      if(main) main.style.opacity = '';
+    }
+  }catch(e){}
+}
+
+function renderPreSession(ps, sess){
+  const wrap = document.getElementById('pre-session-view');
+  const main = document.getElementById('main');
+  if(!wrap) return;
+  wrap.style.display = '';
+
+  const giftPct = ps.gift_nifty_pct || 0;
+  const giftUp  = giftPct >= 0;
+  const vix     = ps.vix || '--';
+
+  // Global markets HTML
+  const globals = ['SP500','DOW','NASDAQ','Crude','Gold'];
+  let globalHtml = '';
+  for(const g of globals){
+    const gd = ps[g];
+    if(!gd) continue;
+    const up = gd.pct >= 0;
+    globalHtml += `<div class="g-chip">
+      <span class="name">${g}</span>
+      <span class="price" style="color:${up?'var(--green)':'var(--red)'}">${up?'▲':'▼'}${Math.abs(gd.pct).toFixed(2)}%</span>
+    </div>`;
+  }
+
+  // Pivot HTML
+  let pivotHtml = '';
+  if(ps.r2){
+    pivotHtml = `
+    <div class="pivot-row">
+      <div class="pv res"><div class="lbl">R2</div><div class="val">${N(ps.r2,0)}</div></div>
+      <div class="pv res"><div class="lbl">R1</div><div class="val">${N(ps.r1,0)}</div></div>
+      <div class="pv mp"><div class="lbl">Pivot</div><div class="val">${N(ps.pivot,0)}</div></div>
+      <div class="pv sup"><div class="lbl">S1</div><div class="val">${N(ps.s1,0)}</div></div>
+      <div class="pv sup"><div class="lbl">S2</div><div class="val">${N(ps.s2,0)}</div></div>
+    </div>`;
+  }
+
+  wrap.innerHTML = `
+  <div class="pre-card">
+    <h2>📅 Pre-Session Briefing — ${sess.today||''}</h2>
+
+    <div class="pre-grid">
+      <div class="pre-box">
+        <div class="lbl">GIFT Nifty</div>
+        <div class="val" style="color:${giftUp?'var(--green)':'var(--red)'}">${N(ps.gift_nifty||0)}</div>
+        <div class="sub" style="color:${giftUp?'var(--green)':'var(--red)'}">${giftUp?'▲':'▼'}${Math.abs(ps.gift_nifty_chg||0).toFixed(2)} (${Math.abs(giftPct).toFixed(2)}%) expected gap</div>
+      </div>
+      <div class="pre-box">
+        <div class="lbl">India VIX</div>
+        <div class="val" style="color:${vix>20?'var(--red)':vix>15?'var(--yellow)':'var(--green)'}">${vix}</div>
+        <div class="sub">${vix>20?'HIGH — buy small size':vix>15?'Normal — trade carefully':'LOW — good to buy options'}</div>
+      </div>
+      <div class="pre-box">
+        <div class="lbl">NIFTY Prev Close</div>
+        <div class="val">${N(ps.prev_close||0)}</div>
+        <div class="sub">H:${N(ps.prev_high||0,0)}  L:${N(ps.prev_low||0,0)}</div>
+      </div>
+      <div class="pre-box">
+        <div class="lbl">Expected Open</div>
+        <div class="val" style="color:${giftUp?'var(--green)':'var(--red)'}">~${N((ps.prev_close||0)+(ps.gift_nifty_chg||0),0)}</div>
+        <div class="sub">${giftUp?'Gap UP expected':'Gap DOWN expected'}</div>
+      </div>
+    </div>
+
+    ${globalHtml ? `<div style="font-size:10px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;">Global Markets (Overnight)</div>
+    <div class="global-row">${globalHtml}</div>` : ''}
+
+    ${pivotHtml ? `<div style="font-size:10px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px;">Today's Pivot Levels (NIFTY)</div>
+    ${pivotHtml}` : ''}
+
+    <div style="margin-top:14px;background:var(--c2);border-radius:8px;padding:12px;font-size:12px;color:var(--muted);border-left:3px solid var(--yellow);">
+      <b style="color:var(--text);">Pre-session Checklist:</b><br>
+      ✓ Note GIFT Nifty direction<br>
+      ✓ Check global markets (US, SGX)<br>
+      ✓ Mark pivot levels on chart<br>
+      ✓ Decide max risk for today<br>
+      ✓ Set alerts at R1, S1 levels<br>
+      <b style="color:var(--yellow);">⚠ Do NOT place orders until 9:30 AM (after first 15-min candle)</b>
+    </div>
+  </div>`;
+
+  // Keep signal card hidden during pre-session
+  if(main) main.style.opacity = '0.4';
+}
+
+// Countdown tick (every second)
+setInterval(()=>{
+  if(_sessCountdown > 0){
+    _sessCountdown--;
+    updateSessionBanner();
+  }
+}, 1000);
+
+// Refresh session every 60 seconds
+fetchSession();
+setInterval(fetchSession, 60000);
+
+// ── EVERY-SECOND LIVE PRICE ENGINE ────────────────────────────────────────
+let _tickCount = 0;
+
+async function fetchPrice(){
+  try{
+    const r = await fetch('/api/live-price/');
+    const d = await r.json();
+    _tickCount++;
+
+    // Update last-tick timestamp
+    const tickEl = document.getElementById('last-tick');
+    if(tickEl) tickEl.textContent = d.ts || new Date().toLocaleTimeString('en-IN');
+
+    for(const nm of ['NIFTY','BANKNIFTY','SENSEX']){
+      const p = d[nm]; if(!p || !p.price) continue;
+      const price = p.price, pct = p.pct, chg = p.change;
+      const up = chg >= 0;
+      const prevPrice = _prev[nm] || p.prev_price || price;
+      const priceUp = price > prevPrice;
+      const priceDn = price < prevPrice;
+      const changed = price !== prevPrice;
+
+      // ── Ticker price element
+      const pe  = document.getElementById('tkp-'+nm);
+      const ce  = document.getElementById('tkc-'+nm);
+      const oe  = document.getElementById('tkohlc-'+nm);
+      const te  = document.getElementById('tk-'+nm);
+      if(!pe) continue;
+
+      // Update price with color direction
+      pe.textContent = N(price);
+      pe.className = 'tk-price ' + (up ? 'up' : 'dn');
+
+      // Update change badge
+      ce.textContent = (up?'▲':'▼') + Math.abs(pct).toFixed(2) + '%  ' + (up?'+':'') + chg.toFixed(2);
+      ce.className   = 'tk-chg ' + (up ? 'up' : 'dn');
+
+      // OHLC line
+      if(oe && p.open){
+        oe.textContent = 'O:'+N(p.open,0)+' H:'+N(p.high,0)+' L:'+N(p.low,0);
+      }
+
+      // Flash entire ticker item on price tick
+      if(changed){
+        te.classList.remove('flash-g','flash-r');
+        void te.offsetWidth; // reflow
+        te.classList.add(priceUp ? 'flash-g' : 'flash-r');
+        setTimeout(()=>te.classList.remove('flash-g','flash-r'), 400);
+      }
+
+      _prev[nm]  = price;
+      _lp[nm]    = {price, pct, change:chg, up, open:p.open, high:p.high, low:p.low};
+
+      // ── Update inside signal card (active index only)
+      if(nm === IDX){
+        const cp  = document.getElementById('card-live-price');
+        const cc  = document.getElementById('card-live-chg');
+        const lp  = document.getElementById('levels-price');
+        const cd  = document.getElementById('card-day-hl');
+
+        if(cp){
+          cp.textContent = N(price);
+          cp.className   = 'card-price-val ' + (up ? 'up' : 'dn');
+          // Brief flash on tick
+          if(changed){
+            cp.style.transition = 'color .15s';
+            cp.style.color = priceUp ? 'var(--green)' : 'var(--red)';
+            setTimeout(()=>{ cp.style.color=''; }, 300);
+          }
+        }
+        if(cc){
+          cc.textContent = (up?'▲':'▼') + Math.abs(chg).toFixed(2) + ' pts  (' + Math.abs(pct).toFixed(2) + '%)';
+          cc.className   = 'cpc ' + (up ? 'up' : 'dn');
+        }
+        if(lp) lp.textContent = N(price, 0);
+        if(cd && p.open){
+          cd.textContent = 'O:'+N(p.open,0)+'  H:'+N(p.high,0)+'  L:'+N(p.low,0);
+        }
+      }
+    }
+
+    // Update VIX display if available
+    const vixEl = document.getElementById('vix-display');
+    if(vixEl && D && D.vix) vixEl.textContent = D.vix.value;
+
+  }catch(e){}
+}
+
+// Start immediately — poll every 1 second
+fetchPrice();
+setInterval(fetchPrice, 1000);
+
+// ── Switch index ───────────────────────────────────────────────────────────
+function switchIdx(nm){
+  IDX=nm;
+  document.querySelectorAll('.tk-item').forEach(el=>el.classList.remove('active'));
+  document.getElementById('tk-'+nm)?.classList.add('active');
+  if(D) renderSignal();
+}
+
+// ── Render signal card ─────────────────────────────────────────────────────
+function renderSignal(){
+  if(!D) return;
+  const tr=D.trade?.[IDX]||{};
+  const oc=D.option_chain?.[IDX]||{};
+  const ind=D.indices?.[IDX]||{};
+  const vix=D.vix||{};
+  const lotOvr=parseInt(document.getElementById('lot-input').value)||0;
+  const lot=lotOvr>0?lotOvr:(tr.lot||ind.lot||1);
+  document.getElementById('lot-note').textContent=`Default ${tr.lot||'?'} qty — using ${lot} qty`;
+
+  // Recalc PnL
+  const ea=tr.entry_low&&tr.entry_high?(tr.entry_low+tr.entry_high)/2:0;
+  const p1=ea>0?Math.round((tr.target1-ea)*lot):tr.pnl_t1||0;
+  const p2=ea>0?Math.round((tr.target2-ea)*lot):tr.pnl_t2||0;
+  const sl_=ea>0?Math.round((tr.sl-ea)*lot):tr.pnl_sl||0;
+
+  const dc=tr.color||'wait';
+  const scn=tr.scenario||'NORMAL';
+  const scLbl=SCN_LABEL[scn]||scn;
+  const scType=SCN_TYPE[scn]||'info';
+  const liveP=_lp[IDX]?.price||ind.price||0;
+  const liveUp=(_lp[IDX]?.up!==undefined)?_lp[IDX].up:(ind.change_pct||0)>=0;
+  const livePct=_lp[IDX]?.pct!==undefined?_lp[IDX].pct:(ind.change_pct||0);
+
+  let html='';
+
+  if(tr.direction==='WAIT'||!tr.direction||tr.direction==='ERROR'){
+    const ceP = oc.atm_ce_ltp||0;
+    const peP = oc.atm_pe_ltp||0;
+    const tce = tr.trigger_ce||(oc.resistance||0);
+    const tpe = tr.trigger_pe||(oc.support||0);
+    const dOpen= tr.day_open||ind.open||0;
+    const dHigh= tr.day_high||ind.high||0;
+    const dLow = tr.day_low||ind.low||0;
+    html=`
+    <div class="signal-card wait">
+      <div class="scn-pill ${scType}">${scLbl}</div>
+
+      <!-- LIVE PRICE ROW -->
+      <div class="card-price-row">
+        <div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:2px;">${IDX} Live Price</div>
+          <div id="card-live-price" class="card-price-val ${liveUp?'up':'dn'}">${N(liveP)}</div>
+        </div>
+        <div style="text-align:right;">
+          <div id="card-live-chg" class="cpc ${liveUp?'up':'dn'}" style="font-size:14px;font-weight:700;">
+            ${liveUp?'▲':'▼'}${Math.abs(ind.change||0).toFixed(2)} pts &nbsp;(${Math.abs(livePct).toFixed(2)}%)
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:3px;">ATM: ${Number(tr.atm||0).toLocaleString('en-IN')}</div>
+        </div>
+      </div>
+
+      <!-- WAIT HEADER -->
+      <div class="wait-top">
+        <div class="wait-emoji">${scn==='OPENING_RANGE'?'⏳':scn==='DEAD_ZONE'?'😴':scn==='MAX_PAIN_PIN'?'📌':'🤔'}</div>
+        <div>
+          <div class="wait-title">WAIT — DO NOT TRADE</div>
+          <div class="wait-msg">${tr.wait_msg||tr.scenario_desc||'Signals mixed. Watch the trigger levels below.'}</div>
+        </div>
+      </div>
+
+      <!-- DAY STATS -->
+      <div class="day-stats">
+        <div class="ds-box op">
+          <div class="lbl">Open</div>
+          <div class="val">${N(dOpen,0)}</div>
+        </div>
+        <div class="ds-box hi">
+          <div class="lbl">Day High</div>
+          <div class="val">${N(dHigh,0)}</div>
+        </div>
+        <div class="ds-box lo">
+          <div class="lbl">Day Low</div>
+          <div class="val">${N(dLow,0)}</div>
+        </div>
+      </div>
+
+      <!-- TRIGGER LEVELS — what to watch -->
+      <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px;">
+        📍 Watch these levels — enter when market crosses:
+      </div>
+      <div class="triggers">
+        <div class="trig-box ce">
+          <div class="lbl">BUY CE if</div>
+          <div class="arrow">▲</div>
+          <div class="price">${Number(tce).toLocaleString('en-IN')}</div>
+          <div class="action">${IDX} sustains above this</div>
+        </div>
+        <div class="trig-box pe">
+          <div class="lbl">BUY PE if</div>
+          <div class="arrow">▼</div>
+          <div class="price">${Number(tpe).toLocaleString('en-IN')}</div>
+          <div class="action">${IDX} breaks below this</div>
+        </div>
+      </div>
+
+      <!-- ATM PREMIUMS -->
+      <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-bottom:6px;">
+        💰 ATM Option Prices (${Number(tr.atm||0).toLocaleString('en-IN')}):
+      </div>
+      <div class="atm-row">
+        <div class="atm-box ce">
+          <div class="lbl">CE (Call) Price</div>
+          <div class="val">₹${N(ceP)}</div>
+        </div>
+        <div class="atm-box pe">
+          <div class="lbl">PE (Put) Price</div>
+          <div class="val">₹${N(peP)}</div>
+        </div>
+      </div>
+    </div>`;
+  } else {
+    const opt=tr.direction==='BUY CE'?'CE':'PE';
+    html=`
+    <div class="signal-card ${dc}">
+      <div class="scn-pill ${scType}">${scLbl}</div>
+      <div class="dir-label ${dc}">${tr.direction==='BUY CE'?'Market going UP':'Market going DOWN'}</div>
+      <div class="dir-big ${dc}">${tr.direction}</div>
+      <div class="dir-strike">Strike: <b>${IDX} ${Number(tr.strike).toLocaleString('en-IN')} ${opt}</b> &nbsp;·&nbsp; Expiry: ${oc.expiry||'--'}</div>
+
+      <!-- Live price in card -->
+      <div class="card-price-row">
+        <div>
+          <div style="font-size:10px;color:var(--muted);margin-bottom:2px;">${IDX} Live</div>
+          <div id="card-live-price" class="card-price-val ${liveUp?'up':'dn'}">${N(liveP)}</div>
+        </div>
+        <div style="text-align:right;">
+          <div id="card-live-chg" class="cpc ${liveUp?'up':'dn'}" style="font-size:14px;font-weight:700;">
+            ${liveUp?'▲':'▼'}${Math.abs(ind.change||0).toFixed(2)} pts (${Math.abs(livePct).toFixed(2)}%)
+          </div>
+          <div id="card-day-hl" style="font-size:11px;color:var(--muted);margin-top:3px;">
+            O:${N(tr.day_open||ind.open||0,0)} H:${N(tr.day_high||ind.high||0,0)} L:${N(tr.day_low||ind.low||0,0)}
+          </div>
+        </div>
+      </div>
+
+      <!-- HOLD TIME — most prominent -->
+      <div class="hold-box">
+        <div class="hold-icon">⏱️</div>
+        <div class="hold-info">
+          <div class="lbl">Hold Time</div>
+          <div class="hold-time">${tr.hold_time||'30–45 min'}</div>
+          <div class="hold-note">${tr.exit_by||'Exit by 3:15 PM'}</div>
+        </div>
+      </div>
+
+      <!-- Entry / Target / SL -->
+      <div class="ets-grid">
+        <div class="ets-box entry">
+          <div class="lbl">Buy At</div>
+          <div class="val">${inr(tr.entry_low)}–${inr(tr.entry_high)}</div>
+        </div>
+        <div class="ets-box target">
+          <div class="lbl">Target</div>
+          <div class="val">${inr(tr.target1)}</div>
+        </div>
+        <div class="ets-box sl">
+          <div class="lbl">Exit if</div>
+          <div class="val">${inr(tr.sl)}</div>
+        </div>
+      </div>
+
+      <!-- PnL -->
+      <div class="pnl-row">
+        <div class="pnl-box profit">
+          <div class="lbl">Profit (${lot} qty)</div>
+          <div class="val">+${inr(p1)}</div>
+        </div>
+        <div class="pnl-box loss">
+          <div class="lbl">Max Loss</div>
+          <div class="val">${inr(sl_)}</div>
+        </div>
+      </div>
+
+      <!-- Rules -->
+      <div class="rules">
+        <b>Enter:</b> ${tr.direction==='BUY CE'
+          ?`${IDX} stays above ${Number(oc.max_pain||tr.atm||0).toLocaleString('en-IN')}`
+          :`${IDX} stays below ${Number(oc.max_pain||tr.atm||0).toLocaleString('en-IN')}`}
+        &nbsp;&nbsp;
+        <b>Stop:</b> ${IDX} ${tr.direction==='BUY CE'?'breaks below':'breaks above'} ${Number(tr.index_sl||0).toLocaleString('en-IN')}
+        ${vix.value>20?`<br>⚠ VIX ${vix.value} HIGH — buy only 50% of your normal qty`:''}
+      </div>
+    </div>`;
+  }
+
+  // Levels strip
+  html+=`
+  <div class="levels">
+    <div class="lv sup">
+      <div class="lv-lbl">Support</div>
+      <div class="lv-val">${Number(oc.support||0).toLocaleString('en-IN')}</div>
+    </div>
+    <div class="lv cur">
+      <div class="lv-lbl">Now</div>
+      <div class="lv-val" id="levels-price">${N(liveP,0)}</div>
+    </div>
+    <div class="lv res">
+      <div class="lv-lbl">Resistance</div>
+      <div class="lv-val">${Number(oc.resistance||0).toLocaleString('en-IN')}</div>
+    </div>
+  </div>`;
+
+  // PCR + Max Pain line
+  html+=`
+  <div style="background:var(--c1);border-radius:10px;padding:12px 14px;font-size:12px;
+    color:var(--muted);display:flex;gap:16px;flex-wrap:wrap;border:1px solid var(--border);">
+    <span>PCR: <b style="color:${(oc.pcr||1)>1.1?'var(--green)':(oc.pcr||1)<0.9?'var(--red)':'var(--yellow)'}">${oc.pcr||'--'}</b> (${oc.pcr_bias||'Neutral'})</span>
+    <span>Max Pain: <b style="color:var(--yellow)">${Number(oc.max_pain||0).toLocaleString('en-IN')}</b></span>
+    <span>VIX: <b style="color:${(vix.value||0)>20?'var(--red)':'var(--green)'}">${vix.value||'--'}</b></span>
+    <span style="margin-left:auto;color:var(--muted);font-size:10px;">Refreshed ${D.timestamp||''}</span>
+  </div>`;
+
+  document.getElementById('main').innerHTML=html;
+  document.getElementById('loading').style.display='none';
+  document.getElementById('main').style.display='';
+}
+
+// ── Fetch full signal data (every 30s) ────────────────────────────────────
+async function fetchSignal(){
+  try{
+    const r=await fetch('/api/trade-now/');
+    D=await r.json();
+    document.getElementById('upd-time').textContent=D.timestamp||'';
+    renderSignal();
+    countdown=10;
+  }catch(e){console.error(e);}
+}
+
+fetchSignal();
+</script>
+</body>
+</html>

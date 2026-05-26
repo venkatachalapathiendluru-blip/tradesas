@@ -1,6 +1,8 @@
+import logging
 from django import forms
 from django.shortcuts import render, redirect
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.db.models import Avg, Sum, Count, Q
 from django.utils import timezone
 from datetime import date, timedelta, datetime
@@ -8,6 +10,8 @@ from functools import lru_cache
 import pandas as pd
 import holidays
 import json
+
+logger = logging.getLogger(__name__)
 
 from marketdata.models import MarketRecord
 from .models import OptionReversal, OptionTrade
@@ -134,6 +138,7 @@ def generate_confluence_signal(reversal_trend, pivot_sentiment):
 # ==========================================================
 # 3️⃣ Enhanced Dashboard View with Calculators
 # ==========================================================
+@login_required
 def reversal_list(request):
     # OptionReversal.objects.all().delete()
     form = ReversalFilterForm(request.GET or None)
@@ -212,18 +217,20 @@ def reversal_list(request):
             interval="1d"
         ).order_by("-date").first()
 
-        if latest_market and not reversal.spot_price:
+        if latest_market:
+            # Always use current spot for live entry/target/SL pricing
             spot = float(latest_market.close)
 
-            # Calculate strikes
-            strikes = calculate_strikes(spot, reversal.momentum_bias, reversal.index)
-            reversal.spot_price = strikes['spot_price']
-            reversal.atm_strike = strikes['atm_strike']
-            reversal.itm_strike = strikes['itm_strike']
-            reversal.otm_strike = strikes['otm_strike']
-            reversal.deep_otm_strike = strikes['deep_otm_strike']
+            # Only recalculate strikes if not already stored in DB
+            if not reversal.spot_price:
+                strikes = calculate_strikes(spot, reversal.momentum_bias, reversal.index)
+                reversal.spot_price    = strikes['spot_price']
+                reversal.atm_strike    = strikes['atm_strike']
+                reversal.itm_strike    = strikes['itm_strike']
+                reversal.otm_strike    = strikes['otm_strike']
+                reversal.deep_otm_strike = strikes['deep_otm_strike']
 
-            # Calculate entry/exit using selected expiry and real/theoretical premiums
+            # Always compute entry/target/SL with current spot and expiry
             # Determine option type based on trend
             if reversal.to_trend == "Bullish":
                 option_type = "CE"
@@ -359,7 +366,7 @@ def reversal_list(request):
             except Exception as e:
                 # If trade plan generation fails, set to None and continue
                 reversal.trade_plan = None
-                print(f"Trade plan generation failed for {reversal.id}: {e}")
+                logger.warning("Trade plan generation failed for %s: %s", reversal.id, e)
         else:
             reversal.trade_plan = None
 
@@ -615,10 +622,86 @@ def reversal_list(request):
     }
 
     # Use buyer terminal template for cleaner UI
+    context["active_nav"] = "reversals"
     return render(request, "option_reversal/buyer_terminal.html", context)
 
 
 # ==========================================================
+# Signal Performance Dashboard
+# ==========================================================
+@login_required
+def signal_performance_view(request):
+    """Historical performance of all reversal signals vs actual market outcomes."""
+    from django.db.models import Count, Avg, Q
+    from datetime import date, timedelta
+
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+        index = "NIFTY"
+    period = int(request.GET.get("days", 90))
+    cutoff = date.today() - timedelta(days=period)
+
+    base_qs = OptionReversal.objects.filter(
+        index=index,
+        direction_correct__isnull=False,
+        reversal_date__gte=cutoff,
+    ).order_by("-reversal_date")
+
+    total     = base_qs.count()
+    correct   = base_qs.filter(direction_correct=True).count()
+    wrong     = base_qs.filter(direction_correct=False).count()
+    accuracy  = round(correct / total * 100, 1) if total else 0
+
+    ce_qs = base_qs.filter(momentum_bias="BUY_CE")
+    pe_qs = base_qs.filter(momentum_bias="BUY_PE")
+    ce_acc = round(ce_qs.filter(direction_correct=True).count() / ce_qs.count() * 100, 1) if ce_qs.count() else 0
+    pe_acc = round(pe_qs.filter(direction_correct=True).count() / pe_qs.count() * 100, 1) if pe_qs.count() else 0
+
+    avg_gain = base_qs.filter(direction_correct=True).aggregate(a=Avg("actual_change_pct"))["a"] or 0
+    avg_loss = base_qs.filter(direction_correct=False).aggregate(a=Avg("actual_change_pct"))["a"] or 0
+
+    # Month-by-month breakdown
+    monthly = {}
+    for r in base_qs:
+        key = r.reversal_date.strftime("%b %Y")
+        if key not in monthly:
+            monthly[key] = {"correct": 0, "wrong": 0}
+        if r.direction_correct:
+            monthly[key]["correct"] += 1
+        else:
+            monthly[key]["wrong"] += 1
+    for k, v in monthly.items():
+        t = v["correct"] + v["wrong"]
+        v["accuracy"] = round(v["correct"] / t * 100) if t else 0
+        v["total"] = t
+
+    # All signals with outcomes for table
+    signals = list(base_qs.values(
+        "reversal_date", "from_trend", "to_trend", "momentum_bias",
+        "spot_price", "atm_strike", "otm_strike",
+        "actual_next_close", "actual_change_pct", "direction_correct",
+        "outcome_date", "result", "profit_pct",
+        "prev_streak_days", "new_streak_days",
+    )[:200])
+
+    ctx = {
+        "index": index,
+        "period": period,
+        "total": total,
+        "correct": correct,
+        "wrong": wrong,
+        "accuracy": accuracy,
+        "ce_accuracy": ce_acc,
+        "pe_accuracy": pe_acc,
+        "avg_gain_pct": round(avg_gain, 2),
+        "avg_loss_pct": round(avg_loss, 2),
+        "monthly": monthly,
+        "signals": signals,
+    }
+    ctx["active_nav"] = "signal_performance"
+    return render(request, "option_reversal/signal_performance.html", ctx)
+
+
 # Live Market Data API for Ticker
 # ==========================================================
 from django.http import JsonResponse
@@ -986,18 +1069,28 @@ def update_reversals(request):
 # ==========================================================
 # 3️⃣ Detect Option Reversals
 # ==========================================================
-def detect_option_reversals(index, interval="1d"):
-    """Detect trend reversals from MarketRecord data."""
+def detect_option_reversals(index, interval="1d", min_confirmation_bars=2):
+    """
+    Detect confirmed trend reversals from MarketRecord data.
+
+    A reversal is only signalled once the new streak has lasted
+    min_confirmation_bars days — this filters out single-day noise
+    and meaningfully improves directional accuracy.
+    The signal date is set to the CONFIRMATION day (day N of the new
+    streak), not day 1, so traders act on confirmed momentum.
+    Spot price and strikes are persisted at creation time so the
+    reversals page always shows actionable levels.
+    """
     qs = MarketRecord.objects.filter(index=index, interval=interval).order_by("date", "hour")
     if not qs.exists():
-        print(f"⚠️ No MarketRecord found for {index}")
+        logger.warning("No MarketRecord found for %s", index)
         return []
 
     india_holidays = get_india_holidays()
     df = pd.DataFrame([{"date": r.date, "hour": r.hour, "close": float(r.close)} for r in qs])
     df["weekday"] = df["date"].apply(lambda d: d.weekday())
     df = df[(df["weekday"] < 5) & (~df["date"].isin(india_holidays.keys()))]
-    df = df.drop_duplicates(subset=["date"]).sort_values("date")
+    df = df.drop_duplicates(subset=["date"]).sort_values("date").reset_index(drop=True)
 
     df["change"] = df["close"].diff()
     df["direction"] = df["change"].apply(lambda x: 1 if x > 0 else (-1 if x < 0 else 0))
@@ -1011,33 +1104,80 @@ def detect_option_reversals(index, interval="1d"):
         total_change=("change", "sum"),
     ).reset_index(drop=True)
 
+    # Build a date→close lookup for spot price at confirmation day
+    date_close = dict(zip(df["date"], df["close"]))
+
     reversals = []
     for i in range(1, len(streaks)):
-        prev_dir, curr_dir = streaks.loc[i - 1, "direction"], streaks.loc[i, "direction"]
-        if prev_dir != curr_dir and curr_dir != 0:
-            reversal_date = streaks.loc[i, "start_date"]
-            if reversal_date.weekday() >= 5 or reversal_date in india_holidays:
-                continue
-            if OptionReversal.objects.filter(index=index, interval=interval, reversal_date=reversal_date).exists():
-                continue
+        prev_dir = streaks.loc[i - 1, "direction"]
+        curr_dir = streaks.loc[i, "direction"]
+        curr_bars = int(streaks.loc[i, "bars"])
 
-            to_trend = "Bullish" if curr_dir == 1 else "Bearish"
-            signal = "BUY_CE" if to_trend == "Bullish" else "BUY_PE"
+        # Must be a real direction change and new streak must be confirmed
+        if prev_dir == curr_dir or curr_dir == 0:
+            continue
+        if curr_bars < min_confirmation_bars:
+            continue
 
-            OptionReversal.objects.create(
-                index=index,
-                interval=interval,
-                reversal_date=reversal_date,
-                from_trend="Bullish" if prev_dir == 1 else "Bearish",
-                to_trend=to_trend,
-                prev_streak_days=int(streaks.loc[i - 1, "bars"]),
-                new_streak_days=int(streaks.loc[i, "bars"]),
-                prev_change=round(float(streaks.loc[i - 1, "total_change"]), 2),
-                new_change=round(float(streaks.loc[i, "total_change"]), 2),
-                momentum_bias=signal,
-                remarks=f"Trend reversal detected — Option Bias: {signal}",
-            )
-            reversals.append(reversal_date)
-    print(f"✅ {index}: {len(reversals)} reversals detected.")
+        # Signal date = the confirmation day (start_date + min_confirmation_bars - 1)
+        streak_dates = sorted([
+            d for d in date_close.keys()
+            if streaks.loc[i, "start_date"] <= d <= streaks.loc[i, "end_date"]
+        ])
+        if len(streak_dates) < min_confirmation_bars:
+            continue
+        reversal_date = streak_dates[min_confirmation_bars - 1]
+
+        if reversal_date.weekday() >= 5 or reversal_date in india_holidays:
+            continue
+        if OptionReversal.objects.filter(index=index, interval=interval, reversal_date=reversal_date).exists():
+            continue
+
+        to_trend = "Bullish" if curr_dir == 1 else "Bearish"
+        signal   = "BUY_CE"  if to_trend == "Bullish" else "BUY_PE"
+        prev_trend = "Bullish" if prev_dir == 1 else "Bearish"
+
+        # Spot price on confirmation day
+        spot = float(date_close.get(reversal_date, 0))
+
+        # Calculate strikes immediately so they're never NULL
+        strikes = calculate_strikes(spot, signal, index) if spot else {}
+        atm_s   = strikes.get("atm_strike")
+        itm_s   = strikes.get("itm_strike")
+        otm_s   = strikes.get("otm_strike")
+        dotm_s  = strikes.get("deep_otm_strike")
+
+        # Confidence: longer prev streak + bigger move = stronger signal
+        prev_change_abs = abs(float(streaks.loc[i - 1, "total_change"]))
+        new_change_abs  = abs(float(streaks.loc[i, "total_change"]))
+        conf_score = min(95, 40 + int(streaks.loc[i - 1, "bars"]) * 5 + curr_bars * 8)
+
+        signal_strength = "STRONG" if conf_score >= 75 else "MODERATE" if conf_score >= 50 else "WEAK"
+
+        OptionReversal.objects.create(
+            index=index,
+            interval=interval,
+            reversal_date=reversal_date,
+            from_trend=prev_trend,
+            to_trend=to_trend,
+            prev_streak_days=int(streaks.loc[i - 1, "bars"]),
+            new_streak_days=curr_bars,
+            prev_change=round(float(streaks.loc[i - 1, "total_change"]), 2),
+            new_change=round(float(streaks.loc[i, "total_change"]), 2),
+            momentum_bias=signal,
+            spot_price=round(spot, 2) if spot else None,
+            atm_strike=atm_s,
+            itm_strike=itm_s,
+            otm_strike=otm_s,
+            deep_otm_strike=dotm_s,
+            remarks=(
+                f"{signal_strength} reversal — {prev_trend}→{to_trend} confirmed after "
+                f"{curr_bars}d | prev streak {int(streaks.loc[i-1,'bars'])}d | "
+                f"Option Bias: {signal}"
+            ),
+        )
+        reversals.append(reversal_date)
+
+    logger.info("%s: %d confirmed reversals detected.", index, len(reversals))
     return reversals
 

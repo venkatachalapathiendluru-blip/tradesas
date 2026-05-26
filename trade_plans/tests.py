@@ -157,11 +157,12 @@ class LotSizingTests(TestCase):
         )
         self.assertEqual(lots, 1)
         
-        # High confidence = more lots
+        # High confidence = more lots (account_size large enough to not cap risk)
         lots = calculate_suggested_lots(
             confidence_score=80,
             base_lot=1,
-            max_lots=5
+            max_lots=5,
+            account_size=500000
         )
         self.assertGreater(lots, 1)
     

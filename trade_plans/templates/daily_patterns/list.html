@@ -7,8 +7,15 @@
     <title>Daily Market Patterns - {{ instrument }}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); min-height: 100vh; }
+        body { background: linear-gradient(180deg, #f8fbff 0%, #eef4fb 100%); min-height: 100vh; color: #17324b; }
         .pattern-card:hover { transform: translateY(-2px); transition: all 0.2s; }
+        header { background: rgba(255,255,255,.94) !important; border-bottom-color: #d7e3f0 !important; }
+        .bg-gray-900\/80, .bg-gray-800\/50, .bg-gray-900, .bg-gray-900\/30, .bg-gray-800\/10, .from-green-900\/30, .to-green-800\/10, .from-red-900\/30, .to-red-800\/10 {
+            background: rgba(255,255,255,.94) !important;
+        }
+        .border-gray-700, .border-green-700, .border-red-700 { border-color: #d7e3f0 !important; }
+        .text-white { color: #17324b !important; }
+        .text-gray-400, .text-gray-500, .text-gray-300 { color: #5f7893 !important; }
     </style>
 </head>
 <body class="text-gray-100">
