@@ -429,16 +429,18 @@ If this session ends, start a new session with:
 > "Resume STRYKEX_PLAN.md implementation. Read /home/venkat/trade/trading_assistant/STRYKEX_PLAN.md and continue from the last completed step."
 
 ### Progress Tracker (update as steps complete)
-- [ ] STEP 1 — Models + Migrations
-- [ ] STEP 2 — Strategy State Machine
-- [ ] STEP 3 — Portfolio Page (HTML)
-- [ ] STEP 4 — Position Popup Modal
-- [ ] STEP 5 — Strategy Detail Page
-- [ ] STEP 6 — P&L Calendar API
-- [ ] STEP 7 — Performance Analytics Engine
-- [ ] STEP 8 — Broker Status Panel
-- [ ] STEP 9 — Live/Virtual Mode Toggle
-- [ ] STEP 10 — Dashboard Integration
+- [x] STEP 1 — Models + Migrations (`StrategyDeployment`, `DailyPnLSnapshot`, brokerage/taxes on `AutoTrade`)
+- [x] STEP 2 — Strategy State Machine (state gate in `execute_auto_trade`, `deployment_allows_trade` helper)
+- [x] STEP 3 — Portfolio Page (HTML) — `autotrade/templates/autotrade/portfolio.html`
+- [x] STEP 4 — Position Popup Modal / API Views — `autotrade/api_views.py` (16 endpoints)
+- [x] STEP 5 — Strategy Detail Page — `autotrade/templates/autotrade/strategy_detail.html` + views
+- [x] STEP 6 — P&L Calendar API — `analytics.get_pnl_calendar` + `/api/pnl-calendar/` endpoint
+- [x] STEP 7 — Performance Analytics Engine — `autotrade/analytics.py` (win rate, P&L chart, profit factor)
+- [x] STEP 8 — Broker Status / Celery tasks — `auto_resume_paused`, `daily_pnl_snapshot`, `refresh_live_margins`
+- [x] STEP 9 — Live/Virtual Mode Toggle — session-based, `api/mode/` endpoint, portfolio page mode pill
+- [x] STEP 10 — Dashboard Integration — Portfolio button in autotrade dashboard header
+
+**ALL STEPS COMPLETE — commit eb99776**
 
 ---
 
