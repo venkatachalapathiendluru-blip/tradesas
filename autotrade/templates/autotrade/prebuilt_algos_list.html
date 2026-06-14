@@ -12,114 +12,55 @@
   .dir-tag.red{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
   .dir-tag.yellow{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
 
-  /* Banner */
-  .algo-banner{background:linear-gradient(135deg,rgba(124,58,237,.2),rgba(59,130,246,.15));border:1px solid rgba(124,58,237,.25);border-radius:14px;padding:24px 28px;margin-bottom:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
-  .banner-title{font-size:22px;font-weight:900;color:#e2e8f0}
-  .banner-sub{font-size:12px;color:#9ca3af;margin-top:4px}
+  /* Hero banner */
+  .hero-banner{background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(59,130,246,.12));border:1px solid rgba(124,58,237,.25);border-radius:14px;padding:28px 32px;margin-bottom:24px;position:relative;overflow:hidden}
+  .hero-banner::after{content:'';position:absolute;right:-20px;top:-20px;width:160px;height:160px;background:radial-gradient(circle,rgba(124,58,237,.15),transparent 70%);pointer-events:none}
+  .hero-title{font-size:24px;font-weight:900;color:#e2e8f0;margin-bottom:5px}
+  .hero-sub{font-size:12px;color:#6b7280;margin-bottom:0}
+  .hero-count{font-size:11px;color:#4b5563;margin-top:8px}
+  .hero-count span{font-size:18px;font-weight:900;color:#e2e8f0;margin-right:4px}
 
   /* Filter chips */
-  .filter-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
-  .fchip{padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;text-decoration:none;display:inline-block}
+  .filter-wrap{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+  .fchip{padding:5px 13px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;text-decoration:none;display:inline-block;white-space:nowrap}
   .fchip:hover{background:rgba(255,255,255,.08);color:#9ca3af}
   .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.35);color:#60a5fa}
 
   /* Algo cards */
   .algos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-  .algo-item{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:18px;transition:.15s}
-  .algo-item:hover{border-color:rgba(59,130,246,.25);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
-  .ai-header{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;margin-bottom:8px}
-  .ai-name{font-size:14px;font-weight:800;color:#e2e8f0;margin-bottom:2px}
-  .ai-provider{font-size:10px;color:#4b5563}
-  .ai-tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
-  .ai-desc{font-size:11px;color:#4b5563;line-height:1.6;margin-bottom:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .ai-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
-  .ai-stat{background:rgba(255,255,255,.03);border-radius:6px;padding:6px 4px;text-align:center}
-  .ai-stat-v{font-size:12px;font-weight:800;font-family:monospace}
-  .ai-stat-l{font-size:8px;color:#4b5563;margin-top:1px}
-  .ai-invest{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#4b5563;margin-bottom:12px;background:rgba(255,255,255,.03);border-radius:6px;padding:7px 10px}
-  .ai-actions{display:flex;gap:6px}
-  .aibtn{flex:1;padding:8px 10px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;text-align:center;display:inline-block}
-  .aibtn.deploy{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
-  .aibtn.deploy:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-  .aibtn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:#60a5fa}
-  .aibtn.virt:hover{background:rgba(59,130,246,.08)}
-  .aibtn.view{background:transparent;border-color:rgba(255,255,255,.1);color:#6b7280}
-  .aibtn.view:hover{background:rgba(255,255,255,.05);color:#9ca3af}
+  .algo-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:18px;transition:.15s}
+  .algo-card:hover{border-color:rgba(59,130,246,.25);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 </style>
 
+<!-- Breadcrumb -->
 <div style="font-size:11px;color:#4b5563;margin-bottom:16px;display:flex;align-items:center;gap:6px">
   <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#4b5563;text-decoration:none">Pre-Built Algos</a>
   <span style="color:#374151">›</span>
   <span style="color:#9ca3af">{{ page_title }}</span>
 </div>
 
-<!-- Banner -->
-<div class="algo-banner">
-  <div>
-    <div class="banner-title">{{ page_banner }}</div>
-    <div class="banner-sub">{{ page_sub }}</div>
-  </div>
-  <div style="text-align:right;font-size:11px;color:#4b5563">
-    <span style="font-size:18px;font-weight:900;color:#e2e8f0">{{ algos|length }}</span> Strategies Available
-  </div>
+<!-- Hero banner -->
+<div class="hero-banner">
+  <div class="hero-title">{{ page_banner }}</div>
+  <div class="hero-sub">{{ page_sub }}</div>
+  <div class="hero-count"><span>{{ algos|length }}</span> Strategies Available · Back-Tested by Research Analysts</div>
 </div>
 
-<!-- Filters -->
-<div class="filter-row">
+<!-- Category filter chips -->
+<div class="filter-wrap" style="margin-bottom:20px">
   {% for val, label in categories %}
   <a href="?cat={{ val }}" class="fchip {% if cat_filter == val %}active{% endif %}">
-    {% if val == '' %}All {{ algos|length }}{% else %}{{ label }}{% endif %}
+    {% if val == '' %}All ({{ algos|length }}){% else %}{{ label }}{% endif %}
   </a>
   {% endfor %}
 </div>
 
-<!-- Algo Cards -->
+<!-- Algo Cards grid -->
 <div class="algos-grid">
   {% for a in algos %}
-  <div class="algo-item">
-    <div class="ai-header">
-      <div>
-        <div class="ai-name">{{ a.name }}</div>
-        <div class="ai-provider">by {{ a.provider }}</div>
-      </div>
-      <span class="risk-chip {{ a.risk_level }}">{{ a.risk_level }} Risk</span>
-    </div>
-    <div class="ai-tags">
-      {% for tag, color in a.direction_tags %}
-      <span class="dir-tag {{ color }}">{{ tag }}</span>
-      {% endfor %}
-      <span class="dir-tag blue">{{ a.get_category_display }}</span>
-    </div>
-    <div class="ai-desc">{{ a.description }}</div>
-    <div class="ai-stats">
-      <div class="ai-stat">
-        <div class="ai-stat-v" style="color:#22c55e">{{ a.win_rate }}%</div>
-        <div class="ai-stat-l">Win Rate</div>
-      </div>
-      <div class="ai-stat">
-        <div class="ai-stat-v" style="color:#60a5fa">{{ a.rr_ratio }}x</div>
-        <div class="ai-stat-l">R/R Ratio</div>
-      </div>
-      <div class="ai-stat">
-        <div class="ai-stat-v" style="color:{% if a.return_1y >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if a.return_1y >= 0 %}+{% endif %}{{ a.return_1y }}%</div>
-        <div class="ai-stat-l">1Y Return</div>
-      </div>
-      <div class="ai-stat">
-        <div class="ai-stat-v" style="color:#ef4444">-{{ a.max_drawdown }}%</div>
-        <div class="ai-stat-l">Max DD</div>
-      </div>
-    </div>
-    <div class="ai-invest">
-      <span>Min Investment: <b style="color:#9ca3af">₹{{ a.min_investment|floatformat:0 }}</b></span>
-      <span>Net Profit: <b style="color:{% if a.net_profit_1y >= 0 %}#4ade80{% else %}#f87171{% endif %}">{{ a.net_profit_display }}</b></span>
-    </div>
-    <div class="ai-actions">
-      <a href="{% url 'autotrade:prebuilt_detail' a.slug %}" class="aibtn deploy">View Deployment</a>
-      <a href="{% url 'autotrade:prebuilt_detail' a.slug %}" class="aibtn view">View Details</a>
-    </div>
-  </div>
+  {% include "autotrade/_algo_card.html" with algo=a %}
   {% empty %}
-  <div style="color:#4b5563;font-size:13px;padding:40px 0;text-align:center;grid-column:1/-1">No strategies found for this filter.</div>
+  <div style="color:#4b5563;font-size:13px;padding:48px 0;text-align:center;grid-column:1/-1">No strategies found for this filter.</div>
   {% endfor %}
 </div>
 {% endblock %}

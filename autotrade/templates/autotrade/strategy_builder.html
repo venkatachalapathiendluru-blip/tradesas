@@ -2,68 +2,81 @@
 {% block title %}Strategy Builder — AutoTrade{% endblock %}
 {% block content %}
 <style>
-  .sb-hero{text-align:center;padding:60px 20px 40px;max-width:680px;margin:0 auto}
-  .sb-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.25);color:#a78bfa;font-size:10px;font-weight:800;letter-spacing:.8px;padding:4px 12px;border-radius:20px;margin-bottom:18px}
-  .sb-title{font-size:28px;font-weight:900;color:#e2e8f0;margin-bottom:12px;line-height:1.2}
-  .sb-sub{font-size:14px;color:#6b7280;line-height:1.7;margin-bottom:28px}
+  .sb1-box{background:linear-gradient(135deg,rgba(59,130,246,.08),rgba(124,58,237,.06));border:1px solid rgba(59,130,246,.2);border-radius:13px;padding:20px 24px;margin-bottom:28px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+  .sb1-title{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px}
+  .sb1-sub{font-size:12px;color:#6b7280;line-height:1.5}
+  .sb1-link{font-size:11px;color:#60a5fa;text-decoration:none;font-weight:600}
+  .sb1-link:hover{text-decoration:underline}
+  .sb1-btn{padding:10px 22px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:inherit;white-space:nowrap}
+  .sb1-btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+
+  .sb-hero{text-align:center;padding:40px 20px 28px;max-width:680px;margin:0 auto}
+  .sb-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.25);color:#a78bfa;font-size:10px;font-weight:800;letter-spacing:.8px;padding:4px 12px;border-radius:20px;margin-bottom:16px}
+  .sb-title{font-size:28px;font-weight:900;color:#e2e8f0;margin-bottom:10px;line-height:1.2}
+  .sb-sub{font-size:13px;color:#6b7280;line-height:1.7;margin-bottom:26px}
   .sb-waitlist{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
   .sb-input{padding:10px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#111827;color:#e2e8f0;font-size:13px;font-family:inherit;width:260px;outline:none}
   .sb-input:focus{border-color:rgba(124,58,237,.5)}
   .sb-submit{padding:10px 20px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font-family:inherit}
-  .sb-features{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;max-width:860px;margin:0 auto 40px;padding:0 20px}
-  .sb-feat{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:20px}
-  .sb-feat-icon{font-size:24px;margin-bottom:10px}
+  .sb-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:860px;margin:0 auto 36px;padding:0 20px}
+  .sb-feat{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:18px;position:relative;overflow:hidden}
+  .sb-feat-cs{position:absolute;top:10px;right:10px;font-size:8px;font-weight:800;letter-spacing:.5px;padding:2px 7px;border-radius:3px;background:rgba(124,58,237,.15);color:#a78bfa;border:1px solid rgba(124,58,237,.25)}
+  .sb-feat-icon{font-size:22px;margin-bottom:10px}
   .sb-feat-title{font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:5px}
   .sb-feat-sub{font-size:11px;color:#4b5563;line-height:1.6}
-  .sb-preview{background:#111827;border:1px solid rgba(124,58,237,.15);border-radius:14px;padding:20px;max-width:700px;margin:0 auto;opacity:.5;pointer-events:none;position:relative}
-  .sb-preview::after{content:'Coming Soon';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#a78bfa;background:rgba(10,14,26,.7);border-radius:14px}
+  .sb-preview{background:#111827;border:1px solid rgba(124,58,237,.15);border-radius:14px;padding:20px;max-width:700px;margin:0 auto;opacity:.45;pointer-events:none;position:relative}
+  .sb-preview::after{content:'Coming Soon';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#a78bfa;background:rgba(10,14,26,.6);border-radius:14px;letter-spacing:1px}
 </style>
+
+<!-- Strategy Builder 1.0 box -->
+<div class="sb1-box">
+  <div>
+    <div class="sb1-title">Continue with Strategy Builder 1.0</div>
+    <div class="sb1-sub">Strategy Builder 1.0 supports live deployment, backtesting, and automation. You can start trading immediately and later migrate.<br>
+      <a class="sb1-link" href="#">Create strategies right now →</a>
+    </div>
+  </div>
+  <button class="sb1-btn" onclick="window.location.href='#'">Start Building Now</button>
+</div>
 
 <div class="sb-hero">
   <div class="sb-badge">🚧 COMING SOON</div>
-  <div class="sb-title">Build Your Own<br>Automated Strategy</div>
-  <div class="sb-sub">Design custom algo strategies with our visual builder — no coding required. Combine technical indicators, set entry/exit rules, define risk parameters, and backtest before deploying live.</div>
+  <div class="sb-title">The Next Generation<br>Strategy Builder</div>
+  <div class="sb-sub">The new builder coming soon — meanwhile you can continue creating and deploying strategies using our current builder.</div>
   <div class="sb-waitlist">
     <input class="sb-input" id="wl-email" type="email" placeholder="Enter your email for early access" value="{{ request.user.email }}">
-    <button class="sb-submit" onclick="joinWaitlist()">Notify Me →</button>
+    <button class="sb-submit" onclick="joinWL()">Notify Me →</button>
   </div>
-  <div id="wl-msg" style="font-size:11px;color:#4ade80;margin-top:10px;display:none">✓ You're on the waitlist!</div>
+  <div id="wl-msg" style="font-size:11px;color:#4ade80;margin-top:10px;display:none">✓ You're on the early-access list!</div>
 </div>
 
-<div class="sb-features">
+<div class="sb-feats">
   <div class="sb-feat">
+    <div class="sb-feat-cs">COMING SOON</div>
     <div class="sb-feat-icon">📐</div>
-    <div class="sb-feat-title">Visual Strategy Designer</div>
-    <div class="sb-feat-sub">Drag-and-drop builder for entry, exit, and risk management rules. No code needed.</div>
+    <div class="sb-feat-title">Indicator &amp; Price Action Based Builder</div>
+    <div class="sb-feat-sub">Design rule-based strategies combining technical indicators and price-action triggers, without writing a single line of code.</div>
   </div>
   <div class="sb-feat">
-    <div class="sb-feat-icon">🔬</div>
-    <div class="sb-feat-title">Built-in Backtesting</div>
-    <div class="sb-feat-sub">Test on 2+ years of NSE F&O data. See detailed performance stats before going live.</div>
+    <div class="sb-feat-cs">COMING SOON</div>
+    <div class="sb-feat-icon">⏱</div>
+    <div class="sb-feat-title">Option Selling Time Based Builder</div>
+    <div class="sb-feat-sub">Create structured time-based option selling strategies, with intraday and multi-leg support.</div>
   </div>
   <div class="sb-feat">
-    <div class="sb-feat-icon">⚡</div>
-    <div class="sb-feat-title">Instant Deployment</div>
-    <div class="sb-feat-sub">One click to deploy via Upstox. Paper trade first, then go live when confident.</div>
+    <div class="sb-feat-cs">COMING SOON</div>
+    <div class="sb-feat-icon" style="font-size:20px">📊</div>
+    <div class="sb-feat-title">Trading View Pine Based Builder</div>
+    <div class="sb-feat-sub">Import your TradingView Pine Script indicators and convert them into live executable strategies seamlessly.</div>
   </div>
   <div class="sb-feat">
-    <div class="sb-feat-icon">📊</div>
-    <div class="sb-feat-title">40+ Indicators</div>
-    <div class="sb-feat-sub">EMA, RSI, MACD, Bollinger Bands, VWAP, OI flow, PCR, GEX, and many more.</div>
-  </div>
-  <div class="sb-feat">
-    <div class="sb-feat-icon">🛡️</div>
-    <div class="sb-feat-title">Risk Controls</div>
-    <div class="sb-feat-sub">Daily loss limits, position sizing, max drawdown stops, and EOD auto-square.</div>
-  </div>
-  <div class="sb-feat">
-    <div class="sb-feat-icon">📤</div>
-    <div class="sb-feat-title">Publish to Marketplace</div>
-    <div class="sb-feat-sub">Share your strategy with other traders and earn from deployments.</div>
+    <div class="sb-feat-cs">COMING SOON</div>
+    <div class="sb-feat-icon">🤖</div>
+    <div class="sb-feat-title">AI Based No Code Builder</div>
+    <div class="sb-feat-sub">Describe your strategy in plain English — our AI will convert it into a ready-to-deploy algo with zero technical complexity.</div>
   </div>
 </div>
 
-<!-- Preview skeleton -->
 <div class="sb-preview">
   <div style="display:flex;gap:8px;margin-bottom:12px">
     <div style="flex:1;background:rgba(255,255,255,.04);border-radius:6px;height:36px"></div>
@@ -77,11 +90,12 @@
 </div>
 
 <script>
-function joinWaitlist(){
-  const email=document.getElementById('wl-email').value;
-  if(!email)return;
+function joinWL(){
+  const e=document.getElementById('wl-email').value;
+  if(!e)return;
   document.getElementById('wl-msg').style.display='block';
-  document.querySelector('.sb-waitlist').style.display='none';
+  document.querySelector('.sb-waitlist').style.opacity='.5';
+  document.querySelector('.sb-waitlist').style.pointerEvents='none';
 }
 </script>
 {% endblock %}

@@ -1,38 +1,35 @@
 <div class="rec-card">
   <div class="rec-card-top">
-    <div>
+    <div style="min-width:0;flex:1">
       <div class="rec-name">{{ algo.name }}</div>
       <div class="rec-provider">by {{ algo.provider }}</div>
     </div>
     <span class="risk-chip {{ algo.risk_level }}">{{ algo.risk_level }} Risk</span>
   </div>
   <div class="rec-tags">
-    {% for tag, color in algo.direction_tags %}
-    <span class="dir-tag {{ color }}">{{ tag }}</span>
-    {% endfor %}
+    {% for tag, color in algo.direction_tags %}<span class="dir-tag {{ color }}">{{ tag }}</span>{% endfor %}
     <span class="dir-tag blue">{{ algo.get_category_display }}</span>
+    {% if algo.algo_components.count %}<span class="dir-tag yellow">{{ algo.algo_components.count }} Algo Strategies</span>{% endif %}
+  </div>
+  <div style="font-size:11px;color:#4b5563;line-height:1.5;margin-bottom:10px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden">{{ algo.description }}</div>
+  <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between">
+    <div>
+      <div style="font-size:8px;color:#4b5563;text-transform:uppercase;margin-bottom:1px">1Y Return</div>
+      <div style="font-size:16px;font-weight:900;font-family:monospace;color:{% if algo.return_1y >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</div>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:8px;color:#4b5563;text-transform:uppercase;margin-bottom:1px">Min Investment</div>
+      <div style="font-size:12px;font-weight:800;color:#e2e8f0">₹{{ algo.min_investment|floatformat:0 }}</div>
+    </div>
   </div>
   <div class="rec-stats">
-    <div class="rec-stat">
-      <div class="rec-stat-v g">{{ algo.win_rate }}%</div>
-      <div class="rec-stat-l">Win Rate</div>
-    </div>
-    <div class="rec-stat">
-      <div class="rec-stat-v {% if algo.return_1y >= 0 %}g{% else %}r{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</div>
-      <div class="rec-stat-l">1Y Return</div>
-    </div>
-    <div class="rec-stat">
-      <div class="rec-stat-v b">{{ algo.rr_ratio }}x</div>
-      <div class="rec-stat-l">R/R Ratio</div>
-    </div>
-    <div class="rec-stat">
-      <div class="rec-stat-v r">-{{ algo.max_drawdown }}%</div>
-      <div class="rec-stat-l">Max Drawdown</div>
-    </div>
+    <div class="rec-stat"><div class="rec-stat-v g">{{ algo.win_rate }}%</div><div class="rec-stat-l">Win Rate</div></div>
+    <div class="rec-stat"><div class="rec-stat-v b">{{ algo.rr_ratio }}x</div><div class="rec-stat-l">R/R Ratio</div></div>
+    <div class="rec-stat"><div class="rec-stat-v {% if algo.return_1y >= 0 %}g{% else %}r{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</div><div class="rec-stat-l">1Y Return</div></div>
+    <div class="rec-stat"><div class="rec-stat-v r">-{{ algo.max_drawdown }}%</div><div class="rec-stat-l">Max DD</div></div>
   </div>
-  <div class="rec-invest">Min Investment: <b>₹{{ algo.min_investment|floatformat:0 }}</b></div>
   <div class="rec-actions">
-    <a href="{% url 'autotrade:prebuilt_detail' algo.slug %}" class="rab deploy">Instant Deploy</a>
+    <a href="{% url 'autotrade:prebuilt_detail' algo.slug %}" class="rab deploy" style="background:linear-gradient(135deg,#16a34a,#15803d);border-color:transparent">⚡ Instant Deploy</a>
     <a href="{% url 'autotrade:prebuilt_detail' algo.slug %}" class="rab view">View Details</a>
   </div>
 </div>

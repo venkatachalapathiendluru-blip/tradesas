@@ -2,115 +2,147 @@
 {% block title %}AutoTrade Dashboard{% endblock %}
 {% block content %}
 <style>
-  /* Header */
-  .at-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px}
-  .at-title{font-size:20px;font-weight:800;color:#e2e8f0}
-  .at-mode-badge{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;padding:3px 9px;border-radius:5px;font-family:monospace}
-  .mode-paper{background:rgba(245,158,11,.1);color:#f59e0b;border:1px solid rgba(245,158,11,.25)}
-  .mode-live{background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.25)}
-  .mode-off{background:rgba(100,100,100,.1);color:#6b7280;border:1px solid rgba(100,100,100,.2)}
-  .at-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-  .at-action-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid;transition:.15s;cursor:pointer;font-family:inherit}
-  .at-action-btn.blue{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:#60a5fa}
-  .at-action-btn.ghost{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1);color:#6b7280}
-  .at-action-btn.ghost:hover{color:#9ca3af}
+  /* Greeting header */
+  .dash-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px}
+  .dash-greeting{font-size:20px;font-weight:900;color:#e2e8f0}
+  .dash-date{font-size:11px;color:#4b5563;margin-top:3px}
+  .dash-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .dash-btn{padding:7px 14px;border-radius:7px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid;transition:.15s;cursor:pointer;font-family:inherit}
+  .dash-btn.blue{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:#60a5fa}
+  .dash-btn.ghost{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#6b7280}
 
-  /* Toggle */
-  .toggle-wrap{display:flex;align-items:center;gap:8px}
-  .toggle-btn{width:44px;height:22px;border-radius:11px;border:none;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0}
-  .toggle-btn.on{background:#22c55e}
-  .toggle-btn.off{background:#374151}
-  .toggle-btn::after{content:'';position:absolute;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
-  .toggle-btn.on::after{left:25px}
-  .toggle-btn.off::after{left:3px}
-  .toggle-label{font-size:12px;color:#94a3b8}
+  /* Market bar */
+  .mkt-bar{display:flex;gap:0;margin-bottom:18px;background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:11px;overflow:hidden}
+  .mkt-item{padding:10px 18px;display:flex;flex-direction:column;gap:3px;border-right:1px solid rgba(255,255,255,.05);flex:1;min-width:0}
+  .mkt-item:last-child{border-right:none}
+  .mkt-label{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#4b5563}
+  .mkt-val{font-size:14px;font-weight:800;font-family:monospace;color:#e2e8f0;white-space:nowrap}
+  .mkt-chg{font-size:10px;font-family:monospace;font-weight:700}
+  .mkt-sentiment{background:rgba(34,197,94,.08);border-left:1px solid rgba(34,197,94,.2);padding:10px 18px;display:flex;flex-direction:column;gap:3px;min-width:120px}
 
-  /* Alert banners */
+  /* Alert */
   .alert-box{padding:10px 14px;border-radius:8px;font-size:12px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
   .alert-warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:#f59e0b}
   .alert-info{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.15);color:#93c5fd}
 
-  /* KPI cards */
-  .kpi-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:20px}
-  .kpi-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 16px}
-  .kpi-v{font-size:22px;font-weight:800;font-family:monospace;margin-bottom:3px}
-  .kpi-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px}
-  .kpi-trend{font-size:10px;margin-top:3px}
+  /* Two-column */
+  .dash-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-bottom:20px}
+  @media(max-width:900px){.dash-grid{grid-template-columns:1fr}}
 
-  /* Deployed algos quick-view */
-  .dep-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;margin-bottom:20px}
-  .dep-mini{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px;transition:.15s}
-  .dep-mini:hover{border-color:rgba(59,130,246,.2)}
-  .dep-mini-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-  .dep-mini-icon{width:36px;height:36px;border-radius:8px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:#60a5fa;font-family:monospace;flex-shrink:0}
-  .dep-mini-name{font-size:12px;font-weight:700;color:#e2e8f0;margin-bottom:2px;display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
-  .dep-mini-status{font-size:9px}
-  .dep-mini-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .dep-mini-stat{background:#0f172a;border-radius:5px;padding:6px 8px}
-  .dep-mini-sv{font-size:12px;font-weight:700;font-family:monospace;margin-bottom:1px}
-  .dep-mini-sl{font-size:8px;color:#4b5563;text-transform:uppercase}
+  /* Left: Overall P&L card */
+  .pnl-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:20px;height:100%}
+  .pnl-tabs{display:flex;gap:0;border:1px solid rgba(255,255,255,.1);border-radius:8px;overflow:hidden;width:fit-content;margin-bottom:16px}
+  .pnl-tab{padding:5px 14px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;transition:.15s}
+  .pnl-tab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+  .pnl-big{font-size:30px;font-weight:900;font-family:monospace;margin-bottom:3px}
+  .pnl-meta{font-size:11px;color:#4b5563;margin-bottom:16px}
+  .pnl-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:16px}
+  .pnl-kpi{background:#0f172a;border-radius:8px;padding:10px 12px}
+  .pnl-kpi-v{font-size:14px;font-weight:800;font-family:monospace;margin-bottom:2px}
+  .pnl-kpi-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
 
-  /* Quick links */
-  .quick-links{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px}
-  .ql{display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:#111827;text-decoration:none;transition:.15s;flex:1;min-width:160px}
-  .ql:hover{border-color:rgba(59,130,246,.25);background:rgba(59,130,246,.05)}
-  .ql-icon{width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
-  .ql-text{flex:1}
-  .ql-title{font-size:12px;font-weight:700;color:#e2e8f0}
-  .ql-sub{font-size:10px;color:#4b5563}
+  /* Algo table */
+  .atbl{width:100%;border-collapse:collapse;font-size:12px}
+  .atbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#374151;padding:7px 10px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.015)}
+  .atbl td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.03);vertical-align:middle}
+  .atbl tr:last-child td{border-bottom:none}
+  .atbl tr:hover td{background:rgba(255,255,255,.015)}
+  .st-chip{font-size:9px;font-weight:800;padding:2px 8px;border-radius:4px;white-space:nowrap}
+  .st-chip.RUNNING{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .st-chip.WAITING{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .st-chip.PAUSED{background:rgba(100,116,139,.1);color:#94a3b8;border:1px solid rgba(100,116,139,.2)}
+  .st-chip.STOPPED{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
 
-  /* Section card */
+  /* Right: Deployed Algos panel */
+  .dep-panel{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:20px;height:100%}
+  .dep-panel-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px}
+  .dep-ftabs{display:flex;gap:4px;flex-wrap:wrap}
+  .dep-ftab{font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;border:1px solid rgba(255,255,255,.08);background:transparent;color:#4b5563;cursor:pointer;font-family:inherit;transition:.15s}
+  .dep-ftab.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.3);color:#60a5fa}
+  .dep-pcard{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:9px;padding:12px;margin-bottom:8px}
+  .dep-pcard:last-child{margin-bottom:0}
+  .dep-pc-top{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+  .dep-pc-icon{width:32px;height:32px;border-radius:7px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#60a5fa;font-family:monospace;flex-shrink:0}
+  .dep-pc-name{font-size:12px;font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .dep-pc-meta{font-size:9px;color:#4b5563}
+  .dep-pc-pnls{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .dep-pc-pnl{background:#0a0e1a;border-radius:5px;padding:6px 8px}
+  .dep-pc-pnl-v{font-size:13px;font-weight:800;font-family:monospace;margin-bottom:1px}
+  .dep-pc-pnl-l{font-size:8px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
+
+  /* Section tables */
   .sec-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;margin-bottom:16px;overflow:hidden}
   .sec-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.05)}
   .sec-title{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#4b5563;font-family:monospace}
   .sec-count{font-size:9px;padding:2px 7px;border-radius:10px;font-weight:700}
   .sc-open{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
   .sc-history{background:rgba(100,116,139,.1);color:#64748b;border:1px solid rgba(100,116,139,.15)}
-
-  /* Trade tables */
-  .trade-table{width:100%;border-collapse:collapse;font-size:12px}
-  .trade-table th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.01)}
-  .trade-table td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
-  .trade-table tr:last-child td{border-bottom:none}
-  .trade-table tr:hover td{background:rgba(255,255,255,.02)}
-
-  .type-ce{color:#22c55e;font-weight:700;font-family:monospace;font-size:10px}
-  .type-pe{color:#ef4444;font-weight:700;font-family:monospace;font-size:10px}
-  .pnl-pos{color:#22c55e;font-family:monospace;font-weight:700}
-  .pnl-neg{color:#ef4444;font-family:monospace;font-weight:700}
-  .paper-tag{font-size:8px;color:#f59e0b;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
-  .live-tag{font-size:8px;color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
-  .status-open{color:#3b82f6;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);padding:2px 7px;border-radius:4px;font-size:9px;font-weight:700}
+  .ttbl{width:100%;border-collapse:collapse;font-size:12px}
+  .ttbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.01)}
+  .ttbl td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
+  .ttbl tr:last-child td{border-bottom:none}
+  .ttbl tr:hover td{background:rgba(255,255,255,.02)}
+  .ce{color:#22c55e;font-weight:700;font-family:monospace;font-size:10px}
+  .pe{color:#ef4444;font-weight:700;font-family:monospace;font-size:10px}
+  .ptag{font-size:8px;color:#f59e0b;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .ltag{font-size:8px;color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
   .exit-btn{background:transparent;border:1px solid rgba(239,68,68,.3);color:#ef4444;padding:3px 10px;border-radius:5px;font-size:10px;cursor:pointer;transition:.15s}
   .exit-btn:hover{background:rgba(239,68,68,.1)}
-  .no-trades{text-align:center;padding:32px;color:#4b5563;font-size:12px}
+  .no-t{text-align:center;padding:32px;color:#4b5563;font-size:12px}
 
-  /* Win/loss donut strip */
-  .perf-strip{display:flex;gap:10px;margin-bottom:18px;flex-wrap:wrap}
-  .ps-bar{flex:1;min-width:200px;background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px}
+  /* Toggle */
+  .tog-btn{width:44px;height:22px;border-radius:11px;border:none;cursor:pointer;position:relative;transition:background .2s;flex-shrink:0}
+  .tog-btn.on{background:#22c55e}.tog-btn.off{background:#374151}
+  .tog-btn::after{content:'';position:absolute;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+  .tog-btn.on::after{left:25px}.tog-btn.off::after{left:3px}
+
+  /* Insights */
+  .insight-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+  @media(max-width:700px){.insight-row{grid-template-columns:1fr}}
+  .ic{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px}
 </style>
 
-<!-- Header -->
-<div class="at-header">
-  <div style="display:flex;align-items:center;gap:10px">
-    <div class="at-title">AutoTrade</div>
-    {% if profile.enabled %}
-      {% if profile.paper_mode %}
-        <span class="at-mode-badge mode-paper">● PAPER MODE</span>
-      {% else %}
-        <span class="at-mode-badge mode-live">● LIVE MODE</span>
-      {% endif %}
-    {% else %}
-      <span class="at-mode-badge mode-off">● DISABLED</span>
-    {% endif %}
+<!-- Greeting header -->
+<div class="dash-top">
+  <div>
+    <div class="dash-greeting">🌅 Good Morning, {{ request.user.get_full_name|default:request.user.username }}</div>
+    <div class="dash-date">{% now "D, d M Y" %} · AutoTrade Platform</div>
   </div>
-  <div class="at-actions">
-    <div class="toggle-wrap">
-      <button class="toggle-btn {% if profile.enabled %}on{% else %}off{% endif %}" id="toggleBtn" onclick="doToggle()"></button>
-      <span class="toggle-label" id="toggleLabel">{% if profile.enabled %}Enabled{% else %}Disabled{% endif %}</span>
+  <div class="dash-actions">
+    <div style="display:flex;align-items:center;gap:7px">
+      <button class="tog-btn {% if profile.enabled %}on{% else %}off{% endif %}" id="togBtn" onclick="doToggle()"></button>
+      <span style="font-size:12px;color:#94a3b8" id="togLabel">{% if profile.enabled %}Enabled{% else %}Disabled{% endif %}</span>
     </div>
-    <a href="{% url 'autotrade:portfolio' %}" class="at-action-btn blue">📊 Portfolio</a>
-    <a href="{% url 'autotrade:settings' %}" class="at-action-btn ghost">⚙ Settings</a>
+    <a href="{% url 'autotrade:portfolio' %}" class="dash-btn blue">📊 Portfolio</a>
+    <a href="{% url 'autotrade:settings' %}" class="dash-btn ghost">⚙ Settings</a>
+  </div>
+</div>
+
+<!-- Market bar -->
+<div class="mkt-bar">
+  <div class="mkt-item">
+    <div class="mkt-label">NIFTY</div>
+    <div class="mkt-val" id="mktN">—</div>
+    <div class="mkt-chg" id="mktNc" style="color:#4b5563">—</div>
+  </div>
+  <div class="mkt-item">
+    <div class="mkt-label">SENSEX</div>
+    <div class="mkt-val" id="mktS">—</div>
+    <div class="mkt-chg" id="mktSc" style="color:#4b5563">—</div>
+  </div>
+  <div class="mkt-item">
+    <div class="mkt-label">INDIA VIX</div>
+    <div class="mkt-val" id="mktV">—</div>
+    <div class="mkt-chg" id="mktVc" style="color:#4b5563">—</div>
+  </div>
+  <div class="mkt-item">
+    <div class="mkt-label">AutoTrade</div>
+    {% if profile.enabled %}{% if profile.paper_mode %}<div class="mkt-val" style="color:#f59e0b">PAPER</div><div class="mkt-chg" style="color:#f59e0b">Paper Mode</div>{% else %}<div class="mkt-val" style="color:#ef4444">LIVE</div><div class="mkt-chg" style="color:#ef4444">Live Trading</div>{% endif %}{% else %}<div class="mkt-val" style="color:#6b7280">OFF</div><div class="mkt-chg" style="color:#6b7280">Disabled</div>{% endif %}
+  </div>
+  <div class="mkt-sentiment">
+    <div class="mkt-label">Sentiment</div>
+    <div class="mkt-val" style="color:#4ade80;font-size:13px">Bullish 📈</div>
+    <div class="mkt-chg" style="color:#4b5563">Market</div>
   </div>
 </div>
 
@@ -121,141 +153,112 @@
 <div class="alert-box alert-info">ℹ Running in <b>Paper Mode</b> — no real orders are placed. Go Live in <a href="{% url 'autotrade:settings' %}" style="color:#93c5fd;font-weight:700">Settings</a>.</div>
 {% endif %}
 
-<!-- KPI bar -->
-<div class="kpi-row">
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:{% if stats.daily_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
-    <div class="kpi-l">Today P&L</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:{% if stats.total_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
-    <div class="kpi-l">All-time P&L</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:#60a5fa">{{ stats.win_rate }}%</div>
-    <div class="kpi-l">Win Rate</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:#e2e8f0">{{ stats.total }}</div>
-    <div class="kpi-l">Total Trades</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:#22c55e">{{ stats.wins }}</div>
-    <div class="kpi-l">Winners</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:#ef4444">{{ stats.losses }}</div>
-    <div class="kpi-l">Losers</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-v" style="color:#e2e8f0">{{ open_trades|length }}</div>
-    <div class="kpi-l">Open Now</div>
-  </div>
-</div>
+<!-- Two-column -->
+<div class="dash-grid">
 
-<!-- Deployed algos quick view -->
-{% if deployments %}
-<div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:#4b5563;margin-bottom:10px">
-  My Deployed Algos <a href="{% url 'autotrade:my_algos' %}" style="color:#60a5fa;text-decoration:none;font-weight:600;font-size:10px;margin-left:8px">View All →</a>
-</div>
-<div class="dep-row">
-  {% for dep in deployments %}
-  <div class="dep-mini">
-    <div class="dep-mini-top">
-      <div class="dep-mini-icon">{{ dep.algo_name|first|upper }}</div>
-      <div style="min-width:0;flex:1">
-        <div class="dep-mini-name">{{ dep.algo_name }}</div>
-        <div class="dep-mini-status">
-          {% if dep.status == 'RUNNING' %}<span style="color:#4ade80">● Running</span>
-          {% elif dep.status == 'WAITING' %}<span style="color:#f59e0b">◌ Waiting</span>
-          {% elif dep.status == 'PAUSED' %}<span style="color:#94a3b8">⏸ Paused</span>
-          {% else %}<span style="color:#f87171">■ Stopped</span>{% endif %}
+  <!-- LEFT: Overall P&L + algo table -->
+  <div>
+    <div class="pnl-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:8px">
+        <div style="font-size:13px;font-weight:800;color:#e2e8f0">Overall Profit / Loss</div>
+        <div class="pnl-tabs">
+          <button class="pnl-tab {% if not profile.paper_mode %}active{% endif %}">📊 Live</button>
+          <button class="pnl-tab {% if profile.paper_mode %}active{% endif %}">📄 Virtual</button>
         </div>
       </div>
-    </div>
-    <div class="dep-mini-stats">
-      <div class="dep-mini-stat">
-        <div class="dep-mini-sv" style="color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
-        <div class="dep-mini-sl">Today P&L</div>
+      <div class="pnl-big" style="color:{% if stats.total_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
+      <div class="pnl-meta">{{ stats.total }} Transactions · Last updated today</div>
+      <div class="pnl-row">
+        <div class="pnl-kpi">
+          <div class="pnl-kpi-v" style="color:{% if stats.daily_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
+          <div class="pnl-kpi-l">Booked P&L</div>
+        </div>
+        <div class="pnl-kpi">
+          <div class="pnl-kpi-v" style="color:#e2e8f0">{{ deployments|length }}</div>
+          <div class="pnl-kpi-l">Capital Deployed</div>
+        </div>
+        <div class="pnl-kpi">
+          <div class="pnl-kpi-v" style="color:#6b7280">{{ open_trades|length }}</div>
+          <div class="pnl-kpi-l">Active Algos</div>
+        </div>
       </div>
-      <div class="dep-mini-stat">
-        <div class="dep-mini-sv" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
-        <div class="dep-mini-sl">Net Return</div>
-      </div>
-    </div>
-  </div>
-  {% endfor %}
-</div>
-{% endif %}
 
-<!-- Quick links -->
-<div class="quick-links">
-  <a href="{% url 'autotrade:prebuilt_overview' %}" class="ql">
-    <div class="ql-icon" style="background:rgba(124,58,237,.1)">🤖</div>
-    <div class="ql-text">
-      <div class="ql-title">Pre-Built Algos</div>
-      <div class="ql-sub">Browse &amp; deploy strategies</div>
+      <div style="font-size:10px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#374151;margin-bottom:8px">Algo Name</div>
+      {% if deployments %}
+      <div style="overflow-x:auto">
+        <table class="atbl">
+          <thead><tr>
+            <th>Algo</th><th>Mult.</th><th>Status</th><th>Today P&L</th>
+          </tr></thead>
+          <tbody>
+            {% for dep in deployments %}
+            <tr>
+              <td>
+                <a href="{% if dep.algo_slug %}{% url 'autotrade:prebuilt_detail' dep.algo_slug %}{% else %}{% url 'autotrade:my_algos' %}{% endif %}" style="color:#e2e8f0;font-weight:700;text-decoration:none;font-size:12px">{{ dep.algo_name }}</a>
+                {% if dep.order_type == 'LIVE' %}<span class="ltag" style="margin-left:4px">LIVE</span>{% else %}<span class="ptag" style="margin-left:4px">VIRTUAL</span>{% endif %}
+              </td>
+              <td style="font-family:monospace;color:#f59e0b;font-size:11px;font-weight:700">{{ dep.multiplier }}x</td>
+              <td><span class="st-chip {{ dep.status }}">{{ dep.status }}</span></td>
+              <td style="font-family:monospace;font-weight:800;font-size:13px;color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div style="text-align:center;padding:24px;color:#4b5563;font-size:12px">
+        No algos deployed yet. <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#60a5fa;text-decoration:none;font-weight:700">Browse Marketplace →</a>
+      </div>
+      {% endif %}
     </div>
-    <span style="color:#4b5563;font-size:14px">›</span>
-  </a>
-  <a href="{% url 'autotrade:portfolio' %}" class="ql">
-    <div class="ql-icon" style="background:rgba(59,130,246,.1)">📊</div>
-    <div class="ql-text">
-      <div class="ql-title">Portfolio</div>
-      <div class="ql-sub">P&L, positions, history</div>
-    </div>
-    <span style="color:#4b5563;font-size:14px">›</span>
-  </a>
-  <a href="{% url 'autotrade:strategy_builder' %}" class="ql">
-    <div class="ql-icon" style="background:rgba(34,197,94,.1)">🔨</div>
-    <div class="ql-text">
-      <div class="ql-title">Strategy Builder</div>
-      <div class="ql-sub">Build custom strategies</div>
-    </div>
-    <span style="color:#4b5563;font-size:14px">›</span>
-  </a>
-  <a href="{% url 'autotrade:settings' %}" class="ql">
-    <div class="ql-icon" style="background:rgba(100,116,139,.1)">⚙</div>
-    <div class="ql-text">
-      <div class="ql-title">Settings</div>
-      <div class="ql-sub">Risk limits, broker</div>
-    </div>
-    <span style="color:#4b5563;font-size:14px">›</span>
-  </a>
-</div>
+  </div>
 
-<!-- Win/loss visual strip -->
-{% if stats.total > 0 %}
-<div class="perf-strip">
-  <div class="ps-bar" style="display:flex;gap:14px;align-items:center">
-    <canvas id="donutChart" width="80" height="80" style="flex-shrink:0"></canvas>
-    <div style="flex:1">
-      <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;font-weight:700">Win / Loss Split</div>
-      <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:5px">
-        <span style="color:#22c55e">✓ {{ stats.wins }} wins</span>
-        <span style="color:#6b7280">{{ stats.total }} trades</span>
-        <span style="color:#ef4444">✗ {{ stats.losses }} losses</span>
+  <!-- RIGHT: Deployed Algos panel -->
+  <div>
+    <div class="dep-panel">
+      <div class="dep-panel-hdr">
+        <div style="font-size:13px;font-weight:800;color:#e2e8f0">Deployed Algos</div>
+        <a href="{% url 'autotrade:my_algos' %}" style="font-size:10px;color:#60a5fa;text-decoration:none;font-weight:600">View All →</a>
       </div>
-      <div style="height:6px;border-radius:3px;background:rgba(239,68,68,.2);overflow:hidden">
-        <div style="height:100%;width:{{ stats.win_rate }}%;background:linear-gradient(90deg,#22c55e,#4ade80);border-radius:3px;transition:width .6s"></div>
+      <div class="dep-ftabs" style="margin-bottom:14px">
+        <button class="dep-ftab active" onclick="filterDeps('ALL',this)">All</button>
+        <button class="dep-ftab" onclick="filterDeps('RUNNING',this)">Active</button>
+        <button class="dep-ftab" onclick="filterDeps('PAUSED',this)">Paused</button>
+        <button class="dep-ftab" onclick="filterDeps('STOPPED',this)">Stopped</button>
       </div>
-      <div style="font-size:10px;color:#4b5563;margin-top:5px">Win rate: <b style="color:#e2e8f0">{{ stats.win_rate }}%</b></div>
+
+      {% if deployments %}
+        {% for dep in deployments %}
+        <div class="dep-pcard" data-status="{{ dep.status }}">
+          <div class="dep-pc-top">
+            <div class="dep-pc-icon">{{ dep.algo_name|first|upper }}</div>
+            <div style="flex:1;min-width:0">
+              <div class="dep-pc-name">{{ dep.algo_name }}</div>
+              <div class="dep-pc-meta">{{ dep.created_at }}{% if dep.order_type %} · <span style="color:{% if dep.order_type == 'LIVE' %}#4ade80{% else %}#f59e0b{% endif %}">{{ dep.order_type }}</span>{% endif %}</div>
+            </div>
+            <span class="st-chip {{ dep.status }}" style="font-size:8px">{{ dep.status }}</span>
+          </div>
+          <div class="dep-pc-pnls">
+            <div class="dep-pc-pnl">
+              <div class="dep-pc-pnl-v" style="color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
+              <div class="dep-pc-pnl-l">Today P&L</div>
+            </div>
+            <div class="dep-pc-pnl">
+              <div class="dep-pc-pnl-v" style="color:{% if dep.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
+              <div class="dep-pc-pnl-l">Total P&L</div>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div style="text-align:center;padding:40px 20px;color:#4b5563;font-size:12px">
+          <div style="font-size:36px;margin-bottom:10px">🤖</div>
+          No algos deployed yet.<br><a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#60a5fa;text-decoration:none;font-weight:700">Browse Marketplace →</a>
+        </div>
+      {% endif %}
     </div>
-  </div>
-  <div class="ps-bar">
-    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;font-weight:700">Daily Loss Limit</div>
-    <div style="height:6px;border-radius:3px;background:rgba(255,255,255,.06);margin-bottom:4px;overflow:hidden">
-      <div style="height:100%;border-radius:3px;background:{% if stats.daily_pnl <= 0 %}#ef4444{% else %}#22c55e{% endif %};width:{% if stats.daily_pnl < 0 %}{% widthratio stats.daily_pnl_abs profile.daily_loss_limit 100 %}{% else %}0{% endif %}%"></div>
-    </div>
-    <div style="display:flex;justify-content:space-between;font-size:11px">
-      <span style="color:{% if stats.daily_pnl < 0 %}#f87171{% else %}#4ade80{% endif %}">₹{{ stats.daily_pnl|floatformat:0 }}</span>
-      <span style="color:#374151">Limit: ₹{{ profile.daily_loss_limit }}</span>
-    </div>
-    <div style="margin-top:10px;font-size:10px;color:#4b5563">All-time P&L</div>
-    <div style="font-size:18px;font-weight:800;font-family:monospace;color:{% if stats.total_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
   </div>
 </div>
-{% endif %}
 
 <!-- Open Positions -->
 <div class="sec-card">
@@ -265,35 +268,30 @@
   </div>
   {% if open_trades %}
   <div style="overflow-x:auto">
-    <table class="trade-table">
-      <thead><tr>
-        <th>Instrument</th><th>Entry</th><th>SL</th><th>Target</th><th>Mode</th><th>Time</th><th>Exit</th>
-      </tr></thead>
-      <tbody id="openTradesBody">
+    <table class="ttbl">
+      <thead><tr><th>Instrument</th><th>Entry</th><th>SL</th><th>Target</th><th>Mode</th><th>Time</th><th>Exit</th></tr></thead>
+      <tbody id="openTrades">
         {% for t in open_trades %}
-        <tr id="trade-{{ t.id }}">
+        <tr id="tr-{{ t.id }}">
           <td>
-            <span class="{% if t.option_type == 'CE' %}type-ce{% else %}type-pe{% endif %}">{{ t.option_type }}</span>
+            <span class="{% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">{{ t.option_type }}</span>
             <span style="font-weight:700;color:#e2e8f0;margin-left:5px">{{ t.index }}</span>
             <span style="font-family:monospace;color:#9ca3af;margin-left:3px">{{ t.strike }}</span>
-            <div style="font-size:10px;color:#374151;margin-top:1px">{{ t.lots }} lot{% if t.lots > 1 %}s{% endif %} × {{ t.lot_size }}</div>
+            <div style="font-size:10px;color:#374151;margin-top:1px">{{ t.lots }}lot × {{ t.lot_size }}</div>
           </td>
           <td style="font-family:monospace;color:#60a5fa;font-weight:700">₹{{ t.entry_price }}</td>
           <td style="font-family:monospace;color:#f87171">₹{{ t.sl_price }}</td>
           <td style="font-family:monospace;color:#4ade80">₹{{ t.target_price }}</td>
-          <td>{% if t.paper_trade %}<span class="paper-tag">PAPER</span>{% else %}<span class="live-tag">LIVE</span>{% endif %}</td>
+          <td>{% if t.paper_trade %}<span class="ptag">PAPER</span>{% else %}<span class="ltag">LIVE</span>{% endif %}</td>
           <td style="font-size:11px;color:#4b5563">{{ t.created_at|date:"d M H:i" }}</td>
-          <td><button class="exit-btn" onclick="exitTrade({{ t.id }}, this)">Exit</button></td>
+          <td><button class="exit-btn" onclick="exitT({{ t.id }},this)">Exit</button></td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
   {% else %}
-  <div class="no-trades">
-    No open positions.
-    {% if profile.enabled %} AutoTrade will open when the next signal fires.{% else %} Enable AutoTrade above to start.{% endif %}
-  </div>
+  <div class="no-t">No open positions.{% if profile.enabled %} AutoTrade will open when the next signal fires.{% else %} Enable AutoTrade above to start.{% endif %}</div>
   {% endif %}
 </div>
 
@@ -305,23 +303,21 @@
   </div>
   {% if closed_trades %}
   <div style="overflow-x:auto">
-    <table class="trade-table">
-      <thead><tr>
-        <th>Instrument</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th><th>Mode</th><th>Date</th>
-      </tr></thead>
+    <table class="ttbl">
+      <thead><tr><th>Instrument</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th><th>Mode</th><th>Date</th></tr></thead>
       <tbody>
         {% for t in closed_trades %}
         <tr>
           <td>
-            <span class="{% if t.option_type == 'CE' %}type-ce{% else %}type-pe{% endif %}">{{ t.option_type }}</span>
+            <span class="{% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">{{ t.option_type }}</span>
             <span style="font-weight:700;color:#e2e8f0;margin-left:5px">{{ t.index }}</span>
             <span style="font-family:monospace;color:#9ca3af;margin-left:3px">{{ t.strike }}</span>
           </td>
           <td style="font-family:monospace;color:#6b7280">₹{{ t.entry_price }}</td>
           <td style="font-family:monospace;color:#9ca3af">₹{{ t.exit_price|default:"—" }}</td>
-          <td>{% if t.pnl >= 0 %}<span class="pnl-pos">+₹{{ t.pnl|floatformat:0 }}</span>{% else %}<span class="pnl-neg">₹{{ t.pnl|floatformat:0 }}</span>{% endif %}</td>
+          <td>{% if t.pnl >= 0 %}<span style="color:#22c55e;font-family:monospace;font-weight:700">+₹{{ t.pnl|floatformat:0 }}</span>{% else %}<span style="color:#ef4444;font-family:monospace;font-weight:700">₹{{ t.pnl|floatformat:0 }}</span>{% endif %}</td>
           <td style="font-size:10px;font-family:monospace;color:{% if t.exit_reason == 'TARGET' %}#22c55e{% elif t.exit_reason == 'SL' %}#ef4444{% else %}#6b7280{% endif %}">{{ t.exit_reason }}</td>
-          <td>{% if t.paper_trade %}<span class="paper-tag">PAPER</span>{% else %}<span class="live-tag">LIVE</span>{% endif %}</td>
+          <td>{% if t.paper_trade %}<span class="ptag">PAPER</span>{% else %}<span class="ltag">LIVE</span>{% endif %}</td>
           <td style="font-size:11px;color:#374151">{{ t.created_at|date:"d M H:i" }}</td>
         </tr>
         {% endfor %}
@@ -329,39 +325,84 @@
     </table>
   </div>
   {% else %}
-  <div class="no-trades">No closed trades yet.</div>
+  <div class="no-t">No closed trades yet.</div>
   {% endif %}
 </div>
 
-<script>
+<!-- Insights -->
 {% if stats.total > 0 %}
-(function(){
-  var ctx=document.getElementById('donutChart');
-  if(ctx&&typeof Chart!=='undefined'){
-    new Chart(ctx,{type:'doughnut',data:{labels:['Wins','Losses'],datasets:[{data:[{{ stats.wins }},{{ stats.losses }}],backgroundColor:['rgba(34,197,94,.7)','rgba(239,68,68,.6)'],borderColor:['#22c55e','#ef4444'],borderWidth:1}]},options:{responsive:false,cutout:'65%',plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return ' '+c.label+': '+c.parsed;}}}}}});
-  }
-})();
+<div style="font-size:13px;font-weight:800;color:#e2e8f0;margin-bottom:12px">📊 Insights</div>
+<div class="insight-row">
+  <div class="ic">
+    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;font-weight:700">Win / Loss Split</div>
+    <div style="display:flex;align-items:center;gap:14px">
+      <canvas id="donut" width="72" height="72" style="flex-shrink:0"></canvas>
+      <div style="flex:1">
+        <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:7px">
+          <span style="color:#22c55e">✓ {{ stats.wins }} wins</span>
+          <span style="color:#ef4444">✗ {{ stats.losses }} losses</span>
+        </div>
+        <div style="height:5px;border-radius:3px;background:rgba(239,68,68,.2);overflow:hidden;margin-bottom:5px">
+          <div style="height:100%;width:{{ stats.win_rate }}%;background:linear-gradient(90deg,#22c55e,#4ade80);border-radius:3px"></div>
+        </div>
+        <div style="font-size:12px;font-weight:700;color:#e2e8f0">{{ stats.win_rate }}% Win Rate</div>
+        <div style="font-size:10px;color:#4b5563;margin-top:2px">{{ stats.total }} total trades</div>
+      </div>
+    </div>
+  </div>
+  <div class="ic">
+    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:14px;font-weight:700">Performance Summary</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div>
+        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">Today P&L</div>
+        <div style="font-size:16px;font-weight:800;font-family:monospace;color:{% if stats.daily_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">All-time P&L</div>
+        <div style="font-size:16px;font-weight:800;font-family:monospace;color:{% if stats.total_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">Daily Limit Used</div>
+        <div style="height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;margin-top:4px">
+          <div style="height:100%;border-radius:2px;background:#ef4444;width:{% if stats.daily_pnl < 0 %}{% widthratio stats.daily_pnl_abs profile.daily_loss_limit 100 %}{% else %}0{% endif %}%"></div>
+        </div>
+        <div style="font-size:10px;color:#4b5563;margin-top:4px">₹{{ profile.daily_loss_limit }} limit</div>
+      </div>
+      <div>
+        <div style="font-size:10px;color:#4b5563;margin-bottom:3px">Winners / Losers</div>
+        <div style="font-size:13px;font-weight:800;font-family:monospace"><span style="color:#22c55e">{{ stats.wins }}</span><span style="color:#374151"> / </span><span style="color:#ef4444">{{ stats.losses }}</span></div>
+      </div>
+    </div>
+  </div>
+</div>
 {% endif %}
 
+<script>
+{% if stats.total > 0 %}
+(function(){const c=document.getElementById('donut');if(c&&typeof Chart!=='undefined')new Chart(c,{type:'doughnut',data:{labels:['Wins','Losses'],datasets:[{data:[{{ stats.wins }},{{ stats.losses }}],backgroundColor:['rgba(34,197,94,.7)','rgba(239,68,68,.6)'],borderColor:['#22c55e','#ef4444'],borderWidth:1}]},options:{responsive:false,cutout:'65%',plugins:{legend:{display:false}}}});})();
+{% endif %}
+
+function filterDeps(s,btn){
+  document.querySelectorAll('.dep-ftab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
+  document.querySelectorAll('.dep-pcard').forEach(c=>c.style.display=(s==='ALL'||c.dataset.status===s)?'':'none');
+}
 function doToggle(){
   fetch("{% url 'autotrade:toggle' %}",{method:"POST",headers:{"X-CSRFToken":getCookie("csrftoken")}})
-  .then(r=>r.json()).then(d=>{
-    if(d.ok){
-      document.getElementById("toggleBtn").className="toggle-btn "+(d.enabled?"on":"off");
-      document.getElementById("toggleLabel").textContent=d.enabled?"Enabled":"Disabled";
-    }else{alert(d.error);}
-  });
+  .then(r=>r.json()).then(d=>{if(d.ok){document.getElementById("togBtn").className="tog-btn "+(d.enabled?"on":"off");document.getElementById("togLabel").textContent=d.enabled?"Enabled":"Disabled";}else alert(d.error);});
 }
-function exitTrade(id,btn){
+function exitT(id,btn){
   if(!confirm("Exit this trade at market price?"))return;
   btn.disabled=true;btn.textContent="Exiting…";
   fetch(`/autotrade/exit/${id}/`,{method:"POST",headers:{"X-CSRFToken":getCookie("csrftoken")}})
-  .then(r=>r.json()).then(d=>{
-    if(d.ok){const row=document.getElementById("trade-"+id);if(row)row.remove();alert("Exited. P&L: ₹"+d.pnl.toFixed(0));}
-    else{alert("Exit failed: "+d.error);btn.disabled=false;btn.textContent="Exit";}
-  });
+  .then(r=>r.json()).then(d=>{if(d.ok){const r=document.getElementById("tr-"+id);if(r)r.remove();alert("Exited. P&L: ₹"+d.pnl.toFixed(0));}else{alert("Exit failed: "+d.error);btn.disabled=false;btn.textContent="Exit";}});
 }
-function getCookie(name){let v=document.cookie.match("(^|;) ?"+name+"=([^;]*)(;|$)");return v?v[2]:"";}
-setInterval(()=>{fetch("{% url 'autotrade:api_trades' %}").then(r=>r.json());},30000);
+function getCookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");return v?v[2]:"";}
+
+// Try to load market data from Django cache
+fetch('/marketdata/api/kpi/').then(r=>r.json()).then(d=>{
+  if(d.nifty_spot){const v=parseFloat(d.nifty_spot);document.getElementById('mktN').textContent='₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});}
+  if(d.sensex_spot){const v=parseFloat(d.sensex_spot);document.getElementById('mktS').textContent='₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});}
+  if(d.vix){const v=parseFloat(d.vix);document.getElementById('mktV').textContent=v.toFixed(2);document.getElementById('mktVc').style.color=v<15?'#4ade80':v<20?'#f59e0b':'#f87171';}
+}).catch(()=>{});
 </script>
 {% endblock %}

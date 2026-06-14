@@ -2,140 +2,95 @@
 {% block title %}Contact Us — AutoTrade{% endblock %}
 {% block content %}
 <style>
-  .contact-grid{display:grid;grid-template-columns:1fr 1.4fr;gap:24px;align-items:start}
-  @media(max-width:760px){.contact-grid{grid-template-columns:1fr}}
-  .ct-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:24px}
-  .ct-title{font-size:20px;font-weight:800;color:#e2e8f0;margin-bottom:6px}
-  .ct-sub{font-size:12px;color:#6b7280;margin-bottom:22px;line-height:1.6}
-  .ct-field{margin-bottom:14px}
-  .ct-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;margin-bottom:5px}
-  .ct-input{width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;transition:.15s}
-  .ct-input:focus{border-color:rgba(59,130,246,.4)}
-  .ct-select{appearance:none;cursor:pointer}
-  textarea.ct-input{resize:vertical;min-height:110px}
-  .ct-btn{padding:10px 24px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:inherit;transition:.15s;width:100%}
-  .ct-btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
-
-  /* Info side */
-  .info-item{display:flex;gap:14px;margin-bottom:20px;align-items:flex-start}
-  .info-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0}
-  .info-icon.blue{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2)}
-  .info-icon.green{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2)}
-  .info-icon.purple{background:rgba(124,58,237,.1);border:1px solid rgba(124,58,237,.2)}
-  .info-icon.amber{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2)}
-  .info-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;margin-bottom:3px}
-  .info-val{font-size:13px;font-weight:700;color:#e2e8f0}
-  .info-sub{font-size:10px;color:#4b5563;margin-top:2px}
-
-  .faq-link{display:block;padding:12px 16px;border-radius:9px;border:1px solid rgba(255,255,255,.07);background:#0f172a;color:#9ca3af;text-decoration:none;font-size:12px;margin-bottom:8px;transition:.15s}
-  .faq-link:hover{border-color:rgba(59,130,246,.25);color:#60a5fa}
+  .ct-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:24px;margin-bottom:16px}
+  .ct-action-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px}
+  @media(max-width:640px){.ct-action-row{grid-template-columns:1fr}}
+  .ct-btn{display:flex;align-items:center;justify-content:center;gap:9px;padding:13px 16px;border-radius:10px;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;border:none;font-family:inherit;transition:.15s}
+  .ct-btn.ticket{background:#1d4ed8;color:#fff}
+  .ct-btn.ticket:hover{background:#2563eb}
+  .ct-btn.call{background:#0f172a;border:1px solid rgba(255,255,255,.12);color:#e2e8f0}
+  .ct-btn.call:hover{background:rgba(255,255,255,.05)}
+  .ct-btn.whatsapp{background:#16a34a;color:#fff}
+  .ct-btn.whatsapp:hover{background:#15803d}
+  .ci-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  @media(max-width:640px){.ci-grid{grid-template-columns:1fr}}
+  .ci-item{display:flex;align-items:center;gap:12px;padding:14px;background:#0f172a;border:1px solid rgba(255,255,255,.06);border-radius:9px}
+  .ci-icon{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;border:1px solid rgba(255,255,255,.08)}
+  .ci-label{font-size:10px;color:#4b5563;font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px}
+  .ci-val{font-size:13px;font-weight:700;color:#e2e8f0}
 </style>
 
-<div style="font-size:20px;font-weight:800;color:#e2e8f0;margin-bottom:6px">Contact Us</div>
-<div style="font-size:12px;color:#4b5563;margin-bottom:22px">Have a question or need help? We're here for you.</div>
+<div style="font-size:22px;font-weight:900;color:#e2e8f0;margin-bottom:5px">Need Help?</div>
+<div style="font-size:13px;color:#4b5563;margin-bottom:22px">Facing an issue? We're just a message away.</div>
 
-<div class="contact-grid">
-  <!-- Contact form -->
-  <div class="ct-card">
-    <div class="ct-title">Send a Message</div>
-    <div class="ct-sub">Fill in the form below and our team will respond within 24 hours.</div>
-    <form id="contact-form" onsubmit="submitContact(event)">
-      {% csrf_token %}
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div class="ct-field">
-          <div class="ct-lbl">Name</div>
-          <input class="ct-input" name="name" placeholder="Your name" value="{{ request.user.get_full_name|default:request.user.username }}" required>
-        </div>
-        <div class="ct-field">
-          <div class="ct-lbl">Email</div>
-          <input class="ct-input" type="email" name="email" placeholder="you@email.com" value="{{ request.user.email }}" required>
-        </div>
-      </div>
-      <div class="ct-field">
-        <div class="ct-lbl">Category</div>
-        <select class="ct-input ct-select" name="category" required>
-          <option value="">Select a topic…</option>
-          <option value="billing">Billing &amp; Subscription</option>
-          <option value="autotrade">AutoTrade / Order Issues</option>
-          <option value="signals">Trade Signals</option>
-          <option value="data">Market Data</option>
-          <option value="algo">Pre-Built Algos</option>
-          <option value="other">Other</option>
-        </select>
-      </div>
-      <div class="ct-field">
-        <div class="ct-lbl">Subject</div>
-        <input class="ct-input" name="subject" placeholder="Brief subject line" required>
-      </div>
-      <div class="ct-field">
-        <div class="ct-lbl">Message</div>
-        <textarea class="ct-input" name="message" placeholder="Describe your issue or question in detail…" required></textarea>
-      </div>
-      <button type="submit" class="ct-btn" id="ct-submit">Send Message</button>
-      <div id="ct-msg" style="margin-top:10px;font-size:12px;display:none"></div>
-    </form>
+<!-- Get In Touch -->
+<div class="ct-card">
+  <div style="font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px">Get In Touch</div>
+  <div style="font-size:12px;color:#4b5563">Get instant support through WhatsApp or Call</div>
+  <div class="ct-action-row">
+    <button class="ct-btn ticket" onclick="openTicket()">✉ Raise a ticket</button>
+    <a href="tel:+917850934748" class="ct-btn call">📞 Call Us</a>
+    <a href="https://wa.me/917850934748" target="_blank" rel="noopener" class="ct-btn whatsapp">💬 Start WhatsApp Chat</a>
   </div>
+</div>
 
-  <!-- Info sidebar -->
-  <div>
-    <div class="ct-card" style="margin-bottom:16px">
-      <div class="info-item">
-        <div class="info-icon blue">📧</div>
-        <div>
-          <div class="info-lbl">Email Support</div>
-          <div class="info-val">support@tradeassist.pro</div>
-          <div class="info-sub">Response within 24 hours (Mon–Fri)</div>
-        </div>
-      </div>
-      <div class="info-item">
-        <div class="info-icon green">💬</div>
-        <div>
-          <div class="info-lbl">Telegram Community</div>
-          <div class="info-val">@TradeAssistPro</div>
-          <div class="info-sub">Join 2,000+ traders for live discussions</div>
-        </div>
-      </div>
-      <div class="info-item">
-        <div class="info-icon purple">🐦</div>
-        <div>
-          <div class="info-lbl">Twitter / X</div>
-          <div class="info-val">@TradeAssistApp</div>
-          <div class="info-sub">News, updates, market insights</div>
-        </div>
-      </div>
-      <div class="info-item" style="margin-bottom:0">
-        <div class="info-icon amber">⏰</div>
-        <div>
-          <div class="info-lbl">Support Hours</div>
-          <div class="info-val">Mon–Fri 9 AM – 6 PM IST</div>
-          <div class="info-sub">Critical trading issues: 9 AM – 3:30 PM IST</div>
-        </div>
+<!-- Contact Information -->
+<div class="ct-card">
+  <div style="font-size:14px;font-weight:800;color:#e2e8f0;margin-bottom:16px">Contact Information</div>
+  <div class="ci-grid">
+    <div class="ci-item">
+      <div class="ci-icon" style="background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.2)">📧</div>
+      <div>
+        <div class="ci-label">Email</div>
+        <div class="ci-val">support@tradeassist.pro</div>
       </div>
     </div>
-
-    <div class="ct-card">
-      <div style="font-size:11px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#4b5563;margin-bottom:12px">Commonly Asked</div>
-      <a href="{% url 'autotrade:faq' %}#broker" class="faq-link">🔗 How to connect my Upstox broker?</a>
-      <a href="{% url 'autotrade:faq' %}#paper" class="faq-link">📄 What is Paper Mode?</a>
-      <a href="{% url 'autotrade:faq' %}#algo" class="faq-link">🤖 How do Pre-Built Algos work?</a>
-      <a href="{% url 'autotrade:faq' %}#billing" class="faq-link">💳 How to upgrade my plan?</a>
-      <a href="{% url 'autotrade:faq' %}" style="display:block;text-align:center;font-size:11px;color:#60a5fa;text-decoration:none;margin-top:8px;font-weight:600">View all FAQs →</a>
+    <div class="ci-item">
+      <div class="ci-icon" style="background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.2)">📞</div>
+      <div>
+        <div class="ci-label">Phone</div>
+        <div class="ci-val">+91-7850934748</div>
+      </div>
+    </div>
+    <div class="ci-item">
+      <div class="ci-icon" style="background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.2)">💬</div>
+      <div>
+        <div class="ci-label">Chat on WhatsApp</div>
+        <div class="ci-val">+91-7850934748</div>
+      </div>
     </div>
   </div>
 </div>
 
+<!-- Ticket modal -->
+<div id="ticket-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9000;display:none;align-items:center;justify-content:center;padding:20px" onclick="if(event.target===this)closeTicket()">
+  <div style="background:#111827;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:26px;max-width:440px;width:100%">
+    <div style="font-size:16px;font-weight:800;color:#e2e8f0;margin-bottom:4px">Raise a Support Ticket</div>
+    <div style="font-size:12px;color:#4b5563;margin-bottom:18px">We'll respond within 24 hours.</div>
+    <div style="margin-bottom:12px">
+      <div style="font-size:10px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Subject</div>
+      <input id="tk-subj" style="width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box" placeholder="Brief description of your issue">
+    </div>
+    <div style="margin-bottom:18px">
+      <div style="font-size:10px;font-weight:700;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Message</div>
+      <textarea id="tk-msg" style="width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box;resize:vertical;min-height:90px" placeholder="Describe your issue in detail…"></textarea>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button onclick="submitTicket()" style="flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:#2563eb;color:#fff;font-family:inherit">Send Ticket</button>
+      <button onclick="closeTicket()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit">Cancel</button>
+    </div>
+    <div id="tk-done" style="display:none;margin-top:10px;font-size:12px;color:#4ade80;font-weight:600">✓ Ticket submitted! We'll get back within 24 hours.</div>
+  </div>
+</div>
+
 <script>
-function submitContact(e){
-  e.preventDefault();
-  const btn=document.getElementById('ct-submit'); btn.textContent='Sending…'; btn.disabled=true;
-  const data=Object.fromEntries(new FormData(e.target));
-  setTimeout(()=>{
-    const msg=document.getElementById('ct-msg');
-    msg.style.color='#4ade80';
-    msg.textContent='✓ Message sent! We\'ll get back to you within 24 hours.';
-    msg.style.display='block';
-    btn.textContent='Sent ✓'; btn.style.background='rgba(34,197,94,.2)';
-  },900);
+function openTicket(){document.getElementById('ticket-overlay').style.display='flex';}
+function closeTicket(){document.getElementById('ticket-overlay').style.display='none';}
+function submitTicket(){
+  const subj=document.getElementById('tk-subj').value.trim();
+  if(!subj){alert('Please enter a subject');return;}
+  document.getElementById('tk-done').style.display='block';
+  setTimeout(closeTicket,2000);
 }
 </script>
 {% endblock %}
