@@ -9,13 +9,18 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task(name="accounts.generate_trade_signals")
-def generate_trade_signals():
-    """Run every 20 min during market hours. Generates CE/PE signals and sends Telegram alerts."""
+def generate_trade_signals(rapid=False):
+    """
+    Generate CE/PE signals and send Telegram alerts.
+    Called every 20 min by Celery beat, or immediately when a rapid market
+    event is detected (rapid=True bypasses the time-window gate so sudden
+    moves outside the 9:30-11:30 / 1-2 PM windows are still captured).
+    """
     from .signal_engine import generate_signals_now
-    count = generate_signals_now()
+    count = generate_signals_now(rapid=rapid)
     if count > 0:
         send_telegram_alerts.delay()
-    return f"Generated {count} signals"
+    return f"Generated {count} signals (rapid={rapid})"
 
 
 @shared_task(name="accounts.send_telegram_alerts")
@@ -86,20 +91,85 @@ def send_telegram_alerts():
         signal.save(update_fields=["is_sent_telegram"])
 
 
+def _check_intraday_sl_hit(sig, signal_date):
+    """
+    Use yfinance 5m bars for signal_date to estimate whether the option SL
+    was triggered intraday. Returns (sl_hit: bool, worst_option_price: float | None).
+    For CE: checks the intraday spot LOW; for PE: checks the intraday spot HIGH.
+    """
+    try:
+        import yfinance as yf
+        import datetime as dt
+        from optionchain.services import _bs_price, _next_expiry
+
+        ticker_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
+        yfk = ticker_map.get(sig.index, "^NSEI")
+
+        end_date = signal_date + dt.timedelta(days=1)
+        df = yf.download(yfk, start=str(signal_date), end=str(end_date),
+                         interval="5m", progress=False)
+        if df.empty:
+            return False, None
+
+        # Worst-case spot for this option type
+        worst_spot = float(df["Low"].min()) if sig.direction == "CE" else float(df["High"].max())
+
+        next_exp  = _next_expiry(sig.index)
+        days_left = max(1, (next_exp - signal_date).days)
+        T = days_left / 365
+        sigma = max(0.10, float(sig.vix or 15) / 100) if sig.vix else 0.15
+
+        ce_p, pe_p, _ = _bs_price(worst_spot, sig.strike, T, 0.065, sigma)
+        worst_opt = ce_p if sig.direction == "CE" else pe_p
+
+        sl_hit = worst_opt <= sig.stop_loss
+        return sl_hit, round(worst_opt, 1)
+    except Exception:
+        return False, None
+
+
+def _spot_at_close(sig, signal_date):
+    """Fetch closing NIFTY spot via yfinance for backdated resolution."""
+    try:
+        import yfinance as yf
+        import datetime as dt
+        ticker_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
+        yfk = ticker_map.get(sig.index, "^NSEI")
+        end_date = signal_date + dt.timedelta(days=1)
+        df = yf.download(yfk, start=str(signal_date), end=str(end_date),
+                         interval="5m", progress=False)
+        if df.empty:
+            return None, None
+        close_spot = float(df["Close"].iloc[-1])
+        # VIX proxy from low/high range
+        daily_range = float(df["High"].max() - df["Low"].min())
+        sigma = min(0.35, max(0.10, (daily_range / close_spot) * 16))
+        return close_spot, sigma
+    except Exception:
+        return None, None
+
+
 @shared_task(name="accounts.resolve_signal_outcomes")
 def resolve_signal_outcomes():
     """
     Run at 3:35 PM IST — resolve today's PENDING signals against closing spot.
-    For LOSS signals, runs full post-mortem trap analysis and writes failure_reason.
+    Also catches PENDING signals from previous market days (in case Celery was down).
+    Uses intraday B-S SL check so stop-hunt patterns are correctly marked LOSS
+    even when the closing price would show a WIN.
     """
     from .models import TradeSignal
-    from optionchain.services import _fetch_live_spot_and_vix, _bs_price
+    from optionchain.services import _fetch_live_spot_and_vix, _bs_price, _next_expiry
     from django.utils import timezone
-    from datetime import date as _date
+    import datetime as dt
 
     today = timezone.localdate()
+    ist = __import__("pytz").timezone("Asia/Kolkata")
+
+    # Resolve today + any stale PENDING from past 7 market days (handles Celery downtime)
+    cutoff = today - dt.timedelta(days=7)
     pending = TradeSignal.objects.filter(
-        generated_at__date=today,
+        generated_at__date__gte=cutoff,
+        generated_at__date__lte=today,
         outcome="PENDING",
         direction__in=["CE", "PE"],
     )
@@ -107,68 +177,229 @@ def resolve_signal_outcomes():
     if not pending.exists():
         return "No pending signals"
 
-    # Snapshot today's spot move for event post-mortem
     _record_event_move(today)
 
     resolved = 0
     for sig in pending:
         try:
-            spot, vix = _fetch_live_spot_and_vix(sig.index)
-            sigma = 0.26 if sig.index == "SENSEX" else vix / 100
+            sig_date = sig.generated_at.astimezone(ist).date()
+            is_today = (sig_date == today)
 
-            # Compute closing premium value
-            from optionchain.services import _next_expiry
+            # ── Get closing spot ──────────────────────────────────────────────
+            if is_today:
+                spot, vix = _fetch_live_spot_and_vix(sig.index)
+                sigma = 0.26 if sig.index == "SENSEX" else max(0.10, vix / 100)
+            else:
+                # Backdated: use yfinance close for that date
+                spot, sigma = _spot_at_close(sig, sig_date)
+                if spot is None:
+                    # Still can't get data — skip for now
+                    logger.warning(f"No historical spot for {sig.index} {sig_date} — skipping signal {sig.id}")
+                    continue
+                vix = sigma * 100
+
             next_exp  = _next_expiry(sig.index)
-            is_expiry = (next_exp == today)
+            res_date  = sig_date if not is_today else today
+            is_expiry = (next_exp == res_date)
 
             if is_expiry:
                 close_val = max(0, spot - sig.strike) if sig.direction == "CE" else max(0, sig.strike - spot)
             else:
-                days_left = max(1, (next_exp - today).days)
+                days_left = max(1, (next_exp - res_date).days)
                 T = days_left / 365
                 ce_p, pe_p, _ = _bs_price(spot, sig.strike, T, 0.065, sigma)
                 close_val = ce_p if sig.direction == "CE" else pe_p
 
             entry_mid = (sig.entry_lo + sig.entry_hi) / 2
 
-            if close_val >= sig.target2:
-                outcome = "WIN_T2"
-            elif close_val >= sig.target1:
-                outcome = "WIN_T1"
-            elif close_val <= sig.stop_loss:
-                outcome = "LOSS"
-            elif entry_mid > 0 and close_val < sig.entry_lo:
-                outcome = "LOSS"
+            # ── Intraday SL check (before using close price) ──────────────────
+            # If the option hit SL intraday before recovering, it's a real LOSS
+            # regardless of the favourable closing price.
+            sl_hit_intraday, worst_opt_price = _check_intraday_sl_hit(sig, sig_date)
+            direction_correct_note = ""
+
+            if sl_hit_intraday and close_val >= sig.target1:
+                # Stop-hunt pattern: SL hit then market reversed
+                outcome  = "LOSS"
+                close_val = worst_opt_price  # Exit at the SL-breach price
+                direction_note = (
+                    f"⚠ Stop-hunt: intraday option low ~₹{worst_opt_price} hit SL ₹{sig.stop_loss:.0f}. "
+                    f"Market then reversed (close ₹{ce_p if sig.direction == 'CE' else pe_p:.0f}). "
+                    f"Direction was correct but SL taken out."
+                )
+                sig.failure_reason = "STOP_HUNT"
             else:
-                outcome = "EXPIRED"
+                direction_note = ""
+                if close_val >= sig.target2:
+                    outcome = "WIN_T2"
+                elif close_val >= sig.target1:
+                    outcome = "WIN_T1"
+                elif close_val <= sig.stop_loss or (entry_mid > 0 and close_val < sig.entry_lo):
+                    outcome = "LOSS"
+                else:
+                    outcome = "EXPIRED"
 
             pnl = round((close_val - entry_mid) / entry_mid * 100, 1) if entry_mid > 0 else 0
 
-            update_fields = ["outcome", "exit_price", "pnl_pct"]
-            sig.outcome    = outcome
-            sig.exit_price = round(close_val, 1)
-            sig.pnl_pct    = pnl
+            update_fields = ["outcome", "exit_price", "pnl_pct", "resolved_at", "resolution_note"]
+            sig.outcome     = outcome
+            sig.exit_price  = round(close_val, 1)
+            sig.pnl_pct     = pnl
+            sig.resolved_at = timezone.now()
 
-            # ── Post-mortem failure analysis for LOSS signals ──
-            if outcome == "LOSS":
+            gen_time  = sig.generated_at.astimezone(ist).strftime("%I:%M %p")
+            entry_spot = sig.spot or 0
+            spot_chg   = round(spot - entry_spot, 0) if entry_spot else 0
+            pct_chg    = round(spot_chg / entry_spot * 100, 2) if entry_spot else 0
+            backdated  = f" [backdated from {sig_date}]" if not is_today else ""
+
+            if outcome in ("WIN_T1", "WIN_T2"):
+                sig.resolution_note = (
+                    f"EOD{backdated}: {sig.index} premium ₹{close_val:.0f} "
+                    f"(entry ₹{entry_mid:.0f}). Spot {spot_chg:+.0f} pts ({pct_chg:+.2f}%) "
+                    f"from {entry_spot:.0f} @ {gen_time}. Target hit. {direction_note}"
+                )
+            elif outcome == "LOSS":
+                sig.resolution_note = (
+                    f"EOD{backdated}: {sig.index} premium ₹{close_val:.0f} "
+                    f"vs entry ₹{entry_mid:.0f}. Spot {spot_chg:+.0f} pts ({pct_chg:+.2f}%). "
+                    f"Stop-loss hit. {direction_note}"
+                )
+            else:
+                sig.resolution_note = (
+                    f"EOD{backdated}: Expired without T1/SL. "
+                    f"Premium ₹{close_val:.0f} vs entry ₹{entry_mid:.0f} @ {gen_time}."
+                )
+
+            # Post-mortem failure analysis for LOSS
+            if outcome == "LOSS" and not getattr(sig, "failure_reason", None):
                 try:
                     from .market_events import detect_trap_type
                     trap_code, reason_text = detect_trap_type(sig)
                     sig.trap_type      = trap_code
                     sig.failure_reason = reason_text
                     update_fields += ["trap_type", "failure_reason"]
-                    logger.info(f"Trap analysis: {sig.index} {sig.direction} → {trap_code}")
                 except Exception as te:
                     logger.warning(f"Trap analysis failed for signal {sig.id}: {te}")
+            elif outcome == "LOSS" and sig.failure_reason:
+                update_fields += ["failure_reason"]
 
             sig.save(update_fields=update_fields)
             resolved += 1
-            logger.info(f"Resolved {sig.index} {sig.direction} → {outcome} (PnL {pnl}%)")
+            logger.info(f"Resolved {sig.index} {sig.direction} {sig_date} → {outcome} (PnL {pnl}%)")
 
         except Exception as e:
             logger.warning(f"Outcome resolve failed for signal {sig.id}: {e}")
 
     return f"Resolved {resolved} signals"
+
+
+@shared_task(name="accounts.track_live_signal_outcomes")
+def track_live_signal_outcomes():
+    """
+    Run every 5 min during market hours (9:15 AM – 3:30 PM IST).
+    Checks each PENDING TradeSignal against live option chain LTP.
+    Marks WIN_T1 / WIN_T2 / LOSS immediately when hit — no more signals
+    staying PENDING all day while SL was blown hours ago.
+
+    Also detects stop-hunt: SL hit intraday but price recovered past T1.
+    """
+    import pytz, datetime as dt
+    from django.utils import timezone
+    from .models import TradeSignal
+
+    ist = pytz.timezone("Asia/Kolkata")
+    now_ist = timezone.now().astimezone(ist)
+    # Only run during market hours
+    if not (now_ist.weekday() < 5 and
+            (now_ist.hour > 9 or (now_ist.hour == 9 and now_ist.minute >= 15)) and
+            (now_ist.hour < 15 or (now_ist.hour == 15 and now_ist.minute <= 30))):
+        return "Outside market hours"
+
+    today = now_ist.date()
+    pending = TradeSignal.objects.filter(
+        generated_at__date=today,
+        outcome="PENDING",
+        direction__in=["CE", "PE"],
+    )
+    if not pending.exists():
+        return "No PENDING signals today"
+
+    # Try to get live LTP from optionchain data cache
+    try:
+        from optionchain.data_cache import get as dc_get
+    except ImportError:
+        return "optionchain.data_cache unavailable"
+
+    resolved = 0
+    for sig in pending:
+        try:
+            cached = dc_get(sig.index)
+            if not cached:
+                continue
+
+            # Find live LTP for this strike from the option chain
+            live_ltp = None
+            options = cached.get("options", [])
+            for row in options:
+                if row.get("strike") == sig.strike:
+                    live_ltp = row.get("ce") if sig.direction == "CE" else row.get("pe")
+                    break
+
+            # Fallback: use ATM ltp from cache signal
+            if live_ltp is None:
+                sig_data = cached.get("signal", {})
+                if sig_data:
+                    live_ltp = sig_data.get("premium")
+
+            if not live_ltp or live_ltp <= 0:
+                continue
+
+            entry_mid = (sig.entry_lo + sig.entry_hi) / 2
+            outcome = None
+            failure_reason = ""
+            resolution_note = ""
+            now_str = now_ist.strftime("%H:%M IST")
+
+            if live_ltp >= sig.target2:
+                outcome = "WIN_T2"
+                resolution_note = (
+                    f"T2 HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≥ T2 ₹{sig.target2:.0f}. "
+                    f"P&L: +{(live_ltp-entry_mid)/entry_mid*100:.1f}%"
+                )
+            elif live_ltp >= sig.target1:
+                outcome = "WIN_T1"
+                resolution_note = (
+                    f"T1 HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≥ T1 ₹{sig.target1:.0f}. "
+                    f"P&L: +{(live_ltp-entry_mid)/entry_mid*100:.1f}%"
+                )
+            elif live_ltp <= sig.stop_loss:
+                outcome = "LOSS"
+                failure_reason = "SL_HIT"
+                resolution_note = (
+                    f"SL HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≤ SL ₹{sig.stop_loss:.0f}. "
+                    f"P&L: {(live_ltp-entry_mid)/entry_mid*100:.1f}%"
+                )
+
+            if outcome:
+                pnl = round((live_ltp - entry_mid) / entry_mid * 100, 1) if entry_mid > 0 else 0
+                sig.outcome = outcome
+                sig.exit_price = round(live_ltp, 1)
+                sig.pnl_pct = pnl
+                sig.resolved_at = timezone.now()
+                sig.resolution_note = resolution_note
+                update_fields = ["outcome", "exit_price", "pnl_pct", "resolved_at", "resolution_note"]
+                if failure_reason:
+                    sig.failure_reason = failure_reason
+                    update_fields.append("failure_reason")
+                sig.save(update_fields=update_fields)
+                resolved += 1
+                logger.info(f"LIVE resolve: {sig.index} {sig.direction} {sig.strike} → {outcome} @ ₹{live_ltp}")
+
+        except Exception as e:
+            logger.warning(f"Live outcome track failed for signal {sig.id}: {e}")
+
+    return f"Live-resolved {resolved} signals"
 
 
 def _record_event_move(today):
@@ -213,6 +444,45 @@ def cleanup_old_signals():
     deleted, _ = TradeSignal.objects.filter(generated_at__lt=cutoff).delete()
     logger.info(f"Cleanup: deleted {deleted} signals older than 7 days")
     return f"Deleted {deleted} old signals"
+
+
+@shared_task(name="accounts.check_upstox_auth")
+def check_upstox_auth():
+    """
+    Run at 9:00 AM Mon-Fri. If Upstox is not authenticated, sends a Telegram
+    alert to the owner so they can reconnect before trading starts.
+    """
+    try:
+        from optionchain.upstox import is_authenticated
+        if is_authenticated():
+            logger.info("Upstox auth check: already connected — OK")
+            return "upstox_ok"
+
+        import os
+        bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        chat_id   = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
+        if not bot_token or not chat_id:
+            logger.warning("Upstox not connected but Telegram not configured — skipping alert")
+            return "no_telegram"
+
+        msg = (
+            "⚠️ *Upstox Not Connected*\n\n"
+            "Option prices are currently estimated (not live traded prices).\n\n"
+            "🔌 *Connect now:*\n"
+            "http://127.0.0.1:8002/marketdata/upstox/auth/\n\n"
+            "Do this before 9:15 AM for accurate CE/PE prices, real OI and bid/ask data."
+        )
+        import requests as _req
+        _req.post(
+            f"https://api.telegram.org/bot{bot_token}/sendMessage",
+            json={"chat_id": chat_id, "text": msg, "parse_mode": "Markdown"},
+            timeout=8,
+        )
+        logger.warning("Upstox not connected at 9:00 AM — Telegram alert sent")
+        return "alert_sent"
+    except Exception as e:
+        logger.error("check_upstox_auth task error: %s", e)
+        return "error"
 
 
 @shared_task(name="accounts.morning_email_digest")
@@ -280,7 +550,7 @@ def night_plan_alert():
         try:
             plan = compute_night_plan(index)
             _send_night_plan_notification(index, plan)
-            results.append(f"{index}: {plan.get('direction')} {plan.get('conf_pct')}%")
+            results.append(f"{index}: {plan.get('direction_bias')} {plan.get('trade_permission')} {plan.get('confidence')}%")
         except Exception as e:
             logger.error("night_plan_alert [%s]: %s", index, e)
             results.append(f"{index}: ERROR {e}")
@@ -290,9 +560,10 @@ def night_plan_alert():
 
 def _send_night_plan_notification(index: str, plan: dict):
     """Format and send Telegram + SMS for the night plan."""
-    direction = plan.get("direction", "NEUTRAL")
-    conf = plan.get("conf_pct", 0)
-    conf_label = plan.get("conf_label", "LOW")
+    direction_bias = plan.get("direction_bias", "NEUTRAL")
+    trade_permission = plan.get("trade_permission", "WAIT")
+    conf = plan.get("confidence", 0)
+    conf_label = plan.get("confidence_label", "LOW")
     trade = plan.get("trade")
     spot  = plan.get("spot", 0)
     vix   = plan.get("vix", 0)
@@ -300,18 +571,26 @@ def _send_night_plan_notification(index: str, plan: dict):
     expiry = plan.get("expiry", "")
     dte   = plan.get("dte", 0)
     ts    = plan.get("generated_at", "")
+    risk  = plan.get("risk_level", "MODERATE")
+    scenario = plan.get("scenario", {})
+    closing  = plan.get("closing_pattern", "")
 
-    icon = "📈" if direction == "BULLISH" else ("📉" if direction == "BEARISH" else "⚖")
-    side = "CE (CALL)" if direction == "BULLISH" else ("PE (PUT)" if direction == "BEARISH" else "—")
+    icon = "📈" if direction_bias == "BULLISH" else ("📉" if direction_bias == "BEARISH" else "⚖")
 
     lines = [
-        f"{icon} *{index} Night Holding Plan* — {ts}",
+        f"{icon} *{index} Night Plan* — {ts}",
         f"━━━━━━━━━━━━━━━━━━",
-        f"Direction : *{direction}* → Buy *{side}*",
+        f"Bias: *{direction_bias}*  |  Trade: *{trade_permission}*  |  Risk: {risk}",
         f"Confidence: *{conf}%* ({conf_label})",
         f"Spot ₹{spot:,.0f}  |  VIX {vix}  |  PCR {pcr}",
-        f"Expiry: {expiry} ({dte}d to go)",
+        f"Expiry: {expiry} ({dte}d)  |  Close: {closing}",
     ]
+    if scenario:
+        lines.append(
+            f"Scenario: Bull {scenario.get('bullish_prob',0)}% / "
+            f"Side {scenario.get('sideways_prob',0)}% / "
+            f"Bear {scenario.get('bearish_prob',0)}%"
+        )
     if trade:
         lines += [
             f"━━━━━━━━━━━━━━━━━━",
@@ -342,13 +621,13 @@ def _send_night_plan_notification(index: str, plan: dict):
         from accounts.sms_service import send_sms
         if trade:
             sms = (
-                f"{index} Night Plan: {direction} {conf}%"
+                f"{index} Night Plan: {direction_bias} {conf}%"
                 f" | {trade['strike']}{trade['side']}"
                 f" Prem {trade['prem']} SL {trade['sl']}"
                 f" T1 {trade['t1']}"
             )
         else:
-            sms = f"{index} Night Plan: {direction} {conf}% — NO TRADE tonight"
+            sms = f"{index} Night Plan: {direction_bias} {conf}% — NO TRADE tonight"
         send_sms(sms)
     except Exception as e:
         logger.warning("Night plan SMS [%s]: %s", index, e)
@@ -375,17 +654,22 @@ def download_nse_bhav():
 def run_all_backtests():
     """Weekly task: run 90-day backtest for all indices and persist results."""
     from marketdata.backtest_engine import run_backtest, save_backtest_result
+    from django.core.cache import cache
     results = {}
     for idx in ("NIFTY", "SENSEX", "BANKNIFTY"):
         logger.info("Running backtest: %s", idx)
         try:
             result = run_backtest(idx, days=90)
             run = save_backtest_result(result)
+            acc = result.get("accuracy_pct", 0)
             results[idx] = {
-                "accuracy": result.get("accuracy_pct", 0),
+                "accuracy": acc,
                 "trades":   result.get("total_trades", 0),
                 "run_id":   run.pk if run else None,
             }
+            # Cache win rate for signal engine (7-day TTL, refreshed weekly)
+            cache.set(f"backtest_wr_{idx}", acc / 100, timeout=7 * 24 * 3600)
+            logger.info("Backtest %s: %.1f%% win rate cached", idx, acc)
         except Exception as e:
             logger.error("Backtest failed [%s]: %s", idx, e)
             results[idx] = {"error": str(e)}
@@ -430,10 +714,11 @@ def run_single_backtest(index: str, days: int = 90):
             vix=t["vix"], pcr=t["pcr"], data_source=t["data_source"],
         ) for t in result["trades"]]
         BacktestTrade.objects.bulk_create(bt_rows)
-        # Cache result for instant UI reads
+        # Cache result for instant UI reads + signal engine win rate
         from django.core.cache import cache
         cache.set(f"backtest:result:{index}:{days}", result, timeout=3600)
         cache.set(f"backtest:run_id:{index}:{days}", run.pk, timeout=3600)
+        cache.set(f"backtest_wr_{index}", result["accuracy_pct"] / 100, timeout=7 * 24 * 3600)
         return {"run_id": run.pk, "accuracy": result["accuracy_pct"]}
     except Exception as e:
         run.status = "FAILED"
@@ -441,3 +726,85 @@ def run_single_backtest(index: str, days: int = 90):
         run.save()
         logger.error("Backtest task failed [%s]: %s", index, e)
         raise
+
+
+@shared_task(name="accounts.monitor_trade_alerts")
+def monitor_trade_alerts():
+    """Run every 2 min during market hours — checks open alerts, trails SL, closes expired."""
+    from marketdata.alert_engine import monitor_alerts
+    monitor_alerts()
+    return "Alerts monitored"
+
+
+@shared_task(name="accounts.signal_orchestrator")
+def signal_orchestrator():
+    """
+    Run every 2 min during market hours.
+    Orchestrates live signal updates, confidence evolution, trade health,
+    entry re-validation, Smart Hold/Exit, and WebSocket broadcast.
+    """
+    import datetime
+    now = datetime.datetime.now()
+    if now.weekday() >= 5:
+        return "Weekend — skipped"
+
+    from marketdata.signal_orchestrator import orchestrate
+    for index in ("NIFTY", "SENSEX"):
+        try:
+            result = orchestrate(index)
+            logger.info("Orchestrator [%s]: conf=%s health=%s",
+                        index,
+                        result.get("confidence", {}).get("current"),
+                        result.get("trade_health", {}).get("verdict"))
+        except Exception as e:
+            logger.error("Orchestrator [%s] failed: %s", index, e)
+    return "Orchestration complete"
+
+
+@shared_task(name="accounts.eod_report")
+def eod_report():
+    """Send end-of-day report to all Telegram subscribers at 3:45 PM IST."""
+    import datetime
+    import pytz
+    from marketdata.models import TradeAlert, TradeResult
+
+    ist = pytz.timezone("Asia/Kolkata")
+    today = datetime.date.today()
+
+    report = {}
+    for index in ("NIFTY", "SENSEX"):
+        results = TradeResult.objects.filter(
+            alert__index=index, alert__signal_date=today
+        ).select_related("alert")
+
+        wins  = results.filter(outcome="WIN").count()
+        losses = results.filter(outcome="LOSS").count()
+
+        # Chase-avoided count: alerts that had CHASE/EXPIRED status but no trade result
+        avoided = TradeAlert.objects.filter(
+            index=index, signal_date=today, status="EXPIRED"
+        ).count()
+
+        best = results.filter(outcome="WIN").order_by("-pnl_pct").first()
+        best_gain = float(best.pnl_pct) if best else 0
+        best_trade = (f"{best.alert.strike} {best.alert.direction}" if best else "—")
+
+        # Tomorrow bias from night engine
+        try:
+            from marketdata.night_engine import compute_night_plan
+            night = compute_night_plan(index)
+            tomorrow_bias = night.get("direction_bias", "NEUTRAL") if night else "NEUTRAL"
+        except Exception:
+            tomorrow_bias = "NEUTRAL"
+
+        if wins + losses > 0:
+            report[index] = {
+                "wins": wins, "losses": losses, "avoided": avoided,
+                "best_gain": best_gain, "best_trade": best_trade,
+                "tomorrow_bias": tomorrow_bias,
+            }
+
+    if report:
+        from accounts.telegram_service import notify_eod_report
+        notify_eod_report(report)
+        logger.info("EOD report sent for %d indices", len(report))

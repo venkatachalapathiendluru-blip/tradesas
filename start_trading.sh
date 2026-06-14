@@ -1,97 +1,175 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────────────────────
-#  Trading Assistant — Daily Start Script
-#  Run this every morning before market opens (before 9:00 AM)
+#  TradeAssist — Master Start Script
+#  Usage:  bash start_trading.sh
+#  Stop:   bash stop_trading.sh
 # ─────────────────────────────────────────────────────────────────────────────
-set -e
+set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
-PYTHON=".venv/bin/python"
-LOG_DIR="$DIR/logs"
-mkdir -p "$LOG_DIR"
+PYTHON="$DIR/.venv/bin/python"
+CELERY="$DIR/.venv/bin/celery"
+DAPHNE="$DIR/.venv/bin/daphne"
+LOG="$DIR/logs"
+mkdir -p "$LOG"
 
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Trading Assistant — Starting all services"
-echo "  $(date '+%A %d %B %Y %I:%M %p IST')"
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+PORT=8002
+NGROK_PORT=8002
+
+# ── Colour helpers ────────────────────────────────────────────────────────────
+RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
+BLUE='\033[0;34m'; BOLD='\033[1m'; RESET='\033[0m'
+ok()   { echo -e "      ${GREEN}✅ $*${RESET}"; }
+warn() { echo -e "      ${YELLOW}⚠  $*${RESET}"; }
+fail() { echo -e "      ${RED}❌ $*${RESET}"; }
+info() { echo -e "      ${BLUE}ℹ  $*${RESET}"; }
+
+echo ""
+echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo -e "${BOLD}  TradeAssist — Starting all services${RESET}"
+echo -e "  $(date '+%A %d %B %Y %I:%M %p')"
+echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+
+# ── 0. Kill stale processes ───────────────────────────────────────────────────
+echo ""
+echo -e "${BOLD}[0/4] Cleaning up stale processes...${RESET}"
+pkill -f "daphne.*trading_assistant" 2>/dev/null && warn "Killed old Daphne" || true
+pkill -f "manage.py runserver" 2>/dev/null && warn "Killed old Django" || true
+pkill -f "celery.*trading_assistant" 2>/dev/null && warn "Killed old Celery" || true
+pkill -f "ngrok http $NGROK_PORT" 2>/dev/null && warn "Killed old ngrok" || true
+sleep 1
+ok "Clean"
 
 # ── 1. Redis ──────────────────────────────────────────────────────────────────
 echo ""
-echo "[1/4] Redis..."
+echo -e "${BOLD}[1/4] Redis...${RESET}"
 if redis-cli ping > /dev/null 2>&1; then
-  echo "      ✅ Already running"
+    ok "Already running"
 else
-  sudo systemctl start redis-server 2>/dev/null || sudo systemctl start redis 2>/dev/null || redis-server --daemonize yes
-  sleep 1
-  redis-cli ping > /dev/null && echo "      ✅ Started" || { echo "      ❌ Redis failed to start"; exit 1; }
+    sudo systemctl start redis-server 2>/dev/null \
+        || sudo systemctl start redis 2>/dev/null \
+        || redis-server --daemonize yes --loglevel warning
+    sleep 1
+    redis-cli ping > /dev/null 2>&1 && ok "Started" || { fail "Redis failed"; exit 1; }
 fi
 
-# ── 2. Kill any stale processes ───────────────────────────────────────────────
+# ── 2. Django (Daphne ASGI + WebSocket) ──────────────────────────────────────
 echo ""
-echo "[2/4] Cleaning up old processes..."
-pkill -f "manage.py runserver" 2>/dev/null && echo "      Killed old Django" || true
-pkill -f "run_fastapi.py" 2>/dev/null && echo "      Killed old FastAPI" || true
-sleep 1
+echo -e "${BOLD}[2/4] Database migrations...${RESET}"
+"$PYTHON" manage.py migrate --noinput 2>&1 | tail -3 || warn "Migration issue (non-fatal)"
+ok "Migrations done"
 
-# ── 3. Django (port 8002) ─────────────────────────────────────────────────────
 echo ""
-echo "[3/4] Django (port 8002)..."
-nohup $PYTHON manage.py runserver 8002 --noreload > "$LOG_DIR/django.log" 2>&1 &
+echo -e "${BOLD}[3/4] Django / Daphne (port $PORT)...${RESET}"
+nohup "$DAPHNE" -p "$PORT" trading_assistant.asgi:application \
+    > "$LOG/django.log" 2>&1 &
 DJANGO_PID=$!
-echo $DJANGO_PID > "$LOG_DIR/django.pid"
-sleep 3
-if kill -0 $DJANGO_PID 2>/dev/null; then
-  echo "      ✅ Running (PID $DJANGO_PID)"
+echo "$DJANGO_PID" > "$LOG/django.pid"
+for i in $(seq 1 15); do
+    curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/" 2>/dev/null | grep -q "302\|200" && break
+    sleep 1
+done
+if kill -0 "$DJANGO_PID" 2>/dev/null; then
+    ok "Running (PID $DJANGO_PID)"
 else
-  echo "      ❌ Django failed — check $LOG_DIR/django.log"
-  tail -20 "$LOG_DIR/django.log"
-  exit 1
+    fail "Django failed — check $LOG/django.log"
+    tail -20 "$LOG/django.log"
+    exit 1
 fi
 
-# ── 4. FastAPI (port 8003) ────────────────────────────────────────────────────
+# ── 3. Celery worker + beat ───────────────────────────────────────────────────
 echo ""
-echo "[4/4] FastAPI (port 8003)..."
-nohup $PYTHON run_fastapi.py > "$LOG_DIR/fastapi.log" 2>&1 &
-FASTAPI_PID=$!
-echo $FASTAPI_PID > "$LOG_DIR/fastapi.pid"
-sleep 3
-if kill -0 $FASTAPI_PID 2>/dev/null; then
-  echo "      ✅ Running (PID $FASTAPI_PID)"
+echo -e "${BOLD}[4/4] Celery worker + beat (signals & Telegram alerts)...${RESET}"
+rm -f celerybeat-schedule celerybeat-schedule.db 2>/dev/null || true
+nohup "$CELERY" -A trading_assistant worker -B \
+    --loglevel=warning \
+    --logfile="$LOG/celery.log" \
+    > /dev/null 2>&1 &
+CELERY_PID=$!
+echo "$CELERY_PID" > "$LOG/celery.pid"
+sleep 4
+if kill -0 "$CELERY_PID" 2>/dev/null; then
+    ok "Running (PID $CELERY_PID)"
 else
-  echo "      ❌ FastAPI failed — check $LOG_DIR/fastapi.log"
-  tail -20 "$LOG_DIR/fastapi.log"
-  exit 1
+    fail "Celery failed — check $LOG/celery.log"
+    tail -20 "$LOG/celery.log"
+    exit 1
 fi
 
-# ── Health Check ──────────────────────────────────────────────────────────────
+# ── ngrok tunnel ──────────────────────────────────────────────────────────────
 echo ""
-echo "─────────────────── Health Check ─────────────────"
-sleep 2
+echo -e "${BOLD}[+] ngrok tunnel (port $NGROK_PORT)...${RESET}"
+nohup ngrok http "$NGROK_PORT" \
+    --log=stdout \
+    --log-level=warn \
+    > "$LOG/ngrok.log" 2>&1 &
+NGROK_PID=$!
+echo "$NGROK_PID" > "$LOG/ngrok.pid"
 
-HEALTH=$(curl -s http://127.0.0.1:8003/health 2>/dev/null)
-echo "  FastAPI : $HEALTH"
+NGROK_URL=""
+for i in $(seq 1 10); do
+    sleep 1
+    NGROK_URL=$(curl -s http://127.0.0.1:4040/api/tunnels 2>/dev/null \
+        | python3 -c "
+import sys, json
+try:
+    d = json.load(sys.stdin)
+    tunnels = d.get('tunnels', [])
+    https = [t['public_url'] for t in tunnels if t['public_url'].startswith('https')]
+    print(https[0] if https else '')
+except: pass
+" 2>/dev/null)
+    [ -n "$NGROK_URL" ] && break
+done
+[ -n "$NGROK_URL" ] && ok "Tunnel active" || warn "ngrok URL not ready — check $LOG/ngrok.log"
 
-DJANGO_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8002/ 2>/dev/null)
-echo "  Django  : HTTP $DJANGO_CODE (302 = OK, needs login)"
+# ── Health check ──────────────────────────────────────────────────────────────
+echo ""
+echo -e "${BOLD}─────────────── Health Check ──────────────────${RESET}"
 
-NIFTY=$(curl -s "http://127.0.0.1:8003/api/v2/realtime/NIFTY" 2>/dev/null | python3 -c \
-  "import sys,json; d=json.load(sys.stdin); print(f\"NIFTY ₹{d.get('spot',0):,.1f} | {d.get('status','?')} | age={d.get('age_s',0):.0f}s\")" 2>/dev/null || echo "cache warming...")
-echo "  Live    : $NIFTY"
+DJANGO_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/" 2>/dev/null)
+if [ "$DJANGO_CODE" = "302" ] || [ "$DJANGO_CODE" = "200" ]; then
+    ok "Django responding (HTTP $DJANGO_CODE)"
+else
+    warn "Django HTTP $DJANGO_CODE"
+fi
 
+REDIS_OK=$(redis-cli ping 2>/dev/null)
+[ "$REDIS_OK" = "PONG" ] && ok "Redis PONG" || warn "Redis: $REDIS_OK"
+
+CELERY_OK=$(grep -m1 "ready\|celery@" "$LOG/celery.log" 2>/dev/null || true)
+[ -n "$CELERY_OK" ] && ok "Celery ready" || info "Celery warming up..."
+
+# ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  ✅ All services running"
+echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo -e "${GREEN}${BOLD}  ✅ TradeAssist is LIVE${RESET}"
 echo ""
-echo "  OPEN IN BROWSER:"
-echo "  📊 React App   →  http://127.0.0.1:3000/app/      (dev, live reload)"
-echo "  📊 Django App  →  http://127.0.0.1:8002/signals/  (production)"
-echo "  🔌 FastAPI     →  http://127.0.0.1:8003/docs      (API explorer)"
+echo -e "  ${BOLD}Local:${RESET}  http://127.0.0.1:$PORT/"
+if [ -n "$NGROK_URL" ] && [[ "$NGROK_URL" == https* ]]; then
+    echo -e "  ${BOLD}Public:${RESET} ${GREEN}${BOLD}$NGROK_URL${RESET}"
+fi
 echo ""
-echo "  LOGS:"
-echo "  tail -f $LOG_DIR/django.log"
-echo "  tail -f $LOG_DIR/fastapi.log"
+echo -e "  ${BOLD}Key pages:${RESET}"
+echo -e "     /marketdata/daily-setup/       Daily trade setup"
+echo -e "     /marketdata/safety/            Option buyer safety"
+echo -e "     /marketdata/backtest/          Backtest system"
+echo -e "     /marketdata/night-plan/        Night holding plan"
+echo -e "     /marketdata/patterns/          Pattern detection"
+echo -e "     /marketdata/monitor/           Market monitor"
+echo -e "     /sniper/dashboard/             Sniper dashboard"
+echo -e "     /option-reversals/             Option reversals"
+echo -e "     /option_chain/                 Option chain"
+echo -e "     /market-intelligence/trade-plans/   Trade plans"
+echo -e "     /dashboard/                    Main dashboard"
+echo -e "     /admin/                        Django admin"
 echo ""
-echo "  STOP: bash stop_trading.sh"
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo -e "  ${BOLD}Logs:${RESET}"
+echo -e "     tail -f $LOG/django.log"
+echo -e "     tail -f $LOG/celery.log"
+echo ""
+echo -e "  ${BOLD}Stop:${RESET} bash stop_trading.sh"
+echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
+echo ""

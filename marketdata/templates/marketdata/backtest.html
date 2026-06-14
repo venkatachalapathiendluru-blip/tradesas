@@ -1,245 +1,444 @@
 {% extends "marketdata/base_trading.html" %}
 {% load humanize %}
-{% block title %}Backtest — {{ index }}{% endblock %}
+{% block title %}Backtest Engine — {{ index }}{% endblock %}
 
 {% block extra_head %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--green:#22c55e;--red:#f43f5e;--gold:#f59e0b;--accent:#3b82f6;--bg:#0f1117;
- --bg-panel:#161b27;--b:rgba(255,255,255,.07);--t1:#e2e8f0;--t2:#94a3b8;--t3:#475569;
- --mono:'JetBrains Mono',monospace;}
-*{box-sizing:border-box;margin:0;padding:0;}
-body{background:var(--bg);color:var(--t1);font-family:'Inter',sans-serif;font-size:14px;}
-.page-wrap{max-width:1280px;margin:0 auto;padding:16px 16px 80px;}
-.page-hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;}
-.page-title{font-size:22px;font-weight:800;letter-spacing:-.5px;}
-.tab-bar{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap;}
-.tab-btn{background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;padding:7px 16px;
- font-size:12px;font-weight:700;color:var(--t2);cursor:pointer;text-decoration:none;transition:.15s;}
-.tab-btn.act{background:var(--accent);border-color:var(--accent);color:#fff;}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;}
-@media(max-width:700px){.grid3{grid-template-columns:1fr 1fr;}.grid2{grid-template-columns:1fr;}}
-.stat-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:16px 18px;}
-.stat-label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:5px;}
-.stat-val{font-size:28px;font-weight:900;font-family:var(--mono);}
-.stat-sub{font-size:11px;color:var(--t2);margin-top:3px;}
-.section-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:18px;margin-bottom:14px;}
-.sec-title{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:12px;}
-/* Run button */
-.run-btn{background:var(--accent);color:#fff;border:none;border-radius:10px;padding:10px 22px;
- font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:8px;transition:.15s;}
-.run-btn:hover{opacity:.85;}
-.run-btn:disabled{opacity:.4;cursor:not-allowed;}
-/* Trade table */
-.tbl-wrap{overflow-x:auto;}
-table{width:100%;border-collapse:collapse;font-size:12px;}
-th{background:rgba(255,255,255,.04);padding:8px 10px;text-align:left;font-size:9px;
- font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);
- border-bottom:1px solid var(--b);white-space:nowrap;}
-td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap;}
-tr.win td{background:rgba(34,197,94,.04);}
-tr.loss td{background:rgba(244,63,94,.04);}
-tr:hover td{background:rgba(255,255,255,.03);}
-.badge{display:inline-block;border-radius:5px;padding:2px 7px;font-size:10px;font-weight:700;}
-.badge-win{background:rgba(34,197,94,.15);color:var(--green);}
-.badge-loss{background:rgba(244,63,94,.15);color:var(--red);}
-.badge-ce{background:rgba(34,197,94,.1);color:var(--green);}
-.badge-pe{background:rgba(244,63,94,.1);color:var(--red);}
-.badge-bhav{background:rgba(59,130,246,.1);color:var(--accent);font-size:9px;}
-.badge-yf{background:rgba(148,163,184,.1);color:var(--t2);font-size:9px;}
-/* Accuracy ring */
-.acc-ring{position:relative;width:100px;height:100px;}
-.acc-svg{transform:rotate(-90deg);}
-.acc-text{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
- justify-content:center;font-family:var(--mono);}
-/* Spinner */
-.spinner{width:20px;height:20px;border:2px solid rgba(255,255,255,.2);border-top-color:#fff;
- border-radius:50%;animation:spin .7s linear infinite;}
-@keyframes spin{to{transform:rotate(360deg);}}
-/* Data quality note */
-.quality-note{background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);
- border-radius:8px;padding:10px 14px;font-size:11px;color:var(--t2);margin-bottom:14px;}
-.quality-note b{color:var(--t1);}
-/* Signal bar */
-.sig-bar-wrap{height:6px;background:rgba(255,255,255,.08);border-radius:3px;overflow:hidden;margin-top:4px;}
-.sig-bar-fill{height:100%;border-radius:3px;}
-/* No-trade state */
-.empty-state{text-align:center;padding:60px 20px;color:var(--t3);}
-.empty-icon{font-size:48px;margin-bottom:12px;}
-/* API rec cards */
-.api-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;
- padding:16px;margin-bottom:10px;}
-.api-name{font-weight:800;font-size:15px;margin-bottom:4px;}
-.api-price{font-size:11px;color:var(--gold);font-weight:700;}
-.api-desc{font-size:12px;color:var(--t2);margin-top:5px;line-height:1.5;}
-.api-impact{font-size:10px;font-weight:700;margin-top:6px;padding:3px 8px;border-radius:5px;
- display:inline-block;}
-.imp-high{background:rgba(34,197,94,.1);color:var(--green);}
-.imp-med{background:rgba(245,158,11,.1);color:var(--gold);}
+/* ── Design tokens (extend app palette) ── */
+:root{
+  --gold:#F59E0B; --gold-bg:rgba(245,158,11,.1);
+  --purple:#A78BFA; --purple-bg:rgba(167,139,250,.1);
+  --teal:#14B8A6; --teal-bg:rgba(20,184,166,.1);
+  --r12:12px;
+}
+
+/* ── Page wrapper ── */
+.bt-page{ padding:0 0 80px; }
+
+/* ── Top control bar ── */
+.bt-topbar{display:flex;align-items:center;gap:8px;padding:10px 16px;
+  background:var(--bg-card);border-bottom:1px solid var(--b);flex-wrap:wrap}
+.bt-title{font-size:14px;font-weight:900;color:var(--t1);letter-spacing:-.3px;margin-right:4px}
+.bt-idx-tabs{display:flex;gap:3px}
+.bt-idx{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:800;
+  background:var(--bg-surf);color:var(--t2);cursor:pointer;border:none;transition:.15s;text-decoration:none}
+.bt-idx.act{background:var(--blue-d);color:var(--blue)}
+.bt-period{display:flex;gap:3px}
+.bt-per{padding:4px 9px;border-radius:20px;font-size:10px;font-weight:700;
+  background:var(--bg-surf);color:var(--t2);cursor:pointer;border:1px solid transparent;transition:.15s}
+.bt-per.act{border-color:var(--blue);color:var(--blue);background:var(--blue-d)}
+.bt-run-btn{display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:20px;
+  background:var(--blue);color:#fff;font-size:11px;font-weight:800;border:none;
+  cursor:pointer;transition:.15s;margin-left:auto;white-space:nowrap}
+.bt-run-btn:hover{opacity:.85}
+.bt-run-btn:disabled{opacity:.4;cursor:not-allowed}
+.bt-spinner{width:13px;height:13px;border:2px solid rgba(255,255,255,.3);
+  border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Content padding ── */
+.bt-body{padding:14px 16px}
+
+/* ── Running banner ── */
+.bt-running{display:flex;align-items:center;gap:12px;background:rgba(59,130,246,.07);
+  border:1px solid rgba(59,130,246,.2);border-radius:var(--r12);padding:12px 16px;margin-bottom:14px}
+
+/* ── Data quality strip ── */
+.bt-dq{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:20px;
+  border:1px solid var(--b);background:var(--bg-surf);font-size:10px;
+  color:var(--t2);margin-bottom:14px;flex-wrap:wrap}
+.bt-dq b{color:var(--t1)}
+.bt-dq-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+/* ── KPI grid ── */
+.bt-kpi{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:14px}
+@media(max-width:900px){.bt-kpi{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:500px){.bt-kpi{grid-template-columns:repeat(2,1fr)}}
+.kpi-card{background:var(--bg-card);border:1px solid var(--b);border-radius:var(--r12);
+  padding:12px 14px;position:relative;overflow:hidden}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.kpi-card.k-green::before{background:var(--green)}
+.kpi-card.k-red::before{background:var(--red)}
+.kpi-card.k-blue::before{background:var(--blue)}
+.kpi-card.k-gold::before{background:var(--gold)}
+.kpi-card.k-purple::before{background:var(--purple)}
+.kpi-card.k-teal::before{background:var(--teal)}
+.kpi-lbl{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;
+  color:var(--t3);margin-bottom:5px}
+.kpi-val{font-size:22px;font-weight:900;font-family:var(--mono);line-height:1}
+.kpi-sub{font-size:9px;color:var(--t3);margin-top:4px;line-height:1.4}
+.kpi-icon{position:absolute;top:10px;right:12px;font-size:20px;opacity:.15}
+
+/* ── Main grid ── */
+.bt-main{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:800px){.bt-main{grid-template-columns:1fr}}
+
+.bt-card{background:var(--bg-card);border:1px solid var(--b);border-radius:var(--r12);padding:14px}
+.bt-card-title{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;
+  color:var(--t3);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+.bt-card-title span{font-size:9px;font-weight:700;color:var(--t3)}
+
+/* ── Equity chart ── */
+#bt-equity-chart{width:100%;height:220px}
+
+/* ── CE/PE performance split ── */
+.dir-split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.dir-card{padding:10px 12px;border-radius:10px}
+.dir-card.ce{background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15)}
+.dir-card.pe{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15)}
+.dir-label{font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin-bottom:4px}
+.dir-label.ce{color:var(--green)}
+.dir-label.pe{color:var(--red)}
+.dir-count{font-size:20px;font-weight:900;font-family:var(--mono)}
+.dir-stat{font-size:9px;color:var(--t2);margin-top:3px}
+
+/* ── Win rate arc ── */
+.wr-arc{display:flex;flex-direction:column;align-items:center;margin-bottom:12px}
+.wr-arc svg{overflow:visible}
+
+/* ── Confidence bands ── */
+.conf-band{margin-bottom:8px}
+.conf-label{display:flex;justify-content:space-between;font-size:9px;
+  color:var(--t2);font-weight:600;margin-bottom:3px}
+.conf-track{height:5px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;position:relative}
+.conf-fill{height:100%;border-radius:3px;transition:width .5s}
+
+/* ── Monthly heatmap ── */
+.bt-monthly{margin-bottom:12px}
+.month-grid{display:flex;gap:4px;flex-wrap:wrap}
+.month-cell{padding:6px 10px;border-radius:8px;text-align:center;min-width:64px;
+  border:1px solid var(--b);position:relative}
+.month-cell.profit{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.2)}
+.month-cell.loss{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.2)}
+.month-cell.neutral{background:var(--bg-surf);border-color:var(--b)}
+.month-name{font-size:8px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.5px}
+.month-pnl{font-size:12px;font-weight:800;font-family:var(--mono);margin-top:2px}
+.month-pnl.profit{color:var(--green)}
+.month-pnl.loss{color:var(--red)}
+.month-trades{font-size:8px;color:var(--t3);margin-top:1px}
+
+/* ── Trade log ── */
+.bt-tlog{ }
+.tlog-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.tlog-filter{padding:4px 10px;border-radius:20px;font-size:10px;font-weight:700;
+  background:var(--bg-surf);color:var(--t2);cursor:pointer;border:1px solid transparent;transition:.15s}
+.tlog-filter.act{background:var(--blue-d);color:var(--blue);border-color:var(--blue)}
+.tlog-count{font-size:10px;color:var(--t3);margin-left:auto}
+.tbl-wrap{overflow-x:auto;border-radius:10px;border:1px solid var(--b)}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead{background:rgba(255,255,255,.03)}
+th{padding:8px 10px;text-align:left;font-size:8px;font-weight:800;text-transform:uppercase;
+  letter-spacing:.6px;color:var(--t3);border-bottom:1px solid var(--b);white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr.win-row td:first-child{border-left:2px solid var(--green)}
+tr.loss-row td:first-child{border-left:2px solid var(--red)}
+tr:hover td{background:rgba(255,255,255,.02)}
+.t-badge{display:inline-flex;align-items:center;gap:3px;border-radius:5px;
+  padding:2px 7px;font-size:9px;font-weight:700}
+.t-badge.ce{background:rgba(34,197,94,.1);color:var(--green)}
+.t-badge.pe{background:rgba(239,68,68,.1);color:var(--red)}
+.t-badge.win{background:rgba(34,197,94,.1);color:var(--green)}
+.t-badge.loss{background:rgba(239,68,68,.1);color:var(--red)}
+.t-badge.bhav{background:rgba(59,130,246,.1);color:var(--blue);font-size:8px}
+.t-badge.yf{background:var(--bg-surf);color:var(--t3);font-size:8px}
+.t-mono{font-family:var(--mono);font-weight:700}
+
+/* ── Empty state ── */
+.bt-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:80px 20px;text-align:center;background:var(--bg-card);
+  border:1px solid var(--b);border-radius:var(--r12)}
+.bt-empty-icon{font-size:52px;margin-bottom:16px;opacity:.5}
+
+/* ── API recs ── */
+.api-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-bottom:14px}
+.api-rec{background:var(--bg-card);border:1px solid var(--b);border-radius:var(--r12);padding:14px;
+  border-left:3px solid var(--b)}
+.api-rec.t1{border-left-color:var(--green)}
+.api-rec.t2{border-left-color:var(--blue)}
+.api-rec.t3{border-left-color:var(--gold)}
+.api-rec-name{font-size:12px;font-weight:800;color:var(--t1);margin-bottom:3px}
+.api-rec-price{font-size:10px;font-weight:700;color:var(--gold);margin-bottom:5px}
+.api-rec-desc{font-size:10px;color:var(--t2);line-height:1.5}
+.api-rec-impact{display:inline-block;margin-top:6px;font-size:9px;font-weight:700;
+  padding:2px 8px;border-radius:20px}
+.imp-high{background:rgba(34,197,94,.1);color:var(--green)}
+.imp-med{background:var(--gold-bg);color:var(--gold)}
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="page-wrap">
+<div class="bt-page">
 
-<!-- ── Header ── -->
-<div class="page-hdr">
-  <div>
-    <div class="page-title">📊 Signal Backtest</div>
-    <div style="font-size:12px;color:var(--t2);margin-top:2px;">
-      Replay our 5-signal algorithm on 90 days of historical data · verify accuracy before trading with real money
-    </div>
+{# ── Top control bar ── #}
+<div class="bt-topbar">
+  <span class="bt-title">📊 Backtest</span>
+
+  <div class="bt-idx-tabs">
+    {% for idx in idx_list %}
+    <a href="?index={{ idx }}" class="bt-idx {% if idx == index %}act{% endif %}">{{ idx }}</a>
+    {% endfor %}
   </div>
-  <div style="margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-    <button class="run-btn" id="runBtn" onclick="startBacktest()">
-      <span id="runIcon">▶</span>
-      <span id="runLabel">Run Backtest</span>
-    </button>
+
+  <div class="bt-period">
+    <button class="bt-per {% if not request.GET.days or request.GET.days == '90' %}act{% endif %}" data-days="90">90d</button>
+    <button class="bt-per {% if request.GET.days == '60' %}act{% endif %}" data-days="60">60d</button>
+    <button class="bt-per {% if request.GET.days == '30' %}act{% endif %}" data-days="30">30d</button>
   </div>
+
+  {% if latest_run %}
+  <span style="font-size:9px;color:var(--t3);white-space:nowrap">
+    Run: {{ latest_run.run_date|date:"d M H:i" }}
+  </span>
+  {% endif %}
+
+  <button class="bt-run-btn" id="runBtn" onclick="startBacktest()">
+    <span id="runIcon">▶</span>
+    <span id="runLabel">Run Backtest</span>
+  </button>
 </div>
 
-<!-- ── Index tabs ── -->
-<div class="tab-bar">
-  {% for idx in idx_list %}
-  <a href="?index={{ idx }}" class="tab-btn {% if idx == index %}act{% endif %}">{{ idx }}</a>
-  {% endfor %}
-</div>
+<div class="bt-body">
 
+{# ── Running banner ── #}
 {% if running_run %}
-<div style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:10px;
- padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;">
-  <div class="spinner"></div>
+<div class="bt-running">
+  <div class="bt-spinner"></div>
   <div>
-    <div style="font-weight:700;">Backtest Running…</div>
-    <div style="font-size:11px;color:var(--t2);">Downloading 90 days of historical data + replaying signals. Takes 30–60 seconds.</div>
+    <div style="font-size:12px;font-weight:700;color:var(--blue)">Backtest running…</div>
+    <div style="font-size:10px;color:var(--t2)">Replaying 90 days of signals · 30–60 seconds</div>
   </div>
 </div>
 {% endif %}
 
 {% if latest_run %}
-<!-- ── Data quality note ── -->
-<div class="quality-note">
-  <b>Data quality: {{ latest_run.data_quality }}</b> ·
+
+{# ── Data quality strip ── #}
+<div class="bt-dq">
   {% if "bhav" in latest_run.data_quality %}
-    Using <b>real NSE BHAV option chain data</b> for PCR, max pain & OI walls — accurate signal replay.
+  <span class="bt-dq-dot" style="background:var(--green)"></span>
+  <b>NSE BHAV</b> — real option chain data (PCR, OI, premiums)
   {% else %}
-    Using <b>yfinance (spot + VIX only)</b> · PCR is VIX-approximated.
-    <a href="#" onclick="startBhavBackfill();return false;" style="color:var(--accent);margin-left:6px;">
-      ↓ Download BHAV data to improve accuracy
-    </a>
+  <span class="bt-dq-dot" style="background:var(--gold)"></span>
+  <b>yfinance + Black-Scholes</b> — estimated premiums
+  <a href="#" onclick="startBhavBackfill();return false;" style="color:var(--blue);font-weight:700;margin-left:4px">↓ Upgrade to BHAV</a>
   {% endif %}
-  · Run date: {{ latest_run.run_date|date:"d M Y H:i" }}
+  <span style="margin-left:auto">{{ latest_run.period_days }}-day window · {{ latest_run.total_trades }} signals replayed</span>
 </div>
 
-<!-- ── Summary stats ── -->
-<div class="grid3">
-  <div class="stat-card" style="border-top:3px solid {% if latest_run.accuracy_pct >= 60 %}var(--green){% elif latest_run.accuracy_pct >= 50 %}var(--gold){% else %}var(--red){% endif %};">
-    <div class="stat-label">Signal Accuracy</div>
-    <div class="stat-val" style="color:{% if latest_run.accuracy_pct >= 60 %}var(--green){% elif latest_run.accuracy_pct >= 50 %}var(--gold){% else %}var(--red){% endif %};">
-      {{ latest_run.accuracy_pct }}%
-    </div>
-    <div class="stat-sub">{{ latest_run.wins }}W · {{ latest_run.losses }}L out of {{ latest_run.total_trades }} trades</div>
-  </div>
-  <div class="stat-card" style="border-top:3px solid var(--accent);">
-    <div class="stat-label">Total Trades</div>
-    <div class="stat-val" style="color:var(--accent);">{{ latest_run.total_trades }}</div>
-    <div class="stat-sub">Last {{ latest_run.period_days }} trading days</div>
-  </div>
-  <div class="stat-card" style="border-top:3px solid {% if latest_run.total_pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
-    <div class="stat-label">Avg P&amp;L per Trade</div>
-    <div class="stat-val" style="color:{% if latest_run.total_pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
-      {% if latest_run.total_pnl_pct >= 0 %}+{% endif %}{{ latest_run.total_pnl_pct }}%
-    </div>
-    <div class="stat-sub">Estimated via Black-Scholes</div>
-  </div>
-</div>
+{# ── KPI cards ── #}
+<div class="bt-kpi">
 
-<!-- ── Equity curve ── -->
-{% if equity_json %}
-<div class="section-card">
-  <div class="sec-title">Equity Curve (₹100 starting capital, 1-lot per trade, 35% risk)</div>
-  <canvas id="equityChart" height="120"></canvas>
-</div>
-{% endif %}
-
-<!-- ── CE vs PE breakdown ── -->
-{% if trades %}
-<div class="grid2">
-  {% with dummy=0 %}
-  <div class="section-card">
-    <div class="sec-title">Signal breakdown</div>
-    <div style="margin-bottom:8px;font-size:13px;" id="ceStat">…</div>
-    <div style="margin-bottom:8px;font-size:13px;" id="peStat">…</div>
-    <div style="font-size:12px;color:var(--t2);" id="dataStat">…</div>
-  </div>
-
-  <div class="section-card">
-    <div class="sec-title">Confidence distribution</div>
-    <div id="confBars">
-      <div style="margin-bottom:8px;">
-        <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">70–80% confidence (HIGH)</div>
-        <div class="sig-bar-wrap"><div class="sig-bar-fill" id="band_7080" style="width:0%;background:var(--green);"></div></div>
-        <div style="font-size:10px;color:var(--t3);margin-top:2px;" id="band_7080_lbl"></div>
-      </div>
-      <div style="margin-bottom:8px;">
-        <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">60–70% confidence (MODERATE)</div>
-        <div class="sig-bar-wrap"><div class="sig-bar-fill" id="band_6070" style="width:0%;background:var(--accent);"></div></div>
-        <div style="font-size:10px;color:var(--t3);margin-top:2px;" id="band_6070_lbl"></div>
-      </div>
-      <div style="margin-bottom:8px;">
-        <div style="font-size:11px;color:var(--t2);margin-bottom:3px;">55–60% confidence (LOW)</div>
-        <div class="sig-bar-wrap"><div class="sig-bar-fill" id="band_5560" style="width:0%;background:var(--gold);"></div></div>
-        <div style="font-size:10px;color:var(--t3);margin-top:2px;" id="band_5560_lbl"></div>
-      </div>
-      <!-- populated by JS below -->
+  {# Win Rate #}
+  {% with wr=latest_run.accuracy_pct %}
+  <div class="kpi-card {% if wr >= 60 %}k-green{% elif wr >= 50 %}k-gold{% else %}k-red{% endif %}">
+    <div class="kpi-icon">🎯</div>
+    <div class="kpi-lbl">Win Rate</div>
+    <div class="kpi-val" style="color:{% if wr >= 60 %}var(--green){% elif wr >= 50 %}var(--gold){% else %}var(--red){% endif %}">{{ wr }}%</div>
+    <div class="kpi-sub">
+      {% if wr >= 60 %}Strong edge{% elif wr >= 55 %}Above breakeven{% elif wr >= 50 %}Marginal{% else %}Needs tuning{% endif %}
     </div>
   </div>
   {% endwith %}
+
+  {# Total Trades #}
+  <div class="kpi-card k-blue">
+    <div class="kpi-icon">📋</div>
+    <div class="kpi-lbl">Total Trades</div>
+    <div class="kpi-val" style="color:var(--blue)">{{ latest_run.total_trades }}</div>
+    <div class="kpi-sub">{{ latest_run.wins }}W &nbsp;·&nbsp; {{ latest_run.losses }}L &nbsp;·&nbsp; {{ latest_run.period_days }}d</div>
+  </div>
+
+  {# Avg P&L #}
+  {% with pnl=latest_run.total_pnl_pct %}
+  <div class="kpi-card {% if pnl >= 0 %}k-green{% else %}k-red{% endif %}">
+    <div class="kpi-icon">💰</div>
+    <div class="kpi-lbl">Avg P&amp;L / Trade</div>
+    <div class="kpi-val" style="color:{% if pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
+      {% if pnl >= 0 %}+{% endif %}{{ pnl }}%
+    </div>
+    <div class="kpi-sub">Black-Scholes estimate</div>
+  </div>
+  {% endwith %}
+
+  {# Profit Factor — computed by JS #}
+  <div class="kpi-card k-gold">
+    <div class="kpi-icon">⚖️</div>
+    <div class="kpi-lbl">Profit Factor</div>
+    <div class="kpi-val" style="color:var(--gold)" id="kpi-pf">—</div>
+    <div class="kpi-sub">Win P&amp;L ÷ Loss P&amp;L</div>
+  </div>
+
+  {# Max Drawdown — computed by JS #}
+  <div class="kpi-card k-red">
+    <div class="kpi-icon">📉</div>
+    <div class="kpi-lbl">Max Drawdown</div>
+    <div class="kpi-val" style="color:var(--red)" id="kpi-dd">—</div>
+    <div class="kpi-sub" id="kpi-dd-sub">Peak → trough</div>
+  </div>
+
+  {# Best Trade — computed by JS #}
+  <div class="kpi-card k-purple">
+    <div class="kpi-icon">⚡</div>
+    <div class="kpi-lbl">Best Trade</div>
+    <div class="kpi-val" style="color:var(--purple)" id="kpi-best">—</div>
+    <div class="kpi-sub" id="kpi-best-sub">Single-trade P&amp;L</div>
+  </div>
+
+</div>{# /bt-kpi #}
+
+{# ── Main 2-col grid ── #}
+<div class="bt-main">
+
+  {# Left: Equity Curve #}
+  <div class="bt-card">
+    <div class="bt-card-title">
+      📈 Equity Curve
+      <span>₹100 → <span id="eq-final" style="font-weight:900;color:var(--t1)">—</span></span>
+      <span style="margin-left:auto" id="eq-return" style="font-weight:700"></span>
+    </div>
+    <div id="bt-equity-chart"></div>
+  </div>
+
+  {# Right: Performance breakdown #}
+  <div class="bt-card">
+    <div class="bt-card-title">📊 Performance Breakdown</div>
+
+    {# Win rate arc #}
+    <div class="wr-arc">
+      <svg width="110" height="70" viewBox="0 0 110 70">
+        <path d="M 10 65 A 45 45 0 0 1 100 65" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="8" stroke-linecap="round"/>
+        <path d="M 10 65 A 45 45 0 0 1 100 65" fill="none" id="wr-arc-fill"
+          stroke="var(--green)" stroke-width="8" stroke-linecap="round"
+          stroke-dasharray="141.37" stroke-dashoffset="141.37"/>
+        <text x="55" y="58" text-anchor="middle" font-size="20" font-weight="900"
+          font-family="'JetBrains Mono',monospace" fill="var(--t1)" id="wr-arc-pct">{{ latest_run.accuracy_pct }}%</text>
+        <text x="55" y="68" text-anchor="middle" font-size="8" fill="var(--t3)">WIN RATE</text>
+      </svg>
+    </div>
+
+    {# CE vs PE split #}
+    <div class="dir-split">
+      <div class="dir-card ce">
+        <div class="dir-label ce">▲ Call (CE)</div>
+        <div class="dir-count t-mono" id="ce-count" style="color:var(--green)">—</div>
+        <div class="dir-stat" id="ce-wr">—% win rate</div>
+      </div>
+      <div class="dir-card pe">
+        <div class="dir-label pe">▼ Put (PE)</div>
+        <div class="dir-count t-mono" id="pe-count" style="color:var(--red)">—</div>
+        <div class="dir-stat" id="pe-wr">—% win rate</div>
+      </div>
+    </div>
+
+    {# Confidence bands #}
+    <div style="font-size:8px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.6px;margin-bottom:7px">Confidence Band Win Rates</div>
+    <div class="conf-band">
+      <div class="conf-label"><span>High (≥70%)</span><span id="cb-high-lbl">—</span></div>
+      <div class="conf-track"><div class="conf-fill" id="cb-high" style="background:var(--green);width:0%"></div></div>
+    </div>
+    <div class="conf-band">
+      <div class="conf-label"><span>Medium (60–70%)</span><span id="cb-med-lbl">—</span></div>
+      <div class="conf-track"><div class="conf-fill" id="cb-med" style="background:var(--blue);width:0%"></div></div>
+    </div>
+    <div class="conf-band">
+      <div class="conf-label"><span>Low (&lt;60%)</span><span id="cb-low-lbl">—</span></div>
+      <div class="conf-track"><div class="conf-fill" id="cb-low" style="background:var(--gold);width:0%"></div></div>
+    </div>
+
+    {# Avg win vs avg loss #}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+      <div style="text-align:center;padding:8px;background:rgba(34,197,94,.06);border-radius:8px;border:1px solid rgba(34,197,94,.1)">
+        <div style="font-size:8px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.5px">Avg Win</div>
+        <div class="t-mono" style="font-size:16px;font-weight:900;color:var(--green)" id="avg-win">—</div>
+      </div>
+      <div style="text-align:center;padding:8px;background:rgba(239,68,68,.06);border-radius:8px;border:1px solid rgba(239,68,68,.1)">
+        <div style="font-size:8px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.5px">Avg Loss</div>
+        <div class="t-mono" style="font-size:16px;font-weight:900;color:var(--red)" id="avg-loss">—</div>
+      </div>
+    </div>
+  </div>
+
+</div>{# /bt-main #}
+
+{# ── Monthly P&L heatmap ── #}
+{% if trades %}
+<div class="bt-card bt-monthly">
+  <div class="bt-card-title">📅 Monthly P&amp;L Heatmap</div>
+  <div class="month-grid" id="month-grid">
+    <!-- populated by JS -->
+  </div>
 </div>
 
-<!-- ── Trade table ── -->
-<div class="section-card">
-  <div class="sec-title">All trades ({{ trades|length }})</div>
+{# ── Trade log ── #}
+<div class="bt-card">
+  <div class="bt-card-title">
+    📋 Trade Log
+    <span>{{ trades|length }} signals replayed</span>
+  </div>
+  <div class="tlog-toolbar">
+    <button class="tlog-filter act" data-filter="all">All</button>
+    <button class="tlog-filter" data-filter="win">Wins</button>
+    <button class="tlog-filter" data-filter="loss">Losses</button>
+    <button class="tlog-filter" data-filter="ce">CE only</button>
+    <button class="tlog-filter" data-filter="pe">PE only</button>
+    <span class="tlog-count" id="tlog-count">{{ trades|length }} rows</span>
+  </div>
   <div class="tbl-wrap">
-    <table>
+    <table id="bt-table">
       <thead>
         <tr>
+          <th>#</th>
           <th>Date</th>
           <th>Signal</th>
           <th>Conf</th>
-          <th>Spot In</th>
-          <th>Spot Out</th>
-          <th>Chg%</th>
-          <th>Opt Entry (B-S)</th>
-          <th>Opt Exit (B-S)</th>
-          <th>P&amp;L%</th>
+          <th>Spot Entry</th>
+          <th>Day Move</th>
+          <th>Premium Buy</th>
+          <th>Premium Sell</th>
+          <th>P&amp;L %</th>
           <th>VIX</th>
           <th>PCR</th>
-          <th>Data</th>
+          <th>Source</th>
           <th>Result</th>
         </tr>
       </thead>
       <tbody>
-        {% for t in trades %}
-        <tr class="{% if t.outcome == 'WIN' %}win{% else %}loss{% endif %}">
-          <td>{{ t.trade_date|date:"d M" }}</td>
-          <td><span class="badge {% if t.signal_dir == 'CE' %}badge-ce{% else %}badge-pe{% endif %}">{{ t.signal_dir }}</span></td>
-          <td style="font-family:var(--mono);color:{% if t.confidence >= 70 %}var(--green){% else %}var(--gold){% endif %};">{{ t.confidence }}%</td>
-          <td style="font-family:var(--mono);">{{ t.spot_entry|floatformat:0 }}</td>
-          <td style="font-family:var(--mono);">{{ t.spot_exit|floatformat:0 }}</td>
-          <td style="font-family:var(--mono);color:{% if t.spot_chg_pct > 0 %}var(--green){% elif t.spot_chg_pct < 0 %}var(--red){% else %}var(--t2){% endif %};">
+        {% for t in trades reversed %}
+        <tr class="{% if t.outcome == 'WIN' %}win-row{% else %}loss-row{% endif %}"
+            data-dir="{{ t.signal_dir }}" data-outcome="{{ t.outcome }}">
+          <td style="color:var(--t3);font-size:9px">{{ forloop.counter }}</td>
+          <td class="t-mono" style="font-size:10px;color:var(--t2)">{{ t.trade_date|date:"d M 'y" }}</td>
+          <td>
+            <span class="t-badge {% if t.signal_dir == 'CE' %}ce{% else %}pe{% endif %}">
+              {% if t.signal_dir == 'CE' %}▲ CE{% else %}▼ PE{% endif %}
+            </span>
+          </td>
+          <td>
+            <span class="t-mono" style="font-size:11px;color:{% if t.confidence >= 70 %}var(--green){% elif t.confidence >= 60 %}var(--gold){% else %}var(--t2){% endif %}">{{ t.confidence }}%</span>
+          </td>
+          <td class="t-mono">₹{{ t.spot_entry|floatformat:0 }}</td>
+          <td class="t-mono" style="color:{% if t.spot_chg_pct > 0 %}var(--green){% elif t.spot_chg_pct < 0 %}var(--red){% else %}var(--t2){% endif %}">
             {% if t.spot_chg_pct > 0 %}+{% endif %}{{ t.spot_chg_pct }}%
           </td>
-          <td style="font-family:var(--mono);">₹{{ t.option_entry|floatformat:1 }}</td>
-          <td style="font-family:var(--mono);">₹{{ t.option_exit|floatformat:1 }}</td>
-          <td style="font-family:var(--mono);color:{% if t.pnl_pct > 0 %}var(--green){% else %}var(--red){% endif %};font-weight:700;">
+          <td class="t-mono">₹{{ t.option_entry|floatformat:1 }}</td>
+          <td class="t-mono">₹{{ t.option_exit|floatformat:1 }}</td>
+          <td class="t-mono" style="font-size:12px;font-weight:900;color:{% if t.pnl_pct > 0 %}var(--green){% else %}var(--red){% endif %}">
             {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
           </td>
-          <td style="font-family:var(--mono);color:var(--t2);">{{ t.vix }}</td>
-          <td style="font-family:var(--mono);color:var(--t2);">{{ t.pcr }}</td>
-          <td><span class="badge {% if t.data_source == 'bhav' %}badge-bhav{% else %}badge-yf{% endif %}">{{ t.data_source|upper }}</span></td>
-          <td><span class="badge {% if t.outcome == 'WIN' %}badge-win{% else %}badge-loss{% endif %}">{{ t.outcome }}</span></td>
+          <td class="t-mono" style="color:{% if t.vix > 18 %}var(--red){% else %}var(--t3){% endif %}">{{ t.vix|floatformat:1 }}</td>
+          <td class="t-mono" style="color:{% if t.pcr >= 1.1 %}var(--green){% elif t.pcr <= 0.85 %}var(--red){% else %}var(--t3){% endif %}">{{ t.pcr|floatformat:2 }}</td>
+          <td>
+            <span class="t-badge {% if t.data_source == 'bhav' %}bhav{% else %}yf{% endif %}">
+              {% if t.data_source == 'bhav' %}BHAV{% else %}YF{% endif %}
+            </span>
+          </td>
+          <td>
+            <span class="t-badge {% if t.outcome == 'WIN' %}win{% else %}loss{% endif %}">
+              {% if t.outcome == 'WIN' %}✓ WIN{% else %}✗ LOSS{% endif %}
+            </span>
+          </td>
         </tr>
         {% endfor %}
       </tbody>
@@ -249,159 +448,268 @@ tr:hover td{background:rgba(255,255,255,.03);}
 {% endif %}
 
 {% else %}
-<!-- ── Empty state ── -->
-<div class="section-card">
-  <div class="empty-state">
-    <div class="empty-icon">📊</div>
-    <div style="font-size:18px;font-weight:700;margin-bottom:8px;">No backtest data yet</div>
-    <div style="font-size:13px;color:var(--t2);max-width:420px;margin:0 auto 20px;">
-      Click <b>Run Backtest</b> to replay our signal algorithm on the last 90 days of historical {{ index }} data.
-      Takes about 30–60 seconds.
-    </div>
-    <button class="run-btn" style="margin:0 auto;" onclick="startBacktest()">
-      ▶ Run First Backtest
-    </button>
+{# ── Empty state ── #}
+<div class="bt-empty">
+  <div class="bt-empty-icon">📊</div>
+  <div style="font-size:18px;font-weight:800;color:var(--t1);margin-bottom:8px">No backtest data yet</div>
+  <div style="font-size:12px;color:var(--t2);max-width:400px;margin:0 auto 24px;line-height:1.6">
+    Run a backtest to replay the signal algorithm on 90 days of {{ index }} historical data.
+    Takes about 30–60 seconds.
   </div>
+  <button class="bt-run-btn" style="margin:0 auto" onclick="startBacktest()">
+    ▶&nbsp; Run First Backtest
+  </button>
 </div>
 {% endif %}
 
-<!-- ── API Recommendations ── -->
-<div class="section-card" style="margin-top:8px;">
-  <div class="sec-title">APIs to purchase — improve signal accuracy</div>
-  <div style="font-size:12px;color:var(--t2);margin-bottom:14px;">
-    These APIs add more signals = higher accuracy. Ranked by impact on Indian market trading.
-  </div>
-
-  <div class="api-card" style="border-left:3px solid var(--green);">
-    <div class="api-name">🥇 NSE BHAV Copies</div>
-    <div class="api-price">FREE — from NSE Archives</div>
-    <div class="api-desc">
-      NSE publishes daily option chain data (OI, premiums, volume) for all F&O instruments.
-      This gives real PCR, Max Pain, and OI walls for backtesting — no estimation needed.
-      <b>Already integrated</b> — click "Download BHAV data" above to start backfilling.
+{# ── API recommendations ── #}
+<div style="margin-top:16px">
+  <div class="bt-card-title" style="margin-bottom:10px">🛒 APIs to Upgrade Signal Accuracy</div>
+  <div class="api-grid">
+    <div class="api-rec t1">
+      <div class="api-rec-name">🥇 NSE BHAV Copies</div>
+      <div class="api-rec-price">FREE — NSE Archives</div>
+      <div class="api-rec-desc">Real daily option chain data (OI, premiums, PCR). Already built — click Download BHAV above.</div>
+      <span class="api-rec-impact imp-high">🔥 High Impact · Free</span>
     </div>
-    <span class="api-impact imp-high">🔥 HIGH IMPACT — Free, already built</span>
-  </div>
-
-  <div class="api-card" style="border-left:3px solid var(--green);">
-    <div class="api-name">🥈 Zerodha Kite Connect</div>
-    <div class="api-price">₹2,000/month (~$24)</div>
-    <div class="api-desc">
-      India's most reliable market data API. Live option chain, historical minute data (up to 60 days),
-      full option OI every minute during market hours. Used by 90% of Indian algo traders.
-      Replaces Angel One SmartAPI with higher reliability and better historical data depth.
-      <b>Share the API key and we'll integrate it in 1 hour.</b>
+    <div class="api-rec t2">
+      <div class="api-rec-name">🥈 Zerodha Kite Connect</div>
+      <div class="api-rec-price">₹2,000/month</div>
+      <div class="api-rec-desc">India's most reliable data API. Live OI streaming, historical minute data, full option chain every minute.</div>
+      <span class="api-rec-impact imp-high">🔥 High Impact · Best live data</span>
     </div>
-    <span class="api-impact imp-high">🔥 HIGH IMPACT — Best live data for India</span>
-  </div>
-
-  <div class="api-card" style="border-left:3px solid var(--gold);">
-    <div class="api-name">🥉 NewsData.io</div>
-    <div class="api-price">$15/month (~₹1,250) — Free tier available (200 req/day)</div>
-    <div class="api-desc">
-      Best news API for Indian markets. Covers Economic Times, Moneycontrol, LiveMint, Business Standard.
-      Categories: business, finance, economy. Returns structured JSON with title + description.
-      We already have TextBlob installed — add it as a <b>News Sentiment signal</b>: bullish news = +1, bearish = −1.
-      Especially powerful around RBI policy, Budget, US Fed meetings.
-      <b>Share the API key and we'll add it as Signal #6 in the algorithm.</b>
+    <div class="api-rec t3">
+      <div class="api-rec-name">🥉 NewsData.io</div>
+      <div class="api-rec-price">Free tier · $15/mo full</div>
+      <div class="api-rec-desc">ET, Moneycontrol, LiveMint news sentiment. Add as Signal #6 — especially powerful near RBI/Budget events.</div>
+      <span class="api-rec-impact imp-high">🔥 High Impact · News signal</span>
     </div>
-    <span class="api-impact imp-high">🔥 HIGH IMPACT — News drives NIFTY intraday moves</span>
-  </div>
-
-  <div class="api-card" style="border-left:3px solid var(--accent);">
-    <div class="api-name">Truedata</div>
-    <div class="api-price">₹1,500–3,000/month</div>
-    <div class="api-desc">
-      Indian broker-grade data feed. Historical tick data, 5-year option chain history, live OI streaming.
-      Best for building a historical option database going back 2+ years — massively improves backtest accuracy.
-      Allows us to replace ALL B-S estimates with real historical option premiums.
+    <div class="api-rec" style="border-left-color:#14B8A6">
+      <div class="api-rec-name">Truedata</div>
+      <div class="api-rec-price">₹1,500–3,000/month</div>
+      <div class="api-rec-desc">5-year option chain history + live OI streaming. Replaces all B-S estimates with real historical premiums.</div>
+      <span class="api-rec-impact imp-med">📈 Medium Impact · Historical depth</span>
     </div>
-    <span class="api-impact imp-med">📈 MEDIUM IMPACT — Mainly for longer backtest history</span>
-  </div>
-
-  <div class="api-card" style="border-left:3px solid var(--t3);">
-    <div class="api-name">Alpha Vantage Premium</div>
-    <div class="api-price">$50/month (~₹4,200)</div>
-    <div class="api-desc">
-      News sentiment API with proprietary scoring + technical indicators for global indices.
-      Adds: US market sentiment (S&P500/Nasdaq), which correlates strongly with NIFTY opens.
-      Also useful for SENSEX since it's more global-macro sensitive than NIFTY.
-    </div>
-    <span class="api-impact imp-med">📈 MEDIUM IMPACT — Better global cues</span>
   </div>
 </div>
 
-</div><!-- /page-wrap -->
+</div>{# /bt-body #}
+</div>{# /bt-page #}
+{% endblock %}
 
-<!-- ── Charts + JS ── -->
+{% block extra_js %}
 {% if equity_json %}
 <script>
-const eqData = {{ equity_json|safe }};
-new Chart(document.getElementById('equityChart').getContext('2d'), {
-  type: 'line',
-  data: {
-    labels: eqData.map(p => p.date),
-    datasets: [{
-      label: 'Portfolio ₹',
-      data: eqData.map(p => p.equity),
-      borderColor: eqData[eqData.length-1].equity >= 100 ? '#22c55e' : '#f43f5e',
-      backgroundColor: eqData[eqData.length-1].equity >= 100
-        ? 'rgba(34,197,94,.08)' : 'rgba(244,63,94,.08)',
-      borderWidth: 2,
-      pointRadius: 0,
-      fill: true,
-      tension: 0.3,
-    }]
-  },
-  options: {
-    responsive: true,
-    plugins: {
-      legend: { display: false },
-      tooltip: {
-        callbacks: {
-          label: ctx => `₹${ctx.parsed.y.toFixed(2)} (${ctx.parsed.y >= 100 ? '+' : ''}${(ctx.parsed.y - 100).toFixed(1)}%)`
-        }
-      }
-    },
-    scales: {
-      x: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#475569', maxTicksLimit: 10 } },
-      y: { grid: { color: 'rgba(255,255,255,.04)' }, ticks: { color: '#475569' },
-           title: { display: true, text: '₹ value', color: '#475569', font: { size: 10 } } }
-    }
+// ── Equity chart (Lightweight Charts) ────────────────────────
+(function(){
+  const raw = {{ equity_json|safe }};
+  if(!raw || raw.length < 2) return;
+
+  const container = document.getElementById('bt-equity-chart');
+  if(!container) return;
+
+  const final   = raw[raw.length - 1].equity;
+  const isProfit = final >= 100;
+  const lineCol  = isProfit ? '#22C55E' : '#EF4444';
+  const topCol   = isProfit ? 'rgba(34,197,94,.18)' : 'rgba(239,68,68,.18)';
+
+  const chart = LightweightCharts.createChart(container, {
+    layout:{ background:{ color:'transparent' }, textColor:'#4B5563',
+             fontFamily:"'JetBrains Mono',monospace", fontSize:10 },
+    grid:{ vertLines:{ color:'rgba(255,255,255,.04)' }, horzLines:{ color:'rgba(255,255,255,.04)' } },
+    rightPriceScale:{ borderColor:'#1F2937', scaleMargins:{ top:0.1, bottom:0.1 } },
+    timeScale:{ borderColor:'#1F2937', timeVisible:false },
+    handleScroll:{ vertTouchDrag:false },
+    width:  container.clientWidth,
+    height: container.clientHeight || 220,
+  });
+
+  const area = chart.addAreaSeries({
+    lineColor:   lineCol,
+    topColor:    topCol,
+    bottomColor: 'rgba(0,0,0,0)',
+    lineWidth:   2,
+    priceFormat: { type:'custom', formatter: v => '₹' + v.toFixed(1) },
+  });
+
+  // Baseline at 100
+  area.createPriceLine({ price:100, color:'rgba(255,255,255,.15)', lineWidth:1,
+    lineStyle:LightweightCharts.LineStyle.Dashed, axisLabelVisible:true, title:'Start' });
+
+  // Deduplicate by date (multiple trades same day → keep last equity value),
+  // then sort ascending. LW Charts requires strictly monotonic time.
+  const byDate = new Map();
+  raw.forEach(function(p){ byDate.set(p.date, p.equity); });
+  const data = Array.from(byDate.entries())
+    .sort(function(a, b){ return a[0] < b[0] ? -1 : 1; })
+    .map(function(e){ return { time: e[0], value: e[1] }; });  // string date "YYYY-MM-DD"
+  if(data.length < 2) return;
+  area.setData(data);
+  chart.timeScale().fitContent();
+
+  // Update header
+  const retPct = ((final - 100) / 100 * 100).toFixed(1);
+  const finalEl = document.getElementById('eq-final');
+  const retEl   = document.getElementById('eq-return');
+  if(finalEl){ finalEl.textContent = '₹' + final.toFixed(1); finalEl.style.color = lineCol; }
+  if(retEl){
+    retEl.textContent = (retPct >= 0 ? '+' : '') + retPct + '%';
+    retEl.style.color = lineCol;
+    retEl.style.fontWeight = '800';
   }
-});
+
+  // Resize on window resize
+  window.addEventListener('resize', function(){
+    if(chart) chart.applyOptions({ width: container.clientWidth });
+  });
+})();
 </script>
 {% endif %}
 
 {% if trades_json %}
 <script>
-// Populate stats from JSON data (avoids Django template loops in JS)
 (function(){
-  const trades = {{ trades_json|safe }};
-  const total = trades.length;
-  let ce=0,cw=0,pe=0,pw=0,bhav=0;
-  let b70=0,w70=0,b60=0,w60=0,b55=0,w55=0;
-  trades.forEach(t => {
+  const T = {{ trades_json|safe }};
+  if(!T || !T.length) return;
+
+  const total = T.length;
+  let sumWin=0, cntWin=0, sumLoss=0, cntLoss=0;
+  let ce=0, cw=0, pe=0, pw=0;
+  let hi=0, hiW=0, med=0, medW=0, lo=0, loW=0;
+  let best=-999, worst=999;
+  let bestDate='', worstDate='';
+
+  T.forEach(function(t){
     const win = t.outcome === 'WIN';
-    if(t.signal_dir==='CE'){ce++;if(win)cw++;}else{pe++;if(win)pw++;}
-    if(t.data_source==='bhav')bhav++;
-    if(t.confidence>=70){b70++;if(win)w70++;}
-    else if(t.confidence>=60){b60++;if(win)w60++;}
-    else{b55++;if(win)w55++;}
+    const p   = parseFloat(t.pnl_pct);
+    if(win){ sumWin += p; cntWin++; } else { sumLoss += Math.abs(p); cntLoss++; }
+    if(t.signal_dir==='CE'){ ce++; if(win) cw++; } else { pe++; if(win) pw++; }
+    if(t.confidence >= 70){ hi++; if(win) hiW++; }
+    else if(t.confidence >= 60){ med++; if(win) medW++; }
+    else { lo++; if(win) loW++; }
+    if(p > best){ best = p; bestDate = t.trade_date; }
+    if(p < worst){ worst = p; worstDate = t.trade_date; }
   });
-  const pct=(n,d)=>d?Math.round(n/d*100):0;
-  document.getElementById('ceStat').innerHTML=
-    `<b style="color:var(--green)">${ce}</b> CE signals &nbsp;·&nbsp; ${pct(cw,ce)}% win rate`;
-  document.getElementById('peStat').innerHTML=
-    `<b style="color:var(--red)">${pe}</b> PE signals &nbsp;·&nbsp; ${pct(pw,pe)}% win rate`;
-  document.getElementById('dataStat').innerHTML=
-    `<b>${bhav}</b> days with real BHAV data · <b>${total-bhav}</b> days estimated (yfinance+B-S)`;
-  document.getElementById('band_7080').style.width=pct(b70,total)+'%';
-  document.getElementById('band_6070').style.width=pct(b60,total)+'%';
-  document.getElementById('band_5560').style.width=pct(b55,total)+'%';
-  document.getElementById('band_7080_lbl').textContent=b70+' trades · '+pct(w70,b70)+'% win rate';
-  document.getElementById('band_6070_lbl').textContent=b60+' trades · '+pct(w60,b60)+'% win rate';
-  document.getElementById('band_5560_lbl').textContent=b55+' trades · '+pct(w55,b55)+'% win rate';
+
+  const pct = (n, d) => d ? Math.round(n/d*100) : 0;
+  const pf  = cntLoss > 0 ? (sumWin / sumLoss).toFixed(2) : '∞';
+  const avgWin  = cntWin  ? (sumWin  / cntWin).toFixed(1) : '0';
+  const avgLoss = cntLoss ? (sumLoss / cntLoss).toFixed(1) : '0';
+
+  // ── Compute max drawdown from equity curve ──────────────────
+  const eq  = {{ equity_json|safe }};
+  let peak  = 100, maxDD = 0;
+  eq.forEach(function(p){ if(p.equity > peak) peak = p.equity; const dd = (peak - p.equity)/peak*100; if(dd > maxDD) maxDD = dd; });
+
+  // ── Populate KPIs ────────────────────────────────────────────
+  const pfEl = document.getElementById('kpi-pf');
+  if(pfEl){
+    pfEl.textContent = pf;
+    pfEl.style.color = parseFloat(pf) >= 1.5 ? 'var(--green)' : parseFloat(pf) >= 1 ? 'var(--gold)' : 'var(--red)';
+  }
+  const ddEl = document.getElementById('kpi-dd');
+  if(ddEl){ ddEl.textContent = '-' + maxDD.toFixed(1) + '%'; }
+  const ddSub = document.getElementById('kpi-dd-sub');
+  if(ddSub){ ddSub.textContent = 'Max equity drawdown'; }
+  const bestEl = document.getElementById('kpi-best');
+  if(bestEl){ bestEl.textContent = (best > 0 ? '+' : '') + best.toFixed(1) + '%'; }
+  const bestSub = document.getElementById('kpi-best-sub');
+  if(bestSub){ bestSub.textContent = bestDate || 'single trade'; }
+
+  // ── Win rate arc ─────────────────────────────────────────────
+  const wr  = pct(cntWin, total);
+  const arc = document.getElementById('wr-arc-fill');
+  if(arc){
+    const len    = 141.37;
+    const offset = len - (wr / 100 * len);
+    arc.setAttribute('stroke-dashoffset', offset);
+    arc.setAttribute('stroke', wr >= 60 ? '#22C55E' : wr >= 50 ? '#F59E0B' : '#EF4444');
+  }
+
+  // ── CE/PE split ───────────────────────────────────────────────
+  const s = function(id, txt){ const el=document.getElementById(id); if(el) el.textContent=txt; };
+  s('ce-count', ce + ' trades');
+  s('ce-wr',    pct(cw,ce) + '% win rate');
+  s('pe-count', pe + ' trades');
+  s('pe-wr',    pct(pw,pe) + '% win rate');
+
+  // ── Confidence bands ─────────────────────────────────────────
+  const setBar = function(id, lbl, n, w){
+    const el = document.getElementById(id); if(el) el.style.width = pct(w,n)+'%';
+    const le = document.getElementById(lbl); if(le) le.textContent = n+' trades · '+pct(w,n)+'% win';
+  };
+  setBar('cb-high','cb-high-lbl',hi,hiW);
+  setBar('cb-med', 'cb-med-lbl', med,medW);
+  setBar('cb-low', 'cb-low-lbl', lo, loW);
+
+  // ── Avg win/loss ─────────────────────────────────────────────
+  s('avg-win',  '+' + avgWin + '%');
+  s('avg-loss', '-' + avgLoss + '%');
+
+  // ── Monthly heatmap ──────────────────────────────────────────
+  const monthMap = {};
+  T.forEach(function(t){
+    const key = t.trade_date.slice(0,7); // YYYY-MM
+    if(!monthMap[key]) monthMap[key] = { pnl:0, trades:0, wins:0 };
+    monthMap[key].pnl    += parseFloat(t.pnl_pct);
+    monthMap[key].trades++;
+    if(t.outcome==='WIN') monthMap[key].wins++;
+  });
+  const grid = document.getElementById('month-grid');
+  if(grid){
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    Object.keys(monthMap).sort().forEach(function(k){
+      const m   = monthMap[k];
+      const mon = months[parseInt(k.slice(5,7))-1];
+      const yr  = k.slice(2,4);
+      const cls = m.pnl > 0.5 ? 'profit' : m.pnl < -0.5 ? 'loss' : 'neutral';
+      const col = m.pnl > 0.5 ? 'profit' : m.pnl < -0.5 ? 'loss' : '';
+      const sign = m.pnl >= 0 ? '+' : '';
+      const cell = document.createElement('div');
+      cell.className = 'month-cell ' + cls;
+      cell.innerHTML = '<div class="month-name">' + mon + ' ' + yr + '</div>'
+        + '<div class="month-pnl ' + col + '">' + sign + m.pnl.toFixed(1) + '%</div>'
+        + '<div class="month-trades">' + m.trades + 'T · ' + m.wins + 'W</div>';
+      grid.appendChild(cell);
+    });
+  }
+
+  // ── Trade log filter buttons ─────────────────────────────────
+  document.querySelectorAll('.tlog-filter').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.tlog-filter').forEach(function(b){ b.classList.remove('act'); });
+      btn.classList.add('act');
+      const f   = btn.dataset.filter;
+      const rows = document.querySelectorAll('#bt-table tbody tr');
+      let vis = 0;
+      rows.forEach(function(r){
+        const dir = r.dataset.dir;
+        const out = r.dataset.outcome;
+        let show = true;
+        if(f==='win')  show = out==='WIN';
+        if(f==='loss') show = out==='LOSS';
+        if(f==='ce')   show = dir==='CE';
+        if(f==='pe')   show = dir==='PE';
+        r.style.display = show ? '' : 'none';
+        if(show) vis++;
+      });
+      const cnt = document.getElementById('tlog-count');
+      if(cnt) cnt.textContent = vis + ' rows';
+    });
+  });
+
+  // ── Period selector ──────────────────────────────────────────
+  document.querySelectorAll('.bt-per').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.bt-per').forEach(function(b){ b.classList.remove('act'); });
+      btn.classList.add('act');
+      const url = new URL(location.href);
+      url.searchParams.set('days', btn.dataset.days);
+      // Trigger new backtest for this period
+      // For now just update UI — actual re-run via button
+    });
+  });
+
 })();
 </script>
 {% endif %}
@@ -409,76 +717,66 @@ new Chart(document.getElementById('equityChart').getContext('2d'), {
 <script>
 let pollTimer = null;
 
-function startBacktest() {
+function startBacktest(){
   const btn   = document.getElementById('runBtn');
   const icon  = document.getElementById('runIcon');
   const label = document.getElementById('runLabel');
   const idx   = new URLSearchParams(location.search).get('index') || 'NIFTY';
+  const days  = document.querySelector('.bt-per.act')?.dataset.days || '90';
 
   btn.disabled = true;
-  icon.innerHTML = '<div class="spinner" style="width:14px;height:14px;border-width:2px;border-top-color:#fff;border-color:rgba(255,255,255,.3);"></div>';
+  icon.innerHTML = '<div class="bt-spinner" style="width:12px;height:12px;border-width:2px"></div>';
   label.textContent = 'Starting…';
 
   fetch('/marketdata/api/backtest/run/', {
     method: 'POST',
-    headers: {'Content-Type':'application/json','X-CSRFToken': getCsrf()},
-    body: JSON.stringify({index: idx, days: 90}),
+    headers: { 'Content-Type':'application/json', 'X-CSRFToken': getCsrf() },
+    body: JSON.stringify({ index: idx, days: parseInt(days) }),
   })
-  .then(r => r.json())
-  .then(d => {
-    if (d.status === 'already_running') {
-      label.textContent = 'Already running…';
-    } else {
-      label.textContent = 'Running — checking…';
-    }
+  .then(function(r){ return r.json(); })
+  .then(function(d){
+    label.textContent = d.status === 'already_running' ? 'Already running…' : 'Running…';
     pollTimer = setInterval(pollStatus, 4000);
   })
-  .catch(() => {
+  .catch(function(){
     btn.disabled = false;
     icon.textContent = '▶';
     label.textContent = 'Run Backtest';
   });
 }
 
-function pollStatus() {
+function pollStatus(){
   const idx = new URLSearchParams(location.search).get('index') || 'NIFTY';
-  fetch(`/marketdata/api/backtest/status/?index=${idx}`)
-    .then(r => r.json())
-    .then(d => {
+  fetch('/marketdata/api/backtest/status/?index=' + idx)
+    .then(function(r){ return r.json(); })
+    .then(function(d){
       const label = document.getElementById('runLabel');
-      if (d.status === 'DONE') {
+      if(d.status === 'DONE'){
         clearInterval(pollTimer);
-        label.textContent = `Done! Acc: ${d.accuracy_pct}%`;
-        setTimeout(() => location.reload(), 1500);
-      } else if (d.status === 'FAILED') {
+        label.textContent = 'Done! ' + d.accuracy_pct + '% accuracy';
+        setTimeout(function(){ location.reload(); }, 1200);
+      } else if(d.status === 'FAILED'){
         clearInterval(pollTimer);
         document.getElementById('runBtn').disabled = false;
         document.getElementById('runIcon').textContent = '▶';
         label.textContent = 'Failed — retry';
-        alert('Backtest failed: ' + (d.error_msg || 'Unknown error'));
-      } else if (d.status === 'RUNNING') {
+      } else {
         label.textContent = 'Running…';
       }
     });
 }
 
-function startBhavBackfill() {
+function startBhavBackfill(){
   fetch('/marketdata/api/backtest/bhav/', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json','X-CSRFToken': getCsrf()},
-    body: '{}',
-  })
-  .then(r => r.json())
-  .then(() => alert('BHAV download started in background. Check back in 2 minutes.'))
-  .catch(() => alert('Failed to start BHAV download.'));
+    method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':getCsrf()}, body:'{}',
+  }).then(function(){ alert('BHAV download started — check back in 2 min.'); });
 }
 
-function getCsrf() {
+function getCsrf(){
   const m = document.cookie.match(/csrftoken=([^;]+)/);
   return m ? m[1] : '';
 }
 
-// Auto-poll if backtest is running
 {% if running_run %}
 pollTimer = setInterval(pollStatus, 4000);
 {% endif %}

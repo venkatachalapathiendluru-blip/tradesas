@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-  <title>Pricing — TradeAssist Pro · ₹99/month</title>
+  <title>Pricing — TradeAssist Pro · ₹149/day · ₹999/month</title>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
@@ -153,11 +153,37 @@
     <div class="ts-item"><div class="ts-val">1,200+</div><div class="ts-lbl">Signals Generated</div></div>
     <div class="ts-item"><div class="ts-val">20 min</div><div class="ts-lbl">Update Frequency</div></div>
     <div class="ts-item"><div class="ts-val">3</div><div class="ts-lbl">Indices Covered</div></div>
-    <div class="ts-item"><div class="ts-val">₹99</div><div class="ts-lbl">Best Monthly Price</div></div>
+    <div class="ts-item"><div class="ts-val">₹149</div><div class="ts-lbl">Day Pass</div></div>
   </div>
 
   <!-- PLANS -->
-  <div class="plan-grid">
+  <div class="plan-grid" style="grid-template-columns:repeat(4,1fr)">
+
+    <!-- DAY PASS -->
+    <div class="plan" style="border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.03)">
+      <div class="plan-badge" style="background:linear-gradient(90deg,#22C55E,#06B6D4)">⚡ DAY PASS</div>
+      <div class="plan-name" style="color:#22C55E">Try It Today</div>
+      <div class="plan-desc">Full Pro access for 1 day — no commitment</div>
+      <div class="plan-price">
+        <div><span class="plan-amt" style="color:#22C55E;font-size:32px">₹149</span><span class="plan-period">/day</span></div>
+        <div class="plan-old">₹4,470 if daily</div>
+      </div>
+      <div class="feat-list">
+        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Full Pro access 24 hrs</div>
+        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>All 3 indices</div>
+        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Unlimited signals</div>
+        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Sniper levels</div>
+        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Telegram alerts</div>
+        <div class="feat-item no"><i class="bi bi-x-circle fi"></i>Auto-renews (one-time)</div>
+      </div>
+      {% if not sub.is_pro %}
+      <button onclick="startCheckout('daily')" class="plan-btn" style="background:linear-gradient(135deg,#22C55E,#06B6D4);color:#fff;box-shadow:0 6px 20px rgba(34,197,94,.35)">
+        <i class="bi bi-lightning-fill"></i>Buy Day Pass — ₹149
+      </button>
+      {% else %}
+      <button class="plan-btn btn-current" disabled><i class="bi bi-check-lg"></i>Already Pro</button>
+      {% endif %}
+    </div>
 
     <!-- FREE -->
     <div class="plan">
@@ -168,7 +194,7 @@
       </div>
       <div class="feat-list">
         <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>3 signals per day</div>
-        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>NIFTY + BANKNIFTY + SENSEX</div>
+        <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>NIFTY + SENSEX</div>
         <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Option chain viewer</div>
         <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Pattern scanner</div>
         <div class="feat-item no"><i class="bi bi-x-circle fi"></i>Unlimited HIGH-confidence signals</div>
@@ -186,14 +212,13 @@
     <div class="plan featured">
       <div class="plan-badge">⭐ MOST POPULAR</div>
       <div class="plan-name">Pro Monthly</div>
-      <div class="plan-desc">Everything you need for daily options trading</div>
+      <div class="plan-desc">Best value for active traders — ₹33/day effective</div>
       <div class="plan-price">
         <div>
-          <span class="plan-amt featured-amt">₹99</span>
+          <span class="plan-amt featured-amt">₹999</span>
           <span class="plan-period">/month</span>
-          <span class="plan-save">80% OFF</span>
         </div>
-        <div class="plan-old">₹499/mo</div>
+        <div class="plan-old" style="font-size:11px;color:var(--t3)">₹149/day × 30 = ₹4,470 — save ₹3,471</div>
       </div>
       <div class="feat-list">
         <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Unlimited signals daily</div>
@@ -207,7 +232,7 @@
       </div>
       {% if not sub.is_pro %}
       <button onclick="startCheckout('monthly')" class="plan-btn btn-pr">
-        <i class="bi bi-lightning-fill"></i>Subscribe — ₹99/month
+        <i class="bi bi-lightning-fill"></i>Subscribe — ₹999/month
       </button>
       {% else %}
       <button class="plan-btn btn-current" disabled><i class="bi bi-check-lg"></i>Active Plan</button>
@@ -220,11 +245,11 @@
       <div class="plan-desc">Best value — 2 months free when you pay annually</div>
       <div class="plan-price">
         <div>
-          <span class="plan-amt">₹999</span>
+          <span class="plan-amt">₹7,999</span>
           <span class="plan-period">/year</span>
-          <span class="plan-save">SAVE ₹189</span>
+          <span class="plan-save">SAVE ₹3,989</span>
         </div>
-        <div class="plan-old" style="color:var(--t3);font-size:12px">₹83/month effective</div>
+        <div class="plan-old" style="color:var(--t3);font-size:12px">₹667/month effective</div>
       </div>
       <div class="feat-list">
         <div class="feat-item yes"><i class="bi bi-check-circle-fill fi"></i>Everything in Pro Monthly</div>
@@ -236,7 +261,7 @@
       </div>
       {% if not sub.is_pro %}
       <button onclick="startCheckout('yearly')" class="plan-btn btn-yr">
-        <i class="bi bi-calendar-check-fill"></i>Subscribe Yearly — ₹999
+        <i class="bi bi-calendar-check-fill"></i>Subscribe Yearly — ₹7,999
       </button>
       {% else %}
       <button class="plan-btn btn-current" disabled><i class="bi bi-check-lg"></i>Contact to Upgrade</button>
@@ -258,6 +283,7 @@
         </tr>
       </thead>
       <tbody>
+        <tr><td>Monthly price</td><td class="ct-val">₹0</td><td class="ct-val b">₹149</td><td class="ct-val b">₹108 eff.</td></tr>
         <tr><td>Daily signal limit</td><td class="ct-val">3/day</td><td class="ct-val b">Unlimited</td><td class="ct-val b">Unlimited</td></tr>
         <tr><td>Confidence filter (HIGH)</td><td class="ct-no">✕</td><td class="ct-yes">✓</td><td class="ct-yes">✓</td></tr>
         <tr><td>Sniper entry levels</td><td class="ct-no">✕</td><td class="ct-yes">✓</td><td class="ct-yes">✓</td></tr>
@@ -306,7 +332,7 @@
         What markets are covered?
         <i class="bi bi-chevron-down"></i>
       </div>
-      <div class="faq-a">NIFTY 50, BANKNIFTY, and SENSEX options on NSE/BSE. All weekly and monthly expiry contracts are covered. Signals are generated every 20 minutes during market hours (9:15 AM – 3:30 PM IST).</div>
+      <div class="faq-a">NIFTY 50 and SENSEX options on NSE/BSE. All weekly expiry contracts are covered. Signals are generated every 20 minutes during market hours (9:15 AM – 3:30 PM IST).</div>
     </div>
 
     <div class="faq-item">
@@ -335,46 +361,87 @@
   const RAZORPAY_KEY = "{{ RAZORPAY_KEY_ID }}";
 
   function startCheckout(plan) {
+    const btn = event && event.target;
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening checkout…'; }
+
     fetch("/payment/subscribe/", {
-      method:"POST",
-      headers:{"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},
-      body:JSON.stringify({plan})
+      method: "POST",
+      headers: {"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},
+      body: JSON.stringify({plan})
     })
     .then(r => r.json())
     .then(data => {
+      if (btn) { btn.disabled = false; btn.textContent = btn._orig || btn.textContent; }
       if (!data.ok) { showToast(data.error || "Could not start checkout", false); return; }
-      const description = plan === "monthly" ? "Pro Monthly — ₹99/month" : "Pro Yearly — ₹999/year";
-      const amount = plan === "monthly" ? 9900 : 99900; // paise
-      const rzp = new Razorpay({
-        key: RAZORPAY_KEY,
-        subscription_id: data.subscription_id,
-        name: "TradeAssist Pro",
-        description: description,
-        currency: "INR",
-        handler: function(resp) { verifyPayment(plan, data.subscription_id, resp); },
-        prefill: { email: "{{ request.user.email }}" },
-        theme: { color: "#2196f3" },
+
+      const baseOpts = {
+        key:         data.key_id || RAZORPAY_KEY,
+        name:        data.name || "TradeAssist Pro",
+        description: data.description || plan,
+        currency:    "INR",
+        amount:      data.amount,
+        prefill:     { email: data.prefill_email || "", name: data.prefill_name || "" },
+        theme:       { color: "#3B82F6" },
+        modal:       { backdropclose: false },
+      };
+
+      let rzpOpts;
+      if (data.mode === "order") {
+        // Day Pass: one-time order
+        rzpOpts = {
+          ...baseOpts,
+          order_id: data.order_id,
+          handler: function(resp) {
+            verifyPayment(plan, resp.razorpay_order_id, resp.razorpay_payment_id, resp.razorpay_signature, "order");
+          }
+        };
+      } else {
+        // Monthly/Yearly: subscription
+        rzpOpts = {
+          ...baseOpts,
+          subscription_id: data.subscription_id,
+          handler: function(resp) {
+            verifyPayment(plan, resp.razorpay_subscription_id, resp.razorpay_payment_id, resp.razorpay_signature, "subscription");
+          }
+        };
+      }
+
+      const rzp = new Razorpay(rzpOpts);
+      rzp.on('payment.failed', function(resp) {
+        showToast('Payment failed: ' + (resp.error.description || 'Please try again'), false);
       });
       rzp.open();
     })
-    .catch(() => showToast("Network error. Please try again.", false));
+    .catch(err => {
+      if (btn) { btn.disabled = false; }
+      showToast("Network error. Please try again.", false);
+    });
   }
 
-  function verifyPayment(plan, sub_id, resp) {
+  function verifyPayment(plan, ref_id, payment_id, signature, mode) {
+    showToast("Verifying payment…", true);
+    const body = { plan, razorpay_payment_id: payment_id, razorpay_signature: signature };
+    if (mode === "order") {
+      body.razorpay_order_id = ref_id;
+    } else {
+      body.razorpay_subscription_id = ref_id;
+    }
+
     fetch("/payment/verify/", {
-      method:"POST",
-      headers:{"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},
-      body:JSON.stringify({plan, razorpay_subscription_id:sub_id, razorpay_payment_id:resp.razorpay_payment_id, razorpay_signature:resp.razorpay_signature})
+      method: "POST",
+      headers: {"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},
+      body: JSON.stringify(body)
     })
     .then(r => r.json())
     .then(data => {
       if (data.ok) {
-        showToast("🎉 Pro activated! Redirecting…", true);
-        setTimeout(() => location.href = "/signals/", 1500);
+        showToast("🎉 " + (data.message || "Pro activated!") + " Redirecting…", true);
+        setTimeout(() => location.href = "/signals/", 1800);
       } else {
-        showToast(data.error || "Payment verification failed", false);
+        showToast(data.error || "Verification failed — contact support", false);
       }
-    });
+    })
+    .catch(() => showToast("Network error during verification. Contact support.", false));
   }
 
   function showToast(msg, ok) {

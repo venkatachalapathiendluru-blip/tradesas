@@ -62,7 +62,6 @@
   {% empty %}
   <div class="mkt-card flat" id="mc-nifty"><div class="mc-name">NIFTY</div><div class="mc-price flat" id="dash-nifty-p">—</div><div class="mc-change flat" id="dash-nifty-c">Loading…</div></div>
   <div class="mkt-card flat" id="mc-sensex"><div class="mc-name">SENSEX</div><div class="mc-price flat" id="dash-sensex-p">—</div><div class="mc-change flat" id="dash-sensex-c">Loading…</div></div>
-  <div class="mkt-card flat" id="mc-banknifty"><div class="mc-name">BANK NIFTY</div><div class="mc-price flat" id="dash-bn-p">—</div><div class="mc-change flat" id="dash-bn-c">Loading…</div></div>
   {% endfor %}
 </div>
 
@@ -114,7 +113,7 @@
     </a>
     <a href="/marketdata/" class="quick-link">
       <div class="ql-ico" style="background:rgba(33,150,243,.08);color:var(--t3);"><i class="bi bi-clock-history"></i></div>
-      <div><div class="ql-nm">Historical Data</div><div class="ql-sub">365 sessions · NIFTY / BANKNIFTY / SENSEX</div></div>
+      <div><div class="ql-nm">Historical Data</div><div class="ql-sub">365 sessions · NIFTY / SENSEX</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
     </a>
     <a href="/marketdata/safety/" class="quick-link">
@@ -232,7 +231,7 @@
 <script>
 /* Update market cards from live-quotes API */
 function updateMarketCards(){
-  fetch('/marketdata/api/live-quotes/?indices=NIFTY,SENSEX,BANKNIFTY&include_externals=0')
+  fetch('/marketdata/api/live-quotes/?indices=NIFTY,SENSEX&include_externals=0')
     .then(r=>r.json())
     .then(d=>{
       const q = d.quotes || {};
@@ -253,7 +252,6 @@ function updateMarketCards(){
       }
       updateCard('nifty','dash-nifty','NIFTY');
       updateCard('sensex','dash-sensex','SENSEX');
-      updateCard('banknifty','dash-bn','BANKNIFTY');
     }).catch(()=>{});
 }
 /* Only call if cards exist (no server data) */

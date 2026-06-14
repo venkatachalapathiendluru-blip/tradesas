@@ -69,14 +69,75 @@ def trade_plans_dashboard(request):
     except Exception:
         pass
     
-    # Get latest pending plan
+    # Get latest pending plan — today only (stale plans from prior sessions are not shown)
+    today = date.today()
     latest_plan = TradePlan.objects.filter(
         instrument=instrument,
-        status__in=["PENDING", "READY"]
+        status__in=["PENDING", "READY"],
+        created_at__date=today,
     ).order_by("-created_at").first()
-    
+
+    # Build pre-market / option-buyer context shown when no today plan exists
+    premarket_ctx = None
+    try:
+        import pytz, datetime as _dt
+        from optionchain.data_cache import get as _dc_get
+        _tz = pytz.timezone("Asia/Kolkata")
+        _now = _dt.datetime.now(_tz)
+        _is_mkt = (
+            _now.weekday() < 5 and
+            ((_now.hour == 9 and _now.minute >= 15) or
+             (10 <= _now.hour <= 14) or
+             (_now.hour == 15 and _now.minute <= 30))
+        )
+        _next = _now.date() + _dt.timedelta(days=1)
+        while _next.weekday() >= 5:
+            _next += _dt.timedelta(days=1)
+        _next_label = _next.strftime("%A, %d %b %Y")
+        _is_weekend = (_now.weekday() >= 5)
+
+        _dc = _dc_get(instrument)
+        _sig_dir = None
+        _sig_conf = None
+        _spot = None
+        _vix_live = None
+        _gift_pct = None
+        if _dc:
+            _sig = _dc.get("signal", {}) or {}
+            _sig_dir = _sig.get("direction")
+            _sig_conf = float(_sig.get("confidence", 0) or 0)
+            _spot = _dc.get("spot")
+            _vix_live = _dc.get("vix")
+
+        try:
+            from marketdata.views import _fetch_global_markets, _gift_nifty_live
+            _gm = _fetch_global_markets()
+            _lp = float(_dc.get("change_pct") or 0) if _dc else 0
+            _gift_pct, _ = _gift_nifty_live(_lp, _gm)
+        except Exception:
+            pass
+
+        _bias = None
+        if _sig_dir in ("CE", "PE"):
+            _bias = _sig_dir
+        elif _gift_pct is not None:
+            _bias = "CE" if _gift_pct > 0.2 else ("PE" if _gift_pct < -0.2 else None)
+
+        premarket_ctx = {
+            "is_market_open": _is_mkt,
+            "is_weekend": _is_weekend,
+            "next_trading_day": _next_label,
+            "signal_direction": _sig_dir,
+            "signal_confidence": round(_sig_conf) if _sig_conf else None,
+            "spot": _spot,
+            "vix": _vix_live,
+            "gift_nifty_pct": round(_gift_pct, 2) if _gift_pct is not None else None,
+            "buyer_bias": _bias,
+        }
+    except Exception:
+        pass
+
     # Get recent plans for quick stats
-    today = date.today()
     recent_plans = TradePlan.objects.filter(
         instrument=instrument,
         created_at__date__gte=today - timedelta(days=7)
@@ -92,10 +153,17 @@ def trade_plans_dashboard(request):
     wins_losses = stats["wins"] + stats["losses"]
     stats["win_rate"] = round(stats["wins"] / wins_losses * 100, 1) if wins_losses > 0 else 0
     
-    # Recent history (last 10)
-    recent_history = TradePlan.objects.filter(
-        instrument=instrument
-    ).order_by("-created_at")[:10]
+    # Recent history — deduplicated: one per (side, strike), most recent first
+    _seen = set()
+    _deduped = []
+    for _p in TradePlan.objects.filter(instrument=instrument).order_by("-created_at")[:40]:
+        _key = (getattr(_p, "side", None), getattr(_p, "strike", None))
+        if _key not in _seen:
+            _seen.add(_key)
+            _deduped.append(_p)
+        if len(_deduped) >= 8:
+            break
+    recent_history = _deduped
     
     # Settings
     settings = TradePlanSettings.get_settings()
@@ -116,9 +184,11 @@ def trade_plans_dashboard(request):
         "next_expiry": next_expiry,  # Keep as date object for template filters
         "next_expiry_str": next_expiry.isoformat(),  # String version for JSON
         "days_to_expiry": days_to_expiry,
-        "instruments": ["NIFTY", "BANKNIFTY", "SENSEX"]
+        "instruments": ["NIFTY", "SENSEX"],
+        "active_nav": "trade_plans",
+        "premarket_ctx": premarket_ctx,
     }
-    
+
     return render(request, "trade_plans/dashboard.html", context)
 
 
@@ -178,7 +248,7 @@ def trade_plans_history(request):
         "status_choices": TradePlan._meta.get_field("status").choices,
         "result_choices": TradePlan._meta.get_field("result").choices,
         "confidence_choices": TradePlan._meta.get_field("confidence_bucket").choices,
-        "instruments": ["NIFTY", "BANKNIFTY", "SENSEX"]
+        "instruments": ["NIFTY", "SENSEX"]
     }
     
     return render(request, "trade_plans/history.html", context)
@@ -401,15 +471,21 @@ def prediction_tracker(request):
     - After market close: mark success/fail and write lesson
     """
     import warnings; warnings.filterwarnings('ignore')
-    import yfinance as yf
+    try:
+        import yfinance as yf
+    except Exception:
+        yf = None
     from decimal import Decimal
 
     # Live data for pre-filling the form
     live = {}
     try:
-        t = yf.Ticker('^NSEI')
-        h = t.history(period='2d', interval='1d')
-        live['spot'] = round(float(h['Close'].iloc[-1]), 2)
+        if yf:
+            t = yf.Ticker('^NSEI')
+            h = t.history(period='2d', interval='1d')
+            live['spot'] = round(float(h['Close'].iloc[-1]), 2)
+        else:
+            live['spot'] = 0.0
     except:
         live['spot'] = 0.0
 

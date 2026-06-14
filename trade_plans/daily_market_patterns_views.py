@@ -198,7 +198,7 @@ def daily_patterns_list(request):
         'trend_filter': trend_filter,
         'unique_patterns': unique_patterns,
         'unique_trends': unique_trends,
-        'instruments': ['NIFTY', 'BANKNIFTY', 'SENSEX'],
+        'instruments': ['NIFTY', 'SENSEX'],
     }
     
     return render(request, 'daily_patterns/list.html', context)

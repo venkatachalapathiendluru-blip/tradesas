@@ -128,6 +128,16 @@
       <div>
         <div style="font-size:10px;color:var(--t3);">ATM {{ alert.atm }} · {{ alert.index }} · {{ alert.timeframe }}</div>
         <div style="font-size:11px;color:var(--t2);">{{ alert.signal_date|date:"d M Y" }} · {{ alert.get_status_display }}</div>
+        <div style="font-size:13px;font-weight:800;margin-top:4px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="live-prem" data-strike="{{ alert.strike }}" data-dir="{{ alert.direction }}" data-entry-lo="{{ alert.entry_lo }}" data-entry-hi="{{ alert.entry_hi }}" data-id="{{ alert.id }}">—</span>
+          <span class="live-prem-status" style="font-size:10px;font-weight:600;padding:1px 7px;border-radius:4px;"></span>
+        </div>
+        <div class="alert-greeks" style="display:flex;gap:10px;font-size:10px;color:var(--t3);margin-top:3px;flex-wrap:wrap;">
+          <span>Δ <b class="gr-delta" style="font-family:var(--mono);">—</b></span>
+          <span>IV <b class="gr-iv" style="font-family:var(--mono);">—</b></span>
+          <span>OI <b class="gr-oi" style="font-family:var(--mono);">—</b></span>
+          <span class="gr-session" style="color:var(--gold);font-weight:600;">—</span>
+        </div>
       </div>
     </div>
     <div style="text-align:right;">
@@ -284,41 +294,101 @@
 
 {% block extra_js %}
 <script>
-// Alerts page — live spot + current premium tracking via RT engine
+// Alerts page — live spot + market context via RT engine
 (function(){
+  if(!window.RT) return;
   const IDX = '{{ index }}';
   RT.setIndex(IDX);
-
-  function s(id){ return document.getElementById(id); }
 
   RT.on('realtime', function(d){
     if (d.index !== IDX) return;
 
     // Spot badge in header
-    const sb = s('spotBadge');
-    if(sb){
-      const tk = (d.ticker||{})[IDX] || {};
-      const pct = (tk.pct||0).toFixed(2);
-      const col = (tk.pct||0) >= 0 ? 'var(--green)' : 'var(--red)';
-      sb.innerHTML = IDX + ' ₹' + Math.round(d.spot).toLocaleString('en-IN')
-        + ' <span style="color:' + col + '">(' + (tk.pct >= 0 ? '+' : '') + pct + '%)</span>';
+    const sb = document.getElementById('spotBadge');
+    if(sb && d.spot){
+      const pct = Number(d.change_pct||0);
+      sb.innerHTML = IDX + ' ₹' + Number(d.spot).toLocaleString('en-IN',{maximumFractionDigits:0})
+        + ' <span style="color:' + (pct>=0?'var(--green)':'var(--red)') + ';">('
+        + (pct>=0?'+':'') + pct.toFixed(2) + '%)</span>';
     }
 
-    // Live premium for each active alert row (id="alert-ltp-{id}")
-    // Match strike from chain data
-    (d.chain||[]).forEach(row => {
-      // CE alert
-      const ce = s('alert-ltp-ce-' + row.k);
-      if(ce){ ce.textContent = '₹' + row.ce; ce.dataset.ltp = row.ce; }
-      // PE alert
-      const pe = s('alert-ltp-pe-' + row.k);
-      if(pe){ pe.textContent = '₹' + row.pe; pe.dataset.ltp = row.pe; }
-    });
+    // Build per-strike lookup from chain data
+    const chainMap = {};
+    (d.chain||[]).forEach(function(r){ chainMap[r.k] = r; });
 
-    // Update PCR / VIX in alert context bar
-    const apcr = s('alert-pcr'); if(apcr) apcr.textContent = d.pcr;
-    const avix = s('alert-vix'); if(avix && d.vix) avix.textContent = d.vix.toFixed(1);
-    const ats  = s('alert-ts');  if(ats) ats.textContent = d.ts;
+    // ── Session context ──
+    const now = new Date();
+    const marketOpen = new Date(now); marketOpen.setHours(9,15,0,0);
+    const marketClose = new Date(now); marketClose.setHours(15,30,0,0);
+    const minsSinceOpen = Math.round((now - marketOpen)/60000);
+    const minsToClose = Math.round((marketClose - now)/60000);
+    const sessionStr = minsSinceOpen >= 0 && minsToClose > 0
+      ? 'Ses ' + Math.floor(minsSinceOpen/60)+'h'+String(minsSinceOpen%60).padStart(2,'0') + ' · Θ-'
+        + (minsToClose < 60 ? 'CRUSH' : Math.round(100/minsToClose*60)+'/hr')
+      : '⏰ Closed';
+
+    // Live per-strike data for each alert card
+    document.querySelectorAll('.live-prem').forEach(function(el){
+      const strike = parseInt(el.dataset.strike);
+      const dir = el.dataset.dir;
+      const row = chainMap[strike];
+      if(!row) return;
+
+      // Exact strike LTP
+      const prem = dir === 'CE' ? row.ce : row.pe;
+      if(!prem) return;
+      const prev = parseFloat(String(el.textContent).replace(/[^\d.]/g,'')) || 0;
+      el.textContent = '₹' + Number(prem).toFixed(1);
+      if(Math.abs(prem-prev) > 0.3){
+        el.style.transition = 'color .2s';
+        el.style.color = prem > prev ? 'var(--green)' : 'var(--red)';
+        setTimeout(function(){ el.style.color = ''; }, 1200);
+      }
+
+      // Entry range status
+      const lo = parseFloat(el.dataset.entryLo);
+      const hi = parseFloat(el.dataset.entryHi);
+      const statusEl = el.parentElement.querySelector('.live-prem-status');
+      if(statusEl){
+        if(prem >= lo && prem <= hi){
+          statusEl.textContent = '✓ IN RANGE';
+          statusEl.style.background = 'rgba(0,200,83,.15)';
+          statusEl.style.color = 'var(--green2)';
+        } else if(prem < lo){
+          statusEl.textContent = '⏳ Below entry';
+          statusEl.style.background = 'rgba(240,194,70,.1)';
+          statusEl.style.color = 'var(--gold)';
+        } else {
+          statusEl.textContent = '▲ Above entry';
+          statusEl.style.background = 'rgba(33,150,243,.1)';
+          statusEl.style.color = 'var(--blue)';
+        }
+      }
+
+      // Greeks row
+      const card = el.closest('.alert-card');
+      if(!card) return;
+      const deltaEl = card.querySelector('.gr-delta');
+      const ivEl = card.querySelector('.gr-iv');
+      const oiEl = card.querySelector('.gr-oi');
+      const sesEl = card.querySelector('.gr-session');
+
+      if(deltaEl){
+        const delta = dir === 'CE' ? row.ce_delta : row.pe_delta;
+        deltaEl.textContent = delta !== undefined ? Number(delta).toFixed(2) : '—';
+        deltaEl.style.color = Math.abs(delta||0) > 0.5 ? 'var(--gold)' : 'var(--t3)';
+      }
+      if(ivEl){
+        const iv = dir === 'CE' ? row.ce_iv : row.put_iv;
+        ivEl.textContent = iv ? Number(iv).toFixed(1)+'%' : '—';
+        ivEl.style.color = (iv||0) > 25 ? 'var(--red)' : (iv||0) > 15 ? 'var(--green)' : 'var(--gold)';
+      }
+      if(oiEl){
+        const oi = dir === 'CE' ? row.ce_oi : row.pe_oi;
+        oiEl.textContent = oi ? '₹' + Math.round(oi/100000)/10 + 'L' : '—';
+      }
+      if(sesEl) sesEl.textContent = sessionStr;
+    });
   });
 })();
 

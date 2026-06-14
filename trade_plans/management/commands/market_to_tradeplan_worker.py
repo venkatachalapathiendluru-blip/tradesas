@@ -37,7 +37,7 @@ class Command(BaseCommand):
             "--instrument",
             type=str,
             default="NIFTY",
-            choices=["NIFTY", "BANKNIFTY", "SENSEX"],
+            choices=["NIFTY", "SENSEX"],
             help="Instrument to generate plans for"
         )
         parser.add_argument(

@@ -1,7 +1,7 @@
 import { useRealtime } from '../../api/realtime'
 import { useStore } from '../../store'
 
-const IDX = ['NIFTY', 'BANKNIFTY', 'SENSEX'] as const
+const IDX = ['NIFTY', 'SENSEX'] as const
 
 function TickerItem({ index }: { index: string }) {
   const store = useStore()
@@ -16,10 +16,10 @@ function TickerItem({ index }: { index: string }) {
     <button
       onClick={() => store.setIndex(index as any)}
       className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition-all ${
-        isActive ? 'bg-white/10' : 'hover:bg-white/5'
+        isActive ? 'bg-[#8B5CF6]/10 border border-[#8B5CF6]/20' : 'hover:bg-white/5'
       }`}
     >
-      <span className="text-[10px] text-slate-400 font-semibold">{index}</span>
+      <span className={`text-[10px] font-bold ${isActive ? 'text-[#8B5CF6]' : 'text-slate-400'}`}>{index}</span>
       {spot > 0 && (
         <>
           <span className="text-xs font-mono font-bold text-white">
@@ -42,11 +42,13 @@ export function Ticker() {
   const isClosed = data?.status === 'closed'
 
   return (
-    <div className="h-9 bg-[#0a0f1a] border-b border-white/5 flex items-center px-3 gap-2 shrink-0">
+    <div className="h-9 bg-[var(--topbar)] border-b border-white/5 flex items-center px-3 gap-2 shrink-0 relative">
+      <div className="absolute inset-x-0 bottom-0 h-px gradient-accent opacity-20" />
+
       {/* Market status dot + label */}
       <div className="flex items-center gap-1.5 shrink-0">
         <div className={`w-2 h-2 rounded-full ${
-          isLive ? 'bg-green-400 animate-pulse' : isClosed ? 'bg-slate-600' : 'bg-yellow-400'
+          isLive ? 'bg-[#00C896] live-pulse' : isClosed ? 'bg-slate-600' : 'bg-[#F59E0B]'
         }`} />
         {isClosed && (
           <span className="text-[9px] font-bold tracking-widest text-slate-600 uppercase">CLOSED</span>
@@ -59,7 +61,7 @@ export function Ticker() {
         {data?.vix && data.vix > 0 && (
           <div className="flex items-center gap-1.5 text-xs text-slate-400">
             <span>VIX</span>
-            <span className={`font-mono font-bold ${data.vix > 20 ? 'text-red-400' : data.vix < 13 ? 'text-green-400' : 'text-slate-300'}`}>
+            <span className={`font-mono font-black ${data.vix > 20 ? 'text-[#FF4D6D]' : data.vix < 13 ? 'text-[#00C896]' : 'text-slate-300'}`}>
               {data.vix.toFixed(2)}
             </span>
           </div>

@@ -1,0 +1,1478 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static humanize %}
+{% block title %}{{ index }} Session History — TradeAssist{% endblock %}
+
+{% block extra_head %}
+<script>window.tailwind={config:{corePlugins:{preflight:false}}}</script>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+/* ── Market Status Banner ── */
+.mkt-banner{display:flex;align-items:center;gap:10px;padding:9px 16px;border-radius:10px;margin-bottom:16px;font-size:12px;font-weight:600;}
+.mkt-banner.open{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.3);color:var(--green);}
+.mkt-banner.preopen{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);color:var(--gold);}
+.mkt-banner.weekend,.mkt-banner.holiday{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.25);color:var(--blue);}
+.mkt-banner.closed{background:rgba(100,116,139,.07);border:1px solid rgba(100,116,139,.2);color:var(--t3);}
+.mkt-progress{height:3px;background:rgba(0,0,0,.08);border-radius:2px;overflow:hidden;width:120px;margin-left:auto;}
+.mkt-progress-fill{height:100%;border-radius:2px;background:var(--green);}
+
+/* ── Stat cards ── */
+.stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px;}
+@media(max-width:900px){.stat-row{grid-template-columns:repeat(2,1fr);}}
+@media(max-width:480px){.stat-row{grid-template-columns:repeat(2,1fr);gap:8px;}}
+/* Page header — stack on mobile */
+.page-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px;}
+.page-hdr-left{min-width:0;}
+.page-hdr-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+@media(max-width:560px){
+  .page-hdr{gap:10px;}
+  .page-hdr-right{gap:6px;width:100%;}
+  .page-hdr-right a,.page-hdr-right button{flex:1;justify-content:center;}
+}
+/* Date range form — mobile */
+.dr-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+@media(max-width:560px){
+  .dr-row{flex-direction:column;align-items:stretch;gap:6px;}
+  .dr-row label,.dr-row input,.dr-row button,.dr-row a{width:100%;box-sizing:border-box;}
+  .dr-row input{text-align:center;}
+}
+.stat-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:20px 22px;position:relative;overflow:hidden;transition:transform .25s,border-color .2s,box-shadow .2s;}
+.stat-card::after{content:'';position:absolute;top:0;left:0;right:0;height:2.5px;background:linear-gradient(90deg,transparent,var(--acc,var(--blue)),transparent);opacity:.8;}
+.stat-card.g{--acc:var(--green)}.stat-card.r{--acc:var(--red)}.stat-card.y{--acc:var(--gold)}.stat-card.bl{--acc:var(--blue)}
+.stat-card:hover{transform:translateY(-2px);border-color:var(--acc,var(--blue));box-shadow:0 8px 28px rgba(0,0,0,.18);}
+.sc-lbl{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3);margin-bottom:10px;}
+.sc-val{font-family:var(--mono);font-size:44px;font-weight:800;line-height:1;margin-bottom:6px;}
+.sc-val.g{color:var(--green)}.sc-val.r{color:var(--red)}.sc-val.y{color:var(--gold)}.sc-val.bl{color:var(--blue)}
+.sc-sub{font-size:11px;color:var(--t3);margin-bottom:8px;}
+.sc-sub b{color:var(--acc,var(--blue));}
+.sc-prog{height:3px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden;margin-bottom:10px;}
+[data-theme="light"] .sc-prog{background:rgba(0,0,0,.08);}
+.sc-bar{height:100%;border-radius:3px;transition:width 1.4s cubic-bezier(.4,0,.2,1);}
+
+/* ── Filter panel ── */
+.filter-section{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:14px 18px;margin-bottom:16px;display:none;flex-direction:column;gap:10px;}
+.filter-section.open{display:flex;}
+.filter-section.flash{animation:filterFlash .4s ease;}
+@keyframes filterFlash{0%{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.2);}100%{border-color:var(--b);box-shadow:none;}}
+.filter-active-badge{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:var(--gold);color:#000;font-size:8px;font-weight:900;flex-shrink:0;}
+.filter-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+.fr-label{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3);min-width:60px;flex-shrink:0;}
+.chip{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 12px;border-radius:20px;font-size:11px;font-weight:600;border:1px solid var(--b);background:transparent;color:var(--t2);cursor:pointer;text-decoration:none;transition:all .15s;white-space:nowrap;}
+.chip:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-g);}
+.chip.on-bl{background:var(--blue-g);border-color:var(--blue);color:var(--blue);}
+.chip.on-g{background:var(--green-g);border-color:var(--green);color:var(--green);}
+.chip.on-r{background:var(--red-g);border-color:var(--red);color:var(--red);}
+.chip.on-y{background:var(--gold-g);border-color:var(--gold);color:var(--gold);}
+.chip.on-p{background:rgba(139,92,246,.1);border-color:#8b5cf6;color:#8b5cf6;}
+.btn-reset{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 12px;border-radius:20px;font-size:11px;font-weight:700;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:var(--red);cursor:pointer;text-decoration:none;transition:all .15s;}
+.btn-reset:hover{background:rgba(239,68,68,.16);color:var(--red);}
+
+/* ── Summary row in filter ── */
+.filter-summary{display:flex;align-items:center;gap:14px;padding:8px 12px;background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:8px;font-size:11px;flex-wrap:wrap;}
+[data-theme="light"] .filter-summary{background:rgba(0,0,0,.025);}
+.fs-item{display:flex;align-items:center;gap:5px;}
+.fs-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0;}
+
+/* ── History table panel ── */
+.hist-panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden;}
+.hist-head{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;border-bottom:1px solid var(--b);gap:10px;flex-wrap:wrap;}
+.hist-title{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--t2);display:flex;align-items:center;gap:8px;}
+.row-badge{font-family:var(--mono);font-size:10px;font-weight:700;padding:2px 9px;border-radius:20px;background:var(--blue-g);color:var(--blue);border:1px solid rgba(59,130,246,.25);}
+.search-bar{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:8px;padding:5px 10px;}
+[data-theme="light"] .search-bar{background:rgba(0,0,0,.03);}
+.search-bar:focus-within{border-color:var(--blue);}
+.search-bar input{background:none;border:none;outline:none;color:var(--t1);font-size:11px;width:160px;}
+.search-bar input::placeholder{color:var(--t3);}
+
+table.htbl{width:100%;border-collapse:collapse;font-size:12px;}
+table.htbl thead th{background:rgba(4,7,16,.9);padding:10px 14px;text-align:left;white-space:nowrap;font-family:var(--mono);font-size:9px;font-weight:700;color:var(--t3);letter-spacing:1.2px;text-transform:uppercase;border-bottom:1px solid var(--b);cursor:pointer;user-select:none;position:sticky;top:0;z-index:10;}
+[data-theme="light"] table.htbl thead th{background:#f1f5f9;color:#6b7280;}
+table.htbl thead th:hover{color:var(--blue);}
+table.htbl tbody tr{border-bottom:1px solid rgba(255,255,255,.03);transition:background .12s;}
+[data-theme="light"] table.htbl tbody tr{border-color:rgba(0,0,0,.05);}
+table.htbl tbody tr:hover{background:rgba(59,130,246,.05);}
+[data-theme="light"] table.htbl tbody tr:hover{background:rgba(27,94,194,.04);box-shadow:inset 3px 0 0 var(--blue);}
+table.htbl td{padding:11px 14px;vertical-align:middle;white-space:nowrap;}
+table.htbl tr:last-child td{border-bottom:none;}
+
+.c-date{font-weight:600;color:var(--t1);}
+.c-date small{display:block;font-size:9px;color:var(--t3);margin-top:1px;}
+.c-cls{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--t1);}
+.c-dlt{font-family:var(--mono);font-size:12px;font-weight:700;}
+.c-dlt.up{color:var(--green)}.c-dlt.dn{color:var(--red)}
+.spill{display:inline-flex;align-items:center;gap:3px;padding:3px 10px;border-radius:20px;font-size:9px;font-weight:700;font-family:var(--mono);border:1px solid transparent;}
+.spill.bull{background:var(--green-g);color:var(--green);border-color:rgba(34,197,94,.25);}
+.spill.bear{background:var(--red-g);color:var(--red);border-color:rgba(239,68,68,.25);}
+.spill.neut{background:rgba(255,255,255,.04);color:var(--t3);border-color:var(--b);}
+[data-theme="light"] .spill.neut{background:rgba(0,0,0,.04);}
+
+/* OHLC range bar */
+.rng{width:80px;height:18px;position:relative;display:flex;align-items:center;}
+.rng-bg{position:absolute;left:0;right:0;height:2px;background:rgba(255,255,255,.07);border-radius:2px;}
+[data-theme="light"] .rng-bg{background:rgba(0,0,0,.1);}
+.rng-body{position:absolute;height:6px;border-radius:2px;}
+.rng-body.up{background:var(--green)}.rng-body.dn{background:var(--red)}
+.rng-close{position:absolute;width:1.5px;height:12px;background:rgba(255,255,255,.7);border-radius:1px;}
+[data-theme="light"] .rng-close{background:rgba(0,0,0,.5);}
+
+.gap-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:4px;font-size:9.5px;font-weight:700;font-family:var(--mono);}
+.gap-pill.up{background:var(--green-g);color:var(--green);}
+.gap-pill.dn{background:var(--red-g);color:var(--red);}
+.gap-pill.flat{background:rgba(255,255,255,.05);color:var(--t3);}
+[data-theme="light"] .gap-pill.flat{background:rgba(0,0,0,.05);}
+
+.fdi-wrap{display:flex;flex-direction:column;gap:3px;min-width:110px;}
+.fdi-row{display:flex;align-items:center;gap:4px;}
+.fdi-lbl{font-family:var(--mono);font-size:9px;color:var(--t3);width:20px;flex-shrink:0;}
+.fdi-trk{flex:1;height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;}
+[data-theme="light"] .fdi-trk{background:rgba(0,0,0,.08);}
+.fdi-fill{height:100%;border-radius:2px;}
+.fdi-val{font-family:var(--mono);font-size:9px;font-weight:600;width:46px;text-align:right;}
+
+.exp-badge{display:inline-flex;align-items:center;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:800;background:rgba(245,158,11,.15);color:var(--gold);border:1px solid rgba(245,158,11,.3);margin-left:4px;letter-spacing:.5px;}
+
+/* ── Action buttons ── */
+.act-grp{display:flex;gap:4px;flex-wrap:nowrap;}
+.act-btn{display:inline-flex;align-items:center;gap:3px;padding:3px 8px;border-radius:6px;font-size:9.5px;font-weight:700;background:rgba(255,255,255,.03);border:1px solid var(--b);color:var(--t3);cursor:pointer;transition:all .15s;white-space:nowrap;}
+[data-theme="light"] .act-btn{background:rgba(0,0,0,.03);color:#6b7280;}
+.act-btn:hover,.act-btn.active{color:var(--blue);border-color:var(--blue);background:var(--blue-g);}
+.act-btn i{font-size:11px;}
+.act-btn.active{background:var(--blue-g);color:var(--blue);border-color:var(--blue);}
+
+/* ── Accordion rows ── */
+.acc-row td{padding:0;}
+.acc-cell{padding:0!important;}
+.acc-body{padding:14px 18px;background:rgba(0,0,0,.15);border-top:1px solid var(--b);font-size:12px;}
+[data-theme="light"] .acc-body{background:rgba(0,0,0,.025);}
+.acc-loading{text-align:center;padding:20px;color:var(--t3);}
+@keyframes spin{to{transform:rotate(360deg)}}.spinning{animation:spin .8s linear infinite;display:inline-block;}
+
+/* ── Summary side panel ── */
+#sumModal{position:fixed;inset:0;z-index:9000;display:none;align-items:center;justify-content:flex-end;}
+.sum-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);}
+.sum-panel{position:relative;z-index:1;width:min(460px,95vw);height:100vh;background:var(--bg-panel);border-left:1px solid var(--b);overflow-y:auto;display:flex;flex-direction:column;box-shadow:-20px 0 60px rgba(0,0,0,.4);}
+.sum-head{position:sticky;top:0;background:var(--bg-panel);z-index:2;padding:14px 18px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;}
+.sum-head h3{font-size:14px;font-weight:700;margin:0;color:var(--t1);}
+.sum-close{background:rgba(255,255,255,.06);border:1px solid var(--b);color:var(--t2);width:28px;height:28px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;}
+[data-theme="light"] .sum-close{background:rgba(0,0,0,.04);}
+.sum-body{padding:16px 18px;flex:1;}
+.sum-section{background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:10px;padding:12px 14px;margin-bottom:12px;}
+[data-theme="light"] .sum-section{background:rgba(0,0,0,.025);}
+.sum-label{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;}
+.sum-kv{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px;}
+[data-theme="light"] .sum-kv{border-color:rgba(0,0,0,.05);}
+.sum-kv:last-child{border:none;}
+.sum-key{color:var(--t3);font-size:11px;}
+.sum-val{font-weight:600;color:var(--t1);}
+.sum-val.up{color:var(--green)}.sum-val.dn{color:var(--red)}
+.sum-spinner{padding:32px;text-align:center;color:var(--t3);}
+
+/* ── Pagination ── */
+.pgbar{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;border-top:1px solid var(--b);flex-wrap:wrap;gap:8px;}
+.pginfo{font-size:11px;color:var(--t3);font-family:var(--mono);}
+.pglinks{display:flex;gap:3px;}
+.pga{width:28px;height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;font-family:var(--mono);color:var(--t2);background:rgba(255,255,255,.03);border:1px solid var(--b);cursor:pointer;text-decoration:none;transition:all .15s;}
+[data-theme="light"] .pga{background:rgba(0,0,0,.03);}
+.pga:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-g);}
+.pga.cur{background:var(--blue);color:#fff;border-color:var(--blue);}
+
+/* ── SESSION MOVE column ── */
+.move-cell{min-width:130px;}
+.move-tag{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:7px;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;margin-bottom:4px;}
+.move-tag.ce{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.3);}
+.move-tag.pe{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.3);}
+.move-tag.sw{background:rgba(100,116,139,.07);color:var(--t3);border:1px solid var(--b);}
+[data-theme="light"] .move-tag.sw{background:rgba(0,0,0,.05);}
+.move-pct-line{font-family:var(--mono);font-size:9px;font-weight:700;color:var(--t3);margin-bottom:3px;display:flex;align-items:center;gap:4px;}
+.move-bars{display:flex;flex-direction:column;gap:2px;width:100%;}
+.move-bar-row{display:flex;align-items:center;gap:4px;}
+.move-bar-lbl{font-family:var(--mono);font-size:8px;color:var(--t3);width:24px;flex-shrink:0;}
+.move-bar-trk{flex:1;height:3px;background:rgba(255,255,255,.05);border-radius:2px;overflow:hidden;min-width:50px;}
+[data-theme="light"] .move-bar-trk{background:rgba(0,0,0,.08);}
+.move-bar-fill{height:100%;border-radius:2px;transition:width .8s ease;}
+
+/* ── Trend quality badge ── */
+.tq-badge{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:5px;font-size:8px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;margin-top:3px;}
+.tq-badge.trend{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);}
+.tq-badge.mod{background:rgba(245,158,11,.1);color:var(--gold);border:1px solid rgba(245,158,11,.3);}
+.tq-badge.chop{background:rgba(100,116,139,.08);color:var(--t3);border:1px solid var(--b);}
+[data-theme="light"] .tq-badge.chop{background:rgba(0,0,0,.05);}
+
+/* ── Light mode overrides ── */
+[data-theme="light"] .stat-card{box-shadow:0 1px 8px rgba(0,0,0,.06);}
+[data-theme="light"] .hist-panel{box-shadow:0 1px 8px rgba(0,0,0,.06);}
+
+/* ── Light-mode: fix invisible rgba(white) inline backgrounds ── */
+[data-theme="light"] .pi-panel [style*="rgba(255,255,255,.06)"],
+[data-theme="light"] .pi-panel [style*="rgba(255,255,255,.07)"] {
+  background: rgba(0,0,0,.06) !important;
+}
+[data-theme="light"] .pi-panel [style*="rgba(255,255,255,.04)"] {
+  background: rgba(0,0,0,.04) !important;
+}
+[data-theme="light"] .pi-panel [style*="rgba(255,255,255,.05)"] {
+  border-top-color: rgba(0,0,0,.1) !important;
+}
+[data-theme="light"] #topSection [style*="rgba(255,255,255,.06)"] {
+  background: rgba(0,0,0,.06) !important;
+}
+[data-theme="light"] .move-bar-trk,
+[data-theme="light"] .fdi-trk {
+  background: rgba(0,0,0,.08) !important;
+}
+[data-theme="light"] input[type="date"] {
+  background: #ffffff !important;
+  border-color: rgba(0,0,0,.18) !important;
+  color-scheme: light;
+}
+[data-theme="light"] .page-hdr-right > div[style*="rgba(255,255,255,.04)"] {
+  background: rgba(0,0,0,.05) !important;
+  border-color: rgba(0,0,0,.12) !important;
+}
+[data-theme="light"] .gap-pill.flat { background: rgba(0,0,0,.06) !important; color:#6b7280 !important; }
+[data-theme="light"] .spill.neut { background: rgba(0,0,0,.05) !important; color:#6b7280 !important; }
+[data-theme="light"] .tq-badge.chop { background: rgba(0,0,0,.05) !important; color:#6b7280 !important; }
+[data-theme="light"] .move-tag.sw { background: rgba(0,0,0,.06) !important; color:#6b7280 !important; }
+[data-theme="light"] .move-pct-line { color:#6b7280 !important; }
+[data-theme="light"] .move-bar-lbl { color:#9ca3af !important; }
+[data-theme="light"] .fdi-lbl { color:#9ca3af !important; }
+[data-theme="light"] .sc-sub b { color:inherit; }
+/* Fix c-cls / c-date in light mode */
+[data-theme="light"] .c-date { color:#111827; }
+[data-theme="light"] .c-cls { color:#111827; }
+/* Fix action buttons */
+[data-theme="light"] .act-btn { background:rgba(0,0,0,.04) !important; color:#6b7280 !important; border-color:rgba(0,0,0,.1) !important; }
+[data-theme="light"] .act-btn:hover { color:var(--blue) !important; border-color:var(--blue) !important; background:rgba(59,130,246,.08) !important; }
+/* Filter section */
+[data-theme="light"] .filter-section { background: #ffffff; border-color: rgba(0,0,0,.1); }
+[data-theme="light"] .filter-summary { background: rgba(0,0,0,.025) !important; }
+/* Sync button */
+[data-theme="light"] #syncBtn { background: var(--blue) !important; }
+/* Summary side panel light mode text */
+[data-theme="light"] .sum-key { color: #6b7280 !important; }
+[data-theme="light"] .sum-val { color: #111827 !important; }
+/* Table row border */
+[data-theme="light"] table.htbl tbody tr { border-color: rgba(0,0,0,.06); }
+/* Hist panel head */
+[data-theme="light"] .hist-head { background: #fafafa; }
+/* Row badge light */
+[data-theme="light"] .row-badge { background: rgba(59,130,246,.1); border-color: rgba(59,130,246,.2); }
+/* Search bar bg */
+[data-theme="light"] .search-bar { background: rgba(0,0,0,.04) !important; }
+[data-theme="light"] .search-bar input::placeholder { color: #9ca3af !important; }
+/* VIX/PCR cells light mode */
+[data-theme="light"] table.htbl td { color: #374151; }
+
+/* ── Gradient enhancements ── */
+.pi-panel {
+  background: linear-gradient(135deg, var(--s1) 0%, rgba(59,130,246,.04) 100%) !important;
+  box-shadow: 0 4px 28px rgba(0,0,0,.14);
+}
+[data-theme="light"] .pi-panel {
+  background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%) !important;
+  box-shadow: 0 2px 16px rgba(0,0,0,.07);
+  border-color: rgba(59,130,246,.15) !important;
+}
+.stat-card.g { background: linear-gradient(135deg, var(--bg-panel) 60%, rgba(34,197,94,.07) 100%); }
+.stat-card.r { background: linear-gradient(135deg, var(--bg-panel) 60%, rgba(239,68,68,.07) 100%); }
+.stat-card.y { background: linear-gradient(135deg, var(--bg-panel) 60%, rgba(245,158,11,.07) 100%); }
+.stat-card.bl { background: linear-gradient(135deg, var(--bg-panel) 60%, rgba(59,130,246,.07) 100%); }
+/* Stat card hover glow */
+.stat-card.g:hover { box-shadow: 0 8px 28px rgba(34,197,94,.14) !important; }
+.stat-card.r:hover { box-shadow: 0 8px 28px rgba(239,68,68,.14) !important; }
+.stat-card.y:hover { box-shadow: 0 8px 28px rgba(245,158,11,.14) !important; }
+.stat-card.bl:hover { box-shadow: 0 8px 28px rgba(59,130,246,.14) !important; }
+/* Page header gradient title */
+.page-hdr-left h1 {
+  background: linear-gradient(115deg, var(--t1) 30%, var(--blue));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+[data-theme="light"] .page-hdr-left h1 {
+  background: linear-gradient(115deg, #0f172a 30%, #2563eb);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+/* Streak grid hover lift */
+.pi-streak-grid > div {
+  transition: box-shadow .2s, transform .2s;
+}
+.pi-streak-grid > div:hover {
+  box-shadow: 0 6px 24px rgba(0,0,0,.14);
+  transform: translateY(-2px);
+}
+/* Hist panel gradient header */
+.hist-head {
+  background: linear-gradient(90deg, rgba(59,130,246,.04) 0%, transparent 100%);
+}
+[data-theme="light"] .hist-head {
+  background: linear-gradient(90deg, rgba(59,130,246,.06) 0%, #fafafa 100%);
+}
+
+/* ── Floating Action Button ── */
+.fab-daily {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9000;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #3b82f6, #6366f1);
+  color: #fff !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 20px rgba(59,130,246,.5);
+  text-decoration: none !important;
+  font-size: 22px;
+  transition: transform .2s ease, box-shadow .2s ease;
+  animation: fabRing 3s ease-in-out infinite;
+}
+.fab-daily:hover {
+  transform: scale(1.12) rotate(-8deg);
+  box-shadow: 0 8px 32px rgba(59,130,246,.65);
+  color: #fff !important;
+}
+.fab-daily .fab-tip {
+  position: absolute;
+  right: 62px;
+  white-space: nowrap;
+  background: #1e293b;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 7px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .18s;
+  box-shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+.fab-daily .fab-tip::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: -5px;
+  transform: translateY(-50%);
+  border: 5px solid transparent;
+  border-left-color: #1e293b;
+}
+[data-theme="light"] .fab-daily .fab-tip { background: #0f172a; }
+[data-theme="light"] .fab-daily .fab-tip::after { border-left-color: #0f172a; }
+.fab-daily:hover .fab-tip { opacity: 1; }
+@keyframes fabRing {
+  0%, 100% { box-shadow: 0 4px 20px rgba(59,130,246,.5), 0 0 0 0 rgba(99,102,241,.4); }
+  60% { box-shadow: 0 4px 20px rgba(59,130,246,.5), 0 0 0 10px rgba(99,102,241,.0); }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<!-- ── Market session banner ── -->
+{% if market_session %}
+<div class="mkt-banner {{ market_session.status|lower }}">
+  <span style="font-size:14px;">{{ market_session.emoji }}</span>
+  <div>
+    <div style="font-weight:800;font-size:12px;">{{ market_session.label }}</div>
+    <div style="font-size:10px;opacity:.75;margin-top:1px;">{{ market_session.reason }}</div>
+  </div>
+  {% if market_session.status == 'OPEN' %}
+  <div class="mkt-progress">
+    <div class="mkt-progress-fill" style="width:{{ market_session.session_pct }}%;"></div>
+  </div>
+  <span style="font-size:10px;font-family:var(--mono);margin-left:4px;">{{ market_session.session_pct }}%</span>
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- ── Page header ── -->
+<div class="page-hdr">
+  <div class="page-hdr-left">
+    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;display:flex;align-items:center;gap:5px;">
+      <span style="width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block;"></span>
+      Historical Data · NSE India
+    </div>
+    <h1 style="font-size:22px;font-weight:800;margin:0;letter-spacing:-.3px;">{{ index }} Session History</h1>
+    <div style="font-size:11px;color:var(--t3);margin-top:4px;">
+      <span style="color:var(--green);font-weight:700;"><i class="bi bi-database-fill-check" style="font-size:9px;margin-right:3px;"></i>{{ f_total }} Sessions</span>
+      &nbsp;·&nbsp;<span style="color:var(--green);">{{ f_bull }} Bull</span>
+      &nbsp;·&nbsp;<span style="color:var(--red);">{{ f_bear }} Bear</span>
+      &nbsp;·&nbsp;<span style="color:var(--gold);">{{ f_neut }} Neutral</span>
+      {% if last_alltime_date %}&nbsp;·&nbsp;<span>Last: {{ last_alltime_date|date:"d M Y" }}</span>{% endif %}
+      {% if f_is_filtered %}
+      &nbsp;·&nbsp;<span style="color:var(--gold);font-weight:700;"><i class="bi bi-funnel-fill" style="font-size:9px;margin-right:2px;"></i>Filtered</span>
+      {% endif %}
+    </div>
+  </div>
+  <div class="page-hdr-right">
+    <!-- Index switcher -->
+    <div style="display:flex;gap:3px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:9px;padding:3px;">
+      <a href="?index=NIFTY{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
+         style="padding:5px 12px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;
+         {% if index == 'NIFTY' %}background:var(--blue);color:#fff;{% else %}color:var(--t2);{% endif %}">NIFTY</a>
+      <a href="?index=SENSEX{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
+         style="padding:5px 12px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;
+         {% if index == 'SENSEX' %}background:var(--blue);color:#fff;{% else %}color:var(--t2);{% endif %}">SENSEX</a>
+      <a href="?index=BANKNIFTY{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}"
+         style="padding:5px 12px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;
+         {% if index == 'BANKNIFTY' %}background:var(--blue);color:#fff;{% else %}color:var(--t2);{% endif %}">BANKNIFTY</a>
+    </div>
+    <!-- Filter toggle -->
+    <button id="filterToggleBtn" onclick="toggleFilters()" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;font-size:11px;font-weight:700;cursor:pointer;
+      {% if f_is_filtered %}background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.4);color:var(--gold);{% else %}background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t2);{% endif %}">
+      <i class="bi bi-funnel{% if f_is_filtered %}-fill{% endif %}" id="filterIcon"></i>
+      Filters
+      {% if f_is_filtered %}
+        {% with active_count=0 %}
+        <span class="filter-active-badge">
+          {% if filter_option != 'all' %}1{% elif date_from or date_to %}1{% elif trend_filter != 'all' %}1{% else %}·{% endif %}
+        </span>
+        {% endwith %}
+      {% endif %}
+    </button>
+    <!-- Reset (only visible when filter active) -->
+    {% if f_is_filtered %}
+    <a href="?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:8px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:var(--red);font-size:11px;font-weight:700;text-decoration:none;">
+      <i class="bi bi-x-circle-fill" style="font-size:10px;"></i> Reset
+    </a>
+    {% endif %}
+    <!-- Export -->
+    <button onclick="exportCSV()" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);color:var(--green);font-size:11px;font-weight:700;cursor:pointer;">
+      <i class="bi bi-download"></i> <span>Export</span>
+    </button>
+    <!-- Sync -->
+    <form id="syncForm" onsubmit="return false;" style="display:contents;">
+      {% csrf_token %}
+      <button type="button" id="syncBtn" onclick="doSync('{{ index }}')" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:var(--blue);color:#fff;font-size:11px;font-weight:700;cursor:pointer;border:none;">
+        <i class="bi bi-arrow-clockwise" id="syncIcon"></i> <span>Sync</span>
+      </button>
+    </form>
+    <!-- Fetch 15Y History -->
+    <button type="button" id="backfillBtn" onclick="doBackfill('{{ index }}')" title="Download up to 15 years of daily OHLCV data" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.35);color:#a78bfa;font-size:11px;font-weight:700;cursor:pointer;">
+      <i class="bi bi-database-fill-down" id="backfillIcon"></i> <span id="backfillLabel">Fetch 15Y</span>
+    </button>
+    <!-- Backfill progress bar (hidden until active) -->
+    <div id="backfillProgress" style="display:none;align-items:center;gap:8px;width:100%;">
+      <div style="flex:1;height:5px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden;">
+        <div id="backfillBar" style="height:100%;width:0%;background:linear-gradient(90deg,#8b5cf6,#a78bfa);border-radius:3px;transition:width .4s ease;"></div>
+      </div>
+      <span id="backfillMsg" style="font-size:10px;color:#a78bfa;white-space:nowrap;font-family:var(--mono);">0%</span>
+    </div>
+  </div>
+</div>
+
+<!-- ── Context strip: unique data not shown in Pattern Intelligence ── -->
+<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:9px 16px;background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;font-size:11px;">
+  <span style="font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3);">{{ filter_option|upper|default:"ALL TIME" }} · {{ f_total }} sessions</span>
+  <span style="width:1px;height:14px;background:var(--b);"></span>
+  <span style="color:var(--t3);">Avg CE move <b style="color:var(--green);font-family:var(--mono);">+{{ f_avg_ce }}%</b></span>
+  <span style="color:var(--t3);">Avg PE move <b style="color:var(--red);font-family:var(--mono);">-{{ f_avg_pe }}%</b></span>
+  <span style="color:var(--t3);">Avg range <b style="color:var(--t2);font-family:var(--mono);">{{ f_avg_rng|floatformat:0 }} pts</b></span>
+  <span style="color:var(--t3);">Trend Eff <b style="color:var(--blue);font-family:var(--mono);">{{ f_avg_efficiency }}%</b></span>
+  {% if last_alltime_date %}<span style="margin-left:auto;font-size:9px;color:var(--t3);">Last record <b style="color:var(--t2);">{{ last_alltime_date|date:"d M Y" }}</b></span>{% endif %}
+</div>
+
+<!-- ── Market Intelligence Panel ── -->
+<style>
+.pi-panel{background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:18px;margin-bottom:16px;transition:all .25s;}
+.pi-panel.fullscreen{position:fixed;top:0;left:0;right:0;bottom:0;z-index:9990;border-radius:0;overflow-y:auto;padding:20px;margin:0;}
+.pi-streak-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.pi-count-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+@media(max-width:640px){
+  .pi-streak-grid{grid-template-columns:1fr;}
+  .pi-count-grid{grid-template-columns:1fr 1fr;}
+  .pi-today-badge{width:100%!important;text-align:center;}
+}
+</style>
+<div class="pi-panel" id="piPanel">
+  <!-- Header row -->
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+    <div style="width:32px;height:32px;border-radius:9px;background:rgba(59,130,246,.15);display:flex;align-items:center;justify-content:center;">
+      <i class="bi bi-graph-up-arrow" style="color:var(--blue);font-size:15px;"></i>
+    </div>
+    <div>
+      <div style="font-size:13px;font-weight:800;color:var(--t1);">Pattern Intelligence</div>
+      <div style="font-size:10px;color:var(--t3);">{% if f_is_filtered %}{{ f_total }} filtered sessions{% else %}{{ f_total }} sessions · all records{% endif %} · {{ total_streaks }} streak runs</div>
+    </div>
+    <!-- Fullscreen toggle -->
+    <button onclick="togglePIFullscreen()" id="piFsBtn" title="Full screen"
+      style="margin-left:auto;padding:5px 10px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t2);font-size:11px;cursor:pointer;display:flex;align-items:center;gap:5px;">
+      <i class="bi bi-fullscreen" id="piFsIcon"></i><span id="piFsTxt" style="font-size:10px;">Full Screen</span>
+    </button>
+    <!-- Today prediction badge -->
+    <div style="margin-left:auto;padding:8px 18px;border-radius:12px;text-align:center;
+      {% if today_dir == 'BULLISH' %}background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);
+      {% elif today_dir == 'BEARISH' %}background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);
+      {% else %}background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.25);{% endif %}">
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
+        {% if today_dir == 'BULLISH' %}color:rgba(34,197,94,.7);{% elif today_dir == 'BEARISH' %}color:rgba(239,68,68,.7);{% else %}color:var(--t3);{% endif %}">Today Bias</div>
+      <div style="font-size:17px;font-weight:900;line-height:1.2;
+        {% if today_dir == 'BULLISH' %}color:var(--green);{% elif today_dir == 'BEARISH' %}color:var(--red);{% else %}color:var(--t2);{% endif %}">
+        {% if today_dir == 'BULLISH' %}▲ BULLISH{% elif today_dir == 'BEARISH' %}▼ BEARISH{% else %}→ NEUTRAL{% endif %}
+      </div>
+      <div style="font-size:10px;font-weight:700;margin-top:2px;
+        {% if today_dir == 'BULLISH' %}color:var(--green);{% elif today_dir == 'BEARISH' %}color:var(--red);{% else %}color:var(--t3);{% endif %}">
+        {{ today_conf }}% confidence
+      </div>
+    </div>
+  </div>
+
+  <!-- 3 count cards -->
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;">
+    <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.18);border-radius:10px;padding:10px 14px;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(34,197,94,.65);">Bullish Days (pts +)</div>
+      <div style="display:flex;align-items:baseline;gap:5px;margin-top:4px;">
+        <span style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--green);line-height:1;">{{ f_bull }}</span>
+        <span style="font-size:11px;color:var(--t3);">{{ f_bull_pct }}%</span>
+      </div>
+      <div style="font-size:10px;color:var(--t3);margin-top:5px;">
+        Avg pts <b style="color:var(--green);">+{{ f_avg_ce_pts }}</b> &nbsp;·&nbsp; Avg move <b style="color:var(--green);">+{{ f_avg_ce }}%</b>
+      </div>
+      <div style="height:3px;border-radius:2px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden;">
+        <div style="height:100%;border-radius:2px;background:var(--green);width:{{ f_bull_pct }}%;"></div>
+      </div>
+    </div>
+    <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.18);border-radius:10px;padding:10px 14px;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(239,68,68,.65);">Bearish Days (pts -)</div>
+      <div style="display:flex;align-items:baseline;gap:5px;margin-top:4px;">
+        <span style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--red);line-height:1;">{{ f_bear }}</span>
+        <span style="font-size:11px;color:var(--t3);">{{ f_bear_pct }}%</span>
+      </div>
+      <div style="font-size:10px;color:var(--t3);margin-top:5px;">
+        Avg pts <b style="color:var(--red);">-{{ f_avg_pe_pts }}</b> &nbsp;·&nbsp; Avg move <b style="color:var(--red);">-{{ f_avg_pe }}%</b>
+      </div>
+      <div style="height:3px;border-radius:2px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden;">
+        <div style="height:100%;border-radius:2px;background:var(--red);width:{{ f_bear_pct }}%;"></div>
+      </div>
+    </div>
+    <div style="background:rgba(100,116,139,.06);border:1px solid rgba(100,116,139,.18);border-radius:10px;padding:10px 14px;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(100,116,139,.7);">Neutral Days (pts 0)</div>
+      <div style="display:flex;align-items:baseline;gap:5px;margin-top:4px;">
+        <span style="font-size:28px;font-weight:900;font-family:var(--mono);color:var(--t2);line-height:1;">{{ f_neut }}</span>
+        <span style="font-size:11px;color:var(--t3);">{{ f_neut_pct }}%</span>
+      </div>
+      <div style="font-size:10px;color:var(--t3);margin-top:5px;">
+        Avg range <b style="color:var(--t2);">{{ f_avg_rng }} pts</b>
+      </div>
+      <div style="height:3px;border-radius:2px;background:rgba(255,255,255,.06);margin-top:8px;overflow:hidden;">
+        <div style="height:100%;border-radius:2px;background:var(--t3);width:{{ f_neut_pct }}%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bias bar -->
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+    <span style="font-size:9px;color:var(--green);font-weight:700;white-space:nowrap;">▲ {{ f_bull_pct }}%</span>
+    <div style="flex:1;height:7px;border-radius:4px;overflow:hidden;background:rgba(255,255,255,.04);display:flex;">
+      <div style="height:100%;background:linear-gradient(90deg,#16a34a,#22c55e);width:{{ f_bull_pct }}%;transition:width .5s;"></div>
+      <div style="height:100%;background:rgba(100,116,139,.4);width:{{ f_neut_pct }}%;transition:width .5s;"></div>
+      <div style="height:100%;background:linear-gradient(90deg,#ef4444,#dc2626);width:{{ f_bear_pct }}%;transition:width .5s;"></div>
+    </div>
+    <span style="font-size:9px;color:var(--red);font-weight:700;white-space:nowrap;">▼ {{ f_bear_pct }}%</span>
+  </div>
+
+  <!-- Streak intelligence row -->
+  <div class="pi-streak-grid" style="margin-bottom:14px;">
+    <!-- Bull streak -->
+    <div style="background:rgba(34,197,94,.04);border:1px solid rgba(34,197,94,.2);border-radius:12px;padding:14px;">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:rgba(34,197,94,.65);margin-bottom:10px;">▲ Bullish Streak Pattern</div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(34,197,94,.07);border-radius:8px;">
+          <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--green);line-height:1;">{{ avg_bull_streak }}</div>
+          <div style="font-size:9px;color:var(--t3);margin-top:3px;">Avg days</div>
+        </div>
+        <a href="?index={{ index }}&date_from={{ max_bull_from }}&date_to={{ max_bull_to }}"
+           title="View {{ max_bull_streak }}-day bull run: {{ max_bull_label }}"
+           style="flex:1;text-align:center;padding:8px 4px;background:rgba(34,197,94,.14);border:1px solid rgba(34,197,94,.35);border-radius:8px;text-decoration:none;display:block;transition:background .15s;"
+           onmouseover="this.style.background='rgba(34,197,94,.24)'" onmouseout="this.style.background='rgba(34,197,94,.14)'">
+          <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--green);line-height:1;">{{ max_bull_streak }}</div>
+          <div style="font-size:9px;color:var(--green);margin-top:3px;font-weight:700;">Max ↗</div>
+        </a>
+        <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(34,197,94,.07);border-radius:8px;">
+          <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--green);line-height:1;">{{ bull_continues_pct }}<span style="font-size:12px;">%</span></div>
+          <div style="font-size:9px;color:var(--t3);margin-top:3px;">Continues</div>
+        </div>
+      </div>
+      {% if max_bull_label %}<div style="font-size:9px;color:rgba(34,197,94,.6);margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bull_label }}</div>{% endif %}
+      <div style="display:flex;justify-content:space-between;font-size:10px;padding-top:8px;border-top:1px solid rgba(34,197,94,.1);">
+        <span style="color:var(--t3);">Reverses bear</span><b style="color:var(--red);">{{ bull_reverses_pct }}%</b>
+      </div>
+    </div>
+    <!-- Bear streak -->
+    <div style="background:rgba(239,68,68,.04);border:1px solid rgba(239,68,68,.2);border-radius:12px;padding:14px;">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:rgba(239,68,68,.65);margin-bottom:10px;">▼ Bearish Streak Pattern</div>
+      <div style="display:flex;gap:6px;margin-bottom:10px;">
+        <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(239,68,68,.07);border-radius:8px;">
+          <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--red);line-height:1;">{{ avg_bear_streak }}</div>
+          <div style="font-size:9px;color:var(--t3);margin-top:3px;">Avg days</div>
+        </div>
+        <a href="?index={{ index }}&date_from={{ max_bear_from }}&date_to={{ max_bear_to }}"
+           title="View {{ max_bear_streak }}-day bear run: {{ max_bear_label }}"
+           style="flex:1;text-align:center;padding:8px 4px;background:rgba(239,68,68,.14);border:1px solid rgba(239,68,68,.35);border-radius:8px;text-decoration:none;display:block;transition:background .15s;"
+           onmouseover="this.style.background='rgba(239,68,68,.24)'" onmouseout="this.style.background='rgba(239,68,68,.14)'">
+          <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--red);line-height:1;">{{ max_bear_streak }}</div>
+          <div style="font-size:9px;color:var(--red);margin-top:3px;font-weight:700;">Max ↘</div>
+        </a>
+        <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(239,68,68,.07);border-radius:8px;">
+          <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--red);line-height:1;">{{ bear_continues_pct }}<span style="font-size:12px;">%</span></div>
+          <div style="font-size:9px;color:var(--t3);margin-top:3px;">Continues</div>
+        </div>
+      </div>
+      {% if max_bear_label %}<div style="font-size:9px;color:rgba(239,68,68,.6);margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bear_label }}</div>{% endif %}
+      <div style="display:flex;justify-content:space-between;font-size:10px;padding-top:8px;border-top:1px solid rgba(239,68,68,.1);">
+        <span style="color:var(--t3);">Reverses bull</span><b style="color:var(--green);">{{ bear_reverses_pct }}%</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- Current streak + today reason -->
+  <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-radius:10px;
+    {% if cur_streak_dir == 'B' %}background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);
+    {% elif cur_streak_dir == 'E' %}background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);
+    {% else %}background:rgba(100,116,139,.06);border:1px solid rgba(100,116,139,.2);{% endif %}
+    margin-bottom:12px;">
+    <div style="text-align:center;min-width:44px;">
+      <div style="font-size:24px;font-weight:900;font-family:var(--mono);line-height:1;
+        {% if cur_streak_dir == 'B' %}color:var(--green);{% elif cur_streak_dir == 'E' %}color:var(--red);{% else %}color:var(--t2);{% endif %}">
+        {{ cur_streak_len }}
+      </div>
+      <div style="font-size:8px;color:var(--t3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;">day streak</div>
+    </div>
+    <div style="flex:1;">
+      <div style="font-size:12px;font-weight:800;margin-bottom:2px;
+        {% if cur_streak_dir == 'B' %}color:var(--green);{% elif cur_streak_dir == 'E' %}color:var(--red);{% else %}color:var(--t2);{% endif %}">
+        Currently on {% if cur_streak_dir == 'B' %}Bullish{% elif cur_streak_dir == 'E' %}Bearish{% else %}Neutral{% endif %} Day {{ cur_streak_len }}
+        &nbsp;/&nbsp; Avg {% if cur_streak_dir == 'B' %}{{ avg_bull_streak }}{% elif cur_streak_dir == 'E' %}{{ avg_bear_streak }}{% else %}—{% endif %} days
+      </div>
+      <div style="font-size:11px;color:var(--t3);">{{ today_reason }}</div>
+    </div>
+    <div style="padding:5px 14px;border-radius:8px;font-size:11px;font-weight:800;white-space:nowrap;
+      {% if today_dir == 'BULLISH' %}background:rgba(34,197,94,.15);color:var(--green);
+      {% elif today_dir == 'BEARISH' %}background:rgba(239,68,68,.15);color:var(--red);
+      {% else %}background:rgba(100,116,139,.1);color:var(--t2);{% endif %}">
+      Buy {% if today_dir == 'BULLISH' %}CE{% elif today_dir == 'BEARISH' %}PE{% else %}WAIT{% endif %}
+    </div>
+  </div>
+
+  <!-- Recent streak timeline -->
+  {% if recent_streaks %}
+  <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <div style="font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">Recent Streak Timeline <span style="color:var(--blue);font-family:var(--mono);">{{ recent_streaks|length }} runs</span></div>
+      <div style="font-size:9px;color:var(--t3);">← scroll →</div>
+    </div>
+    <!-- Scrollable container -->
+    <div style="overflow-x:auto;overflow-y:visible;padding-bottom:4px;">
+      <div style="display:flex;gap:6px;align-items:flex-end;min-width:max-content;padding:0 2px 0 2px;">
+        {% for s in recent_streaks %}
+        <div style="display:flex;flex-direction:column;align-items:center;gap:0;min-width:60px;max-width:80px;">
+          <!-- Day count chip on top -->
+          <div style="font-size:10px;font-weight:900;font-family:var(--mono);margin-bottom:4px;
+            {% if s.dir == 'bull' %}color:var(--green);{% elif s.dir == 'bear' %}color:var(--red);{% else %}color:var(--t3);{% endif %}">
+            {{ s.days }}d
+          </div>
+          <!-- Bar -->
+          <div title="{{ s.start_date }}{% if s.days > 1 %} – {{ s.end_date }}{% endif %}"
+            style="width:52px;border-radius:6px 6px 0 0;display:flex;align-items:center;justify-content:center;
+              height:{{ s.height_pct }}px;min-height:20px;font-size:14px;font-weight:900;cursor:default;
+              {% if s.dir == 'bull' %}background:linear-gradient(180deg,rgba(34,197,94,.35),rgba(34,197,94,.18));border:1px solid rgba(34,197,94,.45);border-bottom:2px solid rgba(34,197,94,.6);
+              {% elif s.dir == 'bear' %}background:linear-gradient(180deg,rgba(239,68,68,.35),rgba(239,68,68,.18));border:1px solid rgba(239,68,68,.45);border-bottom:2px solid rgba(239,68,68,.6);
+              {% else %}background:rgba(100,116,139,.15);border:1px solid rgba(100,116,139,.3);border-bottom:2px solid rgba(100,116,139,.4);{% endif %}">
+            {{ s.label }}
+          </div>
+          <!-- Date label below bar -->
+          <div style="font-size:8px;font-weight:600;text-align:center;margin-top:5px;line-height:1.3;
+            {% if s.dir == 'bull' %}color:rgba(34,197,94,.75);{% elif s.dir == 'bear' %}color:rgba(239,68,68,.75);{% else %}color:var(--t3);{% endif %}">
+            {% if s.days == 1 %}
+              {{ s.date_label }}
+            {% else %}
+              {{ s.date_label|truncatechars:14 }}
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    <!-- Legend -->
+    <div style="display:flex;gap:14px;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.05);">
+      <span style="font-size:9px;color:var(--green);display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:rgba(34,197,94,.3);display:inline-block;"></span>Bullish run</span>
+      <span style="font-size:9px;color:var(--red);display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:rgba(239,68,68,.3);display:inline-block;"></span>Bearish run</span>
+      <span style="font-size:9px;color:var(--t3);display:flex;align-items:center;gap:4px;"><span style="width:10px;height:10px;border-radius:2px;background:rgba(100,116,139,.2);display:inline-block;"></span>Neutral</span>
+      <span style="margin-left:auto;font-size:9px;color:var(--t3);">Bar height = streak length · Hover bar for exact dates</span>
+    </div>
+  </div>
+  {% endif %}
+
+</div>
+
+{% if top_bull_days or top_bear_days %}
+<div id="topSection" style="display:none;">
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px;">
+
+  <!-- TOP BULLISH DAYS -->
+  <div style="background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.2);border-radius:14px;overflow:hidden;">
+    <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(34,197,94,.15);background:rgba(34,197,94,.07);">
+      <span style="width:28px;height:28px;border-radius:8px;background:rgba(34,197,94,.18);display:flex;align-items:center;justify-content:center;font-size:14px;">📈</span>
+      <div>
+        <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--green);">Top Bullish Days</div>
+        <div style="font-size:10px;color:var(--t3);margin-top:1px;">Biggest BUY CE moves · {{ filter_option|upper }}</div>
+      </div>
+      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.25);">{{ bullish_days }} days</span>
+    </div>
+    <div style="padding:10px 14px;">
+      {% if top_bull_days %}
+      {% for rec in top_bull_days %}
+      <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;margin-bottom:5px;background:rgba(34,197,94,.04);border:1px solid rgba(34,197,94,.1);">
+        <div style="flex-shrink:0;width:36px;height:36px;border-radius:8px;background:rgba(34,197,94,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <div style="font-size:12px;font-weight:900;color:var(--green);line-height:1;font-family:var(--mono);">{{ rec.date|date:"d" }}</div>
+          <div style="font-size:8px;color:rgba(34,197,94,.7);font-weight:700;">{{ rec.date|date:"M" }}</div>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;font-weight:700;color:var(--t1);">{{ rec.date|date:"d M Y" }} <span style="font-size:9px;color:var(--t3);">{{ rec.date|date:"l" }}</span></div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:3px;">
+            <div style="flex:1;height:4px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden;">
+              <div style="height:100%;border-radius:3px;background:var(--green);width:{{ rec.snip_bar }}%;"></div>
+            </div>
+            <span style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--green);min-width:44px;text-align:right;">+{{ rec.snip_pc }}%</span>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-size:12px;font-weight:800;font-family:var(--mono);color:var(--t1);">{{ rec.close }}</div>
+          <div style="font-size:9px;color:var(--t3);">Close</div>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div style="text-align:center;padding:20px;color:var(--t3);font-size:11px;"><i class="bi bi-database-slash" style="font-size:20px;display:block;margin-bottom:6px;opacity:.3;"></i>No bullish days found</div>
+      {% endif %}
+    </div>
+    <!-- Bull summary footer -->
+    <div style="padding:8px 16px;border-top:1px solid rgba(34,197,94,.1);display:flex;gap:16px;font-size:10px;">
+      <span style="color:var(--t3);">Avg CE move: <b style="color:var(--green);">+{{ avg_ce_move }}%</b></span>
+      <span style="color:var(--t3);">Bull days: <b style="color:var(--green);">{{ bullish_percent }}%</b></span>
+    </div>
+  </div>
+
+  <!-- TOP BEARISH DAYS -->
+  <div style="background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.2);border-radius:14px;overflow:hidden;">
+    <div style="display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid rgba(239,68,68,.15);background:rgba(239,68,68,.07);">
+      <span style="width:28px;height:28px;border-radius:8px;background:rgba(239,68,68,.18);display:flex;align-items:center;justify-content:center;font-size:14px;">📉</span>
+      <div>
+        <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--red);">Top Bearish Days</div>
+        <div style="font-size:10px;color:var(--t3);margin-top:1px;">Biggest BUY PE moves · {{ filter_option|upper }}</div>
+      </div>
+      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.25);">{{ bearish_days }} days</span>
+    </div>
+    <div style="padding:10px 14px;">
+      {% if top_bear_days %}
+      {% for rec in top_bear_days %}
+      <div style="display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;margin-bottom:5px;background:rgba(239,68,68,.04);border:1px solid rgba(239,68,68,.1);">
+        <div style="flex-shrink:0;width:36px;height:36px;border-radius:8px;background:rgba(239,68,68,.12);display:flex;flex-direction:column;align-items:center;justify-content:center;">
+          <div style="font-size:12px;font-weight:900;color:var(--red);line-height:1;font-family:var(--mono);">{{ rec.date|date:"d" }}</div>
+          <div style="font-size:8px;color:rgba(239,68,68,.7);font-weight:700;">{{ rec.date|date:"M" }}</div>
+        </div>
+        <div style="flex:1;min-width:0;">
+          <div style="font-size:12px;font-weight:700;color:var(--t1);">{{ rec.date|date:"d M Y" }} <span style="font-size:9px;color:var(--t3);">{{ rec.date|date:"l" }}</span></div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:3px;">
+            <div style="flex:1;height:4px;border-radius:3px;background:rgba(255,255,255,.06);overflow:hidden;">
+              <div style="height:100%;border-radius:3px;background:var(--red);width:{{ rec.snip_bar }}%;"></div>
+            </div>
+            <span style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--red);min-width:44px;text-align:right;">{{ rec.snip_pc }}%</span>
+          </div>
+        </div>
+        <div style="text-align:right;flex-shrink:0;">
+          <div style="font-size:12px;font-weight:800;font-family:var(--mono);color:var(--t1);">{{ rec.close }}</div>
+          <div style="font-size:9px;color:var(--t3);">Close</div>
+        </div>
+      </div>
+      {% endfor %}
+      {% else %}
+      <div style="text-align:center;padding:20px;color:var(--t3);font-size:11px;"><i class="bi bi-database-slash" style="font-size:20px;display:block;margin-bottom:6px;opacity:.3;"></i>No bearish days found</div>
+      {% endif %}
+    </div>
+    <!-- Bear summary footer -->
+    <div style="padding:8px 16px;border-top:1px solid rgba(239,68,68,.1);display:flex;gap:16px;font-size:10px;">
+      <span style="color:var(--t3);">Avg PE move: <b style="color:var(--red);">-{{ avg_pe_move }}%</b></span>
+      <span style="color:var(--t3);">Bear days: <b style="color:var(--red);">{{ bearish_percent }}%</b></span>
+    </div>
+  </div>
+
+</div>
+
+<!-- Current streak pill -->
+{% if current_streak.count >= 2 %}
+<div style="display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:10px;margin-bottom:14px;
+  {% if current_streak.type == 'bull' %}background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);
+  {% elif current_streak.type == 'bear' %}background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);
+  {% else %}background:rgba(100,116,139,.06);border:1px solid rgba(100,116,139,.2);{% endif %}">
+  <span style="font-size:18px;">{% if current_streak.type == 'bull' %}🔥{% elif current_streak.type == 'bear' %}❄️{% else %}➡️{% endif %}</span>
+  <div>
+    <div style="font-size:12px;font-weight:800;
+      {% if current_streak.type == 'bull' %}color:var(--green);{% elif current_streak.type == 'bear' %}color:var(--red);{% else %}color:var(--t2);{% endif %}">
+      {{ current_streak.count }}-Day
+      {% if current_streak.type == 'bull' %}Bullish Streak{% elif current_streak.type == 'bear' %}Bearish Streak{% else %}Neutral Streak{% endif %}
+    </div>
+    <div style="font-size:10px;color:var(--t3);margin-top:1px;">
+      {% if current_streak.type == 'bull' %}Market has been consistently bullish — CE bias holds.
+      {% elif current_streak.type == 'bear' %}Market has been consistently bearish — PE bias holds.
+      {% else %}Market ranging — no clear directional bias.{% endif %}
+    </div>
+  </div>
+  <span style="margin-left:auto;font-size:22px;font-weight:900;font-family:var(--mono);
+    {% if current_streak.type == 'bull' %}color:var(--green);{% elif current_streak.type == 'bear' %}color:var(--red);{% else %}color:var(--t3);{% endif %}">
+    {{ current_streak.count }}
+  </span>
+</div>
+{% endif %}
+</div><!-- end #topSection -->
+{% endif %}
+
+<!-- ── Filter panel ── -->
+<div class="filter-section {% if filter_option != 'all' or trend_filter != 'all' or date_from or date_to %}open{% endif %}" id="filterPanel">
+  <div class="filter-summary">
+    <span style="font-size:9px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1px;margin-right:4px;">Summary</span>
+    <span class="fs-item"><span class="fs-dot" style="background:var(--green);"></span><span style="color:var(--t3);">Bull</span><b style="color:var(--green);font-family:var(--mono);">{{ f_bull }}</b></span>
+    <span class="fs-item"><span class="fs-dot" style="background:var(--red);"></span><span style="color:var(--t3);">Bear</span><b style="color:var(--red);font-family:var(--mono);">{{ f_bear }}</b></span>
+    <span class="fs-item"><span class="fs-dot" style="background:var(--gold);"></span><span style="color:var(--t3);">Neut</span><b style="color:var(--gold);font-family:var(--mono);">{{ f_neut }}</b></span>
+    <span style="margin-left:auto;font-size:10px;color:var(--t3);">Showing <b id="visCount" style="color:var(--blue);">{{ records|length }}</b> of <b style="color:var(--t2);">{{ f_total }}</b> sessions</span>
+  </div>
+  <div class="filter-row">
+    <span class="fr-label"><i class="bi bi-calendar3"></i> Period</span>
+    <a href="?index={{ index }}" class="chip {% if filter_option == 'all' and trend_filter == 'all' and not date_from and not date_to %}on-bl{% endif %}">All Time</a>
+    <a href="?index={{ index }}&filter=today" class="chip {% if filter_option == 'today' %}on-p{% endif %}">Today</a>
+    <a href="?index={{ index }}&filter=yesterday" class="chip {% if filter_option == 'yesterday' %}on-p{% endif %}">Yesterday</a>
+    <a href="?index={{ index }}&filter=week" class="chip {% if filter_option == 'week' %}on-p{% endif %}">This Week</a>
+    <a href="?index={{ index }}&filter=month" class="chip {% if filter_option == 'month' %}on-p{% endif %}">This Month</a>
+    <a href="?index={{ index }}&filter=3months" class="chip {% if filter_option == '3months' %}on-p{% endif %}">3 Months</a>
+    <a href="?index={{ index }}&filter=6months" class="chip {% if filter_option == '6months' %}on-p{% endif %}">6 Months</a>
+    <a href="?index={{ index }}&filter=1year" class="chip {% if filter_option == '1year' %}on-g{% endif %}"><i class="bi bi-calendar-range" style="font-size:9px;"></i> 1 Year</a>
+  </div>
+  <!-- Date range row -->
+  <form method="get" action="" id="dateRangeForm">
+    <input type="hidden" name="index" value="{{ index }}">
+    {% if trend_filter != 'all' %}<input type="hidden" name="sentiment" value="{{ trend_filter }}">{% endif %}
+    <div class="filter-row dr-row" style="gap:8px;align-items:center;">
+      <span class="fr-label"><i class="bi bi-calendar-range"></i> Date Range</span>
+      <label style="font-size:10px;color:var(--t3);white-space:nowrap;">From</label>
+      <input type="date" name="date_from" id="dateFrom" value="{{ date_from }}"
+        style="padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid var(--b);color:var(--t1);font-size:11px;font-family:var(--mono);outline:none;cursor:pointer;">
+      <label style="font-size:10px;color:var(--t3);white-space:nowrap;">To</label>
+      <input type="date" name="date_to" id="dateTo" value="{{ date_to }}"
+        style="padding:4px 10px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid var(--b);color:var(--t1);font-size:11px;font-family:var(--mono);outline:none;cursor:pointer;">
+      <button type="submit"
+        style="padding:4px 14px;border-radius:7px;background:var(--blue);color:#fff;font-size:11px;font-weight:700;border:none;cursor:pointer;">Apply</button>
+      {% if date_from or date_to %}
+      <a href="?index={{ index }}" style="padding:4px 12px;border-radius:7px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.25);color:var(--red);font-size:11px;font-weight:700;text-decoration:none;">Clear</a>
+      {% endif %}
+    </div>
+  </form>
+  <div class="filter-row">
+    <span class="fr-label"><i class="bi bi-activity"></i> Sentiment</span>
+    <a href="?index={{ index }}&filter={{ filter_option }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'all' %}on-bl{% endif %}">All</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=bullish{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'bullish' %}on-g{% endif %}"><i class="bi bi-caret-up-fill" style="font-size:9px;"></i> Bullish</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=bearish{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'bearish' %}on-r{% endif %}"><i class="bi bi-caret-down-fill" style="font-size:9px;"></i> Bearish</a>
+    <a href="?index={{ index }}&filter={{ filter_option }}&sentiment=neutral{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}" class="chip {% if trend_filter == 'neutral' %}on-y{% endif %}"><i class="bi bi-dash"></i> Neutral</a>
+    <div style="width:1px;height:18px;background:var(--b);margin:0 2px;"></div>
+    <a href="?index={{ index }}" class="btn-reset"><i class="bi bi-x-circle-fill"></i> Reset</a>
+  </div>
+  <div class="filter-row">
+    <span class="fr-label"><i class="bi bi-calendar-week"></i> Weekday</span>
+    {% for day in weekdays %}
+    <a href="?index={{ index }}&filter={{ day|lower }}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}" class="chip {% if filter_option == day|lower %}on-p{% endif %}">{{ day }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── History table ── -->
+<div class="hist-panel">
+  <div class="hist-head">
+    <div class="hist-title">
+      <i class="bi bi-table" style="color:var(--blue);font-size:13px;"></i>
+      Session Records
+      <span class="row-badge" id="rowBadge">{{ records|length }} rows</span>
+      {% if filter_option != 'all' or trend_filter != 'all' %}<span style="font-size:10px;color:var(--gold);font-weight:700;"><i class="bi bi-funnel-fill" style="font-size:9px;"></i> Filtered</span>{% endif %}
+    </div>
+    <div style="display:flex;gap:7px;align-items:center;">
+      <div class="search-bar">
+        <i class="bi bi-search" style="color:var(--t3);font-size:11px;"></i>
+        <input type="text" id="srch" placeholder="Search date, sentiment, PCR…">
+      </div>
+      <button onclick="exportCSV()" style="display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t2);font-size:11px;font-weight:700;cursor:pointer;">
+        <i class="bi bi-file-earmark-arrow-down"></i> CSV
+      </button>
+    </div>
+  </div>
+
+  <div style="overflow-x:auto;">
+    <table class="htbl" id="histTbl">
+      <thead>
+        <tr>
+          <th onclick="srt(0)">Date <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
+          <th>Session Move</th>
+          <th onclick="srt(1)">Close <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
+          <th>OHLC</th>
+          <th>Gap</th>
+          <th onclick="srt(4)">Δ Pts <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
+          <th>% Chg</th>
+          <th>Range%</th>
+          <th>VIX</th>
+          <th onclick="srt(7)">PCR <i class="bi bi-arrow-down-up" style="font-size:8px;opacity:.4;"></i></th>
+          <th>Sentiment</th>
+          <th>FII / DII</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="tbody">
+        {% for rec in records %}
+        <tr class="drow" data-s="{{ rec.final_decision|lower }}" id="row-{{ rec.id }}">
+          <td class="c-date">
+            {{ rec.date|date:"d M Y" }}
+            <small>{{ rec.date|date:"l" }}</small>
+            {% if rec.is_expiry_week %}<span class="exp-badge">EXP</span>{% endif %}
+          </td>
+          <!-- SESSION MOVE -->
+          <td class="move-cell">
+            {% if rec.session_type == 'CE' %}
+            <div class="move-tag ce">
+              <i class="bi bi-arrow-up-circle-fill" style="font-size:11px;"></i> BUY CE
+            </div>
+            <div class="move-pct-line">
+              <span style="color:var(--green);">+{{ rec.pct_change }}%</span>
+              <span>·</span>
+              <span>{{ rec.range_pts|floatformat:0 }} pts</span>
+            </div>
+            {% elif rec.session_type == 'PE' %}
+            <div class="move-tag pe">
+              <i class="bi bi-arrow-down-circle-fill" style="font-size:11px;"></i> BUY PE
+            </div>
+            <div class="move-pct-line">
+              <span style="color:var(--red);">{{ rec.pct_change }}%</span>
+              <span>·</span>
+              <span>{{ rec.range_pts|floatformat:0 }} pts</span>
+            </div>
+            {% else %}
+            <div class="move-tag sw">
+              <i class="bi bi-arrows-collapse-vertical" style="font-size:10px;"></i> SIDEWAYS
+            </div>
+            <div class="move-pct-line">
+              <span>{{ rec.pct_change|default:"0" }}%</span>
+              <span>·</span>
+              <span>{{ rec.range_pts|floatformat:0 }} pts</span>
+            </div>
+            {% endif %}
+            <div class="move-bars">
+              <div class="move-bar-row">
+                <span class="move-bar-lbl">NET</span>
+                <div class="move-bar-trk">
+                  <div class="move-bar-fill" style="width:{{ rec.move_bar_pct }}%;background:{% if rec.session_type == 'CE' %}var(--green){% elif rec.session_type == 'PE' %}var(--red){% else %}var(--t3){% endif %};"></div>
+                </div>
+              </div>
+              <div class="move-bar-row">
+                <span class="move-bar-lbl">EFF</span>
+                <div class="move-bar-trk">
+                  <div class="move-bar-fill" style="width:{{ rec.trend_efficiency }}%;background:{% if rec.trend_efficiency >= 60 %}var(--green){% elif rec.trend_efficiency >= 35 %}var(--gold){% else %}var(--t3){% endif %};opacity:.8;"></div>
+                </div>
+              </div>
+            </div>
+            <span class="tq-badge {% if rec.trend_quality == 'TREND' %}trend{% elif rec.trend_quality == 'MOD' %}mod{% else %}chop{% endif %}">
+              {% if rec.trend_quality == 'TREND' %}<i class="bi bi-lightning-fill" style="font-size:8px;"></i>{% elif rec.trend_quality == 'MOD' %}<i class="bi bi-activity" style="font-size:8px;"></i>{% else %}<i class="bi bi-dash-lg" style="font-size:8px;"></i>{% endif %}
+              {{ rec.trend_quality }} {{ rec.trend_efficiency }}%
+            </span>
+          </td>
+          <td class="c-cls">
+            {{ rec.close }}
+            <small style="display:block;font-size:9px;color:var(--t3);font-weight:400;">O: {{ rec.open }}</small>
+          </td>
+          <td>
+            <div class="rng" data-o="{{ rec.open }}" data-h="{{ rec.high }}" data-l="{{ rec.low }}" data-c="{{ rec.close }}"
+                 title="O:{{ rec.open }} H:{{ rec.high }} L:{{ rec.low }} C:{{ rec.close }}">
+              <div class="rng-bg"></div>
+            </div>
+            <div style="font-family:var(--mono);font-size:8px;color:var(--t3);margin-top:2px;">H:{{ rec.high }} L:{{ rec.low }}</div>
+          </td>
+          <td>
+            {% if rec.gap_pts is not None %}
+              {% if rec.gap_pts > 5 %}<span class="gap-pill up">▲ +{{ rec.gap_pts|floatformat:0 }}</span>
+              {% elif rec.gap_pts < -5 %}<span class="gap-pill dn">▼ {{ rec.gap_pts|floatformat:0 }}</span>
+              {% else %}<span class="gap-pill flat">≈ {{ rec.gap_pts|floatformat:0 }}</span>
+              {% endif %}
+            {% else %}<span style="color:var(--t3);">—</span>{% endif %}
+          </td>
+          <td class="c-dlt {% if rec.points >= 0 %}up{% else %}dn{% endif %}">
+            {% if rec.points >= 0 %}▲ +{% else %}▼ {% endif %}{{ rec.points }}
+          </td>
+          <td style="font-size:11px;font-weight:600;color:{% if rec.pct_change and rec.pct_change >= 0 %}var(--green){% elif rec.pct_change %}var(--red){% else %}var(--t3){% endif %};">
+            {% if rec.pct_change %}{% if rec.pct_change >= 0 %}+{% endif %}{{ rec.pct_change }}%{% else %}—{% endif %}
+          </td>
+          <td style="font-size:11px;color:var(--t2);">
+            {% if rec.day_range_pct %}{{ rec.day_range_pct }}%{% else %}—{% endif %}
+          </td>
+          <td style="font-size:11px;font-weight:700;
+            {% if rec.vix %}{% if rec.vix <= 14 %}color:var(--green){% elif rec.vix <= 20 %}color:var(--gold){% else %}color:var(--red){% endif %}{% else %}color:var(--t3){% endif %};">
+            {% if rec.vix %}{{ rec.vix }}{% else %}—{% endif %}
+          </td>
+          <td style="font-family:var(--mono);font-size:11px;font-weight:700;
+            {% if rec.pcr > 1.2 %}color:var(--red){% elif rec.pcr < 0.8 and rec.pcr > 0 %}color:var(--green){% else %}color:var(--gold){% endif %};">
+            {% if rec.pcr %}{{ rec.pcr }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if rec.final_decision == 'Bullish' %}<span class="spill bull">▲ Bullish</span>
+            {% elif rec.final_decision == 'Bearish' %}<span class="spill bear">▼ Bearish</span>
+            {% else %}<span class="spill neut">— Neutral</span>{% endif %}
+          </td>
+          <td>
+            <div class="fdi-wrap">
+              <div class="fdi-row">
+                <span class="fdi-lbl">FII</span>
+                <div class="fdi-trk"><div class="fdi-fill" style="width:{{ rec.fii_percent }}%;background:{% if rec.fii_net > 0 %}var(--green){% else %}var(--red){% endif %};"></div></div>
+                <span class="fdi-val" style="color:{% if rec.fii_net > 0 %}var(--green){% else %}var(--red){% endif %};">{{ rec.fii_net|floatformat:0 }}</span>
+              </div>
+              <div class="fdi-row">
+                <span class="fdi-lbl">DII</span>
+                <div class="fdi-trk"><div class="fdi-fill" style="width:{{ rec.dii_percent }}%;background:{% if rec.dii_net > 0 %}var(--blue){% else %}var(--red){% endif %};"></div></div>
+                <span class="fdi-val" style="color:{% if rec.dii_net > 0 %}var(--blue){% else %}var(--red){% endif %};">{{ rec.dii_net|floatformat:0 }}</span>
+              </div>
+            </div>
+          </td>
+          <td>
+            <div class="act-grp">
+              <button class="act-btn" title="Summary" onclick="openSummary('{{ rec.date|date:'Y-m-d' }}','{{ index }}')">
+                <i class="bi bi-file-text"></i><span>Summary</span>
+              </button>
+              <button class="act-btn act-1h" title="1H chart" onclick="toggleAccordion({{ rec.id }},'hourly',this)">
+                <i class="bi bi-clock"></i><span>1H</span>
+              </button>
+              <button class="act-btn act-30m" title="30M chart" onclick="toggleAccordion({{ rec.id }},'m30',this)">
+                <i class="bi bi-clock-history"></i><span>30M</span>
+              </button>
+            </div>
+          </td>
+        </tr>
+        <!-- Intraday accordion row -->
+        <tr class="acc-row" id="acc-{{ rec.id }}" style="display:none;">
+          <td colspan="13" class="acc-cell">
+            <div class="acc-body" id="acc-body-{{ rec.id }}"></div>
+          </td>
+        </tr>
+        {% empty %}
+        <tr>
+          <td colspan="13" style="text-align:center;padding:40px;color:var(--t3);">
+            <i class="bi bi-database-slash" style="font-size:28px;display:block;margin-bottom:10px;opacity:.3;"></i>
+            No session records found. Run <b>Sync</b> to fetch data.
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Pagination -->
+  {% if records.has_other_pages %}
+  <div class="pgbar">
+    <div class="pginfo">Page {{ records.number }} of {{ records.paginator.num_pages }} · {{ f_total }} sessions{% if f_is_filtered %} (filtered){% endif %}</div>
+    <div class="pglinks">
+      {% if records.has_previous %}
+      <a class="pga" href="?index={{ index }}&page={{ records.previous_page_number }}{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}">‹</a>
+      {% endif %}
+      {% for p in records.paginator.page_range %}
+        {% if p == records.number %}
+        <span class="pga cur">{{ p }}</span>
+        {% elif p == 1 or p == records.paginator.num_pages or p == records.number|add:"-1" or p == records.number|add:"1" %}
+        <a class="pga" href="?index={{ index }}&page={{ p }}{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}">{{ p }}</a>
+        {% elif p == records.number|add:"-2" or p == records.number|add:"2" %}
+        <span class="pga" style="pointer-events:none;opacity:.4;">…</span>
+        {% endif %}
+      {% endfor %}
+      {% if records.has_next %}
+      <a class="pga" href="?index={{ index }}&page={{ records.next_page_number }}{% if filter_option != 'all' %}&filter={{ filter_option }}{% endif %}{% if trend_filter != 'all' %}&sentiment={{ trend_filter }}{% endif %}">›</a>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── Floating Action Button → Daily Setup ── -->
+<a href="/marketdata/daily-setup/" class="fab-daily" title="Go to Daily Setup">
+  <span class="fab-tip">Daily Setup</span>
+  <i class="bi bi-lightning-fill"></i>
+</a>
+
+<!-- Summary side panel -->
+<div id="sumModal">
+  <div class="sum-backdrop" onclick="closeSummary()"></div>
+  <div class="sum-panel">
+    <div class="sum-head">
+      <h3><i class="bi bi-file-text" style="color:var(--blue);margin-right:6px;"></i><span id="sumTitle">Summary</span></h3>
+      <button class="sum-close" onclick="closeSummary()"><i class="bi bi-x-lg"></i></button>
+    </div>
+    <div class="sum-body" id="sumBody">
+      <div class="sum-spinner"><i class="bi bi-arrow-clockwise spinning" style="font-size:24px;"></i></div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* ── Counter animation ── */
+document.querySelectorAll('.cnt').forEach(el=>{
+  const t=parseInt(el.dataset.t||0); let s=0;
+  const step=Math.max(1,Math.ceil(t/40));
+  const iv=setInterval(()=>{ s=Math.min(s+step,t); el.textContent=s; if(s>=t)clearInterval(iv); },30);
+});
+
+/* ── Progress bars ── */
+setTimeout(()=>{
+  document.querySelectorAll('.sc-bar').forEach(b=>{ b.style.width=b.dataset.w+'%'; });
+},200);
+
+/* ── OHLC range bars ── */
+document.querySelectorAll('.rng').forEach(el=>{
+  const o=+el.dataset.o,h=+el.dataset.h,l=+el.dataset.l,c=+el.dataset.c;
+  if(!h||!l||h===l)return;
+  const rng=h-l;
+  const bodyL=(Math.min(o,c)-l)/rng*100;
+  const bodyW=Math.abs(c-o)/rng*100;
+  const closeP=(c-l)/rng*100;
+  const up=c>=o;
+  const bg=document.createElement('div'); bg.className='rng-bg'; el.appendChild(bg);
+  const body=document.createElement('div');
+  body.className='rng-body '+(up?'up':'dn');
+  body.style.cssText=`left:${bodyL}%;width:${Math.max(bodyW,1)}%;`;
+  el.appendChild(body);
+  const close=document.createElement('div');
+  close.className='rng-close';
+  close.style.cssText=`left:calc(${closeP}% - 1px);`;
+  el.appendChild(close);
+});
+
+/* ── Filter panel toggle ── */
+function toggleFilters(){
+  const p=document.getElementById('filterPanel');
+  const open=p.classList.toggle('open');
+  if(open){
+    // scroll the panel into view smoothly
+    setTimeout(function(){
+      p.scrollIntoView({behavior:'smooth',block:'nearest'});
+      p.classList.add('flash');
+      setTimeout(function(){p.classList.remove('flash');},500);
+    },30);
+  }
+}
+function toggleTopSection(){
+  const s=document.getElementById('topSection');
+  const ic=document.getElementById('topToggleIcon');
+  const visible=s.style.display==='block';
+  s.style.display=visible?'none':'block';
+  ic.style.transform=visible?'rotate(0deg)':'rotate(180deg)';
+}
+var _piFs=false;
+function togglePIFullscreen(){
+  const p=document.getElementById('piPanel');
+  const ic=document.getElementById('piFsIcon');
+  const tx=document.getElementById('piFsTxt');
+  _piFs=!_piFs;
+  if(_piFs){
+    p.classList.add('fullscreen');
+    ic.className='bi bi-fullscreen-exit';
+    tx.textContent='Exit';
+    document.body.style.overflow='hidden';
+  } else {
+    p.classList.remove('fullscreen');
+    ic.className='bi bi-fullscreen';
+    tx.textContent='Full Screen';
+    document.body.style.overflow='';
+  }
+}
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&_piFs)togglePIFullscreen();});
+
+/* ── Table search ── */
+const srch=document.getElementById('srch');
+if(srch) srch.addEventListener('input',function(){
+  const q=this.value.toLowerCase();
+  let vis=0;
+  document.querySelectorAll('.drow').forEach(r=>{
+    const m=!q||r.textContent.toLowerCase().includes(q);
+    r.style.display=m?'':'none';
+    if(m) vis++;
+  });
+  const vc=document.getElementById('visCount');
+  if(vc) vc.textContent=vis;
+  const rb=document.getElementById('rowBadge');
+  if(rb) rb.textContent=vis+' rows';
+});
+
+/* ── Table sort ── */
+let _sortDir={};
+function srt(col){
+  const tb=document.getElementById('tbody');
+  const rows=[...tb.querySelectorAll('.drow')];
+  _sortDir[col]=!_sortDir[col];
+  rows.sort((a,b)=>{
+    const av=a.cells[col]?.textContent.trim()||'';
+    const bv=b.cells[col]?.textContent.trim()||'';
+    const an=parseFloat(av.replace(/[^\d.-]/g,''));
+    const bn=parseFloat(bv.replace(/[^\d.-]/g,''));
+    const cmp=isNaN(an)||isNaN(bn)?av.localeCompare(bv):an-bn;
+    return _sortDir[col]?cmp:-cmp;
+  });
+  rows.forEach(r=>{
+    const accRow=document.getElementById('acc-'+r.id.replace('row-',''));
+    tb.appendChild(r);
+    if(accRow) tb.appendChild(accRow);
+  });
+}
+
+/* ── CSV Export ── */
+function exportCSV(){
+  const rows=[['Date','Day','Close','Delta','%Change','VIX','PCR','Sentiment','FII','DII']];
+  document.querySelectorAll('.drow').forEach(r=>{
+    if(r.style.display==='none')return;
+    const c=r.cells;
+    rows.push([
+      c[0]?.childNodes[0]?.textContent?.trim()||'',
+      c[0]?.querySelector('small')?.textContent?.trim()||'',
+      c[1]?.textContent.trim(),
+      c[4]?.textContent.trim(),
+      c[5]?.textContent.trim(),
+      c[7]?.textContent.trim(),
+      c[8]?.textContent.trim(),
+      c[9]?.textContent.trim(),
+      '','',
+    ]);
+  });
+  const csv=rows.map(r=>r.map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,﻿'+encodeURIComponent(csv);
+  a.download='{{ index }}_history.csv'; a.click();
+}
+
+/* ── Accordion ── */
+let _activeAcc=null;
+function toggleAccordion(recId,interval,btn){
+  const accRow=document.getElementById('acc-'+recId);
+  const accBody=document.getElementById('acc-body-'+recId);
+  if(!accRow) return;
+  if(_activeAcc&&_activeAcc.id===recId&&_activeAcc.interval===interval){
+    accRow.style.display='none';
+    btn.classList.remove('active');
+    _activeAcc=null;
+    return;
+  }
+  if(_activeAcc){
+    const prev=document.getElementById('acc-'+_activeAcc.id);
+    if(prev) prev.style.display='none';
+    if(_activeAcc.btn) _activeAcc.btn.classList.remove('active');
+  }
+  document.querySelectorAll('.act-btn.active').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  accRow.style.display='table-row';
+  _activeAcc={id:recId,interval,btn};
+  accBody.innerHTML='<div class="acc-loading"><i class="bi bi-arrow-clockwise spinning"></i> Loading '+interval.toUpperCase()+' data…</div>';
+  fetch('/marketdata/accordion/'+recId+'/'+interval+'/')
+    .then(r=>r.text()).then(html=>{accBody.innerHTML=html;})
+    .catch(()=>{accBody.innerHTML='<div class="acc-loading" style="color:var(--red);">Failed to load.</div>';});
+}
+
+/* ── Summary panel ── */
+function openSummary(dateStr,index){
+  const modal=document.getElementById('sumModal');
+  const body=document.getElementById('sumBody');
+  const title=document.getElementById('sumTitle');
+  title.textContent=index+' — '+dateStr;
+  body.innerHTML='<div class="sum-spinner"><i class="bi bi-arrow-clockwise spinning" style="font-size:24px;"></i></div>';
+  modal.style.display='flex';
+  document.body.style.overflow='hidden';
+  fetch('/marketdata/summary_api?date='+dateStr+'&index='+index)
+    .then(r=>r.json()).then(data=>renderSummary(data,body))
+    .catch(()=>{body.innerHTML='<div class="sum-spinner" style="color:var(--red);">Failed to load summary.</div>';});
+}
+function closeSummary(){
+  document.getElementById('sumModal').style.display='none';
+  document.body.style.overflow='';
+}
+function renderSummary(d,body){
+  const fmt=n=>Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:0});
+  const biasClr=b=>b==='Bullish'?'var(--green)':b==='Bearish'?'var(--red)':'var(--gold)';
+  const tp=d.trade_plan||{}; const pv=d.pivot||{};
+  let h='';
+  h+=`<div style="border-radius:10px;padding:12px 14px;margin-bottom:12px;border:1.5px solid ${biasClr(d.overall_bias)};background:${biasClr(d.overall_bias)}18;">
+    <div style="font-size:9px;color:var(--t3);text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;">Overall Bias</div>
+    <div style="font-size:20px;font-weight:900;color:${biasClr(d.overall_bias)};">${d.overall_bias==='Bullish'?'📈 Bullish':d.overall_bias==='Bearish'?'📉 Bearish':'⚖ Neutral'}</div>
+    <div style="font-size:12px;color:var(--t2);margin-top:5px;">
+      Spot <b>₹${fmt(d.spot)}</b>
+      &nbsp;<span style="color:${(d.change||0)>=0?'var(--green)':'var(--red)'};">${(d.change||0)>=0?'+':''}${d.change||0}</span>
+      &nbsp;·&nbsp;VIX <b>${d.vix||'—'}</b>&nbsp;·&nbsp;PCR <b>${d.pcr||'—'}</b>
+    </div></div>`;
+  if(tp&&tp.direction){
+    const dc=tp.direction==='CE'?'var(--green)':tp.direction==='PE'?'var(--red)':'var(--gold)';
+    h+=`<div class="sum-section" style="border-color:${dc};background:${dc}0d;margin-bottom:12px;">
+      <div style="font-size:9px;color:var(--t3);text-transform:uppercase;margin-bottom:4px;">Trade Signal</div>
+      <div style="font-size:18px;font-weight:900;color:${dc};">${tp.direction==='WAIT'?'⏸ WAIT':'BUY '+tp.direction}</div>
+      ${tp.direction!=='WAIT'?`<div style="font-size:22px;font-weight:900;color:var(--t1);">${tp.primary_strike||''}</div>
+      <div style="display:flex;gap:7px;margin-top:8px;flex-wrap:wrap;">
+        <span style="padding:3px 9px;border-radius:6px;background:rgba(34,197,94,.14);color:var(--green);font-size:11px;font-weight:700;border:1px solid rgba(34,197,94,.3);">T1 ₹${tp.t1||'—'}</span>
+        <span style="padding:3px 9px;border-radius:6px;background:rgba(34,197,94,.22);color:#16a34a;font-size:11px;font-weight:700;border:1px solid rgba(34,197,94,.5);">T2 ₹${tp.t2||'—'}</span>
+        <span style="padding:3px 9px;border-radius:6px;background:rgba(239,68,68,.14);color:var(--red);font-size:11px;font-weight:700;border:1px solid rgba(239,68,68,.3);">SL ₹${tp.sl||'—'}</span>
+      </div>`:''}
+      ${tp.trigger?`<div style="margin-top:8px;font-size:11px;color:var(--t2);border-left:3px solid var(--blue);padding-left:8px;">▶ ${tp.trigger}</div>`:''}
+    </div>`;
+  }
+  const vixC=d.vix?d.vix<=14?'var(--green)':d.vix<=20?'var(--gold)':'var(--red)':'var(--t3)';
+  const pcrC=d.pcr?d.pcr>1.2?'var(--red)':d.pcr<0.8?'var(--green)':'var(--gold)':'var(--t3)';
+  h+=`<div class="sum-section" style="margin-bottom:12px;"><div class="sum-label">Market Context</div>
+    <div class="sum-kv"><span class="sum-key">India VIX</span><span class="sum-val" style="color:${vixC};">${d.vix||'—'} · ${d.vix_state||''}</span></div>
+    <div class="sum-kv"><span class="sum-key">PCR</span><span class="sum-val" style="color:${pcrC};">${d.pcr||'—'} · ${d.pcr_label||''}</span></div>
+    <div class="sum-kv"><span class="sum-key">FII Net</span><span class="sum-val ${(d.fii_net||0)>=0?'up':'dn'};">${fmt(d.fii_net||0)} Cr</span></div>
+    <div class="sum-kv"><span class="sum-key">DII Net</span><span class="sum-val ${(d.dii_net||0)>=0?'up':'dn'};">${fmt(d.dii_net||0)} Cr</span></div>
+    <div class="sum-kv"><span class="sum-key">ATM Strike</span><span class="sum-val">${d.atm||'—'}</span></div>
+    <div class="sum-kv"><span class="sum-key">Expiry</span><span class="sum-val">${d.expiry_date||'—'} (${d.dte||'—'}d)</span></div>
+  </div>`;
+  if(pv&&pv.pivot){
+    h+=`<div class="sum-section"><div class="sum-label">Pivot Levels</div>
+      <div class="sum-kv"><span class="sum-key">Pivot</span><span class="sum-val bl">${pv.pivot||'—'}</span></div>
+      <div class="sum-kv"><span class="sum-key">R1 / R2</span><span class="sum-val up">${pv.r1||'—'} / ${pv.r2||'—'}</span></div>
+      <div class="sum-kv"><span class="sum-key">S1 / S2</span><span class="sum-val dn">${pv.s1||'—'} / ${pv.s2||'—'}</span></div>
+    </div>`;
+  }
+  body.innerHTML=h;
+}
+
+/* ── Market hours helper ── */
+function isMarketOpenIST(){
+  const now=new Date();
+  // Convert UTC to IST (UTC+5:30)
+  const ist=new Date(now.getTime()+(5.5*60*60*1000));
+  const day=ist.getUTCDay(); // 0=Sun,6=Sat
+  if(day===0||day===6) return false;
+  const mins=ist.getUTCHours()*60+ist.getUTCMinutes();
+  return mins>=9*60+0 && mins<=15*60+35;
+}
+
+/* Label the Sync button based on market status */
+(function labelSyncBtn(){
+  const lbl=document.querySelector('#syncBtn span');
+  if(!lbl) return;
+  if(isMarketOpenIST()){
+    lbl.textContent='Live Update';
+    document.getElementById('syncBtn').title='Market is open — fetches today\'s data only (fast)';
+  } else {
+    lbl.textContent='Full Sync';
+    document.getElementById('syncBtn').title='Market closed — fetches last 730 days';
+  }
+})();
+
+/* ── Sync ── */
+function doSync(index, silent){
+  const btn=document.getElementById('syncBtn');
+  const icon=document.getElementById('syncIcon');
+  if(!silent){
+    if(btn){btn.disabled=true;btn.style.opacity='.7';}
+    if(icon) icon.className='bi bi-arrow-clockwise spinning';
+  }
+  const csrfEl=document.querySelector('[name=csrfmiddlewaretoken]');
+  const csrf=csrfEl?csrfEl.value:'';
+  fetch('/marketdata/sync-all/',{method:'POST',headers:{'X-CSRFToken':csrf,'Content-Type':'application/x-www-form-urlencoded'},body:'update_data=1'})
+    .then(r=>r.json()).then(d=>{
+      const jobId=d.job_id;
+      const poll=setInterval(()=>{
+        fetch('/marketdata/sync-status/?job_id='+jobId)
+          .then(r=>r.json()).then(s=>{
+            if(s.state==='done'||s.state==='error'){
+              clearInterval(poll);
+              if(!silent){
+                if(icon) icon.className='bi bi-check-circle-fill';
+                if(btn){btn.disabled=false;btn.style.opacity='1';}
+                setTimeout(()=>location.reload(),800);
+              } else {
+                // Silent refresh: just reload to show new data
+                location.reload();
+              }
+            }
+          }).catch(()=>clearInterval(poll));
+      },2000);
+    }).catch(()=>{
+      if(!silent){
+        if(icon) icon.className='bi bi-x-circle-fill';
+        if(btn){btn.disabled=false;btn.style.opacity='1';}
+      }
+    });
+}
+
+/* ── Auto-refresh during live market hours (every 5 min) ── */
+(function autoRefreshMarket(){
+  if(!isMarketOpenIST()) return;
+  // Show live indicator in page header
+  const hdr=document.querySelector('.page-hdr-left');
+  if(hdr){
+    const dot=document.createElement('span');
+    dot.id='liveMarketDot';
+    dot.innerHTML='<span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:20px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);font-size:9px;font-weight:700;color:var(--green);"><span style="width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 1.4s infinite;display:inline-block;"></span>LIVE</span>';
+    hdr.appendChild(dot);
+  }
+  // Auto-sync every 5 minutes silently
+  setInterval(()=>doSync('{{ index }}', true), 5*60*1000);
+})();
+
+/* ── 15-Year Bulk Backfill ── */
+function doBackfill(index){
+  const btn=document.getElementById('backfillBtn');
+  const icon=document.getElementById('backfillIcon');
+  const label=document.getElementById('backfillLabel');
+  const progress=document.getElementById('backfillProgress');
+  const bar=document.getElementById('backfillBar');
+  const msg=document.getElementById('backfillMsg');
+
+  if(btn){btn.disabled=true;btn.style.opacity='.6';}
+  if(icon) icon.className='bi bi-hourglass-split spinning';
+  if(label) label.textContent='Starting…';
+  if(progress) progress.style.display='flex';
+
+  const csrfEl=document.querySelector('[name=csrfmiddlewaretoken]');
+  const csrf=csrfEl?csrfEl.value:'';
+  fetch('/marketdata/bulk-backfill/',{
+    method:'POST',
+    headers:{'X-CSRFToken':csrf,'Content-Type':'application/x-www-form-urlencoded'},
+    body:`index=${encodeURIComponent(index)}&years=15`
+  })
+  .then(r=>r.json()).then(d=>{
+    if(!d.job_id){throw new Error(d.error||'No job_id');}
+    const jobId=d.job_id;
+    const poll=setInterval(()=>{
+      fetch('/marketdata/backfill-status/?job_id='+jobId)
+        .then(r=>r.json()).then(s=>{
+          const pct = s.total>0 ? Math.round(s.saved/s.total*100) : 0;
+          if(bar) bar.style.width=pct+'%';
+          if(msg) msg.textContent= s.total>0 ? `${s.saved}/${s.total} (${pct}%)` : (s.msg||'…');
+          if(label) label.textContent= s.total>0 ? `${pct}%` : 'Fetching…';
+          if(s.state==='done'){
+            clearInterval(poll);
+            if(icon) icon.className='bi bi-check-circle-fill';
+            if(label) label.textContent=`Done (${s.saved} rows)`;
+            if(bar) bar.style.width='100%';
+            if(msg) msg.textContent=s.msg||'Complete';
+            if(btn){btn.disabled=false;btn.style.opacity='1';}
+            setTimeout(()=>location.reload(),1200);
+          } else if(s.state==='error'){
+            clearInterval(poll);
+            if(icon) icon.className='bi bi-x-circle-fill';
+            if(label) label.textContent='Failed';
+            if(msg) msg.textContent=s.msg||'Error';
+            if(btn){btn.disabled=false;btn.style.opacity='1';}
+          }
+        }).catch(()=>clearInterval(poll));
+    },2500);
+  })
+  .catch(err=>{
+    if(icon) icon.className='bi bi-x-circle-fill';
+    if(label) label.textContent='Error';
+    if(msg) msg.textContent=String(err);
+    if(btn){btn.disabled=false;btn.style.opacity='1';}
+  });
+}
+</script>
+{% endblock %}

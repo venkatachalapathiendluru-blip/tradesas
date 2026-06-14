@@ -459,10 +459,10 @@ function recalcFromRealLtp(val){
 
   const entry_lo = (ltp * 0.93).toFixed(1);
   const entry_hi = (ltp * 1.07).toFixed(1);
-  const t1       = (ltp * 1.50).toFixed(1);
-  const t2       = (ltp * 2.00).toFixed(1);
-  const sl       = (ltp * 0.65).toFixed(1);
-  const rr       = ((ltp*1.5 - ltp) / (ltp - ltp*0.65)).toFixed(1);
+  const t1       = (ltp * 1.40).toFixed(1);
+  const t2       = (ltp * 1.80).toFixed(1);
+  const sl       = (ltp * 0.80).toFixed(1);   // 20% SL → R:R 2.0
+  const rr       = ((ltp*1.4 - ltp) / (ltp - ltp*0.80)).toFixed(1);
 
   document.getElementById('exp-ltp').textContent   = '₹'+ltp.toFixed(1);
   document.getElementById('calc-entry').textContent = entry_lo+'–'+entry_hi;

@@ -95,13 +95,11 @@ function DteBadge({ dte }: { dte: number }) {
 export function ExpiryStrip() {
   const nifty = getNextExpiry(2)        // Tuesday
   const sensex = getNextExpiry(4)       // Thursday
-  const bnifty = getNextBNExpiry()      // monthly last Tuesday
 
   return (
     <div className="border-t border-white/5 pt-2 mt-2 space-y-1.5 px-1">
       {[
         { label: 'NIFTY', info: nifty },
-        { label: 'BNIFTY', info: bnifty },
         { label: 'SENSEX', info: sensex },
       ].map(({ label, info }) => (
         <div key={label} className="flex items-center justify-between text-[11px]">
@@ -118,12 +116,10 @@ export function ExpiryStrip() {
 export function ThetaWarnBanner() {
   const nifty = getNextExpiry(2)
   const sensex = getNextExpiry(4)
-  const bnifty = getNextBNExpiry()
 
   const cases: string[] = []
   if (nifty.dte <= 1)  cases.push(`NIFTY expires ${nifty.dte === 0 ? 'TODAY' : 'tomorrow'}`)
   if (sensex.dte <= 1) cases.push(`SENSEX expires ${sensex.dte === 0 ? 'TODAY' : 'tomorrow'}`)
-  if (bnifty.dte <= 1) cases.push(`BANKNIFTY expires ${bnifty.dte === 0 ? 'TODAY' : 'tomorrow'}`)
 
   if (cases.length === 0) return null
 

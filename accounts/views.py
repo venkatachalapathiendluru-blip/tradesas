@@ -37,6 +37,66 @@ def _ensure_profile(user, google_id=None, avatar=None):
     return profile
 
 
+# ── Public API (no auth required) ─────────────────────────────────────────────
+
+def public_signals_preview(request):
+    """Public API: last 6 real signals for landing page preview. No SL/Target exposed."""
+    import pytz
+    _ist = pytz.timezone("Asia/Kolkata")
+    signals = TradeSignal.objects.filter(
+        direction__in=["CE", "PE"]
+    ).order_by("-generated_at")[:6]
+
+    oc_map = {
+        "WIN_T2": ("T2 Hit", "win"), "WIN_T1": ("T1 Hit", "win"),
+        "LOSS": ("Loss", "loss"), "PENDING": ("Live", "live"),
+        "EXPIRED": ("Expired", "neut"),
+    }
+    data = []
+    for s in signals:
+        lbl, css = oc_map.get(s.outcome, ("—", "neut"))
+        data.append({
+            "direction": s.direction,
+            "index": s.index,
+            "strike": s.strike,
+            "confidence": s.confidence,
+            "entry_lo": round(float(s.entry_lo), 0) if s.entry_lo else None,
+            "entry_hi": round(float(s.entry_hi), 0) if s.entry_hi else None,
+            "outcome_label": lbl,
+            "outcome_css": css,
+            "pnl_pct": round(float(s.pnl_pct), 1) if s.pnl_pct else None,
+            "generated_at": s.generated_at.astimezone(_ist).strftime("%d %b %H:%M"),
+        })
+    return JsonResponse({"signals": data})
+
+
+def public_market_snapshot(request):
+    """Public API: index spot prices for landing page ticker."""
+    try:
+        from marketdata.models_indicators import VIXIndicator
+        vix_row = VIXIndicator.objects.order_by("-date").first()
+        vix = float(vix_row.vix_value) if vix_row else 15.0
+    except Exception:
+        vix = 15.0
+    try:
+        from optionchain.upstox import is_authenticated, fetch_market_quotes
+        if is_authenticated():
+            quotes = fetch_market_quotes(["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank", "BSE_INDEX|SENSEX"])
+            nifty = quotes.get("NSE_INDEX|Nifty 50", {})
+            bnk = quotes.get("NSE_INDEX|Nifty Bank", {})
+            snsx = quotes.get("BSE_INDEX|SENSEX", {})
+            return JsonResponse({
+                "ok": True,
+                "nifty": {"price": nifty.get("ltp", 0), "chg": nifty.get("net_change", 0), "pct": nifty.get("change_percent", 0)},
+                "banknifty": {"price": bnk.get("ltp", 0), "chg": bnk.get("net_change", 0), "pct": bnk.get("change_percent", 0)},
+                "sensex": {"price": snsx.get("ltp", 0), "chg": snsx.get("net_change", 0), "pct": snsx.get("change_percent", 0)},
+                "vix": vix,
+            })
+    except Exception:
+        pass
+    return JsonResponse({"ok": False, "vix": vix})
+
+
 # ── Auth Views ─────────────────────────────────────────────────────────────────
 
 @ensure_csrf_cookie
@@ -73,6 +133,51 @@ def login_page(request):
 def logout_view(request):
     logout(request)
     return redirect("accounts:login")
+
+
+@ensure_csrf_cookie
+def register_page(request):
+    """User registration — creates account and logs in immediately."""
+    if request.user.is_authenticated:
+        return redirect("accounts:signals")
+
+    error = ""
+    success = ""
+    if request.method == "POST":
+        full_name = request.POST.get("full_name", "").strip()
+        username = request.POST.get("username", "").strip()
+        email = request.POST.get("email", "").strip()
+        password = request.POST.get("password", "").strip()
+        password2 = request.POST.get("password2", "").strip()
+
+        if not username or not email or not password:
+            error = "Username, email and password are required."
+        elif password != password2:
+            error = "Passwords do not match."
+        elif len(password) < 6:
+            error = "Password must be at least 6 characters."
+        elif User.objects.filter(username=username).exists():
+            error = "Username already taken. Please choose another."
+        elif User.objects.filter(email=email).exists():
+            error = "An account with this email already exists. Please sign in."
+        else:
+            user = User.objects.create_user(username=username, email=email, password=password)
+            if full_name:
+                parts = full_name.split(" ", 1)
+                user.first_name = parts[0]
+                user.last_name = parts[1] if len(parts) > 1 else ""
+                user.save()
+            _get_or_create_subscription(user)
+            _ensure_profile(user)
+            login(request, user)
+            return redirect("/signals/")
+
+    return JsonResponse({"ok": False, "error": error}, status=400) if request.headers.get("X-Requested-With") == "XMLHttpRequest" and error else \
+        render(request, "accounts/login.html", {
+            "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
+            "error": error,
+            "active_tab": "register",
+        })
 
 
 @csrf_exempt
@@ -162,7 +267,7 @@ def _build_intraday_prediction(index, trade_data, iv_data):
             spot_c = float(cached["spot"])
             sig_c  = cached.get("signal") or {}
             prem   = float(sig_c.get("premium") or 0)
-            STEP   = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
+            STEP   = {"NIFTY": 50, "SENSEX": 100}
             step   = STEP.get(index, 50)
             atm_c  = int(cached.get("atm") or round(spot_c / step) * step)
             direction = sig_c.get("direction", "WAIT")
@@ -396,7 +501,7 @@ def _get_trade_now_panel():
         candidates = []
         summaries = []
 
-        for idx in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+        for idx in ["NIFTY", "SENSEX"]:
             s = _compute_signal(idx)
             if not s:
                 continue
@@ -455,43 +560,6 @@ def _get_trade_now_panel():
         return {"summaries": [], "best": None}
 
 
-@login_required
-def signal_feed(request):
-    from .signal_engine import get_india_market_status
-    sub   = _get_or_create_subscription(request.user)
-    index = request.GET.get("index", "NIFTY")
-
-    # ── Today-only signals — never show stale data from previous days ──
-    today   = timezone.localdate()
-    signals = (
-        TradeSignal.objects
-        .filter(index=index, generated_at__date=today)
-        .order_by("-generated_at")[:20]
-    )
-
-    free_left     = max(0, Subscription.FREE_DAILY_LIMIT - sub.signals_used_today) if not sub.is_pro else None
-    market_status = get_india_market_status()
-    trade_now     = _get_trade_now_panel()
-    today_stats   = _today_signal_stats(index)
-    iv_data       = _get_iv_rank(index)   # IV Rank, IVP, Expected Move
-
-    prediction = _build_intraday_prediction(index, trade_now, iv_data)
-
-    return render(request, "accounts/signals.html", {
-        "signals":       signals,
-        "sub":           sub,
-        "index":         index,
-        "indices":       ["NIFTY", "BANKNIFTY", "SENSEX"],
-        "free_left":     free_left,
-        "trade_now":     trade_now,
-        "market_status": market_status,
-        "today_stats":   today_stats,
-        "iv_data":       iv_data,
-        "prediction":    prediction,
-        "active_nav":    "signals",
-    })
-
-
 def _today_signal_stats(index):
     """Quick win/loss summary for today's resolved signals."""
     try:
@@ -526,7 +594,7 @@ def _get_iv_rank(index):
         warnings.filterwarnings("ignore")
 
         # Use India VIX for all indices (it's the NSE volatility index)
-        ticker = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}.get(index, "^NSEI")
+        ticker = {"NIFTY": "^NSEI", "SENSEX": "^BSESN"}.get(index, "^NSEI")
 
         df_vix = yf.download("^INDIAVIX", period="1y", interval="1d",
                              progress=False, auto_adjust=True, timeout=10)
@@ -733,7 +801,7 @@ def live_ltp_api(request):
         T = (mins_left / (365 * 24 * 60)) if is_expiry else max(dte, 0.5) / 365
 
         if not strike:
-            step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
+            step = {"NIFTY": 50, "SENSEX": 100}.get(index, 50)
             atm  = round(spot / step) * step
             strike = atm + step if direction == "CE" else atm - step
 
@@ -772,7 +840,7 @@ def groww_chain_api(request):
         expiry = date.today()
 
     spot, vix = _fetch_live_spot_and_vix(index)
-    step = 100 if index in ("SENSEX", "BANKNIFTY") else 50
+    step = 100 if index == "SENSEX" else 50
     atm  = round(spot / step) * step
 
     rows = get_sensex_expiry_chain(spot, atm, expiry)
@@ -824,7 +892,7 @@ def backtest_view(request):
         "bt":      bt,
         "live":    live,
         "index":   index,
-        "indices": ["NIFTY", "BANKNIFTY", "SENSEX"],
+        "indices": ["NIFTY", "SENSEX"],
         "days":    days,
         "spot":    round(spot, 1),
         "vix":     round(vix, 2),
@@ -859,75 +927,120 @@ def user_guide(request):
     })
 
 
-# ── Razorpay: create subscription ─────────────────────────────────────────────
+# ── Razorpay: create subscription / order ─────────────────────────────────────
+
+PLAN_PRICES = {"daily": 14900, "monthly": 99900, "yearly": 799900}   # paise
+PLAN_NAMES  = {
+    "daily":   "TradeAssist Day Pass",
+    "monthly": "TradeAssist Pro Monthly",
+    "yearly":  "TradeAssist Pro Yearly",
+}
+PLAN_DAYS   = {"daily": 1, "monthly": 35, "yearly": 370}
+
+
+def _get_razorpay_client():
+    import razorpay
+    return razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+
 
 @login_required
 @require_POST
 def razorpay_subscribe(request):
+    """
+    daily  → Razorpay Order (one-time ₹149) — no recurring
+    monthly/yearly → Razorpay Subscription (recurring, auto-creates plan if needed)
+    """
+    if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
+        return JsonResponse({"error": "Payment gateway not configured. Contact support."}, status=503)
+
     try:
-        import razorpay
-        client = razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+        client = _get_razorpay_client()
     except Exception as e:
-        return JsonResponse({"error": str(e)}, status=503)
+        return JsonResponse({"error": f"Payment gateway error: {e}"}, status=503)
 
-    body = json.loads(request.body)
+    try:
+        body = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"error": "Invalid request"}, status=400)
+
     plan = body.get("plan", "monthly")
-
-    PLAN_PRICES = {"monthly": 9900, "yearly": 99900}   # paise  (₹99/mo, ₹999/yr)
-    PLAN_NAMES = {"monthly": "TradeAssist Pro Monthly ₹99", "yearly": "TradeAssist Pro Yearly ₹999"}
-
     if plan not in PLAN_PRICES:
-        return JsonResponse({"error": "Invalid plan"}, status=400)
+        return JsonResponse({"error": "Invalid plan selected"}, status=400)
 
     user = request.user
-    sub = _get_or_create_subscription(user)
-
-    # Cancel existing subscription if any
-    if sub.razorpay_subscription_id:
-        try:
-            client.subscription.cancel(sub.razorpay_subscription_id, {"cancel_at_cycle_end": 0})
-        except Exception:
-            pass
+    sub  = _get_or_create_subscription(user)
 
     try:
-        # Get or create Razorpay Plan
-        env_key = f"RAZORPAY_PLAN_{plan.upper()}_ID"
+        # ── Daily = one-time Razorpay Order ──────────────────────────
+        if plan == "daily":
+            import time as _time
+            order = client.order.create({
+                "amount": PLAN_PRICES["daily"],
+                "currency": "INR",
+                "receipt": f"day_{user.id}_{int(_time.time())}",
+                "notes": {"user_id": str(user.id), "email": user.email, "plan": "daily"},
+            })
+            return JsonResponse({
+                "ok": True,
+                "mode": "order",
+                "order_id": order["id"],
+                "key_id": settings.RAZORPAY_KEY_ID,
+                "plan": "daily",
+                "amount": PLAN_PRICES["daily"],
+                "name": "TradeAssist Pro",
+                "description": "Day Pass — Full Pro access for 1 day",
+                "prefill_email": user.email,
+                "prefill_name": user.get_full_name() or user.username,
+            })
+
+        # ── Monthly / Yearly = Razorpay Subscription ─────────────────
+        # Cancel any existing active subscription first
+        if sub.razorpay_subscription_id:
+            try:
+                client.subscription.cancel(sub.razorpay_subscription_id, {"cancel_at_cycle_end": 0})
+            except Exception:
+                pass
+
+        env_key    = f"RAZORPAY_PLAN_{plan.upper()}_ID"
         rzp_plan_id = os.environ.get(env_key, "").strip()
 
         if not rzp_plan_id:
             rzp_plan = client.plan.create({
-                "period": "yearly" if plan == "yearly" else "monthly",
+                "period":   "yearly" if plan == "yearly" else "monthly",
                 "interval": 1,
                 "item": {
-                    "name": PLAN_NAMES[plan],
-                    "amount": PLAN_PRICES[plan],
-                    "currency": "INR",
-                    "description": f"TradingAssistant {PLAN_NAMES[plan]}",
+                    "name":        PLAN_NAMES[plan],
+                    "amount":      PLAN_PRICES[plan],
+                    "currency":    "INR",
+                    "description": f"TradeAssist {PLAN_NAMES[plan]}",
                 },
             })
             rzp_plan_id = rzp_plan["id"]
             os.environ[env_key] = rzp_plan_id
+            logger.info(f"Created Razorpay plan {plan}: {rzp_plan_id}")
 
         subscription = client.subscription.create({
             "plan_id": rzp_plan_id,
             "total_count": 120,
             "quantity": 1,
             "customer_notify": 1,
-            "notes": {
-                "user_id": str(user.id),
-                "email": user.email,
-                "plan": plan,
-            },
+            "notes": {"user_id": str(user.id), "email": user.email, "plan": plan},
         })
         return JsonResponse({
             "ok": True,
+            "mode": "subscription",
             "subscription_id": subscription["id"],
             "key_id": settings.RAZORPAY_KEY_ID,
             "plan": plan,
             "amount": PLAN_PRICES[plan],
+            "name": "TradeAssist Pro",
+            "description": PLAN_NAMES[plan],
+            "prefill_email": user.email,
+            "prefill_name": user.get_full_name() or user.username,
         })
+
     except Exception as e:
-        logger.error(f"Razorpay subscribe error: {e}")
+        logger.error(f"Razorpay subscribe error [{plan}]: {e}")
         return JsonResponse({"error": str(e)}, status=500)
 
 
@@ -936,31 +1049,49 @@ def razorpay_subscribe(request):
 @login_required
 @require_POST
 def razorpay_verify(request):
-    body = json.loads(request.body)
-    sub_id = body.get("razorpay_subscription_id", "")
+    """Handles both Order verification (daily) and Subscription verification (monthly/yearly)."""
+    body       = json.loads(request.body)
+    plan       = body.get("plan", "monthly")
     payment_id = body.get("razorpay_payment_id", "")
-    signature = body.get("razorpay_signature", "")
-    plan = body.get("plan", "monthly")
+    signature  = body.get("razorpay_signature", "")
 
-    if not all([sub_id, payment_id, signature]):
+    if not payment_id or not signature:
         return JsonResponse({"error": "Missing payment details"}, status=400)
 
-    expected = hmac.new(
-        settings.RAZORPAY_KEY_SECRET.encode(),
-        f"{payment_id}|{sub_id}".encode(),
-        hashlib.sha256,
-    ).hexdigest()
+    key_secret = settings.RAZORPAY_KEY_SECRET.encode()
+
+    if plan == "daily":
+        # Order verification: HMAC(order_id|payment_id)
+        order_id = body.get("razorpay_order_id", "")
+        if not order_id:
+            return JsonResponse({"error": "Missing order ID"}, status=400)
+        msg      = f"{order_id}|{payment_id}".encode()
+        expected = hmac.new(key_secret, msg, hashlib.sha256).hexdigest()
+        ref_id   = order_id
+    else:
+        # Subscription verification: HMAC(payment_id|subscription_id)
+        sub_id = body.get("razorpay_subscription_id", "")
+        if not sub_id:
+            return JsonResponse({"error": "Missing subscription ID"}, status=400)
+        msg      = f"{payment_id}|{sub_id}".encode()
+        expected = hmac.new(key_secret, msg, hashlib.sha256).hexdigest()
+        ref_id   = sub_id
 
     if not hmac.compare_digest(expected, signature):
-        return JsonResponse({"error": "Signature mismatch — contact support"}, status=400)
+        logger.warning(f"Razorpay signature mismatch for user {request.user.id} plan {plan}")
+        return JsonResponse({"error": "Payment signature mismatch — contact support"}, status=400)
 
     sub = _get_or_create_subscription(request.user)
-    days = 370 if plan == "yearly" else 35
-    sub.razorpay_subscription_id = sub_id
+    sub.razorpay_subscription_id = ref_id
     sub.razorpay_plan_id = plan
-    sub.activate(plan, days=days)
+    sub.activate(plan, days=PLAN_DAYS[plan])
 
-    return JsonResponse({"ok": True, "message": "Pro plan activated! Unlimited signals unlocked."})
+    plan_label = {"daily": "Day Pass (1 day)", "monthly": "Pro Monthly", "yearly": "Pro Yearly"}
+    return JsonResponse({
+        "ok": True,
+        "message": f"{plan_label.get(plan, 'Pro')} activated! Unlimited signals unlocked.",
+        "plan": plan,
+    })
 
 
 # ── Razorpay: webhook ──────────────────────────────────────────────────────────
@@ -1135,7 +1266,7 @@ def performance_analytics(request):
 
     # ── By-index breakdown ──
     index_stats = []
-    for idx in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+    for idx in ["NIFTY", "SENSEX"]:
         idx_sigs = resolved.filter(index=idx)
         it = idx_sigs.count()
         iw = idx_sigs.filter(outcome__in=["WIN_T1","WIN_T2"]).count()
@@ -1271,3 +1402,92 @@ def token_login_form(request):
     _get_or_create_subscription(token_obj.user)
     login(request, token_obj.user, backend="django.contrib.auth.backends.ModelBackend")
     return redirect(request.GET.get("next", "/signals/"))
+
+
+# ── Signal History / Listing Page ─────────────────────────────────────────────
+
+@login_required
+def signals_page(request):
+    """
+    Signal listing page: shows today's TradeSignal objects with generated time,
+    direction, outcome badge, and resolution note (why success / why failed).
+    When a new signal fires in the opposite direction, the old one is auto-resolved
+    by signal_engine._auto_resolve_previous() — see that function for logic.
+    """
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        index = "NIFTY"
+
+    sub = _get_or_create_subscription(request.user)
+    today = timezone.localdate()
+
+    # Today's signals (newest first for cards, reversed for timeline)
+    signals = TradeSignal.objects.filter(
+        index=index,
+        generated_at__date=today,
+    ).order_by("-generated_at")
+
+    # Stats
+    today_stats = _today_signal_stats(index)
+
+    # Market status for banner
+    import pytz
+    from datetime import datetime as _dt
+    _ist = pytz.timezone("Asia/Kolkata")
+    _now = timezone.now().astimezone(_ist)
+    _hour, _min = _now.hour, _now.minute
+    _wday = _now.weekday()
+    if _wday >= 5:
+        _ms_status = "WEEKEND"
+        _ms_reason = "Markets closed on weekends"
+        _ms_next   = "Monday 9:15 AM"
+        _sess_pct  = 0
+    elif _hour < 9 or (_hour == 9 and _min < 15):
+        _ms_status = "PRE_MARKET"
+        _ms_reason = "Pre-market session"
+        _ms_next   = "9:15 AM today"
+        _sess_pct  = 0
+    elif _hour > 15 or (_hour == 15 and _min > 30):
+        _ms_status = "POST_MARKET"
+        _ms_reason = "Market closed for the day"
+        _ms_next   = "Tomorrow 9:15 AM"
+        _sess_pct  = 100
+    else:
+        _ms_status = "OPEN"
+        _ms_reason = "Market is open — signals generate every 20 min"
+        _ms_next   = "3:30 PM"
+        _open_mins = (_hour - 9) * 60 + _min - 15
+        _sess_pct  = min(100, round(_open_mins / 375 * 100))
+
+    market_status = {
+        "status":      _ms_status,
+        "reason":      _ms_reason,
+        "next_open":   _ms_next,
+        "session_pct": _sess_pct,
+    }
+
+    # IV data (best-effort)
+    iv_data = None
+    try:
+        iv_data = _get_iv_rank(index)
+    except Exception:
+        pass
+
+    # Free signal limit
+    free_left = None
+    if not sub.is_pro:
+        profile, _ = UserProfile.objects.get_or_create(user=request.user)
+        free_left = max(0, UserProfile.FREE_DAILY_LIMIT - profile.signals_used_today)
+
+    return render(request, "accounts/signals.html", {
+        "active_nav":    "signals_hist",
+        "index":         index,
+        "indices":       ["NIFTY", "SENSEX", "BANKNIFTY"],
+        "signals":       signals,
+        "today_stats":   today_stats,
+        "market_status": market_status,
+        "iv_data":       iv_data,
+        "free_left":     free_left,
+        "sub":           sub,
+        "prediction":    None,
+    })

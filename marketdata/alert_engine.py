@@ -33,7 +33,7 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     from marketdata.free_live_data import get_index_quote
 
     today = date.today()
-    step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
+    step = {"NIFTY": 50, "SENSEX": 100}.get(index, 50)
 
     # ── 1. Get current market record ────────────────────────────────
     record = MarketRecord.objects.filter(index=index, interval="1d").order_by("-date").first()
@@ -201,7 +201,51 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     if direction not in ("CE", "PE"):
         return None
 
-    # ── 10. Save alert ────────────────────────────────────────────────
+    # ── 10. Phase 2 execution validation ──────────────────────────────
+    try:
+        from marketdata.execution_engine import (
+            build_entry_plan, compute_smart_money_snapshot, detect_news_impact,
+            get_live_context, multi_timeframe_confirmation, safety_filters,
+        )
+        ctx = get_live_context(index)
+        if ctx:
+            smart_money = compute_smart_money_snapshot(ctx)
+            news_impact = detect_news_impact(index, ctx)
+            mtf = multi_timeframe_confirmation(index, direction)
+            blockers = safety_filters(ctx, direction, smart_money, news_impact)
+            phase2_penalty = int(news_impact.get("confidence_penalty") or 0)
+            if mtf.get("score", 0) < 55:
+                phase2_penalty += 15
+            if blockers:
+                logger.info("Phase2 blocked alert for %s: %s", index, ", ".join(blockers))
+                return None
+            confidence = max(0, confidence - phase2_penalty)
+            if confidence < 65:
+                logger.info("Phase2 confidence %d < 65 for %s — no alert", confidence, index)
+                return None
+            execution_plan = build_entry_plan(ctx, direction, confidence)
+            plan["primary_strike"] = execution_plan["strike"]
+            plan["entry_lo"] = execution_plan["entry_lo"]
+            plan["entry_hi"] = execution_plan["entry_hi"]
+            plan["sl"] = execution_plan["sl"]
+            plan["t1"] = execution_plan["t1"]
+            plan["t2"] = execution_plan["t2"]
+            plan["rr_t2"] = execution_plan["rr"]
+            plan["trigger"] = execution_plan["trigger_rule"]
+            signals_json["phase2"] = {
+                "smart_money": smart_money,
+                "news": news_impact,
+                "multi_timeframe": mtf,
+                "safety_blockers": blockers,
+                "execution_plan": execution_plan,
+            }
+        else:
+            execution_plan = {}
+    except Exception as e:
+        logger.warning("Phase2 execution validation failed: %s", e)
+        execution_plan = {}
+
+    # ── 11. Save alert ────────────────────────────────────────────────
     expiry_weekday = 3 if index == "SENSEX" else 1   # Thu=SENSEX, Tue=NIFTY/BN
     dte = (expiry_weekday - today.weekday()) % 7 or 7
 
@@ -223,11 +267,21 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
         pcr_at_signal=pcr,
         fii_net=fii_net,
         bias=record.calculated_decision,
-        signals_json=signals_json,
+        signals_json={**signals_json, "why_bullets": []},  # populated by master engine on next run
         reason=plan.get("reason", ""),
         trigger_rule=plan.get("trigger", ""),
         avoid_rule=plan.get("avoid", ""),
+        status="READY",
+        lifecycle_state="READY",
+        trigger_level=execution_plan.get("trigger_level") if execution_plan else None,
+        trigger_context={},
+        execution_plan=execution_plan,
     )
+    try:
+        from marketdata.execution_engine import persist_lifecycle
+        persist_lifecycle(alert, "READY", "Bias validated; waiting for live trigger", execution_plan, force=True)
+    except Exception:
+        pass
     logger.info("TradeAlert created: %s %s %s confidence=%d", index, direction, plan["primary_strike"], confidence)
 
     # Telegram notification
@@ -257,34 +311,102 @@ def monitor_alerts():
             now_ist.hour == 15 and now_ist.minute <= 30):
         return
 
-    open_alerts = TradeAlert.objects.filter(status__in=("OPEN", "TRIGGERED"))
+    open_alerts = TradeAlert.objects.filter(status__in=(
+        "WATCHING", "FORMING", "READY", "OPEN", "TRIGGERED", "ACTIVE", "TARGET1_HIT",
+    ))
     for alert in open_alerts:
         try:
             quote = get_index_quote(alert.index)
             current_price = float(quote.get("price") or 0)
             if current_price <= 0:
                 continue
+            try:
+                from marketdata.execution_engine import (
+                    get_live_context, option_premium, persist_lifecycle,
+                    update_live_trade_metrics, validate_entry_trigger,
+                )
+                ctx = get_live_context(alert.index)
+            except Exception:
+                ctx = None
 
-            entry_mid = (float(alert.entry_lo) + float(alert.entry_hi)) / 2
+            premium = 0
+            if ctx:
+                premium = option_premium(ctx, int(alert.strike), alert.direction)
+            if premium <= 0:
+                premium = current_price if alert.status in ("TRIGGERED", "ACTIVE", "TARGET1_HIT") else 0
 
-            # Mark as triggered once price enters entry range
-            if alert.status == "OPEN" and float(alert.entry_lo) <= current_price <= float(alert.entry_hi):
-                alert.status = "TRIGGERED"
-                alert.trigger_price = current_price
-                alert.trigger_time = timezone.now()
-                alert.save(update_fields=["status", "trigger_price", "trigger_time"])
+            # Save initial stop loss on first check
+            if not alert.initial_stop_loss:
+                alert.initial_stop_loss = alert.stop_loss
+                alert.save(update_fields=["initial_stop_loss"])
 
-            if alert.status == "TRIGGERED":
+            # Confirmation-based trigger: spot level + 5m structure + premium + smart money.
+            if alert.status in ("WATCHING", "FORMING", "READY", "OPEN") and ctx:
+                validation = validate_entry_trigger(alert, ctx)
+                alert.trigger_context = validation
+                alert.save(update_fields=["trigger_context"])
+                if validation["state"] == "CANCELLED":
+                    alert.status = "CANCELLED"
+                    alert.lifecycle_state = "CANCELLED"
+                    alert.save(update_fields=["status", "lifecycle_state"])
+                    persist_lifecycle(alert, "CANCELLED", "Safety filter cancelled setup", validation, force=True)
+                    continue
+                if validation["ready"]:
+                    if not (float(alert.entry_lo) <= validation["premium"] <= float(alert.entry_hi)):
+                        persist_lifecycle(alert, "READY", "Trigger valid but premium outside entry zone", validation, force=True)
+                        continue
+                    alert.status = "ACTIVE"
+                    alert.lifecycle_state = "ACTIVE"
+                    alert.trigger_price = validation["premium"]
+                    alert.trigger_time = timezone.now()
+                    alert.save(update_fields=[
+                        "status", "lifecycle_state", "trigger_price", "trigger_time", "trigger_context",
+                    ])
+                    persist_lifecycle(alert, "ACTIVE", "Live entry trigger confirmed", validation, force=True)
+                    premium = validation["premium"]
+
+            if alert.status in ("TRIGGERED", "ACTIVE", "TARGET1_HIT") and premium > 0:
+                metrics = update_live_trade_metrics(alert, premium)
                 # Check SL
-                if current_price <= float(alert.stop_loss):
-                    _close_alert(alert, "SL_HIT", current_price)
+                if premium <= float(alert.stop_loss):
+                    _close_alert(alert, "SL_HIT", premium)
                 # Check T2
-                elif current_price >= float(alert.target2):
-                    _close_alert(alert, "TARGET2_HIT", current_price)
-                # Check T1
-                elif current_price >= float(alert.target1):
+                elif premium >= float(alert.target2):
+                    _close_alert(alert, "TARGET2_HIT", premium)
+                # Check T1 — first time hit: notify, trail SL to entry
+                elif premium >= float(alert.target1) and alert.status in ("TRIGGERED", "ACTIVE"):
+                    old_sl = float(alert.stop_loss)
+                    new_sl = float(alert.entry_hi)  # move SL to entry (cost-lock)
                     alert.status = "TARGET1_HIT"
-                    alert.save(update_fields=["status"])
+                    alert.lifecycle_state = "TARGET_HIT"
+                    if new_sl > old_sl:
+                        alert.stop_loss = new_sl
+                        alert.trailing_stop_active = True
+                        alert.trail_count += 1
+                    alert.save(update_fields=["status", "lifecycle_state", "stop_loss", "trailing_stop_active", "trail_count"])
+                    persist_lifecycle(alert, "TARGET_HIT", "Target 1 achieved; stop moved to entry", metrics, force=True)
+                    try:
+                        from accounts.telegram_service import notify_target_hit, notify_trailing_sl
+                        notify_target_hit(alert, "TARGET1", premium)
+                        if new_sl > old_sl:
+                            notify_trailing_sl(alert, old_sl, new_sl, "Target 1 achieved — cost locked")
+                    except Exception:
+                        pass
+                # Trail SL further: after T1, on each check move SL to current - buffer
+                elif alert.status == "TARGET1_HIT" and alert.trailing_stop_active:
+                    buffer_pct = 5.0  # trail 5% below current
+                    trail_sl = round(premium * (1 - buffer_pct / 100), 2)
+                    old_sl = float(alert.stop_loss)
+                    if trail_sl > old_sl:
+                        alert.stop_loss = trail_sl
+                        alert.trail_count += 1
+                        alert.save(update_fields=["stop_loss", "trail_count"])
+                        persist_lifecycle(alert, "TARGET_HIT", "Trailing stop updated", {"old_sl": old_sl, "new_sl": trail_sl}, force=True)
+                        try:
+                            from accounts.telegram_service import notify_trailing_sl
+                            notify_trailing_sl(alert, old_sl, trail_sl, "Trailing stop moved up with price")
+                        except Exception:
+                            pass
 
             # Expire if signal_date + 2 days passed
             if alert.signal_date < (date.today() - timedelta(days=2)):
@@ -299,7 +421,8 @@ def _close_alert(alert, status, exit_price):
     from .models import TradeAlert, TradeResult
 
     alert.status = status
-    alert.save(update_fields=["status"])
+    alert.lifecycle_state = "SL_HIT" if status == "SL_HIT" else ("TARGET_HIT" if status in ("TARGET1_HIT", "TARGET2_HIT") else status)
+    alert.save(update_fields=["status", "lifecycle_state"])
 
     entry = float(alert.entry_hi)
     sl = float(alert.stop_loss)
@@ -337,6 +460,22 @@ def _close_alert(alert, status, exit_price):
             diagnosis_text=diagnosis_text,
         )
     )
+    try:
+        from marketdata.execution_engine import compute_execution_quality, persist_lifecycle
+        compute_execution_quality(alert, exit_price, outcome)
+        persist_lifecycle(alert, alert.lifecycle_state, f"Trade closed: {status}", {"exit_price": exit_price, "outcome": outcome}, force=True)
+    except Exception:
+        pass
+
+    # Send Telegram notification for actionable outcomes
+    try:
+        from accounts.telegram_service import notify_sl_hit, notify_target_hit
+        if status == "SL_HIT":
+            notify_sl_hit(alert, exit_price)
+        elif status == "TARGET2_HIT":
+            notify_target_hit(alert, "TARGET2", exit_price)
+    except Exception:
+        pass
 
 
 def diagnose_failure(alert):
@@ -344,7 +483,7 @@ def diagnose_failure(alert):
     When a trade hits SL, analyse why it failed.
     Returns (failed_signals, missed_points, diagnosis_text).
     """
-    from .models import MarketRecord
+    from .models import MarketRecord, SignalFailureDiagnosis
 
     failed = []
     missed = []
@@ -355,7 +494,28 @@ def diagnose_failure(alert):
             index=alert.index, interval="1d", date=alert.signal_date
         ).first()
         if not rec:
-            return [], [], "No record for diagnosis date."
+            ctx = alert.trigger_context or {}
+            failed = [k for k, ok in (ctx.get("checks") or {}).items() if not ok]
+            missed = [k.replace("_", " ") for k in failed]
+            blockers = ctx.get("blockers") or []
+            failed.extend(str(b).replace(" ", "_") for b in blockers)
+            text = "No daily record available; diagnosis based on live trigger context."
+            if failed:
+                text += " Missed confirmations: " + ", ".join(missed or failed) + "."
+            try:
+                SignalFailureDiagnosis.objects.update_or_create(
+                    alert=alert,
+                    defaults={
+                        "primary_reason": failed[0] if failed else "no_follow_through",
+                        "reasons": list(dict.fromkeys(failed)),
+                        "missed_confirmations": list(dict.fromkeys(missed)),
+                        "market_context": ctx,
+                        "explanation": text,
+                    },
+                )
+            except Exception:
+                pass
+            return list(dict.fromkeys(failed)), list(dict.fromkeys(missed)), text
 
         spot = float(rec.close)
         vix = float(rec.vix) if rec.vix else None
@@ -420,8 +580,47 @@ def diagnose_failure(alert):
         if not lines:
             lines.append("Signal conditions appeared valid — market moved against position. Review 30m intraday data for entry timing.")
 
+        ctx = alert.trigger_context or {}
+        checks = ctx.get("checks") or {}
+        for key, ok in checks.items():
+            if not ok:
+                failed.append(key)
+                missed.append(key.replace("_", " "))
+
+        blockers = ctx.get("blockers") or []
+        for blocker in blockers:
+            failed.append(str(blocker).replace(" ", "_"))
+            lines.append(f"Blocked condition appeared during/after trigger: {blocker}.")
+
+        sm = ctx.get("smart_money") or {}
+        if sm.get("direction") in ("TRAP", "EXITING_POSITIONS"):
+            failed.append("smart_money_reversal")
+            missed.append(f"Smart money state was {sm.get('direction')}")
+            lines.append(f"Smart money shifted to {sm.get('direction')} near entry.")
+
+        news = ctx.get("news") or {}
+        if news.get("is_news_driven"):
+            failed.append("news_driven_reversal")
+            missed.append(news.get("headline") or "News-driven volatility")
+            lines.append("Market became news-driven; technical confirmation lost reliability.")
+
     except Exception as e:
         logger.warning("Diagnosis failed: %s", e)
         return [], [], f"Diagnosis error: {e}"
 
-    return failed, missed, " | ".join(lines)
+    diagnosis_text = " | ".join(dict.fromkeys(lines))
+    primary = failed[0] if failed else "no_follow_through"
+    try:
+        SignalFailureDiagnosis.objects.update_or_create(
+            alert=alert,
+            defaults={
+                "primary_reason": primary,
+                "reasons": list(dict.fromkeys(failed)),
+                "missed_confirmations": list(dict.fromkeys(missed)),
+                "market_context": alert.trigger_context or {},
+                "explanation": diagnosis_text,
+            },
+        )
+    except Exception:
+        pass
+    return list(dict.fromkeys(failed)), list(dict.fromkeys(missed)), diagnosis_text

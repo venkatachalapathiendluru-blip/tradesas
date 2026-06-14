@@ -183,18 +183,35 @@
 <!-- ✅ Scripts -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-let refreshInterval = 30, countdown = refreshInterval;
-setInterval(() => { document.getElementById("countdown").innerText = countdown; if (countdown<=0){ refreshTradePrices(); countdown=refreshInterval;} countdown--; }, 1000);
+// Groww-style live price — 2s polling
+function refreshTradePrices(){
+  fetch('/marketdata/api/realtime/?index=NIFTY')
+    .then(r=>r.ok?r.json():null)
+    .then(d=>{
+      if(!d) return;
+      const el=document.getElementById('live-nifty');
+      if(el&&d.spot){
+        const old=parseInt(el.innerText.replace(/[^\d]/g,''))||0;
+        el.innerText=d.spot.toLocaleString('en-IN',{maximumFractionDigits:2});
+        el.style.transition='color .3s';
+        el.style.color=d.spot>old?'var(--green)':'var(--red)';
+        setTimeout(()=>{el.style.color='';},1500);
+      }
+      const lu=document.getElementById('last-updated');
+      if(lu) lu.innerText=new Date().toLocaleTimeString('en-IN',{hour12:false});
+    })
+    .catch(()=>{});
+}
+refreshTradePrices();
+setInterval(refreshTradePrices, 2000);
 
-// Refresh Live Price
-{% comment %} function refreshTradePrices(){
-  fetch("{% url 'trade_prices_api' %}?expiry=" + document.getElementById("expiry-select").value, {headers:{"X-Requested-With":"XMLHttpRequest"}})
-    .then(res=>res.json()).then(data=>{
-      document.getElementById("live-nifty").innerText=data.nifty;
-      document.getElementById("last-updated").innerText=new Date().toLocaleTimeString("en-IN",{hour12:false});
-    });
-} {% endcomment %}
-document.getElementById("manual-refresh").addEventListener("click",()=>{refreshTradePrices();countdown=refreshInterval;});
+// Countdown display (cosmetic — shows ms since last refresh)
+let t=0;
+setInterval(()=>{
+  document.getElementById("countdown").innerText = (++t*2)+'s';
+}, 1000);
+
+document.getElementById("manual-refresh").addEventListener("click",()=>{refreshTradePrices();});
 
 // New Trade
 {% comment %} document.getElementById("new-trade").addEventListener("click",()=>{

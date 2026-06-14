@@ -13,7 +13,7 @@ from fastapi_app.schemas import SafetyResponse, SafetyScore
 
 router = APIRouter(prefix="/api/v2", tags=["safety"])
 
-INDICES = ["NIFTY", "BANKNIFTY", "SENSEX"]
+INDICES = ["NIFTY", "SENSEX"]
 
 
 def _compute(index: str) -> SafetyScore | None:
@@ -24,7 +24,7 @@ def _compute(index: str) -> SafetyScore | None:
     vix = float(data.get("vix") or 0)
     pcr = float(data.get("pcr") or 1.0)
     sig = data.get("signal") or {}
-    confidence = int(sig.get("confidence") or 50)
+    confidence = int(sig.get("confidence") or 0)
     direction = sig.get("direction", "WAIT")
     spot = float(data.get("spot") or 0)
     ce_wall = float(data.get("ce_wall") or (spot * 1.015))

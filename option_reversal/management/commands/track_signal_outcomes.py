@@ -48,7 +48,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--index", type=str, default=None,
-                            choices=["NIFTY", "BANKNIFTY", "SENSEX"],
+                            choices=["NIFTY", "SENSEX"],
                             help="Only process this index")
         parser.add_argument("--days", type=int, default=365,
                             help="Only process signals from the last N days (default: 365)")
@@ -127,7 +127,7 @@ class Command(BaseCommand):
 
         # Print per-index accuracy
         self.stdout.write("\n=== Accuracy Summary ===")
-        for idx in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+        for idx in ["NIFTY", "SENSEX"]:
             signals = OptionReversal.objects.filter(
                 index=idx, direction_correct__isnull=False,
                 reversal_date__gte=today - timedelta(days=90)

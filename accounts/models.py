@@ -1,7 +1,7 @@
 import secrets
 from django.db import models
-from django.contrib.auth.models import User
 from django.utils import timezone
+from django.contrib.auth.models import User
 from datetime import timedelta
 
 
@@ -11,6 +11,10 @@ class UserProfile(models.Model):
     avatar = models.URLField(blank=True, null=True)
     phone = models.CharField(max_length=20, blank=True, null=True)
     telegram_chat_id = models.CharField(max_length=50, blank=True, null=True)
+    telegram_indices = models.CharField(
+        max_length=100, default="NIFTY,SENSEX", blank=True,
+        help_text="Comma-separated indices the user wants Telegram alerts for"
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
@@ -61,6 +65,9 @@ class Subscription(models.Model):
 
     @property
     def is_pro(self):
+        # Superusers/staff always get full Pro access — no subscription needed
+        if self.user.is_superuser or self.user.is_staff:
+            return True
         return (
             self.plan in (self.PLAN_MONTHLY, self.PLAN_YEARLY)
             and self.status == self.STATUS_ACTIVE
@@ -97,7 +104,7 @@ class Subscription(models.Model):
 
 
 class TradeSignal(models.Model):
-    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")]
+    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("SENSEX", "SENSEX"), ("BANKNIFTY", "BANKNIFTY")]
     DIRECTION_CHOICES = [("CE", "CE - Buy Call"), ("PE", "PE - Buy Put"), ("WAIT", "Wait")]
     CONFIDENCE_CHOICES = [("HIGH", "High"), ("MEDIUM", "Medium"), ("LOW", "Low")]
 
@@ -161,6 +168,10 @@ class TradeSignal(models.Model):
     generated_at = models.DateTimeField(auto_now_add=True)
     valid_until = models.DateTimeField(null=True, blank=True)
 
+    # Intraday auto-resolution (set when a new opposing signal fires mid-session)
+    resolved_at     = models.DateTimeField(null=True, blank=True)
+    resolution_note = models.TextField(blank=True, default="")
+
     class Meta:
         ordering = ["-generated_at"]
         indexes = [
@@ -221,8 +232,16 @@ class MarketEvent(models.Model):
 
 
 class APIToken(models.Model):
+    SCOPE_CHOICES = [
+        ("read",  "Read-only"),
+        ("trade", "Trade execution"),
+        ("admin", "Full access"),
+    ]
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="api_token")
     key = models.CharField(max_length=64, unique=True, db_index=True)
+    scope = models.CharField(max_length=10, choices=SCOPE_CHOICES, default="read")
+    rate_limit = models.CharField(max_length=30, blank=True, help_text="e.g. 100/hour, 1000/day")
+    expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_used = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
@@ -236,5 +255,10 @@ class APIToken(models.Model):
         self.key = secrets.token_urlsafe(40)
         self.save(update_fields=["key"])
 
+    def is_expired(self):
+        if self.expires_at and timezone.now() > self.expires_at:
+            return True
+        return False
+
     def __str__(self):
-        return f"Token({self.user.email})"
+        return f"Token({self.user.email}) [{self.scope}]"

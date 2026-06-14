@@ -1,0 +1,344 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block title %}Signal Analytics — Research{% endblock %}
+
+{% block extra_css %}
+:root{--bg:#080c18;--card:#0f172a;--el:#1e293b;--border:rgba(255,255,255,.07);
+--txt:#f1f5f9;--txt2:#94a3b8;--txt3:#64748b;--blue:#3b82f6;--bb:rgba(59,130,246,.12);
+--green:#22c55e;--gb:rgba(34,197,94,.10);--red:#ef4444;--rb:rgba(239,68,68,.10);
+--amber:#f59e0b;--ab:rgba(245,158,11,.08);--r:12px;--mono:'JetBrains Mono',monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg)}
+.pg{max-width:960px;margin:0 auto;padding:14px 16px 80px}
+.topbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.idx-tabs{display:flex;gap:4px}
+.idx-tab{padding:5px 14px;border-radius:20px;font-size:11px;font-weight:800;
+  background:var(--el);color:var(--txt2);cursor:pointer;text-decoration:none;border:none}
+.idx-tab.active{background:var(--blue);color:#fff}
+.page-title{font-size:16px;font-weight:900;color:var(--txt);margin-left:auto}
+.section{margin-bottom:20px}
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.sec-title{font-size:11px;font-weight:800;color:var(--txt2);letter-spacing:.5px;text-transform:uppercase}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);padding:14px}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media(max-width:640px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr 1fr}}
+@media(max-width:400px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:10px;
+  padding:12px 14px;text-align:center}
+.kpi-val{font-size:22px;font-weight:900;font-family:var(--mono);color:var(--txt)}
+.kpi-lbl{font-size:9px;color:var(--txt3);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+.kpi.good .kpi-val{color:#4ade80}
+.kpi.bad .kpi-val{color:#f87171}
+.kpi.amber .kpi-val{color:#fbbf24}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:10px;
+  background:var(--blue);color:#fff;font-size:11px;font-weight:800;cursor:pointer;border:none;transition:.15s}
+.btn:hover{background:#2563eb}
+.btn.secondary{background:var(--el);color:var(--txt2);border:1px solid var(--border)}
+.btn.secondary:hover{color:var(--blue)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:20px;
+  font-size:10px;font-weight:700}
+.pill.green{background:var(--gb);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+.pill.red{background:var(--rb);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+.pill.amber{background:var(--ab);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+.pill.blue{background:var(--bb);color:var(--blue);border:1px solid rgba(59,130,246,.2)}
+.pill.grey{background:var(--el);color:var(--txt2);border:1px solid var(--border)}
+table{width:100%;border-collapse:collapse;font-size:11px}
+thead tr{background:var(--el)}
+th{padding:8px 10px;text-align:left;font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.4px}
+td{padding:8px 10px;border-bottom:1px solid var(--border);color:var(--txt2)}
+td.num{font-family:var(--mono);font-size:11px;text-align:right}
+td.name{font-weight:700;color:var(--txt)}
+.progress-bar{height:6px;background:var(--el);border-radius:3px;overflow:hidden;margin-top:4px}
+.progress-fill{height:100%;border-radius:3px}
+.flag-row{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;
+  background:var(--el);border-radius:8px;margin-bottom:6px;font-size:11px}
+.flag-name{color:var(--txt);font-weight:700}
+.flag-val{font-family:var(--mono);font-size:10px}
+.flag-val.on{color:#4ade80}
+.flag-val.off{color:var(--txt3)}
+.report-row{display:flex;align-items:center;gap:10px;padding:8px 12px;
+  background:var(--el);border-radius:8px;margin-bottom:5px;font-size:10px}
+.report-name{flex:1;font-weight:700;color:var(--txt);font-family:var(--mono)}
+.report-size{color:var(--txt3);min-width:50px;text-align:right}
+.report-time{color:var(--txt3)}
+.notice{padding:10px 14px;border-radius:10px;background:rgba(245,158,11,.06);
+  border:1px solid rgba(245,158,11,.2);font-size:11px;color:#fbbf24;margin-bottom:12px}
+.md-preview{background:var(--el);border-radius:10px;padding:14px;font-size:11px;
+  color:var(--txt2);line-height:1.7;max-height:400px;overflow-y:auto;white-space:pre-wrap;
+  font-family:var(--mono)}
+.run-status{padding:10px 14px;background:var(--el);border-radius:10px;font-size:11px;
+  color:var(--txt2);display:none}
+.run-status.show{display:block}
+{% endblock %}
+
+{% block content %}
+<div class="pg">
+
+  {# ── Top bar ── #}
+  <div class="topbar">
+    <div class="idx-tabs">
+      {% for idx in indices %}
+      <a href="?index={{ idx }}" class="idx-tab {% if idx == index %}active{% endif %}">{{ idx }}</a>
+      {% endfor %}
+    </div>
+    <span class="page-title">📊 Research & Signal Analytics</span>
+  </div>
+
+  {# ── Notice: read-only ── #}
+  <div class="notice">
+    🔒 Read-only research environment. No live signals or trades are affected by this page.
+    All analysis is based on historical data only.
+  </div>
+
+  {# ── Feature Flags Status ── #}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Feature Flags</span>
+      <span class="pill grey">Set in .env to enable</span>
+    </div>
+    <div class="card">
+      {% for key, val in flags.items %}
+      <div class="flag-row">
+        <span class="flag-name">FEATURE_{{ key|upper }}</span>
+        <span class="flag-val {% if val %}on{% else %}off{% endif %}">
+          {% if val %}✓ ENABLED{% else %}○ DISABLED{% endif %}
+        </span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# ── Live Signal Performance (90d from DB) ── #}
+  {% if signal_stats %}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Live Signal Performance — {{ index }} (last 90 days)</span>
+      <span class="pill blue">Real trades from DB</span>
+    </div>
+    <div class="grid-4">
+      <div class="kpi {% if signal_stats.win_rate >= 55 %}good{% elif signal_stats.win_rate < 45 %}bad{% else %}amber{% endif %}">
+        <div class="kpi-val">{{ signal_stats.win_rate }}%</div>
+        <div class="kpi-lbl">Win Rate</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-val">{{ signal_stats.total }}</div>
+        <div class="kpi-lbl">Total Signals</div>
+      </div>
+      <div class="kpi good">
+        <div class="kpi-val">{{ signal_stats.wins }}</div>
+        <div class="kpi-lbl">Wins</div>
+      </div>
+      <div class="kpi bad">
+        <div class="kpi-val">{{ signal_stats.losses }}</div>
+        <div class="kpi-lbl">Losses</div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:8px">
+      <div style="display:flex;align-items:center;gap:14px;font-size:12px;flex-wrap:wrap">
+        <span style="color:var(--txt2)">Avg P&L: <strong style="color:{% if signal_stats.avg_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %};font-family:var(--mono)">{{ signal_stats.avg_pnl }}%</strong></span>
+        <span style="color:var(--txt2)">Period: <strong style="color:var(--txt)">{{ signal_stats.period }}</strong></span>
+        <span style="color:var(--txt2)">Index: <strong style="color:var(--txt)">{{ index }}</strong></span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── Backtest Summary (from reports/) ── #}
+  {% if summary_json %}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Latest Backtest Summary</span>
+      <span class="pill {% if summary_json.win_rate >= 55 %}green{% else %}amber{% endif %}">{{ summary_json.data_tiers|join:", " }}</span>
+    </div>
+    <div class="grid-4">
+      <div class="kpi {% if summary_json.win_rate >= 55 %}good{% elif summary_json.win_rate < 45 %}bad{% else %}amber{% endif %}">
+        <div class="kpi-val">{{ summary_json.win_rate }}%</div>
+        <div class="kpi-lbl">Win Rate</div>
+      </div>
+      <div class="kpi {% if summary_json.profit_factor >= 1.5 %}good{% elif summary_json.profit_factor < 1.0 %}bad{% else %}amber{% endif %}">
+        <div class="kpi-val">{{ summary_json.profit_factor }}</div>
+        <div class="kpi-lbl">Profit Factor</div>
+      </div>
+      <div class="kpi {% if summary_json.sharpe >= 0.5 %}good{% elif summary_json.sharpe < 0 %}bad{% else %}amber{% endif %}">
+        <div class="kpi-val">{{ summary_json.sharpe }}</div>
+        <div class="kpi-lbl">Sharpe Ratio</div>
+      </div>
+      <div class="kpi bad">
+        <div class="kpi-val">{{ summary_json.max_drawdown }}%</div>
+        <div class="kpi-lbl">Max Drawdown</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:8px">
+      <div class="kpi"><div class="kpi-val">{{ summary_json.total_trades }}</div><div class="kpi-lbl">Total Trades</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:#4ade80">{{ summary_json.avg_win }}%</div><div class="kpi-lbl">Avg Win</div></div>
+      <div class="kpi"><div class="kpi-val" style="color:#f87171">{{ summary_json.avg_loss }}%</div><div class="kpi-lbl">Avg Loss</div></div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── Run Fresh Backtest ── #}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Run Fresh Backtest</span>
+      <span class="pill grey">Does not affect live signals</span>
+    </div>
+    <div class="card">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+        <div>
+          <div style="font-size:9px;color:var(--txt3);margin-bottom:4px;font-weight:700">INDEX</div>
+          <select id="bt-index" style="background:var(--el);color:var(--txt);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:11px">
+            <option>NIFTY</option><option>SENSEX</option><option>BANKNIFTY</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:9px;color:var(--txt3);margin-bottom:4px;font-weight:700">YEARS</div>
+          <select id="bt-years" style="background:var(--el);color:var(--txt);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:11px">
+            <option value="1">1 year</option>
+            <option value="2" selected>2 years</option>
+            <option value="3">3 years</option>
+            <option value="5">5 years</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:9px;color:var(--txt3);margin-bottom:4px;font-weight:700">TIER</div>
+          <select id="bt-tier" style="background:var(--el);color:var(--txt);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:11px">
+            <option value="auto">Auto (best available)</option>
+            <option value="A">A: Live DB only</option>
+            <option value="C">C: yfinance replay</option>
+          </select>
+        </div>
+        <button class="btn" onclick="runBacktest()" id="run-bt-btn">▶ Run Backtest + Reports</button>
+      </div>
+      <div id="bt-status" class="run-status" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  {# ── Signal Quality Report ── #}
+  {% if signal_quality_md %}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Signal Quality Report</span>
+    </div>
+    <div class="md-preview">{{ signal_quality_md }}</div>
+  </div>
+  {% endif %}
+
+  {# ── Weight Recommendations ── #}
+  {% if weight_recs_md %}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Weight Recommendations</span>
+      <span class="pill amber">Research only — not applied</span>
+    </div>
+    <div class="md-preview">{{ weight_recs_md }}</div>
+  </div>
+  {% endif %}
+
+  {# ── Premium Expansion Study ── #}
+  {% if premium_expansion_md %}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Premium Expansion Study</span>
+    </div>
+    <div class="md-preview">{{ premium_expansion_md }}</div>
+  </div>
+  {% endif %}
+
+  {# ── Orderflow Validation ── #}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Orderflow Validation — {{ index }}</span>
+      <span class="pill {% if feature_store_orderflow_analytics %}green{% else %}grey{% endif %}">
+        {% if feature_store_orderflow_analytics %}Collecting data{% else %}Disabled (FEATURE_STORE_ORDERFLOW){% endif %}
+      </span>
+    </div>
+    <div class="card">
+      {% if of_stats.total_snapshots %}
+        <div class="grid-3" style="margin-bottom:10px">
+          <div class="kpi"><div class="kpi-val">{{ of_stats.total_snapshots }}</div><div class="kpi-lbl">Snapshots</div></div>
+          <div class="kpi"><div class="kpi-val">{{ of_stats.total_outcomes }}</div><div class="kpi-lbl">Outcomes</div></div>
+          <div class="kpi {% if of_stats.validation.result == 'PASS' %}good{% elif of_stats.validation.result == 'FAIL' %}bad{% else %}amber{% endif %}">
+            <div class="kpi-val" style="font-size:14px">{{ of_stats.validation.result|default:"N/A" }}</div>
+            <div class="kpi-lbl">Gate Verdict</div>
+          </div>
+        </div>
+        {% if of_stats.validation.conclusion %}
+        <div style="font-size:11px;color:var(--txt2)">{{ of_stats.validation.conclusion }}</div>
+        {% endif %}
+      {% else %}
+        <div style="font-size:11px;color:var(--txt2);text-align:center;padding:10px">
+          No orderflow data collected yet.<br>
+          Enable <strong>FEATURE_STORE_ORDERFLOW=true</strong> in .env to start collecting.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {# ── Reports file list ── #}
+  {% if report_files %}
+  <div class="section">
+    <div class="sec-hdr">
+      <span class="sec-title">Generated Reports ({{ report_files|length }})</span>
+    </div>
+    <div class="card">
+      {% for f in report_files %}
+      <div class="report-row">
+        <span class="report-name">{{ f.name }}</span>
+        <span class="report-size">{{ f.size_kb }} KB</span>
+        <span class="report-time">{{ f.modified }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="card" style="text-align:center;padding:20px;color:var(--txt2)">
+    No reports generated yet. Click <strong>Run Backtest + Reports</strong> above.
+  </div>
+  {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function runBacktest() {
+  const btn  = document.getElementById('run-bt-btn');
+  const stat = document.getElementById('bt-status');
+  const idx  = document.getElementById('bt-index').value;
+  const yrs  = document.getElementById('bt-years').value;
+  const tier = document.getElementById('bt-tier').value;
+
+  btn.disabled = true;
+  btn.textContent = '⏳ Running...';
+  stat.className = 'run-status show';
+  stat.style.color = '#94a3b8';
+  stat.textContent = `Running ${idx} ${yrs}-year backtest (Tier ${tier})... This may take 30-60 seconds.`;
+
+  try {
+    const r = await fetch('/marketdata/api/research/run-backtest/', {
+      method: 'POST',
+      headers: {'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json'},
+      body: JSON.stringify({index: idx, years: parseInt(yrs), tier: tier}),
+    });
+    const d = await r.json();
+    if (d.error) {
+      stat.style.color = '#f87171';
+      stat.textContent = '✗ Error: ' + d.error;
+    } else {
+      stat.style.color = '#4ade80';
+      stat.textContent = `✓ ${d.message} — Reports saved. Refreshing...`;
+      setTimeout(() => location.reload(), 1500);
+    }
+  } catch(e) {
+    stat.style.color = '#f87171';
+    stat.textContent = '✗ Network error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '▶ Run Backtest + Reports';
+  }
+}
+</script>
+{% endblock %}

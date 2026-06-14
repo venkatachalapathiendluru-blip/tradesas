@@ -21,9 +21,9 @@ from typing import Optional
 logger = logging.getLogger(__name__)
 
 # ── Indian market constants ──────────────────────────────────────────────────
-STEP_MAP   = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
-LOT_MAP    = {"NIFTY": 75, "BANKNIFTY": 15,  "SENSEX": 10}
-TICKER_MAP = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+STEP_MAP   = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
+LOT_MAP    = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 15}
+TICKER_MAP = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
 RISK_FREE  = 0.065   # India 10Y ~6.5%
 
 # ── Normal CDF (pure Python — no scipy dependency) ──────────────────────────
@@ -51,16 +51,25 @@ def _bs(S: float, K: float, T: float, sigma: float) -> tuple[float, float]:
 
 
 # ── Expiry calendar helper ───────────────────────────────────────────────────
+_HOLIDAY_CACHE: dict = {}
+
+
+def _get_holidays(year: int):
+    if year not in _HOLIDAY_CACHE:
+        import holidays
+        _HOLIDAY_CACHE[year] = holidays.India(years=range(year - 1, year + 2))
+    return _HOLIDAY_CACHE[year]
+
+
 def _nse_expiries(index: str, from_date: date, count: int = 8) -> list[date]:
     """
     Generate the nearest `count` NSE expiry dates for the index.
-    NIFTY/BANKNIFTY: weekly Thursday; SENSEX: weekly Tuesday.
+    NIFTY: weekly Thursday; SENSEX: weekly Tuesday.
     Handles public holidays by rolling back to Wednesday/Monday.
     """
-    import holidays
-    nse_holidays = holidays.India(years=range(from_date.year - 1, from_date.year + 2))
+    nse_holidays = _get_holidays(from_date.year)
 
-    expiry_weekday = 1 if index == "SENSEX" else 3   # Tuesday=1, Thursday=3
+    expiry_weekday = 3 if index == "SENSEX" else 1   # SENSEX=Thursday(3), NIFTY/BANKNIFTY=Tuesday(1)
     result, d = [], from_date
     while len(result) < count:
         # Find next expiry_weekday
@@ -68,12 +77,17 @@ def _nse_expiries(index: str, from_date: date, count: int = 8) -> list[date]:
         if days_ahead == 0:
             days_ahead = 7
         exp = d + timedelta(days=days_ahead)
-        # Roll back if holiday
-        while exp in nse_holidays or exp.weekday() >= 5:
+        # Roll back if holiday, but max 6 days to prevent infinite loop
+        rollback = 0
+        while (exp in nse_holidays or exp.weekday() >= 5) and rollback < 6:
             exp -= timedelta(days=1)
-        if exp not in result:
+            rollback += 1
+        if exp not in result and exp.weekday() < 5 and exp not in nse_holidays:
             result.append(exp)
-        d = exp + timedelta(days=1)
+            d = exp + timedelta(days=1)
+        else:
+            # Duplicate or invalid — skip forward a full week to escape
+            d = d + timedelta(days=7)
     return result
 
 
@@ -96,48 +110,65 @@ def download_bhav_for_date(dt: date) -> int:
     import io, zipfile, csv, requests
     from .models import HistoricalOptionSnapshot
 
-    month_map = {1:"JAN",2:"FEB",3:"MAR",4:"APR",5:"MAY",6:"JUN",
-                 7:"JUL",8:"AUG",9:"SEP",10:"OCT",11:"NOV",12:"DEC"}
-    mon = month_map[dt.month]
-    url = (
-        f"https://archives.nseindia.com/content/historical/DERIVATIVES/"
-        f"{dt.year}/{mon}/fo{dt.day:02d}{mon}{dt.year}bhav.csv.zip"
-    )
+    # New NSE BhavCopy format (2024+): nsearchives.nseindia.com
+    dt_str = dt.strftime("%Y%m%d")
+    new_url = f"https://nsearchives.nseindia.com/content/fo/BhavCopy_NSE_FO_0_0_0_{dt_str}_F_0000.csv.zip"
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept": "*/*",
         "Referer": "https://www.nseindia.com/",
     }
     try:
-        resp = requests.get(url, headers=headers, timeout=15)
+        resp = requests.get(new_url, headers=headers, timeout=15)
         if resp.status_code != 200:
-            logger.warning("BHAV %s: HTTP %s", dt, resp.status_code)
+            logger.warning("BHAV %s: HTTP %s from new URL", dt, resp.status_code)
             return 0
         zf = zipfile.ZipFile(io.BytesIO(resp.content))
         csv_name = zf.namelist()[0]
-        rows = csv.DictReader(io.StringIO(zf.read(csv_name).decode("utf-8", errors="ignore")))
+        raw_rows = list(csv.DictReader(io.StringIO(zf.read(csv_name).decode("utf-8", errors="ignore"))))
     except Exception as e:
         logger.warning("BHAV download error %s: %s", dt, e)
         return 0
 
+    # Detect new format by checking for 'TckrSymb' column (new) vs 'SYMBOL' (old)
+    is_new_fmt = raw_rows and "TckrSymb" in raw_rows[0]
+
     to_create, seen = [], set()
-    for row in rows:
-        instrument = (row.get("INSTRUMENT") or "").strip()
-        symbol     = (row.get("SYMBOL") or "").strip().upper()
-        if instrument != "OPTIDX" or symbol not in ("NIFTY", "BANKNIFTY"):
-            continue
-        opt_type = (row.get("OPTION_TYP") or "").strip().upper()
-        if opt_type not in ("CE", "PE"):
-            continue
-        try:
-            strike    = int(float(row.get("STRIKE_PR", 0) or 0))
-            close_p   = float(row.get("CLOSE") or 0)
-            open_int  = int(row.get("OPEN_INT") or 0)
-            chg_oi    = int(row.get("CHG_IN_OI") or 0)
-            exp_str   = (row.get("EXPIRY_DT") or "").strip()
-            expiry_dt = datetime.strptime(exp_str, "%d-%b-%Y").date()
-        except (ValueError, TypeError):
-            continue
+    for row in raw_rows:
+        if is_new_fmt:
+            symbol   = (row.get("TckrSymb") or "").strip().upper()
+            fin_type = (row.get("FinInstrmTp") or "").strip()
+            if fin_type != "IDO" or symbol not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+                continue
+            opt_type = (row.get("OptnTp") or "").strip().upper()
+            if opt_type not in ("CE", "PE"):
+                continue
+            try:
+                strike    = int(float(row.get("StrkPric", 0) or 0))
+                close_p   = float(row.get("ClsPric") or 0)
+                open_int  = int(float(row.get("OpnIntrst") or 0))
+                chg_oi    = int(float(row.get("ChngInOpnIntrst") or 0))
+                exp_str   = (row.get("XpryDt") or "").strip()  # YYYY-MM-DD
+                expiry_dt = datetime.strptime(exp_str, "%Y-%m-%d").date()
+            except (ValueError, TypeError):
+                continue
+        else:
+            instrument = (row.get("INSTRUMENT") or "").strip()
+            symbol     = (row.get("SYMBOL") or "").strip().upper()
+            if instrument != "OPTIDX" or symbol not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+                continue
+            opt_type = (row.get("OPTION_TYP") or "").strip().upper()
+            if opt_type not in ("CE", "PE"):
+                continue
+            try:
+                strike    = int(float(row.get("STRIKE_PR", 0) or 0))
+                close_p   = float(row.get("CLOSE") or 0)
+                open_int  = int(row.get("OPEN_INT") or 0)
+                chg_oi    = int(row.get("CHG_IN_OI") or 0)
+                exp_str   = (row.get("EXPIRY_DT") or "").strip()
+                expiry_dt = datetime.strptime(exp_str, "%d-%b-%Y").date()
+            except (ValueError, TypeError):
+                continue
 
         key = (symbol, expiry_dt, strike, opt_type)
         if key in seen:

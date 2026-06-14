@@ -10,13 +10,11 @@ from .models_daily_patterns import DailyMarketPattern
 INDEX_CHOICES = [
         ("NIFTY", "Nifty 50"),
         ("SENSEX", "Sensex 30"),
-        ("BANKNIFTY", "Bank Nifty")
     ]
 class MarketRecord(models.Model):
     INDEX_CHOICES = [
         ("NIFTY", "Nifty 50"),
         ("SENSEX", "Sensex 30"),
-        ("BANKNIFTY", "Bank Nifty")
     ]
     index = models.CharField(max_length=10, choices=INDEX_CHOICES, default="NIFTY")
     date = models.DateField()
@@ -107,13 +105,66 @@ import datetime
 from django.db import models
 
 def get_next_expiry(index="NIFTY"):
-    """NIFTY/BANKNIFTY expire Thursday (weekday=3), SENSEX expires Friday (weekday=4)."""
+    """NIFTY expires Thursday (weekday=3), SENSEX expires Friday (weekday=4)."""
     today = datetime.date.today()
     expiry_weekday = 4 if str(index).upper() == "SENSEX" else 3
     days_ahead = (expiry_weekday - today.weekday()) % 7
     if days_ahead == 0:
         days_ahead = 7
     return today + datetime.timedelta(days=days_ahead)
+
+class NightPlanLog(models.Model):
+    """One row per night plan generated. Outcome auto-resolved the next trading day."""
+    OUTCOME_CHOICES = [
+        ('PENDING',          'Pending'),
+        ('HIT_TARGET',       'Hit Target'),
+        ('HIT_SL',           'Hit Stop Loss'),
+        ('EXPIRED',          'Expired (no fill)'),
+        ('WAIT',             'Wait — no trade'),
+        ('GAP_INVALIDATED',  'Gap Opening Invalidated'),
+        ('STOP_HUNT',        'Stop Hunt — direction correct'),
+    ]
+
+    FAILURE_REASON_CHOICES = [
+        ('',              'None'),
+        ('GAP_UP_OPEN',   'Gap Up Opening'),
+        ('GAP_DOWN_OPEN', 'Gap Down Opening'),
+        ('NEWS_EVENT',    'Macro/News Event'),
+        ('IV_CRUSH',      'IV Crush'),
+        ('STOP_HUNT',     'Stop Hunt — SL swept then reversed'),
+        ('TREND_REVERSAL','Trend Reversal'),
+        ('WEAK_SIGNAL',   'Weak confidence signal'),
+    ]
+
+    date        = models.DateField()                          # date plan was generated (for next-day trade)
+    index       = models.CharField(max_length=12)
+    bias        = models.CharField(max_length=30)             # BULLISH / BEARISH / SIDEWAYS
+    permission  = models.CharField(max_length=20)             # BUY_CE / BUY_PE / WAIT
+    confidence  = models.IntegerField(default=0)
+    strike      = models.IntegerField(null=True, blank=True)
+    side        = models.CharField(max_length=4, null=True, blank=True)   # CE / PE
+    entry_lo    = models.FloatField(null=True, blank=True)
+    entry_hi    = models.FloatField(null=True, blank=True)
+    stop_loss   = models.FloatField(null=True, blank=True)
+    target1     = models.FloatField(null=True, blank=True)
+    spot        = models.FloatField(null=True, blank=True)    # spot at generation time
+    outcome     = models.CharField(max_length=20, choices=OUTCOME_CHOICES, default='PENDING')
+    outcome_spot= models.FloatField(null=True, blank=True)    # next-day closing spot
+    open_spot   = models.FloatField(null=True, blank=True)    # next-day opening spot (gap detection)
+    gap_pct     = models.FloatField(null=True, blank=True)    # gap % at open vs prev close (+ve=gap up)
+    exit_premium= models.FloatField(null=True, blank=True)    # BS-estimated premium at next-day close
+    failure_reason = models.CharField(max_length=20, choices=FAILURE_REASON_CHOICES, blank=True, default='')
+    failure_note   = models.CharField(max_length=300, blank=True, default='')
+    notes       = models.CharField(max_length=200, blank=True, default='')
+    created_at  = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-date', 'index']
+        unique_together = [['date', 'index']]
+
+    def __str__(self):
+        return f"{self.date} {self.index} {self.permission} → {self.outcome}"
+
 
 class TradePlan(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
@@ -259,7 +310,7 @@ class MarketTrap(models.Model):
     def __str__(self):
         return f"{self.date} | Trap: {self.trap_detected} | Type: {self.trap_type} | Decision: {self.future_decision}"
 class OptionChain(models.Model):
-    index = models.CharField(max_length=20, default="NIFTY", choices=[("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")])
+    index = models.CharField(max_length=20, default="NIFTY", choices=[("NIFTY", "NIFTY"), ("SENSEX", "SENSEX")])
     expiry_date = models.DateField(null=True, blank=True)
     strike_price = models.DecimalField(max_digits=10, decimal_places=2)
     call_ltp = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
@@ -550,16 +601,21 @@ class CandlestickPattern(models.Model):
 # ─────────────────────────────────────────────
 
 class TradeAlert(models.Model):
-    INDEX_CHOICES = [("NIFTY","NIFTY"),("BANKNIFTY","BANKNIFTY"),("SENSEX","SENSEX")]
+    INDEX_CHOICES = [("NIFTY","NIFTY"),("SENSEX","SENSEX")]
     DIRECTION_CHOICES = [("CE","CE - Buy Call"),("PE","PE - Buy Put"),("WAIT","Wait")]
     TIMEFRAME_CHOICES = [("INTRADAY","Intraday"),("SWING","Swing (2-5d)"),("POSITIONAL","Positional (1-3w)")]
     STATUS_CHOICES = [
-        ("OPEN","Open - Waiting for entry"),
-        ("TRIGGERED","Triggered - In trade"),
+        ("WATCHING","Watching - Bias detected"),
+        ("FORMING","Setup forming"),
+        ("READY","Ready - Waiting for trigger"),
+        ("TRIGGERED","Entry triggered"),
+        ("ACTIVE","Active trade"),
         ("TARGET1_HIT","Target 1 Hit"),
         ("TARGET2_HIT","Target 2 Hit - Full win"),
         ("SL_HIT","Stop Loss Hit"),
+        ("CANCELLED","Cancelled"),
         ("EXPIRED","Expired"),
+        ("OPEN","Open - Legacy waiting state"),
     ]
 
     index        = models.CharField(max_length=10, choices=INDEX_CHOICES)
@@ -587,6 +643,19 @@ class TradeAlert(models.Model):
     reason       = models.TextField(blank=True)
     trigger_rule = models.TextField(blank=True)
     avoid_rule   = models.TextField(blank=True)
+    lifecycle_state = models.CharField(max_length=20, default="WATCHING")
+    trigger_level = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    trigger_context = models.JSONField(default=dict, blank=True)
+    execution_plan = models.JSONField(default=dict, blank=True)
+    live_metrics = models.JSONField(default=dict, blank=True)
+
+    # Trailing stop fields
+    initial_stop_loss = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Original SL before any trailing")
+    trailing_stop_active = models.BooleanField(default=False,
+        help_text="Whether the SL has been trailed from original")
+    trail_count = models.IntegerField(default=0,
+        help_text="Number of times stop loss has been trailed")
 
     class Meta:
         ordering = ["-created_at"]
@@ -596,7 +665,7 @@ class TradeAlert(models.Model):
 
     @property
     def is_active(self):
-        return self.status in ("OPEN", "TRIGGERED")
+        return self.status in ("WATCHING", "FORMING", "READY", "TRIGGERED", "ACTIVE", "OPEN")
 
     @property
     def confidence_label(self):
@@ -632,6 +701,157 @@ class TradeResult(models.Model):
         return f"{self.alert} → {self.outcome} ({self.pnl_pct}%)"
 
 
+class TradeHealth(models.Model):
+    VERDICT_CHOICES = [
+        ("HEALTHY", "Healthy"),
+        ("WATCH", "Watch"),
+        ("RISKY", "Risky"),
+        ("EXIT", "Exit Immediately"),
+    ]
+
+    alert = models.OneToOneField(TradeAlert, on_delete=models.CASCADE, related_name="health")
+    score = models.IntegerField(default=0, help_text="Health score 0-100")
+    distance_from_sl_pct = models.FloatField(default=0)
+    distance_from_target_pct = models.FloatField(default=0)
+    time_in_trade_minutes = models.IntegerField(default=0)
+    theta_decay_risk = models.CharField(max_length=10, default="LOW")
+    verdict = models.CharField(max_length=20, choices=VERDICT_CHOICES, default="HEALTHY")
+    details = models.JSONField(default=list, help_text="List of {icon, text, ok} dicts")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"{self.alert} → {self.verdict} ({self.score}/100)"
+
+
+class SignalLifecycleEvent(models.Model):
+    STATE_CHOICES = [
+        ("WATCHING", "Watching"),
+        ("FORMING", "Forming"),
+        ("READY", "Ready"),
+        ("TRIGGERED", "Triggered"),
+        ("ACTIVE", "Active"),
+        ("TARGET_HIT", "Target Hit"),
+        ("SL_HIT", "Stop Loss Hit"),
+        ("CANCELLED", "Cancelled"),
+        ("EXPIRED", "Expired"),
+    ]
+    index = models.CharField(max_length=10, db_index=True)
+    alert = models.ForeignKey(TradeAlert, on_delete=models.CASCADE, related_name="lifecycle_events", null=True, blank=True)
+    state = models.CharField(max_length=20, choices=STATE_CHOICES)
+    previous_state = models.CharField(max_length=20, blank=True)
+    reason = models.TextField(blank=True)
+    payload = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["index", "-created_at"])]
+
+
+class TradeExecutionQuality(models.Model):
+    alert = models.OneToOneField(TradeAlert, on_delete=models.CASCADE, related_name="execution_quality")
+    entry_timing_quality = models.FloatField(default=0)
+    exit_timing_quality = models.FloatField(default=0)
+    rr_quality = models.FloatField(default=0)
+    drawdown_quality = models.FloatField(default=0)
+    continuation_capture_pct = models.FloatField(default=0)
+    max_favorable_excursion = models.FloatField(default=0)
+    max_adverse_excursion = models.FloatField(default=0)
+    final_score = models.FloatField(default=0)
+    notes = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class SmartMoneySnapshot(models.Model):
+    DIRECTION_CHOICES = [
+        ("BULLISH", "Bullish"),
+        ("BEARISH", "Bearish"),
+        ("HEDGED", "Hedged"),
+        ("TRAP", "Trap"),
+        ("EXITING_POSITIONS", "Exiting Positions"),
+        ("NEUTRAL", "Neutral"),
+    ]
+    index = models.CharField(max_length=10, db_index=True)
+    direction = models.CharField(max_length=20, choices=DIRECTION_CHOICES, default="NEUTRAL")
+    score = models.FloatField(default=0)
+    ce_oi_change = models.BigIntegerField(default=0)
+    pe_oi_change = models.BigIntegerField(default=0)
+    ce_premium_change_pct = models.FloatField(default=0)
+    pe_premium_change_pct = models.FloatField(default=0)
+    atm_strike = models.IntegerField(default=0)
+    spot = models.FloatField(default=0)
+    reasons = models.JSONField(default=list, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["index", "-created_at"])]
+
+
+class VolatilityEvent(models.Model):
+    index = models.CharField(max_length=10, db_index=True)
+    event_type = models.CharField(max_length=40)
+    vix = models.FloatField(default=0)
+    previous_vix = models.FloatField(default=0)
+    severity = models.CharField(max_length=15, default="LOW")
+    action = models.CharField(max_length=80, blank=True)
+    payload = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class NewsMarketImpact(models.Model):
+    index = models.CharField(max_length=10, db_index=True)
+    headline = models.CharField(max_length=500, blank=True)
+    source = models.CharField(max_length=120, blank=True)
+    sentiment = models.CharField(max_length=20, default="NEUTRAL")
+    impact_score = models.FloatField(default=0)
+    is_news_driven = models.BooleanField(default=False)
+    confidence_penalty = models.FloatField(default=0)
+    action = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["index", "-created_at"])]
+
+
+class PatternMemory(models.Model):
+    index = models.CharField(max_length=10, db_index=True)
+    setup_key = models.CharField(max_length=120, db_index=True)
+    regime = models.CharField(max_length=40, blank=True)
+    session_phase = models.CharField(max_length=40, blank=True)
+    expiry_bucket = models.CharField(max_length=30, blank=True)
+    sample_size = models.IntegerField(default=0)
+    wins = models.IntegerField(default=0)
+    losses = models.IntegerField(default=0)
+    win_rate = models.FloatField(default=0)
+    failure_rate = models.FloatField(default=0)
+    best_after_time = models.TimeField(null=True, blank=True)
+    notes = models.JSONField(default=list, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ("index", "setup_key", "regime", "session_phase", "expiry_bucket")
+        ordering = ["-updated_at"]
+
+
+class SignalFailureDiagnosis(models.Model):
+    alert = models.OneToOneField(TradeAlert, on_delete=models.CASCADE, related_name="failure_diagnosis")
+    primary_reason = models.CharField(max_length=80)
+    reasons = models.JSONField(default=list, blank=True)
+    missed_confirmations = models.JSONField(default=list, blank=True)
+    market_context = models.JSONField(default=dict, blank=True)
+    explanation = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 # ── Backtest System ──────────────────────────────────────────────────────────
 
 class HistoricalOptionSnapshot(models.Model):
@@ -640,7 +860,7 @@ class HistoricalOptionSnapshot(models.Model):
     Stores per-strike OI and closing premium so backtest can use real data.
     """
     date         = models.DateField(db_index=True)
-    index        = models.CharField(max_length=12)      # NIFTY / BANKNIFTY
+    index        = models.CharField(max_length=12)      # NIFTY / SENSEX
     expiry       = models.DateField()
     strike       = models.IntegerField()
     option_type  = models.CharField(max_length=2)       # CE / PE
@@ -713,3 +933,151 @@ class BacktestTrade(models.Model):
 
     def __str__(self):
         return f"{self.run.index} {self.trade_date} {self.signal_dir} → {self.outcome} ({self.pnl_pct}%)"
+
+
+# ── Live Event Log ────────────────────────────────────────────────────────────
+
+class TradeEventLog(models.Model):
+    """
+    Immutable log of every significant lifecycle event.
+    Written by the signal orchestrator and alert engine.
+    Enables signal replay, debugging, and user-facing timeline.
+    """
+    EVENT_TYPES = [
+        ("SIGNAL_READY",    "Signal Ready"),
+        ("SIGNAL_INVALIDATED", "Signal Invalidated"),
+        ("ENTRY_VALID",     "Entry Valid"),
+        ("ENTRY_INVALID",   "Entry Invalid"),
+        ("TRADE_OPEN",      "Trade Opened"),
+        ("T1_HIT",          "Target 1 Hit"),
+        ("T2_HIT",          "Target 2 Hit"),
+        ("SL_HIT",          "Stop Loss Hit"),
+        ("TRAIL_UPDATED",   "Trailing Stop Updated"),
+        ("CONFIDENCE_UP",   "Confidence Increased"),
+        ("CONFIDENCE_DOWN", "Confidence Decreased"),
+        ("HEALTH_CHANGE",   "Trade Health Changed"),
+        ("GUIDANCE_ISSUED", "AI Guidance Issued"),
+        ("RISK_TRIGGERED",  "Risk Switch Triggered"),
+        ("EXIT_RECOMMENDED","Exit Recommended"),
+        ("TRADE_CLOSED",    "Trade Closed"),
+        ("SESSION_PHASE",   "Session Phase Changed"),
+        ("BROADCAST",       "WebSocket Broadcast"),
+    ]
+
+    index       = models.CharField(max_length=10, db_index=True)
+    alert       = models.ForeignKey(TradeAlert, on_delete=models.SET_NULL, null=True, blank=True)
+    event_type  = models.CharField(max_length=25, choices=EVENT_TYPES)
+    summary     = models.CharField(max_length=200, help_text="Human-readable one-liner")
+    details     = models.JSONField(default=dict, blank=True, help_text="Arbitrary payload")
+    created_at  = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes  = [
+            models.Index(fields=["index", "-created_at"]),
+            models.Index(fields=["alert", "-created_at"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.created_at:%H:%M:%S}] {self.index} {self.event_type} — {self.summary}"
+
+
+class GlobalRiskState(models.Model):
+    """
+    Singleton per index — global risk switch that auto-disables new entries.
+    Set by the orchestrator when dangerous conditions are detected.
+    """
+    index          = models.CharField(max_length=10, unique=True)
+    risk_on        = models.BooleanField(default=False, help_text="True = entries disabled")
+    reason         = models.TextField(blank=True)
+    triggered_by   = models.CharField(max_length=50, blank=True, help_text="Which condition triggered")
+    triggered_at   = models.DateTimeField(auto_now=True)
+    auto_reset_at  = models.DateTimeField(null=True, blank=True, help_text="When risk will auto-clear")
+
+    class Meta:
+        verbose_name = "Global Risk State"
+        verbose_name_plural = "Global Risk States"
+
+    def __str__(self):
+        status = "⚠ RISK ON" if self.risk_on else "✅ CLEAR"
+        return f"{self.index} {status} — {self.reason or 'No risk'}"
+
+
+# ── Phase 2.3: Regime Persistence + Historical Learning ─────────────
+
+REGIME_CHOICES = [
+    ("panic", "Panic"),
+    ("high_volatility", "High Volatility"),
+    ("elevated_volatility", "Elevated Volatility"),
+    ("bullish", "Bullish"),
+    ("bearish", "Bearish"),
+    ("put_supported", "Put Supported"),
+    ("call_dominated", "Call Dominated"),
+    ("range_bound", "Range Bound"),
+    ("neutral", "Neutral"),
+]
+
+
+class RegimeRecord(models.Model):
+    """
+    Time-series snapshot of market regime observations.
+    Captures input components (VIX, PCR, change_pct) alongside the
+    classified regime for historical analysis and learning.
+    """
+    index           = models.CharField(max_length=10, db_index=True)
+    timestamp       = models.DateTimeField(auto_now_add=True, db_index=True)
+    date            = models.DateField()
+
+    # Input components
+    vix             = models.FloatField()
+    pcr             = models.FloatField()
+    change_pct      = models.FloatField()
+
+    # Classified regime
+    regime          = models.CharField(max_length=40, choices=REGIME_CHOICES, db_index=True)
+    regime_score    = models.IntegerField(default=0, help_text="Classification confidence 0-100")
+
+    # Market stability
+    stability_label = models.CharField(max_length=20)
+    stability_score = models.IntegerField(default=0)
+
+    # Session context
+    dte             = models.IntegerField(default=7, help_text="Days to expiry")
+
+    class Meta:
+        ordering = ["-timestamp"]
+        indexes = [
+            models.Index(fields=["index", "regime", "-timestamp"]),
+            models.Index(fields=["index", "date"]),
+        ]
+        verbose_name = "Regime Record"
+        verbose_name_plural = "Regime Records"
+
+    def __str__(self):
+        return f"[{self.timestamp:%H:%M}] {self.index} {self.regime} | VIX:{self.vix} PCR:{self.pcr}"
+
+
+class RegimeAccuracy(models.Model):
+    """
+    Accumulated win/loss statistics per regime per index.
+    Updated after each trade outcome to measure which regimes produce
+    the most reliable signals.
+    """
+    index           = models.CharField(max_length=10)
+    regime          = models.CharField(max_length=40, choices=REGIME_CHOICES)
+
+    sample_size     = models.IntegerField(default=0)
+    wins            = models.IntegerField(default=0)
+    losses          = models.IntegerField(default=0)
+    win_rate        = models.FloatField(default=0.0)
+    avg_pnl_pct     = models.FloatField(default=0.0)
+    avg_rr          = models.FloatField(default=0.0)
+    last_updated    = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = ["index", "regime"]
+        verbose_name = "Regime Accuracy"
+        verbose_name_plural = "Regime Accuracies"
+
+    def __str__(self):
+        return f"{self.index} {self.regime}: {self.win_rate:.0%} ({self.sample_size} trades)"

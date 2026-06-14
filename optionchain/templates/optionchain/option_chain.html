@@ -1,458 +1,803 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
-{% block title %}{{ index }} Option Chain — TradeAssist{% endblock %}
+{% block title %}{{ index }} Buyer Terminal — TradeAssist{% endblock %}
 {% block extra_css %}
-/* ── Index tabs ─────────────────────────── */
-.idx-tab{padding:7px 18px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .2s;display:inline-block;}
-.idx-tab:hover{border-color:var(--blue);color:var(--blue);}
-.idx-tab.active{border-color:var(--blue);color:#fff;background:var(--blue);}
-
-/* ── Expiry buttons ─────────────────────── */
-.expiry-btn{padding:5px 12px;border-radius:6px;font-size:11px;font-weight:700;border:1px solid var(--b);background:transparent;color:var(--t2);cursor:pointer;transition:.18s;text-decoration:none;}
-.expiry-btn:hover,.expiry-btn.active{background:rgba(33,150,243,.15);border-color:var(--blue);color:var(--blue);}
-
-/* ── Scrollable table ───────────────────── */
-.oc-wrap{overflow-x:auto;overflow-y:auto;max-height:62vh;position:relative;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.12) transparent;}
-.oc-wrap::-webkit-scrollbar{width:5px;height:5px;}
-.oc-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.15);border-radius:3px;}
-
-/* ── Table ──────────────────────────────── */
-.oc-table{width:100%;border-collapse:collapse;font-size:11.5px;min-width:860px;}
-.oc-table thead th{
-  padding:9px 8px;font-size:10px;text-transform:uppercase;letter-spacing:.5px;
-  color:var(--t3);border-bottom:2px solid var(--b);text-align:center;
-  position:sticky;top:0;z-index:10;white-space:nowrap;
+:root {
+  --bt-gap:10px; --bt-r:12px; --bt-pad:16px;
+  --bt-card:var(--bg-panel); --bt-border:var(--b);
 }
-.oc-table thead th.ce-hd {background:rgba(0,135,90,.10);}
-.oc-table thead th.pe-hd {background:rgba(192,57,43,.10);}
-.oc-table thead th.st-hd {background:rgba(33,150,243,.12);}
+/* ── Header ── */
+.bt-hdr{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  margin-bottom:12px;padding:12px 16px;background:var(--bg-panel);border:1px solid var(--b);border-radius:var(--bt-r);}
+.bt-hdr-l{display:flex;align-items:center;gap:10px;}
+.bt-hdr-lbl{font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--blue);display:flex;align-items:center;gap:4px;}
+.bt-hdr-title{font-size:20px;font-weight:800;color:var(--t1);}
+.bt-hdr-metrics{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.bt-hdr-metric{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--t3);}
+.bt-hdr-metric strong,.bt-hdr-metric b{font-family:var(--mono);font-size:12px;color:var(--t1);}
+.bt-badge{padding:3px 10px;border-radius:20px;font-size:8px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;display:inline-flex;align-items:center;gap:3px;}
+.bt-badge.live{background:rgba(34,197,94,.15);color:var(--green);}
+.bt-badge.bull{background:rgba(34,197,94,.12);color:var(--green);}
+.bt-badge.bear{background:rgba(239,68,68,.12);color:var(--red);}
+.bt-badge.neut{background:rgba(245,158,11,.12);color:var(--gold);}
+.bt-idx-tabs{display:flex;gap:4px;}
+.bt-idx-tab{padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .18s;display:inline-block;}
+.bt-idx-tab:hover{border-color:var(--blue);color:var(--blue);}
+.bt-idx-tab.active{border-color:var(--blue);color:#fff;background:var(--blue);}
+.bt-dot{width:6px;height:6px;border-radius:50%;display:inline-block;}
+.bt-dot.green{background:var(--green);animation:pulse 2s infinite;}
 
-.oc-table tbody td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.03);text-align:center;font-family:var(--mono);transition:background .1s;}
-.oc-table tbody tr:hover td{background:rgba(255,255,255,.04)!important;}
+/* ── Expiry ── */
+.bt-expiry{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:10px;padding:8px 14px;background:var(--bg-panel);border:1px solid var(--b);border-radius:var(--bt-r);align-items:center;}
+.bt-expiry-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);margin-right:3px;}
+.bt-expiry-btn{padding:4px 10px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid var(--b);background:transparent;color:var(--t2);cursor:pointer;transition:.15s;text-decoration:none;}
+.bt-expiry-btn:hover{background:rgba(59,130,246,.12);border-color:var(--blue);color:var(--blue);}
+.bt-expiry-btn.active{background:var(--blue);border-color:var(--blue);color:#fff;box-shadow:0 0 12px rgba(59,130,246,.25);}
+.dte-chip{padding:3px 9px;border-radius:20px;font-size:9px;font-weight:800;margin-left:auto;}
+.dte-chip.safe{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.25);}
+.dte-chip.warn{background:rgba(245,158,11,.12);color:var(--gold);border:1px solid rgba(245,158,11,.3);}
+.dte-chip.danger{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.35);}
 
-/* CE / PE colour */
-.ce-col{color:var(--green);}
-.pe-col{color:var(--red);}
+/* ── Banners ── */
+.bt-note{padding:8px 12px;border-radius:var(--bt-r);font-size:10px;margin-bottom:10px;display:flex;gap:8px;align-items:flex-start;border-left:3px solid;}
+.bt-note.est{background:rgba(245,158,11,.07);border-color:var(--gold);}
+.bt-note.err{background:rgba(239,68,68,.06);border-color:var(--red);}
+.dte-danger{border-radius:10px;padding:10px 16px;margin-bottom:10px;background:rgba(239,68,68,.1);border:1.5px solid rgba(239,68,68,.4);display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;color:var(--red);}
+.dte-expiry-warn{border-radius:10px;padding:10px 16px;margin-bottom:10px;background:rgba(245,158,11,.08);border:1.5px solid rgba(245,158,11,.35);display:flex;align-items:center;gap:10px;font-size:11px;font-weight:700;color:var(--gold);}
 
-/* ATM row */
-.atm-row td{background:rgba(33,150,243,.08)!important;font-weight:700;}
-.atm-row td.st-col{background:rgba(33,150,243,.20)!important;}
-.atm-row{outline:1.5px solid rgba(33,150,243,.35);}
+/* ── Cockpit Strip ── */
+.cockpit-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
+.cockpit-chip{border-radius:10px;padding:10px 12px;background:var(--bg-panel);border:1px solid var(--b);text-align:center;}
+.cockpit-lbl{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--t3);margin-bottom:4px;}
+.cockpit-val{font-size:15px;font-weight:900;font-family:var(--mono);}
+.cockpit-sub{font-size:9px;color:var(--t3);margin-top:2px;}
 
-/* ITM shading */
-.ce-itm-row .ce-side{background:rgba(0,135,90,.06);}
-.pe-itm-row .pe-side{background:rgba(192,57,43,.06);}
+/* ── Primary Trade Card ── */
+.bt-trade{border-radius:var(--bt-r);padding:20px 22px;margin-bottom:10px;position:relative;overflow:hidden;border:2px solid;}
+.bt-trade.ce{background:linear-gradient(135deg,rgba(34,197,94,.08),rgba(34,197,94,.02));border-color:rgba(34,197,94,.35);}
+.bt-trade.pe{background:linear-gradient(135deg,rgba(239,68,68,.08),rgba(239,68,68,.02));border-color:rgba(239,68,68,.35);}
+.bt-trade.wait{background:rgba(245,158,11,.05);border-color:rgba(245,158,11,.3);}
+.bt-trade-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.bt-trade-left{flex:1;}
+.bt-trade-badge{padding:3px 10px;border-radius:6px;font-size:11px;font-weight:900;letter-spacing:.5px;display:inline-block;margin-bottom:8px;}
+.bt-trade-badge.ce{background:rgba(34,197,94,.15);color:var(--green);}
+.bt-trade-badge.pe{background:rgba(239,68,68,.15);color:var(--red);}
+.bt-trade-badge.wait{background:rgba(245,158,11,.15);color:var(--gold);}
+.bt-trade-strike{font-size:34px;font-weight:900;font-family:var(--mono);color:var(--t1);line-height:1.1;}
+.bt-trade-sub{font-size:10px;color:var(--t3);margin-bottom:14px;}
+.bt-trade-params{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px;}
+.bt-tp{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.15);}
+.bt-tp-lbl{font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--t3);}
+.bt-tp-val{font-size:14px;font-weight:800;font-family:var(--mono);}
+.bt-trade-right{display:flex;flex-direction:column;gap:8px;align-items:flex-end;}
+.bt-conf-ring{width:72px;height:72px;position:relative;flex-shrink:0;}
+.bt-conf-ring svg{transform:rotate(-90deg);}
+.bt-conf-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.copy-btn{padding:5px 12px;border-radius:6px;font-size:9px;font-weight:800;border:1px solid rgba(59,130,246,.3);background:rgba(59,130,246,.1);color:var(--blue);cursor:pointer;transition:.15s;letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;}
+.copy-btn:hover{background:rgba(59,130,246,.2);}
+.copy-btn.copied{border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.1);color:var(--green);}
 
-/* Strike column */
-.st-col{font-weight:800;color:var(--t1);background:rgba(0,0,0,.15);min-width:80px;}
+/* ── Lot Calculator ── */
+.lot-calc{border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);padding:14px 18px;margin-bottom:12px;}
+.lot-calc-hdr{font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--t3);margin-bottom:10px;display:flex;align-items:center;gap:6px;}
+.lot-calc-row{display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;}
+.lot-input{width:72px;padding:5px 8px;border-radius:8px;font-size:18px;font-weight:900;font-family:var(--mono);border:2px solid var(--blue);background:rgba(59,130,246,.08);color:var(--t1);text-align:center;outline:none;}
+.lot-input:focus{box-shadow:0 0 0 3px rgba(59,130,246,.2);}
+.lot-calc-meta{font-size:10px;color:var(--t3);}
+.lot-calc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.lcc{border-radius:8px;padding:10px 12px;text-align:center;}
+.lcc.capital{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);}
+.lcc.loss{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);}
+.lcc.t1{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);}
+.lcc.t2{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);}
+.lcc-lbl{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--t3);margin-bottom:4px;}
+.lcc-val{font-size:15px;font-weight:900;font-family:var(--mono);}
+.lcc.capital .lcc-val{color:var(--blue);}
+.lcc.loss .lcc-val{color:var(--red);}
+.lcc.t1 .lcc-val,.lcc.t2 .lcc-val{color:var(--green);}
 
-/* OI bar */
-.oi-bar-wrap{display:flex;align-items:center;min-width:50px;}
-.oi-bar{height:5px;border-radius:3px;transition:width .3s;min-width:2px;}
+/* ── Score compact strip ── */
+.score-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg-panel);border:1px solid var(--b);border-radius:var(--bt-r);padding:12px 16px;margin-bottom:12px;}
+.score-big{font-size:36px;font-weight:900;font-family:var(--mono);line-height:1;padding-right:14px;border-right:1px solid var(--b);}
+.score-grade-lbl{font-size:10px;font-weight:800;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;}
+.score-comp-mini{display:flex;flex-direction:column;gap:2px;min-width:55px;}
+.scm-lbl{font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;color:var(--t3);}
+.scm-val{font-size:12px;font-weight:800;font-family:var(--mono);}
+.scm-bar{height:3px;border-radius:2px;background:rgba(255,255,255,.06);overflow:hidden;margin-top:2px;}
+.scm-fill{height:100%;border-radius:2px;}
 
-/* Tags */
-.tag{border-radius:3px;padding:1px 5px;font-size:9px;font-weight:700;letter-spacing:.3px;}
-.tag-atm{background:rgba(33,150,243,.2);color:var(--blue);}
-.tag-res{background:rgba(239,83,80,.15);color:var(--red);}
-.tag-sup{background:rgba(0,135,90,.15);color:var(--green);}
-.tag-pain{background:rgba(240,194,70,.2);color:var(--gold);}
-.tag-wall{background:rgba(255,152,0,.2);color:#ff9800;border:1px solid rgba(255,152,0,.3);}
+/* ── Warnings strip ── */
+.bt-warnings{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;}
+.bt-warn{padding:5px 10px;border-radius:6px;font-size:9px;font-weight:700;display:flex;align-items:center;gap:4px;border:1px solid;}
+.bt-warn.high{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);color:var(--red);}
+.bt-warn.medium{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.25);color:var(--gold);}
+.bt-warn.info{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.2);color:var(--blue);}
 
-/* Metric cards */
-.oc-stat{flex:1;min-width:140px;padding:12px 14px;border-radius:10px;background:var(--bg-panel);border:1px solid var(--b);}
-.oc-stat-label{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);margin-bottom:4px;}
-.oc-stat-val{font-size:18px;font-weight:800;font-family:var(--mono);}
-.oc-stat-sub{font-size:10px;color:var(--t3);margin-top:2px;}
+/* ── AI Explanation ── */
+.bt-explain{border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);padding:14px 18px;margin-bottom:12px;}
+.bt-explain-hdr{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;margin-bottom:8px;color:var(--t1);}
+.bt-explain-body{font-size:11px;color:var(--t2);line-height:1.7;}
 
-/* Straddle info bar */
-.straddle-bar{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;background:rgba(33,150,243,.05);border-top:1px solid var(--b);font-size:11px;}
+/* ── Key Levels ── */
+.bt-levels{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:12px;}
+.bt-level{border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);padding:10px 12px;text-align:center;}
+.bt-level-lbl{font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--t3);}
+.bt-level-val{font-size:15px;font-weight:800;font-family:var(--mono);margin-top:4px;}
+.bt-level.sup .bt-level-val{color:var(--green);}
+.bt-level.res .bt-level-val{color:var(--red);}
+.bt-level.mp .bt-level-val{color:var(--gold);}
+.bt-level.bo .bt-level-val{color:var(--blue);}
+.bt-level.bd .bt-level-val{color:var(--red);}
 
-/* Greeks */
-.grk{display:none;}
+/* ── Top Strikes ── */
+.bt-strikes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+.bt-strikes-col{border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);overflow:hidden;}
+.bt-strikes-hdr{padding:9px 14px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:6px;}
+.bt-strikes-hdr.ce{color:var(--green);}
+.bt-strikes-hdr.pe{color:var(--red);}
+.bt-strikes-row{display:grid;grid-template-columns:22px 1fr 52px 40px;gap:4px;padding:7px 12px;border-bottom:1px solid rgba(255,255,255,.03);align-items:center;font-size:11px;transition:background .12s;}
+.bt-strikes-row:last-child{border-bottom:none;}
+.bt-strikes-row:hover{background:rgba(255,255,255,.04);}
+.bt-strikes-rank{font-size:10px;color:var(--t3);font-weight:700;}
+.bt-strikes-info{display:flex;flex-direction:column;gap:1px;}
+.bt-strikes-strike{font-weight:800;font-family:var(--mono);color:var(--t1);font-size:12px;}
+.bt-strikes-meta{font-size:9px;color:var(--t3);font-family:var(--mono);}
+.bt-strikes-score{font-weight:800;font-family:var(--mono);text-align:right;font-size:12px;}
+.bt-strikes-tag{font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;padding:2px 5px;border-radius:3px;text-align:center;}
+.bt-strikes-tag.best{background:rgba(34,197,94,.15);color:var(--green);}
+.bt-strikes-tag.good{background:rgba(59,130,246,.12);color:var(--blue);}
+.bt-strikes-tag.avoid{background:rgba(239,68,68,.1);color:var(--red);}
 
-/* Search */
-.oc-search{width:110px;padding:5px 10px;border-radius:6px;font-size:11px;border:1px solid var(--b);background:rgba(255,255,255,.06);color:var(--t1);outline:none;font-family:var(--mono);}
-.oc-search:focus{border-color:var(--blue);}
+/* ── Market Structure ── */
+.bt-struct{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px;}
+.bt-struct-card{border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);padding:12px 14px;display:flex;flex-direction:column;gap:3px;}
+.bt-struct-lbl{font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;}
+.bt-struct-val{font-size:15px;font-weight:800;font-family:var(--mono);}
+.bt-struct-sub{font-size:9px;color:var(--t3);}
 
-/* Countdown */
-#refresh-dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block;animation:pulseAnim 2s ease-out infinite;}
+/* ── Chain Table ── */
+.bt-chain-toggle{display:flex;align-items:center;gap:8px;padding:11px 16px;border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);cursor:pointer;margin-bottom:10px;font-size:11px;font-weight:700;color:var(--t2);transition:all .15s;user-select:none;}
+.bt-chain-toggle:hover{border-color:var(--blue);color:var(--blue);}
+.bt-chain-toggle .chevron{transition:transform .2s;margin-left:auto;font-size:10px;}
+.bt-chain-toggle.open .chevron{transform:rotate(180deg);}
+.bt-chain-body{overflow:hidden;transition:max-height .4s ease;max-height:0;}
+.bt-chain-body.open{max-height:3000px;}
+.bt-tbar{padding:8px 14px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+.bt-tbar-l{display:flex;align-items:center;gap:8px;}
+.bt-tbar-title{font-size:12px;font-weight:700;}
+.bt-tbar-meta{font-size:9px;color:var(--t3);}
+.bt-tbar-r{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.bt-search{width:90px;padding:4px 8px;border-radius:6px;font-size:10px;border:1px solid var(--b);background:rgba(255,255,255,.04);color:var(--t1);outline:none;font-family:var(--mono);}
+.bt-search:focus{border-color:var(--blue);}
+.bt-btn{padding:4px 10px;border-radius:6px;border:1px solid var(--b);background:transparent;color:var(--t2);font-size:10px;cursor:pointer;font-family:inherit;transition:.15s;}
+.bt-btn:hover{border-color:var(--blue);color:var(--blue);}
+.bt-legend{display:flex;gap:5px;align-items:center;font-size:9px;}
+.bt-wrap{overflow-x:auto;overflow-y:auto;max-height:60vh;position:relative;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.12) transparent;}
+.bt-wrap::-webkit-scrollbar{width:5px;height:5px;}
+.bt-wrap::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12);border-radius:3px;}
+.bt-table{width:100%;border-collapse:collapse;font-size:11px;min-width:920px;}
+.bt-table thead th{padding:6px 4px;font-size:8px;text-transform:uppercase;letter-spacing:.3px;color:var(--t3);border-bottom:2px solid var(--b);text-align:center;position:sticky;top:0;z-index:10;white-space:nowrap;background:var(--bg-panel);}
+.bt-table thead th.ce-hd{background:rgba(34,197,94,.05);}
+.bt-table thead th.pe-hd{background:rgba(239,68,68,.05);}
+.bt-table thead th.st-hd{background:rgba(59,130,246,.07);}
+.bt-table tbody td{padding:4px 4px;border-bottom:1px solid rgba(255,255,255,.03);text-align:center;font-family:var(--mono);transition:background .12s;height:34px;}
+.bt-table tbody tr:hover td{background:rgba(255,255,255,.06)!important;}
+.bt-st-col{font-weight:700;color:var(--t1);background:rgba(0,0,0,.18);position:sticky;left:0;z-index:5;min-width:85px;font-size:12px;}
+.bt-atm-row td{background:rgba(59,130,246,.07)!important;font-weight:700;}
+.bt-atm-row td.bt-st-col{background:rgba(59,130,246,.18)!important;}
+.bt-atm-row{outline:2px solid rgba(59,130,246,.3);outline-offset:-1px;}
+.bt-ce-col{color:var(--green);}
+.bt-pe-col{color:var(--red);}
+.bt-ce-side{background:rgba(34,197,94,.015);}
+.bt-pe-side{background:rgba(239,68,68,.015);}
+.bt-oi-bar-wrap{display:flex;align-items:center;gap:2px;}
+.bt-oi-bar{height:5px;border-radius:999px;transition:width .5s cubic-bezier(.16,1,.3,1);min-width:2px;}
+.bt-sig{display:inline-flex;align-items:center;gap:2px;padding:1px 4px;border-radius:3px;font-size:7px;font-weight:800;letter-spacing:.2px;white-space:nowrap;}
+.bt-sig.atm{background:rgba(59,130,246,.18);color:var(--blue);}
+.bt-sig.pain{background:rgba(245,158,11,.18);color:var(--gold);}
+.bt-sig.res{background:rgba(239,68,68,.14);color:var(--red);}
+.bt-sig.sup{background:rgba(34,197,94,.14);color:var(--green);}
+.bt-sig.safe{background:rgba(59,130,246,.1);color:var(--blue);}
+.bt-be-col{font-size:9px;color:var(--t3);font-family:var(--mono);}
+
+/* ── Mobile ── */
+@media(max-width:768px){
+  .cockpit-strip{grid-template-columns:repeat(3,1fr);}
+  .bt-trade-params{grid-template-columns:repeat(3,1fr);}
+  .lot-calc-grid{grid-template-columns:repeat(2,1fr);}
+  .bt-levels{grid-template-columns:repeat(3,1fr);}
+  .bt-strikes{grid-template-columns:1fr;}
+  .bt-trade-right{flex-direction:row;flex-wrap:wrap;align-items:center;}
+  .score-strip{flex-wrap:wrap;}
+}
+@media(max-width:480px){
+  .cockpit-strip{grid-template-columns:repeat(2,1fr);}
+  .bt-trade-params{grid-template-columns:repeat(2,1fr);}
+  .bt-levels{grid-template-columns:repeat(2,1fr);}
+}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* Light mode */
+[data-theme="light"] .bt-hdr,[data-theme="light"] .bt-expiry,[data-theme="light"] .cockpit-chip,
+[data-theme="light"] .lot-calc,[data-theme="light"] .score-strip,[data-theme="light"] .bt-level,
+[data-theme="light"] .bt-strikes-col,[data-theme="light"] .bt-struct-card,[data-theme="light"] .bt-explain,
+[data-theme="light"] .bt-chain-toggle,[data-theme="light"] .bt-card{background:#ffffff;}
+[data-theme="light"] .bt-trade.ce{background:linear-gradient(135deg,rgba(34,197,94,.04),rgba(34,197,94,.01));border-color:rgba(34,197,94,.25);}
+[data-theme="light"] .bt-trade.pe{background:linear-gradient(135deg,rgba(239,68,68,.04),rgba(239,68,68,.01));border-color:rgba(239,68,68,.25);}
+[data-theme="light"] .bt-table thead th{color:#64748b;border-bottom-color:#e2e8f0;}
+[data-theme="light"] .bt-table tbody td{color:#1e293b;border-bottom-color:#f1f5f9;}
+[data-theme="light"] .bt-table tbody tr:hover td{background:rgba(0,0,0,.04)!important;}
+[data-theme="light"] .bt-st-col{background:rgba(0,0,0,.04);}
+[data-theme="light"] .bt-atm-row td{background:rgba(59,130,246,.08)!important;}
+[data-theme="light"] .bt-atm-row td.bt-st-col{background:rgba(59,130,246,.18)!important;}
+[data-theme="light"] .bt-search{background:#f8fafc;border-color:#e2e8f0;color:#1e293b;}
 {% endblock %}
 
 {% block content %}
-<!-- ── Header ───────────────────────────────────────────────────────────────── -->
-<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-  <div>
-    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;display:flex;align-items:center;gap:5px;">
-      <span id="refresh-dot"></span> Option Chain
+
+<!-- ── HEADER ── -->
+<div class="bt-hdr">
+  <div class="bt-hdr-l">
+    <div>
+      <div class="bt-hdr-lbl"><span class="bt-dot green"></span> Buyer Terminal</div>
+      <h1 class="bt-hdr-title">{{ index }} Option Buyer</h1>
     </div>
-    <h1 style="font-size:21px;font-weight:800;margin:0;">{{ index }} F&amp;O Chain</h1>
-    {% if underlying %}
-    <div style="font-size:12px;color:var(--t2);margin-top:3px;">
-      Spot <b style="color:var(--t1);">₹{{ underlying|floatformat:2 }}</b>
-      &nbsp;·&nbsp; PCR <b style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr > 0 and pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</b>
-      &nbsp;·&nbsp; Max Pain <b style="color:var(--gold);">{{ max_pain|floatformat:0 }}</b>
-      &nbsp;·&nbsp; <span id="refresh-timer" style="color:var(--t3);font-family:var(--mono);">↻ 60s</span>
-    </div>
-    {% endif %}
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;">
-    <a href="?index=NIFTY{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}" class="idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
-    <a href="?index=BANKNIFTY{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
-    <a href="?index=SENSEX{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}" class="idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
+  {% if underlying %}
+  <div class="bt-hdr-metrics">
+    <span class="bt-hdr-metric">Spot <strong id="live-spot" data-val="{{ underlying|floatformat:2 }}">{{ underlying|floatformat:0 }}</strong></span>
+    <span class="bt-hdr-metric">VIX <strong id="live-vix" style="color:var(--gold);">{{ vix|default:"—" }}</strong></span>
+    <span class="bt-hdr-metric">PCR <strong id="live-pcr" style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr > 0 and pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</strong></span>
+    <span class="bt-badge {{ sentiment|lower }}">{% if sentiment == 'Bullish' %}▲{% elif sentiment == 'Bearish' %}▼{% else %}⚖{% endif %} {{ sentiment }}</span>
+    <span class="bt-badge live"><span class="bt-dot green"></span> LIVE</span>
+    <span id="refresh-timer" style="font-size:9px;color:var(--t3);font-family:var(--mono);"></span>
+  </div>
+  {% endif %}
+  <div class="bt-idx-tabs">
+    <a href="?index=NIFTY" class="bt-idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
+    <a href="?index=SENSEX" class="bt-idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
   </div>
 </div>
 
-<!-- ── Final Decision CTA ─────────────────────────────────────────────────────── -->
-<a href="/marketdata/decision/?index={{ index }}" style="display:flex;align-items:center;gap:12px;padding:12px 20px;background:rgba(33,150,243,.08);border:1.5px solid rgba(33,150,243,.3);border-radius:12px;margin-bottom:12px;text-decoration:none;transition:all .2s;" onmouseover="this.style.background='rgba(33,150,243,.15)'" onmouseout="this.style.background='rgba(33,150,243,.08)'">
-  <i class="bi bi-bullseye" style="font-size:20px;color:var(--blue);"></i>
-  <div>
-    <div style="font-size:12px;font-weight:900;color:var(--blue);letter-spacing:.3px;">GET FINAL TRADE DECISION</div>
-    <div style="font-size:11px;color:var(--t3);">All signals aggregated → one clear BULLISH / BEARISH recommendation with entry, SL & targets</div>
-  </div>
-  <i class="bi bi-arrow-right-circle-fill" style="font-size:16px;color:var(--blue);margin-left:auto;opacity:.7;"></i>
-</a>
-
-<!-- ── Expiry selector ───────────────────────────────────────────────────────── -->
+<!-- ── EXPIRY + DTE ── -->
 {% if expiries %}
-<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;padding:10px 14px;background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;align-items:center;">
-  <span style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-right:4px;">Expiry:</span>
+<div class="bt-expiry">
+  <span class="bt-expiry-lbl"><i class="bi bi-calendar-event"></i> Expiry:</span>
   {% for exp in expiries %}
-  <a href="?index={{ index }}&expiry={{ exp }}" class="expiry-btn {% if exp == selected_expiry %}active{% endif %}">{{ exp }}</a>
+  <a href="?index={{ index }}&expiry={{ exp }}" class="bt-expiry-btn {% if exp == selected_expiry %}active{% endif %}">{{ exp }}</a>
   {% endfor %}
+  {% if dte is not None %}
+  <span class="dte-chip {% if dte == 0 %}danger{% elif dte <= 2 %}warn{% else %}safe{% endif %}" style="margin-left:auto;">
+    {% if dte == 0 %}⚡ EXPIRY TODAY{% elif dte == 1 %}⚠ 1 Day to Expiry{% else %}{{ dte }}D to Expiry{% endif %}
+  </span>
+  {% endif %}
 </div>
 {% endif %}
 
-<!-- ── Stat cards row ────────────────────────────────────────────────────────── -->
-<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-  <!-- PCR -->
-  <div class="oc-stat">
-    <div class="oc-stat-label">PCR ⓘ</div>
-    <div class="oc-stat-val" style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr > 0 and pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</div>
-    <div class="oc-stat-sub">{% if pcr >= 1.2 %}📈 Bullish bias{% elif pcr > 0 and pcr <= 0.8 %}📉 Bearish bias{% else %}⚖ Neutral{% endif %}</div>
-  </div>
-  <!-- Resistance wall -->
-  <div class="oc-stat">
-    <div class="oc-stat-label">Call Wall (Resistance)</div>
-    <div class="oc-stat-val" style="color:var(--red);">{{ summary.max_call_oi_strike }}</div>
-    <div class="oc-stat-sub">OI {{ summary.max_call_oi|floatformat:0 }} contracts</div>
-  </div>
-  <!-- Support wall -->
-  <div class="oc-stat">
-    <div class="oc-stat-label">Put Wall (Support)</div>
-    <div class="oc-stat-val" style="color:var(--green);">{{ summary.max_put_oi_strike }}</div>
-    <div class="oc-stat-sub">OI {{ summary.max_put_oi|floatformat:0 }} contracts</div>
-  </div>
-  <!-- Max pain -->
-  <div class="oc-stat">
-    <div class="oc-stat-label">Max Pain</div>
-    <div class="oc-stat-val" style="color:var(--gold);">{{ max_pain|floatformat:0 }}</div>
-    <div class="oc-stat-sub">Gravity zone for expiry</div>
-  </div>
-  <!-- ATM straddle -->
-  <div class="oc-stat">
-    <div class="oc-stat-label">ATM Straddle</div>
-    <div class="oc-stat-val" style="color:var(--blue);">₹{{ summary.atm_straddle|floatformat:2 }}</div>
-    <div class="oc-stat-sub">↑{{ summary.straddle_upper }} / ↓{{ summary.straddle_lower }}</div>
-  </div>
-  <!-- Sentiment -->
-  <div class="oc-stat">
-    <div class="oc-stat-label">Market Bias</div>
-    <div class="oc-stat-val" style="color:{% if sentiment == 'Bullish' %}var(--green){% elif sentiment == 'Bearish' %}var(--red){% else %}var(--gold){% endif %};">
-      {% if sentiment == 'Bullish' %}📈{% elif sentiment == 'Bearish' %}📉{% else %}⚖{% endif %} {{ sentiment }}
-    </div>
-    <div class="oc-stat-sub">From PCR + OI data</div>
-  </div>
-</div>
+<!-- ── NOTE / ERROR ── -->
+{% if note %}<div class="bt-note est"><span style="font-size:12px;flex-shrink:0;">⚠️</span><div><strong style="color:var(--gold);">Estimated data</strong> — {{ note }}</div></div>{% endif %}
+{% if error %}<div class="bt-note err"><span>⚠</span> {{ error }}</div>{% endif %}
 
-<!-- ── Estimated chain warning ───────────────────────────────────────────────── -->
-{% if note %}
-<div style="padding:10px 14px;border-radius:8px;background:rgba(240,194,70,.07);border:1px solid rgba(240,194,70,.25);border-left:4px solid var(--gold);font-size:11.5px;margin-bottom:14px;display:flex;gap:10px;align-items:flex-start;">
-  <span style="font-size:15px;flex-shrink:0;margin-top:1px;">⚠️</span>
+{% if options %}
+
+<!-- ── DTE WARNING ── -->
+{% if dte is not None and dte == 0 %}
+<div class="dte-danger">
+  <span style="font-size:18px;">⚡</span>
   <div>
-    <span style="font-weight:700;color:var(--gold);">Estimated Chain</span>
-    <span style="color:var(--t2);">— {{ note }}</span>
+    <div>EXPIRY DAY — Extreme Gamma Risk</div>
+    <div style="font-size:10px;font-weight:400;opacity:.8;margin-top:2px;">Premium decay is fastest today. ATM options can halve in 2 hours. Use very tight SL or avoid buying. Straddle sellers have an edge.</div>
+  </div>
+</div>
+{% elif dte is not None and dte == 1 %}
+<div class="dte-expiry-warn">
+  <span style="font-size:16px;">⚠️</span>
+  <div>
+    <div>1 DAY TO EXPIRY — Elevated Theta Risk</div>
+    <div style="font-size:10px;font-weight:400;opacity:.8;margin-top:2px;">Premium erodes quickly overnight. Prefer OTM closer to support/resistance. Keep SL tight at 25%.</div>
   </div>
 </div>
 {% endif %}
-{% if error %}
-<div style="padding:10px 14px;border-radius:8px;background:rgba(192,57,43,.06);border-left:3px solid var(--red);font-size:12px;color:var(--t2);margin-bottom:14px;">⚠ {{ error }}</div>
+
+<!-- ── COCKPIT STRIP ── -->
+<div class="cockpit-strip">
+  <div class="cockpit-chip" style="border-left:3px solid var(--red);">
+    <div class="cockpit-lbl">Call Wall (Resistance)</div>
+    <div class="cockpit-val" style="color:var(--red);">{{ summary.max_call_oi_strike }}</div>
+    <div class="cockpit-sub">OI {{ summary.max_call_oi|floatformat:0 }}</div>
+  </div>
+  <div class="cockpit-chip" style="border-left:3px solid var(--green);">
+    <div class="cockpit-lbl">Put Wall (Support)</div>
+    <div class="cockpit-val" style="color:var(--green);">{{ summary.max_put_oi_strike }}</div>
+    <div class="cockpit-sub">OI {{ summary.max_put_oi|floatformat:0 }}</div>
+  </div>
+  <div class="cockpit-chip" style="border-left:3px solid var(--gold);">
+    <div class="cockpit-lbl">Max Pain</div>
+    <div class="cockpit-val" style="color:var(--gold);">{{ max_pain|floatformat:0 }}</div>
+    <div class="cockpit-sub">Expiry gravity</div>
+  </div>
+  <div class="cockpit-chip" style="border-left:3px solid var(--blue);">
+    <div class="cockpit-lbl">ATM Straddle</div>
+    <div class="cockpit-val" style="color:var(--blue);">₹{{ summary.atm_straddle|floatformat:0 }}</div>
+    <div class="cockpit-sub">BE: {{ summary.straddle_lower }} – {{ summary.straddle_upper }}</div>
+  </div>
+  <div class="cockpit-chip" style="border-left:3px solid {% if buyer_score >= 65 %}var(--green){% elif buyer_score >= 45 %}var(--gold){% else %}var(--red){% endif %};">
+    <div class="cockpit-lbl">Buyer Score</div>
+    <div class="cockpit-val" style="color:{% if buyer_score >= 65 %}var(--green){% elif buyer_score >= 45 %}var(--gold){% else %}var(--red){% endif %};">{{ buyer_score }}<span style="font-size:11px;color:var(--t3);">/100</span></div>
+    <div class="cockpit-sub">{{ buyer_grade }}</div>
+  </div>
+</div>
+
+<!-- ── PRIMARY TRADE CARD (HERO) ── -->
+{% if primary_trade %}
+<div class="bt-trade {{ primary_trade.type|lower }}">
+  <div class="bt-trade-top">
+    <div class="bt-trade-left">
+      <div><span class="bt-trade-badge {{ primary_trade.type|lower }}">🎯 {{ primary_trade.direction }}</span></div>
+      <div class="bt-trade-strike">{{ primary_trade.strike }} <span style="font-size:18px;color:var(--t3);">{{ primary_trade.type }}</span></div>
+      <div class="bt-trade-sub">Best risk-adjusted setup · Entry window: {{ primary_trade.time_window }}</div>
+      <div class="bt-trade-params">
+        <div class="bt-tp">
+          <span class="bt-tp-lbl">Entry Range</span>
+          <span class="bt-tp-val">₹{{ primary_trade.entry_lo }} – ₹{{ primary_trade.entry_hi }}</span>
+        </div>
+        <div class="bt-tp" style="border:1px solid rgba(239,68,68,.25);">
+          <span class="bt-tp-lbl">Stop Loss</span>
+          <span class="bt-tp-val" style="color:var(--red);">₹{{ primary_trade.stop_loss }}</span>
+        </div>
+        <div class="bt-tp" style="border:1px solid rgba(34,197,94,.25);">
+          <span class="bt-tp-lbl">Target 1</span>
+          <span class="bt-tp-val" style="color:var(--green);">₹{{ primary_trade.target1 }}</span>
+        </div>
+        <div class="bt-tp" style="border:1px solid rgba(34,197,94,.35);">
+          <span class="bt-tp-lbl">Target 2</span>
+          <span class="bt-tp-val" style="color:var(--green);">₹{{ primary_trade.target2 }}</span>
+        </div>
+        <div class="bt-tp">
+          <span class="bt-tp-lbl">R:R Ratio</span>
+          <span class="bt-tp-val" style="color:var(--blue);">1 : {{ primary_trade.rr_ratio }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="bt-trade-right">
+      <!-- Confidence Ring -->
+      <div class="bt-conf-ring">
+        <svg width="72" height="72" viewBox="0 0 72 72">
+          <circle cx="36" cy="36" r="30" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="7"/>
+          <circle cx="36" cy="36" r="30" fill="none"
+            stroke="{% if primary_trade.confidence >= 70 %}var(--green){% elif primary_trade.confidence >= 50 %}var(--gold){% else %}var(--red){% endif %}"
+            stroke-width="7" stroke-linecap="round"
+            stroke-dasharray="188.5"
+            stroke-dashoffset="{{ primary_trade.conf_dash }}"/>
+        </svg>
+        <div class="bt-conf-label">
+          <div style="font-size:15px;font-weight:900;font-family:var(--mono);color:{% if primary_trade.confidence >= 70 %}var(--green){% elif primary_trade.confidence >= 50 %}var(--gold){% else %}var(--red){% endif %};">{{ primary_trade.confidence }}%</div>
+          <div style="font-size:7px;color:var(--t3);font-weight:700;">CONF</div>
+        </div>
+      </div>
+      <div style="text-align:center;">
+        <div style="font-size:18px;font-weight:900;color:var(--gold);">{{ primary_trade.quality }}</div>
+        <div style="font-size:8px;color:var(--t3);font-weight:700;">QUALITY</div>
+      </div>
+      <button class="copy-btn" id="copy-trade-btn" onclick="copyTrade()">
+        <i class="bi bi-clipboard"></i> Copy
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── LOT CALCULATOR ── -->
+<div class="lot-calc">
+  <div class="lot-calc-hdr">
+    <i class="bi bi-calculator" style="color:var(--blue);"></i>
+    Lot Size Calculator
+    <span style="margin-left:auto;font-size:9px;font-weight:400;">{{ lot_size }} units/lot · Entry ₹{{ primary_trade.entry_hi }}</span>
+  </div>
+  <div class="lot-calc-row">
+    <span class="lot-calc-meta">Lots:</span>
+    <input type="number" id="lots-input" class="lot-input" value="1" min="1" max="50" oninput="updateLotCalc()" />
+    <span class="lot-calc-meta" id="lot-qty-display">= {{ lot_size }} units</span>
+  </div>
+  <div class="lot-calc-grid">
+    <div class="lcc capital">
+      <div class="lcc-lbl">Capital Needed</div>
+      <div class="lcc-val" id="lc-capital">₹—</div>
+    </div>
+    <div class="lcc loss">
+      <div class="lcc-lbl">Max Loss</div>
+      <div class="lcc-val" id="lc-loss">₹—</div>
+    </div>
+    <div class="lcc t1">
+      <div class="lcc-lbl">T1 Profit</div>
+      <div class="lcc-val" id="lc-t1">₹—</div>
+    </div>
+    <div class="lcc t2">
+      <div class="lcc-lbl">T2 Profit</div>
+      <div class="lcc-val" id="lc-t2">₹—</div>
+    </div>
+  </div>
+</div>
+{% else %}
+<!-- No trade found — show direction hint -->
+<div style="background:var(--bg-panel);border:1px solid var(--b);border-radius:var(--bt-r);padding:16px 20px;margin-bottom:12px;text-align:center;">
+  <div style="font-size:22px;font-weight:900;color:var(--gold);margin-bottom:6px;">⚖ WAIT</div>
+  <div style="font-size:11px;color:var(--t2);">No high-quality setup found. OI is balanced or conditions are unfavorable for option buying right now.</div>
+  <div style="font-size:10px;color:var(--t3);margin-top:6px;">Check back after 10:30 AM when OI direction becomes clearer.</div>
+</div>
 {% endif %}
 
-<!-- ── Main chain card ───────────────────────────────────────────────────────── -->
-<div class="page-card" style="padding:0;overflow:hidden;">
+<!-- ── BUYER SCORE — COMPACT STRIP ── -->
+<div class="score-strip">
+  <div>
+    <div class="score-big" style="color:{% if buyer_score >= 65 %}var(--green){% elif buyer_score >= 45 %}var(--gold){% else %}var(--red){% endif %};">{{ buyer_score }}<span style="font-size:14px;color:var(--t3);">/100</span></div>
+    <div class="score-grade-lbl">{{ buyer_grade }}</div>
+  </div>
+  <div class="score-comp-mini">
+    <span class="scm-lbl">VIX</span>
+    <span class="scm-val" style="color:{% if score_components.vix_score >= 60 %}var(--green){% else %}var(--gold){% endif %};">{{ score_components.vix_score }}</span>
+    <div class="scm-bar"><div class="scm-fill" style="width:{{ score_components.vix_score }}%;background:{% if score_components.vix_score >= 60 %}var(--green){% else %}var(--gold){% endif %};"></div></div>
+  </div>
+  <div class="score-comp-mini">
+    <span class="scm-lbl">PCR</span>
+    <span class="scm-val" style="color:{% if score_components.pcr_score >= 60 %}var(--green){% else %}var(--gold){% endif %};">{{ score_components.pcr_score }}</span>
+    <div class="scm-bar"><div class="scm-fill" style="width:{{ score_components.pcr_score }}%;background:{% if score_components.pcr_score >= 60 %}var(--green){% else %}var(--gold){% endif %};"></div></div>
+  </div>
+  <div class="score-comp-mini">
+    <span class="scm-lbl">Trend</span>
+    <span class="scm-val" style="color:{% if score_components.trend_score >= 60 %}var(--green){% elif score_components.trend_score >= 40 %}var(--gold){% else %}var(--red){% endif %};">{{ score_components.trend_score }}</span>
+    <div class="scm-bar"><div class="scm-fill" style="width:{{ score_components.trend_score }}%;background:{% if score_components.trend_score >= 60 %}var(--green){% elif score_components.trend_score >= 40 %}var(--gold){% else %}var(--red){% endif %};"></div></div>
+  </div>
+  <div class="score-comp-mini">
+    <span class="scm-lbl">IV</span>
+    <span class="scm-val" style="color:{% if score_components.iv_score >= 60 %}var(--green){% else %}var(--gold){% endif %};">{{ score_components.iv_score }}</span>
+    <div class="scm-bar"><div class="scm-fill" style="width:{{ score_components.iv_score }}%;background:{% if score_components.iv_score >= 60 %}var(--green){% else %}var(--gold){% endif %};"></div></div>
+  </div>
+  <div class="score-comp-mini">
+    <span class="scm-lbl">Premium</span>
+    <span class="scm-val" style="color:{% if score_components.premium_score >= 60 %}var(--green){% else %}var(--gold){% endif %};">{{ score_components.premium_score }}</span>
+    <div class="scm-bar"><div class="scm-fill" style="width:{{ score_components.premium_score }}%;background:{% if score_components.premium_score >= 60 %}var(--green){% else %}var(--gold){% endif %};"></div></div>
+  </div>
+  <div class="score-comp-mini">
+    <span class="scm-lbl">Max Pain</span>
+    <span class="scm-val" style="color:{% if score_components.max_pain_score >= 60 %}var(--green){% else %}var(--gold){% endif %};">{{ score_components.max_pain_score }}</span>
+    <div class="scm-bar"><div class="scm-fill" style="width:{{ score_components.max_pain_score }}%;background:{% if score_components.max_pain_score >= 60 %}var(--green){% else %}var(--gold){% endif %};"></div></div>
+  </div>
+  {% if warnings %}
+  <div style="margin-left:auto;display:flex;flex-wrap:wrap;gap:5px;align-items:center;max-width:300px;">
+    {% for w in warnings %}
+    <span class="bt-warn {{ w.severity }}" title="{{ w.detail }}">{% if w.type == 'iv_crush' %}🧊{% elif w.type == 'overpriced' %}💰{% elif w.type == 'avoid' %}🚫{% elif w.type == 'low_iv' %}📉{% else %}⚠️{% endif %} {{ w.label }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── TOP BUY STRIKES ── -->
+<div class="bt-strikes">
+  <div class="bt-strikes-col">
+    <div class="bt-strikes-hdr ce"><i class="bi bi-arrow-up-right-circle-fill"></i> Best CE Buys</div>
+    {% for s in top_ce %}
+    <div class="bt-strikes-row">
+      <span class="bt-strikes-rank">#{{ forloop.counter }}</span>
+      <div class="bt-strikes-info">
+        <span class="bt-strikes-strike">{{ s.strike }} CE</span>
+        <span class="bt-strikes-meta">₹{{ s.ltp|floatformat:1 }} · BE={{ s.ce_breakeven }} · IV {{ s.iv|floatformat:1 }}</span>
+      </div>
+      <span class="bt-strikes-score" style="color:{% if s.score >= 75 %}var(--green){% elif s.score >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ s.score }}</span>
+      <span class="bt-strikes-tag {% if s.score >= 75 %}best{% elif s.score >= 55 %}good{% else %}avoid{% endif %}">{% if s.score >= 75 %}BEST{% elif s.score >= 55 %}GOOD{% else %}SKIP{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="bt-strikes-col">
+    <div class="bt-strikes-hdr pe"><i class="bi bi-arrow-down-right-circle-fill"></i> Best PE Buys</div>
+    {% for s in top_pe %}
+    <div class="bt-strikes-row">
+      <span class="bt-strikes-rank">#{{ forloop.counter }}</span>
+      <div class="bt-strikes-info">
+        <span class="bt-strikes-strike">{{ s.strike }} PE</span>
+        <span class="bt-strikes-meta">₹{{ s.ltp|floatformat:1 }} · BE={{ s.pe_breakeven }} · IV {{ s.iv|floatformat:1 }}</span>
+      </div>
+      <span class="bt-strikes-score" style="color:{% if s.score >= 75 %}var(--green){% elif s.score >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ s.score }}</span>
+      <span class="bt-strikes-tag {% if s.score >= 75 %}best{% elif s.score >= 55 %}good{% else %}avoid{% endif %}">{% if s.score >= 75 %}BEST{% elif s.score >= 55 %}GOOD{% else %}SKIP{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── KEY LEVELS ── -->
+<div class="bt-levels">
+  <div class="bt-level sup">
+    <div class="bt-level-lbl">Support (Put Wall)</div>
+    <div class="bt-level-val">{{ key_levels.support }}</div>
+  </div>
+  <div class="bt-level res">
+    <div class="bt-level-lbl">Resistance (Call Wall)</div>
+    <div class="bt-level-val">{{ key_levels.resistance }}</div>
+  </div>
+  <div class="bt-level mp">
+    <div class="bt-level-lbl">Max Pain</div>
+    <div class="bt-level-val">{{ key_levels.max_pain }}</div>
+  </div>
+  <div class="bt-level bo">
+    <div class="bt-level-lbl">Breakout Level ↑</div>
+    <div class="bt-level-val">{{ key_levels.breakout }}</div>
+  </div>
+  <div class="bt-level bd">
+    <div class="bt-level-lbl">Breakdown Level ↓</div>
+    <div class="bt-level-val">{{ key_levels.breakdown }}</div>
+  </div>
+</div>
+
+<!-- ── MARKET STRUCTURE ── -->
+<div class="bt-struct">
+  <div class="bt-struct-card" style="border-left:3px solid var(--blue);">
+    <span class="bt-struct-lbl" style="color:var(--blue);">PCR</span>
+    <span class="bt-struct-val" style="color:{% if pcr >= 1.2 %}var(--green){% elif pcr <= 0.8 %}var(--red){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</span>
+    <span class="bt-struct-sub">{% if pcr >= 1.2 %}Bullish bias{% elif pcr <= 0.8 %}Bearish bias{% else %}Neutral zone{% endif %}</span>
+  </div>
+  <div class="bt-struct-card" style="border-left:3px solid var(--blue);">
+    <span class="bt-struct-lbl" style="color:var(--blue);">Straddle</span>
+    <span class="bt-struct-val" style="color:var(--blue);">₹{{ summary.atm_straddle|floatformat:0 }}</span>
+    <span class="bt-struct-sub">{{ atm_strike }} ± ₹{{ summary.atm_straddle|floatformat:0 }}</span>
+  </div>
+  <div class="bt-struct-card" style="border-left:3px solid var(--t3);">
+    <span class="bt-struct-lbl" style="color:var(--t3);">CE OI Total</span>
+    <span class="bt-struct-val" style="color:var(--green);">{{ summary.total_call_oi|floatformat:0 }}</span>
+    <span class="bt-struct-sub">Call open interest</span>
+  </div>
+  <div class="bt-struct-card" style="border-left:3px solid var(--t3);">
+    <span class="bt-struct-lbl" style="color:var(--t3);">PE OI Total</span>
+    <span class="bt-struct-val" style="color:var(--red);">{{ summary.total_put_oi|floatformat:0 }}</span>
+    <span class="bt-struct-sub">Put open interest</span>
+  </div>
+  <div class="bt-struct-card" style="border-left:3px solid var(--gold);">
+    <span class="bt-struct-lbl" style="color:var(--gold);">VIX</span>
+    <span class="bt-struct-val" style="color:{% if 12 <= vix <= 18 %}var(--green){% elif vix > 22 %}var(--red){% else %}var(--gold){% endif %};">{{ vix|floatformat:1 }}</span>
+    <span class="bt-struct-sub">{% if 12 <= vix <= 18 %}Sweet spot{% elif vix > 22 %}IV crush risk{% else %}Moderate{% endif %}</span>
+  </div>
+  <div class="bt-struct-card" style="border-left:3px solid var(--t3);">
+    <span class="bt-struct-lbl" style="color:var(--t3);">Expected Range</span>
+    <span class="bt-struct-val" style="font-size:12px;">{{ summary.straddle_lower }} – {{ summary.straddle_upper }}</span>
+    <span class="bt-struct-sub">Straddle break-even zone</span>
+  </div>
+</div>
+
+<!-- ── AI EXPLANATION ── -->
+<div class="bt-explain">
+  <div class="bt-explain-hdr"><i class="bi bi-robot" style="color:var(--blue);"></i> Why This Setup?</div>
+  <div class="bt-explain-body">{{ explanation }}</div>
+</div>
+
+<!-- ── FULL OPTION CHAIN (open by default) ── -->
+<div class="bt-chain-toggle open" id="chain-toggle" onclick="toggleChain()">
+  <i class="bi bi-layers-half" style="color:var(--blue);"></i>
+  Full Option Chain — {{ selected_expiry|default:"—" }}
+  <span style="font-weight:400;color:var(--t3);font-size:9px;">{{ index }} · {{ options|length }} strikes · ATM = {{ atm_strike }}</span>
+  <span class="chevron"><i class="bi bi-chevron-down"></i></span>
+</div>
+<div class="bt-chain-body open" id="chain-body">
+<div style="background:var(--bg-panel);border:1px solid var(--b);border-radius:var(--bt-r);overflow:hidden;margin-bottom:14px;">
 
   <!-- Toolbar -->
-  <div style="padding:10px 14px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-    <div style="display:flex;align-items:center;gap:10px;">
-      <span style="font-size:13px;font-weight:700;"><i class="bi bi-layers-half"></i> {{ selected_expiry|default:"—" }}</span>
-      <span style="font-size:10px;color:var(--t3);">{{ index }} · {{ options|length }} strikes</span>
+  <div class="bt-tbar">
+    <div class="bt-tbar-l">
+      <span class="bt-tbar-title">{{ selected_expiry|default:"—" }}</span>
+      <span class="bt-tbar-meta">{{ index }} · {{ options|length }} strikes</span>
     </div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-      <input id="strike-search" class="oc-search" type="number" placeholder="Go to strike…" step="{{ step }}" oninput="jumpToStrike(this.value)" />
-      <span style="font-size:10px;color:var(--green);white-space:nowrap;">■ CE</span>
-      <span style="font-size:10px;color:var(--t3);white-space:nowrap;">■ ATM</span>
-      <span style="font-size:10px;color:var(--red);white-space:nowrap;">■ PE</span>
-      <button id="greeks-btn" onclick="toggleGreeks()"
-        style="padding:4px 11px;border-radius:6px;border:1px solid var(--b);background:var(--bg);color:var(--t2);font-size:11px;cursor:pointer;font-family:inherit;transition:.15s;">
-        <i class="bi bi-calculator"></i> Greeks
-      </button>
-      <button onclick="scrollToAtm()"
-        style="padding:4px 11px;border-radius:6px;border:1px solid var(--blue);background:rgba(33,150,243,.1);color:var(--blue);font-size:11px;cursor:pointer;font-family:inherit;font-weight:700;">
-        ⊙ ATM
-      </button>
+    <div class="bt-tbar-r">
+      <input id="strike-search" class="bt-search" type="number" placeholder="Strike…" step="{{ step }}" oninput="jumpToStrike(this.value)" />
+      <span class="bt-legend"><span style="color:var(--green);font-weight:700;">■</span>CE</span>
+      <span class="bt-legend"><span style="color:var(--blue);font-weight:700;">■</span>ATM</span>
+      <span class="bt-legend"><span style="color:var(--red);font-weight:700;">■</span>PE</span>
+      <button class="bt-btn" onclick="scrollToAtm()">⊙ ATM</button>
     </div>
   </div>
 
-  <!-- Scrollable table -->
-  <div class="oc-wrap" id="oc-wrap">
-  {% if options %}
-  <table class="oc-table" id="oc-table">
+  <!-- Table -->
+  <div class="bt-wrap" id="oc-wrap">
+  <table class="bt-table" id="oc-table">
     <thead>
       <tr>
-        <!-- CE side -->
-        <th class="ce-hd ce-col">CE OI{% if note %} <span style="color:var(--gold);font-weight:400;">(Est.)</span>{% endif %}</th>
-        <th class="ce-hd ce-col">OI ▶</th>
-        <th class="ce-hd ce-col">CE LTP</th>
-        <th class="ce-hd ce-col">CE IV</th>
-        <th class="ce-hd ce-col grk">Δ</th>
-        <th class="ce-hd ce-col grk">Θ/d</th>
-        <th class="ce-hd ce-col grk">Vega</th>
-        <!-- Strike -->
-        <th class="st-hd" style="min-width:88px;">Strike</th>
-        <!-- PE side -->
-        <th class="pe-hd pe-col grk">Γ</th>
-        <th class="pe-hd pe-col grk">Θ/d</th>
-        <th class="pe-hd pe-col grk">Δ</th>
-        <th class="pe-hd pe-col">PE IV</th>
-        <th class="pe-hd pe-col">PE LTP</th>
-        <th class="pe-hd pe-col">◀ OI</th>
-        <th class="pe-hd pe-col">PE OI{% if note %} <span style="color:var(--gold);font-weight:400;">(Est.)</span>{% endif %}</th>
-        <!-- Signal -->
-        <th style="min-width:160px;text-align:left;padding-left:10px;">Signal</th>
+        <th class="ce-hd">CE OI</th>
+        <th class="ce-hd" style="min-width:45px;">OI ▶</th>
+        <th class="ce-hd">LTP</th>
+        <th class="ce-hd">IV</th>
+        <th class="ce-hd">Breakeven</th>
+        <th class="st-hd" style="min-width:85px;">Strike</th>
+        <th class="pe-hd">Breakeven</th>
+        <th class="pe-hd">IV</th>
+        <th class="pe-hd">LTP</th>
+        <th class="pe-hd" style="min-width:45px;">◀ OI</th>
+        <th class="pe-hd">PE OI</th>
       </tr>
     </thead>
     <tbody id="oc-body">
     {% for row in options %}
-    <tr class="oc-row {% if row.strikePrice == atm_strike %}atm-row{% endif %}{% if row.ce_itm %} ce-itm-row{% endif %}{% if row.pe_itm %} pe-itm-row{% endif %}"
-        data-strike="{{ row.strikePrice }}"
-        {% if row.strikePrice == atm_strike %}id="atm-row"{% endif %}>
-
-      <!-- CE side ──────────────────────────────────────────────── -->
-      <td class="ce-col ce-side" style="font-weight:{% if row.is_ce_wall %}800{% else %}500{% endif %};"
-          data-oi="{{ row.call_oi }}">
-        {% if row.is_ce_wall %}<span class="tag tag-wall">WALL</span><br>{% endif %}
-        {{ row.call_oi|floatformat:0 }}
-      </td>
-      <td class="ce-side" style="padding:7px 4px;">
-        <div class="oi-bar-wrap" style="justify-content:flex-end;">
-          <div class="oi-bar" style="width:{{ row.call_oi_pct|floatformat:0 }}%;max-width:54px;background:var(--green);opacity:.8;"></div>
+    <tr data-strike="{{ row.strikePrice }}"
+        {% if row.strikePrice == atm_strike %}id="atm-row"{% endif %}
+        style="{% if row.strikePrice == atm_strike %}outline:2px solid rgba(59,130,246,.3);outline-offset:-1px;{% elif row.is_ce_wall %}background:rgba(239,68,68,.04)!important;{% elif row.is_pe_wall %}background:rgba(34,197,94,.04)!important;{% endif %}">
+      <!-- CE OI number -->
+      <td class="bt-ce-col bt-ce-side" style="font-weight:600;font-size:10px;" data-oi="{{ row.call_oi }}">{{ row.call_oi|floatformat:0 }}</td>
+      <!-- CE OI bar -->
+      <td class="bt-ce-side" style="padding:4px 3px;">
+        <div class="bt-oi-bar-wrap" style="justify-content:flex-end;">
+          <div class="bt-oi-bar" style="width:{{ row.call_oi_pct|floatformat:0 }}%;max-width:42px;background:linear-gradient(90deg,rgba(34,197,94,.4),var(--green));"></div>
         </div>
       </td>
-      <td class="ce-col ce-side" style="font-weight:700;">
-        ₹{{ row.call_ltp|floatformat:2 }}
-        {% if row.ce_itm %}<br><span style="font-size:8px;color:var(--t3);">ITM</span>{% endif %}
+      <!-- CE LTP -->
+      <td class="bt-ce-col bt-ce-side" style="font-weight:700;" data-val="{{ row.call_ltp|floatformat:2 }}">{{ row.call_ltp|floatformat:2 }}</td>
+      <!-- CE IV -->
+      <td class="bt-ce-col bt-ce-side" style="font-size:10px;{% if row.call_iv_pct > 85 %}color:var(--red);font-weight:700;{% endif %}">{{ row.call_iv|floatformat:1 }}</td>
+      <!-- CE Breakeven -->
+      <td class="bt-be-col bt-ce-side">{{ row.ce_breakeven|floatformat:0 }}</td>
+      <!-- STRIKE -->
+      <td class="bt-st-col">
+        <div style="font-size:13px;font-weight:800;">{{ row.strikePrice|floatformat:0 }}</div>
+        {% if row.strikePrice == atm_strike %}<span class="bt-sig atm">ATM</span> {% endif %}{% if row.is_max_pain %}<span class="bt-sig pain">MP</span> {% endif %}{% if row.is_ce_wall %}<span class="bt-sig res">WALL</span>{% endif %}{% if row.is_pe_wall %}<span class="bt-sig sup">WALL</span>{% endif %}{% if row.safe_trade and row.strikePrice != atm_strike %}<span class="bt-sig safe">SAFE</span>{% endif %}
       </td>
-      <td class="ce-col ce-side">{{ row.call_iv|floatformat:1 }}%</td>
-      <td class="ce-col ce-side grk" style="color:var(--green);">{{ row.ce_delta|floatformat:3 }}</td>
-      <td class="ce-col ce-side grk" style="color:var(--gold);">{{ row.ce_theta|floatformat:2 }}</td>
-      <td class="ce-col ce-side grk" style="color:#ab47bc;">{{ row.vega|floatformat:2 }}</td>
-
-      <!-- Strike ───────────────────────────────────────────────── -->
-      <td class="st-col" style="text-align:center;position:relative;">
-        <span style="font-size:12px;">{{ row.strikePrice|floatformat:0 }}</span>
-        {% if row.strikePrice == atm_strike %}
-          <br><span class="tag tag-atm">ATM</span>
-        {% endif %}
-        {% if row.is_max_pain %}
-          <br><span class="tag tag-pain">⚡MAX PAIN</span>
-        {% endif %}
-        {% if row.trap_type == 'resistance_trap' %}
-          <br><span class="tag tag-res">📛 RES</span>
-        {% elif row.trap_type == 'support_trap' %}
-          <br><span class="tag tag-sup">🛡 SUP</span>
-        {% endif %}
-      </td>
-
-      <!-- PE side ──────────────────────────────────────────────── -->
-      <td class="pe-col pe-side grk" style="color:#ab47bc;">{{ row.gamma|floatformat:5 }}</td>
-      <td class="pe-col pe-side grk" style="color:var(--gold);">{{ row.pe_theta|floatformat:2 }}</td>
-      <td class="pe-col pe-side grk" style="color:var(--red);">{{ row.pe_delta|floatformat:3 }}</td>
-      <td class="pe-col pe-side">{{ row.put_iv|floatformat:1 }}%</td>
-      <td class="pe-col pe-side" style="font-weight:700;">
-        ₹{{ row.put_ltp|floatformat:2 }}
-        {% if row.pe_itm %}<br><span style="font-size:8px;color:var(--t3);">ITM</span>{% endif %}
-      </td>
-      <td class="pe-side" style="padding:7px 4px;">
-        <div class="oi-bar-wrap" style="justify-content:flex-start;">
-          <div class="oi-bar" style="width:{{ row.put_oi_pct|floatformat:0 }}%;max-width:54px;background:var(--red);opacity:.8;"></div>
+      <!-- PE Breakeven -->
+      <td class="bt-be-col bt-pe-side">{{ row.pe_breakeven|floatformat:0 }}</td>
+      <!-- PE IV -->
+      <td class="bt-pe-col bt-pe-side" style="font-size:10px;{% if row.put_iv_pct > 85 %}color:var(--red);font-weight:700;{% endif %}">{{ row.put_iv|floatformat:1 }}</td>
+      <!-- PE LTP -->
+      <td class="bt-pe-col bt-pe-side" style="font-weight:700;" data-val="{{ row.put_ltp|floatformat:2 }}">{{ row.put_ltp|floatformat:2 }}</td>
+      <!-- PE OI bar -->
+      <td class="bt-pe-side" style="padding:4px 3px;">
+        <div class="bt-oi-bar-wrap" style="justify-content:flex-start;">
+          <div class="bt-oi-bar" style="width:{{ row.put_oi_pct|floatformat:0 }}%;max-width:42px;background:linear-gradient(90deg,var(--red),rgba(239,68,68,.4));"></div>
         </div>
       </td>
-      <td class="pe-col pe-side" style="font-weight:{% if row.is_pe_wall %}800{% else %}500{% endif %};"
-          data-oi="{{ row.put_oi }}">
-        {% if row.is_pe_wall %}<span class="tag tag-wall">WALL</span><br>{% endif %}
-        {{ row.put_oi|floatformat:0 }}
-      </td>
-
-      <!-- Signal ───────────────────────────────────────────────── -->
-      <td style="font-size:10px;color:var(--t2);text-align:left;padding-left:10px;line-height:1.4;max-width:170px;white-space:normal;">
-        {{ row.suggestion }}
-        {% if row.strikePrice == atm_strike %}
-        <br><span style="color:var(--t3);">BE: ↑₹{{ row.ce_breakeven }} / ↓₹{{ row.pe_breakeven }}</span>
-        {% endif %}
-      </td>
+      <!-- PE OI number -->
+      <td class="bt-pe-col bt-pe-side" style="font-weight:600;font-size:10px;" data-oi="{{ row.put_oi }}">{{ row.put_oi|floatformat:0 }}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% else %}
-  <div style="padding:40px;text-align:center;color:var(--t3);">
-    <i class="bi bi-exclamation-circle" style="font-size:32px;display:block;margin-bottom:10px;"></i>
-    {{ error|default:"No option data available." }}
-    <div style="font-size:11px;margin-top:8px;">NSE live data is available during market hours (9:15–3:30 IST).</div>
-  </div>
-  {% endif %}
-  </div><!-- /oc-wrap -->
+  </div><!-- /bt-wrap -->
 
-  <!-- Straddle info bar -->
-  {% if summary.atm_straddle %}
-  <div class="straddle-bar">
-    <span style="color:var(--t3);">ATM Straddle:</span>
-    <b style="color:var(--blue);">₹{{ summary.atm_straddle|floatformat:2 }}</b>
-    <span style="color:var(--t3);">|</span>
-    <span>Break-even range: <b style="color:var(--green);">{{ summary.straddle_lower }}</b> – <b style="color:var(--red);">{{ summary.straddle_upper }}</b></span>
-    <span style="color:var(--t3);">|</span>
-    <span>Expect price to stay inside this range by expiry (straddle seller's zone).</span>
-    <span style="color:var(--t3);">|</span>
-    <span>Total CE OI: <b style="color:var(--green);">{{ summary.total_call_oi|floatformat:0 }}</b></span>
-    <span>Total PE OI: <b style="color:var(--red);">{{ summary.total_put_oi|floatformat:0 }}</b></span>
-  </div>
-  {% endif %}
-</div><!-- /page-card -->
+</div>
+</div><!-- /bt-chain-body -->
 
-<!-- ── Greeks reference ─────────────────────────────────────────────────────── -->
-<div id="greeks-legend" style="display:none;margin-top:12px;">
-<div class="page-card">
-  <div class="page-hd"><i class="bi bi-calculator"></i> Option Greeks Reference</div>
-  <div class="grid-4" style="gap:10px;">
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(38,166,154,.06);border:1px solid rgba(38,166,154,.15);">
-      <b style="color:var(--green);">Δ Delta (CE: 0→1 / PE: -1→0)</b><br>
-      P&L per ₹1 spot move. ATM ≈ 0.50<br>
-      <em style="color:var(--t3);">Buy when Delta &gt; 0.40 for sensitivity</em>
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(240,194,70,.06);border:1px solid rgba(240,194,70,.15);">
-      <b style="color:var(--gold);">Θ Theta (daily decay, negative)</b><br>
-      Premium lost per day. Near expiry = fast decay<br>
-      <em style="color:var(--t3);">Sell options with Theta &gt; -5 for income</em>
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(171,71,188,.06);border:1px solid rgba(171,71,188,.15);">
-      <b style="color:#ab47bc;">V Vega (per 1% IV change)</b><br>
-      Buy before events (IV spike), sell after (IV crush)<br>
-      <em style="color:var(--t3);">High Vega = sensitive to VIX moves</em>
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(33,150,243,.06);border:1px solid rgba(33,150,243,.15);">
-      <b style="color:var(--blue);">Γ Gamma (rate of Delta change)</b><br>
-      High Gamma near expiry = fast Delta shift<br>
-      <em style="color:var(--t3);">ATM on expiry day has highest Gamma</em>
-    </div>
-  </div>
+{% else %}
+<div style="padding:32px;text-align:center;color:var(--t3);border-radius:var(--bt-r);background:var(--bg-panel);border:1px solid var(--b);">
+  <i class="bi bi-exclamation-circle" style="font-size:28px;display:block;margin-bottom:8px;opacity:.5;"></i>
+  {{ error|default:"No option data available." }}
+  <div style="font-size:10px;margin-top:6px;color:var(--t3);">NSE live data available 9:15–3:30 IST.</div>
 </div>
-</div>
-
-<!-- ── Beginner guide ───────────────────────────────────────────────────────── -->
-<div class="page-card" style="margin-top:12px;">
-  <div class="page-hd"><i class="bi bi-book-fill"></i> How to Read This Chain <span style="font-size:10px;background:rgba(0,135,90,.1);color:var(--green);border-radius:4px;padding:1px 6px;margin-left:4px;">Guide</span></div>
-  <div class="grid-3" style="gap:10px;">
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(192,57,43,.06);border:1px solid rgba(192,57,43,.12);">
-      🔴 <b style="color:var(--red);">Call Wall = RESISTANCE</b><br>Strike with highest CE OI — price struggles to cross above. Sell CE or buy PE near this level.
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(0,135,90,.06);border:1px solid rgba(0,135,90,.12);">
-      🟢 <b style="color:var(--green);">Put Wall = SUPPORT</b><br>Strike with highest PE OI — price bounces up from here. Sell PE or buy CE near this level.
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(240,194,70,.06);border:1px solid rgba(240,194,70,.12);">
-      ⚡ <b style="color:var(--gold);">Max Pain</b><br>Strike where maximum option buyers lose money at expiry. Market tends to gravitate here by Thursday close.
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(33,150,243,.06);border:1px solid rgba(33,150,243,.12);">
-      🔵 <b style="color:var(--blue);">Straddle Break-even</b><br>ATM straddle cost = expected move by expiry. Price MUST move beyond this range for option buyers to profit.
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(171,71,188,.06);border:1px solid rgba(171,71,188,.12);">
-      🎯 <b style="color:#ab47bc;">PCR &gt; 1.2 = BULLISH</b><br>More puts sold = institutions hedging = expect market to hold. PCR &lt; 0.8 = Bearish pressure.
-    </div>
-    <div style="font-size:12px;color:var(--t2);padding:10px;border-radius:8px;background:rgba(0,188,212,.06);border:1px solid rgba(0,188,212,.12);">
-      📊 <b style="color:var(--cyan);">OI Bar = Strength</b><br>Longer bar = more open interest = stronger S/R level. Watch for the WALL tag — it marks peak OI.
-    </div>
-  </div>
-</div>
+{% endif %}
 
 {% endblock %}
 
 {% block extra_js %}
 <script>
-// ── Greeks toggle ────────────────────────────────────────────────────────────
-let greeksOn = false;
-function toggleGreeks() {
-  greeksOn = !greeksOn;
-  document.querySelectorAll('.grk').forEach(el => el.style.display = greeksOn ? '' : 'none');
-  document.getElementById('greeks-legend').style.display = greeksOn ? '' : 'none';
-  const btn = document.getElementById('greeks-btn');
-  btn.innerHTML = greeksOn ? '<i class="bi bi-calculator-fill"></i> Hide Greeks' : '<i class="bi bi-calculator"></i> Greeks';
-  btn.style.background   = greeksOn ? 'rgba(33,150,243,.15)' : '';
-  btn.style.color        = greeksOn ? 'var(--blue)' : '';
-  btn.style.borderColor  = greeksOn ? 'var(--blue)' : '';
+const _TRADE = {
+  strike: {{ primary_trade.strike|default:"0" }},
+  type: "{{ primary_trade.type|default:'' }}",
+  entryLo: {{ primary_trade.entry_lo|default:"0" }},
+  entryHi: {{ primary_trade.entry_hi|default:"0" }},
+  sl: {{ primary_trade.stop_loss|default:"0" }},
+  t1: {{ primary_trade.target1|default:"0" }},
+  t2: {{ primary_trade.target2|default:"0" }},
+  rr: {{ primary_trade.rr_ratio|default:"0" }},
+  quality: "{{ primary_trade.quality|default:'' }}",
+  conf: {{ primary_trade.confidence|default:"0" }},
+};
+const _LOT_SIZE = {{ lot_size|default:"65" }};
+
+// ── Lot Calculator ──────────────────────────────────────────────────────
+function updateLotCalc() {
+  const lots = parseInt(document.getElementById('lots-input')?.value || 1, 10) || 1;
+  const qty = lots * _LOT_SIZE;
+  const entry = _TRADE.entryHi || 0;
+  const capital = qty * entry;
+  const maxLoss = qty * Math.max(entry - _TRADE.sl, 0);
+  const t1Profit = qty * Math.max(_TRADE.t1 - entry, 0);
+  const t2Profit = qty * Math.max(_TRADE.t2 - entry, 0);
+  const fmt = n => '₹' + Math.round(n).toLocaleString('en-IN');
+  const capEl = document.getElementById('lc-capital'); if (!capEl) return;
+  capEl.textContent = fmt(capital);
+  document.getElementById('lc-loss').textContent = fmt(maxLoss);
+  document.getElementById('lc-t1').textContent = fmt(t1Profit);
+  document.getElementById('lc-t2').textContent = fmt(t2Profit);
+  const qd = document.getElementById('lot-qty-display');
+  if (qd) qd.textContent = `= ${qty.toLocaleString('en-IN')} units`;
+}
+updateLotCalc();
+
+// ── Copy Trade Params ───────────────────────────────────────────────────
+function copyTrade() {
+  if (!_TRADE.strike) return;
+  const text = [
+    `${_TRADE.strike} ${_TRADE.type}`,
+    `Entry: ₹${_TRADE.entryLo} – ₹${_TRADE.entryHi}`,
+    `SL: ₹${_TRADE.sl}`,
+    `T1: ₹${_TRADE.t1}  T2: ₹${_TRADE.t2}`,
+    `R:R 1:${_TRADE.rr}  Quality: ${_TRADE.quality}  Conf: ${_TRADE.conf}%`,
+  ].join('\n');
+  navigator.clipboard?.writeText(text).then(() => {
+    const btn = document.getElementById('copy-trade-btn');
+    if (btn) { btn.textContent = '✓ Copied!'; btn.classList.add('copied'); setTimeout(() => { btn.innerHTML = '<i class="bi bi-clipboard"></i> Copy'; btn.classList.remove('copied'); }, 2000); }
+  });
 }
 
-// ── Scroll to ATM ────────────────────────────────────────────────────────────
+// ── Scroll to ATM ────────────────────────────────────────────────────────
 function scrollToAtm() {
-  const atm  = document.getElementById('atm-row');
+  const atm = document.getElementById('atm-row');
   const wrap = document.getElementById('oc-wrap');
   if (!atm || !wrap) return;
-  wrap.scrollTo({ top: atm.offsetTop - wrap.clientHeight/2 + atm.offsetHeight/2, behavior: 'smooth' });
+  wrap.scrollTo({ top: atm.offsetTop - wrap.clientHeight / 2 + atm.offsetHeight / 2, behavior: 'smooth' });
 }
 
-// ── Jump to strike ────────────────────────────────────────────────────────────
+// ── Jump to strike ───────────────────────────────────────────────────────
 function jumpToStrike(val) {
   if (!val) return;
   const target = parseFloat(val);
   let closest = null, minD = Infinity;
-  document.querySelectorAll('.oc-row').forEach(r => {
+  document.querySelectorAll('#oc-body tr').forEach(r => {
     const d = Math.abs(parseFloat(r.dataset.strike) - target);
     if (d < minD) { minD = d; closest = r; }
   });
   if (!closest) return;
   const wrap = document.getElementById('oc-wrap');
-  wrap.scrollTo({ top: closest.offsetTop - wrap.clientHeight/2 + closest.offsetHeight/2, behavior: 'smooth' });
+  wrap.scrollTo({ top: closest.offsetTop - wrap.clientHeight / 2 + closest.offsetHeight / 2, behavior: 'smooth' });
   closest.style.transition = 'background .3s';
   closest.style.background = 'rgba(240,194,70,.15)';
   setTimeout(() => { closest.style.background = ''; }, 1400);
 }
 
-// ── OI intensity coloring ─────────────────────────────────────────────────────
-(function() {
-  function colorize(selector, hue) {
-    const cells = Array.from(document.querySelectorAll(selector));
-    const vals  = cells.map(c => parseInt(c.dataset.oi) || 0);
-    const maxV  = Math.max(...vals) || 1;
-    cells.forEach((c, i) => {
-      const pct = vals[i] / maxV;
-      if (pct >= 0.85) { c.style.fontWeight='800'; c.style.textShadow='0 0 8px hsla('+hue+',70%,55%,.4)'; }
-      else if (pct >= 0.50) { c.style.fontWeight='600'; }
-    });
+// ── Chain toggle ─────────────────────────────────────────────────────────
+function toggleChain() {
+  const body = document.getElementById('chain-body');
+  const toggle = document.getElementById('chain-toggle');
+  body.classList.toggle('open');
+  toggle.classList.toggle('open');
+}
+
+// ── Auto-scroll ATM on load ──────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => setTimeout(scrollToAtm, 300));
+
+// ── Live premium updates (2s poll) ───────────────────────────────────────
+;(async function() {
+  const index = "{{ index|default:'NIFTY' }}";
+  const rows = new Map();
+  document.querySelectorAll('#oc-body tr').forEach(r => {
+    const k = r.dataset.strike;
+    if (k) rows.set(parseFloat(k), r);
+  });
+
+  while (true) {
+    try {
+      const res = await fetch("/marketdata/api/realtime/?index=" + index);
+      const data = await res.json();
+      if (data.status === "live" && data.chain) {
+        const spotEl = document.getElementById('live-spot');
+        if (spotEl) { spotEl.textContent = data.spot.toLocaleString('en-IN'); spotEl.dataset.val = data.spot; }
+        const vixEl = document.getElementById('live-vix');
+        if (vixEl && data.vix) vixEl.textContent = data.vix.toFixed(2);
+        const pcrEl = document.getElementById('live-pcr');
+        if (pcrEl && data.pcr) pcrEl.textContent = data.pcr.toFixed(2);
+
+        for (const item of data.chain) {
+          const row = rows.get(item.k);
+          if (!row) continue;
+          const cells = row.querySelectorAll('td');
+          // New col order: CE OI(0) | CE bar(1) | CE LTP(2) | CE IV(3) | CE BE(4) | STRIKE(5) | PE BE(6) | PE IV(7) | PE LTP(8) | PE bar(9) | PE OI(10)
+          const ceCell = cells[2], peCell = cells[8];
+          const ceIvCell = cells[3], peIvCell = cells[7];
+          if (ceCell && item.ce !== undefined) { flashCell(ceCell, item.ce, parseFloat(ceCell.dataset.val)||0); ceCell.dataset.val = item.ce; ceCell.textContent = item.ce.toFixed(2); }
+          if (peCell && item.pe !== undefined) { flashCell(peCell, item.pe, parseFloat(peCell.dataset.val)||0); peCell.dataset.val = item.pe; peCell.textContent = item.pe.toFixed(2); }
+          if (ceIvCell && item.ce_iv) ceIvCell.textContent = item.ce_iv.toFixed(1);
+        }
+      }
+    } catch(e) {}
+    await new Promise(r => setTimeout(r, 2000));
   }
-  colorize('[data-oi].ce-side', 142);
-  colorize('[data-oi].pe-side', 4);
-})();
 
-// ── Auto-scroll ATM on load ───────────────────────────────────────────────────
-window.addEventListener('DOMContentLoaded', () => { setTimeout(scrollToAtm, 100); });
-
-// ── Countdown & refresh ───────────────────────────────────────────────────────
-(function() {
-  let s = 60;
-  const el = document.getElementById('refresh-timer');
-  const iv = setInterval(() => {
-    s--;
-    if (el) el.textContent = '↻ ' + s + 's';
-    if (s <= 0) { clearInterval(iv); location.reload(); }
-  }, 1000);
+  function flashCell(el, newVal, oldVal) {
+    if (!oldVal) return;
+    el.style.transition = 'background .3s';
+    el.style.background = newVal > oldVal ? 'rgba(0,180,90,.18)' : newVal < oldVal ? 'rgba(200,50,50,.18)' : '';
+    setTimeout(() => el.style.background = '', 800);
+  }
 })();
 </script>
 {% endblock %}

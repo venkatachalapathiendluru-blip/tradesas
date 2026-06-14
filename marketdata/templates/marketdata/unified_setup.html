@@ -1,0 +1,1915 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block title %}{{ index }} Signal — TradeAssist{% endblock %}
+
+{% block extra_head %}
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+{% endblock %}
+
+{% block extra_css %}
+:root {
+  --bg:#080c18; --card:#0f172a; --elevated:#1e293b; --border:rgba(255,255,255,.07);
+  --txt:#f1f5f9; --txt2:#94a3b8; --txt3:#64748b;
+  --blue:#3b82f6; --bluebg:rgba(59,130,246,.12);
+  --green:#22c55e; --greenbg:rgba(34,197,94,.10); --greentxt:#4ade80;
+  --red:#ef4444; --redbg:rgba(239,68,68,.10); --redtxt:#f87171;
+  --amber:#f59e0b; --amberbg:rgba(245,158,11,.08); --ambertxt:#fbbf24;
+  --r:12px; --mono:'JetBrains Mono',monospace;
+}
+[data-theme="light"] {
+  --bg:#f0f4f8; --card:#ffffff; --elevated:#f1f5f9; --border:rgba(0,0,0,.08);
+  --txt:#0f172a; --txt2:#475569; --txt3:#64748b;
+  --bluebg:rgba(59,130,246,.08);
+  --greenbg:rgba(34,197,94,.08); --greentxt:#16a34a;
+  --redbg:rgba(239,68,68,.08);   --redtxt:#dc2626;
+  --amberbg:rgba(245,158,11,.08); --ambertxt:#92400e;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg)}
+.pg{max-width:100%;margin:0;padding:12px 20px 80px}
+
+/* ── Warning banners ── */
+.warn-banner{display:flex;align-items:flex-start;gap:10px;padding:10px 14px;border-radius:10px;
+  font-size:11px;font-weight:700;margin-bottom:8px;line-height:1.5;position:relative}
+.warn-banner.amber{background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.3);color:var(--ambertxt)}
+.warn-banner.red{background:rgba(239,68,68,.09);border:1px solid rgba(239,68,68,.25);color:var(--redtxt)}
+.reversal-banner.red{background:rgba(239,68,68,.15);border:2px solid rgba(239,68,68,.6)!important}
+.reversal-banner.amber{background:rgba(245,158,11,.15);border:2px solid rgba(245,158,11,.5)!important}
+.rg-panel{border-radius:10px;padding:10px 14px;margin-bottom:8px;display:flex;gap:10px;align-items:flex-start}
+.rg-panel.green{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2)}
+.rg-panel.yellow{background:rgba(245,158,11,.10);border:1px solid rgba(245,158,11,.35)}
+.rg-panel.red{background:rgba(239,68,68,.12);border:2px solid rgba(239,68,68,.5)}
+.rg-icon{font-size:18px;line-height:1;margin-top:1px}
+.rg-title{font-size:11px;font-weight:800;letter-spacing:.03em;margin-bottom:2px}
+.rg-title.green{color:#22c55e}.rg-title.yellow{color:#f59e0b}.rg-title.red{color:#ef4444}
+.rg-msg{font-size:10px;color:var(--txt2);line-height:1.4}
+.rg-levels{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap}
+.rg-lvl{font-size:9px;font-weight:700;font-family:'JetBrains Mono',monospace;background:rgba(255,255,255,.05);padding:2px 6px;border-radius:4px;color:var(--txt2)}
+.rg-block{display:inline-block;font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;margin-left:4px}
+.rg-block.ce{background:rgba(239,68,68,.2);color:#ef4444;border:1px solid rgba(239,68,68,.4)}
+.rg-block.pe{background:rgba(245,158,11,.2);color:#f59e0b;border:1px solid rgba(245,158,11,.4)}
+.frvp-panel{background:var(--s1);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.frvp-levels{display:flex;gap:4px;margin-bottom:4px}
+.frvp-lvl{flex:1;text-align:center;background:rgba(255,255,255,.03);border-radius:6px;padding:5px 2px}
+.frvp-poc-col{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2)}
+.frvp-lbl{font-size:9px;color:var(--txt3);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.frvp-val{font-size:13px;font-weight:800;font-family:'JetBrains Mono',monospace;margin:1px 0}
+.frvp-vah{color:#f59e0b}
+.frvp-poc{color:var(--blue)}
+.frvp-val-lvl{color:#22c55e}
+.frvp-dist{font-size:9px;font-weight:600}
+.frvp-dist.green{color:#22c55e}
+.frvp-dist.red{color:#ef4444}
+.frvp-zone-badge{font-size:9px;font-weight:800;padding:2px 7px;border-radius:20px;letter-spacing:.03em}
+.frvp-above{background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid rgba(245,158,11,.3)}
+.frvp-inside{background:rgba(59,130,246,.12);color:var(--blue);border:1px solid rgba(59,130,246,.25)}
+.frvp-below{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.25)}
+.frvp-prox{font-size:10px;font-weight:600;padding:4px 8px;border-radius:5px;margin-top:4px}
+.frvp-prox-warn{background:rgba(245,158,11,.1);color:#f59e0b;border:1px solid rgba(245,158,11,.25)}
+.frvp-prox-info{background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.25)}
+.frvp-prox-neut{background:rgba(255,255,255,.05);color:var(--txt2);border:1px solid rgba(255,255,255,.1)}
+@keyframes pulse-border{0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.3)}50%{box-shadow:0 0 0 5px rgba(239,68,68,0)}}
+.warn-banner .wb-icon{font-size:16px;flex-shrink:0;margin-top:1px}
+.warn-banner .wb-body{flex:1;min-width:0}
+.warn-banner .wb-title{font-size:12px;font-weight:900;margin-bottom:2px}
+.warn-banner .wb-sub{font-size:10px;font-weight:500;opacity:.85;line-height:1.4}
+.warn-banner .wb-close{background:none;border:none;cursor:pointer;color:inherit;opacity:.5;
+  font-size:14px;font-weight:900;padding:0 2px;flex-shrink:0;line-height:1;margin-top:1px}
+.warn-banner .wb-close:hover{opacity:1}
+.connect-btn{display:inline-flex;align-items:center;gap:5px;margin-top:6px;padding:6px 14px;
+  border-radius:7px;background:var(--amber);color:#000;font-size:10px;font-weight:900;
+  text-decoration:none;white-space:nowrap}
+
+/* ── Error/fallback info box ── */
+.data-warn{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;
+  background:rgba(99,102,241,.08);border:1px solid rgba(99,102,241,.2);
+  font-size:10px;color:#818cf8;font-weight:600;margin-bottom:8px;flex-wrap:wrap}
+
+/* ── Admin bar ── */
+.admin-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--card);
+  border-radius:10px;border:1px solid var(--border);margin-bottom:8px;font-size:10px;flex-wrap:wrap}
+.fetch-btn{padding:5px 14px;border-radius:7px;background:var(--bluebg);color:var(--blue);
+  border:1px solid rgba(59,130,246,.25);font-size:10px;font-weight:800;cursor:pointer;white-space:nowrap}
+.fetch-btn:hover{background:var(--blue);color:#fff}
+.fetch-btn:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:480px){.admin-bar{font-size:9px}}
+
+/* ── Signal timer bar ── */
+.sig-timer-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:10px 14px;background:var(--card);border:1px solid var(--border);
+  border-radius:10px;margin-bottom:8px;flex-wrap:wrap}
+.sig-timer-left{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
+.sig-timer-icon{font-size:18px;flex-shrink:0}
+.sig-timer-info{flex-shrink:0}
+.sig-timer-lbl{font-size:8px;color:var(--txt3);font-weight:700;text-transform:uppercase;
+  letter-spacing:.5px;margin-bottom:1px}
+.sig-timer-count{font-size:22px;font-weight:900;font-family:var(--mono);color:var(--blue);line-height:1}
+.sig-timer-count.urgent{color:var(--amber);animation:pulse 1s infinite}
+.sig-timer-count.firing{color:var(--green)}
+.sig-timer-count.closed{color:var(--txt2);letter-spacing:2px}
+.sig-timer-detail{flex:1;min-width:0}
+.sig-timer-sub{font-size:9px;color:var(--txt2);font-weight:600;margin-bottom:5px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.sig-prog-wrap{height:4px;background:var(--elevated);border-radius:2px;overflow:hidden}
+.sig-prog-bar{height:100%;background:var(--blue);border-radius:2px;transition:width 1s linear}
+.sig-prog-bar.urgent{background:var(--amber)}
+.sig-timer-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.sig-gen-status{font-size:10px;color:var(--txt2)}
+@media(max-width:500px){
+  .sig-timer-count{font-size:18px}
+  .sig-timer-sub{font-size:8px}
+  .sig-timer-right{width:100%;justify-content:flex-end}
+  .sig-timer-detail{display:none}
+}
+
+/* ── Top bar ── */
+.topbar{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;margin-bottom:10px}
+.idx-tabs{display:flex;gap:4px;flex-shrink:0}
+.idx-tab{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:.3px;
+  background:var(--elevated);color:var(--txt2);cursor:pointer;text-decoration:none;border:none;transition:.15s;white-space:nowrap}
+.idx-tab:hover{background:var(--bluebg);color:var(--blue)}
+.idx-tab.active{background:var(--blue);color:#fff}
+.spot-pill{display:flex;align-items:center;gap:6px;margin-left:auto;font-family:var(--mono);flex-shrink:0}
+.spot-val{font-size:17px;font-weight:900;color:var(--txt)}
+.spot-chg{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}
+.spot-chg.up{background:var(--greenbg);color:var(--greentxt)}
+.spot-chg.dn{background:var(--redbg);color:var(--redtxt)}
+.status-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.4}}
+@media(max-width:400px){
+  .idx-tab{padding:5px 9px;font-size:10px}
+  .spot-val{font-size:15px}
+}
+
+/* ── Status row ── */
+.status-row{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:20px;
+  font-size:10px;font-weight:700;letter-spacing:.3px}
+.pill.green{background:var(--greenbg);color:var(--greentxt);border:1px solid rgba(34,197,94,.2)}
+.pill.red{background:var(--redbg);color:var(--redtxt);border:1px solid rgba(239,68,68,.2)}
+.pill.amber{background:var(--amberbg);color:var(--ambertxt);border:1px solid rgba(245,158,11,.2)}
+.pill.blue{background:var(--bluebg);color:var(--blue);border:1px solid rgba(59,130,246,.2)}
+.pill.grey{background:var(--elevated);color:var(--txt2);border:1px solid var(--border)}
+
+/* ── Market bar ── */
+.mkt-bar{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:500px){.mkt-bar{grid-template-columns:repeat(2,1fr)}}
+.mkt-item{background:var(--card);border:1px solid var(--border);border-radius:10px;
+  padding:9px 11px;border-left:3px solid transparent}
+.mkt-item.blue{border-left-color:var(--blue)}
+.mkt-item.green{border-left-color:var(--green)}
+.mkt-item.red{border-left-color:var(--red)}
+.mkt-item.amber{border-left-color:var(--amber)}
+.mkt-lbl{font-size:9px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px}
+.mkt-val{font-size:15px;font-weight:900;color:var(--txt);font-family:var(--mono)}
+.mkt-sub{font-size:9px;color:var(--txt2);margin-top:2px}
+
+/* ── Signals 2-column grid ── */
+.signals-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;align-items:start}
+@media(max-width:640px){.signals-grid{grid-template-columns:1fr;gap:10px}}
+
+/* ── Greeks panel ── */
+.greeks-panel{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px;
+  padding:10px;background:var(--elevated);border-radius:9px;border:1px solid var(--border)}
+.greek-cell{text-align:center}
+.greek-lbl{font-size:7px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px}
+.greek-val{font-size:13px;font-weight:900;font-family:var(--mono)}
+.greek-sub{font-size:8px;color:var(--txt2);margin-top:1px}
+@media(max-width:380px){.greeks-panel{grid-template-columns:repeat(2,1fr)}}
+
+/* ── IV Rank slider ── */
+.iv-rank-bar{margin:10px 0 0;padding:10px 12px;background:var(--elevated);border-radius:9px;border:1px solid var(--border)}
+.iv-rank-track{position:relative;height:6px;background:linear-gradient(90deg,var(--green) 0%,var(--amber) 50%,var(--red) 100%);
+  border-radius:3px;margin:6px 0 4px}
+.iv-rank-thumb{position:absolute;top:50%;transform:translate(-50%,-50%);
+  width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--blue);box-shadow:0 0 4px rgba(0,0,0,.4)}
+.iv-rank-labels{display:flex;justify-content:space-between;font-size:8px;color:var(--txt3);font-weight:600}
+
+/* ── Entry revalidation ── */
+.revalidate-row{display:flex;align-items:center;gap:8px;margin-top:8px;flex-wrap:wrap}
+.reval-result{font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;display:none}
+.reval-result.VALID{background:var(--greenbg);color:var(--greentxt)}
+.reval-result.EARLY{background:var(--bluebg);color:var(--blue)}
+.reval-result.CHASE,.reval-result.EXPIRED,.reval-result.DANGER{background:var(--redbg);color:var(--redtxt)}
+.reval-result.LIVE{background:var(--elevated);color:var(--txt2)}
+
+/* ── Similar signals panel ── */
+/* ── Candle Patterns card ── */
+.cp-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:12px 14px;margin-bottom:12px}
+.cp-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.cp-title{font-size:11px;font-weight:800;color:var(--txt);letter-spacing:.3px}
+.cp-consensus{font-size:11px;font-weight:900;padding:3px 10px;border-radius:20px}
+.cp-consensus.cp-ce{background:rgba(34,197,94,.15);color:var(--green)}
+.cp-consensus.cp-pe{background:rgba(239,68,68,.15);color:var(--red)}
+.cp-consensus.cp-neutral{background:var(--elevated);color:var(--txt2)}
+.cp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cp-item{background:var(--elevated);border-radius:8px;padding:10px 10px 8px;border:1px solid var(--border);
+  display:flex;flex-direction:column;gap:4px}
+.cp-tf{font-size:8px;font-weight:800;color:var(--txt3);letter-spacing:.6px;text-transform:uppercase}
+.cp-pattern-name{font-size:12px;font-weight:800;color:var(--txt);line-height:1.2}
+.cp-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:20px;
+  font-size:10px;font-weight:800;width:fit-content;margin-top:2px}
+.cp-badge.cp-ce{background:rgba(34,197,94,.15);color:var(--green)}
+.cp-badge.cp-pe{background:rgba(239,68,68,.15);color:var(--red)}
+.cp-badge.cp-neutral{background:var(--elevated2,var(--s1));color:var(--txt2);border:1px solid var(--border)}
+.cp-icon{font-size:9px}
+.cp-conf{font-size:8px;opacity:.7;margin-left:2px}
+.cp-desc{font-size:9px;color:var(--txt3);line-height:1.4;margin-top:2px}
+@media(max-width:500px){.cp-grid{grid-template-columns:1fr 1fr}}
+
+.similar-panel{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:12px 14px;margin-bottom:12px}
+.similar-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+.sim-cell{text-align:center;background:var(--elevated);padding:7px 4px;border-radius:7px;border:1px solid var(--border)}
+.sim-lbl{font-size:7px;color:var(--txt3);font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin-bottom:3px}
+.sim-val{font-size:14px;font-weight:900;font-family:var(--mono)}
+@media(max-width:480px){.similar-grid{grid-template-columns:repeat(3,1fr)}}
+
+/* ── Main signal card ── */
+.sig-card{border-radius:var(--r);padding:16px;position:relative;overflow:hidden;
+  border:1px solid var(--border)}
+.sig-card.BULLISH{background:linear-gradient(135deg,rgba(34,197,94,.08) 0%,var(--card) 60%);border-color:rgba(34,197,94,.2)}
+.sig-card.BEARISH{background:linear-gradient(135deg,rgba(239,68,68,.08) 0%,var(--card) 60%);border-color:rgba(239,68,68,.2)}
+.sig-card.NEUTRAL,.sig-card.SIDEWAYS{background:var(--card)}
+.sig-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.sig-dir{display:flex;align-items:center;gap:10px}
+.sig-badge{font-size:20px;font-weight:900;letter-spacing:-.5px}
+.sig-badge.ce{color:var(--greentxt)}
+.sig-badge.pe{color:var(--redtxt)}
+.sig-badge.wait{color:var(--ambertxt)}
+.sig-strike{font-size:13px;font-weight:700;color:var(--txt2);font-family:var(--mono)}
+.sig-meta{text-align:right}
+.sig-conf{font-size:26px;font-weight:900;font-family:var(--mono)}
+.sig-conf.high{color:var(--greentxt)}
+.sig-conf.med{color:var(--ambertxt)}
+.sig-conf.low{color:var(--redtxt)}
+.sig-grade{font-size:10px;color:var(--txt2);font-weight:700;margin-top:2px}
+
+/* ── Levels grid (3-col in card) ── */
+.lvl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:12px}
+.lvl-box{border-radius:9px;padding:9px 7px;text-align:center;border:1px solid var(--border)}
+.lvl-box.entry{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.2)}
+.lvl-box.sl{background:rgba(239,68,68,.06);border-color:rgba(239,68,68,.15)}
+.lvl-box.t1{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.15)}
+.lvl-lbl{font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin-bottom:4px}
+.lvl-val{font-size:12px;font-weight:900;font-family:var(--mono);color:var(--txt);word-break:break-all}
+.lvl-sub{font-size:8px;color:var(--txt2);margin-top:2px}
+@media(max-width:380px){
+  .lvl-val{font-size:11px}
+  .lvl-box{padding:8px 5px}
+}
+
+/* ── Card footer strip ── */
+.card-footer{display:flex;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--border)}
+.footer-cell{flex:1;text-align:center;padding:5px 4px;background:var(--elevated);border-radius:6px}
+.footer-lbl{font-size:7px;color:var(--txt3);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:2px}
+.footer-val{font-size:11px;font-weight:900;font-family:var(--mono)}
+
+/* ── Action row ── */
+.action-row{display:flex;align-items:center;gap:6px}
+.exit-pill{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 6px;
+  border-radius:9px;background:var(--amberbg);border:1px solid rgba(245,158,11,.2);font-size:10px;
+  font-weight:700;color:var(--ambertxt)}
+.why-btn{display:inline-flex;align-items:center;gap:4px;padding:8px 12px;border-radius:9px;
+  background:var(--elevated);border:1px solid var(--border);color:var(--txt2);font-size:10px;
+  font-weight:700;cursor:pointer;transition:.15s;white-space:nowrap}
+.why-btn:hover{background:var(--bluebg);color:var(--blue);border-color:rgba(59,130,246,.3)}
+
+/* ── Wait card ── */
+.wait-card{background:var(--card);border:1px solid var(--border);border-radius:var(--r);
+  padding:24px 16px;text-align:center}
+.wait-title{font-size:18px;font-weight:900;color:var(--ambertxt);margin-bottom:8px}
+.wait-sub{font-size:11px;color:var(--txt2);margin-bottom:12px}
+
+/* ── Scalp card ── */
+.scalp-card{border-radius:var(--r);padding:16px;
+  border:1px solid rgba(168,85,247,.25);background:linear-gradient(135deg,rgba(168,85,247,.06) 0%,var(--card) 70%)}
+.scalp-hdr{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:12px}
+.scalp-badge{display:inline-flex;align-items:center;gap:6px;font-size:9px;font-weight:800;
+  letter-spacing:.5px;text-transform:uppercase;padding:3px 10px;border-radius:6px;
+  background:rgba(168,85,247,.12);color:#a855f7;border:1px solid rgba(168,85,247,.3)}
+.scalp-score{font-size:22px;font-weight:900;font-family:var(--mono);color:#a855f7}
+.scalp-box{border-radius:8px;padding:9px 6px;text-align:center;border:1px solid var(--border)}
+.scalp-box.entry{background:rgba(59,130,246,.07);border-color:rgba(59,130,246,.2)}
+.scalp-box.sl{background:rgba(239,68,68,.06);border-color:rgba(239,68,68,.15)}
+.scalp-box.t1{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.15)}
+.scalp-box.t2{background:rgba(168,85,247,.06);border-color:rgba(168,85,247,.2)}
+.scalp-lbl{font-size:7px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px}
+.scalp-val{font-size:13px;font-weight:900;font-family:var(--mono);color:var(--txt)}
+.scalp-sub{font-size:8px;color:var(--txt2);margin-top:2px}
+.scalp-wait{display:flex;flex-direction:column;justify-content:center;align-items:center;
+  text-align:center;min-height:230px;gap:6px}
+[data-theme="light"] .scalp-card{background:linear-gradient(135deg,rgba(168,85,247,.05) 0%,#fff 70%)}
+
+/* ── Today's signals list ── */
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.sec-title{font-size:10px;font-weight:800;color:var(--txt2);letter-spacing:.5px;text-transform:uppercase}
+.sec-link{font-size:10px;color:var(--blue);text-decoration:none;font-weight:700}
+.sig-list{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.sig-row{display:flex;align-items:center;gap:10px;padding:9px 12px;background:var(--card);
+  border-radius:9px;border:1px solid var(--border);font-size:11px}
+.sig-row.win{border-left:3px solid var(--green)}
+.sig-row.loss{border-left:3px solid var(--red)}
+.sig-row.active{border-left:3px solid var(--blue)}
+.sig-row.expired{border-left:3px solid var(--txt3)}
+.sr-time{color:var(--txt3);font-family:var(--mono);font-size:10px;min-width:40px}
+.sr-dir{font-weight:900;min-width:26px}
+.sr-dir.ce{color:var(--greentxt)}
+.sr-dir.pe{color:var(--redtxt)}
+.sr-strike{font-family:var(--mono);font-weight:700;color:var(--txt);min-width:54px}
+.sr-entry{color:var(--txt2);flex:1;font-size:10px}
+.sr-pnl{font-family:var(--mono);font-weight:800;font-size:10px;min-width:48px;text-align:right}
+.sr-pnl.win{color:var(--greentxt)}
+.sr-pnl.loss{color:var(--redtxt)}
+.sr-pnl.active{color:var(--blue)}
+
+/* ── Modal ── */
+.modal-bg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:200;
+  align-items:flex-end;justify-content:center;padding:0}
+@media(min-width:600px){.modal-bg{align-items:center;padding:24px}}
+.modal-bg.open{display:flex}
+.modal{background:var(--card);border-radius:var(--r) var(--r) 0 0;width:100%;max-width:600px;
+  max-height:90vh;overflow-y:auto;padding:20px;border:1px solid var(--border)}
+@media(min-width:600px){.modal{border-radius:var(--r)}}
+.modal-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.modal-title{font-size:14px;font-weight:900;color:var(--txt)}
+.modal-close{background:var(--elevated);border:1px solid var(--border);border-radius:8px;
+  padding:5px 12px;font-size:11px;color:var(--txt2);cursor:pointer;font-weight:700}
+.modal-close:hover{color:var(--txt)}
+.sig-detail-row{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;
+  background:var(--elevated);margin-bottom:5px;font-size:11px}
+.sd-icon{font-size:12px;width:16px;text-align:center;flex-shrink:0}
+.sd-name{flex:1;font-weight:700;color:var(--txt)}
+.sd-val{font-family:var(--mono);font-size:10px;color:var(--txt2)}
+.sd-score{font-family:var(--mono);font-weight:800;min-width:36px;text-align:right;font-size:11px}
+.sd-score.bull{color:var(--greentxt)}
+.sd-score.bear{color:var(--redtxt)}
+.sd-score.neut{color:var(--txt3)}
+.modal-reason{font-size:10px;color:var(--txt3);margin-top:4px;font-style:italic;
+  padding:0 12px 0 38px;line-height:1.5}
+.conf-bar-wrap{margin-bottom:16px}
+.conf-bar-bg{height:8px;background:var(--elevated);border-radius:4px;overflow:hidden;margin-top:6px}
+.conf-bar-fill{height:100%;border-radius:4px;transition:width .5s}
+.conf-bar-fill.green{background:var(--green)}
+.conf-bar-fill.amber{background:var(--amber)}
+.conf-bar-fill.red{background:var(--red)}
+.modal-sec-lbl{font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;
+  color:var(--txt3);margin:14px 0 6px}
+
+/* ══ PREMIUM UI ENHANCEMENTS ══ */
+@keyframes pgLoad{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@keyframes spotPulse{0%,100%{text-shadow:none}50%{text-shadow:0 0 14px rgba(59,130,246,.5)}}
+@keyframes shimmerBg{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+@keyframes borderGlow{0%,100%{box-shadow:0 0 0 1px rgba(34,197,94,.25)}50%{box-shadow:0 0 12px rgba(34,197,94,.35),0 0 0 1px rgba(34,197,94,.4)}}
+@keyframes borderGlowRed{0%,100%{box-shadow:0 0 0 1px rgba(239,68,68,.25)}50%{box-shadow:0 0 12px rgba(239,68,68,.35),0 0 0 1px rgba(239,68,68,.4)}}
+
+/* Page header bar */
+.pg-hero{
+  background:linear-gradient(135deg,rgba(59,130,246,.08) 0%,rgba(139,92,246,.05) 50%,rgba(6,182,212,.04) 100%);
+  border:1px solid rgba(59,130,246,.15);border-radius:14px;padding:14px 18px;
+  margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;
+  backdrop-filter:blur(12px);position:relative;overflow:hidden;
+  animation:pgLoad .5s ease both;
+}
+.pg-hero::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(90deg,transparent,rgba(59,130,246,.04),transparent);
+  background-size:200% 100%;animation:shimmerBg 8s ease infinite;
+}
+.pg-hero-left{display:flex;align-items:center;gap:14px;position:relative}
+.pg-hero-icon{
+  width:44px;height:44px;border-radius:12px;flex-shrink:0;
+  background:linear-gradient(135deg,rgba(59,130,246,.2),rgba(139,92,246,.15));
+  border:1px solid rgba(59,130,246,.3);display:flex;align-items:center;justify-content:center;
+  font-size:20px;
+}
+.pg-hero-title{font-size:18px;font-weight:900;letter-spacing:-.5px;color:var(--txt)}
+.pg-hero-sub{font-size:11px;color:var(--txt2);margin-top:2px}
+.pg-hero-right{display:flex;align-items:center;gap:8px;position:relative;flex-shrink:0}
+
+/* Enhanced KPI cards */
+.mkt-item{
+  background:var(--card);border:1px solid var(--border);border-radius:12px;
+  padding:12px 14px;border-left:3px solid transparent;
+  transition:transform .18s,box-shadow .18s;
+  animation:pgLoad .55s ease both;
+}
+.mkt-item:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.mkt-item.blue{border-left-color:var(--blue);background:linear-gradient(135deg,rgba(59,130,246,.06),var(--card))}
+.mkt-item.green{border-left-color:var(--green);background:linear-gradient(135deg,rgba(34,197,94,.06),var(--card))}
+.mkt-item.red{border-left-color:var(--red);background:linear-gradient(135deg,rgba(239,68,68,.06),var(--card))}
+.mkt-item.amber{border-left-color:var(--amber);background:linear-gradient(135deg,rgba(245,158,11,.06),var(--card))}
+.mkt-lbl{font-size:9px;color:var(--txt3);font-weight:700;letter-spacing:.7px;text-transform:uppercase;margin-bottom:5px}
+.mkt-val{font-size:18px;font-weight:900;color:var(--txt);font-family:var(--mono);letter-spacing:-.5px}
+.mkt-sub{font-size:10px;color:var(--txt2);margin-top:3px;font-weight:500}
+
+/* Enhanced signal card */
+.sig-card{
+  border-radius:14px;padding:18px;position:relative;overflow:hidden;
+  border:1px solid var(--border);transition:box-shadow .2s;
+  animation:pgLoad .6s ease both;
+}
+.sig-card.BULLISH{
+  background:linear-gradient(135deg,rgba(34,197,94,.1) 0%,rgba(34,197,94,.04) 40%,var(--card) 70%);
+  border-color:rgba(34,197,94,.3);animation:borderGlow 3s ease-in-out infinite;
+}
+.sig-card.BEARISH{
+  background:linear-gradient(135deg,rgba(239,68,68,.1) 0%,rgba(239,68,68,.04) 40%,var(--card) 70%);
+  border-color:rgba(239,68,68,.3);animation:borderGlowRed 3s ease-in-out infinite;
+}
+.sig-badge{font-size:22px;font-weight:900;letter-spacing:-1px}
+
+/* Premium wait card */
+.wait-card{
+  background:linear-gradient(135deg,rgba(245,158,11,.06) 0%,var(--card) 60%);
+  border:1px solid rgba(245,158,11,.2);border-radius:14px;
+  padding:32px 20px;text-align:center;animation:pgLoad .6s ease both;
+  position:relative;overflow:hidden;
+}
+.wait-card::before{
+  content:'';position:absolute;inset:0;
+  background:radial-gradient(ellipse 60% 40% at 50% 0%,rgba(245,158,11,.06),transparent);
+  pointer-events:none;
+}
+.wait-title{
+  font-size:22px;font-weight:900;margin-bottom:8px;
+  background:linear-gradient(135deg,var(--amber),#fbbf24);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.wait-sub{font-size:12px;color:var(--txt2);margin-bottom:16px;line-height:1.6}
+
+/* Enhanced scalp card */
+.scalp-card{
+  border-radius:14px;padding:18px;position:relative;overflow:hidden;
+  border:1px solid rgba(168,85,247,.3);
+  background:linear-gradient(135deg,rgba(168,85,247,.08) 0%,rgba(59,130,246,.04) 50%,var(--card) 80%);
+  animation:pgLoad .65s ease both;
+}
+
+/* Enhanced sig-timer-bar */
+.sig-timer-bar{
+  background:linear-gradient(90deg,rgba(59,130,246,.06),var(--card));
+  border:1px solid rgba(59,130,246,.18);border-radius:12px;
+  padding:11px 14px;margin-bottom:8px;
+}
+
+/* Status pills upgrade */
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  padding:5px 12px;border-radius:20px;
+  font-size:10px;font-weight:700;letter-spacing:.3px;
+  box-shadow:0 2px 6px rgba(0,0,0,.15);
+}
+
+/* Signal history row hover */
+.sig-row{transition:background .15s}
+.sig-row:hover{background:rgba(59,130,246,.04)!important}
+
+/* Admin bar upgrade */
+.admin-bar{
+  background:linear-gradient(90deg,rgba(99,102,241,.07),var(--card));
+  border:1px solid rgba(99,102,241,.18);border-radius:12px;
+}
+
+/* Candle patterns card animation */
+.cp-card{animation:pgLoad .7s ease both}
+.cp-item{transition:transform .15s,border-color .15s}
+.cp-item:hover{transform:translateY(-2px);border-color:rgba(59,130,246,.3)}
+
+/* Enhanced section headers */
+.sec-hdr{
+  padding:10px 0 8px;margin-top:8px;
+  border-bottom:1px solid rgba(59,130,246,.1);
+}
+.sec-title{
+  font-size:10px;font-weight:800;color:var(--txt);letter-spacing:.6px;
+  text-transform:uppercase;
+  background:linear-gradient(90deg,var(--blue),rgba(139,92,246,.8));
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+}
+.sec-link{
+  font-size:10px;color:var(--blue);text-decoration:none;font-weight:700;
+  padding:3px 9px;border-radius:6px;border:1px solid rgba(59,130,246,.2);
+  transition:background .15s;
+}
+.sec-link:hover{background:rgba(59,130,246,.08)}
+
+/* Enhanced signal rows */
+.sig-row{
+  display:flex;align-items:center;gap:10px;padding:10px 14px;
+  background:var(--card);border-radius:10px;border:1px solid var(--border);
+  font-size:11px;transition:background .15s,transform .15s;
+}
+.sig-row:hover{background:rgba(59,130,246,.04);transform:translateX(2px)}
+.sig-row.win{border-left:3px solid var(--green);background:rgba(34,197,94,.03)}
+.sig-row.loss{border-left:3px solid var(--red);background:rgba(239,68,68,.03)}
+.sig-row.active{border-left:3px solid var(--blue);background:rgba(59,130,246,.04)}
+
+/* Enhanced topbar */
+.topbar{margin:10px 0 8px}
+.idx-tab{
+  border-radius:8px;transition:background .15s,color .15s;
+  font-weight:700;
+}
+.idx-tab.active{
+  background:linear-gradient(135deg,rgba(59,130,246,.2),rgba(59,130,246,.1));
+  border:1px solid rgba(59,130,246,.35)!important;
+}
+/* Safety score rings */
+.safety-score-ring{position:relative;width:120px;height:120px;margin:0 auto 12px;}
+.safety-score-ring svg{transform:rotate(-90deg);}
+.ring-track{fill:none;stroke:rgba(255,255,255,.07);stroke-width:10;}
+.ring-fill{fill:none;stroke-width:10;stroke-linecap:round;stroke-dasharray:380;transition:stroke-dashoffset 1.5s ease;}
+.ring-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.ring-num{font-size:28px;font-weight:900;font-family:var(--mono);}
+.ring-sub{font-size:9px;font-weight:700;letter-spacing:1.5px;color:var(--txt2);text-transform:uppercase;}
+.svc{border-radius:12px;padding:14px;border:1px solid var(--border);text-align:center;background:var(--card);}
+.sv-verdict{border-radius:8px;padding:8px 12px;border:1.5px solid;text-align:center;margin-bottom:8px;}
+.sv-verdict.SAFE,.sv-verdict.SAFE_CALL,.sv-verdict.SAFE_PUT{border-color:var(--green);background:var(--green-d);}
+.sv-verdict.CAUTION,.sv-verdict.NEUTRAL,.sv-verdict.UNSAFE_RANGEBOUND,.sv-verdict.UNSAFE_LOW_VOL,.sv-verdict.UNSAFE_IV_CRUSH,.sv-verdict.UNSAFE_EXPIRY,.sv-verdict.UNSAFE_VIX,.sv-verdict.UNSAFE_TREND,.sv-verdict.UNSAFE_OI{border-color:var(--gold);background:var(--gold-d);}
+.sv-verdict.AVOID{border-color:var(--red);background:var(--red-d);}
+.sv-verdict.WAIT{border-color:var(--blue);background:rgba(59,130,246,.08);}
+.sv-event{border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:8px;}
+.sv-event.danger{background:rgba(239,68,68,.1);border:1px solid var(--red);color:var(--red);}
+.sv-event.warning{background:rgba(245,158,11,.1);border:1px solid var(--gold);color:var(--gold);}
+/* ── Stop Hunt Radar ── */
+.sh-sweep{display:flex;align-items:flex-start;gap:10px;padding:9px 12px;border-radius:10px;border:1px solid;margin-bottom:7px;}
+.sh-sweep.bear_trap{background:rgba(34,197,94,.07);border-color:rgba(34,197,94,.25);}
+.sh-sweep.bull_trap{background:rgba(239,68,68,.07);border-color:rgba(239,68,68,.25);}
+.sh-sweep-icon{font-size:18px;flex-shrink:0;line-height:1;}
+.sh-sweep-body{flex:1;}
+.sh-sweep-label{font-size:11px;font-weight:800;margin-bottom:2px;}
+.sh-sweep-label.bear_trap{color:var(--green);}
+.sh-sweep-label.bull_trap{color:var(--red);}
+.sh-sweep-desc{font-size:10px;color:var(--txt2);line-height:1.5;}
+.sh-sweep-meta{font-size:9px;color:var(--txt3);margin-top:2px;}
+.sh-sweep-signal{padding:3px 9px;border-radius:20px;font-size:9px;font-weight:800;flex-shrink:0;align-self:flex-start;}
+.sh-sweep-signal.green{background:rgba(34,197,94,.15);color:var(--green);}
+.sh-sweep-signal.red{background:rgba(239,68,68,.15);color:var(--red);}
+.sh-zones-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px;margin-top:10px;}
+.sh-zone{border-radius:8px;padding:9px 11px;border:1px solid;display:flex;flex-direction:column;gap:3px;}
+.sh-zone.above{background:rgba(239,68,68,.05);border-color:rgba(239,68,68,.2);}
+.sh-zone.below{background:rgba(34,197,94,.05);border-color:rgba(34,197,94,.2);}
+.sh-zone-level{font-size:15px;font-weight:900;font-family:var(--mono);}
+.sh-zone.above .sh-zone-level{color:var(--red);}
+.sh-zone.below .sh-zone-level{color:var(--green);}
+.sh-zone-label{font-size:9px;font-weight:700;color:var(--txt2);}
+.sh-zone-sl{font-size:8px;color:var(--txt3);}
+.sh-zone-risk{font-size:7px;font-weight:800;letter-spacing:.3px;padding:1px 5px;border-radius:3px;}
+.sh-zone-risk.high{background:rgba(239,68,68,.15);color:var(--red);}
+.sh-zone-risk.medium{background:rgba(245,158,11,.15);color:var(--gold);}
+.sh-zone-risk.low{background:rgba(34,197,94,.12);color:var(--green);}
+.sh-keylevels{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;}
+.sh-kl{padding:6px 12px;border-radius:8px;font-size:11px;background:var(--card);border:1px solid var(--border);display:flex;flex-direction:column;align-items:center;gap:1px;}
+.sh-kl-lbl{font-size:7px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;color:var(--txt3);}
+.sh-kl-val{font-size:13px;font-weight:900;font-family:var(--mono);}
+{% endblock %}
+
+{% block content %}
+<div class="pg">
+
+
+  {# ── Reversal EXIT alert — shown when market moves ≥0.4% against active signal ── #}
+  {% if reversal_alert %}
+  <div class="warn-banner {% if reversal_alert.severity == 'CRITICAL' %}red{% else %}amber{% endif %} reversal-banner" id="wb-reversal"
+       style="animation:pulse-border 1s ease-in-out infinite;">
+    <span class="wb-icon">{% if reversal_alert.severity == 'CRITICAL' %}🚨{% else %}⚠️{% endif %}</span>
+    <div class="wb-body">
+      <div class="wb-title">
+        {% if reversal_alert.severity == 'CRITICAL' %}CRITICAL — MARKET REVERSED AGAINST {{ reversal_alert.direction }}{% else %}WARNING — MARKET MOVING AGAINST {{ reversal_alert.direction }}{% endif %}
+      </div>
+      <div class="wb-sub" style="font-size:.93rem;line-height:1.4">
+        {{ reversal_alert.msg }}
+        &nbsp;|&nbsp;
+        Signal at <strong>{{ reversal_alert.sig_spot }}</strong> → Now <strong>{{ reversal_alert.cur_spot }}</strong>
+        (−{{ reversal_alert.move_pct }}% from entry spot)
+        {% if reversal_alert.sl_price %}
+        &nbsp;|&nbsp; SL: <strong>₹{{ reversal_alert.sl_price }}</strong>
+        {% endif %}
+      </div>
+    </div>
+    <button class="wb-close" onclick="this.closest('.warn-banner').style.display='none'" title="Dismiss">✕</button>
+  </div>
+  {% endif %}
+
+  {# ── IV Crush alert ── #}
+  {% if iv_crush_alert %}
+  <div class="warn-banner {% if iv_crush_alert.level == 'danger' %}red{% else %}amber{% endif %}" id="wb-ivcrush">
+    <span class="wb-icon">🔥</span>
+    <div class="wb-body">
+      <div class="wb-title">{% if iv_crush_alert.level == 'danger' %}HIGH IV — IV CRUSH RISK{% else %}VIX SPIKE ALERT{% endif %}</div>
+      <div class="wb-sub">{{ iv_crush_alert.msg }}</div>
+    </div>
+    <button class="wb-close" onclick="this.closest('.warn-banner').style.display='none'" title="Dismiss">✕</button>
+  </div>
+  {% endif %}
+
+  {# ── Pre-market/closed notice — slim bar ── #}
+  {% if session_phase.phase == 'PRE_OPEN' or session_phase.phase == 'CLOSED' %}
+  <div id="wb-premarket" style="display:flex;align-items:center;gap:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.22);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:12px;color:rgba(255,255,255,.75)">
+    <span style="font-size:14px">{% if session_phase.phase == 'PRE_OPEN' %}🌅{% else %}🌙{% endif %}</span>
+    <span style="font-weight:700;color:#f87171">{% if session_phase.phase == 'PRE_OPEN' %}Pre-Market{% else %}Market Closed{% endif %}</span>
+    <span style="color:rgba(255,255,255,.45)">·</span>
+    <span>Signal based on yesterday's close — do not trade directly.</span>
+    {% if gift_nifty_price %}
+    <span style="margin-left:auto;font-weight:700;color:{% if gift_nifty_pct >= 0 %}#4ade80{% else %}#f87171{% endif %}">
+      GIFT NIFTY {{ gift_nifty_price|floatformat:0 }} {% if gift_nifty_pct >= 0 %}▲ +{% else %}▼ {% endif %}{{ gift_nifty_pct|floatformat:2 }}%
+    </span>
+    {% endif %}
+    <button onclick="this.parentElement.style.display='none'" style="background:none;border:none;cursor:pointer;color:rgba(255,255,255,.3);font-size:13px;padding:0;margin-left:{% if not gift_nifty_price %}auto{% else %}8px{% endif %}">✕</button>
+  </div>
+  {% endif %}
+
+  {# ── Expiry day warning (prominent, dismissable, shows every reload) ── #}
+  {% if dte and dte <= 1 %}
+  <div class="warn-banner amber" id="wb-expiry" style="border-width:2px">
+    <span class="wb-icon">⚠️</span>
+    <div class="wb-body">
+      <div class="wb-title">EXPIRY DAY — THETA CRUSH RISK</div>
+      <div class="wb-sub">
+        {{ index }} expires {% if dte == 0 %}today{% else %}tomorrow{% endif %}.
+        Option premiums decay rapidly. If buying, use very tight stops (30–40% SL) and exit before 2:30 PM. Prefer selling strategies.
+      </div>
+    </div>
+    <button class="wb-close" onclick="this.closest('.warn-banner').style.display='none'" title="Dismiss">✕</button>
+  </div>
+  {% endif %}
+
+  {# ── Data fallback / error notice ── #}
+  {% if data_source_fallback or data_error %}
+  <div class="data-warn" id="wb-data-err">
+    <span>ℹ️</span>
+    <span style="flex:1">
+      {% if data_error %}{{ data_error }}{% else %}Using estimated/fallback data — live option chain unavailable.{% endif %}
+    </span>
+    <button onclick="this.closest('.data-warn').style.display='none'" style="background:none;border:none;cursor:pointer;color:inherit;font-size:12px;opacity:.6">✕</button>
+  </div>
+  {% endif %}
+
+  {# ── Top bar: index tabs + spot ── #}
+  <div class="topbar">
+    <div class="idx-tabs">
+      {% for idx in indices %}
+      <a href="?index={{ idx }}{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}"
+         class="idx-tab {% if idx == index %}active{% endif %}">{{ idx }}</a>
+      {% endfor %}
+    </div>
+    <div class="spot-pill">
+      <span class="spot-val" id="rt-live-spot">{{ spot|floatformat:0 }}</span>
+      <span class="spot-chg {% if live_pct >= 0 %}up{% else %}dn{% endif %}" id="rt-live-pct">
+        {% if live_pct >= 0 %}▲{% else %}▼{% endif %} {{ live_pct|floatformat:2 }}%
+      </span>
+      {% if not is_market_closed %}<span class="status-dot"></span>{% endif %}
+    </div>
+  </div>
+
+  {# ── Status pills ── #}
+  <div class="status-row">
+    {% if is_market_closed %}
+      <span class="pill red">🔴 Market Closed</span>
+      <span class="pill grey">Next: {{ next_trading_day }}</span>
+    {% elif session_phase.phase == 'PRE_OPEN' %}
+      <span class="pill amber">🌅 Pre-Market</span>
+    {% else %}
+      <span class="pill green">🟢 {{ session_phase.label }}</span>
+    {% endif %}
+    {% if dte %}
+    <span class="pill {% if dte <= 1 %}amber{% elif dte <= 3 %}amber{% else %}grey{% endif %}">
+      {{ selected_expiry|default:atm }} · {{ dte }}D to expiry
+    </span>
+    {% endif %}
+    {% if vix %}
+    <span class="pill {% if vix > 22 %}red{% elif vix > 16 %}amber{% else %}green{% endif %}">VIX {{ vix }}</span>
+    {% endif %}
+    {% if pcr %}
+    <span class="pill {% if pcr >= 1.1 %}green{% elif pcr <= 0.8 %}red{% else %}grey{% endif %}">PCR {{ pcr|floatformat:2 }}</span>
+    {% endif %}
+  </div>
+
+  {# ── Quick-nav links ── #}
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+    <a href="/marketdata/signal-history/?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:8px;background:var(--elevated);border:1px solid var(--border);font-size:10px;font-weight:700;color:var(--txt2);text-decoration:none;transition:.15s" onmouseover="this.style.color='var(--blue)';this.style.borderColor='rgba(59,130,246,.35)'" onmouseout="this.style.color='var(--txt2)';this.style.borderColor='var(--border)'">
+      📋 Signal History
+    </a>
+    <a href="/marketdata/night-plan/?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:8px;background:var(--elevated);border:1px solid var(--border);font-size:10px;font-weight:700;color:var(--txt2);text-decoration:none;transition:.15s" onmouseover="this.style.color='var(--blue)';this.style.borderColor='rgba(59,130,246,.35)'" onmouseout="this.style.color='var(--txt2)';this.style.borderColor='var(--border)'">
+      🌙 Night Plan History
+    </a>
+    <a href="/marketdata/safety/?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:8px;background:var(--elevated);border:1px solid var(--border);font-size:10px;font-weight:700;color:var(--txt2);text-decoration:none;transition:.15s" onmouseover="this.style.color='var(--blue)';this.style.borderColor='rgba(59,130,246,.35)'" onmouseout="this.style.color='var(--txt2)';this.style.borderColor='var(--border)'">
+      🛡 Safety Score
+    </a>
+    <a href="/option_chain/?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:8px;background:var(--elevated);border:1px solid var(--border);font-size:10px;font-weight:700;color:var(--txt2);text-decoration:none;transition:.15s" onmouseover="this.style.color='var(--blue)';this.style.borderColor='rgba(59,130,246,.35)'" onmouseout="this.style.color='var(--txt2)';this.style.borderColor='var(--border)'">
+      ⛓ Option Chain
+    </a>
+  </div>
+
+  {# ── Market bar: 4 key numbers ── #}
+  <div class="mkt-bar">
+    <div class="mkt-item blue">
+      <div class="mkt-lbl">ATM Strike</div>
+      <div class="mkt-val">{{ atm|floatformat:0 }}</div>
+      <div class="mkt-sub">{{ dte }}D · Straddle ₹{{ straddle|floatformat:0 }}</div>
+    </div>
+    <div class="mkt-item {% if vix > 22 %}red{% elif vix > 16 %}amber{% else %}green{% endif %}">
+      <div class="mkt-lbl">India VIX</div>
+      <div class="mkt-val">{{ vix|floatformat:1 }}</div>
+      <div class="mkt-sub">{{ vix_state|default:"Normal" }}</div>
+    </div>
+    <div class="mkt-item {% if max_pain and spot and spot < max_pain %}green{% elif max_pain and spot and spot > max_pain %}amber{% else %}blue{% endif %}">
+      <div class="mkt-lbl">Max Pain</div>
+      <div class="mkt-val">{{ max_pain|floatformat:0|default:"—" }}</div>
+      <div class="mkt-sub">{% if max_pain and spot %}{% if spot < max_pain %}Spot below — pull up{% elif spot > max_pain %}Spot above — pull down{% else %}At pain level{% endif %}{% endif %}</div>
+    </div>
+    <div class="mkt-item {% if pcr >= 1.1 %}green{% elif pcr <= 0.8 %}red{% else %}amber{% endif %}">
+      <div class="mkt-lbl">PCR</div>
+      <div class="mkt-val">{{ pcr|floatformat:2|default:"—" }}</div>
+      <div class="mkt-sub">{{ pcr_label|default:"Neutral" }}</div>
+    </div>
+  </div>
+
+  {# SIGNALS GRID: main swing (left) + safe scalp (right) #}
+  <div style="display:flex;align-items:center;justify-content:space-between;margin:16px 0 8px">
+    <div style="font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--txt3)">
+      <span style="color:var(--blue)">■</span> &nbsp;AI Signal Engine
+    </div>
+    {% if signal_stats %}
+    <div style="display:flex;align-items:center;gap:8px">
+      <span style="font-size:10px;color:var(--txt3)">30D Win Rate</span>
+      <span style="font-size:13px;font-weight:900;color:{% if signal_stats.win_rate >= 55 %}var(--green){% elif signal_stats.win_rate >= 45 %}var(--amber){% else %}var(--red){% endif %}">{{ signal_stats.win_rate|floatformat:0 }}%</span>
+      <span style="font-size:10px;color:var(--txt3)">{{ signal_stats.wins }}W · {{ signal_stats.losses }}L</span>
+    </div>
+    {% endif %}
+  </div>
+  <div class="signals-grid">
+
+    {# ── LEFT: Main Swing Signal ── #}
+    <div>
+    {% with d=decision st=decision.short_term_trade ep=expert_plan %}
+    {% if d and d.action_code != 'WAIT' and st %}
+
+    <div class="sig-card {{ d.direction }}">
+
+      {# ── Expiry chip row ── #}
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.08)">
+        {# Direction badge #}
+        {% if st.side == 'CE' %}
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="font-size:10px;font-weight:900;letter-spacing:.5px;padding:5px 14px;border-radius:8px;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.35);color:var(--greentxt)">▲ BUY CALL</div>
+            <div style="font-size:9px;color:var(--txt3);font-weight:600">OPTIONS</div>
+          </div>
+        {% else %}
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="font-size:10px;font-weight:900;letter-spacing:.5px;padding:5px 14px;border-radius:8px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.35);color:var(--redtxt)">▼ BUY PUT</div>
+            <div style="font-size:9px;color:var(--txt3);font-weight:600">OPTIONS</div>
+          </div>
+        {% endif %}
+        {# Expiry info #}
+        <div style="text-align:right">
+          <div style="font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.6px;text-transform:uppercase;margin-bottom:2px">Expiry</div>
+          <div style="font-size:13px;font-weight:900;font-family:var(--mono);color:var(--txt);letter-spacing:-.3px">{{ expiry_date|date:"d M Y"|upper }}</div>
+          <div style="font-size:9px;color:var(--txt3);margin-top:1px">{{ index }} · {% if index == 'BANKNIFTY' %}MONTHLY{% else %}WEEKLY{% endif %} · {{ dte }}D left</div>
+        </div>
+      </div>
+
+      {# ── Strike + LTP + Confidence row ── #}
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px">
+        <div>
+          <div style="font-size:30px;font-weight:900;font-family:var(--mono);color:var(--txt);letter-spacing:-1.5px;line-height:1">
+            {{ st.strike }}<span style="font-size:18px;font-weight:800;color:{% if st.side == 'CE' %}var(--greentxt){% else %}var(--redtxt){% endif %}"> {{ st.side }}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+            {% if st.side == 'CE' and atm_ce_ltp %}
+              <span style="font-size:14px;font-weight:900;color:var(--greentxt);font-family:var(--mono)">₹{{ atm_ce_ltp }}</span>
+              <span style="font-size:8px;color:var(--greentxt);background:rgba(34,197,94,.1);padding:2px 7px;border-radius:4px;font-weight:800;letter-spacing:.3px">LIVE LTP</span>
+            {% elif st.side == 'PE' and atm_pe_ltp %}
+              <span style="font-size:14px;font-weight:900;color:var(--redtxt);font-family:var(--mono)">₹{{ atm_pe_ltp }}</span>
+              <span style="font-size:8px;color:var(--redtxt);background:rgba(239,68,68,.1);padding:2px 7px;border-radius:4px;font-weight:800;letter-spacing:.3px">LIVE LTP</span>
+            {% endif %}
+          </div>
+        </div>
+        <div style="text-align:right">
+          <div class="sig-conf {% if d.conf_pct >= 70 %}high{% elif d.conf_pct >= 55 %}med{% else %}low{% endif %}">{{ d.conf_pct }}%</div>
+          <div style="margin-top:4px">
+            <span style="font-size:10px;font-weight:900;padding:3px 11px;border-radius:20px;letter-spacing:.3px;
+              {% if d.quality_grade == 'A+' or d.quality_grade == 'A' %}background:rgba(34,197,94,.15);color:var(--greentxt);border:1px solid rgba(34,197,94,.3)
+              {% elif d.quality_grade == 'B' %}background:rgba(59,130,246,.15);color:var(--blue);border:1px solid rgba(59,130,246,.3)
+              {% elif d.quality_grade == 'C' %}background:rgba(245,158,11,.12);color:var(--ambertxt);border:1px solid rgba(245,158,11,.3)
+              {% else %}background:rgba(239,68,68,.12);color:var(--redtxt);border:1px solid rgba(239,68,68,.3){% endif %}">
+              Grade {{ d.quality_grade }}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {# ── Entry / SL / Target levels ── #}
+      <div class="lvl-grid">
+        <div class="lvl-box entry">
+          <div class="lvl-lbl">Entry Zone</div>
+          <div class="lvl-val">₹{{ st.entry_lo }}–{{ st.entry_hi }}</div>
+          <div class="lvl-sub">LIMIT order</div>
+        </div>
+        <div class="lvl-box sl">
+          <div class="lvl-lbl">Stop Loss</div>
+          <div class="lvl-val">₹{{ st.sl }}</div>
+          <div class="lvl-sub">−{{ ep.sl_pct }}% · cut fast</div>
+        </div>
+        <div class="lvl-box t1">
+          <div class="lvl-lbl">Target</div>
+          <div class="lvl-val">₹{{ st.t1 }}</div>
+          <div class="lvl-sub">+{{ st.t1_pct }}%</div>
+        </div>
+      </div>
+
+      {# ── P&L per lot strip ── #}
+      {% if ep %}
+      <div class="card-footer" style="margin-bottom:0">
+        <div class="footer-cell">
+          <div class="footer-lbl">Capital/lot</div>
+          <div class="footer-val">₹{{ ep.capital_needed|default:"—" }}</div>
+        </div>
+        <div class="footer-cell">
+          <div class="footer-lbl">Max Loss</div>
+          <div class="footer-val" style="color:var(--redtxt)">−₹{{ ep.lot_risk|default:"—" }}</div>
+        </div>
+        <div class="footer-cell">
+          <div class="footer-lbl">T1 Profit</div>
+          <div class="footer-val" style="color:var(--greentxt)">+₹{{ ep.lot_t1|default:"—" }}</div>
+        </div>
+        <div class="footer-cell">
+          <div class="footer-lbl">R:R</div>
+          <div class="footer-val" style="color:var(--blue)">{{ st.rr }}:1</div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ── Greeks panel ── #}
+      {% if greeks %}
+      <div class="greeks-panel" style="margin-top:10px">
+        <div class="greek-cell">
+          <div class="greek-lbl">Delta Δ</div>
+          <div class="greek-val" style="color:{% if st.side == 'CE' %}var(--greentxt){% else %}var(--redtxt){% endif %}">{{ greeks.delta }}</div>
+          <div class="greek-sub">{{ greeks.delta_pct }}% / pt</div>
+        </div>
+        <div class="greek-cell">
+          <div class="greek-lbl">Theta Θ</div>
+          <div class="greek-val" style="color:var(--redtxt)">₹{{ greeks.theta_lot|floatformat:0 }}</div>
+          <div class="greek-sub">per lot/day</div>
+        </div>
+        <div class="greek-cell">
+          <div class="greek-lbl">Vega ν</div>
+          <div class="greek-val" style="color:var(--ambertxt)">₹{{ greeks.vega_lot|floatformat:0 }}</div>
+          <div class="greek-sub">per 1% IV</div>
+        </div>
+        <div class="greek-cell">
+          <div class="greek-lbl">Gamma Γ</div>
+          <div class="greek-val" style="color:var(--blue)">{{ greeks.gamma }}</div>
+          <div class="greek-sub">accel/pt²</div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ── IV Rank slider ── #}
+      {% if iv_rank is not None %}
+      <div class="iv-rank-bar">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:9px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.5px">IV Rank</span>
+          <span style="font-size:11px;font-weight:900;font-family:var(--mono);color:{{ iv_rank_color }}">{{ iv_rank }}%</span>
+        </div>
+        <div class="iv-rank-track">
+          <div class="iv-rank-thumb" style="left:{{ iv_rank }}%"></div>
+        </div>
+        <div class="iv-rank-labels"><span>CHEAP</span><span>FAIR</span><span>EXPENSIVE</span></div>
+        <div style="font-size:9px;color:var(--txt2);margin-top:4px;font-weight:600">{{ iv_rank_label }}</div>
+      </div>
+      {% endif %}
+
+      {# ── Bottom action bar: exit rule + why + check premium ── #}
+      <div style="display:flex;align-items:center;gap:6px;margin-top:10px;flex-wrap:wrap">
+        <div class="exit-pill" style="flex:1;min-width:160px">⏰ Hard Exit 2:30 PM — no exceptions</div>
+        <button class="why-btn" onclick="openWhyModal()">📊 Why?</button>
+        {% if st %}
+        <button class="fetch-btn" style="font-size:10px;padding:7px 12px" id="reval-btn"
+                onclick="revalidateEntry('{{ st.side }}','{{ st.entry_lo }}','{{ st.entry_hi }}','{{ st.t1 }}','{{ st.sl }}')">
+          🔄 Check
+        </button>
+        <span class="reval-result" id="reval-result"></span>
+        {% endif %}
+      </div>
+    </div>
+
+    {% else %}
+    {# WAIT card #}
+    <div class="wait-card">
+      <div class="wait-title">⏸ WAIT — No Setup</div>
+      <div class="wait-sub">
+        {% if d %}
+          {% if d.conf_pct < 62 %}Confidence {{ d.conf_pct }}% — need ≥62% to trade{% else %}Conditions not aligned. Stay flat.{% endif %}
+        {% else %}No signal generated yet. Fetch today's data first.{% endif %}
+      </div>
+      {% if d and d.conf_pct > 0 %}
+      <button class="why-btn" style="margin:0 auto" onclick="openWhyModal()">📊 See signal details</button>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% endwith %}
+    </div>
+
+    {# ── RIGHT: Safe Scalp Signal ── #}
+    <div>
+    {% if scalp_signal %}
+      {% if scalp_signal.action != 'WAIT' and scalp_signal.trade %}
+      {% with sc=scalp_signal.trade %}
+      <div class="scalp-card">
+        <div class="scalp-hdr">
+          <div>
+            <div class="scalp-badge">⚡ SCALP · {% if sc.side == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}</div>
+            <div style="font-size:11px;font-weight:800;font-family:var(--mono);
+              color:{% if sc.side == 'CE' %}var(--greentxt){% else %}var(--redtxt){% endif %};margin-top:5px">
+              Live ₹{{ sc.prem }} · {{ index }} {{ sc.strike }}{{ sc.side }}
+            </div>
+            <div style="font-size:9px;color:var(--txt3);margin-top:2px">{{ sc.window }} · Exit by {{ sc.exit_time }}</div>
+          </div>
+          <div style="text-align:right">
+            <div class="scalp-score">{{ scalp_signal.score }}/10</div>
+            <div style="font-size:9px;color:#a855f7;font-weight:700">Score</div>
+            <div style="font-size:9px;color:var(--txt3);margin-top:1px">{{ scalp_signal.confidence }}% conf</div>
+          </div>
+        </div>
+
+        {# 2×2 levels grid #}
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px">
+          <div class="scalp-box entry">
+            <div class="scalp-lbl">Entry</div>
+            <div class="scalp-val">₹{{ sc.entry }}</div>
+            <div class="scalp-sub">ATM premium</div>
+          </div>
+          <div class="scalp-box sl">
+            <div class="scalp-lbl">Stop Loss</div>
+            <div class="scalp-val">₹{{ sc.sl }}</div>
+            <div class="scalp-sub">−{{ sc.sl_pct }}% · cut fast</div>
+          </div>
+          <div class="scalp-box t1">
+            <div class="scalp-lbl">Target 1</div>
+            <div class="scalp-val">₹{{ sc.t1 }}</div>
+            <div class="scalp-sub">+{{ sc.t1_pct }}% · exit ALL</div>
+          </div>
+          <div class="scalp-box t2">
+            <div class="scalp-lbl">Target 2</div>
+            <div class="scalp-val">₹{{ sc.t2 }}</div>
+            <div class="scalp-sub">+{{ sc.t2_pct }}% · if running</div>
+          </div>
+        </div>
+
+        {# Footer: R:R + hold + P&L #}
+        <div class="card-footer">
+          <div class="footer-cell">
+            <div class="footer-lbl">R:R</div>
+            <div class="footer-val" style="color:#a855f7">{{ sc.rr }}:1</div>
+          </div>
+          <div class="footer-cell">
+            <div class="footer-lbl">Max Loss</div>
+            <div class="footer-val" style="color:var(--redtxt)">−₹{{ sc.max_loss }}</div>
+          </div>
+          <div class="footer-cell">
+            <div class="footer-lbl">T1 Profit</div>
+            <div class="footer-val" style="color:var(--greentxt)">+₹{{ sc.t1_profit }}</div>
+          </div>
+          <div class="footer-cell">
+            <div class="footer-lbl">Hold max</div>
+            <div class="footer-val">{{ sc.hold_min }}min</div>
+          </div>
+        </div>
+      </div>
+      {% endwith %}
+
+      {% else %}
+      {# Scalp WAIT state #}
+      <div class="scalp-card">
+        <div class="scalp-wait">
+          <div style="font-size:28px">⚡</div>
+          <div style="font-size:12px;font-weight:800;color:#a855f7">Safe Scalp Signal</div>
+          <div style="font-size:11px;font-weight:700;color:var(--ambertxt)">No Setup Right Now</div>
+          <div style="font-size:10px;color:var(--txt2);line-height:1.5;max-width:220px">{{ scalp_signal.no_trade }}</div>
+          {% if not scalp_signal.in_window %}
+          <div style="font-size:10px;color:var(--txt3);line-height:1.7;text-align:center">
+            Best windows:<br>
+            <strong style="color:var(--txt)">9:30–11:00 AM</strong> &nbsp;or&nbsp; <strong style="color:var(--txt)">1:30–2:15 PM</strong> IST
+          </div>
+          {% else %}
+          <div style="font-size:10px;color:var(--txt3)">Score: {{ scalp_signal.score }}/10 (need ≥6)</div>
+          {# Show partial conditions when score > 0 and inside window #}
+          {% if scalp_signal.score > 0 %}
+          <div style="width:100%;max-width:260px">
+            {% for r in scalp_signal.reasons %}
+            <div style="display:flex;align-items:center;gap:7px;font-size:9px;padding:2px 0">
+              <div style="width:5px;height:5px;border-radius:50%;flex-shrink:0;background:{% if r.met %}var(--green){% else %}var(--red){% endif %}"></div>
+              <span style="font-weight:700;color:var(--txt);min-width:70px">{{ r.label }}</span>
+              <span style="color:var(--txt2);flex:1">{{ r.detail }}</span>
+            </div>
+            {% endfor %}
+          </div>
+          {% endif %}
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+    {% else %}
+    <div class="scalp-card">
+      <div class="scalp-wait">
+        <div style="font-size:28px">⚡</div>
+        <div style="font-size:12px;font-weight:700;color:var(--txt3)">Scalp signal loading…</div>
+      </div>
+    </div>
+    {% endif %}
+    </div>
+
+  </div>{# end .signals-grid #}
+
+  {# ── Candle Pattern Signals card ── #}
+  {% if candle_patterns.total > 0 %}
+  <div class="cp-card">
+    <div class="cp-header">
+      <span class="cp-title">🕯 Candle Patterns</span>
+      <span class="cp-consensus cp-{{ candle_patterns.consensus_css }}">
+        {{ candle_patterns.consensus_label }}
+        {% if candle_patterns.consensus_count > 0 %}&nbsp;{{ candle_patterns.consensus_count }}/{{ candle_patterns.total }}{% endif %}
+      </span>
+    </div>
+    <div class="cp-grid">
+      {% for p in candle_patterns.patterns %}
+      <div class="cp-item">
+        <div class="cp-tf">{{ p.timeframe }}</div>
+        <div class="cp-pattern-name">{{ p.name }}</div>
+        <div class="cp-badge cp-{{ p.css }}">
+          <span class="cp-icon">{{ p.icon }}</span> {{ p.label }}
+          <span class="cp-conf">{{ p.confidence }}%</span>
+        </div>
+        <div class="cp-desc">{{ p.description }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  {# similar_signals panel removed — moved to signal-history page #}
+  {% if False %}
+    </div>
+    <div class="similar-grid">
+      <div class="sim-cell">
+        <div class="sim-lbl">Taken</div>
+        <div class="sim-val">{{ similar_signals.total }}</div>
+      </div>
+      <div class="sim-cell">
+        <div class="sim-lbl">Win Rate</div>
+        <div class="sim-val" style="color:{% if similar_signals.win_rate >= 55 %}var(--greentxt){% elif similar_signals.win_rate >= 45 %}var(--ambertxt){% else %}var(--redtxt){% endif %}">{{ similar_signals.win_rate }}%</div>
+      </div>
+      <div class="sim-cell">
+        <div class="sim-lbl">Wins</div>
+        <div class="sim-val" style="color:var(--greentxt)">{{ similar_signals.wins }}</div>
+      </div>
+      <div class="sim-cell">
+        <div class="sim-lbl">T2 Hits</div>
+        <div class="sim-val" style="color:var(--blue)">{{ similar_signals.t2_wins }}</div>
+      </div>
+      <div class="sim-cell">
+        <div class="sim-lbl">Avg P&L</div>
+        <div class="sim-val" style="color:{% if similar_signals.avg_pnl >= 0 %}var(--greentxt){% else %}var(--redtxt){% endif %}">{{ similar_signals.avg_pnl|floatformat:1 }}%</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  {# ── Reversal Guard — intraday trend reversal warning ── #}
+  {% if reversal_guard and reversal_guard.has_data %}
+  <div class="rg-panel {{ reversal_guard.level }}">
+    <div class="rg-icon">
+      {% if reversal_guard.level == 'red' %}🚨{% elif reversal_guard.level == 'yellow' %}⚠️{% else %}✅{% endif %}
+    </div>
+    <div style="flex:1;min-width:0">
+      <div class="rg-title {{ reversal_guard.level }}">
+        {% if reversal_guard.level == 'red' %}REVERSAL GUARD — DANGER
+        {% elif reversal_guard.level == 'yellow' %}REVERSAL GUARD — CAUTION
+        {% else %}REVERSAL GUARD — TREND OK{% endif %}
+        {% if reversal_guard.block_ce %}<span class="rg-block ce">CE BLOCKED</span>{% endif %}
+        {% if reversal_guard.block_pe %}<span class="rg-block pe">PE BLOCKED</span>{% endif %}
+      </div>
+      <div class="rg-msg">{{ reversal_guard.message }}</div>
+      <div class="rg-levels">
+        <span class="rg-lvl">HOD {{ reversal_guard.hod|floatformat:0 }} @ {{ reversal_guard.hod_time }}</span>
+        <span class="rg-lvl">LOD {{ reversal_guard.lod|floatformat:0 }}</span>
+        <span class="rg-lvl">Open {{ reversal_guard.open_price|floatformat:0 }}</span>
+        {% if reversal_guard.hod_drop %}
+        <span class="rg-lvl">From HOD {{ reversal_guard.hod_drop|floatformat:0 }}pts ({{ reversal_guard.hod_drop_pct|floatformat:1 }}%)</span>
+        {% endif %}
+        {% if reversal_guard.vix_change %}
+        <span class="rg-lvl">VIX chg {% if reversal_guard.vix_change > 0 %}+{% endif %}{{ reversal_guard.vix_change|floatformat:2 }}</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+
+  {# ── Today's signals (compact) ── #}
+  {% if today_signals %}
+  <div class="sec-hdr">
+    <span class="sec-title">Today's Signals ({{ today_signals|length }})</span>
+    <a href="/marketdata/signal-history/?index={{ index }}" class="sec-link">Full history →</a>
+  </div>
+  <div class="sig-list">
+    {% for s in today_signals %}
+    <div class="sig-row {% if s.outcome == 'WIN_T1' or s.outcome == 'WIN_T2' %}win{% elif s.outcome == 'LOSS' %}loss{% elif s.outcome == 'PENDING' %}active{% else %}expired{% endif %}">
+      <span class="sr-time">{{ s.date|slice:":5" }}</span>
+      <span class="sr-dir {% if s.direction == 'CE' %}ce{% else %}pe{% endif %}">
+        {% if s.direction == 'CE' %}▲ CE{% else %}▼ PE{% endif %}
+      </span>
+      <span class="sr-strike">{{ s.strike }}{{ s.direction }}</span>
+      <span class="sr-entry">₹{{ s.entry_lo }}–{{ s.entry_hi }}</span>
+      <span class="sr-pnl {% if s.outcome == 'WIN_T1' or s.outcome == 'WIN_T2' %}win{% elif s.outcome == 'LOSS' %}loss{% elif s.outcome == 'PENDING' %}active{% else %}{% endif %}">
+        {% if s.outcome == 'WIN_T2' %}✓✓ T2{% elif s.outcome == 'WIN_T1' %}✓ T1{% elif s.outcome == 'LOSS' %}✗ {{ s.pnl_pct|floatformat:0 }}%{% elif s.outcome == 'PENDING' %}● Open{% else %}— Exp{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+  {% elif recent_signals %}
+  {# Show recent if no today signals #}
+  <div class="sec-hdr">
+    <span class="sec-title">Recent Signals</span>
+    <a href="/marketdata/signal-history/?index={{ index }}" class="sec-link">View all →</a>
+  </div>
+  <div class="sig-list">
+    {% for s in recent_signals|slice:":5" %}
+    <div class="sig-row {% if s.is_win %}win{% elif s.is_loss %}loss{% elif s.outcome == 'PENDING' %}active{% else %}expired{% endif %}">
+      <span class="sr-time">{{ s.date|slice:":6" }}</span>
+      <span class="sr-dir {% if s.direction == 'CE' %}ce{% else %}pe{% endif %}">
+        {% if s.direction == 'CE' %}▲{% else %}▼{% endif %} {{ s.direction }}
+      </span>
+      <span class="sr-strike">{{ s.strike }}{{ s.direction }}</span>
+      <span class="sr-entry">₹{{ s.entry_lo|floatformat:0 }}–{{ s.entry_hi|floatformat:0 }}</span>
+      <span class="sr-pnl {% if s.is_win %}win{% elif s.is_loss %}loss{% endif %}">
+        {% if s.outcome_label == 'T2 Hit' %}✓✓ +{{ s.pnl_pct|floatformat:0 }}%
+        {% elif s.outcome_label == 'T1 Hit' %}✓ +{{ s.pnl_pct|floatformat:0 }}%
+        {% elif s.is_loss %}✗ {{ s.pnl_pct|floatformat:0 }}%
+        {% elif s.outcome_label == 'Open' %}● Open
+        {% else %}— {{ s.pnl_pct|floatformat:0 }}%{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+</div>{# end .pg #}
+
+{# ── Night Plan Section ── #}
+<div class="pg" style="padding-top:0;" id="np-section">
+  <div class="sec-hdr" style="margin-bottom:10px;cursor:pointer" onclick="toggleNightPlan()">
+    <span class="sec-title" style="display:flex;align-items:center;gap:6px">
+      <span>🌙</span> Night Plan
+      <span id="np-plan-date" style="font-size:9px;font-weight:600;color:var(--txt3);text-transform:none;-webkit-text-fill-color:var(--txt3)"></span>
+    </span>
+    <div style="display:flex;align-items:center;gap:8px">
+      <span id="np-bias-chip" style="display:none;font-size:9px;font-weight:800;padding:2px 9px;border-radius:20px"></span>
+      <span id="np-toggle-icon" style="font-size:11px;color:var(--txt3);font-weight:700">▼</span>
+    </div>
+  </div>
+  <div id="np-body">
+    <div style="padding:20px;text-align:center;background:var(--card);border-radius:12px;border:1px solid var(--border);">
+      <p style="color:var(--txt2);font-size:12px;">Loading night plan…</p>
+    </div>
+  </div>
+</div>
+
+{# ── Safety Score Section (gauges only) ── #}
+<div class="pg" style="padding-top:0;">
+  <div class="sec-hdr" style="margin-bottom:10px;">
+    <span class="sec-title"><i class="bi bi-shield-check" style="margin-right:5px;"></i>Option Buyer Safety Score</span>
+    <a href="/marketdata/safety/" style="font-size:10px;color:var(--blue);text-decoration:none;font-weight:700">Full details →</a>
+  </div>
+  <div id="safetyContent">
+    <div style="padding:30px 20px;text-align:center;background:var(--card);border-radius:12px;border:1px solid var(--border);">
+      <p style="color:var(--txt2);font-size:12px;">Loading safety scores…</p>
+    </div>
+  </div>
+</div>
+
+{# ── Why Modal (signal breakdown) ── #}
+<div class="modal-bg" id="why-modal" onclick="closeWhyModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-hdr">
+      <div class="modal-title">📊 Signal Breakdown — {{ index }}</div>
+      <button class="modal-close" onclick="closeWhyModal()">✕ Close</button>
+    </div>
+
+    {% with d=decision %}
+    {% if d %}
+
+    <div class="conf-bar-wrap">
+      <div style="display:flex;justify-content:space-between;font-size:11px">
+        <span style="color:var(--txt2);font-weight:700">
+          {{ d.direction }} — {{ d.conf_pct }}% confidence · Grade {{ d.quality_grade }}
+        </span>
+        <span style="color:var(--txt3)">Score: {{ d.bull_score|floatformat:1 }} bull / {{ d.bear_score|floatformat:1 }} bear</span>
+      </div>
+      <div class="conf-bar-bg">
+        <div class="conf-bar-fill {% if d.conf_pct >= 70 %}green{% elif d.conf_pct >= 55 %}amber{% else %}red{% endif %}"
+             style="width:{{ d.conf_pct }}%"></div>
+      </div>
+    </div>
+
+    {% if d.signals %}
+    <div class="modal-sec-lbl">Signal Engine — {{ d.signals|length }} signals</div>
+    {% for sig in d.signals %}
+    <div class="sig-detail-row">
+      <span class="sd-icon">{% if sig.bias == 'BULLISH' %}🟢{% elif sig.bias == 'BEARISH' %}🔴{% else %}⚪{% endif %}</span>
+      <span class="sd-name">{{ sig.name }}</span>
+      <span class="sd-val">{{ sig.value|default:"" }}</span>
+      <span class="sd-score {% if sig.score > 0 %}bull{% elif sig.score < 0 %}bear{% else %}neut{% endif %}">
+        {% if sig.score > 0 %}+{{ sig.score }}{% else %}{{ sig.score }}{% endif %}
+      </span>
+    </div>
+    {% if sig.reason %}
+    <div class="modal-reason">{{ sig.reason }}</div>
+    {% endif %}
+    {% endfor %}
+    {% elif d.why_bullets %}
+    <div class="modal-sec-lbl">Signal Reasons</div>
+    {% for wb in d.why_bullets %}
+    <div class="sig-detail-row">
+      <span class="sd-icon">{% if wb.positive %}🟢{% elif wb.negative %}🔴{% else %}⚪{% endif %}</span>
+      <span class="sd-name">{{ wb.label }}</span>
+      <span class="sd-val">{{ wb.value|default:"" }}</span>
+      <span class="sd-score {% if wb.positive %}bull{% elif wb.negative %}bear{% else %}neut{% endif %}">{{ wb.text|truncatechars:40 }}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if d.short_term_trade and d.short_term_trade.conditions %}
+    <div class="modal-sec-lbl">Entry Conditions ({{ d.short_term_trade.conditions_met }}/{{ d.short_term_trade.conditions_total }} met)</div>
+    {% for c in d.short_term_trade.conditions %}
+    <div class="sig-detail-row" style="{% if c.met %}background:rgba(34,197,94,.05){% else %}background:rgba(239,68,68,.04){% endif %}">
+      <span class="sd-icon">{% if c.met %}✅{% else %}❌{% endif %}</span>
+      <span class="sd-name">{{ c.label }}</span>
+      <span class="sd-val">{{ c.value }}</span>
+      <span style="font-size:10px;color:var(--txt3)">{{ c.detail|default:"" }}</span>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <div class="modal-sec-lbl">Key Levels</div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:11px">
+      <div style="background:var(--elevated);border-radius:8px;padding:8px;text-align:center">
+        <div style="color:var(--txt3);font-size:9px;margin-bottom:4px">S2</div>
+        <div style="font-family:var(--mono);font-weight:800;color:var(--redtxt)">{{ atm|add:"-200"|floatformat:0 }}</div>
+      </div>
+      <div style="background:var(--elevated);border-radius:8px;padding:8px;text-align:center">
+        <div style="color:var(--txt3);font-size:9px;margin-bottom:4px">S1</div>
+        <div style="font-family:var(--mono);font-weight:800;color:var(--redtxt)">{{ atm|add:"-100"|floatformat:0 }}</div>
+      </div>
+      <div style="background:var(--blue);border-radius:8px;padding:8px;text-align:center">
+        <div style="color:rgba(255,255,255,.7);font-size:9px;margin-bottom:4px">ATM</div>
+        <div style="font-family:var(--mono);font-weight:800;color:#fff">{{ atm|floatformat:0 }}</div>
+      </div>
+      <div style="background:var(--elevated);border-radius:8px;padding:8px;text-align:center">
+        <div style="color:var(--txt3);font-size:9px;margin-bottom:4px">R1</div>
+        <div style="font-family:var(--mono);font-weight:800;color:var(--greentxt)">{{ atm|add:"100"|floatformat:0 }}</div>
+      </div>
+      <div style="background:var(--elevated);border-radius:8px;padding:8px;text-align:center">
+        <div style="color:var(--txt3);font-size:9px;margin-bottom:4px">R2</div>
+        <div style="font-family:var(--mono);font-weight:800;color:var(--greentxt)">{{ atm|add:"200"|floatformat:0 }}</div>
+      </div>
+      <div style="background:var(--elevated);border-radius:8px;padding:8px;text-align:center">
+        <div style="color:var(--txt3);font-size:9px;margin-bottom:4px">Max Pain</div>
+        <div style="font-family:var(--mono);font-weight:800;color:var(--ambertxt)">{{ max_pain|floatformat:0|default:"—" }}</div>
+      </div>
+    </div>
+
+    {% if global_markets %}
+    <div class="modal-sec-lbl">Global Cues</div>
+    {% if global_markets.dow %}
+    <div class="sig-detail-row">
+      <span class="sd-icon">{% if global_markets.dow.change_pct >= 0 %}🟢{% else %}🔴{% endif %}</span>
+      <span class="sd-name">Dow Futures</span>
+      <span class="sd-val" style="font-family:var(--mono)">{{ global_markets.dow.price|floatformat:0 }}</span>
+      <span class="sd-score {% if global_markets.dow.change_pct >= 0 %}bull{% else %}bear{% endif %}">{% if global_markets.dow.change_pct >= 0 %}+{% endif %}{{ global_markets.dow.change_pct }}%</span>
+    </div>
+    {% endif %}
+    {% if global_markets.sp500 %}
+    <div class="sig-detail-row">
+      <span class="sd-icon">{% if global_markets.sp500.change_pct >= 0 %}🟢{% else %}🔴{% endif %}</span>
+      <span class="sd-name">S&amp;P 500</span>
+      <span class="sd-val" style="font-family:var(--mono)">{{ global_markets.sp500.price|floatformat:1 }}</span>
+      <span class="sd-score {% if global_markets.sp500.change_pct >= 0 %}bull{% else %}bear{% endif %}">{% if global_markets.sp500.change_pct >= 0 %}+{% endif %}{{ global_markets.sp500.change_pct }}%</span>
+    </div>
+    {% endif %}
+    {% if global_markets.nasdaq %}
+    <div class="sig-detail-row">
+      <span class="sd-icon">{% if global_markets.nasdaq.change_pct >= 0 %}🟢{% else %}🔴{% endif %}</span>
+      <span class="sd-name">Nasdaq</span>
+      <span class="sd-val" style="font-family:var(--mono)">{{ global_markets.nasdaq.price|floatformat:0 }}</span>
+      <span class="sd-score {% if global_markets.nasdaq.change_pct >= 0 %}bull{% else %}bear{% endif %}">{% if global_markets.nasdaq.change_pct >= 0 %}+{% endif %}{{ global_markets.nasdaq.change_pct }}%</span>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if fii_net is not None %}
+    <div class="modal-sec-lbl">FII / DII Flow (yesterday)</div>
+    <div style="display:flex;gap:8px">
+      <div style="flex:1;background:var(--elevated);border-radius:8px;padding:10px;text-align:center">
+        <div style="font-size:9px;color:var(--txt3);margin-bottom:4px">FII NET</div>
+        <div style="font-family:var(--mono);font-weight:800;font-size:13px;color:{% if fii_net >= 0 %}var(--greentxt){% else %}var(--redtxt){% endif %}">
+          {% if fii_net >= 0 %}+{% endif %}₹{{ fii_net|floatformat:0 }}Cr
+        </div>
+      </div>
+      {% if dii_net is not None %}
+      <div style="flex:1;background:var(--elevated);border-radius:8px;padding:10px;text-align:center">
+        <div style="font-size:9px;color:var(--txt3);margin-bottom:4px">DII NET</div>
+        <div style="font-family:var(--mono);font-weight:800;font-size:13px;color:{% if dii_net >= 0 %}var(--greentxt){% else %}var(--redtxt){% endif %}">
+          {% if dii_net >= 0 %}+{% endif %}₹{{ dii_net|floatformat:0 }}Cr
+        </div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="modal-sec-lbl">Rules (non-negotiable)</div>
+    {% for rule in exit_rules %}
+    <div style="display:flex;align-items:center;gap:8px;padding:6px 0;font-size:11px;color:var(--txt2);border-bottom:1px solid var(--border)">
+      <span style="color:var(--ambertxt)">▸</span> {{ rule }}
+    </div>
+    {% endfor %}
+
+    {% endif %}
+    {% endwith %}
+  </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ── Modal ──
+function openWhyModal(){ document.getElementById('why-modal').classList.add('open'); document.body.style.overflow='hidden' }
+function closeWhyModal(e){ if(!e||e.target===document.getElementById('why-modal')){ document.getElementById('why-modal').classList.remove('open'); document.body.style.overflow='' } }
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeWhyModal() })
+
+// ── Admin fetch ──
+function adminFetchDaily(){
+  const btn = document.getElementById('admin-fetch-btn')
+  const st  = document.getElementById('admin-fetch-status')
+  if(btn){ btn.disabled=true; btn.textContent='Fetching...' }
+  if(st) st.textContent='Fetching data...'
+  const idx = '{{ index }}'
+  const fd = new FormData()
+  fd.append('index', idx)
+  fetch(`/marketdata/fetch-daily-data/`, {
+    method:'POST',
+    headers:{'X-CSRFToken':'{{ csrf_token }}'},
+    body: fd
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(d.status === 'ok'){
+      if(st) st.textContent = d.message || 'Fetching... reloading in 15s'
+      if(btn){ btn.textContent='⏳ Updating...' }
+      setTimeout(()=>location.reload(), 15000)
+    } else {
+      if(st) st.textContent = d.message || 'Error — try again'
+      if(btn){ btn.disabled=false; btn.textContent='↓ Fetch Today\'s Data' }
+    }
+  })
+  .catch(()=>{
+    if(st) st.textContent='Network error — try again'
+    if(btn){ btn.disabled=false; btn.textContent='↓ Fetch Today\'s Data' }
+  })
+}
+
+// ── Entry re-validation ──
+function revalidateEntry(side, elo, ehi, t1, sl){
+  const btn = document.getElementById('reval-btn')
+  const res = document.getElementById('reval-result')
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Checking...' }
+  if(res){ res.style.display='none' }
+  const fd = new FormData()
+  fd.append('index','{{ index }}')
+  fd.append('side', side)
+  fd.append('entry_lo', elo)
+  fd.append('entry_hi', ehi)
+  fd.append('t1', t1)
+  fd.append('sl', sl)
+  fetch('/marketdata/revalidate-entry/',{
+    method:'POST',
+    headers:{'X-CSRFToken':'{{ csrf_token }}'},
+    body: fd
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(res){
+      res.textContent = d.note || d.message || d.status
+      res.className = 'reval-result ' + (d.status || 'LIVE')
+      res.style.display = 'block'
+    }
+    if(btn){ btn.disabled=false; btn.textContent='🔄 Check Premium Now' }
+  })
+  .catch(()=>{
+    if(res){ res.textContent='Network error'; res.className='reval-result DANGER'; res.style.display='block' }
+    if(btn){ btn.disabled=false; btn.textContent='🔄 Check Premium Now' }
+  })
+}
+
+// ── Signal countdown timer (market-hours aware) ──
+// Celery fires at :20, :40 of 9h and :00/:20/:40 of 10-15h, Mon-Fri only.
+// Outside market hours we show CLOSED state with time to next open.
+(function startSignalCountdown(){
+  const IST_OFFSET_MS = (5 * 60 + 30) * 60000;  // UTC+5:30
+
+  // Return {h, m, weekday} in IST for a given UTC timestamp
+  function toIST(ms){ const d = new Date(ms + IST_OFFSET_MS); return {h: d.getUTCHours(), m: d.getUTCMinutes(), wd: d.getUTCDay(), s: d.getUTCSeconds()}; }
+
+  // Signal slots (IST): 9:20, 9:40, 10:00…14:40, 15:00 — Mon-Fri only
+  function isWeekday(wd){ return wd >= 1 && wd <= 5; }
+  function inMarket(h, m){ return (h === 9 && m >= 15) || (h >= 10 && h <= 14) || (h === 15 && m <= 10); }
+
+  // Next signal fire time as UTC ms, from a given UTC now
+  function nextSignalMs(nowMs){
+    const ist = toIST(nowMs);
+    // Build candidate signal minutes for today (IST): 9:20, 9:40, 10:00, 10:20 ... 15:00
+    const slots = [];
+    if(isWeekday(ist.wd)){
+      for(let h = 9; h <= 15; h++){
+        const starts = (h === 9) ? [20, 40] : (h === 15) ? [0] : [0, 20, 40];
+        for(const min of starts) slots.push({h, min});
+      }
+    }
+    // Find first slot after current IST time
+    // IST midnight in UTC = nowMs - ((nowMs + IST_OFFSET_MS) % 86400000)
+    for(const sl of slots){
+      if(sl.h > ist.h || (sl.h === ist.h && sl.min > ist.m)){
+        const istMidnightUTC = nowMs - ((nowMs + IST_OFFSET_MS) % 86400000);
+        return istMidnightUTC + (sl.h * 60 + sl.min) * 60000;
+      }
+    }
+    // No slot today — find next trading weekday 9:20
+    let candidate = nowMs + 86400000;
+    for(let i = 0; i < 7; i++){
+      const c = toIST(candidate);
+      if(isWeekday(c.wd)){
+        const istMidnightUTC = candidate - ((candidate + IST_OFFSET_MS) % 86400000);
+        return istMidnightUTC + (9 * 60 + 20) * 60000;
+      }
+      candidate += 86400000;
+    }
+    return nowMs + 86400000; // fallback
+  }
+
+  function tick(){
+    const now      = Date.now();
+    const ist      = toIST(now);
+    const countEl  = document.getElementById('sig-countdown');
+    const progEl   = document.getElementById('sig-progress');
+    const nextEl   = document.getElementById('sig-next-time');
+    const lbl      = document.querySelector('.sig-timer-lbl');
+
+    const marketOpen = isWeekday(ist.wd) && inMarket(ist.h, ist.m);
+    const nextMs   = nextSignalMs(now);
+    const remaining= Math.max(0, Math.floor((nextMs - now) / 1000));
+    const mm       = String(Math.floor(remaining / 60)).padStart(2,'0');
+    const ss       = String(remaining % 60).padStart(2,'0');
+
+    if(lbl) lbl.textContent = marketOpen ? 'Next Signal In' : 'Market Closed';
+
+    if(countEl){
+      countEl.textContent = marketOpen ? mm + ':' + ss : '- - : - -';
+      countEl.className   = 'sig-timer-count' +
+        (!marketOpen ? ' closed' : remaining <= 30 ? ' firing' : remaining <= 90 ? ' urgent' : '');
+    }
+
+    if(progEl){
+      const INTERVAL_S = 20 * 60;
+      const elapsed = marketOpen ? (INTERVAL_S - remaining) : 0;
+      const pct = (elapsed / INTERVAL_S * 100).toFixed(1);
+      progEl.style.width = pct + '%';
+      progEl.className = 'sig-prog-bar' + (remaining <= 90 && marketOpen ? ' urgent' : '');
+    }
+
+    if(nextEl){
+      const nist = toIST(nextMs);
+      const hh   = String(nist.h).padStart(2,'0');
+      const mn   = String(nist.m).padStart(2,'0');
+      nextEl.textContent = hh + ':' + mn;
+    }
+  }
+
+  tick();
+  setInterval(tick, 1000);
+})();
+
+// ── Manual signal generation ──
+function forceGenerateSignal(){
+  const btn = document.getElementById('sig-gen-btn')
+  const st  = document.getElementById('sig-gen-status')
+  if(btn){ btn.disabled=true; btn.textContent='⏳ Generating...' }
+  if(st) st.textContent=''
+  const fd = new FormData()
+  fd.append('index', '{{ index }}')
+  fetch('/marketdata/force-generate-signal/', {
+    method:'POST',
+    headers:{'X-CSRFToken':'{{ csrf_token }}'},
+    body: fd
+  })
+  .then(r=>r.json())
+  .then(d=>{
+    if(d.status === 'ok'){
+      if(st) st.textContent = '✓ Triggered — reloading...'
+      if(btn) btn.textContent = '✓ Done'
+      setTimeout(()=>location.reload(), 12000)
+    } else if(d.status === 'rate_limited'){
+      if(st) st.textContent = d.message
+      if(btn){ btn.disabled=false; btn.textContent='⚡ Generate Signal Now' }
+      // re-enable after the wait period
+      setTimeout(()=>{
+        if(btn){ btn.disabled=false; btn.textContent='⚡ Generate Signal Now' }
+        if(st) st.textContent=''
+      }, (d.wait_seconds||300)*1000)
+    } else {
+      if(st) st.textContent = d.message||'Error — try again'
+      if(btn){ btn.disabled=false; btn.textContent='⚡ Generate Signal Now' }
+    }
+  })
+  .catch(()=>{
+    if(st) st.textContent='Network error — try again'
+    if(btn){ btn.disabled=false; btn.textContent='⚡ Generate Signal Now' }
+  })
+}
+
+// ── Auto-refresh spot every 30s ──
+let _rt = setInterval(()=>{
+  fetch('/marketdata/api/live-quotes/?indices={{ index }}')
+  .then(r=>r.json())
+  .then(d=>{
+    const q = d.quotes && d.quotes['{{ index }}']
+    if(!q) return
+    const spotEl = document.getElementById('rt-live-spot')
+    if(spotEl && q.value) spotEl.textContent = Math.round(q.value).toLocaleString('en-IN')
+    const pctEl = document.getElementById('rt-live-pct')
+    if(pctEl && q.change_pct !== undefined){
+      const up = q.change_pct >= 0
+      pctEl.textContent = (up ? '▲ ' : '▼ ') + Math.abs(q.change_pct).toFixed(2) + '%'
+      pctEl.className = 'spot-chg ' + (up ? 'up' : 'dn')
+    }
+  }).catch(()=>{})
+}, 30000)
+
+// ── Night Plan Section ──
+;(function loadNightPlan(){
+  const index = new URLSearchParams(location.search).get('index') || '{{ index }}';
+  const body  = document.getElementById('np-body');
+  const chip  = document.getElementById('np-bias-chip');
+  const dateEl= document.getElementById('np-plan-date');
+  if(!body) return;
+
+  // Determine if market is closed (after 3:30 PM or pre-open)
+  const now = new Date();
+  const ist = new Date(now.toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+  const h=ist.getHours(), m=ist.getMinutes(), wd=ist.getDay();
+  const afterClose = wd>=1 && wd<=5 && (h>15 || (h===15&&m>=30));
+  const weekend = wd===0 || wd===6;
+  const preOpen = wd>=1 && wd<=5 && h<9;
+
+  // Collapse during market hours, expand after close / pre-open / weekend
+  let collapsed = !(afterClose || weekend || preOpen);
+  function setCollapsed(c){
+    collapsed=c;
+    body.style.display=c?'none':'block';
+    document.getElementById('np-toggle-icon').textContent=c?'▶':'▼';
+  }
+  setCollapsed(collapsed);
+
+  window.toggleNightPlan=function(){
+    setCollapsed(!collapsed);
+    if(!body.dataset.loaded) fetchNP();
+  };
+
+  function fetchNP(){
+    body.dataset.loaded='1';
+    fetch(`/marketdata/api/night-plan/?index=${index}`)
+      .then(r=>r.json())
+      .then(d=>{
+        if(!d||d.status!=='ok'||!d.plan){
+          body.innerHTML='<div style="padding:16px;background:var(--card);border-radius:12px;border:1px solid var(--border);font-size:12px;color:var(--txt2);">Night plan unavailable.</div>';
+          return;
+        }
+        const p=d.plan;
+        // Populate header chip
+        if(chip){
+          const isUp=p.direction_bias&&p.direction_bias.includes('BULL');
+          const isDn=p.direction_bias&&p.direction_bias.includes('BEAR');
+          const label=isUp?'▲ BULLISH':isDn?'▼ BEARISH':'➡ SIDEWAYS';
+          chip.textContent=label;
+          chip.style.background=isUp?'rgba(34,197,94,.15)':isDn?'rgba(239,68,68,.15)':'rgba(245,158,11,.12)';
+          chip.style.color=isUp?'var(--greentxt)':isDn?'var(--redtxt)':'var(--ambertxt)';
+          chip.style.border=`1px solid ${isUp?'rgba(34,197,94,.3)':isDn?'rgba(239,68,68,.3)':'rgba(245,158,11,.3)'}`;
+          chip.style.display='inline-block';
+        }
+        if(dateEl && p.plan_for_date) dateEl.textContent='— '+p.plan_for_date;
+
+        const tr=p.trade||{};
+        const sc=p.scenario||{};
+        const gc=p.global_cues||[];
+
+        // Scenario bars
+        const bullPct=Math.round(sc.bullish_prob||0);
+        const sidePct=Math.round(sc.sideways_prob||0);
+        const bearPct=Math.round(sc.bearish_prob||0);
+        const scenHtml=`
+          <div style="display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;align-items:center;gap:7px;font-size:10px">
+              <span style="color:var(--greentxt);min-width:68px;font-weight:700">📈 Bullish</span>
+              <div style="flex:1;height:6px;background:var(--elevated);border-radius:3px;overflow:hidden"><div style="width:${bullPct}%;height:100%;background:var(--green);border-radius:3px"></div></div>
+              <span style="color:var(--greentxt);font-family:var(--mono);font-weight:900;min-width:28px;text-align:right">${bullPct}%</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;font-size:10px">
+              <span style="color:var(--ambertxt);min-width:68px;font-weight:700">➡ Sideways</span>
+              <div style="flex:1;height:6px;background:var(--elevated);border-radius:3px;overflow:hidden"><div style="width:${sidePct}%;height:100%;background:var(--amber);border-radius:3px"></div></div>
+              <span style="color:var(--ambertxt);font-family:var(--mono);font-weight:900;min-width:28px;text-align:right">${sidePct}%</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:7px;font-size:10px">
+              <span style="color:var(--redtxt);min-width:68px;font-weight:700">📉 Bearish</span>
+              <div style="flex:1;height:6px;background:var(--elevated);border-radius:3px;overflow:hidden"><div style="width:${bearPct}%;height:100%;background:var(--red);border-radius:3px"></div></div>
+              <span style="color:var(--redtxt);font-family:var(--mono);font-weight:900;min-width:28px;text-align:right">${bearPct}%</span>
+            </div>
+          </div>`;
+
+        // Global cues (top 4)
+        const gcHtml=(gc.slice(0,4).map(g=>{
+          const up=g.chg_pct>=0;
+          return `<div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05)">
+            <span style="font-size:10px;color:var(--txt2);font-weight:600">${g.name}</span>
+            <span style="font-size:10px;font-family:var(--mono);font-weight:800;color:${up?'var(--greentxt)':'var(--redtxt)'}">${up?'▲ +':'▼ '}${Math.abs(g.chg_pct).toFixed(2)}%</span>
+          </div>`;
+        })).join('');
+
+        // Trade card
+        const side=tr.side||'CE';
+        const isCE=side==='CE';
+        const trHtml=tr.strike?`
+          <div style="background:var(--elevated);border-radius:10px;padding:12px 14px;border:1px solid ${isCE?'rgba(34,197,94,.2)':'rgba(239,68,68,.2)'}">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+              <div>
+                <div style="font-size:11px;font-weight:900;padding:3px 10px;border-radius:6px;display:inline-block;
+                  background:${isCE?'rgba(34,197,94,.15)':'rgba(239,68,68,.15)'};
+                  color:${isCE?'var(--greentxt)':'var(--redtxt)'};
+                  border:1px solid ${isCE?'rgba(34,197,94,.3)':'rgba(239,68,68,.3)'}">
+                  ${isCE?'▲ BUY CE':'▼ BUY PE'}
+                </div>
+                <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:var(--txt);margin-top:5px;letter-spacing:-1px">
+                  ${tr.strike}<span style="font-size:13px;color:${isCE?'var(--greentxt)':'var(--redtxt)'}"> ${side}</span>
+                </div>
+              </div>
+              <div style="text-align:right">
+                <div style="font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase">Overnight</div>
+                <div style="font-size:11px;font-weight:800;color:var(--txt);font-family:var(--mono)">${p.expiry||''}</div>
+                <div style="font-size:9px;color:var(--txt3);margin-top:1px">${p.dte||'?'}D · Risk: ${p.risk_level||''}</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
+              <div style="background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:7px;color:var(--txt3);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Entry Zone</div>
+                <div style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--txt)">₹${tr.entry_lo}–${tr.entry_hi}</div>
+              </div>
+              <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:7px;color:var(--txt3);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Stop Loss</div>
+                <div style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--redtxt)">₹${tr.sl}</div>
+              </div>
+              <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:8px;text-align:center">
+                <div style="font-size:7px;color:var(--txt3);font-weight:700;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Target 1</div>
+                <div style="font-size:11px;font-weight:900;font-family:var(--mono);color:var(--greentxt)">₹${tr.t1}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:8px;font-size:9px;color:var(--txt3)">
+              <span>Capital: <strong style="color:var(--txt)">₹${Math.round(tr.capital||0).toLocaleString()}</strong></span>
+              <span style="color:rgba(255,255,255,.1)">|</span>
+              <span>R:R <strong style="color:var(--blue)">${tr.rr}:1</strong></span>
+              <span style="color:rgba(255,255,255,.1)">|</span>
+              <span>Lots: <strong style="color:var(--txt)">${tr.lot}</strong></span>
+            </div>
+          </div>`:'<div style="padding:10px;font-size:11px;color:var(--txt2);text-align:center">No overnight trade recommended.</div>';
+
+        // ── Prediction outcome panel (all recent, including PENDING) ─────
+        // Filter out WAIT rows (weekend/no-trade cleanup) — only show real trading signals
+        const allPreds = (d.last_predictions||[]).filter(lp=>lp.outcome!=='WAIT');
+        const OUTCOME_LABEL = {
+          HIT_TARGET:'✅ Target Hit', HIT_SL:'❌ SL Hit',
+          EXPIRED:'⏸ Expired', GAP_INVALIDATED:'⚡ Gap Invalidated',
+          STOP_HUNT:'⚠ Stop Hunt', PENDING:'⏳ Awaiting', WAIT:'— No Trade',
+        };
+        const OUTCOME_CLR = {
+          HIT_TARGET:'var(--greentxt)', HIT_SL:'var(--redtxt)',
+          EXPIRED:'var(--txt3)', GAP_INVALIDATED:'var(--ambertxt)',
+          STOP_HUNT:'var(--ambertxt)', PENDING:'var(--blue)', WAIT:'var(--txt3)',
+        };
+        const FAILURE_LABEL = {
+          GAP_UP_OPEN:'Gap UP at open (PE invalidated)', GAP_DOWN_OPEN:'Gap DOWN at open (CE invalidated)',
+          STOP_HUNT:'Stop Hunt — SL swept, then reversed to target',
+          NEWS_EVENT:'News/Macro Event', IV_CRUSH:'IV Crush',
+          TREND_REVERSAL:'Trend reversed against signal', WEAK_SIGNAL:'Weak confidence signal',
+        };
+        // Separate resolved failures for the admin warning
+        const failures = allPreds.filter(lp=>['GAP_INVALIDATED','STOP_HUNT','HIT_SL'].includes(lp.outcome));
+        let predHtml = '';
+        if(allPreds.length){
+          predHtml = `<div style="margin-top:12px">
+            <div style="font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px">📋 Prediction Track Record</div>
+            <div style="display:flex;flex-direction:column;gap:5px">`;
+          allPreds.forEach(lp=>{
+            const oc = lp.outcome||'PENDING';
+            const clr = OUTCOME_CLR[oc]||'var(--txt2)';
+            const lbl = OUTCOME_LABEL[oc]||oc;
+            const isPending = oc==='PENDING';
+            const isBad = ['GAP_INVALIDATED','STOP_HUNT','HIT_SL'].includes(oc);
+            const gapStr = lp.gap_pct!=null ? (lp.gap_pct>=0?`▲ +${lp.gap_pct.toFixed(2)}%`:`▼ ${lp.gap_pct.toFixed(2)}%`) : '';
+            const gapClr = (lp.gap_pct||0)>=0?'var(--greentxt)':'var(--redtxt)';
+            const failLbl = lp.failure_reason ? (FAILURE_LABEL[lp.failure_reason]||lp.failure_reason) : '';
+            const rowBorder = isBad?'rgba(239,68,68,.25)':isPending?'rgba(59,130,246,.2)':'var(--border)';
+            const rowBg = isBad?'rgba(239,68,68,.04)':isPending?'rgba(59,130,246,.04)':'var(--elevated)';
+            predHtml += `<div style="background:${rowBg};border-radius:8px;padding:9px 11px;border:1px solid ${rowBorder}">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0">
+                  <span style="font-size:9px;color:var(--txt3);font-weight:600;white-space:nowrap">${lp.date}</span>
+                  <span style="font-size:11px;font-weight:900;font-family:var(--mono);color:${lp.side==='CE'?'var(--greentxt)':'var(--redtxt)'}">${lp.side==='CE'?'▲':'▼'} ${lp.strike||'?'} ${lp.side||''}</span>
+                  ${gapStr&&!isPending?`<span style="font-size:9px;font-weight:700;color:${gapClr}">Gap ${gapStr}</span>`:''}
+                </div>
+                <span style="font-size:10px;font-weight:900;color:${clr};white-space:nowrap">${lbl}</span>
+              </div>
+              ${failLbl?`<div style="font-size:9px;color:var(--ambertxt);font-weight:700;margin-top:4px">⚠ ${failLbl}</div>`:''}
+              ${lp.failure_note&&!isPending?`<div style="font-size:9px;color:var(--txt2);line-height:1.5;margin-top:3px">${lp.failure_note}</div>`:''}
+              ${isPending?`<div style="font-size:9px;color:var(--txt3);margin-top:3px">Resolves once next-day market data is available.</div>`:''}
+            </div>`;
+          });
+          predHtml += '</div></div>';
+        }
+
+        body.innerHTML=`
+          ${failures.length ? `
+          <div style="display:flex;align-items:flex-start;gap:10px;padding:10px 14px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.3);border-radius:10px;margin-bottom:10px">
+            <span style="font-size:16px;flex-shrink:0">🔴</span>
+            <div style="flex:1;min-width:0">
+              <div style="font-size:11px;font-weight:900;color:var(--redtxt);margin-bottom:3px">PREDICTION FAILED — ADMIN REVIEW REQUIRED</div>
+              <div style="font-size:10px;color:var(--txt2);line-height:1.5">${failures[0].failure_note||'See track record below for details.'}</div>
+              ${failures[0].failure_reason?`<div style="font-size:9px;font-weight:800;color:var(--ambertxt);margin-top:4px">Root cause: ${FAILURE_LABEL[failures[0].failure_reason]||failures[0].failure_reason}</div>`:''}
+            </div>
+          </div>` : ''}
+          <div style="background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:14px">
+            <div>
+              <div style="font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:6px">Tonight's Overnight Trade</div>
+              ${trHtml}
+              ${predHtml}
+            </div>
+            <div>
+              <div style="font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:8px">Tomorrow's Scenarios</div>
+              ${scenHtml}
+              <div style="margin-top:12px">
+                <div style="font-size:8px;color:var(--txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:4px">Global Cues</div>
+                ${gcHtml}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:9px;color:var(--txt3);margin-top:5px;text-align:right">
+            Generated ${p.generated_at||''} · <a href="/marketdata/night-plan/?index=${index}" style="color:var(--blue);text-decoration:none">Full analysis →</a>
+          </div>`;
+      })
+      .catch(()=>{
+        body.innerHTML='<div style="padding:16px;background:var(--card);border-radius:12px;border:1px solid var(--border);font-size:12px;color:var(--txt2);">Night plan unavailable.</div>';
+      });
+  }
+
+  // Auto-load if expanded
+  if(!collapsed) fetchNP();
+})();
+
+// ── Safety Score Section ──
+;(function loadSafety(){
+  fetch('/api/safety-dashboard/')
+    .then(r=>r.json())
+    .then(data=>{
+      const el=document.getElementById('safetyContent');
+      if(!data||!data.scores||!data.scores.length){
+        el.innerHTML='<div style="padding:30px 20px;text-align:center;background:var(--card);border-radius:12px;border:1px solid var(--border);"><i class="bi bi-shield-slash" style="font-size:28px;opacity:.2;display:block;margin-bottom:8px;"></i><p style="color:var(--txt2);font-size:12px;">Safety scores update during market hours (9:15 AM – 3:30 PM IST).</p></div>';
+        return;
+      }
+      const LABEL={'SAFE':'SAFE TO TRADE','CAUTION':'CAUTION','AVOID':'AVOID BUYING','NEUTRAL':'CAUTION','SAFE_CALL':'SAFE — BUY CE','SAFE_PUT':'SAFE — BUY PE'};
+      let html='';
+      if(data.event_warning) html+=`<div class="sv-event danger"><i class="bi bi-exclamation-triangle-fill"></i>${data.event_warning}</div>`;
+      if(data.conflict_warning) html+=`<div class="sv-event warning"><i class="bi bi-shuffle"></i>${data.conflict_warning}</div>`;
+      html+='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">';
+      (data.scores||[]).forEach(s=>{
+        const score=s.overall_score||0;
+        const clr=score>=65?'var(--green)':score>=50?'var(--gold)':'var(--red)';
+        const dash=380*(1-score/100);
+        const verdict=s.verdict||'CAUTION';
+        const verdictLabel=LABEL[verdict]||verdict;
+        html+=`<div class="svc">
+          <div style="font-size:10px;font-weight:800;color:var(--txt2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.6px;">${s.index||'—'}</div>
+          <div class="safety-score-ring">
+            <svg viewBox="0 0 140 140" width="120" height="120">
+              <circle cx="70" cy="70" r="60" class="ring-track"/>
+              <circle cx="70" cy="70" r="60" class="ring-fill" style="stroke:${clr};stroke-dashoffset:${dash};"/>
+            </svg>
+            <div class="ring-label"><div class="ring-num" style="color:${clr};">${Math.round(score)}</div><div class="ring-sub">/100</div></div>
+          </div>
+          <div class="sv-verdict ${verdict}">
+            <div style="font-size:12px;font-weight:800;">${verdictLabel}</div>
+            <div style="font-size:10px;margin-top:2px;">${s.suggested_side||''}</div>
+          </div>
+          <div style="font-size:10px;color:var(--txt2);text-align:left;line-height:1.5;">${s.reasoning||''}</div>
+          ${s.positive_factors&&s.positive_factors.length?s.positive_factors.slice(0,2).map(f=>`<div style="font-size:10px;color:var(--green);text-align:left;">✓ ${f}</div>`).join(''):''}
+          ${s.negative_factors&&s.negative_factors.length?s.negative_factors.slice(0,2).map(f=>`<div style="font-size:10px;color:var(--red);text-align:left;">✗ ${f}</div>`).join(''):''}
+        </div>`;
+      });
+      html+='</div>';
+      el.innerHTML=html;
+    })
+    .catch(()=>{
+      const el=document.getElementById('safetyContent');
+      if(el) el.innerHTML='<div style="padding:20px;text-align:center;background:var(--card);border-radius:12px;border:1px solid var(--border);font-size:12px;color:var(--txt2);">Safety API unavailable.</div>';
+    });
+})();
+</script>
+
+<script>
+/* ── Stop Hunt Radar loader ── */
+(function(){
+  const index = new URLSearchParams(location.search).get('index') || 'NIFTY';
+  fetch(`/marketdata/api/stop-hunt/?index=${index}`)
+    .then(r=>r.json())
+    .then(data=>{
+      const el = document.getElementById('stopHuntContent');
+      if(!el) return;
+      let html = '';
+
+      /* Key Levels bar */
+      if(data.key_levels && data.key_levels.length){
+        html += '<div class="sh-keylevels">';
+        data.key_levels.forEach(kl=>{
+          html += `<div class="sh-kl"><span class="sh-kl-lbl">${kl.label}</span><span class="sh-kl-val" style="color:${kl.color||'var(--txt1)'};">${kl.value ? Number(kl.value).toLocaleString('en-IN',{maximumFractionDigits:0}) : '—'}</span></div>`;
+        });
+        html += '</div>';
+      }
+
+      /* Sweeps */
+      if(data.sweeps && data.sweeps.length){
+        data.sweeps.forEach(sw=>{
+          const icon = sw.type === 'bear_trap' ? '🟢' : '🔴';
+          const sig  = sw.type === 'bear_trap'
+            ? '<span class="sh-sweep-signal green">BUY CE</span>'
+            : '<span class="sh-sweep-signal red">BUY PE</span>';
+          html += `<div class="sh-sweep ${sw.type}">
+            <span class="sh-sweep-icon">${icon}</span>
+            <div class="sh-sweep-body">
+              <div class="sh-sweep-label ${sw.type}">${sw.label||sw.type.replace('_',' ').toUpperCase()}</div>
+              <div class="sh-sweep-desc">${sw.desc||''}</div>
+              <div class="sh-sweep-meta">Level ${Number(sw.level||0).toLocaleString('en-IN',{maximumFractionDigits:0})} · ${sw.time||''} · ${sw.high_vol?'⚡ High Volume':''}</div>
+            </div>${sig}</div>`;
+        });
+      } else {
+        html += '<p style="font-size:11px;color:var(--txt2);text-align:center;padding:12px 0;">No sweeps detected in recent candles.</p>';
+      }
+
+      /* Liquidity zones */
+      if(data.liquidity_zones && data.liquidity_zones.length){
+        html += '<div style="margin-top:12px;font-size:9px;font-weight:800;letter-spacing:.5px;color:var(--txt3);text-transform:uppercase;margin-bottom:6px;">Liquidity Zones</div>';
+        html += '<div class="sh-zones-grid">';
+        data.liquidity_zones.forEach(z=>{
+          const side = z.side || (z.level > (data.spot||0) ? 'above' : 'below');
+          const risk = (z.risk||'').toLowerCase();
+          html += `<div class="sh-zone ${side}">
+            <span class="sh-zone-level">${Number(z.level).toLocaleString('en-IN',{maximumFractionDigits:0})}</span>
+            <span class="sh-zone-label">${z.label||''}</span>
+            <span class="sh-zone-sl">${z.stop_type||''}</span>
+            <span class="sh-zone-risk ${risk}">${z.risk||''}</span>
+          </div>`;
+        });
+        html += '</div>';
+      }
+
+      /* Safe-to-enter summary */
+      if(data.safe_to_enter !== undefined){
+        const ok = data.safe_to_enter;
+        html += `<div style="margin-top:14px;padding:8px 14px;border-radius:10px;background:${ok?'rgba(34,197,94,.08)':'rgba(239,68,68,.08)'};border:1px solid ${ok?'rgba(34,197,94,.3)':'rgba(239,68,68,.3)'};display:flex;align-items:center;gap:8px;">
+          <span style="font-size:16px;">${ok?'✅':'⚠️'}</span>
+          <div>
+            <div style="font-size:11px;font-weight:800;color:${ok?'var(--green)':'var(--red)'};">${ok?'SAFE TO ENTER':'CAUTION — SWEEP RISK'}</div>
+            <div style="font-size:10px;color:var(--txt2);">${data.safe_reason||''}</div>
+          </div>
+        </div>`;
+      }
+
+      el.innerHTML = html || '<p style="color:var(--txt2);font-size:12px;text-align:center;padding:20px;">No stop hunt data available.</p>';
+    })
+    .catch(()=>{
+      const el = document.getElementById('stopHuntContent');
+      if(el) el.innerHTML = '<div style="padding:20px;text-align:center;background:var(--card);border-radius:12px;border:1px solid var(--border);font-size:12px;color:var(--txt2);">Stop hunt data unavailable.</div>';
+    });
+})();
+</script>
+{% endblock %}

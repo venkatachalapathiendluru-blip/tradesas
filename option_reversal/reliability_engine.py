@@ -169,7 +169,7 @@ def update_reliability_all(index: Optional[str] = None, force: bool = False) -> 
     Recalculate PRI for all signals (or filtered by index)
 
     Args:
-        index: Optional index filter (NIFTY, BANKNIFTY, SENSEX)
+        index: Optional index filter (NIFTY, SENSEX)
         force: If True, update all signals. If False, only update those with backtest data
 
     Returns:

@@ -10,7 +10,7 @@ if __name__ == "__main__":
         "fastapi_app.main:app",
         host="0.0.0.0",
         port=8003,
-        reload=True,
+        reload=False,
         log_level="info",
         access_log=True,
     )

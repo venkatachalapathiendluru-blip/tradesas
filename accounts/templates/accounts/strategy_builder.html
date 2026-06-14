@@ -128,7 +128,6 @@ nav{background:var(--bg2);border-bottom:1px solid var(--b);padding:0 20px;height
             <label>Index</label>
             <select id="sb-index" onchange="onIndexChange()">
               <option value="NIFTY">NIFTY</option>
-              <option value="BANKNIFTY">BANKNIFTY</option>
               <option value="SENSEX">SENSEX</option>
             </select>
           </div>
@@ -266,11 +265,11 @@ function bsPrice(S,K,T,type){
 let legs = [];
 let legId = 0;
 
-const STEP = {NIFTY:50,BANKNIFTY:100,SENSEX:100};
+const STEP = {NIFTY:50,SENSEX:100};
 
 function onIndexChange(){
   const idx = document.getElementById('sb-index').value;
-  const spot = {NIFTY:24000,BANKNIFTY:54000,SENSEX:80000}[idx]||24000;
+  const spot = {NIFTY:24000,SENSEX:80000}[idx]||24000;
   document.getElementById('sb-spot').value=spot;
   drawPayoff();
 }

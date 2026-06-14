@@ -1,0 +1,243 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Pre-Built Algos | TradeAssist Pro{% endblock %}
+{% block content %}
+<div style="max-width:1200px;margin:0 auto;padding:24px 16px;">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:24px;">
+    <div style="width:40px;height:40px;border-radius:10px;background:rgba(59,130,246,.15);display:flex;align-items:center;justify-content:center;font-size:20px;">⚡</div>
+    <div>
+      <div style="font-size:22px;font-weight:800;color:var(--t1);">Pre-Built Algos</div>
+      <div style="font-size:12px;color:var(--t3);margin-top:2px;">Professionally backtested option buying strategies — one-click deploy</div>
+    </div>
+    <a href="/strategy/algos/portfolio/" style="margin-left:auto;padding:8px 16px;border-radius:8px;background:rgba(59,130,246,.15);color:var(--blue);font-size:12px;font-weight:700;text-decoration:none;border:1px solid rgba(59,130,246,.3);">
+      My Portfolio
+    </a>
+  </div>
+
+  <!-- Filter chips -->
+  <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;">
+    <button onclick="filterAlgos('all')" id="f-all" class="filter-chip active" style="padding:6px 14px;border-radius:20px;border:1px solid var(--blue);background:rgba(59,130,246,.15);color:var(--blue);font-size:11px;font-weight:700;cursor:pointer;">All</button>
+    <button onclick="filterAlgos('NIFTY')" id="f-NIFTY" class="filter-chip" style="padding:6px 14px;border-radius:20px;border:1px solid var(--b);background:transparent;color:var(--t2);font-size:11px;font-weight:700;cursor:pointer;">NIFTY</button>
+    <button onclick="filterAlgos('SENSEX')" id="f-SENSEX" class="filter-chip" style="padding:6px 14px;border-radius:20px;border:1px solid var(--b);background:transparent;color:var(--t2);font-size:11px;font-weight:700;cursor:pointer;">SENSEX</button>
+  </div>
+
+  <!-- Algo cards grid -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:20px;" id="algo-grid">
+    {% for algo in algos %}
+    <div class="algo-card" data-index="{{ algo.index }}"
+         style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:24px;transition:border-color .2s,box-shadow .2s;position:relative;overflow:hidden;">
+      <div style="position:absolute;top:0;left:0;right:0;height:3px;background:{% if algo.index == 'NIFTY' %}var(--blue){% else %}#f59e0b{% endif %};opacity:.8;"></div>
+
+      <!-- Title row -->
+      <div style="display:flex;align-items:flex-start;gap:12px;margin-bottom:12px;">
+        <div style="width:44px;height:44px;border-radius:10px;background:{% if algo.index == 'NIFTY' %}rgba(59,130,246,.15){% else %}rgba(245,158,11,.15){% endif %};display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0;">
+          {% if algo.algo_type == 'orb' %}🎯{% elif algo.algo_type == 'signal' %}📡{% elif algo.algo_type == 'trend' %}📈{% else %}⚡{% endif %}
+        </div>
+        <div style="flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:16px;font-weight:800;color:var(--t1);">{{ algo.name }}</span>
+            <span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;
+              {% if algo.index == 'NIFTY' %}background:rgba(59,130,246,.15);color:var(--blue);{% else %}background:rgba(245,158,11,.15);color:#f59e0b;{% endif %}">
+              {{ algo.index }}
+            </span>
+            {% if algo.is_high_risk %}<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(239,68,68,.15);color:var(--red);">High Risk</span>{% endif %}
+            {% if algo.id in user_deployed_ids %}<span style="padding:2px 8px;border-radius:12px;font-size:10px;font-weight:700;background:rgba(34,197,94,.15);color:var(--green);">✓ Deployed</span>{% endif %}
+          </div>
+          <!-- Tags -->
+          <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
+            {% for tag in algo.tags %}
+            <span style="padding:2px 7px;border-radius:10px;font-size:9px;font-weight:600;background:rgba(255,255,255,.05);color:var(--t3);border:1px solid rgba(255,255,255,.08);">{{ tag }}</span>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <!-- Description -->
+      <p style="font-size:11px;color:var(--t3);line-height:1.6;margin:0 0 14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">{{ algo.description }}</p>
+
+      <!-- Stats row -->
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;">
+        {% for label,val,color in algo.id|stringformat:"s"|slice:":0"|add:""|center:0 %}{% endfor %}
+        <div style="background:rgba(255,255,255,.03);border-radius:8px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">Win Rate</div>
+          <div style="font-size:14px;font-weight:900;color:var(--green);font-family:var(--mono);">+{{ algo.win_rate_1y }}%</div>
+        </div>
+        <div style="background:rgba(255,255,255,.03);border-radius:8px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">Profit Factor</div>
+          <div style="font-size:14px;font-weight:900;color:var(--green);font-family:var(--mono);">{{ algo.profit_factor }}</div>
+        </div>
+        <div style="background:rgba(255,255,255,.03);border-radius:8px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">R/R Ratio</div>
+          <div style="font-size:14px;font-weight:900;color:var(--blue);font-family:var(--mono);">{{ algo.rr_ratio }}x</div>
+        </div>
+        <div style="background:rgba(255,255,255,.03);border-radius:8px;padding:8px;text-align:center;">
+          <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px;">Max DD</div>
+          <div style="font-size:14px;font-weight:900;color:var(--red);font-family:var(--mono);">-{{ algo.max_drawdown_pct }}%</div>
+        </div>
+      </div>
+
+      <!-- Returns row -->
+      <div style="display:flex;gap:12px;padding:10px 14px;background:rgba(34,197,94,.05);border-radius:8px;border:1px solid rgba(34,197,94,.1);margin-bottom:14px;flex-wrap:wrap;">
+        <div><span style="font-size:10px;color:var(--t3);">6M Return</span> <span style="font-size:12px;font-weight:800;color:var(--green);font-family:var(--mono);margin-left:4px;">+{{ algo.return_6m }}%</span></div>
+        <div style="width:1px;background:rgba(255,255,255,.08);"></div>
+        <div><span style="font-size:10px;color:var(--t3);">1Y Return</span> <span style="font-size:12px;font-weight:800;color:var(--green);font-family:var(--mono);margin-left:4px;">+{{ algo.return_1y }}%</span></div>
+        <div style="width:1px;background:rgba(255,255,255,.08);"></div>
+        <div><span style="font-size:10px;color:var(--t3);">Gross P&L</span> <span style="font-size:12px;font-weight:800;color:var(--green);font-family:var(--mono);margin-left:4px;">₹{{ algo.gross_pnl_1y|floatformat:0 }}</span></div>
+        <div style="margin-left:auto;font-size:10px;color:var(--t3);"><i class="bi bi-people-fill"></i> {{ algo.deployed_users_count }} users</div>
+      </div>
+
+      <!-- Meta row -->
+      <div style="display:flex;gap:12px;font-size:10px;color:var(--t3);margin-bottom:14px;">
+        <span><i class="bi bi-bullseye"></i> {{ algo.best_conditions }}</span>
+        <span><i class="bi bi-graph-up"></i> {{ algo.rationale }}</span>
+        <span><i class="bi bi-lightning"></i> {{ algo.trade_frequency }} frequency</span>
+        <span><i class="bi bi-currency-rupee"></i> Min ₹{{ algo.min_capital|floatformat:0 }}</span>
+      </div>
+
+      <!-- Action buttons -->
+      <div style="display:flex;gap:10px;align-items:center;">
+        <a href="/strategy/algos/{{ algo.slug }}/" style="padding:8px 16px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;font-weight:600;text-decoration:none;">
+          View Details
+        </a>
+        {% if user.is_authenticated %}
+          {% if algo.id in user_deployed_ids %}
+            <button onclick="openDeployModal('{{ algo.slug }}','{{ algo.name }}',{{ algo.min_capital }},'update')"
+                    style="padding:8px 16px;border-radius:8px;border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.1);color:var(--green);font-size:12px;font-weight:700;cursor:pointer;">
+              Manage Deployment
+            </button>
+          {% else %}
+            <button onclick="openDeployModal('{{ algo.slug }}','{{ algo.name }}',{{ algo.min_capital }},'paper')"
+                    style="padding:8px 16px;border-radius:8px;border:1px solid var(--b);background:rgba(255,255,255,.04);color:var(--t2);font-size:12px;font-weight:600;cursor:pointer;">
+              Deploy Virtual
+            </button>
+            <button onclick="openDeployModal('{{ algo.slug }}','{{ algo.name }}',{{ algo.min_capital }},'live')"
+                    style="padding:8px 16px;border-radius:8px;background:var(--blue);color:#fff;font-size:12px;font-weight:700;border:none;cursor:pointer;">
+              Deploy Live
+            </button>
+          {% endif %}
+        {% else %}
+          <a href="/login/" style="padding:8px 16px;border-radius:8px;background:var(--blue);color:#fff;font-size:12px;font-weight:700;text-decoration:none;">Login to Deploy</a>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+    <div style="grid-column:1/-1;text-align:center;padding:60px 20px;color:var(--t3);">
+      <div style="font-size:40px;margin-bottom:12px;opacity:.3;">⚡</div>
+      <div style="font-size:14px;">No pre-built algos available yet.</div>
+      <div style="font-size:12px;margin-top:4px;">Run: <code>.venv/bin/python manage.py seed_prebuilt_algos</code></div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- Deploy Modal -->
+<div id="deploy-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:1000;align-items:center;justify-content:center;">
+  <div style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:28px;width:100%;max-width:420px;margin:20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+      <div style="font-size:16px;font-weight:800;color:var(--t1);" id="modal-title">Deploy Strategy</div>
+      <button onclick="closeDeployModal()" style="background:none;border:none;color:var(--t3);font-size:18px;cursor:pointer;">✕</button>
+    </div>
+
+    <form id="deploy-form">
+      {% csrf_token %}
+      <!-- Mode toggle -->
+      <div style="margin-bottom:16px;">
+        <div style="font-size:11px;color:var(--t3);font-weight:600;margin-bottom:8px;text-transform:uppercase;">Trading Mode</div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="setMode('paper')" id="mode-paper"
+                  style="flex:1;padding:10px;border-radius:8px;border:2px solid var(--blue);background:rgba(59,130,246,.15);color:var(--blue);font-weight:700;font-size:12px;cursor:pointer;">
+            📄 Paper (Virtual)
+          </button>
+          <button type="button" onclick="setMode('live')" id="mode-live"
+                  style="flex:1;padding:10px;border-radius:8px;border:1px solid var(--b);background:transparent;color:var(--t2);font-weight:700;font-size:12px;cursor:pointer;">
+            ⚡ Live
+          </button>
+        </div>
+        <input type="hidden" name="mode" id="mode-input" value="paper">
+      </div>
+
+      <!-- Multiplier -->
+      <div style="margin-bottom:20px;">
+        <div style="font-size:11px;color:var(--t3);font-weight:600;margin-bottom:8px;text-transform:uppercase;">Investment Multiplier</div>
+        <div style="display:flex;gap:6px;">
+          {% for mx in "12345" %}
+          <button type="button" onclick="setMultiplier({{ mx }})" id="mult-{{ mx }}"
+                  style="flex:1;padding:10px 0;border-radius:8px;border:{% if mx == '1' %}2px solid var(--blue);background:rgba(59,130,246,.15);color:var(--blue);{% else %}1px solid var(--b);background:transparent;color:var(--t2);{% endif %}font-weight:700;font-size:13px;cursor:pointer;">
+            {{ mx }}x
+          </button>
+          {% endfor %}
+        </div>
+        <input type="hidden" name="multiplier" id="mult-input" value="1">
+      </div>
+
+      <div style="padding:12px;background:rgba(255,255,255,.03);border-radius:8px;margin-bottom:16px;font-size:11px;color:var(--t3);">
+        Min Capital Required: <strong style="color:var(--t1);" id="modal-capital">₹0</strong>
+      </div>
+
+      <button type="submit"
+              style="width:100%;padding:12px;border-radius:10px;background:var(--blue);color:#fff;font-size:14px;font-weight:800;border:none;cursor:pointer;">
+        Confirm Deploy
+      </button>
+    </form>
+  </div>
+</div>
+
+<style>
+.algo-card:hover { border-color: rgba(59,130,246,.4)!important; box-shadow: 0 4px 24px rgba(59,130,246,.08); }
+</style>
+
+<script>
+let _currentSlug = '', _baseCapital = 0;
+
+function openDeployModal(slug, name, capital, defaultMode) {
+  _currentSlug = slug; _baseCapital = capital;
+  document.getElementById('modal-title').textContent = 'Deploy: ' + name;
+  document.getElementById('modal-capital').textContent = '₹' + capital.toLocaleString('en-IN');
+  document.getElementById('deploy-modal').style.display = 'flex';
+  setMode(defaultMode === 'live' ? 'live' : 'paper');
+  setMultiplier(1);
+}
+function closeDeployModal() { document.getElementById('deploy-modal').style.display = 'none'; }
+
+function setMode(m) {
+  document.getElementById('mode-input').value = m;
+  ['paper','live'].forEach(id => {
+    const el = document.getElementById('mode-' + id);
+    if (id === m) { el.style.border = '2px solid var(--blue)'; el.style.background = 'rgba(59,130,246,.15)'; el.style.color = 'var(--blue)'; }
+    else          { el.style.border = '1px solid var(--b)';    el.style.background = 'transparent';           el.style.color = 'var(--t2)'; }
+  });
+}
+function setMultiplier(n) {
+  document.getElementById('mult-input').value = n;
+  [1,2,3,4,5].forEach(i => {
+    const el = document.getElementById('mult-' + i);
+    if (i === n) { el.style.border = '2px solid var(--blue)'; el.style.background = 'rgba(59,130,246,.15)'; el.style.color = 'var(--blue)'; }
+    else         { el.style.border = '1px solid var(--b)';    el.style.background = 'transparent';           el.style.color = 'var(--t2)'; }
+  });
+  document.getElementById('modal-capital').textContent = '₹' + (_baseCapital * n).toLocaleString('en-IN');
+}
+
+document.getElementById('deploy-form').addEventListener('submit', function(e) {
+  e.preventDefault();
+  const fd = new FormData(this);
+  fetch('/strategy/algos/' + _currentSlug + '/deploy/', { method:'POST', body:fd,
+    headers:{'X-CSRFToken': fd.get('csrfmiddlewaretoken')} })
+  .then(r => r.json()).then(d => {
+    if (d.success) { closeDeployModal(); location.href = d.redirect_url || location.href; }
+    else alert(d.message || 'Deploy failed');
+  }).catch(() => alert('Network error'));
+});
+
+function filterAlgos(index) {
+  document.querySelectorAll('.algo-card').forEach(c => {
+    c.style.display = (index === 'all' || c.dataset.index === index) ? '' : 'none';
+  });
+  document.querySelectorAll('.filter-chip').forEach(b => {
+    b.style.border = '1px solid var(--b)'; b.style.background = 'transparent'; b.style.color = 'var(--t2)';
+  });
+  const active = document.getElementById('f-' + index);
+  if (active) { active.style.border = '1px solid var(--blue)'; active.style.background = 'rgba(59,130,246,.15)'; active.style.color = 'var(--blue)'; }
+}
+</script>
+{% endblock %}

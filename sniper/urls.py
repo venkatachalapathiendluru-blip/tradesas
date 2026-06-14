@@ -10,7 +10,6 @@ urlpatterns = [
 
     # === INDEX-SPECIFIC DASHBOARDS ===
     path("dashboard/nifty/", views.sniper_dashboard, {"index": "NIFTY"}, name="sniper_nifty"),
-    path("dashboard/banknifty/", views.sniper_dashboard, {"index": "BANKNIFTY"}, name="sniper_banknifty"),
     path("dashboard/sensex/", views.sniper_dashboard, {"index": "SENSEX"}, name="sniper_sensex"),
 
     # === JSON API ===

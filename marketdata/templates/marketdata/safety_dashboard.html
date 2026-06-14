@@ -12,16 +12,35 @@
 .score-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.07);margin-top:6px;overflow:hidden;}
 .score-fill{height:100%;border-radius:3px;transition:width 1.2s ease;}
 .verdict-card{border-radius:12px;padding:16px 18px;border:1.5px solid;text-align:center;}
-.verdict-SAFE_CALL{border-color:var(--green);background:var(--green-d);}
-.verdict-SAFE_PUT{border-color:var(--red);background:var(--red-d);}
+.verdict-SAFE{border-color:var(--green);background:var(--green-d);}
+.verdict-CAUTION{border-color:var(--gold);background:var(--gold-d);}
+.verdict-AVOID{border-color:var(--red);background:var(--red-d);}
+.verdict-SAFE_CALL,.verdict-SAFE_PUT{border-color:var(--green);background:var(--green-d);}
 .verdict-UNSAFE_RANGEBOUND,.verdict-UNSAFE_LOW_VOL,.verdict-UNSAFE_IV_CRUSH,.verdict-UNSAFE_EXPIRY,.verdict-UNSAFE_VIX,.verdict-UNSAFE_TREND,.verdict-UNSAFE_OI{border-color:var(--gold);background:var(--gold-d);}
+.verdict-NEUTRAL{border-color:var(--gold);background:var(--gold-d);}
 .verdict-WAIT{border-color:var(--blue);background:var(--blue-d);}
+.event-banner{border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;}
+.event-banner.danger{background:rgba(239,68,68,.12);border:1.5px solid var(--red);color:var(--red);}
+.event-banner.warning{background:rgba(245,158,11,.12);border:1.5px solid var(--gold);color:var(--gold);}
 {% endblock %}
 {% block content %}
 <div style="margin-bottom:18px;">
   <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;display:flex;align-items:center;gap:5px;"><span style="width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block;"></span>Option Buyer Safety</div>
   <h1 style="font-size:22px;font-weight:800;margin:0;">Safety Score Dashboard</h1>
   <div style="font-size:11px;color:var(--t3);margin-top:3px;">Should you buy options right now? Check the safety score first.</div>
+</div>
+
+<!-- Live spot bar via RT engine -->
+<div id="sd-live-bar" style="display:none;align-items:center;gap:10px;font-size:11px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:5px 12px;margin-bottom:14px;">
+  <span style="width:6px;height:6px;border-radius:50%;background:#22c55e;display:inline-block;animation:blink 1.5s infinite;"></span>
+  <span id="sd-live-idx" style="color:var(--t3);font-size:10px;font-weight:700;">NIFTY</span>
+  <span id="sd-live-spot" style="font-weight:800;font-family:var(--mono);color:var(--t1);">—</span>
+  <span id="sd-live-chg" style="font-size:10px;font-weight:700;">—</span>
+  <span style="color:var(--t3);font-size:9px;">·</span>
+  <span style="color:var(--t3);font-size:10px;">CE</span>
+  <span id="sd-live-ce" style="font-weight:700;color:var(--green);font-family:var(--mono);">—</span>
+  <span style="color:var(--t3);font-size:10px;">PE</span>
+  <span id="sd-live-pe" style="font-weight:700;color:var(--red);font-family:var(--mono);">—</span>
 </div>
 
 <div id="safetyContent">
@@ -55,18 +74,50 @@
 
 {% block extra_js %}
 <script>
+// ── Live spot via RT engine ──
+if(window.RT){
+  const bar=document.getElementById('sd-live-bar');
+  if(bar) bar.style.display='flex';
+  RT.setIndex('NIFTY');
+  RT.on('realtime', function(d){
+    const s=document.getElementById('sd-live-spot'),c=document.getElementById('sd-live-chg'),ce=document.getElementById('sd-live-ce'),pe=document.getElementById('sd-live-pe'),ix=document.getElementById('sd-live-idx');
+    if(ix) ix.textContent=d.index;
+    if(s&&d.spot) s.textContent=Number(d.spot).toLocaleString('en-IN',{maximumFractionDigits:2});
+    if(c&&d.change_pct!==undefined){const p=Number(d.change_pct);c.textContent=(p>=0?'+':'')+p.toFixed(2)+'%';c.style.color=p>=0?'var(--green)':'var(--red)';}
+    if(ce&&d.atm_ce) ce.textContent='₹'+Number(d.atm_ce).toFixed(0);
+    if(pe&&d.atm_pe) pe.textContent='₹'+Number(d.atm_pe).toFixed(0);
+  });
+}
+
 // Load safety scores via API
 fetch('/api/safety-dashboard/')
   .then(r=>r.json())
   .then(data=>{
     const el=document.getElementById('safetyContent');
-    if(!data || !data.scores) { el.innerHTML='<div class="empty-state"><i class="bi bi-info-circle"></i><p>Safety scores not available. Run update_safety_indicators management command.</p></div>'; return; }
+    if(!data || !data.scores || !data.scores.length) {
+      el.innerHTML='<div class="empty-state" style="padding:40px 20px;text-align:center;"><i class="bi bi-shield-slash" style="font-size:32px;opacity:.25;display:block;margin-bottom:10px;"></i><p style="color:var(--t2);font-size:13px;">Safety scores not available right now.</p><p style="color:var(--t3);font-size:11px;margin-top:6px;">This page updates during market hours (9:15 AM – 3:30 PM IST).<br>Come back when the market is open.</p><a href="/marketdata/daily-setup/" style="display:inline-block;margin-top:14px;padding:8px 18px;background:rgba(249,115,22,.1);color:var(--accent);border-radius:8px;text-decoration:none;font-size:12px;font-weight:700;">Go to Daily Setup →</a></div>';
+      return;
+    }
 
-    let html='<div class="grid-3" style="margin-bottom:14px;">';
+    let html='';
+
+    // Event day warning banner
+    if(data.event_warning){
+      html+=`<div class="event-banner danger"><i class="bi bi-exclamation-triangle-fill"></i>${data.event_warning}</div>`;
+    }
+    // Cross-index conflict warning
+    if(data.conflict_warning){
+      html+=`<div class="event-banner warning"><i class="bi bi-shuffle"></i>${data.conflict_warning}</div>`;
+    }
+
+    html+='<div class="grid-3" style="margin-bottom:14px;">';
     (data.scores||[]).forEach(s=>{
       const score=s.overall_score||0;
-      const clr=score>=70?'var(--green)':score>=40?'var(--gold)':'var(--red)';
+      const clr=score>=65?'var(--green)':score>=50?'var(--gold)':'var(--red)';
       const dash=380*(1-score/100);
+      const verdict=s.verdict||'CAUTION';
+      // Human-readable verdict labels
+      const verdictLabel={'SAFE':'SAFE TO TRADE','CAUTION':'CAUTION','AVOID':'AVOID BUYING','NEUTRAL':'CAUTION','SAFE_CALL':'SAFE','SAFE_PUT':'SAFE'}[verdict]||verdict;
       html+=`<div class="page-card" style="text-align:center;">
         <div style="font-size:11px;font-weight:700;color:var(--t3);margin-bottom:12px;">${s.index||'—'}</div>
         <div class="safety-score-ring">
@@ -76,8 +127,8 @@ fetch('/api/safety-dashboard/')
           </svg>
           <div class="ring-label"><div class="ring-num" style="color:${clr};">${Math.round(score)}</div><div class="ring-sub">/ 100</div></div>
         </div>
-        <div class="verdict-card verdict-${s.verdict||'WAIT'}" style="margin-bottom:10px;">
-          <div style="font-size:14px;font-weight:800;">${s.verdict||'WAIT'}</div>
+        <div class="verdict-card verdict-${verdict}" style="margin-bottom:10px;">
+          <div style="font-size:14px;font-weight:800;">${verdictLabel}</div>
           <div style="font-size:11px;margin-top:3px;">${s.suggested_side||'—'}</div>
         </div>
         <div style="font-size:11px;color:var(--t2);text-align:left;line-height:1.5;">${s.reasoning||''}</div>
@@ -86,7 +137,44 @@ fetch('/api/safety-dashboard/')
       </div>`;
     });
     html+='</div>';
+
+    // Radar chart section (if component breakdown is available)
+    if(data.scores && data.scores.length > 0 && data.scores[0].components){
+      html += '<div id="safetyRadarWrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:14px;"></div>';
+    }
+
     el.innerHTML=html;
+
+    // Render ApexCharts radar for each index
+    if(data.scores && typeof ApexCharts !== 'undefined'){
+      data.scores.forEach(function(s, i){
+        if(!s.components) return;
+        var containerId = 'radarChart_' + i;
+        var wrap = document.getElementById('safetyRadarWrap');
+        if(!wrap) return;
+        var div = document.createElement('div');
+        div.innerHTML = '<div style="background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:16px"><div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">' + (s.index||'') + ' Component Breakdown</div><div id="' + containerId + '"></div></div>';
+        wrap.appendChild(div);
+
+        var cats = Object.keys(s.components);
+        var vals = cats.map(function(k){ return Math.round(s.components[k] || 0); });
+        var clr = (s.overall_score||0) >= 65 ? '#22c55e' : (s.overall_score||0) >= 50 ? '#f59e0b' : '#ef4444';
+
+        new ApexCharts(document.getElementById(containerId), {
+          series:[{name:'Score', data: vals}],
+          chart:{type:'radar', height:220, background:'transparent', toolbar:{show:false}},
+          xaxis:{categories: cats.map(function(c){ return c.replace(/_/g,' ').toUpperCase(); })},
+          fill:{opacity:.25},
+          stroke:{width:2},
+          markers:{size:4},
+          colors:[clr],
+          plotOptions:{radar:{polygons:{strokeColors:'rgba(255,255,255,.07)',fill:{colors:['rgba(255,255,255,.02)','rgba(255,255,255,.01)']}}}},
+          yaxis:{show:false, min:0, max:100},
+          theme:{mode:'dark'},
+          tooltip:{theme:'dark', y:{formatter: function(v){ return v+'/100'; }}},
+        }).render();
+      });
+    }
   })
   .catch(()=>{
     document.getElementById('safetyContent').innerHTML='<div class="empty-state"><i class="bi bi-exclamation-circle"></i><p>Safety API unavailable. Install rest_framework and run update_safety_indicators.</p></div>';

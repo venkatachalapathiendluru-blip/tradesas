@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 class SignalSchema(BaseModel):
     direction: str = "WAIT"           # CE / PE / WAIT
-    confidence: int = 50              # 0-100
+    confidence: int = 0               # 0-100
     confidence_label: str = "LOW"     # HIGH / MEDIUM / LOW
     premium: float = 0.0
     sl: float = 0.0
@@ -17,11 +17,29 @@ class SignalSchema(BaseModel):
     straddle: float = 0.0
     iv: float = 0.0
     iv_state: str = ""
-    bull_score: int = 0
-    bear_score: int = 0
     breakeven: float = 0.0
     ce_wall: int = 0
     pe_wall: int = 0
+    direction_bias: str = "SIDEWAYS"
+    trend_strength: float = 0.0
+    trade_permission: str = "WAIT"
+    action_code: str = "WAIT"
+    action_message: str = "No clear directional bias"
+    market_regime: str = "SIDEWAYS"
+    regime_label: str = "Sideways / Range-Bound"
+    continuation_probability: float = 0.0
+    risk_level: str = "MODERATE"
+    explanation: str = ""
+    scenario: dict[str, Any] = {}
+    confidence_decomposed: dict[str, float] = {}
+    historical_analog: dict[str, Any] = {}
+    entry_state: str = "WATCHING"
+    entry_trigger: dict[str, Any] = {}
+    smart_money: dict[str, Any] = {}
+    news_impact: dict[str, Any] = {}
+    multi_timeframe: dict[str, Any] = {}
+    safety_blockers: list[str] = []
+    quality_grade: str = ""
 
 
 class ChainStrike(BaseModel):

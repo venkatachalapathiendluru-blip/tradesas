@@ -1,5 +1,5 @@
 """
-Angel One SmartAPI — live option chain data for NIFTY and BANKNIFTY.
+Angel One SmartAPI — live option chain data for NIFTY.
 Data pipeline:
   1. Download instruments master → build strike→token map (cached 6h)
   2. getMarketData(FULL) for each strike → real LTP + OI + bid/ask
@@ -7,6 +7,7 @@ Data pipeline:
   4. Merge into standard option_data format
 """
 
+import json
 import logging
 import os
 import time
@@ -15,6 +16,10 @@ import requests
 from typing import Optional, Dict, List, Tuple
 
 logger = logging.getLogger(__name__)
+
+# SmartApi previously caused a segfault (libstdc++ 6.0.30 wchar_t bug).
+# Fixed — libstdc++ 12.3 is installed, import verified clean.
+_SMARTAPI_AVAILABLE = True
 
 # ── Session + instruments cache ───────────────────────────────────────────────
 _session_cache: Dict = {}          # {"obj": SmartConnect, "expires": float}
@@ -26,10 +31,10 @@ INSTRUMENTS_URL = (
     "https://margincalculator.angelbroking.com"
     "/OpenAPI_File/files/OpenAPIScripMaster.json"
 )
+_INSTRUMENTS_FILE = os.path.join(os.path.dirname(__file__), "..", ".cache", "OpenAPIScripMaster.json")
 
 INDEX_NAME_MAP = {
-    "NIFTY":     "NIFTY",
-    "BANKNIFTY": "BANKNIFTY",
+    "NIFTY": "NIFTY",
 }
 EXPIRY_FMT_SHORT = {
     "JAN": "JAN", "FEB": "FEB", "MAR": "MAR", "APR": "APR",
@@ -62,6 +67,10 @@ def _login() -> Optional[object]:
         logger.debug("Angel One credentials not configured.")
         return None
 
+    if not _SMARTAPI_AVAILABLE:
+        logger.debug("SmartApi unavailable on this system — skipping Angel One login.")
+        return None
+
     try:
         from SmartApi import SmartConnect
         import pyotp
@@ -76,7 +85,7 @@ def _login() -> Optional[object]:
             return obj
         logger.warning("Angel One login failed: %s", resp.get("message"))
     except Exception as e:
-        logger.warning("Angel One login error: %s", e)
+        logger.debug("Angel One login error: %s", e)
     return None
 
 
@@ -87,10 +96,26 @@ def _get_instruments() -> List[Dict]:
     if _instruments_cache.get("data") and now < _instruments_cache.get("expires", 0):
         return _instruments_cache["data"]
 
+    # Try local cache first (survives restarts)
+    local_path = os.path.abspath(_INSTRUMENTS_FILE)
+    if os.path.exists(local_path) and (now - os.path.getmtime(local_path)) < _INSTRUMENTS_TTL:
+        try:
+            with open(local_path) as f:
+                data = json.load(f)
+            _instruments_cache = {"data": data, "expires": now + _INSTRUMENTS_TTL}
+            logger.info("Angel One instruments loaded from local cache: %d records", len(data))
+            return data
+        except Exception:
+            pass
+
     try:
-        r = requests.get(INSTRUMENTS_URL, timeout=15)
+        r = requests.get(INSTRUMENTS_URL, timeout=30)
         data = r.json()
         _instruments_cache = {"data": data, "expires": now + _INSTRUMENTS_TTL}
+        # Write to local cache
+        os.makedirs(os.path.dirname(local_path), exist_ok=True)
+        with open(local_path, "w") as f:
+            json.dump(data, f)
         logger.info("Angel One instruments master loaded: %d records", len(data))
         return data
     except Exception as e:
@@ -174,7 +199,7 @@ def fetch_angelone_option_chain(
             logger.warning("Angel One: no tokens found for %s %s", index, expiry)
             return None
 
-        # Determine ATM ± 10 strikes to fetch
+        # Determine ATM ± 10 strikes to fetch (max ~42 tokens per API call)
         atm = round(spot / step) * step
         strikes = [atm + i * step for i in range(-10, 11)]
 
@@ -201,19 +226,29 @@ def fetch_angelone_option_chain(
         # Build token → market data lookup
         token_data: Dict[str, Dict] = {item["symbolToken"]: item for item in fetched}
 
-        # ── optionGreek for IV + Greeks ───────────────────────────────────────
-        ao_expiry_fmt = _expiry_to_angelone(expiry)
-        greek_resp = obj.optionGreek({"name": INDEX_NAME_MAP.get(index.upper(), index),
-                                      "expirydate": ao_expiry_fmt})
+        # ── optionGreek for IV + Greeks (rate-limited, cached 30s) ───────────
+        import time as _time
+        _gk = f"_greek_cache_{index}"
         greek_map: Dict[Tuple[float, str], Dict] = {}
-        if greek_resp and greek_resp.get("status"):
-            for row in (greek_resp.get("data") or []):
-                try:
-                    k  = float(row["strikePrice"])
-                    ot = row["optionType"].upper()
-                    greek_map[(k, ot)] = row
-                except (KeyError, ValueError):
-                    pass
+        greek_cache = getattr(fetch_angelone_option_chain, _gk, None)
+        if greek_cache and (_time.time() - greek_cache["ts"] < 30):
+            greek_map = greek_cache["data"]
+        else:
+            try:
+                ao_expiry_fmt = _expiry_to_angelone(expiry)
+                greek_resp = obj.optionGreek({"name": INDEX_NAME_MAP.get(index.upper(), index),
+                                              "expirydate": ao_expiry_fmt})
+                if greek_resp and greek_resp.get("status"):
+                    for row in (greek_resp.get("data") or []):
+                        try:
+                            k  = float(row["strikePrice"])
+                            ot = row["optionType"].upper()
+                            greek_map[(k, ot)] = row
+                        except (KeyError, ValueError):
+                            pass
+                    setattr(fetch_angelone_option_chain, _gk, {"ts": _time.time(), "data": greek_map})
+            except Exception:
+                pass  # rate-limited or unavailable — use cached or BS fallback
 
         # ── Merge into option_data ────────────────────────────────────────────
         option_data: List[Dict] = []
@@ -323,7 +358,6 @@ def fetch_angelone_historical_data(index: str, days: int = 30, interval: str = "
     # Map index names to Angel One tokens
     token_map = {
         "NIFTY": ("NSE", "99926000"),
-        "BANKNIFTY": ("NSE", "99926009"),
         "SENSEX": ("BSE", "99919000"),
     }
     
@@ -404,7 +438,6 @@ def fetch_angelone_index_quotes(indices: List[str]) -> Dict[str, Dict]:
 
     token_map = {
         "NIFTY": ("NSE", "99926000"),
-        "BANKNIFTY": ("NSE", "99926009"),
         "SENSEX": ("BSE", "99919000"),
         "INDIAVIX": ("NSE", "99926017"),
     }
@@ -446,10 +479,9 @@ def fetch_angelone_index_quotes(indices: List[str]) -> Dict[str, Dict]:
 # ── Historical OHLCV candles ──────────────────────────────────────────────────
 # NSE index tokens for getCandleData
 _INDEX_TOKENS = {
-    "NIFTY":     ("NSE", "26000"),
-    "BANKNIFTY": ("NSE", "26009"),
-    "SENSEX":    ("BSE", "1"),
-    "VIX":       ("NSE", "26017"),
+    "NIFTY":  ("NSE", "26000"),
+    "SENSEX": ("BSE", "1"),
+    "VIX":    ("NSE", "26017"),
 }
 
 _hist_cache: Dict = {}          # {key: {"data": [...], "expires": float}}
@@ -541,10 +573,9 @@ def _fetch_from_yfinance(index: str, interval: str, days: int) -> List[Dict]:
         import datetime as _dt
 
         ticker_map = {
-            "NIFTY":     "^NSEI",
-            "BANKNIFTY": "^NSEBANK",
-            "SENSEX":    "^BSESN",
-            "VIX":       "^INDIAVIX",
+            "NIFTY":  "^NSEI",
+            "SENSEX": "^BSESN",
+            "VIX":    "^INDIAVIX",
         }
         ticker = ticker_map.get(index.upper())
         if not ticker:

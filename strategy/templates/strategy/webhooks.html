@@ -1,0 +1,118 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Webhooks — TradeAssist{% endblock %}
+
+{% block extra_head %}
+<style>
+.wh-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:12px}
+.wh-url{font-family:monospace;font-size:11px;background:rgba(0,0,0,.3);border:1px solid var(--b);border-radius:6px;padding:8px 12px;word-break:break-all;color:var(--blue);margin:8px 0}
+.copy-btn{padding:5px 12px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);border-radius:6px;color:var(--blue);font-size:11px;cursor:pointer;font-weight:600}
+.pine-block{background:#1a1a2e;border:1px solid var(--b);border-radius:8px;padding:12px;margin-top:10px;font-family:monospace;font-size:11px;color:#e2e8f0;white-space:pre-wrap;overflow-x:auto}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-card" style="max-width:760px">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">
+    <div>
+      <h1 style="font-size:20px;font-weight:800;color:var(--t1);margin:0"><i class="bi bi-broadcast" style="color:var(--blue)"></i> TradingView Webhooks</h1>
+      <div style="font-size:12px;color:var(--t3);margin-top:3px">Connect TradingView Pine Script alerts to auto-execute trades</div>
+    </div>
+    <a href="{% url 'strategy:list' %}" style="color:var(--t3);text-decoration:none;font-size:13px">← Strategies</a>
+  </div>
+
+  <!-- How it works -->
+  <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:10px;padding:14px;margin-bottom:20px">
+    <div style="font-size:13px;font-weight:700;color:var(--blue);margin-bottom:8px"><i class="bi bi-info-circle"></i> How Webhooks Work</div>
+    <ol style="font-size:12px;color:var(--t2);margin:0;padding-left:18px;display:grid;gap:4px">
+      <li>Create a webhook below → get a unique URL</li>
+      <li>In TradingView → Alerts → Webhook URL → paste your URL</li>
+      <li>In Pine Script alert message, send JSON: <code style="background:rgba(0,0,0,.3);padding:2px 6px;border-radius:4px">{"action":"buy","instrument":"NIFTY_FUT","lots":1,"price":{{close}}}</code></li>
+      <li>TradeAssist receives the alert and creates a paper trade automatically</li>
+    </ol>
+  </div>
+
+  <!-- Create webhook form -->
+  <div class="page-card" style="margin-bottom:20px">
+    <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:12px">Create New Webhook</div>
+    <form method="post" action="{% url 'strategy:webhook_create' %}" style="display:flex;gap:10px;flex-wrap:wrap">
+      {% csrf_token %}
+      <input type="text" name="name" placeholder="Webhook name (e.g. NIFTY RSI Alert)" required
+        style="flex:1;min-width:200px;padding:9px 12px;background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;color:var(--t1);font-size:13px">
+      <select name="strategy_id" style="padding:9px 12px;background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;color:var(--t1);font-size:13px">
+        <option value="">No strategy linked</option>
+        {% for s in my_strategies %}
+        <option value="{{ s.pk }}">{{ s.name }}</option>
+        {% endfor %}
+      </select>
+      <button type="submit" style="padding:9px 20px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer">
+        Create Webhook
+      </button>
+    </form>
+  </div>
+
+  <!-- Existing webhooks -->
+  {% for wh in webhooks %}
+  <div class="wh-card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+      <div>
+        <div style="font-size:14px;font-weight:700;color:var(--t1)">{{ wh.name }}</div>
+        <div style="font-size:11px;color:var(--t3)">{{ wh.trigger_count }} triggers
+          {% if wh.last_triggered %} · Last: {{ wh.last_triggered|date:"d M H:i" }}{% endif %}
+          {% if wh.strategy %} · Linked: {{ wh.strategy.name }}{% endif %}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <span style="font-size:10px;padding:3px 8px;border-radius:10px;{% if wh.is_active %}background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.3){% else %}background:var(--b);color:var(--t3){% endif %}">
+          {% if wh.is_active %}ACTIVE{% else %}INACTIVE{% endif %}
+        </span>
+      </div>
+    </div>
+    <div class="wh-url" id="url-{{ wh.pk }}">{{ request.scheme }}://{{ request.get_host }}/strategy/webhook/{{ wh.token }}/</div>
+    <div style="display:flex;gap:8px">
+      <button class="copy-btn" onclick="copyUrl('url-{{ wh.pk }}')"><i class="bi bi-clipboard"></i> Copy URL</button>
+    </div>
+  </div>
+  {% empty %}
+  <div style="text-align:center;padding:40px;background:var(--bg-panel);border:1px solid var(--b);border-radius:12px">
+    <div style="font-size:36px;margin-bottom:10px">📡</div>
+    <div style="font-size:15px;font-weight:700;color:var(--t1);margin-bottom:6px">No webhooks yet</div>
+    <div style="font-size:12px;color:var(--t3)">Create your first webhook above to connect TradingView alerts</div>
+  </div>
+  {% endfor %}
+
+  <!-- Pine Script Example -->
+  <div class="page-card" style="margin-top:20px">
+    <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:10px"><i class="bi bi-code-slash" style="color:var(--blue)"></i> Pine Script Example</div>
+    <div class="pine-block">//@version=5
+strategy("NIFTY RSI Strategy", overlay=true)
+
+rsi = ta.rsi(close, 14)
+longCond = ta.crossunder(rsi, 35)
+
+if longCond
+    strategy.entry("Long", strategy.long)
+    alert(
+      '{"action":"buy","instrument":"NIFTY_FUT","lots":1,"price":' +
+      str.tostring(close) + ',"sl":' + str.tostring(close - 50) +
+      ',"target":' + str.tostring(close + 100) + '}',
+      alert.freq_once_per_bar
+    )</div>
+    <div style="font-size:11px;color:var(--t3);margin-top:8px">JSON fields: <code>action</code> (buy/sell), <code>instrument</code> (NIFTY_FUT etc), <code>lots</code>, <code>price</code>, <code>sl</code>, <code>target</code></div>
+  </div>
+</div>
+
+{% block extra_js %}
+<script>
+function copyUrl(id) {
+  const el = document.getElementById(id);
+  navigator.clipboard.writeText(el.textContent.trim()).then(() => {
+    const btn = event.target.closest('button');
+    const orig = btn.innerHTML;
+    btn.innerHTML = '✓ Copied!';
+    btn.style.color = 'var(--green)';
+    setTimeout(() => { btn.innerHTML = orig; btn.style.color = ''; }, 2000);
+  });
+}
+</script>
+{% endblock %}
+{% endblock %}

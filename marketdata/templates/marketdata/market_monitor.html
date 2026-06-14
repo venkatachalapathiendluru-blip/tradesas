@@ -1,204 +1,199 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
-
-{% block title %}Market Monitor — Snapshots{% endblock %}
+{% block title %}Live Market Monitor — TradeAssist{% endblock %}
 
 {% block extra_css %}
-<style>
-.decision-panel{margin-bottom:14px;padding:12px 16px;border-radius:12px;font-weight:600;border:1.5px solid;}
-.decision-panel.bull{background:var(--green-d);border-color:var(--green);color:var(--t1);}
-.decision-panel.bear{background:var(--red-d);border-color:var(--red);color:var(--t1);}
-.decision-panel.avoid{background:var(--gold-d);border-color:var(--gold);color:var(--t1);}
-.decision-panel.neutral{background:rgba(255,255,255,.03);border-color:var(--b);color:var(--t2);}
-.bias-summary{padding:12px 16px;margin-bottom:14px;border-radius:10px;border:1px solid var(--b);background:rgba(255,255,255,.02);}
-.bias-progress{display:flex;height:6px;margin-top:8px;border-radius:6px;overflow:hidden;}
-.bull-bar{background:var(--green);}.bear-bar{background:var(--red);}.neutral-bar{background:var(--t3);}
-.snap-tbl{width:100%;border-collapse:collapse;font-size:12px;}
-.snap-tbl thead th{background:rgba(255,255,255,.04);color:var(--t3);font-size:10px;text-transform:uppercase;letter-spacing:.6px;padding:8px 10px;border-bottom:1px solid var(--b);}
-.snap-tbl tbody td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.03);}
-.snap-tbl tbody tr:hover td{background:rgba(255,255,255,.02);}
-.rec-ce{background:var(--green-d);color:var(--green);padding:2px 7px;border-radius:5px;font-weight:700;}
-.rec-pe{background:var(--red-d);color:var(--red);padding:2px 7px;border-radius:5px;font-weight:700;}
-.rec-avoid{background:var(--gold-d);color:var(--gold);padding:2px 7px;border-radius:5px;font-weight:700;}
-.acc-btn{background:rgba(33,150,243,.15);color:var(--blue);border:1px solid rgba(33,150,243,.3);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;}
-.trades-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-top:6px;}
-.trades-tbl th{background:rgba(255,255,255,.03);color:var(--t3);padding:5px 8px;font-size:9px;text-transform:uppercase;}
-.trades-tbl td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.03);}
-.f-btn{background:rgba(33,150,243,.12);color:var(--blue);border:1px solid rgba(33,150,243,.25);border-radius:7px;padding:5px 12px;cursor:pointer;font-size:12px;}
-.r-btn{background:rgba(239,83,80,.12);color:var(--red);border:1px solid rgba(239,83,80,.25);border-radius:7px;padding:5px 10px;font-size:12px;text-decoration:none;}
-</style>
+.mm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px}
+.mm-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden}
+.mm-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--b)}
+.mm-idx{font-size:16px;font-weight:800;color:var(--t1)}
+.mm-spot{font-size:26px;font-weight:900;font-family:var(--mono);color:var(--t1)}
+.mm-body{padding:14px 16px}
+.mm-sig{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:10px;margin-bottom:12px}
+.mm-sig.ce{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3)}
+.mm-sig.pe{background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.3)}
+.mm-sig.wait{background:rgba(255,255,255,.04);border:1px solid var(--b)}
+.sig-label{font-size:17px;font-weight:900;font-family:var(--mono)}
+.ce .sig-label{color:var(--green)}.pe .sig-label{color:var(--red)}.wait .sig-label{color:var(--t3)}
+.strike-tbl{width:100%;font-size:11px;border-collapse:collapse}
+.strike-tbl th{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);font-weight:700;padding:5px 7px;text-align:right;white-space:nowrap}
+.strike-tbl th:first-child,.strike-tbl td:first-child{text-align:center;font-weight:700}
+.strike-tbl td{padding:5px 7px;border-top:1px solid rgba(255,255,255,.04);text-align:right;font-family:var(--mono)}
+.strike-tbl tr.atm-row{background:rgba(249,115,22,.07)}
+.strike-tbl tr.atm-row td{color:var(--acc)}
+.ce-col{color:var(--green)} .pe-col{color:var(--red)}
+.safety-pill{font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block;margin-top:2px}
+.pcr-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--t2);margin-bottom:10px}
+.pcr-bar{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.pcr-fill{height:100%;border-radius:3px;transition:width .4s}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;animation:pdot 1.4s infinite;margin-right:4px;vertical-align:middle}
+.closed-dot{width:7px;height:7px;border-radius:50%;background:var(--t3);display:inline-block;margin-right:4px;vertical-align:middle}
+@keyframes pdot{0%,100%{opacity:1}50%{opacity:.25}}
+.no-data-msg{text-align:center;padding:24px 16px;color:var(--t3)}
+.sum-bar{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px;padding:12px 16px;background:rgba(255,255,255,.025);border:1px solid var(--b);border-radius:12px;align-items:center}
+.sum-kpi .kv{font-size:20px;font-weight:800;font-family:var(--mono)}
+.sum-kpi .kl{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-top:2px}
 {% endblock %}
 
 {% block content %}
-
-<div class="page-card">
-<div class="page-hd"><i class="bi bi-broadcast-pin"></i>Market Monitor — Snapshots</div>
-
-<!-- Decision Panel -->
-<div id="trade-decision" class="decision-panel neutral">
-  <div id="decision-title" style="font-size:15px;font-weight:800;margin-bottom:3px;">⚖ Waiting for snapshot…</div>
-  <div id="decision-note" style="font-size:12px;color:var(--t2);">System will update after snapshot loads.</div>
-</div>
-
-<!-- Bias Summary -->
-<div class="bias-summary" id="bias-summary">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-    <div id="dominant-bias" style="font-size:14px;font-weight:700;">📊 Detecting Market Bias…</div>
-    <div id="bias-text" style="font-size:12px;color:var(--t2);">Calculating distribution…</div>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+  <div>
+    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;margin-bottom:3px;color:{% if market_open %}var(--green){% else %}var(--t3){% endif %}">
+      {% if market_open %}<span class="live-dot"></span>LIVE{% else %}<span class="closed-dot"></span>MARKET CLOSED{% endif %}
+    </div>
+    <h1 style="font-size:22px;font-weight:800;margin:0">Live Market Monitor</h1>
+    <div style="font-size:11px;color:var(--t3);margin-top:3px">Real-time option chain · NIFTY · SENSEX · BANKNIFTY</div>
   </div>
-  <div class="bias-progress" style="margin-top:8px;"><div class="bull-bar" style="width:0%"></div><div class="bear-bar" style="width:0%"></div><div class="neutral-bar" style="flex:1"></div></div>
+  <button onclick="location.reload()" style="padding:7px 16px;border-radius:8px;background:var(--blue);color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
 </div>
 
-<!-- Filters -->
-<form method="get" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-  <label style="font-size:12px;color:var(--t2);">Date:</label>
-  <input type="date" name="date" value="{{ date }}" style="background:var(--bg-panel);border:1px solid var(--b);color:var(--t1);border-radius:6px;padding:5px 8px;font-size:12px;">
-
-  <label style="font-size:12px;color:var(--t2);">Rec:</label>
-  <select name="recommendation" style="background:var(--bg-panel);border:1px solid var(--b);color:var(--t1);border-radius:6px;padding:5px 8px;font-size:12px;">
-    <option value="">All</option>
-    <option value="Prefer CE" {% if recommendation == "Prefer CE" %}selected{% endif %}>Prefer CE</option>
-    <option value="Prefer PE" {% if recommendation == "Prefer PE" %}selected{% endif %}>Prefer PE</option>
-    <option value="Avoid" {% if recommendation == "Avoid" %}selected{% endif %}>Avoid</option>
-    <option value="Monitor" {% if recommendation == "Monitor" %}selected{% endif %}>Monitor</option>
-  </select>
-
-  <label style="font-size:12px;color:var(--t2);">Trap only:</label>
-  <input type="checkbox" name="trap" value="1" {% if trap %}checked{% endif %}>
-
-  <button type="submit" class="f-btn"><i class="bi bi-search"></i> Filter</button>
-  <a href="{% url 'market_monitor' %}" class="r-btn"><i class="bi bi-x-circle"></i> Reset</a>
-  <button type="button" id="refreshNow" class="f-btn" onclick="location.reload()"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
-</form>
-
-<!-- Snapshot Table -->
-<div style="overflow-x:auto;">
-<table class="snap-tbl">
-  <thead>
-    <tr>
-      <th>Time</th><th>ATM</th><th>Close</th><th>Calls</th><th>Puts</th>
-      <th>Vol C/P</th><th>OI C/P</th><th>Trap</th><th>Recommendation</th><th>Signals</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for s in page_obj %}
-    <tr>
-      <td style="font-family:var(--mono);color:var(--t2);">{{ s.timestamp|date:"H:i" }}</td>
-      <td style="font-family:var(--mono);font-weight:700;">{{ s.atm }}</td>
-      <td style="font-family:var(--mono);">{{ s.close }}</td>
-      <td style="color:var(--green);">{{ s.total_call_profit }}</td>
-      <td style="color:var(--red);">{{ s.total_put_profit }}</td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--t2);">{{ s.call_volume }} / {{ s.put_volume }}</td>
-      <td style="font-family:var(--mono);font-size:11px;color:var(--t2);">{{ s.call_oi }} / {{ s.put_oi }}</td>
-      <td>
-        {% if s.trap_flag %}<span style="color:var(--gold);">⚠ {{ s.trap_note }}</span>{% else %}<span style="color:var(--t3);">—</span>{% endif %}
-      </td>
-      <td class="rec-cell">
-        {% if "CE" in s.recommendation %}<span class="rec-ce">📈 {{ s.recommendation }}</span>
-        {% elif "PE" in s.recommendation %}<span class="rec-pe">📉 {{ s.recommendation }}</span>
-        {% elif "Avoid" in s.recommendation %}<span class="rec-avoid">🚫 {{ s.recommendation }}</span>
-        {% else %}<span style="color:var(--t2);">⚖ {{ s.recommendation }}</span>{% endif %}
-      </td>
-      <td><button class="acc-btn" data-id="{{ s.id }}"><i class="bi bi-list-ul"></i> Show</button></td>
-    </tr>
-    <tr class="acc-row" id="signals-{{ s.id }}" style="display:none;">
-      <td colspan="10" style="padding:0;">
-        <div style="padding:10px;background:rgba(255,255,255,.02);">
-        <table class="trades-tbl">
-          <thead><tr><th>Side</th><th>Strike</th><th>LTP</th><th>OI</th><th>Volume</th><th>Est Profit</th><th>Trap</th><th>Note</th></tr></thead>
-          <tbody>
-            {% for sig in s.signals.all %}
-            <tr>
-              <td style="font-weight:700;color:{% if sig.side == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ sig.side }}</td>
-              <td style="font-family:var(--mono);">{{ sig.strike }}</td>
-              <td style="font-family:var(--mono);">{{ sig.ltp }}</td>
-              <td style="font-family:var(--mono);">{{ sig.oi }}</td>
-              <td style="font-family:var(--mono);">{{ sig.volume }}</td>
-              <td style="color:var(--green);">{{ sig.est_profit }}</td>
-              <td>{% if sig.trap %}<span style="color:var(--gold);">⚠ Yes</span>{% else %}No{% endif %}</td>
-              <td style="color:var(--t2);">{{ sig.note }}</td>
-            </tr>
-            {% empty %}
-            <tr><td colspan="8" style="text-align:center;color:var(--t3);">No signals</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-        </div>
-      </td>
-    </tr>
-    {% empty %}
-    <tr><td colspan="10" class="empty-state"><i class="bi bi-inbox"></i> No snapshots found</td></tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
-
-<!-- Pagination -->
-{% if page_obj.has_other_pages %}
-<div style="display:flex;justify-content:center;gap:6px;margin-top:14px;flex-wrap:wrap;">
-  {% if page_obj.has_previous %}
-    <a href="?page={{ page_obj.previous_page_number }}&date={{ date }}" class="f-btn" style="padding:4px 10px;">‹</a>
+<!-- Summary bar -->
+<div class="sum-bar">
+  {% if vix_val %}
+  <div class="sum-kpi" style="text-align:center;min-width:70px">
+    <div class="kv" style="color:{% if vix_val < 15 %}var(--green){% elif vix_val < 20 %}var(--gold){% else %}var(--red){% endif %}">{{ vix_val|floatformat:2 }}</div>
+    <div class="kl">India VIX</div>
+  </div>
   {% endif %}
-  <span style="padding:4px 12px;background:rgba(33,150,243,.1);color:var(--blue);border-radius:6px;font-size:12px;">
-    Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
-  </span>
-  {% if page_obj.has_next %}
-    <a href="?page={{ page_obj.next_page_number }}&date={{ date }}" class="f-btn" style="padding:4px 10px;">›</a>
+  {% for d in indices_data %}{% if d.spot %}
+  <div class="sum-kpi" style="text-align:center;min-width:90px">
+    <div class="kv">{{ d.spot|floatformat:0 }}</div>
+    <div class="kl">{{ d.name }}</div>
+  </div>
+  {% if d.safety_score %}
+  <div class="sum-kpi" style="text-align:center;min-width:80px">
+    <div class="kv" style="color:{% if d.safety_score >= 60 %}var(--green){% elif d.safety_score >= 40 %}var(--gold){% else %}var(--red){% endif %}">{{ d.safety_score }}/100</div>
+    <div class="kl">{{ d.name }} Safety</div>
+  </div>
+  {% endif %}
+  {% endif %}{% endfor %}
+  {% if not market_open %}
+  <div style="font-size:11px;color:var(--t3);flex:1">Live data available Mon–Fri 9:15 AM – 3:30 PM IST</div>
   {% endif %}
 </div>
+
+<!-- Index cards -->
+<div class="mm-grid">
+{% for d in indices_data %}
+<div class="mm-card">
+  <div class="mm-head">
+    <div>
+      <div class="mm-idx"><i class="bi bi-graph-up-arrow" style="color:var(--blue);font-size:12px;margin-right:5px"></i>{{ d.name }}</div>
+      {% if d.safety_score %}
+      <span class="safety-pill" style="background:rgba({% if d.safety_score >= 60 %}34,197,94{% elif d.safety_score >= 40 %}245,158,11{% else %}244,63,94{% endif %},.12);color:{% if d.safety_score >= 60 %}var(--green){% elif d.safety_score >= 40 %}var(--gold){% else %}var(--red){% endif %}">Safety {{ d.safety_score }}/100</span>
+      {% endif %}
+    </div>
+    {% if d.spot %}
+    <div class="mm-spot">₹{{ d.spot|floatformat:0 }}</div>
+    {% else %}
+    <div style="font-size:12px;color:var(--t3);font-style:italic">No live feed</div>
+    {% endif %}
+  </div>
+
+  <div class="mm-body">
+    {% if d.spot %}
+    <!-- Signal box -->
+    {% if d.direction == 'CE' %}
+    <div class="mm-sig ce">
+      <div class="sig-label">▲ BUY CE</div>
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--green)">{{ d.atm }} CE</div>
+        {% if d.premium %}<div style="font-size:10px;color:var(--t2)">Premium ₹{{ d.premium|floatformat:0 }}</div>{% endif %}
+      </div>
+    </div>
+    {% elif d.direction == 'PE' %}
+    <div class="mm-sig pe">
+      <div class="sig-label">▼ BUY PE</div>
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--red)">{{ d.atm }} PE</div>
+        {% if d.premium %}<div style="font-size:10px;color:var(--t2)">Premium ₹{{ d.premium|floatformat:0 }}</div>{% endif %}
+      </div>
+    </div>
+    {% else %}
+    <div class="mm-sig wait">
+      <div class="sig-label">— WAIT</div>
+      <div style="font-size:11px;color:var(--t3)">No clear signal · watch the ATM</div>
+    </div>
+    {% endif %}
+
+    <!-- ATM info row -->
+    <div style="display:flex;gap:14px;margin-bottom:10px">
+      <div>
+        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3)">ATM Strike</div>
+        <div style="font-size:15px;font-weight:700;font-family:var(--mono);color:var(--acc)">{{ d.atm }}</div>
+      </div>
+      {% if d.pcr %}
+      <div>
+        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3)">PCR</div>
+        <div style="font-size:15px;font-weight:700;font-family:var(--mono);color:{% if d.pcr > 1.2 %}var(--red){% elif d.pcr < 0.8 %}var(--green){% else %}var(--gold){% endif %}">{{ d.pcr|floatformat:2 }}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- PCR bar -->
+    {% if d.pcr %}
+    <div class="pcr-row">
+      <span style="min-width:20px;text-align:right;color:var(--green)">CE</span>
+      <div class="pcr-bar">
+        <div class="pcr-fill" style="background:{% if d.pcr > 1 %}var(--red){% else %}var(--green){% endif %};width:{% if d.pcr > 2 %}100{% else %}{{ d.pcr|floatformat:0 }}0{% endif %}%"></div>
+      </div>
+      <span style="min-width:20px;color:var(--red)">PE</span>
+    </div>
+    {% endif %}
+
+    <!-- Strike chain table -->
+    {% if d.top_strikes %}
+    <table class="strike-tbl">
+      <thead>
+        <tr>
+          <th>Strike</th>
+          <th class="ce-col">CE LTP</th>
+          <th class="ce-col">CE OI</th>
+          <th class="pe-col">PE LTP</th>
+          <th class="pe-col">PE OI</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in d.top_strikes %}
+        <tr {% if row.is_atm %}class="atm-row"{% endif %}>
+          <td>{{ row.strike }}{% if row.is_atm %} ★{% endif %}</td>
+          <td class="ce-col">{{ row.ce_ltp|floatformat:1 }}</td>
+          <td class="ce-col" style="font-size:10px">{{ row.ce_oi|floatformat:0 }}</td>
+          <td class="pe-col">{{ row.pe_ltp|floatformat:1 }}</td>
+          <td class="pe-col" style="font-size:10px">{{ row.pe_oi|floatformat:0 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    {% else %}
+    <!-- No live data -->
+    <div class="no-data-msg">
+      <i class="bi bi-reception-0" style="font-size:32px;display:block;margin-bottom:8px;opacity:.4"></i>
+      <div style="font-size:13px;font-weight:600;margin-bottom:4px">No live feed</div>
+      <div style="font-size:11px">Option chain data available<br>Mon–Fri 9:15 AM – 3:30 PM IST</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+</div>
+
+<!-- Beginner guide -->
+<div class="page-card">
+  <div class="page-hd"><i class="bi bi-info-circle-fill" style="color:var(--blue)"></i> How to Read This Monitor</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:12px;color:var(--t2);line-height:1.6">
+    <div><b style="color:var(--green)">▲ BUY CE</b> — Bullish signal. Buy a Call option at the ATM strike shown.</div>
+    <div><b style="color:var(--red)">▼ BUY PE</b> — Bearish signal. Buy a Put option at the ATM strike shown.</div>
+    <div><b style="color:var(--t1)">ATM Strike ★</b> — At The Money = closest strike to current spot. Best liquidity.</div>
+    <div><b style="color:var(--t1)">PCR &gt;1.2</b> — Bearish sentiment (more Puts). <b>PCR &lt;0.8</b> — Bullish (more Calls). 0.8–1.2 = neutral.</div>
+    <div><b style="color:var(--gold)">VIX &lt;15</b> — Low volatility, cheaper premiums, safer to trade. <b>VIX &gt;20</b> = avoid.</div>
+    <div><b style="color:var(--t1)">CE OI / PE OI</b> — Open Interest shows where big traders have positions. High OI = key level.</div>
+  </div>
+</div>
+
+{% if market_open %}
+<script>setTimeout(() => location.reload(), 30000);</script>
 {% endif %}
-
-</div><!-- .page-card -->
-
-{% endblock %}
-
-{% block extra_js %}
-<script>
-// Accordion
-document.querySelectorAll('.acc-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const row = document.getElementById('signals-' + btn.dataset.id);
-    const visible = row.style.display !== 'none';
-    row.style.display = visible ? 'none' : 'table-row';
-    btn.innerHTML = visible ? '<i class="bi bi-list-ul"></i> Show' : '<i class="bi bi-x-lg"></i> Hide';
-  });
-});
-
-// Bias summary
-function updateBias(){
-  let bull=0, bear=0, neutral=0;
-  document.querySelectorAll('td span').forEach(el => {
-    if(el.classList.contains('rec-ce')) bull++;
-    else if(el.classList.contains('rec-pe')) bear++;
-    else if(el.classList.contains('rec-avoid')) neutral++;
-  });
-  const total = bull + bear + neutral || 1;
-  const bp = Math.round(bull/total*100), brp = Math.round(bear/total*100), np = 100-bp-brp;
-  let dom = '⚖ Neutral Market';
-  if(bp > brp && bp > np) dom = '🔥 Bullish Bias — Prefer CE';
-  else if(brp > bp && brp > np) dom = '⚡ Bearish Bias — Prefer PE';
-  document.getElementById('dominant-bias').textContent = dom;
-  document.getElementById('bias-text').innerHTML =
-    `<b style="color:var(--green)">Bull ${bp}%</b> · <b style="color:var(--red)">Bear ${brp}%</b> · <b style="color:var(--t3)">Neutral ${np}%</b>`;
-  document.querySelector('.bull-bar').style.width = bp + '%';
-  document.querySelector('.bear-bar').style.width = brp + '%';
-  document.querySelector('.neutral-bar').style.width = np + '%';
-}
-
-// Decision panel
-function updateDecision(){
-  const cell = document.querySelector('td.rec-cell');
-  const panel = document.getElementById('trade-decision');
-  const title = document.getElementById('decision-title');
-  const note = document.getElementById('decision-note');
-  if(!cell) return;
-  const rec = cell.textContent.trim();
-  if(rec.includes('CE')){panel.className='decision-panel bull';title.textContent='✅ Prefer CE — Bullish';note.textContent='Bias favours Calls. Trade CE above Upper level.';}
-  else if(rec.includes('PE')){panel.className='decision-panel bear';title.textContent='✅ Prefer PE — Bearish';note.textContent='Bias favours Puts. Trade PE below Lower level.';}
-  else if(rec.includes('Avoid')){panel.className='decision-panel avoid';title.textContent='⚠ Avoid Trades';note.textContent='Trap detected. Stay out of trades.';}
-  else{panel.className='decision-panel neutral';title.textContent='⚖ Neutral — Stay Out';note.textContent='Range bound. Observe further.';}
-}
-document.addEventListener('DOMContentLoaded', () => { updateBias(); updateDecision(); });
-setTimeout(() => location.reload(), 20*60*1000);
-</script>
 {% endblock %}

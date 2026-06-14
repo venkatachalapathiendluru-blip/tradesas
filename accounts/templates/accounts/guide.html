@@ -120,7 +120,7 @@
 <!-- Page header -->
 <div style="margin-bottom:24px">
   <div class="pg-hd-title"><i class="bi bi-book-half" style="color:var(--accent);margin-right:10px"></i>How to Use TradeAssist Pro</div>
-  <div class="pg-hd-sub">Complete guide — from sign-in to placing your first trade on NIFTY, BANKNIFTY, or SENSEX</div>
+  <div class="pg-hd-sub">Complete guide — from sign-in to placing your first trade on NIFTY or SENSEX</div>
 </div>
 
 <!-- Table of contents -->
@@ -143,32 +143,32 @@
       <div class="step-num">1</div>
       <div class="step-body">
         <div class="step-title">Sign In</div>
-        <div class="step-desc">Go to <code style="color:var(--accent)">/login/</code>. Enter your email + password, or use Google OAuth. You can also log in with an API Token from the <strong>Profile → API Token</strong> section if you want to automate access.</div>
+        <div class="step-desc">Go to <code style="color:var(--accent)">/login/</code>. Enter your email + password. You can also log in with an API Token from the <strong>Profile → API Token</strong> section if you want to automate access.</div>
       </div>
     </li>
     <li>
       <div class="step-num">2</div>
       <div class="step-body">
-        <div class="step-title">Go to Live Signals</div>
-        <div class="step-desc">Click <strong>Live Signals</strong> in the left sidebar (or visit <code style="color:var(--accent)">/signals/</code>). This is your main trading dashboard. Choose your index: <strong>NIFTY</strong>, <strong>BANKNIFTY</strong>, or <strong>SENSEX</strong> using the tabs at the top.</div>
+        <div class="step-title">Open Daily Setup — Your Command Centre</div>
+        <div class="step-desc">Click <strong>Daily Setup</strong> in the left sidebar (or visit <a href="/marketdata/daily-setup/" style="color:var(--accent)">/marketdata/daily-setup/</a>). This is your <strong>main trading page</strong>. It shows today's trade direction (BUY CE / BUY PE / AVOID), quality grade (A+ to D), confidence %, and 3 trade scenarios with exact entry/SL/target levels. Choose your index — <strong>NIFTY</strong> or <strong>SENSEX</strong> — from the tabs at the top.</div>
       </div>
     </li>
     <li>
       <div class="step-num">3</div>
       <div class="step-body">
-        <div class="step-title">Check Market Status</div>
-        <div class="step-desc">The green banner at the top shows whether the market is OPEN, PRE_MARKET, or WEEKEND. The session progress bar shows how much of today's trading session has elapsed (9:15 AM–3:30 PM IST).</div>
+        <div class="step-title">Check the Quality Grade</div>
+        <div class="step-desc">The grade card shows <strong>A+</strong> (strong signal) down to <strong>D</strong> (no trade). When Grade D or the AVOID banner is shown, the system says "no clear direction — protect capital." Do not force a trade. Only trade Grade <strong>A+, A, or B</strong>.</div>
       </div>
     </li>
     <li>
       <div class="step-num">4</div>
       <div class="step-body">
-        <div class="step-title">Check IV Rank (Top Row)</div>
-        <div class="step-desc">Four cards show: <strong>IV Rank</strong> (is volatility high or low?), <strong>India VIX</strong> (fear gauge), <strong>Expected Move</strong> (range for the day), and <strong>Days to Expiry</strong>. Low IV (under 25%) = safer for buyers; High IV (above 75%) = caution, premiums are expensive.</div>
+        <div class="step-title">Confirm on Option Chain</div>
+        <div class="step-desc">Visit <a href="/option_chain/" style="color:var(--accent)">/option_chain/</a> to see live CE/PE OI walls, ATM premium, PCR, and max pain. The daily setup already uses this data, but the chain lets you visually verify where resistance and support sit before entering.</div>
       </div>
     </li>
   </ol>
-  <div class="info-box tip"><strong>Tip:</strong> Bookmark <code>/signals/</code> on your phone. The mobile layout shows the full sidebar via the hamburger menu (☰) and a quick bottom nav for NIFTY / BN / SENSEX.</div>
+  <div class="info-box tip"><strong>Tip:</strong> Bookmark <code>/marketdata/daily-setup/</code> on your phone. The mobile layout shows the full sidebar via the hamburger menu (☰) and a quick bottom nav.</div>
 </div>
 
 <!-- ══════ 2. READING THE SIGNAL CARD ══════ -->
@@ -248,49 +248,56 @@
       <div class="step-num">8:45</div>
       <div class="step-body">
         <div class="step-title">Pre-Market Prep → Daily Setup</div>
-        <div class="step-desc">Open <a href="/marketdata/daily-setup/" style="color:var(--accent)">Daily Setup</a> before 9:15 AM. Review yesterday's high/low, key support/resistance, expected move for the day, and VIX. Note the max pain level from the Option Chain — price gravitates here into expiry.</div>
+        <div class="step-desc">Open <a href="/marketdata/daily-setup/" style="color:var(--accent)">Daily Setup</a> before 9:15 AM. Check the Grade and Direction. If Grade D / AVOID is showing, plan for a no-trade day. Also note the Option Chain CE/PE walls — price gravitates to max pain into expiry.</div>
       </div>
     </li>
     <li>
       <div class="step-num">9:15</div>
       <div class="step-body">
-        <div class="step-title">Opening Auction — Watch Only</div>
-        <div class="step-desc">The first 15 minutes (9:15–9:30) are the pre-open auction. Do NOT buy options. Observe whether NIFTY opens above or below yesterday's close and the prior-day range.</div>
+        <div class="step-title">Opening — Watch Only (9:15–9:30)</div>
+        <div class="step-desc">Pre-open auction. Do <strong>not</strong> buy options yet. See whether NIFTY opens above/below yesterday's close.</div>
       </div>
     </li>
     <li>
       <div class="step-num">9:30</div>
       <div class="step-body">
         <div class="step-title">Opening Trap Window — AVOID (9:30–10:00)</div>
-        <div class="step-desc">Retail traders get trapped by fake breakouts in this window. The system marks this as AVOID. Check Live Signals but wait for 10:00 AM before considering an entry.</div>
+        <div class="step-desc">Fake breakouts trap retail traders in this window. Watch the Daily Setup but <strong>wait for 10:00 AM</strong> before entering any trade.</div>
       </div>
     </li>
     <li>
       <div class="step-num">10:00</div>
       <div class="step-body">
         <div class="step-title">Best Entry Window (10:00–11:30) ✓</div>
-        <div class="step-desc">This is the primary entry window. If the prediction says CE or PE with HIGH/MEDIUM confidence, and the current window says ENTER_NOW, look for a good entry within the Entry Zone on your broker app.</div>
+        <div class="step-desc">Primary entry window. If Grade A+/A/B and direction is BUY CE or BUY PE, enter within the shown Entry Zone on your broker app. Set SL immediately after buying.</div>
       </div>
     </li>
     <li>
       <div class="step-num">11:30</div>
       <div class="step-body">
-        <div class="step-title">Book T1 Profit / Hold or Exit</div>
-        <div class="step-desc">By 11:30 AM, if T1 hasn't hit, the trade is going sideways. Consider exiting half or moving SL to break-even. Don't let a winner become a loser in the midday chop (11:30–1:30).</div>
+        <div class="step-title">Book T1 Profit / Trail SL</div>
+        <div class="step-desc">When T1 is hit, sell 50% and move SL to break-even. If T1 not hit by 11:30 AM, consider exiting half — midday chop (11:30–1:30) erodes option premiums.</div>
       </div>
     </li>
     <li>
       <div class="step-num">1:30</div>
       <div class="step-body">
-        <div class="step-title">Afternoon Push (1:30–2:45) — Second Entry</div>
-        <div class="step-desc">If you missed the morning, a second opportunity often appears after 1:30 PM when institutional activity resumes. Signals show SECOND_ENTRY action during this window.</div>
+        <div class="step-title">Afternoon Second Entry (1:30–2:30)</div>
+        <div class="step-desc">Institutional activity resumes. If you missed the morning and Daily Setup still shows Grade A/B with the same direction, a second entry is valid inside the Entry Zone.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">2:30</div>
+      <div class="step-body">
+        <div class="step-title">Night Plan Decision (after 2:30 PM)</div>
+        <div class="step-desc">Open <a href="/marketdata/night-plan/" style="color:var(--accent)">Night Plan</a> after 2:30 PM. It shows an overnight CE/PE recommendation with exact strike, entry range, SL, and targets — buy at 3 PM, exit next morning by 9:30 AM. Only trade when confidence ≥ 55%.</div>
       </div>
     </li>
     <li>
       <div class="step-num">2:45</div>
       <div class="step-body">
-        <div class="step-title">Exit All by 2:45 PM — Closing Trap ⛔</div>
-        <div class="step-desc">The last 30 minutes (2:45–3:15 PM) is the Closing Trap. Options lose value rapidly and direction becomes erratic. Always exit <strong>all</strong> intraday positions by 2:45 PM regardless of P&L.</div>
+        <div class="step-title">Exit All Intraday by 2:45 PM ⛔</div>
+        <div class="step-desc">Options lose value rapidly in the last 30 minutes. <strong>Exit all intraday positions by 2:45 PM</strong> regardless of P&L. Only carry overnight positions that Night Plan specifically recommends.</div>
       </div>
     </li>
   </ol>
@@ -391,70 +398,64 @@
 <div class="guide-section" id="all-tools">
   <div class="gs-title"><i class="bi bi-grid-3x3-gap-fill"></i> All Tools Explained</div>
   <div class="feature-grid">
-    <div class="feat-card">
-      <i class="bi bi-lightning-charge-fill feat-ico" style="color:var(--accent)"></i>
-      <div class="feat-name">Live Signals</div>
-      <div class="feat-desc">Main trading page. Shows real-time CE/PE prediction with entry zone, targets, stop loss, time roadmap, trap alerts, and market psychology narrative. Refreshes every 20 minutes during market hours.</div>
-      <a href="/signals/" class="feat-url">/signals/</a>
-    </div>
-    <div class="feat-card">
-      <i class="bi bi-terminal-fill feat-ico" style="color:var(--bull)"></i>
-      <div class="feat-name">Daily Setup</div>
-      <div class="feat-desc">Morning briefing: key support/resistance, pivot levels, expected daily range, FII/DII flow, global market overview. Use this before 9:30 AM to frame your trading plan for the day.</div>
+    <div class="feat-card" style="border-color:rgba(249,115,22,.3);">
+      <i class="bi bi-terminal-fill feat-ico" style="color:var(--accent)"></i>
+      <div class="feat-name">Daily Setup ⭐ Main Page</div>
+      <div class="feat-desc">Your command centre. Shows today's trade direction (BUY CE / BUY PE / AVOID), quality grade A+ to D, confidence %, 3 trade scenarios with exact entry/SL/targets, live news sentiment, AI coach explanation, and floating CTA button. Start here every morning.</div>
       <a href="/marketdata/daily-setup/" class="feat-url">/marketdata/daily-setup/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-layers-half feat-ico" style="color:var(--info)"></i>
-      <div class="feat-name">Option Chain OI</div>
-      <div class="feat-desc">Live option chain showing call/put open interest at each strike. OI walls (high concentration of writing) act as strong support/resistance. PCR (Put/Call Ratio) shown at top. Higher PCR = bullish sentiment.</div>
+      <div class="feat-name">Option Chain</div>
+      <div class="feat-desc">Live option chain showing call/put OI at each strike. CE wall and PE wall act as resistance/support. Shows ATM premium, PCR, max pain, and IV. Verify your strike here before entering a trade.</div>
       <a href="/option_chain/" class="feat-url">/option_chain/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-moon-stars-fill feat-ico" style="color:#818cf8"></i>
+      <div class="feat-name">Night Plan ⭐ After 2:30 PM</div>
+      <div class="feat-desc">Overnight trade recommendation. Open after 2:30 PM — shows exactly which strike to buy (CE or PE), entry range, SL, and 3 targets. Buy at ~3 PM, hold overnight, exit next morning by 9:30 AM. Shows step-by-step guide for beginners.</div>
+      <a href="/marketdata/night-plan/" class="feat-url">/marketdata/night-plan/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-clock-history feat-ico" style="color:var(--warn)"></i>
+      <div class="feat-name">Backtest</div>
+      <div class="feat-desc">Historical performance of the signal engine on NSE BHAV data (last 90 days). Shows win rate, trade-by-trade outcomes, equity curve, and today's current signal. Use this to understand the system's accuracy before trusting it with real money.</div>
+      <a href="/marketdata/backtest/" class="feat-url">/marketdata/backtest/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-bell-fill feat-ico" style="color:var(--bull)"></i>
+      <div class="feat-name">Alerts</div>
+      <div class="feat-desc">Auto-generated trade alerts for NIFTY/SENSEX. Shows open alerts, strike details, entry/SL/target, and closed alert history with win/loss outcomes. Useful for tracking your trades and the algo's live accuracy.</div>
+      <a href="/marketdata/alerts/" class="feat-url">/marketdata/alerts/</a>
+    </div>
+    <div class="feat-card">
+      <i class="bi bi-shield-check feat-ico" style="color:var(--accent)"></i>
+      <div class="feat-name">Safety Score</div>
+      <div class="feat-desc">Composite safety rating (0–100) combining VIX level, PCR extremes, OI wall room, and signal confidence. Score ≥ 70 = safe to trade. 40–70 = caution, smaller size. Below 40 = avoid. Check this when you're unsure whether to trade.</div>
+      <a href="/marketdata/safety/" class="feat-url">/marketdata/safety/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-crosshair2 feat-ico" style="color:var(--bear)"></i>
       <div class="feat-name">Sniper Levels</div>
-      <div class="feat-desc">High-precision entry zones based on OI clustering and volume profile. Shows "sniper" support and resistance levels where institutional traders are most active. Best levels to set limit orders.</div>
+      <div class="feat-desc">OI-based precision entry zones. Shows CE/PE wall levels and ATM OI dominance. Use to fine-tune your entry (buy near sniper support for CE; buy near sniper resistance for PE).</div>
       <a href="/sniper/dashboard/" class="feat-url">/sniper/dashboard/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-arrow-repeat feat-ico" style="color:var(--purple)"></i>
       <div class="feat-name">Reversals</div>
-      <div class="feat-desc">Detects pending reversal patterns using the PRI (Price Reversal Indicator) scoring system. When the score crosses a threshold with OI confirmation, a high-probability reversal trade is flagged.</div>
+      <div class="feat-desc">Detects pending reversal setups using the PRI (Price Reversal Indicator). When score + OI confirm a reversal, a high-probability counter-trend trade is flagged. Advanced tool — use only after mastering Daily Setup.</div>
       <a href="/option-reversals/" class="feat-url">/option-reversals/</a>
     </div>
     <div class="feat-card">
-      <i class="bi bi-shield-check feat-ico" style="color:var(--accent)"></i>
-      <div class="feat-name">Safety Score</div>
-      <div class="feat-desc">Composite safety rating (0–100) combining VIX level, PCR extremes, IV rank, open interest concentration, and time-to-expiry. Score above 70 = safer to trade. Below 40 = high risk, reduce position size.</div>
-      <a href="/marketdata/safety/" class="feat-url">/marketdata/safety/</a>
-    </div>
-    <div class="feat-card">
       <i class="bi bi-diagram-3-fill feat-ico" style="color:var(--info)"></i>
-      <div class="feat-name">Pattern AI</div>
-      <div class="feat-desc">AI-detected candlestick and chart patterns on NIFTY/BANKNIFTY/SENSEX. Shows historical pattern accuracy, projected move direction, and confidence percentage for detected setups.</div>
+      <div class="feat-name">Pattern Detection</div>
+      <div class="feat-desc">AI-detected candlestick and chart patterns on NIFTY/SENSEX. Shows historical pattern accuracy and projected move direction. Useful as a secondary confirmation for your Daily Setup signal.</div>
       <a href="/marketdata/patterns/" class="feat-url">/marketdata/patterns/</a>
     </div>
     <div class="feat-card">
-      <i class="bi bi-clock-history feat-ico" style="color:var(--warn)"></i>
-      <div class="feat-name">Backtest</div>
-      <div class="feat-desc">Test how the signal algo would have performed on historical data. Select date range and index. Shows win rate, average return, max drawdown, and individual trade breakdown.</div>
-      <a href="/backtest/" class="feat-url">/backtest/</a>
-    </div>
-    <div class="feat-card">
-      <i class="bi bi-graph-up-arrow feat-ico" style="color:var(--bull)"></i>
-      <div class="feat-name">Prediction Log</div>
-      <div class="feat-desc">Historical log of all CE/PE predictions with actual outcomes (WIN_T1, WIN_T2, LOSS, EXPIRED). Use this to evaluate algo performance over time and understand which market conditions produce the best results.</div>
-      <a href="/option-reversals/performance/" class="feat-url">/option-reversals/performance/</a>
-    </div>
-    <div class="feat-card">
-      <i class="bi bi-bullseye feat-ico" style="color:var(--info)"></i>
-      <div class="feat-name">Final Decision</div>
-      <div class="feat-desc">Combines all sub-signals (OI, RSI, EMA, PCR, VIX) into a single final trade recommendation with weighted scoring. Think of it as the algorithm's final verdict when multiple signals conflict.</div>
-      <a href="/marketdata/decision/" class="feat-url">/marketdata/decision/</a>
-    </div>
-    <div class="feat-card">
       <i class="bi bi-person-circle feat-ico" style="color:var(--t2)"></i>
-      <div class="feat-name">Profile & API Token</div>
-      <div class="feat-desc">Manage your subscription, configure Telegram/WhatsApp alerts, and access your API token. The token lets you log in programmatically or build custom integrations.</div>
+      <div class="feat-name">Profile & Telegram Alerts</div>
+      <div class="feat-desc">Configure your Telegram chat ID to get real-time signal alerts directly on your phone. Also manage your subscription and API token for programmatic access.</div>
       <a href="/profile/" class="feat-url">/profile/</a>
     </div>
     <div class="feat-card">
@@ -499,7 +500,7 @@
       </div>
     </li>
   </ol>
-  <div class="info-box note"><strong>NIFTY Expiry:</strong> Every Tuesday (NSE). &nbsp;|&nbsp; <strong>BANKNIFTY Expiry:</strong> Last Tuesday of each month (NSE). &nbsp;|&nbsp; <strong>SENSEX Expiry:</strong> Every Thursday (BSE). The sidebar shows days-to-expiry (DTE) for all three in real time.</div>
+  <div class="info-box note"><strong>NIFTY Expiry:</strong> Every Tuesday (NSE). &nbsp;|&nbsp; <strong>SENSEX Expiry:</strong> Every Thursday (BSE). The sidebar shows days-to-expiry (DTE) for both in real time.</div>
 </div>
 
 <!-- ══════ 8. FREE vs PRO ══════ -->
@@ -510,7 +511,7 @@
       <div style="font-size:14px;font-weight:800;color:var(--t2);margin-bottom:12px">Free Plan</div>
       <ul style="list-style:none;padding:0;margin:0;font-size:12px;color:var(--t2);line-height:2">
         <li>✓ &nbsp;3 signals per day</li>
-        <li>✓ &nbsp;Live Signals (NIFTY / BANKNIFTY / SENSEX)</li>
+        <li>✓ &nbsp;Live Signals (NIFTY / SENSEX)</li>
         <li>✓ &nbsp;Daily Setup + Option Chain</li>
         <li>✓ &nbsp;Safety Score + Sniper Levels</li>
         <li>✗ &nbsp;Telegram / WhatsApp alerts</li>

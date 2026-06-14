@@ -21,8 +21,8 @@ class Command(BaseCommand):
         parser.add_argument(
             '--index',
             type=str,
-            help='Index to backtest (NIFTY, BANKNIFTY, SENSEX)',
-            choices=['NIFTY', 'BANKNIFTY', 'SENSEX']
+            help='Index to backtest (NIFTY, SENSEX)',
+            choices=['NIFTY', 'SENSEX']
         )
         parser.add_argument(
             '--days',

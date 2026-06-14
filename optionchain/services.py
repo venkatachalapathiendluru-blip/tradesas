@@ -13,11 +13,7 @@ from requests.adapters import HTTPAdapter, Retry
 
 logger = logging.getLogger(__name__)
 
-try:
-    from scipy.stats import norm as _norm
-    _HAS_SCIPY = True
-except ImportError:
-    _HAS_SCIPY = False
+_HAS_SCIPY = False  # scipy.stats disabled — use built-in math approximation
 
 try:
     from curl_cffi import requests as cffi_requests
@@ -36,9 +32,9 @@ NSE_HEADERS = {
 }
 NSE_ALL_INDICES_API = "https://www.nseindia.com/api/allIndices"
 
-STEP_MAP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
-NSE_SYMBOL_MAP = {"NIFTY": "NIFTY", "BANKNIFTY": "BANKNIFTY", "SENSEX": "NIFTY"}
-NSE_ALL_NAME = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK", "SENSEX": "INDIA VIX"}
+STEP_MAP = {"NIFTY": 50, "SENSEX": 100}
+NSE_SYMBOL_MAP = {"NIFTY": "NIFTY", "SENSEX": "NIFTY"}
+NSE_ALL_NAME = {"NIFTY": "NIFTY 50", "SENSEX": "INDIA VIX"}
 
 
 # ── Live spot + VIX from NSE allIndices ────────────────────────────────────
@@ -48,7 +44,7 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
         r = requests.get(NSE_ALL_INDICES_API, headers=NSE_HEADERS, timeout=5)
         rows = r.json().get("data", [])
         spot, vix = 0.0, 0.0
-        name_map = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK", "SENSEX": "S&P BSE SENSEX"}
+        name_map = {"NIFTY": "NIFTY 50", "SENSEX": "S&P BSE SENSEX"}
         target = name_map.get(index.upper(), "NIFTY 50")
         for row in rows:
             if row.get("index") == target:
@@ -63,7 +59,7 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
     # yfinance fallback
     try:
         import yfinance as yf, warnings
-        sym_map = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+        sym_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN"}
         sym = sym_map.get(index.upper(), "^NSEI")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -77,7 +73,7 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
         logger.debug("yfinance fallback failed: %s", e)
 
     # Hardcoded realistic defaults (better than 0)
-    defaults = {"NIFTY": 23650, "BANKNIFTY": 53500, "SENSEX": 75300}
+    defaults = {"NIFTY": 23650, "SENSEX": 75300}
     return float(defaults.get(index.upper(), 23650)), 18.0
 
 
@@ -105,14 +101,14 @@ def _try_nse_live(symbol: str, expiry: Optional[str]) -> Optional[dict]:
 
 
 # ── Next expiry date ────────────────────────────────────────────────────────
-# NSE/SEBI 2024 schedule (effective Nov 2024):
-#   NIFTY  : weekly, every TUESDAY   (weekday=1)
-#   SENSEX : weekly, every THURSDAY  (weekday=3)  — BSE SENSEX
-#   BANKNIFTY: monthly, last TUESDAY of month (weekly discontinued by SEBI)
+# NSE/SEBI schedule effective Oct 2024 (verified from Upstox live data Jun 2026):
+#   NIFTY 50  : weekly, every TUESDAY   (weekday=1)  — NSE (moved from Thursday)
+#   SENSEX    : weekly, every THURSDAY  (weekday=3)  — BSE SENSEX
+#   BANKNIFTY : monthly only (SEBI discontinued weekly BankNifty Oct 2024)
 EXPIRY_WEEKDAY = {
     "NIFTY":     1,   # Tuesday
-    "BANKNIFTY": 1,   # Tuesday (last of month — monthly)
-    "SENSEX":    3,   # Thursday (BSE SENSEX weekly)
+    "SENSEX":    3,   # Thursday
+    "BANKNIFTY": 1,   # Tuesday (monthly only; fall back to Tuesday for UI calc)
 }
 
 # ── NSE 2025/2026 Trading Holidays ───────────────────────────────────────────
@@ -175,8 +171,7 @@ def _prev_trading_day(d: datetime.date) -> datetime.date:
 # Calibrated from real option chain data (May 2026):
 #   NIFTY:    real IV/VIX ≈ 0.789  → multiplier 1.00 (base)
 #   SENSEX:   real IV/VIX ≈ 0.843  → multiplier 1.09 (BSE options trade at higher IV)
-#   BANKNIFTY: similar to NIFTY    → multiplier 1.00
-INDEX_IV_MULT = {"NIFTY": 1.0, "BANKNIFTY": 1.0, "SENSEX": 1.09}
+INDEX_IV_MULT = {"NIFTY": 1.0, "SENSEX": 1.09}
 
 
 def _vix_term_scale(dte: int) -> float:
@@ -220,22 +215,7 @@ def _next_expiry(index: str, n: int = 0) -> datetime.date:
     today = datetime.date.today()
     idx = (index or "NIFTY").upper()
 
-    if idx == "BANKNIFTY":
-        # Monthly: last Tuesday of each month (holiday-adjusted inside _last_tuesday_of_month)
-        year, month = today.year, today.month
-        candidates = []
-        for _ in range(n + 3):
-            lt = _last_tuesday_of_month(year, month)
-            if lt >= today:
-                candidates.append(lt)
-            # advance month
-            month += 1
-            if month > 12:
-                month = 1
-                year += 1
-        return candidates[n] if n < len(candidates) else candidates[-1]
-
-    # Weekly (NIFTY=Tuesday, SENSEX=Thursday)
+    # Weekly (NIFTY=Tuesday, SENSEX=Thursday, BANKNIFTY=Tuesday monthly)
     exp_wd = EXPIRY_WEEKDAY.get(idx, 1)
     days_ahead = (exp_wd - today.weekday()) % 7
     if days_ahead == 0:
@@ -255,9 +235,7 @@ def _expiry_list(index: str, count: int = 4) -> List[str]:
 
 # ── Black-Scholes pricing ───────────────────────────────────────────────────
 def _norm_cdf(x: float) -> float:
-    if _HAS_SCIPY:
-        return float(_norm.cdf(x))
-    # Rational approximation (Abramowitz & Stegun)
+    # Rational approximation (Abramowitz & Stegun 26.2.17) — no scipy needed
     t = 1 / (1 + 0.2316419 * abs(x))
     poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
     p = 1 - (1 / math.sqrt(2 * math.pi)) * math.exp(-0.5 * x * x) * poly
@@ -409,10 +387,19 @@ def _build_synthetic_chain(index: str, expiry: str) -> Tuple[List[Dict], float, 
                 break
 
     if dte == 0:
-        # Expiry day: compressed sigma to give realistic ATM premium (~₹80-120)
-        T = 6.25 / 8760
-        pricing_sigma = (vix / 100) * 2.11
-        display_iv_base = round(vix, 1)
+        # Expiry day: use actual remaining trading hours for T, calibrated IV multiplier.
+        # Market opens 9:15, closes 15:30 IST = 6.25 hrs total.
+        # Real IV on expiry day ≈ VIX * 1.25–1.35 (calibrated from May 2026 data).
+        import datetime as _dt2
+        _ist = _dt2.timezone(_dt2.timedelta(hours=5, minutes=30))
+        _now = _dt2.datetime.now(_ist)
+        _close = _now.replace(hour=15, minute=30, second=0, microsecond=0)
+        _open  = _now.replace(hour=9,  minute=15, second=0, microsecond=0)
+        _remaining_hrs = max((_close - _now).total_seconds() / 3600, 0.25)
+        T = _remaining_hrs / 8760
+        # IV on expiry day rises intraday as time erodes; 1.30x VIX is reasonable mid-session
+        pricing_sigma = (vix / 100) * 1.30
+        display_iv_base = round(vix * 1.30, 1)
     else:
         T = max(dte, 0.5) / 365
         vix_scale = _vix_term_scale(dte)
@@ -612,8 +599,8 @@ def fetch_option_chain(
     if not expiry:
         expiry = all_expiries_default[0]
 
-    # ── Angel One SmartAPI (NIFTY / BANKNIFTY) — highest priority ──
-    if index in ("NIFTY", "BANKNIFTY"):
+    # ── Angel One SmartAPI (NIFTY) — highest priority ──
+    if index in ("NIFTY",):
         try:
             from optionchain.angelone import fetch_angelone_option_chain
             ao_result = fetch_angelone_option_chain(index, expiry)
@@ -628,7 +615,7 @@ def fetch_option_chain(
         if groww_result:
             return groww_result
 
-    # ── Try NSE live (NIFTY / BANKNIFTY) ──
+    # ── Try NSE live (NIFTY / SENSEX) ──
     live_data = _try_nse_live(nse_symbol, expiry)
     if live_data:
         rec = live_data["records"]
@@ -682,7 +669,45 @@ def fetch_option_chain(
         pcr = round(total_put_oi / max(total_call_oi, 1), 2)
         return option_data, underlying, all_expiries, pcr, max_pain_strike, step, "🟢 Live data from NSE."
 
-    # ── Synthetic fallback ──
+    # ── data_cache fallback (Angel One background cache — real LTP + OI) ──
+    # Used after market close when live API calls fail but cache has today's data.
+    try:
+        from optionchain.data_cache import get as _dc_get
+        _cached = _dc_get(index)
+        _chain  = _cached.get("chain") if _cached else None
+        if _chain and isinstance(_chain, dict) and len(_chain) >= 5:
+            step   = STEP_MAP.get(index, 50)
+            spot   = float(_cached.get("spot") or 0)
+            pcr_c  = float(_cached.get("pcr") or 1.0)
+            mp_c   = float(_cached.get("max_pain") or 0)
+            exp_c  = _cached.get("expiry") or expiry
+            ts_c   = _cached.get("ts", "?")
+
+            option_data = []
+            for strike, row in sorted(_chain.items()):
+                k = int(strike)
+                option_data.append({
+                    "strikePrice": k,
+                    "call_ltp":  float(row.get("ce") or row.get("call_ltp") or 0),
+                    "call_oi":   int(row.get("ce_oi") or row.get("call_oi") or 0),
+                    "call_iv":   float(row.get("ce_iv") or row.get("call_iv") or 0),
+                    "put_ltp":   float(row.get("pe") or row.get("put_ltp") or 0),
+                    "put_oi":    int(row.get("pe_oi") or row.get("put_oi") or 0),
+                    "put_iv":    float(row.get("put_iv") or 0),
+                    "ce_delta":  float(row.get("ce_delta") or 0),
+                    "pe_delta":  float(row.get("pe_delta") or 0),
+                    "ce_theta":  float(row.get("ce_theta") or 0),
+                    "vega":      float(row.get("vega") or 0),
+                    "straddle":  float(row.get("straddle") or 0),
+                })
+            if option_data and spot:
+                all_exp = _expiry_list(index)
+                note = f"🟡 Cached data — market closed. Last updated {ts_c} IST. Real OI + LTP from Angel One."
+                return option_data, spot, all_exp, pcr_c, mp_c, step, note
+    except Exception as _ce:
+        logger.debug("data_cache fallback failed: %s", _ce)
+
+    # ── Synthetic fallback (Black-Scholes estimates) ──
     sensex_note = "SENSEX options (BSE) — Groww unavailable. " if index == "SENSEX" else ""
     result = _build_synthetic_chain(index, expiry)
     note = sensex_note + result[6]

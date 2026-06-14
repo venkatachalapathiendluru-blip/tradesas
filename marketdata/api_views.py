@@ -358,35 +358,95 @@ class SafetyEngineViewSet(viewsets.ReadOnlyModelViewSet):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
+def _is_rbi_event_day():
+    from datetime import date
+    _rbi_dates = {date(2026, 2, 7), date(2026, 4, 9), date(2026, 6, 5),
+                  date(2026, 8, 6), date(2026, 10, 8), date(2026, 12, 4)}
+    return date.today() in _rbi_dates
+
+
 def _compute_live_safety(index):
-    """Compute a simplified safety score from live option chain cache. Returns dict matching SafetyScoreSummarySerializer shape."""
+    """Compute safety score from live option chain cache. Returns dict matching SafetyScoreSummarySerializer shape."""
     try:
         from optionchain.data_cache import get as dc_get
         data = dc_get(index)
         if not data:
+            try:
+                import redis as _r, json as _j
+                _rc = _r.Redis(host='localhost', port=6379, db=0, decode_responses=True)
+                _raw = _rc.get(f'oc:{index}') or _rc.get(f'optionchain:{index}')
+                if _raw:
+                    data = _j.loads(_raw)
+            except Exception:
+                pass
+        if not data:
             return None
+
         vix = float(data.get('vix') or 0)
         pcr = float(data.get('pcr') or 1.0)
+        atm_iv = float(data.get('atm_iv') or signal_iv or vix)
         signal = data.get('signal') or {}
         confidence = int(signal.get('confidence') or 50)
         direction = signal.get('direction', 'WAIT')
+        regime = signal.get('market_regime', 'UNKNOWN')
         spot = float(data.get('spot') or 0)
         ce_wall = float(data.get('ce_wall') or (spot * 1.015))
         pe_wall = float(data.get('pe_wall') or (spot * 0.985))
+        signal_iv = float(signal.get('iv') or vix)
+        atm_iv = float(data.get('atm_iv') or signal_iv or vix)
 
-        # VIX score (sweet spot 14-22)
-        if 14 <= vix <= 22:
+        # ── ATR score: use actual daily range from MarketRecord (last 14 sessions) ──
+        try:
+            from marketdata.models import MarketRecord
+            import statistics
+            recs = list(MarketRecord.objects.filter(
+                interval='1d', index=index
+            ).order_by('-date').values('high', 'low', 'close')[:15])
+            if len(recs) >= 5:
+                true_ranges = []
+                for i in range(len(recs) - 1):
+                    h, l, pc = float(recs[i]['high']), float(recs[i]['low']), float(recs[i+1]['close'])
+                    true_ranges.append(max(h - l, abs(h - pc), abs(l - pc)))
+                atr14 = statistics.mean(true_ranges[:14])
+                atr_pct = (atr14 / spot * 100) if spot else 1.0
+                # Sweet spot for option buyers: 0.8%–2.5% daily range
+                if atr_pct >= 1.2:
+                    atr_score = min(85, int(atr_pct * 40))
+                elif atr_pct >= 0.8:
+                    atr_score = 55
+                else:
+                    atr_score = 30  # market too quiet for option buying
+            else:
+                atr_score = min(75, int(vix * 4)) if vix > 10 else 30
+        except Exception:
+            atr_score = min(75, int(vix * 4)) if vix > 10 else 30
+
+        # ── VIX score (sweet spot 13–22) ──
+        if 13 <= vix <= 22:
             vix_score = 80
-        elif 11 <= vix < 14:
-            vix_score = 50  # IV crush risk
+        elif 11 <= vix < 13:
+            vix_score = 45  # IV crush risk — premiums cheap and falling
         elif 22 < vix <= 28:
-            vix_score = 60
+            vix_score = 65
         elif vix > 28:
-            vix_score = 30  # extreme fear
+            vix_score = 35  # extreme fear — wild swings, hard to time
         else:
-            vix_score = 40
+            vix_score = 35  # < 11 very low vol
 
-        # PCR score (balanced = 0.8-1.3)
+        # ── IV score: actual ATM IV vs VIX baseline ──
+        iv_ratio = (atm_iv / vix) if vix > 0 else 1.0
+        if 0.85 <= iv_ratio <= 1.3 and atm_iv >= 12:
+            iv_score = 75  # fair IV — not crushed, not overpriced
+        elif atm_iv < 10:
+            iv_score = 30  # very low IV — premiums too cheap, theta kills
+        elif atm_iv > 35:
+            iv_score = 40  # extremely high — expensive premiums
+        elif iv_ratio < 0.7:
+            iv_score = 40  # IV below VIX — unusual, likely post-event crush
+        else:
+            iv_score = 60
+
+        # ── PCR score (balanced = 0.8–1.3) ──
         if 0.8 <= pcr <= 1.3:
             pcr_score = 75
         elif 0.6 <= pcr < 0.8:
@@ -394,57 +454,102 @@ def _compute_live_safety(index):
         elif 1.3 < pcr <= 1.6:
             pcr_score = 55  # bullish tilt
         elif pcr > 1.6:
-            pcr_score = 35  # extreme
+            pcr_score = 35  # extreme put writing — possible reversal
         else:
-            pcr_score = 40
+            pcr_score = 40  # very bearish (PCR < 0.6)
 
-        # OI wall score: how much room between spot and walls
+        # ── OI wall score: distance from spot to nearest wall (CE or PE) ──
         ce_dist = ((ce_wall - spot) / spot * 100) if spot else 1.5
         pe_dist = ((spot - pe_wall) / spot * 100) if spot else 1.5
         wall_room = min(ce_dist, pe_dist)
-        oi_score = min(85, int(wall_room * 25))  # 3% room = 75
+        oi_score = min(85, int(wall_room * 25))  # 3% room = 75, 1% = 25
 
-        # Confidence/structure score
+        # ── Structure/confidence score from master engine ──
         structure_score = confidence
 
-        # ATR proxy — use VIX as rough ATR proxy
-        atr_score = min(85, int(vix * 4)) if vix > 10 else 30
+        # ── Weighted overall (ATR 20%, VIX 25%, IV 15%, PCR 15%, OI 15%, Structure 10%) ──
+        overall = int(
+            atr_score * 0.20 +
+            vix_score * 0.25 +
+            iv_score  * 0.15 +
+            pcr_score * 0.15 +
+            oi_score  * 0.15 +
+            structure_score * 0.10
+        )
 
-        overall = int(atr_score * 0.2 + vix_score * 0.25 + pcr_score * 0.2 + oi_score * 0.2 + structure_score * 0.15)
-
-        if overall >= 65 and direction in ('CE', 'PE'):
-            verdict = 'SAFE_CALL' if direction == 'CE' else 'SAFE_PUT'
-            suggested = 'BUY CALLS — conditions favorable' if direction == 'CE' else 'BUY PUTS — conditions favorable'
-        elif overall >= 50:
-            verdict = 'NEUTRAL'
-            suggested = 'WAIT — mixed signals, reduce size'
-        else:
-            verdict = 'UNSAFE_RANGEBOUND'
-            suggested = 'AVOID — unfavorable conditions'
-
+        # ── Build positive/negative factors list ──
         positives, negatives = [], []
-        if vix_score >= 70: positives.append(f'VIX {vix:.1f} in sweet spot')
-        elif vix_score < 50: negatives.append(f'VIX {vix:.1f} outside optimal range')
-        if pcr_score >= 70: positives.append(f'PCR {pcr:.2f} balanced')
-        elif pcr_score < 50: negatives.append(f'PCR {pcr:.2f} extreme — caution')
-        if wall_room >= 2: positives.append(f'Option walls give {wall_room:.1f}% room')
-        else: negatives.append(f'Option walls tight — {wall_room:.1f}% room only')
+        atr_pct_str = f'{(atr14/spot*100):.1f}%' if 'atr14' in dir() and spot else '—'
+        if atr_score >= 70:
+            positives.append(f'Good daily range ({atr_pct_str}) — options can pay off')
+        elif atr_score < 45:
+            negatives.append(f'Low daily movement ({atr_pct_str}) — options may not pay off')
+        if vix_score >= 70:
+            positives.append(f'VIX {vix:.1f} in sweet spot (13–22) for option buying')
+        elif vix_score < 50:
+            negatives.append(f'VIX {vix:.1f} outside safe range — IV crush risk')
+        if iv_score >= 65:
+            positives.append(f'ATM IV {atm_iv:.1f} fairly priced')
+        elif iv_score < 45:
+            negatives.append(f'ATM IV {atm_iv:.1f} — premiums too {"cheap" if atm_iv < 12 else "expensive"}')
+        if pcr_score >= 70:
+            positives.append(f'PCR {pcr:.2f} balanced — neither side extreme')
+        elif pcr_score < 50:
+            negatives.append(f'PCR {pcr:.2f} extreme — contrarian risk')
+        if wall_room >= 2.5:
+            positives.append(f'CE/PE walls give {wall_room:.1f}% room to move')
+        elif wall_room < 1.0:
+            negatives.append(f'DANGER: Nearest OI wall only {wall_room:.1f}% away — move will hit wall')
+        elif wall_room < 2.0:
+            negatives.append(f'OI walls close ({wall_room:.1f}%) — limited move space')
+        if regime == 'SIDEWAYS':
+            negatives.append('Market in sideways regime — options may expire worthless')
+        elif regime in ('BULLISH', 'BEARISH'):
+            positives.append(f'Clear {regime.lower()} regime — directional move likely')
+
+        # ── RBI MPC event day: hard cap at 50 ──
+        is_event_day = _is_rbi_event_day()
+        if is_event_day:
+            overall = min(overall, 50)
+            negatives.insert(0, 'RBI MPC Decision Day — unpredictable volatility, size down')
+
+        # ── Verdict ──
+        if overall >= 65:
+            verdict = 'SAFE'
+            suggested = f'Good conditions — trade {direction} with normal sizing'
+        elif overall >= 50:
+            verdict = 'CAUTION'
+            suggested = 'Mixed signals — use ½ normal quantity, tight SL'
+        else:
+            verdict = 'AVOID'
+            suggested = 'Poor conditions for buying — skip or paper trade only'
 
         return {
             'index': index,
             'overall_score': overall,
             'atr_score': atr_score,
             'vix_score': vix_score,
+            'iv_score': iv_score,
             'oi_score': oi_score,
-            'iv_score': pcr_score,
             'structure_score': structure_score,
+            'pcr_score': pcr_score,
             'verdict': verdict,
             'risk_level': 'LOW' if overall >= 65 else 'MEDIUM' if overall >= 50 else 'HIGH',
             'suggested_side': suggested,
-            'reasoning': f'VIX={vix:.1f}, PCR={pcr:.2f}, Confidence={confidence}%, Direction={direction}',
+            'reasoning': f'VIX={vix:.1f}, ATM IV={atm_iv:.1f}, PCR={pcr:.2f}, Regime={regime}, Walls={wall_room:.1f}%',
             'positive_factors': positives,
             'negative_factors': negatives,
             'data_source': 'live_cache',
+            'direction': direction,
+            'is_event_day': is_event_day,
+            'components': {
+                'ATR': atr_score,
+                'VIX': vix_score,
+                'IV': iv_score,
+                'PCR': pcr_score,
+                'OI_Walls': oi_score,
+                'Structure': structure_score,
+            },
         }
     except Exception:
         return None
@@ -458,19 +563,52 @@ class SafetyDashboardAPI(APIView):
     """
 
     def get(self, request):
-        INDICES = ['NIFTY', 'BANKNIFTY', 'SENSEX']
+        INDICES = ['NIFTY', 'SENSEX', 'BANKNIFTY']
         scores = []
+        _stale_cutoff = timezone.now() - timedelta(hours=4)
         for index in INDICES:
+            # Only use DB score if it's fresh (< 4 hours old)
             db_score = OptionBuyerSafetyScore.objects.filter(
-                index=index
+                index=index, timestamp__gte=_stale_cutoff
             ).order_by('-timestamp').first()
 
             if db_score:
                 s = SafetyScoreSummarySerializer(db_score).data
+                # Inject event day penalty on DB scores too
+                if _is_rbi_event_day():
+                    s = dict(s)
+                    s['overall_score'] = min(s.get('overall_score', 50), 50)
+                    s['verdict'] = 'CAUTION'
+                    s['suggested_side'] = 'RBI MPC Day — reduce size'
+                    s['is_event_day'] = True
+                    s['negative_factors'] = (s.get('negative_factors') or []) + ['RBI MPC Decision Day']
+                else:
+                    s = dict(s)
+                    s['is_event_day'] = False
             else:
                 s = _compute_live_safety(index)
 
             if s:
                 scores.append(s)
 
-        return Response({'scores': scores, 'timestamp': timezone.now()})
+        # Cross-index conflict: if NIFTY and SENSEX signal opposite directions, cap both at 50
+        conflict_warning = None
+        directions = {s['index']: s.get('direction', 'WAIT') for s in scores if 'direction' in s}
+        nifty_dir = directions.get('NIFTY', 'WAIT')
+        sensex_dir = directions.get('SENSEX', 'WAIT')
+        if (nifty_dir in ('CE', 'PE') and sensex_dir in ('CE', 'PE') and nifty_dir != sensex_dir):
+            conflict_warning = f'NIFTY ({nifty_dir}) and SENSEX ({sensex_dir}) signals conflict — both capped at CAUTION'
+            for s in scores:
+                s['overall_score'] = min(s.get('overall_score', 50), 50)
+                s['verdict'] = 'CAUTION'
+                s['suggested_side'] = 'Cross-index conflict — wait for alignment'
+                s['negative_factors'] = (s.get('negative_factors') or []) + ['Cross-index conflict detected']
+
+        event_warning = 'RBI MPC Decision Day — safety scores auto-downgraded. High event risk.' if _is_rbi_event_day() else None
+
+        return Response({
+            'scores': scores,
+            'timestamp': timezone.now(),
+            'event_warning': event_warning,
+            'conflict_warning': conflict_warning,
+        })

@@ -1,0 +1,221 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Algo Portfolio | TradeAssist Pro{% endblock %}
+{% block content %}
+<div style="max-width:1200px;margin:0 auto;padding:24px 16px;">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;">
+    <div>
+      <a href="/strategy/algos/" style="font-size:11px;color:var(--t3);text-decoration:none;">← All Algos</a>
+      <div style="font-size:22px;font-weight:800;color:var(--t1);margin-top:2px;">My Algo Portfolio</div>
+      <div style="font-size:12px;color:var(--t3);margin-top:2px;">All deployed strategies and open positions</div>
+    </div>
+
+    <!-- Summary KPIs -->
+    <div style="display:flex;gap:12px;margin-left:auto;flex-wrap:wrap;">
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:10px;padding:12px 18px;text-align:center;">
+        <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;">Active Algos</div>
+        <div style="font-size:20px;font-weight:900;color:var(--blue);font-family:var(--mono);">{{ active_count }}</div>
+      </div>
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:10px;padding:12px 18px;text-align:center;">
+        <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;">Today's P&L</div>
+        <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:{% if total_today_pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">
+          {% if total_today_pnl >= 0 %}+{% endif %}₹{{ total_today_pnl|floatformat:0 }}
+        </div>
+      </div>
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:10px;padding:12px 18px;text-align:center;">
+        <div style="font-size:9px;color:var(--t3);font-weight:600;text-transform:uppercase;">Total P&L</div>
+        <div style="font-size:20px;font-weight:900;font-family:var(--mono);color:{% if total_overall_pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">
+          {% if total_overall_pnl >= 0 %}+{% endif %}₹{{ total_overall_pnl|floatformat:0 }}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if not deployments %}
+  <div style="text-align:center;padding:80px 20px;">
+    <div style="font-size:50px;opacity:.2;margin-bottom:16px;">⚡</div>
+    <div style="font-size:16px;font-weight:700;color:var(--t2);">No algos deployed yet</div>
+    <p style="font-size:12px;color:var(--t3);margin:8px 0 20px;">Browse pre-built strategies and deploy in one click.</p>
+    <a href="/strategy/algos/" style="padding:10px 22px;border-radius:8px;background:var(--blue);color:#fff;font-size:13px;font-weight:700;text-decoration:none;">Browse Algos</a>
+  </div>
+  {% else %}
+
+  <!-- Open Positions -->
+  {% if open_trades %}
+  <div style="background:var(--s1);border:1px solid rgba(34,197,94,.25);border-radius:14px;padding:20px;margin-bottom:16px;">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+      <div style="width:8px;height:8px;border-radius:50%;background:var(--green);animation:pulse 2s infinite;"></div>
+      <span style="font-size:13px;font-weight:700;color:var(--t2);">Open Positions</span>
+      <span style="padding:2px 8px;border-radius:10px;background:rgba(34,197,94,.15);color:var(--green);font-size:10px;font-weight:700;">{{ open_trades|length }} LIVE</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:11px;">
+        <thead>
+          <tr style="color:var(--t3);">
+            <th style="text-align:left;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Algo</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Index</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Strike</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Type</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Entry</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">SL</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Target</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Qty</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Mode</th>
+            <th style="text-align:right;padding:6px 10px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in open_trades %}
+          <tr style="border-top:1px solid rgba(255,255,255,.04);">
+            <td style="padding:8px 10px;color:var(--t1);font-weight:600;">{{ t.deployed_algo.algo.name }}</td>
+            <td style="padding:8px 10px;text-align:right;color:var(--blue);">{{ t.index }}</td>
+            <td style="padding:8px 10px;text-align:right;color:var(--t1);font-family:var(--mono);">{{ t.strike }}</td>
+            <td style="padding:8px 10px;text-align:right;">
+              <span style="padding:2px 7px;border-radius:6px;font-weight:700;background:{% if t.option_type == 'CE' %}rgba(34,197,94,.15){% else %}rgba(239,68,68,.15){% endif %};color:{% if t.option_type == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ t.option_type }}</span>
+            </td>
+            <td style="padding:8px 10px;text-align:right;font-family:var(--mono);color:var(--t1);">{{ t.entry_price }}</td>
+            <td style="padding:8px 10px;text-align:right;font-family:var(--mono);color:var(--red);">{{ t.sl_price }}</td>
+            <td style="padding:8px 10px;text-align:right;font-family:var(--mono);color:var(--green);">{{ t.target_price }}</td>
+            <td style="padding:8px 10px;text-align:right;font-family:var(--mono);color:var(--t2);">{{ t.quantity }}</td>
+            <td style="padding:8px 10px;text-align:right;">
+              <span style="padding:2px 7px;border-radius:6px;font-size:9px;font-weight:700;background:{% if t.paper_trade %}rgba(245,158,11,.15){% else %}rgba(239,68,68,.15){% endif %};color:{% if t.paper_trade %}#f59e0b{% else %}var(--red){% endif %};">{% if t.paper_trade %}PAPER{% else %}LIVE{% endif %}</span>
+            </td>
+            <td style="padding:8px 10px;text-align:right;color:var(--t3);">{{ t.entry_time|date:"H:i" }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Deployed Algos Grid -->
+  <div style="margin-bottom:16px;">
+    <div style="font-size:13px;font-weight:700;color:var(--t2);margin-bottom:12px;">Deployed Strategies</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;">
+      {% for d in deployments %}
+      <div style="background:var(--s1);border:1px solid {% if d.status == 'active' %}rgba(34,197,94,.25){% elif d.status == 'paused' %}rgba(245,158,11,.25){% else %}var(--b){% endif %};border-radius:12px;padding:18px;position:relative;">
+        <div style="position:absolute;top:0;left:0;right:0;height:3px;border-radius:12px 12px 0 0;background:{% if d.status == 'active' %}var(--green){% elif d.status == 'paused' %}#f59e0b{% else %}var(--t3){% endif %};opacity:.6;"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:10px;">
+          <div>
+            <a href="/strategy/algos/{{ d.algo.slug }}/" style="font-size:13px;font-weight:800;color:var(--t1);text-decoration:none;">{{ d.algo.name }}</a>
+            <div style="font-size:10px;color:var(--t3);margin-top:2px;">
+              <span style="color:{% if d.algo.index == 'NIFTY' %}var(--blue){% else %}#f59e0b{% endif %};">{{ d.algo.index }}</span>
+              · {{ d.algo.algo_type|upper }} · {{ d.multiplier }}x · {{ d.lots }} lots
+            </div>
+          </div>
+          <span style="padding:3px 10px;border-radius:12px;font-size:9px;font-weight:700;
+            background:{% if d.status == 'active' %}rgba(34,197,94,.15){% elif d.status == 'paused' %}rgba(245,158,11,.15){% else %}rgba(255,255,255,.06){% endif %};
+            color:{% if d.status == 'active' %}var(--green){% elif d.status == 'paused' %}#f59e0b{% else %}var(--t3){% endif %};">
+            {{ d.status|upper }}
+          </span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;">
+          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+            <div style="font-size:8px;color:var(--t3);">Today</div>
+            <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:{% if d.today_pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">{% if d.today_pnl >= 0 %}+{% endif %}₹{{ d.today_pnl|floatformat:0 }}</div>
+          </div>
+          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+            <div style="font-size:8px;color:var(--t3);">Total P&L</div>
+            <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:{% if d.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">{% if d.total_pnl >= 0 %}+{% endif %}₹{{ d.total_pnl|floatformat:0 }}</div>
+          </div>
+          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+            <div style="font-size:8px;color:var(--t3);">Win Rate</div>
+            <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:var(--blue);">{{ d.win_rate|floatformat:0 }}%</div>
+          </div>
+          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+            <div style="font-size:8px;color:var(--t3);">Trades</div>
+            <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:var(--t1);">{{ d.total_trades }}</div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;">
+          <a href="/strategy/algos/{{ d.algo.slug }}/" style="padding:6px 12px;border-radius:7px;border:1px solid var(--b);color:var(--t2);font-size:11px;font-weight:600;text-decoration:none;">View</a>
+          {% if d.status == 'active' %}
+          <button onclick="toggleAlgo('{{ d.algo.slug }}','pause')" style="padding:6px 12px;border-radius:7px;border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.08);color:#f59e0b;font-size:11px;font-weight:600;cursor:pointer;">Pause</button>
+          {% elif d.status == 'paused' %}
+          <button onclick="toggleAlgo('{{ d.algo.slug }}','resume')" style="padding:6px 12px;border-radius:7px;border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.08);color:var(--green);font-size:11px;font-weight:600;cursor:pointer;">Resume</button>
+          {% endif %}
+          <span style="margin-left:auto;padding:6px 10px;border-radius:7px;font-size:9px;font-weight:700;background:{% if d.mode == 'live' %}rgba(239,68,68,.1){% else %}rgba(245,158,11,.1){% endif %};color:{% if d.mode == 'live' %}var(--red){% else %}#f59e0b{% endif %};">{{ d.mode|upper }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Recent Trade History -->
+  {% if recent_trades %}
+  <div style="background:var(--s1);border:1px solid var(--b);border-radius:14px;padding:20px;">
+    <div style="font-size:13px;font-weight:700;color:var(--t2);margin-bottom:14px;">Trade History (last 50)</div>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:11px;">
+        <thead>
+          <tr style="color:var(--t3);">
+            <th style="text-align:left;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Date</th>
+            <th style="text-align:left;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Algo</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Index</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Strike</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Side</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Entry</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Exit</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">P&L</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">P&L%</th>
+            <th style="text-align:right;padding:6px 8px;font-weight:600;text-transform:uppercase;font-size:9px;letter-spacing:.5px;">Exit</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in recent_trades %}
+          <tr style="border-top:1px solid rgba(255,255,255,.04);">
+            <td style="padding:7px 8px;color:var(--t3);">{{ t.exit_time|date:"d M H:i" }}</td>
+            <td style="padding:7px 8px;color:var(--t1);font-weight:600;">{{ t.deployed_algo.algo.name }}</td>
+            <td style="padding:7px 8px;text-align:right;color:var(--blue);">{{ t.index }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:var(--t1);">{{ t.strike }}</td>
+            <td style="padding:7px 8px;text-align:right;">
+              <span style="padding:2px 6px;border-radius:5px;font-weight:700;font-size:10px;background:{% if t.option_type == 'CE' %}rgba(34,197,94,.15){% else %}rgba(239,68,68,.15){% endif %};color:{% if t.option_type == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ t.option_type }}</span>
+            </td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:var(--t2);">{{ t.entry_price }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:var(--t2);">{{ t.exit_price }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);font-weight:700;color:{% if t.pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">
+              {% if t.pnl >= 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
+            </td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);font-weight:700;color:{% if t.pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %};">
+              {% if t.pnl_pct >= 0 %}+{% endif %}{{ t.pnl_pct|floatformat:1 }}%
+            </td>
+            <td style="padding:7px 8px;text-align:right;">
+              <span style="padding:2px 7px;border-radius:5px;font-size:9px;font-weight:700;
+                background:{% if t.exit_reason == 'TARGET' %}rgba(34,197,94,.15){% elif t.exit_reason == 'SL' %}rgba(239,68,68,.15){% else %}rgba(255,255,255,.06){% endif %};
+                color:{% if t.exit_reason == 'TARGET' %}var(--green){% elif t.exit_reason == 'SL' %}var(--red){% else %}var(--t3){% endif %};">
+                {{ t.exit_reason|default:"—" }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  {% endif %}
+</div>
+
+<style>
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+</style>
+<script>
+function toggleAlgo(slug, action) {
+  const fd = new FormData();
+  fd.append('action', action === 'resume' ? 'resume' : 'pause');
+  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  fetch('/strategy/algos/' + slug + '/stop/', { method: 'POST', body: fd,
+    headers: { 'X-CSRFToken': '{{ csrf_token }}' } })
+  .then(r => r.json()).then(d => {
+    if (d.success) location.reload();
+    else alert('Failed: ' + (d.message || 'unknown error'));
+  });
+}
+</script>
+{% endblock %}

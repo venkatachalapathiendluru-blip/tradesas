@@ -5,7 +5,10 @@ Fetches data from NSE, calculates indicators, and stores in database
 """
 
 import requests
-import pandas as pd
+try:
+    import pandas as pd
+except Exception:
+    pd = None
 import numpy as np
 from datetime import datetime, timedelta, date
 from decimal import Decimal
@@ -50,30 +53,41 @@ class NSEDataFetcher:
         self.session.get("https://www.nseindia.com", timeout=10)
 
     def fetch_vix(self) -> Optional[float]:
-        """Fetch current India VIX value"""
+        """Fetch current India VIX — NSE first, yfinance fallback."""
+        # NSE attempt
         try:
             url = f"{self.BASE_URL}/equity-stockIndices?index=INDIA%20VIX"
             response = self.session.get(url, timeout=10)
             response.raise_for_status()
             data = response.json()
-
-            # Extract VIX value
             if data and 'data' in data:
                 for item in data['data']:
                     if item.get('index') == 'INDIA VIX':
-                        return float(item.get('last', 0))
+                        val = float(item.get('last', 0))
+                        if val > 0:
+                            return val
+        except Exception:
+            pass
 
-            return None
+        # yfinance fallback
+        try:
+            import yfinance as yf
+            import warnings
+            warnings.filterwarnings('ignore')
+            hist = yf.Ticker('^INDIAVIX').history(period='5d')
+            if not hist.empty:
+                return float(hist['Close'].iloc[-1])
         except Exception as e:
-            print(f"Error fetching VIX: {e}")
-            return None
+            print(f"VIX yfinance fallback error: {e}")
+
+        return None
 
     def fetch_option_chain(self, index: str = "NIFTY", expiry: Optional[str] = None) -> Optional[Dict]:
         """
         Fetch option chain data from NSE
 
         Args:
-            index: NIFTY, BANKNIFTY, or SENSEX (use NIFTY for NSE)
+            index: NIFTY or SENSEX
             expiry: Expiry date in DD-MMM-YYYY format (e.g., "30-NOV-2023")
 
         Returns:
@@ -83,7 +97,6 @@ class NSEDataFetcher:
             # Map index names
             index_map = {
                 'NIFTY': 'NIFTY',
-                'BANKNIFTY': 'BANKNIFTY',
                 'SENSEX': 'NIFTY'  # Use NIFTY as proxy for now
             }
 
@@ -129,7 +142,6 @@ class NSEDataFetcher:
         try:
             index_map = {
                 'NIFTY': 'NIFTY%2050',
-                'BANKNIFTY': 'NIFTY%20BANK',
                 'SENSEX': 'NIFTY%2050'
             }
 

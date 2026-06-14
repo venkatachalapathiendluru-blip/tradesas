@@ -170,7 +170,10 @@ def get_market_session():
 
 def _get_presession_data():
     """Fetch GIFT Nifty + global data for pre-session view."""
-    import yfinance as yf
+    try:
+        import yfinance as yf
+    except Exception:
+        return {}
     data = {}
     try:
         # Previous day NIFTY OHLCV
@@ -183,12 +186,6 @@ def _get_presession_data():
             data['prev_high']   = round(float(last['High']), 2)
             data['prev_low']    = round(float(last['Low']), 2)
             data['prev_date']   = str(h.index[-1].date())
-
-        # Previous day BANKNIFTY
-        tb = yf.Ticker('^NSEBANK')
-        hb = tb.history(period='2d', interval='1d')
-        if not hb.empty:
-            data['bnf_prev_close'] = round(float(hb['Close'].iloc[-1]), 2)
 
         # Previous day SENSEX
         ts = yf.Ticker('^BSESN')
@@ -257,7 +254,7 @@ def _fetch_all_prices():
     while True:
         try:
             from marketdata.free_live_data import get_index_quote
-            for idx in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+            for idx in ['NIFTY', 'SENSEX']:
                 try:
                     q = get_index_quote(idx)
                     if q and q.get('price', 0) > 1000:
@@ -315,7 +312,7 @@ def live_price_api(request):
     with _LOCK:
         data = dict(_LIVE)
     result = {}
-    for name in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+    for name in ['NIFTY', 'SENSEX']:
         d = data.get(name, {})
         result[name] = {
             'price':      d.get('price', 0),
@@ -335,9 +332,13 @@ def live_price_api(request):
 
 @require_GET
 def trade_now_api(request):
-    import yfinance as yf
-    import pandas as pd
-    import numpy as np
+    try:
+        import yfinance as yf
+        import pandas as pd
+        import numpy as np
+    except Exception as _e:
+        from django.http import JsonResponse as _J
+        return _J({'error': 'Data libraries unavailable', 'detail': str(_e)}, status=503)
 
     now = datetime.now()
     now_h = now.hour + now.minute / 60
@@ -370,9 +371,8 @@ def trade_now_api(request):
 
     # ── Indices ───────────────────────────────────────────────────────────────
     cfg = {
-        'NIFTY':     ('^NSEI',   65,  50),
-        'BANKNIFTY': ('^NSEBANK', 30, 100),
-        'SENSEX':    ('^BSESN',  20, 100),
+        'NIFTY':  ('^NSEI',  65,  50),
+        'SENSEX': ('^BSESN', 20, 100),
     }
 
     for name, (tk, lot, step) in cfg.items():
@@ -558,9 +558,9 @@ def trade_now_api(request):
             # Entry / target / SL (will be overwritten by real OC data below)
             entry_low  = round(base_prem * 0.9)
             entry_high = round(base_prem * 1.1)
-            target1    = round(base_prem * 1.50)
-            target2    = round(base_prem * 1.90)
-            sl         = round(base_prem * 0.72)
+            target1    = round(base_prem * 1.40)   # +40% → R:R 2.0
+            target2    = round(base_prem * 1.80)   # +80%
+            sl         = round(base_prem * 0.80)   # 20% SL
 
             # Index level SL (more useful for beginners)
             if direction == 'BUY CE':
@@ -662,7 +662,7 @@ def trade_now_api(request):
         django.setup()
     except: pass
 
-    for idx in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+    for idx in ['NIFTY', 'SENSEX']:
         try:
             from optionchain.services import fetch_option_chain
             rows, spot, expiries, pcr, max_pain, step, note = fetch_option_chain(idx)
@@ -698,9 +698,9 @@ def trade_now_api(request):
                     lot_s = tr.get('lot', 20)
                     tr['entry_low']  = int(real_prem * 0.92)
                     tr['entry_high'] = int(real_prem * 1.08)
-                    tr['target1']    = int(real_prem * 1.50)
-                    tr['target2']    = int(real_prem * 1.90)
-                    tr['sl']         = int(real_prem * 0.70)
+                    tr['target1']    = int(real_prem * 1.40)   # +40%
+                    tr['target2']    = int(real_prem * 1.80)   # +80%
+                    tr['sl']         = int(real_prem * 0.80)   # 20% SL
                     ea = (tr['entry_low'] + tr['entry_high']) / 2
                     tr['pnl_t1'] = int((tr['target1'] - ea) * lot_s)
                     tr['pnl_t2'] = int((tr['target2'] - ea) * lot_s)
@@ -738,9 +738,9 @@ def trade_now_api(request):
                     lot = tr['lot']
                     tr['entry_low']  = int(real_prem * 0.92)
                     tr['entry_high'] = int(real_prem * 1.08)
-                    tr['target1']    = int(real_prem * 1.50)
-                    tr['target2']    = int(real_prem * 1.90)
-                    tr['sl']         = int(real_prem * 0.70)
+                    tr['target1']    = int(real_prem * 1.40)   # +40%
+                    tr['target2']    = int(real_prem * 1.80)   # +80%
+                    tr['sl']         = int(real_prem * 0.80)   # 20% SL
                     ea = (tr['entry_low'] + tr['entry_high']) / 2
                     tr['pnl_t1'] = int((tr['target1'] - ea) * lot)
                     tr['pnl_t2'] = int((tr['target2'] - ea) * lot)

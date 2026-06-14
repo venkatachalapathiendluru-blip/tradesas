@@ -145,7 +145,7 @@ def signals_listing_view(request):
     ).select_related().order_by('-reversal_date', '-confidence_score')
 
     # Apply filters
-    if index_filter and index_filter in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+    if index_filter and index_filter in ['NIFTY', 'SENSEX']:
         signals = signals.filter(index=index_filter)
 
     if bias_filter:

@@ -10,7 +10,6 @@ import datetime
 INDEX_CHOICES = [
     ("NIFTY", "Nifty 50"),
     ("SENSEX", "Sensex 30"),
-    ("BANKNIFTY", "Bank Nifty")
 ]
 
 

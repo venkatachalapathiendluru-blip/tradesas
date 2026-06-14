@@ -9,17 +9,27 @@ Endpoints:
   GET  /api/v2/safety/{index}        — safety score for one index
   GET  /api/v2/optionchain/{index}   — ATM±10 chain with meta
   WS   /ws/stream/{index}            — push updates via Redis pub/sub
+  POST /api/v2/autotrade/execute     — fast async order execution (~150ms)
+  GET  /api/v2/autotrade/status      — enabled users summary
+  DEL  /api/v2/autotrade/trigger/disarm — cancel pending WS trigger
 
 Docs: http://localhost:8003/docs
 """
+import os
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trading_assistant.settings")
+
+import django
+django.setup()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi_app.routers import realtime, safety, optionchain, stream
+from fastapi_app.routers import autotrade_fast
 
 app = FastAPI(
     title="TradeAssist API v2",
-    description="High-performance F&O trading API for Indian markets (NIFTY/BANKNIFTY/SENSEX)",
+    description="High-performance F&O trading API for Indian markets (NIFTY/SENSEX)",
     version="2.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
@@ -43,6 +53,7 @@ app.include_router(realtime.router)
 app.include_router(safety.router)
 app.include_router(optionchain.router)
 app.include_router(stream.router)
+app.include_router(autotrade_fast.router)
 
 
 @app.get("/health", tags=["health"])
@@ -60,4 +71,4 @@ async def health():
 @app.get("/api/v2/indices", tags=["meta"])
 async def list_indices():
     """List supported indices."""
-    return {"indices": ["NIFTY", "BANKNIFTY", "SENSEX"]}
+    return {"indices": ["NIFTY", "SENSEX"]}

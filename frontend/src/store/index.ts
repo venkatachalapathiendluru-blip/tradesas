@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type Index = 'NIFTY' | 'BANKNIFTY' | 'SENSEX'
+export type Index = 'NIFTY' | 'SENSEX'
 export type Theme = 'dark' | 'light'
 
 interface AppStore {

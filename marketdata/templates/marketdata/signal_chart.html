@@ -1,0 +1,976 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Signal Chart — {{ index }}{% endblock %}
+
+{% block extra_head %}
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+/* Override base .inner padding so chart can use full space */
+.inner { padding: 0 !important; }
+
+/* ── CSS variable aliases: work in both light and dark mode ── */
+:root,[data-theme="dark"]{
+  --sc-bg:    #0A0E1A;
+  --sc-card:  #101624;
+  --sc-border:rgba(255,255,255,.07);
+  --sc-txt:   #E5E7EB;
+  --sc-txt2:  #9CA3AF;
+  --sc-txt3:  #6B7280;
+  --sc-chip:  rgba(255,255,255,.07);
+}
+[data-theme="light"]{
+  --sc-bg:    #f2f5fa;
+  --sc-card:  #ffffff;
+  --sc-border:rgba(0,0,0,.09);
+  --sc-txt:   #0f172a;
+  --sc-txt2:  #374151;
+  --sc-txt3:  #6b7280;
+  --sc-chip:  rgba(0,0,0,.05);
+}
+
+/* ── Page layout ── */
+.sc-page { display:flex; flex-direction:column; background:var(--sc-bg); }
+
+/* ── Top bar ── */
+.sc-topbar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:var(--sc-card);
+  border-bottom:1px solid var(--sc-border);flex-wrap:wrap;flex-shrink:0}
+.sc-title{font-size:12px;font-weight:800;color:var(--sc-txt);margin-right:2px;white-space:nowrap}
+
+.sc-tabs{display:flex;gap:3px}
+.sc-tab{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:800;
+  background:var(--sc-chip);color:var(--sc-txt2);cursor:pointer;border:none;transition:.15s;text-decoration:none}
+.sc-tab.act{background:var(--blue-d,rgba(59,130,246,.12));color:var(--blue,#3B82F6)}
+
+.sc-tf-wrap{display:flex;gap:3px}
+.sc-tf{padding:4px 9px;border-radius:20px;font-size:10px;font-weight:800;
+  background:var(--sc-chip);color:var(--sc-txt2);cursor:pointer;border:1px solid transparent;transition:.15s}
+.sc-tf.act{background:var(--blue-d,rgba(59,130,246,.12));color:var(--blue,#3B82F6);border-color:var(--blue,#3B82F6)}
+
+.sc-live{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;
+  color:#22C55E;background:rgba(34,197,94,.1);padding:3px 9px;border-radius:20px;white-space:nowrap}
+.sc-live::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:#22C55E;animation:pulse 1.5s infinite}
+.sc-pro-badge{font-size:9px;font-weight:900;
+  background:linear-gradient(135deg,#f59e0b,#d97706);color:#000;padding:3px 8px;border-radius:20px}
+.sc-free-badge{font-size:10px;color:var(--sc-txt2);background:var(--sc-chip);
+  padding:3px 10px;border-radius:20px;border:1px solid var(--sc-border);white-space:nowrap}
+.sc-free-badge a{color:var(--blue,#3B82F6);text-decoration:none;font-weight:700}
+.sc-count{font-size:10px;color:var(--sc-txt3);margin-left:auto;white-space:nowrap}
+
+/* ── Signal detail strip ── */
+.sc-strip{background:var(--sc-card);border-bottom:1px solid var(--sc-border);
+  padding:7px 14px;display:none;align-items:center;gap:10px;flex-wrap:wrap;flex-shrink:0}
+.sc-strip.show{display:flex}
+.sc-strip-dir{font-size:12px;font-weight:900;padding:3px 12px;border-radius:20px;white-space:nowrap}
+.sc-strip-dir.ce{background:rgba(34,197,94,.15);color:#22C55E}
+.sc-strip-dir.pe{background:rgba(239,68,68,.15);color:#EF4444}
+.sc-strip-cell{display:flex;flex-direction:column;align-items:center;min-width:55px}
+.sc-strip-lbl{font-size:7px;color:var(--sc-txt3);font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:1px}
+.sc-strip-val{font-size:11px;font-weight:800;font-family:var(--mono,'JetBrains Mono',monospace);color:var(--sc-txt)}
+.sc-strip-val.sl{color:#ef4444}
+.sc-strip-val.t1{color:#22c55e}
+.sc-strip-val.t2{color:#16a34a}
+.sc-strip-sep{width:1px;height:28px;background:var(--sc-border);flex-shrink:0}
+.sc-strip-out{font-size:10px;font-weight:800;padding:3px 9px;border-radius:20px;white-space:nowrap}
+.sc-strip-out.win2,.sc-strip-out.win1{background:rgba(34,197,94,.15);color:var(--green)}
+.sc-strip-out.loss{background:rgba(239,68,68,.15);color:var(--red)}
+.sc-strip-out.neut{background:var(--sc-chip);color:var(--sc-txt2)}
+.sc-strip-close{margin-left:auto;background:none;border:none;color:var(--sc-txt2);
+  font-size:16px;cursor:pointer;padding:2px 6px;flex-shrink:0}
+
+/* ── Chart container ── */
+#sc-chart-wrap{ position:relative; background:#0A0E1A; }
+#sc-chart{ width:100%; }
+
+/* OHLC tooltip */
+.sc-ohlc{position:absolute;top:10px;left:12px;z-index:10;pointer-events:none;
+  font-family:var(--mono);font-size:11px;font-weight:700;line-height:1.9;
+  background:rgba(10,14,26,.88);padding:6px 10px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.08);display:none}
+
+/* Spinner */
+.sc-spinner{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:12px;background:#0A0E1A;z-index:20}
+.sc-spin{width:32px;height:32px;border:3px solid rgba(59,130,246,.2);
+  border-top-color:#3B82F6;border-radius:50%;animation:spin 0.8s linear infinite}
+.sc-spin-txt{font-size:12px;color:var(--sc-txt2);font-weight:600}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Free upgrade overlay */
+.sc-lock{position:absolute;bottom:0;left:0;right:0;height:30%;
+  background:linear-gradient(transparent,rgba(10,14,26,.97));
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  padding-bottom:16px;z-index:15;pointer-events:auto}
+.sc-lock-txt{font-size:11px;color:var(--sc-txt2)}
+.sc-lock-btn{display:inline-block;margin-top:8px;padding:7px 20px;border-radius:20px;
+  background:linear-gradient(135deg,#f59e0b,#d97706);color:#000;
+  font-size:12px;font-weight:800;text-decoration:none}
+
+/* ── Hover tooltip ── */
+#sc-tt{display:none;position:absolute;z-index:50;pointer-events:none;
+  background:#0A0E1A;border:1px solid rgba(255,255,255,.09);border-left:3px solid #22C55E;
+  border-radius:10px;padding:11px 14px;width:236px;
+  box-shadow:0 16px 48px rgba(0,0,0,.8),0 0 0 1px rgba(255,255,255,.03);
+  font-family:'Inter',-apple-system,sans-serif}
+.tt-hdr{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.tt-dir{font-size:13px;font-weight:900}
+.tt-out{font-size:10px;font-weight:800;padding:1px 7px;border-radius:20px}
+.tt-out.win2,.tt-out.win1{background:rgba(34,197,94,.15);color:#22C55E}
+.tt-out.loss{background:rgba(239,68,68,.15);color:#EF4444}
+.tt-out.neut{background:rgba(255,255,255,.07);color:#6B7280}
+.tt-out.open{background:rgba(96,165,250,.12);color:#60A5FA}
+.tt-meta{font-size:9px;color:#4B5563;margin-bottom:8px}
+.tt-rows{border-top:1px solid rgba(255,255,255,.06);padding-top:8px}
+.tt-row{display:flex;justify-content:space-between;margin-bottom:5px}
+.tt-lbl{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#4B5563}
+.tt-val{font-size:11px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#E5E7EB}
+.tt-val.red{color:#EF4444}.tt-val.g1{color:#22C55E}.tt-val.g2{color:#16A34A}
+.tt-foot{display:flex;justify-content:space-between;
+  border-top:1px solid rgba(255,255,255,.06);padding-top:6px;margin-top:3px}
+.tt-chip{font-size:9px;font-weight:700;color:#4B5563;text-align:center}
+.tt-chip b{display:block;font-size:11px;color:#9CA3AF;font-family:'JetBrains Mono',monospace}
+/* ── Volume Profile ── */
+#vp-canvas{position:absolute;top:0;left:0;pointer-events:none;z-index:5;display:none}
+.sc-vp-badge{display:none;align-items:center;gap:5px;font-size:9px;font-weight:700;
+  padding:2px 7px;border-radius:12px;margin-left:4px}
+.sc-vp-badge.show{display:flex}
+.vp-dot{width:7px;height:7px;border-radius:2px;flex-shrink:0}
+
+/* ── hint text ── */
+.sc-hover-hint{font-size:9px;color:#374151;padding:3px 14px 3px;text-align:right;
+  background:var(--bg-card);border-top:1px solid rgba(255,255,255,.04)}
+
+/* ── Legend ── */
+.sc-legend{display:flex;align-items:center;gap:12px;padding:6px 14px;
+  background:var(--sc-card);border-top:1px solid var(--sc-border);flex-wrap:wrap;flex-shrink:0}
+.sc-leg{display:flex;align-items:center;gap:4px;font-size:9px;font-weight:700;color:var(--sc-txt2)}
+.sc-leg span{font-size:11px}
+
+@media(max-width:600px){
+  .sc-topbar{gap:5px;padding:7px 10px}
+  .sc-ohlc{font-size:9px;padding:4px 7px}
+  .sc-strip{padding:6px 10px;gap:7px}
+  .sc-strip-cell{min-width:45px}
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sc-page">
+
+  {# ── Top bar ── #}
+  <div class="sc-topbar">
+    <span class="sc-title">🕯 Signal Chart</span>
+
+    <div class="sc-tabs">
+      {% for idx in indices %}
+      <a href="?index={{ idx }}" class="sc-tab {% if idx == index %}act{% endif %}">{{ idx }}</a>
+      {% endfor %}
+    </div>
+
+    <div class="sc-tf-wrap">
+      <button class="sc-tf act" data-tf="5">5m</button>
+      <button class="sc-tf" data-tf="15">15m</button>
+      <button class="sc-tf" data-tf="60">1h</button>
+      <button class="sc-tf" data-tf="D">Daily</button>
+    </div>
+
+    <button class="sc-tf" id="vp-btn" title="Fixed Range Volume Profile — updates with visible range">VP</button>
+    <button class="sc-tf" id="dvp-btn" title="Day-wise Session Volume Profile">Day VP</button>
+    <span class="sc-vp-badge" id="vp-badge">
+      <span class="vp-dot" style="background:#EAB308"></span>POC
+      <span class="vp-dot" style="background:#14B8A6;margin-left:4px"></span>VA
+      <span id="vp-mode-label" style="margin-left:4px;opacity:.7">Range VP</span>
+    </span>
+
+    <span class="sc-live">LIVE</span>
+
+    {% if is_pro %}
+      <span class="sc-pro-badge">PRO</span>
+    {% else %}
+      <span class="sc-free-badge">Free &nbsp;·&nbsp; <a href="/accounts/pricing/">Upgrade for full history</a></span>
+    {% endif %}
+
+    <span class="sc-count" id="sc-count"></span>
+  </div>
+
+  {# ── Signal detail strip ── #}
+  <div class="sc-strip" id="sc-strip">
+    <span class="sc-strip-dir" id="sd-dir"></span>
+    <div class="sc-strip-sep"></div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Strike</span>
+      <span class="sc-strip-val" id="sd-strike">—</span>
+    </div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Entry</span>
+      <span class="sc-strip-val" id="sd-entry">—</span>
+    </div>
+    <div class="sc-strip-sep"></div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Stop Loss</span>
+      <span class="sc-strip-val sl" id="sd-sl">—</span>
+    </div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Target 1</span>
+      <span class="sc-strip-val t1" id="sd-t1">—</span>
+    </div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Target 2</span>
+      <span class="sc-strip-val t2" id="sd-t2">—</span>
+    </div>
+    <div class="sc-strip-sep"></div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Conf</span>
+      <span class="sc-strip-val" id="sd-conf">—</span>
+    </div>
+    <div class="sc-strip-cell">
+      <span class="sc-strip-lbl">Result</span>
+      <span class="sc-strip-out neut" id="sd-out">—</span>
+    </div>
+    <button class="sc-strip-close" onclick="closeStrip()">✕</button>
+  </div>
+
+  {# ── Chart ── #}
+  <div id="sc-chart-wrap">
+    <canvas id="vp-canvas"></canvas>
+    <div id="sc-chart"></div>
+    <div id="sc-tt"></div>
+    <div class="sc-ohlc" id="sc-ohlc">
+      <div><span style="color:#6B7280">O&thinsp;</span><span id="oc-o" style="color:#9CA3AF">—</span></div>
+      <div><span style="color:#22C55E">H&thinsp;</span><span id="oc-h" style="color:#22C55E">—</span></div>
+      <div><span style="color:#EF4444">L&thinsp;</span><span id="oc-l" style="color:#EF4444">—</span></div>
+      <div><span style="color:#E5E7EB">C&thinsp;</span><span id="oc-c">—</span></div>
+    </div>
+    <div class="sc-spinner" id="sc-spin">
+      <div class="sc-spin"></div>
+      <div class="sc-spin-txt" id="sc-spin-txt">Loading candles…</div>
+    </div>
+    {% if not is_pro %}
+    <div class="sc-lock" id="sc-lock">
+      <div class="sc-lock-txt">🔒 Upgrade to Pro to see full 30-day signal history</div>
+      <a href="/accounts/pricing/" class="sc-lock-btn">Upgrade — ₹99/mo</a>
+    </div>
+    {% endif %}
+  </div>
+
+  {# ── Legend ── #}
+  <div class="sc-legend">
+    <span class="sc-leg"><span style="color:#22C55E;font-size:13px">▲</span> CE (green = call)</span>
+    <span class="sc-leg"><span style="color:#EF4444;font-size:13px">▼</span> PE (red = put)</span>
+    <span class="sc-leg"><span style="font-size:10px">▲T1&nbsp;▲T2</span> Win — bright arrow</span>
+    <span class="sc-leg"><span style="font-size:11px">●</span> SL Hit — dim circle</span>
+    <span class="sc-leg"><span style="font-size:11px;opacity:.5">●</span> Expired — faded circle</span>
+    <span class="sc-leg" id="vp-legend" style="display:none">
+      <span style="display:inline-block;width:10px;height:10px;background:#EAB308;border-radius:2px;opacity:.8"></span> POC
+      <span style="display:inline-block;width:10px;height:10px;background:#14B8A6;border-radius:2px;opacity:.6;margin-left:6px"></span> Value Area
+      <span style="display:inline-block;width:10px;height:10px;background:rgba(99,102,241,.4);border-radius:2px;margin-left:6px"></span> Low Vol
+    </span>
+    <span class="sc-leg" style="margin-left:auto;font-size:8px;color:#374151">Click → signal details</span>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function(){
+  const INDEX  = '{{ index }}';
+  let curTF    = '5';
+  let _chart   = null, _cs = null, _vol = null;
+  let _signals = [], _plines = [];
+  let _vpEnabled = false, _vpCandles = [], _vpLines = [];
+  let _dvpEnabled = false; // Day-wise Session VP
+  const IS_PRO = {{ is_pro|yesno:"true,false" }};
+
+  // ── Measure the available height for the chart ─────────────────
+  function chartHeight(){
+    const topbar  = document.querySelector('.sc-topbar');
+    const strip   = document.querySelector('.sc-strip');
+    const legend  = document.querySelector('.sc-legend');
+    const usedH   = (topbar  ? topbar.offsetHeight  : 44)
+                  + (strip && strip.classList.contains('show') ? strip.offsetHeight : 0)
+                  + (legend ? legend.offsetHeight : 40);
+    // Total viewport minus sidebar-adjusted top offset of the chart wrap
+    const h = Math.max(380, window.innerHeight - usedH - 60);
+    return h;
+  }
+
+  function setChartHeight(){
+    const h = chartHeight();
+    const wrap = document.getElementById('sc-chart-wrap');
+    const cont = document.getElementById('sc-chart');
+    if(wrap){ wrap.style.height = h + 'px'; }
+    if(cont){ cont.style.height = h + 'px'; }
+    if(_chart){ _chart.applyOptions({ height: h }); }
+  }
+
+  // ── Build chart ────────────────────────────────────────────────
+  function buildChart(){
+    const cont = document.getElementById('sc-chart');
+    if(_chart){ return; } // already built — just update series data, don't recreate
+
+    setChartHeight();
+
+    _chart = LightweightCharts.createChart(cont, {
+      layout:{
+        background:{ color:'#0A0E1A' },
+        textColor:'#6B7280',
+        fontFamily:"'JetBrains Mono','Consolas',monospace",
+        fontSize: 11,
+      },
+      grid:{ vertLines:{color:'#111827'}, horzLines:{color:'#111827'} },
+      crosshair:{ mode: LightweightCharts.CrosshairMode.Normal },
+      rightPriceScale:{
+        borderColor:'#1F2937',
+        scaleMargins:{ top:0.06, bottom:0.20 },
+      },
+      timeScale:{
+        borderColor:'#1F2937',
+        timeVisible: true,
+        secondsVisible: false,
+        rightOffset: 10,
+      },
+      width:  cont.clientWidth,
+      height: cont.clientHeight || chartHeight(),
+    });
+
+    _cs = _chart.addCandlestickSeries({
+      upColor:'#22C55E', downColor:'#EF4444',
+      borderUpColor:'#22C55E', borderDownColor:'#EF4444',
+      wickUpColor:'#16A34A', wickDownColor:'#DC2626',
+    });
+
+    _vol = _chart.addHistogramSeries({
+      priceFormat:{ type:'volume' },
+      priceScaleId:'vol',
+    });
+    _chart.priceScale('vol').applyOptions({ scaleMargins:{ top:0.82, bottom:0 } });
+
+    // OHLC + tooltip on crosshair
+    _chart.subscribeCrosshairMove(function(p){
+      const oDiv = document.getElementById('sc-ohlc');
+      if(!p.time){ oDiv.style.display='none'; _hideTooltip(); return; }
+      const d = p.seriesData && p.seriesData.get(_cs);
+      if(!d){ oDiv.style.display='none'; _hideTooltip(); return; }
+      oDiv.style.display = 'block';
+      document.getElementById('oc-o').textContent = d.open.toFixed(2);
+      document.getElementById('oc-h').textContent = d.high.toFixed(2);
+      document.getElementById('oc-l').textContent = d.low.toFixed(2);
+      const c = document.getElementById('oc-c');
+      c.textContent = d.close.toFixed(2);
+      c.style.color = d.close >= d.open ? '#22C55E' : '#EF4444';
+
+      // Tooltip: find nearest signal within 1.5 bars
+      const snap = {5:300, 15:900, 60:3600, D:86400}[curTF] || 300;
+      var best = null, bestDist = Infinity;
+      _signals.forEach(function(s){
+        var dist = Math.abs(s.time - p.time);
+        if(dist < bestDist){ bestDist = dist; best = s; }
+      });
+      if(best && bestDist <= snap * 3 && p.point){
+        _showTooltip(best, p.point);
+      } else {
+        _hideTooltip();
+      }
+    });
+
+    // Re-draw VP when user scrolls / zooms
+    _chart.timeScale().subscribeVisibleTimeRangeChange(function(){
+      if(_vpEnabled)  drawVP();
+      if(_dvpEnabled) drawDayVP();
+    });
+
+    window.addEventListener('resize', function(){
+      setChartHeight();
+      if(_chart) _chart.applyOptions({ width: cont.clientWidth });
+      if(_vpEnabled)  drawVP();
+      if(_dvpEnabled) drawDayVP();
+    });
+  }
+
+  // ── Volume Profile Engine ──────────────────────────────────────
+  var _vpSynthetic = false; // true when using range-proxy instead of real tick volume
+
+  function _computeVP(candles, N){
+    N = N || 40;
+    if(!candles || candles.length < 3) return null;
+
+    var minP = Infinity, maxP = -Infinity, totalVol = 0, realVolSum = 0;
+    candles.forEach(function(c){
+      if(c.low  < minP) minP = c.low;
+      if(c.high > maxP) maxP = c.high;
+      realVolSum += (c.volume || 0);
+    });
+    if(maxP <= minP) return null;
+
+    // Indices (NIFTY/SENSEX) return volume=0 from yfinance.
+    // Fall back to price-range proxy: weight = (high-low)*10000
+    // This is Range-based VP — standard approach for index instruments.
+    _vpSynthetic = realVolSum === 0;
+
+    candles.forEach(function(c){
+      var w = _vpSynthetic ? Math.round((c.high - c.low) * 10000) : (c.volume || 0);
+      totalVol += w;
+    });
+    if(totalVol === 0) return null;
+
+    var bSize   = (maxP - minP) / N;
+    var buckets = new Array(N).fill(0);
+
+    candles.forEach(function(c){
+      var w  = _vpSynthetic ? Math.round((c.high - c.low) * 10000) : (c.volume || 0);
+      var b0 = Math.max(0, Math.floor((c.low  - minP) / bSize));
+      var b1 = Math.min(N-1, Math.floor((c.high - minP) / bSize));
+      var n  = Math.max(1, b1 - b0 + 1);
+      var vb = w / n;
+      for(var b = b0; b <= b1; b++) buckets[b] += vb;
+    });
+
+    // POC = bucket with max volume
+    var pocIdx = 0, maxVol = 0;
+    buckets.forEach(function(v, i){ if(v > maxVol){ maxVol = v; pocIdx = i; } });
+
+    // Value Area: expand from POC until cumulative volume >= 70%
+    var vaTarget = totalVol * 0.70, lo = pocIdx, hi = pocIdx, vaVol = buckets[pocIdx];
+    while(vaVol < vaTarget && (lo > 0 || hi < N-1)){
+      var up = hi < N-1 ? buckets[hi+1] : 0;
+      var dn = lo > 0  ? buckets[lo-1] : 0;
+      if(up >= dn){ hi++; vaVol += buckets[hi]; }
+      else        { lo--; vaVol += buckets[lo]; }
+    }
+
+    return {
+      buckets: buckets, N: N, maxVol: maxVol,
+      minP: minP, bSize: bSize,
+      pocIdx: pocIdx,
+      poc:  minP + (pocIdx + 0.5) * bSize,
+      vah:  minP + (hi + 1) * bSize,
+      val:  minP + lo * bSize,
+      vahIdx: hi, valIdx: lo,
+    };
+  }
+
+  function _clearVPLines(){
+    _vpLines.forEach(function(l){ try{ _cs.removePriceLine(l); }catch(e){} });
+    _vpLines = [];
+  }
+
+  function clearVP(){
+    var canvas = document.getElementById('vp-canvas');
+    if(canvas){ canvas.style.display = 'none'; var ctx = canvas.getContext('2d'); ctx.clearRect(0,0,canvas.width,canvas.height); }
+    _clearVPLines();
+    var badge = document.getElementById('vp-badge');
+    if(badge) badge.classList.remove('show');
+    var leg = document.getElementById('vp-legend');
+    if(leg) leg.style.display = 'none';
+  }
+
+  function drawVP(){
+    if(!_vpEnabled || !_chart || !_cs) return;
+
+    // Use visible range for Fixed Range VP (updates dynamically)
+    var vr = null;
+    try{ vr = _chart.timeScale().getVisibleRange(); }catch(e){}
+    var candles = _vpCandles;
+    if(vr && candles.length){
+      candles = _vpCandles.filter(function(c){ return c.time >= vr.from && c.time <= vr.to; });
+    }
+    if(candles.length < 3){ clearVP(); return; }
+
+    var vp = _computeVP(candles);
+    if(!vp){ clearVP(); return; }
+
+    // Price lines for POC / VAH / VAL
+    _clearVPLines();
+    try{
+      _vpLines.push(_cs.createPriceLine({ price:vp.poc, color:'#EAB308', lineWidth:2, lineStyle:0, axisLabelVisible:true, title:'POC' }));
+      _vpLines.push(_cs.createPriceLine({ price:vp.vah, color:'#14B8A6', lineWidth:1, lineStyle:2, axisLabelVisible:true, title:'VAH' }));
+      _vpLines.push(_cs.createPriceLine({ price:vp.val, color:'#14B8A6', lineWidth:1, lineStyle:2, axisLabelVisible:true, title:'VAL' }));
+    }catch(e){}
+
+    // Canvas overlay
+    var wrap   = document.getElementById('sc-chart-wrap');
+    var canvas = document.getElementById('vp-canvas');
+    if(!canvas || !wrap) return;
+
+    canvas.style.display = 'block';
+    canvas.width  = wrap.offsetWidth;
+    canvas.height = wrap.offsetHeight;
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    var maxBarW = 76;
+
+    for(var i = 0; i < vp.N; i++){
+      var pLo = vp.minP + i       * vp.bSize;
+      var pHi = vp.minP + (i + 1) * vp.bSize;
+
+      var yLo = _cs.priceToCoordinate(pLo);
+      var yHi = _cs.priceToCoordinate(pHi);
+      if(yLo === null || yHi === null) continue;
+
+      var top = Math.min(yLo, yHi);
+      var h   = Math.max(1, Math.abs(yHi - yLo) - 1);
+      var w   = (vp.buckets[i] / vp.maxVol) * maxBarW;
+
+      var isPOC = i === vp.pocIdx;
+      var isVA  = i >= vp.valIdx && i <= vp.vahIdx;
+
+      // Bar fill
+      ctx.fillStyle = isPOC  ? 'rgba(234,179,8,0.60)'
+                    : isVA   ? 'rgba(20,184,166,0.28)'
+                    :          'rgba(99,102,241,0.16)';
+      ctx.fillRect(0, top, w, h);
+
+      // Right-edge accent
+      if(w > 3){
+        ctx.fillStyle = isPOC  ? 'rgba(234,179,8,0.90)'
+                      : isVA   ? 'rgba(20,184,166,0.65)'
+                      :          'rgba(99,102,241,0.40)';
+        ctx.fillRect(w - 2, top, 2, h);
+      }
+    }
+
+    // Labels (POC / VAH / VAL)
+    ctx.font = '700 9px "JetBrains Mono", monospace';
+    ctx.textBaseline = 'middle';
+
+    var pocY = _cs.priceToCoordinate(vp.poc);
+    var vahY = _cs.priceToCoordinate(vp.vah);
+    var valY = _cs.priceToCoordinate(vp.val);
+    var lblX = maxBarW + 5;
+
+    function vpLabel(txt, price, y, color){
+      if(y === null) return;
+      var barW = (vp.buckets[vp.pocIdx === price ? vp.pocIdx : 0] / vp.maxVol) * maxBarW;
+      ctx.fillStyle = 'rgba(10,14,26,0.72)';
+      var m = ctx.measureText(txt);
+      ctx.fillRect(lblX - 2, y - 7, m.width + 6, 14);
+      ctx.fillStyle = color;
+      ctx.fillText(txt, lblX, y);
+    }
+
+    vpLabel('POC ' + Math.round(vp.poc), vp.poc, pocY, '#EAB308');
+    vpLabel('VAH ' + Math.round(vp.vah), vp.vah, vahY, '#2DD4BF');
+    vpLabel('VAL ' + Math.round(vp.val), vp.val, valY, '#2DD4BF');
+
+    var badge = document.getElementById('vp-badge');
+    if(badge){
+      badge.classList.add('show');
+      // Show mode: Range VP for indices (no tick volume), Volume VP for stocks
+      var modeSpan = document.getElementById('vp-mode-label');
+      if(modeSpan) modeSpan.textContent = _vpSynthetic ? 'Range VP' : 'Volume VP';
+    }
+    var leg = document.getElementById('vp-legend');
+    if(leg) leg.style.display = 'flex';
+  }
+
+  // ── Day-wise Session Volume Profile ───────────────────────────
+  function clearDayVP(){
+    var canvas = document.getElementById('vp-canvas');
+    if(canvas){ canvas.style.display='none'; canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height); }
+    var badge = document.getElementById('vp-badge');
+    if(badge) badge.classList.remove('show');
+  }
+
+  function drawDayVP(){
+    if(!_dvpEnabled || !_chart || !_cs || !_vpCandles.length) return;
+
+    var IST_OFF = (5*60+30)*60000;
+    var canvas  = document.getElementById('vp-canvas');
+    if(!canvas) return;
+
+    var cont = document.getElementById('sc-chart');
+    canvas.width  = cont.clientWidth;
+    canvas.height = cont.clientHeight;
+    canvas.style.display = 'block';
+    var ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Group candles by IST date
+    var byDay = {};
+    _vpCandles.forEach(function(c){
+      var d = new Date((c.time * 1000) + IST_OFF);
+      var key = d.getUTCFullYear() + '-' +
+                String(d.getUTCMonth()+1).padStart(2,'0') + '-' +
+                String(d.getUTCDate()).padStart(2,'0');
+      if(!byDay[key]) byDay[key] = { candles:[], first:c.time, last:c.time };
+      byDay[key].candles.push(c);
+      if(c.time < byDay[key].first) byDay[key].first = c.time;
+      if(c.time > byDay[key].last)  byDay[key].last  = c.time;
+    });
+
+    var ts = _chart.timeScale();
+    var N  = 35;
+
+    Object.keys(byDay).sort().forEach(function(key){
+      var day = byDay[key];
+      var vp  = _computeVP(day.candles, N);
+      if(!vp || !vp.buckets.length) return;
+
+      var x1 = ts.timeToCoordinate(day.first);
+      var x2 = ts.timeToCoordinate(day.last);
+      if(x1 === null || x2 === null) return;
+      if(x2 < -100 || x1 > canvas.width + 100) return; // off-screen
+
+      var daySpan = Math.max(x2 - x1, 20);
+      var maxBarW = daySpan * 0.6; // bars use 60% of day width
+
+      // Value area background
+      var vahY = _cs.priceToCoordinate(vp.vah);
+      var valY = _cs.priceToCoordinate(vp.val);
+      if(vahY !== null && valY !== null){
+        ctx.fillStyle = 'rgba(6,182,212,0.07)';
+        ctx.fillRect(x1, Math.min(vahY, valY), daySpan, Math.abs(valY - vahY));
+      }
+
+      // Volume bars — buckets is a plain array of volumes, index = price bucket
+      vp.buckets.forEach(function(vol, i){
+        if(!vol) return;
+        var priceBot = vp.minP + i * vp.bSize;
+        var priceTop = priceBot + vp.bSize;
+        var yBot = _cs.priceToCoordinate(priceBot);
+        var yTop = _cs.priceToCoordinate(priceTop);
+        if(yBot === null || yTop === null) return;
+
+        var barW = (vol / vp.maxVol) * maxBarW;
+        var barH = Math.max(Math.abs(yBot - yTop) - 1, 2);
+        var yDraw = Math.min(yBot, yTop); // top-left y (smaller = higher on screen)
+
+        var isPOC = (i === vp.pocIdx);
+        ctx.fillStyle = isPOC
+          ? 'rgba(245,158,11,0.85)'
+          : (i >= vp.valIdx && i <= vp.vahIdx
+              ? (i > vp.pocIdx ? 'rgba(6,182,212,0.60)' : 'rgba(244,63,94,0.60)')
+              : 'rgba(100,116,139,0.35)'); // grey outside VA
+        ctx.fillRect(x1, yDraw, barW, barH);
+      });
+
+      // POC line — gold, spans full day
+      var pocY = _cs.priceToCoordinate(vp.poc);
+      if(pocY !== null){
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(x1, pocY); ctx.lineTo(x2, pocY); ctx.stroke();
+        ctx.fillStyle = '#F59E0B';
+        ctx.font = 'bold 9px "JetBrains Mono",monospace';
+        ctx.fillText(Math.round(vp.poc), x2 + 3, pocY + 3);
+      }
+
+      // VAH / VAL — cyan dashed, spans full day
+      [[vp.vah, '#22D3EE', 'VAH'], [vp.val, '#22D3EE', 'VAL']].forEach(function(pair){
+        var y = _cs.priceToCoordinate(pair[0]);
+        if(y === null) return;
+        ctx.strokeStyle = pair[1];
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = pair[1];
+        ctx.font = '8px "JetBrains Mono",monospace';
+        ctx.fillText(pair[2] + ' ' + Math.round(pair[0]), x2 + 3, y + 3);
+      });
+    });
+
+    var badge = document.getElementById('vp-badge');
+    if(badge){
+      badge.classList.add('show');
+      var modeSpan = document.getElementById('vp-mode-label');
+      if(modeSpan) modeSpan.textContent = 'Day VP';
+    }
+  }
+
+  // ── Tooltip ────────────────────────────────────────────────────
+  var _LOT_SIZE = {NIFTY:65, SENSEX:20, BANKNIFTY:15}[INDEX] || 65;
+  var _ttLastSig = null;
+
+  function _showTooltip(sig, point){
+    var tt = document.getElementById('sc-tt');
+    if(!tt) return;
+
+    var isCE = sig.direction === 'CE';
+    var dirCol = isCE ? '#22C55E' : '#EF4444';
+
+    var outMeta = {
+      WIN_T2: { lbl:'★★ T2 Hit', bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
+      WIN_T1: { lbl:'★ T1 Hit',  bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
+      LOSS:   { lbl:'✗ SL Hit',  bg:'rgba(239,68,68,.18)',   fg:'#EF4444' },
+      EXPIRED:{ lbl:'Expired',   bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' },
+      PENDING:{ lbl:'Open',      bg:'rgba(96,165,250,.15)',  fg:'#60A5FA' },
+    }[sig.outcome] || { lbl:sig.outcome, bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' };
+    var pnlStr = sig.pnl !== 0 ? (sig.pnl > 0 ? ' +' : ' ') + sig.pnl + '%' : '';
+
+    var entryMid = (sig.entry_lo + sig.entry_hi) / 2;
+    var risk     = entryMid - sig.stop_loss;
+    var reward1  = sig.target1 - entryMid;
+    var rr       = risk > 0 ? (reward1 / risk).toFixed(1) : '—';
+    var capital  = Math.round(entryMid * _LOT_SIZE);
+    var slPct    = risk > 0 ? Math.round(risk / entryMid * 100) : 0;
+    var t1Pct    = reward1 > 0 ? Math.round(reward1 / entryMid * 100) : 0;
+
+    var ts = new Date(sig.time * 1000);
+    var mo = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][ts.getMonth()];
+    var dateStr = ts.getDate() + ' ' + mo + ' ' +
+                  String(ts.getHours()).padStart(2,'0') + ':' + String(ts.getMinutes()).padStart(2,'0');
+
+    var vixWarn = sig.vix >= 20 ? ' ⚠' : '';
+
+    // All inline styles — bypasses any elite_trading.css class conflicts
+    var S_lbl  = 'font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#6B7280';
+    var S_mono = 'font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:800';
+    function ttRow(lbl, val, col){
+      return '<div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px">' +
+               '<span style="' + S_lbl + '">' + lbl + '</span>' +
+               '<span style="' + S_mono + ';color:' + col + '">' + val + '</span>' +
+             '</div>';
+    }
+    function ttChip(lbl, val){
+      return '<div style="text-align:center">' +
+               '<div style="' + S_lbl + '">' + lbl + '</div>' +
+               '<span style="display:block;' + S_mono + ';color:#CBD5E1;margin-top:1px">' + val + '</span>' +
+             '</div>';
+    }
+
+    tt.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">' +
+        '<span style="font-size:13px;font-weight:900;color:' + dirCol + '">' + (isCE ? '▲ BUY CE' : '▼ BUY PE') + '</span>' +
+        '<span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;background:' + outMeta.bg + ';color:' + outMeta.fg + '">' + outMeta.lbl + pnlStr + '</span>' +
+      '</div>' +
+      '<div style="font-size:9px;color:#6B7280;margin-bottom:8px">Strike ' + sig.strike + ' · ' + sig.conf + '% conf · ' + dateStr + '</div>' +
+      '<div style="border-top:1px solid rgba(255,255,255,.08);padding-top:8px;margin-bottom:4px">' +
+        ttRow('Entry Zone', '₹' + sig.entry_lo + '–' + sig.entry_hi, '#E5E7EB') +
+        ttRow('Stop Loss',  '₹' + sig.stop_loss + ' <span style="font-size:9px;opacity:.7">(−' + slPct + '%)</span>', '#EF4444') +
+        ttRow('Target 1',   '₹' + sig.target1 + ' <span style="font-size:9px;opacity:.7">(+' + t1Pct + '%)</span>', '#22C55E') +
+        ttRow('Target 2',   '₹' + sig.target2, '#16A34A') +
+      '</div>' +
+      '<div style="display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,.08);padding-top:7px">' +
+        ttChip('R:R',     rr) +
+        ttChip('Capital', '₹' + capital.toLocaleString('en-IN')) +
+        ttChip('VIX',     sig.vix + vixWarn) +
+        ttChip('PCR',     sig.pcr) +
+      '</div>';
+
+    // Position — flip left if near right edge, flip up if near bottom
+    var wrap = document.getElementById('sc-chart-wrap');
+    var ww = wrap ? wrap.offsetWidth  : 800;
+    var wh = wrap ? wrap.offsetHeight : 500;
+    var ttW = 242, ttH = 190;
+    var left = point.x + 16;
+    var top  = point.y - 10;
+    if(left + ttW > ww - 10) left = point.x - ttW - 10;
+    if(top  + ttH > wh - 10) top  = point.y - ttH;
+    if(top < 4) top = 4;
+    if(left < 4) left = 4;
+
+    tt.style.left            = left + 'px';
+    tt.style.top             = top  + 'px';
+    tt.style.display         = 'block';
+    tt.style.borderLeftColor = dirCol;
+
+    // Update price lines only when signal changes
+    if(_ttLastSig !== sig){ drawLevels(sig); _ttLastSig = sig; }
+  }
+
+  function _hideTooltip(){
+    var tt = document.getElementById('sc-tt');
+    if(tt) tt.style.display = 'none';
+  }
+
+  // ── Price level lines ──────────────────────────────────────────
+  function drawLevels(sig){
+    _plines.forEach(function(pl){ try{ _cs.removePriceLine(pl); }catch(e){} });
+    _plines = [];
+    if(!_cs || !sig) return;
+    const LS = LightweightCharts.LineStyle;
+    _plines.push(_cs.createPriceLine({ price:sig.entry_hi, color:'#F59E0B', lineWidth:1, lineStyle:LS.Dotted, axisLabelVisible:true, title:'Hi' }));
+    _plines.push(_cs.createPriceLine({ price:sig.entry_lo, color:'#D97706', lineWidth:1, lineStyle:LS.Dotted, axisLabelVisible:true, title:'Lo' }));
+    _plines.push(_cs.createPriceLine({ price:sig.stop_loss, color:'#EF4444', lineWidth:1, lineStyle:LS.Dashed, axisLabelVisible:true, title:'SL' }));
+    _plines.push(_cs.createPriceLine({ price:sig.target1,  color:'#22C55E', lineWidth:1, lineStyle:LS.Dashed, axisLabelVisible:true, title:'T1' }));
+    _plines.push(_cs.createPriceLine({ price:sig.target2,  color:'#16A34A', lineWidth:1, lineStyle:LS.Dashed, axisLabelVisible:true, title:'T2' }));
+  }
+
+  // ── Signal strip ───────────────────────────────────────────────
+  function showStrip(sig){
+    const isCE = sig.direction === 'CE';
+    const dir  = document.getElementById('sd-dir');
+    dir.textContent = isCE ? '▲ BUY CE' : '▼ BUY PE';
+    dir.className = 'sc-strip-dir ' + (isCE ? 'ce' : 'pe');
+    document.getElementById('sd-strike').textContent = sig.strike;
+    document.getElementById('sd-entry').textContent  = sig.entry_lo + '–' + sig.entry_hi;
+    document.getElementById('sd-sl').textContent     = sig.stop_loss;
+    document.getElementById('sd-t1').textContent     = sig.target1;
+    document.getElementById('sd-t2').textContent     = sig.target2;
+    document.getElementById('sd-conf').textContent   = sig.conf + '%';
+    const outEl  = document.getElementById('sd-out');
+    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:'Expired', PENDING:'Open'};
+    const cssCls = {WIN_T2:'win2',       WIN_T1:'win1',     LOSS:'loss',     EXPIRED:'neut',   PENDING:'neut'};
+    outEl.textContent  = (labels[sig.outcome] || sig.outcome) + (sig.pnl !== 0 ? '  ' + (sig.pnl > 0 ? '+' : '') + sig.pnl + '%' : '');
+    outEl.className    = 'sc-strip-out ' + (cssCls[sig.outcome] || 'neut');
+    document.getElementById('sc-strip').classList.add('show');
+    setChartHeight(); // re-measure after strip appears
+    drawLevels(sig);
+  }
+
+  window.closeStrip = function(){
+    document.getElementById('sc-strip').classList.remove('show');
+    setChartHeight();
+  };
+
+  var _chartBuilt = false; // true after first successful build for curTF
+
+  // ── Fetch + render ─────────────────────────────────────────────
+  function loadChart(){
+    const countEl  = document.getElementById('sc-count');
+    const spinEl   = document.getElementById('sc-spin');
+    const spinTxt  = document.getElementById('sc-spin-txt');
+    if(spinEl && !_chartBuilt)   spinEl.style.display = 'flex';
+    if(spinTxt && !_chartBuilt)  spinTxt.textContent  = 'Loading candles…';
+
+    fetch('/marketdata/api/signal-chart/?index=' + INDEX + '&interval=' + curTF, { credentials:'same-origin' })
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        var firstBuild = !_chartBuilt;
+        buildChart(); // no-ops if chart already exists
+        _chartBuilt = true;
+        if(spinEl) spinEl.style.display = 'none';
+
+        const candles = data.candles || [];
+        const markers = data.markers || [];
+        _signals       = data.signals || [];
+
+        if(!candles.length){
+          if(spinEl){ spinEl.style.display='flex'; }
+          if(spinTxt){ spinTxt.textContent = 'No market data — try a different timeframe'; }
+          return;
+        }
+
+        // Store full OHLCV for volume profile
+        _vpCandles = candles;
+
+        // Set candle + volume data
+        const ohlc = [], vols = [];
+        candles.forEach(function(c){
+          ohlc.push({ time:c.time, open:c.open, high:c.high, low:c.low, close:c.close });
+          vols.push({ time:c.time, value:c.volume||0,
+            color: c.close >= c.open ? 'rgba(34,197,94,.25)' : 'rgba(239,68,68,.25)' });
+        });
+        _cs.setData(ohlc);
+        _vol.setData(vols);
+
+        // Markers must be sorted by time
+        markers.sort(function(a,b){ return a.time - b.time; });
+        _cs.setMarkers(markers);
+
+        // Draw price levels for most recent signal
+        if(data.active) drawLevels(data.active);
+
+        // Click → show signal detail strip
+        _chart.subscribeClick(function(p){
+          if(!p.time) return;
+          // Find signal closest to clicked time (within 1 bar)
+          const snap = {5:300, 15:900, 60:3600, D:86400}[curTF] || 300;
+          const sig = _signals.find(function(s){ return Math.abs(s.time - p.time) <= snap; });
+          if(sig) showStrip(sig);
+        });
+
+        // Auto-show strip for latest signal
+        if(_signals.length) showStrip(_signals[_signals.length - 1]);
+
+        // On first build: zoom to today's trading session (no overnight gap)
+        if(firstBuild){
+          var _istOff = (5*60+30)*60000;
+          var _nowMs  = Date.now();
+          var _istMid = _nowMs - ((_nowMs + _istOff) % 86400000); // IST midnight in UTC ms
+          var _istH   = Math.floor(((_nowMs + _istOff) % 86400000) / 60000 / 60);
+          var _inMkt  = _istH >= 9 && _istH < 16;
+          var _rangeFrom, _rangeTo;
+          if(_inMkt){
+            // During market hours: show 9:00 IST → now + 30 min right margin
+            _rangeFrom = Math.floor((_istMid + (9*60)*60000) / 1000);
+            _rangeTo   = Math.floor(_nowMs/1000) + 1800;
+          } else {
+            // After hours: show yesterday 9:00 → today 15:30
+            _rangeFrom = Math.floor((_istMid - 86400000 + (9*60)*60000) / 1000);
+            _rangeTo   = Math.floor((_istMid + (15*60+35)*60000) / 1000);
+          }
+          _chart.timeScale().setVisibleRange({ from: _rangeFrom, to: _rangeTo });
+        }
+        if(_vpEnabled) drawVP();
+        if(_dvpEnabled) drawDayVP();
+
+        // Update count badge
+        if(countEl){
+          const ce = data.signals.filter(function(s){ return s.direction === 'CE'; }).length;
+          const pe = data.signals.filter(function(s){ return s.direction === 'PE'; }).length;
+          countEl.textContent = markers.length + ' signals · ' + ce + ' CE · ' + pe + ' PE' +
+            (IS_PRO ? '' : ' · Free: 3 days');
+        }
+      })
+      .catch(function(err){
+        console.error('Signal chart:', err);
+        if(spinEl){ spinEl.style.display='flex'; }
+        if(spinTxt){ spinTxt.textContent = 'Failed to load — check connection'; }
+      });
+  }
+
+  // ── TF buttons ────────────────────────────────────────────────
+  document.querySelectorAll('.sc-tf:not(#vp-btn)').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.sc-tf:not(#vp-btn)').forEach(function(b){ b.classList.remove('act'); });
+      btn.classList.add('act');
+      curTF = btn.dataset.tf;
+      closeStrip();
+      // Destroy chart so buildChart() recreates it for new TF
+      if(_chart){ _chart.remove(); _chart = null; _cs = null; _vol = null; _plines = []; }
+      _chartBuilt = false; _vpEnabled = false; _dvpEnabled = false;
+      var vb = document.getElementById('vp-btn');  if(vb)  vb.classList.remove('act');
+      var db = document.getElementById('dvp-btn'); if(db)  db.classList.remove('act');
+      loadChart();
+    });
+  });
+
+  // ── VP toggle ─────────────────────────────────────────────────
+  var vpBtn = document.getElementById('vp-btn');
+  if(vpBtn){
+    vpBtn.addEventListener('click', function(){
+      _vpEnabled = !_vpEnabled;
+      vpBtn.classList.toggle('act', _vpEnabled);
+      if(_vpEnabled){ drawVP(); }
+      else           { clearVP(); }
+    });
+  }
+
+  // ── Day VP toggle ─────────────────────────────────────────────
+  var dvpBtn = document.getElementById('dvp-btn');
+  if(dvpBtn){
+    dvpBtn.addEventListener('click', function(){
+      _dvpEnabled = !_dvpEnabled;
+      dvpBtn.classList.toggle('act', _dvpEnabled);
+      if(_dvpEnabled){
+        // Turn off FRVP if active (mutually exclusive)
+        if(_vpEnabled){ _vpEnabled = false; clearVP(); var vb = document.getElementById('vp-btn'); if(vb) vb.classList.remove('act'); }
+        drawDayVP();
+      } else {
+        clearDayVP();
+      }
+    });
+  }
+
+  // ── Auto-refresh during market hours ─────────────────────────
+  function inMarket(){
+    const d = new Date(Date.now() + (5*60+30)*60000);
+    const h = d.getUTCHours(), m = d.getUTCMinutes(), wd = d.getUTCDay();
+    return wd >= 1 && wd <= 5 && ((h===9&&m>=15)||(h>=10&&h<=14)||(h===15&&m<=30));
+  }
+  // Refresh every 60s during market hours (Upstox live candles update ~1 min lag)
+  setInterval(function(){ if(inMarket()) loadChart(); }, 60*1000);
+
+  // ── Boot ──────────────────────────────────────────────────────
+  // Wait for DOM to fully paint so clientWidth/clientHeight are real
+  if(document.readyState === 'complete'){ loadChart(); }
+  else { window.addEventListener('load', loadChart); }
+
+})();
+</script>
+{% endblock %}

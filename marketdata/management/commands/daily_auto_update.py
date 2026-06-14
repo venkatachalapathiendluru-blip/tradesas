@@ -46,7 +46,7 @@ def sync_market_data():
     import warnings
     warnings.filterwarnings("ignore")
     from marketdata.views import run_update
-    for index in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+    for index in ["NIFTY", "SENSEX"]:
         try:
             result = run_update(auto=True, index=index)
             print(f"    {index}: {result}")
@@ -61,7 +61,7 @@ def compute_sniper_levels():
 
 def detect_reversals():
     from option_reversal.views import detect_option_reversals
-    for index in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+    for index in ["NIFTY", "SENSEX"]:
         try:
             result = detect_option_reversals(index, interval="1d", min_confirmation_bars=2)
             print(f"    {index}: {len(result)} new signals")
@@ -77,7 +77,7 @@ def generate_trade_plan():
     import warnings
     warnings.filterwarnings("ignore")
     from trade_plans.plan_generator import TradePlanGenerator
-    for index in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+    for index in ["NIFTY", "SENSEX"]:
         try:
             gen = TradePlanGenerator(index)
             plan = gen.generate_plan()
@@ -94,7 +94,7 @@ def scan_patterns():
     from marketdata.pattern_detector import PatternDetector
     from datetime import date
     today = date.today()
-    for index in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+    for index in ["NIFTY", "SENSEX"]:
         try:
             recs = list(
                 MarketRecord.objects.filter(index=index, interval="1d").order_by("-date")[:30]

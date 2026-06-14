@@ -316,7 +316,7 @@ def update_live_reliability_all(
     Update PRI for all active signals
 
     Args:
-        index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+        index: Filter by index (NIFTY, SENSEX)
         max_age_days: Only update signals from last N days
         save_to_db: Whether to save changes to database
 

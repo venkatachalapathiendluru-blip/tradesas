@@ -1,0 +1,556 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Stop Hunt Radar — {{ index }}{% endblock %}
+
+{% block content %}
+<style>
+:root{
+  --sh-green:rgba(34,197,94,.9);--sh-red:rgba(239,68,68,.9);
+  --sh-amber:rgba(245,158,11,.9);--sh-blue:rgba(59,130,246,.9);
+}
+.sh-page{max-width:900px;margin:0 auto;padding:12px 14px 60px;}
+.sh-hdr{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap;}
+.sh-title{font-size:20px;font-weight:900;color:var(--txt-pri);}
+.sh-sub{font-size:11px;color:var(--txt-ter);margin-top:2px;}
+.idx-tabs{display:flex;gap:6px;margin-left:auto;}
+.idx-tab{padding:5px 14px;border-radius:8px;font-size:11px;font-weight:800;cursor:pointer;
+  text-decoration:none;border:1px solid var(--c-border);color:var(--txt-sec);
+  transition:all .2s;}
+.idx-tab.active,.idx-tab:hover{background:var(--blue);color:#fff;border-color:var(--blue);}
+
+/* Section cards */
+.sh-card{background:var(--c-card);border:1px solid var(--c-border);border-radius:var(--r-card);
+  padding:18px;margin-bottom:14px;animation:fade-up .4s both;}
+.sh-card-title{font-size:11px;font-weight:900;color:var(--txt-ter);text-transform:uppercase;
+  letter-spacing:.5px;margin-bottom:14px;display:flex;align-items:center;gap:8px;}
+
+/* Concept diagram */
+.trap-diagram{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.trap-box{border-radius:10px;padding:14px;border:1.5px solid;}
+.trap-box.bear{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.25);}
+.trap-box.bull{background:rgba(239,68,68,.06);border-color:rgba(239,68,68,.25);}
+.trap-box-title{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;}
+.trap-box.bear .trap-box-title{color:var(--green-txt);}
+.trap-box.bull .trap-box-title{color:var(--red-txt);}
+.trap-step{display:flex;gap:8px;align-items:flex-start;margin-bottom:7px;font-size:11px;color:var(--txt-sec);line-height:1.5;}
+.trap-step-num{min-width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  font-size:8px;font-weight:900;flex-shrink:0;margin-top:1px;}
+.trap-box.bear .trap-step-num{background:rgba(34,197,94,.2);color:var(--green-txt);}
+.trap-box.bull .trap-step-num{background:rgba(239,68,68,.2);color:var(--red-txt);}
+
+/* Visual sweep chart */
+.sweep-visual{position:relative;height:110px;background:rgba(255,255,255,.02);border-radius:8px;
+  border:1px solid var(--c-border-light);overflow:hidden;margin-bottom:10px;}
+.sv-support-line{position:absolute;left:0;right:0;height:1.5px;background:rgba(245,158,11,.5);}
+.sv-candle{position:absolute;bottom:0;display:flex;flex-direction:column;align-items:center;}
+.sv-body{border-radius:2px;min-height:4px;}
+.sv-wick{width:1.5px;background:rgba(255,255,255,.3);}
+.sv-label{font-size:7px;color:var(--txt-ter);font-weight:700;white-space:nowrap;}
+.sv-arrow{position:absolute;font-size:10px;font-weight:900;}
+
+/* Liquidity Zone Map */
+.zone-map{position:relative;padding:8px 0;}
+.zone-row{display:flex;align-items:center;gap:10px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.zone-level{font-family:var(--mono);font-size:13px;font-weight:900;min-width:60px;color:var(--txt-pri);}
+.zone-bar-wrap{flex:1;height:8px;background:rgba(255,255,255,.05);border-radius:4px;overflow:hidden;}
+.zone-bar{height:100%;border-radius:4px;transition:width .5s;}
+.zone-bar.high{background:var(--red);}
+.zone-bar.medium{background:var(--amber);}
+.zone-bar.low{background:rgba(59,130,246,.5);}
+.zone-label{font-size:9px;font-weight:700;color:var(--txt-ter);min-width:90px;text-align:right;}
+.zone-stop-lbl{font-size:8px;padding:1px 6px;border-radius:5px;font-weight:800;white-space:nowrap;}
+.zone-above{color:var(--red-txt);background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);}
+.zone-below{color:var(--green-txt);background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);}
+.spot-row{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25);border-radius:8px;
+  padding:8px 12px;margin:6px 0;display:flex;align-items:center;gap:10px;}
+
+/* Sweep alerts */
+.sweep-card{border-radius:10px;padding:13px 16px;margin-bottom:8px;border-width:1.5px;border-style:solid;
+  display:flex;align-items:flex-start;gap:12px;}
+.sweep-card.bear_trap{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.3);}
+.sweep-card.bull_trap{background:rgba(239,68,68,.06);border-color:rgba(239,68,68,.3);}
+.sweep-badge{padding:3px 9px;border-radius:6px;font-size:9px;font-weight:900;white-space:nowrap;letter-spacing:.3px;}
+.sweep-badge.bear_trap{background:rgba(34,197,94,.2);color:var(--green-txt);}
+.sweep-badge.bull_trap{background:rgba(239,68,68,.2);color:var(--red-txt);}
+.sweep-sig{padding:4px 10px;border-radius:7px;font-size:10px;font-weight:900;}
+.sweep-sig.green{background:var(--green);color:#fff;}
+.sweep-sig.red{background:var(--red);color:#fff;}
+.vol-badge{font-size:8px;padding:1px 6px;border-radius:4px;background:rgba(245,158,11,.15);
+  color:var(--amber-txt);font-weight:800;margin-left:4px;}
+
+/* Entry protocol */
+.entry-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.entry-box{border-radius:10px;padding:16px;border:1.5px solid;}
+.entry-box.ce{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.25);}
+.entry-box.pe{background:rgba(239,68,68,.06);border-color:rgba(239,68,68,.25);}
+.entry-title{font-size:11px;font-weight:900;text-transform:uppercase;letter-spacing:.5px;margin-bottom:12px;}
+.entry-box.ce .entry-title{color:var(--green-txt);}
+.entry-box.pe .entry-title{color:var(--red-txt);}
+.entry-rule{display:flex;gap:8px;margin-bottom:8px;font-size:11px;color:var(--txt-sec);line-height:1.5;}
+.entry-num{font-size:9px;font-weight:900;width:18px;height:18px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;}
+.entry-box.ce .entry-num{background:rgba(34,197,94,.2);color:var(--green-txt);}
+.entry-box.pe .entry-num{background:rgba(239,68,68,.2);color:var(--red-txt);}
+.entry-val{font-family:var(--mono);font-weight:800;color:var(--txt-pri);}
+
+/* 5 Patterns */
+.patterns-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;}
+.pat-card{background:var(--c-elevated);border:1px solid var(--c-border);border-radius:10px;padding:13px;
+  transition:border-color .2s;}
+.pat-card:hover{border-color:var(--c-border-light);}
+.pat-icon{font-size:20px;margin-bottom:6px;}
+.pat-name{font-size:11px;font-weight:900;color:var(--txt-pri);margin-bottom:5px;}
+.pat-desc{font-size:10px;color:var(--txt-sec);line-height:1.6;}
+.pat-signal{font-size:9px;font-weight:800;padding:2px 8px;border-radius:5px;margin-top:7px;display:inline-block;}
+.pat-signal.ce{background:rgba(34,197,94,.15);color:var(--green-txt);}
+.pat-signal.pe{background:rgba(239,68,68,.15);color:var(--red-txt);}
+.pat-signal.both{background:rgba(59,130,246,.15);color:var(--blue);}
+
+/* Premium calc */
+.prem-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;}
+.prem-box{background:var(--c-elevated);border-radius:8px;padding:10px;text-align:center;border:1px solid var(--c-border);}
+.prem-box-val{font-family:var(--mono);font-size:15px;font-weight:900;}
+.prem-box-lbl{font-size:8px;color:var(--txt-ter);margin-top:2px;font-weight:700;}
+
+/* Timing */
+.timing-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;}
+.timing-chip{padding:4px 10px;border-radius:8px;font-size:10px;font-weight:800;border:1px solid;}
+.timing-chip.danger{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);color:var(--red-txt);}
+.timing-chip.caution{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.25);color:var(--amber-txt);}
+.timing-chip.safe{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.25);color:var(--green-txt);}
+
+@media(max-width:600px){
+  .trap-diagram,.entry-grid{grid-template-columns:1fr;}
+  .prem-strip{grid-template-columns:repeat(2,1fr);}
+}
+</style>
+
+<div class="sh-page">
+
+{# ── Header ── #}
+<div class="sh-hdr">
+  <div>
+    <div class="sh-title">🎯 Stop Hunt Radar</div>
+    <div class="sh-sub">Liquidity sweeps · Trap detection · Entry protocol — {{ index }}</div>
+  </div>
+  <div class="idx-tabs">
+    <a href="?index=NIFTY"     class="idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
+    <a href="?index=BANKNIFTY" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
+    <a href="?index=SENSEX"    class="idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
+  </div>
+</div>
+
+{# ── What Is a Stop Hunt ── #}
+<div class="sh-card" style="animation-delay:.05s;">
+  <div class="sh-card-title"><i class="bi bi-question-circle"></i> What Is a Stop Hunt / Liquidity Sweep?</div>
+
+  <div style="font-size:12px;color:var(--txt-sec);line-height:1.8;margin-bottom:16px;">
+    <b style="color:var(--txt-pri);">Market makers and institutions can see where retail stop losses cluster.</b>
+    They deliberately push price past those levels to trigger stops, collect liquidity, then reverse in the real direction.
+    You get stopped out — they get your shares/options at a better price.
+  </div>
+
+  <div class="trap-diagram">
+    {# Bear Trap #}
+    <div class="trap-box bear">
+      <div class="trap-box-title">🐻 Bear Trap → BUY CE</div>
+      {# Visual #}
+      <div class="sweep-visual" style="margin-bottom:12px;">
+        <div class="sv-support-line" style="bottom:42%;"></div>
+        <div style="position:absolute;right:8px;bottom:43%;font-size:7px;color:var(--amber-txt);font-weight:800;">SUPPORT</div>
+        {# Candles #}
+        <div style="position:absolute;bottom:8px;left:10%;display:flex;align-items:flex-end;gap:3px;">
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:15px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:22px;background:#22c55e;border-radius:2px;"></div>
+            <div style="width:1.5px;height:6px;background:rgba(255,255,255,.3);"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:12px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:18px;background:#22c55e;border-radius:2px;"></div>
+            <div style="width:1.5px;height:5px;background:rgba(255,255,255,.3);"></div>
+          </div>
+          {# Sweep candle #}
+          <div style="display:flex;flex-direction:column;align-items:center;position:relative;">
+            <div style="width:1.5px;height:8px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:14px;background:#ef4444;border-radius:2px;"></div>
+            <div style="width:1.5px;height:28px;background:var(--red);"></div>
+            <div style="position:absolute;bottom:-2px;font-size:8px;color:var(--red-txt);font-weight:900;">↓SL HIT</div>
+          </div>
+          {# Reversal candles #}
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:20px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:30px;background:#22c55e;border-radius:2px;"></div>
+            <div style="width:1.5px;height:5px;background:rgba(255,255,255,.3);"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:28px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:36px;background:#22c55e;border-radius:2px;"></div>
+            <div style="width:1.5px;height:4px;background:rgba(255,255,255,.3);"></div>
+          </div>
+        </div>
+        <div style="position:absolute;right:14px;top:8px;font-size:9px;color:var(--green-txt);font-weight:900;">↑ BUY CE</div>
+      </div>
+      <div class="trap-step"><div class="trap-step-num">1</div>NIFTY breaks BELOW support / equal low</div>
+      <div class="trap-step"><div class="trap-step-num">2</div>All CE buyer stop losses triggered (25% SL rule)</div>
+      <div class="trap-step"><div class="trap-step-num">3</div>Wick appears — candle CLOSES back above support</div>
+      <div class="trap-step"><div class="trap-step-num">4</div>Wait 1–2 candles for confirmation of reversal</div>
+      <div class="trap-step"><div class="trap-step-num">5</div><b style="color:var(--green-txt);">BUY CE on confirmation candle.</b> SL = below sweep wick</div>
+    </div>
+
+    {# Bull Trap #}
+    <div class="trap-box bull">
+      <div class="trap-box-title">🐂 Bull Trap → BUY PE</div>
+      <div class="sweep-visual" style="margin-bottom:12px;">
+        <div class="sv-support-line" style="bottom:58%;"></div>
+        <div style="position:absolute;right:8px;bottom:59%;font-size:7px;color:var(--amber-txt);font-weight:800;">RESISTANCE</div>
+        <div style="position:absolute;bottom:8px;left:10%;display:flex;align-items:flex-end;gap:3px;">
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:10px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:20px;background:#ef4444;border-radius:2px;"></div>
+            <div style="width:1.5px;height:12px;background:rgba(255,255,255,.3);"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:8px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:18px;background:#ef4444;border-radius:2px;"></div>
+            <div style="width:1.5px;height:14px;background:rgba(255,255,255,.3);"></div>
+          </div>
+          {# Sweep candle #}
+          <div style="display:flex;flex-direction:column;align-items:center;position:relative;">
+            <div style="width:1.5px;height:28px;background:var(--green);"></div>
+            <div style="width:8px;height:14px;background:#22c55e;border-radius:2px;"></div>
+            <div style="width:1.5px;height:8px;background:rgba(255,255,255,.3);"></div>
+            <div style="position:absolute;top:-2px;font-size:8px;color:var(--green-txt);font-weight:900;">↑SL HIT</div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:8px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:28px;background:#ef4444;border-radius:2px;"></div>
+            <div style="width:1.5px;height:20px;background:rgba(255,255,255,.3);"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;align-items:center;">
+            <div style="width:1.5px;height:6px;background:rgba(255,255,255,.3);"></div>
+            <div style="width:8px;height:36px;background:#ef4444;border-radius:2px;"></div>
+            <div style="width:1.5px;height:24px;background:rgba(255,255,255,.3);"></div>
+          </div>
+        </div>
+        <div style="position:absolute;right:14px;bottom:8px;font-size:9px;color:var(--red-txt);font-weight:900;">↓ BUY PE</div>
+      </div>
+      <div class="trap-step"><div class="trap-step-num">1</div>NIFTY breaks ABOVE resistance / equal high</div>
+      <div class="trap-step"><div class="trap-step-num">2</div>All PE buyer stop losses triggered (above resistance)</div>
+      <div class="trap-step"><div class="trap-step-num">3</div>Wick appears — candle CLOSES back below resistance</div>
+      <div class="trap-step"><div class="trap-step-num">4</div>Wait 1–2 candles for confirmation of reversal</div>
+      <div class="trap-step"><div class="trap-step-num">5</div><b style="color:var(--red-txt);">BUY PE on confirmation candle.</b> SL = above sweep wick</div>
+    </div>
+  </div>
+</div>
+
+{# ── 5 Patterns to Identify ── #}
+<div class="sh-card" style="animation-delay:.1s;">
+  <div class="sh-card-title"><i class="bi bi-eye"></i> 5 Stop Hunt Patterns to Identify Live</div>
+  <div class="patterns-grid">
+
+    <div class="pat-card">
+      <div class="pat-icon">🕯️</div>
+      <div class="pat-name">1. Wick Sweep Candle</div>
+      <div class="pat-desc">
+        Candle makes new low/high with a <b>long wick (2× the body)</b> then closes near the top/bottom.
+        High volume during the wick = strong stop hunt. The bigger the wick, the stronger the trap.
+      </div>
+      <span class="pat-signal both">CE or PE depending on direction</span>
+    </div>
+
+    <div class="pat-card">
+      <div class="pat-icon">📐</div>
+      <div class="pat-name">2. Equal Highs / Equal Lows</div>
+      <div class="pat-desc">
+        When NIFTY touches the <b>same level 2–3 times</b> (e.g., 23400 three times).
+        Every trader places SL just below/above that level. MM will sweep it before the real move.
+        <b>Wait for sweep → then enter opposite.</b>
+      </div>
+      <span class="pat-signal both">Detect in chart: horizontal clusters</span>
+    </div>
+
+    <div class="pat-card">
+      <div class="pat-icon">⏰</div>
+      <div class="pat-name">3. Opening Spike (9:15–9:45 AM)</div>
+      <div class="pat-desc">
+        First 15–30 minutes are <b>the biggest trap zone.</b> Price spikes one direction to sweep overnight order SLs.
+        Never enter in first 15 minutes. Wait for the spike to complete and <b>trade the reversal.</b>
+      </div>
+      <span class="pat-signal both">Wait till 9:30 AM minimum</span>
+    </div>
+
+    <div class="pat-card">
+      <div class="pat-icon">💥</div>
+      <div class="pat-name">4. Pre-Target Flush</div>
+      <div class="pat-desc">
+        When NIFTY is approaching your target, it suddenly drops 50–80 points hitting all SLs,
+        then <b>rockets past the original target.</b> This is deliberate. Your SL should be wider
+        OR trail only after T1 is hit.
+      </div>
+      <span class="pat-signal ce">Solution: Hold through flushes with wider SL</span>
+    </div>
+
+    <div class="pat-card">
+      <div class="pat-icon">📰</div>
+      <div class="pat-name">5. News Spike Trap</div>
+      <div class="pat-desc">
+        On RBI announcements, FII data, global cues — price spikes one way first (stops hit),
+        then the <b>real direction is revealed</b> in the next 5–10 minutes.
+        Never trade the first candle on news. Wait for 2nd or 3rd candle confirmation.
+      </div>
+      <span class="pat-signal both">Wait 10 min after any major news</span>
+    </div>
+
+  </div>
+</div>
+
+{# ── Liquidity Zone Map ── #}
+<div class="sh-card" style="animation-delay:.15s;">
+  <div class="sh-card-title">
+    <i class="bi bi-layers"></i> Live Liquidity Zone Map — {{ index }}
+    <span style="font-size:8px;color:var(--txt-ter);font-weight:700;margin-left:auto;">Zones = where stop losses cluster</span>
+  </div>
+
+  {# Spot row #}
+  <div class="spot-row">
+    <div style="font-size:13px;font-weight:900;font-family:var(--mono);color:var(--blue);">
+      {{ spot|floatformat:0 }}
+    </div>
+    <div style="font-size:10px;color:var(--blue);font-weight:700;">◄ NIFTY SPOT</div>
+    <div style="font-size:10px;color:{% if data.spot_change_pct >= 0 %}var(--green-txt){% else %}var(--red-txt){% endif %};margin-left:auto;font-family:var(--mono);font-weight:800;">
+      {% if data.spot_change_pct >= 0 %}▲ +{% else %}▼ {% endif %}{{ data.spot_change_pct }}%
+    </div>
+  </div>
+
+  {# Zone table #}
+  <div class="zone-map">
+    {% for z in data.liquidity_zones %}
+    <div class="zone-row">
+      <div class="zone-level"
+        style="color:{% if z.side == 'above' %}var(--red-txt){% else %}var(--green-txt){% endif %};">
+        {{ z.level }}
+      </div>
+      <div style="flex:1;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
+          <div class="zone-bar-wrap">
+            <div class="zone-bar {{ z.risk }}" style="width:{% if z.touches >= 3 %}90%{% elif z.touches == 2 %}60%{% else %}30%{% endif %};"></div>
+          </div>
+          <div style="font-size:9px;color:var(--txt-ter);min-width:30px;text-align:right;font-family:var(--mono);">
+            {% if z.dist_pct >= 0 %}+{% endif %}{{ z.dist_pct }}%
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <span style="font-size:9px;color:var(--txt-ter);">{{ z.label }}</span>
+          <span class="zone-stop-lbl {% if z.side == 'above' %}zone-above{% else %}zone-below{% endif %}">
+            {{ z.stop_type }}
+          </span>
+          {% if z.risk == 'high' %}
+          <span style="font-size:8px;color:var(--red-txt);font-weight:900;">⚠ HIGH DENSITY</span>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% empty %}
+    <div style="text-align:center;padding:24px;color:var(--txt-ter);font-size:12px;">
+      Loading zones… check back during market hours.
+    </div>
+    {% endfor %}
+  </div>
+
+  <div style="margin-top:12px;padding:10px 12px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:8px;font-size:10px;color:var(--amber-txt);line-height:1.7;">
+    <b>🔑 Rule:</b> Zones above spot = PE buyer stop losses. Zones below spot = CE buyer stop losses.
+    When price approaches a HIGH DENSITY zone, expect a quick sweep past it before reversing.
+    <b>Do not enter right before a sweep zone — wait for the sweep to complete.</b>
+  </div>
+</div>
+
+{# ── Live Sweep Detector ── #}
+<div class="sh-card" style="animation-delay:.2s;">
+  <div class="sh-card-title">
+    <i class="bi bi-radar"></i> Sweep Detector — Recent Traps
+    <span style="font-size:8px;background:rgba(34,197,94,.12);color:var(--green-txt);padding:2px 8px;border-radius:8px;font-weight:800;margin-left:auto;">2-min refresh</span>
+  </div>
+
+  {% if data.sweeps %}
+  {% for sw in data.sweeps %}
+  <div class="sweep-card {{ sw.type }}">
+    <div style="min-width:70px;">
+      <div style="font-size:9px;color:var(--txt-ter);font-weight:700;margin-bottom:4px;">{{ sw.time }}</div>
+      <span class="sweep-badge {{ sw.type }}">{{ sw.label }}</span>
+    </div>
+    <div style="flex:1;">
+      <div style="font-size:11px;color:var(--txt-pri);font-weight:700;margin-bottom:4px;">
+        Swept {{ sw.level }} by {{ sw.wick_ext }} pts
+        {% if sw.high_vol %}<span class="vol-badge">HIGH VOL</span>{% endif %}
+      </div>
+      <div style="font-size:10px;color:var(--txt-sec);">{{ sw.desc }}</div>
+    </div>
+    <span class="sweep-sig {{ sw.signal_color }}">{{ sw.signal }}</span>
+  </div>
+  {% endfor %}
+  {% else %}
+  <div style="text-align:center;padding:28px 16px;background:var(--c-elevated);border-radius:10px;">
+    <div style="font-size:28px;margin-bottom:8px;">🔍</div>
+    <div style="font-size:12px;font-weight:800;color:var(--txt-pri);">No sweeps detected in recent candles</div>
+    <div style="font-size:10px;color:var(--txt-ter);margin-top:4px;">
+      Live detection runs during market hours (9:15 AM – 3:30 PM). Sweeps appear here within 2 minutes.
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+{# ── Timing: When Traps Happen ── #}
+<div class="sh-card" style="animation-delay:.22s;">
+  <div class="sh-card-title"><i class="bi bi-clock"></i> When Do Stop Hunts Happen?</div>
+  <div style="font-size:11px;color:var(--txt-sec);margin-bottom:10px;">Avoid entering RIGHT at these times. Wait 10 minutes after each window passes.</div>
+  <div class="timing-row">
+    <div class="timing-chip danger">9:15–9:45 AM <span style="font-size:8px;opacity:.7;">Opening trap</span></div>
+    <div class="timing-chip danger">11:00–11:20 AM <span style="font-size:8px;opacity:.7;">Mid-morning flush</span></div>
+    <div class="timing-chip caution">1:00–1:30 PM <span style="font-size:8px;opacity:.7;">Lunch sweep</span></div>
+    <div class="timing-chip caution">2:00–2:20 PM <span style="font-size:8px;opacity:.7;">Pre-expiry hunt</span></div>
+    <div class="timing-chip danger">3:00–3:15 PM <span style="font-size:8px;opacity:.7;">EOD stop run</span></div>
+    <div class="timing-chip safe">9:45–10:45 AM <span style="font-size:8px;opacity:.7;">Best entry window</span></div>
+    <div class="timing-chip safe">2:20–2:50 PM <span style="font-size:8px;opacity:.7;">Safe continuation</span></div>
+  </div>
+</div>
+
+{# ── Entry Protocol After Sweep ── #}
+<div class="sh-card" style="animation-delay:.25s;">
+  <div class="sh-card-title"><i class="bi bi-bullseye"></i> Entry Protocol After a Sweep — with Current Levels</div>
+
+  <div class="entry-grid">
+    {# CE Entry after Bear Trap #}
+    <div class="entry-box ce">
+      <div class="entry-title">✅ After Bear Trap → BUY CE</div>
+      <div class="entry-rule"><div class="entry-num">1</div>NIFTY sweeps below a support level. <b>Do NOT buy yet.</b></div>
+      <div class="entry-rule"><div class="entry-num">2</div>Wait for 5-min candle to close <b>back above</b> the swept level.</div>
+      <div class="entry-rule"><div class="entry-num">3</div>Next candle opens → <b>BUY CE</b> near ATM
+        <span class="entry-val">{{ atm }}CE ≈ ₹{{ prem }}</span></div>
+      <div class="entry-rule"><div class="entry-num">4</div>SL = <b>below sweep wick</b> (not below entry price)
+        ≈ <span class="entry-val">₹{{ sl }}</span></div>
+      <div class="entry-rule"><div class="entry-num">5</div>T1 = <span class="entry-val">₹{{ t1 }}</span> → sell ½ qty</div>
+      <div class="entry-rule"><div class="entry-num">6</div>T2 = <span class="entry-val">₹{{ t2 }}</span> → trail SL to cost</div>
+      <div style="margin-top:8px;padding:8px;background:rgba(34,197,94,.08);border-radius:6px;font-size:9px;color:var(--green-txt);font-weight:700;">
+        ⚡ The CE premium is CHEAP right after the sweep because everyone sold. Buy at the bottom of panic.
+      </div>
+    </div>
+
+    {# PE Entry after Bull Trap #}
+    <div class="entry-box pe">
+      <div class="entry-title">✅ After Bull Trap → BUY PE</div>
+      <div class="entry-rule"><div class="entry-num">1</div>NIFTY spikes above a resistance level. <b>Do NOT buy yet.</b></div>
+      <div class="entry-rule"><div class="entry-num">2</div>Wait for 5-min candle to close <b>back below</b> the swept level.</div>
+      <div class="entry-rule"><div class="entry-num">3</div>Next candle opens → <b>BUY PE</b> near ATM
+        <span class="entry-val">{{ atm }}PE ≈ ₹{{ prem }}</span></div>
+      <div class="entry-rule"><div class="entry-num">4</div>SL = <b>above sweep wick</b> (not above entry price)
+        ≈ <span class="entry-val">₹{{ sl }}</span></div>
+      <div class="entry-rule"><div class="entry-num">5</div>T1 = <span class="entry-val">₹{{ t1 }}</span> → sell ½ qty</div>
+      <div class="entry-rule"><div class="entry-num">6</div>T2 = <span class="entry-val">₹{{ t2 }}</span> → trail SL to cost</div>
+      <div style="margin-top:8px;padding:8px;background:rgba(239,68,68,.08);border-radius:6px;font-size:9px;color:var(--red-txt);font-weight:700;">
+        ⚡ The PE premium is CHEAP right after the spike because everyone bought calls. Buy at the top of euphoria.
+      </div>
+    </div>
+  </div>
+
+  {# P&L strip #}
+  <div class="prem-strip" style="margin-top:14px;">
+    <div class="prem-box">
+      <div class="prem-box-val" style="color:var(--txt-sec);">₹{{ prem }}</div>
+      <div class="prem-box-lbl">Entry (ATM est.)</div>
+    </div>
+    <div class="prem-box">
+      <div class="prem-box-val" style="color:var(--red-txt);">₹{{ sl }}</div>
+      <div class="prem-box-lbl">Stop Loss (−25%)</div>
+    </div>
+    <div class="prem-box">
+      <div class="prem-box-val" style="color:var(--green-txt);">₹{{ t1 }}</div>
+      <div class="prem-box-lbl">Target 1 (+35%)</div>
+    </div>
+    <div class="prem-box">
+      <div class="prem-box-val" style="color:var(--amber-txt);">₹{{ t2 }}</div>
+      <div class="prem-box-lbl">Target 2 (+65%)</div>
+    </div>
+  </div>
+</div>
+
+{# ── Key Levels Context ── #}
+<div class="sh-card" style="animation-delay:.28s;">
+  <div class="sh-card-title"><i class="bi bi-bar-chart-steps"></i> This Week's Key Sweep Levels — {{ index }}</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;">
+    <div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:8px;padding:10px;text-align:center;">
+      <div style="font-size:9px;color:var(--red-txt);font-weight:800;margin-bottom:4px;">WEEK HIGH</div>
+      <div style="font-size:15px;font-weight:900;font-family:var(--mono);color:var(--txt-pri);">{{ data.week_high }}</div>
+      <div style="font-size:8px;color:var(--txt-ter);margin-top:2px;">PE stops clustered here</div>
+    </div>
+    <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:10px;text-align:center;">
+      <div style="font-size:9px;color:var(--red-txt);font-weight:800;margin-bottom:4px;">PREV DAY HIGH</div>
+      <div style="font-size:15px;font-weight:900;font-family:var(--mono);color:var(--txt-pri);">{{ data.pdh }}</div>
+      <div style="font-size:8px;color:var(--txt-ter);margin-top:2px;">Breakout trap zone</div>
+    </div>
+    <div style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:10px;text-align:center;">
+      <div style="font-size:9px;color:var(--blue);font-weight:800;margin-bottom:4px;">SPOT NOW</div>
+      <div style="font-size:15px;font-weight:900;font-family:var(--mono);color:var(--blue);">{{ spot|floatformat:0 }}</div>
+      <div style="font-size:8px;color:var(--txt-ter);margin-top:2px;">Current price</div>
+    </div>
+    <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:10px;text-align:center;">
+      <div style="font-size:9px;color:var(--green-txt);font-weight:800;margin-bottom:4px;">PREV DAY LOW</div>
+      <div style="font-size:15px;font-weight:900;font-family:var(--mono);color:var(--txt-pri);">{{ data.pdl }}</div>
+      <div style="font-size:8px;color:var(--txt-ter);margin-top:2px;">Breakdown trap zone</div>
+    </div>
+    <div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:8px;padding:10px;text-align:center;">
+      <div style="font-size:9px;color:var(--green-txt);font-weight:800;margin-bottom:4px;">WEEK LOW</div>
+      <div style="font-size:15px;font-weight:900;font-family:var(--mono);color:var(--txt-pri);">{{ data.week_low }}</div>
+      <div style="font-size:8px;color:var(--txt-ter);margin-top:2px;">CE stops clustered here</div>
+    </div>
+  </div>
+</div>
+
+{# ── The Golden Rules ── #}
+<div class="sh-card" style="animation-delay:.3s;border-color:rgba(245,158,11,.2);background:rgba(245,158,11,.03);">
+  <div class="sh-card-title"><i class="bi bi-trophy"></i> The 7 Golden Rules to Beat Stop Hunters</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+    {% for rule in "1234567" %}
+    {% if forloop.counter == 1 %}
+    <div style="padding:10px 12px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:8px;">
+      <div style="font-size:10px;font-weight:900;color:var(--red-txt);margin-bottom:4px;">Rule 1 — Never buy the first candle</div>
+      <div style="font-size:10px;color:var(--txt-sec);">Opening 15 min is always a trap. Wait for the false move to complete before entering.</div>
+    </div>
+    {% elif forloop.counter == 2 %}
+    <div style="padding:10px 12px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:8px;">
+      <div style="font-size:10px;font-weight:900;color:var(--red-txt);margin-bottom:4px;">Rule 2 — Never SL right at a key level</div>
+      <div style="font-size:10px;color:var(--txt-sec);">Place SL 10–15 pts BEYOND the level. The sweep goes just past where everyone has SLs.</div>
+    </div>
+    {% elif forloop.counter == 3 %}
+    <div style="padding:10px 12px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:8px;">
+      <div style="font-size:10px;font-weight:900;color:var(--amber-txt);margin-bottom:4px;">Rule 3 — Equal lows = trap magnet</div>
+      <div style="font-size:10px;color:var(--txt-sec);">If NIFTY touched 23300 three times, it WILL sweep it once more before the big move. Plan for it.</div>
+    </div>
+    {% elif forloop.counter == 4 %}
+    <div style="padding:10px 12px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:8px;">
+      <div style="font-size:10px;font-weight:900;color:var(--amber-txt);margin-bottom:4px;">Rule 4 — Buy AFTER the sweep, not before</div>
+      <div style="font-size:10px;color:var(--txt-sec);">The best CE/PE entries come AFTER a stop hunt. The premium is cheap. The move is just starting.</div>
+    </div>
+    {% elif forloop.counter == 5 %}
+    <div style="padding:10px 12px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:8px;">
+      <div style="font-size:10px;font-weight:900;color:var(--green-txt);margin-bottom:4px;">Rule 5 — Wick = order filled</div>
+      <div style="font-size:10px;color:var(--txt-sec);">A long wick means institutions absorbed all the selling/buying at that level. The move is done. Reverse.</div>
+    </div>
+    {% elif forloop.counter == 6 %}
+    <div style="padding:10px 12px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);border-radius:8px;">
+      <div style="font-size:10px;font-weight:900;color:var(--green-txt);margin-bottom:4px;">Rule 6 — Use 5-min candles, not 1-min</div>
+      <div style="font-size:10px;color:var(--txt-sec);">5-min charts filter noise. 1-min shows too many fake sweeps. Confirm on 15-min before entering.</div>
+    </div>
+    {% elif forloop.counter == 7 %}
+    <div style="padding:10px 12px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:8px;grid-column:span 2;">
+      <div style="font-size:10px;font-weight:900;color:var(--blue);margin-bottom:4px;">Rule 7 — Your ₹390 trade lesson: The pre-target flush</div>
+      <div style="font-size:10px;color:var(--txt-sec);">You bought at ₹390. Correct. But market flushed before target. That flush = stop hunt.
+      Correct action: <b style="color:var(--txt-pri);">entry ₹390 → hold through flush (SL at ₹293) → T1 at ₹527 (sell half) → T2 at ₹644 (trail rest).</b>
+      The flush is the trap. The traders who held through it got paid. You need a wider SL SPECIFICALLY for sweep patterns.</div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+
+</div>
+{% endblock %}

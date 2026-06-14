@@ -1,0 +1,131 @@
+"""Upstox v2 order placement for auto-trading."""
+import logging
+import requests
+from requests.adapters import HTTPAdapter, Retry
+
+logger = logging.getLogger(__name__)
+
+BASE = "https://api.upstox.com/v2"
+
+
+def _session():
+    s = requests.Session()
+    s.mount("https://", HTTPAdapter(max_retries=Retry(total=2, backoff_factor=0.3)))
+    return s
+
+
+class UpstoxOrderService:
+    def __init__(self, access_token: str):
+        self.headers = {
+            "Authorization": f"Bearer {access_token}",
+            "Content-Type":  "application/json",
+            "Accept":        "application/json",
+        }
+
+    def _post(self, path, payload):
+        try:
+            r = _session().post(f"{BASE}{path}", json=payload, headers=self.headers, timeout=10)
+            return r.json()
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
+    def _get(self, path, params=None):
+        try:
+            r = _session().get(f"{BASE}{path}", params=params, headers=self.headers, timeout=8)
+            return r.json()
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
+    def place_market_buy(self, instrument_token: str, qty: int) -> dict:
+        return self._post("/order/place", {
+            "quantity":           qty,
+            "product":            "I",       # MIS intraday
+            "validity":           "DAY",
+            "price":              0,
+            "tag":                "TA_AUTO",
+            "instrument_token":   instrument_token,
+            "order_type":         "MARKET",
+            "transaction_type":   "BUY",
+            "disclosed_quantity": 0,
+            "trigger_price":      0,
+            "is_amo":             False,
+        })
+
+    def place_sl_sell(self, instrument_token: str, qty: int,
+                      trigger_price: float, limit_price: float) -> dict:
+        """SL-Limit sell order — exits if LTP hits trigger."""
+        return self._post("/order/place", {
+            "quantity":           qty,
+            "product":            "I",
+            "validity":           "DAY",
+            "price":              round(limit_price, 2),
+            "tag":                "TA_SL",
+            "instrument_token":   instrument_token,
+            "order_type":         "SL",
+            "transaction_type":   "SELL",
+            "disclosed_quantity": 0,
+            "trigger_price":      round(trigger_price, 2),
+            "is_amo":             False,
+        })
+
+    def place_market_sell(self, instrument_token: str, qty: int) -> dict:
+        """Market exit — used for target hit or EOD close."""
+        return self._post("/order/place", {
+            "quantity":           qty,
+            "product":            "I",
+            "validity":           "DAY",
+            "price":              0,
+            "tag":                "TA_EXIT",
+            "instrument_token":   instrument_token,
+            "order_type":         "MARKET",
+            "transaction_type":   "SELL",
+            "disclosed_quantity": 0,
+            "trigger_price":      0,
+            "is_amo":             False,
+        })
+
+    def cancel_order(self, order_id: str) -> dict:
+        try:
+            r = _session().delete(
+                f"{BASE}/order/cancel",
+                params={"order_id": order_id},
+                headers=self.headers,
+                timeout=8,
+            )
+            return r.json()
+        except Exception as e:
+            return {"status": "error", "message": str(e)}
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        data = self._get("/market-quote/ltp", {"instrument_key": instrument_key})
+        try:
+            return float(data["data"][instrument_key]["last_price"])
+        except Exception:
+            return None
+
+    def get_order_status(self, order_id: str) -> dict:
+        return self._get("/order/details", {"order_id": order_id})
+
+    def get_positions(self) -> list:
+        data = self._get("/portfolio/short-term-positions")
+        return data.get("data", []) or []
+
+    def get_funds(self) -> dict:
+        """Returns available margin for equity/F&O."""
+        data = self._get("/user/get-funds-and-margin", {"segment": "SEC"})
+        try:
+            return data.get("data", {})
+        except Exception:
+            return {}
+
+    def get_available_margin(self) -> float:
+        funds = self.get_funds()
+        try:
+            return float(funds.get("equity", {}).get("available_margin", 0) or 0)
+        except Exception:
+            return 0.0
+
+    def validate_token(self) -> bool:
+        """Quick check — returns True if token is still valid."""
+        data = self._get("/user/profile")
+        return data.get("status") == "success"

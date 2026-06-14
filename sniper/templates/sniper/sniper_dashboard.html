@@ -34,7 +34,6 @@
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
     <a href="?index=NIFTY" class="idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
-    <a href="?index=BANKNIFTY" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
     <a href="?index=SENSEX" class="idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
     <form method="POST" style="display:contents;">{% csrf_token %}
       <button type="submit" name="update_sniper" style="padding:7px 14px;border-radius:8px;background:var(--blue);color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer;"><i class="bi bi-arrow-clockwise"></i> Update</button>
@@ -52,6 +51,12 @@
     <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">ATM Strike</div>
     <div style="font-size:16px;font-weight:700;font-family:var(--mono);">{{ live.atm }}</div>
   </div>
+  {% if live.sniper %}
+  <div>
+    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--blue);">Live Sniper</div>
+    <div style="font-size:18px;font-weight:800;font-family:var(--mono);color:var(--blue);">{{ live.sniper }}</div>
+  </div>
+  {% endif %}
   {% if live.direction != 'WAIT' %}
   <div style="background:{% if live.direction == 'CE' %}rgba(34,197,94,.12){% else %}rgba(244,63,94,.12){% endif %};border:1px solid {% if live.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};border-radius:8px;padding:8px 14px;">
     <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">Signal</div>
@@ -95,30 +100,36 @@
     </div>
     <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
       <div class="sniper-band">
-        <span style="color:var(--red);">▲ {{ s.upper }}</span>
+        <span style="color:var(--red);" title="Upper Band (Resistance)">▲ {{ s.upper }}</span>
         <span style="color:var(--t3);margin:0 6px;">|</span>
-        <span style="color:var(--green);">▼ {{ s.lower }}</span>
+        <span style="color:var(--green);" title="Lower Band (Support)">▼ {{ s.lower }}</span>
       </div>
       <span class="badge {% if s.bias == 'Bullish' %}badge-bull{% elif s.bias == 'Bearish' %}badge-bear{% else %}badge-neut{% endif %}">
         {% if s.bias == 'Bullish' %}▲{% elif s.bias == 'Bearish' %}▼{% else %}—{% endif %} {{ s.bias }}
       </span>
+      {% if s.date == today %}
+      <span style="font-size:9px;background:rgba(34,197,94,.1);color:var(--green);padding:1px 5px;border-radius:4px;font-weight:700;"><i class="bi bi-broadcast"></i> TODAY</span>
+      {% endif %}
     </div>
   </div>
   {% if trades %}
   {% for t in trades %}
-  <div class="trade-row">
-    <div class="{% if t.side == 'CE' %}ce-dir{% else %}pe-dir{% endif %}">
-      {% if t.side == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}
+  <div class="trade-row" {% if t.is_live %}style="background:rgba(59,130,246,.03);"{% endif %}>
+    <div style="width:80px;">
+      <span class="badge {% if t.side == 'CE' %}badge-bull{% else %}badge-bear{% endif %}" style="font-size:10px;">{{ t.side }}</span>
     </div>
     <div class="strike-lbl">{{ t.strike }}</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;flex:1;">
       <span class="entry-lbl">Entry ₹{{ t.entry }}</span>
       <span class="tgt-lbl">T1 ₹{{ t.target1 }}{% if t.target2 %} / T2 ₹{{ t.target2 }}{% endif %}</span>
       <span class="sl-lbl">SL ₹{{ t.stoploss }}</span>
     </div>
-    <span class="conf-pct {% if t.confidence >= 70 %}conf-h{% elif t.confidence >= 50 %}conf-m{% else %}conf-l{% endif %}">{{ t.confidence }}%</span>
-    <span style="font-size:11px;color:var(--t2);">{{ t.action }}</span>
-    {% if t.note %}<span style="font-size:10px;color:var(--t3);font-style:italic;">{{ t.note|truncatechars:60 }}</span>{% endif %}
+    <div style="width:140px;text-align:right;">
+        <span class="conf-pct {% if t.confidence >= 70 %}conf-h{% elif t.confidence >= 50 %}conf-m{% else %}conf-l{% endif %}">{{ t.confidence }}%</span>
+        <div style="font-size:11px;font-weight:800;margin-top:2px;color:{% if 'Buy' in t.action or 'Strong' in t.action %}{% if t.side == 'CE' %}var(--green){% else %}var(--red){% endif %}{% else %}var(--t3){% endif %};">
+            {{ t.action }}
+        </div>
+    </div>
   </div>
   {% endfor %}
   {% else %}

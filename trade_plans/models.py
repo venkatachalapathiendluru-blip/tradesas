@@ -37,7 +37,6 @@ def sanitize_json_field(data):
 
 INDEX_CHOICES = [
     ("NIFTY", "Nifty 50"),
-    ("BANKNIFTY", "Bank Nifty"),
     ("SENSEX", "Sensex 30"),
 ]
 
@@ -475,7 +474,6 @@ class DailyPrediction(models.Model):
     ]
     INDEX_CHOICES = [
         ('NIFTY', 'NIFTY 50'),
-        ('BANKNIFTY', 'Bank NIFTY'),
         ('SENSEX', 'SENSEX'),
     ]
 

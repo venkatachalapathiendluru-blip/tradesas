@@ -1,13 +1,17 @@
 from django.urls import path
 from . import views
+from . import api_views as accounts_api
 
 app_name = "accounts"
 
 urlpatterns = [
+    path("public/signals/", views.public_signals_preview, name="public_signals"),
+    path("public/market/", views.public_market_snapshot, name="public_market"),
     path("login/", views.login_page, name="login"),
+    path("register/", views.register_page, name="register"),
     path("logout/", views.logout_view, name="logout"),
     path("auth/google/", views.google_auth, name="google_auth"),
-    path("signals/", views.signal_feed, name="signals"),
+    path("signals/", views.signals_page, name="signals"),
     path("pricing/", views.pricing, name="pricing"),
     path("guide/", views.user_guide, name="guide"),
     path("profile/", views.profile, name="profile"),
@@ -26,4 +30,8 @@ urlpatterns = [
     path("auth/token/", views.token_login, name="token_login"),
     path("auth/token/form/", views.token_login_form, name="token_login_form"),
     path("api/token/regenerate/", views.regenerate_token, name="regenerate_token"),
+    # API key management (DRF)
+    path("api/tokens/", accounts_api.list_api_tokens, name="api_list_tokens"),
+    path("api/tokens/regenerate/", accounts_api.regenerate_api_token, name="api_regenerate"),
+    path("api/tokens/toggle/", accounts_api.toggle_api_token, name="api_toggle"),
 ]

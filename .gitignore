@@ -58,7 +58,25 @@ dmypy.json
 
 # Celery
 celerybeat-schedule
+celerybeat-schedule.*
 celerybeat.pid
+
+# Screenshots & dev images (never commit to repo)
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+
+# Dev planning / session docs at root
+ALGO_PLATFORM_BUILD.md
+FUTURES_SAAS_ROADMAP.md
+TECH_ROADMAP.md
+SESSION_CONTEXT.md
+
+# Runtime SQLite files (analytics, tests)
+*.db
+analytics/orderflow_validation.db
 
 # Misc
 *.bak
@@ -66,7 +84,13 @@ celerybeat.pid
 .cache/
 .antigravitycli/
 .claude/
+.codex/
+.agents/
+.playwright-mcp/
 staticfiles/
 
 # PID files
 *.pid
+
+# Logs directory contents (keep dir, not logs)
+logs/*.log

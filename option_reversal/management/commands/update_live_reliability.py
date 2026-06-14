@@ -27,8 +27,8 @@ class Command(BaseCommand):
         parser.add_argument(
             '--index',
             type=str,
-            help='Filter by index (NIFTY, BANKNIFTY, SENSEX)',
-            choices=['NIFTY', 'BANKNIFTY', 'SENSEX']
+            help='Filter by index (NIFTY, SENSEX)',
+            choices=['NIFTY', 'SENSEX']
         )
         parser.add_argument(
             '--days',

@@ -237,16 +237,6 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-
     </div>
   </a>
 
-  <a class="tic-btn {% if index == 'BANKNIFTY' %}active{% endif %}" href="?index=BANKNIFTY">
-    <div>
-      <div class="tic-name">Bank Nifty</div>
-      <div style="display:flex;align-items:baseline;gap:5px;">
-        <span class="tic-price" id="tic-BANKNIFTY-p">—</span>
-        <span class="tic-chg" id="tic-BANKNIFTY-c"></span>
-      </div>
-    </div>
-  </a>
-
   <a class="tic-btn {% if index == 'SENSEX' %}active{% endif %}" href="?index=SENSEX">
     <div>
       <div class="tic-name">Sensex</div>
@@ -757,7 +747,7 @@ document.addEventListener('DOMContentLoaded', function() { initChart(); });
 /* ── Realtime Polling ── */
 (function(){
   var IDX = '{{ index }}';
-  var allIdx = ['NIFTY','BANKNIFTY','SENSEX'];
+  var allIdx = ['NIFTY','SENSEX'];
 
   function fmtOI(n){
     if(!n||n===0) return '—';

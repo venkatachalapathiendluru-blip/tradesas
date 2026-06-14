@@ -18,7 +18,7 @@ from datetime import date, timedelta
 logger = logging.getLogger(__name__)
 
 # ── Ticker map ────────────────────────────────────────────────────────────────
-TICKER = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+TICKER = {"NIFTY": "^NSEI", "SENSEX": "^BSESN"}
 
 # ─────────────────────────────────────────────────────────────────────────────
 #  1. EVENT CALENDAR
@@ -290,7 +290,7 @@ def _check_oi_wall(sig):
         call_wall_strike = max(option_data, key=lambda r: r.get("call_oi", 0))["strikePrice"]
         put_wall_strike  = max(option_data, key=lambda r: r.get("put_oi", 0))["strikePrice"]
 
-        step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(sig.index, 50)
+        step = {"NIFTY": 50, "SENSEX": 100}.get(sig.index, 50)
 
         if sig.direction == "CE" and abs(sig.strike - call_wall_strike) <= step:
             call_oi = max(r["call_oi"] for r in option_data if r["strikePrice"] == call_wall_strike)
@@ -350,7 +350,7 @@ def _check_max_pain_pull(sig):
         if max_pain <= 0 or days_left > 3:
             return False, ""
 
-        step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(sig.index, 50)
+        step = {"NIFTY": 50, "SENSEX": 100}.get(sig.index, 50)
 
         # Max pain is above spot → market drifts up → PE signal at risk
         if sig.direction == "PE" and max_pain > spot + step:
@@ -449,18 +449,18 @@ _EVENTS_2026 = [
     (date(2026, 11, 27), "INDIA_GDP",     "India GDP Q2 FY27 Data",                 "MEDIUM", "VOLATILE"),
 
     # ── Monthly F&O Expiry (last Thursday of each month) ──
-    (date(2026,  1, 29), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Jan 2026","MEDIUM","VOLATILE"),
-    (date(2026,  2, 26), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Feb 2026","MEDIUM","VOLATILE"),
-    (date(2026,  3, 26), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Mar 2026","MEDIUM","VOLATILE"),
-    (date(2026,  4, 30), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Apr 2026","MEDIUM","VOLATILE"),
-    (date(2026,  5, 28), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — May 2026","MEDIUM","VOLATILE"),
-    (date(2026,  6, 25), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Jun 2026","MEDIUM","VOLATILE"),
-    (date(2026,  7, 30), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Jul 2026","MEDIUM","VOLATILE"),
-    (date(2026,  8, 27), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Aug 2026","MEDIUM","VOLATILE"),
-    (date(2026,  9, 24), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Sep 2026","MEDIUM","VOLATILE"),
-    (date(2026, 10, 29), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Oct 2026","MEDIUM","VOLATILE"),
-    (date(2026, 11, 26), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Nov 2026","MEDIUM","VOLATILE"),
-    (date(2026, 12, 24), "EXPIRY_MONTHLY","NIFTY/BANKNIFTY Monthly Expiry — Dec 2026","MEDIUM","VOLATILE"),
+    (date(2026,  1, 29), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Jan 2026","MEDIUM","VOLATILE"),
+    (date(2026,  2, 26), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Feb 2026","MEDIUM","VOLATILE"),
+    (date(2026,  3, 26), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Mar 2026","MEDIUM","VOLATILE"),
+    (date(2026,  4, 30), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Apr 2026","MEDIUM","VOLATILE"),
+    (date(2026,  5, 28), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — May 2026","MEDIUM","VOLATILE"),
+    (date(2026,  6, 25), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Jun 2026","MEDIUM","VOLATILE"),
+    (date(2026,  7, 30), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Jul 2026","MEDIUM","VOLATILE"),
+    (date(2026,  8, 27), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Aug 2026","MEDIUM","VOLATILE"),
+    (date(2026,  9, 24), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Sep 2026","MEDIUM","VOLATILE"),
+    (date(2026, 10, 29), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Oct 2026","MEDIUM","VOLATILE"),
+    (date(2026, 11, 26), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Nov 2026","MEDIUM","VOLATILE"),
+    (date(2026, 12, 24), "EXPIRY_MONTHLY","NIFTY Monthly Expiry — Dec 2026","MEDIUM","VOLATILE"),
 ]
 
 

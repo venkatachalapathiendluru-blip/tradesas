@@ -44,7 +44,7 @@ class PatternMatcher:
         Find historical setups matching current conditions
         
         Args:
-            instrument: NIFTY, BANKNIFTY, SENSEX
+            instrument: NIFTY, SENSEX
             current_trend: "UP", "DOWN", "NEUTRAL"
             current_breakout: "UP", "DOWN", "NONE"
             spot_price: Current spot price

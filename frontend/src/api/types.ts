@@ -1,9 +1,29 @@
 /** Mirrors FastAPI schemas.py */
 
+export interface ConfidenceDecomposed {
+  direction_confidence?: number
+  execution_confidence?: number
+  continuation_confidence?: number
+}
+
+export interface HistoricalAnalog {
+  lookback_sessions?: number
+  similar_setups?: number
+  sideways_next_day?: number
+  bearish_continuation?: number
+  bullish_reversal?: number
+}
+
+export interface ScenarioProbabilities {
+  bullish_prob?: number
+  bearish_prob?: number
+  sideways_prob?: number
+}
+
 export interface Signal {
   direction: 'CE' | 'PE' | 'WAIT'
   confidence: number
-  confidence_label: 'HIGH' | 'MEDIUM' | 'LOW'
+  confidence_label: 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW'
   premium: number
   sl: number
   t1: number
@@ -11,11 +31,34 @@ export interface Signal {
   straddle: number
   iv: number
   iv_state: string
-  bull_score: number
-  bear_score: number
   breakeven: number
   ce_wall: number
   pe_wall: number
+  direction_bias: string
+  trend_strength: number
+  trade_permission: 'BUY_CE' | 'BUY_PE' | 'WAIT' | 'AVOID' | string
+  action_code: string
+  action_message: string
+  market_regime: string
+  regime_label: string
+  continuation_probability: number
+  risk_level: string
+  explanation: string
+  scenario: ScenarioProbabilities
+  confidence_decomposed: ConfidenceDecomposed
+  historical_analog: HistoricalAnalog
+  entry_state: string
+  entry_trigger: Record<string, unknown>
+  smart_money: Record<string, unknown>
+  news_impact: Record<string, unknown>
+  multi_timeframe: Record<string, unknown>
+  safety_blockers: string[]
+  /** Unified engine extensions (written by data_cache.py signal_unified) */
+  quality_grade?: 'A+' | 'A' | 'B+' | 'B' | 'C+' | 'C' | 'D+' | 'D'
+  stability_index?: number
+  entry_lo?: number
+  entry_hi?: number
+  entry_window?: string
 }
 
 export interface ChainStrike {

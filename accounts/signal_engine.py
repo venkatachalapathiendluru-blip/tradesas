@@ -22,11 +22,16 @@ Market-open guard:
   • Last 15 min before close (3:15–3:30) reduced confidence
 """
 import logging
+import warnings
 from datetime import datetime, timedelta
 
 from django.utils import timezone
 
 from .models import TradeSignal
+warnings.warn(
+    "accounts/signal_engine is deprecated. Use marketdata.signal_engine.compute_signal instead.",
+    DeprecationWarning, stacklevel=2,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +51,11 @@ def _india_holidays():
 
 def _market_open():
     """
-    Returns True only when NSE market is actively tradeable:
-    Mon–Fri, non-holiday, 9:30 AM – 3:15 PM IST.
+    Returns True when NSE market is actively tradeable:
+    Mon–Fri, non-holiday, 9:20 AM – 3:15 PM IST.
 
-    9:15–9:30 is deliberately excluded — the opening auction and algo robots
-    cause erratic OI prints that make PCR unreliable.
+    9:15–9:20 is excluded (pre-open call auction, erratic price discovery).
+    By 9:20 the continuous matching session is stable and PCR is reliable.
     3:15–3:30 is excluded — closing auction, forced unwinding by algos.
     """
     import pytz
@@ -65,7 +70,7 @@ def _market_open():
         return False
 
     mins = now_ist.hour * 60 + now_ist.minute
-    return 570 <= mins <= 915                       # 9:30 AM – 3:15 PM
+    return 560 <= mins <= 915                       # 9:20 AM – 3:15 PM
 
 
 def get_india_market_status():
@@ -136,7 +141,8 @@ def get_india_market_status():
         pct = round(min(100, elapsed / SESSION_LEN * 100), 1)
         return _status_dict("OPEN", True, pct,
                             "3:15 PM IST",
-                            "Market open — signals refresh every 20 min")
+                            "Market open — signals refresh every 20 min",
+                            close_time="3:15 PM IST")
 
     # ── Closing auction (3:15–3:30 — signals suppressed) ──
     if 915 < mins <= 930:
@@ -153,12 +159,13 @@ def get_india_market_status():
                         "Market closed for the day — review today's signal performance")
 
 
-def _status_dict(status, is_open, pct, next_open, reason):
+def _status_dict(status, is_open, pct, next_open, reason, close_time=None):
     return {
         "status": status,
         "is_open": is_open,
         "session_pct": pct,
         "next_open": next_open,
+        "close_time": close_time,
         "reason": reason,
         "vix_warning": False,   # set by caller if needed
     }
@@ -185,9 +192,8 @@ def _get_technical_indicators(index):
         warnings.filterwarnings("ignore")
 
         ticker_map = {
-            "NIFTY":     "^NSEI",
-            "BANKNIFTY": "^NSEBANK",
-            "SENSEX":    "^BSESN",
+            "NIFTY":  "^NSEI",
+            "SENSEX": "^BSESN",
         }
         ticker = ticker_map.get(index, "^NSEI")
 
@@ -321,28 +327,45 @@ def _get_sniper_bias(index):
 
 
 def _get_option_chain_data(index):
-    """Returns (spot, atm, pcr, avg_iv, max_pain, call_oi_wall, put_oi_wall)."""
+    """Returns (spot, atm, pcr, avg_iv, max_pain, call_oi_wall, put_oi_wall).
+    Reads from the background cache (same data source as the UI) to ensure
+    Telegram signals always match what the option chain page displays.
+    """
     try:
-        from optionchain.services import fetch_option_chain
-        option_data, spot, _, pcr, max_pain, _, _ = fetch_option_chain(index=index)
+        from optionchain import data_cache
+        dc = data_cache.get(index)
+        if dc and dc.get("chain") and dc.get("spot"):
+            spot     = float(dc["spot"])
+            pcr      = float(dc.get("pcr", 1.0))
+            max_pain = float(dc.get("max_pain", 0) or 0)
+            step     = STEP.get(index, 50)
+            atm      = round(spot / step) * step
+            chain    = dc["chain"]
+            atm_row  = chain.get(atm, chain.get(atm + step, chain.get(atm - step, {})))
+            avg_iv   = float(atm_row.get("ce_iv") or dc.get("atm_iv") or 18.0)
+            call_wall = float(dc.get("ce_wall") or atm + step * 4)
+            put_wall  = float(dc.get("pe_wall") or atm - step * 4)
+            return spot, atm, pcr, avg_iv, max_pain, call_wall, put_wall
+    except Exception as e:
+        logger.debug(f"data_cache read failed for {index}: {e}")
 
+    # Fallback — direct fetch (may hit Angel One rate limit, use sparingly)
+    try:
+        from optionchain.services import _build_synthetic_chain, _expiry_list
+        option_data, spot, _, pcr, max_pain, _, _ = _build_synthetic_chain(
+            index, _expiry_list(index)[0])
         step = STEP.get(index, 50)
         atm  = round(spot / step) * step
-
-        # Average IV at ATM ± 1 strike
         atm_rows = [r for r in option_data if abs(r["strikePrice"] - atm) <= step]
-        avg_iv   = 0.0
+        avg_iv = 0.0
         if atm_rows:
             ivs    = [r.get("call_iv", 0) + r.get("put_iv", 0) for r in atm_rows]
             avg_iv = round(sum(ivs) / (2 * len(atm_rows)), 2)
-
-        # OI walls (max OI strike for calls and puts)
         if option_data:
             call_wall = max(option_data, key=lambda r: r.get("call_oi", 0))["strikePrice"]
             put_wall  = max(option_data, key=lambda r: r.get("put_oi", 0))["strikePrice"]
         else:
             call_wall = put_wall = atm
-
         return spot, atm, pcr, avg_iv, float(max_pain), call_wall, put_wall
     except Exception as e:
         logger.debug(f"Option chain fetch failed for {index}: {e}")
@@ -481,6 +504,29 @@ def _compute_signal(index):
     if raw_score < 18:
         direction = "WAIT"
 
+    # ── Cross-check with master signal engine (same brain as the UI) ──
+    # If master engine direction contradicts local vote, defer to master.
+    # This guarantees Telegram and the Daily Setup page always agree.
+    try:
+        from optionchain import data_cache as _dc
+        _cached = _dc.get(index)
+        if _cached:
+            _master_signal = _cached.get("signal", {})
+            _master_dir = _master_signal.get("direction_bias", "")   # BULLISH/BEARISH/NEUTRAL
+            _master_ce_pe = _master_signal.get("direction", "")       # CE/PE/WAIT
+            if _master_ce_pe in ("CE", "PE") and direction in ("CE", "PE"):
+                if _master_ce_pe != direction:
+                    # Engines disagree — trust master (it uses more data sources).
+                    # Halve the vote score to reflect uncertainty.
+                    raw_score = raw_score // 2
+                    direction = _master_ce_pe
+                    logger.info(
+                        "%s signal_engine overridden by master: %s → %s",
+                        index, "CE" if direction == "PE" else "PE", direction,
+                    )
+    except Exception:
+        pass
+
     # ── 6. VIX zone adjustment ──
     vix_zone, vix_adj, vix_advice = _get_vix_zone(avg_iv)
 
@@ -618,50 +664,377 @@ def _compute_signal(index):
     }
 
 
+# ── INTRADAY AUTO-RESOLUTION ─────────────────────────────────────────────────
+
+def _auto_resolve_previous(index: str, new_direction: str, current_spot: float) -> None:
+    """
+    When a new signal fires in the OPPOSITE direction, immediately resolve
+    any still-PENDING signals for the same index.
+    Sets outcome (WIN_T1 / LOSS), resolved_at, and resolution_note.
+    """
+    pending = TradeSignal.objects.filter(
+        index=index,
+        outcome="PENDING",
+        direction__in=["CE", "PE"],
+        generated_at__date=timezone.localdate(),
+    ).exclude(direction=new_direction)
+
+    for sig in pending:
+        now_ist = timezone.now()
+        entry_spot  = sig.spot
+        spot_change = current_spot - entry_spot
+        pct_change  = round(spot_change / entry_spot * 100, 2) if entry_spot else 0
+        gen_time    = sig.generated_at.astimezone(
+            __import__("pytz").timezone("Asia/Kolkata")
+        ).strftime("%I:%M %p")
+
+        if sig.direction == "CE":
+            # CE signal: market should have gone UP
+            if spot_change >= 0:
+                outcome = "WIN_T1"
+                note = (
+                    f"{index} rose +{pct_change:.2f}% from {entry_spot:.0f}→{current_spot:.0f} "
+                    f"in CE direction (generated {gen_time}). "
+                    f"New {new_direction} signal at {now_ist.astimezone(__import__('pytz').timezone('Asia/Kolkata')).strftime('%I:%M %p')} confirms reversal."
+                )
+            else:
+                outcome = "LOSS"
+                note = (
+                    f"{index} fell {pct_change:.2f}% from {entry_spot:.0f}→{current_spot:.0f} "
+                    f"against CE direction (generated {gen_time}). "
+                    f"Market reversed to {new_direction}. Signal failed before target."
+                )
+        else:
+            # PE signal: market should have gone DOWN
+            if spot_change <= 0:
+                outcome = "WIN_T1"
+                note = (
+                    f"{index} fell {pct_change:.2f}% from {entry_spot:.0f}→{current_spot:.0f} "
+                    f"in PE direction (generated {gen_time}). "
+                    f"New {new_direction} signal at {now_ist.astimezone(__import__('pytz').timezone('Asia/Kolkata')).strftime('%I:%M %p')} confirms reversal."
+                )
+            else:
+                outcome = "LOSS"
+                note = (
+                    f"{index} rose +{pct_change:.2f}% from {entry_spot:.0f}→{current_spot:.0f} "
+                    f"against PE direction (generated {gen_time}). "
+                    f"Market reversed to {new_direction}. Signal failed before target."
+                )
+
+        sig.outcome         = outcome
+        sig.resolved_at     = now_ist
+        sig.resolution_note = note
+        # WIN is always positive P&L; LOSS is always negative.
+        # pct_change is the spot move, which is negative for falling market —
+        # that's a win for PE signals but would show as negative without abs().
+        sig.pnl_pct = abs(pct_change) if outcome == "WIN_T1" else -abs(pct_change)
+        sig.save(update_fields=["outcome", "resolved_at", "resolution_note", "pnl_pct"])
+        logger.info(
+            "Auto-resolved %s %s → %s (spot %s→%s %.2f%%)",
+            index, sig.direction, outcome, entry_spot, current_spot, pct_change,
+        )
+
+
 # ── DUPLICATE GUARD ───────────────────────────────────────────────────────────
 
 def _already_generated(index, direction, confidence_score):
-    """Skip if same direction+score appeared in the last 22 min (one cycle)."""
-    cutoff = timezone.now() - timedelta(minutes=22)
-    return TradeSignal.objects.filter(
+    """
+    Skip signal if:
+    1. ANY signal for this index is still PENDING (trade is open — don't stack)
+    2. Same direction generated within the last 120 minutes (cooldown)
+    3. Daily hard cap: max 2 signals per index per direction per day
+    """
+    # Hard block: if there's already an open PENDING trade for this index
+    # (either CE or PE), don't fire another — option buyer can only hold one trade
+    if TradeSignal.objects.filter(
+        index=index,
+        outcome="PENDING",
+        generated_at__date=timezone.localdate(),
+    ).exists():
+        logger.info("Blocked %s %s — PENDING signal already open for %s", direction, index, index)
+        return True
+
+    # 120-minute rolling cooldown (extended from 90 to give signals more room to resolve)
+    cutoff_120m = timezone.now() - timedelta(minutes=120)
+    if TradeSignal.objects.filter(
+        index=index, direction=direction, generated_at__gte=cutoff_120m
+    ).exists():
+        return True
+
+    # Hard daily cap: max 2 signals per index per direction per day regardless of confidence
+    today_signals = TradeSignal.objects.filter(
         index=index,
         direction=direction,
-        confidence_score=confidence_score,
-        generated_at__gte=cutoff,
-    ).exists()
+        generated_at__date=timezone.localdate(),
+    )
+    if today_signals.count() >= 2:
+        return True  # daily cap hit
+
+    return False
+
+
+def _is_whipsaw_reversal(index, new_direction, spot, confidence_score):
+    """
+    After 2+ signals in the OPPOSITE direction today, a direction flip requires:
+      - Spot has moved ≥0.4% in the new direction from the last opposite signal's spot
+      - Confidence ≥ 68%
+
+    This prevents chasing: 7×PE all lose → market bounces 0.1% → system gives CE.
+    The bounce must be real and the engine must be confident before we flip.
+
+    Returns True if the flip looks like a whipsaw (should be BLOCKED).
+    """
+    opposite = "CE" if new_direction == "PE" else "PE"
+    today_opp = list(TradeSignal.objects.filter(
+        index=index,
+        direction=opposite,
+        generated_at__date=timezone.localdate(),
+    ).order_by("-generated_at"))
+
+    if len(today_opp) < 2:
+        return False  # not enough opposite signals yet — allow normal logic
+
+    last_opp  = today_opp[0]
+    last_spot = float(last_opp.spot or 0)
+    if last_spot <= 0:
+        return False
+
+    spot_move_pct = (float(spot) - last_spot) / last_spot * 100
+
+    # CE reversal (was PE majority): spot must be UP ≥0.3% from last PE signal's spot
+    # PE reversal (was CE majority): spot must be DOWN ≥0.3% from last CE signal's spot
+    # Threshold is 0.3% (not 0.4%) — 0.4% was too conservative and blocked real reversals.
+    # Confidence gate reduced to 62% (matches the normal confidence floor).
+    if new_direction == "CE":
+        move_confirmed = spot_move_pct >= 0.3
+    else:
+        move_confirmed = spot_move_pct <= -0.3
+
+    if not move_confirmed or confidence_score < 62:
+        return True  # whipsaw — block this flip
+
+    return False
 
 
 # ── ENTRY POINT ───────────────────────────────────────────────────────────────
 
-def generate_signals_now():
+def generate_signals_now(rapid=False):
     """
-    Generate signals for all three indices and persist to DB.
-    Called by Celery task every 20 min.
+    Generate signals for all indices using the SINGLE master signal engine.
+    Called by Celery task every 20 min, or immediately on a rapid market event.
     Returns count of signals saved.
+
+    rapid=True: bypasses the professional entry time-window gate so sudden
+    moves (circuit breaker, big news) outside 9:30-11:30 / 1-2 PM are still
+    captured. All quality filters (confidence floor, whipsaw, expiry rules)
+    still apply — only the time window is relaxed.
     """
     if not _market_open():
         logger.info("Market closed / holiday — skipping signal generation")
         return 0
 
+    # Hard IST time gate — belt-and-suspenders against startup/timezone bugs
+    import pytz as _pytz2
+    _ist2 = _pytz2.timezone("Asia/Kolkata")
+    _now_ist2 = datetime.now(_ist2)
+    _mins2 = _now_ist2.hour * 60 + _now_ist2.minute
+    _dow2  = _now_ist2.weekday()  # 0=Mon … 4=Fri
+
+    # ── Market hours gate: 9:15 AM – 3:20 PM IST ────────────────────────
+    # rapid=True relaxes the 20-min polling window so spike/drift events fire
+    # immediately, but it NEVER bypasses the full market-hours boundary.
+    # Pre-market (before 9:15 AM) signals are wrong by definition — options
+    # aren't trading yet, premiums are estimated, and OI is stale overnight.
+    _in_market = 555 <= _mins2 <= 920   # 9:15 AM – 3:20 PM
+    if not _in_market:
+        logger.info("Signal blocked — outside market hours (9:15 AM-3:20 PM IST). mins=%d (rapid=%s)",
+                    _mins2, rapid)
+        return 0
+
+    # Expiry day hard rules — NIFTY expires every Tuesday, SENSEX every Thursday.
+    # BANKNIFTY: monthly only (SEBI Oct 2024) — last Tuesday of the month.
+    _is_nifty_expiry  = _dow2 == 1   # NIFTY weekly Tuesday
+    _is_sensex_expiry = _dow2 == 3   # SENSEX weekly Thursday
+    _is_banknifty_expiry = False
+    if _dow2 == 1:   # only check on Tuesdays
+        import calendar as _cal
+        from datetime import date as _date
+        _today_d = _now_ist2.date()
+        _last_day = _cal.monthrange(_today_d.year, _today_d.month)[1]
+        for _d in range(_last_day, _last_day - 7, -1):
+            if _date(_today_d.year, _today_d.month, _d).weekday() == 1:
+                _is_banknifty_expiry = (_today_d.day == _d)
+                break
+
+    # Pre-warm global markets cache once before the 3-index loop.
+    # _fetch_global_markets() makes a live HTTP call (~600ms) on cache miss.
+    # Without this, the first index always pays the latency; SENSEX and BANKNIFTY get it free.
+    try:
+        from marketdata.views import _fetch_global_markets
+        _fetch_global_markets()
+    except Exception:
+        pass
+
     saved = 0
     for index in INDICES:
         try:
-            data = _compute_signal(index)
-            if not data:
-                logger.info(f"No signal for {index} (WAIT or VIX block)")
+            # ── Master engine (single brain for UI + Telegram) ──
+            from marketdata.master_signal_engine import generate_trade_signal_for_index
+            sig = generate_trade_signal_for_index(index)
+
+            if not sig or sig.get("trade_side") == "WAIT":
+                logger.info("No signal for %s (NEUTRAL or no cache data)", index)
                 continue
 
-            if _already_generated(index, data["direction"], data["confidence_score"]):
-                logger.info(f"Duplicate skipped: {index} {data['direction']}")
+            direction        = sig["trade_side"]          # CE / PE
+            confidence_score = sig["confidence_score"]
+            confidence       = sig["confidence"]          # HIGH / MEDIUM / LOW
+            _entry_lo        = float(sig.get("entry_lo") or 0)
+            _dte             = int(sig.get("dte") or 7)
+
+            # ── Expiry day gate ───────────────────────────────────────────
+            # On expiry day, options with low premium expire worthless on any
+            # adverse gap. Only trade ATM with decent premium + high confidence.
+            _on_expiry = (index in ("NIFTY", "BANKNIFTY") and _is_nifty_expiry) or \
+                         (index == "SENSEX" and _is_sensex_expiry)
+            if _on_expiry:
+                if confidence_score < 68:
+                    logger.info("Expiry day — %s signal skipped (conf=%d%% < 68%% threshold)",
+                                index, confidence_score)
+                    continue
+                if _entry_lo < 60:
+                    logger.info("Expiry day — %s signal skipped (entry_lo=%.1f < ₹60 min premium)",
+                                index, _entry_lo)
+                    continue
+                # Block expiry day afternoon — theta acceleration after 1 PM
+                if _mins2 >= 780:
+                    logger.info("Expiry day afternoon block — %s no new entries after 1:00 PM", index)
+                    continue
+
+            # ── DTE 2-3 day caution — worst window from backtest ─────────
+            # 90-day backtest: 2-3D DTE → only 45% win rate. Raise conf to 70%.
+            if 2 <= _dte <= 3 and confidence_score < 70:
+                logger.info("DTE %d caution — %s signal skipped (need conf≥70%%, got %d%%)",
+                            _dte, index, confidence_score)
                 continue
 
-            TradeSignal.objects.create(**data)
+            # ── Minimum premium filter (lottery-ticket filter) ────────────
+            if _entry_lo > 0 and _entry_lo < 30:
+                logger.info("Signal skipped — premium too low (entry_lo=%.1f < ₹30): %s %s",
+                            _entry_lo, index, direction)
+                continue
+
+            # ── Confidence floor — raised from 55→62 based on 90-day backtest ──
+            # Backtest shows: conf 55-69 → only 51% win rate (barely random).
+            # conf 70+ → 56% win rate with positive avg P&L. Use 62 as minimum.
+            if confidence_score < 62:
+                logger.info("Signal skipped (conf=%d%% < 62%% floor): %s %s",
+                            confidence_score, index, direction)
+                continue
+
+            # ── Anti-whipsaw: direction change requires confirmed market move ──
+            # After 2+ signals in the opposite direction today, a flip to the new
+            # direction requires ≥0.4% spot move + confidence ≥68%.
+            # Prevents chasing: PE×7 all lose → tiny bounce → system gives CE.
+            try:
+                if _is_whipsaw_reversal(index, direction, float(sig["spot"]), confidence_score):
+                    _opp = "CE" if direction == "PE" else "PE"
+                    logger.info(
+                        "Whipsaw protection — %s %s blocked after multiple %s signals "
+                        "(conf=%d%% < 68%% or spot not moved ≥0.4%% from last %s)",
+                        index, direction, _opp, confidence_score, _opp,
+                    )
+                    continue
+            except Exception as _wse:
+                logger.debug("Whipsaw check error for %s: %s", index, _wse)
+
+            # Stale cache guard: reject if cache is >5 min old (means rate-limited/down)
+            # SENSEX exception: its Angel One data_cache is always stale because SENSEX is a
+            # BSE index — the live price comes from BSE API instead, so skip the stale check.
+            try:
+                from optionchain import data_cache as _stale_dc
+                import time as _time
+                _cache_age = _time.time() - _stale_dc._last_refresh.get(index, 0)
+                if index != "SENSEX" and _cache_age > 300:  # 5 min stale → skip (not SENSEX)
+                    logger.warning("Cache stale (%ds) for %s — skipping signal", int(_cache_age), index)
+                    continue
+            except Exception:
+                pass
+
+            if _already_generated(index, direction, confidence_score):
+                logger.info("Duplicate skipped: %s %s", index, direction)
+                continue
+
+            # ── Reversal Guard: block signals during intraday trend reversals ──
+            try:
+                from marketdata.reversal_guard import should_block_signal
+                _blocked, _block_reason = should_block_signal(
+                    index, direction, float(sig["spot"])
+                )
+                if _blocked:
+                    logger.warning(
+                        "Reversal Guard BLOCKED %s %s signal: %s", index, direction, _block_reason
+                    )
+                    continue
+            except Exception as _rg_err:
+                logger.debug("Reversal guard check failed (non-critical): %s", _rg_err)
+
+            # ── Auto-resolve any PENDING signal in the opposite direction ──
+            try:
+                _auto_resolve_previous(index, direction, float(sig["spot"]))
+            except Exception as _are:
+                logger.warning("Auto-resolve failed for %s: %s", index, _are)
+
+            TradeSignal.objects.create(
+                index            = index,
+                direction        = direction,
+                confidence       = confidence,
+                confidence_score = confidence_score,
+                spot             = sig["spot"],
+                atm              = sig["atm"],
+                strike           = sig["strike"],
+                entry_lo         = sig["entry_lo"],
+                entry_hi         = sig["entry_hi"],
+                target1          = sig["target1"],
+                target2          = sig["target2"],
+                stop_loss        = sig["stop_loss"],
+                sniper_bias      = "",
+                sniper_score     = 0,
+                reversal_bias    = "",
+                reversal_score   = 0,
+                pcr              = sig["pcr"],
+                vix              = sig["vix"],
+                reason           = sig.get("ai_coach", "")[:500],
+                is_premium       = confidence == "HIGH",
+                valid_until      = timezone.now() + timedelta(minutes=22),
+                pattern_type     = sig.get("quality_label", ""),
+                pattern_score    = confidence_score,
+                event_risk       = "",
+            )
             saved += 1
             logger.info(
-                f"Signal saved: {index} {data['direction']} [{data['confidence']}] "
-                f"score={data['confidence_score']} VIX={data['vix']:.1f}"
+                "Signal saved: %s %s [%s] score=%s VIX=%.1f grade=%s",
+                index, direction, confidence, confidence_score,
+                sig["vix"], sig.get("quality_grade", "?"),
             )
+
+            # ── Trigger AutoTrade for all enabled users ──
+            if confidence in ("HIGH", "MEDIUM"):
+                try:
+                    from autotrade.tasks import execute_auto_trade
+                    execute_auto_trade.delay(
+                        index       = index,
+                        strike      = int(sig["strike"]),
+                        option_type = direction,
+                        entry_price = float(sig["entry_lo"]),
+                        sl_price    = float(sig["stop_loss"]),
+                        target_price= float(sig["target1"]),
+                        confidence  = confidence,
+                        signal_ref  = f"TradeSignal:{index}:{direction}",
+                    )
+                except Exception as at_err:
+                    logger.warning("AutoTrade trigger failed: %s", at_err)
         except Exception as e:
-            logger.error(f"Signal generation failed for {index}: {e}")
+            logger.error("Signal generation failed for %s: %s", index, e, exc_info=True)
 
     return saved

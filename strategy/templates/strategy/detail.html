@@ -1,0 +1,211 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}{{ strategy.name }} — TradeAssist{% endblock %}
+
+{% block extra_head %}
+<style>
+.det-grid{display:grid;grid-template-columns:1fr 320px;gap:16px}
+.cond-row{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;margin-bottom:6px;font-size:12px}
+.cond-ok{color:var(--green)} .cond-fail{color:var(--red)}
+.stat-mini{text-align:center;padding:10px;background:var(--bg-panel);border:1px solid var(--b);border-radius:8px}
+.stat-mini .val{font-size:20px;font-weight:800;color:var(--t1)}
+.stat-mini .lbl{font-size:10px;color:var(--t3);margin-top:2px}
+.status-btn{padding:7px 14px;border-radius:8px;border:1px solid;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.btn-paper{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.4);color:var(--blue)}
+.btn-live{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.4);color:var(--green)}
+.btn-pause{background:rgba(240,194,70,.1);border-color:rgba(240,194,70,.35);color:#fbbf24}
+.btn-archive{background:rgba(255,255,255,.05);border-color:var(--b);color:var(--t3)}
+.bt-row{padding:10px 12px;border-bottom:1px solid var(--b);font-size:12px;display:flex;justify-content:space-between;align-items:center}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-card" style="max-width:100%">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">
+    <div>
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:4px">
+        <a href="{% url 'strategy:list' %}" style="color:var(--t3);text-decoration:none;font-size:12px">← Strategies</a>
+        <span style="font-size:12px;color:var(--t3)">/</span>
+        <span style="font-size:12px;color:var(--t2)">{{ strategy.name }}</span>
+      </div>
+      <h1 style="font-size:20px;font-weight:800;color:var(--t1);margin:0">{{ strategy.name }}</h1>
+      <div style="font-size:12px;color:var(--t3);margin-top:3px">{{ strategy.instrument }} · {{ strategy.timeframe }} · {{ strategy.description|truncatechars:80 }}</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      {% if strategy.status != 'paper' %}
+      <form method="post" action="{% url 'strategy:update_status' strategy.pk %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="status" value="paper">
+        <button type="submit" class="status-btn btn-paper">Paper Trade</button>
+      </form>
+      {% endif %}
+      {% if strategy.status != 'live' %}
+      <form method="post" action="{% url 'strategy:update_status' strategy.pk %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="status" value="live">
+        <button type="submit" class="status-btn btn-live" onclick="return confirm('Go LIVE? Real orders will be placed if AutoTrade is connected.')">Go Live</button>
+      </form>
+      {% endif %}
+      {% if strategy.status == 'live' or strategy.status == 'paper' %}
+      <form method="post" action="{% url 'strategy:update_status' strategy.pk %}" style="display:inline">
+        {% csrf_token %}<input type="hidden" name="status" value="paused">
+        <button type="submit" class="status-btn btn-pause">Pause</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="det-grid">
+    <div>
+      <!-- Live Condition Evaluation -->
+      <div class="page-card" style="margin-bottom:14px;{% if live_eval.passed %}border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.04){% else %}border-color:rgba(239,68,68,.3);background:rgba(239,68,68,.03){% endif %}">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+          <div style="font-size:13px;font-weight:700;color:var(--t1)"><i class="bi bi-activity"></i> Live Condition Check</div>
+          {% if live_eval.passed %}
+          <span style="padding:4px 12px;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.4);border-radius:20px;font-size:11px;font-weight:700;color:var(--green)">ENTRY SIGNAL ACTIVE</span>
+          {% else %}
+          <span style="padding:4px 12px;background:rgba(255,255,255,.06);border:1px solid var(--b);border-radius:20px;font-size:11px;font-weight:700;color:var(--t3)">WAITING</span>
+          {% endif %}
+        </div>
+        {% for label in condition_labels %}
+        <div class="cond-row">
+          <i class="bi bi-circle-fill" style="font-size:7px;color:var(--t3)"></i>
+          <span style="color:var(--t2)">{{ label }}</span>
+        </div>
+        {% endfor %}
+        {% if live_eval %}
+        <div style="font-size:11px;color:var(--t3);margin-top:8px;padding:8px;background:rgba(0,0,0,.2);border-radius:6px;font-family:monospace">{{ live_eval.reason }}</div>
+        {% endif %}
+      </div>
+
+      <!-- Backtest -->
+      <div class="page-card" style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+          <div style="font-size:13px;font-weight:700;color:var(--t1)"><i class="bi bi-clock-history" style="color:var(--blue)"></i> Backtest</div>
+        </div>
+        <form method="post" action="{% url 'strategy:run_backtest' strategy.pk %}" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          {% csrf_token %}
+          <input type="date" name="from_date" class="form-control" style="flex:1;min-width:120px;padding:7px 10px;background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;color:var(--t1);font-size:12px" value="{{ today_minus_90 }}">
+          <input type="date" name="to_date" style="flex:1;min-width:120px;padding:7px 10px;background:var(--bg-panel);border:1px solid var(--b);border-radius:8px;color:var(--t1);font-size:12px">
+          <button type="submit" style="padding:7px 16px;background:var(--blue);color:#fff;border:none;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer">Run Backtest</button>
+        </form>
+
+        {% for bt in backtest_results %}
+        <div style="background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;overflow:hidden;margin-bottom:10px">
+          <div style="padding:10px 14px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center">
+            <span style="font-size:12px;font-weight:700;color:var(--t1)">{{ bt.from_date|date:"d M" }} – {{ bt.to_date|date:"d M Y" }}</span>
+            {% if bt.status == 'DONE' %}
+            <span style="font-size:11px;padding:2px 8px;background:rgba(34,197,94,.12);border-radius:4px;color:var(--green)">Done</span>
+            {% elif bt.status == 'ERROR' %}
+            <span style="font-size:11px;padding:2px 8px;background:rgba(239,68,68,.12);border-radius:4px;color:var(--red)">Error</span>
+            {% else %}
+            <span style="font-size:11px;padding:2px 8px;background:rgba(59,130,246,.12);border-radius:4px;color:var(--blue)">Running</span>
+            {% endif %}
+          </div>
+          {% if bt.status == 'DONE' %}
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0">
+            <div class="bt-row" style="border-right:1px solid var(--b)">
+              <span style="color:var(--t3)">Trades</span><strong>{{ bt.total_trades }}</strong>
+            </div>
+            <div class="bt-row" style="border-right:1px solid var(--b)">
+              <span style="color:var(--t3)">Win%</span>
+              <strong style="color:{% if bt.win_rate >= 55 %}var(--green){% elif bt.win_rate >= 45 %}var(--gold){% else %}var(--red){% endif %}">{{ bt.win_rate }}%</strong>
+            </div>
+            <div class="bt-row" style="border-right:1px solid var(--b)">
+              <span style="color:var(--t3)">PnL</span>
+              <strong style="color:{% if bt.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ bt.total_pnl|floatformat:0 }}</strong>
+            </div>
+            <div class="bt-row">
+              <span style="color:var(--t3)">Sharpe</span><strong>{{ bt.sharpe_ratio }}</strong>
+            </div>
+          </div>
+          {% elif bt.status == 'ERROR' %}
+          <div style="padding:10px 14px;font-size:11px;color:var(--red)">{{ bt.error_msg }}</div>
+          {% endif %}
+        </div>
+        {% empty %}
+        <div style="font-size:12px;color:var(--t3);padding:10px">No backtests run yet. Select a date range above.</div>
+        {% endfor %}
+
+        {% if bt_equity and bt_equity != "[]" %}
+        <div style="margin-top:12px">
+          <div style="font-size:11px;color:var(--t3);margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px;font-weight:700">Equity Curve (latest run)</div>
+          <div id="btEquityChart"></div>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Right sidebar -->
+    <div>
+      <div class="page-card" style="margin-bottom:14px">
+        <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:12px">Strategy Settings</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div class="stat-mini">
+            <div class="val">{{ strategy.sl_value }}</div>
+            <div class="lbl">SL Points</div>
+          </div>
+          <div class="stat-mini">
+            <div class="val">1:{{ strategy.target_rr }}</div>
+            <div class="lbl">R:R Ratio</div>
+          </div>
+          <div class="stat-mini">
+            <div class="val">{{ strategy.lots }}</div>
+            <div class="lbl">Lots</div>
+          </div>
+          <div class="stat-mini">
+            <div class="val">₹{{ strategy.max_daily_loss|floatformat:0 }}</div>
+            <div class="lbl">Max Daily Loss</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="page-card" style="margin-bottom:14px">
+        <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:10px">Status</div>
+        <div style="padding:10px;background:{% if strategy.status == 'live' %}rgba(34,197,94,.08){% elif strategy.status == 'paper' %}rgba(59,130,246,.08){% else %}rgba(255,255,255,.04){% endif %};border-radius:8px;text-align:center">
+          <div style="font-size:18px;font-weight:800;color:{% if strategy.status == 'live' %}var(--green){% elif strategy.status == 'paper' %}var(--blue){% else %}var(--t3){% endif %}">
+            {{ strategy.status|upper }}
+          </div>
+          <div style="font-size:11px;color:var(--t3);margin-top:3px">
+            {% if strategy.status == 'live' %}Real orders active{% elif strategy.status == 'paper' %}Simulated trades only{% else %}Not trading{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="page-card">
+        <div style="font-size:13px;font-weight:700;color:var(--t1);margin-bottom:10px">Conditions ({{ strategy.entry_conditions|length }})</div>
+        {% for label in condition_labels %}
+        <div style="padding:6px 10px;background:rgba(59,130,246,.06);border-radius:6px;font-size:11px;color:var(--blue);margin-bottom:4px">
+          <i class="bi bi-check2"></i> {{ label }}
+        </div>
+        {% empty %}
+        <div style="font-size:12px;color:var(--t3)">No conditions configured</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if bt_equity and bt_equity != "[]" %}
+<script>
+var btData = {{ bt_equity|safe }};
+if(btData && btData.length > 1){
+  var labels = btData.map(function(d,i){ return 'Trade '+(i+1); });
+  var pnls   = btData.map(function(d){ return typeof d === 'object' ? (d.cumulative || d.value || 0) : d; });
+  new ApexCharts(document.getElementById('btEquityChart'), {
+    series:[{ name:'Cumulative P&L', data: pnls }],
+    chart:{ type:'area', height:160, background:'transparent', toolbar:{show:false}, sparkline:{enabled:false} },
+    stroke:{ curve:'smooth', width:2 },
+    fill:{ type:'gradient', gradient:{ shadeIntensity:1, opacityFrom:.3, opacityTo:.01 } },
+    colors:[pnls[pnls.length-1] >= 0 ? '#22c55e' : '#ef4444'],
+    xaxis:{ categories: labels, labels:{show:false}, axisBorder:{show:false}, axisTicks:{show:false} },
+    yaxis:{ labels:{ style:{colors:'#64748b',fontSize:'10px'}, formatter: function(v){ return '₹'+Math.round(v).toLocaleString('en-IN'); } } },
+    grid:{ borderColor:'rgba(255,255,255,.06)', strokeDashArray:3 },
+    tooltip:{ theme:'dark', y:{ formatter: function(v){ return '₹'+Math.round(v).toLocaleString('en-IN'); } } },
+    theme:{ mode:'dark' },
+  }).render();
+}
+</script>
+{% endif %}
+{% endblock %}

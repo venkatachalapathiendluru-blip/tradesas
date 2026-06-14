@@ -29,7 +29,6 @@
 .idx-tab:hover{border-color:var(--blue);color:var(--blue);}
 .idx-tab.act{border-color:var(--blue);background:rgba(33,150,243,.12);color:var(--blue);}
 .idx-tab.NIFTY.act{border-color:var(--blue);background:rgba(33,150,243,.12);color:var(--blue);}
-.idx-tab.BANKNIFTY.act{border-color:var(--green);background:rgba(0,135,90,.12);color:var(--green);}
 .idx-tab.SENSEX.act{border-color:#ab47bc;background:rgba(171,71,188,.1);color:#ab47bc;}
 
 /* ── Sentiment widget ── */
@@ -88,7 +87,6 @@
 <!-- Index tabs -->
 <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
   <a href="?index=NIFTY&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}" class="idx-tab NIFTY {% if index == 'NIFTY' %}act{% endif %}">NIFTY 50</a>
-  <a href="?index=BANKNIFTY&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}" class="idx-tab BANKNIFTY {% if index == 'BANKNIFTY' %}act{% endif %}">BANK NIFTY</a>
   <a href="?index=SENSEX&capital={{ user_capital }}&expiry={{ selected_expiry|date:'Y-m-d' }}" class="idx-tab SENSEX {% if index == 'SENSEX' %}act{% endif %}">SENSEX</a>
 </div>
 

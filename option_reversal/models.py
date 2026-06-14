@@ -5,7 +5,6 @@ class OptionReversal(models.Model):
     INDEX_CHOICES = [
         ("NIFTY", "Nifty 50"),
         ("SENSEX", "Sensex 30"),
-        ("BANKNIFTY", "Bank Nifty"),
     ]
 
     index = models.CharField(max_length=10, choices=INDEX_CHOICES)

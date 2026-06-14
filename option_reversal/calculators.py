@@ -19,7 +19,7 @@ def calculate_strikes(spot_price, signal_type, index="NIFTY"):
     Args:
         spot_price: Current spot price
         signal_type: "BUY_CE" or "BUY_PE"
-        index: "NIFTY", "BANKNIFTY", or "SENSEX"
+        index: "NIFTY" or "SENSEX"
 
     Returns:
         dict with atm, itm, otm, deep_otm strikes
@@ -27,9 +27,7 @@ def calculate_strikes(spot_price, signal_type, index="NIFTY"):
     spot = float(spot_price)
 
     # Determine strike interval based on index
-    if index == "BANKNIFTY":
-        interval = 100  # Bank Nifty strikes are in 100s
-    elif index == "NIFTY":
+    if index == "NIFTY":
         interval = 50   # Nifty strikes are in 50s
     else:  # SENSEX
         interval = 100
@@ -159,7 +157,7 @@ def recommend_expiry(signal_strength="MODERATE"):
     """
     today = date.today()
 
-    # Find next Thursday (weekly expiry for Nifty/BankNifty)
+    # Find next Thursday (weekly expiry for Nifty)
     days_ahead = 3 - today.weekday()  # Thursday is 3
     if days_ahead <= 0:
         days_ahead += 7
@@ -384,7 +382,7 @@ def calculate_position_size(capital, risk_percent, entry_price, stop_loss, lot_s
         risk_percent: % of capital to risk (e.g., 2 for 2%)
         entry_price: Entry premium per share
         stop_loss: Stop loss premium
-        lot_size: Lot size (Nifty=50, BankNifty=15, etc.)
+        lot_size: Lot size (Nifty=75, Sensex=20)
 
     Returns:
         dict with recommended lots and total risk

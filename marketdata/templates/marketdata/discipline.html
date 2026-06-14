@@ -1,0 +1,647 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Trading Discipline | TradeAssist Pro{% endblock %}
+
+{% block content %}
+<style>
+  :root { --red:#EF4444; --green:#22C55E; --blue:#3B82F6; --amber:#F59E0B; }
+
+  .rule-card {
+    background: var(--s1);
+    border: 1px solid var(--b);
+    border-radius: 14px;
+    padding: 18px 20px;
+    display: flex;
+    gap: 14px;
+    align-items: flex-start;
+    transition: border-color .2s;
+  }
+  .rule-card:hover { border-color: rgba(59,130,246,.35); }
+  .rule-num {
+    width: 36px; height: 36px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 900; flex-shrink: 0;
+    font-family: var(--mono);
+  }
+  .rule-body { flex: 1; }
+  .rule-title { font-size: 13px; font-weight: 800; color: var(--t1); margin-bottom: 4px; }
+  .rule-desc  { font-size: 11px; color: var(--t3); line-height: 1.65; }
+  .rule-tag   {
+    display: inline-block; padding: 1px 7px; border-radius: 10px;
+    font-size: 9px; font-weight: 700; margin-left: 6px;
+    vertical-align: middle; letter-spacing: .3px;
+  }
+
+  .check-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 14px; border-radius: 10px;
+    background: rgba(255,255,255,.03);
+    border: 1px solid rgba(255,255,255,.06);
+    cursor: pointer; transition: all .2s;
+    user-select: none;
+  }
+  .check-item:hover { background: rgba(255,255,255,.06); }
+  .check-item.done  { background: rgba(34,197,94,.07); border-color: rgba(34,197,94,.2); }
+  .check-item input[type=checkbox] { accent-color: var(--green); width: 16px; height: 16px; cursor: pointer; }
+  .check-item label { font-size: 12px; color: var(--t2); cursor: pointer; flex: 1; }
+  .check-item.done label { color: var(--green); text-decoration: line-through; opacity: .7; }
+
+  .counter-btn {
+    width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--b);
+    background: rgba(255,255,255,.04); color: var(--t1); font-size: 20px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: all .15s;
+  }
+  .counter-btn:hover { background: rgba(255,255,255,.08); }
+
+  .circuit-on  { background: rgba(239,68,68,.1);  border-color: rgba(239,68,68,.4)  !important; }
+  .circuit-warn{ background: rgba(245,158,11,.1); border-color: rgba(245,158,11,.4) !important; }
+
+  .oath-text { font-size: 13px; line-height: 2; color: var(--t2); font-style: italic; }
+  .oath-text strong { color: var(--t1); font-style: normal; }
+
+  .sos-btn {
+    width: 100%; padding: 16px; border-radius: 12px;
+    background: rgba(239,68,68,.15); border: 2px solid rgba(239,68,68,.5);
+    color: var(--red); font-size: 15px; font-weight: 900; cursor: pointer;
+    letter-spacing: 1px; transition: all .2s;
+  }
+  .sos-btn:hover { background: rgba(239,68,68,.25); }
+
+  @keyframes flash { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .flashing { animation: flash 1s infinite; }
+  @keyframes pulse-red { 0%,100%{box-shadow:0 0 0 0 rgba(239,68,68,.4)} 50%{box-shadow:0 0 0 8px rgba(239,68,68,0)} }
+</style>
+
+<div style="max-width:1100px;margin:0 auto;padding:24px 16px;">
+
+  <!-- ── Header ──────────────────────────────────────────────────── -->
+  <div style="text-align:center;margin-bottom:32px;">
+    <div style="font-size:36px;margin-bottom:8px;">⚔️</div>
+    <div style="font-size:26px;font-weight:900;color:var(--t1);letter-spacing:-1px;">Trading Discipline Bible</div>
+    <div style="font-size:13px;color:var(--t3);margin-top:6px;">NIFTY &amp; SENSEX Option Buyer · Read before every session. Follow without exception.</div>
+    <div id="date-bar" style="margin-top:10px;font-size:11px;font-family:var(--mono);color:var(--blue);"></div>
+  </div>
+
+  <!-- ── Circuit Breaker Panel ──────────────────────────────────── -->
+  <div id="circuit-panel" style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:20px;margin-bottom:20px;">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+      <div style="font-size:16px;">🔴</div>
+      <div style="font-size:14px;font-weight:800;color:var(--t1);">Today's Circuit Breaker</div>
+      <span style="margin-left:auto;font-size:10px;color:var(--t3);">resets at midnight · stored in browser</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px;">
+
+      <!-- Trade counter -->
+      <div id="trade-counter-card" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:16px;text-align:center;">
+        <div style="font-size:9px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;">Trades Today</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:10px;">
+          <button class="counter-btn" onclick="changeTrades(-1)">−</button>
+          <div id="trade-count" style="font-size:36px;font-weight:900;font-family:var(--mono);color:var(--t1);min-width:48px;">0</div>
+          <button class="counter-btn" onclick="changeTrades(1)">+</button>
+        </div>
+        <div style="font-size:10px;color:var(--t3);margin-top:6px;">Max allowed: <strong style="color:var(--amber);">3</strong></div>
+      </div>
+
+      <!-- Daily P&L -->
+      <div id="pnl-card" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:16px;text-align:center;">
+        <div style="font-size:9px;color:var(--t3);font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;">Today's P&amp;L</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:6px;margin-bottom:6px;">
+          <button class="counter-btn" style="font-size:13px;font-weight:700;" onclick="changePnl(-500)">-500</button>
+          <div id="pnl-display" style="font-size:26px;font-weight:900;font-family:var(--mono);color:var(--green);min-width:90px;">₹0</div>
+          <button class="counter-btn" style="font-size:13px;font-weight:700;" onclick="changePnl(500)">+500</button>
+        </div>
+        <div style="font-size:10px;color:var(--t3);">Stop loss: <strong style="color:var(--red);">−₹3,000</strong></div>
+      </div>
+
+      <!-- Status -->
+      <div id="status-card" style="background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:12px;padding:16px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;">
+        <div id="status-icon" style="font-size:32px;margin-bottom:6px;">✅</div>
+        <div id="status-text" style="font-size:13px;font-weight:800;color:var(--green);">CLEAR TO TRADE</div>
+        <div id="status-sub" style="font-size:10px;color:var(--t3);margin-top:4px;">All conditions normal</div>
+      </div>
+
+    </div>
+    <button class="sos-btn" onclick="emergencyStop()">🛑 EMERGENCY STOP — I AM LOSING CONTROL</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start;">
+
+    <!-- ── Left Column ─────────────────────────────────────────── -->
+    <div style="display:flex;flex-direction:column;gap:20px;">
+
+      <!-- Pre-Market Ritual -->
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:20px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+          <span style="font-size:18px;">☀️</span>
+          <div style="font-size:14px;font-weight:800;color:var(--t1);">Pre-Market Ritual</div>
+          <span style="margin-left:auto;font-size:10px;color:var(--t3);">Complete ALL before placing first trade</span>
+          <span id="ritual-badge" style="padding:3px 10px;border-radius:10px;font-size:10px;font-weight:700;background:rgba(239,68,68,.15);color:var(--red);">0 / 7</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:7px;" id="ritual-list">
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>I have slept well (≥ 6 hrs). Fatigue = bad decisions.</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>I checked global markets (Dow futures, SGX NIFTY) — I know the bias.</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>I checked VIX. If VIX &gt; 20, I will trade HALF size only.</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>I know today's support and resistance levels.</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>My daily stop-loss is set: −₹3,000. After that, screen closes.</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>I will NOT trade in first 15 minutes (9:15–9:30 AM). I only observe.</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>I accept that I may have ZERO trades today if conditions are not right.</label></div>
+        </div>
+      </div>
+
+      <!-- The 10 Iron Rules -->
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:20px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+          <span style="font-size:18px;">⚔️</span>
+          <div style="font-size:14px;font-weight:800;color:var(--t1);">The 10 Iron Rules</div>
+          <span style="font-size:11px;color:var(--t3);margin-left:4px;">— break one, lose everything</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(239,68,68,.12);color:var(--red);">01</div>
+            <div class="rule-body">
+              <div class="rule-title">Maximum 3 trades per day. Not 4. Not "just one more." <span class="rule-tag" style="background:rgba(239,68,68,.15);color:var(--red);">HARD STOP</span></div>
+              <div class="rule-desc">After trade 3, close the terminal. Walk away. Overtrading is how small losses become big losses. The market will be there tomorrow. Your capital must be too.</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(239,68,68,.12);color:var(--red);">02</div>
+            <div class="rule-body">
+              <div class="rule-title">After 2 losses in a row → STOP for the day. No exceptions. <span class="rule-tag" style="background:rgba(239,68,68,.15);color:var(--red);">MANDATORY</span></div>
+              <div class="rule-desc">Two losses means the market is not cooperating with your read today. Your emotional state after 2 losses is not capable of taking a good trade. Log off. The market owes you nothing.</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(239,68,68,.12);color:var(--red);">03</div>
+            <div class="rule-body">
+              <div class="rule-title">No trade before 9:30 AM. <span class="rule-tag" style="background:rgba(245,158,11,.15);color:var(--amber);">WAIT</span></div>
+              <div class="rule-desc">9:15–9:30 is noise. Operators push fake breakouts to trap retail. Real direction forms after 9:30. The premium you save by waiting beats the premium you lose by entering blind.</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(34,197,94,.12);color:var(--green);">04</div>
+            <div class="rule-body">
+              <div class="rule-title">Set T1 and T2 BEFORE you enter. Then DO NOT touch the order. <span class="rule-tag" style="background:rgba(34,197,94,.15);color:var(--green);">HOLD RULE</span></div>
+              <div class="rule-desc">You bought ₹390 premium. T1 = ₹527 (+35%). T2 = ₹644 (+65%). Place a GTC sell at T1 the moment your buy is filled. Then close the P&L screen. Do not look at it every 30 seconds. <strong style="color:var(--t1);">The fear of losing open profit is what kills your gains.</strong></div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(34,197,94,.12);color:var(--green);">05</div>
+            <div class="rule-body">
+              <div class="rule-title">When T1 is hit → sell HALF. Move SL to cost on the rest. <span class="rule-tag" style="background:rgba(34,197,94,.15);color:var(--green);">TRAIL</span></div>
+              <div class="rule-desc">At T1 you book 50% quantity. Move SL on remaining to your entry price. Now the worst case is breakeven. The rest runs free to T2. You never again say "I had profit and lost it all."</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(239,68,68,.12);color:var(--red);">06</div>
+            <div class="rule-body">
+              <div class="rule-title">Never average a losing option. Ever. <span class="rule-tag" style="background:rgba(239,68,68,.15);color:var(--red);">NEVER</span></div>
+              <div class="rule-desc">Options decay every minute. Averaging down in options means buying more of something that is losing time value AND directional value. If the trade is wrong, exit. Don't marry it.</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(59,130,246,.12);color:var(--blue);">07</div>
+            <div class="rule-body">
+              <div class="rule-title">SL is sacred. Once set, it does not move wider. <span class="rule-tag" style="background:rgba(59,130,246,.15);color:var(--blue);">DISCIPLINE</span></div>
+              <div class="rule-desc">SL for option buying = 25% of premium. If you bought ₹390, SL = ₹293. When it hits — it exits. No "let me give it 5 more minutes." Every big blow-up starts with "just 5 more minutes."</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(245,158,11,.12);color:var(--amber);">08</div>
+            <div class="rule-body">
+              <div class="rule-title">No trades between 11:30 AM – 1:00 PM (lunch trap zone). <span class="rule-tag" style="background:rgba(245,158,11,.15);color:var(--amber);">CAUTION</span></div>
+              <div class="rule-desc">Market is most manipulated and whipsaw during this window. Premium erodes fastest. OI writers are most active. Best trades happen 9:30–11:30 and 1:15–2:30. Sit out the middle.</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(239,68,68,.12);color:var(--red);">09</div>
+            <div class="rule-body">
+              <div class="rule-title">All positions CLOSED by 2:30 PM. No overnight options. <span class="rule-tag" style="background:rgba(239,68,68,.15);color:var(--red);">EXIT TIME</span></div>
+              <div class="rule-desc">Theta (time decay) accelerates after 2 PM. Gap risk overnight on options = uncontrolled loss. Close everything by 2:30. If you want to hold overnight, use futures — not options.</div>
+            </div>
+          </div>
+
+          <div class="rule-card">
+            <div class="rule-num" style="background:rgba(34,197,94,.12);color:var(--green);">10</div>
+            <div class="rule-body">
+              <div class="rule-title">Green day? Protect it. Stop at 1.5× daily target. <span class="rule-tag" style="background:rgba(34,197,94,.15);color:var(--green);">PROTECT</span></div>
+              <div class="rule-desc">If you've made ₹3,000+ today — stop trading or go to half size. Giving back a winning day by overtrading is the most demoralising thing a trader does. Lock the profit. Come back tomorrow.</div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- The Holding Bible -->
+      <div style="background:var(--s1);border:1px solid rgba(59,130,246,.3);border-radius:16px;padding:20px;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:0;left:0;right:0;height:3px;background:var(--blue);"></div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:16px;">
+          <span style="font-size:18px;">🧊</span>
+          <div style="font-size:14px;font-weight:800;color:var(--t1);">The Holding Bible</div>
+          <span style="font-size:11px;color:var(--blue);margin-left:4px;">— specifically for your ₹390 trade pain</span>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+
+          <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:800;color:var(--red);margin-bottom:8px;">❌ WHAT YOU WERE DOING (WRONG)</div>
+            <ul style="margin:0;padding-left:16px;font-size:11px;color:var(--t3);line-height:2;">
+              <li>Watching P&L every 30 seconds</li>
+              <li>Exiting when profit felt "enough"</li>
+              <li>Fear of losing open profit</li>
+              <li>No pre-set targets before entry</li>
+              <li>Emotion decides exit, not price</li>
+            </ul>
+          </div>
+
+          <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:10px;padding:14px;">
+            <div style="font-size:11px;font-weight:800;color:var(--green);margin-bottom:8px;">✅ THE CORRECT WAY (DO THIS)</div>
+            <ul style="margin:0;padding-left:16px;font-size:11px;color:var(--t3);line-height:2;">
+              <li>Set T1 order the second buy fills</li>
+              <li>Close P&L screen — watch only chart</li>
+              <li>T1 hit? Trail SL to cost, walk away</li>
+              <li>Price decides exit — not emotion</li>
+              <li>Regret = "I should have held" → it's GREED. The plan was followed.</li>
+            </ul>
+          </div>
+
+        </div>
+
+        <!-- Trade example: ₹390 -->
+        <div style="margin-top:14px;background:rgba(255,255,255,.03);border-radius:10px;padding:14px;">
+          <div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:10px;">📊 Your ₹390 Trade — What Should Have Happened</div>
+          <div style="display:flex;gap:0;align-items:center;flex-wrap:wrap;">
+            <div style="text-align:center;padding:10px 16px;background:rgba(59,130,246,.1);border-radius:8px;">
+              <div style="font-size:9px;color:var(--t3);">ENTRY</div>
+              <div style="font-size:16px;font-weight:900;color:var(--blue);font-family:var(--mono);">₹390</div>
+              <div style="font-size:9px;color:var(--t3);">Buy fill</div>
+            </div>
+            <div style="font-size:16px;color:var(--t3);padding:0 6px;">→</div>
+            <div style="text-align:center;padding:10px 16px;background:rgba(239,68,68,.08);border-radius:8px;">
+              <div style="font-size:9px;color:var(--t3);">SL</div>
+              <div style="font-size:16px;font-weight:900;color:var(--red);font-family:var(--mono);">₹293</div>
+              <div style="font-size:9px;color:var(--t3);">−25% · set immediately</div>
+            </div>
+            <div style="font-size:16px;color:var(--t3);padding:0 6px;">→</div>
+            <div style="text-align:center;padding:10px 16px;background:rgba(245,158,11,.08);border-radius:8px;">
+              <div style="font-size:9px;color:var(--t3);">T1</div>
+              <div style="font-size:16px;font-weight:900;color:var(--amber);font-family:var(--mono);">₹527</div>
+              <div style="font-size:9px;color:var(--t3);">+35% · sell HALF · GTC order</div>
+            </div>
+            <div style="font-size:16px;color:var(--t3);padding:0 6px;">→</div>
+            <div style="text-align:center;padding:10px 16px;background:rgba(34,197,94,.1);border-radius:8px;">
+              <div style="font-size:9px;color:var(--t3);">T2</div>
+              <div style="font-size:16px;font-weight:900;color:var(--green);font-family:var(--mono);">₹644</div>
+              <div style="font-size:9px;color:var(--t3);">+65% · sell rest</div>
+            </div>
+            <div style="font-size:16px;color:var(--t3);padding:0 6px;">→</div>
+            <div style="text-align:center;padding:10px 16px;background:rgba(59,130,246,.08);border-radius:8px;">
+              <div style="font-size:9px;color:var(--t3);">After T1</div>
+              <div style="font-size:15px;font-weight:900;color:var(--blue);font-family:var(--mono);">SL→₹390</div>
+              <div style="font-size:9px;color:var(--t3);">trail to cost · free ride</div>
+            </div>
+          </div>
+          <div style="margin-top:10px;font-size:11px;color:var(--t3);padding:8px 12px;background:rgba(34,197,94,.05);border-radius:8px;border-left:3px solid var(--green);">
+            <strong style="color:var(--green);">Result:</strong> Even if T2 never hits, you booked profit at T1 AND got a free shot at T2. You <em>can never</em> lose on this trade after T1. That is the only goal.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── Right Column ──────────────────────────────────────────── -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+
+      <!-- Trader's Oath -->
+      <div style="background:var(--s1);border:1px solid rgba(245,158,11,.25);border-radius:16px;padding:20px;position:relative;overflow:hidden;">
+        <div style="position:absolute;top:0;left:0;right:0;height:3px;background:var(--amber);opacity:.7;"></div>
+        <div style="font-size:13px;font-weight:800;color:var(--amber);margin-bottom:12px;">📜 My Trader's Oath</div>
+        <div class="oath-text">
+          I am a <strong>disciplined option buyer</strong>.<br>
+          I trade only <strong>3 times a day</strong>.<br>
+          I set <strong>SL before I enter</strong>.<br>
+          I hold to <strong>T1 without fear</strong>.<br>
+          I <strong>do not revenge trade</strong>.<br>
+          A loss is <strong>tuition, not punishment</strong>.<br>
+          I protect my capital <strong>above all else</strong>.<br>
+          Today's loss is <strong>tomorrow's lesson</strong>.<br>
+          The market will be here <strong>tomorrow</strong>.<br>
+          My discipline is my <strong>edge</strong>.
+        </div>
+        <div style="margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.06);">
+          <div class="check-item" id="oath-check" onclick="toggleOath(this)">
+            <input type="checkbox" id="oath-cb">
+            <label for="oath-cb" style="font-weight:700;font-size:11px;color:var(--amber);">I have read and accept this oath for today</label>
+          </div>
+        </div>
+      </div>
+
+      <!-- Emotional State Check -->
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:20px;">
+        <div style="font-size:13px;font-weight:800;color:var(--t1);margin-bottom:12px;">🧠 Emotional State Right Now</div>
+        <div style="display:flex;flex-direction:column;gap:6px;" id="emotion-list">
+          <div class="check-item" onclick="selectEmotion(this,'calm')" data-emotion="calm">
+            <input type="radio" name="emotion" style="accent-color:var(--green);">
+            <label>😌 Calm &amp; Focused — ready to trade</label>
+          </div>
+          <div class="check-item" onclick="selectEmotion(this,'cautious')" data-emotion="cautious">
+            <input type="radio" name="emotion" style="accent-color:var(--amber);">
+            <label>🤔 Cautious — will trade smaller size</label>
+          </div>
+          <div class="check-item" onclick="selectEmotion(this,'revenge')" data-emotion="revenge">
+            <input type="radio" name="emotion" style="accent-color:var(--red);">
+            <label>😤 Want to recover loss — DO NOT TRADE</label>
+          </div>
+          <div class="check-item" onclick="selectEmotion(this,'greedy')" data-emotion="greedy">
+            <input type="radio" name="emotion" style="accent-color:var(--red);">
+            <label>🤑 Feeling lucky / overconfident — REDUCE SIZE</label>
+          </div>
+          <div class="check-item" onclick="selectEmotion(this,'sad')" data-emotion="sad">
+            <input type="radio" name="emotion" style="accent-color:var(--red);">
+            <label>😔 Sad / angry about a past trade — STOP TODAY</label>
+          </div>
+        </div>
+        <div id="emotion-warning" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);font-size:11px;color:var(--red);font-weight:700;"></div>
+      </div>
+
+      <!-- Quick P&L Calculator -->
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:20px;">
+        <div style="font-size:13px;font-weight:800;color:var(--t1);margin-bottom:12px;">🧮 Quick Target Calculator</div>
+        <div style="margin-bottom:10px;">
+          <label style="font-size:10px;color:var(--t3);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">Premium Paid (₹)</label>
+          <input id="calc-prem" type="number" placeholder="390" oninput="calcTargets()"
+            style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--b);background:rgba(255,255,255,.05);color:var(--t1);font-size:14px;font-family:var(--mono);font-weight:700;box-sizing:border-box;">
+        </div>
+        <div style="margin-bottom:10px;">
+          <label style="font-size:10px;color:var(--t3);display:block;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">Quantity (shares)</label>
+          <input id="calc-qty" type="number" placeholder="65" oninput="calcTargets()"
+            style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid var(--b);background:rgba(255,255,255,.05);color:var(--t1);font-size:14px;font-family:var(--mono);font-weight:700;box-sizing:border-box;">
+        </div>
+        <div id="calc-result" style="display:none;margin-top:10px;">
+          <div style="display:grid;gap:6px;">
+            <div style="display:flex;justify-content:space-between;padding:7px 10px;border-radius:7px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);">
+              <span style="font-size:11px;color:var(--t3);">🔴 Stop Loss (−25%)</span>
+              <span id="calc-sl" style="font-family:var(--mono);font-weight:900;color:var(--red);font-size:12px;"></span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:7px 10px;border-radius:7px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);">
+              <span style="font-size:11px;color:var(--t3);">🟡 Target 1 (+35%) · sell half</span>
+              <span id="calc-t1" style="font-family:var(--mono);font-weight:900;color:var(--amber);font-size:12px;"></span>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:7px 10px;border-radius:7px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.15);">
+              <span style="font-size:11px;color:var(--t3);">🟢 Target 2 (+65%) · sell rest</span>
+              <span id="calc-t2" style="font-family:var(--mono);font-weight:900;color:var(--green);font-size:12px;"></span>
+            </div>
+            <div style="border-top:1px solid rgba(255,255,255,.06);margin-top:2px;padding-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+              <div style="font-size:10px;color:var(--t3);">Max Loss: <span id="calc-loss-rs" style="color:var(--red);font-weight:800;font-family:var(--mono);"></span></div>
+              <div style="font-size:10px;color:var(--t3);">T1 Profit: <span id="calc-t1-rs" style="color:var(--amber);font-weight:800;font-family:var(--mono);"></span></div>
+              <div style="font-size:10px;color:var(--t3);">T2 Profit: <span id="calc-t2-rs" style="color:var(--green);font-weight:800;font-family:var(--mono);"></span></div>
+              <div style="font-size:10px;color:var(--t3);">R:R Ratio: <span id="calc-rr" style="color:var(--blue);font-weight:800;font-family:var(--mono);"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Post-trade review -->
+      <div style="background:var(--s1);border:1px solid var(--b);border-radius:16px;padding:20px;">
+        <div style="font-size:13px;font-weight:800;color:var(--t1);margin-bottom:12px;">📝 After Each Trade</div>
+        <div style="display:flex;flex-direction:column;gap:7px;" id="post-list">
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>Did I follow the entry rule? (waited past 9:30?)</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>Did I set SL immediately after entry?</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>Did I set T1 GTC order immediately after entry?</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>Did I close the P&amp;L screen after entry?</label></div>
+          <div class="check-item" onclick="toggleCheck(this)"><input type="checkbox"><label>If I exited early — was it plan-based or fear-based?</label></div>
+        </div>
+      </div>
+
+      <!-- Reset button -->
+      <button onclick="resetDay()" style="padding:12px;border-radius:10px;border:1px solid rgba(239,68,68,.3);background:rgba(239,68,68,.06);color:var(--red);font-size:12px;font-weight:700;cursor:pointer;">
+        🔄 Reset All for New Day
+      </button>
+
+    </div>
+  </div>
+
+  <!-- ── Emergency Stop Modal ──────────────────────────────────── -->
+  <div id="sos-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;align-items:center;justify-content:center;">
+    <div style="background:#0a0e1a;border:2px solid var(--red);border-radius:20px;padding:36px;max-width:460px;width:calc(100% - 40px);text-align:center;">
+      <div style="font-size:56px;margin-bottom:12px;">🛑</div>
+      <div style="font-size:22px;font-weight:900;color:var(--red);margin-bottom:8px;letter-spacing:-1px;">STOP TRADING NOW</div>
+      <div style="font-size:13px;color:var(--t2);line-height:1.8;margin-bottom:24px;">
+        You pressed the Emergency Stop because you are losing control.<br>
+        <strong style="color:var(--t1);">This is the most important moment in your trading day.</strong><br><br>
+        Close the trading terminal.<br>
+        Walk away from the screen for 30 minutes.<br>
+        Drink water. Breathe slowly.<br><br>
+        <span style="color:var(--amber);">Every trader who blew their account ignored this moment.</span><br>
+        <span style="color:var(--green);">Every successful trader respected it.</span>
+      </div>
+      <div style="font-size:12px;color:var(--t3);margin-bottom:20px;padding:12px;background:rgba(255,255,255,.04);border-radius:8px;">
+        "The goal is not to be right. The goal is to survive to trade another day."
+      </div>
+      <div style="display:flex;gap:10px;justify-content:center;">
+        <button onclick="document.getElementById('sos-modal').style.display='none'"
+                style="padding:10px 20px;border-radius:8px;border:1px solid var(--b);background:transparent;color:var(--t2);font-size:12px;cursor:pointer;">
+          I understand — close
+        </button>
+        <button onclick="confirmStop()"
+                style="padding:10px 24px;border-radius:8px;background:var(--red);border:none;color:#fff;font-size:12px;font-weight:800;cursor:pointer;">
+          ✓ I am stopping now
+        </button>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const KEY = 'discipline_' + new Date().toISOString().slice(0,10);
+
+function loadState() {
+  try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; }
+}
+function saveState(s) { localStorage.setItem(KEY, JSON.stringify(s)); }
+
+// Date bar
+(function() {
+  const d = new Date();
+  const opts = { weekday:'long', year:'numeric', month:'long', day:'numeric' };
+  document.getElementById('date-bar').textContent =
+    d.toLocaleDateString('en-IN', opts) + ' · ' +
+    d.toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit'});
+})();
+
+// Load saved state
+window.addEventListener('DOMContentLoaded', function() {
+  const s = loadState();
+  if (s.trades !== undefined) { _trades = s.trades; document.getElementById('trade-count').textContent = s.trades; }
+  if (s.pnl    !== undefined) { _pnl    = s.pnl;    updatePnlDisplay(); }
+  updateCircuit();
+});
+
+// Trade counter
+let _trades = 0, _pnl = 0;
+
+function changeTrades(delta) {
+  _trades = Math.max(0, _trades + delta);
+  document.getElementById('trade-count').textContent = _trades;
+  const s = loadState(); s.trades = _trades; saveState(s);
+  updateCircuit();
+}
+function changePnl(delta) {
+  _pnl += delta;
+  updatePnlDisplay();
+  const s = loadState(); s.pnl = _pnl; saveState(s);
+  updateCircuit();
+}
+function updatePnlDisplay() {
+  const el = document.getElementById('pnl-display');
+  el.textContent = ((_pnl >= 0 ? '+' : '') + '₹' + _pnl.toLocaleString('en-IN'));
+  el.style.color = _pnl >= 0 ? 'var(--green)' : 'var(--red)';
+}
+
+function updateCircuit() {
+  const panel     = document.getElementById('circuit-panel');
+  const trCard    = document.getElementById('trade-counter-card');
+  const pnlCard   = document.getElementById('pnl-card');
+  const statusCard= document.getElementById('status-card');
+  const icon      = document.getElementById('status-icon');
+  const text      = document.getElementById('status-text');
+  const sub       = document.getElementById('status-sub');
+
+  trCard.className  = '';  pnlCard.className  = '';
+  trCard.style.background = 'rgba(255,255,255,.03)'; trCard.style.borderColor = 'rgba(255,255,255,.08)';
+  pnlCard.style.background = 'rgba(255,255,255,.03)'; pnlCard.style.borderColor = 'rgba(255,255,255,.08)';
+
+  if (_pnl <= -3000 || _trades >= 3) {
+    // Circuit blown
+    panel.style.background = 'rgba(239,68,68,.06)';
+    panel.style.borderColor = 'rgba(239,68,68,.4)';
+    statusCard.style.background = 'rgba(239,68,68,.1)';
+    statusCard.style.borderColor = 'rgba(239,68,68,.4)';
+    icon.textContent  = '🛑';
+    text.textContent  = 'STOP TRADING';
+    text.style.color  = 'var(--red)';
+    sub.textContent   = _pnl <= -3000 ? 'Daily loss limit hit' : 'Max trades reached';
+    sub.style.color   = 'var(--red)';
+    if (_trades >= 3) { trCard.style.background='rgba(239,68,68,.1)'; trCard.style.borderColor='rgba(239,68,68,.4)'; }
+    if (_pnl <= -3000){ pnlCard.style.background='rgba(239,68,68,.1)'; pnlCard.style.borderColor='rgba(239,68,68,.4)'; }
+  } else if (_pnl <= -1500 || _trades === 2) {
+    // Warning
+    panel.style.background = 'rgba(245,158,11,.04)';
+    panel.style.borderColor = 'rgba(245,158,11,.3)';
+    statusCard.style.background = 'rgba(245,158,11,.08)';
+    statusCard.style.borderColor = 'rgba(245,158,11,.3)';
+    icon.textContent  = '⚠️';
+    text.textContent  = 'LAST TRADE';
+    text.style.color  = 'var(--amber)';
+    sub.textContent   = 'One more trade remaining';
+    sub.style.color   = 'var(--amber)';
+  } else {
+    panel.style.background   = 'var(--s1)';
+    panel.style.borderColor  = 'var(--b)';
+    statusCard.style.background  = 'rgba(34,197,94,.07)';
+    statusCard.style.borderColor = 'rgba(34,197,94,.2)';
+    icon.textContent  = '✅';
+    text.textContent  = 'CLEAR TO TRADE';
+    text.style.color  = 'var(--green)';
+    sub.textContent   = 'All conditions normal';
+    sub.style.color   = 'var(--t3)';
+  }
+}
+
+// Check items
+function toggleCheck(el) {
+  const cb = el.querySelector('input[type=checkbox]');
+  cb.checked = !cb.checked;
+  el.classList.toggle('done', cb.checked);
+  if (el.closest('#ritual-list')) updateRitualBadge();
+}
+
+function updateRitualBadge() {
+  const items = document.querySelectorAll('#ritual-list .check-item');
+  const done  = [...items].filter(i => i.querySelector('input').checked).length;
+  const badge = document.getElementById('ritual-badge');
+  badge.textContent = done + ' / ' + items.length;
+  badge.style.background = done === items.length ? 'rgba(34,197,94,.15)' : 'rgba(239,68,68,.15)';
+  badge.style.color      = done === items.length ? 'var(--green)' : 'var(--red)';
+}
+
+function toggleOath(el) {
+  const cb = el.querySelector('input');
+  cb.checked = !cb.checked;
+  el.classList.toggle('done', cb.checked);
+}
+
+function selectEmotion(el, emotion) {
+  document.querySelectorAll('#emotion-list .check-item').forEach(e => e.classList.remove('done'));
+  el.classList.add('done');
+  el.querySelector('input').checked = true;
+  const warn = document.getElementById('emotion-warning');
+  const msgs = {
+    calm:     null,
+    cautious: '⚠️ Trade with 50% of your normal size today.',
+    revenge:  '🛑 STOP. You must NOT trade today. Your loss recovery mindset will create more losses. Come back tomorrow.',
+    greedy:   '⚠️ Overconfidence kills. Cut your trade size to 50%. Do NOT increase size because you are on a winning streak.',
+    sad:      '🛑 STOP. Trading while sad or angry about a past trade is how traders blow up accounts. Today is over.',
+  };
+  if (msgs[emotion]) { warn.textContent = msgs[emotion]; warn.style.display = 'block'; }
+  else               { warn.style.display = 'none'; }
+}
+
+// Calculator
+function calcTargets() {
+  const prem = parseFloat(document.getElementById('calc-prem').value);
+  const qty  = parseFloat(document.getElementById('calc-qty').value) || 1;
+  if (!prem || prem <= 0) { document.getElementById('calc-result').style.display = 'none'; return; }
+  const sl = Math.round(prem * 0.75 * 100) / 100;
+  const t1 = Math.round(prem * 1.35 * 100) / 100;
+  const t2 = Math.round(prem * 1.65 * 100) / 100;
+  const halfQty = Math.ceil(qty / 2);
+  document.getElementById('calc-sl').textContent = '₹' + sl;
+  document.getElementById('calc-t1').textContent = '₹' + t1;
+  document.getElementById('calc-t2').textContent = '₹' + t2;
+  document.getElementById('calc-loss-rs').textContent  = '−₹' + Math.round((prem - sl) * qty);
+  document.getElementById('calc-t1-rs').textContent    = '+₹' + Math.round((t1 - prem) * halfQty);
+  document.getElementById('calc-t2-rs').textContent    = '+₹' + Math.round((t2 - prem) * (qty - halfQty));
+  document.getElementById('calc-rr').textContent = (((t1 - prem) / (prem - sl))).toFixed(1) + 'x';
+  document.getElementById('calc-result').style.display = 'block';
+}
+
+function emergencyStop() {
+  document.getElementById('sos-modal').style.display = 'flex';
+}
+function confirmStop() {
+  document.getElementById('sos-modal').style.display = 'none';
+  // Set circuit to max
+  _trades = 99;
+  updateCircuit();
+  document.getElementById('trade-count').textContent = '✖';
+}
+
+function resetDay() {
+  if (!confirm('Reset all today\'s data?')) return;
+  localStorage.removeItem(KEY);
+  _trades = 0; _pnl = 0;
+  document.getElementById('trade-count').textContent = '0';
+  updatePnlDisplay();
+  updateCircuit();
+  document.querySelectorAll('.check-item').forEach(el => {
+    el.classList.remove('done');
+    const inp = el.querySelector('input');
+    if (inp) { inp.checked = false; }
+  });
+  updateRitualBadge();
+  document.getElementById('emotion-warning').style.display = 'none';
+  document.getElementById('calc-result').style.display = 'none';
+  document.getElementById('calc-prem').value = '';
+  document.getElementById('calc-qty').value = '';
+}
+</script>
+{% endblock %}

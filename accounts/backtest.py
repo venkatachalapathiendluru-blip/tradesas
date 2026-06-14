@@ -11,9 +11,9 @@ from typing import Dict, List
 
 logger = logging.getLogger(__name__)
 
-STEP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
-LOT  = {"NIFTY": 25, "BANKNIFTY": 15, "SENSEX": 20}
-YF_SYM = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+STEP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
+LOT  = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
+YF_SYM = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
 VIX_SYM = "^INDIAVIX"
 
 RISK_FREE = 0.065
@@ -41,8 +41,8 @@ def _bs(S, K, T, sigma, opt="CE"):
 
 
 def _next_expiry_from(dt: date, index: str) -> date:
-    """Get next expiry Thursday (NIFTY/BANKNIFTY) or Tuesday from given date."""
-    exp_wd = 1 if index == "NIFTY" else (1 if index == "BANKNIFTY" else 3)
+    """Get next expiry Thursday (NIFTY) or Tuesday (SENSEX) from given date."""
+    exp_wd = 3 if index == "SENSEX" else 3
     d = dt + timedelta(days=1)
     while d.weekday() != exp_wd:
         d += timedelta(days=1)

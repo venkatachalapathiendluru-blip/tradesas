@@ -3,7 +3,7 @@
 Automatic Expiry Detection Helper
 
 Calculates the nearest Thursday expiry for F&O options.
-Handles weekly expiry logic for NIFTY/BANKNIFTY and monthly for SENSEX.
+Handles weekly expiry logic for NIFTY and monthly for SENSEX.
 """
 
 from datetime import date, timedelta
@@ -21,7 +21,7 @@ def get_nearest_expiry(today: Optional[date] = None, index: str = "NIFTY") -> da
 
     Args:
         today: Reference date (defaults to today)
-        index: NIFTY/BANKNIFTY (weekly) or SENSEX (monthly)
+        index: NIFTY (weekly) or SENSEX (monthly)
 
     Returns:
         date object representing next expiry
@@ -32,7 +32,7 @@ def get_nearest_expiry(today: Optional[date] = None, index: str = "NIFTY") -> da
     if index == "SENSEX":
         return get_monthly_expiry(today)
 
-    # For NIFTY/BANKNIFTY, use weekly expiry (every Thursday)
+    # For NIFTY, use weekly expiry (every Thursday)
     weekday = today.weekday()  # Monday=0, Thursday=3
 
     # Calculate days until next Thursday
@@ -101,7 +101,7 @@ def get_next_n_expiries(index: str = "NIFTY", count: int = 6, start_date: Option
     Get next N expiry dates for given index.
 
     Args:
-        index: NIFTY/BANKNIFTY (weekly) or SENSEX (monthly)
+        index: NIFTY (weekly) or SENSEX (monthly)
         count: Number of expiries to return
         start_date: Starting reference date
 

@@ -254,6 +254,51 @@
   .out-PENDING              { background: var(--b); color: var(--t3); }
   .out-EXPIRED              { background: rgba(234,179,8,.1); color: var(--warn); }
 
+  /* ── Resolution note (why success / why failed) ── */
+  .resolution-note {
+    margin-top: 10px; padding: 10px 12px;
+    border-radius: 8px; font-size: 11px; line-height: 1.55;
+  }
+  .rn-win  { background: rgba(34,197,94,.07); border-left: 3px solid var(--bull); color: var(--bull); }
+  .rn-loss { background: rgba(244,63,94,.07); border-left: 3px solid var(--bear); color: var(--bear); }
+  .rn-pending { background: rgba(59,130,246,.06); border-left: 3px solid var(--info); color: var(--t2); }
+
+  /* ── Signal timeline badge strip ── */
+  .sig-time-strip {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .time-chip {
+    font-size: 10px; font-family: var(--mono); font-weight: 700;
+    background: rgba(255,255,255,.05); border: 1px solid var(--b);
+    border-radius: 6px; padding: 2px 8px; color: var(--t2);
+  }
+  .resolved-chip {
+    font-size: 10px; font-family: var(--mono);
+    color: var(--t3); display: flex; align-items: center; gap: 4px;
+  }
+
+  /* ── Today's timeline row ── */
+  .timeline-bar {
+    display: flex; align-items: center; gap: 0; overflow-x: auto;
+    padding: 10px 0; margin-bottom: 16px;
+  }
+  .tl-item { display: flex; flex-direction: column; align-items: center; min-width: 80px; }
+  .tl-dot {
+    width: 28px; height: 28px; border-radius: 50%; display: flex;
+    align-items: center; justify-content: center; font-size: 9px; font-weight: 800;
+    font-family: var(--mono); border: 2px solid;
+  }
+  .tl-dot-CE  { background: rgba(34,197,94,.15); border-color: var(--bull); color: var(--bull); }
+  .tl-dot-PE  { background: rgba(244,63,94,.15); border-color: var(--bear); color: var(--bear); }
+  .tl-dot-WAIT{ background: var(--b); border-color: var(--t3); color: var(--t3); }
+  .tl-time    { font-size: 9px; font-family: var(--mono); color: var(--t3); margin-top: 4px; }
+  .tl-outcome { font-size: 8px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
+  .tlo-WIN_T1,.tlo-WIN_T2 { color: var(--bull); }
+  .tlo-LOSS   { color: var(--bear); }
+  .tlo-PENDING{ color: var(--t3); }
+  .tl-line    { flex: 1; height: 2px; background: var(--b); min-width: 20px; }
+
   /* ── QUICK TOOLS ── */
   .quick-tool {
     display: flex; align-items: center; gap: 12px;
@@ -586,12 +631,43 @@
     </div>
     {% endif %}
 
+    <!-- Today's signal timeline -->
+    {% if signals and signals|length > 1 %}
+    <div class="sec-hdr"><i class="bi bi-clock-history"></i> Today's Signal Timeline</div>
+    <div style="background:var(--bg-card);border:1px solid var(--b);border-radius:12px;padding:14px;margin-bottom:16px;overflow-x:auto">
+      <div class="timeline-bar">
+        {% for sig in signals reversed %}
+          {% if not forloop.first %}<div class="tl-line"></div>{% endif %}
+          <div class="tl-item">
+            <div class="tl-dot tl-dot-{{ sig.direction }}">{{ sig.direction }}</div>
+            <div class="tl-time">{{ sig.generated_at|date:"H:i" }}</div>
+            <div class="tl-outcome tlo-{{ sig.outcome }}">
+              {% if sig.outcome == "WIN_T1" %}✓ WIN{% elif sig.outcome == "WIN_T2" %}✓✓ WIN{% elif sig.outcome == "LOSS" %}✗ LOSS{% elif sig.outcome == "PENDING" %}● LIVE{% else %}– {{ sig.outcome }}{% endif %}
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
     <!-- Signal cards -->
     {% if signals %}
       {% for sig in signals %}
       <div class="sig-card {{ sig.direction }}">
         <div class="sc-hdr">
           <div>
+            <!-- Time + direction strip -->
+            <div class="sig-time-strip">
+              <span class="time-chip">📍 {{ sig.generated_at|date:"h:i A" }} IST</span>
+              {% if sig.resolved_at %}
+              <span class="resolved-chip">
+                <span style="color:var(--t3)">→ resolved</span>
+                <span class="time-chip" style="border-color:{% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}rgba(34,197,94,.3){% else %}rgba(244,63,94,.3){% endif %}">{{ sig.resolved_at|date:"h:i A" }}</span>
+              </span>
+              {% elif sig.outcome == "PENDING" %}
+              <span style="font-size:9px;font-family:var(--mono);background:rgba(59,130,246,.1);color:var(--info);border-radius:6px;padding:2px 8px;animation:blink 2s infinite">● LIVE</span>
+              {% endif %}
+            </div>
             <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
               <span class="sc-dir-badge">{{ sig.direction }}{% if sig.direction == 'CE' %} ▲{% elif sig.direction == 'PE' %} ▼{% endif %}</span>
               <span class="conf-tag conf-{{ sig.confidence }}">{{ sig.confidence }}</span>
@@ -603,10 +679,12 @@
               {% endif %}
             </div>
             <div class="sc-strike">{{ index }} {{ sig.strike }}{{ sig.direction }}</div>
-            <div class="sc-time">{{ sig.generated_at|date:"H:i" }} IST · VIX {{ sig.vix|floatformat:1 }} · PCR {{ sig.pcr|floatformat:2 }}</div>
+            <div class="sc-time">Spot {{ sig.spot|floatformat:0 }} · VIX {{ sig.vix|floatformat:1 }} · PCR {{ sig.pcr|floatformat:2 }}</div>
           </div>
           <div style="text-align:right">
-            <span class="outcome-pill out-{{ sig.outcome }}">{{ sig.outcome }}</span>
+            <span class="outcome-pill out-{{ sig.outcome }}">
+              {% if sig.outcome == "WIN_T1" %}✓ WIN T1{% elif sig.outcome == "WIN_T2" %}✓✓ WIN T2{% elif sig.outcome == "LOSS" %}✗ LOSS{% elif sig.outcome == "PENDING" %}● PENDING{% else %}{{ sig.outcome }}{% endif %}
+            </span>
             {% if sig.pnl_pct %}
             <div style="font-size:13px;font-weight:800;font-family:var(--mono);margin-top:4px;color:{% if sig.pnl_pct > 0 %}var(--bull){% else %}var(--bear){% endif %}">
               {% if sig.pnl_pct > 0 %}+{% endif %}{{ sig.pnl_pct|floatformat:1 }}%
@@ -622,7 +700,21 @@
           <div class="sc-lv sl"><div class="lbl">Stop Loss</div><div class="val">₹{{ sig.stop_loss|floatformat:0 }}</div></div>
         </div>
 
-        {% if sig.reason %}
+        <!-- Resolution note: why success or why failed -->
+        {% if sig.resolution_note %}
+        <div class="resolution-note {% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}rn-win{% elif sig.outcome == 'LOSS' %}rn-loss{% else %}rn-pending{% endif %}">
+          {% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}
+          <i class="bi bi-check-circle-fill" style="margin-right:5px"></i>
+          {% elif sig.outcome == 'LOSS' %}
+          <i class="bi bi-x-circle-fill" style="margin-right:5px"></i>
+          {% endif %}
+          {{ sig.resolution_note }}
+        </div>
+        {% elif sig.failure_reason %}
+        <div class="resolution-note rn-loss">
+          <i class="bi bi-exclamation-triangle-fill" style="margin-right:5px"></i>{{ sig.failure_reason }}
+        </div>
+        {% elif sig.outcome == 'PENDING' and sig.reason %}
         <div class="sc-reason"><i class="bi bi-cpu" style="color:var(--accent)"></i> {{ sig.reason }}</div>
         {% endif %}
       </div>
@@ -740,7 +832,7 @@
 {% block extra_js %}
 <!-- TradingView Advanced Chart Widget -->
 <script>
-const TV_SYMBOL_MAP = { NIFTY:'NSE:NIFTY50', BANKNIFTY:'NSE:BANKNIFTY', SENSEX:'BSE:SENSEX' };
+const TV_SYMBOL_MAP = { NIFTY:'NSE:NIFTY50', SENSEX:'BSE:SENSEX' };
 const TV_INDEX = '{{ index }}';
 const TV_BSE = TV_INDEX === 'SENSEX';
 let tvInterval = TV_BSE ? 'D' : '5';

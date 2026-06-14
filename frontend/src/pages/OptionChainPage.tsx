@@ -2,6 +2,7 @@ import { useOptionChain } from '../api/optionchain'
 import { OptionChainTable } from '../components/trading/OptionChainTable'
 import { SignalCard } from '../components/trading/SignalCard'
 import { ThetaWarnBanner } from '../components/trading/ExpiryBadge'
+import { ProDeskRail } from '../components/trading/ProDeskRail'
 import { useStore } from '../store'
 
 export function OptionChainPage() {
@@ -11,13 +12,13 @@ export function OptionChainPage() {
   const meta = chain?.meta
 
   return (
-    <div className="p-4 max-w-5xl mx-auto">
+    <div className="p-3 md:p-4 max-w-6xl mx-auto">
       <ThetaWarnBanner />
 
-      <div className="mb-4 flex items-center justify-between flex-wrap gap-3">
+      <div className="mb-3 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <div className="text-[10px] font-bold tracking-widest text-blue-400 uppercase mb-1">📊 Option Chain</div>
-          <h1 className="text-2xl font-black text-white">{index} Live Chain</h1>
+          <div className="text-label text-slate-500">Option Chain</div>
+          <h1 className="text-page-title text-white">{index} Live Chain</h1>
         </div>
         {meta && (
           <div className="flex gap-3 flex-wrap">
@@ -28,8 +29,8 @@ export function OptionChainPage() {
               { l: 'Expiry',v: meta.expiry },
             ].map(({ l, v }) => (
               <div key={l} className="text-center">
-                <div className="text-[9px] text-slate-500 uppercase tracking-wider">{l}</div>
-                <div className="text-sm font-mono font-bold text-white">{v}</div>
+                <div className="text-label text-slate-600">{l}</div>
+                <div className="text-sm font-mono font-black text-white">{v}</div>
               </div>
             ))}
           </div>
@@ -37,19 +38,23 @@ export function OptionChainPage() {
       </div>
 
       {meta && (
-        <div className="mb-4">
+        <div className="mb-3">
           <SignalCard index={index} spot={meta.spot} atm={meta.atm} signal={meta.signal} />
         </div>
       )}
 
-      <div className="rounded-2xl bg-[var(--bg-panel)] border border-white/7 overflow-hidden">
+      <div className="mb-3">
+        <ProDeskRail />
+      </div>
+
+      <div className="card overflow-hidden">
         <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
-          <span className="text-[10px] font-bold tracking-widest text-slate-400 uppercase">Live Chain — ATM ±10</span>
+          <span className="text-label text-slate-500">Live Chain — ATM ±10</span>
           {meta && (
             <span className="text-xs text-slate-500">
-              CE Wall <span className="text-red-400 font-mono font-bold">{meta.ce_wall.toLocaleString()}</span>
+              CE Wall <span className="text-[#FF4D6D] font-mono font-black">{meta.ce_wall.toLocaleString()}</span>
               &nbsp;·&nbsp;
-              PE Wall <span className="text-green-400 font-mono font-bold">{meta.pe_wall.toLocaleString()}</span>
+              PE Wall <span className="text-[#00C896] font-mono font-black">{meta.pe_wall.toLocaleString()}</span>
             </span>
           )}
         </div>

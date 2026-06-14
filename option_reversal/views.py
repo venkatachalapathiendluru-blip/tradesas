@@ -7,7 +7,10 @@ from django.db.models import Avg, Sum, Count, Q
 from django.utils import timezone
 from datetime import date, timedelta, datetime
 from functools import lru_cache
-import pandas as pd
+try:
+    import pandas as pd
+except Exception:
+    pd = None
 import holidays
 import json
 
@@ -140,6 +143,7 @@ def generate_confluence_signal(reversal_trend, pivot_sentiment):
 # ==========================================================
 @login_required
 def reversal_list(request):
+    from django.core.cache import cache as _cache
     # OptionReversal.objects.all().delete()
     form = ReversalFilterForm(request.GET or None)
     qs = OptionReversal.objects.all()
@@ -176,7 +180,7 @@ def reversal_list(request):
 
     # Get index from URL parameter (takes priority)
     url_index = request.GET.get('index', '').upper()
-    if url_index in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+    if url_index in ["NIFTY", "SENSEX"]:
         index = url_index
 
     # Filter by default index if no filters applied
@@ -204,18 +208,29 @@ def reversal_list(request):
     # Define lot sizes
     LOT_SIZES = {
         "NIFTY": 50,
-        "BANKNIFTY": 15,
         "SENSEX": 10
     }
 
     # === ENRICH REVERSALS WITH CALCULATOR DATA ===
+    # Pre-fetch shared data to avoid N+1 queries inside the loop
+    _rev_ids = list(qs[:50].values_list("id", flat=True))
+    _rev_qs  = OptionReversal.objects.filter(id__in=_rev_ids)
+    # Cache latest market per index
+    _market_cache = {}
+    for _idx in set(_rev_qs.values_list("index", flat=True)):
+        _market_cache[_idx] = MarketRecord.objects.filter(index=_idx, interval="1d").order_by("-date").first()
+    # Cache recent reversals per index (shared within the loop)
+    _recent_rev_cache = {}
+    for _idx in _market_cache:
+        _recent_rev_cache[_idx] = list(OptionReversal.objects.filter(index=_idx).order_by("-reversal_date")[:10])
+    # Cache all trades per index
+    _trades_cache = {}
+    for _idx in _market_cache:
+        _trades_cache[_idx] = list(OptionTrade.objects.filter(reversal__index=_idx))
+
     enriched_reversals = []
-    for reversal in qs[:50]:  # Limit to 50 for performance
-        # Get latest market data for this index
-        latest_market = MarketRecord.objects.filter(
-            index=reversal.index,
-            interval="1d"
-        ).order_by("-date").first()
+    for reversal in _rev_qs[:50]:  # Limit to 50 for performance
+        latest_market = _market_cache.get(reversal.index)
 
         if latest_market:
             # Always use current spot for live entry/target/SL pricing
@@ -316,22 +331,17 @@ def reversal_list(request):
         # === GENERATE COMPREHENSIVE TRADE PLAN ===
         lot_size = LOT_SIZES.get(reversal.index, 50)
 
-        # Get recent reversals for trap detection
-        recent_reversals = OptionReversal.objects.filter(
-            index=reversal.index
-        ).order_by("-reversal_date")[:10]
+        # Use pre-fetched data (avoids N+1 DB queries)
+        recent_reversals = _recent_rev_cache.get(reversal.index, [])
 
         # Market trap detection
         trap_analysis = detect_market_trap(reversal, recent_reversals, None)
         reversal.trap_analysis = trap_analysis
 
-        # Historical analysis
-        similar_reversals = OptionReversal.objects.filter(
-            index=reversal.index,
-            to_trend=reversal.to_trend
-        ).exclude(id=reversal.id)[:20]
-
-        all_trades = OptionTrade.objects.filter(reversal__index=reversal.index)
+        # Historical analysis — filter pre-fetched lists in Python
+        all_trades = _trades_cache.get(reversal.index, [])
+        similar_reversals = [r for r in _recent_rev_cache.get(reversal.index, [])
+                             if r.to_trend == reversal.to_trend and r.id != reversal.id][:20]
         historical_analysis = analyze_historical_performance(reversal, all_trades, similar_reversals)
         reversal.historical_analysis = historical_analysis
 
@@ -614,8 +624,7 @@ def reversal_list(request):
         "selected_expiry": selected_expiry,
         "selected_expiry_formatted": selected_expiry_formatted,
 
-        # Trade dashboard link
-        "trade_dashboard_url": "/marketdata/trade_dashboard/",
+        "trade_dashboard_url": "/marketdata/daily-setup/",
 
         # Current time for footer
         "now": datetime.now()
@@ -636,7 +645,7 @@ def signal_performance_view(request):
     from datetime import date, timedelta
 
     index = request.GET.get("index", "NIFTY").upper()
-    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+    if index not in ("NIFTY", "SENSEX"):
         index = "NIFTY"
     period = int(request.GET.get("days", 90))
     cutoff = date.today() - timedelta(days=period)
@@ -709,12 +718,12 @@ from django.http import JsonResponse
 def market_ticker_api(request):
     """
     API endpoint to provide live market data for ticker bar
-    Returns latest prices and changes for NIFTY, BANKNIFTY, SENSEX
+    Returns latest prices and changes for NIFTY, SENSEX
     """
     try:
         ticker_data = {}
 
-        for index_name in ["NIFTY", "BANKNIFTY", "SENSEX"]:
+        for index_name in ["NIFTY", "SENSEX"]:
             # Get latest two records to calculate change
             latest_records = MarketRecord.objects.filter(
                 index=index_name,
@@ -757,7 +766,7 @@ def performance_analytics_api(request):
     API endpoint to provide performance analytics from backtest results
 
     Query Parameters:
-        - index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+        - index: Filter by index (NIFTY, SENSEX)
         - days: Number of days to look back (default: 30)
 
     Returns:
@@ -772,7 +781,7 @@ def performance_analytics_api(request):
         query = OptionReversal.objects.filter(backtest_status='COMPLETED')
 
         # Filter by index if specified
-        if index in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+        if index in ['NIFTY', 'SENSEX']:
             query = query.filter(index=index)
 
         # Filter by date range
@@ -790,8 +799,8 @@ def performance_analytics_api(request):
         success_ratio = (pass_count / total_resolved * 100) if total_resolved > 0 else 0
 
         # Performance by signal type (CE vs PE)
-        ce_signals = query.filter(option_signal='BUY_CE')
-        pe_signals = query.filter(option_signal='BUY_PE')
+        ce_signals = query.filter(momentum_bias='BUY_CE')
+        pe_signals = query.filter(momentum_bias='BUY_PE')
 
         ce_total = ce_signals.count()
         ce_pass = ce_signals.filter(result='PASS').count()
@@ -898,7 +907,7 @@ def reliability_summary_api(request):
     API endpoint for Prediction Reliability Index (PRI) summary
 
     Query Parameters:
-        - index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+        - index: Filter by index (NIFTY, SENSEX)
         - days: Number of days to look back (default: 30)
 
     Returns:
@@ -912,7 +921,7 @@ def reliability_summary_api(request):
         days = int(request.GET.get('days', 30))
 
         # Validate index
-        if index and index not in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+        if index and index not in ['NIFTY', 'SENSEX']:
             index = None
 
         # Get summary
@@ -1023,14 +1032,14 @@ def live_reliability_trends_api(request):
     Endpoint: /option-reversals/api/reliability/trends/
 
     Query params:
-    - index: Filter by index (NIFTY, BANKNIFTY, SENSEX)
+    - index: Filter by index (NIFTY, SENSEX)
     - hours: Hours to look back (default: 24)
     """
     from option_reversal.live_reliability_engine import get_reliability_trends
 
     try:
         index = request.GET.get('index', '').upper()
-        if index and index not in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
+        if index and index not in ['NIFTY', 'SENSEX']:
             index = None
 
         hours = int(request.GET.get('hours', 24))
@@ -1061,7 +1070,7 @@ def safe_floatify(obj):
 def update_reversals(request):
     if request.method == "POST":
         total_new = 0
-        for idx in ["NIFTY", "SENSEX", "BANKNIFTY"]:
+        for idx in ["NIFTY", "SENSEX"]:
             results = detect_option_reversals(index=idx, interval="1d")
             total_new += len(results)
         messages.success(request, f"✅ Updated successfully — {total_new} new reversals added.")

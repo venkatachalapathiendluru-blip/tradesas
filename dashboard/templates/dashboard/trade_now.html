@@ -256,12 +256,6 @@ html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Segoe 
     <span class="tk-chg" id="tkc-NIFTY"></span>
     <span class="tk-ohlc" id="tkohlc-NIFTY"></span>
   </div>
-  <div class="tk-item" id="tk-BANKNIFTY" onclick="switchIdx('BANKNIFTY')">
-    <div class="tk-name"><span class="live-dot"></span>BANK NIFTY</div>
-    <span class="tk-price" id="tkp-BANKNIFTY">--</span>
-    <span class="tk-chg" id="tkc-BANKNIFTY"></span>
-    <span class="tk-ohlc" id="tkohlc-BANKNIFTY"></span>
-  </div>
   <div class="tk-item" id="tk-SENSEX" onclick="switchIdx('SENSEX')">
     <div class="tk-name"><span class="live-dot"></span>SENSEX</div>
     <span class="tk-price" id="tkp-SENSEX">--</span>
@@ -514,7 +508,7 @@ async function fetchPrice(){
     const tickEl = document.getElementById('last-tick');
     if(tickEl) tickEl.textContent = d.ts || new Date().toLocaleTimeString('en-IN');
 
-    for(const nm of ['NIFTY','BANKNIFTY','SENSEX']){
+    for(const nm of ['NIFTY','SENSEX']){
       const p = d[nm]; if(!p || !p.price) continue;
       const price = p.price, pct = p.pct, chg = p.change;
       const up = chg >= 0;

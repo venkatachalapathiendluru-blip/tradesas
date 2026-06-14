@@ -14,7 +14,7 @@ router = APIRouter(tags=["stream"])
 @router.websocket("/ws/stream/{index}")
 async def stream(websocket: WebSocket, index: str = "NIFTY"):
     index = index.upper()
-    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+    if index not in ("NIFTY", "SENSEX"):
         await websocket.close(code=1008)
         return
 

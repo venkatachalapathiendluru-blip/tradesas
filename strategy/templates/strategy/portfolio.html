@@ -1,0 +1,291 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Portfolio P&L — TradeAssist{% endblock %}
+
+{% block extra_css %}
+.pnl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:18px}
+.pnl-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:16px 14px;text-align:center;position:relative;overflow:hidden;transition:transform .2s,box-shadow .2s}
+.pnl-card:hover{transform:translateY(-2px);box-shadow:0 8px 28px rgba(0,0,0,.25)}
+.pnl-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+.pnl-card.green-accent::before{background:linear-gradient(90deg,var(--green),#00c853)}
+.pnl-card.blue-accent::before{background:linear-gradient(90deg,var(--blue),#60a5fa)}
+.pnl-card.red-accent::before{background:linear-gradient(90deg,var(--red),#f87171)}
+.pnl-card.gold-accent::before{background:linear-gradient(90deg,#f59e0b,#fcd34d)}
+.pnl-val{font-size:22px;font-weight:800;color:var(--t1);font-family:var(--mono)}
+.pnl-lbl{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;margin-top:4px}
+.pnl-sub{font-size:11px;color:var(--t3);margin-top:2px}
+.trade-row{padding:10px 14px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;font-size:12px;transition:background .15s}
+.trade-row:hover{background:rgba(255,255,255,.025)}
+.pos-badge{padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;letter-spacing:.3px}
+.badge-open{background:rgba(59,130,246,.15);color:var(--blue);border:1px solid rgba(59,130,246,.2)}
+.badge-closed{background:rgba(255,255,255,.06);color:var(--t3);border:1px solid var(--b)}
+.kill-banner{background:rgba(239,68,68,.07);border:1.5px solid rgba(239,68,68,.25);border-radius:14px;padding:16px 20px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.chart-wrap{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.gauge-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+.section-hd{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--t3);margin-bottom:12px;display:flex;align-items:center;gap:6px}
+{% endblock %}
+
+{% block content %}
+<div class="page-card" style="max-width:100%">
+
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px">
+    <div>
+      <h1 style="font-size:20px;font-weight:800;color:var(--t1);margin:0">
+        <i class="bi bi-graph-up" style="color:var(--green)"></i> Portfolio P&amp;L
+      </h1>
+      <div style="font-size:12px;color:var(--t3);margin-top:3px">Options + Futures · Paper &amp; Live · All Strategies</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span class="stat-chip sc-green"><i class="bi bi-circle-fill" style="font-size:6px"></i> LIVE</span>
+      <a href="{% url 'strategy:list' %}" style="color:var(--t3);text-decoration:none;font-size:13px">← Strategies</a>
+    </div>
+  </div>
+
+  <!-- Kill Switch Banner -->
+  <div class="kill-banner">
+    <div>
+      <div style="font-size:13px;font-weight:700;color:var(--red)"><i class="bi bi-stop-circle-fill"></i> Emergency Kill Switch</div>
+      <div style="font-size:11px;color:var(--t3);margin-top:2px">Instantly closes ALL open positions and disables AutoTrade</div>
+    </div>
+    <form method="post" action="{% url 'strategy:kill_switch' %}">
+      {% csrf_token %}
+      <button type="submit"
+        style="padding:9px 22px;background:var(--red);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.3px"
+        onclick="return confirm('ACTIVATE KILL SWITCH?\n\nThis will immediately:\n• Close ALL open option trades\n• Close ALL open futures positions\n• Disable AutoTrade for your account\n\nThis cannot be undone. Proceed?')">
+        <i class="bi bi-x-octagon-fill"></i> KILL ALL POSITIONS
+      </button>
+    </form>
+  </div>
+
+  <!-- P&L Stats Grid -->
+  <div class="pnl-grid">
+    <div class="pnl-card {% if portfolio.total_pnl >= 0 %}green-accent{% else %}red-accent{% endif %}">
+      <div class="pnl-val" style="color:{% if portfolio.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
+        ₹{{ portfolio.total_pnl|floatformat:0 }}
+      </div>
+      <div class="pnl-lbl">Total P&amp;L</div>
+      <div class="pnl-sub">Since inception</div>
+    </div>
+    <div class="pnl-card blue-accent">
+      <div class="pnl-val" style="font-size:18px">₹{{ portfolio.current_value|floatformat:0 }}</div>
+      <div class="pnl-lbl">Current Value</div>
+      <div class="pnl-sub">Capital: ₹{{ portfolio.initial_capital|floatformat:0 }}</div>
+    </div>
+    <div class="pnl-card {% if portfolio.win_rate >= 55 %}green-accent{% elif portfolio.win_rate >= 45 %}gold-accent{% else %}red-accent{% endif %}">
+      <div class="pnl-val" style="color:{% if portfolio.win_rate >= 55 %}var(--green){% elif portfolio.win_rate >= 45 %}#f59e0b{% else %}var(--red){% endif %}">
+        {{ portfolio.win_rate|floatformat:1 }}%
+      </div>
+      <div class="pnl-lbl">Win Rate</div>
+      <div class="pnl-sub">{{ portfolio.total_trades }} trades</div>
+    </div>
+    <div class="pnl-card blue-accent">
+      <div class="pnl-val" style="font-size:17px;color:{% if portfolio.sharpe_ratio >= 1.5 %}var(--green){% elif portfolio.sharpe_ratio >= 0.5 %}var(--blue){% else %}var(--t2){% endif %}">
+        {{ portfolio.sharpe_ratio|floatformat:2 }}
+      </div>
+      <div class="pnl-lbl">Sharpe Ratio</div>
+      <div class="pnl-sub">{% if portfolio.sharpe_ratio >= 1.5 %}Excellent{% elif portfolio.sharpe_ratio >= 0.5 %}Good{% else %}Below average{% endif %}</div>
+    </div>
+    <div class="pnl-card red-accent">
+      <div class="pnl-val" style="color:var(--red);font-size:17px">{{ portfolio.max_drawdown|floatformat:1 }}%</div>
+      <div class="pnl-lbl">Max Drawdown</div>
+      <div class="pnl-sub">Peak to trough</div>
+    </div>
+    <div class="pnl-card gold-accent">
+      <div class="pnl-val" style="font-size:17px">{{ portfolio.daily_pnl|floatformat:0|default:"0" }}</div>
+      <div class="pnl-lbl">Today P&amp;L</div>
+      <div class="pnl-sub">MTD: ₹{{ portfolio.monthly_pnl|floatformat:0|default:"0" }}</div>
+    </div>
+  </div>
+
+  <!-- ApexCharts gauges for win rate + sharpe -->
+  <div class="gauge-row">
+    <div class="chart-wrap" style="margin-bottom:0">
+      <div class="section-hd"><i class="bi bi-bullseye" style="color:var(--green)"></i> Win Rate</div>
+      <div id="gaugeWinRate" style="height:160px"></div>
+    </div>
+    <div class="chart-wrap" style="margin-bottom:0">
+      <div class="section-hd"><i class="bi bi-activity" style="color:var(--blue)"></i> Sharpe Ratio</div>
+      <div id="gaugeSharpe" style="height:160px"></div>
+    </div>
+  </div>
+
+  <!-- Equity Curve -->
+  <div class="chart-wrap" style="margin-top:16px">
+    <div class="section-hd">
+      <i class="bi bi-bar-chart-line" style="color:var(--blue)"></i> Equity Curve
+      <span style="margin-left:auto;font-size:11px;color:var(--t3);font-weight:400">Cumulative P&amp;L over time</span>
+    </div>
+    {% if equity_curve != "[]" %}
+    <canvas id="equityChart" height="180"></canvas>
+    {% else %}
+    <div style="height:120px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px">
+      <i class="bi bi-graph-up" style="font-size:28px;color:var(--t3)"></i>
+      <div style="font-size:12px;color:var(--t3)">No trade history yet. Execute paper trades to build your equity curve.</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Open Positions -->
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+    <!-- Open Options -->
+    <div class="page-card" style="padding:0;overflow:hidden;margin-bottom:0">
+      <div style="padding:12px 16px;border-bottom:1px solid var(--b);font-size:13px;font-weight:700;color:var(--t1);display:flex;align-items:center;gap:6px">
+        <i class="bi bi-lightning" style="color:var(--green)"></i> Options
+        <span class="stat-chip sc-blue" style="margin-left:auto;font-size:10px">{{ open_options|length }} OPEN</span>
+      </div>
+      {% for t in open_options %}
+      <div class="trade-row">
+        <div>
+          <span style="color:{% if t.option_type == 'CE' %}var(--green){% else %}var(--red){% endif %};font-weight:800;font-size:13px">{{ t.option_type }}</span>
+          <span style="color:var(--t2);margin-left:4px">{{ t.index }} {{ t.strike }}</span>
+          {% if t.paper_trade %}<span class="stat-chip sc-gold" style="margin-left:4px">PAPER</span>{% endif %}
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:11px;color:var(--t3)">Entry ₹{{ t.entry_price }}</div>
+          <div style="font-size:10px;color:var(--red)">SL ₹{{ t.sl_price }}</div>
+        </div>
+      </div>
+      {% empty %}
+      <div style="padding:20px;text-align:center;font-size:12px;color:var(--t3)"><i class="bi bi-check-circle" style="color:var(--green)"></i> No open option trades</div>
+      {% endfor %}
+    </div>
+
+    <!-- Open Futures -->
+    <div class="page-card" style="padding:0;overflow:hidden;margin-bottom:0">
+      <div style="padding:12px 16px;border-bottom:1px solid var(--b);font-size:13px;font-weight:700;color:var(--t1);display:flex;align-items:center;gap:6px">
+        <i class="bi bi-graph-up-arrow" style="color:var(--blue)"></i> Futures
+        <span class="stat-chip sc-blue" style="margin-left:auto;font-size:10px">{{ open_futures|length }} OPEN</span>
+      </div>
+      {% for p in open_futures %}
+      <div class="trade-row">
+        <div>
+          <span style="color:{% if p.direction == 'LONG' %}var(--green){% else %}var(--red){% endif %};font-weight:800;font-size:13px">{{ p.direction }}</span>
+          <span style="color:var(--t2);margin-left:4px;font-size:11px">{{ p.instrument }}</span>
+          {% if p.paper_trade %}<span class="stat-chip sc-gold" style="margin-left:4px">PAPER</span>{% endif %}
+        </div>
+        <div style="text-align:right">
+          <div style="font-size:11px;color:var(--t3)">₹{{ p.entry_price }} · {{ p.lots }}L</div>
+          <div style="font-size:10px;color:var(--red)">SL ₹{{ p.sl_price }}</div>
+        </div>
+      </div>
+      {% empty %}
+      <div style="padding:20px;text-align:center;font-size:12px;color:var(--t3)"><i class="bi bi-check-circle" style="color:var(--green)"></i> No open futures positions</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Recent Trade History -->
+  <div class="page-card" style="padding:0;overflow:hidden">
+    <div style="padding:12px 16px;border-bottom:1px solid var(--b);font-size:13px;font-weight:700;color:var(--t1);display:flex;align-items:center;gap:6px">
+      <i class="bi bi-clock-history" style="color:var(--blue)"></i> Recent Trade History
+    </div>
+    {% for t in recent_trades %}
+    <div class="trade-row">
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="pos-badge {% if t.status == 'OPEN' %}badge-open{% else %}badge-closed{% endif %}">{{ t.status }}</span>
+        <span style="color:{% if t.option_type == 'CE' %}var(--green){% else %}var(--red){% endif %};font-weight:700">{{ t.option_type }}</span>
+        <span style="color:var(--t2)">{{ t.index }} {{ t.strike }}</span>
+        {% if t.paper_trade %}<span style="font-size:10px;color:var(--t3)">[P]</span>{% endif %}
+        {% if t.exit_reason %}<span style="font-size:10px;color:var(--t3)">· {{ t.exit_reason }}</span>{% endif %}
+      </div>
+      <div style="text-align:right">
+        {% if t.pnl %}
+        <div style="font-weight:800;font-size:13px;color:{% if t.pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
+          {% if t.pnl >= 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
+        </div>
+        {% endif %}
+        <div style="font-size:10px;color:var(--t3)">{{ t.created_at|date:"d M H:i" }}</div>
+      </div>
+    </div>
+    {% empty %}
+    <div style="padding:24px;text-align:center;font-size:12px;color:var(--t3)">
+      <i class="bi bi-robot" style="font-size:24px;display:block;margin-bottom:8px;color:var(--t3)"></i>
+      No trades yet. Start paper trading to build your history.
+    </div>
+    {% endfor %}
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var _wr  = {{ portfolio.win_rate|floatformat:1|default:"0" }};
+var _shr = {{ portfolio.sharpe_ratio|floatformat:2|default:"0" }};
+
+// Win Rate Gauge
+new ApexCharts(document.getElementById('gaugeWinRate'), {
+  series: [parseFloat(_wr)],
+  chart: { type:'radialBar', height:160, background:'transparent' },
+  plotOptions: { radialBar: {
+    startAngle:-135, endAngle:135,
+    hollow:{ size:'60%' },
+    dataLabels:{ name:{ show:false }, value:{ fontSize:'22px', fontWeight:800, color: _wr>=55?'#22c55e':_wr>=45?'#f59e0b':'#ef4444', formatter: function(v){ return v+'%'; } } }
+  }},
+  fill: { type:'gradient', gradient:{ shade:'dark', type:'horizontal',
+    gradientToColors: [_wr>=55?'#22c55e':_wr>=45?'#f59e0b':'#ef4444'],
+    stops:[0,100] } },
+  stroke: { lineCap:'round' },
+  theme: { mode:'dark' },
+  colors: [_wr>=55?'#22c55e':_wr>=45?'#f59e0b':'#ef4444'],
+}).render();
+
+// Sharpe Gauge (max 3)
+var shrPct = Math.min(Math.max(_shr/3*100, 0), 100);
+new ApexCharts(document.getElementById('gaugeSharpe'), {
+  series: [parseFloat(shrPct.toFixed(1))],
+  chart: { type:'radialBar', height:160, background:'transparent' },
+  plotOptions: { radialBar: {
+    startAngle:-135, endAngle:135,
+    hollow:{ size:'60%' },
+    dataLabels:{ name:{ show:false }, value:{ fontSize:'22px', fontWeight:800, color:'#3b82f6', formatter: function(){ return _shr; } } }
+  }},
+  fill: { type:'gradient', gradient:{ shade:'dark', type:'horizontal', gradientToColors:['#60a5fa'], stops:[0,100] } },
+  stroke: { lineCap:'round' },
+  theme: { mode:'dark' },
+  colors: ['#3b82f6'],
+}).render();
+
+// Equity Curve — Chart.js
+{% if equity_curve != "[]" %}
+var curveRaw = {{ equity_curve|safe }};
+if(curveRaw.length > 0){
+  var labels = curveRaw.map(function(d){ return d.date; });
+  var values = curveRaw.map(function(d){ return d.value; });
+  var startVal = values[0] || 0;
+  var gradient = document.getElementById('equityChart').getContext('2d').createLinearGradient(0,0,0,180);
+  gradient.addColorStop(0, 'rgba(59,130,246,.35)');
+  gradient.addColorStop(1, 'rgba(59,130,246,.01)');
+  new Chart(document.getElementById('equityChart'), {
+    type:'line',
+    data:{
+      labels: labels,
+      datasets:[{
+        label:'Portfolio Value',
+        data: values,
+        borderColor:'#3b82f6',
+        borderWidth:2,
+        fill:true,
+        backgroundColor: gradient,
+        tension:.35,
+        pointRadius:0,
+        pointHoverRadius:5,
+        pointHoverBackgroundColor:'#3b82f6',
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false}, tooltip:{
+        callbacks:{label: function(c){ return ' ₹'+c.parsed.y.toLocaleString('en-IN',{maximumFractionDigits:0}); }}
+      }},
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#64748b',font:{size:10},maxTicksLimit:8} },
+        y:{ grid:{color:'rgba(255,255,255,.04)'}, ticks:{color:'#64748b',font:{size:10},
+              callback:function(v){ return '₹'+v.toLocaleString('en-IN',{maximumFractionDigits:0}); }
+           }}
+      }
+    }
+  });
+}
+{% endif %}
+</script>
+{% endblock %}

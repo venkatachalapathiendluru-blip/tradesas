@@ -47,7 +47,7 @@ API Endpoints:
    GET    /api/trade-plans/stats/        - Get statistics
 
    Query params for list:
-   - instrument: NIFTY, BANKNIFTY, SENSEX
+   - instrument: NIFTY, SENSEX
    - status: PENDING, READY, EXECUTED, EXPIRED, CANCELLED, CLOSED
    - date_from, date_to: Date range
    - confidence: LOW, MEDIUM, HIGH

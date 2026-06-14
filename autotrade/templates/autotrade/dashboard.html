@@ -1,0 +1,371 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}AutoTrade Dashboard{% endblock %}
+{% block content %}
+<style>
+  .at-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px}
+  .at-title{font-size:20px;font-weight:800;letter-spacing:-.5px}
+  .at-mode-badge{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:4px 10px;border-radius:4px;font-family:monospace}
+  .mode-paper{background:rgba(245,158,11,.1);color:#f59e0b;border:1px solid rgba(245,158,11,.25)}
+  .mode-live{background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.25)}
+  .mode-off{background:rgba(100,100,100,.1);color:#6b7280;border:1px solid rgba(100,100,100,.2)}
+
+  .stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:20px}
+  .stat-box{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px}
+  .stat-val{font-family:monospace;font-size:22px;font-weight:700;margin-bottom:2px}
+  .stat-val.g{color:#22c55e} .stat-val.r{color:#ef4444} .stat-val.b{color:#3b82f6} .stat-val.w{color:#e2e8f0}
+  .stat-lbl{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px}
+
+  .section-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .section-title{font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#4b5563;font-family:monospace}
+
+  .trade-table{width:100%;border-collapse:collapse;font-size:13px}
+  .trade-table th{font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#4b5563;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+  .trade-table td{padding:10px 10px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
+  .trade-table tr:last-child td{border-bottom:none}
+  .trade-table tr:hover td{background:rgba(255,255,255,.02)}
+
+  .type-ce{color:#22c55e;font-weight:700;font-family:monospace;font-size:11px}
+  .type-pe{color:#ef4444;font-weight:700;font-family:monospace;font-size:11px}
+  .status-open{color:#3b82f6;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700}
+  .status-closed{color:#6b7280;background:rgba(107,114,128,.08);border:1px solid rgba(107,114,128,.15);padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700}
+  .status-failed{color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700}
+  .pnl-pos{color:#22c55e;font-family:monospace;font-weight:700}
+  .pnl-neg{color:#ef4444;font-family:monospace;font-weight:700}
+  .paper-tag{font-size:9px;color:#f59e0b;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .live-tag{font-size:9px;color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+
+  .exit-btn{background:transparent;border:1px solid rgba(239,68,68,.3);color:#ef4444;padding:3px 10px;border-radius:5px;font-size:11px;cursor:pointer;transition:all .15s}
+  .exit-btn:hover{background:rgba(239,68,68,.1)}
+
+  .toggle-wrap{display:flex;align-items:center;gap:10px}
+  .toggle-btn{width:46px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;transition:background .2s}
+  .toggle-btn.on{background:#22c55e}
+  .toggle-btn.off{background:#374151}
+  .toggle-btn::after{content:'';position:absolute;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:left .2s}
+  .toggle-btn.on::after{left:25px}
+  .toggle-btn.off::after{left:3px}
+  .toggle-label{font-size:12px;color:#94a3b8}
+
+  .no-trades{text-align:center;padding:32px;color:#4b5563;font-size:13px}
+  .alert-box{padding:10px 14px;border-radius:8px;font-size:12px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+  .alert-warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);color:#f59e0b}
+  .alert-info{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.15);color:#93c5fd}
+
+  /* ── Light mode ── */
+  [data-theme="light"] .stat-box{background:#ffffff;border-color:rgba(0,0,0,.09);box-shadow:0 1px 6px rgba(0,0,0,.06)}
+  [data-theme="light"] .stat-val.w{color:#0f172a}
+  [data-theme="light"] .stat-lbl{color:#6b7280}
+  [data-theme="light"] .section-title{color:#6b7280}
+  [data-theme="light"] .trade-table{background:#fff;border-radius:10px}
+  [data-theme="light"] .trade-table th{color:#6b7280;border-bottom-color:rgba(0,0,0,.08);background:#f8fafc}
+  [data-theme="light"] .trade-table td{color:#374151;border-bottom-color:rgba(0,0,0,.05)}
+  [data-theme="light"] .trade-table tr:hover td{background:#f0f9ff}
+  [data-theme="light"] .toggle-label{color:#374151}
+  [data-theme="light"] .no-trades{color:#6b7280}
+  [data-theme="light"] .alert-info{background:rgba(37,99,235,.07);border-color:rgba(37,99,235,.18);color:#1d4ed8}
+  [data-theme="light"] .status-closed{color:#6b7280;background:rgba(107,114,128,.06);border-color:rgba(107,114,128,.12)}
+  [data-theme="light"] .at-title{color:#0f172a}
+  [data-theme="light"] .mode-paper{background:rgba(180,83,9,.08);color:#b45309;border-color:rgba(180,83,9,.22)}
+  [data-theme="light"] .mode-off{background:#f1f5f9;color:#6b7280;border-color:rgba(0,0,0,.1)}
+  /* sections wrapping open/history */
+  [data-theme="light"] .page-card{background:#fff}
+  [data-theme="light"] .section-hdr{border-bottom:1px solid rgba(0,0,0,.06);padding-bottom:10px;margin-bottom:14px}
+</style>
+
+<div class="at-header">
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="at-title">AutoTrade</div>
+    {% if profile.enabled %}
+      {% if profile.paper_mode %}
+        <span class="at-mode-badge mode-paper">● PAPER MODE</span>
+      {% else %}
+        <span class="at-mode-badge mode-live">● LIVE MODE</span>
+      {% endif %}
+    {% else %}
+      <span class="at-mode-badge mode-off">● DISABLED</span>
+    {% endif %}
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div class="toggle-wrap">
+      <button class="toggle-btn {% if profile.enabled %}on{% else %}off{% endif %}" id="toggleBtn" onclick="doToggle()"></button>
+      <span class="toggle-label" id="toggleLabel">{% if profile.enabled %}Enabled{% else %}Disabled{% endif %}</span>
+    </div>
+    <a href="{% url 'autotrade:settings' %}" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;padding:0 14px;height:32px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;font-size:12px;text-decoration:none">
+      <i class="bi bi-gear"></i> Settings
+    </a>
+  </div>
+</div>
+
+{% if not profile.is_connected and not profile.paper_mode %}
+<div class="alert-box alert-warn">
+  <i class="bi bi-exclamation-triangle"></i>
+  Live mode requires your Upstox account connected. Go to <a href="{% url 'autotrade:settings' %}" style="color:#f59e0b;font-weight:700">Settings → Connect Upstox</a>.
+</div>
+{% endif %}
+
+{% if profile.paper_mode %}
+<div class="alert-box alert-info">
+  <i class="bi bi-info-circle"></i>
+  Running in <strong>Paper Mode</strong> — signals are simulated, no real orders are placed. Switch to Live in Settings when ready.
+</div>
+{% endif %}
+
+<!-- Stats -->
+<div class="stat-grid">
+  <div class="stat-box">
+    <div class="stat-val {% if stats.daily_pnl >= 0 %}g{% else %}r{% endif %}">
+      ₹{{ stats.daily_pnl|floatformat:0 }}
+    </div>
+    <div class="stat-lbl">Today P&L</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-val {% if stats.total_pnl >= 0 %}g{% else %}r{% endif %}">
+      ₹{{ stats.total_pnl|floatformat:0 }}
+    </div>
+    <div class="stat-lbl">All-time P&L</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-val b">{{ stats.win_rate }}%</div>
+    <div class="stat-lbl">Win Rate</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-val w">{{ stats.total }}</div>
+    <div class="stat-lbl">Total Trades</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-val g">{{ stats.wins }}</div>
+    <div class="stat-lbl">Winners</div>
+  </div>
+  <div class="stat-box">
+    <div class="stat-val r">{{ stats.losses }}</div>
+    <div class="stat-lbl">Losers</div>
+  </div>
+</div>
+
+<!-- Trade outcome chart (only shown if there are trades) -->
+{% if stats.total > 0 %}
+<div style="display:grid;grid-template-columns:200px 1fr;gap:14px;margin-bottom:16px;align-items:center">
+  <div style="background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px;text-align:center">
+    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.7px;margin-bottom:8px;font-weight:700">Outcome Split</div>
+    <canvas id="donutChart" width="160" height="160"></canvas>
+  </div>
+  <div style="background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px">
+    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.7px;margin-bottom:12px;font-weight:700">Win Rate Visual</div>
+    <div style="position:relative;height:28px;border-radius:6px;background:rgba(239,68,68,.15);overflow:hidden">
+      <div style="position:absolute;left:0;top:0;bottom:0;width:{{ stats.win_rate }}%;background:linear-gradient(90deg,#22c55e,#4ade80);border-radius:6px;transition:width .6s ease"></div>
+      <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:13px;font-weight:800;color:#fff">{{ stats.win_rate }}%</div>
+    </div>
+    <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px">
+      <span style="color:#22c55e">✓ {{ stats.wins }} wins</span>
+      <span style="color:#6b7280">{{ stats.total }} total</span>
+      <span style="color:#ef4444">✗ {{ stats.losses }} losses</span>
+    </div>
+    <div style="margin-top:12px">
+      <div style="font-size:10px;color:#4b5563;margin-bottom:4px">Daily Loss Limit Usage</div>
+      {% with used=stats.daily_pnl_abs limit=profile.daily_loss_limit %}
+      <div style="position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.06)">
+        <div style="position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:{% if stats.daily_pnl <= 0 %}#ef4444{% else %}#22c55e{% endif %};width:{% if stats.daily_pnl < 0 %}{% widthratio stats.daily_pnl_abs profile.daily_loss_limit 100 %}{% else %}0{% endif %}%"></div>
+      </div>
+      <div style="font-size:10px;color:#4b5563;margin-top:4px">₹{{ stats.daily_pnl|floatformat:0 }} / ₹{{ profile.daily_loss_limit }} limit</div>
+      {% endwith %}
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- Open Trades -->
+<div style="background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;margin-bottom:16px;overflow:hidden">
+  <div class="section-hdr" style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06)">
+    <div class="section-title"><i class="bi bi-circle-fill" style="color:#3b82f6;font-size:8px"></i> Open Positions ({{ open_trades|length }})</div>
+  </div>
+  {% if open_trades %}
+  <div style="overflow-x:auto">
+    <table class="trade-table">
+      <thead>
+        <tr>
+          <th>Index / Strike</th>
+          <th>Entry</th>
+          <th>SL</th>
+          <th>Target</th>
+          <th>Mode</th>
+          <th>Time</th>
+          <th>Exit</th>
+        </tr>
+      </thead>
+      <tbody id="openTradesBody">
+        {% for t in open_trades %}
+        <tr id="trade-{{ t.id }}">
+          <td>
+            <span class="{% if t.option_type == 'CE' %}type-ce{% else %}type-pe{% endif %}">{{ t.option_type }}</span>
+            <span style="font-weight:600;margin-left:5px">{{ t.index }}</span>
+            <span style="font-family:monospace;color:#e2e8f0;font-weight:700;margin-left:4px">{{ t.strike }}</span>
+            <div style="font-size:10px;color:#4b5563;margin-top:2px">{{ t.lots }} lot{% if t.lots > 1 %}s{% endif %} × {{ t.lot_size }}</div>
+          </td>
+          <td style="font-family:monospace;color:#3b82f6;font-weight:600">₹{{ t.entry_price }}</td>
+          <td style="font-family:monospace;color:#ef4444">₹{{ t.sl_price }}</td>
+          <td style="font-family:monospace;color:#22c55e">₹{{ t.target_price }}</td>
+          <td>
+            {% if t.paper_trade %}<span class="paper-tag">PAPER</span>
+            {% else %}<span class="live-tag">LIVE</span>{% endif %}
+          </td>
+          <td style="font-size:11px;color:#4b5563">{{ t.created_at|date:"d M H:i" }}</td>
+          <td>
+            <button class="exit-btn" onclick="exitTrade({{ t.id }}, this)">Exit</button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="no-trades">
+    <i class="bi bi-activity" style="font-size:28px;opacity:.3;display:block;margin-bottom:8px"></i>
+    No open positions.<br>
+    {% if profile.enabled %}AutoTrade will open a position when the next signal fires.
+    {% else %}Enable AutoTrade above to start.{% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- Trade History -->
+<div style="background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;overflow:hidden">
+  <div class="section-hdr" style="padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06)">
+    <div class="section-title">Trade History (last 20)</div>
+  </div>
+  {% if closed_trades %}
+  <div style="overflow-x:auto">
+    <table class="trade-table">
+      <thead>
+        <tr>
+          <th>Index / Strike</th>
+          <th>Entry</th>
+          <th>Exit</th>
+          <th>P&L</th>
+          <th>Reason</th>
+          <th>Mode</th>
+          <th>Date</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in closed_trades %}
+        <tr>
+          <td>
+            <span class="{% if t.option_type == 'CE' %}type-ce{% else %}type-pe{% endif %}">{{ t.option_type }}</span>
+            <span style="font-weight:600;margin-left:5px">{{ t.index }}</span>
+            <span style="font-family:monospace;font-weight:700;margin-left:4px">{{ t.strike }}</span>
+          </td>
+          <td style="font-family:monospace;font-size:12px;color:#94a3b8">₹{{ t.entry_price }}</td>
+          <td style="font-family:monospace;font-size:12px">₹{{ t.exit_price|default:"—" }}</td>
+          <td>
+            {% if t.pnl >= 0 %}
+            <span class="pnl-pos">+₹{{ t.pnl|floatformat:0 }}</span>
+            {% else %}
+            <span class="pnl-neg">₹{{ t.pnl|floatformat:0 }}</span>
+            {% endif %}
+          </td>
+          <td>
+            <span style="font-size:10px;font-family:monospace;color:
+              {% if t.exit_reason == 'TARGET' %}#22c55e
+              {% elif t.exit_reason == 'SL' %}#ef4444
+              {% else %}#94a3b8{% endif %}">
+              {{ t.exit_reason }}
+            </span>
+          </td>
+          <td>{% if t.paper_trade %}<span class="paper-tag">PAPER</span>{% else %}<span class="live-tag">LIVE</span>{% endif %}</td>
+          <td style="font-size:11px;color:#4b5563">{{ t.created_at|date:"d M H:i" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="no-trades">No closed trades yet.</div>
+  {% endif %}
+</div>
+
+<script>
+// Trade outcome donut chart
+{% if stats.total > 0 %}
+(function(){
+  var ctx = document.getElementById('donutChart');
+  if(ctx && typeof Chart !== 'undefined'){
+    new Chart(ctx, {
+      type:'doughnut',
+      data:{
+        labels:['Wins','Losses'],
+        datasets:[{
+          data:[{{ stats.wins }}, {{ stats.losses }}],
+          backgroundColor:['rgba(34,197,94,.7)','rgba(239,68,68,.6)'],
+          borderColor:['#22c55e','#ef4444'],
+          borderWidth:1,
+        }]
+      },
+      options:{
+        responsive:false,
+        cutout:'68%',
+        plugins:{
+          legend:{display:false},
+          tooltip:{callbacks:{label:function(c){ return ' '+c.label+': '+c.parsed; }}}
+        }
+      }
+    });
+  }
+})();
+{% endif %}
+
+function doToggle() {
+  fetch("{% url 'autotrade:toggle' %}", {
+    method: "POST",
+    headers: {"X-CSRFToken": getCookie("csrftoken")}
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.ok) {
+      const btn = document.getElementById("toggleBtn");
+      const lbl = document.getElementById("toggleLabel");
+      btn.className = "toggle-btn " + (d.enabled ? "on" : "off");
+      lbl.textContent = d.enabled ? "Enabled" : "Disabled";
+    } else {
+      alert(d.error);
+    }
+  });
+}
+
+function exitTrade(id, btn) {
+  if (!confirm("Exit this trade now at market price?")) return;
+  btn.disabled = true;
+  btn.textContent = "Exiting…";
+  fetch(`/autotrade/exit/${id}/`, {
+    method: "POST",
+    headers: {"X-CSRFToken": getCookie("csrftoken")}
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.ok) {
+      const row = document.getElementById("trade-" + id);
+      if (row) row.remove();
+      alert("Exited. P&L: ₹" + d.pnl.toFixed(0));
+    } else {
+      alert("Exit failed: " + d.error);
+      btn.disabled = false;
+      btn.textContent = "Exit";
+    }
+  });
+}
+
+function getCookie(name) {
+  let v = document.cookie.match("(^|;) ?" + name + "=([^;]*)(;|$)");
+  return v ? v[2] : "";
+}
+
+// Auto-refresh open positions every 30s
+setInterval(() => {
+  fetch("{% url 'autotrade:api_trades' %}")
+    .then(r => r.json())
+    .then(d => {
+      const openTrades = d.trades.filter(t => t.status === "OPEN");
+      // Update PnL for open positions (requires LTP — simplified for paper)
+    });
+}, 30000);
+</script>
+{% endblock %}

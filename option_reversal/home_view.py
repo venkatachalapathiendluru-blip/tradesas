@@ -29,7 +29,6 @@ def home_dashboard(request):
 
     # Breakdown by index
     nifty_count = recent_signals.filter(index='NIFTY').count()
-    banknifty_count = recent_signals.filter(index='BANKNIFTY').count()
     sensex_count = recent_signals.filter(index='SENSEX').count()
 
     # Bullish vs Bearish
@@ -51,7 +50,6 @@ def home_dashboard(request):
     stats = {
         'total_signals': total_signals,
         'nifty_count': nifty_count,
-        'banknifty_count': banknifty_count,
         'sensex_count': sensex_count,
         'bullish_count': bullish_count,
         'bearish_count': bearish_count,

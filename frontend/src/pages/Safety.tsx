@@ -7,8 +7,8 @@ export function Safety() {
   return (
     <div className="p-4 max-w-4xl mx-auto">
       <div className="mb-5">
-        <div className="text-[10px] font-bold tracking-widest text-blue-400 uppercase mb-1">🛡 Safety Score</div>
-        <h1 className="text-2xl font-black text-white">Option Buyer Safety Dashboard</h1>
+        <div className="text-label text-slate-500">Safety Center</div>
+        <h1 className="text-page-title text-white">Option Buyer Safety Dashboard</h1>
         <div className="text-xs text-slate-500 mt-1">
           Should you buy options right now? Check the safety score first.
         </div>
@@ -24,16 +24,15 @@ export function Safety() {
         </div>
       ) : (
         <div className="text-center py-16 text-slate-500">
-          <div className="text-4xl mb-3 opacity-25">🛡</div>
+          <div className="text-sm font-black uppercase tracking-widest text-slate-600 mb-3">Safety</div>
           <p>Cache warming — prices loading…</p>
           <p className="text-xs mt-1">Start the Django server to warm the cache</p>
         </div>
       )}
 
-      {/* Beginner guide */}
-      <div className="mt-6 rounded-2xl bg-[var(--bg-panel)] border border-white/7 p-5">
-        <div className="text-[10px] font-bold tracking-widest text-slate-500 uppercase mb-3">
-          📖 What is the Safety Score?
+      <div className="mt-6 card p-5">
+        <div className="text-label text-slate-500 mb-3">
+          Desk Risk Rules
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-slate-400">
           <div className="space-y-2">

@@ -47,13 +47,12 @@ def get_next_weekly_expiry(for_date: date = None) -> date:
 
 
 def get_lot_size(instrument: str) -> int:
-    """Get lot size for instrument"""
+    """Get lot size for instrument (NSE/BSE 2025-2026 revised sizes)"""
     lot_sizes = {
-        "NIFTY": 75,
-        "BANKNIFTY": 15,
-        "SENSEX": 10
+        "NIFTY":  65,
+        "SENSEX": 20,
     }
-    return lot_sizes.get(instrument, 75)
+    return lot_sizes.get(str(instrument).upper(), 65)
 
 
 class TradePlanGenerator:
@@ -314,25 +313,38 @@ class TradePlanGenerator:
     
     def determine_trade_side(self, conditions: Dict) -> Optional[str]:
         """
-        Determine whether to trade CE or PE based on conditions
+        Determine whether to trade CE or PE.
+        Priority: live data_cache signal > safety engine suggestion > trend/breakout.
         """
-        trend = conditions.get("trend", "NEUTRAL")
-        breakout = conditions.get("breakout", "NONE")
+        # 1. Live data_cache signal (same source as Daily Setup — highest priority)
+        try:
+            from optionchain.data_cache import get as _dc_get
+            _dc = _dc_get(self.instrument)
+            if _dc:
+                _sig = _dc.get("signal", {})
+                _dir = _sig.get("direction") if _sig else None
+                _conf = float(_sig.get("confidence", 0) or 0) if _sig else 0
+                if _dir in ("CE", "PE") and _conf >= 40:
+                    return _dir
+        except Exception:
+            pass
+
+        # 2. Safety engine suggestion
         suggested_side = conditions.get("suggested_side")
-        
-        # If safety engine suggests a side, prefer it
         if suggested_side == "CALL":
             return "CE"
         elif suggested_side == "PUT":
             return "PE"
-        
-        # Otherwise use trend and breakout
+
+        # 3. Trend + breakout fallback
+        trend = conditions.get("trend", "NEUTRAL")
+        breakout = conditions.get("breakout", "NONE")
         if breakout == "UP" or (trend == "UP" and breakout == "NONE"):
             return "CE"
         elif breakout == "DOWN" or (trend == "DOWN" and breakout == "NONE"):
             return "PE"
-        
-        return None  # Can't determine
+
+        return None
     
     def _select_atm_strike_from_chain(self, spot_price: float) -> Optional[int]:
         """Select nearest ATM strike for current instrument using OptionChain.
@@ -381,20 +393,49 @@ class TradePlanGenerator:
     
     def fetch_option_premium(self, strike: int, side: str) -> Optional[float]:
         """
-        Fetch current option premium from market data
+        Fetch current option premium from the live option chain cache.
+        Falls back to a VIX-based estimate when cache is empty (outside market hours).
         """
+        # 1. Try the live option chain cache (keyed by instrument)
         try:
-            from marketdata.views import fetch_nifty_option_chain
-            
-            _, option_data = fetch_nifty_option_chain()
-            
-            for row in option_data:
-                if row.get("strikePrice") == strike:
-                    opt = row.get(side, {})
-                    return float(opt.get("lastPrice", 0))
+            from django.core.cache import cache as _cache
+            cached = _cache.get(f"oc:{self.instrument.upper()}")
+            if cached:
+                chain = cached.get("chain") or []
+                if isinstance(chain, list):
+                    for row in chain:
+                        if row.get("strikePrice") == strike:
+                            opt = row.get(side) or row.get(side.lower()) or {}
+                            price = opt.get("lastPrice") or opt.get("last") or 0
+                            if price and float(price) >= 5:
+                                return float(price)
+                elif isinstance(chain, dict):
+                    entry = chain.get(str(strike)) or chain.get(strike)
+                    if entry:
+                        opt = entry.get(side) or entry.get(side.lower()) or {}
+                        price = opt.get("lastPrice") or opt.get("last") or 0
+                        if price and float(price) >= 5:
+                            return float(price)
         except Exception as e:
-            logger.warning(f"Error fetching option premium: {e}")
-        
+            logger.warning(f"Cache premium lookup failed: {e}")
+
+        # 2. Estimate from spot price + VIX using simplified option pricing
+        try:
+            from django.core.cache import cache as _cache
+            cached = _cache.get(f"oc:{self.instrument.upper()}")
+            spot = (cached or {}).get("spot")
+            if not spot:
+                from marketdata.models_indicators import VIXIndicator
+                vix_row = VIXIndicator.objects.order_by("-date").first()
+                vix = float(vix_row.vix_value) if vix_row else 15.0
+                # Rough ATM premium ≈ spot * vix/100 * sqrt(days_to_expiry/365) / 2.5
+                import math
+                days = 5  # assume near-expiry plan
+                atm_premium = (strike * vix / 100 * math.sqrt(days / 365)) / 2.5
+                return round(max(atm_premium, 30), 2)
+        except Exception as e:
+            logger.warning(f"VIX-based estimate failed: {e}")
+
         return None
     
     def generate_plan(self, force: bool = False) -> Optional[TradePlan]:

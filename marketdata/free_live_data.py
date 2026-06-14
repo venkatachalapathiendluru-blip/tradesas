@@ -26,29 +26,27 @@ NSE_ALL_INDICES_API = "https://www.nseindia.com/api/allIndices"
 NSE_INDEX_API = "https://www.nseindia.com/api/equity-stockIndices?index={index}"
 NSE_OPTION_CHAIN_PAGE = "https://www.nseindia.com/option-chain"
 
-# allIndices name → INDEX key mapping
 NSE_ALL_INDICES_NAME = {
-    "NIFTY": "NIFTY 50",
-    "BANKNIFTY": "NIFTY BANK",
-    "SENSEX": "S&P BSE SENSEX",
+    "NIFTY":      "NIFTY 50",
+    "SENSEX":     "S&P BSE SENSEX",
+    "BANKNIFTY":  "NIFTY BANK",
+    "FINNIFTY":   "NIFTY FIN SERVICE",
+    "MIDCAP":     "NIFTY MIDCAP 100",
 }
 
 INDEX_TO_NSE = {
     "NIFTY": "NIFTY%2050",
     "SENSEX": "S%26P%20BSE%20SENSEX",
-    "BANKNIFTY": "NIFTY%20BANK",
 }
 
 INDEX_TO_YAHOO = {
     "NIFTY": "^NSEI",
     "SENSEX": "^BSESN",
-    "BANKNIFTY": "^NSEBANK",
 }
 
 DEMO_QUOTES = {
     "NIFTY": {"price": 22485.75, "change": 142.3, "change_pct": 0.64},
     "SENSEX": {"price": 73984.15, "change": 468.25, "change_pct": 0.64},
-    "BANKNIFTY": {"price": 48672.8, "change": 355.4, "change_pct": 0.74},
 }
 
 
@@ -58,7 +56,6 @@ def _nse_session() -> requests.Session:
     session.mount("https://", HTTPAdapter(max_retries=retries))
     session.headers.update(NSE_HEADERS)
     try:
-        # Warm-up for cookies required by NSE edge protections.
         session.get("https://www.nseindia.com", timeout=1.5)
     except Exception:
         pass
@@ -81,21 +78,14 @@ def _normalize_quote(last: float, change: float, change_pct: float, source: str,
     }
 
 
-def get_index_quote(index: str) -> Dict:
-    """Return index quote from free sources with NSE primary."""
-    idx = (index or "NIFTY").upper()
-
+def _fetch_index_quote_raw(idx: str) -> Dict:
+    """Uncached inner fetch — tries NSE -> yfinance -> demo."""
     if os.getenv("USE_DEMO_QUOTES", "").lower() in {"1", "true", "yes"}:
-        demo_quote = DEMO_QUOTES.get(idx)
-        if demo_quote:
-            return _normalize_quote(
-                demo_quote["price"],
-                demo_quote["change"],
-                demo_quote["change_pct"],
-                "demo",
-            )
+        dq = DEMO_QUOTES.get(idx)
+        if dq:
+            return _normalize_quote(dq["price"], dq["change"], dq["change_pct"], "demo")
 
-    # SENSEX Primary: BSE India API (real-time, no delay)
+    # SENSEX: BSE India API
     if idx == "SENSEX":
         try:
             bse_url = "https://api.bseindia.com/BseIndiaAPI/api/getScripHeaderData/w?Debtflag=&scripcode=1&seriesid="
@@ -110,41 +100,38 @@ def get_index_quote(index: str) -> Dict:
             d = resp.json()
             ltp_data = d.get("CurrRate", {})
             ltp = ltp_data.get("LTP", "")
-            chg = ltp_data.get("Chg", "0")
-            pchg = ltp_data.get("PcChg", "0")
             if ltp:
                 price_f = float(str(ltp).replace(",", ""))
-                chg_f   = float(str(chg).replace(",", ""))
-                pct_f   = float(str(pchg).replace(",", ""))
-                prev_close = round(price_f - chg_f, 2)
+                chg_f = float(str(ltp_data.get("Chg", "0")).replace(",", ""))
+                pct_f = float(str(ltp_data.get("PcChg", "0")).replace(",", ""))
                 return _normalize_quote(price_f, chg_f, pct_f, "bse_api",
-                                        prev_close=prev_close)
+                                        prev_close=round(price_f - chg_f, 2))
         except Exception as exc:
-            logger.debug("BSE API fetch failed for SENSEX: %s", exc)
+            logger.debug("BSE API failed for SENSEX: %s", exc)
 
-    # Primary: NSE allIndices (no cookie warmup needed, fast and reliable)
+    # NSE allIndices — short connect+read timeout to fail fast
     all_idx_name = NSE_ALL_INDICES_NAME.get(idx)
     if all_idx_name and idx != "SENSEX":
         try:
             session = requests.Session()
             session.headers.update(NSE_HEADERS)
-            resp = session.get(NSE_ALL_INDICES_API, timeout=4)
+            resp = session.get(NSE_ALL_INDICES_API, timeout=(3, 6))
             resp.raise_for_status()
             rows = resp.json().get("data") or []
             row = next((r for r in rows if r.get("index") == all_idx_name), None)
-            if row:
-                last = row.get("last")
-                change = row.get("variation") or row.get("change")
-                change_pct = row.get("percentChange") or row.get("pChange")
-                if last:
-                    return _normalize_quote(
-                        last, change or 0, change_pct or 0, "nse_all",
-                        open_=row.get("open"), high=row.get("high"),
-                        low=row.get("low"), prev_close=row.get("previousClose"),
-                    )
+            if row and row.get("last"):
+                return _normalize_quote(
+                    row["last"],
+                    row.get("variation") or row.get("change") or 0,
+                    row.get("percentChange") or row.get("pChange") or 0,
+                    "nse_all",
+                    open_=row.get("open"), high=row.get("high"),
+                    low=row.get("low"), prev_close=row.get("previousClose"),
+                )
         except Exception as exc:
-            logger.debug("NSE allIndices fetch failed for %s: %s", idx, exc)
+            logger.debug("NSE allIndices failed for %s: %s", idx, exc)
 
+    # yfinance fast_info fallback
     y_symbol = INDEX_TO_YAHOO.get(idx)
     if y_symbol and yf is not None:
         try:
@@ -167,23 +154,30 @@ def get_index_quote(index: str) -> Dict:
         except Exception as exc:
             logger.debug("Yahoo fast_info failed for %s: %s", idx, exc)
 
-    demo_quote = DEMO_QUOTES.get(idx)
-    if demo_quote:
+    # Demo fallback
+    dq = DEMO_QUOTES.get(idx)
+    if dq:
         logger.info("Falling back to demo quote for %s", idx)
-        return _normalize_quote(
-            demo_quote["price"],
-            demo_quote["change"],
-            demo_quote["change_pct"],
-            "demo",
-        )
+        return _normalize_quote(dq["price"], dq["change"], dq["change_pct"], "demo")
 
-    return {
-        "price": 0.0,
-        "change": 0.0,
-        "change_pct": 0.0,
-        "direction": "neutral",
-        "source": "none",
-    }
+    return {"price": 0.0, "change": 0.0, "change_pct": 0.0, "direction": "neutral", "source": "none"}
+
+
+def get_index_quote(index: str, cache_ttl: int = 30) -> Dict:
+    """Return index quote. Cached in Redis for 30s to avoid repeated slow API calls."""
+    idx = (index or "NIFTY").upper()
+    try:
+        from django.core.cache import cache as _rc
+        _ck = f"iq:{idx}"
+        hit = _rc.get(_ck)
+        if hit:
+            return hit
+        result = _fetch_index_quote_raw(idx)
+        # Cache real prices for 30s; cache failures for 5s to avoid hammering failing APIs
+        _rc.set(_ck, result, cache_ttl if result.get("price") else 5)
+        return result
+    except Exception:
+        return _fetch_index_quote_raw(idx)
 
 
 def get_last_price(index: str = "NIFTY") -> Optional[float]:

@@ -3,7 +3,10 @@
 Calculation Logic for Option Buyer Safety Indicators
 """
 
-import pandas as pd
+try:
+    import pandas as pd
+except Exception:
+    pd = None
 import numpy as np
 from decimal import Decimal
 from datetime import datetime, timedelta, date
@@ -23,7 +26,7 @@ class ATRCalculator:
         return max(tr1, tr2, tr3)
 
     @staticmethod
-    def calculate_atr(prices_df: pd.DataFrame, period: int = 14) -> Dict:
+    def calculate_atr(prices_df, period: int = 14) -> Dict:
         """
         Calculate ATR from OHLC data
 
@@ -472,7 +475,7 @@ class MarketStructureDetector:
     """Detect Market Structure Patterns"""
 
     @staticmethod
-    def detect_structure(prices_df: pd.DataFrame) -> Dict:
+    def detect_structure(prices_df) -> Dict:
         """
         Detect market structure from price data
 
@@ -507,7 +510,7 @@ class MarketStructureDetector:
         }
 
     @staticmethod
-    def _find_swing_points(df: pd.DataFrame) -> Dict:
+    def _find_swing_points(df) -> Dict:
         """Find swing highs and lows"""
         highs = df['high'].values
         lows = df['low'].values
@@ -531,7 +534,7 @@ class MarketStructureDetector:
         }
 
     @staticmethod
-    def _determine_structure(df: pd.DataFrame, swing_points: Dict, current_price: float) -> Dict:
+    def _determine_structure(df, swing_points: Dict, current_price: float) -> Dict:
         """Determine market structure type"""
         swing_highs = swing_points['swing_highs']
         swing_lows = swing_points['swing_lows']
@@ -612,7 +615,7 @@ class MarketStructureDetector:
         }
 
     @staticmethod
-    def _analyze_volume(df: pd.DataFrame) -> Dict:
+    def _analyze_volume(df) -> Dict:
         """Analyze volume patterns"""
         if 'volume' not in df.columns:
             return {

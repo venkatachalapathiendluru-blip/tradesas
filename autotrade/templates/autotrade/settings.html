@@ -1,0 +1,157 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}AutoTrade Settings{% endblock %}
+{% block content %}
+<style>
+  .settings-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:700px){.settings-grid{grid-template-columns:1fr}}
+  .card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:20px}
+  .card-title{font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#4b5563;font-family:monospace;margin-bottom:16px;display:flex;align-items:center;gap:7px}
+  .form-row{margin-bottom:14px}
+  .form-label{display:block;font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:5px;letter-spacing:.3px}
+  .form-input,.form-select{width:100%;background:#060A12;border:1px solid rgba(255,255,255,.09);border-radius:8px;padding:9px 12px;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;transition:border-color .15s}
+  .form-input:focus,.form-select:focus{border-color:#3b82f6;box-shadow:0 0 0 2px rgba(59,130,246,.1)}
+  .form-hint{font-size:10.5px;color:#4b5563;margin-top:4px}
+  .btn-save{background:#3b82f6;color:#fff;border:none;border-radius:8px;padding:10px 20px;font-size:13px;font-weight:700;cursor:pointer;transition:background .15s;font-family:inherit}
+  .btn-save:hover{background:#2563eb}
+  .btn-danger{background:transparent;color:#ef4444;border:1px solid rgba(239,68,68,.3);border-radius:8px;padding:8px 16px;font-size:12px;cursor:pointer;font-family:inherit;transition:all .15s}
+  .btn-danger:hover{background:rgba(239,68,68,.08)}
+  .btn-green{background:#16a34a;color:#fff;border:none;border-radius:8px;padding:10px 18px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:background .15s;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
+  .btn-green:hover{background:#15803d}
+  .connected-box{display:flex;align-items:center;justify-content:space-between;background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:12px 14px}
+  .connected-info{font-size:12px;color:#94a3b8}
+  .connected-info strong{color:#22c55e;display:block;margin-bottom:2px}
+  .disconnected-box{background:rgba(245,158,11,.05);border:1px solid rgba(245,158,11,.15);border-radius:8px;padding:14px}
+  .warning-box{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:12px 14px;font-size:12px;color:#fca5a5;margin-bottom:14px;line-height:1.6}
+  .check-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .check-row input[type=checkbox]{width:14px;height:14px;accent-color:#3b82f6;cursor:pointer}
+  .check-row label{font-size:13px;color:#e2e8f0;cursor:pointer}
+
+  .msg{padding:10px 14px;border-radius:8px;font-size:12px;margin-bottom:14px}
+  .msg-success{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);color:#86efac}
+  .msg-error{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:#fca5a5}
+</style>
+
+{% for msg in messages %}
+<div class="msg {% if msg.level == 25 %}msg-success{% else %}msg-error{% endif %}">
+  <i class="bi bi-{% if msg.level == 25 %}check-circle{% else %}exclamation-circle{% endif %}"></i> {{ msg }}
+</div>
+{% endfor %}
+
+<div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+  <a href="{% url 'autotrade:dashboard' %}" style="color:#4b5563;font-size:20px;text-decoration:none"><i class="bi bi-arrow-left"></i></a>
+  <div style="font-size:20px;font-weight:800;letter-spacing:-.5px">AutoTrade Settings</div>
+</div>
+
+<div class="settings-grid">
+
+  <!-- Left: Upstox Connection -->
+  <div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-title"><i class="bi bi-plug-fill" style="color:#3b82f6"></i> Upstox Account</div>
+
+      {% if profile.is_connected %}
+      <div class="connected-box">
+        <div class="connected-info">
+          <strong><i class="bi bi-check-circle-fill"></i> Connected</strong>
+          Last authorized: {{ profile.upstox_connected_at|date:"d M Y H:i" }}
+        </div>
+        <a href="{% url 'autotrade:disconnect_upstox' %}" class="btn-danger">Disconnect</a>
+      </div>
+      <div style="font-size:11px;color:#4b5563;margin-top:8px">
+        Upstox tokens expire daily at midnight. Reconnect each morning before 9:15 AM.
+      </div>
+      {% else %}
+      <div class="disconnected-box">
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:12px;line-height:1.6">
+          Connect your personal Upstox account to enable live order execution. Each user connects their own account — your money, your orders.
+        </div>
+        <a href="{% url 'autotrade:connect_upstox' %}" class="btn-green">
+          <i class="bi bi-plug-fill"></i> Connect My Upstox Account
+        </a>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Risk Warning -->
+    <div class="card">
+      <div class="card-title"><i class="bi bi-shield-exclamation" style="color:#f59e0b"></i> Risk Disclaimer</div>
+      <div style="font-size:11.5px;color:#94a3b8;line-height:1.7">
+        <div style="margin-bottom:8px">⚠️ <strong style="color:#f59e0b">Automated trading carries significant risk.</strong></div>
+        <div>• Always start with Paper Mode to verify signals match your expectation.</div>
+        <div>• Set a daily loss limit you are 100% comfortable losing.</div>
+        <div>• The system places MIS (intraday) orders — all positions auto-close by 3:20 PM.</div>
+        <div>• This platform is not SEBI registered. You are responsible for your own trades.</div>
+        <div>• Never trade with capital you cannot afford to lose.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: Trade Settings -->
+  <div>
+    <div class="card">
+      <div class="card-title"><i class="bi bi-sliders" style="color:#3b82f6"></i> Trade Configuration</div>
+
+      <form method="post">
+        {% csrf_token %}
+
+        <div class="form-row">
+          <label class="form-label">Mode</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <label style="display:flex;align-items:center;gap:8px;background:#060A12;border:1px solid {% if profile.paper_mode %}rgba(245,158,11,.3){% else %}rgba(255,255,255,.07){% endif %};border-radius:8px;padding:10px 12px;cursor:pointer">
+              <input type="radio" name="paper_mode" value="1" {% if profile.paper_mode %}checked{% endif %}>
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#f59e0b">Paper Mode</div>
+                <div style="font-size:10px;color:#4b5563">Simulated. No real orders.</div>
+              </div>
+            </label>
+            <label style="display:flex;align-items:center;gap:8px;background:#060A12;border:1px solid {% if not profile.paper_mode %}rgba(239,68,68,.3){% else %}rgba(255,255,255,.07){% endif %};border-radius:8px;padding:10px 12px;cursor:pointer">
+              <input type="radio" name="paper_mode" value="0" {% if not profile.paper_mode %}checked{% endif %}>
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#ef4444">Live Mode</div>
+                <div style="font-size:10px;color:#4b5563">Real orders on your account.</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Indices to trade</label>
+          <div class="check-row"><input type="checkbox" name="indices" value="NIFTY" id="idx-n" {% if "NIFTY" in profile.indices %}checked{% endif %}><label for="idx-n">NIFTY</label></div>
+          <div class="check-row"><input type="checkbox" name="indices" value="SENSEX" id="idx-s" {% if "SENSEX" in profile.indices %}checked{% endif %}><label for="idx-s">SENSEX</label></div>
+          <div class="check-row"><input type="checkbox" name="indices" value="BANKNIFTY" id="idx-b" {% if "BANKNIFTY" in profile.indices %}checked{% endif %}><label for="idx-b">BANKNIFTY</label></div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Lots per trade</label>
+          <input type="number" name="lots" class="form-input" value="{{ profile.lots_per_trade }}" min="1" max="10">
+          <div class="form-hint">NIFTY lot = 65 qty. 1 lot at ₹180 = ₹11,700 capital needed.</div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Max open trades at once</label>
+          <input type="number" name="max_trades" class="form-input" value="{{ profile.max_open_trades }}" min="1" max="5">
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Daily loss limit (₹)</label>
+          <input type="number" name="loss_limit" class="form-input" value="{{ profile.daily_loss_limit|floatformat:0 }}" min="500" step="500">
+          <div class="form-hint">AutoTrade stops for the day when this loss is hit.</div>
+        </div>
+
+        <div class="form-row">
+          <label class="form-label">Minimum signal confidence</label>
+          <select name="confidence" class="form-select">
+            <option value="HIGH" {% if profile.min_confidence == "HIGH" %}selected{% endif %}>HIGH signals only (safer)</option>
+            <option value="MEDIUM" {% if profile.min_confidence == "MEDIUM" %}selected{% endif %}>MEDIUM + HIGH signals</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn-save" style="width:100%;margin-top:4px">
+          <i class="bi bi-check-lg"></i> Save Settings
+        </button>
+      </form>
+    </div>
+  </div>
+
+</div>
+{% endblock %}

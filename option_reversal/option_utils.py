@@ -13,11 +13,11 @@ import math
 def get_next_expiry_dates(index: str, count: int = 6) -> List[date]:
     """
     Get next N expiry dates for an index
-    NIFTY & BANKNIFTY: Weekly expiries (every Thursday)
+    NIFTY: Weekly expiries (every Thursday)
     SENSEX: Monthly expiries (last Thursday of month)
 
     Args:
-        index: NIFTY, BANKNIFTY, or SENSEX
+        index: NIFTY or SENSEX
         count: Number of expiries to return
 
     Returns:
@@ -26,7 +26,7 @@ def get_next_expiry_dates(index: str, count: int = 6) -> List[date]:
     today = datetime.now().date()
     expiries = []
 
-    if index in ["NIFTY", "BANKNIFTY"]:
+    if index in ["NIFTY"]:
         # Weekly expiries - every Thursday
         current_date = today
         while len(expiries) < count:
@@ -74,7 +74,7 @@ def fetch_option_premium(index: str, expiry_date: date, strike: float, option_ty
     Fetch real option premium from OptionChain table
 
     Args:
-        index: NIFTY, BANKNIFTY, or SENSEX
+        index: NIFTY or SENSEX
         expiry_date: Expiry date
         strike: Strike price
         option_type: 'CE' or 'PE'
@@ -165,7 +165,7 @@ def get_option_premium_with_fallback(
     Get option premium - try real data first, fallback to theoretical calculation
 
     Args:
-        index: NIFTY, BANKNIFTY, or SENSEX
+        index: NIFTY or SENSEX
         expiry_date: Expiry date
         strike: Strike price
         option_type: 'CE' or 'PE'
@@ -205,7 +205,7 @@ def calculate_entry_target_sl_with_expiry(
     Calculate entry, targets, and stop loss based on expiry
 
     Args:
-        index: NIFTY, BANKNIFTY, or SENSEX
+        index: NIFTY or SENSEX
         expiry_date: Selected expiry date
         strike: Strike price
         option_type: 'CE' or 'PE'

@@ -212,11 +212,26 @@
 
   <!-- Index tabs -->
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-    <a href="?index=NIFTY"     class="idx-tab {% if index == 'NIFTY' %}active{% endif %}"     onclick="switchIdx(event,'NIFTY')">NIFTY</a>
-    <a href="?index=BANKNIFTY" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}" onclick="switchIdx(event,'BANKNIFTY')">BANKNIFTY</a>
-    <a href="?index=SENSEX"    class="idx-tab {% if index == 'SENSEX' %}active{% endif %}"    onclick="switchIdx(event,'SENSEX')">SENSEX</a>
+    <a href="?index=NIFTY"  class="idx-tab {% if index == 'NIFTY' %}active{% endif %}"  onclick="switchIdx(event,'NIFTY')">NIFTY</a>
+    <a href="?index=SENSEX" class="idx-tab {% if index == 'SENSEX' %}active{% endif %}" onclick="switchIdx(event,'SENSEX')">SENSEX</a>
   </div>
 </div>
+
+<!-- ── RBI MPC Event Banner ──────────────────────────────────── -->
+{% if rbi_event %}
+<div style="padding:11px 16px;border-radius:11px;margin-bottom:14px;display:flex;align-items:center;gap:10px;
+  {% if rbi_event.urgency == 'danger' %}background:rgba(244,63,94,.10);border:1.5px solid rgba(244,63,94,.45);
+  {% elif rbi_event.urgency == 'warning' %}background:rgba(234,179,8,.08);border:1.5px solid rgba(234,179,8,.4);
+  {% else %}background:rgba(59,130,246,.07);border:1.5px solid rgba(59,130,246,.3);{% endif %}">
+  <span style="font-size:18px;">{% if rbi_event.urgency == 'danger' %}🔴{% elif rbi_event.urgency == 'warning' %}🟡{% else %}🔵{% endif %}</span>
+  <div>
+    <div style="font-size:12px;font-weight:800;color:{% if rbi_event.urgency == 'danger' %}var(--red){% elif rbi_event.urgency == 'warning' %}var(--warn){% else %}var(--info){% endif %};">
+      {{ rbi_event.label }} — {{ rbi_event.date }}
+    </div>
+    <div style="font-size:11px;color:var(--t2);margin-top:2px;">{{ rbi_event.note }}</div>
+  </div>
+</div>
+{% endif %}
 
 <!-- ══════════════════════════════════════════════════════════ -->
 <!--  TODAY'S {{ index }} TRADE HERO CARD                       -->
@@ -334,8 +349,16 @@
   <div style="background:rgba(234,179,8,.06);border:1px solid rgba(234,179,8,.25);border-radius:12px;padding:16px 18px;margin-bottom:12px;">
     <div style="font-size:13px;font-weight:800;color:var(--warn);margin-bottom:8px;">⚖ Why We're Waiting</div>
     <div style="display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--t2);line-height:1.6;">
+      {% if cross_index_conflict %}
+      <div>• <b style="color:var(--red);">Signal Conflict — {{ index }} vs {% if index == 'NIFTY' %}SENSEX{% else %}NIFTY{% endif %}:</b> {{ conflict_note }} NIFTY and SENSEX always move in the same direction — when they disagree, neither signal is reliable.</div>
+      {% endif %}
+      {% if rbi_event and rbi_event.days_to <= 0 %}
+      <div>• <b style="color:var(--red);">RBI MPC DECISION DAY</b> — Rate decision announcement causes extreme volatility and gaps. Avoid directional option buys; wait for post-announcement trend to establish.</div>
+      {% elif rbi_event and rbi_event.days_to == 1 %}
+      <div>• <b style="color:var(--warn);">RBI Decision TOMORROW</b> — Pre-event uncertainty suppresses signals. Institutions are hedging. Avoid large positions today.</div>
+      {% endif %}
       {% if short_term and short_term.confidence < 55 %}
-      <div>• <b style="color:var(--warn);">Confidence {{ short_term.confidence }}% — below 55% threshold.</b> 5m and 30m signals are not aligned well enough. Wait for both timeframes to agree.</div>
+      <div>• <b style="color:var(--warn);">Confidence {{ short_term.confidence }}% — below 55% threshold.</b> Market signals are not aligned strongly enough for a directional trade.</div>
       {% endif %}
       {% if has_high_alert %}
       {% for alert in trap_alerts %}{% if alert.severity == 'HIGH' %}
@@ -947,23 +970,6 @@
 </div>
 
 <!-- ══════════════════════════════════════════════════════════ -->
-<!--  ASK CLAUDE AI                                             -->
-<!-- ══════════════════════════════════════════════════════════ -->
-<div id="claudePanel" style="display:none;margin-bottom:14px;background:linear-gradient(135deg,rgba(171,71,188,.06),rgba(33,150,243,.04));border:1.5px solid rgba(171,71,188,.3);border-radius:12px;overflow:hidden;">
-  <div style="padding:10px 18px;border-bottom:1px solid rgba(171,71,188,.15);display:flex;justify-content:space-between;align-items:center;">
-    <div style="font-size:12px;font-weight:700;color:#ab47bc;display:flex;align-items:center;gap:6px;"><i class="bi bi-stars"></i> Claude AI Analysis</div>
-    <div style="font-size:10px;color:var(--t3);" id="claudeMeta">claude-sonnet-4-6</div>
-  </div>
-  <div id="claudeLoading" style="display:none;padding:24px;text-align:center;color:var(--t2);font-size:12px;">Analysing market…</div>
-  <div id="claudeBody" style="padding:16px 18px;"></div>
-</div>
-<div style="text-align:center;margin-bottom:20px;">
-  <button id="claudeBtn" onclick="askClaude()" style="padding:9px 24px;border-radius:22px;border:none;background:linear-gradient(135deg,#ab47bc,#2196f3);color:#fff;font-size:12px;font-weight:800;cursor:pointer;box-shadow:0 4px 18px rgba(171,71,188,.35);letter-spacing:.3px;">
-    <i class="bi bi-stars"></i> Ask Claude AI
-  </button>
-</div>
-
-<!-- ══════════════════════════════════════════════════════════ -->
 <!--  SCRIPTS                                                   -->
 <!-- ══════════════════════════════════════════════════════════ -->
 <script>
@@ -1161,68 +1167,5 @@ function switchIdx(e, idx) {
   setInterval(updateStrip, 30000);
 })();
 
-/* ── Claude AI ── */
-function askClaude() {
-  const panel   = document.getElementById('claudePanel');
-  const loading = document.getElementById('claudeLoading');
-  const body    = document.getElementById('claudeBody');
-  const btn     = document.getElementById('claudeBtn');
-  const meta    = document.getElementById('claudeMeta');
-
-  panel.style.display = 'block';
-  loading.style.display = 'block';
-  body.innerHTML = '';
-  btn.disabled = true;
-  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
-  const payload = {
-    index: '{{ index }}',
-    spot: {{ live_price|default:0 }},
-    live_pct: {{ live_pct|default:0 }},
-    vix: {{ vix|default:0 }},
-    pcr: {{ pcr|default:0 }},
-    max_pain: {{ max_pain|default:0 }},
-    dte: {{ dte|default:1 }},
-    atm: {{ atm|default:0 }},
-    overall_bias: '{{ overall_bias }}',
-    atm_ce_ltp: {{ trade_plan.atm_ce_ltp|default:0 }},
-    atm_pe_ltp: {{ trade_plan.atm_pe_ltp|default:0 }},
-    expiry_date: '{{ expiry_date }}',
-    oi_source: '{{ oi_source }}',
-    ce_wall: {% if playbook %}{{ playbook.ce_wall }}{% else %}0{% endif %},
-    pe_wall: {% if playbook %}{{ playbook.pe_wall }}{% else %}0{% endif %},
-    fii_net: {% if latest_fii %}{{ latest_fii.fii_net|default:0 }}{% else %}0{% endif %},
-  };
-
-  fetch('/marketdata/api/claude-analysis/', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
-    body: JSON.stringify(payload),
-  })
-    .then(r => r.json())
-    .then(d => {
-      loading.style.display = 'none';
-      if (d.error) {
-        body.innerHTML = `<div style="color:var(--red);padding:10px;">${d.error}</div>`;
-      } else {
-        const html = d.analysis
-          .replace(/\*\*(.*?)\*\*/g, '<b style="color:var(--t1);">$1</b>')
-          .replace(/\*(.*?)\*/g, '<i>$1</i>')
-          .replace(/\n/g, '<br>');
-        body.innerHTML = `<div style="font-size:13px;color:var(--t2);line-height:1.75;">${html}</div>
-          <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--b);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-            <span style="font-size:10px;color:var(--t3);">${d.model} · ${d.tokens_used} tokens · ${d.timestamp}</span>
-            <button onclick="askClaude()" style="padding:4px 12px;border-radius:8px;border:1px solid rgba(171,71,188,.4);background:rgba(171,71,188,.1);color:#ab47bc;font-size:11px;cursor:pointer;">↻ Refresh</button>
-          </div>`;
-        meta.textContent = d.model + ' · ' + d.tokens_used + ' tokens · ' + d.timestamp;
-      }
-      btn.disabled = false;
-    })
-    .catch(e => {
-      loading.style.display = 'none';
-      body.innerHTML = `<div style="color:var(--red);padding:10px;">Request failed: ${e.message}</div>`;
-      btn.disabled = false;
-    });
-}
 </script>
 {% endblock %}

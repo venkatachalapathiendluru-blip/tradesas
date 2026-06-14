@@ -13,9 +13,11 @@ services:
     plan: free
     buildCommand: |
       pip install -r requirements.txt
-      python manage.py migrate
+      python manage.py migrate --noinput
       python manage.py collectstatic --noinput
-    startCommand: gunicorn trading_assistant.wsgi:application
+    # Daphne (ASGI) is required for Django Channels WebSocket support.
+    # gunicorn wsgi would break option chain live feed and WebSocket consumers.
+    startCommand: daphne -b 0.0.0.0 -p $PORT trading_assistant.asgi:application
     envVars:
       - key: PYTHON_VERSION
         value: 3.10.13
@@ -23,9 +25,118 @@ services:
         generateValue: true
       - key: DEBUG
         value: False
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trading-assistant-db
+          property: connectionString
       - key: REDIS_URL
         fromService:
           name: trading-assistant-redis
           type: redis
           property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      # Set these in Render dashboard — never commit real values here
+      - key: ALLOWED_HOSTS
+        sync: false
+      - key: CSRF_TRUSTED_ORIGINS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_OWNER_CHAT_ID
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: UPSTOX_API_KEY
+        sync: false
+      - key: UPSTOX_API_SECRET
+        sync: false
+      - key: UPSTOX_REDIRECT_URI
+        sync: false
 
+  # Celery worker — runs signal generation, autotrade monitoring, Telegram alerts.
+  # Requires a paid Render plan (Starter $7/mo) — free plan does not support background workers.
+  - type: worker
+    name: trading-assistant-celery
+    runtime: python
+    region: singapore
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A trading_assistant worker -B --loglevel=warning
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.13
+      - key: SECRET_KEY
+        fromService:
+          name: trading-assistant
+          type: web
+          envVarKey: SECRET_KEY
+      - key: DEBUG
+        value: False
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trading-assistant-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_OWNER_CHAT_ID
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: UPSTOX_API_KEY
+        sync: false
+      - key: UPSTOX_API_SECRET
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+  - type: postgres
+    name: trading-assistant-db
+    region: singapore
+    plan: free
+    ipAllowList: []

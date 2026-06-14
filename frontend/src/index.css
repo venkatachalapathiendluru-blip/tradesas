@@ -2,47 +2,220 @@
 @tailwind components;
 @tailwind utilities;
 
-/* ── Design tokens — mirrors Django base_trading.html CSS vars ── */
+/* ══════════════════════════════════════════════════════════════
+   TRADEASSIST — INSTITUTIONAL TRADING OS DESIGN SYSTEM
+   Primary: #8B5CF6  |  Success: #00C896  |  Danger: #FF4D6D
+   Background: #050816  |  Card: #0B1120  |  Text: #E5E7EB
+   ══════════════════════════════════════════════════════════════ */
+
 :root {
-  --bg: #0d1117;
-  --bg-panel: #161b27;
-  --bg-glass: rgba(22,27,39,.7);
-  --sidebar: #111827;
-  --blue: #3b82f6;
-  --blue-d: rgba(59,130,246,.09);
-  --green: #22c55e;
-  --green-d: rgba(34,197,94,.09);
-  --red: #f43f5e;
-  --red-d: rgba(244,63,94,.09);
-  --gold: #f59e0b;
-  --gold-d: rgba(245,158,11,.09);
-  --t1: #e2e8f0;
-  --t2: #94a3b8;
-  --t3: #475569;
-  --b: rgba(255,255,255,.07);
-  --mono: 'JetBrains Mono', monospace;
-  --accent: #3b82f6;
+  /* ── Core palette ── */
+  --bg: #050816;
+  --bg-panel: #0B1120;
+  --bg-glass: rgba(11,17,32,.7);
+  --sidebar: #080C1A;
+  --topbar: #070A16;
+
+  /* ── Brand ── */
+  --primary: #8B5CF6;
+  --primary-d: rgba(139,92,246,.10);
+  --primary-m: rgba(139,92,246,.35);
+  --primary-glow: rgba(139,92,246,.18);
+
+  /* ── Semantics ── */
+  --green: #00C896;
+  --green-d: rgba(0,200,150,.10);
+  --red: #FF4D6D;
+  --red-d: rgba(255,77,109,.10);
+  --gold: #F59E0B;
+  --gold-d: rgba(245,158,11,.10);
+  --warning: #FF7A00;
+
+  /* ── Text ── */
+  --t1: #E5E7EB;
+  --t2: #94A3B8;
+  --t3: #64748B;
+
+  /* ── Borders ── */
+  --b: rgba(148,163,184,.10);
+  --bc: rgba(148,163,184,.12);
+
+  /* ── Cards ── */
+  --card-bg: linear-gradient(180deg, #0B1120 0%, #080D1A 100%);
+  --card-border: 1px solid rgba(139,92,246,.12);
+  --card-shadow: 0 0 0 1px rgba(255,255,255,.02), 0 10px 30px rgba(0,0,0,.35);
+
+  /* ── Glass ── */
+  --glass-bg: rgba(5,8,22,0.7);
+  --glass-border: rgba(148,163,184,.06);
+
+  /* ── Typography ── */
+  --mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', monospace;
+
+  /* ── Misc ── */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --radius-lg: 14px;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   BASE
+   ══════════════════════════════════════════════════════════════ */
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--t1);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 14px;
+  font-size: 13px;
   -webkit-font-smoothing: antialiased;
 }
 
-#root { display: flex; height: 100vh; overflow: hidden; }
+#root { display: flex; height: 100vh; overflow: hidden; background: var(--bg); }
 
-/* ── Flash animation for live price updates ── */
-@keyframes rt-flash {
-  0%   { background: rgba(255,214,0,.28) }
-  100% { background: transparent }
+/* ══════════════════════════════════════════════════════════════
+   TYPOGRAPHY HIERARCHY
+   ══════════════════════════════════════════════════════════════ */
+
+.text-page-title { font-size: 34px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+.text-primary-action { font-size: 56px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.text-card-action  { font-size: 42px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+.text-section-title { font-size: 18px; font-weight: 700; line-height: 1.2; }
+.text-metric { font-size: 26px; font-weight: 700; line-height: 1; font-family: var(--mono); }
+.text-label { font-size: 11px; font-weight: 700; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; }
+
+/* ══════════════════════════════════════════════════════════════
+   CARD SYSTEM
+   ══════════════════════════════════════════════════════════════ */
+
+.card {
+  background: var(--card-bg);
+  border: var(--card-border);
+  border-radius: var(--radius);
+  box-shadow: var(--card-shadow);
+  transition: border-color .2s ease;
 }
-.rt-flash { animation: rt-flash .45s ease-out; }
+.card:hover {
+  border-color: rgba(139,92,246,.30);
+}
 
-/* ── Scrollbar ── */
+.card-sm {
+  background: var(--card-bg);
+  border: 1px solid rgba(148,163,184,.08);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.01), 0 4px 12px rgba(0,0,0,.2);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   SUBTLE GLOW SYSTEM
+   ══════════════════════════════════════════════════════════════ */
+
+.glow-soft {
+  box-shadow: 0 0 0 1px rgba(255,255,255,.02), 0 0 24px var(--primary-glow);
+}
+
+.glow-active {
+  box-shadow:
+    0 0 0 1px rgba(139,92,246,.35),
+    0 0 24px var(--primary-glow),
+    0 0 48px rgba(139,92,246,.08);
+}
+
+.glow-buy {
+  box-shadow: 0 0 0 1px rgba(0,200,150,.20), 0 0 20px rgba(0,200,150,.12);
+}
+
+.glow-sell {
+  box-shadow: 0 0 0 1px rgba(255,77,109,.20), 0 0 20px rgba(255,77,109,.12);
+}
+
+/* ══════════════════════════════════════════════════════════════
+   GRADIENT ACCENT
+   ══════════════════════════════════════════════════════════════ */
+
+@keyframes gradient-slide {
+  0%   { background-position: 0% 50%; }
+  50%  { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+.gradient-accent {
+  background: linear-gradient(90deg, #8B5CF6, #06B6D4, #8B5CF6);
+  background-size: 300% 100%;
+  animation: gradient-slide 4s ease infinite;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   ANIMATIONS
+   ══════════════════════════════════════════════════════════════ */
+
+@keyframes live-pulse {
+  0%, 100% { opacity: .4; transform: scale(.95); }
+  50%      { opacity: 1;  transform: scale(1.25); }
+}
+.live-pulse { animation: live-pulse 1.8s ease-in-out infinite; }
+
+@keyframes ai-pulse {
+  0%, 100% { box-shadow: 0 0 0 rgba(139,92,246,0); }
+  50%      { box-shadow: 0 0 20px rgba(139,92,246,.15); }
+}
+.ai-pulse { animation: ai-pulse 2.4s ease-in-out infinite; }
+
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.03), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 3s ease-in-out infinite;
+}
+
+@keyframes count-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.count-in { animation: count-up .35s ease-out; }
+
+/* ══════════════════════════════════════════════════════════════
+   SUBTLE BACKGROUND TEXTURE
+   ══════════════════════════════════════════════════════════════ */
+
+.bg-grid {
+  background-image:
+    linear-gradient(rgba(255,255,255,.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.015) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+/* ── Radial overlay for cards ── */
+.radial-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 20% 30%, rgba(139,92,246,.04) 0%, transparent 60%);
+  border-radius: inherit;
+}
+
+/* ══════════════════════════════════════════════════════════════
+   DECISION STRIP TONE CLASSES
+   ══════════════════════════════════════════════════════════════ */
+
+.decision-bullish { background: linear-gradient(135deg, rgba(0,200,150,.06), transparent); border-color: rgba(0,200,150,.15); }
+.decision-bearish { background: linear-gradient(135deg, rgba(255,77,109,.06), transparent); border-color: rgba(255,77,109,.15); }
+.decision-caution { background: linear-gradient(135deg, rgba(245,158,11,.05), transparent); border-color: rgba(245,158,11,.12); }
+.decision-blocked { background: linear-gradient(135deg, rgba(100,116,139,.04), transparent); border-color: rgba(148,163,184,.06); }
+
+/* ══════════════════════════════════════════════════════════════
+   SCROLLBAR
+   ══════════════════════════════════════════════════════════════ */
+
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--b); border-radius: 2px; }
+::-webkit-scrollbar-thumb { background: rgba(148,163,184,.12); border-radius: 2px; }
+
+/* ══════════════════════════════════════════════════════════════
+   UTILITIES
+   ══════════════════════════════════════════════════════════════ */
+
+.line-clamp-1 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
+.line-clamp-2 { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

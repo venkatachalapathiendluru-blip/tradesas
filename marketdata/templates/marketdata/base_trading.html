@@ -6,33 +6,192 @@
 <title>{% block title %}TradeAssist — F&O Intelligence{% endblock %}</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
 <!-- Inter loaded via CSS @import -->
-<link rel="stylesheet" href="{% static 'marketdata/css/elite_trading.css' %}?v=4.0">
+<link rel="stylesheet" href="{% static 'marketdata/css/elite_trading.css' %}?v=6.2">
 <style>
-/* ── Groww-inspired light mode ── */
+/* ══ LIGHT MODE — Primary theme (Groww/Kite inspired) ══ */
 [data-theme="light"] {
-  --bg:#f0f4f9; --bg-panel:#ffffff; --bg-glass:#f8fafc; --sidebar:#ffffff;
-  --blue:#1b5ec2; --blue-g:rgba(27,94,194,.15); --blue-d:rgba(27,94,194,.09); --blue-b:rgba(27,94,194,.12);
-  --green:#00875a; --green-g:rgba(0,135,90,.15); --green-d:rgba(0,135,90,.09);
-  --red:#c0392b;   --red-g:rgba(192,57,43,.15);  --red-d:rgba(192,57,43,.09);
-  --gold:#b7600a;  --gold-g:rgba(183,96,10,.15); --gold-d:rgba(183,96,10,.09);
-  --t1:#1a1a2e; --t2:#4a5568; --t3:#9aa5b1;
-  --b:rgba(160,174,192,.25); --b2:rgba(160,174,192,.5); --b-bl:rgba(27,94,194,.2);
-  --card:#ffffff; --border:rgba(160,174,192,.25); --text:#1a1a2e;
+  --bg:#f2f5fa; --bg-panel:#ffffff; --bg-glass:#f8fafc; --sidebar:#ffffff;
+  --blue:#1b5ec2; --blue-g:rgba(27,94,194,.12); --blue-d:rgba(27,94,194,.07); --blue-b:rgba(27,94,194,.12);
+  --green:#0d7a50; --green-g:rgba(13,122,80,.12); --green-d:rgba(13,122,80,.07);
+  --red:#b91c1c;   --red-g:rgba(185,28,28,.12);   --red-d:rgba(185,28,28,.07);
+  --gold:#b45309;  --gold-g:rgba(180,83,9,.12);   --gold-d:rgba(180,83,9,.07);
+  --t1:#0f172a; --t2:#374151; --t3:#6b7280;
+  --b:rgba(0,0,0,.09); --b2:rgba(0,0,0,.15); --b-bl:rgba(27,94,194,.2);
+  --card:#ffffff; --border:rgba(0,0,0,.09); --text:#0f172a;
 }
-[data-theme="light"] body { background:var(--bg); }
-[data-theme="light"] .ticker-strip { background:linear-gradient(90deg,#1a2744,#1e3660); border-color:rgba(0,0,0,.15); }
-[data-theme="light"] .ticker-strip .tn,.ticker-strip .ist { color:rgba(255,255,255,.55); }
-[data-theme="light"] .ticker-strip .tv { color:#fff; }
-[data-theme="light"] .sidebar { background:#fff; border-color:rgba(160,174,192,.25); box-shadow:2px 0 20px rgba(0,0,0,.06); }
-[data-theme="light"] .brand-nm { color:#1a1a2e; }
-[data-theme="light"] .brand-tg { color:var(--blue); }
-[data-theme="light"] .nav-grp-lbl { color:#9aa5b1; }
-[data-theme="light"] .nav-link { color:#4a5568; }
-[data-theme="light"] .nav-link:hover { background:#f0f5ff; color:var(--blue); }
-[data-theme="light"] .nav-link.act { background:linear-gradient(90deg,rgba(27,94,194,.1),transparent); color:var(--blue); border-left-color:var(--blue); }
-[data-theme="light"] .nav-link.act .nico { background:rgba(27,94,194,.12); color:var(--blue); }
-[data-theme="light"] .wrap,.inner,.card,.panel,.page-card { background:transparent; }
-[data-theme="light"] .theme-btn { background:#fff; border-color:rgba(160,174,192,.4); color:#4a5568; }
+/* layout */
+[data-theme="light"] body       { background:var(--bg); }
+[data-theme="light"] .wrap      { background:transparent; }
+[data-theme="light"] .inner     { background:transparent; }
+
+/* sidebar */
+[data-theme="light"] .sidebar   { background:#fff; border-color:rgba(0,0,0,.08); box-shadow:3px 0 24px rgba(0,0,0,.07); }
+[data-theme="light"] .brand-nm  { color:#0f172a; }
+[data-theme="light"] .brand-tg  { color:#1b5ec2; }
+[data-theme="light"] .sb-uname  { color:#0f172a; }
+[data-theme="light"] .nav-grp-lbl { color:#94a3b8; }
+[data-theme="light"] .nav-link  { color:#374151; border-radius:8px; margin:1px 8px; padding:8px 10px; }
+[data-theme="light"] .nav-link:hover { background:#eff6ff; color:#1b5ec2; }
+[data-theme="light"] .nav-link.act {
+  background:linear-gradient(90deg,#dbeafe,#eff6ff);
+  color:#1b5ec2; border-left-color:#1b5ec2; font-weight:700;
+}
+[data-theme="light"] .nav-link.act .nico { background:#dbeafe; color:#1b5ec2; }
+[data-theme="light"] .nav-tag.live { background:#dcfce7; color:#166534; border-color:#bbf7d0; }
+[data-theme="light"] .nav-tag.new  { background:#ede9fe; color:#6d28d9; border-color:#ddd6fe; }
+
+/* ticker */
+[data-theme="light"] .ticker-strip { background:#1E2A44; border-color:rgba(0,0,0,.15); }
+[data-theme="light"] .ticker-strip .tn, [data-theme="light"] .ticker-strip .ist { color:#FFFFFF; font-size:13px; font-weight:600; letter-spacing:.9px; text-transform:uppercase; }
+[data-theme="light"] .ticker-strip .tv { color:#FFFFFF; font-size:14px; font-weight:700; }
+[data-theme="light"] .ticker-strip .tu { color:#22C55E; }
+[data-theme="light"] .ticker-strip .td { color:#EF4444; }
+[data-theme="light"] .ticker-strip .live-badge { color:#22C55E; }
+[data-theme="light"] .ticker-strip .pulse { background:#22C55E; }
+[data-theme="light"] .ticker-strip .t-chip { border-color:rgba(255,255,255,.08); }
+
+/* cards — elevated white with subtle shadow */
+[data-theme="light"] .page-card {
+  background:#ffffff; border:1px solid rgba(0,0,0,.08);
+  box-shadow:0 1px 8px rgba(0,0,0,.06), 0 0 1px rgba(0,0,0,.04);
+}
+[data-theme="light"] .page-card:hover {
+  border-color:rgba(27,94,194,.25);
+  box-shadow:0 4px 20px rgba(0,0,0,.1), 0 1px 4px rgba(0,0,0,.06);
+}
+[data-theme="light"] .metric-card { background:#fff; border:1px solid rgba(0,0,0,.08); box-shadow:0 1px 6px rgba(0,0,0,.05); }
+[data-theme="light"] .page-hd { color:#6b7280; }
+[data-theme="light"] .page-hd i { color:#1b5ec2; }
+
+/* bias banners */
+[data-theme="light"] .bias-banner.Bullish { background:#f0fdf4; border-color:#86efac; }
+[data-theme="light"] .bias-banner.Bearish { background:#fff5f5; border-color:#fca5a5; }
+[data-theme="light"] .bias-banner.Neutral { background:#fffbeb; border-color:#fcd34d; }
+
+/* stat chips */
+[data-theme="light"] .sc-green { background:#dcfce7; color:#166534; border-color:#bbf7d0; }
+[data-theme="light"] .sc-red   { background:#fee2e2; color:#991b1b; border-color:#fca5a5; }
+[data-theme="light"] .sc-blue  { background:#dbeafe; color:#1e40af; border-color:#93c5fd; }
+[data-theme="light"] .sc-gold  { background:#fef3c7; color:#92400e; border-color:#fcd34d; }
+
+/* badges */
+[data-theme="light"] .badge-bull { background:#dcfce7; color:#166534; }
+[data-theme="light"] .badge-bear { background:#fee2e2; color:#991b1b; }
+[data-theme="light"] .badge-neut { background:#fef3c7; color:#92400e; }
+[data-theme="light"] .badge-info { background:#dbeafe; color:#1e40af; }
+
+/* tables */
+[data-theme="light"] .oi-table thead th { background:#f8fafc; color:#6b7280; border-bottom-color:rgba(0,0,0,.09); }
+[data-theme="light"] .oi-table tbody td { border-bottom-color:rgba(0,0,0,.05); color:#374151; }
+[data-theme="light"] .oi-table tbody tr:hover td { background:#f0f9ff; }
+[data-theme="light"] .oi-table .atm-row td { background:#eff6ff; }
+[data-theme="light"] .oi-table .res-row td { background:#fff5f5; }
+[data-theme="light"] .oi-table .sup-row td { background:#f0fdf4; }
+[data-theme="light"] table thead th { background:#f8fafc; color:#6b7280; }
+[data-theme="light"] table tbody td  { color:#374151; }
+[data-theme="light"] table tbody tr:hover td { background:#f0f9ff; }
+
+/* signal & rule boxes */
+[data-theme="light"] .signal-card { background:#f8fafc; border-color:rgba(0,0,0,.07); }
+[data-theme="light"] .rule-trigger { background:#eff6ff; border-left-color:#1b5ec2; color:#374151; }
+[data-theme="light"] .rule-avoid   { background:#fff5f5; border-left-color:#b91c1c; color:#374151; }
+[data-theme="light"] .rule-note    { background:#fffbeb; border-left-color:#b45309; color:#374151; }
+[data-theme="light"] .level-box    { background:#f8fafc; border-color:rgba(0,0,0,.08); }
+[data-theme="light"] .level-label  { color:#6b7280; }
+
+/* trade plan cards */
+[data-theme="light"] .trade-plan-card.CE { background:#f0fdf4; }
+[data-theme="light"] .trade-plan-card.PE { background:#fff5f5; }
+[data-theme="light"] .trade-plan-card.WAIT { background:#fffbeb; }
+[data-theme="light"] .entry-range { background:#eff6ff; border-color:rgba(27,94,194,.2); }
+[data-theme="light"] .tgt-t1  { background:#dcfce7; color:#166534; border-color:#bbf7d0; }
+[data-theme="light"] .tgt-t2  { background:#bbf7d0; color:#166534; border-color:#86efac; }
+[data-theme="light"] .sl-pill  { background:#fee2e2; color:#991b1b; border-color:#fca5a5; }
+[data-theme="light"] .rr-badge { background:#f3e8ff; color:#7c3aed; border-color:#ddd6fe; }
+
+/* expiry strip */
+[data-theme="light"] .expiry-strip  { background:#f8fafc; border-top-color:rgba(0,0,0,.07); }
+[data-theme="light"] .exp-idx       { color:#374151; }
+[data-theme="light"] .exp-date      { color:#6b7280; }
+[data-theme="light"] .exp-dte.normal{ background:#dbeafe; color:#1d4ed8; }
+[data-theme="light"] .exp-dte.soon  { background:#fef3c7; color:#92400e; }
+[data-theme="light"] .exp-dte.close { background:#fee2e2; color:#991b1b; }
+
+/* inputs */
+[data-theme="light"] input[type="text"],
+[data-theme="light"] input[type="date"],
+[data-theme="light"] input[type="number"],
+[data-theme="light"] select {
+  background:#ffffff; color:#0f172a; border-color:rgba(0,0,0,.2);
+}
+[data-theme="light"] input:focus, [data-theme="light"] select:focus {
+  border-color:#1b5ec2; box-shadow:0 0 0 3px rgba(27,94,194,.1);
+}
+
+/* misc */
+[data-theme="light"] .theme-btn    { background:#ffffff; border-color:rgba(0,0,0,.18); color:#374151; }
+[data-theme="light"] .conf-track   { background:rgba(0,0,0,.07); }
+[data-theme="light"] .pivot-tbl td { border-bottom-color:rgba(0,0,0,.05); color:#374151; }
+[data-theme="light"] #nprogress .bar { background:#1b5ec2 !important; }
+[data-theme="light"] #nprogress .peg { box-shadow:0 0 10px #1b5ec2,0 0 5px #1b5ec2 !important; }
+[data-theme="light"] .skeleton {
+  background:linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%);
+  background-size:200% 100%; animation:skeleton-shimmer 1.6s infinite;
+}
+
+/* buttons */
+[data-theme="light"] button,
+[data-theme="light"] .btn,
+[data-theme="light"] a.btn { color:#374151; }
+[data-theme="light"] .btn-primary,
+[data-theme="light"] button[class*="btn-blue"] { background:#1b5ec2; color:#fff; border-color:#1b5ec2; }
+[data-theme="light"] .btn-primary:hover { background:#1449a0; }
+[data-theme="light"] .btn-ghost,
+[data-theme="light"] button[class*="btn-ghost"] { background:#f1f5f9; color:#374151; border-color:rgba(0,0,0,.1); }
+[data-theme="light"] .btn-ghost:hover { background:#e2e8f0; }
+
+/* headers and text */
+[data-theme="light"] h1,[data-theme="light"] h2,[data-theme="light"] h3 { color:#0f172a; }
+[data-theme="light"] p,[data-theme="light"] li,[data-theme="light"] span:not(.nav-tag):not(.exp-dte):not([class*="badge"]):not([class*="sc-"]) { color:inherit; }
+
+/* empty states */
+[data-theme="light"] .empty-state { color:#6b7280; }
+[data-theme="light"] .empty-state i { opacity:.3; }
+
+/* chart backgrounds */
+[data-theme="light"] canvas { filter:none; }
+
+/* metric-card accent line matches brand */
+[data-theme="light"] .metric-card::before { background:#1b5ec2; }
+
+/* subtle inner section separators */
+[data-theme="light"] hr { border-color:rgba(0,0,0,.07); }
+
+/* form labels */
+[data-theme="light"] label { color:#374151; font-weight:600; }
+
+/* code / mono numbers */
+[data-theme="light"] .mono,[data-theme="light"] code { color:#0f172a; }
+
+/* nav-tag fallback for any unknown tag color */
+[data-theme="light"] .nav-tag { background:#f1f5f9; color:#374151; border-color:rgba(0,0,0,.1); }
+[data-theme="light"] .nav-tag[style*="ef4444"] { background:#fee2e2; color:#991b1b; border-color:#fca5a5; }
+[data-theme="light"] .nav-tag[style*="a78bfa"] { background:#ede9fe; color:#6d28d9; border-color:#ddd6fe; }
+[data-theme="light"] .nav-tag[style*="f59e0b"] { background:#fef3c7; color:#92400e; border-color:#fde68a; }
+
+/* sidebar user strip */
+[data-theme="light"] .sb-user { background:#f8fafc; border-color:rgba(0,0,0,.06); }
+[data-theme="light"] .sb-user:hover { background:#eff6ff; }
+[data-theme="light"] .sb-avatar { background:linear-gradient(135deg,#1b5ec2,#3b82f6); color:#fff; }
+[data-theme="light"] .sb-uplan { color:#1b5ec2; }
+[data-theme="light"] .sb-user-right { color:#94a3b8; }
+
+/* expiry header */
+[data-theme="light"] .exp-hdr { color:#6b7280; }
+
+/* monitor / live badge */
+[data-theme="light"] .live-badge { background:rgba(22,163,74,.12); color:#166534; border-color:#bbf7d0; }
+[data-theme="light"] .pulse { background:#16a34a; }
 
 /* ── page card ── */
 .page-card {
@@ -192,7 +351,167 @@
 
 {% block extra_css %}{% endblock %}
 </style>
+<style>
+/* ══ SIDEBAR REDESIGN — Admin Premium ══ */
+@keyframes adminGlow{0%,100%{box-shadow:0 0 0 2px rgba(249,115,22,.3),0 0 20px rgba(249,115,22,.15)}50%{box-shadow:0 0 0 2px rgba(249,115,22,.6),0 0 30px rgba(249,115,22,.25)}}
+
+/* Admin profile card */
+.sb-admin-card{
+  margin:8px 10px;border-radius:14px;
+  background:linear-gradient(135deg,rgba(249,115,22,.1) 0%,rgba(139,92,246,.07) 50%,rgba(6,182,212,.05) 100%);
+  border:1px solid rgba(249,115,22,.2);padding:12px 14px;
+  position:relative;overflow:hidden;
+}
+.sb-admin-card::before{
+  content:'';position:absolute;top:-1px;left:0;right:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(249,115,22,.6),transparent);
+}
+.sb-admin-top{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.sb-admin-avatar{
+  width:38px;height:38px;border-radius:12px;flex-shrink:0;
+  background:linear-gradient(135deg,#f97316,#fbbf24);
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;font-weight:900;color:#000;
+  position:relative;animation:adminGlow 3s ease-in-out infinite;
+}
+.sb-admin-badge{
+  position:absolute;bottom:-3px;right:-3px;width:14px;height:14px;
+  background:#f97316;border-radius:50%;border:2px solid #070e1c;
+  display:flex;align-items:center;justify-content:center;font-size:7px;color:#fff;
+}
+.sb-admin-info{flex:1;min-width:0}
+.sb-admin-name{font-size:13px;font-weight:700;color:rgba(255,255,255,.92);line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-admin-meta{display:flex;align-items:center;gap:4px;margin-top:4px;flex-wrap:wrap}
+.sb-plan-chip{
+  font-size:8px;font-weight:800;letter-spacing:.5px;padding:2px 7px;
+  border-radius:20px;text-transform:uppercase;white-space:nowrap;
+}
+.sb-plan-chip.admin{background:rgba(249,115,22,.2);color:#fb923c;border:1px solid rgba(249,115,22,.35)}
+.sb-plan-chip.pro{background:rgba(139,92,246,.2);color:#c084fc;border:1px solid rgba(139,92,246,.35)}
+.sb-plan-chip.free{background:rgba(100,116,139,.15);color:#94a3b8;border:1px solid rgba(100,116,139,.2)}
+.sb-plan-chip.upgrade{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.25);text-decoration:none}
+.sb-admin-settings{color:rgba(255,255,255,.35);font-size:15px;transition:color .15s;flex-shrink:0;text-decoration:none}
+.sb-admin-settings:hover{color:rgba(255,255,255,.8)}
+
+/* Session bar inside card */
+.sb-session-bar{border-top:1px solid rgba(255,255,255,.07);padding-top:8px;display:flex;flex-direction:column;gap:5px}
+.sb-session-row{display:flex;align-items:center;gap:6px}
+.sb-session-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.sb-session-dot.open{background:#22c55e;box-shadow:0 0 6px #22c55e;animation:blink 1.5s infinite}
+.sb-session-dot.pre{background:#f59e0b;animation:blink 2s infinite}
+.sb-session-dot.closed{background:#6b7280}
+.sb-session-lbl{font-size:9px;font-weight:700;color:rgba(255,255,255,.7)}
+.sb-session-prog{flex:1;height:3px;background:rgba(255,255,255,.07);border-radius:2px;overflow:hidden}
+.sb-session-prog div{height:100%;background:linear-gradient(90deg,#22c55e,#86efac);border-radius:2px;transition:width 1s}
+.sb-session-reason{font-size:8px;color:rgba(255,255,255,.35)}
+.sb-gift-row{display:flex;align-items:center;gap:6px}
+.sb-gift-val{font-size:11px;font-weight:800;font-family:var(--mono);color:rgba(255,255,255,.8)}
+.sb-gift-chg{font-size:9px;font-weight:700;font-family:var(--mono)}
+.sb-upstox-row{display:flex;align-items:center;gap:6px}
+
+/* Section headers */
+.sb-section-hdr{
+  display:flex;align-items:center;gap:7px;
+  padding:14px 14px 5px;font-size:8.5px;font-weight:700;
+  letter-spacing:2px;text-transform:uppercase;color:rgba(255,255,255,.38);
+  flex-shrink:0;user-select:none;
+}
+.sb-section-line{width:16px;height:2px;border-radius:2px;flex-shrink:0}
+.sb-section-line.green{background:linear-gradient(90deg,#22c55e,transparent)}
+.sb-section-line.blue{background:linear-gradient(90deg,#60a5fa,transparent)}
+.sb-section-line.purple{background:linear-gradient(90deg,#c084fc,transparent)}
+.sb-section-line.teal{background:linear-gradient(90deg,#2dd4bf,transparent)}
+.sb-section-line.orange{background:linear-gradient(90deg,#fb923c,transparent)}
+.sb-section-line.cyan{background:linear-gradient(90deg,#22d3ee,transparent)}
+
+/* mini clock */
+#sb-clock-mini{font-family:var(--mono);font-size:9px}
+</style>
 {% block extra_head %}{% endblock %}
+<!-- ─── Global Plugin Bundle ─── -->
+<!-- Chart.js 4 -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<!-- ApexCharts -->
+<script src="https://cdn.jsdelivr.net/npm/apexcharts@3.53.0/dist/apexcharts.min.js"></script>
+<!-- NProgress slim loading bar -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.css">
+<script src="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.js"></script>
+<!-- Animate.css (class-based entry animations) -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/animate.css@4.1.1/animate.min.css">
+<!-- Toastify for toast notifications -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/toastify-js/src/toastify.min.css">
+<script src="https://cdn.jsdelivr.net/npm/toastify-js"></script>
+<style>
+/* NProgress bar colour matching brand */
+#nprogress .bar { background: var(--blue) !important; height:3px; }
+#nprogress .peg  { box-shadow: 0 0 10px var(--blue), 0 0 5px var(--blue) !important; }
+#nprogress .spinner-icon { border-top-color: var(--blue) !important; border-left-color: var(--blue) !important; }
+
+/* ── Skeleton loader ── */
+@keyframes skeleton-shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, rgba(255,255,255,.04) 25%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.04) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s infinite;
+  border-radius: 6px;
+}
+[data-theme="light"] .skeleton {
+  background: linear-gradient(90deg, #e2e8f0 25%, #edf2f7 50%, #e2e8f0 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.6s infinite;
+}
+
+/* ── Price flash up / down ── */
+@keyframes flash-up   { 0%{color:var(--green);background:rgba(34,197,94,.12)} 100%{background:transparent} }
+@keyframes flash-down { 0%{color:var(--red);  background:rgba(239,68,68,.12)}  100%{background:transparent} }
+.price-up   { animation: flash-up   .5s ease-out forwards; }
+.price-down { animation: flash-down .5s ease-out forwards; }
+
+/* ── Card hover lift ── */
+.card-hover { transition: transform .18s, box-shadow .18s; cursor:pointer; }
+.card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 28px rgba(0,0,0,.28); }
+
+/* ── Stat pill chip ── */
+.stat-chip { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:20px; font-size:11px; font-weight:700; }
+.sc-green { background:rgba(34,197,94,.12); color:var(--green); border:1px solid rgba(34,197,94,.2); }
+.sc-red   { background:rgba(239,68,68,.12);  color:var(--red);   border:1px solid rgba(239,68,68,.2); }
+.sc-blue  { background:rgba(59,130,246,.12); color:var(--blue);  border:1px solid rgba(59,130,246,.2); }
+.sc-gold  { background:rgba(251,191,36,.12); color:var(--gold,#fbbf24); border:1px solid rgba(251,191,36,.2); }
+</style>
+<script>
+// Start NProgress on every navigation
+NProgress.configure({ showSpinner: false, speed: 300 });
+document.addEventListener('DOMContentLoaded', function(){
+  NProgress.done();
+  // Intercept clicks on internal links
+  document.querySelectorAll('a[href]').forEach(function(a){
+    var h = a.getAttribute('href');
+    if(h && !h.startsWith('#') && !h.startsWith('javascript') && !a.target){
+      a.addEventListener('click', function(){ NProgress.start(); });
+    }
+  });
+  // Intercept form submissions
+  document.querySelectorAll('form').forEach(function(f){
+    f.addEventListener('submit', function(){ NProgress.start(); });
+  });
+  // Animate cards on page load
+  document.querySelectorAll('.page-card, .metric-card').forEach(function(el, i){
+    el.style.animationDelay = (i * 0.04) + 's';
+    el.classList.add('animate__animated', 'animate__fadeInUp');
+  });
+});
+
+// Global toast helper
+function showToast(msg, type){
+  var bg = type === 'error' ? '#ef4444' : type === 'warn' ? '#f59e0b' : '#22c55e';
+  Toastify({ text: msg, duration: 3500, close: true,
+    style: { background: bg, borderRadius: '10px', fontSize: '13px', fontWeight: '600' }
+  }).showToast();
+}
+</script>
 </head>
 <body>
 
@@ -209,11 +528,15 @@
       <!-- Populated by JS -->
       <div class="t-chip"><span class="tn">NIFTY</span><span class="tv" id="tk-nifty-v">—</span><span id="tk-nifty-c" class="tu">—</span></div>
       <div class="t-chip"><span class="tn">SENSEX</span><span class="tv" id="tk-sensex-v">—</span><span id="tk-sensex-c" class="tu">—</span></div>
-      <div class="t-chip"><span class="tn">BANKNIFTY</span><span class="tv" id="tk-bnifty-v">—</span><span id="tk-bnifty-c" class="tu">—</span></div>
+      {% if upstox_authenticated %}
+      <div class="t-chip" style="border-color:rgba(34,197,94,.3)"><span class="tn" style="color:#22c55e">DATA</span><span class="tv" style="color:#22c55e;font-size:10px">UPSTOX</span><span style="color:#22c55e;font-size:9px">●LIVE</span></div>
+      {% else %}
+      <a href="/marketdata/upstox/auth/" style="text-decoration:none"><div class="t-chip" style="border-color:rgba(234,179,8,.4);cursor:pointer"><span class="tn" style="color:#fbbf24">DATA</span><span class="tv" style="color:#fbbf24;font-size:10px">SYNTH</span><span style="color:#fbbf24;font-size:9px">⚡CONNECT</span></div></a>
+      {% endif %}
+      <div class="t-chip" id="tk-gift-chip" style="display:none" data-tip="GIFT Nifty — pre-market gap indicator"><span class="tn">GIFT NIFTY</span><span class="tv" id="tk-gift-v">—</span><span id="tk-gift-c" class="td">—</span></div>
       <div class="t-chip"><span class="tn">INDIA VIX</span><span class="tv" id="tk-vix-v">—</span><span id="tk-vix-c" class="tu">—</span></div>
       <div class="t-chip" data-tip="NIFTY weekly expiry every Tuesday"><span class="tn">NIFTY EXPIRY</span><span class="tv" id="tk-exp-nifty">—</span><span id="tk-exp-nifty-dte" class="tu">—</span></div>
       <div class="t-chip" data-tip="SENSEX weekly expiry every Thursday"><span class="tn">SENSEX EXPIRY</span><span class="tv" id="tk-exp-sensex">—</span><span id="tk-exp-sensex-dte" class="tu">—</span></div>
-      <div class="t-chip" data-tip="BANKNIFTY monthly expiry — last Tuesday of month"><span class="tn">BN EXPIRY</span><span class="tv" id="tk-exp-bnifty">—</span><span id="tk-exp-bnifty-dte" class="tu">—</span></div>
     </div>
   </div>
   <div class="ticker-end">
@@ -226,98 +549,171 @@
 </div>
 
 <!-- ═══ SIDEBAR ═══ -->
-<aside class="sidebar">
+<aside class="sidebar" id="mainSidebar">
 
-  <!-- Brand -->
+  <!-- ── Brand ── -->
   <div class="brand">
     <div class="brand-ico"><i class="bi bi-cpu-fill"></i></div>
-    <div>
+    <div style="flex:1;min-width:0">
       <div class="brand-nm">Trade<span>Assist</span></div>
-      <div class="brand-tg">F&O INTELLIGENCE · PRO</div>
+      <div class="brand-tg">F&amp;O Intelligence · Pro</div>
+    </div>
+    <button class="sb-collapse-btn" id="sbCollapseBtn" onclick="toggleSidebarCollapse()" aria-label="Collapse sidebar">
+      <i class="bi bi-chevron-double-left"></i>
+    </button>
+  </div>
+
+  <!-- ── Admin Profile Card ── -->
+  <div class="sb-admin-card">
+    <div class="sb-admin-top">
+      <div class="sb-admin-avatar">
+        {{ request.user.username|first|upper }}
+        {% if request.user.is_superuser %}
+        <div class="sb-admin-badge" title="Super Admin"><i class="bi bi-shield-fill-check"></i></div>
+        {% endif %}
+      </div>
+      <div class="sb-admin-info">
+        <div class="sb-admin-name">{{ request.user.get_full_name|default:request.user.username }}</div>
+        <div class="sb-admin-meta">
+          {% if request.user.is_superuser %}
+          <span class="sb-plan-chip admin">⚡ Admin</span>
+          <span class="sb-plan-chip pro">◆ Pro</span>
+          {% elif request.user.subscription.is_pro %}
+          <span class="sb-plan-chip pro">◆ Pro Plan</span>
+          {% else %}
+          <span class="sb-plan-chip free">Free</span>
+          <a href="/pricing/" class="sb-plan-chip upgrade" onclick="event.stopPropagation()">↑ Upgrade</a>
+          {% endif %}
+        </div>
+      </div>
+      <a href="/profile/" class="sb-admin-settings" title="Profile"><i class="bi bi-person-circle"></i></a>
+    </div>
+
+    <!-- Session status bar -->
+    <div class="sb-session-bar">
+      {% if market_session %}
+      <div class="sb-session-row">
+        <span class="sb-session-dot {% if market_session.status == 'OPEN' %}open{% elif market_session.status == 'PRE_OPEN' %}pre{% else %}closed{% endif %}"></span>
+        <span class="sb-session-lbl">{{ market_session.label }}</span>
+        {% if market_session.status == 'OPEN' %}
+        <div class="sb-session-prog"><div style="width:{{ market_session.session_pct }}%"></div></div>
+        {% endif %}
+        <span class="sb-session-reason">{{ market_session.reason }}</span>
+      </div>
+      {% endif %}
+      <!-- GIFT NIFTY mini ticker (filled by JS) -->
+      <div class="sb-gift-row" id="sb-gift-row" style="display:none">
+        <span style="font-size:8px;font-weight:700;letter-spacing:.5px;color:rgba(255,255,255,.35)">GIFT</span>
+        <span class="sb-gift-val" id="sb-gift-val">—</span>
+        <span class="sb-gift-chg" id="sb-gift-chg">—</span>
+      </div>
+      <!-- Upstox status -->
+      <div class="sb-upstox-row">
+        {% if upstox_authenticated %}
+        <span style="color:#22c55e;font-size:9px;font-weight:700"><i class="bi bi-lightning-charge-fill" style="font-size:8px"></i> Upstox Live</span>
+        {% else %}
+        <a href="/marketdata/upstox/auth/" style="color:#f59e0b;font-size:9px;font-weight:700;text-decoration:none"><i class="bi bi-plug" style="font-size:8px"></i> Connect Upstox</a>
+        {% endif %}
+        <span style="font-size:9px;color:rgba(255,255,255,.25);margin-left:auto" id="sb-clock-mini">--:--</span>
+      </div>
     </div>
   </div>
 
-  <!-- User strip -->
-  <a href="/profile/" class="sb-user" style="text-decoration:none;">
-    <div class="sb-avatar">{{ request.user.username|first|upper }}</div>
-    <div>
-      <div class="sb-uname">{{ request.user.username }}</div>
-      <div class="sb-uplan">{% if request.user.subscription.plan == 'pro' %}PRO PLAN{% else %}FREE PLAN{% endif %}</div>
-    </div>
-    <i class="bi bi-chevron-right sb-user-right"></i>
-  </a>
+  <!-- ── SIGNALS ── -->
+  <div class="sb-section-hdr">
+    <div class="sb-section-line green"></div>
+    <span><i class="bi bi-broadcast" style="color:#22c55e;font-size:9px"></i> Signals</span>
+  </div>
 
-  <!-- Markets group -->
-  <div class="nav-grp-lbl">Markets</div>
-  <a href="/signals/" class="nav-link {% if active_nav == 'signals' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-lightning-charge-fill"></i></div>Live Signals
-    <span class="nav-tag hot">HOT</span>
-  </a>
-  <a href="/" class="nav-link {% if active_nav == 'dashboard' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-grid-1x2-fill"></i></div>Dashboard
-  </a>
-  <a href="/marketdata/" class="nav-link {% if active_nav == 'history' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-clock-history"></i></div>Historical Data
-  </a>
-
-  <!-- Trading group -->
-  <div class="nav-grp-lbl">Trading</div>
-  <a href="/marketdata/decision/" class="nav-link {% if active_nav == 'decision' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-bullseye"></i></div>Final Decision
-    <span class="nav-tag new">NEW</span>
-  </a>
-  <a href="/marketdata/daily-setup/" class="nav-link {% if active_nav == 'daily' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-terminal-fill"></i></div>Daily Setup
+  <a href="/marketdata/daily-setup/" class="nav-link {% if active_nav == 'daily' or active_nav == 'decision' %}act{% endif %}">
+    <div class="nico ni-orange"><i class="bi bi-lightning-charge-fill"></i></div>
+    <span>Daily Setup</span>
     <span class="nav-tag live">LIVE</span>
   </a>
-  <a href="/marketdata/terminal/" class="nav-link {% if active_nav == 'terminal' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-display"></i></div>Terminal
-    <span class="nav-tag new">NEW</span>
+  <a href="/option_chain/" class="nav-link {% if active_nav == 'chain' %}act{% endif %}">
+    <div class="nico ni-blue"><i class="bi bi-layers-half"></i></div>
+    <span>Option Chain</span>
+    <span class="nav-tag live">LIVE</span>
   </a>
-  <a href="/marketdata/alerts/" class="nav-link {% if active_nav == 'alerts' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-bell-fill"></i></div>Alerts
+  <a href="/marketdata/signal-history/" class="nav-link {% if active_nav == 'signal_history' %}act{% endif %}">
+    <div class="nico ni-green"><i class="bi bi-clock-history"></i></div>
+    <span>Signal History</span>
   </a>
+
+  <!-- ── INTELLIGENCE ── -->
+  <div class="sb-section-hdr">
+    <div class="sb-section-line blue"></div>
+    <span><i class="bi bi-cpu" style="color:#60a5fa;font-size:9px"></i> Intelligence</span>
+  </div>
+
   <a href="/marketdata/night-plan/" class="nav-link {% if active_nav == 'night_plan' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-moon-stars-fill"></i></div>Night Plan
+    <div class="nico ni-violet"><i class="bi bi-moon-stars-fill"></i></div>
+    <span>Night Plan</span>
     <span class="nav-tag new">3PM</span>
   </a>
+  <a href="/marketdata/history/" class="nav-link {% if active_nav == 'historical' or active_nav == 'history' %}act{% endif %}">
+    <div class="nico ni-cyan"><i class="bi bi-bar-chart-steps"></i></div>
+    <span>Historical Data</span>
+    <span class="nav-tag" style="background:rgba(6,182,212,.12);color:#22d3ee;border-color:rgba(6,182,212,.25)">15Y</span>
+  </a>
+
+  <!-- ── AUTOMATE ── -->
+  <div class="sb-section-hdr">
+    <div class="sb-section-line purple"></div>
+    <span><i class="bi bi-robot" style="color:#c084fc;font-size:9px"></i> Automate</span>
+  </div>
+
+  <a href="/autotrade/" class="nav-link {% if active_nav == 'autotrade' %}act{% endif %}">
+    <div class="nico ni-purple"><i class="bi bi-robot"></i></div>
+    <span>AutoTrade</span>
+    <span class="nav-tag" style="background:rgba(168,85,247,.15);color:#c084fc;border-color:rgba(168,85,247,.3)">AUTO</span>
+  </a>
+
+  <!-- ── RESEARCH ── -->
+  <div class="sb-section-hdr" style="cursor:pointer" onclick="toggleResearch()">
+    <div class="sb-section-line teal"></div>
+    <span><i class="bi bi-bar-chart" style="color:#2dd4bf;font-size:9px"></i> Research</span>
+    <i class="bi bi-chevron-up chevron" id="research-chevron" style="margin-left:auto;font-size:9px;color:rgba(255,255,255,.3);transition:transform .25s"></i>
+  </div>
+  <div id="research-tools">
+    <a href="/marketdata/patterns/" class="nav-link {% if active_nav == 'patterns' %}act{% endif %}">
+      <div class="nico ni-teal"><i class="bi bi-diagram-3-fill"></i></div>
+      <span>Patterns AI</span>
+    </a>
+    <a href="/option-reversals/" class="nav-link {% if active_nav == 'reversals' or active_nav == 'signal_performance' %}act{% endif %}">
+      <div class="nico ni-indigo"><i class="bi bi-arrow-repeat"></i></div>
+      <span>Reversals</span>
+    </a>
+    <a href="/marketdata/signal-chart/" class="nav-link {% if active_nav == 'signal_chart' %}act{% endif %}">
+      <div class="nico ni-blue"><i class="bi bi-graph-up-arrow"></i></div>
+      <span>Signal Chart</span>
+    </a>
+  </div>
+
+  {% if request.user.is_superuser %}
+  <!-- ── ADMIN PANEL ── -->
+  <div class="sb-section-hdr">
+    <div class="sb-section-line orange"></div>
+    <span><i class="bi bi-shield-fill-check" style="color:#fb923c;font-size:9px"></i> Admin</span>
+  </div>
+  <a href="/admin/" class="nav-link {% if active_nav == 'admin' %}act{% endif %}">
+    <div class="nico ni-orange"><i class="bi bi-grid-3x3-gap-fill"></i></div>
+    <span>Django Admin</span>
+  </a>
   <a href="/marketdata/backtest/" class="nav-link {% if active_nav == 'backtest' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-bar-chart-steps"></i></div>Backtest
+    <div class="nico" style="background:rgba(249,115,22,.12);color:#fb923c"><i class="bi bi-cpu"></i></div>
+    <span>Backtest Engine</span>
+    <span class="nav-tag" style="background:rgba(249,115,22,.12);color:#fb923c;border-color:rgba(249,115,22,.25)">AI</span>
   </a>
-  <a href="/option_chain/" class="nav-link {% if active_nav == 'chain' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-layers-half"></i></div>Option Chain
-  </a>
-  <a href="/sniper/dashboard/" class="nav-link {% if active_nav == 'sniper' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-crosshair2"></i></div>Sniper Levels
-  </a>
+  {% endif %}
 
-  <!-- Analysis group -->
-  <div class="nav-grp-lbl">Analysis</div>
-  <a href="/option-reversals/" class="nav-link {% if active_nav == 'reversals' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-arrow-repeat"></i></div>Reversals
-  </a>
-  <a href="/option-reversals/performance/" class="nav-link {% if active_nav == 'signal_performance' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-graph-up-arrow"></i></div>Prediction Log
-  </a>
-  <a href="/marketdata/patterns/" class="nav-link {% if active_nav == 'patterns' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-diagram-3-fill"></i></div>Pattern AI
-  </a>
-  <a href="/marketdata/safety/" class="nav-link {% if active_nav == 'safety' %}act{% endif %}">
-    <div class="nico"><i class="bi bi-shield-check"></i></div>Safety Score
-  </a>
-
-  <!-- Expiry panel -->
-  <div class="expiry-strip" id="expirySidebar">
-    <div class="exp-hdr">Next Expiry</div>
+  <!-- ── Expiry strip ── -->
+  <div class="expiry-strip" id="expirySidebar" style="margin-top:auto">
+    <div class="exp-hdr"><i class="bi bi-clock"></i> Next Expiry</div>
     <div class="exp-row">
       <span class="exp-idx">NIFTY</span>
       <span class="exp-date" id="sb-exp-nifty">—</span>
       <span class="exp-dte normal" id="sb-dte-nifty">—d</span>
-    </div>
-    <div class="exp-row">
-      <span class="exp-idx">BANKNIFTY</span>
-      <span class="exp-date" id="sb-exp-bnifty">—</span>
-      <span class="exp-dte normal" id="sb-dte-bnifty">—d</span>
     </div>
     <div class="exp-row">
       <span class="exp-idx">SENSEX</span>
@@ -326,17 +722,11 @@
     </div>
   </div>
 
-  <!-- Bottom links -->
+  <!-- ── Bottom links ── -->
   <div class="sb-bottom">
-    <a href="/guide/" class="sb-bottom-link">
-      <i class="bi bi-book-half"></i> How to Use
-    </a>
-    <a href="/profile/" class="sb-bottom-link">
-      <i class="bi bi-person-circle"></i> Profile & Token
-    </a>
-    <a href="/logout/" class="sb-bottom-link" style="color:var(--bear);">
-      <i class="bi bi-box-arrow-right"></i> Sign Out
-    </a>
+    <a href="/autotrade/settings/" class="sb-bottom-link"><i class="bi bi-gear-fill"></i>Settings</a>
+    <a href="/profile/" class="sb-bottom-link"><i class="bi bi-person-circle"></i>Profile</a>
+    <a href="/logout/" class="sb-bottom-link sb-logout"><i class="bi bi-box-arrow-right"></i>Sign Out</a>
   </div>
 
 </aside>
@@ -360,8 +750,14 @@
 /* ── IST Clock ── */
 !function(){
   const el=document.getElementById('clock');
+  const mini=document.getElementById('sb-clock-mini');
   const f=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false});
-  const t=()=>{if(el)el.textContent=f.format(new Date())+' IST';};
+  const fs=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false});
+  const t=()=>{
+    const now=new Date();
+    if(el)el.textContent=f.format(now)+' IST';
+    if(mini)mini.textContent=fs.format(now)+' IST';
+  };
   t(); setInterval(t,1000);
 }();
 
@@ -384,7 +780,6 @@ function toggleTheme(){
 /* ── Expiry calculator ──
    NSE/SEBI 2024 schedule:
    NIFTY   = weekly, Tuesday  (JS weekday 2)
-   BANKNIFTY = monthly, last Tuesday of month
    SENSEX  = weekly, Thursday (JS weekday 4)
    Holiday rule: if scheduled expiry is a trading holiday, shift to PREVIOUS trading day.
 ── */
@@ -443,7 +838,6 @@ function getLastTuesdayOfMonth(monthOffset){
   return new Date(yr,mo,lastDay.getDate()-offset);
 }
 function getNextBNExpiry(){
-  // BANKNIFTY: last Tuesday of each month (holiday-adjusted) — find nearest >= today
   const today=new Date(); today.setHours(0,0,0,0);
   for(let m=0;m<4;m++){
     const raw=getLastTuesdayOfMonth(m); raw.setHours(0,0,0,0);
@@ -465,27 +859,23 @@ function setExpiry(idDate,idDte,info){
   if(de) de.textContent=fmtExpiry(date);
   if(dt){ dt.textContent=dte===0?'TODAY':dte+'d'; dt.className='exp-dte '+(dte===0?'close':dte<=2?'close':dte<=4?'soon':'normal'); }
 }
-// Sidebar expiry — NIFTY Tue, BANKNIFTY monthly last-Tue, SENSEX Thu
+// Sidebar expiry — NIFTY Tue (JS 2), SENSEX Thu (JS 4) — SEBI Oct 2024
 setExpiry('sb-exp-nifty',  'sb-dte-nifty',   getNextExpiry(2));   // Tue
-setExpiry('sb-exp-bnifty', 'sb-dte-bnifty',  getNextBNExpiry());  // monthly last-Tue
 setExpiry('sb-exp-sensex', 'sb-dte-sensex',  getNextExpiry(4));   // Thu
 
 // Ticker expiry
 (function(){
   const ni=getNextExpiry(2);     // NIFTY Tuesday
   const sn=getNextExpiry(4);     // SENSEX Thursday
-  const bn=getNextBNExpiry();    // BANKNIFTY monthly last-Tue
   const en=document.getElementById('tk-exp-nifty');
   const enc=document.getElementById('tk-exp-nifty-dte');
   const es=document.getElementById('tk-exp-sensex');
   const esc=document.getElementById('tk-exp-sensex-dte');
-  const ebn=document.getElementById('tk-exp-bnifty');
-  const ebnc=document.getElementById('tk-exp-bnifty-dte');
   function setTkExp(el,elc,info){
     if(el) el.textContent=fmtExpiry(info.date);
     if(elc){ elc.textContent=info.dte===0?'TODAY':info.dte+'d'; elc.className=info.dte===0?'td':info.dte<=2?'td':info.dte<=4?'tu':' '; }
   }
-  setTkExp(en,enc,ni); setTkExp(es,esc,sn); setTkExp(ebn,ebnc,bn);
+  setTkExp(en,enc,ni); setTkExp(es,esc,sn);
 })();
 
 /* ── Global Realtime Engine — Angel One cached feed, 2s poll ── */
@@ -503,10 +893,10 @@ window.RT = (function(){
     if (el) el.className = el.className.replace(/\b(tu|td)\b/g,'') + (isUp ? ' tu' : ' td');
   }
 
-  // Ticker strip (all 3 indices + VIX) — uses NIFTY realtime which carries ticker{}
+  // Ticker strip (all 3 indices + VIX + Gift Nifty) — uses NIFTY realtime which carries ticker{}
   function updateTicker(d){
     const tk = d.ticker || {};
-    const MAP = {nifty:'NIFTY', sensex:'SENSEX', bnifty:'BANKNIFTY'};
+    const MAP = {nifty:'NIFTY', sensex:'SENSEX'};
     Object.entries(MAP).forEach(([prefix, idx]) => {
       const info = tk[idx] || {};
       if (!info.spot) return;
@@ -527,6 +917,29 @@ window.RT = (function(){
       if (vc && d.vix) {
         vc.textContent = d.vix > 20 ? 'HIGH' : d.vix < 13 ? 'LOW' : 'NORMAL';
         vc.className = d.vix > 20 ? 'td' : d.vix < 13 ? 'tu' : '';
+      }
+      // Gift Nifty — show only when available (pre-market or estimate)
+      const giftPct = d.gift_nifty_pct;
+      const gChip = document.getElementById('tk-gift-chip');
+      const gV    = document.getElementById('tk-gift-v');
+      const gC    = document.getElementById('tk-gift-c');
+      if (giftPct != null && gChip && gV && gC) {
+        gChip.style.display = '';
+        const gUp = giftPct >= 0;
+        gV.textContent = (gUp ? '+' : '') + giftPct.toFixed(2) + '%';
+        gC.textContent = gUp ? 'GAP UP' : 'GAP DOWN';
+        gC.className   = gUp ? 'tu' : 'td';
+        gV.style.color = gUp ? 'var(--green)' : 'var(--red)';
+        // Sidebar GIFT NIFTY mini
+        const sbGiftRow = document.getElementById('sb-gift-row');
+        const sbGiftVal = document.getElementById('sb-gift-val');
+        const sbGiftChg = document.getElementById('sb-gift-chg');
+        if (sbGiftRow && sbGiftVal && sbGiftChg) {
+          sbGiftRow.style.display = 'flex';
+          if (d.gift_nifty_price) sbGiftVal.textContent = Number(d.gift_nifty_price).toLocaleString('en-IN');
+          sbGiftChg.textContent = (gUp ? '▲ +' : '▼ ') + giftPct.toFixed(2) + '%';
+          sbGiftChg.style.color = gUp ? '#22c55e' : '#ef4444';
+        }
       }
     }
   }
@@ -569,6 +982,33 @@ window.RT = (function(){
 })();
 </script>
 
+<!-- ═══ UPSTOX NOT CONNECTED BANNER (JS-driven, market hours only) ═══ -->
+<div id="upstox-warn-banner" style="display:none;background:rgba(234,179,8,.08);border:1.5px solid rgba(234,179,8,.35);border-radius:10px;padding:10px 16px;margin-bottom:14px;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+  <div style="display:flex;align-items:center;gap:10px">
+    <span style="font-size:18px">⚡</span>
+    <div>
+      <div style="font-size:13px;font-weight:800;color:#fbbf24">Upstox not connected — option prices are estimated (not live)</div>
+      <div style="font-size:11px;color:#d97706;margin-top:2px">Live traded prices, real bid/ask and OI require Upstox auth. Reconnect every morning before 9:15 AM.</div>
+    </div>
+  </div>
+  <a href="/marketdata/upstox/auth/" style="flex-shrink:0;background:#f59e0b;color:#000;font-size:12px;font-weight:800;padding:7px 16px;border-radius:8px;text-decoration:none;white-space:nowrap">🔌 Connect Upstox</a>
+</div>
+<script>
+(function(){
+  // Show banner only during market hours (Mon-Fri 9:00-15:30 IST) and only when Upstox is not connected
+  const UPSTOX_AUTH = {{ upstox_authenticated|yesno:"true,false" }};
+  if (!UPSTOX_AUTH) {
+    const now = new Date();
+    const ist = new Date(now.toLocaleString("en-US", {timeZone:"Asia/Kolkata"}));
+    const h = ist.getHours(), m = ist.getMinutes(), wd = ist.getDay();
+    const isMarket = wd >= 1 && wd <= 5 && (h > 9 || (h===9 && m>=0)) && (h < 15 || (h===15 && m<=30));
+    if (isMarket) {
+      document.getElementById('upstox-warn-banner').style.display = 'flex';
+    }
+  }
+})();
+</script>
+
 <!-- ═══ 1-DTE THETA CRUSH BANNER ═══ -->
 <div id="expiry-warn-banner" style="display:none;background:#7c1d1d;border:1.5px solid #f43f5e;border-radius:10px;padding:10px 16px;margin-bottom:14px;font-size:13px;line-height:1.5;">
   <span style="font-size:15px;font-weight:800;color:#f43f5e;">⚠️ EXPIRY DAY — THETA CRUSH RISK</span>
@@ -577,11 +1017,10 @@ window.RT = (function(){
 </div>
 <script>
 (function(){
-  const ni=getNextExpiry(2); const sn=getNextExpiry(4); const bn=getNextBNExpiry();
+  const ni=getNextExpiry(2); const sn=getNextExpiry(4);   // NIFTY=Tue, SENSEX=Thu
   const cases=[];
   if(ni.dte<=1) cases.push('NIFTY expires '+(ni.dte===0?'TODAY':'tomorrow'));
   if(sn.dte<=1) cases.push('SENSEX expires '+(sn.dte===0?'TODAY':'tomorrow'));
-  if(bn.dte<=1) cases.push('BANKNIFTY expires '+(bn.dte===0?'TODAY':'tomorrow'));
   if(cases.length){
     document.getElementById('expiry-warn-banner').style.display='block';
     document.getElementById('expiry-warn-text').textContent=cases.join(' · ');
@@ -598,20 +1037,14 @@ window.RT = (function(){
 
 <!-- ═══ MOBILE BOTTOM NAV ═══ -->
 <nav class="mob-bottom-nav">
-  <a href="/signals/" class="mob-nav-item {% if active_nav == 'signals' %}act{% endif %}">
-    <i class="bi bi-lightning-charge-fill"></i><span>Signals</span>
+  <a href="/marketdata/daily-setup/" class="mob-nav-item {% if active_nav == 'daily' or active_nav == 'signals' or active_nav == 'decision' %}act{% endif %}">
+    <i class="bi bi-lightning-charge-fill"></i><span>Setup</span>
   </a>
-  <a href="/marketdata/daily-setup/" class="mob-nav-item {% if active_nav == 'daily' %}act{% endif %}">
-    <i class="bi bi-terminal-fill"></i><span>Setup</span>
+  <a href="/marketdata/signal-history/" class="mob-nav-item {% if active_nav == 'signal_history' %}act{% endif %}">
+    <i class="bi bi-clock-history"></i><span>History</span>
   </a>
-  <a href="/option_chain/" class="mob-nav-item {% if active_nav == 'chain' %}act{% endif %}">
-    <i class="bi bi-layers-half"></i><span>Chain</span>
-  </a>
-  <a href="/sniper/dashboard/" class="mob-nav-item {% if active_nav == 'sniper' %}act{% endif %}">
-    <i class="bi bi-crosshair2"></i><span>Sniper</span>
-  </a>
-  <a href="/" class="mob-nav-item {% if active_nav == 'dashboard' %}act{% endif %}">
-    <i class="bi bi-grid-1x2-fill"></i><span>Home</span>
+  <a href="/marketdata/night-plan/" class="mob-nav-item {% if active_nav == 'night_plan' %}act{% endif %}">
+    <i class="bi bi-moon-stars-fill"></i><span>Night</span>
   </a>
 </nav>
 
@@ -639,6 +1072,64 @@ function closeSidebar(){
 document.querySelectorAll('.sidebar .nav-link').forEach(a=>{
   a.addEventListener('click', ()=>{ if(window.innerWidth<=768) closeSidebar(); });
 });
+// Sidebar collapse toggle (desktop)
+function toggleSidebarCollapse(){
+  const sb=document.querySelector('.sidebar');
+  const w=document.querySelector('.wrap');
+  const btn=document.getElementById('sbCollapseBtn');
+  const ico=btn?.querySelector('i');
+  const collapsed=sb.classList.toggle('collapsed');
+  if(collapsed){
+    sb.style.width='60px';
+    w.style.marginLeft='60px';
+    if(ico) ico.className='bi bi-chevron-double-right';
+    btn?.setAttribute('title','Expand sidebar');
+    // Hide text labels, show only icons
+    document.querySelectorAll('.nav-link span:not(.nico), .brand-nm, .brand-tg, .nav-grp-lbl, .sb-uname, .sb-uplan, .sb-user-right, .expiry-strip, .sb-bottom').forEach(e=>e.style.display='none');
+    document.querySelectorAll('.nav-link .nav-tag').forEach(e=>e.style.display='none');
+    document.querySelectorAll('.sb-user, .brand').forEach(e=>e.style.justifyContent='center');
+  } else {
+    sb.style.width='';
+    w.style.marginLeft='';
+    if(ico) ico.className='bi bi-chevron-double-left';
+    btn?.setAttribute('title','Collapse sidebar');
+    document.querySelectorAll('.brand-nm, .brand-tg, .nav-grp-lbl, .sb-uname, .sb-uplan, .sb-user-right, .expiry-strip, .sb-bottom').forEach(e=>e.style.display='');
+    document.querySelectorAll('.nav-link span:not(.nico)').forEach(e=>e.style.display='');
+    document.querySelectorAll('.nav-link .nav-tag').forEach(e=>e.style.display='');
+    document.querySelectorAll('.sb-user, .brand').forEach(e=>e.style.justifyContent='');
+  }
+  try{ localStorage.setItem('sb-collapsed', collapsed?'1':'0'); }catch(e){}
+}
+// Restore sidebar state on load
+(function(){
+  try{
+    const saved=localStorage.getItem('sb-collapsed');
+    if(saved==='1') toggleSidebarCollapse();
+  }catch(e){}
+})();
+function toggleResearch(){
+  const el=document.getElementById('research-tools');
+  const ic=document.getElementById('research-chevron');
+  if(!el) return;
+  const open=el.style.display!=='none';
+  el.style.display=open?'none':'block';
+  if(ic) ic.className='bi '+(open?'bi-chevron-down':'bi-chevron-up')+' chevron';
+  try{ localStorage.setItem('research-open',open?'0':'1'); }catch(e){}
+}
+// Research section: open by default, only collapse if user explicitly closed it
+(function(){
+  const el=document.getElementById('research-tools');
+  const ic=document.getElementById('research-chevron');
+  if(!el) return;
+  const savedClosed = (()=>{ try{ return localStorage.getItem('research-open')==='0'; }catch(e){ return false; } })();
+  if(savedClosed){
+    el.style.display='none';
+    if(ic){ ic.className='bi bi-chevron-down chevron'; ic.style.transform=''; }
+  } else {
+    el.style.display='block';
+    if(ic){ ic.className='bi bi-chevron-up chevron'; ic.style.transform=''; }
+  }
+})();
 // Swipe to close sidebar
 let touchStartX=0;
 document.addEventListener('touchstart', e=>{ touchStartX=e.touches[0].clientX; }, {passive:true});

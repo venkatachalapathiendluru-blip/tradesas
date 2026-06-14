@@ -17,12 +17,12 @@ class Command(BaseCommand):
             '--index',
             type=str,
             default='NIFTY',
-            help='Index to update (NIFTY/BANKNIFTY/SENSEX)'
+            help='Index to update (NIFTY/SENSEX)'
         )
         parser.add_argument(
             '--all',
             action='store_true',
-            help='Update all indices (NIFTY, BANKNIFTY, SENSEX)'
+            help='Update all indices (NIFTY, SENSEX)'
         )
         parser.add_argument(
             '--verbose',
@@ -34,12 +34,12 @@ class Command(BaseCommand):
         indices = []
 
         if options['all']:
-            indices = ['NIFTY', 'BANKNIFTY', 'SENSEX']
+            indices = ['NIFTY', 'SENSEX']
             self.stdout.write(self.style.WARNING('📊 Updating all indices...'))
         else:
             index = options['index'].upper()
-            if index not in ['NIFTY', 'BANKNIFTY', 'SENSEX']:
-                raise CommandError(f'Invalid index: {index}. Use NIFTY, BANKNIFTY, or SENSEX')
+            if index not in ['NIFTY', 'SENSEX']:
+                raise CommandError(f'Invalid index: {index}. Use NIFTY or SENSEX')
             indices = [index]
 
         verbose = options['verbose']
