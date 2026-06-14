@@ -373,20 +373,21 @@ function loadAnalytics(){
 
 function pauseDep(){
   apiFetch(`/autotrade/api/deployments/${DEP_ID}/pause/`)
-    .then(d=>{ if(d.ok){toast('Paused'); setTimeout(()=>location.reload(),800);} else toast(d.error||'Failed','err'); });
+    .then(d=>{ if(d.status==='PAUSED'){toast('Paused'); setTimeout(()=>location.reload(),800);} else toast(d.error||'Failed','err'); });
 }
 function resumeDep(){
   apiFetch(`/autotrade/api/deployments/${DEP_ID}/resume/`)
-    .then(d=>{ if(d.ok){toast('Resumed'); setTimeout(()=>location.reload(),800);} else toast(d.error||'Failed','err'); });
+    .then(d=>{ if(d.status==='WAITING'){toast('Resumed'); setTimeout(()=>location.reload(),800);} else toast(d.error||'Failed','err'); });
 }
 function stopDep(){
   if(!confirm('Stop permanently?')) return;
-  apiFetch(`/autotrade/api/deployments/${DEP_ID}/stop/`)
-    .then(d=>{
-      if(d.ok){toast('Stopped'); setTimeout(()=>location.reload(),800);}
-      else if(d.blocked){toast('Close open positions first','err');}
-      else toast(d.error||'Failed','err');
-    });
+  fetch(`/autotrade/api/deployments/${DEP_ID}/stop/`, {
+    method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body:'{}'
+  }).then(r=>r.json().then(d=>({s:r.status,d}))).then(({s,d})=>{
+    if(d.status==='STOPPED'){toast('Stopped'); setTimeout(()=>location.reload(),800);}
+    else if(d.blocked){toast('⚠ Square off open positions first','err');}
+    else toast(d.error||'Failed','err');
+  });
 }
 function squareoffDep(){
   if(!confirm('Square off all open positions?')) return;

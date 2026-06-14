@@ -73,6 +73,24 @@
   .empty-state h3{font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px}
   .empty-state p{font-size:13px;line-height:1.6}
 
+  /* Filter chips */
+  .fchip{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;font-family:inherit}
+  .fchip:hover{background:rgba(255,255,255,.08);color:#9ca3af}
+  .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:#60a5fa}
+
+  /* Active Position modal */
+  .ap-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
+  .ap-modal{background:#111827;border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:24px;max-width:500px;width:100%;max-height:80vh;overflow-y:auto}
+  .ap-title{font-size:16px;font-weight:800;color:#f87171;margin-bottom:6px}
+  .ap-body{font-size:13px;color:#9ca3af;line-height:1.6;margin-bottom:16px}
+  .ap-pos-table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px}
+  .ap-pos-table th{font-size:10px;color:#4b5563;padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+  .ap-pos-table td{padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-family:monospace}
+  .ap-footer{display:flex;gap:8px}
+  .ap-sq-btn{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;background:#ef4444;color:#fff;cursor:pointer;font-family:inherit;transition:.15s}
+  .ap-sq-btn:hover{background:#dc2626}
+  .ap-cancel{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit}
+
   /* Toast */
   #pf-toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none;backdrop-filter:blur(8px)}
   #pf-toast.ok{background:rgba(34,197,94,.9);color:#fff}
@@ -137,20 +155,27 @@
   {% endif %}
 </div>
 
-<!-- Master controls -->
-<div class="ctrl-bar">
-  <button class="ctrl-btn danger" onclick="masterStop()">⛔ Stop All</button>
-  <button class="ctrl-btn warn" onclick="masterPause()">⏸ Pause All</button>
-  <button class="ctrl-btn danger" onclick="masterSquareoff()">⚡ Square Off All</button>
-  <span style="flex:1"></span>
-  <span style="font-size:11px;color:#4b5563">{{ deployments|length }} strateg{{ deployments|length|pluralize:"y,ies" }}</span>
+<!-- Filter chips + Master controls -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+  <div style="display:flex;gap:6px;flex-wrap:wrap" id="filter-chips">
+    <button class="fchip active" onclick="filterDeps('all')">All <span id="cnt-all">{{ deployments|length }}</span></button>
+    <button class="fchip" onclick="filterDeps('running')">● Active</button>
+    <button class="fchip" onclick="filterDeps('waiting')">◷ Waiting</button>
+    <button class="fchip" onclick="filterDeps('paused')">⏸ Paused</button>
+    <button class="fchip" onclick="filterDeps('stopped')">■ Stopped</button>
+  </div>
+  <div style="display:flex;gap:7px;flex-wrap:wrap">
+    <button class="ctrl-btn warn" onclick="masterPause()">⏸ Pause All</button>
+    <button class="ctrl-btn danger" onclick="masterSquareoff()">⚡ Square Off All</button>
+    <button class="ctrl-btn danger" onclick="masterStop()">⛔ Stop All</button>
+  </div>
 </div>
 
 <!-- Strategy cards -->
-<div class="dep-grid">
+<div class="dep-grid" id="dep-grid">
 {% for dep in deployments %}
   {% with tp=dep.today_pnl rp=dep.running_pnl st=dep.state|lower %}
-  <div class="dep-card {{ st }}" id="dep-{{ dep.id }}">
+  <div class="dep-card {{ st }}" id="dep-{{ dep.id }}" data-state="{{ st }}">
     <span class="state-badge {{ st }}">
       {% if st == 'running' %}● LIVE{% elif st == 'waiting' %}◷ WAITING{% elif st == 'paused' %}⏸ PAUSED{% else %}■ STOPPED{% endif %}
     </span>
@@ -208,10 +233,28 @@
 {% endfor %}
 </div>
 
+<!-- Active Position Detected modal -->
+<div id="ap-overlay" class="ap-overlay" style="display:none" onclick="if(event.target===this)closeApModal()">
+  <div class="ap-modal">
+    <div class="ap-title">⚠ Active Position Detected</div>
+    <div class="ap-body">This strategy cannot be stopped while a position is active. Please square off this position first.</div>
+    <div id="ap-dep-name" style="font-size:11px;font-weight:700;color:#6b7280;margin-bottom:10px"></div>
+    <table class="ap-pos-table">
+      <thead><tr><th>Instrument</th><th>Qty</th><th>Entry</th><th>P&L</th></tr></thead>
+      <tbody id="ap-positions"></tbody>
+    </table>
+    <div class="ap-footer">
+      <button class="ap-sq-btn" id="ap-sq-btn" onclick="apSquareOff()">⚡ Square Off Position</button>
+      <button class="ap-cancel" onclick="closeApModal()">Don't Stop</button>
+    </div>
+  </div>
+</div>
+
 <div id="pf-toast"></div>
 
 <script>
 const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+let _apDepId = null;
 
 function toast(msg, type='info'){
   const t = document.getElementById('pf-toast');
@@ -228,6 +271,48 @@ function apiFetch(url, body){
   }).then(r=>r.json());
 }
 
+// ── Filter chips ──────────────────────────────────────────────────────────────
+function filterDeps(state){
+  document.querySelectorAll('.fchip').forEach(c=>{
+    c.classList.toggle('active', c.getAttribute('onclick').includes(`'${state}'`));
+  });
+  document.querySelectorAll('#dep-grid .dep-card').forEach(card=>{
+    card.style.display = (state==='all' || card.dataset.state===state) ? '' : 'none';
+  });
+}
+
+// ── Active Position modal ─────────────────────────────────────────────────────
+function showApModal(depId, positions, depName){
+  _apDepId = depId;
+  document.getElementById('ap-dep-name').textContent = depName || '';
+  const tbody = document.getElementById('ap-positions');
+  tbody.innerHTML = positions.map(p=>`
+    <tr>
+      <td>${p.index||''} ${p.strike||''} ${p.option_type||''}</td>
+      <td>${p.quantity||0}</td>
+      <td>₹${p.entry_price||0}</td>
+      <td style="color:${(p.pnl||0)>=0?'#4ade80':'#f87171'}">${(p.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(p.pnl||0))}</td>
+    </tr>`).join('');
+  document.getElementById('ap-overlay').style.display = 'flex';
+}
+
+function closeApModal(){
+  document.getElementById('ap-overlay').style.display = 'none';
+  _apDepId = null;
+}
+
+function apSquareOff(){
+  if(!_apDepId) return;
+  const btn = document.getElementById('ap-sq-btn');
+  btn.textContent = '⚡ Squaring off…'; btn.disabled = true;
+  apiFetch(`/autotrade/api/deployments/${_apDepId}/squareoff/`)
+    .then(d=>{
+      toast(`Closed ${d.closed||0} position(s)`,'ok');
+      closeApModal();
+      setTimeout(()=>location.reload(),1000);
+    });
+}
+
 function toggleMode(){
   const current = '{{ mode_label }}';
   const next = current === 'LIVE' ? 'VIRTUAL' : 'LIVE';
@@ -238,7 +323,7 @@ function toggleMode(){
 function pauseDep(id){
   apiFetch(`/autotrade/api/deployments/${id}/pause/`)
     .then(d=>{
-      if(d.ok){ toast('Strategy paused','ok'); setTimeout(()=>location.reload(),800); }
+      if(d.status==='PAUSED'){ toast('Strategy paused','ok'); setTimeout(()=>location.reload(),800); }
       else toast(d.error||'Failed','err');
     });
 }
@@ -246,27 +331,32 @@ function pauseDep(id){
 function resumeDep(id){
   apiFetch(`/autotrade/api/deployments/${id}/resume/`)
     .then(d=>{
-      if(d.ok){ toast('Strategy resumed','ok'); setTimeout(()=>location.reload(),800); }
+      if(d.status==='WAITING'){ toast('Strategy resumed','ok'); setTimeout(()=>location.reload(),800); }
       else toast(d.error||'Failed','err');
     });
 }
 
 function stopDep(id){
   if(!confirm('Stop this strategy permanently? It cannot be restarted.')) return;
-  apiFetch(`/autotrade/api/deployments/${id}/stop/`)
-    .then(d=>{
-      if(d.ok){ toast('Strategy stopped','ok'); setTimeout(()=>location.reload(),800); }
-      else if(d.blocked){ toast('⚠ Close open positions first','err'); }
-      else toast(d.error||'Failed','err');
-    });
+  fetch(`/autotrade/api/deployments/${id}/stop/`, {
+    method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body:'{}'
+  }).then(r=>r.json().then(d=>({status:r.status,data:d}))).then(({status,data})=>{
+    if(data.status==='STOPPED'){ toast('Strategy stopped','ok'); setTimeout(()=>location.reload(),800); }
+    else if(data.blocked){
+      const card = document.getElementById(`dep-${id}`);
+      const name = card?.querySelector('.dep-name')?.textContent || '';
+      showApModal(id, data.open_positions||[], name);
+    }
+    else toast(data.error||'Failed','err');
+  });
 }
 
 function squareoffDep(id){
   if(!confirm('Square off all open positions for this strategy?')) return;
   apiFetch(`/autotrade/api/deployments/${id}/squareoff/`)
     .then(d=>{
-      if(d.ok){ toast(`Squared off ${d.closed} position(s)`,'ok'); setTimeout(()=>location.reload(),1200); }
-      else toast(d.error||'Failed','err');
+      toast(`Squared off ${d.closed||0} position(s)`,'ok');
+      setTimeout(()=>location.reload(),1200);
     });
 }
 
