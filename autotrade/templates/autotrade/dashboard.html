@@ -124,11 +124,11 @@
 <!-- KPI bar -->
 <div class="kpi-row">
   <div class="kpi-card">
-    <div class="kpi-v {% if stats.daily_pnl >= 0 %}style="color:#22c55e"{% else %}style="color:#ef4444"{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
+    <div class="kpi-v" style="color:{% if stats.daily_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
     <div class="kpi-l">Today P&L</div>
   </div>
   <div class="kpi-card">
-    <div class="kpi-v {% if stats.total_pnl >= 0 %}style="color:#22c55e"{% else %}style="color:#ef4444"{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
+    <div class="kpi-v" style="color:{% if stats.total_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
     <div class="kpi-l">All-time P&L</div>
   </div>
   <div class="kpi-card">
@@ -175,11 +175,11 @@
     </div>
     <div class="dep-mini-stats">
       <div class="dep-mini-stat">
-        <div class="dep-mini-sv {% if dep.today_pnl >= 0 %}style="color:#4ade80"{% else %}style="color:#f87171"{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
+        <div class="dep-mini-sv" style="color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
         <div class="dep-mini-sl">Today P&L</div>
       </div>
       <div class="dep-mini-stat">
-        <div class="dep-mini-sv {% if dep.running_pnl >= 0 %}style="color:#4ade80"{% else %}style="color:#f87171"{% endif %}">{% if dep.running_pnl >= 0 %}+{% endif %}{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
+        <div class="dep-mini-sv" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
         <div class="dep-mini-sl">Net Return</div>
       </div>
     </div>

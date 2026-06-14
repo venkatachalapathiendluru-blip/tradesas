@@ -74,7 +74,7 @@
     <div class="ma-kpi-l">Currently Running</div>
   </div>
   <div class="ma-kpi">
-    <div class="ma-kpi-v {% if total_pnl >= 0 %}style="color:#4ade80"{% else %}style="color:#f87171"{% endif %}">{% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}</div>
+    <div class="ma-kpi-v" style="color:{% if total_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}</div>
     <div class="ma-kpi-l">Total P&L</div>
   </div>
   <div class="ma-kpi">
@@ -108,15 +108,15 @@
     </div>
     <div class="dep-stats">
       <div class="dep-stat">
-        <div class="dep-stat-v {% if dep.today_pnl >= 0 %}style="color:#4ade80"{% else %}style="color:#f87171"{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
+        <div class="dep-stat-v" style="color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
         <div class="dep-stat-l">Today P&L</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v {% if dep.running_pnl >= 0 %}style="color:#4ade80"{% else %}style="color:#f87171"{% endif %}">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
+        <div class="dep-stat-v" style="color:{% if dep.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
         <div class="dep-stat-l">Running P&L</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v {% if dep.net_pct >= 0 %}style="color:#4ade80"{% else %}style="color:#f87171"{% endif %}">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
+        <div class="dep-stat-v" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
         <div class="dep-stat-l">Net Return</div>
       </div>
       <div class="dep-stat">

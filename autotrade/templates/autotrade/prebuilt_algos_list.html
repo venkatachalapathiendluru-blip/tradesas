@@ -101,7 +101,7 @@
         <div class="ai-stat-l">R/R Ratio</div>
       </div>
       <div class="ai-stat">
-        <div class="ai-stat-v {% if a.return_1y >= 0 %}style="color:#22c55e"{% else %}style="color:#ef4444"{% endif %}">{% if a.return_1y >= 0 %}+{% endif %}{{ a.return_1y }}%</div>
+        <div class="ai-stat-v" style="color:{% if a.return_1y >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if a.return_1y >= 0 %}+{% endif %}{{ a.return_1y }}%</div>
         <div class="ai-stat-l">1Y Return</div>
       </div>
       <div class="ai-stat">
