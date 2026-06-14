@@ -143,10 +143,23 @@
     <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot off"></span><span style="font-size:11px;font-weight:700;color:#6b7280">Not Connected</span></div>
   {% endif %}
   <div class="broker-sep"></div>
+  {% if paper_mode %}
+  <div>
+    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Virtual Balance</div>
+    <div style="font-size:13px;font-weight:800;font-family:monospace;color:#60a5fa" id="margin-display">₹{{ profile.virtual_balance|floatformat:0 }}</div>
+  </div>
+  <div>
+    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Return</div>
+    <div style="font-size:12px;font-weight:800;font-family:monospace;color:{% if summary.virtual_pnl_pct and summary.virtual_pnl_pct >= 0 %}#22c55e{% else %}#ef4444{% endif %}">
+      {% if summary.virtual_pnl_pct %}{% if summary.virtual_pnl_pct >= 0 %}+{% endif %}{{ summary.virtual_pnl_pct }}%{% else %}0.0%{% endif %}
+    </div>
+  </div>
+  {% else %}
   <div>
     <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Margin Available</div>
     <div style="font-size:13px;font-weight:800;font-family:monospace;color:#e2e8f0" id="margin-display">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</div>
   </div>
+  {% endif %}
   {% if profile.upstox_token_expiry %}
   <div class="broker-sep"></div>
   <div>

@@ -211,6 +211,11 @@ class FastExecEngine:
 
         # ── Paper mode: DB write only, no HTTP ───────────────────────────────
         if profile.paper_mode:
+            cost = round(entry_lo * qty, 2)
+            vbal = float(profile.virtual_balance)
+            if vbal < cost:
+                return ExecResult(user.username, False, True,
+                                  skip_reason=f"insufficient virtual balance ₹{vbal:.0f} < ₹{cost:.0f}")
             AutoTrade.objects.create(
                 user=user, index=index, strike=strike, option_type=option_type,
                 instrument_token=instrument_key or "",
@@ -219,9 +224,11 @@ class FastExecEngine:
                 status="OPEN", paper_trade=True, signal_ref=signal_ref,
                 notes="Paper — fast exec engine",
             )
+            profile.virtual_balance = round(vbal - cost, 2)
+            profile.save(update_fields=["virtual_balance"])
             ms = (time.perf_counter() - t_start) * 1000
-            logger.info("[FAST] %s PAPER opened %s %s %s in %.1fms",
-                        user.username, index, strike, option_type, ms)
+            logger.info("[FAST] %s PAPER opened %s %s %s in %.1fms, vbal=₹%.0f",
+                        user.username, index, strike, option_type, ms, float(profile.virtual_balance))
             return ExecResult(user.username, True, True, total_ms=ms)
 
         # ── Live mode: async bracket order ───────────────────────────────────

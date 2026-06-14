@@ -664,14 +664,14 @@ function showToast(msg, type){
     <i class="bi bi-chevron-up chevron" id="automate-chevron" style="margin-left:auto;font-size:9px;color:rgba(255,255,255,.3);transition:transform .25s"></i>
   </div>
   <div id="automate-tools">
-    <a href="/autotrade/" class="nav-link {% if active_nav == 'autotrade' %}act{% endif %}">
-      <div class="nico ni-purple"><i class="bi bi-robot"></i></div>
-      <span>Dashboard</span>
-      <span class="nav-tag" style="background:rgba(168,85,247,.15);color:#c084fc;border-color:rgba(168,85,247,.3)">AUTO</span>
-    </a>
     <a href="/autotrade/portfolio/" class="nav-link {% if active_nav == 'portfolio' %}act{% endif %}">
       <div class="nico ni-purple"><i class="bi bi-pie-chart-fill"></i></div>
       <span>Portfolio</span>
+      <span class="nav-tag" style="background:rgba(168,85,247,.15);color:#c084fc;border-color:rgba(168,85,247,.3)">AUTO</span>
+    </a>
+    <a href="/autotrade/dashboard/" class="nav-link {% if active_nav == 'autotrade' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-robot"></i></div>
+      <span>Dashboard</span>
     </a>
 
     <!-- Pre-Built Algos expandable -->

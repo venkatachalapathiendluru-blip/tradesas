@@ -170,6 +170,21 @@ def get_portfolio_summary(user, paper_mode=False):
             best_pnl = tp
             best_dep = d
 
+    # Virtual balance (paper mode only)
+    virtual_balance = None
+    virtual_balance_initial = None
+    virtual_pnl_pct = None
+    if paper_mode:
+        try:
+            from .models import AutoTradeProfile
+            profile = AutoTradeProfile.objects.get(user=user)
+            virtual_balance = float(profile.virtual_balance)
+            virtual_balance_initial = float(profile.virtual_balance_initial)
+            if virtual_balance_initial:
+                virtual_pnl_pct = round((virtual_balance - virtual_balance_initial) / virtual_balance_initial * 100, 2)
+        except Exception:
+            pass
+
     return {
         'gross_pnl': round(gross_pnl, 2),
         'running_pnl': round(running_pnl, 2),
@@ -186,6 +201,9 @@ def get_portfolio_summary(user, paper_mode=False):
         },
         'paper_mode': paper_mode,
         'as_of': _ist_now().strftime('%d %b %Y %H:%M IST'),
+        'virtual_balance': virtual_balance,
+        'virtual_balance_initial': virtual_balance_initial,
+        'virtual_pnl_pct': virtual_pnl_pct,
     }
 
 

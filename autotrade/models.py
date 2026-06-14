@@ -31,6 +31,10 @@ class AutoTradeProfile(models.Model):
     indices          = models.CharField(max_length=64, default='NIFTY,SENSEX',
                                         help_text='Comma-separated: NIFTY,SENSEX,BANKNIFTY')
 
+    # Virtual trading balance (paper mode)
+    virtual_balance         = models.DecimalField(max_digits=14, decimal_places=2, default=100000)
+    virtual_balance_initial = models.DecimalField(max_digits=14, decimal_places=2, default=100000)
+
     # Daily P&L tracking (reset each day)
     daily_pnl      = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     pnl_reset_date = models.DateField(null=True, blank=True)

@@ -141,6 +141,11 @@ def _execute_for_user(profile, instrument_key, lot_size,
 
     # ── Paper trade (no real orders) ─────────────────────────────────────────
     if is_paper:
+        cost = round(float(entry_price) * qty, 2)
+        vbal = float(profile.virtual_balance)
+        if vbal < cost:
+            logger.info("%s: insufficient virtual balance (%.0f < %.0f), skip", user.username, vbal, cost)
+            return
         AutoTrade.objects.create(
             user=user, index=index, strike=strike, option_type=option_type,
             instrument_token=instrument_key or "",
@@ -149,7 +154,9 @@ def _execute_for_user(profile, instrument_key, lot_size,
             status="OPEN", paper_trade=True, signal_ref=signal_ref,
             notes="Paper trade — simulated, no real order placed",
         )
-        logger.info("%s: PAPER trade opened %s %s %s", user.username, index, strike, option_type)
+        profile.virtual_balance = round(vbal - cost, 2)
+        profile.save(update_fields=["virtual_balance"])
+        logger.info("%s: PAPER trade opened %s %s %s — virtual balance ₹%.0f", user.username, index, strike, option_type, float(profile.virtual_balance))
         return
 
     # ── Live trade ───────────────────────────────────────────────────────────
@@ -328,7 +335,13 @@ def _close_trade(trade, exit_price: float, reason: str):
     try:
         profile = trade.user.autotrade_profile
         profile.daily_pnl = float(profile.daily_pnl) + pnl
-        profile.save(update_fields=["daily_pnl"])
+        if trade.paper_trade:
+            # Return original capital + P&L to virtual balance
+            cost = float(trade.entry_price) * trade.quantity
+            profile.virtual_balance = round(float(profile.virtual_balance) + cost + pnl, 2)
+            profile.save(update_fields=["daily_pnl", "virtual_balance"])
+        else:
+            profile.save(update_fields=["daily_pnl"])
     except Exception:
         pass
 

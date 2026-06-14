@@ -139,11 +139,19 @@
     <div class="mkt-label">AutoTrade</div>
     {% if profile.enabled %}{% if profile.paper_mode %}<div class="mkt-val" style="color:#f59e0b">PAPER</div><div class="mkt-chg" style="color:#f59e0b">Paper Mode</div>{% else %}<div class="mkt-val" style="color:#ef4444">LIVE</div><div class="mkt-chg" style="color:#ef4444">Live Trading</div>{% endif %}{% else %}<div class="mkt-val" style="color:#6b7280">OFF</div><div class="mkt-chg" style="color:#6b7280">Disabled</div>{% endif %}
   </div>
+  {% if profile.paper_mode %}
+  <div class="mkt-item">
+    <div class="mkt-label">Virtual Balance</div>
+    <div class="mkt-val" style="color:#60a5fa">₹{{ profile.virtual_balance|floatformat:0 }}</div>
+    <div class="mkt-chg" style="color:#4b5563">of ₹{{ profile.virtual_balance_initial|floatformat:0 }}</div>
+  </div>
+  {% else %}
   <div class="mkt-sentiment">
     <div class="mkt-label">Sentiment</div>
     <div class="mkt-val" style="color:#4ade80;font-size:13px">Bullish 📈</div>
     <div class="mkt-chg" style="color:#4b5563">Market</div>
   </div>
+  {% endif %}
 </div>
 
 {% if not profile.is_connected and not profile.paper_mode %}

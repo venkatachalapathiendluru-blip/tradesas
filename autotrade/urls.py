@@ -1,11 +1,13 @@
 from django.urls import path
+from django.views.generic import RedirectView
 from . import views, api_views
 
 app_name = "autotrade"
 
 urlpatterns = [
     # ── Existing pages ──────────────────────────────────────────────────────
-    path("",                     views.dashboard,        name="dashboard"),
+    path("",                     RedirectView.as_view(url="/autotrade/portfolio/", permanent=False), name="dashboard"),
+    path("dashboard/",           views.dashboard,        name="autotrade_dashboard"),
     path("settings/",            views.settings_view,    name="settings"),
     path("toggle/",              views.toggle_autotrade, name="toggle"),
     path("exit/<int:trade_id>/", views.manual_exit,      name="exit"),
