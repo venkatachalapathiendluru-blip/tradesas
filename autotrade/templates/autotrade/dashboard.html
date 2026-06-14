@@ -90,6 +90,9 @@
       <button class="toggle-btn {% if profile.enabled %}on{% else %}off{% endif %}" id="toggleBtn" onclick="doToggle()"></button>
       <span class="toggle-label" id="toggleLabel">{% if profile.enabled %}Enabled{% else %}Disabled{% endif %}</span>
     </div>
+    <a href="{% url 'autotrade:portfolio' %}" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:#60a5fa;padding:0 14px;height:32px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;font-size:12px;text-decoration:none;font-weight:700">
+      📊 Portfolio
+    </a>
     <a href="{% url 'autotrade:settings' %}" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#94a3b8;padding:0 14px;height:32px;border-radius:8px;display:inline-flex;align-items:center;gap:6px;font-size:12px;text-decoration:none">
       <i class="bi bi-gear"></i> Settings
     </a>

@@ -330,6 +330,21 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.refresh_instruments",
         "schedule": crontab(minute=45, hour=8, day_of_week="1-5"),
     },
+    # Auto-resume PAUSED deployments each morning at 9:10 AM
+    "autotrade-auto-resume-paused": {
+        "task": "autotrade.auto_resume_paused",
+        "schedule": crontab(minute=10, hour=9, day_of_week="1-5"),
+    },
+    # Daily P&L snapshot at 3:45 PM (after resolve_signal_outcomes)
+    "autotrade-daily-pnl-snapshot": {
+        "task": "autotrade.daily_pnl_snapshot",
+        "schedule": crontab(minute=45, hour=15, day_of_week="1-5"),
+    },
+    # Refresh live margins every 30 min during market hours
+    "autotrade-refresh-live-margins": {
+        "task": "autotrade.refresh_live_margins",
+        "schedule": crontab(minute="*/30", hour="9-15", day_of_week="1-5"),
+    },
     # Signal orchestrator — every 2 min (handles live confidence, health, WS broadcast)
     "signal-orchestrator-every-2min": {
         "task": "accounts.signal_orchestrator",

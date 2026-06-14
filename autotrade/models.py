@@ -17,6 +17,9 @@ class AutoTradeProfile(models.Model):
     # Upstox per-user token (separate from the platform's data-feed token)
     upstox_access_token = models.TextField(blank=True)
     upstox_connected_at = models.DateTimeField(null=True, blank=True)
+    upstox_token_expiry = models.DateTimeField(null=True, blank=True)
+    margin_available    = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    margin_refreshed_at = models.DateTimeField(null=True, blank=True)
 
     # Settings
     enabled     = models.BooleanField(default=False)
@@ -102,10 +105,15 @@ class AutoTrade(models.Model):
     target_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     exit_price   = models.DecimalField(max_digits=10, decimal_places=2, null=True)
 
-    pnl        = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    status     = models.CharField(max_length=12, choices=STATUS, default='PENDING')
+    pnl         = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    brokerage   = models.DecimalField(max_digits=10, decimal_places=2, default=20)
+    taxes       = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    net_pnl     = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    status      = models.CharField(max_length=12, choices=STATUS, default='PENDING')
     exit_reason = models.CharField(max_length=8, choices=EXIT_REASONS, blank=True)
     paper_trade = models.BooleanField(default=True)
+    deployment  = models.ForeignKey('StrategyDeployment', null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name='trades')
 
     # Partial booking + trailing SL
     half_exited      = models.BooleanField(default=False)      # True after 50% booked at T1
@@ -201,6 +209,98 @@ class FuturesPosition(models.Model):
     @property
     def total_pnl(self):
         return round(self.pnl_per_lot * self.lots, 2)
+
+
+class StrategyDeployment(models.Model):
+    """A user's deployed algo strategy — tracks state and cumulative P&L."""
+
+    STATE_CHOICES = [
+        ('WAITING', 'Waiting for Entry Signal'),
+        ('RUNNING', 'Live — Position Open'),
+        ('PAUSED',  'Paused for Today'),
+        ('STOPPED', 'Stopped'),
+    ]
+    STRATEGY_TYPES = [
+        ('CE_BUY',    'Option Buy CE'),
+        ('PE_BUY',    'Option Buy PE'),
+        ('STRADDLE',  'Short Straddle'),
+        ('STRANGLE',  'Short Strangle'),
+        ('FUTURES_L', 'Futures Long'),
+        ('FUTURES_S', 'Futures Short'),
+        ('CUSTOM',    'Custom'),
+    ]
+
+    user            = models.ForeignKey(User, on_delete=models.CASCADE, related_name='deployments')
+    name            = models.CharField(max_length=120)
+    strategy_type   = models.CharField(max_length=12, choices=STRATEGY_TYPES, default='CE_BUY')
+    index           = models.CharField(max_length=20, default='NIFTY')
+    multiplier      = models.PositiveIntegerField(default=1)
+    capital_per_lot = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    state           = models.CharField(max_length=10, choices=STATE_CHOICES, default='WAITING')
+    paper_mode      = models.BooleanField(default=True)
+
+    deployed_at     = models.DateTimeField(auto_now_add=True)
+    paused_at       = models.DateTimeField(null=True, blank=True)
+    paused_until    = models.DateField(null=True, blank=True)   # auto-resume next trading day
+    stopped_at      = models.DateTimeField(null=True, blank=True)
+
+    # Cached cumulative stats (updated by daily snapshot task)
+    total_pnl       = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total_trades    = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ['-deployed_at']
+
+    def __str__(self):
+        return f"{self.user.username} | {self.name} | {self.state}"
+
+    @property
+    def is_active(self):
+        return self.state in ('WAITING', 'RUNNING')
+
+    @property
+    def capital_deployed(self):
+        return float(self.capital_per_lot) * self.multiplier
+
+    def open_trades(self):
+        return self.trades.filter(status='OPEN')
+
+    def has_open_positions(self):
+        return self.open_trades().exists()
+
+    def today_pnl(self):
+        from django.utils import timezone
+        import pytz
+        today = timezone.now().astimezone(pytz.timezone('Asia/Kolkata')).date()
+        closed = self.trades.filter(status='CLOSED', closed_at__date=today)
+        return float(sum(t.pnl for t in closed))
+
+    def running_pnl(self):
+        """Unrealized P&L from open positions."""
+        return float(sum(t.pnl for t in self.open_trades()))
+
+
+class DailyPnLSnapshot(models.Model):
+    """One row per user per date — pre-computed P&L for calendar & charts."""
+
+    user        = models.ForeignKey(User, on_delete=models.CASCADE, related_name='pnl_snapshots')
+    date        = models.DateField()
+    gross_pnl   = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_pnl     = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    brokerage   = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    taxes       = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    trades_count = models.IntegerField(default=0)
+    wins        = models.IntegerField(default=0)
+    losses      = models.IntegerField(default=0)
+    paper_mode  = models.BooleanField(default=False)
+
+    class Meta:
+        unique_together = [['user', 'date', 'paper_mode']]
+        ordering = ['-date']
+
+    def __str__(self):
+        mode = 'PAPER' if self.paper_mode else 'LIVE'
+        return f"{self.user.username} | {self.date} | {mode} | ₹{self.gross_pnl}"
 
 
 class KillSwitchLog(models.Model):

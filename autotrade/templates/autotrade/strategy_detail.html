@@ -1,0 +1,348 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}{{ dep.name }} — Strategy Detail{% endblock %}
+{% block content %}
+<style>
+  /* ── Header ───────────────────────────── */
+  .sd-header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+  .sd-back{color:#4b5563;font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+  .sd-back:hover{color:#9ca3af}
+  .sd-title{font-size:20px;font-weight:800;letter-spacing:-.5px}
+  .sd-subtitle{font-size:12px;color:#6b7280;margin-top:3px}
+
+  /* State badge */
+  .state-tag{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:800;letter-spacing:.8px;padding:3px 10px;border-radius:20px}
+  .state-tag.running{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+  .state-tag.waiting{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+  .state-tag.paused{background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+  .state-tag.stopped{background:rgba(75,85,99,.12);color:#9ca3af;border:1px solid rgba(75,85,99,.3)}
+
+  /* KPI row */
+  .sd-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:20px}
+  .kpi-box{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 16px}
+  .kpi-val{font-size:20px;font-weight:800;font-family:'JetBrains Mono',monospace;margin-bottom:3px}
+  .kpi-val.g{color:#22c55e}.kpi-val.r{color:#ef4444}.kpi-val.b{color:#60a5fa}.kpi-val.w{color:#e2e8f0}.kpi-val.y{color:#f59e0b}
+  .kpi-lbl{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px}
+  .kpi-sub{font-size:10px;color:#6b7280;margin-top:3px}
+
+  /* Controls */
+  .ctrl-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px;align-items:center}
+  .ctrl-btn{padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit}
+  .ctrl-btn.danger{color:#ef4444;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.07)}
+  .ctrl-btn.danger:hover{background:rgba(239,68,68,.15)}
+  .ctrl-btn.warn{color:#f59e0b;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.07)}
+  .ctrl-btn.warn:hover{background:rgba(245,158,11,.15)}
+  .ctrl-btn.ok{color:#22c55e;border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.07)}
+  .ctrl-btn.ok:hover{background:rgba(34,197,94,.15)}
+
+  /* Analytics grid */
+  .an-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-bottom:20px}
+  .an-box{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:8px;padding:12px}
+  .an-v{font-size:16px;font-weight:800;font-family:monospace}
+  .an-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px;margin-top:2px}
+
+  /* Sections */
+  .sec-hdr{font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#4b5563;margin:20px 0 10px;font-family:monospace}
+
+  /* Trade table */
+  .td-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .td-tbl th{font-size:9px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#4b5563;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+  .td-tbl td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
+  .td-tbl tr:hover td{background:rgba(255,255,255,.02)}
+  .td-tbl tr:last-child td{border-bottom:none}
+
+  .badge-ce{color:#22c55e;font-weight:800;font-family:monospace;font-size:11px}
+  .badge-pe{color:#ef4444;font-weight:800;font-family:monospace;font-size:11px}
+  .badge-open{color:#3b82f6;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);padding:2px 7px;border-radius:4px;font-size:9px;font-weight:700}
+  .badge-close{color:#4b5563;background:rgba(75,85,99,.08);border:1px solid rgba(75,85,99,.15);padding:2px 7px;border-radius:4px;font-size:9px;font-weight:700}
+  .badge-target{color:#22c55e;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2);padding:2px 7px;border-radius:4px;font-size:9px;font-weight:700}
+  .badge-sl{color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);padding:2px 7px;border-radius:4px;font-size:9px;font-weight:700}
+
+  .pnl-pos{color:#22c55e;font-family:monospace;font-weight:700}
+  .pnl-neg{color:#ef4444;font-family:monospace;font-weight:700}
+  .pnl-flat{color:#4b5563;font-family:monospace}
+
+  .exit-btn{background:transparent;border:1px solid rgba(239,68,68,.3);color:#ef4444;padding:3px 8px;border-radius:4px;font-size:10px;cursor:pointer;transition:.15s}
+  .exit-btn:hover{background:rgba(239,68,68,.1)}
+
+  /* Chart placeholder */
+  .chart-wrap{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:20px;margin-bottom:20px}
+  canvas#pnlChart{display:block;width:100%;max-height:220px}
+
+  /* Toast */
+  #sd-toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none}
+  #sd-toast.ok{background:rgba(34,197,94,.9);color:#fff}
+  #sd-toast.err{background:rgba(239,68,68,.9);color:#fff}
+</style>
+
+<!-- Back + header -->
+<div class="sd-header">
+  <div>
+    <a href="{% url 'autotrade:portfolio' %}" class="sd-back">← Portfolio</a>
+    <div class="sd-title" style="margin-top:6px">{{ dep.name }}</div>
+    <div class="sd-subtitle">
+      {{ dep.get_strategy_type_display }} · {{ dep.index }} · x{{ dep.multiplier }} lots ·
+      {% if dep.paper_mode %}VIRTUAL{% else %}LIVE{% endif %}
+      <span class="state-tag {{ dep.state|lower }}" style="margin-left:8px">
+        {% if dep.state == 'RUNNING' %}● LIVE{% elif dep.state == 'WAITING' %}◷ WAITING{% elif dep.state == 'PAUSED' %}⏸ PAUSED{% else %}■ STOPPED{% endif %}
+      </span>
+    </div>
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:11px;color:#4b5563">Deployed {{ dep.deployed_at|date:"d M Y" }}</div>
+    {% if dep.paused_until %}
+    <div style="font-size:10px;color:#f59e0b;margin-top:3px">Resumes {{ dep.paused_until }}</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- KPI row -->
+<div class="sd-kpi">
+  <div class="kpi-box">
+    <div class="kpi-val {% if today_pnl > 0 %}g{% elif today_pnl < 0 %}r{% else %}w{% endif %}">
+      {% if today_pnl >= 0 %}+{% endif %}₹{{ today_pnl }}
+    </div>
+    <div class="kpi-lbl">Today P&amp;L</div>
+    <div class="kpi-sub">Booked</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-val {% if running_pnl > 0 %}g{% elif running_pnl < 0 %}r{% else %}w{% endif %}">
+      {% if running_pnl >= 0 %}+{% endif %}₹{{ running_pnl }}
+    </div>
+    <div class="kpi-lbl">Running P&amp;L</div>
+    <div class="kpi-sub">Open positions</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-val {% if dep.total_pnl > 0 %}g{% elif dep.total_pnl < 0 %}r{% else %}w{% endif %}">
+      {% if dep.total_pnl >= 0 %}+{% endif %}₹{{ dep.total_pnl|floatformat:0 }}
+    </div>
+    <div class="kpi-lbl">All-Time P&amp;L</div>
+    <div class="kpi-sub">{{ dep.total_trades }} trades</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-val b">₹{{ capital }}</div>
+    <div class="kpi-lbl">Capital</div>
+    <div class="kpi-sub">{{ gross_pct }}% return</div>
+  </div>
+  <div class="kpi-box">
+    <div class="kpi-val y">{{ open_trades|length }}</div>
+    <div class="kpi-lbl">Open Positions</div>
+    <div class="kpi-sub">{{ closed_today|length }} closed today</div>
+  </div>
+</div>
+
+<!-- Controls -->
+<div class="ctrl-bar">
+  {% if dep.state == 'RUNNING' or dep.state == 'WAITING' %}
+    <button class="ctrl-btn warn" onclick="pauseDep()">⏸ Pause</button>
+    <button class="ctrl-btn danger" onclick="squareoffDep()">⚡ Square Off</button>
+    <button class="ctrl-btn danger" onclick="stopDep()">⛔ Stop</button>
+  {% elif dep.state == 'PAUSED' %}
+    <button class="ctrl-btn ok" onclick="resumeDep()">▶ Resume</button>
+    <button class="ctrl-btn danger" onclick="stopDep()">⛔ Stop</button>
+  {% endif %}
+  <span style="flex:1"></span>
+  <button class="ctrl-btn" id="chargesToggle" onclick="loadAnalytics()" style="color:#6b7280;border-color:rgba(107,114,128,.2);background:rgba(107,114,128,.05)">
+    ↻ Refresh Analytics
+  </button>
+</div>
+
+<!-- Analytics (loaded via API) -->
+<div class="sec-hdr">Performance Analytics</div>
+<div id="an-loading" style="font-size:12px;color:#4b5563;margin-bottom:20px">Loading…</div>
+<div id="an-content" style="display:none">
+  <div class="an-grid">
+    <div class="an-box"><div class="an-v" id="an-wr" style="color:#22c55e">—</div><div class="an-l">Win Rate</div></div>
+    <div class="an-box"><div class="an-v" id="an-pf" style="color:#60a5fa">—</div><div class="an-l">Profit Factor</div></div>
+    <div class="an-box"><div class="an-v" id="an-rr" style="color:#a78bfa">—</div><div class="an-l">R:R Ratio</div></div>
+    <div class="an-box"><div class="an-v" id="an-avg-win" style="color:#4ade80">—</div><div class="an-l">Avg Winner</div></div>
+    <div class="an-box"><div class="an-v" id="an-avg-loss" style="color:#f87171">—</div><div class="an-l">Avg Loser</div></div>
+    <div class="an-box"><div class="an-v" id="an-bw" style="color:#4ade80">—</div><div class="an-l">Best Trade</div></div>
+    <div class="an-box"><div class="an-v" id="an-bl" style="color:#f87171">—</div><div class="an-l">Worst Trade</div></div>
+    <div class="an-box"><div class="an-v" id="an-brk" style="color:#9ca3af">—</div><div class="an-l">Brokerage</div></div>
+  </div>
+
+  <!-- Cumulative P&L chart -->
+  <div class="chart-wrap">
+    <div style="font-size:11px;color:#4b5563;margin-bottom:10px;font-weight:700;letter-spacing:.5px">CUMULATIVE P&amp;L</div>
+    <canvas id="pnlChart"></canvas>
+    <div id="no-chart" style="text-align:center;color:#4b5563;font-size:12px;display:none;padding:40px 0">No trade data yet</div>
+  </div>
+</div>
+
+<!-- Open positions -->
+{% if open_trades %}
+<div class="sec-hdr">Open Positions ({{ open_trades|length }})</div>
+<div style="background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:10px;overflow:hidden;margin-bottom:20px">
+  <table class="td-tbl">
+    <thead><tr>
+      <th>Index</th><th>Strike</th><th>Type</th><th>Qty</th><th>Entry</th><th>SL</th><th>Target</th><th>P&amp;L</th><th>Action</th>
+    </tr></thead>
+    <tbody>
+    {% for t in open_trades %}
+    <tr>
+      <td style="font-weight:700;color:#e2e8f0">{{ t.index }}</td>
+      <td style="font-family:monospace">{{ t.strike }}</td>
+      <td><span class="{% if t.option_type == 'CE' %}badge-ce{% else %}badge-pe{% endif %}">{{ t.option_type }}</span></td>
+      <td style="font-family:monospace;color:#9ca3af">{{ t.quantity }}</td>
+      <td style="font-family:monospace">{{ t.entry_price }}</td>
+      <td style="font-family:monospace;color:#f87171">{{ t.sl_price }}</td>
+      <td style="font-family:monospace;color:#4ade80">{{ t.target_price }}</td>
+      <td>
+        <span class="{% if t.pnl > 0 %}pnl-pos{% elif t.pnl < 0 %}pnl-neg{% else %}pnl-flat{% endif %}">
+          {% if t.pnl > 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
+        </span>
+      </td>
+      <td>
+        <form method="post" action="/autotrade/exit/{{ t.id }}/" onsubmit="return confirm('Exit this position?')">
+          {% csrf_token %}
+          <button type="submit" class="exit-btn">Exit</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- Today's closed trades -->
+{% if closed_today %}
+<div class="sec-hdr">Today's Closed Trades ({{ closed_today|length }})</div>
+<div style="background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:10px;overflow:hidden;margin-bottom:20px">
+  <table class="td-tbl">
+    <thead><tr>
+      <th>Time</th><th>Strike</th><th>Type</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Reason</th>
+    </tr></thead>
+    <tbody>
+    {% for t in closed_today %}
+    <tr>
+      <td style="color:#9ca3af;font-size:11px">{{ t.closed_at|date:"H:i" }}</td>
+      <td style="font-family:monospace">{{ t.index }} {{ t.strike }}</td>
+      <td><span class="{% if t.option_type == 'CE' %}badge-ce{% else %}badge-pe{% endif %}">{{ t.option_type }}</span></td>
+      <td style="font-family:monospace;color:#9ca3af">{{ t.entry_price }}</td>
+      <td style="font-family:monospace">{{ t.exit_price }}</td>
+      <td>
+        <span class="{% if t.pnl > 0 %}pnl-pos{% elif t.pnl < 0 %}pnl-neg{% else %}pnl-flat{% endif %}">
+          {% if t.pnl > 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
+        </span>
+      </td>
+      <td>
+        {% if t.exit_reason == 'TARGET' %}<span class="badge-target">TARGET</span>
+        {% elif t.exit_reason == 'SL' %}<span class="badge-sl">SL</span>
+        {% else %}<span class="badge-close">{{ t.exit_reason }}</span>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<!-- If no trades at all -->
+{% if not open_trades and not closed_today %}
+<div style="text-align:center;padding:40px 0;color:#4b5563">
+  <div style="font-size:14px;font-weight:700;color:#6b7280;margin-bottom:6px">No trades today</div>
+  <div style="font-size:12px">Strategy is {{ dep.state|lower }} — trades will appear here when executed</div>
+</div>
+{% endif %}
+
+<div id="sd-toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+const DEP_ID = {{ dep.id }};
+let pnlChart = null;
+
+function toast(msg, type='ok'){
+  const t = document.getElementById('sd-toast');
+  t.textContent = msg;
+  t.className = type;
+  t.style.display = 'block';
+  setTimeout(()=>t.style.display='none', 3000);
+}
+
+function apiFetch(url){
+  return fetch(url, {
+    method:'POST', headers:{'X-CSRFToken': CSRF, 'Content-Type':'application/json'},
+    body:'{}'
+  }).then(r=>r.json());
+}
+
+function loadAnalytics(){
+  fetch(`/autotrade/api/strategy/${DEP_ID}/analytics/`)
+    .then(r=>r.json())
+    .then(d=>{
+      document.getElementById('an-loading').style.display = 'none';
+      document.getElementById('an-content').style.display = 'block';
+      if(d.no_data){ document.getElementById('an-loading').style.display='block'; document.getElementById('an-loading').textContent='No closed trades yet.'; document.getElementById('an-content').style.display='none'; return; }
+      document.getElementById('an-wr').textContent    = d.win_rate + '%';
+      document.getElementById('an-pf').textContent    = d.profit_factor;
+      document.getElementById('an-rr').textContent    = d.rr_ratio + 'x';
+      document.getElementById('an-avg-win').textContent  = '₹' + d.avg_winner;
+      document.getElementById('an-avg-loss').textContent = '₹' + d.avg_loser;
+      document.getElementById('an-bw').textContent    = '₹' + d.biggest_win;
+      document.getElementById('an-bl').textContent    = '₹' + d.biggest_loss;
+      document.getElementById('an-brk').textContent   = '₹' + d.total_brokerage;
+
+      // Draw cumulative chart
+      const pts = d.cumulative_chart || [];
+      if(pts.length){
+        const ctx = document.getElementById('pnlChart').getContext('2d');
+        if(pnlChart) pnlChart.destroy();
+        pnlChart = new Chart(ctx, {
+          type:'line',
+          data:{
+            labels: pts.map(p=>p.date),
+            datasets:[{
+              data: pts.map(p=>p.pnl),
+              borderColor: pts[pts.length-1]?.pnl >= 0 ? '#22c55e' : '#ef4444',
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: true,
+              backgroundColor: pts[pts.length-1]?.pnl >= 0 ? 'rgba(34,197,94,.06)' : 'rgba(239,68,68,.06)',
+              tension: 0.3,
+            }]
+          },
+          options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{display:false}, tooltip:{callbacks:{label:c=>'₹'+c.raw}} },
+            scales:{
+              x:{ ticks:{color:'#4b5563',font:{size:9}}, grid:{color:'rgba(255,255,255,.04)'} },
+              y:{ ticks:{color:'#4b5563',font:{size:10},callback:v=>'₹'+v}, grid:{color:'rgba(255,255,255,.04)'} }
+            }
+          }
+        });
+      } else {
+        document.getElementById('no-chart').style.display='block';
+        document.getElementById('pnlChart').style.display='none';
+      }
+    });
+}
+
+function pauseDep(){
+  apiFetch(`/autotrade/api/deployments/${DEP_ID}/pause/`)
+    .then(d=>{ if(d.ok){toast('Paused'); setTimeout(()=>location.reload(),800);} else toast(d.error||'Failed','err'); });
+}
+function resumeDep(){
+  apiFetch(`/autotrade/api/deployments/${DEP_ID}/resume/`)
+    .then(d=>{ if(d.ok){toast('Resumed'); setTimeout(()=>location.reload(),800);} else toast(d.error||'Failed','err'); });
+}
+function stopDep(){
+  if(!confirm('Stop permanently?')) return;
+  apiFetch(`/autotrade/api/deployments/${DEP_ID}/stop/`)
+    .then(d=>{
+      if(d.ok){toast('Stopped'); setTimeout(()=>location.reload(),800);}
+      else if(d.blocked){toast('Close open positions first','err');}
+      else toast(d.error||'Failed','err');
+    });
+}
+function squareoffDep(){
+  if(!confirm('Square off all open positions?')) return;
+  apiFetch(`/autotrade/api/deployments/${DEP_ID}/squareoff/`)
+    .then(d=>{ toast(`Closed ${d.closed||0} position(s)`); setTimeout(()=>location.reload(),1200); });
+}
+
+document.addEventListener('DOMContentLoaded', loadAnalytics);
+</script>
+{% endblock %}

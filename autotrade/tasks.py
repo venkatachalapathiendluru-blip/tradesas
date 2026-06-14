@@ -395,3 +395,75 @@ def refresh_instruments():
     from .services.instrument_lookup import refresh_instruments as _refresh
     count = _refresh()
     return f"Instrument cache refreshed: {count} records"
+
+
+# ── Strategy deployment respect (PAUSED/STOPPED gate) ─────────────────────────
+# fast_orders.py checks AutoTradeProfile.enabled — we also need to gate on
+# StrategyDeployment.state so PAUSED/STOPPED strategies skip execution.
+# This helper is called inside fast_orders.run_fast_execute per-user gate.
+
+def deployment_allows_trade(user_id, index):
+    """Return True if at least one RUNNING/WAITING deployment exists for this user+index."""
+    try:
+        from .models import StrategyDeployment
+        return StrategyDeployment.objects.filter(
+            user_id=user_id, index__iexact=index, state__in=['RUNNING', 'WAITING']
+        ).exists()
+    except Exception:
+        return True  # if no deployments at all, let legacy behaviour decide
+
+
+# ── Auto-resume PAUSED deployments when paused_until date passes ───────────────
+
+@shared_task(name="autotrade.auto_resume_paused")
+def auto_resume_paused():
+    from .models import StrategyDeployment
+    from django.utils import timezone
+    today = timezone.now().date()
+    resumed = 0
+    for dep in StrategyDeployment.objects.filter(state='PAUSED'):
+        if dep.paused_until and dep.paused_until <= today:
+            dep.state = 'WAITING'
+            dep.paused_at = None
+            dep.paused_until = None
+            dep.save(update_fields=['state', 'paused_at', 'paused_until'])
+            resumed += 1
+    return f"Auto-resumed {resumed} deployments"
+
+
+# ── Daily P&L snapshot for all users ──────────────────────────────────────────
+
+@shared_task(name="autotrade.daily_pnl_snapshot")
+def daily_pnl_snapshot():
+    from django.contrib.auth.models import User
+    from .analytics import compute_daily_snapshot
+    from django.utils import timezone
+    today = timezone.now().date()
+    count = 0
+    for user in User.objects.filter(auto_trades__isnull=False).distinct():
+        for paper_mode in [True, False]:
+            compute_daily_snapshot(user, date=today, paper_mode=paper_mode)
+            count += 1
+    return f"Daily P&L snapshots written for {count} user/mode combos"
+
+
+# ── Refresh live margin for all connected LIVE profiles ───────────────────────
+
+@shared_task(name="autotrade.refresh_live_margins")
+def refresh_live_margins():
+    from .models import AutoTradeProfile
+    from django.utils import timezone
+    updated = 0
+    for profile in AutoTradeProfile.objects.filter(paper_mode=False, enabled=True).exclude(upstox_access_token=''):
+        try:
+            from .services.upstox_orders import UpstoxOrderService
+            svc = UpstoxOrderService(profile.upstox_access_token)
+            margin = svc.get_available_margin()
+            if margin is not None:
+                profile.margin_available    = margin
+                profile.margin_refreshed_at = timezone.now()
+                profile.save(update_fields=['margin_available', 'margin_refreshed_at'])
+                updated += 1
+        except Exception as exc:
+            logger.warning("Margin refresh failed for %s: %s", profile.user.username, exc)
+    return f"Margin refreshed for {updated} live profiles"

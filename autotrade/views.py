@@ -205,3 +205,57 @@ def api_trades(request):
         }
         for t in trades
     ]})
+
+
+# ── Portfolio page ─────────────────────────────────────────────────────────────
+
+@login_required
+def portfolio_page(request):
+    from .models import StrategyDeployment
+    from .analytics import get_portfolio_summary
+    import pytz
+
+    _IST = pytz.timezone('Asia/Kolkata')
+    paper = request.session.get('trading_mode', 'VIRTUAL') == 'VIRTUAL'
+    summary = get_portfolio_summary(request.user, paper_mode=paper)
+    deployments = StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
+
+    return render(request, 'autotrade/portfolio.html', {
+        'active_nav':   'portfolio',
+        'summary':      summary,
+        'deployments':  deployments,
+        'paper_mode':   paper,
+        'mode_label':   'VIRTUAL' if paper else 'LIVE',
+    })
+
+
+@login_required
+def strategy_detail(request, dep_id):
+    from .models import StrategyDeployment
+    import pytz, datetime
+
+    try:
+        dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
+    except StrategyDeployment.DoesNotExist:
+        from django.http import Http404
+        raise Http404
+
+    _IST = pytz.timezone('Asia/Kolkata')
+    today = timezone.now().astimezone(_IST).date()
+    open_trades   = list(dep.open_trades())
+    closed_today  = list(dep.trades.filter(status='CLOSED', closed_at__date=today))
+    today_pnl     = dep.today_pnl()
+    running_pnl   = dep.running_pnl()
+    capital       = float(dep.capital_deployed) or 1
+    gross_pct     = round((today_pnl + running_pnl) / capital * 100, 2) if capital else 0
+
+    return render(request, 'autotrade/strategy_detail.html', {
+        'active_nav':    'portfolio',
+        'dep':           dep,
+        'open_trades':   open_trades,
+        'closed_today':  closed_today,
+        'today_pnl':     round(today_pnl, 2),
+        'running_pnl':   round(running_pnl, 2),
+        'gross_pct':     gross_pct,
+        'capital':       round(capital, 2),
+    })
