@@ -54,19 +54,27 @@ def dashboard(request):
             "trade_count": trades_for_dep.count(),
         })
 
+    running_pnl = sum(float(t.pnl or 0) for t in open_trades)
+    active_deps = StrategyDeployment.objects.filter(
+        user=request.user, state__in=['RUNNING', 'WAITING']
+    ).count()
+
     return render(request, "autotrade/dashboard.html", {
         "profile":       profile,
         "open_trades":   open_trades,
         "closed_trades": closed_trades[:20],
         "deployments":   deployments_ctx,
         "stats": {
-            "total":    wins + losses,
-            "wins":     wins,
-            "losses":   losses,
-            "win_rate": win_rate,
-            "total_pnl": round(total_pnl, 2),
-            "daily_pnl": float(profile.daily_pnl),
+            "total":         wins + losses,
+            "wins":          wins,
+            "losses":        losses,
+            "win_rate":      win_rate,
+            "total_pnl":     round(total_pnl, 2),
+            "daily_pnl":     float(profile.daily_pnl),
             "daily_pnl_abs": abs(float(profile.daily_pnl)),
+            "running_pnl":   round(running_pnl, 2),
+            "open_count":    len(open_trades),
+            "active_deps":   active_deps,
         },
         "active_nav": "autotrade",
     })

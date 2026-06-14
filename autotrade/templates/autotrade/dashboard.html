@@ -174,20 +174,20 @@
           <button class="pnl-tab {% if profile.paper_mode %}active{% endif %}">📄 Virtual</button>
         </div>
       </div>
-      <div class="pnl-big" style="color:{% if stats.total_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.total_pnl >= 0 %}+{% endif %}₹{{ stats.total_pnl|floatformat:0 }}</div>
-      <div class="pnl-meta">{{ stats.total }} Transactions · Last updated today</div>
+      <div class="pnl-big" style="color:{% if stats.daily_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
+      <div class="pnl-meta">{{ stats.total }} Closed · {{ stats.open_count }} Open · Last updated today</div>
       <div class="pnl-row">
         <div class="pnl-kpi">
           <div class="pnl-kpi-v" style="color:{% if stats.daily_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.daily_pnl >= 0 %}+{% endif %}₹{{ stats.daily_pnl|floatformat:0 }}</div>
           <div class="pnl-kpi-l">Booked P&L</div>
         </div>
         <div class="pnl-kpi">
-          <div class="pnl-kpi-v" style="color:#e2e8f0">{{ deployments|length }}</div>
-          <div class="pnl-kpi-l">Capital Deployed</div>
+          <div class="pnl-kpi-v" style="color:{% if stats.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.running_pnl >= 0 %}+{% endif %}₹{{ stats.running_pnl|floatformat:0 }}</div>
+          <div class="pnl-kpi-l">Running P&L</div>
         </div>
         <div class="pnl-kpi">
-          <div class="pnl-kpi-v" style="color:#6b7280">{{ open_trades|length }}</div>
-          <div class="pnl-kpi-l">Active Algos</div>
+          <div class="pnl-kpi-v" style="color:#60a5fa">{{ stats.active_deps }}</div>
+          <div class="pnl-kpi-l">Deployed Algos</div>
         </div>
       </div>
 
