@@ -15,8 +15,9 @@ urlpatterns = [
     path("upstox/disconnect/",   views.disconnect_upstox, name="disconnect_upstox"),
 
     # ── New portfolio pages ─────────────────────────────────────────────────
-    path("portfolio/",                views.portfolio_page,  name="portfolio"),
-    path("strategy/<int:dep_id>/",    views.strategy_detail, name="strategy_detail"),
+    path("portfolio/",                views.portfolio_page,   name="portfolio"),
+    path("portfolio/deploy/",         views.deploy_strategy,  name="deploy_strategy"),
+    path("strategy/<int:dep_id>/",    views.strategy_detail,  name="strategy_detail"),
 
     # ── Mode toggle ─────────────────────────────────────────────────────────
     path("api/mode/",                 api_views.set_trading_mode,   name="api_mode"),

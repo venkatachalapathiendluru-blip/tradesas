@@ -220,12 +220,14 @@ def portfolio_page(request):
     summary = get_portfolio_summary(request.user, paper_mode=paper)
     deployments = StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
 
+    profile = _get_or_create_profile(request.user)
     return render(request, 'autotrade/portfolio.html', {
         'active_nav':   'portfolio',
         'summary':      summary,
         'deployments':  deployments,
         'paper_mode':   paper,
         'mode_label':   'VIRTUAL' if paper else 'LIVE',
+        'profile':      profile,
     })
 
 
@@ -258,4 +260,49 @@ def strategy_detail(request, dep_id):
         'running_pnl':   round(running_pnl, 2),
         'gross_pct':     gross_pct,
         'capital':       round(capital, 2),
+    })
+
+
+# ── Deploy New Strategy ────────────────────────────────────────────────────────
+
+@login_required
+def deploy_strategy(request):
+    from .models import StrategyDeployment
+    if request.method == 'POST':
+        name          = request.POST.get('name', '').strip()
+        strategy_type = request.POST.get('strategy_type', 'CE_BUY')
+        index         = request.POST.get('index', 'NIFTY').upper()
+        multiplier    = int(request.POST.get('multiplier', 1))
+        capital       = request.POST.get('capital_per_lot', 0)
+        paper         = request.POST.get('paper_mode', 'on') == 'on'
+
+        if not name:
+            messages.error(request, 'Strategy name is required.')
+            return redirect('autotrade:deploy_strategy')
+
+        dep = StrategyDeployment.objects.create(
+            user=request.user,
+            name=name,
+            strategy_type=strategy_type,
+            index=index,
+            multiplier=multiplier,
+            capital_per_lot=capital or 0,
+            paper_mode=paper,
+            state='WAITING',
+        )
+        messages.success(request, f'Strategy "{dep.name}" deployed successfully.')
+        return redirect('autotrade:portfolio')
+
+    return render(request, 'autotrade/deploy_strategy.html', {
+        'active_nav': 'portfolio',
+        'strategy_types': [
+            ('CE_BUY',    'Option Buy CE (Bullish)'),
+            ('PE_BUY',    'Option Buy PE (Bearish)'),
+            ('STRADDLE',  'Short Straddle'),
+            ('STRANGLE',  'Short Strangle'),
+            ('FUTURES_L', 'Futures Long'),
+            ('FUTURES_S', 'Futures Short'),
+            ('CUSTOM',    'Custom'),
+        ],
+        'indices': ['NIFTY', 'BANKNIFTY', 'SENSEX'],
     })

@@ -246,6 +246,57 @@
 </div>
 {% endif %}
 
+<!-- P&L Calendar -->
+<div class="sec-hdr">P&amp;L Calendar</div>
+<div style="background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:10px;padding:16px;margin-bottom:20px">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+    <div style="display:flex;gap:6px;align-items:center">
+      <button onclick="calPrev()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">‹</button>
+      <span id="cal-label" style="font-size:13px;font-weight:700;color:#e2e8f0;min-width:120px;text-align:center"></span>
+      <button onclick="calNext()" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:4px 10px;border-radius:6px;cursor:pointer;font-size:12px">›</button>
+    </div>
+    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7280;cursor:pointer">
+      <input type="checkbox" id="cal-brok" onchange="loadCalendar()" style="cursor:pointer">
+      Include Brokerage
+    </label>
+  </div>
+  <div id="cal-grid" style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px">
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">MON</div>
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">TUE</div>
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">WED</div>
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">THU</div>
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">FRI</div>
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">SAT</div>
+    <div style="text-align:center;font-size:9px;color:#4b5563;padding:4px;font-weight:700">SUN</div>
+  </div>
+  <div style="display:flex;gap:12px;margin-top:10px;font-size:10px;color:#4b5563">
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(34,197,94,.3);margin-right:3px"></span>Profit</span>
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(239,68,68,.3);margin-right:3px"></span>Loss</span>
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:rgba(255,255,255,.05);margin-right:3px"></span>No Trade</span>
+  </div>
+</div>
+
+<!-- Transaction History -->
+<div class="sec-hdr">Transaction History</div>
+<div id="txn-wrap" style="background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:10px;overflow:hidden;margin-bottom:20px">
+  <div style="padding:12px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-bottom:1px solid rgba(255,255,255,.05)">
+    <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7280;cursor:pointer">
+      <input type="checkbox" id="txn-brok" onchange="loadTxns()" style="cursor:pointer">
+      Include Brokerage &amp; Charges
+    </label>
+    <span id="txn-count" style="font-size:11px;color:#4b5563"></span>
+  </div>
+  <table class="td-tbl">
+    <thead><tr>
+      <th>Date</th><th>Instrument</th><th>Entry</th><th>Exit</th><th>Qty</th><th>Gross P&amp;L</th><th>Net P&amp;L</th><th>Cumulative</th>
+    </tr></thead>
+    <tbody id="txn-body">
+      <tr><td colspan="8" style="text-align:center;color:#4b5563;padding:30px">Loading…</td></tr>
+    </tbody>
+  </table>
+  <div id="txn-pager" style="display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;border-top:1px solid rgba(255,255,255,.05)"></div>
+</div>
+
 <div id="sd-toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -343,6 +394,112 @@ function squareoffDep(){
     .then(d=>{ toast(`Closed ${d.closed||0} position(s)`); setTimeout(()=>location.reload(),1200); });
 }
 
-document.addEventListener('DOMContentLoaded', loadAnalytics);
+document.addEventListener('DOMContentLoaded', ()=>{ loadAnalytics(); loadCalendar(); loadTxns(); });
+
+// ── P&L Calendar ──────────────────────────────────────────────────────────────
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth() + 1;
+
+function calPrev(){ calMonth--; if(calMonth<1){calMonth=12;calYear--;} loadCalendar(); }
+function calNext(){ calMonth++; if(calMonth>12){calMonth=1;calYear++;} loadCalendar(); }
+
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function loadCalendar(){
+  const brok = document.getElementById('cal-brok')?.checked;
+  document.getElementById('cal-label').textContent = MONTHS[calMonth-1] + ' ' + calYear;
+  fetch(`/autotrade/api/pnl-calendar/?year=${calYear}&month=${calMonth}&include_charges=${brok?1:0}&dep_id=${DEP_ID}`)
+    .then(r=>r.json()).then(d=>renderCalendar(d.calendar||{}, calYear, calMonth));
+}
+
+function renderCalendar(data, year, month){
+  const grid = document.getElementById('cal-grid');
+  // Keep header (first 7 cells = day names)
+  const headers = Array.from(grid.children).slice(0,7);
+  grid.innerHTML='';
+  headers.forEach(h=>grid.appendChild(h));
+
+  const firstDay = new Date(year, month-1, 1).getDay(); // 0=Sun
+  // Convert to Monday-first: Sun→6, Mon→0
+  const offset = (firstDay + 6) % 7;
+  for(let i=0;i<offset;i++){
+    const blank = document.createElement('div');
+    blank.style.cssText = 'padding:6px 4px;border-radius:4px;background:transparent;min-height:44px';
+    grid.appendChild(blank);
+  }
+
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const today = new Date();
+  for(let d=1; d<=daysInMonth; d++){
+    const key = `${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const rec = data[key];
+    const isToday = (year===today.getFullYear() && month===today.getMonth()+1 && d===today.getDate());
+    const cell = document.createElement('div');
+    let bg='rgba(255,255,255,.04)', txt='#4b5563', pnlTxt='';
+    if(rec){
+      const pnl = rec.net || rec.gross || 0;
+      bg = pnl>0 ? 'rgba(34,197,94,.18)' : 'rgba(239,68,68,.18)';
+      txt = pnl>0 ? '#4ade80' : '#f87171';
+      pnlTxt = (pnl>0?'+':'')+'₹'+(Math.abs(pnl)<1000 ? Math.abs(pnl).toFixed(0) : (Math.abs(pnl)/1000).toFixed(1)+'k');
+    }
+    cell.style.cssText = `padding:5px 4px;border-radius:4px;background:${bg};min-height:44px;text-align:center;cursor:${rec?'pointer':'default'};${isToday?'outline:1px solid rgba(59,130,246,.5);':''}`;
+    cell.innerHTML = `<div style="font-size:10px;font-weight:700;color:#6b7280;margin-bottom:2px">${d}</div><div style="font-size:9px;font-weight:800;color:${txt};font-family:monospace">${pnlTxt||''}</div>${rec?`<div style="font-size:8px;color:rgba(255,255,255,.25)">${rec.trades||0}T</div>`:''}`;
+    grid.appendChild(cell);
+  }
+}
+
+// ── Transaction History ───────────────────────────────────────────────────────
+let txnPage = 1;
+const TXN_PAGE_SIZE = 15;
+let txnData = [];
+
+function loadTxns(){
+  const brok = document.getElementById('txn-brok')?.checked;
+  fetch(`/autotrade/api/strategy/${DEP_ID}/transactions/?include_charges=${brok?1:0}&page=1&limit=200`)
+    .then(r=>r.json())
+    .then(d=>{
+      txnData = d.rows || [];
+      txnPage = 1;
+      renderTxns();
+    });
+}
+
+function renderTxns(){
+  const brok = document.getElementById('txn-brok')?.checked;
+  const total = txnData.length;
+  document.getElementById('txn-count').textContent = `${total} transaction${total!==1?'s':''}`;
+  const start=(txnPage-1)*TXN_PAGE_SIZE, end=Math.min(start+TXN_PAGE_SIZE, total);
+  const slice = txnData.slice(start, end);
+  let cumul=0, rows='';
+  // Cumulative runs from start, so sum all before this page first
+  txnData.slice(0,start).forEach(t=>{ cumul += brok ? (t.net_pnl||t.pnl||0) : (t.pnl||0); });
+
+  slice.forEach(t=>{
+    const gpnl = t.pnl||0, npnl = brok ? (t.net_pnl||gpnl) : gpnl;
+    cumul += npnl;
+    const pnlClass = npnl>0?'pnl-pos':npnl<0?'pnl-neg':'pnl-flat';
+    const cClass = cumul>0?'pnl-pos':cumul<0?'pnl-neg':'pnl-flat';
+    rows += `<tr>
+      <td style="color:#9ca3af;font-size:11px">${t.created_at||'—'}</td>
+      <td style="font-family:monospace;font-size:11px">${t.instrument||'—'}</td>
+      <td style="font-family:monospace">₹${t.entry_price||0}</td>
+      <td style="font-family:monospace">${t.exit_price?'₹'+t.exit_price:'—'}</td>
+      <td style="font-family:monospace;color:#6b7280">${t.quantity||0}</td>
+      <td><span class="${gpnl>=0?'pnl-pos':'pnl-neg'}">${gpnl>=0?'+':''}₹${Math.round(Math.abs(gpnl))}</span></td>
+      <td><span class="${pnlClass}">${npnl>=0?'+':''}₹${Math.round(Math.abs(npnl))}</span></td>
+      <td><span class="${cClass}">${cumul>=0?'+':''}₹${Math.round(Math.abs(cumul))}</span></td>
+    </tr>`;
+  });
+  document.getElementById('txn-body').innerHTML = rows || '<tr><td colspan="8" style="text-align:center;color:#4b5563;padding:30px">No closed trades yet</td></tr>';
+
+  // Pagination
+  const pages = Math.ceil(total/TXN_PAGE_SIZE);
+  const pager = document.getElementById('txn-pager');
+  if(pages<=1){ pager.innerHTML=''; return; }
+  let pHtml = `<button onclick="txnPage=Math.max(1,txnPage-1);renderTxns()" ${txnPage<=1?'disabled':''} style="padding:4px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-size:11px">‹</button>`;
+  pHtml += `<span style="font-size:11px;color:#6b7280">${start+1}–${end} of ${total}</span>`;
+  pHtml += `<button onclick="txnPage=Math.min(${pages},txnPage+1);renderTxns()" ${txnPage>=pages?'disabled':''} style="padding:4px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-size:11px">›</button>`;
+  pager.innerHTML = pHtml;
+}
 </script>
 {% endblock %}

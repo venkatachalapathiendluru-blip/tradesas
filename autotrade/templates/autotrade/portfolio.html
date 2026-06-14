@@ -80,6 +80,8 @@
   #pf-toast.info{background:rgba(59,130,246,.9);color:#fff}
 </style>
 
+{% if profile %}{% include "autotrade/_broker_header.html" %}{% endif %}
+
 <!-- Header -->
 <div class="pf-header">
   <div>
@@ -91,6 +93,9 @@
       <svg viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>
       {{ mode_label }} MODE
     </button>
+    <a href="{% url 'autotrade:deploy_strategy' %}" style="display:inline-flex;align-items:center;gap:5px;padding:7px 16px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:12px;font-weight:700;text-decoration:none">
+      + Deploy Strategy
+    </a>
     <a href="{% url 'autotrade:dashboard' %}" style="color:#6b7280;font-size:12px;text-decoration:none">← AutoTrade</a>
   </div>
 </div>
@@ -194,7 +199,10 @@
   <div style="grid-column:1/-1">
     <div class="empty-state">
       <h3>No strategies deployed yet</h3>
-      <p>Deploy a strategy from the <a href="{% url 'autotrade:dashboard' %}" style="color:#60a5fa">AutoTrade dashboard</a> to get started.</p>
+      <p style="margin-bottom:18px">Create your first algo strategy to start tracking performance.</p>
+      <a href="{% url 'autotrade:deploy_strategy' %}" style="display:inline-flex;align-items:center;gap:6px;padding:10px 22px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:13px;font-weight:700;text-decoration:none">
+        🚀 Deploy First Strategy
+      </a>
     </div>
   </div>
 {% endfor %}

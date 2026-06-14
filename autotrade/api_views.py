@@ -303,7 +303,7 @@ def strategy_analytics(request, dep_id):
         return JsonResponse({'error': 'Not found'}, status=404)
 
     period = request.GET.get('period', 'month')
-    include_charges = request.GET.get('charges', '0') == '1'
+    include_charges = request.GET.get('include_charges', request.GET.get('charges', '0')) == '1'
     today = _ist_now().date()
 
     import datetime
@@ -336,7 +336,7 @@ def transaction_history(request, dep_id):
     except StrategyDeployment.DoesNotExist:
         return JsonResponse({'error': 'Not found'}, status=404)
 
-    include_charges = request.GET.get('charges', '0') == '1'
+    include_charges = request.GET.get('include_charges', request.GET.get('charges', '0')) == '1'
     page  = int(request.GET.get('page', 1))
     limit = int(request.GET.get('limit', 15))
     offset = (page - 1) * limit
