@@ -14,10 +14,31 @@ urlpatterns = [
     path("upstox/callback/",     views.upstox_callback,   name="upstox_callback"),
     path("upstox/disconnect/",   views.disconnect_upstox, name="disconnect_upstox"),
 
-    # ── New portfolio pages ─────────────────────────────────────────────────
+    # ── Portfolio pages ─────────────────────────────────────────────────────
     path("portfolio/",                views.portfolio_page,   name="portfolio"),
     path("portfolio/deploy/",         views.deploy_strategy,  name="deploy_strategy"),
     path("strategy/<int:dep_id>/",    views.strategy_detail,  name="strategy_detail"),
+
+    # ── Pre-Built Algo Marketplace ──────────────────────────────────────────
+    path("pre-built/",                      views.prebuilt_overview,   name="prebuilt_overview"),
+    path("pre-built/individual/",           views.prebuilt_individual, name="prebuilt_individual"),
+    path("pre-built/bundled/",              views.prebuilt_bundled,    name="prebuilt_bundled"),
+    path("pre-built/<slug:slug>/",          views.prebuilt_detail,     name="prebuilt_detail"),
+    path("pre-built/<slug:slug>/deploy/",   views.prebuilt_deploy,     name="prebuilt_deploy"),
+
+    # ── My Algos ────────────────────────────────────────────────────────────
+    path("my-algos/",               views.my_algos,          name="my_algos"),
+
+    # ── Strategy Builder ────────────────────────────────────────────────────
+    path("strategy-builder/",       views.strategy_builder,  name="strategy_builder"),
+
+    # ── Account ─────────────────────────────────────────────────────────────
+    path("my-account/",             views.my_account,        name="my_account"),
+    path("my-account/update/",      views.account_update,    name="account_update"),
+
+    # ── Support ─────────────────────────────────────────────────────────────
+    path("contact/",                views.contact_us,        name="contact_us"),
+    path("faq/",                    views.faq,               name="faq"),
 
     # ── Mode toggle ─────────────────────────────────────────────────────────
     path("api/mode/",                 api_views.set_trading_mode,   name="api_mode"),
@@ -50,4 +71,9 @@ urlpatterns = [
     # ── Broker ──────────────────────────────────────────────────────────────
     path("api/broker-status/",        api_views.broker_status,      name="api_broker_status"),
     path("api/broker-refresh-margin/", api_views.refresh_margin,    name="api_refresh_margin"),
+
+    # ── Order history + trade detail ────────────────────────────────────────
+    path("api/order-history/",          api_views.order_history,    name="api_order_history"),
+    path("api/trade/<int:trade_id>/detail/", api_views.trade_detail, name="api_trade_detail"),
+    path("api/deployment/<int:dep_id>/restart/", api_views.deployment_restart, name="api_dep_restart"),
 ]

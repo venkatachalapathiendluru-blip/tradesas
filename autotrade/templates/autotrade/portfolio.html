@@ -2,249 +2,394 @@
 {% block title %}Portfolio — AutoTrade{% endblock %}
 {% block content %}
 <style>
-  /* ── Layout ─────────────────────────────────── */
-  .pf-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:20px}
-  .pf-title{font-size:20px;font-weight:800;letter-spacing:-.5px}
+  /* ── Root palette ──────────────────────────────── */
+  .pf-wrap{max-width:1200px}
 
-  /* Mode pill */
-  .mode-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:20px;font-size:11px;font-weight:700;letter-spacing:.8px;cursor:pointer;user-select:none;transition:.2s}
-  .mode-pill.virtual{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
-  .mode-pill.live{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.3)}
-  .mode-pill svg{width:8px;height:8px;fill:currentColor}
+  /* Broker bar */
+  .broker-bar{display:flex;align-items:center;gap:14px;background:#0f172a;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 18px;margin-bottom:18px;flex-wrap:wrap}
+  .broker-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.5);flex-shrink:0}
+  .broker-dot.off{background:#6b7280;box-shadow:none}
+  .broker-sep{width:1px;height:24px;background:rgba(255,255,255,.07);flex-shrink:0}
 
-  /* Summary KPI row */
-  .pf-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:22px}
-  .kpi-box{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 16px}
-  .kpi-val{font-size:22px;font-weight:800;font-family:'JetBrains Mono',monospace;margin-bottom:3px}
-  .kpi-val.g{color:#22c55e}.kpi-val.r{color:#ef4444}.kpi-val.b{color:#60a5fa}.kpi-val.w{color:#e2e8f0}.kpi-val.y{color:#f59e0b}
-  .kpi-lbl{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px}
-  .kpi-sub{font-size:10px;color:#6b7280;margin-top:3px}
+  /* Page header */
+  .pf-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+  .pf-heading{font-size:22px;font-weight:800;letter-spacing:-.5px}
+  .pf-subhead{font-size:11px;color:#6b7280;margin-top:2px}
 
-  /* Controls bar */
-  .ctrl-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:18px}
-  .ctrl-btn{display:inline-flex;align-items:center;gap:5px;padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit}
-  .ctrl-btn.danger{color:#ef4444;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.07)}
-  .ctrl-btn.danger:hover{background:rgba(239,68,68,.15)}
-  .ctrl-btn.warn{color:#f59e0b;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.07)}
-  .ctrl-btn.warn:hover{background:rgba(245,158,11,.15)}
-  .ctrl-btn.info{color:#60a5fa;border-color:rgba(59,130,246,.35);background:rgba(59,130,246,.07)}
-  .ctrl-btn.info:hover{background:rgba(59,130,246,.15)}
+  /* Mode toggle pill */
+  .mode-toggle{display:inline-flex;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.1);flex-shrink:0}
+  .mode-opt{padding:6px 16px;font-size:11px;font-weight:700;cursor:pointer;transition:.15s;border:none;font-family:inherit}
+  .mode-opt.virtual.active{background:rgba(59,130,246,.2);color:#60a5fa}
+  .mode-opt.live.active{background:rgba(239,68,68,.2);color:#f87171}
+  .mode-opt:not(.active){background:transparent;color:#4b5563}
 
-  /* Deployments grid */
-  .dep-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px;margin-bottom:30px}
-  .dep-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px;transition:.15s;position:relative}
-  .dep-card:hover{border-color:rgba(59,130,246,.3)}
-  .dep-card.running{border-left:3px solid #22c55e}
-  .dep-card.waiting{border-left:3px solid #3b82f6}
-  .dep-card.paused{border-left:3px solid #f59e0b}
-  .dep-card.stopped{border-left:3px solid #4b5563;opacity:.75}
+  /* ── Overview 3-card row ─────────────────────── */
+  .ov-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:22px}
+  @media(max-width:860px){.ov-row{grid-template-columns:1fr}}
+  .ov-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:18px 20px;position:relative}
+  .ov-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#4b5563;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+  .ov-main{font-size:26px;font-weight:900;font-family:'JetBrains Mono',monospace;margin-bottom:4px}
+  .ov-main.pos{color:#22c55e}.ov-main.neg{color:#ef4444}.ov-main.flat{color:#e2e8f0}.ov-main.blue{color:#60a5fa}
+  .ov-sub{font-size:11px;color:#6b7280;line-height:1.7}
+  .ov-sub b{color:#9ca3af;font-weight:600}
+  .ov-ts{font-size:9px;color:#374151;margin-top:10px;border-top:1px solid rgba(255,255,255,.05);padding-top:8px}
+  .live-tag{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25);letter-spacing:.5px}
+  .virt-tag{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);letter-spacing:.5px}
+  .ov-perf{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+  .ov-perf-row{display:flex;justify-content:space-between;align-items:center}
+  .ov-perf-lbl{font-size:10px;color:#6b7280}
+  .ov-perf-val{font-size:11px;font-weight:700;font-family:monospace}
 
-  .dep-name{font-size:14px;font-weight:700;margin-bottom:2px}
-  .dep-meta{font-size:11px;color:#6b7280;margin-bottom:12px}
-  .dep-pnl{font-size:20px;font-weight:800;font-family:'JetBrains Mono',monospace}
-  .dep-pnl.pos{color:#22c55e}.dep-pnl.neg{color:#ef4444}.dep-pnl.flat{color:#9ca3af}
+  /* Master buttons */
+  .master-btns{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:18px;align-items:center;justify-content:flex-end}
+  .mbtn{padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit}
+  .mbtn.sq{color:#f97316;border-color:rgba(249,115,22,.35);background:rgba(249,115,22,.08)}
+  .mbtn.sq:hover{background:rgba(249,115,22,.18)}
+  .mbtn.pa{color:#f59e0b;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08)}
+  .mbtn.pa:hover{background:rgba(245,158,11,.18)}
+  .mbtn.st{color:#ef4444;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.08)}
+  .mbtn.st:hover{background:rgba(239,68,68,.18)}
+  .mbtn.dep{color:#fff;border-color:transparent;background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+  .mbtn.dep:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
 
-  .dep-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0}
-  .dep-stat{text-align:center;background:rgba(255,255,255,.03);border-radius:6px;padding:6px 4px}
-  .dep-stat-v{font-size:13px;font-weight:700;font-family:monospace}
-  .dep-stat-l{font-size:9px;color:#4b5563;letter-spacing:.3px}
-
-  .dep-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
-  .dep-btn{padding:4px 10px;border-radius:5px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit;text-decoration:none;display:inline-block}
-  .dep-btn.stop{color:#ef4444;border-color:rgba(239,68,68,.3);background:transparent}
-  .dep-btn.stop:hover{background:rgba(239,68,68,.1)}
-  .dep-btn.pause{color:#f59e0b;border-color:rgba(245,158,11,.3);background:transparent}
-  .dep-btn.pause:hover{background:rgba(245,158,11,.1)}
-  .dep-btn.resume{color:#22c55e;border-color:rgba(34,197,94,.3);background:transparent}
-  .dep-btn.resume:hover{background:rgba(34,197,94,.1)}
-  .dep-btn.sq{color:#60a5fa;border-color:rgba(59,130,246,.3);background:transparent}
-  .dep-btn.sq:hover{background:rgba(59,130,246,.1)}
-  .dep-btn.detail{color:#e2e8f0;border-color:rgba(255,255,255,.15);background:transparent}
-  .dep-btn.detail:hover{background:rgba(255,255,255,.05)}
-
-  .state-badge{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;letter-spacing:.7px;padding:2px 8px;border-radius:10px;position:absolute;top:14px;right:14px}
-  .state-badge.running{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
-  .state-badge.waiting{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
-  .state-badge.paused{background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
-  .state-badge.stopped{background:rgba(75,85,99,.12);color:#9ca3af;border:1px solid rgba(75,85,99,.3)}
-
-  /* Empty state */
-  .empty-state{text-align:center;padding:60px 20px;color:#4b5563}
-  .empty-state h3{font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px}
-  .empty-state p{font-size:13px;line-height:1.6}
-
-  /* Filter chips */
-  .fchip{padding:5px 12px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;font-family:inherit}
+  /* ── My Positions list ───────────────────────── */
+  .pos-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+  .pos-title{font-size:13px;font-weight:800;color:#e2e8f0;display:flex;align-items:center;gap:6px}
+  .pos-count{font-size:11px;background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3);padding:1px 8px;border-radius:10px}
+  .fchips{display:flex;gap:5px;flex-wrap:wrap}
+  .fchip{padding:4px 12px;border-radius:20px;font-size:10px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;font-family:inherit}
   .fchip:hover{background:rgba(255,255,255,.08);color:#9ca3af}
   .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:#60a5fa}
 
-  /* Active Position modal */
-  .ap-overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
-  .ap-modal{background:#111827;border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:24px;max-width:500px;width:100%;max-height:80vh;overflow-y:auto}
+  /* Strategy row */
+  .pos-list{display:flex;flex-direction:column;gap:8px}
+  .pos-row{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;transition:.15s;cursor:pointer}
+  .pos-row:hover{border-color:rgba(59,130,246,.25);background:#131f35}
+  .pos-row.running{border-left:3px solid #22c55e}
+  .pos-row.waiting{border-left:3px solid #3b82f6}
+  .pos-row.paused{border-left:3px solid #f59e0b}
+  .pos-row.stopped{border-left:3px solid #4b5563;opacity:.7}
+
+  .pos-icon{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0}
+  .pos-icon.ce{background:rgba(34,197,94,.12)}
+  .pos-icon.pe{background:rgba(239,68,68,.12)}
+  .pos-icon.fut{background:rgba(168,85,247,.12)}
+  .pos-icon.str{background:rgba(245,158,11,.12)}
+  .pos-icon.def{background:rgba(59,130,246,.12)}
+
+  .pos-info{flex:1;min-width:180px}
+  .pos-name{font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:3px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .pos-meta{font-size:10px;color:#4b5563}
+
+  .state-chip{display:inline-flex;align-items:center;gap:3px;font-size:8px;font-weight:800;letter-spacing:.6px;padding:2px 7px;border-radius:10px}
+  .state-chip.running{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+  .state-chip.waiting{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+  .state-chip.paused{background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+  .state-chip.stopped{background:rgba(75,85,99,.12);color:#9ca3af;border:1px solid rgba(75,85,99,.3)}
+
+  .pos-pnl{text-align:right;min-width:110px}
+  .pos-today{font-size:18px;font-weight:900;font-family:'JetBrains Mono',monospace}
+  .pos-today.pos{color:#22c55e}.pos-today.neg{color:#ef4444}.pos-today.flat{color:#6b7280}
+  .pos-total{font-size:10px;color:#4b5563;margin-top:2px}
+  .pos-total-val{font-family:monospace;font-weight:700;color:#9ca3af}
+
+  .pos-actions{display:flex;gap:5px;flex-shrink:0;flex-wrap:wrap}
+  .pabtn{padding:4px 10px;border-radius:5px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit}
+  .pabtn.sq{color:#f97316;border-color:rgba(249,115,22,.3);background:transparent}
+  .pabtn.sq:hover{background:rgba(249,115,22,.12)}
+  .pabtn.pa{color:#f59e0b;border-color:rgba(245,158,11,.3);background:transparent}
+  .pabtn.pa:hover{background:rgba(245,158,11,.12)}
+  .pabtn.rs{color:#22c55e;border-color:rgba(34,197,94,.3);background:transparent}
+  .pabtn.rs:hover{background:rgba(34,197,94,.12)}
+  .pabtn.st{color:#ef4444;border-color:rgba(239,68,68,.3);background:transparent}
+  .pabtn.st:hover{background:rgba(239,68,68,.12)}
+
+  /* Empty state */
+  .empty-state{text-align:center;padding:60px 20px;color:#4b5563;background:#111827;border:1px solid rgba(255,255,255,.05);border-radius:10px}
+  .empty-state h3{font-size:15px;font-weight:700;color:#6b7280;margin-bottom:8px}
+
+  /* Active position modal */
+  .ap-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
+  .ap-modal{background:#111827;border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:24px;max-width:520px;width:100%;max-height:80vh;overflow-y:auto}
   .ap-title{font-size:16px;font-weight:800;color:#f87171;margin-bottom:6px}
-  .ap-body{font-size:13px;color:#9ca3af;line-height:1.6;margin-bottom:16px}
-  .ap-pos-table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:16px}
-  .ap-pos-table th{font-size:10px;color:#4b5563;padding:4px 8px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
-  .ap-pos-table td{padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-family:monospace}
-  .ap-footer{display:flex;gap:8px}
-  .ap-sq-btn{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;background:#ef4444;color:#fff;cursor:pointer;font-family:inherit;transition:.15s}
-  .ap-sq-btn:hover{background:#dc2626}
+  .ap-body{font-size:12px;color:#9ca3af;margin-bottom:14px;line-height:1.6}
+  .ap-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px}
+  .ap-tbl th{color:#4b5563;padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;font-size:9px;text-transform:uppercase}
+  .ap-tbl td{padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-family:monospace}
+  .ap-foot{display:flex;gap:8px}
+  .ap-sq{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;background:#ef4444;color:#fff;cursor:pointer;font-family:inherit}
   .ap-cancel{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit}
 
   /* Toast */
-  #pf-toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none;backdrop-filter:blur(8px)}
+  #pf-toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none}
   #pf-toast.ok{background:rgba(34,197,94,.9);color:#fff}
   #pf-toast.err{background:rgba(239,68,68,.9);color:#fff}
   #pf-toast.info{background:rgba(59,130,246,.9);color:#fff}
 </style>
 
-{% if profile %}{% include "autotrade/_broker_header.html" %}{% endif %}
-
-<!-- Header -->
-<div class="pf-header">
+<!-- Broker bar -->
+<div class="broker-bar">
+  <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+    <div style="width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,#7c3aed,#4f46e5);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff">U</div>
+    <div>
+      <div style="font-size:11px;font-weight:700;color:#e2e8f0">Upstox</div>
+      <div style="font-size:9px;color:#4b5563">Broker</div>
+    </div>
+  </div>
+  <div class="broker-sep"></div>
+  {% if profile.is_connected %}
+    <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot"></span><span style="font-size:11px;font-weight:700;color:#4ade80">Connected</span></div>
+  {% else %}
+    <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot off"></span><span style="font-size:11px;font-weight:700;color:#6b7280">Not Connected</span></div>
+  {% endif %}
+  <div class="broker-sep"></div>
   <div>
-    <div class="pf-title">📊 Portfolio</div>
-    <div style="font-size:11px;color:#4b5563;margin-top:2px">All deployed algo strategies · {{ summary.as_of }}</div>
+    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Margin Available</div>
+    <div style="font-size:13px;font-weight:800;font-family:monospace;color:#e2e8f0" id="margin-display">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</div>
   </div>
-  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-    <button class="mode-pill {% if paper_mode %}virtual{% else %}live{% endif %}" onclick="toggleMode()">
-      <svg viewBox="0 0 8 8"><circle cx="4" cy="4" r="4"/></svg>
-      {{ mode_label }} MODE
-    </button>
-    <a href="{% url 'autotrade:deploy_strategy' %}" style="display:inline-flex;align-items:center;gap:5px;padding:7px 16px;border-radius:8px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:12px;font-weight:700;text-decoration:none">
-      + Deploy Strategy
-    </a>
-    <a href="{% url 'autotrade:dashboard' %}" style="color:#6b7280;font-size:12px;text-decoration:none">← AutoTrade</a>
+  {% if profile.upstox_token_expiry %}
+  <div class="broker-sep"></div>
+  <div>
+    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Token Exp</div>
+    <div style="font-size:11px;font-weight:600;color:#9ca3af">{{ profile.upstox_token_expiry|date:"d M Y · g:i A" }}</div>
   </div>
-</div>
-
-<!-- KPI Row -->
-<div class="pf-kpi">
-  <div class="kpi-box">
-    <div class="kpi-val {% if summary.gross_pnl > 0 %}g{% elif summary.gross_pnl < 0 %}r{% else %}w{% endif %}">
-      {% if summary.gross_pnl >= 0 %}+{% endif %}₹{{ summary.gross_pnl|floatformat:0 }}
-    </div>
-    <div class="kpi-lbl">Today's P&amp;L</div>
-    <div class="kpi-sub">Booked ₹{{ summary.booked_pnl|floatformat:0 }} · Running ₹{{ summary.running_pnl|floatformat:0 }}</div>
-  </div>
-  <div class="kpi-box">
-    <div class="kpi-val {% if summary.cumulative_pnl > 0 %}g{% elif summary.cumulative_pnl < 0 %}r{% else %}w{% endif %}">
-      {% if summary.cumulative_pnl >= 0 %}+{% endif %}₹{{ summary.cumulative_pnl|floatformat:0 }}
-    </div>
-    <div class="kpi-lbl">Cumulative P&amp;L</div>
-    <div class="kpi-sub">{{ summary.total_trades_all }} total trades</div>
-  </div>
-  <div class="kpi-box">
-    <div class="kpi-val b">{{ summary.capital_deployed|floatformat:0 }}</div>
-    <div class="kpi-lbl">Capital Deployed ₹</div>
-    <div class="kpi-sub">{{ summary.active_strategies }} active strategies</div>
-  </div>
-  <div class="kpi-box">
-    <div class="kpi-val y">{{ summary.open_positions }}</div>
-    <div class="kpi-lbl">Open Positions</div>
-    <div class="kpi-sub">Live in market now</div>
-  </div>
-  {% if summary.best_deployment.id %}
-  <div class="kpi-box">
-    <div class="kpi-val {% if summary.best_deployment.pnl > 0 %}g{% elif summary.best_deployment.pnl < 0 %}r{% else %}w{% endif %}">
-      {% if summary.best_deployment.pnl >= 0 %}+{% endif %}₹{{ summary.best_deployment.pnl|floatformat:0 }}
-    </div>
-    <div class="kpi-lbl">Best Today</div>
-    <div class="kpi-sub">{{ summary.best_deployment.name }}</div>
-  </div>
+  {% endif %}
+  <div style="flex:1"></div>
+  {% if profile.is_connected %}
+  <button onclick="refreshMargin()" id="refresh-margin-btn" style="background:transparent;border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit">↻ Refresh</button>
+  {% else %}
+  <a href="{% url 'autotrade:connect_upstox' %}" style="display:inline-flex;align-items:center;gap:4px;padding:5px 14px;border-radius:6px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.3);color:#a78bfa;font-size:11px;font-weight:700;text-decoration:none">Connect Upstox →</a>
   {% endif %}
 </div>
 
-<!-- Filter chips + Master controls -->
-<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px">
-  <div style="display:flex;gap:6px;flex-wrap:wrap" id="filter-chips">
-    <button class="fchip active" onclick="filterDeps('all')">All <span id="cnt-all">{{ deployments|length }}</span></button>
-    <button class="fchip" onclick="filterDeps('running')">● Active</button>
-    <button class="fchip" onclick="filterDeps('waiting')">◷ Waiting</button>
-    <button class="fchip" onclick="filterDeps('paused')">⏸ Paused</button>
-    <button class="fchip" onclick="filterDeps('stopped')">■ Stopped</button>
+<!-- Page heading + mode toggle -->
+<div class="pf-top">
+  <div>
+    <div class="pf-heading">📊 Portfolio</div>
+    <div class="pf-subhead">Overview of your running investment · {{ summary.as_of }}</div>
   </div>
-  <div style="display:flex;gap:7px;flex-wrap:wrap">
-    <button class="ctrl-btn warn" onclick="masterPause()">⏸ Pause All</button>
-    <button class="ctrl-btn danger" onclick="masterSquareoff()">⚡ Square Off All</button>
-    <button class="ctrl-btn danger" onclick="masterStop()">⛔ Stop All</button>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <div class="mode-toggle">
+      <button class="mode-opt virtual {% if paper_mode %}active{% endif %}" onclick="setMode('VIRTUAL')">🔵 Virtual</button>
+      <button class="mode-opt live {% if not paper_mode %}active{% endif %}" onclick="setMode('LIVE')">🔴 Live</button>
+    </div>
+    <a href="{% url 'autotrade:deploy_strategy' %}" class="mbtn dep">+ Deploy Strategy</a>
+    <a href="{% url 'autotrade:dashboard' %}" style="font-size:11px;color:#4b5563;text-decoration:none">← AutoTrade</a>
   </div>
 </div>
 
-<!-- Strategy cards -->
-<div class="dep-grid" id="dep-grid">
+<!-- ── Overview 3-card row ── -->
+<div class="ov-row">
+  <!-- Card 1: Overall P&L -->
+  <div class="ov-card">
+    <div class="ov-label">
+      Overall Profit / Loss
+      {% if paper_mode %}<span class="virt-tag">● VIRTUAL</span>{% else %}<span class="live-tag">● LIVE</span>{% endif %}
+    </div>
+    <div class="ov-main {% if summary.gross_pnl > 0 %}pos{% elif summary.gross_pnl < 0 %}neg{% else %}flat{% endif %}">
+      {% if summary.gross_pnl >= 0 %}+{% endif %}₹{{ summary.gross_pnl|floatformat:0 }}
+    </div>
+    <div class="ov-sub">
+      <div class="ov-perf">
+        <div class="ov-perf-row">
+          <span class="ov-perf-lbl">Running P&L</span>
+          <span class="ov-perf-val {% if summary.running_pnl > 0 %}pos{% elif summary.running_pnl < 0 %}neg{% else %}flat{% endif %}" style="color:{% if summary.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
+            {% if summary.running_pnl >= 0 %}+{% endif %}₹{{ summary.running_pnl|floatformat:0 }}
+          </span>
+        </div>
+        <div class="ov-perf-row">
+          <span class="ov-perf-lbl">Booked P&L</span>
+          <span class="ov-perf-val" style="color:{% if summary.booked_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
+            {% if summary.booked_pnl >= 0 %}+{% endif %}₹{{ summary.booked_pnl|floatformat:0 }}
+          </span>
+        </div>
+      </div>
+    </div>
+    <div class="ov-ts">Last Updated: {{ summary.as_of }}</div>
+  </div>
+
+  <!-- Card 2: Capital Deployed -->
+  <div class="ov-card">
+    <div class="ov-label">Total Capital Deployed</div>
+    <div class="ov-main blue">₹{{ summary.capital_deployed|floatformat:0 }}</div>
+    <div class="ov-perf" style="margin-top:14px">
+      <div class="ov-perf-row">
+        <span class="ov-perf-lbl">Active Strategies</span>
+        <span class="ov-perf-val" style="color:#e2e8f0">{{ summary.active_strategies }}</span>
+      </div>
+      <div class="ov-perf-row">
+        <span class="ov-perf-lbl">Open Positions</span>
+        <span class="ov-perf-val" style="color:#e2e8f0">{{ summary.open_positions }}</span>
+      </div>
+    </div>
+    <div class="ov-ts">Last Updated: {{ summary.as_of }}</div>
+  </div>
+
+  <!-- Card 3: Cumulative P&L -->
+  <div class="ov-card">
+    <div class="ov-label">Cumulative Profit / Loss</div>
+    <div class="ov-main {% if summary.cumulative_pnl > 0 %}pos{% elif summary.cumulative_pnl < 0 %}neg{% else %}flat{% endif %}">
+      {% if summary.cumulative_pnl >= 0 %}+{% endif %}₹{{ summary.cumulative_pnl|floatformat:0 }}
+    </div>
+    <div style="font-size:10px;color:#4b5563;margin-top:4px">{{ summary.total_trades_all }} Total Trades</div>
+    {% if summary.best_deployment.id %}
+    <div class="ov-perf" style="margin-top:10px">
+      <div class="ov-perf-row">
+        <span class="ov-perf-lbl">Top Performing Algo</span>
+      </div>
+      <a href="{% url 'autotrade:strategy_detail' summary.best_deployment.id %}" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:6px;padding:6px 10px;margin-top:4px">
+        <span style="font-size:11px;font-weight:600;color:#9ca3af">{{ summary.best_deployment.name }}</span>
+        <span style="font-size:11px;font-weight:700;color:#4ade80;font-family:monospace">+₹{{ summary.best_deployment.pnl|floatformat:0 }}</span>
+      </a>
+    </div>
+    {% endif %}
+    <div class="ov-ts">Last Updated: {{ summary.as_of }}</div>
+  </div>
+</div>
+
+<!-- Master controls + section heading -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+  <div class="pos-title">
+    My Positions
+    <span class="pos-count">{{ deployments|length }}</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <div class="fchips" id="filter-chips">
+      <button class="fchip active" onclick="filterDeps('all')">All {{ deployments|length }}</button>
+      <button class="fchip" onclick="filterDeps('running')">● Active</button>
+      <button class="fchip" onclick="filterDeps('waiting')">◷ Waiting</button>
+      <button class="fchip" onclick="filterDeps('paused')">⏸ Paused</button>
+      <button class="fchip" onclick="filterDeps('stopped')">■ Stopped</button>
+    </div>
+    <div class="broker-sep" style="height:20px"></div>
+    <div class="master-btns" style="margin-bottom:0">
+      <button class="mbtn sq" onclick="masterSquareoff()">⚡ Master Square Off</button>
+      <button class="mbtn pa" onclick="masterPause()">⏸ Pause All</button>
+      <button class="mbtn st" onclick="masterStop()">⛔ Stop All</button>
+    </div>
+  </div>
+</div>
+
+<!-- Strategy rows -->
+<div class="pos-list" id="pos-list">
 {% for dep in deployments %}
   {% with tp=dep.today_pnl rp=dep.running_pnl st=dep.state|lower %}
-  <div class="dep-card {{ st }}" id="dep-{{ dep.id }}" data-state="{{ st }}">
-    <span class="state-badge {{ st }}">
-      {% if st == 'running' %}● LIVE{% elif st == 'waiting' %}◷ WAITING{% elif st == 'paused' %}⏸ PAUSED{% else %}■ STOPPED{% endif %}
-    </span>
+  {% if st == 'ce_buy' %}{% with ico="📈" icoc="ce" %}{% endwith %}{% endif %}
+  <div class="pos-row {{ st }}" id="dep-{{ dep.id }}" data-state="{{ st }}" onclick="location.href='{% url "autotrade:strategy_detail" dep.id %}'">
 
-    <div class="dep-name">{{ dep.name }}</div>
-    <div class="dep-meta">{{ dep.get_strategy_type_display }} · {{ dep.index }} · x{{ dep.multiplier }}</div>
-
-    <div class="dep-pnl {% if tp > 0 %}pos{% elif tp < 0 %}neg{% else %}flat{% endif %}">
-      {% if tp >= 0 %}+{% endif %}₹{{ tp|floatformat:0 }}
-    </div>
-    <div style="font-size:10px;color:#4b5563;margin-top:2px">Today · Running ₹{{ rp|floatformat:0 }}</div>
-
-    <div class="dep-stats">
-      <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#e2e8f0">₹{{ dep.total_pnl|floatformat:0 }}</div>
-        <div class="dep-stat-l">All-time</div>
-      </div>
-      <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#60a5fa">{{ dep.total_trades }}</div>
-        <div class="dep-stat-l">Trades</div>
-      </div>
-      <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#9ca3af">₹{{ dep.capital_per_lot|floatformat:0 }}</div>
-        <div class="dep-stat-l">Cap/lot</div>
-      </div>
+    <!-- Icon -->
+    <div class="pos-icon {% if dep.strategy_type == 'CE_BUY' %}ce{% elif dep.strategy_type == 'PE_BUY' %}pe{% elif dep.strategy_type == 'FUTURES_L' or dep.strategy_type == 'FUTURES_S' %}fut{% elif dep.strategy_type == 'STRADDLE' or dep.strategy_type == 'STRANGLE' %}str{% else %}def{% endif %}">
+      {% if dep.strategy_type == 'CE_BUY' %}📈{% elif dep.strategy_type == 'PE_BUY' %}📉{% elif dep.strategy_type == 'FUTURES_L' %}⬆{% elif dep.strategy_type == 'FUTURES_S' %}⬇{% elif dep.strategy_type == 'STRADDLE' %}⚖{% else %}⚙{% endif %}
     </div>
 
-    <div class="dep-actions">
-      <a href="{% url 'autotrade:strategy_detail' dep.id %}" class="dep-btn detail">📈 Details</a>
+    <!-- Name + meta -->
+    <div class="pos-info">
+      <div class="pos-name">
+        {{ dep.name }}
+        <span class="state-chip {{ st }}">
+          {% if st == 'running' %}● LIVE{% elif st == 'waiting' %}◷ WAITING{% elif st == 'paused' %}⏸ PAUSED{% else %}■ STOPPED{% endif %}
+        </span>
+        {% if dep.paper_mode %}<span style="font-size:8px;color:#f59e0b;border:1px solid rgba(245,158,11,.3);padding:1px 5px;border-radius:4px;font-weight:700">VIRTUAL</span>{% endif %}
+      </div>
+      <div class="pos-meta">{{ dep.get_strategy_type_display }} · {{ dep.index }} · Investment Multiplier: {{ dep.multiplier }}x{% if dep.paused_until %} · Resumes {{ dep.paused_until }}{% endif %}</div>
+    </div>
+
+    <!-- P&L -->
+    <div class="pos-pnl">
+      <div style="font-size:9px;color:#4b5563;text-align:right;margin-bottom:2px">Today's P&L</div>
+      <div class="pos-today {% if tp > 0 %}pos{% elif tp < 0 %}neg{% else %}flat{% endif %}">
+        {% if tp >= 0 %}+{% endif %}₹{{ tp|floatformat:0 }}
+      </div>
+      <div class="pos-total">Total P&L: <span class="pos-total-val">{% if dep.total_pnl >= 0 %}+{% endif %}₹{{ dep.total_pnl|floatformat:0 }}</span></div>
+    </div>
+
+    <!-- Action buttons (stop propagation) -->
+    <div class="pos-actions" onclick="event.stopPropagation()">
       {% if st == 'running' or st == 'waiting' %}
-        <button class="dep-btn pause" onclick="pauseDep({{ dep.id }})">⏸ Pause</button>
-        <button class="dep-btn sq"   onclick="squareoffDep({{ dep.id }})">⚡ SqOff</button>
-        <button class="dep-btn stop" onclick="stopDep({{ dep.id }})">⛔ Stop</button>
+        <button class="pabtn sq" onclick="squareoffDep({{ dep.id }})">⚡ SqOff</button>
+        <button class="pabtn pa" onclick="pauseDep({{ dep.id }})">⏸ Pause</button>
+        <button class="pabtn st" onclick="stopDep({{ dep.id }})">⛔ Stop</button>
       {% elif st == 'paused' %}
-        <button class="dep-btn resume" onclick="resumeDep({{ dep.id }})">▶ Resume</button>
-        <button class="dep-btn stop"   onclick="stopDep({{ dep.id }})">⛔ Stop</button>
+        <button class="pabtn rs" onclick="resumeDep({{ dep.id }})">▶ Resume</button>
+        <button class="pabtn st" onclick="stopDep({{ dep.id }})">⛔ Stop</button>
       {% endif %}
     </div>
-
-    {% if dep.paused_until %}
-    <div style="font-size:10px;color:#f59e0b;margin-top:6px">⏸ Resumes: {{ dep.paused_until }}</div>
-    {% endif %}
   </div>
   {% endwith %}
 {% empty %}
-  <div style="grid-column:1/-1">
-    <div class="empty-state">
-      <h3>No strategies deployed yet</h3>
-      <p style="margin-bottom:18px">Create your first algo strategy to start tracking performance.</p>
-      <a href="{% url 'autotrade:deploy_strategy' %}" style="display:inline-flex;align-items:center;gap:6px;padding:10px 22px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:13px;font-weight:700;text-decoration:none">
-        🚀 Deploy First Strategy
-      </a>
-    </div>
+  <div class="empty-state">
+    <h3>No strategies deployed yet</h3>
+    <p style="margin-bottom:18px;font-size:13px">Create your first algo strategy to start tracking performance.</p>
+    <a href="{% url 'autotrade:deploy_strategy' %}" style="display:inline-flex;align-items:center;gap:6px;padding:10px 22px;border-radius:9px;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-size:13px;font-weight:700;text-decoration:none">🚀 Deploy First Strategy</a>
   </div>
 {% endfor %}
 </div>
 
-<!-- Active Position Detected modal -->
+<!-- ── Order History ─────────────────────────────── -->
+<div style="margin-top:24px">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
+    <div class="pos-title">Order History</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+      <select id="oh-seg" onchange="loadOrders(1)" style="background:#111827;border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:5px 10px;border-radius:6px;font-size:11px;font-family:inherit;outline:none">
+        <option value="">All Segments</option>
+        <option value="options">Options</option>
+        <option value="futures">Futures</option>
+      </select>
+      <select id="oh-status" onchange="loadOrders(1)" style="background:#111827;border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:5px 10px;border-radius:6px;font-size:11px;font-family:inherit;outline:none">
+        <option value="">All Status</option>
+        <option value="CLOSED">Closed</option>
+        <option value="OPEN">Open</option>
+        <option value="FAILED">Failed</option>
+      </select>
+    </div>
+  </div>
+  <div style="background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;overflow:hidden">
+    <table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead>
+        <tr>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)">Date</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)">Instrument</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)">Dir</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;background:rgba(255,255,255,.02)">Entry</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;background:rgba(255,255,255,.02)">Exit</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;background:rgba(255,255,255,.02)">P&L</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;background:rgba(255,255,255,.02)">Status</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;background:rgba(255,255,255,.02)">Mode</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;background:rgba(255,255,255,.02)">Detail</th>
+        </tr>
+      </thead>
+      <tbody id="oh-tbody">
+        <tr><td colspan="9" style="text-align:center;padding:30px;color:#374151;font-size:12px">Loading order history…</td></tr>
+      </tbody>
+    </table>
+    <!-- Pagination -->
+    <div id="oh-pagination" style="display:flex;justify-content:center;gap:6px;padding:12px;border-top:1px solid rgba(255,255,255,.05)"></div>
+  </div>
+</div>
+
+<!-- Trade Detail Modal -->
+<div id="td-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:none;align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)closeTd()">
+  <div style="background:#111827;border:1px solid rgba(59,130,246,.2);border-radius:14px;padding:26px;max-width:480px;width:100%;max-height:90vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+      <div style="font-size:16px;font-weight:800;color:#e2e8f0">Trade Detail</div>
+      <button onclick="closeTd()" style="background:rgba(255,255,255,.07);border:none;color:#6b7280;width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px">×</button>
+    </div>
+    <div id="td-body">Loading…</div>
+  </div>
+</div>
+
+<!-- Active Position modal -->
 <div id="ap-overlay" class="ap-overlay" style="display:none" onclick="if(event.target===this)closeApModal()">
   <div class="ap-modal">
     <div class="ap-title">⚠ Active Position Detected</div>
     <div class="ap-body">This strategy cannot be stopped while a position is active. Please square off this position first.</div>
     <div id="ap-dep-name" style="font-size:11px;font-weight:700;color:#6b7280;margin-bottom:10px"></div>
-    <table class="ap-pos-table">
+    <table class="ap-tbl">
       <thead><tr><th>Instrument</th><th>Qty</th><th>Entry</th><th>P&L</th></tr></thead>
       <tbody id="ap-positions"></tbody>
     </table>
-    <div class="ap-footer">
-      <button class="ap-sq-btn" id="ap-sq-btn" onclick="apSquareOff()">⚡ Square Off Position</button>
+    <div class="ap-foot">
+      <button class="ap-sq" id="ap-sq-btn" onclick="apSquareOff()">⚡ Square Off Position</button>
       <button class="ap-cancel" onclick="closeApModal()">Don't Stop</button>
     </div>
   </div>
@@ -258,124 +403,176 @@ let _apDepId = null;
 
 function toast(msg, type='info'){
   const t = document.getElementById('pf-toast');
-  t.textContent = msg;
-  t.className = type;
-  t.style.display = 'block';
+  t.textContent = msg; t.className = type; t.style.display='block';
   setTimeout(()=>t.style.display='none', 3000);
 }
 
 function apiFetch(url, body){
-  return fetch(url, {
-    method:'POST', headers:{'X-CSRFToken': CSRF, 'Content-Type':'application/json'},
-    body: JSON.stringify(body||{})
-  }).then(r=>r.json());
+  return fetch(url,{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(r=>r.json());
 }
 
-// ── Filter chips ──────────────────────────────────────────────────────────────
+// Mode toggle
+function setMode(mode){
+  apiFetch('/autotrade/api/mode/',{mode}).then(d=>{ if(d.mode) location.reload(); });
+}
+
+// Refresh margin
+function refreshMargin(){
+  const btn=document.getElementById('refresh-margin-btn');
+  if(btn){btn.textContent='↻…';btn.disabled=true;}
+  fetch('/autotrade/api/broker-refresh-margin/',{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:'{}'})
+    .then(r=>r.json()).then(d=>{
+      if(d.margin!==undefined){ const el=document.getElementById('margin-display'); if(el) el.textContent='₹'+Number(d.margin).toLocaleString('en-IN'); }
+      if(btn){btn.textContent='✓';setTimeout(()=>{btn.textContent='↻ Refresh';btn.disabled=false;},2000);}
+    }).catch(()=>{if(btn){btn.textContent='↻ Refresh';btn.disabled=false;}});
+}
+
+// Filter chips
 function filterDeps(state){
-  document.querySelectorAll('.fchip').forEach(c=>{
-    c.classList.toggle('active', c.getAttribute('onclick').includes(`'${state}'`));
-  });
-  document.querySelectorAll('#dep-grid .dep-card').forEach(card=>{
-    card.style.display = (state==='all' || card.dataset.state===state) ? '' : 'none';
+  document.querySelectorAll('.fchip').forEach(c=>c.classList.toggle('active',c.getAttribute('onclick').includes(`'${state}'`)));
+  document.querySelectorAll('#pos-list .pos-row').forEach(row=>{
+    row.style.display=(state==='all'||row.dataset.state===state)?'':'none';
   });
 }
 
-// ── Active Position modal ─────────────────────────────────────────────────────
+// Active position modal
 function showApModal(depId, positions, depName){
-  _apDepId = depId;
-  document.getElementById('ap-dep-name').textContent = depName || '';
-  const tbody = document.getElementById('ap-positions');
-  tbody.innerHTML = positions.map(p=>`
-    <tr>
-      <td>${p.index||''} ${p.strike||''} ${p.option_type||''}</td>
-      <td>${p.quantity||0}</td>
-      <td>₹${p.entry_price||0}</td>
-      <td style="color:${(p.pnl||0)>=0?'#4ade80':'#f87171'}">${(p.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(p.pnl||0))}</td>
-    </tr>`).join('');
-  document.getElementById('ap-overlay').style.display = 'flex';
+  _apDepId=depId;
+  document.getElementById('ap-dep-name').textContent=depName||'';
+  document.getElementById('ap-positions').innerHTML=positions.map(p=>`<tr><td>${p.index||''} ${p.strike||''} ${p.option_type||''}</td><td>${p.quantity||0}</td><td>₹${p.entry_price||0}</td><td style="color:${(p.pnl||0)>=0?'#4ade80':'#f87171'}">${(p.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(p.pnl||0))}</td></tr>`).join('');
+  document.getElementById('ap-overlay').style.display='flex';
 }
-
-function closeApModal(){
-  document.getElementById('ap-overlay').style.display = 'none';
-  _apDepId = null;
-}
-
+function closeApModal(){document.getElementById('ap-overlay').style.display='none';_apDepId=null;}
 function apSquareOff(){
   if(!_apDepId) return;
-  const btn = document.getElementById('ap-sq-btn');
-  btn.textContent = '⚡ Squaring off…'; btn.disabled = true;
-  apiFetch(`/autotrade/api/deployments/${_apDepId}/squareoff/`)
-    .then(d=>{
-      toast(`Closed ${d.closed||0} position(s)`,'ok');
-      closeApModal();
-      setTimeout(()=>location.reload(),1000);
-    });
+  const btn=document.getElementById('ap-sq-btn'); btn.textContent='Squaring off…';btn.disabled=true;
+  apiFetch(`/autotrade/api/deployments/${_apDepId}/squareoff/`).then(d=>{toast(`Closed ${d.closed||0} position(s)`,'ok');closeApModal();setTimeout(()=>location.reload(),1000);});
 }
 
-function toggleMode(){
-  const current = '{{ mode_label }}';
-  const next = current === 'LIVE' ? 'VIRTUAL' : 'LIVE';
-  apiFetch('/autotrade/api/mode/', {mode: next})
-    .then(d=>{ if(d.ok) location.reload(); else toast('Mode change failed','err'); });
-}
-
+// Controls
 function pauseDep(id){
-  apiFetch(`/autotrade/api/deployments/${id}/pause/`)
-    .then(d=>{
-      if(d.status==='PAUSED'){ toast('Strategy paused','ok'); setTimeout(()=>location.reload(),800); }
-      else toast(d.error||'Failed','err');
-    });
-}
-
-function resumeDep(id){
-  apiFetch(`/autotrade/api/deployments/${id}/resume/`)
-    .then(d=>{
-      if(d.status==='WAITING'){ toast('Strategy resumed','ok'); setTimeout(()=>location.reload(),800); }
-      else toast(d.error||'Failed','err');
-    });
-}
-
-function stopDep(id){
-  if(!confirm('Stop this strategy permanently? It cannot be restarted.')) return;
-  fetch(`/autotrade/api/deployments/${id}/stop/`, {
-    method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body:'{}'
-  }).then(r=>r.json().then(d=>({status:r.status,data:d}))).then(({status,data})=>{
-    if(data.status==='STOPPED'){ toast('Strategy stopped','ok'); setTimeout(()=>location.reload(),800); }
-    else if(data.blocked){
-      const card = document.getElementById(`dep-${id}`);
-      const name = card?.querySelector('.dep-name')?.textContent || '';
-      showApModal(id, data.open_positions||[], name);
-    }
-    else toast(data.error||'Failed','err');
+  apiFetch(`/autotrade/api/deployments/${id}/pause/`).then(d=>{
+    if(d.status==='PAUSED'){toast('Strategy paused','ok');setTimeout(()=>location.reload(),800);}
+    else toast(d.error||'Failed','err');
   });
 }
-
-function squareoffDep(id){
-  if(!confirm('Square off all open positions for this strategy?')) return;
-  apiFetch(`/autotrade/api/deployments/${id}/squareoff/`)
-    .then(d=>{
-      toast(`Squared off ${d.closed||0} position(s)`,'ok');
-      setTimeout(()=>location.reload(),1200);
+function resumeDep(id){
+  apiFetch(`/autotrade/api/deployments/${id}/resume/`).then(d=>{
+    if(d.status==='WAITING'){toast('Strategy resumed','ok');setTimeout(()=>location.reload(),800);}
+    else toast(d.error||'Failed','err');
+  });
+}
+function stopDep(id){
+  if(!confirm('Stop permanently? Cannot be restarted.')) return;
+  fetch(`/autotrade/api/deployments/${id}/stop/`,{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:'{}'})
+    .then(r=>r.json().then(d=>({s:r.status,d}))).then(({s,d})=>{
+      if(d.status==='STOPPED'){toast('Strategy stopped','ok');setTimeout(()=>location.reload(),800);}
+      else if(d.blocked){const card=document.getElementById(`dep-${id}`);showApModal(id,d.open_positions||[],card?.querySelector('.pos-name')?.textContent?.trim()||'');}
+      else toast(d.error||'Failed','err');
     });
 }
+function squareoffDep(id){
+  if(!confirm('Square off all open positions?')) return;
+  apiFetch(`/autotrade/api/deployments/${id}/squareoff/`).then(d=>{toast(`Squared off ${d.closed||0} position(s)`,'ok');setTimeout(()=>location.reload(),1200);});
+}
+function masterStop(){if(!confirm('Stop ALL strategies?')) return; apiFetch('/autotrade/api/stop-all/').then(d=>{toast(`Stopped ${d.stopped||0}`,'ok');setTimeout(()=>location.reload(),1000);});}
+function masterPause(){if(!confirm('Pause ALL strategies?')) return; apiFetch('/autotrade/api/pause-all/').then(d=>{toast(`Paused ${d.paused||0}`,'ok');setTimeout(()=>location.reload(),1000);});}
+function masterSquareoff(){if(!confirm('Square off ALL positions?')) return; apiFetch('/autotrade/api/squareoff-all/').then(d=>{toast(`Closed ${d.closed||0}`,'ok');setTimeout(()=>location.reload(),1200);});}
 
-function masterStop(){
-  if(!confirm('Stop ALL active strategies? This cannot be undone.')) return;
-  apiFetch('/autotrade/api/stop-all/')
-    .then(d=>{ toast(`Stopped ${d.stopped||0} strategies`,'ok'); setTimeout(()=>location.reload(),1000); });
+// ── Order History ──────────────────────────────────────────────────────────────
+let _ohPage=1;
+function loadOrders(page){
+  _ohPage=page||1;
+  const seg=document.getElementById('oh-seg')?.value||'';
+  const status=document.getElementById('oh-status')?.value||'';
+  document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:#374151;font-size:12px">Loading…</td></tr>';
+  fetch(`/autotrade/api/order-history/?page=${_ohPage}&segment=${seg}&status=${status}&limit=15`)
+    .then(r=>r.json()).then(d=>{
+      if(!d.rows||!d.rows.length){
+        document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:#374151;font-size:12px">No orders found</td></tr>';
+        document.getElementById('oh-pagination').innerHTML='';
+        return;
+      }
+      document.getElementById('oh-tbody').innerHTML=d.rows.map(t=>`
+        <tr style="cursor:pointer" onclick="showTd(${t.id})">
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);color:#4b5563;font-size:11px">${t.created_at}</td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04)">
+            <div style="font-weight:700;color:#e2e8f0;font-family:monospace">${t.instrument}</div>
+            <div style="font-size:9px;color:#374151">${t.strategy_name||''}</div>
+          </td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04)">
+            <span style="color:${t.direction==='up'?'#4ade80':'#f87171'};font-size:11px;font-weight:700">${t.direction==='up'?'▲ CE':'▼ PE'}</span>
+          </td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:right;font-family:monospace;color:#9ca3af">₹${t.entry_price}</td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:right;font-family:monospace;color:#9ca3af">${t.exit_price?'₹'+t.exit_price:'—'}</td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:right">
+            <span style="color:${(t.pnl||0)>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${(t.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(t.pnl||0))}</span>
+            ${t.pnl_pct?`<div style="font-size:9px;color:${(t.pnl_pct||0)>=0?'#22c55e':'#ef4444'}">${(t.pnl_pct||0)>=0?'+':''}${t.pnl_pct}%</div>`:''}
+          </td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center">
+            <span style="font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;${t.status_label==='Open'?'background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)':t.status_label==='Closed'?'background:rgba(100,116,139,.08);color:#64748b;border:1px solid rgba(100,116,139,.15)':'background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)'}">${t.status_label}</span>
+          </td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center">
+            ${t.paper_trade?'<span style="font-size:8px;color:#f59e0b;border:1px solid rgba(245,158,11,.2);padding:1px 5px;border-radius:3px">VIRTUAL</span>':'<span style="font-size:8px;color:#f87171;border:1px solid rgba(239,68,68,.2);padding:1px 5px;border-radius:3px">LIVE</span>'}
+          </td>
+          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center">
+            <button onclick="event.stopPropagation();showTd(${t.id})" style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);color:#60a5fa;padding:3px 8px;border-radius:5px;font-size:10px;cursor:pointer">Detail</button>
+          </td>
+        </tr>`).join('');
+      // Pagination
+      const pages=Math.ceil(d.total/15);
+      let pg='';
+      for(let i=1;i<=Math.min(pages,7);i++){
+        pg+=`<button onclick="loadOrders(${i})" style="padding:4px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.1);background:${i===_ohPage?'rgba(59,130,246,.15)':'transparent'};color:${i===_ohPage?'#60a5fa':'#4b5563'};cursor:pointer;font-size:11px;font-family:inherit">${i}</button>`;
+      }
+      document.getElementById('oh-pagination').innerHTML=pg;
+    }).catch(()=>{document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:#374151;font-size:12px">Failed to load orders</td></tr>';});
 }
 
-function masterPause(){
-  if(!confirm('Pause ALL active strategies for today?')) return;
-  apiFetch('/autotrade/api/pause-all/')
-    .then(d=>{ toast(`Paused ${d.paused||0} strategies`,'ok'); setTimeout(()=>location.reload(),1000); });
+// Trade detail modal
+function showTd(id){
+  document.getElementById('td-overlay').style.display='flex';
+  document.getElementById('td-body').innerHTML='<div style="text-align:center;padding:30px;color:#374151;font-size:12px">Loading…</div>';
+  fetch(`/autotrade/api/trade/${id}/detail/`).then(r=>r.json()).then(d=>{
+    document.getElementById('td-body').innerHTML=`
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
+        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Instrument</div>
+          <div style="font-size:14px;font-weight:800;font-family:monospace;color:#e2e8f0">${d.index} ${d.strike} ${d.option_type}</div>
+        </div>
+        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">P&L</div>
+          <div style="font-size:14px;font-weight:800;font-family:monospace;color:${(d.pnl||0)>=0?'#4ade80':'#f87171'}">${(d.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(d.pnl||0))}</div>
+        </div>
+        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Entry</div>
+          <div style="font-size:14px;font-weight:700;font-family:monospace;color:#60a5fa">₹${d.entry_price}</div>
+        </div>
+        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Exit</div>
+          <div style="font-size:14px;font-weight:700;font-family:monospace;color:#9ca3af">${d.exit_price?'₹'+d.exit_price:'Open'}</div>
+        </div>
+        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">SL</div>
+          <div style="font-size:13px;font-weight:700;font-family:monospace;color:#f87171">₹${d.sl_price}</div>
+        </div>
+        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Target</div>
+          <div style="font-size:13px;font-weight:700;font-family:monospace;color:#4ade80">₹${d.target_price}</div>
+        </div>
+      </div>
+      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Qty: <b style="color:#9ca3af">${d.lots} lots × ${d.lot_size} = ${d.quantity} qty</b></div>
+      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Mode: <b style="color:${d.paper_trade?'#f59e0b':'#f87171'}">${d.paper_trade?'Virtual / Paper':'Live'}</b></div>
+      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Exit Reason: <b style="color:${d.exit_reason==='TARGET'?'#4ade80':d.exit_reason==='SL'?'#f87171':'#9ca3af'}">${d.exit_reason||'—'}</b></div>
+      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Opened: <b style="color:#9ca3af">${d.created_at}</b></div>
+      ${d.closed_at?`<div style="font-size:11px;color:#4b5563">Closed: <b style="color:#9ca3af">${d.closed_at}</b></div>`:''}
+      ${d.buy_order_id?`<div style="font-size:10px;color:#374151;margin-top:10px;font-family:monospace">Buy Order: ${d.buy_order_id}</div>`:''}
+      ${d.sl_order_id?`<div style="font-size:10px;color:#374151;font-family:monospace">SL Order: ${d.sl_order_id}</div>`:''}
+    `;
+  }).catch(()=>{document.getElementById('td-body').innerHTML='<div style="color:#f87171;padding:20px;text-align:center">Failed to load trade detail</div>';});
 }
+function closeTd(){document.getElementById('td-overlay').style.display='none';}
 
-function masterSquareoff(){
-  if(!confirm('Square off ALL open positions across all strategies?')) return;
-  apiFetch('/autotrade/api/squareoff-all/')
-    .then(d=>{ toast(`Closed ${d.closed||0} position(s)`,'ok'); setTimeout(()=>location.reload(),1200); });
-}
+document.addEventListener('DOMContentLoaded',()=>loadOrders(1));
 </script>
 {% endblock %}

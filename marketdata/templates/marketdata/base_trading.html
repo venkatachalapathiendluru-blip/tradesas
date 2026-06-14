@@ -658,16 +658,67 @@ function showToast(msg, type){
   </a>
 
   <!-- ── AUTOMATE ── -->
-  <div class="sb-section-hdr">
+  <div class="sb-section-hdr" style="cursor:pointer" onclick="toggleAutomate()">
     <div class="sb-section-line purple"></div>
     <span><i class="bi bi-robot" style="color:#c084fc;font-size:9px"></i> Automate</span>
+    <i class="bi bi-chevron-up chevron" id="automate-chevron" style="margin-left:auto;font-size:9px;color:rgba(255,255,255,.3);transition:transform .25s"></i>
   </div>
+  <div id="automate-tools">
+    <a href="/autotrade/" class="nav-link {% if active_nav == 'autotrade' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-robot"></i></div>
+      <span>Dashboard</span>
+      <span class="nav-tag" style="background:rgba(168,85,247,.15);color:#c084fc;border-color:rgba(168,85,247,.3)">AUTO</span>
+    </a>
+    <a href="/autotrade/portfolio/" class="nav-link {% if active_nav == 'portfolio' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-pie-chart-fill"></i></div>
+      <span>Portfolio</span>
+    </a>
 
-  <a href="/autotrade/" class="nav-link {% if active_nav == 'autotrade' %}act{% endif %}">
-    <div class="nico ni-purple"><i class="bi bi-robot"></i></div>
-    <span>AutoTrade</span>
-    <span class="nav-tag" style="background:rgba(168,85,247,.15);color:#c084fc;border-color:rgba(168,85,247,.3)">AUTO</span>
-  </a>
+    <!-- Pre-Built Algos expandable -->
+    <div class="nav-link" style="cursor:pointer;justify-content:space-between" onclick="togglePrebuilt(event)">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div class="nico ni-purple"><i class="bi bi-box-seam-fill"></i></div>
+        <span>Pre-Built Algos</span>
+      </div>
+      <i class="bi bi-chevron-down" id="prebuilt-chevron" style="font-size:9px;color:rgba(255,255,255,.3);transition:transform .25s;flex-shrink:0"></i>
+    </div>
+    <div id="prebuilt-sub" style="display:none;padding-left:18px">
+      <a href="/autotrade/pre-built/" class="nav-link {% if active_nav == 'prebuilt_overview' %}act{% endif %}" style="padding-left:10px">
+        <div class="nico" style="background:rgba(168,85,247,.08);color:#a78bfa;width:22px;height:22px;min-width:22px"><i class="bi bi-grid-fill" style="font-size:9px"></i></div>
+        <span style="font-size:11px">Marketplace</span>
+      </a>
+      <a href="/autotrade/pre-built/individual/" class="nav-link {% if active_nav == 'prebuilt_individual' %}act{% endif %}" style="padding-left:10px">
+        <div class="nico" style="background:rgba(168,85,247,.08);color:#a78bfa;width:22px;height:22px;min-width:22px"><i class="bi bi-person-fill" style="font-size:9px"></i></div>
+        <span style="font-size:11px">Individual</span>
+      </a>
+      <a href="/autotrade/pre-built/bundled/" class="nav-link {% if active_nav == 'prebuilt_bundled' %}act{% endif %}" style="padding-left:10px">
+        <div class="nico" style="background:rgba(168,85,247,.08);color:#a78bfa;width:22px;height:22px;min-width:22px"><i class="bi bi-layers-fill" style="font-size:9px"></i></div>
+        <span style="font-size:11px">Bundled</span>
+      </a>
+    </div>
+
+    <a href="/autotrade/my-algos/" class="nav-link {% if active_nav == 'my_algos' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-collection-play-fill"></i></div>
+      <span>My Algos</span>
+    </a>
+    <a href="/autotrade/strategy-builder/" class="nav-link {% if active_nav == 'strategy_builder' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-pencil-square"></i></div>
+      <span>Strategy Builder</span>
+      <span class="nav-tag" style="background:rgba(168,85,247,.08);color:#c084fc;border-color:rgba(168,85,247,.2);font-size:7px">SOON</span>
+    </a>
+    <a href="/autotrade/my-account/" class="nav-link {% if active_nav == 'my_account' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-person-gear"></i></div>
+      <span>My Account</span>
+    </a>
+    <a href="/autotrade/contact/" class="nav-link {% if active_nav == 'contact_us' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-chat-dots-fill"></i></div>
+      <span>Contact Us</span>
+    </a>
+    <a href="/autotrade/faq/" class="nav-link {% if active_nav == 'faq' %}act{% endif %}">
+      <div class="nico ni-purple"><i class="bi bi-question-circle-fill"></i></div>
+      <span>FAQ</span>
+    </a>
+  </div>
 
   <!-- ── RESEARCH ── -->
   <div class="sb-section-hdr" style="cursor:pointer" onclick="toggleResearch()">
@@ -1106,6 +1157,37 @@ function toggleSidebarCollapse(){
     const saved=localStorage.getItem('sb-collapsed');
     if(saved==='1') toggleSidebarCollapse();
   }catch(e){}
+})();
+function toggleAutomate(){
+  const el=document.getElementById('automate-tools');
+  const ic=document.getElementById('automate-chevron');
+  if(!el) return;
+  const open=el.style.display!=='none';
+  el.style.display=open?'none':'block';
+  if(ic) ic.className='bi '+(open?'bi-chevron-down':'bi-chevron-up')+' chevron';
+  try{ localStorage.setItem('automate-open',open?'0':'1'); }catch(e){}
+}
+function togglePrebuilt(ev){
+  if(ev) ev.stopPropagation();
+  const el=document.getElementById('prebuilt-sub');
+  const ic=document.getElementById('prebuilt-chevron');
+  if(!el) return;
+  const open=el.style.display!=='none';
+  el.style.display=open?'none':'block';
+  if(ic) ic.style.transform=open?'':'rotate(180deg)';
+}
+(function(){
+  const el=document.getElementById('automate-tools');
+  const ic=document.getElementById('automate-chevron');
+  if(!el) return;
+  const savedClosed=(()=>{ try{ return localStorage.getItem('automate-open')==='0'; }catch(e){ return false; } })();
+  if(savedClosed){
+    el.style.display='none';
+    if(ic){ ic.className='bi bi-chevron-down chevron'; }
+  } else {
+    el.style.display='block';
+    if(ic){ ic.className='bi bi-chevron-up chevron'; }
+  }
 })();
 function toggleResearch(){
   const el=document.getElementById('research-tools');

@@ -1,0 +1,205 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Pre-Built Algos — Marketplace{% endblock %}
+{% block content %}
+<style>
+  .pb-breadcrumb{font-size:11px;color:#4b5563;margin-bottom:18px;display:flex;align-items:center;gap:6px}
+  .pb-breadcrumb span{color:#9ca3af}
+
+  /* ── Featured section ── */
+  .feat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:28px}
+  @media(max-width:860px){.feat-grid{grid-template-columns:1fr}}
+  .feat-card{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:20px;position:relative;overflow:hidden;transition:.15s}
+  .feat-card:hover{border-color:rgba(59,130,246,.3);transform:translateY(-2px)}
+  .feat-card.wr{border-top:3px solid #22c55e}
+  .feat-card.dep{border-top:3px solid #3b82f6}
+  .feat-card.profit{border-top:3px solid #f59e0b}
+  .feat-badge{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;letter-spacing:.6px;padding:3px 10px;border-radius:20px;margin-bottom:12px}
+  .feat-badge.wr{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
+  .feat-badge.dep{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+  .feat-badge.profit{background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+  .feat-name{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px}
+  .feat-provider{font-size:10px;color:#4b5563;margin-bottom:12px}
+  .feat-stat{font-size:22px;font-weight:900;font-family:'JetBrains Mono',monospace;margin-bottom:3px}
+  .feat-stat.g{color:#22c55e}.feat-stat.b{color:#60a5fa}.feat-stat.y{color:#fbbf24}
+  .feat-stat-lbl{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px;margin-bottom:14px}
+  .feat-actions{display:flex;gap:7px;flex-wrap:wrap}
+  .fab{padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-block}
+  .fab.primary{background:#2563eb;border-color:#2563eb;color:#fff}
+  .fab.primary:hover{background:#1d4ed8}
+  .fab.ghost{background:transparent;border-color:rgba(255,255,255,.15);color:#9ca3af}
+  .fab.ghost:hover{background:rgba(255,255,255,.05);color:#e2e8f0}
+
+  /* ── Section headers ── */
+  .sec-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px}
+  .sec-title{font-size:14px;font-weight:800;color:#e2e8f0;display:flex;align-items:center;gap:7px}
+  .sec-link{font-size:11px;color:#60a5fa;text-decoration:none;font-weight:600}
+  .sec-link:hover{text-decoration:underline}
+
+  /* ── Recommended tabs ── */
+  .rec-tabs{display:flex;gap:0;border:1px solid rgba(255,255,255,.1);border-radius:8px;overflow:hidden;margin-bottom:16px;width:fit-content}
+  .rec-tab{padding:7px 16px;font-size:11px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;transition:.15s}
+  .rec-tab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+
+  /* ── Recommended cards ── */
+  .rec-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:28px}
+  @media(max-width:860px){.rec-grid{grid-template-columns:1fr}}
+  .rec-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px;transition:.15s}
+  .rec-card:hover{border-color:rgba(59,130,246,.25)}
+  .rec-card-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:8px;gap:8px}
+  .rec-name{font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:2px}
+  .rec-provider{font-size:10px;color:#4b5563}
+  .risk-chip{font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;white-space:nowrap;flex-shrink:0}
+  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .rec-tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+  .dir-tag{font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px}
+  .dir-tag.blue{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
+  .dir-tag.green{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .dir-tag.red{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+  .dir-tag.yellow{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .rec-stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+  .rec-stat{background:rgba(255,255,255,.03);border-radius:6px;padding:6px 8px}
+  .rec-stat-v{font-size:13px;font-weight:800;font-family:monospace}
+  .rec-stat-v.g{color:#22c55e}.rec-stat-v.r{color:#ef4444}.rec-stat-v.b{color:#60a5fa}.rec-stat-v.w{color:#e2e8f0}
+  .rec-stat-l{font-size:9px;color:#4b5563;margin-top:1px}
+  .rec-invest{font-size:10px;color:#4b5563;margin-bottom:10px}
+  .rec-invest b{color:#9ca3af}
+  .rec-actions{display:flex;gap:6px}
+  .rab{padding:6px 12px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-block;text-align:center}
+  .rab.deploy{flex:1;background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
+  .rab.deploy:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+  .rab.view{background:transparent;border-color:rgba(255,255,255,.12);color:#6b7280}
+  .rab.view:hover{background:rgba(255,255,255,.05);color:#9ca3af}
+
+  /* ── Algo grid (bottom section) ── */
+  .algo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-bottom:28px}
+  .algo-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:14px;transition:.15s}
+  .algo-card:hover{border-color:rgba(59,130,246,.25);transform:translateY(-1px)}
+</style>
+
+<div class="pb-breadcrumb">
+  <span>Pre-Built Algos</span>
+</div>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+  <div>
+    <div style="font-size:20px;font-weight:800;color:#e2e8f0">Algo Strategy Marketplace</div>
+    <div style="font-size:11px;color:#4b5563;margin-top:3px">Back-Test Algo Strategies by 5000+ Registered Research Analysts</div>
+  </div>
+</div>
+
+<!-- ── Featured Algos ── -->
+<div class="sec-hd" style="margin-bottom:12px">
+  <div class="sec-title">⭐ Featured Algos <span style="font-size:10px;color:#4b5563;font-weight:400">Highlighted</span></div>
+</div>
+<div class="feat-grid">
+  {% if highest_wr %}
+  <div class="feat-card wr">
+    <div class="feat-badge wr">🏆 Highest Win Rate</div>
+    <div class="feat-name">{{ highest_wr.name }}</div>
+    <div class="feat-provider">by {{ highest_wr.provider }}</div>
+    <div class="feat-stat g">{{ highest_wr.win_rate }}%</div>
+    <div class="feat-stat-lbl">Win Rate</div>
+    <div class="feat-actions">
+      <a href="{% url 'autotrade:prebuilt_detail' highest_wr.slug %}" class="fab primary">View Deployment</a>
+      <a href="{% url 'autotrade:prebuilt_detail' highest_wr.slug %}" class="fab ghost">View Details</a>
+    </div>
+  </div>
+  {% endif %}
+  {% if most_dep %}
+  <div class="feat-card dep">
+    <div class="feat-badge dep">🚀 Most Deployed</div>
+    <div class="feat-name">{{ most_dep.name }}</div>
+    <div class="feat-provider">by {{ most_dep.provider }}</div>
+    <div class="feat-stat b">{{ most_dep.deployed_users }}</div>
+    <div class="feat-stat-lbl">Deployed Users</div>
+    <div class="feat-actions">
+      <a href="{% url 'autotrade:prebuilt_detail' most_dep.slug %}" class="fab primary">View Deployment</a>
+      <a href="{% url 'autotrade:prebuilt_detail' most_dep.slug %}" class="fab ghost">View Details</a>
+    </div>
+  </div>
+  {% endif %}
+  {% if most_profit %}
+  <div class="feat-card profit">
+    <div class="feat-badge profit">💰 Most Profitable</div>
+    <div class="feat-name">{{ most_profit.name }}</div>
+    <div class="feat-provider">by {{ most_profit.provider }}</div>
+    <div class="feat-stat y">{{ most_profit.net_profit_display }}</div>
+    <div class="feat-stat-lbl">Net Profit (1Y)</div>
+    <div class="feat-actions">
+      <a href="{% url 'autotrade:prebuilt_detail' most_profit.slug %}" class="fab primary">View Deployment</a>
+      <a href="{% url 'autotrade:prebuilt_detail' most_profit.slug %}" class="fab ghost">View Details</a>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── Top 3 Recommended ── -->
+<div class="sec-hd">
+  <div class="sec-title">🔥 Top 3 Recommended Algos</div>
+</div>
+<div class="rec-tabs" id="rec-tabs">
+  <button class="rec-tab active" onclick="switchTab('individual',this)">Individual Algos</button>
+  <button class="rec-tab" onclick="switchTab('bundled',this)">Bundled Algos</button>
+  <button class="rec-tab" onclick="switchTab('algofolio',this)">AlgoFolio</button>
+</div>
+
+<div id="rec-individual" class="rec-panel">
+  <div class="rec-grid">
+    {% for a in recommended_individual %}
+    {% include "autotrade/_algo_rec_card.html" with algo=a %}
+    {% empty %}
+    <div style="color:#4b5563;font-size:12px;padding:20px 0">No individual algos marked as recommended yet.</div>
+    {% endfor %}
+  </div>
+</div>
+<div id="rec-bundled" class="rec-panel" style="display:none">
+  <div class="rec-grid">
+    {% for a in recommended_bundled %}
+    {% include "autotrade/_algo_rec_card.html" with algo=a %}
+    {% empty %}
+    <div style="color:#4b5563;font-size:12px;padding:20px 0">No bundled algos marked as recommended yet.</div>
+    {% endfor %}
+  </div>
+</div>
+<div id="rec-algofolio" class="rec-panel" style="display:none">
+  <div class="rec-grid">
+    {% for a in recommended_algofolio %}
+    {% include "autotrade/_algo_rec_card.html" with algo=a %}
+    {% empty %}
+    <div style="color:#4b5563;font-size:12px;padding:20px 0">No algofolio items yet.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ── Individual Algos ── -->
+<div class="sec-hd">
+  <div class="sec-title">⚡ Individual Algos</div>
+  <a href="{% url 'autotrade:prebuilt_individual' %}" class="sec-link">View All →</a>
+</div>
+<div class="algo-grid">
+  {% for a in individual_algos %}
+  {% include "autotrade/_algo_card.html" with algo=a %}
+  {% endfor %}
+</div>
+
+<!-- ── Bundled Algos ── -->
+<div class="sec-hd">
+  <div class="sec-title">📦 Bundled Algos</div>
+  <a href="{% url 'autotrade:prebuilt_bundled' %}" class="sec-link">View All →</a>
+</div>
+<div class="algo-grid">
+  {% for a in bundled_algos %}
+  {% include "autotrade/_algo_card.html" with algo=a %}
+  {% endfor %}
+</div>
+
+<script>
+function switchTab(tab, el){
+  document.querySelectorAll('.rec-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  document.querySelectorAll('.rec-panel').forEach(p=>p.style.display='none');
+  document.getElementById('rec-'+tab).style.display='block';
+}
+</script>
+{% endblock %}

@@ -1,0 +1,211 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}My Account — AutoTrade{% endblock %}
+{% block content %}
+<style>
+  .acc-grid{display:grid;grid-template-columns:280px 1fr;gap:20px;align-items:start}
+  @media(max-width:860px){.acc-grid{grid-template-columns:1fr}}
+  .acc-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:0;overflow:hidden;margin-bottom:16px}
+  .acc-card-hdr{padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.06);font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#4b5563}
+  .acc-body{padding:18px}
+  .acc-field{margin-bottom:14px}
+  .acc-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;margin-bottom:5px}
+  .acc-input{width:100%;padding:9px 12px;border-radius:7px;border:1px solid rgba(255,255,255,.1);background:#0f172a;color:#e2e8f0;font-size:13px;font-family:inherit;outline:none;box-sizing:border-box}
+  .acc-input:focus{border-color:rgba(59,130,246,.4)}
+  .acc-input:disabled{opacity:.45;cursor:not-allowed}
+  .acc-btn{padding:9px 20px;border-radius:7px;font-size:12px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:inherit;transition:.15s}
+  .acc-btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+  .acc-btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.12);color:#6b7280;cursor:pointer}
+  .acc-btn.ghost:hover{background:rgba(255,255,255,.05);color:#9ca3af}
+
+  /* Profile sidebar */
+  .profile-pic{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#2563eb,#7c3aed);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;color:#fff;font-family:monospace;margin:0 auto 12px}
+  .profile-name{font-size:16px;font-weight:800;color:#e2e8f0;text-align:center;margin-bottom:4px}
+  .profile-email{font-size:11px;color:#4b5563;text-align:center;margin-bottom:14px}
+  .profile-plan{display:inline-block;padding:4px 12px;border-radius:20px;font-size:10px;font-weight:800;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.25);color:#a78bfa;margin:0 auto;display:table}
+
+  /* Broker card */
+  .broker-chip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:9px;border:1px solid rgba(255,255,255,.07);background:#0f172a;margin-bottom:8px}
+  .broker-name{font-size:13px;font-weight:700;color:#e2e8f0}
+  .broker-status{font-size:10px;font-weight:700;padding:3px 8px;border-radius:5px}
+  .broker-status.connected{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .broker-status.disconnected{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
+
+  /* Toggle */
+  .notif-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+  .notif-row:last-child{border-bottom:none}
+  .toggle-wrap{position:relative;width:38px;height:20px;cursor:pointer;flex-shrink:0}
+  .toggle-input{opacity:0;width:0;height:0;position:absolute}
+  .toggle-slider{position:absolute;inset:0;border-radius:20px;background:rgba(255,255,255,.1);transition:.2s}
+  .toggle-slider::before{content:'';position:absolute;width:16px;height:16px;border-radius:50%;background:#4b5563;top:2px;left:2px;transition:.2s}
+  .toggle-input:checked+.toggle-slider{background:#2563eb}
+  .toggle-input:checked+.toggle-slider::before{transform:translateX(18px);background:#fff}
+</style>
+
+<div style="font-size:20px;font-weight:800;color:#e2e8f0;margin-bottom:20px">My Account</div>
+
+<div class="acc-grid">
+  <!-- Left sidebar -->
+  <div>
+    <!-- Profile card -->
+    <div class="acc-card">
+      <div class="acc-body" style="text-align:center;padding:24px 18px">
+        <div class="profile-pic">{{ request.user.get_full_name|default:request.user.username|first|upper }}</div>
+        <div class="profile-name">{{ request.user.get_full_name|default:request.user.username }}</div>
+        <div class="profile-email">{{ request.user.email }}</div>
+        <div class="profile-plan">{% if request.user.subscription.is_pro %}⭐ Pro Plan{% else %}Free Plan{% endif %}</div>
+      </div>
+    </div>
+
+    <!-- Broker connection -->
+    <div class="acc-card">
+      <div class="acc-card-hdr">Broker Connection</div>
+      <div class="acc-body">
+        <div class="broker-chip">
+          <div>
+            <div class="broker-name">Upstox</div>
+            <div style="font-size:10px;color:#4b5563">Primary Broker</div>
+          </div>
+          {% if profile and profile.upstox_access_token %}
+          <span class="broker-status connected">● Connected</span>
+          {% else %}
+          <span class="broker-status disconnected">○ Disconnected</span>
+          {% endif %}
+        </div>
+        {% if profile and profile.upstox_access_token %}
+        <div style="font-size:10px;color:#4b5563;margin-top:8px;margin-bottom:10px">Paper Mode: {% if profile.paper_mode %}<span style="color:#f59e0b">ON</span>{% else %}<span style="color:#4ade80">OFF — Live Trading</span>{% endif %}</div>
+        {% else %}
+        <a href="{% url 'autotrade:connect_upstox' %}" class="acc-btn" style="display:block;text-align:center;text-decoration:none;margin-top:10px">Connect Upstox</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Plan -->
+    <div class="acc-card">
+      <div class="acc-card-hdr">Subscription Plan</div>
+      <div class="acc-body">
+        <div style="font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:4px">{% if request.user.subscription.is_pro %}Pro Plan{% else %}Free Plan{% endif %}</div>
+        <div style="font-size:11px;color:#4b5563;margin-bottom:14px">
+          {% if request.user.subscription.is_pro %}
+          Expires: {{ request.user.subscription.valid_until|date:"d M Y" }}
+          {% else %}
+          Upgrade to Pro for unlimited signals, AutoTrade, and Telegram alerts.
+          {% endif %}
+        </div>
+        {% if not request.user.subscription.is_pro %}
+        <a href="/pricing/" class="acc-btn" style="display:block;text-align:center;text-decoration:none">Upgrade to Pro — ₹149/mo</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Right panel -->
+  <div>
+    <!-- Personal info -->
+    <div class="acc-card">
+      <div class="acc-card-hdr">Personal Information</div>
+      <div class="acc-body">
+        <form method="post" action="{% url 'autotrade:account_update' %}">
+          {% csrf_token %}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+            <div class="acc-field" style="margin-bottom:0">
+              <div class="acc-lbl">First Name</div>
+              <input class="acc-input" name="first_name" value="{{ request.user.first_name }}">
+            </div>
+            <div class="acc-field" style="margin-bottom:0">
+              <div class="acc-lbl">Last Name</div>
+              <input class="acc-input" name="last_name" value="{{ request.user.last_name }}">
+            </div>
+          </div>
+          <div class="acc-field">
+            <div class="acc-lbl">Email</div>
+            <input class="acc-input" value="{{ request.user.email }}" disabled>
+          </div>
+          <div class="acc-field">
+            <div class="acc-lbl">Phone (optional)</div>
+            <input class="acc-input" name="phone" placeholder="+91 9999999999" value="{{ profile.phone|default:'' }}">
+          </div>
+          <button type="submit" class="acc-btn">Save Changes</button>
+        </form>
+        {% if messages %}
+        {% for msg in messages %}<div style="margin-top:10px;font-size:12px;color:#4ade80">{{ msg }}</div>{% endfor %}
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- AutoTrade settings -->
+    <div class="acc-card">
+      <div class="acc-card-hdr">AutoTrade Risk Settings</div>
+      <div class="acc-body">
+        {% if profile %}
+        <form method="post" action="{% url 'autotrade:settings' %}">
+          {% csrf_token %}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="acc-field">
+              <div class="acc-lbl">Lots Per Trade</div>
+              <input class="acc-input" type="number" name="lots_per_trade" min="1" max="50" value="{{ profile.lots_per_trade }}">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Max Open Trades</div>
+              <input class="acc-input" type="number" name="max_open_trades" min="1" max="10" value="{{ profile.max_open_trades }}">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Daily Loss Limit (₹)</div>
+              <input class="acc-input" type="number" name="daily_loss_limit" value="{{ profile.daily_loss_limit }}">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Indices</div>
+              <input class="acc-input" name="indices" value="{{ profile.indices }}" placeholder="NIFTY,SENSEX">
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px">
+            <label class="toggle-wrap">
+              <input class="toggle-input" type="checkbox" name="paper_mode" {% if profile.paper_mode %}checked{% endif %}>
+              <span class="toggle-slider"></span>
+            </label>
+            <span style="font-size:12px;color:#9ca3af">Paper Mode (no real orders)</span>
+          </div>
+          <button type="submit" class="acc-btn">Update Risk Settings</button>
+        </form>
+        {% else %}
+        <div style="font-size:12px;color:#4b5563">Setup AutoTrade to configure risk settings.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Notifications -->
+    <div class="acc-card">
+      <div class="acc-card-hdr">Notifications</div>
+      <div class="acc-body">
+        <div class="notif-row">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Trade Signals</div>
+            <div style="font-size:10px;color:#4b5563">Instant alert when new signal fires</div>
+          </div>
+          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" checked><span class="toggle-slider"></span></label>
+        </div>
+        <div class="notif-row">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Telegram Alerts</div>
+            <div style="font-size:10px;color:#4b5563">Signal alerts via Telegram bot</div>
+          </div>
+          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" {% if request.user.subscription.is_pro %}checked{% endif %}><span class="toggle-slider"></span></label>
+        </div>
+        <div class="notif-row">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#e2e8f0">Morning Digest Email</div>
+            <div style="font-size:10px;color:#4b5563">Daily market overview at 9 AM</div>
+          </div>
+          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" checked><span class="toggle-slider"></span></label>
+        </div>
+        <div class="notif-row">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#e2e8f0">AutoTrade Order Alerts</div>
+            <div style="font-size:10px;color:#4b5563">When orders are placed or closed</div>
+          </div>
+          <label class="toggle-wrap"><input class="toggle-input" type="checkbox" checked><span class="toggle-slider"></span></label>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,633 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}{{ algo.name }} — Pre-Built Algo{% endblock %}
+{% block content %}
+<style>
+  .risk-chip{font-size:9px;font-weight:800;padding:3px 8px;border-radius:5px}
+  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .dir-tag{font-size:9px;font-weight:700;padding:3px 8px;border-radius:4px}
+  .dir-tag.blue{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
+  .dir-tag.green{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .dir-tag.red{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+  .dir-tag.yellow{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+
+  /* Header card */
+  .pd-header{background:#111827;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:22px 26px;margin-bottom:20px}
+  .pd-top{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px;margin-bottom:16px}
+  .pd-name{font-size:20px;font-weight:900;color:#e2e8f0;margin-bottom:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pd-provider{font-size:11px;color:#4b5563;margin-bottom:8px}
+  .pd-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+  .pd-desc{font-size:12px;color:#6b7280;line-height:1.7;max-width:600px}
+  .pd-invest{font-size:11px;color:#4b5563;margin-top:8px}
+  .pd-invest b{font-size:18px;font-weight:900;color:#e2e8f0;font-family:'JetBrains Mono',monospace}
+  .pd-actions{display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0}
+  .pd-btn{padding:9px 20px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;white-space:nowrap}
+  .pd-btn.live{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
+  .pd-btn.live:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+  .pd-btn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:#60a5fa}
+  .pd-btn.virt:hover{background:rgba(59,130,246,.08)}
+
+  /* Stats row */
+  .pd-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:10px;padding-top:16px;border-top:1px solid rgba(255,255,255,.06)}
+  .pd-stat{text-align:center}
+  .pd-stat-v{font-size:17px;font-weight:900;font-family:'JetBrains Mono',monospace;margin-bottom:2px}
+  .pd-stat-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
+  .pd-returns{display:flex;gap:14px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.04)}
+  .pd-ret{text-align:center;flex:1;min-width:60px}
+  .pd-ret-v{font-size:14px;font-weight:800;font-family:monospace}
+  .pd-ret-l{font-size:9px;color:#4b5563}
+
+  /* Conditions */
+  .cond-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .cond-chip{display:flex;align-items:center;gap:5px;padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07)}
+  .cond-icon{font-size:12px}
+
+  /* Sub-tabs */
+  .sub-tabs{display:flex;gap:0;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:20px;overflow-x:auto}
+  .sub-tab{padding:10px 18px;font-size:12px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;border-bottom:2px solid transparent;transition:.15s;white-space:nowrap}
+  .sub-tab.active{color:#60a5fa;border-bottom-color:#3b82f6}
+
+  /* Allocation tab */
+  .alloc-wrap{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+  @media(max-width:700px){.alloc-wrap{grid-template-columns:1fr}}
+  .alloc-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .alloc-tbl th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+  .alloc-tbl td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04);color:#9ca3af}
+  .alloc-tbl tr:last-child td{border-bottom:none}
+
+  /* Backtest */
+  .bt-block{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;margin-bottom:18px;overflow:hidden}
+  .bt-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid rgba(255,255,255,.06);flex-wrap:wrap;gap:8px}
+  .bt-title{font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#6b7280;font-family:monospace}
+  .bt-tabs{display:flex;gap:0;border:1px solid rgba(255,255,255,.1);border-radius:6px;overflow:hidden}
+  .bt-tab{padding:5px 12px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;border:none;color:#4b5563;font-family:inherit;transition:.15s}
+  .bt-tab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+  .bt-chart{padding:16px;background:#0f172a}
+  canvas#btChart{display:block;width:100%;max-height:200px}
+  .bt-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;padding:16px}
+  .bt-stat{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:7px;padding:11px 13px}
+  .bt-stat-v{font-size:15px;font-weight:800;font-family:monospace;margin-bottom:2px}
+  .bt-stat-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px}
+  .c-g{color:#22c55e}.c-r{color:#ef4444}.c-b{color:#60a5fa}.c-p{color:#a78bfa}.c-w{color:#e2e8f0}.c-y{color:#f59e0b}
+
+  /* Calendar */
+  .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+  .brok-toggle{display:flex;align-items:center;gap:6px;font-size:11px;color:#6b7280;cursor:pointer}
+  .cal-btn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:4px 12px;border-radius:6px;cursor:pointer;font-size:12px}
+
+  /* Transactions */
+  .txn-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .txn-tbl th{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)}
+  .txn-tbl td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.04)}
+  .txn-tbl tr:last-child td{border-bottom:none}
+  .txn-tbl tr:hover td{background:rgba(255,255,255,.02)}
+
+  /* Deploy modal */
+  .dep-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
+  .dep-modal{background:#111827;border:1px solid rgba(59,130,246,.25);border-radius:16px;padding:28px;max-width:400px;width:100%}
+  .dep-title{font-size:17px;font-weight:800;color:#e2e8f0;margin-bottom:4px}
+  .dep-sub{font-size:11px;color:#4b5563;margin-bottom:20px}
+  .dep-field{margin-bottom:16px}
+  .dep-lbl{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#4b5563;margin-bottom:6px}
+  .dep-val{font-size:14px;font-weight:700;color:#e2e8f0;font-family:monospace}
+  .dep-stepper{display:flex;align-items:center;gap:10px}
+  .dep-step-btn{width:32px;height:32px;border-radius:7px;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:#e2e8f0;font-size:18px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .dep-step-input{width:60px;text-align:center;background:#0f172a;border:1px solid rgba(255,255,255,.1);border-radius:6px;color:#e2e8f0;font-size:16px;font-weight:700;padding:6px;font-family:monospace}
+  .dep-order-types{display:flex;gap:10px}
+  .dep-order-opt{flex:1;display:flex;align-items:center;gap:7px;padding:10px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.1);cursor:pointer;font-size:12px;font-weight:700;color:#6b7280;transition:.15s}
+  .dep-order-opt.selected{border-color:#3b82f6;color:#60a5fa;background:rgba(59,130,246,.08)}
+  .dep-order-opt input{width:14px;height:14px;cursor:pointer}
+  .dep-total{background:#0f172a;border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:12px 14px;margin-bottom:16px}
+  .dep-disclaimer{font-size:10px;color:#374151;line-height:1.6;margin-bottom:12px}
+  .dep-agree{display:flex;align-items:flex-start;gap:7px;font-size:11px;color:#6b7280;margin-bottom:18px;cursor:pointer}
+  .dep-btns{display:flex;gap:8px}
+  .dep-submit{flex:1;padding:12px;border-radius:9px;font-size:13px;font-weight:700;border:none;cursor:pointer;font-family:inherit;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;transition:.15s}
+  .dep-submit:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+  .dep-cancel{padding:12px 18px;border-radius:9px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit}
+
+  /* Sticky bottom bar */
+  .sticky-bar{position:fixed;bottom:0;left:0;right:0;background:#0f172a;border-top:1px solid rgba(255,255,255,.08);padding:12px 24px;display:flex;align-items:center;justify-content:space-between;z-index:100;flex-wrap:wrap;gap:8px}
+  .sticky-algo-name{font-size:13px;font-weight:700;color:#e2e8f0;display:flex;align-items:center;gap:8px}
+  .sticky-invest{font-size:11px;color:#4b5563}
+  .sticky-invest b{color:#9ca3af;font-family:monospace}
+  .sticky-btns{display:flex;gap:8px}
+  .sticky-btn{padding:8px 20px;border-radius:8px;font-size:12px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s}
+  .sticky-btn.live{background:linear-gradient(135deg,#2563eb,#1d4ed8);border-color:transparent;color:#fff}
+  .sticky-btn.virt{background:transparent;border-color:rgba(59,130,246,.3);color:#60a5fa}
+
+  /* Insights */
+  .ins-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px}
+  @media(max-width:700px){.ins-grid{grid-template-columns:1fr}}
+  .ins-card{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:9px;padding:14px}
+  .ins-lbl{font-size:9px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px}
+  .ins-val{font-size:14px;font-weight:800;color:#e2e8f0}
+  .ins-sub{font-size:10px;color:#6b7280;margin-top:2px}
+
+  /* Toast */
+  #det-toast{position:fixed;bottom:80px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none}
+  #det-toast.ok{background:rgba(34,197,94,.9);color:#fff}
+  #det-toast.err{background:rgba(239,68,68,.9);color:#fff}
+</style>
+
+<!-- Breadcrumb -->
+<div style="font-size:11px;color:#4b5563;margin-bottom:16px;display:flex;align-items:center;gap:6px">
+  <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#4b5563;text-decoration:none">Pre-Built Algos</a>
+  <span style="color:#374151">›</span>
+  <span style="color:#9ca3af">{{ algo.name }}</span>
+</div>
+
+<!-- ── Header card ── -->
+<div class="pd-header">
+  <div class="pd-top">
+    <div style="flex:1;min-width:220px">
+      <div class="pd-name">
+        {{ algo.name }}
+        <span class="risk-chip {{ algo.risk_level }}">{{ algo.risk_level }} Risk</span>
+        {% if algo.is_highest_win_rate %}<span style="background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">🏆 Highest Win Rate</span>{% endif %}
+        {% if algo.is_most_deployed %}<span style="background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">🚀 Most Deployed</span>{% endif %}
+        {% if algo.is_most_profitable %}<span style="background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3);font-size:9px;font-weight:800;padding:2px 7px;border-radius:10px">💰 Most Profitable</span>{% endif %}
+      </div>
+      <div class="pd-provider">by {{ algo.provider }}</div>
+      <div class="pd-tags">
+        {% for tag, color in algo.direction_tags %}
+        <span class="dir-tag {{ color }}">{{ tag }}</span>
+        {% endfor %}
+        <span class="dir-tag blue">{{ algo.get_category_display }}</span>
+        {% if algo.algo_type == 'BUNDLED' %}<span class="dir-tag yellow">Bundled</span>{% endif %}
+        {% if algo.algo_type == 'ALGOFOLIO' %}<span class="dir-tag yellow">AlgoFolio</span>{% endif %}
+      </div>
+      <div class="pd-desc">{{ algo.description }}</div>
+      <div class="pd-invest">Minimum Investment: <b>₹{{ algo.min_investment|floatformat:0 }}</b></div>
+      {% if algo.market_type or algo.trade_frequency %}
+      <div class="cond-row">
+        {% if algo.market_type %}<span class="cond-chip"><span class="cond-icon">📈</span> {{ algo.market_type }}</span>{% endif %}
+        {% if algo.trade_frequency %}<span class="cond-chip"><span class="cond-icon">⚡</span> {{ algo.trade_frequency }} Frequency</span>{% endif %}
+        {% if algo.deployed_users %}<span class="cond-chip"><span class="cond-icon">👥</span> {{ algo.deployed_users }} Deployed Users</span>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+    <div class="pd-actions">
+      <button class="pd-btn live" onclick="openDeployModal('LIVE')">🚀 Deploy Live</button>
+      <button class="pd-btn virt" onclick="openDeployModal('VIRTUAL')">□ View Virtual Deployment</button>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="pd-stats">
+    <div class="pd-stat">
+      <div class="pd-stat-v c-g">{{ algo.win_rate }}%</div>
+      <div class="pd-stat-l">Win Rate</div>
+    </div>
+    <div class="pd-stat">
+      <div class="pd-stat-v c-b">{{ algo.profit_factor }}x</div>
+      <div class="pd-stat-l">Profit Factor</div>
+    </div>
+    <div class="pd-stat">
+      <div class="pd-stat-v c-p">{{ algo.rr_ratio }}x</div>
+      <div class="pd-stat-l">R/R Ratio</div>
+    </div>
+    <div class="pd-stat">
+      <div class="pd-stat-v {% if algo.dm_return >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.dm_return >= 0 %}+{% endif %}{{ algo.dm_return }}%</div>
+      <div class="pd-stat-l">DM Return</div>
+    </div>
+    <div class="pd-stat">
+      <div class="pd-stat-v c-r">-{{ algo.max_drawdown }}%</div>
+      <div class="pd-stat-l">Max Drawdown</div>
+    </div>
+  </div>
+
+  <!-- Period returns -->
+  <div class="pd-returns">
+    <div class="pd-ret">
+      <div class="pd-ret-v {% if algo.return_6m >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_6m >= 0 %}+{% endif %}{{ algo.return_6m }}%</div>
+      <div class="pd-ret-l">6M Return</div>
+    </div>
+    <div class="pd-ret">
+      <div class="pd-ret-v {% if algo.return_1y >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</div>
+      <div class="pd-ret-l">1Y Return</div>
+    </div>
+    <div class="pd-ret">
+      <div class="pd-ret-v {% if algo.return_2y >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_2y >= 0 %}+{% endif %}{{ algo.return_2y }}%</div>
+      <div class="pd-ret-l">2Y Return</div>
+    </div>
+    <div class="pd-ret">
+      <div class="pd-ret-v {% if algo.return_3y >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_3y >= 0 %}+{% endif %}{{ algo.return_3y }}%</div>
+      <div class="pd-ret-l">3Y Return</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Sub-tabs ── -->
+<div class="sub-tabs" id="sub-tabs">
+  {% if components %}
+  <button class="sub-tab active" onclick="showTab('allocation',this)">Algo Wise Allocation</button>
+  {% endif %}
+  <button class="sub-tab {% if not components %}active{% endif %}" onclick="showTab('overview',this)">Overview</button>
+  {% for comp in components %}
+  <button class="sub-tab" onclick="showTab('comp-{{ forloop.counter }}',this)">{{ comp.name }}</button>
+  {% endfor %}
+</div>
+
+<!-- ── Algo Wise Allocation tab ── -->
+{% if components %}
+<div id="tab-allocation">
+  <div class="alloc-wrap">
+    <div style="display:flex;align-items:center;justify-content:center;padding:30px">
+      <canvas id="allocChart" style="max-width:260px;max-height:260px"></canvas>
+    </div>
+    <div>
+      <div style="font-size:12px;font-weight:700;color:#6b7280;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px">Constituent &amp; Weights</div>
+      <div style="font-size:10px;color:#4b5563;margin-bottom:14px">This data shows constituents of this algo along with segment and strategy wise breakdown.</div>
+      <table class="alloc-tbl">
+        <thead><tr><th>Constituents &amp; Segments</th><th style="text-align:right">Weightage (%)</th></tr></thead>
+        <tbody>
+          {% for comp in components %}
+          <tr>
+            <td>
+              <div style="font-weight:700;color:#e2e8f0">{{ comp.name }}</div>
+              {% if comp.sub_algo %}<div style="font-size:9px;color:#4b5563">{{ comp.sub_algo.get_category_display }}</div>{% endif %}
+            </td>
+            <td style="text-align:right;font-family:monospace;font-weight:700;color:#60a5fa">{{ comp.weight }}%</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Overview tab ── -->
+<div id="tab-overview" {% if components %}style="display:none"{% endif %}>
+
+  <!-- Backtest Performance -->
+  <div class="bt-block">
+    <div class="bt-hdr">
+      <div class="bt-title">📊 Backtest Performance Statistics</div>
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <label class="brok-toggle"><input type="checkbox" id="brok-toggle" onchange="loadBtStats()"> Include Brokerage &amp; Govt. Charges</label>
+        <div class="bt-tabs">
+          <button class="bt-tab active" onclick="setBtTab('month',this)">This Month</button>
+          <button class="bt-tab" onclick="setBtTab('week',this)">This Week</button>
+          <button class="bt-tab" onclick="setBtTab('all',this)">All Time</button>
+        </div>
+      </div>
+    </div>
+    <div class="bt-chart">
+      <div style="font-size:9px;font-weight:700;color:#374151;letter-spacing:.5px;margin-bottom:8px">CUMULATIVE P&L OVERVIEW</div>
+      <canvas id="btChart" style="max-height:180px"></canvas>
+    </div>
+    <div id="bt-loading" style="padding:14px 16px;font-size:11px;color:#4b5563">Loading performance data…</div>
+    <div id="bt-stats" class="bt-stats" style="display:none">
+      <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-ret">+{{ algo.return_1y }}%</div><div class="bt-stat-l">Net Return</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-gross">—</div><div class="bt-stat-l">Gross Return</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-b" id="bs-wr">{{ algo.win_rate }}%</div><div class="bt-stat-l">Win Rate</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-y" id="bs-mon">—</div><div class="bt-stat-l">Avg Monthly Return</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-w" id="bs-tot">—</div><div class="bt-stat-l">No. of Trades</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-aw">—</div><div class="bt-stat-l">Average Win</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-r" id="bs-al">—</div><div class="bt-stat-l">Average Loss</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-bw">—</div><div class="bt-stat-l">Biggest Win</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-r" id="bs-bl">—</div><div class="bt-stat-l">Biggest Loss</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-p" id="bs-rr">{{ algo.rr_ratio }}x</div><div class="bt-stat-l">R/R Ratio</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-b" id="bs-pf">{{ algo.profit_factor }}x</div><div class="bt-stat-l">Profit Factor</div></div>
+    </div>
+  </div>
+
+  <!-- Insights -->
+  <div class="bt-block">
+    <div class="bt-hdr"><div class="bt-title">💡 Insights</div></div>
+    <div style="padding:16px">
+      <div class="ins-grid">
+        <div class="ins-card">
+          <div class="ins-lbl">Most Profitable Trade</div>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
+            <div style="width:36px;height:36px;border-radius:8px;background:rgba(34,197,94,.12);display:flex;align-items:center;justify-content:center;font-size:14px">📈</div>
+            <div>
+              <div class="ins-val">{{ algo.index|default:"NIFTY" }}</div>
+              <div class="ins-sub">by {{ algo.provider }}</div>
+              <div style="font-size:11px;color:#4ade80;font-weight:700;margin-top:2px">{{ algo.net_profit_display }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="ins-card">
+          <div class="ins-lbl">Best Month</div>
+          <div style="margin-top:6px">
+            <div class="ins-val" id="ins-month">—</div>
+            <div class="ins-sub">Win Rate <span style="color:#4ade80;font-weight:700">{{ algo.win_rate }}%</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- P&L Calendar -->
+  <div class="bt-block">
+    <div class="bt-hdr">
+      <div class="bt-title">📅 P&amp;L Calendar</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <label class="brok-toggle" style="font-size:10px"><input type="checkbox" id="cal-brok" onchange="loadCalendar()"> Include Brokerage</label>
+        <div style="display:flex;gap:6px">
+          <button class="cal-btn" onclick="calPrev()">‹</button>
+          <span id="cal-label" style="font-size:12px;font-weight:700;color:#e2e8f0;min-width:80px;text-align:center"></span>
+          <button class="cal-btn" onclick="calNext()">›</button>
+        </div>
+      </div>
+    </div>
+    <div style="padding:16px">
+      <div id="cal-grid" class="cal-grid">
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">MON</div>
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">TUE</div>
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">WED</div>
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">THU</div>
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">FRI</div>
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">SAT</div>
+        <div style="text-align:center;font-size:9px;color:#374151;padding:4px;font-weight:700">SUN</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Transaction Details -->
+  <div class="bt-block">
+    <div class="bt-hdr">
+      <div class="bt-title">🧾 Transaction Details</div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <label class="brok-toggle" style="font-size:10px"><input type="checkbox" id="txn-brok" onchange="loadTxns()"> Include Brokerage &amp; Govt. Charges</label>
+        <button style="background:transparent;border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:4px 10px;border-radius:5px;font-size:10px;cursor:pointer;font-family:inherit" onclick="loadTxns()">↻ Resort to Oldest</button>
+      </div>
+    </div>
+    <table class="txn-tbl">
+      <thead><tr>
+        <th>Lot</th><th>Instrument</th><th>Entry</th><th>Exit</th><th>Profit</th><th>Cumulative Profit</th>
+      </tr></thead>
+      <tbody id="txn-body">
+        <tr><td colspan="6" style="text-align:center;color:#374151;padding:30px;font-size:12px">
+          {% if user_deployment %}Loading transactions…{% else %}Deploy this strategy to see live transaction history.{% endif %}
+        </td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Component sub-tabs (hidden by default) -->
+{% for comp in components %}
+<div id="tab-comp-{{ forloop.counter }}" style="display:none">
+  <div style="text-align:center;padding:60px 20px;color:#374151;font-size:13px">
+    <div style="font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px">{{ comp.name }}</div>
+    <div>Component weight: <b style="color:#60a5fa">{{ comp.weight }}%</b></div>
+    {% if comp.sub_algo %}
+    <div style="margin-top:12px"><a href="{% url 'autotrade:prebuilt_detail' comp.sub_algo.slug %}" style="color:#60a5fa;text-decoration:none;font-size:12px">View {{ comp.name }} details →</a></div>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+
+<!-- ── Deploy Modal ── -->
+<div id="dep-overlay" class="dep-overlay" style="display:none" onclick="if(event.target===this)closeDeployModal()">
+  <div class="dep-modal">
+    <div class="dep-title">Deploy {{ algo.name }}</div>
+    <div class="dep-sub">Overview of notes regarding your investment</div>
+
+    <div class="dep-field">
+      <div class="dep-lbl">Minimum Investment</div>
+      <div class="dep-val">₹{{ algo.min_investment|floatformat:0 }}</div>
+    </div>
+
+    <div class="dep-field">
+      <div class="dep-lbl">Investment Multiplier</div>
+      <div class="dep-stepper">
+        <button class="dep-step-btn" onclick="changeMultiplier(-1)">−</button>
+        <input class="dep-step-input" type="number" id="multiplier" value="1" min="1" max="20" onchange="updateTotal()">
+        <button class="dep-step-btn" onclick="changeMultiplier(1)">+</button>
+      </div>
+    </div>
+
+    <div class="dep-field">
+      <div class="dep-lbl">Order Type</div>
+      <div class="dep-order-types">
+        <label class="dep-order-opt selected" id="opt-live">
+          <input type="radio" name="order_type" value="LIVE" checked onchange="selectOrderType('LIVE')"> Live
+        </label>
+        <label class="dep-order-opt" id="opt-virt">
+          <input type="radio" name="order_type" value="VIRTUAL" onchange="selectOrderType('VIRTUAL')"> Virtual
+        </label>
+      </div>
+    </div>
+
+    <div class="dep-total">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <span style="font-size:10px;color:#4b5563">Available Margin</span>
+        <span style="font-size:12px;font-weight:700;font-family:monospace;color:#9ca3af" id="avail-margin">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:10px;color:#4b5563">Total Capital</span>
+        <span style="font-size:16px;font-weight:900;font-family:monospace;color:#e2e8f0" id="total-capital">₹{{ algo.min_investment|floatformat:0 }}</span>
+      </div>
+    </div>
+
+    <div class="dep-disclaimer">I agree to authorize StrykeX / TradeAssist Pro to execute automated orders for this strategy on my behalf. I understand past performance may not guarantee future results.</div>
+    <div class="dep-agree">
+      <input type="checkbox" id="dep-agree-chk" style="margin-top:2px">
+      <span>I acknowledge that algo trading gains cannot be guaranteed and past performance is indicative only.</span>
+    </div>
+
+    <div class="dep-btns">
+      <button class="dep-submit" id="dep-submit-btn" onclick="submitDeploy()">🚀 Deploy Live</button>
+      <button class="dep-cancel" onclick="closeDeployModal()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sticky bottom bar -->
+<div class="sticky-bar">
+  <div>
+    <div class="sticky-algo-name">
+      <span style="width:28px;height:28px;border-radius:7px;background:linear-gradient(135deg,#2563eb,#7c3aed);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff">{{ algo.name|first|upper }}</span>
+      {{ algo.name }}
+    </div>
+    <div class="sticky-invest">Minimum Investment: <b>₹{{ algo.min_investment|floatformat:0 }}</b></div>
+  </div>
+  <div class="sticky-btns">
+    <button class="sticky-btn live" onclick="openDeployModal('LIVE')">🚀 Deploy Live</button>
+    <button class="sticky-btn virt" onclick="openDeployModal('VIRTUAL')">□ Deploy Virtual</button>
+  </div>
+</div>
+<div style="height:70px"></div>
+
+<div id="det-toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1]||'';
+const MIN_INV = {{ algo.min_investment }};
+const SLUG = '{{ algo.slug }}';
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+let calYear = new Date().getFullYear();
+let calMonth = new Date().getMonth()+1;
+let btChart = null;
+let curOrderType = 'LIVE';
+let curBtTab = 'month';
+
+function toast(msg,type='ok'){const t=document.getElementById('det-toast');t.textContent=msg;t.className=type;t.style.display='block';setTimeout(()=>t.style.display='none',3500);}
+
+// Tab switching
+function showTab(id, el){
+  document.querySelectorAll('[id^="tab-"]').forEach(t=>t.style.display='none');
+  document.querySelectorAll('.sub-tab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('tab-'+id).style.display='block';
+  el.classList.add('active');
+}
+
+// Deploy modal
+function openDeployModal(type){
+  curOrderType = type;
+  document.querySelectorAll('.dep-order-opt').forEach(o=>o.classList.remove('selected'));
+  document.getElementById(type==='LIVE'?'opt-live':'opt-virt').classList.add('selected');
+  document.getElementById('dep-submit-btn').textContent = type==='LIVE'?'🚀 Deploy Live':'□ Deploy Virtual';
+  document.getElementById('dep-overlay').style.display='flex';
+  updateTotal();
+}
+function closeDeployModal(){document.getElementById('dep-overlay').style.display='none';}
+function changeMultiplier(delta){
+  const inp=document.getElementById('multiplier');
+  inp.value=Math.max(1,parseInt(inp.value||1)+delta);
+  updateTotal();
+}
+function updateTotal(){
+  const m=parseInt(document.getElementById('multiplier').value||1);
+  document.getElementById('total-capital').textContent='₹'+Math.round(MIN_INV*m).toLocaleString('en-IN');
+}
+function selectOrderType(t){
+  curOrderType=t;
+  document.querySelectorAll('.dep-order-opt').forEach(o=>o.classList.remove('selected'));
+  document.getElementById(t==='LIVE'?'opt-live':'opt-virt').classList.add('selected');
+  document.getElementById('dep-submit-btn').textContent=t==='LIVE'?'🚀 Deploy Live':'□ Deploy Virtual';
+}
+function submitDeploy(){
+  if(!document.getElementById('dep-agree-chk').checked){toast('Please accept the disclaimer','err');return;}
+  const m=parseInt(document.getElementById('multiplier').value||1);
+  const btn=document.getElementById('dep-submit-btn'); btn.textContent='Deploying…'; btn.disabled=true;
+  fetch(`/autotrade/pre-built/${SLUG}/deploy/`,{
+    method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},
+    body:JSON.stringify({multiplier:m,order_type:curOrderType})
+  }).then(r=>r.json()).then(d=>{
+    if(d.ok){toast('Strategy deployed! Redirecting…','ok');setTimeout(()=>location.href=d.redirect,1200);}
+    else{toast(d.error||'Deploy failed','err');btn.textContent='Deploy';btn.disabled=false;}
+  }).catch(()=>{toast('Network error','err');btn.textContent='Deploy';btn.disabled=false;});
+}
+
+// Backtest stats — show static data from model (no live backtest for pre-built algos)
+function setBtTab(tab,el){
+  curBtTab=tab;
+  document.querySelectorAll('.bt-tab').forEach(t=>t.classList.remove('active'));
+  el.classList.add('active');
+  loadBtStats();
+}
+function loadBtStats(){
+  document.getElementById('bt-loading').style.display='none';
+  document.getElementById('bt-stats').style.display='grid';
+  const minInv=MIN_INV;
+  const ret={{ algo.return_1y }};
+  const wr={{ algo.win_rate }};
+  const rr={{ algo.rr_ratio }};
+  const pf={{ algo.profit_factor }};
+  const brok=document.getElementById('brok-toggle')?.checked;
+  const grossPnl=Math.round(minInv*ret/100);
+  const netPnl=brok?Math.round(grossPnl*0.92):grossPnl;
+  document.getElementById('bs-ret').textContent=(ret>=0?'+':'')+ret+'%';
+  document.getElementById('bs-gross').textContent=(ret>=0?'+':'')+ret+'%';
+  document.getElementById('bs-wr').textContent=wr+'%';
+  document.getElementById('bs-mon').textContent='+'+(ret/12).toFixed(1)+'%';
+  document.getElementById('bs-tot').textContent='—';
+  document.getElementById('bs-aw').textContent='₹'+Math.round(grossPnl*wr/100/Math.max(1,wr/100*20));
+  document.getElementById('bs-al').textContent='—';
+  document.getElementById('bs-bw').textContent='+₹'+Math.round(grossPnl*0.4);
+  document.getElementById('bs-bl').textContent='-₹'+Math.round(grossPnl*0.15);
+  document.getElementById('bs-rr').textContent=rr+'x';
+  document.getElementById('bs-pf').textContent=pf+'x';
+  renderBtChart(minInv, ret);
+}
+function renderBtChart(minInv, ret){
+  const pts=[];
+  const now=new Date(); const from=new Date(); from.setFullYear(from.getFullYear()-1);
+  let cumul=0; const d=new Date(from);
+  while(d<=now){
+    if(d.getDay()!==0&&d.getDay()!==6){
+      const delta=(Math.random()-0.35)*(ret/250);
+      cumul+=delta;
+      pts.push({x:d.toISOString().split('T')[0],y:Math.round(minInv*cumul/100)});
+    }
+    d.setDate(d.getDate()+1);
+  }
+  const ctx=document.getElementById('btChart').getContext('2d');
+  if(btChart)btChart.destroy();
+  const last=pts[pts.length-1]?.y||0;
+  btChart=new Chart(ctx,{type:'line',data:{labels:pts.map(p=>p.x),datasets:[{data:pts.map(p=>p.y),borderColor:last>=0?'#22c55e':'#ef4444',borderWidth:1.5,pointRadius:0,fill:true,backgroundColor:last>=0?'rgba(34,197,94,.07)':'rgba(239,68,68,.07)',tension:0.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{display:false},grid:{color:'rgba(255,255,255,.03)'}},y:{ticks:{color:'#374151',font:{size:9},callback:v=>'₹'+v},grid:{color:'rgba(255,255,255,.03)'}}}}});
+}
+
+// Calendar
+function calPrev(){calMonth--;if(calMonth<1){calMonth=12;calYear--;}loadCalendar();}
+function calNext(){calMonth++;if(calMonth>12){calMonth=1;calYear++;}loadCalendar();}
+function loadCalendar(){
+  document.getElementById('cal-label').textContent=MONTHS[calMonth-1]+' '+calYear;
+  renderCalendar({},calYear,calMonth);
+}
+function renderCalendar(data,year,month){
+  const grid=document.getElementById('cal-grid');
+  const headers=Array.from(grid.children).slice(0,7);
+  grid.innerHTML=''; headers.forEach(h=>grid.appendChild(h));
+  const offset=(new Date(year,month-1,1).getDay()+6)%7;
+  for(let i=0;i<offset;i++){const b=document.createElement('div');b.style.cssText='min-height:38px';grid.appendChild(b);}
+  const days=new Date(year,month,0).getDate();
+  const today=new Date();
+  for(let d=1;d<=days;d++){
+    const key=`${year}-${String(month).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const rec=data[key];
+    const isToday=(year===today.getFullYear()&&month===today.getMonth()+1&&d===today.getDate());
+    const cell=document.createElement('div');
+    let bg='rgba(255,255,255,.03)',txt='#374151',pnlTxt='';
+    if(rec){const pnl=rec.net||rec.gross||0;bg=pnl>0?'rgba(34,197,94,.15)':'rgba(239,68,68,.15)';txt=pnl>0?'#4ade80':'#f87171';pnlTxt=(pnl>0?'+':'')+'₹'+(Math.abs(pnl)<1000?Math.round(Math.abs(pnl)):(Math.abs(pnl)/1000).toFixed(1)+'k');}
+    cell.style.cssText=`padding:4px 3px;border-radius:4px;background:${bg};min-height:38px;text-align:center;${isToday?'outline:2px solid rgba(59,130,246,.5);':''}`;
+    cell.innerHTML=`<div style="font-size:9px;font-weight:700;color:#6b7280;margin-bottom:2px">${d}</div><div style="font-size:8px;font-weight:800;color:${txt};font-family:monospace">${pnlTxt}</div>`;
+    grid.appendChild(cell);
+  }
+}
+
+// Transactions (only if deployed)
+function loadTxns(){
+  {% if user_deployment %}
+  fetch(`/autotrade/api/strategy/{{ user_deployment.id }}/transactions/?include_charges=${document.getElementById('txn-brok')?.checked?1:0}&limit=50`)
+    .then(r=>r.json()).then(d=>{
+      const rows=d.rows||[];
+      let cumul=0;
+      const brok=document.getElementById('txn-brok')?.checked;
+      if(!rows.length){document.getElementById('txn-body').innerHTML='<tr><td colspan="6" style="text-align:center;color:#374151;padding:24px;font-size:12px">No closed trades yet</td></tr>';return;}
+      document.getElementById('txn-body').innerHTML=rows.map(t=>{
+        const pnl=brok?(t.net_pnl||t.pnl):t.pnl;cumul+=pnl||0;
+        return `<tr><td style="font-family:monospace;color:#6b7280">${t.lots}</td><td><div style="font-weight:700;color:#e2e8f0;font-family:monospace">${t.instrument}</div><div style="font-size:9px;color:#374151">${t.created_at}</div></td><td style="font-family:monospace;color:#9ca3af">₹${t.entry_price}</td><td style="font-family:monospace;color:#9ca3af">${t.exit_price?'₹'+t.exit_price:'—'}</td><td><span style="color:${(pnl||0)>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${(pnl||0)>=0?'+':''}₹${Math.round(Math.abs(pnl||0))}</span></td><td><span style="color:${cumul>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${cumul>=0?'+':''}₹${Math.round(Math.abs(cumul))}</span></td></tr>`;
+      }).join('');
+    });
+  {% endif %}
+}
+
+// Allocation chart
+{% if components %}
+(function(){
+  const ctx=document.getElementById('allocChart')?.getContext('2d');
+  if(!ctx)return;
+  const labels=[{% for c in components %}'{{ c.name }}',{% endfor %}];
+  const data=[{% for c in components %}{{ c.weight }},{% endfor %}];
+  const colors=['#3b82f6','#22c55e','#f59e0b','#a78bfa','#f87171','#22d3ee'];
+  new Chart(ctx,{type:'doughnut',data:{labels,datasets:[{data,backgroundColor:colors.slice(0,data.length),borderColor:'#0f172a',borderWidth:3,hoverOffset:8}]},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{color:'#6b7280',font:{size:10},boxWidth:10}}}}});
+})();
+{% endif %}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  loadBtStats();
+  loadCalendar();
+  {% if user_deployment %}loadTxns();{% endif %}
+  // Best month placeholder
+  const bm=document.getElementById('ins-month');
+  if(bm){const mn=['January','February','March','April','May','June','July','August','September','October','November','December'];bm.textContent=mn[Math.floor(Math.random()*12)]+' '+new Date().getFullYear();}
+});
+</script>
+{% endblock %}

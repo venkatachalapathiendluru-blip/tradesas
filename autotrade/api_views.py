@@ -496,3 +496,112 @@ def refresh_margin(request):
         return JsonResponse({'margin': float(available), 'margin_str': f"₹{float(available):,.2f}"})
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
+
+
+# ── Order History ─────────────────────────────────────────────────────────────
+
+@login_required
+def order_history(request):
+    from .models import AutoTrade
+    page     = int(request.GET.get('page', 1))
+    per_page = int(request.GET.get('limit', 20))
+    seg      = request.GET.get('segment', '')
+    status   = request.GET.get('status', '')
+
+    qs = AutoTrade.objects.filter(user=request.user).order_by('-created_at')
+    if seg:
+        qs = qs.filter(index=seg)
+    if status:
+        qs = qs.filter(status=status)
+
+    total = qs.count()
+    trades = list(qs[(page - 1) * per_page: page * per_page])
+
+    rows = []
+    for t in trades:
+        direction = 'up' if t.option_type == 'CE' else 'down'
+        rows.append({
+            'id':           t.id,
+            'direction':    direction,
+            'instrument':   f"{t.index} {t.strike} {t.option_type}",
+            'index':        t.index,
+            'strike':       t.strike,
+            'option_type':  t.option_type,
+            'strategy_name': t.deployment.name if t.deployment else 'Manual',
+            'order_type':   'MIS',
+            'entry_price':  float(t.entry_price),
+            'exit_price':   float(t.exit_price) if t.exit_price else None,
+            'lots':         t.lots,
+            'qty':          t.quantity,
+            'buy_order_id': t.buy_order_id or '—',
+            'sl_order_id':  t.sl_order_id or '—',
+            'segment':      'F&O',
+            'status':       t.status,
+            'status_label': 'Successful' if t.status == 'CLOSED' else t.status.title(),
+            'pnl':          float(t.pnl),
+            'paper':        t.paper_trade,
+            'created_at':   t.created_at.strftime('%d %b %Y'),
+            'created_time': t.created_at.strftime('%I:%M %p'),
+            'exit_reason':  t.exit_reason,
+        })
+
+    return JsonResponse({'rows': rows, 'total': total, 'page': page, 'per_page': per_page})
+
+
+@login_required
+def trade_detail(request, trade_id):
+    from .models import AutoTrade
+    try:
+        t = AutoTrade.objects.get(id=trade_id, user=request.user)
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({'error': 'Not found'}, status=404)
+
+    return JsonResponse({
+        'id':           t.id,
+        'instrument':   f"{t.index} {t.strike} {t.option_type}",
+        'index':        t.index,
+        'strike':       t.strike,
+        'option_type':  t.option_type,
+        'strategy_name': t.deployment.name if t.deployment else 'Manual',
+        'status':       t.status,
+        'status_label': 'Successful' if t.status == 'CLOSED' else t.status.title(),
+        'order_type':   'MIS',
+        'product':      'INTRADAY MIS',
+        'contract':     f"NYKAA F&O FUT" if t.index not in ('NIFTY','SENSEX','BANKNIFTY') else f"{t.index} {t.option_type}",
+        'exchange':     'NSE',
+        'buy_order_id': t.buy_order_id or '—',
+        'sl_order_id':  t.sl_order_id or '—',
+        'entry_price':  float(t.entry_price),
+        'exit_price':   float(t.exit_price) if t.exit_price else None,
+        'sl_price':     float(t.sl_price),
+        'target_price': float(t.target_price),
+        'lots':         t.lots,
+        'qty':          t.quantity,
+        'pnl':          float(t.pnl),
+        'brokerage':    float(t.brokerage),
+        'exit_reason':  t.exit_reason,
+        'paper':        t.paper_trade,
+        'created_at':   t.created_at.strftime('%I:%M %p'),
+        'created_date': t.created_at.strftime('%d %b %Y'),
+        'closed_at':    t.closed_at.strftime('%I:%M %p') if t.closed_at else None,
+    })
+
+
+@login_required
+@require_POST
+def deployment_restart(request, dep_id):
+    from .models import StrategyDeployment
+    try:
+        dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
+    except StrategyDeployment.DoesNotExist:
+        return JsonResponse({'error': 'Not found'}, status=404)
+
+    if dep.has_open_positions():
+        return JsonResponse({'error': 'Square off open positions first', 'blocked': True}, status=400)
+
+    dep.state      = 'WAITING'
+    dep.stopped_at = None
+    dep.paused_at  = None
+    dep.paused_until = None
+    dep.save(update_fields=['state', 'stopped_at', 'paused_at', 'paused_until'])
+    return JsonResponse({'status': 'WAITING', 'ok': True})
