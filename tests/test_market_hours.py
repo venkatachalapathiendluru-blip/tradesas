@@ -1,6 +1,8 @@
 from datetime import datetime
 from unittest.mock import patch
 
+# These functions (_market_open, get_india_market_status, _india_holidays) have
+# no canonical duplicate in marketdata/ — keeping import until they are moved.
 from accounts.signal_engine import (
     _market_open,
     get_india_market_status,
