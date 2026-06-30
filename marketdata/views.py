@@ -8,17 +8,20 @@ from datetime import datetime, date, timedelta, time as dt_time
 from collections import defaultdict
 
 import pandas as pd
+
 try:
     import yfinance as yf
 except Exception:
     yf = None
 import joblib
 import ta
+
 # TextBlob imports scipy.constants which crashes _Py_dg_dtoa on this system.
 # Imported lazily inside _analyze_sentiment() only.
 TextBlob = None
 import feedparser
 from newspaper import Article
+
 try:
     from googletrans import Translator
 except Exception:
@@ -41,6 +44,7 @@ from django.db import transaction
 from django.db.models import Q, Count
 from django.core.cache import cache
 from django.contrib.auth.decorators import login_required
+from accounts.decorators import pro_required, preview_for_non_pro
 
 from .models import (
     MarketRecord,
@@ -92,6 +96,7 @@ def get_decision(record):
     except Exception:
         return record.decision or "Neutral"
 
+
 def annotate_intraday_traps(record, m30_rows, pcr=None):
     """Generate annotations for intraday slots (who got trapped/profited)."""
     out = []
@@ -121,15 +126,19 @@ def annotate_intraday_traps(record, m30_rows, pcr=None):
             if pcr_val and pcr_val < 0.8:
                 annotation += " (PCR low → Call OI heavy)"
 
-        out.append({
-            "time": time_str,
-            "points": round(pts, 2),
-            "direction": "down" if pts < 0 else "up",
-            "annotation": annotation,
-        })
+        out.append(
+            {
+                "time": time_str,
+                "points": round(pts, 2),
+                "direction": "down" if pts < 0 else "up",
+                "annotation": annotation,
+            }
+        )
     return out
 
+
 NSE_OPTION_CHAIN_URL = "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY"
+
 
 def _nse_get_json(url, timeout=8):
     headers = {
@@ -159,6 +168,7 @@ def fetch_option_chain_for_strike(strike_price):
     except Exception:
         pass
     return None
+
 
 def build_dynamic_trade_plan(record, option_lot_size=65):
     try:
@@ -191,24 +201,50 @@ def build_dynamic_trade_plan(record, option_lot_size=65):
     pe_oi = int(pe.get("openInterest") or 0)
 
     if bias == "Bearish":
-        entry = [round(pe_ltp*0.95,1), round(pe_ltp*1.05,1)]
-        plan = {"side":"PE","strike":atm,"entry":entry,"target":round(pe_ltp*1.5,1),
-                "stop_loss":round(pe_ltp*0.7,1),"qty":option_lot_size,"ltp":pe_ltp,"oi":pe_oi}
+        entry = [round(pe_ltp * 0.95, 1), round(pe_ltp * 1.05, 1)]
+        plan = {
+            "side": "PE",
+            "strike": atm,
+            "entry": entry,
+            "target": round(pe_ltp * 1.5, 1),
+            "stop_loss": round(pe_ltp * 0.7, 1),
+            "qty": option_lot_size,
+            "ltp": pe_ltp,
+            "oi": pe_oi,
+        }
         html = f"🔴 Option Buy → {atm} PE | Entry: {entry[0]}–{entry[1]} | Target: {plan['target']} | SL: {plan['stop_loss']} | LTP: {pe_ltp} | OI: {pe_oi}"
     elif bias == "Bullish":
-        entry = [round(ce_ltp*0.95,1), round(ce_ltp*1.05,1)]
-        plan = {"side":"CE","strike":atm,"entry":entry,"target":round(ce_ltp*1.5,1),
-                "stop_loss":round(ce_ltp*0.7,1),"qty":option_lot_size,"ltp":ce_ltp,"oi":ce_oi}
+        entry = [round(ce_ltp * 0.95, 1), round(ce_ltp * 1.05, 1)]
+        plan = {
+            "side": "CE",
+            "strike": atm,
+            "entry": entry,
+            "target": round(ce_ltp * 1.5, 1),
+            "stop_loss": round(ce_ltp * 0.7, 1),
+            "qty": option_lot_size,
+            "ltp": ce_ltp,
+            "oi": ce_oi,
+        }
         html = f"🟢 Option Buy → {atm} CE | Entry: {entry[0]}–{entry[1]} | Target: {plan['target']} | SL: {plan['stop_loss']} | LTP: {ce_ltp} | OI: {ce_oi}"
     else:
-        avg = round((ce_ltp+pe_ltp)/2,1)
-        plan = {"side":"Straddle","strike":atm,"avg_premium":avg,"ce_ltp":ce_ltp,"pe_ltp":pe_ltp,"qty":option_lot_size}
+        avg = round((ce_ltp + pe_ltp) / 2, 1)
+        plan = {
+            "side": "Straddle",
+            "strike": atm,
+            "avg_premium": avg,
+            "ce_ltp": ce_ltp,
+            "pe_ltp": pe_ltp,
+            "qty": option_lot_size,
+        }
         html = f"⚖️ Straddle at {atm} (Buy CE+PE). Premium {avg}"
 
-    return {"plan":plan,"html":html}
+    return {"plan": plan, "html": html}
+
 
 def recent_trend_warning(record, lookback=5):
-    recs = MarketRecord.objects.filter(date__lt=record.date, interval="1d").order_by("-date")[:lookback]
+    recs = MarketRecord.objects.filter(date__lt=record.date, interval="1d").order_by(
+        "-date"
+    )[:lookback]
     if not recs:
         return None
     ups = sum(1 for r in recs if r.close > r.open)
@@ -220,24 +256,45 @@ def recent_trend_warning(record, lookback=5):
         return f"⚠️ Last {lookback} days DOWN → Avoid fresh Puts, market may rebound."
     return None
 
+
 def lot_size(symbol="NIFTY"):
-    return 75 if symbol.upper() == "NIFTY" else 15 if symbol.upper() == "BANKNIFTY" else 10 if symbol.upper() == "SENSEX" else 50
+    return (
+        75
+        if symbol.upper() == "NIFTY"
+        else (
+            15
+            if symbol.upper() == "BANKNIFTY"
+            else 10 if symbol.upper() == "SENSEX" else 50
+        )
+    )
+
 
 def probability_score(record):
     prob = 50
     try:
-        if float(record.pcr) > 1.2: prob -= 5
-        elif float(record.pcr) < 0.8: prob += 5
-    except: pass
+        if float(record.pcr) > 1.2:
+            prob -= 5
+        elif float(record.pcr) < 0.8:
+            prob += 5
+    except:
+        pass
     try:
-        if record.fii_net > 0: prob += 5
-        elif record.fii_net < 0: prob -= 5
-        if record.dii_net > 0: prob += 3
-        elif record.dii_net < 0: prob -= 3
-    except: pass
-    if record.calculated_decision == "Bullish": prob += 5
-    elif record.calculated_decision == "Bearish": prob -= 5
+        if record.fii_net > 0:
+            prob += 5
+        elif record.fii_net < 0:
+            prob -= 5
+        if record.dii_net > 0:
+            prob += 3
+        elif record.dii_net < 0:
+            prob -= 3
+    except:
+        pass
+    if record.calculated_decision == "Bullish":
+        prob += 5
+    elif record.calculated_decision == "Bearish":
+        prob -= 5
     return max(30, min(80, prob))
+
 
 def build_narrative(record, traps):
     try:
@@ -251,20 +308,28 @@ def build_narrative(record, traps):
             story.append("⚖️ Market opened flat, no direction early.")
 
         if traps:
-            if any(t["direction"]=="down" for t in traps): story.append("👎 Midday selling dragged index lower.")
-            if any(t["direction"]=="up" for t in traps): story.append("👍 Buyers lifted index intraday.")
-            if traps[-1]["direction"]=="down": story.append("🚨 Closed near lows, sellers dominated.")
-            else: story.append("✅ Recovered near close.")
+            if any(t["direction"] == "down" for t in traps):
+                story.append("👎 Midday selling dragged index lower.")
+            if any(t["direction"] == "up" for t in traps):
+                story.append("👍 Buyers lifted index intraday.")
+            if traps[-1]["direction"] == "down":
+                story.append("🚨 Closed near lows, sellers dominated.")
+            else:
+                story.append("✅ Recovered near close.")
         else:
             story.append("😐 Mostly consolidation, no big swings.")
 
         bias = get_decision(record)
-        if bias == "Bullish": story.append("Overall positive → Call buyers favoured.")
-        elif bias == "Bearish": story.append("Overall negative → Put buyers favoured.")
-        else: story.append("Day ended neutral.")
+        if bias == "Bullish":
+            story.append("Overall positive → Call buyers favoured.")
+        elif bias == "Bearish":
+            story.append("Overall negative → Put buyers favoured.")
+        else:
+            story.append("Day ended neutral.")
         return " ".join(story)
     except:
         return "⚠️ Could not generate narrative."
+
 
 def generate_detailed_summary_json(record):
     prev = MarketRecord.objects.filter(date__lt=record.date).order_by("-date").first()
@@ -285,8 +350,13 @@ def generate_detailed_summary_json(record):
     lines.append(f"📌 Bias: {bias}")
     lines.append(f"💰 FII Net: {record.fii_net} Cr | DII Net: {record.dii_net} Cr ")
 
-    news_items = MarketNews.objects.filter(published_dt__date=record.date).order_by("-impact_score")[:3]
-    news_list = [{"title": n.title, "source": n.source, "sentiment": n.sentiment} for n in news_items]
+    news_items = MarketNews.objects.filter(published_dt__date=record.date).order_by(
+        "-impact_score"
+    )[:3]
+    news_list = [
+        {"title": n.title, "source": n.source, "sentiment": n.sentiment}
+        for n in news_items
+    ]
 
     m30 = getattr(record, "m30_set_calculated", [])
     traps = annotate_intraday_traps(record, m30, record.pcr)
@@ -295,14 +365,17 @@ def generate_detailed_summary_json(record):
     trade = build_dynamic_trade_plan(record)
     trade_plan, trade_html = trade["plan"], trade["html"]
 
-  
     suggestions = build_time_based_trade_suggestions(record)
     narrative = build_narrative(record, traps)
 
     return {
         "summary_lines": lines,
         "bias": bias,
-        "flows": {"fii_net": float(record.fii_net), "dii_net": float(record.dii_net), "pcr": float(record.pcr)},
+        "flows": {
+            "fii_net": float(record.fii_net),
+            "dii_net": float(record.dii_net),
+            "pcr": float(record.pcr),
+        },
         "news": news_list,
         "intraday_traps": traps,
         "chart_data": chart_data,
@@ -314,46 +387,61 @@ def generate_detailed_summary_json(record):
         "probability": prob,
     }
 
+
 def analyze_time_patterns(record, days=40, interval="30m"):
     start_date = record.date - timedelta(days=days)
-    qs = MarketRecord.objects.filter(date__gt=start_date, date__lt=record.date, interval=interval)
-    stats = defaultdict(lambda: {"count":0,"up":0,"down":0,"moves":[]})
+    qs = MarketRecord.objects.filter(
+        date__gt=start_date, date__lt=record.date, interval=interval
+    )
+    stats = defaultdict(lambda: {"count": 0, "up": 0, "down": 0, "moves": []})
     for r in qs:
         try:
             pts = float(r.points)
         except Exception:
             continue
         key = r.hour.strftime("%H:%M") if r.hour else "NA"
-        stats[key]["count"]+=1
+        stats[key]["count"] += 1
         stats[key]["moves"].append(pts)
-        if pts>0: stats[key]["up"]+=1
-        elif pts<0: stats[key]["down"]+=1
+        if pts > 0:
+            stats[key]["up"] += 1
+        elif pts < 0:
+            stats[key]["down"] += 1
     results = {}
-    for k,v in stats.items():
-        cnt=v["count"]
-        results[k]={
-            "count":cnt,
-            "up_prob":v["up"]/cnt if cnt else 0,
-            "down_prob":v["down"]/cnt if cnt else 0,
-            "avg_up":sum([m for m in v["moves"] if m>0])/max(1,v["up"]),
-            "avg_down":sum([m for m in v["moves"] if m<0])/max(1,v["down"]),
+    for k, v in stats.items():
+        cnt = v["count"]
+        results[k] = {
+            "count": cnt,
+            "up_prob": v["up"] / cnt if cnt else 0,
+            "down_prob": v["down"] / cnt if cnt else 0,
+            "avg_up": sum([m for m in v["moves"] if m > 0]) / max(1, v["up"]),
+            "avg_down": sum([m for m in v["moves"] if m < 0]) / max(1, v["down"]),
         }
     return results
 
+
 def build_time_based_trade_suggestions(record, days=40, interval="30m", top_n=5):
-    stats=analyze_time_patterns(record,days,interval)
-    recs=[]
-    bias=get_decision(record)
-    for slot,st in stats.items():
-        if st["count"]<6: continue
-        if st["up_prob"]>0.55: action="Buy Call"
-        elif st["down_prob"]>0.55: action="Buy Put"
-        else: action="Avoid"
-        conf=int(max(st["up_prob"],st["down_prob"])*100)
-        if bias=="Bullish" and action=="Buy Call": conf+=10
-        if bias=="Bearish" and action=="Buy Put": conf+=10
-        recs.append({"time":slot,"action":action,"confidence":conf,"samples":st["count"]})
-    return sorted(recs,key=lambda x:x["confidence"],reverse=True)[:top_n]
+    stats = analyze_time_patterns(record, days, interval)
+    recs = []
+    bias = get_decision(record)
+    for slot, st in stats.items():
+        if st["count"] < 6:
+            continue
+        if st["up_prob"] > 0.55:
+            action = "Buy Call"
+        elif st["down_prob"] > 0.55:
+            action = "Buy Put"
+        else:
+            action = "Avoid"
+        conf = int(max(st["up_prob"], st["down_prob"]) * 100)
+        if bias == "Bullish" and action == "Buy Call":
+            conf += 10
+        if bias == "Bearish" and action == "Buy Put":
+            conf += 10
+        recs.append(
+            {"time": slot, "action": action, "confidence": conf, "samples": st["count"]}
+        )
+    return sorted(recs, key=lambda x: x["confidence"], reverse=True)[:top_n]
+
 
 def realtime_api(request):
     """
@@ -362,6 +450,7 @@ def realtime_api(request):
     Used by all 4 trading pages polling every 2s.
     """
     import time as _time
+
     t0 = _time.perf_counter()
 
     index = request.GET.get("index", "NIFTY").upper()
@@ -369,30 +458,34 @@ def realtime_api(request):
         index = "NIFTY"
 
     from optionchain import data_cache
+
     data = data_cache.get(index)
-    age  = data_cache.get_age(index)
+    age = data_cache.get_age(index)
 
     if not data:
         # Cache not yet warm — return minimal live data
         try:
             from optionchain.services import _fetch_live_spot_and_vix
+
             spot, vix = _fetch_live_spot_and_vix(index)
         except Exception:
             spot, vix = 0, 17.0
-        return JsonResponse({
-            "status":  "warming",
-            "index":   index,
-            "spot":    spot,
-            "vix":     vix,
-            "ts":      datetime.now().strftime("%H:%M:%S"),
-            "age_s":   999,
-            "ms":      round((_time.perf_counter() - t0) * 1000, 1),
-        })
+        return JsonResponse(
+            {
+                "status": "warming",
+                "index": index,
+                "spot": spot,
+                "vix": vix,
+                "ts": datetime.now().strftime("%H:%M:%S"),
+                "age_s": 999,
+                "ms": round((_time.perf_counter() - t0) * 1000, 1),
+            }
+        )
 
     # ── Build ATM±5 chain slice for UI ────────────────────────────────────────
-    step  = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
-    atm   = data["atm"]
-    spot  = data["spot"]
+    step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
+    atm = data["atm"]
+    spot = data["spot"]
     chain = data["chain"]
 
     chain_slice = []
@@ -400,16 +493,18 @@ def realtime_api(request):
         k = atm + i * step
         row = chain.get(k)
         if row:
-            chain_slice.append({
-                "k":        k,
-                "ce":       row["ce"],
-                "pe":       row["pe"],
-                "ce_oi":    row["ce_oi"],
-                "pe_oi":    row["pe_oi"],
-                "ce_iv":    row["ce_iv"],
-                "straddle": row["straddle"],
-                "ce_delta": row["ce_delta"],
-            })
+            chain_slice.append(
+                {
+                    "k": k,
+                    "ce": row["ce"],
+                    "pe": row["pe"],
+                    "ce_oi": row["ce_oi"],
+                    "pe_oi": row["pe_oi"],
+                    "ce_iv": row["ce_iv"],
+                    "straddle": row["straddle"],
+                    "ce_delta": row["ce_delta"],
+                }
+            )
 
     # ── Ticker strip data (NIFTY + BANKNIFTY + SENSEX spots) ─────────────────
     ticker = {}
@@ -417,8 +512,8 @@ def realtime_api(request):
         d = data_cache.get(idx)
         if d:
             ticker[idx] = {
-                "spot":  d["spot"],
-                "pct":   float(d.get("change_pct") or 0),
+                "spot": d["spot"],
+                "pct": float(d.get("change_pct") or 0),
                 "change": float(d.get("change") or 0),
             }
 
@@ -432,41 +527,43 @@ def realtime_api(request):
         pass
 
     ms = round((_time.perf_counter() - t0) * 1000, 1)
-    return JsonResponse({
-        "status":        "live" if age < 10 else "stale",
-        "index":         index,
-        "ts":            data["ts"],
-        "age_s":         round(age, 1),
-        "ms":            ms,
-        # Core prices
-        "spot":          spot,
-        "change":        float(data.get("change") or 0),
-        "change_pct":    float(data.get("change_pct") or 0),
-        "prev_close":    data.get("prev_close"),
-        "atm":           atm,
-        "vix":           data["vix"],
-        "pcr":           data["pcr"],
-        "max_pain":      data["max_pain"],
-        "expiry":        data["expiry"],
-        # ATM premiums
-        "atm_ce":        data["atm_ce"],
-        "atm_pe":        data["atm_pe"],
-        "atm_iv":        data["atm_iv"],
-        "straddle":      data["straddle"],
-        # OI walls
-        "ce_wall":       data["ce_wall"],
-        "pe_wall":       data["pe_wall"],
-        # Signal
-        "signal":        data["signal"],
-        # Gift Nifty
-        "gift_nifty_pct": gift_nifty_pct,
-        # Chain slice
-        "chain":         chain_slice,
-        # Ticker strip
-        "ticker":        ticker,
-        # Source
-        "source":        data.get("source", ""),
-    })
+    return JsonResponse(
+        {
+            "status": "live" if age < 10 else "stale",
+            "index": index,
+            "ts": data["ts"],
+            "age_s": round(age, 1),
+            "ms": ms,
+            # Core prices
+            "spot": spot,
+            "change": float(data.get("change") or 0),
+            "change_pct": float(data.get("change_pct") or 0),
+            "prev_close": data.get("prev_close"),
+            "atm": atm,
+            "vix": data["vix"],
+            "pcr": data["pcr"],
+            "max_pain": data["max_pain"],
+            "expiry": data["expiry"],
+            # ATM premiums
+            "atm_ce": data["atm_ce"],
+            "atm_pe": data["atm_pe"],
+            "atm_iv": data["atm_iv"],
+            "straddle": data["straddle"],
+            # OI walls
+            "ce_wall": data["ce_wall"],
+            "pe_wall": data["pe_wall"],
+            # Signal
+            "signal": data["signal"],
+            # Gift Nifty
+            "gift_nifty_pct": gift_nifty_pct,
+            # Chain slice
+            "chain": chain_slice,
+            # Ticker strip
+            "ticker": ticker,
+            # Source
+            "source": data.get("source", ""),
+        }
+    )
 
 
 def summary_api(request):
@@ -475,16 +572,21 @@ def summary_api(request):
     if not date_str:
         return JsonResponse({"error": "Missing date"}, status=400)
 
-    record = MarketRecord.objects.filter(index=index, date=date_str, interval="1d").first()
+    record = MarketRecord.objects.filter(
+        index=index, date=date_str, interval="1d"
+    ).first()
     if not record:
-        return JsonResponse({"error": f"No record found for {index} on {date_str}"}, status=404)
+        return JsonResponse(
+            {"error": f"No record found for {index} on {date_str}"}, status=404
+        )
 
     import math as _math
+
     step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
     spot = float(record.close)
-    atm  = round(spot / step) * step
-    vix  = float(record.vix) if record.vix else None
-    pcr  = float(record.pcr) if record.pcr else 0
+    atm = round(spot / step) * step
+    vix = float(record.vix) if record.vix else None
+    pcr = float(record.pcr) if record.pcr else 0
 
     # VIX interpretation from stored value
     vix_trend, vix_state, vix_advice, vix_color = _vix_interpretation(vix, None)
@@ -496,22 +598,35 @@ def summary_api(request):
     h, lo, c = float(record.high), float(record.low), float(record.close)
     P = (h + lo + c) / 3
     pivot = {
-        "date":  str(record.date),
-        "P":  round(P, 0),  "high": round(h, 0),  "low": round(lo, 0),
-        "R1": round(2*P - lo, 0),   "R2": round(P + (h - lo), 0),  "R3": round(h + 2*(P - lo), 0),
-        "S1": round(2*P - h, 0),    "S2": round(P - (h - lo), 0),  "S3": round(lo - 2*(h - P), 0),
+        "date": str(record.date),
+        "P": round(P, 0),
+        "high": round(h, 0),
+        "low": round(lo, 0),
+        "R1": round(2 * P - lo, 0),
+        "R2": round(P + (h - lo), 0),
+        "R3": round(h + 2 * (P - lo), 0),
+        "S1": round(2 * P - h, 0),
+        "S2": round(P - (h - lo), 0),
+        "S3": round(lo - 2 * (h - P), 0),
     }
 
     # VIX-implied key levels (always available)
     vix_eff = vix or 15.0
-    daily_move  = round(spot * (vix_eff / 100) * _math.sqrt(1 / 252))
+    daily_move = round(spot * (vix_eff / 100) * _math.sqrt(1 / 252))
     weekly_move = round(spot * (vix_eff / 100) * _math.sqrt(5 / 252))
-    top_call_oi = [{"strike": atm + step*i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0} for i in range(1, 5)]
-    top_put_oi  = [{"strike": atm - step*i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0} for i in range(1, 5)]
+    top_call_oi = [
+        {"strike": atm + step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0}
+        for i in range(1, 5)
+    ]
+    top_put_oi = [
+        {"strike": atm - step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0}
+        for i in range(1, 5)
+    ]
 
     # Days to expiry from this record date (holiday-adjusted)
     # NIFTY/BANKNIFTY=Tuesday (weekday=1), SENSEX=Thursday (weekday=3)
     from optionchain.services import _prev_trading_day as _ptd
+
     rec_date = record.date
     if index == "SENSEX":
         exp_wd = 3  # Thursday
@@ -525,9 +640,15 @@ def summary_api(request):
 
     # Trade plan from computed data
     trade_plan = _generate_trade_plan(
-        index=index, spot=spot, pcr=pcr, max_pain=0,
-        top_call_oi=top_call_oi, top_put_oi=top_put_oi,
-        vix=vix, vix_trend=vix_trend, step=step,
+        index=index,
+        spot=spot,
+        pcr=pcr,
+        max_pain=0,
+        top_call_oi=top_call_oi,
+        top_put_oi=top_put_oi,
+        vix=vix,
+        vix_trend=vix_trend,
+        step=step,
     )
 
     # FII/DII from stored record
@@ -535,34 +656,58 @@ def summary_api(request):
     dii_net = float(record.dii_net)
     net_flow = fii_net + dii_net
     flow_bias = "Bullish" if net_flow > 0 else "Bearish"
-    flow_strength = "Strong" if abs(net_flow) > 2000 else "Moderate" if abs(net_flow) > 500 else "Weak"
+    flow_strength = (
+        "Strong"
+        if abs(net_flow) > 2000
+        else "Moderate" if abs(net_flow) > 500 else "Weak"
+    )
 
     # Overall bias from price action
     overall_bias = record.calculated_decision
 
-    return JsonResponse({
-        "date": str(record.date),
-        "index": index,
-        "spot": spot,
-        "atm": atm,
-        "change": float(record.points),
-        "pct_change": round(float(record.points) / (spot - float(record.points)) * 100, 2) if (spot - float(record.points)) else 0,
-        "overall_bias": overall_bias,
-        "vix": vix, "vix_trend": vix_trend, "vix_state": vix_state,
-        "vix_advice": vix_advice, "vix_color": vix_color,
-        "vix_daily_move": daily_move, "vix_weekly_move": weekly_move,
-        "vix_upper_1d": round(spot + daily_move, 0), "vix_lower_1d": round(spot - daily_move, 0),
-        "vix_upper_wk": round(spot + weekly_move, 0), "vix_lower_wk": round(spot - weekly_move, 0),
-        "pcr": pcr, "pcr_label": pcr_label, "pcr_desc": pcr_desc, "pcr_color": pcr_color,
-        "pivot": pivot,
-        "top_call_oi": top_call_oi,
-        "top_put_oi": top_put_oi,
-        "dte": dte, "expiry_date": expiry_date,
-        "fii_net": fii_net, "dii_net": dii_net,
-        "net_flow": net_flow, "flow_bias": flow_bias, "flow_strength": flow_strength,
-        "trade_plan": trade_plan,
-        "oc_note": f"Historical data — OI from VIX-implied levels. VIX={vix_eff:.1f} → daily ±{daily_move}, weekly ±{weekly_move}.",
-    })
+    return JsonResponse(
+        {
+            "date": str(record.date),
+            "index": index,
+            "spot": spot,
+            "atm": atm,
+            "change": float(record.points),
+            "pct_change": (
+                round(float(record.points) / (spot - float(record.points)) * 100, 2)
+                if (spot - float(record.points))
+                else 0
+            ),
+            "overall_bias": overall_bias,
+            "vix": vix,
+            "vix_trend": vix_trend,
+            "vix_state": vix_state,
+            "vix_advice": vix_advice,
+            "vix_color": vix_color,
+            "vix_daily_move": daily_move,
+            "vix_weekly_move": weekly_move,
+            "vix_upper_1d": round(spot + daily_move, 0),
+            "vix_lower_1d": round(spot - daily_move, 0),
+            "vix_upper_wk": round(spot + weekly_move, 0),
+            "vix_lower_wk": round(spot - weekly_move, 0),
+            "pcr": pcr,
+            "pcr_label": pcr_label,
+            "pcr_desc": pcr_desc,
+            "pcr_color": pcr_color,
+            "pivot": pivot,
+            "top_call_oi": top_call_oi,
+            "top_put_oi": top_put_oi,
+            "dte": dte,
+            "expiry_date": expiry_date,
+            "fii_net": fii_net,
+            "dii_net": dii_net,
+            "net_flow": net_flow,
+            "flow_bias": flow_bias,
+            "flow_strength": flow_strength,
+            "trade_plan": trade_plan,
+            "oc_note": f"Historical data — OI from VIX-implied levels. VIX={vix_eff:.1f} → daily ±{daily_move}, weekly ±{weekly_move}.",
+        }
+    )
+
 
 def yahoo_quote(symbol, label):
     """Fetch quote with caching to reduce API calls"""
@@ -570,29 +715,33 @@ def yahoo_quote(symbol, label):
     cached = cache.get(cache_key)
     if cached:
         return cached
-    
+
     try:
         if yf is None:
             raise RuntimeError("yfinance not installed")
         # Suppress yfinance warnings
         import warnings
-        warnings.filterwarnings('ignore')
-        
+
+        warnings.filterwarnings("ignore")
+
         ticker = yf.Ticker(symbol)
         hist = ticker.history(period="1d")
-        
+
         if hist.empty:
             result = {"value": "NA", "change": f"⚠ {label} unavailable"}
         else:
             latest = hist.iloc[-1]
             change = round(latest["Close"] - latest["Open"], 2)
             pct = round((change / latest["Open"]) * 100, 2) if latest["Open"] else 0
-            result = {"value": round(latest["Close"], 2), "change": f"{change} ({pct}%)"}
-        
+            result = {
+                "value": round(latest["Close"], 2),
+                "change": f"{change} ({pct}%)",
+            }
+
         # Cache for 30 seconds
         cache.set(cache_key, result, 30)
         return result
-        
+
     except Exception as e:
         # Silently handle errors, log at debug level only
         logger.debug(f"Yahoo quote fetch failed for {label} ({symbol}): {e}")
@@ -626,6 +775,20 @@ def live_quotes_api(request):
             "source": quote.get("source", "none"),
         }
 
+    # Attach already-fresh (15s background-refreshed) option chain data so
+    # the frontend can also update LTP/straddle without a separate poll.
+    from optionchain import data_cache as _odc
+
+    for idx in indices:
+        _d = _odc.get(idx)
+        if not _d:
+            continue
+        formatted[idx]["atm"] = _d.get("atm", 0)
+        formatted[idx]["atm_ce"] = _d.get("atm_ce", 0)
+        formatted[idx]["atm_pe"] = _d.get("atm_pe", 0)
+        formatted[idx]["straddle"] = _d.get("straddle", 0)
+        formatted[idx]["data_age_s"] = round(_odc.get_age(idx), 1)
+
     include_externals = request.GET.get("include_externals", "0") == "1"
     externals = {}
     if include_externals:
@@ -636,8 +799,11 @@ def live_quotes_api(request):
     vix_val = 0.0
     try:
         import requests as _req
+
         _nse_h = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-        _r = _req.get("https://www.nseindia.com/api/allIndices", headers=_nse_h, timeout=4)
+        _r = _req.get(
+            "https://www.nseindia.com/api/allIndices", headers=_nse_h, timeout=4
+        )
         for row in _r.json().get("data", []):
             if row.get("index") == "INDIA VIX":
                 vix_val = float(row.get("last") or 0)
@@ -657,6 +823,35 @@ def live_quotes_api(request):
         }
     )
 
+
+@require_GET
+def kpi_api(request):
+    """Lightweight KPI endpoint: nifty_spot, sensex_spot, banknifty_spot, vix."""
+    from optionchain import data_cache as _odc
+
+    result = {"nifty_spot": 0, "sensex_spot": 0, "banknifty_spot": 0, "vix": 0}
+    for idx, key in (
+        ("NIFTY", "nifty_spot"),
+        ("SENSEX", "sensex_spot"),
+        ("BANKNIFTY", "banknifty_spot"),
+    ):
+        d = _odc.get(idx)
+        if d:
+            result[key] = d.get("spot", 0)
+            if idx == "NIFTY":
+                result["vix"] = d.get("vix", 0)
+    if not result["vix"]:
+        try:
+            from marketdata.models_indicators import VIXIndicator
+
+            row = VIXIndicator.objects.order_by("-date").first()
+            if row:
+                result["vix"] = float(row.vix_value)
+        except Exception:
+            pass
+    return JsonResponse(result)
+
+
 def fetch_nifty_history(
     days=30,
     include_hourly=True,
@@ -666,7 +861,7 @@ def fetch_nifty_history(
     include_live_daily=True,  # ✅ flag for provisional daily
 ):
     """
-    Fetch NIFTY OHLCV data (daily + intraday). 
+    Fetch NIFTY OHLCV data (daily + intraday).
     Adds a provisional "today" daily candle from intraday if needed.
     """
     try:
@@ -691,26 +886,32 @@ def fetch_nifty_history(
             for ts, row in df_daily.iterrows():
                 py_dt = pd.to_datetime(ts).to_pydatetime()
                 close = float(row["Close"])
-                points = 0 if prev_daily_close is None else round(close - prev_daily_close, 2)
-                records.append({
-                    "date": py_dt.date(),
-                    "hour": None,
-                    "interval": "1d",
-                    "open": float(row["Open"]),
-                    "high": float(row["High"]),
-                    "low": float(row["Low"]),
-                    "close": close,
-                    "points": points,
-                })
+                points = (
+                    0
+                    if prev_daily_close is None
+                    else round(close - prev_daily_close, 2)
+                )
+                records.append(
+                    {
+                        "date": py_dt.date(),
+                        "hour": None,
+                        "interval": "1d",
+                        "open": float(row["Open"]),
+                        "high": float(row["High"]),
+                        "low": float(row["Low"]),
+                        "close": close,
+                        "points": points,
+                    }
+                )
                 prev_daily_close = close
 
         # --- Intraday intervals (capped at 30d) ---
         intraday_days = min(days, 30)
         intraday_config = [
-            ("1h",  max(7, intraday_days), include_hourly),
+            ("1h", max(7, intraday_days), include_hourly),
             ("30m", max(7, intraday_days), include_30m),
-            ("5m",  max(5, intraday_days), include_5m),
-            ("2m",  max(5, intraday_days), include_2m),
+            ("5m", max(5, intraday_days), include_5m),
+            ("2m", max(5, intraday_days), include_2m),
         ]
         intraday_today = []
 
@@ -754,8 +955,9 @@ def fetch_nifty_history(
                             intraday_today.append(rec)
 
             if not df.empty:
-                logger.debug("First %s ts=%s | Last ts=%s",
-                             interval, df.index[0], df.index[-1])
+                logger.debug(
+                    "First %s ts=%s | Last ts=%s", interval, df.index[0], df.index[-1]
+                )
 
         # --- Provisional daily candle ---
         if include_live_daily and intraday_today:
@@ -766,19 +968,27 @@ def fetch_nifty_history(
                 l = min(r["low"] for r in intraday_today)
                 c = intraday_today[-1]["close"]
                 points = c - prev_daily_close if prev_daily_close else 0
-                records.append({
-                    "date": today,
-                    "hour": None,
-                    "interval": "1d",
-                    "open": o,
-                    "high": h,
-                    "low": l,
-                    "close": c,
-                    "points": round(points, 2),
-                    "provisional": True,   # ✅ mark it clearly
-                })
-                logger.debug("Added provisional daily candle for %s: O=%s H=%s L=%s C=%s",
-                             today, o, h, l, c)
+                records.append(
+                    {
+                        "date": today,
+                        "hour": None,
+                        "interval": "1d",
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "points": round(points, 2),
+                        "provisional": True,  # ✅ mark it clearly
+                    }
+                )
+                logger.debug(
+                    "Added provisional daily candle for %s: O=%s H=%s L=%s C=%s",
+                    today,
+                    o,
+                    h,
+                    l,
+                    c,
+                )
 
         # --- Sort results ---
         records.sort(key=lambda r: (r["date"], r["hour"] or dt_time(0, 0)))
@@ -788,6 +998,7 @@ def fetch_nifty_history(
     except Exception as e:
         logger.exception("Error fetching nifty history: %s", e)
         return []
+
 
 def fetch_fii_dii():
     """Scrape Groww FII/DII data"""
@@ -805,19 +1016,22 @@ def fetch_fii_dii():
 
         parsed = []
         for row in fii_dii_data:
-            parsed.append({
-                "date": row["date"],
-                "fii_net": float(row["fii"]["netBuySell"]),
-                "dii_net": float(row["dii"]["netBuySell"]),
-                "fii_buy": float(row["fii"]["grossBuy"]),
-                "fii_sell": float(row["fii"]["grossSell"]),
-                "dii_buy": float(row["dii"]["grossBuy"]),
-                "dii_sell": float(row["dii"]["grossSell"]),
-            })
+            parsed.append(
+                {
+                    "date": row["date"],
+                    "fii_net": float(row["fii"]["netBuySell"]),
+                    "dii_net": float(row["dii"]["netBuySell"]),
+                    "fii_buy": float(row["fii"]["grossBuy"]),
+                    "fii_sell": float(row["fii"]["grossSell"]),
+                    "dii_buy": float(row["dii"]["grossBuy"]),
+                    "dii_sell": float(row["dii"]["grossSell"]),
+                }
+            )
         return parsed
     except Exception as e:
         logger.warning("FII/DII fetch failed: %s", e)
         return []
+
 
 def fetch_fii_dii_data():
     """Map FII/DII to {date: {fii, dii}}"""
@@ -831,6 +1045,7 @@ def fetch_fii_dii_data():
             logger.warning(f"Skipping FII/DII row {row}: {e}")
     return fii_dii_map
 
+
 def update_fii_dii_data():
     data = fetch_fii_dii()
     created, updated = 0, 0
@@ -839,13 +1054,20 @@ def update_fii_dii_data():
         obj, is_created = FiiDiiRecord.objects.update_or_create(
             date=date_val,
             defaults={
-                "fii_buy": row["fii_buy"], "fii_sell": row["fii_sell"], "fii_net": row["fii_net"],
-                "dii_buy": row["dii_buy"], "dii_sell": row["dii_sell"], "dii_net": row["dii_net"],
-            }
+                "fii_buy": row["fii_buy"],
+                "fii_sell": row["fii_sell"],
+                "fii_net": row["fii_net"],
+                "dii_buy": row["dii_buy"],
+                "dii_sell": row["dii_sell"],
+                "dii_net": row["dii_net"],
+            },
         )
-        if is_created: created += 1
-        else: updated += 1
+        if is_created:
+            created += 1
+        else:
+            updated += 1
     return {"created": created, "updated": updated}
+
 
 def fetch_pcr_data():
     try:
@@ -854,12 +1076,17 @@ def fetch_pcr_data():
         session.get("https://www.nseindia.com", headers={"User-Agent": "Mozilla/5.0"})
         res = session.get(url, headers={"User-Agent": "Mozilla/5.0"})
         data = res.json()
-        ce_oi = sum([d["CE"]["openInterest"] for d in data["records"]["data"] if "CE" in d])
-        pe_oi = sum([d["PE"]["openInterest"] for d in data["records"]["data"] if "PE" in d])
+        ce_oi = sum(
+            [d["CE"]["openInterest"] for d in data["records"]["data"] if "CE" in d]
+        )
+        pe_oi = sum(
+            [d["PE"]["openInterest"] for d in data["records"]["data"] if "PE" in d]
+        )
         return round(pe_oi / ce_oi, 2) if ce_oi > 0 else 0
     except Exception as e:
         logger.error(f"PCR fetch failed: {e}")
         return 0
+
 
 def fetch_intraday_pcr(symbol="NIFTY"):
     """Fetch current Put/Call Ratio from NSE option chain API.
@@ -867,19 +1094,26 @@ def fetch_intraday_pcr(symbol="NIFTY"):
     try:
         url = f"https://www.nseindia.com/api/option-chain-indices?symbol={symbol}"
         session = requests.Session()
-        session.get("https://www.nseindia.com/option-chain", headers=NSE_HEADERS, timeout=6)
+        session.get(
+            "https://www.nseindia.com/option-chain", headers=NSE_HEADERS, timeout=6
+        )
         res = session.get(url, headers=NSE_HEADERS, timeout=8)
         res.raise_for_status()
         data = res.json()
         if not data or "records" not in data:
             logger.debug("NSE PCR blocked (Akamai) for %s", symbol)
             return 0
-        ce_oi = sum([d["CE"]["openInterest"] for d in data["records"]["data"] if "CE" in d])
-        pe_oi = sum([d["PE"]["openInterest"] for d in data["records"]["data"] if "PE" in d])
+        ce_oi = sum(
+            [d["CE"]["openInterest"] for d in data["records"]["data"] if "CE" in d]
+        )
+        pe_oi = sum(
+            [d["PE"]["openInterest"] for d in data["records"]["data"] if "PE" in d]
+        )
         return round(pe_oi / ce_oi, 2) if ce_oi else 0
     except Exception as e:
         logger.debug("PCR fetch failed for %s: %s", symbol, e)
         return 0
+
 
 def fetch_fii_dii_map():
     lst = fetch_fii_dii()
@@ -892,6 +1126,7 @@ def fetch_fii_dii_map():
             logger.warning("Skipping invalid date in FII/DII row: %s", r)
     return out
 
+
 # === NSE Headers ===
 NSE_HEADERS = {
     "User-Agent": "Mozilla/5.0",
@@ -899,19 +1134,25 @@ NSE_HEADERS = {
     "Referer": "https://www.nseindia.com/option-chain",
 }
 
+
 # === Fetch Option Chain ===
 def fetch_nifty_option_chain():
     url = "https://www.nseindia.com/api/option-chain-indices?symbol=NIFTY"
     session = requests.Session()
-    retries = Retry(total=3, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])
+    retries = Retry(
+        total=3, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504]
+    )
     session.mount("https://", HTTPAdapter(max_retries=retries))
 
-    session.get("https://www.nseindia.com/option-chain", headers=NSE_HEADERS, timeout=10)
+    session.get(
+        "https://www.nseindia.com/option-chain", headers=NSE_HEADERS, timeout=10
+    )
     data = session.get(url, headers=NSE_HEADERS, timeout=10).json()
 
     underlying = data["records"]["underlyingValue"]
     option_data = data["records"]["data"]
     return underlying, option_data
+
 
 def get_latest_nifty_price():
     try:
@@ -919,6 +1160,7 @@ def get_latest_nifty_price():
     except Exception as e:
         logger.warning("Error fetching Nifty price: %s", e)
         return None
+
 
 def accordion_view(request, rec_id, interval):
     cache_key = f"accordion:{rec_id}:{interval}"
@@ -930,7 +1172,7 @@ def accordion_view(request, rec_id, interval):
     rec = MarketRecord.objects.get(id=rec_id)
 
     if interval == "hourly":
-        data = rec.hourly_set_calculated    
+        data = rec.hourly_set_calculated
         title = "Hourly Data"
     elif interval == "m30":
         data = rec.m30_set_calculated
@@ -948,14 +1190,15 @@ def accordion_view(request, rec_id, interval):
     for row in data:
         row.final_decision = row.calculated_decision
 
-    html = render_to_string("marketdata/accordion.html", {
-        "title": title,
-        "data": data,
-        "interval": interval
-    }, request=request)
+    html = render_to_string(
+        "marketdata/accordion.html",
+        {"title": title, "data": data, "interval": interval},
+        request=request,
+    )
 
     cache.set(cache_key, html, timeout=600)  # 10 minutes cache
     return HttpResponse(html)
+
 
 def assign_action_simple(rec, sniper, side):
     """Assigns action using bias & sniper levels"""
@@ -964,18 +1207,28 @@ def assign_action_simple(rec, sniper, side):
 
     if bias == "Bullish":
         if side == "CE":
-            return "⚡ CE Buy (Above ATM, Trend Confirmed)" if close >= sniper.atm else "✅ CE Buy (Breakout)"
+            return (
+                "⚡ CE Buy (Above ATM, Trend Confirmed)"
+                if close >= sniper.atm
+                else "✅ CE Buy (Breakout)"
+            )
         return "🚫 Avoid PE in Bullish"
 
     elif bias == "Bearish":
         if side == "PE":
-            return "⚡ PE Buy (Below ATM, Trend Confirmed)" if close <= sniper.atm else "✅ PE Buy (Breakdown)"
+            return (
+                "⚡ PE Buy (Below ATM, Trend Confirmed)"
+                if close <= sniper.atm
+                else "✅ PE Buy (Breakdown)"
+            )
         return "🚫 Avoid CE in Bearish"
 
     else:
         return "📉 Range Bound (Avoid)"
+
+
 def fetch_index_history(
-    index_symbol="^NSEI",   # ^BSESN for Sensex
+    index_symbol="^NSEI",  # ^BSESN for Sensex
     days=30,
     include_hourly=True,
     include_30m=True,
@@ -993,6 +1246,7 @@ def fetch_index_history(
 
     def safe_history(ticker, period, interval, attempts=2, pause_seconds=0.5):
         from concurrent.futures import ThreadPoolExecutor, TimeoutError as FTimeout
+
         for attempt in range(1, attempts + 1):
             try:
                 with ThreadPoolExecutor(max_workers=1) as _ex:
@@ -1001,9 +1255,22 @@ def fetch_index_history(
                 if df is not None and not df.empty:
                     return df
             except FTimeout:
-                logger.warning("yfinance timeout for %s %s %s (attempt %s)", index_symbol, period, interval, attempt)
+                logger.warning(
+                    "yfinance timeout for %s %s %s (attempt %s)",
+                    index_symbol,
+                    period,
+                    interval,
+                    attempt,
+                )
             except Exception as exc:
-                logger.warning("History fetch failed %s %s %s attempt %s: %s", index_symbol, period, interval, attempt, exc)
+                logger.warning(
+                    "History fetch failed %s %s %s attempt %s: %s",
+                    index_symbol,
+                    period,
+                    interval,
+                    attempt,
+                    exc,
+                )
             if attempt < attempts:
                 pytime.sleep(pause_seconds)
         return pd.DataFrame()
@@ -1016,10 +1283,16 @@ def fetch_index_history(
 
         # --- Daily candles (use explicit start/end so we always get exactly `days` calendar days) ---
         from datetime import date as _d, timedelta as _td
-        _end_dt   = _d.today()
-        _start_dt = _end_dt - _td(days=days + 10)   # +10 buffer for weekends/holidays
+
+        _end_dt = _d.today()
+        _start_dt = _end_dt - _td(days=days + 10)  # +10 buffer for weekends/holidays
         try:
-            df_daily = ticker.history(start=str(_start_dt), end=str(_end_dt + _td(days=1)), interval="1d", auto_adjust=True)
+            df_daily = ticker.history(
+                start=str(_start_dt),
+                end=str(_end_dt + _td(days=1)),
+                interval="1d",
+                auto_adjust=True,
+            )
         except Exception:
             df_daily = safe_history(ticker, period=f"{days}d", interval="1d")
         if df_daily is None or df_daily.empty:
@@ -1028,41 +1301,55 @@ def fetch_index_history(
         for ts, row in df_daily.iterrows():
             py_dt = pd.to_datetime(ts).to_pydatetime()
             close = float(row["Close"])
-            points = 0 if prev_daily_close is None else round(close - prev_daily_close, 2)
-            records.append({
-                "date": py_dt.date(),
-                "hour": None,
-                "interval": "1d",
-                "open": float(row["Open"]),
-                "high": float(row["High"]),
-                "low": float(row["Low"]),
-                "close": close,
-                "points": points,
-                "volume": int(row.get("Volume", 0) or 0),
-            })
+            points = (
+                0 if prev_daily_close is None else round(close - prev_daily_close, 2)
+            )
+            records.append(
+                {
+                    "date": py_dt.date(),
+                    "hour": None,
+                    "interval": "1d",
+                    "open": float(row["Open"]),
+                    "high": float(row["High"]),
+                    "low": float(row["Low"]),
+                    "close": close,
+                    "points": points,
+                    "volume": int(row.get("Volume", 0) or 0),
+                }
+            )
             prev_daily_close = close
 
         # --- Intraday intervals ---
         # yfinance limits: 1h → up to 730d, 30m/5m/2m → up to 60d
-        _hourly_days    = min(days, 728)        # 1h goes as far back as requested (up to 2yr)
-        _short_days     = min(days, 58)         # 30m/5m/2m hard-capped at 60d by yfinance
+        _hourly_days = min(days, 728)  # 1h goes as far back as requested (up to 2yr)
+        _short_days = min(days, 58)  # 30m/5m/2m hard-capped at 60d by yfinance
         intraday_config = [
-            ("1h",  max(7, _hourly_days),  include_hourly),
-            ("30m", max(7, _short_days),   include_30m),
-            ("5m",  max(5, _short_days),   include_5m),
-            ("2m",  max(5, _short_days),   include_2m),
+            ("1h", max(7, _hourly_days), include_hourly),
+            ("30m", max(7, _short_days), include_30m),
+            ("5m", max(5, _short_days), include_5m),
+            ("2m", max(5, _short_days), include_2m),
         ]
         intraday_today = []
 
         for interval, period, enabled in intraday_config:
             if not enabled:
                 continue
-            df = safe_history(ticker, period=f"{period}d", interval=interval, attempts=2, pause_seconds=0.5)
+            df = safe_history(
+                ticker,
+                period=f"{period}d",
+                interval=interval,
+                attempts=2,
+                pause_seconds=0.5,
+            )
             if df.empty:
                 continue
             for ts, row in df.iterrows():
                 ts = pd.to_datetime(ts)
-                py_dt = ts.tz_localize("UTC").astimezone(ist) if ts.tzinfo is None else ts.tz_convert(ist)
+                py_dt = (
+                    ts.tz_localize("UTC").astimezone(ist)
+                    if ts.tzinfo is None
+                    else ts.tz_convert(ist)
+                )
                 t = py_dt.time().replace(second=0, microsecond=0)
                 if dt_time(9, 15) <= t <= dt_time(15, 30):
                     rec = {
@@ -1089,22 +1376,25 @@ def fetch_index_history(
                 l = min(r["low"] for r in intraday_today)
                 c = intraday_today[-1]["close"]
                 points = c - prev_daily_close if prev_daily_close else 0
-                records.append({
-                    "date": today,
-                    "hour": None,
-                    "interval": "1d",
-                    "open": o,
-                    "high": h,
-                    "low": l,
-                    "close": c,
-                    "points": round(points, 2),
-                })
+                records.append(
+                    {
+                        "date": today,
+                        "hour": None,
+                        "interval": "1d",
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "points": round(points, 2),
+                    }
+                )
 
         records.sort(key=lambda r: (r["date"], r["hour"] or dt_time(0, 0)))
         return records
     except Exception as e:
         logger.exception("Error fetching history: %s", e)
         return []
+
 
 def build_live_daily_snapshot(index, previous_close=None):
     """Build a provisional 1d candle from today's live OHLC."""
@@ -1118,13 +1408,28 @@ def build_live_daily_snapshot(index, previous_close=None):
     if yf is not None:
         try:
             import warnings
+
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 fi = yf.Ticker(y_symbol).fast_info
-                real_open  = round(float(fi.open), 2)      if getattr(fi, "open", None)      else None
-                real_high  = round(float(fi.day_high), 2)  if getattr(fi, "day_high", None)  else None
-                real_low   = round(float(fi.day_low), 2)   if getattr(fi, "day_low", None)   else None
-                real_price = round(float(fi.last_price), 2) if getattr(fi, "last_price", None) else None
+                real_open = (
+                    round(float(fi.open), 2) if getattr(fi, "open", None) else None
+                )
+                real_high = (
+                    round(float(fi.day_high), 2)
+                    if getattr(fi, "day_high", None)
+                    else None
+                )
+                real_low = (
+                    round(float(fi.day_low), 2)
+                    if getattr(fi, "day_low", None)
+                    else None
+                )
+                real_price = (
+                    round(float(fi.last_price), 2)
+                    if getattr(fi, "last_price", None)
+                    else None
+                )
         except Exception as exc:
             logger.debug("fast_info unavailable for %s: %s", index, exc)
 
@@ -1154,13 +1459,14 @@ def build_live_daily_snapshot(index, previous_close=None):
         "date": today,
         "hour": None,
         "interval": "1d",
-        "open":  real_open  or round(float(previous_close), 2),
-        "high":  real_high  or round(real_price, 2),
-        "low":   real_low   or round(real_price, 2),
+        "open": real_open or round(float(previous_close), 2),
+        "high": real_high or round(real_price, 2),
+        "low": real_low or round(real_price, 2),
         "close": round(real_price, 2),
         "points": points,
     }
-    
+
+
 from concurrent.futures import ThreadPoolExecutor  # for parallel speed-up
 from datetime import datetime, date, time as dt_time2
 import pytz
@@ -1180,15 +1486,14 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
     if _days_override is not None:
         days = _days_override
     else:
-        days = 1 if auto else 730   # 2 years on manual sync
-    symbol = {
-        "NIFTY": "^NSEI",
-        "BANKNIFTY": "^NSEBANK",
-        "SENSEX": "^BSESN"
-    }.get(index, "^NSEI")
+        days = 1 if auto else 730  # 2 years on manual sync
+    symbol = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}.get(
+        index, "^NSEI"
+    )
 
     # Fetch PCR once — NSE only publishes it for NIFTY and BANKNIFTY
     from datetime import date as _date
+
     _today = _date.today()
     today_pcr = 0
     if index in ("NIFTY", "BANKNIFTY"):
@@ -1199,7 +1504,9 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
             logger.warning("PCR fetch skipped for %s: %s", index, _e)
 
     logger.info("Fetching %d days data for %s", days, index)
-    records = fetch_index_history(symbol, days=days, include_hourly=True, include_30m=True)
+    records = fetch_index_history(
+        symbol, days=days, include_hourly=True, include_30m=True
+    )
     daily_records = [r for r in records if r["interval"] == "1d"]
     if not daily_records:
         fallback_row = build_live_daily_snapshot(index)
@@ -1209,7 +1516,9 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
             return msg
 
         fii_dii_list = fetch_fii_dii()
-        fii_dii_map = {datetime.strptime(r["date"], "%Y-%m-%d").date(): r for r in fii_dii_list}
+        fii_dii_map = {
+            datetime.strptime(r["date"], "%Y-%m-%d").date(): r for r in fii_dii_list
+        }
         fii_info = fii_dii_map.get(fallback_row["date"], {})
 
         # Fetch today's VIX for fallback path
@@ -1217,6 +1526,7 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
         try:
             if yf is not None:
                 import warnings
+
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
                     _vdf = yf.Ticker("^INDIAVIX").history(period="2d", interval="1d")
@@ -1244,7 +1554,7 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
                 "dii_net": fii_info.get("dii_net", 0),
                 "pcr": today_pcr,
                 "vix": fallback_vix,
-            }
+            },
         )
         msg = (
             f"⚠ {index}: Live quote fallback updated {record.date} "
@@ -1254,7 +1564,9 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
         return msg
 
     fii_dii_list = fetch_fii_dii()
-    fii_dii_map = {datetime.strptime(r["date"], "%Y-%m-%d").date(): r for r in fii_dii_list}
+    fii_dii_map = {
+        datetime.strptime(r["date"], "%Y-%m-%d").date(): r for r in fii_dii_list
+    }
 
     # Fetch India VIX history (hard 15s timeout)
     vix_map = {}
@@ -1262,10 +1574,14 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
         if yf is not None:
             from concurrent.futures import ThreadPoolExecutor, TimeoutError as FTimeout
             import warnings
+
             def _fetch_vix():
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
-                    return yf.Ticker("^INDIAVIX").history(period=f"{days}d", interval="1d")
+                    return yf.Ticker("^INDIAVIX").history(
+                        period=f"{days}d", interval="1d"
+                    )
+
             with ThreadPoolExecutor(max_workers=1) as _ex:
                 vix_df = _ex.submit(_fetch_vix).result(timeout=15)
             if not vix_df.empty:
@@ -1277,7 +1593,9 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
         logger.warning("India VIX fetch failed (skipping): %s", e)
 
     fetched_dates = sorted({r["date"] for r in records})
-    existing_rows_for_dates = MarketRecord.objects.filter(index=index, date__in=fetched_dates).count()
+    existing_rows_for_dates = MarketRecord.objects.filter(
+        index=index, date__in=fetched_dates
+    ).count()
     replacement_rows = []
 
     for r in records:
@@ -1312,8 +1630,12 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
         MarketRecord.objects.bulk_create(replacement_rows, ignore_conflicts=True)
 
     daily_count = sum(1 for r in replacement_rows if r.interval == "1d")
-    vix_count = sum(1 for r in replacement_rows if r.interval == "1d" and r.vix is not None)
-    fii_count = sum(1 for r in replacement_rows if r.interval == "1d" and r.fii_net != 0)
+    vix_count = sum(
+        1 for r in replacement_rows if r.interval == "1d" and r.vix is not None
+    )
+    fii_count = sum(
+        1 for r in replacement_rows if r.interval == "1d" and r.fii_net != 0
+    )
     parts = [
         f"OHLC {daily_count}d",
         f"VIX {vix_count}d" if vix_count else "VIX —",
@@ -1340,6 +1662,7 @@ def run_all_updates(auto=False):
     logger.info("run_all_updates:\n%s", combined)
     return combined
 
+
 @require_GET
 def sync_status_view(request):
     job_id = request.GET.get("job_id", "") or request.GET.get("job", "")
@@ -1351,6 +1674,7 @@ def _is_market_open_ist():
     """Return True if current IST time is within NSE market hours (Mon-Fri 9:00–15:35)."""
     import pytz
     from datetime import datetime, time as _t
+
     ist = pytz.timezone("Asia/Kolkata")
     now = datetime.now(ist)
     if now.weekday() >= 5:
@@ -1366,27 +1690,54 @@ def sync_all_view(request):
     Outside market hours: fetch 730 days (full historical refresh).
     """
     import uuid, threading
+
     job_id = uuid.uuid4().hex
     market_open = _is_market_open_ist()
     days = 5 if market_open else 730
-    cache.set(f"sync_status_{job_id}", {"state": "running", "index": "ALL", "mode": "live" if market_open else "full"}, 600)
+    cache.set(
+        f"sync_status_{job_id}",
+        {"state": "running", "index": "ALL", "mode": "live" if market_open else "full"},
+        600,
+    )
 
     def _bg():
         from django.db import close_old_connections
+
         close_old_connections()
         try:
-            results = [run_update(auto=False, index=idx, _days_override=days) for idx in ["NIFTY", "BANKNIFTY", "SENSEX"]]
+            results = [
+                run_update(auto=False, index=idx, _days_override=days)
+                for idx in ["NIFTY", "BANKNIFTY", "SENSEX"]
+            ]
             cache.clear()
-            cache.set(f"sync_status_{job_id}", {"state": "done", "result": " | ".join(str(r) for r in results), "mode": "live" if market_open else "full"}, 300)
+            cache.set(
+                f"sync_status_{job_id}",
+                {
+                    "state": "done",
+                    "result": " | ".join(str(r) for r in results),
+                    "mode": "live" if market_open else "full",
+                },
+                300,
+            )
         except Exception as exc:
-            cache.set(f"sync_status_{job_id}", {"state": "error", "result": str(exc)}, 300)
+            cache.set(
+                f"sync_status_{job_id}", {"state": "error", "result": str(exc)}, 300
+            )
 
     threading.Thread(target=_bg, daemon=True).start()
-    return JsonResponse({"job_id": job_id, "index": "ALL", "mode": "live" if market_open else "full", "days": days})
+    return JsonResponse(
+        {
+            "job_id": job_id,
+            "index": "ALL",
+            "mode": "live" if market_open else "full",
+            "days": days,
+        }
+    )
 
 
 def compute_and_store_sniper(record_date=None):
     from datetime import date
+
     today = record_date or date.today()
 
     rec = MarketRecord.objects.filter(date=today, interval="1d").first()
@@ -1406,8 +1757,22 @@ def compute_and_store_sniper(record_date=None):
 
     strikes = [atm, atm + 100, atm - 100]
 
-    ce100 = next((float(r.get("CE", {}).get("lastPrice", 0)) for r in option_data if r.get("strikePrice") == atm + 100), 0)
-    pe100 = next((float(r.get("PE", {}).get("lastPrice", 0)) for r in option_data if r.get("strikePrice") == atm - 100), 0)
+    ce100 = next(
+        (
+            float(r.get("CE", {}).get("lastPrice", 0))
+            for r in option_data
+            if r.get("strikePrice") == atm + 100
+        ),
+        0,
+    )
+    pe100 = next(
+        (
+            float(r.get("PE", {}).get("lastPrice", 0))
+            for r in option_data
+            if r.get("strikePrice") == atm - 100
+        ),
+        0,
+    )
     sniper_val = (ce100 + pe100) / 2 if ce100 and pe100 else 50
 
     # ✅ Compute bias
@@ -1426,7 +1791,7 @@ def compute_and_store_sniper(record_date=None):
             "upper_double": atm + sniper_val,
             "lower_double": atm - sniper_val,
             "bias": bias,
-        }
+        },
     )
 
     # === Delete old trades ===
@@ -1454,10 +1819,16 @@ def compute_and_store_sniper(record_date=None):
             stoploss = round(entry * 0.7, 2)
             target1 = round(entry * 1.5, 2)
             target2 = round(entry * 2.0, 2)
-            rr_ratio = round((target1 - entry) / (entry - stoploss), 2) if (entry - stoploss) > 0 else 1
+            rr_ratio = (
+                round((target1 - entry) / (entry - stoploss), 2)
+                if (entry - stoploss) > 0
+                else 1
+            )
 
             # Confidence & note
-            if (bias == "Bullish" and side == "CE") or (bias == "Bearish" and side == "PE"):
+            if (bias == "Bullish" and side == "CE") or (
+                bias == "Bearish" and side == "PE"
+            ):
                 confidence = base_conf + 15
                 note = f"✅ Favoured {side}@{strike} | Bias={bias}"
             elif bias == "Neutral":
@@ -1468,7 +1839,9 @@ def compute_and_store_sniper(record_date=None):
                 note = f"⚠ Risky {side}@{strike} | Bias={bias}"
 
             # Action (using bias + breakout)
-            action = assign_action(trade_side=side, sniper=sniper_level, rec=rec, bias=bias)
+            action = assign_action(
+                trade_side=side, sniper=sniper_level, rec=rec, bias=bias
+            )
 
             trade = SniperTrade.objects.create(
                 sniper=sniper_level,
@@ -1527,22 +1900,25 @@ def assign_action(trade_side, sniper, rec, bias):
 
     return action
 
+
 def update_sniper_last_30days():
     """Compute Sniper Levels for last 30 calendar days but update only trading days (skip weekends/holidays)."""
     today = date.today()
     updated = []
     for i in range(30):
         d = today - timedelta(days=i)
-        if d.weekday() >= 5:   # skip Sat/Sun
+        if d.weekday() >= 5:  # skip Sat/Sun
             continue
         res = compute_and_store_sniper(record_date=d)
         if res:
             updated.append(str(d))
     return {"updated_days": updated, "count": len(updated)}
 
+
 # marketdata/utils.py
 from datetime import datetime, timezone
 import math
+
 
 def estimate_profit_for_option(entry_price, current_price, position="long", qty=1):
     """
@@ -1555,6 +1931,7 @@ def estimate_profit_for_option(entry_price, current_price, position="long", qty=
     if position == "short":
         diff = -diff
     return round(diff * qty, 2)
+
 
 def summarize_chain(option_data, atm):
     """
@@ -1590,18 +1967,24 @@ def summarize_chain(option_data, atm):
         call_oi += ce_oi
         put_oi += pe_oi
 
-        rows.append({
-            "strike": strike,
-            "CE": {"ltp": ce_ltp, "vol": ce_vol, "oi": ce_oi},
-            "PE": {"ltp": pe_ltp, "vol": pe_vol, "oi": pe_oi},
-        })
+        rows.append(
+            {
+                "strike": strike,
+                "CE": {"ltp": ce_ltp, "vol": ce_vol, "oi": ce_oi},
+                "PE": {"ltp": pe_ltp, "vol": pe_vol, "oi": pe_oi},
+            }
+        )
 
     return {
-        "call_sum": call_sum, "put_sum": put_sum,
-        "call_vol": call_vol, "put_vol": put_vol,
-        "call_oi": call_oi, "put_oi": put_oi,
-        "rows": rows
+        "call_sum": call_sum,
+        "put_sum": put_sum,
+        "call_vol": call_vol,
+        "put_vol": put_vol,
+        "call_oi": call_oi,
+        "put_oi": put_oi,
+        "rows": rows,
     }
+
 
 def detect_trap(snapshot_summary, previous_summary=None):
     """
@@ -1616,27 +1999,45 @@ def detect_trap(snapshot_summary, previous_summary=None):
 
     # volume spikes
     if previous_summary:
+
         def pct_diff(a, b):
-            if b == 0: return 0
+            if b == 0:
+                return 0
             return (a - b) / b * 100
 
-        vol_spike_calls = pct_diff(snapshot_summary["call_vol"], previous_summary["call_vol"])
-        vol_spike_puts = pct_diff(snapshot_summary["put_vol"], previous_summary["put_vol"])
+        vol_spike_calls = pct_diff(
+            snapshot_summary["call_vol"], previous_summary["call_vol"]
+        )
+        vol_spike_puts = pct_diff(
+            snapshot_summary["put_vol"], previous_summary["put_vol"]
+        )
 
-        if vol_spike_calls > 50 and snapshot_summary["call_vol"] > snapshot_summary["put_vol"]:
+        if (
+            vol_spike_calls > 50
+            and snapshot_summary["call_vol"] > snapshot_summary["put_vol"]
+        ):
             flag = True
             notes.append(f"Call volume spike {vol_spike_calls:.0f}%")
 
-        if vol_spike_puts > 50 and snapshot_summary["put_vol"] > snapshot_summary["call_vol"]:
+        if (
+            vol_spike_puts > 50
+            and snapshot_summary["put_vol"] > snapshot_summary["call_vol"]
+        ):
             flag = True
             notes.append(f"Put volume spike {vol_spike_puts:.0f}%")
 
         # OI drop while price moved up -> possible short squeeze / trap
-        if pct_diff(snapshot_summary["call_oi"], previous_summary["call_oi"]) < -10 and snapshot_summary["call_vol"] > previous_summary["call_vol"]:
+        if (
+            pct_diff(snapshot_summary["call_oi"], previous_summary["call_oi"]) < -10
+            and snapshot_summary["call_vol"] > previous_summary["call_vol"]
+        ):
             flag = True
             notes.append("Call OI fell while call volume rose (possible covering)")
 
-        if pct_diff(snapshot_summary["put_oi"], previous_summary["put_oi"]) < -10 and snapshot_summary["put_vol"] > previous_summary["put_vol"]:
+        if (
+            pct_diff(snapshot_summary["put_oi"], previous_summary["put_oi"]) < -10
+            and snapshot_summary["put_vol"] > previous_summary["put_vol"]
+        ):
             flag = True
             notes.append("Put OI fell while put volume rose (possible covering)")
     else:
@@ -1656,8 +2057,11 @@ def detect_trap(snapshot_summary, previous_summary=None):
 
     return flag, "; ".join(notes)
 
+
+@preview_for_non_pro
 def sniper_dashboard(request):
     from datetime import date, timedelta
+
     # MarketSnapshot.objects.all().delete()
     snapshots = MarketSnapshot.objects.order_by("-timestamp")[:10]
     if "update_sniper" in request.POST:
@@ -1692,19 +2096,24 @@ def sniper_dashboard(request):
             except:
                 pass
         if search:
-            trades = trades.filter(Q(note__icontains=search) | Q(strike__icontains=search))
+            trades = trades.filter(
+                Q(note__icontains=search) | Q(strike__icontains=search)
+            )
 
         # ✅ Add action field for each trade
         trades_with_actions = []
         for t in trades:
-            t.action = assign_action(
-                trade_side=t.side, 
-                sniper=s, 
-                rec=rec, 
-                bias=s.bias if hasattr(s, "bias") else get_decision(rec)
-            ) if rec else "⚠ No Market Record"
+            t.action = (
+                assign_action(
+                    trade_side=t.side,
+                    sniper=s,
+                    rec=rec,
+                    bias=s.bias if hasattr(s, "bias") else get_decision(rec),
+                )
+                if rec
+                else "⚠ No Market Record"
+            )
             trades_with_actions.append(t)
-
 
         sniper_list.append({"sniper": s, "trades": trades_with_actions})
 
@@ -1712,20 +2121,26 @@ def sniper_dashboard(request):
     page_number = request.GET.get("page")
     page_obj = paginator.get_page(page_number)
 
-    return render(request, "marketdata/sniper_dashboard.html", {
-        "page_obj": page_obj,
-        "days": days,
-        "search": search,
-        "side_filter": side_filter,
-        "min_conf": min_conf,
-         "snapshots": snapshots, 
-    })
+    return render(
+        request,
+        "marketdata/sniper_dashboard.html",
+        {
+            "page_obj": page_obj,
+            "days": days,
+            "search": search,
+            "side_filter": side_filter,
+            "min_conf": min_conf,
+            "snapshots": snapshots,
+        },
+    )
+
 
 from datetime import date
-from .models import  SniperLevel
+from .models import SniperLevel
 
 from datetime import date
 from django.http import JsonResponse
+
 
 def sniper_api(request):
     date_str = request.GET.get("date")
@@ -1772,6 +2187,7 @@ def sniper_api(request):
     }
     return JsonResponse(payload)
 
+
 from django.shortcuts import render
 from django.core.paginator import Paginator
 from django.http import JsonResponse
@@ -1779,7 +2195,8 @@ from .models import MarketSnapshot, MarketSignal
 from django.db.models import Q
 from datetime import datetime, date
 
-@login_required
+
+@preview_for_non_pro
 def market_monitor(request):
     """
     Live market monitor — reads from option chain cache + safety/VIX DB.
@@ -1802,14 +2219,16 @@ def market_monitor(request):
             for row in near:
                 ce = row.get("CE") or {}
                 pe = row.get("PE") or {}
-                top_strikes.append({
-                    "strike": row.get("strikePrice"),
-                    "ce_ltp": ce.get("lastPrice") or 0,
-                    "pe_ltp": pe.get("lastPrice") or 0,
-                    "ce_oi": ce.get("openInterest") or 0,
-                    "pe_oi": pe.get("openInterest") or 0,
-                    "is_atm": row.get("strikePrice") == atm,
-                })
+                top_strikes.append(
+                    {
+                        "strike": row.get("strikePrice"),
+                        "ce_ltp": ce.get("lastPrice") or 0,
+                        "pe_ltp": pe.get("lastPrice") or 0,
+                        "ce_oi": ce.get("openInterest") or 0,
+                        "pe_oi": pe.get("openInterest") or 0,
+                        "is_atm": row.get("strikePrice") == atm,
+                    }
+                )
         live_data[idx] = {
             "spot": cached.get("spot"),
             "atm": atm,
@@ -1824,8 +2243,13 @@ def market_monitor(request):
     safety = {}
     try:
         from marketdata.models_indicators import OptionBuyerSafetyScore
+
         for idx in indices:
-            sc = OptionBuyerSafetyScore.objects.filter(index=idx).order_by("-timestamp").first()
+            sc = (
+                OptionBuyerSafetyScore.objects.filter(index=idx)
+                .order_by("-timestamp")
+                .first()
+            )
             if sc:
                 safety[idx] = {"score": sc.overall_score, "verdict": sc.verdict}
     except Exception:
@@ -1835,6 +2259,7 @@ def market_monitor(request):
     vix_val = None
     try:
         from marketdata.models_indicators import VIXIndicator
+
         vix_row = VIXIndicator.objects.order_by("-date").first()
         if vix_row:
             vix_val = float(vix_row.vix_value)
@@ -1842,7 +2267,11 @@ def market_monitor(request):
         pass
 
     now_ist = _dt.datetime.utcnow() + _dt.timedelta(hours=5, minutes=30)
-    market_open = now_ist.weekday() < 5 and 9 <= now_ist.hour < 15 or (now_ist.hour == 15 and now_ist.minute <= 30)
+    market_open = (
+        now_ist.weekday() < 5
+        and 9 <= now_ist.hour < 15
+        or (now_ist.hour == 15 and now_ist.minute <= 30)
+    )
 
     # Build a list-of-dicts so templates can iterate without dict-key gymnastics
     indices_data = []
@@ -1851,25 +2280,32 @@ def market_monitor(request):
         sc = safety.get(idx, {})
         direction = (d.get("sig") or {}).get("direction", "WAIT")
         premium = (d.get("sig") or {}).get("premium")
-        indices_data.append({
-            "name": idx,
-            "spot": d.get("spot"),
-            "atm": d.get("atm"),
-            "direction": direction,
-            "premium": premium,
-            "pcr": d.get("pcr"),
-            "top_strikes": d.get("top_strikes", []),
-            "ts": d.get("ts"),
-            "safety_score": sc.get("score"),
-            "safety_verdict": sc.get("verdict", ""),
-        })
+        indices_data.append(
+            {
+                "name": idx,
+                "spot": d.get("spot"),
+                "atm": d.get("atm"),
+                "direction": direction,
+                "premium": premium,
+                "pcr": d.get("pcr"),
+                "top_strikes": d.get("top_strikes", []),
+                "ts": d.get("ts"),
+                "safety_score": sc.get("score"),
+                "safety_verdict": sc.get("verdict", ""),
+            }
+        )
 
-    return render(request, "marketdata/market_monitor.html", {
-        "indices_data": indices_data,
-        "vix_val": vix_val,
-        "market_open": market_open,
-        "active_nav": "monitor",
-    })
+    return render(
+        request,
+        "marketdata/market_monitor.html",
+        {
+            "indices_data": indices_data,
+            "vix_val": vix_val,
+            "market_open": market_open,
+            "active_nav": "monitor",
+        },
+    )
+
 
 def market_monitor_api(request):
     """
@@ -1887,19 +2323,31 @@ def market_monitor_api(request):
     if not snap:
         return JsonResponse({"error": "no snapshot"}, status=404)
 
-    signals = list(snap.signals.all().values("side", "strike", "ltp", "oi", "volume", "est_profit", "trap", "note"))
+    signals = list(
+        snap.signals.all().values(
+            "side", "strike", "ltp", "oi", "volume", "est_profit", "trap", "note"
+        )
+    )
     payload = {
         "timestamp": snap.timestamp.isoformat(),
         "date": str(snap.date),
         "close": snap.close,
         "atm": snap.atm,
         "sniper": snap.sniper,
-        "totals": {"call_sum": snap.total_call_profit, "put_sum": snap.total_put_profit},
-        "vol_oi": {"call_vol": snap.call_volume, "put_vol": snap.put_volume, "call_oi": snap.call_oi, "put_oi": snap.put_oi},
+        "totals": {
+            "call_sum": snap.total_call_profit,
+            "put_sum": snap.total_put_profit,
+        },
+        "vol_oi": {
+            "call_vol": snap.call_volume,
+            "put_vol": snap.put_volume,
+            "call_oi": snap.call_oi,
+            "put_oi": snap.put_oi,
+        },
         "trap_flag": snap.trap_flag,
         "trap_note": snap.trap_note,
         "recommendation": snap.recommendation,
-        "signals": signals
+        "signals": signals,
     }
     return JsonResponse(payload)
 
@@ -1910,6 +2358,7 @@ def latest_snapshot_time(request):
     if snap:
         return JsonResponse({"last_timestamp": int(snap.timestamp.timestamp())})
     return JsonResponse({"last_timestamp": 0})
+
 
 # marketdata/views.py
 from django.shortcuts import render, redirect
@@ -1925,6 +2374,7 @@ from django.core.cache import cache
 from datetime import date, timedelta
 from django.core.paginator import Paginator
 
+
 def record_list(request, index, template="marketdata/record_list.html"):
     filter_option = request.GET.get("filter", "all")
     # Support separate `sentiment` param so date+sentiment filters can combine
@@ -1934,14 +2384,18 @@ def record_list(request, index, template="marketdata/record_list.html"):
         trend_filter = filter_option
         filter_option = "all"
     else:
-        trend_filter = sentiment_param if sentiment_param in ["bullish", "bearish", "neutral"] else "all"
+        trend_filter = (
+            sentiment_param
+            if sentiment_param in ["bullish", "bearish", "neutral"]
+            else "all"
+        )
     page_number = request.GET.get("page", 1)
 
     # Date range filter (from / to)
     date_from_raw = request.GET.get("date_from", "").strip()
-    date_to_raw   = request.GET.get("date_to",   "").strip()
+    date_to_raw = request.GET.get("date_to", "").strip()
     date_from_obj = None
-    date_to_obj   = None
+    date_to_obj = None
     try:
         if date_from_raw:
             date_from_obj = date.fromisoformat(date_from_raw)
@@ -1954,12 +2408,13 @@ def record_list(request, index, template="marketdata/record_list.html"):
         date_to_raw = ""
 
     # NEW: Pattern filters
-    pattern_filter = request.GET.get('pattern', '')
-    scan_patterns = request.GET.get('scan_patterns', '')
+    pattern_filter = request.GET.get("pattern", "")
+    scan_patterns = request.GET.get("scan_patterns", "")
 
     # ✅ Manual update — triggers ALL indices
     if request.method == "POST" and "update_data" in request.POST:
         import uuid, threading
+
         job_id = uuid.uuid4().hex
         cache.set(f"sync_status_{job_id}", {"state": "running", "index": index}, 300)
 
@@ -1967,9 +2422,13 @@ def record_list(request, index, template="marketdata/record_list.html"):
             try:
                 result = run_update(auto=False, index=index)
                 cache.clear()
-                cache.set(f"sync_status_{job_id}", {"state": "done", "result": result}, 300)
+                cache.set(
+                    f"sync_status_{job_id}", {"state": "done", "result": result}, 300
+                )
             except Exception as exc:
-                cache.set(f"sync_status_{job_id}", {"state": "error", "result": str(exc)}, 300)
+                cache.set(
+                    f"sync_status_{job_id}", {"state": "error", "result": str(exc)}, 300
+                )
 
         threading.Thread(target=_bg, daemon=True).start()
         return JsonResponse({"job_id": job_id, "index": index})
@@ -1979,7 +2438,11 @@ def record_list(request, index, template="marketdata/record_list.html"):
         run_update(auto=True, index=index)
 
     # === Base queryset ===
-    qs = MarketRecord.objects.filter(interval="1d", index=index).order_by("-date").prefetch_related('patterns')
+    qs = (
+        MarketRecord.objects.filter(interval="1d", index=index)
+        .order_by("-date")
+        .prefetch_related("patterns")
+    )
     today = date.today()
 
     # === Date filters ===
@@ -1999,7 +2462,13 @@ def record_list(request, index, template="marketdata/record_list.html"):
     elif filter_option == "1year":
         qs = qs.filter(date__gte=today - timedelta(days=365), date__lte=today)
     elif filter_option in ["monday", "tuesday", "wednesday", "thursday", "friday"]:
-        weekday_map = {"monday": 2, "tuesday": 3, "wednesday": 4, "thursday": 5, "friday": 6}
+        weekday_map = {
+            "monday": 2,
+            "tuesday": 3,
+            "wednesday": 4,
+            "thursday": 5,
+            "friday": 6,
+        }
         qs = qs.filter(date__week_day=weekday_map[filter_option])
 
     # Date range override (takes priority over period chip when set)
@@ -2015,7 +2484,8 @@ def record_list(request, index, template="marketdata/record_list.html"):
     _snip_bull, _snip_bear = [], []
     _streak_count, _streak_type = 0, None
     for _r in all_records:
-        _c = float(_r.close); _pts = float(_r.points or 0)
+        _c = float(_r.close)
+        _pts = float(_r.points or 0)
         _prev = _c - _pts
         _pc = round(_pts / _prev * 100, 2) if _prev else 0
         _r.snip_pc = _pc  # no leading underscore for Django template access
@@ -2034,18 +2504,19 @@ def record_list(request, index, template="marketdata/record_list.html"):
         _r.snip_bar = min(100, round(abs(_r.snip_pc) / 5 * 100))
     # Current streak from most recent records
     for _r in all_records:
-        _pc = getattr(_r, 'snip_pc', 0)
-        _st = 'bull' if _pc > 0.3 else ('bear' if _pc < -0.3 else 'neut')
+        _pc = getattr(_r, "snip_pc", 0)
+        _st = "bull" if _pc > 0.3 else ("bear" if _pc < -0.3 else "neut")
         if _streak_type is None:
-            _streak_type = _st; _streak_count = 1
+            _streak_type = _st
+            _streak_count = 1
         elif _st == _streak_type:
             _streak_count += 1
         else:
             break
-    current_streak = {'count': _streak_count, 'type': _streak_type or 'neut'}
+    current_streak = {"count": _streak_count, "type": _streak_type or "neut"}
 
     # NEW: Pattern Detection (if requested)
-    if scan_patterns == '1':
+    if scan_patterns == "1":
         from .pattern_detector import PatternDetector
         from .models import CandlestickPattern
 
@@ -2058,18 +2529,19 @@ def record_list(request, index, template="marketdata/record_list.html"):
             # Store detected patterns
             for p in patterns:
                 CandlestickPattern.objects.get_or_create(
-                    record=p['record'],
-                    pattern_type=p['type'],
-                    timeframe=p['timeframe'],
-                    defaults={'confidence': p['confidence']}
+                    record=p["record"],
+                    pattern_type=p["type"],
+                    timeframe=p["timeframe"],
+                    defaults={"confidence": p["confidence"]},
                 )
 
     # NEW: Pattern filtering
     if pattern_filter:
         from .models import CandlestickPattern
+
         pattern_record_ids = CandlestickPattern.objects.filter(
             pattern_type=pattern_filter
-        ).values_list('record_id', flat=True)
+        ).values_list("record_id", flat=True)
         all_records = [r for r in all_records if r.id in pattern_record_ids]
 
     # === Trend filter ===
@@ -2086,6 +2558,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
 
     # === Compute bias and percentages ===
     from .models import CandlestickPattern
+
     for rec in page_obj:
         fii = rec.fii_net or 0
         dii = rec.dii_net or 0
@@ -2104,10 +2577,14 @@ def record_list(request, index, template="marketdata/record_list.html"):
         close_f = float(rec.close)
         pts_f = float(rec.points or 0)
         prev_close_f = close_f - pts_f
-        rec.pct_change = round((pts_f / prev_close_f * 100), 2) if prev_close_f else None
+        rec.pct_change = (
+            round((pts_f / prev_close_f * 100), 2) if prev_close_f else None
+        )
         high_f = float(rec.high)
         low_f = float(rec.low)
-        rec.day_range_pct = round((high_f - low_f) / close_f * 100, 2) if close_f else None
+        rec.day_range_pct = (
+            round((high_f - low_f) / close_f * 100, 2) if close_f else None
+        )
         # Gap = Open - Previous Close (positive = gap up, negative = gap down)
         open_f = float(rec.open)
         if prev_close_f and pts_f != 0:
@@ -2119,11 +2596,11 @@ def record_list(request, index, template="marketdata/record_list.html"):
         # Session move type — determines trade signal
         _pct = rec.pct_change or 0
         if _pct > 0.3:
-            rec.session_type = 'CE'
+            rec.session_type = "CE"
         elif _pct < -0.3:
-            rec.session_type = 'PE'
+            rec.session_type = "PE"
         else:
-            rec.session_type = 'SIDEWAYS'
+            rec.session_type = "SIDEWAYS"
         # Move bar width (capped at 100%, scaled so 2.5% = 100%)
         rec.move_bar_pct = min(100, round(abs(_pct) * 40))
         # Range bar pct for full-day move (capped at 100%, scaled so 3% = 100%)
@@ -2135,11 +2612,11 @@ def record_list(request, index, template="marketdata/record_list.html"):
         _rng = high_f - low_f
         rec.trend_efficiency = round(_body / _rng * 100) if _rng else 0
         if rec.trend_efficiency >= 60:
-            rec.trend_quality = 'TREND'
+            rec.trend_quality = "TREND"
         elif rec.trend_efficiency >= 35:
-            rec.trend_quality = 'MOD'
+            rec.trend_quality = "MOD"
         else:
-            rec.trend_quality = 'CHOP'
+            rec.trend_quality = "CHOP"
         # Trade plans for this date (attached after trade_plans_by_date is built below)
         rec.day_trade_plans = []
 
@@ -2148,14 +2625,18 @@ def record_list(request, index, template="marketdata/record_list.html"):
     summary = cache.get(alltime_cache_key)
 
     if not summary:
-        _all_qs = MarketRecord.objects.filter(interval="1d", index=index).order_by("-date")
+        _all_qs = MarketRecord.objects.filter(interval="1d", index=index).order_by(
+            "-date"
+        )
         working_days = [r for r in _all_qs if r.date.weekday() < 5]
         total_days = len(working_days)
 
         _ce_moves, _pe_moves, _efficiencies, _range_pts_list = [], [], [], []
         for _r in working_days:
-            _c = float(_r.close); _o = float(_r.open)
-            _h = float(_r.high); _l = float(_r.low)
+            _c = float(_r.close)
+            _o = float(_r.open)
+            _h = float(_r.high)
+            _l = float(_r.low)
             _pts = float(_r.points or 0)
             _prev = _c - _pts
             _pc = _pts / _prev * 100 if _prev else 0
@@ -2164,25 +2645,37 @@ def record_list(request, index, template="marketdata/record_list.html"):
             _eff = _body / _rng * 100 if _rng else 0
             _efficiencies.append(_eff)
             _range_pts_list.append(_rng)
-            if _pc > 0.3: _ce_moves.append(abs(_pc))
-            elif _pc < -0.3: _pe_moves.append(abs(_pc))
+            if _pc > 0.3:
+                _ce_moves.append(abs(_pc))
+            elif _pc < -0.3:
+                _pe_moves.append(abs(_pc))
 
         bullish_days = len(_ce_moves)
         bearish_days = len(_pe_moves)
         neutral_days = total_days - bullish_days - bearish_days
         avg_ce_move = round(sum(_ce_moves) / len(_ce_moves), 2) if _ce_moves else 0
         avg_pe_move = round(sum(_pe_moves) / len(_pe_moves), 2) if _pe_moves else 0
-        avg_efficiency = round(sum(_efficiencies) / len(_efficiencies), 1) if _efficiencies else 0
-        avg_range_pts = round(sum(_range_pts_list) / len(_range_pts_list)) if _range_pts_list else 0
+        avg_efficiency = (
+            round(sum(_efficiencies) / len(_efficiencies), 1) if _efficiencies else 0
+        )
+        avg_range_pts = (
+            round(sum(_range_pts_list) / len(_range_pts_list)) if _range_pts_list else 0
+        )
 
         summary = {
             "total_days": total_days,
             "bullish_days": bullish_days,
             "bearish_days": bearish_days,
             "neutral_days": neutral_days,
-            "bullish_percent": round((bullish_days / total_days) * 100, 1) if total_days else 0,
-            "bearish_percent": round((bearish_days / total_days) * 100, 1) if total_days else 0,
-            "neutral_percent": round((neutral_days / total_days) * 100, 1) if total_days else 0,
+            "bullish_percent": (
+                round((bullish_days / total_days) * 100, 1) if total_days else 0
+            ),
+            "bearish_percent": (
+                round((bearish_days / total_days) * 100, 1) if total_days else 0
+            ),
+            "neutral_percent": (
+                round((neutral_days / total_days) * 100, 1) if total_days else 0
+            ),
             "avg_ce_move": avg_ce_move,
             "avg_pe_move": avg_pe_move,
             "avg_efficiency": avg_efficiency,
@@ -2192,24 +2685,32 @@ def record_list(request, index, template="marketdata/record_list.html"):
 
     last = all_records[0] if all_records else None
     # Always show the real last-traded date in the header (not affected by filters)
-    _last_alltime = MarketRecord.objects.filter(interval="1d", index=index).order_by("-date").first()
+    _last_alltime = (
+        MarketRecord.objects.filter(interval="1d", index=index)
+        .order_by("-date")
+        .first()
+    )
     last_alltime_date = _last_alltime.date if _last_alltime else None
 
     # === Filtered summary + streak pattern analysis ===
     # Use ALL records sorted ascending for streak analysis (streak needs full history context)
     _all_sorted = sorted(
-        list(MarketRecord.objects.filter(interval="1d", index=index).only(
-            "date", "close", "open", "high", "low", "points"
-        )),
-        key=lambda r: r.date
+        list(
+            MarketRecord.objects.filter(interval="1d", index=index).only(
+                "date", "close", "open", "high", "low", "points"
+            )
+        ),
+        key=lambda r: r.date,
     )
 
     # Build direction sequence from pts sign (+ bull, - bear, 0 neutral)
     def _dir(r):
         pts = float(r.points or 0)
-        if pts > 0: return "B"    # Bullish
-        elif pts < 0: return "E"  # bEarish
-        return "N"                # Neutral
+        if pts > 0:
+            return "B"  # Bullish
+        elif pts < 0:
+            return "E"  # bEarish
+        return "N"  # Neutral
 
     _seq = [(_dir(r), r.date) for r in _all_sorted]
 
@@ -2229,26 +2730,50 @@ def record_list(request, index, template="marketdata/record_list.html"):
         _streaks.append((_sd, _slen, _sd_start, _last_end))
 
     # Streak lengths per direction
-    _bull_streak_objs = [(s[1], s[2], s[3]) for s in _streaks if s[0] == "B"]  # (len, start, end)
+    _bull_streak_objs = [
+        (s[1], s[2], s[3]) for s in _streaks if s[0] == "B"
+    ]  # (len, start, end)
     _bear_streak_objs = [(s[1], s[2], s[3]) for s in _streaks if s[0] == "E"]
     _bull_streaks = [x[0] for x in _bull_streak_objs]
     _bear_streaks = [x[0] for x in _bear_streak_objs]
-    _avg_bull_streak = round(sum(_bull_streaks) / len(_bull_streaks), 1) if _bull_streaks else 0
-    _avg_bear_streak = round(sum(_bear_streaks) / len(_bear_streaks), 1) if _bear_streaks else 0
+    _avg_bull_streak = (
+        round(sum(_bull_streaks) / len(_bull_streaks), 1) if _bull_streaks else 0
+    )
+    _avg_bear_streak = (
+        round(sum(_bear_streaks) / len(_bear_streaks), 1) if _bear_streaks else 0
+    )
     _max_bull_streak = max(_bull_streaks) if _bull_streaks else 0
     _max_bear_streak = max(_bear_streaks) if _bear_streaks else 0
     # Date ranges for the longest bull and bear streaks (for drill-down link)
-    _max_bull_obj = max(_bull_streak_objs, key=lambda x: x[0]) if _bull_streak_objs else None
-    _max_bear_obj = max(_bear_streak_objs, key=lambda x: x[0]) if _bear_streak_objs else None
-    _max_bull_from = _max_bull_obj[1].isoformat() if _max_bull_obj and _max_bull_obj[1] else ""
-    _max_bull_to   = _max_bull_obj[2].isoformat() if _max_bull_obj and _max_bull_obj[2] else ""
-    _max_bear_from = _max_bear_obj[1].isoformat() if _max_bear_obj and _max_bear_obj[1] else ""
-    _max_bear_to   = _max_bear_obj[2].isoformat() if _max_bear_obj and _max_bear_obj[2] else ""
+    _max_bull_obj = (
+        max(_bull_streak_objs, key=lambda x: x[0]) if _bull_streak_objs else None
+    )
+    _max_bear_obj = (
+        max(_bear_streak_objs, key=lambda x: x[0]) if _bear_streak_objs else None
+    )
+    _max_bull_from = (
+        _max_bull_obj[1].isoformat() if _max_bull_obj and _max_bull_obj[1] else ""
+    )
+    _max_bull_to = (
+        _max_bull_obj[2].isoformat() if _max_bull_obj and _max_bull_obj[2] else ""
+    )
+    _max_bear_from = (
+        _max_bear_obj[1].isoformat() if _max_bear_obj and _max_bear_obj[1] else ""
+    )
+    _max_bear_to = (
+        _max_bear_obj[2].isoformat() if _max_bear_obj and _max_bear_obj[2] else ""
+    )
     # Human-readable labels
-    _max_bull_label = (f"{_max_bull_obj[1].strftime('%-d %b %Y')} – {_max_bull_obj[2].strftime('%-d %b %Y')}"
-                       if _max_bull_obj and _max_bull_obj[1] and _max_bull_obj[2] else "")
-    _max_bear_label = (f"{_max_bear_obj[1].strftime('%-d %b %Y')} – {_max_bear_obj[2].strftime('%-d %b %Y')}"
-                       if _max_bear_obj and _max_bear_obj[1] and _max_bear_obj[2] else "")
+    _max_bull_label = (
+        f"{_max_bull_obj[1].strftime('%-d %b %Y')} – {_max_bull_obj[2].strftime('%-d %b %Y')}"
+        if _max_bull_obj and _max_bull_obj[1] and _max_bull_obj[2]
+        else ""
+    )
+    _max_bear_label = (
+        f"{_max_bear_obj[1].strftime('%-d %b %Y')} – {_max_bear_obj[2].strftime('%-d %b %Y')}"
+        if _max_bear_obj and _max_bear_obj[1] and _max_bear_obj[2]
+        else ""
+    )
 
     # Transition probabilities: after each bull/bear streak ends, what comes next?
     _after_bull_bull = _after_bull_bear = _after_bull_neut = 0
@@ -2257,48 +2782,88 @@ def record_list(request, index, template="marketdata/record_list.html"):
         curr_dir = _streaks[i][0]
         next_dir = _streaks[i + 1][0]
         if curr_dir == "B":
-            if next_dir == "B":   _after_bull_bull += 1
-            elif next_dir == "E": _after_bull_bear += 1
-            else:                 _after_bull_neut += 1
+            if next_dir == "B":
+                _after_bull_bull += 1
+            elif next_dir == "E":
+                _after_bull_bear += 1
+            else:
+                _after_bull_neut += 1
         elif curr_dir == "E":
-            if next_dir == "B":   _after_bear_bull += 1
-            elif next_dir == "E": _after_bear_bear += 1
-            else:                 _after_bear_neut += 1
+            if next_dir == "B":
+                _after_bear_bull += 1
+            elif next_dir == "E":
+                _after_bear_bear += 1
+            else:
+                _after_bear_neut += 1
 
     _total_bull_trans = _after_bull_bull + _after_bull_bear + _after_bull_neut
     _total_bear_trans = _after_bear_bull + _after_bear_bear + _after_bear_neut
-    _bull_continues_pct = round(_after_bull_bull / _total_bull_trans * 100) if _total_bull_trans else 0
-    _bull_reverses_pct  = round(_after_bull_bear / _total_bull_trans * 100) if _total_bull_trans else 0
-    _bear_continues_pct = round(_after_bear_bear / _total_bear_trans * 100) if _total_bear_trans else 0
-    _bear_reverses_pct  = round(_after_bear_bull / _total_bear_trans * 100) if _total_bear_trans else 0
+    _bull_continues_pct = (
+        round(_after_bull_bull / _total_bull_trans * 100) if _total_bull_trans else 0
+    )
+    _bull_reverses_pct = (
+        round(_after_bull_bear / _total_bull_trans * 100) if _total_bull_trans else 0
+    )
+    _bear_continues_pct = (
+        round(_after_bear_bear / _total_bear_trans * 100) if _total_bear_trans else 0
+    )
+    _bear_reverses_pct = (
+        round(_after_bear_bull / _total_bear_trans * 100) if _total_bear_trans else 0
+    )
 
     # Current streak (last N days from the most recent record going backwards)
     _cur_dir = _seq[-1][0] if _seq else "N"
     _cur_len = 0
     for _d, _ in reversed(_seq):
-        if _d == _cur_dir: _cur_len += 1
-        else: break
+        if _d == _cur_dir:
+            _cur_len += 1
+        else:
+            break
 
     # Today's bias prediction based on current streak vs historical average
-    def _predict_today(cur_dir, cur_len, avg_bull, avg_bear, bull_cont, bear_cont, bull_rev, bear_rev):
+    def _predict_today(
+        cur_dir, cur_len, avg_bull, avg_bear, bull_cont, bear_cont, bull_rev, bear_rev
+    ):
         if cur_dir == "B":
             remaining = avg_bull - cur_len
             if remaining > 0.5:
-                return "BULLISH", min(95, int(bull_cont + remaining * 8)), f"Bull streak day {cur_len} of avg {avg_bull} — {remaining:.1f} more bullish days likely"
+                return (
+                    "BULLISH",
+                    min(95, int(bull_cont + remaining * 8)),
+                    f"Bull streak day {cur_len} of avg {avg_bull} — {remaining:.1f} more bullish days likely",
+                )
             else:
-                return "BEARISH", min(90, int(bull_rev + (cur_len - avg_bull) * 6)), f"Bull streak day {cur_len} exceeds avg {avg_bull} — reversal zone, bear likely"
+                return (
+                    "BEARISH",
+                    min(90, int(bull_rev + (cur_len - avg_bull) * 6)),
+                    f"Bull streak day {cur_len} exceeds avg {avg_bull} — reversal zone, bear likely",
+                )
         elif cur_dir == "E":
             remaining = avg_bear - cur_len
             if remaining > 0.5:
-                return "BEARISH", min(95, int(bear_cont + remaining * 8)), f"Bear streak day {cur_len} of avg {avg_bear} — {remaining:.1f} more bearish days likely"
+                return (
+                    "BEARISH",
+                    min(95, int(bear_cont + remaining * 8)),
+                    f"Bear streak day {cur_len} of avg {avg_bear} — {remaining:.1f} more bearish days likely",
+                )
             else:
-                return "BULLISH", min(90, int(bear_rev + (cur_len - avg_bear) * 6)), f"Bear streak day {cur_len} exceeds avg {avg_bear} — reversal zone, bull likely"
+                return (
+                    "BULLISH",
+                    min(90, int(bear_rev + (cur_len - avg_bear) * 6)),
+                    f"Bear streak day {cur_len} exceeds avg {avg_bear} — reversal zone, bull likely",
+                )
         else:
             return "NEUTRAL", 45, "Neutral day — no clear directional momentum"
 
     _today_dir, _today_conf, _today_reason = _predict_today(
-        _cur_dir, _cur_len, _avg_bull_streak, _avg_bear_streak,
-        _bull_continues_pct, _bear_continues_pct, _bull_reverses_pct, _bear_reverses_pct
+        _cur_dir,
+        _cur_len,
+        _avg_bull_streak,
+        _avg_bear_streak,
+        _bull_continues_pct,
+        _bear_continues_pct,
+        _bull_reverses_pct,
+        _bear_reverses_pct,
     )
 
     # Recent 20 streaks for the visual timeline (with dates)
@@ -2308,124 +2873,165 @@ def record_list(request, index, template="marketdata/record_list.html"):
         if _sl == 1:
             _date_label = _ss.strftime("%-d %b") if _ss else ""
         else:
-            _date_label = f"{_ss.strftime('%-d %b')} – {_se.strftime('%-d %b')}" if _ss and _se else ""
-        _recent_streaks.append({
-            "dir":        "bull" if _sd == "B" else ("bear" if _sd == "E" else "neut"),
-            "label":      "▲" if _sd == "B" else ("▼" if _sd == "E" else "→"),
-            "days":       _sl,
-            "height_pct": min(100, max(15, _sl * 18)),
-            "date_label": _date_label,
-            "start_date": _ss.strftime("%-d %b %Y") if _ss else "",
-            "end_date":   _se.strftime("%-d %b %Y") if _se else "",
-        })
+            _date_label = (
+                f"{_ss.strftime('%-d %b')} – {_se.strftime('%-d %b')}"
+                if _ss and _se
+                else ""
+            )
+        _recent_streaks.append(
+            {
+                "dir": "bull" if _sd == "B" else ("bear" if _sd == "E" else "neut"),
+                "label": "▲" if _sd == "B" else ("▼" if _sd == "E" else "→"),
+                "days": _sl,
+                "height_pct": min(100, max(15, _sl * 18)),
+                "date_label": _date_label,
+                "start_date": _ss.strftime("%-d %b %Y") if _ss else "",
+                "end_date": _se.strftime("%-d %b %Y") if _se else "",
+            }
+        )
 
     # Filtered working records for count/avg stats
-    _f_working = sorted([r for r in all_records if r.date.weekday() < 5], key=lambda r: r.date)
+    _f_working = sorted(
+        [r for r in all_records if r.date.weekday() < 5], key=lambda r: r.date
+    )
     _f_total = len(_f_working)
     _f_pts_pos, _f_pts_neg = [], []
     _f_rng = []
     for _r in _f_working:
         _pts = float(_r.points or 0)
-        _h = float(_r.high); _l = float(_r.low)
+        _h = float(_r.high)
+        _l = float(_r.low)
         _f_rng.append(_h - _l)
-        if _pts > 0:   _f_pts_pos.append(_pts)
-        elif _pts < 0: _f_pts_neg.append(abs(_pts))
-    _f_bull  = len(_f_pts_pos)
-    _f_bear  = len(_f_pts_neg)
-    _f_neut  = _f_total - _f_bull - _f_bear
-    _f_avg_ce_pts  = round(sum(_f_pts_pos) / len(_f_pts_pos), 1) if _f_pts_pos else 0
-    _f_avg_pe_pts  = round(sum(_f_pts_neg) / len(_f_pts_neg), 1) if _f_pts_neg else 0
+        if _pts > 0:
+            _f_pts_pos.append(_pts)
+        elif _pts < 0:
+            _f_pts_neg.append(abs(_pts))
+    _f_bull = len(_f_pts_pos)
+    _f_bear = len(_f_pts_neg)
+    _f_neut = _f_total - _f_bull - _f_bear
+    _f_avg_ce_pts = round(sum(_f_pts_pos) / len(_f_pts_pos), 1) if _f_pts_pos else 0
+    _f_avg_pe_pts = round(sum(_f_pts_neg) / len(_f_pts_neg), 1) if _f_pts_neg else 0
     # % moves
     _f_ce_pct_moves, _f_pe_pct_moves = [], []
     for _r in _f_working:
-        _c = float(_r.close); _pts = float(_r.points or 0)
+        _c = float(_r.close)
+        _pts = float(_r.points or 0)
         _prev = _c - _pts
         _pc = _pts / _prev * 100 if _prev else 0
-        if _pc > 0:   _f_ce_pct_moves.append(abs(_pc))
-        elif _pc < 0: _f_pe_pct_moves.append(abs(_pc))
-    _f_avg_ce = round(sum(_f_ce_pct_moves) / len(_f_ce_pct_moves), 2) if _f_ce_pct_moves else 0
-    _f_avg_pe = round(sum(_f_pe_pct_moves) / len(_f_pe_pct_moves), 2) if _f_pe_pct_moves else 0
+        if _pc > 0:
+            _f_ce_pct_moves.append(abs(_pc))
+        elif _pc < 0:
+            _f_pe_pct_moves.append(abs(_pc))
+    _f_avg_ce = (
+        round(sum(_f_ce_pct_moves) / len(_f_ce_pct_moves), 2) if _f_ce_pct_moves else 0
+    )
+    _f_avg_pe = (
+        round(sum(_f_pe_pct_moves) / len(_f_pe_pct_moves), 2) if _f_pe_pct_moves else 0
+    )
     _f_avg_rng = round(sum(_f_rng) / len(_f_rng)) if _f_rng else 0
     # Trend efficiency for filtered records
     _f_eff_vals = []
     for _r in _f_working:
-        _c = float(_r.close); _o = float(_r.open); _h = float(_r.high); _l = float(_r.low)
+        _c = float(_r.close)
+        _o = float(_r.open)
+        _h = float(_r.high)
+        _l = float(_r.low)
         _rng2 = _h - _l
         _body = abs(_c - _o)
         _f_eff_vals.append(_body / _rng2 * 100 if _rng2 else 0)
-    _f_avg_efficiency = round(sum(_f_eff_vals) / len(_f_eff_vals), 1) if _f_eff_vals else 0
-    _f_dominant = "BULLISH" if _f_bull > _f_bear else ("BEARISH" if _f_bear > _f_bull else "NEUTRAL")
-    _f_is_filtered = bool(filter_option != "all" or trend_filter != "all" or date_from_raw or date_to_raw)
+    _f_avg_efficiency = (
+        round(sum(_f_eff_vals) / len(_f_eff_vals), 1) if _f_eff_vals else 0
+    )
+    _f_dominant = (
+        "BULLISH"
+        if _f_bull > _f_bear
+        else ("BEARISH" if _f_bear > _f_bull else "NEUTRAL")
+    )
+    _f_is_filtered = bool(
+        filter_option != "all" or trend_filter != "all" or date_from_raw or date_to_raw
+    )
 
     filtered_summary = {
-        "f_total":            _f_total,
-        "f_bull":             _f_bull,
-        "f_bear":             _f_bear,
-        "f_neut":             _f_neut,
-        "f_bull_pct":         round(_f_bull / _f_total * 100, 1) if _f_total else 0,
-        "f_bear_pct":         round(_f_bear / _f_total * 100, 1) if _f_total else 0,
-        "f_neut_pct":         round(_f_neut / _f_total * 100, 1) if _f_total else 0,
-        "f_avg_ce":           _f_avg_ce,
-        "f_avg_pe":           _f_avg_pe,
-        "f_avg_ce_pts":       _f_avg_ce_pts,
-        "f_avg_pe_pts":       _f_avg_pe_pts,
-        "f_avg_rng":          _f_avg_rng,
-        "f_avg_efficiency":   _f_avg_efficiency,
-        "f_dominant":         _f_dominant,
-        "f_is_filtered":      _f_is_filtered,
+        "f_total": _f_total,
+        "f_bull": _f_bull,
+        "f_bear": _f_bear,
+        "f_neut": _f_neut,
+        "f_bull_pct": round(_f_bull / _f_total * 100, 1) if _f_total else 0,
+        "f_bear_pct": round(_f_bear / _f_total * 100, 1) if _f_total else 0,
+        "f_neut_pct": round(_f_neut / _f_total * 100, 1) if _f_total else 0,
+        "f_avg_ce": _f_avg_ce,
+        "f_avg_pe": _f_avg_pe,
+        "f_avg_ce_pts": _f_avg_ce_pts,
+        "f_avg_pe_pts": _f_avg_pe_pts,
+        "f_avg_rng": _f_avg_rng,
+        "f_avg_efficiency": _f_avg_efficiency,
+        "f_dominant": _f_dominant,
+        "f_is_filtered": _f_is_filtered,
         # Streak pattern data (always all-time, used for prediction)
-        "avg_bull_streak":    _avg_bull_streak,
-        "avg_bear_streak":    _avg_bear_streak,
-        "max_bull_streak":    _max_bull_streak,
-        "max_bear_streak":    _max_bear_streak,
+        "avg_bull_streak": _avg_bull_streak,
+        "avg_bear_streak": _avg_bear_streak,
+        "max_bull_streak": _max_bull_streak,
+        "max_bear_streak": _max_bear_streak,
         "bull_continues_pct": _bull_continues_pct,
-        "bull_reverses_pct":  _bull_reverses_pct,
+        "bull_reverses_pct": _bull_reverses_pct,
         "bear_continues_pct": _bear_continues_pct,
-        "bear_reverses_pct":  _bear_reverses_pct,
-        "cur_streak_dir":     _cur_dir,
-        "cur_streak_len":     _cur_len,
-        "today_dir":          _today_dir,
-        "today_conf":         _today_conf,
-        "today_reason":       _today_reason,
-        "recent_streaks":     _recent_streaks,
-        "total_streaks":      len(_streaks),
-        "max_bull_from":      _max_bull_from,
-        "max_bull_to":        _max_bull_to,
-        "max_bear_from":      _max_bear_from,
-        "max_bear_to":        _max_bear_to,
-        "max_bull_label":     _max_bull_label,
-        "max_bear_label":     _max_bear_label,
+        "bear_reverses_pct": _bear_reverses_pct,
+        "cur_streak_dir": _cur_dir,
+        "cur_streak_len": _cur_len,
+        "today_dir": _today_dir,
+        "today_conf": _today_conf,
+        "today_reason": _today_reason,
+        "recent_streaks": _recent_streaks,
+        "total_streaks": len(_streaks),
+        "max_bull_from": _max_bull_from,
+        "max_bull_to": _max_bull_to,
+        "max_bear_from": _max_bear_from,
+        "max_bear_to": _max_bear_to,
+        "max_bull_label": _max_bull_label,
+        "max_bear_label": _max_bear_label,
     }
 
     # Pattern statistics — single query, aggregated in Python
-    _BULLISH_PTYPES = {'Hammer', 'Morning Star', 'Bullish Engulfing', 'Three White Soldiers'}
-    _BEARISH_PTYPES = {'Shooting Star', 'Evening Star', 'Bearish Engulfing', 'Three Black Crows'}
+    _BULLISH_PTYPES = {
+        "Hammer",
+        "Morning Star",
+        "Bullish Engulfing",
+        "Three White Soldiers",
+    }
+    _BEARISH_PTYPES = {
+        "Shooting Star",
+        "Evening Star",
+        "Bearish Engulfing",
+        "Three Black Crows",
+    }
     from .models import CandlestickPattern
-    _pqs = CandlestickPattern.objects.filter(record__index=index).values('pattern_type', 'success')
+
+    _pqs = CandlestickPattern.objects.filter(record__index=index).values(
+        "pattern_type", "success"
+    )
     total_p = bull_p = bear_p = total_out = succ_out = 0
     for row in _pqs:
         total_p += 1
-        pt = row['pattern_type']
+        pt = row["pattern_type"]
         if pt in _BULLISH_PTYPES:
             bull_p += 1
         elif pt in _BEARISH_PTYPES:
             bear_p += 1
-        if row['success'] is not None:
+        if row["success"] is not None:
             total_out += 1
-            if row['success']:
+            if row["success"]:
                 succ_out += 1
     pattern_stats = {
-        'total_patterns': total_p,
-        'bullish_patterns': bull_p,
-        'bearish_patterns': bear_p,
-        'success_rate': round(succ_out / total_out * 100, 1) if total_out else 0,
+        "total_patterns": total_p,
+        "bullish_patterns": bull_p,
+        "bearish_patterns": bear_p,
+        "success_rate": round(succ_out / total_out * 100, 1) if total_out else 0,
     }
 
     # Trade plans grouped by date — for the inline trade row in the table
     page_dates = [r.date for r in page_obj]
     _plans_qs = (
-        TradePlan.objects
-        .filter(created_at__date__in=page_dates)
+        TradePlan.objects.filter(created_at__date__in=page_dates)
         .prefetch_related("options")
         .order_by("-created_at")
     )
@@ -2447,6 +3053,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
         "last": last,
         "trade_plans_by_date": trade_plans_by_date,
         "active_nav": "history",
+        "hist_index": index,
         "weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
         "top_bull_days": top_bull_days,
         "top_bear_days": top_bear_days,
@@ -2462,18 +3069,22 @@ def record_list(request, index, template="marketdata/record_list.html"):
 
     return response
 
+
 # === Wrappers for URL routing ===
 @login_required
 @ensure_csrf_cookie
 def nifty_list(request):
     from django.shortcuts import redirect
-    return redirect("/marketdata/daily-setup/")
+
+    return redirect("/marketdata/war-room/")
+
 
 @login_required
 @ensure_csrf_cookie
 def sensex_list(request):
     from django.shortcuts import redirect
-    return redirect("/marketdata/daily-setup/?index=SENSEX")
+
+    return redirect("/marketdata/war-room/?index=SENSEX")
 
 
 def _do_bulk_backfill(job_id, index, years):
@@ -2487,23 +3098,41 @@ def _do_bulk_backfill(job_id, index, years):
     SYMBOL_MAP = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
     symbol = SYMBOL_MAP.get(index, "^NSEI")
     start_date = str(_date.today() - _td(days=years * 365 + 10))
-    end_date   = str(_date.today() + _td(days=1))
+    end_date = str(_date.today() + _td(days=1))
 
     cache_key = f"backfill_status_{job_id}"
     try:
-        cache.set(cache_key, {"state": "running", "saved": 0, "total": 0, "index": index, "msg": "Fetching OHLCV…"}, 1800)
+        cache.set(
+            cache_key,
+            {
+                "state": "running",
+                "saved": 0,
+                "total": 0,
+                "index": index,
+                "msg": "Fetching OHLCV…",
+            },
+            1800,
+        )
 
         if yf is None:
-            cache.set(cache_key, {"state": "error", "msg": "yfinance not available"}, 600)
+            cache.set(
+                cache_key, {"state": "error", "msg": "yfinance not available"}, 600
+            )
             return
 
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             ticker = yf.Ticker(symbol)
-            df = ticker.history(start=start_date, end=end_date, interval="1d", auto_adjust=True)
+            df = ticker.history(
+                start=start_date, end=end_date, interval="1d", auto_adjust=True
+            )
 
         if df is None or df.empty:
-            cache.set(cache_key, {"state": "error", "msg": f"No data returned for {symbol}"}, 600)
+            cache.set(
+                cache_key,
+                {"state": "error", "msg": f"No data returned for {symbol}"},
+                600,
+            )
             return
 
         # Fetch VIX for the same period
@@ -2511,7 +3140,9 @@ def _do_bulk_backfill(job_id, index, years):
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
-                vdf = yf.Ticker("^INDIAVIX").history(start=start_date, end=end_date, interval="1d", auto_adjust=True)
+                vdf = yf.Ticker("^INDIAVIX").history(
+                    start=start_date, end=end_date, interval="1d", auto_adjust=True
+                )
             if vdf is not None and not vdf.empty:
                 for ts, row in vdf.iterrows():
                     d = pd.to_datetime(ts).date()
@@ -2520,7 +3151,17 @@ def _do_bulk_backfill(job_id, index, years):
             pass
 
         total = len(df)
-        cache.set(cache_key, {"state": "running", "saved": 0, "total": total, "index": index, "msg": "Saving records…"}, 1800)
+        cache.set(
+            cache_key,
+            {
+                "state": "running",
+                "saved": 0,
+                "total": total,
+                "index": index,
+                "msg": "Saving records…",
+            },
+            1800,
+        )
 
         saved = 0
         prev_close = None
@@ -2536,20 +3177,40 @@ def _do_bulk_backfill(job_id, index, years):
                 hour=None,
                 interval="1d",
                 defaults={
-                    "open":   float(row["Open"]),
-                    "high":   float(row["High"]),
-                    "low":    float(row["Low"]),
-                    "close":  close,
+                    "open": float(row["Open"]),
+                    "high": float(row["High"]),
+                    "low": float(row["Low"]),
+                    "close": close,
                     "points": points,
                     "volume": int(row.get("Volume", 0) or 0),
-                    "vix":    vix_map.get(d),
+                    "vix": vix_map.get(d),
                 },
             )
             saved += 1
             if saved % 100 == 0:
-                cache.set(cache_key, {"state": "running", "saved": saved, "total": total, "index": index, "msg": f"Saved {saved}/{total}…"}, 1800)
+                cache.set(
+                    cache_key,
+                    {
+                        "state": "running",
+                        "saved": saved,
+                        "total": total,
+                        "index": index,
+                        "msg": f"Saved {saved}/{total}…",
+                    },
+                    1800,
+                )
 
-        cache.set(cache_key, {"state": "done", "saved": saved, "total": total, "index": index, "msg": f"Done — {saved} records saved"}, 600)
+        cache.set(
+            cache_key,
+            {
+                "state": "done",
+                "saved": saved,
+                "total": total,
+                "index": index,
+                "msg": f"Done — {saved} records saved",
+            },
+            600,
+        )
     except Exception as exc:
         logger.exception("Bulk backfill failed for %s: %s", index, exc)
         cache.set(cache_key, {"state": "error", "msg": str(exc)}, 600)
@@ -2561,13 +3222,16 @@ def bulk_backfill_view(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST only"}, status=405)
     import uuid, threading
+
     index = request.POST.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
         index = "NIFTY"
     years = int(request.POST.get("years", 15))
     years = max(1, min(years, 20))
     job_id = uuid.uuid4().hex
-    threading.Thread(target=_do_bulk_backfill, args=(job_id, index, years), daemon=True).start()
+    threading.Thread(
+        target=_do_bulk_backfill, args=(job_id, index, years), daemon=True
+    ).start()
     return JsonResponse({"job_id": job_id, "index": index, "years": years})
 
 
@@ -2587,11 +3251,18 @@ def history_view(request):
     if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
         index = "NIFTY"
     # Default to 1 year when neither filter nor date range is specified
-    has_filter = "filter" in request.GET or "date_from" in request.GET or "date_to" in request.GET or "sentiment" in request.GET
+    has_filter = (
+        "filter" in request.GET
+        or "date_from" in request.GET
+        or "date_to" in request.GET
+        or "sentiment" in request.GET
+    )
     if not has_filter:
         from django.shortcuts import redirect
+
         return redirect(f"/marketdata/history/?index={index}&filter=1year")
     return record_list(request, index=index, template="marketdata/history.html")
+
 
 def decide_trend_from_fii_dii(fii_net, dii_net, price_points):
     """
@@ -2610,35 +3281,46 @@ def decide_trend_from_fii_dii(fii_net, dii_net, price_points):
     else:
         return base_trend
 
+
 def get_sentiment(text):
     # textblob triggers scipy.constants which crashes _Py_dg_dtoa on this system.
     return "Neutral"
 
+
 def translate_news_item(news_item):
-    langs = ['te','hi','ta','kn','ml']
+    langs = ["te", "hi", "ta", "kn", "ml"]
     for lang in langs:
         title_field, content_field = f"title_{lang}", f"content_{lang}"
         if not getattr(news_item, title_field):
             try:
-                setattr(news_item, title_field, translator.translate(news_item.title, dest=lang).text)
+                setattr(
+                    news_item,
+                    title_field,
+                    translator.translate(news_item.title, dest=lang).text,
+                )
                 if news_item.content:
-                    setattr(news_item, content_field, translator.translate(news_item.content, dest=lang).text)
+                    setattr(
+                        news_item,
+                        content_field,
+                        translator.translate(news_item.content, dest=lang).text,
+                    )
             except Exception as e:
                 logger.error(f"Translation failed: {e}")
                 setattr(news_item, title_field, news_item.title)
                 setattr(news_item, content_field, news_item.content)
     news_item.save()
 
+
 def fetch_and_save_news(days_limit=180):
     rss_feeds = {
-        "Moneycontrol":"https://www.moneycontrol.com/rss/latestnews.xml",
-        "Economic Times":"https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
-        "The Hindu Business":"https://www.thehindu.com/business/feeder/default.rss",
-        "Business Standard":"https://www.business-standard.com/rss/latest.rss",
-        "Financial Express":"https://www.financialexpress.com/feed/",
-        "NDTV Profit":"https://feeds.feedburner.com/ndtvprofit-latest",
-        "Reuters Business":"https://www.reuters.com/rssFeed/businessNews",
-        "LiveMint":"https://www.livemint.com/rss/news"
+        "Moneycontrol": "https://www.moneycontrol.com/rss/latestnews.xml",
+        "Economic Times": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
+        "The Hindu Business": "https://www.thehindu.com/business/feeder/default.rss",
+        "Business Standard": "https://www.business-standard.com/rss/latest.rss",
+        "Financial Express": "https://www.financialexpress.com/feed/",
+        "NDTV Profit": "https://feeds.feedburner.com/ndtvprofit-latest",
+        "Reuters Business": "https://www.reuters.com/rssFeed/businessNews",
+        "LiveMint": "https://www.livemint.com/rss/news",
     }
     limit_date = now() - timedelta(days=days_limit)
     new_news = []
@@ -2649,95 +3331,312 @@ def fetch_and_save_news(days_limit=180):
                 published_dt = make_aware(datetime(*entry.published_parsed[:6]))
             except:
                 continue
-            if published_dt < limit_date or MarketNews.objects.filter(title=entry.title, published_dt=published_dt).exists():
+            if (
+                published_dt < limit_date
+                or MarketNews.objects.filter(
+                    title=entry.title, published_dt=published_dt
+                ).exists()
+            ):
                 continue
 
             content = ""
             try:
-                article = Article(entry.link); article.download(); article.parse()
+                article = Article(entry.link)
+                article.download()
+                article.parse()
                 content = article.text
             except:
                 pass
 
             sentiment = get_sentiment(content[:1000])
             news_item = MarketNews.objects.create(
-                source=source, title=entry.title, link=entry.link,
-                published_dt=published_dt, content=content, sentiment=sentiment
+                source=source,
+                title=entry.title,
+                link=entry.link,
+                published_dt=published_dt,
+                content=content,
+                sentiment=sentiment,
             )
             translate_news_item(news_item)
             new_news.append(news_item)
     return new_news
 
+
 @csrf_exempt
 def set_language(request):
     if request.method == "POST":
-        lang = request.POST.get("language","en")
+        lang = request.POST.get("language", "en")
         request.session["language"] = lang
         request.session.modified = True
-    return redirect(request.META.get("HTTP_REFERER","/"))
+    return redirect(request.META.get("HTTP_REFERER", "/"))
+
 
 def news_page(request):
-    lang = request.session.get("language", "en")
-    interval = request.GET.get('interval', '180')
-    sentiment_filter = request.GET.get('sentiment', '')
-    date_filter = request.GET.get('date', '')
-    source_filter = request.GET.get('source', '')
-    keyword = request.GET.get('keyword', '')
+    """
+    Market News Intelligence Dashboard — live RSS feed + sentiment analysis.
+    Uses news_engine.py for real-time RSS articles (cached 8 min),
+    with DB fallback for older articles.
+    """
+    sentiment_filter = request.GET.get("sentiment", "").upper()
+    category_filter = request.GET.get("category", "")
+    keyword = request.GET.get("keyword", "")
 
-    interval_mapping = {'1':1,'7':7,'15':15,'30':30,'90':90,'180':180,'365':365}
-    days_limit = interval_mapping.get(interval, 180)
+    # ── Live news from RSS (primary source) ───────────────────────────────
+    try:
+        from marketdata.news_engine import get_news_intelligence
 
-    news = MarketNews.objects.all().order_by('-published_dt')
-    if date_filter:
-        news = news.filter(published_dt__date=date_filter)
-    else:
-        news = news.filter(published_dt__gte=now() - timedelta(days=days_limit))
-    if sentiment_filter in ['Positive','Negative','Neutral']:
-        news = news.filter(sentiment=sentiment_filter)
-    if source_filter:
-        news = news.filter(source__icontains=source_filter)
+        intel = get_news_intelligence()
+        articles = intel["articles"]
+        sentiment_data = intel["sentiment"]
+        high_impact_alert = intel.get("high_impact_alert")
+        last_updated = intel.get("last_updated", "—")
+    except Exception as e:
+        logger.warning("News engine failed in view: %s", e)
+        articles = []
+        sentiment_data = {
+            "score": 50,
+            "label": "NEUTRAL",
+            "bull_count": 0,
+            "bear_count": 0,
+            "neutral_count": 0,
+        }
+        high_impact_alert = None
+        last_updated = "—"
+
+    # ── Apply filters ──────────────────────────────────────────────────────
+    filtered = articles
+    if sentiment_filter in ("BULLISH", "BEARISH", "NEUTRAL"):
+        filtered = [a for a in filtered if a["sentiment"] == sentiment_filter]
+    if category_filter:
+        filtered = [a for a in filtered if category_filter in a.get("categories", [])]
     if keyword:
-        news = news.filter(content__icontains=keyword)
+        kw_lower = keyword.lower()
+        filtered = [
+            a
+            for a in filtered
+            if kw_lower in a["title"].lower()
+            or kw_lower in a.get("summary", "").lower()
+        ]
 
-    paginator = Paginator(news, 10)
-    page_obj = paginator.get_page(request.GET.get('page'))
+    # ── Economic calendar (upcoming events) ────────────────────────────────
+    try:
+        from accounts.market_events import get_upcoming_events
 
-    for n in page_obj:
-        if lang != 'en':
-            n.title = getattr(n, f"title_{lang}") or n.title
-            n.content = getattr(n, f"content_{lang}") or n.content
-        if not n.summary or n.summary.strip() == "":
-            calculate_impact(n)
+        upcoming_events = list(get_upcoming_events(days=14))
+    except Exception:
+        upcoming_events = []
+
+    # ── DB article counts (for stats only) ─────────────────────────────────
+    try:
+        positive_count = MarketNews.objects.filter(
+            sentiment="Positive", published_dt__gte=now() - timedelta(days=7)
+        ).count()
+        negative_count = MarketNews.objects.filter(
+            sentiment="Negative", published_dt__gte=now() - timedelta(days=7)
+        ).count()
+    except Exception:
+        positive_count = negative_count = 0
+
+    # ── Category breakdown for filter chips ───────────────────────────────
+    all_categories = {}
+    for a in articles:
+        for cat in a.get("categories", []):
+            all_categories[cat] = all_categories.get(cat, 0) + 1
+    top_categories = sorted(all_categories.items(), key=lambda x: -x[1])[:8]
 
     context = {
-        "page_obj": page_obj, "interval": interval,
-        "sentiment_filter": sentiment_filter, "date_filter": date_filter,
-        "source_filter": source_filter, "keyword": keyword,
-        "positive_count": news.filter(sentiment="Positive").count(),
-        "negative_count": news.filter(sentiment="Negative").count(),
-        "neutral_count": news.filter(sentiment="Neutral").count(),
-        "request": request
+        "active_nav": "news",
+        "articles": filtered[:40],
+        "all_articles": articles[:80],
+        "sentiment": sentiment_data,
+        "high_impact_alert": high_impact_alert,
+        "last_updated": last_updated,
+        "sentiment_filter": sentiment_filter,
+        "category_filter": category_filter,
+        "keyword": keyword,
+        "upcoming_events": upcoming_events,
+        "top_categories": top_categories,
+        "positive_count": sentiment_data.get("bull_count", positive_count),
+        "negative_count": sentiment_data.get("bear_count", negative_count),
+        "neutral_count": sentiment_data.get("neutral_count", 0),
+        "total_articles": len(articles),
     }
-    if request.headers.get('x-requested-with') == 'XMLHttpRequest':
-        html = render_to_string("marketdata/news_list_partial.html", {"page_obj": page_obj})
-        return JsonResponse({"html": html})
     return render(request, "marketdata/news_page.html", context)
 
+
+def sector_sentiment_view(request):
+    """Sector-wise news sentiment dashboard."""
+    try:
+        from marketdata.news_engine import (
+            compute_sector_sentiment,
+            SECTOR_WEIGHTS,
+        )
+
+        sector_data = compute_sector_sentiment(
+            force=request.GET.get("refresh") == "1"
+        )
+    except Exception as e:
+        logger.warning("Sector sentiment failed: %s", e)
+        sector_data = {"sectors": {}, "composite": 50, "composite_label": "NEUTRAL"}
+
+    context = {
+        "active_nav": "sector_sentiment",
+        "sector_data": sector_data,
+        "sector_weights": SECTOR_WEIGHTS,
+        "last_updated": sector_data.get("last_updated", "—"),
+    }
+    return render(request, "marketdata/sector_sentiment.html", context)
+
+
+def sector_screener_view(request):
+    """Sector-wise stock screener — NIFTY 50 grouped by sector with live prices."""
+    try:
+        from marketdata.screener_data import fetch_live_prices, NIFTY_STOCKS, SECTOR_ORDER
+        from marketdata.news_engine import compute_sector_sentiment, SECTOR_WEIGHTS
+
+        stocks = fetch_live_prices()
+        sector_data = compute_sector_sentiment()
+
+        # Build sector sentiment lookup
+        sec_sentiment = {}
+        for sec, data in sector_data.get("sectors", {}).items():
+            sec_sentiment[sec] = {
+                "score": data["score"],
+                "label": data["label"],
+                "news_count": data["count"],
+            }
+
+        # Group stocks by sector
+        by_sector = {}
+        for s in stocks:
+            sec = s["sector"]
+            if sec not in by_sector:
+                by_sector[sec] = []
+            by_sector[sec].append(s)
+
+        # Build ordered sector list with sentiment
+        sectors = []
+        for sec in SECTOR_ORDER:
+            if sec in by_sector:
+                sent = sec_sentiment.get(sec, {"score": 50, "label": "NEUTRAL", "news_count": 0})
+                # Count stocks with positive/negative change
+                stocks_list = by_sector[sec]
+                advancers = sum(1 for s in stocks_list if s.get("chg_pct") and s["chg_pct"] > 0)
+                decliners = sum(1 for s in stocks_list if s.get("chg_pct") and s["chg_pct"] < 0)
+                sectors.append({
+                    "name": sec,
+                    "weight": SECTOR_WEIGHTS.get(sec, 0),
+                    "sentiment": sent,
+                    "stocks": stocks_list,
+                    "count": len(stocks_list),
+                    "advancers": advancers,
+                    "decliners": decliners,
+                })
+
+        selected_sector = request.GET.get("sector", "")
+        if selected_sector and selected_sector.upper() in [s["name"] for s in sectors]:
+            selected_sector = selected_sector.upper()
+        else:
+            selected_sector = sectors[0]["name"] if sectors else ""
+
+        selected_data = next((s for s in sectors if s["name"] == selected_sector), None)
+
+    except Exception as e:
+        logger.warning("Sector screener failed: %s", e)
+        sectors = []
+        selected_data = None
+        selected_sector = ""
+
+    context = {
+        "active_nav": "sector_screener",
+        "sectors": sectors,
+        "selected_sector": selected_sector,
+        "selected_data": selected_data,
+        "total_stocks": sum(s["count"] for s in sectors),
+        "last_updated": sector_data.get("last_updated", "—") if "sector_data" in dir() else "—",
+    }
+    return render(request, "marketdata/sector_screener.html", context)
+
+
+def news_api(request):
+    """JSON endpoint for news intelligence bundle."""
+    try:
+        from marketdata.news_engine import get_news_intelligence
+
+        force = request.GET.get("refresh") == "1"
+        bundle = get_news_intelligence(force=force)
+        return JsonResponse(
+            {
+                "ok": True,
+                "sentiment": bundle["sentiment"],
+                "alert": bundle.get("high_impact_alert"),
+                "score": bundle["news_sentiment_score"],
+                "articles": [
+                    {
+                        "title": a["title"],
+                        "url": a["url"],
+                        "source": a["source"],
+                        "sentiment": a["sentiment"],
+                        "score": a["score"],
+                        "hi": a["is_high_impact"],
+                        "categories": a["categories"],
+                        "published": (
+                            a["published_at"].strftime("%H:%M")
+                            if a.get("published_at")
+                            else ""
+                        ),
+                    }
+                    for a in bundle["articles"][:20]
+                ],
+            }
+        )
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)})
+
+
 def update_news(request):
-    days_limit = int(request.POST.get('interval', 180))
-    new_news = fetch_and_save_news(days_limit)
-    for news_item in new_news:
-        calculate_impact(news_item)
-    return redirect('news_page')
+    """Force-refresh news from RSS feeds."""
+    try:
+        from marketdata.news_engine import get_news_intelligence, save_articles_to_db
+
+        bundle = get_news_intelligence(force=True)
+        save_articles_to_db(bundle["articles"])
+    except Exception:
+        pass
+    return redirect("news_page")
+
 
 KEYWORDS_POSITIVE = [
-    "buy","record high","gain","increase","bullish","surge","growth","rebound",
-    "fii buying","rally","strength","positive","upgrade"
+    "buy",
+    "record high",
+    "gain",
+    "increase",
+    "bullish",
+    "surge",
+    "growth",
+    "rebound",
+    "fii buying",
+    "rally",
+    "strength",
+    "positive",
+    "upgrade",
 ]
 
 KEYWORDS_NEGATIVE = [
-    "sell","drop","fall","bearish","decline","inflation","slowdown","cut","weak",
-    "fii selling","downturn","loss","negative","downgrade"
+    "sell",
+    "drop",
+    "fall",
+    "bearish",
+    "decline",
+    "inflation",
+    "slowdown",
+    "cut",
+    "weak",
+    "fii selling",
+    "downturn",
+    "loss",
+    "negative",
+    "downgrade",
 ]
 
 SECTOR_KEYWORDS = {
@@ -2750,6 +3649,7 @@ SECTOR_KEYWORDS = {
     "Metals": ["steel", "jsw", "tata steel", "hindalco", "vedanta", "copper"],
 }
 
+
 def calculate_impact(news_item):
     """
     Enrich MarketNews with impact_score (-1 to +1), sectors, and summary.
@@ -2757,11 +3657,16 @@ def calculate_impact(news_item):
     text = (news_item.title + " " + (news_item.content or "")).lower()
 
     # --- Sentiment base score ---
-    sentiment_score = 1 if news_item.sentiment == "Positive" else -1 if news_item.sentiment == "Negative" else 0
+    sentiment_score = (
+        1
+        if news_item.sentiment == "Positive"
+        else -1 if news_item.sentiment == "Negative" else 0
+    )
 
     # --- Keyword signals ---
-    keyword_score = sum(0.4 for kw in KEYWORDS_POSITIVE if kw in text) - \
-                    sum(0.4 for kw in KEYWORDS_NEGATIVE if kw in text)
+    keyword_score = sum(0.4 for kw in KEYWORDS_POSITIVE if kw in text) - sum(
+        0.4 for kw in KEYWORDS_NEGATIVE if kw in text
+    )
 
     # --- Final impact score (clamped between -1 and 1) ---
     impact = max(min(sentiment_score + keyword_score, 1), -1)
@@ -2776,9 +3681,13 @@ def calculate_impact(news_item):
 
     # --- Humanized summary ---
     if impact > 0.5:
-        base_summary = f"🚀 Strong Positive news likely to push market up: {news_item.title}"
+        base_summary = (
+            f"🚀 Strong Positive news likely to push market up: {news_item.title}"
+        )
     elif impact < -0.5:
-        base_summary = f"⚠️ Strong Negative news may pressure market down: {news_item.title}"
+        base_summary = (
+            f"⚠️ Strong Negative news may pressure market down: {news_item.title}"
+        )
     else:
         base_summary = f"ℹ️ Moderate/Neutral news: {news_item.title}"
 
@@ -2800,54 +3709,85 @@ def calculate_impact(news_item):
     news_item.save()
     return news_item
 
+
 def compute_rsi(close: pd.Series, length=14):
     delta = close.diff()
     gain, loss = delta.clip(lower=0), -delta.clip(upper=0)
-    avg_gain = gain.ewm(alpha=1/length, min_periods=length, adjust=False).mean()
-    avg_loss = loss.ewm(alpha=1/length, min_periods=length, adjust=False).mean()
-    rs = avg_gain / (avg_loss.replace(0,1e-10))
-    return 100 - (100/(1+rs))
+    avg_gain = gain.ewm(alpha=1 / length, min_periods=length, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1 / length, min_periods=length, adjust=False).mean()
+    rs = avg_gain / (avg_loss.replace(0, 1e-10))
+    return 100 - (100 / (1 + rs))
+
 
 def compute_macd(close: pd.Series, fast=12, slow=26, signal=9):
-    ema_fast, ema_slow = close.ewm(span=fast, adjust=False).mean(), close.ewm(span=slow, adjust=False).mean()
+    ema_fast, ema_slow = (
+        close.ewm(span=fast, adjust=False).mean(),
+        close.ewm(span=slow, adjust=False).mean(),
+    )
     macd = ema_fast - ema_slow
     signal_line = macd.ewm(span=signal, adjust=False).mean()
     return macd, signal_line, macd - signal_line
 
+
 def compute_bollinger(close: pd.Series, length=20, std=2):
     ma, sd = close.rolling(length).mean(), close.rolling(length).std()
-    return ma + std*sd, ma, ma - std*sd
+    return ma + std * sd, ma, ma - std * sd
+
 
 @login_required
 def market_insights(request):
-    symbol = request.GET.get("symbol","^NSEI")
-    period = request.GET.get("period","6mo")
-    interval = request.GET.get("interval","1d")
-    return render(request,"marketdata/market_insights.html",{"symbol":symbol,"period":period,"interval":interval,"active_nav":"insights"})
+    symbol = request.GET.get("symbol", "^NSEI")
+    period = request.GET.get("period", "6mo")
+    interval = request.GET.get("interval", "1d")
+    return render(
+        request,
+        "marketdata/market_insights.html",
+        {
+            "symbol": symbol,
+            "period": period,
+            "interval": interval,
+            "active_nav": "insights",
+        },
+    )
+
 
 @cache_page(60)
 @require_GET
 def insights_data(request, symbol="^NSEI"):
-    period = request.GET.get("period","6mo")
-    interval = request.GET.get("interval","1d")
-    allowed_intervals = {"1m","2m","5m","15m","30m","60m","90m","1h","1d","1wk","1mo"}
+    period = request.GET.get("period", "6mo")
+    interval = request.GET.get("interval", "1d")
+    allowed_intervals = {
+        "1m",
+        "2m",
+        "5m",
+        "15m",
+        "30m",
+        "60m",
+        "90m",
+        "1h",
+        "1d",
+        "1wk",
+        "1mo",
+    }
     if interval not in allowed_intervals:
         return HttpResponseBadRequest("Invalid interval")
     _INSIGHT_YF = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
     symbol = _INSIGHT_YF.get(symbol.upper(), symbol)
     try:
         import warnings as _w
+
         with _w.catch_warnings():
             _w.simplefilter("ignore")
-            df = yf.download(symbol,period=period,interval=interval,progress=False)
+            df = yf.download(symbol, period=period, interval=interval, progress=False)
     except Exception as e:
         return HttpResponseBadRequest(f"Download error: {e}")
     if df.empty:
-        return JsonResponse({"data":[]})
+        return JsonResponse({"data": []})
     # flatten multi-level columns from yfinance
     if hasattr(df.columns, "get_level_values"):
         df.columns = df.columns.get_level_values(0)
-    df = df.dropna().copy(); df.index = pd.to_datetime(df.index)
+    df = df.dropna().copy()
+    df.index = pd.to_datetime(df.index)
     df["RSI"] = compute_rsi(df["Close"])
     macd, signal, hist = compute_macd(df["Close"])
     df["MACD"], df["MACD_signal"], df["MACD_hist"] = macd, signal, hist
@@ -2856,52 +3796,81 @@ def insights_data(request, symbol="^NSEI"):
 
     def safe_val(v, round_to=None, as_int=False):
         try:
-            if hasattr(v, '__len__'): v = float(v.iloc[0]) if len(v) > 0 else None
+            if hasattr(v, "__len__"):
+                v = float(v.iloc[0]) if len(v) > 0 else None
             fv = float(v)
-            if pd.isna(fv): return None
-            if as_int: return int(fv)
+            if pd.isna(fv):
+                return None
+            if as_int:
+                return int(fv)
             return round(fv, round_to) if round_to else fv
         except Exception:
             return None
 
-    out=[]
-    for ts,row in df.iterrows():
-        out.append({
-            "t":ts.isoformat(),"o":safe_val(row.get("Open"),2),
-            "h":safe_val(row.get("High"),2),"l":safe_val(row.get("Low"),2),
-            "c":safe_val(row.get("Close"),2),"v":safe_val(row.get("Volume"),as_int=True) or 0,
-            "rsi":safe_val(row.get("RSI"),2),"macd":safe_val(row.get("MACD"),4),
-            "signal":safe_val(row.get("MACD_signal"),4),"hist":safe_val(row.get("MACD_hist"),4),
-            "bb_u":safe_val(row.get("BB_upper"),2),"bb_m":safe_val(row.get("BB_mid"),2),"bb_l":safe_val(row.get("BB_lower"),2)
-        })
-    return JsonResponse({"symbol":symbol,"period":period,"interval":interval,"data":out[-1000:]},safe=False)
+    out = []
+    for ts, row in df.iterrows():
+        out.append(
+            {
+                "t": ts.isoformat(),
+                "o": safe_val(row.get("Open"), 2),
+                "h": safe_val(row.get("High"), 2),
+                "l": safe_val(row.get("Low"), 2),
+                "c": safe_val(row.get("Close"), 2),
+                "v": safe_val(row.get("Volume"), as_int=True) or 0,
+                "rsi": safe_val(row.get("RSI"), 2),
+                "macd": safe_val(row.get("MACD"), 4),
+                "signal": safe_val(row.get("MACD_signal"), 4),
+                "hist": safe_val(row.get("MACD_hist"), 4),
+                "bb_u": safe_val(row.get("BB_upper"), 2),
+                "bb_m": safe_val(row.get("BB_mid"), 2),
+                "bb_l": safe_val(row.get("BB_lower"), 2),
+            }
+        )
+    return JsonResponse(
+        {"symbol": symbol, "period": period, "interval": interval, "data": out[-1000:]},
+        safe=False,
+    )
+
 
 _YF_MAP = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
+
 
 def predict_signal(request, symbol):
     try:
         yf_sym = _YF_MAP.get(symbol.upper(), symbol)
         ticker = yf.Ticker(yf_sym)
-        hist = ticker.history(period="6mo",interval="1d").reset_index()
+        hist = ticker.history(period="6mo", interval="1d").reset_index()
         if hist.empty:
-            return JsonResponse({"error":f"No historical data for {symbol}"},status=400)
+            return JsonResponse(
+                {"error": f"No historical data for {symbol}"}, status=400
+            )
         hist["rsi"] = ta.momentum.RSIIndicator(hist["Close"]).rsi()
         hist["returns"] = hist["Close"].pct_change()
-        features = hist[["rsi","returns"]].dropna().tail(1).values
+        features = hist[["rsi", "returns"]].dropna().tail(1).values
         if not os.path.exists(MODEL_FILE):
-            return JsonResponse({"trend":"Bullish 📈","confidence":"85.32%","patterns":["Head & Shoulders","Double Top"]})
+            return JsonResponse(
+                {
+                    "trend": "Bullish 📈",
+                    "confidence": "85.32%",
+                    "patterns": ["Head & Shoulders", "Double Top"],
+                }
+            )
         model = joblib.load(MODEL_FILE)
-        pred = model.predict(features)[0]; proba = model.predict_proba(features).max()
-        return JsonResponse({
-            "trend":"Bullish 📈" if pred==1 else "Bearish 📉",
-            "confidence":f"{proba*100:.2f}%",
-            "patterns":["Head & Shoulders","Double Top"]
-        })
+        pred = model.predict(features)[0]
+        proba = model.predict_proba(features).max()
+        return JsonResponse(
+            {
+                "trend": "Bullish 📈" if pred == 1 else "Bearish 📉",
+                "confidence": f"{proba*100:.2f}%",
+                "patterns": ["Head & Shoulders", "Double Top"],
+            }
+        )
     except Exception as e:
-        return JsonResponse({"error":str(e)},status=500)
+        return JsonResponse({"error": str(e)}, status=500)
 
 
 # ==================== PATTERN DETECTION API ENDPOINTS ====================
+
 
 @csrf_exempt
 def scan_patterns_api(request):
@@ -2909,8 +3878,8 @@ def scan_patterns_api(request):
     API endpoint to trigger pattern detection on recent records.
     Accepts GET or POST.
     """
-    index = request.GET.get('index') or request.POST.get('index', 'NIFTY')
-    days = int(request.GET.get('days') or request.POST.get('days', 30))
+    index = request.GET.get("index") or request.POST.get("index", "NIFTY")
+    days = int(request.GET.get("days") or request.POST.get("days", 30))
 
     try:
         from .pattern_detector import PatternDetector
@@ -2919,10 +3888,8 @@ def scan_patterns_api(request):
         # Fetch records
         start_date = date.today() - timedelta(days=days)
         records = MarketRecord.objects.filter(
-            index=index,
-            interval='1d',
-            date__gte=start_date
-        ).order_by('date')
+            index=index, interval="1d", date__gte=start_date
+        ).order_by("date")
 
         if not records.exists():
             return JsonResponse({"error": "No records found"}, status=404)
@@ -2935,19 +3902,17 @@ def scan_patterns_api(request):
         new_count = 0
         for p in patterns:
             _, created = CandlestickPattern.objects.get_or_create(
-                record=p['record'],
-                pattern_type=p['type'],
-                timeframe=p['timeframe'],
-                defaults={'confidence': p['confidence']}
+                record=p["record"],
+                pattern_type=p["type"],
+                timeframe=p["timeframe"],
+                defaults={"confidence": p["confidence"]},
             )
             if created:
                 new_count += 1
 
-        return JsonResponse({
-            "success": True,
-            "new_patterns": new_count,
-            "total_scanned": len(records)
-        })
+        return JsonResponse(
+            {"success": True, "new_patterns": new_count, "total_scanned": len(records)}
+        )
 
     except Exception as e:
         logger.error(f"Pattern scan API error: {e}")
@@ -2963,27 +3928,29 @@ def pattern_details_api(request, pattern_id):
 
         pattern = CandlestickPattern.objects.get(id=pattern_id)
 
-        return JsonResponse({
-            "id": pattern.id,
-            "pattern_type": pattern.pattern_type,
-            "emoji": pattern.pattern_emoji,
-            "timeframe": pattern.timeframe,
-            "detected_at": pattern.detected_at.strftime('%Y-%m-%d %H:%M'),
-            "confidence": pattern.confidence,
-            "success_rate_historical": pattern.success_rate_historical,
-            "reaction_direction": pattern.reaction_direction,
-            "reaction_magnitude": pattern.reaction_magnitude,
-            "max_gain": pattern.max_gain,
-            "max_loss": pattern.max_loss,
-            "is_current": pattern.is_current,
-            "trade_recommendation": pattern.trade_recommendation,
-            "record_data": {
-                "date": pattern.record.date.strftime('%Y-%m-%d'),
-                "index": pattern.record.index,
-                "close": float(pattern.record.close),
-                "decision": pattern.record.calculated_decision
+        return JsonResponse(
+            {
+                "id": pattern.id,
+                "pattern_type": pattern.pattern_type,
+                "emoji": pattern.pattern_emoji,
+                "timeframe": pattern.timeframe,
+                "detected_at": pattern.detected_at.strftime("%Y-%m-%d %H:%M"),
+                "confidence": pattern.confidence,
+                "success_rate_historical": pattern.success_rate_historical,
+                "reaction_direction": pattern.reaction_direction,
+                "reaction_magnitude": pattern.reaction_magnitude,
+                "max_gain": pattern.max_gain,
+                "max_loss": pattern.max_loss,
+                "is_current": pattern.is_current,
+                "trade_recommendation": pattern.trade_recommendation,
+                "record_data": {
+                    "date": pattern.record.date.strftime("%Y-%m-%d"),
+                    "index": pattern.record.index,
+                    "close": float(pattern.record.close),
+                    "decision": pattern.record.calculated_decision,
+                },
             }
-        })
+        )
 
     except CandlestickPattern.DoesNotExist:
         return JsonResponse({"error": "Pattern not found"}, status=404)
@@ -2999,25 +3966,22 @@ def pattern_search_api(request):
     try:
         from .models import CandlestickPattern
 
-        search = request.GET.get('search', '')
-        pattern_type = request.GET.get('pattern', '')
-        index = request.GET.get('index', 'NIFTY')
+        search = request.GET.get("search", "")
+        pattern_type = request.GET.get("pattern", "")
+        index = request.GET.get("index", "NIFTY")
 
-        qs = MarketRecord.objects.filter(interval='1d', index=index).order_by('-date')
+        qs = MarketRecord.objects.filter(interval="1d", index=index).order_by("-date")
 
         # Pattern filter
         if pattern_type:
             pattern_ids = CandlestickPattern.objects.filter(
                 pattern_type=pattern_type
-            ).values_list('record_id', flat=True)
+            ).values_list("record_id", flat=True)
             qs = qs.filter(id__in=pattern_ids)
 
         # Search filter
         if search:
-            qs = qs.filter(
-                Q(date__icontains=search) |
-                Q(decision__icontains=search)
-            )
+            qs = qs.filter(Q(date__icontains=search) | Q(decision__icontains=search))
 
         # Limit results
         records = list(qs[:50])
@@ -3026,24 +3990,29 @@ def pattern_search_api(request):
         results = []
         for rec in records:
             patterns = CandlestickPattern.objects.filter(record=rec)
-            results.append({
-                "id": rec.id,
-                "date": rec.date.strftime('%Y-%m-%d'),
-                "open": float(rec.open),
-                "high": float(rec.high),
-                "low": float(rec.low),
-                "close": float(rec.close),
-                "points": float(rec.points),
-                "decision": rec.calculated_decision,
-                "has_warning": patterns.filter(is_current=True).exists(),
-                "patterns": [{
-                    "id": p.id,
-                    "pattern_type": p.pattern_type,
-                    "emoji": p.pattern_emoji,
-                    "badge_color": p.visual_badge,
-                    "is_current": p.is_current
-                } for p in patterns]
-            })
+            results.append(
+                {
+                    "id": rec.id,
+                    "date": rec.date.strftime("%Y-%m-%d"),
+                    "open": float(rec.open),
+                    "high": float(rec.high),
+                    "low": float(rec.low),
+                    "close": float(rec.close),
+                    "points": float(rec.points),
+                    "decision": rec.calculated_decision,
+                    "has_warning": patterns.filter(is_current=True).exists(),
+                    "patterns": [
+                        {
+                            "id": p.id,
+                            "pattern_type": p.pattern_type,
+                            "emoji": p.pattern_emoji,
+                            "badge_color": p.visual_badge,
+                            "is_current": p.is_current,
+                        }
+                        for p in patterns
+                    ],
+                }
+            )
 
         return JsonResponse({"records": results})
 
@@ -3064,28 +4033,35 @@ def pattern_detection_page(request):
 
     # Fetch existing patterns
     start_date = date.today() - timedelta(days=days)
-    patterns = CandlestickPattern.objects.filter(
-        record__index=index,
-        record__interval="1d",
-        record__date__gte=start_date,
-    ).select_related("record").order_by("-record__date")
+    patterns = (
+        CandlestickPattern.objects.filter(
+            record__index=index,
+            record__interval="1d",
+            record__date__gte=start_date,
+        )
+        .select_related("record")
+        .order_by("-record__date")
+    )
 
     # Pattern type counts for summary
     from django.db.models import Count
+
     pattern_counts = (
-        patterns.values("pattern_type")
-        .annotate(count=Count("id"))
-        .order_by("-count")
+        patterns.values("pattern_type").annotate(count=Count("id")).order_by("-count")
     )
 
-    return render(request, "marketdata/pattern_detection.html", {
-        "patterns": patterns[:50],
-        "pattern_counts": list(pattern_counts),
-        "index": index,
-        "days": days,
-        "total": patterns.count(),
-        "active_nav": "patterns",
-    })
+    return render(
+        request,
+        "marketdata/pattern_detection.html",
+        {
+            "patterns": patterns[:50],
+            "pattern_counts": list(pattern_counts),
+            "index": index,
+            "days": days,
+            "total": patterns.count(),
+            "active_nav": "patterns",
+        },
+    )
 
 
 # ==========================================================
@@ -3098,44 +4074,50 @@ def today_data_api(request):
     Fetches and returns only today's record for real-time updates.
     Designed for option traders who need live market data without page reload.
     """
-    if request.method != 'POST':
+    if request.method != "POST":
         return JsonResponse({"error": "POST method required"}, status=405)
 
     try:
         # Get parameters
-        index = request.POST.get('index', 'NIFTY').upper()
-        date_str = request.POST.get('date')  # YYYY-MM-DD format
+        index = request.POST.get("index", "NIFTY").upper()
+        date_str = request.POST.get("date")  # YYYY-MM-DD format
 
         if not date_str:
-            return JsonResponse({"success": False, "error": "Date parameter required"}, status=400)
+            return JsonResponse(
+                {"success": False, "error": "Date parameter required"}, status=400
+            )
 
         # Parse date
         try:
-            target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+            target_date = datetime.strptime(date_str, "%Y-%m-%d").date()
         except ValueError:
-            return JsonResponse({"success": False, "error": "Invalid date format"}, status=400)
+            return JsonResponse(
+                {"success": False, "error": "Invalid date format"}, status=400
+            )
 
         # Check if it's today
         today = date.today()
         if target_date != today:
-            return JsonResponse({
-                "success": False,
-                "error": "This endpoint only returns today's data"
-            }, status=400)
+            return JsonResponse(
+                {"success": False, "error": "This endpoint only returns today's data"},
+                status=400,
+            )
 
         # Fetch today's 1d record first (for Open price)
         try:
             record = MarketRecord.objects.get(
-                date=target_date,
-                interval='1d',
-                index=index
+                date=target_date, interval="1d", index=index
             )
             day_open = float(record.open) if record.open else None
         except MarketRecord.DoesNotExist:
             day_open = None
 
         # Fetch LIVE intraday data (5-minute candles)
-        symbol = "^NSEI" if index == "NIFTY" else "^BSESN" if index == "SENSEX" else "^NSEBANK"
+        symbol = (
+            "^NSEI"
+            if index == "NIFTY"
+            else "^BSESN" if index == "SENSEX" else "^NSEBANK"
+        )
 
         try:
             # Fetch latest 5-minute data
@@ -3143,22 +4125,21 @@ def today_data_api(request):
             df = ticker.history(period="1d", interval="5m")
 
             if df.empty:
-                return JsonResponse({
-                    "success": False,
-                    "error": "No live market data available yet"
-                })
+                return JsonResponse(
+                    {"success": False, "error": "No live market data available yet"}
+                )
 
             # Get latest 5-minute candle
             latest = df.iloc[-1]
 
             # Get today's high and low from all 5m candles
-            today_high = float(df['High'].max())
-            today_low = float(df['Low'].min())
-            latest_close = float(latest['Close'])
+            today_high = float(df["High"].max())
+            today_low = float(df["Low"].min())
+            latest_close = float(latest["Close"])
 
             # If we don't have day_open, use first 5m candle's open
             if day_open is None:
-                day_open = float(df.iloc[0]['Open'])
+                day_open = float(df.iloc[0]["Open"])
 
             # Calculate points from day open
             points = round(latest_close - day_open, 2)
@@ -3168,26 +4149,28 @@ def today_data_api(request):
             fii_net = 0
             dii_net = 0
             if today in fii_dii_data:
-                fii_net = fii_dii_data[today].get('fii_net', 0)
-                dii_net = fii_dii_data[today].get('dii_net', 0)
+                fii_net = fii_dii_data[today].get("fii_net", 0)
+                dii_net = fii_dii_data[today].get("dii_net", 0)
 
             # Update or create the 1d record with latest aggregated data
             record, created = MarketRecord.objects.update_or_create(
                 date=today,
-                interval='1d',
+                interval="1d",
                 index=index,
                 defaults={
-                    'open': round(day_open, 2),
-                    'high': round(today_high, 2),
-                    'low': round(today_low, 2),
-                    'close': round(latest_close, 2),
-                    'points': points,
-                    'fii_net': fii_net,
-                    'dii_net': dii_net,
-                }
+                    "open": round(day_open, 2),
+                    "high": round(today_high, 2),
+                    "low": round(today_low, 2),
+                    "close": round(latest_close, 2),
+                    "points": points,
+                    "fii_net": fii_net,
+                    "dii_net": dii_net,
+                },
             )
 
-            logger.info(f"{'Created' if created else 'Updated'} LIVE data for {index}: Close={latest_close}, Points={points}")
+            logger.info(
+                f"{'Created' if created else 'Updated'} LIVE data for {index}: Close={latest_close}, Points={points}"
+            )
 
         except Exception as e:
             logger.error(f"Failed to fetch live intraday data: {e}")
@@ -3204,34 +4187,36 @@ def today_data_api(request):
                     fii_net = 0
                     dii_net = 0
                     if today in fii_dii_data:
-                        fii_net = fii_dii_data[today].get('fii_net', 0)
-                        dii_net = fii_dii_data[today].get('dii_net', 0)
+                        fii_net = fii_dii_data[today].get("fii_net", 0)
+                        dii_net = fii_dii_data[today].get("dii_net", 0)
 
                     record, created = MarketRecord.objects.update_or_create(
                         date=today,
-                        interval='1d',
+                        interval="1d",
                         index=index,
                         defaults={
-                            'open': round(float(latest['Open']), 2),
-                            'high': round(float(latest['High']), 2),
-                            'low': round(float(latest['Low']), 2),
-                            'close': round(float(latest['Close']), 2),
-                            'points': round(float(latest['Close']) - float(latest['Open']), 2),
-                            'fii_net': fii_net,
-                            'dii_net': dii_net,
-                        }
+                            "open": round(float(latest["Open"]), 2),
+                            "high": round(float(latest["High"]), 2),
+                            "low": round(float(latest["Low"]), 2),
+                            "close": round(float(latest["Close"]), 2),
+                            "points": round(
+                                float(latest["Close"]) - float(latest["Open"]), 2
+                            ),
+                            "fii_net": fii_net,
+                            "dii_net": dii_net,
+                        },
                     )
                 else:
-                    return JsonResponse({
-                        "success": False,
-                        "error": "No market data available"
-                    }, status=500)
+                    return JsonResponse(
+                        {"success": False, "error": "No market data available"},
+                        status=500,
+                    )
             except Exception as e2:
                 logger.error(f"Fallback also failed: {e2}")
-                return JsonResponse({
-                    "success": False,
-                    "error": "Failed to fetch market data"
-                }, status=500)
+                return JsonResponse(
+                    {"success": False, "error": "Failed to fetch market data"},
+                    status=500,
+                )
 
         # Calculate percentages for FII/DII bars
         fii_percent = 0
@@ -3251,7 +4236,7 @@ def today_data_api(request):
             "success": True,
             "record": {
                 "id": record.id,
-                "date": record.date.strftime('%Y-%m-%d'),
+                "date": record.date.strftime("%Y-%m-%d"),
                 "open": float(record.open) if record.open else 0,
                 "low": float(record.low) if record.low else 0,
                 "high": float(record.high) if record.high else 0,
@@ -3263,35 +4248,77 @@ def today_data_api(request):
                 "fii_percent": round(fii_percent, 2),
                 "dii_percent": round(dii_percent, 2),
             },
-            "timestamp": datetime.now().strftime('%H:%M:%S'),
+            "timestamp": datetime.now().strftime("%H:%M:%S"),
         }
 
-        logger.info(f"Served live data for {index} on {target_date}: Close={record.close}, Points={record.points}")
+        logger.info(
+            f"Served live data for {index} on {target_date}: Close={record.close}, Points={record.points}"
+        )
         return JsonResponse(response_data)
 
     except Exception as e:
         logger.error(f"Today data API error: {e}")
-        return JsonResponse({
-            "success": False,
-            "error": "Internal server error"
-        }, status=500)
+        return JsonResponse(
+            {"success": False, "error": "Internal server error"}, status=500
+        )
 
 
 # ==========================================================
 # Option Buyer Safety Dashboard View
 # ==========================================================
-@login_required
+@preview_for_non_pro
 def safety_dashboard(request):
     """
     Option Buyer Safety Dashboard
     Displays safety scores and all indicators
     """
-    return render(request, 'marketdata/safety_dashboard.html', {"active_nav": "safety"})
+    return render(request, "marketdata/safety_dashboard.html", {"active_nav": "safety"})
+
+
+@login_required
+def in_app_subscription(request):
+    """In-app subscription status page (stays inside sidebar layout)."""
+    from accounts.models import Subscription
+
+    try:
+        sub = Subscription.objects.get(user=request.user)
+    except Subscription.DoesNotExist:
+        sub = None
+
+    PLAN_DISPLAY = {
+        "free":          ("Free",           "₹0",           "#64748B"),
+        "daily":         ("Day Pass",       "₹299",         "#22c55e"),
+        "monthly":       ("Monthly",        "₹2,999/mo",    "#3b82f6"),
+        "yearly":        ("Yearly",         "₹27,999/yr",   "#8b5cf6"),
+        "lifetime":      ("Lifetime",       "₹44,999",      "#f59e0b"),
+        # legacy
+        "starter":       ("Legacy",         "₹999/mo",      "#3b82f6"),
+        "starter_year":  ("Legacy Yearly",  "₹9,499/yr",    "#3b82f6"),
+        "pro":           ("Legacy Pro",     "₹2,999/mo",    "#8b5cf6"),
+        "pro_year":      ("Legacy Pro Yr",  "₹27,999/yr",   "#8b5cf6"),
+        "institutional": ("Legacy Inst.",   "₹24,999/mo",   "#ec4899"),
+        "inst_year":     ("Legacy Inst.Yr", "₹2,39,999/yr", "#ec4899"),
+    }
+    plan_key = sub.plan if sub else "free"
+    plan_name, plan_price, plan_color = PLAN_DISPLAY.get(plan_key, ("Free", "₹0", "#64748B"))
+    is_active = sub and sub.is_pro
+    algo_slots = sub.algo_slots if sub else 0
+
+    return render(request, "marketdata/subscription.html", {
+        "active_nav": "pricing",
+        "sub": sub,
+        "plan_name": plan_name,
+        "plan_price": plan_price,
+        "plan_color": plan_color,
+        "is_active": is_active,
+        "algo_slots": algo_slots,
+    })
 
 
 # ══════════════════════════════════════════════════════════════════
 #  DAILY TRADE SETUP — Primary F&O Command Centre
 # ══════════════════════════════════════════════════════════════════
+
 
 def _fetch_all_indices():
     """Fetch all NSE index quotes via allIndices API. Returns dict name->item. Cached 5 min."""
@@ -3303,12 +4330,14 @@ def _fetch_all_indices():
     # Run the slow nsepython fetch in a daemon thread with an 8-second hard cap.
     # nsefetch can hang 30-60s when NSE is slow — daemon threads don't block process exit.
     import threading as _threading
+
     _result_box = [None]
-    _done_evt   = _threading.Event()
+    _done_evt = _threading.Event()
 
     def _do_fetch():
         try:
             from nsepython import nsefetch
+
             data = nsefetch("https://www.nseindia.com/api/allIndices")
             r = {}
             for item in data.get("data", []):
@@ -3324,10 +4353,10 @@ def _fetch_all_indices():
 
     _t = _threading.Thread(target=_do_fetch, daemon=True)
     _t.start()
-    _done_evt.wait(timeout=5)                   # wait at most 5 s
+    _done_evt.wait(timeout=5)  # wait at most 5 s
 
     result = _result_box[0] if _result_box[0] is not None else {}
-    cache.set(_ck, result, 300 if result else 60)    # 5 min on success, 1 min on miss
+    cache.set(_ck, result, 300 if result else 60)  # 5 min on success, 1 min on miss
     return result
 
 
@@ -3365,6 +4394,7 @@ def _fetch_live_fii_dii():
     """Fetch today's FII/DII flow from NSE via nsepython. Returns (fii_net, dii_net) or (None, None)."""
     try:
         from nsepython import nse_fiidii
+
         df = nse_fiidii()
         if df is not None and not df.empty:
             fii_row = df[df["category"].str.contains("FII|FPI", na=False, case=False)]
@@ -3381,8 +4411,16 @@ def _vix_interpretation(vix, vix_change):
     """Return (trend, state, advice, color) for VIX."""
     if vix is None:
         return "UNKNOWN", "UNKNOWN", "VIX data unavailable.", "gray"
-    trend = "RISING" if vix_change and vix_change > 0.3 else "FALLING" if vix_change and vix_change < -0.3 else "STABLE"
-    state = "LOW" if vix < 12 else "NORMAL" if vix < 16 else "HIGH" if vix < 24 else "EXTREME"
+    trend = (
+        "RISING"
+        if vix_change and vix_change > 0.3
+        else "FALLING" if vix_change and vix_change < -0.3 else "STABLE"
+    )
+    state = (
+        "LOW"
+        if vix < 12
+        else "NORMAL" if vix < 16 else "HIGH" if vix < 24 else "EXTREME"
+    )
 
     if trend == "RISING" and vix >= 14:
         advice = "VIX rising — option premiums expanding. Good time to BUY options (direction trade)."
@@ -3394,10 +4432,14 @@ def _vix_interpretation(vix, vix_change):
         advice = "VIX very low — cheap but thin premiums. Only trade breakouts with tight SL."
         color = "amber"
     elif state in ("HIGH", "EXTREME"):
-        advice = "VIX elevated — large moves expected. Buy options ITM/ATM, avoid deep OTM."
+        advice = (
+            "VIX elevated — large moves expected. Buy options ITM/ATM, avoid deep OTM."
+        )
         color = "amber"
     else:
-        advice = "VIX stable. Moderate option buying acceptable. Confirm with OI direction."
+        advice = (
+            "VIX stable. Moderate option buying acceptable. Confirm with OI direction."
+        )
         color = "blue"
     return trend, state, advice, color
 
@@ -3405,21 +4447,63 @@ def _vix_interpretation(vix, vix_change):
 def _pcr_interpretation(pcr):
     """Return (signal, label, description, color) for PCR."""
     if pcr >= 1.5:
-        return "STRONG_BULL", "Extreme Bullish", "Extreme put writing — strong support, expect reversal up.", "green"
+        return (
+            "STRONG_BULL",
+            "Extreme Bullish",
+            "Extreme put writing — strong support, expect reversal up.",
+            "green",
+        )
     elif pcr >= 1.2:
-        return "BULL", "Bullish", "Put writers dominate — bullish bias, support likely to hold.", "green"
+        return (
+            "BULL",
+            "Bullish",
+            "Put writers dominate — bullish bias, support likely to hold.",
+            "green",
+        )
     elif pcr >= 1.0:
-        return "MILD_BULL", "Mildly Bullish", "Mild put writing — cautious bullish. Watch for confirmation.", "lime"
+        return (
+            "MILD_BULL",
+            "Mildly Bullish",
+            "Mild put writing — cautious bullish. Watch for confirmation.",
+            "lime",
+        )
     elif pcr >= 0.8:
-        return "NEUTRAL", "Neutral", "Balanced OI. Wait for direction. Trade breakout only.", "amber"
+        return (
+            "NEUTRAL",
+            "Neutral",
+            "Balanced OI. Wait for direction. Trade breakout only.",
+            "amber",
+        )
     elif pcr >= 0.6:
-        return "MILD_BEAR", "Mildly Bearish", "Mild call writing — cautious bearish. Watch resistance.", "orange"
+        return (
+            "MILD_BEAR",
+            "Mildly Bearish",
+            "Mild call writing — cautious bearish. Watch resistance.",
+            "orange",
+        )
     else:
-        return "BEAR", "Bearish", "Heavy call writing — bearish bias, resistance likely to hold.", "red"
+        return (
+            "BEAR",
+            "Bearish",
+            "Heavy call writing — bearish bias, resistance likely to hold.",
+            "red",
+        )
 
 
-def _generate_trade_plan(index, spot, pcr, max_pain, top_call_oi, top_put_oi,
-                         vix, vix_trend, step, dte=3, atm_ce_ltp=0, atm_pe_ltp=0):
+def _generate_trade_plan(
+    index,
+    spot,
+    pcr,
+    max_pain,
+    top_call_oi,
+    top_put_oi,
+    vix,
+    vix_trend,
+    step,
+    dte=3,
+    atm_ce_ltp=0,
+    atm_pe_ltp=0,
+):
     """
     Generate a concrete daily trade plan from option chain + VIX data.
     Returns a dict with specific strikes, entries, targets, SL, R:R.
@@ -3463,33 +4547,37 @@ def _generate_trade_plan(index, spot, pcr, max_pain, top_call_oi, top_put_oi,
     ce_prem = round(atm_ce_ltp) if atm_ce_ltp > 1 else prem
     pe_prem = round(atm_pe_ltp) if atm_pe_ltp > 1 else prem
 
-    # Entry range ±6% around the premium
-    entry_lo = round(prem * 0.88)
-    entry_hi = round(prem * 1.12)
-    t1 = round(prem * 1.60)
-    t2 = round(prem * 2.20)
-    sl = round(prem * 0.80)    # 20% SL (was 35%), R:R from entry_hi ≈ 1.5
+    # Entry range ±4% around the premium; targets 15-18% for quick intraday exit
+    entry_lo = round(prem * 0.96)
+    entry_hi = round(prem * 1.04)
+    t1 = round(prem * 1.18)
+    t2 = round(prem * 1.34)
+    sl = round(prem * 0.85)  # 15% SL — tight enough to protect capital
     rr_t1 = round((t1 - entry_hi) / max(entry_hi - sl, 1), 1)
     rr_t2 = round((t2 - entry_hi) / max(entry_hi - sl, 1), 1)
 
     # Decide direction: PCR if available, else VIX + price vs key levels
     pcr_bull = pcr and pcr >= 1.0
     pcr_bear = pcr and pcr <= 0.8
-    no_pcr   = not pcr or pcr == 0
+    no_pcr = not pcr or pcr == 0
 
     if pcr_bull:
         direction = "CE"
         primary_strike = atm + step
         use_prem = ce_prem  # real CE premium for this strike
         reason = f"PCR={pcr:.2f} — bullish bias (put writers dominating). Max pain {max_pain}."
-        trigger = f"Buy CE if spot sustains above {atm}. Strong entry above {atm + step}."
+        trigger = (
+            f"Buy CE if spot sustains above {atm}. Strong entry above {atm + step}."
+        )
         avoid = f"Avoid if spot breaks below {support_strike}."
     elif pcr_bear:
         direction = "PE"
         primary_strike = atm - step
         use_prem = pe_prem
         reason = f"PCR={pcr:.2f} — bearish bias (call writers dominating). Max pain {max_pain}."
-        trigger = f"Buy PE if spot sustains below {atm}. Strong entry below {atm - step}."
+        trigger = (
+            f"Buy PE if spot sustains below {atm}. Strong entry below {atm - step}."
+        )
         avoid = f"Avoid if spot breaks above {resist_strike}."
     elif no_pcr and near_resist:
         direction = "PE"
@@ -3514,18 +4602,20 @@ def _generate_trade_plan(index, spot, pcr, max_pain, top_call_oi, top_put_oi,
         avoid = "Avoid counter-trend trades without volume confirmation."
 
     # Recalculate levels using direction-specific premium
-    entry_lo = round(use_prem * 0.88)
-    entry_hi = round(use_prem * 1.12)
-    t1       = round(use_prem * 1.60)
-    t2       = round(use_prem * 2.20)
-    sl       = round(use_prem * 0.80)   # 20% SL (was 35%), R:R from entry_hi ≈ 1.5
+    entry_lo = round(use_prem * 0.96)
+    entry_hi = round(use_prem * 1.04)
+    t1 = round(use_prem * 1.18)
+    t2 = round(use_prem * 1.34)
+    sl = round(use_prem * 0.85)  # 15% SL — tight + achievable T1
     rr_t1 = round((t1 - entry_hi) / max(entry_hi - sl, 1), 1)
     rr_t2 = round((t2 - entry_hi) / max(entry_hi - sl, 1), 1)
 
     # VIX override note
     vix_note = None
     if vix_trend == "FALLING" and vix_eff < 13:
-        vix_note = "VIX falling below 13 — premiums shrinking. Keep SL very tight or wait."
+        vix_note = (
+            "VIX falling below 13 — premiums shrinking. Keep SL very tight or wait."
+        )
     elif vix_trend == "RISING" and vix_eff > 24:
         vix_note = "VIX spiking >24 — premiums expensive. Buy ITM for safer R:R."
 
@@ -3539,7 +4629,8 @@ def _generate_trade_plan(index, spot, pcr, max_pain, top_call_oi, top_put_oi,
         "primary_strike": primary_strike,
         "entry_lo": entry_lo,
         "entry_hi": entry_hi,
-        "t1": t1, "t2": t2,
+        "t1": t1,
+        "t2": t2,
         "sl": sl,
         "rr_t1": rr_t1,
         "rr_t2": rr_t2,
@@ -3562,42 +4653,53 @@ def _generate_trade_plan(index, spot, pcr, max_pain, top_call_oi, top_put_oi,
     }
 
 
-def _build_professional_playbook(spot, vix, pcr, max_pain, step, dte,
-                                   fii_net, top_call_oi, top_put_oi,
-                                   atm_ce_ltp, atm_pe_ltp):
+def _build_professional_playbook(
+    spot,
+    vix,
+    pcr,
+    max_pain,
+    step,
+    dte,
+    fii_net,
+    top_call_oi,
+    top_put_oi,
+    atm_ce_ltp,
+    atm_pe_ltp,
+):
     """
     Build a professional expiry-day trade playbook — 20-year trader mindset.
     Covers all 4 real scenarios with trap detection, time zones, risk rules.
     """
     import math as _m
+
     atm = round(spot / step) * step
     vix_eff = vix or 18.0
 
     # ── Key levels ─────────────────────────────────────────────────────────
-    ce_wall  = top_call_oi[0]["strike"] if top_call_oi else atm + step * 3
-    pe_wall  = top_put_oi[0]["strike"]  if top_put_oi  else atm - step * 3
+    ce_wall = top_call_oi[0]["strike"] if top_call_oi else atm + step * 3
+    pe_wall = top_put_oi[0]["strike"] if top_put_oi else atm - step * 3
     ce_wall2 = top_call_oi[1]["strike"] if len(top_call_oi) > 1 else ce_wall + step
-    pe_wall2 = top_put_oi[1]["strike"]  if len(top_put_oi) > 1  else pe_wall - step
+    pe_wall2 = top_put_oi[1]["strike"] if len(top_put_oi) > 1 else pe_wall - step
 
     # VIX daily range
-    daily_move = round(spot * (vix_eff/100) * _m.sqrt(1/252))
+    daily_move = round(spot * (vix_eff / 100) * _m.sqrt(1 / 252))
 
     # ── Premium reference (from Black-Scholes or real) ──────────────────────
     ce_atm = round(atm_ce_ltp) if atm_ce_ltp > 1 else 105
     pe_atm = round(atm_pe_ltp) if atm_pe_ltp > 1 else 104
     # OTM premiums (1 step away)
-    ce_otm = max(5, round(ce_atm * 0.77))   # ~23% cheaper
+    ce_otm = max(5, round(ce_atm * 0.77))  # ~23% cheaper
     pe_otm = max(5, round(pe_atm * 0.77))
 
     # ── Trap detection ───────────────────────────────────────────────────────
     # Max pain gap: if spot is exactly at max pain → sideways trap
-    mp_gap   = abs(spot - max_pain)
+    mp_gap = abs(spot - max_pain)
     at_max_pain = mp_gap < step * 0.5
 
     # PCR trap: one-sided PCR often signals a squeeze opposite to the bias
-    pcr_trap_ce = pcr and pcr < 0.7   # too many put buyers → CE squeeze likely
-    pcr_trap_pe = pcr and pcr > 1.5   # too many call buyers → PE squeeze likely
-    pcr_neutral  = not pcr or (0.8 <= pcr <= 1.2)
+    pcr_trap_ce = pcr and pcr < 0.7  # too many put buyers → CE squeeze likely
+    pcr_trap_pe = pcr and pcr > 1.5  # too many call buyers → PE squeeze likely
+    pcr_neutral = not pcr or (0.8 <= pcr <= 1.2)
 
     # Distance from key walls
     dist_to_ce_wall = ce_wall - spot
@@ -3611,101 +4713,109 @@ def _build_professional_playbook(spot, vix, pcr, max_pain, step, dte,
     scenarios = []
 
     # Scenario A: Bullish Breakout (CE)
-    ce_trigger = atm + step          # one step above ATM
+    ce_trigger = atm + step  # one step above ATM
     ce_sl_price = atm - (step // 2)  # half step below ATM
-    scenarios.append({
-        "id": "A",
-        "color": "green",
-        "icon": "bi-arrow-up-circle-fill",
-        "title": "Bullish Breakout — BUY CE",
-        "strike": ce_trigger,
-        "side": "CE",
-        "condition": f"2 consecutive 5-min candles CLOSE above {ce_trigger}. Volume > 20-min avg.",
-        "entry_strike": f"{ce_trigger} CE",
-        "entry_price": f"₹{ce_otm}–₹{round(ce_otm*1.15)}",
-        "target1": f"₹{round(ce_otm*1.8)}  (spot: {round(ce_wall2/step)*step})",
-        "target2": f"₹{round(ce_otm*2.5)}  (spot: {round(spot + daily_move*0.7)})",
-        "sl": f"₹{max(5,round(ce_otm*0.55))}  (if spot falls below {ce_sl_price} on 5-min close)",
-        "risk_reward": f"1 : {round((ce_otm*1.8 - ce_otm) / (ce_otm - ce_otm*0.55), 1)}",
-        "time_window": "9:45 AM – 11:30 AM only",
-        "avoid": f"Do NOT enter if price spikes above {ce_trigger} on first 5-min candle only — wait for 2nd close",
-        "trap_warning": "TRAP: If price breaks above but candles show upper wicks → operators testing. Wait for solid close.",
-        "probability": "High" if (fii_bull and pcr and pcr >= 1.0) else "Medium",
-    })
+    scenarios.append(
+        {
+            "id": "A",
+            "color": "green",
+            "icon": "bi-arrow-up-circle-fill",
+            "title": "Bullish Breakout — BUY CE",
+            "strike": ce_trigger,
+            "side": "CE",
+            "condition": f"2 consecutive 5-min candles CLOSE above {ce_trigger}. Volume > 20-min avg.",
+            "entry_strike": f"{ce_trigger} CE",
+            "entry_price": f"₹{ce_otm}–₹{round(ce_otm*1.15)}",
+            "target1": f"₹{round(ce_otm*1.8)}  (spot: {round(ce_wall2/step)*step})",
+            "target2": f"₹{round(ce_otm*2.5)}  (spot: {round(spot + daily_move*0.7)})",
+            "sl": f"₹{max(5,round(ce_otm*0.55))}  (if spot falls below {ce_sl_price} on 5-min close)",
+            "risk_reward": f"1 : {round((ce_otm*1.8 - ce_otm) / (ce_otm - ce_otm*0.55), 1)}",
+            "time_window": "9:45 AM – 11:30 AM only",
+            "avoid": f"Do NOT enter if price spikes above {ce_trigger} on first 5-min candle only — wait for 2nd close",
+            "trap_warning": "TRAP: If price breaks above but candles show upper wicks → operators testing. Wait for solid close.",
+            "probability": "High" if (fii_bull and pcr and pcr >= 1.0) else "Medium",
+        }
+    )
 
     # Scenario B: Bearish Breakdown (PE)
     pe_trigger = atm - step
     pe_sl_price = atm + (step // 2)
-    scenarios.append({
-        "id": "B",
-        "color": "red",
-        "icon": "bi-arrow-down-circle-fill",
-        "title": "Bearish Breakdown — BUY PE",
-        "strike": pe_trigger,
-        "side": "PE",
-        "condition": f"2 consecutive 5-min candles CLOSE below {pe_trigger}. Volume spike on breakdown.",
-        "entry_strike": f"{pe_trigger} PE",
-        "entry_price": f"₹{pe_otm}–₹{round(pe_otm*1.15)}",
-        "target1": f"₹{round(pe_otm*1.8)}  (spot: {round(pe_wall2/step)*step})",
-        "target2": f"₹{round(pe_otm*2.5)}  (spot: {round(spot - daily_move*0.7)})",
-        "sl": f"₹{max(5,round(pe_otm*0.55))}  (if spot recovers above {pe_sl_price} on 5-min close)",
-        "risk_reward": f"1 : {round((pe_otm*1.8 - pe_otm) / (pe_otm - pe_otm*0.55), 1)}",
-        "time_window": "9:45 AM – 11:30 AM only",
-        "avoid": f"Do NOT enter if first 5-min candle is a big red candle from open — likely a trap",
-        "trap_warning": "TRAP: Like yesterday — opens weak, PE buyers enter, then reversal kills them. Wait for 9:45 confirmation.",
-        "probability": "Medium" if fii_bull else "High",
-    })
+    scenarios.append(
+        {
+            "id": "B",
+            "color": "red",
+            "icon": "bi-arrow-down-circle-fill",
+            "title": "Bearish Breakdown — BUY PE",
+            "strike": pe_trigger,
+            "side": "PE",
+            "condition": f"2 consecutive 5-min candles CLOSE below {pe_trigger}. Volume spike on breakdown.",
+            "entry_strike": f"{pe_trigger} PE",
+            "entry_price": f"₹{pe_otm}–₹{round(pe_otm*1.15)}",
+            "target1": f"₹{round(pe_otm*1.8)}  (spot: {round(pe_wall2/step)*step})",
+            "target2": f"₹{round(pe_otm*2.5)}  (spot: {round(spot - daily_move*0.7)})",
+            "sl": f"₹{max(5,round(pe_otm*0.55))}  (if spot recovers above {pe_sl_price} on 5-min close)",
+            "risk_reward": f"1 : {round((pe_otm*1.8 - pe_otm) / (pe_otm - pe_otm*0.55), 1)}",
+            "time_window": "9:45 AM – 11:30 AM only",
+            "avoid": f"Do NOT enter if first 5-min candle is a big red candle from open — likely a trap",
+            "trap_warning": "TRAP: Like yesterday — opens weak, PE buyers enter, then reversal kills them. Wait for 9:45 confirmation.",
+            "probability": "Medium" if fii_bull else "High",
+        }
+    )
 
     # Scenario C: Sideways / Range Bound (ATM magnet)
-    scenarios.append({
-        "id": "C",
-        "color": "gold",
-        "icon": "bi-arrows-expand",
-        "title": "Sideways Range — AVOID BUYING",
-        "strike": atm,
-        "side": "WAIT",
-        "condition": f"Spot oscillating between {pe_trigger}–{ce_trigger} with no sustained breakout.",
-        "entry_strike": "No trade",
-        "entry_price": "SKIP",
-        "target1": "N/A",
-        "target2": "N/A",
-        "sl": "N/A",
-        "risk_reward": "N/A",
-        "time_window": "Any time",
-        "avoid": "Do NOT buy CE or PE in this range — theta decay destroys both sides on expiry day. Spreads will bleed you.",
-        "trap_warning": "Max Pain = ATM = 23650 today. Operators will pin price near here to expire maximum options worthless.",
-        "probability": "High" if at_max_pain else "Medium",
-        "is_current": at_max_pain,
-    })
+    scenarios.append(
+        {
+            "id": "C",
+            "color": "gold",
+            "icon": "bi-arrows-expand",
+            "title": "Sideways Range — AVOID BUYING",
+            "strike": atm,
+            "side": "WAIT",
+            "condition": f"Spot oscillating between {pe_trigger}–{ce_trigger} with no sustained breakout.",
+            "entry_strike": "No trade",
+            "entry_price": "SKIP",
+            "target1": "N/A",
+            "target2": "N/A",
+            "sl": "N/A",
+            "risk_reward": "N/A",
+            "time_window": "Any time",
+            "avoid": "Do NOT buy CE or PE in this range — theta decay destroys both sides on expiry day. Spreads will bleed you.",
+            "trap_warning": "Max Pain = ATM = 23650 today. Operators will pin price near here to expire maximum options worthless.",
+            "probability": "High" if at_max_pain else "Medium",
+            "is_current": at_max_pain,
+        }
+    )
 
     # Scenario D: Reversal Trap Play (like yesterday)
-    scenarios.append({
-        "id": "D",
-        "color": "purple",
-        "icon": "bi-arrow-repeat",
-        "title": "Reversal Trap Play (Like Yesterday)",
-        "strike": atm,
-        "side": "CE after PE trap / PE after CE trap",
-        "condition": (
-            f"Price opens strongly bearish (below {pe_trigger}) → PE buyers pile in → "
-            f"THEN price reverses back above {atm} by 10-10:30 AM with 2 green 5-min candles"
-        ),
-        "entry_strike": f"ATM CE ({atm} CE) — on confirmed reversal",
-        "entry_price": f"₹{round(ce_atm*0.85)}–₹{ce_atm}  (buy the reversal dip)",
-        "target1": f"₹{round(ce_atm*1.4)}",
-        "target2": f"₹{round(ce_atm*1.8)}",
-        "sl": f"₹{round(ce_atm*0.65)}  (stop if reversal fails, price re-breaks {pe_trigger})",
-        "risk_reward": f"1 : {round((ce_atm*1.4 - ce_atm*0.9) / (ce_atm*0.9 - ce_atm*0.65), 1)}",
-        "time_window": "10:00 AM – 11:00 AM (reversal window)",
-        "avoid": "Do NOT short the initial drop — that's what operators want. Wait for the trap to play out first.",
-        "trap_warning": (
-            "YESTERDAY'S PATTERN: Opened weak → PE buyers got trapped → reversed bullish 10-11 AM. "
-            "AI (ChatGPT/basic systems) said 'SELL/PE' at open — WRONG. "
-            "Experienced traders waited, identified the bear trap, and bought CE on reversal."
-        ),
-        "probability": "Medium",
-        "key_insight": True,
-    })
+    scenarios.append(
+        {
+            "id": "D",
+            "color": "purple",
+            "icon": "bi-arrow-repeat",
+            "title": "Reversal Trap Play (Like Yesterday)",
+            "strike": atm,
+            "side": "CE after PE trap / PE after CE trap",
+            "condition": (
+                f"Price opens strongly bearish (below {pe_trigger}) → PE buyers pile in → "
+                f"THEN price reverses back above {atm} by 10-10:30 AM with 2 green 5-min candles"
+            ),
+            "entry_strike": f"ATM CE ({atm} CE) — on confirmed reversal",
+            "entry_price": f"₹{round(ce_atm*0.85)}–₹{ce_atm}  (buy the reversal dip)",
+            "target1": f"₹{round(ce_atm*1.4)}",
+            "target2": f"₹{round(ce_atm*1.8)}",
+            "sl": f"₹{round(ce_atm*0.65)}  (stop if reversal fails, price re-breaks {pe_trigger})",
+            "risk_reward": f"1 : {round((ce_atm*1.4 - ce_atm*0.9) / (ce_atm*0.9 - ce_atm*0.65), 1)}",
+            "time_window": "10:00 AM – 11:00 AM (reversal window)",
+            "avoid": "Do NOT short the initial drop — that's what operators want. Wait for the trap to play out first.",
+            "trap_warning": (
+                "YESTERDAY'S PATTERN: Opened weak → PE buyers got trapped → reversed bullish 10-11 AM. "
+                "AI (ChatGPT/basic systems) said 'SELL/PE' at open — WRONG. "
+                "Experienced traders waited, identified the bear trap, and bought CE on reversal."
+            ),
+            "probability": "Medium",
+            "key_insight": True,
+        }
+    )
 
     # ── Current most likely scenario ────────────────────────────────────────
     if at_max_pain and pcr_neutral:
@@ -3716,37 +4826,65 @@ def _build_professional_playbook(spot, vix, pcr, max_pain, step, dte,
         current_reason = f"FII +₹{fii_net:,.0f} Cr buying + PCR {pcr:.2f} → bullish lean. Watch for CE breakout above {ce_trigger}."
     elif fii_bear or (pcr and pcr < 0.8):
         current = "B"
-        current_reason = f"Bearish signals dominant. Watch for PE breakdown below {pe_trigger}."
+        current_reason = (
+            f"Bearish signals dominant. Watch for PE breakdown below {pe_trigger}."
+        )
     else:
         current = "C"
-        current_reason = "No clear edge yet. Spot at ATM. Wait for direction — DO NOT anticipate."
+        current_reason = (
+            "No clear edge yet. Spot at ATM. Wait for direction — DO NOT anticipate."
+        )
 
     # ── Professional Rules ───────────────────────────────────────────────────
     rules = [
-        {"icon": "bi-clock-fill", "color": "blue",
-         "rule": "First 30 min = TRAP zone",
-         "detail": "9:15–9:45 AM: Watch only. Never trade the opening spike/drop. Operators test levels and trigger retail stops."},
-        {"icon": "bi-magnet-fill", "color": "gold",
-         "rule": f"Max Pain ₹{max_pain} = Gravitational center",
-         "detail": f"Spot is ₹{abs(spot-max_pain):.0f} from Max Pain today. On expiry, price gravitates toward Max Pain. Don't fight it — trade breakouts FROM this level only."},
-        {"icon": "bi-exclamation-triangle-fill", "color": "red",
-         "rule": "2-candle confirmation rule — ALWAYS",
-         "detail": "Never enter on a single candle breakout. ALWAYS wait for 2 consecutive 5-min closes above/below the trigger. One candle = trap. Two candles = signal."},
-        {"icon": "bi-alarm-fill", "color": "red",
-         "rule": "After 2:00 PM → EXIT ONLY",
-         "detail": "Theta crushes ATM options by ₹1–5 every 5 minutes after 2 PM on expiry. If you hold after 2:30, you're gambling. No new entries after 1:30 PM."},
-        {"icon": "bi-bar-chart-fill", "color": "green",
-         "rule": "Volume confirms breakouts",
-         "detail": "A breakout without volume is a fake-out. Real breakout = price closes above level + volume > 20-period average. No volume = no trade."},
-        {"icon": "bi-shield-fill-x", "color": "red",
-         "rule": "Max 1 trade today — expiry rule",
-         "detail": "On expiry day, one clean trade is enough. Premiums collapse fast after 11:30. If first trade hits SL, STOP for the day. Do not revenge trade."},
-        {"icon": "bi-eye-fill", "color": "blue",
-         "rule": "Watch BANKNIFTY for NIFTY signals",
-         "detail": "BANKNIFTY often leads NIFTY. If BANKNIFTY breaks 53400, NIFTY will follow to 23600. Use it as an early warning system."},
-        {"icon": "bi-graph-down-arrow", "color": "gold",
-         "rule": f"VIX {vix_eff:.1f} = Elevated for expiry",
-         "detail": f"VIX {vix_eff:.1f} means ±{daily_move} pts expected today. ATM options at ₹{ce_atm} are priced correctly. Do NOT buy OTM expecting 3x — unlikely today."},
+        {
+            "icon": "bi-clock-fill",
+            "color": "blue",
+            "rule": "First 30 min = TRAP zone",
+            "detail": "9:15–9:45 AM: Watch only. Never trade the opening spike/drop. Operators test levels and trigger retail stops.",
+        },
+        {
+            "icon": "bi-magnet-fill",
+            "color": "gold",
+            "rule": f"Max Pain ₹{max_pain} = Gravitational center",
+            "detail": f"Spot is ₹{abs(spot-max_pain):.0f} from Max Pain today. On expiry, price gravitates toward Max Pain. Don't fight it — trade breakouts FROM this level only.",
+        },
+        {
+            "icon": "bi-exclamation-triangle-fill",
+            "color": "red",
+            "rule": "2-candle confirmation rule — ALWAYS",
+            "detail": "Never enter on a single candle breakout. ALWAYS wait for 2 consecutive 5-min closes above/below the trigger. One candle = trap. Two candles = signal.",
+        },
+        {
+            "icon": "bi-alarm-fill",
+            "color": "red",
+            "rule": "After 2:00 PM → EXIT ONLY",
+            "detail": "Theta crushes ATM options by ₹1–5 every 5 minutes after 2 PM on expiry. If you hold after 2:30, you're gambling. No new entries after 1:30 PM.",
+        },
+        {
+            "icon": "bi-bar-chart-fill",
+            "color": "green",
+            "rule": "Volume confirms breakouts",
+            "detail": "A breakout without volume is a fake-out. Real breakout = price closes above level + volume > 20-period average. No volume = no trade.",
+        },
+        {
+            "icon": "bi-shield-fill-x",
+            "color": "red",
+            "rule": "Max 1 trade today — expiry rule",
+            "detail": "On expiry day, one clean trade is enough. Premiums collapse fast after 11:30. If first trade hits SL, STOP for the day. Do not revenge trade.",
+        },
+        {
+            "icon": "bi-eye-fill",
+            "color": "blue",
+            "rule": "Watch BANKNIFTY for NIFTY signals",
+            "detail": "BANKNIFTY often leads NIFTY. If BANKNIFTY breaks 53400, NIFTY will follow to 23600. Use it as an early warning system.",
+        },
+        {
+            "icon": "bi-graph-down-arrow",
+            "color": "gold",
+            "rule": f"VIX {vix_eff:.1f} = Elevated for expiry",
+            "detail": f"VIX {vix_eff:.1f} means ±{daily_move} pts expected today. ATM options at ₹{ce_atm} are priced correctly. Do NOT buy OTM expecting 3x — unlikely today.",
+        },
     ]
 
     return {
@@ -3766,7 +4904,9 @@ def _build_professional_playbook(spot, vix, pcr, max_pain, step, dte,
     }
 
 
-def _build_monday_prediction(index: str, spot: float, vix: float, dte: int, step: int) -> dict:
+def _build_monday_prediction(
+    index: str, spot: float, vix: float, dte: int, step: int
+) -> dict:
     """Build next Monday's trade setup — shown on Fridays after 2 PM IST."""
     import math as _m
     from datetime import date as _d, timedelta
@@ -3777,6 +4917,7 @@ def _build_monday_prediction(index: str, spot: float, vix: float, dte: int, step
     # Show Monday card if Friday after 2 PM, or always if DTE <= 1
     from django.utils.timezone import now as _now
     import pytz
+
     ist = pytz.timezone("Asia/Kolkata")
     now_ist = _now().astimezone(ist)
     show = is_friday and now_ist.hour >= 14
@@ -3794,22 +4935,40 @@ def _build_monday_prediction(index: str, spot: float, vix: float, dte: int, step
     # VIX-based expected Monday range
     daily_move = round(spot * (vix / 100) * _m.sqrt(1 / 252))
     expected_high = round(spot + daily_move)
-    expected_low  = round(spot - daily_move)
+    expected_low = round(spot - daily_move)
 
     # Monday option premiums (after weekend theta)
-    ce_atm, pe_atm, _ = _bs_price(spot, atm,        T, _RFR, sigma)
-    ce_otm, _,      _ = _bs_price(spot, atm + step,  T, _RFR, sigma)
-    pe_otm, _,      _ = _bs_price(spot, atm - step,  T, _RFR, sigma)
+    ce_atm, pe_atm, _ = _bs_price(spot, atm, T, _RFR, sigma)
+    ce_otm, _, _ = _bs_price(spot, atm + step, T, _RFR, sigma)
+    pe_otm, _, _ = _bs_price(spot, atm - step, T, _RFR, sigma)
 
     # Trend-based bias
     from marketdata.models import MarketRecord
-    closes = list(MarketRecord.objects.filter(index=index, interval="1d").order_by("-date").values_list("close", flat=True)[:5])
+
+    closes = list(
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .values_list("close", flat=True)[:5]
+    )
     weekly_closes = [float(c) for c in closes]
-    weekly_trend = "UP" if len(weekly_closes) >= 2 and weekly_closes[0] > weekly_closes[-1] else "DOWN"
+    weekly_trend = (
+        "UP"
+        if len(weekly_closes) >= 2 and weekly_closes[0] > weekly_closes[-1]
+        else "DOWN"
+    )
 
     # Gap avg
-    all_days = list(MarketRecord.objects.filter(index=index, interval="1d").order_by("-date")[:15].values_list("open","close"))
-    gaps = [(float(all_days[i][0]) - float(all_days[i+1][1])) / float(all_days[i+1][1]) * 100 for i in range(len(all_days)-1)]
+    all_days = list(
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")[:15]
+        .values_list("open", "close")
+    )
+    gaps = [
+        (float(all_days[i][0]) - float(all_days[i + 1][1]))
+        / float(all_days[i + 1][1])
+        * 100
+        for i in range(len(all_days) - 1)
+    ]
     avg_gap_pct = round(sum(gaps) / len(gaps), 2) if gaps else 0.0
 
     # Monday expected open
@@ -3817,6 +4976,7 @@ def _build_monday_prediction(index: str, spot: float, vix: float, dte: int, step
 
     # Bias
     from marketdata.models import SniperLevel
+
     sl = SniperLevel.objects.filter(index=index).order_by("-date").first()
     sniper_bias = sl.bias if sl else "Neutral"
 
@@ -3828,37 +4988,38 @@ def _build_monday_prediction(index: str, spot: float, vix: float, dte: int, step
         bias, direction = "Neutral", "CE"
 
     rec_strike = atm + step if direction == "CE" else atm - step
-    rec_prem   = round(ce_otm) if direction == "CE" else round(pe_otm)
-    rec_prem   = max(rec_prem, step // 8)
+    rec_prem = round(ce_otm) if direction == "CE" else round(pe_otm)
+    rec_prem = max(rec_prem, step // 8)
 
-    sl_val = round(rec_prem * 0.80)   # 20% SL
-    t1_val = round(rec_prem * 1.40)   # +40% → R:R 2.0
-    t2_val = round(rec_prem * 1.80)   # +80% → R:R 4.0
+    sl_val = round(rec_prem * 0.80)  # 20% SL
+    t1_val = round(rec_prem * 1.40)  # +40% → R:R 2.0
+    t2_val = round(rec_prem * 1.80)  # +80% → R:R 4.0
 
     return {
-        "bias":        bias,
-        "direction":   direction,
-        "atm":         atm,
-        "rec_strike":  rec_strike,
-        "rec_prem":    rec_prem,
-        "sl":          sl_val,
-        "t1":          t1_val,
-        "t2":          t2_val,
+        "bias": bias,
+        "direction": direction,
+        "atm": atm,
+        "rec_strike": rec_strike,
+        "rec_prem": rec_prem,
+        "sl": sl_val,
+        "t1": t1_val,
+        "t2": t2_val,
         "expected_high": expected_high,
-        "expected_low":  expected_low,
-        "mon_open_est":  mon_open_est,
-        "avg_gap_pct":   avg_gap_pct,
-        "daily_move":    daily_move,
-        "mon_dte":       mon_dte,
-        "ce_atm":        round(ce_atm),
-        "pe_atm":        round(pe_atm),
-        "weekly_trend":  weekly_trend,
-        "sniper_bias":   sniper_bias,
+        "expected_low": expected_low,
+        "mon_open_est": mon_open_est,
+        "avg_gap_pct": avg_gap_pct,
+        "daily_move": daily_move,
+        "mon_dte": mon_dte,
+        "ce_atm": round(ce_atm),
+        "pe_atm": round(pe_atm),
+        "weekly_trend": weekly_trend,
+        "sniper_bias": sniper_bias,
     }
 
 
-def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
-                                  pcr: float = 0, max_pain: float = 0) -> dict:
+def _detect_traps_and_reversals(
+    index: str, spot: float, vix: float, dte: int, pcr: float = 0, max_pain: float = 0
+) -> dict:
     """
     Detect market traps, sudden reversal risks, and psychological extremes.
     Returns structured alerts with severity, probability, and trader action.
@@ -3887,14 +5048,15 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
     sl = SniperLevel.objects.filter(index=index).order_by("-date").first()
     sniper_upper = float(sl.upper) if sl else spot * 1.01
     sniper_lower = float(sl.lower) if sl else spot * 0.99
-    sniper_atm   = float(sl.atm)   if sl else atm
+    sniper_atm = float(sl.atm) if sl else atm
 
     # ── Recent 5m candles (last 8) ────────────────────────────────
     candles_5m = list(
         MarketRecord.objects.filter(index=index, interval="5m", date=today)
-        .order_by("-hour").values("open","high","low","close","hour")[:8]
+        .order_by("-hour")
+        .values("open", "high", "low", "close", "hour")[:8]
     )
-    candles_5m = list(reversed(candles_5m))   # oldest first
+    candles_5m = list(reversed(candles_5m))  # oldest first
 
     def _float(v):
         return float(v) if v else 0.0
@@ -3903,35 +5065,43 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
         """Extract wick ratios, body sizes, engulfing patterns from recent candles."""
         sigs = []
         for i, c in enumerate(candles):
-            o, h, l, cl = _float(c["open"]), _float(c["high"]), _float(c["low"]), _float(c["close"])
+            o, h, l, cl = (
+                _float(c["open"]),
+                _float(c["high"]),
+                _float(c["low"]),
+                _float(c["close"]),
+            )
             rng = h - l if h > l else 1
             body = abs(cl - o)
             upper_wick = h - max(cl, o)
             lower_wick = min(cl, o) - l
             green = cl > o
-            sigs.append({
-                "green": green,
-                "body_pct": body / rng,
-                "upper_wick_pct": upper_wick / rng,
-                "lower_wick_pct": lower_wick / rng,
-                "range": rng,
-                "close": cl,
-                "open": o,
-                "high": h,
-                "low": l,
-            })
+            sigs.append(
+                {
+                    "green": green,
+                    "body_pct": body / rng,
+                    "upper_wick_pct": upper_wick / rng,
+                    "lower_wick_pct": lower_wick / rng,
+                    "range": rng,
+                    "close": cl,
+                    "open": o,
+                    "high": h,
+                    "low": l,
+                }
+            )
         return sigs
 
     csigs = _candle_signals(candles_5m) if candles_5m else []
 
     # ── Historical reversal accuracy for this index ────────────────
     revs = OptionReversal.objects.filter(
-        index=index, direction_correct__isnull=False,
-        reversal_date__gte=today - timedelta(days=90)
+        index=index,
+        direction_correct__isnull=False,
+        reversal_date__gte=today - timedelta(days=90),
     )
     hist_total = revs.count()
-    hist_win   = revs.filter(direction_correct=True).count()
-    hist_acc   = round(hist_win / hist_total * 100, 1) if hist_total else 75.0
+    hist_win = revs.filter(direction_correct=True).count()
+    hist_acc = round(hist_win / hist_total * 100, 1) if hist_total else 75.0
 
     # How often do confirmed reversals follow trap breakouts?
     # Approximation from historical data: breakouts above resistance
@@ -3946,28 +5116,32 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
         # Check if recent candles show weakening (upper wicks, red candles)
         if csigs:
             recent_3 = csigs[-3:]
-            red_count  = sum(1 for c in recent_3 if not c["green"])
-            wick_up    = sum(c["upper_wick_pct"] for c in recent_3) / len(recent_3)
-            weakening  = red_count >= 2 or wick_up > 0.35
+            red_count = sum(1 for c in recent_3 if not c["green"])
+            wick_up = sum(c["upper_wick_pct"] for c in recent_3) / len(recent_3)
+            weakening = red_count >= 2 or wick_up > 0.35
 
             if weakening or excess_pct > 0.5:
                 severity = "HIGH" if (weakening and excess_pct > 0.3) else "MEDIUM"
-                alerts.append({
-                    "type": "BULL_TRAP",
-                    "severity": severity,
-                    "icon": "🚨",
-                    "title": "Bull Trap Warning",
-                    "detail": (
-                        f"Spot ₹{spot:,.0f} is {excess_pct:.1f}% above resistance "
-                        f"₹{sniper_upper:,.0f}. "
-                        f"{'Recent candles show rejection (upper wicks + red bars). ' if weakening else ''}"
-                        f"Historically, {trap_reversal_rate}% of such breakouts reverse within 30–60 min."
-                    ),
-                    "action": "Avoid BUY CE here. Wait for pullback to ₹{:.0f} before entering.".format(sniper_upper),
-                    "psychology": "FOMO buyers chase breakout. Smart money distributes at resistance. Retail gets trapped.",
-                    "probability": trap_reversal_rate,
-                    "color": "red",
-                })
+                alerts.append(
+                    {
+                        "type": "BULL_TRAP",
+                        "severity": severity,
+                        "icon": "🚨",
+                        "title": "Bull Trap Warning",
+                        "detail": (
+                            f"Spot ₹{spot:,.0f} is {excess_pct:.1f}% above resistance "
+                            f"₹{sniper_upper:,.0f}. "
+                            f"{'Recent candles show rejection (upper wicks + red bars). ' if weakening else ''}"
+                            f"Historically, {trap_reversal_rate}% of such breakouts reverse within 30–60 min."
+                        ),
+                        "action": "Avoid BUY CE here. Wait for pullback to ₹{:.0f} before entering.".format(
+                            sniper_upper
+                        ),
+                        "psychology": "FOMO buyers chase breakout. Smart money distributes at resistance. Retail gets trapped.",
+                        "probability": trap_reversal_rate,
+                        "color": "red",
+                    }
+                )
 
     # ═══════════════════════════════════════════════════════════════
     # 2. BEAR TRAP — Price below support, stop hunt, likely to reverse up
@@ -3977,30 +5151,34 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
         if csigs:
             recent_3 = csigs[-3:]
             green_count = sum(1 for c in recent_3 if c["green"])
-            wick_dn     = sum(c["lower_wick_pct"] for c in recent_3) / len(recent_3)
-            recovering  = green_count >= 2 or wick_dn > 0.35
+            wick_dn = sum(c["lower_wick_pct"] for c in recent_3) / len(recent_3)
+            recovering = green_count >= 2 or wick_dn > 0.35
 
             # VIX spike = panic = reversal likely
             vix_panic = vix and vix > 22
 
             if recovering or vix_panic or excess_pct > 0.5:
                 severity = "HIGH" if (recovering or vix_panic) else "MEDIUM"
-                alerts.append({
-                    "type": "BEAR_TRAP",
-                    "severity": severity,
-                    "icon": "⚡",
-                    "title": "Bear Trap / Stop Hunt",
-                    "detail": (
-                        f"Spot ₹{spot:,.0f} broke below support ₹{sniper_lower:,.0f} by {excess_pct:.1f}%. "
-                        f"{'VIX spike ({:.1f}) signals panic selling — often reverses. '.format(vix) if vix_panic else ''}"
-                        f"{'Recovery candles / lower wicks detected. ' if recovering else ''}"
-                        f"Classic stop-hunt: stops below support triggered, then smart money buys the dip."
-                    ),
-                    "action": "Avoid BUY PE here. If 2 green 5m candles close back above ₹{:.0f}, CE trade setup.".format(sniper_lower),
-                    "psychology": "Retail stops triggered below support. Institutions buy panic. Bears get trapped short.",
-                    "probability": trap_reversal_rate,
-                    "color": "orange",
-                })
+                alerts.append(
+                    {
+                        "type": "BEAR_TRAP",
+                        "severity": severity,
+                        "icon": "⚡",
+                        "title": "Bear Trap / Stop Hunt",
+                        "detail": (
+                            f"Spot ₹{spot:,.0f} broke below support ₹{sniper_lower:,.0f} by {excess_pct:.1f}%. "
+                            f"{'VIX spike ({:.1f}) signals panic selling — often reverses. '.format(vix) if vix_panic else ''}"
+                            f"{'Recovery candles / lower wicks detected. ' if recovering else ''}"
+                            f"Classic stop-hunt: stops below support triggered, then smart money buys the dip."
+                        ),
+                        "action": "Avoid BUY PE here. If 2 green 5m candles close back above ₹{:.0f}, CE trade setup.".format(
+                            sniper_lower
+                        ),
+                        "psychology": "Retail stops triggered below support. Institutions buy panic. Bears get trapped short.",
+                        "probability": trap_reversal_rate,
+                        "color": "orange",
+                    }
+                )
 
     # ═══════════════════════════════════════════════════════════════
     # 3. STOP HUNT — Wick pierces key level then snaps back
@@ -4009,48 +5187,60 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
         last = csigs[-1]
         prev = csigs[-2]
         # Upper stop hunt: high pierces sniper_upper but close is below
-        if (last["high"] > sniper_upper and last["close"] < sniper_upper
-                and last["upper_wick_pct"] > 0.40):
-            alerts.append({
-                "type": "STOP_HUNT_UP",
-                "severity": "MEDIUM",
-                "icon": "🎯",
-                "title": "Stop Hunt at Upper Level",
-                "detail": (
-                    f"Last 5m candle spiked to ₹{last['high']:.0f} (above resistance ₹{sniper_upper:.0f}) "
-                    f"but closed at ₹{last['close']:.0f} — {int(last['upper_wick_pct']*100)}% upper wick. "
-                    f"Classic liquidity grab: CE stops triggered above resistance, then reversal."
-                ),
-                "action": "High probability PE trade on next 5m candle confirmation.",
-                "psychology": "Market makers hunt liquidity (buy orders / CE stops) above resistance, then sell.",
-                "probability": 68,
-                "color": "orange",
-            })
+        if (
+            last["high"] > sniper_upper
+            and last["close"] < sniper_upper
+            and last["upper_wick_pct"] > 0.40
+        ):
+            alerts.append(
+                {
+                    "type": "STOP_HUNT_UP",
+                    "severity": "MEDIUM",
+                    "icon": "🎯",
+                    "title": "Stop Hunt at Upper Level",
+                    "detail": (
+                        f"Last 5m candle spiked to ₹{last['high']:.0f} (above resistance ₹{sniper_upper:.0f}) "
+                        f"but closed at ₹{last['close']:.0f} — {int(last['upper_wick_pct']*100)}% upper wick. "
+                        f"Classic liquidity grab: CE stops triggered above resistance, then reversal."
+                    ),
+                    "action": "High probability PE trade on next 5m candle confirmation.",
+                    "psychology": "Market makers hunt liquidity (buy orders / CE stops) above resistance, then sell.",
+                    "probability": 68,
+                    "color": "orange",
+                }
+            )
         # Lower stop hunt: low pierces sniper_lower but close is above
-        if (last["low"] < sniper_lower and last["close"] > sniper_lower
-                and last["lower_wick_pct"] > 0.40):
-            alerts.append({
-                "type": "STOP_HUNT_DOWN",
-                "severity": "MEDIUM",
-                "icon": "🎯",
-                "title": "Stop Hunt at Lower Level",
-                "detail": (
-                    f"Last 5m candle dipped to ₹{last['low']:.0f} (below support ₹{sniper_lower:.0f}) "
-                    f"but closed at ₹{last['close']:.0f} — {int(last['lower_wick_pct']*100)}% lower wick. "
-                    f"PE stops triggered, smart money absorbed selling."
-                ),
-                "action": "High probability CE trade — wait for 1 green 5m candle confirmation.",
-                "psychology": "Institutional accumulation at support — stop hunt completed, direction likely UP.",
-                "probability": 68,
-                "color": "green",
-            })
+        if (
+            last["low"] < sniper_lower
+            and last["close"] > sniper_lower
+            and last["lower_wick_pct"] > 0.40
+        ):
+            alerts.append(
+                {
+                    "type": "STOP_HUNT_DOWN",
+                    "severity": "MEDIUM",
+                    "icon": "🎯",
+                    "title": "Stop Hunt at Lower Level",
+                    "detail": (
+                        f"Last 5m candle dipped to ₹{last['low']:.0f} (below support ₹{sniper_lower:.0f}) "
+                        f"but closed at ₹{last['close']:.0f} — {int(last['lower_wick_pct']*100)}% lower wick. "
+                        f"PE stops triggered, smart money absorbed selling."
+                    ),
+                    "action": "High probability CE trade — wait for 1 green 5m candle confirmation.",
+                    "psychology": "Institutional accumulation at support — stop hunt completed, direction likely UP.",
+                    "probability": 68,
+                    "color": "green",
+                }
+            )
 
     # ═══════════════════════════════════════════════════════════════
     # 4. TREND EXHAUSTION — Current move overextended
     # ═══════════════════════════════════════════════════════════════
     if csigs and len(csigs) >= 5:
         # Day's range
-        day_rec = MarketRecord.objects.filter(index=index, interval="1d", date=today).first()
+        day_rec = MarketRecord.objects.filter(
+            index=index, interval="1d", date=today
+        ).first()
         if day_rec:
             day_open = _float(day_rec.open)
             day_move_pct = abs(spot - day_open) / day_open * 100
@@ -4064,8 +5254,8 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
             # Big wicks in trend direction = rejection
             avg_wick_in_dir = (
                 sum(c["upper_wick_pct"] for c in last_3) / 3
-                if trend_is_up else
-                sum(c["lower_wick_pct"] for c in last_3) / 3
+                if trend_is_up
+                else sum(c["lower_wick_pct"] for c in last_3) / 3
             )
 
             if day_move_pct > 1.2 and (shrinking or avg_wick_in_dir > 0.35):
@@ -4073,29 +5263,31 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
                 direction_word = "up" if trend_is_up else "down"
                 # Historical: After 1.5%+ intraday move, reversion probability
                 reversion_prob = min(80, 50 + int(day_move_pct * 10))
-                alerts.append({
-                    "type": "EXHAUSTION",
-                    "severity": severity,
-                    "icon": "⚠️",
-                    "title": f"Trend Exhaustion — {direction_word.upper()} move overextended",
-                    "detail": (
-                        f"Market has moved {day_move_pct:.1f}% {'up' if trend_is_up else 'down'} today "
-                        f"(₹{day_open:.0f} → ₹{spot:.0f}). "
-                        f"{'Candle bodies shrinking = momentum fading. ' if shrinking else ''}"
-                        f"{'Wicks in trend direction = price rejection. ' if avg_wick_in_dir > 0.35 else ''}"
-                        f"Historical reversal probability after >{day_move_pct:.1f}% move: ~{reversion_prob}%."
-                    ),
-                    "action": (
-                        "Reduce position size by 50%. Book partial profits if holding. "
-                        "Avoid fresh trades in trend direction — look for reversal setup instead."
-                    ),
-                    "psychology": (
-                        "Late retail entries chase the move. Smart money takes profits. "
-                        "Weak hands buy tops or sell bottoms — the classic 'greater fool' trap."
-                    ),
-                    "probability": reversion_prob,
-                    "color": "orange",
-                })
+                alerts.append(
+                    {
+                        "type": "EXHAUSTION",
+                        "severity": severity,
+                        "icon": "⚠️",
+                        "title": f"Trend Exhaustion — {direction_word.upper()} move overextended",
+                        "detail": (
+                            f"Market has moved {day_move_pct:.1f}% {'up' if trend_is_up else 'down'} today "
+                            f"(₹{day_open:.0f} → ₹{spot:.0f}). "
+                            f"{'Candle bodies shrinking = momentum fading. ' if shrinking else ''}"
+                            f"{'Wicks in trend direction = price rejection. ' if avg_wick_in_dir > 0.35 else ''}"
+                            f"Historical reversal probability after >{day_move_pct:.1f}% move: ~{reversion_prob}%."
+                        ),
+                        "action": (
+                            "Reduce position size by 50%. Book partial profits if holding. "
+                            "Avoid fresh trades in trend direction — look for reversal setup instead."
+                        ),
+                        "psychology": (
+                            "Late retail entries chase the move. Smart money takes profits. "
+                            "Weak hands buy tops or sell bottoms — the classic 'greater fool' trap."
+                        ),
+                        "probability": reversion_prob,
+                        "color": "orange",
+                    }
+                )
 
     # ═══════════════════════════════════════════════════════════════
     # 5. MAX PAIN GRAVITY — Near expiry, price pulled toward max pain
@@ -4105,28 +5297,30 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
         if distance_pct > 0.4:
             gravity_strength = {3: 55, 2: 68, 1: 82}.get(dte, 55)
             direction = "DOWN to" if spot > max_pain else "UP to"
-            alerts.append({
-                "type": "MAX_PAIN_GRAVITY",
-                "severity": "HIGH" if dte <= 1 else "MEDIUM",
-                "icon": "🧲",
-                "title": f"Max Pain Magnet — {dte}d to expiry",
-                "detail": (
-                    f"Max Pain = ₹{max_pain:,.0f} | Spot = ₹{spot:,.0f} | Gap = {distance_pct:.1f}%. "
-                    f"With {dte} day{'s' if dte>1 else ''} to expiry, market makers benefit when price "
-                    f"settles at max pain. Historical pull probability: {gravity_strength}%."
-                ),
-                "action": (
-                    f"Expect drift {direction} ₹{max_pain:,.0f}. "
-                    f"{'BUY PE' if spot > max_pain else 'BUY CE'} with small lots. "
-                    f"Exit before 3:00 PM — last-hour moves can overshoot and reverse sharply."
-                ),
-                "psychology": (
-                    "Option writers (market makers) delta-hedge their books to push price toward "
-                    "max pain at expiry — maximum number of options expire worthless, maximizing their profit."
-                ),
-                "probability": gravity_strength,
-                "color": "purple",
-            })
+            alerts.append(
+                {
+                    "type": "MAX_PAIN_GRAVITY",
+                    "severity": "HIGH" if dte <= 1 else "MEDIUM",
+                    "icon": "🧲",
+                    "title": f"Max Pain Magnet — {dte}d to expiry",
+                    "detail": (
+                        f"Max Pain = ₹{max_pain:,.0f} | Spot = ₹{spot:,.0f} | Gap = {distance_pct:.1f}%. "
+                        f"With {dte} day{'s' if dte>1 else ''} to expiry, market makers benefit when price "
+                        f"settles at max pain. Historical pull probability: {gravity_strength}%."
+                    ),
+                    "action": (
+                        f"Expect drift {direction} ₹{max_pain:,.0f}. "
+                        f"{'BUY PE' if spot > max_pain else 'BUY CE'} with small lots. "
+                        f"Exit before 3:00 PM — last-hour moves can overshoot and reverse sharply."
+                    ),
+                    "psychology": (
+                        "Option writers (market makers) delta-hedge their books to push price toward "
+                        "max pain at expiry — maximum number of options expire worthless, maximizing their profit."
+                    ),
+                    "probability": gravity_strength,
+                    "color": "purple",
+                }
+            )
 
     # ═══════════════════════════════════════════════════════════════
     # 6. EXPIRY PINNING — Price stuck at ATM on expiry day
@@ -4134,28 +5328,30 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
     if dte == 0:
         pin_distance = abs(spot - atm)
         if pin_distance < step * 0.5:
-            alerts.append({
-                "type": "EXPIRY_PIN",
-                "severity": "HIGH",
-                "icon": "📌",
-                "title": "Expiry Pin Risk — Both sides at war",
-                "detail": (
-                    f"EXPIRY TODAY. Spot ₹{spot:.0f} is within ₹{pin_distance:.0f} of ATM {atm}. "
-                    f"Both CE and PE writers are defending the ATM strike — expect violent moves "
-                    f"followed by sharp reversals throughout the day."
-                ),
-                "action": (
-                    "Scalping only — no overnight hold. "
-                    "Buy options only when spot clearly breaks ATM ± 0.3% with volume. "
-                    "Small lots, 15–20% SL, book at first target. DO NOT hold into 3:15 PM."
-                ),
-                "psychology": (
-                    "CE writers sell every rally above ATM. PE writers buy every dip below ATM. "
-                    "The battle creates a whipsaw environment — retail loses both ways."
-                ),
-                "probability": 78,
-                "color": "red",
-            })
+            alerts.append(
+                {
+                    "type": "EXPIRY_PIN",
+                    "severity": "HIGH",
+                    "icon": "📌",
+                    "title": "Expiry Pin Risk — Both sides at war",
+                    "detail": (
+                        f"EXPIRY TODAY. Spot ₹{spot:.0f} is within ₹{pin_distance:.0f} of ATM {atm}. "
+                        f"Both CE and PE writers are defending the ATM strike — expect violent moves "
+                        f"followed by sharp reversals throughout the day."
+                    ),
+                    "action": (
+                        "Scalping only — no overnight hold. "
+                        "Buy options only when spot clearly breaks ATM ± 0.3% with volume. "
+                        "Small lots, 15–20% SL, book at first target. DO NOT hold into 3:15 PM."
+                    ),
+                    "psychology": (
+                        "CE writers sell every rally above ATM. PE writers buy every dip below ATM. "
+                        "The battle creates a whipsaw environment — retail loses both ways."
+                    ),
+                    "probability": 78,
+                    "color": "red",
+                }
+            )
 
     # ═══════════════════════════════════════════════════════════════
     # 7. HUMAN PSYCHOLOGY SIGNALS
@@ -4165,28 +5361,32 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
     if vix:
         if vix >= 25:
             psychology["fear_greed"] = {
-                "label": "EXTREME FEAR", "value": vix,
+                "label": "EXTREME FEAR",
+                "value": vix,
                 "color": "red",
                 "signal": "Contrarian BUY signal — retail is panicking. Smart money accumulates. 72% of times VIX>25 reverses UP within 2–3 days.",
                 "action": "Reduce PE exposure. Look for CE setups on bounce confirmation.",
             }
         elif vix >= 20:
             psychology["fear_greed"] = {
-                "label": "FEAR", "value": vix,
+                "label": "FEAR",
+                "value": vix,
                 "color": "orange",
                 "signal": "Elevated fear — option premiums expensive. Buyers overpaying. Market often overshoots on down moves.",
                 "action": "Be selective. Wait for 5m stabilisation before CE entry.",
             }
         elif vix <= 11:
             psychology["fear_greed"] = {
-                "label": "EXTREME GREED / COMPLACENCY", "value": vix,
+                "label": "EXTREME GREED / COMPLACENCY",
+                "value": vix,
                 "color": "gold",
                 "signal": "VIX at multi-month low — complacency. Market vulnerable to sudden spike. Historically precedes sharp sell-offs.",
                 "action": "Avoid buying expensive CE options. Premiums will collapse on any dip.",
             }
         else:
             psychology["fear_greed"] = {
-                "label": "NEUTRAL", "value": vix,
+                "label": "NEUTRAL",
+                "value": vix,
                 "color": "green",
                 "signal": "VIX in normal range — balanced market. Option premiums fairly priced.",
                 "action": "Normal trading conditions. Follow trend signals.",
@@ -4196,28 +5396,32 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
     if pcr:
         if pcr > 1.4:
             psychology["pcr_sentiment"] = {
-                "label": "EXTREME PUT BUYING", "value": pcr,
+                "label": "EXTREME PUT BUYING",
+                "value": pcr,
                 "color": "red",
                 "signal": f"PCR={pcr} — too many puts. Crowded bearish trade. Historically, PCR>1.4 is a contrarian bullish signal — market reverses UP {hist_acc:.0f}% of the time.",
                 "action": "Be cautious of PE trades. Smart money may be on opposite side.",
             }
         elif pcr < 0.7:
             psychology["pcr_sentiment"] = {
-                "label": "EXTREME CALL BUYING", "value": pcr,
+                "label": "EXTREME CALL BUYING",
+                "value": pcr,
                 "color": "green",
                 "signal": f"PCR={pcr} — excessive call buying. Retail euphoria. CE writers will be aggressive. Market often falls from these levels.",
                 "action": "Reduce CE size. Market makers will resist the rally.",
             }
         elif pcr >= 1.0:
             psychology["pcr_sentiment"] = {
-                "label": "MILDLY BULLISH", "value": pcr,
+                "label": "MILDLY BULLISH",
+                "value": pcr,
                 "color": "green",
                 "signal": f"PCR={pcr} — put writers dominating. Options market leaning bullish.",
                 "action": "CE trades favoured by smart money positioning.",
             }
         else:
             psychology["pcr_sentiment"] = {
-                "label": "NEUTRAL / SLIGHT BEAR BIAS", "value": pcr,
+                "label": "NEUTRAL / SLIGHT BEAR BIAS",
+                "value": pcr,
                 "color": "gold",
                 "signal": f"PCR={pcr} — balanced to slightly bearish options positioning.",
                 "action": "Wait for PCR to confirm direction before trade.",
@@ -4226,7 +5430,8 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
     # Herd behavior — consecutive day streak
     recent_days = list(
         MarketRecord.objects.filter(index=index, interval="1d")
-        .order_by("-date").values("close", "open")[:5]
+        .order_by("-date")
+        .values("close", "open")[:5]
     )
     if len(recent_days) >= 3:
         streaks = []
@@ -4261,9 +5466,13 @@ def _detect_traps_and_reversals(index: str, spot: float, vix: float, dte: int,
             f"{'High confidence — system is reading this market well.' if hist_acc >= 75 else 'Moderate confidence — use smaller position sizes.' if hist_acc >= 60 else 'Low accuracy period — trade with extra caution.'}"
         ),
         "action": (
-            "Increase position size to 1.5× normal." if hist_acc >= 80
-            else "Use normal position size." if hist_acc >= 70
-            else "Reduce to 0.5× position size until accuracy recovers."
+            "Increase position size to 1.5× normal."
+            if hist_acc >= 80
+            else (
+                "Use normal position size."
+                if hist_acc >= 70
+                else "Reduce to 0.5× position size until accuracy recovers."
+            )
         ),
     }
 
@@ -4300,28 +5509,31 @@ def _build_trade_from_cache(index: str, spot: float, step: int, dte: int) -> dic
     from optionchain import data_cache as _dc
     import math as _m
 
-    lot_map = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-    lot = lot_map.get(index, 65)
+    try:
+        from marketdata.models import get_index_config
+        lot = get_index_config(index)["lot_size"]
+    except Exception:
+        lot = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
 
     cached = _dc.get(index)
     if not cached:
         return {"short_term": None, "long_term": None}
 
-    sig    = cached.get("signal", {})
-    conf   = sig.get("confidence", 0)
-    dirn   = sig.get("direction", "WAIT")      # CE / PE / WAIT
-    bias   = sig.get("direction_bias", "NEUTRAL")
+    sig = cached.get("signal", {})
+    conf = sig.get("confidence", 0)
+    dirn = sig.get("direction", "WAIT")  # CE / PE / WAIT
+    bias = sig.get("direction_bias", "NEUTRAL")
     bull_s = sig.get("bull_score", 0)
     bear_s = sig.get("bear_score", 0)
 
     if dirn not in ("CE", "PE") or conf < 55:
         return {"short_term": None, "long_term": None}
 
-    atm    = cached.get("atm") or (round(spot / step) * step if spot else 0)
+    atm = cached.get("atm") or (round(spot / step) * step if spot else 0)
     atm_ce = cached.get("atm_ce", 0) or 0
     atm_pe = cached.get("atm_pe", 0) or 0
-    prem   = round(atm_ce if dirn == "CE" else atm_pe) or max(step // 5, 10)
-    otm_k  = atm + step if dirn == "CE" else atm - step
+    prem = round(atm_ce if dirn == "CE" else atm_pe) or max(step // 5, 10)
+    otm_k = atm + step if dirn == "CE" else atm - step
 
     conf_label = "STRONG" if conf >= 70 else "MODERATE"
 
@@ -4330,29 +5542,38 @@ def _build_trade_from_cache(index: str, spot: float, step: int, dte: int) -> dic
     # Set entry at current price ±3% so trader buys immediately.
     # MEDIUM confidence (55–69%): small pullback acceptable, set -8% to +3%.
     if conf >= 70:
-        entry_lo = round(prem * 0.97)   # buy anywhere near current price
+        entry_lo = round(prem * 0.97)  # buy anywhere near current price
         entry_hi = round(prem * 1.07)
         entry_note = "BUY AT MARKET — strong signal, do NOT wait for a lower price"
     else:
-        entry_lo = round(prem * 0.92)   # wait for a small 5-8% dip
+        entry_lo = round(prem * 0.92)  # wait for a small 5-8% dip
         entry_hi = round(prem * 1.03)
-        entry_note = "Buy on a small dip to entry zone — wait for pullback before entering"
+        entry_note = (
+            "Buy on a small dip to entry zone — wait for pullback before entering"
+        )
 
-    # DTE-aware SL: tighter near expiry, always targets 1:2 R:R
-    sl_pct = 15 if dte <= 0 else 18 if dte <= 1 else 20
-    t1_pct = sl_pct * 2   # 1:2 R:R
-    t2_pct = sl_pct * 4   # 1:4 R:R
-    sl  = round(prem * (1 - sl_pct / 100))
-    t1  = round(prem * (1 + t1_pct / 100))
-    t2  = round(prem * (1 + t2_pct / 100))
-    rr  = 2.0
-    be  = round(atm + prem if dirn == "CE" else atm - prem, 1)
+    # DTE-first target sizing — aligned with signal engine
+    # Near-expiry: tight targets (decay eats premium fast, grab quick)
+    if dte <= 0:
+        sl_pct, t1_pct, t2_pct = 10, 10, 18
+    elif dte <= 2:
+        sl_pct, t1_pct, t2_pct = 12, 13, 23
+    elif dte <= 5:
+        sl_pct, t1_pct, t2_pct = 15, 18, 30
+    else:
+        sl_pct, t1_pct, t2_pct = 18, 22, 38
+    sl = round(prem * (1 - sl_pct / 100))
+    t1 = round(prem * (1 + t1_pct / 100))
+    t2 = round(prem * (1 + t2_pct / 100))
+    rr = round(t1_pct / sl_pct, 1)
+    be = round(atm + prem if dirn == "CE" else atm - prem, 1)
 
     # Long-term: OTM strike, wider targets
     from optionchain.services import _bs_price, RISK_FREE_RATE, _vix_term_scale
+
     _vix_eff = float(cached.get("vix", 16.0) or 16.0)
-    _sigma   = (_vix_eff / 100) * _vix_term_scale(dte)
-    _T       = max(dte, 0.5) / 365 if dte > 0 else 6.25 / 8760
+    _sigma = (_vix_eff / 100) * _vix_term_scale(dte)
+    _T = max(dte, 0.5) / 365 if dte > 0 else 6.25 / 8760
     try:
         _ce_p, _pe_p, _ = _bs_price(spot or atm, otm_k, _T, RISK_FREE_RATE, _sigma)
         lt_prem = max(round(_ce_p if dirn == "CE" else _pe_p), step // 8)
@@ -4367,66 +5588,68 @@ def _build_trade_from_cache(index: str, spot: float, step: int, dte: int) -> dic
         lt_entry_lo = round(lt_prem * 0.92)
         lt_entry_hi = round(lt_prem * 1.03)
 
-    lt_sl = round(lt_prem * 0.70)   # 30% SL (was 40%)
-    lt_t1 = round(lt_prem * 1.60)   # +60% → R:R 2.0
+    lt_sl = round(lt_prem * 0.70)  # 30% SL (was 40%)
+    lt_t1 = round(lt_prem * 1.60)  # +60% → R:R 2.0
     lt_t2 = round(lt_prem * 2.20)
     lt_t3 = round(lt_prem * 3.00)
     lt_rr = round((lt_t1 - lt_prem) / max(lt_prem - lt_sl, 1), 1)
 
     short_term = {
-        "direction":   dirn,
-        "strike":      int(atm),
-        "prem":        prem,
-        "entry_lo":    entry_lo,
-        "entry_hi":    entry_hi,
-        "entry_note":  entry_note,
-        "sl":          sl,
-        "t1":          t1,
-        "t2":          t2,
-        "sl_pct":      sl_pct,
-        "t1_pct":      t1_pct,
-        "t2_pct":      t2_pct,
-        "rr":          rr,
-        "confidence":  conf,
-        "label":       conf_label,
-        "hold":        "15 min – 2 hrs",
-        "basis":       f"{bias} | Bull:{bull_s} Bear:{bear_s}",
-        "breakeven":   be,
+        "direction": dirn,
+        "strike": int(atm),
+        "prem": prem,
+        "entry_lo": entry_lo,
+        "entry_hi": entry_hi,
+        "entry_note": entry_note,
+        "sl": sl,
+        "t1": t1,
+        "t2": t2,
+        "sl_pct": sl_pct,
+        "t1_pct": t1_pct,
+        "t2_pct": t2_pct,
+        "rr": rr,
+        "confidence": conf,
+        "label": conf_label,
+        "hold": "15 min – 2 hrs",
+        "basis": f"{bias} | Bull:{bull_s} Bear:{bear_s}",
+        "breakeven": be,
         "capital_lot": prem * lot,
-        "theta_lot":   0,
+        "theta_lot": 0,
     }
 
     long_term = None
     if dte >= 2:
         long_term = {
-            "direction":  dirn,
-            "strike":     int(otm_k),
-            "prem":       lt_prem,
-            "entry_lo":   lt_entry_lo,
-            "entry_hi":   lt_entry_hi,
+            "direction": dirn,
+            "strike": int(otm_k),
+            "prem": lt_prem,
+            "entry_lo": lt_entry_lo,
+            "entry_hi": lt_entry_hi,
             "entry_note": entry_note,
-            "sl":         lt_sl,
-            "t1":         lt_t1,
-            "t2":         lt_t2,
-            "t3":         lt_t3,
-            "sl_pct":     40,
-            "t1_pct":     60,
-            "t2_pct":     100,
-            "t3_pct":     150,
-            "rr":         lt_rr,
+            "sl": lt_sl,
+            "t1": lt_t1,
+            "t2": lt_t2,
+            "t3": lt_t3,
+            "sl_pct": 40,
+            "t1_pct": 60,
+            "t2_pct": 100,
+            "t3_pct": 150,
+            "rr": lt_rr,
             "confidence": conf,
-            "label":      conf_label,
-            "hold":       f"1 – {min(dte, 4)} days",
-            "basis":      f"{bias} | Bull:{bull_s} Bear:{bear_s}",
-            "breakeven":  round(otm_k + lt_prem if dirn == "CE" else otm_k - lt_prem, 1),
+            "label": conf_label,
+            "hold": f"1 – {min(dte, 4)} days",
+            "basis": f"{bias} | Bull:{bull_s} Bear:{bear_s}",
+            "breakeven": round(otm_k + lt_prem if dirn == "CE" else otm_k - lt_prem, 1),
             "capital_lot": lt_prem * lot,
-            "theta_lot":  0,
+            "theta_lot": 0,
         }
 
     return {"short_term": short_term, "long_term": long_term}
 
 
-def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int) -> dict:
+def _generate_multitf_predictions(
+    index: str, spot: float, vix: float, dte: int
+) -> dict:
     """
     Generate short-term (intraday) and long-term (swing) predictions
     from multi-timeframe candle data and sniper levels.
@@ -4447,8 +5670,8 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
         """Simple trend from a list of close prices."""
         if len(candles) < 2:
             return "NEUTRAL"
-        up = sum(1 for i in range(1, len(candles)) if candles[i] > candles[i-1])
-        down = sum(1 for i in range(1, len(candles)) if candles[i] < candles[i-1])
+        up = sum(1 for i in range(1, len(candles)) if candles[i] > candles[i - 1])
+        down = sum(1 for i in range(1, len(candles)) if candles[i] < candles[i - 1])
         if up > down * 1.5:
             return "UP"
         if down > up * 1.5:
@@ -4456,9 +5679,11 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
         return "NEUTRAL"
 
     def _candles(interval, n=6):
-        qs = (MarketRecord.objects
-              .filter(index=index, interval=interval, date=today)
-              .order_by("hour").values_list("close", "open", "high", "low"))
+        qs = (
+            MarketRecord.objects.filter(index=index, interval=interval, date=today)
+            .order_by("hour")
+            .values_list("close", "open", "high", "low")
+        )
         rows = list(qs)[-n:]
         return rows
 
@@ -4477,22 +5702,24 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
         sigma_main = (vix_eff / 100) * 2.11
     else:
         T_main = max(dte, 0.5) / 365
-        scale = 0.79 if dte <= 5 else (0.87 if dte <= 14 else (0.94 if dte <= 30 else 1.0))
+        scale = (
+            0.79 if dte <= 5 else (0.87 if dte <= 14 else (0.94 if dte <= 30 else 1.0))
+        )
         sigma_main = (vix_eff / 100) * scale
 
     # ── Sniper levels ─────────────────────────────────────────────
     sl_obj = SniperLevel.objects.filter(index=index).order_by("-date").first()
     sniper_upper = float(sl_obj.upper) if sl_obj else atm + step * 2
     sniper_lower = float(sl_obj.lower) if sl_obj else atm - step * 2
-    sniper_bias  = sl_obj.bias if sl_obj else "Neutral"
+    sniper_bias = sl_obj.bias if sl_obj else "Neutral"
 
     # ══════════════════════════════════════════════════════
     # SHORT-TERM PREDICTION (5m + 30m → intraday)
     # ══════════════════════════════════════════════════════
-    c5m  = [r[0] for r in _candles("5m", 6)]
+    c5m = [r[0] for r in _candles("5m", 6)]
     c30m = [r[0] for r in _candles("30m", 4)]
 
-    t5m  = _trend(c5m)
+    t5m = _trend(c5m)
     t30m = _trend(c30m)
 
     # Alignment score: both up=strong, mixed=weak, both down=strong bearish
@@ -4531,10 +5758,10 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
         st_prem = _bs_premium(st_strike, st_dir, T_main, sigma_main)
         st_prem = max(st_prem, step // 5)
 
-        st_sl  = round(st_prem * 0.80)   # 20% SL (tight for intraday)
-        st_t1  = round(st_prem * 1.25)   # +25%
-        st_t2  = round(st_prem * 1.50)   # +50%
-        st_rr  = round((st_t1 - st_prem) / max(st_prem - st_sl, 1), 1)
+        st_sl = round(st_prem * 0.80)  # 20% SL (tight for intraday)
+        st_t1 = round(st_prem * 1.25)  # +25%
+        st_t2 = round(st_prem * 1.50)  # +50%
+        st_rr = round((st_t1 - st_prem) / max(st_prem - st_sl, 1), 1)
         st_label = "STRONG" if st_conf >= 70 else "MODERATE"
 
         short_term = {
@@ -4551,7 +5778,9 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
             "t2_pct": 50,
             "rr": st_rr,
             "confidence": st_conf,
-            "label": ("STRONG" if st_conf >= 70 else "MODERATE" if st_conf >= 55 else "WEAK"),
+            "label": (
+                "STRONG" if st_conf >= 70 else "MODERATE" if st_conf >= 55 else "WEAK"
+            ),
             "hold": "15 min – 2 hrs",
             "tf5": t5m,
             "tf30": t30m,
@@ -4562,9 +5791,11 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
     # LONG-TERM PREDICTION (1h + 1d → swing 1–4 days)
     # ══════════════════════════════════════════════════════
     c1h = [r[0] for r in _candles("1h", 5)]
-    c1d_qs = (MarketRecord.objects
-               .filter(index=index, interval="1d")
-               .order_by("-date").values_list("close", flat=True)[:5])
+    c1d_qs = (
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .values_list("close", flat=True)[:5]
+    )
     c1d = list(reversed(list(c1d_qs)))
 
     t1h = _trend(c1h)
@@ -4573,10 +5804,16 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
     # Latest confirmed reversal for this index
     from option_reversal.models import OptionReversal
     from datetime import timedelta
-    rev = (OptionReversal.objects
-           .filter(index=index, reversal_date__gte=today - timedelta(days=5),
-                   direction_correct__isnull=True)
-           .order_by("-reversal_date").first())
+
+    rev = (
+        OptionReversal.objects.filter(
+            index=index,
+            reversal_date__gte=today - timedelta(days=5),
+            direction_correct__isnull=True,
+        )
+        .order_by("-reversal_date")
+        .first()
+    )
     rev_signal = rev.momentum_bias if rev else None  # BUY_CE / BUY_PE
 
     if t1h == "UP" and t1d == "UP":
@@ -4615,11 +5852,11 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
         lt_prem = _bs_premium(lt_strike, lt_dir, T_main, sigma_main)
         lt_prem = max(lt_prem, step // 8)
 
-        lt_sl  = round(lt_prem * 0.75)   # 25% SL → R:R 2.4
-        lt_t1  = round(lt_prem * 1.60)   # +60%
-        lt_t2  = round(lt_prem * 2.20)   # +120%
-        lt_t3  = round(lt_prem * 3.00)   # +200%
-        lt_rr  = round((lt_t1 - lt_prem) / max(lt_prem - lt_sl, 1), 1)
+        lt_sl = round(lt_prem * 0.75)  # 25% SL → R:R 2.4
+        lt_t1 = round(lt_prem * 1.60)  # +60%
+        lt_t2 = round(lt_prem * 2.20)  # +120%
+        lt_t3 = round(lt_prem * 3.00)  # +200%
+        lt_rr = round((lt_t1 - lt_prem) / max(lt_prem - lt_sl, 1), 1)
         lt_label = "STRONG" if lt_conf >= 75 else "MODERATE"
 
         long_term = {
@@ -4638,7 +5875,9 @@ def _generate_multitf_predictions(index: str, spot: float, vix: float, dte: int)
             "t3_pct": 200,
             "rr": lt_rr,
             "confidence": lt_conf,
-            "label": ("STRONG" if lt_conf >= 75 else "MODERATE" if lt_conf >= 55 else "WEAK"),
+            "label": (
+                "STRONG" if lt_conf >= 75 else "MODERATE" if lt_conf >= 55 else "WEAK"
+            ),
             "hold": f"1 – {min(dte, 4)} days",
             "tf1h": t1h,
             "tf1d": t1d,
@@ -4656,6 +5895,7 @@ def live_setup_api(request):
     Designed to respond in <500ms so JS can poll every 2s.
     """
     import math as _math
+
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
@@ -4683,7 +5923,12 @@ def live_setup_api(request):
         except Exception:
             price = chg = pct = 0
             vix = None
-        spot_data = {"price": price, "change": round(chg, 2), "pct": round(pct, 2), "vix": vix}
+        spot_data = {
+            "price": price,
+            "change": round(chg, 2),
+            "pct": round(pct, 2),
+            "vix": vix,
+        }
         cache.set(cache_key, spot_data, 3)
 
     spot = spot_data["price"]
@@ -4693,6 +5938,7 @@ def live_setup_api(request):
     # ── 2. Recalculate premiums with calibrated Black-Scholes ──────────
     from datetime import date as _date, timedelta as _td
     from optionchain.services import _next_expiry, _bs_price, RISK_FREE_RATE
+
     expiry_d = _next_expiry(index)
     dte = (expiry_d - _date.today()).days
     if dte <= 0:
@@ -4717,37 +5963,396 @@ def live_setup_api(request):
     entry_hi = round(prem * 1.12)
     t1 = round(prem * 1.60)
     t2 = round(prem * 2.20)
-    sl = round(prem * 0.80)    # 20% SL (was 35%)
+    sl = round(prem * 0.80)  # 20% SL (was 35%)
 
     # Build full strike grid ATM±3 for live update
     from optionchain.services import _bs_price as _bs2, RISK_FREE_RATE as _rfr2
+
     strike_premiums = {}
     _atm_g = round(spot / step) * step if spot else 0
     for i in range(-3, 4):
         k = _atm_g + i * step
         if k <= 0:
             continue
-        _ce, _pe, _ = _bs2(spot, k, max(dte, 0.5) / 365 if dte > 0 else 6.25/8760, _rfr2, sigma)
-        strike_premiums[str(int(k))] = {"ce": max(1, round(_ce)), "pe": max(1, round(_pe))}
+        _ce, _pe, _ = _bs2(
+            spot, k, max(dte, 0.5) / 365 if dte > 0 else 6.25 / 8760, _rfr2, sigma
+        )
+        strike_premiums[str(int(k))] = {
+            "ce": max(1, round(_ce)),
+            "pe": max(1, round(_pe)),
+        }
 
-    return JsonResponse({
-        "index": index,
-        "spot": round(spot, 2),
-        "change": spot_data["change"],
-        "pct": spot_data["pct"],
-        "vix": round(vix, 1),
-        "atm": atm,
-        "dte": dte,
-        "premiums": strike_premiums,
-        "atm_ce": atm_ce,
-        "atm_pe": atm_pe,
-        "entry_lo": entry_lo,
-        "entry_hi": entry_hi,
-        "t1": t1,
-        "t2": t2,
-        "sl": sl,
-        "ts": now().isoformat(),
-    })
+    return JsonResponse(
+        {
+            "index": index,
+            "spot": round(spot, 2),
+            "change": spot_data["change"],
+            "pct": spot_data["pct"],
+            "vix": round(vix, 1),
+            "atm": atm,
+            "dte": dte,
+            "premiums": strike_premiums,
+            "atm_ce": atm_ce,
+            "atm_pe": atm_pe,
+            "entry_lo": entry_lo,
+            "entry_hi": entry_hi,
+            "t1": t1,
+            "t2": t2,
+            "sl": sl,
+            "ts": now().isoformat(),
+        }
+    )
+
+
+@login_required
+def signal_state_api(request):
+    """
+    GET /marketdata/api/signal-state/?index=NIFTY
+    Returns the current live signal state from master_signal_engine.
+    Used by the daily-setup page to async-update the hero card without reload.
+    """
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+        index = "NIFTY"
+
+    try:
+        from marketdata.master_signal_engine import generate_trade_signal_for_index
+
+        sig = generate_trade_signal_for_index(index)
+    except Exception as e:
+        return JsonResponse({"error": str(e)}, status=500)
+
+    from accounts.models import TradeSignal
+    from django.utils import timezone as _tz
+    import datetime as _dt
+    import pytz as _pytz
+
+    _ist_tz = _pytz.timezone("Asia/Kolkata")
+    _today = _tz.now().astimezone(_ist_tz).date()
+
+    def _lot_size(idx):
+        try:
+            from marketdata.models import get_index_config as _gic
+            return _gic(idx).get("lot_size", 65)
+        except Exception:
+            return {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(idx, 65)
+
+    def _build_ep(p, sl_pct, t1_pct, t2_pct, lot):
+        return {
+            "lot_risk": round(p * sl_pct / 100 * lot, 0),
+            "lot_t1": round(p * t1_pct / 100 * lot, 0),
+            "lot_t2": round(p * t2_pct / 100 * lot, 0),
+            "capital_needed": round(p * lot, 0),
+            "sl_pct": sl_pct,
+            "t1_pct": t1_pct,
+            "t2_pct": t2_pct,
+            "rr": round(t1_pct / sl_pct, 1) if sl_pct else 1.4,
+            "exit_time": "2:30 PM",
+            "exit_rule": "Sell \u00bd at T1 \u00b7 Trail SL to cost \u00b7 Exit ALL by 2:30 PM",
+        }
+
+    def _build_conditions(side, conf_pct, grade, vix, pcr, dte, gift_nifty_pct, net_flow, dii_net_flow):
+        conds = []
+        _vix_f = float(vix or 15)
+        _vix_nozone = 15.0 <= _vix_f <= 18.0
+        conds.append({
+            "label": "VIX < 18" if _vix_f < 18 else "VIX no-man zone",
+            "met": not _vix_nozone,
+            "value": f"{vix:.1f}",
+            "detail": f"VIX {vix:.1f} {'— acceptable' if not _vix_nozone else '— no-man zone 15-18, backtest 26% WR'}",
+        })
+        _pcr_ok = (side == "PE" and float(pcr or 1.0) < 0.95) or (side == "CE" and float(pcr or 1.0) > 0.85)
+        conds.append({
+            "label": "PCR aligned",
+            "met": _pcr_ok,
+            "value": f"{pcr:.2f}",
+            "detail": f"PCR {pcr:.2f} {'— supports ' + side if _pcr_ok else '— not aligned'}",
+        })
+        _gn_ok = (side == "CE" and (gift_nifty_pct or 0) > 0.10) or (side == "PE" and (gift_nifty_pct or 0) < -0.10)
+        conds.append({
+            "label": "Global cue",
+            "met": _gn_ok,
+            "value": f"{gift_nifty_pct:+.2f}%" if gift_nifty_pct is not None else "—",
+            "detail": f"GIFT {'aligned ✓' if _gn_ok else 'flat/against'}",
+        })
+        conds.append({
+            "label": "DTE > 1",
+            "met": dte > 1,
+            "value": f"{dte}D",
+            "detail": f"{dte}D left {'— safe' if dte > 1 else '— expiry day'}",
+        })
+        _grade_ok = grade in ("A+", "A", "B", "C")
+        conds.append({
+            "label": "Grade \u2265 C",
+            "met": _grade_ok,
+            "value": str(grade),
+            "detail": f"Grade {grade} {'— acceptable' if _grade_ok else '— weak'}",
+        })
+        _inst_flow = float(net_flow or 0) + float(dii_net_flow or 0)
+        _fii_ok = (_side_inst := (side == "CE" and _inst_flow > -2000)) or (side == "PE" and _inst_flow < 1000)
+        _fii_arrow = "\u25bc" if _inst_flow < 0 else "\u25b2"
+        conds.append({
+            "label": "FII+DII flow",
+            "met": _fii_ok,
+            "value": f"{_fii_arrow}{abs(_inst_flow):.0f}Cr",
+            "detail": f"Flow {_inst_flow:+.0f}Cr {'— supports ' + side if _fii_ok else '— against'}",
+        })
+        return conds
+
+    # Always include recent signals + stats regardless of signal availability
+    _30d_ago = _tz.now() - _dt.timedelta(days=30)
+    _sq = TradeSignal.objects.filter(
+        index=index,
+        signal_type="MAIN",
+        generated_at__gte=_30d_ago,
+        outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+    ).order_by("-generated_at")
+    _sq_total = _sq.count()
+    signal_stats = None
+    if _sq_total >= 1:
+        _sq_wins = _sq.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+        _sq_t2 = _sq.filter(outcome="WIN_T2").count()
+        _sq_losses = _sq.filter(outcome="LOSS").count()
+        _sq_exp = _sq.filter(outcome="EXPIRED").count()
+        _pnls = [float(p) for p in _sq.values_list("pnl_pct", flat=True) if p is not None]
+        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+        _avg_win = round(sum(p for p in _pnls if p > 0) / max(sum(1 for p in _pnls if p > 0), 1), 1)
+        _avg_loss = round(sum(p for p in _pnls if p < 0) / max(sum(1 for p in _pnls if p < 0), 1), 1)
+        _win_rate = round(_sq_wins / _sq_total * 100)
+        _streak, _stype = 0, None
+        for _sr in list(_sq[:20]):
+            _iw = _sr.outcome in ("WIN_T1", "WIN_T2")
+            _il = _sr.outcome == "LOSS"
+            if _sr.outcome == "EXPIRED":
+                continue
+            if _streak == 0:
+                _stype = "W" if _iw else ("L" if _il else None)
+                _streak = 1 if _stype else 0
+            elif (_stype == "W" and _iw) or (_stype == "L" and _il):
+                _streak += 1
+            else:
+                break
+        signal_stats = {
+            "total": _sq_total, "wins": _sq_wins, "t2_wins": _sq_t2,
+            "losses": _sq_losses, "expired": _sq_exp, "win_rate": _win_rate,
+            "avg_pnl": _avg_pnl, "avg_win": _avg_win, "avg_loss": _avg_loss,
+            "streak": _streak, "streak_type": _stype, "period": "30d",
+        }
+
+    # Recent signals for history table
+    recent_raw = TradeSignal.objects.filter(
+        index=index, generated_at__date=_today
+    ).order_by("-generated_at")[:15]
+    _outcome_css = {"WIN_T2": "win2", "WIN_T1": "win1", "LOSS": "loss", "EXPIRED": "neut", "PENDING": "active"}
+    _outcome_label = {"WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit", "LOSS": "Loss", "EXPIRED": "Expired", "PENDING": "Open"}
+    recent_signals = []
+    for rs in recent_raw:
+        _oc = rs.outcome or "PENDING"
+        recent_signals.append({
+            "date": rs.generated_at.astimezone(_ist_tz).strftime("%d %b %H:%M") if rs.generated_at else "",
+            "direction": rs.direction or "",
+            "strike": rs.strike or 0,
+            "entry_lo": float(rs.entry_lo or 0),
+            "entry_hi": float(rs.entry_hi or 0),
+            "stop_loss": float(rs.stop_loss or 0),
+            "target1": float(rs.target1 or 0),
+            "target2": float(rs.target2 or 0),
+            "outcome": _oc,
+            "outcome_css": _outcome_css.get(_oc, "active"),
+            "outcome_label": _outcome_label.get(_oc, "Open"),
+            "pnl_pct": float(rs.pnl_pct or 0) if rs.pnl_pct else 0,
+            "is_win": _oc in ("WIN_T1", "WIN_T2"),
+            "is_loss": _oc == "LOSS",
+        })
+    # Post-market analysis for today
+    post_market = None
+    try:
+        _pm_sigs = TradeSignal.objects.filter(
+            index=index, generated_at__date=_today, outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"]
+        ).order_by("-generated_at")[:3]
+        if _pm_sigs:
+            post_market = []
+            for _ps in _pm_sigs:
+                _pc = _ps.outcome or "PENDING"
+                post_market.append({
+                    "direction": _ps.direction or "",
+                    "strike": _ps.strike or 0,
+                    "outcome": _pc,
+                    "outcome_css": _outcome_css.get(_pc, "active"),
+                    "outcome_label": _outcome_label.get(_pc, "Open"),
+                    "pnl_pct": float(_ps.pnl_pct or 0) if _ps.pnl_pct else 0,
+                    "prem": float(_ps.entry_lo or 0),
+                    "sl": float(_ps.stop_loss or 0),
+                    "t1": float(_ps.target1 or 0),
+                    "t2": float(_ps.target2 or 0),
+                })
+    except Exception:
+        pass
+
+    if not sig:
+        return JsonResponse(
+            {
+                "index": index,
+                "trade_side": "",
+                "trade_action": "WAIT",
+                "conf_pct": 0,
+                "quality_grade": "D",
+                "no_signal": True,
+                "direction": "NEUTRAL",
+                "bull_score": 0,
+                "bear_score": 0,
+                "spot": 0,
+                "vix": 0,
+                "pcr": 0,
+                "dte": 0,
+                "strike": 0,
+                "entry_lo": 0,
+                "entry_hi": 0,
+                "stop_loss": 0,
+                "target1": 0,
+                "target2": 0,
+                "premium": 0,
+                "ai_coach": "",
+                "no_trade_reason": "No signal generated yet",
+                "conditions": [],
+                "conditions_met": 0,
+                "conditions_total": 0,
+                "setup_gate": False,
+                "lot_risk": 0,
+                "lot_t1": 0,
+                "lot_t2": 0,
+                "capital_needed": 0,
+                "rr": 0,
+                "signal_stats": signal_stats,
+                "recent_signals": recent_signals,
+                "post_market": post_market,
+                "has_signal": False,
+                "ts": now().isoformat(),
+            }
+        )
+
+    trade_side = sig.get("trade_side", "")
+    trade_action = sig.get("trade_action", "WAIT")
+    conf_pct = int(sig.get("conf_pct", 0) or 0)
+    grade = sig.get("quality_grade", "D")
+    no_trade_reason = sig.get("no_trade_reason", "")
+    direction = sig.get("direction", "NEUTRAL")
+    premium = float(sig.get("premium", 0) or sig.get("atm_ce_ltp", sig.get("atm_pe_ltp", 0)))
+    spot = float(sig.get("spot", 0))
+    vix = float(sig.get("vix", 0))
+    pcr = float(sig.get("pcr", 0))
+    dte = int(sig.get("dte", 0))
+    gift_nifty = sig.get("gift_nifty_change_pct", None)
+    net_flow = 0.0
+    dii_net_flow = 0.0
+    try:
+        from django.core.cache import cache as _djcache
+        net_flow = float(_djcache.get("fii_net_flow", 0) or 0)
+        dii_net_flow = float(_djcache.get("dii_net_flow", 0) or 0)
+    except Exception:
+        pass
+
+    # Build conditions
+    _lot = _lot_size(index)
+    _side = trade_side
+    _sl_pct = 20 if grade == "D" else 25
+    _t1_pct = 35
+    _t2_pct = 65
+    _prem = premium
+    conditions = _build_conditions(_side, conf_pct, grade, vix, pcr, dte, gift_nifty, net_flow, dii_net_flow)
+    _cmet = sum(1 for c in conditions if c["met"])
+    _setup_gate = _cmet >= 4
+    ep = _build_ep(_prem, _sl_pct, _t1_pct, _t2_pct, _lot)
+    _is_actionable_signal = (
+        trade_action in ("BUY_CE", "BUY_PE")
+        and trade_side in ("CE", "PE")
+        and conf_pct > 0
+        and float(sig.get("entry_lo", 0) or 0) > 0
+        and float(sig.get("stop_loss", 0) or 0) > 0
+    )
+    if not _is_actionable_signal and not no_trade_reason:
+        no_trade_reason = (
+            sig.get("action_message")
+            or sig.get("guard_reason")
+            or sig.get("wait_reason")
+            or "No actionable setup right now"
+        )
+
+    # Latest saved signal (for history badge update)
+    latest = (
+        TradeSignal.objects.filter(index=index, generated_at__date=_today)
+        .order_by("-generated_at")
+        .values(
+            "id",
+            "direction",
+            "confidence_score",
+            "outcome",
+            "entry_lo",
+            "entry_hi",
+            "stop_loss",
+            "target1",
+            "target2",
+            "generated_at",
+        )
+        .first()
+    )
+
+    return JsonResponse(
+        {
+            "index": index,
+            "trade_side": trade_side,
+            "trade_action": trade_action,
+            "conf_pct": conf_pct,
+            "quality_grade": grade,
+            "direction": direction,
+            "no_trade_reason": no_trade_reason,
+            "spot": spot,
+            "vix": vix,
+            "pcr": pcr,
+            "dte": dte,
+            "strike": sig.get("strike", 0),
+            "premium": _prem,
+            "entry_lo": sig.get("entry_lo", 0),
+            "entry_hi": sig.get("entry_hi", 0),
+            "stop_loss": sig.get("stop_loss", 0),
+            "target1": sig.get("target1", 0),
+            "target2": sig.get("target2", 0),
+            "bull_score": float(sig.get("bull_score", 0) or 0),
+            "bear_score": float(sig.get("bear_score", 0) or 0),
+            "ai_coach": sig.get("ai_coach", ""),
+            "conditions": conditions,
+            "conditions_met": _cmet,
+            "conditions_total": len(conditions),
+            "setup_gate": _setup_gate,
+            "lot_risk": ep["lot_risk"],
+            "lot_t1": ep["lot_t1"],
+            "lot_t2": ep["lot_t2"],
+            "capital_needed": ep["capital_needed"],
+            "rr": ep["rr"],
+            "has_signal": _is_actionable_signal,
+            "signal_stats": signal_stats,
+            "recent_signals": recent_signals,
+            "post_market": post_market,
+            "latest_signal": latest
+            and {
+                "id": latest["id"],
+                "direction": latest["direction"],
+                "conf": latest["confidence_score"],
+                "outcome": latest["outcome"],
+                "entry_lo": float(latest["entry_lo"] or 0),
+                "entry_hi": float(latest["entry_hi"] or 0),
+                "sl": float(latest["stop_loss"] or 0),
+                "t1": float(latest["target1"] or 0),
+                "t2": float(latest["target2"] or 0),
+                "time": (
+                    latest["generated_at"].strftime("%H:%M")
+                    if latest["generated_at"]
+                    else ""
+                ),
+            },
+            "ts": now().isoformat(),
+        }
+    )
 
 
 @login_required
@@ -4778,24 +6383,28 @@ def daily_trade_setup(request):
         # SENSEX must come from yfinance (^BSESN) — NSE doesn't carry it
         try:
             quote = get_index_quote("SENSEX")
-            live_price  = float(quote.get("price", 0) or 0)
+            live_price = float(quote.get("price", 0) or 0)
             live_change = round(float(quote.get("change", 0) or 0), 2)
-            live_pct    = round(float(quote.get("change_pct", 0) or 0), 2)
+            live_pct = round(float(quote.get("change_pct", 0) or 0), 2)
         except Exception:
             live_price = live_change = live_pct = 0
     else:
-        nse_index_name = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK"}.get(index, "NIFTY 50")
+        nse_index_name = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK"}.get(
+            index, "NIFTY 50"
+        )
         idx_item = all_indices_data.get(nse_index_name, {})
-        live_price  = float(idx_item.get("last", 0) or 0)
-        live_change = float(idx_item.get("variation", 0) or 0)  # NSE uses "variation" not "change"
-        live_pct    = float(idx_item.get("percentChange", 0) or 0)
+        live_price = float(idx_item.get("last", 0) or 0)
+        live_change = float(
+            idx_item.get("variation", 0) or 0
+        )  # NSE uses "variation" not "change"
+        live_pct = float(idx_item.get("percentChange", 0) or 0)
         # Fallback to yfinance if allIndices gave 0
         if live_price == 0:
             try:
                 quote = get_index_quote(index)
-                live_price  = float(quote.get("price", 0) or 0)
+                live_price = float(quote.get("price", 0) or 0)
                 live_change = round(float(quote.get("change", 0) or 0), 2)
-                live_pct    = round(float(quote.get("change_pct", 0) or 0), 2)
+                live_pct = round(float(quote.get("change_pct", 0) or 0), 2)
             except Exception:
                 pass
 
@@ -4809,7 +6418,9 @@ def daily_trade_setup(request):
         vix_item = all_indices_data.get("INDIA VIX", {})
         if vix_item:
             vix_now = float(vix_item.get("last", 0) or 0)
-            vix_chg_raw = float(vix_item.get("variation", 0) or 0)  # NSE uses "variation"
+            vix_chg_raw = float(
+                vix_item.get("variation", 0) or 0
+            )  # NSE uses "variation"
             vix = vix_now if vix_now > 0 else None
             vix_change = round(vix_chg_raw, 2) if vix else None
         else:
@@ -4823,10 +6434,11 @@ def daily_trade_setup(request):
     # SENSEX options are on BSE (not NSE) — no free API.
     # NIFTY/BANKNIFTY: NSE API is blocked by Akamai → use VIX-implied levels as fallback.
     from optionchain.services import fetch_option_chain
+
     all_expiries = []
     if index != "SENSEX":
-        option_data, underlying, all_expiries, pcr, max_pain, step_oc, oc_note = fetch_option_chain(
-            index=index
+        option_data, underlying, all_expiries, pcr, max_pain, step_oc, oc_note = (
+            fetch_option_chain(index=index)
         )
         # Only accept underlying from NSE if it matches the correct index (avoids NIFTY leaking into SENSEX)
         if underlying and underlying > 100 and index != "SENSEX":
@@ -4838,20 +6450,50 @@ def daily_trade_setup(request):
     oi_source = "live"
     if option_data:
         top_call_oi = sorted(option_data, key=lambda x: x["call_oi"], reverse=True)[:6]
-        top_call_oi = [{"strike": r["strikePrice"], "oi": r["call_oi"], "iv": r["call_iv"], "ltp": r["call_ltp"]} for r in top_call_oi]
-        top_put_oi  = sorted(option_data, key=lambda x: x["put_oi"],  reverse=True)[:6]
-        top_put_oi  = [{"strike": r["strikePrice"], "oi": r["put_oi"],  "iv": r["put_iv"],  "ltp": r["put_ltp"]}  for r in top_put_oi]
+        top_call_oi = [
+            {
+                "strike": r["strikePrice"],
+                "oi": r["call_oi"],
+                "iv": r["call_iv"],
+                "ltp": r["call_ltp"],
+            }
+            for r in top_call_oi
+        ]
+        top_put_oi = sorted(option_data, key=lambda x: x["put_oi"], reverse=True)[:6]
+        top_put_oi = [
+            {
+                "strike": r["strikePrice"],
+                "oi": r["put_oi"],
+                "iv": r["put_iv"],
+                "ltp": r["put_ltp"],
+            }
+            for r in top_put_oi
+        ]
     else:
         # Generate VIX-implied key strikes as fallback
         oi_source = "vix_implied"
         vix_eff = vix or 15.0
         atm_temp = round(spot / step) * step if spot else 0
         if atm_temp:
-            daily_move  = round(spot * (vix_eff / 100) * _math.sqrt(1 / 252))
+            daily_move = round(spot * (vix_eff / 100) * _math.sqrt(1 / 252))
             weekly_move = round(spot * (vix_eff / 100) * _math.sqrt(5 / 252))
             for i in range(1, 5):
-                top_call_oi.append({"strike": atm_temp + step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0})
-                top_put_oi.append( {"strike": atm_temp - step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0})
+                top_call_oi.append(
+                    {
+                        "strike": atm_temp + step * i,
+                        "oi": 0,
+                        "iv": round(vix_eff, 1),
+                        "ltp": 0,
+                    }
+                )
+                top_put_oi.append(
+                    {
+                        "strike": atm_temp - step * i,
+                        "oi": 0,
+                        "iv": round(vix_eff, 1),
+                        "ltp": 0,
+                    }
+                )
             if index == "SENSEX":
                 oc_note = (
                     f"SENSEX options trade on BSE — no free live OI API available. "
@@ -4881,40 +6523,68 @@ def daily_trade_setup(request):
     if fii_net_live is not None and dii_net_live is not None:
         net_flow = fii_net_live + dii_net_live
         flow_bias = "Bullish" if net_flow > 0 else "Bearish"
-        flow_strength = "Strong" if abs(net_flow) > 2000 else "Moderate" if abs(net_flow) > 500 else "Weak"
+        flow_strength = (
+            "Strong"
+            if abs(net_flow) > 2000
+            else "Moderate" if abs(net_flow) > 500 else "Weak"
+        )
         # Build synthetic fii_dii_rows if DB is empty
         if not latest_fii:
+
             class _FakeFiiRow:
                 def __init__(self, fii, dii):
                     self.fii_net = fii
                     self.dii_net = dii
                     self.date = date.today()
+
             latest_fii = _FakeFiiRow(fii_net_live, dii_net_live)
             fii_dii_rows = [latest_fii]
     elif latest_fii:
         net_flow = float(latest_fii.fii_net) + float(latest_fii.dii_net)
         flow_bias = "Bullish" if net_flow > 0 else "Bearish"
-        flow_strength = "Strong" if abs(net_flow) > 2000 else "Moderate" if abs(net_flow) > 500 else "Weak"
+        flow_strength = (
+            "Strong"
+            if abs(net_flow) > 2000
+            else "Moderate" if abs(net_flow) > 500 else "Weak"
+        )
     else:
         net_flow = flow_bias = flow_strength = None
 
     # ── 5. Yesterday's OHLC + pivot levels ────────────────────────
-    last_record = MarketRecord.objects.filter(
-        index=index, interval="1d"
-    ).order_by("-date").first()
+    last_record = (
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .first()
+    )
 
     pivot = None
     if last_record:
         h = float(last_record.high)
         lo = float(last_record.low)
-        c  = float(last_record.close)
-        P  = (h + lo + c) / 3
+        c = float(last_record.close)
+        P = (h + lo + c) / 3
+        _bc_raw = (h + lo) / 2  # midpoint
+        _tc_raw = (
+            2 * P - _bc_raw
+        )  # may be above or below BC depending on close direction
+        TC = max(_tc_raw, _bc_raw)  # TC always the higher value
+        BC = min(_tc_raw, _bc_raw)  # BC always the lower value
+        _cpr_width = TC - BC
+        _cpr_width_pct = round(_cpr_width / P * 100, 3)
+        # CPR spot position (filled in below once spot is known)
         pivot = {
-            "date":   last_record.date,
-            "high":   round(h, 0),
-            "low":    round(lo, 0),
-            "close":  round(c, 0),
-            "P":  round(P, 0),
+            "date": last_record.date,
+            "high": round(h, 0),
+            "low": round(lo, 0),
+            "close": round(c, 0),
+            "P": round(P, 0),
+            "TC": round(TC, 0),
+            "BC": round(BC, 0),
+            "width": round(_cpr_width, 0),
+            "width_pct": _cpr_width_pct,
+            # Narrow < 0.15% → trending day expected; Wide > 0.4% → range-bound
+            "is_narrow": _cpr_width_pct < 0.15,
+            "is_wide": _cpr_width_pct > 0.40,
             "R1": round(2 * P - lo, 0),
             "R2": round(P + (h - lo), 0),
             "R3": round(h + 2 * (P - lo), 0),
@@ -4923,6 +6593,24 @@ def daily_trade_setup(request):
             "S3": round(lo - 2 * (h - P), 0),
         }
 
+    # CPR spot position — filled in now that both spot and pivot are known
+    if pivot and spot:
+        _tc = pivot["TC"]
+        _bc = pivot["BC"]
+        _pp = pivot["P"]
+        if spot > _tc:
+            pivot["cpr_position"] = "ABOVE_CPR"
+            pivot["cpr_bias"] = "BULLISH"
+            pivot["cpr_label"] = f"Above TC {_tc:,.0f}"
+        elif spot < _bc:
+            pivot["cpr_position"] = "BELOW_CPR"
+            pivot["cpr_bias"] = "BEARISH"
+            pivot["cpr_label"] = f"Below BC {_bc:,.0f}"
+        else:
+            pivot["cpr_position"] = "INSIDE_CPR"
+            pivot["cpr_bias"] = "NEUTRAL"
+            pivot["cpr_label"] = f"Inside CPR {_bc:,.0f}–{_tc:,.0f}"
+
     # ── 6. Days to expiry (NSE/SEBI 2024 schedule, holiday-adjusted) ──────────
     # NIFTY     = weekly Tuesday (weekday=1)
     # BANKNIFTY = monthly last Tuesday
@@ -4930,9 +6618,28 @@ def daily_trade_setup(request):
     # Holiday rule: if scheduled expiry falls on a trading holiday, use
     # the previous trading day instead.
     from optionchain.services import _next_expiry as _svc_next_expiry
+
     today = date.today()
     expiry_date = _svc_next_expiry(index, n=0)
     dte = (expiry_date - today).days
+
+    # ── 6b. 0DTE / Expiry Day detection ───────────────────────────
+    import pytz as _ptz_u
+    _ist_now_u = timezone.now().astimezone(_ptz_u.timezone("Asia/Kolkata"))
+    _today_wd = _ist_now_u.weekday()  # 0=Mon … 6=Sun
+    # NIFTY & BANKNIFTY expire Tuesday (1), SENSEX expires Thursday (3)
+    is_expiry_day = (
+        (index in ("NIFTY", "BANKNIFTY") and _today_wd == 1) or
+        (index == "SENSEX" and _today_wd == 3)
+    )
+    is_0dte = dte is not None and dte == 0
+    time_to_squareoff_mins = None
+    if is_expiry_day or is_0dte:
+        _squareoff_time = _ist_now_u.replace(hour=15, minute=30, second=0, microsecond=0)
+        _diff_secs = (_squareoff_time - _ist_now_u).total_seconds()
+        time_to_squareoff_mins = max(0, int(_diff_secs / 60))
+    # Tighten entry gate to 5/6 conditions on expiry (vs 4/6 normally)
+    expiry_entry_threshold = 5 if (is_expiry_day or is_0dte) else 4
 
     # ── 7. Trade Plan ──────────────────────────────────────────────
     # Pull ATM premium from option chain for accurate entry range
@@ -4945,10 +6652,18 @@ def daily_trade_setup(request):
             atm_pe_ltp = float(_atm_row.get("put_ltp", 0) or 0)
 
     trade_plan = _generate_trade_plan(
-        index=index, spot=spot, pcr=pcr, max_pain=max_pain,
-        top_call_oi=top_call_oi, top_put_oi=top_put_oi,
-        vix=vix, vix_trend=vix_trend, step=step,
-        dte=dte, atm_ce_ltp=atm_ce_ltp, atm_pe_ltp=atm_pe_ltp,
+        index=index,
+        spot=spot,
+        pcr=pcr,
+        max_pain=max_pain,
+        top_call_oi=top_call_oi,
+        top_put_oi=top_put_oi,
+        vix=vix,
+        vix_trend=vix_trend,
+        step=step,
+        dte=dte,
+        atm_ce_ltp=atm_ce_ltp,
+        atm_pe_ltp=atm_pe_ltp,
     )
 
     # ── 8. Recent reversals & patterns ────────────────────────────
@@ -4959,14 +6674,19 @@ def daily_trade_setup(request):
         index__in=([index] if index != "SENSEX" else ["NIFTY", "SENSEX"])
     ).order_by("-reversal_date")[:4]
 
-    recent_patterns = CandlestickPattern.objects.filter(
-        record__index=index, record__interval="1d",
-    ).select_related("record").order_by("-detected_at")[:5]
+    recent_patterns = (
+        CandlestickPattern.objects.filter(
+            record__index=index,
+            record__interval="1d",
+        )
+        .select_related("record")
+        .order_by("-detected_at")[:5]
+    )
 
     # ── 9. VIX-based key levels (always available) ────────────────
     vix_eff = vix or 15.0
     atm = round(spot / step) * step if spot else 0
-    vix_daily_move  = round(spot * (vix_eff / 100) * _math.sqrt(1 / 252)) if spot else 0
+    vix_daily_move = round(spot * (vix_eff / 100) * _math.sqrt(1 / 252)) if spot else 0
     vix_weekly_move = round(spot * (vix_eff / 100) * _math.sqrt(5 / 252)) if spot else 0
     vix_upper_1d = atm + vix_daily_move
     vix_lower_1d = atm - vix_daily_move
@@ -4982,8 +6702,10 @@ def daily_trade_setup(request):
         bullish_signals += 1  # premiums expanding = opportunity
     # PCR only counts if OI data is live
     if oi_source == "live":
-        if pcr_signal in ("BULL", "STRONG_BULL", "MILD_BULL"): bullish_signals += 1
-        elif pcr_signal in ("BEAR", "MILD_BEAR"): bearish_signals += 1
+        if pcr_signal in ("BULL", "STRONG_BULL", "MILD_BULL"):
+            bullish_signals += 1
+        elif pcr_signal in ("BEAR", "MILD_BEAR"):
+            bearish_signals += 1
     # Spot vs pivot: above PP = bullish bias
     if pivot and spot:
         if spot > pivot["P"]:
@@ -4991,24 +6713,32 @@ def daily_trade_setup(request):
         elif spot < pivot["P"]:
             bearish_signals += 1
     # FII/DII flow
-    if net_flow and net_flow > 500: bullish_signals += 1
-    elif net_flow and net_flow < -500: bearish_signals += 1
+    if net_flow and net_flow > 500:
+        bullish_signals += 1
+    elif net_flow and net_flow < -500:
+        bearish_signals += 1
     # Day change
-    if live_pct > 0.5: bullish_signals += 1
-    elif live_pct < -0.5: bearish_signals += 1
+    if live_pct > 0.5:
+        bullish_signals += 1
+    elif live_pct < -0.5:
+        bearish_signals += 1
 
     # Only count reversal signals for the current index (not cross-index signals)
     for r in recent_reversals:
         if hasattr(r, "momentum_bias") and getattr(r, "index", None) == index:
-            if r.momentum_bias == "BUY_CE": bullish_signals += 1
-            elif r.momentum_bias == "BUY_PE": bearish_signals += 1
+            if r.momentum_bias == "BUY_CE":
+                bullish_signals += 1
+            elif r.momentum_bias == "BUY_PE":
+                bearish_signals += 1
 
     # Trade plan direction takes precedence — bias and direction must be consistent
     plan_dir = trade_plan.get("direction") if trade_plan else None
     if plan_dir == "CE":
         overall_bias = "Bullish"
         overall_color = "green"
-        bullish_signals = max(bullish_signals, bearish_signals + 1)  # ensure count reflects bias
+        bullish_signals = max(
+            bullish_signals, bearish_signals + 1
+        )  # ensure count reflects bias
     elif plan_dir == "PE":
         overall_bias = "Bearish"
         overall_color = "red"
@@ -5028,21 +6758,31 @@ def daily_trade_setup(request):
 
     # ── Professional Trade Playbook ────────────────────────────────
     playbook = _build_professional_playbook(
-        spot=spot, vix=vix, pcr=pcr, max_pain=max_pain, step=step,
-        dte=dte, fii_net=net_flow,
-        top_call_oi=top_call_oi, top_put_oi=top_put_oi,
-        atm_ce_ltp=atm_ce_ltp, atm_pe_ltp=atm_pe_ltp,
+        spot=spot,
+        vix=vix,
+        pcr=pcr,
+        max_pain=max_pain,
+        step=step,
+        dte=dte,
+        fii_net=net_flow,
+        top_call_oi=top_call_oi,
+        top_put_oi=top_put_oi,
+        atm_ce_ltp=atm_ce_ltp,
+        atm_pe_ltp=atm_pe_ltp,
     )
 
     # ── Futures trade plan (F&O buyers) ───────────────────────────
     _spot_f = spot or live_price or 0
-    _lot_sizes = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-    _lot = _lot_sizes.get(index, 65)
+    try:
+        from marketdata.models import get_index_config
+        _lot = get_index_config(index)["lot_size"]
+    except Exception:
+        _lot = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
     futures_plan = None
     if _spot_f and trade_plan and trade_plan.get("direction") in ("CE", "PE"):
         _dir = "LONG" if trade_plan["direction"] == "CE" else "SHORT"
-        _sl_intra_pct = 0.40   # 0.4% SL for intraday futures
-        _sl_swing_pct = 0.80   # 0.8% SL for swing futures
+        _sl_intra_pct = 0.40  # 0.4% SL for intraday futures
+        _sl_swing_pct = 0.80  # 0.8% SL for swing futures
         _sl_i = round(_spot_f * _sl_intra_pct / 100)
         _sl_s = round(_spot_f * _sl_swing_pct / 100)
         futures_plan = {
@@ -5051,28 +6791,28 @@ def daily_trade_setup(request):
             "lot_size": _lot,
             "pnl_per_pt": _lot,
             # Intraday
-            "intra_sl_pts":  _sl_i,
-            "intra_t1_pts":  round(_sl_i * 1.5),
-            "intra_t2_pts":  round(_sl_i * 2.5),
-            "intra_sl_inr":  _sl_i * _lot,
-            "intra_t1_inr":  round(_sl_i * 1.5) * _lot,
-            "intra_t2_inr":  round(_sl_i * 2.5) * _lot,
-            "intra_rr":      round(1.5, 1),
+            "intra_sl_pts": _sl_i,
+            "intra_t1_pts": round(_sl_i * 1.5),
+            "intra_t2_pts": round(_sl_i * 2.5),
+            "intra_sl_inr": _sl_i * _lot,
+            "intra_t1_inr": round(_sl_i * 1.5) * _lot,
+            "intra_t2_inr": round(_sl_i * 2.5) * _lot,
+            "intra_rr": round(1.5, 1),
             # Swing
-            "swing_sl_pts":  _sl_s,
-            "swing_t1_pts":  round(_sl_s * 1.5),
-            "swing_t2_pts":  round(_sl_s * 2.5),
-            "swing_t3_pts":  round(_sl_s * 4.0),
-            "swing_sl_inr":  _sl_s * _lot,
-            "swing_t1_inr":  round(_sl_s * 1.5) * _lot,
-            "swing_t2_inr":  round(_sl_s * 2.5) * _lot,
-            "swing_t3_inr":  round(_sl_s * 4.0) * _lot,
+            "swing_sl_pts": _sl_s,
+            "swing_t1_pts": round(_sl_s * 1.5),
+            "swing_t2_pts": round(_sl_s * 2.5),
+            "swing_t3_pts": round(_sl_s * 4.0),
+            "swing_sl_inr": _sl_s * _lot,
+            "swing_t1_inr": round(_sl_s * 1.5) * _lot,
+            "swing_t2_inr": round(_sl_s * 2.5) * _lot,
+            "swing_t3_inr": round(_sl_s * 4.0) * _lot,
             # Night hold guidance
             "can_hold_overnight": dte > 2,
             "hold_note": (
                 "✅ Safe to hold overnight — DTE > 2, no theta risk on futures"
-                if dte > 2 else
-                "⚠ Near expiry — exit same day, rollover risk"
+                if dte > 2
+                else "⚠ Near expiry — exit same day, rollover risk"
             ),
         }
 
@@ -5094,14 +6834,23 @@ def daily_trade_setup(request):
             _vix_now = float(vix or 15.0)
             if yf:
                 import warnings as _w
+
                 _w.filterwarnings("ignore")
-                _vdf = yf.download("^INDIAVIX", period="1y", interval="1d", progress=False, auto_adjust=True)
+                _vdf = yf.download(
+                    "^INDIAVIX",
+                    period="1y",
+                    interval="1d",
+                    progress=False,
+                    auto_adjust=True,
+                )
                 if _vdf is not None and len(_vdf) > 20:
                     _closes = _vdf["Close"].dropna()
                     _vix_lo = float(_closes.min())
                     _vix_hi = float(_closes.max())
                     if _vix_hi > _vix_lo:
-                        iv_rank = round((_vix_now - _vix_lo) / (_vix_hi - _vix_lo) * 100)
+                        iv_rank = round(
+                            (_vix_now - _vix_lo) / (_vix_hi - _vix_lo) * 100
+                        )
             if iv_rank is None:
                 _vix_lo, _vix_hi = 9.5, 28.0
                 iv_rank = round((_vix_now - _vix_lo) / (_vix_hi - _vix_lo) * 100)
@@ -5115,7 +6864,9 @@ def daily_trade_setup(request):
             else:
                 iv_rank_label = "LOW — options CHEAP"
                 iv_rank_color = "var(--green)"
-            cache.set(_iv_cache_key, (iv_rank, iv_rank_label, iv_rank_color), 21600)  # 6 h
+            cache.set(
+                _iv_cache_key, (iv_rank, iv_rank_label, iv_rank_color), 21600
+            )  # 6 h
         except Exception:
             iv_rank = None
             iv_rank_label = "N/A"
@@ -5123,10 +6874,15 @@ def daily_trade_setup(request):
 
     # ── Option strike grid (ATM ±3 strikes) + Greeks ──────────────
     try:
-        from optionchain.services import _bs_price, RISK_FREE_RATE as _RFR, _norm_cdf as _ncdf
+        from optionchain.services import (
+            _bs_price,
+            RISK_FREE_RATE as _RFR,
+            _norm_cdf as _ncdf,
+        )
         import math as _bsm
+
         _spot = spot or live_price or 0
-        _eff_sigma = sigma_main if 'sigma_main' in dir() else (vix or 15) / 100 * 0.78
+        _eff_sigma = sigma_main if "sigma_main" in dir() else (vix or 15) / 100 * 0.78
         _T = max(dte, 0.5) / 365 if dte > 0 else 6.25 / 8760
         _atm_grid = round(_spot / step) * step if _spot else 0
         strike_grid = []
@@ -5137,41 +6893,65 @@ def daily_trade_setup(request):
             ce_p, pe_p, _ = _bs_price(_spot, k, _T, _RFR, _eff_sigma)
             # Greeks
             try:
-                _d1 = (_bsm.log(_spot / k) + (_RFR + _eff_sigma**2 / 2) * _T) / (_eff_sigma * _bsm.sqrt(_T))
+                _d1 = (_bsm.log(_spot / k) + (_RFR + _eff_sigma**2 / 2) * _T) / (
+                    _eff_sigma * _bsm.sqrt(_T)
+                )
                 _d2 = _d1 - _eff_sigma * _bsm.sqrt(_T)
                 _npd1 = _bsm.exp(-0.5 * _d1**2) / _bsm.sqrt(2 * _bsm.pi)
                 ce_delta = round(_ncdf(_d1), 2)
                 pe_delta = round(_ncdf(_d1) - 1, 2)
                 gamma = round(_npd1 / (_spot * _eff_sigma * _bsm.sqrt(_T)), 5)
-                theta_ce = round((-_spot * _npd1 * _eff_sigma / (2 * _bsm.sqrt(_T)) - _RFR * k * _bsm.exp(-_RFR * _T) * _ncdf(_d2)) / 365, 2)
-                theta_pe = round((-_spot * _npd1 * _eff_sigma / (2 * _bsm.sqrt(_T)) + _RFR * k * _bsm.exp(-_RFR * _T) * _ncdf(-_d2)) / 365, 2)
+                theta_ce = round(
+                    (
+                        -_spot * _npd1 * _eff_sigma / (2 * _bsm.sqrt(_T))
+                        - _RFR * k * _bsm.exp(-_RFR * _T) * _ncdf(_d2)
+                    )
+                    / 365,
+                    2,
+                )
+                theta_pe = round(
+                    (
+                        -_spot * _npd1 * _eff_sigma / (2 * _bsm.sqrt(_T))
+                        + _RFR * k * _bsm.exp(-_RFR * _T) * _ncdf(-_d2)
+                    )
+                    / 365,
+                    2,
+                )
             except Exception:
                 ce_delta = pe_delta = gamma = theta_ce = theta_pe = None
-            strike_grid.append({
-                "strike": int(k),
-                "ce_ltp": max(1, round(ce_p)),
-                "pe_ltp": max(1, round(pe_p)),
-                "ce_delta": ce_delta,
-                "pe_delta": pe_delta,
-                "gamma": gamma,
-                "theta_ce": theta_ce,
-                "theta_pe": theta_pe,
-                "is_atm": i == 0,
-                "itm_ce": i < 0,
-                "itm_pe": i > 0,
-            })
+            strike_grid.append(
+                {
+                    "strike": int(k),
+                    "ce_ltp": max(1, round(ce_p)),
+                    "pe_ltp": max(1, round(pe_p)),
+                    "ce_delta": ce_delta,
+                    "pe_delta": pe_delta,
+                    "gamma": gamma,
+                    "theta_ce": theta_ce,
+                    "theta_pe": theta_pe,
+                    "is_atm": i == 0,
+                    "itm_ce": i < 0,
+                    "itm_pe": i > 0,
+                }
+            )
     except Exception:
         strike_grid = []
 
     # ── Buyer metrics: capital, theta cost, breakeven ──────────────
-    _lot_sizes2 = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-    _lot2 = _lot_sizes2.get(index, 65)
+    try:
+        from marketdata.models import get_index_config
+        _lot2 = get_index_config(index)["lot_size"]
+    except Exception:
+        _lot2 = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
     buyer_metrics = {}
     try:
         _s = spot or live_price or 0
         _atm_k = round(_s / step) * step if _s else 0
         if strike_grid:
-            _atm_row = next((r for r in strike_grid if r["is_atm"]), strike_grid[3] if len(strike_grid) > 3 else strike_grid[0])
+            _atm_row = next(
+                (r for r in strike_grid if r["is_atm"]),
+                strike_grid[3] if len(strike_grid) > 3 else strike_grid[0],
+            )
             _atm_ce_p = _atm_row["ce_ltp"]
             _atm_pe_p = _atm_row["pe_ltp"]
             buyer_metrics = {
@@ -5199,7 +6979,12 @@ def daily_trade_setup(request):
         if strike_grid:
             _st_row = next((r for r in strike_grid if r["strike"] == _st_strike), None)
             if _st_row:
-                _t = _st_row.get("theta_ce" if _st.get("direction") == "CE" else "theta_pe") or 0
+                _t = (
+                    _st_row.get(
+                        "theta_ce" if _st.get("direction") == "CE" else "theta_pe"
+                    )
+                    or 0
+                )
                 _st_theta_lot = abs(round(_t * _lot2))
         _st["theta_lot"] = _st_theta_lot
         _st["capital_lot"] = _st_prem * _lot2
@@ -5215,7 +7000,12 @@ def daily_trade_setup(request):
         if strike_grid:
             _lt_row = next((r for r in strike_grid if r["strike"] == _lt_strike), None)
             if _lt_row:
-                _t = _lt_row.get("theta_ce" if _lt.get("direction") == "CE" else "theta_pe") or 0
+                _t = (
+                    _lt_row.get(
+                        "theta_ce" if _lt.get("direction") == "CE" else "theta_pe"
+                    )
+                    or 0
+                )
                 _lt_theta_lot = abs(round(_t * _lot2))
         _lt["theta_lot"] = _lt_theta_lot
         _lt["capital_lot"] = _lt_prem * _lot2
@@ -5226,157 +7016,267 @@ def daily_trade_setup(request):
             index, spot or live_price, vix or 15.0, dte, pcr or 0, max_pain or 0
         )
     except Exception:
-        trap_data = {"alerts": [], "alert_count": 0, "has_high_alert": False,
-                     "psychology": {}, "hist_acc": 0}
+        trap_data = {
+            "alerts": [],
+            "alert_count": 0,
+            "has_high_alert": False,
+            "psychology": {},
+            "hist_acc": 0,
+        }
 
     _tpl = (
         "marketdata/terminal.html"
-        if request.GET.get("mode") == "terminal" or request.resolver_match.url_name == "terminal"
+        if request.GET.get("mode") == "terminal"
+        or request.resolver_match.url_name == "terminal"
         else "marketdata/daily_trade_setup.html"
     )
-    return render(request, _tpl, {
-        "active_nav": "daily",
-        "strike_grid": strike_grid,
-        "monday_pred": _build_monday_prediction(index, spot or live_price, vix or 15.0, dte, step),
-        "futures_plan": futures_plan,
-        "lot_size": _lot,
-        "short_term": multitf["short_term"],
-        "long_term": multitf["long_term"],
-        "iv_rank": iv_rank,
-        "iv_rank_label": iv_rank_label,
-        "iv_rank_color": iv_rank_color,
-        "buyer_metrics": buyer_metrics,
-        "trap_alerts": trap_data["alerts"],
-        "trap_alert_count": trap_data["alert_count"],
-        "has_high_alert": trap_data["has_high_alert"],
-        "psychology": trap_data["psychology"],
-        "hist_acc": trap_data["hist_acc"],
-        "index": index,
-        "live_price": round(spot or live_price, 2),
-        "live_change": round(live_change, 2),
-        "live_pct": round(live_pct, 2),
-        "vix": vix,
-        "vix_change": vix_change,
-        "vix_trend": vix_trend,
-        "vix_state": vix_state,
-        "vix_advice": vix_advice,
-        "vix_color": vix_color,
-        "vix_daily_move": vix_daily_move,
-        "vix_weekly_move": vix_weekly_move,
-        "vix_upper_1d": vix_upper_1d,
-        "vix_lower_1d": vix_lower_1d,
-        "vix_upper_wk": vix_upper_wk,
-        "vix_lower_wk": vix_lower_wk,
-        "atm": atm,
-        "pcr": pcr,
-        "pcr_signal": pcr_signal,
-        "pcr_label": pcr_label,
-        "pcr_desc": pcr_desc,
-        "pcr_color": pcr_color,
-        "max_pain": max_pain,
-        "max_pain_gap": round(spot - max_pain, 0) if spot and max_pain else None,
-        "top_call_oi": top_call_oi,
-        "top_put_oi": top_put_oi,
-        "oi_source": oi_source,
-        "latest_fii": latest_fii,
-        "fii_dii_rows": fii_dii_rows,
-        "net_flow": net_flow,
-        "flow_bias": flow_bias,
-        "flow_strength": flow_strength,
-        "pivot": pivot,
-        "dte": dte,
-        "expiry_date": expiry_date,
-        "trade_plan": trade_plan,
-        "recent_reversals": recent_reversals,
-        "recent_patterns": recent_patterns,
-        "overall_bias": overall_bias,
-        "overall_color": overall_color,
-        "bullish_signals": bullish_signals,
-        "bearish_signals": bearish_signals,
-        "all_expiries": all_expiries,
-        "oc_note": oc_note,
-        "option_data_available": bool(option_data),
-        "playbook": playbook,
-    })
+    return render(
+        request,
+        _tpl,
+        {
+            "active_nav": "daily",
+            "strike_grid": strike_grid,
+            "monday_pred": _build_monday_prediction(
+                index, spot or live_price, vix or 15.0, dte, step
+            ),
+            "futures_plan": futures_plan,
+            "lot_size": _lot,
+            "short_term": multitf["short_term"],
+            "long_term": multitf["long_term"],
+            "iv_rank": iv_rank,
+            "iv_rank_label": iv_rank_label,
+            "iv_rank_color": iv_rank_color,
+            "buyer_metrics": buyer_metrics,
+            "trap_alerts": trap_data["alerts"],
+            "trap_alert_count": trap_data["alert_count"],
+            "has_high_alert": trap_data["has_high_alert"],
+            "psychology": trap_data["psychology"],
+            "hist_acc": trap_data["hist_acc"],
+            "index": index,
+            "live_price": round(spot or live_price, 2),
+            "live_change": round(live_change, 2),
+            "live_pct": round(live_pct, 2),
+            "vix": vix,
+            "vix_change": vix_change,
+            "vix_trend": vix_trend,
+            "vix_state": vix_state,
+            "vix_advice": vix_advice,
+            "vix_color": vix_color,
+            "vix_daily_move": vix_daily_move,
+            "vix_weekly_move": vix_weekly_move,
+            "vix_upper_1d": vix_upper_1d,
+            "vix_lower_1d": vix_lower_1d,
+            "vix_upper_wk": vix_upper_wk,
+            "vix_lower_wk": vix_lower_wk,
+            "atm": atm,
+            "pcr": pcr,
+            "pcr_signal": pcr_signal,
+            "pcr_label": pcr_label,
+            "pcr_desc": pcr_desc,
+            "pcr_color": pcr_color,
+            "max_pain": max_pain,
+            "max_pain_gap": round(spot - max_pain, 0) if spot and max_pain else None,
+            "top_call_oi": top_call_oi,
+            "top_put_oi": top_put_oi,
+            "oi_source": oi_source,
+            "latest_fii": latest_fii,
+            "fii_dii_rows": fii_dii_rows,
+            "net_flow": net_flow,
+            "flow_bias": flow_bias,
+            "flow_strength": flow_strength,
+            "pivot": pivot,
+            "dte": dte,
+            "expiry_date": expiry_date,
+            "trade_plan": trade_plan,
+            "recent_reversals": recent_reversals,
+            "recent_patterns": recent_patterns,
+            "overall_bias": overall_bias,
+            "overall_color": overall_color,
+            "bullish_signals": bullish_signals,
+            "bearish_signals": bearish_signals,
+            "all_expiries": all_expiries,
+            "oc_note": oc_note,
+            "option_data_available": bool(option_data),
+            "playbook": playbook,
+            "is_expiry_day": is_expiry_day,
+            "is_0dte": is_0dte,
+            "time_to_squareoff_mins": time_to_squareoff_mins,
+            "expiry_entry_threshold": expiry_entry_threshold,
+        },
+    )
 
 
 # ═══════════════════════════════════════════════════════════════
 # Trade Decision Engine — Final Call Aggregator
 # ═══════════════════════════════════════════════════════════════
 
-def _compute_trade_decision(index, spot, vix, pcr, max_pain, top_call_oi, top_put_oi,
-                             pivot, dte, atm_ce_ltp, atm_pe_ltp, step,
-                             net_flow, live_pct, option_data=None):
+
+def _compute_trade_decision(
+    index,
+    spot,
+    vix,
+    pcr,
+    max_pain,
+    top_call_oi,
+    top_put_oi,
+    pivot,
+    dte,
+    atm_ce_ltp,
+    atm_pe_ltp,
+    step,
+    net_flow,
+    live_pct,
+    option_data=None,
+):
     """
     Aggregates all available signals into ONE final trade recommendation.
     Returns a dict with direction, confidence, timeframe, signals[], and concrete trade.
     """
     import math as _m
+
     signals = []  # {name, value, bias, weight, reason}
     atm = round(spot / step) * step if spot else 0
 
     # ── Signal 1: VIX level ──────────────────────────────────────────
     vix_eff = float(vix or 15.0)
     if vix_eff > 22:
-        signals.append({"name": "India VIX", "value": f"{vix_eff:.1f}",
-                        "bias": "BEARISH", "weight": 2,
-                        "reason": f"VIX {vix_eff:.1f} > 22 — market fear, options expensive, avoid buying"})
+        signals.append(
+            {
+                "name": "India VIX",
+                "value": f"{vix_eff:.1f}",
+                "bias": "BEARISH",
+                "weight": 2,
+                "reason": f"VIX {vix_eff:.1f} > 22 — market fear, options expensive, avoid buying",
+            }
+        )
     elif vix_eff > 18:
-        signals.append({"name": "India VIX", "value": f"{vix_eff:.1f}",
-                        "bias": "NEUTRAL", "weight": 1,
-                        "reason": f"VIX {vix_eff:.1f}: elevated — high premium risk for buyers"})
+        signals.append(
+            {
+                "name": "India VIX",
+                "value": f"{vix_eff:.1f}",
+                "bias": "NEUTRAL",
+                "weight": 1,
+                "reason": f"VIX {vix_eff:.1f}: elevated — high premium risk for buyers",
+            }
+        )
     elif vix_eff < 13:
-        signals.append({"name": "India VIX", "value": f"{vix_eff:.1f}",
-                        "bias": "BULLISH", "weight": 2,
-                        "reason": f"VIX {vix_eff:.1f} < 13 — calm market, options cheap, ideal for CE buying"})
+        signals.append(
+            {
+                "name": "India VIX",
+                "value": f"{vix_eff:.1f}",
+                "bias": "BULLISH",
+                "weight": 2,
+                "reason": f"VIX {vix_eff:.1f} < 13 — calm market, options cheap, ideal for CE buying",
+            }
+        )
     elif vix_eff < 16:
-        signals.append({"name": "India VIX", "value": f"{vix_eff:.1f}",
-                        "bias": "BULLISH", "weight": 1,
-                        "reason": f"VIX {vix_eff:.1f}: low-normal — good for option buyers"})
+        signals.append(
+            {
+                "name": "India VIX",
+                "value": f"{vix_eff:.1f}",
+                "bias": "BULLISH",
+                "weight": 1,
+                "reason": f"VIX {vix_eff:.1f}: low-normal — good for option buyers",
+            }
+        )
     else:
-        signals.append({"name": "India VIX", "value": f"{vix_eff:.1f}",
-                        "bias": "NEUTRAL", "weight": 1,
-                        "reason": f"VIX {vix_eff:.1f}: normal — balanced IV conditions"})
+        signals.append(
+            {
+                "name": "India VIX",
+                "value": f"{vix_eff:.1f}",
+                "bias": "NEUTRAL",
+                "weight": 1,
+                "reason": f"VIX {vix_eff:.1f}: normal — balanced IV conditions",
+            }
+        )
 
     # ── Signal 2: PCR ────────────────────────────────────────────────
     pcr_f = float(pcr or 0)
     if pcr_f >= 1.3:
-        signals.append({"name": "PCR", "value": f"{pcr_f:.2f}",
-                        "bias": "BULLISH", "weight": 2,
-                        "reason": f"PCR {pcr_f:.2f} ≥ 1.3 — heavy put writing, market expects strong support"})
+        signals.append(
+            {
+                "name": "PCR",
+                "value": f"{pcr_f:.2f}",
+                "bias": "BULLISH",
+                "weight": 2,
+                "reason": f"PCR {pcr_f:.2f} ≥ 1.3 — heavy put writing, market expects strong support",
+            }
+        )
     elif pcr_f >= 1.0:
-        signals.append({"name": "PCR", "value": f"{pcr_f:.2f}",
-                        "bias": "BULLISH", "weight": 1,
-                        "reason": f"PCR {pcr_f:.2f}: mildly bullish — more puts sold than calls"})
+        signals.append(
+            {
+                "name": "PCR",
+                "value": f"{pcr_f:.2f}",
+                "bias": "BULLISH",
+                "weight": 1,
+                "reason": f"PCR {pcr_f:.2f}: mildly bullish — more puts sold than calls",
+            }
+        )
     elif 0 < pcr_f <= 0.7:
-        signals.append({"name": "PCR", "value": f"{pcr_f:.2f}",
-                        "bias": "BEARISH", "weight": 2,
-                        "reason": f"PCR {pcr_f:.2f} ≤ 0.7 — heavy call writing, strong resistance building"})
+        signals.append(
+            {
+                "name": "PCR",
+                "value": f"{pcr_f:.2f}",
+                "bias": "BEARISH",
+                "weight": 2,
+                "reason": f"PCR {pcr_f:.2f} ≤ 0.7 — heavy call writing, strong resistance building",
+            }
+        )
     elif 0 < pcr_f <= 0.9:
-        signals.append({"name": "PCR", "value": f"{pcr_f:.2f}",
-                        "bias": "BEARISH", "weight": 1,
-                        "reason": f"PCR {pcr_f:.2f}: mildly bearish — more calls sold than puts"})
+        signals.append(
+            {
+                "name": "PCR",
+                "value": f"{pcr_f:.2f}",
+                "bias": "BEARISH",
+                "weight": 1,
+                "reason": f"PCR {pcr_f:.2f}: mildly bearish — more calls sold than puts",
+            }
+        )
     elif pcr_f > 0:
-        signals.append({"name": "PCR", "value": f"{pcr_f:.2f}",
-                        "bias": "NEUTRAL", "weight": 1,
-                        "reason": "PCR 0.9–1.0: neutral zone"})
+        signals.append(
+            {
+                "name": "PCR",
+                "value": f"{pcr_f:.2f}",
+                "bias": "NEUTRAL",
+                "weight": 1,
+                "reason": "PCR 0.9–1.0: neutral zone",
+            }
+        )
 
     # ── Signal 3: Max Pain gravity ───────────────────────────────────
     mp = float(max_pain or 0)
     if mp and spot:
         pain_gap_pct = (spot - mp) / spot * 100
         if pain_gap_pct > 1.5:
-            signals.append({"name": "Max Pain", "value": f"{mp:,.0f}",
-                            "bias": "BEARISH", "weight": 1,
-                            "reason": f"Spot {spot:,.0f} is {pain_gap_pct:.1f}% above max pain {mp:,.0f} — expiry gravity pulls bearish"})
+            signals.append(
+                {
+                    "name": "Max Pain",
+                    "value": f"{mp:,.0f}",
+                    "bias": "BEARISH",
+                    "weight": 1,
+                    "reason": f"Spot {spot:,.0f} is {pain_gap_pct:.1f}% above max pain {mp:,.0f} — expiry gravity pulls bearish",
+                }
+            )
         elif pain_gap_pct < -1.5:
-            signals.append({"name": "Max Pain", "value": f"{mp:,.0f}",
-                            "bias": "BULLISH", "weight": 1,
-                            "reason": f"Spot {spot:,.0f} is {abs(pain_gap_pct):.1f}% below max pain {mp:,.0f} — expiry gravity pulls bullish"})
+            signals.append(
+                {
+                    "name": "Max Pain",
+                    "value": f"{mp:,.0f}",
+                    "bias": "BULLISH",
+                    "weight": 1,
+                    "reason": f"Spot {spot:,.0f} is {abs(pain_gap_pct):.1f}% below max pain {mp:,.0f} — expiry gravity pulls bullish",
+                }
+            )
         else:
-            signals.append({"name": "Max Pain", "value": f"{mp:,.0f}",
-                            "bias": "NEUTRAL", "weight": 1,
-                            "reason": f"Spot near max pain {mp:,.0f} — balanced expiry pressure"})
+            signals.append(
+                {
+                    "name": "Max Pain",
+                    "value": f"{mp:,.0f}",
+                    "bias": "NEUTRAL",
+                    "weight": 1,
+                    "reason": f"Spot near max pain {mp:,.0f} — balanced expiry pressure",
+                }
+            )
 
     # ── Signal 4: OI Wall positions ──────────────────────────────────
     if top_call_oi and top_put_oi and spot:
@@ -5386,108 +7286,234 @@ def _compute_trade_decision(index, spot, vix, pcr, max_pain, top_call_oi, top_pu
         pe_dist = spot - pe_wall
         if ce_dist > 0 and pe_dist > 0:
             if ce_dist < pe_dist * 0.7:
-                signals.append({"name": "OI Walls", "value": f"CE:{ce_wall:,.0f} PE:{pe_wall:,.0f}",
-                                "bias": "BEARISH", "weight": 1,
-                                "reason": f"Call wall ({ce_wall:,.0f}) much closer than put wall — resistance dominant"})
+                signals.append(
+                    {
+                        "name": "OI Walls",
+                        "value": f"CE:{ce_wall:,.0f} PE:{pe_wall:,.0f}",
+                        "bias": "BEARISH",
+                        "weight": 1,
+                        "reason": f"Call wall ({ce_wall:,.0f}) much closer than put wall — resistance dominant",
+                    }
+                )
             elif pe_dist < ce_dist * 0.7:
-                signals.append({"name": "OI Walls", "value": f"CE:{ce_wall:,.0f} PE:{pe_wall:,.0f}",
-                                "bias": "BULLISH", "weight": 1,
-                                "reason": f"Put wall ({pe_wall:,.0f}) much closer than call wall — support dominant"})
+                signals.append(
+                    {
+                        "name": "OI Walls",
+                        "value": f"CE:{ce_wall:,.0f} PE:{pe_wall:,.0f}",
+                        "bias": "BULLISH",
+                        "weight": 1,
+                        "reason": f"Put wall ({pe_wall:,.0f}) much closer than call wall — support dominant",
+                    }
+                )
             else:
-                signals.append({"name": "OI Walls", "value": f"CE:{ce_wall:,.0f} PE:{pe_wall:,.0f}",
-                                "bias": "NEUTRAL", "weight": 1,
-                                "reason": f"Balanced walls: CE@{ce_wall:,.0f} (+{ce_dist:.0f}), PE@{pe_wall:,.0f} (-{pe_dist:.0f})"})
+                signals.append(
+                    {
+                        "name": "OI Walls",
+                        "value": f"CE:{ce_wall:,.0f} PE:{pe_wall:,.0f}",
+                        "bias": "NEUTRAL",
+                        "weight": 1,
+                        "reason": f"Balanced walls: CE@{ce_wall:,.0f} (+{ce_dist:.0f}), PE@{pe_wall:,.0f} (-{pe_dist:.0f})",
+                    }
+                )
 
     # ── Signal 5: Pivot levels ───────────────────────────────────────
     if pivot and spot:
         P, R1, S1 = pivot.get("P", 0), pivot.get("R1", 0), pivot.get("S1", 0)
         if P:
             if spot > R1:
-                signals.append({"name": "Pivot", "value": f"R1:{R1:,.0f}",
-                                "bias": "BULLISH", "weight": 2,
-                                "reason": f"Spot {spot:,.0f} above R1 ({R1:,.0f}) — strong bullish momentum"})
+                signals.append(
+                    {
+                        "name": "Pivot",
+                        "value": f"R1:{R1:,.0f}",
+                        "bias": "BULLISH",
+                        "weight": 2,
+                        "reason": f"Spot {spot:,.0f} above R1 ({R1:,.0f}) — strong bullish momentum",
+                    }
+                )
             elif spot > P:
-                signals.append({"name": "Pivot", "value": f"PP:{P:,.0f}",
-                                "bias": "BULLISH", "weight": 1,
-                                "reason": f"Spot above pivot ({P:,.0f}) — bullish side"})
+                signals.append(
+                    {
+                        "name": "Pivot",
+                        "value": f"PP:{P:,.0f}",
+                        "bias": "BULLISH",
+                        "weight": 1,
+                        "reason": f"Spot above pivot ({P:,.0f}) — bullish side",
+                    }
+                )
             elif spot < S1:
-                signals.append({"name": "Pivot", "value": f"S1:{S1:,.0f}",
-                                "bias": "BEARISH", "weight": 2,
-                                "reason": f"Spot {spot:,.0f} below S1 ({S1:,.0f}) — strong bearish breakdown"})
+                signals.append(
+                    {
+                        "name": "Pivot",
+                        "value": f"S1:{S1:,.0f}",
+                        "bias": "BEARISH",
+                        "weight": 2,
+                        "reason": f"Spot {spot:,.0f} below S1 ({S1:,.0f}) — strong bearish breakdown",
+                    }
+                )
             elif spot < P:
-                signals.append({"name": "Pivot", "value": f"PP:{P:,.0f}",
-                                "bias": "BEARISH", "weight": 1,
-                                "reason": f"Spot below pivot ({P:,.0f}) — bearish side"})
+                signals.append(
+                    {
+                        "name": "Pivot",
+                        "value": f"PP:{P:,.0f}",
+                        "bias": "BEARISH",
+                        "weight": 1,
+                        "reason": f"Spot below pivot ({P:,.0f}) — bearish side",
+                    }
+                )
             else:
-                signals.append({"name": "Pivot", "value": f"PP:{P:,.0f}",
-                                "bias": "NEUTRAL", "weight": 1,
-                                "reason": "Spot at pivot — wait for direction"})
+                signals.append(
+                    {
+                        "name": "Pivot",
+                        "value": f"PP:{P:,.0f}",
+                        "bias": "NEUTRAL",
+                        "weight": 1,
+                        "reason": "Spot at pivot — wait for direction",
+                    }
+                )
 
     # ── Signal 6: FII+DII flows ──────────────────────────────────────
     nf = float(net_flow or 0)
     if nf > 3000:
-        signals.append({"name": "FII+DII Flow", "value": f"+{nf:,.0f}Cr",
-                        "bias": "BULLISH", "weight": 2,
-                        "reason": f"Very strong institutional buying (+{nf:,.0f}Cr) — big money bullish"})
+        signals.append(
+            {
+                "name": "FII+DII Flow",
+                "value": f"+{nf:,.0f}Cr",
+                "bias": "BULLISH",
+                "weight": 2,
+                "reason": f"Very strong institutional buying (+{nf:,.0f}Cr) — big money bullish",
+            }
+        )
     elif nf > 500:
-        signals.append({"name": "FII+DII Flow", "value": f"+{nf:,.0f}Cr",
-                        "bias": "BULLISH", "weight": 1,
-                        "reason": f"Institutional buying ({nf:,.0f}Cr) — supportive"})
+        signals.append(
+            {
+                "name": "FII+DII Flow",
+                "value": f"+{nf:,.0f}Cr",
+                "bias": "BULLISH",
+                "weight": 1,
+                "reason": f"Institutional buying ({nf:,.0f}Cr) — supportive",
+            }
+        )
     elif nf < -3000:
-        signals.append({"name": "FII+DII Flow", "value": f"{nf:,.0f}Cr",
-                        "bias": "BEARISH", "weight": 2,
-                        "reason": f"Heavy institutional selling ({nf:,.0f}Cr) — big money bearish"})
+        signals.append(
+            {
+                "name": "FII+DII Flow",
+                "value": f"{nf:,.0f}Cr",
+                "bias": "BEARISH",
+                "weight": 2,
+                "reason": f"Heavy institutional selling ({nf:,.0f}Cr) — big money bearish",
+            }
+        )
     elif nf < -500:
-        signals.append({"name": "FII+DII Flow", "value": f"{nf:,.0f}Cr",
-                        "bias": "BEARISH", "weight": 1,
-                        "reason": f"Institutional selling ({nf:,.0f}Cr) — cautious"})
+        signals.append(
+            {
+                "name": "FII+DII Flow",
+                "value": f"{nf:,.0f}Cr",
+                "bias": "BEARISH",
+                "weight": 1,
+                "reason": f"Institutional selling ({nf:,.0f}Cr) — cautious",
+            }
+        )
     elif nf != 0:
-        signals.append({"name": "FII+DII Flow", "value": f"{nf:+,.0f}Cr",
-                        "bias": "NEUTRAL", "weight": 1,
-                        "reason": "Balanced institutional flows"})
+        signals.append(
+            {
+                "name": "FII+DII Flow",
+                "value": f"{nf:+,.0f}Cr",
+                "bias": "NEUTRAL",
+                "weight": 1,
+                "reason": "Balanced institutional flows",
+            }
+        )
 
     # ── Signal 7: Day momentum ───────────────────────────────────────
     pct = float(live_pct or 0)
     if pct > 1.0:
-        signals.append({"name": "Day Momentum", "value": f"+{pct:.1f}%",
-                        "bias": "BULLISH", "weight": 2,
-                        "reason": f"Strong up day (+{pct:.1f}%) — buy momentum active"})
+        signals.append(
+            {
+                "name": "Day Momentum",
+                "value": f"+{pct:.1f}%",
+                "bias": "BULLISH",
+                "weight": 2,
+                "reason": f"Strong up day (+{pct:.1f}%) — buy momentum active",
+            }
+        )
     elif pct > 0.3:
-        signals.append({"name": "Day Momentum", "value": f"+{pct:.1f}%",
-                        "bias": "BULLISH", "weight": 1,
-                        "reason": f"Positive day (+{pct:.1f}%) — mild upside bias"})
+        signals.append(
+            {
+                "name": "Day Momentum",
+                "value": f"+{pct:.1f}%",
+                "bias": "BULLISH",
+                "weight": 1,
+                "reason": f"Positive day (+{pct:.1f}%) — mild upside bias",
+            }
+        )
     elif pct < -1.0:
-        signals.append({"name": "Day Momentum", "value": f"{pct:.1f}%",
-                        "bias": "BEARISH", "weight": 2,
-                        "reason": f"Strong down day ({pct:.1f}%) — sell momentum active"})
+        signals.append(
+            {
+                "name": "Day Momentum",
+                "value": f"{pct:.1f}%",
+                "bias": "BEARISH",
+                "weight": 2,
+                "reason": f"Strong down day ({pct:.1f}%) — sell momentum active",
+            }
+        )
     elif pct < -0.3:
-        signals.append({"name": "Day Momentum", "value": f"{pct:.1f}%",
-                        "bias": "BEARISH", "weight": 1,
-                        "reason": f"Negative day ({pct:.1f}%) — mild downside bias"})
+        signals.append(
+            {
+                "name": "Day Momentum",
+                "value": f"{pct:.1f}%",
+                "bias": "BEARISH",
+                "weight": 1,
+                "reason": f"Negative day ({pct:.1f}%) — mild downside bias",
+            }
+        )
     else:
-        signals.append({"name": "Day Momentum", "value": f"{pct:+.1f}%",
-                        "bias": "NEUTRAL", "weight": 1,
-                        "reason": "Flat day — no clear directional bias"})
+        signals.append(
+            {
+                "name": "Day Momentum",
+                "value": f"{pct:+.1f}%",
+                "bias": "NEUTRAL",
+                "weight": 1,
+                "reason": "Flat day — no clear directional bias",
+            }
+        )
 
     # ── Signal 8: DTE context ────────────────────────────────────────
     dte_i = int(dte or 0)
     if dte_i <= 1:
-        signals.append({"name": "DTE", "value": f"{dte_i}d",
-                        "bias": "BEARISH", "weight": 1,
-                        "reason": "Expiry today/tomorrow — theta decay extreme, buy side dangerous"})
+        signals.append(
+            {
+                "name": "DTE",
+                "value": f"{dte_i}d",
+                "bias": "BEARISH",
+                "weight": 1,
+                "reason": "Expiry today/tomorrow — theta decay extreme, buy side dangerous",
+            }
+        )
     elif dte_i <= 3:
-        signals.append({"name": "DTE", "value": f"{dte_i}d",
-                        "bias": "NEUTRAL", "weight": 1,
-                        "reason": f"{dte_i} days to expiry — near expiry theta risk, manage strictly"})
+        signals.append(
+            {
+                "name": "DTE",
+                "value": f"{dte_i}d",
+                "bias": "NEUTRAL",
+                "weight": 1,
+                "reason": f"{dte_i} days to expiry — near expiry theta risk, manage strictly",
+            }
+        )
     else:
-        signals.append({"name": "DTE", "value": f"{dte_i}d",
-                        "bias": "BULLISH", "weight": 1,
-                        "reason": f"{dte_i} days to expiry — enough time for swing trades"})
+        signals.append(
+            {
+                "name": "DTE",
+                "value": f"{dte_i}d",
+                "bias": "BULLISH",
+                "weight": 1,
+                "reason": f"{dte_i} days to expiry — enough time for swing trades",
+            }
+        )
 
     # ── Score aggregation ────────────────────────────────────────────
     bull_score = sum(s["weight"] for s in signals if s["bias"] == "BULLISH")
     bear_score = sum(s["weight"] for s in signals if s["bias"] == "BEARISH")
-    total_w    = sum(s["weight"] for s in signals) or 1
+    total_w = sum(s["weight"] for s in signals) or 1
 
     score_diff = bull_score - bear_score
     if score_diff >= 3:
@@ -5516,18 +7542,26 @@ def _compute_trade_decision(index, spot, vix, pcr, max_pain, top_call_oi, top_pu
 
     # ── Timeframe ────────────────────────────────────────────────────
     if dte_i == 0:
-        timeframe = "INTRADAY"; hold_note = "Expiry day — exit by 3:20 PM, intraday only"
+        timeframe = "INTRADAY"
+        hold_note = "Expiry day — exit by 3:20 PM, intraday only"
     elif dte_i <= 2:
-        timeframe = "INTRADAY"; hold_note = "Near expiry — max same-day hold, theta kills overnight"
+        timeframe = "INTRADAY"
+        hold_note = "Near expiry — max same-day hold, theta kills overnight"
     elif dte_i <= 5:
-        timeframe = "SHORT SWING"; hold_note = f"{dte_i}d to expiry — 1-2 day hold, watch theta"
+        timeframe = "SHORT SWING"
+        hold_note = f"{dte_i}d to expiry — 1-2 day hold, watch theta"
     else:
-        timeframe = "SWING"; hold_note = f"{dte_i}d to expiry — 2-4 day hold comfortable"
+        timeframe = "SWING"
+        hold_note = f"{dte_i}d to expiry — 2-4 day hold comfortable"
 
     # ── Concrete trade ───────────────────────────────────────────────
     from optionchain.services import _bs_price, RISK_FREE_RATE
-    lot_map = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-    lot = lot_map.get(index, 65)
+
+    try:
+        from marketdata.models import get_index_config
+        lot = get_index_config(index)["lot_size"]
+    except Exception:
+        lot = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
     sigma = (vix_eff / 100) * _vix_term_scale(dte_i)
     T = max(dte_i, 0.5) / 365 if dte_i > 0 else 6.25 / 8760
 
@@ -5539,24 +7573,41 @@ def _compute_trade_decision(index, spot, vix, pcr, max_pain, top_call_oi, top_pu
             return 0
 
     # SHORT-TERM: ATM, intraday (15min–2hr hold)
-    st_side = "CE" if direction == "BULLISH" else ("PE" if direction == "BEARISH" else None)
+    st_side = (
+        "CE" if direction == "BULLISH" else ("PE" if direction == "BEARISH" else None)
+    )
     st_strike = atm
-    st_prem = (_prem(st_strike, st_side) if st_side else 0) or atm_ce_ltp if st_side == "CE" else atm_pe_ltp if st_side == "PE" else 0
-    if st_side == "CE" and atm_ce_ltp: st_prem = round(atm_ce_ltp)
-    if st_side == "PE" and atm_pe_ltp: st_prem = round(atm_pe_ltp)
+    st_prem = (
+        (_prem(st_strike, st_side) if st_side else 0) or atm_ce_ltp
+        if st_side == "CE"
+        else atm_pe_ltp if st_side == "PE" else 0
+    )
+    if st_side == "CE" and atm_ce_ltp:
+        st_prem = round(atm_ce_ltp)
+    if st_side == "PE" and atm_pe_ltp:
+        st_prem = round(atm_pe_ltp)
     st_prem = max(st_prem or _prem(st_strike, st_side or "CE"), step // 5)
 
     short_term_trade = None
     if st_side and st_prem:
-        st_sl = round(st_prem * 0.80)   # 20% SL → R:R 2.0
-        st_t1 = round(st_prem * 1.40)   # +40%
-        st_t2 = round(st_prem * 1.80)   # +80%
+        st_sl = round(st_prem * 0.80)  # 20% SL → R:R 2.0
+        st_t1 = round(st_prem * 1.40)  # +40%
+        st_t2 = round(st_prem * 1.80)  # +80%
         short_term_trade = {
-            "side": st_side, "strike": int(st_strike), "prem": st_prem,
-            "entry_lo": round(st_prem * 0.95), "entry_hi": round(st_prem * 1.05),
-            "sl": st_sl, "t1": st_t1, "t2": st_t2,
-            "sl_pct": 20, "t1_pct": 40, "t2_pct": 80,
-            "breakeven": round(st_strike + st_prem if st_side == "CE" else st_strike - st_prem, 1),
+            "side": st_side,
+            "strike": int(st_strike),
+            "prem": st_prem,
+            "entry_lo": round(st_prem * 0.95),
+            "entry_hi": round(st_prem * 1.05),
+            "sl": st_sl,
+            "t1": st_t1,
+            "t2": st_t2,
+            "sl_pct": 20,
+            "t1_pct": 40,
+            "t2_pct": 80,
+            "breakeven": round(
+                st_strike + st_prem if st_side == "CE" else st_strike - st_prem, 1
+            ),
             "rr": round((st_t1 - st_prem) / max(st_prem - st_sl, 1), 1),
             "capital": st_prem * lot,
             "hold": "15 min – 2 hrs",
@@ -5565,21 +7616,34 @@ def _compute_trade_decision(index, spot, vix, pcr, max_pain, top_call_oi, top_pu
 
     # LONG-TERM: 1 strike OTM for swing (cheaper premium, bigger % upside)
     lt_side = st_side
-    lt_strike = atm + step if lt_side == "CE" else (atm - step if lt_side == "PE" else atm)
+    lt_strike = (
+        atm + step if lt_side == "CE" else (atm - step if lt_side == "PE" else atm)
+    )
     lt_prem = max(_prem(lt_strike, lt_side or "CE"), step // 8) if lt_side else 0
 
     long_term_trade = None
     if lt_side and lt_prem and dte_i >= 3:
-        lt_sl = round(lt_prem * 0.75)   # 25% SL → R:R 2.4
-        lt_t1 = round(lt_prem * 1.60)   # +60%
-        lt_t2 = round(lt_prem * 2.20)   # +120%
-        lt_t3 = round(lt_prem * 3.00)   # +200%
+        lt_sl = round(lt_prem * 0.75)  # 25% SL → R:R 2.4
+        lt_t1 = round(lt_prem * 1.60)  # +60%
+        lt_t2 = round(lt_prem * 2.20)  # +120%
+        lt_t3 = round(lt_prem * 3.00)  # +200%
         long_term_trade = {
-            "side": lt_side, "strike": int(lt_strike), "prem": lt_prem,
-            "entry_lo": round(lt_prem * 0.93), "entry_hi": round(lt_prem * 1.07),
-            "sl": lt_sl, "t1": lt_t1, "t2": lt_t2, "t3": lt_t3,
-            "sl_pct": 25, "t1_pct": 60, "t2_pct": 120, "t3_pct": 200,
-            "breakeven": round(lt_strike + lt_prem if lt_side == "CE" else lt_strike - lt_prem, 1),
+            "side": lt_side,
+            "strike": int(lt_strike),
+            "prem": lt_prem,
+            "entry_lo": round(lt_prem * 0.93),
+            "entry_hi": round(lt_prem * 1.07),
+            "sl": lt_sl,
+            "t1": lt_t1,
+            "t2": lt_t2,
+            "t3": lt_t3,
+            "sl_pct": 25,
+            "t1_pct": 60,
+            "t2_pct": 120,
+            "t3_pct": 200,
+            "breakeven": round(
+                lt_strike + lt_prem if lt_side == "CE" else lt_strike - lt_prem, 1
+            ),
             "rr": round((lt_t1 - lt_prem) / max(lt_prem - lt_sl, 1), 1),
             "capital": lt_prem * lot,
             "hold": f"2–{min(dte_i, 4)} days",
@@ -5589,15 +7653,31 @@ def _compute_trade_decision(index, spot, vix, pcr, max_pain, top_call_oi, top_pu
     # ── Key levels to watch ──────────────────────────────────────────
     watch_levels = []
     if top_call_oi:
-        watch_levels.append({"level": top_call_oi[0]["strike"], "label": "Max CE OI (Resistance)", "color": "red"})
+        watch_levels.append(
+            {
+                "level": top_call_oi[0]["strike"],
+                "label": "Max CE OI (Resistance)",
+                "color": "red",
+            }
+        )
     if top_put_oi:
-        watch_levels.append({"level": top_put_oi[0]["strike"], "label": "Max PE OI (Support)", "color": "green"})
+        watch_levels.append(
+            {
+                "level": top_put_oi[0]["strike"],
+                "label": "Max PE OI (Support)",
+                "color": "green",
+            }
+        )
     if mp:
         watch_levels.append({"level": mp, "label": "Max Pain", "color": "gold"})
     if pivot and pivot.get("R1"):
-        watch_levels.append({"level": pivot["R1"], "label": "Pivot R1", "color": "blue"})
+        watch_levels.append(
+            {"level": pivot["R1"], "label": "Pivot R1", "color": "blue"}
+        )
     if pivot and pivot.get("S1"):
-        watch_levels.append({"level": pivot["S1"], "label": "Pivot S1", "color": "blue"})
+        watch_levels.append(
+            {"level": pivot["S1"], "label": "Pivot S1", "color": "blue"}
+        )
     watch_levels.sort(key=lambda x: x["level"])
 
     return {
@@ -5641,9 +7721,12 @@ def trade_decision(request):
             spot = float(q.get("price", 0) or 0)
             live_pct = round(float(q.get("change_pct", 0) or 0), 2)
         except Exception:
-            spot = 75000.0; live_pct = 0.0
+            spot = 75000.0
+            live_pct = 0.0
     else:
-        nse_name = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK"}.get(index, "NIFTY 50")
+        nse_name = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK"}.get(
+            index, "NIFTY 50"
+        )
         idx_item = all_indices_data.get(nse_name, {})
         spot = float(idx_item.get("last", 0) or 0)
         live_pct = round(float(idx_item.get("percentChange", 0) or 0), 2)
@@ -5653,7 +7736,8 @@ def trade_decision(request):
                 spot = float(q.get("price", 0) or 0)
                 live_pct = round(float(q.get("change_pct", 0) or 0), 2)
             except Exception:
-                spot = 23650.0; live_pct = 0.0
+                spot = 23650.0
+                live_pct = 0.0
 
     # ── 2. VIX ──────────────────────────────────────────────────
     vix_item = all_indices_data.get("INDIA VIX", {})
@@ -5663,7 +7747,13 @@ def trade_decision(request):
 
     # ── 3. Expiry list + selected expiry ────────────────────────
     # Build 6 upcoming expiries so user can pick current / next / further weeks
-    from optionchain.services import _expiry_list, fetch_option_chain, _bs_price, RISK_FREE_RATE
+    from optionchain.services import (
+        _expiry_list,
+        fetch_option_chain,
+        _bs_price,
+        RISK_FREE_RATE,
+    )
+
     all_expiries = _expiry_list(index, count=6)
 
     # Default to nearest expiry if nothing selected or invalid
@@ -5677,7 +7767,7 @@ def trade_decision(request):
     expired_expiry = ""
     try:
         _nearest = _dt.datetime.strptime(all_expiries[0], "%d-%b-%Y").date()
-        is_expiry_day = (_nearest <= today)
+        is_expiry_day = _nearest <= today
         if is_expiry_day:
             expired_expiry = all_expiries[0]
     except Exception:
@@ -5720,16 +7810,25 @@ def trade_decision(request):
     top_call_oi, top_put_oi = [], []
     if option_data:
         top_call_oi = sorted(option_data, key=lambda x: x["call_oi"], reverse=True)[:5]
-        top_call_oi = [{"strike": r["strikePrice"], "oi": r["call_oi"], "ltp": r["call_ltp"]} for r in top_call_oi]
-        top_put_oi  = sorted(option_data, key=lambda x: x["put_oi"],  reverse=True)[:5]
-        top_put_oi  = [{"strike": r["strikePrice"], "oi": r["put_oi"],  "ltp": r["put_ltp"]}  for r in top_put_oi]
+        top_call_oi = [
+            {"strike": r["strikePrice"], "oi": r["call_oi"], "ltp": r["call_ltp"]}
+            for r in top_call_oi
+        ]
+        top_put_oi = sorted(option_data, key=lambda x: x["put_oi"], reverse=True)[:5]
+        top_put_oi = [
+            {"strike": r["strikePrice"], "oi": r["put_oi"], "ltp": r["put_ltp"]}
+            for r in top_put_oi
+        ]
 
     atm = round(spot / step) * step if spot else 0
 
     # Re-compute ATM premiums with correct DTE for the selected expiry
     # (synthetic chain may have used nearest expiry — recalculate here)
-    vix_scale = 0.79 if dte <= 5 else (0.87 if dte <= 14 else (0.94 if dte <= 30 else 1.0))
+    vix_scale = (
+        0.79 if dte <= 5 else (0.87 if dte <= 14 else (0.94 if dte <= 30 else 1.0))
+    )
     from optionchain.services import INDEX_IV_MULT
+
     iv_mult = INDEX_IV_MULT.get(index, 1.0)
     sigma = (vix / 100) * vix_scale * iv_mult
     T = max(dte, 0.5) / 365 if dte > 0 else 6.25 / 8760
@@ -5738,19 +7837,37 @@ def trade_decision(request):
         atm_ce_ltp = round(atm_ce_ltp, 2)
         atm_pe_ltp = round(atm_pe_ltp, 2)
     except Exception:
-        atm_row = next((r for r in option_data if r.get("strikePrice") == atm), None) if option_data else None
+        atm_row = (
+            next((r for r in option_data if r.get("strikePrice") == atm), None)
+            if option_data
+            else None
+        )
         atm_ce_ltp = float(atm_row["call_ltp"]) if atm_row else 0
         atm_pe_ltp = float(atm_row["put_ltp"]) if atm_row else 0
 
     # ── 5. Pivot ─────────────────────────────────────────────────
-    last_rec = MarketRecord.objects.filter(index=index, interval="1d").order_by("-date").first()
+    last_rec = (
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .first()
+    )
     pivot = None
     if last_rec:
         h, lo, c = float(last_rec.high), float(last_rec.low), float(last_rec.close)
         P = (h + lo + c) / 3
-        pivot = {"date": last_rec.date, "high": round(h), "low": round(lo), "close": round(c),
-                 "P": round(P), "R1": round(2*P-lo), "R2": round(P+(h-lo)), "R3": round(h+2*(P-lo)),
-                 "S1": round(2*P-h), "S2": round(P-(h-lo)), "S3": round(lo-2*(h-P))}
+        pivot = {
+            "date": last_rec.date,
+            "high": round(h),
+            "low": round(lo),
+            "close": round(c),
+            "P": round(P),
+            "R1": round(2 * P - lo),
+            "R2": round(P + (h - lo)),
+            "R3": round(h + 2 * (P - lo)),
+            "S1": round(2 * P - h),
+            "S2": round(P - (h - lo)),
+            "S3": round(lo - 2 * (h - P)),
+        }
 
     # ── 6. FII/DII ───────────────────────────────────────────────
     net_flow = None
@@ -5766,10 +7883,21 @@ def trade_decision(request):
 
     # ── 7. Final decision ────────────────────────────────────────
     decision = _compute_trade_decision(
-        index=index, spot=spot, vix=vix, pcr=pcr, max_pain=max_pain,
-        top_call_oi=top_call_oi, top_put_oi=top_put_oi,
-        pivot=pivot, dte=dte, atm_ce_ltp=atm_ce_ltp, atm_pe_ltp=atm_pe_ltp,
-        step=step, net_flow=net_flow, live_pct=live_pct, option_data=option_data,
+        index=index,
+        spot=spot,
+        vix=vix,
+        pcr=pcr,
+        max_pain=max_pain,
+        top_call_oi=top_call_oi,
+        top_put_oi=top_put_oi,
+        pivot=pivot,
+        dte=dte,
+        atm_ce_ltp=atm_ce_ltp,
+        atm_pe_ltp=atm_pe_ltp,
+        step=step,
+        net_flow=net_flow,
+        live_pct=live_pct,
+        option_data=option_data,
     )
 
     # ── 8. Straddle (for the selected expiry) ────────────────────
@@ -5780,85 +7908,137 @@ def trade_decision(request):
     # ── API mode ─────────────────────────────────────────────────
     if request.headers.get("x-requested-with") == "XMLHttpRequest":
         d = decision.copy()
-        d.update(spot=spot, vix=vix, pcr=pcr, index=index, dte=dte,
-                 expiry=selected_expiry, straddle=straddle)
+        d.update(
+            spot=spot,
+            vix=vix,
+            pcr=pcr,
+            index=index,
+            dte=dte,
+            expiry=selected_expiry,
+            straddle=straddle,
+        )
         return JsonResponse(d, safe=False)
 
-    return render(request, "marketdata/trade_decision.html", {
-        "active_nav": "decision",
-        "index": index,
-        "spot": round(spot, 2),
-        "live_pct": live_pct,
-        "vix": vix,
-        "vix_trend": vix_trend,
-        "vix_state": vix_state,
-        "vix_advice": vix_advice,
-        "vix_color": vix_color,
-        "pcr": pcr,
-        "max_pain": max_pain,
-        "atm": atm,
-        "dte": dte,
-        "is_expiry_day": is_expiry_day,
-        "expired_expiry": expired_expiry,
-        "expiry_date": expiry_date,
-        "selected_expiry": selected_expiry,
-        "all_expiries": all_expiries,
-        "pivot": pivot,
-        "top_call_oi": top_call_oi,
-        "top_put_oi": top_put_oi,
-        "net_flow": net_flow,
-        "straddle": straddle,
-        "straddle_upper": straddle_upper,
-        "straddle_lower": straddle_lower,
-        "decision": decision,
-        "oc_note": oc_note,
-        "atm_ce_ltp": round(atm_ce_ltp),
-        "atm_pe_ltp": round(atm_pe_ltp),
-    })
+    return render(
+        request,
+        "marketdata/trade_decision.html",
+        {
+            "active_nav": "decision",
+            "index": index,
+            "spot": round(spot, 2),
+            "live_pct": live_pct,
+            "vix": vix,
+            "vix_trend": vix_trend,
+            "vix_state": vix_state,
+            "vix_advice": vix_advice,
+            "vix_color": vix_color,
+            "pcr": pcr,
+            "max_pain": max_pain,
+            "atm": atm,
+            "dte": dte,
+            "is_expiry_day": is_expiry_day,
+            "expired_expiry": expired_expiry,
+            "expiry_date": expiry_date,
+            "selected_expiry": selected_expiry,
+            "all_expiries": all_expiries,
+            "pivot": pivot,
+            "top_call_oi": top_call_oi,
+            "top_put_oi": top_put_oi,
+            "net_flow": net_flow,
+            "straddle": straddle,
+            "straddle_upper": straddle_upper,
+            "straddle_lower": straddle_lower,
+            "decision": decision,
+            "oc_note": oc_note,
+            "atm_ce_ltp": round(atm_ce_ltp),
+            "atm_pe_ltp": round(atm_pe_ltp),
+        },
+    )
 
 
 # ═══════════════════════════════════════════════════════════════
 # Unified Daily Setup — helpers + main view
 # ═══════════════════════════════════════════════════════════════
 
+
 def _session_phase(hour, minute):
     """Classify IST time into a trading session phase dict."""
     ist_min = hour * 60 + minute
     if ist_min < 9 * 60 + 15:
-        return {"phase": "PRE_OPEN",      "label": "Pre-Market",        "desc": "Market not open yet. Review signals and prepare.",
-                "icon": "bi-moon-stars",  "color": "var(--t3)"}
+        return {
+            "phase": "PRE_OPEN",
+            "label": "Pre-Market",
+            "desc": "Market not open yet. Review signals and prepare.",
+            "icon": "bi-moon-stars",
+            "color": "var(--t3)",
+        }
     if ist_min < 9 * 60 + 40:
-        return {"phase": "VOLATILE_OPEN", "label": "Opening Volatility", "desc": "High volatility — wait for direction confirmation.",
-                "icon": "bi-lightning-charge", "color": "var(--red)"}
+        return {
+            "phase": "VOLATILE_OPEN",
+            "label": "Opening Volatility",
+            "desc": "High volatility — wait for direction confirmation.",
+            "icon": "bi-lightning-charge",
+            "color": "var(--red)",
+        }
     if ist_min < 10 * 60 + 30:
-        return {"phase": "TREND_FORMATION", "label": "Trend Formation",  "desc": "Trend establishing — best window to enter.",
-                "icon": "bi-graph-up-arrow", "color": "var(--green)"}
+        return {
+            "phase": "TREND_FORMATION",
+            "label": "Trend Formation",
+            "desc": "Trend establishing — best window to enter.",
+            "icon": "bi-graph-up-arrow",
+            "color": "var(--green)",
+        }
     if ist_min < 14 * 60 + 30:
-        return {"phase": "STABLE_TREND",  "label": "Active Trading",    "desc": "Stable session — valid entries, watch theta decay.",
-                "icon": "bi-activity",    "color": "var(--blue2)"}
+        return {
+            "phase": "STABLE_TREND",
+            "label": "Active Trading",
+            "desc": "Stable session — valid entries, watch theta decay.",
+            "icon": "bi-activity",
+            "color": "var(--blue2)",
+        }
     if ist_min <= 15 * 60 + 15:
-        return {"phase": "EXIT_ZONE",     "label": "Exit Zone",          "desc": "Final stretch — book profits, avoid new entries.",
-                "icon": "bi-flag-fill",   "color": "var(--gold)"}
+        return {
+            "phase": "EXIT_ZONE",
+            "label": "Exit Zone",
+            "desc": "Final stretch — book profits, avoid new entries.",
+            "icon": "bi-flag-fill",
+            "color": "var(--gold)",
+        }
     if ist_min <= 15 * 60 + 30:
-        return {"phase": "STABLE_TREND",  "label": "Closing",            "desc": "Last 15 min — exit open positions.",
-                "icon": "bi-clock",       "color": "var(--gold)"}
-    return {"phase": "CLOSED", "label": "Market Closed", "desc": "Market is closed for the day.",
-            "icon": "bi-moon-fill", "color": "var(--t3)"}
+        return {
+            "phase": "STABLE_TREND",
+            "label": "Closing",
+            "desc": "Last 15 min — exit open positions.",
+            "icon": "bi-clock",
+            "color": "var(--gold)",
+        }
+    return {
+        "phase": "CLOSED",
+        "label": "Market Closed",
+        "desc": "Market is closed for the day.",
+        "icon": "bi-moon-fill",
+        "color": "var(--t3)",
+    }
 
 
 def _rbi_event_check():
     """Return upcoming RBI MPC event dict or None."""
     import datetime as _dt2
+
     try:
         import pytz as _ptz
+
         _today = _dt2.datetime.now(_ptz.timezone("Asia/Kolkata")).date()
     except Exception:
         _today = _dt2.date.today()
 
     _rbi_dates = [
-        _dt2.date(2026, 2, 7), _dt2.date(2026, 4, 9),
-        _dt2.date(2026, 6, 5), _dt2.date(2026, 8, 6),
-        _dt2.date(2026, 10, 8), _dt2.date(2026, 12, 4),
+        _dt2.date(2026, 2, 7),
+        _dt2.date(2026, 4, 9),
+        _dt2.date(2026, 6, 5),
+        _dt2.date(2026, 8, 6),
+        _dt2.date(2026, 10, 8),
+        _dt2.date(2026, 12, 4),
     ]
     for rd in sorted(_rbi_dates):
         days_to = (rd - _today).days
@@ -5872,8 +8052,13 @@ def _rbi_event_check():
             else:
                 urgency, label = "info", f"RBI MPC DECISION IN {days_to} DAYS"
                 note = "Pre-event positioning may spike volatility."
-            return {"urgency": urgency, "label": label,
-                    "date": rd.strftime("%-d %b %Y"), "note": note, "days_to": days_to}
+            return {
+                "urgency": urgency,
+                "label": label,
+                "date": rd.strftime("%-d %b %Y"),
+                "note": note,
+                "days_to": days_to,
+            }
     return None
 
 
@@ -5889,7 +8074,7 @@ def _fetch_global_markets():
     result = {}
     _HDR = {
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
         "Accept": "application/json",
         "Origin": "https://www.tradingview.com",
         "Referer": "https://www.tradingview.com/",
@@ -5898,6 +8083,7 @@ def _fetch_global_markets():
     # ── Source 1: TradingView futures scanner — exact live prices ────────────
     try:
         import requests as _req
+
         _tv_body = {
             "symbols": {
                 "tickers": ["CBOT_MINI:YM1!", "CME_MINI:ES1!", "CME_MINI:NQ1!"],
@@ -5907,28 +8093,30 @@ def _fetch_global_markets():
         }
         _r = _req.post(
             "https://scanner.tradingview.com/futures/scan",
-            json=_tv_body, headers=_HDR, timeout=6,
+            json=_tv_body,
+            headers=_HDR,
+            timeout=6,
         )
         if _r.status_code == 200:
             _sym_map = {
                 "CBOT_MINI:YM1!": "dow",
-                "CME_MINI:ES1!":  "sp500",
-                "CME_MINI:NQ1!":  "nasdaq",
+                "CME_MINI:ES1!": "sp500",
+                "CME_MINI:NQ1!": "nasdaq",
             }
             for row in _r.json().get("data", []):
                 _key = _sym_map.get(row.get("s", ""))
-                _d   = row.get("d", [])
+                _d = row.get("d", [])
                 if _key and _d and _d[0]:
-                    _c    = float(_d[0])
-                    _pct  = round(float(_d[1] or 0), 2)
+                    _c = float(_d[0])
+                    _pct = round(float(_d[1] or 0), 2)
                     result[_key] = {
-                        "price":      round(_c, 1 if _key == "sp500" else 0),
+                        "price": round(_c, 1 if _key == "sp500" else 0),
                         "change_pct": _pct,
-                        "trend":      "▲" if _pct >= 0 else "▼",
-                        "color":      "bull" if _pct >= 0 else "bear",
+                        "trend": "▲" if _pct >= 0 else "▼",
+                        "color": "bull" if _pct >= 0 else "bear",
                         "is_futures": True,
-                        "high":       round(float(_d[4] or 0)) if len(_d) > 4 else None,
-                        "low":        round(float(_d[5] or 0)) if len(_d) > 5 else None,
+                        "high": round(float(_d[4] or 0)) if len(_d) > 4 else None,
+                        "low": round(float(_d[5] or 0)) if len(_d) > 5 else None,
                     }
     except Exception:
         pass
@@ -5936,10 +8124,15 @@ def _fetch_global_markets():
     # ── Fallback: yfinance fast_info (capped at 5 s total) ──────────────────
     if len(result) < 3 and yf is not None:
         import warnings, threading as _thr
+
         warnings.filterwarnings("ignore")
-        _pairs = [("YM=F", "^DJI", "dow"), ("ES=F", "^GSPC", "sp500"), ("NQ=F", "^IXIC", "nasdaq")]
+        _pairs = [
+            ("YM=F", "^DJI", "dow"),
+            ("ES=F", "^GSPC", "sp500"),
+            ("NQ=F", "^IXIC", "nasdaq"),
+        ]
         _yf_deadline = _thr.Event()
-        _yf_timer = _thr.Timer(5.0, _yf_deadline.set)   # 5-second total budget
+        _yf_timer = _thr.Timer(5.0, _yf_deadline.set)  # 5-second total budget
         _yf_timer.daemon = True
         _yf_timer.start()
         for _fut, _spot, _key in _pairs:
@@ -5950,15 +8143,15 @@ def _fetch_global_markets():
                     break
                 try:
                     _fi = yf.Ticker(_sym).fast_info
-                    _c  = float(getattr(_fi, "last_price", 0) or 0)
-                    _p  = float(getattr(_fi, "previous_close", 0) or 0)
+                    _c = float(getattr(_fi, "last_price", 0) or 0)
+                    _p = float(getattr(_fi, "previous_close", 0) or 0)
                     if _c and _p and _p != 0:
                         _pct = round((_c - _p) / _p * 100, 2)
                         result[_key] = {
-                            "price":      round(_c, 1 if _key == "sp500" else 0),
+                            "price": round(_c, 1 if _key == "sp500" else 0),
                             "change_pct": _pct,
-                            "trend":      "▲" if _pct >= 0 else "▼",
-                            "color":      "bull" if _pct >= 0 else "bear",
+                            "trend": "▲" if _pct >= 0 else "▼",
+                            "color": "bull" if _pct >= 0 else "bear",
                             "is_futures": _sym == _fut,
                         }
                         break
@@ -5967,10 +8160,22 @@ def _fetch_global_markets():
         _yf_timer.cancel()
 
     if result:
-        _bc = sum(1 for k in ["dow","sp500","nasdaq"] if result.get(k,{}).get("change_pct",0) > 0)
-        result["global_bias"] = "BULLISH" if _bc >= 2 else ("BEARISH" if _bc == 0 else "MIXED")
+        _bc = sum(
+            1
+            for k in ["dow", "sp500", "nasdaq"]
+            if result.get(k, {}).get("change_pct", 0) > 0
+        )
+        result["global_bias"] = (
+            "BULLISH" if _bc >= 2 else ("BEARISH" if _bc == 0 else "MIXED")
+        )
         result["global_bias_pct"] = round(
-            sum(result.get(k,{}).get("change_pct",0) for k in ["dow","sp500","nasdaq"]) / 3, 2)
+            sum(
+                result.get(k, {}).get("change_pct", 0)
+                for k in ["dow", "sp500", "nasdaq"]
+            )
+            / 3,
+            2,
+        )
     # 5-min TTL (was 2-min): global markets change slowly; the 20-min Celery tick
     # was always hitting cold cache on the first index, adding ~600ms per run.
     cache.set(_ck, result or {}, timeout=300)
@@ -5993,7 +8198,7 @@ def _fetch_gift_nifty_live():
     result = None
     _HDR = {
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
-                      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
         "Accept": "application/json",
         "Referer": "https://www.nseindia.com/",
     }
@@ -6002,17 +8207,21 @@ def _fetch_gift_nifty_live():
     # During market hours this IS the Gift Nifty reference price.
     # Off-hours: use it as base to compute overnight-adjusted estimate.
     _nse_spot = None
-    _nse_prev  = None
+    _nse_prev = None
     try:
         import requests as _req
-        _r = _req.get("https://www.nseindia.com/api/allIndices", headers=_HDR, timeout=5)
+
+        _r = _req.get(
+            "https://www.nseindia.com/api/allIndices", headers=_HDR, timeout=5
+        )
         if _r.status_code == 200:
             for _idx in _r.json().get("data", []):
                 if _idx.get("index") == "NIFTY 50":
                     _nse_spot = float(_idx.get("last") or 0)
                     _prev_close = float(_idx.get("previousClose") or 0) or (
                         _nse_spot / (1 + float(_idx.get("percentChange", 0)) / 100)
-                        if _idx.get("percentChange") else 0
+                        if _idx.get("percentChange")
+                        else 0
                     )
                     _nse_prev = round(_prev_close) if _prev_close else None
                     break
@@ -6021,8 +8230,10 @@ def _fetch_gift_nifty_live():
 
     # ── Check if India market is open (9:15–15:30 IST) ──────────────────────
     import datetime as _dtt
+
     try:
         import pytz as _pz
+
         _now_ist = _dtt.datetime.now(_pz.timezone("Asia/Kolkata"))
     except Exception:
         _now_ist = _dtt.datetime.utcnow()
@@ -6032,11 +8243,15 @@ def _fetch_gift_nifty_live():
     if _nse_spot and _nse_spot > 5000:
         if _mkt_open:
             # During market hours: NSE spot IS the live reference
-            _pct = round((_nse_spot - _nse_prev) / _nse_prev * 100, 2) if _nse_prev else 0.0
+            _pct = (
+                round((_nse_spot - _nse_prev) / _nse_prev * 100, 2)
+                if _nse_prev
+                else 0.0
+            )
             result = {
-                "price":  round(_nse_spot),
-                "prev":   _nse_prev,
-                "pct":    _pct,
+                "price": round(_nse_spot),
+                "prev": _nse_prev,
+                "pct": _pct,
                 "source": "NSE Live",
                 "is_estimate": False,
             }
@@ -6050,17 +8265,17 @@ def _fetch_gift_nifty_live():
                 _base = _nse_prev or round(_nse_spot)
                 _est_price = round(_base * (1 + _adj_pct / 100))
                 result = {
-                    "price":  _est_price,
-                    "prev":   _nse_prev or round(_nse_spot),
-                    "pct":    _adj_pct,
+                    "price": _est_price,
+                    "prev": _nse_prev or round(_nse_spot),
+                    "pct": _adj_pct,
                     "source": "NSE+US Est.",
                     "is_estimate": True,
                 }
             except Exception:
                 result = {
-                    "price":  round(_nse_spot),
-                    "prev":   _nse_prev,
-                    "pct":    0.0,
+                    "price": round(_nse_spot),
+                    "prev": _nse_prev,
+                    "pct": 0.0,
                     "source": "NSE",
                     "is_estimate": True,
                 }
@@ -6068,15 +8283,17 @@ def _fetch_gift_nifty_live():
     # ── Fallback: yfinance ───────────────────────────────────────────────────
     if not result and yf is not None:
         try:
-            import warnings; warnings.filterwarnings("ignore")
+            import warnings
+
+            warnings.filterwarnings("ignore")
             _fi = yf.Ticker("^NSEI").fast_info
-            _c  = float(getattr(_fi, "last_price", 0) or 0)
-            _p  = float(getattr(_fi, "previous_close", 0) or 0)
+            _c = float(getattr(_fi, "last_price", 0) or 0)
+            _p = float(getattr(_fi, "previous_close", 0) or 0)
             if _c > 5000 and _p:
                 result = {
-                    "price":  round(_c),
-                    "prev":   round(_p),
-                    "pct":    round((_c - _p) / _p * 100, 2),
+                    "price": round(_c),
+                    "prev": round(_p),
+                    "pct": round((_c - _p) / _p * 100, 2),
                     "source": "yfinance",
                     "is_estimate": not _mkt_open,
                 }
@@ -6095,14 +8312,16 @@ def _gift_nifty_live(live_pct, global_markets):
     Pre-market/closed: returns 0.5x US overnight proxy (estimate).
     """
     import datetime as _dt2
+
     try:
         import pytz as _ptz
+
         _now = _dt2.datetime.now(_ptz.timezone("Asia/Kolkata"))
     except Exception:
         _now = _dt2.datetime.utcnow()
     _ist_min = _now.hour * 60 + _now.minute
     if (9 * 60 + 15) <= _ist_min <= (15 * 60 + 30):
-        return round(live_pct, 2), True   # live market hours — real NIFTY % change
+        return round(live_pct, 2), True  # live market hours — real NIFTY % change
     try:
         _bp = global_markets.get("global_bias_pct", 0)
         if _bp:
@@ -6113,11 +8332,11 @@ def _gift_nifty_live(live_pct, global_markets):
 
 
 def _fetch_banknifty_data():
-    """Fetch live BankNifty as a leading indicator. Cached 60s."""
+    """Fetch live BankNifty as a leading indicator. Cached 5 min."""
     _ck = "banknifty_live_v2"
     _hit = cache.get(_ck)
     if _hit:
-        return _hit
+        return _hit if _hit != "__NONE__" else None
     result = None
     try:
         _aii = cache.get("all_indices_v2") or _fetch_all_indices()
@@ -6125,20 +8344,33 @@ def _fetch_banknifty_data():
         _price = float(_bn.get("last", 0) or 0)
         _pct = round(float(_bn.get("percentChange", 0) or 0), 2)
         if not _price and yf:
-            import warnings; warnings.filterwarnings("ignore")
+            import warnings
+
+            warnings.filterwarnings("ignore")
             _h = yf.Ticker("^NSEBANK").history(period="2d")
             if _h is not None and len(_h) >= 2:
                 _price = float(_h["Close"].iloc[-1])
-                _pct = round((_price - float(_h["Close"].iloc[-2])) / float(_h["Close"].iloc[-2]) * 100, 2)
+                _pct = round(
+                    (_price - float(_h["Close"].iloc[-2]))
+                    / float(_h["Close"].iloc[-2])
+                    * 100,
+                    2,
+                )
         if _price:
-            result = {"price": round(_price, 0), "change_pct": abs(_pct),
-                      "trend": "▲" if _pct >= 0 else "▼",
-                      "color": "bull" if _pct > 0.2 else ("bear" if _pct < -0.2 else "neutral"),
-                      "signal": "leads Nifty"}
+            result = {
+                "price": round(_price, 0),
+                "change_pct": abs(_pct),
+                "trend": "▲" if _pct >= 0 else "▼",
+                "color": (
+                    "bull" if _pct > 0.2 else ("bear" if _pct < -0.2 else "neutral")
+                ),
+                "signal": "leads Nifty",
+            }
     except Exception:
         pass
-    if result:
-        cache.set(_ck, result, timeout=60)
+    cache.set(
+        _ck, result if result else "__NONE__", timeout=300
+    )  # 5 min — avoids yfinance on every cache miss
     return result
 
 
@@ -6152,19 +8384,34 @@ def _fetch_crude_oil():
     try:
         if yf is None:
             raise RuntimeError("yfinance unavailable")
-        import warnings; warnings.filterwarnings("ignore")
+        import warnings
+
+        warnings.filterwarnings("ignore")
         _h = yf.Ticker("CL=F").history(period="2d")
         if _h is not None and len(_h) >= 2:
             _price = float(_h["Close"].iloc[-1])
-            _pct = round((_price - float(_h["Close"].iloc[-2])) / float(_h["Close"].iloc[-2]) * 100, 2)
+            _pct = round(
+                (_price - float(_h["Close"].iloc[-2]))
+                / float(_h["Close"].iloc[-2])
+                * 100,
+                2,
+            )
             result = {
                 "price": round(_price, 1),
                 "change_pct": _pct,
                 "trend": "▲" if _pct >= 0 else "▼",
-                "color": "red" if _pct < -0.5 else ("green" if _pct > 0.5 else "neutral"),
-                "note": ("High crude = INR pressure → bearish" if _pct > 1
-                         else "Crude falling = INR relief → bullish" if _pct < -1
-                         else "Crude flat"),
+                "color": (
+                    "red" if _pct < -0.5 else ("green" if _pct > 0.5 else "neutral")
+                ),
+                "note": (
+                    "High crude = INR pressure → bearish"
+                    if _pct > 1
+                    else (
+                        "Crude falling = INR relief → bullish"
+                        if _pct < -1
+                        else "Crude flat"
+                    )
+                ),
             }
     except Exception:
         pass
@@ -6189,54 +8436,64 @@ def _compute_signal_learning(index, direction, quality_grade):
         return _cached
 
     _grade_ranges = {
-        'A+': (85, 100), 'A': (75, 84), 'B': (60, 74), 'C': (50, 59), 'D': (0, 49)
+        "A+": (85, 100),
+        "A": (75, 84),
+        "B": (60, 74),
+        "C": (50, 59),
+        "D": (0, 49),
     }
     _lo, _hi = _grade_ranges.get(quality_grade, (0, 100))
     _sixty_ago = _djtz.now() - _dl.timedelta(days=60)
     _thirty_ago = _djtz.now() - _dl.timedelta(days=30)
 
     _qs = _TL.objects.filter(
-        index=index, direction=direction,
-        confidence_score__gte=_lo, confidence_score__lte=_hi,
+        index=index,
+        direction=direction,
+        confidence_score__gte=_lo,
+        confidence_score__lte=_hi,
         generated_at__gte=_sixty_ago,
-        outcome__in=['WIN_T1', 'WIN_T2', 'LOSS', 'EXPIRED'],
+        outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
     )
     _total = _qs.count()
-    _wins  = _qs.filter(outcome__in=['WIN_T1', 'WIN_T2']).count()
-    _loss  = _qs.filter(outcome='LOSS').count()
-    _exp   = _qs.filter(outcome='EXPIRED').count()
-    _wr    = round(_wins / _total * 100) if _total else 0
-    _ap_v  = _qs.filter(pnl_pct__isnull=False).aggregate(a=_Avg('pnl_pct'))['a']
-    _ap    = round(float(_ap_v), 1) if _ap_v else 0
+    _wins = _qs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+    _loss = _qs.filter(outcome="LOSS").count()
+    _exp = _qs.filter(outcome="EXPIRED").count()
+    _wr = round(_wins / _total * 100) if _total else 0
+    _ap_v = _qs.filter(pnl_pct__isnull=False).aggregate(a=_Avg("pnl_pct"))["a"]
+    _ap = round(float(_ap_v), 1) if _ap_v else 0
 
     # Recent failure details (last 30 days)
     _recent_loss_qs = _qs.filter(
-        outcome='LOSS', generated_at__gte=_thirty_ago
-    ).order_by('-generated_at')[:6]
+        outcome="LOSS", generated_at__gte=_thirty_ago
+    ).order_by("-generated_at")[:6]
 
     _TRAP_LABEL = {
-        'STOP_HUNT':  ('🎯', 'Stop Hunt',            'amber'),
-        'BULL_TRAP':  ('⚠',  'Bull Trap (PCR)',       'red'),
-        'BEAR_TRAP':  ('⚠',  'Bear Trap (PCR)',       'red'),
-        'NEWS_IMPACT':('📰', 'Event Impact',          'amber'),
-        'OI_WALL':    ('🧱', 'OI Wall Blocked',       'amber'),
-        'IV_CRUSH':   ('⏰', 'IV Crush (expiry)',     'amber'),
-        'MAX_PAIN':   ('🎯', 'Max Pain Pull',         'amber'),
-        'TECHNICAL':  ('📉', 'Momentum Failed',       'red'),
+        "STOP_HUNT": ("🎯", "Stop Hunt", "amber"),
+        "BULL_TRAP": ("⚠", "Bull Trap (PCR)", "red"),
+        "BEAR_TRAP": ("⚠", "Bear Trap (PCR)", "red"),
+        "NEWS_IMPACT": ("📰", "Event Impact", "amber"),
+        "OI_WALL": ("🧱", "OI Wall Blocked", "amber"),
+        "IV_CRUSH": ("⏰", "IV Crush (expiry)", "amber"),
+        "MAX_PAIN": ("🎯", "Max Pain Pull", "amber"),
+        "TECHNICAL": ("📉", "Momentum Failed", "red"),
     }
     _trap_counts = {}
     _recent_failures = []
     for _s in _recent_loss_qs:
-        _tc = _s.trap_type or 'TECHNICAL'
+        _tc = _s.trap_type or "TECHNICAL"
         _trap_counts[_tc] = _trap_counts.get(_tc, 0) + 1
-        _icon, _label, _col = _TRAP_LABEL.get(_tc, ('❌', _tc, 'red'))
-        _short = (_s.failure_reason or '')[:110]
-        _recent_failures.append({
-            'date': _s.generated_at.strftime('%d %b %H:%M'),
-            'icon': _icon, 'label': _label, 'color': _col,
-            'pnl': round(float(_s.pnl_pct), 1) if _s.pnl_pct else 0,
-            'reason': _short,
-        })
+        _icon, _label, _col = _TRAP_LABEL.get(_tc, ("❌", _tc, "red"))
+        _short = (_s.failure_reason or "")[:110]
+        _recent_failures.append(
+            {
+                "date": _s.generated_at.strftime("%d %b %H:%M"),
+                "icon": _icon,
+                "label": _label,
+                "color": _col,
+                "pnl": round(float(_s.pnl_pct), 1) if _s.pnl_pct else 0,
+                "reason": _short,
+            }
+        )
 
     _top_trap = max(_trap_counts, key=_trap_counts.get) if _trap_counts else None
 
@@ -6244,50 +8501,104 @@ def _compute_signal_learning(index, direction, quality_grade):
     _bullets = []
     if _total >= 3:
         if _wr < 35:
-            _bullets.append({'icon': '⚠', 'color': 'red',
-                'text': f'Grade {quality_grade} {direction} signals failed {100-_wr}% recently ({_loss}/{_total} losses). Use minimum size.'})
+            _bullets.append(
+                {
+                    "icon": "⚠",
+                    "color": "red",
+                    "text": f"Grade {quality_grade} {direction} signals failed {100-_wr}% recently ({_loss}/{_total} losses). Use minimum size.",
+                }
+            )
         elif _wr >= 60:
-            _bullets.append({'icon': '✓', 'color': 'green',
-                'text': f'Grade {quality_grade} {direction} signals: {_wr}% win rate ({_wins}/{_total}) — historically strong setup.'})
+            _bullets.append(
+                {
+                    "icon": "✓",
+                    "color": "green",
+                    "text": f"Grade {quality_grade} {direction} signals: {_wr}% win rate ({_wins}/{_total}) — historically strong setup.",
+                }
+            )
     # Trap-specific advice (even with 1 example is enough to warn)
-    if _top_trap == 'STOP_HUNT' and _trap_counts.get('STOP_HUNT', 0) >= 1:
+    if _top_trap == "STOP_HUNT" and _trap_counts.get("STOP_HUNT", 0) >= 1:
         _n = _trap_counts["STOP_HUNT"]
-        _bullets.append({'icon': '🎯', 'color': 'amber',
-            'text': f'{"Recent" if _n==1 else str(_n)+" recent"} loss{"" if _n==1 else "es"} {"was a" if _n==1 else "were"} stop hunt{"" if _n==1 else "s"} — check Stop Hunt Radar first. Wait for the sweep to finish before buying.'})
-    if _top_trap == 'NEWS_IMPACT' and _trap_counts.get('NEWS_IMPACT', 0) >= 1:
-        _bullets.append({'icon': '📰', 'color': 'amber',
-            'text': 'A recent loss was triggered by a market event. Always check the event calendar before entering.'})
-    if _top_trap in ('BULL_TRAP', 'BEAR_TRAP') and _trap_counts.get(_top_trap, 0) >= 1:
-        _bullets.append({'icon': '📊', 'color': 'amber',
-            'text': 'Recent loss caused by PCR extreme — retail was overloaded on one side. Wait for PCR to normalize.'})
-    if _top_trap == 'OI_WALL' and _trap_counts.get('OI_WALL', 0) >= 1:
-        _bullets.append({'icon': '🧱', 'color': 'amber',
-            'text': 'Recent loss blocked by OI wall. Check option chain for heavy call/put OI before entering.'})
-    if _top_trap == 'MAX_PAIN' and _trap_counts.get('MAX_PAIN', 0) >= 1:
-        _bullets.append({'icon': '🎯', 'color': 'amber',
-            'text': 'Recent loss caused by Max Pain pull — spot gravitated toward option writers\' target level. Check max pain vs spot before entry.'})
+        _bullets.append(
+            {
+                "icon": "🎯",
+                "color": "amber",
+                "text": f'{"Recent" if _n==1 else str(_n)+" recent"} loss{"" if _n==1 else "es"} {"was a" if _n==1 else "were"} stop hunt{"" if _n==1 else "s"} — check Stop Hunt Radar first. Wait for the sweep to finish before buying.',
+            }
+        )
+    if _top_trap == "NEWS_IMPACT" and _trap_counts.get("NEWS_IMPACT", 0) >= 1:
+        _bullets.append(
+            {
+                "icon": "📰",
+                "color": "amber",
+                "text": "A recent loss was triggered by a market event. Always check the event calendar before entering.",
+            }
+        )
+    if _top_trap in ("BULL_TRAP", "BEAR_TRAP") and _trap_counts.get(_top_trap, 0) >= 1:
+        _bullets.append(
+            {
+                "icon": "📊",
+                "color": "amber",
+                "text": "Recent loss caused by PCR extreme — retail was overloaded on one side. Wait for PCR to normalize.",
+            }
+        )
+    if _top_trap == "OI_WALL" and _trap_counts.get("OI_WALL", 0) >= 1:
+        _bullets.append(
+            {
+                "icon": "🧱",
+                "color": "amber",
+                "text": "Recent loss blocked by OI wall. Check option chain for heavy call/put OI before entering.",
+            }
+        )
+    if _top_trap == "MAX_PAIN" and _trap_counts.get("MAX_PAIN", 0) >= 1:
+        _bullets.append(
+            {
+                "icon": "🎯",
+                "color": "amber",
+                "text": "Recent loss caused by Max Pain pull — spot gravitated toward option writers' target level. Check max pain vs spot before entry.",
+            }
+        )
     if not _bullets and _total >= 3:
         if _ap < -8:
-            _bullets.append({'icon': '📉', 'color': 'red',
-                'text': f'Average loss {_ap}% on similar signals. Market not in a good phase for this setup — reduce size.'})
+            _bullets.append(
+                {
+                    "icon": "📉",
+                    "color": "red",
+                    "text": f"Average loss {_ap}% on similar signals. Market not in a good phase for this setup — reduce size.",
+                }
+            )
         elif _ap > 5:
-            _bullets.append({'icon': '📈', 'color': 'green',
-                'text': f'Average gain +{_ap}% on similar signals. Market is rewarding this setup — good conditions.'})
+            _bullets.append(
+                {
+                    "icon": "📈",
+                    "color": "green",
+                    "text": f"Average gain +{_ap}% on similar signals. Market is rewarding this setup — good conditions.",
+                }
+            )
 
     _result = {
-        'total': _total, 'wins': _wins, 'losses': _loss, 'expired': _exp,
-        'win_rate': _wr, 'avg_pnl': _ap,
-        'recent_failures': _recent_failures,
-        'bullets': _bullets,
-        'top_trap': _top_trap,
-        'has_data': _total >= 1,
+        "total": _total,
+        "wins": _wins,
+        "losses": _loss,
+        "expired": _exp,
+        "win_rate": _wr,
+        "avg_pnl": _ap,
+        "recent_failures": _recent_failures,
+        "bullets": _bullets,
+        "top_trap": _top_trap,
+        "has_data": _total >= 1,
     }
     cache.set(_ck, _result, timeout=600)
     return _result
 
 
-def _compute_historical_pattern_match(index: str, current_vix: float, current_points: float,
-                                       current_weekday: int, dte: int):
+def _compute_historical_pattern_match(
+    index: str,
+    current_vix: float,
+    current_points: float,
+    current_weekday: int,
+    dte: int,
+):
     """
     Search 15 years of MarketRecord daily data for sessions similar to today:
       - VIX in the same zone (±20% of current)
@@ -6297,15 +8608,23 @@ def _compute_historical_pattern_match(index: str, current_vix: float, current_po
     Returns a dict ready for the template, or None if insufficient data.
     """
     import datetime as _dt
+
     try:
         vix_lo = max(8.0, current_vix * 0.80)
         vix_hi = current_vix * 1.20
         is_down_day = current_points < -10
 
-        qs = (MarketRecord.objects
-              .filter(index=index, interval="1d", vix__gte=vix_lo, vix__lte=vix_hi, close__gt=0)
-              .order_by("date")
-              .values("date", "close", "open", "high", "low", "points", "vix"))
+        qs = (
+            MarketRecord.objects.filter(
+                index=index,
+                interval="1d",
+                vix__gte=vix_lo,
+                vix__lte=vix_hi,
+                close__gt=0,
+            )
+            .order_by("date")
+            .values("date", "close", "open", "high", "low", "points", "vix")
+        )
         records = list(qs)
         if len(records) < 20:
             return None
@@ -6313,9 +8632,9 @@ def _compute_historical_pattern_match(index: str, current_vix: float, current_po
         def _collect(strict_dow):
             out = []
             for i in range(1, len(records) - 1):
-                r    = records[i]
+                r = records[i]
                 prev = records[i - 1]
-                nxt  = records[i + 1]
+                nxt = records[i + 1]
                 if (r["date"] - prev["date"]).days > 5:
                     continue
                 if (nxt["date"] - r["date"]).days > 5:
@@ -6324,14 +8643,20 @@ def _compute_historical_pattern_match(index: str, current_vix: float, current_po
                     continue
                 if strict_dow and r["date"].weekday() != current_weekday:
                     continue
-                pct = round(nxt["points"] / (nxt["close"] - nxt["points"]) * 100, 2) if (nxt["close"] - nxt["points"]) else 0
-                out.append({
-                    "date":       r["date"],
-                    "vix":        round(r["vix"], 1),
-                    "self_pts":   int(round(r["points"])),
-                    "next_pts":   int(round(nxt["points"])),
-                    "next_pct":   pct,
-                })
+                pct = (
+                    round(nxt["points"] / (nxt["close"] - nxt["points"]) * 100, 2)
+                    if (nxt["close"] - nxt["points"])
+                    else 0
+                )
+                out.append(
+                    {
+                        "date": r["date"],
+                        "vix": round(r["vix"], 1),
+                        "self_pts": int(round(r["points"])),
+                        "next_pts": int(round(nxt["points"])),
+                        "next_pct": pct,
+                    }
+                )
             return out
 
         matches = _collect(strict_dow=True)
@@ -6341,17 +8666,19 @@ def _compute_historical_pattern_match(index: str, current_vix: float, current_po
             return None
 
         THR = 25
-        ups   = [m for m in matches if m["next_pts"] >  THR]
+        ups = [m for m in matches if m["next_pts"] > THR]
         downs = [m for m in matches if m["next_pts"] < -THR]
         flats = [m for m in matches if -THR <= m["next_pts"] <= THR]
         total = len(matches)
 
-        up_pct = round(len(ups)   / total * 100)
+        up_pct = round(len(ups) / total * 100)
         dn_pct = round(len(downs) / total * 100)
         fl_pct = 100 - up_pct - dn_pct
 
-        avg_up = int(round(sum(m["next_pts"] for m in ups)   / len(ups)))   if ups   else 0
-        avg_dn = int(round(sum(m["next_pts"] for m in downs) / len(downs))) if downs else 0
+        avg_up = int(round(sum(m["next_pts"] for m in ups) / len(ups))) if ups else 0
+        avg_dn = (
+            int(round(sum(m["next_pts"] for m in downs) / len(downs))) if downs else 0
+        )
 
         if up_pct >= dn_pct + 10:
             signal, signal_conf = "CE", up_pct
@@ -6360,28 +8687,36 @@ def _compute_historical_pattern_match(index: str, current_vix: float, current_po
         else:
             signal, signal_conf = "WAIT", max(up_pct, dn_pct)
 
-        DOW = ["Mon","Tue","Wed","Thu","Fri"]
+        DOW = ["Mon", "Tue", "Wed", "Thu", "Fri"]
         examples = sorted(matches, key=lambda m: m["date"], reverse=True)[:5]
         for ex in examples:
             if ex["next_pts"] > THR:
-                ex.update(outcome="UP",   oc="green", icon="↑")
+                ex.update(outcome="UP", oc="green", icon="↑")
             elif ex["next_pts"] < -THR:
-                ex.update(outcome="DOWN", oc="red",   icon="↓")
+                ex.update(outcome="DOWN", oc="red", icon="↓")
             else:
                 ex.update(outcome="FLAT", oc="amber", icon="→")
 
         return {
-            "total": total, "up_count": len(ups), "dn_count": len(downs), "fl_count": len(flats),
-            "up_pct": up_pct, "dn_pct": dn_pct, "fl_pct": fl_pct,
-            "avg_up": avg_up, "avg_dn": avg_dn,
-            "signal": signal, "signal_conf": signal_conf,
+            "total": total,
+            "up_count": len(ups),
+            "dn_count": len(downs),
+            "fl_count": len(flats),
+            "up_pct": up_pct,
+            "dn_pct": dn_pct,
+            "fl_pct": fl_pct,
+            "avg_up": avg_up,
+            "avg_dn": avg_dn,
+            "signal": signal,
+            "signal_conf": signal_conf,
             "conditions": [
                 f"VIX {vix_lo:.0f}–{vix_hi:.0f}",
                 "Prior session DOWN" if is_down_day else "Prior session UP",
                 DOW[current_weekday] if current_weekday < 5 else "",
             ],
             "examples": examples,
-            "vix_lo": int(vix_lo), "vix_hi": int(vix_hi),
+            "vix_lo": int(vix_lo),
+            "vix_hi": int(vix_hi),
             "current_vix": round(current_vix, 1),
             "years_data": 15,
         }
@@ -6389,8 +8724,18 @@ def _compute_historical_pattern_match(index: str, current_vix: float, current_po
         return None
 
 
-def _compute_combined_intelligence(index, spot, atm, atm_ce_ltp, atm_pe_ltp,
-                                    vix, current_points, weekday, dte, trap_signal):
+def _compute_combined_intelligence(
+    index,
+    spot,
+    atm,
+    atm_ce_ltp,
+    atm_pe_ltp,
+    vix,
+    current_points,
+    weekday,
+    dte,
+    trap_signal,
+):
     """
     Merges 3 signal sources into one trade card:
       1. Historical pattern (15yr MarketRecord matching)
@@ -6399,112 +8744,167 @@ def _compute_combined_intelligence(index, spot, atm, atm_ce_ltp, atm_pe_ltp,
     Returns SL/T1/T2 from live LTP with DTE-aware SL.
     """
     from django.db.models import Avg as _Avg
+
     try:
         # ── 1. Historical ────────────────────────────────────────
-        hist      = _compute_historical_pattern_match(index, vix, current_points, weekday, dte)
-        hist_dir  = (hist or {}).get("signal", "WAIT")
+        hist = _compute_historical_pattern_match(
+            index, vix, current_points, weekday, dte
+        )
+        hist_dir = (hist or {}).get("signal", "WAIT")
         hist_conf = (hist or {}).get("signal_conf", 0)
 
         # ── 2. Trap / live cockpit ───────────────────────────────
-        ts        = trap_signal or {}
-        t_action  = ts.get("action", "WAIT")
+        ts = trap_signal or {}
+        t_action = ts.get("action", "WAIT")
         trap_score = int(ts.get("score", 0))
-        trap_conf  = ts.get("confidence", "LOW")
-        trap_dir   = "CE" if t_action == "BUY_CE" else ("PE" if t_action == "BUY_PE" else "WAIT")
+        trap_conf = ts.get("confidence", "LOW")
+        trap_dir = (
+            "CE" if t_action == "BUY_CE" else ("PE" if t_action == "BUY_PE" else "WAIT")
+        )
         trap_ce_conds = (ts.get("ce_result") or {}).get("conditions", [])
         trap_pe_conds = (ts.get("pe_result") or {}).get("conditions", [])
 
         # ── 3. Combine ──────────────────────────────────────────
         if hist_dir == trap_dir and hist_dir in ("CE", "PE"):
-            combined_dir  = hist_dir
-            strength      = "STRONG"
-            combined_conf = min(100, round(hist_conf * 0.55 + (trap_score / 5 * 100) * 0.45))
+            combined_dir = hist_dir
+            strength = "STRONG"
+            combined_conf = min(
+                100, round(hist_conf * 0.55 + (trap_score / 5 * 100) * 0.45)
+            )
         elif hist_dir in ("CE", "PE") and trap_dir == "WAIT":
-            combined_dir  = hist_dir
-            strength      = "HIST_ONLY"
+            combined_dir = hist_dir
+            strength = "HIST_ONLY"
             combined_conf = hist_conf
         elif trap_dir in ("CE", "PE") and hist_dir == "WAIT":
-            combined_dir  = trap_dir
-            strength      = "TRAP_ONLY"
+            combined_dir = trap_dir
+            strength = "TRAP_ONLY"
             combined_conf = round(trap_score / 5 * 100)
         elif hist_dir in ("CE", "PE") and trap_dir in ("CE", "PE"):
-            combined_dir  = "WAIT"
-            strength      = "CONFLICT"
+            combined_dir = "WAIT"
+            strength = "CONFLICT"
             combined_conf = 0
         else:
-            combined_dir  = "WAIT"
-            strength      = "NO_EDGE"
+            combined_dir = "WAIT"
+            strength = "NO_EDGE"
             combined_conf = 0
 
         # ── 4. LTP + DTE-aware SL ───────────────────────────────
-        ltp = float(atm_ce_ltp if combined_dir == "CE" else (atm_pe_ltp if combined_dir == "PE" else 0))
+        ltp = float(
+            atm_ce_ltp
+            if combined_dir == "CE"
+            else (atm_pe_ltp if combined_dir == "PE" else 0)
+        )
         sl_pct = 15 if dte <= 0 else (18 if dte <= 1 else 20)
         t1_pct, t2_pct = sl_pct * 2, sl_pct * 4
-        sl       = round(ltp * (1 - sl_pct / 100), 1) if ltp else 0
-        t1       = round(ltp * (1 + t1_pct / 100), 1) if ltp else 0
-        t2       = round(ltp * (1 + t2_pct / 100), 1) if ltp else 0
+        sl = round(ltp * (1 - sl_pct / 100), 1) if ltp else 0
+        t1 = round(ltp * (1 + t1_pct / 100), 1) if ltp else 0
+        t2 = round(ltp * (1 + t2_pct / 100), 1) if ltp else 0
         entry_lo = round(ltp * 0.97, 1) if ltp else 0
         entry_hi = round(ltp * 1.03, 1) if ltp else 0
-        rr       = round(t1_pct / sl_pct, 1)
-        lot_map  = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-        lot      = lot_map.get(index, 65)
-        pnl_sl   = int(round((sl - ltp) * lot)) if ltp else 0
-        pnl_t1   = int(round((t1 - ltp) * lot)) if ltp else 0
-        pnl_t2   = int(round((t2 - ltp) * lot)) if ltp else 0
+        rr = round(t1_pct / sl_pct, 1)
+        try:
+            from marketdata.models import get_index_config
+            lot = get_index_config(index)["lot_size"]
+        except Exception:
+            lot = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
+        pnl_sl = int(round((sl - ltp) * lot)) if ltp else 0
+        pnl_t1 = int(round((t1 - ltp) * lot)) if ltp else 0
+        pnl_t2 = int(round((t2 - ltp) * lot)) if ltp else 0
 
         # ── 5. Backtest stats (same index, same VIX zone) ──────
         vix_lo, vix_hi = max(8.0, vix * 0.80), vix * 1.20
-        bt_qs  = BacktestTrade.objects.filter(
-            run__index=index, run__status="DONE",
-            vix__gte=vix_lo, vix__lte=vix_hi,
+        bt_qs = BacktestTrade.objects.filter(
+            run__index=index,
+            run__status="DONE",
+            vix__gte=vix_lo,
+            vix__lte=vix_hi,
         )
         if combined_dir in ("CE", "PE"):
             bt_qs = bt_qs.filter(signal_dir=combined_dir)
-        bt_total   = bt_qs.count()
-        bt_wins    = bt_qs.filter(outcome="WIN").count()
-        bt_losses  = bt_qs.filter(outcome="LOSS").count()
-        bt_wr      = round(bt_wins / bt_total * 100) if bt_total else 0
-        bt_avg     = round((bt_qs.aggregate(a=_Avg("pnl_pct"))["a"] or 0), 1)
-        bt_avg_win = round((bt_qs.filter(outcome="WIN").aggregate(a=_Avg("pnl_pct"))["a"] or 0), 1)
-        bt_avg_los = round((bt_qs.filter(outcome="LOSS").aggregate(a=_Avg("pnl_pct"))["a"] or 0), 1)
-        recent_bt  = list(bt_qs.order_by("-trade_date")[:5].values(
-            "trade_date", "signal_dir", "option_entry", "option_exit", "pnl_pct", "outcome", "vix"))
+        bt_total = bt_qs.count()
+        bt_wins = bt_qs.filter(outcome="WIN").count()
+        bt_losses = bt_qs.filter(outcome="LOSS").count()
+        bt_wr = round(bt_wins / bt_total * 100) if bt_total else 0
+        bt_avg = round((bt_qs.aggregate(a=_Avg("pnl_pct"))["a"] or 0), 1)
+        bt_avg_win = round(
+            (bt_qs.filter(outcome="WIN").aggregate(a=_Avg("pnl_pct"))["a"] or 0), 1
+        )
+        bt_avg_los = round(
+            (bt_qs.filter(outcome="LOSS").aggregate(a=_Avg("pnl_pct"))["a"] or 0), 1
+        )
+        recent_bt = list(
+            bt_qs.order_by("-trade_date")[:5].values(
+                "trade_date",
+                "signal_dir",
+                "option_entry",
+                "option_exit",
+                "pnl_pct",
+                "outcome",
+                "vix",
+            )
+        )
 
-        grade = ("D" if combined_dir == "WAIT" or combined_conf < 40
-                 else "A" if combined_conf >= 70 and bt_wr >= 55
-                 else "B" if combined_conf >= 55 or bt_wr >= 52
-                 else "C")
+        grade = (
+            "D"
+            if combined_dir == "WAIT" or combined_conf < 40
+            else (
+                "A"
+                if combined_conf >= 70 and bt_wr >= 55
+                else "B" if combined_conf >= 55 or bt_wr >= 52 else "C"
+            )
+        )
 
         LABELS = {
-            "STRONG":    "Historical + Trap aligned",
+            "STRONG": "Historical + Trap aligned",
             "HIST_ONLY": "History signal · Trap: WAIT",
             "TRAP_ONLY": "Trap signal · History: neutral",
-            "CONFLICT":  "Signals conflict — no trade",
-            "NO_EDGE":   "No directional edge",
+            "CONFLICT": "Signals conflict — no trade",
+            "NO_EDGE": "No directional edge",
         }
         return {
-            "dir": combined_dir, "conf": combined_conf,
-            "strength": strength, "strength_label": LABELS.get(strength, ""),
+            "dir": combined_dir,
+            "conf": combined_conf,
+            "strength": strength,
+            "strength_label": LABELS.get(strength, ""),
             "grade": grade,
-            "hist": hist, "hist_dir": hist_dir, "hist_conf": hist_conf,
-            "trap_dir": trap_dir, "trap_score": trap_score, "trap_conf": trap_conf,
-            "trap_ce_conds": trap_ce_conds, "trap_pe_conds": trap_pe_conds,
+            "hist": hist,
+            "hist_dir": hist_dir,
+            "hist_conf": hist_conf,
+            "trap_dir": trap_dir,
+            "trap_score": trap_score,
+            "trap_conf": trap_conf,
+            "trap_ce_conds": trap_ce_conds,
+            "trap_pe_conds": trap_pe_conds,
             "ltp": round(ltp, 1),
-            "sl": sl, "t1": t1, "t2": t2,
-            "entry_lo": entry_lo, "entry_hi": entry_hi,
-            "sl_pct": sl_pct, "t1_pct": t1_pct, "t2_pct": t2_pct, "rr": rr,
-            "pnl_sl": pnl_sl, "pnl_t1": pnl_t1, "pnl_t2": pnl_t2, "lot": lot,
-            "bt_total": bt_total, "bt_wr": bt_wr, "bt_avg": bt_avg,
-            "bt_avg_win": bt_avg_win, "bt_avg_los": bt_avg_los,
-            "bt_wins": bt_wins, "bt_losses": bt_losses,
+            "sl": sl,
+            "t1": t1,
+            "t2": t2,
+            "entry_lo": entry_lo,
+            "entry_hi": entry_hi,
+            "sl_pct": sl_pct,
+            "t1_pct": t1_pct,
+            "t2_pct": t2_pct,
+            "rr": rr,
+            "pnl_sl": pnl_sl,
+            "pnl_t1": pnl_t1,
+            "pnl_t2": pnl_t2,
+            "lot": lot,
+            "bt_total": bt_total,
+            "bt_wr": bt_wr,
+            "bt_avg": bt_avg,
+            "bt_avg_win": bt_avg_win,
+            "bt_avg_los": bt_avg_los,
+            "bt_wins": bt_wins,
+            "bt_losses": bt_losses,
             "recent_bt": recent_bt,
-            "vix_lo": int(vix_lo), "vix_hi": int(vix_hi),
+            "vix_lo": int(vix_lo),
+            "vix_hi": int(vix_hi),
         }
     except Exception:
         return None
 
 
-@login_required
+@preview_for_non_pro
 def unified_daily_setup(request):
     """
     F&O Unified Daily Setup — single-page trade command centre.
@@ -6519,23 +8919,27 @@ def unified_daily_setup(request):
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
     step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
-    _lot_map = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-    _lot = _lot_map.get(index, 65)
+    try:
+        from marketdata.models import get_index_config
+        _lot = get_index_config(index)["lot_size"]
+    except Exception:
+        _lot = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
 
     # ── 1. Live price — data_cache primary; SENSEX always verified via BSE API ──
     from optionchain.data_cache import get as _dc_get, get_age as _dc_age
-    _dc = _dc_get(index) or {}
-    spot     = float(_dc.get("spot", 0) or 0)
-    live_pct = float(_dc.get("change_pct", 0) or 0)
-    _cache_age = _dc_age(index)   # 999.0 when no data; seconds since last Angel refresh
 
-    _spot_from_live_api = False   # True when spot came from a <30s source (BSE/NSE API)
+    _dc = _dc_get(index) or {}
+    spot = float(_dc.get("spot", 0) or 0)
+    live_pct = float(_dc.get("change_pct", 0) or 0)
+    _cache_age = _dc_age(index)  # 999.0 when no data; seconds since last Angel refresh
+
+    _spot_from_live_api = False  # True when spot came from a <30s source (BSE/NSE API)
 
     # SENSEX is a BSE index — NSE allIndices API won't carry it.
     # Refresh from BSE API whenever cache is absent or older than 60 s.
     if index == "SENSEX" and (not spot or _cache_age > 60):
         try:
-            _q = get_index_quote("SENSEX")   # Redis-cached 30 s, fast
+            _q = get_index_quote("SENSEX")  # Redis-cached 30 s, fast
             _bse_p = float(_q.get("price", 0) or 0)
             if _bse_p:
                 spot = _bse_p
@@ -6543,14 +8947,17 @@ def unified_daily_setup(request):
                 _spot_from_live_api = True
         except Exception:
             if not spot:
-                spot = 75000.0; live_pct = 0.0
+                spot = 75000.0
+                live_pct = 0.0
 
     # Always fetch NSE allIndices (needed for INDIA VIX regardless of index)
     all_idx = _fetch_all_indices()
 
     # NIFTY / BANKNIFTY: fall back to NSE allIndices then get_index_quote when cache empty
     if not spot and index != "SENSEX":
-        _nse_name = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK"}.get(index, "NIFTY 50")
+        _nse_name = {"NIFTY": "NIFTY 50", "BANKNIFTY": "NIFTY BANK"}.get(
+            index, "NIFTY 50"
+        )
         _idx_item = all_idx.get(_nse_name, {})
         spot = float(_idx_item.get("last", 0) or 0)
         live_pct = round(float(_idx_item.get("percentChange", 0) or 0), 2)
@@ -6560,7 +8967,8 @@ def unified_daily_setup(request):
                 spot = float(_q.get("price", 0) or 0)
                 live_pct = round(float(_q.get("change_pct", 0) or 0), 2)
             except Exception:
-                spot = 23650.0; live_pct = 0.0
+                spot = 23650.0
+                live_pct = 0.0
 
     # ── 2. VIX — data_cache primary, NSE allIndices fallback ────────
     vix = float(_dc.get("vix", 0) or 0)
@@ -6575,17 +8983,76 @@ def unified_daily_setup(request):
         vix_change = float(_vi.get("variation", 0) or 0)
     vix_trend, vix_state, vix_advice, vix_color = _vix_interpretation(vix, vix_change)
 
-    # ── 3. Option chain (PCR, max pain, OI) — cached 2 min ──────────
-    from optionchain.services import fetch_option_chain
+    # ── 3. Option chain (PCR, max pain, OI) ─────────────────────────
+    # Prefer the background live cache. It refreshes far more frequently than
+    # this view-level cache, so PCR/max-pain/OI stay aligned with the signal.
+    from optionchain.services import fetch_option_chain, _expiry_list
+
     expiry_req = request.GET.get("expiry", "")
     _oc_key = f"ds_oc_{index}_{expiry_req or 'default'}"
-    _oc_hit = cache.get(_oc_key)
+    _oc_hit = None
+
+    def _option_rows_from_live_cache(chain_map, expiry):
+        try:
+            _exp_dt = _dt2.datetime.strptime(expiry, "%d-%b-%Y").date()
+            _row_dte = max((_exp_dt - _dt2.date.today()).days, 0)
+        except Exception:
+            _row_dte = 0
+        _rows = []
+        for _strike, _row in (chain_map or {}).items():
+            _rows.append(
+                {
+                    "strikePrice": float(_strike),
+                    "call_ltp": _row.get("ce", 0),
+                    "call_oi": _row.get("ce_oi", 0),
+                    "call_iv": _row.get("ce_iv", 0),
+                    "put_ltp": _row.get("pe", 0),
+                    "put_oi": _row.get("pe_oi", 0),
+                    "put_iv": _row.get("put_iv", 0),
+                    "call_volume": _row.get("call_vol", 0),
+                    "put_volume": _row.get("put_vol", 0),
+                    "call_bid": _row.get("call_bid", 0),
+                    "call_ask": _row.get("call_ask", 0),
+                    "put_bid": _row.get("put_bid", 0),
+                    "put_ask": _row.get("put_ask", 0),
+                    "straddle": _row.get("straddle", 0),
+                    "ce_delta": _row.get("ce_delta", 0),
+                    "pe_delta": _row.get("pe_delta", 0),
+                    "ce_theta": _row.get("ce_theta", 0),
+                    "vega": _row.get("vega", 0),
+                    "dte": _row_dte,
+                }
+            )
+        return _rows
+
+    _dc_expiry = _dc.get("expiry") if _dc else ""
+    if (
+        _dc
+        and _dc.get("chain")
+        and _cache_age <= 75
+        and (not expiry_req or expiry_req == _dc_expiry)
+    ):
+        _live_expiries = _expiry_list(index, count=4)
+        _oc_hit = (
+            _option_rows_from_live_cache(_dc.get("chain"), _dc_expiry),
+            float(_dc.get("spot", 0) or 0),
+            _live_expiries,
+            float(_dc.get("pcr", 1.0) or 1.0),
+            float(_dc.get("max_pain", 0) or 0),
+            step,
+            f"Live cache · {_dc.get('source', 'cache')} · {_dc.get('ts', '')}",
+        )
+
+    if _oc_hit is None:
+        _oc_hit = cache.get(_oc_key)
     if _oc_hit:
         option_data, underlying, all_expiries, pcr, max_pain, step_oc, oc_note = _oc_hit
     else:
-        # Fetch with 10-second timeout — NSE session setup can take 22 s+ on slow days.
+        # 5-second timeout — background thread keeps fetching and populates cache
+        # so the next page load is instant even if this one returns empty.
         import threading as _thr_oc
-        _oc_box  = [None]
+
+        _oc_box = [None]
         _oc_done = _thr_oc.Event()
 
         def _do_oc():
@@ -6600,15 +9067,23 @@ def unified_daily_setup(request):
                 cache.set(_oc_key, _oc_box[0], 300)
 
         _thr_oc.Thread(target=_do_oc, daemon=True).start()
-        _oc_done.wait(timeout=10)
+        _oc_done.wait(timeout=5)
 
-        _oc_step = {"NIFTY":50,"SENSEX":100,"BANKNIFTY":100}.get(index, 50)
+        _oc_step = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}.get(index, 50)
         if _oc_box[0]:
-            option_data, underlying, all_expiries, pcr, max_pain, step_oc, oc_note = _oc_box[0]
-            cache.set(_oc_key, _oc_box[0], 300)        # 5 min on success
+            option_data, underlying, all_expiries, pcr, max_pain, step_oc, oc_note = (
+                _oc_box[0]
+            )
+            cache.set(_oc_key, _oc_box[0], 300)  # 5 min on success
         else:
             option_data, underlying, all_expiries, pcr, max_pain, step_oc, oc_note = (
-                [], 0.0, [], 1.0, 0, _oc_step, "Data loading…"
+                [],
+                0.0,
+                [],
+                1.0,
+                0,
+                _oc_step,
+                "Data loading…",
             )
             # Short negative cache — background thread will overwrite with real data
             cache.set(_oc_key, ([], 0.0, [], 1.0, 0, _oc_step, "Data loading…"), 60)
@@ -6624,7 +9099,7 @@ def unified_daily_setup(request):
     # If requested expiry is not in the available list (e.g. user typed 16-JUN-2026
     # which is a Monday, not a Thursday), auto-correct to the nearest valid expiry.
     if all_expiries and expiry_req and expiry_req not in all_expiries:
-        expiry_req = ""   # clear invalid value → fall through to all_expiries[0]
+        expiry_req = ""  # clear invalid value → fall through to all_expiries[0]
 
     selected_expiry = expiry_req or (all_expiries[0] if all_expiries else "")
     _today = _dt2.date.today()
@@ -6634,31 +9109,44 @@ def unified_daily_setup(request):
         _exp_dt = _today + _dt2.timedelta(days=7)
     dte = max((_exp_dt - _today).days, 0)
 
-    # On expiry day with no explicit URL param, auto-advance to next week's expiry
-    # NIFTY/BANKNIFTY expire Tuesday (weekday=1), SENSEX expires Thursday (weekday=3)
-    if dte == 0 and not expiry_req:
-        if all_expiries and len(all_expiries) > 1:
-            selected_expiry = all_expiries[1]
-            try:
-                _exp_dt = _dt2.datetime.strptime(selected_expiry, "%d-%b-%Y").date()
-                dte = (_exp_dt - _today).days
-            except Exception:
-                dte = 7
-        else:
-            _target_wd = 3 if index == "SENSEX" else 1  # SENSEX=Thu(3), NIFTY/BNF=Tue(1)
-            _days_fwd = (_target_wd - _today.weekday()) % 7 or 7
-            _exp_dt = _today + _dt2.timedelta(days=_days_fwd)
-            dte = _days_fwd
+    # Expiry-day flag: show banner + "Next Expiry" toggle in UI
+    is_expiry_day = dte == 0
+    next_expiry_str = (
+        all_expiries[1] if (is_expiry_day and len(all_expiries) > 1) else ""
+    )
 
-    # ── 4. ATM premiums — option chain primary, data_cache fallback ─
+    # ── 4. ATM premiums + OI walls from option chain ────────────────────
     atm = round(spot / step + 1e-9) * step if spot else 0
-    atm_ce_ltp = 0.0; atm_pe_ltp = 0.0
+    atm_ce_ltp = 0.0
+    atm_pe_ltp = 0.0
+    _oc_ce_wall = 0
+    _oc_pe_wall = 0  # strike with highest call/put OI
     if option_data:
-        _sorted_chain = sorted(option_data, key=lambda r: abs(r.get("strikePrice", 0) - spot))
+        _sorted_chain = sorted(
+            option_data, key=lambda r: abs(r.get("strikePrice", 0) - spot)
+        )
         if _sorted_chain:
             _best = _sorted_chain[0]
             atm_ce_ltp = float(_best.get("call_ltp", 0) or 0)
             atm_pe_ltp = float(_best.get("put_ltp", 0) or 0)
+        # Compute OI walls: strike with max call OI (resistance) and max put OI (support)
+        try:
+            _ce_oi_data = [
+                (r["strikePrice"], r.get("call_oi", 0))
+                for r in option_data
+                if r.get("strikePrice", 0) > spot
+            ]
+            _pe_oi_data = [
+                (r["strikePrice"], r.get("put_oi", 0))
+                for r in option_data
+                if r.get("strikePrice", 0) <= spot
+            ]
+            if _ce_oi_data:
+                _oc_ce_wall = max(_ce_oi_data, key=lambda x: x[1])[0]
+            if _pe_oi_data:
+                _oc_pe_wall = max(_pe_oi_data, key=lambda x: x[1])[0]
+        except Exception:
+            pass
     # Fallback: use data_cache ATM premiums if chain returned 0
     if not atm_ce_ltp:
         atm_ce_ltp = float(_dc.get("atm_ce", 0) or 0)
@@ -6673,33 +9161,49 @@ def unified_daily_setup(request):
     # Each result() has an 8-second timeout; all tasks start simultaneously
     # so the total wall-clock wait is ≤ 8 s, not 5 × 8 s.
     from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FTE
+
     _pool2 = ThreadPoolExecutor(max_workers=5)
     _f_rbi = _pool2.submit(_rbi_event_check)
-    _f_bn  = _pool2.submit(_fetch_banknifty_data)
-    _f_co  = _pool2.submit(_fetch_crude_oil)
-    _f_gm  = _pool2.submit(_fetch_global_markets)
-    _f_gn  = _pool2.submit(_fetch_gift_nifty_live)
-    _pool2.shutdown(wait=False)   # don't block on slow threads after timeout
+    _f_bn = _pool2.submit(_fetch_banknifty_data)
+    _f_co = _pool2.submit(_fetch_crude_oil)
+    _f_gm = _pool2.submit(_fetch_global_markets)
+    _f_gn = _pool2.submit(_fetch_gift_nifty_live)
+    _pool2.shutdown(wait=False)  # don't block on slow threads after timeout
 
-    try:    rbi_event      = _f_rbi.result(timeout=8)
-    except Exception: rbi_event = None
-    try:    banknifty      = _f_bn.result(timeout=8)
-    except Exception: banknifty = {}
-    try:    crude_oil      = _f_co.result(timeout=8)
-    except Exception: crude_oil = {}
-    try:    global_markets = _f_gm.result(timeout=8)
-    except Exception: global_markets = {}
-    try:    _gn_data       = _f_gn.result(timeout=8)
-    except Exception: _gn_data = None
+    # 2-second timeout: cache hits are instant; slow external APIs degrade gracefully
+    try:
+        rbi_event = _f_rbi.result(timeout=2)
+    except Exception:
+        rbi_event = None
+    try:
+        banknifty = _f_bn.result(timeout=2)
+    except Exception:
+        banknifty = {}
+    try:
+        crude_oil = _f_co.result(timeout=2)
+    except Exception:
+        crude_oil = {}
+    try:
+        global_markets = _f_gm.result(timeout=2)
+    except Exception:
+        global_markets = {}
+    try:
+        _gn_data = _f_gn.result(timeout=2)
+    except Exception:
+        _gn_data = None
     gift_nifty_pct, gift_nifty_is_live = _gift_nifty_live(live_pct, global_markets)
     # Use NSE/estimated Gift Nifty data from parallel fetch
     if _gn_data and _gn_data.get("price"):
-        gift_nifty_price      = _gn_data["price"]
-        gift_nifty_pct        = _gn_data.get("pct", gift_nifty_pct)
-        gift_nifty_is_live    = not _gn_data.get("is_estimate", True)
-        gift_nifty_source     = _gn_data.get("source", "")
+        gift_nifty_price = _gn_data["price"]
+        gift_nifty_pct = _gn_data.get("pct", gift_nifty_pct)
+        gift_nifty_is_live = not _gn_data.get("is_estimate", True)
+        gift_nifty_source = _gn_data.get("source", "")
     else:
-        gift_nifty_price  = round(spot * (1 + gift_nifty_pct / 100)) if gift_nifty_pct is not None and spot else None
+        gift_nifty_price = (
+            round(spot * (1 + gift_nifty_pct / 100))
+            if gift_nifty_pct is not None and spot
+            else None
+        )
         gift_nifty_source = "Est."
 
     # ── 6. FII net flow ──────────────────────────────────────────────
@@ -6707,6 +9211,7 @@ def unified_daily_setup(request):
     dii_net_flow = 0.0
     try:
         from .models import FiiDiiRecord
+
         _last_fii = FiiDiiRecord.objects.order_by("-date").first()
         if _last_fii:
             net_flow = float((_last_fii.fii_net or 0))
@@ -6721,45 +9226,79 @@ def unified_daily_setup(request):
 
     # ── 8. Signal via master engine (live compute, uses actual premiums) ────
     from optionchain import data_cache as _dc_mod
+
     _cached_data = _dc_mod.get(index)
 
     # Primary: master engine (compute_master_signal) — uses live CE/PE premiums + IV rank
     # Fallback: signal_unified from cache (simpler compute_signal engine)
     v2_signal = {}
     try:
-        from marketdata.master_signal_engine import generate_trade_signal_for_index as _mse_fn
-        _ms = _mse_fn(index)
+        from marketdata.master_signal_engine import (
+            generate_trade_signal_for_index as _mse_fn,
+        )
+
+        _mse_ck = f"ds_mse:{index}"
+        _ms = cache.get(_mse_ck)
+        if _ms is None:
+            # 10-second timeout: master signal engine makes yfinance calls
+            # that can hang for 30+ seconds when Yahoo is unreachable.
+            import threading as _mse_thr
+            _mse_box = [None]
+            _mse_done = _mse_thr.Event()
+            def _do_mse():
+                try:
+                    _mse_box[0] = _mse_fn(index)
+                except Exception:
+                    pass
+                finally:
+                    _mse_done.set()
+            _mse_thr.Thread(target=_do_mse, daemon=True).start()
+            _mse_done.wait(timeout=10)
+            _ms = _mse_box[0]
+            if _ms and float(_ms.get("conf_pct", 0) or 0) > 0:
+                cache.set(
+                    _mse_ck, _ms, 90
+                )  # 90-second cache — signals update every 5 min via Celery
         if _ms and float(_ms.get("conf_pct", 0) or 0) > 0:
-            _ms_conf   = float(_ms.get("conf_pct", 0))
-            _ms_dir    = _ms.get("direction", "NEUTRAL")   # BULLISH/BEARISH/NEUTRAL
-            _ms_side   = _ms.get("trade_side", "")         # CE or PE
-            _ms_grade  = _ms.get("quality_grade", "D")
-            _ms_no_tr  = _ms.get("no_trade_reason") or ""
+            _ms_conf = float(_ms.get("conf_pct", 0))
+            _ms_dir = _ms.get("direction", "NEUTRAL")  # BULLISH/BEARISH/NEUTRAL
+            _ms_side = _ms.get("trade_side", "")  # CE or PE
+            _ms_grade = _ms.get("quality_grade", "D")
+            _ms_no_tr = _ms.get("no_trade_reason") or ""
             # Determine trade action: need ≥40% confidence and clear direction
-            if _ms_conf >= 40 and _ms_dir != "NEUTRAL" and not _ms_no_tr and _ms_side in ("CE", "PE"):
+            if (
+                _ms_conf >= 40
+                and _ms_dir != "NEUTRAL"
+                and not _ms_no_tr
+                and _ms_side in ("CE", "PE")
+            ):
                 _ms_action = f"BUY_{_ms_side}"
             else:
                 _ms_action = "WAIT"
             _ms_su_dir = _ms_side if _ms_action != "WAIT" else "WAIT"
             v2_signal = {
-                "direction":        _ms_su_dir,
+                "direction": _ms_su_dir,
                 "trade_permission": _ms_action,
-                "confidence":       _ms_conf,
-                "quality_grade":    _ms_grade,
-                "market_regime":    _ms.get("net_lean", "NEUTRAL"),
-                "bull_score":       _ms.get("bull_score", 0),
-                "bear_score":       _ms.get("bear_score", 0),
-                "premium":          float(_ms.get("entry_lo") or 0),
-                "action_message":   _ms_no_tr or _ms.get("ai_coach", ""),
-                "scenarios":        _ms.get("scenarios"),
-                "why_bullets":      _ms.get("why_bullets"),
-                "ai_coach":         _ms.get("ai_coach", ""),
-                "trigger":          _ms.get("trigger", ""),
-                "avoid":            _ms.get("avoid", ""),
+                "confidence": _ms_conf,
+                "quality_grade": _ms_grade,
+                "market_regime": _ms.get("net_lean", "NEUTRAL"),
+                "bull_score": _ms.get("bull_score", 0),
+                "bear_score": _ms.get("bear_score", 0),
+                "premium": float(_ms.get("entry_lo") or 0),
+                "action_message": _ms_no_tr or _ms.get("ai_coach", ""),
+                "scenarios": _ms.get("scenarios"),
+                "why_bullets": _ms.get("why_bullets"),
+                "ai_coach": _ms.get("ai_coach", ""),
+                "trigger": _ms.get("trigger", ""),
+                "avoid": _ms.get("avoid", ""),
                 "bear_trigger_price": _ms.get("bear_trigger_price"),
                 "bull_trigger_price": _ms.get("bull_trigger_price"),
-                "bear_trigger_hint":  _ms.get("bear_trigger_hint", ""),
-                "bull_trigger_hint":  _ms.get("bull_trigger_hint", ""),
+                "bear_trigger_hint": _ms.get("bear_trigger_hint", ""),
+                "bull_trigger_hint": _ms.get("bull_trigger_hint", ""),
+                "score_breakdown": _ms.get("score_breakdown", {}),
+                "trend_only_signal": _ms.get("trend_only_signal", False),
+                "deriv_confirmed": _ms.get("deriv_confirmed", 0),
+                "range_zones": _ms.get("range_zones"),
             }
     except Exception:
         pass
@@ -6769,17 +9308,21 @@ def unified_daily_setup(request):
         _raw_su = (_cached_data or {}).get("signal_unified") if _cached_data else None
         if _raw_su and not _raw_su.get("blocked"):
             _su_action = _raw_su.get("trade_action", "WAIT")
-            _su_dir = "PE" if _su_action == "BUY_PE" else ("CE" if _su_action == "BUY_CE" else "WAIT")
+            _su_dir = (
+                "PE"
+                if _su_action == "BUY_PE"
+                else ("CE" if _su_action == "BUY_CE" else "WAIT")
+            )
             v2_signal = {
-                "direction":        _su_dir,
+                "direction": _su_dir,
                 "trade_permission": _su_action,
-                "confidence":       float(_raw_su.get("confidence_score", 0) or 0),
-                "quality_grade":    _raw_su.get("quality_grade", "D"),
-                "market_regime":    _raw_su.get("market_regime", "SIDEWAYS"),
-                "bull_score":       _raw_su.get("bull_score", 0),
-                "bear_score":       _raw_su.get("bear_score", 0),
-                "premium":          (_raw_su.get("entry_zone") or [0])[0],
-                "action_message":   _raw_su.get("reason", ""),
+                "confidence": float(_raw_su.get("confidence_score", 0) or 0),
+                "quality_grade": _raw_su.get("quality_grade", "D"),
+                "market_regime": _raw_su.get("market_regime", "SIDEWAYS"),
+                "bull_score": _raw_su.get("bull_score", 0),
+                "bear_score": _raw_su.get("bear_score", 0),
+                "premium": (_raw_su.get("entry_zone") or [0])[0],
+                "action_message": _raw_su.get("reason", ""),
             }
         else:
             v2_signal = (_cached_data or {}).get("signal", {}) if _cached_data else {}
@@ -6790,6 +9333,39 @@ def unified_daily_setup(request):
         atm_pe_ltp = float((_cached_data or {}).get("atm_pe", 0) or 0)
 
     straddle = round(atm_ce_ltp + atm_pe_ltp, 2)
+
+    # ── Signal Guard — reliability, validation, and false-signal reduction ──
+    try:
+        from marketdata.signal_guard import apply_signal_guard, build_guard_inputs
+        import pytz as _sg_pytz
+        from datetime import datetime as _sg_dt
+
+        _sg_now = _sg_dt.now(_sg_pytz.timezone("Asia/Kolkata"))
+        _sg_is_pm = (_sg_now.hour < 9) or (_sg_now.hour == 9 and _sg_now.minute < 15)
+        _sg_inputs = build_guard_inputs(
+            spot=float(spot or 0),
+            pcr=pcr,
+            vix=vix,
+            max_pain=max_pain,
+            atm_ce_ltp=atm_ce_ltp,
+            atm_pe_ltp=atm_pe_ltp,
+            oi_data=option_data,
+            gift_nifty=gift_nifty_pct,
+            global_cues=global_markets,
+            fii_flow=float(net_flow or 0) + float(dii_net_flow or 0),
+        )
+        v2_signal = apply_signal_guard(
+            signal=v2_signal,
+            inputs=_sg_inputs,
+            index=index,
+            dte=int(dte or 7),
+            is_premarket=_sg_is_pm,
+        )
+        _sg_guard_status = v2_signal.get("guard_status", "PASS")
+        _sg_cache_health = v2_signal.get("cache_health", {})
+    except Exception:
+        _sg_guard_status = "PASS"
+        _sg_cache_health = {}
 
     # ── 9. Cross-index consistency gate ──────────────────────────────
     # NIFTY & SENSEX are 100% correlated. Only block when BOTH signals
@@ -6802,23 +9378,29 @@ def unified_daily_setup(request):
     try:
         _peer_data = _dc_mod.get(_peer_idx)
         if _peer_data:
-            _peer_sig  = _peer_data.get("signal", {})
-            _peer_dir  = _peer_sig.get("direction", "WAIT")
+            _peer_sig = _peer_data.get("signal", {})
+            _peer_dir = _peer_sig.get("direction", "WAIT")
             _peer_conf = float(_peer_sig.get("confidence", 0) or 0)
-            _this_dir  = v2_signal.get("direction", "WAIT")
+            _this_dir = v2_signal.get("direction", "WAIT")
             _this_conf = float(v2_signal.get("confidence", 0) or 0)
-            if (_peer_dir in ("CE", "PE") and _this_dir in ("CE", "PE")
-                    and _peer_dir != _this_dir
-                    and _peer_conf >= _CONFLICT_MIN_CONF
-                    and _this_conf >= _CONFLICT_MIN_CONF):
+            if (
+                _peer_dir in ("CE", "PE")
+                and _this_dir in ("CE", "PE")
+                and _peer_dir != _this_dir
+                and _peer_conf >= _CONFLICT_MIN_CONF
+                and _this_conf >= _CONFLICT_MIN_CONF
+            ):
                 cross_index_conflict = True
                 conflict_note = (
                     f"{index} signal ({_this_dir} {_this_conf:.0f}%) contradicts "
                     f"{_peer_idx} ({_peer_dir} {_peer_conf:.0f}%). "
                     f"Both high-confidence but opposing — wait for alignment."
                 )
-            elif (_peer_dir in ("CE", "PE") and _this_dir in ("CE", "PE")
-                    and _peer_dir != _this_dir):
+            elif (
+                _peer_dir in ("CE", "PE")
+                and _this_dir in ("CE", "PE")
+                and _peer_dir != _this_dir
+            ):
                 # Low-confidence disagreement — note it but don't block
                 conflict_note = (
                     f"Note: {_peer_idx} leans {_peer_dir} ({_peer_conf:.0f}%) "
@@ -6855,8 +9437,11 @@ def unified_daily_setup(request):
 
     # RBI day → downgrade grade always; hard-block only during announcement window
     if rbi_event and rbi_event.get("days_to", 99) == 0:
-        quality_grade = {"A+": "A", "A": "B", "B": "C", "C": "D", "D": "D"}.get(quality_grade, quality_grade)
+        quality_grade = {"A+": "A", "A": "B", "B": "C", "C": "D", "D": "D"}.get(
+            quality_grade, quality_grade
+        )
         from django.utils import timezone as _tz
+
         _now_ist = _tz.localtime()
         _ist_min = _now_ist.hour * 60 + _now_ist.minute
         # 9:40 AM – 10:30 AM = RBI announcement + immediate reaction = hard block
@@ -6867,13 +9452,18 @@ def unified_daily_setup(request):
     if cross_index_conflict:
         no_trade_reason = conflict_note
     elif _trade_perm == "WAIT" and not no_trade_reason:
-        no_trade_reason = v2_signal.get("action_message", "Signal below confidence threshold — wait for clearer setup.")
+        no_trade_reason = v2_signal.get(
+            "action_message",
+            "Signal below confidence threshold — wait for clearer setup.",
+        )
 
     # Short-term trade card
     short_term_trade = None
     if _trade_perm in ("BUY_CE", "BUY_PE") and not cross_index_conflict:
         _side = "CE" if _trade_perm == "BUY_CE" else "PE"
-        _prem = float(atm_ce_ltp if _side == "CE" else atm_pe_ltp) or float(v2_signal.get("premium") or 0)
+        _prem = float(atm_ce_ltp if _side == "CE" else atm_pe_ltp) or float(
+            v2_signal.get("premium") or 0
+        )
         if _prem:
             # DTE-aware SL: tighter near expiry → always 1:2 R:R minimum
             _sl_pct = 15 if dte <= 0 else (18 if dte <= 1 else 20)
@@ -6881,7 +9471,11 @@ def unified_daily_setup(request):
             _t2_pct = _sl_pct * 4
 
             # Live conditions checklist
-            _gb = (global_markets or {}).get("global_bias", "NEUTRAL") if global_markets else "NEUTRAL"
+            _gb = (
+                (global_markets or {}).get("global_bias", "NEUTRAL")
+                if global_markets
+                else "NEUTRAL"
+            )
             _vix_safe = float(vix or 15) < 18
             if _side == "PE":
                 _pcr_ok = float(pcr or 1.0) < 1.0
@@ -6895,17 +9489,105 @@ def unified_daily_setup(request):
                 _global_detail = f"Global {_gb} {'— CE supportive ✓' if _global_ok else '— bearish globally'}"
             _dte_ok = int(dte or 0) > 1
             _grade_ok = quality_grade not in ("D",)
-            _fii_ok = float(net_flow or 0) < 0 if _side == "PE" else float(net_flow or 0) > -3000
+            _inst_flow = float(net_flow or 0) + float(
+                dii_net_flow or 0
+            )  # combined FII+DII
+            _fii_ok = _inst_flow < 1000 if _side == "PE" else _inst_flow > -2000
+            _fii_arrow = "▼" if _inst_flow < 0 else "▲"
+            _fii_detail = (
+                f"FII {float(net_flow or 0):+.0f} + DII {float(dii_net_flow or 0):+.0f} = Net {_inst_flow:+.0f}Cr "
+                f"{'— institutions buying, CE tailwind ✓' if _inst_flow > 1000 and _side == 'CE' else '— net outflow, PE tailwind ✓' if _inst_flow < -1000 and _side == 'PE' else '— moderate, DII offsetting FII ✓' if _fii_ok else '— heavy institutional selling, CE risk ✗' if _side == 'CE' else '— strong buying pressure, PE risk ✗'}"
+            )
+            # VIX sweet spot: <15 or >18 outperform; 15-18 is the no-man zone (backtest: 26% WR, -9.1% avgPnL)
+            _vix_f = float(vix or 15)
+            _vix_nozone = 15.0 <= _vix_f <= 18.0
+            _vix_label = "VIX sweet spot" if not _vix_nozone else "VIX no-man zone"
+            if _vix_f < 15:
+                _vix_detail = f"VIX {vix:.1f} < 15 — cheap options, 55% WR zone. Ideal for buyers."
+            elif _vix_f > 18:
+                _vix_detail = f"VIX {vix:.1f} > 18 — premium expansion zone, 45% WR. Use strict SL."
+            else:
+                _vix_detail = f"VIX {vix:.1f} in 15-18 no-man zone — backtest: only 26% WR here. Wait for VIX < 15 or > 18."
             _conditions = [
-                {"label": "VIX < 18",      "met": _vix_safe,  "value": f"{vix:.1f}",  "detail": f"VIX {vix:.1f} — {'safe to buy options ✓' if _vix_safe else 'high risk, options expensive'}"},
-                {"label": "PCR aligned",   "met": _pcr_ok,    "value": f"{pcr:.2f}",  "detail": _pcr_detail},
-                {"label": "Global cue",    "met": _global_ok, "value": _gb,            "detail": _global_detail},
-                {"label": "DTE > 1",       "met": _dte_ok,    "value": f"{dte}D",      "detail": f"{dte}D left {'— no theta crush ✓' if _dte_ok else '— expiry day, dangerous'}"},
-                {"label": "Grade ≥ C",     "met": _grade_ok,  "value": quality_grade,  "detail": f"Grade {quality_grade} {'— acceptable setup ✓' if _grade_ok else '— weak signal, consider skipping'}"},
-                {"label": "FII flow",      "met": _fii_ok,    "value": f"{'▼' if (net_flow or 0)<0 else '▲'}{abs(net_flow or 0):.0f}Cr", "detail": f"FII {'selling → PE tailwind ✓' if (net_flow or 0)<0 and _side=='PE' else 'buying → CE tailwind ✓' if (net_flow or 0)>0 and _side=='CE' else 'neutral'}"},
+                {
+                    "label": _vix_label,
+                    "met": not _vix_nozone,
+                    "value": f"{vix:.1f}",
+                    "detail": _vix_detail,
+                },
+                {
+                    "label": "PCR aligned",
+                    "met": _pcr_ok,
+                    "value": f"{pcr:.2f}",
+                    "detail": _pcr_detail,
+                },
+                {
+                    "label": "Global cue",
+                    "met": _global_ok,
+                    "value": _gb,
+                    "detail": _global_detail,
+                },
+                {
+                    "label": "DTE > 1",
+                    "met": _dte_ok,
+                    "value": f"{dte}D",
+                    "detail": f"{dte}D left {'— no theta crush ✓' if _dte_ok else '— expiry day, dangerous'}",
+                },
+                {
+                    "label": "Grade ≥ C",
+                    "met": _grade_ok,
+                    "value": quality_grade,
+                    "detail": f"Grade {quality_grade} {'— acceptable setup ✓' if _grade_ok else '— weak signal, consider skipping'}",
+                },
+                {
+                    "label": "FII+DII flow",
+                    "met": _fii_ok,
+                    "value": f"{_fii_arrow}{abs(_inst_flow):.0f}Cr",
+                    "detail": _fii_detail,
+                },
             ]
+            # GIFT Nifty as 7th condition (when data is available)
+            if gift_nifty_pct is not None:
+                _gn_aligned = (_side == "CE" and gift_nifty_pct > 0.10) or (
+                    _side == "PE" and gift_nifty_pct < -0.10
+                )
+                _gn_flat = abs(gift_nifty_pct) <= 0.10
+                _gn_val = f"{gift_nifty_pct:+.2f}%"
+                if _gn_flat:
+                    _gn_detail = (
+                        f"GIFT Nifty {gift_nifty_pct:+.2f}% — flat, no directional cue"
+                    )
+                elif _gn_aligned:
+                    _gn_detail = (
+                        f"GIFT Nifty {gift_nifty_pct:+.2f}% — gap supports {_side} ✓"
+                    )
+                else:
+                    _gn_detail = f"GIFT Nifty {gift_nifty_pct:+.2f}% — gap opposes {_side} direction"
+                _conditions.append(
+                    {
+                        "label": "GIFT Nifty",
+                        "met": _gn_aligned,
+                        "value": _gn_val,
+                        "detail": _gn_detail,
+                    }
+                )
+            # News sentiment as additional condition
+            try:
+                from marketdata.news_engine import get_news_sentiment_score as _nss_live
+                _ns_live = _nss_live()
+                _ns_ok = (_side == "CE" and _ns_live >= 50) or (_side == "PE" and _ns_live <= 50)
+                _ns_label = "BULLISH" if _ns_live >= 60 else ("BEARISH" if _ns_live <= 40 else "NEUTRAL")
+                _conditions.append({
+                    "label": "News Sentiment",
+                    "met": _ns_ok,
+                    "value": _ns_label,
+                    "detail": f"News mood {_ns_live}/100 {'— supports ' + _side + ' ✓' if _ns_ok else '— against direction ✗'}",
+                })
+            except Exception:
+                pass
+
             _cmet = sum(1 for c in _conditions if c["met"])
-            _setup_gate = _cmet >= 4  # 4/6 conditions needed for safe entry
+            _setup_gate = _cmet >= 4  # 4+ conditions needed for safe entry
 
             short_term_trade = {
                 "side": _side,
@@ -6913,7 +9595,11 @@ def unified_daily_setup(request):
                 "prem": round(_prem, 2),
                 "entry_lo": round(_prem * (0.97 if _conf >= 70 else 0.92), 2),
                 "entry_hi": round(_prem * (1.05 if _conf >= 70 else 1.03), 2),
-                "entry_note": "BUY AT MARKET — strong signal" if _conf >= 70 else "Wait for small pullback",
+                "entry_note": (
+                    "BUY AT MARKET — strong signal"
+                    if _conf >= 70
+                    else "Wait for small pullback"
+                ),
                 "sl": round(_prem * (1 - _sl_pct / 100), 2),
                 "t1": round(_prem * (1 + _t1_pct / 100), 2),
                 "t2": round(_prem * (1 + _t2_pct / 100), 2),
@@ -6931,6 +9617,277 @@ def unified_daily_setup(request):
                 "conditions_total": len(_conditions),
                 "setup_gate": _setup_gate,
             }
+
+    # ── Pre-market morning briefing ──────────────────────────────────────────
+    # When market hasn't opened (before 9:15 AM IST) and no live signal exists,
+    # build a "watch setup" card from available overnight indicators so traders
+    # know what to prepare for at the open.
+    import math as _math_pm, pytz as _pytz_pm
+
+    _ist_pm = datetime.now(_pytz_pm.timezone("Asia/Kolkata"))
+    _is_premarket = (_ist_pm.hour < 9) or (_ist_pm.hour == 9 and _ist_pm.minute < 15)
+
+    if short_term_trade is None and _is_premarket:
+        _bear_pts, _bull_pts = 0, 0
+
+        # PCR signal
+        _pcr_v = float(pcr or 1.0)
+        if _pcr_v < 0.85:
+            _bear_pts += 2
+        elif _pcr_v < 0.95:
+            _bear_pts += 1
+        elif _pcr_v > 1.20:
+            _bull_pts += 2
+        elif _pcr_v > 1.05:
+            _bull_pts += 1
+
+        # GIFT Nifty
+        _gn_p = gift_nifty_pct
+        if _gn_p is not None:
+            if _gn_p < -0.20:
+                _bear_pts += 2
+            elif _gn_p < -0.05:
+                _bear_pts += 1
+            elif _gn_p > 0.20:
+                _bull_pts += 2
+            elif _gn_p > 0.05:
+                _bull_pts += 1
+
+        # Max Pain vs Spot (above pain → mean-revert down = PE lean)
+        if max_pain and spot:
+            _mp_gap_pct = (spot - max_pain) / spot * 100
+            if _mp_gap_pct > 0.3:
+                _bear_pts += 1
+            elif _mp_gap_pct < -0.3:
+                _bull_pts += 1
+
+        # Engine lean from overnight scores
+        _vt_bull = float(v2_signal.get("bull_score", 0) or 0)
+        _vt_bear = float(v2_signal.get("bear_score", 0) or 0)
+        if _vt_bear > _vt_bull + 20:
+            _bear_pts += 1
+        elif _vt_bull > _vt_bear + 20:
+            _bull_pts += 1
+
+        # News sentiment lean from RSS-based market mood
+        try:
+            from marketdata.news_engine import get_news_sentiment_score as _nss_pm
+            _ns_pm = _nss_pm()
+            if _ns_pm < 30:
+                _bear_pts += 1
+            elif _ns_pm > 70:
+                _bull_pts += 1
+        except Exception:
+            pass
+
+        # Decide side — only show a directional signal if there is actual evidence
+        # A 0-0 tie means NO data supports either direction → stay NEUTRAL
+        if _bear_pts > _bull_pts:
+            _pm_side, _pm_perm = "PE", "BUY_PE"
+            _pm_bias = "BEARISH"
+        elif _bull_pts > _bear_pts:
+            _pm_side, _pm_perm = "CE", "BUY_CE"
+            _pm_bias = "BULLISH"
+        else:
+            _pm_side, _pm_perm = None, "WAIT"
+            _pm_bias = "NEUTRAL"
+
+        # Check if today is expiry day for this index
+        _today_is_expiry_pm = False
+        try:
+            from optionchain.services import _next_expiry as _ne_pm
+
+            _today_is_expiry_pm = _ne_pm(index, 0) == _ist_pm.date()
+        except Exception:
+            pass
+
+        _pm_prem, _pm_dte, _pm_expiry_str, _pm_live_ltp = 0, 0, "", 0.0
+        if _pm_side:  # only compute premiums when we have a direction
+            if _today_is_expiry_pm:
+                # Same-day expiry: estimate premium via VIX + 6.25 trading hours left
+                _hrs = 6.25
+                _dte_frac_pm = _hrs / 24 / 252
+                _pm_prem = max(
+                    round(
+                        float(spot or atm)
+                        * (float(vix or 15) / 100)
+                        * _math_pm.sqrt(_dte_frac_pm)
+                        / 1.7,
+                        1,
+                    ),
+                    15.0,
+                )
+                _pm_dte = 0
+                _pm_expiry_str = _ist_pm.date().strftime("%d-%b-%Y").upper()
+                # Try fetching live price for today's expiry specifically (not the cached next-week chain)
+                _today_ltp_ce, _today_ltp_pe = 0.0, 0.0
+                try:
+                    from optionchain.upstox import fetch_option_chain as _fetch_oc
+
+                    _today_chain = _fetch_oc(index, _pm_expiry_str)
+                    if _today_chain:
+                        _step_pm = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}.get(
+                            index.upper(), 50
+                        )
+                        _atm_pm = round(float(spot or atm) / _step_pm) * _step_pm
+                        _row_pm = next(
+                            (
+                                r
+                                for r in _today_chain
+                                if r.get("strikePrice") == _atm_pm
+                            ),
+                            None,
+                        )
+                        if _row_pm:
+                            _today_ltp_ce = float(_row_pm.get("call_ltp", 0) or 0)
+                            _today_ltp_pe = float(_row_pm.get("put_ltp", 0) or 0)
+                except Exception:
+                    pass
+                # Accept live price only if plausible (< 1.5× estimate); reject stale next-week prices
+                _max_plaus = _pm_prem * 1.5
+                _raw_ltp = _today_ltp_ce if _pm_side == "CE" else _today_ltp_pe
+                _pm_live_ltp = round(_raw_ltp, 2) if 5 < _raw_ltp < _max_plaus else 0.0
+            else:
+                _pm_prem = float(atm_ce_ltp if _pm_side == "CE" else atm_pe_ltp) or 0
+                _pm_dte = int(dte or 7)
+                _pm_expiry_str = str(locals().get("expiry") or "")
+                _pm_live_ltp = round(
+                    float(atm_ce_ltp if _pm_side == "CE" else atm_pe_ltp) or 0, 2
+                )
+
+        if _pm_side and _pm_prem > 0:
+            _pm_sl_pct = 20 if _pm_dte <= 1 else 25
+            _pm_t1_pct = round(_pm_sl_pct * 1.5, 0)
+            _pm_t2_pct = _pm_sl_pct * 3
+            _pm_conf = max(
+                30, min(48, 32 + (_bear_pts + _bull_pts) * 3)
+            )  # always Grade D, never claims trade-ready
+
+            _gb_pm = (
+                (global_markets or {}).get("global_bias", "NEUTRAL")
+                if global_markets
+                else "NEUTRAL"
+            )
+            _vix_safe_pm = float(vix or 15) < 18
+            _pcr_ok_pm = (_pcr_v < 1.0) if _pm_side == "PE" else (_pcr_v > 0.9)
+            _global_ok_pm = (
+                _gb_pm in ("BEARISH", "MIXED", "NEUTRAL")
+                if _pm_side == "PE"
+                else _gb_pm in ("BULLISH", "MIXED", "NEUTRAL")
+            )
+            _gn_ok_pm = (_gn_p is not None) and (
+                (_pm_side == "PE" and _gn_p < -0.05)
+                or (_pm_side == "CE" and _gn_p > 0.05)
+            )
+            _inst_pm = float(net_flow or 0) + float(dii_net_flow or 0)
+            _fii_ok_pm = _inst_pm < 1000 if _pm_side == "PE" else _inst_pm > -2000
+
+            _pcr_dir_lbl = "PE" if _pm_side == "PE" else "CE"
+            _gn_val_str = f"{_gn_p:+.2f}%" if _gn_p is not None else "—"
+            _gn_det_str = (
+                (
+                    f"GIFT {_gn_p:+.2f}% — confirms {_pm_side}"
+                    if _gn_ok_pm
+                    else f"GIFT {_gn_p:+.2f}% — flat/neutral"
+                )
+                if _gn_p is not None
+                else "Not available"
+            )
+            _pm_conditions = [
+                {
+                    "label": "VIX < 18",
+                    "met": _vix_safe_pm,
+                    "value": f"{vix:.1f}",
+                    "detail": (
+                        f"VIX {vix:.1f} — low volatility, options cheap"
+                        if _vix_safe_pm
+                        else f"VIX {vix:.1f} — elevated risk"
+                    ),
+                },
+                {
+                    "label": "PCR aligned",
+                    "met": _pcr_ok_pm,
+                    "value": f"{pcr:.2f}",
+                    "detail": (
+                        f"PCR {pcr:.2f} — supports {_pcr_dir_lbl}"
+                        if _pcr_ok_pm
+                        else f"PCR {pcr:.2f} — not yet aligned"
+                    ),
+                },
+                {
+                    "label": "Global cue",
+                    "met": _global_ok_pm,
+                    "value": _gb_pm,
+                    "detail": (
+                        f"Global {_gb_pm} — aligned"
+                        if _global_ok_pm
+                        else f"Global {_gb_pm} — against direction"
+                    ),
+                },
+                {
+                    "label": "GIFT Nifty",
+                    "met": _gn_ok_pm,
+                    "value": _gn_val_str,
+                    "detail": _gn_det_str,
+                },
+                {
+                    "label": "DTE > 1",
+                    "met": _pm_dte > 1,
+                    "value": f"{_pm_dte}D",
+                    "detail": (
+                        "Expiry day — use only ATM, exit by 3:20 PM"
+                        if _pm_dte <= 1
+                        else f"{_pm_dte}D to expiry — manageable"
+                    ),
+                },
+                {
+                    "label": "Confirm 9:15",
+                    "met": False,
+                    "value": "WAIT",
+                    "detail": "Wait for live price action at open before entering",
+                },
+            ]
+            _pm_cmet = sum(1 for c in _pm_conditions if c["met"])
+
+            short_term_trade = {
+                "side": _pm_side,
+                "strike": int(atm),
+                "prem": round(_pm_prem, 2),
+                "entry_lo": round(_pm_prem * 0.92, 2),
+                "entry_hi": round(_pm_prem * 1.05, 2),
+                "entry_note": "Pre-market estimate — wait for 9:15 AM open",
+                "sl": round(_pm_prem * (1 - _pm_sl_pct / 100), 2),
+                "t1": round(_pm_prem * (1 + _pm_t1_pct / 100), 2),
+                "t2": round(_pm_prem * (1 + _pm_t2_pct / 100), 2),
+                "sl_pct": _pm_sl_pct,
+                "t1_pct": _pm_t1_pct,
+                "t2_pct": _pm_t2_pct,
+                "rr": round(_pm_t1_pct / _pm_sl_pct, 1),
+                "confidence": _pm_conf,
+                "label": "PRE-MARKET",
+                "hold": "Confirm at 9:15 AM open",
+                "breakeven": round(
+                    (
+                        float(atm) + _pm_prem
+                        if _pm_side == "CE"
+                        else float(atm) - _pm_prem
+                    ),
+                    1,
+                ),
+                "capital_lot": round(_pm_prem * _lot, 0),
+                "conditions": _pm_conditions,
+                "conditions_met": _pm_cmet,
+                "conditions_total": len(_pm_conditions),
+                "setup_gate": False,
+                "premarket_mode": True,
+                "today_is_expiry": _today_is_expiry_pm,
+                "pm_bias": _pm_bias,
+                "expiry_str": _pm_expiry_str,
+                "live_ltp": _pm_live_ltp,
+            }
+            # Show directional lean in decision even though action_code stays WAIT
+            if direction in ("WAIT", "SIDEWAYS", "NEUTRAL"):
+                direction = "BEARISH" if _pm_side == "PE" else "BULLISH"
 
     _raw_bull = float(v2_signal.get("bull_score", 0) or 0)
     _raw_bear = float(v2_signal.get("bear_score", 0) or 0)
@@ -6956,12 +9913,22 @@ def unified_daily_setup(request):
         "bear_trigger_price": v2_signal.get("bear_trigger_price", 0),
         "signals": (locals().get("_ms") or {}).get("signals") or [],
         "why_bullets": v2_signal.get("why_bullets") or [],
+        "score_breakdown": v2_signal.get("score_breakdown", {}),
+        "trend_only_signal": v2_signal.get("trend_only_signal", False),
+        "deriv_confirmed": v2_signal.get("deriv_confirmed", 0),
+        "is_premarket": _is_premarket,
+        "guard_status": v2_signal.get("guard_status", "PASS"),
+        "guard_reason": v2_signal.get("guard_reason", ""),
+        "data_completeness": v2_signal.get("data_completeness", 100),
+        "data_reliability": v2_signal.get("data_reliability", 100),
+        "confidence_tier": v2_signal.get("confidence_tier", "MODERATE"),
+        "cache_health": _sg_cache_health,
     }
 
     # ── 11. Expert plan (lot-level risk/reward) ──────────────────────
     expert_plan = None
     if short_term_trade:
-        _p    = short_term_trade["prem"]
+        _p = short_term_trade["prem"]
         _sl_p = short_term_trade.get("sl_pct", 20)
         _t1_p = short_term_trade.get("t1_pct", _sl_p * 2)
         _t2_p = short_term_trade.get("t2_pct", _sl_p * 4)
@@ -6980,86 +9947,235 @@ def unified_daily_setup(request):
 
     # ── 11b. Signal prediction tracking stats (30-day) ───────────────
     signal_stats = None
-    try:
-        from accounts.models import TradeSignal as _TSq
-        import datetime as _dt3
-        _30d = _now_ist - _dt2.timedelta(days=30)
-        _sq = _TSq.objects.filter(
-            index=index,
-            generated_at__gte=_30d,
-            outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
-        ).order_by("-generated_at")
-        _sq_total = _sq.count()
-        if _sq_total > 0:
-            _sq_wins   = _sq.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-            _sq_t2     = _sq.filter(outcome="WIN_T2").count()
-            _sq_losses = _sq.filter(outcome="LOSS").count()
-            _sq_exp    = _sq.filter(outcome="EXPIRED").count()
-            _pnls      = [float(p) for p in _sq.values_list("pnl_pct", flat=True) if p is not None]
-            _avg_pnl   = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
-            _avg_win   = round(sum(p for p in _pnls if p > 0) / max(sum(1 for p in _pnls if p > 0), 1), 1)
-            _avg_loss  = round(sum(p for p in _pnls if p < 0) / max(sum(1 for p in _pnls if p < 0), 1), 1)
-            _win_rate  = round(_sq_wins / _sq_total * 100)
-            # Streak
-            _streak, _stype = 0, None
-            for _sr in list(_sq[:15]):
-                _iw = _sr.outcome in ("WIN_T1", "WIN_T2")
-                _il = _sr.outcome == "LOSS"
-                if _streak == 0:
-                    if _iw: _stype = "W"; _streak = 1
-                    elif _il: _stype = "L"; _streak = 1
-                    else: break
-                elif (_stype == "W" and _iw) or (_stype == "L" and _il):
-                    _streak += 1
-                else:
-                    break
-            signal_stats = {
-                "total": _sq_total, "wins": _sq_wins, "t2_wins": _sq_t2,
-                "losses": _sq_losses, "expired": _sq_exp,
-                "win_rate": _win_rate, "avg_pnl": _avg_pnl,
-                "avg_win": _avg_win, "avg_loss": _avg_loss,
-                "streak": _streak, "streak_type": _stype,
-                "period": "30d",
-            }
-    except Exception:
-        pass
+    _sigstats_ck = f"ds_sigstats:{index}"
+    signal_stats = cache.get(_sigstats_ck)
+    if signal_stats is None:
+        try:
+            from accounts.models import TradeSignal as _TSq
+            import datetime as _dt3
+
+            _30d = _now_ist - _dt2.timedelta(days=30)
+            _sq = _TSq.objects.filter(
+                index=index,
+                signal_type="MAIN",
+                generated_at__gte=_30d,
+                outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+            ).order_by("-generated_at")
+            _sq_total = _sq.count()
+            if _sq_total >= 1:
+                _sq_wins = _sq.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+                _sq_t2 = _sq.filter(outcome="WIN_T2").count()
+                _sq_losses = _sq.filter(outcome="LOSS").count()
+                _sq_exp = _sq.filter(outcome="EXPIRED").count()
+                _pnls = [
+                    float(p)
+                    for p in _sq.values_list("pnl_pct", flat=True)
+                    if p is not None
+                ]
+                _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+                _avg_win = round(
+                    sum(p for p in _pnls if p > 0)
+                    / max(sum(1 for p in _pnls if p > 0), 1),
+                    1,
+                )
+                _avg_loss = round(
+                    sum(p for p in _pnls if p < 0)
+                    / max(sum(1 for p in _pnls if p < 0), 1),
+                    1,
+                )
+                _win_rate = round(_sq_wins / _sq_total * 100)
+                _streak, _stype = 0, None
+                for _sr in list(_sq[:20]):
+                    _iw = _sr.outcome in ("WIN_T1", "WIN_T2")
+                    _il = _sr.outcome == "LOSS"
+                    if _sr.outcome == "EXPIRED":
+                        continue
+                    if _streak == 0:
+                        if _iw:
+                            _stype = "W"
+                            _streak = 1
+                        elif _il:
+                            _stype = "L"
+                            _streak = 1
+                    elif (_stype == "W" and _iw) or (_stype == "L" and _il):
+                        _streak += 1
+                    else:
+                        break
+                signal_stats = {
+                    "total": _sq_total,
+                    "wins": _sq_wins,
+                    "t2_wins": _sq_t2,
+                    "losses": _sq_losses,
+                    "expired": _sq_exp,
+                    "win_rate": _win_rate,
+                    "avg_pnl": _avg_pnl,
+                    "avg_win": _avg_win,
+                    "avg_loss": _avg_loss,
+                    "streak": _streak,
+                    "streak_type": _stype,
+                    "period": "30d",
+                }
+                cache.set(_sigstats_ck, signal_stats, 300)
+        except Exception:
+            pass
 
     # ── 11c. Signal learning (past performance + failure analysis) ────
     signal_learning = None
     try:
-        _learn_dir = decision.get("action_code", "").replace("BUY_", "") if decision else None
+        _learn_dir = (
+            decision.get("action_code", "").replace("BUY_", "") if decision else None
+        )
         _learn_grade = decision.get("quality_grade", "D") if decision else "D"
         if _learn_dir in ("CE", "PE"):
-            signal_learning = _compute_signal_learning(index, _learn_dir, _learn_grade)
+            _learn_ck = f"ds_learn:{index}:{_learn_dir}:{_learn_grade}"
+            signal_learning = cache.get(_learn_ck)
+            if signal_learning is None:
+                signal_learning = _compute_signal_learning(
+                    index, _learn_dir, _learn_grade
+                )
+                if signal_learning:
+                    cache.set(_learn_ck, signal_learning, 300)
     except Exception:
         pass
+
+    # ── 11d. All-3-index signal comparison ───────────────────────────
+    all_index_stats = []
+    _ais_ck = f"ds_allidx:{_now_ist.date()}"
+    _ais_cached = cache.get(_ais_ck)
+    if _ais_cached is not None:
+        # Re-apply is_active for current index (not stored in cache)
+        all_index_stats = [
+            dict(s, is_active=(s["index"] == index)) for s in _ais_cached
+        ]
+    else:
+        try:
+            from accounts.models import TradeSignal as _TSi
+            import datetime as _dti
+
+            _30d_i = _now_ist - _dti.timedelta(days=30)
+            _ais_raw = []
+            for _idx in ["NIFTY", "SENSEX", "BANKNIFTY"]:
+                _qi = _TSi.objects.filter(
+                    index=_idx,
+                    generated_at__gte=_30d_i,
+                    outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+                    signal_type="MAIN",
+                )
+                _tot_i = _qi.count()
+                _win_i = _qi.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+                _wr_i = round(_win_i / _tot_i * 100) if _tot_i else None
+                _pend_i = (
+                    _TSi.objects.filter(
+                        index=_idx,
+                        outcome="PENDING",
+                        signal_type="MAIN",
+                        generated_at__date=_now_ist.date(),
+                    )
+                    .order_by("-generated_at")
+                    .first()
+                )
+                _today_pending_i = _TSi.objects.filter(
+                    index=_idx,
+                    outcome="PENDING",
+                    signal_type="MAIN",
+                    generated_at__date=_now_ist.date(),
+                ).count()
+                _ais_raw.append(
+                    {
+                        "index": _idx,
+                        "win_rate": _wr_i,
+                        "total": _tot_i,
+                        "wins": _win_i,
+                        "today_pending": _today_pending_i,
+                        "has_signal": _pend_i is not None,
+                        "direction": _pend_i.direction if _pend_i else None,
+                        "strike": _pend_i.strike if _pend_i else None,
+                        "entry": _pend_i.entry_lo if _pend_i else None,
+                    }
+                )
+            cache.set(_ais_ck, _ais_raw, 300)
+            all_index_stats = [
+                dict(s, is_active=(s["index"] == index)) for s in _ais_raw
+            ]
+        except Exception:
+            all_index_stats = []
 
     # ── 12. IV rank ───────────────────────────────────────────────────
     _vix_eff = float(vix or 15.0)
     iv_rank = max(0, min(100, round((_vix_eff - 9.5) / (28.0 - 9.5) * 100)))
-    iv_rank_label = ("HIGH — options EXPENSIVE" if iv_rank >= 80
-                     else "FAIR — normal entry" if iv_rank >= 50
-                     else "LOW — options CHEAP")
-    iv_rank_color = "var(--red)" if iv_rank >= 80 else ("var(--gold)" if iv_rank >= 50 else "var(--green)")
+    iv_rank_label = (
+        "HIGH — options EXPENSIVE"
+        if iv_rank >= 80
+        else "FAIR — normal entry" if iv_rank >= 50 else "LOW — options CHEAP"
+    )
+    iv_rank_color = (
+        "var(--red)"
+        if iv_rank >= 80
+        else ("var(--gold)" if iv_rank >= 50 else "var(--green)")
+    )
 
     # ── 13. PCR interpretation ────────────────────────────────────────
     pcr_signal, pcr_label, pcr_desc, pcr_color = _pcr_interpretation(pcr)
 
     # ── 13b. Auto-save signal — market hours only, max 1 per direction per day ──
     # Only saves during 9:30 AM – 3:15 PM IST on weekdays (belt-and-suspenders vs Celery).
-    # Dedup: skip if SAME index+direction already saved TODAY (any strike — avoids repeated saves).
+    # Dedup: skip if same index+direction+strike is already PENDING today (ATM-aware).
+    # Allow new save when ATM has shifted ≥ 2 steps from any existing PENDING strike.
     _autosave_signal_id = None
     _save_mins = _now_ist.hour * 60 + _now_ist.minute
-    _market_save_ok = (_now_ist.weekday() < 5 and 570 <= _save_mins <= 915)
+    _market_save_ok = _now_ist.weekday() < 5 and 570 <= _save_mins <= 915
+    _save_dte = int(dte or 7)
+    _save_conf = int(decision.get("conf_pct", 0) if decision else 0)
+    _save_entry = (
+        float(short_term_trade.get("entry_lo") or 0) if short_term_trade else 0
+    )
+    # DTE gates matching Celery path in accounts/signal_engine.py
+    _save_dte_ok = not (
+        (_save_dte == 0 and _save_mins >= 780)  # expiry day: block after 13:00
+        or (_save_dte == 1 and _save_mins >= 840)  # 1 DTE: block after 14:00 (theta)
+        or (
+            _save_dte == 0 and _save_mins < 630
+        )  # expiry day morning: block before 10:30
+    )
+    _save_gate = (
+        _market_save_ok
+        and _save_dte_ok
+        and _save_conf >= 62  # confidence floor
+        and _save_entry >= 30  # minimum premium filter
+    )
     try:
-        if _market_save_ok and short_term_trade and decision.get("direction") in ("BULLISH", "BEARISH") and short_term_trade.get("strike"):
+        if (
+            _save_gate
+            and short_term_trade
+            and decision.get("direction") in ("BULLISH", "BEARISH")
+            and short_term_trade.get("strike")
+        ):
             from accounts.models import TradeSignal as _TS_save
+
             _today_start = _now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
-            _dup = _TS_save.objects.filter(
+            _new_strike = short_term_trade["strike"]
+            # Block only if a PENDING signal with the same or nearby strike exists today
+            _pending_qs = _TS_save.objects.filter(
                 index=index,
                 direction=short_term_trade["side"],
+                signal_type="MAIN",
+                outcome="PENDING",
                 generated_at__gte=_today_start.astimezone(_pytz.utc),
-            ).exists()
+            )
+            _dup = False
+            for _pend in _pending_qs:
+                if abs(_pend.strike - _new_strike) < 2 * step:
+                    _dup = True
+                    break
+            # Daily cap — same limit as Celery path (max 3 per index+direction per day)
+            _dir_for_cap = short_term_trade["side"]
+            _daily_count = _TS_save.objects.filter(
+                index=index,
+                direction=_dir_for_cap,
+                generated_at__gte=_today_start.astimezone(_pytz.utc),
+            ).count()
+            if _daily_count >= 3:
+                _dup = True
             if not _dup:
                 _conf_map = {"HIGH": "HIGH", "MEDIUM": "MEDIUM", "LOW": "LOW"}
                 _conf_str = _conf_map.get(decision.get("confidence", "").upper(), "LOW")
@@ -7070,7 +10186,7 @@ def unified_daily_setup(request):
                     confidence_score=decision.get("conf_pct", 50),
                     spot=round(spot, 2),
                     atm=atm,
-                    strike=short_term_trade["strike"],
+                    strike=_new_strike,
                     entry_lo=short_term_trade.get("entry_lo"),
                     entry_hi=short_term_trade.get("entry_hi"),
                     target1=short_term_trade.get("t1"),
@@ -7079,89 +10195,192 @@ def unified_daily_setup(request):
                     pcr=pcr,
                     vix=vix,
                     outcome="PENDING",
+                    signal_type="MAIN",
                 )
                 _autosave_signal_id = _ns.id
     except Exception:
+        import logging as _asl
+
+        _asl.getLogger(__name__).warning(
+            "autosave main signal failed: %s", __import__("traceback").format_exc()
+        )
         pass
 
     # ── 14. Recent signals history (from TradeSignal) ─────────────────
     recent_signals = []
-    today_signals   = []          # today only, chronological (oldest first)
+    today_signals = []  # today only, MAIN signals only, chronological
+    best_signal = None  # the one the user should follow
     try:
         from accounts.models import TradeSignal as _TS
         import pytz as _pytz2
+
         _ist_tz2 = _pytz2.timezone("Asia/Kolkata")
         _today_date = _now_ist.date()
-        # All signals from today for this index (oldest first, for timeline)
-        _ts_today = list(_TS.objects.filter(
-            index=index,
-            generated_at__date=_today_date,
-        ).order_by("generated_at"))
-        _OUTCOME_CSS2 = {
-            "WIN_T2": "win2", "WIN_T1": "win1",
-            "LOSS": "loss", "PENDING": "active", "EXPIRED": "neut",
-        }
-        _OUTCOME_LABEL2 = {
-            "WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit",
-            "LOSS": "Loss", "PENDING": "Open", "EXPIRED": "Expired",
-        }
-        for _s2 in _ts_today:
-            _row2 = {
-                "id":           _s2.id,
-                "time":         _s2.generated_at.astimezone(_ist_tz2).strftime("%H:%M"),
-                "direction":    _s2.direction,
-                "strike":       _s2.strike or "",
-                "entry_lo":     _s2.entry_lo or "",
-                "entry_hi":     _s2.entry_hi or "",
-                "stop_loss":    _s2.stop_loss or "",
-                "target1":      _s2.target1 or "",
-                "target2":      _s2.target2 or "",
-                "prem":         round(float(_s2.entry_lo or 0) * 1.06, 1) if _s2.entry_lo else "",
-                "outcome":      _s2.outcome,
-                "outcome_css":  _OUTCOME_CSS2.get(_s2.outcome, "neut"),
-                "outcome_label": _OUTCOME_LABEL2.get(_s2.outcome, "—"),
-                "is_win":       _s2.outcome in ("WIN_T1", "WIN_T2"),
-                "is_loss":      _s2.outcome == "LOSS",
-                "pnl_pct":      _s2.pnl_pct,
-                "confidence":   _s2.confidence_score or 0,
-                "is_latest":    False,
+        # Only MAIN signals today — 30s cache (new signals arrive every 5 min from Celery)
+        _ts_ck = f"ds_today_sigs:{index}:{_today_date}"
+        today_signals = cache.get(_ts_ck) or []
+        if not today_signals:
+            _ts_today = list(
+                _TS.objects.filter(
+                    index=index,
+                    generated_at__date=_today_date,
+                    signal_type="MAIN",
+                ).order_by("generated_at")
+            )
+            _OUTCOME_CSS2 = {
+                "WIN_T2": "win2",
+                "WIN_T1": "win1",
+                "LOSS": "loss",
+                "PENDING": "active",
+                "EXPIRED": "neut",
             }
-            today_signals.append(_row2)
-        # Mark the latest signal
+            _OUTCOME_LABEL2 = {
+                "WIN_T2": "T2 Hit",
+                "WIN_T1": "T1 Hit",
+                "LOSS": "Loss",
+                "PENDING": "Open",
+                "EXPIRED": "Expired",
+            }
+            for _s2 in _ts_today:
+                _row2 = {
+                    "id": _s2.id,
+                    "time": _s2.generated_at.astimezone(_ist_tz2).strftime("%H:%M"),
+                    "direction": _s2.direction,
+                    "strike": _s2.strike or "",
+                    "entry_lo": _s2.entry_lo or "",
+                    "entry_hi": _s2.entry_hi or "",
+                    "stop_loss": _s2.stop_loss or "",
+                    "target1": _s2.target1 or "",
+                    "target2": _s2.target2 or "",
+                    "prem": (
+                        round(float(_s2.entry_lo or 0) * 1.06, 1)
+                        if _s2.entry_lo
+                        else ""
+                    ),
+                    "outcome": _s2.outcome,
+                    "outcome_css": _OUTCOME_CSS2.get(_s2.outcome, "neut"),
+                    "outcome_label": _OUTCOME_LABEL2.get(_s2.outcome, "—"),
+                    "is_win": _s2.outcome in ("WIN_T1", "WIN_T2"),
+                    "is_loss": _s2.outcome == "LOSS",
+                    "pnl_pct": _s2.pnl_pct,
+                    "confidence": _s2.confidence_score or 0,
+                    "is_latest": False,
+                    "is_best": False,
+                }
+                today_signals.append(_row2)
+            if today_signals:
+                cache.set(_ts_ck, today_signals, 30)
+        # Mark the latest signal and best signal to follow
         if today_signals:
             today_signals[-1]["is_latest"] = True
+            # Best = latest PENDING (most recent signal is most relevant)
+            _pending = [s for s in today_signals if s["outcome"] == "PENDING"]
+            if _pending:
+                best_signal = _pending[-1]  # latest pending
+            elif today_signals:
+                best_signal = today_signals[-1]  # latest overall
+            if best_signal:
+                best_signal["is_best"] = True
 
-        # recent_signals = last 10 across all days (for history table below)
-        _all_recent = _TS.objects.filter(index=index).order_by("-generated_at")[:10]
-        _OUTCOME_CSS = {
-            "WIN_T2": "win2", "WIN_T1": "win1",
-            "LOSS": "loss", "PENDING": "active", "EXPIRED": "neut",
-        }
-        _OUTCOME_LABEL = {
-            "WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit",
-            "LOSS": "Loss", "PENDING": "Open", "EXPIRED": "Expired",
-        }
-        for _s in _all_recent:
-            _iw = _s.outcome in ("WIN_T1", "WIN_T2")
-            _il = _s.outcome == "LOSS"
-            recent_signals.append({
-                "date":         _s.generated_at.astimezone(_ist_tz2).strftime("%d %b %H:%M"),
-                "direction":    _s.direction,
-                "strike":       _s.strike or "",
-                "entry_lo":     _s.entry_lo or "",
-                "entry_hi":     _s.entry_hi or "",
-                "stop_loss":    _s.stop_loss or "",
-                "target1":      _s.target1 or "",
-                "target2":      _s.target2 or "",
-                "outcome":      _s.outcome,
-                "outcome_css":  _OUTCOME_CSS.get(_s.outcome, "neut"),
-                "outcome_label": _OUTCOME_LABEL.get(_s.outcome, _s.outcome or "—"),
-                "resolved":     _s.resolved_at is not None,
-                "note":         (_s.resolution_note or _s.failure_reason or "")[:80],
-                "is_win":       _iw,
-                "is_loss":      _il,
-                "pnl_pct":      _s.pnl_pct,
-            })
+        # ── Hero card sync: during market hours, override on-the-fly recommendation
+        # with the latest PENDING DB signal so daily-setup always matches /signals/.
+        _pending_for_sync = [s for s in today_signals if s.get("outcome") == "PENDING"]
+        if _pending_for_sync and _market_save_ok:
+            _db_s = _pending_for_sync[-1]
+            _db_lo = float(_db_s.get("entry_lo") or 0)
+            _db_hi = float(_db_s.get("entry_hi") or 0)
+            _db_mid = round((_db_lo + _db_hi) / 2, 1) if _db_lo and _db_hi else _db_lo
+            if _db_mid > 0:
+                _db_sl = float(_db_s.get("stop_loss") or 0)
+                _db_t1 = float(_db_s.get("target1") or 0)
+                _db_t2 = float(_db_s.get("target2") or 0)
+                _db_sl_p = round((1 - _db_sl / _db_mid) * 100, 1) if _db_mid else 25
+                _db_t1_p = round((_db_t1 / _db_mid - 1) * 100, 1) if _db_mid else 35
+                _db_t2_p = round((_db_t2 / _db_mid - 1) * 100, 1) if _db_mid else 65
+                _prev_st = short_term_trade or {}
+                short_term_trade = {
+                    "side": _db_s["direction"],
+                    "strike": _db_s["strike"],
+                    "prem": _db_mid,
+                    "entry_lo": _db_lo,
+                    "entry_hi": _db_hi,
+                    "sl": _db_sl,
+                    "t1": _db_t1,
+                    "t2": _db_t2,
+                    "sl_pct": _db_sl_p,
+                    "t1_pct": _db_t1_p,
+                    "t2_pct": _db_t2_p,
+                    "rr": round(_db_t1_p / _db_sl_p, 1) if _db_sl_p else 1.4,
+                    "capital_lot": round(_db_mid * _lot),
+                    "breakeven": round(_db_sl + _db_mid - _db_sl, 2),
+                    "conditions": _prev_st.get("conditions", []),
+                    "conditions_met": _prev_st.get("conditions_met", 0),
+                    "conditions_total": _prev_st.get("conditions_total", 6),
+                    "setup_gate": True,
+                    "from_db": True,
+                }
+                if decision:
+                    _dir_map2 = {"CE": "BULLISH", "PE": "BEARISH"}
+                    decision["direction"] = _dir_map2.get(
+                        _db_s["direction"], decision.get("direction")
+                    )
+                    decision["action_code"] = (
+                        "BUY_CE" if _db_s["direction"] == "CE" else "BUY_PE"
+                    )
+                    decision["from_db"] = True
+                    decision["short_term_trade"] = short_term_trade  # sync hero card
+
+        # recent_signals = last 10 MAIN signals across all days (cached 60s — resolves via Celery at 3:35 PM)
+        _rs_ck = f"ds_recent_sigs:{index}"
+        _rs_cached = cache.get(_rs_ck)
+        if _rs_cached is not None:
+            recent_signals = _rs_cached
+        else:
+            _all_recent = _TS.objects.filter(index=index, signal_type="MAIN").order_by(
+                "-generated_at"
+            )[:10]
+            _OUTCOME_CSS = {
+                "WIN_T2": "win2",
+                "WIN_T1": "win1",
+                "LOSS": "loss",
+                "PENDING": "active",
+                "EXPIRED": "neut",
+            }
+            _OUTCOME_LABEL = {
+                "WIN_T2": "T2 Hit",
+                "WIN_T1": "T1 Hit",
+                "LOSS": "Loss",
+                "PENDING": "Open",
+                "EXPIRED": "Expired",
+            }
+            for _s in _all_recent:
+                _iw = _s.outcome in ("WIN_T1", "WIN_T2")
+                _il = _s.outcome == "LOSS"
+                recent_signals.append(
+                    {
+                        "date": _s.generated_at.astimezone(_ist_tz2).strftime(
+                            "%d %b %H:%M"
+                        ),
+                        "direction": _s.direction,
+                        "strike": _s.strike or "",
+                        "entry_lo": _s.entry_lo or "",
+                        "entry_hi": _s.entry_hi or "",
+                        "stop_loss": _s.stop_loss or "",
+                        "target1": _s.target1 or "",
+                        "target2": _s.target2 or "",
+                        "outcome": _s.outcome,
+                        "outcome_css": _OUTCOME_CSS.get(_s.outcome, "neut"),
+                        "outcome_label": _OUTCOME_LABEL.get(
+                            _s.outcome, _s.outcome or "—"
+                        ),
+                        "resolved": _s.resolved_at is not None,
+                        "note": (_s.resolution_note or _s.failure_reason or "")[:80],
+                        "is_win": _iw,
+                        "is_loss": _il,
+                        "pnl_pct": _s.pnl_pct,
+                    }
+                )
+            cache.set(_rs_ck, recent_signals, 60)
     except Exception:
         pass
     win_count = sum(1 for s in recent_signals if s.get("is_win"))
@@ -7173,37 +10392,92 @@ def unified_daily_setup(request):
     reversal_alert = None
     try:
         from accounts.models import TradeSignal as _TS_rev
-        _latest_active = _TS_rev.objects.filter(
-            index=index, outcome="PENDING",
-        ).order_by("-generated_at").first()
+
+        _latest_active = (
+            _TS_rev.objects.filter(
+                index=index,
+                outcome="PENDING",
+            )
+            .order_by("-generated_at")
+            .first()
+        )
         if _latest_active and spot:
             _sig_spot = float(_latest_active.spot or 0)
-            _sig_dir  = _latest_active.direction
-            _sig_time = _latest_active.generated_at.astimezone(_ist_tz2).strftime("%H:%M")
-            _sig_sl   = float(_latest_active.stop_loss or 0)
+            _sig_dir = _latest_active.direction
+            _sig_time = _latest_active.generated_at.astimezone(_ist_tz2).strftime(
+                "%H:%M"
+            )
+            _sig_sl = float(_latest_active.stop_loss or 0)
             if _sig_spot > 0:
                 _spot_chg = (spot - _sig_spot) / _sig_spot * 100
                 if _sig_dir == "CE" and _spot_chg < -0.4:
                     _sev = "CRITICAL" if _spot_chg < -0.75 else "WARNING"
                     reversal_alert = {
-                        "direction": "CE", "severity": _sev,
-                        "move_pct":  round(abs(_spot_chg), 2),
-                        "sig_spot":  round(_sig_spot), "cur_spot": round(spot),
-                        "sig_time":  _sig_time,
-                        "sl_price":  round(_sig_sl) if _sig_sl else None,
-                        "msg": (f"Market fell {abs(_spot_chg):.1f}% since {_sig_time} CE signal. "
-                                "Your premium is losing fast — EXIT immediately."),
+                        "direction": "CE",
+                        "severity": _sev,
+                        "move_pct": round(abs(_spot_chg), 2),
+                        "sig_spot": round(_sig_spot),
+                        "cur_spot": round(spot),
+                        "sig_time": _sig_time,
+                        "sl_price": round(_sig_sl) if _sig_sl else None,
+                        "msg": (
+                            f"Market fell {abs(_spot_chg):.1f}% since {_sig_time} CE signal. "
+                            "Your premium is losing fast — EXIT immediately."
+                        ),
                     }
                 elif _sig_dir == "PE" and _spot_chg > 0.4:
                     _sev = "CRITICAL" if _spot_chg > 0.75 else "WARNING"
                     reversal_alert = {
-                        "direction": "PE", "severity": _sev,
-                        "move_pct":  round(_spot_chg, 2),
-                        "sig_spot":  round(_sig_spot), "cur_spot": round(spot),
-                        "sig_time":  _sig_time,
-                        "sl_price":  round(_sig_sl) if _sig_sl else None,
-                        "msg": (f"Market rallied {_spot_chg:.1f}% since {_sig_time} PE signal. "
-                                "Your premium is losing fast — EXIT immediately."),
+                        "direction": "PE",
+                        "severity": _sev,
+                        "move_pct": round(_spot_chg, 2),
+                        "sig_spot": round(_sig_spot),
+                        "cur_spot": round(spot),
+                        "sig_time": _sig_time,
+                        "sl_price": round(_sig_sl) if _sig_sl else None,
+                        "msg": (
+                            f"Market rallied {_spot_chg:.1f}% since {_sig_time} PE signal. "
+                            "Your premium is losing fast — EXIT immediately."
+                        ),
+                    }
+        # Direction-flip alert: if today has two PENDING signals with opposite directions
+        # (engine flipped from PE to CE or vice versa), warn user to exit old position.
+        if not reversal_alert:
+            _ist_today_start = _now_ist.replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            _today_pending = list(
+                _TS_rev.objects.filter(
+                    index=index,
+                    outcome="PENDING",
+                    generated_at__gte=_ist_today_start.astimezone(
+                        __import__("pytz").utc
+                    ),
+                ).order_by("generated_at")
+            )
+            if len(_today_pending) >= 2:
+                _fp, _lp = _today_pending[0], _today_pending[-1]
+                if _fp.direction != _lp.direction:
+                    _fp_time = _fp.generated_at.astimezone(_ist_tz2).strftime("%H:%M")
+                    _lp_time = _lp.generated_at.astimezone(_ist_tz2).strftime("%H:%M")
+                    reversal_alert = {
+                        "direction": _fp.direction,
+                        "severity": "CRITICAL",
+                        "move_pct": 0,
+                        "sig_spot": round(float(_fp.spot or 0)),
+                        "cur_spot": round(spot) if spot else 0,
+                        "sig_time": _fp_time,
+                        "sl_price": (
+                            round(float(_fp.stop_loss or 0)) if _fp.stop_loss else None
+                        ),
+                        "direction_flip": True,
+                        "new_direction": _lp.direction,
+                        "new_time": _lp_time,
+                        "msg": (
+                            f"⚠ Direction flipped! {_fp.direction} at {_fp_time} → "
+                            f"{_lp.direction} at {_lp_time}. "
+                            f"EXIT your {_fp.direction} position immediately and follow new {_lp.direction} signal."
+                        ),
                     }
     except Exception:
         pass
@@ -7212,36 +10486,43 @@ def unified_daily_setup(request):
     entry_status = None
     if short_term_trade:
         _live_p = atm_ce_ltp if short_term_trade["side"] == "CE" else atm_pe_ltp
-        _lo = short_term_trade["entry_lo"]; _hi = short_term_trade["entry_hi"]
+        _lo = short_term_trade["entry_lo"]
+        _hi = short_term_trade["entry_hi"]
         if _lo <= _live_p <= _hi:
-            entry_status = {"status": "VALID",  "note": "Price in entry zone"}
+            entry_status = {"status": "VALID", "note": "Price in entry zone"}
         elif _live_p > _hi:
-            entry_status = {"status": "CHASE",  "note": "Price above zone — chase risk"}
+            entry_status = {"status": "CHASE", "note": "Price above zone — chase risk"}
         else:
-            entry_status = {"status": "EARLY",  "note": "Price below zone — wait"}
+            entry_status = {"status": "EARLY", "note": "Price below zone — wait"}
 
     # ── 16. Signal validity countdown ────────────────────────────────
     _ts = int(_time_mod.time())
     valid_until_seconds = max(0, 1800 - (_ts % 1800))
-    valid_until = (_dt2.datetime.fromtimestamp(_ts + valid_until_seconds)
-                   .strftime("%H:%M"))
+    valid_until = _dt2.datetime.fromtimestamp(_ts + valid_until_seconds).strftime(
+        "%H:%M"
+    )
 
     # ── 17. Data trust ────────────────────────────────────────────────
     _cache_age_trust = 9999
     try:
         from optionchain.data_cache import get_age as _get_age_fn
+
         _cache_age_trust = _get_age_fn(index)
     except Exception:
         pass
     # SENSEX: if we refreshed from BSE API (<30s), treat as live even when data_cache is stale
     if _spot_from_live_api:
-        _cache_age_trust = 15   # BSE API Redis cache TTL is 30s
+        _cache_age_trust = 15  # BSE API Redis cache TTL is 30s
     if _cache_age_trust < 60:
-        data_trust = {"level": "live",   "icon": "bi-wifi",   "label": "LIVE"}
+        data_trust = {"level": "live", "icon": "bi-wifi", "label": "LIVE"}
     elif _cache_age_trust < 300:
-        data_trust = {"level": "recent", "icon": "bi-wifi-2", "label": f"{int(_cache_age_trust)}s ago"}
+        data_trust = {
+            "level": "recent",
+            "icon": "bi-wifi-2",
+            "label": f"{int(_cache_age_trust)}s ago",
+        }
     else:
-        data_trust = {"level": "stale",  "icon": "bi-wifi-off", "label": "STALE"}
+        data_trust = {"level": "stale", "icon": "bi-wifi-off", "label": "STALE"}
 
     # ── 18. Global risk (RBI day blocks new entries) ──────────────────
     global_risk = None
@@ -7257,43 +10538,45 @@ def unified_daily_setup(request):
     _is_friday_pm = _now_ist.weekday() == 4
     if session_phase["phase"] == "CLOSED":
         _next_offset = 3 if _is_friday_pm else (2 if _now_ist.weekday() == 5 else 1)
-        _next_date   = (_now_ist.date() + _dt2.timedelta(days=_next_offset))
+        _next_date = _now_ist.date() + _dt2.timedelta(days=_next_offset)
         _next_market_day = _next_date.strftime("%A, %d %b")
 
-        _sig_dir    = short_term_trade["side"] if short_term_trade else None
-        _close_prem = (atm_pe_ltp if _sig_dir == "PE" else atm_ce_ltp) if _sig_dir else 0
+        _sig_dir = short_term_trade["side"] if short_term_trade else None
+        _close_prem = (
+            (atm_pe_ltp if _sig_dir == "PE" else atm_ce_ltp) if _sig_dir else 0
+        )
 
         # Use the MORNING signal entry levels (from v2_signal cache if available)
         # Fallback to current short_term_trade levels
         _morning_prem = float(v2_signal.get("premium") or 0) or _close_prem
-        _sl_pct_val   = int(v2_signal.get("sl_pct") or 25)
-        _t1_morning   = round(_morning_prem * 1.35, 2)
-        _t2_morning   = round(_morning_prem * 1.65, 2)
-        _sl_morning   = round(_morning_prem * (1 - _sl_pct_val / 100), 2)
-        _elo_morning  = round(_morning_prem * 0.92, 2)
-        _ehi_morning  = round(_morning_prem * 1.05, 2)
+        _sl_pct_val = int(v2_signal.get("sl_pct") or 25)
+        _t1_morning = round(_morning_prem * 1.35, 2)
+        _t2_morning = round(_morning_prem * 1.65, 2)
+        _sl_morning = round(_morning_prem * (1 - _sl_pct_val / 100), 2)
+        _elo_morning = round(_morning_prem * 0.92, 2)
+        _ehi_morning = round(_morning_prem * 1.05, 2)
 
         # Override with short_term_trade data if morning premium is not cached
         if short_term_trade and not float(v2_signal.get("premium") or 0):
-            _t1_morning  = short_term_trade["t1"]
-            _sl_morning  = short_term_trade["sl"]
+            _t1_morning = short_term_trade["t1"]
+            _sl_morning = short_term_trade["sl"]
             _elo_morning = short_term_trade["entry_lo"]
             _ehi_morning = short_term_trade["entry_hi"]
             _morning_prem = short_term_trade["prem"]
 
         _emid = (_elo_morning + _ehi_morning) / 2
 
-        _outcome = "NO SIGNAL TODAY"; _outcome_css = "neut"; _pnl_note = "No trade signal was generated."
+        _outcome = "NO SIGNAL TODAY"
+        _outcome_css = "neut"
+        _pnl_note = "No trade signal was generated."
         _direction_correct = False
         _intraday_t1_possible = False
 
         if short_term_trade or _sig_dir:
             _flat_market = abs(live_pct) < 0.05  # weekend/flat — no clear direction
-            _direction_correct = (
-                not _flat_market and (
-                    (_sig_dir == "PE" and live_pct < -0.05) or
-                    (_sig_dir == "CE" and live_pct >  0.05)
-                )
+            _direction_correct = not _flat_market and (
+                (_sig_dir == "PE" and live_pct < -0.05)
+                or (_sig_dir == "CE" and live_pct > 0.05)
             )
 
             # T1 intraday reachability:
@@ -7301,56 +10584,93 @@ def unified_daily_setup(request):
             # intraday pushes PE premium 35-50% above entry. If direction was correct and
             # market moved at all, assume T1 was touchable intraday (confirmed by close direction).
             # This covers the common pattern: down → PE spikes → reversal → closes near flat.
-            _intraday_t1_possible = (
-                _direction_correct and abs(live_pct) >= 0.1
-            )
+            _intraday_t1_possible = _direction_correct and abs(live_pct) >= 0.1
 
             if _close_prem >= _t1_morning:
-                _outcome = "TARGET 1 HIT"; _outcome_css = "win2"
+                _outcome = "TARGET 1 HIT"
+                _outcome_css = "win2"
                 _pnl_note = f"Premium closed ₹{_close_prem:.0f} — above T1 (₹{_t1_morning:.0f}). Full profit locked."
             elif _close_prem <= _sl_morning:
-                _outcome = "STOP LOSS HIT"; _outcome_css = "loss"
+                _outcome = "STOP LOSS HIT"
+                _outcome_css = "loss"
                 _pnl_note = f"Close ₹{_close_prem:.0f} breached SL ₹{_sl_morning:.0f}. Capped at {_sl_pct_val}% loss."
             elif _direction_correct and _intraday_t1_possible:
-                _outcome = "T1 HIT INTRADAY ✓"; _outcome_css = "win2"
+                _outcome = "T1 HIT INTRADAY ✓"
+                _outcome_css = "win2"
                 _pnl_note = (
                     f"T1 (₹{_t1_morning:.0f}) was reachable intraday — market moved in signal direction. "
                     f"EXIT by 2:30 PM rule locked profit. Current close: ₹{_close_prem:.0f}."
                 )
             elif _direction_correct:
-                _outcome = "DIRECTION CORRECT — PARTIAL"; _outcome_css = "win1"
+                _outcome = "DIRECTION CORRECT — PARTIAL"
+                _outcome_css = "win1"
                 _est_pnl = round(_close_prem - _emid, 1)
                 _pnl_note = f"Market moved in signal direction. Close ₹{_close_prem:.0f} vs entry ₹{_elo_morning:.0f}–{_ehi_morning:.0f}. Est. P&L ~₹{_est_pnl:+.0f}/share."
             elif _flat_market:
-                _outcome = "MARKET FLAT / WEEKEND"; _outcome_css = "neut"
+                _outcome = "MARKET FLAT / WEEKEND"
+                _outcome_css = "neut"
                 _pnl_note = "Market closed or insufficient movement. Signal validity carries to next trading day."
             elif _close_prem >= _elo_morning:
-                _outcome = "BREAKEVEN"; _outcome_css = "neut"
-                _pnl_note = f"Near entry zone at close (₹{_close_prem:.0f}). Capital protected."
+                _outcome = "BREAKEVEN"
+                _outcome_css = "neut"
+                _pnl_note = (
+                    f"Near entry zone at close (₹{_close_prem:.0f}). Capital protected."
+                )
             else:
-                _outcome = "BELOW ENTRY AT CLOSE"; _outcome_css = "miss"
+                _outcome = "BELOW ENTRY AT CLOSE"
+                _outcome_css = "miss"
                 _pnl_note = f"Close ₹{_close_prem:.0f} below entry ₹{_elo_morning:.0f}–{_ehi_morning:.0f}. Signal did not materialise."
 
         # Market story bullets
         _story = []
         if rbi_event and rbi_event.get("days_to", 99) == 0:
-            _story.append({"icon": "bi-bank", "color": "var(--t-bear)",
-                           "text": "RBI MPC Decision Day — event-day volatility, erratic moves"})
+            _story.append(
+                {
+                    "icon": "bi-bank",
+                    "color": "var(--t-bear)",
+                    "text": "RBI MPC Decision Day — event-day volatility, erratic moves",
+                }
+            )
         _mkt_tag = f"{live_pct:+.2f}%"
         if live_pct < -0.3:
-            _story.append({"icon": "bi-arrow-down-circle-fill", "color": "var(--t-bear)",
-                           "text": f"NIFTY closed bearish {_mkt_tag} — PE buyers profited"})
+            _story.append(
+                {
+                    "icon": "bi-arrow-down-circle-fill",
+                    "color": "var(--t-bear)",
+                    "text": f"NIFTY closed bearish {_mkt_tag} — PE buyers profited",
+                }
+            )
         elif live_pct > 0.3:
-            _story.append({"icon": "bi-arrow-up-circle-fill", "color": "var(--t-bull)",
-                           "text": f"NIFTY closed bullish {_mkt_tag} — CE buyers profited"})
+            _story.append(
+                {
+                    "icon": "bi-arrow-up-circle-fill",
+                    "color": "var(--t-bull)",
+                    "text": f"NIFTY closed bullish {_mkt_tag} — CE buyers profited",
+                }
+            )
         else:
-            _story.append({"icon": "bi-dash-circle", "color": "var(--t-wait)",
-                           "text": f"NIFTY closed near flat {_mkt_tag} — range-bound session"})
-        _story.append({"icon": "bi-clock-fill", "color": "var(--blue2)",
-                       "text": "EXIT ALL by 2:30 PM rule is critical on volatile/event days"})
+            _story.append(
+                {
+                    "icon": "bi-dash-circle",
+                    "color": "var(--t-wait)",
+                    "text": f"NIFTY closed near flat {_mkt_tag} — range-bound session",
+                }
+            )
+        _story.append(
+            {
+                "icon": "bi-clock-fill",
+                "color": "var(--blue2)",
+                "text": "EXIT ALL by 2:30 PM rule is critical on volatile/event days",
+            }
+        )
         if _is_friday_pm:
-            _story.append({"icon": "bi-calendar-week", "color": "var(--t-wait)",
-                           "text": f"Friday close — next market opens {_next_market_day}"})
+            _story.append(
+                {
+                    "icon": "bi-calendar-week",
+                    "color": "var(--t-wait)",
+                    "text": f"Friday close — next market opens {_next_market_day}",
+                }
+            )
 
         # Weekend prep checklist (Friday only)
         _weekend_prep = []
@@ -7364,81 +10684,147 @@ def unified_daily_setup(request):
             ]
 
         post_market = {
-            "outcome":             _outcome,
-            "outcome_css":         _outcome_css,
-            "pnl_note":            _pnl_note,
-            "direction_correct":   _direction_correct,
+            "outcome": _outcome,
+            "outcome_css": _outcome_css,
+            "pnl_note": _pnl_note,
+            "direction_correct": _direction_correct,
             "intraday_t1_possible": _intraday_t1_possible,
-            "close_pct":           live_pct,
-            "close_prem":          round(_close_prem, 2),
-            "close_spot":          round(spot, 2),
-            "morning_prem":        round(_morning_prem, 2) if (_sig_dir and _morning_prem) else None,
-            "entry_lo":            _elo_morning if _sig_dir else None,
-            "entry_hi":            _ehi_morning if _sig_dir else None,
-            "sl":                  _sl_morning if _sig_dir else None,
-            "t1":                  _t1_morning if _sig_dir else None,
-            "t2":                  _t2_morning if _sig_dir else None,
-            "story":               _story,
-            "is_friday":           _is_friday_pm,
-            "next_market_day":     _next_market_day,
-            "sig_dir":             _sig_dir,
-            "weekend_prep":        _weekend_prep,
-            "flat_market":         _flat_market if (_sig_dir) else False,
+            "close_pct": live_pct,
+            "close_prem": round(_close_prem, 2),
+            "close_spot": round(spot, 2),
+            "morning_prem": (
+                round(_morning_prem, 2) if (_sig_dir and _morning_prem) else None
+            ),
+            "entry_lo": _elo_morning if _sig_dir else None,
+            "entry_hi": _ehi_morning if _sig_dir else None,
+            "sl": _sl_morning if _sig_dir else None,
+            "t1": _t1_morning if _sig_dir else None,
+            "t2": _t2_morning if _sig_dir else None,
+            "story": _story,
+            "is_friday": _is_friday_pm,
+            "next_market_day": _next_market_day,
+            "sig_dir": _sig_dir,
+            "weekend_prep": _weekend_prep,
+            "flat_market": _flat_market if (_sig_dir) else False,
         }
 
     # ── 21. Trap Detection + Smart Money + CVD Orderflow ─────────────────────
-    trap_signals   = []
-    trap_oi_flow   = {}
+    trap_signals = []
+    trap_oi_flow = {}
     trap_big_moves = []
     trap_sm_levels = []
-    trap_cvd       = {}
-    trap_blocks    = []
-    trap_absorb    = []
-    trap_gex       = {}
-    trap_premium   = {}
-    trap_signal    = None
-    try:
-        from traps.detector import detect_all_traps, save_signals as _save_trap_signals
-        from traps.big_move_scanner import scan as _scan_big_moves
-        from traps.smart_money import get_levels_for_display as _smc_levels
-        from traps.oi_flow import get_oi_flow as _get_oi_flow
-        from traps.cvd_engine import (
-            get_cvd as _get_cvd,
-            get_block_trades as _get_blocks,
-            detect_absorption as _detect_absorb,
-            get_gex as _get_gex,
-            get_premium_flow as _get_premium,
-        )
-        from traps.signal_composer import get_trading_signal as _get_signal
-        from traps.footprint import get_footprint as _get_footprint
-        from traps.intraday_data import get_intraday_levels as _get_intraday
+    trap_cvd = {}
+    trap_blocks = []
+    trap_absorb = []
+    trap_gex = {}
+    trap_premium = {}
+    trap_signal = None
+    trap_footprint = {}
+    trap_intraday = {}
+    _trap_ck = f"ds_trap:{index}"
+    _trap_hit = cache.get(_trap_ck)
+    if _trap_hit:
+        (
+            trap_signals,
+            trap_oi_flow,
+            trap_big_moves,
+            trap_sm_levels,
+            trap_cvd,
+            trap_blocks,
+            trap_absorb,
+            trap_gex,
+            trap_premium,
+            trap_signal,
+            trap_footprint,
+            trap_intraday,
+        ) = _trap_hit
+    else:
+        try:
+            from traps.detector import (
+                detect_all_traps,
+                save_signals as _save_trap_signals,
+            )
+            from traps.big_move_scanner import scan as _scan_big_moves
+            from traps.smart_money import get_levels_for_display as _smc_levels
+            from traps.oi_flow import get_oi_flow as _get_oi_flow
+            from traps.cvd_engine import (
+                get_cvd as _get_cvd,
+                get_block_trades as _get_blocks,
+                detect_absorption as _detect_absorb,
+                get_gex as _get_gex,
+                get_premium_flow as _get_premium,
+            )
+            from traps.signal_composer import get_trading_signal as _get_signal
+            from traps.footprint import get_footprint as _get_footprint
+            from traps.intraday_data import get_intraday_levels as _get_intraday
 
-        _raw_traps     = detect_all_traps(index)
-        _save_trap_signals(index, _raw_traps)
-        trap_signals   = _raw_traps[:6]
-        trap_oi_flow   = _get_oi_flow(index, lookback_minutes=10)
-        trap_big_moves = _scan_big_moves(index)
-        trap_sm_levels = _smc_levels(index)
-        trap_cvd       = _get_cvd(index, minutes=30)
-        trap_blocks    = _get_blocks(index, minutes=30)[:5]
-        trap_absorb    = _detect_absorb(index, minutes=20)[:3]
-        trap_gex       = _get_gex(index)
-        trap_premium   = _get_premium(index, minutes=30)
-        trap_signal    = _get_signal(index)
-        trap_footprint = _get_footprint(index, minutes=15)
-        trap_intraday  = _get_intraday(index)
-    except Exception as _te:
-        logger.warning("Trap/CVD detection failed: %s", _te)
+            _raw_traps = detect_all_traps(index)
+            _save_trap_signals(index, _raw_traps)
+            trap_signals = _raw_traps[:6]
+            trap_oi_flow = _get_oi_flow(index, lookback_minutes=10)
+            trap_big_moves = _scan_big_moves(index)
+            trap_sm_levels = _smc_levels(index)
+            trap_cvd = _get_cvd(index, minutes=30)
+            trap_blocks = _get_blocks(index, minutes=30)[:5]
+            trap_absorb = _detect_absorb(index, minutes=20)[:3]
+            trap_gex = _get_gex(index)
+            trap_premium = _get_premium(index, minutes=30)
+            trap_signal = _get_signal(index)
+            trap_footprint = _get_footprint(index, minutes=15)
+            trap_intraday = _get_intraday(index)
+            cache.set(
+                _trap_ck,
+                (
+                    trap_signals,
+                    trap_oi_flow,
+                    trap_big_moves,
+                    trap_sm_levels,
+                    trap_cvd,
+                    trap_blocks,
+                    trap_absorb,
+                    trap_gex,
+                    trap_premium,
+                    trap_signal,
+                    trap_footprint,
+                    trap_intraday,
+                ),
+                30,
+            )  # 30-second cache — fresh enough for intraday, avoids ~10 sequential calls
+        except Exception as _te:
+            logger.warning("Trap/CVD detection failed: %s", _te)
+
+    if trap_cvd:
+        _cvd_signal = (trap_cvd.get("signal") or "NEUTRAL").upper()
+        _cvd_net = float(trap_cvd.get("cvd_net") or trap_cvd.get("value") or 0)
+        if _cvd_signal == "BUY_CE":
+            _cvd_divergence = "bullish"
+        elif _cvd_signal == "BUY_PE":
+            _cvd_divergence = "bearish"
+        else:
+            _cvd_divergence = "neutral"
+        trap_cvd = {
+            **trap_cvd,
+            "value": _cvd_net,
+            "divergence": _cvd_divergence,
+            "signal_label": _cvd_signal.replace("BUY_", "BUY "),
+            "description": trap_cvd.get("description")
+            or trap_cvd.get("signal_reason")
+            or ("Balanced flow — wait for CVD expansion" if _cvd_signal == "NEUTRAL" else ""),
+        }
 
     # ── 20. Upstox auth status (for banner/source label) ─────────────────────
     try:
         from optionchain.upstox import is_authenticated as _ut_auth
+
         _upstox_auth = _ut_auth()
     except Exception:
         _upstox_auth = False
 
-    _cached_src = ((_cached_data or {}).get("data_source") or
-                   (_cached_data or {}).get("source") or "")
+    _cached_src = (
+        (_cached_data or {}).get("data_source")
+        or (_cached_data or {}).get("source")
+        or ""
+    )
     if _upstox_auth and "upstox" in (_cached_src or "").lower():
         _data_src_label = "UPSTOX LIVE"
     elif "angel" in (_cached_src or "").lower():
@@ -7447,26 +10833,88 @@ def unified_daily_setup(request):
         _data_src_label = "SYNTHETIC"
 
     # ── Combined Intelligence card (Historical + Trap + LTP + Backtest) ────
-    _prev_record = MarketRecord.objects.filter(
-        index=index, interval="1d"
-    ).order_by("-date").first()
-    _prev_points  = float(_prev_record.points) if _prev_record else 0.0
-    pattern_match = _compute_historical_pattern_match(
-        index=index,
-        current_vix=float(vix or 15.0),
-        current_points=_prev_points,
-        current_weekday=_now_ist.weekday(),
-        dte=dte,
+    _prev_record = (
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .first()
     )
-    combined_intel = _compute_combined_intelligence(
-        index=index, spot=spot, atm=atm,
-        atm_ce_ltp=atm_ce_ltp, atm_pe_ltp=atm_pe_ltp,
-        vix=float(vix or 15.0),
-        current_points=_prev_points,
-        weekday=_now_ist.weekday(),
-        dte=dte,
-        trap_signal=trap_signal,
-    )
+    _prev_points = float(_prev_record.points) if _prev_record else 0.0
+
+    # ── Build CPR pivot from prev day OHLC (passed to template as `pivot`) ──
+    pivot = None
+    if _prev_record and _prev_record.high and _prev_record.low and _prev_record.close:
+        _h, _lo, _c = (
+            float(_prev_record.high),
+            float(_prev_record.low),
+            float(_prev_record.close),
+        )
+        _P = (_h + _lo + _c) / 3
+        _bc_raw = (_h + _lo) / 2
+        _tc_raw = 2 * _P - _bc_raw
+        _TC = max(_tc_raw, _bc_raw)
+        _BC = min(_tc_raw, _bc_raw)
+        _w = _TC - _BC
+        _wp = round(_w / _P * 100, 3)
+        pivot = {
+            "date": _prev_record.date,
+            "high": round(_h, 0),
+            "low": round(_lo, 0),
+            "close": round(_c, 0),
+            "P": round(_P, 0),
+            "TC": round(_TC, 0),
+            "BC": round(_BC, 0),
+            "width": round(_w, 0),
+            "width_pct": _wp,
+            "is_narrow": _wp < 0.15,
+            "is_wide": _wp > 0.40,
+            "R1": round(2 * _P - _lo, 0),
+            "R2": round(_P + (_h - _lo), 0),
+            "S1": round(2 * _P - _h, 0),
+            "S2": round(_P - (_h - _lo), 0),
+        }
+        if spot:
+            _tc2, _bc2 = pivot["TC"], pivot["BC"]
+            if spot > _tc2:
+                pivot["cpr_position"] = "ABOVE_CPR"
+                pivot["cpr_bias"] = "BULLISH"
+                pivot["cpr_label"] = f"Above TC {_tc2:,.0f}"
+            elif spot < _bc2:
+                pivot["cpr_position"] = "BELOW_CPR"
+                pivot["cpr_bias"] = "BEARISH"
+                pivot["cpr_label"] = f"Below BC {_bc2:,.0f}"
+            else:
+                pivot["cpr_position"] = "INSIDE_CPR"
+                pivot["cpr_bias"] = "NEUTRAL"
+                pivot["cpr_label"] = f"Inside CPR {_bc2:,.0f}–{_tc2:,.0f}"
+    _pm_ck = f"ds_patmatch:{index}:{_now_ist.date()}:{_now_ist.weekday()}:{dte}"
+    pattern_match = cache.get(_pm_ck)
+    if pattern_match is None:
+        pattern_match = _compute_historical_pattern_match(
+            index=index,
+            current_vix=float(vix or 15.0),
+            current_points=_prev_points,
+            current_weekday=_now_ist.weekday(),
+            dte=dte,
+        )
+        cache.set(
+            _pm_ck, pattern_match, 1800
+        )  # 30-min — historical patterns change daily
+    _ci_ck = f"ds_ci:{index}:{_now_ist.date()}:{round(float(spot or 0) / 100) * 100}"
+    combined_intel = cache.get(_ci_ck)
+    if combined_intel is None:
+        combined_intel = _compute_combined_intelligence(
+            index=index,
+            spot=spot,
+            atm=atm,
+            atm_ce_ltp=atm_ce_ltp,
+            atm_pe_ltp=atm_pe_ltp,
+            vix=float(vix or 15.0),
+            current_points=_prev_points,
+            weekday=_now_ist.weekday(),
+            dte=dte,
+            trap_signal=trap_signal,
+        )
+        cache.set(_ci_ck, combined_intel, 120)
 
     # Admin panel: data fetch status — superusers only
     _is_admin = request.user.is_superuser
@@ -7478,35 +10926,75 @@ def unified_daily_setup(request):
 
     # Market Regime — heuristic based on today's price action
     _abs_chg = abs(float(live_pct or 0))
-    _vix_val  = float(vix or 15)
+    _vix_val = float(vix or 15)
     if _abs_chg >= 0.8:
-        _rkey  = "TREND_UP" if (live_pct or 0) > 0 else "TREND_DOWN"
+        _rkey = "TREND_UP" if (live_pct or 0) > 0 else "TREND_DOWN"
         _rconf = min(90, 55 + _abs_chg * 15)
     elif _abs_chg <= 0.3 and _vix_val <= 18:
-        _rkey  = "RANGE"
+        _rkey = "RANGE"
         _rconf = min(82, 62 + (18 - _vix_val) * 2)
     elif _vix_val > 22:
-        _rkey  = "VOLATILE"
+        _rkey = "VOLATILE"
         _rconf = min(78, 56 + (_vix_val - 22) * 2)
     elif _abs_chg > 0.5:
-        _rkey  = "TRENDING"
+        _rkey = "TRENDING"
         _rconf = min(75, 52 + _abs_chg * 10)
     else:
-        _rkey  = "SIDEWAYS"
+        _rkey = "SIDEWAYS"
         _rconf = 55
     _regime_map = {
-        "TREND_UP":   {"label":"Trend Day ▲","color":"green","strategy":"Follow momentum — Buy CE on dips","avoid":"Counter-trend PE · Shorting","expected":"One-directional move likely to continue"},
-        "TREND_DOWN": {"label":"Trend Day ▼","color":"red","strategy":"Follow momentum — Buy PE on rallies","avoid":"Counter-trend CE · Longs","expected":"Selling pressure likely to continue"},
-        "RANGE":      {"label":"Range Market","color":"amber","strategy":"Buy near extremes · Mean-revert from edges","avoid":"Breakout entries · Chasing moves","expected":"Mean reversion — sells at top, buys at bottom"},
-        "TRENDING":   {"label":"Trending Market","color":"blue","strategy":"Ride direction with tight trailing SL","avoid":"Counter-trend trades","expected":"Bias continues — watch for exhaustion"},
-        "VOLATILE":   {"label":"High Volatility","color":"red","strategy":"Smaller size · Straddles over directional","avoid":"Naked directional trades · Large lots","expected":"Wide swings in both directions"},
-        "SIDEWAYS":   {"label":"Sideways / No Edge","color":"gray","strategy":"Wait for breakout above/below key level","avoid":"Any new directional trade","expected":"Consolidation until a catalyst"},
+        "TREND_UP": {
+            "label": "Trend Day ▲",
+            "color": "green",
+            "strategy": "Follow momentum — Buy CE on dips",
+            "avoid": "Counter-trend PE · Shorting",
+            "expected": "One-directional move likely to continue",
+        },
+        "TREND_DOWN": {
+            "label": "Trend Day ▼",
+            "color": "red",
+            "strategy": "Follow momentum — Buy PE on rallies",
+            "avoid": "Counter-trend CE · Longs",
+            "expected": "Selling pressure likely to continue",
+        },
+        "RANGE": {
+            "label": "Range Market",
+            "color": "amber",
+            "strategy": "Buy near extremes · Mean-revert from edges",
+            "avoid": "Breakout entries · Chasing moves",
+            "expected": "Mean reversion — sells at top, buys at bottom",
+        },
+        "TRENDING": {
+            "label": "Trending Market",
+            "color": "blue",
+            "strategy": "Ride direction with tight trailing SL",
+            "avoid": "Counter-trend trades",
+            "expected": "Bias continues — watch for exhaustion",
+        },
+        "VOLATILE": {
+            "label": "High Volatility",
+            "color": "red",
+            "strategy": "Smaller size · Straddles over directional",
+            "avoid": "Naked directional trades · Large lots",
+            "expected": "Wide swings in both directions",
+        },
+        "SIDEWAYS": {
+            "label": "Sideways / No Edge",
+            "color": "gray",
+            "strategy": "Wait for breakout above/below key level",
+            "avoid": "Any new directional trade",
+            "expected": "Consolidation until a catalyst",
+        },
     }
     _rc = _regime_map.get(_rkey, _regime_map["SIDEWAYS"])
     market_regime_data = {
-        "regime": _rkey, "label": _rc["label"], "color": _rc["color"],
-        "confidence": round(_rconf), "strategy": _rc["strategy"],
-        "avoid": _rc["avoid"], "expected": _rc["expected"],
+        "regime": _rkey,
+        "label": _rc["label"],
+        "color": _rc["color"],
+        "confidence": round(_rconf),
+        "strategy": _rc["strategy"],
+        "avoid": _rc["avoid"],
+        "expected": _rc["expected"],
     }
 
     # Session date labels (always computed — shown in header banner)
@@ -7516,12 +11004,13 @@ def unified_daily_setup(request):
         _next_td += _dt2.timedelta(days=1)
     _next_td_label = _next_td.strftime("%A, %d %b %Y")
     _is_market_closed = session_phase["phase"] == "CLOSED"
-    _is_weekend_day   = _now_ist.weekday() >= 5
+    _is_weekend_day = _now_ist.weekday() >= 5
 
     # ── Greeks panel ─────────────────────────────────────────────────────
     greeks = {}
     try:
         from optionchain.services import _bs_greeks
+
         _T = max(dte, 0.25) / 365
         _g = _bs_greeks(spot, atm, _T, 0.065, float(vix or 15) / 100)
         _side = (short_term_trade or {}).get("side", "CE")
@@ -7529,13 +11018,13 @@ def unified_daily_setup(request):
         _delta = _g["ce_delta"] if _side == "CE" else abs(_g["pe_delta"])
         _theta = _g["ce_theta"] if _side == "CE" else _g["pe_theta"]
         greeks = {
-            "delta":      round(_delta, 3),
-            "gamma":      round(_g["gamma"], 5),
-            "theta_day":  round(_theta, 2),           # ₹ per day per share
-            "theta_lot":  round(_theta * _lot, 2),    # ₹ per day per lot
-            "vega_1pct":  round(_g["vega"], 2),       # ₹ for 1% IV change
-            "vega_lot":   round(_g["vega"] * _lot, 2),
-            "delta_pct":  round(_delta * 100, 1),     # % move in premium per 1 pt spot
+            "delta": round(_delta, 3),
+            "gamma": round(_g["gamma"], 5),
+            "theta_day": round(_theta, 2),  # ₹ per day per share
+            "theta_lot": round(_theta * _lot, 2),  # ₹ per day per lot
+            "vega_1pct": round(_g["vega"], 2),  # ₹ for 1% IV change
+            "vega_lot": round(_g["vega"] * _lot, 2),
+            "delta_pct": round(_delta * 100, 1),  # % move in premium per 1 pt spot
         }
     except Exception:
         pass
@@ -7544,25 +11033,26 @@ def unified_daily_setup(request):
     iv_crush_alert = None
     try:
         from django.core.cache import cache as _cc
+
         _prev_vix = _cc.get(f"prev_vix:{index}") or vix
         _cc.set(f"prev_vix:{index}", vix, timeout=1800)
         _vix_spike = round(float(vix) - float(_prev_vix), 2)
         if float(vix) > 22:
             iv_crush_alert = {
                 "level": "danger",
-                "msg":   f"VIX {vix:.1f} is ELEVATED — option premiums expensive. IV crush risk is HIGH after any event or sharp reversal.",
+                "msg": f"VIX {vix:.1f} is ELEVATED — option premiums expensive. IV crush risk is HIGH after any event or sharp reversal.",
                 "spike": _vix_spike,
             }
         elif _vix_spike >= 1.5:
             iv_crush_alert = {
                 "level": "warning",
-                "msg":   f"VIX spiked +{_vix_spike:.1f} pts to {vix:.1f} — premiums expanded. Buy only with clear direction; avoid buying into panic.",
+                "msg": f"VIX spiked +{_vix_spike:.1f} pts to {vix:.1f} — premiums expanded. Buy only with clear direction; avoid buying into panic.",
                 "spike": _vix_spike,
             }
         elif rbi_event and rbi_event.get("days_to", 99) <= 1:
             iv_crush_alert = {
                 "level": "warning",
-                "msg":   "RBI event tomorrow — IV will CRUSH after announcement. Exit before 3 PM or use smaller size.",
+                "msg": "RBI event tomorrow — IV will CRUSH after announcement. Exit before 3 PM or use smaller size.",
                 "spike": 0,
             }
     except Exception:
@@ -7570,195 +11060,497 @@ def unified_daily_setup(request):
 
     # ── Similar past signals ──────────────────────────────────────────────
     similar_signals = None
-    try:
-        from accounts.models import TradeSignal as _TSsim
-        _sim_dir  = (short_term_trade or {}).get("side")
-        _sim_grade = decision.get("quality_grade", "D")
-        if _sim_dir in ("CE", "PE"):
-            _grades_map = {"A+": ["A+","A"], "A": ["A+","A"], "B": ["B","C"], "C": ["B","C"], "D": ["D"]}
-            _sim_grades = _grades_map.get(_sim_grade, ["D"])
-            _sim_qs = _TSsim.objects.filter(
-                index=index, direction=_sim_dir,
-                confidence_score__gte=decision.get("conf_pct", 0) - 15,
-                outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
-            ).order_by("-generated_at")[:50]
-            _sim_total = _sim_qs.count()
+    _sim_dir = (short_term_trade or {}).get("side")
+    _sim_grade = decision.get("quality_grade", "D")
+    _simsig_ck = (
+        f"ds_simsig:{index}:{_sim_dir}:{_sim_grade}:{decision.get('conf_pct', 0)}"
+    )
+    similar_signals = cache.get(_simsig_ck)
+    if similar_signals is None:
+        try:
+            from accounts.models import TradeSignal as _TSsim
+
+            if _sim_dir in ("CE", "PE"):
+                _grades_map = {
+                    "A+": ["A+", "A"],
+                    "A": ["A+", "A"],
+                    "B": ["B", "C"],
+                    "C": ["B", "C"],
+                    "D": ["D"],
+                }
+                _sim_grades = _grades_map.get(_sim_grade, ["D"])
+                _sim_qs = _TSsim.objects.filter(
+                    index=index,
+                    direction=_sim_dir,
+                    confidence_score__gte=decision.get("conf_pct", 0) - 15,
+                    outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+                ).order_by("-generated_at")[:50]
+                _sim_total = _sim_qs.count()
             if _sim_total >= 3:
-                _sim_wins   = sum(1 for s in _sim_qs if s.outcome in ("WIN_T1", "WIN_T2"))
-                _sim_t2     = sum(1 for s in _sim_qs if s.outcome == "WIN_T2")
+                _sim_wins = sum(1 for s in _sim_qs if s.outcome in ("WIN_T1", "WIN_T2"))
+                _sim_t2 = sum(1 for s in _sim_qs if s.outcome == "WIN_T2")
                 _sim_losses = sum(1 for s in _sim_qs if s.outcome == "LOSS")
-                _sim_pnls   = [float(s.pnl_pct) for s in _sim_qs if s.pnl_pct is not None]
+                _sim_pnls = [float(s.pnl_pct) for s in _sim_qs if s.pnl_pct is not None]
                 similar_signals = {
-                    "total":    _sim_total,
-                    "wins":     _sim_wins,
-                    "t2_wins":  _sim_t2,
-                    "losses":   _sim_losses,
+                    "total": _sim_total,
+                    "wins": _sim_wins,
+                    "t2_wins": _sim_t2,
+                    "losses": _sim_losses,
                     "win_rate": round(_sim_wins / _sim_total * 100),
-                    "avg_pnl":  round(sum(_sim_pnls) / len(_sim_pnls), 1) if _sim_pnls else 0,
+                    "avg_pnl": (
+                        round(sum(_sim_pnls) / len(_sim_pnls), 1) if _sim_pnls else 0
+                    ),
                     "direction": _sim_dir,
                     "conf_range": f"{decision.get('conf_pct', 0)-15}–100%",
                 }
-    except Exception:
-        pass
+                if similar_signals:
+                    cache.set(_simsig_ck, similar_signals, 300)
+        except Exception:
+            pass
 
     # ── Fixed Range Volume Profile (last 5 trading days) ─────────────────
     frvp = {}
-    try:
-        from marketdata.frvp_engine import frvp_context as _frvp_ctx
-        frvp = _frvp_ctx(index, spot, days=5) or {}
-    except Exception:
-        pass  # FRVP is purely additive — page works fine without it
+    _frvp_ck = f"ds_frvp:{index}:{_now_ist.date()}"
+    _frvp_hit = cache.get(_frvp_ck)
+    if _frvp_hit is not None:
+        frvp = _frvp_hit
+    else:
+        try:
+            from marketdata.frvp_engine import frvp_context as _frvp_ctx
+
+            frvp = _frvp_ctx(index, spot, days=5) or {}
+            cache.set(_frvp_ck, frvp, 300)
+        except Exception:
+            pass  # FRVP is purely additive — page works fine without it
+
+    # Add POC (Volume Profile) condition to entry gate if FRVP data is available
+    if short_term_trade and frvp and frvp.get("poc") and spot:
+        _frvp_poc = float(frvp["poc"])
+        _frvp_side = short_term_trade["side"]
+        _poc_ok = (spot > _frvp_poc) if _frvp_side == "CE" else (spot < _frvp_poc)
+        _poc_detail = (
+            f"Spot {spot:.0f} {'>' if spot > _frvp_poc else '<'} POC {_frvp_poc:.0f} — "
+            f"{'above POC = bullish ✓' if _poc_ok and _frvp_side == 'CE' else 'below POC = bearish ✓' if _poc_ok else 'wrong side of POC ✗'}"
+        )
+        short_term_trade["conditions"].append(
+            {
+                "label": "Above POC" if _frvp_side == "CE" else "Below POC",
+                "met": _poc_ok,
+                "value": f"{_frvp_poc:.0f}",
+                "detail": _poc_detail,
+            }
+        )
+        short_term_trade["conditions_met"] = sum(
+            1 for c in short_term_trade["conditions"] if c["met"]
+        )
+        short_term_trade["conditions_total"] = len(short_term_trade["conditions"])
+        short_term_trade["setup_gate"] = short_term_trade["conditions_met"] >= 4
+
+    # ── Previous Day Volume Profile signal ────────────────────────────────
+    pdvp_signal = {}
+    _pdvp_ck = f"ds_pdvp:{index}:{_now_ist.date()}"
+    _pdvp_hit = cache.get(_pdvp_ck)
+    if _pdvp_hit is not None:
+        pdvp_signal = _pdvp_hit
+    else:
+        try:
+            from marketdata.pdvp_signal_engine import get_pdvp_signal as _pdvp_sig
+
+            _vix_for_pdvp = vix if vix else 15.0
+            pdvp_signal = (
+                _pdvp_sig(
+                    index=index,
+                    spot=spot,
+                    vix=_vix_for_pdvp,
+                    dte=dte or 5,
+                    atm_ce_ltp=atm_ce_ltp or 0,
+                    atm_pe_ltp=atm_pe_ltp or 0,
+                )
+                or {}
+            )
+            cache.set(_pdvp_ck, pdvp_signal, 300)
+        except Exception:
+            pass
+
+    # ── 1-year Historical Context (EMA/FII/VIX percentile/52W) ──────────────
+    _hist_ctx_view = {}
+    _hctx_ck = f"ds_hctx:{index}:{_now_ist.date()}"
+    _hctx_hit = cache.get(_hctx_ck)
+    if _hctx_hit is not None:
+        _hist_ctx_view = _hctx_hit
+    else:
+        try:
+            from marketdata.historical_context import (
+                get_historical_context as _get_hctx,
+            )
+
+            _hist_ctx_view = _get_hctx(index) or {}
+            cache.set(
+                _hctx_ck, _hist_ctx_view, 1800
+            )  # 30-min — historical data changes daily
+        except Exception:
+            pass
 
     # ── Reversal Guard — intraday trend reversal detection ───────────────────
     reversal_guard = {}
-    try:
-        from marketdata.reversal_guard import get_reversal_context
-        reversal_guard = get_reversal_context(index, spot) or {}
-    except Exception:
-        pass
+    _rg_ck = f"ds_rg:{index}:{round(float(spot or 0) / 50) * 50}"
+    _rg_hit = cache.get(_rg_ck)
+    if _rg_hit is not None:
+        reversal_guard = _rg_hit
+    else:
+        try:
+            from marketdata.reversal_guard import get_reversal_context
 
-    # ── Scalp signal (separate engine, no DB write) ───────────────────────
+            reversal_guard = get_reversal_context(index, spot) or {}
+            cache.set(_rg_ck, reversal_guard, 30)
+        except Exception:
+            pass
+
+    # ── Scalp signal (separate engine, saves to DB with signal_type=SCALP) ─
     scalp_signal = None
-    try:
-        from marketdata.scalp_engine import compute_scalp_signal
-        scalp_signal = compute_scalp_signal(
-            index=index, spot=spot, vix=vix, pcr=pcr or 1.0,
-            live_pct=live_pct, atm_ce_ltp=atm_ce_ltp, atm_pe_ltp=atm_pe_ltp,
-            dte=dte or 5, ist_hour=_now_ist.hour, ist_min=_now_ist.minute,
-            net_flow=net_flow,
-        )
-    except Exception as _se:
-        import logging as _sl
-        _sl.getLogger(__name__).debug("scalp engine error: %s", _se)
+    scalp_status = None
+    # Cache scalp signal for 60s — the DB-write dedup is 30min per direction anyway
+    _scalp_ck = f"ds_scalp:{index}:{_now_ist.hour}:{_now_ist.minute // 5}"
+    scalp_signal = cache.get(_scalp_ck)
+    if scalp_signal is None:
+        try:
+            from marketdata.scalp_engine import compute_scalp_signal
+
+            scalp_signal = compute_scalp_signal(
+                index=index,
+                spot=spot,
+                vix=vix,
+                pcr=pcr or 1.0,
+                live_pct=live_pct,
+                atm_ce_ltp=atm_ce_ltp,
+                atm_pe_ltp=atm_pe_ltp,
+                dte=int(dte) if dte is not None else 5,
+                ist_hour=_now_ist.hour,
+                ist_min=_now_ist.minute,
+                net_flow=net_flow,
+                ce_wall=_oc_ce_wall,
+                pe_wall=_oc_pe_wall,
+                max_pain=max_pain or 0,
+                frvp=frvp or {},
+                atm_delta=greeks.get("delta", 0),
+                atm_gamma=greeks.get("gamma", 0),
+            )
+            cache.set(_scalp_ck, scalp_signal, 60)
+            # Save confirmed scalp signals to DB for tracking (once per 30 min per direction)
+            if (
+                scalp_signal
+                and scalp_signal.get("action") in ("BUY_CE", "BUY_PE")
+                and _market_save_ok
+            ):
+                _st = scalp_signal.get("trade") or {}
+                _sc_side = scalp_signal["side"]
+                _sc_strike = _st.get("strike", atm)
+                _sc_prem = _st.get("prem", 0)
+                if _sc_prem and _sc_strike:
+                    from accounts.models import TradeSignal as _TS_scalp
+                    import datetime as _dt3
+
+                    _sc_cutoff = _now_ist - _dt3.timedelta(minutes=30)
+                    _sc_dup = _TS_scalp.objects.filter(
+                        index=index,
+                        direction=_sc_side,
+                        signal_type="SCALP",
+                        generated_at__gte=_sc_cutoff.astimezone(_pytz.utc),
+                    ).exists()
+                    if not _sc_dup:
+                        _TS_scalp.objects.create(
+                            index=index,
+                            direction=_sc_side,
+                            confidence=(
+                                "HIGH" if scalp_signal["score"] >= 7 else "MEDIUM"
+                            ),
+                            confidence_score=scalp_signal["confidence"],
+                            spot=round(spot, 2),
+                            atm=atm,
+                            strike=_sc_strike,
+                            entry_lo=round(_sc_prem * 0.99, 1),
+                            entry_hi=round(_sc_prem * 1.01, 1),
+                            target1=_st.get("t1", round(_sc_prem * 1.10, 1)),
+                            target2=_st.get("t2", round(_sc_prem * 1.20, 1)),
+                            stop_loss=_st.get("sl", round(_sc_prem * 0.93, 1)),
+                            pcr=pcr or 1.0,
+                            vix=vix,
+                            outcome="PENDING",
+                            signal_type="SCALP",
+                            reason=f"Scalp {scalp_signal['score']}/10 — {scalp_signal.get('window','')}",
+                        )
+        except Exception as _se:
+            import logging as _sl
+
+            _sl.getLogger(__name__).debug("scalp engine error: %s", _se)
+            scalp_status = {
+                "action": "WAIT",
+                "no_trade": "Scalp data unavailable",
+            }
+    if not (scalp_signal and scalp_signal.get("action") in ("BUY_CE", "BUY_PE")):
+        scalp_status = scalp_signal or scalp_status or {
+            "action": "WAIT",
+            "no_trade": "No scalp setup right now",
+        }
+        scalp_signal = None
 
     # ── Candle pattern signals (5m + 15m + daily, visual only) ──────
-    try:
-        from .candle_patterns import get_pattern_signals
-        candle_patterns = get_pattern_signals(index)
-    except Exception:
-        candle_patterns = {"patterns": [], "consensus": "NONE", "total": 0, "fresh": False}
+    _cp_ck = f"ds_candles:{index}"
+    candle_patterns = cache.get(_cp_ck)
+    if candle_patterns is None:
+        try:
+            from .candle_patterns import get_pattern_signals
 
-    return render(request, "marketdata/unified_setup.html", {
-        "active_nav":       "daily",
-        "index":            index,
-        "indices":          ["NIFTY", "SENSEX", "BANKNIFTY"],
-        "spot":             round(spot, 2),
-        "live_pct":         live_pct,
-        "atm":              atm,
-        "atm_ce_ltp":       round(atm_ce_ltp, 2),
-        "atm_pe_ltp":       round(atm_pe_ltp, 2),
-        "straddle":         straddle,
-        "vix":              vix,
-        "vix_change":       vix_change,
-        "vix_trend":        vix_trend,
-        "vix_state":        vix_state,
-        "vix_advice":       vix_advice,
-        "vix_color":        vix_color,
-        "pcr":              pcr,
-        "pcr_signal":       pcr_signal,
-        "pcr_label":        pcr_label,
-        "pcr_desc":         pcr_desc,
-        "pcr_color":        pcr_color,
-        "max_pain":         max_pain,
-        "dte":              dte,
-        "selected_expiry":  selected_expiry,
-        "all_expiries":     all_expiries or [],
-        "iv_rank":          iv_rank,
-        "iv_rank_label":    iv_rank_label,
-        "iv_rank_color":    iv_rank_color,
-        "session_phase":    session_phase,
-        "rbi_event":        rbi_event,
-        "banknifty":        banknifty,
-        "crude_oil":        crude_oil,
-        "global_markets":   global_markets,
-        "gift_nifty_pct":    gift_nifty_pct,
-        "gift_nifty_is_live": gift_nifty_is_live,
-        "gift_nifty_price":  gift_nifty_price,
-        "gift_nifty_source": gift_nifty_source,
-        "fii_net":          net_flow,
-        "dii_net":          dii_net_flow,
-        "decision":         decision,
-        "expert_plan":      expert_plan,
-        "entry_status":     entry_status,
-        "valid_until":      valid_until,
-        "valid_until_seconds": valid_until_seconds,
-        "data_trust":       data_trust,
-        "global_risk":      global_risk,
-        "recent_signals":   recent_signals,
-        "today_signals":    today_signals,
-        "signal_stats":     signal_stats,
-        "signal_learning":  signal_learning,
-        "win_count":        win_count,
-        "wins":             wins,
-        "top_call_oi":      sorted(option_data or [], key=lambda x: x.get("call_oi",0), reverse=True)[:5],
-        "top_put_oi":       sorted(option_data or [], key=lambda x: x.get("put_oi", 0), reverse=True)[:5],
-        "post_market":      post_market,
-        "is_friday":        _is_friday_pm,
-        "upstox_authenticated": _upstox_auth,
-        "data_source_label":    _data_src_label,
-        "is_admin":             _is_admin,
-        "market_regime_data":   market_regime_data,
-        "data_fetched_today":   _data_fetched_today,
-        "data_fetch_time":      _fetch_time,
-        "today_label":          _today_label,
-        "next_trading_day":     _next_td_label,
-        "is_market_closed":     _is_market_closed,
-        "is_weekend_day":       _is_weekend_day,
-        # Trap / SMC / CVD / Signal Cockpit
-        "trap_signals":         trap_signals,
-        "trap_oi_flow":         trap_oi_flow,
-        "trap_big_moves":       trap_big_moves,
-        "trap_sm_levels":       trap_sm_levels,
-        "trap_cvd":             trap_cvd,
-        "trap_blocks":          trap_blocks,
-        "trap_absorb":          trap_absorb,
-        "trap_gex":             trap_gex,
-        "trap_premium":         trap_premium,
-        "trap_signal":          trap_signal,
-        "trap_footprint":       trap_footprint,
-        "trap_intraday":        trap_intraday,
-        "exit_rules": [
-            "Book 50% at T1",
-            "Trail SL to cost after T1",
-            "Exit ALL by 2:30 PM",
-            "Max 20% loss on premium",
-            "Never average losers",
-        ],
-        "pattern_match":    pattern_match,
-        "combined_intel":   combined_intel,
-        "scalp_signal":     scalp_signal,
-        "greeks":           greeks,
-        "iv_crush_alert":   iv_crush_alert,
-        "reversal_alert":   reversal_alert,
-        "frvp":             frvp,
-        "reversal_guard":   reversal_guard,
-        "similar_signals":  similar_signals,
-        "candle_patterns":  candle_patterns,
-    })
+            candle_patterns = get_pattern_signals(index)
+            cache.set(_cp_ck, candle_patterns, 300)
+        except Exception:
+            candle_patterns = {
+                "patterns": [],
+                "consensus": "NONE",
+                "total": 0,
+                "fresh": False,
+            }
+
+    # ── AutoTrade profile status (for manual vs auto banner) ──────────────
+    _at_status = {
+        "enabled": False,
+        "paper_mode": True,
+        "broker": "",
+        "broker_label": "",
+        "broker_connected": False,
+        "lots": 1,
+        "has_profile": False,
+        "mode": "manual",  # manual | paper | live
+    }
+    if request.user.is_authenticated:
+        try:
+            from autotrade.models import AutoTradeProfile
+
+            _atp = AutoTradeProfile.objects.filter(user=request.user).first()
+            if _atp:
+                _broker_connected = bool(
+                    (_atp.broker == "upstox" and _atp.upstox_access_token)
+                    or (_atp.broker == "kite" and _atp.kite_access_token)
+                    or (_atp.broker == "dhan" and _atp.dhan_access_token)
+                )
+                _at_mode = "manual"
+                if _atp.enabled and _broker_connected:
+                    _at_mode = "paper" if _atp.paper_mode else "live"
+                _at_status = {
+                    "enabled": _atp.enabled,
+                    "paper_mode": _atp.paper_mode,
+                    "broker": _atp.broker,
+                    "broker_label": _atp.active_broker_label,
+                    "broker_connected": _broker_connected,
+                    "lots": _atp.lots_per_trade,
+                    "has_profile": True,
+                    "mode": _at_mode,
+                }
+        except Exception:
+            pass
+
+    _tpl = (
+        "marketdata/terminal.html"
+        if (request.resolver_match and request.resolver_match.url_name == "terminal")
+        or request.GET.get("mode") == "terminal"
+        else "marketdata/unified_setup.html"
+    )
+    return render(
+        request,
+        _tpl,
+        {
+            "active_nav": "daily",
+            "index": index,
+            "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
+            "spot": round(spot, 2),
+            "live_pct": live_pct,
+            "atm": atm,
+            "atm_ce_ltp": round(atm_ce_ltp, 2),
+            "atm_pe_ltp": round(atm_pe_ltp, 2),
+            "straddle": straddle,
+            "vix": vix,
+            "vix_change": vix_change,
+            "vix_trend": vix_trend,
+            "vix_state": vix_state,
+            "vix_advice": vix_advice,
+            "vix_color": vix_color,
+            "pcr": pcr,
+            "pcr_signal": pcr_signal,
+            "pcr_label": pcr_label,
+            "pcr_desc": pcr_desc,
+            "pcr_color": pcr_color,
+            "max_pain": max_pain,
+            "dte": dte,
+            "selected_expiry": selected_expiry,
+            "all_expiries": all_expiries or [],
+            "is_expiry_day": is_expiry_day,
+            "next_expiry_str": next_expiry_str,
+            "iv_rank": iv_rank,
+            "iv_rank_label": iv_rank_label,
+            "iv_rank_color": iv_rank_color,
+            "session_phase": session_phase,
+            "rbi_event": rbi_event,
+            "banknifty": banknifty,
+            "crude_oil": crude_oil,
+            "global_markets": global_markets,
+            "gift_nifty_pct": gift_nifty_pct,
+            "gift_nifty_is_live": gift_nifty_is_live,
+            "gift_nifty_price": gift_nifty_price,
+            "gift_nifty_source": gift_nifty_source,
+            "fii_net": net_flow,
+            "dii_net": dii_net_flow,
+            "decision": decision,
+            "pivot": pivot,
+            "range_zones": (v2_signal or {}).get("range_zones"),
+            "expert_plan": expert_plan,
+            "entry_status": entry_status,
+            "valid_until": valid_until,
+            "valid_until_seconds": valid_until_seconds,
+            "data_trust": data_trust,
+            "global_risk": global_risk,
+            "recent_signals": recent_signals,
+            "today_signals": today_signals,
+            "best_signal": best_signal,
+            "market_save_ok": _market_save_ok,
+            "signal_stats": signal_stats,
+            "all_index_stats": all_index_stats,
+            "signal_learning": signal_learning,
+            "win_count": win_count,
+            "wins": wins,
+            "top_call_oi": sorted(
+                option_data or [], key=lambda x: x.get("call_oi", 0), reverse=True
+            )[:5],
+            "top_put_oi": sorted(
+                option_data or [], key=lambda x: x.get("put_oi", 0), reverse=True
+            )[:5],
+            "post_market": post_market,
+            "is_friday": _is_friday_pm,
+            "upstox_authenticated": _upstox_auth,
+            "data_source_label": _data_src_label,
+            "is_admin": _is_admin,
+            "market_regime_data": market_regime_data,
+            "data_fetched_today": _data_fetched_today,
+            "data_fetch_time": _fetch_time,
+            "today_label": _today_label,
+            "next_trading_day": _next_td_label,
+            "is_market_closed": _is_market_closed,
+            "is_weekend_day": _is_weekend_day,
+            # Trap / SMC / CVD / Signal Cockpit
+            "trap_signals": trap_signals,
+            "trap_oi_flow": trap_oi_flow,
+            "trap_big_moves": trap_big_moves,
+            "trap_sm_levels": trap_sm_levels,
+            "trap_cvd": trap_cvd,
+            "trap_blocks": trap_blocks,
+            "trap_absorb": trap_absorb,
+            "trap_gex": trap_gex,
+            "trap_premium": trap_premium,
+            "trap_signal": trap_signal,
+            "trap_footprint": trap_footprint,
+            "trap_intraday": trap_intraday,
+            "exit_rules": [
+                "Book 50% at T1",
+                "Trail SL to cost after T1",
+                "Exit ALL by 2:30 PM",
+                "Max 20% loss on premium",
+                "Never average losers",
+            ],
+            "pattern_match": pattern_match,
+            "combined_intel": combined_intel,
+            "scalp_signal": scalp_signal,
+            "scalp_status": scalp_status,
+            # Smart Money signals fired from master engine — individual vars for clean template access
+            "sm_engine_signals": [
+                s
+                for s in ((locals().get("_ms") or {}).get("signals") or [])
+                if s.get("key") in ("smc", "gex", "trap")
+            ],
+            "sm_smc_signal": next(
+                (
+                    s
+                    for s in ((locals().get("_ms") or {}).get("signals") or [])
+                    if s.get("key") == "smc"
+                ),
+                None,
+            ),
+            "sm_gex_signal": next(
+                (
+                    s
+                    for s in ((locals().get("_ms") or {}).get("signals") or [])
+                    if s.get("key") == "gex"
+                ),
+                None,
+            ),
+            "sm_trap_signal": next(
+                (
+                    s
+                    for s in ((locals().get("_ms") or {}).get("signals") or [])
+                    if s.get("key") == "trap"
+                ),
+                None,
+            ),
+            "greeks": greeks,
+            "iv_crush_alert": iv_crush_alert,
+            "reversal_alert": reversal_alert,
+            "frvp": frvp,
+            "pdvp_signal": pdvp_signal,
+            "reversal_guard": reversal_guard,
+            "similar_signals": similar_signals,
+            "candle_patterns": candle_patterns,
+            "oc_ce_wall": _oc_ce_wall,
+            "oc_pe_wall": _oc_pe_wall,
+            "hist_ctx": _hist_ctx_view,
+            # Signal Guard metadata (FIX 1-10)
+            "guard_status": _sg_guard_status,
+            "guard_reason": v2_signal.get("guard_reason", "") if v2_signal else "",
+            "data_completeness": (
+                v2_signal.get("data_completeness", 100) if v2_signal else 100
+            ),
+            "data_reliability": (
+                v2_signal.get("data_reliability", 100) if v2_signal else 100
+            ),
+            "confidence_tier": (
+                v2_signal.get("confidence_tier", "MODERATE")
+                if v2_signal
+                else "MODERATE"
+            ),
+            "cache_health": _sg_cache_health,
+            "at_status": _at_status,
+        },
+    )
 
 
 # ═══════════════════════════════════════════════════════════════
 # Trade Alert System Views
 # ═══════════════════════════════════════════════════════════════
 
+
 @login_required
 def alerts_dashboard(request):
     """Main alerts page — shows active alerts + history + failure diagnosis."""
     from .models import TradeAlert, TradeResult
+
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
 
-    open_alerts  = TradeAlert.objects.filter(index=index, status__in=("OPEN","TRIGGERED","TARGET1_HIT")).order_by("-created_at")
-    closed_alerts = TradeAlert.objects.filter(index=index).exclude(status__in=("OPEN","TRIGGERED","TARGET1_HIT")).order_by("-created_at")[:50]
+    open_alerts = TradeAlert.objects.filter(
+        index=index, status__in=("OPEN", "TRIGGERED", "TARGET1_HIT")
+    ).order_by("-created_at")
+    closed_alerts = (
+        TradeAlert.objects.filter(index=index)
+        .exclude(status__in=("OPEN", "TRIGGERED", "TARGET1_HIT"))
+        .order_by("-created_at")[:50]
+    )
 
-    wins   = TradeResult.objects.filter(alert__index=index, outcome="WIN").count()
+    wins = TradeResult.objects.filter(alert__index=index, outcome="WIN").count()
     losses = TradeResult.objects.filter(alert__index=index, outcome="LOSS").count()
-    total  = wins + losses
+    total = wins + losses
     win_rate = round(wins / total * 100, 1) if total else 0
 
     # Live spot price for display
     from marketdata.free_live_data import get_index_quote
+
     try:
         q = get_index_quote(index)
         live_price = q.get("price", 0)
@@ -7772,11 +11564,18 @@ def alerts_dashboard(request):
     try:
         from .models import MarketRecord
         from datetime import date as _date
-        rec = MarketRecord.objects.filter(index=index, interval="1d").order_by("-date").first()
+
+        rec = (
+            MarketRecord.objects.filter(index=index, interval="1d")
+            .order_by("-date")
+            .first()
+        )
         live_vix = float(rec.vix) if rec and rec.vix else 15.0
-        expiry_wd = 3 if index == "SENSEX" else 1   # Thu=SENSEX, Tue=NIFTY/BN
+        expiry_wd = 3 if index == "SENSEX" else 1  # Thu=SENSEX, Tue=NIFTY/BN
         live_dte = (expiry_wd - _date.today().weekday()) % 7 or 7
-        preds = _generate_multitf_predictions(index, float(live_price or 0), live_vix, live_dte)
+        preds = _generate_multitf_predictions(
+            index, float(live_price or 0), live_vix, live_dte
+        )
         st = preds.get("short_term")
         if st:
             current_direction = st.get("direction", "WAIT")
@@ -7784,33 +11583,53 @@ def alerts_dashboard(request):
     except Exception:
         pass
 
-    return render(request, "marketdata/alerts.html", {
-        "index": index,
-        "idx_list": ["NIFTY", "BANKNIFTY", "SENSEX"],
-        "open_alerts": open_alerts,
-        "closed_alerts": closed_alerts,
-        "wins": wins, "losses": losses, "total": total, "win_rate": win_rate,
-        "live_price": live_price, "live_change": live_change,
-        "current_direction": current_direction,
-        "current_conf": current_conf,
-        "active_nav": "alerts",
-    })
+    return render(
+        request,
+        "marketdata/alerts.html",
+        {
+            "index": index,
+            "idx_list": ["NIFTY", "BANKNIFTY", "SENSEX"],
+            "open_alerts": open_alerts,
+            "closed_alerts": closed_alerts,
+            "wins": wins,
+            "losses": losses,
+            "total": total,
+            "win_rate": win_rate,
+            "live_price": live_price,
+            "live_change": live_change,
+            "current_direction": current_direction,
+            "current_conf": current_conf,
+            "active_nav": "alerts",
+        },
+    )
 
 
 @require_POST
 def generate_alert_api(request):
     """POST /marketdata/api/generate-alert/ — fire the alert engine."""
     from .alert_engine import generate_alert
+
     index = request.POST.get("index", "NIFTY").upper()
     timeframe = request.POST.get("timeframe", "INTRADAY").upper()
     try:
         alert = generate_alert(index=index, timeframe=timeframe)
         if alert:
-            return JsonResponse({"status": "created", "alert_id": alert.id,
-                                  "direction": alert.direction, "strike": alert.strike,
-                                  "confidence": alert.confidence})
+            return JsonResponse(
+                {
+                    "status": "created",
+                    "alert_id": alert.id,
+                    "direction": alert.direction,
+                    "strike": alert.strike,
+                    "confidence": alert.confidence,
+                }
+            )
         else:
-            return JsonResponse({"status": "skipped", "reason": "Confidence below threshold or WAIT signal"})
+            return JsonResponse(
+                {
+                    "status": "skipped",
+                    "reason": "Confidence below threshold or WAIT signal",
+                }
+            )
     except Exception as e:
         logger.error("generate_alert_api error: %s", e)
         return JsonResponse({"status": "error", "detail": str(e)}, status=500)
@@ -7821,6 +11640,7 @@ def alerts_status_api(request):
     """GET /marketdata/api/alerts/status/?index=NIFTY — live alert status for polling."""
     from .models import TradeAlert
     from marketdata.free_live_data import get_index_quote
+
     index = request.GET.get("index", "NIFTY").upper()
 
     alerts = TradeAlert.objects.filter(index=index).order_by("-created_at")[:20]
@@ -7838,21 +11658,32 @@ def alerts_status_api(request):
         t2 = float(a.target2)
         # Distance from current price to key levels
         dist_entry = round(spot - entry, 1) if spot else None
-        dist_sl    = round(spot - sl, 1) if spot else None
-        dist_t1    = round(t1 - spot, 1) if spot else None
-        data.append({
-            "id": a.id, "direction": a.direction, "strike": a.strike,
-            "entry_lo": float(a.entry_lo), "entry_hi": entry,
-            "target1": t1, "target2": t2, "stop_loss": sl,
-            "status": a.status, "confidence": a.confidence,
-            "vix": float(a.vix_at_signal) if a.vix_at_signal else None,
-            "bias": a.bias, "timeframe": a.timeframe,
-            "signal_date": str(a.signal_date),
-            "rr_ratio": float(a.rr_ratio),
-            "spot": spot,
-            "dist_entry": dist_entry, "dist_sl": dist_sl, "dist_t1": dist_t1,
-            "reason": a.reason,
-        })
+        dist_sl = round(spot - sl, 1) if spot else None
+        dist_t1 = round(t1 - spot, 1) if spot else None
+        data.append(
+            {
+                "id": a.id,
+                "direction": a.direction,
+                "strike": a.strike,
+                "entry_lo": float(a.entry_lo),
+                "entry_hi": entry,
+                "target1": t1,
+                "target2": t2,
+                "stop_loss": sl,
+                "status": a.status,
+                "confidence": a.confidence,
+                "vix": float(a.vix_at_signal) if a.vix_at_signal else None,
+                "bias": a.bias,
+                "timeframe": a.timeframe,
+                "signal_date": str(a.signal_date),
+                "rr_ratio": float(a.rr_ratio),
+                "spot": spot,
+                "dist_entry": dist_entry,
+                "dist_sl": dist_sl,
+                "dist_t1": dist_t1,
+                "reason": a.reason,
+            }
+        )
     return JsonResponse({"index": index, "spot": spot, "alerts": data})
 
 
@@ -7861,6 +11692,7 @@ def close_alert_api(request, alert_id):
     """POST /marketdata/api/alerts/<id>/close/ — manually close an alert."""
     from .models import TradeAlert
     from .alert_engine import _close_alert
+
     try:
         alert = TradeAlert.objects.get(id=alert_id)
         status = request.POST.get("status", "EXPIRED")
@@ -7877,6 +11709,7 @@ def close_alert_api(request, alert_id):
 # Claude AI Market Analysis — Expert F&O Prediction
 # ═══════════════════════════════════════════════════════════════
 
+
 @csrf_exempt
 @require_POST
 def claude_analysis_api(request):
@@ -7889,16 +11722,18 @@ def claude_analysis_api(request):
 
         api_key = os.getenv("ANTHROPIC_API_KEY", "")
         if not api_key:
-            return JsonResponse({"error": "Anthropic API key not configured."}, status=500)
+            return JsonResponse(
+                {"error": "Anthropic API key not configured."}, status=500
+            )
 
         body = json.loads(request.body or "{}")
-        index   = body.get("index", "NIFTY").upper()
-        spot    = body.get("spot", 0)
-        vix     = body.get("vix", 0)
-        pcr     = body.get("pcr", 0)
+        index = body.get("index", "NIFTY").upper()
+        spot = body.get("spot", 0)
+        vix = body.get("vix", 0)
+        pcr = body.get("pcr", 0)
         max_pain = body.get("max_pain", 0)
-        dte     = body.get("dte", 1)
-        atm     = body.get("atm", 0)
+        dte = body.get("dte", 1)
+        atm = body.get("atm", 0)
         ce_wall = body.get("ce_wall", 0)
         pe_wall = body.get("pe_wall", 0)
         fii_net = body.get("fii_net", 0)
@@ -7907,16 +11742,17 @@ def claude_analysis_api(request):
         pivot_p = body.get("pivot", 0)
         atm_ce_ltp = body.get("atm_ce_ltp", 0)
         atm_pe_ltp = body.get("atm_pe_ltp", 0)
-        live_pct    = body.get("live_pct", 0)
+        live_pct = body.get("live_pct", 0)
         expiry_date = body.get("expiry_date", "")
-        oi_source   = body.get("oi_source", "synthetic")
+        oi_source = body.get("oi_source", "synthetic")
 
         import datetime as _dt
+
         now_ist = _dt.datetime.now(_dt.timezone.utc).astimezone(
             _dt.timezone(_dt.timedelta(hours=5, minutes=30))
         )
         time_str = now_ist.strftime("%H:%M IST")
-        day_str  = now_ist.strftime("%A, %d %B %Y")
+        day_str = now_ist.strftime("%A, %d %B %Y")
 
         prompt = f"""You are a 20-year veteran F&O trader and market analyst for Indian equity derivatives (NSE/BSE).
 
@@ -7975,18 +11811,20 @@ Be specific with numbers. Do not give generic advice. Reference the actual data 
         message = client.messages.create(
             model="claude-sonnet-4-6",
             max_tokens=700,
-            messages=[{"role": "user", "content": prompt}]
+            messages=[{"role": "user", "content": prompt}],
         )
 
         analysis_text = message.content[0].text if message.content else ""
 
-        return JsonResponse({
-            "status": "ok",
-            "analysis": analysis_text,
-            "model": message.model,
-            "tokens_used": message.usage.input_tokens + message.usage.output_tokens,
-            "timestamp": time_str,
-        })
+        return JsonResponse(
+            {
+                "status": "ok",
+                "analysis": analysis_text,
+                "model": message.model,
+                "tokens_used": message.usage.input_tokens + message.usage.output_tokens,
+                "timestamp": time_str,
+            }
+        )
 
     except Exception as e:
         logger.error("Claude analysis failed: %s", e)
@@ -7995,9 +11833,11 @@ Be specific with numbers. Do not give generic advice. Reference the actual data 
 
 # ── Night Holding Plan ───────────────────────────────────────────────────────
 
+
 def _estimate_option_premium(spot, strike, side, dte, vix=15.0):
     """Estimate option premium using Black-Scholes (no scipy dependency)."""
     import math
+
     if dte <= 0 or spot <= 0 or strike <= 0:
         if side == "CE":
             return max(spot - strike, 0)
@@ -8005,11 +11845,13 @@ def _estimate_option_premium(spot, strike, side, dte, vix=15.0):
     T = dte / 365.0
     sigma = vix / 100.0
     try:
-        d1 = (math.log(spot / strike) + (sigma ** 2 / 2) * T) / (sigma * math.sqrt(T))
+        d1 = (math.log(spot / strike) + (sigma**2 / 2) * T) / (sigma * math.sqrt(T))
         d2 = d1 - sigma * math.sqrt(T)
+
         # standard normal CDF via erf
         def _n(x):
             return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
         if side == "CE":
             price = spot * _n(d1) - strike * _n(d2)
         else:
@@ -8028,13 +11870,14 @@ def _resolve_night_plan_outcomes():
     from marketdata.models import NightPlanLog
     import datetime, yfinance as yf
     from marketdata.models_indicators import VIXIndicator
+
     _YF = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
     today = datetime.date.today()
     pending = NightPlanLog.objects.filter(outcome="PENDING", date__lt=today)
 
     # Clean up stale weekend-date entries created before the fix
     for row in pending:
-        if row.date.weekday() >= 5:   # Saturday=5, Sunday=6
+        if row.date.weekday() >= 5:  # Saturday=5, Sunday=6
             row.outcome = "WAIT"
             row.notes = "Weekend date — no market (cleaned up)"
             row.save(update_fields=["outcome", "notes"])
@@ -8050,9 +11893,15 @@ def _resolve_night_plan_outcomes():
             # row.date is the TARGET trading day (when the trade opens).
             # Fetch a window that includes both the prior session and the target day.
             start = row.date - datetime.timedelta(days=5)
-            end   = row.date + datetime.timedelta(days=7)
-            df = yf.download(sym, start=start.isoformat(), end=end.isoformat(),
-                             interval="1d", progress=False, auto_adjust=True)
+            end = row.date + datetime.timedelta(days=7)
+            df = yf.download(
+                sym,
+                start=start.isoformat(),
+                end=end.isoformat(),
+                interval="1d",
+                progress=False,
+                auto_adjust=True,
+            )
             if df is None or df.empty:
                 continue
             df = df.reset_index()
@@ -8064,8 +11913,18 @@ def _resolve_night_plan_outcomes():
             # skips weekends and bank holidays.
             # "prev_close" = closing spot on row.date (the plan generation close).
             plan_rows = df[df["_date"] == row.date]
-            prev_close_raw = plan_rows.iloc[-1]["Close"] if not plan_rows.empty else None
-            prev_close = float(prev_close_raw.iloc[0] if hasattr(prev_close_raw, 'iloc') else prev_close_raw) if prev_close_raw is not None else (row.spot or 0)
+            prev_close_raw = (
+                plan_rows.iloc[-1]["Close"] if not plan_rows.empty else None
+            )
+            prev_close = (
+                float(
+                    prev_close_raw.iloc[0]
+                    if hasattr(prev_close_raw, "iloc")
+                    else prev_close_raw
+                )
+                if prev_close_raw is not None
+                else (row.spot or 0)
+            )
 
             # OHLC for the NEXT trading day (where the overnight position unwinds)
             trade_rows = df[df["_date"] > row.date]
@@ -8073,18 +11932,24 @@ def _resolve_night_plan_outcomes():
                 # Next trading day not yet available in yfinance — stay PENDING
                 continue
             tr = trade_rows.iloc[0]
+
             def _fv(v):
-                return float(v.iloc[0] if hasattr(v, 'iloc') else v)
-            open_p  = _fv(tr["Open"])
-            high_p  = _fv(tr["High"])
-            low_p   = _fv(tr["Low"])
+                return float(v.iloc[0] if hasattr(v, "iloc") else v)
+
+            open_p = _fv(tr["Open"])
+            high_p = _fv(tr["High"])
+            low_p = _fv(tr["Low"])
             close_p = _fv(tr["Close"])
 
             entry_prem = row.entry_lo or 0
             if entry_prem <= 0:
                 continue
 
-            vix_row = VIXIndicator.objects.filter(date__lte=row.date).order_by("-date").first()
+            vix_row = (
+                VIXIndicator.objects.filter(date__lte=row.date)
+                .order_by("-date")
+                .first()
+            )
             vix = float(vix_row.vix_value) if vix_row else 15.0
             dte_at_trade = 2
             strike = row.strike or 0
@@ -8093,13 +11958,15 @@ def _resolve_night_plan_outcomes():
             t1 = row.target1 or 0
 
             # ── Gap detection ─────────────────────────────────────────────────
-            gap_pct = round((open_p - prev_close) / prev_close * 100, 2) if prev_close else 0
+            gap_pct = (
+                round((open_p - prev_close) / prev_close * 100, 2) if prev_close else 0
+            )
             row.open_spot = round(open_p, 2)
-            row.gap_pct   = gap_pct
+            row.gap_pct = gap_pct
             row.outcome_spot = round(close_p, 2)
 
             failure_reason = ""
-            failure_note   = ""
+            failure_note = ""
 
             # Gap invalidation: opposing gap > 0.5%
             if side == "CE" and gap_pct < -0.5:
@@ -8120,14 +11987,20 @@ def _resolve_night_plan_outcomes():
                 )
 
             # Estimate premium at next-day close
-            est_close_prem = _estimate_option_premium(close_p, strike, side, max(dte_at_trade - 1, 0), vix)
+            est_close_prem = _estimate_option_premium(
+                close_p, strike, side, max(dte_at_trade - 1, 0), vix
+            )
             row.exit_premium = est_close_prem
 
             # Estimate premium at intraday extremes for stop-hunt detection
-            est_low_prem  = _estimate_option_premium(low_p,  strike, side, max(dte_at_trade - 1, 0), vix)
-            est_high_prem = _estimate_option_premium(high_p, strike, side, max(dte_at_trade - 1, 0), vix)
+            est_low_prem = _estimate_option_premium(
+                low_p, strike, side, max(dte_at_trade - 1, 0), vix
+            )
+            est_high_prem = _estimate_option_premium(
+                high_p, strike, side, max(dte_at_trade - 1, 0), vix
+            )
             favourable_prem = est_high_prem if side == "CE" else est_low_prem
-            adverse_prem    = est_low_prem  if side == "CE" else est_high_prem
+            adverse_prem = est_low_prem if side == "CE" else est_high_prem
 
             if gap_pct < -0.5 and side == "CE":
                 # Gap invalidated
@@ -8158,20 +12031,30 @@ def _resolve_night_plan_outcomes():
                 row.outcome = "EXPIRED"
 
             row.failure_reason = failure_reason
-            row.failure_note   = failure_note
-            row.save(update_fields=[
-                "outcome", "outcome_spot", "open_spot", "gap_pct",
-                "exit_premium", "failure_reason", "failure_note",
-            ])
+            row.failure_note = failure_note
+            row.save(
+                update_fields=[
+                    "outcome",
+                    "outcome_spot",
+                    "open_spot",
+                    "gap_pct",
+                    "exit_premium",
+                    "failure_reason",
+                    "failure_note",
+                ]
+            )
         except Exception as exc:
-            logger.warning("NightPlanLog outcome resolution failed for %s: %s", row, exc)
+            logger.warning(
+                "NightPlanLog outcome resolution failed for %s: %s", row, exc
+            )
 
 
 def _next_nse_trading_day(from_date):
     """Return the next NSE trading day after from_date (skip Sat/Sun)."""
     import datetime
+
     d = from_date + datetime.timedelta(days=1)
-    while d.weekday() >= 5:   # 5=Sat, 6=Sun
+    while d.weekday() >= 5:  # 5=Sat, 6=Sun
         d += datetime.timedelta(days=1)
     return d
 
@@ -8185,38 +12068,42 @@ def _save_night_plan_log(plan, index):
     """
     from marketdata.models import NightPlanLog
     import datetime
+
     today = datetime.date.today()
 
     # Skip weekends — no separate log entry needed
-    if today.weekday() >= 5:   # 5=Sat, 6=Sun
+    if today.weekday() >= 5:  # 5=Sat, 6=Sun
         return
 
     trade = plan.get("trade") or {}
     try:
         NightPlanLog.objects.update_or_create(
-            date=today, index=index,
+            date=today,
+            index=index,
             defaults={
-                "bias":       plan.get("direction_bias", ""),
+                "bias": plan.get("direction_bias", ""),
                 "permission": plan.get("trade_permission", ""),
                 "confidence": int(plan.get("confidence", 0)),
-                "strike":     trade.get("strike"),
-                "side":       trade.get("side"),
-                "entry_lo":   trade.get("entry_lo"),
-                "entry_hi":   trade.get("entry_hi"),
-                "stop_loss":  trade.get("sl"),
-                "target1":    trade.get("t1"),
-                "spot":       plan.get("spot"),
-            }
+                "strike": trade.get("strike"),
+                "side": trade.get("side"),
+                "entry_lo": trade.get("entry_lo"),
+                "entry_hi": trade.get("entry_hi"),
+                "stop_loss": trade.get("sl"),
+                "target1": trade.get("t1"),
+                "spot": plan.get("spot"),
+            },
         )
     except Exception as exc:
         logger.warning("Failed to save NightPlanLog: %s", exc)
 
 
+@preview_for_non_pro
 def night_plan_view(request):
     """
     /marketdata/night-plan/ — Overnight option-buying prediction page.
     """
     import json as _json
+
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
@@ -8232,12 +12119,26 @@ def night_plan_view(request):
             except Exception:
                 plan = None
 
+    # GIFT NIFTY — fetch first so we can wire it into compute_night_plan
+    gift_nifty_price = None
+    gift_nifty_pct = None
+    gift_nifty_source = ""
+    try:
+        _gn = _fetch_gift_nifty_live()
+        if _gn:
+            gift_nifty_price = _gn.get("price")
+            gift_nifty_pct = _gn.get("pct")
+            gift_nifty_source = _gn.get("source", "Est.")
+    except Exception:
+        pass
+
     if plan is None:
         try:
             from marketdata.night_engine import compute_night_plan
-            plan = compute_night_plan(index)
+
+            plan = compute_night_plan(index, gift_nifty_pct=gift_nifty_pct)
             if not plan.get("error"):
-                cache.set(_np_cache_key, plan, 900)   # 15-min TTL
+                cache.set(_np_cache_key, plan, 900)  # 15-min TTL
         except Exception as e:
             logger.error("night_plan_view error: %s", e)
             plan = {"error": str(e), "index": index}
@@ -8253,31 +12154,35 @@ def night_plan_view(request):
 
     # Load history (last 14 entries for this index)
     from marketdata.models import NightPlanLog
+
     history = list(NightPlanLog.objects.filter(index=index).order_by("-date")[:14])
 
-    # GIFT NIFTY for pre-market context
-    gift_nifty_price = None
-    gift_nifty_pct   = None
-    gift_nifty_source = ""
-    try:
-        _gn = _fetch_gift_nifty_live()
-        if _gn:
-            gift_nifty_price  = _gn.get("price")
-            gift_nifty_pct    = _gn.get("pct")
-            gift_nifty_source = _gn.get("source", "Est.")
-    except Exception:
-        pass
+    # Top stock picks for overnight holding (Pro+ feature, cached)
+    stock_night_picks = []
+    _snp_key = "night_plan:stock_picks"
+    _snp_cached = cache.get(_snp_key)
+    if _snp_cached:
+        stock_night_picks = _snp_cached
+    else:
+        try:
+            from marketdata.stock_signal_engine import top_stock_night_picks
+
+            stock_night_picks = top_stock_night_picks(n=5)
+            cache.set(_snp_key, stock_night_picks, 3600)
+        except Exception as _snp_e:
+            logger.warning("stock night picks error: %s", _snp_e)
 
     ctx = {
-        "plan":              plan,
-        "index":             index,
-        "indices":           ["NIFTY", "BANKNIFTY", "SENSEX"],
-        "page_title":        f"{index} Night Holding Plan",
-        "active_nav":        "night_plan",
-        "history":           history,
-        "gift_nifty_price":  gift_nifty_price,
-        "gift_nifty_pct":    gift_nifty_pct,
+        "plan": plan,
+        "index": index,
+        "indices": ["NIFTY", "BANKNIFTY", "SENSEX"],
+        "page_title": f"{index} Night Holding Plan",
+        "active_nav": "night_plan",
+        "history": history,
+        "gift_nifty_price": gift_nifty_price,
+        "gift_nifty_pct": gift_nifty_pct,
         "gift_nifty_source": gift_nifty_source,
+        "stock_night_picks": stock_night_picks,
     }
     return render(request, "marketdata/night_plan.html", ctx)
 
@@ -8290,6 +12195,7 @@ def night_plan_api(request):
     Includes last_prediction (yesterday's NightPlanLog outcome) for admin tracking.
     """
     import datetime
+
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
@@ -8301,34 +12207,40 @@ def night_plan_api(request):
             pass
 
         from marketdata.night_engine import compute_night_plan
+
         plan = compute_night_plan(index)
 
         # Attach last two resolved predictions for the tracking panel
         from marketdata.models import NightPlanLog
+
         today = datetime.date.today()
         last_logs = NightPlanLog.objects.filter(index=index).order_by("-date")[:5]
         last_predictions = []
         for log in last_logs:
-            last_predictions.append({
-                "date":           log.date.strftime("%d %b %Y"),
-                "side":           log.side or "",
-                "strike":         log.strike,
-                "bias":           log.bias,
-                "confidence":     log.confidence,
-                "outcome":        log.outcome,
-                "gap_pct":        log.gap_pct,
-                "open_spot":      log.open_spot,
-                "outcome_spot":   log.outcome_spot,
-                "exit_premium":   log.exit_premium,
-                "failure_reason": log.failure_reason,
-                "failure_note":   log.failure_note,
-                "entry_lo":       log.entry_lo,
-                "stop_loss":      log.stop_loss,
-                "target1":        log.target1,
-                "is_today":       log.date == today,
-            })
+            last_predictions.append(
+                {
+                    "date": log.date.strftime("%d %b %Y"),
+                    "side": log.side or "",
+                    "strike": log.strike,
+                    "bias": log.bias,
+                    "confidence": log.confidence,
+                    "outcome": log.outcome,
+                    "gap_pct": log.gap_pct,
+                    "open_spot": log.open_spot,
+                    "outcome_spot": log.outcome_spot,
+                    "exit_premium": log.exit_premium,
+                    "failure_reason": log.failure_reason,
+                    "failure_note": log.failure_note,
+                    "entry_lo": log.entry_lo,
+                    "stop_loss": log.stop_loss,
+                    "target1": log.target1,
+                    "is_today": log.date == today,
+                }
+            )
 
-        return JsonResponse({"status": "ok", "plan": plan, "last_predictions": last_predictions})
+        return JsonResponse(
+            {"status": "ok", "plan": plan, "last_predictions": last_predictions}
+        )
     except Exception as e:
         logger.error("night_plan_api error: %s", e)
         return JsonResponse({"status": "error", "error": str(e)}, status=500)
@@ -8337,12 +12249,19 @@ def night_plan_api(request):
 # ── Chart data API (Lightweight Charts, Yahoo Finance) ──────────────────────
 _YF_SYMBOL = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
 _YF_INTERVAL = {"1": "1m", "5": "5m", "15": "15m", "60": "60m", "D": "1d"}
-_YF_PERIOD   = {"1": "1d", "5": "2d", "15": "5d", "60": "30d", "D": "1y"}
+# yfinance valid periods: "1d","5d","1mo","3mo","6mo","1y","2y","5y","10y","ytd","max"
+# 5m/15m max lookback = 60 days; 60m = 730 days; 1m = 7 days
+_YF_PERIOD = {"1": "5d", "5": "1mo", "15": "1mo", "60": "2y", "D": "max"}
 # TTL per interval: daily cached 30min, intraday 5min
-_YF_CACHE_TTL = {"1": 300, "5": 300, "15": 300, "60": 300, "D": 1800}
+_YF_CACHE_TTL = {"1": 60, "5": 300, "15": 300, "60": 600, "D": 1800}
 
 # Upstox intraday interval mapping (only 1minute and 30minute supported)
-_UPSTOX_INTRADAY_IV = {"1": "1minute", "5": "1minute", "15": "1minute", "60": "30minute"}
+_UPSTOX_INTRADAY_IV = {
+    "1": "1minute",
+    "5": "1minute",
+    "15": "1minute",
+    "60": "30minute",
+}
 
 
 def _fetch_upstox_intraday_candles(index: str, interval: str) -> list:
@@ -8358,6 +12277,7 @@ def _fetch_upstox_intraday_candles(index: str, interval: str) -> list:
 
     try:
         from optionchain.upstox import get_access_token, BASE_URL, INDEX_KEY
+
         token = get_access_token()
         if not token:
             return []
@@ -8367,7 +12287,9 @@ def _fetch_upstox_intraday_candles(index: str, interval: str) -> list:
             return []
 
         upstox_iv = _UPSTOX_INTRADAY_IV.get(interval, "1minute")
-        url = f"{BASE_URL}/historical-candle/intraday/{_quote(ikey, safe='')}/{upstox_iv}"
+        url = (
+            f"{BASE_URL}/historical-candle/intraday/{_quote(ikey, safe='')}/{upstox_iv}"
+        )
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
         resp = requests.get(url, headers=headers, timeout=8)
@@ -8392,20 +12314,35 @@ def _fetch_upstox_intraday_candles(index: str, interval: str) -> list:
                 dt_obj = _dt.datetime.fromisoformat(ts_str)
                 # Snap to bar boundary
                 total_min = dt_obj.hour * 60 + dt_obj.minute
-                bar_min   = (total_min // minutes_per_bar) * minutes_per_bar
-                bar_h     = bar_min // 60
-                bar_m     = bar_min % 60
-                bar_dt    = dt_obj.replace(hour=bar_h, minute=bar_m, second=0, microsecond=0)
-                bar_ts    = int(bar_dt.timestamp())
+                bar_min = (total_min // minutes_per_bar) * minutes_per_bar
+                bar_h = bar_min // 60
+                bar_m = bar_min % 60
+                bar_dt = dt_obj.replace(
+                    hour=bar_h, minute=bar_m, second=0, microsecond=0
+                )
+                bar_ts = int(bar_dt.timestamp())
 
-                o, h, l, c, v = float(row[1]), float(row[2]), float(row[3]), float(row[4]), int(row[5] or 0)
+                o, h, l, c, v = (
+                    float(row[1]),
+                    float(row[2]),
+                    float(row[3]),
+                    float(row[4]),
+                    int(row[5] or 0),
+                )
                 if bar_ts not in bucket:
-                    bucket[bar_ts] = {"time": bar_ts, "open": o, "high": h, "low": l, "close": c, "volume": v}
+                    bucket[bar_ts] = {
+                        "time": bar_ts,
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": c,
+                        "volume": v,
+                    }
                 else:
                     b = bucket[bar_ts]
-                    b["high"]   = max(b["high"], h)
-                    b["low"]    = min(b["low"],  l)
-                    b["close"]  = c
+                    b["high"] = max(b["high"], h)
+                    b["low"] = min(b["low"], l)
+                    b["close"] = c
                     b["volume"] += v
             except Exception:
                 continue
@@ -8413,9 +12350,9 @@ def _fetch_upstox_intraday_candles(index: str, interval: str) -> list:
         candles = sorted(bucket.values(), key=lambda x: x["time"])
         # Round OHLC to 2dp
         for c in candles:
-            c["open"]  = round(c["open"],  2)
-            c["high"]  = round(c["high"],  2)
-            c["low"]   = round(c["low"],   2)
+            c["open"] = round(c["open"], 2)
+            c["high"] = round(c["high"], 2)
+            c["low"] = round(c["low"], 2)
             c["close"] = round(c["close"], 2)
 
         return candles
@@ -8427,6 +12364,7 @@ def _fetch_upstox_intraday_candles(index: str, interval: str) -> list:
 def _fetch_chart_candles(symbol: str, yf_iv: str, period: str) -> list:
     """Fetch OHLCV from yfinance in an isolated subprocess to avoid session conflicts."""
     import subprocess, sys, json as _json
+
     script = f"""
 import warnings, json, sys
 warnings.filterwarnings('ignore')
@@ -8449,8 +12387,7 @@ except Exception as e:
 """
     try:
         result = subprocess.run(
-            [sys.executable, "-c", script],
-            capture_output=True, text=True, timeout=25
+            [sys.executable, "-c", script], capture_output=True, text=True, timeout=45
         )
         return json.loads(result.stdout.strip()) if result.stdout.strip() else []
     except Exception:
@@ -8460,7 +12397,8 @@ except Exception as e:
 def chart_data_api(request):
     """Return OHLCV candles for Lightweight Charts (terminal page)."""
     import redis as _redis_mod
-    index    = request.GET.get("index", "NIFTY").upper()
+
+    index = request.GET.get("index", "NIFTY").upper()
     interval = request.GET.get("interval", "5")
 
     if index not in _YF_SYMBOL:
@@ -8468,18 +12406,25 @@ def chart_data_api(request):
     if interval not in _YF_INTERVAL:
         interval = "5"
 
-    symbol  = _YF_SYMBOL[index]
-    yf_iv   = _YF_INTERVAL[interval]
-    period  = _YF_PERIOD[interval]
-    ttl     = _YF_CACHE_TTL.get(interval, 300)
+    symbol = _YF_SYMBOL[index]
+    yf_iv = _YF_INTERVAL[interval]
+    period = _YF_PERIOD[interval]
+    ttl = _YF_CACHE_TTL.get(interval, 300)
     cache_key = f"chart:{index}:{interval}"
 
     # Try Redis cache first
     try:
-        _r = _redis_mod.Redis(host='localhost', port=6379, db=2, decode_responses=True)
+        _r = _redis_mod.Redis(host="localhost", port=6379, db=2, decode_responses=True)
         cached = _r.get(cache_key)
         if cached:
-            return JsonResponse({"data": json.loads(cached), "symbol": symbol, "index": index, "cached": True})
+            return JsonResponse(
+                {
+                    "data": json.loads(cached),
+                    "symbol": symbol,
+                    "index": index,
+                    "cached": True,
+                }
+            )
     except Exception:
         _r = None
 
@@ -8497,11 +12442,16 @@ def chart_data_api(request):
                 except Exception:
                     continue
                 if row["Open"] > 0 and row["High"] > 0:
-                    candles.append({
-                        "time": t, "open": round(float(row["Open"]), 2),
-                        "high": round(float(row["High"]), 2), "low": round(float(row["Low"]), 2),
-                        "close": round(float(row["Close"]), 2), "volume": int(row.get("Volume", 0) or 0),
-                    })
+                    candles.append(
+                        {
+                            "time": t,
+                            "open": round(float(row["Open"]), 2),
+                            "high": round(float(row["High"]), 2),
+                            "low": round(float(row["Low"]), 2),
+                            "close": round(float(row["Close"]), 2),
+                            "volume": int(row.get("Volume", 0) or 0),
+                        }
+                    )
         except Exception as e:
             logger.error("chart_data_api fallback error: %s", e)
 
@@ -8518,6 +12468,7 @@ def chart_data_api(request):
 # SIGNAL CHART — Candlestick chart with CE/PE signal arrows
 # ══════════════════════════════════════════════════════════════════════════════
 
+
 @login_required
 def signal_chart_view(request):
     index = request.GET.get("index", "NIFTY").upper()
@@ -8528,12 +12479,16 @@ def signal_chart_view(request):
         is_pro = request.user.profile.subscription.is_pro
     except Exception:
         pass
-    return render(request, "marketdata/signal_chart.html", {
-        "active_nav": "signal_chart",
-        "index":      index,
-        "indices":    ["NIFTY", "SENSEX", "BANKNIFTY"],
-        "is_pro":     is_pro,
-    })
+    return render(
+        request,
+        "marketdata/signal_chart.html",
+        {
+            "active_nav": "signal_chart",
+            "index": index,
+            "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
+            "is_pro": is_pro,
+        },
+    )
 
 
 @login_required
@@ -8542,7 +12497,7 @@ def signal_chart_api(request):
     import redis as _redis_mod
     from accounts.models import TradeSignal
 
-    index    = request.GET.get("index", "NIFTY").upper()
+    index = request.GET.get("index", "NIFTY").upper()
     interval = request.GET.get("interval", "5")
 
     if index not in _YF_SYMBOL:
@@ -8556,20 +12511,20 @@ def signal_chart_api(request):
     #   (previous days) with today's live Upstox candles — gives full context
     #   AND real-time data as soon as market opens at 9:15 AM.
     #   For daily: use yfinance only (sufficient, no same-day need).
-    symbol    = _YF_SYMBOL[index]
-    yf_iv     = _YF_INTERVAL[interval]
-    period    = _YF_PERIOD[interval]
-    ttl       = _YF_CACHE_TTL.get(interval, 300)
+    symbol = _YF_SYMBOL[index]
+    yf_iv = _YF_INTERVAL[interval]
+    period = _YF_PERIOD[interval]
+    ttl = _YF_CACHE_TTL.get(interval, 300)
 
     import pytz as _pytz, datetime as _dt
+
     _ist = _pytz.timezone("Asia/Kolkata")
     _now_ist = _dt.datetime.now(_ist)
     _is_intraday = interval in ("1", "5", "15", "60")
-    _market_open = (
-        _now_ist.weekday() < 5 and
-        ((_now_ist.hour == 9 and _now_ist.minute >= 15) or
-         (10 <= _now_ist.hour <= 14) or
-         (_now_ist.hour == 15 and _now_ist.minute <= 30))
+    _market_open = _now_ist.weekday() < 5 and (
+        (_now_ist.hour == 9 and _now_ist.minute >= 15)
+        or (10 <= _now_ist.hour <= 14)
+        or (_now_ist.hour == 15 and _now_ist.minute <= 30)
     )
 
     candles = []
@@ -8578,7 +12533,7 @@ def signal_chart_api(request):
     # --- Historical candles from Redis cache or yfinance ---
     hist_cache_key = f"chart:{index}:{interval}:hist"
     try:
-        _r = _redis_mod.Redis(host='localhost', port=6379, db=2, decode_responses=True)
+        _r = _redis_mod.Redis(host="localhost", port=6379, db=2, decode_responses=True)
         cached = _r.get(hist_cache_key)
         if cached:
             candles = json.loads(cached)
@@ -8620,9 +12575,9 @@ def signal_chart_api(request):
             # Upstox wins on same timestamp (more accurate real-time data).
             # Upstox also adds the current forming candle that yfinance lags on.
             merged = {}
-            for c in candles:        # yfinance base (historical + partial today)
+            for c in candles:  # yfinance base (historical + partial today)
                 merged[c["time"]] = c
-            for c in live_candles:   # Upstox live overwrites same bar if present
+            for c in live_candles:  # Upstox live overwrites same bar if present
                 merged[c["time"]] = c
             candles = sorted(merged.values(), key=lambda x: x["time"])
 
@@ -8635,98 +12590,135 @@ def signal_chart_api(request):
 
     days_back = 30 if is_pro else 3
     from django.utils.timezone import now as _dj_now
-    cutoff    = _dj_now() - timedelta(days=days_back)
+
+    cutoff = _dj_now() - timedelta(days=days_back)
 
     # Seconds per bar for timestamp snapping
     _snap = {"5": 300, "15": 900, "60": 3600, "D": 86400}.get(interval, 300)
 
-    sigs = list(TradeSignal.objects.filter(
-        index=index,
-        direction__in=("CE", "PE"),
-        generated_at__gte=cutoff,
-    ).order_by("generated_at").values(
-        "direction", "spot", "atm", "strike",
-        "entry_lo", "entry_hi", "stop_loss", "target1", "target2",
-        "generated_at", "confidence_score", "outcome", "pnl_pct",
-        "vix", "pcr",
-    ))
+    sigs = list(
+        TradeSignal.objects.filter(
+            index=index,
+            direction__in=("CE", "PE"),
+            generated_at__gte=cutoff,
+        )
+        .order_by("generated_at")
+        .values(
+            "direction",
+            "spot",
+            "atm",
+            "strike",
+            "entry_lo",
+            "entry_hi",
+            "stop_loss",
+            "target1",
+            "target2",
+            "generated_at",
+            "confidence_score",
+            "outcome",
+            "pnl_pct",
+            "vix",
+            "pcr",
+        )
+    )
 
     # LOSS/EXPIRED are always high-contrast regardless of direction so failures
     # are instantly visible on the chart (bright red circle = money lost).
     # Direction color only applies to active/win arrows.
-    _ce_colors = {"WIN_T2": "#16A34A", "WIN_T1": "#22C55E", "PENDING": "#22C55E",
-                  "LOSS": "#EF4444",   "EXPIRED": "#6B7280"}   # LOSS = bright red
-    _pe_colors = {"WIN_T2": "#B91C1C", "WIN_T1": "#EF4444", "PENDING": "#EF4444",
-                  "LOSS": "#EF4444",   "EXPIRED": "#6B7280"}   # LOSS = bright red
+    _ce_colors = {
+        "WIN_T2": "#16A34A",
+        "WIN_T1": "#22C55E",
+        "PENDING": "#22C55E",
+        "LOSS": "#EF4444",
+        "EXPIRED": "#6B7280",
+    }  # LOSS = bright red
+    _pe_colors = {
+        "WIN_T2": "#B91C1C",
+        "WIN_T1": "#EF4444",
+        "PENDING": "#EF4444",
+        "LOSS": "#EF4444",
+        "EXPIRED": "#6B7280",
+    }  # LOSS = bright red
     _outcome_text = {
-        "WIN_T2": "T2", "WIN_T1": "T1", "LOSS": "", "EXPIRED": "", "PENDING": "",
+        "WIN_T2": "T2",
+        "WIN_T1": "T1",
+        "LOSS": "",
+        "EXPIRED": "",
+        "PENDING": "",
     }
 
     markers = []
     signal_details = []
 
     for s in sigs:
-        ts     = int(s["generated_at"].timestamp())
+        ts = int(s["generated_at"].timestamp())
         bar_ts = (ts // _snap) * _snap
-        is_ce  = s["direction"] == "CE"
-        out    = s["outcome"] or "PENDING"
+        is_ce = s["direction"] == "CE"
+        out = s["outcome"] or "PENDING"
 
         color_map = _ce_colors if is_ce else _pe_colors
-        color     = color_map.get(out, color_map["PENDING"])
+        color = color_map.get(out, color_map["PENDING"])
 
         dir_txt = "CE" if is_ce else "PE"
         out_txt = _outcome_text.get(out, "")
-        label   = (dir_txt + " " + out_txt).strip() if out_txt else dir_txt
+        label = (dir_txt + " " + out_txt).strip() if out_txt else dir_txt
 
         # Shape: arrows for active entry/win (draws attention), circles for resolved loss/expired
         shape = "arrowUp" if is_ce else "arrowDown"
         if out in ("LOSS", "EXPIRED"):
             shape = "circle"
 
-        markers.append({
-            "time":     bar_ts,
-            "position": "belowBar" if is_ce else "aboveBar",
-            "color":    color,
-            "shape":    shape,
-            "text":     label,
-            "size":     1 if out in ("LOSS", "EXPIRED") else 2,
-        })
+        markers.append(
+            {
+                "time": bar_ts,
+                "position": "belowBar" if is_ce else "aboveBar",
+                "color": color,
+                "shape": shape,
+                "text": label,
+                "size": 1 if out in ("LOSS", "EXPIRED") else 2,
+            }
+        )
 
-        signal_details.append({
-            "time":      bar_ts,
-            "direction": s["direction"],
-            "strike":    s["strike"],
-            "spot":      round(s["spot"], 2),
-            "entry_lo":  round(s["entry_lo"], 2),
-            "entry_hi":  round(s["entry_hi"], 2),
-            "stop_loss": round(s["stop_loss"], 2),
-            "target1":   round(s["target1"], 2),
-            "target2":   round(s["target2"], 2),
-            "conf":      s["confidence_score"],
-            "outcome":   out,
-            "pnl":       round(s["pnl_pct"] or 0, 1),
-            "vix":       round(float(s["vix"] or 0), 1),
-            "pcr":       round(float(s["pcr"] or 0), 2),
-        })
+        signal_details.append(
+            {
+                "time": bar_ts,
+                "direction": s["direction"],
+                "strike": s["strike"],
+                "spot": round(s["spot"], 2),
+                "entry_lo": round(s["entry_lo"], 2),
+                "entry_hi": round(s["entry_hi"], 2),
+                "stop_loss": round(s["stop_loss"], 2),
+                "target1": round(s["target1"], 2),
+                "target2": round(s["target2"], 2),
+                "conf": s["confidence_score"],
+                "outcome": out,
+                "pnl": round(s["pnl_pct"] or 0, 1),
+                "vix": round(float(s["vix"] or 0), 1),
+                "pcr": round(float(s["pcr"] or 0), 2),
+            }
+        )
 
     # Most recent signal — draw price level lines on chart
     active = signal_details[-1] if signal_details else None
 
-    return JsonResponse({
-        "candles":       candles,
-        "markers":       markers,
-        "signals":       signal_details,
-        "active":        active,
-        "is_pro":        is_pro,
-        "total_signals": len(markers),
-    })
+    return JsonResponse(
+        {
+            "candles": candles,
+            "markers": markers,
+            "signals": signal_details,
+            "active": active,
+            "is_pro": is_pro,
+            "total_signals": len(markers),
+        }
+    )
 
 
 # ══════════════════════════════════════════════════════════════════════════════
 # BACKTEST VIEWS
 # ══════════════════════════════════════════════════════════════════════════════
 
-@login_required
+
+@preview_for_non_pro
 def backtest_view(request):
     """Backtest dashboard — shows latest run results per index."""
     from .models import BacktestRun, BacktestTrade
@@ -8737,16 +12729,34 @@ def backtest_view(request):
         index = "NIFTY"
 
     # Latest run for this index
-    latest_run = BacktestRun.objects.filter(index=index, status="DONE").order_by("-run_date").first()
-    trades     = []
-    equity     = []
+    latest_run = (
+        BacktestRun.objects.filter(index=index, status="DONE")
+        .order_by("-run_date")
+        .first()
+    )
+    trades = []
+    equity = []
 
     if latest_run:
-        trades = list(latest_run.trades.all().order_by("trade_date").values(
-            "trade_date", "signal_dir", "confidence", "spot_entry", "spot_exit",
-            "spot_chg_pct", "option_entry", "option_exit", "pnl_pct",
-            "outcome", "vix", "pcr", "data_source",
-        ))
+        trades = list(
+            latest_run.trades.all()
+            .order_by("trade_date")
+            .values(
+                "trade_date",
+                "signal_dir",
+                "confidence",
+                "spot_entry",
+                "spot_exit",
+                "spot_chg_pct",
+                "option_entry",
+                "option_exit",
+                "pnl_pct",
+                "outcome",
+                "vix",
+                "pcr",
+                "data_source",
+            )
+        )
         # Rebuild equity curve from trades
         eq = 100.0
         equity = [{"date": str(latest_run.run_date.date()), "equity": 100.0}]
@@ -8759,41 +12769,62 @@ def backtest_view(request):
             equity.append({"date": str(t["trade_date"]), "equity": round(eq, 2)})
 
     # All runs for the dropdown/history
-    all_runs = list(BacktestRun.objects.filter(index=index).order_by("-run_date")[:10].values(
-        "id", "run_date", "period_days", "status", "total_trades",
-        "wins", "losses", "accuracy_pct", "data_quality",
-    ))
+    all_runs = list(
+        BacktestRun.objects.filter(index=index)
+        .order_by("-run_date")[:10]
+        .values(
+            "id",
+            "run_date",
+            "period_days",
+            "status",
+            "total_trades",
+            "wins",
+            "losses",
+            "accuracy_pct",
+            "data_quality",
+        )
+    )
 
     # Running task check
     running_run = BacktestRun.objects.filter(index=index, status="RUNNING").first()
 
     # Serialize Decimal fields for template (avoids single-quote issues in JSON)
     import json as _json
-    trades_json = _json.dumps([{
-        **t,
-        "trade_date":   str(t["trade_date"]),
-        "spot_entry":   float(t["spot_entry"]),
-        "spot_exit":    float(t["spot_exit"]),
-        "spot_chg_pct": float(t["spot_chg_pct"]),
-        "option_entry": float(t["option_entry"]),
-        "option_exit":  float(t["option_exit"]),
-        "pnl_pct":      float(t["pnl_pct"]),
-        "vix":          float(t["vix"]),
-        "pcr":          float(t["pcr"]),
-    } for t in trades])
+
+    trades_json = _json.dumps(
+        [
+            {
+                **t,
+                "trade_date": str(t["trade_date"]),
+                "spot_entry": float(t["spot_entry"]),
+                "spot_exit": float(t["spot_exit"]),
+                "spot_chg_pct": float(t["spot_chg_pct"]),
+                "option_entry": float(t["option_entry"]),
+                "option_exit": float(t["option_exit"]),
+                "pnl_pct": float(t["pnl_pct"]),
+                "vix": float(t["vix"]),
+                "pcr": float(t["pcr"]),
+            }
+            for t in trades
+        ]
+    )
     equity_json = _json.dumps(equity)
 
-    return render(request, "marketdata/backtest.html", {
-        "active_nav":   "backtest",
-        "index":        index,
-        "idx_list":     ["NIFTY", "BANKNIFTY", "SENSEX"],
-        "latest_run":   latest_run,
-        "trades":       trades,
-        "trades_json":  trades_json,
-        "equity_json":  equity_json,
-        "all_runs":     all_runs,
-        "running_run":  running_run,
-    })
+    return render(
+        request,
+        "marketdata/backtest.html",
+        {
+            "active_nav": "backtest",
+            "index": index,
+            "idx_list": ["NIFTY", "BANKNIFTY", "SENSEX"],
+            "latest_run": latest_run,
+            "trades": trades,
+            "trades_json": trades_json,
+            "equity_json": equity_json,
+            "all_runs": all_runs,
+            "running_run": running_run,
+        },
+    )
 
 
 @login_required
@@ -8802,19 +12833,22 @@ def backtest_run_api(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
     import json
-    body  = json.loads(request.body or "{}")
+
+    body = json.loads(request.body or "{}")
     index = body.get("index", "NIFTY").upper()
-    days  = int(body.get("days", 90))
+    days = int(body.get("days", 90))
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         return JsonResponse({"error": "Invalid index"}, status=400)
     days = max(30, min(days, 365))
 
     # Check if already running
     from .models import BacktestRun
+
     if BacktestRun.objects.filter(index=index, status="RUNNING").exists():
         return JsonResponse({"status": "already_running"})
 
     from accounts.tasks import run_single_backtest
+
     task = run_single_backtest.delay(index, days)
     return JsonResponse({"status": "started", "task_id": str(task.id)})
 
@@ -8824,19 +12858,22 @@ def backtest_status_api(request):
     """GET: poll status of the latest backtest run."""
     index = request.GET.get("index", "NIFTY").upper()
     from .models import BacktestRun
+
     run = BacktestRun.objects.filter(index=index).order_by("-run_date").first()
     if not run:
         return JsonResponse({"status": "none"})
-    return JsonResponse({
-        "status":       run.status,
-        "run_id":       run.pk,
-        "accuracy_pct": float(run.accuracy_pct),
-        "total_trades": run.total_trades,
-        "wins":         run.wins,
-        "losses":       run.losses,
-        "data_quality": run.data_quality,
-        "error_msg":    run.error_msg,
-    })
+    return JsonResponse(
+        {
+            "status": run.status,
+            "run_id": run.pk,
+            "accuracy_pct": float(run.accuracy_pct),
+            "total_trades": run.total_trades,
+            "wins": run.wins,
+            "losses": run.losses,
+            "data_quality": run.data_quality,
+            "error_msg": run.error_msg,
+        }
+    )
 
 
 @login_required
@@ -8845,65 +12882,130 @@ def backtest_bhav_api(request):
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
     from accounts.tasks import download_nse_bhav
+
     task = download_nse_bhav.delay()
     return JsonResponse({"status": "started", "task_id": str(task.id)})
 
 
 # ── Stub views for URL routing (implementations in api_views or React SPA) ──
 
+
 @login_required
 def historical_data_api(request):
     """Historical OHLCV data for charting — DB first, yfinance fallback."""
     import datetime as _hdt
-    _PERIOD_MAP = {"1week": 7, "1month": 30, "3month": 90, "6month": 180,
-                   "1year": 365, "2year": 730, "5year": 1825}
+
+    _PERIOD_MAP = {
+        "1week": 7,
+        "week": 7,
+        "1month": 30,
+        "month": 30,
+        "3month": 90,
+        "3months": 90,
+        "6month": 180,
+        "6months": 180,
+        "1year": 365,
+        "year": 365,
+        "2year": 730,
+        "3year": 1095,
+        "5year": 1825,
+        "10year": 3650,
+        "15year": 5500,
+        "max": 5500,
+        "all": 5500,
+    }
     _YF_MAP = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
     index = request.GET.get("index", "NIFTY").upper()
-    period = request.GET.get("period", "")
+    period = request.GET.get("period", "").lower()
     days = _PERIOD_MAP.get(period) or int(request.GET.get("days", 90))
     try:
         from .models import MarketRecord
-        records = list(MarketRecord.objects
-                       .filter(index=index, interval="1d")
-                       .order_by("-date")[:days]
-                       .values("date", "open", "high", "low", "close", "volume"))
+
+        records = list(
+            MarketRecord.objects.filter(index=index, interval="1d")
+            .order_by("-date")[:days]
+            .values("date", "open", "high", "low", "close", "volume")
+        )
         # Use DB data only if it covers ≥ 80% of the requested period
         if len(records) >= int(days * 0.8):
-            data = [{"date": str(r["date"]), "open": r["open"], "high": r["high"],
-                     "low": r["low"], "close": r["close"], "volume": r["volume"] or 0}
-                    for r in records]
-            return JsonResponse({"status": "ok", "data": list(reversed(data)), "source": "db"})
+            data = [
+                {
+                    "date": str(r["date"]),
+                    "open": r["open"],
+                    "high": r["high"],
+                    "low": r["low"],
+                    "close": r["close"],
+                    "volume": r["volume"] or 0,
+                }
+                for r in records
+            ]
+            return JsonResponse(
+                {"status": "ok", "data": list(reversed(data)), "source": "db"}
+            )
         # Fallback: fetch from yfinance
         try:
             import yfinance as yf
+
             ticker = _YF_MAP.get(index, "^NSEI")
             end = _hdt.date.today()
-            start = end - _hdt.timedelta(days=days + 30)   # +30 buffer for weekends/holidays
-            df = yf.download(ticker, start=str(start), end=str(end),
-                             interval="1d", progress=False, auto_adjust=True)
+            start = end - _hdt.timedelta(
+                days=days + 30
+            )  # +30 buffer for weekends/holidays
+            df = yf.download(
+                ticker,
+                start=str(start),
+                end=str(end),
+                interval="1d",
+                progress=False,
+                auto_adjust=True,
+            )
             if df is None or df.empty:
                 raise ValueError("yfinance returned empty data")
             df = df.tail(days)
             data = []
             for dt_idx, row in df.iterrows():
-                dt_str = str(dt_idx.date()) if hasattr(dt_idx, "date") else str(dt_idx)[:10]
-                data.append({
-                    "date":   dt_str,
-                    "open":   round(float(row["Open"]), 2),
-                    "high":   round(float(row["High"]), 2),
-                    "low":    round(float(row["Low"]), 2),
-                    "close":  round(float(row["Close"]), 2),
-                    "volume": int(row["Volume"]) if row["Volume"] else 0,
-                })
-            return JsonResponse({"status": "ok", "data": data, "source": "yfinance",
-                                 "records": len(data)})
+                dt_str = (
+                    str(dt_idx.date()) if hasattr(dt_idx, "date") else str(dt_idx)[:10]
+                )
+                data.append(
+                    {
+                        "date": dt_str,
+                        "open": round(float(row["Open"]), 2),
+                        "high": round(float(row["High"]), 2),
+                        "low": round(float(row["Low"]), 2),
+                        "close": round(float(row["Close"]), 2),
+                        "volume": int(row["Volume"]) if row["Volume"] else 0,
+                    }
+                )
+            return JsonResponse(
+                {
+                    "status": "ok",
+                    "data": data,
+                    "source": "yfinance",
+                    "records": len(data),
+                }
+            )
         except Exception as yf_err:
             # If yfinance also fails, return whatever DB has
-            data = [{"date": str(r["date"]), "open": r["open"], "high": r["high"],
-                     "low": r["low"], "close": r["close"], "volume": r["volume"] or 0}
-                    for r in records]
-            return JsonResponse({"status": "partial", "data": list(reversed(data)),
-                                 "source": "db", "yf_error": str(yf_err)})
+            data = [
+                {
+                    "date": str(r["date"]),
+                    "open": r["open"],
+                    "high": r["high"],
+                    "low": r["low"],
+                    "close": r["close"],
+                    "volume": r["volume"] or 0,
+                }
+                for r in records
+            ]
+            return JsonResponse(
+                {
+                    "status": "partial",
+                    "data": list(reversed(data)),
+                    "source": "db",
+                    "yf_error": str(yf_err),
+                }
+            )
     except Exception as e:
         return JsonResponse({"status": "error", "data": [], "error": str(e)})
 
@@ -8920,58 +13022,69 @@ def signal_history(request):
     indices = ["NIFTY", "SENSEX", "BANKNIFTY"]
 
     _OUTCOME_CSS = {
-        "WIN_T2": "win2", "WIN_T1": "win1",
-        "LOSS": "loss", "PENDING": "active", "EXPIRED": "neut",
+        "WIN_T2": "win2",
+        "WIN_T1": "win1",
+        "LOSS": "loss",
+        "PENDING": "active",
+        "EXPIRED": "neut",
     }
     _OUTCOME_LABEL = {
-        "WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit",
-        "LOSS": "Loss", "PENDING": "Open", "EXPIRED": "Expired",
+        "WIN_T2": "T2 Hit",
+        "WIN_T1": "T1 Hit",
+        "LOSS": "Loss",
+        "PENDING": "Open",
+        "EXPIRED": "Expired",
     }
 
-    qs = _TS.objects.all().order_by("-generated_at")
+    qs = _TS.objects.filter(signal_type="MAIN").order_by("-generated_at")
     if index_filter and index_filter in indices:
         qs = qs.filter(index=index_filter)
     qs = qs[:200]
 
     import json as _json
+
     rows = []
     rows_json_list = []
     for s in qs:
         entry_mid = ((s.entry_lo or 0) + (s.entry_hi or 0)) / 2
         t1 = s.target1 or 0
-        rr = round((t1 - entry_mid) / (entry_mid - (s.stop_loss or 0)), 1) if entry_mid and s.stop_loss and entry_mid > s.stop_loss else 0
+        rr = (
+            round((t1 - entry_mid) / (entry_mid - (s.stop_loss or 0)), 1)
+            if entry_mid and s.stop_loss and entry_mid > s.stop_loss
+            else 0
+        )
         pnl = s.pnl_pct
         if pnl is not None and abs(pnl) > 200:
             pnl = None
         gen_ist = s.generated_at.astimezone(_ist)
         row = {
-            "id":            s.id,
-            "date":          gen_ist,
-            "date_str":      gen_ist.strftime("%d %b '%y"),
-            "time_str":      gen_ist.strftime("%H:%M"),
-            "weekday":       gen_ist.strftime("%a"),
-            "index":         s.index,
-            "direction":     s.direction,
-            "strike":        s.strike or "",
-            "spot":          s.spot or 0,
-            "atm":           s.atm or 0,
-            "entry_lo":      round(s.entry_lo or 0, 1),
-            "entry_hi":      round(s.entry_hi or 0, 1),
-            "stop_loss":     round(s.stop_loss or 0, 1),
-            "target1":       round(s.target1 or 0, 1),
-            "target2":       round(s.target2 or 0, 1),
-            "rr_ratio":      rr,
-            "confidence":    s.confidence_score or 50,
-            "vix":           round(s.vix or 0, 1),
-            "pcr":           round(s.pcr or 0, 2),
-            "outcome":       s.outcome,
-            "outcome_css":   _OUTCOME_CSS.get(s.outcome, "neut"),
+            "id": s.id,
+            "date": gen_ist,
+            "date_str": gen_ist.strftime("%d %b '%y"),
+            "time_str": gen_ist.strftime("%H:%M"),
+            "weekday": gen_ist.strftime("%a"),
+            "index": s.index,
+            "direction": s.direction,
+            "strike": s.strike or "",
+            "spot": s.spot or 0,
+            "atm": s.atm or 0,
+            "entry_lo": round(s.entry_lo or 0, 1),
+            "entry_hi": round(s.entry_hi or 0, 1),
+            "stop_loss": round(s.stop_loss or 0, 1),
+            "target1": round(s.target1 or 0, 1),
+            "target2": round(s.target2 or 0, 1),
+            "rr_ratio": rr,
+            "confidence": s.confidence_score or 50,
+            "vix": round(s.vix or 0, 1),
+            "pcr": round(s.pcr or 0, 2),
+            "outcome": s.outcome,
+            "outcome_css": _OUTCOME_CSS.get(s.outcome, "neut"),
             "outcome_label": _OUTCOME_LABEL.get(s.outcome, s.outcome or "—"),
-            "pnl_pct":       pnl,
-            "exit_price":    s.exit_price,
-            "note":          (s.resolution_note or s.failure_reason or "")[:120],
-            "is_win":        s.outcome in ("WIN_T1", "WIN_T2"),
-            "is_loss":       s.outcome == "LOSS",
+            "pnl_pct": pnl,
+            "exit_price": s.exit_price,
+            "note": (s.resolution_note or s.failure_reason or "")[:120],
+            "is_win": s.outcome in ("WIN_T1", "WIN_T2"),
+            "is_loss": s.outcome == "LOSS",
         }
         rows.append(row)
         # JSON-safe copy for the modal (date is not serialisable)
@@ -9007,47 +13120,62 @@ def signal_history(request):
             }
             days.append(_seen_dates[dk])
         _seen_dates[dk]["rows"].append(r)
-        if r["is_win"]:   _seen_dates[dk]["wins"]   += 1
-        if r["is_loss"]:  _seen_dates[dk]["losses"]  += 1
-        if r["outcome"] == "PENDING": _seen_dates[dk]["actives"] += 1
+        if r["is_win"]:
+            _seen_dates[dk]["wins"] += 1
+        if r["is_loss"]:
+            _seen_dates[dk]["losses"] += 1
+        if r["outcome"] == "PENDING":
+            _seen_dates[dk]["actives"] += 1
 
-    return render(request, "marketdata/signal_history.html", {
-        "active_nav":    "signal_history",
-        "index":         index_filter or "NIFTY",
-        "index_filter":  index_filter,
-        "indices":       indices,
-        "rows":          rows,
-        "days":          days,
-        "rows_json":     _json.dumps(rows_json_list),
-        "total":         total,
-        "total_closed":  total_closed,
-        "active":        active_count,
-        "wins":          wins,
-        "losses":        losses,
-        "win_rate":      win_rate,
-        "total_pnl":     total_pnl,
-    })
+    return render(
+        request,
+        "marketdata/signal_history.html",
+        {
+            "active_nav": "signal_history",
+            "index": index_filter or "NIFTY",
+            "index_filter": index_filter,
+            "indices": indices,
+            "rows": rows,
+            "days": days,
+            "rows_json": _json.dumps(rows_json_list),
+            "total": total,
+            "total_closed": total_closed,
+            "active": active_count,
+            "wins": wins,
+            "losses": losses,
+            "win_rate": win_rate,
+            "total_pnl": total_pnl,
+        },
+    )
 
 
 def signal_history_reset(request):
     """POST-only: delete all TradeSignal records and redirect back."""
     if request.method != "POST":
         from django.http import HttpResponseNotAllowed
+
         return HttpResponseNotAllowed(["POST"])
     from accounts.models import TradeSignal as _TS
+
     deleted, _ = _TS.objects.all().delete()
     from django.contrib import messages
-    messages.success(request, f"Reset complete — {deleted} signal record{'s' if deleted != 1 else ''} deleted.")
-    return redirect("/marketdata/signal-history/")
+
+    messages.success(
+        request,
+        f"Reset complete — {deleted} signal record{'s' if deleted != 1 else ''} deleted.",
+    )
+    return redirect("/marketdata/signal-log/")
 
 
 # ═══════════════════════════════════════════════════════════════
 # Upstox OAuth Views
 # ═══════════════════════════════════════════════════════════════
 
+
 def upstox_auth(request):
     """Redirect user to Upstox OAuth login page."""
     from optionchain.upstox import auth_redirect_url, _creds
+
     creds = _creds()
     if not creds.get("api_key"):
         return HttpResponse("UPSTOX_API_KEY not set in .env", status=503)
@@ -9065,7 +13193,7 @@ def upstox_callback(request):
     from optionchain.upstox import exchange_code
     import os, requests as _req
 
-    code  = request.GET.get("code", "").strip()
+    code = request.GET.get("code", "").strip()
     state = request.GET.get("state", "")
     error = request.GET.get("error", "")
 
@@ -9077,80 +13205,104 @@ def upstox_callback(request):
     # ── AutoTrade per-user flow ───────────────────────────────────────────────
     if state.startswith("autotrade_"):
         from django.contrib import messages
+
         try:
             user_id = int(state.split("_", 1)[1])
         except (IndexError, ValueError):
             return HttpResponse("Invalid autotrade state parameter.", status=400)
 
-        api_key      = os.environ.get("UPSTOX_API_KEY", "")
-        api_secret   = os.environ.get("UPSTOX_API_SECRET", "")
+        api_key = os.environ.get("UPSTOX_API_KEY", "")
+        api_secret = os.environ.get("UPSTOX_API_SECRET", "")
         redirect_uri = os.environ.get("UPSTOX_REDIRECT_URI", "")
 
         try:
-            r = _req.post("https://api.upstox.com/v2/login/authorization/token", data={
-                "code":          code,
-                "client_id":     api_key,
-                "client_secret": api_secret,
-                "redirect_uri":  redirect_uri,
-                "grant_type":    "authorization_code",
-            }, timeout=10)
+            r = _req.post(
+                "https://api.upstox.com/v2/login/authorization/token",
+                data={
+                    "code": code,
+                    "client_id": api_key,
+                    "client_secret": api_secret,
+                    "redirect_uri": redirect_uri,
+                    "grant_type": "authorization_code",
+                },
+                timeout=10,
+            )
             data = r.json()
             token = data.get("access_token")
 
             if not token:
-                err_msg = data.get("message") or data.get("errors", [{}])[0].get("message", "unknown")
+                err_msg = data.get("message") or data.get("errors", [{}])[0].get(
+                    "message", "unknown"
+                )
                 messages.error(request, f"Upstox token exchange failed: {err_msg}")
-                return redirect("/autotrade/settings/")
+                return redirect("/autotrade/broker-setup/")
 
             from autotrade.models import AutoTradeProfile
             from django.contrib.auth.models import User
+            from django.contrib.auth import login as auth_login
             from django.utils import timezone as _tz
+
             user = User.objects.get(id=user_id)
             profile, _ = AutoTradeProfile.objects.get_or_create(user=user)
             profile.upstox_access_token = token
             profile.upstox_connected_at = _tz.now()
             profile.save(update_fields=["upstox_access_token", "upstox_connected_at"])
+            # Re-establish session — it can drop during the external OAuth redirect
+            if not request.user.is_authenticated:
+                auth_login(
+                    request, user, backend="django.contrib.auth.backends.ModelBackend"
+                )
             messages.success(request, "Upstox account connected! AutoTrade is ready.")
         except Exception as exc:
             messages.error(request, f"AutoTrade Upstox connect error: {exc}")
 
-        return redirect("/autotrade/settings/")
+        return redirect("/autotrade/broker-setup/")
 
     # ── Platform data feed flow (normal daily auth) ───────────────────────────
     token = exchange_code(code)
     if token:
         from django.contrib import messages
+
         # Immediately warm up cache with Upstox data (don't wait for 3-second loop)
         try:
             import threading as _threading
             from optionchain.data_cache import _refresh_one as _dc_refresh
+
             def _warm():
                 for _idx in ("NIFTY", "SENSEX"):
                     try:
                         _dc_refresh(_idx)
                     except Exception:
                         pass
+
             _threading.Thread(target=_warm, daemon=True).start()
         except Exception:
             pass
-        messages.success(request, "✅ Upstox connected! Live data is now active for NIFTY & SENSEX.")
-        return redirect("/marketdata/daily-setup/")
-    return HttpResponse("Failed to exchange code for token. Check server logs.", status=500)
+        messages.success(
+            request, "✅ Upstox connected! Live data is now active for NIFTY & SENSEX."
+        )
+        return redirect("/marketdata/war-room/")
+    return HttpResponse(
+        "Failed to exchange code for token. Check server logs.", status=500
+    )
 
 
 @login_required
 def upstox_status(request):
     """Quick JSON status: is Upstox authenticated?"""
     from optionchain.upstox import is_authenticated, get_access_token, _creds
+
     token = get_access_token()
     creds = _creds()
-    return JsonResponse({
-        "authenticated": bool(token),
-        "api_key_set":   bool(creds.get("api_key")),
-        "secret_set":    bool(creds.get("api_secret")),
-        "redirect_uri":  creds.get("redirect_uri", ""),
-        "token_preview": (token[:12] + "...") if token else None,
-    })
+    return JsonResponse(
+        {
+            "authenticated": bool(token),
+            "api_key_set": bool(creds.get("api_key")),
+            "secret_set": bool(creds.get("api_secret")),
+            "redirect_uri": creds.get("redirect_uri", ""),
+            "token_preview": (token[:12] + "...") if token else None,
+        }
+    )
 
 
 def discipline_page(request):
@@ -9160,10 +13312,12 @@ def discipline_page(request):
 
 # ─── Stop Hunt Radar ──────────────────────────────────────────────────────────
 
+
 def _compute_stop_hunt_data(index="NIFTY"):
     """Compute stop hunt / liquidity sweep data from intraday candles.
     Returns liquidity zones, detected sweeps, and context for the radar page."""
     import warnings, math
+
     warnings.filterwarnings("ignore")
 
     _ck = f"stop_hunt_data_{index}_v1"
@@ -9172,18 +13326,28 @@ def _compute_stop_hunt_data(index="NIFTY"):
         return _hit
 
     _ticker_map = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
-    _step_map   = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
-    _lot_map    = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
-    _sym        = _ticker_map.get(index, "^NSEI")
-    _step       = _step_map.get(index, 50)
+    _step_map = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
+    try:
+        _lot_size = get_index_config(index)["lot_size"]
+    except Exception:
+        _lot_size = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index, 65)
+    _sym = _ticker_map.get(index, "^NSEI")
+    _step = _step_map.get(index, 50)
 
     result = {
-        "spot": 0, "spot_change_pct": 0,
-        "liquidity_zones": [], "sweeps": [],
-        "today_candles": [], "pdh": 0, "pdl": 0,
-        "week_high": 0, "week_low": 0,
-        "round_levels": [], "eq_highs": [], "eq_lows": [],
-        "lot_size": _lot_map.get(index, 65),
+        "spot": 0,
+        "spot_change_pct": 0,
+        "liquidity_zones": [],
+        "sweeps": [],
+        "today_candles": [],
+        "pdh": 0,
+        "pdl": 0,
+        "week_high": 0,
+        "week_low": 0,
+        "round_levels": [],
+        "eq_highs": [],
+        "eq_lows": [],
+        "lot_size": _lot_size,
         "step": _step,
     }
 
@@ -9197,21 +13361,21 @@ def _compute_stop_hunt_data(index="NIFTY"):
             return result
         _daily = _daily.dropna()
 
-        _spot     = float(_daily["Close"].iloc[-1])
+        _spot = float(_daily["Close"].iloc[-1])
         _prev_cls = float(_daily["Close"].iloc[-2]) if len(_daily) >= 2 else _spot
         _spot_pct = round((_spot - _prev_cls) / _prev_cls * 100, 2) if _prev_cls else 0
 
-        _pdh = float(_daily["High"].iloc[-2])  if len(_daily) >= 2 else _spot
-        _pdl = float(_daily["Low"].iloc[-2])   if len(_daily) >= 2 else _spot
+        _pdh = float(_daily["High"].iloc[-2]) if len(_daily) >= 2 else _spot
+        _pdl = float(_daily["Low"].iloc[-2]) if len(_daily) >= 2 else _spot
         _wk_high = float(_daily["High"].tail(5).max())
-        _wk_low  = float(_daily["Low"].tail(5).min())
+        _wk_low = float(_daily["Low"].tail(5).min())
 
-        result["spot"]            = round(_spot, 1)
+        result["spot"] = round(_spot, 1)
         result["spot_change_pct"] = _spot_pct
-        result["pdh"]             = round(_pdh)
-        result["pdl"]             = round(_pdl)
-        result["week_high"]       = round(_wk_high)
-        result["week_low"]        = round(_wk_low)
+        result["pdh"] = round(_pdh)
+        result["pdl"] = round(_pdl)
+        result["week_high"] = round(_wk_high)
+        result["week_low"] = round(_wk_low)
 
         # ── 5-min intraday candles (3d) for sweep detection ─────────────
         _intra = yf.Ticker(_sym).history(period="3d", interval="5m", auto_adjust=True)
@@ -9223,21 +13387,21 @@ def _compute_stop_hunt_data(index="NIFTY"):
         # Snap to _step, count touches within ±tolerance
         _tol = _step * 0.4
         _high_counts = {}
-        _low_counts  = {}
+        _low_counts = {}
         for _, row in _daily.iterrows():
             _hs = round(float(row["High"]) / _step) * _step
-            _ls = round(float(row["Low"])  / _step) * _step
+            _ls = round(float(row["Low"]) / _step) * _step
             _high_counts[_hs] = _high_counts.get(_hs, 0) + 1
-            _low_counts[_ls]  = _low_counts.get(_ls, 0) + 1
+            _low_counts[_ls] = _low_counts.get(_ls, 0) + 1
 
         _eq_highs = sorted([l for l, c in _high_counts.items() if c >= 2], reverse=True)
-        _eq_lows  = sorted([l for l, c in _low_counts.items()  if c >= 2])
+        _eq_lows = sorted([l for l, c in _low_counts.items() if c >= 2])
         result["eq_highs"] = _eq_highs[:4]
-        result["eq_lows"]  = _eq_lows[:4]
+        result["eq_lows"] = _eq_lows[:4]
 
         # ── Round numbers near spot ──────────────────────────────────────
-        _base  = round(_spot / 100) * 100
-        _rnds  = [_base + i * 100 for i in range(-4, 5)]
+        _base = round(_spot / 100) * 100
+        _rnds = [_base + i * 100 for i in range(-4, 5)]
         result["round_levels"] = _rnds
 
         # ── Build liquidity zones (ranked by density) ────────────────────
@@ -9246,29 +13410,43 @@ def _compute_stop_hunt_data(index="NIFTY"):
         def _add_zone(level, ztype, label, stop_type, touches=1):
             _dist_pct = round((level - _spot) / _spot * 100, 2)
             _risk = "high" if touches >= 3 else ("medium" if touches == 2 else "low")
-            _all_zones.append({
-                "level": round(level),
-                "type":  ztype,
-                "label": label,
-                "stop_type": stop_type,
-                "touches": touches,
-                "risk":    _risk,
-                "dist_pct": _dist_pct,
-                "side": "above" if level > _spot else "below",
-            })
+            _all_zones.append(
+                {
+                    "level": round(level),
+                    "type": ztype,
+                    "label": label,
+                    "stop_type": stop_type,
+                    "touches": touches,
+                    "risk": _risk,
+                    "dist_pct": _dist_pct,
+                    "side": "above" if level > _spot else "below",
+                }
+            )
 
-        _add_zone(_pdh,    "pdh", "Prev Day High",   "PE buyer SLs",  2)
-        _add_zone(_pdl,    "pdl", "Prev Day Low",    "CE buyer SLs",  2)
-        _add_zone(_wk_high,"wkh", "Week High",       "PE buyer SLs",  3)
-        _add_zone(_wk_low, "wkl", "Week Low",        "CE buyer SLs",  3)
+        _add_zone(_pdh, "pdh", "Prev Day High", "PE buyer SLs", 2)
+        _add_zone(_pdl, "pdl", "Prev Day Low", "CE buyer SLs", 2)
+        _add_zone(_wk_high, "wkh", "Week High", "PE buyer SLs", 3)
+        _add_zone(_wk_low, "wkl", "Week Low", "CE buyer SLs", 3)
 
         for _h in _eq_highs:
             if abs(_h - _spot) / _spot < 0.03:
-                _add_zone(_h, "eq_high", f"Equal High ×{_high_counts.get(_h,2)}", "PE buyer SLs", _high_counts.get(_h,2))
+                _add_zone(
+                    _h,
+                    "eq_high",
+                    f"Equal High ×{_high_counts.get(_h,2)}",
+                    "PE buyer SLs",
+                    _high_counts.get(_h, 2),
+                )
 
         for _l in _eq_lows:
             if abs(_l - _spot) / _spot < 0.03:
-                _add_zone(_l, "eq_low", f"Equal Low ×{_low_counts.get(_l,2)}", "CE buyer SLs", _low_counts.get(_l,2))
+                _add_zone(
+                    _l,
+                    "eq_low",
+                    f"Equal Low ×{_low_counts.get(_l,2)}",
+                    "CE buyer SLs",
+                    _low_counts.get(_l, 2),
+                )
 
         for _r in _rnds:
             if abs(_r - _spot) / _spot < 0.025 and abs(_r - _spot) > 20:
@@ -9281,24 +13459,32 @@ def _compute_stop_hunt_data(index="NIFTY"):
             if not any(abs(z["level"] - d["level"]) < _step for d in _deduped):
                 _deduped.append(z)
 
-        result["liquidity_zones"] = sorted(_deduped, key=lambda x: x["level"], reverse=True)
+        result["liquidity_zones"] = sorted(
+            _deduped, key=lambda x: x["level"], reverse=True
+        )
 
         # ── Sweep / Stop Hunt Detector ───────────────────────────────────
         _sweeps = []
         _zone_levels = [z["level"] for z in result["liquidity_zones"]]
         _candles = list(_intra.iterrows())
-        _avg_vol  = _intra["Volume"].mean() if "Volume" in _intra.columns else 1
+        _avg_vol = _intra["Volume"].mean() if "Volume" in _intra.columns else 1
 
         import pytz as _pz
+
         _ist_tz = _pz.timezone("Asia/Kolkata")
 
         for i in range(3, len(_candles)):
             _ts, _c = _candles[i]
-            _o, _h, _l, _close = float(_c["Open"]), float(_c["High"]), float(_c["Low"]), float(_c["Close"])
-            _body   = abs(_close - _o)
+            _o, _h, _l, _close = (
+                float(_c["Open"]),
+                float(_c["High"]),
+                float(_c["Low"]),
+                float(_c["Close"]),
+            )
+            _body = abs(_close - _o)
             _wick_lo = _o - _l if _close > _o else _close - _l
             _wick_hi = _h - _o if _close < _o else _h - _close
-            _vol    = float(_c.get("Volume", 0) or 0)
+            _vol = float(_c.get("Volume", 0) or 0)
 
             for _level in _zone_levels:
                 # Bear trap: wick sweeps BELOW level, candle CLOSES above level
@@ -9307,19 +13493,21 @@ def _compute_stop_hunt_data(index="NIFTY"):
                         _ts_ist = _ts.astimezone(_ist_tz)
                     except Exception:
                         _ts_ist = _ts
-                    _sweeps.append({
-                        "time":     _ts_ist.strftime("%d %b %H:%M"),
-                        "type":     "bear_trap",
-                        "label":    "Bear Trap",
-                        "color":    "green",
-                        "level":    round(_level),
-                        "wick_ext": round(_level - _l),
-                        "close":    round(_close, 1),
-                        "signal":   "BUY CE",
-                        "signal_color": "green",
-                        "desc":     f"Swept below {round(_level)} by {round(_level-_l)} pts, closed back above → CE entry",
-                        "high_vol": bool(_vol > _avg_vol * 1.5),
-                    })
+                    _sweeps.append(
+                        {
+                            "time": _ts_ist.strftime("%d %b %H:%M"),
+                            "type": "bear_trap",
+                            "label": "Bear Trap",
+                            "color": "green",
+                            "level": round(_level),
+                            "wick_ext": round(_level - _l),
+                            "close": round(_close, 1),
+                            "signal": "BUY CE",
+                            "signal_color": "green",
+                            "desc": f"Swept below {round(_level)} by {round(_level-_l)} pts, closed back above → CE entry",
+                            "high_vol": bool(_vol > _avg_vol * 1.5),
+                        }
+                    )
                     break
 
                 # Bull trap: wick sweeps ABOVE level, candle CLOSES below level
@@ -9328,19 +13516,21 @@ def _compute_stop_hunt_data(index="NIFTY"):
                         _ts_ist = _ts.astimezone(_ist_tz)
                     except Exception:
                         _ts_ist = _ts
-                    _sweeps.append({
-                        "time":     _ts_ist.strftime("%d %b %H:%M"),
-                        "type":     "bull_trap",
-                        "label":    "Bull Trap",
-                        "color":    "red",
-                        "level":    round(_level),
-                        "wick_ext": round(_h - _level),
-                        "close":    round(_close, 1),
-                        "signal":   "BUY PE",
-                        "signal_color": "red",
-                        "desc":     f"Swept above {round(_level)} by {round(_h-_level)} pts, closed back below → PE entry",
-                        "high_vol": bool(_vol > _avg_vol * 1.5),
-                    })
+                    _sweeps.append(
+                        {
+                            "time": _ts_ist.strftime("%d %b %H:%M"),
+                            "type": "bull_trap",
+                            "label": "Bull Trap",
+                            "color": "red",
+                            "level": round(_level),
+                            "wick_ext": round(_h - _level),
+                            "close": round(_close, 1),
+                            "signal": "BUY PE",
+                            "signal_color": "red",
+                            "desc": f"Swept above {round(_level)} by {round(_h-_level)} pts, closed back below → PE entry",
+                            "high_vol": bool(_vol > _avg_vol * 1.5),
+                        }
+                    )
                     break
 
         # Keep last 10 sweeps, most recent first
@@ -9357,13 +13547,15 @@ def _compute_stop_hunt_data(index="NIFTY"):
                     continue
                 if _ts_ist.strftime("%Y-%m-%d") != _today_str:
                     continue
-                _today_candles.append({
-                    "t": _ts_ist.strftime("%H:%M"),
-                    "o": round(float(_row["Open"]), 1),
-                    "h": round(float(_row["High"]), 1),
-                    "l": round(float(_row["Low"]), 1),
-                    "c": round(float(_row["Close"]), 1),
-                })
+                _today_candles.append(
+                    {
+                        "t": _ts_ist.strftime("%H:%M"),
+                        "o": round(float(_row["Open"]), 1),
+                        "h": round(float(_row["High"]), 1),
+                        "l": round(float(_row["Low"]), 1),
+                        "c": round(float(_row["Close"]), 1),
+                    }
+                )
             result["today_candles"] = _today_candles
         except Exception:
             pass
@@ -9384,43 +13576,50 @@ def stop_hunt_page(request):
 
     # ATM option premium estimate for context
     import math as _math
+
     try:
         from .models_indicators import VIXIndicator
+
         _vix_row = VIXIndicator.objects.order_by("-date").first()
         _vix = float(_vix_row.vix_value) if _vix_row else 15.0
     except Exception:
         _vix = 15.0
 
-    _spot  = data.get("spot", 0)
-    _step  = data.get("step", 50)
-    _atm   = round(_spot / _step) * _step if _spot else 0
-    _prem  = round((_atm * _vix / 100 * _math.sqrt(5 / 365)) / 2.5) if _atm else 0
-    _prem  = max(_prem, 30)
-    _sl    = round(_prem * 0.80)   # 20% SL
-    _t1    = round(_prem * 1.40)   # +40% → R:R 2.0
-    _t2    = round(_prem * 1.80)   # +80% → R:R 4.0
-    _lot   = data.get("lot_size", 65)
+    _spot = data.get("spot", 0)
+    _step = data.get("step", 50)
+    _atm = round(_spot / _step) * _step if _spot else 0
+    _prem = round((_atm * _vix / 100 * _math.sqrt(5 / 365)) / 2.5) if _atm else 0
+    _prem = max(_prem, 30)
+    _sl = round(_prem * 0.80)  # 20% SL
+    _t1 = round(_prem * 1.40)  # +40% → R:R 2.0
+    _t2 = round(_prem * 1.80)  # +80% → R:R 4.0
+    _lot = data.get("lot_size", 65)
 
-    return render(request, "marketdata/stop_hunt.html", {
-        "index":      index,
-        "data":       data,
-        "spot":       _spot,
-        "atm":        _atm,
-        "vix":        round(_vix, 1),
-        "prem":       _prem,
-        "sl":         _sl,
-        "t1":         _t1,
-        "t2":         _t2,
-        "lot":        _lot,
-        "active_nav": "stop_hunt",
-    })
+    return render(
+        request,
+        "marketdata/stop_hunt.html",
+        {
+            "index": index,
+            "data": data,
+            "spot": _spot,
+            "atm": _atm,
+            "vix": round(_vix, 1),
+            "prem": _prem,
+            "sl": _sl,
+            "t1": _t1,
+            "t2": _t2,
+            "lot": _lot,
+            "active_nav": "stop_hunt",
+        },
+    )
 
 
 @login_required
 def stop_hunt_redirect(request):
     from django.shortcuts import redirect
+
     index = request.GET.get("index", "NIFTY")
-    return redirect(f"/marketdata/daily-setup/?index={index}#stop-hunt")
+    return redirect(f"/marketdata/war-room/?index={index}#stop-hunt")
 
 
 @login_required
@@ -9436,13 +13635,13 @@ def stop_hunt_api(request):
         {"label": "PDH", "value": data.get("pdh"), "color": "var(--red)"},
         {"label": "PDL", "value": data.get("pdl"), "color": "var(--green)"},
         {"label": "Wk High", "value": data.get("week_high"), "color": "#f97316"},
-        {"label": "Wk Low",  "value": data.get("week_low"),  "color": "#06b6d4"},
+        {"label": "Wk Low", "value": data.get("week_low"), "color": "#06b6d4"},
     ]
     # Safe-to-enter: no recent bull_trap above spot or bear_trap below spot
     recent_sweeps = data.get("sweeps", [])[:3]
     dangerous = any(
-        (sw["type"] == "bull_trap" and sw["level"] > spot * 0.995) or
-        (sw["type"] == "bear_trap" and sw["level"] < spot * 1.005)
+        (sw["type"] == "bull_trap" and sw["level"] > spot * 0.995)
+        or (sw["type"] == "bear_trap" and sw["level"] < spot * 1.005)
         for sw in recent_sweeps
     )
     if not recent_sweeps:
@@ -9460,6 +13659,7 @@ def stop_hunt_api(request):
 # ═══════════════════════════════════════════════════════════════
 # Research & Signal Analytics Dashboard
 # ═══════════════════════════════════════════════════════════════
+
 
 @login_required
 def research_dashboard(request):
@@ -9496,8 +13696,8 @@ def research_dashboard(request):
         except Exception:
             return None
 
-    signal_quality_md    = _load_md(_rpt("signal_quality_report.md"))
-    weight_recs_md       = _load_md(_rpt("weight_recommendations.md"))
+    signal_quality_md = _load_md(_rpt("signal_quality_report.md"))
+    weight_recs_md = _load_md(_rpt("weight_recommendations.md"))
     premium_expansion_md = _load_md(_rpt("premium_expansion_study.md"))
 
     # Reports file list with modification times
@@ -9507,17 +13707,21 @@ def research_dashboard(request):
             fpath = os.path.join(reports_dir, fname)
             if os.path.isfile(fpath):
                 import datetime as _dt2
+
                 mtime = _dt2.datetime.fromtimestamp(os.path.getmtime(fpath))
-                report_files.append({
-                    "name":     fname,
-                    "size_kb":  round(os.path.getsize(fpath) / 1024, 1),
-                    "modified": mtime.strftime("%d %b %H:%M"),
-                })
+                report_files.append(
+                    {
+                        "name": fname,
+                        "size_kb": round(os.path.getsize(fpath) / 1024, 1),
+                        "modified": mtime.strftime("%d %b %H:%M"),
+                    }
+                )
 
     # Orderflow validation stats
     of_stats = {}
     try:
         from analytics.orderflow_validation import get_dashboard_stats
+
         of_stats = get_dashboard_stats(index)
     except Exception:
         pass
@@ -9528,13 +13732,18 @@ def research_dashboard(request):
         from accounts.models import TradeSignal as _TSig
         import datetime as _dt3
         from django.utils import timezone as _tz2
+
         _90d = _tz2.now() - _dt3.timedelta(days=90)
-        _qs = _TSig.objects.filter(index=index, generated_at__gte=_90d).exclude(outcome="PENDING")
+        _qs = _TSig.objects.filter(index=index, generated_at__gte=_90d).exclude(
+            outcome="PENDING"
+        )
         _total = _qs.count()
         if _total > 0:
             _wins = _qs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
             _losses = _qs.filter(outcome="LOSS").count()
-            _pnls = [float(p) for p in _qs.values_list("pnl_pct", flat=True) if p is not None]
+            _pnls = [
+                float(p) for p in _qs.values_list("pnl_pct", flat=True) if p is not None
+            ]
             signal_stats = {
                 "total": _total,
                 "wins": _wins,
@@ -9548,18 +13757,18 @@ def research_dashboard(request):
         pass
 
     ctx = {
-        "active_nav":            "research",
-        "index":                 index,
-        "indices":               ["NIFTY", "SENSEX", "BANKNIFTY"],
-        "flags":                 FLAGS.as_dict(),
-        "summary_json":          summary_json,
-        "signal_quality_md":     signal_quality_md,
-        "weight_recs_md":        weight_recs_md,
-        "premium_expansion_md":  premium_expansion_md,
-        "report_files":          report_files,
-        "of_stats":              of_stats,
-        "signal_stats":          signal_stats,
-        "reports_dir":           reports_dir,
+        "active_nav": "research",
+        "index": index,
+        "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
+        "flags": FLAGS.as_dict(),
+        "summary_json": summary_json,
+        "signal_quality_md": signal_quality_md,
+        "weight_recs_md": weight_recs_md,
+        "premium_expansion_md": premium_expansion_md,
+        "report_files": report_files,
+        "of_stats": of_stats,
+        "signal_stats": signal_stats,
+        "reports_dir": reports_dir,
         **get_flags_for_template(),
     }
     return render(request, "marketdata/research_dashboard.html", ctx)
@@ -9573,14 +13782,15 @@ def research_run_backtest_api(request):
     DOES NOT affect live trading.
     """
     import json as _json
+
     if request.method != "POST":
         return JsonResponse({"error": "POST required"}, status=405)
 
     try:
-        body  = _json.loads(request.body or "{}")
+        body = _json.loads(request.body or "{}")
         index = body.get("index", "NIFTY").upper()
         years = int(body.get("years", 2))
-        tier  = body.get("tier", "auto")
+        tier = body.get("tier", "auto")
 
         if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
             return JsonResponse({"error": "Invalid index"}, status=400)
@@ -9588,23 +13798,26 @@ def research_run_backtest_api(request):
             return JsonResponse({"error": "years must be 1-5"}, status=400)
 
         from backtesting.reports import ReportGenerator
+
         rg = ReportGenerator(index=index, years=years, tier=tier)
         result = rg.generate_all()
         metrics = result.get("metrics", {})
 
-        return JsonResponse({
-            "status":       "success",
-            "index":        index,
-            "years":        years,
-            "total_trades": metrics.get("total_trades", 0),
-            "win_rate":     metrics.get("win_rate", 0),
-            "sharpe":       metrics.get("sharpe", 0),
-            "profit_factor":metrics.get("profit_factor", 0),
-            "data_tiers":   metrics.get("data_tiers", []),
-            "reports":      list(result.get("paths", {}).keys()),
-            "message":      f"Backtest complete: {metrics.get('total_trades', 0)} trades, "
-                            f"{metrics.get('win_rate', 0)}% win rate",
-        })
+        return JsonResponse(
+            {
+                "status": "success",
+                "index": index,
+                "years": years,
+                "total_trades": metrics.get("total_trades", 0),
+                "win_rate": metrics.get("win_rate", 0),
+                "sharpe": metrics.get("sharpe", 0),
+                "profit_factor": metrics.get("profit_factor", 0),
+                "data_tiers": metrics.get("data_tiers", []),
+                "reports": list(result.get("paths", {}).keys()),
+                "message": f"Backtest complete: {metrics.get('total_trades', 0)} trades, "
+                f"{metrics.get('win_rate', 0)}% win rate",
+            }
+        )
     except Exception as e:
         return JsonResponse({"error": str(e)}, status=500)
 
@@ -9622,13 +13835,20 @@ def research_reports_api(request):
             fpath = os.path.join(reports_dir, fname)
             if os.path.isfile(fpath):
                 import datetime as _dt
+
                 mtime = _dt.datetime.fromtimestamp(os.path.getmtime(fpath))
-                files.append({
-                    "name":     fname,
-                    "size_kb":  round(os.path.getsize(fpath) / 1024, 1),
-                    "modified": mtime.isoformat(),
-                    "url":      f"/static/reports/{fname}" if fname.endswith(".csv") else None,
-                })
+                files.append(
+                    {
+                        "name": fname,
+                        "size_kb": round(os.path.getsize(fpath) / 1024, 1),
+                        "modified": mtime.isoformat(),
+                        "url": (
+                            f"/static/reports/{fname}"
+                            if fname.endswith(".csv")
+                            else None
+                        ),
+                    }
+                )
     return JsonResponse({"reports": files})
 
 
@@ -9640,12 +13860,14 @@ def fetch_daily_data_api(request):
     Runs run_update in a background thread, returns immediately.
     """
     import threading as _th
+
     index = request.POST.get("index", "NIFTY").upper()
     if not request.user.is_staff:
         return JsonResponse({"status": "error", "message": "Staff only"}, status=403)
 
     def _bg():
         from django.db import close_old_connections
+
         close_old_connections()
         try:
             run_update(auto=False, index=index, _days_override=5)
@@ -9653,7 +13875,9 @@ def fetch_daily_data_api(request):
             pass
 
     _th.Thread(target=_bg, daemon=True).start()
-    return JsonResponse({"status": "ok", "message": f"{index} data fetch started — refreshing in 15s"})
+    return JsonResponse(
+        {"status": "ok", "message": f"{index} data fetch started — refreshing in 15s"}
+    )
 
 
 @login_required
@@ -9666,34 +13890,47 @@ def revalidate_entry_api(request):
         return JsonResponse({"status": "error", "message": "POST required"}, status=405)
 
     import math as _math
-    index  = request.POST.get("index", "NIFTY").upper()
-    side   = request.POST.get("side", "CE").upper()   # CE or PE
+
+    index = request.POST.get("index", "NIFTY").upper()
+    side = request.POST.get("side", "CE").upper()  # CE or PE
     entry_lo = float(request.POST.get("entry_lo", 0) or 0)
     entry_hi = float(request.POST.get("entry_hi", 0) or 0)
-    t1       = float(request.POST.get("t1", 0) or 0)
-    sl       = float(request.POST.get("sl", 0) or 0)
+    t1 = float(request.POST.get("t1", 0) or 0)
+    sl = float(request.POST.get("sl", 0) or 0)
 
     try:
         from optionchain.data_cache import get as _dc_get
+
         _dc = _dc_get(index) or {}
         ltp = float(_dc.get("atm_ce" if side == "CE" else "atm_pe", 0) or 0)
 
         if not ltp:
-            return JsonResponse({"status": "error", "message": "Live price unavailable — Upstox not connected"})
+            return JsonResponse(
+                {
+                    "status": "error",
+                    "message": "Live price unavailable — Upstox not connected",
+                }
+            )
 
         if entry_lo and entry_hi:
             if ltp < sl:
-                status = "DANGER"; note = f"Premium ₹{ltp:.1f} already below SL ₹{sl:.1f} — DO NOT ENTER"
+                status = "DANGER"
+                note = f"Premium ₹{ltp:.1f} already below SL ₹{sl:.1f} — DO NOT ENTER"
             elif ltp <= entry_lo:
-                status = "EARLY";  note = f"Premium ₹{ltp:.1f} below entry zone — wait for ₹{entry_lo:.0f}"
+                status = "EARLY"
+                note = f"Premium ₹{ltp:.1f} below entry zone — wait for ₹{entry_lo:.0f}"
             elif ltp <= entry_hi:
-                status = "VALID";  note = f"Premium ₹{ltp:.1f} is IN ENTRY ZONE (₹{entry_lo:.0f}–₹{entry_hi:.0f}) — BUY NOW"
+                status = "VALID"
+                note = f"Premium ₹{ltp:.1f} is IN ENTRY ZONE (₹{entry_lo:.0f}–₹{entry_hi:.0f}) — BUY NOW"
             elif t1 and ltp >= t1:
-                status = "EXPIRED"; note = f"Premium ₹{ltp:.1f} hit T1 — signal expired, don't chase"
+                status = "EXPIRED"
+                note = f"Premium ₹{ltp:.1f} hit T1 — signal expired, don't chase"
             else:
-                status = "CHASE";  note = f"Premium ₹{ltp:.1f} above zone ₹{entry_hi:.0f} — chasing, skip"
+                status = "CHASE"
+                note = f"Premium ₹{ltp:.1f} above zone ₹{entry_hi:.0f} — chasing, skip"
         else:
-            status = "LIVE"; note = f"Live premium: ₹{ltp:.1f}"
+            status = "LIVE"
+            note = f"Live premium: ₹{ltp:.1f}"
 
         return JsonResponse({"status": status, "ltp": round(ltp, 2), "note": note})
     except Exception as e:
@@ -9723,24 +13960,582 @@ def force_generate_signal_api(request):
     _last = _cache.get(_rate_key)
     if _last:
         _wait = int(300 - (_t.time() - _last))
-        return JsonResponse({
-            "status": "rate_limited",
-            "message": f"Please wait {_wait}s before triggering again.",
-            "wait_seconds": _wait,
-        }, status=429)
+        return JsonResponse(
+            {
+                "status": "rate_limited",
+                "message": f"Please wait {_wait}s before triggering again.",
+                "wait_seconds": _wait,
+            },
+            status=429,
+        )
 
     _cache.set(_rate_key, _t.time(), timeout=300)
 
     try:
         from accounts.tasks import generate_trade_signals
-        generate_trade_signals.apply_async(kwargs={"rapid": True})
-        return JsonResponse({
-            "status": "ok",
-            "message": "Signal generation triggered — refreshing in 12s",
-        })
-    except Exception as _e:
-        return JsonResponse({
-            "status": "error",
-            "message": f"Trigger failed: {_e}",
-        }, status=500)
 
+        generate_trade_signals.apply_async(kwargs={"rapid": True})
+        return JsonResponse(
+            {
+                "status": "ok",
+                "message": "Signal generation triggered — refreshing in 12s",
+            }
+        )
+    except Exception as _e:
+        return JsonResponse(
+            {
+                "status": "error",
+                "message": f"Trigger failed: {_e}",
+            },
+            status=500,
+        )
+
+
+# ── Stock Screener ────────────────────────────────────────────────────────────
+
+
+@login_required
+def stock_screener(request):
+    """
+    /marketdata/screener/ — Multi-instrument signal screener.
+    Shows live CE/PE option signals + futures signals for top 50 F&O stocks.
+    Requires Pro or Institutional subscription.
+    """
+    from django.core.cache import cache as _cache
+    import json as _json
+    from accounts.models import Subscription
+
+    sub = getattr(request.user, "subscription", None)
+    has_stock_signals = (
+        (sub and sub.has_stock_signals)
+        or request.user.is_staff
+        or request.user.is_superuser
+    )
+
+    signals = []
+    cached_at = None
+    error_msg = None
+    sector = request.GET.get("sector", "").upper()
+    direction = request.GET.get("direction", "").upper()
+    sig_type = request.GET.get("type", "options").lower()  # options | futures
+    force = request.GET.get("refresh") == "1"
+
+    _cache_key = "stock_screener:results"
+
+    if has_stock_signals:
+        if not force:
+            _cached = _cache.get(_cache_key)
+            if _cached:
+                try:
+                    _d = _json.loads(_cached) if isinstance(_cached, str) else _cached
+                    signals = _d.get("signals", [])
+                    cached_at = _d.get("cached_at", "")
+                except Exception:
+                    pass
+
+        if not signals or force:
+            try:
+                from marketdata.models_indicators import VIXIndicator
+
+                _vix_row = VIXIndicator.objects.order_by("-date").first()
+                _vix = float(_vix_row.vix_value) if _vix_row else 15.0
+            except Exception:
+                _vix = 15.0
+
+            try:
+                from marketdata.stock_signal_engine import scan_stocks
+
+                signals = scan_stocks(vix=_vix)
+                import datetime as _dt
+
+                cached_at = _dt.datetime.now().strftime("%H:%M")
+                _cache.set(
+                    _cache_key, {"signals": signals, "cached_at": cached_at}, 300
+                )
+                # persist top signals to DB
+                _persist_stock_signals(signals)
+            except Exception as _e:
+                logger.error("stock_screener scan error: %s", _e)
+                error_msg = str(_e)
+
+    # Load last 5 days of saved signals
+    from marketdata.models import StockSignal
+    import datetime as _dt2
+
+    _since = _dt2.date.today() - _dt2.timedelta(days=5)
+    recent_db = list(
+        StockSignal.objects.filter(scan_date__gte=_since).order_by("-generated_at")[
+            :200
+        ]
+    )
+
+    # Apply filters to live signals
+    filtered = signals
+    if sector:
+        filtered = [s for s in filtered if s.get("sector", "").upper() == sector]
+    if direction:
+        filtered = [s for s in filtered if s.get("direction", "").upper() == direction]
+
+    # All unique sectors for filter UI
+    all_sectors = sorted({s.get("sector", "") for s in signals if s.get("sector")})
+
+    # Build stats
+    bull_count = sum(1 for s in signals if s.get("direction") == "BULLISH")
+    bear_count = sum(1 for s in signals if s.get("direction") == "BEARISH")
+    a_plus = sum(1 for s in signals if s.get("grade") in ("A+", "A"))
+
+    return render(
+        request,
+        "marketdata/screener.html",
+        {
+            "active_nav": "screener",
+            "signals": filtered,
+            "all_signals": signals,
+            "recent_db": recent_db,
+            "cached_at": cached_at,
+            "error_msg": error_msg,
+            "has_stock_signals": has_stock_signals,
+            "all_sectors": all_sectors,
+            "sector_filter": sector,
+            "direction_filter": direction,
+            "sig_type": sig_type,
+            "bull_count": bull_count,
+            "bear_count": bear_count,
+            "a_plus_count": a_plus,
+            "total_signals": len(signals),
+            "page_title": "Stock F&O Screener",
+        },
+    )
+
+
+def _persist_stock_signals(signals):
+    """Save today's top stock signals to DB (deduplicated by symbol+date)."""
+    from marketdata.models import StockSignal
+    import datetime as _dt3
+
+    today = _dt3.date.today()
+    for s in signals[:30]:
+        if StockSignal.objects.filter(symbol=s["symbol"], scan_date=today).exists():
+            continue
+        try:
+            StockSignal.objects.create(
+                symbol=s["symbol"],
+                sector=s.get("sector", ""),
+                signal_type="OPTION_CE" if s["direction"] == "BULLISH" else "OPTION_PE",
+                direction=s["direction"],
+                grade=s.get("grade", "C"),
+                score=s.get("score", 0),
+                spot=s["spot"],
+                strike=s.get("strike"),
+                expiry=s.get("expiry", ""),
+                dte=s.get("dte", 7),
+                lot=s.get("lot", 100),
+                entry_lo=s["entry_lo"],
+                entry_hi=s["entry_hi"],
+                stop_loss=s["sl"],
+                target1=s["t1"],
+                target2=s["t2"],
+                rsi=s.get("rsi"),
+                ema20=s.get("ema20"),
+                ema50=s.get("ema50"),
+                atr_pct=s.get("atr_pct"),
+                vol_ratio=s.get("vol_ratio"),
+                chg_pct=s.get("chg_pct"),
+            )
+        except Exception:
+            pass
+
+
+# ── Live NSE FO stock prices (for screener overlay) ──────────────────────────
+
+
+def _fetch_fo_live_prices():
+    """Fetch live prices for top FO stocks from NSE constituent APIs. Cached 60s."""
+    _ck = "fo_live_prices_v1"
+    hit = cache.get(_ck)
+    if hit is not None:
+        return hit
+    result = {}
+    try:
+        from nsepython import nsefetch
+
+        for _idx in (
+            "NIFTY%2050",
+            "NIFTY%20BANK",
+            "NIFTY%20IT",
+            "NIFTY%20PHARMA",
+            "NIFTY%20FMCG",
+            "NIFTY%20AUTO",
+            "NIFTY%20METAL",
+            "NIFTY%20ENERGY",
+        ):
+            try:
+                _d = nsefetch(
+                    f"https://www.nseindia.com/api/equity-stockIndices?index={_idx}"
+                )
+                for item in _d.get("data") or []:
+                    sym = item.get("symbol", "")
+                    lp = float(item.get("lastPrice", 0) or 0)
+                    if sym and lp:
+                        result[sym] = {
+                            "price": lp,
+                            "chg_pct": round(float(item.get("pChange", 0) or 0), 2),
+                        }
+            except Exception:
+                continue
+    except Exception:
+        pass
+    cache.set(_ck, result, 60 if result else 30)
+    return result
+
+
+@login_required
+def screener_data_api(request):
+    """JSON API — screener signals for AJAX auto-refresh. GET /marketdata/api/screener/"""
+    import datetime as _sdt
+
+    sub = getattr(request.user, "subscription", None)
+    has_access = (
+        (sub and sub.has_stock_signals)
+        or request.user.is_staff
+        or request.user.is_superuser
+    )
+    if not has_access:
+        return JsonResponse({"error": "Access denied"}, status=403)
+
+    force = request.GET.get("refresh") == "1"
+    _ckey = "stock_screener:results"
+    signals = []
+    cached_at = None
+
+    if not force:
+        _hit = cache.get(_ckey)
+        if _hit:
+            signals = _hit.get("signals", [])
+            cached_at = _hit.get("cached_at", "")
+
+    if not signals or force:
+        try:
+            from marketdata.models_indicators import VIXIndicator
+
+            vix_row = VIXIndicator.objects.order_by("-date").first()
+            _vix = float(vix_row.vix_value) if vix_row else 15.0
+        except Exception:
+            _vix = 15.0
+        try:
+            from marketdata.stock_signal_engine import scan_stocks
+
+            signals = scan_stocks(vix=_vix)
+            cached_at = _sdt.datetime.now().strftime("%H:%M")
+            cache.set(_ckey, {"signals": signals, "cached_at": cached_at}, 300)
+            _persist_stock_signals(signals)
+        except Exception as _e:
+            return JsonResponse({"error": str(_e), "signals": []}, status=500)
+
+    # Overlay live NSE prices (non-blocking — best-effort)
+    try:
+        _live = _fetch_fo_live_prices()
+        if _live:
+            import copy as _copy
+
+            signals = _copy.deepcopy(signals)
+            for s in signals:
+                lp = _live.get(s["symbol"])
+                if lp and lp["price"] > 0:
+                    s["spot"] = round(lp["price"], 2)
+                    s["chg_pct"] = lp["chg_pct"]
+    except Exception:
+        pass
+
+    # Filters
+    _sector = request.GET.get("sector", "").upper()
+    _direction = request.GET.get("direction", "").upper()
+    _grade_f = request.GET.get("grade", "")
+    filtered = signals
+    if _sector:
+        filtered = [s for s in filtered if s.get("sector", "").upper() == _sector]
+    if _direction:
+        filtered = [s for s in filtered if s.get("direction", "").upper() == _direction]
+    if _grade_f:
+        filtered = [s for s in filtered if s.get("grade", "") == _grade_f]
+
+    # Serialize dates
+    out = []
+    for s in filtered:
+        item = dict(s)
+        if hasattr(item.get("expiry"), "strftime"):
+            item["expiry"] = item["expiry"].strftime("%d %b")
+        out.append(item)
+
+    bull = sum(1 for s in signals if s.get("direction") == "BULLISH")
+    bear = sum(1 for s in signals if s.get("direction") == "BEARISH")
+    a_plus = sum(1 for s in signals if s.get("grade") in ("A+", "A"))
+    best = max((s.get("score", 0) for s in signals), default=0)
+
+    try:
+        ttl = cache.ttl(_ckey) or 300
+    except Exception:
+        ttl = 300
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "signals": out,
+            "total": len(signals),
+            "bull_count": bull,
+            "bear_count": bear,
+            "a_plus_count": a_plus,
+            "best_score": best,
+            "cached_at": cached_at,
+            "filtered_count": len(out),
+            "next_refresh_in": max(int(ttl), 0),
+            "all_sectors": sorted(
+                {s.get("sector", "") for s in signals if s.get("sector")}
+            ),
+        }
+    )
+
+
+# ── IV Rank API ─────────────────────────────────────────────────────────────
+
+@require_GET
+def iv_rank_api(request):
+    """Return current IV Rank (52-week VIX percentile) for the given index."""
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        index = "NIFTY"
+
+    _cache_key = f"iv_rank_{index}"
+    cached = cache.get(_cache_key)
+    if cached:
+        iv_rank, iv_rank_label, iv_rank_color = cached
+        return JsonResponse({
+            "index": index,
+            "iv_rank": iv_rank,
+            "iv_rank_label": iv_rank_label,
+            "iv_rank_color": iv_rank_color,
+            "signal": "CHEAP" if iv_rank < 50 else ("EXPENSIVE" if iv_rank >= 80 else "FAIR"),
+            "cached": True,
+        })
+
+    # Compute from VIXIndicator history (fast DB path)
+    try:
+        from marketdata.models_indicators import VIXIndicator
+        import datetime as _dt
+
+        year_ago = now().date() - _dt.timedelta(days=365)
+        rows = VIXIndicator.objects.filter(date__gte=year_ago).values_list("vix_value", flat=True)
+        vals = [float(v) for v in rows]
+        current_row = VIXIndicator.objects.order_by("-date").first()
+        vix_now = float(current_row.vix_value) if current_row else 15.0
+
+        if len(vals) >= 10:
+            vix_lo, vix_hi = min(vals), max(vals)
+            iv_rank = round((vix_now - vix_lo) / (vix_hi - vix_lo) * 100) if vix_hi > vix_lo else 50
+            iv_rank = max(0, min(100, iv_rank))
+            # IV Percentile: % of past days where VIX was lower than today
+            iv_percentile = round(sum(1 for v in vals if v < vix_now) / len(vals) * 100)
+        else:
+            vix_lo, vix_hi = 9.5, 28.0
+            iv_rank = round((vix_now - vix_lo) / (vix_hi - vix_lo) * 100)
+            iv_rank = max(0, min(100, iv_rank))
+            iv_percentile = iv_rank
+
+        if iv_rank >= 80:
+            iv_rank_label, iv_rank_color = "HIGH — options EXPENSIVE", "var(--red)"
+            signal = "EXPENSIVE"
+        elif iv_rank >= 50:
+            iv_rank_label, iv_rank_color = "FAIR — normal entry", "var(--gold)"
+            signal = "FAIR"
+        else:
+            iv_rank_label, iv_rank_color = "LOW — options CHEAP", "var(--green)"
+            signal = "CHEAP"
+
+        cache.set(_cache_key, (iv_rank, iv_rank_label, iv_rank_color), 3600)
+
+        return JsonResponse({
+            "index": index,
+            "iv_rank": iv_rank,
+            "iv_percentile": iv_percentile,
+            "iv_rank_label": iv_rank_label,
+            "iv_rank_color": iv_rank_color,
+            "vix_now": vix_now,
+            "vix_52w_low": vix_lo,
+            "vix_52w_high": vix_hi,
+            "signal": signal,
+            "cached": False,
+        })
+    except Exception as e:
+        return JsonResponse({"index": index, "iv_rank": None, "signal": "N/A", "error": str(e)})
+
+
+# ── Payoff Diagram API ──────────────────────────────────────────────────────
+
+@require_GET
+def payoff_diagram_api(request):
+    """
+    Compute option payoff at expiry across a range of spot prices.
+    Query params:
+      index   = NIFTY (for lot size / step)
+      legs    = PE:23500:105:1:BUY,CE:23600:90:1:SELL   (comma-separated)
+                format per leg: {type}:{strike}:{premium}:{lots}:{BUY|SELL}
+    Returns:
+      spots[], pnl[], breakevens[], max_loss, max_profit, net_premium
+    """
+    import math as _math
+
+    index = request.GET.get("index", "NIFTY").upper()
+    legs_raw = request.GET.get("legs", "")
+
+    STEP_MAP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
+    try:
+        lot_size = get_index_config(index)["lot_size"]
+    except Exception:
+        lot_size = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(index, 65)
+    step = STEP_MAP.get(index, 50)
+
+    legs = []
+    for raw in legs_raw.split(","):
+        parts = raw.strip().split(":")
+        if len(parts) != 5:
+            continue
+        try:
+            opt_type, strike, premium, lots, action = parts
+            legs.append({
+                "type": opt_type.upper(),
+                "strike": int(strike),
+                "premium": float(premium),
+                "lots": int(lots),
+                "action": action.upper(),
+            })
+        except (ValueError, TypeError):
+            continue
+
+    if not legs:
+        return JsonResponse({"error": "No valid legs provided. Format: PE:23500:105:1:BUY"}, status=400)
+
+    # Determine spot range: ATM ± 15%
+    atm = legs[0]["strike"]
+    spot_lo = int(atm * 0.85 // step * step)
+    spot_hi = int(atm * 1.15 // step * step) + step
+    spots = list(range(spot_lo, spot_hi + 1, step))
+
+    # Net premium paid (positive = debit, negative = credit)
+    net_premium = 0
+    for leg in legs:
+        sign = 1 if leg["action"] == "BUY" else -1
+        net_premium += sign * leg["premium"] * leg["lots"] * lot_size
+
+    # Compute P&L at expiry for each spot
+    pnl = []
+    for spot in spots:
+        total = 0
+        for leg in legs:
+            opt_type = leg["type"]
+            k = leg["strike"]
+            prem = leg["premium"]
+            n_lots = leg["lots"]
+            qty = n_lots * lot_size
+
+            if opt_type == "CE":
+                intrinsic = max(0.0, spot - k)
+            else:
+                intrinsic = max(0.0, k - spot)
+
+            if leg["action"] == "BUY":
+                total += (intrinsic - prem) * qty
+            else:
+                total += (prem - intrinsic) * qty
+
+        pnl.append(round(total))
+
+    # Breakevens: spots where pnl crosses zero
+    breakevens = []
+    for i in range(len(pnl) - 1):
+        if (pnl[i] < 0 and pnl[i + 1] >= 0) or (pnl[i] >= 0 and pnl[i + 1] < 0):
+            # Linear interpolation
+            frac = -pnl[i] / (pnl[i + 1] - pnl[i]) if pnl[i + 1] != pnl[i] else 0
+            be = spots[i] + frac * (spots[i + 1] - spots[i])
+            breakevens.append(round(be))
+
+    max_loss = min(pnl)
+    max_profit_val = max(pnl)
+
+    return JsonResponse({
+        "spots": spots,
+        "pnl": pnl,
+        "breakevens": breakevens,
+        "max_loss": max_loss,
+        "max_profit": None if max_profit_val > 500000 else max_profit_val,  # unlimited = None
+        "net_premium": round(net_premium),
+        "lot_size": lot_size,
+        "legs": legs,
+    })
+
+
+# ═══════════════════════════════════════════════════════════════
+# Phase 1.4 — Historical PCR / OI Chart API
+# ═══════════════════════════════════════════════════════════════
+
+@login_required
+def pcr_history_api(request):
+    """Returns 30-day PCR + VIX history for the PCR trend chart on Market Insights."""
+    from django.core.cache import cache as _cache
+    import json as _json
+
+    index = request.GET.get("index", "NIFTY").upper()
+    days = min(int(request.GET.get("days", 30)), 90)
+    cache_key = f"pcr_history_api:{index}:{days}"
+    cached = _cache.get(cache_key)
+    if cached:
+        return JsonResponse(_json.loads(cached))
+
+    cutoff = date.today() - timedelta(days=days)
+    records = (
+        MarketRecord.objects.filter(index=index, date__gte=cutoff)
+        .order_by("date")
+        .values("date", "pcr", "vix")
+    )
+
+    dates, pcr_vals, vix_vals = [], [], []
+    for r in records:
+        if r["pcr"] is not None:
+            dates.append(r["date"].strftime("%d %b"))
+            pcr_vals.append(round(float(r["pcr"]), 2))
+            vix_vals.append(round(float(r["vix"]), 1) if r["vix"] else None)
+
+    payload = {"dates": dates, "pcr": pcr_vals, "vix": vix_vals, "index": index, "days": days}
+    _cache.set(cache_key, _json.dumps(payload), 3600)
+    return JsonResponse(payload)
+
+
+# ═══════════════════════════════════════════════════════════════
+# Phase 1.6 — Events & Earnings Calendar API
+# ═══════════════════════════════════════════════════════════════
+
+@login_required
+def events_api(request):
+    """Returns upcoming EventCalendar entries as JSON."""
+    from accounts.models import EventCalendar
+    days = min(int(request.GET.get("days", 30)), 180)
+    cutoff_from = date.today()
+    cutoff_to = cutoff_from + timedelta(days=days)
+    events = (
+        EventCalendar.objects.filter(date__gte=cutoff_from, date__lte=cutoff_to)
+        .order_by("date")
+    )
+    data = []
+    for ev in events:
+        data.append({
+            "date": ev.date.strftime("%d %b %Y"),
+            "date_iso": ev.date.isoformat(),
+            "title": ev.title,
+            "event_type": ev.event_type,
+            "event_type_label": ev.get_event_type_display(),
+            "impact": ev.impact,
+            "impact_color": ev.impact_color,
+            "index_affected": ev.index_affected,
+            "strategy_note": ev.strategy_note,
+            "days_away": ev.days_away,
+        })
+    return JsonResponse({"events": data, "count": len(data)})

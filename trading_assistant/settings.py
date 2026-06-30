@@ -615,28 +615,55 @@ LOGGING = {
             "format": "{levelname} {asctime} {module} {message}",
             "style": "{",
         },
+        # Structured JSON formatter for production log aggregators (Datadog, Loki, CloudWatch)
+        # In DEBUG mode we keep the human-readable "verbose" formatter.
+        "json": {
+            "()": "logging.Formatter",
+            "format": '{"time":"%(asctime)s","level":"%(levelname)s","logger":"%(name)s","module":"%(module)s","message":"%(message)s"}',
+        },
     },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
-            "formatter": "verbose",
+            # Use JSON in production, verbose in development
+            "formatter": "verbose" if DEBUG else "json",
+        },
+        # Rotating file handler — keeps last 7 days of logs, 10MB per file
+        "file": {
+            "class": "logging.handlers.RotatingFileHandler",
+            "filename": os.path.join(BASE_DIR, "logs", "django.log"),
+            "maxBytes": 10 * 1024 * 1024,  # 10 MB
+            "backupCount": 7,
+            "formatter": "verbose" if DEBUG else "json",
         },
     },
     "loggers": {
         "django": {
-            "handlers": ["console"],
+            "handlers": ["console", "file"],
             "level": os.getenv("DJANGO_LOG_LEVEL", "INFO"),
         },
         "marketdata": {
-            "handlers": ["console"],
+            "handlers": ["console", "file"],
             "level": "INFO",
         },
         "accounts": {
-            "handlers": ["console"],
+            "handlers": ["console", "file"],
+            "level": "INFO",
+        },
+        "autotrade": {
+            "handlers": ["console", "file"],
             "level": "INFO",
         },
         "optionchain": {
-            "handlers": ["console"],
+            "handlers": ["console", "file"],
+            "level": "INFO",
+        },
+        "traps": {
+            "handlers": ["console", "file"],
+            "level": "INFO",
+        },
+        "strategy": {
+            "handlers": ["console", "file"],
             "level": "INFO",
         },
         # Suppress yfinance verbose output

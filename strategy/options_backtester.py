@@ -3,6 +3,7 @@ Options backtest engine for pre-built algos.
 Uses yfinance spot data + Black-Scholes ATM premium for 1Y simulation.
 Supports: combo, orb, signal, trend algo types.
 """
+
 import math
 import logging
 from datetime import date, timedelta
@@ -10,10 +11,18 @@ from collections import defaultdict
 
 logger = logging.getLogger(__name__)
 
-LOT_SIZES    = {"NIFTY": 65, "SENSEX": 10, "BANKNIFTY": 15}
+def _lot_size_fn(index: str) -> int:
+    try:
+        from marketdata.models import get_index_config
+        return get_index_config(index.upper())["lot_size"]
+    except Exception:
+        return {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(index.upper(), 65)
+
+
+LOT_SIZES = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}  # kept for backward compat
 STRIKE_STEPS = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
-YF_SYMBOLS   = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
-YF_VIX       = "^INDIAVIX"
+YF_SYMBOLS = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
+YF_VIX = "^INDIAVIX"
 
 
 def _atm(spot: float, index: str) -> int:
@@ -51,8 +60,9 @@ def _rsi(closes: list, period: int = 14) -> float:
     return 100 - (100 / (1 + rs))
 
 
-def run_options_backtest(index: str, algo_type: str, config: dict,
-                         days: int = 365) -> dict:
+def run_options_backtest(
+    index: str, algo_type: str, config: dict, days: int = 365
+) -> dict:
     """
     Run 1Y option buying backtest for the given algo type.
     Returns full stats dict ready to save to PreBuiltAlgo model.
@@ -63,17 +73,19 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
     except ImportError:
         return {"error": "yfinance/pandas not available"}
 
-    end   = date.today()
+    end = date.today()
     start = end - timedelta(days=days + 30)  # extra buffer for indicators
 
     sym = YF_SYMBOLS.get(index.upper(), "^NSEI")
     logger.info("[BACKTEST] Downloading %s (%s) from %s to %s", index, sym, start, end)
 
     try:
-        df_spot = yf.download(sym, start=str(start), end=str(end),
-                              progress=False, auto_adjust=True)
-        df_vix  = yf.download(YF_VIX, start=str(start), end=str(end),
-                              progress=False, auto_adjust=True)
+        df_spot = yf.download(
+            sym, start=str(start), end=str(end), progress=False, auto_adjust=True
+        )
+        df_vix = yf.download(
+            YF_VIX, start=str(start), end=str(end), progress=False, auto_adjust=True
+        )
     except Exception as e:
         logger.error("[BACKTEST] yfinance download error: %s", e)
         return {"error": str(e)}
@@ -96,7 +108,7 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
         vix_map = df_vix["Close"].to_dict()
 
     closes = list(df_spot["Close"].values)
-    dates  = list(df_spot.index)
+    dates = list(df_spot.index)
 
     # Restrict to last `days` trading days
     cutoff = end - timedelta(days=days)
@@ -107,39 +119,39 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
             break
     trade_start = max(trade_start, 20)  # need 20 bars for indicators
 
-    sl_pct  = config.get("sl_pct",  25) / 100
+    sl_pct = config.get("sl_pct", 25) / 100
     tgt_pct = config.get("target_pct", 50) / 100
-    lot_size = LOT_SIZES.get(index.upper(), 65)
-    lots     = 1  # backtest assumes 1 lot
+    lot_size = _lot_size_fn(index)
+    lots = 1  # backtest assumes 1 lot
 
     initial_capital = 100_000.0
-    equity   = initial_capital
+    equity = initial_capital
     equity_curve = [{"date": str(dates[trade_start]), "equity": round(equity, 2)}]
-    trade_log    = []
-    monthly_pnl  = defaultdict(float)
+    trade_log = []
+    monthly_pnl = defaultdict(float)
 
-    win_pnl_total  = 0.0
+    win_pnl_total = 0.0
     loss_pnl_total = 0.0
 
     backtest_from = None
-    backtest_to   = str(dates[-1])
+    backtest_to = str(dates[-1])
 
     for i in range(trade_start, len(dates)):
-        d         = dates[i]
-        row       = df_spot.iloc[i]
-        spot      = float(row["Close"])
+        d = dates[i]
+        row = df_spot.iloc[i]
+        spot = float(row["Close"])
         spot_open = float(row["Open"])
-        vix       = float(vix_map.get(d, 15.0) or 15.0)
-        atm       = _atm(spot, index)
+        vix = float(vix_map.get(d, 15.0) or 15.0)
+        atm = _atm(spot, index)
 
         # Days to next weekly expiry (approx 3 trading days for intraday)
         dte = 3
         premium = _bs_premium(spot, vix, dte)
 
-        sl     = round(premium * (1 - sl_pct), 2)
+        sl = round(premium * (1 - sl_pct), 2)
         target = round(premium * (1 + tgt_pct), 2)
 
-        hist_closes = closes[max(0, i - 50): i]
+        hist_closes = closes[max(0, i - 50) : i]
 
         option_type = _get_direction(
             algo_type=algo_type,
@@ -159,63 +171,64 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
             backtest_from = str(d)
 
         # Simulate intraday option premium using ATM delta model (~0.50)
-        high       = float(row["High"])
-        low        = float(row["Low"])
-        spot_open  = float(row["Open"])
-        delta      = 0.50
+        high = float(row["High"])
+        low = float(row["Low"])
+        spot_open = float(row["Open"])
+        delta = 0.50
 
-        pts_up   = max(0.0, high - spot_open)
+        pts_up = max(0.0, high - spot_open)
         pts_down = max(0.0, spot_open - low)
 
         # Net direction of the day (close vs open = actual intraday result)
         net_move = spot - spot_open  # positive = bullish day
 
         if option_type == "CE":
-            fav_pts  = max(0.0, net_move)  if net_move > 0 else 0
-            adv_pts  = max(0.0, -net_move) if net_move < 0 else 0
-            fav_high = round(premium + delta * pts_up,   2)
-            adv_low  = round(premium - delta * pts_down, 2)
+            fav_pts = max(0.0, net_move) if net_move > 0 else 0
+            adv_pts = max(0.0, -net_move) if net_move < 0 else 0
+            fav_high = round(premium + delta * pts_up, 2)
+            adv_low = round(premium - delta * pts_down, 2)
         else:
-            fav_pts  = max(0.0, -net_move) if net_move < 0 else 0
-            adv_pts  = max(0.0, net_move)  if net_move > 0 else 0
+            fav_pts = max(0.0, -net_move) if net_move < 0 else 0
+            adv_pts = max(0.0, net_move) if net_move > 0 else 0
             fav_high = round(premium + delta * pts_down, 2)
-            adv_low  = round(premium - delta * pts_up,   2)
+            adv_low = round(premium - delta * pts_up, 2)
 
-        adv_low  = max(adv_low, 5.0)
+        adv_low = max(adv_low, 5.0)
         fav_high = max(fav_high, adv_low + 1)
 
         # Assume favorable move comes before adverse move when net day is in our favor
-        favorable_day = (net_move > 0 and option_type == "CE") or \
-                        (net_move < 0 and option_type == "PE")
+        favorable_day = (net_move > 0 and option_type == "CE") or (
+            net_move < 0 and option_type == "PE"
+        )
 
-        exit_price  = None
+        exit_price = None
         exit_reason = None
 
         if favorable_day:
             # Check target first (move went our way)
             if fav_high >= target:
-                exit_price  = target
+                exit_price = target
                 exit_reason = "TARGET"
             elif adv_low <= sl:
                 # Both target not reached AND SL hit (choppy) → SL
-                exit_price  = sl
+                exit_price = sl
                 exit_reason = "SL"
             else:
                 # Partial gain day — exit near EOD close
-                eod_prem    = round(premium + delta * net_move * 0.7, 2)
-                exit_price  = max(eod_prem, 5.0)
+                eod_prem = round(premium + delta * net_move * 0.7, 2)
+                exit_price = max(eod_prem, 5.0)
                 exit_reason = "EOD"
         else:
             # Unfavorable day — SL first check
             if adv_low <= sl:
-                exit_price  = sl
+                exit_price = sl
                 exit_reason = "SL"
             else:
-                eod_prem    = round(premium + delta * net_move * 0.7, 2)
-                exit_price  = max(eod_prem, 5.0)
+                eod_prem = round(premium + delta * net_move * 0.7, 2)
+                exit_price = max(eod_prem, 5.0)
                 exit_reason = "EOD"
 
-        pnl     = round((exit_price - premium) * lot_size * lots, 2)
+        pnl = round((exit_price - premium) * lot_size * lots, 2)
         pnl_pct = round((exit_price - premium) / premium * 100, 2)
 
         equity += pnl
@@ -224,20 +237,22 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
         month_key = d.strftime("%Y-%m")
         monthly_pnl[month_key] = round(monthly_pnl[month_key] + pnl, 2)
 
-        trade_log.append({
-            "date":       str(d),
-            "index":      index,
-            "strike":     atm,
-            "option_type": option_type,
-            "entry":      premium,
-            "exit":       exit_price,
-            "sl":         sl,
-            "target":     target,
-            "pnl":        pnl,
-            "pnl_pct":    pnl_pct,
-            "exit_reason": exit_reason,
-            "lots":       lots,
-        })
+        trade_log.append(
+            {
+                "date": str(d),
+                "index": index,
+                "strike": atm,
+                "option_type": option_type,
+                "entry": premium,
+                "exit": exit_price,
+                "sl": sl,
+                "target": target,
+                "pnl": pnl,
+                "pnl_pct": pnl_pct,
+                "exit_reason": exit_reason,
+                "lots": lots,
+            }
+        )
 
         if pnl > 0:
             win_pnl_total += pnl
@@ -247,13 +262,13 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
     if not trade_log:
         return {"error": "No trades generated in backtest"}
 
-    wins   = sum(1 for t in trade_log if t["pnl"] > 0)
+    wins = sum(1 for t in trade_log if t["pnl"] > 0)
     losses = len(trade_log) - wins
     total_trades = len(trade_log)
-    gross_pnl    = round(equity - initial_capital, 2)
-    win_rate     = round(wins / total_trades * 100, 2)
+    gross_pnl = round(equity - initial_capital, 2)
+    win_rate = round(wins / total_trades * 100, 2)
     profit_factor = round(win_pnl_total / loss_pnl_total, 2) if loss_pnl_total else 99.0
-    avg_win  = round(win_pnl_total / wins, 2) if wins else 0
+    avg_win = round(win_pnl_total / wins, 2) if wins else 0
     avg_loss = round(loss_pnl_total / losses, 2) if losses else 0
     rr_ratio = round(avg_win / avg_loss, 2) if avg_loss else 99.0
 
@@ -285,32 +300,36 @@ def run_options_backtest(index: str, algo_type: str, config: dict,
         monthly_returns_pct[mk] = pct
         running = max(running + monthly_pnl[mk], 1)
 
-    avg_monthly_return = round(sum(monthly_returns_pct.values()) / len(monthly_returns_pct), 2) \
-        if monthly_returns_pct else 0
+    avg_monthly_return = (
+        round(sum(monthly_returns_pct.values()) / len(monthly_returns_pct), 2)
+        if monthly_returns_pct
+        else 0
+    )
 
     return {
-        "win_rate":          win_rate,
-        "profit_factor":     profit_factor,
-        "rr_ratio":          rr_ratio,
-        "max_drawdown_pct":  max_dd,
-        "return_6m":         return_6m,
-        "return_1y":         return_1y,
-        "gross_pnl_1y":      gross_pnl,
-        "total_trades":      total_trades,
-        "wins":              wins,
-        "losses":            losses,
+        "win_rate": win_rate,
+        "profit_factor": profit_factor,
+        "rr_ratio": rr_ratio,
+        "max_drawdown_pct": max_dd,
+        "return_6m": return_6m,
+        "return_1y": return_1y,
+        "gross_pnl_1y": gross_pnl,
+        "total_trades": total_trades,
+        "wins": wins,
+        "losses": losses,
         "avg_monthly_return": avg_monthly_return,
-        "backtest_from":     backtest_from,
-        "backtest_to":       backtest_to,
-        "equity_curve":      equity_curve,
-        "monthly_returns":   monthly_returns_pct,
-        "monthly_pnl":       dict(monthly_pnl),
-        "trade_log":         trade_log[-100:],  # last 100 trades for display
+        "backtest_from": backtest_from,
+        "backtest_to": backtest_to,
+        "equity_curve": equity_curve,
+        "monthly_returns": monthly_returns_pct,
+        "monthly_pnl": dict(monthly_pnl),
+        "trade_log": trade_log[-100:],  # last 100 trades for display
     }
 
 
-def _get_direction(algo_type, spot, spot_open, prev_close, hist_closes,
-                   config, date_obj, vix) -> str:
+def _get_direction(
+    algo_type, spot, spot_open, prev_close, hist_closes, config, date_obj, vix
+) -> str:
     """Return 'CE', 'PE', or None (no trade today)."""
 
     pct_chg = (spot - prev_close) / prev_close * 100 if prev_close else 0
@@ -348,9 +367,9 @@ def _get_direction(algo_type, spot, spot_open, prev_close, hist_closes,
         # Trend + RSI filter
         if len(hist_closes) < 15:
             return None
-        ema9  = _ema(hist_closes[-9:], 9)
+        ema9 = _ema(hist_closes[-9:], 9)
         ema20 = _ema(hist_closes[-20:] if len(hist_closes) >= 20 else hist_closes, 20)
-        rsi   = _rsi(hist_closes)
+        rsi = _rsi(hist_closes)
         if spot > ema9 > ema20 and rsi < 65:
             return "CE"
         elif spot < ema9 < ema20 and rsi > 35:

@@ -3,6 +3,7 @@ Signal Backtest Engine
 Tests the last N trading days to compute win rate, avg return, and accuracy.
 Uses yfinance OHLC to simulate option premium moves.
 """
+
 import math
 import logging
 import warnings
@@ -12,32 +13,33 @@ from typing import Dict, List
 logger = logging.getLogger(__name__)
 
 STEP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
-LOT  = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 20}
+LOT = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}
 YF_SYM = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
 VIX_SYM = "^INDIAVIX"
 
 RISK_FREE = 0.065
 
 
-def _norm_cdf(x):
-    t = 1 / (1 + 0.2316419 * abs(x))
-    poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
-    p = 1 - (1 / math.sqrt(2 * math.pi)) * math.exp(-0.5 * x * x) * poly
-    return p if x >= 0 else 1 - p
-
-
 def _bs(S, K, T, sigma, opt="CE"):
-    if T <= 0:
-        T = 1 / 365
+    """Thin wrapper delegating to the canonical Black-Scholes in marketdata.backtest_engine."""
     try:
-        d1 = (math.log(S / K) + (RISK_FREE + sigma**2 / 2) * T) / (sigma * math.sqrt(T))
-        d2 = d1 - sigma * math.sqrt(T)
-        if opt == "CE":
-            return max(0.5, S * _norm_cdf(d1) - K * math.exp(-RISK_FREE * T) * _norm_cdf(d2))
-        else:
-            return max(0.5, K * math.exp(-RISK_FREE * T) * _norm_cdf(-d2) - S * _norm_cdf(-d1))
+        from marketdata.backtest_engine import bs_price
+        return max(0.5, bs_price(S, K, T, sigma, opt=opt))
     except Exception:
-        return max(0, S - K) if opt == "CE" else max(0, K - S)
+        # Inline fallback (should never be needed if marketdata app is loaded)
+        if T <= 0:
+            T = 1 / 365
+        try:
+            import math
+            d1 = (math.log(S / K) + (RISK_FREE + sigma**2 / 2) * T) / (sigma * math.sqrt(T))
+            d2 = d1 - sigma * math.sqrt(T)
+            t = 1 / (1 + 0.2316419 * abs(d1))
+            p = lambda x: (1 - (1 / math.sqrt(2 * math.pi)) * math.exp(-0.5 * x * x) * t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))) if x >= 0 else (1 / (1 + math.exp(x)))  # noqa
+            if opt == "CE":
+                return max(0.5, S * p(d1) - K * math.exp(-RISK_FREE * T) * p(d2))
+            return max(0.5, K * math.exp(-RISK_FREE * T) * p(-d2) - S * p(-d1))
+        except Exception:
+            return max(0, S - K) if opt == "CE" else max(0, K - S)
 
 
 def _next_expiry_from(dt: date, index: str) -> date:
@@ -52,6 +54,7 @@ def _next_expiry_from(dt: date, index: str) -> date:
 def _fetch_ohlc(symbol: str, days: int = 90):
     try:
         import yfinance as yf
+
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             df = yf.download(symbol, period=f"{days}d", interval="1d", progress=False)
@@ -89,17 +92,17 @@ def run_backtest(index: str = "NIFTY", days: int = 30) -> Dict:
         if hasattr(trade_date, "date"):
             trade_date = trade_date.date()
 
-        spot_open  = float(row.get("Open", row.get("open", 0)))
+        spot_open = float(row.get("Open", row.get("open", 0)))
         spot_close = float(row.get("Close", row.get("close", 0)))
-        spot_high  = float(row.get("High", row.get("high", 0)))
-        spot_low   = float(row.get("Low", row.get("low", 0)))
+        spot_high = float(row.get("High", row.get("high", 0)))
+        spot_low = float(row.get("Low", row.get("low", 0)))
         prev_close = float(prev.get("Close", prev.get("close", 0)))
 
         if spot_open <= 0 or spot_close <= 0:
             continue
 
         step = STEP.get(index, 50)
-        atm  = round(spot_open / step) * step
+        atm = round(spot_open / step) * step
 
         # --- Determine direction from prev-day bias ---
         day_change = spot_close - prev_close
@@ -124,7 +127,11 @@ def run_backtest(index: str = "NIFTY", days: int = 30) -> Dict:
             try:
                 closest = vix_df[vix_df.index <= df.index[i]]
                 if len(closest):
-                    vix = float(closest.iloc[-1].get("Close", closest.iloc[-1].get("close", 17.0)))
+                    vix = float(
+                        closest.iloc[-1].get(
+                            "Close", closest.iloc[-1].get("close", 17.0)
+                        )
+                    )
             except Exception:
                 pass
 
@@ -137,66 +144,70 @@ def run_backtest(index: str = "NIFTY", days: int = 30) -> Dict:
 
         # Premium at open and at close (Black-Scholes)
         prem_entry = _bs(spot_open, strike, T, sigma, direction)
-        prem_close = _bs(spot_close, strike, max((dte - 1), 0.5) / 365, sigma, direction)
+        prem_close = _bs(
+            spot_close, strike, max((dte - 1), 0.5) / 365, sigma, direction
+        )
 
         # Targets and SL
-        sl     = round(prem_entry * 0.5,  1)
-        tgt1   = round(prem_entry * 1.5,  1)
-        tgt2   = round(prem_entry * 2.0,  1)
+        sl = round(prem_entry * 0.5, 1)
+        tgt1 = round(prem_entry * 1.5, 1)
+        tgt2 = round(prem_entry * 2.0, 1)
 
         # Estimate intraday premium at high/low using intraday spot extremes
-        spot_fav  = spot_high  if direction == "CE" else spot_low   # favourable for CE/PE
-        spot_adv  = spot_low   if direction == "CE" else spot_high  # adverse
+        spot_fav = spot_high if direction == "CE" else spot_low  # favourable for CE/PE
+        spot_adv = spot_low if direction == "CE" else spot_high  # adverse
 
-        prem_fav  = _bs(spot_fav,  strike, T * 0.7, sigma * 1.1, direction)
-        prem_adv  = _bs(spot_adv,  strike, T * 0.8, sigma * 0.95, direction)
+        prem_fav = _bs(spot_fav, strike, T * 0.7, sigma * 1.1, direction)
+        prem_adv = _bs(spot_adv, strike, T * 0.8, sigma * 0.95, direction)
 
         # Determine result
         if prem_adv <= sl:
-            result  = "LOSS"
-            exit_p  = sl
+            result = "LOSS"
+            exit_p = sl
             pnl_pct = round((sl - prem_entry) / prem_entry * 100, 1)
         elif prem_fav >= tgt2:
-            result  = "WIN_T2"
-            exit_p  = tgt2
+            result = "WIN_T2"
+            exit_p = tgt2
             pnl_pct = round((tgt2 - prem_entry) / prem_entry * 100, 1)
         elif prem_fav >= tgt1:
-            result  = "WIN_T1"
-            exit_p  = tgt1
+            result = "WIN_T1"
+            exit_p = tgt1
             pnl_pct = round((tgt1 - prem_entry) / prem_entry * 100, 1)
         else:
-            result  = "NEUTRAL"
-            exit_p  = prem_close
+            result = "NEUTRAL"
+            exit_p = prem_close
             pnl_pct = round((prem_close - prem_entry) / prem_entry * 100, 1)
 
-        trades.append({
-            "date":       str(trade_date),
-            "direction":  direction,
-            "strike":     strike,
-            "entry":      round(prem_entry, 1),
-            "exit":       round(exit_p, 1),
-            "sl":         sl,
-            "tgt1":       tgt1,
-            "tgt2":       tgt2,
-            "result":     result,
-            "pnl_pct":    pnl_pct,
-            "spot_open":  round(spot_open, 1),
-            "spot_close": round(spot_close, 1),
-            "vix":        round(vix, 1),
-        })
+        trades.append(
+            {
+                "date": str(trade_date),
+                "direction": direction,
+                "strike": strike,
+                "entry": round(prem_entry, 1),
+                "exit": round(exit_p, 1),
+                "sl": sl,
+                "tgt1": tgt1,
+                "tgt2": tgt2,
+                "result": result,
+                "pnl_pct": pnl_pct,
+                "spot_open": round(spot_open, 1),
+                "spot_close": round(spot_close, 1),
+                "vix": round(vix, 1),
+            }
+        )
 
     if not trades:
         return {"error": "No trades computed", "trades": [], "win_rate": 0}
 
-    wins   = [t for t in trades if t["result"].startswith("WIN")]
+    wins = [t for t in trades if t["result"].startswith("WIN")]
     losses = [t for t in trades if t["result"] == "LOSS"]
-    neutral= [t for t in trades if t["result"] == "NEUTRAL"]
-    total  = len(trades)
+    neutral = [t for t in trades if t["result"] == "NEUTRAL"]
+    total = len(trades)
 
-    win_rate   = round(len(wins) / total * 100, 1)
-    avg_pnl    = round(sum(t["pnl_pct"] for t in trades) / total, 1)
-    avg_win    = round(sum(t["pnl_pct"] for t in wins) / max(len(wins), 1), 1)
-    avg_loss   = round(sum(t["pnl_pct"] for t in losses) / max(len(losses), 1), 1)
+    win_rate = round(len(wins) / total * 100, 1)
+    avg_pnl = round(sum(t["pnl_pct"] for t in trades) / total, 1)
+    avg_win = round(sum(t["pnl_pct"] for t in wins) / max(len(wins), 1), 1)
+    avg_loss = round(sum(t["pnl_pct"] for t in losses) / max(len(losses), 1), 1)
     expectancy = round((win_rate / 100) * avg_win + (1 - win_rate / 100) * avg_loss, 1)
 
     # Confidence adjustment for live signal
@@ -208,16 +219,16 @@ def run_backtest(index: str = "NIFTY", days: int = 30) -> Dict:
         live_confidence = "LOW"
 
     return {
-        "index":            index,
-        "days_tested":      total,
-        "win_rate":         win_rate,
-        "wins":             len(wins),
-        "losses":           len(losses),
-        "neutral":          len(neutral),
-        "avg_pnl_pct":      avg_pnl,
-        "avg_win_pct":      avg_win,
-        "avg_loss_pct":     avg_loss,
-        "expectancy":       expectancy,
-        "live_confidence":  live_confidence,
-        "trades":           list(reversed(trades)),  # newest first
+        "index": index,
+        "days_tested": total,
+        "win_rate": win_rate,
+        "wins": len(wins),
+        "losses": len(losses),
+        "neutral": len(neutral),
+        "avg_pnl_pct": avg_pnl,
+        "avg_win_pct": avg_win,
+        "avg_loss_pct": avg_loss,
+        "expectancy": expectancy,
+        "live_confidence": live_confidence,
+        "trades": list(reversed(trades)),  # newest first
     }

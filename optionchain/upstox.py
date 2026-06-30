@@ -30,29 +30,41 @@ from requests.adapters import HTTPAdapter, Retry
 logger = logging.getLogger(__name__)
 
 # ── Constants ─────────────────────────────────────────────────────────────────
-BASE_URL    = "https://api.upstox.com/v2"
-AUTH_URL    = "https://api.upstox.com/v2/login/authorization/dialog"
-TOKEN_URL   = "https://api.upstox.com/v2/login/authorization/token"
-CACHE_KEY   = "upstox_access_token"
+BASE_URL = "https://api.upstox.com/v2"
+AUTH_URL = "https://api.upstox.com/v2/login/authorization/dialog"
+TOKEN_URL = "https://api.upstox.com/v2/login/authorization/token"
+CACHE_KEY = "upstox_access_token"
 
 INDEX_KEY = {
-    "NIFTY":     "NSE_INDEX|Nifty 50",
+    "NIFTY": "NSE_INDEX|Nifty 50",
     "BANKNIFTY": "NSE_INDEX|Nifty Bank",
-    "SENSEX":    "BSE_INDEX|SENSEX",
+    "SENSEX": "BSE_INDEX|SENSEX",
 }
 VIX_KEY = "NSE_INDEX|India Vix"
 
 STEP_MAP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
-LOT_MAP  = {"NIFTY": 65, "BANKNIFTY": 15, "SENSEX": 10}
+
+
+def _lot_size(index: str) -> int:
+    try:
+        from marketdata.models import get_index_config
+        return get_index_config(index.upper())["lot_size"]
+    except Exception:
+        return {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}.get(index.upper(), 65)
+
+
+# Keep LOT_MAP as a backward-compat alias (some callers import it directly)
+LOT_MAP = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}
 
 
 # ── Credentials ───────────────────────────────────────────────────────────────
 def _creds() -> dict:
     return {
-        "api_key":      os.environ.get("UPSTOX_API_KEY", "").strip(),
-        "api_secret":   os.environ.get("UPSTOX_API_SECRET", "").strip(),
-        "redirect_uri": os.environ.get("UPSTOX_REDIRECT_URI",
-                                       "http://127.0.0.1:8002/upstox/callback/").strip(),
+        "api_key": os.environ.get("UPSTOX_API_KEY", "").strip(),
+        "api_secret": os.environ.get("UPSTOX_API_SECRET", "").strip(),
+        "redirect_uri": os.environ.get(
+            "UPSTOX_REDIRECT_URI", "http://127.0.0.1:8002/upstox/callback/"
+        ).strip(),
     }
 
 
@@ -60,6 +72,7 @@ def _creds() -> dict:
 def get_access_token() -> Optional[str]:
     try:
         from django.core.cache import cache
+
         return cache.get(CACHE_KEY) or None
     except Exception:
         return None
@@ -68,14 +81,19 @@ def get_access_token() -> Optional[str]:
 def store_access_token(token: str) -> None:
     try:
         import pytz
-        ist  = pytz.timezone("Asia/Kolkata")
-        now  = datetime.datetime.now(ist)
+
+        ist = pytz.timezone("Asia/Kolkata")
+        now = datetime.datetime.now(ist)
         midnight = (now + datetime.timedelta(days=1)).replace(
-            hour=0, minute=0, second=0, microsecond=0)
+            hour=0, minute=0, second=0, microsecond=0
+        )
         ttl = max(60, int((midnight - now).total_seconds()))
         from django.core.cache import cache
+
         cache.set(CACHE_KEY, token, timeout=ttl)
-        logger.info("Upstox token stored, TTL=%ds (%s)", ttl, midnight.strftime("%H:%M IST"))
+        logger.info(
+            "Upstox token stored, TTL=%ds (%s)", ttl, midnight.strftime("%H:%M IST")
+        )
     except Exception as e:
         logger.warning("Could not store Upstox token: %s", e)
 
@@ -84,14 +102,40 @@ def is_authenticated() -> bool:
     return bool(get_access_token())
 
 
+def clear_access_token() -> None:
+    """Clear a stale/invalid token so re-auth is forced."""
+    try:
+        from django.core.cache import cache
+
+        cache.delete(CACHE_KEY)
+        logger.info("Upstox token cleared — re-auth required")
+    except Exception:
+        pass
+
+
+def _check_for_invalid_token(response_json: dict) -> bool:
+    """Return True if the response contains an invalid-credentials error and clear the token."""
+    errors = response_json.get("errors", [])
+    for err in errors:
+        if err.get("errorCode") == "UDAPI100016" or "Invalid Credentials" in str(
+            err.get("message", "")
+        ):
+            logger.warning("Upstox token invalid (UDAPI100016) — clearing cached token")
+            clear_access_token()
+            return True
+    return False
+
+
 # ── Auth URL + code exchange ──────────────────────────────────────────────────
 def auth_redirect_url() -> str:
     c = _creds()
-    return f"{AUTH_URL}?" + urlencode({
-        "response_type": "code",
-        "client_id":     c["api_key"],
-        "redirect_uri":  c["redirect_uri"],
-    })
+    return f"{AUTH_URL}?" + urlencode(
+        {
+            "response_type": "code",
+            "client_id": c["api_key"],
+            "redirect_uri": c["redirect_uri"],
+        }
+    )
 
 
 def exchange_code(code: str) -> Optional[str]:
@@ -100,13 +144,17 @@ def exchange_code(code: str) -> Optional[str]:
         logger.error("UPSTOX_API_KEY not configured")
         return None
     try:
-        r = requests.post(TOKEN_URL, data={
-            "code":          code,
-            "client_id":     c["api_key"],
-            "client_secret": c["api_secret"],
-            "redirect_uri":  c["redirect_uri"],
-            "grant_type":    "authorization_code",
-        }, timeout=10)
+        r = requests.post(
+            TOKEN_URL,
+            data={
+                "code": code,
+                "client_id": c["api_key"],
+                "client_secret": c["api_secret"],
+                "redirect_uri": c["redirect_uri"],
+                "grant_type": "authorization_code",
+            },
+            timeout=10,
+        )
         data = r.json()
         token = data.get("access_token")
         if token:
@@ -155,6 +203,7 @@ def fetch_market_quotes(index: str) -> Optional[dict]:
         )
         raw = r.json()
         if raw.get("status") != "success":
+            _check_for_invalid_token(raw)
             logger.debug("Upstox quotes error: %s", raw)
             return None
 
@@ -162,7 +211,7 @@ def fetch_market_quotes(index: str) -> Optional[dict]:
         result: dict = {}
         for key, val in data.items():
             ohlc = val.get("ohlc", {})
-            ltp  = float(val.get("last_price") or 0)
+            ltp = float(val.get("last_price") or 0)
             if not ltp:
                 continue
 
@@ -171,27 +220,29 @@ def fetch_market_quotes(index: str) -> Optional[dict]:
             else:
                 # Upstox ohlc.close may equal last_price (their API quirk).
                 # Prefer net_change field directly when available.
-                net_change  = float(val.get("net_change") or 0)
-                ohlc_close  = float(ohlc.get("close") or 0)
+                net_change = float(val.get("net_change") or 0)
+                ohlc_close = float(ohlc.get("close") or 0)
                 if net_change and ltp:
                     prev_close = round(ltp - net_change, 2)
-                    change     = net_change
+                    change = net_change
                 elif ohlc_close and ohlc_close != ltp:
                     prev_close = ohlc_close
-                    change     = round(ltp - prev_close, 2)
+                    change = round(ltp - prev_close, 2)
                 else:
                     prev_close = ltp
-                    change     = 0.0
+                    change = 0.0
                 change_pct = round(change / prev_close * 100, 2) if prev_close else 0.0
-                result.update({
-                    "spot":       ltp,
-                    "change":     change,
-                    "change_pct": change_pct,
-                    "open":       float(ohlc.get("open")  or 0) or None,
-                    "high":       float(ohlc.get("high")  or 0) or None,
-                    "low":        float(ohlc.get("low")   or 0) or None,
-                    "prev_close": prev_close,
-                })
+                result.update(
+                    {
+                        "spot": ltp,
+                        "change": change,
+                        "change_pct": change_pct,
+                        "open": float(ohlc.get("open") or 0) or None,
+                        "high": float(ohlc.get("high") or 0) or None,
+                        "low": float(ohlc.get("low") or 0) or None,
+                        "prev_close": prev_close,
+                    }
+                )
 
         return result if result.get("spot") else None
 
@@ -255,16 +306,16 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
                 spot = sp
 
             ce = item.get("call_options") or {}
-            pe = item.get("put_options")  or {}
+            pe = item.get("put_options") or {}
             ce_md = ce.get("market_data") or {}
             pe_md = pe.get("market_data") or {}
-            ce_g  = ce.get("option_greeks") or {}
-            pe_g  = pe.get("option_greeks") or {}
+            ce_g = ce.get("option_greeks") or {}
+            pe_g = pe.get("option_greeks") or {}
 
             ce_ltp = round(float(ce_md.get("ltp") or 0), 2)
             pe_ltp = round(float(pe_md.get("ltp") or 0), 2)
-            ce_oi  = int(ce_md.get("oi") or 0)
-            pe_oi  = int(pe_md.get("oi") or 0)
+            ce_oi = int(ce_md.get("oi") or 0)
+            pe_oi = int(pe_md.get("oi") or 0)
 
             total_ce_oi += ce_oi
             total_pe_oi += pe_oi
@@ -272,26 +323,28 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
             # Max pain: sum of (OI × |strike - S|) for each strike S
             pain_map[strike] = (ce_oi, pe_oi)
 
-            rows.append({
-                "strikePrice": strike,
-                "call_ltp":    ce_ltp,
-                "put_ltp":     pe_ltp,
-                "call_oi":     ce_oi,
-                "put_oi":      pe_oi,
-                "call_iv":     round(float(ce_g.get("iv")    or 0), 2),
-                "put_iv":      round(float(pe_g.get("iv")    or 0), 2),
-                "ce_delta":    round(float(ce_g.get("delta") or 0), 4),
-                "pe_delta":    round(float(pe_g.get("delta") or 0), 4),
-                "vega":        round(float(ce_g.get("vega")  or 0), 4),
-                "theta":       round(float(ce_g.get("theta") or 0), 4),
-                "straddle":    round(ce_ltp + pe_ltp, 2),
-                "call_volume": int(ce_md.get("volume") or 0),
-                "put_volume":  int(pe_md.get("volume") or 0),
-                "call_bid":    round(float(ce_md.get("bid_price") or 0), 2),
-                "call_ask":    round(float(ce_md.get("ask_price") or 0), 2),
-                "put_bid":     round(float(pe_md.get("bid_price") or 0), 2),
-                "put_ask":     round(float(pe_md.get("ask_price") or 0), 2),
-            })
+            rows.append(
+                {
+                    "strikePrice": strike,
+                    "call_ltp": ce_ltp,
+                    "put_ltp": pe_ltp,
+                    "call_oi": ce_oi,
+                    "put_oi": pe_oi,
+                    "call_iv": round(float(ce_g.get("iv") or 0), 2),
+                    "put_iv": round(float(pe_g.get("iv") or 0), 2),
+                    "ce_delta": round(float(ce_g.get("delta") or 0), 4),
+                    "pe_delta": round(float(pe_g.get("delta") or 0), 4),
+                    "vega": round(float(ce_g.get("vega") or 0), 4),
+                    "theta": round(float(ce_g.get("theta") or 0), 4),
+                    "straddle": round(ce_ltp + pe_ltp, 2),
+                    "call_volume": int(ce_md.get("volume") or 0),
+                    "put_volume": int(pe_md.get("volume") or 0),
+                    "call_bid": round(float(ce_md.get("bid_price") or 0), 2),
+                    "call_ask": round(float(ce_md.get("ask_price") or 0), 2),
+                    "put_bid": round(float(pe_md.get("bid_price") or 0), 2),
+                    "put_ask": round(float(pe_md.get("ask_price") or 0), 2),
+                }
+            )
 
         if not rows:
             return None
@@ -304,8 +357,14 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
         # Max pain
         max_pain = _compute_max_pain(pain_map) if pain_map else 0
 
-        logger.debug("Upstox chain OK: %s %s → %d strikes, spot=%.1f PCR=%.2f",
-                     index, exp_str, len(rows), spot, pcr)
+        logger.debug(
+            "Upstox chain OK: %s %s → %d strikes, spot=%.1f PCR=%.2f",
+            index,
+            exp_str,
+            len(rows),
+            spot,
+            pcr,
+        )
         return rows, spot, pcr, max_pain
 
     except Exception as e:
@@ -332,13 +391,13 @@ def _compute_max_pain(pain_map: dict) -> float:
     if not strikes:
         return 0
     best_strike = strikes[0]
-    best_pain   = float("inf")
+    best_pain = float("inf")
     for s in strikes:
         total = 0.0
         for k, (ce_oi, pe_oi) in pain_map.items():
-            total += ce_oi * max(0, s - k)   # CE writers lose when S > strike
-            total += pe_oi * max(0, k - s)   # PE writers lose when S < strike
+            total += ce_oi * max(0, s - k)  # CE writers lose when S > strike
+            total += pe_oi * max(0, k - s)  # PE writers lose when S < strike
         if total < best_pain:
-            best_pain   = total
+            best_pain = total
             best_strike = s
     return best_strike

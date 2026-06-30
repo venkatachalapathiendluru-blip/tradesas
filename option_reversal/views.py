@@ -246,8 +246,14 @@ def reversal_list(request):
         for exp in available_expiries
     ]
 
-    # Define lot sizes
-    LOT_SIZES = {"NIFTY": 65, "SENSEX": 20}
+    # Lot sizes from IndexConfig (dynamic, admin-editable)
+    def _lot_sz(idx):
+        try:
+            from marketdata.models import get_index_config
+            return get_index_config(idx)["lot_size"]
+        except Exception:
+            return {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(idx, 65)
+    LOT_SIZES = {idx: _lot_sz(idx) for idx in ("NIFTY", "SENSEX", "BANKNIFTY")}
 
     # === ENRICH REVERSALS WITH CALCULATOR DATA ===
     # Pre-fetch shared data to avoid N+1 queries inside the loop

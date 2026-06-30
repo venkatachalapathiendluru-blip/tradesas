@@ -29,25 +29,31 @@ from typing import Dict, List, Optional
 logger = logging.getLogger(__name__)
 
 _STEP = {"NIFTY": 50, "SENSEX": 100}
-_LOT  = {"NIFTY": 65, "SENSEX": 20}
+def _lot(index: str) -> int:
+    try:
+        from marketdata.models import get_index_config
+        return get_index_config(index.upper())["lot_size"]
+    except Exception:
+        return {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(index.upper(), 65)
 
 # ── Transition-phase labels ──────────────────────────────────────────────────
 TRANSITION_LABELS = {
-    "WEAK_BULLISH__TRENDING_BULLISH":  "bullish_acceleration",
-    "TRENDING_BEARISH__WEAK_BEARISH":  "bearish_fading",
-    "WEAK_BULLISH__WEAK_BEARISH":      "bullish_to_bearish",
-    "WEAK_BEARISH__WEAK_BULLISH":      "bearish_to_bullish",
-    "TRENDING_BULLISH__SIDEWAYS":      "bullish_to_sideways",
-    "TRENDING_BEARISH__SIDEWAYS":      "bearish_to_sideways",
-    "SIDEWAYS__TRENDING_BEARISH":      "sideways_to_bearish",
-    "SIDEWAYS__TRENDING_BULLISH":      "sideways_to_bullish",
+    "WEAK_BULLISH__TRENDING_BULLISH": "bullish_acceleration",
+    "TRENDING_BEARISH__WEAK_BEARISH": "bearish_fading",
+    "WEAK_BULLISH__WEAK_BEARISH": "bullish_to_bearish",
+    "WEAK_BEARISH__WEAK_BULLISH": "bearish_to_bullish",
+    "TRENDING_BULLISH__SIDEWAYS": "bullish_to_sideways",
+    "TRENDING_BEARISH__SIDEWAYS": "bearish_to_sideways",
+    "SIDEWAYS__TRENDING_BEARISH": "sideways_to_bearish",
+    "SIDEWAYS__TRENDING_BULLISH": "sideways_to_bullish",
     "STRONG_BEARISH__TRENDING_BEARISH": "bearish_acceleration",
     "STRONG_BULLISH__TRENDING_BULLISH": "bullish_acceleration",
     "TRENDING_BULLISH__REVERSAL_FORMING": "dead_cat_bounce",
-    "STRONG_BEARISH__REVERSAL_FORMING":   "short_covering_bounce",
+    "STRONG_BEARISH__REVERSAL_FORMING": "short_covering_bounce",
 }
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
+
 
 def _ema(values: List[float], span: int) -> List[float]:
     if not values or span <= 0:
@@ -83,9 +89,9 @@ def _macd(closes: List[float]) -> Dict:
     signal_line = _ema(macd_line, 9)
     hist = macd_line[-1] - signal_line[-1]
     return {
-        "macd":   round(macd_line[-1], 2),
+        "macd": round(macd_line[-1], 2),
         "signal": round(signal_line[-1], 2),
-        "hist":   round(hist, 2),
+        "hist": round(hist, 2),
     }
 
 
@@ -93,50 +99,64 @@ def _compute_technicals(candles: List[Dict]) -> Dict:
     if not candles or len(candles) < 10:
         return {}
     closes = [c["close"] for c in candles]
-    highs  = [c["high"]  for c in candles]
-    lows   = [c["low"]   for c in candles]
+    highs = [c["high"] for c in candles]
+    lows = [c["low"] for c in candles]
     ema20_series = _ema(closes, 20)
     ema50_series = _ema(closes, 50)
-    rsi   = _rsi(closes)
-    macd  = _macd(closes)
-    last  = candles[-1]
-    prev  = candles[-2] if len(candles) >= 2 else last
+    rsi = _rsi(closes)
+    macd = _macd(closes)
+    last = candles[-1]
+    prev = candles[-2] if len(candles) >= 2 else last
     h, lo, c_prev = prev["high"], prev["low"], prev["close"]
-    P  = (h + lo + c_prev) / 3
-    trs = [max(highs[i] - lows[i], abs(highs[i] - closes[i-1]), abs(lows[i] - closes[i-1]))
-           for i in range(1, len(closes))]
+    P = (h + lo + c_prev) / 3
+    trs = [
+        max(
+            highs[i] - lows[i],
+            abs(highs[i] - closes[i - 1]),
+            abs(lows[i] - closes[i - 1]),
+        )
+        for i in range(1, len(closes))
+    ]
     atr20 = round(sum(trs[-20:]) / min(len(trs), 20), 1)
     week_high = max(c["high"] for c in candles[-5:])
-    week_low  = min(c["low"]  for c in candles[-5:])
+    week_low = min(c["low"] for c in candles[-5:])
     prev2 = candles[-2] if len(candles) >= 2 else last
     return {
-        "close":      round(last["close"], 2),
-        "open":       round(last["open"], 2),
-        "high":       round(last["high"], 2),
-        "low":        round(last["low"], 2),
-        "prev_close": round(prev2["close"], 2),   # yesterday's close — key for close-dir override
-        "ema20":     round(ema20_series[-1], 2) if len(ema20_series) > 0 else 0,
-        "ema50":     round(ema50_series[-1], 2) if len(ema50_series) > 0 else 0,
-        "rsi":       rsi,
-        "macd":      macd,
-        "atr20":     atr20,
-        "pivot":     round(P, 0),
-        "r1":        round(2 * P - lo, 0),
-        "r2":        round(P + (h - lo), 0),
-        "s1":        round(2 * P - h, 0),
-        "s2":        round(P - (h - lo), 0),
+        "close": round(last["close"], 2),
+        "open": round(last["open"], 2),
+        "high": round(last["high"], 2),
+        "low": round(last["low"], 2),
+        "prev_close": round(
+            prev2["close"], 2
+        ),  # yesterday's close — key for close-dir override
+        "ema20": round(ema20_series[-1], 2) if len(ema20_series) > 0 else 0,
+        "ema50": round(ema50_series[-1], 2) if len(ema50_series) > 0 else 0,
+        "rsi": rsi,
+        "macd": macd,
+        "atr20": atr20,
+        "pivot": round(P, 0),
+        "r1": round(2 * P - lo, 0),
+        "r2": round(P + (h - lo), 0),
+        "s1": round(2 * P - h, 0),
+        "s2": round(P - (h - lo), 0),
         "week_high": round(week_high, 0),
-        "week_low":  round(week_low, 0),
+        "week_low": round(week_low, 0),
         "day_change_pct": round((last["close"] - last["open"]) / last["open"] * 100, 2),
-        "candles":   candles[-20:],
+        "candles": candles[-20:],
     }
 
 
 # ── EOD structure analysis ──────────────────────────────────────────────────
 
-def _analyze_eod_structure(closing_pattern: str, day_change_pct: float,
-                            range_pos: Optional[float], direction_bias: str,
-                            regime: str, trend_strength: float) -> Dict:
+
+def _analyze_eod_structure(
+    closing_pattern: str,
+    day_change_pct: float,
+    range_pos: Optional[float],
+    direction_bias: str,
+    regime: str,
+    trend_strength: float,
+) -> Dict:
     """Analyse end-of-day market structure."""
     # Intraday trend
     if day_change_pct > 0.5:
@@ -151,7 +171,11 @@ def _analyze_eod_structure(closing_pattern: str, day_change_pct: float,
     # Closing strength
     if closing_pattern in ("power_close", "close_near_high", "late_recovery"):
         closing_strength = "STRONG"
-    elif closing_pattern in ("bearish_close_near_low", "close_near_low", "late_selloff"):
+    elif closing_pattern in (
+        "bearish_close_near_low",
+        "close_near_low",
+        "late_selloff",
+    ):
         closing_strength = "WEAK"
     elif closing_pattern in ("short_covering", "reversal_close"):
         closing_strength = "REVERSAL"
@@ -208,32 +232,64 @@ def _analyze_eod_structure(closing_pattern: str, day_change_pct: float,
     }
 
 
-def _detect_transition_phase(regime: str, closing_pattern: str,
-                              intraday_trend: str) -> str:
+def _detect_transition_phase(
+    regime: str, closing_pattern: str, intraday_trend: str
+) -> str:
     """Detect trend transition phase from closing behaviour."""
-    if regime in ("STRONG_BEARISH", "TRENDING_BEARISH") and closing_pattern in ("close_near_low", "bearish_close_near_low", "late_selloff"):
+    if regime in ("STRONG_BEARISH", "TRENDING_BEARISH") and closing_pattern in (
+        "close_near_low",
+        "bearish_close_near_low",
+        "late_selloff",
+    ):
         return "bearish_acceleration"
-    if regime == "REVERSAL_FORMING" and closing_pattern in ("short_covering", "late_recovery"):
+    if regime == "REVERSAL_FORMING" and closing_pattern in (
+        "short_covering",
+        "late_recovery",
+    ):
         return "short_covering_bounce"
-    if regime in ("STRONG_BULLISH", "TRENDING_BULLISH") and closing_pattern in ("bearish_close_near_low", "late_selloff"):
+    if regime in ("STRONG_BULLISH", "TRENDING_BULLISH") and closing_pattern in (
+        "bearish_close_near_low",
+        "late_selloff",
+    ):
         return "bullish_to_sideways"
-    if regime == "SIDEWAYS" and intraday_trend == "BEARISH" and closing_pattern in ("close_near_low", "bearish_close_near_low"):
+    if (
+        regime == "SIDEWAYS"
+        and intraday_trend == "BEARISH"
+        and closing_pattern in ("close_near_low", "bearish_close_near_low")
+    ):
         return "sideways_to_bearish"
-    if regime == "SIDEWAYS" and intraday_trend == "BULLISH" and closing_pattern in ("close_near_high", "power_close"):
+    if (
+        regime == "SIDEWAYS"
+        and intraday_trend == "BULLISH"
+        and closing_pattern in ("close_near_high", "power_close")
+    ):
         return "sideways_to_bullish"
-    if regime in ("TRENDING_BULLISH", "STRONG_BULLISH") and closing_pattern == "weak_close":
+    if (
+        regime in ("TRENDING_BULLISH", "STRONG_BULLISH")
+        and closing_pattern == "weak_close"
+    ):
         return "bullish_fading"
-    if regime in ("TRENDING_BEARISH", "STRONG_BEARISH") and closing_pattern == "short_covering":
+    if (
+        regime in ("TRENDING_BEARISH", "STRONG_BEARISH")
+        and closing_pattern == "short_covering"
+    ):
         return "dead_cat_bounce"
     return "no_transition"
 
 
 # ── Hard bearish override ───────────────────────────────────────────────────
 
-def _apply_hard_bearish_override(direction_bias: str, trade_permission: str,
-                                  closing_pattern: str, scenario: Dict,
-                                  eod: Dict, trend_strength: float,
-                                  bear_score: float, bull_score: float) -> tuple:
+
+def _apply_hard_bearish_override(
+    direction_bias: str,
+    trade_permission: str,
+    closing_pattern: str,
+    scenario: Dict,
+    eod: Dict,
+    trend_strength: float,
+    bear_score: float,
+    bull_score: float,
+) -> tuple:
     """Apply hard bearish override rules.
 
     Returns (updated_direction_bias, updated_trade_permission, wait_reason, confidence_cap).
@@ -246,10 +302,12 @@ def _apply_hard_bearish_override(direction_bias: str, trade_permission: str,
     confidence_cap = 100
 
     # Condition: close near low + bearish bias + bear_score > bull_score + EOD bearish
-    if (closing_pattern in bearish_closes
+    if (
+        closing_pattern in bearish_closes
         and direction_bias == "BEARISH"
         and bear_bull_diff > 5
-        and eod.get("smart_money_direction") == "BEARISH"):
+        and eod.get("smart_money_direction") == "BEARISH"
+    ):
 
         override_triggered = True
         # Scenario check: if bearish probability is dominant
@@ -274,7 +332,10 @@ def _apply_hard_bearish_override(direction_bias: str, trade_permission: str,
         override_triggered = True
 
     # Condition: persistent put buildup
-    if eod.get("last_60m_momentum") == "AGGRESSIVE_SELLING" and trade_permission == "BUY_CE":
+    if (
+        eod.get("last_60m_momentum") == "AGGRESSIVE_SELLING"
+        and trade_permission == "BUY_CE"
+    ):
         trade_permission = "AVOID"
         wait_reason = "aggressive_selling_avoid_ce"
         confidence_cap = 25
@@ -288,9 +349,10 @@ def _apply_hard_bearish_override(direction_bias: str, trade_permission: str,
 
 # ── Historical validation ───────────────────────────────────────────────────
 
-def _query_historical_validation(index: str, closing_pattern: str,
-                                  direction_bias: str, regime: str,
-                                  dte: int) -> Dict:
+
+def _query_historical_validation(
+    index: str, closing_pattern: str, direction_bias: str, regime: str, dte: int
+) -> Dict:
     """Query PredictionSnapshot for similar days and their outcomes."""
     from optionchain.models import PredictionSnapshot, SignalOutcome
 
@@ -304,11 +366,15 @@ def _query_historical_validation(index: str, closing_pattern: str,
 
     try:
         # Find similar patterns: same index, same closing_pattern, same regime
-        similar = PredictionSnapshot.objects.filter(
-            index_name=index.upper(),
-            closing_pattern=closing_pattern,
-            market_regime=regime,
-        ).select_related("outcome").order_by("-timestamp")[:100]
+        similar = (
+            PredictionSnapshot.objects.filter(
+                index_name=index.upper(),
+                closing_pattern=closing_pattern,
+                market_regime=regime,
+            )
+            .select_related("outcome")
+            .order_by("-timestamp")[:100]
+        )
 
         similar_count = similar.count()
         if similar_count < 1:
@@ -349,10 +415,16 @@ def _query_historical_validation(index: str, closing_pattern: str,
 
 # ── Confidence anti-inflation ──────────────────────────────────────────────
 
-def _compute_night_confidence(raw_confidence: float, trade_permission: str,
-                               direction_bias: str, trend_strength: float,
-                               scenario: Dict, eod: Dict,
-                               confidence_cap: float = 100) -> tuple:
+
+def _compute_night_confidence(
+    raw_confidence: float,
+    trade_permission: str,
+    direction_bias: str,
+    trend_strength: float,
+    scenario: Dict,
+    eod: Dict,
+    confidence_cap: float = 100,
+) -> tuple:
     """Compute anti-inflated confidence for the night plan.
 
     Returns (confidence, confidence_label).
@@ -363,8 +435,14 @@ def _compute_night_confidence(raw_confidence: float, trade_permission: str,
     conf = min(conf, confidence_cap)
 
     # WAIT / AVOID states: confidence must stay below 50
-    wait_states = ("WAIT", "WAIT_SIDEWAYS", "WAIT_VOLATILE", "WAIT_LATE_SESSION",
-                   "WAIT_WEAK_TREND", "AVOID")
+    wait_states = (
+        "WAIT",
+        "WAIT_SIDEWAYS",
+        "WAIT_VOLATILE",
+        "WAIT_LATE_SESSION",
+        "WAIT_WEAK_TREND",
+        "AVOID",
+    )
     trap_states = ("WAIT_EXPIRY_TRAP", "WAIT_REVERSAL_FORMING")
 
     if trade_permission in wait_states:
@@ -379,7 +457,11 @@ def _compute_night_confidence(raw_confidence: float, trade_permission: str,
         conf = min(conf, 55)
 
     # Contradictory EOD: confidence cap at 60
-    if eod.get("transition_phase") in ("bullish_to_sideways", "bullish_fading", "bearish_fading"):
+    if eod.get("transition_phase") in (
+        "bullish_to_sideways",
+        "bullish_fading",
+        "bearish_fading",
+    ):
         conf = min(conf, 60)
 
     # Ensure confidence is an integer for display
@@ -400,9 +482,16 @@ def _compute_night_confidence(raw_confidence: float, trade_permission: str,
 
 # ── Trade setup (overnight) ────────────────────────────────────────────────
 
-def _build_trade_setup(trade_permission: str, atm: int, step: int,
-                        atm_ce: float, atm_pe: float, lot: int,
-                        dte: int) -> Optional[Dict]:
+
+def _build_trade_setup(
+    trade_permission: str,
+    atm: int,
+    step: int,
+    atm_ce: float,
+    atm_pe: float,
+    lot: int,
+    dte: int,
+) -> Optional[Dict]:
     """Build overnight trade recommendation."""
     if trade_permission not in ("BUY_CE", "BUY_PE"):
         return None
@@ -416,6 +505,7 @@ def _build_trade_setup(trade_permission: str, atm: int, step: int,
         try:
             import math
             from marketdata.models_indicators import VIXIndicator
+
             vix_row = VIXIndicator.objects.order_by("-date").first()
             vix_val = float(vix_row.vix_value) if vix_row else 15.0
             days_use = max(dte, 1)
@@ -428,55 +518,77 @@ def _build_trade_setup(trade_permission: str, atm: int, step: int,
         return None
 
     strike = atm
-    sl    = round(prem * 0.75, 1)   # 25% SL — exit when option loses 25% of value
-    t1    = round(prem * 1.35, 1)   # 35% target
-    t2    = round(prem * 1.65, 1)   # 65% target
-    t3    = round(prem * 2.50, 1)   # 150% moonshot
+    sl = round(prem * 0.75, 1)  # 25% SL — exit when option loses 25% of value
+    t1 = round(prem * 1.35, 1)  # 35% target
+    t2 = round(prem * 1.65, 1)  # 65% target
+    t3 = round(prem * 2.50, 1)  # 150% moonshot
     entry_lo = round(prem * 0.97, 1)
     entry_hi = round(prem * 1.03, 1)
     be = round(strike + prem if side_str == "CE" else strike - prem, 1)
     rr = round((t1 - prem) / max(prem - sl, 1), 2) if prem > sl else 0
 
     return {
-        "side":      side_str,
-        "strike":    strike,
-        "prem":      round(prem, 2),
-        "entry_lo":  entry_lo,
-        "entry_hi":  entry_hi,
-        "sl":        sl,
-        "t1":        t1,
-        "t2":        t2,
-        "t3":        t3,
+        "side": side_str,
+        "strike": strike,
+        "prem": round(prem, 2),
+        "entry_lo": entry_lo,
+        "entry_hi": entry_hi,
+        "sl": sl,
+        "t1": t1,
+        "t2": t2,
+        "t3": t3,
         "breakeven": be,
-        "rr":        rr,
-        "capital":   round(prem * lot, 0),
-        "lot":       lot,
+        "rr": rr,
+        "capital": round(prem * lot, 0),
+        "lot": lot,
     }
 
 
 # ── Risk rules ─────────────────────────────────────────────────────────────
 
-def _risk_rules(direction_bias: str, trade_permission: str, dte: int, vix: float,
-                conf: int, closing_pattern: str) -> List[str]:
+
+def _risk_rules(
+    direction_bias: str,
+    trade_permission: str,
+    dte: int,
+    vix: float,
+    conf: int,
+    closing_pattern: str,
+) -> List[str]:
     """Return overnight-specific risk management rules."""
     rules = []
 
-    if trade_permission in ("WAIT", "AVOID", "WAIT_SIDEWAYS", "WAIT_VOLATILE",
-                            "WAIT_LATE_SESSION", "WAIT_WEAK_TREND",
-                            "WAIT_EXPIRY_TRAP", "WAIT_REVERSAL_FORMING"):
-        rules.append(f"Trade permission is {trade_permission} — no overnight position recommended.")
+    if trade_permission in (
+        "WAIT",
+        "AVOID",
+        "WAIT_SIDEWAYS",
+        "WAIT_VOLATILE",
+        "WAIT_LATE_SESSION",
+        "WAIT_WEAK_TREND",
+        "WAIT_EXPIRY_TRAP",
+        "WAIT_REVERSAL_FORMING",
+    ):
+        rules.append(
+            f"Trade permission is {trade_permission} — no overnight position recommended."
+        )
         rules.append("Monitor opening at 9:15 AM for fresh directional cues.")
         return rules
 
     if trade_permission in ("BUY_CE", "BUY_PE"):
         side = trade_permission.replace("BUY_", "")
-        rules.append(f"Buy {side} only within the entry zone — avoid chasing above entry_hi.")
+        rules.append(
+            f"Buy {side} only within the entry zone — avoid chasing above entry_hi."
+        )
         rules.append("Set hard stop-loss in your broker app — do NOT hold without SL.")
 
-    rules.append("SL at 25% of premium — exit immediately if premium drops 25% from your entry price.")
+    rules.append(
+        "SL at 25% of premium — exit immediately if premium drops 25% from your entry price."
+    )
 
     if dte <= 1:
-        rules.append("EXPIRY tomorrow — theta destroys premium rapidly. Exit by 10:30 AM.")
+        rules.append(
+            "EXPIRY tomorrow — theta destroys premium rapidly. Exit by 10:30 AM."
+        )
     elif dte <= 3:
         rules.append(f"Expiry in {dte} days — exit by 10:30 AM if T1 not hit.")
 
@@ -484,17 +596,23 @@ def _risk_rules(direction_bias: str, trade_permission: str, dte: int, vix: float
         rules.append(f"VIX {vix:.1f} is high — premiums are expensive. Use 1 lot only.")
 
     if closing_pattern in ("close_near_low", "bearish_close_near_low"):
-        rules.append("Today closed near the low — be prepared for a possible gap-down opening.")
+        rules.append(
+            "Today closed near the low — be prepared for a possible gap-down opening."
+        )
 
-    rules.append("Check GIFT Nifty at 8:45 AM — adjust or exit if gap is opposite direction.")
+    rules.append(
+        "Check GIFT Nifty at 8:45 AM — adjust or exit if gap is opposite direction."
+    )
     return rules
 
 
 # ── Global cues ────────────────────────────────────────────────────────────
 
+
 def _fetch_global_cues() -> List[Dict]:
     """Fetch US/SGX cues via yfinance (best effort). Cached 10min."""
     from django.core.cache import cache as _cache
+
     _key = "nightplan:global_cues"
     _hit = _cache.get(_key)
     if _hit is not None:
@@ -503,41 +621,159 @@ def _fetch_global_cues() -> List[Dict]:
     cues = []
     try:
         import yfinance as yf
+
         tickers = {
             "Nifty 50 (NSE)": "^NSEI",
-            "Dow Jones":      "^DJI",
-            "NASDAQ":         "^IXIC",
-            "S&P 500":        "^GSPC",
-            "Crude Oil":      "CL=F",
-            "USD/INR":        "USDINR=X",
+            "Dow Jones": "^DJI",
+            "NASDAQ": "^IXIC",
+            "S&P 500": "^GSPC",
+            "Crude Oil": "CL=F",
+            "USD/INR": "USDINR=X",
         }
         for name, sym in tickers.items():
             try:
                 t = yf.Ticker(sym)
                 info = t.fast_info
                 price = getattr(info, "last_price", None) or 0
-                prev  = getattr(info, "previous_close", None) or price
+                prev = getattr(info, "previous_close", None) or price
                 if price and prev:
                     chg_pct = round((price - prev) / prev * 100, 2)
-                    cues.append({
-                        "name":    name,
-                        "price":   round(price, 2),
-                        "chg_pct": chg_pct,
-                        "bias":    "BULLISH" if chg_pct > 0.2 else ("BEARISH" if chg_pct < -0.2 else "NEUTRAL"),
-                    })
+                    cues.append(
+                        {
+                            "name": name,
+                            "price": round(price, 2),
+                            "chg_pct": chg_pct,
+                            "bias": (
+                                "BULLISH"
+                                if chg_pct > 0.2
+                                else ("BEARISH" if chg_pct < -0.2 else "NEUTRAL")
+                            ),
+                        }
+                    )
             except Exception:
                 pass
     except Exception:
         pass
-    _cache.set(_key, cues, 600)   # 10-min TTL
+    _cache.set(_key, cues, 600)  # 10-min TTL
     return cues
+
+
+# ── Macro event checker ────────────────────────────────────────────────────
+
+
+def _macro_event_check() -> Optional[Dict]:
+    """
+    Returns a high-impact macro event dict if one falls tonight/tomorrow,
+    or None.  Covers Fed FOMC and RBI MPC.
+
+    Returned dict:
+        {
+            "name":    "FOMC Rate Decision",
+            "urgency": "danger" | "warning" | "info",
+            "label":   "FED MEETING TONIGHT",
+            "note":    "...",
+            "days_to": 0 | 1,
+        }
+    """
+    today = datetime.date.today()
+
+    # ── FOMC 2026 statement dates (Day 2 of each 2-day meeting) ──
+    _fomc_statement_dates = [
+        datetime.date(2026, 1, 29),
+        datetime.date(2026, 3, 19),
+        datetime.date(2026, 4, 29),
+        datetime.date(2026, 6, 18),  # ← statement tomorrow for Jun 17 hold
+        datetime.date(2026, 7, 29),
+        datetime.date(2026, 9, 16),
+        datetime.date(2026, 10, 28),
+        datetime.date(2026, 12, 9),
+    ]
+
+    # ── RBI MPC 2026 statement dates ──
+    _rbi_statement_dates = [
+        datetime.date(2026, 2, 7),
+        datetime.date(2026, 4, 9),
+        datetime.date(2026, 6, 5),
+        datetime.date(2026, 8, 6),
+        datetime.date(2026, 10, 8),
+        datetime.date(2026, 12, 4),
+    ]
+
+    # Check if holding tonight → statement lands overnight or next open
+    for fd in sorted(_fomc_statement_dates):
+        days_to = (fd - today).days
+        if days_to == 1:
+            # Overnight hold — Fed statement drops ~2 AM IST (US 2 PM EDT)
+            return {
+                "name": "Fed FOMC Rate Decision",
+                "urgency": "danger",
+                "label": "⚠ FED MEETING TONIGHT — EXTREME RISK",
+                "note": (
+                    "Fed rate decision releases tonight (~2 AM IST / US 2 PM EDT). "
+                    "Markets can gap ±1-2% at open. "
+                    "Avoid all overnight option positions tonight."
+                ),
+                "days_to": 1,
+                "flag": "FOMC",
+            }
+        if days_to == 0:
+            # Today is the statement day itself
+            return {
+                "name": "Fed FOMC Rate Decision",
+                "urgency": "danger",
+                "label": "⚠ FED STATEMENT DAY",
+                "note": (
+                    "Fed rate decision today. Indian markets may see sharp volatility "
+                    "in early trade tomorrow due to US reaction overnight. "
+                    "Reduce overnight exposure significantly."
+                ),
+                "days_to": 0,
+                "flag": "FOMC",
+            }
+
+    for rd in sorted(_rbi_statement_dates):
+        days_to = (rd - today).days
+        if days_to == 1:
+            return {
+                "name": "RBI MPC Rate Decision",
+                "urgency": "warning",
+                "label": "⚠ RBI MPC DECISION TOMORROW",
+                "note": (
+                    "RBI rate decision tomorrow. Markets may gap on open. "
+                    "Avoid overnight positions or reduce size to 50%."
+                ),
+                "days_to": 1,
+                "flag": "RBI",
+            }
+        if days_to == 0:
+            return {
+                "name": "RBI MPC Rate Decision",
+                "urgency": "danger",
+                "label": "⚠ RBI MPC DECISION DAY",
+                "note": (
+                    "Rate decision today. Wait for post-announcement direction before entering. "
+                    "Avoid carrying overnight positions."
+                ),
+                "days_to": 0,
+                "flag": "RBI",
+            }
+
+    return None
 
 
 # ── Risk level ─────────────────────────────────────────────────────────────
 
-def _risk_level(vix: float, dte: int, closing_pattern: str,
-                trade_permission: str) -> str:
+
+def _risk_level(
+    vix: float,
+    dte: int,
+    closing_pattern: str,
+    trade_permission: str,
+    macro_event: Optional[Dict] = None,
+) -> str:
     """Derive overall risk level."""
+    if macro_event and macro_event.get("urgency") == "danger":
+        return "EXTREME"
     if trade_permission in ("AVOID",):
         return "EXTREME"
     if vix > 22:
@@ -545,6 +781,8 @@ def _risk_level(vix: float, dte: int, closing_pattern: str,
     if trade_permission in ("WAIT_VOLATILE", "WAIT_EXPIRY_TRAP"):
         return "HIGH"
     if dte <= 1:
+        return "HIGH"
+    if macro_event and macro_event.get("urgency") == "warning":
         return "HIGH"
     if vix > 18:
         return "MODERATE"
@@ -555,7 +793,8 @@ def _risk_level(vix: float, dte: int, closing_pattern: str,
 
 # ── Main entry point ───────────────────────────────────────────────────────
 
-def compute_night_plan(index: str = "NIFTY") -> Dict:
+
+def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Dict:
     """
     Returns the complete overnight holding plan dict.
 
@@ -565,27 +804,31 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
       3. Historical outcome data
     """
     index = index.upper()
-    step  = _STEP.get(index, 50)
-    lot   = _LOT.get(index, 65)
-    now   = datetime.datetime.now()
+    step = _STEP.get(index, 50)
+    lot = _lot(index)
+    now = datetime.datetime.now()
 
     # ── 1. Historical candles (cached 30min — daily candles change slowly) ──
     from django.core.cache import cache as _cache
+
     _candles_key = f"nightplan:candles:{index}"
     candles = _cache.get(_candles_key)
     if candles is None:
         from optionchain.angelone import fetch_historical_candles
+
         candles = fetch_historical_candles(index, "ONE_DAY", 60)
         if candles:
             _cache.set(_candles_key, candles, 1800)  # 30-min TTL
-    tech    = _compute_technicals(candles or [])
+    tech = _compute_technicals(candles or [])
 
     # ── 2. v2 signal engine output (from data_cache) ────────────
     from optionchain import data_cache
+
     live = data_cache.get(index) or {}
     if not live.get("spot"):
         try:
             import redis as _redis, json as _json
+
             _r = _redis.Redis(host="localhost", port=6379, db=0, decode_responses=True)
             _raw = _r.get(f"oc:{index}") or _r.get(f"optionchain:{index}")
             if _raw:
@@ -595,22 +838,25 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
     if not live.get("spot"):
         try:
             import urllib.request as _ur, json as _json
-            _url = f"http://127.0.0.1:8002/marketdata/api/realtime/?index={index}&full=1"
+
+            _url = (
+                f"http://127.0.0.1:8002/marketdata/api/realtime/?index={index}&full=1"
+            )
             with _ur.urlopen(_url, timeout=4) as resp:
                 live = _json.loads(resp.read())
         except Exception:
             pass
 
-    spot     = float(live.get("spot") or tech.get("close") or 0)
-    vix      = float(live.get("vix") or 15.0)
-    pcr      = float(live.get("pcr") or 1.0)
+    spot = float(live.get("spot") or tech.get("close") or 0)
+    vix = float(live.get("vix") or 15.0)
+    pcr = float(live.get("pcr") or 1.0)
     max_pain = float(live.get("max_pain") or 0)
-    atm      = int(round(spot / step) * step) if spot else int(live.get("atm") or 0)
-    ce_wall  = int(live.get("ce_wall") or atm + step * 5)
-    pe_wall  = int(live.get("pe_wall") or atm - step * 5)
-    atm_ce   = float(live.get("atm_ce") or live.get("atm_ce_ltp") or 0)
-    atm_pe   = float(live.get("atm_pe") or live.get("atm_pe_ltp") or 0)
-    expiry   = live.get("expiry", "")
+    atm = int(round(spot / step) * step) if spot else int(live.get("atm") or 0)
+    ce_wall = int(live.get("ce_wall") or atm + step * 5)
+    pe_wall = int(live.get("pe_wall") or atm - step * 5)
+    atm_ce = float(live.get("atm_ce") or live.get("atm_ce_ltp") or 0)
+    atm_pe = float(live.get("atm_pe") or live.get("atm_pe_ltp") or 0)
+    expiry = live.get("expiry", "")
     try:
         if expiry:
             exp_date = datetime.datetime.strptime(expiry, "%d-%b-%Y").date()
@@ -623,19 +869,19 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
     # ── 3. Extract v2 signal engine fields ─────────────────────
     d = live.get("signal") or live.get("v2_signal") or {}
 
-    direction_bias   = d.get("direction_bias", "NEUTRAL")
+    direction_bias = d.get("direction_bias", "NEUTRAL")
     trade_permission = d.get("trade_permission", "WAIT")
-    trend_strength   = float(d.get("trend_strength", 0))
-    raw_confidence   = float(d.get("confidence", 50))
-    closing_pattern  = d.get("closing_pattern", "unknown")
-    scenario         = d.get("scenario", {})
-    market_regime    = d.get("regime", "SIDEWAYS")
+    trend_strength = float(d.get("trend_strength", 0))
+    raw_confidence = float(d.get("confidence", 50))
+    closing_pattern = d.get("closing_pattern", "unknown")
+    scenario = d.get("scenario", {})
+    market_regime = d.get("regime", "SIDEWAYS")
     regime_transitions = d.get("regime_transitions", [])
-    wait_reason      = d.get("wait_reason", "")
-    bull_score       = float(d.get("bull_score") or 0)
-    bear_score       = float(d.get("bear_score") or 0)
-    signal_details   = d.get("signal_details", [])
-    signal_version   = d.get("version", "v2.0")
+    wait_reason = d.get("wait_reason", "")
+    bull_score = float(d.get("bull_score") or 0)
+    bear_score = float(d.get("bear_score") or 0)
+    signal_details = d.get("signal_details", [])
+    signal_version = d.get("version", "v2.0")
 
     # Derive bull/bear scores from direction_score if the cache didn't supply them
     # (older cache entries pre-date the fix that added bull_score/bear_score to the output).
@@ -653,76 +899,111 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
     if bull_score != bear_score:
         try:
             from optionchain.signal_engine_v2 import compute_scenario_probs
+
             scenario = compute_scenario_probs(bull_score, bear_score, trend_strength)
         except Exception:
             pass  # keep cached scenario as fallback
 
     # Sync direction_bias with trade_permission — they can desync when
     # different cache update cycles produce contradictory fields.
-    if trade_permission == "BUY_CE" and direction_bias in ("MILD_BEARISH", "BEARISH", "NEUTRAL"):
+    if trade_permission == "BUY_CE" and direction_bias in (
+        "MILD_BEARISH",
+        "BEARISH",
+        "NEUTRAL",
+    ):
         direction_bias = "MILD_BULLISH"
-    elif trade_permission == "BUY_PE" and direction_bias in ("MILD_BULLISH", "BULLISH", "NEUTRAL"):
+    elif trade_permission == "BUY_PE" and direction_bias in (
+        "MILD_BULLISH",
+        "BULLISH",
+        "NEUTRAL",
+    ):
         direction_bias = "MILD_BEARISH"
 
     # Fallback: compute from live data if v2 signal not available
     if not d or not d.get("direction_bias"):
         from optionchain.signal_engine_v2 import compute_signal_v2
-        v2 = compute_signal_v2(
-            spot=spot, atm=atm, pcr=pcr, vix=vix, step=step,
-            chain_map={}, max_pain=max_pain, expiry=expiry,
-            index=index, atm_ce=atm_ce, atm_pe=atm_pe,
-            ce_wall=ce_wall, pe_wall=pe_wall,
-            day_open=tech.get("open"), day_high=tech.get("high"),
-            day_low=tech.get("low"), prev_close=tech.get("close"),
-            hour=now.hour, minute=now.minute,
-        )
-        direction_bias   = v2.get("direction_bias", "NEUTRAL")
-        trade_permission = v2.get("trade_permission", "WAIT")
-        trend_strength   = float(v2.get("trend_strength", 0))
-        raw_confidence   = float(v2.get("confidence", 50))
-        closing_pattern  = v2.get("closing_pattern", "unknown")
-        scenario         = v2.get("scenario", {})
-        market_regime    = v2.get("regime", "SIDEWAYS")
-        regime_transitions = v2.get("regime_transitions", [])
-        wait_reason      = v2.get("wait_reason", "")
-        bull_score       = float(v2.get("bull_score", 50))
-        bear_score       = float(v2.get("bear_score", 50))
-        signal_details   = v2.get("signal_details", [])
 
-    # ── 4. Next expiry handling ────────────────────────────────
-    if dte == 0:
+        v2 = compute_signal_v2(
+            spot=spot,
+            atm=atm,
+            pcr=pcr,
+            vix=vix,
+            step=step,
+            chain_map={},
+            max_pain=max_pain,
+            expiry=expiry,
+            index=index,
+            atm_ce=atm_ce,
+            atm_pe=atm_pe,
+            ce_wall=ce_wall,
+            pe_wall=pe_wall,
+            day_open=tech.get("open"),
+            day_high=tech.get("high"),
+            day_low=tech.get("low"),
+            prev_close=tech.get("close"),
+            hour=now.hour,
+            minute=now.minute,
+        )
+        direction_bias = v2.get("direction_bias", "NEUTRAL")
+        trade_permission = v2.get("trade_permission", "WAIT")
+        trend_strength = float(v2.get("trend_strength", 0))
+        raw_confidence = float(v2.get("confidence", 50))
+        closing_pattern = v2.get("closing_pattern", "unknown")
+        scenario = v2.get("scenario", {})
+        market_regime = v2.get("regime", "SIDEWAYS")
+        regime_transitions = v2.get("regime_transitions", [])
+        wait_reason = v2.get("wait_reason", "")
+        bull_score = float(v2.get("bull_score", 50))
+        bear_score = float(v2.get("bear_score", 50))
+        signal_details = v2.get("signal_details", [])
+
+    # ── 4. Expiry day detection & handling ────────────────────────
+    # The live cache may have already rolled to next expiry. Detect expiry
+    # day explicitly using the expiry calendar so we don't miss it.
+    is_expiry_day = False
+    try:
+        from optionchain.services import _next_expiry as _ne
+
+        _today_exp = _ne(index, 0)
+        if _today_exp == now.date():
+            is_expiry_day = True
+    except Exception:
+        pass
+
+    # On expiry day the night plan ALWAYS uses next expiry — today's options
+    # expire at 3:30 PM and cannot be held overnight regardless of the hour.
+    if is_expiry_day or dte == 0:
+        # Fallback: live cache had DTE=0 but expiry calendar didn't flag expiry day.
+        # Switch to next expiry for overnight planning.
         try:
-            from optionchain.services import _next_expiry
+            from optionchain.services import _next_expiry, fetch_option_chain
+
             exp_date = _next_expiry(index, 1)
             next_expiry_str = exp_date.strftime("%d-%b-%Y").upper()
             dte = max((exp_date - now.date()).days, 0)
             expiry = next_expiry_str
-            try:
-                from optionchain.services import fetch_option_chain
-                _result = fetch_option_chain(index, expiry)
-                if _result:
-                    _opt_data, _spot, _, _, _, _, _ = _result
-                    _next_atm = round(spot / step) * step if spot else 0
-                    _next_chain = {}
-                    for _row in _opt_data:
-                        _k = int(_row["strikePrice"])
-                        _next_chain[_k] = {
-                            "ce": round(float(_row.get("call_ltp") or 0), 2),
-                            "pe": round(float(_row.get("put_ltp") or 0), 2),
-                        }
-                    _atm_row = _next_chain.get(_next_atm, {})
-                    if _atm_row.get("ce"):
-                        atm_ce = _atm_row["ce"]
-                    if _atm_row.get("pe"):
-                        atm_pe = _atm_row["pe"]
-            except Exception:
-                pass
+            _result = fetch_option_chain(index, expiry)
+            if _result:
+                _opt_data, _spot, _, _, _, _, _ = _result
+                _next_atm = round(spot / step) * step if spot else 0
+                _next_chain = {}
+                for _row in _opt_data:
+                    _k = int(_row["strikePrice"])
+                    _next_chain[_k] = {
+                        "ce": round(float(_row.get("call_ltp") or 0), 2),
+                        "pe": round(float(_row.get("put_ltp") or 0), 2),
+                    }
+                _atm_row = _next_chain.get(_next_atm, {})
+                if _atm_row.get("ce"):
+                    atm_ce = _atm_row["ce"]
+                if _atm_row.get("pe"):
+                    atm_pe = _atm_row["pe"]
         except Exception:
             pass
 
     # ── 5. EOD structure analysis ──────────────────────────────
     day_h = tech.get("high") or spot
-    day_l = tech.get("low")  or spot
+    day_l = tech.get("low") or spot
     day_range = day_h - day_l
     range_pos = (spot - day_l) / day_range if day_range > 0 else 0.5
     day_chg = tech.get("day_change_pct", 0)
@@ -738,11 +1019,15 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
 
     # ── 6a. Weak trend gate — no trade if trend is too weak to be directional ──
     # trend_strength < 15 = essentially random walk; conf < 55 = coin flip.
-    if trade_permission in ("BUY_CE", "BUY_PE") and trend_strength < 15 and raw_confidence < 55:
+    if (
+        trade_permission in ("BUY_CE", "BUY_PE")
+        and trend_strength < 15
+        and raw_confidence < 55
+    ):
         trade_permission = "WAIT_WEAK_TREND"
-        direction_bias   = "SIDEWAYS"
-        wait_reason      = f"Trend too weak ({trend_strength:.0f}/100) — no reliable direction for overnight hold."
-        conf_cap         = 45
+        direction_bias = "SIDEWAYS"
+        wait_reason = f"Trend too weak ({trend_strength:.0f}/100) — no reliable direction for overnight hold."
+        conf_cap = 45
     else:
         conf_cap = 100
 
@@ -750,72 +1035,124 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
     # Backtest (90 days): negative close → PE wins 13/13; positive → CE wins 34/34.
     # Use actual close candle price (not live spot) for accuracy.
     # UNCONDITIONAL: overrides WAIT, WAIT_WEAK_TREND, and wrong-direction signals.
-    _today_close  = tech.get("close") or spot   # actual daily close candle
+    _today_close = tech.get("close") or spot  # actual daily close candle
     _prev_close_p = tech.get("prev_close") or 0
     if _prev_close_p and _today_close:
         _close_chg = (_today_close - _prev_close_p) / _prev_close_p * 100
         if _close_chg < -0.10:
             trade_permission = "BUY_PE"
-            direction_bias   = "MILD_BEARISH"
-            wait_reason      = f"Close-dir rule: {_close_chg:+.2f}% (close {_today_close:.0f} < prev {_prev_close_p:.0f}) — PE overnight"
-            conf_cap         = max(conf_cap, 60)
+            direction_bias = "MILD_BEARISH"
+            wait_reason = f"Close-dir rule: {_close_chg:+.2f}% (close {_today_close:.0f} < prev {_prev_close_p:.0f}) — PE overnight"
+            conf_cap = max(conf_cap, 60)
         elif _close_chg > 0.10:
             trade_permission = "BUY_CE"
-            direction_bias   = "MILD_BULLISH"
-            wait_reason      = f"Close-dir rule: {_close_chg:+.2f}% (close {_today_close:.0f} > prev {_prev_close_p:.0f}) — CE overnight"
-            conf_cap         = max(conf_cap, 60)
+            direction_bias = "MILD_BULLISH"
+            wait_reason = f"Close-dir rule: {_close_chg:+.2f}% (close {_today_close:.0f} > prev {_prev_close_p:.0f}) — CE overnight"
+            conf_cap = max(conf_cap, 60)
 
     # ── 6. Apply hard bearish override ─────────────────────────
-    direction_bias, trade_permission, override_reason, _new_cap = \
+    direction_bias, trade_permission, override_reason, _new_cap = (
         _apply_hard_bearish_override(
-            direction_bias, trade_permission, closing_pattern,
-            scenario, eod, trend_strength, bear_score, bull_score,
+            direction_bias,
+            trade_permission,
+            closing_pattern,
+            scenario,
+            eod,
+            trend_strength,
+            bear_score,
+            bull_score,
         )
+    )
     conf_cap = min(conf_cap, _new_cap)
     if override_reason:
         wait_reason = override_reason
 
     # ── 7. Historical validation ──────────────────────────────
     historical = _query_historical_validation(
-        index, closing_pattern, direction_bias, market_regime, dte,
+        index,
+        closing_pattern,
+        direction_bias,
+        market_regime,
+        dte,
     )
 
     # ── 8. Confidence (anti-inflated) ──────────────────────────
     confidence, conf_label = _compute_night_confidence(
-        raw_confidence, trade_permission, direction_bias,
-        trend_strength, scenario, eod, conf_cap,
+        raw_confidence,
+        trade_permission,
+        direction_bias,
+        trend_strength,
+        scenario,
+        eod,
+        conf_cap,
     )
+
+    # ── 8b. GIFT Nifty confidence nudge ────────────────────────
+    # Significant gap (>0.15%) aligned with trade direction boosts confidence;
+    # opposition reduces it. Capped to avoid over-reliance on single signal.
+    _gift_nifty_aligned = False
+    _gift_nifty_opposed = False
+    if gift_nifty_pct is not None and abs(gift_nifty_pct) > 0.15:
+        if trade_permission == "BUY_CE" and gift_nifty_pct > 0:
+            confidence = min(confidence + 5, 75)
+            _gift_nifty_aligned = True
+        elif trade_permission == "BUY_PE" and gift_nifty_pct < 0:
+            confidence = min(confidence + 5, 75)
+            _gift_nifty_aligned = True
+        elif trade_permission in ("BUY_CE", "BUY_PE"):
+            confidence = max(confidence - 5, 30)
+            _gift_nifty_opposed = True
+    confidence = int(round(confidence))
+
+    # ── 8c. Macro event check (Fed/RBI) ────────────────────────
+    macro_event = _macro_event_check()
+    if macro_event and macro_event.get("urgency") == "danger":
+        # Hard cap confidence at 40% when high-impact event is overnight
+        confidence = min(confidence, 40)
 
     # ── 9. Trade setup ─────────────────────────────────────────
     trade = _build_trade_setup(trade_permission, atm, step, atm_ce, atm_pe, lot, dte)
 
     # ── 10. Risk level ────────────────────────────────────────
-    risk = _risk_level(vix, dte, closing_pattern, trade_permission)
+    risk = _risk_level(vix, dte, closing_pattern, trade_permission, macro_event)
 
     # ── 11. Key levels ────────────────────────────────────────
     key_levels = {
         "support_strong": tech.get("s2", 0),
-        "support":        tech.get("s1", 0),
-        "pivot":          tech.get("pivot", 0),
-        "resistance":     tech.get("r1", 0),
+        "support": tech.get("s1", 0),
+        "pivot": tech.get("pivot", 0),
+        "resistance": tech.get("r1", 0),
         "resistance_strong": tech.get("r2", 0),
-        "week_high":      tech.get("week_high", 0),
-        "week_low":       tech.get("week_low", 0),
-        "ce_wall":        ce_wall,
-        "pe_wall":        pe_wall,
-        "max_pain":       max_pain,
+        "week_high": tech.get("week_high", 0),
+        "week_low": tech.get("week_low", 0),
+        "ce_wall": ce_wall,
+        "pe_wall": pe_wall,
+        "max_pain": max_pain,
     }
 
     # ── 12. Risk rules ────────────────────────────────────────
-    risk_rules = _risk_rules(direction_bias, trade_permission, dte, vix,
-                             confidence, closing_pattern)
+    risk_rules = _risk_rules(
+        direction_bias, trade_permission, dte, vix, confidence, closing_pattern
+    )
+    if macro_event:
+        risk_rules.insert(0, macro_event["note"])
+    if (
+        gift_nifty_pct is not None
+        and _gift_nifty_opposed
+        and trade_permission in ("BUY_CE", "BUY_PE")
+    ):
+        _gn_side = "CE" if trade_permission == "BUY_CE" else "PE"
+        risk_rules.insert(
+            0,
+            f"GIFT Nifty {gift_nifty_pct:+.2f}% opposes {_gn_side} direction — reduce size or wait for gap fill confirmation at 9:15 AM.",
+        )
 
     # ── 13. Global cues ────────────────────────────────────────
     global_cues = _fetch_global_cues()
 
     # ── Next trading day (skip weekends) ─────────────────────────
     _next_td = now.date() + datetime.timedelta(days=1)
-    while _next_td.weekday() >= 5:          # 5=Sat, 6=Sun
+    while _next_td.weekday() >= 5:  # 5=Sat, 6=Sun
         _next_td += datetime.timedelta(days=1)
     _days_ahead = (_next_td - now.date()).days
     _weekend_hold = _days_ahead > 1
@@ -826,64 +1163,65 @@ def compute_night_plan(index: str = "NIFTY") -> Dict:
         _session_context = f"Overnight hold — exits at open on {_next_td_label}"
 
     return {
-        "index":            index,
-        "generated_at":     now.strftime("%d %b %Y  %H:%M IST"),
-        "ts":               now.strftime("%H:%M:%S"),
-        "plan_for_date":    _next_td.strftime("%d %b %Y"),
-        "plan_for_day":     _next_td.strftime("%A"),
-        "plan_for_label":   _next_td_label,
-        "session_context":  _session_context,
-        "is_weekend_hold":  _weekend_hold,
-        "days_to_open":     _days_ahead,
-
+        "index": index,
+        "generated_at": now.strftime("%d %b %Y  %H:%M IST"),
+        "ts": now.strftime("%H:%M:%S"),
+        "plan_for_date": _next_td.strftime("%d %b %Y"),
+        "plan_for_day": _next_td.strftime("%A"),
+        "plan_for_label": _next_td_label,
+        "session_context": _session_context,
+        "is_weekend_hold": _weekend_hold,
+        "days_to_open": _days_ahead,
         # Core decision
-        "direction_bias":       direction_bias,
-        "trade_permission":     trade_permission,
-        "confidence":           confidence,
-        "confidence_label":     conf_label,
-        "trend_strength":       round(trend_strength, 1),
-        "closing_pattern":      closing_pattern,
-        "market_regime":        market_regime,
-        "regime_transitions":   regime_transitions,
-        "wait_reason":          wait_reason,
-        "risk_level":           risk,
-
+        "direction_bias": direction_bias,
+        "trade_permission": trade_permission,
+        "confidence": confidence,
+        "confidence_label": conf_label,
+        "trend_strength": round(trend_strength, 1),
+        "closing_pattern": closing_pattern,
+        "market_regime": market_regime,
+        "regime_transitions": regime_transitions,
+        "wait_reason": wait_reason,
+        "risk_level": risk,
+        "macro_event": macro_event,
         # EOD analysis
         "eod": eod,
-
         # Scenario probabilities
         "scenario": {
-            "bullish_prob":  scenario.get("bullish_prob", 0),
-            "bearish_prob":  scenario.get("bearish_prob", 0),
+            "bullish_prob": scenario.get("bullish_prob", 0),
+            "bearish_prob": scenario.get("bearish_prob", 0),
             "sideways_prob": scenario.get("sideways_prob", 0),
         },
-
         # Historical validation
         "historical": historical,
-
         # Trade
         "trade": trade,
-
         # Market data
-        "spot":     round(spot, 2),
-        "atm":      atm,
-        "vix":      vix,
-        "pcr":      round(pcr, 2),
+        "spot": round(spot, 2),
+        "atm": atm,
+        "vix": vix,
+        "pcr": round(pcr, 2),
         "max_pain": max_pain,
-        "expiry":   expiry,
-        "dte":      dte,
-        "atm_ce":   atm_ce,
-        "atm_pe":   atm_pe,
+        "expiry": expiry,
+        "dte": dte,
+        "is_expiry_day": is_expiry_day,
+        # True when on expiry day but plan uses NEXT expiry (overnight, not intraday)
+        "expiry_day_next_expiry": is_expiry_day
+        and expiry != now.date().strftime("%d-%b-%Y").upper(),
+        "atm_ce": atm_ce,
+        "atm_pe": atm_pe,
         "bull_score": round(bull_score, 1),
         "bear_score": round(bear_score, 1),
-
         # Technicals
         "tech": tech,
         "signal_details": signal_details,
         "signal_version": signal_version,
-
         # Context
-        "key_levels":  key_levels,
+        "key_levels": key_levels,
         "global_cues": global_cues,
-        "risk_rules":  risk_rules,
+        "risk_rules": risk_rules,
+        # GIFT Nifty signal
+        "gift_nifty_pct": gift_nifty_pct,
+        "gift_nifty_aligned": _gift_nifty_aligned,
+        "gift_nifty_opposed": _gift_nifty_opposed,
     }
