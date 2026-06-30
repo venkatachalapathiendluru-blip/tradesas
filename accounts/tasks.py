@@ -813,17 +813,34 @@ def _send_night_plan_notification(index: str, plan: dict):
 
 @shared_task(name="marketdata.tasks.download_nse_bhav")
 def download_nse_bhav():
-    """Download yesterday's NSE F&O BHAV copy and store option OI data."""
+    """
+    Download the most recent NSE F&O BHAV copy and store option OI data.
+
+    Walk back up to 7 days to find the latest trading-day BHAV that is
+    actually available (handles weekends, NSE market holidays, and late
+    publication — file is usually online by 4 PM on the SAME day).
+    """
     from datetime import date, timedelta
     from marketdata.backtest_engine import download_bhav_for_date
+    from marketdata.models import HistoricalOptionSnapshot
 
-    d = date.today() - timedelta(days=1)
-    if d.weekday() >= 5:
-        logger.info("BHAV skip: %s is weekend", d)
-        return
-    n = download_bhav_for_date(d)
-    logger.info("BHAV downloaded %d rows for %s", n, d)
-    return n
+    # Start from yesterday and look back up to 7 calendar days
+    for offset in range(1, 8):
+        d = date.today() - timedelta(days=offset)
+        if d.weekday() >= 5:
+            continue  # skip Saturday (5) and Sunday (6)
+        # Skip if we already have data for this date
+        if HistoricalOptionSnapshot.objects.filter(date=d).exists():
+            logger.info("BHAV %s: already in DB, nothing to do", d)
+            return 0
+        n = download_bhav_for_date(d)
+        if n > 0:
+            logger.info("BHAV downloaded %d rows for %s", n, d)
+            return n
+        logger.warning("BHAV %s: no data (404/holiday?), trying previous day", d)
+
+    logger.error("BHAV: could not find any downloadable BHAV in last 7 days")
+    return 0
 
 
 @shared_task(name="marketdata.tasks.run_all_backtests")
