@@ -3041,3 +3041,244 @@ def api_futures_instruments(request):
             item["trading_now"] = is_instrument_trading_now(item["key"])
 
     return JsonResponse({"categories": categories})
+
+
+# ── Phase 4: PMS Audit Trail ──────────────────────────────────────────────────
+
+@login_required
+def pms_audit_trail(request):
+    """
+    PMS-compliant futures audit trail.
+    Shows all FuturesAuditLog events; admin sees all users, regular user sees own events.
+    Supports CSV export via ?export=csv.
+    """
+    from autotrade.models import FuturesAuditLog
+
+    qs = FuturesAuditLog.objects.select_related("user", "position")
+    if not request.user.is_staff:
+        qs = qs.filter(user=request.user)
+
+    # Filters
+    event_type = request.GET.get("event_type", "")
+    instrument = request.GET.get("instrument", "")
+    date_from = request.GET.get("date_from", "")
+    date_to = request.GET.get("date_to", "")
+
+    if event_type:
+        qs = qs.filter(event_type=event_type)
+    if instrument:
+        qs = qs.filter(instrument__icontains=instrument)
+    if date_from:
+        qs = qs.filter(timestamp__date__gte=date_from)
+    if date_to:
+        qs = qs.filter(timestamp__date__lte=date_to)
+
+    # CSV export
+    if request.GET.get("export") == "csv":
+        import csv
+        from django.http import HttpResponse
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="futures_audit.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Timestamp", "Event", "User", "Instrument", "Direction",
+                         "Lots", "Price", "Paper", "Detail"])
+        for row in qs[:10000]:
+            writer.writerow([
+                row.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
+                row.event_type,
+                row.user.username if row.user else "",
+                row.instrument,
+                row.direction,
+                row.lots,
+                row.price,
+                row.is_paper,
+                row.detail,
+            ])
+        return response
+
+    events = qs[:500]
+    event_types = [e[0] for e in FuturesAuditLog.EVENT_CHOICES]
+
+    return render(request, "autotrade/pms_audit.html", {
+        "active_nav": "pms_audit",
+        "page_title": "PMS Audit Trail",
+        "events": events,
+        "event_types": event_types,
+        "filter_event_type": event_type,
+        "filter_instrument": instrument,
+        "filter_date_from": date_from,
+        "filter_date_to": date_to,
+        "total_events": qs.count(),
+    })
+
+
+# ── Phase 4: White-Label Tenant Setup ─────────────────────────────────────────
+
+@login_required
+def white_label_setup(request):
+    """
+    Broker white-label setup page.
+    Allows a broker to configure their brand, referral code, and see attributed clients.
+    """
+    from autotrade.models import BrokerTenant, TenantClient
+
+    tenant, created = BrokerTenant.objects.get_or_create(
+        user=request.user,
+        defaults={
+            "name": request.user.get_full_name() or request.user.username,
+            "referral_code": f"REF{request.user.id:04d}",
+        },
+    )
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "update_brand":
+            tenant.name = request.POST.get("name", tenant.name)
+            tenant.tagline = request.POST.get("tagline", tenant.tagline)
+            tenant.logo_url = request.POST.get("logo_url", tenant.logo_url)
+            tenant.primary_color = request.POST.get("primary_color", tenant.primary_color) or "#3B82F6"
+            tenant.sebi_registration = request.POST.get("sebi_registration", tenant.sebi_registration)
+            tenant.client_revenue_pct = int(request.POST.get("client_revenue_pct", tenant.client_revenue_pct))
+            tenant.save()
+            messages.success(request, "Brand settings saved.")
+        return redirect("/autotrade/white-label/")
+
+    clients = TenantClient.objects.filter(tenant=tenant).select_related("user")
+    signup_url = f"{request.scheme}://{request.get_host()}/accounts/signup/?ref={tenant.referral_code}"
+
+    return render(request, "autotrade/white_label.html", {
+        "active_nav": "white_label",
+        "page_title": "White-Label Setup",
+        "tenant": tenant,
+        "clients": clients,
+        "signup_url": signup_url,
+    })
+
+
+# ── Phase 4: Managed Algo ─────────────────────────────────────────────────────
+
+@login_required
+def managed_algo_dashboard(request):
+    """
+    Managed Algo dashboard for fund managers.
+    Subscribe all ManagedClients to a StrategyListing with one click.
+    """
+    from autotrade.models import (
+        FundManagerProfile, ManagedClient, ManagedAlgoConfig,
+        StrategyListing, StrategySubscription,
+    )
+
+    fm_profile, _ = FundManagerProfile.objects.get_or_create(
+        user=request.user,
+        defaults={"display_name": request.user.get_full_name() or request.user.username},
+    )
+
+    if request.method == "POST" and request.content_type == "application/json":
+        import json
+        data = json.loads(request.body)
+        action = data.get("action")
+
+        if action == "start_managed_algo":
+            listing_id = data.get("listing_id")
+            perf_fee = int(data.get("performance_fee_pct", 20))
+            try:
+                listing = StrategyListing.objects.get(id=listing_id, status="active", is_approved=True)
+            except StrategyListing.DoesNotExist:
+                return JsonResponse({"error": "Listing not found or not approved"}, status=404)
+
+            cfg, created = ManagedAlgoConfig.objects.get_or_create(
+                fund_manager=fm_profile, listing=listing,
+                defaults={"performance_fee_pct": perf_fee},
+            )
+            if not created:
+                cfg.status = "active"
+                cfg.performance_fee_pct = perf_fee
+                cfg.save(update_fields=["status", "performance_fee_pct"])
+
+            # Auto-subscribe all active managed clients to this listing
+            clients = fm_profile.managed_clients.filter(is_active=True, status="active")
+            subscribed = 0
+            for client in clients:
+                if client.client_user:
+                    sub, sub_created = StrategySubscription.objects.get_or_create(
+                        subscriber=client.client_user,
+                        listing=listing,
+                        defaults={
+                            "status": "active",
+                            "risk_multiplier": client.risk_multiplier,
+                            "max_capital": float(client.allocated_capital),
+                            "paper_mode": True,
+                        },
+                    )
+                    if not sub_created and sub.status == "cancelled":
+                        sub.status = "active"
+                        sub.save(update_fields=["status"])
+                    if sub_created:
+                        subscribed += 1
+
+            listing.total_subscribers = StrategySubscription.objects.filter(
+                listing=listing, status="active"
+            ).count()
+            listing.save(update_fields=["total_subscribers"])
+
+            # Write audit event
+            try:
+                from autotrade.services.futures_audit import write_audit_event
+                write_audit_event(
+                    "MANAGED_START", user=request.user,
+                    instrument=listing.instrument,
+                    detail={"listing_id": listing_id, "clients_subscribed": subscribed,
+                            "perf_fee_pct": perf_fee},
+                )
+            except Exception:
+                pass
+
+            return JsonResponse({
+                "success": True,
+                "subscribed": subscribed,
+                "config_id": cfg.id,
+                "message": f"Managed algo started. {subscribed} new client subscriptions created.",
+            })
+
+        if action == "stop_managed_algo":
+            config_id = data.get("config_id")
+            cfg = ManagedAlgoConfig.objects.filter(id=config_id, fund_manager=fm_profile).first()
+            if not cfg:
+                return JsonResponse({"error": "Config not found"}, status=404)
+            cfg.status = "stopped"
+            from django.utils import timezone
+            cfg.stopped_at = timezone.now()
+            cfg.save(update_fields=["status", "stopped_at"])
+            try:
+                from autotrade.services.futures_audit import write_audit_event
+                write_audit_event(
+                    "MANAGED_STOP", user=request.user,
+                    instrument=cfg.listing.instrument,
+                    detail={"config_id": config_id, "listing_id": cfg.listing_id},
+                )
+            except Exception:
+                pass
+            return JsonResponse({"success": True})
+
+        return JsonResponse({"error": "unknown action"}, status=400)
+
+    my_configs = ManagedAlgoConfig.objects.filter(
+        fund_manager=fm_profile
+    ).select_related("listing").order_by("-started_at")
+
+    available_listings = StrategyListing.objects.filter(
+        status="active", is_approved=True
+    ).order_by("-win_rate")
+
+    clients = fm_profile.managed_clients.filter(is_active=True)
+    total_aum = sum(float(c.allocated_capital) for c in clients)
+
+    return render(request, "autotrade/managed_algo.html", {
+        "active_nav": "managed_algo",
+        "page_title": "Managed Algo",
+        "fm_profile": fm_profile,
+        "my_configs": my_configs,
+        "available_listings": available_listings,
+        "clients": clients,
+        "total_aum": total_aum,
+    })

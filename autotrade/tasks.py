@@ -1296,6 +1296,43 @@ def compute_futures_leaderboard():
         return f"leaderboard failed: {exc}"
 
 
+@shared_task(name="autotrade.pms_eod_snapshot")
+def pms_eod_snapshot():
+    """
+    PMS-compliant EOD snapshot (4:10 PM Mon–Fri).
+
+    Writes one FuturesAuditLog EOD_SNAPSHOT row per open position so there
+    is an immutable record of the position state at market close — required
+    for SEBI Portfolio Management Services audit trail.
+    """
+    try:
+        from autotrade.models import FuturesPosition
+        from autotrade.services.futures_audit import write_audit_event
+
+        open_positions = FuturesPosition.objects.filter(status="OPEN").select_related("user")
+        count = 0
+        for pos in open_positions:
+            write_audit_event(
+                "EOD_SNAPSHOT",
+                position=pos,
+                price=float(pos.entry_price),
+                detail={
+                    "unrealized_pnl": float(pos.unrealized_pnl or 0),
+                    "sl_price": float(pos.sl_price or 0),
+                    "target_price": float(pos.target_price or 0),
+                    "lots": pos.lots,
+                    "paper": pos.paper_trade,
+                },
+            )
+            count += 1
+
+        logger.info("[PMS EOD] Snapshotted %d open futures positions.", count)
+        return f"pms_eod_snapshot: {count} positions"
+    except Exception as exc:
+        logger.error("[PMS EOD] pms_eod_snapshot failed: %s", exc)
+        return f"pms_eod_snapshot failed: {exc}"
+
+
 @shared_task(name="autotrade.check_futures_rollover")
 def check_futures_rollover():
     """

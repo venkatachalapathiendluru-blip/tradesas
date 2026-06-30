@@ -1,0 +1,262 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Managed Algo — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.ma-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;border-bottom:1px solid rgba(167,139,250,.2);margin-bottom:18px;flex-wrap:wrap;gap:10px}
+.ma-title{font-size:22px;font-weight:800;color:#fff}
+.ma-title span{color:var(--purple)}
+.ma-subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+.btn-fm{padding:7px 14px;background:rgba(100,116,139,.1);color:var(--text-muted);border:1px solid rgba(100,116,139,.15);border-radius:7px;font-size:12px;font-weight:700;text-decoration:none}
+.btn-fm:hover{background:rgba(100,116,139,.2)}
+
+/* KPI */
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.kpi-card{background:var(--bg-card);border:1px solid rgba(167,139,250,.12);border-radius:var(--radius);padding:14px 16px}
+.kpi-val{font-size:22px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.kpi-lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+
+/* Info box */
+.info-box{background:rgba(167,139,250,.05);border:1px solid rgba(167,139,250,.18);border-radius:8px;padding:12px 16px;font-size:12px;color:var(--text-muted);margin-bottom:18px}
+.info-box strong{color:var(--purple)}
+
+/* Section header */
+.sec{background:var(--bg-card);border:1px solid rgba(167,139,250,.1);border-radius:var(--radius);margin-bottom:16px;overflow:hidden}
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.05)}
+.sec-hdr h3{font-size:13px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px;margin:0}
+.sec-body{padding:16px}
+
+/* Active config table */
+.config-table{width:100%;border-collapse:collapse}
+.config-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+.config-table td{padding:10px 12px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.03);vertical-align:middle}
+.config-table tr:last-child td{border-bottom:none}
+.status-badge{padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700}
+.status-active{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.status-paused{background:rgba(245,158,11,.12);color:var(--amber);border:1px solid rgba(245,158,11,.2)}
+.status-stopped{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.2)}
+.btn-stop{padding:4px 10px;background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer}
+.btn-stop:hover{background:rgba(239,68,68,.2)}
+
+/* Available listings cards */
+.listing-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.listing-card{background:var(--bg-surface);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);padding:16px;transition:border-color .2s}
+.listing-card:hover{border-color:rgba(59,130,246,.3)}
+.lc-title{font-size:14px;font-weight:800;color:#fff;margin-bottom:2px}
+.lc-instrument{display:inline-block;padding:2px 7px;border-radius:3px;background:rgba(59,130,246,.12);color:var(--blue);font-size:10px;font-weight:700;margin-bottom:10px}
+.lc-stats{display:flex;gap:14px;margin-bottom:12px}
+.lcs{text-align:center}
+.lcs-val{font-size:15px;font-weight:800;font-family:'JetBrains Mono',monospace}
+.lcs-lbl{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;margin-top:1px}
+.perf-fee-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.perf-fee-row label{font-size:10px;color:var(--text-muted);font-weight:600;text-transform:uppercase;letter-spacing:.4px}
+.perf-fee-row input{background:var(--bg-card);border:1px solid rgba(59,130,246,.2);color:#fff;border-radius:5px;padding:4px 8px;font-size:12px;width:70px}
+.btn-start{padding:7px 16px;background:var(--purple);color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;width:100%}
+.btn-start:hover{background:#8B5CF6}
+.btn-start:disabled{opacity:.5;cursor:default}
+.start-msg{font-size:10px;margin-top:6px;display:none}
+.risk-badge{display:inline-block;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:800;float:right}
+.risk-A,.risk-B{background:rgba(34,197,94,.12);color:#22c55e}
+.risk-C{background:rgba(245,158,11,.12);color:#f59e0b}
+.risk-D{background:rgba(239,68,68,.12);color:#ef4444}
+.empty-state{text-align:center;padding:30px;color:var(--text-muted);font-size:12px}
+@media(max-width:768px){.kpi-row{grid-template-columns:repeat(2,1fr)}}
+</style>
+
+<div class="ma-header">
+  <div>
+    <div class="ma-title">Managed <span>Algo</span></div>
+    <div class="ma-subtitle">Subscribe all your managed clients to a strategy in one click</div>
+  </div>
+  <a href="/autotrade/fund-manager/" class="btn-fm">← Fund Manager</a>
+</div>
+
+<!-- KPIs -->
+<div class="kpi-row">
+  <div class="kpi-card">
+    <div class="kpi-val">{{ clients.count }}</div>
+    <div class="kpi-lbl">Active Clients</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-val">₹{{ total_aum|floatformat:0 }}</div>
+    <div class="kpi-lbl">Total AUM</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-val">{{ my_configs.count }}</div>
+    <div class="kpi-lbl">Running Algos</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-val">{{ available_listings.count }}</div>
+    <div class="kpi-lbl">Available Strategies</div>
+  </div>
+</div>
+
+<!-- How it works -->
+<div class="info-box">
+  <strong>How Managed Algo works:</strong>
+  When you start a managed algo, <strong>all your active ManagedClients are automatically subscribed</strong> to the selected strategy.
+  Each client's position is sized by their <strong>risk multiplier</strong> and capped by their <strong>allocated capital</strong>.
+  You charge a <strong>performance fee</strong> (default 20%) on realized profits.
+  Fees are tracked per client and settled monthly.
+</div>
+
+<!-- Active configs -->
+<div class="sec">
+  <div class="sec-hdr">
+    <h3>Running Managed Algos</h3>
+    <span style="background:var(--bg-surface);color:var(--purple);border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700">{{ my_configs.count }}</span>
+  </div>
+  <div class="sec-body" style="padding:0">
+  {% if my_configs %}
+  <table class="config-table">
+    <thead>
+      <tr><th>Strategy</th><th>Instrument</th><th>Status</th><th>Perf Fee</th><th>Started</th><th>Action</th></tr>
+    </thead>
+    <tbody>
+      {% for cfg in my_configs %}
+      <tr>
+        <td style="font-weight:700">{{ cfg.listing.title }}</td>
+        <td style="color:var(--blue);font-family:'JetBrains Mono',monospace">{{ cfg.listing.instrument }}</td>
+        <td><span class="status-badge status-{{ cfg.status }}">{{ cfg.status|upper }}</span></td>
+        <td style="font-family:'JetBrains Mono',monospace;color:var(--purple)">{{ cfg.performance_fee_pct }}%</td>
+        <td style="color:var(--text-muted);font-size:11px">{{ cfg.started_at|date:"d M 'y" }}</td>
+        <td>
+          {% if cfg.status == "active" %}
+          <button class="btn-stop" onclick="stopAlgo({{ cfg.id }}, this)">Stop</button>
+          {% else %}
+          <span style="color:var(--text-muted);font-size:11px">{{ cfg.status }}</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No managed algos running yet. Start one from the available strategies below.</div>
+  {% endif %}
+  </div>
+</div>
+
+<!-- Available strategies -->
+<div class="sec">
+  <div class="sec-hdr">
+    <h3>Available Strategies</h3>
+    <span style="font-size:11px;color:var(--text-muted)">Approved marketplace listings</span>
+  </div>
+  <div class="sec-body">
+  {% if available_listings %}
+  <div class="listing-grid">
+    {% for listing in available_listings %}
+    <div class="listing-card">
+      <div class="risk-badge risk-{{ listing.risk_grade }}">{{ listing.risk_grade }}</div>
+      <div class="lc-title">{{ listing.title }}</div>
+      <div class="lc-instrument">{{ listing.instrument }}</div>
+
+      <div class="lc-stats">
+        <div class="lcs">
+          <div class="lcs-val" style="color:{% if listing.win_rate >= 55 %}var(--green){% elif listing.win_rate >= 45 %}var(--amber){% else %}var(--red){% endif %}">{{ listing.win_rate|floatformat:0 }}%</div>
+          <div class="lcs-lbl">Win Rate</div>
+        </div>
+        <div class="lcs">
+          <div class="lcs-val" style="color:{% if listing.avg_monthly_pnl_pct > 0 %}var(--green){% else %}var(--red){% endif %}">{% if listing.avg_monthly_pnl_pct > 0 %}+{% endif %}{{ listing.avg_monthly_pnl_pct|floatformat:1 }}%</div>
+          <div class="lcs-lbl">Avg Monthly</div>
+        </div>
+        <div class="lcs">
+          <div class="lcs-val">{{ listing.total_trades }}</div>
+          <div class="lcs-lbl">Trades</div>
+        </div>
+        <div class="lcs">
+          <div class="lcs-val" style="color:var(--red)">{{ listing.max_drawdown_pct|floatformat:1 }}%</div>
+          <div class="lcs-lbl">Max DD</div>
+        </div>
+      </div>
+
+      <div class="perf-fee-row">
+        <label>Perf Fee %</label>
+        <input type="number" id="fee-{{ listing.id }}" value="20" min="0" max="40" step="5">
+        <span style="font-size:10px;color:var(--text-muted)">of profits</span>
+      </div>
+
+      <button class="btn-start" onclick="startAlgo({{ listing.id }}, this)">
+        Start for {{ clients.count }} Client{% if clients.count != 1 %}s{% endif %}
+      </button>
+      <div class="start-msg" id="msg-{{ listing.id }}"></div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-state">
+    No approved strategies in the marketplace yet.<br>
+    <a href="/autotrade/futures/marketplace/" style="color:var(--blue);font-size:12px;margin-top:8px;display:inline-block">Browse Marketplace →</a>
+  </div>
+  {% endif %}
+  </div>
+</div>
+
+<script>
+function getCsrf() {
+  var c = document.cookie.match(/csrftoken=([^;]+)/);
+  return c ? c[1] : '';
+}
+
+function startAlgo(listingId, btn) {
+  var fee = parseInt(document.getElementById('fee-' + listingId).value) || 20;
+  var msgEl = document.getElementById('msg-' + listingId);
+  btn.disabled = true;
+  btn.textContent = 'Starting…';
+
+  fetch('/autotrade/managed-algo/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+    body: JSON.stringify({action: 'start_managed_algo', listing_id: listingId, performance_fee_pct: fee})
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      msgEl.style.display = 'block';
+      msgEl.style.color = 'var(--green)';
+      msgEl.textContent = '✓ ' + data.message;
+      btn.textContent = '✓ Running';
+      setTimeout(() => location.reload(), 2000);
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Start';
+      msgEl.style.display = 'block';
+      msgEl.style.color = 'var(--red)';
+      msgEl.textContent = 'Error: ' + (data.error || 'unknown');
+    }
+  })
+  .catch(e => {
+    btn.disabled = false;
+    btn.textContent = 'Start';
+    msgEl.style.display = 'block';
+    msgEl.style.color = 'var(--red)';
+    msgEl.textContent = 'Network error: ' + e;
+  });
+}
+
+function stopAlgo(configId, btn) {
+  if (!confirm('Stop this managed algo? Existing open positions will not be closed automatically.')) return;
+  btn.disabled = true;
+  btn.textContent = 'Stopping…';
+
+  fetch('/autotrade/managed-algo/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+    body: JSON.stringify({action: 'stop_managed_algo', config_id: configId})
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      location.reload();
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Stop';
+      alert('Error: ' + (data.error || 'unknown'));
+    }
+  });
+}
+</script>
+{% endblock %}

@@ -157,6 +157,17 @@ def _execute_copy_for_subscriber(leader_pos, sub) -> bool:
         notes=f"Copied from leader pos {leader_pos.id} | listing {sub.listing_id} | mult={sub.risk_multiplier}",
     )
 
+    # Audit trail — copy position opened
+    try:
+        from autotrade.services.futures_audit import write_audit_event
+        write_audit_event(
+            "COPY_OPENED", position=follower_pos,
+            detail={"leader_pos_id": leader_pos.id, "listing_id": sub.listing_id,
+                    "risk_multiplier": sub.risk_multiplier},
+        )
+    except Exception:
+        pass
+
     # Update subscription counter
     sub.total_trades_copied = (sub.total_trades_copied or 0) + 1
     sub.save(update_fields=["total_trades_copied", "updated_at"])

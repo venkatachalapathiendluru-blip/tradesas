@@ -1147,6 +1147,192 @@ class FundTrade(models.Model):
         return f"{self.clients_filled}/{self.clients_total}"
 
 
+# ── Phase 4: White-Label / PMS / Managed Algo ─────────────────────────────────
+
+
+class BrokerTenant(models.Model):
+    """
+    A broker (or RIA/RMF) who white-labels the StrykeX platform for their retail clients.
+
+    Revenue flow:
+        StrykeX collects subscription fee from end client.
+        Broker earns client_revenue_pct% of that fee as referral share.
+        Tracked in TenantClient rows; settled monthly.
+
+    Branding:
+        name, logo_url, primary_color let the broker customise the UI
+        (full white-label requires subdomain config in nginx — out of scope here).
+    """
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="broker_tenant"
+    )
+    name = models.CharField(max_length=120, help_text="Brand name shown to clients")
+    tagline = models.CharField(max_length=200, blank=True)
+    logo_url = models.URLField(blank=True, help_text="Logo URL (HTTPS recommended)")
+    primary_color = models.CharField(
+        max_length=7, default="#3B82F6", help_text="Hex color for branding (e.g. #3B82F6)"
+    )
+    referral_code = models.CharField(
+        max_length=16, unique=True,
+        help_text="Clients sign up with ?ref=<this_code> to be attributed to this tenant",
+    )
+    client_revenue_pct = models.IntegerField(
+        default=20,
+        help_text="% of subscription revenue paid to broker for referred clients",
+    )
+    sebi_registration = models.CharField(
+        max_length=30, blank=True, help_text="SEBI registration number (RA/RIA/RMF)"
+    )
+    is_active = models.BooleanField(default=True)
+    is_approved = models.BooleanField(default=False, help_text="Admin must approve before activation")
+
+    # Aggregated KPIs — refreshed by monthly revenue task
+    total_clients = models.IntegerField(default=0)
+    total_aum = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    total_referral_revenue = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-total_clients"]
+
+    def __str__(self):
+        return f"{self.name} [{self.referral_code}]"
+
+    @property
+    def platform_revenue_pct(self):
+        return 100 - self.client_revenue_pct
+
+
+class TenantClient(models.Model):
+    """A user attributed to a BrokerTenant via referral code at signup."""
+
+    tenant = models.ForeignKey(
+        BrokerTenant, on_delete=models.CASCADE, related_name="clients"
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="tenant_memberships"
+    )
+    # Running P&L used to compute referral revenue (updated by monthly task)
+    realised_pnl = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    referral_revenue_earned = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    onboarded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("tenant", "user")]
+
+    def __str__(self):
+        return f"{self.user.username} → {self.tenant.name}"
+
+
+class FuturesAuditLog(models.Model):
+    """
+    Immutable, append-only audit trail for every futures position lifecycle event.
+
+    Designed for SEBI PMS (Portfolio Management Services) compliance:
+    - One row per event (OPENED, CLOSED, ROLLED, SL_UPDATED, COPY_OPENED, etc.)
+    - Never modified after creation (no save/update — only create)
+    - Referenced by the monthly PMS snapshot and the audit trail export
+
+    Usage:
+        from autotrade.services.futures_audit import write_audit_event
+        write_audit_event("OPENED", position=pos, user=pos.user, detail={...})
+    """
+
+    EVENT_CHOICES = [
+        ("OPENED",          "Position Opened"),
+        ("CLOSED",          "Position Closed"),
+        ("ROLLED",          "Position Rolled Over"),
+        ("SL_UPDATED",      "Stop-Loss Updated"),
+        ("TARGET_UPDATED",  "Target Updated"),
+        ("COPY_OPENED",     "Copy Position Opened"),
+        ("COPY_CLOSED",     "Copy Position Closed"),
+        ("FUND_EXEC",       "Fund Manager Bulk Execute"),
+        ("FUND_CLIENT_ADD", "Managed Client Added"),
+        ("FUND_CLIENT_REM", "Managed Client Removed"),
+        ("MANAGED_START",   "Managed Algo Started"),
+        ("MANAGED_STOP",    "Managed Algo Stopped"),
+        ("EOD_SNAPSHOT",    "EOD Position Snapshot"),
+        ("RISK_BREACH",     "Risk Limit Breached"),
+    ]
+
+    event_type = models.CharField(max_length=20, choices=EVENT_CHOICES, db_index=True)
+    position = models.ForeignKey(
+        "FuturesPosition",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="audit_events",
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="futures_audit"
+    )
+    instrument = models.CharField(max_length=32, blank=True)
+    direction = models.CharField(max_length=8, blank=True)
+    lots = models.IntegerField(default=0)
+    price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    detail = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Event-specific metadata: signal_confidence, reason, pnl, strategy_name, etc.",
+    )
+    is_paper = models.BooleanField(default=True)
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-timestamp"]
+        indexes = [
+            models.Index(fields=["user", "-timestamp"], name="fal_user_ts_idx"),
+            models.Index(fields=["event_type", "-timestamp"], name="fal_evt_ts_idx"),
+            models.Index(fields=["instrument", "-timestamp"], name="fal_inst_ts_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.timestamp:%Y-%m-%d %H:%M} [{self.event_type}] {self.instrument} {self.lots}L"
+
+
+class ManagedAlgoConfig(models.Model):
+    """
+    Links a FundManagerProfile to a StrategyListing so that all their
+    ManagedClients are automatically subscribed and receive copied positions.
+
+    Performance fee: fund manager earns performance_fee_pct% of clients' profits
+    (standard 2/20 model — 2% mgmt fee not yet implemented at infra level).
+    """
+
+    STATUS_CHOICES = [
+        ("active",  "Active"),
+        ("paused",  "Paused"),
+        ("stopped", "Stopped"),
+    ]
+
+    fund_manager = models.ForeignKey(
+        FundManagerProfile, on_delete=models.CASCADE, related_name="managed_algo_configs"
+    )
+    listing = models.ForeignKey(
+        "StrategyListing", on_delete=models.CASCADE, related_name="managed_algo_configs"
+    )
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
+    performance_fee_pct = models.IntegerField(
+        default=20,
+        help_text="% of realized P&L charged as performance fee (0 = no fee)",
+    )
+    high_water_mark = models.DecimalField(
+        max_digits=14, decimal_places=2, default=0,
+        help_text="Highest cumulative P&L reached — performance fee only charged on new highs",
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+    stopped_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = [("fund_manager", "listing")]
+
+    def __str__(self):
+        return f"{self.fund_manager.display_name} → {self.listing.title} [{self.status}]"
+
+
 class TradeNote(models.Model):
     """
     Trade journal entry — post-trade reflection linked to an AutoTrade.

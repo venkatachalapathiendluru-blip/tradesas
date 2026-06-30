@@ -467,6 +467,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.compute_futures_leaderboard",
         "schedule": crontab(minute=5, hour=16, day_of_week="1-5"),
     },
+    # PMS-compliant EOD snapshot of all open futures positions — 4:10 PM daily
+    "autotrade-pms-eod-snapshot": {
+        "task": "autotrade.pms_eod_snapshot",
+        "schedule": crontab(minute=10, hour=16, day_of_week="1-5"),
+    },
     # Refresh Upstox instrument cache at 8:45 AM daily
     "autotrade-refresh-instruments": {
         "task": "autotrade.refresh_instruments",

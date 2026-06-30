@@ -1,0 +1,187 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}White-Label Setup — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.wl-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;border-bottom:1px solid rgba(59,130,246,.15);margin-bottom:18px;flex-wrap:wrap;gap:10px}
+.wl-title{font-size:22px;font-weight:800;color:#fff}
+.wl-title span{color:var(--blue)}
+.wl-subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+
+/* Status badge */
+.status-pending{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.3);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
+.status-approved{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.3);padding:3px 10px;border-radius:99px;font-size:11px;font-weight:700}
+
+/* KPI strip */
+.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.kpi-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);padding:14px 16px}
+.kpi-val{font-size:22px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.kpi-lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+
+/* Brand form */
+.wl-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.12);border-radius:var(--radius);padding:20px;margin-bottom:18px}
+.wl-card h3{font-size:13px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px;margin:0 0 14px}
+.form-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
+.form-full{grid-column:1/-1}
+.fg label{font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px}
+.fg input,.fg select{width:100%;background:var(--bg-surface);border:1px solid rgba(59,130,246,.15);color:#fff;border-radius:6px;padding:8px 10px;font-size:12px}
+.fg input:focus,.fg select:focus{border-color:var(--blue);outline:none}
+.fg .hint{font-size:10px;color:var(--text-muted);margin-top:3px}
+.btn-save{padding:9px 22px;background:var(--blue);color:#fff;border:none;border-radius:6px;font-size:13px;font-weight:700;cursor:pointer;margin-top:4px}
+.btn-save:hover{background:#2563EB}
+
+/* Referral box */
+.ref-box{background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:8px;padding:14px 18px;margin-bottom:18px}
+.ref-code{font-family:'JetBrains Mono',monospace;font-size:20px;font-weight:800;color:var(--blue);letter-spacing:.1em}
+.ref-url{font-size:11px;color:var(--text-muted);margin-top:6px;word-break:break-all}
+.btn-copy{padding:5px 12px;background:rgba(59,130,246,.12);color:var(--blue);border:1px solid rgba(59,130,246,.25);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer}
+
+/* Revenue model info */
+.rev-info{background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:12px 16px;font-size:12px;color:var(--text-muted);margin-bottom:18px}
+.rev-info strong{color:var(--green)}
+
+/* Clients table */
+.clients-table{width:100%;border-collapse:collapse}
+.clients-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06)}
+.clients-table td{padding:9px 12px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.03)}
+.clients-table tr:last-child td{border-bottom:none}
+.clients-table tr:hover td{background:rgba(59,130,246,.03)}
+.empty-clients{text-align:center;padding:30px;color:var(--text-muted);font-size:12px}
+@media(max-width:768px){.kpi-strip,.form-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+
+<div class="wl-header">
+  <div>
+    <div class="wl-title">White-Label <span>Setup</span></div>
+    <div class="wl-subtitle">Configure your broker brand · Track referred clients · Earn revenue share</div>
+  </div>
+  {% if tenant.is_approved %}
+  <span class="status-approved">✓ Approved</span>
+  {% else %}
+  <span class="status-pending">Pending Approval</span>
+  {% endif %}
+</div>
+
+<!-- KPI strip -->
+<div class="kpi-strip">
+  <div class="kpi-card">
+    <div class="kpi-val">{{ clients.count }}</div>
+    <div class="kpi-lbl">Referred Clients</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-val">{{ tenant.client_revenue_pct }}%</div>
+    <div class="kpi-lbl">Your Revenue Share</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-val">₹{{ tenant.total_referral_revenue|floatformat:0 }}</div>
+    <div class="kpi-lbl">Total Earned</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-val">{{ tenant.total_clients }}</div>
+    <div class="kpi-lbl">Total AUM Clients</div>
+  </div>
+</div>
+
+<!-- Revenue model -->
+<div class="rev-info">
+  <strong>Revenue model:</strong> You earn <strong>{{ tenant.client_revenue_pct }}%</strong> of every subscription payment made by clients who sign up using your referral link.
+  StrykeX retains the remaining {{ tenant.platform_revenue_pct }}% for platform infrastructure and execution.
+  Revenue is settled monthly. Contact <a href="mailto:support@strykex.in" style="color:var(--blue)">support@strykex.in</a> for payout.
+</div>
+
+<!-- Referral link -->
+<div class="wl-card">
+  <h3>Your Referral Link</h3>
+  <div class="ref-box">
+    <div style="font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px">Referral Code</div>
+    <div class="ref-code">{{ tenant.referral_code }}</div>
+    <div class="ref-url" id="ref-url">{{ signup_url }}</div>
+    <button class="btn-copy" onclick="copyRef()" style="margin-top:8px">Copy Link</button>
+  </div>
+  <div style="font-size:11px;color:var(--text-muted)">
+    Share this link with clients. When they subscribe, they are attributed to your brand and you earn {{ tenant.client_revenue_pct }}% of their payments.
+    {% if not tenant.is_approved %}<br><strong style="color:#f59e0b">Pending admin approval — referral tracking activates after approval.</strong>{% endif %}
+  </div>
+</div>
+
+<!-- Brand settings -->
+<div class="wl-card">
+  <h3>Brand Settings</h3>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="update_brand">
+    <div class="form-grid">
+      <div class="fg">
+        <label>Brand Name</label>
+        <input type="text" name="name" value="{{ tenant.name }}" placeholder="e.g. Alpha Capital">
+      </div>
+      <div class="fg">
+        <label>SEBI Registration</label>
+        <input type="text" name="sebi_registration" value="{{ tenant.sebi_registration }}" placeholder="e.g. INA000012345">
+        <div class="hint">RA / RIA / RMF registration number</div>
+      </div>
+      <div class="fg form-full">
+        <label>Tagline</label>
+        <input type="text" name="tagline" value="{{ tenant.tagline }}" placeholder="e.g. Algo-first wealth management for HNIs">
+      </div>
+      <div class="fg">
+        <label>Logo URL (HTTPS)</label>
+        <input type="url" name="logo_url" value="{{ tenant.logo_url }}" placeholder="https://yourbrand.com/logo.png">
+      </div>
+      <div class="fg">
+        <label>Primary Color (hex)</label>
+        <input type="text" name="primary_color" value="{{ tenant.primary_color }}" placeholder="#3B82F6" maxlength="7">
+        <div class="hint">Used for branding accents in client-facing UI</div>
+      </div>
+      <div class="fg">
+        <label>Client Revenue % (max 30)</label>
+        <input type="number" name="client_revenue_pct" value="{{ tenant.client_revenue_pct }}" min="0" max="30" step="5">
+        <div class="hint">Your share of each referred client's subscription payment</div>
+      </div>
+    </div>
+    <button type="submit" class="btn-save">Save Brand Settings</button>
+  </form>
+</div>
+
+<!-- Attributed clients -->
+<div class="wl-card">
+  <h3>Attributed Clients ({{ clients.count }})</h3>
+  {% if clients %}
+  <table class="clients-table">
+    <thead>
+      <tr><th>Username</th><th>Email</th><th>Onboarded</th><th>Realised P&L</th><th>Revenue Earned</th></tr>
+    </thead>
+    <tbody>
+      {% for tc in clients %}
+      <tr>
+        <td style="font-weight:700;color:var(--blue)">{{ tc.user.username }}</td>
+        <td style="color:var(--text-muted)">{{ tc.user.email }}</td>
+        <td style="font-family:'JetBrains Mono',monospace;color:var(--text-muted);font-size:11px">{{ tc.onboarded_at|date:"d M 'y" }}</td>
+        <td style="font-family:'JetBrains Mono',monospace;color:{% if tc.realised_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
+          ₹{{ tc.realised_pnl|floatformat:0 }}
+        </td>
+        <td style="font-family:'JetBrains Mono',monospace;color:var(--green)">₹{{ tc.referral_revenue_earned|floatformat:0 }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-clients">
+    No attributed clients yet. Share your referral link to start earning.
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function copyRef() {
+  var url = document.getElementById('ref-url').textContent.trim();
+  navigator.clipboard.writeText(url).then(function() {
+    var btn = document.querySelector('.btn-copy');
+    btn.textContent = '✓ Copied!';
+    setTimeout(function(){ btn.textContent = 'Copy Link'; }, 2000);
+  });
+}
+</script>
+{% endblock %}

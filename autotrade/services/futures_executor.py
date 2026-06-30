@@ -212,6 +212,17 @@ def execute_futures_signal(
         lots, paper, pos.id,
     )
 
+    # Audit trail (PMS-compliant, non-blocking)
+    try:
+        from autotrade.services.futures_audit import write_audit_event
+        write_audit_event(
+            "OPENED", position=pos, price=entry_price,
+            detail={"strategy": pos.strategy_name, "sl": sl_price,
+                    "target": target_price, "paper": paper},
+        )
+    except Exception:
+        pass
+
     # Copy position to marketplace subscribers (non-blocking — failures don't affect leader)
     deployment_id = (signal.meta or {}).get("deployment_id")
     if deployment_id:
@@ -328,6 +339,16 @@ def close_futures_position(pos, exit_reason: str = "MANUAL", exit_price: float =
         "[FUTURES CLOSE] pos=%d %s %s exit=%.2f pnl=%.2f reason=%s",
         pos.id, pos.user.username, pos.instrument, ltp, realized_pnl, exit_reason,
     )
+
+    # Audit trail — CLOSED event
+    try:
+        from autotrade.services.futures_audit import write_audit_event
+        write_audit_event(
+            "CLOSED", position=pos, price=ltp,
+            detail={"pnl": realized_pnl, "reason": exit_reason},
+        )
+    except Exception:
+        pass
 
     # Sync-close all follower copy positions when leader closes
     if not pos.strategy_name.startswith("COPY:"):

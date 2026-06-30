@@ -183,6 +183,10 @@ urlpatterns = [
     path("api/futures/publish/", views.api_futures_publish, name="api_futures_publish"),
     path("api/futures/subscribe/<int:listing_id>/", views.api_futures_subscribe, name="api_futures_subscribe"),
     path("api/futures/unsubscribe/<int:sub_id>/", views.api_futures_unsubscribe, name="api_futures_unsubscribe"),
+    # ── Phase 4: PMS Audit / White-Label / Managed Algo ────────────────────
+    path("pms/", views.pms_audit_trail, name="pms_audit"),
+    path("white-label/", views.white_label_setup, name="white_label"),
+    path("managed-algo/", views.managed_algo_dashboard, name="managed_algo"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),
