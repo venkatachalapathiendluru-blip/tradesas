@@ -105,13 +105,13 @@
 
 | # | Task | Status |
 |---|---|---|
-| P3-1 | Resolve PreBuiltAlgo duplicate (migration required) | ⬜ Pending — needs schema approval |
-| P3-2 | Resolve OptionTrade duplicate (migration required) | ⬜ Pending — needs schema approval |
+| P3-1 | Resolve PreBuiltAlgo duplicate | ✅ DONE (2026-06-30) — strategy.StrategyAlgo, alias kept |
+| P3-2 | Resolve OptionTrade duplicate | ✅ DONE (2026-06-30) — marketdata.TradePlanOption, alias kept |
 | P3-3 | marketdata/views.py decomposition Phase 2 | ⏸ Deferred — too complex |
 | P3-4 | Options Greeks display in option chain UI | ✅ DONE (2026-06-30) |
 | P3-5 | Fibonacci retracement in indicators.py | ✅ DONE (2026-06-30) |
 | P3-6 | Anchored VWAP in indicators.py | ✅ DONE (2026-06-30) |
-| P3-7 | Encrypt broker tokens (Fernet) | ⬜ Pending — needs migration approval |
+| P3-7 | Encrypt broker tokens (Fernet) | ✅ DONE (2026-06-30) — EncryptedTextField, 0018 migration |
 | P3-8 | Structured JSON logging | ✅ DONE (2026-06-30) |
 
 ---
