@@ -73,37 +73,31 @@
 ### P2-1 — Consolidate LOT_MAP: all files call get_index_config()
 - **Files:** 6+ files have hardcoded `LOT_MAP` dicts
 - **Fix:** Replace each with `from marketdata.models import get_index_config`
-- **Approval needed:** Yes — medium change touching 6 files
-- **Status:** ⬜ Pending approval
+- **Status:** ✅ DONE (2026-06-30) — 18 files updated, graceful fallback in except blocks
 
 ### P2-2 — Single Black-Scholes implementation
-- **Files:** `accounts/backtest.py`, `optionchain/services.py`, `management/commands/historical_backtest.py`
-- **Fix:** Remove 3 duplicates; all import from `marketdata.backtest_engine._bs()`
-- **Approval needed:** Yes
-- **Status:** ⬜ Pending approval
+- **Files:** `accounts/backtest.py`, `backtesting/engine.py`
+- **Fix:** `marketdata.backtest_engine.bs_price()` public wrapper added; duplicates now delegate
+- **Status:** ✅ DONE (2026-06-30)
 
 ### P2-3 — Decompose marketdata/views.py Phase 1 (API endpoints)
 - **Target:** Extract ~40 pure API views into `marketdata/views/api.py`
-- **Approval needed:** Yes — high-impact refactor
-- **Status:** ⬜ Pending approval
+- **Status:** ⏸ DEFERRED — 14,541-line file with tight interdependencies; too risky without dedicated refactor sprint
 
 ### P2-4 — AI Provider Abstraction
 - **New file:** `marketdata/services/ai_provider.py`
-- **Pattern:** Protocol class + Claude/Gemini/RuleBased concrete implementations
-- **Approval needed:** Yes
-- **Status:** ⬜ Pending approval
+- **Pattern:** Protocol class + Claude/Gemini/OpenAI/DeepSeek/RuleBased concrete implementations
+- **Status:** ✅ DONE (2026-06-30)
 
 ### P2-5 — Separate Celery beat from worker (production)
-- **Files:** `render.yaml`
-- **Fix:** Add dedicated `celery-beat` service; remove `-B` from worker command
-- **Approval needed:** Yes — touches production config
-- **Status:** ⬜ Pending approval
+- **Files:** `render.yaml`, `docker-compose.yml`
+- **Fix:** Separate `celery-beat` and `celery-worker` services
+- **Status:** ✅ DONE (2026-06-30)
 
 ### P2-6 — Add Dockerfile + docker-compose.yml
-- **Files:** New `Dockerfile`, `docker-compose.yml`
-- **Services:** Django/Daphne, Celery worker, Celery beat, Redis, PostgreSQL
-- **Approval needed:** Yes
-- **Status:** ⬜ Pending approval
+- **Files:** `Dockerfile`, `docker-compose.yml`
+- **Services:** Django/Daphne, Celery worker, Celery beat, Redis, PostgreSQL, FastAPI
+- **Status:** ✅ DONE (2026-06-30)
 
 ---
 
@@ -111,14 +105,14 @@
 
 | # | Task | Status |
 |---|---|---|
-| P3-1 | Resolve PreBuiltAlgo duplicate (migration required) | ⬜ Pending |
-| P3-2 | Resolve OptionTrade duplicate (migration required) | ⬜ Pending |
-| P3-3 | marketdata/views.py decomposition Phase 2 | ⬜ Pending |
-| P3-4 | Options Greeks display in option chain UI | ⬜ Pending |
-| P3-5 | Fibonacci retracement in indicators.py | ⬜ Pending |
-| P3-6 | Anchored VWAP in indicators.py | ⬜ Pending |
-| P3-7 | Encrypt broker tokens (Fernet) | ⬜ Pending |
-| P3-8 | Structured JSON logging | ⬜ Pending |
+| P3-1 | Resolve PreBuiltAlgo duplicate (migration required) | ⬜ Pending — needs schema approval |
+| P3-2 | Resolve OptionTrade duplicate (migration required) | ⬜ Pending — needs schema approval |
+| P3-3 | marketdata/views.py decomposition Phase 2 | ⏸ Deferred — too complex |
+| P3-4 | Options Greeks display in option chain UI | ✅ DONE (2026-06-30) |
+| P3-5 | Fibonacci retracement in indicators.py | ✅ DONE (2026-06-30) |
+| P3-6 | Anchored VWAP in indicators.py | ✅ DONE (2026-06-30) |
+| P3-7 | Encrypt broker tokens (Fernet) | ⬜ Pending — needs migration approval |
+| P3-8 | Structured JSON logging | ✅ DONE (2026-06-30) |
 
 ---
 
@@ -126,14 +120,14 @@
 
 | # | Task | Status |
 |---|---|---|
-| P4-1 | Wyckoff phase detection engine | ⬜ Pending |
-| P4-2 | Breaker Blocks + Mitigation Blocks | ⬜ Pending |
-| P4-3 | Walk-forward backtesting | ⬜ Pending |
-| P4-4 | Kelly Criterion position sizing | ⬜ Pending |
-| P4-5 | 0DTE War Room | ⬜ Pending |
-| P4-6 | Multi-leg options payoff | ⬜ Pending |
-| P4-7 | AI Chat interface | ⬜ Pending |
-| P4-8 | Redis Sentinel / HA | ⬜ Pending |
+| P4-1 | Wyckoff phase detection engine | ✅ DONE (2026-06-30) — marketdata/services/wyckoff_engine.py |
+| P4-2 | Breaker Blocks + Mitigation Blocks + FVG + IFVG | ✅ DONE (2026-06-30) — marketdata/services/advanced_smc.py |
+| P4-3 | Walk-forward backtesting | ✅ DONE (2026-06-30) — backtesting/walk_forward.py |
+| P4-4 | Kelly Criterion position sizing | ✅ DONE (2026-06-30) — autotrade/rms.py |
+| P4-5 | 0DTE War Room | ✅ DONE (2026-06-30) — /marketdata/0dte/ |
+| P4-6 | Multi-leg options payoff | ✅ ALREADY EXISTS — /autotrade/multi-leg/ + /marketdata/api/payoff/ |
+| P4-7 | AI Chat interface | ✅ DONE (2026-06-30) — /marketdata/ai-chat/ |
+| P4-8 | Redis Sentinel / HA | ⬜ Pending — infrastructure only, low dev priority |
 
 ---
 
@@ -146,3 +140,18 @@
 | 2026-06-30 | P1-3 Password validators | settings.py | 4 built-in validators |
 | 2026-06-30 | P1-4 CSRF cleanup | accounts/views.py | Removed 2 unjustified exempt |
 | 2026-06-30 | P1-5 Health endpoint | urls.py + trading_assistant/views.py | /health/ JSON probe |
+| 2026-06-30 | P2-1 LOT_MAP consolidation | 18 files | All hardcoded dicts → get_index_config() |
+| 2026-06-30 | P2-2 BS consolidation | accounts/backtest.py, backtesting/engine.py | bs_price() public wrapper added |
+| 2026-06-30 | P2-4 AI Provider abstraction | marketdata/services/ai_provider.py | 5 providers + rule-based fallback |
+| 2026-06-30 | P2-5 Celery beat separation | render.yaml, docker-compose.yml | Worker + beat as separate services |
+| 2026-06-30 | P2-6 Docker setup | Dockerfile, docker-compose.yml | 6-service compose stack |
+| 2026-06-30 | P3-4 Greeks UI | optionchain/templates/option_chain.html | Toggle panel: Δ/Θ/ν/γ per strike |
+| 2026-06-30 | P3-5 Fibonacci indicators | marketdata/indicators.py | Retracements + extensions + pivots + CPR |
+| 2026-06-30 | P3-6 Anchored VWAP | marketdata/indicators.py | AVWAP + ±1SD/±2SD bands |
+| 2026-06-30 | P3-8 Structured logging | settings.py | JSON formatter in prod, rotating file handler |
+| 2026-06-30 | P4-1 Wyckoff engine | marketdata/services/wyckoff_engine.py | Full phase detection A-E, Spring/UTAD signals |
+| 2026-06-30 | P4-2 Advanced SMC | marketdata/services/advanced_smc.py | Breaker/Mitigation/FVG/IFVG/S-D zones |
+| 2026-06-30 | P4-3 Walk-forward backtest | backtesting/walk_forward.py | IS/OOS rolling windows, efficiency ratio |
+| 2026-06-30 | P4-4 Kelly sizing | autotrade/rms.py | kelly_criterion() + kelly_lots() + RMS method |
+| 2026-06-30 | P4-5 0DTE War Room | marketdata/zero_dte_views.py + template | /marketdata/0dte/ with theta decay + rules |
+| 2026-06-30 | P4-7 AI Chat | marketdata/ai_chat_views.py + template | /marketdata/ai-chat/ using ai_provider.py |
