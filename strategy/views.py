@@ -933,3 +933,92 @@ def algo_course(request):
         },
     ]
     return render(request, "strategy/algo_course.html", {"modules": modules, "active_nav": "course"})
+
+
+@login_required
+def strategy_compare(request):
+    """
+    GET /strategy/compare/?ids=1,2,3&days=90
+
+    Returns JSON comparison of multiple strategies' backtest metrics side-by-side.
+    Runs the StrategyBacktester for each strategy and returns a unified result
+    dict with metrics for template rendering or chart display.
+    """
+    from django.http import JsonResponse
+    from strategy.models import Strategy
+    from strategy.advanced_backtester import StrategyBacktester, compute_sharpe, compute_max_dd
+    import datetime
+
+    raw_ids = request.GET.get("ids", "")
+    days    = int(request.GET.get("days", 90))
+
+    try:
+        ids = [int(i.strip()) for i in raw_ids.split(",") if i.strip()]
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Invalid strategy IDs"}, status=400)
+
+    if not ids:
+        return JsonResponse({"ok": False, "error": "No strategy IDs provided"}, status=400)
+
+    if len(ids) > 5:
+        return JsonResponse({"ok": False, "error": "Max 5 strategies at once"}, status=400)
+
+    strategies = Strategy.objects.filter(pk__in=ids, user=request.user)
+    if not strategies.exists():
+        return JsonResponse({"ok": False, "error": "No matching strategies found"}, status=404)
+
+    to_date   = datetime.date.today()
+    from_date = to_date - datetime.timedelta(days=days)
+    backtester = StrategyBacktester()
+
+    results = []
+    for s in strategies:
+        res = backtester.run(s, from_date, to_date)
+        if "error" in res:
+            results.append({
+                "id": s.pk, "name": s.name, "error": res["error"],
+            })
+            continue
+
+        trades   = res.get("trades", [])
+        equity   = res.get("equity_curve", [])
+        wins     = [t for t in trades if t.get("outcome") == "WIN"]
+        losses   = [t for t in trades if t.get("outcome") == "LOSS"]
+        total    = len(trades)
+        win_rate = round(wins.__len__() / total * 100) if total else 0
+        pnl_list = [float(t.get("pnl_pct", 0)) for t in trades]
+        avg_pnl  = round(sum(pnl_list) / len(pnl_list), 2) if pnl_list else 0
+        sharpe   = compute_sharpe(pnl_list)
+        max_dd   = compute_max_dd(equity)[0] if equity else 0.0
+
+        results.append({
+            "id": s.pk,
+            "name": s.name,
+            "total_trades": total,
+            "wins": len(wins),
+            "losses": len(losses),
+            "win_rate": win_rate,
+            "avg_pnl_pct": avg_pnl,
+            "sharpe": round(sharpe, 2),
+            "max_drawdown": round(max_dd, 2),
+            "total_pnl_pct": round(sum(pnl_list), 2),
+            "equity_curve": equity[:50] if len(equity) > 50 else equity,
+        })
+
+    # Rank by Sharpe ratio
+    ranked = sorted(
+        [r for r in results if "error" not in r],
+        key=lambda x: x["sharpe"],
+        reverse=True,
+    )
+    for i, r in enumerate(ranked):
+        r["rank"] = i + 1
+
+    return JsonResponse({
+        "ok": True,
+        "from_date": str(from_date),
+        "to_date": str(to_date),
+        "period_days": days,
+        "results": results,
+        "ranked_by_sharpe": [r["id"] for r in ranked],
+    })

@@ -24,4 +24,5 @@ urlpatterns = [
     path("algos/<slug:slug>/deploy/", views.algo_deploy, name="algo_deploy"),
     path("algos/<slug:slug>/stop/", views.algo_stop, name="algo_stop"),
     path("course/", views.algo_course, name="course"),
+    path("compare/", views.strategy_compare, name="compare"),
 ]
