@@ -197,7 +197,17 @@
 .hero.hero-sell{background:linear-gradient(135deg,rgba(239,68,68,.18),rgba(239,68,68,.05));border:1px solid rgba(239,68,68,.15)}
 .hero.hero-wait{background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(245,158,11,.05));border:1px solid rgba(245,158,11,.15)}
 .hero.hero-wait{background:linear-gradient(135deg,rgba(245,158,11,.18),rgba(245,158,11,.05));border:1px solid rgba(245,158,11,.15)}
-.hero.hero-idle{background:var(--bg-card);border:1px solid var(--border)}
+.hero.hero-idle{background:linear-gradient(135deg,rgba(59,130,246,.06),rgba(9,9,11,0));border:1px solid rgba(59,130,246,.18)}
+.idle-reason{padding:10px 14px;background:var(--bg-surface);border-radius:var(--radius-md);border-left:3px solid var(--amber);font-size:11px;line-height:1.6;color:var(--text-secondary);margin-bottom:14px}
+.idle-bar-row{display:flex;align-items:center;gap:8px;margin-bottom:7px}
+.idle-bar-lbl{font-size:7px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;min-width:30px}
+.idle-bar-track{flex:1;height:8px;border-radius:999px;background:var(--bg-surface-2);overflow:hidden}
+.idle-bar-fill{height:100%;border-radius:999px;transition:width .7s cubic-bezier(.16,1,.3,1)}
+.idle-bar-fill.bull{background:linear-gradient(90deg,#22C55E,#16A34A)}
+.idle-bar-fill.bear{background:linear-gradient(90deg,#EF4444,#DC2626)}
+.idle-bar-fill.conf{background:linear-gradient(90deg,#3B82F6,#2563EB)}
+.idle-bar-val{font-size:11px;font-weight:800;font-family:var(--mono);min-width:32px;text-align:right}
+@keyframes scanPulse{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:1;transform:scale(1.15)}}
 
 .hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px;flex-wrap:wrap}
 
@@ -792,30 +802,56 @@
 {% endwith %}
 
 {% else %}
-<div class="hero hero-idle" id="wait-signal-card" style="padding:14px 20px">
-  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
-    <div style="width:32px;height:32px;border-radius:8px;background:var(--bg-surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted)"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+<div class="hero hero-idle" id="wait-signal-card">
+  <!-- Header row: scanning indicator + WAIT pill -->
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:18px">
+    <div style="position:relative;width:36px;height:36px;flex-shrink:0">
+      <div style="position:absolute;inset:0;border-radius:50%;border:2px solid var(--blue);border-top-color:transparent;animation:spin .9s linear infinite"></div>
+      <div style="position:absolute;inset:6px;border-radius:50%;background:var(--blue-soft);display:flex;align-items:center;justify-content:center">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </div>
     </div>
-    <div>
-      <div style="font-size:13px;font-weight:700;color:var(--text-primary)">No Active Signal</div>
-      <div id="wait-signal-reason" style="font-size:9px;color:var(--text-muted)">{% if is_weekend_day %}Market closed · Weekend{% elif is_market_closed %}Market closed{% else %}{{ no_trade_reason|default:"Scanning…" }}{% endif %}</div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:800;color:var(--text-primary);letter-spacing:.3px">
+        {% if is_weekend_day %}Market Closed — Weekend
+        {% elif is_market_closed %}Market Closed — Session Ended
+        {% else %}Scanning for Entry Setup…{% endif %}
+      </div>
+      <div style="font-size:9px;color:var(--text-muted);margin-top:2px;letter-spacing:.2px">
+        {% if is_weekend_day or is_market_closed %}Next session: Mon 9:15 AM IST · Last signals in log below{% else %}Engine checks every 5 min · Page auto-refreshes every 15s{% endif %}
+      </div>
     </div>
-    <div style="display:flex;gap:8px;margin-left:auto;flex-wrap:wrap">
-      <div style="text-align:center;padding:6px 12px;background:var(--green-soft);border-radius:6px;border:1px solid rgba(34,197,94,.15)">
-        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--green)">{{ decision.bull_score|default:0|floatformat:1 }}</div>
-        <div style="font-size:7px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.3px">Bull</div>
-      </div>
-      <div style="text-align:center;padding:6px 12px;background:var(--red-soft);border-radius:6px;border:1px solid rgba(239,68,68,.15)">
-        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--red)">{{ decision.bear_score|default:0|floatformat:1 }}</div>
-        <div style="font-size:7px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.3px">Bear</div>
-      </div>
-      <div style="text-align:center;padding:6px 12px;background:var(--blue-soft);border-radius:6px;border:1px solid var(--blue-glow)">
-        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--blue)">{{ decision.conf_pct|default:0 }}%</div>
-        <div style="font-size:7px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.3px">Conf</div>
-      </div>
+    <span class="hero-pill pill-idle" style="font-size:10px;padding:5px 14px;flex-shrink:0">WAIT</span>
+  </div>
+
+  <!-- Blocking reason (actionable diagnostic) -->
+  <div class="idle-reason" id="wait-signal-reason">
+    {% if is_weekend_day %}Weekend — No signals generated outside market hours. Markets open Monday 9:15 AM IST.
+    {% elif is_market_closed %}Session closed 3:30 PM — Engine is offline. Historical signals are in the Signal Log below.
+    {% else %}{{ no_trade_reason|default:"Engine evaluating EMA20 trend alignment, confidence threshold, and expiry gating. All 3 must pass before a signal fires." }}{% endif %}
+  </div>
+
+  <!-- Bull / Bear / Confidence bars -->
+  <div style="margin-bottom:10px">
+    <div class="idle-bar-row">
+      <span class="idle-bar-lbl">Bull</span>
+      <div class="idle-bar-track"><div class="idle-bar-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div>
+      <span class="idle-bar-val" style="color:var(--green)">{{ decision.bull_score|default:0|floatformat:1 }}</span>
+    </div>
+    <div class="idle-bar-row">
+      <span class="idle-bar-lbl">Bear</span>
+      <div class="idle-bar-track"><div class="idle-bar-fill bear" style="width:{{ decision.bear_score|default:0|floatformat:0 }}0%"></div></div>
+      <span class="idle-bar-val" style="color:var(--red)">{{ decision.bear_score|default:0|floatformat:1 }}</span>
+    </div>
+    <div class="idle-bar-row" style="margin-bottom:0">
+      <span class="idle-bar-lbl">Conf</span>
+      <div class="idle-bar-track"><div class="idle-bar-fill conf" style="width:{{ decision.conf_pct|default:0 }}%"></div></div>
+      <span class="idle-bar-val" style="color:var(--blue)">{{ decision.conf_pct|default:0 }}%</span>
     </div>
   </div>
+
+  <!-- Conditions chips (JS fills this when polling) -->
+  <div id="conditions-list" style="display:flex;flex-wrap:wrap;gap:4px"></div>
 </div>
 {% endif %}
 
@@ -982,8 +1018,81 @@
       <button class="wr-tf-btn" id="tf-1d" onclick="setChartTF('1d')">Daily</button>
     </div>
   </div>
-  <div id="wr-tvl-chart" style="height:260px;border-radius:var(--radius-md);overflow:hidden;background:var(--bg-surface-2);border:1px solid var(--border);"></div>
+  <div id="wr-tvl-chart" style="height:260px;border-radius:var(--radius-md);overflow:hidden;background:var(--bg-surface-2);border:1px solid var(--border);">
+    <div id="wr-tvl-loading" style="display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:8px">
+      <div style="width:28px;height:28px;border:2px solid var(--blue);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite"></div>
+      <div style="font-size:10px;color:var(--text-muted)">Loading chart…</div>
+    </div>
+  </div>
 </div>
+<script>
+(function(){
+  var _IDXMAP = {NIFTY:'NSE:NIFTY50', SENSEX:'BSE:SENSEX', BANKNIFTY:'NSE:BANKNIFTY'};
+  var _SYM = _IDXMAP['{{ index|escapejs }}'] || 'NSE:NIFTY50';
+  var _TF_MAP = {'5':'5','15':'15','60':'60','1d':'D'};
+  var _tvLoading = false;
+  var _currentTF = '5';
+
+  function _createWidget(tf){
+    var c = document.getElementById('wr-tvl-chart');
+    if(!c) return;
+    c.innerHTML = '';
+    var inner = document.createElement('div');
+    inner.id = 'tv_inner';
+    inner.style.cssText = 'width:100%;height:260px;';
+    c.appendChild(inner);
+    try {
+      new window.TradingView.widget({
+        container_id: 'tv_inner',
+        symbol: _SYM,
+        interval: _TF_MAP[tf] || '5',
+        timezone: 'Asia/Kolkata',
+        theme: 'dark',
+        style: '1',
+        locale: 'en',
+        hide_top_toolbar: false,
+        hide_legend: false,
+        save_image: false,
+        allow_symbol_change: false,
+        enable_publishing: false,
+        autosize: true,
+        backgroundColor: 'rgba(9,9,11,0.1)',
+        gridColor: 'rgba(59,130,246,0.04)',
+      });
+    } catch(e){
+      c.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:var(--text-muted)">Chart unavailable</div>';
+    }
+  }
+
+  function _loadTV(tf){
+    if(window.TradingView){ _createWidget(tf); return; }
+    if(_tvLoading){ return; }
+    _tvLoading = true;
+    var s = document.createElement('script');
+    s.src = 'https://s3.tradingview.com/tv.js';
+    s.onload = function(){ _createWidget(tf); };
+    s.onerror = function(){
+      var c=document.getElementById('wr-tvl-chart');
+      if(c) c.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:var(--text-muted)">TradingView unavailable — check network</div>';
+    };
+    document.head.appendChild(s);
+  }
+
+  window.setChartTF = function(tf){
+    _currentTF = tf;
+    document.querySelectorAll('.wr-tf-btn').forEach(function(b){ b.classList.remove('active'); });
+    var btn = document.getElementById('tf-'+tf);
+    if(btn) btn.classList.add('active');
+    _loadTV(tf);
+  };
+
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ _loadTV('5'); }, 200); });
+  } else {
+    setTimeout(function(){ _loadTV('5'); }, 200);
+  }
+})();
+</script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      SECTION: Analytics (tabbed)
@@ -996,6 +1105,15 @@
   </div>
 
   <div class="tab-pane active" id="tab-sig-hist">
+    <!-- Win Rate visual bar -->
+    <div id="stats-wr-bar" style="display:flex;align-items:center;gap:8px;padding:7px 10px;background:var(--bg-surface-2);border-radius:8px;border:1px solid var(--border);margin-bottom:7px">
+      <span style="font-size:7px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;min-width:44px">Win Rate</span>
+      <div style="flex:1;height:7px;border-radius:999px;background:var(--bg-deep);overflow:hidden">
+        <div id="stats-wr-fill" style="height:100%;border-radius:999px;background:linear-gradient(90deg,#22C55E,#16A34A);width:{{ signal_stats.win_rate|floatformat:0|default:0 }}%;transition:width 1s ease"></div>
+      </div>
+      <span id="stats-wr-pct" style="font-size:13px;font-weight:900;font-family:var(--mono);color:var(--green);min-width:38px;text-align:right">{{ signal_stats.win_rate|floatformat:0|default:0 }}%</span>
+      <span style="font-size:8px;color:var(--text-muted)">30d · <span id="stats-wr-count">{{ signal_stats.wins|default:0 }}W/{{ signal_stats.losses|default:0 }}L</span></span>
+    </div>
     <div class="stat-strip" id="stats-strip">
       <div class="stat-nub n"><span class="sn-val">{{ signal_stats.total|default:0 }}</span><span class="sn-lbl">Total</span></div>
       <div class="stat-nub g"><span class="sn-val">{{ signal_stats.win_rate|floatformat:0|default:0 }}%</span><span class="sn-lbl">Win Rate</span></div>
@@ -1545,7 +1663,12 @@ if (window.lucide) window.lucide.createIcons();
       if(hc)hc.style.display="none";
       if(wc)wc.style.display="block";
       var wr=$("wait-signal-reason");
-      if(wr)wr.textContent=d.no_trade_reason||d.action_message||"No actionable setup right now";
+      if(wr)wr.textContent=d.no_trade_reason||d.action_message||"Engine evaluating conditions…";
+      // Update idle score bars
+      if(d.bull_score!==undefined){var bf=document.querySelector('#wait-signal-card .idle-bar-fill.bull');if(bf)bf.style.width=(d.bull_score*10)+'%';var bv=$("wait-signal-card").querySelector('.idle-bar-val[style*="green"]');if(bv)bv.textContent=Number(d.bull_score).toFixed(1)}
+      if(d.bear_score!==undefined){var brf=document.querySelector('#wait-signal-card .idle-bar-fill.bear');if(brf)brf.style.width=(d.bear_score*10)+'%';}
+      if(d.conf_pct!==undefined){var cf=document.querySelector('#wait-signal-card .idle-bar-fill.conf');if(cf)cf.style.width=d.conf_pct+'%';}
+      upSigHist(d);
       return;
     }
     var hc=$("main-signal-card"),wc=$("wait-signal-card");
@@ -1594,6 +1717,11 @@ if (window.lucide) window.lucide.createIcons();
   function upSigHist(d){
     if(!d.signal_stats)return;
     var ss=d.signal_stats;
+    // Win rate visual bar
+    var wrFill=$("stats-wr-fill"),wrPct=$("stats-wr-pct"),wrCount=$("stats-wr-count");
+    if(wrFill) wrFill.style.width=(ss.win_rate||0)+'%';
+    if(wrPct) wrPct.textContent=(ss.win_rate||0)+'%';
+    if(wrCount) wrCount.textContent=(ss.wins||0)+'W/'+(ss.losses||0)+'L';
     // Stats strip
     var strip=$("stats-strip");
     if(strip){
