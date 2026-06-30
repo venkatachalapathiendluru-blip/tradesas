@@ -2519,3 +2519,49 @@ def api_portfolio_greeks(request):
             "vega_1pct_iv": round(net["vega"] * 0.01, 2),
         },
     })
+
+
+@login_required
+def trade_explain(request, trade_id):
+    """
+    GET /autotrade/trade/<trade_id>/explain/
+
+    Returns an AI-generated explanation for why the trade won, lost, or expired.
+    Works for both paper and live trades. Rate-limited to 1 call per trade
+    (result cached in Redis for 24 hours).
+    """
+    from autotrade.models import AutoTrade
+    from django.core.cache import cache
+
+    try:
+        trade = AutoTrade.objects.get(pk=trade_id, user=request.user)
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Trade not found"}, status=404)
+
+    cache_key = f"trade_explain:{trade.pk}"
+    cached = cache.get(cache_key)
+    if cached:
+        return JsonResponse({"ok": True, "explanation": cached, "cached": True})
+
+    trade_dict = {
+        "index": trade.index,
+        "option_type": trade.option_type,
+        "strike": trade.strike,
+        "entry_price": trade.entry_price,
+        "exit_price": trade.exit_price,
+        "sl_price": trade.sl_price,
+        "pnl": float(trade.pnl or 0),
+        "pnl_pct": float(trade.pnl_pct if hasattr(trade, "pnl_pct") else 0),
+        "outcome": trade.status,
+        "exit_reason": trade.exit_reason or "",
+        "created_at": str(trade.created_at),
+    }
+
+    try:
+        from marketdata.services.ai_provider import explain_trade
+        explanation = explain_trade(trade_dict)
+    except Exception as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=500)
+
+    cache.set(cache_key, explanation, timeout=86400)  # 24-hour cache
+    return JsonResponse({"ok": True, "explanation": explanation, "cached": False})

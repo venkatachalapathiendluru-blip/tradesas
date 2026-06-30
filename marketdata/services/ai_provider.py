@@ -262,6 +262,76 @@ def get_provider(name: str | None = None) -> AIProvider:
         return RuleBasedProvider()
 
 
+def explain_trade(trade: dict) -> str:
+    """
+    Generate a plain-English explanation of why a trade won, lost, or expired.
+
+    Parameters:
+        trade: dict with keys matching AutoTrade model fields:
+            index, option_type, strike, entry_price, exit_price, sl_price,
+            pnl, pnl_pct, outcome, exit_reason, created_at,
+            signal_ref (optional TradeSignal dict or None)
+
+    Returns:
+        A 3-5 sentence narrative string (rule-based if AI key unavailable).
+    """
+    index       = trade.get("index", "NIFTY")
+    opt         = trade.get("option_type", "CE")
+    strike      = trade.get("strike", 0)
+    entry       = float(trade.get("entry_price") or 0)
+    exit_p      = float(trade.get("exit_price") or 0)
+    sl          = float(trade.get("sl_price") or 0)
+    pnl_pct     = float(trade.get("pnl_pct") or 0)
+    outcome     = trade.get("outcome", "CLOSED")
+    exit_reason = trade.get("exit_reason", "")
+
+    system = (
+        "You are a concise Indian F&O trade analyst. "
+        "Explain in 3-5 plain-English sentences what happened in this trade, "
+        "why it won/lost, and one lesson for next time. "
+        "Use simple language. No markdown. No bullet points."
+    )
+    user = (
+        f"Trade: {index} {opt} {strike}\n"
+        f"Entry: ₹{entry:.2f}  |  Exit: ₹{exit_p:.2f}  |  SL: ₹{sl:.2f}\n"
+        f"Outcome: {outcome}  |  P&L: {pnl_pct:+.1f}%  |  Exit reason: {exit_reason}\n"
+        "Explain what happened and the key lesson."
+    )
+
+    result = analyze_with_fallback(system, user, max_tokens=300)
+    text = result.get("text", "")
+    # Only use AI text if a real provider answered (not the rule-based keyword fallback)
+    if text and not result.get("error") and result.get("provider", "rules") != "rules":
+        return text.strip()
+
+    # Rule-based fallback narrative
+    if outcome in ("TARGET", "WIN_T1", "WIN_T2"):
+        return (
+            f"The {index} {opt} {strike} trade closed at a profit of {pnl_pct:+.1f}%. "
+            f"Entry was ₹{entry:.0f} and the position exited at ₹{exit_p:.0f} on target. "
+            "The signal direction aligned with market momentum. "
+            "Key lesson: let winners run to the second target next time."
+        )
+    elif outcome in ("SL", "LOSS"):
+        return (
+            f"The {index} {opt} {strike} trade hit the stop-loss at ₹{sl:.0f}, "
+            f"resulting in a {pnl_pct:+.1f}% loss. "
+            "The market moved against the expected direction. "
+            "Key lesson: respect the SL — it protected from a larger loss."
+        )
+    elif outcome == "EOD":
+        return (
+            f"The {index} {opt} {strike} trade was force-closed at market end "
+            f"with {pnl_pct:+.1f}% P&L. "
+            "Intraday MIS positions are squared off by 3:28 PM regardless of direction. "
+            "Key lesson: exit at T1 if approached before EOD to lock profits."
+        )
+    return (
+        f"The {index} {opt} {strike} trade closed with {pnl_pct:+.1f}% P&L "
+        f"(outcome: {outcome}). Review the entry conditions and signal grade for insights."
+    )
+
+
 def analyze_with_fallback(
     system_prompt: str,
     user_prompt: str,

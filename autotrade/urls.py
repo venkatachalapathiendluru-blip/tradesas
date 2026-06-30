@@ -167,6 +167,8 @@ urlpatterns = [
     path("journal/", views.journal_list, name="journal_list"),
     path("journal/save/", views.journal_save, name="journal_save"),
     path("journal/<int:trade_id>/", views.journal_get, name="journal_get"),
+    # ── Trade Explain API ────────────────────────────────────────────────────
+    path("trade/<int:trade_id>/explain/", views.trade_explain, name="trade_explain"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),
