@@ -1,0 +1,170 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Futures Strategy Marketplace — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.mkt-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;border-bottom:1px solid rgba(59,130,246,.15);margin-bottom:20px;flex-wrap:wrap;gap:10px}
+.mkt-title{font-size:22px;font-weight:800;color:#fff}
+.mkt-title span{color:var(--purple)}
+.mkt-subtitle{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn-creator{padding:8px 16px;background:rgba(167,139,250,.12);color:var(--purple);border:1px solid rgba(167,139,250,.3);border-radius:8px;font-size:12px;font-weight:700;text-decoration:none}
+.btn-creator:hover{background:rgba(167,139,250,.22)}
+
+/* Stat bar */
+.stat-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}
+.stat-card{background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(59,130,246,.1);padding:14px 16px;text-align:center}
+.stat-val{font-size:24px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.stat-lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+
+/* Listing cards */
+.listing-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;margin-bottom:30px}
+.listing-card{background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(59,130,246,.1);padding:20px;position:relative;transition:border-color .2s}
+.listing-card:hover{border-color:rgba(59,130,246,.35)}
+.listing-title{font-size:15px;font-weight:800;color:#fff;margin-bottom:3px}
+.listing-tagline{font-size:11px;color:var(--text-muted);margin-bottom:12px;line-height:1.4}
+.listing-instrument{display:inline-block;padding:2px 8px;border-radius:4px;background:rgba(59,130,246,.12);color:var(--blue);font-size:10px;font-weight:700;margin-bottom:10px}
+.listing-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.lstat{text-align:center;background:var(--bg-surface);border-radius:6px;padding:8px 4px}
+.lstat-val{font-size:14px;font-weight:800;font-family:'JetBrains Mono',monospace}
+.lstat-lbl{font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;margin-top:2px}
+.listing-footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid rgba(255,255,255,.06);padding-top:12px;margin-top:4px}
+.listing-price{font-size:15px;font-weight:800;color:#fff}
+.listing-price.free{color:var(--green)}
+.listing-price-lbl{font-size:9px;color:var(--text-muted)}
+.listing-creator{font-size:10px;color:var(--text-muted)}
+.listing-creator strong{color:var(--blue)}
+.btn-subscribe{padding:7px 16px;background:var(--blue);color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
+.btn-subscribe:hover{background:#2563EB}
+.btn-subscribed{padding:7px 16px;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);border-radius:6px;font-size:12px;font-weight:700;cursor:default}
+.risk-badge{position:absolute;top:12px;right:12px;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:800}
+.risk-A{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2)}
+.risk-B{background:rgba(59,130,246,.12);color:#3b82f6;border:1px solid rgba(59,130,246,.2)}
+.risk-C{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.2)}
+.risk-D{background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.2)}
+.subs-pill{font-size:10px;color:var(--text-muted);margin-bottom:6px}
+.subs-pill span{color:var(--blue);font-weight:700}
+.empty-state{text-align:center;padding:60px 20px;color:var(--text-muted);background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(59,130,246,.1)}
+.empty-icon{font-size:48px;margin-bottom:12px;opacity:.4}
+@media(max-width:768px){.stat-strip{grid-template-columns:repeat(2,1fr)}}
+</style>
+
+<div class="mkt-header">
+  <div>
+    <div class="mkt-title">Futures <span>Marketplace</span></div>
+    <div class="mkt-subtitle">Subscribe to proven strategies — copy positions automatically</div>
+  </div>
+  <a href="/autotrade/futures/creator/" class="btn-creator">+ Publish Strategy</a>
+</div>
+
+<!-- Stats -->
+<div class="stat-strip">
+  <div class="stat-card">
+    <div class="stat-val">{{ listings.count }}</div>
+    <div class="stat-lbl">Live Strategies</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-val">{{ my_sub_listing_ids|length }}</div>
+    <div class="stat-lbl">My Subscriptions</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-val">70%</div>
+    <div class="stat-lbl">Creator Revenue Share</div>
+  </div>
+</div>
+
+<!-- Listings -->
+{% if listings %}
+<div class="listing-grid">
+  {% for listing in listings %}
+  <div class="listing-card">
+    <!-- Risk grade badge -->
+    <div class="risk-badge risk-{{ listing.risk_grade }}">Risk {{ listing.risk_grade }}</div>
+
+    <div class="listing-title">{{ listing.title }}</div>
+    <div class="listing-tagline">{{ listing.tagline|default:listing.description|truncatechars:90 }}</div>
+    <div class="listing-instrument">{{ listing.instrument }}</div>
+
+    <!-- Performance stats -->
+    <div class="listing-stats">
+      <div class="lstat">
+        <div class="lstat-val {% if listing.avg_monthly_pnl_pct > 0 %}text-green{% elif listing.avg_monthly_pnl_pct < 0 %}text-red{% endif %}"
+             style="color:{% if listing.avg_monthly_pnl_pct > 0 %}var(--green){% elif listing.avg_monthly_pnl_pct < 0 %}var(--red){% else %}var(--text){% endif %}">
+          {% if listing.avg_monthly_pnl_pct > 0 %}+{% endif %}{{ listing.avg_monthly_pnl_pct|floatformat:1 }}%
+        </div>
+        <div class="lstat-lbl">Avg Monthly</div>
+      </div>
+      <div class="lstat">
+        <div class="lstat-val" style="color:{% if listing.win_rate >= 55 %}var(--green){% elif listing.win_rate >= 45 %}var(--amber){% else %}var(--red){% endif %}">
+          {{ listing.win_rate|floatformat:0 }}%
+        </div>
+        <div class="lstat-lbl">Win Rate</div>
+      </div>
+      <div class="lstat">
+        <div class="lstat-val" style="color:var(--text)">{{ listing.total_trades }}</div>
+        <div class="lstat-lbl">Trades</div>
+      </div>
+    </div>
+
+    <div class="subs-pill"><span>{{ listing.total_subscribers }}</span> subscribers · Min ₹{{ listing.min_capital|floatformat:0 }}</div>
+
+    <div class="listing-footer">
+      <div>
+        {% if listing.is_free %}
+        <div class="listing-price free">FREE</div>
+        {% else %}
+        <div class="listing-price">₹{{ listing.monthly_price|floatformat:0 }}</div>
+        <div class="listing-price-lbl">/ month</div>
+        {% endif %}
+        <div class="listing-creator">by <strong>{{ listing.creator.username }}</strong></div>
+      </div>
+      {% if listing.id in my_sub_listing_ids %}
+      <button class="btn-subscribed">✓ Subscribed</button>
+      {% elif listing.creator == request.user %}
+      <button class="btn-subscribed" style="color:var(--text-muted);border-color:rgba(100,116,139,.3)">Your Listing</button>
+      {% else %}
+      <button class="btn-subscribe" onclick="subscribe({{ listing.id }}, this)">Subscribe</button>
+      {% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">🏪</div>
+  <div style="font-size:16px;font-weight:700;color:#fff;margin-bottom:8px">No strategies published yet</div>
+  <div style="font-size:12px;margin-bottom:16px">Be the first to publish your futures strategy and earn 70% revenue share.</div>
+  <a href="/autotrade/futures/creator/" class="btn-creator">Publish Your Strategy →</a>
+</div>
+{% endif %}
+
+<script>
+function subscribe(listingId, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Subscribing…';
+  fetch('/autotrade/api/futures/subscribe/' + listingId + '/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+    body: JSON.stringify({paper_mode: true, risk_multiplier: 1.0, max_capital: 50000})
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      btn.textContent = '✓ Subscribed';
+      btn.className = 'btn-subscribed';
+      btn.disabled = false;
+    } else {
+      btn.textContent = 'Error: ' + (data.error || 'unknown');
+      btn.disabled = false;
+    }
+  })
+  .catch(e => { btn.textContent = 'Network error'; btn.disabled = false; });
+}
+
+function getCsrf() {
+  var c = document.cookie.match(/csrftoken=([^;]+)/);
+  return c ? c[1] : '';
+}
+</script>
+{% endblock %}

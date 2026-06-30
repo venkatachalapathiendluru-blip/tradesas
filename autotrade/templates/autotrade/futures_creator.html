@@ -1,0 +1,220 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Creator Dashboard — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.cr-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;border-bottom:1px solid rgba(167,139,250,.2);margin-bottom:20px;flex-wrap:wrap;gap:10px}
+.cr-title{font-size:22px;font-weight:800;color:#fff}
+.cr-title span{color:var(--purple)}
+.cr-subtitle{font-size:12px;color:var(--text-muted);margin-top:2px}
+.btn-mkt{padding:7px 14px;background:var(--blue);color:#fff;border:none;border-radius:7px;font-size:12px;font-weight:700;text-decoration:none;cursor:pointer}
+.btn-mkt:hover{background:#2563EB}
+
+/* Revenue cards */
+.rev-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:22px}
+.rev-card{background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(167,139,250,.15);padding:14px 16px}
+.rev-val{font-size:24px;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--purple)}
+.rev-lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+
+/* Section */
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;margin:20px 0 10px}
+.sec-hdr h3{font-size:13px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px}
+
+/* Listings table */
+.cr-table{width:100%;border-collapse:collapse}
+.cr-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+.cr-table td{padding:10px 12px;font-size:12px;color:var(--text);border-bottom:1px solid rgba(255,255,255,.04)}
+.cr-table tr:last-child td{border-bottom:none}
+.cr-table tr:hover td{background:rgba(167,139,250,.04)}
+.status-badge{padding:2px 8px;border-radius:99px;font-size:10px;font-weight:700}
+.status-active{background:rgba(34,197,94,.12);color:var(--green)}
+.status-draft{background:rgba(100,116,139,.12);color:var(--text-muted)}
+.status-paused{background:rgba(245,158,11,.12);color:var(--amber)}
+
+/* Publish form */
+.publish-form{background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(167,139,250,.2);padding:20px;margin-bottom:20px}
+.publish-form h4{font-size:14px;font-weight:700;color:var(--purple);margin:0 0 14px}
+.pf-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:12px}
+.pf-full{grid-column:1/-1}
+.fg label{font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:4px}
+.fg input,.fg select,.fg textarea{width:100%;background:var(--bg-surface);border:1px solid rgba(59,130,246,.15);color:#fff;border-radius:6px;padding:8px 10px;font-size:12px}
+.fg textarea{height:70px;resize:vertical}
+.btn-publish{padding:9px 20px;background:var(--purple);color:#fff;border:none;border-radius:7px;font-size:13px;font-weight:700;cursor:pointer;margin-top:4px}
+.btn-publish:hover{background:#8B5CF6}
+
+/* Empty state */
+.empty-state{text-align:center;padding:40px 20px;color:var(--text-muted)}
+.empty-icon{font-size:40px;margin-bottom:10px;opacity:.4}
+.split-info{background:rgba(167,139,250,.06);border:1px solid rgba(167,139,250,.15);border-radius:8px;padding:12px 16px;font-size:12px;color:var(--text-muted);margin-bottom:16px}
+.split-info strong{color:var(--purple)}
+
+@media(max-width:768px){.rev-strip,.pf-grid{grid-template-columns:1fr}.pf-full{grid-column:unset}}
+</style>
+
+<div class="cr-header">
+  <div>
+    <div class="cr-title">Creator <span>Dashboard</span></div>
+    <div class="cr-subtitle">Publish your strategies · Track subscribers · Earn revenue</div>
+  </div>
+  <a href="/autotrade/futures/marketplace/" class="btn-mkt">View Marketplace →</a>
+</div>
+
+<!-- Revenue Strip -->
+<div class="rev-strip">
+  <div class="rev-card">
+    <div class="rev-val">₹{{ total_revenue|floatformat:0 }}</div>
+    <div class="rev-lbl">Total Earnings</div>
+  </div>
+  <div class="rev-card">
+    <div class="rev-val">{{ my_listings.count }}</div>
+    <div class="rev-lbl">Published Strategies</div>
+  </div>
+  <div class="rev-card">
+    <div class="rev-val">70%</div>
+    <div class="rev-lbl">Your Revenue Share</div>
+  </div>
+</div>
+
+<!-- Revenue split info -->
+<div class="split-info">
+  <strong>How revenue works:</strong> You keep <strong>70%</strong> of every subscription payment.
+  StrykeX retains 30% for platform costs and execution infrastructure.
+  Payments credited monthly to your StrykeX wallet.
+</div>
+
+<!-- Publish a new strategy -->
+<div class="sec-hdr"><h3>Publish a Strategy</h3></div>
+
+{% if my_deployments %}
+<div class="publish-form">
+  <h4>+ Publish to Marketplace</h4>
+  <div class="pf-grid">
+    <div class="fg">
+      <label>Strategy Deployment</label>
+      <select id="pub-dep">
+        <option value="">— select deployment —</option>
+        {% for dep in my_deployments %}
+        <option value="{{ dep.id }}">{{ dep.name }} ({{ dep.futures_instrument|default:dep.index }})</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fg">
+      <label>Listing Title</label>
+      <input type="text" id="pub-title" placeholder="e.g. NIFTY ORB Momentum">
+    </div>
+    <div class="fg">
+      <label>Tagline (one line)</label>
+      <input type="text" id="pub-tagline" placeholder="e.g. Opening range breakout on NIFTY futures">
+    </div>
+    <div class="fg">
+      <label>Monthly Price (₹, 0 = Free)</label>
+      <input type="number" id="pub-price" value="0" min="0" step="99">
+    </div>
+    <div class="fg">
+      <label>Min Recommended Capital (₹)</label>
+      <input type="number" id="pub-capital" value="50000" min="10000" step="5000">
+    </div>
+    <div class="fg pf-full">
+      <label>Description</label>
+      <textarea id="pub-desc" placeholder="Describe your strategy — entry conditions, risk management, expected frequency…"></textarea>
+    </div>
+  </div>
+  <button class="btn-publish" onclick="publishListing()">Publish →</button>
+  <div id="pub-msg" style="margin-top:8px;font-size:11px;display:none"></div>
+</div>
+{% else %}
+<div class="empty-state" style="margin-bottom:20px;background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(167,139,250,.1)">
+  <div class="empty-icon">🚀</div>
+  <div>No unpublished futures deployments available.</div>
+  <div style="margin-top:8px"><a href="/autotrade/futures/" style="color:var(--blue);font-size:12px">Deploy a strategy first →</a></div>
+</div>
+{% endif %}
+
+<!-- My Published Listings -->
+<div class="sec-hdr">
+  <h3>My Published Listings</h3>
+  <span style="background:var(--bg-surface);color:var(--purple);border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700">{{ my_listings.count }}</span>
+</div>
+
+{% if my_listings %}
+<div style="background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(167,139,250,.15);overflow:hidden;margin-bottom:20px">
+  <table class="cr-table">
+    <thead>
+      <tr>
+        <th>Title</th><th>Instrument</th><th>Status</th>
+        <th>Subscribers</th><th>Win Rate</th><th>Avg Monthly</th><th>Price/mo</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for listing in my_listings %}
+      <tr>
+        <td style="font-weight:700">{{ listing.title }}</td>
+        <td style="color:var(--blue);font-family:'JetBrains Mono',monospace">{{ listing.instrument }}</td>
+        <td><span class="status-badge status-{{ listing.status }}">{{ listing.status|upper }}</span></td>
+        <td style="color:var(--purple);font-weight:700">{{ listing.total_subscribers }}</td>
+        <td style="font-family:'JetBrains Mono',monospace;color:{% if listing.win_rate >= 55 %}var(--green){% elif listing.win_rate >= 45 %}var(--amber){% else %}var(--red){% endif %}">
+          {{ listing.win_rate|floatformat:0 }}%
+        </td>
+        <td style="font-family:'JetBrains Mono',monospace;color:{% if listing.avg_monthly_pnl_pct > 0 %}var(--green){% else %}var(--red){% endif %}">
+          {% if listing.avg_monthly_pnl_pct > 0 %}+{% endif %}{{ listing.avg_monthly_pnl_pct|floatformat:1 }}%
+        </td>
+        <td style="font-weight:700">{% if listing.is_free %}<span style="color:var(--green)">FREE</span>{% else %}₹{{ listing.monthly_price|floatformat:0 }}{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">📋</div>
+  <div>No published listings yet. Publish a strategy above to start earning.</div>
+</div>
+{% endif %}
+
+<script>
+function publishListing() {
+  var depId = document.getElementById('pub-dep').value;
+  var title = document.getElementById('pub-title').value.trim();
+  var msgEl = document.getElementById('pub-msg');
+
+  if (!depId) { showMsg(msgEl, 'red', 'Select a deployment first.'); return; }
+  if (!title) { showMsg(msgEl, 'red', 'Title is required.'); return; }
+
+  fetch('/autotrade/api/futures/publish/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+    body: JSON.stringify({
+      deployment_id: parseInt(depId),
+      title: title,
+      tagline: document.getElementById('pub-tagline').value.trim(),
+      description: document.getElementById('pub-desc').value.trim(),
+      monthly_price: parseFloat(document.getElementById('pub-price').value) || 0,
+      min_capital: parseFloat(document.getElementById('pub-capital').value) || 50000,
+    })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      showMsg(msgEl, 'green', '✓ Published! ID ' + data.listing_id + '. Refreshing…');
+      setTimeout(() => location.reload(), 2000);
+    } else {
+      showMsg(msgEl, 'red', 'Error: ' + (data.error || 'unknown'));
+    }
+  })
+  .catch(e => showMsg(msgEl, 'red', 'Network error: ' + e));
+}
+
+function showMsg(el, color, text) {
+  el.style.display = 'block';
+  el.style.color = color === 'green' ? 'var(--green)' : 'var(--red)';
+  el.textContent = text;
+}
+
+function getCsrf() {
+  var c = document.cookie.match(/csrftoken=([^;]+)/);
+  return c ? c[1] : '';
+}
+</script>
+{% endblock %}

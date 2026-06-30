@@ -212,6 +212,17 @@ def execute_futures_signal(
         lots, paper, pos.id,
     )
 
+    # Copy position to marketplace subscribers (non-blocking — failures don't affect leader)
+    deployment_id = (signal.meta or {}).get("deployment_id")
+    if deployment_id:
+        try:
+            from autotrade.services.futures_copy import copy_to_subscribers
+            n = copy_to_subscribers(pos, deployment_id=int(deployment_id))
+            if n:
+                logger.info("[FUTURES EXEC] Copied to %d subscribers for dep=%s", n, deployment_id)
+        except Exception as _copy_exc:
+            logger.warning("[FUTURES EXEC] Copy broadcast failed (non-fatal): %s", _copy_exc)
+
     mode = "paper" if paper else "LIVE"
     return True, f"{mode} {direction} {instrument} @{entry_price:.2f}", pos.id
 
@@ -317,4 +328,13 @@ def close_futures_position(pos, exit_reason: str = "MANUAL", exit_price: float =
         "[FUTURES CLOSE] pos=%d %s %s exit=%.2f pnl=%.2f reason=%s",
         pos.id, pos.user.username, pos.instrument, ltp, realized_pnl, exit_reason,
     )
+
+    # Sync-close all follower copy positions when leader closes
+    if not pos.strategy_name.startswith("COPY:"):
+        try:
+            from autotrade.services.futures_copy import sync_copy_close
+            sync_copy_close(pos)
+        except Exception as _sync_exc:
+            logger.warning("[FUTURES CLOSE] sync_copy_close failed (non-fatal): %s", _sync_exc)
+
     return True

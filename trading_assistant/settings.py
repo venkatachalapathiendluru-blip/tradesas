@@ -462,6 +462,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.check_futures_rollover",
         "schedule": crontab(minute=0, hour=15, day_of_week="1-5"),
     },
+    # Refresh marketplace leaderboard from live FuturesPosition P&L — 4:05 PM daily
+    "autotrade-futures-leaderboard": {
+        "task": "autotrade.compute_futures_leaderboard",
+        "schedule": crontab(minute=5, hour=16, day_of_week="1-5"),
+    },
     # Refresh Upstox instrument cache at 8:45 AM daily
     "autotrade-refresh-instruments": {
         "task": "autotrade.refresh_instruments",

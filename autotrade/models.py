@@ -870,6 +870,197 @@ class AlgoLeaderboardEntry(models.Model):
         return "D"
 
 
+# ── Strategy Marketplace (Phase 3) ────────────────────────────────────────────
+
+
+class StrategyListing(models.Model):
+    """
+    A published futures strategy that other users can subscribe to.
+
+    Creator publishes one of their StrategyDeployments to the marketplace
+    with a monthly price. Subscribers get proportional FuturesPosition copies.
+    Revenue is split 70% creator / 30% platform.
+    """
+
+    STATUS_CHOICES = [
+        ("draft", "Draft"),
+        ("active", "Active"),
+        ("paused", "Paused"),
+        ("delisted", "Delisted"),
+    ]
+
+    creator = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="strategy_listings"
+    )
+    deployment = models.OneToOneField(
+        "StrategyDeployment",
+        on_delete=models.CASCADE,
+        related_name="listing",
+        null=True,
+        blank=True,
+        help_text="The StrategyDeployment whose signals will be copied to subscribers",
+    )
+    title = models.CharField(max_length=120)
+    tagline = models.CharField(max_length=200, blank=True)
+    description = models.TextField(blank=True)
+    instrument = models.CharField(
+        max_length=32,
+        default="NIFTY_FUT",
+        help_text="Primary trading instrument (e.g. NIFTY_FUT, GOLD_MCX)",
+    )
+    monthly_price = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        default=0,
+        help_text="Monthly subscription price in INR (0 = free)",
+    )
+    min_capital = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=50000,
+        help_text="Minimum capital (INR) recommended for subscribers",
+    )
+    creator_revenue_pct = models.IntegerField(
+        default=70,
+        help_text="Creator's revenue share percentage (platform keeps the rest)",
+    )
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="draft")
+    is_approved = models.BooleanField(
+        default=True,
+        help_text="Admin approval gate (auto-approved for now)",
+    )
+
+    # Live performance stats — refreshed daily by compute_futures_leaderboard task
+    total_trades = models.IntegerField(default=0)
+    win_rate = models.DecimalField(max_digits=5, decimal_places=1, default=0)
+    avg_monthly_pnl_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
+    max_drawdown_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    sharpe_ratio = models.DecimalField(max_digits=6, decimal_places=3, default=0)
+
+    # Aggregate counts
+    total_subscribers = models.IntegerField(default=0)
+    total_revenue = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-total_subscribers", "-avg_monthly_pnl_pct"]
+
+    def __str__(self):
+        return f"{self.title} by {self.creator.username} [{self.status}]"
+
+    @property
+    def is_free(self):
+        return float(self.monthly_price) == 0
+
+    @property
+    def risk_grade(self):
+        dd = float(self.max_drawdown_pct)
+        if dd < 10:
+            return "A"
+        if dd < 20:
+            return "B"
+        if dd < 35:
+            return "C"
+        return "D"
+
+    @property
+    def platform_revenue_pct(self):
+        return 100 - self.creator_revenue_pct
+
+
+class StrategySubscription(models.Model):
+    """
+    A user subscribed to copy a StrategyListing.
+    When the listing's StrategyDeployment opens a FuturesPosition,
+    this subscriber also gets a proportional position.
+    """
+
+    STATUS_CHOICES = [
+        ("active", "Active"),
+        ("paused", "Paused"),
+        ("cancelled", "Cancelled"),
+        ("expired", "Expired"),
+    ]
+
+    subscriber = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="strategy_subscriptions"
+    )
+    listing = models.ForeignKey(
+        StrategyListing, on_delete=models.CASCADE, related_name="subscriptions"
+    )
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="active")
+    risk_multiplier = models.FloatField(
+        default=1.0,
+        help_text="Lot multiplier vs leader (1.0 = same lots, 0.5 = half lots)",
+    )
+    max_capital = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=50000,
+        help_text="Max capital (INR) to deploy per position for this subscription",
+    )
+    paper_mode = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="Subscription expiry (null = no expiry for free strategies)",
+    )
+
+    # Performance tracking
+    total_trades_copied = models.IntegerField(default=0)
+    realised_pnl = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("subscriber", "listing")]
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.subscriber.username} → {self.listing.title} [{self.status}]"
+
+    @property
+    def is_live(self):
+        return self.status == "active" and (
+            self.expires_at is None or self.expires_at > timezone.now()
+        )
+
+
+class StrategyRevenue(models.Model):
+    """
+    Records each subscription payment and 70/30 platform split.
+    One row per subscriber per billing month.
+    """
+
+    listing = models.ForeignKey(
+        StrategyListing, on_delete=models.CASCADE, related_name="revenue_records"
+    )
+    subscriber = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="marketplace_payments"
+    )
+    subscription = models.ForeignKey(
+        StrategySubscription, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    period_month = models.CharField(
+        max_length=7,
+        help_text="Billing month in YYYY-MM format (e.g. '2026-07')",
+    )
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+    creator_share = models.DecimalField(max_digits=10, decimal_places=2)
+    platform_share = models.DecimalField(max_digits=10, decimal_places=2)
+    paid_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = [("listing", "subscriber", "period_month")]
+        ordering = ["-paid_at"]
+
+    def __str__(self):
+        return f"₹{self.amount} — {self.listing.title} from {self.subscriber.username} ({self.period_month})"
+
+
 # ── Fund Manager Mode ─────────────────────────────────────────────────────────
 
 

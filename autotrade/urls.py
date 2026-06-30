@@ -177,6 +177,12 @@ urlpatterns = [
     path("api/futures/close/<int:pos_id>/", views.api_futures_close, name="api_futures_close"),
     path("api/futures/deploy/", views.api_futures_deploy, name="api_futures_deploy"),
     path("api/futures/instruments/", views.api_futures_instruments, name="api_futures_instruments"),
+    # ── Strategy Marketplace (Phase 3) ──────────────────────────────────────
+    path("futures/marketplace/", views.futures_marketplace, name="futures_marketplace"),
+    path("futures/creator/", views.futures_creator_dashboard, name="futures_creator"),
+    path("api/futures/publish/", views.api_futures_publish, name="api_futures_publish"),
+    path("api/futures/subscribe/<int:listing_id>/", views.api_futures_subscribe, name="api_futures_subscribe"),
+    path("api/futures/unsubscribe/<int:sub_id>/", views.api_futures_unsubscribe, name="api_futures_unsubscribe"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),

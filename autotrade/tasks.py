@@ -1201,6 +1201,101 @@ def refresh_live_margins():
 # ── Futures contract rollover ─────────────────────────────────────────────────
 
 
+@shared_task(name="autotrade.compute_futures_leaderboard")
+def compute_futures_leaderboard():
+    """
+    Compute live performance stats for all active StrategyListings from
+    real FuturesPosition realized P&L (not seeded data).
+    Runs daily at 4:05 PM IST.
+
+    Also refreshes AlgoLeaderboardEntry for the leaderboard page.
+    """
+    try:
+        from autotrade.models import StrategyListing, AlgoLeaderboardEntry, FuturesPosition
+        from django.db.models import Sum, Count, Q
+        from django.utils import timezone as tz
+        import pytz
+        import datetime
+
+        today = tz.now().astimezone(pytz.timezone("Asia/Kolkata")).date()
+        updated = 0
+
+        for listing in StrategyListing.objects.filter(status="active", is_approved=True):
+            if not listing.deployment_id:
+                continue
+
+            dep_id = listing.deployment_id
+            prefix = f"dep:{dep_id}:"
+
+            # All closed positions for this deployment (leader's own, not copies)
+            closed = FuturesPosition.objects.filter(
+                strategy_name__startswith=prefix,
+                status="CLOSED",
+            ).exclude(strategy_name__startswith="COPY:")
+
+            total = closed.count()
+            if total == 0:
+                continue
+
+            wins = closed.filter(realized_pnl__gt=0).count()
+            win_rate = round((wins / total) * 100, 1)
+            total_pnl = float(closed.aggregate(s=Sum("realized_pnl"))["s"] or 0)
+            avg_pnl = round(total_pnl / total, 2)
+
+            # Compute max drawdown: peak_to_trough on cumulative realized_pnl
+            cumulative = 0
+            peak = 0
+            max_dd = 0
+            for p in closed.order_by("closed_at").values_list("realized_pnl", flat=True):
+                cumulative += float(p)
+                if cumulative > peak:
+                    peak = cumulative
+                drawdown = (peak - cumulative)
+                if drawdown > max_dd:
+                    max_dd = drawdown
+
+            # As % of min_capital (proxy for deployed capital)
+            min_cap = float(listing.min_capital) or 50000
+            max_dd_pct = round(max_dd / min_cap * 100, 2) if min_cap else 0
+
+            # Monthly avg P&L %
+            months_live = max(1, (today - listing.created_at.date()).days / 30)
+            avg_monthly_pnl_pct = round((total_pnl / min_cap / months_live) * 100, 2) if min_cap else 0
+
+            listing.total_trades = total
+            listing.win_rate = win_rate
+            listing.avg_monthly_pnl_pct = avg_monthly_pnl_pct
+            listing.max_drawdown_pct = max_dd_pct
+            listing.save(update_fields=[
+                "total_trades", "win_rate", "avg_monthly_pnl_pct",
+                "max_drawdown_pct", "updated_at"
+            ])
+
+            # Upsert into AlgoLeaderboardEntry for the leaderboard UI
+            AlgoLeaderboardEntry.objects.update_or_create(
+                name=f"MP:{listing.title}",
+                defaults={
+                    "index": listing.instrument.replace("_FUT", "").replace("_MCX", ""),
+                    "strategy_type": "Futures Marketplace",
+                    "total_trades": total,
+                    "win_rate": win_rate,
+                    "avg_return_pct": avg_pnl,
+                    "max_drawdown_pct": max_dd_pct,
+                    "verified": True,
+                    "description": listing.tagline or listing.title,
+                    "algo_id": None,
+                },
+            )
+            updated += 1
+
+        logger.info("[LEADERBOARD] Updated %d listing stats", updated)
+        return f"leaderboard: {updated} listings updated"
+
+    except Exception as exc:
+        logger.error("[LEADERBOARD] compute_futures_leaderboard failed: %s", exc)
+        return f"leaderboard failed: {exc}"
+
+
 @shared_task(name="autotrade.check_futures_rollover")
 def check_futures_rollover():
     """

@@ -2869,6 +2869,167 @@ def api_futures_deploy(request):
 
 
 @login_required
+def futures_marketplace(request):
+    """Browse published futures strategy listings."""
+    from autotrade.models import StrategyListing, StrategySubscription
+
+    listings = StrategyListing.objects.filter(
+        status="active", is_approved=True
+    ).select_related("creator").order_by("-total_subscribers", "-avg_monthly_pnl_pct")
+
+    my_sub_listing_ids = set(
+        StrategySubscription.objects.filter(
+            subscriber=request.user, status__in=("active", "paused")
+        ).values_list("listing_id", flat=True)
+    )
+
+    return render(request, "autotrade/futures_marketplace.html", {
+        "listings": listings,
+        "my_sub_listing_ids": my_sub_listing_ids,
+        "active_nav": "futures_marketplace",
+        "page_title": "Futures Strategy Marketplace",
+    })
+
+
+@login_required
+def futures_creator_dashboard(request):
+    """Creator dashboard — publish strategies, see subscribers and revenue."""
+    from autotrade.models import StrategyListing, StrategyDeployment, StrategyRevenue
+    from django.db.models import Sum
+
+    my_listings = StrategyListing.objects.filter(creator=request.user).order_by("-created_at")
+    my_deployments = StrategyDeployment.objects.filter(
+        user=request.user,
+        strategy_type__in=["FUTURES_L", "FUTURES_S", "CUSTOM"],
+    ).exclude(listing__isnull=False)  # exclude already-published ones
+
+    total_revenue = StrategyRevenue.objects.filter(
+        listing__creator=request.user
+    ).aggregate(t=Sum("creator_share"))["t"] or 0
+
+    return render(request, "autotrade/futures_creator.html", {
+        "my_listings": my_listings,
+        "my_deployments": my_deployments,
+        "total_revenue": total_revenue,
+        "active_nav": "futures_creator",
+        "page_title": "Creator Dashboard",
+    })
+
+
+@login_required
+def api_futures_publish(request):
+    """POST: publish a StrategyDeployment to the marketplace as a StrategyListing."""
+    import json
+    from autotrade.models import StrategyDeployment, StrategyListing
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+    try:
+        body = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    dep_id = body.get("deployment_id")
+    if not dep_id:
+        return JsonResponse({"error": "deployment_id required"}, status=400)
+
+    dep = StrategyDeployment.objects.filter(id=dep_id, user=request.user).first()
+    if not dep:
+        return JsonResponse({"error": "Deployment not found"}, status=404)
+
+    if hasattr(dep, "listing"):
+        return JsonResponse({"error": "Already published"}, status=400)
+
+    listing = StrategyListing.objects.create(
+        creator=request.user,
+        deployment=dep,
+        title=body.get("title", dep.name),
+        tagline=body.get("tagline", ""),
+        description=body.get("description", ""),
+        instrument=dep.futures_instrument or "NIFTY_FUT",
+        monthly_price=body.get("monthly_price", 0),
+        min_capital=body.get("min_capital", 50000),
+        status="active",
+    )
+
+    return JsonResponse({
+        "success": True,
+        "listing_id": listing.id,
+        "title": listing.title,
+    })
+
+
+@login_required
+def api_futures_subscribe(request, listing_id):
+    """POST: subscribe to a strategy listing."""
+    import json
+    from autotrade.models import StrategyListing, StrategySubscription
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+
+    listing = StrategyListing.objects.filter(
+        id=listing_id, status="active", is_approved=True
+    ).first()
+    if not listing:
+        return JsonResponse({"error": "Listing not found"}, status=404)
+
+    if listing.creator == request.user:
+        return JsonResponse({"error": "Cannot subscribe to your own listing"}, status=400)
+
+    try:
+        body = json.loads(request.body) if request.body else {}
+    except Exception:
+        body = {}
+
+    sub, created = StrategySubscription.objects.get_or_create(
+        subscriber=request.user,
+        listing=listing,
+        defaults={
+            "paper_mode": body.get("paper_mode", True),
+            "risk_multiplier": float(body.get("risk_multiplier", 1.0)),
+            "max_capital": float(body.get("max_capital", 50000)),
+        },
+    )
+    if not created:
+        sub.status = "active"
+        sub.save(update_fields=["status", "updated_at"])
+
+    # Update subscriber count
+    listing.total_subscribers = StrategySubscription.objects.filter(
+        listing=listing, status="active"
+    ).count()
+    listing.save(update_fields=["total_subscribers"])
+
+    return JsonResponse({"success": True, "created": created, "sub_id": sub.id})
+
+
+@login_required
+def api_futures_unsubscribe(request, sub_id):
+    """POST: cancel a strategy subscription."""
+    from autotrade.models import StrategySubscription
+
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+
+    sub = StrategySubscription.objects.filter(
+        id=sub_id, subscriber=request.user
+    ).first()
+    if not sub:
+        return JsonResponse({"error": "Subscription not found"}, status=404)
+
+    sub.status = "cancelled"
+    sub.save(update_fields=["status", "updated_at"])
+
+    sub.listing.total_subscribers = StrategySubscription.objects.filter(
+        listing=sub.listing, status="active"
+    ).count()
+    sub.listing.save(update_fields=["total_subscribers"])
+
+    return JsonResponse({"success": True})
+
+
+@login_required
 def api_futures_instruments(request):
     """GET: return all tradeable instruments grouped by category for the war room deploy form."""
     from autotrade.futures_config import get_all_instruments, is_instrument_trading_now
