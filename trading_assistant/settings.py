@@ -472,6 +472,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.pms_eod_snapshot",
         "schedule": crontab(minute=10, hour=16, day_of_week="1-5"),
     },
+    # Phase 5: ML feature weight retraining — every Sunday at 7 AM
+    "autotrade-retrain-ml-weights": {
+        "task": "autotrade.retrain_ml_weights",
+        "schedule": crontab(minute=0, hour=7, day_of_week="0"),
+    },
     # Refresh Upstox instrument cache at 8:45 AM daily
     "autotrade-refresh-instruments": {
         "task": "autotrade.refresh_instruments",

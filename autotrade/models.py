@@ -1333,6 +1333,137 @@ class ManagedAlgoConfig(models.Model):
         return f"{self.fund_manager.display_name} → {self.listing.title} [{self.status}]"
 
 
+# ── Phase 5: ML Signal Enhancement + Portfolio Optimizer ──────────────────────
+
+
+class MLFeatureWeight(models.Model):
+    """
+    Learned win-rate weight per (feature_name, bucket, index) triplet.
+
+    Populated by `retrain_ml_weights` Celery task (Sunday 7 AM).
+    Read by `ml_signal_enhancer.compute_ml_adjustment()` at signal time
+    to adjust confidence up/down based on historically reliable feature combos.
+
+    No external ML library — pure DB aggregation over resolved TradeSignal rows.
+    This makes the system fully auditable and SEBI-explainable.
+    """
+
+    FEATURE_CHOICES = [
+        ("vix_bucket",    "VIX Bucket (low/medium/high/extreme)"),
+        ("pcr_bucket",    "PCR Bucket (very_bullish/bullish/neutral/bearish/very_bearish)"),
+        ("regime",        "Market Regime (TREND_UP/TREND_DOWN/RANGE_BOUND/PANIC/etc.)"),
+        ("grade_bucket",  "Signal Grade (A+A / B / C / D)"),
+        ("time_bucket",   "Time of Day (morning/midday/afternoon)"),
+        ("dte_bucket",    "Days to Expiry (near/mid/far)"),
+        ("direction",     "Signal Direction (BULLISH/BEARISH/NEUTRAL)"),
+    ]
+
+    index = models.CharField(max_length=10, db_index=True)
+    feature_name = models.CharField(max_length=20, choices=FEATURE_CHOICES)
+    bucket = models.CharField(max_length=30, help_text="The specific bucket value (e.g. 'low', 'morning')")
+
+    sample_size = models.IntegerField(default=0)
+    wins = models.IntegerField(default=0)
+    win_rate = models.FloatField(default=0.0, help_text="Historical win rate for signals with this feature bucket")
+    avg_pnl_pct = models.FloatField(default=0.0, help_text="Average P&L% for this bucket")
+    # Confidence adjustment: +ve = boost confidence, -ve = reduce
+    confidence_delta = models.IntegerField(
+        default=0,
+        help_text="Points to add/subtract from signal confidence for this bucket (range: -15 to +10)",
+    )
+    last_trained = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("index", "feature_name", "bucket")]
+        ordering = ["index", "feature_name", "bucket"]
+
+    def __str__(self):
+        return f"{self.index} {self.feature_name}={self.bucket}: WR={self.win_rate:.0%} Δconf={self.confidence_delta:+d}"
+
+
+class MLSignalScore(models.Model):
+    """
+    Per-signal ML scoring record — created when a signal is enhanced.
+
+    Records the feature vector, base confidence, ML-adjusted confidence,
+    and which weight version was used. Enables auditing whether the ML
+    layer is helping or hurting, and rollback if it degrades performance.
+    """
+
+    signal = models.OneToOneField(
+        "accounts.TradeSignal",
+        on_delete=models.CASCADE,
+        related_name="ml_score",
+    )
+    base_conf = models.IntegerField(help_text="Original rule-based confidence score (0-100)")
+    ml_adjusted_conf = models.IntegerField(help_text="ML-adjusted confidence after feature weighting")
+    net_adjustment = models.IntegerField(
+        default=0, help_text="ml_adjusted_conf - base_conf (positive = ML boosted confidence)"
+    )
+    feature_vector = models.JSONField(
+        default=dict,
+        help_text="Feature buckets used: {vix_bucket, pcr_bucket, regime, grade_bucket, ...}",
+    )
+    ml_breakdown = models.JSONField(
+        default=list,
+        help_text="List of {feature, bucket, confidence_delta, win_rate} for each feature",
+    )
+    weight_version = models.DateField(help_text="Date of the MLFeatureWeight data used (last Sunday)")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Signal {self.signal_id}: base={self.base_conf} → ml={self.ml_adjusted_conf} ({self.net_adjustment:+d})"
+
+
+class PortfolioOptConfig(models.Model):
+    """
+    Per-user portfolio optimizer configuration.
+
+    Controls Kelly fraction, drawdown guard, and correlation risk limits.
+    Used by `portfolio_optimizer.compute_kelly_sizing()` to recommend
+    optimal lot sizing for the next trade.
+    """
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="portfolio_opt_config"
+    )
+    enabled = models.BooleanField(
+        default=True, help_text="When disabled, optimizer returns default 1 lot"
+    )
+    # Kelly Criterion settings
+    kelly_fraction = models.FloatField(
+        default=0.25,
+        help_text="Fraction of Kelly formula to use (0.25 = quarter Kelly — conservative)",
+    )
+    # Drawdown guard
+    max_drawdown_pct = models.FloatField(
+        default=15.0,
+        help_text="If portfolio drawdown exceeds this %, reduce lots by 50%",
+    )
+    drawdown_halt_pct = models.FloatField(
+        default=25.0,
+        help_text="If portfolio drawdown exceeds this %, halt new trades entirely",
+    )
+    # Correlation risk
+    max_corr_positions = models.IntegerField(
+        default=3,
+        help_text="Max number of same-direction open positions before warning",
+    )
+    # Capital reference for sizing
+    reference_capital = models.DecimalField(
+        max_digits=12, decimal_places=2, default=100000,
+        help_text="Capital base for Kelly sizing calculations",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} OptConfig (Kelly={self.kelly_fraction} MaxDD={self.max_drawdown_pct}%)"
+
+
 class TradeNote(models.Model):
     """
     Trade journal entry — post-trade reflection linked to an AutoTrade.

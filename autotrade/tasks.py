@@ -1333,6 +1333,38 @@ def pms_eod_snapshot():
         return f"pms_eod_snapshot failed: {exc}"
 
 
+@shared_task(name="autotrade.retrain_ml_weights")
+def retrain_ml_weights():
+    """
+    Phase 5: Retrain ML feature weights from the last 90 days of resolved signals.
+
+    Runs every Sunday at 7 AM. For each index, calls learn_from_signals() which:
+      - Scans resolved TradeSignal rows (WIN/LOSS/EXPIRED)
+      - Buckets signals by VIX, PCR, regime, grade, time-of-day, direction
+      - Computes win rate per bucket
+      - Updates/creates MLFeatureWeight rows
+      - Confidence deltas range -10 to +5 based on win rate vs 50% baseline
+
+    No external ML library — pure DB aggregation. Auditable and SEBI-explainable.
+    """
+    try:
+        from marketdata.services.ml_signal_enhancer import learn_from_signals
+
+        results = []
+        for index in ("NIFTY", "BANKNIFTY", "SENSEX"):
+            result = learn_from_signals(index, lookback_days=90)
+            results.append(result)
+            logger.info("[ML RETRAIN] %s: %s", index, result)
+
+        total_weights = sum(r.get("weights_updated", 0) for r in results)
+        logger.info("[ML RETRAIN] Complete. Total feature weights updated: %d", total_weights)
+        return f"retrain_ml_weights: {total_weights} weights updated across 3 indices"
+
+    except Exception as exc:
+        logger.error("[ML RETRAIN] retrain_ml_weights failed: %s", exc, exc_info=True)
+        return f"retrain_ml_weights failed: {exc}"
+
+
 @shared_task(name="autotrade.check_futures_rollover")
 def check_futures_rollover():
     """

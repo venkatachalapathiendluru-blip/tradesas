@@ -187,6 +187,9 @@ urlpatterns = [
     path("pms/", views.pms_audit_trail, name="pms_audit"),
     path("white-label/", views.white_label_setup, name="white_label"),
     path("managed-algo/", views.managed_algo_dashboard, name="managed_algo"),
+    # ── Phase 5: Portfolio Optimizer / ML Signal Enhancement ────────────────
+    path("portfolio-optimizer/", views.portfolio_optimizer_view, name="portfolio_optimizer"),
+    path("api/portfolio-optimize/", views.api_portfolio_optimize, name="api_portfolio_optimize"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),

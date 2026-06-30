@@ -3589,4 +3589,11 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
     except Exception:
         signal["range_zones"] = None
 
+    # ML Signal Enhancement — feature-based confidence adjustment (Phase 5)
+    try:
+        from marketdata.services.ml_signal_enhancer import enhance_signal as _ml_enhance
+        signal = _ml_enhance(signal, index)
+    except Exception:
+        pass  # non-fatal; signal works fine without ML layer
+
     return signal

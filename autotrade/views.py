@@ -3282,3 +3282,58 @@ def managed_algo_dashboard(request):
         "clients": clients,
         "total_aum": total_aum,
     })
+
+
+# ── Phase 5: Portfolio Optimizer ──────────────────────────────────────────────
+
+@login_required
+def portfolio_optimizer_view(request):
+    """Portfolio optimizer — Kelly sizing, drawdown guard, correlation risk, ML weights."""
+    from autotrade.models import PortfolioOptConfig, MLFeatureWeight
+    from autotrade.services.portfolio_optimizer import get_portfolio_health
+
+    cfg, _ = PortfolioOptConfig.objects.get_or_create(user=request.user)
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "update_config":
+            cfg.kelly_fraction = float(request.POST.get("kelly_fraction", 0.25))
+            cfg.max_drawdown_pct = float(request.POST.get("max_drawdown_pct", 15.0))
+            cfg.drawdown_halt_pct = float(request.POST.get("drawdown_halt_pct", 25.0))
+            cfg.max_corr_positions = int(request.POST.get("max_corr_positions", 3))
+            cfg.reference_capital = float(request.POST.get("reference_capital", 100000))
+            cfg.enabled = request.POST.get("enabled") == "on"
+            cfg.save()
+            messages.success(request, "Optimizer settings saved.")
+        return redirect("/autotrade/portfolio-optimizer/")
+
+    health = get_portfolio_health(request.user)
+
+    # ML feature weights overview
+    ml_weights = MLFeatureWeight.objects.filter(
+        index="NIFTY"
+    ).order_by("feature_name", "bucket")[:50]
+
+    # Weight stats for dashboard
+    total_weights = MLFeatureWeight.objects.filter(index="NIFTY").count()
+    last_trained = MLFeatureWeight.objects.filter(
+        index="NIFTY"
+    ).order_by("-last_trained").values_list("last_trained", flat=True).first()
+
+    return render(request, "autotrade/portfolio_optimizer.html", {
+        "active_nav": "portfolio_optimizer",
+        "page_title": "Portfolio Optimizer",
+        "cfg": cfg,
+        "health": health,
+        "ml_weights": ml_weights,
+        "total_weights": total_weights,
+        "last_trained": last_trained,
+    })
+
+
+@login_required
+def api_portfolio_optimize(request):
+    """GET: return JSON health + Kelly recommendations for AJAX refresh."""
+    from autotrade.services.portfolio_optimizer import get_portfolio_health
+    health = get_portfolio_health(request.user)
+    return JsonResponse(health)
