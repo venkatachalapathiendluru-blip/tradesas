@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import UserProfile, Subscription, TradeSignal
+from .models import UserProfile, Subscription, TradeSignal, EventCalendar, PricingPlan
 
 
 @admin.register(UserProfile)
@@ -10,7 +10,14 @@ class UserProfileAdmin(admin.ModelAdmin):
 
 @admin.register(Subscription)
 class SubscriptionAdmin(admin.ModelAdmin):
-    list_display = ["user", "plan", "status", "active_until", "signals_used_today", "created_at"]
+    list_display = [
+        "user",
+        "plan",
+        "status",
+        "active_until",
+        "signals_used_today",
+        "created_at",
+    ]
     list_filter = ["plan", "status"]
     search_fields = ["user__email", "razorpay_subscription_id"]
     actions = ["activate_monthly", "activate_yearly", "set_expired"]
@@ -33,9 +40,62 @@ class SubscriptionAdmin(admin.ModelAdmin):
 @admin.register(TradeSignal)
 class TradeSignalAdmin(admin.ModelAdmin):
     list_display = [
-        "index", "direction", "confidence", "confidence_score",
-        "spot", "strike", "entry_lo", "stop_loss", "target1", "generated_at",
+        "index",
+        "direction",
+        "confidence",
+        "confidence_score",
+        "spot",
+        "strike",
+        "entry_lo",
+        "stop_loss",
+        "target1",
+        "generated_at",
     ]
     list_filter = ["index", "direction", "confidence", "is_premium"]
     search_fields = ["reason"]
     ordering = ["-generated_at"]
+
+
+@admin.register(EventCalendar)
+class EventCalendarAdmin(admin.ModelAdmin):
+    list_display = ["date", "title", "event_type", "impact", "index_affected"]
+    list_filter = ["event_type", "impact"]
+    search_fields = ["title"]
+    ordering = ["date"]
+
+
+@admin.register(PricingPlan)
+class PricingPlanAdmin(admin.ModelAdmin):
+    list_display = [
+        "display_name", "monthly_price", "yearly_price", "monthly_plan_key",
+        "yearly_plan_key", "algo_slots", "is_featured", "is_contact_sales",
+        "sort_order", "is_active",
+    ]
+    list_editable = ["monthly_price", "yearly_price", "sort_order", "is_active", "is_featured"]
+    list_filter = ["is_active", "is_featured", "is_contact_sales"]
+    ordering = ["sort_order"]
+    fieldsets = (
+        ("Display", {"fields": ("key", "display_name", "tagline", "badge_label", "color_hex", "sort_order", "is_active", "is_featured", "is_contact_sales")}),
+        ("Pricing (₹ INR)", {"fields": ("monthly_price", "yearly_price")}),
+        ("Plan Keys (maps to Subscription model)", {"fields": ("monthly_plan_key", "yearly_plan_key")}),
+        ("Limits", {"fields": ("algo_slots",)}),
+        ("Features (JSON list)", {"fields": ("features",), "classes": ("collapse",)}),
+    )
+
+
+from accounts.models import ReferralCode, ReferralSignup
+
+
+@admin.register(ReferralCode)
+class ReferralCodeAdmin(admin.ModelAdmin):
+    list_display = ["user", "code", "credit_balance", "created_at"]
+    search_fields = ["user__username", "user__email", "code"]
+    readonly_fields = ["code", "created_at"]
+
+
+@admin.register(ReferralSignup)
+class ReferralSignupAdmin(admin.ModelAdmin):
+    list_display = ["referrer", "referred", "code_used", "credit_awarded", "created_at"]
+    list_filter = ["credit_awarded"]
+    search_fields = ["referrer__username", "referred__username", "code_used"]
+    readonly_fields = ["created_at"]

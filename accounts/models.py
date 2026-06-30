@@ -548,3 +548,47 @@ class EventCalendar(models.Model):
     @property
     def impact_color(self):
         return {"high": "#ef4444", "medium": "#f59e0b", "low": "#22c55e"}.get(self.impact, "#94a3b8")
+
+
+# ── Referral System ────────────────────────────────────────────────────────────
+
+class ReferralCode(models.Model):
+    """Each user gets one unique referral code at account creation."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="referral_code")
+    code = models.CharField(max_length=12, unique=True, db_index=True)
+    credit_balance = models.IntegerField(default=0, help_text="₹ credit accumulated via referrals")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def save(self, *args, **kwargs):
+        if not self.code:
+            import secrets, string
+            alphabet = string.ascii_uppercase + string.digits
+            for _ in range(20):
+                candidate = "".join(secrets.choice(alphabet) for _ in range(8))
+                if not ReferralCode.objects.filter(code=candidate).exists():
+                    self.code = candidate
+                    break
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.user.username} — {self.code} (₹{self.credit_balance})"
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["code"], name="rc_code_idx")]
+
+
+class ReferralSignup(models.Model):
+    """Tracks who signed up using whose referral code."""
+    referrer = models.ForeignKey(User, on_delete=models.CASCADE, related_name="referrals_made")
+    referred = models.OneToOneField(User, on_delete=models.CASCADE, related_name="referral_signup")
+    code_used = models.CharField(max_length=12)
+    credit_awarded = models.IntegerField(default=50, help_text="₹ credited to referrer")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.referrer.username} → {self.referred.username} (+₹{self.credit_awarded})"
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["referrer", "-created_at"], name="rs_referrer_date_idx")]

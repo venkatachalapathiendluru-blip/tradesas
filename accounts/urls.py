@@ -1,4 +1,5 @@
 from django.urls import path
+from django.views.generic import RedirectView
 from . import views
 from . import api_views as accounts_api
 
@@ -11,7 +12,15 @@ urlpatterns = [
     path("register/", views.register_page, name="register"),
     path("logout/", views.logout_view, name="logout"),
     path("auth/google/", views.google_auth, name="google_auth"),
-    path("signals/", views.signals_page, name="signals"),
+    path("auth/google/login/", views.google_login_redirect, name="google_login"),
+    path("auth/google/callback/", views.google_login_callback, name="google_callback"),
+    path(
+        "auth/google/callback",
+        views.google_login_callback,
+        name="google_callback_noslash",
+    ),
+    path("signal-log/", views.signals_page, name="signals"),
+    path("signals/", RedirectView.as_view(url="/signal-log/", permanent=True)),
     path("pricing/", views.pricing, name="pricing"),
     path("guide/", views.user_guide, name="guide"),
     path("profile/", views.profile, name="profile"),
@@ -21,17 +30,39 @@ urlpatterns = [
     path("dashboard/", views.main_dashboard, name="dashboard"),
     path("api/live-ltp/", views.live_ltp_api, name="live_ltp"),
     path("api/groww-chain/", views.groww_chain_api, name="groww_chain"),
-    path("backtest/", views.backtest_view, name="backtest"),
+    path("backtest/", RedirectView.as_view(url="/marketdata/strategy-lab/", permanent=True), name="backtest"),
     path("api/backtest/", views.backtest_api, name="backtest_api"),
-    path("performance/", views.performance_analytics, name="performance"),
-    path("strategy-builder/", views.strategy_builder, name="strategy_builder"),
+    path("performance/", RedirectView.as_view(url="/autotrade/pnl-book/", permanent=True), name="performance"),
+    path("strategy-builder/", RedirectView.as_view(url="/autotrade/algo-forge/", permanent=True), name="strategy_builder"),
     path("api/signal-count/", views.signal_count_api, name="signal_count"),
+    path("api/risk-agree/", views.risk_agree_api, name="risk_agree"),
     # Token-based auth
     path("auth/token/", views.token_login, name="token_login"),
     path("auth/token/form/", views.token_login_form, name="token_login_form"),
     path("api/token/regenerate/", views.regenerate_token, name="regenerate_token"),
+    # PIN-based quick login
+    path("auth/pin/", views.pin_login, name="pin_login"),
+    path("api/pin/update/", views.update_login_pin, name="update_login_pin"),
     # API key management (DRF)
     path("api/tokens/", accounts_api.list_api_tokens, name="api_list_tokens"),
-    path("api/tokens/regenerate/", accounts_api.regenerate_api_token, name="api_regenerate"),
+    path(
+        "api/tokens/regenerate/",
+        accounts_api.regenerate_api_token,
+        name="api_regenerate",
+    ),
     path("api/tokens/toggle/", accounts_api.toggle_api_token, name="api_toggle"),
+    # Trade Journal
+    path("journal/", views.journal_list, name="journal"),
+    path("journal/create/", views.journal_create, name="journal_create"),
+    path("journal/<int:entry_id>/delete/", views.journal_delete, name="journal_delete"),
+    # Events Calendar
+    path("events/", views.events_calendar, name="events_calendar"),
+    path("api/events/", views.api_events, name="api_events"),
+    # Admin Panel
+    path("admin-panel/users/", views.admin_users, name="admin_users"),
+    path("admin-panel/revenue/", views.admin_revenue, name="admin_revenue"),
+    path("admin-panel/pnl/", views.admin_pnl, name="admin_pnl"),
+    # Referral System
+    path("referral/", views.referral_dashboard, name="referral_dashboard"),
+    path("referral/validate/<str:code>/", views.referral_code_validate, name="referral_code_validate"),
 ]

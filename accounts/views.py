@@ -15,7 +15,7 @@ from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_GET
 from django_ratelimit.decorators import ratelimit
 
 from .models import UserProfile, Subscription, TradeSignal, APIToken
@@ -219,6 +219,10 @@ def register_page(request):
 
             send_welcome_email(user)
             notify_admin_new_user(user)
+            # Award referral credit if signup used a referral code
+            ref_code = request.POST.get("ref", "").strip().upper()
+            if ref_code:
+                _apply_referral_code(user, ref_code)
             return redirect("/signals/?welcome=1")
 
     return (
@@ -2766,3 +2770,64 @@ def api_events(request):
         for e in events
     ]
     return JsonResponse({"events": data, "count": len(data)})
+
+
+# ── Referral System ────────────────────────────────────────────────────────────
+
+def _apply_referral_code(new_user, code: str):
+    """
+    Called at registration when a referral code is present.
+    Awards ₹50 credit to the referrer and records the signup.
+    """
+    from accounts.models import ReferralCode, ReferralSignup
+    try:
+        ref = ReferralCode.objects.select_related("user").get(code=code)
+        if ref.user == new_user:
+            return  # can't refer yourself
+        ReferralSignup.objects.get_or_create(
+            referred=new_user,
+            defaults={"referrer": ref.user, "code_used": code, "credit_awarded": 50},
+        )
+        ref.credit_balance += 50
+        ref.save(update_fields=["credit_balance"])
+    except ReferralCode.DoesNotExist:
+        pass  # invalid code — silently ignore
+    except Exception:
+        pass
+
+
+@login_required
+def referral_dashboard(request):
+    """GET /referral/ — show user's referral code + credits + invited list."""
+    from accounts.models import ReferralCode, ReferralSignup
+    ref, _ = ReferralCode.objects.get_or_create(user=request.user)
+    signups = ReferralSignup.objects.filter(referrer=request.user).select_related("referred").order_by("-created_at")[:20]
+    base_url = request.build_absolute_uri("/register/") + f"?ref={ref.code}"
+    return JsonResponse({
+        "code": ref.code,
+        "credit_balance": ref.credit_balance,
+        "share_link": base_url,
+        "total_referrals": signups.count(),
+        "referrals": [
+            {
+                "username": s.referred.username,
+                "joined": s.created_at.strftime("%Y-%m-%d"),
+                "credit_awarded": s.credit_awarded,
+            }
+            for s in signups
+        ],
+    })
+
+
+@require_GET
+def referral_code_validate(request, code):
+    """GET /referral/validate/<code>/ — public endpoint to check if a code is valid."""
+    from accounts.models import ReferralCode
+    try:
+        ref = ReferralCode.objects.select_related("user").get(code=code.upper())
+        return JsonResponse({
+            "valid": True,
+            "referrer": ref.user.first_name or ref.user.username,
+        })
+    except ReferralCode.DoesNotExist:
+        return JsonResponse({"valid": False}, status=404)
