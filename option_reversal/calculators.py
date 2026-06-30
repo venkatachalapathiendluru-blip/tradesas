@@ -337,44 +337,19 @@ def calculate_pcr(call_oi, put_oi):
 
 def calculate_max_pain(option_chain_data):
     """
-    Calculate max pain strike (strike where max options expire worthless)
+    Calculate max pain strike — delegates to canonical implementation.
 
     Args:
         option_chain_data: list of dicts with strike, call_oi, put_oi
 
     Returns:
-        int max pain strike price
+        int max pain strike price, or None if no data
     """
     if not option_chain_data:
         return None
-
-    max_pain_strike = None
-    min_pain_value = float("inf")
-
-    for strike_data in option_chain_data:
-        strike = strike_data["strike"]
-
-        # Calculate total pain at this strike
-        total_pain = 0
-
-        for other_strike in option_chain_data:
-            other_strike_price = other_strike["strike"]
-            call_oi = other_strike.get("call_oi", 0)
-            put_oi = other_strike.get("put_oi", 0)
-
-            # Call pain (if spot > strike, call holders profit)
-            if strike > other_strike_price:
-                total_pain += call_oi * (strike - other_strike_price)
-
-            # Put pain (if spot < strike, put holders profit)
-            if strike < other_strike_price:
-                total_pain += put_oi * (other_strike_price - strike)
-
-        if total_pain < min_pain_value:
-            min_pain_value = total_pain
-            max_pain_strike = strike
-
-    return max_pain_strike
+    from marketdata.max_pain import compute_max_pain
+    result = compute_max_pain(option_chain_data)
+    return int(result) if result else None
 
 
 # ===========================================================================

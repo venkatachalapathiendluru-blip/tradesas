@@ -355,7 +355,8 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
         pcr = round(total_pe_oi / total_ce_oi, 3) if total_ce_oi else 1.0
 
         # Max pain
-        max_pain = _compute_max_pain(pain_map) if pain_map else 0
+        from marketdata.max_pain import compute_max_pain as _canonical_max_pain
+        max_pain = _canonical_max_pain(pain_map) if pain_map else 0
 
         logger.debug(
             "Upstox chain OK: %s %s → %d strikes, spot=%.1f PCR=%.2f",

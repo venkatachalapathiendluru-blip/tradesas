@@ -327,25 +327,9 @@ class OIAnalyzer:
     def _calculate_max_pain(
         strikes: List[int], call_oi: Dict[int, int], put_oi: Dict[int, int]
     ) -> int:
-        """Calculate Max Pain Strike"""
-        if not strikes:
-            return 0
-
-        max_pain_values = {}
-
-        for strike in strikes:
-            total_pain = 0
-
-            for s in strikes:
-                call_loss = max(0, strike - s) * call_oi.get(s, 0)
-                put_loss = max(0, s - strike) * put_oi.get(s, 0)
-                total_pain += call_loss + put_loss
-
-            max_pain_values[strike] = total_pain
-
-        # Strike with minimum pain = max pain
-        max_pain_strike = min(max_pain_values, key=max_pain_values.get)
-        return max_pain_strike
+        """Calculate Max Pain Strike — delegates to canonical implementation."""
+        from marketdata.max_pain import compute_max_pain
+        return int(compute_max_pain(strikes=strikes, call_oi=call_oi, put_oi=put_oi))
 
 
 class IVAnalyzer:
