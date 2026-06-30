@@ -479,62 +479,58 @@ Partially done via PROJECT_AUDIT_JUN2026.md. No final pre-launch checklist compl
 
 The following items were found missing during the Phase 0–20 audit. They are not in P1–P8 above.
 
-### G-1 — CI/CD Pipeline
-- **What:** GitHub Actions workflow: lint (flake8) → test (pytest) → deploy to Render on merge to main
-- **Why:** Currently zero automation. A bad push can break production silently.
-- **Risk:** Low. Additive only. No code changes.
-- **Status:** ❌ Not started
+### G-1 — CI/CD Pipeline ✅ DONE (2026-06-30)
+- `.github/workflows/ci.yml`: lint (flake8 --select=E9,F7,F821) → test (pytest with Redis service)
+- `.github/workflows/deploy.yml`: polls Render health URL for 6 min post-deploy
+- `.flake8`: max-line-length=120, critical-only select, migrations excluded
+- **Test suite: 695 passed**
 
-### G-2 — Feature Inventory Document
-- **What:** `FEATURE_INVENTORY.md` — one row per feature with Complete/Partial/Missing status
-- **Why:** Phase 2 of the CTO brief. Enables prioritization and scope communication.
-- **Risk:** Zero. Documentation only.
-- **Status:** ❌ Not started
+### G-2 — Feature Inventory Document ✅ DONE (2026-06-30)
+- `FEATURE_INVENTORY.md`: 154 features across 19 categories; 138 complete (90%), 3 partial, 13 missing
+- Per-feature table with ✅/🟡/⬜/🔴 symbols and notes pointing to file/endpoint
 
-### G-3 — Strategy Plugin Base Class
-- **What:** `BaseStrategy(ABC)` in `strategy/base.py` with abstract methods: `generate_signal()`, `validate_entry()`, `get_exit_rules()`. Existing ORB/VWAP/SMC/Wyckoff strategies implement it.
-- **Why:** Phase 11. Strategies currently can't be swapped at runtime. No shared interface.
-- **Risk:** Low. New file; existing strategies extended, not replaced.
-- **Status:** ❌ Not started
+### G-3 — Strategy Plugin Base Class ✅ DONE (2026-06-30)
+- `strategy/base.py`: `SignalResult` dataclass, `BaseStrategy(ABC)`, `StrategyRegistry` singleton
+- 4 plugins in `strategy/plugins/`: ORB, VWAP Cross, Option Buying (master engine wrapper), Smart Money (5-confluence SMC)
+- All 4 auto-register via `strategy/plugins/__init__.py`
 
-### G-4 — Nginx + SSL Config
-- **What:** `nginx/nginx.conf` for production with SSL termination, static file serving, WebSocket proxy
-- **Why:** Phase 17. Daphne should not be internet-facing directly.
-- **Risk:** Infrastructure only. No app code changes.
-- **Status:** ❌ Not started
+### G-4 — Nginx + SSL Config ✅ DONE (2026-06-30)
+- `nginx/nginx.conf`: HTTP→HTTPS redirect, TLS 1.2/1.3 only, HSTS, static file serving
+- WS proxy (/ws/ with 24h read timeout), API rate limiting (120r/m), auth rate limiting (10r/m)
+- Upstream keepalive 64 connections to Daphne on 127.0.0.1:8002
 
-### G-5 — Automated DB Backup Schedule
-- **What:** Celery beat task or cron to run `pg_dump` → S3/local archive daily at 11 PM
-- **Why:** Phase 17. No disaster recovery path currently.
-- **Risk:** Low. Additive Celery task.
-- **Status:** ❌ Not started
+### G-5 — Automated DB Backup Schedule ✅ DONE (2026-06-30)
+- `accounts.db_backup` Celery task: SQLite copy or pg_dump+gzip, idempotent, prunes to last 30
+- Celery beat: 11 PM IST daily (`accounts.db_backup`)
+- Smoke tested: 430 MB SQLite backup created in `/backups/`
 
-### G-6 — NSE BHAV Download Fix
-- **What:** `marketdata.tasks.download_nse_bhav` runs at 4:30 PM but `HistoricalOptionSnapshot` is empty — backtest uses yfinance fallback instead of real option chain data
-- **Why:** Phase 14. Tier-1 backtest data never flowing. Root cause: download task likely failing silently.
-- **Risk:** Low. Debug + fix download → data quality improvement.
-- **Status:** ❌ Not started
+### G-6 — NSE BHAV Download Fix ✅ DONE (previously, in prior session)
+- `accounts/tasks.py:download_nse_bhav`: 7-day lookback loop (handles Monday + holidays)
+- `manage.py backfill_bhav --days N [--force]`: idempotent backfill command
+- Result: 81,664 rows; 20/21 backtest days use Tier-1 BHAV data
 
-### G-7 — Coupon / Promo Code System
-- **What:** `Coupon` model (code, discount_pct/amount, max_uses, expiry) + Razorpay coupon integration at checkout
-- **Why:** Phase 16. No way to run promotions or trial offers.
-- **Risk:** Low. New model + migration. No existing billing code modified.
-- **Status:** ❌ Not started
+### G-7 — Coupon / Promo Code System ✅ DONE (2026-06-30)
+- `accounts.Coupon` model: flat/pct discount, max_uses, valid_from/until, applicable_plans
+- `compute_discount_paise()`, `is_valid` property, `record_use()` thread-safe increment
+- `GET /accounts/coupon/validate/?code=X&plan=Y` — preview endpoint (doesn't consume code)
+- `razorpay_subscribe`: reads coupon_code from POST, applies discount before Razorpay order
+- Migration `0023_add_coupon.py` applied
 
-### G-8 — General Audit Log (User Actions)
-- **What:** `AuditLog` model capturing user-login, subscription-change, API-token-rotate, trade-exit events. `TradeEventLog` exists for trade lifecycle only.
-- **Why:** Phase 16. No compliance trail for user actions.
-- **Risk:** Low. New model + signal hooks. No existing code broken.
-- **Status:** ❌ Not started
+### G-8 — General Audit Log (User Actions) ✅ DONE (2026-06-30)
+- `accounts.UserAuditLog` model: 25 action codes, IP/UA capture, JSONField detail, immutable
+- `UserAuditLog.log()` class method: call from anywhere, extracts IP from X-Forwarded-For
+- Hooked into: login_page, logout_view, razorpay_webhook, risk_agree_api, toggle_autotrade, kill_switch_view
+- Admin: immutable (no add/change permission)
+- Migration `0022_add_user_audit_log.py` applied
 
-### G-9 — Max Drawdown Live Circuit Breaker
-- **What:** In `autotrade/tasks.py:monitor_positions`, check daily P&L against max-drawdown threshold (e.g. -15% of capital). If breached, call kill_switch automatically.
-- **Why:** Phase 13. `max_drawdown()` exists in backtesting metrics but never enforced live.
-- **Risk:** Medium. Touches live trade monitoring loop. Requires approval before schema change.
-- **Status:** ❌ Not started
+### G-9 — Max Drawdown Live Circuit Breaker ✅ DONE (2026-06-30)
+- `_enforce_drawdown_limits()` called at start of every `monitor_positions` tick (every 60s)
+- Trips when: abs(daily_pnl) >= daily_loss_limit OR >= 15% of ₹1L notional
+- On breach: profile.enabled=False, force-closes all positions, Telegram alert to user
+- `_close_trade_market()`: paper=set exit_price/pnl; live=also cancels SL order via Upstox
 
-### G-10 — WS Reconnect Circuit Breaker
-- **What:** In `optionchain/upstox_ws.py`, add exponential backoff cap + dead-man alert after N consecutive reconnect failures (currently reconnects indefinitely at 15s intervals)
-- **Why:** Phase 5. Under sustained WS failure the option chain shows stale data with no alert.
-- **Risk:** Low. Logic change only; no migration.
-- **Status:** ❌ Not started
+### G-10 — WS Reconnect Circuit Breaker ✅ DONE (2026-06-30)
+- `CIRCUIT_BREAKER_LIMIT=20`, `ALERT_INTERVAL=600` constants in `optionchain/upstox_ws.py`
+- `_total_failures` counter (never resets) + `_circuit_open` flag (trips at limit)
+- `_send_dead_man_alert()`: Telegram alert to owner every 10 min while circuit open
+- `_on_open()`: resets _total_failures=0 and _circuit_open=False on reconnect success
