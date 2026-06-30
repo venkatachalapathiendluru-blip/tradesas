@@ -887,3 +887,41 @@ def predictions_api(request):
         )
 
     return JsonResponse({"status": "ok", "count": len(data), "data": data})
+
+
+@login_required
+def oi_patterns_api(request):
+    """
+    GET /option_chain/api/oi-patterns/?index=NIFTY
+
+    Returns the 4-quadrant OI pattern classification for the current chain.
+    """
+    from optionchain.services import classify_oi_patterns, summarize_oi_patterns, fetch_option_chain
+
+    index = request.GET.get("index", "NIFTY").upper()
+    try:
+        chain, spot, expiries, pcr, max_pain, step, note = fetch_option_chain(index)
+        classified = classify_oi_patterns(chain)
+        summary = summarize_oi_patterns(classified)
+        return JsonResponse({
+            "status": "ok",
+            "index": index,
+            "spot": spot,
+            "pattern_summary": summary,
+            "strikes": [
+                {
+                    "strike": r.get("strike"),
+                    "ce_pattern": r.get("ce_pattern"),
+                    "ce_pattern_css": r.get("ce_pattern_css"),
+                    "pe_pattern": r.get("pe_pattern"),
+                    "pe_pattern_css": r.get("pe_pattern_css"),
+                    "ce_oi": r.get("ce_oi"),
+                    "pe_oi": r.get("pe_oi"),
+                    "ce_chg_oi": r.get("ce_chg_oi"),
+                    "pe_chg_oi": r.get("pe_chg_oi"),
+                }
+                for r in classified
+            ],
+        })
+    except Exception as exc:
+        return JsonResponse({"status": "error", "error": str(exc)}, status=500)

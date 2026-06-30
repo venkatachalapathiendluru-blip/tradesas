@@ -794,3 +794,134 @@ def fetch_option_chain(
     result = _build_synthetic_chain(index, expiry)
     note = sensex_note + result[6]
     return result[0], result[1], result[2], result[3], result[4], result[5], note
+
+
+# ── OI 4-Quadrant Pattern Classifier ─────────────────────────────────────────
+
+def classify_oi_patterns(strikes: list) -> list:
+    """
+    Classify each option strike into one of the 4 OI quadrants using the
+    relationship between OI change (chg_in_oi) and price change.
+
+    Quadrant matrix:
+      OI ↑  + Price ↑  → Long Build-up    (fresh longs added, bullish)
+      OI ↑  + Price ↓  → Short Build-up   (fresh shorts added, bearish)
+      OI ↓  + Price ↑  → Short Covering   (shorts exiting, bullish short-term)
+      OI ↓  + Price ↓  → Long Unwinding   (longs exiting, bearish)
+      OI ~0            → No Change        (negligible OI movement)
+
+    Parameters:
+        strikes: list of dicts from fetch_option_chain() — each dict has:
+          {strike, ce_oi, ce_chg_oi, ce_ltp, pe_oi, pe_chg_oi, pe_ltp, ...}
+          Also accepts raw dicts with keys: oi_change, price_change, side
+
+    Returns:
+        Same list with each dict extended by:
+          {ce_pattern: str, ce_pattern_css: str,
+           pe_pattern: str, pe_pattern_css: str}
+    """
+    _CSS = {
+        "Long Build-up":  "text-green-400",
+        "Short Build-up": "text-red-400",
+        "Short Covering": "text-blue-400",
+        "Long Unwinding": "text-amber-400",
+        "No Change":      "text-gray-500",
+    }
+
+    def _classify(chg_oi: float, prev_ltp: float, curr_ltp: float) -> str:
+        oi_up    = chg_oi > 0
+        oi_down  = chg_oi < 0
+        price_up = curr_ltp > prev_ltp
+        price_dn = curr_ltp < prev_ltp
+        # Require at least 0.5% price move to avoid noise
+        price_chg_pct = abs(curr_ltp - prev_ltp) / (prev_ltp or 1) * 100
+        if price_chg_pct < 0.5 and abs(chg_oi) < 500:
+            return "No Change"
+        if oi_up and price_up:
+            return "Long Build-up"
+        if oi_up and price_dn:
+            return "Short Build-up"
+        if oi_down and price_up:
+            return "Short Covering"
+        if oi_down and price_dn:
+            return "Long Unwinding"
+        return "No Change"
+
+    result = []
+    for row in strikes:
+        row = dict(row)
+
+        # CE side
+        ce_chg  = float(row.get("ce_chg_oi") or row.get("ce_chg_in_oi") or 0)
+        ce_prev = float(row.get("ce_prev_ltp") or row.get("ce_ltp") or 0)
+        ce_curr = float(row.get("ce_ltp") or 0)
+        ce_pat  = _classify(ce_chg, ce_prev, ce_curr)
+        row["ce_pattern"]     = ce_pat
+        row["ce_pattern_css"] = _CSS.get(ce_pat, "")
+
+        # PE side
+        pe_chg  = float(row.get("pe_chg_oi") or row.get("pe_chg_in_oi") or 0)
+        pe_prev = float(row.get("pe_prev_ltp") or row.get("pe_ltp") or 0)
+        pe_curr = float(row.get("pe_ltp") or 0)
+        pe_pat  = _classify(pe_chg, pe_prev, pe_curr)
+        row["pe_pattern"]     = pe_pat
+        row["pe_pattern_css"] = _CSS.get(pe_pat, "")
+
+        result.append(row)
+
+    return result
+
+
+def summarize_oi_patterns(classified_strikes: list) -> dict:
+    """
+    Aggregate 4-quadrant counts across all strikes.
+
+    Returns:
+        {
+          "ce": {"Long Build-up": N, "Short Build-up": N, ...},
+          "pe": {"Long Build-up": N, "Short Build-up": N, ...},
+          "dominant_ce_pattern": str,
+          "dominant_pe_pattern": str,
+          "market_bias": "BULLISH" | "BEARISH" | "NEUTRAL",
+        }
+    """
+    from collections import Counter
+
+    ce_counts: Counter = Counter()
+    pe_counts: Counter = Counter()
+    for row in classified_strikes:
+        cp = row.get("ce_pattern", "No Change")
+        pp = row.get("pe_pattern", "No Change")
+        if cp != "No Change":
+            ce_counts[cp] += 1
+        if pp != "No Change":
+            pe_counts[pp] += 1
+
+    dom_ce = ce_counts.most_common(1)[0][0] if ce_counts else "No Change"
+    dom_pe = pe_counts.most_common(1)[0][0] if pe_counts else "No Change"
+
+    _BULLISH = {"Long Build-up", "Short Covering"}
+    _BEARISH = {"Short Build-up", "Long Unwinding"}
+
+    ce_bull = sum(ce_counts.get(p, 0) for p in _BULLISH)
+    ce_bear = sum(ce_counts.get(p, 0) for p in _BEARISH)
+    pe_bull = sum(pe_counts.get(p, 0) for p in _BULLISH)
+    pe_bear = sum(pe_counts.get(p, 0) for p in _BEARISH)
+
+    total_bull = ce_bull + pe_bull
+    total_bear = ce_bear + pe_bear
+
+    if total_bull > total_bear * 1.5:
+        bias = "BULLISH"
+    elif total_bear > total_bull * 1.5:
+        bias = "BEARISH"
+    else:
+        bias = "NEUTRAL"
+
+    return {
+        "ce": dict(ce_counts),
+        "pe": dict(pe_counts),
+        "dominant_ce_pattern": dom_ce,
+        "dominant_pe_pattern": dom_pe,
+        "market_bias": bias,
+    }
