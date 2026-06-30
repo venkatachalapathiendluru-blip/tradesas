@@ -36,7 +36,11 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     step = {"NIFTY": 50, "SENSEX": 100}.get(index, 50)
 
     # ── 1. Get current market record ────────────────────────────────
-    record = MarketRecord.objects.filter(index=index, interval="1d").order_by("-date").first()
+    record = (
+        MarketRecord.objects.filter(index=index, interval="1d")
+        .order_by("-date")
+        .first()
+    )
     if not record:
         logger.warning("No MarketRecord found for %s", index)
         return None
@@ -54,23 +58,10 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     fii_net = float(record.fii_net)
     dii_net = float(record.dii_net)
 
-    # ── 2. Pattern matching — find similar historical setups ─────────
+    # ── 2. Pattern matching (removed — trade_plans app deleted) ─────────
     backtest_score = 50
     pattern_matches = 0
     backtest_success_rate = 0.5
-    try:
-        from trade_plans.backtester import PatternMatcher
-        matcher = PatternMatcher(index=index)
-        result = matcher.find_similar_setups(
-            current_date=record.date,
-            lookback_days=730,
-        )
-        if result and result.get("matches"):
-            pattern_matches = len(result["matches"])
-            backtest_success_rate = result.get("success_rate", 0.5)
-            backtest_score = int(backtest_success_rate * 100)
-    except Exception as e:
-        logger.debug("PatternMatcher unavailable: %s", e)
 
     # ── 3. Safety score ──────────────────────────────────────────────
     safety_score = 50
@@ -78,7 +69,12 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     suggested_side = "NONE"
     try:
         from marketdata.models import OptionBuyerSafetyScore
-        safety = OptionBuyerSafetyScore.objects.filter(index=index).order_by("-created_at").first()
+
+        safety = (
+            OptionBuyerSafetyScore.objects.filter(index=index)
+            .order_by("-created_at")
+            .first()
+        )
         if safety:
             safety_score = int(safety.overall_score or 50)
             safety_verdict = safety.verdict or "UNKNOWN"
@@ -114,29 +110,53 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     # ── 6. Composite confidence ───────────────────────────────────────
     # Weights: backtest 35%, safety 30%, VIX 20%, FII 15%
     confidence = int(
-        backtest_score * 0.35 +
-        safety_score * 0.30 +
-        vix_score * 0.20 +
-        fii_score * 0.15
+        backtest_score * 0.35
+        + safety_score * 0.30
+        + vix_score * 0.20
+        + fii_score * 0.15
     )
 
     signals_json = {
-        "backtest": {"score": backtest_score, "matches": pattern_matches, "success_rate": round(backtest_success_rate * 100, 1)},
-        "safety":   {"score": safety_score, "verdict": safety_verdict, "suggested_side": suggested_side},
-        "vix":      {"score": vix_score, "value": vix, "trend": vix_trend, "state": vix_state},
-        "fii_dii":  {"score": fii_score, "fii_net": fii_net, "dii_net": dii_net, "net_flow": net_flow},
+        "backtest": {
+            "score": backtest_score,
+            "matches": pattern_matches,
+            "success_rate": round(backtest_success_rate * 100, 1),
+        },
+        "safety": {
+            "score": safety_score,
+            "verdict": safety_verdict,
+            "suggested_side": suggested_side,
+        },
+        "vix": {
+            "score": vix_score,
+            "value": vix,
+            "trend": vix_trend,
+            "state": vix_state,
+        },
+        "fii_dii": {
+            "score": fii_score,
+            "fii_net": fii_net,
+            "dii_net": dii_net,
+            "net_flow": net_flow,
+        },
         "composite_confidence": confidence,
     }
 
     if confidence < MIN_CONFIDENCE:
-        logger.info("Confidence %d < %d for %s — no alert fired", confidence, MIN_CONFIDENCE, index)
+        logger.info(
+            "Confidence %d < %d for %s — no alert fired",
+            confidence,
+            MIN_CONFIDENCE,
+            index,
+        )
         return None
 
     # ── 7. Direction from multi-timeframe candle predictions ─────────
     #  This is the same source as the daily setup page, so alerts stay
     #  consistent with what the CE/PE prediction section shows.
     from .views import _generate_multitf_predictions
-    expiry_weekday = 3 if index == "SENSEX" else 1   # Thu=SENSEX, Tue=NIFTY/BN
+
+    expiry_weekday = 3 if index == "SENSEX" else 1  # Thu=SENSEX, Tue=NIFTY/BN
     dte_for_mtf = (expiry_weekday - today.weekday()) % 7 or 7
     mtf_direction = None
     mtf_conf = 0
@@ -152,18 +172,35 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
         logger.warning("multitf_predictions unavailable for alert (%s): %s", index, e)
 
     if confidence < MIN_CONFIDENCE:
-        logger.info("Blended confidence %d < %d for %s — no alert", confidence, MIN_CONFIDENCE, index)
+        logger.info(
+            "Blended confidence %d < %d for %s — no alert",
+            confidence,
+            MIN_CONFIDENCE,
+            index,
+        )
         return None
 
     # ── 8. Generate trade plan for price levels ───────────────────────
     vix_eff = vix or 15.0
-    top_call = [{"strike": atm + step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0} for i in range(1, 5)]
-    top_put  = [{"strike": atm - step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0} for i in range(1, 5)]
+    top_call = [
+        {"strike": atm + step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0}
+        for i in range(1, 5)
+    ]
+    top_put = [
+        {"strike": atm - step * i, "oi": 0, "iv": round(vix_eff, 1), "ltp": 0}
+        for i in range(1, 5)
+    ]
 
     plan = _generate_trade_plan(
-        index=index, spot=spot, pcr=pcr, max_pain=0,
-        top_call_oi=top_call, top_put_oi=top_put,
-        vix=vix, vix_trend=vix_trend, step=step,
+        index=index,
+        spot=spot,
+        pcr=pcr,
+        max_pain=0,
+        top_call_oi=top_call,
+        top_put_oi=top_put,
+        vix=vix,
+        vix_trend=vix_trend,
+        step=step,
     )
     if not plan:
         return None
@@ -174,11 +211,15 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
         # Adjust strike and trigger text to match the chosen direction
         if direction == "CE":
             plan["primary_strike"] = atm + step
-            plan["trigger"] = f"Buy CE if spot sustains above {atm}. Confirm with green candle."
+            plan["trigger"] = (
+                f"Buy CE if spot sustains above {atm}. Confirm with green candle."
+            )
             plan["avoid"] = f"Avoid CE if spot drops below {atm - step}."
         else:
             plan["primary_strike"] = atm - step
-            plan["trigger"] = f"Buy PE on rejection of {atm + step}. Confirm with red candle."
+            plan["trigger"] = (
+                f"Buy PE on rejection of {atm + step}. Confirm with red candle."
+            )
             plan["avoid"] = f"Avoid PE if spot breaks and holds above {atm + step}."
         plan["direction"] = direction
     elif plan["direction"] == "WAIT":
@@ -190,12 +231,16 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     if suggested_side == "CALL" and direction == "PE" and safety_score >= 70:
         direction = "CE"
         plan["primary_strike"] = atm + step
-        plan["trigger"] = f"Buy CE if spot sustains above {atm}. Safety engine strongly bullish."
+        plan["trigger"] = (
+            f"Buy CE if spot sustains above {atm}. Safety engine strongly bullish."
+        )
         plan["avoid"] = f"Avoid CE if spot drops below {atm - step}."
     elif suggested_side == "PUT" and direction == "CE" and safety_score >= 70:
         direction = "PE"
         plan["primary_strike"] = atm - step
-        plan["trigger"] = f"Buy PE on rejection of {atm + step}. Safety engine strongly bearish."
+        plan["trigger"] = (
+            f"Buy PE on rejection of {atm + step}. Safety engine strongly bearish."
+        )
         plan["avoid"] = f"Avoid PE if spot breaks above {atm + step}."
 
     if direction not in ("CE", "PE"):
@@ -204,9 +249,14 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     # ── 10. Phase 2 execution validation ──────────────────────────────
     try:
         from marketdata.execution_engine import (
-            build_entry_plan, compute_smart_money_snapshot, detect_news_impact,
-            get_live_context, multi_timeframe_confirmation, safety_filters,
+            build_entry_plan,
+            compute_smart_money_snapshot,
+            detect_news_impact,
+            get_live_context,
+            multi_timeframe_confirmation,
+            safety_filters,
         )
+
         ctx = get_live_context(index)
         if ctx:
             smart_money = compute_smart_money_snapshot(ctx)
@@ -217,11 +267,15 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
             if mtf.get("score", 0) < 55:
                 phase2_penalty += 15
             if blockers:
-                logger.info("Phase2 blocked alert for %s: %s", index, ", ".join(blockers))
+                logger.info(
+                    "Phase2 blocked alert for %s: %s", index, ", ".join(blockers)
+                )
                 return None
             confidence = max(0, confidence - phase2_penalty)
             if confidence < 65:
-                logger.info("Phase2 confidence %d < 65 for %s — no alert", confidence, index)
+                logger.info(
+                    "Phase2 confidence %d < 65 for %s — no alert", confidence, index
+                )
                 return None
             execution_plan = build_entry_plan(ctx, direction, confidence)
             plan["primary_strike"] = execution_plan["strike"]
@@ -246,7 +300,7 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
         execution_plan = {}
 
     # ── 11. Save alert ────────────────────────────────────────────────
-    expiry_weekday = 3 if index == "SENSEX" else 1   # Thu=SENSEX, Tue=NIFTY/BN
+    expiry_weekday = 3 if index == "SENSEX" else 1  # Thu=SENSEX, Tue=NIFTY/BN
     dte = (expiry_weekday - today.weekday()) % 7 or 7
 
     alert = TradeAlert.objects.create(
@@ -267,7 +321,10 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
         pcr_at_signal=pcr,
         fii_net=fii_net,
         bias=record.calculated_decision,
-        signals_json={**signals_json, "why_bullets": []},  # populated by master engine on next run
+        signals_json={
+            **signals_json,
+            "why_bullets": [],
+        },  # populated by master engine on next run
         reason=plan.get("reason", ""),
         trigger_rule=plan.get("trigger", ""),
         avoid_rule=plan.get("avoid", ""),
@@ -279,14 +336,28 @@ def generate_alert(index="NIFTY", timeframe="INTRADAY"):
     )
     try:
         from marketdata.execution_engine import persist_lifecycle
-        persist_lifecycle(alert, "READY", "Bias validated; waiting for live trigger", execution_plan, force=True)
+
+        persist_lifecycle(
+            alert,
+            "READY",
+            "Bias validated; waiting for live trigger",
+            execution_plan,
+            force=True,
+        )
     except Exception:
         pass
-    logger.info("TradeAlert created: %s %s %s confidence=%d", index, direction, plan["primary_strike"], confidence)
+    logger.info(
+        "TradeAlert created: %s %s %s confidence=%d",
+        index,
+        direction,
+        plan["primary_strike"],
+        confidence,
+    )
 
     # Telegram notification
     try:
         from accounts.telegram_service import notify_alert
+
         notify_alert(alert)
     except Exception:
         pass
@@ -306,14 +377,26 @@ def monitor_alerts():
 
     ist = pytz.timezone("Asia/Kolkata")
     now_ist = datetime.now(ist)
-    if not (now_ist.hour == 9 and now_ist.minute >= 15 or
-            9 < now_ist.hour < 15 or
-            now_ist.hour == 15 and now_ist.minute <= 30):
+    if not (
+        now_ist.hour == 9
+        and now_ist.minute >= 15
+        or 9 < now_ist.hour < 15
+        or now_ist.hour == 15
+        and now_ist.minute <= 30
+    ):
         return
 
-    open_alerts = TradeAlert.objects.filter(status__in=(
-        "WATCHING", "FORMING", "READY", "OPEN", "TRIGGERED", "ACTIVE", "TARGET1_HIT",
-    ))
+    open_alerts = TradeAlert.objects.filter(
+        status__in=(
+            "WATCHING",
+            "FORMING",
+            "READY",
+            "OPEN",
+            "TRIGGERED",
+            "ACTIVE",
+            "TARGET1_HIT",
+        )
+    )
     for alert in open_alerts:
         try:
             quote = get_index_quote(alert.index)
@@ -322,9 +405,13 @@ def monitor_alerts():
                 continue
             try:
                 from marketdata.execution_engine import (
-                    get_live_context, option_premium, persist_lifecycle,
-                    update_live_trade_metrics, validate_entry_trigger,
+                    get_live_context,
+                    option_premium,
+                    persist_lifecycle,
+                    update_live_trade_metrics,
+                    validate_entry_trigger,
                 )
+
                 ctx = get_live_context(alert.index)
             except Exception:
                 ctx = None
@@ -333,7 +420,11 @@ def monitor_alerts():
             if ctx:
                 premium = option_premium(ctx, int(alert.strike), alert.direction)
             if premium <= 0:
-                premium = current_price if alert.status in ("TRIGGERED", "ACTIVE", "TARGET1_HIT") else 0
+                premium = (
+                    current_price
+                    if alert.status in ("TRIGGERED", "ACTIVE", "TARGET1_HIT")
+                    else 0
+                )
 
             # Save initial stop loss on first check
             if not alert.initial_stop_loss:
@@ -349,20 +440,48 @@ def monitor_alerts():
                     alert.status = "CANCELLED"
                     alert.lifecycle_state = "CANCELLED"
                     alert.save(update_fields=["status", "lifecycle_state"])
-                    persist_lifecycle(alert, "CANCELLED", "Safety filter cancelled setup", validation, force=True)
+                    persist_lifecycle(
+                        alert,
+                        "CANCELLED",
+                        "Safety filter cancelled setup",
+                        validation,
+                        force=True,
+                    )
                     continue
                 if validation["ready"]:
-                    if not (float(alert.entry_lo) <= validation["premium"] <= float(alert.entry_hi)):
-                        persist_lifecycle(alert, "READY", "Trigger valid but premium outside entry zone", validation, force=True)
+                    if not (
+                        float(alert.entry_lo)
+                        <= validation["premium"]
+                        <= float(alert.entry_hi)
+                    ):
+                        persist_lifecycle(
+                            alert,
+                            "READY",
+                            "Trigger valid but premium outside entry zone",
+                            validation,
+                            force=True,
+                        )
                         continue
                     alert.status = "ACTIVE"
                     alert.lifecycle_state = "ACTIVE"
                     alert.trigger_price = validation["premium"]
                     alert.trigger_time = timezone.now()
-                    alert.save(update_fields=[
-                        "status", "lifecycle_state", "trigger_price", "trigger_time", "trigger_context",
-                    ])
-                    persist_lifecycle(alert, "ACTIVE", "Live entry trigger confirmed", validation, force=True)
+                    alert.save(
+                        update_fields=[
+                            "status",
+                            "lifecycle_state",
+                            "trigger_price",
+                            "trigger_time",
+                            "trigger_context",
+                        ]
+                    )
+                    persist_lifecycle(
+                        alert,
+                        "ACTIVE",
+                        "Live entry trigger confirmed",
+                        validation,
+                        force=True,
+                    )
                     premium = validation["premium"]
 
             if alert.status in ("TRIGGERED", "ACTIVE", "TARGET1_HIT") and premium > 0:
@@ -374,7 +493,10 @@ def monitor_alerts():
                 elif premium >= float(alert.target2):
                     _close_alert(alert, "TARGET2_HIT", premium)
                 # Check T1 — first time hit: notify, trail SL to entry
-                elif premium >= float(alert.target1) and alert.status in ("TRIGGERED", "ACTIVE"):
+                elif premium >= float(alert.target1) and alert.status in (
+                    "TRIGGERED",
+                    "ACTIVE",
+                ):
                     old_sl = float(alert.stop_loss)
                     new_sl = float(alert.entry_hi)  # move SL to entry (cost-lock)
                     alert.status = "TARGET1_HIT"
@@ -383,13 +505,33 @@ def monitor_alerts():
                         alert.stop_loss = new_sl
                         alert.trailing_stop_active = True
                         alert.trail_count += 1
-                    alert.save(update_fields=["status", "lifecycle_state", "stop_loss", "trailing_stop_active", "trail_count"])
-                    persist_lifecycle(alert, "TARGET_HIT", "Target 1 achieved; stop moved to entry", metrics, force=True)
+                    alert.save(
+                        update_fields=[
+                            "status",
+                            "lifecycle_state",
+                            "stop_loss",
+                            "trailing_stop_active",
+                            "trail_count",
+                        ]
+                    )
+                    persist_lifecycle(
+                        alert,
+                        "TARGET_HIT",
+                        "Target 1 achieved; stop moved to entry",
+                        metrics,
+                        force=True,
+                    )
                     try:
-                        from accounts.telegram_service import notify_target_hit, notify_trailing_sl
+                        from accounts.telegram_service import (
+                            notify_target_hit,
+                            notify_trailing_sl,
+                        )
+
                         notify_target_hit(alert, "TARGET1", premium)
                         if new_sl > old_sl:
-                            notify_trailing_sl(alert, old_sl, new_sl, "Target 1 achieved — cost locked")
+                            notify_trailing_sl(
+                                alert, old_sl, new_sl, "Target 1 achieved — cost locked"
+                            )
                     except Exception:
                         pass
                 # Trail SL further: after T1, on each check move SL to current - buffer
@@ -401,10 +543,22 @@ def monitor_alerts():
                         alert.stop_loss = trail_sl
                         alert.trail_count += 1
                         alert.save(update_fields=["stop_loss", "trail_count"])
-                        persist_lifecycle(alert, "TARGET_HIT", "Trailing stop updated", {"old_sl": old_sl, "new_sl": trail_sl}, force=True)
+                        persist_lifecycle(
+                            alert,
+                            "TARGET_HIT",
+                            "Trailing stop updated",
+                            {"old_sl": old_sl, "new_sl": trail_sl},
+                            force=True,
+                        )
                         try:
                             from accounts.telegram_service import notify_trailing_sl
-                            notify_trailing_sl(alert, old_sl, trail_sl, "Trailing stop moved up with price")
+
+                            notify_trailing_sl(
+                                alert,
+                                old_sl,
+                                trail_sl,
+                                "Trailing stop moved up with price",
+                            )
                         except Exception:
                             pass
 
@@ -421,7 +575,11 @@ def _close_alert(alert, status, exit_price):
     from .models import TradeAlert, TradeResult
 
     alert.status = status
-    alert.lifecycle_state = "SL_HIT" if status == "SL_HIT" else ("TARGET_HIT" if status in ("TARGET1_HIT", "TARGET2_HIT") else status)
+    alert.lifecycle_state = (
+        "SL_HIT"
+        if status == "SL_HIT"
+        else ("TARGET_HIT" if status in ("TARGET1_HIT", "TARGET2_HIT") else status)
+    )
     alert.save(update_fields=["status", "lifecycle_state"])
 
     entry = float(alert.entry_hi)
@@ -453,23 +611,36 @@ def _close_alert(alert, status, exit_price):
             outcome=outcome,
             exit_price=exit_price,
             pnl_pct=pnl_pct,
-            hit_level=status.replace("_HIT", "").replace("TARGET2", "T2").replace("TARGET1", "T1"),
+            hit_level=status.replace("_HIT", "")
+            .replace("TARGET2", "T2")
+            .replace("TARGET1", "T1"),
             hold_duration=hold,
             failed_signals=failed_signals,
             missed_points=missed_points,
             diagnosis_text=diagnosis_text,
-        )
+        ),
     )
     try:
-        from marketdata.execution_engine import compute_execution_quality, persist_lifecycle
+        from marketdata.execution_engine import (
+            compute_execution_quality,
+            persist_lifecycle,
+        )
+
         compute_execution_quality(alert, exit_price, outcome)
-        persist_lifecycle(alert, alert.lifecycle_state, f"Trade closed: {status}", {"exit_price": exit_price, "outcome": outcome}, force=True)
+        persist_lifecycle(
+            alert,
+            alert.lifecycle_state,
+            f"Trade closed: {status}",
+            {"exit_price": exit_price, "outcome": outcome},
+            force=True,
+        )
     except Exception:
         pass
 
     # Send Telegram notification for actionable outcomes
     try:
         from accounts.telegram_service import notify_sl_hit, notify_target_hit
+
         if status == "SL_HIT":
             notify_sl_hit(alert, exit_price)
         elif status == "TARGET2_HIT":
@@ -527,58 +698,87 @@ def diagnose_failure(alert):
         if vix and vix < 12:
             failed.append("vix_too_low")
             missed.append(f"VIX was {vix:.1f} — very low, premiums thin, IV crush risk")
-            lines.append(f"VIX {vix:.1f} below 12 — option buying in low-vol is high risk.")
+            lines.append(
+                f"VIX {vix:.1f} below 12 — option buying in low-vol is high risk."
+            )
 
         if vix and vix > 26:
             failed.append("vix_too_high")
             missed.append(f"VIX was {vix:.1f} — too elevated, overpaid for premium")
-            lines.append(f"VIX {vix:.1f} elevated — entered expensive premium, delta insufficient.")
+            lines.append(
+                f"VIX {vix:.1f} elevated — entered expensive premium, delta insufficient."
+            )
 
         # FII/DII analysis
         net_flow = fii + dii
         if alert.direction == "CE" and net_flow < -1000:
             failed.append("fii_contra_ce")
-            missed.append(f"FII net sold {abs(net_flow):,.0f}Cr but CE was bought — contra signal")
-            lines.append(f"Institutions net sold ₹{abs(net_flow):,.0f}Cr — contra to CE trade.")
+            missed.append(
+                f"FII net sold {abs(net_flow):,.0f}Cr but CE was bought — contra signal"
+            )
+            lines.append(
+                f"Institutions net sold ₹{abs(net_flow):,.0f}Cr — contra to CE trade."
+            )
 
         if alert.direction == "PE" and net_flow > 1000:
             failed.append("fii_contra_pe")
-            missed.append(f"FII net bought {net_flow:,.0f}Cr but PE was bought — contra signal")
-            lines.append(f"Institutions net bought ₹{net_flow:,.0f}Cr — contra to PE trade.")
+            missed.append(
+                f"FII net bought {net_flow:,.0f}Cr but PE was bought — contra signal"
+            )
+            lines.append(
+                f"Institutions net bought ₹{net_flow:,.0f}Cr — contra to PE trade."
+            )
 
         # PCR analysis
         if alert.direction == "CE" and pcr < 0.7:
             failed.append("pcr_bearish_for_ce")
-            missed.append(f"PCR {pcr:.2f} was bearish (<0.7) — call buying against PCR signal")
-            lines.append(f"PCR {pcr:.2f} showed call writers dominant — CE was against market structure.")
+            missed.append(
+                f"PCR {pcr:.2f} was bearish (<0.7) — call buying against PCR signal"
+            )
+            lines.append(
+                f"PCR {pcr:.2f} showed call writers dominant — CE was against market structure."
+            )
 
         if alert.direction == "PE" and pcr > 1.4:
             failed.append("pcr_bullish_for_pe")
-            missed.append(f"PCR {pcr:.2f} was extremely bullish — PE was against PCR signal")
-            lines.append(f"PCR {pcr:.2f} showed put writers dominating — PE was against market structure.")
+            missed.append(
+                f"PCR {pcr:.2f} was extremely bullish — PE was against PCR signal"
+            )
+            lines.append(
+                f"PCR {pcr:.2f} showed put writers dominating — PE was against market structure."
+            )
 
         # DTE (expiry day) analysis
         from datetime import date
+
         today_wd = alert.signal_date.weekday()
         if today_wd == 3:  # Thursday = expiry for NIFTY
             failed.append("expiry_day_theta")
             missed.append("Trade entered on expiry day — theta decay extreme")
-            lines.append("Entered on Thursday (expiry) — theta crushed premium rapidly.")
+            lines.append(
+                "Entered on Thursday (expiry) — theta crushed premium rapidly."
+            )
 
         # Bias mismatch
         bias = rec.calculated_decision
         if alert.direction == "CE" and bias == "Bearish":
             failed.append("trend_mismatch_ce")
-            missed.append(f"Daily trend was Bearish but CE was bought — trend counter-trade")
+            missed.append(
+                f"Daily trend was Bearish but CE was bought — trend counter-trade"
+            )
             lines.append("Daily trend was bearish — buying CE was against the trend.")
 
         if alert.direction == "PE" and bias == "Bullish":
             failed.append("trend_mismatch_pe")
-            missed.append(f"Daily trend was Bullish but PE was bought — trend counter-trade")
+            missed.append(
+                f"Daily trend was Bullish but PE was bought — trend counter-trade"
+            )
             lines.append("Daily trend was bullish — buying PE was against the trend.")
 
         if not lines:
-            lines.append("Signal conditions appeared valid — market moved against position. Review 30m intraday data for entry timing.")
+            lines.append(
+                "Signal conditions appeared valid — market moved against position. Review 30m intraday data for entry timing."
+            )
 
         ctx = alert.trigger_context or {}
         checks = ctx.get("checks") or {}
@@ -602,7 +802,9 @@ def diagnose_failure(alert):
         if news.get("is_news_driven"):
             failed.append("news_driven_reversal")
             missed.append(news.get("headline") or "News-driven volatility")
-            lines.append("Market became news-driven; technical confirmation lost reliability.")
+            lines.append(
+                "Market became news-driven; technical confirmation lost reliability."
+            )
 
     except Exception as e:
         logger.warning("Diagnosis failed: %s", e)

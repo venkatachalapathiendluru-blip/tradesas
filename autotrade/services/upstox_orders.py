@@ -1,4 +1,5 @@
 """Upstox v2 order placement for auto-trading."""
+
 import logging
 import requests
 from requests.adapters import HTTPAdapter, Retry
@@ -18,71 +19,85 @@ class UpstoxOrderService:
     def __init__(self, access_token: str):
         self.headers = {
             "Authorization": f"Bearer {access_token}",
-            "Content-Type":  "application/json",
-            "Accept":        "application/json",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
         }
 
     def _post(self, path, payload):
         try:
-            r = _session().post(f"{BASE}{path}", json=payload, headers=self.headers, timeout=10)
+            r = _session().post(
+                f"{BASE}{path}", json=payload, headers=self.headers, timeout=10
+            )
             return r.json()
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
     def _get(self, path, params=None):
         try:
-            r = _session().get(f"{BASE}{path}", params=params, headers=self.headers, timeout=8)
+            r = _session().get(
+                f"{BASE}{path}", params=params, headers=self.headers, timeout=8
+            )
             return r.json()
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
     def place_market_buy(self, instrument_token: str, qty: int) -> dict:
-        return self._post("/order/place", {
-            "quantity":           qty,
-            "product":            "I",       # MIS intraday
-            "validity":           "DAY",
-            "price":              0,
-            "tag":                "TA_AUTO",
-            "instrument_token":   instrument_token,
-            "order_type":         "MARKET",
-            "transaction_type":   "BUY",
-            "disclosed_quantity": 0,
-            "trigger_price":      0,
-            "is_amo":             False,
-        })
+        return self._post(
+            "/order/place",
+            {
+                "quantity": qty,
+                "product": "I",  # MIS intraday
+                "validity": "DAY",
+                "price": 0,
+                "tag": "TA_AUTO",
+                "instrument_token": instrument_token,
+                "order_type": "MARKET",
+                "transaction_type": "BUY",
+                "disclosed_quantity": 0,
+                "trigger_price": 0,
+                "is_amo": False,
+            },
+        )
 
-    def place_sl_sell(self, instrument_token: str, qty: int,
-                      trigger_price: float, limit_price: float) -> dict:
+    def place_sl_sell(
+        self, instrument_token: str, qty: int, trigger_price: float, limit_price: float
+    ) -> dict:
         """SL-Limit sell order — exits if LTP hits trigger."""
-        return self._post("/order/place", {
-            "quantity":           qty,
-            "product":            "I",
-            "validity":           "DAY",
-            "price":              round(limit_price, 2),
-            "tag":                "TA_SL",
-            "instrument_token":   instrument_token,
-            "order_type":         "SL",
-            "transaction_type":   "SELL",
-            "disclosed_quantity": 0,
-            "trigger_price":      round(trigger_price, 2),
-            "is_amo":             False,
-        })
+        return self._post(
+            "/order/place",
+            {
+                "quantity": qty,
+                "product": "I",
+                "validity": "DAY",
+                "price": round(limit_price, 2),
+                "tag": "TA_SL",
+                "instrument_token": instrument_token,
+                "order_type": "SL",
+                "transaction_type": "SELL",
+                "disclosed_quantity": 0,
+                "trigger_price": round(trigger_price, 2),
+                "is_amo": False,
+            },
+        )
 
     def place_market_sell(self, instrument_token: str, qty: int) -> dict:
         """Market exit — used for target hit or EOD close."""
-        return self._post("/order/place", {
-            "quantity":           qty,
-            "product":            "I",
-            "validity":           "DAY",
-            "price":              0,
-            "tag":                "TA_EXIT",
-            "instrument_token":   instrument_token,
-            "order_type":         "MARKET",
-            "transaction_type":   "SELL",
-            "disclosed_quantity": 0,
-            "trigger_price":      0,
-            "is_amo":             False,
-        })
+        return self._post(
+            "/order/place",
+            {
+                "quantity": qty,
+                "product": "I",
+                "validity": "DAY",
+                "price": 0,
+                "tag": "TA_EXIT",
+                "instrument_token": instrument_token,
+                "order_type": "MARKET",
+                "transaction_type": "SELL",
+                "disclosed_quantity": 0,
+                "trigger_price": 0,
+                "is_amo": False,
+            },
+        )
 
     def cancel_order(self, order_id: str) -> dict:
         try:

@@ -1,0 +1,396 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block content %}
+<style>
+  * { box-sizing:border-box; }
+  .sim-card { background:var(--s1); border:1px solid var(--border); border-radius:10px; padding:12px 14px; }
+  .sim-card h3 { font-size:12px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted-2); margin:0 0 8px 0; }
+  .balance-large { font-size:24px; font-weight:700; font-family:'JetBrains Mono',monospace; }
+  .stat-val { font-size:16px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+  .stat-label { font-size:10px; color:var(--muted-2); text-transform:uppercase; letter-spacing:.3px; }
+  .entry-form { display:flex; gap:6px; align-items:end; flex-wrap:wrap; }
+  .entry-form .ef-grp { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .entry-form .ef-grp label { font-size:10px; color:var(--muted-2); text-transform:uppercase; letter-spacing:.3px; white-space:nowrap; }
+  .entry-form select, .entry-form input { background:var(--bg); border:1px solid var(--border); border-radius:6px; padding:6px 10px; color:#fff; font-size:12px; height:32px; }
+  .entry-form select:focus, .entry-form input:focus { outline:none; border-color:var(--blue); }
+  .entry-form .ef-btn { background:var(--blue); border:none; border-radius:6px; padding:6px 14px; color:#fff; font-weight:600; cursor:pointer; height:32px; font-size:12px; transition:opacity .15s; white-space:nowrap; }
+  .entry-form .ef-btn:hover { opacity:.85; }
+  .entry-form .ef-btn:disabled { opacity:.4; cursor:not-allowed; }
+  .ef-grp.idx { width:80px; } .ef-grp.dir { width:90px; } .ef-grp.lots { width:60px; } .ef-grp.str { width:140px; }
+  .strike-wrap { position:relative; display:flex; align-items:center; }
+  .strike-wrap input { flex:1; min-width:0; }
+  .strike-ltp { font-family:'JetBrains Mono',monospace; font-size:11px; padding:0 6px; white-space:nowrap; color:var(--muted-2); }
+  table.sim-table { width:100%; border-collapse:collapse; font-size:12px; }
+  table.sim-table th { text-align:left; padding:6px 8px; color:var(--muted-2); font-size:10px; text-transform:uppercase; letter-spacing:.3px; border-bottom:1px solid var(--border); white-space:nowrap; }
+  table.sim-table td { padding:6px 8px; border-bottom:1px solid rgba(255,255,255,.04); white-space:nowrap; }
+  .tag { display:inline-block; padding:1px 6px; border-radius:3px; font-size:10px; font-weight:600; }
+  .tag-ce { background:rgba(34,197,94,.12); color:#4ade80; }
+  .tag-pe { background:rgba(239,68,68,.12); color:#ef4444; }
+  .tag-win { background:rgba(34,197,94,.12); color:#4ade80; }
+  .tag-loss { background:rgba(239,68,68,.12); color:#ef4444; }
+  .close-btn { background:rgba(239,68,68,.12); color:#ef4444; border:1px solid rgba(239,68,68,.25); border-radius:4px; padding:3px 10px; cursor:pointer; font-size:10px; font-weight:600; transition:.15s; }
+  .close-btn:hover { background:rgba(239,68,68,.22); }
+  .close-btn:disabled { opacity:.4; cursor:not-allowed; }
+  .mono { font-family:'JetBrains Mono',monospace; font-size:12px; }
+  .pnl-pos { color:#4ade80 !important; }
+  .pnl-neg { color:#ef4444 !important; }
+  .flash-green { animation:flashGreen .5s ease-out; }
+  .flash-red { animation:flashRed .5s ease-out; }
+  @keyframes flashGreen { 0%{background:rgba(34,197,94,.25)} 100%{background:transparent} }
+  @keyframes flashRed { 0%{background:rgba(239,68,68,.25)} 100%{background:transparent} }
+  .live-dot { display:inline-block; width:5px; height:5px; border-radius:50%; }
+  .live-dot.on { background:#4ade80; box-shadow:0 0 5px rgba(34,197,94,.6); animation:pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.4} }
+  .position-row { transition:background .15s; }
+  .position-row:hover { background:rgba(59,130,246,.05); }
+  .qty-badge { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:20px; border-radius:3px; font-size:10px; font-weight:600; background:rgba(34,197,94,.1); color:#4ade80; }
+  #entryResult { margin-top:6px; font-size:12px; padding:6px 10px; border-radius:6px; display:none; }
+  #entryResult.ok { display:block; background:rgba(34,197,94,.07); border:1px solid rgba(34,197,94,.18); }
+  #entryResult.err { display:block; background:rgba(239,68,68,.07); border:1px solid rgba(239,68,68,.18); }
+  .notif-toast { position:fixed; bottom:20px; right:20px; background:var(--s1); border:1px solid var(--border); border-radius:10px; padding:10px 16px; font-size:12px; z-index:9999; display:none; box-shadow:0 8px 28px rgba(0,0,0,.4); }
+  .notif-toast.show { display:flex; align-items:center; gap:8px; animation:slideIn .25s ease-out; }
+  @keyframes slideIn { from{transform:translateY(16px);opacity:0} to{transform:translateY(0);opacity:1} }
+  .h-flex { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  @media (max-width:768px) { .grid-4 { grid-template-columns:repeat(2,1fr); } }
+  .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+  .history-scroll { max-height:220px; overflow-y:auto; }
+  .history-scroll::-webkit-scrollbar { width:4px; }
+  .history-scroll::-webkit-scrollbar-track { background:transparent; }
+  .history-scroll::-webkit-scrollbar-thumb { background:var(--border); border-radius:2px; }
+</style>
+
+<div style="display:grid;gap:10px;padding:10px 12px;max-width:1200px;margin:0 auto">
+
+  <!-- ── Header ── -->
+  <div class="h-flex" style="justify-content:space-between">
+    <div>
+      <h2 style="margin:0;font-size:17px;font-weight:700">Virtual Trading Simulator</h2>
+      <p style="margin:2px 0 0 0;color:var(--muted-2);font-size:11px">Paper-trade with real market prices · no risk</p>
+    </div>
+    <div class="h-flex" style="font-size:11px;color:var(--muted-2)">
+      <span class="live-dot on"></span>
+      <span id="liveStatus">Live</span>
+    </div>
+  </div>
+
+  <!-- ── Stats bar ── -->
+  <div class="grid-4">
+    <div class="sim-card"><div class="stat-label">Virtual Balance</div><div class="balance-large" style="color:var(--blue)" id="vbalDisplay">₹{{ virtual_balance|floatformat:0 }}</div></div>
+    <div class="sim-card"><div class="stat-label">Today P&amp;L</div><div class="stat-val {% if today_pnl >= 0 %}pnl-pos{% else %}pnl-neg{% endif %}" id="todayPnlDisplay">{% if today_pnl >= 0 %}+{% endif %}₹{{ today_pnl|floatformat:0 }}</div></div>
+    <div class="sim-card"><div class="stat-label">Win Rate</div><div class="stat-val" id="winRateDisplay">{{ win_rate }}%</div></div>
+    <div class="sim-card"><div class="stat-label">Total P&amp;L</div><div class="stat-val {% if total_pnl >= 0 %}pnl-pos{% else %}pnl-neg{% endif %}" id="totalPnlDisplay">{% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}</div></div>
+  </div>
+
+  <!-- ── Quick Entry ── -->
+  <div class="sim-card">
+    <h3>Quick Entry</h3>
+    <form class="entry-form" id="quickEntryForm">
+      {% csrf_token %}
+      <div class="ef-grp idx">
+        <label>Index</label>
+        <select name="index">
+          <option value="NIFTY">NIFTY</option>
+          <option value="BANKNIFTY">BANKNIFTY</option>
+          <option value="SENSEX">SENSEX</option>
+        </select>
+      </div>
+      <div class="ef-grp dir">
+        <label>Direction</label>
+        <select name="option_type">
+          <option value="CE">CALL (CE)</option>
+          <option value="PE">PUT (PE)</option>
+        </select>
+      </div>
+      <div class="ef-grp lots">
+        <label>Lots</label>
+        <input type="number" name="lots" value="1" min="1" max="10" list="lotList" required>
+        <datalist id="lotList">
+          <option value="1"><option value="2"><option value="3"><option value="4">
+          <option value="5"><option value="6"><option value="7"><option value="8">
+          <option value="9"><option value="10">
+        </datalist>
+      </div>
+      <div class="ef-grp str">
+        <label>Strike</label>
+        <div class="strike-wrap">
+          <input type="number" name="strike" placeholder="e.g. 23500" list="strikeList" required>
+          <span class="strike-ltp" id="strikeLtp"></span>
+        </div>
+        <datalist id="strikeList"></datalist>
+      </div>
+      <button type="submit" class="ef-btn" id="buyBtn">Buy</button>
+    </form>
+    <div id="entryResult"></div>
+  </div>
+
+  <!-- ── Open Positions ── -->
+  <div class="sim-card">
+    <div class="section-header">
+      <h3 style="margin:0">Open Positions</h3>
+      <span style="font-size:10px;color:var(--muted-2)" id="updateTime">—</span>
+    </div>
+    {% if open_trades %}
+    <div class="history-scroll">
+    <table class="sim-table">
+      <thead><tr>
+        <th>Instrument</th><th>Qty</th><th>Entry</th><th>LTP</th><th>P&amp;L</th><th>P&amp;L%</th><th>SL</th><th>Target</th><th></th>
+      </tr></thead>
+      <tbody id="positionsBody">
+        {% for t in open_trades %}
+        <tr class="position-row" data-trade-id="{{ t.id }}">
+          <td><span class="tag {% if t.option_type == 'CE' %}tag-ce{% else %}tag-pe{% endif %}">{{ t.index }} {{ t.strike }} {{ t.option_type }}</span></td>
+          <td><span class="qty-badge">{{ t.quantity }}</span></td>
+          <td class="mono">₹{{ t.entry_price|floatformat:1 }}</td>
+          <td class="mono ltp-cell" data-index="{{ t.index }}" data-strike="{{ t.strike }}" data-opt="{{ t.option_type }}">—</td>
+          <td class="mono pnl-cell" data-entry="{{ t.entry_price }}" data-qty="{{ t.quantity }}">—</td>
+          <td class="mono pnl-pct-cell" data-entry="{{ t.entry_price }}">—</td>
+          <td class="mono" style="color:#f87171">₹{{ t.sl_price|floatformat:1 }}</td>
+          <td class="mono" style="color:#4ade80">₹{{ t.target_price|floatformat:1 }}</td>
+          <td><button class="close-btn" data-trade-id="{{ t.id }}">Close</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p style="color:var(--muted-2);font-size:12px;text-align:center;padding:16px 0" id="noPositions">No open positions. Enter a trade above to start.</p>
+    {% endif %}
+  </div>
+
+  <!-- ── Trade History ── -->
+  <div class="sim-card">
+    <div class="section-header">
+      <h3 style="margin:0">Trade History</h3>
+      <span style="font-size:10px;color:var(--muted-2)">Last {{ closed_trades|length }}</span>
+    </div>
+    {% if closed_trades %}
+    <div class="history-scroll">
+    <table class="sim-table">
+      <thead><tr>
+        <th>Date</th><th>Instrument</th><th>Entry</th><th>Exit</th><th>P&amp;L</th><th>Result</th>
+      </tr></thead>
+      <tbody>
+        {% for t in closed_trades %}
+        <tr>
+          <td style="color:var(--muted-2);font-size:11px">{{ t.closed_at|date:"d M H:i" }}</td>
+          <td><span class="tag {% if t.option_type == 'CE' %}tag-ce{% else %}tag-pe{% endif %}">{{ t.index }} {{ t.strike }} {{ t.option_type }}</span></td>
+          <td class="mono">₹{{ t.entry_price|floatformat:1 }}</td>
+          <td class="mono">₹{{ t.exit_price|floatformat:1 }}</td>
+          <td class="mono {% if t.pnl > 0 %}pnl-pos{% elif t.pnl < 0 %}pnl-neg{% endif %}">{% if t.pnl > 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}</td>
+          <td><span class="tag {% if t.pnl > 0 %}tag-win{% else %}tag-loss{% endif %}">{% if t.pnl > 0 %}WIN{% else %}LOSS{% endif %}</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% else %}
+    <p style="color:var(--muted-2);font-size:12px;text-align:center;padding:16px 0">No trades yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="notif-toast" id="toast"></div>
+
+<script>
+const CSRF = document.querySelector('[name=csrfmiddlewaretoken]')?.value || '';
+let prevLTPs = {};
+
+// ── Strike: fetch ATM ±10 from live API ──
+let chainCache = {};
+function showLtpForStrike(strike) {
+  const idx = document.querySelector('select[name="index"]')?.value || 'NIFTY';
+  const opt = document.querySelector('select[name="option_type"]')?.value || 'CE';
+  const chain = chainCache[idx];
+  if (!chain || !strike) { document.getElementById('strikeLtp').textContent = ''; return; }
+  const row = chain[parseInt(strike)];
+  if (!row) { document.getElementById('strikeLtp').textContent = ''; return; }
+  const ltp = opt === 'CE' ? (row.ce || row.CE) : (row.pe || row.PE);
+  document.getElementById('strikeLtp').textContent = ltp ? '₹' + parseFloat(ltp).toFixed(1) : '';
+}
+async function fetchStrikeList() {
+  const idx = document.querySelector('select[name="index"]')?.value || 'NIFTY';
+  try {
+    const res = await fetch('/marketdata/api/realtime/?index=' + idx);
+    const data = await res.json();
+    const chainArr = data.chain || data.data || [];
+    const chainMap = {};
+    const list = document.getElementById('strikeList');
+    list.innerHTML = '';
+    if (Array.isArray(chainArr)) {
+      chainArr.forEach(r => {
+        const k = parseInt(r.strikePrice || r.strike || r.k || r.s);
+        if (!k) return;
+        chainMap[k] = r;
+        const opt = document.createElement('option');
+        opt.value = k;
+        list.appendChild(opt);
+      });
+    }
+    chainCache[idx] = chainMap;
+    showLtpForStrike(document.querySelector('input[name="strike"]')?.value);
+  } catch(e) { /* offline fallback: hardcoded ATM range */ }
+}
+document.querySelector('select[name="index"]')?.addEventListener('change', () => {
+  fetchStrikeList();
+  document.getElementById('strikeLtp').textContent = '';
+});
+document.querySelector('select[name="option_type"]')?.addEventListener('change', () => {
+  showLtpForStrike(document.querySelector('input[name="strike"]')?.value);
+});
+document.querySelector('input[name="strike"]')?.addEventListener('input', function() {
+  showLtpForStrike(this.value);
+});
+fetchStrikeList();
+
+// ── Toast ──
+function showToast(msg, isGood) {
+  const t = document.getElementById('toast');
+  t.className = 'notif-toast show';
+  t.innerHTML = (isGood ? '✅ ' : '❌ ') + msg;
+  clearTimeout(t._hide);
+  t._hide = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ── Quick entry ──
+document.getElementById('quickEntryForm')?.addEventListener('submit', async function(e) {
+  e.preventDefault();
+  const btn = document.getElementById('buyBtn');
+  btn.disabled = true;
+  const fd = new FormData(this);
+  const payload = {
+    index: fd.get('index'),
+    option_type: fd.get('option_type'),
+    strike: parseInt(fd.get('strike')),
+    lots: parseInt(fd.get('lots') || 1),
+    paper: true,
+    signal_ref: 'SIMULATOR',
+  };
+  const res = await fetch('/autotrade/api/quick-execute/', {
+    method: 'POST',
+    headers: {'X-CSRFToken': CSRF, 'Content-Type': 'application/json'},
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  const el = document.getElementById('entryResult');
+  if (data.ok) {
+    el.className = 'ok';
+    el.textContent = '✅ ' + data.message;
+    showToast('Trade opened: ' + data.message, true);
+    setTimeout(() => location.reload(), 1000);
+  } else {
+    el.className = 'err';
+    el.textContent = '❌ ' + (data.message || data.error || 'Failed');
+    btn.disabled = false;
+  }
+});
+
+// ── Close trade (AJAX) ──
+document.addEventListener('click', async function(e) {
+  const btn = e.target.closest('.close-btn[data-trade-id]');
+  if (!btn) return;
+  if (!confirm('Close this position?')) return;
+  btn.disabled = true;
+  btn.textContent = 'Closing...';
+  const tradeId = btn.dataset.tradeId;
+  try {
+    const res = await fetch('/autotrade/api/close-trade/' + tradeId + '/', {
+      method: 'POST',
+      headers: {'X-CSRFToken': CSRF},
+    });
+    const data = await res.json();
+    if (data.ok) {
+      const row = btn.closest('tr');
+      if (row) row.style.transition = 'opacity .3s';
+      if (row) row.style.opacity = '0';
+      setTimeout(() => {
+        if (row) row.remove();
+        showToast('Closed — P&L: ₹' + (data.pnl || 0).toFixed(0), data.pnl >= 0);
+      }, 300);
+    } else {
+      showToast('Close failed: ' + (data.error || 'Error'), false);
+      btn.disabled = false;
+      btn.textContent = 'Close';
+    }
+  } catch(e) {
+    showToast('Close error: ' + e.message, false);
+    btn.disabled = false;
+    btn.textContent = 'Close';
+  }
+});
+
+// ── Live P&L polling (every 2s) ──
+async function updatePositions() {
+  const cells = document.querySelectorAll('.ltp-cell');
+  if (!cells.length) { document.getElementById('updateTime').textContent = 'No positions'; return; }
+  const byIndex = {};
+  cells.forEach(c => {
+    const idx = c.dataset.index;
+    if (!byIndex[idx]) byIndex[idx] = [];
+    byIndex[idx].push(c);
+  });
+  let updated = 0;
+  for (const [index, group] of Object.entries(byIndex)) {
+    try {
+      const res = await fetch('/marketdata/api/realtime/?index=' + index);
+      const data = await res.json();
+      const chain = data.chain || data.data || [];
+      group.forEach(cell => {
+        const strike = parseInt(cell.dataset.strike);
+        const opt = cell.dataset.opt;
+        let ltp = null;
+        if (Array.isArray(chain)) {
+          const row = chain.find(r => {
+            const k = r.strikePrice || r.strike || r.k || r.s;
+            return parseInt(k) === strike;
+          });
+          if (row) {
+            ltp = opt === 'CE' ? (row.ce || row.call_ltp || row.CE) : (row.pe || row.put_ltp || row.PE);
+            if (ltp == null) ltp = row.ltp || row.lastPrice || null;
+          }
+        } else if (typeof chain === 'object') {
+          const row = chain[strike] || chain[String(strike)];
+          if (row) ltp = opt === 'CE' ? (row.ce || row.CE) : (row.pe || row.PE);
+        }
+        if (ltp == null) return;
+        ltp = parseFloat(ltp);
+        const prev = prevLTPs[strike + opt] || null;
+        const row = cell.closest('tr');
+        if (!row) return;
+
+        cell.textContent = '₹' + ltp.toFixed(1);
+        if (prev !== null && ltp !== prev) {
+          cell.className = 'mono ltp-cell' + (ltp > prev ? ' pnl-pos' : ' pnl-neg');
+          setTimeout(() => cell.className = 'mono ltp-cell', 600);
+        }
+        const pnlCell = row.querySelector('.pnl-cell');
+        const pctCell = row.querySelector('.pnl-pct-cell');
+        if (pnlCell && pctCell) {
+          const entry = parseFloat(pnlCell.dataset.entry);
+          const qty = parseInt(pnlCell.dataset.qty);
+          const pnl = (ltp - entry) * qty;
+          const pct = entry > 0 ? ((ltp - entry) / entry * 100) : 0;
+          const prevPnl = prev !== null ? (prev - entry) * qty : pnl;
+          pnlCell.textContent = (pnl >= 0 ? '+' : '') + '₹' + pnl.toFixed(0);
+          pnlCell.className = 'mono pnl-cell ' + (pnl >= 0 ? 'pnl-pos' : 'pnl-neg');
+          if (pnl !== prevPnl) {
+            pnlCell.classList.add(pnl > prevPnl ? 'flash-green' : 'flash-red');
+            setTimeout(() => pnlCell.classList.remove('flash-green', 'flash-red'), 600);
+          }
+          pctCell.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+          pctCell.className = 'mono pnl-pct-cell ' + (pct >= 0 ? 'pnl-pos' : 'pnl-neg');
+        }
+        prevLTPs[strike + opt] = ltp;
+        updated++;
+      });
+    } catch(e) {}
+  }
+  document.getElementById('updateTime').textContent =
+    'Updated ' + new Date().toLocaleTimeString('en-IN', {hour12:false}) + ' · ' + updated + ' ticks';
+}
+if (document.querySelectorAll('.ltp-cell').length) {
+  updatePositions();
+  setInterval(updatePositions, 2000);
+}
+</script>
+{% endblock %}

@@ -132,7 +132,9 @@
   <a href="#traps" class="toc-link"><i class="bi bi-shield-exclamation"></i>Trap Detection</a>
   <a href="#all-tools" class="toc-link"><i class="bi bi-grid-3x3-gap"></i>All Tools</a>
   <a href="#sensex-guide" class="toc-link"><i class="bi bi-graph-up"></i>SENSEX Guide</a>
-  <a href="#subscription" class="toc-link"><i class="bi bi-star-fill"></i>Free vs Pro</a>
+  <a href="#broker-connect" class="toc-link"><i class="bi bi-plug-fill"></i>Connect Broker</a>
+  <a href="#autotrade" class="toc-link"><i class="bi bi-robot"></i>AutoTrade</a>
+  <a href="#subscription" class="toc-link"><i class="bi bi-star-fill"></i>Plans</a>
 </div>
 
 <!-- ══════ 1. GETTING STARTED ══════ -->
@@ -149,8 +151,8 @@
     <li>
       <div class="step-num">2</div>
       <div class="step-body">
-        <div class="step-title">Open Daily Setup — Your Command Centre</div>
-        <div class="step-desc">Click <strong>Daily Setup</strong> in the left sidebar (or visit <a href="/marketdata/daily-setup/" style="color:var(--accent)">/marketdata/daily-setup/</a>). This is your <strong>main trading page</strong>. It shows today's trade direction (BUY CE / BUY PE / AVOID), quality grade (A+ to D), confidence %, and 3 trade scenarios with exact entry/SL/target levels. Choose your index — <strong>NIFTY</strong> or <strong>SENSEX</strong> — from the tabs at the top.</div>
+        <div class="step-title">Open War Room — Your Command Centre</div>
+        <div class="step-desc">Click <strong>War Room</strong> in the left sidebar (or visit <a href="/marketdata/war-room/" style="color:var(--accent)">/marketdata/daily-setup/</a>). This is your <strong>main trading page</strong>. It shows today's trade direction (BUY CE / BUY PE / AVOID), quality grade (A+ to D), confidence %, and 3 trade scenarios with exact entry/SL/target levels. Choose your index — <strong>NIFTY</strong> or <strong>SENSEX</strong> — from the tabs at the top.</div>
       </div>
     </li>
     <li>
@@ -164,7 +166,7 @@
       <div class="step-num">4</div>
       <div class="step-body">
         <div class="step-title">Confirm on Option Chain</div>
-        <div class="step-desc">Visit <a href="/option_chain/" style="color:var(--accent)">/option_chain/</a> to see live CE/PE OI walls, ATM premium, PCR, and max pain. The daily setup already uses this data, but the chain lets you visually verify where resistance and support sit before entering.</div>
+        <div class="step-desc">Visit <a href="/option-chain/" style="color:var(--accent)">/option_chain/</a> to see live CE/PE OI walls, ATM premium, PCR, and max pain. The daily setup already uses this data, but the chain lets you visually verify where resistance and support sit before entering.</div>
       </div>
     </li>
   </ol>
@@ -247,8 +249,8 @@
     <li>
       <div class="step-num">8:45</div>
       <div class="step-body">
-        <div class="step-title">Pre-Market Prep → Daily Setup</div>
-        <div class="step-desc">Open <a href="/marketdata/daily-setup/" style="color:var(--accent)">Daily Setup</a> before 9:15 AM. Check the Grade and Direction. If Grade D / AVOID is showing, plan for a no-trade day. Also note the Option Chain CE/PE walls — price gravitates to max pain into expiry.</div>
+        <div class="step-title">Pre-Market Prep → War Room</div>
+        <div class="step-desc">Open <a href="/marketdata/war-room/" style="color:var(--accent)">War Room</a> before 9:15 AM. Check the Grade and Direction. If Grade D / AVOID is showing, plan for a no-trade day. Also note the Option Chain CE/PE walls — price gravitates to max pain into expiry.</div>
       </div>
     </li>
     <li>
@@ -290,14 +292,14 @@
       <div class="step-num">2:30</div>
       <div class="step-body">
         <div class="step-title">Night Plan Decision (after 2:30 PM)</div>
-        <div class="step-desc">Open <a href="/marketdata/night-plan/" style="color:var(--accent)">Night Plan</a> after 2:30 PM. It shows an overnight CE/PE recommendation with exact strike, entry range, SL, and targets — buy at 3 PM, exit next morning by 9:30 AM. Only trade when confidence ≥ 55%.</div>
+        <div class="step-desc">Open <a href="/marketdata/swing-brief/" style="color:var(--accent)">Night Plan</a> after 2:30 PM. It shows an overnight CE/PE recommendation with exact strike, entry range, SL, and targets — buy at 3 PM, exit next morning by 9:30 AM. Only trade when confidence ≥ 55%.</div>
       </div>
     </li>
     <li>
       <div class="step-num">2:45</div>
       <div class="step-body">
         <div class="step-title">Exit All Intraday by 2:45 PM ⛔</div>
-        <div class="step-desc">Options lose value rapidly in the last 30 minutes. <strong>Exit all intraday positions by 2:45 PM</strong> regardless of P&L. Only carry overnight positions that Night Plan specifically recommends.</div>
+        <div class="step-desc">Options lose value rapidly in the last 30 minutes. <strong>Exit all intraday positions by 2:45 PM</strong> regardless of P&L. Only carry overnight positions that Swing Brief specifically recommends.</div>
       </div>
     </li>
   </ol>
@@ -400,39 +402,39 @@
   <div class="feature-grid">
     <div class="feat-card" style="border-color:rgba(249,115,22,.3);">
       <i class="bi bi-terminal-fill feat-ico" style="color:var(--accent)"></i>
-      <div class="feat-name">Daily Setup ⭐ Main Page</div>
+      <div class="feat-name">War Room ⭐ Main Page</div>
       <div class="feat-desc">Your command centre. Shows today's trade direction (BUY CE / BUY PE / AVOID), quality grade A+ to D, confidence %, 3 trade scenarios with exact entry/SL/targets, live news sentiment, AI coach explanation, and floating CTA button. Start here every morning.</div>
-      <a href="/marketdata/daily-setup/" class="feat-url">/marketdata/daily-setup/</a>
+      <a href="/marketdata/war-room/" class="feat-url">/marketdata/daily-setup/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-layers-half feat-ico" style="color:var(--info)"></i>
       <div class="feat-name">Option Chain</div>
       <div class="feat-desc">Live option chain showing call/put OI at each strike. CE wall and PE wall act as resistance/support. Shows ATM premium, PCR, max pain, and IV. Verify your strike here before entering a trade.</div>
-      <a href="/option_chain/" class="feat-url">/option_chain/</a>
+      <a href="/option-chain/" class="feat-url">/option_chain/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-moon-stars-fill feat-ico" style="color:#818cf8"></i>
-      <div class="feat-name">Night Plan ⭐ After 2:30 PM</div>
+      <div class="feat-name">Swing Brief ⭐ After 2:30 PM</div>
       <div class="feat-desc">Overnight trade recommendation. Open after 2:30 PM — shows exactly which strike to buy (CE or PE), entry range, SL, and 3 targets. Buy at ~3 PM, hold overnight, exit next morning by 9:30 AM. Shows step-by-step guide for beginners.</div>
-      <a href="/marketdata/night-plan/" class="feat-url">/marketdata/night-plan/</a>
+      <a href="/marketdata/swing-brief/" class="feat-url">/marketdata/night-plan/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-clock-history feat-ico" style="color:var(--warn)"></i>
       <div class="feat-name">Backtest</div>
       <div class="feat-desc">Historical performance of the signal engine on NSE BHAV data (last 90 days). Shows win rate, trade-by-trade outcomes, equity curve, and today's current signal. Use this to understand the system's accuracy before trusting it with real money.</div>
-      <a href="/marketdata/backtest/" class="feat-url">/marketdata/backtest/</a>
+      <a href="/marketdata/strategy-lab/" class="feat-url">/marketdata/backtest/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-bell-fill feat-ico" style="color:var(--bull)"></i>
       <div class="feat-name">Alerts</div>
       <div class="feat-desc">Auto-generated trade alerts for NIFTY/SENSEX. Shows open alerts, strike details, entry/SL/target, and closed alert history with win/loss outcomes. Useful for tracking your trades and the algo's live accuracy.</div>
-      <a href="/marketdata/alerts/" class="feat-url">/marketdata/alerts/</a>
+      <a href="/marketdata/price-alerts/" class="feat-url">/marketdata/alerts/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-shield-check feat-ico" style="color:var(--accent)"></i>
-      <div class="feat-name">Safety Score</div>
+      <div class="feat-name">Risk Gauge</div>
       <div class="feat-desc">Composite safety rating (0–100) combining VIX level, PCR extremes, OI wall room, and signal confidence. Score ≥ 70 = safe to trade. 40–70 = caution, smaller size. Below 40 = avoid. Check this when you're unsure whether to trade.</div>
-      <a href="/marketdata/safety/" class="feat-url">/marketdata/safety/</a>
+      <a href="/marketdata/risk-gauge/" class="feat-url">/marketdata/safety/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-crosshair2 feat-ico" style="color:var(--bear)"></i>
@@ -443,14 +445,14 @@
     <div class="feat-card">
       <i class="bi bi-arrow-repeat feat-ico" style="color:var(--purple)"></i>
       <div class="feat-name">Reversals</div>
-      <div class="feat-desc">Detects pending reversal setups using the PRI (Price Reversal Indicator). When score + OI confirm a reversal, a high-probability counter-trend trade is flagged. Advanced tool — use only after mastering Daily Setup.</div>
-      <a href="/option-reversals/" class="feat-url">/option-reversals/</a>
+      <div class="feat-desc">Detects pending reversal setups using the PRI (Price Reversal Indicator). When score + OI confirm a reversal, a high-probability counter-trend trade is flagged. Advanced tool — use only after mastering War Room.</div>
+      <a href="/reversal-signals/" class="feat-url">/option-reversals/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-diagram-3-fill feat-ico" style="color:var(--info)"></i>
       <div class="feat-name">Pattern Detection</div>
       <div class="feat-desc">AI-detected candlestick and chart patterns on NIFTY/SENSEX. Shows historical pattern accuracy and projected move direction. Useful as a secondary confirmation for your Daily Setup signal.</div>
-      <a href="/marketdata/patterns/" class="feat-url">/marketdata/patterns/</a>
+      <a href="/marketdata/candle-scanner/" class="feat-url">/marketdata/patterns/</a>
     </div>
     <div class="feat-card">
       <i class="bi bi-person-circle feat-ico" style="color:var(--t2)"></i>
@@ -463,6 +465,182 @@
       <div class="feat-name">Terminal</div>
       <div class="feat-desc">Advanced trading terminal view with real-time tick data, OI changes, and multi-index monitoring side-by-side. Best used on a larger screen for monitoring multiple positions simultaneously.</div>
       <a href="/marketdata/terminal/" class="feat-url">/marketdata/terminal/</a>
+    </div>
+  </div>
+</div>
+
+<!-- ══════ BROKER CONNECTION ══════ -->
+<div class="guide-section" id="broker-connect">
+  <div class="gs-title"><i class="bi bi-plug-fill"></i> Connecting Your Broker for AutoTrade</div>
+  <div style="font-size:12px;color:var(--t2);margin-bottom:16px;line-height:1.6">TradeAssist Pro supports three Indian brokers. You connect <strong>your own brokerage account</strong> — your money never passes through us. Orders are placed directly via the broker's API.</div>
+
+  {% load static %}
+  <div class="feature-grid">
+    <!-- Upstox -->
+    <div class="feat-card" style="border-color:rgba(124,58,237,.35)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <div style="background:rgba(124,58,237,.1);border:1px solid rgba(124,58,237,.25);border-radius:8px;padding:6px 8px;display:flex;align-items:center;justify-content:center;height:40px;min-width:72px">
+          <img src="{% static 'accounts/upstox.webp' %}" alt="Upstox" style="height:26px;object-fit:contain">
+        </div>
+        <div>
+          <div class="feat-name" style="margin-bottom:0">Upstox</div>
+          <div style="font-size:10px;color:var(--t3)">OAuth2 · Tokens expire midnight</div>
+        </div>
+      </div>
+      <div class="feat-desc">Most popular choice. Uses OAuth — you log in with your Upstox account and the platform gets a daily token. <strong>Reconnect every morning before 9:15 AM.</strong> Supports F&O (NSE + BSE), MIS intraday orders.</div>
+      <ol style="margin:10px 0 0 16px;padding:0;font-size:11px;color:var(--t2);line-height:2">
+        <li>Go to <a href="/autotrade/broker-setup/" style="color:var(--accent)">AutoTrade → Settings</a></li>
+        <li>Click the <strong>Upstox</strong> tab</li>
+        <li>Click <strong>Connect Upstox Account</strong></li>
+        <li>Log in on Upstox site → authorise</li>
+        <li>You're redirected back — connection confirmed</li>
+      </ol>
+    </div>
+
+    <!-- Kite / Zerodha -->
+    <div class="feat-card" style="border-color:rgba(232,93,43,.35)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <div style="background:rgba(232,93,43,.1);border:1px solid rgba(232,93,43,.25);border-radius:8px;padding:6px 8px;display:flex;align-items:center;justify-content:center;height:40px;min-width:72px">
+          <img src="{% static 'accounts/kite.webp' %}" alt="Zerodha Kite" style="height:26px;object-fit:contain">
+        </div>
+        <div>
+          <div class="feat-name" style="margin-bottom:0">Zerodha Kite</div>
+          <div style="font-size:10px;color:var(--t3)">KiteConnect API · ₹2,000/year for API app</div>
+        </div>
+      </div>
+      <div class="feat-desc">Requires a KiteConnect developer account (separate from trading account). Create your app at <strong>developers.kite.trade</strong>, get your API key + secret, then paste them in Settings. Re-authorise daily like Upstox.</div>
+      <ol style="margin:10px 0 0 16px;padding:0;font-size:11px;color:var(--t2);line-height:2">
+        <li>Create app at <code style="color:var(--accent)">developers.kite.trade</code></li>
+        <li>Copy your API Key and API Secret</li>
+        <li>Go to Settings → <strong>Kite tab</strong></li>
+        <li>Paste API Key + Secret → <strong>Save & Authorise</strong></li>
+        <li>Log in on Zerodha site → authorise</li>
+      </ol>
+    </div>
+
+    <!-- Dhan -->
+    <div class="feat-card" style="border-color:rgba(59,130,246,.35)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <div style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);border-radius:8px;padding:6px 8px;display:flex;align-items:center;justify-content:center;height:40px;min-width:72px">
+          <img src="{% static 'accounts/dhan.webp' %}" alt="Dhan" style="height:26px;object-fit:contain">
+        </div>
+        <div>
+          <div class="feat-name" style="margin-bottom:0">Dhan</div>
+          <div style="font-size:10px;color:var(--t3)">Token-based · Long-lived (30–90 days)</div>
+        </div>
+      </div>
+      <div class="feat-desc">Simplest integration — no OAuth dance. Dhan gives you a Client ID and Access Token from their dashboard. Paste them once and they last 30–90 days. Ideal if you trade Dhan and dislike daily re-auth.</div>
+      <ol style="margin:10px 0 0 16px;padding:0;font-size:11px;color:var(--t2);line-height:2">
+        <li>Login to Dhan → API Access section</li>
+        <li>Copy your <strong>Client ID</strong> and <strong>Access Token</strong></li>
+        <li>Go to Settings → <strong>Dhan tab</strong></li>
+        <li>Paste both values → <strong>Connect Dhan Account</strong></li>
+        <li>Done — no daily re-auth needed</li>
+      </ol>
+    </div>
+
+    <!-- Paper trade -->
+    <div class="feat-card" style="border-color:rgba(234,179,8,.35)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <div style="font-size:26px">📄</div>
+        <div>
+          <div class="feat-name" style="margin-bottom:0">Paper Trading</div>
+          <div style="font-size:10px;color:var(--t3)">No real orders · No broker needed</div>
+        </div>
+      </div>
+      <div class="feat-desc"><strong>Start here.</strong> Paper mode simulates trades using live LTP data. You see exactly how AutoTrade performs without any real money at risk. Switch to Live Mode only after being satisfied with paper results for at least 10–15 trades.</div>
+      <div style="margin-top:10px;background:rgba(234,179,8,.07);border:1px solid rgba(234,179,8,.2);border-radius:8px;padding:10px;font-size:11px;color:var(--t2)">
+        Paper mode is the <strong style="color:var(--warn)">default</strong> for all new AutoTrade setups. You must manually switch to Live Mode in Settings.
+      </div>
+    </div>
+  </div>
+
+  <!-- Additional Broker Logos Strip -->
+  <div style="margin-top:18px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:16px 20px">
+    <div style="font-size:10px;font-weight:700;color:var(--t3);letter-spacing:1.5px;text-transform:uppercase;font-family:var(--mono);margin-bottom:14px">More Supported Brokers</div>
+    <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
+        <div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
+          <img src="{% static 'accounts/angelone.webp' %}" alt="Angel One" style="height:22px;object-fit:contain;filter:brightness(1.1)">
+        </div>
+        <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Angel One</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
+        <div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
+          <img src="{% static 'accounts/fyers.webp' %}" alt="Fyers" style="height:22px;object-fit:contain;filter:brightness(1.1)">
+        </div>
+        <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Fyers</span>
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
+        <div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
+          <img src="{% static 'accounts/icic.webp' %}" alt="ICICI Breeze" style="height:22px;object-fit:contain;filter:brightness(1.1)">
+        </div>
+        <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">ICICI Breeze</span>
+      </div>
+      <div style="width:1px;height:30px;background:rgba(255,255,255,.08)"></div>
+      <div style="font-size:11px;color:var(--t3);line-height:1.5">More broker integrations coming soon.<br/><span style="color:var(--accent);font-size:10px">Groww · 5Paisa · Motilal Oswal</span></div>
+    </div>
+  </div>
+
+  <div class="info-box warn" style="margin-top:16px"><strong>Security:</strong> Your broker API tokens are stored encrypted and only used to place orders on your behalf. We never see your trading password. Each user's tokens are completely isolated.</div>
+</div>
+
+<!-- ══════ AUTOTRADE ══════ -->
+<div class="guide-section" id="autotrade">
+  <div class="gs-title"><i class="bi bi-robot"></i> AutoTrade — Automated Order Execution</div>
+  <div style="font-size:12px;color:var(--t2);margin-bottom:16px;line-height:1.6">AutoTrade watches for new signals every 20 minutes and places buy orders automatically on your broker account. SL orders are placed immediately after every entry. All positions auto-close by 3:20 PM (MIS).</div>
+
+  <ol class="step-list">
+    <li>
+      <div class="step-num">1</div>
+      <div class="step-body">
+        <div class="step-title">Connect a Broker (above)</div>
+        <div class="step-desc">Connect Upstox, Kite, or Dhan in <a href="/autotrade/broker-setup/" style="color:var(--accent)">AutoTrade → Settings</a>. Or stay in Paper Mode to test first.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">2</div>
+      <div class="step-body">
+        <div class="step-title">Set Paper Mode First</div>
+        <div class="step-desc">In Settings, keep <strong>Paper Mode</strong> on. Set your daily loss limit (default ₹3,000) and max open trades (default 2). These controls cap your worst-case loss.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">3</div>
+      <div class="step-body">
+        <div class="step-title">Deploy a Strategy from Portfolio</div>
+        <div class="step-desc">Go to <a href="/autotrade/pnl-book/" style="color:var(--accent)">Portfolio → Deploy Strategy</a>. Choose CE Buy or PE Buy, select NIFTY/SENSEX/BANKNIFTY, set lots and capital. Deploy.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">4</div>
+      <div class="step-body">
+        <div class="step-title">Enable AutoTrade</div>
+        <div class="step-desc">On the Portfolio page, flip the <strong>AutoTrade ON</strong> toggle at the top. The system will now auto-place orders on every HIGH or MEDIUM confidence signal (based on your confidence setting).</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">5</div>
+      <div class="step-body">
+        <div class="step-title">Monitor Live</div>
+        <div class="step-desc">Watch the <a href="/autotrade/pnl-book/" style="color:var(--accent)">Portfolio</a> page for open positions, P&L, and SL status. Use <strong>Kill Switch</strong> (red button) to instantly close all open positions in an emergency.</div>
+      </div>
+    </li>
+    <li>
+      <div class="step-num">6</div>
+      <div class="step-body">
+        <div class="step-title">Switch to Live Mode (when ready)</div>
+        <div class="step-desc">After 10+ paper trades with satisfactory results, go to Settings and switch from Paper Mode to <strong>Live Mode</strong>. Your broker account will receive real orders starting with the next signal.</div>
+      </div>
+    </li>
+  </ol>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px">
+    <div class="info-box tip">
+      <strong>Safety controls:</strong> Daily loss limit, max open trades, margin check, and EOD auto-close are always active — even in Live Mode. AutoTrade will stop for the day if your loss limit is hit.
+    </div>
+    <div class="info-box warn">
+      <strong>Intraday only:</strong> All AutoTrade orders are MIS (Margin Intraday Square-off). Brokers auto-close at 3:20 PM. Never use AutoTrade for overnight holding — use the Swing Brief manually.
     </div>
   </div>
 </div>
@@ -503,39 +681,53 @@
   <div class="info-box note"><strong>NIFTY Expiry:</strong> Every Tuesday (NSE). &nbsp;|&nbsp; <strong>SENSEX Expiry:</strong> Every Thursday (BSE). The sidebar shows days-to-expiry (DTE) for both in real time.</div>
 </div>
 
-<!-- ══════ 8. FREE vs PRO ══════ -->
+<!-- ══════ 8. SUBSCRIPTION PLANS ══════ -->
 <div class="guide-section" id="subscription">
-  <div class="gs-title"><i class="bi bi-star-fill"></i> Free Plan vs Pro Plan</div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-    <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:18px">
-      <div style="font-size:14px;font-weight:800;color:var(--t2);margin-bottom:12px">Free Plan</div>
-      <ul style="list-style:none;padding:0;margin:0;font-size:12px;color:var(--t2);line-height:2">
-        <li>✓ &nbsp;3 signals per day</li>
-        <li>✓ &nbsp;Live Signals (NIFTY / SENSEX)</li>
-        <li>✓ &nbsp;Daily Setup + Option Chain</li>
-        <li>✓ &nbsp;Safety Score + Sniper Levels</li>
-        <li>✗ &nbsp;Telegram / WhatsApp alerts</li>
-        <li>✗ &nbsp;Unlimited daily signals</li>
-        <li>✗ &nbsp;Prediction Log history</li>
-        <li>✗ &nbsp;Reversal alerts</li>
-      </ul>
+  <div class="gs-title"><i class="bi bi-star-fill"></i> Subscription Plans</div>
+  <div style="font-size:12px;color:var(--t2);margin-bottom:16px;line-height:1.6">TradeAssist Pro is a paid platform — all major features require an active subscription. Choose a plan that fits your trading frequency.</div>
+
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:16px">
+    <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:18px;text-align:center">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin-bottom:6px">1-Day Pass</div>
+      <div style="font-size:28px;font-weight:900;color:var(--t1)">₹199</div>
+      <div style="font-size:10px;color:var(--t3);margin-bottom:12px">per day</div>
+      <div style="font-size:11px;color:var(--t2);line-height:1.8">Full access for one day. Perfect for occasional traders or testing the platform before committing monthly.</div>
+      <a href="/pricing/" style="display:block;margin-top:14px;border:1px solid var(--b);color:var(--t2);font-weight:700;font-size:11px;text-align:center;padding:9px;border-radius:8px;text-decoration:none">Start Day Pass</a>
     </div>
-    <div style="background:rgba(249,115,22,.05);border:1px solid rgba(249,115,22,.3);border-radius:12px;padding:18px">
-      <div style="font-size:14px;font-weight:800;color:var(--accent);margin-bottom:12px">Pro Plan — ₹99/month</div>
-      <ul style="list-style:none;padding:0;margin:0;font-size:12px;color:var(--t2);line-height:2">
-        <li style="color:var(--bull)">✓ &nbsp;<strong>Unlimited</strong> daily signals</li>
-        <li style="color:var(--bull)">✓ &nbsp;Telegram + WhatsApp push alerts</li>
-        <li style="color:var(--bull)">✓ &nbsp;Full prediction history log</li>
-        <li style="color:var(--bull)">✓ &nbsp;Reversal alerts (real-time)</li>
-        <li style="color:var(--bull)">✓ &nbsp;Pattern AI + Backtest access</li>
-        <li style="color:var(--bull)">✓ &nbsp;API token access</li>
-        <li>✓ &nbsp;Everything in Free</li>
-        <li>✓ &nbsp;Cancel anytime</li>
-      </ul>
-      <a href="/pricing/" style="display:block;margin-top:14px;background:var(--accent);color:#fff;font-weight:700;font-size:12px;text-align:center;padding:10px;border-radius:8px;text-decoration:none">Upgrade to Pro →</a>
+    <div style="background:rgba(249,115,22,.05);border:1.5px solid rgba(249,115,22,.4);border-radius:12px;padding:18px;text-align:center;position:relative">
+      <div style="position:absolute;top:-10px;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;font-size:9px;font-weight:800;padding:3px 10px;border-radius:10px;letter-spacing:.5px">BEST VALUE</div>
+      <div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--accent);margin-bottom:6px">Monthly Pro</div>
+      <div style="font-size:28px;font-weight:900;color:var(--t1)">₹149</div>
+      <div style="font-size:10px;color:var(--t3);margin-bottom:12px">per month</div>
+      <div style="font-size:11px;color:var(--t2);line-height:1.8">Unlimited signals, Telegram alerts, AutoTrade, full history, and all analysis tools. Cancel anytime.</div>
+      <a href="/pricing/" style="display:block;margin-top:14px;background:var(--accent);color:#fff;font-weight:700;font-size:11px;text-align:center;padding:9px;border-radius:8px;text-decoration:none">Subscribe Monthly →</a>
+    </div>
+    <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:18px;text-align:center">
+      <div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin-bottom:6px">Yearly Pro</div>
+      <div style="font-size:28px;font-weight:900;color:var(--t1)">₹999</div>
+      <div style="font-size:10px;color:var(--t3);margin-bottom:12px">per year · saves ₹789</div>
+      <div style="font-size:11px;color:var(--t2);line-height:1.8">Everything in Monthly Pro, at the cost of under ₹85/month. Best for committed traders who trade regularly.</div>
+      <a href="/pricing/" style="display:block;margin-top:14px;border:1px solid var(--b);color:var(--t2);font-weight:700;font-size:11px;text-align:center;padding:9px;border-radius:8px;text-decoration:none">Subscribe Yearly</a>
     </div>
   </div>
-  <div class="info-box tip" style="margin-top:16px"><strong>How to activate Telegram alerts:</strong> Go to <a href="/profile/" style="color:var(--accent)">Profile</a>, enter your Telegram Chat ID (message @userinfobot on Telegram to get it), and save. Alerts are sent automatically whenever a new HIGH/MEDIUM confidence signal generates (Pro only).</div>
+
+  <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:14px">
+    <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:10px">What's included in every Pro plan:</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;font-size:12px;color:var(--t2);line-height:1.9">
+      <div style="color:var(--bull)">✓ &nbsp;Unlimited daily signals (NIFTY / SENSEX / BANKNIFTY)</div>
+      <div style="color:var(--bull)">✓ &nbsp;Telegram push alerts (instant)</div>
+      <div style="color:var(--bull)">✓ &nbsp;Full signal history + win rate stats</div>
+      <div style="color:var(--bull)">✓ &nbsp;AutoTrade (Upstox / Kite / Dhan)</div>
+      <div style="color:var(--bull)">✓ &nbsp;Swing Brief overnight recommendations</div>
+      <div style="color:var(--bull)">✓ &nbsp;Risk Gauge + Trap Detection</div>
+      <div style="color:var(--bull)">✓ &nbsp;Backtest + Pattern AI</div>
+      <div style="color:var(--bull)">✓ &nbsp;PRI Reversal signals</div>
+      <div style="color:var(--bull)">✓ &nbsp;API token for custom integrations</div>
+      <div style="color:var(--bull)">✓ &nbsp;Priority support</div>
+    </div>
+  </div>
+
+  <div class="info-box tip"><strong>How to activate Telegram alerts:</strong> Go to <a href="/profile/" style="color:var(--accent)">Profile</a>, enter your Telegram Chat ID (message @userinfobot on Telegram to get it), and save. Alerts fire automatically on every HIGH/MEDIUM confidence signal — usually within 1 minute of generation.</div>
 </div>
 
 <!-- ══════ 9. QUICK REFERENCE ══════ -->
@@ -550,7 +742,7 @@
         <li>Only enter inside the Entry Zone</li>
         <li>Book T1 profit at 50% and move SL to break-even</li>
         <li>Exit ALL positions by 2:45 PM</li>
-        <li>Use Safety Score — trade only above 50</li>
+        <li>Use Risk Gauge — trade only above 50</li>
         <li>Reduce size when a Trap card shows</li>
       </ul>
     </div>
@@ -572,7 +764,7 @@
 {% if not sub.is_pro %}
 <div style="text-align:center;padding:24px 0">
   <a href="/pricing/" style="background:var(--accent);color:#fff;font-weight:800;font-size:14px;padding:14px 32px;border-radius:12px;text-decoration:none;display:inline-block">
-    Upgrade to Pro — ₹99/month →
+    Upgrade to Pro — ₹149/month →
   </a>
   <div style="font-size:11px;color:var(--t3);margin-top:8px">Cancel anytime. Unlimited signals + Telegram alerts.</div>
 </div>

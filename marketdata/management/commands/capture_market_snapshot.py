@@ -3,7 +3,13 @@ from django.core.management.base import BaseCommand
 from django.utils import timezone
 from datetime import date
 from marketdata.models import MarketSnapshot, MarketSignal, SniperLevel, MarketRecord
-from marketdata.views import fetch_nifty_option_chain , summarize_chain, detect_trap, estimate_profit_for_option # adjust import to where function lives
+from marketdata.views import (
+    fetch_nifty_option_chain,
+    summarize_chain,
+    detect_trap,
+    estimate_profit_for_option,
+)  # adjust import to where function lives
+
 
 class Command(BaseCommand):
     help = "Capture market snapshot (option chain) and compute simple signals. Intended to run every 20 minutes."
@@ -58,14 +64,21 @@ class Command(BaseCommand):
         # get previous snapshot for comparison
         prev = MarketSnapshot.objects.order_by("-timestamp").first()
 
-        trap_flag, trap_note = detect_trap(summary, {
-            "call_vol": prev.call_volume if prev else None,
-            "put_vol": prev.put_volume if prev else None,
-            "call_oi": prev.call_oi if prev else None,
-            "put_oi": prev.put_oi if prev else None,
-            "call_sum": prev.total_call_profit if prev else None,
-            "put_sum": prev.total_put_profit if prev else None,
-        } if prev else None)
+        trap_flag, trap_note = detect_trap(
+            summary,
+            (
+                {
+                    "call_vol": prev.call_volume if prev else None,
+                    "put_vol": prev.put_volume if prev else None,
+                    "call_oi": prev.call_oi if prev else None,
+                    "put_oi": prev.put_oi if prev else None,
+                    "call_sum": prev.total_call_profit if prev else None,
+                    "put_sum": prev.total_put_profit if prev else None,
+                }
+                if prev
+                else None
+            ),
+        )
 
         # Heuristic recommendation:
         rec_text = "Monitor"
@@ -102,7 +115,11 @@ class Command(BaseCommand):
         # Create per-strike MarketSignal for top few strikes around ATM
         strikes = sorted({r["strike"] for r in summary["rows"]})
         # choose nearest +/- 300 range
-        focused = [s for s in strikes if (atm - 300) <= s <= (atm + 300)] if atm else strikes[:10]
+        focused = (
+            [s for s in strikes if (atm - 300) <= s <= (atm + 300)]
+            if atm
+            else strikes[:10]
+        )
         for r in summary["rows"]:
             strike = r["strike"]
             if strike not in focused:
@@ -110,8 +127,12 @@ class Command(BaseCommand):
             ce = r["CE"]
             pe = r["PE"]
             # simple profit estimate vs entry = ltp (0)
-            est_ce_profit = estimate_profit_for_option(ce["ltp"], ce["ltp"], position="long", qty=1)
-            est_pe_profit = estimate_profit_for_option(pe["ltp"], pe["ltp"], position="long", qty=1)
+            est_ce_profit = estimate_profit_for_option(
+                ce["ltp"], ce["ltp"], position="long", qty=1
+            )
+            est_pe_profit = estimate_profit_for_option(
+                pe["ltp"], pe["ltp"], position="long", qty=1
+            )
             # determine trap per side (example: high vol & OI drop)
             side_trap_ce = False
             side_trap_pe = False
@@ -125,7 +146,7 @@ class Command(BaseCommand):
                 volume=ce["vol"],
                 est_profit=est_ce_profit,
                 trap=side_trap_ce,
-                note=""
+                note="",
             )
             MarketSignal.objects.create(
                 snapshot=snap,
@@ -136,7 +157,9 @@ class Command(BaseCommand):
                 volume=pe["vol"],
                 est_profit=est_pe_profit,
                 trap=side_trap_pe,
-                note=""
+                note="",
             )
 
-        self.stdout.write(self.style.SUCCESS(f"Captured snapshot @ {now.isoformat()} rec={rec_text}"))
+        self.stdout.write(
+            self.style.SUCCESS(f"Captured snapshot @ {now.isoformat()} rec={rec_text}")
+        )

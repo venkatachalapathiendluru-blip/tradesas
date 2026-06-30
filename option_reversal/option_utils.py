@@ -45,12 +45,14 @@ def get_next_expiry_dates(index: str, count: int = 6) -> List[date]:
         while len(expiries) < count:
             # Move to next month
             if current_date.month == 12:
-                next_month = current_date.replace(year=current_date.year + 1, month=1, day=1)
+                next_month = current_date.replace(
+                    year=current_date.year + 1, month=1, day=1
+                )
             else:
                 next_month = current_date.replace(month=current_date.month + 1, day=1)
 
             # Find last Thursday of the month
-            last_day = (next_month - timedelta(days=1))
+            last_day = next_month - timedelta(days=1)
             # Go back to find last Thursday
             days_back = (last_day.weekday() - 3) % 7
             last_thursday = last_day - timedelta(days=days_back)
@@ -69,7 +71,9 @@ def get_nearest_expiry(index: str) -> date:
     return expiries[0] if expiries else datetime.now().date()
 
 
-def fetch_option_premium(index: str, expiry_date: date, strike: float, option_type: str) -> Optional[Decimal]:
+def fetch_option_premium(
+    index: str, expiry_date: date, strike: float, option_type: str
+) -> Optional[Decimal]:
     """
     Fetch real option premium from OptionChain table
 
@@ -84,15 +88,13 @@ def fetch_option_premium(index: str, expiry_date: date, strike: float, option_ty
     """
     try:
         option_chain = OptionChain.objects.filter(
-            index=index,
-            expiry_date=expiry_date,
-            strike_price=Decimal(str(strike))
+            index=index, expiry_date=expiry_date, strike_price=Decimal(str(strike))
         ).first()
 
         if option_chain:
-            if option_type == 'CE':
+            if option_type == "CE":
                 return option_chain.call_ltp
-            elif option_type == 'PE':
+            elif option_type == "PE":
                 return option_chain.put_ltp
     except Exception as e:
         print(f"Error fetching option premium: {e}")
@@ -105,7 +107,7 @@ def calculate_theoretical_premium(
     strike: float,
     days_to_expiry: int,
     option_type: str,
-    volatility: float = 15.0
+    volatility: float = 15.0,
 ) -> Decimal:
     """
     Calculate theoretical option premium using simplified Black-Scholes approximation
@@ -121,7 +123,7 @@ def calculate_theoretical_premium(
         Theoretical premium
     """
     # Intrinsic value
-    if option_type == 'CE':
+    if option_type == "CE":
         intrinsic = max(spot_price - strike, 0)
     else:  # PE
         intrinsic = max(strike - spot_price, 0)
@@ -134,7 +136,9 @@ def calculate_theoretical_premium(
     moneyness = abs(spot_price - strike) / spot_price
 
     # Simplified time value calculation
-    time_value = (volatility / 100) * spot_price * math.sqrt(time_to_expiry) * (1 - moneyness)
+    time_value = (
+        (volatility / 100) * spot_price * math.sqrt(time_to_expiry) * (1 - moneyness)
+    )
     time_value = max(time_value, 0)
 
     # For deep OTM, reduce time value significantly
@@ -143,7 +147,7 @@ def calculate_theoretical_premium(
 
     # For very close to expiry, reduce time value
     if days_to_expiry <= 3:
-        time_value *= (days_to_expiry / 3)
+        time_value *= days_to_expiry / 3
 
     total_premium = intrinsic + time_value
 
@@ -155,11 +159,7 @@ def calculate_theoretical_premium(
 
 
 def get_option_premium_with_fallback(
-    index: str,
-    expiry_date: date,
-    strike: float,
-    option_type: str,
-    spot_price: float
+    index: str, expiry_date: date, strike: float, option_type: str, spot_price: float
 ) -> Decimal:
     """
     Get option premium - try real data first, fallback to theoretical calculation
@@ -189,7 +189,7 @@ def get_option_premium_with_fallback(
         strike=strike,
         days_to_expiry=days_to_expiry,
         option_type=option_type,
-        volatility=15.0  # Default IV
+        volatility=15.0,  # Default IV
     )
 
 
@@ -199,7 +199,7 @@ def calculate_entry_target_sl_with_expiry(
     strike: float,
     option_type: str,
     spot_price: float,
-    trend: str
+    trend: str,
 ) -> Dict[str, Decimal]:
     """
     Calculate entry, targets, and stop loss based on expiry
@@ -244,13 +244,13 @@ def calculate_entry_target_sl_with_expiry(
     stop_loss = Decimal(str(round(base_premium * sl_percentage, 2)))
 
     return {
-        'entry_min': entry_min,
-        'entry_max': entry_max,
-        'target_1': target_1,
-        'target_2': target_2,
-        'target_3': target_3,
-        'stop_loss': stop_loss,
-        'current_premium': Decimal(str(base_premium))
+        "entry_min": entry_min,
+        "entry_max": entry_max,
+        "target_1": target_1,
+        "target_2": target_2,
+        "target_3": target_3,
+        "stop_loss": stop_loss,
+        "current_premium": Decimal(str(base_premium)),
     }
 
 

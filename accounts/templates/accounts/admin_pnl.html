@@ -1,0 +1,216 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}P&L Dashboard — Admin{% endblock %}
+
+{% block extra_css %}
+.pnl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px;}
+.pnl-kpi{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:18px 22px;}
+.pnl-kpi-val{font-size:28px;font-weight:800;font-family:var(--mono);}
+.pnl-kpi-lbl{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-top:4px;}
+.pnl-kpi-sub{font-size:12px;color:var(--muted);margin-top:2px;}
+.idx-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:18px;}
+.idx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px;}
+.idx-name{font-weight:800;font-size:15px;margin-bottom:12px;font-family:var(--mono);}
+.idx-stat{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.idx-stat:last-child{border-bottom:none;}
+.idx-stat-k{color:var(--muted);}
+.idx-stat-v{font-weight:700;font-family:var(--mono);}
+.win-bar{height:6px;background:var(--b);border-radius:3px;margin-top:10px;overflow:hidden;}
+.win-bar-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#4ade80,#22c55e);}
+.adm-table{width:100%;border-collapse:collapse;font-size:13px;}
+.adm-table th{background:var(--bg-card);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:10px 12px;text-align:left;border-bottom:2px solid var(--b);}
+.adm-table td{padding:9px 12px;border-bottom:1px solid var(--b);vertical-align:middle;}
+.adm-table tr:hover td{background:rgba(59,130,246,.04);}
+.out-win2{background:rgba(34,197,94,.15);color:#4ade80;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
+.out-win1{background:rgba(34,197,94,.1);color:#86efac;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
+.out-loss{background:rgba(239,68,68,.12);color:#f87171;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
+.out-neut{background:rgba(100,116,139,.12);color:#94a3b8;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
+.out-active{background:rgba(59,130,246,.12);color:#60a5fa;padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
+.panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;margin-bottom:20px;}
+.panel-hdr{padding:14px 18px;font-weight:700;font-size:14px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;}
+.day-btn{padding:5px 12px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid var(--b);color:var(--muted);text-decoration:none;background:transparent;}
+.day-btn.act{border-color:var(--blue);color:#fff;background:var(--blue);}
+@media(max-width:800px){.pnl-grid,.idx-grid{grid-template-columns:repeat(2,1fr);}}
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="margin-bottom:20px;">
+  <div>
+    <h1 style="font-size:22px;font-weight:800;margin:0;">P&amp;L Dashboard</h1>
+    <p style="color:var(--muted);font-size:13px;margin:4px 0 0;">Signal performance · AutoTrade P&amp;L · all users</p>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <a href="?days=7" class="day-btn {% if days == 7 %}act{% endif %}">7D</a>
+    <a href="?days=30" class="day-btn {% if days == 30 %}act{% endif %}">30D</a>
+    <a href="?days=90" class="day-btn {% if days == 90 %}act{% endif %}">90D</a>
+    <a href="/admin-panel/users/" class="btn btn-sm btn-outline" style="margin-left:8px;">Users</a>
+    <a href="/admin-panel/revenue/" class="btn btn-sm btn-outline">Revenue</a>
+  </div>
+</div>
+
+<!-- Overall KPIs -->
+<div class="pnl-grid">
+  <div class="pnl-kpi">
+    <div class="pnl-kpi-val">{{ total_sig }}</div>
+    <div class="pnl-kpi-lbl">Total Signals ({{ days }}D)</div>
+    <div class="pnl-kpi-sub">NIFTY + SENSEX + BANKNIFTY</div>
+  </div>
+  <div class="pnl-kpi">
+    <div class="pnl-kpi-val" style="color:#4ade80;">{{ total_wins }}</div>
+    <div class="pnl-kpi-lbl">Winning Signals</div>
+    <div class="pnl-kpi-sub">T1 + T2 hits combined</div>
+  </div>
+  <div class="pnl-kpi">
+    <div class="pnl-kpi-val" style="{% if overall_wr >= 55 %}color:#4ade80;{% elif overall_wr >= 45 %}color:#facc15;{% else %}color:#f87171;{% endif %}">{{ overall_wr }}%</div>
+    <div class="pnl-kpi-lbl">Overall Win Rate</div>
+    <div class="pnl-kpi-sub">Across all 3 indices</div>
+  </div>
+</div>
+
+<!-- Per-Index Stats -->
+<div class="idx-grid">
+  {% for s in index_stats %}
+  <div class="idx-card">
+    <div class="idx-name">{{ s.index }}</div>
+    <div class="win-bar">
+      <div class="win-bar-fill" style="width:{{ s.win_rate }}%"></div>
+    </div>
+    <div style="font-size:20px;font-weight:800;font-family:var(--mono);margin:10px 0 4px;
+      {% if s.win_rate >= 55 %}color:#4ade80;{% elif s.win_rate >= 45 %}color:#facc15;{% else %}color:#f87171;{% endif %}">
+      {{ s.win_rate }}% WR
+    </div>
+    <div class="idx-stat"><span class="idx-stat-k">Total signals</span><span class="idx-stat-v">{{ s.total }}</span></div>
+    <div class="idx-stat"><span class="idx-stat-k">Wins (T1+T2)</span><span class="idx-stat-v" style="color:#4ade80;">{{ s.wins }}</span></div>
+    <div class="idx-stat"><span class="idx-stat-k">T2 Hits</span><span class="idx-stat-v" style="color:#34d399;">{{ s.t2 }}</span></div>
+    <div class="idx-stat"><span class="idx-stat-k">Losses</span><span class="idx-stat-v" style="color:#f87171;">{{ s.losses }}</span></div>
+    <div class="idx-stat"><span class="idx-stat-k">Expired</span><span class="idx-stat-v" style="color:var(--muted);">{{ s.expired }}</span></div>
+    <div class="idx-stat"><span class="idx-stat-k">Avg P&amp;L</span>
+      <span class="idx-stat-v" style="{% if s.avg_pnl > 0 %}color:#4ade80;{% elif s.avg_pnl < 0 %}color:#f87171;{% endif %}">
+        {% if s.avg_pnl > 0 %}+{% endif %}{{ s.avg_pnl }}%
+      </span>
+    </div>
+    <div class="idx-stat"><span class="idx-stat-k">Avg Win</span><span class="idx-stat-v" style="color:#86efac;">+{{ s.avg_win }}%</span></div>
+    <div class="idx-stat"><span class="idx-stat-k">Avg Loss</span><span class="idx-stat-v" style="color:#f87171;">{{ s.avg_loss }}%</span></div>
+  </div>
+  {% endfor %}
+</div>
+
+<!-- AutoTrade P&L by User -->
+<div class="panel">
+  <div class="panel-hdr">
+    <span>AutoTrade P&amp;L — Per User</span>
+    <span style="font-size:12px;color:var(--muted);">{{ user_pnl|length }} profiles</span>
+  </div>
+  {% if user_pnl %}
+  <table class="adm-table">
+    <thead>
+      <tr>
+        <th>Email</th>
+        <th>Plan</th>
+        <th>Mode</th>
+        <th>Broker</th>
+        <th>AutoTrade</th>
+        <th>Total Trades</th>
+        <th>Live Trades</th>
+        <th>Wins</th>
+        <th>Losses</th>
+        <th>Gross P&amp;L (₹)</th>
+        <th>Brokerage (₹)</th>
+        <th>Net P&amp;L (₹)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in user_pnl %}
+      <tr>
+        <td style="font-weight:600;">{{ r.email }}</td>
+        <td><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);">{{ r.plan }}</span></td>
+        <td>
+          {% if r.mode == 'LIVE' %}<span style="color:#4ade80;font-weight:700;font-size:12px;">● LIVE</span>
+          {% else %}<span style="color:var(--muted);font-size:12px;">Paper</span>{% endif %}
+        </td>
+        <td style="font-size:12px;">{{ r.broker }}</td>
+        <td style="text-align:center;">
+          {% if r.enabled %}<span style="color:#4ade80;font-size:12px;">✓ On</span>{% else %}<span style="color:var(--muted);font-size:12px;">Off</span>{% endif %}
+        </td>
+        <td style="font-family:var(--mono);text-align:center;">{{ r.total_trades }}</td>
+        <td style="font-family:var(--mono);text-align:center;color:{% if r.live_trades > 0 %}#60a5fa{% else %}var(--muted){% endif %};">{{ r.live_trades }}</td>
+        <td style="font-family:var(--mono);text-align:center;color:#4ade80;">{{ r.wins }}</td>
+        <td style="font-family:var(--mono);text-align:center;color:#f87171;">{{ r.losses }}</td>
+        <td style="font-family:var(--mono);font-weight:700;
+          {% if r.gross_pnl > 0 %}color:#4ade80;{% elif r.gross_pnl < 0 %}color:#f87171;{% else %}color:var(--muted);{% endif %}">
+          {% if r.gross_pnl != 0 %}{% if r.gross_pnl > 0 %}+{% endif %}₹{{ r.gross_pnl|floatformat:0 }}{% else %}—{% endif %}
+        </td>
+        <td style="font-family:var(--mono);color:#f87171;">
+          {% if r.brokerage > 0 %}₹{{ r.brokerage|floatformat:0 }}{% else %}—{% endif %}
+        </td>
+        <td style="font-family:var(--mono);font-weight:800;
+          {% if r.net_pnl > 0 %}color:#4ade80;{% elif r.net_pnl < 0 %}color:#f87171;{% else %}color:var(--muted);{% endif %}">
+          {% if r.net_pnl != 0 %}{% if r.net_pnl > 0 %}+{% endif %}₹{{ r.net_pnl|floatformat:0 }}{% else %}—{% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div style="padding:32px;text-align:center;color:var(--muted);">No AutoTrade profiles found.</div>
+  {% endif %}
+</div>
+
+<!-- Recent Signals Table -->
+<div class="panel">
+  <div class="panel-hdr">
+    <span>Signal Log — Last {{ days }} Days</span>
+    <span style="font-size:12px;color:var(--muted);">{{ recent_signals|length }} signals shown</span>
+  </div>
+  <div style="overflow-x:auto;">
+  <table class="adm-table">
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Index</th>
+        <th>Dir</th>
+        <th>Strike</th>
+        <th>Entry Lo</th>
+        <th>Target 1</th>
+        <th>Stop Loss</th>
+        <th>Grade</th>
+        <th>VIX</th>
+        <th>PCR</th>
+        <th>Result</th>
+        <th>P&amp;L %</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in recent_signals %}
+      <tr>
+        <td style="font-family:var(--mono);font-size:11px;white-space:nowrap;">{{ s.date }}</td>
+        <td style="font-weight:700;font-size:12px;">{{ s.index }}</td>
+        <td>
+          {% if s.direction == 'CE' %}<span style="color:#4ade80;font-weight:700;font-size:12px;">▲ CE</span>
+          {% elif s.direction == 'PE' %}<span style="color:#f87171;font-weight:700;font-size:12px;">▼ PE</span>
+          {% else %}<span style="color:var(--muted);font-size:12px;">WAIT</span>{% endif %}
+        </td>
+        <td style="font-family:var(--mono);font-size:12px;">{{ s.strike }}</td>
+        <td style="font-family:var(--mono);font-size:12px;">{{ s.entry_lo|floatformat:0 }}</td>
+        <td style="font-family:var(--mono);font-size:12px;color:#4ade80;">{{ s.target1|floatformat:0 }}</td>
+        <td style="font-family:var(--mono);font-size:12px;color:#f87171;">{{ s.stop_loss|floatformat:0 }}</td>
+        <td style="font-weight:700;font-size:12px;
+          {% if s.grade == 'A+' or s.grade == 'A' %}color:#4ade80;
+          {% elif s.grade == 'B' %}color:#facc15;
+          {% elif s.grade == 'C' %}color:#fb923c;
+          {% else %}color:#f87171;{% endif %}">{{ s.grade }}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">{{ s.vix|default:"—"|floatformat:1 }}</td>
+        <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">{{ s.pcr|default:"—"|floatformat:2 }}</td>
+        <td><span class="out-{{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
+        <td style="font-family:var(--mono);font-weight:700;
+          {% if s.pnl_pct and s.pnl_pct > 0 %}color:#4ade80;{% elif s.pnl_pct and s.pnl_pct < 0 %}color:#f87171;{% else %}color:var(--muted);{% endif %}">
+          {% if s.pnl_pct is not None %}{% if s.pnl_pct > 0 %}+{% endif %}{{ s.pnl_pct }}%{% else %}—{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="12" style="text-align:center;color:var(--muted);padding:28px;">No signals in this period</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

@@ -20,42 +20,44 @@ logger = logging.getLogger(__name__)
 # ── NSE 2025/2026 Trading Holidays ───────────────────────────────────────────
 # Weekday holidays only (weekends are already non-trading by default).
 # Source: NSE official circular for 2026 + NSE calendar for 2025.
-_NSE_HOLIDAYS: frozenset = frozenset({
-    # 2025 holidays
-    datetime.date(2025, 2, 26),   # Mahashivratri
-    datetime.date(2025, 3, 14),   # Holi
-    datetime.date(2025, 3, 31),   # Id-Ul-Fitr (Ramadan Eid)
-    datetime.date(2025, 4, 10),   # Shri Ram Navami
-    datetime.date(2025, 4, 14),   # Dr. Baba Saheb Ambedkar Jayanti
-    datetime.date(2025, 4, 18),   # Good Friday
-    datetime.date(2025, 5,  1),   # Maharashtra Day
-    datetime.date(2025, 8, 15),   # Independence Day
-    datetime.date(2025, 8, 27),   # Ganesh Chaturthi
-    datetime.date(2025, 10,  2),  # Gandhi Jayanti
-    datetime.date(2025, 10,  2),  # Gandhi Jayanti / Dussehra
-    datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan (Muhurat trading)
-    datetime.date(2025, 10, 25),  # Diwali Balipratipada
-    datetime.date(2025, 11,  5),  # Prakash Gurpurb / Guru Nanak Jayanti
-    datetime.date(2025, 12, 25),  # Christmas
-    # 2026 holidays (NSE official)
-    datetime.date(2026,  1, 15),  # Maharashtra Municipal Election
-    datetime.date(2026,  1, 26),  # Republic Day
-    datetime.date(2026,  3,  3),  # Holi
-    datetime.date(2026,  3, 26),  # Ram Navami
-    datetime.date(2026,  3, 31),  # Mahavir Jayanti
-    datetime.date(2026,  4,  3),  # Good Friday
-    datetime.date(2026,  4, 14),  # Ambedkar Jayanti
-    datetime.date(2026,  5,  1),  # Maharashtra Day
-    datetime.date(2026,  5, 28),  # Bakri Id
-    datetime.date(2026,  6, 26),  # Muharram
-    datetime.date(2026,  9, 14),  # Ganesh Chaturthi
-    datetime.date(2026, 10,  2),  # Gandhi Jayanti
-    datetime.date(2026, 10, 20),  # Dussehra
-    datetime.date(2026, 11,  8),  # Diwali Laxmi Pujan (Muhurat trading)
-    datetime.date(2026, 11, 10),  # Diwali Balipratipada
-    datetime.date(2026, 11, 24),  # Guru Nanak Jayanti
-    datetime.date(2026, 12, 25),  # Christmas
-})
+_NSE_HOLIDAYS: frozenset = frozenset(
+    {
+        # 2025 holidays
+        datetime.date(2025, 2, 26),  # Mahashivratri
+        datetime.date(2025, 3, 14),  # Holi
+        datetime.date(2025, 3, 31),  # Id-Ul-Fitr (Ramadan Eid)
+        datetime.date(2025, 4, 10),  # Shri Ram Navami
+        datetime.date(2025, 4, 14),  # Dr. Baba Saheb Ambedkar Jayanti
+        datetime.date(2025, 4, 18),  # Good Friday
+        datetime.date(2025, 5, 1),  # Maharashtra Day
+        datetime.date(2025, 8, 15),  # Independence Day
+        datetime.date(2025, 8, 27),  # Ganesh Chaturthi
+        datetime.date(2025, 10, 2),  # Gandhi Jayanti
+        datetime.date(2025, 10, 2),  # Gandhi Jayanti / Dussehra
+        datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan (Muhurat trading)
+        datetime.date(2025, 10, 25),  # Diwali Balipratipada
+        datetime.date(2025, 11, 5),  # Prakash Gurpurb / Guru Nanak Jayanti
+        datetime.date(2025, 12, 25),  # Christmas
+        # 2026 holidays (NSE official)
+        datetime.date(2026, 1, 15),  # Maharashtra Municipal Election
+        datetime.date(2026, 1, 26),  # Republic Day
+        datetime.date(2026, 3, 3),  # Holi
+        datetime.date(2026, 3, 26),  # Ram Navami
+        datetime.date(2026, 3, 31),  # Mahavir Jayanti
+        datetime.date(2026, 4, 3),  # Good Friday
+        datetime.date(2026, 4, 14),  # Ambedkar Jayanti
+        datetime.date(2026, 5, 1),  # Maharashtra Day
+        datetime.date(2026, 5, 28),  # Bakri Id
+        datetime.date(2026, 6, 26),  # Muharram
+        datetime.date(2026, 9, 14),  # Ganesh Chaturthi
+        datetime.date(2026, 10, 2),  # Gandhi Jayanti
+        datetime.date(2026, 10, 20),  # Dussehra
+        datetime.date(2026, 11, 8),  # Diwali Laxmi Pujan (Muhurat trading)
+        datetime.date(2026, 11, 10),  # Diwali Balipratipada
+        datetime.date(2026, 11, 24),  # Guru Nanak Jayanti
+        datetime.date(2026, 12, 25),  # Christmas
+    }
+)
 
 
 def _is_trading_holiday(d: datetime.date) -> bool:
@@ -73,12 +75,14 @@ def _prev_trading_day(d: datetime.date) -> datetime.date:
         if not _is_trading_holiday(d):
             return d
         d -= datetime.timedelta(days=1)
-    return d   # fallback (should never be reached for realistic calendars)
+    return d  # fallback (should never be reached for realistic calendars)
+
 
 REFRESH_INTERVAL = 15  # seconds between fetches (Upstox rate limit: ~60 req/min)
 
 # ── Market hours helper ───────────────────────────────────────────────────────
 _IST = datetime.timezone(datetime.timedelta(hours=5, minutes=30))
+
 
 def _get_spot_from_cache(index: str) -> Optional[float]:
     """Helper: get current spot from cache for outcome tracking."""
@@ -98,22 +102,26 @@ def _market_status() -> str:
         return "live"
     return "closed"
 
+
 # ── SafeFloat: avoids _Py_dg_dtoa crash on specific bit patterns ──────────────
 # Python's _Py_dg_dtoa (used by repr/str) is broken for certain float values
 # on this system. format(f, 'g') uses system sprintf and is safe. We use this
 # subclass for all floats stored in the cache so template/logging access works.
 class _SF(float):
     """Float subclass whose __repr__/__str__ use sprintf (not _Py_dg_dtoa)."""
+
     __slots__ = ()
 
     def __repr__(self):
-        return format(float.__float__(self), 'g')
+        return format(float.__float__(self), "g")
 
     def __str__(self):
-        return format(float.__float__(self), 'g')
+        return format(float.__float__(self), "g")
 
     def __format__(self, spec):
-        return float.__format__(self, spec) if spec else format(float.__float__(self), 'g')
+        return (
+            float.__format__(self, spec) if spec else format(float.__float__(self), "g")
+        )
 
 
 def _sf(x) -> float:
@@ -138,9 +146,14 @@ def _safe_payload(data: dict) -> dict:
         elif isinstance(v, dict):
             out[k] = _safe_payload(v)
         elif isinstance(v, list):
-            out[k] = [_safe_payload(i) if isinstance(i, dict)
-                      else (_SF(i) if isinstance(i, float) else i)
-                      for i in v]
+            out[k] = [
+                (
+                    _safe_payload(i)
+                    if isinstance(i, dict)
+                    else (_SF(i) if isinstance(i, float) else i)
+                )
+                for i in v
+            ]
         else:
             out[k] = v
     return out
@@ -148,10 +161,10 @@ def _safe_payload(data: dict) -> dict:
 
 # ── Shared state (GIL makes dict reads atomic in CPython) ─────────────────────
 _cache: dict = {
-    "NIFTY":  None,
+    "NIFTY": None,
     "SENSEX": None,
 }
-_last_refresh: dict = {}    # index → epoch float
+_last_refresh: dict = {}  # index → epoch float
 _feed_started = False
 _lock = threading.Lock()
 _signal_switch_state: dict = {}
@@ -161,7 +174,7 @@ SIGNAL_STRONG_FLIP_CONF = 65
 SIGNAL_STRONG_FLIP_DELTA = 15
 
 
-_REDIS_PREFIX = "optchain:"   # Redis keys: optchain:NIFTY, optchain:SENSEX, …
+_REDIS_PREFIX = "optchain:"  # Redis keys: optchain:NIFTY, optchain:SENSEX, …
 
 
 def get(index: str) -> dict | None:
@@ -176,6 +189,7 @@ def get(index: str) -> dict | None:
         # Try Redis L2 — warm L1 so next call is instant
         try:
             from django.core.cache import cache as _rc
+
             data = _rc.get(_REDIS_PREFIX + key)
             if data:
                 _cache[key] = data
@@ -193,7 +207,9 @@ def _store(index: str, data: dict) -> None:
         _cache[key] = safe
     try:
         from django.core.cache import cache as _rc
+
         _rc.set(_REDIS_PREFIX + key, safe, timeout=60)
+        _rc.set(_REDIS_PREFIX + key + ":ts", time.time(), timeout=70)
     except Exception:
         pass
     # NOTE: json.dumps on this payload causes SIGSEGV when the C encoder calls
@@ -202,9 +218,23 @@ def _store(index: str, data: dict) -> None:
 
 
 def get_age(index: str) -> float:
-    """Seconds since last successful refresh for index."""
-    t = _last_refresh.get(index.upper(), 0)
-    return time.time() - t if t else 999.0
+    """Seconds since last successful refresh for index.
+    Checks process-local _last_refresh first, then falls back to
+    Redis-stamped timestamp so Celery workers see the same age as Daphne.
+    """
+    key = index.upper()
+    t = _last_refresh.get(key, 0)
+    if t:
+        return time.time() - t
+    try:
+        from django.core.cache import cache as _rc
+
+        ts = _rc.get(_REDIS_PREFIX + key + ":ts")
+        if ts:
+            return time.time() - float(ts)
+    except Exception:
+        pass
+    return 999.0
 
 
 def _signal_side(signal: dict | None) -> str:
@@ -222,7 +252,9 @@ def _signal_side(signal: dict | None) -> str:
     return "WAIT"
 
 
-def _refresh_signal_prices(signal: dict, side: str, atm: float, atm_ce: float, atm_pe: float) -> dict:
+def _refresh_signal_prices(
+    signal: dict, side: str, atm: float, atm_ce: float, atm_pe: float
+) -> dict:
     """
     Keep a held signal's direction stable while updating current executable levels.
     This prevents stale premiums when hysteresis blocks a noisy direction flip.
@@ -235,21 +267,25 @@ def _refresh_signal_prices(signal: dict, side: str, atm: float, atm_ce: float, a
     if prem <= 0:
         return out
 
-    out.update({
-        "direction": side,
-        "trade_permission": f"BUY_{side}",
-        "action_code": f"BUY_{side}",
-        "strike": atm,
-        "premium": prem,
-        "sl": round(prem * 0.80, 2),   # 20% SL → R:R 2.0
-        "t1": round(prem * 1.40, 2),   # +40%
-        "t2": round(prem * 1.80, 2),   # +80%
-        "breakeven": round(atm + prem if side == "CE" else atm - prem, 1),
-    })
+    out.update(
+        {
+            "direction": side,
+            "trade_permission": f"BUY_{side}",
+            "action_code": f"BUY_{side}",
+            "strike": atm,
+            "premium": prem,
+            "sl": round(prem * 0.80, 2),  # 20% SL → R:R 2.0
+            "t1": round(prem * 1.40, 2),  # +40%
+            "t2": round(prem * 1.80, 2),  # +80%
+            "breakeven": round(atm + prem if side == "CE" else atm - prem, 1),
+        }
+    )
     return out
 
 
-def _stabilize_signal(index: str, signal: dict, atm: float, atm_ce: float, atm_pe: float) -> dict:
+def _stabilize_signal(
+    index: str, signal: dict, atm: float, atm_ce: float, atm_pe: float
+) -> dict:
     """
     Apply hysteresis to the 3-second signal refresh.
 
@@ -308,11 +344,16 @@ def _stabilize_signal(index: str, signal: dict, atm: float, atm_ce: float, atm_p
 def _refresh_one(index: str) -> None:
     """Fetch one index: Upstox (primary) → Angel One → synthetic."""
     try:
-        from optionchain.services import _expiry_list, STEP_MAP, _fetch_live_spot_and_vix
+        from optionchain.services import (
+            _expiry_list,
+            STEP_MAP,
+            _fetch_live_spot_and_vix,
+        )
         from optionchain import upstox as _ut
 
-        step   = STEP_MAP.get(index, 50)
+        step = STEP_MAP.get(index, 50)
         import datetime as _dt2
+
         _expiries = _expiry_list(index)
         expiry = _expiries[0]
         # On expiry day (DTE=0) use next week's expiry — today's chain has near-zero premiums
@@ -320,19 +361,21 @@ def _refresh_one(index: str) -> None:
             _exp_dt = _dt2.datetime.strptime(expiry, "%d-%b-%Y").date()
             if (_exp_dt - _dt2.date.today()).days == 0 and len(_expiries) > 1:
                 expiry = _expiries[1]
-                logger.debug("Expiry day — auto-advanced to %s for %s chain", expiry, index)
+                logger.debug(
+                    "Expiry day — auto-advanced to %s for %s chain", expiry, index
+                )
         except Exception:
             pass
 
-        option_data   = None
-        spot          = 0.0
-        pcr           = 1.0
-        max_pain      = 0
-        vix           = 0.0
-        spot_change   = 0.0
+        option_data = None
+        spot = 0.0
+        pcr = 1.0
+        max_pain = 0
+        vix = 0.0
+        spot_change = 0.0
         spot_change_pct = 0.0
         day_open = day_high = day_low = prev_close = None
-        source        = "synthetic"
+        source = "synthetic"
 
         # ── 1. Try Upstox (fast, accurate, real OI + Greeks) ─────────────
         if _ut.is_authenticated():
@@ -344,19 +387,20 @@ def _refresh_one(index: str) -> None:
             # Market quotes: OHLCV + VIX (single call, replaces NSE scraping)
             _mq = _ut.fetch_market_quotes(index)
             if _mq:
-                spot        = _mq.get("spot") or spot
-                vix         = _mq.get("vix", 0.0)
+                spot = _mq.get("spot") or spot
+                vix = _mq.get("vix", 0.0)
                 spot_change = _mq.get("change", 0.0)
                 spot_change_pct = _mq.get("change_pct", 0.0)
-                day_open    = _mq.get("open")
-                day_high    = _mq.get("high")
-                day_low     = _mq.get("low")
-                prev_close  = _mq.get("prev_close")
+                day_open = _mq.get("open")
+                day_high = _mq.get("high")
+                day_low = _mq.get("low")
+                prev_close = _mq.get("prev_close")
 
         # ── 2. Fall back: Angel One for option chain ──────────────────────
         if option_data is None:
             try:
                 from optionchain.angelone import fetch_angelone_option_chain
+
                 _ao = fetch_angelone_option_chain(index, expiry)
                 if _ao:
                     _ao_data, spot2, _, pcr, max_pain, _, _ = _ao
@@ -370,6 +414,7 @@ def _refresh_one(index: str) -> None:
         if option_data is None:
             try:
                 from optionchain.services import _build_synthetic_chain
+
                 _sc = _build_synthetic_chain(index, expiry)
                 if _sc:
                     option_data, spot2, _, pcr, max_pain, _, _ = _sc
@@ -386,7 +431,7 @@ def _refresh_one(index: str) -> None:
             try:
                 spot2, vix2 = _fetch_live_spot_and_vix(index)
                 spot = spot or spot2
-                vix  = vix  or vix2
+                vix = vix or vix2
             except Exception:
                 pass
 
@@ -397,14 +442,21 @@ def _refresh_one(index: str) -> None:
         if prev_close is None:
             try:
                 import yfinance as _yf, warnings as _w
+
                 _w.filterwarnings("ignore")
-                _yt = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}.get(index)
+                _yt = {
+                    "NIFTY": "^NSEI",
+                    "SENSEX": "^BSESN",
+                    "BANKNIFTY": "^NSEBANK",
+                }.get(index)
                 if _yt:
                     _info = _yf.Ticker(_yt).fast_info
                     prev_close = float(_info.previous_close or 0) or None
                     if prev_close:
-                        spot_change     = round(spot - prev_close, 2)
-                        spot_change_pct = round((spot - prev_close) / prev_close * 100, 2)
+                        spot_change = round(spot - prev_close, 2)
+                        spot_change_pct = round(
+                            (spot - prev_close) / prev_close * 100, 2
+                        )
             except Exception:
                 pass
 
@@ -413,47 +465,51 @@ def _refresh_one(index: str) -> None:
         # ── Build chain_map ───────────────────────────────────────────────
         chain_map: dict = {}
         total_call_oi = 0
-        total_put_oi  = 0
+        total_put_oi = 0
         for row in option_data:
             k = int(float(row.get("strikePrice") or 0))
             if not k:
                 continue
             chain_map[k] = {
-                "ce":       round(float(row.get("call_ltp") or 0), 2),
-                "pe":       round(float(row.get("put_ltp")  or 0), 2),
-                "ce_oi":    int(row.get("call_oi") or 0),
-                "pe_oi":    int(row.get("put_oi")  or 0),
-                "ce_iv":    round(float(row.get("call_iv") or 0), 1),
-                "put_iv":   round(float(row.get("put_iv")  or 0), 1),
+                "ce": round(float(row.get("call_ltp") or 0), 2),
+                "pe": round(float(row.get("put_ltp") or 0), 2),
+                "ce_oi": int(row.get("call_oi") or 0),
+                "pe_oi": int(row.get("put_oi") or 0),
+                "ce_iv": round(float(row.get("call_iv") or 0), 1),
+                "put_iv": round(float(row.get("put_iv") or 0), 1),
                 "straddle": round(float(row.get("straddle") or 0), 2),
                 "ce_delta": round(float(row.get("ce_delta") or 0), 3),
                 "pe_delta": round(float(row.get("pe_delta") or 0), 3),
-                "ce_theta": round(float(row.get("theta") or row.get("ce_theta") or 0), 2),
-                "vega":     round(float(row.get("vega") or 0), 2),
+                "ce_theta": round(
+                    float(row.get("theta") or row.get("ce_theta") or 0), 2
+                ),
+                "vega": round(float(row.get("vega") or 0), 2),
                 # Upstox extras
                 "call_vol": int(row.get("call_volume") or 0),
-                "put_vol":  int(row.get("put_volume")  or 0),
+                "put_vol": int(row.get("put_volume") or 0),
                 "call_bid": round(float(row.get("call_bid") or 0), 2),
                 "call_ask": round(float(row.get("call_ask") or 0), 2),
-                "put_bid":  round(float(row.get("put_bid") or 0), 2),
-                "put_ask":  round(float(row.get("put_ask") or 0), 2),
+                "put_bid": round(float(row.get("put_bid") or 0), 2),
+                "put_ask": round(float(row.get("put_ask") or 0), 2),
             }
             total_call_oi += row.get("call_oi") or 0
-            total_put_oi  += row.get("put_oi")  or 0
+            total_put_oi += row.get("put_oi") or 0
 
         # ATM premiums
         atm_row = chain_map.get(atm, {})
-        atm_ce  = atm_row.get("ce", 0)
-        atm_pe  = atm_row.get("pe", 0)
+        atm_ce = atm_row.get("ce", 0)
+        atm_pe = atm_row.get("pe", 0)
 
         # OI walls
         ce_wall = max(
             (chain_map[k] | {"strike": k} for k in chain_map if k > atm),
-            key=lambda x: x.get("ce_oi", 0), default={}
+            key=lambda x: x.get("ce_oi", 0),
+            default={},
         )
         pe_wall = max(
             (chain_map[k] | {"strike": k} for k in chain_map if k < atm),
-            key=lambda x: x.get("pe_oi", 0), default={}
+            key=lambda x: x.get("pe_oi", 0),
+            default={},
         )
 
         atm_iv = atm_row.get("ce_iv") or atm_row.get("put_iv") or vix
@@ -461,12 +517,23 @@ def _refresh_one(index: str) -> None:
 
         # Compute signal with day range data for accurate closing pattern
         now_dt = datetime.datetime.now()
-        entry = _compute_signal(spot, atm, pcr, vix, step, chain_map,
-                               max_pain=int(max_pain or 0), expiry=expiry,
-                               index=index,
-                               day_open=day_open, day_high=day_high,
-                               day_low=day_low, prev_close=prev_close,
-                               hour=now_dt.hour, minute=now_dt.minute)
+        entry = _compute_signal(
+            spot,
+            atm,
+            pcr,
+            vix,
+            step,
+            chain_map,
+            max_pain=int(max_pain or 0),
+            expiry=expiry,
+            index=index,
+            day_open=day_open,
+            day_high=day_high,
+            day_low=day_low,
+            prev_close=prev_close,
+            hour=now_dt.hour,
+            minute=now_dt.minute,
+        )
         entry = _stabilize_signal(index, entry, atm, atm_ce, atm_pe)
 
         # ── Log prediction snapshot (fire-and-forget, never blocks) ──────
@@ -479,8 +546,11 @@ def _refresh_one(index: str) -> None:
                 except Exception:
                     pass
             from optionchain.prediction_service import (
-                log_prediction_snapshot, check_outcomes, update_signal_state,
+                log_prediction_snapshot,
+                check_outcomes,
+                update_signal_state,
             )
+
             prem = entry.get("premium", 0)
             dir_ = entry.get("direction", "WAIT")
             conf = entry.get("confidence", 0)
@@ -523,8 +593,9 @@ def _refresh_one(index: str) -> None:
                 t1=entry.get("t1", 0),
                 t2=entry.get("t2", 0),
             )
-            update_signal_state(index, f"BUY_{dir_}" if dir_ != "WAIT" else "WAIT",
-                                conf, spot)
+            update_signal_state(
+                index, f"BUY_{dir_}" if dir_ != "WAIT" else "WAIT", conf, spot
+            )
             check_outcomes(spot_getter=lambda idx: _get_spot_from_cache(idx))
         except Exception:
             pass
@@ -535,6 +606,7 @@ def _refresh_one(index: str) -> None:
             from marketdata.signal_engine import compute_signal as unified_compute
             from marketdata.narrative_engine import full_report as unified_report
             from marketdata.regime_learning import log_regime
+
             cs = ce_wall.get("strike", 0)
             ps = pe_wall.get("strike", 0)
             cwo = chain_map.get(cs, {}).get("ce_oi", 0) if cs else 0
@@ -549,12 +621,18 @@ def _refresh_one(index: str) -> None:
                 except Exception:
                     pass
             unified = unified_compute(
-                spot=spot, vix=float(vix or 15), pcr=float(pcr or 1),
+                spot=spot,
+                vix=float(vix or 15),
+                pcr=float(pcr or 1),
                 max_pain=int(max_pain or 0),
-                ce_wall_oi=cwo, pe_wall_oi=pwo,
-                ce_wall_dist=cwd, pe_wall_dist=pwd,
-                change_pct=spot_change_pct, dte=_udte,
-                atm=atm, step=step,
+                ce_wall_oi=cwo,
+                pe_wall_oi=pwo,
+                ce_wall_dist=cwd,
+                pe_wall_dist=pwd,
+                change_pct=spot_change_pct,
+                dte=_udte,
+                atm=atm,
+                step=step,
             )
             # Persist regime snapshot for historical learning
             try:
@@ -602,32 +680,32 @@ def _refresh_one(index: str) -> None:
         _pct = round((_s - _pc) / _pc * 100, 4) if _pc else 0.0
 
         payload = {
-            "ts":       now_ts,
-            "status":   _market_status(),
-            "spot":     _s,
-            "change":   _chg,
+            "ts": now_ts,
+            "status": _market_status(),
+            "spot": _s,
+            "change": _chg,
             "change_pct": _pct,
             "prev_close": _pc,
-            "atm":      atm,
-            "vix":      round(vix, 1),
-            "pcr":      round(pcr, 2),
+            "atm": atm,
+            "vix": round(vix, 1),
+            "pcr": round(pcr, 2),
             "max_pain": int(max_pain),
-            "expiry":   expiry,
-            "chain":    chain_map,     # {strike: {ce, pe, ce_oi, pe_oi, ...}}
-            "atm_ce":   atm_ce,
-            "atm_pe":   atm_pe,
-            "atm_iv":   round(atm_iv, 1),
+            "expiry": expiry,
+            "chain": chain_map,  # {strike: {ce, pe, ce_oi, pe_oi, ...}}
+            "atm_ce": atm_ce,
+            "atm_pe": atm_pe,
+            "atm_iv": round(atm_iv, 1),
             "straddle": round(atm_ce + atm_pe, 2),
-            "ce_wall":  ce_wall.get("strike", 0),
-            "pe_wall":  pe_wall.get("strike", 0),
+            "ce_wall": ce_wall.get("strike", 0),
+            "pe_wall": pe_wall.get("strike", 0),
             "total_call_oi": total_call_oi,
-            "total_put_oi":  total_put_oi,
-            "signal":   entry,
+            "total_put_oi": total_put_oi,
+            "signal": entry,
             "signal_unified": unified_entry,
-            "source":   source,
+            "source": source,
             "data_source": source,  # explicit field for UI display
         }
-        _store(index, payload)          # writes L1 (in-process) + L2 (Redis)
+        _store(index, payload)  # writes L1 (in-process) + L2 (Redis)
         _last_refresh[index] = time.time()
         logger.debug("Cache refreshed %s @ ₹%s", index, spot)
 
@@ -639,21 +717,23 @@ def _refresh_one(index: str) -> None:
 
 
 # ── Telegram notification triggers ────────────────────────────────────────────
-_morning_sent: set = set()          # tracks {(date, index)} to avoid re-sending
-_iv_spike_sent: dict = {}           # {index: float} last IV when spike was notified
+_morning_sent: set = set()  # tracks {(date, index)} to avoid re-sending
+_iv_spike_sent: dict = {}  # {index: float} last IV when spike was notified
+
 
 def _check_telegram_triggers(index: str, atm_iv: float, spot: float):
     """Fire Telegram + SMS notifications for NIFTY and SENSEX only."""
     try:
         import os
+
         # Need at least one notification channel active
-        has_tg  = bool(os.environ.get("TELEGRAM_BOT_TOKEN"))
+        has_tg = bool(os.environ.get("TELEGRAM_BOT_TOKEN"))
         has_sms = bool(os.environ.get("FAST2SMS_API_KEY"))
         if not has_tg and not has_sms:
             return
 
         now = datetime.datetime.now()
-        if now.weekday() >= 5:   # weekend — no notifications
+        if now.weekday() >= 5:  # weekend — no notifications
             return
 
         # Only NIFTY and SENSEX get notifications
@@ -664,8 +744,11 @@ def _check_telegram_triggers(index: str, atm_iv: float, spot: float):
 
         # Morning setup: 9:15–9:25 AM, once per (date, index) pair
         morning_key = (now.date(), index)
-        if (morning_key not in _morning_sent
-                and now.hour == 9 and 15 <= now.minute <= 25):
+        if (
+            morning_key not in _morning_sent
+            and now.hour == 9
+            and 15 <= now.minute <= 25
+        ):
             _morning_sent.add(morning_key)
             notify_morning_setup(index)
 
@@ -682,10 +765,23 @@ def _check_telegram_triggers(index: str, atm_iv: float, spot: float):
         pass
 
 
-def _compute_signal(spot, atm, pcr, vix, step, chain_map, max_pain=0, expiry=None,
-                    index="",
-                    day_open=None, day_high=None, day_low=None, prev_close=None,
-                    hour=12, minute=0) -> dict:
+def _compute_signal(
+    spot,
+    atm,
+    pcr,
+    vix,
+    step,
+    chain_map,
+    max_pain=0,
+    expiry=None,
+    index="",
+    day_open=None,
+    day_high=None,
+    day_low=None,
+    prev_close=None,
+    hour=12,
+    minute=0,
+) -> dict:
     """
     Unified signal computation — delegates to signal_engine_v2.
 
@@ -703,12 +799,20 @@ def _compute_signal(spot, atm, pcr, vix, step, chain_map, max_pain=0, expiry=Non
     pe_wall_k = atm - step * 5
     cw = pw = 0
     if chain_map:
-        _cw = max((k for k in chain_map if k > atm),
-                  key=lambda k: chain_map[k].get("ce_oi", 0), default=None)
-        _pw = max((k for k in chain_map if k < atm),
-                  key=lambda k: chain_map[k].get("pe_oi", 0), default=None)
-        if _cw: ce_wall_k = cw = _cw
-        if _pw: pe_wall_k = pw = _pw
+        _cw = max(
+            (k for k in chain_map if k > atm),
+            key=lambda k: chain_map[k].get("ce_oi", 0),
+            default=None,
+        )
+        _pw = max(
+            (k for k in chain_map if k < atm),
+            key=lambda k: chain_map[k].get("pe_oi", 0),
+            default=None,
+        )
+        if _cw:
+            ce_wall_k = cw = _cw
+        if _pw:
+            pe_wall_k = pw = _pw
 
     atm_row = chain_map.get(atm, {}) if chain_map else {}
     atm_ce = atm_row.get("ce", 0)
@@ -716,6 +820,7 @@ def _compute_signal(spot, atm, pcr, vix, step, chain_map, max_pain=0, expiry=Non
     iv = atm_row.get("ce_iv") or atm_row.get("put_iv") or float(vix or 15)
 
     from optionchain.signal_engine_v2 import compute_signal_v2
+
     result = compute_signal_v2(
         spot=spot,
         atm=atm,
@@ -745,7 +850,7 @@ def _compute_signal(spot, atm, pcr, vix, step, chain_map, max_pain=0, expiry=Non
 
 def _refresh_loop():
     """Background daemon: refreshes each index in round-robin."""
-    indices = ["NIFTY", "SENSEX"]
+    indices = ["NIFTY", "SENSEX", "BANKNIFTY"]
     i = 0
     _rate_limit_backoff = 0  # extra sleep when 429 hits
     # Stagger startup so all 3 don't hit simultaneously
@@ -760,7 +865,7 @@ def _refresh_loop():
             if i % len(indices) == 0:
                 time.sleep(REFRESH_INTERVAL + _rate_limit_backoff)
             else:
-                time.sleep(3)   # gap between indices (avoid burst)
+                time.sleep(3)  # gap between indices (avoid burst)
         except Exception as _e:
             _emsg = str(_e)
             if "429" in _emsg or "rate" in _emsg.lower():
@@ -768,7 +873,9 @@ def _refresh_loop():
                 logger.warning("Rate limit 429 — backing off %ds", _rate_limit_backoff)
                 time.sleep(_rate_limit_backoff)
             else:
-                logger.error("Cache refresh loop error [%s]: %s", idx, _e, exc_info=True)
+                logger.error(
+                    "Cache refresh loop error [%s]: %s", idx, _e, exc_info=True
+                )
                 time.sleep(5)
 
 

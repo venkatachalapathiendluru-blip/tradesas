@@ -96,7 +96,9 @@ def get_monthly_expiry(today: Optional[date] = None) -> date:
     return last_thursday
 
 
-def get_next_n_expiries(index: str = "NIFTY", count: int = 6, start_date: Optional[date] = None) -> list[date]:
+def get_next_n_expiries(
+    index: str = "NIFTY", count: int = 6, start_date: Optional[date] = None
+) -> list[date]:
     """
     Get next N expiry dates for given index.
 
@@ -170,7 +172,9 @@ def days_to_expiry(expiry_date: date, from_date: Optional[date] = None) -> int:
 
 
 # Convenience function for views
-def get_auto_expiry_for_view(request_expiry: Optional[str], index: str = "NIFTY") -> tuple[date, str]:
+def get_auto_expiry_for_view(
+    request_expiry: Optional[str], index: str = "NIFTY"
+) -> tuple[date, str]:
     """
     Get expiry date from request or auto-calculate.
 
@@ -184,7 +188,8 @@ def get_auto_expiry_for_view(request_expiry: Optional[str], index: str = "NIFTY"
     if request_expiry:
         try:
             from datetime import datetime
-            expiry = datetime.strptime(request_expiry, '%Y-%m-%d').date()
+
+            expiry = datetime.strptime(request_expiry, "%Y-%m-%d").date()
         except:
             expiry = get_nearest_expiry(index=index)
     else:

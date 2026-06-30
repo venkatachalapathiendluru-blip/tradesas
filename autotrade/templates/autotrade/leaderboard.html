@@ -1,0 +1,110 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Algo Leaderboard{% endblock %}
+
+{% block extra_css %}
+<style>
+.lb-wrap{max-width:900px;margin:0 auto;padding:12px 16px 40px}
+.lb-hdr{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.lb-hdr h1{font-size:18px;font-weight:800;color:var(--text-primary);margin:0}
+.lb-filters{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.lb-filter-btn{background:var(--bg-panel);border:1px solid var(--border);color:var(--text-muted);border-radius:20px;padding:4px 12px;font-size:10px;cursor:pointer;text-decoration:none}
+.lb-filter-btn.active,.lb-filter-btn:hover{border-color:var(--blue);color:var(--blue);background:rgba(59,130,246,.08)}
+.lb-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:8px;display:grid;grid-template-columns:28px 1fr repeat(5,80px) 60px;gap:10px;align-items:center}
+@media(max-width:700px){.lb-card{grid-template-columns:28px 1fr repeat(3,70px)}.lb-hide{display:none}}
+.lb-rank{font-size:16px;font-weight:900;color:var(--text-muted);text-align:center}
+.lb-rank.top{color:#f59e0b}
+.lb-name{font-size:12px;font-weight:700;color:var(--text-primary)}
+.lb-meta{font-size:9px;color:var(--text-muted);margin-top:2px}
+.lb-stat{text-align:center}
+.lb-stat-val{font-size:13px;font-weight:800;font-family:var(--mono)}
+.lb-stat-lbl{font-size:8px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
+.grade-badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:10px;font-weight:800}
+.grade-A{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2)}
+.grade-B{background:rgba(59,130,246,.12);color:#3b82f6;border:1px solid rgba(59,130,246,.2)}
+.grade-C{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.2)}
+.grade-D{background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.2)}
+.verified-badge{font-size:8px;padding:1px 5px;border-radius:3px;background:rgba(34,197,94,.1);color:#22c55e;border:1px solid rgba(34,197,94,.2);margin-left:4px}
+.lb-card-hdr{display:grid;grid-template-columns:28px 1fr repeat(5,80px) 60px;gap:10px;padding:6px 16px;margin-bottom:4px}
+@media(max-width:700px){.lb-card-hdr{grid-template-columns:28px 1fr repeat(3,70px)}}
+.lb-card-hdr span{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);text-align:center}
+.lb-card-hdr span:nth-child(2){text-align:left}
+.trophy-1{color:#ffd700}
+.trophy-2{color:#c0c0c0}
+.trophy-3{color:#cd7f32}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="lb-wrap">
+  <div class="lb-hdr">
+    <h1>🏆 Algo Leaderboard</h1>
+    <span style="font-size:10px;color:var(--text-muted)">Verified track records from live trading</span>
+  </div>
+
+  <div class="lb-filters">
+    <a href="?" class="lb-filter-btn {% if not index_filter %}active{% endif %}">All Indices</a>
+    <a href="?index=NIFTY" class="lb-filter-btn {% if index_filter == 'NIFTY' %}active{% endif %}">NIFTY</a>
+    <a href="?index=SENSEX" class="lb-filter-btn {% if index_filter == 'SENSEX' %}active{% endif %}">SENSEX</a>
+    <a href="?index=BANKNIFTY" class="lb-filter-btn {% if index_filter == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
+  </div>
+
+  {% if entries %}
+  <div class="lb-card-hdr">
+    <span>#</span>
+    <span>Strategy</span>
+    <span>Return</span>
+    <span>Win Rate</span>
+    <span class="lb-hide">Trades</span>
+    <span class="lb-hide">Drawdown</span>
+    <span class="lb-hide">Sharpe</span>
+    <span>Risk</span>
+  </div>
+
+  {% for e in entries %}
+  <div class="lb-card">
+    <div class="lb-rank {% if forloop.counter <= 3 %}top{% endif %}">
+      {% if forloop.counter == 1 %}🥇{% elif forloop.counter == 2 %}🥈{% elif forloop.counter == 3 %}🥉{% else %}{{ forloop.counter }}{% endif %}
+    </div>
+    <div>
+      <div class="lb-name">{{ e.name }}{% if e.verified %}<span class="verified-badge">✓ Verified</span>{% endif %}</div>
+      <div class="lb-meta">{{ e.index }} · {{ e.strategy_type }} · {{ e.period_days }}d · {{ e.total_trades }} trades{% if e.live_since %} · Live since {{ e.live_since|date:"d M Y" }}{% endif %}</div>
+    </div>
+    <div class="lb-stat">
+      <div class="lb-stat-val" style="color:{% if e.avg_return_pct >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if e.avg_return_pct >= 0 %}+{% endif %}{{ e.avg_return_pct|floatformat:1 }}%</div>
+      <div class="lb-stat-lbl">Avg Return</div>
+    </div>
+    <div class="lb-stat">
+      <div class="lb-stat-val">{{ e.win_rate|floatformat:1 }}%</div>
+      <div class="lb-stat-lbl">Win Rate</div>
+    </div>
+    <div class="lb-stat lb-hide">
+      <div class="lb-stat-val">{{ e.total_trades }}</div>
+      <div class="lb-stat-lbl">Trades</div>
+    </div>
+    <div class="lb-stat lb-hide">
+      <div class="lb-stat-val" style="color:#ef4444">{{ e.max_drawdown_pct|floatformat:1 }}%</div>
+      <div class="lb-stat-lbl">Max DD</div>
+    </div>
+    <div class="lb-stat lb-hide">
+      <div class="lb-stat-val">{% if e.sharpe_ratio %}{{ e.sharpe_ratio|floatformat:2 }}{% else %}—{% endif %}</div>
+      <div class="lb-stat-lbl">Sharpe</div>
+    </div>
+    <div class="lb-stat">
+      <span class="grade-badge grade-{{ e.risk_grade }}">{{ e.risk_grade }}</span>
+    </div>
+  </div>
+  {% endfor %}
+
+  {% else %}
+  <div style="text-align:center;padding:60px 16px;color:var(--text-muted)">
+    <div style="font-size:32px;margin-bottom:8px">🏆</div>
+    <div style="font-size:14px;font-weight:700;color:var(--text-primary);margin-bottom:4px">Leaderboard loading...</div>
+    <div style="font-size:12px">Run: python manage.py seed_leaderboard</div>
+  </div>
+  {% endif %}
+
+  <div style="margin-top:16px;padding:12px 16px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);font-size:9px;color:var(--text-muted)">
+    ℹ️ Returns are verified from live AutoTrade order history. Past performance does not guarantee future results. All F&O trading involves significant risk of capital loss.
+  </div>
+</div>
+{% endblock %}

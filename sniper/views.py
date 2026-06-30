@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.db.models import Q
 from django.core.paginator import Paginator
 from django.contrib.auth.decorators import login_required
+from accounts.decorators import preview_for_non_pro
 from marketdata.models import SniperLevel, SniperTrade
 
 logger = logging.getLogger(__name__)
@@ -31,27 +32,39 @@ BSE_HEADERS = {
     "Referer": "https://www.bseindia.com/",
 }
 
+
 # ==========================================================
 # 🔗 FETCHERS
 # ==========================================================
 def fetch_option_chain_for_sniper(symbol: str):
     """Fetch option chain using synthetic Black-Scholes (NSE is Akamai-blocked)."""
     from optionchain.services import fetch_option_chain as _fetch_oc
+
     idx = "SENSEX" if symbol == "SENSEX" else "NIFTY"
     option_data, underlying, _, _, _, _, _ = _fetch_oc(index=idx)
     # Convert synthetic format to NSE-style records expected by sniper
     nse_style = []
     for row in option_data:
-        nse_style.append({
-            "strikePrice": row["strikePrice"],
-            "CE": {"openInterest": row["call_oi"], "impliedVolatility": row["call_iv"]},
-            "PE": {"openInterest": row["put_oi"],  "impliedVolatility": row["put_iv"]},
-        })
+        nse_style.append(
+            {
+                "strikePrice": row["strikePrice"],
+                "CE": {
+                    "openInterest": row["call_oi"],
+                    "impliedVolatility": row["call_iv"],
+                },
+                "PE": {
+                    "openInterest": row["put_oi"],
+                    "impliedVolatility": row["put_iv"],
+                },
+            }
+        )
     return float(underlying), nse_style
+
 
 def fetch_sensex_close():
     """Fetch SENSEX live value via NSE allIndices / yfinance."""
     from marketdata.free_live_data import get_index_quote
+
     try:
         q = get_index_quote("SENSEX")
         price = q.get("price", 0)
@@ -60,6 +73,7 @@ def fetch_sensex_close():
     except Exception as e:
         logger.error(f"SENSEX fetch failed: {e}")
     return None
+
 
 # ==========================================================
 # 🧮 SNIPER CALCULATION CORE
@@ -72,32 +86,46 @@ def calculate_sniper_value(option_data, atm):
     # Handle both list (from fetcher) and dict (from cache) formats
     if isinstance(option_data, dict):
         # Use fewer strikes (11 instead of 21) for more local sensitivity
-        nearest_strikes = sorted(option_data.keys(), key=lambda x: abs(float(x) - atm))[:11]
+        nearest_strikes = sorted(option_data.keys(), key=lambda x: abs(float(x) - atm))[
+            :11
+        ]
         nearest = []
         for k in nearest_strikes:
             row = option_data[k]
-            nearest.append({
-                "CE": {"openInterest": row.get("ce_oi", 0), "impliedVolatility": row.get("ce_iv", 0)},
-                "PE": {"openInterest": row.get("pe_oi", 0), "impliedVolatility": row.get("put_iv", 0)},
-                "strikePrice": float(k)
-            })
+            nearest.append(
+                {
+                    "CE": {
+                        "openInterest": row.get("ce_oi", 0),
+                        "impliedVolatility": row.get("ce_iv", 0),
+                    },
+                    "PE": {
+                        "openInterest": row.get("pe_oi", 0),
+                        "impliedVolatility": row.get("put_iv", 0),
+                    },
+                    "strikePrice": float(k),
+                }
+            )
     else:
         nearest = sorted(option_data, key=lambda x: abs(x["strikePrice"] - atm))[:11]
 
     total_call_oi = sum((r.get("CE") or {}).get("openInterest", 0) for r in nearest)
     total_put_oi = sum((r.get("PE") or {}).get("openInterest", 0) for r in nearest)
-    total_call_iv = sum((r.get("CE") or {}).get("impliedVolatility", 0) for r in nearest if r.get("CE"))
-    total_put_iv = sum((r.get("PE") or {}).get("impliedVolatility", 0) for r in nearest if r.get("PE"))
-    
+    total_call_iv = sum(
+        (r.get("CE") or {}).get("impliedVolatility", 0) for r in nearest if r.get("CE")
+    )
+    total_put_iv = sum(
+        (r.get("PE") or {}).get("impliedVolatility", 0) for r in nearest if r.get("PE")
+    )
+
     avg_call_iv = total_call_iv / max(1, len([r for r in nearest if r.get("CE")]))
     avg_put_iv = total_put_iv / max(1, len([r for r in nearest if r.get("PE")]))
     iv_weight = abs(avg_call_iv - avg_put_iv)
     oi_ratio = total_call_oi / (total_put_oi + 1) if total_put_oi else 1
-    
+
     # Even higher sensitivity for synthetic/quiet data
     sniper_val = round(30 + (iv_weight * 12) + (abs(oi_ratio - 1) * 350), 2)
     sniper_val = max(25, min(sniper_val, 450))
-    
+
     # Tighter bias thresholds for active signals
     if oi_ratio > 1.05:
         bias = "Bearish"
@@ -105,18 +133,23 @@ def calculate_sniper_value(option_data, atm):
         bias = "Bullish"
     else:
         bias = "Neutral"
-    
+
     return sniper_val, bias
+
 
 def calculate_sniper_value_from_pcr(pcr, close, atm):
     """Fallback sniper calculation using only PCR."""
     oi_ratio = 1.0 / pcr if pcr > 0 else 1.0
     sniper_val = round(abs(oi_ratio - 1) * 400 + 50, 2)
     sniper_val = max(30, min(sniper_val, 350))
-    if oi_ratio > 1.05: bias = "Bearish"
-    elif oi_ratio < 0.95: bias = "Bullish"
-    else: bias = "Neutral"
+    if oi_ratio > 1.05:
+        bias = "Bearish"
+    elif oi_ratio < 0.95:
+        bias = "Bullish"
+    else:
+        bias = "Neutral"
     return sniper_val, bias
+
 
 def _estimate_atm_premium(index, atm, option_data):
     """
@@ -124,6 +157,7 @@ def _estimate_atm_premium(index, atm, option_data):
     Priority: (1) live option chain lastPrice → (2) VIX-based B-S estimate.
     """
     import math
+
     # Try live option chain
     if option_data:
         if isinstance(option_data, list):
@@ -144,6 +178,7 @@ def _estimate_atm_premium(index, atm, option_data):
     # VIX-based estimate (simplified ATM Black-Scholes approximation)
     try:
         from marketdata.models_indicators import VIXIndicator
+
         vix_row = VIXIndicator.objects.order_by("-date").first()
         vix = float(vix_row.vix_value) / 100 if vix_row else 0.14
         days = 5  # assume ~5 days to next expiry
@@ -160,7 +195,7 @@ def _estimate_atm_premium(index, atm, option_data):
 def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False):
     today = date.today()
     record_date = record_date or today
-    
+
     # Avoid overwriting past data with today's data unless forced
     if record_date < today and not force_update:
         existing = SniperLevel.objects.filter(date=record_date, index=index).first()
@@ -173,16 +208,23 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
         # For past dates, we can't get real option data easily, so we try to find a close price
         close_price = None
         option_data = None
-        
+
         if record_date == today:
             close_price, option_data = fetch_option_chain_for_sniper(index)
         else:
             from marketdata.models import MarketRecord
+
             # Try 1d record first, then any record for that day (e.g. 2m)
-            mr = MarketRecord.objects.filter(date=record_date, index=index, interval="1d").first()
+            mr = MarketRecord.objects.filter(
+                date=record_date, index=index, interval="1d"
+            ).first()
             if not mr:
-                mr = MarketRecord.objects.filter(date=record_date, index=index).order_by("-hour").first()
-            
+                mr = (
+                    MarketRecord.objects.filter(date=record_date, index=index)
+                    .order_by("-hour")
+                    .first()
+                )
+
             if mr:
                 close_price = float(mr.close)
             else:
@@ -198,22 +240,31 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
 
         step = 100 if index == "SENSEX" else 50
         atm = round(close_price / step) * step
-        
+
         if option_data:
             sniper_val, bias = calculate_sniper_value(option_data, atm)
         else:
             # If no option data, check if we have PCR in MarketRecord
-            sniper_val = 60.0 # Default
+            sniper_val = 60.0  # Default
             bias = "Neutral"
             if record_date < today:
                 from marketdata.models import MarketRecord
-                mr = MarketRecord.objects.filter(date=record_date, index=index, interval="1d").first()
+
+                mr = MarketRecord.objects.filter(
+                    date=record_date, index=index, interval="1d"
+                ).first()
                 if not mr:
-                    mr = MarketRecord.objects.filter(date=record_date, index=index).order_by("-hour").first()
-                
+                    mr = (
+                        MarketRecord.objects.filter(date=record_date, index=index)
+                        .order_by("-hour")
+                        .first()
+                    )
+
                 if mr and mr.pcr:
                     pcr = float(mr.pcr)
-                    sniper_val, bias = calculate_sniper_value_from_pcr(pcr, close_price, atm)
+                    sniper_val, bias = calculate_sniper_value_from_pcr(
+                        pcr, close_price, atm
+                    )
 
         sniper, _ = SniperLevel.objects.update_or_create(
             date=record_date,
@@ -238,9 +289,9 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
             action = assign_action(side, sniper, close_price, bias)
             # Use real premium for entry/SL/target, not sniper_val fractions
             entry = atm_premium
-            sl = round(entry * 0.75, 2)       # 25% stop loss
-            t1 = round(entry * 1.35, 2)        # 35% target 1
-            t2 = round(entry * 1.65, 2)        # 65% target 2
+            sl = round(entry * 0.75, 2)  # 25% stop loss
+            t1 = round(entry * 1.35, 2)  # 35% target 1
+            t2 = round(entry * 1.65, 2)  # 65% target 2
             SniperTrade.objects.create(
                 sniper=sniper,
                 side=side,
@@ -254,12 +305,15 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
                 action=action,
             )
 
-        logger.info(f"✅ {index} sniper updated: close={close_price}, sniper={sniper_val}, bias={bias}")
+        logger.info(
+            f"✅ {index} sniper updated: close={close_price}, sniper={sniper_val}, bias={bias}"
+        )
         return sniper
 
     except Exception as e:
         logger.error(f"❌ {index} compute failed: {e}")
         return None
+
 
 def assign_action(side, sniper, close, bias):
     if bias == "Bullish" and side == "CE":
@@ -273,6 +327,7 @@ def assign_action(side, sniper, close, bias):
         elif close <= sniper.lower:
             return "✅ PE Buy"
     return "⚖ Range Bound"
+
 
 # ==========================================================
 # 🔄 UNIFIED UPDATE WRAPPER
@@ -297,10 +352,11 @@ def update_all_indexes(record_date=None, days=0):
         with ThreadPoolExecutor() as executor:
             executor.map(safe_task, indexes)
 
+
 # ==========================================================
 # 🖥 DASHBOARD + API
 # ==========================================================
-@login_required
+@preview_for_non_pro
 def sniper_dashboard(request, index="NIFTY"):
     index = request.GET.get("index", index)
     days = int(request.GET.get("days", 30))
@@ -318,14 +374,16 @@ def sniper_dashboard(request, index="NIFTY"):
     today = date.today()
     # Auto-compute for today if missing or stale (if market is live)
     from optionchain.data_cache import _market_status
+
     is_live = _market_status() == "live"
-    
+
     existing_today = SniperLevel.objects.filter(index=index, date=today).first()
     if not existing_today:
         compute_sniper_for_index(record_date=today, index=index)
     elif is_live:
         # Force update if older than 5 minutes during market hours
         from django.core.cache import cache
+
         cache_key = f"sniper_last_update:{index}"
         if not cache.get(cache_key):
             compute_sniper_for_index(record_date=today, index=index, force_update=True)
@@ -339,9 +397,10 @@ def sniper_dashboard(request, index="NIFTY"):
     live = {}
     try:
         from optionchain.data_cache import get as dc_get
+
         cached = dc_get(index) or {}
         sig = cached.get("signal") or {}
-        
+
         # Real-time Sniper calculation
         live_sniper = None
         chain_map = cached.get("chain")
@@ -352,19 +411,19 @@ def sniper_dashboard(request, index="NIFTY"):
             live_sniper, live_bias = calculate_sniper_value(chain_map, atm)
 
         live = {
-            "spot":      spot,
-            "atm":       cached.get("atm"),
-            "pcr":       cached.get("pcr"),
+            "spot": spot,
+            "atm": cached.get("atm"),
+            "pcr": cached.get("pcr"),
             "direction": sig.get("direction", "WAIT"),
             "confidence": sig.get("confidence_label", "LOW"),
-            "premium":   sig.get("premium"),
-            "sl":        sig.get("sl"),
-            "t1":        sig.get("t1"),
-            "t2":        sig.get("t2"),
-            "ce_wall":   cached.get("ce_wall"),
-            "pe_wall":   cached.get("pe_wall"),
-            "sniper":    live_sniper,
-            "bias":      live_bias if chain_map else None,
+            "premium": sig.get("premium"),
+            "sl": sig.get("sl"),
+            "t1": sig.get("t1"),
+            "t2": sig.get("t2"),
+            "ce_wall": cached.get("ce_wall"),
+            "pe_wall": cached.get("pe_wall"),
+            "sniper": live_sniper,
+            "bias": live_bias if chain_map else None,
         }
     except Exception:
         pass
@@ -372,7 +431,7 @@ def sniper_dashboard(request, index="NIFTY"):
     sniper_list = []
     for s in snipers:
         trades = s.trades.all()
-        
+
         # DYNAMIC LIVE TRADES for today's record
         if s.date == today and live.get("spot"):
             dynamic_trades = []
@@ -390,30 +449,47 @@ def sniper_dashboard(request, index="NIFTY"):
         if min_conf:
             trades = [t for t in trades if t.confidence >= int(min_conf)]
         if search:
-            trades = [t for t in trades if search.lower() in t.note.lower() or search.lower() in str(t.strike).lower()]
-        
+            trades = [
+                t
+                for t in trades
+                if search.lower() in t.note.lower()
+                or search.lower() in str(t.strike).lower()
+            ]
+
         sniper_list.append({"sniper": s, "trades": trades})
 
     paginator = Paginator(sniper_list, 30)
     page_obj = paginator.get_page(request.GET.get("page"))
 
-    return render(request, "sniper/sniper_dashboard.html",
-                  {"active_nav": "sniper", "page_obj": page_obj, "days": days,
-                   "index": index, "live": live})
+    return render(
+        request,
+        "sniper/sniper_dashboard.html",
+        {
+            "active_nav": "sniper",
+            "page_obj": page_obj,
+            "days": days,
+            "index": index,
+            "live": live,
+        },
+    )
 
 
 def sniper_api(request):
     index = request.GET.get("index", "NIFTY")
-    req_date = datetime.strptime(request.GET.get("date", str(date.today())), "%Y-%m-%d").date()
+    req_date = datetime.strptime(
+        request.GET.get("date", str(date.today())), "%Y-%m-%d"
+    ).date()
     sniper = SniperLevel.objects.filter(index=index, date=req_date).first()
     if not sniper:
         sniper = compute_sniper_for_index(req_date, index=index)
-    return JsonResponse({
-        "index": sniper.index,
-        "date": str(sniper.date),
-        "atm": sniper.atm,
-        "sniper": sniper.sniper,
-        "upper": sniper.upper,
-        "lower": sniper.lower,
-        "bias": sniper.bias,
-    })
+    return JsonResponse(
+        {
+            "index": sniper.index,
+            "date": str(sniper.date),
+            "atm": sniper.atm,
+            "sniper": sniper.sniper,
+            "upper": sniper.upper,
+            "lower": sniper.lower,
+            "bias": sniper.bias,
+        }
+    )

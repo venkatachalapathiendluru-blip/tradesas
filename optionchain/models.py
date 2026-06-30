@@ -7,15 +7,18 @@ class PredictionSnapshot(models.Model):
     Every signal decision logged as a structured behavioural record.
     This is the core dataset for the learning engine.
     """
+
     timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
     index_name = models.CharField(max_length=20, db_index=True)
 
     # ── Signal decision ──────────────────────────────────────────────────
-    signal = models.CharField(max_length=20, db_index=True)   # BUY_CE / BUY_PE / WAIT
-    signal_bias = models.CharField(max_length=20, default="NEUTRAL")  # BULLISH / BEARISH / NEUTRAL
-    confidence = models.FloatField()           # 0-100
+    signal = models.CharField(max_length=20, db_index=True)  # BUY_CE / BUY_PE / WAIT
+    signal_bias = models.CharField(
+        max_length=20, default="NEUTRAL"
+    )  # BULLISH / BEARISH / NEUTRAL
+    confidence = models.FloatField()  # 0-100
     confidence_label = models.CharField(max_length=10, default="MEDIUM")
-    signal_strength = models.IntegerField(default=0)   # bull_score or bear_score (abs)
+    signal_strength = models.IntegerField(default=0)  # bull_score or bear_score (abs)
     signal_version = models.CharField(max_length=30, default="v1")
 
     # ── Market context ───────────────────────────────────────────────────
@@ -50,10 +53,14 @@ class PredictionSnapshot(models.Model):
     t2 = models.FloatField(null=True, blank=True)
 
     # ── v2 signal engine fields ──────────────────────────────────────────
-    trend_strength = models.FloatField(null=True, blank=True)     # 0-100
-    trade_permission = models.CharField(max_length=30, blank=True) # BUY_CE / WAIT_SIDEWAYS / etc
-    wait_reason = models.CharField(max_length=80, blank=True)     # why no trade
-    closing_pattern = models.CharField(max_length=40, blank=True) # close_near_high / late_selloff / etc
+    trend_strength = models.FloatField(null=True, blank=True)  # 0-100
+    trade_permission = models.CharField(
+        max_length=30, blank=True
+    )  # BUY_CE / WAIT_SIDEWAYS / etc
+    wait_reason = models.CharField(max_length=80, blank=True)  # why no trade
+    closing_pattern = models.CharField(
+        max_length=40, blank=True
+    )  # close_near_high / late_selloff / etc
 
     # ── Scenario probabilities (sum to 100) ─────────────────────────────
     scenario_bullish = models.FloatField(null=True, blank=True)
@@ -64,8 +71,8 @@ class PredictionSnapshot(models.Model):
     regime_transitions = models.JSONField(default=list)
 
     # ── Structured reason (the gold asset for AI training) ──────────────
-    reason_json = models.JSONField(default=dict)   # {"pcr":"bearish","vix":"stable",...}
-    reason_text = models.TextField(blank=True)     # human-readable summary
+    reason_json = models.JSONField(default=dict)  # {"pcr":"bearish","vix":"stable",...}
+    reason_text = models.TextField(blank=True)  # human-readable summary
 
     class Meta:
         db_table = "prediction_snapshots"
@@ -85,8 +92,10 @@ class SignalOutcome(models.Model):
     Tracks what happened AFTER a prediction was made.
     Filled asynchronously by the outcome checker background task.
     """
+
     prediction = models.OneToOneField(
-        PredictionSnapshot, on_delete=models.CASCADE,
+        PredictionSnapshot,
+        on_delete=models.CASCADE,
         related_name="outcome",
     )
 
@@ -97,30 +106,48 @@ class SignalOutcome(models.Model):
     future_spot_60m = models.FloatField(null=True, blank=True)
 
     # ── Premium extremes ─────────────────────────────────────────────────
-    premium_peak = models.FloatField(null=True, blank=True)   # max premium during life
-    premium_low = models.FloatField(null=True, blank=True)    # min premium during life
-    premium_final = models.FloatField(null=True, blank=True)  # premium at evaluation time
+    premium_peak = models.FloatField(null=True, blank=True)  # max premium during life
+    premium_low = models.FloatField(null=True, blank=True)  # min premium during life
+    premium_final = models.FloatField(
+        null=True, blank=True
+    )  # premium at evaluation time
 
     # ── Move tracking ────────────────────────────────────────────────────
-    max_favorable_move = models.FloatField(null=True, blank=True)  # max move IN our direction
-    max_adverse_move = models.FloatField(null=True, blank=True)    # max move AGAINST us
+    max_favorable_move = models.FloatField(
+        null=True, blank=True
+    )  # max move IN our direction
+    max_adverse_move = models.FloatField(null=True, blank=True)  # max move AGAINST us
 
     # ── Result ───────────────────────────────────────────────────────────
     result = models.CharField(
-        max_length=30, null=True, blank=True,
+        max_length=30,
+        null=True,
+        blank=True,
         help_text="HIT_T1 / HIT_T2 / HIT_SL / EXPIRED / INVALID / OPEN",
     )
     accuracy_score = models.FloatField(null=True, blank=True)  # 0.0 – 1.0
 
     # ── Direction accuracy components ────────────────────────────────────
-    direction_accuracy = models.FloatField(null=True, blank=True, help_text="Was direction correct? 0-1")
-    entry_quality = models.FloatField(null=True, blank=True, help_text="0-1: did premium offer good entry?")
-    max_drawdown = models.FloatField(null=True, blank=True, help_text="Worst adverse move in points")
-    rr_quality = models.FloatField(null=True, blank=True, help_text="0-1: did reward/risk pan out?")
-    timing_quality = models.FloatField(null=True, blank=True, help_text="0-1: was entry timing optimal?")
+    direction_accuracy = models.FloatField(
+        null=True, blank=True, help_text="Was direction correct? 0-1"
+    )
+    entry_quality = models.FloatField(
+        null=True, blank=True, help_text="0-1: did premium offer good entry?"
+    )
+    max_drawdown = models.FloatField(
+        null=True, blank=True, help_text="Worst adverse move in points"
+    )
+    rr_quality = models.FloatField(
+        null=True, blank=True, help_text="0-1: did reward/risk pan out?"
+    )
+    timing_quality = models.FloatField(
+        null=True, blank=True, help_text="0-1: was entry timing optimal?"
+    )
 
     # ── Failure analysis ─────────────────────────────────────────────────
-    failure_reasons = models.JSONField(default=list)   # ["vwap_rejection","fii_selloff",...]
+    failure_reasons = models.JSONField(
+        default=list
+    )  # ["vwap_rejection","fii_selloff",...]
     failure_detail = models.TextField(blank=True)
 
     updated_at = models.DateTimeField(auto_now=True)
@@ -138,6 +165,7 @@ class MarketSessionAnalysis(models.Model):
     Daily summary — one row per (date, index).
     Built by the nightly learning engine.
     """
+
     date = models.DateField(db_index=True)
     index_name = models.CharField(max_length=20)
 
@@ -175,6 +203,7 @@ class SignalStateLog(models.Model):
     Tracks signal lifecycle transitions.
     e.g. WAIT → FORMING → BUY_CE → WEAKENING → INVALIDATED → BUY_PE
     """
+
     timestamp = models.DateTimeField(auto_now_add=True)
     index_name = models.CharField(max_length=20)
     prev_state = models.CharField(max_length=30, blank=True)
@@ -183,8 +212,11 @@ class SignalStateLog(models.Model):
     spot = models.FloatField(null=True, blank=True)
     trigger = models.CharField(max_length=60, blank=True)  # why the transition happened
     prediction = models.ForeignKey(
-        PredictionSnapshot, on_delete=models.SET_NULL,
-        null=True, blank=True, related_name="state_transitions",
+        PredictionSnapshot,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="state_transitions",
     )
 
     class Meta:
@@ -197,4 +229,3 @@ class SignalStateLog(models.Model):
 
     def __str__(self):
         return f"{self.index_name}: {self.prev_state} → {self.curr_state}"
-

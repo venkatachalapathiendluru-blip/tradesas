@@ -17,12 +17,13 @@ _HAS_SCIPY = False  # scipy.stats disabled — use built-in math approximation
 
 try:
     from curl_cffi import requests as cffi_requests
+
     _HAS_CFFI = True
 except ImportError:
     _HAS_CFFI = False
 
 # ── Constants ──────────────────────────────────────────────────────────────
-RISK_FREE_RATE = 0.065          # India 6.5%
+RISK_FREE_RATE = 0.065  # India 6.5%
 NSE_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Accept": "application/json, text/plain, */*",
@@ -32,9 +33,9 @@ NSE_HEADERS = {
 }
 NSE_ALL_INDICES_API = "https://www.nseindia.com/api/allIndices"
 
-STEP_MAP = {"NIFTY": 50, "SENSEX": 100}
-NSE_SYMBOL_MAP = {"NIFTY": "NIFTY", "SENSEX": "NIFTY"}
-NSE_ALL_NAME = {"NIFTY": "NIFTY 50", "SENSEX": "INDIA VIX"}
+STEP_MAP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
+NSE_SYMBOL_MAP = {"NIFTY": "NIFTY", "SENSEX": "NIFTY", "BANKNIFTY": "NIFTY"}
+NSE_ALL_NAME = {"NIFTY": "NIFTY 50", "SENSEX": "INDIA VIX", "BANKNIFTY": "NIFTY BANK"}
 
 
 # ── Live spot + VIX from NSE allIndices ────────────────────────────────────
@@ -44,7 +45,11 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
         r = requests.get(NSE_ALL_INDICES_API, headers=NSE_HEADERS, timeout=5)
         rows = r.json().get("data", [])
         spot, vix = 0.0, 0.0
-        name_map = {"NIFTY": "NIFTY 50", "SENSEX": "S&P BSE SENSEX"}
+        name_map = {
+            "NIFTY": "NIFTY 50",
+            "SENSEX": "S&P BSE SENSEX",
+            "BANKNIFTY": "NIFTY BANK",
+        }
         target = name_map.get(index.upper(), "NIFTY 50")
         for row in rows:
             if row.get("index") == target:
@@ -59,7 +64,8 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
     # yfinance fallback
     try:
         import yfinance as yf, warnings
-        sym_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN"}
+
+        sym_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
         sym = sym_map.get(index.upper(), "^NSEI")
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -73,7 +79,7 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
         logger.debug("yfinance fallback failed: %s", e)
 
     # Hardcoded realistic defaults (better than 0)
-    defaults = {"NIFTY": 23650, "SENSEX": 75300}
+    defaults = {"NIFTY": 23650, "SENSEX": 75300, "BANKNIFTY": 57000}
     return float(defaults.get(index.upper(), 23650)), 18.0
 
 
@@ -106,48 +112,50 @@ def _try_nse_live(symbol: str, expiry: Optional[str]) -> Optional[dict]:
 #   SENSEX    : weekly, every THURSDAY  (weekday=3)  — BSE SENSEX
 #   BANKNIFTY : monthly only (SEBI discontinued weekly BankNifty Oct 2024)
 EXPIRY_WEEKDAY = {
-    "NIFTY":     1,   # Tuesday
-    "SENSEX":    3,   # Thursday
-    "BANKNIFTY": 1,   # Tuesday (monthly only; fall back to Tuesday for UI calc)
+    "NIFTY": 1,  # Tuesday
+    "SENSEX": 3,  # Thursday
+    "BANKNIFTY": 1,  # Tuesday (monthly only; fall back to Tuesday for UI calc)
 }
 
 # ── NSE 2025/2026 Trading Holidays ───────────────────────────────────────────
 # Weekday-only holidays (weekends are already non-trading).
-_NSE_HOLIDAYS: frozenset = frozenset({
-    # 2025 holidays
-    datetime.date(2025, 2, 26),   # Mahashivratri
-    datetime.date(2025, 3, 14),   # Holi
-    datetime.date(2025, 3, 31),   # Id-Ul-Fitr (Ramadan Eid)
-    datetime.date(2025, 4, 10),   # Shri Ram Navami
-    datetime.date(2025, 4, 14),   # Dr. Baba Saheb Ambedkar Jayanti
-    datetime.date(2025, 4, 18),   # Good Friday
-    datetime.date(2025, 5,  1),   # Maharashtra Day
-    datetime.date(2025, 8, 15),   # Independence Day
-    datetime.date(2025, 8, 27),   # Ganesh Chaturthi
-    datetime.date(2025, 10,  2),  # Gandhi Jayanti
-    datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan (Muhurat trading)
-    datetime.date(2025, 10, 25),  # Diwali Balipratipada
-    datetime.date(2025, 11,  5),  # Prakash Gurpurb / Guru Nanak Jayanti
-    datetime.date(2025, 12, 25),  # Christmas
-    # 2026 holidays (NSE official)
-    datetime.date(2026,  1, 15),  # Maharashtra Municipal Election
-    datetime.date(2026,  1, 26),  # Republic Day
-    datetime.date(2026,  3,  3),  # Holi
-    datetime.date(2026,  3, 26),  # Ram Navami
-    datetime.date(2026,  3, 31),  # Mahavir Jayanti
-    datetime.date(2026,  4,  3),  # Good Friday
-    datetime.date(2026,  4, 14),  # Ambedkar Jayanti
-    datetime.date(2026,  5,  1),  # Maharashtra Day
-    datetime.date(2026,  5, 28),  # Bakri Id
-    datetime.date(2026,  6, 26),  # Muharram
-    datetime.date(2026,  9, 14),  # Ganesh Chaturthi
-    datetime.date(2026, 10,  2),  # Gandhi Jayanti
-    datetime.date(2026, 10, 20),  # Dussehra
-    datetime.date(2026, 11,  8),  # Diwali Laxmi Pujan (Muhurat trading)
-    datetime.date(2026, 11, 10),  # Diwali Balipratipada
-    datetime.date(2026, 11, 24),  # Guru Nanak Jayanti
-    datetime.date(2026, 12, 25),  # Christmas
-})
+_NSE_HOLIDAYS: frozenset = frozenset(
+    {
+        # 2025 holidays
+        datetime.date(2025, 2, 26),  # Mahashivratri
+        datetime.date(2025, 3, 14),  # Holi
+        datetime.date(2025, 3, 31),  # Id-Ul-Fitr (Ramadan Eid)
+        datetime.date(2025, 4, 10),  # Shri Ram Navami
+        datetime.date(2025, 4, 14),  # Dr. Baba Saheb Ambedkar Jayanti
+        datetime.date(2025, 4, 18),  # Good Friday
+        datetime.date(2025, 5, 1),  # Maharashtra Day
+        datetime.date(2025, 8, 15),  # Independence Day
+        datetime.date(2025, 8, 27),  # Ganesh Chaturthi
+        datetime.date(2025, 10, 2),  # Gandhi Jayanti
+        datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan (Muhurat trading)
+        datetime.date(2025, 10, 25),  # Diwali Balipratipada
+        datetime.date(2025, 11, 5),  # Prakash Gurpurb / Guru Nanak Jayanti
+        datetime.date(2025, 12, 25),  # Christmas
+        # 2026 holidays (NSE official)
+        datetime.date(2026, 1, 15),  # Maharashtra Municipal Election
+        datetime.date(2026, 1, 26),  # Republic Day
+        datetime.date(2026, 3, 3),  # Holi
+        datetime.date(2026, 3, 26),  # Ram Navami
+        datetime.date(2026, 3, 31),  # Mahavir Jayanti
+        datetime.date(2026, 4, 3),  # Good Friday
+        datetime.date(2026, 4, 14),  # Ambedkar Jayanti
+        datetime.date(2026, 5, 1),  # Maharashtra Day
+        datetime.date(2026, 5, 28),  # Bakri Id
+        datetime.date(2026, 6, 26),  # Muharram
+        datetime.date(2026, 9, 14),  # Ganesh Chaturthi
+        datetime.date(2026, 10, 2),  # Gandhi Jayanti
+        datetime.date(2026, 10, 20),  # Dussehra
+        datetime.date(2026, 11, 8),  # Diwali Laxmi Pujan (Muhurat trading)
+        datetime.date(2026, 11, 10),  # Diwali Balipratipada
+        datetime.date(2026, 11, 24),  # Guru Nanak Jayanti
+        datetime.date(2026, 12, 25),  # Christmas
+    }
+)
 
 
 def _is_trading_holiday(d: datetime.date) -> bool:
@@ -165,7 +173,8 @@ def _prev_trading_day(d: datetime.date) -> datetime.date:
         if not _is_trading_holiday(d):
             return d
         d -= datetime.timedelta(days=1)
-    return d   # fallback (should never be reached for realistic calendars)
+    return d  # fallback (should never be reached for realistic calendars)
+
 
 # ── Per-index IV correction vs India VIX ───────────────────────────────────
 # Calibrated from real option chain data (May 2026):
@@ -182,11 +191,11 @@ def _vix_term_scale(dte: int) -> float:
       DTE≤7: post-weekly window → 0.93
     """
     if dte <= 1:
-        return 1.10   # expiry day/tomorrow — gamma + pin risk spikes IV well above VIX
+        return 1.10  # expiry day/tomorrow — gamma + pin risk spikes IV well above VIX
     if dte <= 3:
-        return 1.00   # weekly expiry window — at par with VIX
+        return 1.00  # weekly expiry window — at par with VIX
     if dte <= 7:
-        return 0.93   # post-weekly, pre-monthly
+        return 0.93  # post-weekly, pre-monthly
     if dte <= 15:
         return 0.88
     if dte >= 30:
@@ -197,6 +206,7 @@ def _vix_term_scale(dte: int) -> float:
 def _last_tuesday_of_month(year: int, month: int) -> datetime.date:
     """Return the last Tuesday of the given month, adjusted for NSE holidays."""
     import calendar
+
     last_day = calendar.monthrange(year, month)[1]
     d = datetime.date(year, month, last_day)
     # Walk back to the last Tuesday (weekday=1)
@@ -204,6 +214,7 @@ def _last_tuesday_of_month(year: int, month: int) -> datetime.date:
     raw = d - datetime.timedelta(days=offset)
     # If that Tuesday is an NSE holiday, shift to the previous trading day
     return _prev_trading_day(raw)
+
 
 def _next_expiry(index: str, n: int = 0) -> datetime.date:
     """
@@ -230,6 +241,20 @@ def _next_expiry(index: str, n: int = 0) -> datetime.date:
 
 
 def _expiry_list(index: str, count: int = 4) -> List[str]:
+    # BANKNIFTY is monthly-only (SEBI Oct 2024) — last Tuesday of each month
+    if index.upper() == "BANKNIFTY":
+        today = datetime.date.today()
+        results = []
+        year, month = today.year, today.month
+        while len(results) < count:
+            exp = _last_tuesday_of_month(year, month)
+            if exp >= today:
+                results.append(exp.strftime("%d-%b-%Y").upper())
+            month += 1
+            if month > 12:
+                month = 1
+                year += 1
+        return results
     return [_next_expiry(index, n).strftime("%d-%b-%Y").upper() for n in range(count)]
 
 
@@ -237,17 +262,22 @@ def _expiry_list(index: str, count: int = 4) -> List[str]:
 def _norm_cdf(x: float) -> float:
     # Rational approximation (Abramowitz & Stegun 26.2.17) — no scipy needed
     t = 1 / (1 + 0.2316419 * abs(x))
-    poly = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+    poly = t * (
+        0.319381530
+        + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))
+    )
     p = 1 - (1 / math.sqrt(2 * math.pi)) * math.exp(-0.5 * x * x) * poly
     return p if x >= 0 else 1 - p
 
 
-def _bs_price(S: float, K: float, T: float, r: float, sigma: float) -> Tuple[float, float, float]:
+def _bs_price(
+    S: float, K: float, T: float, r: float, sigma: float
+) -> Tuple[float, float, float]:
     """Returns (CE premium, PE premium, IV used)."""
     if T <= 0:
         T = 1 / 365
     try:
-        d1 = (math.log(S / K) + (r + sigma ** 2 / 2) * T) / (sigma * math.sqrt(T))
+        d1 = (math.log(S / K) + (r + sigma**2 / 2) * T) / (sigma * math.sqrt(T))
         d2 = d1 - sigma * math.sqrt(T)
         ce = S * _norm_cdf(d1) - K * math.exp(-r * T) * _norm_cdf(d2)
         pe = K * math.exp(-r * T) * _norm_cdf(-d2) - S * _norm_cdf(-d1)
@@ -269,40 +299,56 @@ def _bs_greeks(S: float, K: float, T: float, r: float, sigma: float) -> Dict:
     Theta is per-day; Vega is per 1% IV change.
     """
     if T <= 0:
-        T = 1 / (365 * 8)   # ~1 hour remaining
+        T = 1 / (365 * 8)  # ~1 hour remaining
     try:
-        d1 = (math.log(S / K) + (r + sigma ** 2 / 2) * T) / (sigma * math.sqrt(T))
+        d1 = (math.log(S / K) + (r + sigma**2 / 2) * T) / (sigma * math.sqrt(T))
         d2 = d1 - sigma * math.sqrt(T)
         phi = _norm_pdf(d1)
 
         ce_delta = round(_norm_cdf(d1), 4)
-        pe_delta = round(_norm_cdf(d1) - 1, 4)           # negative for puts
-        gamma    = round(phi / (S * sigma * math.sqrt(T)), 6)
-        vega     = round(S * phi * math.sqrt(T) * 0.01, 2)   # per 1% vol change
+        pe_delta = round(_norm_cdf(d1) - 1, 4)  # negative for puts
+        gamma = round(phi / (S * sigma * math.sqrt(T)), 6)
+        vega = round(S * phi * math.sqrt(T) * 0.01, 2)  # per 1% vol change
 
         # Theta per calendar day (annualised / 365)
         ce_theta = round(
-            (-(S * phi * sigma) / (2 * math.sqrt(T))
-             - r * K * math.exp(-r * T) * _norm_cdf(d2)) / 365, 2
+            (
+                -(S * phi * sigma) / (2 * math.sqrt(T))
+                - r * K * math.exp(-r * T) * _norm_cdf(d2)
+            )
+            / 365,
+            2,
         )
         pe_theta = round(
-            (-(S * phi * sigma) / (2 * math.sqrt(T))
-             + r * K * math.exp(-r * T) * _norm_cdf(-d2)) / 365, 2
+            (
+                -(S * phi * sigma) / (2 * math.sqrt(T))
+                + r * K * math.exp(-r * T) * _norm_cdf(-d2)
+            )
+            / 365,
+            2,
         )
         return {
             "ce_delta": ce_delta,
             "pe_delta": pe_delta,
-            "gamma":    gamma,
+            "gamma": gamma,
             "ce_theta": ce_theta,
             "pe_theta": pe_theta,
-            "vega":     vega,
+            "vega": vega,
         }
     except Exception:
-        return {"ce_delta": 0, "pe_delta": 0, "gamma": 0,
-                "ce_theta": 0, "pe_theta": 0, "vega": 0}
+        return {
+            "ce_delta": 0,
+            "pe_delta": 0,
+            "gamma": 0,
+            "ce_theta": 0,
+            "pe_theta": 0,
+            "vega": 0,
+        }
 
 
-def _oi_model(spot: float, strike: float, step: float, atm: float, dte: int = 7) -> Tuple[int, int]:
+def _oi_model(
+    spot: float, strike: float, step: float, atm: float, dte: int = 7
+) -> Tuple[int, int]:
     """
     Realistic estimated OI for synthetic chain (NSE data unavailable).
     Scaled to match real NSE near-expiry NIFTY OI ranges (thousands, not millions).
@@ -312,7 +358,7 @@ def _oi_model(spot: float, strike: float, step: float, atm: float, dte: int = 7)
 
     # Knuth multiplicative hash — cheap, reproducible, strike-dependent noise
     r = ((int(strike) * 2_654_435_761) & 0xFFFF_FFFF) / 0xFFFF_FFFF  # 0.0–1.0
-    var = 0.75 + r * 0.50   # multiplier 0.75–1.25
+    var = 0.75 + r * 0.50  # multiplier 0.75–1.25
 
     # DTE-based baseline to match real NSE OI ranges
     if dte <= 1:
@@ -325,28 +371,35 @@ def _oi_model(spot: float, strike: float, step: float, atm: float, dte: int = 7)
         BASE = 2_000_000
 
     # OI peaks 1–2 strikes OTM (max-pain zone / write concentration)
-    if dist == 0:   scale = 0.90
-    elif dist <= 2: scale = 1.25
-    elif dist <= 4: scale = 0.80
-    elif dist <= 6: scale = 0.50
-    else:           scale = 0.30
+    if dist == 0:
+        scale = 0.90
+    elif dist <= 2:
+        scale = 1.25
+    elif dist <= 4:
+        scale = 0.80
+    elif dist <= 6:
+        scale = 0.50
+    else:
+        scale = 0.30
 
     base_oi = int(BASE * scale * var)
 
-    if strike < atm:     # put wall — more PE OI below ATM
-        put_oi  = int(base_oi * 1.30)
+    if strike < atm:  # put wall — more PE OI below ATM
+        put_oi = int(base_oi * 1.30)
         call_oi = int(base_oi * 0.60)
-    elif strike > atm:   # call wall — more CE OI above ATM
+    elif strike > atm:  # call wall — more CE OI above ATM
         call_oi = int(base_oi * 1.30)
-        put_oi  = int(base_oi * 0.60)
-    else:                # ATM — balanced with slight put premium
+        put_oi = int(base_oi * 0.60)
+    else:  # ATM — balanced with slight put premium
         call_oi = int(base_oi * 0.95)
-        put_oi  = int(base_oi * 1.05)
+        put_oi = int(base_oi * 1.05)
     return call_oi, put_oi
 
 
 # ── Synthetic option chain ─────────────────────────────────────────────────
-def _build_synthetic_chain(index: str, expiry: str) -> Tuple[List[Dict], float, List[str], float, float, int, str]:
+def _build_synthetic_chain(
+    index: str, expiry: str
+) -> Tuple[List[Dict], float, List[str], float, float, int, str]:
     spot, vix = _fetch_live_spot_and_vix(index)
     step = STEP_MAP.get(index.upper(), 50)
 
@@ -366,9 +419,9 @@ def _build_synthetic_chain(index: str, expiry: str) -> Tuple[List[Dict], float, 
     # On weekends, real market prices reflect the last trading day (Friday).
     # Use Friday as the pricing reference so T matches how real premiums were set.
     wd = today.weekday()  # Mon=0 … Sat=5, Sun=6
-    if wd == 5:           # Saturday → back to Friday
+    if wd == 5:  # Saturday → back to Friday
         pricing_date = today - datetime.timedelta(days=1)
-    elif wd == 6:         # Sunday → back to Friday
+    elif wd == 6:  # Sunday → back to Friday
         pricing_date = today - datetime.timedelta(days=2)
     else:
         pricing_date = today
@@ -391,10 +444,11 @@ def _build_synthetic_chain(index: str, expiry: str) -> Tuple[List[Dict], float, 
         # Market opens 9:15, closes 15:30 IST = 6.25 hrs total.
         # Real IV on expiry day ≈ VIX * 1.25–1.35 (calibrated from May 2026 data).
         import datetime as _dt2
+
         _ist = _dt2.timezone(_dt2.timedelta(hours=5, minutes=30))
         _now = _dt2.datetime.now(_ist)
         _close = _now.replace(hour=15, minute=30, second=0, microsecond=0)
-        _open  = _now.replace(hour=9,  minute=15, second=0, microsecond=0)
+        _open = _now.replace(hour=9, minute=15, second=0, microsecond=0)
         _remaining_hrs = max((_close - _now).total_seconds() / 3600, 0.25)
         T = _remaining_hrs / 8760
         # IV on expiry day rises intraday as time erodes; 1.30x VIX is reasonable mid-session
@@ -431,33 +485,35 @@ def _build_synthetic_chain(index: str, expiry: str) -> Tuple[List[Dict], float, 
 
         greeks = _bs_greeks(spot, K, T, RISK_FREE_RATE, pricing_sigma)
 
-        option_data.append({
-            "strikePrice": K,
-            "call_ltp":    ce_ltp,
-            "call_oi":     call_oi,
-            "call_iv":     iv,
-            "put_ltp":     pe_ltp,
-            "put_oi":      put_oi,
-            "put_iv":      iv,
-            "call_volume": call_oi // 10,
-            "put_volume":  put_oi // 10,
-            "straddle":    round(ce_ltp + pe_ltp, 2),
-            "ce_delta":    greeks["ce_delta"],
-            "pe_delta":    greeks["pe_delta"],
-            "gamma":       greeks["gamma"],
-            "ce_theta":    greeks["ce_theta"],
-            "pe_theta":    greeks["pe_theta"],
-            "vega":        greeks["vega"],
-            "dte":         dte,
-        })
+        option_data.append(
+            {
+                "strikePrice": K,
+                "call_ltp": ce_ltp,
+                "call_oi": call_oi,
+                "call_iv": iv,
+                "put_ltp": pe_ltp,
+                "put_oi": put_oi,
+                "put_iv": iv,
+                "call_volume": call_oi // 10,
+                "put_volume": put_oi // 10,
+                "straddle": round(ce_ltp + pe_ltp, 2),
+                "ce_delta": greeks["ce_delta"],
+                "pe_delta": greeks["pe_delta"],
+                "gamma": greeks["gamma"],
+                "ce_theta": greeks["ce_theta"],
+                "pe_theta": greeks["pe_theta"],
+                "vega": greeks["vega"],
+                "dte": dte,
+            }
+        )
 
     # Max pain: strike that minimises total intrinsic loss to option buyers
     max_pain_strike = atm
     max_pain_val = float("inf")
     for k in strikes:
         total_loss = sum(
-            max(0, k - row["strikePrice"]) * row["call_oi"] +
-            max(0, row["strikePrice"] - k) * row["put_oi"]
+            max(0, k - row["strikePrice"]) * row["call_oi"]
+            + max(0, row["strikePrice"] - k) * row["put_oi"]
             for row in option_data
         )
         if total_loss < max_pain_val:
@@ -474,7 +530,9 @@ def _build_synthetic_chain(index: str, expiry: str) -> Tuple[List[Dict], float, 
 
 
 # ── Groww live data for SENSEX (BSE options) ───────────────────────────────
-def _try_groww_sensex(expiry_str: str) -> Optional[Tuple[List[Dict], float, List[str], float, float, int, str]]:
+def _try_groww_sensex(
+    expiry_str: str,
+) -> Optional[Tuple[List[Dict], float, List[str], float, float, int, str]]:
     """Fetch real SENSEX option chain (LTP + OI + Greeks) from Groww BSE API."""
     try:
         from accounts.groww_data import fetch_groww_greeks
@@ -499,7 +557,9 @@ def _try_groww_sensex(expiry_str: str) -> Optional[Tuple[List[Dict], float, List
         return None
 
     # Require at least one strike with real LTP to consider this "live"
-    has_live_ltp = any(greeks.get(K, {}).get("ce", {}).get("ltp", 0) > 0 for K in strikes)
+    has_live_ltp = any(
+        greeks.get(K, {}).get("ce", {}).get("ltp", 0) > 0 for K in strikes
+    )
 
     today = datetime.date.today()
     wd = today.weekday()
@@ -520,12 +580,12 @@ def _try_groww_sensex(expiry_str: str) -> Optional[Tuple[List[Dict], float, List
         ce = row.get("ce", {})
         pe = row.get("pe", {})
 
-        call_ltp  = ce.get("ltp", 0)
-        put_ltp   = pe.get("ltp", 0)
-        call_oi   = ce.get("oi", 0)
-        put_oi    = pe.get("oi", 0)
-        call_iv   = ce.get("iv", 0)
-        put_iv    = pe.get("iv", 0)
+        call_ltp = ce.get("ltp", 0)
+        put_ltp = pe.get("ltp", 0)
+        call_oi = ce.get("oi", 0)
+        put_oi = pe.get("oi", 0)
+        call_iv = ce.get("iv", 0)
+        put_iv = pe.get("iv", 0)
 
         # If LTP missing but IV available, compute via BS
         if (not call_ltp or not put_ltp) and (call_iv or put_iv):
@@ -538,35 +598,37 @@ def _try_groww_sensex(expiry_str: str) -> Optional[Tuple[List[Dict], float, List
                 put_ltp = bs_pe
 
         total_call_oi += call_oi
-        total_put_oi  += put_oi
+        total_put_oi += put_oi
 
-        option_data.append({
-            "strikePrice":  float(K),
-            "call_ltp":     round(float(call_ltp), 2),
-            "call_oi":      call_oi,
-            "call_iv":      round(float(call_iv), 2),
-            "put_ltp":      round(float(put_ltp), 2),
-            "put_oi":       put_oi,
-            "put_iv":       round(float(put_iv), 2),
-            "call_volume":  ce.get("volume", 0),
-            "put_volume":   pe.get("volume", 0),
-            "straddle":     round(float(call_ltp) + float(put_ltp), 2),
-            "ce_delta":     round(ce.get("delta", 0), 4),
-            "pe_delta":     round(pe.get("delta", 0), 4),
-            "gamma":        round(ce.get("gamma", 0), 6),
-            "ce_theta":     round(ce.get("theta", 0), 2),
-            "pe_theta":     round(pe.get("theta", 0), 2),
-            "vega":         round(ce.get("vega", 0), 2),
-            "dte":          dte,
-        })
+        option_data.append(
+            {
+                "strikePrice": float(K),
+                "call_ltp": round(float(call_ltp), 2),
+                "call_oi": call_oi,
+                "call_iv": round(float(call_iv), 2),
+                "put_ltp": round(float(put_ltp), 2),
+                "put_oi": put_oi,
+                "put_iv": round(float(put_iv), 2),
+                "call_volume": ce.get("volume", 0),
+                "put_volume": pe.get("volume", 0),
+                "straddle": round(float(call_ltp) + float(put_ltp), 2),
+                "ce_delta": round(ce.get("delta", 0), 4),
+                "pe_delta": round(pe.get("delta", 0), 4),
+                "gamma": round(ce.get("gamma", 0), 6),
+                "ce_theta": round(ce.get("theta", 0), 2),
+                "pe_theta": round(pe.get("theta", 0), 2),
+                "vega": round(ce.get("vega", 0), 2),
+                "dte": dte,
+            }
+        )
 
     # Max pain
     max_pain_strike = float(atm)
     max_pain_val = float("inf")
     for k in [r["strikePrice"] for r in option_data]:
         total_loss = sum(
-            max(0, k - r["strikePrice"]) * r["call_oi"] +
-            max(0, r["strikePrice"] - k) * r["put_oi"]
+            max(0, k - r["strikePrice"]) * r["call_oi"]
+            + max(0, r["strikePrice"] - k) * r["put_oi"]
             for r in option_data
         )
         if total_loss < max_pain_val:
@@ -575,7 +637,11 @@ def _try_groww_sensex(expiry_str: str) -> Optional[Tuple[List[Dict], float, List
 
     pcr = round(total_put_oi / max(total_call_oi, 1), 2)
     all_expiries = _expiry_list("SENSEX", count=6)
-    source = "🟢 Live data from Groww BSE" if has_live_ltp else "🟡 Groww Greeks + BS pricing (BSE)"
+    source = (
+        "🟢 Live data from Groww BSE"
+        if has_live_ltp
+        else "🟡 Groww Greeks + BS pricing (BSE)"
+    )
     note = f"{source} (spot={spot:,.0f}, DTE={dte})."
     return option_data, spot, all_expiries, pcr, max_pain_strike, step, note
 
@@ -603,6 +669,7 @@ def fetch_option_chain(
     if index in ("NIFTY",):
         try:
             from optionchain.angelone import fetch_angelone_option_chain
+
             ao_result = fetch_angelone_option_chain(index, expiry)
             if ao_result:
                 return ao_result
@@ -640,17 +707,19 @@ def fetch_option_chain(
             total_call_oi += call_oi
             total_put_oi += put_oi
 
-            option_data.append({
-                "strikePrice": strike,
-                "call_ltp": ce.get("lastPrice", 0),
-                "call_oi": call_oi,
-                "call_iv": ce.get("impliedVolatility", 0),
-                "put_ltp": pe.get("lastPrice", 0),
-                "put_oi": put_oi,
-                "put_iv": pe.get("impliedVolatility", 0),
-                "call_volume": ce.get("totalTradedVolume", 0),
-                "put_volume": pe.get("totalTradedVolume", 0),
-            })
+            option_data.append(
+                {
+                    "strikePrice": strike,
+                    "call_ltp": ce.get("lastPrice", 0),
+                    "call_oi": call_oi,
+                    "call_iv": ce.get("impliedVolatility", 0),
+                    "put_ltp": pe.get("lastPrice", 0),
+                    "put_oi": put_oi,
+                    "put_iv": pe.get("impliedVolatility", 0),
+                    "call_volume": ce.get("totalTradedVolume", 0),
+                    "put_volume": pe.get("totalTradedVolume", 0),
+                }
+            )
 
         # Max pain
         strikes_list = [r["strikePrice"] for r in option_data]
@@ -658,8 +727,8 @@ def fetch_option_chain(
         max_pain_val = float("inf")
         for k in strikes_list:
             total_loss = sum(
-                max(0, k - r["strikePrice"]) * r["call_oi"] +
-                max(0, r["strikePrice"] - k) * r["put_oi"]
+                max(0, k - r["strikePrice"]) * r["call_oi"]
+                + max(0, r["strikePrice"] - k) * r["put_oi"]
                 for r in option_data
             )
             if total_loss < max_pain_val:
@@ -667,39 +736,50 @@ def fetch_option_chain(
                 max_pain_strike = k
 
         pcr = round(total_put_oi / max(total_call_oi, 1), 2)
-        return option_data, underlying, all_expiries, pcr, max_pain_strike, step, "🟢 Live data from NSE."
+        return (
+            option_data,
+            underlying,
+            all_expiries,
+            pcr,
+            max_pain_strike,
+            step,
+            "🟢 Live data from NSE.",
+        )
 
     # ── data_cache fallback (Angel One background cache — real LTP + OI) ──
     # Used after market close when live API calls fail but cache has today's data.
     try:
         from optionchain.data_cache import get as _dc_get
+
         _cached = _dc_get(index)
-        _chain  = _cached.get("chain") if _cached else None
+        _chain = _cached.get("chain") if _cached else None
         if _chain and isinstance(_chain, dict) and len(_chain) >= 5:
-            step   = STEP_MAP.get(index, 50)
-            spot   = float(_cached.get("spot") or 0)
-            pcr_c  = float(_cached.get("pcr") or 1.0)
-            mp_c   = float(_cached.get("max_pain") or 0)
-            exp_c  = _cached.get("expiry") or expiry
-            ts_c   = _cached.get("ts", "?")
+            step = STEP_MAP.get(index, 50)
+            spot = float(_cached.get("spot") or 0)
+            pcr_c = float(_cached.get("pcr") or 1.0)
+            mp_c = float(_cached.get("max_pain") or 0)
+            exp_c = _cached.get("expiry") or expiry
+            ts_c = _cached.get("ts", "?")
 
             option_data = []
             for strike, row in sorted(_chain.items()):
                 k = int(strike)
-                option_data.append({
-                    "strikePrice": k,
-                    "call_ltp":  float(row.get("ce") or row.get("call_ltp") or 0),
-                    "call_oi":   int(row.get("ce_oi") or row.get("call_oi") or 0),
-                    "call_iv":   float(row.get("ce_iv") or row.get("call_iv") or 0),
-                    "put_ltp":   float(row.get("pe") or row.get("put_ltp") or 0),
-                    "put_oi":    int(row.get("pe_oi") or row.get("put_oi") or 0),
-                    "put_iv":    float(row.get("put_iv") or 0),
-                    "ce_delta":  float(row.get("ce_delta") or 0),
-                    "pe_delta":  float(row.get("pe_delta") or 0),
-                    "ce_theta":  float(row.get("ce_theta") or 0),
-                    "vega":      float(row.get("vega") or 0),
-                    "straddle":  float(row.get("straddle") or 0),
-                })
+                option_data.append(
+                    {
+                        "strikePrice": k,
+                        "call_ltp": float(row.get("ce") or row.get("call_ltp") or 0),
+                        "call_oi": int(row.get("ce_oi") or row.get("call_oi") or 0),
+                        "call_iv": float(row.get("ce_iv") or row.get("call_iv") or 0),
+                        "put_ltp": float(row.get("pe") or row.get("put_ltp") or 0),
+                        "put_oi": int(row.get("pe_oi") or row.get("put_oi") or 0),
+                        "put_iv": float(row.get("put_iv") or 0),
+                        "ce_delta": float(row.get("ce_delta") or 0),
+                        "pe_delta": float(row.get("pe_delta") or 0),
+                        "ce_theta": float(row.get("ce_theta") or 0),
+                        "vega": float(row.get("vega") or 0),
+                        "straddle": float(row.get("straddle") or 0),
+                    }
+                )
             if option_data and spot:
                 all_exp = _expiry_list(index)
                 note = f"🟡 Cached data — market closed. Last updated {ts_c} IST. Real OI + LTP from Angel One."
@@ -708,7 +788,9 @@ def fetch_option_chain(
         logger.debug("data_cache fallback failed: %s", _ce)
 
     # ── Synthetic fallback (Black-Scholes estimates) ──
-    sensex_note = "SENSEX options (BSE) — Groww unavailable. " if index == "SENSEX" else ""
+    sensex_note = (
+        "SENSEX options (BSE) — Groww unavailable. " if index == "SENSEX" else ""
+    )
     result = _build_synthetic_chain(index, expiry)
     note = sensex_note + result[6]
     return result[0], result[1], result[2], result[3], result[4], result[5], note

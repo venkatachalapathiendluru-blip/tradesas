@@ -210,9 +210,16 @@ class TestTradeAction:
 class TestComputeSignal:
     def test_bullish_case(self):
         sig = compute_signal(
-            spot=18500, vix=14, pcr=1.3, max_pain=18450,
-            ce_wall_oi=200, pe_wall_oi=800, change_pct=0.6,
-            dte=5, atm=18500, step=50,
+            spot=18500,
+            vix=14,
+            pcr=1.3,
+            max_pain=18450,
+            ce_wall_oi=200,
+            pe_wall_oi=800,
+            change_pct=0.6,
+            dte=5,
+            atm=18500,
+            step=50,
         )
         assert sig.direction in ("BULLISH", "BEARISH", "NEUTRAL")
         assert 0 <= sig.confidence_score <= 100
@@ -221,27 +228,48 @@ class TestComputeSignal:
 
     def test_bearish_case(self):
         sig = compute_signal(
-            spot=18500, vix=20, pcr=0.7, max_pain=18600,
-            ce_wall_oi=900, pe_wall_oi=100, change_pct=-0.8,
-            dte=3, atm=18500, step=50,
+            spot=18500,
+            vix=20,
+            pcr=0.7,
+            max_pain=18600,
+            ce_wall_oi=900,
+            pe_wall_oi=100,
+            change_pct=-0.8,
+            dte=3,
+            atm=18500,
+            step=50,
         )
         assert sig.direction in ("BULLISH", "BEARISH", "NEUTRAL")
         assert 0 <= sig.confidence_score <= 100
 
     def test_panic_case(self):
         sig = compute_signal(
-            spot=18500, vix=28, pcr=0.9, max_pain=18500,
-            ce_wall_oi=500, pe_wall_oi=500, change_pct=-1.5,
-            dte=1, atm=18500, step=50,
+            spot=18500,
+            vix=28,
+            pcr=0.9,
+            max_pain=18500,
+            ce_wall_oi=500,
+            pe_wall_oi=500,
+            change_pct=-1.5,
+            dte=1,
+            atm=18500,
+            step=50,
         )
         assert sig.trade_action == "AVOID"
         assert sig.blocked == True
 
     def test_entry_prices_populated(self):
         sig = compute_signal(
-            spot=18500, vix=14, pcr=1.4, max_pain=18400,
-            ce_wall_oi=100, pe_wall_oi=900, change_pct=0.8,
-            dte=7, atm=18500, step=50,
+            spot=18500,
+            vix=14,
+            pcr=1.4,
+            max_pain=18400,
+            ce_wall_oi=100,
+            pe_wall_oi=900,
+            change_pct=0.8,
+            dte=7,
+            atm=18500,
+            step=50,
         )
         if sig.trade_action in ("BUY_CE", "BUY_PE"):
             assert sig.entry_zone is not None
@@ -250,26 +278,47 @@ class TestComputeSignal:
 
     def test_entry_prices_not_populated_when_waiting(self):
         sig = compute_signal(
-            spot=18500, vix=15, pcr=1.0, max_pain=18500,
-            ce_wall_oi=500, pe_wall_oi=500, change_pct=0.1,
-            dte=7, atm=0, step=50,
+            spot=18500,
+            vix=15,
+            pcr=1.0,
+            max_pain=18500,
+            ce_wall_oi=500,
+            pe_wall_oi=500,
+            change_pct=0.1,
+            dte=7,
+            atm=0,
+            step=50,
         )
         if sig.trade_action == "WAIT":
             assert sig.entry_zone is None or sig.entry_zone == (None, None)
 
     def test_ai_coach_not_empty(self):
         sig = compute_signal(
-            spot=18500, vix=15, pcr=1.1, max_pain=18450,
-            ce_wall_oi=300, pe_wall_oi=700, change_pct=0.3,
-            dte=5, atm=18500, step=50,
+            spot=18500,
+            vix=15,
+            pcr=1.1,
+            max_pain=18450,
+            ce_wall_oi=300,
+            pe_wall_oi=700,
+            change_pct=0.3,
+            dte=5,
+            atm=18500,
+            step=50,
         )
         assert len(sig.ai_coach) > 0
 
     def test_component_scores_populated(self):
         sig = compute_signal(
-            spot=18500, vix=15, pcr=1.0, max_pain=18500,
-            ce_wall_oi=500, pe_wall_oi=500, change_pct=0,
-            dte=7, atm=18500, step=50,
+            spot=18500,
+            vix=15,
+            pcr=1.0,
+            max_pain=18500,
+            ce_wall_oi=500,
+            pe_wall_oi=500,
+            change_pct=0,
+            dte=7,
+            atm=18500,
+            step=50,
         )
         assert len(sig.component_scores) == 5
         for name, comp in sig.component_scores.items():
@@ -278,8 +327,15 @@ class TestComputeSignal:
 
     def test_zero_vix_doesnt_crash(self):
         sig = compute_signal(
-            spot=18500, vix=0, pcr=1.0, max_pain=18500,
-            ce_wall_oi=0, pe_wall_oi=0, change_pct=0,
-            dte=7, atm=18500, step=50,
+            spot=18500,
+            vix=0,
+            pcr=1.0,
+            max_pain=18500,
+            ce_wall_oi=0,
+            pe_wall_oi=0,
+            change_pct=0,
+            dte=7,
+            atm=18500,
+            step=50,
         )
         assert sig.confidence_score >= 0

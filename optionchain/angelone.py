@@ -22,37 +22,52 @@ logger = logging.getLogger(__name__)
 _SMARTAPI_AVAILABLE = True
 
 # ── Session + instruments cache ───────────────────────────────────────────────
-_session_cache: Dict = {}          # {"obj": SmartConnect, "expires": float}
-_instruments_cache: Dict = {}      # {"data": [...], "expires": float}
-_SESSION_TTL    = 25 * 60          # 25 min (tokens last 30 min)
-_INSTRUMENTS_TTL = 6 * 3600       # 6 hours
+_session_cache: Dict = {}  # {"obj": SmartConnect, "expires": float}
+_instruments_cache: Dict = {}  # {"data": [...], "expires": float}
+_SESSION_TTL = 25 * 60  # 25 min (tokens last 30 min)
+_INSTRUMENTS_TTL = 6 * 3600  # 6 hours
 
 INSTRUMENTS_URL = (
     "https://margincalculator.angelbroking.com"
     "/OpenAPI_File/files/OpenAPIScripMaster.json"
 )
-_INSTRUMENTS_FILE = os.path.join(os.path.dirname(__file__), "..", ".cache", "OpenAPIScripMaster.json")
+_INSTRUMENTS_FILE = os.path.join(
+    os.path.dirname(__file__), "..", ".cache", "OpenAPIScripMaster.json"
+)
 
 INDEX_NAME_MAP = {
     "NIFTY": "NIFTY",
 }
 EXPIRY_FMT_SHORT = {
-    "JAN": "JAN", "FEB": "FEB", "MAR": "MAR", "APR": "APR",
-    "MAY": "MAY", "JUN": "JUN", "JUL": "JUL", "AUG": "AUG",
-    "SEP": "SEP", "OCT": "OCT", "NOV": "NOV", "DEC": "DEC",
+    "JAN": "JAN",
+    "FEB": "FEB",
+    "MAR": "MAR",
+    "APR": "APR",
+    "MAY": "MAY",
+    "JUN": "JUN",
+    "JUL": "JUL",
+    "AUG": "AUG",
+    "SEP": "SEP",
+    "OCT": "OCT",
+    "NOV": "NOV",
+    "DEC": "DEC",
 }
 
 
 # ── Credentials ───────────────────────────────────────────────────────────────
 def _get_credentials() -> Optional[Dict]:
-    api_key   = os.environ.get("ANGELONE_API_KEY", "").strip()
+    api_key = os.environ.get("ANGELONE_API_KEY", "").strip()
     client_id = os.environ.get("ANGELONE_CLIENT_ID", "").strip()
-    mpin      = os.environ.get("ANGELONE_MPIN", "").strip()
-    totp_sec  = os.environ.get("ANGELONE_TOTP_SECRET", "").strip()
+    mpin = os.environ.get("ANGELONE_MPIN", "").strip()
+    totp_sec = os.environ.get("ANGELONE_TOTP_SECRET", "").strip()
     if not all([api_key, client_id, mpin]):
         return None
-    return {"api_key": api_key, "client_id": client_id,
-            "mpin": mpin, "totp_secret": totp_sec}
+    return {
+        "api_key": api_key,
+        "client_id": client_id,
+        "mpin": mpin,
+        "totp_secret": totp_sec,
+    }
 
 
 # ── Session login (cached) ────────────────────────────────────────────────────
@@ -98,12 +113,17 @@ def _get_instruments() -> List[Dict]:
 
     # Try local cache first (survives restarts)
     local_path = os.path.abspath(_INSTRUMENTS_FILE)
-    if os.path.exists(local_path) and (now - os.path.getmtime(local_path)) < _INSTRUMENTS_TTL:
+    if (
+        os.path.exists(local_path)
+        and (now - os.path.getmtime(local_path)) < _INSTRUMENTS_TTL
+    ):
         try:
             with open(local_path) as f:
                 data = json.load(f)
             _instruments_cache = {"data": data, "expires": now + _INSTRUMENTS_TTL}
-            logger.info("Angel One instruments loaded from local cache: %d records", len(data))
+            logger.info(
+                "Angel One instruments loaded from local cache: %d records", len(data)
+            )
             return data
         except Exception:
             pass
@@ -133,7 +153,7 @@ def _build_token_map(index: str, expiry_str: str) -> Dict[Tuple[float, str], str
     Returns {(strike, 'CE'): token, (strike, 'PE'): token, ...}
     Strike stored as float (raw, e.g. 24000.0).
     """
-    ao_expiry = _expiry_to_angelone(expiry_str)   # '26MAY2026'
+    ao_expiry = _expiry_to_angelone(expiry_str)  # '26MAY2026'
     # Instruments file stores expiry as '26MAY2026' in 'expiry' field
     name = INDEX_NAME_MAP.get(index.upper())
     if not name:
@@ -143,12 +163,14 @@ def _build_token_map(index: str, expiry_str: str) -> Dict[Tuple[float, str], str
     token_map: Dict[Tuple[float, str], str] = {}
 
     for item in instruments:
-        if (item.get("name") == name
-                and item.get("expiry") == ao_expiry
-                and item.get("instrumenttype") == "OPTIDX"):
+        if (
+            item.get("name") == name
+            and item.get("expiry") == ao_expiry
+            and item.get("instrumenttype") == "OPTIDX"
+        ):
             sym = item.get("symbol", "")
-            opt_type = sym[-2:]        # 'CE' or 'PE'
-            raw_strike = float(item.get("strike", 0)) / 100   # stored as *100
+            opt_type = sym[-2:]  # 'CE' or 'PE'
+            raw_strike = float(item.get("strike", 0)) / 100  # stored as *100
             token_map[(raw_strike, opt_type)] = item["token"]
 
     logger.debug("Token map for %s %s: %d entries", index, expiry_str, len(token_map))
@@ -170,8 +192,12 @@ def fetch_angelone_option_chain(
 
     try:
         from optionchain.services import (
-            _expiry_list, STEP_MAP, _fetch_live_spot_and_vix,
-            _bs_greeks, _bs_price, RISK_FREE_RATE,
+            _expiry_list,
+            STEP_MAP,
+            _fetch_live_spot_and_vix,
+            _bs_greeks,
+            _bs_price,
+            RISK_FREE_RATE,
         )
 
         step = STEP_MAP.get(index.upper(), 50)
@@ -186,7 +212,9 @@ def fetch_angelone_option_chain(
 
         today = datetime.date.today()
         wd = today.weekday()
-        pricing_date = today - datetime.timedelta(days=(1 if wd == 5 else (2 if wd == 6 else 0)))
+        pricing_date = today - datetime.timedelta(
+            days=(1 if wd == 5 else (2 if wd == 6 else 0))
+        )
         try:
             exp_date = datetime.datetime.strptime(expiry, "%d-%b-%Y").date()
         except ValueError:
@@ -218,8 +246,10 @@ def fetch_angelone_option_chain(
         # ── getMarketData(FULL) for LTP + OI ──────────────────────────────────
         market_resp = obj.getMarketData("FULL", {"NFO": nfo_tokens})
         if not market_resp or not market_resp.get("status"):
-            logger.warning("Angel One getMarketData failed: %s",
-                           market_resp.get("message") if market_resp else "None")
+            logger.warning(
+                "Angel One getMarketData failed: %s",
+                market_resp.get("message") if market_resp else "None",
+            )
             return None
 
         fetched = market_resp.get("data", {}).get("fetched", [])
@@ -228,6 +258,7 @@ def fetch_angelone_option_chain(
 
         # ── optionGreek for IV + Greeks (rate-limited, cached 30s) ───────────
         import time as _time
+
         _gk = f"_greek_cache_{index}"
         greek_map: Dict[Tuple[float, str], Dict] = {}
         greek_cache = getattr(fetch_angelone_option_chain, _gk, None)
@@ -236,24 +267,32 @@ def fetch_angelone_option_chain(
         else:
             try:
                 ao_expiry_fmt = _expiry_to_angelone(expiry)
-                greek_resp = obj.optionGreek({"name": INDEX_NAME_MAP.get(index.upper(), index),
-                                              "expirydate": ao_expiry_fmt})
+                greek_resp = obj.optionGreek(
+                    {
+                        "name": INDEX_NAME_MAP.get(index.upper(), index),
+                        "expirydate": ao_expiry_fmt,
+                    }
+                )
                 if greek_resp and greek_resp.get("status"):
-                    for row in (greek_resp.get("data") or []):
+                    for row in greek_resp.get("data") or []:
                         try:
-                            k  = float(row["strikePrice"])
+                            k = float(row["strikePrice"])
                             ot = row["optionType"].upper()
                             greek_map[(k, ot)] = row
                         except (KeyError, ValueError):
                             pass
-                    setattr(fetch_angelone_option_chain, _gk, {"ts": _time.time(), "data": greek_map})
+                    setattr(
+                        fetch_angelone_option_chain,
+                        _gk,
+                        {"ts": _time.time(), "data": greek_map},
+                    )
             except Exception:
                 pass  # rate-limited or unavailable — use cached or BS fallback
 
         # ── Merge into option_data ────────────────────────────────────────────
         option_data: List[Dict] = []
         total_call_oi = 0
-        total_put_oi  = 0
+        total_put_oi = 0
         T = max(dte, 0.5) / 365
 
         for K in strikes:
@@ -264,75 +303,77 @@ def fetch_angelone_option_chain(
             pe_mkt = token_data.get(pe_tok, {}) if pe_tok else {}
 
             call_ltp = float(ce_mkt.get("ltp", 0) or 0)
-            put_ltp  = float(pe_mkt.get("ltp", 0) or 0)
-            call_oi  = int(ce_mkt.get("opnInterest", 0) or 0)
-            put_oi   = int(pe_mkt.get("opnInterest", 0) or 0)
+            put_ltp = float(pe_mkt.get("ltp", 0) or 0)
+            call_oi = int(ce_mkt.get("opnInterest", 0) or 0)
+            put_oi = int(pe_mkt.get("opnInterest", 0) or 0)
             call_vol = int(ce_mkt.get("tradeVolume", 0) or 0)
-            put_vol  = int(pe_mkt.get("tradeVolume", 0) or 0)
+            put_vol = int(pe_mkt.get("tradeVolume", 0) or 0)
 
             # Greeks from optionGreek endpoint
             ce_grk = greek_map.get((float(K), "CE"), {})
             pe_grk = greek_map.get((float(K), "PE"), {})
             call_iv = float(ce_grk.get("impliedVolatility", 0) or 0)
-            put_iv  = float(pe_grk.get("impliedVolatility", 0) or 0)
+            put_iv = float(pe_grk.get("impliedVolatility", 0) or 0)
 
             # Fall back to BS greeks if optionGreek missing
             sigma = (call_iv or put_iv or vix) / 100
-            bsg   = _bs_greeks(spot, K, T, RISK_FREE_RATE, sigma)
+            bsg = _bs_greeks(spot, K, T, RISK_FREE_RATE, sigma)
 
-            ce_delta  = float(ce_grk.get("delta", bsg["ce_delta"]) or bsg["ce_delta"])
-            pe_delta  = float(pe_grk.get("delta", bsg["pe_delta"]) or bsg["pe_delta"])
-            gamma     = float(ce_grk.get("gamma", bsg["gamma"]) or bsg["gamma"])
-            ce_theta  = float(ce_grk.get("theta", bsg["ce_theta"]) or bsg["ce_theta"])
-            pe_theta  = float(pe_grk.get("theta", bsg["pe_theta"]) or bsg["pe_theta"])
-            vega_val  = float(ce_grk.get("vega", bsg["vega"]) or bsg["vega"])
+            ce_delta = float(ce_grk.get("delta", bsg["ce_delta"]) or bsg["ce_delta"])
+            pe_delta = float(pe_grk.get("delta", bsg["pe_delta"]) or bsg["pe_delta"])
+            gamma = float(ce_grk.get("gamma", bsg["gamma"]) or bsg["gamma"])
+            ce_theta = float(ce_grk.get("theta", bsg["ce_theta"]) or bsg["ce_theta"])
+            pe_theta = float(pe_grk.get("theta", bsg["pe_theta"]) or bsg["pe_theta"])
+            vega_val = float(ce_grk.get("vega", bsg["vega"]) or bsg["vega"])
 
             # If LTP is zero (illiquid strike) compute via BS with real IV
             if not call_ltp and call_iv:
                 call_ltp, _, _ = _bs_price(spot, K, T, RISK_FREE_RATE, call_iv / 100)
             if not put_ltp and put_iv:
-                _, put_ltp, _  = _bs_price(spot, K, T, RISK_FREE_RATE, put_iv / 100)
+                _, put_ltp, _ = _bs_price(spot, K, T, RISK_FREE_RATE, put_iv / 100)
 
             total_call_oi += call_oi
-            total_put_oi  += put_oi
+            total_put_oi += put_oi
 
-            option_data.append({
-                "strikePrice": float(K),
-                "call_ltp":    round(call_ltp, 2),
-                "call_oi":     call_oi,
-                "call_iv":     round(call_iv, 2),
-                "put_ltp":     round(put_ltp, 2),
-                "put_oi":      put_oi,
-                "put_iv":      round(put_iv, 2),
-                "call_volume": call_vol,
-                "put_volume":  put_vol,
-                "straddle":    round(call_ltp + put_ltp, 2),
-                "ce_delta":    round(ce_delta, 4),
-                "pe_delta":    round(pe_delta, 4),
-                "gamma":       round(gamma, 6),
-                "ce_theta":    round(ce_theta, 2),
-                "pe_theta":    round(pe_theta, 2),
-                "vega":        round(vega_val, 2),
-                "dte":         dte,
-            })
+            option_data.append(
+                {
+                    "strikePrice": float(K),
+                    "call_ltp": round(call_ltp, 2),
+                    "call_oi": call_oi,
+                    "call_iv": round(call_iv, 2),
+                    "put_ltp": round(put_ltp, 2),
+                    "put_oi": put_oi,
+                    "put_iv": round(put_iv, 2),
+                    "call_volume": call_vol,
+                    "put_volume": put_vol,
+                    "straddle": round(call_ltp + put_ltp, 2),
+                    "ce_delta": round(ce_delta, 4),
+                    "pe_delta": round(pe_delta, 4),
+                    "gamma": round(gamma, 6),
+                    "ce_theta": round(ce_theta, 2),
+                    "pe_theta": round(pe_theta, 2),
+                    "vega": round(vega_val, 2),
+                    "dte": dte,
+                }
+            )
 
         if not option_data:
             return None
 
         # ── Max pain ──────────────────────────────────────────────────────────
         max_pain_strike = float(atm)
-        max_pain_val    = float("inf")
+        max_pain_val = float("inf")
         for k in [r["strikePrice"] for r in option_data]:
             loss = sum(
-                max(0, k - r["strikePrice"]) * r["call_oi"] +
-                max(0, r["strikePrice"] - k) * r["put_oi"]
+                max(0, k - r["strikePrice"]) * r["call_oi"]
+                + max(0, r["strikePrice"] - k) * r["put_oi"]
                 for r in option_data
             )
             if loss < max_pain_val:
-                max_pain_val    = loss
+                max_pain_val = loss
                 max_pain_strike = k
 
-        pcr  = round(total_put_oi / max(total_call_oi, 1), 2)
+        pcr = round(total_put_oi / max(total_call_oi, 1), 2)
         note = (
             f"🟢 Live data from Angel One SmartAPI "
             f"(spot={spot:,.0f}, VIX={vix:.1f}%, DTE={dte})."
@@ -344,7 +385,9 @@ def fetch_angelone_option_chain(
         return None
 
 
-def fetch_angelone_historical_data(index: str, days: int = 30, interval: str = "ONE_DAY") -> Optional[List[Dict]]:
+def fetch_angelone_historical_data(
+    index: str, days: int = 30, interval: str = "ONE_DAY"
+) -> Optional[List[Dict]]:
     """
     Fetch index OHLC historical candles using Angel One’s official getCandleData API.
     Returns standard list of dicts:
@@ -360,32 +403,35 @@ def fetch_angelone_historical_data(index: str, days: int = 30, interval: str = "
         "NIFTY": ("NSE", "99926000"),
         "SENSEX": ("BSE", "99919000"),
     }
-    
+
     key = index.upper().replace(" ", "").replace("_", "")
     if key not in token_map:
         logger.warning("Angel One: unknown index key %s", index)
         return None
 
     exchange, token = token_map[key]
-    
+
     # Calculate fromdate and todate in Asia/Kolkata timezone
     import pytz
+
     ist = pytz.timezone("Asia/Kolkata")
     now_dt = datetime.datetime.now(ist)
     from_dt = now_dt - datetime.timedelta(days=days)
-    
+
     fromdate_str = from_dt.strftime("%Y-%m-%d %H:%M")
     todate_str = now_dt.strftime("%Y-%m-%d %H:%M")
-    
+
     try:
-        resp = obj.getCandleData({
-            "exchange": exchange,
-            "symboltoken": token,
-            "interval": interval,
-            "fromdate": fromdate_str,
-            "todate": todate_str
-        })
-        
+        resp = obj.getCandleData(
+            {
+                "exchange": exchange,
+                "symboltoken": token,
+                "interval": interval,
+                "fromdate": fromdate_str,
+                "todate": todate_str,
+            }
+        )
+
         if resp and resp.get("status") and resp.get("data"):
             raw_candles = resp.get("data") or []
             parsed_candles = []
@@ -399,28 +445,34 @@ def fetch_angelone_historical_data(index: str, days: int = 30, interval: str = "
                         t_part = dt_obj.time()
                     except Exception:
                         try:
-                            dt_obj = datetime.datetime.strptime(dt_str[:16], "%Y-%m-%d %H:%M")
+                            dt_obj = datetime.datetime.strptime(
+                                dt_str[:16], "%Y-%m-%d %H:%M"
+                            )
                             d_part = dt_obj.date()
                             t_part = dt_obj.time()
                         except Exception:
-                            d_part = datetime.datetime.strptime(dt_str.split("T")[0], "%Y-%m-%d").date()
+                            d_part = datetime.datetime.strptime(
+                                dt_str.split("T")[0], "%Y-%m-%d"
+                            ).date()
                             t_part = None
-                    
+
                     o = float(row[1])
                     h = float(row[2])
                     l = float(row[3])
                     c = float(row[4])
                     v = int(row[5]) if len(row) > 5 else 0
-                    
-                    parsed_candles.append({
-                        "date": d_part,
-                        "time": t_part,
-                        "open": o,
-                        "high": h,
-                        "low": l,
-                        "close": c,
-                        "volume": v,
-                    })
+
+                    parsed_candles.append(
+                        {
+                            "date": d_part,
+                            "time": t_part,
+                            "open": o,
+                            "high": h,
+                            "low": l,
+                            "close": c,
+                            "volume": v,
+                        }
+                    )
             return parsed_candles
     except Exception as e:
         logger.warning("Angel One getCandleData failed for %s: %s", index, e)
@@ -479,13 +531,13 @@ def fetch_angelone_index_quotes(indices: List[str]) -> Dict[str, Dict]:
 # ── Historical OHLCV candles ──────────────────────────────────────────────────
 # NSE index tokens for getCandleData
 _INDEX_TOKENS = {
-    "NIFTY":  ("NSE", "26000"),
+    "NIFTY": ("NSE", "26000"),
     "SENSEX": ("BSE", "1"),
-    "VIX":    ("NSE", "26017"),
+    "VIX": ("NSE", "26017"),
 }
 
-_hist_cache: Dict = {}          # {key: {"data": [...], "expires": float}}
-_HIST_TTL = 15 * 60             # 15-minute cache (candles don't change intraday)
+_hist_cache: Dict = {}  # {key: {"data": [...], "expires": float}}
+_HIST_TTL = 15 * 60  # 15-minute cache (candles don't change intraday)
 
 
 def fetch_historical_candles(
@@ -527,16 +579,17 @@ def _fetch_from_angelone(index: str, interval: str, days: int) -> List[Dict]:
 
     try:
         import datetime as _dt
+
         today = _dt.date.today()
-        from_dt = today - _dt.timedelta(days=days + 10)   # extra buffer for weekends
-        to_dt   = today
+        from_dt = today - _dt.timedelta(days=days + 10)  # extra buffer for weekends
+        to_dt = today
 
         params = {
-            "exchange":    exch,
+            "exchange": exch,
             "symboltoken": token,
-            "interval":    interval,
-            "fromdate":    f"{from_dt} 09:15",
-            "todate":      f"{to_dt} 15:30",
+            "interval": interval,
+            "fromdate": f"{from_dt} 09:15",
+            "todate": f"{to_dt} 15:30",
         }
         resp = obj.getCandleData(params)
         if not resp or not resp.get("status"):
@@ -548,19 +601,21 @@ def _fetch_from_angelone(index: str, interval: str, days: int) -> List[Dict]:
         for r in rows:
             # format: [timestamp, open, high, low, close, volume]
             try:
-                ts_str = str(r[0])[:10]   # '2026-05-25'
-                result.append({
-                    "date":   ts_str,
-                    "open":   round(float(r[1]), 2),
-                    "high":   round(float(r[2]), 2),
-                    "low":    round(float(r[3]), 2),
-                    "close":  round(float(r[4]), 2),
-                    "volume": int(r[5]) if len(r) > 5 else 0,
-                })
+                ts_str = str(r[0])[:10]  # '2026-05-25'
+                result.append(
+                    {
+                        "date": ts_str,
+                        "open": round(float(r[1]), 2),
+                        "high": round(float(r[2]), 2),
+                        "low": round(float(r[3]), 2),
+                        "close": round(float(r[4]), 2),
+                        "volume": int(r[5]) if len(r) > 5 else 0,
+                    }
+                )
             except (IndexError, ValueError, TypeError):
                 continue
         logger.info("AO historical %s %s: %d candles", index, interval, len(result))
-        return result[-days:]   # trim to requested count
+        return result[-days:]  # trim to requested count
     except Exception as e:
         logger.warning("AO getCandleData error [%s]: %s", index, e)
         return []
@@ -573,9 +628,9 @@ def _fetch_from_yfinance(index: str, interval: str, days: int) -> List[Dict]:
         import datetime as _dt
 
         ticker_map = {
-            "NIFTY":  "^NSEI",
+            "NIFTY": "^NSEI",
             "SENSEX": "^BSESN",
-            "VIX":    "^INDIAVIX",
+            "VIX": "^INDIAVIX",
         }
         ticker = ticker_map.get(index.upper())
         if not ticker:
@@ -583,18 +638,23 @@ def _fetch_from_yfinance(index: str, interval: str, days: int) -> List[Dict]:
 
         # Map interval
         yf_interval_map = {
-            "ONE_DAY":     "1d",
-            "ONE_HOUR":    "1h",
+            "ONE_DAY": "1d",
+            "ONE_HOUR": "1h",
             "THIRTY_MINUTE": "30m",
             "FIFTEEN_MINUTE": "15m",
-            "FIVE_MINUTE":  "5m",
-            "ONE_MINUTE":  "1m",
+            "FIVE_MINUTE": "5m",
+            "ONE_MINUTE": "1m",
         }
         yf_interval = yf_interval_map.get(interval, "1d")
         period = f"{days}d" if days <= 60 else "3mo"
 
-        df = yf.download(ticker, period=period, interval=yf_interval,
-                         progress=False, auto_adjust=True)
+        df = yf.download(
+            ticker,
+            period=period,
+            interval=yf_interval,
+            progress=False,
+            auto_adjust=True,
+        )
         if df.empty:
             return []
 
@@ -605,14 +665,16 @@ def _fetch_from_yfinance(index: str, interval: str, days: int) -> List[Dict]:
         result = []
         for idx, row in df.iterrows():
             try:
-                result.append({
-                    "date":   str(idx)[:10],
-                    "open":   round(float(row["Open"]), 2),
-                    "high":   round(float(row["High"]), 2),
-                    "low":    round(float(row["Low"]), 2),
-                    "close":  round(float(row["Close"]), 2),
-                    "volume": int(row.get("Volume", 0) or 0),
-                })
+                result.append(
+                    {
+                        "date": str(idx)[:10],
+                        "open": round(float(row["Open"]), 2),
+                        "high": round(float(row["High"]), 2),
+                        "low": round(float(row["Low"]), 2),
+                        "close": round(float(row["Close"]), 2),
+                        "volume": int(row.get("Volume", 0) or 0),
+                    }
+                )
             except Exception:
                 continue
         logger.info("yfinance fallback %s: %d candles", index, len(result))
@@ -620,4 +682,3 @@ def _fetch_from_yfinance(index: str, interval: str, days: int) -> List[Dict]:
     except Exception as e:
         logger.warning("yfinance fallback error [%s]: %s", index, e)
         return []
-

@@ -3,6 +3,7 @@ from marketdata.utils import fetch_nse_json, parse_and_store, NSE_HEADERS
 import requests
 import time
 
+
 class Command(BaseCommand):
     help = "Continuously fetch and store NSE option-chain snapshots (dev only)."
 
@@ -11,7 +12,7 @@ class Command(BaseCommand):
             "--interval",
             type=int,
             default=15,
-            help="Seconds between fetches (default 15)."
+            help="Seconds between fetches (default 15).",
         )
 
     def handle(self, *args, **options):
@@ -19,9 +20,11 @@ class Command(BaseCommand):
         session = requests.Session()
         session.headers.update(NSE_HEADERS)
 
-        self.stdout.write(self.style.SUCCESS(
-            f"Starting snapshot loop. Fetching every {interval}s. Ctrl+C to stop."
-        ))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Starting snapshot loop. Fetching every {interval}s. Ctrl+C to stop."
+            )
+        )
 
         try:
             while True:
@@ -32,9 +35,7 @@ class Command(BaseCommand):
                         self.style.SUCCESS(f"[OK] Saved {saved} snapshots.")
                     )
                 except Exception as e:
-                    self.stdout.write(
-                        self.style.ERROR(f"[ERROR] Fetch failed: {e}")
-                    )
+                    self.stdout.write(self.style.ERROR(f"[ERROR] Fetch failed: {e}"))
                 time.sleep(interval)
 
         except KeyboardInterrupt:

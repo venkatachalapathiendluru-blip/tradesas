@@ -18,6 +18,7 @@
 
   /* Mode toggle pill */
   .mode-toggle{display:inline-flex;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.1);flex-shrink:0}
+  [data-theme="light"] .mode-toggle{border-color:rgba(0,0,0,.1)}
   .mode-opt{padding:6px 16px;font-size:11px;font-weight:700;cursor:pointer;transition:.15s;border:none;font-family:inherit}
   .mode-opt.virtual.active{background:rgba(59,130,246,.2);color:#60a5fa}
   .mode-opt.live.active{background:rgba(239,68,68,.2);color:#f87171}
@@ -264,7 +265,7 @@
 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
   <div class="pos-title">
     My Positions
-    <span class="pos-count">{{ deployments|length }}</span>
+    <span class="pos-count">{% with total=deployments|length %}{{ total|add:standalone_open|length }}{% endwith %}</span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <div class="fchips" id="filter-chips">
@@ -285,6 +286,40 @@
 
 <!-- Strategy rows -->
 <div class="pos-list" id="pos-list">
+
+{% if standalone_open %}
+<!-- Standalone paper/live trades (one-click execute, no deployment) -->
+{% for t in standalone_open %}
+<div class="pos-row running" style="cursor:default">
+  <div class="pos-icon {% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">
+    {% if t.option_type == 'CE' %}📈{% else %}📉{% endif %}
+  </div>
+  <div class="pos-info">
+    <div class="pos-name">
+      {{ t.index }} {{ t.strike }}{{ t.option_type }}
+      <span class="state-chip running">● OPEN</span>
+      {% if t.paper_trade %}<span style="font-size:8px;color:#f59e0b;border:1px solid rgba(245,158,11,.3);padding:1px 5px;border-radius:4px;font-weight:700">PAPER</span>{% endif %}
+    </div>
+    <div class="pos-meta">
+      Entry ₹{{ t.entry_price }} · SL ₹{{ t.sl_price }} · T1 ₹{{ t.target_price }} · Qty {{ t.quantity }} · {{ t.created_at|date:"H:i" }} IST
+    </div>
+  </div>
+  <div class="pos-pnl">
+    <div style="font-size:9px;color:#4b5563;text-align:right;margin-bottom:2px">
+      LTP {% if t.live_ltp %}₹{{ t.live_ltp }}{% else %}—{% endif %}
+    </div>
+    <div class="pos-today {% if t.live_pnl > 0 %}pos{% elif t.live_pnl < 0 %}neg{% else %}flat{% endif %}">
+      {% if t.live_pnl >= 0 %}+{% endif %}₹{{ t.live_pnl|floatformat:0 }}
+    </div>
+    <div class="pos-total">P&L%: <span class="pos-total-val">{% if t.live_pnl_pct >= 0 %}+{% endif %}{{ t.live_pnl_pct|floatformat:1 }}%</span></div>
+  </div>
+  <div class="pos-actions">
+    <button class="pabtn sq" onclick="closeStandalone({{ t.id }}, this)">⚡ Close</button>
+  </div>
+</div>
+{% endfor %}
+{% endif %}
+
 {% for dep in deployments %}
   {% with tp=dep.today_pnl rp=dep.running_pnl st=dep.state|lower %}
   {% if st == 'ce_buy' %}{% with ico="📈" icoc="ce" %}{% endwith %}{% endif %}
@@ -422,6 +457,23 @@ function toast(msg, type='info'){
 
 function apiFetch(url, body){
   return fetch(url,{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:JSON.stringify(body||{})}).then(r=>r.json());
+}
+
+function closeStandalone(tradeId, btn){
+  if(!confirm('Close this paper trade at current LTP?')) return;
+  btn.disabled = true; btn.textContent = '…';
+  apiFetch(`/autotrade/api/close-trade/${tradeId}/`)
+    .then(d => {
+      if(d.ok){
+        const pnl = d.pnl >= 0 ? '+₹'+d.pnl.toFixed(0) : '−₹'+Math.abs(d.pnl).toFixed(0);
+        toast(`Closed @ ₹${d.exit_price} · P&L ${pnl}`, d.pnl >= 0 ? 'ok' : 'warn');
+        setTimeout(()=>location.reload(), 1500);
+      } else {
+        toast(d.error || 'Close failed', 'err');
+        btn.disabled = false; btn.textContent = '⚡ Close';
+      }
+    })
+    .catch(()=>{ toast('Network error','err'); btn.disabled=false; btn.textContent='⚡ Close'; });
 }
 
 // Mode toggle

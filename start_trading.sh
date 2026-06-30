@@ -4,19 +4,27 @@
 #  Usage:  bash start_trading.sh
 #  Stop:   bash stop_trading.sh
 # ─────────────────────────────────────────────────────────────────────────────
-set -euo pipefail
+set -uo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
-PYTHON="$DIR/.venv/bin/python"
-CELERY="$DIR/.venv/bin/celery"
-DAPHNE="$DIR/.venv/bin/daphne"
+# Use pyenv Python 3.10.14 (system python3.10 binary is corrupted/checksums mismatch)
+PYENV_PY="/home/venkat/.pyenv/versions/3.10.14/bin/python3.10"
+export PYTHONPATH="$DIR/.venv/lib/python3.10/site-packages"
+PYTHON="$PYENV_PY"
+CELERY="$PYENV_PY -m celery"
+DAPHNE="$PYENV_PY -m daphne"
 LOG="$DIR/logs"
 mkdir -p "$LOG"
 
 PORT=8002
-NGROK_PORT=8002
+# Tunnel: set TUNNEL=cloudflared or TUNNEL=ngrok (default: cloudflared if config exists)
+if command -v cloudflared &>/dev/null && [ -f "$HOME/.cloudflared/config.yml" ]; then
+    TUNNEL="${TUNNEL:-cloudflared}"
+else
+    TUNNEL="${TUNNEL:-ngrok}"
+fi
 
 # ── Colour helpers ────────────────────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -38,21 +46,24 @@ echo -e "${BOLD}[0/4] Cleaning up stale processes...${RESET}"
 pkill -f "daphne.*trading_assistant" 2>/dev/null && warn "Killed old Daphne" || true
 pkill -f "manage.py runserver" 2>/dev/null && warn "Killed old Django" || true
 pkill -f "celery.*trading_assistant" 2>/dev/null && warn "Killed old Celery" || true
-pkill -f "ngrok http $NGROK_PORT" 2>/dev/null && warn "Killed old ngrok" || true
+pkill -f "ngrok http $PORT" 2>/dev/null && warn "Killed old ngrok" || true
 sleep 1
 ok "Clean"
 
 # ── 1. Redis ──────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}[1/4] Redis...${RESET}"
-if redis-cli ping > /dev/null 2>&1; then
+if "$PYTHON" -c "import redis; redis.Redis('localhost').ping()" 2>/dev/null; then
     ok "Already running"
 else
+    # Try systemctl, then fallback to starting manually
     sudo systemctl start redis-server 2>/dev/null \
         || sudo systemctl start redis 2>/dev/null \
-        || redis-server --daemonize yes --loglevel warning
-    sleep 1
-    redis-cli ping > /dev/null 2>&1 && ok "Started" || { fail "Redis failed"; exit 1; }
+        || { "$PYTHON" -c "import subprocess; subprocess.run(['redis-server','--daemonize','yes','--loglevel','warning'])" 2>/dev/null; }
+    sleep 2
+    "$PYTHON" -c "import redis; redis.Redis('localhost').ping()" 2>/dev/null \
+        && ok "Started" \
+        || { fail "Redis failed"; exit 1; }
 fi
 
 # ── 2. Django (Daphne ASGI + WebSocket) ──────────────────────────────────────
@@ -63,7 +74,7 @@ ok "Migrations done"
 
 echo ""
 echo -e "${BOLD}[3/4] Django / Daphne (port $PORT)...${RESET}"
-nohup "$DAPHNE" -p "$PORT" trading_assistant.asgi:application \
+nohup $DAPHNE -b 0.0.0.0 -p "$PORT" trading_assistant.asgi:application \
     > "$LOG/django.log" 2>&1 &
 DJANGO_PID=$!
 echo "$DJANGO_PID" > "$LOG/django.pid"
@@ -83,7 +94,7 @@ fi
 echo ""
 echo -e "${BOLD}[4/4] Celery worker + beat (signals & Telegram alerts)...${RESET}"
 rm -f celerybeat-schedule celerybeat-schedule.db 2>/dev/null || true
-nohup "$CELERY" -A trading_assistant worker -B \
+nohup $CELERY -A trading_assistant worker -B \
     --loglevel=warning \
     --logfile="$LOG/celery.log" \
     > /dev/null 2>&1 &
@@ -98,21 +109,33 @@ else
     exit 1
 fi
 
-# ── ngrok tunnel ──────────────────────────────────────────────────────────────
+# ── Tunnel (Cloudflare Tunnel or ngrok) ────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[+] ngrok tunnel (port $NGROK_PORT)...${RESET}"
-nohup ngrok http "$NGROK_PORT" \
-    --log=stdout \
-    --log-level=warn \
-    > "$LOG/ngrok.log" 2>&1 &
-NGROK_PID=$!
-echo "$NGROK_PID" > "$LOG/ngrok.pid"
+if [ "$TUNNEL" = "cloudflared" ]; then
+    echo -e "${BOLD}[+] Cloudflare Tunnel (port $PORT)...${RESET}"
+    CLOUDFLARED_LOG="$LOG/cloudflared.log"
+    nohup cloudflared tunnel --no-autoupdate run \
+        > "$CLOUDFLARED_LOG" 2>&1 &
+    TUNNEL_PID=$!
+    echo "$TUNNEL_PID" > "$LOG/cloudflared.pid"
 
-NGROK_URL=""
-for i in $(seq 1 10); do
-    sleep 1
-    NGROK_URL=$(curl -s http://127.0.0.1:4040/api/tunnels 2>/dev/null \
-        | python3 -c "
+    # Read tunnel URL from config
+    TUNNEL_URL=$(grep -oP 'https?://[a-z0-9.-]+' "$HOME/.cloudflared/config.yml" 2>/dev/null | grep -v "http://localhost" | head -1)
+    [ -z "$TUNNEL_URL" ] && TUNNEL_URL="https://sivround.com"
+else
+    echo -e "${BOLD}[+] ngrok tunnel (port $PORT)...${RESET}"
+    nohup ngrok http "$PORT" \
+        --log=stdout \
+        --log-level=warn \
+        > "$LOG/ngrok.log" 2>&1 &
+    TUNNEL_PID=$!
+    echo "$TUNNEL_PID" > "$LOG/ngrok.pid"
+
+    TUNNEL_URL=""
+    for i in $(seq 1 10); do
+        sleep 1
+        TUNNEL_URL=$(curl -s http://127.0.0.1:4040/api/tunnels 2>/dev/null \
+            | "$PYENV_PY" -c "
 import sys, json
 try:
     d = json.load(sys.stdin)
@@ -121,9 +144,10 @@ try:
     print(https[0] if https else '')
 except: pass
 " 2>/dev/null)
-    [ -n "$NGROK_URL" ] && break
-done
-[ -n "$NGROK_URL" ] && ok "Tunnel active" || warn "ngrok URL not ready — check $LOG/ngrok.log"
+        [ -n "$TUNNEL_URL" ] && break
+    done
+fi
+[ -n "$TUNNEL_URL" ] && ok "Tunnel active: $TUNNEL_URL" || warn "Tunnel URL not ready — check $LOG"
 
 # ── Health check ──────────────────────────────────────────────────────────────
 echo ""
@@ -136,8 +160,8 @@ else
     warn "Django HTTP $DJANGO_CODE"
 fi
 
-REDIS_OK=$(redis-cli ping 2>/dev/null)
-[ "$REDIS_OK" = "PONG" ] && ok "Redis PONG" || warn "Redis: $REDIS_OK"
+REDIS_OK=$("$PYTHON" -c "import redis; print(redis.Redis('localhost').ping())" 2>/dev/null)
+[ "$REDIS_OK" = "True" ] && ok "Redis PONG" || warn "Redis check: $REDIS_OK"
 
 CELERY_OK=$(grep -m1 "ready\|celery@" "$LOG/celery.log" 2>/dev/null || true)
 [ -n "$CELERY_OK" ] && ok "Celery ready" || info "Celery warming up..."
@@ -148,9 +172,10 @@ echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━�
 echo -e "${GREEN}${BOLD}  ✅ TradeAssist is LIVE${RESET}"
 echo ""
 echo -e "  ${BOLD}Local:${RESET}  http://127.0.0.1:$PORT/"
-if [ -n "$NGROK_URL" ] && [[ "$NGROK_URL" == https* ]]; then
-    echo -e "  ${BOLD}Public:${RESET} ${GREEN}${BOLD}$NGROK_URL${RESET}"
+if [ -n "$TUNNEL_URL" ]; then
+    echo -e "  ${BOLD}Public:${RESET} ${GREEN}${BOLD}$TUNNEL_URL${RESET}"
 fi
+echo -e "  ${BOLD}Tunnel:${RESET} $TUNNEL"
 echo ""
 echo -e "  ${BOLD}Key pages:${RESET}"
 echo -e "     /marketdata/daily-setup/       Daily trade setup"

@@ -1,0 +1,208 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Trade Journal{% endblock %}
+
+{% block extra_css %}
+<style>
+.journal-wrap{max-width:900px;margin:0 auto;padding:12px 16px 32px}
+.pg-hdr{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+.pg-hdr h1{font-size:18px;font-weight:800;color:var(--text-primary);margin:0}
+.pg-badge{font-size:10px;font-weight:700;padding:3px 9px;border-radius:20px;background:var(--blue-soft);color:var(--blue);border:1px solid var(--blue-glow)}
+
+/* Untagged suggestions */
+.suggest-banner{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 16px;margin-bottom:16px}
+.suggest-banner h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin:0 0 8px}
+.suggest-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)}
+.suggest-row:last-child{border-bottom:none}
+.suggest-dir{font-size:9px;font-weight:800;padding:2px 7px;border-radius:5px;letter-spacing:.5px}
+.CE .suggest-dir{background:rgba(34,197,94,.15);color:#4ade80}
+.PE .suggest-dir{background:rgba(239,68,68,.15);color:#f87171}
+.suggest-outcome{font-size:9px;padding:2px 7px;border-radius:5px}
+.win{background:rgba(34,197,94,.1);color:#4ade80}
+.loss{background:rgba(239,68,68,.1);color:#f87171}
+.neut{background:rgba(156,163,175,.1);color:#9ca3af}
+.suggest-btn{margin-left:auto;font-size:9px;font-weight:700;padding:4px 10px;border-radius:6px;background:var(--blue);color:#fff;border:none;cursor:pointer}
+.suggest-btn:hover{background:var(--blue-hover,#2563eb)}
+
+/* Entry form modal */
+.journal-modal{display:none;position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.6);align-items:center;justify-content:center}
+.journal-modal.open{display:flex}
+.jm-box{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:20px;width:min(540px,95vw);max-height:90vh;overflow-y:auto}
+.jm-box h2{font-size:14px;font-weight:800;margin:0 0 16px;color:var(--text-primary)}
+.jm-field{margin-bottom:12px}
+.jm-field label{display:block;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:4px}
+.jm-field textarea,.jm-field select{width:100%;background:var(--bg-panel);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;color:var(--text-primary);resize:vertical;font-family:inherit}
+.jm-field textarea:focus,.jm-field select:focus{outline:none;border-color:var(--blue)}
+.tags-grid{display:flex;flex-wrap:wrap;gap:6px}
+.tag-pill{display:flex;align-items:center;gap:4px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-panel);cursor:pointer;transition:.15s;font-size:10px;color:var(--text-muted)}
+.tag-pill input{display:none}
+.tag-pill:has(input:checked){background:var(--blue-soft);border-color:var(--blue);color:var(--blue)}
+.stars-row{display:flex;gap:6px}
+.star-btn{background:none;border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:14px;cursor:pointer;color:var(--text-muted);transition:.15s}
+.star-btn.active{border-color:#f59e0b;background:rgba(245,158,11,.1);color:#f59e0b}
+.jm-actions{display:flex;gap:8px;margin-top:16px}
+.jm-save{flex:1;background:var(--blue);color:#fff;border:none;border-radius:8px;padding:10px;font-size:12px;font-weight:700;cursor:pointer}
+.jm-cancel{background:var(--bg-panel);color:var(--text-muted);border:1px solid var(--border);border-radius:8px;padding:10px 16px;font-size:12px;cursor:pointer}
+
+/* Entry list */
+.entry-list{display:flex;flex-direction:column;gap:10px}
+.entry-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px}
+.ec-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ec-date{font-size:9px;color:var(--text-muted);font-family:var(--mono)}
+.ec-signal{font-size:9px;font-weight:700;padding:2px 7px;border-radius:5px}
+.ec-outcome{font-size:9px;font-weight:700}
+.ec-stars{font-size:11px;color:#f59e0b;letter-spacing:1px;margin-left:auto}
+.ec-del{margin-left:8px;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:11px;opacity:.5}
+.ec-del:hover{color:var(--red);opacity:1}
+.ec-body{font-size:11px;color:var(--text-primary);line-height:1.5;white-space:pre-wrap}
+.ec-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.ec-tag{font-size:8px;font-weight:600;padding:2px 6px;border-radius:4px;background:var(--bg-panel);color:var(--text-muted);border:1px solid var(--border)}
+.ec-mood{font-size:9px;padding:2px 7px;border-radius:5px;background:rgba(139,92,246,.1);color:#a78bfa;border:1px solid rgba(139,92,246,.2)}
+
+.empty-j{text-align:center;padding:40px 16px;color:var(--text-muted);font-size:12px}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="journal-wrap">
+  <div class="pg-hdr">
+    <h1>Trade Journal</h1>
+    <span class="pg-badge">{{ entries|length }} entries</span>
+    <button onclick="openModal(null,null,null)" style="margin-left:auto;background:var(--blue);color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:11px;font-weight:700;cursor:pointer">+ New Entry</button>
+  </div>
+
+  {% if untagged %}
+  <div class="suggest-banner">
+    <h3>📝 Tag these recent trades</h3>
+    {% for sig in untagged %}
+    <div class="suggest-row {{ sig.direction }}">
+      <span class="suggest-dir">{{ sig.direction }}</span>
+      <span style="font-size:11px;color:var(--text-primary);font-weight:600">{{ sig.index }} {{ sig.strike }}</span>
+      <span style="font-size:10px;color:var(--text-muted)">{{ sig.generated_at|date:"d M H:i" }}</span>
+      <span class="suggest-outcome {{ sig.outcome|lower|slice:':3' }}">{{ sig.outcome }}</span>
+      {% if sig.pnl_pct %}<span style="font-size:10px;font-weight:700;color:{% if sig.pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %}">{{ sig.pnl_pct|floatformat:1 }}%</span>{% endif %}
+      <button class="suggest-btn" onclick="openModal('{{ sig.id }}','{{ sig.index }} {{ sig.direction }} {{ sig.strike }}','{{ sig.outcome }}')">+ Tag</button>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if entries %}
+  <div class="entry-list">
+    {% for e in entries %}
+    <div class="entry-card">
+      <div class="ec-top">
+        <span class="ec-date">{{ e.created_at|date:"d M Y, H:i" }}</span>
+        {% if e.signal %}
+        <span class="ec-signal {% if e.signal.direction == 'CE' %}win{% elif e.signal.direction == 'PE' %}loss{% endif %}">{{ e.signal.index }} {{ e.signal.direction }} {{ e.signal.strike }}</span>
+        <span class="ec-outcome {{ e.signal.outcome|lower|slice:':3' }}">{{ e.signal.outcome }}</span>
+        {% endif %}
+        {% if e.mood %}<span class="ec-mood">{{ e.get_mood_display }}</span>{% endif %}
+        {% if e.rating %}<span class="ec-stars">{% for i in "12345" %}{% if forloop.counter <= e.rating %}★{% else %}☆{% endif %}{% endfor %}</span>{% endif %}
+        <button class="ec-del" onclick="deleteEntry({{ e.id }},this)" title="Delete">✕</button>
+      </div>
+      {% if e.entry_reason %}<div class="ec-body" style="margin-bottom:4px"><strong style="font-size:9px;color:var(--text-muted)">WHY I ENTERED:</strong><br>{{ e.entry_reason }}</div>{% endif %}
+      {% if e.lessons %}<div class="ec-body" style="color:var(--gold)"><strong style="font-size:9px;color:var(--text-muted)">LESSONS:</strong><br>{{ e.lessons }}</div>{% endif %}
+      {% if e.tags %}
+      <div class="ec-tags">
+        {% for t in e.get_tags_display %}<span class="ec-tag">{{ t }}</span>{% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty-j">
+    <div style="font-size:32px;margin-bottom:8px">📓</div>
+    <div style="font-size:14px;font-weight:700;margin-bottom:4px">No journal entries yet</div>
+    <div>Tag your trades to discover patterns in your trading behaviour</div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Journal Modal -->
+<div class="journal-modal" id="journalModal">
+  <div class="jm-box">
+    <h2 id="jm-title">Add Journal Entry</h2>
+    <form id="journalForm" method="post" action="{% url 'accounts:journal_create' %}">
+      {% csrf_token %}
+      <input type="hidden" name="signal_id" id="jm-signal-id">
+      <div class="jm-field">
+        <label>Why did you take this trade?</label>
+        <textarea name="entry_reason" rows="2" placeholder="Setup looked good, PCR was bullish..."></textarea>
+      </div>
+      <div class="jm-field">
+        <label>Why did you exit?</label>
+        <textarea name="exit_reason" rows="2" placeholder="Hit stop loss / took profit at T1..."></textarea>
+      </div>
+      <div class="jm-field">
+        <label>What did you learn?</label>
+        <textarea name="lessons" rows="2" placeholder="Wait for pullback before entry..."></textarea>
+      </div>
+      <div class="jm-field">
+        <label>Mood during trade</label>
+        <select name="mood">
+          <option value="">— Select —</option>
+          {% for val,lbl in mood_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="jm-field">
+        <label>Tags (select all that apply)</label>
+        <div class="tags-grid">
+          {% for val,lbl in tag_choices %}
+          <label class="tag-pill"><input type="checkbox" name="tags" value="{{ val }}">{{ lbl }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="jm-field">
+        <label>Trade Quality (1-5)</label>
+        <div class="stars-row" id="starsRow">
+          {% for i in "12345" %}
+          <button type="button" class="star-btn" data-v="{{ forloop.counter }}" onclick="setRating({{ forloop.counter }})">{{ forloop.counter }}★</button>
+          {% endfor %}
+        </div>
+        <input type="hidden" name="rating" id="jm-rating">
+      </div>
+      <div class="jm-actions">
+        <button type="submit" class="jm-save">Save Entry</button>
+        <button type="button" class="jm-cancel" onclick="closeModal()">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+function openModal(sigId, sigLabel, outcome){
+  document.getElementById('jm-signal-id').value = sigId || '';
+  document.getElementById('jm-title').textContent = sigLabel ? ('Journal: ' + sigLabel + ' · ' + outcome) : 'Add Journal Entry';
+  document.getElementById('journalModal').classList.add('open');
+}
+function closeModal(){
+  document.getElementById('journalModal').classList.remove('open');
+  document.getElementById('journalForm').reset();
+  setRating(0);
+}
+function setRating(v){
+  document.getElementById('jm-rating').value = v || '';
+  document.querySelectorAll('.star-btn').forEach(function(b){
+    b.classList.toggle('active', parseInt(b.dataset.v) <= v);
+  });
+}
+function deleteEntry(id, btn){
+  if(!confirm('Delete this entry?')) return;
+  var csrf = document.cookie.match(/csrftoken=([^;]+)/);
+  fetch('/journal/' + id + '/delete/', {method:'POST', headers:{'X-CSRFToken': csrf ? csrf[1] : ''}})
+    .then(function(r){return r.json();})
+    .then(function(d){if(d.ok)btn.closest('.entry-card').remove();});
+}
+document.getElementById('journalModal').addEventListener('click', function(e){
+  if(e.target === this) closeModal();
+});
+document.getElementById('journalForm').addEventListener('submit', function(e){
+  e.preventDefault();
+  var fd = new FormData(this);
+  fetch(this.action, {method:'POST', body:fd, headers:{'X-Requested-With':'XMLHttpRequest'}})
+    .then(function(r){return r.json();})
+    .then(function(d){if(d.ok){closeModal();location.reload();}});
+});
+</script>
+{% endblock %}

@@ -1,0 +1,185 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Revenue — Admin{% endblock %}
+
+{% block extra_css %}
+.rev-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px;}
+.rev-kpi{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:20px 24px;}
+.rev-kpi-val{font-size:30px;font-weight:800;font-family:var(--mono);color:var(--t1);}
+.rev-kpi-lbl{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-top:4px;}
+.rev-kpi-sub{font-size:12px;color:var(--muted);margin-top:2px;}
+.plan-row{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--b);}
+.plan-row:last-child{border-bottom:none;}
+.plan-pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase;}
+.pill-monthly,.pill-pro{background:rgba(59,130,246,.15);color:#60a5fa;}
+.pill-yearly{background:rgba(34,197,94,.15);color:#4ade80;}
+.pill-daily{background:rgba(234,179,8,.15);color:#facc15;}
+.pill-free{background:rgba(100,116,139,.15);color:#94a3b8;}
+.rev-panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;margin-bottom:20px;}
+.rev-panel-hdr{padding:14px 18px;font-weight:700;font-size:14px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;}
+.adm-table{width:100%;border-collapse:collapse;font-size:13px;}
+.adm-table th{background:var(--bg-card);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:10px 14px;text-align:left;border-bottom:2px solid var(--b);}
+.adm-table td{padding:10px 14px;border-bottom:1px solid var(--b);}
+.adm-table tr:hover td{background:rgba(59,130,246,.04);}
+.st-active{color:#4ade80;}
+.st-trial{color:#facc15;}
+.st-expired,.st-cancelled{color:#f87171;}
+.mrr-highlight{background:linear-gradient(135deg,rgba(59,130,246,.12),rgba(139,92,246,.08));border-color:rgba(59,130,246,.3);}
+@media(max-width:800px){.rev-grid{grid-template-columns:repeat(2,1fr);}}
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="margin-bottom:20px;">
+  <div>
+    <h1 style="font-size:22px;font-weight:800;margin:0;">Revenue Dashboard</h1>
+    <p style="color:var(--muted);font-size:13px;margin:4px 0 0;">Subscription revenue · MRR · ARR · plan breakdown</p>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <a href="/admin-panel/users/" class="btn btn-sm btn-outline">Users</a>
+    <a href="/admin-panel/pnl/" class="btn btn-sm btn-outline">P&amp;L</a>
+    <a href="/admin/" class="btn btn-sm btn-outline">Django Admin</a>
+  </div>
+</div>
+
+<!-- MRR / ARR -->
+<div class="rev-grid">
+  <div class="rev-kpi mrr-highlight">
+    <div class="rev-kpi-val" style="color:#60a5fa;">₹{{ mrr|floatformat:0 }}</div>
+    <div class="rev-kpi-lbl">MRR (Monthly Recurring)</div>
+    <div class="rev-kpi-sub">Current run-rate from active plans</div>
+  </div>
+  <div class="rev-kpi">
+    <div class="rev-kpi-val" style="color:#a78bfa;">₹{{ arr|floatformat:0 }}</div>
+    <div class="rev-kpi-lbl">ARR (Annual Run Rate)</div>
+    <div class="rev-kpi-sub">MRR × 12</div>
+  </div>
+  <div class="rev-kpi">
+    <div class="rev-kpi-val" style="color:#4ade80;">{{ active_total }}</div>
+    <div class="rev-kpi-lbl">Active Paid Subscribers</div>
+    <div class="rev-kpi-sub">{{ trial_total }} in trial · {{ churned_total }} churned</div>
+  </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px;">
+
+  <!-- Plan Breakdown -->
+  <div class="rev-panel">
+    <div class="rev-panel-hdr">
+      <span>Plan Breakdown</span>
+      <span style="font-size:12px;color:var(--muted);">{{ new_this_month }} new this month</span>
+    </div>
+    {% for plan, ps in plan_stats.items %}
+    {% if plan != 'free' or ps.count > 0 %}
+    <div class="plan-row">
+      <div style="display:flex;align-items:center;gap:10px;">
+        <span class="plan-pill pill-{{ plan }}">{{ plan }}</span>
+        <div>
+          <div style="font-weight:600;font-size:13px;">
+            {% if plan == 'free' %}Free{% elif plan == 'daily' %}Day Pass{% elif plan == 'monthly' %}Monthly Pro{% elif plan == 'yearly' %}Yearly Pro{% elif plan == 'pro' %}Pro (legacy){% endif %}
+          </div>
+          <div style="font-size:11px;color:var(--muted);">₹{{ ps.price }}{{ ps.period }}</div>
+        </div>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-family:var(--mono);font-weight:800;font-size:16px;">{{ ps.count }}</div>
+        <div style="font-size:11px;color:var(--muted);">active subs</div>
+      </div>
+      <div style="text-align:right;min-width:80px;">
+        <div style="font-family:var(--mono);font-weight:700;font-size:14px;{% if ps.revenue > 0 %}color:#4ade80;{% else %}color:var(--muted);{% endif %}">
+          {% if ps.revenue > 0 %}₹{{ ps.revenue }}{% else %}—{% endif %}
+        </div>
+        <div style="font-size:11px;color:var(--muted);">period rev.</div>
+      </div>
+    </div>
+    {% endif %}
+    {% endfor %}
+    <div class="plan-row" style="background:rgba(59,130,246,.05);">
+      <span style="font-weight:700;font-size:13px;">Total Active Paid</span>
+      <span></span>
+      <div style="text-align:right;">
+        <span style="font-family:var(--mono);font-weight:800;font-size:16px;color:#60a5fa;">{{ active_total }}</span>
+      </div>
+      <div style="text-align:right;">
+        <span style="font-family:var(--mono);font-weight:800;font-size:14px;color:#4ade80;">₹{{ mrr|floatformat:0 }}<span style="font-size:11px;color:var(--muted);">/mo</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick Stats -->
+  <div class="rev-panel">
+    <div class="rev-panel-hdr">Subscriber Health</div>
+    <div style="padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+      <div style="text-align:center;padding:14px;background:rgba(34,197,94,.07);border-radius:10px;">
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#4ade80;">{{ active_total }}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Active Paid</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:rgba(234,179,8,.07);border-radius:10px;">
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#facc15;">{{ trial_total }}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">In Trial</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:rgba(248,113,113,.07);border-radius:10px;">
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#f87171;">{{ churned_total }}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">Churned</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:rgba(59,130,246,.07);border-radius:10px;">
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#60a5fa;">{{ new_this_month }}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">New This Month</div>
+      </div>
+    </div>
+    <div style="padding:0 16px 16px;">
+      <div style="background:var(--bg-card);border-radius:10px;padding:14px;">
+        <div style="font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">Pricing</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px;">
+          <span style="color:var(--muted);">Day Pass</span><span style="font-family:var(--mono);font-weight:700;">₹15 / day</span>
+          <span style="color:var(--muted);">Monthly Pro</span><span style="font-family:var(--mono);font-weight:700;">₹149 / mo</span>
+          <span style="color:var(--muted);">Yearly Pro</span><span style="font-family:var(--mono);font-weight:700;">₹999 / yr</span>
+          <span style="color:var(--muted);">Annual savings</span><span style="font-family:var(--mono);font-weight:700;color:#4ade80;">44%</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Subscriber Table -->
+<div class="rev-panel">
+  <div class="rev-panel-hdr">
+    <span>All Subscriptions</span>
+    <span style="font-size:12px;color:var(--muted);">{{ sub_rows|length }} records</span>
+  </div>
+  <table class="adm-table">
+    <thead>
+      <tr>
+        <th>Email</th>
+        <th>Plan</th>
+        <th>Status</th>
+        <th>Price</th>
+        <th>Active Until</th>
+        <th>Joined</th>
+        <th>Razorpay ID</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in sub_rows %}
+      <tr>
+        <td style="font-weight:600;">{{ r.email }}</td>
+        <td><span class="plan-pill pill-{{ r.plan }}">{{ r.plan }}</span></td>
+        <td>
+          {% if r.status == 'active' %}<span class="st-active">● Active</span>
+          {% elif r.status == 'trial' %}<span class="st-trial">● Trial</span>
+          {% elif r.status == 'expired' %}<span class="st-expired">● Expired</span>
+          {% elif r.status == 'cancelled' %}<span class="st-expired">● Cancelled</span>
+          {% else %}{{ r.status }}{% endif %}
+        </td>
+        <td style="font-family:var(--mono);">
+          {% if r.price > 0 %}₹{{ r.price }}{{ r.period }}{% else %}—{% endif %}
+        </td>
+        <td style="font-size:12px;color:var(--muted);font-family:var(--mono);">{{ r.active_until }}</td>
+        <td style="font-size:12px;color:var(--muted);font-family:var(--mono);">{{ r.joined }}</td>
+        <td style="font-size:11px;color:var(--muted);font-family:var(--mono);">{{ r.rzp }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:28px;">No subscriptions found</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

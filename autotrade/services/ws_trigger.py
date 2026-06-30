@@ -10,6 +10,7 @@ Usage:
     trigger.start()   # non-blocking, runs in background thread
     trigger.disarm()  # cancel pending trigger
 """
+
 import asyncio
 import json
 import logging
@@ -27,9 +28,9 @@ UPSTOX_WS_URL = "wss://api.upstox.com/v2/feed/market-data-feed"
 
 # Instrument key → index mapping for subscription
 INDEX_TOKENS = {
-    "NIFTY":     "NSE_INDEX|Nifty 50",
+    "NIFTY": "NSE_INDEX|Nifty 50",
     "BANKNIFTY": "NSE_INDEX|Nifty Bank",
-    "SENSEX":    "BSE_INDEX|SENSEX",
+    "SENSEX": "BSE_INDEX|SENSEX",
 }
 
 # Option instrument key pattern: NSE_FO|{token}
@@ -70,20 +71,40 @@ class WSTrigger:
         self._stop_event = threading.Event()
         self._loop: Optional[asyncio.AbstractEventLoop] = None
 
-    def arm(self, index: str, strike: int, option_type: str,
-            instrument_key: str, entry_lo: float, entry_hi: float,
-            sl_price: float, target_price: float,
-            confidence: str = "HIGH", signal_ref: str = "") -> None:
+    def arm(
+        self,
+        index: str,
+        strike: int,
+        option_type: str,
+        instrument_key: str,
+        entry_lo: float,
+        entry_hi: float,
+        sl_price: float,
+        target_price: float,
+        confidence: str = "HIGH",
+        signal_ref: str = "",
+    ) -> None:
         with self._lock:
             self._trigger = TriggerSpec(
-                index=index, strike=strike, option_type=option_type,
+                index=index,
+                strike=strike,
+                option_type=option_type,
                 instrument_key=instrument_key,
-                entry_lo=entry_lo, entry_hi=entry_hi,
-                sl_price=sl_price, target_price=target_price,
-                confidence=confidence, signal_ref=signal_ref,
+                entry_lo=entry_lo,
+                entry_hi=entry_hi,
+                sl_price=sl_price,
+                target_price=target_price,
+                confidence=confidence,
+                signal_ref=signal_ref,
             )
-        logger.info("[WS-TRIGGER] Armed: %s %s%s entry=%.2f-%.2f",
-                    index, strike, option_type, entry_lo, entry_hi)
+        logger.info(
+            "[WS-TRIGGER] Armed: %s %s%s entry=%.2f-%.2f",
+            index,
+            strike,
+            option_type,
+            entry_lo,
+            entry_hi,
+        )
 
     def disarm(self) -> None:
         with self._lock:
@@ -111,10 +132,23 @@ class WSTrigger:
             self._loop.close()
 
     async def _ws_loop(self) -> None:
-        headers = {
-            "Authorization": f"Bearer {self._token}",
-        }
         while not self._stop_event.is_set():
+            # Refresh token on every connect attempt — token rotates daily at midnight IST
+            try:
+                from django.core.cache import cache as _cache
+
+                fresh = _cache.get("upstox_access_token")
+                if fresh:
+                    self._token = fresh
+            except Exception:
+                pass
+
+            if not self._token:
+                logger.warning("[WS-TRIGGER] No token available — waiting 30s")
+                await asyncio.sleep(30)
+                continue
+
+            headers = {"Authorization": f"Bearer {self._token}"}
             try:
                 async with websockets.connect(
                     UPSTOX_WS_URL,
@@ -130,11 +164,19 @@ class WSTrigger:
                             break
                         self._on_message(raw)
             except websockets.ConnectionClosed:
-                logger.warning("[WS-TRIGGER] Connection closed, reconnecting in 2s")
+                logger.warning("[WS-TRIGGER] Connection closed, reconnecting in 5s")
             except Exception as e:
-                logger.error("[WS-TRIGGER] WS error: %s — retry in 3s", e)
+                err = str(e)
+                if "403" in err or "Forbidden" in err:
+                    # Token rejected — wait longer before retry to avoid flooding logs
+                    logger.warning(
+                        "[WS-TRIGGER] 403 Forbidden — token may be stale, retry in 60s"
+                    )
+                    await asyncio.sleep(60)
+                    continue
+                logger.error("[WS-TRIGGER] WS error: %s — retry in 5s", e)
             if not self._stop_event.is_set():
-                await asyncio.sleep(3)
+                await asyncio.sleep(5)
 
     async def _subscribe(self, ws) -> None:
         """Subscribe to all currently armed instrument keys."""
@@ -149,11 +191,11 @@ class WSTrigger:
             keys.append(idx_key)
 
         msg = {
-            "guid":         "fast_trigger",
-            "method":       "sub",
+            "guid": "fast_trigger",
+            "method": "sub",
             "data": {
-                "mode":             "ltpc",
-                "instrumentKeys":   keys,
+                "mode": "ltpc",
+                "instrumentKeys": keys,
             },
         }
         await ws.send(json.dumps(msg))
@@ -208,9 +250,15 @@ class WSTrigger:
                 return
             spec.fired = True
 
-        logger.info("[WS-TRIGGER] FIRED! %s %s%s LTP=%.2f (entry %.2f-%.2f)",
-                    spec.index, spec.strike, spec.option_type,
-                    ltp, spec.entry_lo, spec.entry_hi)
+        logger.info(
+            "[WS-TRIGGER] FIRED! %s %s%s LTP=%.2f (entry %.2f-%.2f)",
+            spec.index,
+            spec.strike,
+            spec.option_type,
+            ltp,
+            spec.entry_lo,
+            spec.entry_hi,
+        )
 
         # Run fast execution in a thread to not block the WS receive loop
         t = threading.Thread(
@@ -224,11 +272,12 @@ class WSTrigger:
         t0 = time.perf_counter()
         try:
             from autotrade.services.fast_orders import run_fast_execute
+
             results = run_fast_execute(
                 index=spec.index,
                 strike=spec.strike,
                 option_type=spec.option_type,
-                entry_lo=ltp,          # use actual LTP as the limit price
+                entry_lo=ltp,  # use actual LTP as the limit price
                 sl_price=spec.sl_price,
                 target_price=spec.target_price,
                 confidence=spec.confidence,
@@ -236,8 +285,12 @@ class WSTrigger:
             )
             ms = (time.perf_counter() - t0) * 1000
             ok = sum(1 for r in results if r.success)
-            logger.info("[WS-TRIGGER] Executed for %d users in %.1fms (%d success)",
-                        len(results), ms, ok)
+            logger.info(
+                "[WS-TRIGGER] Executed for %d users in %.1fms (%d success)",
+                len(results),
+                ms,
+                ok,
+            )
         except Exception as e:
             logger.error("[WS-TRIGGER] Execute error: %s", e)
 
@@ -261,10 +314,18 @@ def get_trigger(token: str = None) -> Optional[WSTrigger]:
         return _global_trigger
 
 
-def arm_trigger(index: str, strike: int, option_type: str,
-                instrument_key: str, entry_lo: float, entry_hi: float,
-                sl_price: float, target_price: float,
-                confidence: str = "HIGH", signal_ref: str = "") -> bool:
+def arm_trigger(
+    index: str,
+    strike: int,
+    option_type: str,
+    instrument_key: str,
+    entry_lo: float,
+    entry_hi: float,
+    sl_price: float,
+    target_price: float,
+    confidence: str = "HIGH",
+    signal_ref: str = "",
+) -> bool:
     """
     Arm the global WebSocket trigger from signal engine.
     Call this immediately after a signal is generated.
@@ -273,6 +334,7 @@ def arm_trigger(index: str, strike: int, option_type: str,
     # Get the platform data feed token
     try:
         from django.core.cache import cache
+
         token = cache.get("upstox_access_token")
         if not token:
             logger.warning("[WS-TRIGGER] No platform token — WS trigger not armed")
@@ -284,7 +346,16 @@ def arm_trigger(index: str, strike: int, option_type: str,
     if not trigger:
         return False
 
-    trigger.arm(index, strike, option_type, instrument_key,
-                entry_lo, entry_hi, sl_price, target_price,
-                confidence, signal_ref)
+    trigger.arm(
+        index,
+        strike,
+        option_type,
+        instrument_key,
+        entry_lo,
+        entry_hi,
+        sl_price,
+        target_price,
+        confidence,
+        signal_ref,
+    )
     return True

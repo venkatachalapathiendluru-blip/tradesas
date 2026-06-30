@@ -1,15 +1,16 @@
 """Pydantic v2 response schemas for all FastAPI endpoints."""
+
 from __future__ import annotations
 from typing import Any
 from pydantic import BaseModel
 
-
 # ── Realtime ──────────────────────────────────────────────────────────────────
 
+
 class SignalSchema(BaseModel):
-    direction: str = "WAIT"           # CE / PE / WAIT
-    confidence: int = 0               # 0-100
-    confidence_label: str = "LOW"     # HIGH / MEDIUM / LOW
+    direction: str = "WAIT"  # CE / PE / WAIT
+    confidence: int = 0  # 0-100
+    confidence_label: str = "LOW"  # HIGH / MEDIUM / LOW
     premium: float = 0.0
     sl: float = 0.0
     t1: float = 0.0
@@ -57,11 +58,11 @@ class ChainStrike(BaseModel):
 
 
 class RealtimeResponse(BaseModel):
-    status: str = "live"        # "live" | "closed" | "warming"
+    status: str = "live"  # "live" | "closed" | "warming"
     index: str
     spot: float
-    change: float = 0.0         # day's point change
-    change_pct: float = 0.0     # day's % change
+    change: float = 0.0  # day's point change
+    change_pct: float = 0.0  # day's % change
     vix: float
     pcr: float
     atm: int
@@ -77,6 +78,7 @@ class RealtimeResponse(BaseModel):
 
 
 # ── Safety ────────────────────────────────────────────────────────────────────
+
 
 class SafetyScore(BaseModel):
     index: str
@@ -101,6 +103,7 @@ class SafetyResponse(BaseModel):
 
 
 # ── Option Chain ──────────────────────────────────────────────────────────────
+
 
 class OptionChainMeta(BaseModel):
     index: str

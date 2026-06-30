@@ -1,0 +1,697 @@
+{% extends "marketdata/base_trading.html" %}
+{% load humanize %}
+{% block title %}Backtest Terminal — TradeAssist{% endblock %}
+
+{% block extra_css %}
+<style>
+:root{--gold:#F59E0B;--gold-bg:rgba(245,158,11,.1);--purple:#A78BFA;--purple-bg:rgba(167,139,250,.1);--teal:#14B8A6;--teal-bg:rgba(20,184,166,.1);--r12:12px}
+.bt-page{padding:0 0 80px}
+
+/* Top control bar */
+.bt-topbar{display:flex;align-items:center;gap:8px;padding:10px 16px;background:var(--bg-card);border-bottom:1px solid var(--b);flex-wrap:wrap}
+.bt-title{font-size:14px;font-weight:900;color:var(--t1);letter-spacing:-.3px;margin-right:4px}
+.bt-run-btn{display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:20px;background:var(--blue);color:#fff;font-size:11px;font-weight:800;border:none;cursor:pointer;transition:.15s;white-space:nowrap}
+.bt-run-btn:hover{opacity:.85}
+.bt-run-btn:disabled{opacity:.4;cursor:not-allowed}
+.bt-spinner{width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.bt-body{padding:14px 16px}
+.bt-card{background:var(--bg-card);border:1px solid var(--b);border-radius:var(--r12);padding:14px;margin-bottom:12px}
+.bt-card-title{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:10px;display:flex;align-items:center;gap:6px}
+
+/* Config panel */
+.config-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.config-group{display:flex;flex-direction:column;gap:3px}
+.config-group label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--t3)}
+.config-group input,.config-group select{padding:6px 10px;background:var(--bg-surf);border:1px solid var(--b);border-radius:8px;color:var(--t1);font-size:12px;font-family:var(--mono)}
+.config-group input:focus,.config-group select:focus{outline:none;border-color:var(--blue)}
+
+/* KPI grid */
+.bt-kpi{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px}
+@media(max-width:900px){.bt-kpi{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:500px){.bt-kpi{grid-template-columns:repeat(2,1fr)}}
+.kpi-card{background:var(--bg-card);border:1px solid var(--b);border-radius:var(--r12);padding:12px 14px;position:relative;overflow:hidden}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px}
+.kpi-card.k-green::before{background:var(--green)}
+.kpi-card.k-red::before{background:var(--red)}
+.kpi-card.k-blue::before{background:var(--blue)}
+.kpi-card.k-gold::before{background:var(--gold)}
+.kpi-card.k-purple::before{background:var(--purple)}
+.kpi-card.k-teal::before{background:var(--teal)}
+.kpi-lbl{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);margin-bottom:5px}
+.kpi-val{font-size:20px;font-weight:900;font-family:var(--mono);line-height:1}
+.kpi-sub{font-size:9px;color:var(--t3);margin-top:4px}
+
+/* Main 2-col grid */
+.bt-main{display:grid;grid-template-columns:2fr 1fr;gap:12px;margin-bottom:12px}
+@media(max-width:800px){.bt-main{grid-template-columns:1fr}}
+
+/* Chart */
+#bt-chart{width:100%;height:240px}
+
+/* Win/loss split */
+.wl-split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.wl-card{padding:10px 12px;border-radius:10px}
+.wl-card.win{background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15)}
+.wl-card.loss{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15)}
+.wl-label{font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;margin-bottom:4px}
+.wl-label.win{color:var(--green)}
+.wl-label.loss{color:var(--red)}
+.wl-count{font-size:18px;font-weight:900;font-family:var(--mono)}
+.wl-pnl{font-size:10px;margin-top:2px;font-weight:700;font-family:var(--mono)}
+
+/* Win rate arc */
+.wr-arc{display:flex;flex-direction:column;align-items:center;margin-bottom:10px}
+.wr-arc svg{overflow:visible}
+
+/* Condition list */
+.cond-item{display:flex;align-items:center;gap:6px;padding:5px 8px;background:rgba(59,130,246,.06);border-radius:6px;font-size:10px;color:var(--t2);margin-bottom:3px}
+
+/* Trade log */
+.tlog-toolbar{display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tlog-filter{padding:4px 9px;border-radius:20px;font-size:9px;font-weight:700;background:var(--bg-surf);color:var(--t2);cursor:pointer;border:1px solid transparent;transition:.15s}
+.tlog-filter.act{background:var(--blue-d);color:var(--blue);border-color:var(--blue)}
+.tlog-count{font-size:9px;color:var(--t3);margin-left:auto}
+.tbl-wrap{overflow-x:auto;border-radius:10px;border:1px solid var(--b)}
+table{width:100%;border-collapse:collapse;font-size:10px}
+thead{background:rgba(255,255,255,.03)}
+th{padding:6px 8px;text-align:left;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);border-bottom:1px solid var(--b);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap}
+tr:last-child td{border-bottom:none}
+tr.win td:first-child{border-left:2px solid var(--green)}
+tr.loss td:first-child{border-left:2px solid var(--red)}
+tr:hover td{background:rgba(255,255,255,.02)}
+.t-mono{font-family:var(--mono);font-weight:700}
+
+/* Empty state */
+.bt-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 20px;text-align:center}
+
+/* Running overlay */
+.bt-running{display:flex;align-items:center;gap:12px;background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.2);border-radius:var(--r12);padding:14px 18px;margin-bottom:14px}
+
+/* Buttons */
+.btn-sm{padding:5px 12px;border-radius:20px;font-size:9px;font-weight:800;border:none;cursor:pointer}
+.btn-primary{background:var(--blue);color:#fff}
+.btn-outline{background:transparent;border:1px solid var(--b);color:var(--t2)}
+.btn-download{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:var(--green)}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="bt-page">
+{# ── Top bar ── #}
+<div class="bt-topbar">
+  <span class="bt-title">🧪 Backtest Terminal</span>
+  <span style="font-size:10px;color:var(--t3)">Replay your algo strategy conditions against historical daily OHLCV data</span>
+  <button class="bt-run-btn" id="runBtn" onclick="runBacktest()" style="margin-left:auto">
+    <span id="runIcon">▶</span>
+    <span id="runLabel">Run Backtest</span>
+  </button>
+</div>
+
+<div class="bt-body">
+
+{# ── Config panel ── #}
+<div class="bt-card">
+  <div class="bt-card-title">⚙️ Configuration</div>
+  <div class="config-grid">
+    <div class="config-group">
+      <label>Strategy</label>
+      <select id="strategyId">
+        <option value="">— Select Strategy —</option>
+        {% for s in my_strategies %}
+        <option value="{{ s.pk }}" data-conditions='{{ s.entry_conditions_json|safe }}'
+                data-sl="{{ s.sl_value }}" data-rr="{{ s.target_rr }}" data-lots="{{ s.lots }}">
+          {{ s.name }} [{{ s.instrument }}]
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="config-group">
+      <label>From Date</label>
+      <input type="date" id="fromDate" value="{{ ninety_days_ago }}">
+    </div>
+    <div class="config-group">
+      <label>To Date</label>
+      <input type="date" id="toDate" value="{{ today }}">
+    </div>
+    <div class="config-group">
+      <label>Capital (₹)</label>
+      <input type="number" id="capital" value="100000" step="10000">
+    </div>
+    <div class="config-group">
+      <label>Lots</label>
+      <input type="number" id="lots" value="1" min="1" max="100">
+    </div>
+    <div class="config-group">
+      <label>SL (points)</label>
+      <input type="number" id="slValue" value="50" step="5">
+    </div>
+    <div class="config-group">
+      <label>R:R Ratio</label>
+      <input type="number" id="targetRr" value="2.0" step="0.1">
+    </div>
+  </div>
+  <div style="margin-top:8px;font-size:10px;color:var(--t3)" id="strategyInfo">
+    Select a strategy to see its conditions
+  </div>
+  <div id="conditionPreview" style="display:none;margin-top:6px">
+    <div style="font-size:9px;font-weight:700;color:var(--t3);margin-bottom:4px">Entry Conditions:</div>
+    <div id="conditionList"></div>
+  </div>
+</div>
+
+{# ── Running banner (hidden) ── #}
+<div id="runningBanner" class="bt-running" style="display:none">
+  <div class="bt-spinner"></div>
+  <div>
+    <div style="font-size:12px;font-weight:700;color:var(--blue)">Backtest running…</div>
+    <div style="font-size:10px;color:var(--t2)">Computing indicators · Replaying trades</div>
+  </div>
+</div>
+
+{# ── Results section (hidden initially) ── #}
+<div id="resultsSection" style="display:none">
+
+  {# KPI grid #}
+  <div class="bt-kpi" id="kpiGrid">
+    <div class="kpi-card k-green" id="kpi-winrate">
+      <div class="kpi-lbl">Win Rate</div>
+      <div class="kpi-val">—</div>
+      <div class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card k-blue" id="kpi-trades">
+      <div class="kpi-lbl">Total Trades</div>
+      <div class="kpi-val">—</div>
+      <div class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card" id="kpi-pnl">
+      <div class="kpi-lbl">Total P&L</div>
+      <div class="kpi-val">—</div>
+      <div class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card k-gold" id="kpi-pf">
+      <div class="kpi-lbl">Profit Factor</div>
+      <div class="kpi-val">—</div>
+      <div class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card k-red" id="kpi-dd">
+      <div class="kpi-lbl">Max Drawdown</div>
+      <div class="kpi-val">—</div>
+      <div class="kpi-sub"></div>
+    </div>
+    <div class="kpi-card k-purple" id="kpi-sharpe">
+      <div class="kpi-lbl">Sharpe Ratio</div>
+      <div class="kpi-val">—</div>
+      <div class="kpi-sub"></div>
+    </div>
+  </div>
+
+  {# 2-col: Chart + Stats #}
+  <div class="bt-main">
+    <div class="bt-card">
+      <div class="bt-card-title">
+        📈 Equity Curve
+        <span id="eqSummary" style="margin-left:auto;font-weight:700"></span>
+      </div>
+      <div id="bt-chart"></div>
+    </div>
+
+    <div class="bt-card">
+      <div class="bt-card-title">📊 Stats Breakdown</div>
+
+      <div class="wr-arc">
+        <svg width="110" height="70" viewBox="0 0 110 70">
+          <path d="M 10 65 A 45 45 0 0 1 100 65" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="8" stroke-linecap="round"/>
+          <path d="M 10 65 A 45 45 0 0 1 100 65" fill="none" id="wrArcFill" stroke="var(--green)" stroke-width="8" stroke-linecap="round" stroke-dasharray="141.37" stroke-dashoffset="141.37"/>
+          <text x="55" y="58" text-anchor="middle" font-size="20" font-weight="900" font-family="'JetBrains Mono',monospace" fill="var(--t1)" id="wrArcPct">—%</text>
+          <text x="55" y="68" text-anchor="middle" font-size="8" fill="var(--t3)">WIN RATE</text>
+        </svg>
+      </div>
+
+      <div class="wl-split">
+        <div class="wl-card win">
+          <div class="wl-label win">▲ Wins</div>
+          <div class="wl-count t-mono" id="statWins" style="color:var(--green)">—</div>
+          <div class="wl-pnl" id="statAvgWin" style="color:var(--green)">— avg</div>
+        </div>
+        <div class="wl-card loss">
+          <div class="wl-label loss">▼ Losses</div>
+          <div class="wl-count t-mono" id="statLosses" style="color:var(--red)">—</div>
+          <div class="wl-pnl" id="statAvgLoss" style="color:var(--red)">— avg</div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <div style="text-align:center;padding:6px;background:var(--bg-surf);border-radius:8px;border:1px solid var(--b)">
+          <div style="font-size:8px;color:var(--t3);font-weight:700;text-transform:uppercase">Return</div>
+          <div class="t-mono" style="font-size:14px;font-weight:900" id="statReturn">—</div>
+        </div>
+        <div style="text-align:center;padding:6px;background:var(--bg-surf);border-radius:8px;border:1px solid var(--b)">
+          <div style="font-size:8px;color:var(--t3);font-weight:700;text-transform:uppercase">Recovery Factor</div>
+          <div class="t-mono" style="font-size:14px;font-weight:900" id="statRf">—</div>
+        </div>
+        <div style="text-align:center;padding:6px;background:var(--bg-surf);border-radius:8px;border:1px solid var(--b)">
+          <div style="font-size:8px;color:var(--t3);font-weight:700;text-transform:uppercase">Avg Hold</div>
+          <div class="t-mono" style="font-size:14px;font-weight:900" id="statHold">—</div>
+        </div>
+        <div style="text-align:center;padding:6px;background:var(--bg-surf);border-radius:8px;border:1px solid var(--b)">
+          <div style="font-size:8px;color:var(--t3);font-weight:700;text-transform:uppercase">Max DD (₹)</div>
+          <div class="t-mono" style="font-size:14px;font-weight:900;color:var(--red)" id="statDdAbs">—</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {# Trade log #}
+  <div class="bt-card">
+    <div class="bt-card-title">
+      📋 Trade Log
+      <span id="tradeCount"></span>
+      <button class="btn-sm btn-download" onclick="downloadCsv()" style="margin-left:auto">⬇ CSV</button>
+    </div>
+    <div class="tlog-toolbar">
+      <button class="tlog-filter act" data-filter="all">All</button>
+      <button class="tlog-filter" data-filter="win">Wins</button>
+      <button class="tlog-filter" data-filter="loss">Losses</button>
+      <span class="tlog-count" id="tlogCount"></span>
+    </div>
+    <div class="tbl-wrap">
+      <table id="tradeTable">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Entry</th>
+            <th>Exit</th>
+            <th>Direction</th>
+            <th>Entry Price</th>
+            <th>Exit Price</th>
+            <th>SL</th>
+            <th>Target</th>
+            <th>P&L (₹)</th>
+            <th>P&L (%)</th>
+            <th>Result</th>
+          </tr>
+        </thead>
+        <tbody id="tradeBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  {# Error display #}
+  <div id="errorBox" class="bt-card" style="display:none;border-color:rgba(239,68,68,.3)">
+    <div class="bt-card-title" style="color:var(--red)">⚠️ Error</div>
+    <div id="errorText" style="font-size:12px;color:var(--red)"></div>
+  </div>
+</div>
+
+{# ── Empty state (no strategies) ── #}
+{% if not my_strategies %}
+<div class="bt-empty">
+  <div style="font-size:48px;margin-bottom:16px;opacity:.5">📊</div>
+  <div style="font-size:18px;font-weight:800;color:var(--t1);margin-bottom:8px">No strategies yet</div>
+  <div style="font-size:12px;color:var(--t2);max-width:400px;line-height:1.6">
+    Create a strategy in the <a href="{% url 'autotrade:strategy_builder' %}" style="color:var(--blue)">Algo Forge</a>,
+    then come back here to backtest it against historical data.
+  </div>
+</div>
+{% endif %}
+
+</div>{# /bt-body #}
+</div>{# /bt-page #}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let tradesData = [];
+
+// ── Strategy selector → populate conditions + defaults ──
+document.getElementById('strategyId')?.addEventListener('change', function(){
+  const opt = this.options[this.selectedIndex];
+  const info = document.getElementById('strategyInfo');
+  const preview = document.getElementById('conditionPreview');
+  const condList = document.getElementById('conditionList');
+
+  if(!opt || !opt.value){
+    info.textContent = 'Select a strategy to see its conditions';
+    preview.style.display = 'none';
+    return;
+  }
+
+  // Set defaults
+  document.getElementById('slValue').value = opt.dataset.sl || '50';
+  document.getElementById('targetRr').value = opt.dataset.rr || '2.0';
+  document.getElementById('lots').value = opt.dataset.lots || '1';
+
+  // Show conditions
+  try{
+    const conds = JSON.parse(opt.dataset.conditions || '[]');
+    if(conds.length){
+      condList.innerHTML = conds.map(function(c){
+        const t = c.type || '';
+        if(t === 'indicator') return '<div class="cond-item">📊 ' + c.indicator + '(' + (c.period||'') + ') ' + c.comparison + ' ' + (c.value||'') + '</div>';
+        if(t === 'price') return '<div class="cond-item">💰 Price ' + c.comparison + ' ' + c.value + '</div>';
+        if(t === 'time') return '<div class="cond-item">⏰ Time ' + c.after + '–' + c.before + '</div>';
+        return '<div class="cond-item">🔹 ' + JSON.stringify(c) + '</div>';
+      }).join('');
+      preview.style.display = 'block';
+      info.textContent = conds.length + ' condition(s) · ' + opt.textContent;
+    } else {
+      condList.innerHTML = '<div style="font-size:10px;color:var(--gold)">No entry conditions set</div>';
+      preview.style.display = 'block';
+      info.textContent = 'Strategy has no conditions — add some in the Algo Forge';
+    }
+  }catch(e){
+    preview.style.display = 'none';
+    info.textContent = 'Could not parse conditions';
+  }
+});
+
+// ── Run Backtest ────────────────────────────────────────────────
+function runBacktest(){
+  const sid = document.getElementById('strategyId')?.value;
+  if(!sid){ alert('Select a strategy first'); return; }
+
+  const btn = document.getElementById('runBtn');
+  const icon = document.getElementById('runIcon');
+  const label = document.getElementById('runLabel');
+  const banner = document.getElementById('runningBanner');
+  const results = document.getElementById('resultsSection');
+
+  btn.disabled = true;
+  icon.innerHTML = '<div class="bt-spinner" style="width:12px;height:12px;border-width:2px"></div>';
+  label.textContent = 'Running…';
+  banner.style.display = 'flex';
+  results.style.display = 'none';
+
+  fetch('{% url "strategy:backtest_terminal" %}', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json', 'X-CSRFToken': getCsrf() },
+    body: JSON.stringify({
+      strategy_id: sid,
+      from_date: document.getElementById('fromDate').value,
+      to_date: document.getElementById('toDate').value,
+      capital: parseFloat(document.getElementById('capital').value) || 100000,
+      lots: parseInt(document.getElementById('lots').value) || 1,
+      sl_value: parseFloat(document.getElementById('slValue').value) || 50,
+      target_rr: parseFloat(document.getElementById('targetRr').value) || 2.0,
+    }),
+  })
+  .then(function(r){ return r.json(); })
+  .then(function(d){
+    banner.style.display = 'none';
+    btn.disabled = false;
+    icon.textContent = '▶';
+    label.textContent = 'Run Backtest';
+
+    if(d.error){
+      results.style.display = 'block';
+      document.getElementById('errorBox').style.display = 'block';
+      document.getElementById('errorText').textContent = d.error;
+      return;
+    }
+
+    document.getElementById('errorBox').style.display = 'none';
+    renderResults(d);
+    results.style.display = 'block';
+  })
+  .catch(function(e){
+    banner.style.display = 'none';
+    btn.disabled = false;
+    icon.textContent = '▶';
+    label.textContent = 'Run Backtest';
+    results.style.display = 'block';
+    document.getElementById('errorBox').style.display = 'block';
+    document.getElementById('errorText').textContent = 'Request failed: ' + e.message;
+  });
+}
+
+// ── Render Results ──────────────────────────────────────────────
+function renderResults(d){
+  tradesData = d.trades || [];
+  const total = d.total_trades || 0;
+  const wins = d.wins || 0;
+  const losses = d.losses || 0;
+  const wr = d.win_rate || 0;
+  const capital = d.capital || 100000;
+
+  // ── KPI cards ──
+  setKpi('kpi-winrate', wr + '%', wr >= 60 ? 'Strong edge' : wr >= 50 ? 'Marginal' : 'Needs tuning', wr >= 60 ? 'var(--green)' : wr >= 50 ? 'var(--gold)' : 'var(--red)');
+  setKpi('kpi-trades', total + '', wins + 'W · ' + losses + 'L');
+  const pnl = d.total_pnl || 0;
+  setKpi('kpi-pnl', (pnl >= 0 ? '+' : '') + '₹' + Math.round(pnl).toLocaleString('en-IN'), (d.return_pct >= 0 ? '+' : '') + d.return_pct + '% return', pnl >= 0 ? 'var(--green)' : 'var(--red)');
+  setKpi('kpi-pf', d.profit_factor || '∞', d.profit_factor >= 1.5 ? 'Good' : d.profit_factor >= 1 ? 'Breakeven' : 'Negative', d.profit_factor >= 1.5 ? 'var(--green)' : d.profit_factor >= 1 ? 'var(--gold)' : 'var(--red)');
+  setKpi('kpi-dd', '-' + d.max_drawdown + '%', '₹' + Math.round(d.max_dd_abs || 0).toLocaleString('en-IN'), 'var(--red)');
+  setKpi('kpi-sharpe', d.sharpe_ratio || '0', d.sharpe_ratio >= 1 ? 'Good' : d.sharpe_ratio >= 0.5 ? 'OK' : 'Poor', d.sharpe_ratio >= 1 ? 'var(--green)' : d.sharpe_ratio >= 0.5 ? 'var(--gold)' : 'var(--red)');
+
+  // ── Win rate arc ──
+  const arcEl = document.getElementById('wrArcFill');
+  if(arcEl){
+    const len = 141.37;
+    const offset = len - (wr / 100 * len);
+    arcEl.setAttribute('stroke-dashoffset', offset);
+    arcEl.setAttribute('stroke', wr >= 60 ? '#22C55E' : wr >= 50 ? '#F59E0B' : '#EF4444');
+  }
+  document.getElementById('wrArcPct').textContent = wr + '%';
+
+  // ── Win/loss boxes ──
+  document.getElementById('statWins').textContent = wins;
+  document.getElementById('statLosses').textContent = losses;
+  const avgWin = wins ? (d.total_pnl > 0 ? d.total_pnl / wins : 0) : 0;
+  const avgLoss = losses ? (d.total_pnl < 0 ? Math.abs(d.total_pnl) / losses : 0) : 0;
+  document.getElementById('statAvgWin').textContent = '+' + (avgWin ? avgWin.toFixed(0) : '0') + ' avg';
+  document.getElementById('statAvgLoss').textContent = '-' + (avgLoss ? avgLoss.toFixed(0) : '0') + ' avg';
+
+  // ── Side stats ──
+  document.getElementById('statReturn').textContent = (d.return_pct >= 0 ? '+' : '') + d.return_pct + '%';
+  document.getElementById('statReturn').style.color = d.return_pct >= 0 ? 'var(--green)' : 'var(--red)';
+  document.getElementById('statRf').textContent = d.recovery_factor || '—';
+  document.getElementById('statHold').textContent = d.avg_hold_days ? d.avg_hold_days + 'd' : '—';
+  document.getElementById('statDdAbs').textContent = '₹' + Math.round(d.max_dd_abs || 0).toLocaleString('en-IN');
+
+  // ── Equity chart ──
+  renderEquityChart(d.equity_curve || []);
+
+  // ── Trade log ──
+  renderTradeLog(tradesData);
+}
+
+function setKpi(id, val, sub, color){
+  const el = document.getElementById(id);
+  if(!el) return;
+  el.querySelector('.kpi-val').textContent = val;
+  el.querySelector('.kpi-val').style.color = color || 'var(--t1)';
+  el.querySelector('.kpi-sub').textContent = sub || '';
+}
+
+// ── Equity Chart (Canvas based) ─────────────────────────────────
+function renderEquityCurve(curve){
+  if(!curve || curve.length < 2) return;
+  const container = document.getElementById('bt-chart');
+  const canvas = document.createElement('canvas');
+  canvas.id = 'eqCanvas';
+  container.innerHTML = '';
+  container.appendChild(canvas);
+
+  const W = container.clientWidth || 600;
+  const H = container.clientHeight || 240;
+  canvas.width = W * 2;
+  canvas.height = H * 2;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
+
+  const pad = { top: 20, bottom: 20, left: 50, right: 20 };
+  const chartW = W - pad.left - pad.right;
+  const chartH = H - pad.top - pad.bottom;
+
+  const min = Math.min.apply(null, curve);
+  const max = Math.max.apply(null, curve);
+  const range = max - min || 1;
+  const isProfit = curve[curve.length - 1] >= curve[0];
+
+  const xs = [];
+  const ys = [];
+  curve.forEach(function(v, i){
+    xs.push(pad.left + (i / (curve.length - 1)) * chartW);
+    ys.push(pad.top + chartH - ((v - min) / range) * chartH);
+  });
+
+  // Fill
+  ctx.beginPath();
+  ctx.moveTo(xs[0], pad.top + chartH);
+  xs.forEach(function(x, i){ ctx.lineTo(x, ys[i]); });
+  ctx.lineTo(xs[xs.length - 1], pad.top + chartH);
+  ctx.closePath();
+  var grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + chartH);
+  grad.addColorStop(0, isProfit ? 'rgba(34,197,94,.25)' : 'rgba(239,68,68,.2)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Line
+  ctx.beginPath();
+  ctx.moveTo(xs[0], ys[0]);
+  for(var i = 1; i < xs.length; i++) ctx.lineTo(xs[i], ys[i]);
+  ctx.strokeStyle = isProfit ? '#22C55E' : '#EF4444';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Baseline at start
+  ctx.beginPath();
+  ctx.moveTo(pad.left, ys[0]);
+  ctx.lineTo(pad.left + chartW, ys[0]);
+  ctx.strokeStyle = 'rgba(255,255,255,.1)';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Y-axis labels
+  ctx.fillStyle = '#64748b';
+  ctx.font = '10px JetBrains Mono, monospace';
+  ctx.textAlign = 'right';
+  for(var i = 0; i <= 4; i++){
+    var val = min + (range * i / 4);
+    var y = pad.top + chartH - (i / 4) * chartH;
+    ctx.fillText('₹' + Math.round(val).toLocaleString('en-IN'), pad.left - 6, y + 4);
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(pad.left + chartW, y);
+    ctx.strokeStyle = 'rgba(255,255,255,.04)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  // Summary
+  var finalVal = curve[curve.length - 1];
+  var ret = ((finalVal - curve[0]) / curve[0] * 100).toFixed(1);
+  var el = document.getElementById('eqSummary');
+  if(el){
+    el.innerHTML = '₹' + Math.round(finalVal).toLocaleString('en-IN')
+      + ' <span style="color:' + (isProfit ? 'var(--green)' : 'var(--red)') + '">'
+      + (ret >= 0 ? '+' : '') + ret + '%</span>';
+  }
+}
+
+// ── Lightweight Charts for equity ───────────────────────────────
+function renderEquityChart(curve){
+  if(!curve || curve.length < 2) return;
+
+  // Try lightweight-charts first
+  if(typeof LightweightCharts !== 'undefined'){
+    var container = document.getElementById('bt-chart');
+    container.innerHTML = '';
+    var chart = LightweightCharts.createChart(container, {
+      layout: { background: { color: 'transparent' }, textColor: '#4B5563', fontFamily: "'JetBrains Mono',monospace", fontSize: 10 },
+      grid: { vertLines: { color: 'rgba(255,255,255,.04)' }, horzLines: { color: 'rgba(255,255,255,.04)' } },
+      rightPriceScale: { borderColor: '#1F2937' },
+      timeScale: { borderColor: '#1F2937', visible: false },
+      handleScroll: { vertTouchDrag: false },
+      width: container.clientWidth,
+      height: container.clientHeight || 240,
+    });
+
+    var isProfit = curve[curve.length - 1] >= curve[0];
+    var area = chart.addAreaSeries({
+      lineColor: isProfit ? '#22C55E' : '#EF4444',
+      topColor: isProfit ? 'rgba(34,197,94,.18)' : 'rgba(239,68,68,.18)',
+      bottomColor: 'rgba(0,0,0,0)',
+      lineWidth: 2,
+      priceFormat: { type: 'custom', formatter: function(v){ return '₹' + v.toFixed(0); } },
+    });
+
+    var data = curve.map(function(v, i){ return { time: String(i), value: v }; });
+    area.setData(data);
+    chart.timeScale().fitContent();
+    return;
+  }
+
+  // Fallback to canvas
+  renderEquityCurve(curve);
+}
+
+// ── Trade Log ───────────────────────────────────────────────────
+function renderTradeLog(trades){
+  const body = document.getElementById('tradeBody');
+  const count = document.getElementById('tradeCount');
+  const tlogCount = document.getElementById('tlogCount');
+
+  if(!trades.length){
+    body.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:30px;color:var(--t3)">No trades generated</td></tr>';
+    if(count) count.textContent = '0 trades';
+    if(tlogCount) tlogCount.textContent = '0 rows';
+    return;
+  }
+
+  if(count) count.textContent = trades.length + ' trades';
+
+  body.innerHTML = trades.slice().reverse().map(function(t, i){
+    const resultCls = t.pnl > 0 ? 'win' : 'loss';
+    const resultLabel = t.pnl > 0 ? '✅ WIN' : '❌ LOSS';
+    return '<tr class="' + resultCls + '" data-result="' + resultCls + '">'
+      + '<td style="color:var(--t3);font-size:9px">' + (i + 1) + '</td>'
+      + '<td class="t-mono" style="font-size:10px;color:var(--t2)">' + (t.entry_date || '—') + '</td>'
+      + '<td class="t-mono" style="font-size:10px;color:var(--t2)">' + (t.exit_date || '—') + '</td>'
+      + '<td><span style="color:' + (t.direction === 'LONG' ? 'var(--green)' : 'var(--red)') + ';font-weight:700;font-size:10px">' + (t.direction || '—') + '</span></td>'
+      + '<td class="t-mono">₹' + (t.entry_price || 0).toFixed(0) + '</td>'
+      + '<td class="t-mono">₹' + (t.exit_price || 0).toFixed(0) + '</td>'
+      + '<td class="t-mono" style="color:var(--red)">₹' + (t.sl || 0).toFixed(0) + '</td>'
+      + '<td class="t-mono" style="color:var(--green)">₹' + (t.target || 0).toFixed(0) + '</td>'
+      + '<td class="t-mono" style="font-size:11px;font-weight:900;color:' + (t.pnl > 0 ? 'var(--green)' : 'var(--red)') + '">' + (t.pnl > 0 ? '+' : '') + '₹' + Math.round(t.pnl || 0).toLocaleString('en-IN') + '</td>'
+      + '<td class="t-mono" style="color:' + (t.pnl > 0 ? 'var(--green)' : 'var(--red)') + '">' + (t.pnl_pct > 0 ? '+' : '') + (t.pnl_pct || 0).toFixed(1) + '%</td>'
+      + '<td><span style="display:inline-block;padding:2px 8px;border-radius:5px;font-size:9px;font-weight:700;background:' + (t.pnl > 0 ? 'rgba(34,197,94,.1)' : 'rgba(239,68,68,.1)') + ';color:' + (t.pnl > 0 ? 'var(--green)' : 'var(--red)') + '">' + resultLabel + '</span></td>'
+      + '</tr>';
+  }).join('');
+
+  if(tlogCount) tlogCount.textContent = trades.length + ' rows';
+
+  // Wire filters
+  document.querySelectorAll('.tlog-filter').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.tlog-filter').forEach(function(b){ b.classList.remove('act'); });
+      btn.classList.add('act');
+      var f = btn.dataset.filter;
+      var rows = document.querySelectorAll('#tradeBody tr');
+      var vis = 0;
+      rows.forEach(function(r){
+        var show = f === 'all' || r.dataset.result === f;
+        r.style.display = show ? '' : 'none';
+        if(show) vis++;
+      });
+      if(tlogCount) tlogCount.textContent = vis + ' rows';
+    });
+  });
+}
+
+// ── CSV Download ────────────────────────────────────────────────
+function downloadCsv(){
+  if(!tradesData.length) return;
+  var headers = 'Entry,Exit,Direction,Entry Price,Exit Price,SL,Target,P&L (₹),P&L (%),Result\n';
+  var rows = tradesData.map(function(t){
+    return (t.entry_date || '') + ',' + (t.exit_date || '') + ',' + (t.direction || '')
+      + ',' + (t.entry_price || 0) + ',' + (t.exit_price || 0)
+      + ',' + (t.sl || 0) + ',' + (t.target || 0)
+      + ',' + (t.pnl || 0) + ',' + (t.pnl_pct || 0)
+      + ',' + (t.pnl > 0 ? 'WIN' : 'LOSS');
+  }).join('\n');
+  var blob = new Blob([headers + rows], { type: 'text/csv' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'backtest_results.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ── Utility ─────────────────────────────────────────────────────
+function getCsrf(){
+  var m = document.cookie.match(/csrftoken=([^;]+)/);
+  return m ? m[1] : '';
+}
+</script>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+{% endblock %}

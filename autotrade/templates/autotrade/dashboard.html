@@ -10,6 +10,7 @@
   .dash-btn{padding:7px 14px;border-radius:7px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid;transition:.15s;cursor:pointer;font-family:inherit}
   .dash-btn.blue{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:#60a5fa}
   .dash-btn.ghost{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.1);color:#6b7280}
+  [data-theme="light"] .dash-btn.ghost{background:rgba(0,0,0,.03);border-color:rgba(0,0,0,.12);color:#374151}
 
   /* Market bar */
   .mkt-bar{display:flex;gap:0;margin-bottom:18px;background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:11px;overflow:hidden}
@@ -100,13 +101,309 @@
   .insight-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
   @media(max-width:700px){.insight-row{grid-template-columns:1fr}}
   .ic{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px}
+
+  /* ── Groww-style Positions ─────────────────────────────────────── */
+  .gw-section{background:#0f172a;border:1px solid rgba(255,255,255,.07);border-radius:14px;margin-bottom:16px;overflow:hidden}
+
+  /* Header */
+  .gw-hdr{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 12px;flex-wrap:wrap;gap:8px}
+  .gw-hdr-left{display:flex;align-items:center;gap:10px}
+  .gw-hdr-title{font-size:14px;font-weight:800;color:#f1f5f9}
+  .gw-hdr-count{font-size:11px;font-weight:700;background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.2);padding:2px 8px;border-radius:20px}
+  .gw-hdr-links{display:flex;gap:7px}
+  .gw-hdr-link{font-size:10px;font-weight:700;text-decoration:none;padding:5px 11px;border-radius:7px;border:1px solid rgba(255,255,255,.1);color:#94a3b8;background:rgba(255,255,255,.03);transition:.12s}
+  .gw-hdr-link:hover{border-color:rgba(59,130,246,.4);color:#60a5fa}
+
+  /* Summary strip */
+  .gw-summary{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.05)}
+  @media(max-width:580px){.gw-summary{grid-template-columns:1fr 1fr}}
+  .gw-sum-item{padding:12px 16px;border-right:1px solid rgba(255,255,255,.04)}
+  .gw-sum-item:last-child{border-right:none}
+  .gw-sum-label{font-size:9px;font-weight:600;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+  .gw-sum-val{font-size:15px;font-weight:800;font-family:monospace;color:#e2e8f0}
+  .gw-sum-val.profit{color:#22c55e}.gw-sum-val.loss{color:#ef4444}.gw-sum-val.blue{color:#60a5fa}
+
+  /* Position rows — Groww style */
+  .gw-positions{padding:4px 0}
+  .gw-pos{display:flex;align-items:stretch;border-bottom:1px solid rgba(255,255,255,.04);transition:background .12s;cursor:default}
+  .gw-pos:last-child{border-bottom:none}
+  .gw-pos:hover{background:rgba(255,255,255,.02)}
+  /* Left accent bar */
+  .gw-pos-bar{width:4px;flex-shrink:0;border-radius:0 0 0 0}
+  .gw-pos-bar.profit{background:#22c55e}.gw-pos-bar.loss{background:#ef4444}.gw-pos-bar.flat{background:#3b82f6}
+  /* Main content */
+  .gw-pos-body{flex:1;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+  /* Row 1: name + LTP */
+  .gw-pos-r1{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .gw-pos-name{font-size:13px;font-weight:800;color:#f1f5f9;white-space:nowrap}
+  .gw-pos-type{display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;font-size:9px;font-weight:800;margin-left:6px;vertical-align:middle}
+  .gw-pos-type.CE{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .gw-pos-type.PE{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.2)}
+  .gw-pos-ltp-wrap{text-align:right;flex-shrink:0}
+  .gw-pos-ltp{font-size:15px;font-weight:900;font-family:monospace;color:#f1f5f9}
+  .gw-pos-ltp-label{font-size:9px;color:#4b5563;font-weight:600;text-transform:uppercase;letter-spacing:.3px}
+  /* Row 2: meta + pnl */
+  .gw-pos-r2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .gw-pos-meta{font-size:11px;color:#64748b;display:flex;gap:10px;flex-wrap:wrap}
+  .gw-pos-meta span{white-space:nowrap}
+  .gw-pos-pnl-wrap{text-align:right;flex-shrink:0}
+  .gw-pos-pnl{font-size:14px;font-weight:800;font-family:monospace}
+  .gw-pos-pnl.profit{color:#22c55e}.gw-pos-pnl.loss{color:#ef4444}.gw-pos-pnl.flat{color:#64748b}
+  .gw-pos-pnl-pct{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;margin-left:5px;font-family:monospace}
+  .gw-pos-pnl-pct.profit{background:rgba(34,197,94,.1);color:#22c55e}
+  .gw-pos-pnl-pct.loss{background:rgba(239,68,68,.1);color:#ef4444}
+  .gw-pos-pnl-pct.flat{background:rgba(100,116,139,.1);color:#64748b}
+  /* Row 3: levels + progress + exit */
+  .gw-pos-r3{display:flex;align-items:center;gap:10px}
+  .gw-pos-pills{display:flex;gap:5px;flex-wrap:wrap;flex:1}
+  .gw-pill{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;font-family:monospace;white-space:nowrap}
+  .gw-pill-sl{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
+  .gw-pill-t1{background:rgba(34,197,94,.08);color:#4ade80;border:1px solid rgba(34,197,94,.15)}
+  .gw-pill-entry{background:rgba(59,130,246,.08);color:#60a5fa;border:1px solid rgba(59,130,246,.15)}
+  .gw-pill-time{background:rgba(100,116,139,.07);color:#64748b;border:1px solid rgba(100,116,139,.1)}
+  /* Progress bar */
+  .gw-prog{flex:1;max-width:120px}
+  .gw-prog-track{height:4px;background:rgba(255,255,255,.06);border-radius:2px;position:relative;overflow:hidden}
+  .gw-prog-fill{height:100%;border-radius:2px;transition:width .4s ease}
+  .gw-prog-fill.profit{background:linear-gradient(90deg,#16a34a,#22c55e)}
+  .gw-prog-fill.loss{background:linear-gradient(90deg,#dc2626,#ef4444)}
+  .gw-prog-labels{display:flex;justify-content:space-between;font-size:8px;color:#374151;font-family:monospace;margin-top:2px}
+  /* Exit button */
+  .gw-exit-btn{padding:5px 12px;border-radius:7px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid rgba(239,68,68,.3);color:#ef4444;background:transparent;transition:.12s;font-family:inherit;white-space:nowrap;flex-shrink:0}
+  .gw-exit-btn:hover{background:rgba(239,68,68,.1);border-color:#ef4444}
+
+  /* Closed today rows */
+  .gw-closed{border-top:1px solid rgba(255,255,255,.05)}
+  .gw-closed-hdr{display:flex;align-items:center;justify-content:space-between;padding:9px 18px;border-bottom:1px solid rgba(255,255,255,.04)}
+  .gw-closed-hdr-title{font-size:9px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.6px}
+  .gw-closed-row{display:flex;align-items:center;gap:8px;padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.03);font-size:11px}
+  .gw-closed-row:last-child{border-bottom:none}
+  .gw-closed-inst{flex:1;min-width:0}
+  .gw-closed-name{font-size:12px;font-weight:700;color:#cbd5e1;font-family:monospace}
+  .gw-closed-meta{font-size:10px;color:#4b5563;margin-top:1px}
+  .gw-closed-pnl{text-align:right;flex-shrink:0}
+  .gw-closed-pnl-val{font-size:13px;font-weight:800;font-family:monospace}
+  .gw-closed-pnl-val.profit{color:#22c55e}.gw-closed-pnl-val.loss{color:#ef4444}.gw-closed-pnl-val.flat{color:#64748b}
+  .gw-closed-reason{font-size:8px;font-weight:700;padding:1px 5px;border-radius:3px;margin-top:2px;display:inline-block}
+  .gw-closed-reason.TARGET{background:rgba(34,197,94,.1);color:#4ade80}
+  .gw-closed-reason.SL,.gw-closed-reason.TRAIL_SL{background:rgba(239,68,68,.1);color:#f87171}
+  .gw-closed-reason.MANUAL,.gw-closed-reason.EOD{background:rgba(100,116,139,.1);color:#64748b}
+
+  /* Empty state */
+  .gw-empty{padding:36px;text-align:center;color:#374151;font-size:12px;line-height:1.7}
+  .gw-empty a{color:#60a5fa;text-decoration:none}
+
+  /* Legacy aliases (used in history table section) */
+  .ptag{font-size:8px;color:#f59e0b;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .ltag{font-size:8px;color:#ef4444;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);padding:1px 5px;border-radius:3px;font-family:monospace}
+  .pt-exit-btn{padding:5px 13px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid rgba(239,68,68,.35);color:#f87171;background:rgba(239,68,68,.06);transition:.15s;font-family:inherit}
+  .pt-exit-btn:hover{background:rgba(239,68,68,.14);border-color:#ef4444}
+  .pt-empty{text-align:center;padding:24px;color:#374151;font-size:12px}
 </style>
 
+<!-- ══════════════════════════════════════════════════════════════
+     UPSTOX TOKEN EXPIRED BANNER
+     ══════════════════════════════════════════════════════════════ -->
+{% if not upstox_ok and has_broker %}
+<div style="display:flex;align-items:center;gap:12px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:12px 16px;margin-bottom:14px;flex-wrap:wrap;">
+  <span style="font-size:18px;">🔑</span>
+  <div style="flex:1;">
+    <div style="font-size:12px;font-weight:800;color:#f87171;">Upstox Session Expired (UDAPI100016)</div>
+    <div style="font-size:11px;color:#6b7280;margin-top:2px;">Your access token has expired. Re-authenticate every morning before 9:15 AM to keep algo trading active.</div>
+  </div>
+  <a href="{% url 'upstox_auth' %}" style="padding:8px 18px;border-radius:8px;background:#ef4444;color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;">🔒 Re-Auth Now</a>
+</div>
+{% endif %}
+
+<!-- ══════════════════════════════════════════════════════════════
+     ACTIVATION FLOW WIZARD
+     ══════════════════════════════════════════════════════════════ -->
+<style>
+/* Setup Wizard */
+.setup-wizard{background:#0d1117;border:1px solid rgba(59,130,246,.15);border-radius:14px;padding:18px;margin-bottom:18px;}
+.sw-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px;}
+.sw-title{font-size:14px;font-weight:900;color:#e2e8f0;display:flex;align-items:center;gap:8px;}
+.sw-progress{font-size:11px;color:#4b5563;}
+.sw-bar{height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;margin-bottom:14px;}
+.sw-bar-fill{height:100%;border-radius:2px;background:linear-gradient(90deg,#2563eb,#22c55e);transition:width .5s ease;}
+.sw-steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;}
+.sw-step{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:12px;position:relative;transition:.15s;}
+.sw-step.done{border-color:rgba(34,197,94,.2);background:rgba(34,197,94,.03);}
+.sw-step.next{border-color:rgba(59,130,246,.3);background:rgba(59,130,246,.04);box-shadow:0 0 0 1px rgba(59,130,246,.15);}
+.sw-step-num{font-size:9px;font-weight:800;color:#374151;margin-bottom:6px;letter-spacing:.3px;}
+.sw-step.done .sw-step-num{color:#22c55e;}
+.sw-step.next .sw-step-num{color:#60a5fa;}
+.sw-step-label{font-size:11px;font-weight:700;color:#6b7280;margin-bottom:3px;}
+.sw-step.done .sw-step-label{color:#e2e8f0;}
+.sw-step.next .sw-step-label{color:#e2e8f0;}
+.sw-step-detail{font-size:9px;color:#374151;line-height:1.5;}
+.sw-step.done::before{content:'✓';position:absolute;top:8px;right:10px;font-size:11px;color:#22c55e;font-weight:900;}
+.sw-step.next::before{content:'→';position:absolute;top:8px;right:10px;font-size:11px;color:#60a5fa;font-weight:900;}
+.sw-step-cta{display:inline-block;margin-top:7px;font-size:10px;font-weight:700;color:#60a5fa;text-decoration:none;padding:3px 8px;border:1px solid rgba(59,130,246,.3);border-radius:5px;background:rgba(59,130,246,.08);}
+.sw-step-cta:hover{background:rgba(59,130,246,.15);}
+
+/* Go Live button */
+.go-live-section{display:flex;align-items:center;gap:14px;margin-top:14px;flex-wrap:wrap;}
+.go-live-btn{padding:11px 28px;border-radius:9px;font-size:14px;font-weight:900;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:8px;transition:.15s;}
+.go-live-btn.ready{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;box-shadow:0 4px 20px rgba(34,197,94,.3);}
+.go-live-btn.ready:hover{background:linear-gradient(135deg,#15803d,#16a34a);box-shadow:0 6px 28px rgba(34,197,94,.4);}
+.go-live-btn.activate{background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;box-shadow:0 4px 20px rgba(37,99,235,.3);}
+.go-live-btn.activate:hover{opacity:.9;}
+.go-live-btn.virtual{background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.2);color:#94a3b8;}
+.go-live-note{font-size:10px;color:#4b5563;line-height:1.6;}
+.live-indicator{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;padding:4px 10px;border-radius:20px;}
+.live-indicator.live{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2);}
+.live-indicator.virtual{background:rgba(245,158,11,.08);color:#fbbf24;border:1px solid rgba(245,158,11,.15);}
+.live-dot{width:5px;height:5px;border-radius:50%;animation:pulse-dot 1.4s ease-in-out infinite;}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
+.live-indicator.live .live-dot{background:#ef4444;}
+.live-indicator.virtual .live-dot{background:#f59e0b;}
+</style>
+
+{% if setup_done < 5 %}
+<div class="setup-wizard">
+  <div class="sw-header">
+    <div class="sw-title">
+      🚀 Set Up Algo Trading
+      {% if is_live and algo_enabled %}
+      <span class="live-indicator live"><div class="live-dot"></div>LIVE TRADING ACTIVE</span>
+      {% elif algo_enabled %}
+      <span class="live-indicator virtual"><div class="live-dot"></div>VIRTUAL MODE</span>
+      {% endif %}
+    </div>
+    <div class="sw-progress">{{ setup_done }}/5 complete</div>
+  </div>
+  <div class="sw-bar"><div class="sw-bar-fill" style="width:{{ setup_done|floatformat:0 }}0%;"></div></div>
+
+  <div class="sw-steps">
+    {% for step in setup_steps %}
+    <div class="sw-step {% if step.done %}done{% elif setup_next.id == step.id %}next{% endif %}">
+      <div class="sw-step-num">STEP {{ forloop.counter }}</div>
+      <div class="sw-step-label">{{ step.label }}</div>
+      <div class="sw-step-detail">{{ step.detail }}</div>
+      {% if not step.done %}
+      <a href="{{ step.url }}" class="sw-step-cta">{{ step.cta }} →</a>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="go-live-section">
+    {% if setup_done >= 4 and not is_live %}
+    <button class="go-live-btn ready" onclick="goLive()">🟢 Go Live — Real Money Trading</button>
+    {% elif setup_done >= 3 and not algo_enabled %}
+    <button class="go-live-btn activate" onclick="activateAll()">⚡ Activate All Algos</button>
+    {% elif is_live and algo_enabled %}
+    <button class="go-live-btn virtual" onclick="switchVirtual()">⏸ Switch to Virtual Mode</button>
+    {% else %}
+    <button class="go-live-btn activate" style="opacity:.5;cursor:not-allowed;" disabled>Complete steps above to activate</button>
+    {% endif %}
+    <div class="go-live-note">
+      {% if is_live %}
+      ● Real orders placed on every high-confidence signal (9:15 AM – 3:25 PM)<br>● SL auto-placed immediately · EOD force-close at 3:28 PM
+      {% else %}
+      ● Virtual mode: test without real money<br>● All signal/order logic runs identically — switch live anytime
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% else %}
+<!-- All steps done — show compact status bar -->
+<div style="display:flex;align-items:center;gap:14px;background:#0d1117;border:1px solid rgba(34,197,94,.15);border-radius:10px;padding:12px 18px;margin-bottom:16px;flex-wrap:wrap;">
+  <span style="font-size:16px;">✅</span>
+  <div style="flex:1;">
+    <div style="font-size:12px;font-weight:800;color:#4ade80;">Algo Trading LIVE</div>
+    <div style="font-size:10px;color:#4b5563;margin-top:1px;">Broker connected · Algos deployed · Real orders active</div>
+  </div>
+  <span class="live-indicator live"><div class="live-dot"></div>LIVE</span>
+  <button onclick="switchVirtual()" style="padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid rgba(100,116,139,.2);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit;">Pause to Virtual</button>
+</div>
+{% endif %}
+
+<!-- ══════ TODAY'S SIGNAL STATUS CARD ══════ -->
+{% if today_signals %}
+<div style="background:#0d1117;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px 18px;margin-bottom:16px">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:6px">
+    <div style="font-size:10px;font-weight:900;color:#6b7280;letter-spacing:.8px;text-transform:uppercase">📡 Today's Signals</div>
+    <div style="display:flex;align-items:center;gap:8px">
+      {% if is_live and algo_enabled %}
+      <span style="font-size:9px;background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2);padding:2px 8px;border-radius:4px;font-weight:700">⚡ AUTO-EXECUTING</span>
+      {% elif algo_enabled %}
+      <span style="font-size:9px;background:rgba(245,158,11,.08);color:#fbbf24;border:1px solid rgba(245,158,11,.15);padding:2px 8px;border-radius:4px;font-weight:700">📄 PAPER MODE</span>
+      {% else %}
+      <span style="font-size:9px;background:rgba(100,116,139,.08);color:#94a3b8;border:1px solid rgba(100,116,139,.15);padding:2px 8px;border-radius:4px;font-weight:700">🖐 MANUAL — You must place orders</span>
+      {% endif %}
+      <a href="/marketdata/war-room/" style="font-size:9px;color:#60a5fa;text-decoration:none;font-weight:700">View Daily Setup →</a>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
+    {% for idx, sig in today_signals.items %}
+    <div style="background:#111827;border:1px solid rgba({% if sig.direction == 'CE' %}34,197,94{% elif sig.direction == 'PE' %}239,68,68{% else %}100,116,139{% endif %},.18);border-radius:9px;padding:12px 14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <div style="display:flex;align-items:center;gap:6px">
+          <span style="font-size:11px;font-weight:900;color:#9ca3af">{{ idx }}</span>
+          <span style="font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;{% if sig.direction == 'CE' %}background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2){% elif sig.direction == 'PE' %}background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2){% else %}background:rgba(100,116,139,.08);color:#94a3b8;border:1px solid rgba(100,116,139,.15){% endif %}">
+            {% if sig.direction == 'CE' %}BUY CALL{% elif sig.direction == 'PE' %}BUY PUT{% else %}WAIT{% endif %}
+          </span>
+        </div>
+        <span style="font-size:8px;color:#4b5563">{{ sig.time }} IST</span>
+      </div>
+
+      {% if sig.direction != 'WAIT' %}
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-bottom:8px">
+        <div style="background:rgba(255,255,255,.04);border-radius:5px;padding:4px 6px;text-align:center">
+          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">STRIKE</div>
+          <div style="font-size:11px;font-weight:800;color:#e2e8f0;font-family:monospace">{{ sig.strike }}</div>
+        </div>
+        <div style="background:rgba(59,130,246,.06);border-radius:5px;padding:4px 6px;text-align:center">
+          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">ENTRY</div>
+          <div style="font-size:9px;font-weight:800;color:#60a5fa;font-family:monospace">{{ sig.entry_lo|floatformat:0 }}-{{ sig.entry_hi|floatformat:0 }}</div>
+        </div>
+        <div style="background:rgba(239,68,68,.06);border-radius:5px;padding:4px 6px;text-align:center">
+          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">SL</div>
+          <div style="font-size:11px;font-weight:800;color:#f87171;font-family:monospace">{{ sig.sl|floatformat:0 }}</div>
+        </div>
+        <div style="background:rgba(34,197,94,.06);border-radius:5px;padding:4px 6px;text-align:center">
+          <div style="font-size:8px;color:#4b5563;margin-bottom:1px">T1</div>
+          <div style="font-size:11px;font-weight:800;color:#4ade80;font-family:monospace">{{ sig.t1|floatformat:0 }}</div>
+        </div>
+      </div>
+
+      {# Execution instruction #}
+      {% if is_live and algo_enabled %}
+      <div style="font-size:9px;color:#4ade80;display:flex;align-items:center;gap:5px">
+        <span>⚡</span> Auto-placed at 9:15 AM · SL set immediately · EOD exit 3:28 PM
+      </div>
+      {% elif algo_enabled %}
+      <div style="font-size:9px;color:#fbbf24;display:flex;align-items:center;gap:5px">
+        <span>📄</span> Runs virtually · Monitor below · <a href="/autotrade/broker-setup/" style="color:#60a5fa">Go Live →</a>
+      </div>
+      {% else %}
+      <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.12);border-radius:5px;padding:5px 8px;font-size:9px;color:#fca5a5;margin-top:2px">
+        ⚠ Manual action needed — open your broker app and place this order.<br>
+        <span style="color:#6b7280">Search: <strong style="color:#9ca3af;font-family:monospace">{{ idx }} {{ sig.strike }} {{ sig.direction }}</strong></span>
+      </div>
+      {% endif %}
+      {% else %}
+      <div style="font-size:9px;color:#6b7280">No signal today — conditions not met. Check again after 9:15 AM.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <!-- Greeting header -->
+{% load static %}
 <div class="dash-top">
-  <div>
-    <div class="dash-greeting">🌅 Good Morning, {{ request.user.get_full_name|default:request.user.username }}</div>
-    <div class="dash-date">{% now "D, d M Y" %} · AutoTrade Platform</div>
+  <div style="display:flex;align-items:center;gap:14px">
+    <img src="{% static 'autotrade/autotrade-icon.png' %}" alt="AutoTrade"
+         style="width:44px;height:44px;border-radius:10px;object-fit:cover;flex-shrink:0">
+    <div>
+      <div class="dash-greeting">🌅 Good Morning, {{ request.user.get_full_name|default:request.user.username }}</div>
+      <div class="dash-date">{% now "D, d M Y" %} · AutoTrade Platform</div>
+    </div>
   </div>
   <div class="dash-actions">
     <div style="display:flex;align-items:center;gap:7px">
@@ -268,29 +565,172 @@
   </div>
 </div>
 
-<!-- Open Positions -->
-<div class="sec-card">
-  <div class="sec-hdr">
-    <div class="sec-title">● Open Positions</div>
-    <span class="sec-count sc-open">{{ open_trades|length }}</span>
+<!-- ═══ Paper Trade Positions (Groww style) ═════════════════════════════════ -->
+<div class="gw-section">
+  <!-- Header -->
+  <div class="gw-hdr">
+    <div class="gw-hdr-left">
+      <div class="gw-hdr-title">Positions</div>
+      <span class="gw-hdr-count">{{ paper_open|length }} Open</span>
+      <span style="font-size:10px;color:#4b5563">· Paper</span>
+    </div>
+    <div class="gw-hdr-links">
+      <a href="/marketdata/war-room/" class="gw-hdr-link">+ Signal</a>
+      <a href="/option-chain/" class="gw-hdr-link">+ Option Chain</a>
+    </div>
   </div>
-  {% if open_trades %}
+
+  <!-- Summary strip -->
+  <div class="gw-summary">
+    <div class="gw-sum-item">
+      <div class="gw-sum-label">Invested</div>
+      <div class="gw-sum-val blue">₹{{ paper_stats.invested|default:"0"|floatformat:0 }}</div>
+    </div>
+    <div class="gw-sum-item">
+      <div class="gw-sum-label">Running P&L</div>
+      <div class="gw-sum-val {% if paper_stats.running_pnl >= 0 %}profit{% else %}loss{% endif %}">
+        {% if paper_stats.running_pnl >= 0 %}+{% endif %}₹{{ paper_stats.running_pnl|floatformat:0 }}
+      </div>
+    </div>
+    <div class="gw-sum-item">
+      <div class="gw-sum-label">Today Booked</div>
+      <div class="gw-sum-val {% if paper_stats.today_pnl >= 0 %}profit{% else %}loss{% endif %}">
+        {% if paper_stats.today_pnl >= 0 %}+{% endif %}₹{{ paper_stats.today_pnl|floatformat:0 }}
+      </div>
+    </div>
+    <div class="gw-sum-item">
+      <div class="gw-sum-label">Virtual Balance</div>
+      <div class="gw-sum-val">₹{{ profile.virtual_balance|floatformat:0 }}</div>
+    </div>
+  </div>
+
+  <!-- Open Positions -->
+  {% if paper_open %}
+  <div class="gw-positions">
+    {% for ctx in paper_open %}
+    {% with t=ctx.trade %}
+    {% with pnl_class=ctx.pnl_class|default:"flat" %}
+    <div class="gw-pos" id="ptcard-{{ t.id }}">
+      <div class="gw-pos-bar {{ pnl_class }}"></div>
+      <div class="gw-pos-body">
+
+        <!-- Row 1: Instrument + LTP -->
+        <div class="gw-pos-r1">
+          <div>
+            <span class="gw-pos-name">{{ t.index }} {{ t.strike }}</span>
+            <span class="gw-pos-type {{ t.option_type }}">{{ t.option_type }}</span>
+          </div>
+          <div class="gw-pos-ltp-wrap">
+            <div class="gw-pos-ltp">{% if ctx.ltp %}₹{{ ctx.ltp|floatformat:1 }}{% else %}—{% endif %}</div>
+            <div class="gw-pos-ltp-label">LTP</div>
+          </div>
+        </div>
+
+        <!-- Row 2: Meta + P&L -->
+        <div class="gw-pos-r2">
+          <div class="gw-pos-meta">
+            <span>{{ t.lots }} lot · {{ t.quantity }} qty</span>
+            <span>Avg ₹{{ t.entry_price|floatformat:1 }}</span>
+            <span>{{ t.created_at|date:"d M H:i" }}</span>
+          </div>
+          <div class="gw-pos-pnl-wrap">
+            <span class="gw-pos-pnl {{ pnl_class }}">
+              {% if ctx.running_pnl is None %}—
+              {% elif ctx.running_pnl >= 0 %}+₹{{ ctx.running_pnl|floatformat:0 }}
+              {% else %}₹{{ ctx.running_pnl|floatformat:0 }}{% endif %}
+            </span>
+            {% if ctx.running_pnl_pct is not None %}
+            <span class="gw-pos-pnl-pct {{ pnl_class }}">
+              {% if ctx.running_pnl_pct >= 0 %}+{% endif %}{{ ctx.running_pnl_pct }}%
+            </span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Row 3: Pills + progress + exit -->
+        <div class="gw-pos-r3">
+          <div class="gw-pos-pills">
+            <span class="gw-pill gw-pill-entry">Avg ₹{{ t.entry_price|floatformat:0 }}</span>
+            <span class="gw-pill gw-pill-sl">SL ₹{{ t.sl_price|floatformat:0 }}</span>
+            <span class="gw-pill gw-pill-t1">T1 ₹{{ t.target_price|floatformat:0 }}</span>
+          </div>
+          {% if ctx.ltp %}
+          <div class="gw-prog">
+            <div class="gw-prog-track">
+              {% if ctx.is_up %}
+              <div class="gw-prog-fill profit" style="width:{{ ctx.progress|floatformat:0 }}%;max-width:100%"></div>
+              {% else %}
+              <div class="gw-prog-fill loss" style="width:{{ ctx.progress|floatformat:0|slice:'1:' }}%;max-width:100%"></div>
+              {% endif %}
+            </div>
+            <div class="gw-prog-labels"><span>SL</span><span>T1</span></div>
+          </div>
+          {% endif %}
+          <button class="gw-exit-btn" onclick="exitT({{ t.id }}, this)">Square Off</button>
+        </div>
+
+      </div>
+    </div>
+    {% endwith %}
+    {% endwith %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="gw-empty">
+    No open positions right now.<br>
+    <span style="font-size:11px">Paper trades are created automatically when signals fire, or manually from <a href="/option-chain/">Option Chain</a></span>
+  </div>
+  {% endif %}
+
+  <!-- Today's Closed Trades -->
+  {% if paper_closed_today %}
+  <div class="gw-closed">
+    <div class="gw-closed-hdr">
+      <span class="gw-closed-hdr-title">Closed Today ({{ paper_closed_today|length }})</span>
+      <span style="font-size:10px;color:{% if paper_stats.today_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %};font-family:monospace;font-weight:700">
+        {% if paper_stats.today_pnl >= 0 %}+{% endif %}₹{{ paper_stats.today_pnl|floatformat:0 }}
+      </span>
+    </div>
+    {% for t in paper_closed_today %}
+    <div class="gw-closed-row">
+      <div class="gw-closed-inst">
+        <div class="gw-closed-name">{{ t.index }} {{ t.strike }} {{ t.option_type }}</div>
+        <div class="gw-closed-meta">{{ t.lots }}L · ₹{{ t.entry_price|floatformat:1 }} → ₹{{ t.exit_price|default:"—" }} · {{ t.closed_at|date:"H:i" }}</div>
+      </div>
+      <div class="gw-closed-pnl">
+        <div class="gw-closed-pnl-val {% if t.pnl > 0 %}profit{% elif t.pnl < 0 %}loss{% else %}flat{% endif %}">
+          {% if t.pnl > 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
+        </div>
+        <span class="gw-closed-reason {{ t.exit_reason }}">{{ t.exit_reason|default:"CLOSED" }}</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- ═══ Open Live Positions (if any) ════════════════════════════════════════ -->
+{% if live_open %}
+<div class="sec-card" style="border-color:rgba(239,68,68,.2)">
+  <div class="sec-hdr" style="background:rgba(239,68,68,.03)">
+    <div class="sec-title" style="color:#f87171">⚡ Live Open Positions</div>
+    <span class="sec-count" style="background:rgba(239,68,68,.1);color:#f87171;border-color:rgba(239,68,68,.2)">{{ live_open|length }}</span>
+  </div>
   <div style="overflow-x:auto">
     <table class="ttbl">
-      <thead><tr><th>Instrument</th><th>Entry</th><th>SL</th><th>Target</th><th>Mode</th><th>Time</th><th>Exit</th></tr></thead>
-      <tbody id="openTrades">
-        {% for t in open_trades %}
+      <thead><tr><th>Instrument</th><th>Entry</th><th>SL</th><th>Target</th><th>Time</th><th>Exit</th></tr></thead>
+      <tbody>
+        {% for t in live_open %}
         <tr id="tr-{{ t.id }}">
           <td>
             <span class="{% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">{{ t.option_type }}</span>
             <span style="font-weight:700;color:#e2e8f0;margin-left:5px">{{ t.index }}</span>
             <span style="font-family:monospace;color:#9ca3af;margin-left:3px">{{ t.strike }}</span>
-            <div style="font-size:10px;color:#374151;margin-top:1px">{{ t.lots }}lot × {{ t.lot_size }}</div>
+            <div style="font-size:10px;color:#374151;margin-top:1px">{{ t.lots }}L × {{ t.lot_size }} · OID {{ t.buy_order_id }}</div>
           </td>
           <td style="font-family:monospace;color:#60a5fa;font-weight:700">₹{{ t.entry_price }}</td>
           <td style="font-family:monospace;color:#f87171">₹{{ t.sl_price }}</td>
           <td style="font-family:monospace;color:#4ade80">₹{{ t.target_price }}</td>
-          <td>{% if t.paper_trade %}<span class="ptag">PAPER</span>{% else %}<span class="ltag">LIVE</span>{% endif %}</td>
           <td style="font-size:11px;color:#4b5563">{{ t.created_at|date:"d M H:i" }}</td>
           <td><button class="exit-btn" onclick="exitT({{ t.id }},this)">Exit</button></td>
         </tr>
@@ -298,24 +738,26 @@
       </tbody>
     </table>
   </div>
-  {% else %}
-  <div class="no-t">No open positions.{% if profile.enabled %} AutoTrade will open when the next signal fires.{% else %} Enable AutoTrade above to start.{% endif %}</div>
-  {% endif %}
 </div>
+{% endif %}
 
-<!-- Trade History -->
+<!-- ═══ Trade History ════════════════════════════════════════════════════════ -->
 <div class="sec-card">
   <div class="sec-hdr">
     <div class="sec-title">Trade History</div>
-    <span class="sec-count sc-history">last 20</span>
+    <div style="display:flex;gap:6px">
+      <span id="hist-tab-all" class="sec-count sc-history" style="cursor:pointer" onclick="filterHist('all',this)">All</span>
+      <span id="hist-tab-paper" class="sec-count" style="cursor:pointer;background:rgba(245,158,11,.08);color:#fbbf24;border:1px solid rgba(245,158,11,.15)" onclick="filterHist('paper',this)">📋 Paper</span>
+      <span id="hist-tab-live" class="sec-count" style="cursor:pointer;background:rgba(239,68,68,.06);color:#f87171;border:1px solid rgba(239,68,68,.12)" onclick="filterHist('live',this)">⚡ Live</span>
+    </div>
   </div>
   {% if closed_trades %}
   <div style="overflow-x:auto">
     <table class="ttbl">
       <thead><tr><th>Instrument</th><th>Entry</th><th>Exit</th><th>P&L</th><th>Reason</th><th>Mode</th><th>Date</th></tr></thead>
-      <tbody>
+      <tbody id="histTbody">
         {% for t in closed_trades %}
-        <tr>
+        <tr data-mode="{% if t.paper_trade %}paper{% else %}live{% endif %}">
           <td>
             <span class="{% if t.option_type == 'CE' %}ce{% else %}pe{% endif %}">{{ t.option_type }}</span>
             <span style="font-weight:700;color:#e2e8f0;margin-left:5px">{{ t.index }}</span>
@@ -324,7 +766,7 @@
           <td style="font-family:monospace;color:#6b7280">₹{{ t.entry_price }}</td>
           <td style="font-family:monospace;color:#9ca3af">₹{{ t.exit_price|default:"—" }}</td>
           <td>{% if t.pnl >= 0 %}<span style="color:#22c55e;font-family:monospace;font-weight:700">+₹{{ t.pnl|floatformat:0 }}</span>{% else %}<span style="color:#ef4444;font-family:monospace;font-weight:700">₹{{ t.pnl|floatformat:0 }}</span>{% endif %}</td>
-          <td style="font-size:10px;font-family:monospace;color:{% if t.exit_reason == 'TARGET' %}#22c55e{% elif t.exit_reason == 'SL' %}#ef4444{% else %}#6b7280{% endif %}">{{ t.exit_reason }}</td>
+          <td style="font-size:10px;font-family:monospace;color:{% if t.exit_reason == 'TARGET' %}#22c55e{% elif t.exit_reason == 'SL' or t.exit_reason == 'TRAIL_SL' %}#ef4444{% else %}#6b7280{% endif %}">{{ t.exit_reason }}</td>
           <td>{% if t.paper_trade %}<span class="ptag">PAPER</span>{% else %}<span class="ltag">LIVE</span>{% endif %}</td>
           <td style="font-size:11px;color:#374151">{{ t.created_at|date:"d M H:i" }}</td>
         </tr>
@@ -333,7 +775,7 @@
     </table>
   </div>
   {% else %}
-  <div class="no-t">No closed trades yet.</div>
+  <div class="no-t">No closed trades yet. Paper trades appear here once SL or target is hit.</div>
   {% endif %}
 </div>
 
@@ -398,11 +840,79 @@ function doToggle(){
   fetch("{% url 'autotrade:toggle' %}",{method:"POST",headers:{"X-CSRFToken":getCookie("csrftoken")}})
   .then(r=>r.json()).then(d=>{if(d.ok){document.getElementById("togBtn").className="tog-btn "+(d.enabled?"on":"off");document.getElementById("togLabel").textContent=d.enabled?"Enabled":"Disabled";}else alert(d.error);});
 }
+
+/* ── Trading Activation Functions ─────────────────────────── */
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1]||'';
+
+function showToast(msg, ok=true){
+  let t=document.getElementById('dash-toast');
+  if(!t){t=document.createElement('div');t.id='dash-toast';t.style.cssText='position:fixed;bottom:24px;right:24px;padding:12px 20px;border-radius:10px;font-size:13px;font-weight:700;z-index:9999;transition:opacity .3s;';document.body.appendChild(t);}
+  t.textContent=msg;
+  t.style.background=ok?'rgba(34,197,94,.92)':'rgba(239,68,68,.92)';
+  t.style.color='#fff';t.style.opacity='1';t.style.display='block';
+  setTimeout(()=>{t.style.opacity='0';setTimeout(()=>t.style.display='none',300);},3500);
+}
+
+function activateAll(){
+  if(!confirm('Activate all algos and enable auto-trading?'))return;
+  fetch('/autotrade/api/activate-all/',{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:'{}'})
+    .then(r=>r.json()).then(d=>{
+      if(d.ok){showToast(d.message);setTimeout(()=>location.reload(),1200);}
+      else showToast(d.error||'Error',false);
+    }).catch(()=>showToast('Network error',false));
+}
+
+function goLive(){
+  if(!confirm('⚠️ Switch to LIVE trading?\n\nReal money will be used for orders placed on high-confidence signals.\n\nMake sure your broker account has sufficient funds.'))return;
+  fetch('/autotrade/api/go-live/',{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:JSON.stringify({confirm:true})})
+    .then(r=>r.json()).then(d=>{
+      if(d.ok){showToast('🟢 '+d.message);setTimeout(()=>location.reload(),1500);}
+      else showToast('⛔ '+(d.error||'Error'),false);
+    }).catch(()=>showToast('Network error',false));
+}
+
+function switchVirtual(){
+  if(!confirm('Switch to Virtual/Paper mode? No real orders will be placed.'))return;
+  fetch('/autotrade/api/switch-virtual/',{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:'{}'})
+    .then(r=>r.json()).then(d=>{
+      if(d.ok){showToast(d.message);setTimeout(()=>location.reload(),1000);}
+      else showToast(d.error||'Error',false);
+    }).catch(()=>showToast('Network error',false));
+}
 function exitT(id,btn){
-  if(!confirm("Exit this trade at market price?"))return;
-  btn.disabled=true;btn.textContent="Exiting…";
+  if(!confirm("Square off this paper trade at current market price?"))return;
+  btn.disabled=true;
+  var origText=btn.textContent;
+  btn.textContent="Exiting…";
   fetch(`/autotrade/exit/${id}/`,{method:"POST",headers:{"X-CSRFToken":getCookie("csrftoken")}})
-  .then(r=>r.json()).then(d=>{if(d.ok){const r=document.getElementById("tr-"+id);if(r)r.remove();alert("Exited. P&L: ₹"+d.pnl.toFixed(0));}else{alert("Exit failed: "+d.error);btn.disabled=false;btn.textContent="Exit";}});
+  .then(r=>r.json()).then(d=>{
+    if(d.ok){
+      // Remove paper card
+      var card=document.getElementById("ptcard-"+id);
+      if(card){card.style.opacity="0.4";card.style.pointerEvents="none";}
+      var row=document.getElementById("tr-"+id);
+      if(row)row.remove();
+      var pnlColor=d.pnl>=0?"#4ade80":"#f87171";
+      var exitP=d.exit_price?(" @ ₹"+parseFloat(d.exit_price).toFixed(1)):"";
+      var msg=(d.pnl>=0?"+":"")+"₹"+d.pnl.toFixed(0)+exitP+" — paper trade closed";
+      // Flash status on card before removing
+      if(card){
+        card.style.borderColor=d.pnl>=0?"rgba(34,197,94,.5)":"rgba(239,68,68,.5)";
+        setTimeout(()=>{card.remove();},1200);
+      }
+      alert(msg);
+    }else{
+      alert("Exit failed: "+(d.error||"Unknown error"));
+      btn.disabled=false;btn.textContent=origText;
+    }
+  }).catch(()=>{btn.disabled=false;btn.textContent=origText;});
+}
+
+function filterHist(mode, btn) {
+  document.querySelectorAll('#histTbody tr').forEach(r=>{
+    if(mode==='all') r.style.display='';
+    else r.style.display=(r.dataset.mode===mode)?'':'none';
+  });
 }
 function getCookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");return v?v[2]:"";}
 

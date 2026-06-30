@@ -15,13 +15,7 @@ class OptionBuyerSafetyEngine:
     """
 
     # Scoring weights
-    WEIGHTS = {
-        'atr': 0.25,
-        'vix': 0.25,
-        'oi': 0.20,
-        'iv': 0.20,
-        'structure': 0.10
-    }
+    WEIGHTS = {"atr": 0.25, "vix": 0.25, "oi": 0.20, "iv": 0.20, "structure": 0.10}
 
     @classmethod
     def evaluate_safety(
@@ -31,7 +25,7 @@ class OptionBuyerSafetyEngine:
         oi_data: Dict,
         iv_data: Dict,
         structure_data: Dict,
-        index: str = "NIFTY"
+        index: str = "NIFTY",
     ) -> Dict:
         """
         Main evaluation function
@@ -54,20 +48,26 @@ class OptionBuyerSafetyEngine:
 
         # Calculate weighted overall score
         overall_score = int(
-            atr_score * cls.WEIGHTS['atr'] +
-            vix_score * cls.WEIGHTS['vix'] +
-            oi_score * cls.WEIGHTS['oi'] +
-            iv_score * cls.WEIGHTS['iv'] +
-            structure_score * cls.WEIGHTS['structure']
+            atr_score * cls.WEIGHTS["atr"]
+            + vix_score * cls.WEIGHTS["vix"]
+            + oi_score * cls.WEIGHTS["oi"]
+            + iv_score * cls.WEIGHTS["iv"]
+            + structure_score * cls.WEIGHTS["structure"]
         )
 
         # Collect all factors
         positive_factors = []
         negative_factors = []
 
-        for factors in [atr_factors, vix_factors, oi_factors, iv_factors, structure_factors]:
-            positive_factors.extend(factors['positive'])
-            negative_factors.extend(factors['negative'])
+        for factors in [
+            atr_factors,
+            vix_factors,
+            oi_factors,
+            iv_factors,
+            structure_factors,
+        ]:
+            positive_factors.extend(factors["positive"])
+            negative_factors.extend(factors["negative"])
 
         # Determine verdict and suggested action
         verdict, suggested_side, risk_level = cls._determine_verdict(
@@ -77,7 +77,7 @@ class OptionBuyerSafetyEngine:
             oi_data,
             iv_data,
             structure_data,
-            negative_factors
+            negative_factors,
         )
 
         # Generate reasoning
@@ -90,45 +90,45 @@ class OptionBuyerSafetyEngine:
             vix_data,
             oi_data,
             iv_data,
-            structure_data
+            structure_data,
         )
 
         # Confidence level
         confidence_level = cls._calculate_confidence(
             [atr_score, vix_score, oi_score, iv_score, structure_score],
             len(positive_factors),
-            len(negative_factors)
+            len(negative_factors),
         )
 
         return {
-            'atr_score': atr_score,
-            'vix_score': vix_score,
-            'oi_score': oi_score,
-            'iv_score': iv_score,
-            'structure_score': structure_score,
-            'overall_score': overall_score,
-            'verdict': verdict,
-            'risk_level': risk_level,
-            'suggested_side': suggested_side,
-            'reasoning': reasoning,
-            'positive_factors': positive_factors,
-            'negative_factors': negative_factors,
-            'confidence_level': confidence_level
+            "atr_score": atr_score,
+            "vix_score": vix_score,
+            "oi_score": oi_score,
+            "iv_score": iv_score,
+            "structure_score": structure_score,
+            "overall_score": overall_score,
+            "verdict": verdict,
+            "risk_level": risk_level,
+            "suggested_side": suggested_side,
+            "reasoning": reasoning,
+            "positive_factors": positive_factors,
+            "negative_factors": negative_factors,
+            "confidence_level": confidence_level,
         }
 
     @classmethod
     def _score_atr(cls, atr_data: Dict) -> Tuple[int, Dict]:
         """Score ATR indicator (0-100)"""
         if not atr_data:
-            return 50, {'positive': [], 'negative': ['ATR data not available']}
+            return 50, {"positive": [], "negative": ["ATR data not available"]}
 
         score = 0
         positive = []
         negative = []
 
-        volatility_state = atr_data.get('volatility_state')
-        vs_average = float(atr_data.get('vs_average', 0))
-        atr_percentage = float(atr_data.get('atr_percentage', 0))
+        volatility_state = atr_data.get("volatility_state")
+        vs_average = float(atr_data.get("vs_average", 0))
+        atr_percentage = float(atr_data.get("atr_percentage", 0))
 
         # ATR vs Average (40 points)
         if vs_average > 30:
@@ -142,62 +142,74 @@ class OptionBuyerSafetyEngine:
             negative.append(f"ATR slightly below average ({vs_average:.1f}%)")
         else:
             score += 10
-            negative.append(f"ATR {abs(vs_average):.1f}% below average - Low volatility")
+            negative.append(
+                f"ATR {abs(vs_average):.1f}% below average - Low volatility"
+            )
 
         # Volatility State (40 points)
-        if volatility_state == 'HIGH' or volatility_state == 'EXTREME':
+        if volatility_state == "HIGH" or volatility_state == "EXTREME":
             score += 40
-            positive.append(f"{volatility_state} volatility - Excellent for option buying")
-        elif volatility_state == 'NORMAL':
+            positive.append(
+                f"{volatility_state} volatility - Excellent for option buying"
+            )
+        elif volatility_state == "NORMAL":
             score += 25
-        elif volatility_state == 'LOW':
+        elif volatility_state == "LOW":
             score += 10
             negative.append("LOW volatility - Poor for option buying")
 
         # ATR Percentage (20 points)
         if atr_percentage > 2.0:
             score += 20
-            positive.append(f"ATR {atr_percentage:.2f}% of price - Strong movements expected")
+            positive.append(
+                f"ATR {atr_percentage:.2f}% of price - Strong movements expected"
+            )
         elif atr_percentage > 1.0:
             score += 15
         else:
             score += 5
-            negative.append(f"ATR only {atr_percentage:.2f}% of price - Small movements")
+            negative.append(
+                f"ATR only {atr_percentage:.2f}% of price - Small movements"
+            )
 
-        return score, {'positive': positive, 'negative': negative}
+        return score, {"positive": positive, "negative": negative}
 
     @classmethod
     def _score_vix(cls, vix_data: Dict) -> Tuple[int, Dict]:
         """Score VIX indicator (0-100)"""
         if not vix_data:
-            return 50, {'positive': [], 'negative': ['VIX data not available']}
+            return 50, {"positive": [], "negative": ["VIX data not available"]}
 
         score = 0
         positive = []
         negative = []
 
-        vix_state = vix_data.get('vix_state')
-        trend = vix_data.get('trend')
-        vix_change_percent = float(vix_data.get('vix_change_percent', 0))
-        vix_value = float(vix_data.get('vix_value', 0))
+        vix_state = vix_data.get("vix_state")
+        trend = vix_data.get("trend")
+        vix_change_percent = float(vix_data.get("vix_change_percent", 0))
+        vix_value = float(vix_data.get("vix_value", 0))
 
         # VIX Trend (50 points) - MOST IMPORTANT
-        if trend == 'RISING':
+        if trend == "RISING":
             score += 50
-            positive.append(f"VIX RISING ({vix_change_percent:+.1f}%) - Great for option buying")
-        elif trend == 'STABLE':
+            positive.append(
+                f"VIX RISING ({vix_change_percent:+.1f}%) - Great for option buying"
+            )
+        elif trend == "STABLE":
             score += 30
-        elif trend == 'FALLING':
+        elif trend == "FALLING":
             score += 10
             negative.append(f"VIX FALLING ({vix_change_percent:.1f}%) - IV crush risk")
 
         # VIX State (30 points)
-        if vix_state == 'HIGH' or vix_state == 'EXTREME':
+        if vix_state == "HIGH" or vix_state == "EXTREME":
             score += 30
-            positive.append(f"{vix_state} VIX ({vix_value:.1f}) - High premiums but directional moves")
-        elif vix_state == 'MEDIUM':
+            positive.append(
+                f"{vix_state} VIX ({vix_value:.1f}) - High premiums but directional moves"
+            )
+        elif vix_state == "MEDIUM":
             score += 20
-        elif vix_state == 'LOW':
+        elif vix_state == "LOW":
             score += 10
             negative.append(f"LOW VIX ({vix_value:.1f}) - Low premiums, small moves")
 
@@ -213,32 +225,36 @@ class OptionBuyerSafetyEngine:
         else:
             score += 10
 
-        return score, {'positive': positive, 'negative': negative}
+        return score, {"positive": positive, "negative": negative}
 
     @classmethod
     def _score_oi(cls, oi_data: Dict) -> Tuple[int, Dict]:
         """Score Open Interest indicator (0-100)"""
         if not oi_data:
-            return 50, {'positive': [], 'negative': ['OI data not available']}
+            return 50, {"positive": [], "negative": ["OI data not available"]}
 
         score = 0
         positive = []
         negative = []
 
-        pcr_oi = float(oi_data.get('pcr_oi', 1.0))
-        sentiment = oi_data.get('sentiment', 'NEUTRAL')
-        oi_interpretation = oi_data.get('oi_interpretation', 'NEUTRAL')
+        pcr_oi = float(oi_data.get("pcr_oi", 1.0))
+        sentiment = oi_data.get("sentiment", "NEUTRAL")
+        oi_interpretation = oi_data.get("oi_interpretation", "NEUTRAL")
 
         # PCR Analysis (50 points)
         if pcr_oi > 1.3:
             score += 50
-            positive.append(f"High PCR {pcr_oi:.3f} - Bullish (more puts = call buying safe)")
+            positive.append(
+                f"High PCR {pcr_oi:.3f} - Bullish (more puts = call buying safe)"
+            )
         elif pcr_oi > 1.0:
             score += 35
             positive.append(f"PCR {pcr_oi:.3f} - Slightly bullish")
         elif pcr_oi < 0.7:
             score += 50
-            positive.append(f"Low PCR {pcr_oi:.3f} - Bearish (more calls = put buying safe)")
+            positive.append(
+                f"Low PCR {pcr_oi:.3f} - Bearish (more calls = put buying safe)"
+            )
         elif pcr_oi < 1.0:
             score += 35
             positive.append(f"PCR {pcr_oi:.3f} - Slightly bearish")
@@ -247,46 +263,46 @@ class OptionBuyerSafetyEngine:
             negative.append(f"Neutral PCR {pcr_oi:.3f} - No clear direction")
 
         # OI Interpretation (30 points)
-        if oi_interpretation == 'CALL_SHORT_COVERING':
+        if oi_interpretation == "CALL_SHORT_COVERING":
             score += 30
             positive.append("Call short covering - Bullish signal")
-        elif oi_interpretation == 'PUT_SHORT_COVERING':
+        elif oi_interpretation == "PUT_SHORT_COVERING":
             score += 30
             positive.append("Put short covering - Bearish signal")
-        elif oi_interpretation == 'CALL_BUILDUP':
+        elif oi_interpretation == "CALL_BUILDUP":
             score += 15
             negative.append("Call long buildup - Could be bearish")
-        elif oi_interpretation == 'PUT_BUILDUP':
+        elif oi_interpretation == "PUT_BUILDUP":
             score += 15
             negative.append("Put long buildup - Could be bullish")
         else:
             score += 10
 
         # Sentiment Alignment (20 points)
-        if sentiment in ['BULLISH', 'BEARISH']:
+        if sentiment in ["BULLISH", "BEARISH"]:
             score += 20
             positive.append(f"{sentiment} sentiment from OI analysis")
         else:
             score += 10
             negative.append("Neutral OI sentiment - No clear direction")
 
-        return score, {'positive': positive, 'negative': negative}
+        return score, {"positive": positive, "negative": negative}
 
     @classmethod
     def _score_iv(cls, iv_data: Dict) -> Tuple[int, Dict]:
         """Score Implied Volatility indicator (0-100)"""
         if not iv_data:
-            return 50, {'positive': [], 'negative': ['IV data not available']}
+            return 50, {"positive": [], "negative": ["IV data not available"]}
 
         score = 0
         positive = []
         negative = []
 
-        iv_state = iv_data.get('iv_state')
-        iv_trend = iv_data.get('iv_trend')
-        iv_crush_detected = iv_data.get('iv_crush_detected', False)
-        iv_rank = float(iv_data.get('iv_rank', 50))
-        avg_atm_iv = float(iv_data.get('avg_atm_iv', 0))
+        iv_state = iv_data.get("iv_state")
+        iv_trend = iv_data.get("iv_trend")
+        iv_crush_detected = iv_data.get("iv_crush_detected", False)
+        iv_rank = float(iv_data.get("iv_rank", 50))
+        avg_atm_iv = float(iv_data.get("avg_atm_iv", 0))
 
         # IV Crush (CRITICAL - 40 points)
         if iv_crush_detected:
@@ -297,23 +313,25 @@ class OptionBuyerSafetyEngine:
             positive.append("No IV crush - Safe to proceed")
 
         # IV Trend (30 points)
-        if iv_trend == 'RISING':
+        if iv_trend == "RISING":
             score += 30
             positive.append(f"IV RISING - Good for option buyers")
-        elif iv_trend == 'STABLE':
+        elif iv_trend == "STABLE":
             score += 20
-        elif iv_trend == 'FALLING':
+        elif iv_trend == "FALLING":
             score += 10
             negative.append("IV FALLING - Premiums decreasing")
 
         # IV State (20 points)
-        if iv_state in ['NORMAL', 'HIGH']:
+        if iv_state in ["NORMAL", "HIGH"]:
             score += 20
             positive.append(f"{iv_state} IV ({avg_atm_iv:.1f}%) - Acceptable levels")
-        elif iv_state == 'EXTREMELY_HIGH':
+        elif iv_state == "EXTREMELY_HIGH":
             score += 10
-            negative.append(f"EXTREMELY HIGH IV ({avg_atm_iv:.1f}%) - Expensive premiums")
-        elif iv_state in ['LOW', 'EXTREMELY_LOW']:
+            negative.append(
+                f"EXTREMELY HIGH IV ({avg_atm_iv:.1f}%) - Expensive premiums"
+            )
+        elif iv_state in ["LOW", "EXTREMELY_LOW"]:
             score += 5
             negative.append(f"{iv_state} IV ({avg_atm_iv:.1f}%) - Poor risk/reward")
 
@@ -324,37 +342,37 @@ class OptionBuyerSafetyEngine:
         else:
             score += 5
 
-        return score, {'positive': positive, 'negative': negative}
+        return score, {"positive": positive, "negative": negative}
 
     @classmethod
     def _score_structure(cls, structure_data: Dict) -> Tuple[int, Dict]:
         """Score Market Structure indicator (0-100)"""
         if not structure_data:
-            return 50, {'positive': [], 'negative': ['Structure data not available']}
+            return 50, {"positive": [], "negative": ["Structure data not available"]}
 
         score = 0
         positive = []
         negative = []
 
-        structure_type = structure_data.get('structure_type')
-        trend_strength = int(structure_data.get('trend_strength', 0))
-        breakout_confirmed = structure_data.get('breakout_confirmed', False)
-        avoid_trading = structure_data.get('avoid_trading', False)
+        structure_type = structure_data.get("structure_type")
+        trend_strength = int(structure_data.get("trend_strength", 0))
+        breakout_confirmed = structure_data.get("breakout_confirmed", False)
+        avoid_trading = structure_data.get("avoid_trading", False)
 
         # Structure Type (50 points)
-        if structure_type == 'UPTREND':
+        if structure_type == "UPTREND":
             score += 50
             positive.append(f"Clear UPTREND - Call buying safe")
-        elif structure_type == 'DOWNTREND':
+        elif structure_type == "DOWNTREND":
             score += 50
             positive.append(f"Clear DOWNTREND - Put buying safe")
-        elif structure_type == 'BREAKOUT_UP':
+        elif structure_type == "BREAKOUT_UP":
             score += 45
             positive.append("BREAKOUT (Upside) - Call buying opportunity")
-        elif structure_type == 'BREAKDOWN':
+        elif structure_type == "BREAKDOWN":
             score += 45
             positive.append("BREAKDOWN (Downside) - Put buying opportunity")
-        elif structure_type in ['CONSOLIDATION', 'RANGE_BOUND']:
+        elif structure_type in ["CONSOLIDATION", "RANGE_BOUND"]:
             score += 10
             negative.append(f"{structure_type} - Avoid option buying")
         else:
@@ -384,7 +402,7 @@ class OptionBuyerSafetyEngine:
             score = min(score, 30)  # Cap score at 30
             negative.append("⚠️ RANGE-BOUND - AVOID OPTION BUYING")
 
-        return score, {'positive': positive, 'negative': negative}
+        return score, {"positive": positive, "negative": negative}
 
     @classmethod
     def _determine_verdict(
@@ -395,7 +413,7 @@ class OptionBuyerSafetyEngine:
         oi_data: Dict,
         iv_data: Dict,
         structure_data: Dict,
-        negative_factors: List[str]
+        negative_factors: List[str],
     ) -> Tuple[str, str, str]:
         """
         Determine final verdict, suggested side, and risk level
@@ -404,61 +422,76 @@ class OptionBuyerSafetyEngine:
         """
 
         # Check critical failures first
-        if iv_data and iv_data.get('iv_crush_detected'):
-            return 'UNSAFE_IV_CRUSH', 'NONE', 'EXTREME'
+        if iv_data and iv_data.get("iv_crush_detected"):
+            return "UNSAFE_IV_CRUSH", "NONE", "EXTREME"
 
-        if vix_data and vix_data.get('trend') == 'FALLING' and vix_data.get('vix_change_percent', 0) < -10:
-            return 'UNSAFE_VIX_FALLING', 'NONE', 'HIGH'
+        if (
+            vix_data
+            and vix_data.get("trend") == "FALLING"
+            and vix_data.get("vix_change_percent", 0) < -10
+        ):
+            return "UNSAFE_VIX_FALLING", "NONE", "HIGH"
 
-        if atr_data and atr_data.get('volatility_state') == 'LOW' and atr_data.get('vs_average', 0) < -30:
-            return 'UNSAFE_LOW_ATR', 'NONE', 'HIGH'
+        if (
+            atr_data
+            and atr_data.get("volatility_state") == "LOW"
+            and atr_data.get("vs_average", 0) < -30
+        ):
+            return "UNSAFE_LOW_ATR", "NONE", "HIGH"
 
-        if structure_data and structure_data.get('avoid_trading'):
-            return 'UNSAFE_RANGEBOUND', 'NONE', 'HIGH'
+        if structure_data and structure_data.get("avoid_trading"):
+            return "UNSAFE_RANGEBOUND", "NONE", "HIGH"
 
         # Check for contradicting signals
-        oi_sentiment = oi_data.get('sentiment') if oi_data else 'NEUTRAL'
-        structure_type = structure_data.get('structure_type') if structure_data else 'NEUTRAL'
+        oi_sentiment = oi_data.get("sentiment") if oi_data else "NEUTRAL"
+        structure_type = (
+            structure_data.get("structure_type") if structure_data else "NEUTRAL"
+        )
 
-        oi_bullish = oi_sentiment == 'BULLISH'
-        oi_bearish = oi_sentiment == 'BEARISH'
-        structure_bullish = structure_type in ['UPTREND', 'BREAKOUT_UP']
-        structure_bearish = structure_type in ['DOWNTREND', 'BREAKDOWN']
+        oi_bullish = oi_sentiment == "BULLISH"
+        oi_bearish = oi_sentiment == "BEARISH"
+        structure_bullish = structure_type in ["UPTREND", "BREAKOUT_UP"]
+        structure_bearish = structure_type in ["DOWNTREND", "BREAKDOWN"]
 
         if (oi_bullish and structure_bearish) or (oi_bearish and structure_bullish):
-            return 'UNSAFE_OI_CONFLICT', 'NONE', 'MEDIUM'
+            return "UNSAFE_OI_CONFLICT", "NONE", "MEDIUM"
 
         # Low volatility check
-        if vix_data and vix_data.get('vix_state') == 'LOW' and atr_data and atr_data.get('volatility_state') == 'LOW':
-            return 'UNSAFE_LOW_VOL', 'NONE', 'MEDIUM'
+        if (
+            vix_data
+            and vix_data.get("vix_state") == "LOW"
+            and atr_data
+            and atr_data.get("volatility_state") == "LOW"
+        ):
+            return "UNSAFE_LOW_VOL", "NONE", "MEDIUM"
 
         # Determine side and verdict based on score
         if overall_score >= 70:
             # Determine which side
             if oi_bullish or structure_bullish:
-                suggested_side = 'CALL'
-                verdict = 'SAFE_CALL'
+                suggested_side = "CALL"
+                verdict = "SAFE_CALL"
             elif oi_bearish or structure_bearish:
-                suggested_side = 'PUT'
-                verdict = 'SAFE_PUT'
+                suggested_side = "PUT"
+                verdict = "SAFE_PUT"
             else:
-                suggested_side = 'CALL'
-                verdict = 'SAFE_CALL'
+                suggested_side = "CALL"
+                verdict = "SAFE_CALL"
 
             # Risk level
             if overall_score >= 85:
-                risk_level = 'LOW'
+                risk_level = "LOW"
             else:
-                risk_level = 'MEDIUM'
+                risk_level = "MEDIUM"
 
         elif overall_score >= 50:
-            verdict = 'NEUTRAL'
-            suggested_side = 'NONE'
-            risk_level = 'MEDIUM'
+            verdict = "NEUTRAL"
+            suggested_side = "NONE"
+            risk_level = "MEDIUM"
         else:
-            verdict = 'UNSAFE_LOW_VOL'
-            suggested_side = 'NONE'
-            risk_level = 'HIGH'
+            verdict = "UNSAFE_LOW_VOL"
+            suggested_side = "NONE"
+            risk_level = "HIGH"
 
         return verdict, suggested_side, risk_level
 
@@ -473,7 +506,7 @@ class OptionBuyerSafetyEngine:
         vix_data: Dict,
         oi_data: Dict,
         iv_data: Dict,
-        structure_data: Dict
+        structure_data: Dict,
     ) -> str:
         """Generate human-readable reasoning"""
 
@@ -483,7 +516,9 @@ class OptionBuyerSafetyEngine:
         if overall_score >= 70:
             reasoning_parts.append(f"✅ **GOOD SETUP** (Score: {overall_score}/100)")
         elif overall_score >= 50:
-            reasoning_parts.append(f"⚠️ **MODERATE SETUP** (Score: {overall_score}/100)")
+            reasoning_parts.append(
+                f"⚠️ **MODERATE SETUP** (Score: {overall_score}/100)"
+            )
         else:
             reasoning_parts.append(f"❌ **POOR SETUP** (Score: {overall_score}/100)")
 
@@ -491,15 +526,15 @@ class OptionBuyerSafetyEngine:
 
         # Verdict explanation
         verdict_explanations = {
-            'SAFE_CALL': "✅ **Option Buying is SAFE - CALL side recommended**",
-            'SAFE_PUT': "✅ **Option Buying is SAFE - PUT side recommended**",
-            'UNSAFE_RANGEBOUND': "❌ **Market is RANGE-BOUND - Avoid option buying**",
-            'UNSAFE_LOW_VOL': "❌ **LOW VOLATILITY - Poor risk/reward for options**",
-            'UNSAFE_LOW_ATR': "❌ **LOW ATR - Insufficient price movement expected**",
-            'UNSAFE_OI_CONFLICT': "❌ **CONTRADICTING SIGNALS - OI vs Structure mismatch**",
-            'UNSAFE_IV_CRUSH': "❌ **IV CRUSH DETECTED - Do NOT buy options**",
-            'UNSAFE_VIX_FALLING': "❌ **VIX COLLAPSING - IV crush risk, avoid buying**",
-            'NEUTRAL': "⚠️ **NEUTRAL CONDITIONS - Wait for better setup**"
+            "SAFE_CALL": "✅ **Option Buying is SAFE - CALL side recommended**",
+            "SAFE_PUT": "✅ **Option Buying is SAFE - PUT side recommended**",
+            "UNSAFE_RANGEBOUND": "❌ **Market is RANGE-BOUND - Avoid option buying**",
+            "UNSAFE_LOW_VOL": "❌ **LOW VOLATILITY - Poor risk/reward for options**",
+            "UNSAFE_LOW_ATR": "❌ **LOW ATR - Insufficient price movement expected**",
+            "UNSAFE_OI_CONFLICT": "❌ **CONTRADICTING SIGNALS - OI vs Structure mismatch**",
+            "UNSAFE_IV_CRUSH": "❌ **IV CRUSH DETECTED - Do NOT buy options**",
+            "UNSAFE_VIX_FALLING": "❌ **VIX COLLAPSING - IV crush risk, avoid buying**",
+            "NEUTRAL": "⚠️ **NEUTRAL CONDITIONS - Wait for better setup**",
         }
 
         reasoning_parts.append(verdict_explanations.get(verdict, "Analysis complete"))
@@ -551,20 +586,23 @@ class OptionBuyerSafetyEngine:
 
         # Action recommendation
         if overall_score >= 70:
-            reasoning_parts.append("**💡 Recommendation:** Proceed with option buying with proper stop-loss.")
+            reasoning_parts.append(
+                "**💡 Recommendation:** Proceed with option buying with proper stop-loss."
+            )
         elif overall_score >= 50:
-            reasoning_parts.append("**💡 Recommendation:** Wait for better confirmation before entering.")
+            reasoning_parts.append(
+                "**💡 Recommendation:** Wait for better confirmation before entering."
+            )
         else:
-            reasoning_parts.append("**💡 Recommendation:** Avoid option buying. Consider other strategies.")
+            reasoning_parts.append(
+                "**💡 Recommendation:** Avoid option buying. Consider other strategies."
+            )
 
         return "\n".join(reasoning_parts)
 
     @classmethod
     def _calculate_confidence(
-        cls,
-        individual_scores: List[int],
-        positive_count: int,
-        negative_count: int
+        cls, individual_scores: List[int], positive_count: int, negative_count: int
     ) -> int:
         """Calculate confidence level based on score consistency"""
 

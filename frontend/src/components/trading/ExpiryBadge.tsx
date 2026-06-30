@@ -49,30 +49,30 @@ function getNextExpiry(jsWeekday: number): { date: Date; dte: number } {
   return { date: exp, dte }
 }
 
-function getLastTuesdayOfMonth(monthOffset: number): Date {
-  const today = new Date()
-  let yr = today.getFullYear(), mo = today.getMonth() + monthOffset
-  while (mo > 11) { mo -= 12; yr++ }
-  const lastDay = new Date(yr, mo + 1, 0)
-  const offset = (lastDay.getDay() - 2 + 7) % 7
-  return new Date(yr, mo, lastDay.getDate() - offset)
-}
+// function getLastTuesdayOfMonth(monthOffset: number): Date {
+//   const today = new Date()
+//   let yr = today.getFullYear(), mo = today.getMonth() + monthOffset
+//   while (mo > 11) { mo -= 12; yr++ }
+//   const lastDay = new Date(yr, mo + 1, 0)
+//   const offset = (lastDay.getDay() - 2 + 7) % 7
+//   return new Date(yr, mo, lastDay.getDate() - offset)
+// }
 
-function getNextBNExpiry(): { date: Date; dte: number } {
-  const today = new Date(); today.setHours(0,0,0,0)
-  for (let m = 0; m < 4; m++) {
-    const raw = getLastTuesdayOfMonth(m); raw.setHours(0,0,0,0)
-    const d = prevTradingDay(raw); d.setHours(0,0,0,0)
-    if (d >= today) {
-      const dte = Math.round((d.getTime() - today.getTime()) / 86_400_000)
-      return { date: d, dte }
-    }
-  }
-  const raw = getLastTuesdayOfMonth(1)
-  const d = prevTradingDay(raw)
-  const dte = Math.round((d.getTime() - today.getTime()) / 86_400_000)
-  return { date: d, dte }
-}
+// function getNextBNExpiry(): { date: Date; dte: number } {
+//   const today = new Date(); today.setHours(0,0,0,0)
+//   for (let m = 0; m < 4; m++) {
+//     const raw = getLastTuesdayOfMonth(m); raw.setHours(0,0,0,0)
+//     const d = prevTradingDay(raw); d.setHours(0,0,0,0)
+//     if (d >= today) {
+//       const dte = Math.round((d.getTime() - today.getTime()) / 86_400_000)
+//       return { date: d, dte }
+//     }
+//   }
+//   const raw = getLastTuesdayOfMonth(1)
+//   const d = prevTradingDay(raw)
+//   const dte = Math.round((d.getTime() - today.getTime()) / 86_400_000)
+//   return { date: d, dte }
+// }
 
 function fmtDate(d: Date): string {
   const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']

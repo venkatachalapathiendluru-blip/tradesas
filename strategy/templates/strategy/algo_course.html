@@ -1,0 +1,108 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block title %}Algo Trading Course — TradeAssist{% endblock %}
+{% block extra_css %}
+<style>
+  .cr-hero {
+    background: linear-gradient(135deg, rgba(59,130,246,.08), rgba(139,92,246,.12));
+    border-bottom: 1px solid var(--border);
+    padding: 28px 24px 24px;
+    text-align: center;
+  }
+  .cr-hero h1 { font-size:22px; font-weight:800; margin:0 0 6px; letter-spacing:-.5px; }
+  .cr-hero p { font-size:13px; color:var(--muted-2); margin:0; }
+  .cr-stats { display:flex; justify-content:center; gap:28px; margin-top:14px; flex-wrap:wrap; }
+  .cr-stat { text-align:center; }
+  .cr-stat-val { font-size:20px; font-weight:700; font-family:'JetBrains Mono',monospace; }
+  .cr-stat-lbl { font-size:10px; text-transform:uppercase; letter-spacing:.3px; color:var(--muted-2); }
+
+  .cr-body { padding:16px; max-width:880px; margin:0 auto; }
+  .cr-modules { display:grid; gap:12px; }
+  .cr-module {
+    background:var(--s1); border:1px solid var(--border); border-radius:12px;
+    padding:16px; transition:border-color .2s; cursor:pointer;
+  }
+  .cr-module:hover { border-color:var(--blue); }
+  .cr-module-top { display:flex; align-items:center; gap:12px; }
+  .cr-icon {
+    width:36px; height:36px; border-radius:8px;
+    display:flex; align-items:center; justify-content:center;
+    font-size:16px; flex-shrink:0;
+  }
+  .cr-mtitle { font-size:14px; font-weight:700; flex:1; }
+  .cr-mdur { font-size:10px; color:var(--muted-2); white-space:nowrap; }
+  .cr-arrow { font-size:12px; color:var(--muted-2); transition:transform .2s; }
+  .cr-module.open .cr-arrow { transform:rotate(180deg); }
+  .cr-lessons { margin-top:12px; display:none; }
+  .cr-module.open .cr-lessons { display:block; }
+  .cr-lesson {
+    display:flex; align-items:center; gap:8px;
+    padding:7px 10px; border-radius:6px; font-size:12px;
+    background:rgba(255,255,255,.02); margin-bottom:3px;
+  }
+  .cr-lesson:last-child { margin-bottom:0; }
+  .cr-lesson i { font-size:8px; color:var(--muted-2); }
+  .cr-cta {
+    text-align:center; padding:24px 16px 32px;
+    background:linear-gradient(135deg, rgba(59,130,246,.06), rgba(139,92,246,.08));
+    border-radius:12px; border:1px solid var(--border);
+  }
+  .cr-cta h3 { font-size:15px; font-weight:700; margin:0 0 6px; }
+  .cr-cta p { font-size:12px; color:var(--muted-2); margin:0 0 14px; }
+  .cr-btn {
+    display:inline-flex; align-items:center; gap:6px;
+    padding:8px 20px; border-radius:8px; background:var(--blue); color:#fff;
+    font-size:12px; font-weight:700; border:none; cursor:pointer; transition:opacity .15s;
+    text-decoration:none;
+  }
+  .cr-btn:hover { opacity:.85; color:#fff; }
+  .cr-btn.sec { background:transparent; border:1px solid var(--border); color:var(--muted-1); }
+  .cr-btn.sec:hover { border-color:var(--blue); color:#fff; }
+  .cr-actions { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cr-hero">
+  <h1>📚 Advanced Algo Trading Course</h1>
+  <p>Master algorithmic trading — from indicators &amp; strategy building to deployment &amp; risk management</p>
+  <div class="cr-stats">
+    <div class="cr-stat"><div class="cr-stat-val" style="color:#3b82f6">7</div><div class="cr-stat-lbl">Modules</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:#8b5cf6">35</div><div class="cr-stat-lbl">Lessons</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:#22c55e">4+ hrs</div><div class="cr-stat-lbl">Content</div></div>
+    <div class="cr-stat"><div class="cr-stat-val" style="color:#f59e0b">100+</div><div class="cr-stat-lbl">Indicators</div></div>
+  </div>
+</div>
+
+<div class="cr-body">
+  <div class="cr-modules">
+    {% for m in modules %}
+    <div class="cr-module" onclick="this.classList.toggle('open')">
+      <div class="cr-module-top">
+        <div class="cr-icon" style="background:{{ m.color }}16;color:{{ m.color }}">
+          <i class="{{ m.icon }}"></i>
+        </div>
+        <div class="cr-mtitle">Module {{ m.id }}: {{ m.title }}</div>
+        <div class="cr-mdur"><i class="bi bi-clock"></i> {{ m.duration }}</div>
+        <i class="bi bi-chevron-down cr-arrow"></i>
+      </div>
+      <div class="cr-lessons">
+        {% for lesson in m.lessons %}
+        <div class="cr-lesson"><i class="bi bi-dot"></i> {{ lesson }}</div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="cr-cta" style="margin-top:16px">
+    <h3>🚀 Ready to Apply What You've Learned?</h3>
+    <p>Build your first strategy in the no-code Strategy Builder, then backtest it on 15 years of NSE data.</p>
+    <div class="cr-actions">
+      <a href="/strategy/create/" class="cr-btn"><i class="bi bi-pencil-square"></i> Build a Strategy</a>
+      <a href="/strategy/backtest-terminal/" class="cr-btn sec"><i class="bi bi-flask"></i> Open Backtest Terminal</a>
+      <a href="/autotrade/simulator/" class="cr-btn sec"><i class="bi bi-controller"></i> Virtual Simulator</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

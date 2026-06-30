@@ -6,22 +6,30 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('marketdata', '0002_rename_nifty_close_to_close'),
+        ("marketdata", "0002_rename_nifty_close_to_close"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='sniperlevel',
-            name='index',
-            field=models.CharField(choices=[('NIFTY', 'NIFTY'), ('BANKNIFTY', 'BANKNIFTY'), ('FINNIFTY', 'FINNIFTY')], default='NIFTY', max_length=20),
+            model_name="sniperlevel",
+            name="index",
+            field=models.CharField(
+                choices=[
+                    ("NIFTY", "NIFTY"),
+                    ("BANKNIFTY", "BANKNIFTY"),
+                    ("FINNIFTY", "FINNIFTY"),
+                ],
+                default="NIFTY",
+                max_length=20,
+            ),
         ),
         migrations.AlterField(
-            model_name='sniperlevel',
-            name='date',
+            model_name="sniperlevel",
+            name="date",
             field=models.DateField(),
         ),
         migrations.AlterUniqueTogether(
-            name='sniperlevel',
-            unique_together={('date', 'index')},
+            name="sniperlevel",
+            unique_together={("date", "index")},
         ),
     ]

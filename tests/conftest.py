@@ -46,6 +46,7 @@ def sample_targets():
 @pytest.fixture
 def sample_signal_kwargs():
     from datetime import date
+
     return {
         "index": "NIFTY",
         "from_trend": "Bearish",

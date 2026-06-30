@@ -1,713 +1,946 @@
 {% extends "marketdata/base_trading.html" %}
-{% load static humanize traps_tags %}
-{% block title %}{{ index }} Smart Money & Traps — TradeAssist{% endblock %}
+{% load static humanize %}
+{% block title %}{{ index }} SMC · Orderflow · Volume Profile{% endblock %}
 
 {% block extra_head %}
 <style>
-/* ── Page layout ── */
-.traps-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;}
-.traps-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:16px;}
-@media(max-width:1100px){.traps-grid{grid-template-columns:1fr;}.traps-grid-3{grid-template-columns:1fr 1fr;}}
-@media(max-width:700px){.traps-grid-3{grid-template-columns:1fr;}}
+:root{
+  --green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;
+  --purple:#8B5CF6;--cyan:#06B6D4;--mono:'JetBrains Mono',monospace;
+  --bg:#0A0E1A;--bg-panel:#111827;--b:rgba(255,255,255,.07);
+  --t1:#E2E8F0;--t2:#9CA3AF;--t3:#4B5563;
+}
 
-/* ── Panel base ── */
-.tp{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden;}
-.tp-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--b);}
-.tp-title{font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--t2);display:flex;align-items:center;gap:7px;}
-.tp-body{padding:14px 16px;}
+/* ── Layout ── */
+.smc-page{max-width:1600px;margin:0 auto;}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:14px;}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px;}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px;}
+@media(max-width:1200px){.grid3{grid-template-columns:1fr 1fr;}.grid5{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:800px){.grid3,.grid2{grid-template-columns:1fr;}.grid5{grid-template-columns:repeat(2,1fr);}}
 
-/* ── Stat row ── */
-.stat-strip{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
-@media(max-width:900px){.stat-strip{grid-template-columns:repeat(3,1fr);}}
-@media(max-width:560px){.stat-strip{grid-template-columns:repeat(2,1fr);}}
-.ss-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;padding:12px 14px;position:relative;overflow:hidden;}
-.ss-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--acc,var(--blue));}
-.ss-lbl{font-size:9px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;}
-.ss-val{font-family:var(--mono);font-size:28px;font-weight:800;line-height:1;}
+/* ── Panel ── */
+.panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden;}
+.panel-head{display:flex;align-items:center;justify-content:space-between;padding:11px 16px;border-bottom:1px solid var(--b);}
+.panel-title{font-size:9px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:var(--t2);display:flex;align-items:center;gap:6px;}
+.panel-body{padding:14px 16px;}
 
-/* ── Signal card ── */
-.sig-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:14px 16px;margin-bottom:10px;position:relative;overflow:hidden;transition:border-color .2s,box-shadow .2s;}
-.sig-card::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;}
-.sig-card.ce::before{background:var(--green);}
-.sig-card.pe::before{background:var(--red);}
-.sig-card.st::before{background:var(--blue);}
-.sig-card.wt::before{background:var(--t3);}
-.sig-card:hover{box-shadow:0 6px 24px rgba(0,0,0,.18);border-color:rgba(255,255,255,.12);}
-[data-theme="light"] .sig-card:hover{border-color:rgba(0,0,0,.14);}
+/* ── KPI strip ── */
+.kpi-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:var(--acc,var(--blue));}
+.kpi-label{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;}
+.kpi-val{font-family:var(--mono);font-size:22px;font-weight:900;line-height:1;margin-bottom:4px;}
+.kpi-sub{font-size:10px;color:var(--t3);}
 
-.sig-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:10px;}
-.sig-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 11px;border-radius:7px;font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;white-space:nowrap;}
-.sig-badge.ce{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);}
-.sig-badge.pe{background:rgba(239,68,68,.12);color:var(--red);border:1px solid rgba(239,68,68,.3);}
-.sig-badge.st{background:rgba(59,130,246,.12);color:var(--blue);border:1px solid rgba(59,130,246,.3);}
-.sig-badge.wt{background:rgba(100,116,139,.1);color:var(--t3);border:1px solid var(--b);}
+/* ── Index tabs ── */
+.idx-tabs{display:flex;gap:6px;flex-wrap:wrap;}
+.idx-tab{padding:5px 14px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;border:1px solid var(--b);color:var(--t3);transition:.15s;}
+.idx-tab:hover{border-color:rgba(59,130,246,.3);color:var(--blue);}
+.idx-tab.active{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.35);color:var(--blue);}
 
-.conf-ring{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:12px;font-weight:800;flex-shrink:0;border:2.5px solid;}
-.conf-ring.high{border-color:var(--green);color:var(--green);background:rgba(34,197,94,.08);}
-.conf-ring.medium{border-color:var(--gold);color:var(--gold);background:rgba(245,158,11,.08);}
-.conf-ring.low{border-color:var(--red);color:var(--red);background:rgba(239,68,68,.08);}
+/* ── Live pulse ── */
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 2px rgba(34,197,94,.3);animation:pulse 1.5s infinite;}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 2px rgba(34,197,94,.3);}50%{box-shadow:0 0 0 5px rgba(34,197,94,.08);}}
 
-.sig-trap-type{font-size:12px;font-weight:700;color:var(--t1);margin-bottom:3px;}
-.sig-strike{font-family:var(--mono);font-size:11px;color:var(--t3);}
+/* ── Badge chips ── */
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:9px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;white-space:nowrap;}
+.chip.green{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.25);}
+.chip.red{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.25);}
+.chip.blue{background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.25);}
+.chip.amber{background:rgba(245,158,11,.1);color:var(--amber);border:1px solid rgba(245,158,11,.25);}
+.chip.purple{background:rgba(139,92,246,.1);color:var(--purple);border:1px solid rgba(139,92,246,.25);}
+.chip.gray{background:rgba(100,116,139,.08);color:var(--t3);border:1px solid var(--b);}
 
-.sig-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;}
-.sl-cell{background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:6px;padding:5px 8px;text-align:center;}
-[data-theme="light"] .sl-cell{background:rgba(0,0,0,.03);}
-.sl-lbl{font-size:8px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:2px;}
-.sl-val{font-family:var(--mono);font-size:11px;font-weight:700;}
+/* ── Volume Profile bars ── */
+.vp-wrap{display:flex;flex-direction:column;gap:1px;max-height:420px;overflow-y:auto;}
+.vp-row{display:flex;align-items:center;gap:6px;position:relative;}
+.vp-price{font-family:var(--mono);font-size:9px;color:var(--t3);width:54px;text-align:right;flex-shrink:0;}
+.vp-bar-wrap{flex:1;height:14px;position:relative;}
+.vp-bar{height:100%;border-radius:2px;transition:width .3s ease;min-width:2px;}
+.vp-bar.poc{background:rgba(245,158,11,.7);}
+.vp-bar.hvn{background:rgba(59,130,246,.5);}
+.vp-bar.lvn{background:rgba(139,92,246,.35);}
+.vp-bar.normal{background:rgba(100,116,139,.3);}
+.vp-cur-line{position:absolute;left:0;right:0;height:1px;background:var(--green);z-index:2;}
+.vp-poc-label{font-size:8px;font-weight:800;color:var(--amber);margin-left:3px;flex-shrink:0;}
+.vp-tabs{display:flex;gap:0;border:1px solid var(--b);border-radius:7px;overflow:hidden;margin-bottom:12px;width:fit-content;}
+.vp-tab{padding:4px 12px;font-size:10px;font-weight:700;cursor:pointer;background:transparent;border:none;color:var(--t3);font-family:inherit;transition:.15s;}
+.vp-tab.active{background:rgba(59,130,246,.12);color:var(--blue);}
+.vp-stat-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;}
+.vp-stat{background:rgba(255,255,255,.03);border-radius:7px;padding:7px 10px;text-align:center;}
+.vp-stat-v{font-family:var(--mono);font-size:13px;font-weight:800;}
+.vp-stat-l{font-size:8px;color:var(--t3);margin-top:1px;text-transform:uppercase;letter-spacing:.5px;}
 
-.sig-reasons{list-style:none;padding:0;margin:0;}
-.sig-reasons li{font-size:10.5px;color:var(--t2);padding:3px 0;display:flex;align-items:flex-start;gap:6px;border-bottom:1px solid rgba(255,255,255,.03);}
-[data-theme="light"] .sig-reasons li{border-color:rgba(0,0,0,.04);}
-.sig-reasons li:last-child{border:none;}
-.reason-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;margin-top:5px;}
-.reason-dot.ok{background:var(--green);}
-.reason-dot.miss{background:var(--red);}
+/* ── MSE events ── */
+.mse-event{display:flex;align-items:flex-start;gap:8px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.mse-event:last-child{border:none;}
+.mse-event-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:3px;}
+.mse-event-type{font-size:10px;font-weight:700;color:var(--t1);}
+.mse-event-desc{font-size:10px;color:var(--t3);margin-top:1px;}
+.mse-level-row{display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.mse-level-row:last-child{border:none;}
+.mse-level-name{font-size:10px;color:var(--t2);}
+.mse-level-val{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--t1);}
 
-/* ── OI Flow chart ── */
-.flow-score-bar{height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden;margin:8px 0;}
-[data-theme="light"] .flow-score-bar{background:rgba(0,0,0,.08);}
-.flow-score-fill{height:100%;border-radius:4px;transition:width 1s ease;}
+/* ── CVD / orderflow ── */
+.of-row{display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.of-row:last-child{border:none;}
+.of-key{font-size:10px;color:var(--t3);}
+.of-val{font-family:var(--mono);font-size:11px;font-weight:700;}
+.cvd-bar{height:8px;background:rgba(255,255,255,.06);border-radius:4px;overflow:hidden;margin:8px 0;}
+.cvd-fill{height:100%;border-radius:4px;}
 
-.inst-tag{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:5px;font-size:9.5px;font-weight:700;margin:2px 3px;white-space:nowrap;}
-.inst-tag.bull{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.25);}
-.inst-tag.bear{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.25);}
-.inst-tag.neut{background:rgba(100,116,139,.08);color:var(--t3);border:1px solid var(--b);}
+/* ── 5-Condition cockpit ── */
+.cond-row{display:flex;align-items:flex-start;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.cond-row:last-child{border:none;}
+.cond-icon{width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;flex-shrink:0;margin-top:1px;}
+.cond-icon.met{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.3);}
+.cond-icon.miss{background:rgba(239,68,68,.08);color:var(--red);border:1px solid rgba(239,68,68,.2);}
+.cond-name{font-size:11px;font-weight:600;color:var(--t1);line-height:1.3;}
+.cond-detail{font-size:10px;color:var(--t3);margin-top:1px;}
+.score-arc{display:flex;align-items:center;justify-content:center;width:64px;height:64px;border-radius:50%;border:3px solid;font-family:var(--mono);font-size:18px;font-weight:900;flex-shrink:0;}
+.score-arc.high{border-color:var(--green);color:var(--green);background:rgba(34,197,94,.06);}
+.score-arc.med{border-color:var(--amber);color:var(--amber);background:rgba(245,158,11,.06);}
+.score-arc.low{border-color:var(--t3);color:var(--t3);background:rgba(100,116,139,.04);}
 
-/* ── Big move setup cards ── */
-.bm-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:14px 16px;margin-bottom:10px;position:relative;}
-.bm-card::after{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--acc,var(--blue)),transparent);}
-.bm-card.high{--acc:var(--green);}
-.bm-card.medium{--acc:var(--gold);}
-.bm-card.low{--acc:var(--blue);}
-.bm-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
-.bm-title{font-size:13px;font-weight:700;color:var(--t1);}
-.bm-action{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:5px;font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;}
-.bm-action.ce{background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.3);}
-.bm-action.pe{background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.3);}
-.bm-action.st{background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.3);}
-.bm-desc{font-size:11px;color:var(--t3);margin-bottom:10px;line-height:1.5;}
-.bm-checklist{list-style:none;padding:0;margin:0 0 10px 0;}
-.bm-checklist li{font-size:10.5px;padding:3px 0;display:flex;align-items:flex-start;gap:7px;color:var(--t2);}
-.bm-note{font-size:10.5px;color:var(--blue);background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:6px;padding:6px 10px;}
-[data-theme="light"] .bm-note{background:rgba(59,130,246,.04);}
-
-/* ── Smart money level ladder ── */
+/* ── SMC level ladder ── */
 .lvl-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04);}
-[data-theme="light"] .lvl-row{border-color:rgba(0,0,0,.05);}
 .lvl-row:last-child{border:none;}
 .lvl-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
 .lvl-price{font-family:var(--mono);font-size:12px;font-weight:700;min-width:70px;}
-.lvl-label{font-size:10px;color:var(--t3);flex:1;}
-.lvl-str{font-size:9px;font-family:var(--mono);color:var(--t3);}
-.lvl-bar-wrap{width:50px;height:3px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;}
-[data-theme="light"] .lvl-bar-wrap{background:rgba(0,0,0,.08);}
-.lvl-bar-fill{height:100%;border-radius:2px;}
+.lvl-label{font-size:10px;color:var(--t2);flex:1;}
+.lvl-dist{font-family:var(--mono);font-size:10px;color:var(--t3);}
+.lvl-str{display:flex;gap:2px;}
+.lvl-str-dot{width:5px;height:5px;border-radius:50%;}
 
-/* ── Spot indicator on level ladder ── */
-.spot-row{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.25)!important;border-radius:6px;padding:5px 8px;margin:4px 0;}
+/* ── Trap signal cards ── */
+.trap-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;padding:12px 14px;margin-bottom:8px;border-left:3px solid var(--acc,var(--b));}
+.trap-card.ce{--acc:var(--green);}
+.trap-card.pe{--acc:var(--red);}
+.trap-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}
+.trap-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
+.trap-cell{background:rgba(255,255,255,.03);border-radius:5px;padding:4px 6px;text-align:center;}
+.trap-cell-l{font-size:8px;color:var(--t3);text-transform:uppercase;}
+.trap-cell-v{font-family:var(--mono);font-size:11px;font-weight:700;}
 
-/* ── PCR gauge ── */
-.pcr-gauge{display:flex;align-items:center;gap:12px;padding:12px 0;}
-.pcr-track{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,var(--green),var(--gold),var(--red));position:relative;overflow:visible;}
-.pcr-needle{position:absolute;top:-4px;width:3px;height:16px;background:var(--t1);border-radius:2px;transform:translateX(-50%);transition:left .8s ease;}
+/* ── Action recommendation box ── */
+.rec-box{border-radius:10px;padding:14px 16px;text-align:center;margin-bottom:14px;}
+.rec-box.buy-ce{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);}
+.rec-box.buy-pe{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);}
+.rec-box.wait{background:rgba(100,116,139,.06);border:1px solid var(--b);}
+.rec-action{font-size:20px;font-weight:900;margin-bottom:2px;}
+.rec-conf{font-size:11px;color:var(--t3);}
 
-/* ── Index switcher ── */
-.idx-switch{display:flex;gap:4px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:9px;padding:3px;}
-[data-theme="light"] .idx-switch{background:rgba(0,0,0,.04);}
-.idx-btn{padding:5px 16px;border-radius:7px;font-size:11px;font-weight:700;text-decoration:none;color:var(--t2);transition:all .15s;}
-.idx-btn.active{background:var(--blue);color:#fff;}
+/* ── Readiness gauge ── */
+.gauge-wrap{position:relative;display:flex;align-items:center;justify-content:center;height:90px;}
+.gauge-label{font-family:var(--mono);font-size:28px;font-weight:900;position:absolute;}
 
-/* ── Empty state ── */
-.empty-state{text-align:center;padding:32px 20px;color:var(--t3);}
-.empty-state i{font-size:36px;opacity:.25;display:block;margin-bottom:12px;}
-
-/* ── Live dot ── */
-.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pulse-dot 1.4s infinite;}
-@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1);}50%{opacity:.4;transform:scale(.8);}}
-
-/* ── History log ── */
-.hist-entry{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10.5px;}
-[data-theme="light"] .hist-entry{border-color:rgba(0,0,0,.05);}
-.hist-entry:last-child{border:none;}
-.hist-time{font-family:var(--mono);font-size:9px;color:var(--t3);min-width:36px;}
-
-/* ── Refresh btn ── */
-.refresh-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:7px;background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t2);font-size:11px;font-weight:700;cursor:pointer;transition:all .15s;}
-[data-theme="light"] .refresh-btn{background:rgba(0,0,0,.04);}
-.refresh-btn:hover{border-color:var(--blue);color:var(--blue);}
-
-/* Light mode */
-[data-theme="light"] .tp{box-shadow:0 1px 6px rgba(0,0,0,.06);}
-[data-theme="light"] .sig-card{box-shadow:0 1px 4px rgba(0,0,0,.06);}
+/* ── Refresh timer ── */
+#refresh-countdown{font-family:var(--mono);font-size:11px;color:var(--t3);}
 </style>
 {% endblock %}
 
 {% block content %}
+<div class="smc-page">
 
-<!-- ── Header ── -->
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px;">
+<!-- ── Page header ─────────────────────────────────────────────────── -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
   <div>
-    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;display:flex;align-items:center;gap:6px;">
-      <span class="live-dot"></span> Smart Money & Trap Detection · Option Buyers
-    </div>
-    <h1 style="font-size:22px;font-weight:800;margin:0;letter-spacing:-.3px;">{{ index }} Trap Dashboard</h1>
-    <div style="font-size:11px;color:var(--t3);margin-top:3px;">
-      Seller traps · Buyer traps · Fake candles · OI flow · Institutional footprint
-    </div>
+    <div style="font-size:18px;font-weight:900;color:var(--t1);margin-bottom:2px;">SMC · Orderflow · Volume Profile</div>
+    <div style="font-size:11px;color:var(--t3);">Smart Money Concepts · Real-time Order Flow · VPIE · Market Structure</div>
   </div>
-  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <div class="idx-switch">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <div class="idx-tabs">
       {% for idx in indices %}
-      <a href="?index={{ idx }}" class="idx-btn {% if idx == index %}active{% endif %}">{{ idx }}</a>
+      <a href="?index={{ idx }}" class="idx-tab {% if idx == index %}active{% endif %}">{{ idx }}</a>
       {% endfor %}
     </div>
-    <button class="refresh-btn" onclick="runNow()">
-      <i class="bi bi-arrow-clockwise" id="runIcon"></i> Scan Now
+    <div style="display:flex;align-items:center;gap:6px;">
+      <div class="live-dot" id="live-dot"></div>
+      <span style="font-size:10px;color:var(--t3);">LIVE</span>
+      <span id="refresh-countdown" style="margin-left:4px;">30s</span>
+    </div>
+    <button onclick="runDetection()" style="padding:5px 12px;border-radius:7px;font-size:10px;font-weight:700;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:var(--blue);cursor:pointer;">
+      ⟳ Run Now
     </button>
   </div>
 </div>
 
-<!-- ── Stat strip ── -->
-<div class="stat-strip">
-  <div class="ss-card" style="--acc:var(--blue);">
-    <div class="ss-lbl">Spot</div>
-    <div class="ss-val" style="color:var(--blue);font-size:22px;">{{ spot|floatformat:0 }}</div>
-    <div style="font-size:9px;color:var(--t3);margin-top:3px;">ATM {{ atm }}</div>
+<!-- ── Spot / VIX / ATM chips ── -->
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+  {% if spot %}
+  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+    <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">SPOT</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:var(--t1);" id="hdr-spot">{{ spot|floatformat:2 }}</span>
   </div>
-  <div class="ss-card" style="--acc:{% if pcr < 0.7 %}var(--red){% elif pcr > 1.4 %}var(--green){% else %}var(--gold){% endif %};">
-    <div class="ss-lbl">PCR</div>
-    <div class="ss-val" style="color:{% if pcr < 0.7 %}var(--red){% elif pcr > 1.4 %}var(--green){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</div>
-    <div style="font-size:9px;color:var(--t3);margin-top:3px;">{{ pcr_signal.label }}</div>
+  {% endif %}
+  {% if atm %}
+  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+    <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">ATM</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:var(--amber);">{{ atm }}</span>
   </div>
-  <div class="ss-card" style="--acc:{% if vix <= 14 %}var(--green){% elif vix <= 20 %}var(--gold){% else %}var(--red){% endif %};">
-    <div class="ss-lbl">VIX</div>
-    <div class="ss-val" style="color:{% if vix <= 14 %}var(--green){% elif vix <= 20 %}var(--gold){% else %}var(--red){% endif %};">{{ vix|floatformat:1 }}</div>
-    <div style="font-size:9px;color:var(--t3);margin-top:3px;">{% if vix <= 14 %}Low Vol{% elif vix <= 20 %}Med Vol{% else %}High Vol{% endif %}</div>
+  {% endif %}
+  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+    <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">VIX</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if vix < 14 %}var(--green){% elif vix < 18 %}var(--amber){% else %}var(--red){% endif %};">{{ vix|floatformat:1 }}</span>
   </div>
-  <div class="ss-card" style="--acc:var(--blue);">
-    <div class="ss-lbl">Max Pain</div>
-    <div class="ss-val" style="color:var(--blue);font-size:22px;">{{ max_pain|floatformat:0 }}</div>
-    <div style="font-size:9px;color:var(--t3);margin-top:3px;">Expiry magnet</div>
+  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+    <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">PCR</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if pcr >= 1.0 %}var(--green){% else %}var(--red){% endif %};">{{ pcr|floatformat:2 }}</span>
   </div>
-  <div class="ss-card" style="--acc:{% if oi_flow_score > 10 %}var(--green){% elif oi_flow_score < -10 %}var(--red){% else %}var(--gold){% endif %};">
-    <div class="ss-lbl">OI Flow</div>
-    <div class="ss-val" style="color:{% if oi_flow_score > 10 %}var(--green){% elif oi_flow_score < -10 %}var(--red){% else %}var(--gold){% endif %};">{{ oi_flow_score }}%</div>
-    <div style="font-size:9px;color:var(--t3);margin-top:3px;">{{ flow.flow_direction|title }}</div>
+  {% if max_pain %}
+  <div style="background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
+    <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">MAX PAIN</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:var(--t1);">{{ max_pain|floatformat:0 }}</span>
   </div>
+  {% endif %}
+  <div style="margin-left:auto;font-size:10px;color:var(--t3);" id="last-updated">Updated just now</div>
 </div>
 
-<!-- ── Main grid: Signals left, OI flow right ── -->
-<div class="traps-grid" style="margin-bottom:16px;">
+<!-- ── KPI strip ──────────────────────────────────────────────────── -->
+<div class="grid5" style="margin-bottom:16px;">
 
-  <!-- LEFT: Active trap signals -->
-  <div class="tp">
-    <div class="tp-head">
-      <div class="tp-title">
-        <span class="live-dot"></span>
-        Active Trap Signals
-        <span style="background:var(--blue-g);color:var(--blue);border:1px solid rgba(59,130,246,.25);border-radius:20px;font-size:9px;padding:1px 8px;font-family:var(--mono);">{{ stats.active_now }}</span>
-      </div>
-      <div style="font-size:10px;color:var(--t3);">Today: {{ stats.total_today }} signals</div>
+  <!-- 1. Market Structure -->
+  <div class="kpi-card" style="--acc:{% if mse.structure_type == 'BULLISH_TREND' %}var(--green){% elif mse.structure_type == 'BEARISH_TREND' %}var(--red){% else %}var(--blue){% endif %};">
+    <div class="kpi-label">Market Structure</div>
+    <div class="kpi-val" style="font-size:15px;color:{% if mse.structure_type == 'BULLISH_TREND' %}var(--green){% elif mse.structure_type == 'BEARISH_TREND' %}var(--red){% else %}var(--amber){% endif %};" id="kpi-structure">
+      {% if mse.structure_type %}{{ mse.structure_type|cut:"_"| title }}{% else %}—{% endif %}
     </div>
-    <div class="tp-body" style="max-height:460px;overflow-y:auto;">
-      {% for sig in active_signals %}
-      <div class="sig-card {% if sig.action == 'BUY_CE' %}ce{% elif sig.action == 'BUY_PE' %}pe{% elif sig.action == 'STRADDLE' %}st{% else %}wt{% endif %}">
-        <div class="sig-top">
-          <div>
-            <div class="sig-trap-type">
-              {% if sig.action == 'BUY_CE' %}<i class="bi bi-arrow-up-circle-fill" style="color:var(--green);margin-right:4px;"></i>{% elif sig.action == 'BUY_PE' %}<i class="bi bi-arrow-down-circle-fill" style="color:var(--red);margin-right:4px;"></i>{% elif sig.action == 'STRADDLE' %}<i class="bi bi-arrows-expand-vertical" style="color:var(--blue);margin-right:4px;"></i>{% endif %}
-              {{ sig.get_trap_type_display }}
-            </div>
-            <div class="sig-strike">
-              <span class="sig-badge {% if sig.action == 'BUY_CE' %}ce{% elif sig.action == 'BUY_PE' %}pe{% elif sig.action == 'STRADDLE' %}st{% else %}wt{% endif %}">
-                {{ sig.action|replace:"_: " }}
-              </span>
-              &nbsp;
-              {% if sig.strike %}<span style="font-family:var(--mono);font-size:11px;color:var(--t3);">Strike {{ sig.strike }} · Spot {{ sig.spot|floatformat:0 }}</span>{% endif %}
-            </div>
-          </div>
-          <div class="conf-ring {{ sig.confidence_label|lower }}" title="Confidence: {{ sig.confidence }}/100">
-            {{ sig.confidence }}
-          </div>
-        </div>
+    <div class="kpi-sub" id="kpi-mse-conf">Confidence {{ mse.confidence|default:"0" }}%</div>
+    {% if mse.bos %}<div style="margin-top:5px;"><span class="chip green" style="font-size:8px;">BOS</span></div>{% endif %}
+    {% if mse.choch %}<div style="margin-top:5px;"><span class="chip amber" style="font-size:8px;">CHOCH</span></div>{% endif %}
+  </div>
 
-        {% if sig.entry_lo %}
-        <div class="sig-levels">
-          <div class="sl-cell">
-            <div class="sl-lbl">Entry</div>
-            <div class="sl-val" style="color:var(--blue);">{{ sig.entry_lo|floatformat:0 }}–{{ sig.entry_hi|floatformat:0 }}</div>
-          </div>
-          <div class="sl-cell">
-            <div class="sl-lbl">Target 1</div>
-            <div class="sl-val" style="color:var(--green);">₹{{ sig.target1|floatformat:0 }}</div>
-          </div>
-          <div class="sl-cell">
-            <div class="sl-lbl">Stop Loss</div>
-            <div class="sl-val" style="color:var(--red);">₹{{ sig.stop_loss|floatformat:0 }}</div>
-          </div>
-        </div>
-        {% endif %}
+  <!-- 2. Volume Profile Bias -->
+  <div class="kpi-card" style="--acc:{% if vpie.profile_bias == 'BULLISH' %}var(--green){% elif vpie.profile_bias == 'BEARISH' %}var(--red){% else %}var(--blue){% endif %};">
+    <div class="kpi-label">Volume Profile</div>
+    {% if vpie.has_data %}
+    <div class="kpi-val" style="font-size:15px;color:{% if vpie.profile_bias == 'BULLISH' %}var(--green){% elif vpie.profile_bias == 'BEARISH' %}var(--red){% else %}var(--amber){% endif %};" id="kpi-vp-bias">
+      {{ vpie.profile_bias|default:"—" }}
+    </div>
+    <div class="kpi-sub">POC <span style="font-family:var(--mono);color:var(--amber);" id="kpi-poc">{{ vpie.poc|default:"—"|floatformat:0 }}</span></div>
+    {% else %}
+    <div class="kpi-val" style="font-size:13px;color:var(--t3);">Accumulating</div>
+    <div class="kpi-sub">Waiting for ticks…</div>
+    {% endif %}
+  </div>
 
-        <ul class="sig-reasons">
-          {% for r in sig.trigger_reasons %}
-          <li><span class="reason-dot ok"></span>{{ r }}</li>
-          {% endfor %}
-          {% for r in sig.missed_reasons %}
-          <li style="opacity:.6;"><span class="reason-dot miss"></span>{{ r }}</li>
-          {% endfor %}
-        </ul>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-top:6px;">
-          <div style="font-size:9px;color:var(--t3);font-family:var(--mono);">
-            <i class="bi bi-clock" style="font-size:8px;margin-right:2px;"></i>{{ sig.created_at|time:"H:i" }}
-            {% if sig.expires_at %}&nbsp;· Expires {{ sig.expires_at|time:"H:i" }}{% endif %}
-          </div>
-          <div style="font-size:9px;padding:2px 7px;border-radius:4px;font-weight:700;
-            {% if sig.confidence_label == 'HIGH' %}background:rgba(34,197,94,.1);color:var(--green);
-            {% elif sig.confidence_label == 'MEDIUM' %}background:rgba(245,158,11,.1);color:var(--gold);
-            {% else %}background:rgba(239,68,68,.08);color:var(--red);{% endif %}">
-            {{ sig.confidence_label }}
-          </div>
+  <!-- 3. Order Flow CVD -->
+  <div class="kpi-card" style="--acc:{% if orderflow.composite == 'BUY_CE' %}var(--green){% elif orderflow.composite == 'BUY_PE' %}var(--red){% else %}var(--blue){% endif %};">
+    <div class="kpi-label">Order Flow</div>
+    {% if orderflow.has_data %}
+    <div class="kpi-val" style="font-size:13px;color:{% if orderflow.composite == 'BUY_CE' %}var(--green){% elif orderflow.composite == 'BUY_PE' %}var(--red){% else %}var(--t2){% endif %};" id="kpi-cvd-sig">
+      {{ orderflow.composite|default:"NEUTRAL" }}
+    </div>
+    <div class="kpi-sub">Net CVD <span style="font-family:var(--mono);" id="kpi-cvd-net">{{ orderflow.cvd.cvd_net|default:0|floatformat:0 }}</span></div>
+    {% else %}
+    <div class="kpi-val" style="font-size:13px;color:var(--t3);">No Data</div>
+    <div class="kpi-sub">Market closed / no feed</div>
+    {% endif %}
+  </div>
+
+  <!-- 4. Trade Readiness Score -->
+  <div class="kpi-card" style="--acc:{% if mse.trade_readiness_score >= 70 %}var(--green){% elif mse.trade_readiness_score >= 45 %}var(--amber){% else %}var(--red){% endif %};">
+    <div class="kpi-label">Trade Readiness</div>
+    <div class="kpi-val" style="color:{% if mse.trade_readiness_score >= 70 %}var(--green){% elif mse.trade_readiness_score >= 45 %}var(--amber){% else %}var(--red){% endif %};" id="kpi-trs">
+      {{ mse.trade_readiness_score|default:0 }}<span style="font-size:14px;">/100</span>
+    </div>
+    <div class="kpi-sub">MSE Score {{ mse.market_structure_score|default:0 }}/100</div>
+  </div>
+
+  <!-- 5. SMC Signal (5-condition) -->
+  <div class="kpi-card" style="--acc:{% if trading_signal.signal == 'BUY_CE' %}var(--green){% elif trading_signal.signal == 'BUY_PE' %}var(--red){% else %}var(--blue){% endif %};">
+    <div class="kpi-label">SMC Signal</div>
+    <div class="kpi-val" style="font-size:14px;color:{% if trading_signal.signal == 'BUY_CE' %}var(--green){% elif trading_signal.signal == 'BUY_PE' %}var(--red){% else %}var(--t2){% endif %};" id="kpi-smc-sig">
+      {{ trading_signal.signal|default:"WAIT" }}
+    </div>
+    {% if trading_signal.signal == 'BUY_CE' %}
+    <div class="kpi-sub">CE Score <span style="font-family:var(--mono);color:var(--green);">{{ trading_signal.ce_score|default:0 }}/5</span></div>
+    {% elif trading_signal.signal == 'BUY_PE' %}
+    <div class="kpi-sub">PE Score <span style="font-family:var(--mono);color:var(--red);">{{ trading_signal.pe_score|default:0 }}/5</span></div>
+    {% else %}
+    <div class="kpi-sub">CE {{ trading_signal.ce_score|default:0 }}/5 · PE {{ trading_signal.pe_score|default:0 }}/5</div>
+    {% endif %}
+  </div>
+
+</div>
+
+<!-- ── Row 2: VP | MSE | Orderflow ───────────────────────────────── -->
+<div class="grid3">
+
+  <!-- Column 1: Volume Profile -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span style="color:var(--amber);">▬</span> Volume Profile (VPIE)
+      </div>
+      {% if vpie.has_data %}
+      <span class="chip amber" style="font-size:8px;">{{ vpie.market_state|default:"ACTIVE" }}</span>
+      {% else %}
+      <span class="chip gray" style="font-size:8px;">NO DATA</span>
+      {% endif %}
+    </div>
+    <div class="panel-body">
+
+      <!-- VP window tabs -->
+      <div class="vp-tabs" id="vp-tabs">
+        <button class="vp-tab active" data-win="day" onclick="switchVPTab(this,'day')">Day</button>
+        <button class="vp-tab" data-win="30m" onclick="switchVPTab(this,'30m')">30m</button>
+        <button class="vp-tab" data-win="15m" onclick="switchVPTab(this,'15m')">15m</button>
+        <button class="vp-tab" data-win="5m" onclick="switchVPTab(this,'5m')">5m</button>
+      </div>
+
+      {% if vpie.has_data %}
+      <!-- POC / VAH / VAL stats -->
+      <div class="vp-stat-row">
+        <div class="vp-stat">
+          <div class="vp-stat-v" style="color:var(--amber);" id="vp-poc">{{ vpie.poc|default:"—"|floatformat:0 }}</div>
+          <div class="vp-stat-l">POC</div>
+        </div>
+        <div class="vp-stat">
+          <div class="vp-stat-v" style="color:var(--green);" id="vp-vah">{{ vpie.vah|default:"—"|floatformat:0 }}</div>
+          <div class="vp-stat-l">VAH</div>
+        </div>
+        <div class="vp-stat">
+          <div class="vp-stat-v" style="color:var(--red);" id="vp-val">{{ vpie.val|default:"—"|floatformat:0 }}</div>
+          <div class="vp-stat-l">VAL</div>
         </div>
       </div>
-      {% empty %}
-      <div class="empty-state">
-        <i class="bi bi-radar"></i>
-        <div style="font-size:13px;font-weight:600;margin-bottom:4px;">No active traps detected</div>
-        <div style="font-size:11px;">Click <b>Scan Now</b> to run detection, or wait for next auto-scan (every 5 min during market hours)</div>
+
+      <!-- VP bias and signals -->
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <span class="chip {% if vpie.profile_bias == 'BULLISH' %}green{% elif vpie.profile_bias == 'BEARISH' %}red{% else %}amber{% endif %}">
+          {{ vpie.profile_bias|default:"NEUTRAL" }}
+        </span>
+        <span style="font-size:10px;color:var(--t3);">Bull {{ vpie.bull_score|default:0 }} · Bear {{ vpie.bear_score|default:0 }}</span>
+        {% if vpie.smart_money.sell_side_sweep %}<span class="chip red" style="font-size:8px;">SSL SWEPT</span>{% endif %}
+        {% if vpie.smart_money.buy_side_sweep %}<span class="chip green" style="font-size:8px;">BSL SWEPT</span>{% endif %}
       </div>
-      {% endfor %}
+
+      <!-- Volume bar chart (rendered from JS with vp_bars_json) -->
+      <div id="vp-chart" class="vp-wrap" style="position:relative;">
+        <div style="text-align:center;padding:20px;color:var(--t3);font-size:11px;" id="vp-loading">Loading profile…</div>
+      </div>
+
+      <!-- VP legend -->
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+        <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--t3);"><span style="width:10px;height:8px;border-radius:2px;background:rgba(245,158,11,.7);display:inline-block;"></span>POC</div>
+        <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--t3);"><span style="width:10px;height:8px;border-radius:2px;background:rgba(59,130,246,.5);display:inline-block;"></span>HVN</div>
+        <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--t3);"><span style="width:10px;height:8px;border-radius:2px;background:rgba(139,92,246,.35);display:inline-block;"></span>LVN</div>
+        <div style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--green);"><span style="width:10px;height:2px;background:var(--green);display:inline-block;"></span>Current</div>
+      </div>
+
+      <!-- Drivers -->
+      {% if vpie.drivers %}
+      <div style="margin-top:10px;">
+        {% for d in vpie.drivers %}
+        <div style="font-size:10px;color:var(--t3);padding:2px 0;">• {{ d }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% else %}
+      <div style="text-align:center;padding:40px 20px;">
+        <div style="font-size:32px;margin-bottom:10px;">📊</div>
+        <div style="font-size:13px;font-weight:700;color:var(--t2);margin-bottom:4px;">Volume Profile Building</div>
+        <div style="font-size:11px;color:var(--t3);">Requires live Upstox tick feed.<br>Accumulates data from 9:15 AM.</div>
+      </div>
+      {% endif %}
     </div>
   </div>
 
-  <!-- RIGHT: OI Flow + Institutional signals -->
-  <div class="tp">
-    <div class="tp-head">
-      <div class="tp-title">
-        <i class="bi bi-bar-chart-steps" style="color:var(--blue);"></i>
-        OI Flow Analysis
+  <!-- Column 2: Market Structure Engine -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span style="color:var(--blue);">⬡</span> Market Structure (MSE)
       </div>
-      <div style="font-size:10px;color:var(--t3);">10-min delta · near ATM</div>
+      <span class="chip {% if mse.structure_type == 'BULLISH_TREND' %}green{% elif mse.structure_type == 'BEARISH_TREND' %}red{% else %}amber{% endif %}" style="font-size:8px;">
+        {{ mse.structure_type|default:"RANGE" }}
+      </span>
     </div>
-    <div class="tp-body">
+    <div class="panel-body">
 
-      <!-- Flow direction meter -->
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-        <span style="font-size:10px;font-weight:700;color:var(--green);">BULL</span>
-        <div style="flex:1;margin:0 10px;">
-          <div class="flow-score-bar">
-            <div class="flow-score-fill"
-                 style="width:{% widthratio oi_flow_score|add:100 200 100 %}%;
-                        background:{% if oi_flow_score > 10 %}var(--green){% elif oi_flow_score < -10 %}var(--red){% else %}var(--gold){% endif %};">
-            </div>
-          </div>
-          <div style="text-align:center;font-family:var(--mono);font-size:10px;color:var(--t3);margin-top:3px;">
-            Score: <b style="color:{% if oi_flow_score > 10 %}var(--green){% elif oi_flow_score < -10 %}var(--red){% else %}var(--gold){% endif %};">{{ oi_flow_score }}</b>
-          </div>
-        </div>
-        <span style="font-size:10px;font-weight:700;color:var(--red);">BEAR</span>
+      <!-- Active SMC events badges -->
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        {% if mse.bos %}<span class="chip green">BOS</span>{% endif %}
+        {% if mse.choch %}<span class="chip amber">CHOCH</span>{% endif %}
+        {% if mse.liquidity_sweep %}<span class="chip purple">Liquidity Sweep</span>{% endif %}
+        {% if mse.displacement %}<span class="chip blue">Displacement</span>{% endif %}
+        {% if mse.bull_trap %}<span class="chip red">Bull Trap</span>{% endif %}
+        {% if mse.bear_trap %}<span class="chip green">Bear Trap</span>{% endif %}
+        {% if mse.orb %}<span class="chip {% if mse.orb == 'BULLISH' %}green{% else %}red{% endif %}">ORB {{ mse.orb }}</span>{% endif %}
+        {% if not mse.bos and not mse.choch and not mse.liquidity_sweep and not mse.displacement %}
+        <span class="chip gray">No active SMC events</span>
+        {% endif %}
       </div>
 
-      <!-- OI flow totals -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
-        <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:8px 10px;">
-          <div style="font-size:9px;color:var(--t3);margin-bottom:3px;text-transform:uppercase;letter-spacing:.8px;">CE Shed (Short Cover)</div>
-          <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green);">{{ flow.total_ce_shed|default:0 }}</div>
-        </div>
-        <div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:8px 10px;">
-          <div style="font-size:9px;color:var(--t3);margin-bottom:3px;text-transform:uppercase;letter-spacing:.8px;">PE Added (Support)</div>
-          <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--green);">{{ flow.total_pe_add|default:0 }}</div>
-        </div>
-        <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:8px 10px;">
-          <div style="font-size:9px;color:var(--t3);margin-bottom:3px;text-transform:uppercase;letter-spacing:.8px;">CE Added (Resistance)</div>
-          <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--red);">{{ flow.total_ce_add|default:0 }}</div>
-        </div>
-        <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:8px 10px;">
-          <div style="font-size:9px;color:var(--t3);margin-bottom:3px;text-transform:uppercase;letter-spacing:.8px;">PE Shed (Long Exit)</div>
-          <div style="font-family:var(--mono);font-size:14px;font-weight:700;color:var(--red);">{{ flow.total_pe_shed|default:0 }}</div>
-        </div>
+      <!-- Key price levels -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">KEY LEVELS</div>
+      <div style="margin-bottom:14px;">
+        {% if mse.prev_day_high %}
+        <div class="mse-level-row"><span class="mse-level-name">Prev Day High</span><span class="mse-level-val" style="color:var(--red);">{{ mse.prev_day_high|floatformat:2 }}</span></div>
+        {% endif %}
+        {% if mse.prev_day_low %}
+        <div class="mse-level-row"><span class="mse-level-name">Prev Day Low</span><span class="mse-level-val" style="color:var(--green);">{{ mse.prev_day_low|floatformat:2 }}</span></div>
+        {% endif %}
+        {% if mse.opening_range_high %}
+        <div class="mse-level-row"><span class="mse-level-name">Opening Range High</span><span class="mse-level-val" style="color:var(--amber);">{{ mse.opening_range_high|floatformat:2 }}</span></div>
+        {% endif %}
+        {% if mse.opening_range_low %}
+        <div class="mse-level-row"><span class="mse-level-name">Opening Range Low</span><span class="mse-level-val" style="color:var(--amber);">{{ mse.opening_range_low|floatformat:2 }}</span></div>
+        {% endif %}
+        {% if mse.last_swing_high %}
+        <div class="mse-level-row"><span class="mse-level-name">Last Swing High</span><span class="mse-level-val" style="color:var(--t1);">{{ mse.last_swing_high|floatformat:2 }}</span></div>
+        {% endif %}
+        {% if mse.last_swing_low %}
+        <div class="mse-level-row"><span class="mse-level-name">Last Swing Low</span><span class="mse-level-val" style="color:var(--t1);">{{ mse.last_swing_low|floatformat:2 }}</span></div>
+        {% endif %}
       </div>
 
-      <!-- OI Delta chart -->
-      {% if flow.has_data %}
-      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;">OI DELTA BY STRIKE (10-min change)</div>
-      <canvas id="oiChart" height="160"></canvas>
-      {% else %}
-      <div style="text-align:center;padding:20px;color:var(--t3);font-size:11px;">
-        <i class="bi bi-hourglass-split" style="font-size:22px;display:block;margin-bottom:8px;opacity:.3;"></i>
-        OI snapshots not yet collected. Market must be open and Celery running.<br>Click <b>Scan Now</b> to start.
+      <!-- Recent MSE events -->
+      {% if mse.recent_events %}
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">RECENT EVENTS</div>
+      {% for ev in mse.recent_events|slice:":6" %}
+      <div class="mse-event">
+        <div class="mse-event-dot" style="background:{% if ev.type == 'BOS' %}var(--green){% elif ev.type == 'CHOCH' %}var(--amber){% elif 'SWEEP' in ev.type %}var(--purple){% elif 'TRAP' in ev.type %}var(--red){% else %}var(--blue){% endif %};"></div>
+        <div>
+          <div class="mse-event-type">{{ ev.type|default:"EVENT" }} {% if ev.price %}@ {{ ev.price|floatformat:0 }}{% endif %}</div>
+          <div class="mse-event-desc">{{ ev.description|default:"" }}</div>
+        </div>
+        {% if ev.time %}<div style="font-size:9px;color:var(--t3);white-space:nowrap;margin-left:auto;">{{ ev.time }}</div>{% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
+
+      <!-- Narrative -->
+      {% if mse.narrative %}
+      <div style="background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.15);border-radius:8px;padding:10px 12px;margin-top:10px;">
+        <div style="font-size:9px;font-weight:700;color:var(--blue);letter-spacing:.8px;margin-bottom:5px;">AI NARRATIVE</div>
+        <div style="font-size:11px;color:var(--t2);line-height:1.6;">{{ mse.narrative }}</div>
       </div>
       {% endif %}
+
+      {% if mse.drivers %}
+      <div style="margin-top:10px;">
+        {% for d in mse.drivers|slice:":4" %}
+        <div style="font-size:10px;color:var(--t3);padding:2px 0;">• {{ d }}</div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
+
+  <!-- Column 3: Order Flow (CVD + GEX + Premium Flow) -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span style="color:var(--cyan);">⚡</span> Order Flow
+      </div>
+      {% if orderflow.has_data %}
+      <span class="chip {% if orderflow.composite == 'BUY_CE' %}green{% elif orderflow.composite == 'BUY_PE' %}red{% else %}blue{% endif %}" style="font-size:8px;">
+        {{ orderflow.composite|default:"NEUTRAL" }}
+      </span>
+      {% endif %}
+    </div>
+    <div class="panel-body">
+      {% if orderflow.has_data %}
+
+      <!-- CVD section -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">CVD — CUMULATIVE VOLUME DELTA</div>
+      {% with cvd=orderflow.cvd %}
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
+        <span class="chip {% if cvd.trend == 'RISING' %}green{% elif cvd.trend == 'FALLING' %}red{% else %}gray{% endif %}" style="font-size:8px;">{{ cvd.trend|default:"FLAT" }}</span>
+        <span style="font-family:var(--mono);font-size:14px;font-weight:800;color:{% if cvd.cvd_net > 0 %}var(--green){% else %}var(--red){% endif %};">{{ cvd.cvd_net|default:0|floatformat:0 }}</span>
+      </div>
+      <!-- Buy/Sell ratio bar -->
+      {% with buy_pct=cvd.buy_pct|default:50 %}
+      <div style="margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:4px;">
+          <span style="font-size:9px;color:var(--green);">Buy {{ buy_pct }}%</span>
+          <span style="font-size:9px;color:var(--red);">Sell {{ 100|add:"-"|add:buy_pct|default:50 }}%</span>
+        </div>
+        <div style="height:8px;background:rgba(239,68,68,.2);border-radius:4px;overflow:hidden;">
+          <div style="height:100%;width:{{ buy_pct }}%;background:var(--green);border-radius:4px;"></div>
+        </div>
+      </div>
+      {% endwith %}
+      <div class="of-row"><span class="of-key">CE CVD</span><span class="of-val" style="color:var(--green);">{{ cvd.cvd_ce|default:0|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">PE CVD</span><span class="of-val" style="color:var(--red);">{{ cvd.cvd_pe|default:0|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">Signal</span>
+        <span class="chip {% if cvd.signal == 'BUY_CE' %}green{% elif cvd.signal == 'BUY_PE' %}red{% else %}gray{% endif %}" style="font-size:8px;">{{ cvd.signal|default:"NEUTRAL" }}</span>
+      </div>
+      {% endwith %}
+
+      <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
+
+      <!-- GEX section -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">GEX — GAMMA EXPOSURE</div>
+      {% with gex=orderflow.gex %}
+      <div class="of-row"><span class="of-key">Net GEX</span><span class="of-val" style="color:{% if gex.net_gex > 0 %}var(--green){% else %}var(--red){% endif %};">{{ gex.net_gex|default:0|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">Flip Level</span><span class="of-val">{{ gex.flip_level|default:"—"|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">Dealer Position</span>
+        <span class="chip {% if gex.dealer_position == 'LONG_GAMMA' %}green{% elif gex.dealer_position == 'SHORT_GAMMA' %}red{% else %}gray{% endif %}" style="font-size:8px;">{{ gex.dealer_position|default:"—" }}</span>
+      </div>
+      <div class="of-row"><span class="of-key">Buyer Signal</span>
+        <span class="chip {% if gex.buyer_signal == 'DIRECTIONAL' %}amber{% else %}gray{% endif %}" style="font-size:8px;">{{ gex.buyer_signal|default:"RANGE" }}</span>
+      </div>
+      {% endwith %}
+
+      <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
+
+      <!-- Premium flow -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">PREMIUM FLOW</div>
+      {% with pf=orderflow.premium_flow %}
+      <div class="of-row"><span class="of-key">Dominant</span>
+        <span class="chip {% if pf.signal == 'BUY_CE' %}green{% elif pf.signal == 'BUY_PE' %}red{% else %}gray{% endif %}" style="font-size:8px;">{{ pf.signal|default:"NEUTRAL" }}</span>
+      </div>
+      <div class="of-row"><span class="of-key">CE Premium In</span><span class="of-val" style="color:var(--green);">{{ pf.ce_premium_in|default:0|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">PE Premium In</span><span class="of-val" style="color:var(--red);">{{ pf.pe_premium_in|default:0|floatformat:0 }}</span></div>
+      {% endwith %}
+
+      <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
+
+      <!-- Block trades -->
+      {% if orderflow.block_trades %}
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">BLOCK TRADES (30m)</div>
+      <div class="of-row"><span class="of-key">Count</span><span class="of-val">{{ orderflow.block_trades|length }}</span></div>
+      {% endif %}
+
+      <!-- Absorptions -->
+      {% if orderflow.absorptions %}
+      <div style="margin-top:8px;font-size:9px;font-weight:700;color:var(--amber);letter-spacing:.8px;">ABSORPTION DETECTED</div>
+      {% for ab in orderflow.absorptions|slice:":2" %}
+      <div style="font-size:10px;color:var(--t3);padding:2px 0;">• {{ ab.description|default:"Absorption at" }} {{ ab.price|default:"" }}</div>
+      {% endfor %}
+      {% endif %}
+
+      <!-- Composite confidence -->
+      <div style="margin-top:12px;background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.15);border-radius:8px;padding:10px;display:flex;align-items:center;justify-content:space-between;">
+        <div style="font-size:10px;color:var(--t2);">Composite Confidence</div>
+        <div style="font-family:var(--mono);font-size:18px;font-weight:900;color:{% if orderflow.confidence >= 70 %}var(--green){% elif orderflow.confidence >= 40 %}var(--amber){% else %}var(--t3){% endif %};">{{ orderflow.confidence|default:0 }}%</div>
+      </div>
+
+      {% else %}
+      <div style="text-align:center;padding:40px 20px;">
+        <div style="font-size:28px;margin-bottom:8px;">⚡</div>
+        <div style="font-size:13px;color:var(--t2);">No orderflow data</div>
+        <div style="font-size:11px;color:var(--t3);margin-top:4px;">Live during market hours (9:15–15:30)</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+
+<!-- ── Row 3: 5-Cond Cockpit | SMC Levels ──────────────────────── -->
+<div class="grid2">
+
+  <!-- Column 1: 5-Condition Option Buyer Cockpit -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span style="color:var(--green);">◉</span> Option Buyer Cockpit (5-Condition)
+      </div>
+      <span class="chip {% if trading_signal.signal == 'BUY_CE' %}green{% elif trading_signal.signal == 'BUY_PE' %}red{% else %}gray{% endif %}">
+        {{ trading_signal.signal|default:"WAIT" }}
+      </span>
+    </div>
+    <div class="panel-body">
+
+      <!-- Recommendation box -->
+      <div class="rec-box {% if trading_signal.signal == 'BUY_CE' %}buy-ce{% elif trading_signal.signal == 'BUY_PE' %}buy-pe{% else %}wait{% endif %} " style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+        <div>
+          <div class="rec-action" style="color:{% if trading_signal.signal == 'BUY_CE' %}var(--green){% elif trading_signal.signal == 'BUY_PE' %}var(--red){% else %}var(--t2){% endif %};">
+            {% if trading_signal.signal == 'BUY_CE' %}BUY CALL{% elif trading_signal.signal == 'BUY_PE' %}BUY PUT{% else %}WAIT{% endif %}
+          </div>
+          <div class="rec-conf">Confidence: {{ trading_signal.confidence_label|default:"LOW" }}</div>
+        </div>
+        <div style="display:flex;gap:14px;">
+          <div class="score-arc {% if trading_signal.ce_score >= 4 %}high{% elif trading_signal.ce_score >= 3 %}med{% else %}low{% endif %}">
+            <div>
+              <div style="font-size:11px;">{{ trading_signal.ce_score|default:0 }}/5</div>
+              <div style="font-size:7px;font-weight:400;letter-spacing:.5px;text-align:center;">CE</div>
+            </div>
+          </div>
+          <div class="score-arc {% if trading_signal.pe_score >= 4 %}high{% elif trading_signal.pe_score >= 3 %}med{% else %}low{% endif %}" style="{% if trading_signal.pe_score >= 4 %}border-color:var(--red);color:var(--red);{% endif %}">
+            <div>
+              <div style="font-size:11px;">{{ trading_signal.pe_score|default:0 }}/5</div>
+              <div style="font-size:7px;font-weight:400;letter-spacing:.5px;text-align:center;">PE</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CE conditions -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--green);margin-bottom:6px;">CE BUY CONDITIONS</div>
+      {% if trading_signal.ce_conditions %}
+        {% for cond in trading_signal.ce_conditions %}
+        <div class="cond-row">
+          <div class="cond-icon {% if cond.met %}met{% else %}miss{% endif %}">{% if cond.met %}✓{% else %}✗{% endif %}</div>
+          <div>
+            <div class="cond-name">{{ cond.name }}</div>
+            <div class="cond-detail">{{ cond.detail|default:"" }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div style="font-size:11px;color:var(--t3);padding:10px 0;">No condition data (market closed)</div>
+      {% endif %}
+
+      <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
+
+      <!-- PE conditions -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--red);margin-bottom:6px;">PE BUY CONDITIONS</div>
+      {% if trading_signal.pe_conditions %}
+        {% for cond in trading_signal.pe_conditions %}
+        <div class="cond-row">
+          <div class="cond-icon {% if cond.met %}met{% else %}miss{% endif %}" style="{% if cond.met %}background:rgba(239,68,68,.1);color:var(--red);border-color:rgba(239,68,68,.3);{% endif %}">{% if cond.met %}✓{% else %}✗{% endif %}</div>
+          <div>
+            <div class="cond-name">{{ cond.name }}</div>
+            <div class="cond-detail">{{ cond.detail|default:"" }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div style="font-size:11px;color:var(--t3);padding:10px 0;">No condition data</div>
+      {% endif %}
+
+      <!-- VWAP from footprint -->
+      {% if fp.has_data and fp.vwap %}
+      <div style="margin-top:12px;background:rgba(255,255,255,.03);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:10px;color:var(--t3);">VWAP (15m footprint)</span>
+        <span style="font-family:var(--mono);font-size:13px;font-weight:700;color:var(--blue);">{{ fp.vwap|floatformat:2 }}</span>
+      </div>
+      <div style="margin-top:6px;display:flex;gap:8px;">
+        {% if fp.ce_buy_imbalances %}
+        <span class="chip green" style="font-size:8px;">{{ fp.ce_buy_imbalances|length }} CE Imbalances</span>
+        {% endif %}
+        {% if fp.pe_buy_imbalances %}
+        <span class="chip red" style="font-size:8px;">{{ fp.pe_buy_imbalances|length }} PE Imbalances</span>
+        {% endif %}
+      </div>
+      {% endif %}
+
+    </div>
+  </div>
+
+  <!-- Column 2: SMC Levels + OI Flow -->
+  <div class="panel">
+    <div class="panel-head">
+      <div class="panel-title">
+        <span style="color:var(--purple);">◆</span> SMC Levels · OI Flow
+      </div>
+      <span style="font-size:10px;color:var(--t3);">{{ sm_levels|length }} levels</span>
+    </div>
+    <div class="panel-body">
+
+      <!-- SMC Level ladder -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">PRICE LADDER</div>
+      {% if sm_levels_sorted %}
+        {% for lvl in sm_levels_sorted %}
+        <div class="lvl-row">
+          <div class="lvl-dot" style="background:{% if lvl.is_above_spot %}rgba(239,68,68,.7){% else %}rgba(34,197,94,.7){% endif %};"></div>
+          <div class="lvl-price" style="color:{% if lvl.is_above_spot %}var(--red){% else %}var(--green){% endif %};">{{ lvl.price|floatformat:0 }}</div>
+          <div class="lvl-label">{{ lvl.label|default:lvl.type }}</div>
+          <div class="lvl-str">
+            {% for i in "12345" %}
+            <div class="lvl-str-dot" style="background:{% if forloop.counter <= lvl.strength|default:1 %}var(--blue){% else %}rgba(255,255,255,.08){% endif %};"></div>
+            {% endfor %}
+          </div>
+          <div class="lvl-dist">{{ lvl.distance_pct|default:""|floatformat:1 }}%</div>
+        </div>
+        {% endfor %}
+      {% else %}
+      <div style="font-size:11px;color:var(--t3);padding:10px 0;text-align:center;">
+        Computing SMC levels…
+        <button onclick="runDetection()" style="display:block;margin:8px auto 0;padding:5px 14px;border-radius:6px;font-size:10px;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);color:var(--blue);cursor:pointer;">Compute Now</button>
+      </div>
+      {% endif %}
+
+      <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
+
+      <!-- OI Flow summary -->
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">OI FLOW (10 min)</div>
+      <div class="of-row"><span class="of-key">Net CE Delta</span><span class="of-val" style="color:var(--green);">{{ flow.net_ce_delta|default:0|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">Net PE Delta</span><span class="of-val" style="color:var(--red);">{{ flow.net_pe_delta|default:0|floatformat:0 }}</span></div>
+      <div class="of-row"><span class="of-key">Flow Score</span>
+        <span style="font-family:var(--mono);font-size:13px;font-weight:800;color:{% if oi_flow_score >= 60 %}var(--green){% elif oi_flow_score >= 40 %}var(--amber){% else %}var(--red){% endif %};">{{ oi_flow_score|default:0 }}/100</span>
+      </div>
 
       <!-- Institutional signals -->
       {% if inst_signals %}
-      <div style="margin-top:12px;border-top:1px solid var(--b);padding-top:10px;">
-        <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:6px;">INSTITUTIONAL SIGNALS</div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px;">
+      <div style="margin-top:10px;">
+        <div style="font-size:9px;font-weight:700;color:var(--t3);letter-spacing:1px;text-transform:uppercase;margin-bottom:6px;">INSTITUTIONAL SIGNALS</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;">
           {% for sig in inst_signals %}
-          <span class="inst-tag {% if sig.bias == 'bullish' %}bull{% elif sig.bias == 'bearish' %}bear{% else %}neut{% endif %}">
-            {% if sig.bias == 'bullish' %}<i class="bi bi-arrow-up" style="font-size:8px;"></i>{% else %}<i class="bi bi-arrow-down" style="font-size:8px;"></i>{% endif %}
-            {{ sig.label }}
-          </span>
+          <span style="font-size:9px;padding:3px 8px;border-radius:5px;font-weight:700;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.15);color:var(--blue);">{{ sig }}</span>
           {% endfor %}
         </div>
       </div>
       {% endif %}
 
+      <!-- Big move setups -->
+      {% if big_moves %}
+      <hr style="border:none;border-top:1px solid var(--b);margin:12px 0;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">BIG MOVE SETUPS ({{ big_moves|length }})</div>
+      {% for bm in big_moves|slice:":3" %}
+      <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:8px;padding:8px 10px;margin-bottom:6px;border-left:3px solid {% if bm.action == 'BUY_CE' %}var(--green){% elif bm.action == 'BUY_PE' %}var(--red){% else %}var(--blue){% endif %};">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <span style="font-size:11px;font-weight:700;color:var(--t1);">{{ bm.name|default:"Setup" }}</span>
+          <span class="chip {% if bm.action == 'BUY_CE' %}green{% elif bm.action == 'BUY_PE' %}red{% else %}blue{% endif %}" style="font-size:8px;">{{ bm.action|default:"WATCH" }}</span>
+        </div>
+        <div style="font-size:10px;color:var(--t3);">{{ bm.description|default:"" }}</div>
+      </div>
+      {% endfor %}
+      {% endif %}
+
     </div>
   </div>
+
 </div>
 
-<!-- ── Second row: Big moves + Smart money levels ── -->
-<div class="traps-grid" style="margin-bottom:16px;">
-
-  <!-- LEFT: Big move setups -->
-  <div class="tp">
-    <div class="tp-head">
-      <div class="tp-title">
-        <i class="bi bi-lightning-fill" style="color:var(--gold);"></i>
-        Big Move Setups
-      </div>
-      <div style="font-size:10px;color:var(--t3);">{{ big_moves|length }} detected</div>
+<!-- ── Row 4: Active Trap Signals ─────────────────────────────────── -->
+<div class="panel" style="margin-bottom:14px;">
+  <div class="panel-head">
+    <div class="panel-title">
+      <span style="color:var(--red);">▲</span> Active Trap Signals
+      {% if stats.active_now %}<span class="chip red" style="font-size:8px;">{{ stats.active_now }} ACTIVE</span>{% endif %}
     </div>
-    <div class="tp-body" style="max-height:520px;overflow-y:auto;">
-      {% for bm in big_moves %}
-      <div class="bm-card {% if bm.confidence >= 75 %}high{% elif bm.confidence >= 55 %}medium{% else %}low{% endif %}">
-        <div class="bm-top">
+    <div style="display:flex;gap:8px;align-items:center;">
+      <span style="font-size:10px;color:var(--t3);">Today: {{ stats.total_today }} · CE: {{ stats.buy_ce }} · PE: {{ stats.buy_pe }} · High Conf: {{ stats.high_conf }}</span>
+    </div>
+  </div>
+  <div class="panel-body">
+    {% if active_signals %}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;">
+      {% for sig in active_signals %}
+      <div class="trap-card {% if sig.action == 'BUY_CE' %}ce{% elif sig.action == 'BUY_PE' %}pe{% endif %}">
+        <div class="trap-card-top">
           <div>
-            <div class="bm-title">{{ bm.title }}</div>
-            <div style="font-size:10px;color:var(--t3);margin-top:2px;">{{ bm.type }}</div>
+            <div style="font-size:11px;font-weight:700;color:var(--t1);">{{ sig.get_trap_type_display }}</div>
+            <div style="font-size:10px;color:var(--t3);">Strike {{ sig.strike }} · {{ sig.created_at|date:"H:i" }}</div>
           </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="bm-action {% if bm.action == 'BUY_CE' %}ce{% elif bm.action == 'BUY_PE' %}pe{% else %}st{% endif %}">
-              {{ bm.action|replace:"_: " }}
-            </span>
-            <div class="conf-ring {% if bm.confidence >= 75 %}high{% elif bm.confidence >= 55 %}medium{% else %}low{% endif %}" style="width:36px;height:36px;font-size:11px;">
-              {{ bm.confidence }}
-            </div>
+          <div style="text-align:right;">
+            <span class="chip {% if sig.action == 'BUY_CE' %}green{% elif sig.action == 'BUY_PE' %}red{% else %}blue{% endif %}" style="font-size:8px;">{{ sig.action }}</span>
+            <div style="font-size:10px;color:var(--t3);margin-top:3px;">{{ sig.confidence }}% conf</div>
           </div>
         </div>
-        <div class="bm-desc">{{ bm.description }}</div>
-        <ul class="bm-checklist">
-          {% for item in bm.checklist %}
-          <li>
-            {% if item.ok %}<i class="bi bi-check-circle-fill" style="color:var(--green);font-size:11px;flex-shrink:0;"></i>
-            {% else %}<i class="bi bi-x-circle-fill" style="color:var(--red);opacity:.5;font-size:11px;flex-shrink:0;"></i>{% endif %}
-            {{ item.text }}
-          </li>
+        <div class="trap-levels">
+          <div class="trap-cell">
+            <div class="trap-cell-l">Entry Lo</div>
+            <div class="trap-cell-v" style="color:var(--blue);">{{ sig.entry_lo|floatformat:1 }}</div>
+          </div>
+          <div class="trap-cell">
+            <div class="trap-cell-l">Entry Hi</div>
+            <div class="trap-cell-v" style="color:var(--blue);">{{ sig.entry_hi|floatformat:1 }}</div>
+          </div>
+          <div class="trap-cell">
+            <div class="trap-cell-l">Target</div>
+            <div class="trap-cell-v" style="color:var(--green);">{{ sig.target1|floatformat:1 }}</div>
+          </div>
+          <div class="trap-cell">
+            <div class="trap-cell-l">SL</div>
+            <div class="trap-cell-v" style="color:var(--red);">{{ sig.stop_loss|floatformat:1 }}</div>
+          </div>
+        </div>
+        {% if sig.trigger_reasons %}
+        <div style="margin-top:8px;">
+          {% for reason in sig.trigger_reasons|slice:":3" %}
+          <div style="font-size:9.5px;color:var(--t3);padding:1px 0;">• {{ reason }}</div>
           {% endfor %}
-        </ul>
-        {% if bm.trade_note %}
-        <div class="bm-note"><i class="bi bi-lightbulb-fill" style="margin-right:5px;"></i>{{ bm.trade_note }}</div>
-        {% endif %}
-        {% if bm.urgency == 'HIGH' %}
-        <div style="margin-top:8px;display:inline-flex;align-items:center;gap:4px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);padding:2px 9px;border-radius:4px;font-size:9px;font-weight:800;color:var(--red);letter-spacing:.5px;">
-          <span class="live-dot" style="background:var(--red);"></span> HIGH URGENCY
         </div>
         {% endif %}
-      </div>
-      {% empty %}
-      <div class="empty-state">
-        <i class="bi bi-binoculars"></i>
-        <div style="font-size:13px;font-weight:600;margin-bottom:4px;">No big move setups active</div>
-        <div style="font-size:11px;">Markets are range-bound. Setups appear when VIX expands, PCR hits extremes, or compression builds.</div>
       </div>
       {% endfor %}
     </div>
-  </div>
 
-  <!-- RIGHT: Smart money levels -->
-  <div class="tp">
-    <div class="tp-head">
-      <div class="tp-title">
-        <i class="bi bi-bank2" style="color:var(--blue);"></i>
-        Smart Money Levels
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;">
-        <span style="font-size:9px;color:var(--t3);">Spot: <b style="color:var(--blue);font-family:var(--mono);">{{ spot|floatformat:0 }}</b></span>
-      </div>
+    {% elif recent_history %}
+    <div style="color:var(--t3);font-size:12px;margin-bottom:12px;text-align:center;padding:12px 0;">No active signals right now</div>
+
+    {% else %}
+    <div style="text-align:center;padding:24px 0;color:var(--t3);">
+      <div style="font-size:28px;margin-bottom:8px;">🔍</div>
+      <div style="font-size:13px;color:var(--t2);">No trap signals today</div>
+      <div style="font-size:11px;margin-top:4px;">Signals generate during market hours (9:15–15:30)</div>
+      <button onclick="runDetection()" style="margin-top:12px;padding:7px 18px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:var(--blue);cursor:pointer;">Run Detection Now</button>
     </div>
-    <div class="tp-body">
+    {% endif %}
 
-      <!-- Level type legend -->
-      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--b);">
-        <span style="font-size:8.5px;padding:2px 7px;border-radius:4px;background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.2);">Bull OB</span>
-        <span style="font-size:8.5px;padding:2px 7px;border-radius:4px;background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);">Bear OB</span>
-        <span style="font-size:8.5px;padding:2px 7px;border-radius:4px;background:rgba(34,197,94,.08);color:var(--green);border:1px solid rgba(34,197,94,.15);">FVG Bull</span>
-        <span style="font-size:8.5px;padding:2px 7px;border-radius:4px;background:rgba(239,68,68,.08);color:var(--red);border:1px solid rgba(239,68,68,.15);">FVG Bear</span>
-        <span style="font-size:8.5px;padding:2px 7px;border-radius:4px;background:rgba(59,130,246,.08);color:var(--blue);border:1px solid rgba(59,130,246,.2);">S/R / Liquidity</span>
-      </div>
-
-      <!-- Price level ladder -->
-      {% if sm_levels %}
-      {% for lvl in sm_levels %}
-      {% if spot and lvl.price > spot|add:"-50" and lvl.price < spot %}
-      <!-- Spot marker -->
-      <div class="spot-row" style="display:flex;align-items:center;gap:8px;margin:4px 0;">
-        <div class="live-dot"></div>
-        <span style="font-family:var(--mono);font-size:13px;font-weight:800;color:var(--blue);">{{ spot|floatformat:0 }}</span>
-        <span style="font-size:10px;color:var(--blue);font-weight:700;">← SPOT</span>
-      </div>
-      {% endif %}
-      <div class="lvl-row">
-        <div class="lvl-dot" style="background:{% if lvl.color == 'green' %}var(--green){% elif lvl.color == 'red' %}var(--red){% else %}var(--blue){% endif %};"></div>
-        <div class="lvl-price" style="color:{% if lvl.color == 'green' %}var(--green){% elif lvl.color == 'red' %}var(--red){% else %}var(--blue){% endif %};">
-          {{ lvl.price|floatformat:0 }}
-        </div>
-        <div class="lvl-label">
-          {{ lvl.label }}
-          {% if spot and lvl.price != 0 %}<span style="font-family:var(--mono);font-size:8px;color:var(--t3);margin-left:5px;">{{ lvl.price|add:"-"|add:spot|floatformat:0 }}pts</span>{% endif %}
-        </div>
-        <div class="lvl-bar-wrap">
-          <div class="lvl-bar-fill" style="width:{{ lvl.strength }}%;background:{% if lvl.color == 'green' %}var(--green){% elif lvl.color == 'red' %}var(--red){% else %}var(--blue){% endif %};opacity:.7;"></div>
-        </div>
-        <div class="lvl-str" style="min-width:30px;text-align:right;">{{ lvl.strength }}%</div>
-      </div>
-      {% endfor %}
-      {% else %}
-      <div class="empty-state" style="padding:24px;">
-        <i class="bi bi-layers"></i>
-        <div style="font-size:12px;">Levels computed at 8:45 AM daily. Click Scan Now to compute immediately.</div>
-      </div>
-      {% endif %}
-    </div>
-  </div>
-</div>
-
-<!-- ── Bottom row: PCR gauge + Signal history log ── -->
-<div class="traps-grid" style="margin-bottom:16px;">
-
-  <!-- PCR Gauge + interpretation -->
-  <div class="tp">
-    <div class="tp-head">
-      <div class="tp-title"><i class="bi bi-speedometer" style="color:var(--blue);"></i> PCR Gauge — Contrarian Signal</div>
-    </div>
-    <div class="tp-body">
-      <div style="text-align:center;margin-bottom:12px;">
-        <div style="font-family:var(--mono);font-size:42px;font-weight:800;color:{% if pcr < 0.7 %}var(--red){% elif pcr > 1.4 %}var(--green){% else %}var(--gold){% endif %};">{{ pcr|floatformat:2 }}</div>
-        <div style="font-size:11px;color:var(--t3);">Put-Call Ratio</div>
-      </div>
-      <!-- PCR scale -->
-      <div style="position:relative;margin:0 10px 8px;">
-        <div style="height:10px;border-radius:5px;background:linear-gradient(90deg,#22c55e,#f59e0b,#ef4444);"></div>
-        <div id="pcrNeedle" style="position:absolute;top:-4px;width:4px;height:18px;background:var(--t1);border-radius:2px;transform:translateX(-50%);transition:left .8s ease;"></div>
-        <div style="display:flex;justify-content:space-between;font-size:8px;color:var(--t3);margin-top:4px;">
-          <span>0.5 Extreme Bull</span><span>1.0 Neutral</span><span>1.5+ Extreme Bear</span>
-        </div>
-      </div>
-
-      <div style="background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:8px;padding:10px 12px;margin-top:10px;">
-        <div style="font-size:10px;font-weight:700;color:var(--t2);margin-bottom:4px;">{{ pcr_signal.label }}</div>
-        <div style="font-size:11px;color:var(--t3);margin-bottom:8px;">{{ pcr_signal.reason }}</div>
-        {% if pcr_signal.contrarian %}
-        <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:6px;font-size:11px;font-weight:700;
-          {% if pcr_signal.contrarian == 'BUY_CE' %}background:rgba(34,197,94,.1);color:var(--green);border:1px solid rgba(34,197,94,.3);
-          {% else %}background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.3);{% endif %}">
-          <i class="bi {% if pcr_signal.contrarian == 'BUY_CE' %}bi-arrow-up-circle-fill{% else %}bi-arrow-down-circle-fill{% endif %}"></i>
-          Contrarian: {{ pcr_signal.contrarian|replace:"_: " }}
-        </div>
-        {% endif %}
-      </div>
-
-      <!-- Quick reference table -->
-      <div style="margin-top:14px;border-top:1px solid var(--b);padding-top:12px;">
-        <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">PCR QUICK REFERENCE</div>
-        {% for row in pcr_table %}
-        <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10px;">
-          <span style="font-family:var(--mono);color:var(--t2);">{{ row.range }}</span>
-          <span style="color:{{ row.color }};">{{ row.label }}</span>
-          <span style="color:var(--t3);">→ {{ row.action }}</span>
-        </div>
+    <!-- Signal history log -->
+    {% if recent_history %}
+    <div style="margin-top:14px;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:8px;">RECENT HISTORY (8h)</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11px;">
+        <tr style="border-bottom:1px solid var(--b);">
+          <th style="text-align:left;padding:4px 6px;color:var(--t3);font-size:9px;font-weight:600;text-transform:uppercase;">Time</th>
+          <th style="text-align:left;padding:4px 6px;color:var(--t3);font-size:9px;font-weight:600;text-transform:uppercase;">Type</th>
+          <th style="text-align:left;padding:4px 6px;color:var(--t3);font-size:9px;font-weight:600;text-transform:uppercase;">Action</th>
+          <th style="text-align:left;padding:4px 6px;color:var(--t3);font-size:9px;font-weight:600;text-transform:uppercase;">Strike</th>
+          <th style="text-align:left;padding:4px 6px;color:var(--t3);font-size:9px;font-weight:600;text-transform:uppercase;">Status</th>
+        </tr>
+        {% for sig in recent_history %}
+        <tr style="border-bottom:1px solid rgba(255,255,255,.03);">
+          <td style="padding:5px 6px;color:var(--t3);font-family:var(--mono);">{{ sig.created_at|date:"H:i" }}</td>
+          <td style="padding:5px 6px;color:var(--t2);">{{ sig.get_trap_type_display }}</td>
+          <td style="padding:5px 6px;">
+            <span class="chip {% if sig.action == 'BUY_CE' %}green{% elif sig.action == 'BUY_PE' %}red{% else %}blue{% endif %}" style="font-size:8px;">{{ sig.action }}</span>
+          </td>
+          <td style="padding:5px 6px;font-family:var(--mono);color:var(--t1);">{{ sig.strike }}</td>
+          <td style="padding:5px 6px;">
+            <span class="chip {% if sig.status == 'TRIGGERED' %}green{% elif sig.status == 'EXPIRED' %}gray{% else %}amber{% endif %}" style="font-size:8px;">{{ sig.status }}</span>
+          </td>
+        </tr>
         {% endfor %}
-        <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10px;">
-          <span style="font-family:var(--mono);color:var(--t2);">&lt;0.55</span>
-          <span style="color:var(--red);">Extreme Bullish</span>
-          <span style="color:var(--t3);">→ BUY PE (contrarian)</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10px;">
-          <span style="font-family:var(--mono);color:var(--t2);">0.55–0.70</span>
-          <span style="color:var(--red);">Overbought</span>
-          <span style="color:var(--t3);">→ Watch for reversal</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10px;">
-          <span style="font-family:var(--mono);color:var(--t2);">0.70–1.25</span>
-          <span style="color:var(--gold);">Neutral</span>
-          <span style="color:var(--t3);">→ Use other signals</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10px;">
-          <span style="font-family:var(--mono);color:var(--t2);">1.25–1.55</span>
-          <span style="color:var(--green);">Oversold</span>
-          <span style="color:var(--t3);">→ Watch for bounce</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:4px 0;font-size:10px;">
-          <span style="font-family:var(--mono);color:var(--t2);">&gt;1.55</span>
-          <span style="color:var(--green);">Extreme Bearish</span>
-          <span style="color:var(--t3);">→ BUY CE (contrarian)</span>
-        </div>
-      </div>
+      </table>
     </div>
-  </div>
-
-  <!-- Signal history log -->
-  <div class="tp">
-    <div class="tp-head">
-      <div class="tp-title"><i class="bi bi-journal-text" style="color:var(--blue);"></i> Signal History — Today</div>
-    </div>
-    <div class="tp-body" style="max-height:400px;overflow-y:auto;">
-      {% for sig in recent_history %}
-      <div class="hist-entry">
-        <div class="hist-time">{{ sig.created_at|time:"H:i" }}</div>
-        <div style="font-size:9px;padding:1px 6px;border-radius:4px;font-weight:700;min-width:44px;text-align:center;
-          {% if sig.status == 'TRIGGERED' %}background:rgba(34,197,94,.1);color:var(--green);
-          {% elif sig.status == 'EXPIRED' %}background:rgba(100,116,139,.08);color:var(--t3);
-          {% else %}background:rgba(239,68,68,.08);color:var(--red);{% endif %}">
-          {{ sig.status }}
-        </div>
-        <div style="flex:1;">
-          <span style="font-weight:600;color:var(--t1);font-size:11px;">{{ sig.get_trap_type_display }}</span>
-          <span style="color:var(--t3);font-size:10px;margin-left:5px;">→ {{ sig.action|replace:"_: " }}</span>
-        </div>
-        <div style="font-family:var(--mono);font-size:9px;padding:1px 6px;border-radius:4px;
-          {% if sig.confidence >= 70 %}background:rgba(34,197,94,.08);color:var(--green);
-          {% elif sig.confidence >= 50 %}background:rgba(245,158,11,.08);color:var(--gold);
-          {% else %}background:rgba(239,68,68,.06);color:var(--red);{% endif %}">
-          {{ sig.confidence }}%
-        </div>
-      </div>
-      {% empty %}
-      <div class="empty-state" style="padding:20px;">
-        <i class="bi bi-clock-history" style="font-size:24px;"></i>
-        <div style="font-size:11px;">No signal history for today yet.</div>
-      </div>
-      {% endfor %}
-    </div>
-
-    <!-- How traps work — mini guide -->
-    <div style="border-top:1px solid var(--b);padding:14px 16px;background:rgba(255,255,255,.01);">
-      <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:10px;">HOW TRAPS WORK — QUICK GUIDE</div>
-      <div style="display:flex;flex-direction:column;gap:6px;">
-        <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="min-width:70px;font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(239,68,68,.1);color:var(--red);text-align:center;">BUYER TRAP</span>
-          <span style="font-size:10px;color:var(--t3);flex:1;">Price breaks resistance → retail buyers enter → institutions sell → reversal. → BUY PE</span>
-        </div>
-        <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="min-width:70px;font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(34,197,94,.1);color:var(--green);text-align:center;">SELLER TRAP</span>
-          <span style="font-size:10px;color:var(--t3);flex:1;">Price breaks support → retail sellers short → institutions buy → V-recovery. → BUY CE</span>
-        </div>
-        <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="min-width:70px;font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(139,92,246,.1);color:#8b5cf6;text-align:center;">LIQ SWEEP</span>
-          <span style="font-size:10px;color:var(--t3);flex:1;">Equal highs/lows swept → stop hunt complete → smart money reverses. Highest conviction.</span>
-        </div>
-        <div style="display:flex;gap:8px;align-items:flex-start;">
-          <span style="min-width:70px;font-size:9px;font-weight:800;padding:2px 6px;border-radius:4px;background:rgba(59,130,246,.1);color:var(--blue);text-align:center;">ORDER BLK</span>
-          <span style="font-size:10px;color:var(--t3);flex:1;">Institutional price area — last bear candle before big rally / last bull candle before drop.</span>
-        </div>
-      </div>
-    </div>
+    {% endif %}
   </div>
 </div>
 
-{% endblock %}
+</div>{# end .smc-page #}
 
-{% block extra_js %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<!-- ── JS: VP chart + auto-refresh ────────────────────────────────── -->
 <script>
-/* ── OI Delta Bar Chart ── */
-(function(){
-  const labels   = {{ chart_labels|safe }};
-  const ceDelta  = {{ chart_ce_delta|safe }};
-  const peDelta  = {{ chart_pe_delta|safe }};
+const INDEX   = "{{ index }}";
+const SPOT    = {{ spot|default:0 }};
+const VP_BARS = {{ vp_bars_json|safe }};
 
-  if(!labels || !labels.length) return;
-
-  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
-  const gridCol = isDark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.07)';
-  const textCol = isDark ? '#6b7280' : '#9ca3af';
-
-  const ctx = document.getElementById('oiChart');
-  if(!ctx) return;
-
-  new Chart(ctx, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'CE OI Δ',
-          data: ceDelta,
-          backgroundColor: ceDelta.map(v => v >= 0 ? 'rgba(239,68,68,.55)' : 'rgba(34,197,94,.55)'),
-          borderColor:     ceDelta.map(v => v >= 0 ? 'rgba(239,68,68,.85)' : 'rgba(34,197,94,.85)'),
-          borderWidth: 1, borderRadius: 3,
-        },
-        {
-          label: 'PE OI Δ',
-          data: peDelta,
-          backgroundColor: peDelta.map(v => v >= 0 ? 'rgba(34,197,94,.55)' : 'rgba(239,68,68,.55)'),
-          borderColor:     peDelta.map(v => v >= 0 ? 'rgba(34,197,94,.85)' : 'rgba(239,68,68,.85)'),
-          borderWidth: 1, borderRadius: 3,
-        }
-      ]
-    },
-    options: {
-      responsive: true,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { labels: { color: textCol, font: { size: 10 }, boxWidth: 10, padding: 8 } },
-        tooltip: {
-          backgroundColor: isDark ? '#1e2535' : '#fff',
-          borderColor: isDark ? '#334155' : '#e2e8f0',
-          borderWidth: 1,
-          titleColor: isDark ? '#cbd5e1' : '#374151',
-          bodyColor: isDark ? '#94a3b8' : '#6b7280',
-          callbacks: {
-            label: ctx => `${ctx.dataset.label}: ${ctx.raw > 0 ? '+' : ''}${(ctx.raw||0).toLocaleString('en-IN')}`
-          }
-        }
-      },
-      scales: {
-        x: { ticks: { color: textCol, font: { size: 9 } }, grid: { color: gridCol } },
-        y: { ticks: { color: textCol, font: { size: 9 }, callback: v => (v/1000).toFixed(0)+'k' }, grid: { color: gridCol } }
-      }
+// ─── Volume Profile bar chart renderer ──────────────────────────────
+function renderVPChart(bars, currentPrice) {
+  const wrap = document.getElementById("vp-chart");
+  if (!bars || bars.length === 0) {
+    wrap.innerHTML = '<div style="text-align:center;padding:30px;color:var(--t3);font-size:11px;">No profile data yet.<br>Accumulating ticks from 9:15 AM.</div>';
+    return;
+  }
+  // Sort descending by price (highest at top = chart looks natural)
+  const sorted = [...bars].sort((a, b) => b.price - a.price);
+  let html = '';
+  for (const bar of sorted) {
+    const cls = bar.is_poc ? 'poc' : bar.is_hvn ? 'hvn' : bar.is_lvn ? 'lvn' : 'normal';
+    const pct = Math.max(2, bar.pct_of_max || 0);
+    const isCur = currentPrice && Math.abs(bar.price - currentPrice) < 2.5;
+    html += `<div class="vp-row" style="${isCur ? 'background:rgba(34,197,94,.05);' : ''}">
+      <div class="vp-price">${bar.price}</div>
+      <div class="vp-bar-wrap">
+        <div class="vp-bar ${cls}" style="width:${pct}%;"></div>
+        ${isCur ? '<div class="vp-cur-line"></div>' : ''}
+      </div>
+      ${bar.is_poc ? '<div class="vp-poc-label">POC</div>' : '<div style="width:28px;"></div>'}
+    </div>`;
+  }
+  wrap.innerHTML = html;
+  // Scroll to current price
+  if (currentPrice && sorted.length) {
+    const curIdx = sorted.findIndex(b => Math.abs(b.price - currentPrice) < 5);
+    if (curIdx >= 0) {
+      const rowH = 15;
+      wrap.scrollTop = Math.max(0, curIdx * rowH - wrap.clientHeight / 2);
     }
-  });
-})();
+  }
+}
+renderVPChart(VP_BARS, SPOT);
 
-/* ── Scan Now ── */
-function runNow(){
-  const icon = document.getElementById('runIcon');
-  if(icon) icon.className = 'bi bi-arrow-clockwise spinning';
-
-  const idx = new URLSearchParams(window.location.search).get('index') || 'NIFTY';
-  fetch(`/traps/api/run/?index=${idx}`)
+// ─── VP window tab switch ────────────────────────────────────────────
+function switchVPTab(btn, win) {
+  document.querySelectorAll('.vp-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  fetch(`/traps/api/vpie/?index=${INDEX}`)
     .then(r => r.json())
     .then(d => {
-      if(icon) icon.className = 'bi bi-check-circle-fill';
-      setTimeout(() => {
-        if(icon) icon.className = 'bi bi-arrow-clockwise';
-        location.reload();
-      }, 800);
-    })
-    .catch(() => {
-      if(icon) icon.className = 'bi bi-exclamation-circle-fill';
-      setTimeout(() => { if(icon) icon.className = 'bi bi-arrow-clockwise'; }, 2000);
-    });
+      if (!d.has_data) return;
+      const prof = win === 'day' ? d.day : d[win];
+      if (prof && prof.bars) renderVPChart(prof.bars, d.current_price || SPOT);
+      // update stats
+      const p = win === 'day' ? d : (d[win] || d);
+      document.getElementById('vp-poc').textContent = Math.round(p.poc || d.poc || 0);
+      document.getElementById('vp-vah').textContent = Math.round(p.vah || d.vah || 0);
+      document.getElementById('vp-val').textContent = Math.round(p.val || d.val || 0);
+    }).catch(() => {});
 }
 
-/* ── PCR Needle ── */
-(function(){
-  const pcr = {{ pcr|floatformat:2 }};
-  // Map PCR 0.5–1.5 to 2%–98% position
-  const pct = Math.min(98, Math.max(2, (pcr - 0.5) / 1.0 * 96 + 2));
-  const needle = document.getElementById('pcrNeedle');
-  if(needle) needle.style.left = pct + '%';
-})();
+// ─── Auto-refresh (30s) ──────────────────────────────────────────────
+let countdown = 30;
+const cdEl   = document.getElementById('refresh-countdown');
+const dotEl  = document.getElementById('live-dot');
+const luEl   = document.getElementById('last-updated');
 
-/* ── Auto-refresh every 5 min ── */
-setTimeout(() => location.reload(), 5 * 60 * 1000);
+function refreshData() {
+  // Fetch CVD
+  fetch(`/traps/api/cvd/?index=${INDEX}`)
+    .then(r => r.json())
+    .then(d => {
+      if (!d.has_data) return;
+      const cvd = d.cvd || {};
+      const el = document.getElementById('kpi-cvd-sig');
+      if (el) { el.textContent = d.composite || 'NEUTRAL'; }
+      const ne = document.getElementById('kpi-cvd-net');
+      if (ne) { ne.textContent = Math.round(cvd.cvd_net || 0); }
+    }).catch(() => {});
 
-/* ── Spinning CSS ── */
-const style = document.createElement('style');
-style.textContent = '@keyframes spin{to{transform:rotate(360deg)}}.spinning{animation:spin .8s linear infinite;display:inline-block;}';
-document.head.appendChild(style);
+  // Fetch MSE
+  fetch(`/traps/api/mse/?index=${INDEX}`)
+    .then(r => r.json())
+    .then(d => {
+      const sel = document.getElementById('kpi-structure');
+      if (sel) sel.textContent = (d.structure_type || 'RANGE').replace(/_/g,' ');
+      const cel = document.getElementById('kpi-mse-conf');
+      if (cel) cel.textContent = `Confidence ${d.confidence || 0}%`;
+      const trs = document.getElementById('kpi-trs');
+      if (trs) { const v = d.trade_readiness_score || 0; trs.innerHTML = `${v}<span style="font-size:14px;">/100</span>`; }
+    }).catch(() => {});
+
+  // Fetch VPIE
+  fetch(`/traps/api/vpie/?index=${INDEX}`)
+    .then(r => r.json())
+    .then(d => {
+      if (!d.has_data) return;
+      const activeTab = document.querySelector('.vp-tab.active');
+      const win = activeTab ? activeTab.dataset.win : 'day';
+      const prof = win === 'day' ? d.day : d[win];
+      if (prof && prof.bars) renderVPChart(prof.bars, d.current_price);
+      const pb = document.getElementById('kpi-vp-bias');
+      if (pb) pb.textContent = d.profile_bias || '—';
+      const poc = document.getElementById('kpi-poc');
+      if (poc) poc.textContent = Math.round(d.poc || 0);
+      document.getElementById('vp-poc').textContent = Math.round(d.poc || 0);
+      document.getElementById('vp-vah').textContent = Math.round(d.vah || 0);
+      document.getElementById('vp-val').textContent = Math.round(d.val || 0);
+    }).catch(() => {});
+
+  // Fetch signal
+  fetch(`/traps/api/signal/?index=${INDEX}`)
+    .then(r => r.json())
+    .then(d => {
+      const el = document.getElementById('kpi-smc-sig');
+      if (el) el.textContent = d.signal || 'WAIT';
+    }).catch(() => {});
+
+  luEl.textContent = 'Updated ' + new Date().toLocaleTimeString('en-IN', {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+}
+
+setInterval(() => {
+  countdown--;
+  if (countdown <= 0) {
+    countdown = 30;
+    dotEl.style.background = '#F59E0B';
+    refreshData();
+    setTimeout(() => { dotEl.style.background = '#22C55E'; }, 500);
+  }
+  cdEl.textContent = countdown + 's';
+}, 1000);
+
+// ─── Run detection now ────────────────────────────────────────────────
+function runDetection() {
+  fetch(`/traps/api/run/?index=${INDEX}`)
+    .then(r => r.json())
+    .then(d => {
+      if (d.ok) {
+        alert(`Detection complete.\nSnap: ${d.snap_count} · Signals: ${d.trap_signals} · Big moves: ${d.big_move_setups}`);
+        location.reload();
+      }
+    }).catch(e => alert('Error: ' + e));
+}
 </script>
 {% endblock %}

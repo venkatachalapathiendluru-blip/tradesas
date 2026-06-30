@@ -12,24 +12,23 @@ from .api_views import (
     IVViewSet,
     MarketStructureViewSet,
     SafetyEngineViewSet,
-    SafetyDashboardAPI
+    SafetyDashboardAPI,
 )
 
 # Create router
 router = DefaultRouter()
-router.register(r'atr', ATRViewSet, basename='atr')
-router.register(r'vix', VIXViewSet, basename='vix')
-router.register(r'oi', OIViewSet, basename='oi')
-router.register(r'iv', IVViewSet, basename='iv')
-router.register(r'structure', MarketStructureViewSet, basename='structure')
-router.register(r'safety-engine', SafetyEngineViewSet, basename='safety-engine')
+router.register(r"atr", ATRViewSet, basename="atr")
+router.register(r"vix", VIXViewSet, basename="vix")
+router.register(r"oi", OIViewSet, basename="oi")
+router.register(r"iv", IVViewSet, basename="iv")
+router.register(r"structure", MarketStructureViewSet, basename="structure")
+router.register(r"safety-engine", SafetyEngineViewSet, basename="safety-engine")
 
 urlpatterns = [
     # Router URLs
-    path('', include(router.urls)),
-
+    path("", include(router.urls)),
     # Consolidated dashboard API
-    path('safety-dashboard/', SafetyDashboardAPI.as_view(), name='safety-dashboard'),
+    path("safety-dashboard/", SafetyDashboardAPI.as_view(), name="safety-dashboard"),
 ]
 
 """

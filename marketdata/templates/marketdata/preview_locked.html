@@ -1,0 +1,300 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}{{ page_title }} — Subscribe to Unlock{% endblock %}
+
+{% block content %}
+<style>
+/* ── Layout ── */
+.pv-wrap{display:grid;grid-template-columns:1fr 340px;gap:20px;align-items:start}
+@media(max-width:980px){.pv-wrap{grid-template-columns:1fr}}
+
+/* ── Top bar ── */
+.pv-topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.idx-tabs{display:flex;gap:6px}
+.idx-tab{font-size:11px;font-weight:700;padding:5px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:#060A12;color:#64748b;cursor:pointer;text-decoration:none;transition:all .15s}
+.idx-tab.active{border-color:var(--info);color:#60a5fa;background:rgba(59,130,246,.1)}
+.idx-tab:hover:not(.active){color:#e2e8f0;border-color:rgba(255,255,255,.18)}
+
+/* ── Notice banner ── */
+.pv-notice{background:rgba(245,165,36,.06);border:1px solid rgba(245,165,36,.15);border-radius:10px;padding:10px 16px;font-size:11.5px;color:#fbbf24;margin-bottom:18px;display:flex;align-items:center;gap:10px;line-height:1.5}
+
+/* ── Locked hero card ── */
+.hero-card{background:#101827;border:1px solid rgba(255,255,255,.07);border-radius:16px;overflow:hidden;position:relative;min-height:340px}
+.hero-blur{padding:28px;filter:blur(7px);pointer-events:none;user-select:none;opacity:.7}
+.hero-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(8,12,24,.82);backdrop-filter:blur(3px);z-index:10;text-align:center;padding:28px 40px}
+.lo-icon{font-size:44px;margin-bottom:14px;filter:drop-shadow(0 0 20px rgba(245,165,36,.4))}
+.lo-title{font-size:22px;font-weight:900;color:#fff;margin-bottom:10px;letter-spacing:-.3px}
+.lo-sub{font-size:13px;color:#94a3b8;max-width:380px;line-height:1.7;margin-bottom:24px}
+.btn-main{display:inline-flex;align-items:center;gap:8px;background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;font-weight:800;font-size:14px;padding:13px 30px;border-radius:12px;text-decoration:none;box-shadow:0 4px 20px rgba(59,130,246,.35);transition:all .18s}
+.btn-main:hover{opacity:.9;transform:translateY(-1px)}
+.btn-day{display:inline-flex;align-items:center;gap:7px;background:transparent;color:#94a3b8;font-size:12px;padding:9px 20px;border-radius:10px;border:1px solid rgba(255,255,255,.1);text-decoration:none;margin-top:10px;transition:all .15s}
+.btn-day:hover{background:rgba(255,255,255,.05);color:#e2e8f0}
+
+/* Fake blurred content */
+.fake-head{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px}
+.fake-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 14px;border-radius:8px;font-size:13px;font-weight:800}
+.fake-badge.pe{background:rgba(239,68,68,.12);color:#ef4444}
+.fake-badge.ce{background:rgba(34,197,94,.12);color:#22c55e}
+.fake-spot{font-size:32px;font-weight:900;font-family:'JetBrains Mono',monospace;color:#e2e8f0;margin-top:4px}
+.fake-ltp{font-size:40px;font-weight:900;font-family:'JetBrains Mono',monospace;color:#f59e0b}
+.fake-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}
+.fake-box{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px;text-align:center}
+.fake-val{font-size:16px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#94a3b8}
+.fake-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:#374151;margin-top:4px}
+
+/* ── Feature cards ── */
+.feat-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+@media(max-width:600px){.feat-row{grid-template-columns:1fr}}
+.feat-card{background:#101827;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:16px;text-align:center}
+.feat-icon{font-size:22px;margin-bottom:8px}
+.feat-title{font-size:12px;font-weight:700;color:#e2e8f0;margin-bottom:5px}
+.feat-desc{font-size:10.5px;color:#4b5563;line-height:1.5}
+
+/* ── Signal history panel ── */
+.hist-panel{background:#101827;border:1px solid rgba(255,255,255,.07);border-radius:16px;overflow:hidden;position:sticky;top:72px}
+.hp-head{padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between}
+.hp-title{font-size:12px;font-weight:800;color:#e2e8f0;display:flex;align-items:center;gap:8px}
+.hp-period{font-size:10px;color:#374151}
+
+/* Stats row */
+.hp-stats{display:grid;grid-template-columns:repeat(3,1fr);padding:12px 14px;gap:6px;border-bottom:1px solid rgba(255,255,255,.05)}
+.hs{text-align:center}
+.hs-val{font-size:20px;font-weight:900;font-family:'JetBrains Mono',monospace}
+.hs-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:#374151;margin-top:2px}
+.hs-val.g{color:#22c55e}
+.hs-val.r{color:#ef4444}
+.hs-val.b{color:#60a5fa}
+
+/* Equity chart area */
+.equity-wrap{padding:10px 14px 6px;border-bottom:1px solid rgba(255,255,255,.05)}
+.equity-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:#374151;margin-bottom:6px;display:flex;justify-content:space-between}
+canvas#equityChart{width:100%!important;height:56px!important}
+
+/* W/L chips */
+.wl-row{padding:8px 14px;border-bottom:1px solid rgba(255,255,255,.04);display:flex;gap:10px;align-items:center}
+.wl-chip{display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block;flex-shrink:0}
+.dot-g{background:#22c55e}
+.dot-r{background:#ef4444}
+.dot-y{background:#4b5563}
+
+/* Signal list */
+.sig-list{max-height:350px;overflow-y:auto}
+.sig-list::-webkit-scrollbar{width:3px}
+.sig-list::-webkit-scrollbar-thumb{background:#1e293b;border-radius:3px}
+.sig-row{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid rgba(255,255,255,.03);font-size:11px}
+.sig-row:last-child{border-bottom:none}
+.sig-row:hover{background:rgba(255,255,255,.02)}
+.sig-date-col{color:#374151;font-family:'JetBrains Mono',monospace;width:40px;flex-shrink:0;font-size:10px;line-height:1.3}
+.sig-dir{font-size:10px;font-weight:800;padding:2px 7px;border-radius:4px;flex-shrink:0;min-width:28px;text-align:center}
+.sig-dir.CE{background:rgba(34,197,94,.1);color:#22c55e}
+.sig-dir.PE{background:rgba(239,68,68,.09);color:#ef4444}
+.sig-strike{color:#64748b;font-family:'JetBrains Mono',monospace;flex:1;font-size:10.5px}
+.sig-pnl{font-family:'JetBrains Mono',monospace;font-weight:800;flex-shrink:0;text-align:right;width:48px;font-size:11px}
+.sig-pnl.pos{color:#22c55e}
+.sig-pnl.neg{color:#ef4444}
+.sig-pnl.neut{color:#374151}
+.out-badge{font-size:9px;font-weight:700;padding:2px 6px;border-radius:4px;flex-shrink:0}
+.out-badge.win2{background:rgba(34,197,94,.12);color:#22c55e}
+.out-badge.win1{background:rgba(34,197,94,.08);color:#4ade80}
+.out-badge.loss{background:rgba(239,68,68,.1);color:#ef4444}
+.out-badge.neut{background:rgba(255,255,255,.05);color:#4b5563}
+
+/* CTA */
+.hp-cta{padding:14px 16px;border-top:1px solid rgba(255,255,255,.06);background:rgba(59,130,246,.04)}
+.hp-cta-btn{display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;font-weight:800;font-size:13px;padding:11px;border-radius:10px;text-decoration:none;transition:opacity .15s}
+.hp-cta-btn:hover{opacity:.88}
+.hp-cta-note{font-size:10px;color:#374151;text-align:center;margin-top:8px;line-height:1.6}
+</style>
+
+<!-- Top bar -->
+<div class="pv-topbar">
+  <div>
+    <div style="font-size:17px;font-weight:900;color:#e2e8f0">{{ page_title }}
+      <span style="font-size:11px;font-weight:500;color:#4b5563;margin-left:8px">— Subscribe to Unlock</span>
+    </div>
+    {% if spot %}<div style="font-size:12px;color:#374151;margin-top:3px;font-family:'JetBrains Mono',monospace">{{ index }} {{ spot|floatformat:1 }}</div>{% endif %}
+  </div>
+  <div class="idx-tabs">
+    <a href="?index=NIFTY" class="idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
+    <a href="?index=SENSEX" class="idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
+    <a href="?index=BANKNIFTY" class="idx-tab {% if index == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
+  </div>
+</div>
+
+<div class="pv-notice">
+  <i class="bi bi-lock-fill"></i>
+  Live signals, entry/SL/targets, and AI analysis are for Pro subscribers. Completed signal history shown below to demonstrate accuracy.
+</div>
+
+<div class="pv-wrap">
+  <!-- LEFT: locked content -->
+  <div>
+    <!-- Blurred hero -->
+    <div class="hero-card">
+      <div class="hero-blur" aria-hidden="true">
+        <div class="fake-head">
+          <div>
+            <div class="fake-badge pe" style="margin-bottom:8px"><i class="bi bi-arrow-down-circle-fill"></i> BUY PUT &nbsp; HIGH 77/100</div>
+            <div class="fake-spot">{{ spot|floatformat:0|default:"23,600" }}</div>
+            <div style="font-size:11px;color:#374151;margin-top:3px">Support 23450 · Resist 23650 · DTE 2d</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:11px;color:#374151;margin-bottom:4px">23450 PE · LIVE LTP</div>
+            <div class="fake-ltp">₹———</div>
+            <div style="font-size:10px;color:#374151;margin-top:4px">Grade A · VIX 14.7</div>
+          </div>
+        </div>
+        <div class="fake-grid">
+          <div class="fake-box"><div class="fake-val">——·——</div><div class="fake-lbl">Entry Zone</div></div>
+          <div class="fake-box" style="border-color:rgba(34,197,94,.12)"><div class="fake-val" style="color:#22c55e">———</div><div class="fake-lbl">Target 1 +40%</div></div>
+          <div class="fake-box" style="border-color:rgba(34,197,94,.08)"><div class="fake-val" style="color:#4ade80">———</div><div class="fake-lbl">Target 2 +70%</div></div>
+          <div class="fake-box" style="border-color:rgba(239,68,68,.12)"><div class="fake-val" style="color:#ef4444">———</div><div class="fake-lbl">Stop Loss -25%</div></div>
+        </div>
+        <div style="background:rgba(255,255,255,.03);border-radius:10px;padding:12px;margin-top:8px">
+          <div style="height:6px;background:rgba(59,130,246,.15);border-radius:3px;overflow:hidden"><div style="width:74%;height:100%;background:linear-gradient(90deg,#3b82f6,#7c3aed);border-radius:3px"></div></div>
+          <div style="font-size:10px;color:#374151;margin-top:6px">6-gate checklist · VIX · PCR · Global · DTE · Grade · FII</div>
+        </div>
+      </div>
+      <div class="hero-overlay">
+        <div class="lo-icon">🔒</div>
+        <div class="lo-title">Unlock Today's Live Signal</div>
+        <div class="lo-sub">Get the exact direction (CE/PE), entry zone, stop loss, targets, 6-gate safety checklist, and Telegram alerts — all live during market hours.</div>
+        <a href="/pricing/" class="btn-main"><i class="bi bi-lightning-fill"></i> Get Full Access — ₹149/mo</a>
+        <a href="/pricing/?plan=daily" class="btn-day"><i class="bi bi-calendar-day"></i> Try 1-Day Pass — ₹199</a>
+      </div>
+    </div>
+
+    <!-- Feature highlights -->
+    <div class="feat-row">
+      <div class="feat-card">
+        <div class="feat-icon">📍</div>
+        <div class="feat-title">Live Entry Zone</div>
+        <div class="feat-desc">Exact CE/PE entry range from live option premium with IV-adjusted pricing</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">🎯</div>
+        <div class="feat-title">6-Gate Checklist</div>
+        <div class="feat-desc">VIX · PCR · Global cues · DTE · Grade · FII — real-time entry safety</div>
+      </div>
+      <div class="feat-card">
+        <div class="feat-icon">📲</div>
+        <div class="feat-title">Telegram Alerts</div>
+        <div class="feat-desc">Instant signal alert on phone — never miss a HIGH confidence entry</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: signal history panel -->
+  <div class="hist-panel">
+    <div class="hp-head">
+      <div class="hp-title"><i class="bi bi-clock-history" style="color:#3b82f6"></i>{{ index }} Signal History</div>
+      <div class="hp-period">Last 30 days</div>
+    </div>
+
+    <!-- Stats -->
+    <div class="hp-stats">
+      <div class="hs"><div class="hs-val b">{{ total }}</div><div class="hs-lbl">Signals</div></div>
+      <div class="hs"><div class="hs-val {% if win_rate >= 50 %}g{% else %}r{% endif %}">{{ win_rate }}%</div><div class="hs-lbl">Win Rate</div></div>
+      <div class="hs"><div class="hs-val {% if avg_pnl >= 0 %}g{% else %}r{% endif %}">{% if avg_pnl >= 0 %}+{% endif %}{{ avg_pnl }}%</div><div class="hs-lbl">Avg P&L</div></div>
+    </div>
+
+    <!-- Equity curve sparkline -->
+    {% if equity_points %}
+    <div class="equity-wrap">
+      <div class="equity-lbl">
+        <span>Cumulative P&L</span>
+        <span style="color:{% if avg_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if avg_pnl >= 0 %}+{% endif %}{{ equity_points|last }}%</span>
+      </div>
+      <canvas id="equityChart"></canvas>
+    </div>
+    {% endif %}
+
+    <!-- W/L chips -->
+    <div class="wl-row">
+      <span class="wl-chip"><span class="dot dot-g"></span><span style="color:#22c55e">{{ wins }}W</span></span>
+      <span class="wl-chip"><span class="dot dot-r"></span><span style="color:#ef4444">{{ losses }}L</span></span>
+      <span class="wl-chip"><span class="dot dot-y"></span><span style="color:#4b5563">{{ expired }}E</span></span>
+      <span style="margin-left:auto;font-size:9.5px;color:#1e293b">Completed only</span>
+    </div>
+
+    <!-- Signal rows -->
+    <div class="sig-list">
+      {% for s in signals %}
+      <div class="sig-row">
+        <div class="sig-date-col">{{ s.date }}<br>{{ s.time }}</div>
+        <span class="sig-dir {{ s.direction }}">{{ s.direction }}</span>
+        <span class="sig-strike">{{ s.strike }}</span>
+        <span class="sig-pnl {% if s.pnl_pct and s.pnl_pct > 0 %}pos{% elif s.pnl_pct and s.pnl_pct < 0 %}neg{% else %}neut{% endif %}">
+          {% if s.pnl_pct %}{% if s.pnl_pct > 0 %}+{% endif %}{{ s.pnl_pct }}%{% else %}—{% endif %}
+        </span>
+        <span class="out-badge {{ s.outcome_css }}">{{ s.outcome_label }}</span>
+      </div>
+      {% empty %}
+      <div style="text-align:center;padding:24px;color:#374151;font-size:12px">No completed signals yet in the last 30 days.</div>
+      {% endfor %}
+    </div>
+
+    <!-- CTA -->
+    <div class="hp-cta">
+      <a href="/pricing/" class="hp-cta-btn"><i class="bi bi-lightning-fill"></i> Unlock Live Signals</a>
+      <div class="hp-cta-note">₹149/month or ₹199/day · Cancel anytime<br>Signals delivered live on this page + Telegram</div>
+    </div>
+  </div>
+</div>
+
+{% if equity_points %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+  const pts = [0, {{ equity_points|join:"," }}];
+  const labels = pts.map((_,i) => i === 0 ? 'Start' : 'S'+i);
+  const lastVal = pts[pts.length-1];
+  const color = lastVal >= 0 ? '#22c55e' : '#ef4444';
+  const fill = lastVal >= 0 ? 'rgba(34,197,94,.12)' : 'rgba(239,68,68,.1)';
+
+  const ctx = document.getElementById('equityChart');
+  if(!ctx) return;
+  new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [{
+        data: pts,
+        borderColor: color,
+        borderWidth: 2,
+        backgroundColor: fill,
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        pointHoverRadius: 3,
+        pointHoverBackgroundColor: color,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 800, easing: 'easeInOutQuart' },
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: { label: ctx => (ctx.parsed.y >= 0 ? '+' : '') + ctx.parsed.y + '%' },
+        backgroundColor: '#0f172a',
+        borderColor: 'rgba(255,255,255,.1)',
+        borderWidth: 1,
+        titleColor: '#94a3b8',
+        bodyColor: color,
+        padding: 8,
+      }},
+      scales: {
+        x: { display: false },
+        y: {
+          display: true,
+          grid: { color: 'rgba(255,255,255,.04)', drawBorder: false },
+          ticks: { color: '#374151', font: { size: 9 }, callback: v => v+'%', maxTicksLimit: 4 },
+          border: { display: false },
+        }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

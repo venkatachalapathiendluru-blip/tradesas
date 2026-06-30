@@ -1,12 +1,12 @@
-import { Activity, BarChart3, LayoutDashboard, Target, Shield, RotateCcw } from 'lucide-react'
+import { Activity, BarChart3, LayoutDashboard, Target, Shield, Monitor } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 
 const LINKS = [
   { to: '/app/cockpit',      icon: LayoutDashboard, label: 'OS' },
+  { to: '/app/terminal',     icon: Monitor,         label: 'Terminal' },
   { to: '/app/daily-setup',  icon: Target,          label: 'Setup' },
   { to: '/app/option-chain', icon: BarChart3,       label: 'Chain' },
   { to: '/app/signals',      icon: Activity,        label: 'Signals' },
-  { to: '/app/reversals',    icon: RotateCcw,       label: 'Flow' },
   { to: '/app/safety',       icon: Shield,          label: 'Safety' },
 ]
 

@@ -6,7 +6,6 @@ Run once: python manage.py seed_strategy_templates
 from django.core.management.base import BaseCommand
 from strategy.models import Strategy
 
-
 TEMPLATES = [
     {
         "name": "NIFTY RSI Reversal Futures",
@@ -14,13 +13,26 @@ TEMPLATES = [
         "instrument": "NIFTY_FUT",
         "timeframe": "5m",
         "entry_conditions": [
-            {"type": "indicator", "indicator": "RSI", "period": 14, "comparison": "<", "value": 35},
-            {"type": "indicator", "indicator": "EMA", "period": 9, "comparison": "price_above"},
+            {
+                "type": "indicator",
+                "indicator": "RSI",
+                "period": 14,
+                "comparison": "<",
+                "value": 35,
+            },
+            {
+                "type": "indicator",
+                "indicator": "EMA",
+                "period": 9,
+                "comparison": "price_above",
+            },
             {"type": "time", "after": "09:30", "before": "14:30"},
             {"type": "vix", "comparison": "<", "value": 20},
         ],
-        "sl_type": "points", "sl_value": 50,
-        "target_type": "rr", "target_rr": 2.0,
+        "sl_type": "points",
+        "sl_value": 50,
+        "target_type": "rr",
+        "target_rr": 2.0,
         "template_win_rate": 61.2,
         "template_avg_monthly_pnl": 8400,
     },
@@ -31,11 +43,19 @@ TEMPLATES = [
         "timeframe": "5m",
         "entry_conditions": [
             {"type": "time", "after": "09:30", "before": "10:30"},
-            {"type": "indicator", "indicator": "RSI", "period": 9, "comparison": ">", "value": 55},
+            {
+                "type": "indicator",
+                "indicator": "RSI",
+                "period": 9,
+                "comparison": ">",
+                "value": 55,
+            },
             {"type": "vix", "comparison": "<", "value": 22},
         ],
-        "sl_type": "points", "sl_value": 100,
-        "target_type": "rr", "target_rr": 1.5,
+        "sl_type": "points",
+        "sl_value": 100,
+        "target_type": "rr",
+        "target_rr": 1.5,
         "template_win_rate": 55.8,
         "template_avg_monthly_pnl": 12000,
     },
@@ -45,12 +65,20 @@ TEMPLATES = [
         "instrument": "NIFTY_FUT",
         "timeframe": "5m",
         "entry_conditions": [
-            {"type": "indicator", "indicator": "RSI", "period": 9, "comparison": "<", "value": 40},
+            {
+                "type": "indicator",
+                "indicator": "RSI",
+                "period": 9,
+                "comparison": "<",
+                "value": 40,
+            },
             {"type": "time", "after": "10:00", "before": "14:00"},
             {"type": "vix", "comparison": "<", "value": 18},
         ],
-        "sl_type": "points", "sl_value": 30,
-        "target_type": "rr", "target_rr": 2.0,
+        "sl_type": "points",
+        "sl_value": 30,
+        "target_type": "rr",
+        "target_rr": 2.0,
         "template_win_rate": 58.4,
         "template_avg_monthly_pnl": 6500,
     },
@@ -61,11 +89,18 @@ TEMPLATES = [
         "timeframe": "15m",
         "entry_conditions": [
             {"type": "indicator", "indicator": "SUPERTREND", "comparison": "bullish"},
-            {"type": "indicator", "indicator": "EMA", "period": 20, "comparison": "price_above"},
+            {
+                "type": "indicator",
+                "indicator": "EMA",
+                "period": 20,
+                "comparison": "price_above",
+            },
             {"type": "time", "after": "09:30", "before": "14:00"},
         ],
-        "sl_type": "points", "sl_value": 200,
-        "target_type": "rr", "target_rr": 2.5,
+        "sl_type": "points",
+        "sl_value": 200,
+        "target_type": "rr",
+        "target_rr": 2.5,
         "template_win_rate": 63.1,
         "template_avg_monthly_pnl": 9200,
     },
@@ -79,8 +114,10 @@ TEMPLATES = [
             {"type": "vix", "comparison": "<", "value": 18},
             {"type": "time", "after": "09:30", "before": "14:00"},
         ],
-        "sl_type": "points", "sl_value": 50,
-        "target_type": "rr", "target_rr": 2.0,
+        "sl_type": "points",
+        "sl_value": 50,
+        "target_type": "rr",
+        "target_rr": 2.0,
         "template_win_rate": 67.2,
         "template_avg_monthly_pnl": 11000,
     },
@@ -117,5 +154,6 @@ class Command(BaseCommand):
 
     def _get_system_user(self):
         from django.contrib.auth.models import User
+
         u = User.objects.filter(is_superuser=True).first()
         return u.id if u else 1

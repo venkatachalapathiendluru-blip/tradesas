@@ -5,26 +5,15 @@
 {% block title %}{{ index }} Trade Prediction · TradeAssist Pro{% endblock %}
 
 {% block extra_css %}
-  /* ── Saffron Dark token aliases ── */
-  :root {
-    --bg2: var(--bg-surf);
-    --bg3: var(--bg-card);
-    --bg-panel: var(--bg-card);
-    --yellow: var(--warn);
-  }
-
-  /* ── Index selector tabs (in-page) ── */
+  /* ── Index selector tabs ── */
   .idx-tabs-bar { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 18px; }
   .idx-tab {
     padding: 6px 16px; border-radius: 8px; font-size: 12px; font-weight: 700;
-    font-family: var(--mono); color: var(--t3); text-decoration: none;
-    border: 1px solid var(--b); transition: all .15s;
+    font-family: var(--mono); color: var(--muted-2); text-decoration: none;
+    border: 1px solid var(--border); transition: all .15s;
   }
-  .idx-tab:hover { color: var(--t1); background: var(--bg-hover); }
-  .idx-tab.act {
-    color: var(--accent); background: rgba(249,115,22,.12);
-    border-color: rgba(249,115,22,.3);
-  }
+  .idx-tab:hover { color: var(--text); background: rgba(255,255,255,.05); }
+  .idx-tab.act { color: #F97316; background: rgba(249,115,22,.12); border-color: rgba(249,115,22,.3); }
 
   /* ── Market status banner ── */
   .mkt-banner {
@@ -32,39 +21,36 @@
     display: flex; align-items: center; justify-content: space-between;
     flex-wrap: wrap; gap: 10px; border: 1px solid;
   }
-  .mb-OPEN { background: rgba(34,197,94,.06); border-color: rgba(34,197,94,.25); }
+  .mb-OPEN { background: rgba(22,199,132,.06); border-color: rgba(22,199,132,.25); }
   .mb-PRE_MARKET, .mb-OPENING_AUCTION { background: rgba(59,130,246,.06); border-color: rgba(59,130,246,.2); }
-  .mb-POST_MARKET, .mb-CLOSING_AUCTION { background: rgba(255,255,255,.03); border-color: var(--b); }
-  .mb-WEEKEND, .mb-HOLIDAY { background: rgba(244,63,94,.05); border-color: rgba(244,63,94,.2); }
+  .mb-POST_MARKET, .mb-CLOSING_AUCTION { background: rgba(255,255,255,.03); border-color: var(--border); }
+  .mb-WEEKEND, .mb-HOLIDAY { background: rgba(255,77,109,.05); border-color: rgba(255,77,109,.2); }
   .mb-left { display: flex; align-items: center; gap: 10px; }
   .mb-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .dot-OPEN { background: var(--bull); box-shadow: 0 0 8px var(--bull); animation: blink 2s infinite; }
+  .dot-OPEN { background: var(--success); box-shadow: 0 0 8px var(--success); animation: blink 2s infinite; }
   .dot-PRE_MARKET, .dot-OPENING_AUCTION { background: var(--info); animation: blink 2s infinite; }
-  .dot-POST_MARKET, .dot-CLOSING_AUCTION, .dot-WEEKEND, .dot-HOLIDAY { background: var(--t3); }
+  .dot-POST_MARKET, .dot-CLOSING_AUCTION, .dot-WEEKEND, .dot-HOLIDAY { background: var(--muted-2); }
   @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.4} }
-  .mb-status { font-size: 11px; font-weight: 800; font-family: var(--mono); color: var(--t1); letter-spacing: .6px; text-transform: uppercase; }
-  .mb-reason { font-size: 12px; color: var(--t2); }
-  .mb-right { font-size: 11px; color: var(--t3); font-family: var(--mono); text-align: right; }
+  .mb-status { font-size: 11px; font-weight: 800; font-family: var(--mono); color: var(--text); letter-spacing: .6px; text-transform: uppercase; }
+  .mb-reason { font-size: 12px; color: var(--muted); }
+  .mb-right { font-size: 11px; color: var(--muted-2); font-family: var(--mono); text-align: right; }
 
   /* ── Session progress bar ── */
-  .sess-bar { height: 3px; background: var(--b); border-radius: 3px; margin-bottom: 20px; overflow: hidden; }
-  .sess-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent), var(--bull)); transition: width 1s; }
+  .sess-bar { height: 3px; background: var(--border); border-radius: 3px; margin-bottom: 20px; overflow: hidden; }
+  .sess-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #F97316, var(--success)); transition: width 1s; }
 
   /* ── IV Stats row ── */
   .iv-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin-bottom: 20px; }
-  .iv-card {
-    background: var(--bg-card); border: 1px solid var(--b); border-radius: 12px;
-    padding: 14px 16px; text-align: center;
-  }
-  .iv-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--t3); margin-bottom: 6px; }
-  .iv-val { font-size: 22px; font-weight: 800; font-family: var(--mono); color: var(--t1); }
-  .iv-sub { font-size: 10px; color: var(--t2); margin-top: 4px; }
+  .iv-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; text-align: center; }
+  .iv-label { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--muted-2); margin-bottom: 6px; }
+  .iv-val { font-size: 22px; font-weight: 800; font-family: var(--mono); color: var(--text); }
+  .iv-sub { font-size: 10px; color: var(--muted); margin-top: 4px; }
   .iv-zone { font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 2px 8px; border-radius: 10px; margin-top: 6px; display: inline-block; }
-  .zone-LOW { background: rgba(34,197,94,.12); color: var(--bull); }
-  .zone-NORMAL { background: rgba(59,130,246,.1); color: var(--info); }
-  .zone-HIGH { background: rgba(234,179,8,.12); color: var(--warn); }
-  .zone-EXTREME { background: rgba(244,63,94,.12); color: var(--bear); }
-  .zone-UNKNOWN { background: var(--b); color: var(--t3); }
+  .zone-LOW     { background: rgba(22,199,132,.12);  color: var(--success); }
+  .zone-NORMAL  { background: rgba(59,130,246,.10);  color: var(--info); }
+  .zone-HIGH    { background: rgba(245,165,36,.12);  color: var(--warning); }
+  .zone-EXTREME { background: rgba(255,77,109,.12);  color: var(--danger); }
+  .zone-UNKNOWN { background: var(--border);         color: var(--muted-2); }
 
   /* ── Two column layout ── */
   .signals-grid { display: grid; grid-template-columns: 1fr 360px; gap: 20px; align-items: start; }
@@ -73,309 +59,213 @@
   /* ── Section header ── */
   .sec-hdr {
     font-size: 10px; font-weight: 700; text-transform: uppercase;
-    letter-spacing: 1.4px; color: var(--t3); margin-bottom: 12px;
+    letter-spacing: 1.4px; color: var(--muted-2); margin-bottom: 12px;
     display: flex; align-items: center; gap: 8px;
   }
-  .sec-hdr i { color: var(--accent); font-size: 12px; }
+  .sec-hdr i { color: #F97316; font-size: 12px; }
 
   /* ── PREDICTION HERO CARD ── */
-  .pred-card {
-    border-radius: 16px; padding: 24px; margin-bottom: 16px;
-    border: 1.5px solid; position: relative; overflow: hidden;
-  }
-  .pred-card.CE  { background: rgba(34,197,94,.05);  border-color: rgba(34,197,94,.3); }
-  .pred-card.PE  { background: rgba(244,63,94,.05);  border-color: rgba(244,63,94,.3); }
-  .pred-card.WAIT { background: rgba(234,179,8,.04); border-color: rgba(234,179,8,.25); }
-  .pred-card::before {
-    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
-  }
-  .pred-card.CE::before  { background: linear-gradient(90deg, var(--bull), #00c853); }
-  .pred-card.PE::before  { background: linear-gradient(90deg, var(--bear), #ff6584); }
-  .pred-card.WAIT::before { background: linear-gradient(90deg, var(--warn), #f59e0b); }
+  .pred-card { border-radius: 16px; padding: 24px; margin-bottom: 16px; border: 1.5px solid; position: relative; overflow: hidden; }
+  .pred-card.CE   { background: rgba(22,199,132,.05);  border-color: rgba(22,199,132,.3); }
+  .pred-card.PE   { background: rgba(255,77,109,.05);  border-color: rgba(255,77,109,.3); }
+  .pred-card.WAIT { background: rgba(245,165,36,.04);  border-color: rgba(245,165,36,.25); }
+  .pred-card::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; }
+  .pred-card.CE::before   { background: linear-gradient(90deg, var(--success), #00c853); }
+  .pred-card.PE::before   { background: linear-gradient(90deg, var(--danger), #ff6584); }
+  .pred-card.WAIT::before { background: linear-gradient(90deg, var(--warning), #f59e0b); }
 
   .pred-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
-  .pred-dir-badge {
-    font-size: 11px; font-weight: 900; font-family: var(--mono);
-    padding: 5px 14px; border-radius: 8px; letter-spacing: .6px;
-  }
-  .CE .pred-dir-badge  { background: rgba(34,197,94,.2); color: var(--bull); }
-  .PE .pred-dir-badge  { background: rgba(244,63,94,.2); color: var(--bear); }
-  .WAIT .pred-dir-badge { background: rgba(234,179,8,.15); color: var(--warn); }
+  .pred-dir-badge { font-size: 11px; font-weight: 900; font-family: var(--mono); padding: 5px 14px; border-radius: 8px; letter-spacing: .6px; }
+  .CE   .pred-dir-badge { background: rgba(22,199,132,.2);  color: var(--success); }
+  .PE   .pred-dir-badge { background: rgba(255,77,109,.2);  color: var(--danger); }
+  .WAIT .pred-dir-badge { background: rgba(245,165,36,.15); color: var(--warning); }
 
-  .pred-strike { font-family: var(--mono); font-size: 36px; font-weight: 900; color: var(--t1); line-height: 1; }
-  .pred-spot   { font-size: 11px; color: var(--t2); font-family: var(--mono); margin-top: 2px; }
-
-  .pred-conf-score {
-    font-size: 28px; font-weight: 900; font-family: var(--mono); text-align: right;
-  }
-  .CE .pred-conf-score  { color: var(--bull); }
-  .PE .pred-conf-score  { color: var(--bear); }
-  .WAIT .pred-conf-score { color: var(--warn); }
-  .pred-conf-label { font-size: 10px; color: var(--t3); font-family: var(--mono); text-align: right; }
+  .pred-strike { font-family: var(--mono); font-size: 36px; font-weight: 900; color: var(--text); line-height: 1; }
+  .pred-spot   { font-size: 11px; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .pred-conf-score { font-size: 28px; font-weight: 900; font-family: var(--mono); text-align: right; }
+  .CE   .pred-conf-score { color: var(--success); }
+  .PE   .pred-conf-score { color: var(--danger); }
+  .WAIT .pred-conf-score { color: var(--warning); }
+  .pred-conf-label { font-size: 10px; color: var(--muted-2); font-family: var(--mono); text-align: right; }
 
   /* Price grid */
   .pred-levels { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 20px; }
-  .pl-box { background: rgba(255,255,255,.03); border: 1px solid var(--b); border-radius: 10px; padding: 12px; text-align: center; }
-  .pl-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--t3); margin-bottom: 5px; }
+  .pl-box { background: rgba(255,255,255,.03); border: 1px solid var(--border); border-radius: 10px; padding: 12px; text-align: center; }
+  .pl-lbl { font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--muted-2); margin-bottom: 5px; }
   .pl-val { font-family: var(--mono); font-size: 18px; font-weight: 800; }
-  .pl-sub { font-size: 10px; color: var(--t2); margin-top: 3px; }
-  .pl-entry .pl-val  { color: var(--accent); }
-  .pl-t1    .pl-val  { color: var(--bull); }
-  .pl-t2    .pl-val  { color: #00c853; }
-  .pl-sl    .pl-val  { color: var(--bear); }
+  .pl-sub { font-size: 10px; color: var(--muted); margin-top: 3px; }
+  .pl-entry .pl-val { color: #F97316; }
+  .pl-t1    .pl-val { color: var(--success); }
+  .pl-t2    .pl-val { color: #00c853; }
+  .pl-sl    .pl-val { color: var(--danger); }
 
   /* Window advice */
-  .pred-window {
-    display: flex; align-items: center; gap: 12px;
-    background: rgba(255,255,255,.03); border: 1px solid var(--b2);
-    border-radius: 10px; padding: 12px 16px; margin-bottom: 16px;
-  }
+  .pred-window { display: flex; align-items: center; gap: 12px; background: rgba(255,255,255,.03); border: 1px solid var(--border-2); border-radius: 10px; padding: 12px 16px; margin-bottom: 16px; }
   .pw-icon { font-size: 20px; flex-shrink: 0; }
-  .pw-action {
-    font-size: 10px; font-weight: 700; font-family: var(--mono);
-    letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px;
-  }
-  .pw-action.ENTER_NOW, .pw-action.SECOND_ENTRY { color: var(--bull); }
-  .pw-action.AVOID, .pw-action.EXIT_ALL { color: var(--bear); }
-  .pw-action.HOLD { color: var(--warn); }
+  .pw-action { font-size: 10px; font-weight: 700; font-family: var(--mono); letter-spacing: 1px; text-transform: uppercase; margin-bottom: 2px; }
+  .pw-action.ENTER_NOW, .pw-action.SECOND_ENTRY { color: var(--success); }
+  .pw-action.AVOID, .pw-action.EXIT_ALL { color: var(--danger); }
+  .pw-action.HOLD { color: var(--warning); }
   .pw-action.PREPARE, .pw-action.PLAN { color: var(--info); }
-  .pw-advice { font-size: 12px; color: var(--t2); }
-  .pw-window { font-size: 10px; color: var(--t3); font-family: var(--mono); margin-top: 3px; }
-  .rr-badge {
-    margin-left: auto; flex-shrink: 0;
-    background: rgba(168,85,247,.12); color: var(--purple);
-    border: 1px solid rgba(168,85,247,.3); border-radius: 8px;
-    padding: 6px 12px; text-align: center; font-family: var(--mono);
-  }
-  .rr-num  { font-size: 16px; font-weight: 800; }
-  .rr-lbl  { font-size: 9px; letter-spacing: .5px; }
+  .pw-advice { font-size: 12px; color: var(--muted); }
+  .pw-window { font-size: 10px; color: var(--muted-2); font-family: var(--mono); margin-top: 3px; }
+  .rr-badge { margin-left:auto; flex-shrink:0; background:rgba(168,85,247,.12); color:#A855F7; border:1px solid rgba(168,85,247,.3); border-radius:8px; padding:6px 12px; text-align:center; font-family:var(--mono); }
+  .rr-num { font-size: 16px; font-weight: 800; }
+  .rr-lbl { font-size: 9px; letter-spacing: .5px; }
 
   /* ── TIME ROADMAP ── */
   .roadmap { margin-bottom: 16px; }
-  .roadmap-row {
-    display: flex; align-items: stretch; gap: 0;
-    margin-bottom: 6px; border-radius: 10px; overflow: hidden;
-    border: 1px solid var(--b); transition: opacity .15s;
-  }
-  .roadmap-row.faded { opacity: .4; }
-  .roadmap-row.active { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(249,115,22,.2); }
-  .rm-time {
-    width: 88px; flex-shrink: 0; font-family: var(--mono); font-size: 10px;
-    font-weight: 700; color: var(--t3); padding: 10px 10px;
-    display: flex; align-items: center; background: rgba(255,255,255,.02);
-    border-right: 1px solid var(--b);
-  }
-  .rm-action-pill {
-    width: 84px; flex-shrink: 0; display: flex; align-items: center;
-    justify-content: center; font-size: 9px; font-weight: 700;
-    font-family: var(--mono); letter-spacing: .6px; border-right: 1px solid var(--b);
-  }
+  .roadmap-row { display:flex; align-items:stretch; gap:0; margin-bottom:6px; border-radius:10px; overflow:hidden; border:1px solid var(--border); transition:opacity .15s; }
+  .roadmap-row.faded  { opacity: .4; }
+  .roadmap-row.active { border-color: #F97316; box-shadow: 0 0 0 1px rgba(249,115,22,.2); }
+  .rm-time { width:88px; flex-shrink:0; font-family:var(--mono); font-size:10px; font-weight:700; color:var(--muted-2); padding:10px; display:flex; align-items:center; background:rgba(255,255,255,.02); border-right:1px solid var(--border); }
+  .rm-action-pill { width:84px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:700; font-family:var(--mono); letter-spacing:.6px; border-right:1px solid var(--border); }
   .rm-action-pill.WATCH  { background: rgba(59,130,246,.07);  color: var(--info); }
-  .rm-action-pill.AVOID  { background: rgba(244,63,94,.08);   color: var(--bear); }
-  .rm-action-pill.BEST   { background: rgba(34,197,94,.1);    color: var(--bull); }
-  .rm-action-pill.HOLD   { background: rgba(234,179,8,.07);   color: var(--warn); }
+  .rm-action-pill.AVOID  { background: rgba(255,77,109,.08);  color: var(--danger); }
+  .rm-action-pill.BEST   { background: rgba(22,199,132,.10);  color: var(--success); }
+  .rm-action-pill.HOLD   { background: rgba(245,165,36,.07);  color: var(--warning); }
   .rm-action-pill.SECOND { background: rgba(59,130,246,.07);  color: var(--info); }
-  .rm-action-pill.EXIT   { background: rgba(244,63,94,.12);   color: var(--bear); }
-  .rm-body { flex: 1; padding: 10px 14px; }
-  .rm-label { font-size: 11px; font-weight: 700; color: var(--t1); margin-bottom: 2px; }
-  .rm-desc  { font-size: 11px; color: var(--t2); line-height: 1.4; }
-  .rm-you   {
-    width: 48px; flex-shrink: 0; display: flex; align-items: center;
-    justify-content: center; font-size: 9px; font-weight: 800;
-    color: var(--accent); font-family: var(--mono); border-left: 1px solid var(--b);
-  }
+  .rm-action-pill.EXIT   { background: rgba(255,77,109,.12);  color: var(--danger); }
+  .rm-body  { flex:1; padding:10px 14px; }
+  .rm-label { font-size:11px; font-weight:700; color:var(--text); margin-bottom:2px; }
+  .rm-desc  { font-size:11px; color:var(--muted); line-height:1.4; }
+  .rm-you   { width:48px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:800; color:#F97316; font-family:var(--mono); border-left:1px solid var(--border); }
 
   /* ── TRAP CARDS ── */
-  .trap-card {
-    border-radius: 12px; padding: 14px 16px; margin-bottom: 10px;
-    border: 1px solid; display: flex; align-items: flex-start; gap: 12px;
-  }
-  .trap-card.warn   { background: rgba(234,179,8,.06);  border-color: rgba(234,179,8,.25); }
-  .trap-card.bear   { background: rgba(244,63,94,.05);  border-color: rgba(244,63,94,.2); }
-  .trap-card.info   { background: rgba(59,130,246,.05); border-color: rgba(59,130,246,.2); }
-  .trap-card.bull   { background: rgba(34,197,94,.05);  border-color: rgba(34,197,94,.2); }
-  .trap-icon { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
-  .warn .trap-icon { color: var(--warn); }
-  .bear .trap-icon { color: var(--bear); }
+  .trap-card { border-radius:12px; padding:14px 16px; margin-bottom:10px; border:1px solid; display:flex; align-items:flex-start; gap:12px; }
+  .trap-card.warn { background:rgba(245,165,36,.06); border-color:rgba(245,165,36,.25); }
+  .trap-card.bear { background:rgba(255,77,109,.05); border-color:rgba(255,77,109,.2); }
+  .trap-card.info { background:rgba(59,130,246,.05); border-color:rgba(59,130,246,.2); }
+  .trap-card.bull { background:rgba(22,199,132,.05); border-color:rgba(22,199,132,.2); }
+  .trap-icon { font-size:18px; flex-shrink:0; margin-top:1px; }
+  .warn .trap-icon { color: var(--warning); }
+  .bear .trap-icon { color: var(--danger); }
   .info .trap-icon { color: var(--info); }
-  .bull .trap-icon { color: var(--bull); }
-  .trap-title { font-size: 12px; font-weight: 700; color: var(--t1); margin-bottom: 4px; }
-  .trap-desc  { font-size: 11px; color: var(--t2); line-height: 1.5; margin-bottom: 6px; }
-  .trap-action { font-size: 11px; font-weight: 600; font-family: var(--mono); color: var(--accent); }
+  .bull .trap-icon { color: var(--success); }
+  .trap-title  { font-size:12px; font-weight:700; color:var(--text); margin-bottom:4px; }
+  .trap-desc   { font-size:11px; color:var(--muted); line-height:1.5; margin-bottom:6px; }
+  .trap-action { font-size:11px; font-weight:600; font-family:var(--mono); color:#F97316; }
 
   /* ── PSYCHOLOGY NARRATIVE ── */
-  .narrative-box {
-    background: var(--bg-card); border: 1px solid var(--b); border-radius: 12px;
-    padding: 16px; margin-bottom: 16px;
-  }
-  .narr-line {
-    font-size: 12.5px; color: var(--t2); line-height: 1.7;
-    padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,.03);
-  }
+  .narrative-box { background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:16px; margin-bottom:16px; }
+  .narr-line { font-size:12.5px; color:var(--muted); line-height:1.7; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.03); }
   .narr-line:last-child { border-bottom: none; }
 
   /* ── SIGNAL HISTORY CARDS ── */
-  .sig-card {
-    border-radius: 14px; padding: 18px 20px; border: 1.5px solid;
-    margin-bottom: 12px; transition: transform .2s, box-shadow .2s;
-  }
-  .sig-card:hover { transform: translateY(-2px); box-shadow: 0 10px 32px rgba(0,0,0,.3); }
-  .sig-card.CE   { border-color: rgba(34,197,94,.35);  background: rgba(34,197,94,.04); }
-  .sig-card.PE   { border-color: rgba(244,63,94,.35);  background: rgba(244,63,94,.04); }
-  .sig-card.WAIT { border-color: rgba(234,179,8,.25);  background: rgba(234,179,8,.03); }
+  .sig-card { border-radius:14px; padding:18px 20px; border:1.5px solid; margin-bottom:12px; transition:transform .2s, box-shadow .2s; }
+  .sig-card:hover { transform:translateY(-2px); box-shadow:0 10px 32px rgba(0,0,0,.3); }
+  .sig-card.CE   { border-color:rgba(22,199,132,.35);  background:rgba(22,199,132,.04); }
+  .sig-card.PE   { border-color:rgba(255,77,109,.35);  background:rgba(255,77,109,.04); }
+  .sig-card.WAIT { border-color:rgba(245,165,36,.25);  background:rgba(245,165,36,.03); }
 
-  .sc-hdr { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px; flex-wrap: wrap; gap: 10px; }
-  .sc-dir-badge { font-size: 12px; font-weight: 900; padding: 4px 12px; border-radius: 8px; font-family: var(--mono); }
-  .CE .sc-dir-badge  { background: rgba(34,197,94,.2); color: var(--bull); }
-  .PE .sc-dir-badge  { background: rgba(244,63,94,.2); color: var(--bear); }
-  .WAIT .sc-dir-badge { background: rgba(234,179,8,.15); color: var(--warn); }
-  .sc-strike { font-family: var(--mono); font-size: 22px; font-weight: 900; color: var(--t1); }
-  .sc-time   { font-size: 10px; color: var(--t3); font-family: var(--mono); }
-  .conf-tag  { font-size: 10px; font-weight: 700; font-family: var(--mono); padding: 2px 9px; border-radius: 20px; }
-  .conf-HIGH   { background: rgba(34,197,94,.12); color: var(--bull); border: 1px solid rgba(34,197,94,.25); }
-  .conf-MEDIUM { background: rgba(234,179,8,.1);  color: var(--warn); border: 1px solid rgba(234,179,8,.2); }
-  .conf-LOW    { background: var(--b);            color: var(--t3);  border: 1px solid var(--b); }
+  .sc-hdr { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px; flex-wrap:wrap; gap:10px; }
+  .sc-dir-badge { font-size:12px; font-weight:900; padding:4px 12px; border-radius:8px; font-family:var(--mono); }
+  .CE   .sc-dir-badge { background:rgba(22,199,132,.2);  color:var(--success); }
+  .PE   .sc-dir-badge { background:rgba(255,77,109,.2);  color:var(--danger); }
+  .WAIT .sc-dir-badge { background:rgba(245,165,36,.15); color:var(--warning); }
+  .sc-strike { font-family:var(--mono); font-size:22px; font-weight:900; color:var(--text); }
+  .sc-time   { font-size:10px; color:var(--muted-2); font-family:var(--mono); }
+  .conf-tag  { font-size:10px; font-weight:700; font-family:var(--mono); padding:2px 9px; border-radius:20px; }
+  .conf-HIGH   { background:rgba(22,199,132,.12);  color:var(--success); border:1px solid rgba(22,199,132,.25); }
+  .conf-MEDIUM { background:rgba(245,165,36,.10);  color:var(--warning); border:1px solid rgba(245,165,36,.2); }
+  .conf-LOW    { background:var(--border);         color:var(--muted-2); border:1px solid var(--border); }
 
-  .sc-levels { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 12px; }
-  .sc-lv { background: rgba(255,255,255,.02); border: 1px solid var(--b); border-radius: 8px; padding: 9px; text-align: center; }
-  .sc-lv .lbl { font-size: 9px; text-transform: uppercase; letter-spacing: .7px; color: var(--t3); margin-bottom: 4px; }
-  .sc-lv .val { font-family: var(--mono); font-size: 13px; font-weight: 700; }
-  .sc-lv.entry .val { color: var(--accent); }
-  .sc-lv.t1  .val   { color: var(--bull); }
-  .sc-lv.t2  .val   { color: #00c853; }
-  .sc-lv.sl  .val   { color: var(--bear); }
+  .sc-levels { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
+  .sc-lv { background:rgba(255,255,255,.02); border:1px solid var(--border); border-radius:8px; padding:9px; text-align:center; }
+  .sc-lv .lbl { font-size:9px; text-transform:uppercase; letter-spacing:.7px; color:var(--muted-2); margin-bottom:4px; }
+  .sc-lv .val { font-family:var(--mono); font-size:13px; font-weight:700; }
+  .sc-lv.entry .val { color: #F97316; }
+  .sc-lv.t1    .val { color: var(--success); }
+  .sc-lv.t2    .val { color: #00c853; }
+  .sc-lv.sl    .val { color: var(--danger); }
 
-  .sc-reason { font-size: 11px; color: var(--t2); line-height: 1.5; }
+  .sc-reason { font-size:11px; color:var(--muted); line-height:1.5; }
 
   /* Outcome pill */
-  .outcome-pill { font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 2px 8px; border-radius: 20px; }
-  .out-WIN_T1, .out-WIN_T2 { background: rgba(34,197,94,.12); color: var(--bull); }
-  .out-LOSS                 { background: rgba(244,63,94,.12); color: var(--bear); }
-  .out-PENDING              { background: var(--b); color: var(--t3); }
-  .out-EXPIRED              { background: rgba(234,179,8,.1); color: var(--warn); }
+  .outcome-pill { font-size:9px; font-weight:700; font-family:var(--mono); padding:2px 8px; border-radius:20px; }
+  .out-WIN_T1, .out-WIN_T2 { background:rgba(22,199,132,.12); color:var(--success); }
+  .out-LOSS                  { background:rgba(255,77,109,.12);  color:var(--danger); }
+  .out-PENDING               { background:var(--border);         color:var(--muted-2); }
+  .out-EXPIRED               { background:rgba(245,165,36,.10);  color:var(--warning); }
 
-  /* ── Resolution note (why success / why failed) ── */
-  .resolution-note {
-    margin-top: 10px; padding: 10px 12px;
-    border-radius: 8px; font-size: 11px; line-height: 1.55;
-  }
-  .rn-win  { background: rgba(34,197,94,.07); border-left: 3px solid var(--bull); color: var(--bull); }
-  .rn-loss { background: rgba(244,63,94,.07); border-left: 3px solid var(--bear); color: var(--bear); }
-  .rn-pending { background: rgba(59,130,246,.06); border-left: 3px solid var(--info); color: var(--t2); }
+  /* ── Resolution note ── */
+  .resolution-note { margin-top:10px; padding:10px 12px; border-radius:8px; font-size:11px; line-height:1.55; }
+  .rn-win     { background:rgba(22,199,132,.07); border-left:3px solid var(--success); color:var(--success); }
+  .rn-loss    { background:rgba(255,77,109,.07); border-left:3px solid var(--danger);  color:var(--danger); }
+  .rn-pending { background:rgba(59,130,246,.06); border-left:3px solid var(--info);    color:var(--muted); }
 
   /* ── Signal timeline badge strip ── */
-  .sig-time-strip {
-    display: flex; align-items: center; gap: 6px; margin-bottom: 8px;
-    flex-wrap: wrap;
-  }
-  .time-chip {
-    font-size: 10px; font-family: var(--mono); font-weight: 700;
-    background: rgba(255,255,255,.05); border: 1px solid var(--b);
-    border-radius: 6px; padding: 2px 8px; color: var(--t2);
-  }
-  .resolved-chip {
-    font-size: 10px; font-family: var(--mono);
-    color: var(--t3); display: flex; align-items: center; gap: 4px;
-  }
+  .sig-time-strip { display:flex; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap; }
+  .time-chip { font-size:10px; font-family:var(--mono); font-weight:700; background:rgba(255,255,255,.05); border:1px solid var(--border); border-radius:6px; padding:2px 8px; color:var(--muted); }
+  .resolved-chip { font-size:10px; font-family:var(--mono); color:var(--muted-2); display:flex; align-items:center; gap:4px; }
 
-  /* ── Today's timeline row ── */
-  .timeline-bar {
-    display: flex; align-items: center; gap: 0; overflow-x: auto;
-    padding: 10px 0; margin-bottom: 16px;
-  }
-  .tl-item { display: flex; flex-direction: column; align-items: center; min-width: 80px; }
-  .tl-dot {
-    width: 28px; height: 28px; border-radius: 50%; display: flex;
-    align-items: center; justify-content: center; font-size: 9px; font-weight: 800;
-    font-family: var(--mono); border: 2px solid;
-  }
-  .tl-dot-CE  { background: rgba(34,197,94,.15); border-color: var(--bull); color: var(--bull); }
-  .tl-dot-PE  { background: rgba(244,63,94,.15); border-color: var(--bear); color: var(--bear); }
-  .tl-dot-WAIT{ background: var(--b); border-color: var(--t3); color: var(--t3); }
-  .tl-time    { font-size: 9px; font-family: var(--mono); color: var(--t3); margin-top: 4px; }
-  .tl-outcome { font-size: 8px; font-weight: 700; font-family: var(--mono); margin-top: 2px; }
-  .tlo-WIN_T1,.tlo-WIN_T2 { color: var(--bull); }
-  .tlo-LOSS   { color: var(--bear); }
-  .tlo-PENDING{ color: var(--t3); }
-  .tl-line    { flex: 1; height: 2px; background: var(--b); min-width: 20px; }
+  /* ── Timeline bar ── */
+  .timeline-bar { display:flex; align-items:center; gap:0; overflow-x:auto; padding:10px 0; margin-bottom:16px; }
+  .tl-item { display:flex; flex-direction:column; align-items:center; min-width:80px; }
+  .tl-dot  { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:9px; font-weight:800; font-family:var(--mono); border:2px solid; }
+  .tl-dot-CE   { background:rgba(22,199,132,.15); border-color:var(--success); color:var(--success); }
+  .tl-dot-PE   { background:rgba(255,77,109,.15); border-color:var(--danger);  color:var(--danger); }
+  .tl-dot-WAIT { background:var(--border);        border-color:var(--muted-2); color:var(--muted-2); }
+  .tl-time    { font-size:9px; font-family:var(--mono); color:var(--muted-2); margin-top:4px; }
+  .tl-outcome { font-size:8px; font-weight:700; font-family:var(--mono); margin-top:2px; }
+  .tlo-WIN_T1,.tlo-WIN_T2 { color:var(--success); }
+  .tlo-LOSS    { color:var(--danger); }
+  .tlo-PENDING { color:var(--muted-2); }
+  .tl-line { flex:1; height:2px; background:var(--border); min-width:20px; }
 
   /* ── QUICK TOOLS ── */
-  .quick-tool {
-    display: flex; align-items: center; gap: 12px;
-    padding: 12px 14px; border-radius: 10px;
-    background: var(--bg-card); border: 1px solid var(--b);
-    text-decoration: none; color: var(--t2); font-size: 13px; font-weight: 500;
-    transition: all .18s; margin-bottom: 8px;
-  }
-  .quick-tool:hover { background: var(--bg-hover); color: var(--t1); border-color: var(--b2); }
-  .qt-ico { width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;
-             display: flex; align-items: center; justify-content: center; font-size: 14px; }
-  .qt-new { font-size: 9px; font-weight: 700; font-family: var(--mono); padding: 1px 6px;
-             border-radius: 10px; background: rgba(59,130,246,.12); color: var(--info);
-             margin-left: auto; }
+  .quick-tool { display:flex; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; background:var(--bg-card); border:1px solid var(--border); text-decoration:none; color:var(--muted); font-size:13px; font-weight:500; transition:all .18s; margin-bottom:8px; }
+  .quick-tool:hover { background:rgba(255,255,255,.05); color:var(--text); border-color:var(--border-2); }
+  .qt-ico { width:32px; height:32px; border-radius:8px; flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:14px; }
+  .qt-new { font-size:9px; font-weight:700; font-family:var(--mono); padding:1px 6px; border-radius:10px; background:rgba(59,130,246,.12); color:var(--info); margin-left:auto; }
 
   /* ── Market levels panel ── */
-  .lvl-row { display: flex; justify-content: space-between; align-items: center;
-              padding: 9px 12px; border-radius: 8px; margin-bottom: 4px;
-              background: rgba(255,255,255,.02); border: 1px solid var(--b); }
-  .lvl-lbl { font-size: 11px; color: var(--t2); }
-  .lvl-val { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+  .lvl-row { display:flex; justify-content:space-between; align-items:center; padding:9px 12px; border-radius:8px; margin-bottom:4px; background:rgba(255,255,255,.02); border:1px solid var(--border); }
+  .lvl-lbl { font-size:11px; color:var(--muted); }
+  .lvl-val { font-family:var(--mono); font-size:13px; font-weight:700; }
 
-  /* ── Today stats ── */
-  .stats-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 8px; margin-bottom: 16px; }
-  .stat-box { background: var(--bg-card); border: 1px solid var(--b); border-radius: 10px; padding: 12px; text-align: center; }
-  .stat-lbl { font-size: 9px; text-transform: uppercase; letter-spacing: .8px; color: var(--t3); margin-bottom: 5px; }
-  .stat-val { font-size: 20px; font-weight: 800; font-family: var(--mono); }
+  /* ── Stats row ── */
+  .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:16px; }
+  .stat-box { background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:12px; text-align:center; }
+  .stat-lbl { font-size:9px; text-transform:uppercase; letter-spacing:.8px; color:var(--muted-2); margin-bottom:5px; }
+  .stat-val { font-size:20px; font-weight:800; font-family:var(--mono); }
 
-  /* ── Empty state ── */
-  .empty-signals { text-align: center; padding: 48px 24px; background: var(--bg-card);
-                    border: 1px solid var(--b); border-radius: 14px; }
-  .empty-signals i { font-size: 40px; color: var(--t3); display: block; margin-bottom: 12px; }
+  /* ── Empty / closed states ── */
+  .empty-signals { text-align:center; padding:48px 24px; background:var(--bg-card); border:1px solid var(--border); border-radius:14px; }
+  .empty-signals i { font-size:40px; color:var(--muted-2); display:block; margin-bottom:12px; }
+  .closed-state  { text-align:center; padding:60px 24px; background:var(--bg-card); border:1px solid var(--border); border-radius:16px; margin-bottom:16px; }
+  .cs-icon  { font-size:48px; color:var(--muted-2); display:block; margin-bottom:16px; }
+  .cs-title { font-size:20px; font-weight:800; color:var(--text);  margin-bottom:8px; }
+  .cs-sub   { font-size:13px; color:var(--muted); max-width:440px; margin:0 auto 20px; line-height:1.6; }
+  .cs-next  { font-family:var(--mono); font-size:12px; color:var(--info); }
 
-  /* ── Closed / weekend state ── */
-  .closed-state {
-    text-align: center; padding: 60px 24px;
-    background: var(--bg-card); border: 1px solid var(--b);
-    border-radius: 16px; margin-bottom: 16px;
-  }
-  .cs-icon { font-size: 48px; color: var(--t3); display: block; margin-bottom: 16px; }
-  .cs-title { font-size: 20px; font-weight: 800; color: var(--t1); margin-bottom: 8px; }
-  .cs-sub   { font-size: 13px; color: var(--t2); max-width: 440px; margin: 0 auto 20px; line-height: 1.6; }
-  .cs-next  { font-family: var(--mono); font-size: 12px; color: var(--info); }
-
-  /* ── Chart container ── */
-  .chart-wrap {
-    background: var(--bg-card); border: 1px solid var(--b);
-    border-radius: 14px; overflow: hidden; margin-bottom: 16px;
-  }
-  .chart-head {
-    padding: 11px 16px; border-bottom: 1px solid var(--b);
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
-  }
-  .chart-label { font-size: 10px; font-weight: 700; text-transform: uppercase;
-                  letter-spacing: .8px; color: var(--t3); }
-  .chart-label i { color: var(--accent); margin-right: 6px; }
-  .chart-btns { display: flex; gap: 5px; }
-  .chart-btn {
-    padding: 3px 10px; border-radius: 5px; border: 1px solid var(--b);
-    background: var(--bg-surf); color: var(--t2); font-size: 10px;
-    cursor: pointer; font-family: var(--mono); font-weight: 600;
-    transition: all .15s;
-  }
-  .chart-btn:hover { border-color: var(--b2); color: var(--t1); }
-  .chart-btn.act {
-    background: rgba(59,130,246,.12); color: var(--info);
-    border-color: rgba(59,130,246,.3);
-  }
+  /* ── TradingView chart ── */
+  .chart-wrap { background:var(--bg-card); border:1px solid var(--border); border-radius:14px; overflow:hidden; margin-bottom:16px; }
+  .chart-head { padding:11px 16px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  .chart-label { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--muted-2); }
+  .chart-label i { color:#F97316; margin-right:6px; }
+  .chart-btns { display:flex; gap:5px; }
+  .chart-btn { padding:3px 10px; border-radius:5px; border:1px solid var(--border); background:var(--bg-sub); color:var(--muted); font-size:10px; cursor:pointer; font-family:var(--mono); font-weight:600; transition:all .15s; }
+  .chart-btn:hover { border-color:var(--border-2); color:var(--text); }
+  .chart-btn.act { background:rgba(59,130,246,.12); color:var(--info); border-color:rgba(59,130,246,.3); }
 
   /* ── Free limit banner ── */
-  .free-banner {
-    background: rgba(249,115,22,.08); border: 1px solid rgba(249,115,22,.3);
-    border-radius: 10px; padding: 12px 16px; margin-bottom: 14px;
-    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  }
-  .free-banner i { color: var(--accent); }
-  .free-banner a { color: var(--accent); font-weight: 700; text-decoration: underline; }
+  .free-banner { background:rgba(249,115,22,.08); border:1px solid rgba(249,115,22,.3); border-radius:10px; padding:12px 16px; margin-bottom:14px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .free-banner i { color:#F97316; }
+
+  /* ── Free plan locked signals ── */
+  .locked-section { position:relative; margin-top:8px; }
+  .locked-signal  { filter:blur(5px); pointer-events:none; user-select:none; opacity:.7; }
+  .locked-overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:10; background:rgba(7,14,28,.55); backdrop-filter:blur(2px); border-radius:14px; gap:10px; padding:24px; }
+  .locked-overlay-icon  { font-size:32px; color:#FBBF24; }
+  .locked-overlay-title { font-size:15px; font-weight:800; color:var(--text); text-align:center; }
+  .locked-overlay-sub   { font-size:12px; color:var(--muted); text-align:center; max-width:260px; }
+  .locked-upgrade-btn   { background:linear-gradient(135deg,#F59E0B,#F97316); color:#000; font-size:12px; font-weight:800; padding:9px 22px; border-radius:25px; text-decoration:none; letter-spacing:.3px; box-shadow:0 4px 16px rgba(245,158,11,.35); }
+  .locked-upgrade-btn:hover { opacity:.9; color:#000; }
+  .free-history-label   { font-size:11px; font-weight:700; color:var(--muted-2); letter-spacing:.5px; text-transform:uppercase; margin:20px 0 10px; display:flex; align-items:center; gap:7px; }
+  .exec-btn { background:linear-gradient(135deg,#22c55e,#16a34a); color:#fff; font-size:11px; font-weight:800; padding:7px 16px; border-radius:8px; border:none; cursor:pointer; letter-spacing:.4px; font-family:var(--mono); transition:all .15s; box-shadow:0 2px 10px rgba(34,197,94,.3); }
+  .exec-btn:hover:not(:disabled) { opacity:.85; transform:translateY(-1px); box-shadow:0 4px 14px rgba(34,197,94,.4); }
+  .exec-btn:disabled { background:rgba(34,197,94,.2); color:var(--success); cursor:default; transform:none; box-shadow:none; }
 
   /* ── Responsive ── */
   @media (max-width: 768px) {
@@ -425,7 +315,7 @@
 <div class="iv-row">
   <div class="iv-card">
     <div class="iv-label">IV Rank</div>
-    <div class="iv-val {% if iv_data.iv_rank > 75 %}style="color:var(--bear)"{% elif iv_data.iv_rank < 25 %}style="color:var(--bull)"{% endif %}">{{ iv_data.iv_rank }}%</div>
+    <div class="iv-val {% if iv_data.iv_rank > 75 %}style="color:var(--danger)"{% elif iv_data.iv_rank < 25 %}style="color:var(--success)"{% endif %}">{{ iv_data.iv_rank }}%</div>
     <div class="iv-zone zone-{{ iv_data.iv_zone }}">{{ iv_data.iv_zone }}</div>
     <div class="iv-sub">{{ iv_data.vix_52wk_low }}–{{ iv_data.vix_52wk_hi }} 52wk</div>
   </div>
@@ -448,10 +338,10 @@
 {% endif %}
 
 <!-- Free limit banner -->
-{% if free_left is not None %}
+{% if not is_pro %}
 <div class="free-banner">
-  <i class="bi bi-lightning-charge-fill"></i>
-  <span>Free plan: <strong>{{ free_left }}</strong> signals remaining today. <a href="/pricing/">Upgrade to Pro ₹99/mo</a> for unlimited access.</span>
+  <i class="bi bi-lock-fill"></i>
+  <span>Free plan — live signals are locked. <a href="/marketdata/subscription/" style="color:#FBBF24;font-weight:700">Upgrade → View Plans</a> to unlock real-time signals, AutoTrade &amp; Telegram alerts.</span>
 </div>
 {% endif %}
 
@@ -462,7 +352,6 @@
   <div>
 
     {% if market_status.status == 'WEEKEND' or market_status.status == 'HOLIDAY' %}
-    <!-- Weekend / Holiday state -->
     <div class="closed-state">
       <i class="bi bi-{% if market_status.status == 'WEEKEND' %}moon-stars-fill{% else %}calendar-x-fill{% endif %} cs-icon"></i>
       <div class="cs-title">{% if market_status.status == 'WEEKEND' %}Markets Closed — Weekend{% else %}Market Holiday{% endif %}</div>
@@ -486,7 +375,7 @@
           <div class="pred-strike">{{ index }} {{ prediction.strike }}{{ prediction.direction }}</div>
           <div class="pred-spot">Spot ₹{{ prediction.spot|floatformat:0 }}</div>
           {% else %}
-          <div class="pred-strike" style="font-size:24px;color:var(--warn)">No Clear Signal</div>
+          <div class="pred-strike" style="font-size:24px;color:var(--warning)">No Clear Signal</div>
           <div class="pred-spot">Signals are mixed — wait for alignment</div>
           {% endif %}
         </div>
@@ -499,13 +388,12 @@
       </div>
 
       {% if prediction.direction != 'WAIT' %}
-      <!-- Price levels -->
       <div class="pred-levels">
         <div class="pl-box pl-entry">
           <div class="pl-lbl">Entry Zone</div>
           {% if prediction.confidence == 'HIGH' %}
-          <div class="pl-val" style="color:var(--bull)">BUY AT MARKET</div>
-          <div class="pl-sub" style="color:var(--bull)">₹{{ prediction.entry_lo|floatformat:0 }}–{{ prediction.entry_hi|floatformat:0 }} — Strong signal, don't wait for dip</div>
+          <div class="pl-val" style="color:var(--success)">BUY AT MARKET</div>
+          <div class="pl-sub" style="color:var(--success)">₹{{ prediction.entry_lo|floatformat:0 }}–{{ prediction.entry_hi|floatformat:0 }} — Strong signal, don't wait for dip</div>
           {% else %}
           <div class="pl-val">₹{{ prediction.entry_lo|floatformat:0 }}–{{ prediction.entry_hi|floatformat:0 }}</div>
           <div class="pl-sub">Wait for price to dip into range</div>
@@ -529,7 +417,6 @@
       </div>
       {% endif %}
 
-      <!-- Current window advice -->
       <div class="pred-window">
         <div class="pw-icon">
           {% if prediction.action == 'ENTER_NOW' or prediction.action == 'SECOND_ENTRY' %}⚡
@@ -545,8 +432,8 @@
       </div>
 
       {% if prediction.reason %}
-      <div style="font-size:11px;color:var(--t3);line-height:1.5;padding-top:8px;border-top:1px solid var(--b)">
-        <i class="bi bi-cpu" style="color:var(--accent)"></i> {{ prediction.reason }}
+      <div style="font-size:11px;color:var(--muted-2);line-height:1.5;padding-top:8px;border-top:1px solid var(--border)">
+        <i class="bi bi-cpu" style="color:#F97316"></i> {{ prediction.reason }}
       </div>
       {% endif %}
     </div>
@@ -570,16 +457,13 @@
     </div>
 
     <!-- ════ TRAP & PSYCHOLOGY ════ -->
-    <div class="sec-hdr"><i class="bi bi-shield-exclamation"></i> Trap Detection & Market Psychology</div>
-
-    <!-- Psychology narrative -->
+    <div class="sec-hdr"><i class="bi bi-shield-exclamation"></i> Trap Detection &amp; Market Psychology</div>
     <div class="narrative-box">
       {% for line in prediction.narrative %}
       <div class="narr-line">{{ line }}</div>
       {% endfor %}
     </div>
 
-    <!-- Trap cards -->
     {% if prediction.traps %}
       {% for trap in prediction.traps %}
       <div class="trap-card {{ trap.color }}">
@@ -601,19 +485,19 @@
     </div>
     {% endif %}
 
-    <!-- OI levels summary -->
+    <!-- OI levels -->
     <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:20px;margin-top:12px">
-      <div class="lvl-row" style="border-color:rgba(244,63,94,.2)">
+      <div class="lvl-row" style="border-color:rgba(255,77,109,.2)">
         <span class="lvl-lbl">Resistance</span>
-        <span class="lvl-val" style="color:var(--bear)">₹{{ prediction.resistance }}</span>
+        <span class="lvl-val" style="color:var(--danger)">₹{{ prediction.resistance }}</span>
       </div>
       <div class="lvl-row" style="border-color:rgba(168,85,247,.2)">
         <span class="lvl-lbl">Max Pain</span>
-        <span class="lvl-val" style="color:var(--purple)">₹{{ prediction.max_pain }}</span>
+        <span class="lvl-val" style="color:#A855F7">₹{{ prediction.max_pain }}</span>
       </div>
-      <div class="lvl-row" style="border-color:rgba(34,197,94,.2)">
+      <div class="lvl-row" style="border-color:rgba(22,199,132,.2)">
         <span class="lvl-lbl">Support</span>
-        <span class="lvl-val" style="color:var(--bull)">₹{{ prediction.support }}</span>
+        <span class="lvl-val" style="color:var(--success)">₹{{ prediction.support }}</span>
       </div>
     </div>
     {% endif %}{# end if prediction #}
@@ -621,20 +505,18 @@
     <!-- ════ TODAY'S SIGNALS ════ -->
     <div class="sec-hdr" style="margin-top:4px"><i class="bi bi-lightning-charge-fill"></i> Today's Signals — {{ index }}</div>
 
-    <!-- Stats row -->
     {% if today_stats.total > 0 %}
     <div class="stats-row" style="margin-bottom:14px">
-      <div class="stat-box"><div class="stat-lbl">Total</div><div class="stat-val" style="color:var(--t1)">{{ today_stats.total }}</div></div>
-      <div class="stat-box"><div class="stat-lbl">Wins</div><div class="stat-val" style="color:var(--bull)">{{ today_stats.wins }}</div></div>
-      <div class="stat-box"><div class="stat-lbl">Losses</div><div class="stat-val" style="color:var(--bear)">{{ today_stats.losses }}</div></div>
-      <div class="stat-box"><div class="stat-lbl">Win Rate</div><div class="stat-val" style="color:{% if today_stats.win_rate >= 60 %}var(--bull){% elif today_stats.win_rate >= 40 %}var(--warn){% else %}var(--bear){% endif %}">{% if today_stats.win_rate %}{{ today_stats.win_rate }}%{% else %}—{% endif %}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Total</div><div class="stat-val" style="color:var(--text)">{{ today_stats.total }}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Wins</div><div class="stat-val" style="color:var(--success)">{{ today_stats.wins }}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Losses</div><div class="stat-val" style="color:var(--danger)">{{ today_stats.losses }}</div></div>
+      <div class="stat-box"><div class="stat-lbl">Win Rate</div><div class="stat-val" style="color:{% if today_stats.win_rate >= 60 %}var(--success){% elif today_stats.win_rate >= 40 %}var(--warning){% else %}var(--danger){% endif %}">{% if today_stats.win_rate %}{{ today_stats.win_rate }}%{% else %}—{% endif %}</div></div>
     </div>
     {% endif %}
 
-    <!-- Today's signal timeline -->
     {% if signals and signals|length > 1 %}
     <div class="sec-hdr"><i class="bi bi-clock-history"></i> Today's Signal Timeline</div>
-    <div style="background:var(--bg-card);border:1px solid var(--b);border-radius:12px;padding:14px;margin-bottom:16px;overflow-x:auto">
+    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:16px;overflow-x:auto">
       <div class="timeline-bar">
         {% for sig in signals reversed %}
           {% if not forloop.first %}<div class="tl-line"></div>{% endif %}
@@ -650,19 +532,17 @@
     </div>
     {% endif %}
 
-    <!-- Signal cards -->
     {% if signals %}
       {% for sig in signals %}
       <div class="sig-card {{ sig.direction }}">
         <div class="sc-hdr">
           <div>
-            <!-- Time + direction strip -->
             <div class="sig-time-strip">
               <span class="time-chip">📍 {{ sig.generated_at|date:"h:i A" }} IST</span>
               {% if sig.resolved_at %}
               <span class="resolved-chip">
-                <span style="color:var(--t3)">→ resolved</span>
-                <span class="time-chip" style="border-color:{% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}rgba(34,197,94,.3){% else %}rgba(244,63,94,.3){% endif %}">{{ sig.resolved_at|date:"h:i A" }}</span>
+                <span style="color:var(--muted-2)">→ resolved</span>
+                <span class="time-chip" style="border-color:{% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}rgba(22,199,132,.3){% else %}rgba(255,77,109,.3){% endif %}">{{ sig.resolved_at|date:"h:i A" }}</span>
               </span>
               {% elif sig.outcome == "PENDING" %}
               <span style="font-size:9px;font-family:var(--mono);background:rgba(59,130,246,.1);color:var(--info);border-radius:6px;padding:2px 8px;animation:blink 2s infinite">● LIVE</span>
@@ -672,10 +552,10 @@
               <span class="sc-dir-badge">{{ sig.direction }}{% if sig.direction == 'CE' %} ▲{% elif sig.direction == 'PE' %} ▼{% endif %}</span>
               <span class="conf-tag conf-{{ sig.confidence }}">{{ sig.confidence }}</span>
               {% if sig.trap_type %}
-              <span style="font-size:9px;background:rgba(234,179,8,.1);color:var(--warn);border-radius:4px;padding:1px 7px;font-family:var(--mono)">⚠ {{ sig.trap_type|replace:"_: " }}</span>
+              <span style="font-size:9px;background:rgba(245,165,36,.1);color:var(--warning);border-radius:4px;padding:1px 7px;font-family:var(--mono)">⚠ {{ sig.trap_type|replace:"_: " }}</span>
               {% endif %}
               {% if sig.event_risk %}
-              <span style="font-size:9px;background:rgba(244,63,94,.1);color:var(--bear);border-radius:4px;padding:1px 7px;font-family:var(--mono)">⚡ {{ sig.event_risk }}</span>
+              <span style="font-size:9px;background:rgba(255,77,109,.1);color:var(--danger);border-radius:4px;padding:1px 7px;font-family:var(--mono)">⚡ {{ sig.event_risk }}</span>
               {% endif %}
             </div>
             <div class="sc-strike">{{ index }} {{ sig.strike }}{{ sig.direction }}</div>
@@ -686,7 +566,7 @@
               {% if sig.outcome == "WIN_T1" %}✓ WIN T1{% elif sig.outcome == "WIN_T2" %}✓✓ WIN T2{% elif sig.outcome == "LOSS" %}✗ LOSS{% elif sig.outcome == "PENDING" %}● PENDING{% else %}{{ sig.outcome }}{% endif %}
             </span>
             {% if sig.pnl_pct %}
-            <div style="font-size:13px;font-weight:800;font-family:var(--mono);margin-top:4px;color:{% if sig.pnl_pct > 0 %}var(--bull){% else %}var(--bear){% endif %}">
+            <div style="font-size:13px;font-weight:800;font-family:var(--mono);margin-top:4px;color:{% if sig.pnl_pct > 0 %}var(--success){% else %}var(--danger){% endif %}">
               {% if sig.pnl_pct > 0 %}+{% endif %}{{ sig.pnl_pct|floatformat:1 }}%
             </div>
             {% endif %}
@@ -700,14 +580,20 @@
           <div class="sc-lv sl"><div class="lbl">Stop Loss</div><div class="val">₹{{ sig.stop_loss|floatformat:0 }}</div></div>
         </div>
 
-        <!-- Resolution note: why success or why failed -->
+        {% if sig.outcome == 'PENDING' %}
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+          <button class="exec-btn" id="exec-{{ sig.id }}"
+            onclick="quickExecute(this,'{{ index }}','{{ sig.strike }}','{{ sig.direction }}',{{ sig.id }})">
+            ⚡ EXECUTE PAPER TRADE
+          </button>
+          <span style="font-size:10px;color:var(--muted-2)">Tracks at live LTP · Paper mode · Visible in AutoTrade</span>
+        </div>
+        {% endif %}
+
         {% if sig.resolution_note %}
         <div class="resolution-note {% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}rn-win{% elif sig.outcome == 'LOSS' %}rn-loss{% else %}rn-pending{% endif %}">
-          {% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}
-          <i class="bi bi-check-circle-fill" style="margin-right:5px"></i>
-          {% elif sig.outcome == 'LOSS' %}
-          <i class="bi bi-x-circle-fill" style="margin-right:5px"></i>
-          {% endif %}
+          {% if sig.outcome == 'WIN_T1' or sig.outcome == 'WIN_T2' %}<i class="bi bi-check-circle-fill" style="margin-right:5px"></i>
+          {% elif sig.outcome == 'LOSS' %}<i class="bi bi-x-circle-fill" style="margin-right:5px"></i>{% endif %}
           {{ sig.resolution_note }}
         </div>
         {% elif sig.failure_reason %}
@@ -715,110 +601,308 @@
           <i class="bi bi-exclamation-triangle-fill" style="margin-right:5px"></i>{{ sig.failure_reason }}
         </div>
         {% elif sig.outcome == 'PENDING' and sig.reason %}
-        <div class="sc-reason"><i class="bi bi-cpu" style="color:var(--accent)"></i> {{ sig.reason }}</div>
+        <div class="sc-reason"><i class="bi bi-cpu" style="color:#F97316"></i> {{ sig.reason }}</div>
         {% endif %}
       </div>
       {% endfor %}
     {% else %}
     <div class="empty-signals">
       <i class="bi bi-hourglass-split"></i>
-      <div style="font-size:14px;font-weight:700;color:var(--t2);margin-bottom:6px">No signals generated yet today</div>
-      <div style="font-size:12px;color:var(--t3)">Signals generate every 20 min between 9:30 AM–3:15 PM IST when the algo detects a high-confidence setup.</div>
+      <div style="font-size:14px;font-weight:700;color:var(--muted);margin-bottom:6px">No signals generated yet today</div>
+      <div style="font-size:12px;color:var(--muted-2)">Signals generate every 5 min from 9:15 AM–3:25 PM IST when the algo detects a high-confidence (≥62%) setup.</div>
     </div>
     {% endif %}
+
+    {# ── Locked signals for free users ── #}
+    {% if locked_signals %}
+    <div class="free-history-label"><i class="bi bi-lock-fill"></i> Today's Live Signals — Upgrade to Unlock</div>
+    <div class="locked-section">
+      {% for sig in locked_signals|slice:":2" %}
+      <div class="sig-card {{ sig.direction }} locked-signal" style="margin-bottom:10px">
+        <div class="sc-hdr">
+          <div>
+            <div class="sig-time-strip">
+              <span class="time-chip">📍 {{ sig.generated_at|date:"h:i A" }} IST</span>
+              <span style="font-size:9px;font-family:var(--mono);background:rgba(59,130,246,.1);color:var(--info);border-radius:6px;padding:2px 8px">● LIVE</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+              <span class="sc-dir-badge">{{ sig.direction }}{% if sig.direction == 'CE' %} ▲{% elif sig.direction == 'PE' %} ▼{% endif %}</span>
+              <span class="conf-tag conf-{{ sig.confidence }}">{{ sig.confidence }}</span>
+            </div>
+            <div class="sc-strike">{{ index }} {{ sig.strike }}{{ sig.direction }}</div>
+            <div class="sc-time">Spot {{ sig.spot|floatformat:0 }} · VIX {{ sig.vix|floatformat:1 }}</div>
+          </div>
+          <div style="text-align:right">
+            <span class="outcome-pill out-PENDING">● LIVE</span>
+          </div>
+        </div>
+        <div class="sc-levels">
+          <div class="sc-lv entry"><div class="lbl">Entry</div><div class="val">₹████–████</div></div>
+          <div class="sc-lv t1"><div class="lbl">Target 1</div><div class="val">₹████</div></div>
+          <div class="sc-lv t2"><div class="lbl">Target 2</div><div class="val">₹████</div></div>
+          <div class="sc-lv sl"><div class="lbl">Stop Loss</div><div class="val">₹████</div></div>
+        </div>
+      </div>
+      {% endfor %}
+      <div class="locked-overlay">
+        <div class="locked-overlay-icon">🔒</div>
+        <div class="locked-overlay-title">{{ locked_signals|length }} Live Signal{% if locked_signals|length != 1 %}s{% endif %} Today</div>
+        <div class="locked-overlay-sub">Upgrade to Pro to see entry price, targets, stop loss &amp; get instant Telegram alerts</div>
+        <a href="/pricing/" class="locked-upgrade-btn">Unlock Pro — ₹149/mo</a>
+      </div>
+    </div>
+    {% endif %}
+
     {% endif %}{# end if not weekend/holiday #}
+
+    <!-- ════ SIGNAL HISTORY (last 30 days) ════ -->
+    {% if history_rows %}
+    <div style="margin-top:24px">
+      <div class="sec-hdr" style="display:flex;align-items:center;justify-content:space-between">
+        <span><i class="bi bi-clock-history"></i> {{ index }} Signal History — Last 30 Days</span>
+        <div style="display:flex;gap:12px;font-size:11px;font-family:var(--mono)">
+          <span style="color:var(--success);font-weight:700">{{ hist_stats.wins }}W</span>
+          <span style="color:var(--danger);font-weight:700">{{ hist_stats.losses }}L</span>
+          <span style="color:var(--info);font-weight:700">{{ hist_stats.win_rate }}% WR</span>
+          <span style="color:{% if hist_stats.avg_pnl >= 0 %}var(--success){% else %}var(--danger){% endif %};font-weight:700">Avg {% if hist_stats.avg_pnl >= 0 %}+{% endif %}{{ hist_stats.avg_pnl }}%</span>
+        </div>
+      </div>
+
+      <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse;font-size:11.5px">
+          <thead>
+            <tr style="border-bottom:1px solid var(--border)">
+              <th style="padding:8px 12px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">Date</th>
+              <th style="padding:8px 8px;text-align:center;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">Dir</th>
+              <th style="padding:8px 8px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">Strike</th>
+              <th style="padding:8px 8px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">Entry</th>
+              <th style="padding:8px 8px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">SL</th>
+              <th style="padding:8px 8px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">T1</th>
+              <th style="padding:8px 8px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">P&L</th>
+              <th style="padding:8px 12px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);font-weight:600">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for h in history_rows %}
+          <tr style="border-bottom:1px solid rgba(255,255,255,.03)" onmouseover="this.style.background='rgba(255,255,255,.025)'" onmouseout="this.style.background=''">
+            <td style="padding:8px 12px;color:var(--muted-2);font-family:var(--mono);font-size:10.5px">
+              {{ h.date }}<br><span style="color:#1e293b;font-size:9.5px">{{ h.time }}</span>
+            </td>
+            <td style="padding:8px;text-align:center">
+              <span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:5px;{% if h.direction == 'CE' %}background:rgba(22,199,132,.1);color:var(--success){% else %}background:rgba(255,77,109,.09);color:var(--danger){% endif %}">
+                {{ h.direction }}
+              </span>
+            </td>
+            <td style="padding:8px;text-align:right;font-family:var(--mono);color:#e2e8f0">{{ h.strike }}</td>
+            <td style="padding:8px;text-align:right;font-family:var(--mono);color:var(--muted-2);font-size:10.5px">{{ h.entry_lo|floatformat:0 }}–{{ h.entry_hi|floatformat:0 }}</td>
+            <td style="padding:8px;text-align:right;font-family:var(--mono);color:var(--danger);font-size:10.5px">{{ h.stop_loss|floatformat:0 }}</td>
+            <td style="padding:8px;text-align:right;font-family:var(--mono);color:var(--success);font-size:10.5px">{{ h.target1|floatformat:0 }}</td>
+            <td style="padding:8px;text-align:right;font-family:var(--mono);font-weight:700;color:{% if h.pnl_pct and h.pnl_pct > 0 %}var(--success){% elif h.pnl_pct and h.pnl_pct < 0 %}var(--danger){% else %}var(--muted-2){% endif %}">
+              {% if h.pnl_pct %}{% if h.pnl_pct > 0 %}+{% endif %}{{ h.pnl_pct }}%{% else %}—{% endif %}
+            </td>
+            <td style="padding:8px 12px;text-align:right">
+              <span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:5px;
+                {% if h.outcome == 'WIN_T2' %}background:rgba(22,199,132,.12);color:#22c55e
+                {% elif h.outcome == 'WIN_T1' %}background:rgba(22,199,132,.08);color:#4ade80
+                {% elif h.outcome == 'LOSS' %}background:rgba(255,77,109,.1);color:var(--danger)
+                {% else %}background:rgba(255,255,255,.05);color:#4b5563{% endif %}">
+                {{ h.outcome_lbl }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    <!-- ════ SCALP SIGNAL TRACKER (last 14 days) ════ -->
+    <div style="margin-top:24px">
+      <div class="sec-hdr" style="display:flex;align-items:center;justify-content:space-between">
+        <span><i class="bi bi-lightning-fill" style="color:#F97316"></i> {{ index }} Scalp Tracker — Quick 10–20 Pt Signals</span>
+        {% if scalp_stats.total %}
+        <div style="display:flex;gap:12px;font-size:11px;font-family:var(--mono)">
+          <span style="color:var(--success);font-weight:700">{{ scalp_stats.wins }}W</span>
+          <span style="color:var(--danger);font-weight:700">{{ scalp_stats.losses }}L</span>
+          <span style="color:var(--info);font-weight:700">{{ scalp_stats.win_rate }}% WR</span>
+          <span style="color:var(--muted);font-size:10px">14d</span>
+        </div>
+        {% endif %}
+      </div>
+
+      {% if scalp_signals_today %}
+      <!-- Today's scalp signals -->
+      <div style="margin-bottom:12px">
+        <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:#F97316;margin-bottom:8px">Today</div>
+        {% for s in scalp_signals_today %}
+        <div style="background:var(--bg-card);border:1px solid rgba(249,115,22,.2);border-radius:10px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <span style="font-size:9px;color:var(--muted-2);font-family:var(--mono)">{{ s.generated_at|date:"H:i" }}</span>
+          <span style="font-size:10px;font-weight:800;padding:2px 8px;border-radius:5px;{% if s.direction == 'CE' %}background:rgba(22,199,132,.1);color:var(--success){% else %}background:rgba(255,77,109,.09);color:var(--danger){% endif %}">
+            SCALP {{ s.direction }}
+          </span>
+          <span style="font-family:var(--mono);font-weight:700;color:#e2e8f0">{{ s.strike }}</span>
+          <span style="font-size:10.5px;color:var(--muted-2);font-family:var(--mono)">
+            Entry ₹{{ s.entry_lo|floatformat:0 }} · SL ₹{{ s.stop_loss|floatformat:0 }} · T1 ₹{{ s.target1|floatformat:0 }}
+          </span>
+          <span style="margin-left:auto;font-size:10px;font-weight:700;padding:2px 8px;border-radius:5px;
+            {% if s.outcome == 'WIN_T2' or s.outcome == 'WIN_T1' %}background:rgba(22,199,132,.1);color:var(--success)
+            {% elif s.outcome == 'LOSS' %}background:rgba(255,77,109,.1);color:var(--danger)
+            {% elif s.outcome == 'PENDING' %}background:rgba(249,115,22,.1);color:#F97316
+            {% else %}background:rgba(255,255,255,.05);color:var(--muted-2){% endif %}">
+            {% if s.outcome == 'PENDING' %}LIVE{% elif s.outcome == 'WIN_T1' %}T1 ✓{% elif s.outcome == 'WIN_T2' %}T2 ✓{% elif s.outcome == 'LOSS' %}SL Hit{% else %}Done{% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if scalp_history_rows %}
+      <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+        <table style="width:100%;border-collapse:collapse;font-size:11px">
+          <thead>
+            <tr style="border-bottom:1px solid var(--border)">
+              <th style="padding:7px 12px;text-align:left;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">Date/Time</th>
+              <th style="padding:7px 8px;text-align:center;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">Dir</th>
+              <th style="padding:7px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">Strike</th>
+              <th style="padding:7px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">Entry</th>
+              <th style="padding:7px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">SL</th>
+              <th style="padding:7px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">T1</th>
+              <th style="padding:7px 8px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">P&L</th>
+              <th style="padding:7px 12px;text-align:right;font-size:9.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2)">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for h in scalp_history_rows %}
+          <tr style="border-bottom:1px solid rgba(255,255,255,.03)" onmouseover="this.style.background='rgba(255,255,255,.025)'" onmouseout="this.style.background=''">
+            <td style="padding:7px 12px;color:var(--muted-2);font-family:var(--mono);font-size:10px">
+              {{ h.date }}<br><span style="font-size:9px;color:#1e293b">{{ h.time }}</span>
+            </td>
+            <td style="padding:7px 8px;text-align:center">
+              <span style="font-size:9.5px;font-weight:800;padding:1px 6px;border-radius:4px;{% if h.direction == 'CE' %}background:rgba(22,199,132,.1);color:var(--success){% else %}background:rgba(255,77,109,.09);color:var(--danger){% endif %}">
+                {{ h.direction }}
+              </span>
+            </td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:#e2e8f0">{{ h.strike }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:var(--muted-2);font-size:10px">{{ h.entry_lo|floatformat:0 }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:var(--danger);font-size:10px">{{ h.stop_loss|floatformat:0 }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);color:var(--success);font-size:10px">{{ h.target1|floatformat:0 }}</td>
+            <td style="padding:7px 8px;text-align:right;font-family:var(--mono);font-weight:700;color:{% if h.pnl_pct and h.pnl_pct > 0 %}var(--success){% elif h.pnl_pct and h.pnl_pct < 0 %}var(--danger){% else %}var(--muted-2){% endif %}">
+              {% if h.pnl_pct %}{% if h.pnl_pct > 0 %}+{% endif %}{{ h.pnl_pct }}%{% else %}—{% endif %}
+            </td>
+            <td style="padding:7px 12px;text-align:right">
+              <span style="font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:4px;
+                {% if h.outcome == 'WIN_T2' %}background:rgba(22,199,132,.12);color:#22c55e
+                {% elif h.outcome == 'WIN_T1' %}background:rgba(22,199,132,.08);color:#4ade80
+                {% elif h.outcome == 'LOSS' %}background:rgba(255,77,109,.1);color:var(--danger)
+                {% else %}background:rgba(255,255,255,.05);color:#4b5563{% endif %}">
+                {{ h.outcome_lbl }}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:20px;text-align:center;color:var(--muted);font-size:12px">
+        <i class="bi bi-lightning" style="font-size:20px;color:#F97316;display:block;margin-bottom:8px"></i>
+        Scalp signals start tracking from today — check back after the first scalp fires.
+      </div>
+      {% endif %}
+    </div>
 
   </div><!-- END LEFT COLUMN -->
 
   <!-- RIGHT COLUMN -->
   <div>
 
-    <!-- Quick Tools -->
     <div class="sec-hdr"><i class="bi bi-tools"></i> Quick Tools</div>
-    <a href="/marketdata/daily-setup/?index={{ index }}" class="quick-tool">
-      <div class="qt-ico" style="background:rgba(34,197,94,.1);color:var(--bull)"><i class="bi bi-terminal-fill"></i></div>
+    <a href="/marketdata/war-room/?index={{ index }}" class="quick-tool">
+      <div class="qt-ico" style="background:rgba(22,199,132,.1);color:var(--success)"><i class="bi bi-terminal-fill"></i></div>
       <span>Daily Setup</span>
       <span class="qt-new">LIVE</span>
     </a>
     <a href="/sniper/dashboard/?index={{ index }}" class="quick-tool">
-      <div class="qt-ico" style="background:rgba(244,63,94,.1);color:var(--bear)"><i class="bi bi-crosshair2"></i></div>
+      <div class="qt-ico" style="background:rgba(255,77,109,.1);color:var(--danger)"><i class="bi bi-crosshair2"></i></div>
       <span>Sniper Levels</span>
     </a>
-    <a href="/option_chain/?index={{ index }}" class="quick-tool">
+    <a href="/option-chain/?index={{ index }}" class="quick-tool">
       <div class="qt-ico" style="background:rgba(59,130,246,.1);color:var(--info)"><i class="bi bi-layers-half"></i></div>
       <span>Option Chain OI</span>
     </a>
-    <a href="/option-reversals/?index={{ index }}" class="quick-tool">
-      <div class="qt-ico" style="background:rgba(168,85,247,.1);color:var(--purple)"><i class="bi bi-arrow-repeat"></i></div>
+    <a href="/reversal-signals/?index={{ index }}" class="quick-tool">
+      <div class="qt-ico" style="background:rgba(168,85,247,.1);color:#A855F7"><i class="bi bi-arrow-repeat"></i></div>
       <span>Reversals</span>
     </a>
-    <a href="/marketdata/safety/?index={{ index }}" class="quick-tool">
-      <div class="qt-ico" style="background:rgba(249,115,22,.1);color:var(--accent)"><i class="bi bi-shield-check"></i></div>
+    <a href="/marketdata/risk-gauge/?index={{ index }}" class="quick-tool">
+      <div class="qt-ico" style="background:rgba(249,115,22,.1);color:#F97316"><i class="bi bi-shield-check"></i></div>
       <span>Safety Score</span>
     </a>
-    <a href="/marketdata/backtest/" class="quick-tool">
-      <div class="qt-ico" style="background:rgba(234,179,8,.1);color:var(--warn)"><i class="bi bi-clock-history"></i></div>
+    <a href="/marketdata/strategy-lab/" class="quick-tool">
+      <div class="qt-ico" style="background:rgba(245,165,36,.1);color:var(--warning)"><i class="bi bi-clock-history"></i></div>
       <span>Backtest</span>
       <span class="qt-new">NEW</span>
     </a>
-    <a href="/marketdata/patterns/?index={{ index }}" class="quick-tool">
+    <a href="/marketdata/candle-scanner/?index={{ index }}" class="quick-tool">
       <div class="qt-ico" style="background:rgba(59,130,246,.08);color:var(--info)"><i class="bi bi-diagram-3-fill"></i></div>
       <span>Pattern AI</span>
     </a>
 
-    <!-- Market Levels -->
     {% if prediction %}
     <div class="sec-hdr" style="margin-top:16px"><i class="bi bi-bar-chart-fill"></i> Market Levels</div>
-    <div class="lvl-row" style="border-color:rgba(244,63,94,.2)">
-      <span class="lvl-lbl"><i class="bi bi-arrow-up-circle" style="color:var(--bear)"></i> Call OI Wall</span>
-      <span class="lvl-val" style="color:var(--bear)">₹{{ prediction.resistance }}</span>
+    <div class="lvl-row" style="border-color:rgba(255,77,109,.2)">
+      <span class="lvl-lbl"><i class="bi bi-arrow-up-circle" style="color:var(--danger)"></i> Call OI Wall</span>
+      <span class="lvl-val" style="color:var(--danger)">₹{{ prediction.resistance }}</span>
     </div>
     <div class="lvl-row" style="margin-top:4px">
-      <span class="lvl-lbl"><i class="bi bi-bullseye" style="color:var(--purple)"></i> Max Pain</span>
-      <span class="lvl-val" style="color:var(--purple)">₹{{ prediction.max_pain }}</span>
+      <span class="lvl-lbl"><i class="bi bi-bullseye" style="color:#A855F7"></i> Max Pain</span>
+      <span class="lvl-val" style="color:#A855F7">₹{{ prediction.max_pain }}</span>
     </div>
-    <div class="lvl-row" style="margin-top:4px;border-color:rgba(34,197,94,.2)">
-      <span class="lvl-lbl"><i class="bi bi-arrow-down-circle" style="color:var(--bull)"></i> Put OI Wall</span>
-      <span class="lvl-val" style="color:var(--bull)">₹{{ prediction.support }}</span>
+    <div class="lvl-row" style="margin-top:4px;border-color:rgba(22,199,132,.2)">
+      <span class="lvl-lbl"><i class="bi bi-arrow-down-circle" style="color:var(--success)"></i> Put OI Wall</span>
+      <span class="lvl-val" style="color:var(--success)">₹{{ prediction.support }}</span>
     </div>
     <div class="lvl-row" style="margin-top:4px;border-color:rgba(59,130,246,.2)">
       <span class="lvl-lbl"><i class="bi bi-activity" style="color:var(--info)"></i> PCR</span>
-      <span class="lvl-val" style="color:{% if prediction.pcr > 1.2 %}var(--bull){% elif prediction.pcr < 0.8 %}var(--bear){% else %}var(--info){% endif %}">{{ prediction.pcr }}</span>
+      <span class="lvl-val" style="color:{% if prediction.pcr > 1.2 %}var(--success){% elif prediction.pcr < 0.8 %}var(--danger){% else %}var(--info){% endif %}">{{ prediction.pcr }}</span>
     </div>
     {% endif %}
 
-    <!-- TradingView Chart -->
     <div class="sec-hdr" style="margin-top:16px"><i class="bi bi-graph-up-arrow"></i> Live Chart — {{ index }}</div>
     <div class="chart-wrap">
       <div class="chart-head">
         <span class="chart-label"><i class="bi bi-graph-up-arrow"></i>{{ index }}</span>
-        <div class="chart-btns" id="tv-interval-btns">
-          {% for tf in "1,5,15,60"|split:"," %}
-          <button onclick="changeChartInterval('{{ tf }}')" id="tf-{{ tf }}" class="chart-btn">{{ tf }}m</button>
-          {% endfor %}
-          <button onclick="changeChartInterval('D')" id="tf-D" class="chart-btn">1D</button>
-          <button onclick="changeChartInterval('W')" id="tf-W" class="chart-btn">1W</button>
+        <div class="chart-btns">
+          <button onclick="sigChartIv('5',this)"  id="sc-5"  class="chart-btn act">5m</button>
+          <button onclick="sigChartIv('15',this)" id="sc-15" class="chart-btn">15m</button>
+          <button onclick="sigChartIv('60',this)" id="sc-60" class="chart-btn">1h</button>
+          <button onclick="sigChartIv('D',this)"  id="sc-D"  class="chart-btn">1D</button>
         </div>
       </div>
-      <div id="tv-chart-container" style="height:360px;width:100%"></div>
+      <div id="sig-lw-chart" style="height:420px;width:100%;position:relative;background:#0b0e14;">
+        <div id="sig-lw-overlay" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;z-index:5;">
+          <div style="width:18px;height:18px;border:2px solid rgba(59,130,246,.3);border-top-color:#3b82f6;border-radius:50%;animation:spin .7s linear infinite;"></div>
+          <div style="font-size:11px;color:#8892b0;">Loading chart…</div>
+        </div>
+      </div>
     </div>
 
-    <!-- Algo breakdown -->
     {% if signals.0 %}
     <div class="sec-hdr" style="margin-top:4px"><i class="bi bi-cpu"></i> Latest Signal Breakdown</div>
     {% with sig=signals.0 %}
-    <div style="background:var(--bg-card);border:1px solid var(--b);border-radius:12px;padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
+    <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px">
       <div style="text-align:center">
-        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:4px">RSI</div>
+        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);margin-bottom:4px">RSI</div>
         <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--info)">—</div>
       </div>
       <div style="text-align:center">
-        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:4px">VIX</div>
-        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--warn)">{{ sig.vix|floatformat:1 }}</div>
+        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);margin-bottom:4px">VIX</div>
+        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--warning)">{{ sig.vix|floatformat:1 }}</div>
       </div>
       <div style="text-align:center">
-        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:4px">PCR</div>
-        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:{% if sig.pcr > 1.2 %}var(--bull){% elif sig.pcr < 0.8 %}var(--bear){% else %}var(--info){% endif %}">{{ sig.pcr|floatformat:2 }}</div>
+        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);margin-bottom:4px">PCR</div>
+        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:{% if sig.pcr > 1.2 %}var(--success){% elif sig.pcr < 0.8 %}var(--danger){% else %}var(--info){% endif %}">{{ sig.pcr|floatformat:2 }}</div>
       </div>
     </div>
     {% endwith %}
@@ -830,61 +914,131 @@
 {% endblock %}
 
 {% block extra_js %}
-<!-- TradingView Advanced Chart Widget -->
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <script>
-const TV_SYMBOL_MAP = { NIFTY:'NSE:NIFTY50', SENSEX:'BSE:SENSEX' };
-const TV_INDEX = '{{ index }}';
-const TV_BSE = TV_INDEX === 'SENSEX';
-let tvInterval = TV_BSE ? 'D' : '5';
+/* ── Lightweight-charts replacement for signals page ── */
+var _SC_IDX = '{{ index }}';
+var _SC_IV  = '5';
+var _SC_LW  = null, _SC_candle = null, _SC_vol = null;
 
-function buildTVWidget(interval) {
-  const container = document.getElementById('tv-chart-container');
-  if (!container) return;
-  if (TV_BSE && !['D','W','M'].includes(interval)) interval = 'D';
-  tvInterval = interval;
-  container.innerHTML = '';
-  const inner = document.createElement('div');
-  inner.className = 'tradingview-widget-container__widget';
-  inner.style.cssText = 'height:100%;width:100%';
-  container.appendChild(inner);
-  const s = document.createElement('script');
-  s.type = 'text/javascript';
-  s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
-  s.async = true;
-  s.innerHTML = JSON.stringify({
-    autosize: true,
-    symbol: TV_SYMBOL_MAP[TV_INDEX] || 'NSE:NIFTY50',
-    interval: interval,
-    timezone: 'Asia/Kolkata',
-    theme: 'dark',
-    style: '1',
-    locale: 'en',
-    hide_side_toolbar: true,
-    allow_symbol_change: false,
-    save_image: false,
-    calendar: false,
-    support_host: 'https://www.tradingview.com'
+function _scShowOverlay(msg){
+  var o=document.getElementById('sig-lw-overlay');
+  if(o) o.innerHTML='<div style="font-size:11px;color:#8892b0;">'+msg+'</div>';
+}
+
+function _scInitChart(){
+  var el=document.getElementById('sig-lw-chart');
+  if(!el)return;
+  if(_SC_LW){try{_SC_LW.remove();}catch(e){}_SC_LW=_SC_candle=_SC_vol=null;}
+  _SC_LW=LightweightCharts.createChart(el,{
+    width:el.offsetWidth,height:420,
+    layout:{background:{color:'#0b0e14'},textColor:'#8892b0'},
+    grid:{vertLines:{color:'rgba(255,255,255,.04)'},horzLines:{color:'rgba(255,255,255,.04)'}},
+    crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
+    rightPriceScale:{borderColor:'rgba(255,255,255,.1)'},
+    timeScale:{borderColor:'rgba(255,255,255,.1)',timeVisible:true,secondsVisible:false,
+      tickMarkFormatter:function(t){
+        var d=new Date(t*1000+19800000); /* UTC+5:30 */
+        var m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+        if(_SC_IV==='D')return m[d.getUTCMonth()]+' '+d.getUTCDate();
+        return(d.getUTCHours()<10?'0':'')+d.getUTCHours()+':'+(d.getUTCMinutes()<10?'0':'')+d.getUTCMinutes();
+      }},
+    localization:{priceFormatter:function(p){return'₹'+p.toFixed(0);}}
   });
-  container.appendChild(s);
+  _SC_candle=_SC_LW.addCandlestickSeries({upColor:'#00d68f',downColor:'#ff4d67',borderUpColor:'#00d68f',borderDownColor:'#ff4d67',wickUpColor:'#00d68f',wickDownColor:'#ff4d67'});
+  _SC_vol=_SC_LW.addHistogramSeries({color:'rgba(59,130,246,.3)',priceFormat:{type:'volume'},priceScaleId:'vol'});
+  _SC_LW.priceScale('vol').applyOptions({scaleMargins:{top:0.85,bottom:0}});
+  new ResizeObserver(function(){if(_SC_LW)_SC_LW.applyOptions({width:el.offsetWidth});}).observe(el);
 }
 
-function changeChartInterval(iv) {
-  document.querySelectorAll('.chart-btn').forEach(b => b.classList.remove('act'));
-  const btn = document.getElementById('tf-' + iv);
-  if (btn) btn.classList.add('act');
-  buildTVWidget(iv);
+function sigChartIv(iv,btn){
+  _SC_IV=iv;
+  document.querySelectorAll('.chart-btn').forEach(function(b){b.classList.remove('act');});
+  if(btn)btn.classList.add('act');
+  _scLoadData();
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  if (TV_BSE) {
-    ['1','5','15','60'].forEach(iv => {
-      const b = document.getElementById('tf-' + iv);
-      if (b) b.style.display = 'none';
-    });
-  }
-  buildTVWidget(tvInterval);
-  const d = document.getElementById('tf-' + tvInterval);
-  if (d) d.classList.add('act');
+function _scLoadData(){
+  var o=document.getElementById('sig-lw-overlay');
+  if(o){o.style.display='flex';o.innerHTML='<div style="width:18px;height:18px;border:2px solid rgba(59,130,246,.3);border-top-color:#3b82f6;border-radius:50%;animation:spin .7s linear infinite;"></div><div style="font-size:11px;color:#8892b0;">Loading chart…</div>';}
+  fetch('/marketdata/api/signal-chart/?index='+_SC_IDX+'&interval='+_SC_IV)
+    .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+    .then(function(d){
+      var candles=d.candles||d.data||[];
+      if(!candles.length){_scShowOverlay('No data — market closed');return;}
+      if(o)o.style.display='none';
+      _SC_candle.setData(candles);
+      _SC_vol.setData(candles.map(function(c){return{time:c.time,value:c.volume||0,color:c.close>=c.open?'rgba(0,214,143,.3)':'rgba(255,77,103,.3)'}}));
+      /* Signal markers */
+      var markers=[];
+      if(d.signals){d.signals.forEach(function(s){
+        var snap=Math.round(s.ts/_SC_snap())*_SC_snap();
+        markers.push({time:snap,position:s.dir==='CE'?'belowBar':'aboveBar',color:s.dir==='CE'?'#22c55e':'#ef4444',shape:s.dir==='CE'?'arrowUp':'arrowDown',text:s.dir==='CE'?'CE':'PE',size:1.5});
+      });}
+      if(markers.length)_SC_candle.setMarkers(markers);
+      _SC_LW.timeScale().fitContent();
+    })
+    .catch(function(e){_scShowOverlay('Chart unavailable — try refreshing');});
+}
+
+function _SC_snap(){return{'5':300,'15':900,'60':3600,'D':86400}[_SC_IV]||300;}
+
+/* Add spin animation if not already present */
+if(!document.getElementById('sc-spin-style')){
+  var st=document.createElement('style');st.id='sc-spin-style';
+  st.textContent='@keyframes spin{to{transform:rotate(360deg)}}';
+  document.head.appendChild(st);
+}
+
+document.addEventListener('DOMContentLoaded',function(){
+  _scInitChart();
+  _scLoadData();
+  /* Refresh every 60s during market hours */
+  setInterval(function(){
+    var ist=new Date(Date.now()+19800000);
+    var h=ist.getUTCHours(),m=ist.getUTCMinutes(),wd=ist.getUTCDay();
+    var open=(h>9||(h===9&&m>=15))&&(h<15||(h===15&&m<=30))&&wd>=1&&wd<=5;
+    if(open&&_SC_IV!=='D'&&_SC_IV!=='W')_scLoadData();
+  },60000);
 });
+
+function quickExecute(btn,index,strike,optionType,signalId){
+  btn.disabled=true;
+  btn.textContent='⏳ Executing…';
+  var csrf=(document.cookie.match('(^|;) ?csrftoken=([^;]*)(;|$)')||[])[2]||'';
+  fetch('/autotrade/api/quick-execute/',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-CSRFToken':csrf},
+    body:JSON.stringify({
+      index:index, strike:parseInt(strike), option_type:optionType,
+      paper:true, lots:1, signal_ref:'SIG-'+signalId
+    })
+  })
+  .then(function(r){return r.json();})
+  .then(function(d){
+    if(d.ok){
+      btn.textContent='✓ TRACKING @ ₹'+d.entry.toFixed(0);
+      btn.style.background='rgba(34,197,94,.15)';
+      btn.style.color='var(--success)';
+      btn.style.border='1px solid rgba(34,197,94,.3)';
+      btn.style.boxShadow='none';
+      /* Link to autotrade portfolio */
+      var link=document.createElement('a');
+      link.href='/autotrade/portfolio/';
+      link.textContent='→ View in Portfolio';
+      link.style='font-size:10px;color:var(--info);margin-left:10px;';
+      btn.parentNode.appendChild(link);
+    } else {
+      btn.disabled=false;
+      btn.textContent='⚡ EXECUTE PAPER TRADE';
+      alert('Execute failed: '+(d.error||'Unknown error'));
+    }
+  })
+  .catch(function(){
+    btn.disabled=false;
+    btn.textContent='⚡ EXECUTE PAPER TRADE';
+    alert('Network error — please try again.');
+  });
+}
 </script>
 {% endblock %}

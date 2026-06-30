@@ -1,571 +1,526 @@
+{% extends "marketdata/base_trading.html" %}
 {% load account_tags %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>TradingAssistant Pro</title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css"/>
+{% block title %}Dashboard — TradeAssist Pro{% endblock %}
+
+{% block content %}
+<style>
+/* ── Local overrides ── */
+.db-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:860px){.db-grid{grid-template-columns:1fr}}
+
+.sig-card{background:var(--bg-card);border-radius:var(--radius-lg);overflow:hidden;border:1px solid var(--border)}
+.sig-card.ce{border-color:rgba(22,199,132,.25);box-shadow:0 0 0 1px rgba(22,199,132,.08)}
+.sig-card.pe{border-color:rgba(255,77,109,.25);box-shadow:0 0 0 1px rgba(255,77,109,.08)}
+.sig-card.wait{border-color:var(--border)}
+
+.sig-head{padding:16px 18px 12px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.sig-body{padding:14px 18px}
+.sig-foot{padding:10px 18px;border-top:1px solid var(--border);background:rgba(0,0,0,.15)}
+
+.idx-name{font-size:15px;font-weight:900;color:#fff;letter-spacing:.4px}
+.idx-spot{font-size:22px;font-weight:900;font-family:var(--mono);color:#fff;margin-top:2px}
+.idx-sub{font-size:11px;color:var(--muted-2);margin-top:3px}
+
+.dir-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:4px 10px;border-radius:6px;letter-spacing:.3px}
+.dir-badge.ce{background:rgba(22,199,132,.1);color:var(--success)}
+.dir-badge.pe{background:rgba(255,77,109,.1);color:var(--danger)}
+.dir-badge.wait{background:rgba(255,255,255,.05);color:var(--muted)}
+
+.conf-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid;margin-left:4px}
+.conf-high{border-color:rgba(22,199,132,.3);color:var(--success);background:rgba(22,199,132,.06)}
+.conf-med{border-color:rgba(245,165,36,.3);color:var(--warning);background:rgba(245,165,36,.06)}
+.conf-low{border-color:var(--border);color:var(--muted-2);background:rgba(255,255,255,.03)}
+
+.ltp-big{font-size:32px;font-weight:900;font-family:var(--mono);letter-spacing:-1px;line-height:1}
+
+/* Levels row */
+.levels-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.lev-box{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+.lev-val{font-size:14px;font-weight:800;font-family:var(--mono)}
+.lev-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);margin-top:3px}
+
+/* Confidence bar */
+.conf-bar-wrap{background:rgba(255,255,255,.05);border-radius:4px;height:5px;overflow:hidden}
+.conf-bar-fill{height:100%;border-radius:4px;transition:width .6s}
+
+/* Option chain */
+.oc-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.oc-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.oc-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.oc-table th{padding:6px 10px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted-2);border-bottom:1px solid var(--border);font-weight:600}
+.oc-table th.strike-col{text-align:center;color:var(--info)}
+.oc-table td{padding:6px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.03);font-family:var(--mono)}
+.oc-table td.strike-col{text-align:center;font-weight:700}
+.oc-table tr.atm td{background:rgba(59,130,246,.06)}
+.oc-table tr:hover td{background:rgba(255,255,255,.025)}
+
+/* Backtest */
+.bt-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
+.bt-head{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.bt-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.bt-table th{padding:6px 10px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted-2);border-bottom:1px solid var(--border)}
+.bt-table th:not(:first-child){text-align:right}
+.bt-table td{padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.03);font-family:var(--mono)}
+.bt-table td:not(:first-child){text-align:right}
+.bt-table tr:hover td{background:rgba(255,255,255,.025)}
+
+/* Lock overlay */
+.lock-wrap{position:relative;overflow:hidden;border-radius:inherit}
+.lock-blur{filter:blur(5px);pointer-events:none;user-select:none}
+.lock-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,15,28,.80);backdrop-filter:blur(2px);z-index:5;text-align:center;padding:16px}
+.lo-title{font-size:13px;font-weight:800;color:#fff;margin:8px 0 4px}
+.lo-sub{font-size:11px;color:var(--muted);margin-bottom:12px;line-height:1.5}
+.lo-btn{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;font-weight:800;font-size:12px;padding:8px 18px;border-radius:8px;text-decoration:none}
+.lo-btn:hover{opacity:.88}
+
+/* Section header */
+.sec-hdr{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);margin:20px 0 10px}
+
+/* Stats chips */
+.stat-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid var(--border)}
+.stat-chip.g{color:var(--success)}
+.stat-chip.r{color:var(--danger)}
+.stat-chip.b{color:var(--info)}
+
+/* Ticker strip */
+.ticker-strip{display:flex;align-items:center;gap:20px;padding:10px 0;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto;flex-wrap:nowrap}
+.ticker-item{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.ticker-lbl{font-size:10px;font-weight:700;color:var(--muted-2)}
+.ticker-val{font-size:13px;font-weight:800;font-family:var(--mono)}
+.ticker-sep{width:1px;height:20px;background:var(--border)}
+</style>
+
+<!-- ── COMMAND CENTER HERO BANNER ── -->
+<div style="position:relative;border-radius:16px;overflow:hidden;margin-bottom:20px;border:1px solid rgba(59,130,246,.18)">
+  <!-- Animated gradient background -->
+  <div style="position:absolute;inset:0;background:linear-gradient(135deg,rgba(15,23,42,.97) 0%,rgba(17,24,39,.95) 50%,rgba(10,15,28,.98) 100%)"></div>
+  <!-- Animated orbs -->
+  <div style="position:absolute;top:-40px;right:-40px;width:180px;height:180px;background:radial-gradient(circle,rgba(59,130,246,.22),transparent 70%);border-radius:50%;animation:heroOrb1 8s ease-in-out infinite"></div>
+  <div style="position:absolute;bottom:-30px;left:30%;width:120px;height:120px;background:radial-gradient(circle,rgba(139,92,246,.18),transparent 70%);border-radius:50%;animation:heroOrb2 10s ease-in-out infinite"></div>
+  <!-- Grid pattern -->
+  <div style="position:absolute;inset:0;background-image:linear-gradient(rgba(59,130,246,.04) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.04) 1px,transparent 1px);background-size:32px 32px;pointer-events:none"></div>
+  <!-- Top glow line -->
+  <div style="position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,#3b82f6 30%,#8b5cf6 70%,transparent)"></div>
   <style>
-    *{box-sizing:border-box}
-    body{background:#020617;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#e2e8f0}
-    .card{background:#0c1a2e;border:1px solid #1e3a5f;border-radius:14px;padding:18px}
-    .card-ce{background:#0c1a2e;border:2px solid #16a34a;border-radius:14px;padding:18px}
-    .card-pe{background:#0c1a2e;border:2px solid #dc2626;border-radius:14px;padding:18px}
-    .card-wait{background:#0c1a2e;border:2px solid #334155;border-radius:14px;padding:18px}
-    .ltp-big{font-size:2.4rem;font-weight:900;font-family:monospace;letter-spacing:-2px;line-height:1}
-    .spot-num{font-size:1.1rem;font-weight:700;font-family:monospace}
-    .tag{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700}
-    .tag-ce{background:#14532d;color:#86efac}
-    .tag-pe{background:#450a0a;color:#fca5a5}
-    .tag-wait{background:#1e293b;color:#64748b}
-    .tag-high{background:#14532d;color:#4ade80}
-    .tag-med{background:#713f12;color:#fde68a}
-    .tag-low{background:#1e293b;color:#64748b}
-    .pulse{animation:pl 1.5s infinite}
-    @keyframes pl{0%,100%{opacity:1}50%{opacity:.2}}
-    .flash-g{animation:fg .6s ease}
-    .flash-r{animation:fr .6s ease}
-    @keyframes fg{0%{color:#4ade80}100%{color:inherit}}
-    @keyframes fr{0%{color:#f87171}100%{color:inherit}}
-    .bar{height:8px;background:#1e293b;border-radius:4px;overflow:hidden}
-    .bar-fill{height:100%;border-radius:4px;transition:width .8s}
-    .metric{text-align:center;padding:8px 4px}
-    .metric-val{font-size:1.05rem;font-weight:800;font-family:monospace}
-    .metric-lbl{font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.6px;margin-top:2px}
-    .chain-row:hover{background:#0f172a}
-    .atm-row{background:#0f2a4a!important;border-left:3px solid #3b82f6}
-    th{font-size:10px;color:#475569;text-transform:uppercase;letter-spacing:.4px;padding:5px 8px;text-align:right;border-bottom:1px solid #1e293b}
-    th:first-child{text-align:left}
-    td{font-size:12px;padding:6px 8px;border-bottom:1px solid #0c1a2e;text-align:right}
-    td:first-child{text-align:left}
-    .green{color:#4ade80}.red{color:#f87171}.yellow{color:#fbbf24}.blue{color:#60a5fa}.purple{color:#a78bfa}.gray{color:#64748b}
-    .win{color:#4ade80}.loss{color:#f87171}.neu{color:#64748b}
-    .section-hdr{font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px}
-    .oc-table{width:100%;border-collapse:collapse}
+    @keyframes heroOrb1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-20px,15px) scale(1.1)}}
+    @keyframes heroOrb2{0%,100%{transform:translate(0,0)}50%{transform:translate(20px,-20px)}}
+    @keyframes scanLine{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
   </style>
-</head>
-<body class="min-h-screen">
-
-<!-- NAV -->
-<nav style="background:#020617;border-bottom:1px solid #1e3a5f" class="px-5 py-2.5 flex items-center justify-between sticky top-0 z-50">
-  <div class="flex items-center gap-4">
-    <span class="text-base font-bold"><span class="text-green-400">Trade</span>Assistant <span style="background:#16a34a;color:#fff;font-size:9px;padding:1px 6px;border-radius:3px;font-weight:700">PRO</span></span>
-    <div class="flex items-center gap-1.5 ml-2">
-      <span class="pulse" style="width:7px;height:7px;background:#22c55e;border-radius:50%;display:inline-block"></span>
-      <span class="text-green-400 text-xs font-mono" id="clock">—</span>
+  <!-- Content -->
+  <div style="position:relative;z-index:1;padding:20px 24px 18px;display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+    <!-- Left: greeting + status -->
+    <div style="flex:1;min-width:200px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+        <div style="width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e;animation:pulse 2s infinite"></div>
+        <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:rgba(34,197,94,.8);font-family:var(--mono)">COMMAND CENTER · LIVE</span>
+      </div>
+      <div style="font-size:20px;font-weight:900;color:#f8fafc;letter-spacing:-.5px;line-height:1.1;margin-bottom:4px">
+        Good {% now "G" as h %}{% if h < 12 %}morning{% elif h < 17 %}afternoon{% else %}evening{% endif %}, {{ request.user.first_name|default:request.user.username }} 👋
+      </div>
+      <div style="font-size:12px;color:#64748b;line-height:1.5" id="hero-quote">Markets open. Monitor your positions and signals.</div>
     </div>
-    <span id="mkt-badge" class="text-xs px-2 py-0.5 rounded font-bold ml-1"></span>
-  </div>
-  <div class="flex items-center gap-4">
-    <a href="/signals/" class="text-gray-500 text-xs hover:text-gray-300">Signals</a>
-    <a href="/backtest/?index=NIFTY" class="text-gray-500 text-xs hover:text-gray-300">Backtest</a>
-    <a href="/admin/" class="text-gray-500 text-xs hover:text-gray-300">Admin</a>
-    {% if sub.is_pro %}<span class="text-xs bg-green-600 text-white px-2 py-0.5 rounded-full font-bold">PRO</span>
-    {% else %}<a href="/pricing/" class="text-xs bg-green-500 text-black font-bold px-3 py-1 rounded-lg">Upgrade ₹99/mo</a>{% endif %}
-    <a href="/auth/logout/" class="text-gray-600 text-xs hover:text-red-400">Logout</a>
-  </div>
-</nav>
-
-<!-- TICKER STRIP -->
-<div style="background:#0a1628;border-bottom:1px solid #1e3a5f" class="px-5 py-2 flex items-center gap-8 overflow-x-auto">
-  {% for idx in indices %}{% with d=market|get_item:idx %}
-  <div class="flex items-center gap-3 shrink-0">
-    <span class="text-gray-500 text-xs font-bold">{{ idx }}</span>
-    <span class="spot-num font-bold" id="ticker-{{ idx }}">{{ d.spot }}</span>
-    <div class="text-xs">
-      <span class="text-gray-600">ATM</span> <span class="text-blue-400 font-bold">{{ d.atm }}</span>
+    <!-- Middle: live KPIs -->
+    <div style="display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0">
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
+        <div style="font-size:8.5px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">NIFTY</div>
+        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:#f8fafc" id="db-hero-nifty">—</div>
+      </div>
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
+        <div style="font-size:8.5px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">INDIA VIX</div>
+        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:#f59e0b" id="db-hero-vix">{{ vix }}</div>
+      </div>
+      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
+        <div style="font-size:8.5px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">SIGNAL</div>
+        <div style="font-size:12px;font-weight:800;font-family:var(--mono);
+          color:{% with d=market|get_item:"NIFTY" %}{% if d.signal.direction == "CE" %}#22c55e{% elif d.signal.direction == "PE" %}#ef4444{% else %}#f59e0b{% endif %}{% endwith %}">
+          {% with d=market|get_item:"NIFTY" %}{{ d.signal.direction|default:"—" }}{% endwith %}
+        </div>
+      </div>
     </div>
-    <div class="text-xs">
-      <span class="text-gray-600">PCR</span>
-      <span class="font-bold {% if d.pcr > 1.2 %}text-green-400{% elif d.pcr < 0.8 %}text-red-400{% else %}text-gray-300{% endif %}">{{ d.pcr }}</span>
+    <!-- Right: quick actions -->
+    <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0">
+      <a href="/marketdata/daily-setup/" style="display:flex;align-items:center;gap:6px;padding:8px 14px;background:linear-gradient(135deg,#2563eb,#7c3aed);border-radius:8px;font-size:11px;font-weight:700;color:#fff;text-decoration:none;white-space:nowrap">
+        <i class="bi bi-lightning-charge-fill"></i> War Room
+      </a>
+      <a href="/option_chain/" style="display:flex;align-items:center;gap:6px;padding:8px 14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;font-size:11px;font-weight:700;color:#94a3b8;text-decoration:none;white-space:nowrap">
+        <i class="bi bi-layers-half"></i> Option Chain
+      </a>
     </div>
-    <div class="text-xs">
-      <span class="text-gray-600">MaxPain</span> <span class="text-purple-400 font-bold">{{ d.max_pain }}</span>
-    </div>
-  </div>
-  {% endwith %}{% endfor %}
-  <div class="flex items-center gap-2 shrink-0 pl-4" style="border-left:1px solid #1e3a5f">
-    <span class="text-gray-500 text-xs">VIX</span>
-    <span class="text-yellow-400 font-bold" id="vix-val">{{ vix }}</span>
-  </div>
-  <div class="flex items-center gap-2 shrink-0">
-    <span class="text-gray-500 text-xs">Next signal</span>
-    <span class="text-blue-400 font-mono text-xs font-bold" id="next-signal">20:00</span>
   </div>
 </div>
 
-<!-- MAIN CONTENT -->
-<div class="px-4 py-4 max-w-screen-xl mx-auto">
+<!-- Ticker strip -->
+<div class="ticker-strip">
+  {% for idx in indices %}{% with d=market|get_item:idx %}
+  <div class="ticker-item">
+    <span class="ticker-lbl">{{ idx }}</span>
+    <span class="ticker-val" id="ticker-{{ idx }}">{{ d.spot|floatformat:1 }}</span>
+    <span style="font-size:10px;color:var(--muted-2)">ATM <span style="color:var(--info);font-weight:700">{{ d.atm }}</span></span>
+    <span style="font-size:10px;color:var(--muted-2)">PCR <span style="color:{% if d.pcr > 1.2 %}var(--success){% elif d.pcr < 0.8 and d.pcr > 0 %}var(--danger){% else %}#e2e8f0{% endif %};font-weight:700">{% if d.pcr %}{{ d.pcr }}{% else %}N/A{% endif %}</span></span>
+  </div>
+  {% if not forloop.last %}<div class="ticker-sep"></div>{% endif %}
+  {% endwith %}{% endfor %}
+  <div class="ticker-sep"></div>
+  <div class="ticker-item">
+    <span class="ticker-lbl">VIX</span>
+    <span class="ticker-val" style="color:var(--warning)" id="vix-val">{{ vix }}</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-lbl">Next Signal</span>
+    <span class="ticker-val" style="color:var(--info);font-size:11px" id="next-signal">—</span>
+  </div>
+  <div style="margin-left:auto;font-size:10px;font-weight:700;flex-shrink:0" id="mkt-badge"></div>
+</div>
 
-  <!-- TOP: NIFTY + SENSEX side by side -->
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-    {% for idx in indices %}{% with d=market|get_item:idx %}
-    <div class="{% if d.signal.direction == 'CE' %}card-ce{% elif d.signal.direction == 'PE' %}card-pe{% else %}card-wait{% endif %}">
-
-      <!-- Index header -->
-      <div class="flex items-start justify-between mb-4">
-        <div>
-          <div class="flex items-center gap-2 mb-1">
-            <span class="text-xl font-bold">{{ idx }}</span>
-            {% if d.signal.direction == 'CE' %}<span class="tag tag-ce">📈 BUY CALL</span>
-            {% elif d.signal.direction == 'PE' %}<span class="tag tag-pe">📉 BUY PUT</span>
-            {% else %}<span class="tag tag-wait">⚪ WAIT</span>{% endif %}
-            <span class="tag {% if d.signal.confidence == 'HIGH' %}tag-high{% elif d.signal.confidence == 'MEDIUM' %}tag-med{% else %}tag-low{% endif %}">
-              {{ d.signal.confidence }} {{ d.signal.confidence_score }}/100
-            </span>
-          </div>
-          <div class="spot-num" id="spot-{{ idx }}">{{ d.spot }}</div>
-          <div class="text-xs text-gray-500 mt-0.5">
-            Support <span class="text-green-400 font-bold">{{ d.support }}</span> &nbsp;·&nbsp;
-            Resist <span class="text-red-400 font-bold">{{ d.resistance }}</span>
-          </div>
+<!-- ── SIGNAL CARDS ── -->
+<div class="db-grid mb-4">
+  {% for idx in indices %}{% with d=market|get_item:idx %}
+  <div class="sig-card {% if d.signal.direction == 'CE' %}ce{% elif d.signal.direction == 'PE' %}pe{% else %}wait{% endif %}">
+    <div class="sig-head">
+      <div>
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+          <span class="idx-name">{{ idx }}</span>
+          {% if d.signal.direction == 'CE' %}
+            <span class="dir-badge ce"><i class="bi bi-arrow-up-circle-fill"></i> BUY CALL</span>
+          {% elif d.signal.direction == 'PE' %}
+            <span class="dir-badge pe"><i class="bi bi-arrow-down-circle-fill"></i> BUY PUT</span>
+          {% else %}
+            <span class="dir-badge wait"><i class="bi bi-circle"></i> WAIT</span>
+          {% endif %}
+          {% if d.signal.direction != 'WAIT' %}
+          <span class="conf-badge {% if d.signal.confidence == 'HIGH' %}conf-high{% elif d.signal.confidence == 'MEDIUM' %}conf-med{% else %}conf-low{% endif %}">
+            {{ d.signal.confidence }} {{ d.signal.confidence_score }}/100
+          </span>
+          {% endif %}
         </div>
-        <!-- Live LTP box -->
-        {% if d.signal.direction != 'WAIT' %}
-        <div class="text-right">
-          <div class="text-xs text-gray-500 mb-0.5">{{ d.signal.strike }} {{ d.signal.direction }} LTP</div>
-          <div class="ltp-big {% if d.signal.direction == 'CE' %}text-green-400{% else %}text-red-400{% endif %}" id="ltp-{{ idx }}">₹{{ d.ltp }}</div>
-          <div class="text-xs text-gray-600 mt-0.5" id="ltptime-{{ idx }}">updating...</div>
-        </div>
-        {% else %}
-        <div class="text-right">
-          <div class="text-xs text-gray-600">ATM CE</div>
-          <div class="text-lg font-bold text-gray-400 font-mono" id="atm-ce-{{ idx }}">₹—</div>
-          <div class="text-xs text-gray-600">ATM PE</div>
-          <div class="text-lg font-bold text-gray-400 font-mono" id="atm-pe-{{ idx }}">₹—</div>
-        </div>
-        {% endif %}
+        <div class="idx-spot" id="spot-{{ idx }}">{{ d.spot|floatformat:1 }}</div>
+        <div class="idx-sub">Supp <span style="color:var(--success);font-weight:700">{{ d.support }}</span> &nbsp;·&nbsp; Res <span style="color:var(--danger);font-weight:700">{{ d.resistance }}</span></div>
       </div>
-
-      <!-- Trade levels (only if signal) -->
       {% if d.signal.direction != 'WAIT' %}
-      <div class="grid grid-cols-5 gap-1.5 mb-3">
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val text-gray-200">{{ d.signal.entry_lo }}<br/><span class="text-gray-500 text-xs">–{{ d.signal.entry_hi }}</span></div>
-          <div class="metric-lbl">Entry</div>
+      <div style="text-align:right;flex-shrink:0">
+        <div style="font-size:10px;color:var(--muted-2);margin-bottom:2px">{{ d.signal.strike }} {{ d.signal.direction }} LTP</div>
+        <div class="ltp-big {% if d.signal.direction == 'CE' %}text-success{% else %}text-danger{% endif %}" id="ltp-{{ idx }}"
+             style="color:{% if d.signal.direction == 'CE' %}var(--success){% else %}var(--danger){% endif %}">
+          ₹{{ d.ltp }}
         </div>
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val green">{{ d.signal.target1 }}</div>
-          <div class="metric-lbl">Target 1</div>
+        <div style="font-size:10px;color:var(--muted-2);margin-top:2px" id="ltptime-{{ idx }}">live</div>
+      </div>
+      {% else %}
+      <div style="text-align:right;flex-shrink:0">
+        <div style="font-size:10px;color:var(--muted-2)">ATM CE</div>
+        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--success)" id="atm-ce-{{ idx }}">₹{{ d.chain.0.call_ltp|default:"—" }}</div>
+        <div style="font-size:10px;color:var(--muted-2);margin-top:4px">ATM PE</div>
+        <div style="font-size:16px;font-weight:800;font-family:var(--mono);color:var(--danger)" id="atm-pe-{{ idx }}">₹{{ d.chain.0.put_ltp|default:"—" }}</div>
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="sig-body">
+      {% if d.signal.direction != 'WAIT' %}
+      <!-- Levels — locked for non-subscribers -->
+      {% if sub.is_pro %}
+      <div class="levels-row">
+        <div class="lev-box">
+          <div class="lev-val" style="color:#e2e8f0">{{ d.signal.entry_lo }}<br><span style="font-size:11px;color:var(--muted-2)">–{{ d.signal.entry_hi }}</span></div>
+          <div class="lev-lbl">Entry</div>
         </div>
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val" style="color:#86efac">{{ d.signal.target2 }}</div>
-          <div class="metric-lbl">Target 2</div>
+        <div class="lev-box" style="border-color:rgba(22,199,132,.15)">
+          <div class="lev-val" style="color:var(--success)">{{ d.signal.target1 }}</div>
+          <div class="lev-lbl">Target 1</div>
         </div>
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val red">{{ d.signal.stop_loss }}</div>
-          <div class="metric-lbl">Stop Loss</div>
+        <div class="lev-box" style="border-color:rgba(22,199,132,.1)">
+          <div class="lev-val" style="color:#4ade80">{{ d.signal.target2 }}</div>
+          <div class="lev-lbl">Target 2</div>
         </div>
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val yellow">{{ d.vix }}</div>
-          <div class="metric-lbl">VIX</div>
+        <div class="lev-box" style="border-color:rgba(255,77,109,.15)">
+          <div class="lev-val" style="color:var(--danger)">{{ d.signal.stop_loss }}</div>
+          <div class="lev-lbl">Stop Loss</div>
         </div>
       </div>
       {% else %}
-      <!-- No signal — show ATM LTP -->
-      <div class="grid grid-cols-2 gap-2 mb-3">
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val green" id="atm-ce-{{ idx }}">₹—</div>
-          <div class="metric-lbl">ATM CE LTP</div>
+      <!-- Blurred levels for non-pro -->
+      <div class="lock-wrap" style="border-radius:8px;margin:12px 0">
+        <div class="lock-blur">
+          <div class="levels-row" style="margin:0">
+            <div class="lev-box"><div class="lev-val">— · —</div><div class="lev-lbl">Entry</div></div>
+            <div class="lev-box"><div class="lev-val" style="color:var(--success)">—</div><div class="lev-lbl">Target 1</div></div>
+            <div class="lev-box"><div class="lev-val" style="color:#4ade80">—</div><div class="lev-lbl">Target 2</div></div>
+            <div class="lev-box"><div class="lev-val" style="color:var(--danger)">—</div><div class="lev-lbl">Stop Loss</div></div>
+          </div>
         </div>
-        <div class="metric" style="background:#0f172a;border-radius:8px">
-          <div class="metric-val red" id="atm-pe-{{ idx }}">₹—</div>
-          <div class="metric-lbl">ATM PE LTP</div>
+        <div class="lock-overlay">
+          <i class="bi bi-lock-fill" style="font-size:18px;color:var(--warning)"></i>
+          <div class="lo-title">Pro subscribers only</div>
+          <div class="lo-sub">Entry zone, targets & stop loss levels</div>
+          <a href="/pricing/" class="lo-btn"><i class="bi bi-lightning-fill"></i> Unlock ₹149/mo</a>
         </div>
       </div>
       {% endif %}
+      {% else %}
+      <div style="padding:8px 0;color:var(--muted-2);font-size:12px">No active trade setup for {{ idx }} right now.</div>
+      {% endif %}
 
       <!-- Accuracy bar -->
-      <div class="mb-3">
-        <div class="flex justify-between text-xs mb-1">
-          <span class="text-gray-500">Accuracy-adjusted confidence</span>
-          <span class="font-bold {% if d.adj_conf == 'HIGH' %}green{% elif d.adj_conf == 'MEDIUM' %}yellow{% else %}gray{% endif %}">
+      <div style="margin-top:10px">
+        <div style="display:flex;justify-content:space-between;font-size:10px;margin-bottom:4px">
+          <span style="color:var(--muted-2)">Accuracy-adjusted confidence</span>
+          <span style="font-weight:700;color:{% if d.adj_conf == 'HIGH' %}var(--success){% elif d.adj_conf == 'MEDIUM' %}var(--warning){% else %}var(--muted){% endif %}">
             {{ d.adj_score }}% · {{ d.adj_conf }}
           </span>
         </div>
-        <div class="bar">
-          <div class="bar-fill {% if d.adj_conf == 'HIGH' %}bg-green-600{% elif d.adj_conf == 'MEDIUM' %}bg-yellow-600{% else %}bg-gray-700{% endif %}"
-               style="width:{{ d.adj_score }}%"></div>
+        <div class="conf-bar-wrap">
+          <div class="conf-bar-fill" style="width:{{ d.adj_score }}%;background:{% if d.adj_conf == 'HIGH' %}var(--success){% elif d.adj_conf == 'MEDIUM' %}var(--warning){% else %}#374151{% endif %}"></div>
         </div>
-        <div class="text-xs text-gray-600 mt-1">Signal {{ d.signal.confidence_score }}/100 · Backtest win rate {{ d.bt.win_rate }}% ({{ d.bt.days_tested }}d)</div>
-      </div>
-
-      <!-- Signal reason -->
-      <div class="text-xs text-gray-500 border-t mt-2 pt-2" style="border-color:#1e3a5f">{{ d.signal.reason }}</div>
-    </div>
-    {% endwith %}{% endfor %}
-  </div>
-
-  <!-- SENSEX EXPIRY DAY PANEL -->
-  {% with sx=market|get_item:"SENSEX" %}
-  {% if sx.expiry == "21-MAY-2026" or sx.expiry == "TODAY" %}
-  <div class="mb-4 p-4 rounded-xl" style="background:linear-gradient(135deg,#1a0a2e,#0a1628);border:2px solid #7c3aed">
-    <div class="flex items-center gap-3 mb-4">
-      <span class="text-2xl">⚡</span>
-      <div>
-        <div class="font-bold text-purple-300 text-sm uppercase tracking-wider">SENSEX EXPIRY TODAY — 21 May 2026</div>
-        <div class="text-gray-400 text-xs">Weekly expiry · BSE · ~<span id="exp-mins">—</span> min left &nbsp;·&nbsp; <span class="text-yellow-500 font-semibold">Chain LTPs = Model (approx). Enter real LTP from Groww below ↓</span></div>
-      </div>
-      <div class="ml-auto text-right">
-        <div class="text-xs text-gray-500">Spot</div>
-        <div class="text-xl font-bold font-mono" id="exp-spot">{{ sx.spot }}</div>
+        <div style="font-size:10px;color:var(--muted-2);margin-top:4px">
+          Signal {{ d.signal.confidence_score }}/100 · Backtest WR {{ d.bt.win_rate }}% ({{ d.bt.days_tested }}d)
+        </div>
       </div>
     </div>
 
-    <div class="grid grid-cols-3 md:grid-cols-9 gap-2 mb-4" id="expiry-chain">
-      {% for r in sx.chain %}
-      <div class="rounded-lg p-2 text-center {% if r.is_atm %}border border-blue-500{% else %}border border-gray-800{% endif %}"
-           style="background:#0f172a">
-        <div class="text-xs font-bold {% if r.is_atm %}text-blue-400{% else %}text-gray-400{% endif %} mb-1">{{ r.strike }}</div>
-        <div class="text-xs text-green-400 font-mono" id="elt-ce-{{ r.strike }}">CE ₹{{ r.call_ltp }}</div>
-        <div class="text-xs text-red-400 font-mono" id="elt-pe-{{ r.strike }}">PE ₹{{ r.put_ltp }}</div>
-        {% if r.is_atm %}<div class="text-xs text-blue-500 mt-1">◀ ATM</div>{% endif %}
-      </div>
-      {% endfor %}
-    </div>
-
-    <!-- Signal for expiry -->
-    {% if sx.signal.direction != 'WAIT' %}
-    <!-- Real LTP input -->
-    <div class="flex items-center gap-3 mb-3 p-3 rounded-xl" style="background:#0f172a;border:1px solid #7c3aed">
-      <div class="text-purple-300 text-sm font-bold shrink-0">Enter Real LTP from Groww/Zerodha:</div>
-      <div class="flex items-center gap-2">
-        <span class="text-gray-400 text-sm">{{ sx.signal.strike }} {{ sx.signal.direction }}</span>
-        <span class="text-yellow-400 font-bold">₹</span>
-        <input type="number" id="real-ltp-input" placeholder="e.g. 214"
-               style="background:#1e293b;border:1px solid #7c3aed;border-radius:6px;padding:6px 10px;color:#fff;font-size:15px;font-weight:700;width:100px;outline:none"
-               oninput="recalcFromRealLtp(this.value)"/>
-        <button onclick="recalcFromRealLtp(document.getElementById('real-ltp-input').value)"
-                style="background:#7c3aed;color:#fff;border:none;padding:7px 14px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer">
-          Calculate →
-        </button>
-      </div>
-      <div class="text-gray-600 text-xs ml-2">Model LTP: ₹{{ sx.ltp }} (approx)</div>
-    </div>
-
-    <div class="flex flex-wrap items-center gap-6 p-3 rounded-xl" style="background:#0f172a" id="signal-box">
-      <div>
-        <div class="text-xs text-gray-500 mb-0.5">SIGNAL</div>
-        <span class="tag {% if sx.signal.direction == 'PE' %}tag-pe{% else %}tag-ce{% endif %} text-sm px-3 py-1">
-          {{ sx.signal.direction }} {{ sx.signal.strike }}
-        </span>
-      </div>
-      <div class="text-center">
-        <div class="text-xs text-gray-500">LTP <span class="text-yellow-500 text-xs">(enter above)</span></div>
-        <div class="text-2xl font-bold font-mono {% if sx.signal.direction == 'PE' %}text-red-400{% else %}text-green-400{% endif %}" id="exp-ltp">₹{{ sx.ltp }}</div>
-      </div>
-      <div class="text-center">
-        <div class="text-xs text-gray-500">Entry</div>
-        <div class="font-bold font-mono" id="calc-entry">{{ sx.signal.entry_lo }}–{{ sx.signal.entry_hi }}</div>
-      </div>
-      <div class="text-center">
-        <div class="text-xs text-gray-500">Target 1 (+50%)</div>
-        <div class="font-bold font-mono text-green-400" id="calc-t1">{{ sx.signal.target1 }}</div>
-      </div>
-      <div class="text-center">
-        <div class="text-xs text-gray-500">Target 2 (+100%)</div>
-        <div class="font-bold font-mono" style="color:#86efac" id="calc-t2">{{ sx.signal.target2 }}</div>
-      </div>
-      <div class="text-center">
-        <div class="text-xs text-gray-500">Stop Loss (-35%)</div>
-        <div class="font-bold font-mono text-red-400" id="calc-sl">{{ sx.signal.stop_loss }}</div>
-      </div>
-      <div class="text-center">
-        <div class="text-xs text-gray-500">R:R</div>
-        <div class="font-bold font-mono text-blue-400" id="calc-rr">1:1.4</div>
-      </div>
-      <div class="ml-auto text-right">
-        <span class="tag {% if sx.signal.confidence == 'HIGH' %}tag-high{% elif sx.signal.confidence == 'MEDIUM' %}tag-med{% else %}tag-low{% endif %}">
-          {{ sx.signal.confidence }} {{ sx.signal.confidence_score }}/100
-        </span>
-        <div class="text-xs text-gray-600 mt-1">WR {{ sx.bt.win_rate }}%</div>
-      </div>
+    {% if d.signal.direction != 'WAIT' and d.signal.reason %}
+    <div class="sig-foot">
+      <div style="font-size:10.5px;color:var(--muted-2);line-height:1.5">{{ d.signal.reason }}</div>
     </div>
     {% endif %}
-
-    <div class="mt-3 p-2 rounded text-xs" style="background:#1a0a2e;border:1px solid #4c1d95">
-      ⚠ <span class="text-purple-300 font-bold">Expiry Day Risk:</span>
-      <span class="text-gray-400">Premiums decay very fast after 2 PM. Only trade ITM or very near-ATM. Exit before 3:15 PM.</span>
-    </div>
   </div>
-  {% endif %}
-  {% endwith %}
+  {% endwith %}{% endfor %}
+</div>
 
-  <!-- OPTION CHAINS side by side -->
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-    {% for idx in indices %}{% with d=market|get_item:idx %}
-    <div class="card">
-      <div class="section-hdr">📊 {{ idx }} Option Chain — {{ d.expiry }}</div>
+<!-- ── OPTION CHAIN ── (locked for non-pro) -->
+<div class="sec-hdr"><i class="bi bi-table"></i> Option Chain</div>
+<div class="db-grid mb-4">
+  {% for idx in indices %}{% with d=market|get_item:idx %}
+  <div class="oc-card">
+    <div class="oc-head">
+      <div style="font-size:12px;font-weight:700;color:#e2e8f0;display:flex;align-items:center;gap:8px">
+        <i class="bi bi-grid-3x3" style="color:var(--info)"></i> {{ idx }} Chain
+        <span style="font-size:10px;color:var(--muted-2)">{{ d.expiry }}</span>
+      </div>
+      <div style="display:flex;gap:8px;font-size:10px">
+        <span class="stat-chip b">PCR {% if d.pcr %}{{ d.pcr }}{% else %}N/A{% endif %}</span>
+        <span class="stat-chip" style="color:var(--muted)">MaxPain {{ d.max_pain }}</span>
+      </div>
+    </div>
+    {% if sub.is_pro %}
+    <div style="overflow-x:auto">
       <table class="oc-table">
         <thead><tr>
           <th style="text-align:right">CE OI</th>
           <th style="text-align:right">CE LTP</th>
           <th style="text-align:right">CE IV</th>
-          <th style="text-align:center;color:#60a5fa">Strike</th>
-          <th>PE IV</th>
-          <th>PE LTP</th>
-          <th>PE OI</th>
+          <th class="strike-col">Strike</th>
+          <th>PE IV</th><th>PE LTP</th><th>PE OI</th>
         </tr></thead>
         <tbody>
         {% for r in d.chain %}
-        <tr class="chain-row {% if r.is_atm %}atm-row{% endif %}">
-          <td class="{% if r.is_max_ce %}green font-bold{% endif %}">{{ r.call_oi_k }}K</td>
-          <td class="{% if r.is_atm %}text-gray-200{% else %}text-gray-400{% endif %}">{{ r.call_ltp }}</td>
-          <td class="yellow text-xs">{{ r.call_iv }}%</td>
-          <td style="text-align:center;font-weight:{% if r.is_atm %}800{% else %}500{% endif %};color:{% if r.is_atm %}#60a5fa{% else %}#cbd5e1{% endif %}">
+        <tr {% if r.is_atm %}class="atm"{% endif %}>
+          <td class="{% if r.is_max_ce %}text-success font-bold{% else %}text-muted{% endif %}">
+            {% if r.call_oi_k %}{{ r.call_oi_k }}K{% else %}<span style="color:#374151">—</span>{% endif %}
+          </td>
+          <td>{{ r.call_ltp }}</td>
+          <td style="color:var(--warning);font-size:10.5px">{{ r.call_iv }}%</td>
+          <td class="strike-col" style="{% if r.is_atm %}color:var(--info);font-weight:900{% else %}color:#cbd5e1{% endif %}">
             {{ r.strike }}{% if r.is_atm %} ◀{% endif %}
           </td>
-          <td class="yellow text-xs">{{ r.put_iv }}%</td>
-          <td class="{% if r.is_atm %}text-gray-200{% else %}text-gray-400{% endif %}">{{ r.put_ltp }}</td>
-          <td class="{% if r.is_max_pe %}red font-bold{% endif %}">{{ r.put_oi_k }}K</td>
+          <td style="color:var(--warning);font-size:10.5px">{{ r.put_iv }}%</td>
+          <td>{{ r.put_ltp }}</td>
+          <td class="{% if r.is_max_pe %}text-danger font-bold{% else %}text-muted{% endif %}">
+            {% if r.put_oi_k %}{{ r.put_oi_k }}K{% else %}<span style="color:#374151">—</span>{% endif %}
+          </td>
         </tr>
         {% endfor %}
         </tbody>
       </table>
-      <div class="flex gap-4 mt-2 text-xs text-gray-500">
-        <span>PCR <span class="font-bold {% if d.pcr > 1.2 %}green{% elif d.pcr < 0.8 %}red{% else %}text-gray-300{% endif %}">{{ d.pcr }}</span></span>
-        <span>MaxPain <span class="purple font-bold">{{ d.max_pain }}</span></span>
-        <span>Resistance <span class="red font-bold">{{ d.resistance }}</span></span>
-        <span>Support <span class="green font-bold">{{ d.support }}</span></span>
-      </div>
     </div>
-    {% endwith %}{% endfor %}
-  </div>
-
-  <!-- BACKTEST HISTORY side by side -->
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    {% for idx in indices %}{% with d=market|get_item:idx %}
-    <div class="card">
-      <div class="flex items-center justify-between mb-3">
-        <div class="section-hdr mb-0">📋 {{ idx }} Backtest ({{ d.bt.days_tested }}d)</div>
-        <div class="flex gap-3 text-xs">
-          <span class="green font-bold">{{ d.bt.wins }}W</span>
-          <span class="red font-bold">{{ d.bt.losses }}L</span>
-          <span class="gray">{{ d.bt.neutral }}N</span>
-          <span class="text-gray-400">WR <span class="font-bold {% if d.bt.win_rate >= 60 %}green{% elif d.bt.win_rate >= 45 %}yellow{% else %}red{% endif %}">{{ d.bt.win_rate }}%</span></span>
-          <span class="text-gray-400">Avg <span class="font-bold {% if d.bt.avg_pnl_pct > 0 %}green{% else %}red{% endif %}">{{ d.bt.avg_pnl_pct }}%</span></span>
-        </div>
-      </div>
-      <div style="max-height:240px;overflow-y:auto">
-        <table style="width:100%;border-collapse:collapse">
-          <thead><tr>
-            <th style="text-align:left">Date</th>
-            <th>Dir</th><th>Entry</th><th>Exit</th><th>PnL%</th><th>Result</th>
-          </tr></thead>
+    <div style="padding:8px 14px;border-top:1px solid var(--border);display:flex;gap:12px;font-size:10.5px;color:var(--muted-2)">
+      <span>Resistance <span style="color:var(--danger);font-weight:700">{{ d.resistance }}</span></span>
+      <span>Support <span style="color:var(--success);font-weight:700">{{ d.support }}</span></span>
+    </div>
+    {% else %}
+    <!-- Locked -->
+    <div class="lock-wrap">
+      <div class="lock-blur" style="padding:16px">
+        <table class="oc-table">
+          <thead><tr><th>CE OI</th><th>CE LTP</th><th class="strike-col">Strike</th><th>PE LTP</th><th>PE OI</th></tr></thead>
           <tbody>
-          {% for t in d.bt.trades %}
-          <tr class="chain-row">
-            <td class="gray text-xs">{{ t.date|slice:"5:" }}</td>
-            <td><span class="tag {% if t.direction == 'CE' %}tag-ce{% else %}tag-pe{% endif %}" style="font-size:10px;padding:1px 5px">{{ t.direction }}</span></td>
-            <td class="text-gray-300">{{ t.entry }}</td>
-            <td class="{% if t.result == 'LOSS' %}red{% elif 'WIN' in t.result %}green{% else %}gray{% endif %}">{{ t.exit }}</td>
-            <td class="font-bold {% if t.pnl_pct > 0 %}green{% elif t.pnl_pct < 0 %}red{% else %}gray{% endif %}">
-              {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
-            </td>
-            <td class="text-xs font-bold {% if t.result == 'WIN_T1' or t.result == 'WIN_T2' %}green{% elif t.result == 'LOSS' %}red{% else %}gray{% endif %}">
-              {% if t.result == 'WIN_T2' %}T2🎯{% elif t.result == 'WIN_T1' %}T1✅{% elif t.result == 'LOSS' %}SL❌{% else %}—{% endif %}
-            </td>
-          </tr>
-          {% endfor %}
+            {% for r in d.chain|slice:":3" %}
+            <tr><td>—</td><td>—</td><td class="strike-col">{{ r.strike }}</td><td>—</td><td>—</td></tr>
+            {% endfor %}
           </tbody>
         </table>
       </div>
+      <div class="lock-overlay">
+        <i class="bi bi-lock-fill" style="font-size:22px;color:var(--warning)"></i>
+        <div class="lo-title">Option Chain — Pro Only</div>
+        <div class="lo-sub">Live OI, LTP, IV for all strikes</div>
+        <a href="/pricing/" class="lo-btn"><i class="bi bi-lightning-fill"></i> Subscribe ₹149/mo</a>
+      </div>
     </div>
-    {% endwith %}{% endfor %}
+    {% endif %}
   </div>
-
+  {% endwith %}{% endfor %}
 </div>
 
+<!-- ── BACKTEST HISTORY ── (locked for non-pro) -->
+<div class="sec-hdr"><i class="bi bi-bar-chart-line"></i> Backtest History (30d)</div>
+<div class="db-grid mb-4">
+  {% for idx in indices %}{% with d=market|get_item:idx %}
+  <div class="bt-card">
+    <div class="bt-head">
+      <div style="font-size:12px;font-weight:700;color:#e2e8f0">{{ idx }} Results</div>
+      <div style="display:flex;gap:6px">
+        <span class="stat-chip g">{{ d.bt.wins }}W</span>
+        <span class="stat-chip r">{{ d.bt.losses }}L</span>
+        <span class="stat-chip b">WR {{ d.bt.win_rate }}%</span>
+        <span class="stat-chip {% if d.bt.avg_pnl_pct >= 0 %}g{% else %}r{% endif %}">Avg {% if d.bt.avg_pnl_pct >= 0 %}+{% endif %}{{ d.bt.avg_pnl_pct }}%</span>
+      </div>
+    </div>
+    {% if sub.is_pro %}
+    <div style="max-height:220px;overflow-y:auto">
+      <table class="bt-table">
+        <thead><tr><th>Date</th><th>Dir</th><th>Entry</th><th>Exit</th><th>P&L%</th><th>Result</th></tr></thead>
+        <tbody>
+        {% for t in d.bt.trades %}
+        <tr>
+          <td style="color:var(--muted-2);font-size:10.5px">{{ t.date|slice:"5:" }}</td>
+          <td>
+            <span style="font-size:10px;font-weight:700;padding:2px 6px;border-radius:4px;{% if t.direction == 'CE' %}background:rgba(22,199,132,.1);color:var(--success){% else %}background:rgba(255,77,109,.1);color:var(--danger){% endif %}">
+              {{ t.direction }}
+            </span>
+          </td>
+          <td style="color:#e2e8f0">{{ t.entry }}</td>
+          <td style="color:{% if t.result == 'LOSS' %}var(--danger){% elif 'WIN' in t.result %}var(--success){% else %}var(--muted){% endif %}">{{ t.exit }}</td>
+          <td style="font-weight:700;color:{% if t.pnl_pct > 0 %}var(--success){% elif t.pnl_pct < 0 %}var(--danger){% else %}var(--muted){% endif %}">
+            {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
+          </td>
+          <td style="font-size:10.5px;font-weight:700;color:{% if t.result == 'WIN_T1' or t.result == 'WIN_T2' %}var(--success){% elif t.result == 'LOSS' %}var(--danger){% else %}var(--muted){% endif %}">
+            {% if t.result == 'WIN_T2' %}T2 🎯{% elif t.result == 'WIN_T1' %}T1 ✅{% elif t.result == 'LOSS' %}SL ✕{% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="lock-wrap">
+      <div class="lock-blur" style="padding:16px">
+        <table class="bt-table">
+          <thead><tr><th>Date</th><th>Dir</th><th>Entry</th><th>P&L%</th><th>Result</th></tr></thead>
+          <tbody>
+            <tr><td>—</td><td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:rgba(22,199,132,.1);color:var(--success)">CE</span></td><td>—</td><td style="color:var(--success)">+50%</td><td>T1 ✅</td></tr>
+            <tr><td>—</td><td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:rgba(255,77,109,.1);color:var(--danger)">PE</span></td><td>—</td><td style="color:var(--danger)">-50%</td><td>SL ✕</td></tr>
+            <tr><td>—</td><td><span style="font-size:10px;padding:2px 6px;border-radius:4px;background:rgba(22,199,132,.1);color:var(--success)">CE</span></td><td>—</td><td style="color:var(--success)">+35%</td><td>T1 ✅</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="lock-overlay">
+        <i class="bi bi-lock-fill" style="font-size:22px;color:var(--warning)"></i>
+        <div class="lo-title">Backtest History — Pro Only</div>
+        <div class="lo-sub">30-day trade log with P&L and outcomes</div>
+        <a href="/pricing/" class="lo-btn"><i class="bi bi-lightning-fill"></i> Subscribe ₹149/mo</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endwith %}{% endfor %}
+</div>
+
+<!-- ── QUICK LINKS (all users) ── -->
+{% if sub.is_pro %}
+<div class="sec-hdr"><i class="bi bi-grid"></i> Quick Access</div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px">
+  {% for ql in quick_links %}
+  <a href="{{ ql.url }}" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;display:flex;align-items:center;gap:10px;text-decoration:none;transition:border-color .15s" onmouseover="this.style.borderColor='rgba(59,130,246,.35)'" onmouseout="this.style.borderColor='var(--border)'">
+    <span style="font-size:18px">{{ ql.icon }}</span>
+    <span style="font-size:12px;font-weight:600;color:#e2e8f0">{{ ql.label }}</span>
+    <i class="bi bi-chevron-right" style="margin-left:auto;font-size:10px;color:var(--muted-2)"></i>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+
 <script>
-// Clock
+// Clock + market badge
 function tick(){
   const ist=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
   const h=ist.getHours(),m=ist.getMinutes(),s=ist.getSeconds(),day=ist.getDay();
-  document.getElementById('clock').textContent=
-    [h,m,s].map(x=>x.toString().padStart(2,'0')).join(':')+' IST';
   const open=day>=1&&day<=5&&(h*60+m)>=555&&(h*60+m)<=930;
   const b=document.getElementById('mkt-badge');
-  b.textContent=open?'● Market Open':'● Closed';
-  b.style.background=open?'#14532d':'#450a0a';
-  b.style.color=open?'#4ade80':'#fca5a5';
+  if(b){b.textContent=open?'● Market Open':'● Closed';b.style.color=open?'#16C784':'#FF4D6D';}
 }
 setInterval(tick,1000);tick();
 
-// Countdown
-let cd=20*60;
-setInterval(()=>{cd=cd>0?cd-1:20*60;const el=document.getElementById('next-signal');
-  if(el)el.textContent=Math.floor(cd/60).toString().padStart(2,'0')+':'+( cd%60).toString().padStart(2,'0');},1000);
+// Hero banner NIFTY + quote update
+(function(){
+  const quotes=[
+    'Plan your trade. Trade your plan.',
+    'Risk management is the only edge that matters.',
+    'The market rewards patience, not predictions.',
+    'Discipline is the bridge between goals and achievement.',
+    'No signal today is better than a bad trade.',
+    'Wait for the A+ setup. Let the rest go.',
+  ];
+  const q=document.getElementById('hero-quote');
+  if(q) q.textContent=quotes[Math.floor(Math.random()*quotes.length)];
+  fetch('/public/market/').then(r=>r.json()).then(d=>{
+    if(!d.ok) return;
+    const n=document.getElementById('db-hero-nifty');
+    if(n&&d.nifty) n.textContent=d.nifty.price?d.nifty.price.toLocaleString('en-IN',{maximumFractionDigits:1}):'—';
+  }).catch(()=>{});
+})();
 
-// LTP fetch targets
+// Next signal countdown
+let cd=20*60;
+const ns=document.getElementById('next-signal');
+setInterval(()=>{
+  cd=cd>0?cd-1:20*60;
+  if(ns)ns.textContent=Math.floor(cd/60).toString().padStart(2,'0')+':'+( cd%60).toString().padStart(2,'0');
+},1000);
+
+// LTP fetch
 const targets=[
   {% for idx in indices %}{% with d=market|get_item:idx %}
   {index:'{{ idx }}',strike:{{ d.signal.strike }},dir:'{{ d.signal.direction }}',atm:{{ d.atm }}},
   {% endwith %}{% endfor %}
 ];
-
 const prev={};
 async function fetchLtps(){
   for(const t of targets){
     try{
       const r=await fetch('/api/live-ltp/?index='+t.index+'&strike='+t.strike+'&direction='+t.dir+'&dte=5');
       const d=await r.json();if(!d.ok)continue;
-
-      // Spot ticker
       const stk=document.getElementById('ticker-'+t.index);
       const ssp=document.getElementById('spot-'+t.index);
       if(stk)stk.textContent=d.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
       if(ssp)ssp.textContent=d.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
-      document.getElementById('vix-val').textContent=d.vix;
-
+      const vv=document.getElementById('vix-val');if(vv)vv.textContent=d.vix;
       if(t.dir==='WAIT'){
-        // Show ATM CE and PE LTP
         const rce=await fetch('/api/live-ltp/?index='+t.index+'&strike='+t.atm+'&direction=CE&dte=5');
         const rpe=await fetch('/api/live-ltp/?index='+t.index+'&strike='+t.atm+'&direction=PE&dte=5');
-        const dce=await rce.json();const dpe=await rpe.json();
-        const ace=document.getElementById('atm-ce-'+t.index);
-        const ape=document.getElementById('atm-pe-'+t.index);
+        const dce=await rce.json(),dpe=await rpe.json();
+        const ace=document.getElementById('atm-ce-'+t.index),ape=document.getElementById('atm-pe-'+t.index);
         if(ace&&dce.ok)ace.textContent='₹'+dce.ltp.toFixed(1);
         if(ape&&dpe.ok)ape.textContent='₹'+dpe.ltp.toFixed(1);
         continue;
       }
-
-      // Option LTP with flash
       const el=document.getElementById('ltp-'+t.index);
       const tel=document.getElementById('ltptime-'+t.index);
       if(el){
         const ltp=d.ltp.toFixed(1);
         if(prev[t.index]!==undefined&&d.ltp!==prev[t.index]){
-          el.className=el.className.replace(/flash-[gr]/g,'');
-          el.classList.add(d.ltp>prev[t.index]?'flash-g':'flash-r');
+          el.style.transition='color .3s';
+          el.style.color=d.ltp>prev[t.index]?'#16C784':'#FF4D6D';
+          setTimeout(()=>{el.style.color=t.dir==='CE'?'var(--success)':'var(--danger)'},600);
         }
-        prev[t.index]=d.ltp;
-        el.textContent='₹'+ltp;
+        prev[t.index]=d.ltp;el.textContent='₹'+ltp;
       }
       if(tel){
-        const ist=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
-        tel.textContent=ist.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+        tel.textContent=now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
       }
     }catch(e){}
   }
 }
-fetchLtps();
-setInterval(fetchLtps,3000);
-
-// Recalculate entry/target/SL from real LTP entered by user
-function recalcFromRealLtp(val){
-  const ltp = parseFloat(val);
-  if(!ltp || ltp <= 0) return;
-
-  const entry_lo = (ltp * 0.93).toFixed(1);
-  const entry_hi = (ltp * 1.07).toFixed(1);
-  const t1       = (ltp * 1.40).toFixed(1);
-  const t2       = (ltp * 1.80).toFixed(1);
-  const sl       = (ltp * 0.80).toFixed(1);   // 20% SL → R:R 2.0
-  const rr       = ((ltp*1.4 - ltp) / (ltp - ltp*0.80)).toFixed(1);
-
-  document.getElementById('exp-ltp').textContent   = '₹'+ltp.toFixed(1);
-  document.getElementById('calc-entry').textContent = entry_lo+'–'+entry_hi;
-  document.getElementById('calc-t1').textContent    = t1;
-  document.getElementById('calc-t2').textContent    = t2;
-  document.getElementById('calc-sl').textContent    = sl;
-  document.getElementById('calc-rr').textContent    = '1:'+rr;
-
-  // Highlight the signal box
-  const box = document.getElementById('signal-box');
-  if(box){ box.style.border='1px solid #a855f7'; box.style.transition='border .3s'; }
-  console.log('Recalculated from real LTP:', ltp, '→ Entry:', entry_lo, '-', entry_hi, 'T1:', t1, 'SL:', sl);
-}
-
-// Expiry countdown
-function updateExpMins(){
-  const ist=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
-  const close=new Date(ist);close.setHours(15,30,0,0);
-  const mins=Math.max(0,Math.floor((close-ist)/60000));
-  const el=document.getElementById('exp-mins');
-  if(el)el.textContent=mins;
-}
-setInterval(updateExpMins,30000);updateExpMins();
-
-// SENSEX expiry chain LTP updater (every 3s)
-const SX_CHAIN_STRIKES = [{% for r in market.SENSEX.chain %}{{ r.strike }},{% endfor %}];
-async function updateExpChain(){
-  try{
-    // Fetch SENSEX spot first
-    const rv=await fetch('/api/live-ltp/?index=SENSEX&strike=75600&direction=CE&dte=1');
-    const dv=await rv.json();
-    if(dv.ok){
-      const sp=document.getElementById('exp-spot');
-      if(sp)sp.textContent=dv.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
-    }
-
-    // Fetch LTP for each strike
-    for(const K of SX_CHAIN_STRIKES){
-      const [rce,rpe]=await Promise.all([
-        fetch('/api/live-ltp/?index=SENSEX&strike='+K+'&direction=CE&dte=1'),
-        fetch('/api/live-ltp/?index=SENSEX&strike='+K+'&direction=PE&dte=1')
-      ]);
-      const [dce,dpe]=await Promise.all([rce.json(),rpe.json()]);
-      const eCE=document.getElementById('elt-ce-'+K);
-      const ePE=document.getElementById('elt-pe-'+K);
-      if(eCE&&dce.ok)eCE.textContent='CE ₹'+dce.ltp.toFixed(1);
-      if(ePE&&dpe.ok)ePE.textContent='PE ₹'+dpe.ltp.toFixed(1);
-    }
-
-    // Update signal LTP
-    const sig_dir='{{ market.SENSEX.signal.direction }}';
-    const sig_k={{ market.SENSEX.signal.strike }};
-    if(sig_dir!=='WAIT'){
-      const rs=await fetch('/api/live-ltp/?index=SENSEX&strike='+sig_k+'&direction='+sig_dir+'&dte=1');
-      const ds=await rs.json();
-      const el=document.getElementById('exp-ltp');
-      if(el&&ds.ok)el.textContent='₹'+ds.ltp.toFixed(1);
-    }
-  }catch(e){}
-}
-// Use Groww real IV chain instead of model
-async function updateExpChainGroww(){
-  try{
-    const r=await fetch('/api/groww-chain/?index=SENSEX&expiry=2026-05-21');
-    const d=await r.json();
-    if(!d.ok) return;
-
-    // Update spot
-    const sp=document.getElementById('exp-spot');
-    if(sp)sp.textContent=d.spot.toLocaleString('en-IN',{maximumFractionDigits:1});
-
-    // Update each strike
-    for(const row of d.rows){
-      const K=row.strike;
-      const eCE=document.getElementById('elt-ce-'+K);
-      const ePE=document.getElementById('elt-pe-'+K);
-      if(eCE) eCE.textContent='CE ₹'+row.ce_ltp+' ('+row.ce_iv+'%)';
-      if(ePE) ePE.textContent='PE ₹'+row.pe_ltp+' ('+row.pe_iv+'%)';
-    }
-
-    // Update signal LTP
-    const sig_dir='{{ market.SENSEX.signal.direction }}';
-    const sig_k={{ market.SENSEX.signal.strike }};
-    const sig_row=d.rows.find(r=>r.strike===sig_k);
-    if(sig_row){
-      const ltp=sig_dir==='PE'?sig_row.pe_ltp:sig_row.ce_ltp;
-      const el=document.getElementById('exp-ltp');
-      if(el)el.textContent='₹'+ltp;
-      // Auto-fill the real LTP input
-      const inp=document.getElementById('real-ltp-input');
-      if(inp&&!inp._user_edited)inp.value=ltp;
-    }
-  }catch(e){ console.log('Groww chain error:',e); }
-}
-
-if(SX_CHAIN_STRIKES.length>0){
-  updateExpChainGroww();
-  setInterval(updateExpChainGroww,3000);
-}
-
-// Mark input as user-edited once they type
-const ltpInput=document.getElementById('real-ltp-input');
-if(ltpInput) ltpInput.addEventListener('input',()=>{ltpInput._user_edited=true;});
+fetchLtps();setInterval(fetchLtps,4000);
 </script>
-</body>
-</html>
+{% endblock %}

@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+<script>(function(){var t=localStorage.getItem('ta_theme')||'dark';document.documentElement.setAttribute('data-theme',t);})();</script>
 <style>
 :root{
   --bg:#131722;--bg2:#1e2130;--bg3:#252a3a;--bg4:#2a2f42;
@@ -14,6 +15,11 @@
   --t1:#d1d4dc;--t2:#9598a1;--t3:#565a6b;
   --b:rgba(255,255,255,.07);--brad:10px;
   font-family:'Outfit',sans-serif;
+}
+[data-theme="light"]{
+  --bg:#F1F5F9;--bg2:#FFFFFF;--bg3:#F0F4F8;--bg4:#E2E8F0;
+  --t1:#0F172A;--t2:#475569;--t3:#94A3B8;
+  --b:rgba(0,0,0,.07);
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--t1);min-height:100vh}
@@ -99,8 +105,11 @@ nav{background:var(--bg2);border-bottom:1px solid var(--b);padding:0 20px;height
     <i class="bi bi-bar-chart-line"></i> Performance
   </a>
   <div class="nav-right">
+    <button onclick="(function(){var t=document.documentElement.getAttribute('data-theme');var n=t==='dark'?'light':'dark';document.documentElement.setAttribute('data-theme',n);localStorage.setItem('ta_theme',n);var i=document.getElementById('themeIconSB');if(i)i.className=n==='dark'?'bi bi-sun-fill':'bi bi-moon-fill';})()" style="background:none;border:1px solid var(--b);border-radius:6px;color:var(--t2);cursor:pointer;padding:4px 8px;font-size:.9rem" title="Toggle theme">
+      <i class="bi bi-sun-fill" id="themeIconSB"></i>
+    </button>
     {% if not sub.is_pro %}
-      <a href="{% url 'accounts:pricing' %}" class="btn-sm btn-pro">Upgrade ₹99/mo</a>
+      <a href="{% url 'accounts:pricing' %}" class="btn-sm btn-pro">Upgrade ₹149/mo</a>
     {% else %}
       <span style="font-size:.8rem;color:var(--green)"><i class="bi bi-shield-check"></i> Pro</span>
     {% endif %}

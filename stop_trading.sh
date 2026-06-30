@@ -9,8 +9,9 @@ pkill -f "manage.py runserver"       2>/dev/null && echo "  ✅ Django (runserve
 pkill -f "daphne.*trading_assistant" 2>/dev/null && echo "  ✅ Django (Daphne) stopped"    || echo "  Django wasn't running"
 pkill -f "celery.*trading_assistant" 2>/dev/null && echo "  ✅ Celery stopped"  || echo "  Celery wasn't running"
 pkill -f "run_fastapi.py"            2>/dev/null && echo "  ✅ FastAPI stopped" || echo "  FastAPI wasn't running"
-pkill -f "ngrok http 8002"           2>/dev/null && echo "  ✅ ngrok stopped"   || echo "  ngrok wasn't running"
+pkill -f "cloudflared tunnel"         2>/dev/null && echo "  ✅ cloudflared stopped" || true
+pkill -f "ngrok http"                 2>/dev/null && echo "  ✅ ngrok stopped"        || true
 
-rm -f logs/django.pid logs/celery.pid logs/fastapi.pid logs/ngrok.pid 2>/dev/null
+rm -f logs/django.pid logs/celery.pid logs/fastapi.pid logs/ngrok.pid logs/cloudflared.pid 2>/dev/null
 
 echo "Done."

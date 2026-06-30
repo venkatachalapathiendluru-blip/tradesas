@@ -6,7 +6,11 @@ import accounts.routing
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trading_assistant.settings")
 
-application = ProtocolTypeRouter({
-    "http": get_asgi_application(),
-    "websocket": AuthMiddlewareStack(URLRouter(accounts.routing.websocket_urlpatterns)),
-})
+application = ProtocolTypeRouter(
+    {
+        "http": get_asgi_application(),
+        "websocket": AuthMiddlewareStack(
+            URLRouter(accounts.routing.websocket_urlpatterns)
+        ),
+    }
+)

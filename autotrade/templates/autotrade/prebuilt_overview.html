@@ -1,5 +1,5 @@
 {% extends "marketdata/base_trading.html" %}
-{% block title %}Pre-Built Algos — Marketplace{% endblock %}
+{% block title %}Algo Vault — Browse Algos{% endblock %}
 {% block content %}
 <style>
   .pb-breadcrumb{font-size:11px;color:#4b5563;margin-bottom:18px;display:flex;align-items:center;gap:6px}
@@ -81,10 +81,81 @@
 <div class="pb-breadcrumb">
   <span>Pre-Built Algos</span>
 </div>
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
   <div>
-    <div style="font-size:20px;font-weight:800;color:#e2e8f0">Algo Strategy Marketplace</div>
-    <div style="font-size:11px;color:#4b5563;margin-top:3px">Back-Test Algo Strategies by 5000+ Registered Research Analysts</div>
+    <div class="pb-heading" style="font-size:20px;font-weight:800;color:#e2e8f0">Algo Strategy Marketplace</div>
+    <div style="font-size:11px;color:#4b5563;margin-top:3px">Back-Tested Algo Strategies · 46+ Strategies · All Capital Sizes</div>
+  </div>
+</div>
+
+<!-- ── New here? Quick start guide ── -->
+<div style="background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);border-radius:14px;padding:16px 20px;margin-bottom:20px">
+  <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+    <span style="font-size:16px">🌱</span>
+    <div>
+      <div style="font-size:13px;font-weight:900;color:#4ade80">New to Algo Trading? Start Here</div>
+      <div style="font-size:10px;color:#4b5563;margin-top:1px">Follow these 4 steps before deploying any algo</div>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px">
+    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
+      <div style="font-size:10px;font-weight:900;color:#60a5fa;margin-bottom:4px">① Pick a Beginner-Friendly Algo</div>
+      <div style="font-size:9px;color:#6b7280;line-height:1.55">Look for the <span style="color:#4ade80;font-weight:700">★ BEGINNER FRIENDLY</span> badge. Best starters: <strong style="color:#9ca3af">Nifty Pocket Buyer ₹20K</strong> or <strong style="color:#9ca3af">Nifty Smart Starter ₹30K</strong></div>
+    </div>
+    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
+      <div style="font-size:10px;font-weight:900;color:#a78bfa;margin-bottom:4px">② Read "How It Works" Tab</div>
+      <div style="font-size:9px;color:#6b7280;line-height:1.55">On the algo's detail page, click <strong style="color:#9ca3af">📖 How It Works</strong>. Read the step-by-step flow, checklist, and beginner verdict before deploying.</div>
+    </div>
+    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
+      <div style="font-size:10px;font-weight:900;color:#fbbf24;margin-bottom:4px">③ Paper Trade 2 Weeks First</div>
+      <div style="font-size:9px;color:#6b7280;line-height:1.55">Deploy as <strong style="color:#9ca3af">Virtual</strong> first (zero real money). Watch how the algo enters, exits, and handles losses. Only go Live after 10+ virtual trades.</div>
+    </div>
+    <div style="background:rgba(255,255,255,.04);border-radius:8px;padding:11px 13px;border:1px solid rgba(255,255,255,.07)">
+      <div style="font-size:10px;font-weight:900;color:#4ade80;margin-bottom:4px">④ Check Daily Setup Daily</div>
+      <div style="font-size:9px;color:#6b7280;line-height:1.55">Visit <a href="/marketdata/war-room/" style="color:#60a5fa;text-decoration:none">Daily Setup</a> every morning. It shows today's signal, VIX, conditions, and exact entry price for your algo.</div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a href="{% url 'autotrade:prebuilt_detail' 'nifty-pocket-buyer-20k' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;text-decoration:none">Start with ₹20K →</a>
+    <a href="{% url 'autotrade:prebuilt_detail' 'nifty-smart-starter-30k' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);color:#60a5fa;text-decoration:none">Start with ₹30K →</a>
+    <a href="{% url 'autotrade:prebuilt_detail' 'banknifty-elite-ce-buyer' %}" style="padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:#fbbf24;text-decoration:none">Best Win Rate →</a>
+  </div>
+</div>
+
+<!-- ── Research Insights Banner ── -->
+<div style="background:linear-gradient(135deg,rgba(16,185,129,.08),rgba(59,130,246,.08));border:1px solid rgba(16,185,129,.2);border-radius:14px;padding:18px 22px;margin-bottom:24px;position:relative;overflow:hidden">
+  <div style="position:absolute;right:-10px;top:-10px;width:140px;height:140px;background:radial-gradient(circle,rgba(16,185,129,.1),transparent 70%);pointer-events:none"></div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+    <span style="font-size:11px;font-weight:800;background:rgba(16,185,129,.15);color:#34d399;border:1px solid rgba(16,185,129,.3);border-radius:6px;padding:2px 8px;letter-spacing:.4px">RESEARCH INSIGHT</span>
+    <span style="font-size:10px;color:#4b5563">180-Day Backtest · Updated Jun 2026</span>
+  </div>
+  <div style="font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:6px">BankNifty CE Buying Outperforms All Indices</div>
+  <div style="font-size:11px;color:#6b7280;margin-bottom:14px;line-height:1.6">After backtesting NIFTY, SENSEX and BANKNIFTY over 180 trading days, BankNifty emerges as the clear winner for option buyers — especially on the CE (call) side. SENSEX loses money in the same period.</div>
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px">
+    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(16,185,129,.15)">
+      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">BankNifty CE+VIX&lt;14</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#34d399">59.8%</div>
+      <div style="font-size:9px;color:#6b7280">Win Rate · 82 trades</div>
+    </div>
+    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(59,130,246,.15)">
+      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">BankNifty Standard</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#60a5fa">55.2%</div>
+      <div style="font-size:9px;color:#6b7280">Win Rate · 143 trades</div>
+    </div>
+    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(245,158,11,.1)">
+      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">NIFTY 50</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#fbbf24">51.1%</div>
+      <div style="font-size:9px;color:#6b7280">Win Rate · 141 trades</div>
+    </div>
+    <div style="background:rgba(0,0,0,.3);border-radius:8px;padding:10px 12px;border:1px solid rgba(239,68,68,.1)">
+      <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px;margin-bottom:4px">SENSEX</div>
+      <div style="font-size:20px;font-weight:900;font-family:monospace;color:#f87171">46.3%</div>
+      <div style="font-size:9px;color:#6b7280">Win Rate · 136 trades</div>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+    <div style="font-size:11px;color:#6b7280">Key finding: <strong style="color:#34d399">CE trades win 4× more than PE on BankNifty</strong> · VIX &lt; 14 is the golden window (60% WR vs 43% when VIX &gt; 18)</div>
+    <a href="{% url 'autotrade:prebuilt_detail' 'banknifty-elite-ce-buyer' %}" style="flex-shrink:0;padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;background:linear-gradient(135deg,#059669,#047857);color:#fff;text-decoration:none;white-space:nowrap">View Best Algo</a>
   </div>
 </div>
 

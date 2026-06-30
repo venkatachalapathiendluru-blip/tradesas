@@ -1,0 +1,324 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+
+{% block title %}Fund Manager — TradeAssist Pro{% endblock %}
+
+{% block content %}
+<style>
+.fm-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:1rem; margin-bottom:1.5rem; }
+.fm-kpi  { background:var(--s1); border:1px solid var(--border); border-radius:10px; padding:1.2rem; }
+.fm-kpi .label { font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+.fm-kpi .value { font-size:1.7rem; font-weight:700; font-family:'JetBrains Mono',monospace; margin-top:.3rem; }
+.fm-kpi .value.pos { color:var(--green); }
+.fm-kpi .value.neg { color:var(--red); }
+.hidden { display: none !important; }
+
+.client-table { width:100%; border-collapse:collapse; font-size:.85rem; }
+.client-table th { background:rgba(59,130,246,.08); color:var(--muted); font-weight:600; font-size:.72rem;
+  text-transform:uppercase; letter-spacing:.06em; padding:.7rem 1rem; text-align:left; }
+.client-table td { padding:.75rem 1rem; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle; }
+.client-table tr:hover td { background:rgba(255,255,255,.02); }
+
+.status-badge { display:inline-block; padding:.2rem .7rem; border-radius:20px; font-size:.72rem; font-weight:600; }
+.status-active   { background:rgba(34,197,94,.12); color:#22c55e; border:1px solid rgba(34,197,94,.25); }
+.status-paused   { background:rgba(234,179,8,.12);  color:#eab308; border:1px solid rgba(234,179,8,.25); }
+.status-terminated { background:rgba(239,68,68,.12); color:#ef4444; border:1px solid rgba(239,68,68,.25); }
+
+.broker-chip { display:inline-block; padding:.15rem .55rem; border-radius:6px; font-size:.7rem; font-weight:700;
+  background:rgba(59,130,246,.12); color:var(--blue); border:1px solid rgba(59,130,246,.2); text-transform:uppercase; }
+
+.add-client-form { background:var(--s1); border:1px solid var(--border); border-radius:12px; padding:1.5rem; margin-bottom:1.5rem; }
+.form-row { display:grid; grid-template-columns:repeat(3,1fr); gap:1rem; margin-bottom:1rem; }
+.form-row-2 { display:grid; grid-template-columns:repeat(2,1fr); gap:1rem; margin-bottom:1rem; }
+.form-group label { display:block; font-size:.75rem; color:var(--muted); font-weight:600; margin-bottom:.4rem; text-transform:uppercase; letter-spacing:.05em; }
+.form-group input, .form-group select {
+  width:100%; background:var(--bg); border:1px solid var(--border); border-radius:8px;
+  color:var(--text); padding:.6rem .9rem; font-size:.88rem; outline:none; }
+.form-group input:focus, .form-group select:focus { border-color:var(--blue); }
+
+.trade-hist-table { width:100%; border-collapse:collapse; font-size:.83rem; }
+.trade-hist-table th { background:rgba(59,130,246,.06); color:var(--muted); font-size:.7rem; text-transform:uppercase; padding:.6rem .9rem; }
+.trade-hist-table td { padding:.65rem .9rem; border-bottom:1px solid rgba(255,255,255,.04); }
+
+.fm-section { background:var(--s1); border:1px solid var(--border); border-radius:12px; padding:1.5rem; margin-bottom:1.5rem; }
+.section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.2rem; }
+.section-header h3 { font-size:1rem; font-weight:700; }
+
+.execute-panel { background:rgba(59,130,246,.06); border:1px solid rgba(59,130,246,.2); border-radius:10px; padding:1.2rem; margin-bottom:1.5rem; }
+.execute-row { display:flex; gap:1rem; align-items:flex-end; flex-wrap:wrap; }
+
+@media(max-width:768px){ .fm-grid{grid-template-columns:repeat(2,1fr);} .form-row{grid-template-columns:1fr;} }
+</style>
+
+<div class="page-header" style="margin-bottom:1.5rem;">
+  <div>
+    <h1 style="font-size:1.4rem;font-weight:800;margin:0;">Fund Manager</h1>
+    <p style="color:var(--muted);font-size:.85rem;margin:.3rem 0 0;">
+      Manage multiple client accounts · Execute trades across all clients simultaneously
+      {% if fm_profile.sebi_ra_number %}<span style="margin-left:.8rem;background:rgba(59,130,246,.12);color:var(--blue);padding:.15rem .6rem;border-radius:20px;font-size:.72rem;font-weight:700;">SEBI RA {{ fm_profile.sebi_ra_number }}</span>{% endif %}
+    </p>
+  </div>
+  <button onclick="document.getElementById('addClientSection').classList.toggle('hidden')"
+          style="background:var(--blue);color:#fff;border:none;padding:.6rem 1.2rem;border-radius:8px;font-weight:600;cursor:pointer;font-size:.88rem;">
+    + Add Client
+  </button>
+</div>
+
+{% if messages %}
+{% for msg in messages %}
+<div style="background:{% if 'successfully' in msg.message %}rgba(34,197,94,.1){% else %}rgba(239,68,68,.1){% endif %};border:1px solid {% if 'successfully' in msg.message %}rgba(34,197,94,.25){% else %}rgba(239,68,68,.25){% endif %};border-radius:8px;padding:.8rem 1rem;margin-bottom:1rem;font-size:.85rem;color:{% if 'successfully' in msg.message %}var(--green){% else %}var(--red){% endif %};">
+  {{ msg }}
+</div>
+{% endfor %}
+{% endif %}
+
+<!-- KPI Strip -->
+<div class="fm-grid">
+  <div class="fm-kpi">
+    <div class="label">Total Clients</div>
+    <div class="value">{{ client_count }}</div>
+    <div style="font-size:.75rem;color:var(--muted);margin-top:.3rem;">Active accounts</div>
+  </div>
+  <div class="fm-kpi">
+    <div class="label">Total AUM</div>
+    <div class="value">₹{{ total_aum|floatformat:0 }}</div>
+    <div style="font-size:.75rem;color:var(--muted);margin-top:.3rem;">Allocated capital</div>
+  </div>
+  <div class="fm-kpi">
+    <div class="label">Realised P&L</div>
+    <div class="value {% if total_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}</div>
+    <div style="font-size:.75rem;color:var(--muted);margin-top:.3rem;">All clients combined</div>
+  </div>
+  <div class="fm-kpi">
+    <div class="label">Fund Trades</div>
+    <div class="value">{{ recent_trades|length }}</div>
+    <div style="font-size:.75rem;color:var(--muted);margin-top:.3rem;">Executed signals</div>
+  </div>
+</div>
+
+<!-- Add Client Form -->
+<div id="addClientSection" class="add-client-form hidden">
+  <h3 style="font-size:.95rem;font-weight:700;margin:0 0 1.2rem;">Add Client Account</h3>
+  <form method="post">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_client">
+    <div class="form-row">
+      <div class="form-group">
+        <label>Client Name</label>
+        <input type="text" name="client_name" placeholder="Full Name" required>
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" name="client_email" placeholder="client@email.com">
+      </div>
+      <div class="form-group">
+        <label>Broker</label>
+        <select name="broker">
+          <option value="upstox">Upstox</option>
+          <option value="kite">Zerodha Kite</option>
+          <option value="dhan">Dhan</option>
+          <option value="fyers">Fyers</option>
+          <option value="angelone">Angel One</option>
+          <option value="icici">ICICI Breeze</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Broker Client ID</label>
+        <input type="text" name="broker_client_id" placeholder="Client ID / UCC">
+      </div>
+      <div class="form-group">
+        <label>Broker Access Token</label>
+        <input type="password" name="broker_token" placeholder="Access token">
+      </div>
+      <div class="form-group">
+        <label>Allocated Capital (₹)</label>
+        <input type="number" name="capital" value="100000" step="10000" min="10000">
+      </div>
+    </div>
+    <div class="form-row-2">
+      <div class="form-group">
+        <label>Risk Multiplier <span style="color:var(--muted);font-weight:400;">(1x = same lots as reference)</span></label>
+        <input type="number" name="risk_multiplier" value="1.0" step="0.1" min="0.1" max="5">
+      </div>
+      <div style="display:flex;align-items:flex-end;gap:.8rem;">
+        <button type="submit" style="background:var(--blue);color:#fff;border:none;padding:.65rem 1.4rem;border-radius:8px;font-weight:600;cursor:pointer;">Add Client</button>
+        <button type="button" onclick="document.getElementById('addClientSection').classList.add('hidden')"
+                style="background:transparent;color:var(--muted);border:1px solid var(--border);padding:.65rem 1rem;border-radius:8px;cursor:pointer;">Cancel</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Execute Across All Clients -->
+<div class="execute-panel">
+  <div style="font-size:.85rem;font-weight:700;margin-bottom:.9rem;color:var(--blue);">
+    ⚡ Execute Signal Across All {{ client_count }} Active Client{% if client_count != 1 %}s{% endif %}
+  </div>
+  <form method="post" action="/autotrade/api/fund/execute/" id="fundExecForm">
+    {% csrf_token %}
+    <div class="execute-row">
+      <div class="form-group" style="flex:1;min-width:120px;">
+        <label>Index</label>
+        <select name="index" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;font-size:.85rem;width:100%;">
+          <option>NIFTY</option><option>BANKNIFTY</option><option>SENSEX</option>
+        </select>
+      </div>
+      <div class="form-group" style="flex:1;min-width:100px;">
+        <label>Direction</label>
+        <select name="direction" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;font-size:.85rem;width:100%;">
+          <option value="CE">CE (CALL)</option><option value="PE">PE (PUT)</option>
+        </select>
+      </div>
+      <div class="form-group" style="flex:1;min-width:120px;">
+        <label>Strike</label>
+        <input type="number" name="strike" placeholder="e.g. 24000" step="50"
+               style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;font-size:.85rem;width:100%;">
+      </div>
+      <div class="form-group" style="flex:0;min-width:80px;">
+        <label>Ref Lots</label>
+        <input type="number" name="lots" value="1" min="1"
+               style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;font-size:.85rem;width:100%;">
+      </div>
+      <button type="button" onclick="executeFundTrade()"
+              style="background:linear-gradient(135deg,#3b82f6,#2563eb);color:#fff;border:none;padding:.6rem 1.4rem;border-radius:8px;font-weight:700;cursor:pointer;white-space:nowrap;{% if client_count == 0 %}opacity:.5;pointer-events:none;{% endif %}">
+        Execute All
+      </button>
+    </div>
+  </form>
+  <div id="execResult" style="display:none;margin-top:.8rem;font-size:.83rem;"></div>
+</div>
+
+<!-- Client Table -->
+<div class="fm-section">
+  <div class="section-header">
+    <h3>Client Accounts <span style="background:rgba(59,130,246,.12);color:var(--blue);padding:.15rem .55rem;border-radius:20px;font-size:.75rem;font-weight:700;margin-left:.5rem;">{{ client_count }}</span></h3>
+    <a href="?export=csv" style="font-size:.78rem;color:var(--blue);text-decoration:none;">Export CSV ↓</a>
+  </div>
+  {% if clients %}
+  <div style="overflow-x:auto;">
+    <table class="client-table">
+      <thead>
+        <tr>
+          <th>Client</th><th>Broker</th><th>Capital</th><th>Risk ×</th><th>P&L</th><th>Status</th><th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for client in clients %}
+        <tr>
+          <td>
+            <div style="font-weight:600;">{{ client.client_name }}</div>
+            {% if client.client_email %}<div style="font-size:.75rem;color:var(--muted);">{{ client.client_email }}</div>{% endif %}
+          </td>
+          <td><span class="broker-chip">{{ client.broker }}</span></td>
+          <td style="font-family:'JetBrains Mono',monospace;">₹{{ client.allocated_capital|floatformat:0 }}</td>
+          <td style="font-family:'JetBrains Mono',monospace;">{{ client.risk_multiplier }}×</td>
+          <td style="font-family:'JetBrains Mono',monospace;{% if client.realised_pnl >= 0 %}color:var(--green);{% else %}color:var(--red);{% endif %}">
+            {% if client.realised_pnl >= 0 %}+{% endif %}₹{{ client.realised_pnl|floatformat:0 }}
+          </td>
+          <td><span class="status-badge status-{{ client.status }}">{{ client.status|title }}</span></td>
+          <td>
+            <form method="post" style="display:inline;" onsubmit="return confirm('Remove {{ client.client_name }}?');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="remove_client">
+              <input type="hidden" name="client_id" value="{{ client.id }}">
+              <button type="submit" style="background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);padding:.3rem .7rem;border-radius:6px;cursor:pointer;font-size:.75rem;">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div style="text-align:center;padding:3rem;color:var(--muted);">
+    <div style="font-size:2.5rem;margin-bottom:.8rem;">👥</div>
+    <div style="font-weight:600;margin-bottom:.4rem;">No clients added yet</div>
+    <div style="font-size:.83rem;">Add your first client account to start managing their trades.</div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Trade History -->
+<div class="fm-section">
+  <div class="section-header">
+    <h3>Fund Trade History</h3>
+  </div>
+  {% if recent_trades %}
+  <div style="overflow-x:auto;">
+    <table class="trade-hist-table">
+      <thead><tr><th>Date</th><th>Index</th><th>Signal</th><th>Lots</th><th>Filled</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for t in recent_trades %}
+        <tr>
+          <td style="color:var(--muted);font-size:.78rem;">{{ t.created_at|date:"d M H:i" }}</td>
+          <td style="font-weight:600;">{{ t.index }}</td>
+          <td><span style="color:{% if t.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};font-weight:700;">{{ t.direction }}</span> {{ t.strike }}</td>
+          <td>{{ t.lots_reference }}</td>
+          <td>{{ t.clients_filled }}/{{ t.clients_total }}</td>
+          <td>
+            <span style="padding:.2rem .7rem;border-radius:20px;font-size:.72rem;font-weight:600;
+              {% if t.status == 'complete' %}background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2);
+              {% elif t.status == 'partial' %}background:rgba(234,179,8,.12);color:#eab308;border:1px solid rgba(234,179,8,.2);
+              {% else %}background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.2);{% endif %}">
+              {{ t.status|title }}
+            </span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p style="color:var(--muted);font-size:.85rem;text-align:center;padding:2rem;">No fund trades executed yet.</p>
+  {% endif %}
+</div>
+
+<!-- Profile Settings -->
+<details style="margin-bottom:1.5rem;">
+  <summary style="cursor:pointer;font-size:.88rem;font-weight:600;color:var(--muted);padding:.5rem 0;list-style:none;">
+    ⚙️ Fund Manager Profile Settings
+  </summary>
+  <div style="background:var(--s1);border:1px solid var(--border);border-radius:10px;padding:1.2rem;margin-top:.8rem;">
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="update_profile">
+      <div class="form-row-2">
+        <div class="form-group">
+          <label>Display Name</label>
+          <input type="text" name="display_name" value="{{ fm_profile.display_name }}">
+        </div>
+        <div class="form-group">
+          <label>SEBI RA Number (optional)</label>
+          <input type="text" name="sebi_ra" value="{{ fm_profile.sebi_ra_number }}" placeholder="INH000XXXXXX">
+        </div>
+      </div>
+      <button type="submit" style="background:var(--blue);color:#fff;border:none;padding:.55rem 1.2rem;border-radius:8px;font-weight:600;cursor:pointer;font-size:.85rem;">Save Profile</button>
+    </form>
+  </div>
+</details>
+
+<script>
+async function executeFundTrade() {
+  const form = document.getElementById('fundExecForm');
+  const result = document.getElementById('execResult');
+  const data = new FormData(form);
+  result.style.display = 'block';
+  result.innerHTML = '<span style="color:var(--muted);">Executing across all clients…</span>';
+  try {
+    const resp = await fetch('/autotrade/api/fund/execute/', { method:'POST', body:data });
+    const json = await resp.json();
+    if (json.ok) {
+      result.innerHTML = `<span style="color:var(--green);">✅ Executed — ${json.filled}/${json.total} clients filled</span>` +
+        (json.errors.length ? `<br><span style="color:var(--red);font-size:.78rem;">${json.errors.join(', ')}</span>` : '');
+      setTimeout(() => location.reload(), 2000);
+    } else {
+      result.innerHTML = `<span style="color:var(--red);">Error: ${json.error || 'Unknown error'}</span>`;
+    }
+  } catch(e) {
+    result.innerHTML = `<span style="color:var(--red);">Network error: ${e}</span>`;
+  }
+}
+</script>
+{% endblock %}

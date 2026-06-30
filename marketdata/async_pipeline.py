@@ -9,6 +9,7 @@ Architecture:
     → each index refresh uses aiohttp + redis.asyncio
     → results stored in same L1/L2 cache as sync pipeline
 """
+
 from __future__ import annotations
 import asyncio
 import datetime
@@ -37,6 +38,7 @@ def get_health() -> dict:
 
 
 # ── Async fetch function ────────────────────────────────────────────
+
 
 async def fetch_index_async(
     index: str,
@@ -78,7 +80,9 @@ async def _pipeline_loop(refresh_interval: float = 3.0):
             if errors:
                 _health["errors"] += errors
                 _health["consecutive_errors"] += errors
-                logger.warning("Async pipeline: %d/%d indices failed", errors, len(indices))
+                logger.warning(
+                    "Async pipeline: %d/%d indices failed", errors, len(indices)
+                )
             else:
                 _health["consecutive_errors"] = 0
         except Exception as e:
@@ -89,6 +93,7 @@ async def _pipeline_loop(refresh_interval: float = 3.0):
 
 
 # ── Thread entry point ──────────────────────────────────────────────
+
 
 def _run_async_loop(refresh_interval: float = 3.0):
     """

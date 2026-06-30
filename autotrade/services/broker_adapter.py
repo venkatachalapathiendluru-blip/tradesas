@@ -1,0 +1,604 @@
+"""
+Broker adapter pattern — one interface for Upstox, Kite, Dhan.
+Only import heavy SDKs inside each subclass so unused brokers don't crash.
+"""
+
+from __future__ import annotations
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+class BrokerAdapter:
+    """Abstract base — all brokers implement this interface."""
+
+    def __init__(self, profile):
+        self.profile = profile
+
+    # ── core order operations ────────────────────────────────────────────────
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        """Place a market BUY order; returns broker order_id."""
+        raise NotImplementedError
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        """Place a market SELL order; returns broker order_id."""
+        raise NotImplementedError
+
+    def place_sl_sell(
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+    ) -> str:
+        """Place a stop-loss SELL order; returns broker order_id."""
+        raise NotImplementedError
+
+    def cancel_order(self, order_id: str) -> bool:
+        raise NotImplementedError
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        """Last traded price of a single instrument."""
+        raise NotImplementedError
+
+    def get_margins(self) -> dict:
+        """Return dict with at least {'available': float, 'used': float}."""
+        raise NotImplementedError
+
+    def get_positions(self) -> list[dict]:
+        """Return list of open positions."""
+        raise NotImplementedError
+
+
+# ── Upstox ──────────────────────────────────────────────────────────────────
+
+
+class UpstoxAdapter(BrokerAdapter):
+    """Thin wrapper around the UpstoxOrderService class."""
+
+    def _service(self):
+        from autotrade.services.upstox_orders import UpstoxOrderService
+        return UpstoxOrderService(self.profile.upstox_access_token)
+
+    def _order_id(self, result: dict) -> str:
+        return str(result.get("order_id") or result.get("data", {}).get("order_id") or "")
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        result = self._service().place_market_buy(instrument_key, qty)
+        return self._order_id(result)
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        result = self._service().place_market_sell(instrument_key, qty)
+        return self._order_id(result)
+
+    def place_sl_sell(
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+    ) -> str:
+        result = self._service().place_sl_sell(instrument_key, qty, trigger_price, limit_price)
+        return self._order_id(result)
+
+    def cancel_order(self, order_id: str) -> bool:
+        result = self._service().cancel_order(order_id)
+        return result.get("status") == "success"
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        from optionchain.upstox import fetch_market_quotes
+
+        try:
+            data = fetch_market_quotes([instrument_key])
+            return data.get(instrument_key, {}).get("last_price")
+        except Exception:
+            return None
+
+    def get_margins(self) -> dict:
+        try:
+            margin = self._service().get_available_margin()
+            return {"available": margin, "used": 0}
+        except Exception:
+            return {"available": 0, "used": 0}
+
+    def get_positions(self) -> list[dict]:
+        try:
+            return self._service().get_positions() or []
+        except Exception:
+            return []
+
+
+# ── Kite (Zerodha) ──────────────────────────────────────────────────────────
+
+
+class KiteAdapter(BrokerAdapter):
+    """KiteConnect v4 adapter."""
+
+    def _kite(self):
+        from kiteconnect import KiteConnect
+
+        kite = KiteConnect(api_key=self.profile.kite_api_key)
+        kite.set_access_token(self.profile.kite_access_token)
+        return kite
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        from kiteconnect import KiteConnect
+
+        kite = self._kite()
+        # instrument_key format: "NSE:NIFTY2461523500CE"
+        exchange, tradingsymbol = (
+            instrument_key.split(":", 1)
+            if ":" in instrument_key
+            else ("NFO", instrument_key)
+        )
+        order_id = kite.place_order(
+            variety=KiteConnect.VARIETY_REGULAR,
+            exchange=exchange,
+            tradingsymbol=tradingsymbol,
+            transaction_type=KiteConnect.TRANSACTION_TYPE_BUY,
+            quantity=qty,
+            product=KiteConnect.PRODUCT_MIS,
+            order_type=KiteConnect.ORDER_TYPE_MARKET,
+        )
+        return str(order_id)
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        from kiteconnect import KiteConnect
+
+        kite = self._kite()
+        exchange, tradingsymbol = (
+            instrument_key.split(":", 1)
+            if ":" in instrument_key
+            else ("NFO", instrument_key)
+        )
+        order_id = kite.place_order(
+            variety=KiteConnect.VARIETY_REGULAR,
+            exchange=exchange,
+            tradingsymbol=tradingsymbol,
+            transaction_type=KiteConnect.TRANSACTION_TYPE_SELL,
+            quantity=qty,
+            product=KiteConnect.PRODUCT_MIS,
+            order_type=KiteConnect.ORDER_TYPE_MARKET,
+        )
+        return str(order_id)
+
+    def place_sl_sell(
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+    ) -> str:
+        from kiteconnect import KiteConnect
+
+        kite = self._kite()
+        exchange, tradingsymbol = (
+            instrument_key.split(":", 1)
+            if ":" in instrument_key
+            else ("NFO", instrument_key)
+        )
+        order_id = kite.place_order(
+            variety=KiteConnect.VARIETY_REGULAR,
+            exchange=exchange,
+            tradingsymbol=tradingsymbol,
+            transaction_type=KiteConnect.TRANSACTION_TYPE_SELL,
+            quantity=qty,
+            product=KiteConnect.PRODUCT_MIS,
+            order_type=KiteConnect.ORDER_TYPE_SL,
+            trigger_price=trigger_price,
+            price=limit_price,
+        )
+        return str(order_id)
+
+    def cancel_order(self, order_id: str) -> bool:
+        from kiteconnect import KiteConnect
+
+        try:
+            self._kite().cancel_order(
+                variety=KiteConnect.VARIETY_REGULAR, order_id=order_id
+            )
+            return True
+        except Exception as e:
+            logger.error("Kite cancel_order error: %s", e)
+            return False
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        try:
+            quote = self._kite().ltp([instrument_key])
+            return quote.get(instrument_key, {}).get("last_price")
+        except Exception:
+            return None
+
+    def get_margins(self) -> dict:
+        try:
+            data = self._kite().margins(segment="equity")
+            avail = data.get("net", 0)
+            return {"available": float(avail), "used": 0}
+        except Exception:
+            return {"available": 0, "used": 0}
+
+    def get_positions(self) -> list[dict]:
+        try:
+            data = self._kite().positions()
+            return data.get("day", [])
+        except Exception:
+            return []
+
+
+# ── Dhan ────────────────────────────────────────────────────────────────────
+
+
+class DhanAdapter(BrokerAdapter):
+    """dhanhq v2 adapter."""
+
+    def _dhan(self):
+        from dhanhq import dhanhq
+
+        return dhanhq(
+            client_id=self.profile.dhan_client_id,
+            access_token=self.profile.dhan_access_token,
+        )
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        from dhanhq import dhanhq as DhanHQ
+
+        dhan = self._dhan()
+        # instrument_key: security_id (numeric string for Dhan)
+        result = dhan.place_order(
+            security_id=instrument_key,
+            exchange_segment=DhanHQ.NSE_FNO,
+            transaction_type=DhanHQ.BUY,
+            quantity=qty,
+            order_type=DhanHQ.MARKET,
+            product_type=DhanHQ.INTRA,
+            price=0,
+        )
+        return str(result.get("data", {}).get("orderId", ""))
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        from dhanhq import dhanhq as DhanHQ
+
+        dhan = self._dhan()
+        result = dhan.place_order(
+            security_id=instrument_key,
+            exchange_segment=DhanHQ.NSE_FNO,
+            transaction_type=DhanHQ.SELL,
+            quantity=qty,
+            order_type=DhanHQ.MARKET,
+            product_type=DhanHQ.INTRA,
+            price=0,
+        )
+        return str(result.get("data", {}).get("orderId", ""))
+
+    def place_sl_sell(
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+    ) -> str:
+        from dhanhq import dhanhq as DhanHQ
+
+        dhan = self._dhan()
+        result = dhan.place_order(
+            security_id=instrument_key,
+            exchange_segment=DhanHQ.NSE_FNO,
+            transaction_type=DhanHQ.SELL,
+            quantity=qty,
+            order_type=DhanHQ.STOP_LOSS,
+            product_type=DhanHQ.INTRA,
+            price=limit_price,
+            trigger_price=trigger_price,
+        )
+        return str(result.get("data", {}).get("orderId", ""))
+
+    def cancel_order(self, order_id: str) -> bool:
+        try:
+            self._dhan().cancel_order(order_id)
+            return True
+        except Exception as e:
+            logger.error("Dhan cancel_order error: %s", e)
+            return False
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        try:
+            from dhanhq import dhanhq as DhanHQ
+
+            result = self._dhan().get_ltp_data(
+                security_id=instrument_key,
+                exchange_segment=DhanHQ.NSE_FNO,
+            )
+            return result.get("data", {}).get("last_price")
+        except Exception:
+            return None
+
+    def get_margins(self) -> dict:
+        try:
+            data = self._dhan().get_fund_limits()
+            avail = data.get("data", {}).get("availabelBalance", 0)
+            return {"available": float(avail), "used": 0}
+        except Exception:
+            return {"available": 0, "used": 0}
+
+    def get_positions(self) -> list[dict]:
+        try:
+            result = self._dhan().get_positions()
+            return result.get("data", []) or []
+        except Exception:
+            return []
+
+
+# ── Fyers ────────────────────────────────────────────────────────────────────
+
+
+class FyersAdapter(BrokerAdapter):
+    """Fyers API v3 adapter."""
+
+    def _client(self):
+        from fyers_apiv3 import fyersModel
+        return fyersModel.FyersModel(
+            client_id=self.profile.fyers_app_id,
+            is_async=False,
+            token=self.profile.fyers_access_token,
+            log_path="",
+        )
+
+    def _fyers_symbol(self, instrument_key: str) -> str:
+        # Convert Upstox-style key or plain symbol to Fyers format: NSE:NIFTY26JULCE23500
+        return instrument_key if ":" in instrument_key else f"NSE:{instrument_key}"
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        data = {
+            "symbol": self._fyers_symbol(instrument_key),
+            "qty": qty,
+            "type": 2,          # Market
+            "side": 1,          # Buy
+            "productType": "INTRADAY",
+            "limitPrice": 0,
+            "stopPrice": 0,
+            "validity": "DAY",
+            "disclosedQty": 0,
+            "offlineOrder": False,
+        }
+        result = self._client().place_order(data=data)
+        return str(result.get("id", ""))
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        data = {
+            "symbol": self._fyers_symbol(instrument_key),
+            "qty": qty,
+            "type": 2,          # Market
+            "side": -1,         # Sell
+            "productType": "INTRADAY",
+            "limitPrice": 0,
+            "stopPrice": 0,
+            "validity": "DAY",
+            "disclosedQty": 0,
+            "offlineOrder": False,
+        }
+        result = self._client().place_order(data=data)
+        return str(result.get("id", ""))
+
+    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float) -> str:
+        data = {
+            "symbol": self._fyers_symbol(instrument_key),
+            "qty": qty,
+            "type": 4,          # Stop-Limit
+            "side": -1,         # Sell
+            "productType": "INTRADAY",
+            "limitPrice": limit_price,
+            "stopPrice": trigger_price,
+            "validity": "DAY",
+            "disclosedQty": 0,
+            "offlineOrder": False,
+        }
+        result = self._client().place_order(data=data)
+        return str(result.get("id", ""))
+
+    def cancel_order(self, order_id: str) -> bool:
+        try:
+            result = self._client().cancel_order(data={"id": order_id})
+            return result.get("s") == "ok"
+        except Exception as e:
+            logger.error("Fyers cancel_order error: %s", e)
+            return False
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        try:
+            result = self._client().quotes(data={"symbols": self._fyers_symbol(instrument_key)})
+            return result.get("d", [{}])[0].get("v", {}).get("lp")
+        except Exception:
+            return None
+
+    def get_margins(self) -> dict:
+        try:
+            result = self._client().funds()
+            fund_limit = result.get("fund_limit", [])
+            avail = next((x.get("equityAmount", 0) for x in fund_limit if x.get("title") == "Available Balance"), 0)
+            return {"available": float(avail), "used": 0}
+        except Exception:
+            return {"available": 0, "used": 0}
+
+    def get_positions(self) -> list[dict]:
+        try:
+            result = self._client().positions()
+            return result.get("netPositions", []) or []
+        except Exception:
+            return []
+
+
+# ── Angel One (SmartAPI) ─────────────────────────────────────────────────────
+
+
+class AngelOneAdapter(BrokerAdapter):
+    """Angel One SmartAPI adapter (smartapi-python installed)."""
+
+    def _smartapi(self):
+        from SmartApi import SmartConnect
+        import pyotp
+        obj = SmartConnect(api_key=self.profile.angel_one_api_key)
+        totp = pyotp.TOTP(self.profile.angel_one_totp_secret).now() if self.profile.angel_one_totp_secret else ""
+        if not self.profile.angel_one_access_token:
+            data = obj.generateSession(
+                self.profile.angel_one_client_id,
+                self.profile.angel_one_pin,
+                totp,
+            )
+            token = data.get("data", {}).get("jwtToken", "")
+            if token:
+                self.profile.angel_one_access_token = token
+                self.profile.save(update_fields=["angel_one_access_token", "angel_one_connected_at"])
+        else:
+            obj.setAccessToken(self.profile.angel_one_access_token)
+        return obj
+
+    def _angel_order(self, symbol_token: str, qty: int, txn_type: str, order_type: str = "MARKET",
+                     price: float = 0, trigger_price: float = 0) -> str:
+        order = {
+            "variety": "NORMAL",
+            "tradingsymbol": symbol_token,
+            "symboltoken": symbol_token,
+            "transactiontype": txn_type,
+            "exchange": "NFO",
+            "ordertype": order_type,
+            "producttype": "INTRADAY",
+            "duration": "DAY",
+            "price": str(price),
+            "squareoff": "0",
+            "stoploss": "0",
+            "quantity": str(qty),
+            "triggerprice": str(trigger_price),
+        }
+        result = self._smartapi().placeOrder(order)
+        return str(result.get("data", {}).get("orderid", ""))
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        return self._angel_order(instrument_key, qty, "BUY")
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        return self._angel_order(instrument_key, qty, "SELL")
+
+    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float) -> str:
+        return self._angel_order(instrument_key, qty, "SELL", "STOPLOSS_LIMIT", limit_price, trigger_price)
+
+    def cancel_order(self, order_id: str) -> bool:
+        try:
+            self._smartapi().cancelOrder(order_id, "NORMAL")
+            return True
+        except Exception as e:
+            logger.error("AngelOne cancel_order error: %s", e)
+            return False
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        try:
+            result = self._smartapi().ltpData("NFO", instrument_key, instrument_key)
+            return result.get("data", {}).get("ltp")
+        except Exception:
+            return None
+
+    def get_margins(self) -> dict:
+        try:
+            result = self._smartapi().rmsLimit()
+            data = result.get("data", {})
+            avail = data.get("availablecash", 0)
+            used = data.get("utiliseddebits", 0)
+            return {"available": float(avail), "used": float(used)}
+        except Exception:
+            return {"available": 0, "used": 0}
+
+    def get_positions(self) -> list[dict]:
+        try:
+            result = self._smartapi().position()
+            return result.get("data", []) or []
+        except Exception:
+            return []
+
+
+# ── ICICI Breeze ─────────────────────────────────────────────────────────────
+
+
+class ICICIBreezeAdapter(BrokerAdapter):
+    """ICICI Direct Breeze Connect adapter."""
+
+    def _breeze(self):
+        from breeze_connect import BreezeConnect
+        breeze = BreezeConnect(api_key=self.profile.icici_api_key)
+        breeze.generate_session(
+            api_secret=self.profile.icici_api_secret,
+            session_token=self.profile.icici_access_token,
+        )
+        return breeze
+
+    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+        result = self._breeze().place_order(
+            stock_code=instrument_key,
+            exchange_code="NFO",
+            product="options",
+            action="buy",
+            order_type="market",
+            quantity=qty,
+            price="0",
+            validity="day",
+        )
+        return str(result.get("Success", {}).get("order_id", ""))
+
+    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+        result = self._breeze().place_order(
+            stock_code=instrument_key,
+            exchange_code="NFO",
+            product="options",
+            action="sell",
+            order_type="market",
+            quantity=qty,
+            price="0",
+            validity="day",
+        )
+        return str(result.get("Success", {}).get("order_id", ""))
+
+    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float) -> str:
+        result = self._breeze().place_order(
+            stock_code=instrument_key,
+            exchange_code="NFO",
+            product="options",
+            action="sell",
+            order_type="stop_loss",
+            quantity=qty,
+            price=str(limit_price),
+            stoploss=str(trigger_price),
+            validity="day",
+        )
+        return str(result.get("Success", {}).get("order_id", ""))
+
+    def cancel_order(self, order_id: str) -> bool:
+        try:
+            self._breeze().cancel_order(exchange_code="NFO", order_id=order_id)
+            return True
+        except Exception as e:
+            logger.error("ICICI cancel_order error: %s", e)
+            return False
+
+    def get_ltp(self, instrument_key: str) -> float | None:
+        try:
+            result = self._breeze().get_quotes(stock_code=instrument_key, exchange_code="NFO")
+            return result.get("Success", [{}])[0].get("last_rate")
+        except Exception:
+            return None
+
+    def get_margins(self) -> dict:
+        try:
+            result = self._breeze().get_margin(exchange_code="NFO")
+            data = result.get("Success", [{}])[0]
+            return {"available": float(data.get("available_margin", 0)), "used": float(data.get("utilised_margin", 0))}
+        except Exception:
+            return {"available": 0, "used": 0}
+
+    def get_positions(self) -> list[dict]:
+        try:
+            result = self._breeze().get_portfolio_positions()
+            return result.get("Success", []) or []
+        except Exception:
+            return []
+
+
+# ── Factory ──────────────────────────────────────────────────────────────────
+
+
+def get_broker_adapter(profile) -> BrokerAdapter:
+    """Return the right adapter for a user's active broker selection."""
+    broker = getattr(profile, "broker", "upstox")
+    if broker == "kite":
+        return KiteAdapter(profile)
+    if broker == "dhan":
+        return DhanAdapter(profile)
+    if broker == "fyers":
+        return FyersAdapter(profile)
+    if broker == "angelone":
+        return AngelOneAdapter(profile)
+    if broker == "icici":
+        return ICICIBreezeAdapter(profile)
+    return UpstoxAdapter(profile)

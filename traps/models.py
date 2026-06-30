@@ -1,32 +1,36 @@
 from django.db import models
 from django.utils import timezone
 
-
 # ─── OI Snapshot (every 5 min per strike) ──────────────────────────────────
 
+
 class OISnapshot(models.Model):
-    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")]
+    INDEX_CHOICES = [
+        ("NIFTY", "NIFTY"),
+        ("BANKNIFTY", "BANKNIFTY"),
+        ("SENSEX", "SENSEX"),
+    ]
 
-    index        = models.CharField(max_length=20, choices=INDEX_CHOICES)
-    strike       = models.IntegerField()
-    timestamp    = models.DateTimeField(db_index=True)
-    spot         = models.FloatField(default=0)
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES)
+    strike = models.IntegerField()
+    timestamp = models.DateTimeField(db_index=True)
+    spot = models.FloatField(default=0)
 
-    call_oi      = models.BigIntegerField(default=0)
-    put_oi       = models.BigIntegerField(default=0)
-    call_volume  = models.BigIntegerField(default=0)
-    put_volume   = models.BigIntegerField(default=0)
-    call_iv      = models.FloatField(default=0)
-    put_iv       = models.FloatField(default=0)
-    call_ltp     = models.FloatField(default=0)
-    put_ltp      = models.FloatField(default=0)
-    call_bid     = models.FloatField(default=0)
-    call_ask     = models.FloatField(default=0)
-    put_bid      = models.FloatField(default=0)
-    put_ask      = models.FloatField(default=0)
+    call_oi = models.BigIntegerField(default=0)
+    put_oi = models.BigIntegerField(default=0)
+    call_volume = models.BigIntegerField(default=0)
+    put_volume = models.BigIntegerField(default=0)
+    call_iv = models.FloatField(default=0)
+    put_iv = models.FloatField(default=0)
+    call_ltp = models.FloatField(default=0)
+    put_ltp = models.FloatField(default=0)
+    call_bid = models.FloatField(default=0)
+    call_ask = models.FloatField(default=0)
+    put_bid = models.FloatField(default=0)
+    put_ask = models.FloatField(default=0)
 
-    pcr_overall  = models.FloatField(default=1.0)
-    max_pain     = models.FloatField(default=0)
+    pcr_overall = models.FloatField(default=1.0)
+    max_pain = models.FloatField(default=0)
 
     class Meta:
         ordering = ["-timestamp"]
@@ -41,65 +45,70 @@ class OISnapshot(models.Model):
 
 # ─── Trap Signal ────────────────────────────────────────────────────────────
 
+
 class TrapSignal(models.Model):
     TRAP_TYPES = [
-        ("BUYER_TRAP",        "Buyer Trap"),
-        ("SELLER_TRAP",       "Seller Trap"),
-        ("FAKE_BREAKOUT",     "Fake Breakout"),
-        ("FAKE_BREAKDOWN",    "Fake Breakdown"),
+        ("BUYER_TRAP", "Buyer Trap"),
+        ("SELLER_TRAP", "Seller Trap"),
+        ("FAKE_BREAKOUT", "Fake Breakout"),
+        ("FAKE_BREAKDOWN", "Fake Breakdown"),
         ("LIQUIDITY_SWEEP_HIGH", "Liquidity Sweep High"),
-        ("LIQUIDITY_SWEEP_LOW",  "Liquidity Sweep Low"),
-        ("BIG_MOVE_SETUP",    "Big Move Setup"),
-        ("PCR_EXTREME",       "PCR Extreme"),
-        ("MAX_PAIN_MAGNET",   "Max Pain Magnet"),
-        ("OI_UNWIND",         "OI Unwind"),
-        ("COMPRESSION",       "Compression Breakout"),
-        ("ORDER_BLOCK",       "Order Block Retest"),
-        ("FVG_FILL",          "Fair Value Gap Fill"),
+        ("LIQUIDITY_SWEEP_LOW", "Liquidity Sweep Low"),
+        ("BIG_MOVE_SETUP", "Big Move Setup"),
+        ("PCR_EXTREME", "PCR Extreme"),
+        ("MAX_PAIN_MAGNET", "Max Pain Magnet"),
+        ("OI_UNWIND", "OI Unwind"),
+        ("COMPRESSION", "Compression Breakout"),
+        ("ORDER_BLOCK", "Order Block Retest"),
+        ("FVG_FILL", "Fair Value Gap Fill"),
         ("INSTITUTIONAL_BUILD", "Institutional Buildup"),
     ]
     ACTION_CHOICES = [
-        ("BUY_CE",   "Buy Call (BUY CE)"),
-        ("BUY_PE",   "Buy Put (BUY PE)"),
+        ("BUY_CE", "Buy Call (BUY CE)"),
+        ("BUY_PE", "Buy Put (BUY PE)"),
         ("STRADDLE", "Buy Straddle"),
-        ("WAIT",     "Wait for Confirmation"),
+        ("WAIT", "Wait for Confirmation"),
     ]
     STATUS_CHOICES = [
-        ("ACTIVE",   "Active"),
-        ("TRIGGERED","Triggered"),
-        ("EXPIRED",  "Expired"),
-        ("INVALID",  "Invalid"),
+        ("ACTIVE", "Active"),
+        ("TRIGGERED", "Triggered"),
+        ("EXPIRED", "Expired"),
+        ("INVALID", "Invalid"),
     ]
-    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")]
+    INDEX_CHOICES = [
+        ("NIFTY", "NIFTY"),
+        ("BANKNIFTY", "BANKNIFTY"),
+        ("SENSEX", "SENSEX"),
+    ]
 
-    index         = models.CharField(max_length=20, choices=INDEX_CHOICES)
-    trap_type     = models.CharField(max_length=30, choices=TRAP_TYPES)
-    action        = models.CharField(max_length=10, choices=ACTION_CHOICES)
-    confidence    = models.IntegerField(default=50, help_text="0-100 score")
-    status        = models.CharField(max_length=10, choices=STATUS_CHOICES, default="ACTIVE")
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES)
+    trap_type = models.CharField(max_length=30, choices=TRAP_TYPES)
+    action = models.CharField(max_length=10, choices=ACTION_CHOICES)
+    confidence = models.IntegerField(default=50, help_text="0-100 score")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="ACTIVE")
 
-    spot          = models.FloatField(default=0)
-    strike        = models.IntegerField(default=0)
-    expiry        = models.CharField(max_length=20, blank=True)
+    spot = models.FloatField(default=0)
+    strike = models.IntegerField(default=0)
+    expiry = models.CharField(max_length=20, blank=True)
 
-    entry_lo      = models.FloatField(default=0)
-    entry_hi      = models.FloatField(default=0)
-    target1       = models.FloatField(default=0)
-    target2       = models.FloatField(default=0)
-    stop_loss     = models.FloatField(default=0)
+    entry_lo = models.FloatField(default=0)
+    entry_hi = models.FloatField(default=0)
+    target1 = models.FloatField(default=0)
+    target2 = models.FloatField(default=0)
+    stop_loss = models.FloatField(default=0)
 
     pcr_at_signal = models.FloatField(default=1.0)
     vix_at_signal = models.FloatField(default=0)
-    max_pain      = models.FloatField(default=0)
+    max_pain = models.FloatField(default=0)
 
     trigger_reasons = models.JSONField(default=list)
-    missed_reasons  = models.JSONField(default=list)
+    missed_reasons = models.JSONField(default=list)
 
-    key_level       = models.FloatField(default=0, help_text="S/R / OB level that triggered")
-    oi_flow_score   = models.IntegerField(default=0, help_text="-100 to +100")
+    key_level = models.FloatField(default=0, help_text="S/R / OB level that triggered")
+    oi_flow_score = models.IntegerField(default=0, help_text="-100 to +100")
 
-    created_at    = models.DateTimeField(auto_now_add=True, db_index=True)
-    expires_at    = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -135,33 +144,38 @@ class TrapSignal(models.Model):
 
 # ─── Smart Money Levels (computed daily at 8:45 AM) ─────────────────────────
 
+
 class SmartMoneyLevel(models.Model):
     LEVEL_TYPES = [
-        ("ORDER_BLOCK_BULL",  "Bullish Order Block"),
-        ("ORDER_BLOCK_BEAR",  "Bearish Order Block"),
-        ("FVG_BULL",          "Bullish Fair Value Gap"),
-        ("FVG_BEAR",          "Bearish Fair Value Gap"),
-        ("LIQUIDITY_HIGH",    "Liquidity — Equal Highs"),
-        ("LIQUIDITY_LOW",     "Liquidity — Equal Lows"),
-        ("SUPPORT",           "Key Support"),
-        ("RESISTANCE",        "Key Resistance"),
-        ("MAX_PAIN",          "Max Pain Level"),
-        ("PREV_HIGH",         "Previous Day High"),
-        ("PREV_LOW",          "Previous Day Low"),
-        ("WEEKLY_HIGH",       "Weekly High"),
-        ("WEEKLY_LOW",        "Weekly Low"),
+        ("ORDER_BLOCK_BULL", "Bullish Order Block"),
+        ("ORDER_BLOCK_BEAR", "Bearish Order Block"),
+        ("FVG_BULL", "Bullish Fair Value Gap"),
+        ("FVG_BEAR", "Bearish Fair Value Gap"),
+        ("LIQUIDITY_HIGH", "Liquidity — Equal Highs"),
+        ("LIQUIDITY_LOW", "Liquidity — Equal Lows"),
+        ("SUPPORT", "Key Support"),
+        ("RESISTANCE", "Key Resistance"),
+        ("MAX_PAIN", "Max Pain Level"),
+        ("PREV_HIGH", "Previous Day High"),
+        ("PREV_LOW", "Previous Day Low"),
+        ("WEEKLY_HIGH", "Weekly High"),
+        ("WEEKLY_LOW", "Weekly Low"),
     ]
-    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")]
+    INDEX_CHOICES = [
+        ("NIFTY", "NIFTY"),
+        ("BANKNIFTY", "BANKNIFTY"),
+        ("SENSEX", "SENSEX"),
+    ]
 
-    index       = models.CharField(max_length=20, choices=INDEX_CHOICES)
-    date        = models.DateField(db_index=True)
-    level_type  = models.CharField(max_length=25, choices=LEVEL_TYPES)
-    price       = models.FloatField()
-    price_high  = models.FloatField(default=0, help_text="For zones: upper bound")
-    price_low   = models.FloatField(default=0, help_text="For zones: lower bound")
-    strength    = models.IntegerField(default=50, help_text="0-100 significance")
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES)
+    date = models.DateField(db_index=True)
+    level_type = models.CharField(max_length=25, choices=LEVEL_TYPES)
+    price = models.FloatField()
+    price_high = models.FloatField(default=0, help_text="For zones: upper bound")
+    price_low = models.FloatField(default=0, help_text="For zones: lower bound")
+    strength = models.IntegerField(default=50, help_text="0-100 significance")
     description = models.CharField(max_length=200, blank=True)
-    is_active   = models.BooleanField(default=True)
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         ordering = ["price"]
@@ -173,47 +187,67 @@ class SmartMoneyLevel(models.Model):
     @property
     def is_bullish(self):
         return self.level_type in (
-            "ORDER_BLOCK_BULL", "FVG_BULL", "LIQUIDITY_LOW", "SUPPORT",
-            "PREV_LOW", "WEEKLY_LOW",
+            "ORDER_BLOCK_BULL",
+            "FVG_BULL",
+            "LIQUIDITY_LOW",
+            "SUPPORT",
+            "PREV_LOW",
+            "WEEKLY_LOW",
         )
 
     @property
     def color_class(self):
-        if self.level_type in ("ORDER_BLOCK_BULL", "FVG_BULL", "SUPPORT", "LIQUIDITY_LOW"):
+        if self.level_type in (
+            "ORDER_BLOCK_BULL",
+            "FVG_BULL",
+            "SUPPORT",
+            "LIQUIDITY_LOW",
+        ):
             return "green"
-        if self.level_type in ("ORDER_BLOCK_BEAR", "FVG_BEAR", "RESISTANCE", "LIQUIDITY_HIGH"):
+        if self.level_type in (
+            "ORDER_BLOCK_BEAR",
+            "FVG_BEAR",
+            "RESISTANCE",
+            "LIQUIDITY_HIGH",
+        ):
             return "red"
         return "blue"
 
 
 # ─── Order Flow Bar (every 1 min per ATM±8 strike) ──────────────────────────
 
+
 class OrderFlowBar(models.Model):
     """
     Captures bid/ask/ltp/volume per strike per minute.
     Used to compute CVD, absorption, block trades, and GEX.
     """
-    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("BANKNIFTY", "BANKNIFTY"), ("SENSEX", "SENSEX")]
 
-    index        = models.CharField(max_length=20, choices=INDEX_CHOICES, db_index=True)
-    strike       = models.IntegerField()
-    side         = models.CharField(max_length=2)     # CE / PE
-    timestamp    = models.DateTimeField(db_index=True)
+    INDEX_CHOICES = [
+        ("NIFTY", "NIFTY"),
+        ("BANKNIFTY", "BANKNIFTY"),
+        ("SENSEX", "SENSEX"),
+    ]
 
-    ltp          = models.FloatField(default=0)
-    bid          = models.FloatField(default=0)
-    ask          = models.FloatField(default=0)
-    mid          = models.FloatField(default=0)        # (bid+ask)/2
-    spread       = models.FloatField(default=0)        # ask-bid (wider = thin liquidity)
-    volume       = models.BigIntegerField(default=0)   # cumulative vol at capture time
-    oi           = models.BigIntegerField(default=0)
-    iv           = models.FloatField(default=0)
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES, db_index=True)
+    strike = models.IntegerField()
+    side = models.CharField(max_length=2)  # CE / PE
+    timestamp = models.DateTimeField(db_index=True)
+
+    ltp = models.FloatField(default=0)
+    bid = models.FloatField(default=0)
+    ask = models.FloatField(default=0)
+    mid = models.FloatField(default=0)  # (bid+ask)/2
+    spread = models.FloatField(default=0)  # ask-bid (wider = thin liquidity)
+    volume = models.BigIntegerField(default=0)  # cumulative vol at capture time
+    oi = models.BigIntegerField(default=0)
+    iv = models.FloatField(default=0)
 
     # Computed fields
-    volume_delta = models.BigIntegerField(default=0)   # new vol this bar vs previous
-    aggression   = models.FloatField(default=0)        # +1=buy, -1=sell, 0=neutral
-    delta        = models.FloatField(default=0)        # volume_delta * aggression (signed)
-    is_block     = models.BooleanField(default=False)  # volume spike >3× 10-bar avg
+    volume_delta = models.BigIntegerField(default=0)  # new vol this bar vs previous
+    aggression = models.FloatField(default=0)  # +1=buy, -1=sell, 0=neutral
+    delta = models.FloatField(default=0)  # volume_delta * aggression (signed)
+    is_block = models.BooleanField(default=False)  # volume spike >3× 10-bar avg
 
     class Meta:
         ordering = ["-timestamp"]

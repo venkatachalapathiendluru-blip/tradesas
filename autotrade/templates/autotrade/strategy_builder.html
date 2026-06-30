@@ -1,101 +1,595 @@
 {% extends "marketdata/base_trading.html" %}
-{% block title %}Strategy Builder — AutoTrade{% endblock %}
-{% block content %}
+{% block title %}Algo Forge — Strategy Builder{% endblock %}
+{% block extra_css %}
 <style>
-  .sb1-box{background:linear-gradient(135deg,rgba(59,130,246,.08),rgba(124,58,237,.06));border:1px solid rgba(59,130,246,.2);border-radius:13px;padding:20px 24px;margin-bottom:28px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
-  .sb1-title{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px}
-  .sb1-sub{font-size:12px;color:#6b7280;line-height:1.5}
-  .sb1-link{font-size:11px;color:#60a5fa;text-decoration:none;font-weight:600}
-  .sb1-link:hover{text-decoration:underline}
-  .sb1-btn{padding:10px 22px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:inherit;white-space:nowrap}
-  .sb1-btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+:root{--forge-bg:#080C16;--forge-panel:#0E1320;--forge-border:rgba(59,130,246,.12);--forge-hover:rgba(59,130,246,.06)}
+.fg-layout{display:grid;grid-template-columns:240px 1fr 300px;gap:16px;height:calc(100vh - 64px);padding:16px;overflow:hidden}
+.fg-panel{background:var(--forge-panel);border:1px solid var(--forge-border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.fg-panel-hdr{padding:12px 16px;font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#6B7280;border-bottom:1px solid var(--forge-border);display:flex;align-items:center;gap:8px;flex-shrink:0}
+.fg-panel-hdr .badge{font-size:9px;background:rgba(59,130,246,.12);color:#60A5FA;padding:2px 7px;border-radius:4px;letter-spacing:.3px}
+.fg-search{padding:10px 12px;border-bottom:1px solid var(--forge-border)}
+.fg-search input{width:100%;background:#0D1117;border:1px solid var(--forge-border);border-radius:6px;padding:7px 10px;font-size:12px;color:#E2E8F0;outline:none;font-family:inherit}
+.fg-search input:focus{border-color:rgba(59,130,246,.4)}
+.fg-cats{flex:1;overflow-y:auto;padding:4px 0}
+.fg-cat{margin:0 6px}
+.fg-cat-hdr{display:flex;align-items:center;gap:6px;padding:7px 10px;font-size:11px;font-weight:700;color:#94A3B8;cursor:pointer;border-radius:6px;transition:.15s}
+.fg-cat-hdr:hover{background:var(--forge-hover)}
+.fg-cat-hdr .arrow{font-size:7px;transition:transform .2s}
+.fg-cat.open .fg-cat-hdr .arrow{transform:rotate(90deg)}
+.fg-cat-body{display:none;padding:2px 0 6px 16px}
+.fg-cat.open .fg-cat-body{display:block}
+.fg-ind{display:flex;align-items:center;gap:6px;padding:5px 10px;font-size:11.5px;color:#CBD5E1;border-radius:5px;cursor:grab;transition:.12s;margin:1px 0}
+.fg-ind:hover{background:rgba(59,130,246,.1);color:#E2E8F0}
+.fg-ind .ico{font-size:8px;color:#6B7280}
+.fg-ind .period-tag{font-size:9px;color:#6B7280;margin-left:auto;font-family:'JetBrains Mono',monospace}
 
-  .sb-hero{text-align:center;padding:40px 20px 28px;max-width:680px;margin:0 auto}
-  .sb-badge{display:inline-flex;align-items:center;gap:6px;background:rgba(124,58,237,.12);border:1px solid rgba(124,58,237,.25);color:#a78bfa;font-size:10px;font-weight:800;letter-spacing:.8px;padding:4px 12px;border-radius:20px;margin-bottom:16px}
-  .sb-title{font-size:28px;font-weight:900;color:#e2e8f0;margin-bottom:10px;line-height:1.2}
-  .sb-sub{font-size:13px;color:#6b7280;line-height:1.7;margin-bottom:26px}
-  .sb-waitlist{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-  .sb-input{padding:10px 16px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:#111827;color:#e2e8f0;font-size:13px;font-family:inherit;width:260px;outline:none}
-  .sb-input:focus{border-color:rgba(124,58,237,.5)}
-  .sb-submit{padding:10px 20px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff;font-family:inherit}
-  .sb-feats{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;max-width:860px;margin:0 auto 36px;padding:0 20px}
-  .sb-feat{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:18px;position:relative;overflow:hidden}
-  .sb-feat-cs{position:absolute;top:10px;right:10px;font-size:8px;font-weight:800;letter-spacing:.5px;padding:2px 7px;border-radius:3px;background:rgba(124,58,237,.15);color:#a78bfa;border:1px solid rgba(124,58,237,.25)}
-  .sb-feat-icon{font-size:22px;margin-bottom:10px}
-  .sb-feat-title{font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:5px}
-  .sb-feat-sub{font-size:11px;color:#4b5563;line-height:1.6}
-  .sb-preview{background:#111827;border:1px solid rgba(124,58,237,.15);border-radius:14px;padding:20px;max-width:700px;margin:0 auto;opacity:.45;pointer-events:none;position:relative}
-  .sb-preview::after{content:'Coming Soon';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;color:#a78bfa;background:rgba(10,14,26,.6);border-radius:14px;letter-spacing:1px}
+/* Workspace */
+.fg-workspace{flex:1;overflow-y:auto;padding:16px}
+.fg-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;padding:40px;color:#6B7280}
+.fg-empty .icon{font-size:48px;margin-bottom:12px;opacity:.3}
+.fg-empty h3{font-size:16px;color:#94A3B8;margin-bottom:6px}
+.fg-empty p{font-size:12px;line-height:1.6;max-width:320px}
+.fg-logic-bar{display:flex;align-items:center;gap:8px;padding:6px 16px 12px;font-size:11px;font-weight:700;color:#6B7280;letter-spacing:.5px;text-transform:uppercase}
+.fg-logic-bar .and-badge{background:rgba(59,130,246,.12);color:#60A5FA;padding:2px 10px;border-radius:4px;font-size:10px;font-weight:800}
+
+.fg-cond{background:#0D1117;border:1px solid var(--forge-border);border-radius:10px;padding:14px 16px;margin-bottom:10px;transition:.15s;position:relative}
+.fg-cond:hover{border-color:rgba(59,130,246,.25)}
+.fg-cond.dragging{opacity:.5;border-color:rgba(99,102,241,.4)}
+.fg-cond.drag-over{border-color:rgba(99,102,241,.5);box-shadow:0 0 0 2px rgba(99,102,241,.2)}
+.fg-cond-hdr{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.fg-cond-hdr .drag-handle{color:#4B5563;cursor:grab;font-size:14px;line-height:1}
+.fg-cond-hdr .cond-type-badge{font-size:9px;font-weight:800;letter-spacing:.4px;padding:2px 8px;border-radius:4px;text-transform:uppercase}
+.fg-cond-hdr .cond-type-badge.indicator{background:rgba(59,130,246,.12);color:#60A5FA}
+.fg-cond-hdr .cond-type-badge.price{background:rgba(34,197,94,.12);color:#4ADE80}
+.fg-cond-hdr .cond-type-badge.time{background:rgba(234,179,8,.12);color:#EAB308}
+.fg-cond-hdr .cond-type-badge.signal{background:rgba(168,85,247,.12);color:#A78BFA}
+.fg-cond-hdr .cond-type-badge.vix{background:rgba(239,68,68,.12);color:#FCA5A5}
+.fg-cond-hdr .cond-type-badge.pcr{background:rgba(59,130,246,.12);color:#60A5FA}
+.fg-cond-hdr .cond-type-badge.oi{background:rgba(20,184,166,.12);color:#5EEAD4}
+.fg-cond-del{cursor:pointer;color:#6B7280;font-size:14px;margin-left:auto;padding:0 4px;transition:.12s}
+.fg-cond-del:hover{color:#EF4444}
+.fg-cond-body{display:flex;flex-wrap:wrap;gap:8px}
+.fg-cond-body select,.fg-cond-body input{background:#080C16;border:1px solid rgba(255,255,255,.06);border-radius:6px;padding:6px 10px;font-size:12px;color:#E2E8F0;outline:none;font-family:inherit;min-width:0}
+.fg-cond-body select:focus,.fg-cond-body input:focus{border-color:rgba(59,130,246,.4)}
+.fg-cond-body select option{background:#0D1117;color:#E2E8F0}
+.fg-cond-body label{font-size:10px;color:#6B7280;letter-spacing:.3px;text-transform:uppercase;font-weight:600;display:flex;flex-direction:column;gap:3px}
+.fg-cond-body .cond-label{font-size:11px;color:#94A3B8;padding:4px 0;display:flex;align-items:center;gap:4px}
+
+/* Config panel */
+.fg-config{flex:1;overflow-y:auto;padding:16px}
+.fg-config .field{margin-bottom:14px}
+.fg-config label{display:block;font-size:10px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:#6B7280;margin-bottom:4px}
+.fg-config input,.fg-config select{width:100%;background:#0D1117;border:1px solid rgba(255,255,255,.06);border-radius:6px;padding:8px 10px;font-size:12px;color:#E2E8F0;outline:none;font-family:inherit}
+.fg-config input:focus,.fg-config select:focus{border-color:rgba(59,130,246,.4)}
+.fg-config select option{background:#0D1117;color:#E2E8F0}
+.fg-config .hint{font-size:10px;color:#6B7280;margin-top:3px;line-height:1.4}
+.fg-config .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fg-save-btn{width:100%;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;font-family:inherit;margin-top:4px}
+.fg-save-btn:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
+.fg-save-btn.draft{background:rgba(255,255,255,.06);color:#94A3B8}
+.fg-save-btn.draft:hover{background:rgba(255,255,255,.1);color:#E2E8F0}
+
+/* Quick add row */
+.fg-quick-add{display:flex;gap:6px;padding:12px 0;flex-wrap:wrap}
+.fg-quick-add button{font-size:10px;font-weight:700;padding:5px 12px;border-radius:5px;border:1px solid var(--forge-border);background:transparent;color:#94A3B8;cursor:pointer;font-family:inherit;transition:.12s;letter-spacing:.3px;text-transform:uppercase}
+.fg-quick-add button:hover{background:var(--forge-hover);color:#E2E8F0}
+
+/* My Strategies list */
+.fg-strat-list{font-size:11px;border-top:1px solid var(--forge-border);padding:12px 0;margin-top:auto}
+.fg-strat-item{display:flex;align-items:center;gap:6px;padding:6px 16px;color:#94A3B8;cursor:pointer;transition:.12s}
+.fg-strat-item:hover{background:var(--forge-hover);color:#E2E8F0}
+.fg-strat-item .dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.fg-strat-item .dot.green{background:#22C55E}
+.fg-strat-item .dot.blue{background:#3B82F6}
+.fg-strat-item .dot.gray{background:#6B7280}
+.fg-strat-item .name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fg-strat-item .date{font-size:9px;color:#6B7280;flex-shrink:0}
+
+/* Toast */
+.fg-toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1E293B;border:1px solid rgba(59,130,246,.2);border-radius:10px;padding:12px 20px;font-size:13px;color:#E2E8F0;box-shadow:0 8px 32px rgba(0,0,0,.5);z-index:9999;display:none;animation:fgFadeIn .3s ease}
+@keyframes fgFadeIn{from{opacity:0;transform:translateX(-50%) translateY(16px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
+
+/* Responsive */
+@media(max-width:1024px){.fg-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr auto;height:auto;min-height:calc(100vh - 64px);overflow:visible}.fg-panel{max-height:300px}}
 </style>
+{% endblock %}
 
-<!-- Strategy Builder 1.0 box -->
-<div class="sb1-box">
-  <div>
-    <div class="sb1-title">Continue with Strategy Builder 1.0</div>
-    <div class="sb1-sub">Strategy Builder 1.0 supports live deployment, backtesting, and automation. You can start trading immediately and later migrate.<br>
-      <a class="sb1-link" href="#">Create strategies right now →</a>
+{% block content %}
+<div class="fg-layout" id="forgeApp">
+  <!-- LEFT: Indicator Browser -->
+  <div class="fg-panel">
+    <div class="fg-panel-hdr">Indicators <span class="badge">{{ indicator_catalog|length }}</span></div>
+    <div class="fg-search"><input id="fgSearch" placeholder="Search indicators..." oninput="filterIndicators(this.value)"></div>
+    <div class="fg-cats" id="fgCats">
+      {% for cat, items in catalog_by_category.items %}
+      <div class="fg-cat open">
+        <div class="fg-cat-hdr" onclick="this.parentElement.classList.toggle('open')">
+          <span class="arrow">▶</span> {{ cat }} <span style="font-size:9px;color:#6B7280;margin-left:auto">{{ items|length }}</span>
+        </div>
+        <div class="fg-cat-body">
+          {% for ind in items %}
+          <div class="fg-ind" draggable="true" data-key="{{ ind.key }}" data-name="{{ ind.name }}" data-period="{{ ind.default_period }}" data-cat="{{ cat }}" ondragstart="onDragStart(event)">
+            <span class="ico">◆</span> {{ ind.name }}
+            <span class="period-tag">{{ ind.default_period }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <!-- Existing strategies -->
+    <div class="fg-strat-list">
+      {% for s in my_strategies %}
+      <div class="fg-strat-item" onclick="loadStrategy({{ s.id }})">
+        <span class="dot {{ s.status_color }}"></span>
+        <span class="name">{{ s.name }}</span>
+        <span class="date">{{ s.updated_at|date:"d M" }}</span>
+      </div>
+      {% endfor %}
     </div>
   </div>
-  <button class="sb1-btn" onclick="window.location.href='#'">Start Building Now</button>
+
+  <!-- CENTER: Workspace -->
+  <div class="fg-panel" style="flex:1">
+    <div class="fg-panel-hdr">
+      Strategy Workspace
+      <span style="font-size:10px;color:#6B7280;margin-left:auto" id="cond-count">0 conditions</span>
+    </div>
+    <div class="fg-workspace" id="fgWorkspace">
+      <div class="fg-empty" id="fgEmpty">
+        <div class="icon">⚡</div>
+        <h3>Drag indicators here</h3>
+        <p>Drop technical indicators from the left panel, or use the quick-add buttons below to build your entry conditions.</p>
+      </div>
+      <div id="fgConditions"></div>
+      <div class="fg-logic-bar" id="fgLogicBar" style="display:none">
+        <span class="and-badge">ALL conditions must pass (AND)</span>
+      </div>
+      <div class="fg-quick-add">
+        <button onclick="addCondition('price')">+ Price</button>
+        <button onclick="addCondition('time')">+ Time</button>
+        <button onclick="addCondition('signal')">+ Signal</button>
+        <button onclick="addCondition('vix')">+ VIX</button>
+        <button onclick="addCondition('pcr')">+ PCR</button>
+        <button onclick="addCondition('oi')">+ OI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Configuration -->
+  <div class="fg-panel">
+    <div class="fg-panel-hdr">Strategy Config</div>
+    <div class="fg-config" id="fgConfig">
+      <div class="field">
+        <label>Strategy Name</label>
+        <input id="cfg-name" placeholder="e.g. RSI + EMA Momentum" value="My Strategy">
+      </div>
+      <div class="field">
+        <label>Instrument</label>
+        <select id="cfg-instrument">
+          {% for inst in instruments %}
+          <option value="{{ inst }}" {% if inst == "NIFTY_FUT" %}selected{% endif %}>{{ inst }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label>Timeframe</label>
+        <select id="cfg-timeframe">
+          <option value="1m">1 Min</option>
+          <option value="5m" selected>5 Min</option>
+          <option value="15m">15 Min</option>
+          <option value="1h">1 Hour</option>
+          <option value="1d">Daily</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Description</label>
+        <input id="cfg-desc" placeholder="What does this strategy do?">
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>SL (points)</label>
+          <input id="cfg-sl" type="number" value="50">
+        </div>
+        <div class="field">
+          <label>Target R:R</label>
+          <input id="cfg-rr" type="number" step="0.1" value="2.0">
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field">
+          <label>Lots</label>
+          <input id="cfg-lots" type="number" value="1" min="1">
+        </div>
+        <div class="field">
+          <label>Max Daily Loss (₹)</label>
+          <input id="cfg-loss" type="number" value="3000">
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <button class="fg-save-btn" onclick="saveStrategy('draft')">💾 Save Draft</button>
+        <button class="fg-save-btn" onclick="saveStrategy('paper')" style="background:linear-gradient(135deg,#7c3aed,#2563eb)">🚀 Deploy Paper</button>
+      </div>
+      <div style="margin-top:6px">
+        <button class="fg-save-btn draft" onclick="clearWorkspace()">🗑 Clear All</button>
+      </div>
+    </div>
+  </div>
 </div>
 
-<div class="sb-hero">
-  <div class="sb-badge">🚧 COMING SOON</div>
-  <div class="sb-title">The Next Generation<br>Strategy Builder</div>
-  <div class="sb-sub">The new builder coming soon — meanwhile you can continue creating and deploying strategies using our current builder.</div>
-  <div class="sb-waitlist">
-    <input class="sb-input" id="wl-email" type="email" placeholder="Enter your email for early access" value="{{ request.user.email }}">
-    <button class="sb-submit" onclick="joinWL()">Notify Me →</button>
-  </div>
-  <div id="wl-msg" style="font-size:11px;color:#4ade80;margin-top:10px;display:none">✓ You're on the early-access list!</div>
-</div>
-
-<div class="sb-feats">
-  <div class="sb-feat">
-    <div class="sb-feat-cs">COMING SOON</div>
-    <div class="sb-feat-icon">📐</div>
-    <div class="sb-feat-title">Indicator &amp; Price Action Based Builder</div>
-    <div class="sb-feat-sub">Design rule-based strategies combining technical indicators and price-action triggers, without writing a single line of code.</div>
-  </div>
-  <div class="sb-feat">
-    <div class="sb-feat-cs">COMING SOON</div>
-    <div class="sb-feat-icon">⏱</div>
-    <div class="sb-feat-title">Option Selling Time Based Builder</div>
-    <div class="sb-feat-sub">Create structured time-based option selling strategies, with intraday and multi-leg support.</div>
-  </div>
-  <div class="sb-feat">
-    <div class="sb-feat-cs">COMING SOON</div>
-    <div class="sb-feat-icon" style="font-size:20px">📊</div>
-    <div class="sb-feat-title">Trading View Pine Based Builder</div>
-    <div class="sb-feat-sub">Import your TradingView Pine Script indicators and convert them into live executable strategies seamlessly.</div>
-  </div>
-  <div class="sb-feat">
-    <div class="sb-feat-cs">COMING SOON</div>
-    <div class="sb-feat-icon">🤖</div>
-    <div class="sb-feat-title">AI Based No Code Builder</div>
-    <div class="sb-feat-sub">Describe your strategy in plain English — our AI will convert it into a ready-to-deploy algo with zero technical complexity.</div>
-  </div>
-</div>
-
-<div class="sb-preview">
-  <div style="display:flex;gap:8px;margin-bottom:12px">
-    <div style="flex:1;background:rgba(255,255,255,.04);border-radius:6px;height:36px"></div>
-    <div style="width:80px;background:rgba(124,58,237,.1);border-radius:6px;height:36px"></div>
-  </div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">
-    <div style="background:rgba(255,255,255,.03);border-radius:6px;height:100px"></div>
-    <div style="background:rgba(255,255,255,.03);border-radius:6px;height:100px"></div>
-  </div>
-  <div style="background:rgba(255,255,255,.02);border-radius:6px;height:60px"></div>
-</div>
+<div class="fg-toast" id="fgToast"></div>
 
 <script>
-function joinWL(){
-  const e=document.getElementById('wl-email').value;
-  if(!e)return;
-  document.getElementById('wl-msg').style.display='block';
-  document.querySelector('.sb-waitlist').style.opacity='.5';
-  document.querySelector('.sb-waitlist').style.pointerEvents='none';
+// ─── DATA ───────────────────────────────────────────────────────────────────
+const INDICATOR_CATALOG = {{ indicator_catalog|safe }};
+let conditions = [];
+let dragSrcIdx = -1;
+let strategyId = null;
+
+// ─── DRAG & DROP ──────────────────────────────────────────────────────────
+function onDragStart(e) {
+  const el = e.target.closest('.fg-ind');
+  if (!el) return;
+  e.dataTransfer.setData('text/plain', JSON.stringify({
+    key: el.dataset.key,
+    name: el.dataset.name,
+    period: parseInt(el.dataset.period),
+    cat: el.dataset.cat,
+  }));
+  e.dataTransfer.effectAllowed = 'copy';
+}
+
+document.getElementById('fgWorkspace').addEventListener('dragover', function(e) {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'copy';
+  const cond = e.target.closest('.fg-cond');
+  document.querySelectorAll('.fg-cond').forEach(c => c.classList.remove('drag-over'));
+  if (cond) cond.classList.add('drag-over');
+});
+
+document.getElementById('fgWorkspace').addEventListener('drop', function(e) {
+  e.preventDefault();
+  document.querySelectorAll('.fg-cond').forEach(c => c.classList.remove('drag-over'));
+  try {
+    const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+    addIndicatorCondition(data.key, data.name, data.period);
+  } catch(_) {}
+});
+
+// ─── CONDITIONS CRUD ──────────────────────────────────────────────────────
+function addIndicatorCondition(key, name, period) {
+  const meta = INDICATOR_CATALOG[key] || {};
+  conditions.push({
+    type: 'indicator',
+    indicator: key,
+    label: name,
+    period: period || meta.default_period || 14,
+    comparison: '>',
+    value: 0,
+  });
+  render();
+}
+
+function addCondition(type) {
+  switch(type) {
+    case 'price':
+      conditions.push({type:'price', comparison:'>', value:0, label:'Spot Price'});
+      break;
+    case 'time':
+      conditions.push({type:'time', after:'09:15', before:'15:25', label:'Time Window'});
+      break;
+    case 'signal':
+      conditions.push({type:'signal', direction:'CE', min_confidence:'HIGH', label:'Platform Signal'});
+      break;
+    case 'vix':
+      conditions.push({type:'vix', comparison:'<', value:18, label:'India VIX'});
+      break;
+    case 'pcr':
+      conditions.push({type:'pcr', comparison:'>', value:1.0, label:'Put-Call Ratio'});
+      break;
+    case 'oi':
+      conditions.push({type:'oi', comparison:'>', value:1.0, label:'OI PCR'});
+      break;
+  }
+  render();
+}
+
+function removeCondition(idx) {
+  conditions.splice(idx, 1);
+  render();
+}
+
+function updateCondition(idx, field, value) {
+  conditions[idx][field] = value;
+  render();
+}
+
+// ─── DRAG REORDER ─────────────────────────────────────────────────────────
+function onCondDragStart(e, idx) {
+  dragSrcIdx = idx;
+  e.target.closest('.fg-cond').classList.add('dragging');
+}
+
+function onCondDragOver(e, idx) {
+  e.preventDefault();
+  document.querySelectorAll('.fg-cond').forEach(c => c.classList.remove('drag-over'));
+  if (idx !== dragSrcIdx) {
+    e.target.closest('.fg-cond').classList.add('drag-over');
+  }
+}
+
+function onCondDrop(e, idx) {
+  e.preventDefault();
+  document.querySelectorAll('.fg-cond').forEach(c => c.classList.remove('drag-over', 'dragging'));
+  if (idx !== dragSrcIdx && dragSrcIdx >= 0) {
+    const [removed] = conditions.splice(dragSrcIdx, 1);
+    conditions.splice(idx, 0, removed);
+    dragSrcIdx = -1;
+    render();
+  }
+}
+
+function onCondDragEnd() {
+  document.querySelectorAll('.fg-cond').forEach(c => c.classList.remove('drag-over', 'dragging'));
+}
+
+// ─── RENDER ───────────────────────────────────────────────────────────────
+function render() {
+  const container = document.getElementById('fgConditions');
+  const empty = document.getElementById('fgEmpty');
+  const logicBar = document.getElementById('fgLogicBar');
+  const countEl = document.getElementById('cond-count');
+
+  countEl.textContent = conditions.length + ' condition' + (conditions.length !== 1 ? 's' : '');
+
+  if (conditions.length === 0) {
+    container.innerHTML = '';
+    empty.style.display = 'flex';
+    logicBar.style.display = 'none';
+    return;
+  }
+  empty.style.display = 'none';
+  logicBar.style.display = 'flex';
+
+  let html = '';
+  conditions.forEach((c, i) => {
+    html += '<div class="fg-cond" draggable="true" ondragstart="onCondDragStart(event,'+i+')" ondragover="onCondDragOver(event,'+i+')" ondrop="onCondDrop(event,'+i+')" ondragend="onCondDragEnd()">';
+    html += '<div class="fg-cond-hdr">';
+    html += '<span class="drag-handle">⠿</span>';
+    html += '<span class="cond-type-badge '+c.type+'">'+c.type+'</span>';
+    html += '<span style="font-size:12px;font-weight:600;color:#E2E8F0">'+c.label+'</span>';
+    html += '<span class="fg-cond-del" onclick="removeCondition('+i+')">✕</span>';
+    html += '</div>';
+    html += '<div class="fg-cond-body">';
+    html += renderConditionFields(c, i);
+    html += '</div></div>';
+  });
+  container.innerHTML = html;
+}
+
+function renderConditionFields(c, i) {
+  if (c.type === 'indicator') {
+    const meta = INDICATOR_CATALOG[c.indicator] || {};
+    const cat = meta.category || '';
+    const indicators = Object.entries(INDICATOR_CATALOG)
+      .filter(([k,v]) => v.category === cat || !cat)
+      .map(([k,v]) => '<option value="'+k+'"'+(k===c.indicator?' selected':'')+'>'+v.name+'</option>').join('');
+
+    let otherIndicators = '';
+    if (cat) {
+      otherIndicators = '<option disabled>─── Other ───</option>';
+      Object.entries(INDICATOR_CATALOG)
+        .filter(([k,v]) => v.category !== cat)
+        .forEach(([k,v]) => { otherIndicators += '<option value="'+k+'"'+(k===c.indicator?' selected':'')+'>['+v.category+'] '+v.name+'</option>'; });
+    }
+
+    return `
+      <label>Indicator
+        <select onchange="updateCondition(${i},'indicator',this.value);updateCondition(${i},'label',INDICATOR_CATALOG[this.value]?.name||this.value)">
+          <optgroup label="${cat || 'All'}">
+            ${Object.entries(INDICATOR_CATALOG).filter(([k])=>!cat||Object.entries(INDICATOR_CATALOG).find(([kk,vv])=>kk===k&&vv.category===cat)).map(([k,v])=>'<option value="'+k+'"'+(k===c.indicator?' selected':'')+'>'+v.name+'</option>').join('')}
+          </optgroup>
+          ${cat ? '<optgroup label="Other">'+Object.entries(INDICATOR_CATALOG).filter(([k,v])=>v.category!==cat).map(([k,v])=>'<option value="'+k+'"'+(k===c.indicator?' selected':'')+'>['+v.category+'] '+v.name+'</option>').join('')+'</optgroup>' : ''}
+        </select>
+      </label>
+      <label>Period
+        <input type="number" value="${c.period || meta.default_period || 14}" min="${meta.min_period||1}" onchange="updateCondition(${i},'period',parseInt(this.value)||14)" style="width:70px">
+      </label>
+      <label>Operator
+        <select onchange="updateCondition(${i},'comparison',this.value)">
+          <option value=">"${c.comparison==='>'?' selected':''}>&gt; Greater than</option>
+          <option value="<"${c.comparison==='<'?' selected':''}>&lt; Less than</option>
+          <option value=">="${c.comparison=='>='?' selected':''}>&gt;= Greater or equal</option>
+          <option value="<="${c.comparison=='<='?' selected':''}>&lt;= Less or equal</option>
+          <option value="=="${c.comparison=='=='?' selected':''}>== Equal to</option>
+          <option value="crosses_above"${c.comparison=='crosses_above'?' selected':''}>↑ Crosses above</option>
+          <option value="crosses_below"${c.comparison=='crosses_below'?' selected':''}>↓ Crosses below</option>
+          <option value="price_above"${c.comparison=='price_above'?' selected':''}>Price above</option>
+          <option value="price_below"${c.comparison=='price_below'?' selected':''}>Price below</option>
+          <option value="bullish"${c.comparison=='bullish'?' selected':''}>Bullish (&gt;0)</option>
+          <option value="bearish"${c.comparison=='bearish'?' selected':''}>Bearish (&lt;0)</option>
+        </select>
+      </label>
+      <label>Value
+        <input type="number" value="${c.value||0}" step="any" onchange="updateCondition(${i},'value',parseFloat(this.value)||0)" style="width:80px">
+      </label>
+    `;
+  }
+  if (c.type === 'price') {
+    return `
+      <label>Operator
+        <select onchange="updateCondition(${i},'comparison',this.value)">
+          <option value=">"${c.comparison==='>'?' selected':''}>&gt;</option>
+          <option value="<"${c.comparison==='<'?' selected':''}>&lt;</option>
+          <option value=">="${c.comparison=='>='?' selected':''}>&gt;=</option>
+          <option value="<="${c.comparison=='<='?' selected':''}>&lt;=</option>
+          <option value="=="${c.comparison=='=='?' selected':''}>==</option>
+        </select>
+      </label>
+      <label>Value (₹)
+        <input type="number" value="${c.value||0}" step="any" onchange="updateCondition(${i},'value',parseFloat(this.value)||0)" style="width:90px">
+      </label>
+      <span class="cond-label">vs Current Spot</span>
+    `;
+  }
+  if (c.type === 'time') {
+    return `
+      <label>After
+        <input type="time" value="${c.after||'09:15'}" onchange="updateCondition(${i},'after',this.value)" style="width:90px">
+      </label>
+      <label>Before
+        <input type="time" value="${c.before||'15:25'}" onchange="updateCondition(${i},'before',this.value)" style="width:90px">
+      </label>
+      <span class="cond-label">IST time window</span>
+    `;
+  }
+  if (c.type === 'signal') {
+    return `
+      <label>Direction
+        <select onchange="updateCondition(${i},'direction',this.value)">
+          <option value="CE"${c.direction==='CE'?' selected':''}>CE (Bullish)</option>
+          <option value="PE"${c.direction==='PE'?' selected':''}>PE (Bearish)</option>
+        </select>
+      </label>
+      <label>Min Confidence
+        <select onchange="updateCondition(${i},'min_confidence',this.value)">
+          <option value="HIGH"${c.min_confidence==='HIGH'?' selected':''}>HIGH only</option>
+          <option value="MEDIUM"${c.min_confidence==='MEDIUM'?' selected':''}>MEDIUM + HIGH</option>
+        </select>
+      </label>
+    `;
+  }
+  if (c.type === 'vix') {
+    return `
+      <label>Operator
+        <select onchange="updateCondition(${i},'comparison',this.value)">
+          <option value="<"${c.comparison==='<'?' selected':''}>&lt; Less than</option>
+          <option value=">"${c.comparison==='>'?' selected':''}>&gt; Greater than</option>
+        </select>
+      </label>
+      <label>Value
+        <input type="number" value="${c.value||18}" step="0.1" onchange="updateCondition(${i},'value',parseFloat(this.value)||18)" style="width:70px">
+      </label>
+      <span class="cond-label">VIX threshold</span>
+    `;
+  }
+  if (c.type === 'pcr') {
+    return `
+      <label>Operator
+        <select onchange="updateCondition(${i},'comparison',this.value)">
+          <option value=">"${c.comparison==='>'?' selected':''}>&gt; Greater than</option>
+          <option value="<"${c.comparison==='<'?' selected':''}>&lt; Less than</option>
+        </select>
+      </label>
+      <label>Value
+        <input type="number" value="${c.value||1.0}" step="0.01" onchange="updateCondition(${i},'value',parseFloat(this.value)||1.0)" style="width:70px">
+      </label>
+      <span class="cond-label">PCR threshold</span>
+    `;
+  }
+  if (c.type === 'oi') {
+    return `
+      <label>Operator
+        <select onchange="updateCondition(${i},'comparison',this.value)">
+          <option value=">"${c.comparison==='>'?' selected':''}>&gt; Greater than</option>
+          <option value="<"${c.comparison==='<'?' selected':''}>&lt; Less than</option>
+        </select>
+      </label>
+      <label>Value
+        <input type="number" value="${c.value||1.0}" step="0.01" onchange="updateCondition(${i},'value',parseFloat(this.value)||1.0)" style="width:70px">
+      </label>
+      <span class="cond-label">OI PCR threshold</span>
+    `;
+  }
+  return '<span class="cond-label">Unknown condition type</span>';
+}
+
+// ─── SEARCH ───────────────────────────────────────────────────────────────
+function filterIndicators(q) {
+  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  document.querySelectorAll('.fg-cat').forEach(cat => {
+    let hasVisible = false;
+    cat.querySelectorAll('.fg-ind').forEach(ind => {
+      const text = ind.dataset.name.toLowerCase() + ' ' + ind.dataset.key.toLowerCase();
+      const match = terms.length === 0 || terms.every(t => text.includes(t));
+      ind.style.display = match ? '' : 'none';
+      if (match) hasVisible = true;
+    });
+    cat.style.display = hasVisible || terms.length === 0 ? '' : 'none';
+    if (terms.length > 0) cat.classList.add('open');
+  });
+}
+
+// ─── SAVE ─────────────────────────────────────────────────────────────────
+function saveStrategy(status) {
+  const name = document.getElementById('cfg-name').value.trim();
+  if (!name) { showToast('Enter a strategy name'); return; }
+  if (conditions.length === 0) { showToast('Add at least one condition'); return; }
+
+  const payload = {
+    name: name,
+    instrument: document.getElementById('cfg-instrument').value,
+    timeframe: document.getElementById('cfg-timeframe').value,
+    description: document.getElementById('cfg-desc').value,
+    conditions: conditions,
+    sl_value: parseFloat(document.getElementById('cfg-sl').value) || 50,
+    target_rr: parseFloat(document.getElementById('cfg-rr').value) || 2.0,
+    lots: parseInt(document.getElementById('cfg-lots').value) || 1,
+    max_daily_loss: parseFloat(document.getElementById('cfg-loss').value) || 3000,
+    status: status,
+  };
+  if (strategyId) payload.strategy_id = strategyId;
+
+  fetch('/autotrade/api/save-strategy/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCSRF()},
+    body: JSON.stringify(payload),
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.ok) {
+      strategyId = d.strategy_id;
+      showToast(d.message, 'success');
+    } else {
+      showToast(d.error || 'Save failed', 'error');
+    }
+  })
+  .catch(e => showToast('Network error: '+e.message, 'error'));
+}
+
+// ─── LOAD EXISTING STRATEGY ───────────────────────────────────────────────
+function loadStrategy(id) {
+  fetch('/strategy/'+id+'/')
+    .then(r => r.text())
+    .then(html => {
+      // Extract strategy data from the page — simpler: redirect to detail
+      window.location.href = '/strategy/'+id+'/';
+    })
+    .catch(() => showToast('Could not load strategy'));
+}
+
+// ─── CLEAR ────────────────────────────────────────────────────────────────
+function clearWorkspace() {
+  if (conditions.length === 0) return;
+  if (!confirm('Clear all conditions?')) return;
+  conditions = [];
+  strategyId = null;
+  document.getElementById('cfg-name').value = 'My Strategy';
+  render();
+  showToast('Workspace cleared');
+}
+
+// ─── UTILITIES ────────────────────────────────────────────────────────────
+function getCSRF() {
+  return (document.cookie.match('(^|; )csrftoken=([^;]*)')||[])[2]||'';
+}
+
+function showToast(msg, type) {
+  const el = document.getElementById('fgToast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  el.style.borderColor = type === 'error' ? 'rgba(239,68,68,.4)' : type === 'success' ? 'rgba(34,197,94,.4)' : 'rgba(59,130,246,.2)';
+  setTimeout(() => { el.style.display = 'none'; }, 3000);
 }
 </script>
 {% endblock %}

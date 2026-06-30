@@ -1,608 +1,407 @@
 {% extends "marketdata/base_trading.html" %}
-{% load static dict_extras %}
-
-{% block title %}Night Plan — {{ index }}{% endblock %}
-
-{% block extra_head %}
-<style>
-/* ── Layout ── */
-.np-wrap{max-width:920px;margin:0 auto;padding:0 1rem 3rem;}
-
-/* ── Index tabs ── */
-.idx-bar{display:flex;gap:.4rem;margin-bottom:1.4rem;}
-.idx-btn{padding:.35rem 1rem;border-radius:8px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.04);color:rgba(255,255,255,.5);font-size:.8rem;font-weight:600;cursor:pointer;text-decoration:none;transition:all .2s;}
-.idx-btn:hover{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.3);color:#93c5fd;}
-.idx-btn.active{background:rgba(59,130,246,.18);border-color:rgba(59,130,246,.6);color:#93c5fd;box-shadow:0 0 14px rgba(59,130,246,.22);}
-
-/* ── Stamp bar (date + generated time) ── */
-.stamp-bar{display:flex;align-items:center;gap:10px;font-size:11px;color:rgba(255,255,255,.4);margin-bottom:18px;flex-wrap:wrap;}
-.stamp-bar b{color:rgba(255,255,255,.75);}
-.live-pill{background:linear-gradient(90deg,rgba(34,197,94,.16),rgba(34,197,94,.08));border:1px solid rgba(34,197,94,.4);color:#4ade80;border-radius:20px;padding:3px 10px;font-size:10px;font-weight:700;letter-spacing:.5px;text-shadow:0 0 8px rgba(74,222,128,.4);}
-
-/* ── Section label ── */
-.section-label{display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;color:rgba(255,255,255,.45);margin:22px 0 13px;}
-.section-label::before,.section-label::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.09);}
-
-/* ── Decision card ── */
-.dc{
-  border-radius:16px;padding:24px 26px;margin-bottom:16px;
-  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;
-  position:relative;overflow:hidden;
-}
-.dc::after{
-  content:'';position:absolute;top:0;left:0;right:0;height:2px;
-  background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.5;
-}
-.dc-shine{position:absolute;top:-40px;right:-40px;width:220px;height:220px;border-radius:50%;filter:blur(70px);opacity:.12;pointer-events:none;}
-.dc.BULLISH,.dc.MILDLY_BULLISH{
-  background:linear-gradient(135deg,rgba(5,46,22,.95) 0%,rgba(20,83,45,.9) 55%,rgba(22,101,52,.8) 100%);
-  border:1.5px solid rgba(34,197,94,.55);
-  box-shadow:0 8px 36px rgba(34,197,94,.18), 0 2px 8px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
-  color:#4ade80;
-}
-.dc.BULLISH .dc-shine,.dc.MILDLY_BULLISH .dc-shine{background:radial-gradient(circle,#22c55e,#4ade80);}
-.dc.BEARISH,.dc.MILDLY_BEARISH{
-  background:linear-gradient(135deg,rgba(28,3,3,.95) 0%,rgba(127,29,29,.9) 55%,rgba(153,27,27,.8) 100%);
-  border:1.5px solid rgba(239,68,68,.55);
-  box-shadow:0 8px 36px rgba(239,68,68,.18), 0 2px 8px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
-  color:#f87171;
-}
-.dc.BEARISH .dc-shine,.dc.MILDLY_BEARISH .dc-shine{background:radial-gradient(circle,#ef4444,#f87171);}
-.dc.SIDEWAYS,.dc.REVERSAL_FORMING,.dc.NEUTRAL{
-  background:linear-gradient(135deg,rgba(28,19,0,.95) 0%,rgba(113,63,18,.9) 55%,rgba(120,53,15,.8) 100%);
-  border:1.5px solid rgba(245,158,11,.55);
-  box-shadow:0 8px 36px rgba(245,158,11,.14), 0 2px 8px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.06);
-  color:#fbbf24;
-}
-.dc.SIDEWAYS .dc-shine,.dc.REVERSAL_FORMING .dc-shine,.dc.NEUTRAL .dc-shine{background:radial-gradient(circle,#f59e0b,#fbbf24);}
-.dc-left{position:relative;z-index:1;}
-.dc-bias{font-size:26px;font-weight:900;letter-spacing:-.5px;text-shadow:0 0 24px currentColor;}
-.dc.BULLISH .dc-bias,.dc.MILDLY_BULLISH .dc-bias{color:#4ade80;}
-.dc.BEARISH .dc-bias,.dc.MILDLY_BEARISH .dc-bias{color:#f87171;}
-.dc.SIDEWAYS .dc-bias,.dc.REVERSAL_FORMING .dc-bias,.dc.NEUTRAL .dc-bias{color:#fbbf24;}
-.dc-sub{font-size:13px;color:rgba(255,255,255,.5);margin-top:5px;}
-.dc-right{text-align:right;position:relative;z-index:1;}
-.conf-num{font-size:34px;font-weight:900;font-family:var(--mono);text-shadow:0 0 20px currentColor;}
-.conf-lbl{font-size:9px;font-weight:700;letter-spacing:1.5px;color:rgba(255,255,255,.4);text-transform:uppercase;margin-bottom:4px;}
-.conf-bar{width:110px;height:6px;background:rgba(255,255,255,.1);border-radius:4px;margin:6px 0 0 auto;overflow:hidden;}
-.conf-fill{height:100%;border-radius:4px;box-shadow:0 0 8px currentColor;}
-
-/* ── Wait banner ── */
-.wait-box{
-  background:linear-gradient(135deg,rgba(245,158,11,.12),rgba(245,158,11,.05));
-  border:1.5px solid rgba(245,158,11,.38);border-radius:12px;padding:14px 18px;
-  font-size:12px;color:#fbbf24;margin-bottom:14px;
-  box-shadow:0 4px 18px rgba(245,158,11,.08);
-}
-.wait-box b{color:#fde68a;}
-
-/* ── Trade card ── */
-.trade-card{
-  border-radius:16px;padding:22px 24px;margin-bottom:14px;
-  position:relative;overflow:hidden;
-}
-.trade-card-shine{position:absolute;top:-30px;right:-30px;width:200px;height:200px;border-radius:50%;filter:blur(60px);opacity:.1;pointer-events:none;}
-.trade-card.PE{
-  background:linear-gradient(135deg,rgba(239,68,68,.14) 0%,rgba(239,68,68,.07) 50%,rgba(239,68,68,.03) 100%);
-  border:1.5px solid rgba(239,68,68,.38);
-  box-shadow:0 8px 32px rgba(239,68,68,.14), 0 2px 8px rgba(0,0,0,.35);
-}
-.trade-card.PE .trade-card-shine{background:radial-gradient(circle,#ef4444,#f87171);}
-.trade-card.CE{
-  background:linear-gradient(135deg,rgba(34,197,94,.14) 0%,rgba(34,197,94,.07) 50%,rgba(34,197,94,.03) 100%);
-  border:1.5px solid rgba(34,197,94,.38);
-  box-shadow:0 8px 32px rgba(34,197,94,.14), 0 2px 8px rgba(0,0,0,.35);
-}
-.trade-card.CE .trade-card-shine{background:radial-gradient(circle,#22c55e,#4ade80);}
-.trade-card::before{
-  content:'';position:absolute;top:0;left:0;right:0;height:2px;
-  background:inherit;filter:brightness(3);opacity:.4;
-}
-.trade-title{font-size:22px;font-weight:900;text-align:center;margin-bottom:6px;position:relative;z-index:1;}
-.trade-title.PE{color:#f87171;text-shadow:0 0 20px rgba(248,113,113,.4);}
-.trade-title.CE{color:#4ade80;text-shadow:0 0 20px rgba(74,222,128,.4);}
-.trade-meta{text-align:center;font-size:11px;color:rgba(255,255,255,.4);margin-bottom:18px;position:relative;z-index:1;}
-.trade-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative;z-index:1;}
-.tg-item{
-  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);
-  border-radius:10px;padding:12px;text-align:center;transition:background .2s;
-}
-.tg-item:hover{background:rgba(255,255,255,.09);}
-.tg-lbl{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:6px;}
-.tg-val{font-size:17px;font-weight:800;font-family:var(--mono);}
-.tg-val.entry{color:#60a5fa;text-shadow:0 0 10px rgba(96,165,250,.3);}
-.tg-val.sl{color:#f87171;text-shadow:0 0 10px rgba(248,113,113,.3);}
-.tg-val.t1{color:#4ade80;text-shadow:0 0 10px rgba(74,222,128,.3);}
-.tg-val.t2{color:#86efac;}
-.tg-val.neutral{color:rgba(255,255,255,.6);}
-.trade-hint{margin-top:14px;text-align:center;font-size:11px;color:rgba(255,255,255,.35);position:relative;z-index:1;}
-.trade-hint b{color:rgba(255,255,255,.65);}
-
-/* ── Context row ── */
-.ctx-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
-.ctx-card{
-  background:linear-gradient(135deg,rgba(255,255,255,.06),rgba(255,255,255,.025));
-  border:1px solid rgba(255,255,255,.11);border-radius:12px;padding:14px;text-align:center;
-  transition:border-color .2s,box-shadow .2s;
-}
-.ctx-card:hover{border-color:rgba(255,255,255,.2);box-shadow:0 6px 20px rgba(0,0,0,.25);}
-.ctx-lbl{font-size:9px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:8px;}
-.ctx-val{font-size:20px;font-weight:800;font-family:var(--mono);}
-.ctx-sub{font-size:10px;color:rgba(255,255,255,.35);margin-top:5px;}
-
-/* ── Scenario bars ── */
-.scen-row{display:flex;gap:4px;margin-top:8px;border-radius:4px;overflow:hidden;}
-.scen-bar{height:7px;border-radius:0;transition:flex .3s;}
-.scen-bar.bull{background:linear-gradient(90deg,#15803d,#4ade80);}
-.scen-bar.side{background:linear-gradient(90deg,#b45309,#fbbf24);}
-.scen-bar.bear{background:linear-gradient(90deg,#b91c1c,#f87171);}
-.scen-labels{display:flex;justify-content:space-between;font-size:9px;color:rgba(255,255,255,.4);margin-top:5px;}
-
-/* ── Global cues + rules row ── */
-.bottom-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
-.sec-box{
-  background:linear-gradient(135deg,rgba(255,255,255,.055),rgba(255,255,255,.02));
-  border:1px solid rgba(255,255,255,.11);border-radius:12px;padding:16px 18px;
-}
-.sec-hd{
-  font-size:9px;font-weight:800;letter-spacing:1.8px;text-transform:uppercase;
-  color:rgba(255,255,255,.55);margin-bottom:12px;
-  padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.07);
-}
-.cue-row{
-  display:flex;justify-content:space-between;align-items:center;
-  padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px;
-}
-.cue-row:last-child{border-bottom:none;}
-.cue-name{color:rgba(255,255,255,.6);}
-.cue-val{font-family:var(--mono);font-weight:700;color:rgba(255,255,255,.9);}
-.cue-chg{font-size:10px;padding:2px 6px;border-radius:5px;margin-left:6px;font-weight:600;}
-.cue-chg.pos{background:rgba(34,197,94,.14);color:#4ade80;}
-.cue-chg.neg{background:rgba(239,68,68,.14);color:#f87171;}
-.cue-chg.neu{background:rgba(255,255,255,.07);color:rgba(255,255,255,.4);}
-.rule-item{font-size:11px;color:rgba(255,255,255,.58);padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);display:flex;gap:8px;line-height:1.6;}
-.rule-item:last-child{border-bottom:none;}
-.rule-num{color:rgba(255,255,255,.3);font-weight:700;flex-shrink:0;}
-
-/* ── History tracker ── */
-.hist-wrap{
-  background:linear-gradient(135deg,rgba(255,255,255,.05),rgba(255,255,255,.02));
-  border:1px solid rgba(255,255,255,.11);border-radius:14px;overflow:hidden;margin-top:4px;
-}
-.hist-hd{
-  padding:14px 18px;font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;
-  color:rgba(255,255,255,.55);border-bottom:1px solid rgba(255,255,255,.08);
-  display:flex;align-items:center;justify-content:space-between;
-  background:rgba(255,255,255,.03);
-}
-.hist-table{width:100%;border-collapse:collapse;}
-.hist-table th{
-  font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
-  color:rgba(255,255,255,.38);padding:10px 14px;text-align:left;
-  border-bottom:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);
-}
-.hist-table td{font-size:12px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.05);color:rgba(255,255,255,.7);vertical-align:middle;}
-.hist-table tr:last-child td{border-bottom:none;}
-.hist-table tr:hover td{background:rgba(255,255,255,.04);}
-.outcome-badge{display:inline-block;padding:3px 9px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.5px;}
-.ob-HIT_TARGET{background:rgba(34,197,94,.15);color:#4ade80;border:1px solid rgba(34,197,94,.32);}
-.ob-HIT_SL{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.32);}
-.ob-EXPIRED{background:rgba(255,255,255,.08);color:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.13);}
-.ob-WAIT{background:rgba(59,130,246,.13);color:#93c5fd;border:1px solid rgba(59,130,246,.28);}
-.ob-PENDING{background:rgba(245,158,11,.11);color:#fbbf24;border:1px solid rgba(245,158,11,.28);}
-.ob-GAP_INVALIDATED{background:rgba(168,85,247,.14);color:#c084fc;border:1px solid rgba(168,85,247,.32);}
-.ob-STOP_HUNT{background:rgba(245,158,11,.14);color:#fbbf24;border:1px solid rgba(245,158,11,.32);}
-.failure-note{font-size:10px;color:rgba(255,255,255,.4);margin-top:3px;line-height:1.3;}
-[data-theme="light"] .failure-note{color:rgba(0,0,0,.45);}
-.hist-empty{padding:28px;text-align:center;font-size:12px;color:rgba(255,255,255,.3);}
-
-/* ── Accuracy pill ── */
-.acc-pill{font-size:11px;font-weight:700;padding:3px 12px;border-radius:20px;}
-.acc-pill.good{background:rgba(34,197,94,.14);color:#4ade80;border:1px solid rgba(34,197,94,.28);}
-.acc-pill.bad{background:rgba(239,68,68,.14);color:#f87171;border:1px solid rgba(239,68,68,.28);}
-.acc-pill.neu{background:rgba(255,255,255,.08);color:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.12);}
-
-/* ── Light mode overrides ── */
-[data-theme="light"] .dc.BULLISH,[data-theme="light"] .dc.MILDLY_BULLISH{
-  background:linear-gradient(135deg,#dcfce7 0%,#bbf7d0 60%,#d1fae5 100%);
-  border-color:rgba(22,163,74,.5);box-shadow:0 8px 36px rgba(22,163,74,.14);}
-[data-theme="light"] .dc.BEARISH,[data-theme="light"] .dc.MILDLY_BEARISH{
-  background:linear-gradient(135deg,#fee2e2 0%,#fecaca 60%,#fef2f2 100%);
-  border-color:rgba(220,38,38,.5);box-shadow:0 8px 36px rgba(220,38,38,.14);}
-[data-theme="light"] .dc.SIDEWAYS,[data-theme="light"] .dc.REVERSAL_FORMING,[data-theme="light"] .dc.NEUTRAL{
-  background:linear-gradient(135deg,#fef9c3 0%,#fde68a 60%,#fef3c7 100%);
-  border-color:rgba(202,138,4,.5);box-shadow:0 8px 36px rgba(202,138,4,.12);}
-[data-theme="light"] .dc.BULLISH .dc-bias,[data-theme="light"] .dc.MILDLY_BULLISH .dc-bias{color:#15803d;}
-[data-theme="light"] .dc.BEARISH .dc-bias,[data-theme="light"] .dc.MILDLY_BEARISH .dc-bias{color:#b91c1c;}
-[data-theme="light"] .dc.SIDEWAYS .dc-bias,[data-theme="light"] .dc.REVERSAL_FORMING .dc-bias,[data-theme="light"] .dc.NEUTRAL .dc-bias{color:#92400e;}
-[data-theme="light"] .dc-sub{color:rgba(0,0,0,.5);}
-[data-theme="light"] .dc-shine{opacity:.06;}
-[data-theme="light"] .trade-card.PE{background:linear-gradient(135deg,rgba(220,38,38,.1),rgba(220,38,38,.04));border-color:rgba(220,38,38,.35);}
-[data-theme="light"] .trade-card.CE{background:linear-gradient(135deg,rgba(22,163,74,.1),rgba(22,163,74,.04));border-color:rgba(22,163,74,.35);}
-[data-theme="light"] .tg-item{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.08);}
-[data-theme="light"] .ctx-card{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.1);}
-[data-theme="light"] .sec-box{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.1);}
-[data-theme="light"] .hist-wrap{background:rgba(0,0,0,.03);border-color:rgba(0,0,0,.1);}
-[data-theme="light"] .hist-table th{color:rgba(0,0,0,.4);background:rgba(0,0,0,.03);}
-[data-theme="light"] .hist-table td{color:rgba(0,0,0,.7);}
-[data-theme="light"] .hist-table tr:hover td{background:rgba(0,0,0,.04);}
-[data-theme="light"] .idx-btn{border-color:rgba(0,0,0,.12);background:rgba(0,0,0,.04);color:rgba(0,0,0,.5);}
-[data-theme="light"] .idx-btn.active{background:rgba(37,99,235,.1);border-color:#2563eb;color:#1d4ed8;}
-[data-theme="light"] .section-label{color:rgba(0,0,0,.4);}
-[data-theme="light"] .section-label::before,[data-theme="light"] .section-label::after{background:rgba(0,0,0,.1);}
-[data-theme="light"] .wait-box{background:rgba(202,138,4,.08);border-color:rgba(202,138,4,.35);color:#92400e;}
-[data-theme="light"] .cue-name{color:rgba(0,0,0,.55);}
-[data-theme="light"] .cue-val{color:rgba(0,0,0,.85);}
-[data-theme="light"] .rule-item{color:rgba(0,0,0,.6);}
-[data-theme="light"] .sec-hd{color:rgba(0,0,0,.5);}
-[data-theme="light"] .hist-hd{color:rgba(0,0,0,.5);background:rgba(0,0,0,.03);}
-[data-theme="light"] .ctx-lbl,.cue-chg.neu{color:rgba(0,0,0,.4);}
-[data-theme="light"] .stamp-bar{color:rgba(0,0,0,.45);}
-[data-theme="light"] .stamp-bar b{color:rgba(0,0,0,.75);}
-[data-theme="light"] .live-pill{background:rgba(22,163,74,.1);border-color:rgba(22,163,74,.4);color:#15803d;}
-[data-theme="light"] .conf-bar{background:rgba(0,0,0,.1);}
-[data-theme="light"] .conf-lbl{color:#6b7280;}
-[data-theme="light"] .tg-lbl{color:#6b7280;}
-[data-theme="light"] .tg-val.neutral{color:#374151;}
-[data-theme="light"] .trade-meta{color:#6b7280;}
-[data-theme="light"] .trade-hint{color:#6b7280;}
-[data-theme="light"] .trade-hint b{color:#374151;}
-[data-theme="light"] .trade-title.PE{text-shadow:none;color:#b91c1c;}
-[data-theme="light"] .trade-title.CE{text-shadow:none;color:#15803d;}
-[data-theme="light"] .ctx-sub{color:#6b7280;}
-[data-theme="light"] .ctx-val{color:#0f172a;}
-[data-theme="light"] .scen-labels{color:#6b7280;}
-[data-theme="light"] .rule-num{color:#9ca3af;}
-[data-theme="light"] .cue-row{border-bottom-color:rgba(0,0,0,.06);}
-[data-theme="light"] .cue-chg.neu{background:rgba(0,0,0,.06);color:#6b7280;}
-[data-theme="light"] .hist-empty{color:#6b7280;}
-[data-theme="light"] .hist-hd{border-bottom-color:rgba(0,0,0,.08);}
-[data-theme="light"] .hist-table td{border-bottom-color:rgba(0,0,0,.06);}
-[data-theme="light"] .hist-table th{border-bottom-color:rgba(0,0,0,.08);}
-[data-theme="light"] .ob-EXPIRED{background:rgba(0,0,0,.06);color:#6b7280;border-color:rgba(0,0,0,.1);}
-[data-theme="light"] .acc-pill.neu{background:rgba(0,0,0,.06);color:#6b7280;border-color:rgba(0,0,0,.1);}
-[data-theme="light"] .sec-box{border-color:rgba(0,0,0,.1);}
-[data-theme="light"] .sec-hd{border-bottom-color:rgba(0,0,0,.08);}
-[data-theme="light"] .tg-item:hover{background:rgba(0,0,0,.07);}
-[data-theme="light"] .ctx-card:hover{border-color:rgba(27,94,194,.25);box-shadow:0 4px 14px rgba(27,94,194,.08);}
-</style>
-{% endblock %}
-
+{% load static %}
+{% block title %}Swing Brief — TradeAssist Pro{% endblock %}
 {% block content %}
-<div class="np-wrap">
 
-  <!-- Index tabs + refresh -->
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-    <div class="idx-bar" style="margin-bottom:0">
-      {% for idx in indices %}
-      <a href="?index={{ idx }}" class="idx-btn {% if idx == index %}active{% endif %}">{{ idx }}</a>
-      {% endfor %}
-    </div>
-    <a href="?index={{ index }}&refresh=1" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);border-radius:8px;color:var(--blue);font-size:11px;font-weight:700;text-decoration:none" title="Force refresh (bypasses cache)">
-      <i class="bi bi-arrow-clockwise"></i> Refresh
-    </a>
-  </div>
+<style>
+  body,html{background:#050816 !important;margin:0;padding:0;height:100%;}
+  .main-content{padding:0 !important;padding-top:var(--hdr-h,56px) !important;background:#050816 !important;display:flex;align-items:stretch;}
+  #np-root{flex:1;display:flex;flex-direction:column;padding:16px;gap:0;overflow:hidden;}
+  .np-left{width:65%;display:flex;flex-direction:column;}
+  .np-right{width:35%;display:flex;flex-direction:column;gap:12px;}
 
-  {% if plan.error %}
-  <div class="wait-box"><b>Error:</b> {{ plan.error }}</div>
-  {% else %}
+  .np-card{background:#0F172A;border:1px solid #1E293B;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;flex:1;transition:transform .15s ease;}
+  .np-card:hover{transform:translateY(-1px);}
+  .np-hr{height:1px;background:#1E293B;}
 
-  <!-- Date + session context stamp -->
-  {% if plan.is_weekend_hold %}
-  <div style="background:linear-gradient(90deg,rgba(251,191,36,.08),rgba(251,191,36,.04));border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:10px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <span style="font-size:16px;">🌙</span>
-    <div>
-      <div style="font-size:12px;font-weight:700;color:#fbbf24;letter-spacing:.5px;">WEEKEND HOLD PLAN</div>
-      <div style="font-size:11px;color:rgba(255,255,255,.6);margin-top:2px;">{{ plan.session_context }} — positions carried over the weekend</div>
-    </div>
-    <div style="margin-left:auto;text-align:right;">
-      <div style="font-size:13px;font-weight:700;color:#fff;">{{ plan.plan_for_day }}, {{ plan.plan_for_date }}</div>
-      <div style="font-size:10px;color:rgba(255,255,255,.45);">Next market opening</div>
-    </div>
-  </div>
-  {% else %}
-  <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:10px;padding:10px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-    <span style="font-size:14px;">📋</span>
-    <div>
-      <div style="font-size:11px;font-weight:700;color:#60a5fa;">OVERNIGHT HOLD PLAN</div>
-      <div style="font-size:11px;color:rgba(255,255,255,.55);margin-top:2px;">{{ plan.session_context }}</div>
-    </div>
-    <div style="margin-left:auto;text-align:right;">
-      <div style="font-size:13px;font-weight:700;color:#fff;">{{ plan.plan_for_day }}, {{ plan.plan_for_date }}</div>
-      <div style="font-size:10px;color:rgba(255,255,255,.45);">Next market session</div>
-    </div>
-  </div>
-  {% endif %}
-  {% if gift_nifty_price %}
-  <div style="background:linear-gradient(90deg,rgba(34,197,94,.08),rgba(59,130,246,.05));border:1px solid rgba(34,197,94,.25);border-radius:10px;padding:10px 16px;margin-bottom:10px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-    <span style="font-size:18px">🎁</span>
-    <div>
-      <div style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(255,255,255,.4)">GIFT NIFTY — {{ gift_nifty_source }}</div>
-      <div style="font-size:16px;font-weight:900;font-family:var(--mono);color:#fff;margin-top:1px">
-        {{ gift_nifty_price|floatformat:0 }}
-        {% if gift_nifty_pct is not None %}
-        <span style="font-size:12px;font-weight:700;color:{% if gift_nifty_pct >= 0 %}#22c55e{% else %}#ef4444{% endif %};margin-left:6px">
-          {% if gift_nifty_pct >= 0 %}▲ +{% else %}▼ {% endif %}{{ gift_nifty_pct|floatformat:2 }}%
-        </span>
-        {% endif %}
-      </div>
-    </div>
-    <div style="margin-left:auto;text-align:right">
-      <div style="font-size:10px;color:rgba(255,255,255,.4)">Expected gap at open</div>
-      <div style="font-size:11px;font-weight:700;color:{% if gift_nifty_pct is not None and gift_nifty_pct >= 0.15 %}#22c55e{% elif gift_nifty_pct is not None and gift_nifty_pct <= -0.15 %}#ef4444{% else %}#fbbf24{% endif %}">
-        {% if gift_nifty_pct is not None %}
-          {% if gift_nifty_pct >= 0.3 %}Strong Gap Up 🟢
-          {% elif gift_nifty_pct >= 0.1 %}Mild Gap Up 🟩
-          {% elif gift_nifty_pct <= -0.3 %}Strong Gap Down 🔴
-          {% elif gift_nifty_pct <= -0.1 %}Mild Gap Down 🟥
-          {% else %}Flat Open ⬜{% endif %}
-        {% endif %}
-      </div>
-    </div>
-  </div>
-  {% endif %}
-  <div class="stamp-bar">
-    <span class="live-pill">LIVE</span>
-    <b>Generated: {{ plan.generated_at }}</b>
-    {% if plan.expiry %}<span>·</span><span>Expiry <b>{{ plan.expiry }}</b> ({{ plan.dte }}d)</span>{% endif %}
-  </div>
+  .np-conf{display:flex;align-items:center;gap:12px;}
+  .np-conf-pct{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1;}
+  .np-conf-track{flex:1;height:6px;border-radius:6px;background:#1E2938;overflow:hidden;}
+  .np-conf-fill{height:100%;border-radius:6px;transition:width .6s ease;}
+  .np-conf-labels{display:flex;justify-content:space-between;margin-top:2px;}
+  .np-conf-labels span{font-size:9px;font-weight:500;}
 
-  <!-- Decision card -->
-  {% with bias=plan.direction_bias perm=plan.trade_permission %}
-  <div class="dc {{ bias }}">
-    <div class="dc-shine"></div>
-    <div class="dc-left">
-      <div class="dc-bias">{{ bias|humanize_enum }}</div>
-      <div class="dc-sub">
-        Trade: <b style="color:{% if perm == 'BUY_PE' %}#f87171{% elif perm == 'BUY_CE' %}#4ade80{% else %}#fbbf24{% endif %};">{{ perm|humanize_enum }}</b>
-        {% if plan.wait_reason %} &nbsp;·&nbsp; {{ plan.wait_reason|humanize_enum }}{% endif %}
-      </div>
-    </div>
-    <div class="dc-right">
-      <div class="conf-lbl">Confidence</div>
-      <div class="conf-num" style="color:{% if plan.confidence >= 65 %}#4ade80{% elif plan.confidence >= 40 %}#fbbf24{% else %}#f87171{% endif %};">{{ plan.confidence }}%</div>
-      <div class="conf-bar"><div class="conf-fill" style="width:{{ plan.confidence }}%;background:{% if plan.confidence >= 65 %}#22c55e{% elif plan.confidence >= 40 %}#f59e0b{% else %}#ef4444{% endif %};"></div></div>
-    </div>
-  </div>
-  {% endwith %}
+  .np-lg{display:grid;grid-template-columns:1fr 1fr;gap:0;border-radius:8px;overflow:hidden;border:1px solid #1E293B;}
+  .np-lc{padding:10px;background:#0F172A;}
+  .np-lc+.np-lc{border-left:1px solid #1E293B;}
+  .np-lc:nth-child(odd){border-right:1px solid #1E293B;}
+  .np-ll{font-size:9px;font-weight:600;color:#64748B;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px;}
+  .np-lv{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;}
 
-  <!-- Low confidence warning -->
-  {% if plan.confidence < 60 %}
-  <div class="wait-box">
-    ⚠ <b>Low confidence ({{ plan.confidence }}%)</b> — use only 50% of normal lot size. Only enter if price is in the entry zone at open.
-  </div>
-  {% endif %}
+  .np-breakeven{display:flex;align-items:center;justify-content:space-between;margin-top:8px;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.15);}
+  .np-be-l{font-size:9px;color:#64748B;text-transform:uppercase;letter-spacing:.05em;font-weight:500;}
+  .np-be-v{font-size:12px;font-weight:700;color:#CBD5E1;font-variant-numeric:tabular-nums;}
 
-  <!-- Trade card -->
-  <div class="section-label">TRADE SETUP</div>
-  {% if plan.trade %}{% with t=plan.trade %}
-  <div class="trade-card {{ t.side }}">
-    <div class="trade-card-shine"></div>
-    <div class="trade-title {{ t.side }}">{{ index }} {{ t.strike }} {{ t.side }}</div>
-    <div class="trade-meta">Expiry {{ plan.expiry }} &nbsp;·&nbsp; {{ plan.dte }}d left &nbsp;·&nbsp; 1 lot = {{ t.lot }} qty &nbsp;·&nbsp; Capital: ₹{{ t.capital|floatformat:0 }}</div>
-    <div class="trade-grid">
-      <div class="tg-item">
-        <div class="tg-lbl">Entry Zone</div>
-        <div class="tg-val entry">₹{{ t.entry_lo }}–{{ t.entry_hi }}</div>
-      </div>
-      <div class="tg-item">
-        <div class="tg-lbl">Stop Loss</div>
-        <div class="tg-val sl">₹{{ t.sl }}</div>
-      </div>
-      <div class="tg-item">
-        <div class="tg-lbl">Target 1</div>
-        <div class="tg-val t1">₹{{ t.t1 }}</div>
-      </div>
-      <div class="tg-item">
-        <div class="tg-lbl">Target 2</div>
-        <div class="tg-val t2">₹{{ t.t2 }}</div>
-      </div>
-      <div class="tg-item">
-        <div class="tg-lbl">Risk : Reward</div>
-        <div class="tg-val neutral">{{ t.rr }}</div>
-      </div>
-      <div class="tg-item">
-        <div class="tg-lbl">Breakeven</div>
-        <div class="tg-val neutral">₹{{ t.breakeven|floatformat:0 }}</div>
-      </div>
-    </div>
-    <div class="trade-hint">Enter between <b>₹{{ t.entry_lo }} – ₹{{ t.entry_hi }}</b> at market open · SL at ₹{{ t.sl }} <span style="color:#F59E0B">(exit if premium drops 25% from entry)</span></div>
-  </div>
-  {% endwith %}{% else %}
-  <div class="wait-box" style="text-align:center;padding:20px;">
-    <b style="font-size:16px;">No trade tonight</b><br>
-    <span style="font-size:12px;margin-top:4px;display:block;">{{ plan.wait_reason|humanize_enum|default:"Signal too weak or market direction unclear." }}</span>
-  </div>
-  {% endif %}
+  .np-pnl{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;font-size:11px;background:rgba(0,0,0,.12);}
+  .np-pnl strong{font-weight:700;}
+  .np-pnl-d{color:rgba(255,255,255,.06);}
 
-  <!-- Context row: VIX · PCR · Tomorrow scenario -->
-  <div class="section-label">MARKET CONTEXT</div>
-  <div class="ctx-row">
-    <div class="ctx-card">
-      <div class="ctx-lbl">India VIX</div>
-      <div class="ctx-val" style="color:{% if plan.vix > 22 %}#f87171{% elif plan.vix < 14 %}#fbbf24{% else %}#4ade80{% endif %};">{{ plan.vix }}</div>
-      <div class="ctx-sub">{% if plan.vix > 22 %}High — option premiums expensive{% elif plan.vix < 14 %}Low — IV crush risk{% else %}Normal range{% endif %}</div>
-    </div>
-    <div class="ctx-card">
-      <div class="ctx-lbl">PCR</div>
-      <div class="ctx-val" style="color:{% if plan.pcr > 1.3 %}#4ade80{% elif plan.pcr < 0.8 %}#f87171{% else %}#e2e8f0{% endif %};">{{ plan.pcr }}</div>
-      <div class="ctx-sub">{% if plan.pcr > 1.3 %}Bullish OI bias{% elif plan.pcr < 0.8 %}Bearish OI bias{% else %}Balanced{% endif %}</div>
-    </div>
-    <div class="ctx-card">
-      <div class="ctx-lbl">Tomorrow Scenario</div>
-      {% with s=plan.scenario %}
-      <div style="margin:4px 0;">
-        <div class="scen-row">
-          <div class="scen-bar bull" style="flex:{{ s.bullish_prob }};"></div>
-          <div class="scen-bar side" style="flex:{{ s.sideways_prob }};"></div>
-          <div class="scen-bar bear" style="flex:{{ s.bearish_prob }};"></div>
-        </div>
-        <div class="scen-labels">
-          <span style="color:#4ade80;">▲ {{ s.bullish_prob|floatformat:0 }}%</span>
-          <span style="color:#fbbf24;">↔ {{ s.sideways_prob|floatformat:0 }}%</span>
-          <span style="color:#f87171;">▼ {{ s.bearish_prob|floatformat:0 }}%</span>
-        </div>
-      </div>
-      {% endwith %}
-    </div>
-  </div>
+  .np-foot{display:flex;align-items:center;justify-content:space-between;padding:10px 20px;background:#0A0F1E;border-top:1px solid #1E293B;margin-top:auto;}
+  .np-grade{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;}
+  .np-paper{font-size:9px;letter-spacing:.2em;color:#475569;font-weight:600;text-transform:uppercase;}
 
-  <!-- Global cues + Risk rules -->
-  <div class="bottom-row">
-    <div class="sec-box">
-      <div class="sec-hd">Global Cues (EOD)</div>
-      {% for cue in plan.global_cues %}
-      <div class="cue-row">
-        <span class="cue-name">{{ cue.name }}</span>
-        <span>
-          <span class="cue-val">{{ cue.price|floatformat:2 }}</span>
-          {% if cue.chg_pct is not None %}
-          <span class="cue-chg {% if cue.chg_pct > 0.1 %}pos{% elif cue.chg_pct < -0.1 %}neg{% else %}neu{% endif %}">
-            {% if cue.chg_pct > 0 %}+{% endif %}{{ cue.chg_pct|floatformat:2 }}%
-          </span>
-          {% endif %}
-        </span>
-      </div>
-      {% empty %}
-      <div style="font-size:11px;color:var(--t3);padding:8px 0;">Global data unavailable</div>
-      {% endfor %}
-    </div>
-    <div class="sec-box">
-      <div class="sec-hd">Risk Rules</div>
-      {% for rule in plan.risk_rules %}
-      <div class="rule-item">
-        <span class="rule-num">{{ forloop.counter }}.</span>
-        <span>{{ rule }}</span>
-      </div>
-      {% empty %}
-      <div class="rule-item"><span>Buy only within entry zone at open.</span></div>
-      <div class="rule-item"><span>Set SL immediately after entry.</span></div>
-      <div class="rule-item"><span>SL = 40% of entry premium.</span></div>
-      <div class="rule-item"><span>Check GIFT Nifty at 8:45 AM before entering.</span></div>
-      {% endfor %}
-    </div>
-  </div>
+  /* Grade colors */
+  .g-c{--g:#FF5252;}
+  .g-b{--g:#FFB300;}
+  .g-a{--g:#00E676;}
+  .g-ap{--g:#00FF9D;}
+  .ac-c{color:var(--g);}
+  .ac-bg{background:color-mix(in srgb,var(--g) 12%,transparent);color:var(--g);border:1px solid color-mix(in srgb,var(--g) 16%,transparent);}
+  .ac-fill{background:var(--g);}
 
-  <!-- Prediction History tracker -->
-  <div class="section-label">PREDICTION HISTORY</div>
-  <div class="hist-wrap">
-    <div class="hist-hd">
-      <span>Last {{ history|length }} plans — {{ index }}</span>
-      {% with total=history|length %}
-      {% if total > 0 %}
-        {# count outcomes in template — show accuracy pill #}
-        <span id="acc-pill" class="acc-pill neu">Loading…</span>
-      {% endif %}
-      {% endwith %}
-    </div>
-    {% if history %}
-    <table class="hist-table">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Bias</th>
-          <th>Trade</th>
-          <th>Entry</th>
-          <th>SL</th>
-          <th>Target</th>
-          <th>Conf</th>
-          <th>Outcome</th>
-          <th>Note</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for h in history %}
-        {% if h.outcome != 'WAIT' %}
-        <tr>
-          <td style="font-weight:700;color:var(--t1);font-family:var(--mono);">{{ h.date|date:"d M" }}</td>
-          <td style="color:{% if 'BEAR' in h.bias %}#f87171{% elif 'BULL' in h.bias %}#4ade80{% else %}#fbbf24{% endif %};">{{ h.bias|truncatechars:10 }}</td>
-          <td>
-            {% if h.strike %}
-            <span style="font-family:var(--mono);font-size:11px;color:{% if h.side == 'PE' %}#f87171{% else %}#4ade80{% endif %};">{{ h.strike }} {{ h.side }}</span>
+  /* Side panels */
+  .np-panel{background:#0F172A;border:1px solid #1E293B;border-radius:16px;padding:16px;}
+  .np-panel-title{font-size:9px;font-weight:700;letter-spacing:.15em;color:#64748B;text-transform:uppercase;margin-bottom:12px;}
+  .np-sr{display:flex;align-items:center;justify-content:space-between;padding:4px 0;}
+  .np-sl{font-size:10px;color:#64748B;font-weight:500;text-transform:uppercase;letter-spacing:.04em;}
+  .np-sv{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;color:#F8FAFC;}
+
+  .np-gr{display:flex;align-items:center;justify-content:space-between;padding:4px 0;}
+  .np-gl{display:flex;align-items:center;gap:8px;min-width:0;}
+  .np-gv{font-size:9px;color:#475569;font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .np-gm{font-size:11px;font-weight:700;flex-shrink:0;}
+  .np-gm.pass{color:#22C55E;}
+  .np-gm.fail{color:#EF4444;}
+
+  .np-scenario{display:flex;height:6px;border-radius:6px;overflow:hidden;gap:1px;margin-top:8px;}
+  .np-sc-bar{transition:flex .5s ease;}
+  .np-sc-labels{display:flex;justify-content:space-between;margin-top:2px;font-size:8px;font-family:monospace;color:#64748B;}
+
+  .np-cond{display:flex;align-items:center;justify-content:space-between;margin-top:12px;padding-top:12px;border-top:1px solid #1E293B;}
+  .np-cond-l{font-size:10px;color:#64748B;text-transform:uppercase;letter-spacing:.05em;font-weight:500;}
+  .np-cond-v{font-size:12px;font-weight:700;}
+
+  /* Wait state */
+  .np-wait{background:#0F172A;border:1px solid #1E293B;border-radius:16px;padding:32px;text-align:center;max-width:400px;margin:auto;}
+  .np-wait-icon{width:40px;height:40px;margin:0 auto 12px;border-radius:50%;background:#1E2938;display:flex;align-items:center;justify-content:center;}
+
+  @media(max-width:720px){
+    #np-root{flex-direction:column;overflow-y:auto;}
+    .np-left,.np-right{width:100%;}
+  }
+</style>
+
+<div id="np-root" style="flex-direction:column;gap:0;">
+
+{# ── Index tab switcher ── #}
+<div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap;">
+  {% for idx in indices %}
+  <a href="?index={{ idx }}"
+     style="display:inline-flex;align-items:center;gap:5px;
+            padding:6px 14px;border-radius:8px;font-size:11px;font-weight:700;
+            letter-spacing:.06em;text-transform:uppercase;text-decoration:none;
+            transition:background .15s,color .15s,border-color .15s;
+            {% if idx == index %}
+              background:rgba(59,130,246,.18);border:1px solid rgba(59,130,246,.45);color:#60A5FA;
             {% else %}
-            <span style="color:var(--t3);">WAIT</span>
-            {% endif %}
-          </td>
-          <td style="font-family:var(--mono);font-size:11px;">
-            {% if h.entry_lo %}₹{{ h.entry_lo|floatformat:0 }}–{{ h.entry_hi|floatformat:0 }}{% else %}—{% endif %}
-          </td>
-          <td style="font-family:var(--mono);font-size:11px;color:#f87171;">
-            {% if h.stop_loss %}₹{{ h.stop_loss|floatformat:0 }}{% else %}—{% endif %}
-          </td>
-          <td style="font-family:var(--mono);font-size:11px;color:#4ade80;">
-            {% if h.target1 %}₹{{ h.target1|floatformat:0 }}{% else %}—{% endif %}
-          </td>
-          <td>
-            <span style="font-family:var(--mono);font-size:11px;color:{% if h.confidence >= 65 %}#4ade80{% elif h.confidence >= 40 %}#fbbf24{% else %}#f87171{% endif %};">{{ h.confidence }}%</span>
-          </td>
-          <td>
-            <span class="outcome-badge ob-{{ h.outcome }}">
-              {% if h.outcome == 'HIT_TARGET' %}✅ Target Hit
-              {% elif h.outcome == 'HIT_SL' %}❌ SL Hit
-              {% elif h.outcome == 'GAP_INVALIDATED' %}⚡ Gap Invalid
-              {% elif h.outcome == 'STOP_HUNT' %}⚠ Stop Hunt
-              {% elif h.outcome == 'EXPIRED' %}⏸ Expired
-              {% else %}⏳ Pending{% endif %}
-            </span>
-          </td>
-          <td style="max-width:160px;">
-            {% if h.gap_pct %}
-            <div style="font-size:10px;font-weight:700;color:{% if h.gap_pct > 0 %}#4ade80{% else %}#f87171{% endif %};">
-              Gap {% if h.gap_pct > 0 %}▲{% else %}▼{% endif %} {{ h.gap_pct|floatformat:2 }}%
-            </div>
-            {% endif %}
-            {% if h.failure_reason %}
-            <div class="failure-note">
-              {% if h.failure_reason == 'GAP_UP_OPEN' %}Gap UP at open (PE invalidated)
-              {% elif h.failure_reason == 'GAP_DOWN_OPEN' %}Gap DOWN at open (CE invalidated)
-              {% elif h.failure_reason == 'STOP_HUNT' %}SL swept — then reversed to target
-              {% elif h.failure_reason == 'IV_CRUSH' %}IV Crush
-              {% elif h.failure_reason == 'NEWS_EVENT' %}Macro/News event
-              {% elif h.failure_reason == 'TREND_REVERSAL' %}Trend reversal
-              {% elif h.failure_reason == 'WEAK_SIGNAL' %}Weak confidence signal
-              {% else %}{{ h.failure_reason }}{% endif %}
-            </div>
-            {% endif %}
-          </td>
-        </tr>
-        {% endif %}
-        {% endfor %}
-      </tbody>
-    </table>
-    {% else %}
-    <div class="hist-empty">No history yet — predictions will appear here after each night plan is generated.</div>
-    {% endif %}
-  </div>
-
-  {% endif %}{# end error check #}
+              background:#0F172A;border:1px solid #1E293B;color:#64748B;
+            {% endif %}">
+    {% if idx == index %}<span style="width:6px;height:6px;border-radius:50%;background:#3B82F6;display:inline-block;"></span>{% endif %}
+    {{ idx }}
+  </a>
+  {% endfor %}
 </div>
-{% endblock %}
 
-{% block extra_js %}
+{% if plan.macro_event %}
+<div style="
+  margin:0 0 12px;
+  padding:14px 20px;
+  border-radius:12px;
+  background:{% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.12){% else %}rgba(245,158,11,.10){% endif %};
+  border:1px solid {% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.35){% else %}rgba(245,158,11,.30){% endif %};
+  display:flex;align-items:flex-start;gap:14px;
+">
+  <div style="
+    flex-shrink:0;width:36px;height:36px;border-radius:50%;
+    background:{% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.2){% else %}rgba(245,158,11,.18){% endif %};
+    display:flex;align-items:center;justify-content:center;
+    font-size:17px;
+  ">{% if plan.macro_event.flag == 'FOMC' %}🏛{% else %}🏦{% endif %}</div>
+  <div style="flex:1;min-width:0;">
+    <div style="
+      font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
+      color:{% if plan.macro_event.urgency == 'danger' %}#EF4444{% else %}#F59E0B{% endif %};
+      margin-bottom:4px;
+    ">{{ plan.macro_event.label }}</div>
+    <div style="font-size:12px;color:#CBD5E1;line-height:1.5;">{{ plan.macro_event.note }}</div>
+  </div>
+  <div style="
+    flex-shrink:0;padding:4px 10px;border-radius:6px;font-size:9px;font-weight:800;
+    letter-spacing:.1em;text-transform:uppercase;
+    background:{% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.18){% else %}rgba(245,158,11,.15){% endif %};
+    color:{% if plan.macro_event.urgency == 'danger' %}#EF4444{% else %}#F59E0B{% endif %};
+    border:1px solid {% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.3){% else %}rgba(245,158,11,.25){% endif %};
+    white-space:nowrap;
+  ">{{ plan.risk_level }} RISK</div>
+</div>
+{% endif %}
+
+{# ── Overnight hold result card (shown on expiry day) ── #}
+{% if plan.expiry_day_next_expiry %}
+<div style="margin:0 0 14px;padding:14px 18px;border-radius:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.22);display:flex;align-items:flex-start;gap:14px;">
+  <div style="flex-shrink:0;width:36px;height:36px;border-radius:50%;background:rgba(239,68,68,.15);display:flex;align-items:center;justify-content:center;font-size:18px;">📊</div>
+  <div style="flex:1;min-width:0;">
+    <div style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#EF4444;margin-bottom:4px;">OVERNIGHT PE RESULT — Check Your Position Now</div>
+    <div style="font-size:12px;color:#CBD5E1;line-height:1.7;">
+      Yesterday's night plan → <strong style="color:#F8FAFC;">BUY PE</strong> (23-JUN expiry, ATM ~{{ plan.atm }}).<br>
+      Today is <strong style="color:#FCD34D;">expiry day</strong> — your 23-JUN PE expires at <strong>3:30 PM</strong>.<br>
+      Current spot: <strong style="color:#F8FAFC;">{{ plan.spot }}</strong> &nbsp;·&nbsp; ATM: <strong>{{ plan.atm }}</strong> &nbsp;·&nbsp; Max Pain: <strong>{{ plan.max_pain }}</strong>
+    </div>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+      <span style="padding:3px 10px;border-radius:5px;font-size:10px;font-weight:700;background:rgba(239,68,68,.18);color:#EF4444;border:1px solid rgba(239,68,68,.3);">Exit by 2:30 PM — no overnight holds on expiry day</span>
+      <span style="padding:3px 10px;border-radius:5px;font-size:10px;font-weight:700;background:rgba(59,130,246,.12);color:#60A5FA;border:1px solid rgba(59,130,246,.25);">Tonight's NEW plan below uses {{ plan.expiry }}</span>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div style="display:flex;gap:16px;flex:1;">
+{% if plan.error or plan.trade_permission == "WAIT" or not plan.trade %}
+    <div class="np-wait">
+      <div class="np-wait-icon">
+        <svg style="width:16px;height:16px;color:#64748B;" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+      </div>
+      <h2 style="font-size:14px;font-weight:600;color:#E2E8F0;margin:0 0 4px;">No Active Signal</h2>
+      <p style="font-size:12px;color:#64748B;margin:0;">{{ plan.error|default:"Market is closed or no setup available." }}</p>
+      <div style="margin-top:16px;font-size:9px;color:#475569;text-transform:uppercase;letter-spacing:.1em;font-weight:600;">{{ plan.index|default:"NIFTY" }} · NIGHT PLAN</div>
+    </div>
+  {% else %}
+    {% with t=plan.trade c=plan.confidence|default:0 %}
+
+    {# ── Left: Signal Card ── #}
+    {% if c <= 50 %}<div class="np-left g-c">{% elif c <= 65 %}<div class="np-left g-b">{% elif c <= 80 %}<div class="np-left g-a">{% else %}<div class="np-left g-ap">{% endif %}
+      <div class="np-card">
+        <div style="padding:16px 20px 8px;">
+          {% if plan.expiry_day_next_expiry %}
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;padding:5px 10px;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.30);border-radius:6px;">
+            <span style="font-size:10px;">📅</span>
+            <span style="font-size:10px;font-weight:700;color:#FCD34D;letter-spacing:.06em;text-transform:uppercase;">Expiry Day — Today's 23-JUN options expire at 3:30 PM · Tonight's plan uses {{ plan.expiry }}</span>
+          </div>
+          {% elif plan.is_expiry_day %}
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;padding:5px 10px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:6px;">
+            <span style="font-size:10px;">⚡</span>
+            <span style="font-size:10px;font-weight:700;color:#FCD34D;letter-spacing:.08em;text-transform:uppercase;">Expiry Day — Intraday Signal · Exit by 3:20 PM</span>
+          </div>
+          {% endif %}
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:2px;">
+            <span class="ac-bg" style="padding:4px 10px;border-radius:4px;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;">
+              {% if 'BUY_CE' in plan.trade_permission or t.side == 'CE' %}BUY CALL{% else %}BUY PUT{% endif %}
+            </span>
+            <span class="ac-c" style="font-size:14px;font-weight:700;font-variant-numeric:tabular-nums;">1:{{ t.rr }}</span>
+          </div>
+          <h2 style="font-size:16px;font-weight:700;color:#F8FAFC;margin:0;letter-spacing:-.02em;">{{ plan.index }} {{ t.strike }} {{ t.side }}</h2>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:4px;flex-wrap:wrap;">
+            <span style="font-size:11px;color:#64748B;">
+              {% if plan.expiry %}Exp {{ plan.expiry }}{% endif %} · Lot {{ t.lot }}
+              {% if plan.is_expiry_day and not plan.expiry_day_next_expiry %}<span style="color:#FCD34D;font-weight:700;"> · TODAY'S EXPIRY</span>{% endif %}
+            </span>
+            {% if t.prem %}
+            <span style="display:inline-flex;align-items:center;gap:4px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);border-radius:4px;padding:2px 8px;">
+              <span style="font-size:9px;color:#60A5FA;font-weight:600;text-transform:uppercase;letter-spacing:.08em;">Live</span>
+              <span style="font-size:12px;font-weight:700;color:#F8FAFC;font-variant-numeric:tabular-nums;">₹{{ t.prem }}</span>
+            </span>
+            {% endif %}
+          </div>
+        </div>
+
+        <div class="np-hr"></div>
+
+        <div style="padding:12px 20px;">
+          <div class="np-conf">
+            <span class="np-conf-pct ac-c">{{ c }}%</span>
+            <div style="flex:1;">
+              <div class="np-conf-track"><div class="np-conf-fill ac-fill" style="width:{{ c }}%;"></div></div>
+              <div class="np-conf-labels">
+                <span style="color:{% if c <= 33 %}var(--g){% else %}#475569{% endif %};">Low</span>
+                <span style="color:{% if c > 33 and c <= 66 %}var(--g){% else %}#475569{% endif %};">Med</span>
+                <span style="color:{% if c > 66 %}var(--g){% else %}#475569{% endif %};">High</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="np-hr"></div>
+
+        <div style="padding:12px 20px;">
+          <div class="np-lg">
+            <div class="np-lc"><div class="np-ll">Entry</div><div class="np-lv" style="color:#F8FAFC;">₹{{ t.entry_lo }} – {{ t.entry_hi }}</div></div>
+            <div class="np-lc"><div class="np-ll">SL</div><div class="np-lv" style="color:#EF4444;">₹{{ t.sl }}</div></div>
+            <div class="np-lc"><div class="np-ll">T1</div><div class="np-lv" style="color:#22C55E;">₹{{ t.t1 }}</div></div>
+            <div class="np-lc"><div class="np-ll">T2</div><div class="np-lv" style="color:#22C55E;">₹{{ t.t2 }}</div></div>
+          </div>
+          {% if t.breakeven %}
+          <div class="np-breakeven">
+            <span class="np-be-l">Breakeven</span>
+            <span class="np-be-v">₹{{ t.breakeven|floatformat:0 }}</span>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="np-hr"></div>
+
+        <div class="np-pnl">
+          <span>Capital <strong style="color:#F8FAFC;">₹{{ t.capital|floatformat:0 }}</strong></span>
+          <span class="np-pnl-d">|</span>
+          <span>Risk <strong style="color:#EF4444;" id="risk-val" data-lo="{{ t.entry_lo }}" data-sl="{{ t.sl }}" data-lot="{{ t.lot }}" data-side="{{ t.side }}">—</strong></span>
+          <span class="np-pnl-d">|</span>
+          <span>Potential <strong style="color:#22C55E;" id="pot-val" data-hi="{{ t.entry_hi }}" data-t2="{{ t.t2 }}" data-lot="{{ t.lot }}" data-side="{{ t.side }}">—</strong></span>
+        </div>
+
+        <div class="np-foot">
+          {% if c <= 50 %}<span class="ac-c np-grade">Grade C</span>
+          {% elif c <= 65 %}<span class="ac-c np-grade">Grade B</span>
+          {% elif c <= 80 %}<span class="ac-c np-grade">Grade A</span>
+          {% else %}<span class="ac-c np-grade">Grade A+</span>
+          {% endif %}
+          <span class="np-paper">[ PAPER TRADE ]</span>
+        </div>
+      </div>
+    </div>
+
+    {# ── Right: Market + Quality ── #}
+    <div class="np-right">
+
+      {# Market Snapshot #}
+      <div class="np-panel">
+        <div class="np-panel-title">Market</div>
+        <div class="np-sr"><span class="np-sl">VIX</span><span class="np-sv" style="color:{% if plan.vix %}{% if plan.vix > 22 %}#EF4444{% elif plan.vix < 14 %}#FFB300{% else %}#22C55E{% endif %}{% endif %};">{{ plan.vix|default:"—" }}</span></div>
+        <div class="np-sr"><span class="np-sl">PCR</span><span class="np-sv">{{ plan.pcr|default:"—" }}</span></div>
+        <div class="np-sr"><span class="np-sl">Spot</span><span class="np-sv">{{ plan.spot|default:"—" }}</span></div>
+        <div class="np-sr"><span class="np-sl">ATM</span><span class="np-sv">{{ plan.atm|default:"—" }}</span></div>
+        <div class="np-sr"><span class="np-sl">Max Pain</span><span class="np-sv">{{ plan.max_pain|default:"—" }}</span></div>
+        <div class="np-sr"><span class="np-sl">DTE</span><span class="np-sv">{{ plan.dte|default:"—" }}{% if plan.dte %}d{% endif %}</span></div>
+      </div>
+
+      {# Signal Quality #}
+      <div class="np-panel">
+        <div class="np-panel-title">Quality</div>
+
+        <div class="np-gr">
+          <div class="np-gl"><span class="np-sl">Trend</span><span class="np-gv">{{ plan.direction_bias|default:"—" }}</span></div>
+          <span class="np-gm {% if 'BULL' in plan.direction_bias and t.side == 'CE' or 'BEAR' in plan.direction_bias and t.side == 'PE' %}pass{% else %}fail{% endif %}">
+            {% if 'BULL' in plan.direction_bias and t.side == 'CE' or 'BEAR' in plan.direction_bias and t.side == 'PE' %}✓{% else %}✗{% endif %}
+          </span>
+        </div>
+
+        {% with vix_pass=plan.vix|default:99 %}
+        <div class="np-gr">
+          <div class="np-gl"><span class="np-sl">VIX</span><span class="np-gv">{{ plan.vix|default:"—" }}</span></div>
+          <span class="np-gm {% if plan.vix and plan.vix < 18 %}pass{% else %}fail{% endif %}">
+            {% if plan.vix and plan.vix < 18 %}✓{% else %}✗{% endif %}
+          </span>
+        </div>
+        {% endwith %}
+
+        <div class="np-gr">
+          <div class="np-gl"><span class="np-sl">PCR</span><span class="np-gv">{{ plan.pcr|default:"—" }}</span></div>
+          <span class="np-gm {% if plan.pcr %}{% if t.side == 'CE' and plan.pcr < 1.2 or t.side == 'PE' and plan.pcr > 0.8 %}pass{% else %}fail{% endif %}{% else %}fail{% endif %}">
+            {% if plan.pcr %}{% if t.side == 'CE' and plan.pcr < 1.2 or t.side == 'PE' and plan.pcr > 0.8 %}✓{% else %}✗{% endif %}{% else %}✗{% endif %}
+          </span>
+        </div>
+
+        {% with flow_dir=plan.eod.smart_money_direction|default:"" %}
+        <div class="np-gr">
+          <div class="np-gl"><span class="np-sl">Flow</span><span class="np-gv">{% if flow_dir %}{{ flow_dir }}{% else %}—{% endif %}</span></div>
+          <span class="np-gm {% if flow_dir %}{% if t.side == 'CE' and 'BULL' in flow_dir or t.side == 'PE' and 'BEAR' in flow_dir %}pass{% else %}fail{% endif %}{% else %}fail{% endif %}">
+            {% if flow_dir %}{% if t.side == 'CE' and 'BULL' in flow_dir or t.side == 'PE' and 'BEAR' in flow_dir %}✓{% else %}✗{% endif %}{% else %}✗{% endif %}
+          </span>
+        </div>
+        {% endwith %}
+
+        {% with regime=plan.market_regime|default:"" strength=plan.eod.closing_strength|default:"" %}
+        <div class="np-gr">
+          <div class="np-gl"><span class="np-sl">Structure</span><span class="np-gv">{% if regime %}{{ regime }}{% elif strength %}{{ strength }}{% else %}—{% endif %}</span></div>
+          <span class="np-gm {% if regime and t.side == 'CE' and 'BULL' in regime or regime and t.side == 'PE' and 'BEAR' in regime or not regime and 'REVERSAL' in strength %}pass{% else %}fail{% endif %}">
+            {% if regime and t.side == 'CE' and 'BULL' in regime or regime and t.side == 'PE' and 'BEAR' in regime or not regime and 'REVERSAL' in strength %}✓{% else %}✗{% endif %}
+          </span>
+        </div>
+        {% endwith %}
+
+        <div class="np-cond">
+          <span class="np-cond-l">Conditions</span>
+          <span class="np-cond-v" id="cond-count">—/5</span>
+        </div>
+      </div>
+
+      <!-- Stock Night Picks — inside right panel -->
+      {% if stock_night_picks %}
+      <div class="np-panel" style="background:linear-gradient(135deg,rgba(124,58,237,.1),rgba(37,99,235,.07));border-color:rgba(124,58,237,.2);">
+        <div class="np-panel-title" style="color:#A78BFA;">🌙 Stock Overnight Picks</div>
+        {% for s in stock_night_picks %}
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(30,41,59,.5);">
+          <div>
+            <div style="font-size:11px;font-weight:700;color:#F8FAFC;">{{ s.symbol }}</div>
+            <div style="font-size:9px;color:#64748B;">{{ s.sector }} · RSI {{ s.rsi|floatformat:0 }}</div>
+          </div>
+          {% if s.direction == "BULLISH" %}
+            <span style="background:rgba(34,197,94,.1);color:#22C55E;border:1px solid rgba(34,197,94,.2);padding:2px 7px;border-radius:5px;font-size:8px;font-weight:800;">CE</span>
+          {% else %}
+            <span style="background:rgba(239,68,68,.1);color:#EF4444;border:1px solid rgba(239,68,68,.2);padding:2px 7px;border-radius:5px;font-size:8px;font-weight:800;">PE</span>
+          {% endif %}
+          <div style="text-align:right;">
+            <div style="font-size:10px;font-weight:800;color:{% if s.direction == 'BULLISH' %}#22C55E{% else %}#EF4444{% endif %};">{{ s.grade }}/{{ s.score }}</div>
+            <div style="font-size:9px;color:#64748B;">₹{{ s.spot|floatformat:0 }}</div>
+          </div>
+        </div>
+        {% endfor %}
+        <a href="/marketdata/stock-scanner/" style="display:block;text-align:center;margin-top:10px;color:#8B5CF6;font-size:10px;font-weight:700;text-decoration:none;">View All →</a>
+      </div>
+      {% else %}
+      <div class="np-panel" style="text-align:center;padding:14px;">
+        <div style="font-size:9px;font-weight:700;color:#475569;margin-bottom:6px;">🔒 STOCK PICKS — PRO</div>
+        <div style="font-size:11px;color:#64748B;margin-bottom:10px;">AI-scanned overnight picks from 50 F&amp;O stocks</div>
+        <a href="/pricing/" style="display:inline-block;padding:6px 16px;border-radius:7px;background:linear-gradient(135deg,#7C3AED,#3B82F6);color:#fff;font-size:10px;font-weight:700;text-decoration:none;">Upgrade →</a>
+      </div>
+      {% endif %}
+
+    </div>
+
+    {% endwith %}
+  {% endif %}
+</div>{# end inner flex row #}
+
+  <!-- Placeholder so the stock picks block below doesn't render twice -->
+  {% if False %}
+  <div style="padding:0 16px 16px;">
+    <div style="background:#0F172A;border:1px solid #1E293B;border-radius:14px;padding:16px;text-align:center;">
+      <div style="font-size:10px;font-weight:700;color:#475569;margin-bottom:8px;">🔒 PRO FEATURE</div>
+      <div style="font-size:12px;color:#64748B;margin-bottom:12px;">
+        Top 5 overnight stock picks — AI-scanned from 50 F&amp;O stocks
+      </div>
+      <a href="/pricing/" style="display:inline-block;padding:8px 20px;border-radius:8px;
+        background:linear-gradient(135deg,#7C3AED,#3B82F6);color:#fff;font-size:11px;font-weight:700;
+        text-decoration:none;">Upgrade to Pro →</a>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
 <script>
-// Compute accuracy pill from history rows
 (function(){
-  const rows = document.querySelectorAll('.hist-table tbody tr');
-  let hits=0, sls=0, exp=0, waits=0, pending=0;
-  rows.forEach(r=>{
-    const b = r.querySelector('.outcome-badge');
-    if(!b) return;
-    if(b.classList.contains('ob-HIT_TARGET')) hits++;
-    else if(b.classList.contains('ob-HIT_SL')) sls++;
-    else if(b.classList.contains('ob-EXPIRED')) exp++;
-    else if(b.classList.contains('ob-WAIT')) waits++;
-    else pending++;
-  });
-  const decided = hits + sls + exp;
-  const pill = document.getElementById('acc-pill');
-  if(!pill) return;
-  if(decided === 0){
-    pill.textContent = pending > 0 ? `${pending} pending` : 'No history';
-    pill.className='acc-pill neu';
-  } else {
-    const pct = Math.round(hits/decided*100);
-    pill.textContent = `${hits}/${decided} hit target (${pct}%)`;
-    pill.className = `acc-pill ${pct >= 50 ? 'good' : 'bad'}`;
+  var r=document.getElementById('risk-val');
+  if(r){
+    var lo=parseFloat(r.dataset.lo)||0;
+    var sl=parseFloat(r.dataset.sl)||0;
+    var lot=parseInt(r.dataset.lot)||1;
+    var risk=(lo-sl)*lot;  // entry_lo > sl for both CE and PE premiums
+    r.textContent='₹'+Math.round(Math.max(risk,0)).toLocaleString();
+  }
+  var p=document.getElementById('pot-val');
+  if(p){
+    var hi=parseFloat(p.dataset.hi)||0;
+    var t2=parseFloat(p.dataset.t2)||0;
+    var lot=parseInt(p.dataset.lot)||1;
+    var pot=(t2-hi)*lot;  // t2 > entry_hi for both CE and PE premiums
+    p.textContent='₹'+Math.round(Math.max(pot,0)).toLocaleString();
+  }
+
+  var cc=document.getElementById('cond-count');
+  if(cc){
+    var passes=document.querySelectorAll('.np-gm.pass').length;
+    cc.textContent=passes+'/5';
+    cc.style.color=passes>=3?'#22C55E':'#FFB300';
   }
 })();
 </script>

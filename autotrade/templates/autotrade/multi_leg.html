@@ -1,0 +1,545 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Multi-Leg Builder{% endblock %}
+
+{% block extra_css %}
+<style>
+:root{--ce:#22c55e;--pe:#ef4444;--sell-ce:#86efac;--sell-pe:#fca5a5;}
+.mlb-wrap{max-width:1000px;margin:0 auto;padding:12px 16px 40px}
+.mlb-hdr{display:flex;align-items:center;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+.mlb-hdr h1{font-size:18px;font-weight:800;color:var(--text-primary);margin:0}
+.new-strat-btn{margin-left:auto;background:var(--blue);color:#fff;border:none;border-radius:8px;padding:8px 16px;font-size:11px;font-weight:700;cursor:pointer}
+.new-strat-btn:hover{filter:brightness(1.1)}
+
+/* Template picker */
+.tpl-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-bottom:20px}
+.tpl-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px;cursor:pointer;text-align:center;transition:.15s}
+.tpl-card:hover,.tpl-card.selected{border-color:var(--blue);background:var(--blue-soft)}
+.tpl-icon{font-size:20px;margin-bottom:4px}
+.tpl-name{font-size:10px;font-weight:700;color:var(--text-primary)}
+.tpl-desc{font-size:8px;color:var(--text-muted);margin-top:2px;line-height:1.3}
+
+/* Builder panel */
+.builder-panel{display:grid;grid-template-columns:1fr 340px;gap:12px}
+@media(max-width:720px){.builder-panel{grid-template-columns:1fr}}
+
+/* Leg table */
+.leg-table-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px}
+.leg-table-hdr{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.leg-table-hdr h3{font-size:11px;font-weight:700;color:var(--text-primary);margin:0}
+.add-leg-btn{margin-left:auto;background:var(--bg-panel);border:1px solid var(--border);color:var(--text-muted);border-radius:6px;padding:5px 10px;font-size:10px;cursor:pointer}
+.add-leg-btn:hover{border-color:var(--blue);color:var(--blue)}
+.leg-row{display:grid;grid-template-columns:28px 70px 70px 90px 90px 60px 28px;gap:6px;align-items:center;margin-bottom:6px}
+.leg-row select,.leg-row input{background:var(--bg-panel);border:1px solid var(--border);border-radius:6px;padding:5px 6px;font-size:11px;color:var(--text-primary);width:100%;font-family:inherit}
+.leg-row select:focus,.leg-row input:focus{outline:none;border-color:var(--blue)}
+.leg-num{font-size:9px;font-weight:700;color:var(--text-muted);text-align:center}
+.del-leg{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:14px;padding:2px}
+.del-leg:hover{color:var(--red)}
+select.action-buy{border-left:3px solid var(--green)!important}
+select.action-sell{border-left:3px solid var(--red)!important}
+select.type-ce{color:var(--ce)}
+select.type-pe{color:var(--pe)}
+.leg-hdr{display:grid;grid-template-columns:28px 70px 70px 90px 90px 60px 28px;gap:6px;margin-bottom:4px}
+.leg-hdr span{font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);text-align:center}
+
+/* Right panel */
+.right-panel{display:flex;flex-direction:column;gap:10px}
+.rp-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px}
+.rp-card h3{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin:0 0 10px}
+
+/* Greeks grid */
+.greeks-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.greek-item{text-align:center;background:var(--bg-panel);border-radius:6px;padding:8px}
+.greek-lbl{font-size:8px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
+.greek-val{font-size:16px;font-weight:800;font-family:var(--mono);margin-top:2px}
+.greek-delta{color:var(--blue)}
+.greek-theta{color:var(--red)}
+.greek-gamma{color:#a78bfa}
+.greek-vega{color:#f59e0b}
+
+/* Payoff */
+#payoffCanvas{width:100%!important;height:160px!important}
+.payoff-stats{display:flex;gap:12px;margin-top:6px;font-size:9px;flex-wrap:wrap}
+.ps-item{display:flex;flex-direction:column;gap:1px}
+.ps-lbl{color:var(--text-muted);font-size:8px}
+.ps-val{font-weight:700;font-family:var(--mono)}
+
+/* P&L summary */
+.pnl-summary{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.pnl-box{text-align:center;padding:8px;border-radius:6px}
+.pnl-box.debit{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2)}
+.pnl-box.credit{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.2)}
+.pnl-box-lbl{font-size:8px;color:var(--text-muted);font-weight:600}
+.pnl-box-val{font-size:18px;font-weight:800;font-family:var(--mono);margin-top:2px}
+
+/* Strategy config */
+.cfg-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.cfg-lbl{font-size:10px;color:var(--text-muted);min-width:60px}
+.cfg-row select,.cfg-row input[type=text]{flex:1;background:var(--bg-panel);border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:11px;color:var(--text-primary);font-family:inherit}
+.paper-toggle{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text-muted)}
+.paper-toggle input{accent-color:var(--blue)}
+
+/* Deploy button */
+.deploy-btn{width:100%;background:linear-gradient(135deg,var(--blue),#6366f1);color:#fff;border:none;border-radius:8px;padding:11px;font-size:12px;font-weight:800;cursor:pointer;letter-spacing:.5px;transition:.15s}
+.deploy-btn:hover{filter:brightness(1.1)}
+.deploy-btn:disabled{opacity:.5;cursor:not-allowed}
+.save-draft-btn{width:100%;background:var(--bg-panel);color:var(--text-muted);border:1px solid var(--border);border-radius:8px;padding:8px;font-size:11px;cursor:pointer;margin-top:6px}
+.save-draft-btn:hover{border-color:var(--blue);color:var(--blue)}
+
+/* Saved strategies */
+.saved-list{margin-top:20px}
+.saved-list h2{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin:0 0 10px}
+.saved-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+.sc-status{font-size:8px;font-weight:800;padding:2px 7px;border-radius:5px;text-transform:uppercase}
+.sc-status.draft{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.2)}
+.sc-status.deployed{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+.sc-name{font-size:12px;font-weight:700;color:var(--text-primary)}
+.sc-meta{font-size:9px;color:var(--text-muted)}
+.sc-del{margin-left:auto;background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:12px;opacity:.5}
+.sc-del:hover{color:var(--red);opacity:1}
+.sc-load{background:var(--bg-panel);border:1px solid var(--border);color:var(--text-muted);border-radius:5px;padding:3px 9px;font-size:9px;cursor:pointer}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="mlb-wrap">
+  <div class="mlb-hdr">
+    <h1>Multi-Leg Builder</h1>
+    <span style="font-size:10px;font-weight:600;padding:3px 9px;border-radius:20px;background:rgba(139,92,246,.12);color:#a78bfa;border:1px solid rgba(139,92,246,.2)">Pro</span>
+    <button class="new-strat-btn" onclick="newStrategy()">+ New Strategy</button>
+  </div>
+
+  <!-- Strategy templates -->
+  <div id="builderArea" style="display:none">
+    <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:8px">Choose a Template or Build Custom</div>
+    <div class="tpl-grid" id="tplGrid">
+      <div class="tpl-card selected" onclick="loadTemplate('custom',this)">
+        <div class="tpl-icon">✏️</div>
+        <div class="tpl-name">Custom</div>
+        <div class="tpl-desc">Build your own legs</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('long_straddle',this)">
+        <div class="tpl-icon">⚡</div>
+        <div class="tpl-name">Long Straddle</div>
+        <div class="tpl-desc">BUY CE + BUY PE same strike</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('short_straddle',this)">
+        <div class="tpl-icon">🎯</div>
+        <div class="tpl-name">Short Straddle</div>
+        <div class="tpl-desc">SELL CE + SELL PE same strike</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('long_strangle',this)">
+        <div class="tpl-icon">📐</div>
+        <div class="tpl-name">Long Strangle</div>
+        <div class="tpl-desc">BUY OTM CE + BUY OTM PE</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('bull_call_spread',this)">
+        <div class="tpl-icon">📈</div>
+        <div class="tpl-name">Bull Call Spread</div>
+        <div class="tpl-desc">BUY ATM CE + SELL OTM CE</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('bear_put_spread',this)">
+        <div class="tpl-icon">📉</div>
+        <div class="tpl-name">Bear Put Spread</div>
+        <div class="tpl-desc">BUY ATM PE + SELL OTM PE</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('iron_condor',this)">
+        <div class="tpl-icon">🦅</div>
+        <div class="tpl-name">Iron Condor</div>
+        <div class="tpl-desc">4-leg range trade</div>
+      </div>
+      <div class="tpl-card" onclick="loadTemplate('iron_butterfly',this)">
+        <div class="tpl-icon">🦋</div>
+        <div class="tpl-name">Iron Butterfly</div>
+        <div class="tpl-desc">SELL ATM straddle + wings</div>
+      </div>
+    </div>
+
+    <div class="builder-panel">
+      <!-- Left: legs + config -->
+      <div>
+        <div class="leg-table-wrap">
+          <div class="leg-table-hdr">
+            <h3>Strategy Legs</h3>
+            <button class="add-leg-btn" onclick="addLeg()">+ Add Leg</button>
+          </div>
+          <div class="leg-hdr">
+            <span>#</span><span>Action</span><span>Type</span><span>Strike</span><span>Expiry</span><span>Lots</span><span></span>
+          </div>
+          <div id="legsContainer"></div>
+        </div>
+
+        <!-- Config -->
+        <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px;margin-top:8px">
+          <div class="cfg-row">
+            <span class="cfg-lbl">Name</span>
+            <input type="text" id="stratName" value="My Strategy" placeholder="Strategy name">
+          </div>
+          <div class="cfg-row">
+            <span class="cfg-lbl">Index</span>
+            <select id="stratIndex" onchange="onIndexChange()">
+              <option value="NIFTY">NIFTY 50</option>
+              <option value="SENSEX">SENSEX</option>
+              <option value="BANKNIFTY">BANKNIFTY</option>
+            </select>
+          </div>
+          <label class="paper-toggle">
+            <input type="checkbox" id="paperMode" checked>
+            Paper mode (simulated — no real orders)
+          </label>
+        </div>
+      </div>
+
+      <!-- Right: payoff + Greeks + deploy -->
+      <div class="right-panel">
+        <div class="rp-card">
+          <h3>Payoff at Expiry</h3>
+          <canvas id="payoffCanvas"></canvas>
+          <div class="payoff-stats">
+            <div class="ps-item"><span class="ps-lbl">Breakeven(s)</span><span class="ps-val" id="beVal">—</span></div>
+            <div class="ps-item"><span class="ps-lbl">Max Loss</span><span class="ps-val" style="color:var(--red)" id="mlVal">—</span></div>
+            <div class="ps-item"><span class="ps-lbl">Max Profit</span><span class="ps-val" style="color:var(--green)" id="mpVal">—</span></div>
+          </div>
+          <div class="pnl-summary">
+            <div class="pnl-box debit" id="premBox">
+              <div class="pnl-box-lbl">Net Premium</div>
+              <div class="pnl-box-val" id="netPremVal" style="color:var(--text-primary)">—</div>
+            </div>
+            <div class="pnl-box" style="background:var(--bg-panel);border:1px solid var(--border)">
+              <div class="pnl-box-lbl">Legs</div>
+              <div class="pnl-box-val" id="legCountVal" style="color:var(--text-primary)">0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rp-card">
+          <h3>Portfolio Greeks</h3>
+          <div class="greeks-grid">
+            <div class="greek-item">
+              <div class="greek-lbl">Net Delta (Δ)</div>
+              <div class="greek-val greek-delta" id="gDelta">—</div>
+            </div>
+            <div class="greek-item">
+              <div class="greek-lbl">Net Gamma (Γ)</div>
+              <div class="greek-val greek-gamma" id="gGamma">—</div>
+            </div>
+            <div class="greek-item">
+              <div class="greek-lbl">Net Theta (Θ/day)</div>
+              <div class="greek-val greek-theta" id="gTheta">—</div>
+            </div>
+            <div class="greek-item">
+              <div class="greek-lbl">Net Vega (υ)</div>
+              <div class="greek-val greek-vega" id="gVega">—</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rp-card">
+          <h3>Deploy</h3>
+          <button class="deploy-btn" id="deployBtn" onclick="deployStrategy()">🚀 Deploy Strategy</button>
+          <button class="save-draft-btn" onclick="saveStrategy(false)">💾 Save as Draft</button>
+          <div style="font-size:9px;color:var(--text-muted);margin-top:8px;text-align:center" id="deployStatus"></div>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:8px">
+      <button onclick="cancelBuilder()" style="background:none;border:none;color:var(--text-muted);font-size:11px;cursor:pointer">← Cancel</button>
+    </div>
+  </div>
+
+  <!-- Saved strategies -->
+  {% if strategies %}
+  <div class="saved-list">
+    <h2>Your Strategies ({{ strategies|length }})</h2>
+    {% for s in strategies %}
+    <div class="saved-card" id="sc-{{ s.id }}">
+      <span class="sc-status {{ s.status }}">{{ s.get_status_display }}</span>
+      <div>
+        <div class="sc-name">{{ s.name }}</div>
+        <div class="sc-meta">{{ s.index }} · {{ s.legs.count }} legs · ₹{{ s.net_premium|floatformat:0 }} net prem · {{ s.created_at|date:"d M" }}</div>
+      </div>
+      {% if s.status == "draft" %}
+      <button class="sc-del" onclick="deleteStrategy({{ s.id }})" title="Delete">✕</button>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div style="text-align:center;padding:40px 16px;color:var(--text-muted)">
+    <div style="font-size:32px;margin-bottom:8px">📊</div>
+    <div style="font-size:14px;font-weight:700;color:var(--text-primary);margin-bottom:4px">No strategies yet</div>
+    <div style="font-size:12px">Click <strong>+ New Strategy</strong> to start building</div>
+    <button class="new-strat-btn" style="margin-top:12px;display:inline-block" onclick="newStrategy()">+ New Strategy</button>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+var ATM = {{ atm_strikes|safe|default:'{}' }};
+var NIFTY_EXP = '{{ nifty_expiry }}';
+var SENSEX_EXP = '{{ sensex_expiry }}';
+var LOT_SIZE = {NIFTY:65,SENSEX:10,BANKNIFTY:15};
+var STEP = {NIFTY:50,SENSEX:100,BANKNIFTY:100};
+var legCount = 0;
+var payoffChart = null;
+var greeksTimeout = null;
+var currentStratId = null;
+
+var TEMPLATES = {
+  long_straddle: function(atm,exp){return [{type:'CE',action:'BUY',strike:atm,expiry:exp,lots:1},{type:'PE',action:'BUY',strike:atm,expiry:exp,lots:1}];},
+  short_straddle: function(atm,exp){return [{type:'CE',action:'SELL',strike:atm,expiry:exp,lots:1},{type:'PE',action:'SELL',strike:atm,expiry:exp,lots:1}];},
+  long_strangle: function(atm,exp,step){return [{type:'CE',action:'BUY',strike:atm+step,expiry:exp,lots:1},{type:'PE',action:'BUY',strike:atm-step,expiry:exp,lots:1}];},
+  short_strangle: function(atm,exp,step){return [{type:'CE',action:'SELL',strike:atm+step,expiry:exp,lots:1},{type:'PE',action:'SELL',strike:atm-step,expiry:exp,lots:1}];},
+  bull_call_spread: function(atm,exp,step){return [{type:'CE',action:'BUY',strike:atm,expiry:exp,lots:1},{type:'CE',action:'SELL',strike:atm+step,expiry:exp,lots:1}];},
+  bear_put_spread: function(atm,exp,step){return [{type:'PE',action:'BUY',strike:atm,expiry:exp,lots:1},{type:'PE',action:'SELL',strike:atm-step,expiry:exp,lots:1}];},
+  iron_condor: function(atm,exp,step){return [
+    {type:'PE',action:'BUY',strike:atm-2*step,expiry:exp,lots:1},
+    {type:'PE',action:'SELL',strike:atm-step,expiry:exp,lots:1},
+    {type:'CE',action:'SELL',strike:atm+step,expiry:exp,lots:1},
+    {type:'CE',action:'BUY',strike:atm+2*step,expiry:exp,lots:1},
+  ];},
+  iron_butterfly: function(atm,exp,step){return [
+    {type:'PE',action:'BUY',strike:atm-step,expiry:exp,lots:1},
+    {type:'PE',action:'SELL',strike:atm,expiry:exp,lots:1},
+    {type:'CE',action:'SELL',strike:atm,expiry:exp,lots:1},
+    {type:'CE',action:'BUY',strike:atm+step,expiry:exp,lots:1},
+  ];},
+};
+
+function newStrategy(){
+  document.getElementById('builderArea').style.display='block';
+  document.getElementById('legsContainer').innerHTML='';
+  legCount=0;
+  currentStratId=null;
+  document.getElementById('stratName').value='My Strategy';
+  loadTemplate('custom',document.querySelector('.tpl-card'));
+  updatePayoff();
+}
+function cancelBuilder(){
+  document.getElementById('builderArea').style.display='none';
+}
+
+function getIndex(){return document.getElementById('stratIndex').value;}
+function getATM(){return ATM[getIndex()] || 23500;}
+function getStep(){return STEP[getIndex()] || 50;}
+function getExp(){return getIndex()==='SENSEX'?SENSEX_EXP:NIFTY_EXP;}
+
+function onIndexChange(){
+  // Update all strikes and expiries
+  document.querySelectorAll('.leg-strike').forEach(function(inp){inp.value=getATM();});
+  document.querySelectorAll('.leg-expiry').forEach(function(inp){inp.value=getExp();});
+  updatePayoff();
+}
+
+function loadTemplate(tplKey, el){
+  document.querySelectorAll('.tpl-card').forEach(function(c){c.classList.remove('selected');});
+  el.classList.add('selected');
+  if(tplKey==='custom'){
+    if(legCount===0) addLeg();
+    return;
+  }
+  var fn=TEMPLATES[tplKey];
+  if(!fn) return;
+  var atm=getATM(), exp=getExp(), step=getStep();
+  var legs=fn(atm,exp,step);
+  document.getElementById('legsContainer').innerHTML='';
+  legCount=0;
+  legs.forEach(function(l){addLeg(l);});
+  updatePayoff();
+}
+
+function addLeg(prefill){
+  legCount++;
+  var atm=getATM(), exp=getExp();
+  var l=prefill||{};
+  var div=document.createElement('div');
+  div.className='leg-row';
+  div.id='leg-row-'+legCount;
+  div.innerHTML=`
+    <span class="leg-num">${legCount}</span>
+    <select class="leg-action action-${(l.action||'BUY').toLowerCase()}" onchange="this.className='leg-action action-'+this.value.toLowerCase();updatePayoff()">
+      <option value="BUY" ${l.action==='BUY'?'selected':''}>BUY</option>
+      <option value="SELL" ${l.action==='SELL'?'selected':''}>SELL</option>
+    </select>
+    <select class="leg-type type-${(l.type||'CE').toLowerCase()}" onchange="this.className='leg-type type-'+this.value.toLowerCase();updatePayoff()">
+      <option value="CE" ${l.type==='CE'?'selected':''}>CE</option>
+      <option value="PE" ${l.type==='PE'?'selected':''}>PE</option>
+    </select>
+    <input type="number" class="leg-strike" value="${l.strike||atm}" step="${getStep()}" oninput="updatePayoff()">
+    <input type="date" class="leg-expiry" value="${l.expiry||exp}" oninput="updatePayoff()">
+    <input type="number" class="leg-lots" value="${l.lots||1}" min="1" oninput="updatePayoff()">
+    <button class="del-leg" onclick="removeLeg('leg-row-${legCount}')">✕</button>
+  `;
+  document.getElementById('legsContainer').appendChild(div);
+  document.getElementById('legCountVal').textContent=document.querySelectorAll('.leg-row').length;
+}
+
+function removeLeg(id){
+  var el=document.getElementById(id);
+  if(el) el.remove();
+  document.getElementById('legCountVal').textContent=document.querySelectorAll('.leg-row').length;
+  updatePayoff();
+}
+
+function getLegsData(){
+  var legs=[];
+  document.querySelectorAll('.leg-row').forEach(function(row){
+    legs.push({
+      type:row.querySelector('.leg-type').value,
+      action:row.querySelector('.leg-action').value,
+      strike:parseInt(row.querySelector('.leg-strike').value)||0,
+      expiry:row.querySelector('.leg-expiry').value,
+      lots:parseInt(row.querySelector('.leg-lots').value)||1,
+      premium:0,
+    });
+  });
+  return legs;
+}
+
+function getLegsParam(legs){
+  return legs.map(function(l){return l.type+':'+l.strike+':0:'+l.lots+':'+l.action;}).join(',');
+}
+
+function updatePayoff(){
+  clearTimeout(greeksTimeout);
+  greeksTimeout=setTimeout(_doUpdate,400);
+}
+
+function _doUpdate(){
+  var legs=getLegsData();
+  if(!legs.length) return;
+  var idx=getIndex();
+  var param=getLegsParam(legs);
+  fetch('/marketdata/api/payoff/?index='+idx+'&legs='+encodeURIComponent(param))
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.error) return;
+      renderPayoff(d);
+    }).catch(function(){});
+
+  // Greeks
+  var exp=legs[0].expiry||getExp();
+  fetch('/autotrade/api/multi-leg/greeks/?index='+idx+'&legs='+encodeURIComponent(param)+'&expiry='+exp)
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(d.net){
+        document.getElementById('gDelta').textContent=d.net.delta>0?'+'+d.net.delta:d.net.delta;
+        document.getElementById('gGamma').textContent=d.net.gamma;
+        document.getElementById('gTheta').textContent='₹'+d.net.theta+'/day';
+        document.getElementById('gVega').textContent=d.net.vega;
+      }
+    }).catch(function(){});
+}
+
+function renderPayoff(d){
+  document.getElementById('beVal').textContent=d.breakevens.length?d.breakevens.join(' / '):'—';
+  document.getElementById('mlVal').textContent='₹'+Math.abs(d.max_loss).toLocaleString('en-IN');
+  document.getElementById('mpVal').textContent=d.max_profit?'₹'+d.max_profit.toLocaleString('en-IN'):'Unlimited';
+  var netP=d.net_premium;
+  var premEl=document.getElementById('premBox');
+  document.getElementById('netPremVal').textContent=(netP>=0?'+':'')+Math.round(netP).toLocaleString('en-IN');
+  premEl.className='pnl-box '+(netP>=0?'debit':'credit');
+  premEl.querySelector('.pnl-box-lbl').textContent=netP>=0?'Net Debit':'Net Credit';
+
+  // Chart
+  if(typeof Chart==='undefined'){
+    var s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+    s.onload=function(){_drawChart(d);};
+    document.head.appendChild(s);
+  } else {_drawChart(d);}
+}
+
+function _drawChart(d){
+  var ctx=document.getElementById('payoffCanvas').getContext('2d');
+  if(payoffChart) payoffChart.destroy();
+  payoffChart=new Chart(ctx,{
+    type:'bar',
+    data:{
+      labels:d.spots,
+      datasets:[{
+        data:d.pnl,
+        backgroundColor:d.pnl.map(function(v){return v>=0?'rgba(34,197,94,0.65)':'rgba(239,68,68,0.65)';}),
+        borderWidth:0,
+      }]
+    },
+    options:{
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return'P&L ₹'+c.raw.toLocaleString('en-IN');}}}},
+      scales:{
+        x:{ticks:{maxRotation:45,font:{size:7}},grid:{display:false}},
+        y:{ticks:{font:{size:7},callback:function(v){return'₹'+(v/1000).toFixed(0)+'k';}},grid:{color:'rgba(255,255,255,0.04)'}}
+      },
+      responsive:true,maintainAspectRatio:false,
+      animation:{duration:200},
+    }
+  });
+}
+
+function saveStrategy(deploy){
+  var legs=getLegsData();
+  if(!legs.length){alert('Add at least one leg.');return;}
+  var payload={
+    id:currentStratId,
+    name:document.getElementById('stratName').value||'Strategy',
+    index:getIndex(),
+    template:document.querySelector('.tpl-card.selected').dataset.tpl||'custom',
+    paper_mode:document.getElementById('paperMode').checked,
+    legs:legs,
+  };
+  document.getElementById('deployStatus').textContent='Saving...';
+  fetch('/autotrade/api/multi-leg/create/',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-CSRFToken':getCsrf()},
+    body:JSON.stringify(payload)
+  }).then(function(r){return r.json();})
+  .then(function(d){
+    if(d.ok){
+      currentStratId=d.id;
+      document.getElementById('deployStatus').textContent=deploy?'Saved. Deploying...':'Draft saved.';
+      if(deploy) _deployNow(d.id);
+      else setTimeout(function(){location.reload();},800);
+    } else {
+      document.getElementById('deployStatus').textContent='Error: '+(d.error||'unknown');
+    }
+  }).catch(function(e){document.getElementById('deployStatus').textContent='Error: '+e;});
+}
+
+function deployStrategy(){
+  document.getElementById('deployBtn').disabled=true;
+  saveStrategy(true);
+}
+
+function _deployNow(id){
+  fetch('/autotrade/api/multi-leg/'+id+'/deploy/',{
+    method:'POST',headers:{'X-CSRFToken':getCsrf()}
+  }).then(function(r){return r.json();})
+  .then(function(d){
+    document.getElementById('deployBtn').disabled=false;
+    if(d.ok){
+      document.getElementById('deployStatus').textContent='✅ Deployed! '+d.results.length+' orders placed.';
+      setTimeout(function(){location.reload();},1500);
+    } else {
+      document.getElementById('deployStatus').textContent='⚠️ Some orders failed. Check positions.';
+    }
+  });
+}
+
+function deleteStrategy(id){
+  if(!confirm('Delete this draft strategy?')) return;
+  fetch('/autotrade/api/multi-leg/'+id+'/delete/',{
+    method:'POST',headers:{'X-CSRFToken':getCsrf()}
+  }).then(function(r){return r.json();})
+  .then(function(d){if(d.ok)document.getElementById('sc-'+id).remove();});
+}
+
+function getCsrf(){
+  var m=document.cookie.match(/csrftoken=([^;]+)/);
+  return m?m[1]:'';
+}
+
+// Set data-tpl on template cards
+document.querySelectorAll('.tpl-card').forEach(function(c,i){
+  var keys=['custom','long_straddle','short_straddle','long_strangle','bull_call_spread','bear_put_spread','iron_condor','iron_butterfly'];
+  c.dataset.tpl=keys[i]||'custom';
+});
+</script>
+{% endblock %}

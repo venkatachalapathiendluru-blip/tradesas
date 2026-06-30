@@ -7,33 +7,161 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('option_reversal', '0004_optionreversal_prediction_reliability'),
+        ("option_reversal", "0004_optionreversal_prediction_reliability"),
     ]
 
     operations = [
         migrations.CreateModel(
-            name='ReliabilityHistory',
+            name="ReliabilityHistory",
             fields=[
-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('pri', models.DecimalField(decimal_places=2, help_text='Prediction Reliability Index at this timestamp', max_digits=6)),
-                ('confidence_score', models.DecimalField(blank=True, decimal_places=2, help_text='Adjusted confidence score at this time', max_digits=6, null=True)),
-                ('historical_success', models.DecimalField(blank=True, decimal_places=2, help_text='Historical success rate component', max_digits=6, null=True)),
-                ('ltp', models.DecimalField(decimal_places=2, help_text='Last Traded Price at snapshot time', max_digits=10)),
-                ('iv', models.DecimalField(blank=True, decimal_places=2, help_text='Implied Volatility percentage', max_digits=6, null=True)),
-                ('spot_price', models.DecimalField(blank=True, decimal_places=2, help_text='Underlying spot price', max_digits=10, null=True)),
-                ('drawdown', models.DecimalField(decimal_places=2, help_text='Current drawdown percentage from entry', max_digits=6)),
-                ('distance_from_entry', models.DecimalField(blank=True, decimal_places=2, help_text='Percentage distance from entry price', max_digits=6, null=True)),
-                ('pri_change', models.DecimalField(blank=True, decimal_places=2, help_text='Change in PRI since last snapshot', max_digits=6, null=True)),
-                ('ltp_change_pct', models.DecimalField(blank=True, decimal_places=2, help_text='LTP percentage change since last snapshot', max_digits=6, null=True)),
-                ('timestamp', models.DateTimeField(auto_now_add=True, db_index=True, help_text='When this snapshot was taken')),
-                ('snapshot_type', models.CharField(choices=[('AUTO', 'Automatic Update'), ('MANUAL', 'Manual Trigger'), ('EVENT', 'Market Event Triggered'), ('BACKFILL', 'Historical Backfill')], default='AUTO', help_text='How this snapshot was created', max_length=20)),
-                ('signal', models.ForeignKey(help_text='The signal being tracked', on_delete=django.db.models.deletion.CASCADE, related_name='reliability_history', to='option_reversal.optionreversal')),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
+                (
+                    "pri",
+                    models.DecimalField(
+                        decimal_places=2,
+                        help_text="Prediction Reliability Index at this timestamp",
+                        max_digits=6,
+                    ),
+                ),
+                (
+                    "confidence_score",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="Adjusted confidence score at this time",
+                        max_digits=6,
+                        null=True,
+                    ),
+                ),
+                (
+                    "historical_success",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="Historical success rate component",
+                        max_digits=6,
+                        null=True,
+                    ),
+                ),
+                (
+                    "ltp",
+                    models.DecimalField(
+                        decimal_places=2,
+                        help_text="Last Traded Price at snapshot time",
+                        max_digits=10,
+                    ),
+                ),
+                (
+                    "iv",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="Implied Volatility percentage",
+                        max_digits=6,
+                        null=True,
+                    ),
+                ),
+                (
+                    "spot_price",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="Underlying spot price",
+                        max_digits=10,
+                        null=True,
+                    ),
+                ),
+                (
+                    "drawdown",
+                    models.DecimalField(
+                        decimal_places=2,
+                        help_text="Current drawdown percentage from entry",
+                        max_digits=6,
+                    ),
+                ),
+                (
+                    "distance_from_entry",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="Percentage distance from entry price",
+                        max_digits=6,
+                        null=True,
+                    ),
+                ),
+                (
+                    "pri_change",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="Change in PRI since last snapshot",
+                        max_digits=6,
+                        null=True,
+                    ),
+                ),
+                (
+                    "ltp_change_pct",
+                    models.DecimalField(
+                        blank=True,
+                        decimal_places=2,
+                        help_text="LTP percentage change since last snapshot",
+                        max_digits=6,
+                        null=True,
+                    ),
+                ),
+                (
+                    "timestamp",
+                    models.DateTimeField(
+                        auto_now_add=True,
+                        db_index=True,
+                        help_text="When this snapshot was taken",
+                    ),
+                ),
+                (
+                    "snapshot_type",
+                    models.CharField(
+                        choices=[
+                            ("AUTO", "Automatic Update"),
+                            ("MANUAL", "Manual Trigger"),
+                            ("EVENT", "Market Event Triggered"),
+                            ("BACKFILL", "Historical Backfill"),
+                        ],
+                        default="AUTO",
+                        help_text="How this snapshot was created",
+                        max_length=20,
+                    ),
+                ),
+                (
+                    "signal",
+                    models.ForeignKey(
+                        help_text="The signal being tracked",
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="reliability_history",
+                        to="option_reversal.optionreversal",
+                    ),
+                ),
             ],
             options={
-                'verbose_name': 'Reliability History',
-                'verbose_name_plural': 'Reliability Histories',
-                'ordering': ['-timestamp'],
-                'indexes': [models.Index(fields=['signal', '-timestamp'], name='option_reve_signal__f39387_idx'), models.Index(fields=['timestamp'], name='option_reve_timesta_2d0222_idx')],
+                "verbose_name": "Reliability History",
+                "verbose_name_plural": "Reliability Histories",
+                "ordering": ["-timestamp"],
+                "indexes": [
+                    models.Index(
+                        fields=["signal", "-timestamp"],
+                        name="option_reve_signal__f39387_idx",
+                    ),
+                    models.Index(
+                        fields=["timestamp"], name="option_reve_timesta_2d0222_idx"
+                    ),
+                ],
             },
         ),
     ]

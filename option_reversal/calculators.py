@@ -7,10 +7,10 @@ from decimal import Decimal
 from datetime import date, timedelta
 import math
 
-
 # ===========================================================================
 # 1. STRIKE PRICE CALCULATOR
 # ===========================================================================
+
 
 def calculate_strikes(spot_price, signal_type, index="NIFTY"):
     """
@@ -28,7 +28,7 @@ def calculate_strikes(spot_price, signal_type, index="NIFTY"):
 
     # Determine strike interval based on index
     if index == "NIFTY":
-        interval = 50   # Nifty strikes are in 50s
+        interval = 50  # Nifty strikes are in 50s
     else:  # SENSEX
         interval = 100
 
@@ -37,13 +37,13 @@ def calculate_strikes(spot_price, signal_type, index="NIFTY"):
 
     if signal_type == "BUY_CE":
         # For Call buyers
-        itm = atm - interval      # 1 strike ITM (safer, higher premium)
-        otm = atm + interval      # 1 strike OTM (recommended - better R:R)
+        itm = atm - interval  # 1 strike ITM (safer, higher premium)
+        otm = atm + interval  # 1 strike OTM (recommended - better R:R)
         deep_otm = atm + (2 * interval)  # 2 strikes OTM (aggressive)
     else:  # BUY_PE
         # For Put buyers
-        itm = atm + interval      # 1 strike ITM
-        otm = atm - interval      # 1 strike OTM (recommended)
+        itm = atm + interval  # 1 strike ITM
+        otm = atm - interval  # 1 strike OTM (recommended)
         deep_otm = atm - (2 * interval)  # 2 strikes OTM
 
     return {
@@ -51,13 +51,14 @@ def calculate_strikes(spot_price, signal_type, index="NIFTY"):
         "itm_strike": int(itm),
         "otm_strike": int(otm),
         "deep_otm_strike": int(deep_otm),
-        "spot_price": spot
+        "spot_price": spot,
     }
 
 
 # ===========================================================================
 # 2. ENTRY & EXIT CALCULATOR
 # ===========================================================================
+
 
 def calculate_entry_exit(pivot_levels, signal_type, estimated_premium=100):
     """
@@ -78,9 +79,9 @@ def calculate_entry_exit(pivot_levels, signal_type, estimated_premium=100):
     entry_max = premium * 1.1
 
     # Targets for option buyers
-    target_1 = premium * 1.5   # 50% profit
-    target_2 = premium * 2.0   # 100% profit (double)
-    target_3 = premium * 3.0   # 200% profit (triple)
+    target_1 = premium * 1.5  # 50% profit
+    target_2 = premium * 2.0  # 100% profit (double)
+    target_3 = premium * 3.0  # 200% profit (triple)
 
     # Stop loss: 25-30% loss
     stop_loss = premium * 0.70  # 30% max loss
@@ -98,6 +99,7 @@ def calculate_entry_exit(pivot_levels, signal_type, estimated_premium=100):
 # ===========================================================================
 # 3. RISK/REWARD CALCULATOR
 # ===========================================================================
+
 
 def calculate_risk_reward(entry_price, stop_loss, targets):
     """
@@ -145,6 +147,7 @@ def calculate_risk_reward(entry_price, stop_loss, targets):
 # 4. EXPIRY RECOMMENDATION
 # ===========================================================================
 
+
 def recommend_expiry(signal_strength="MODERATE"):
     """
     Recommend expiry date based on signal strength
@@ -176,7 +179,7 @@ def recommend_expiry(signal_strength="MODERATE"):
         # For weak signals: monthly expiry (safer)
         # Find last Thursday of next month
         next_month = today.replace(day=28) + timedelta(days=4)
-        last_day = (next_month.replace(day=1) - timedelta(days=1))
+        last_day = next_month.replace(day=1) - timedelta(days=1)
 
         # Find last Thursday
         days_back = (last_day.weekday() - 3) % 7
@@ -191,6 +194,7 @@ def recommend_expiry(signal_strength="MODERATE"):
 # ===========================================================================
 # 5. SIMPLIFIED GREEKS ESTIMATOR
 # ===========================================================================
+
 
 def estimate_greeks(strike, spot, days_to_expiry, option_type="CE", iv=0.20):
     """
@@ -254,6 +258,7 @@ def estimate_greeks(strike, spot, days_to_expiry, option_type="CE", iv=0.20):
 # 6. CONFIDENCE SCORE CALCULATOR
 # ===========================================================================
 
+
 def calculate_confidence_score(reversal_data):
     """
     Calculate confidence score (0-100) based on multiple factors
@@ -288,8 +293,9 @@ def calculate_confidence_score(reversal_data):
     momentum = reversal_data.get("momentum_bias", "NEUTRAL")
     to_trend = reversal_data.get("to_trend", "")
 
-    if (momentum == "BUY_CE" and to_trend == "Bullish") or \
-       (momentum == "BUY_PE" and to_trend == "Bearish"):
+    if (momentum == "BUY_CE" and to_trend == "Bullish") or (
+        momentum == "BUY_PE" and to_trend == "Bearish"
+    ):
         score += 10  # Perfect alignment
     elif momentum == "NEUTRAL":
         score -= 10  # Conflicting signals
@@ -301,6 +307,7 @@ def calculate_confidence_score(reversal_data):
 # ===========================================================================
 # 7. PCR (PUT-CALL RATIO) CALCULATOR
 # ===========================================================================
+
 
 def calculate_pcr(call_oi, put_oi):
     """
@@ -327,6 +334,7 @@ def calculate_pcr(call_oi, put_oi):
 # 8. MAX PAIN CALCULATOR
 # ===========================================================================
 
+
 def calculate_max_pain(option_chain_data):
     """
     Calculate max pain strike (strike where max options expire worthless)
@@ -341,18 +349,18 @@ def calculate_max_pain(option_chain_data):
         return None
 
     max_pain_strike = None
-    min_pain_value = float('inf')
+    min_pain_value = float("inf")
 
     for strike_data in option_chain_data:
-        strike = strike_data['strike']
+        strike = strike_data["strike"]
 
         # Calculate total pain at this strike
         total_pain = 0
 
         for other_strike in option_chain_data:
-            other_strike_price = other_strike['strike']
-            call_oi = other_strike.get('call_oi', 0)
-            put_oi = other_strike.get('put_oi', 0)
+            other_strike_price = other_strike["strike"]
+            call_oi = other_strike.get("call_oi", 0)
+            put_oi = other_strike.get("put_oi", 0)
 
             # Call pain (if spot > strike, call holders profit)
             if strike > other_strike_price:
@@ -372,6 +380,7 @@ def calculate_max_pain(option_chain_data):
 # ===========================================================================
 # 9. POSITION SIZE CALCULATOR
 # ===========================================================================
+
 
 def calculate_position_size(capital, risk_percent, entry_price, stop_loss, lot_size=1):
     """
@@ -414,13 +423,14 @@ def calculate_position_size(capital, risk_percent, entry_price, stop_loss, lot_s
         "recommended_lots": lots,
         "total_risk": round(lots * risk_per_lot, 2),
         "total_investment": round(lots * entry * lot_size, 2),
-        "risk_per_lot": round(risk_per_lot, 2)
+        "risk_per_lot": round(risk_per_lot, 2),
     }
 
 
 # ===========================================================================
 # 10. WIN RATE CALCULATOR
 # ===========================================================================
+
 
 def calculate_win_rate(trades):
     """
@@ -440,10 +450,15 @@ def calculate_win_rate(trades):
             "losses": 0,
             "avg_profit": 0,
             "avg_loss": 0,
-            "profit_factor": 0
+            "profit_factor": 0,
         }
 
-    closed_trades = [t for t in trades if t.status in ["CLOSED", "TARGET_1_HIT", "TARGET_2_HIT", "TARGET_3_HIT", "STOPPED_OUT"]]
+    closed_trades = [
+        t
+        for t in trades
+        if t.status
+        in ["CLOSED", "TARGET_1_HIT", "TARGET_2_HIT", "TARGET_3_HIT", "STOPPED_OUT"]
+    ]
 
     if not closed_trades:
         return {"win_rate": 0, "total_trades": 0}
@@ -457,10 +472,20 @@ def calculate_win_rate(trades):
 
     win_rate = (win_count / total * 100) if total > 0 else 0
 
-    avg_profit = sum([float(t.profit_loss) for t in wins]) / win_count if win_count > 0 else 0
-    avg_loss = sum([abs(float(t.profit_loss)) for t in losses]) / loss_count if loss_count > 0 else 0
+    avg_profit = (
+        sum([float(t.profit_loss) for t in wins]) / win_count if win_count > 0 else 0
+    )
+    avg_loss = (
+        sum([abs(float(t.profit_loss)) for t in losses]) / loss_count
+        if loss_count > 0
+        else 0
+    )
 
-    profit_factor = (avg_profit * win_count) / (avg_loss * loss_count) if (avg_loss * loss_count) > 0 else 0
+    profit_factor = (
+        (avg_profit * win_count) / (avg_loss * loss_count)
+        if (avg_loss * loss_count) > 0
+        else 0
+    )
 
     return {
         "win_rate": round(win_rate, 2),
@@ -469,5 +494,5 @@ def calculate_win_rate(trades):
         "losses": loss_count,
         "avg_profit": round(avg_profit, 2),
         "avg_loss": round(avg_loss, 2),
-        "profit_factor": round(profit_factor, 2)
+        "profit_factor": round(profit_factor, 2),
     }

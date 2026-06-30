@@ -58,6 +58,35 @@
   --radius-lg: 14px;
 }
 
+[data-theme="light"] {
+  --bg: #F8FAFC;
+  --bg-panel: #FFFFFF;
+  --bg-glass: rgba(255,255,255,.8);
+  --sidebar: #FFFFFF;
+  --topbar: #F1F5F9;
+  --primary: #7C3AED;
+  --primary-d: rgba(124,58,237,.08);
+  --primary-m: rgba(124,58,237,.20);
+  --primary-glow: rgba(124,58,237,.10);
+  --green: #16A34A;
+  --green-d: rgba(22,163,74,.08);
+  --red: #DC2626;
+  --red-d: rgba(220,38,38,.08);
+  --gold: #D97706;
+  --gold-d: rgba(217,119,6,.08);
+  --warning: #EA580C;
+  --t1: #0F172A;
+  --t2: #475569;
+  --t3: #94A3B8;
+  --b: rgba(100,116,139,.12);
+  --bc: rgba(100,116,139,.15);
+  --card-bg: #FFFFFF;
+  --card-border: 1px solid rgba(100,116,139,.15);
+  --card-shadow: 0 0 0 1px rgba(0,0,0,.02), 0 4px 16px rgba(0,0,0,.06);
+  --glass-bg: rgba(255,255,255,0.8);
+  --glass-border: rgba(100,116,139,.08);
+}
+
 /* ══════════════════════════════════════════════════════════════
    BASE
    ══════════════════════════════════════════════════════════════ */

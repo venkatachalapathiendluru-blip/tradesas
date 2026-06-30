@@ -2,10 +2,16 @@
 GET /api/v2/optionchain/{index}
 Full ATM ±10 option chain with meta (spot, ATM, signal, walls, expiry).
 """
+
 import time
 from fastapi import APIRouter, HTTPException
 from fastapi_app.deps import get_cache, get_age
-from fastapi_app.schemas import OptionChainResponse, OptionChainMeta, ChainStrike, SignalSchema
+from fastapi_app.schemas import (
+    OptionChainResponse,
+    OptionChainMeta,
+    ChainStrike,
+    SignalSchema,
+)
 
 router = APIRouter(prefix="/api/v2", tags=["optionchain"])
 
@@ -15,10 +21,15 @@ _STEP = {"NIFTY": 50, "SENSEX": 100}
 def _phase2_payload(index: str, data: dict, sig_raw: dict) -> dict:
     try:
         from marketdata.execution_engine import (
-            LiveContext, build_entry_plan, compute_smart_money_snapshot,
-            detect_news_impact, multi_timeframe_confirmation, safety_filters,
+            LiveContext,
+            build_entry_plan,
+            compute_smart_money_snapshot,
+            detect_news_impact,
+            multi_timeframe_confirmation,
+            safety_filters,
             session_phase,
         )
+
         ctx = LiveContext(
             index=index,
             spot=float(data.get("spot") or 0),
@@ -32,8 +43,16 @@ def _phase2_payload(index: str, data: dict, sig_raw: dict) -> dict:
         direction = sig_raw.get("direction") or "WAIT"
         smart_money = compute_smart_money_snapshot(ctx, persist=False)
         news = detect_news_impact(index, ctx, persist=False)
-        mtf = multi_timeframe_confirmation(index, direction) if direction in ("CE", "PE") else {"score": 0, "frames": {}}
-        blockers = safety_filters(ctx, direction, smart_money, news) if direction in ("CE", "PE") else []
+        mtf = (
+            multi_timeframe_confirmation(index, direction)
+            if direction in ("CE", "PE")
+            else {"score": 0, "frames": {}}
+        )
+        blockers = (
+            safety_filters(ctx, direction, smart_money, news)
+            if direction in ("CE", "PE")
+            else []
+        )
         confidence = int(sig_raw.get("confidence") or 0)
         entry_state = "WATCHING"
         trigger = {}
@@ -73,17 +92,23 @@ def _signal_schema(index: str, sig_raw: dict, data: dict) -> SignalSchema:
         breakeven=float(sig_raw.get("breakeven") or 0),
         ce_wall=int(sig_raw.get("ce_wall") or data.get("ce_wall") or 0),
         pe_wall=int(sig_raw.get("pe_wall") or data.get("pe_wall") or 0),
-        direction_bias=sig_raw.get("direction_bias") or sig_raw.get("bias") or "SIDEWAYS",
+        direction_bias=sig_raw.get("direction_bias")
+        or sig_raw.get("bias")
+        or "SIDEWAYS",
         trend_strength=float(sig_raw.get("trend_strength") or 0),
         trade_permission=sig_raw.get("trade_permission") or "WAIT",
         action_code=sig_raw.get("action_code") or "WAIT",
         action_message=sig_raw.get("action_message") or "No clear directional bias",
-        market_regime=sig_raw.get("market_regime") or sig_raw.get("regime") or "SIDEWAYS",
+        market_regime=sig_raw.get("market_regime")
+        or sig_raw.get("regime")
+        or "SIDEWAYS",
         regime_label=sig_raw.get("regime_label") or "Sideways / Range-Bound",
-        continuation_probability=float(max(
-            scenario.get("bullish_prob") or 0,
-            scenario.get("bearish_prob") or 0,
-        )),
+        continuation_probability=float(
+            max(
+                scenario.get("bullish_prob") or 0,
+                scenario.get("bearish_prob") or 0,
+            )
+        ),
         risk_level=sig_raw.get("risk_level") or "MODERATE",
         explanation=sig_raw.get("explanation") or "",
         scenario=scenario,
@@ -138,19 +163,21 @@ async def option_chain(index: str, width: int = 10):
     for i in range(-width, width + 1):
         k = atm + i * step
         row = chain_map.get(str(k), chain_map.get(k, {}))
-        strikes.append(ChainStrike(
-            strike=k,
-            ce=float(row.get("ce") or 0),
-            pe=float(row.get("pe") or 0),
-            ce_oi=int(row.get("ce_oi") or 0),
-            pe_oi=int(row.get("pe_oi") or 0),
-            ce_chg_oi=int(row.get("ce_chg_oi") or 0),
-            pe_chg_oi=int(row.get("pe_chg_oi") or 0),
-            ce_iv=float(row.get("ce_iv") or 0),
-            pe_iv=float(row.get("put_iv") or row.get("pe_iv") or 0),
-            ce_theta=float(row.get("ce_theta") or 0),
-            pe_theta=float(row.get("pe_theta") or 0),
-        ))
+        strikes.append(
+            ChainStrike(
+                strike=k,
+                ce=float(row.get("ce") or 0),
+                pe=float(row.get("pe") or 0),
+                ce_oi=int(row.get("ce_oi") or 0),
+                pe_oi=int(row.get("pe_oi") or 0),
+                ce_chg_oi=int(row.get("ce_chg_oi") or 0),
+                pe_chg_oi=int(row.get("pe_chg_oi") or 0),
+                ce_iv=float(row.get("ce_iv") or 0),
+                pe_iv=float(row.get("put_iv") or row.get("pe_iv") or 0),
+                ce_theta=float(row.get("ce_theta") or 0),
+                pe_theta=float(row.get("pe_theta") or 0),
+            )
+        )
 
     return OptionChainResponse(
         meta=meta,

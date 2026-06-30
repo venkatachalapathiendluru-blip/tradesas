@@ -12,6 +12,7 @@ Purpose:
   Determine whether CVD + VWAP + delta conditions historically improve
   signal quality BEFORE applying them as live gates.
 """
+
 from __future__ import annotations
 import os
 import sqlite3
@@ -28,6 +29,7 @@ _DB_PATH = os.path.join(os.path.dirname(__file__), "orderflow_validation.db")
 # ─────────────────────────────────────────────────────────────────────────────
 # Database setup
 # ─────────────────────────────────────────────────────────────────────────────
+
 
 def _get_conn() -> sqlite3.Connection:
     conn = sqlite3.connect(_DB_PATH)
@@ -87,6 +89,7 @@ _init_db()
 # Capture (write) — runs during market hours if FEATURE_STORE_ORDERFLOW=true
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def capture_orderflow_snapshot(index: str) -> Optional[int]:
     """
     Capture current orderflow state from traps module.
@@ -94,40 +97,45 @@ def capture_orderflow_snapshot(index: str) -> Optional[int]:
     Returns snapshot_id or None.
     """
     from backtesting.feature_flags import FLAGS
+
     if not FLAGS.store_orderflow_analytics:
         return None
 
     try:
         from traps.signal_composer import get_trading_signal
+
         sig = get_trading_signal(index)
         if not sig:
             return None
 
         now = datetime.datetime.now().isoformat()
         with _get_conn() as conn:
-            cur = conn.execute("""
+            cur = conn.execute(
+                """
                 INSERT INTO orderflow_snapshots
                     (captured_at, index_name, spot, vwap, cvd_value, cvd_trend,
                      above_vwap, vol_surge, delta_positive, poc, above_poc,
                      score, action, confidence, raw_json)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            """, (
-                now,
-                index,
-                sig.get("spot"),
-                sig.get("vwap"),
-                sig.get("cvd_net"),
-                "RISING" if (sig.get("cvd_net") or 0) > 0 else "FALLING",
-                1 if (sig.get("spot") or 0) > (sig.get("vwap") or 0) else 0,
-                0,  # vol_surge — not exposed in composer yet
-                None,
-                sig.get("poc"),
-                1 if (sig.get("spot") or 0) > (sig.get("poc") or 0) else 0,
-                sig.get("score", 0),
-                sig.get("action", "WAIT"),
-                sig.get("confidence", "NONE"),
-                json.dumps(sig),
-            ))
+            """,
+                (
+                    now,
+                    index,
+                    sig.get("spot"),
+                    sig.get("vwap"),
+                    sig.get("cvd_net"),
+                    "RISING" if (sig.get("cvd_net") or 0) > 0 else "FALLING",
+                    1 if (sig.get("spot") or 0) > (sig.get("vwap") or 0) else 0,
+                    0,  # vol_surge — not exposed in composer yet
+                    None,
+                    sig.get("poc"),
+                    1 if (sig.get("spot") or 0) > (sig.get("poc") or 0) else 0,
+                    sig.get("score", 0),
+                    sig.get("action", "WAIT"),
+                    sig.get("confidence", "NONE"),
+                    json.dumps(sig),
+                ),
+            )
             return cur.lastrowid
     except Exception as e:
         logger.debug("Orderflow snapshot failed: %s", e)
@@ -135,35 +143,44 @@ def capture_orderflow_snapshot(index: str) -> Optional[int]:
 
 
 def record_outcome(
-    signal_date: str, index: str, main_signal_dir: str,
-    main_confidence: int, outcome: str, pnl_pct: float
+    signal_date: str,
+    index: str,
+    main_signal_dir: str,
+    main_confidence: int,
+    outcome: str,
+    pnl_pct: float,
 ):
     """
     Record how the main signal fared alongside the orderflow state.
     Looks up most recent snapshot for this index on signal_date.
     """
     from backtesting.feature_flags import FLAGS
+
     if not FLAGS.store_orderflow_analytics:
         return
 
     try:
         with _get_conn() as conn:
-            snap = conn.execute("""
+            snap = conn.execute(
+                """
                 SELECT id, action, score
                 FROM orderflow_snapshots
                 WHERE index_name = ? AND date(captured_at) = ?
                 ORDER BY captured_at DESC LIMIT 1
-            """, (index, signal_date)).fetchone()
+            """,
+                (index, signal_date),
+            ).fetchone()
 
             of_action = snap["action"] if snap else "UNKNOWN"
-            of_score  = snap["score"]  if snap else 0
-            snap_id   = snap["id"]     if snap else None
+            of_score = snap["score"] if snap else 0
+            snap_id = snap["id"] if snap else None
 
             # Agreement check
             if of_action == "WAIT" or of_action == "UNKNOWN":
                 agreement = "ORDERFLOW_WAIT"
-            elif (of_action == "BUY_CE" and main_signal_dir == "CE") or \
-                 (of_action == "BUY_PE" and main_signal_dir == "PE"):
+            elif (of_action == "BUY_CE" and main_signal_dir == "CE") or (
+                of_action == "BUY_PE" and main_signal_dir == "PE"
+            ):
                 agreement = "AGREE"
             else:
                 agreement = "DISAGREE"
@@ -172,17 +189,34 @@ def record_outcome(
             if outcome in ("WIN_T1", "WIN_T2"):
                 verdict = "PASS" if agreement == "AGREE" else "WIN_DESPITE_OF"
             elif outcome == "LOSS":
-                verdict = "FAIL" if agreement == "AGREE" else "LOSS_AVOIDED" if agreement == "DISAGREE" else "FAIL"
+                verdict = (
+                    "FAIL"
+                    if agreement == "AGREE"
+                    else "LOSS_AVOIDED" if agreement == "DISAGREE" else "FAIL"
+                )
 
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT INTO orderflow_outcomes
                     (snapshot_id, signal_date, index_name, main_signal_dir,
                      orderflow_action, orderflow_score, agreement,
                      outcome, pnl_pct, confidence_main, verdict)
                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
-            """, (snap_id, signal_date, index, main_signal_dir,
-                  of_action, of_score, agreement, outcome,
-                  pnl_pct, main_confidence, verdict))
+            """,
+                (
+                    snap_id,
+                    signal_date,
+                    index,
+                    main_signal_dir,
+                    of_action,
+                    of_score,
+                    agreement,
+                    outcome,
+                    pnl_pct,
+                    main_confidence,
+                    verdict,
+                ),
+            )
     except Exception as e:
         logger.debug("Outcome recording failed: %s", e)
 
@@ -191,6 +225,7 @@ def record_outcome(
 # Read / Analysis
 # ─────────────────────────────────────────────────────────────────────────────
 
+
 def validate_orderflow_gate(index: str, min_samples: int = 20) -> Dict:
     """
     Analyse stored outcomes. Answer: does requiring OF score ≥4 improve results?
@@ -198,25 +233,28 @@ def validate_orderflow_gate(index: str, min_samples: int = 20) -> Dict:
     """
     try:
         with _get_conn() as conn:
-            rows = conn.execute("""
+            rows = conn.execute(
+                """
                 SELECT agreement, verdict, outcome, pnl_pct, orderflow_score
                 FROM orderflow_outcomes
                 WHERE index_name = ? AND outcome != 'PENDING'
                 ORDER BY signal_date
-            """, (index,)).fetchall()
+            """,
+                (index,),
+            ).fetchall()
     except Exception as e:
         return {"result": "ERROR", "error": str(e)}
 
     if len(rows) < min_samples:
         return {
-            "result":  "INSUFFICIENT_DATA",
+            "result": "INSUFFICIENT_DATA",
             "samples": len(rows),
-            "needed":  min_samples,
+            "needed": min_samples,
         }
 
-    agree    = [r for r in rows if r["agreement"] == "AGREE"]
+    agree = [r for r in rows if r["agreement"] == "AGREE"]
     disagree = [r for r in rows if r["agreement"] == "DISAGREE"]
-    of_wait  = [r for r in rows if r["agreement"] == "ORDERFLOW_WAIT"]
+    of_wait = [r for r in rows if r["agreement"] == "ORDERFLOW_WAIT"]
 
     def _wr(rs):
         wins = sum(1 for r in rs if r["outcome"] in ("WIN_T1", "WIN_T2"))
@@ -227,21 +265,22 @@ def validate_orderflow_gate(index: str, min_samples: int = 20) -> Dict:
         return round(sum(pnls) / len(pnls), 2) if pnls else 0
 
     result = {
-        "result":          "PASS" if _wr(agree) > _wr(of_wait) + 5 else "FAIL",
-        "total_outcomes":  len(rows),
-        "agree_count":     len(agree),
-        "disagree_count":  len(disagree),
-        "of_wait_count":   len(of_wait),
-        "agree_win_rate":  _wr(agree),
+        "result": "PASS" if _wr(agree) > _wr(of_wait) + 5 else "FAIL",
+        "total_outcomes": len(rows),
+        "agree_count": len(agree),
+        "disagree_count": len(disagree),
+        "of_wait_count": len(of_wait),
+        "agree_win_rate": _wr(agree),
         "disagree_win_rate": _wr(disagree),
-        "of_wait_win_rate":  _wr(of_wait),
-        "agree_avg_pnl":   _avg_pnl(agree),
+        "of_wait_win_rate": _wr(of_wait),
+        "agree_avg_pnl": _avg_pnl(agree),
         "of_wait_avg_pnl": _avg_pnl(of_wait),
-        "orderflow_edge":  round(_wr(agree) - _wr(of_wait), 1),
+        "orderflow_edge": round(_wr(agree) - _wr(of_wait), 1),
         "conclusion": (
             "Orderflow alignment adds {:.1f}% win-rate edge. "
             "Gate is VALIDATED — safe to enable as confirmation layer.".format(
-                _wr(agree) - _wr(of_wait))
+                _wr(agree) - _wr(of_wait)
+            )
             if _wr(agree) > _wr(of_wait) + 5
             else "No significant orderflow edge detected. Keep gate disabled."
         ),
@@ -261,14 +300,14 @@ def get_dashboard_stats(index: str = "NIFTY") -> Dict:
             ).fetchone()[0]
             last_snap = conn.execute(
                 "SELECT captured_at FROM orderflow_snapshots WHERE index_name=? ORDER BY captured_at DESC LIMIT 1",
-                (index,)
+                (index,),
             ).fetchone()
     except Exception:
         return {"total_snapshots": 0, "total_outcomes": 0, "last_snapshot": None}
 
     return {
-        "total_snapshots":  total_snaps,
-        "total_outcomes":   total_outcomes,
-        "last_snapshot":    last_snap["captured_at"] if last_snap else None,
-        "validation":       validate_orderflow_gate(index),
+        "total_snapshots": total_snaps,
+        "total_outcomes": total_outcomes,
+        "last_snapshot": last_snap["captured_at"] if last_snap else None,
+        "validation": validate_orderflow_gate(index),
     }

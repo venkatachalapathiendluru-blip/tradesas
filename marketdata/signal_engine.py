@@ -13,6 +13,7 @@ Architecture:
 
 Call compute_signal(index) for the authoritative signal.
 """
+
 from __future__ import annotations
 import math
 import logging
@@ -23,48 +24,52 @@ logger = logging.getLogger(__name__)
 
 # ── Component weights (sum = 100) ─────────────────────────────────────
 COMPONENT_WEIGHTS = {
-    "pcr":         18,
-    "vix":         15,
-    "oi_wall":     15,
-    "fii_flow":    12,
-    "day_trend":   12,
-    "max_pain":    10,
-    "pivot":        8,
-    "backtest":     5,
-    "pattern":      5,
+    "pcr": 18,
+    "vix": 15,
+    "oi_wall": 15,
+    "fii_flow": 12,
+    "day_trend": 12,
+    "max_pain": 10,
+    "pivot": 8,
+    "backtest": 5,
+    "pattern": 5,
 }
 
 # ── Confidence thresholds ──────────────────────────────────────────────
-CONF_HIGH  = 65
-CONF_MED   = 40
-CONF_LOW   = 0
+CONF_HIGH = 65
+CONF_MED = 40
+CONF_LOW = 0
 
 # ── Quality thresholds ─────────────────────────────────────────────────
 GRADE_THRESHOLDS = [
     (82, "A+", "Institutional Setup"),
-    (68, "A",  "Strong Signal"),
-    (52, "B",  "Tradable Setup"),
-    (38, "C",  "Risky Setup"),
-    (0,  "D",  "Avoid Today"),
+    (68, "A", "Strong Signal"),
+    (52, "B", "Tradable Setup"),
+    (38, "C", "Risky Setup"),
+    (0, "D", "Avoid Today"),
 ]
 
 # ── Types ──────────────────────────────────────────────────────────────
 
+
 class ComponentResult:
     __slots__ = ("bias", "weight", "score")
+
     def __init__(self, bias: float, weight: int, score: float):
-        self.bias = bias       # -1 .. +1 direction intensity
-        self.weight = weight   # base weight from COMPONENT_WEIGHTS
-        self.score = score     # adjusted score (bias * weight + modifier)
+        self.bias = bias  # -1 .. +1 direction intensity
+        self.weight = weight  # base weight from COMPONENT_WEIGHTS
+        self.score = score  # adjusted score (bias * weight + modifier)
+
 
 class UnifiedSignal:
     """Complete signal output."""
+
     def __init__(self):
-        self.direction: str = "NEUTRAL"        # BULLISH | BEARISH | NEUTRAL
-        self.trade_action: str = "WAIT"        # BUY_CE | BUY_PE | WAIT | AVOID
-        self.confidence: str = "LOW"           # HIGH | MEDIUM | LOW
-        self.confidence_score: int = 0         # 0-100
-        self.quality_grade: str = "D"          # A+ | A | B | C | D
+        self.direction: str = "NEUTRAL"  # BULLISH | BEARISH | NEUTRAL
+        self.trade_action: str = "WAIT"  # BUY_CE | BUY_PE | WAIT | AVOID
+        self.confidence: str = "LOW"  # HIGH | MEDIUM | LOW
+        self.confidence_score: int = 0  # 0-100
+        self.quality_grade: str = "D"  # A+ | A | B | C | D
         self.quality_label: str = "Avoid Today"
         self.market_regime: str = "neutral"
         self.stability: str = "MODERATE"
@@ -79,7 +84,9 @@ class UnifiedSignal:
         self.blockers: list[str] = []
         self.blocked: bool = False
 
+
 # ── Layer 1: Component providers ──────────────────────────────────────
+
 
 def _score_pcr(pcr: float) -> ComponentResult:
     """PCR: above 1.1 = bullish (put support), below 0.9 = bearish."""
@@ -93,6 +100,7 @@ def _score_pcr(pcr: float) -> ComponentResult:
     if pcr <= 0.90:
         return ComponentResult(-0.5, w, -0.5 * w)
     return ComponentResult(0.0, w, 0.0)
+
 
 def _score_vix(vix: float) -> ComponentResult:
     """VIX: low = bullish premium, high = bearish/risky."""
@@ -109,16 +117,19 @@ def _score_vix(vix: float) -> ComponentResult:
         return ComponentResult(-0.3, w, -0.3 * w)
     return ComponentResult(0.0, w, 0.0)
 
-def _score_oi_walls(ce_wall_oi: float, pe_wall_oi: float,
-                    ce_wall_dist: float, pe_wall_dist: float) -> ComponentResult:
+
+def _score_oi_walls(
+    ce_wall_oi: float, pe_wall_oi: float, ce_wall_dist: float, pe_wall_dist: float
+) -> ComponentResult:
     """OI wall proximity: near a wall = resistance."""
     w = COMPONENT_WEIGHTS["oi_wall"]
     if ce_wall_oi <= 0 and pe_wall_oi <= 0:
         return ComponentResult(0.0, w, 0.0)
     ce_strength = ce_wall_oi / max(ce_wall_oi + pe_wall_oi, 1)
     pe_strength = pe_wall_oi / max(ce_wall_oi + pe_wall_oi, 1)
-    bias = (pe_strength - ce_strength)
+    bias = pe_strength - ce_strength
     return ComponentResult(bias, w, bias * w)
+
 
 def _score_day_trend(change_pct: float) -> ComponentResult:
     """Day momentum: strong move = follow that direction."""
@@ -132,6 +143,7 @@ def _score_day_trend(change_pct: float) -> ComponentResult:
     if change_pct < -0.5:
         return ComponentResult(-0.5, w, -0.5 * w)
     return ComponentResult(0.0, w, 0.0)
+
 
 def _score_max_pain(dist_pct: float) -> ComponentResult:
     """Max pain gravity: spot far above = bearish pull, below = bullish."""
@@ -148,7 +160,9 @@ def _score_max_pain(dist_pct: float) -> ComponentResult:
         return ComponentResult(0.3, w, 0.3 * w)
     return ComponentResult(0.1, w, 0.1 * w)
 
+
 # ── Layer 2: Fusion ───────────────────────────────────────────────────
+
 
 def _fuse_signals(components: dict[str, ComponentResult]) -> tuple[str, int, list[str]]:
     """Combine component scores into net direction + confidence."""
@@ -157,8 +171,11 @@ def _fuse_signals(components: dict[str, ComponentResult]) -> tuple[str, int, lis
     if max_possible == 0:
         return "NEUTRAL", 0, []
     conf_pct = min(100, round(abs(net_score) / max_possible * 100))
-    direction = "BULLISH" if net_score > 8 else ("BEARISH" if net_score < -8 else "NEUTRAL")
+    direction = (
+        "BULLISH" if net_score > 8 else ("BEARISH" if net_score < -8 else "NEUTRAL")
+    )
     return direction, conf_pct, []
+
 
 def _classify_regime(vix: float, pcr: float, change_pct: float) -> str:
     """Classify market regime."""
@@ -180,32 +197,47 @@ def _classify_regime(vix: float, pcr: float, change_pct: float) -> str:
         return "range_bound"
     return "neutral"
 
+
 def _market_stability(vix: float, dte: int, change_pct: float) -> tuple[str, float]:
     """Market stability index 0-100."""
     score = 100.0
-    if vix > 26: score -= 40
-    elif vix > 22: score -= 25
-    elif vix > 18: score -= 10
-    if dte == 0: score -= 20
-    elif dte <= 2: score -= 8
-    if abs(change_pct) > 1.5: score -= 15
-    elif abs(change_pct) > 1.0: score -= 8
+    if vix > 26:
+        score -= 40
+    elif vix > 22:
+        score -= 25
+    elif vix > 18:
+        score -= 10
+    if dte == 0:
+        score -= 20
+    elif dte <= 2:
+        score -= 8
+    if abs(change_pct) > 1.5:
+        score -= 15
+    elif abs(change_pct) > 1.0:
+        score -= 8
     score = max(0, min(100, score))
-    if score >= 65: return "STABLE", score
-    if score >= 35: return "MODERATE", score
+    if score >= 65:
+        return "STABLE", score
+    if score >= 35:
+        return "MODERATE", score
     return "DANGEROUS", score
+
 
 def _quality_grade(conf_pct: int, vix: float, dte: int) -> tuple[str, str]:
     """Grade quality: A+ through D."""
     adj = conf_pct
-    if vix > 22: adj -= 10
-    if dte == 0: adj -= 8
-    elif dte <= 2: adj -= 4
+    if vix > 22:
+        adj -= 10
+    if dte == 0:
+        adj -= 8
+    elif dte <= 2:
+        adj -= 4
     adj = max(0, min(100, adj))
     for threshold, grade, label in GRADE_THRESHOLDS:
         if adj >= threshold:
             return grade, label
     return "D", "Avoid Today"
+
 
 def _trade_action(direction: str, conf_pct: int, regime: str) -> tuple[str, list[str]]:
     """Determine trade action + blockers."""
@@ -220,10 +252,13 @@ def _trade_action(direction: str, conf_pct: int, regime: str) -> tuple[str, list
     action = "BUY_CE" if direction == "BULLISH" else "BUY_PE"
     return action, blockers
 
+
 # ── Layer 3: Entry / SL / Targets ─────────────────────────────────────
 
-def _entry_prices(direction: str, spot: float, atm: int, step: int,
-                  vix: float, dte: int) -> dict:
+
+def _entry_prices(
+    direction: str, spot: float, atm: int, step: int, vix: float, dte: int
+) -> dict:
     """Compute entry zone, targets, and stop loss."""
     is_ce = direction == "BULLISH"
     atm_premium = _estimate_premium(spot, atm, vix, dte, "CE" if is_ce else "PE")
@@ -252,19 +287,27 @@ def _entry_prices(direction: str, spot: float, atm: int, step: int,
         "rr_ratio": rr,
     }
 
-def _estimate_premium(spot: float, strike: int, vix: float,
-                      dte: int, opt_type: str) -> float:
+
+def _estimate_premium(
+    spot: float, strike: int, vix: float, dte: int, opt_type: str
+) -> float:
     """Quick Black-Scholes premium estimate."""
     import math
+
     S, K = spot, float(strike)
     T = max(dte, 1) / 365.0
     sigma = (vix / 100.0) if vix > 0 else 0.15
     if T == 0:
         return max(0, (S - K) if opt_type == "CE" else (K - S))
+
     # Rational approximation for N(x) — Abramowitz & Stegun 26.2.17
     def _ncdf(x):
         t = 1 / (1 + 0.2316419 * abs(x))
-        p = t * (0.319381530 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))))
+        p = t * (
+            0.319381530
+            + t
+            * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))
+        )
         cdf = 1 - math.exp(-0.5 * x * x) / math.sqrt(2 * math.pi) * p
         return cdf if x >= 0 else 1 - cdf
 
@@ -281,7 +324,9 @@ def _estimate_premium(spot: float, strike: int, vix: float,
         time_val = 0.4 * S * sigma * math.sqrt(T)
         return round(intrinsic + time_val, 2)
 
+
 # ── Layer 4: AI Coach ─────────────────────────────────────────────────
+
 
 def _ai_coach(direction: str, grade: str, regime: str, blockers: list[str]) -> str:
     """Generate natural-language trading guidance."""
@@ -295,7 +340,9 @@ def _ai_coach(direction: str, grade: str, regime: str, blockers: list[str]) -> s
         return f"Tradable {direction.lower()} opportunity. Use proper position sizing."
     return f"Marginal {direction.lower()} bias. Consider waiting for confirmation."
 
+
 # ── PUBLIC API ─────────────────────────────────────────────────────────
+
 
 def compute_signal(
     spot: float,
@@ -339,7 +386,9 @@ def compute_signal(
         "vix": _score_vix(vix),
         "oi_wall": _score_oi_walls(ce_wall_oi, pe_wall_oi, ce_wall_dist, pe_wall_dist),
         "day_trend": _score_day_trend(change_pct),
-        "max_pain": _score_max_pain((spot - max_pain) / max(spot, 1) * 100 if max_pain else 0),
+        "max_pain": _score_max_pain(
+            (spot - max_pain) / max(spot, 1) * 100 if max_pain else 0
+        ),
     }
     result.component_scores = components
 
@@ -371,9 +420,7 @@ def compute_signal(
 
     # Entry / SL / Targets (only if actionable)
     if action in ("BUY_CE", "BUY_PE") and atm > 0:
-        prices = _entry_prices(
-            direction, spot, atm, step, vix, dte
-        )
+        prices = _entry_prices(direction, spot, atm, step, vix, dte)
         result.entry_zone = (prices["entry_lo"], prices["entry_hi"])
         result.stop_loss = prices["stop_loss"]
         result.targets = [prices["target1"], prices["target2"]]

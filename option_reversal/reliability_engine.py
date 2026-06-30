@@ -25,7 +25,6 @@ import math
 from .models import OptionReversal
 from django.db.models import Avg, Count, Q
 
-
 # Weights for PRI calculation
 WEIGHT_HISTORICAL = 0.4
 WEIGHT_CONFIDENCE = 0.4
@@ -61,9 +60,9 @@ def compute_reliability(signal: OptionReversal) -> Decimal:
 
     # 4. Weighted composite calculation
     pri = (
-        (hist_success * WEIGHT_HISTORICAL) +
-        (confidence * WEIGHT_CONFIDENCE) +
-        (drawdown_risk * 100 * WEIGHT_DRAWDOWN)
+        (hist_success * WEIGHT_HISTORICAL)
+        + (confidence * WEIGHT_CONFIDENCE)
+        + (drawdown_risk * 100 * WEIGHT_DRAWDOWN)
     )
 
     # Round and ensure valid range
@@ -102,9 +101,9 @@ def calculate_historical_success(signal: OptionReversal) -> float:
     similar_signals = OptionReversal.objects.filter(
         index=signal.index,
         momentum_bias=signal.momentum_bias,
-        backtest_status='COMPLETED',
+        backtest_status="COMPLETED",
         confidence_score__gte=min_conf,
-        confidence_score__lte=max_conf
+        confidence_score__lte=max_conf,
     ).exclude(id=signal.id)
 
     # Calculate success rate
@@ -112,7 +111,7 @@ def calculate_historical_success(signal: OptionReversal) -> float:
     if total < 3:  # Not enough data
         return 50.0  # Default to neutral
 
-    passed = similar_signals.filter(result='PASS').count()
+    passed = similar_signals.filter(result="PASS").count()
     success_rate = (passed / total) * 100
 
     return success_rate
@@ -149,18 +148,18 @@ def compute_reliability_with_details(signal: OptionReversal) -> Dict:
     pri = round(min(max(pri, 0), 100), 2)
 
     return {
-        'pri': Decimal(str(pri)),
-        'confidence_score': confidence,
-        'confidence_contribution': round(conf_contribution, 2),
-        'historical_success': round(hist_success, 2),
-        'historical_contribution': round(hist_contribution, 2),
-        'drawdown_risk_factor': round(drawdown_risk, 2),
-        'drawdown_contribution': round(drawdown_contribution, 2),
-        'components': {
-            'confidence': f"{round(conf_contribution, 1)} ({int(WEIGHT_CONFIDENCE*100)}%)",
-            'historical': f"{round(hist_contribution, 1)} ({int(WEIGHT_HISTORICAL*100)}%)",
-            'drawdown': f"{round(drawdown_contribution, 1)} ({int(WEIGHT_DRAWDOWN*100)}%)"
-        }
+        "pri": Decimal(str(pri)),
+        "confidence_score": confidence,
+        "confidence_contribution": round(conf_contribution, 2),
+        "historical_success": round(hist_success, 2),
+        "historical_contribution": round(hist_contribution, 2),
+        "drawdown_risk_factor": round(drawdown_risk, 2),
+        "drawdown_contribution": round(drawdown_contribution, 2),
+        "components": {
+            "confidence": f"{round(conf_contribution, 1)} ({int(WEIGHT_CONFIDENCE*100)}%)",
+            "historical": f"{round(hist_contribution, 1)} ({int(WEIGHT_HISTORICAL*100)}%)",
+            "drawdown": f"{round(drawdown_contribution, 1)} ({int(WEIGHT_DRAWDOWN*100)}%)",
+        },
     }
 
 
@@ -183,7 +182,7 @@ def update_reliability_all(index: Optional[str] = None, force: bool = False) -> 
 
     # Filter by backtest status unless forced
     if not force:
-        query = query.filter(backtest_status='COMPLETED')
+        query = query.filter(backtest_status="COMPLETED")
 
     # Update each signal
     updated_count = 0
@@ -191,7 +190,7 @@ def update_reliability_all(index: Optional[str] = None, force: bool = False) -> 
         try:
             pri = compute_reliability(signal)
             signal.prediction_reliability = pri
-            signal.save(update_fields=['prediction_reliability'])
+            signal.save(update_fields=["prediction_reliability"])
             updated_count += 1
         except Exception as e:
             print(f"Error updating PRI for signal {signal.id}: {e}")
@@ -214,9 +213,7 @@ def get_reliability_summary(index: Optional[str] = None, days: int = 30) -> Dict
     from datetime import date, timedelta
 
     # Build query
-    query = OptionReversal.objects.filter(
-        prediction_reliability__isnull=False
-    )
+    query = OptionReversal.objects.filter(prediction_reliability__isnull=False)
 
     if index:
         query = query.filter(index=index)
@@ -230,77 +227,100 @@ def get_reliability_summary(index: Optional[str] = None, days: int = 30) -> Dict
 
     if total_signals == 0:
         return {
-            'total_signals': 0,
-            'avg_reliability': 0,
-            'median_reliability': 0,
-            'best_signal': None,
-            'worst_signal': None,
+            "total_signals": 0,
+            "avg_reliability": 0,
+            "median_reliability": 0,
+            "best_signal": None,
+            "worst_signal": None,
         }
 
     # Average PRI
-    avg_pri = query.aggregate(Avg('prediction_reliability'))['prediction_reliability__avg'] or 0
+    avg_pri = (
+        query.aggregate(Avg("prediction_reliability"))["prediction_reliability__avg"]
+        or 0
+    )
 
     # Median (approximate using order by)
     median_idx = total_signals // 2
-    median_signal = query.order_by('prediction_reliability')[median_idx:median_idx+1].first()
+    median_signal = query.order_by("prediction_reliability")[
+        median_idx : median_idx + 1
+    ].first()
     median_pri = float(median_signal.prediction_reliability) if median_signal else 0
 
     # Best and worst
-    best_signal = query.order_by('-prediction_reliability').first()
-    worst_signal = query.order_by('prediction_reliability').first()
+    best_signal = query.order_by("-prediction_reliability").first()
+    worst_signal = query.order_by("prediction_reliability").first()
 
     # By signal type
-    ce_signals = query.filter(momentum_bias='BUY_CE')
-    pe_signals = query.filter(momentum_bias='BUY_PE')
+    ce_signals = query.filter(momentum_bias="BUY_CE")
+    pe_signals = query.filter(momentum_bias="BUY_PE")
 
-    ce_avg = ce_signals.aggregate(Avg('prediction_reliability'))['prediction_reliability__avg'] or 0
-    pe_avg = pe_signals.aggregate(Avg('prediction_reliability'))['prediction_reliability__avg'] or 0
+    ce_avg = (
+        ce_signals.aggregate(Avg("prediction_reliability"))[
+            "prediction_reliability__avg"
+        ]
+        or 0
+    )
+    pe_avg = (
+        pe_signals.aggregate(Avg("prediction_reliability"))[
+            "prediction_reliability__avg"
+        ]
+        or 0
+    )
 
     # Reliability distribution
     excellent = query.filter(prediction_reliability__gte=80).count()
-    good = query.filter(prediction_reliability__gte=60, prediction_reliability__lt=80).count()
-    fair = query.filter(prediction_reliability__gte=40, prediction_reliability__lt=60).count()
+    good = query.filter(
+        prediction_reliability__gte=60, prediction_reliability__lt=80
+    ).count()
+    fair = query.filter(
+        prediction_reliability__gte=40, prediction_reliability__lt=60
+    ).count()
     poor = query.filter(prediction_reliability__lt=40).count()
 
     return {
-        'total_signals': total_signals,
-        'avg_reliability': round(float(avg_pri), 2),
-        'median_reliability': round(median_pri, 2),
-        'best_signal': {
-            'index': best_signal.index,
-            'type': best_signal.momentum_bias,
-            'strike': best_signal.otm_strike or best_signal.atm_strike,
-            'date': best_signal.reversal_date.isoformat(),
-            'pri': round(float(best_signal.prediction_reliability), 2)
-        } if best_signal else None,
-        'worst_signal': {
-            'index': worst_signal.index,
-            'type': worst_signal.momentum_bias,
-            'pri': round(float(worst_signal.prediction_reliability), 2)
-        } if worst_signal else None,
-        'by_signal_type': {
-            'buy_ce': {
-                'count': ce_signals.count(),
-                'avg_pri': round(float(ce_avg), 2)
-            },
-            'buy_pe': {
-                'count': pe_signals.count(),
-                'avg_pri': round(float(pe_avg), 2)
-            },
-            'best_performing': 'BUY_CE' if ce_avg > pe_avg else 'BUY_PE'
+        "total_signals": total_signals,
+        "avg_reliability": round(float(avg_pri), 2),
+        "median_reliability": round(median_pri, 2),
+        "best_signal": (
+            {
+                "index": best_signal.index,
+                "type": best_signal.momentum_bias,
+                "strike": best_signal.otm_strike or best_signal.atm_strike,
+                "date": best_signal.reversal_date.isoformat(),
+                "pri": round(float(best_signal.prediction_reliability), 2),
+            }
+            if best_signal
+            else None
+        ),
+        "worst_signal": (
+            {
+                "index": worst_signal.index,
+                "type": worst_signal.momentum_bias,
+                "pri": round(float(worst_signal.prediction_reliability), 2),
+            }
+            if worst_signal
+            else None
+        ),
+        "by_signal_type": {
+            "buy_ce": {"count": ce_signals.count(), "avg_pri": round(float(ce_avg), 2)},
+            "buy_pe": {"count": pe_signals.count(), "avg_pri": round(float(pe_avg), 2)},
+            "best_performing": "BUY_CE" if ce_avg > pe_avg else "BUY_PE",
         },
-        'distribution': {
-            'excellent': excellent,  # 80+
-            'good': good,            # 60-80
-            'fair': fair,            # 40-60
-            'poor': poor             # <40
+        "distribution": {
+            "excellent": excellent,  # 80+
+            "good": good,  # 60-80
+            "fair": fair,  # 40-60
+            "poor": poor,  # <40
         },
-        'quality_percentage': {
-            'excellent': round((excellent / total_signals * 100) if total_signals > 0 else 0, 1),
-            'good': round((good / total_signals * 100) if total_signals > 0 else 0, 1),
-            'fair': round((fair / total_signals * 100) if total_signals > 0 else 0, 1),
-            'poor': round((poor / total_signals * 100) if total_signals > 0 else 0, 1)
-        }
+        "quality_percentage": {
+            "excellent": round(
+                (excellent / total_signals * 100) if total_signals > 0 else 0, 1
+            ),
+            "good": round((good / total_signals * 100) if total_signals > 0 else 0, 1),
+            "fair": round((fair / total_signals * 100) if total_signals > 0 else 0, 1),
+            "poor": round((poor / total_signals * 100) if total_signals > 0 else 0, 1),
+        },
     }
 
 

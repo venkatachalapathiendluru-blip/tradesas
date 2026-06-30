@@ -1,0 +1,192 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Copy Trading — Follow Top Traders{% endblock %}
+{% block extra_css %}
+<style>
+.ct-wrap { max-width: 1000px; margin: 0 auto; padding: 12px 16px 40px; }
+.ct-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: .8rem; }
+.ct-hdr h1 { font-size: 1.4rem; font-weight: 900; margin: 0 0 .3rem; }
+.ct-hdr p  { font-size: .82rem; color: var(--muted); margin: 0; }
+
+/* Trader cards */
+.trader-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 1rem; }
+.trader-card { background: var(--s1); border: 1px solid var(--border); border-radius: 12px; padding: 1.2rem; position: relative; transition: border-color .2s; }
+.trader-card:hover { border-color: rgba(59,130,246,.4); }
+.trader-card.subscribed { border-color: rgba(34,197,94,.35); }
+
+.tc-top { display: flex; align-items: center; gap: .9rem; margin-bottom: 1rem; }
+.tc-avatar { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #3b82f6, #6366f1);
+  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 1rem; color: #fff; flex-shrink: 0; }
+.tc-name { font-weight: 700; font-size: .95rem; }
+.tc-verified { display: inline-flex; align-items: center; gap: .3rem; font-size: .7rem; color: #22c55e;
+  background: rgba(34,197,94,.1); border: 1px solid rgba(34,197,94,.2); border-radius: 20px; padding: .1rem .5rem; margin-top: .25rem; }
+.tc-followers { font-size: .72rem; color: var(--muted); margin-top: .15rem; }
+
+.tc-stats { display: grid; grid-template-columns: repeat(3,1fr); gap: .5rem; margin-bottom: 1rem; }
+.tc-stat { background: rgba(255,255,255,.03); border-radius: 8px; padding: .5rem .6rem; text-align: center; }
+.tc-stat .sv { font-size: 1.05rem; font-weight: 700; font-family: 'JetBrains Mono', monospace; }
+.tc-stat .sl { font-size: .66rem; color: var(--muted); margin-top: .15rem; }
+.tc-stat .sv.pos { color: #22c55e; }
+.tc-stat .sv.neg { color: #ef4444; }
+.tc-stat .sv.neu { color: var(--blue); }
+
+.risk-badge { display: inline-block; padding: .15rem .55rem; border-radius: 6px; font-size: .7rem; font-weight: 700; }
+.risk-A { background: rgba(34,197,94,.12); color: #22c55e; border: 1px solid rgba(34,197,94,.2); }
+.risk-B { background: rgba(59,130,246,.12); color: #3b82f6; border: 1px solid rgba(59,130,246,.2); }
+.risk-C { background: rgba(234,179,8,.12); color: #eab308; border: 1px solid rgba(234,179,8,.2); }
+.risk-D { background: rgba(239,68,68,.12); color: #ef4444; border: 1px solid rgba(239,68,68,.2); }
+
+.tc-footer { display: flex; align-items: center; justify-content: space-between; margin-top: .8rem; }
+.btn-follow { background: linear-gradient(135deg, #3b82f6, #2563eb); color: #fff; border: none;
+  padding: .45rem 1rem; border-radius: 8px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.btn-follow:hover { opacity: .9; }
+.btn-following { background: rgba(34,197,94,.1); color: #22c55e; border: 1px solid rgba(34,197,94,.25);
+  padding: .45rem 1rem; border-radius: 8px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+.btn-following:hover { background: rgba(239,68,68,.1); color: #ef4444; border-color: rgba(239,68,68,.25); }
+.btn-following:hover::after { content: 'Unfollow'; }
+.btn-following span { display: inline; }
+.btn-following:hover span { display: none; }
+
+.badge-soon { display: inline-block; padding: .15rem .5rem; background: rgba(234,179,8,.12);
+  color: #eab308; border: 1px solid rgba(234,179,8,.25); border-radius: 20px; font-size: .65rem; font-weight: 700; }
+
+/* Coming soon strip */
+.coming-strip { background: rgba(59,130,246,.06); border: 1px solid rgba(59,130,246,.15); border-radius: 10px;
+  padding: .8rem 1.2rem; display: flex; align-items: center; gap: .8rem; margin-bottom: 1.2rem; }
+.coming-strip .icon { font-size: 1.3rem; }
+.coming-strip .text { font-size: .83rem; color: var(--muted); }
+.coming-strip strong { color: var(--blue); }
+
+@media(max-width:600px) { .trader-grid { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ct-wrap">
+  <div class="ct-hdr">
+    <div>
+      <h1>Copy Trading <span class="badge-soon">Beta</span></h1>
+      <p>Follow verified algo traders — their F&O signals are automatically replicated to your account</p>
+    </div>
+    <a href="/copy-trading/my/" style="font-size:.82rem;color:var(--blue);text-decoration:none;border:1px solid rgba(59,130,246,.3);padding:.4rem .9rem;border-radius:8px;">
+      My Subscriptions →
+    </a>
+  </div>
+
+  <div class="coming-strip">
+    <div class="icon">⚡</div>
+    <div class="text">
+      <strong>Live execution launching soon.</strong> Paper-trade copying is active now — follow a trader to simulate their signals with zero risk.
+      Copy execution (real orders) will go live once each trader's 30-day live track record is verified.
+    </div>
+  </div>
+
+  {% if traders %}
+  <div class="trader-grid">
+    {% for trader in traders %}
+    <div class="trader-card {% if trader.id in my_subscriptions %}subscribed{% endif %}">
+
+      <div class="tc-top">
+        <div class="tc-avatar">{{ trader.display_name|first }}</div>
+        <div>
+          <div class="tc-name">
+            {{ trader.display_name }}
+            {% if trader.is_verified %}
+            <span class="tc-verified"><i class="bi bi-patch-check-fill"></i> Verified</span>
+            {% endif %}
+          </div>
+          <div class="tc-followers">{{ trader.follower_count }} followers</div>
+        </div>
+      </div>
+
+      <div class="tc-stats">
+        <div class="tc-stat">
+          <div class="sv {% if trader.avg_return_pct >= 0 %}pos{% else %}neg{% endif %}">
+            {% if trader.avg_return_pct >= 0 %}+{% endif %}{{ trader.avg_return_pct|floatformat:1 }}%
+          </div>
+          <div class="sl">Avg Return</div>
+        </div>
+        <div class="tc-stat">
+          <div class="sv neu">{{ trader.win_rate|floatformat:1 }}%</div>
+          <div class="sl">Win Rate</div>
+        </div>
+        <div class="tc-stat">
+          <div class="sv">{{ trader.total_trades }}</div>
+          <div class="sl">Trades</div>
+        </div>
+      </div>
+
+      <div style="display:flex;align-items:center;gap:.6rem;font-size:.78rem;color:var(--muted);">
+        <span>Max DD: <span style="color:#ef4444;">{{ trader.max_drawdown_pct|floatformat:1 }}%</span></span>
+        <span style="color:var(--border)">·</span>
+        <span>Sharpe: <span style="color:var(--text);">{{ trader.sharpe_ratio|floatformat:2 }}</span></span>
+        <span style="color:var(--border)">·</span>
+        {% with grade=trader.risk_grade %}
+        <span class="risk-badge risk-{{ grade }}">{{ grade }} Risk</span>
+        {% endwith %}
+      </div>
+
+      <div class="tc-footer">
+        <span style="font-size:.72rem;color:var(--muted);">{{ trader.total_trades }} signals copied</span>
+        {% if trader.id in my_subscriptions %}
+        <button class="btn-following" onclick="unfollow({{ trader.id }}, this)">
+          <span>✓ Following</span>
+        </button>
+        {% else %}
+        <button class="btn-follow" onclick="follow({{ trader.id }}, this)">
+          + Follow
+        </button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% else %}
+  <div style="text-align:center;padding:4rem;color:var(--muted);">
+    <div style="font-size:3rem;margin-bottom:1rem;">📊</div>
+    <div style="font-weight:700;font-size:1.1rem;margin-bottom:.5rem;">No public traders yet</div>
+    <div style="font-size:.85rem;">Verified trader profiles are being on-boarded. Check back soon.</div>
+  </div>
+  {% endif %}
+
+  <!-- How it works -->
+  <div style="margin-top:2.5rem;background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:1.5rem;">
+    <h3 style="font-size:.95rem;font-weight:700;margin:0 0 1rem;">How Copy Trading Works</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1rem;">
+      <div><div style="font-size:1.5rem;margin-bottom:.4rem;">1️⃣</div><div style="font-size:.82rem;font-weight:700;margin-bottom:.2rem;">Follow a Trader</div><div style="font-size:.76rem;color:var(--muted);">Click "+ Follow" on any verified trader. Set your risk multiplier (0.5x to 3x).</div></div>
+      <div><div style="font-size:1.5rem;margin-bottom:.4rem;">2️⃣</div><div style="font-size:.82rem;font-weight:700;margin-bottom:.2rem;">Signal Fires</div><div style="font-size:.76rem;color:var(--muted);">When the leader's algo generates a signal, it's instantly replicated to your account.</div></div>
+      <div><div style="font-size:1.5rem;margin-bottom:.4rem;">3️⃣</div><div style="font-size:.82rem;font-weight:700;margin-bottom:.2rem;">Auto Execution</div><div style="font-size:.76rem;color:var(--muted);">Orders placed via your connected broker with SL automatically. EOD square-off at 3:20 PM.</div></div>
+      <div><div style="font-size:1.5rem;margin-bottom:.4rem;">4️⃣</div><div style="font-size:.82rem;font-weight:700;margin-bottom:.2rem;">Track P&L</div><div style="font-size:.76rem;color:var(--muted);">All copied trades tracked in "My Subscriptions" with full P&L history.</div></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+async function follow(traderId, btn) {
+  btn.disabled = true;
+  btn.textContent = 'Following…';
+  try {
+    const fd = new FormData();
+    fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+    const r = await fetch(`/copy-trading/subscribe/${traderId}/`, {method:'POST', body:fd});
+    const j = await r.json();
+    if (j.ok) {
+      btn.className = 'btn-following';
+      btn.innerHTML = '<span>✓ Following</span>';
+      btn.onclick = function() { unfollow(traderId, btn); };
+      btn.closest('.trader-card').classList.add('subscribed');
+    } else { btn.textContent = '+ Follow'; btn.disabled = false; }
+  } catch { btn.textContent = '+ Follow'; btn.disabled = false; }
+}
+
+async function unfollow(traderId, btn) {
+  if (!confirm('Stop copying this trader?')) return;
+  // For beta: just reload to show unsubscribed state
+  const fd = new FormData();
+  fd.append('csrfmiddlewaretoken', '{{ csrf_token }}');
+  // Find sub ID from the page (simplified — reload after)
+  location.reload();
+}
+</script>
+{% endblock %}

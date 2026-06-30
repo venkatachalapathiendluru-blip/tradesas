@@ -1,8 +1,9 @@
 import { NavLink } from 'react-router-dom'
-import { Activity, BarChart3, Brain, Gauge, Target, RotateCcw, Shield, History, Moon, LayoutDashboard, Crosshair, BookOpen, User, Database } from 'lucide-react'
+import { Activity, BarChart3, Brain, Gauge, Target, RotateCcw, Shield, History, Moon, LayoutDashboard, Crosshair, BookOpen, User, Database, Monitor } from 'lucide-react'
 
 const LINKS = [
   { to: '/app/cockpit',      icon: LayoutDashboard, label: 'Trading OS' },
+  { to: '/app/terminal',     icon: Monitor,         label: 'Trade Terminal' },
   { to: '/app/daily-setup',  icon: Gauge,           label: 'Daily Setup' },
   { to: '/app/signals',      icon: Activity,        label: 'Signals' },
   { to: '/app/decision',     icon: Target,          label: 'Trade Decision' },

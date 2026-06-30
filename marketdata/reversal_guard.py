@@ -13,6 +13,7 @@ Signal engine integration:
 Template integration:
   Call `get_reversal_context(index, spot)` — returns dict for the warning banner.
 """
+
 import datetime
 import logging
 
@@ -20,11 +21,11 @@ logger = logging.getLogger(__name__)
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 _INDEX_YF = {
-    "NIFTY":     "^NSEI",
+    "NIFTY": "^NSEI",
     "BANKNIFTY": "^NSEBANK",
-    "SENSEX":    "^BSESN",
+    "SENSEX": "^BSESN",
 }
-_CACHE_TTL = 180   # 3 minutes — intraday data
+_CACHE_TTL = 180  # 3 minutes — intraday data
 
 
 def _fetch_today_candles(index: str) -> tuple:
@@ -46,11 +47,14 @@ def _fetch_today_candles(index: str) -> tuple:
     try:
         import yfinance as yf
         import warnings
+
         warnings.filterwarnings("ignore")
 
         sym = _INDEX_YF.get(index, "^NSEI")
-        df  = yf.Ticker(sym).history(period="2d", interval="5m", auto_adjust=True)
-        vdf = yf.Ticker("^INDIAVIX").history(period="2d", interval="5m", auto_adjust=True)
+        df = yf.Ticker(sym).history(period="2d", interval="5m", auto_adjust=True)
+        vdf = yf.Ticker("^INDIAVIX").history(
+            period="2d", interval="5m", auto_adjust=True
+        )
 
         closes, vix_vals = [], []
         for ts, row in df.iterrows():
@@ -70,9 +74,9 @@ def _fetch_today_candles(index: str) -> tuple:
             cache.set(ck, result, 60)
             return result
 
-        prices     = [p for _, p in closes]
-        hod        = max(prices)
-        lod        = min(prices)
+        prices = [p for _, p in closes]
+        hod = max(prices)
+        lod = min(prices)
         open_price = closes[0][1]
 
         result = (closes, vix_vals, hod, lod, open_price)
@@ -107,29 +111,40 @@ def get_reversal_context(index: str, spot: float) -> dict:
       has_data    : bool
     """
     import pytz
+
     ist = pytz.timezone("Asia/Kolkata")
     now = datetime.datetime.now(ist)
     ist_min = now.hour * 60 + now.minute
 
     # Only meaningful during market hours
-    market_open  = 9 * 60 + 15
+    market_open = 9 * 60 + 15
     market_close = 15 * 60 + 30
     if ist_min < market_open or ist_min > market_close:
-        return {"has_data": False, "level": "green", "block_ce": False, "block_pe": False}
+        return {
+            "has_data": False,
+            "level": "green",
+            "block_ce": False,
+            "block_pe": False,
+        }
 
     closes, vix_vals, hod, lod, open_price = _fetch_today_candles(index)
     if not closes or hod is None:
-        return {"has_data": False, "level": "green", "block_ce": False, "block_pe": False}
+        return {
+            "has_data": False,
+            "level": "green",
+            "block_ce": False,
+            "block_pe": False,
+        }
 
     # Current price vs HOD/LOD
-    hod_drop     = spot - hod
+    hod_drop = spot - hod
     hod_drop_pct = (hod_drop / hod) * 100
-    lod_gain     = spot - lod
+    lod_gain = spot - lod
     lod_gain_pct = (lod_gain / lod) * 100
 
     # HOD / LOD timestamps and VIX at those moments
-    hod_ts  = max(closes, key=lambda x: x[1])[0]
-    lod_ts  = min(closes, key=lambda x: x[1])[0]
+    hod_ts = max(closes, key=lambda x: x[1])[0]
+    lod_ts = min(closes, key=lambda x: x[1])[0]
     hod_str = hod_ts.strftime("%H:%M")
 
     # VIX: compare current to VIX at the time HOD was made (not open)
@@ -137,8 +152,12 @@ def get_reversal_context(index: str, spot: float) -> dict:
     vix_latest = vix_vals[-1][1] if vix_vals else 0
     # Use the closest VIX candle to HOD/LOD timestamps (not first-match within 10 min).
     if vix_vals:
-        vix_at_hod = min(vix_vals, key=lambda x: abs((x[0] - hod_ts).total_seconds()))[1]
-        vix_at_lod = min(vix_vals, key=lambda x: abs((x[0] - lod_ts).total_seconds()))[1]
+        vix_at_hod = min(vix_vals, key=lambda x: abs((x[0] - hod_ts).total_seconds()))[
+            1
+        ]
+        vix_at_lod = min(vix_vals, key=lambda x: abs((x[0] - lod_ts).total_seconds()))[
+            1
+        ]
     else:
         vix_at_hod = 0.0
         vix_at_lod = 0.0
@@ -154,17 +173,11 @@ def get_reversal_context(index: str, spot: float) -> dict:
     # RED conditions — block new CE entries
     #   a) dropped >0.6% from HOD AND VIX has risen since HOD (double confirmation)
     #   b) dropped >1.0% from HOD regardless (clear breakdown)
-    red_ce = (
-        (hod_drop_pct < -0.6 and vix_since_hod > 0.15) or
-        hod_drop_pct < -1.0
-    )
+    red_ce = (hod_drop_pct < -0.6 and vix_since_hod > 0.15) or hod_drop_pct < -1.0
     # RED conditions — block new PE entries
     #   a) risen >0.6% from LOD AND VIX has fallen since LOD (symmetric with CE: 0.10, not 0.15)
     #   b) risen >1.0% from LOD regardless
-    red_pe = (
-        (lod_gain_pct > 0.6 and vix_since_lod < -0.10) or
-        lod_gain_pct > 1.0
-    )
+    red_pe = (lod_gain_pct > 0.6 and vix_since_lod < -0.10) or lod_gain_pct > 1.0
 
     # YELLOW conditions (caution, tighten SL)
     yellow_ce = (not red_ce) and (hod_drop_pct < -0.35 or vix_since_hod > 0.1)
@@ -198,29 +211,29 @@ def get_reversal_context(index: str, spot: float) -> dict:
             f"Avoid PE entries. Exit existing PE positions."
         )
     elif yellow_pe:
-        msgs.append(
-            f"Caution: {lod_gain:.0f} pts above LOD. Tighten PE stop-losses."
-        )
+        msgs.append(f"Caution: {lod_gain:.0f} pts above LOD. Tighten PE stop-losses.")
     if not msgs:
-        msgs.append(f"Trend stable. HOD {hod:.0f} at {hod_str}, LOD {lod:.0f}. No reversal signals.")
+        msgs.append(
+            f"Trend stable. HOD {hod:.0f} at {hod_str}, LOD {lod:.0f}. No reversal signals."
+        )
 
     return {
-        "has_data":     True,
-        "level":        level,
-        "hod":          round(hod, 0),
-        "lod":          round(lod, 0),
-        "open_price":   round(open_price, 0),
-        "hod_drop":     round(hod_drop, 0),
+        "has_data": True,
+        "level": level,
+        "hod": round(hod, 0),
+        "lod": round(lod, 0),
+        "open_price": round(open_price, 0),
+        "hod_drop": round(hod_drop, 0),
         "hod_drop_pct": round(hod_drop_pct, 2),
-        "lod_gain":     round(lod_gain, 0),
+        "lod_gain": round(lod_gain, 0),
         "lod_gain_pct": round(lod_gain_pct, 2),
-        "vix_change":    round(vix_change, 2),
+        "vix_change": round(vix_change, 2),
         "vix_since_hod": round(vix_since_hod, 2),
-        "vix_latest":    round(vix_latest, 2),
-        "hod_time":      hod_str,
-        "message":      " ".join(msgs),
-        "block_ce":     red_ce,
-        "block_pe":     red_pe,
+        "vix_latest": round(vix_latest, 2),
+        "hod_time": hod_str,
+        "message": " ".join(msgs),
+        "block_ce": red_ce,
+        "block_pe": red_pe,
     }
 
 

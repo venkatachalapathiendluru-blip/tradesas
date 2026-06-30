@@ -6,26 +6,34 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('marketdata', '0005_alter_sniperlevel_index'),
+        ("marketdata", "0005_alter_sniperlevel_index"),
     ]
 
     operations = [
         migrations.AlterModelOptions(
-            name='optionchain',
-            options={'ordering': ['-expiry_date', 'strike_price']},
+            name="optionchain",
+            options={"ordering": ["-expiry_date", "strike_price"]},
         ),
         migrations.AddField(
-            model_name='optionchain',
-            name='expiry_date',
+            model_name="optionchain",
+            name="expiry_date",
             field=models.DateField(blank=True, null=True),
         ),
         migrations.AddField(
-            model_name='optionchain',
-            name='index',
-            field=models.CharField(choices=[('NIFTY', 'NIFTY'), ('BANKNIFTY', 'BANKNIFTY'), ('SENSEX', 'SENSEX')], default='NIFTY', max_length=20),
+            model_name="optionchain",
+            name="index",
+            field=models.CharField(
+                choices=[
+                    ("NIFTY", "NIFTY"),
+                    ("BANKNIFTY", "BANKNIFTY"),
+                    ("SENSEX", "SENSEX"),
+                ],
+                default="NIFTY",
+                max_length=20,
+            ),
         ),
         migrations.AlterUniqueTogether(
-            name='optionchain',
-            unique_together={('index', 'expiry_date', 'strike_price')},
+            name="optionchain",
+            unique_together={("index", "expiry_date", "strike_price")},
         ),
     ]

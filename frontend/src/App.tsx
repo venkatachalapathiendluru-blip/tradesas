@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Layout } from './components/layout/Layout'
-import { Signals, OptionChainPage, Safety, DailySetup, TradeDecision, SniperPage, ReversalsPage, BacktestPage, NightPlanPage, PatternAIPage, TradingCockpit, HistoricalDataPage } from './pages'
+import { Signals, OptionChainPage, Safety, DailySetup, TradeDecision, SniperPage, ReversalsPage, BacktestPage, NightPlanPage, PatternAIPage, TradingCockpit, HistoricalDataPage, TradeTerminal } from './pages'
 import { useRealtimeStream } from './api/realtime'
 
 const qc = new QueryClient({
@@ -29,6 +29,7 @@ function AppRoutes() {
         <Route path="/app/night-plan"   element={<NightPlanPage />} />
         <Route path="/app/patterns"     element={<PatternAIPage />} />
         <Route path="/app/cockpit"      element={<TradingCockpit />} />
+        <Route path="/app/terminal"    element={<TradeTerminal />} />
         <Route path="/app/historical"   element={<HistoricalDataPage />} />
       </Route>
 

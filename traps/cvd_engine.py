@@ -16,6 +16,7 @@ Aggression classification (without tick feed):
 
 All functions safe to call every minute from Celery.
 """
+
 from __future__ import annotations
 
 import logging
@@ -28,10 +29,11 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 INDEX_STEP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
-ATM_RADIUS = 8   # number of strikes either side of ATM to track
+ATM_RADIUS = 8  # number of strikes either side of ATM to track
 
 
 # ── Bar capture (every 1 min) ────────────────────────────────────────────────
+
 
 def capture_orderflow(index: str) -> int:
     """
@@ -43,24 +45,23 @@ def capture_orderflow(index: str) -> int:
     from .models import OrderFlowBar
     from optionchain import data_cache
 
-    idx  = index.upper()
+    idx = index.upper()
     step = INDEX_STEP.get(idx, 50)
     cached = data_cache.get(idx)
     if not cached:
         return 0
 
     chain = cached.get("chain", {})
-    spot  = float(cached.get("spot", 0))
+    spot = float(cached.get("spot", 0))
     if not spot:
         return 0
-    atm  = round(spot / step) * step
-    now  = timezone.now()
+    atm = round(spot / step) * step
+    now = timezone.now()
 
     # Pull recent bars for volume baseline (last 10 bars per strike/side)
     cutoff = now - timedelta(minutes=15)
     recent = (
-        OrderFlowBar.objects
-        .filter(index=idx, timestamp__gte=cutoff)
+        OrderFlowBar.objects.filter(index=idx, timestamp__gte=cutoff)
         .values("strike", "side", "volume", "timestamp")
         .order_by("strike", "side", "-timestamp")
     )
@@ -87,19 +88,19 @@ def capture_orderflow(index: str) -> int:
 
         for side, ltp_k, bid_k, ask_k, vol_k, oi_k, iv_k in [
             ("CE", "ce", "call_bid", "call_ask", "call_vol", "ce_oi", "ce_iv"),
-            ("PE", "pe", "put_bid",  "put_ask",  "put_vol",  "pe_oi", "put_iv"),
+            ("PE", "pe", "put_bid", "put_ask", "put_vol", "pe_oi", "put_iv"),
         ]:
-            ltp  = float(row.get(ltp_k, 0) or 0)
-            bid  = float(row.get(bid_k,  0) or 0)
-            ask  = float(row.get(ask_k,  0) or 0)
-            vol  = int(row.get(vol_k,    0) or 0)
-            oi   = int(row.get(oi_k,     0) or 0)
-            iv   = float(row.get(iv_k,   0) or 0)
+            ltp = float(row.get(ltp_k, 0) or 0)
+            bid = float(row.get(bid_k, 0) or 0)
+            ask = float(row.get(ask_k, 0) or 0)
+            vol = int(row.get(vol_k, 0) or 0)
+            oi = int(row.get(oi_k, 0) or 0)
+            iv = float(row.get(iv_k, 0) or 0)
 
             if not ltp:
                 continue
 
-            mid    = round((bid + ask) / 2, 2) if (bid and ask) else ltp
+            mid = round((bid + ask) / 2, 2) if (bid and ask) else ltp
             spread = round(ask - bid, 2) if (bid and ask) else 0
 
             key = (strike, side)
@@ -107,26 +108,41 @@ def capture_orderflow(index: str) -> int:
 
             # Aggression: where did the last trade execute?
             if ask and ltp >= ask * 0.995:
-                aggression = 1.0    # hit the offer → BUY aggressor
+                aggression = 1.0  # hit the offer → BUY aggressor
             elif bid and ltp <= bid * 1.005:
-                aggression = -1.0   # hit the bid → SELL aggressor
+                aggression = -1.0  # hit the bid → SELL aggressor
             else:
-                aggression = 0.0    # inside spread → passive
+                aggression = 0.0  # inside spread → passive
 
             delta = vol_delta * aggression
 
             # Block trade: current vol_delta > 3× average of recent bars
             rv = recent_vols.get(key, [])
             avg_vol_delta = (sum(rv) / len(rv)) if rv else 0
-            is_block = bool(vol_delta > 0 and avg_vol_delta > 0 and vol_delta > avg_vol_delta * 3)
+            is_block = bool(
+                vol_delta > 0 and avg_vol_delta > 0 and vol_delta > avg_vol_delta * 3
+            )
 
-            bars.append(OrderFlowBar(
-                index=idx, strike=strike, side=side, timestamp=now,
-                ltp=ltp, bid=bid, ask=ask, mid=mid, spread=spread,
-                volume=vol, oi=oi, iv=iv,
-                volume_delta=vol_delta, aggression=aggression,
-                delta=delta, is_block=is_block,
-            ))
+            bars.append(
+                OrderFlowBar(
+                    index=idx,
+                    strike=strike,
+                    side=side,
+                    timestamp=now,
+                    ltp=ltp,
+                    bid=bid,
+                    ask=ask,
+                    mid=mid,
+                    spread=spread,
+                    volume=vol,
+                    oi=oi,
+                    iv=iv,
+                    volume_delta=vol_delta,
+                    aggression=aggression,
+                    delta=delta,
+                    is_block=is_block,
+                )
+            )
 
     if bars:
         OrderFlowBar.objects.bulk_create(bars)
@@ -134,6 +150,7 @@ def capture_orderflow(index: str) -> int:
 
 
 # ── CVD summary (last N minutes) ─────────────────────────────────────────────
+
 
 def get_cvd(index: str, minutes: int = 30) -> Dict:
     """
@@ -152,11 +169,10 @@ def get_cvd(index: str, minutes: int = 30) -> Dict:
     """
     from .models import OrderFlowBar
 
-    idx    = index.upper()
+    idx = index.upper()
     cutoff = timezone.now() - timedelta(minutes=minutes)
     qs = (
-        OrderFlowBar.objects
-        .filter(index=idx, timestamp__gte=cutoff)
+        OrderFlowBar.objects.filter(index=idx, timestamp__gte=cutoff)
         .values("side", "delta", "volume_delta", "timestamp")
         .order_by("timestamp")
     )
@@ -166,11 +182,11 @@ def get_cvd(index: str, minutes: int = 30) -> Dict:
 
     ce_delta = pe_delta = 0
     total_buy_vol = total_sell_vol = total_vol = 0
-    time_map: Dict[str, float] = {}   # minute → running cvd_net
+    time_map: Dict[str, float] = {}  # minute → running cvd_net
 
     running = 0.0
     for r in qs:
-        d  = float(r["delta"] or 0)
+        d = float(r["delta"] or 0)
         vd = int(r["volume_delta"] or 0)
         ts = r["timestamp"].strftime("%H:%M") if r["timestamp"] else ""
 
@@ -192,7 +208,7 @@ def get_cvd(index: str, minutes: int = 30) -> Dict:
 
     # Trend: compare first half vs second half of time series
     vals = list(time_map.values())
-    mid  = len(vals) // 2
+    mid = len(vals) // 2
     if len(vals) >= 4:
         first_half = sum(vals[:mid]) / mid
         second_half = sum(vals[mid:]) / max(len(vals) - mid, 1)
@@ -219,24 +235,25 @@ def get_cvd(index: str, minutes: int = 30) -> Dict:
         signal = "NEUTRAL"
         signal_reason = "Mixed flow — no edge"
 
-    buy_pct  = round(total_buy_vol  / max(total_vol, 1) * 100, 1)
+    buy_pct = round(total_buy_vol / max(total_vol, 1) * 100, 1)
     sell_pct = round(total_sell_vol / max(total_vol, 1) * 100, 1)
 
     return {
-        "cvd_ce":       round(ce_delta, 0),
-        "cvd_pe":       round(pe_delta, 0),
-        "cvd_net":      round(cvd_net, 0),
-        "trend":        trend,
-        "signal":       signal,
+        "cvd_ce": round(ce_delta, 0),
+        "cvd_pe": round(pe_delta, 0),
+        "cvd_net": round(cvd_net, 0),
+        "trend": trend,
+        "signal": signal,
         "signal_reason": signal_reason,
-        "buy_pct":      buy_pct,
-        "sell_pct":     sell_pct,
-        "time_series":  [{"t": k, "v": v} for k, v in time_map.items()],
-        "has_data":     True,
+        "buy_pct": buy_pct,
+        "sell_pct": sell_pct,
+        "time_series": [{"t": k, "v": v} for k, v in time_map.items()],
+        "has_data": True,
     }
 
 
 # ── Block trades (smart money prints) ────────────────────────────────────────
+
 
 def get_block_trades(index: str, minutes: int = 30) -> List[Dict]:
     """
@@ -245,35 +262,48 @@ def get_block_trades(index: str, minutes: int = 30) -> List[Dict]:
     """
     from .models import OrderFlowBar
 
-    idx    = index.upper()
+    idx = index.upper()
     cutoff = timezone.now() - timedelta(minutes=minutes)
     qs = (
-        OrderFlowBar.objects
-        .filter(index=idx, timestamp__gte=cutoff, is_block=True)
+        OrderFlowBar.objects.filter(index=idx, timestamp__gte=cutoff, is_block=True)
         .order_by("-volume_delta")
-        .values("strike", "side", "timestamp", "ltp", "volume_delta",
-                "aggression", "delta", "iv", "spread")[:20]
+        .values(
+            "strike",
+            "side",
+            "timestamp",
+            "ltp",
+            "volume_delta",
+            "aggression",
+            "delta",
+            "iv",
+            "spread",
+        )[:20]
     )
 
     result = []
     for r in qs:
         aggr = float(r["aggression"] or 0)
-        result.append({
-            "strike":      r["strike"],
-            "side":        r["side"],
-            "time":        r["timestamp"].strftime("%H:%M") if r["timestamp"] else "",
-            "ltp":         round(float(r["ltp"] or 0), 2),
-            "volume":      int(r["volume_delta"] or 0),
-            "delta":       round(float(r["delta"] or 0), 0),
-            "aggression":  "BUY" if aggr > 0 else ("SELL" if aggr < 0 else "PASSIVE"),
-            "iv":          round(float(r["iv"] or 0), 1),
-            "spread":      round(float(r["spread"] or 0), 2),
-            "is_bullish":  aggr > 0,
-        })
+        result.append(
+            {
+                "strike": r["strike"],
+                "side": r["side"],
+                "time": r["timestamp"].strftime("%H:%M") if r["timestamp"] else "",
+                "ltp": round(float(r["ltp"] or 0), 2),
+                "volume": int(r["volume_delta"] or 0),
+                "delta": round(float(r["delta"] or 0), 0),
+                "aggression": (
+                    "BUY" if aggr > 0 else ("SELL" if aggr < 0 else "PASSIVE")
+                ),
+                "iv": round(float(r["iv"] or 0), 1),
+                "spread": round(float(r["spread"] or 0), 2),
+                "is_bullish": aggr > 0,
+            }
+        )
     return result
 
 
 # ── Absorption detection ──────────────────────────────────────────────────────
+
 
 def detect_absorption(index: str, minutes: int = 20) -> List[Dict]:
     """
@@ -283,19 +313,19 @@ def detect_absorption(index: str, minutes: int = 20) -> List[Dict]:
     """
     from .models import OrderFlowBar
 
-    idx    = index.upper()
-    step   = INDEX_STEP.get(idx, 50)
+    idx = index.upper()
+    step = INDEX_STEP.get(idx, 50)
     cutoff = timezone.now() - timedelta(minutes=minutes)
 
     qs = list(
-        OrderFlowBar.objects
-        .filter(index=idx, timestamp__gte=cutoff)
+        OrderFlowBar.objects.filter(index=idx, timestamp__gte=cutoff)
         .values("strike", "side", "ltp", "volume_delta", "aggression")
         .order_by("strike", "side", "timestamp")
     )
 
     # Group by (strike, side)
     from collections import defaultdict
+
     groups: Dict[tuple, list] = defaultdict(list)
     for r in qs:
         groups[(r["strike"], r["side"])].append(r)
@@ -304,8 +334,8 @@ def detect_absorption(index: str, minutes: int = 20) -> List[Dict]:
     for (strike, side), bars in groups.items():
         if len(bars) < 3:
             continue
-        ltps     = [float(b["ltp"] or 0) for b in bars if b["ltp"]]
-        vols     = [int(b["volume_delta"] or 0) for b in bars]
+        ltps = [float(b["ltp"] or 0) for b in bars if b["ltp"]]
+        vols = [int(b["volume_delta"] or 0) for b in bars]
         total_vol = sum(vols)
         ltp_range = max(ltps) - min(ltps) if ltps else 0
 
@@ -318,27 +348,41 @@ def detect_absorption(index: str, minutes: int = 20) -> List[Dict]:
 
         if total_vol > avg_vol * 2 and ltp_move_pct < 0.5:
             # Who is being absorbed?
-            buy_vol  = sum(int(b["volume_delta"] or 0) for b in bars if float(b.get("aggression", 0) or 0) > 0)
-            sell_vol = sum(int(b["volume_delta"] or 0) for b in bars if float(b.get("aggression", 0) or 0) < 0)
+            buy_vol = sum(
+                int(b["volume_delta"] or 0)
+                for b in bars
+                if float(b.get("aggression", 0) or 0) > 0
+            )
+            sell_vol = sum(
+                int(b["volume_delta"] or 0)
+                for b in bars
+                if float(b.get("aggression", 0) or 0) < 0
+            )
             absorber = "BUY_WALL" if sell_vol > buy_vol else "SELL_WALL"
-            signal   = "BUY_CE" if absorber == "BUY_WALL" and side == "CE" else (
-                       "BUY_PE" if absorber == "BUY_WALL" and side == "PE" else "WATCH")
-            absorptions.append({
-                "strike":      strike,
-                "side":        side,
-                "total_vol":   total_vol,
-                "ltp_range":   round(ltp_range, 2),
-                "absorber":    absorber,
-                "signal":      signal,
-                "ltp_current": round(ltps[-1], 2) if ltps else 0,
-                "bars":        len(bars),
-            })
+            signal = (
+                "BUY_CE"
+                if absorber == "BUY_WALL" and side == "CE"
+                else ("BUY_PE" if absorber == "BUY_WALL" and side == "PE" else "WATCH")
+            )
+            absorptions.append(
+                {
+                    "strike": strike,
+                    "side": side,
+                    "total_vol": total_vol,
+                    "ltp_range": round(ltp_range, 2),
+                    "absorber": absorber,
+                    "signal": signal,
+                    "ltp_current": round(ltps[-1], 2) if ltps else 0,
+                    "bars": len(bars),
+                }
+            )
 
     absorptions.sort(key=lambda x: x["total_vol"], reverse=True)
     return absorptions[:5]
 
 
 # ── Gamma Exposure (GEX) ──────────────────────────────────────────────────────
+
 
 def get_gex(index: str) -> Dict:
     """
@@ -354,14 +398,14 @@ def get_gex(index: str) -> Dict:
     """
     from optionchain import data_cache
 
-    idx    = index.upper()
-    step   = INDEX_STEP.get(idx, 50)
+    idx = index.upper()
+    step = INDEX_STEP.get(idx, 50)
     cached = data_cache.get(idx)
     if not cached:
         return _empty_gex()
 
     chain = cached.get("chain", {})
-    spot  = float(cached.get("spot", 0))
+    spot = float(cached.get("spot", 0))
     if not spot:
         return _empty_gex()
 
@@ -379,8 +423,8 @@ def get_gex(index: str) -> Dict:
         if abs(strike - atm) > step * 12:
             continue
 
-        ce_oi    = int(row.get("ce_oi", 0) or 0)
-        pe_oi    = int(row.get("pe_oi", 0) or 0)
+        ce_oi = int(row.get("ce_oi", 0) or 0)
+        pe_oi = int(row.get("pe_oi", 0) or 0)
         ce_gamma = float(row.get("ce_gamma", 0) or 0)
         pe_gamma = float(row.get("pe_gamma", 0) or 0)
 
@@ -393,21 +437,25 @@ def get_gex(index: str) -> Dict:
         # Dealers are SHORT calls and LONG puts (net: short gamma overall)
         # CE writers (market makers) are short CE → short gamma
         # PE writers are short PE → short gamma
-        ce_gex = ce_oi * ce_gamma * spot * spot * 0.0001   # scaled
+        ce_gex = ce_oi * ce_gamma * spot * spot * 0.0001  # scaled
         pe_gex = pe_oi * pe_gamma * spot * spot * 0.0001
 
-        net_gex = pe_gex - ce_gex   # + = dealers net long gamma = range; - = short gamma = trend
+        net_gex = (
+            pe_gex - ce_gex
+        )  # + = dealers net long gamma = range; - = short gamma = trend
 
         total_ce_gex += ce_gex
         total_pe_gex += pe_gex
 
-        gex_by_strike.append({
-            "strike":  strike,
-            "ce_gex":  round(ce_gex / 1e6, 2),    # in millions
-            "pe_gex":  round(pe_gex / 1e6, 2),
-            "net_gex": round(net_gex / 1e6, 2),
-            "is_atm":  strike == atm,
-        })
+        gex_by_strike.append(
+            {
+                "strike": strike,
+                "ce_gex": round(ce_gex / 1e6, 2),  # in millions
+                "pe_gex": round(pe_gex / 1e6, 2),
+                "net_gex": round(net_gex / 1e6, 2),
+                "is_atm": strike == atm,
+            }
+        )
 
     gex_by_strike.sort(key=lambda x: x["strike"])
 
@@ -417,7 +465,7 @@ def get_gex(index: str) -> Dict:
     sorted_strikes = sorted(gex_by_strike, key=lambda x: x["strike"])
     for g in sorted_strikes:
         cumulative += g["net_gex"]
-        if abs(cumulative) < 0.5:   # near zero crossing
+        if abs(cumulative) < 0.5:  # near zero crossing
             flip_level = g["strike"]
             break
 
@@ -426,7 +474,9 @@ def get_gex(index: str) -> Dict:
 
     # Interpretation for option buyers
     if is_positive_gex:
-        interp = "Dealers LONG gamma → market likely to stay rangebound. Straddles or wait."
+        interp = (
+            "Dealers LONG gamma → market likely to stay rangebound. Straddles or wait."
+        )
         buyer_signal = "RANGE"
     else:
         interp = "Dealers SHORT gamma → expect acceleration. Good time for directional options."
@@ -436,14 +486,14 @@ def get_gex(index: str) -> Dict:
     magnets = sorted(gex_by_strike, key=lambda x: abs(x["net_gex"]), reverse=True)[:3]
 
     return {
-        "by_strike":     gex_by_strike,
-        "flip_level":    flip_level,
-        "total_gex":     round(total_gex / 1e6, 2),
-        "is_positive":   is_positive_gex,
+        "by_strike": gex_by_strike,
+        "flip_level": flip_level,
+        "total_gex": round(total_gex / 1e6, 2),
+        "is_positive": is_positive_gex,
         "interpretation": interp,
-        "buyer_signal":  buyer_signal,
-        "magnets":       magnets,
-        "has_data":      True,
+        "buyer_signal": buyer_signal,
+        "magnets": magnets,
+        "has_data": True,
     }
 
 
@@ -451,15 +501,16 @@ def _approx_gamma(spot: float, strike: int, vix: float) -> float:
     """Black-Scholes ATM gamma approximation."""
     try:
         sigma = vix / 100
-        T     = 5 / 365
-        d1    = (math.log(spot / strike) + 0.5 * sigma**2 * T) / (sigma * math.sqrt(T))
-        nd1   = math.exp(-0.5 * d1**2) / math.sqrt(2 * math.pi)
+        T = 5 / 365
+        d1 = (math.log(spot / strike) + 0.5 * sigma**2 * T) / (sigma * math.sqrt(T))
+        nd1 = math.exp(-0.5 * d1**2) / math.sqrt(2 * math.pi)
         return nd1 / (spot * sigma * math.sqrt(T))
     except Exception:
-        return 0.005   # fallback
+        return 0.005  # fallback
 
 
 # ── Premium paid analysis (who's spending more: buyers or sellers?) ───────────
+
 
 def get_premium_flow(index: str, minutes: int = 30) -> Dict:
     """
@@ -469,13 +520,11 @@ def get_premium_flow(index: str, minutes: int = 30) -> Dict:
     """
     from .models import OrderFlowBar
 
-    idx    = index.upper()
+    idx = index.upper()
     cutoff = timezone.now() - timedelta(minutes=minutes)
-    qs = (
-        OrderFlowBar.objects
-        .filter(index=idx, timestamp__gte=cutoff, aggression__gt=0)
-        .values("side", "ltp", "volume_delta")
-    )
+    qs = OrderFlowBar.objects.filter(
+        index=idx, timestamp__gte=cutoff, aggression__gt=0
+    ).values("side", "ltp", "volume_delta")
 
     ce_premium = pe_premium = 0.0
     for r in qs:
@@ -487,44 +536,50 @@ def get_premium_flow(index: str, minutes: int = 30) -> Dict:
 
     total = ce_premium + pe_premium
     if total == 0:
-        return {"ce_premium": 0, "pe_premium": 0, "dominance": "NEUTRAL", "has_data": False}
+        return {
+            "ce_premium": 0,
+            "pe_premium": 0,
+            "dominance": "NEUTRAL",
+            "has_data": False,
+        }
 
     ce_pct = round(ce_premium / total * 100, 1)
     pe_pct = round(pe_premium / total * 100, 1)
 
     if ce_pct > 60:
         dominance = "CE_BUYERS"
-        signal    = "BUY_CE"
+        signal = "BUY_CE"
     elif pe_pct > 60:
         dominance = "PE_BUYERS"
-        signal    = "BUY_PE"
+        signal = "BUY_PE"
     else:
         dominance = "BALANCED"
-        signal    = "NEUTRAL"
+        signal = "NEUTRAL"
 
     return {
-        "ce_premium":    round(ce_premium / 1e5, 1),   # in lakhs
-        "pe_premium":    round(pe_premium / 1e5, 1),
-        "ce_pct":        ce_pct,
-        "pe_pct":        pe_pct,
-        "dominance":     dominance,
-        "signal":        signal,
-        "has_data":      True,
+        "ce_premium": round(ce_premium / 1e5, 1),  # in lakhs
+        "pe_premium": round(pe_premium / 1e5, 1),
+        "ce_pct": ce_pct,
+        "pe_pct": pe_pct,
+        "dominance": dominance,
+        "signal": signal,
+        "has_data": True,
     }
 
 
 # ── Master dashboard for option buyers ───────────────────────────────────────
+
 
 def get_orderflow_dashboard(index: str) -> Dict:
     """
     All orderflow signals in one call for the daily-setup page.
     """
     try:
-        cvd            = get_cvd(index, minutes=30)
-        block_trades   = get_block_trades(index, minutes=30)
-        absorptions    = detect_absorption(index, minutes=20)
-        gex            = get_gex(index)
-        premium_flow   = get_premium_flow(index, minutes=30)
+        cvd = get_cvd(index, minutes=30)
+        block_trades = get_block_trades(index, minutes=30)
+        absorptions = detect_absorption(index, minutes=20)
+        gex = get_gex(index)
+        premium_flow = get_premium_flow(index, minutes=30)
     except Exception as e:
         logger.warning("orderflow_dashboard error for %s: %s", index, e)
         return {"has_data": False}
@@ -532,7 +587,7 @@ def get_orderflow_dashboard(index: str) -> Dict:
     # Composite signal (vote from 3 sources)
     votes = {"BUY_CE": 0, "BUY_PE": 0, "NEUTRAL": 0}
     if cvd.get("signal") in votes:
-        votes[cvd["signal"]] += 2   # CVD weighted 2
+        votes[cvd["signal"]] += 2  # CVD weighted 2
     if premium_flow.get("signal") in votes:
         votes[premium_flow["signal"]] += 1
     if gex.get("buyer_signal") == "DIRECTIONAL":
@@ -541,33 +596,49 @@ def get_orderflow_dashboard(index: str) -> Dict:
     composite = max(votes, key=lambda k: votes[k])
 
     # Confidence: 0-100
-    conf = min(100, votes[composite] * 25 + (30 if gex.get("buyer_signal") == "DIRECTIONAL" else 0))
+    conf = min(
+        100,
+        votes[composite] * 25 + (30 if gex.get("buyer_signal") == "DIRECTIONAL" else 0),
+    )
 
     return {
-        "cvd":           cvd,
-        "block_trades":  block_trades,
-        "absorptions":   absorptions,
-        "gex":           gex,
-        "premium_flow":  premium_flow,
-        "composite":     composite,
-        "confidence":    conf,
-        "has_data":      True,
+        "cvd": cvd,
+        "block_trades": block_trades,
+        "absorptions": absorptions,
+        "gex": gex,
+        "premium_flow": premium_flow,
+        "composite": composite,
+        "confidence": conf,
+        "has_data": True,
     }
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
+
 def _empty_cvd() -> Dict:
     return {
-        "cvd_ce": 0, "cvd_pe": 0, "cvd_net": 0,
-        "trend": "FLAT", "signal": "NEUTRAL", "signal_reason": "No data",
-        "buy_pct": 0, "sell_pct": 0, "time_series": [], "has_data": False,
+        "cvd_ce": 0,
+        "cvd_pe": 0,
+        "cvd_net": 0,
+        "trend": "FLAT",
+        "signal": "NEUTRAL",
+        "signal_reason": "No data",
+        "buy_pct": 0,
+        "sell_pct": 0,
+        "time_series": [],
+        "has_data": False,
     }
 
 
 def _empty_gex() -> Dict:
     return {
-        "by_strike": [], "flip_level": 0, "total_gex": 0,
-        "is_positive": True, "interpretation": "No data",
-        "buyer_signal": "NEUTRAL", "magnets": [], "has_data": False,
+        "by_strike": [],
+        "flip_level": 0,
+        "total_gex": 0,
+        "is_positive": True,
+        "interpretation": "No data",
+        "buyer_signal": "NEUTRAL",
+        "magnets": [],
+        "has_data": False,
     }

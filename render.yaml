@@ -76,15 +76,16 @@ services:
       - key: UPSTOX_REDIRECT_URI
         sync: false
 
-  # Celery worker — runs signal generation, autotrade monitoring, Telegram alerts.
-  # Requires a paid Render plan (Starter $7/mo) — free plan does not support background workers.
+  # Celery WORKER — task execution only (signal generation, autotrade, Telegram).
+  # Separated from beat scheduler to prevent beat duplication on worker restarts.
+  # Requires Render Starter plan ($7/mo) — free plan does not support background workers.
   - type: worker
-    name: trading-assistant-celery
+    name: trading-assistant-celery-worker
     runtime: python
     region: singapore
     plan: starter
     buildCommand: pip install -r requirements.txt
-    startCommand: celery -A trading_assistant worker -B --loglevel=warning
+    startCommand: celery -A trading_assistant worker --loglevel=warning --concurrency=2
     envVars:
       - key: PYTHON_VERSION
         value: 3.10.13
@@ -134,6 +135,49 @@ services:
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+
+  # Celery BEAT — schedule dispatcher only (one instance, never scales horizontally).
+  # Must run as exactly one process at all times — never deploy with multiple replicas.
+  - type: worker
+    name: trading-assistant-celery-beat
+    runtime: python
+    region: singapore
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: celery -A trading_assistant beat --loglevel=warning --scheduler django_celery_beat.schedulers:DatabaseScheduler
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.10.13
+      - key: SECRET_KEY
+        fromService:
+          name: trading-assistant
+          type: web
+          envVarKey: SECRET_KEY
+      - key: DEBUG
+        value: False
+      - key: DATABASE_URL
+        fromDatabase:
+          name: trading-assistant-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: trading-assistant-redis
+          type: redis
+          property: connectionString
 
   - type: postgres
     name: trading-assistant-db

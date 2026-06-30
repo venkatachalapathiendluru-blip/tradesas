@@ -1,0 +1,176 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block title %}Subscription — TradeAssist{% endblock %}
+
+{% block content %}
+<style>
+.sub-hero{background:var(--bg-card);border:1px solid var(--border);border-radius:18px;padding:22px 26px;margin-bottom:16px;display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
+.sub-ring{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;}
+.sub-lbl{font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:3px;}
+.sub-name{font-size:22px;font-weight:900;letter-spacing:-.5px;}
+.sub-status{padding:3px 10px;border-radius:20px;font-size:10px;font-weight:800;text-transform:uppercase;margin-top:6px;display:inline-block;}
+
+.info-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:16px;}
+.info-card{background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:11px 14px;}
+.info-lbl{font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);margin-bottom:4px;}
+.info-val{font-size:16px;font-weight:900;font-family:var(--mono);}
+
+/* plan cards */
+.plan-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px;}
+.pc{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;position:relative;transition:border-color .2s,transform .15s;display:flex;flex-direction:column;}
+.pc:hover{border-color:rgba(59,130,246,.4);transform:translateY(-2px);}
+.pc.cur{border-color:rgba(59,130,246,.5);box-shadow:0 0 0 1px rgba(59,130,246,.15);}
+.cur-bdg{position:absolute;top:-8px;left:50%;transform:translateX(-50%);background:var(--blue);color:#fff;font-size:7.5px;font-weight:800;padding:2px 10px;border-radius:10px;white-space:nowrap;letter-spacing:.5px;}
+.pnm{font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:3px;}
+.pamtw{display:flex;align-items:baseline;gap:3px;margin-bottom:3px;}
+.pamt{font-size:24px;font-weight:900;font-family:var(--mono);}
+.pper{font-size:11px;color:var(--muted-2);}
+.pbill{font-size:10px;color:var(--muted-2);font-family:var(--mono);margin-bottom:4px;}
+.psave{display:inline-block;font-size:9px;font-weight:800;color:#22c55e;background:rgba(34,197,94,.1);padding:2px 7px;border-radius:10px;margin-bottom:8px;}
+.flist{display:flex;flex-direction:column;gap:3px;flex:1;margin-bottom:10px;}
+.fi{display:flex;align-items:flex-start;gap:5px;font-size:10px;color:var(--muted);line-height:1.4;}
+.fi i{flex-shrink:0;margin-top:1px;font-size:10px;}
+.fi.y i{color:#22c55e;} .fi.n i{color:#475569;}
+.pcta{display:block;width:100%;margin-top:auto;padding:7px 0;border-radius:9px;font-size:11px;font-weight:800;text-align:center;text-decoration:none;border:1px solid rgba(59,130,246,.3);color:var(--blue);background:rgba(59,130,246,.08);transition:background .15s;cursor:pointer;}
+.pcta:hover{background:rgba(59,130,246,.15);}
+.pcta.primary{background:var(--blue);color:#fff;border-color:var(--blue);}
+.pcta.primary:hover{background:#2563eb;}
+
+.sub-note{font-size:10px;color:var(--muted-2);text-align:center;margin-top:8px;line-height:1.6;}
+
+.inc-grid{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;}
+.inc-item{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);}
+.inc-item i{color:var(--blue);flex-shrink:0;}
+</style>
+
+<!-- Current plan -->
+<div class="sub-hero">
+  <div class="sub-ring" style="background:{{ plan_color }}18;border:2px solid {{ plan_color }}44;">
+    {% if is_active %}<i class="bi bi-shield-fill-check" style="color:{{ plan_color }};"></i>
+    {% else %}<i class="bi bi-shield-slash" style="color:#64748B;"></i>{% endif %}
+  </div>
+  <div style="flex:1;min-width:0;">
+    <div class="sub-lbl">Your Plan</div>
+    <div class="sub-name" style="color:{{ plan_color }};">{{ plan_name }}</div>
+    <div style="font-size:12px;color:var(--muted-2);">{{ plan_price }}</div>
+    {% if is_active %}
+      <span class="sub-status" style="background:rgba(34,197,94,.1);color:#22c55e;border:1px solid rgba(34,197,94,.2);">Active</span>
+      {% if sub.active_until and sub.plan != 'lifetime' %}
+        <span style="font-size:11px;color:var(--muted-2);margin-left:8px;">Expires {{ sub.active_until|date:"d M Y" }}</span>
+      {% elif sub.plan == 'lifetime' %}
+        <span style="font-size:11px;color:#f59e0b;margin-left:8px;">Lifetime — never expires</span>
+      {% endif %}
+    {% else %}
+      <span class="sub-status" style="background:rgba(239,68,68,.1);color:#ef4444;border:1px solid rgba(239,68,68,.2);">Inactive</span>
+    {% endif %}
+  </div>
+  {% if not is_active %}
+  <a href="/pricing/" target="_blank" style="display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:9px;background:var(--blue);color:#fff;font-size:12px;font-weight:800;text-decoration:none;flex-shrink:0;">
+    Upgrade <i class="bi bi-arrow-up-right"></i>
+  </a>
+  {% endif %}
+</div>
+
+<!-- Stats -->
+<div class="info-grid">
+  <div class="info-card"><div class="info-lbl">Algo Slots</div><div class="info-val" style="color:var(--blue);">{{ algo_slots }}</div></div>
+  {% if sub %}<div class="info-card"><div class="info-lbl">Signals Today</div><div class="info-val">{{ sub.signals_used_today|default:0 }}</div></div>{% endif %}
+  <div class="info-card"><div class="info-lbl">Indices</div><div class="info-val">3</div></div>
+  {% if sub and sub.active_until and sub.plan != 'lifetime' %}
+  <div class="info-card"><div class="info-lbl">Valid Until</div><div class="info-val" style="font-size:12px;color:#22c55e;">{{ sub.active_until|date:"d M Y" }}</div></div>
+  {% elif sub and sub.plan == 'lifetime' %}
+  <div class="info-card"><div class="info-lbl">Expires</div><div class="info-val" style="font-size:12px;color:#f59e0b;">Never</div></div>
+  {% endif %}
+</div>
+
+<!-- Everything included -->
+<div style="font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:10px;">Everything included on all plans</div>
+<div class="inc-grid">
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>All 3 indices · unlimited signals</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>Live AutoTrade (3 brokers)</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>Option Chain + Risk Gauge</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>20 Algo slots (live mode)</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>Sniper · Reversal · Swing Brief</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>Copy Trading · Multi-leg builder</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>Telegram alerts + email digest</div>
+  <div class="inc-item"><i class="bi bi-check-circle-fill"></i>50 stock signals + webhooks</div>
+</div>
+
+<!-- Plans header -->
+<div style="font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:10px;">Choose Your Commitment</div>
+
+<div class="plan-grid">
+
+  <!-- Day Pass -->
+  <div class="pc {% if sub and sub.plan == 'daily' %}cur{% endif %}" style="border-color:#22c55e44;background:#22c55e06;">
+    {% if sub and sub.plan == 'daily' %}<div class="cur-bdg">CURRENT</div>{% endif %}
+    <div class="pnm" style="color:#22c55e;">Day Pass</div>
+    <div class="pamtw"><span class="pamt" style="color:#22c55e;">₹299</span><span class="pper">/day</span></div>
+    <div class="pbill">One-time · no auto-renew</div>
+    <ul class="flist">
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>Full access for 24 hours</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>All features included</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>5 Algo slots</li>
+    </ul>
+    <a href="/pricing/" target="_blank" class="pcta {% if not is_active %}primary{% endif %}">
+      {% if sub and sub.plan == 'daily' %}Current{% else %}Get Day Pass — ₹299{% endif %}
+    </a>
+  </div>
+
+  <!-- Monthly -->
+  <div class="pc {% if sub and sub.plan == 'monthly' %}cur{% endif %}" style="border-color:#3b82f644;background:#3b82f606;">
+    {% if sub and sub.plan == 'monthly' %}<div class="cur-bdg">CURRENT</div>{% endif %}
+    <div class="pnm" style="color:#3b82f6;">Monthly</div>
+    <div class="pamtw"><span class="pamt" style="color:#3b82f6;">₹2,999</span><span class="pper">/mo</span></div>
+    <div class="pbill">Billed monthly · cancel anytime</div>
+    <ul class="flist">
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>Full access every month</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>All features included</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>20 Algo slots (live)</li>
+    </ul>
+    <a href="/pricing/" target="_blank" class="pcta {% if not is_active %}primary{% endif %}">
+      {% if sub and sub.plan == 'monthly' %}Manage{% else %}Subscribe — ₹2,999/mo{% endif %}
+    </a>
+  </div>
+
+  <!-- Yearly -->
+  <div class="pc {% if sub and sub.plan == 'yearly' %}cur{% endif %}" style="border-color:#8b5cf699;background:#8b5cf608;box-shadow:{% if not sub or not sub.is_pro %}0 0 0 1px rgba(139,92,246,.15){% endif %};">
+    {% if sub and sub.plan == 'yearly' %}<div class="cur-bdg">CURRENT</div>{% endif %}
+    <div class="pnm" style="color:#8b5cf6;">Yearly <span style="font-size:8px;background:#8b5cf622;border:1px solid #8b5cf644;padding:1px 6px;border-radius:8px;color:#8b5cf6;">BEST VALUE</span></div>
+    <div class="pamtw"><span class="pamt" style="color:#8b5cf6;">₹27,999</span><span class="pper">/yr</span></div>
+    <div class="pbill">₹2,333/mo equivalent</div>
+    <div class="psave">Save ₹7,989 vs monthly</div>
+    <ul class="flist">
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>Full access for 12 months</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>All features included</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>20 Algo slots (live)</li>
+    </ul>
+    <a href="/pricing/" target="_blank" class="pcta primary">
+      {% if sub and sub.plan == 'yearly' %}Manage{% else %}Subscribe — ₹27,999/yr{% endif %}
+    </a>
+  </div>
+
+  <!-- Lifetime -->
+  <div class="pc {% if sub and sub.plan == 'lifetime' %}cur{% endif %}" style="border-color:#f59e0b44;background:#f59e0b06;">
+    {% if sub and sub.plan == 'lifetime' %}<div class="cur-bdg">CURRENT</div>{% endif %}
+    <div class="pnm" style="color:#f59e0b;">Lifetime</div>
+    <div class="pamtw"><span class="pamt" style="color:#f59e0b;font-size:20px;">₹44,999</span><span class="pper">once</span></div>
+    <div class="pbill">Pay once · access forever</div>
+    <div class="psave">Break even at 19 months</div>
+    <ul class="flist">
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>Permanent access</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>All future features free</li>
+      <li class="fi y"><i class="bi bi-check-circle-fill"></i>Unlimited Algo slots</li>
+    </ul>
+    <a href="/pricing/" target="_blank" class="pcta {% if not is_active %}primary{% endif %}">
+      {% if sub and sub.plan == 'lifetime' %}Active — Lifetime{% else %}Buy Lifetime — ₹44,999{% endif %}
+    </a>
+  </div>
+
+</div>
+
+<div class="sub-note">
+  7-day money-back guarantee · Billed via Razorpay · Cancel anytime<br>
+  <a href="/pricing/" target="_blank" style="color:var(--blue);font-weight:700;">Full pricing page & checkout →</a>
+</div>
+{% endblock %}

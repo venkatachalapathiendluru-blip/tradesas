@@ -1,4 +1,5 @@
 """JSON API endpoints for portfolio module."""
+
 import json
 import pytz
 from django.http import JsonResponse
@@ -9,11 +10,13 @@ from django.views.decorators.csrf import csrf_exempt
 
 from .models import AutoTrade, AutoTradeProfile, StrategyDeployment, DailyPnLSnapshot
 from .analytics import (
-    compute_strategy_analytics, get_portfolio_summary,
-    get_pnl_calendar, compute_daily_snapshot,
+    compute_strategy_analytics,
+    get_portfolio_summary,
+    get_pnl_calendar,
+    compute_daily_snapshot,
 )
 
-_IST = pytz.timezone('Asia/Kolkata')
+_IST = pytz.timezone("Asia/Kolkata")
 
 
 def _ist_now():
@@ -22,21 +25,23 @@ def _ist_now():
 
 def _mode(request):
     """Return paper_mode bool from session (default = paper)."""
-    return request.session.get('trading_mode', 'VIRTUAL') == 'VIRTUAL'
+    return request.session.get("trading_mode", "VIRTUAL") == "VIRTUAL"
 
 
 # ── Mode toggle ────────────────────────────────────────────────────────────────
+
 
 @login_required
 @require_POST
 def set_trading_mode(request):
     data = json.loads(request.body)
-    mode = data.get('mode', 'VIRTUAL')
-    request.session['trading_mode'] = mode
-    return JsonResponse({'mode': mode})
+    mode = data.get("mode", "VIRTUAL")
+    request.session["trading_mode"] = mode
+    return JsonResponse({"mode": mode})
 
 
 # ── Portfolio summary ──────────────────────────────────────────────────────────
+
 
 @login_required
 @require_GET
@@ -48,12 +53,13 @@ def portfolio_summary(request):
 
 # ── Deployment list ────────────────────────────────────────────────────────────
 
+
 @login_required
 @require_GET
 def deployment_list(request):
     paper = _mode(request)
-    deps  = StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
-    state_filter = request.GET.get('state', '')
+    deps = StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
+    state_filter = request.GET.get("state", "")
     if state_filter:
         deps = deps.filter(state=state_filter.upper())
 
@@ -61,26 +67,62 @@ def deployment_list(request):
     rows = []
     for d in deps:
         today_pnl = d.today_pnl()
-        running   = d.running_pnl()
-        rows.append({
-            'id':            d.id,
-            'name':          d.name,
-            'index':         d.index,
-            'state':         d.state,
-            'multiplier':    d.multiplier,
-            'capital':       float(d.capital_deployed),
-            'today_pnl':     round(today_pnl, 2),
-            'running_pnl':   round(running, 2),
-            'total_pnl':     float(d.total_pnl),
-            'total_trades':  d.total_trades,
-            'deployed_at':   d.deployed_at.astimezone(_IST).strftime('%d %b %Y %H:%M'),
-            'open_count':    d.open_trades().count(),
-            'paper_mode':    d.paper_mode,
-        })
-    return JsonResponse({'deployments': rows, 'mode': 'VIRTUAL' if paper else 'LIVE'})
+        running = d.running_pnl()
+        rows.append(
+            {
+                "id": d.id,
+                "name": d.name,
+                "index": d.index,
+                "state": d.state,
+                "multiplier": d.multiplier,
+                "capital": float(d.capital_deployed),
+                "today_pnl": round(today_pnl, 2),
+                "running_pnl": round(running, 2),
+                "total_pnl": float(d.total_pnl),
+                "total_trades": d.total_trades,
+                "deployed_at": d.deployed_at.astimezone(_IST).strftime(
+                    "%d %b %Y %H:%M"
+                ),
+                "open_count": d.open_trades().count(),
+                "paper_mode": d.paper_mode,
+            }
+        )
+    return JsonResponse({"deployments": rows, "mode": "VIRTUAL" if paper else "LIVE"})
 
 
 # ── Deployment actions ─────────────────────────────────────────────────────────
+
+
+def _close_trade_locally(trade, exit_reason="MANUAL"):
+    """Close a trade with local P&L accounting; restores virtual balance for paper."""
+    from .tasks import _ltp_from_cache
+
+    ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
+    exit_price = float(ltp) if ltp else float(trade.entry_price or 0)
+    pnl = round((exit_price - float(trade.entry_price or 0)) * int(trade.quantity or 0), 2)
+
+    trade.status = "CLOSED"
+    trade.exit_reason = exit_reason
+    trade.exit_price = exit_price
+    trade.pnl = pnl
+    trade.closed_at = timezone.now()
+    trade.save(
+        update_fields=["status", "exit_reason", "exit_price", "pnl", "closed_at"]
+    )
+
+    if trade.paper_trade:
+        try:
+            profile = AutoTradeProfile.objects.get(user=trade.user)
+            profile.virtual_balance = round(
+                float(profile.virtual_balance) + exit_price * int(trade.quantity or 0), 2
+            )
+            profile.daily_pnl = round(float(profile.daily_pnl) + pnl, 2)
+            profile.save(update_fields=["virtual_balance", "daily_pnl"])
+        except Exception:
+            pass
+
+    return pnl
+
 
 @login_required
 @require_POST
@@ -88,19 +130,20 @@ def deployment_pause(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
-    if dep.state == 'STOPPED':
-        return JsonResponse({'error': 'Strategy is stopped'}, status=400)
+    if dep.state == "STOPPED":
+        return JsonResponse({"error": "Strategy is stopped"}, status=400)
 
-    dep.state = 'PAUSED'
+    dep.state = "PAUSED"
     dep.paused_at = timezone.now()
     # auto-resume next trading day
     from marketdata.views import _next_nse_trading_day
     import datetime
+
     dep.paused_until = _next_nse_trading_day(datetime.date.today())
-    dep.save(update_fields=['state', 'paused_at', 'paused_until'])
-    return JsonResponse({'status': 'PAUSED', 'resume_date': str(dep.paused_until)})
+    dep.save(update_fields=["state", "paused_at", "paused_until"])
+    return JsonResponse({"status": "PAUSED", "resume_date": str(dep.paused_until)})
 
 
 @login_required
@@ -109,13 +152,13 @@ def deployment_resume(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
-    dep.state = 'WAITING'
+    dep.state = "WAITING"
     dep.paused_at = None
     dep.paused_until = None
-    dep.save(update_fields=['state', 'paused_at', 'paused_until'])
-    return JsonResponse({'status': 'WAITING'})
+    dep.save(update_fields=["state", "paused_at", "paused_until"])
+    return JsonResponse({"status": "WAITING"})
 
 
 @login_required
@@ -124,23 +167,28 @@ def deployment_stop(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
     if dep.has_open_positions():
-        open_pos = list(dep.open_trades().values(
-            'id', 'index', 'strike', 'option_type', 'entry_price', 'pnl', 'quantity'
-        ))
-        return JsonResponse({
-            'blocked': True,
-            'reason': 'active_positions',
-            'message': 'Strategy has open positions. Square off first.',
-            'open_positions': open_pos,
-        }, status=409)
+        open_pos = list(
+            dep.open_trades().values(
+                "id", "index", "strike", "option_type", "entry_price", "pnl", "quantity"
+            )
+        )
+        return JsonResponse(
+            {
+                "blocked": True,
+                "reason": "active_positions",
+                "message": "Strategy has open positions. Square off first.",
+                "open_positions": open_pos,
+            },
+            status=409,
+        )
 
-    dep.state = 'STOPPED'
+    dep.state = "STOPPED"
     dep.stopped_at = timezone.now()
-    dep.save(update_fields=['state', 'stopped_at'])
-    return JsonResponse({'status': 'STOPPED'})
+    dep.save(update_fields=["state", "stopped_at"])
+    return JsonResponse({"status": "STOPPED"})
 
 
 @login_required
@@ -150,7 +198,7 @@ def deployment_squareoff(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
     open_trades = list(dep.open_trades())
     closed_count = 0
@@ -162,22 +210,19 @@ def deployment_squareoff(request, dep_id):
                 # Attempt live Upstox square-off
                 try:
                     from .services.upstox_orders import place_market_sell
+
                     profile = AutoTradeProfile.objects.get(user=request.user)
                     place_market_sell(profile, trade)
                 except Exception as e:
                     errors.append(str(e))
-            # Always close locally
-            trade.status = 'CLOSED'
-            trade.exit_reason = 'MANUAL'
-            trade.closed_at = timezone.now()
-            trade.save(update_fields=['status', 'exit_reason', 'closed_at'])
+            _close_trade_locally(trade)
             closed_count += 1
         except Exception as e:
             errors.append(str(e))
 
-    dep.state = 'WAITING'
-    dep.save(update_fields=['state'])
-    return JsonResponse({'closed': closed_count, 'errors': errors})
+    dep.state = "WAITING"
+    dep.save(update_fields=["state"])
+    return JsonResponse({"closed": closed_count, "errors": errors})
 
 
 @login_required
@@ -185,20 +230,33 @@ def deployment_squareoff(request, dep_id):
 def squareoff_all(request):
     """Master square-off: close all open positions across all deployments."""
     paper = _mode(request)
-    open_trades = AutoTrade.objects.filter(
-        user=request.user, paper_trade=paper, status='OPEN'
-    )
-    count = open_trades.count()
-    open_trades.update(
-        status='CLOSED',
-        exit_reason='MANUAL',
-        closed_at=timezone.now(),
-    )
+    open_trades = list(AutoTrade.objects.filter(
+        user=request.user, paper_trade=paper, status="OPEN"
+    ))
+    count = 0
+    total_pnl = 0.0
+    for trade in open_trades:
+        total_pnl += _close_trade_locally(trade)
+        count += 1
     # Reset all running deployments to WAITING
     StrategyDeployment.objects.filter(
-        user=request.user, paper_mode=paper, state='RUNNING'
-    ).update(state='WAITING')
-    return JsonResponse({'closed': count})
+        user=request.user, paper_mode=paper, state="RUNNING"
+    ).update(state="WAITING")
+    return JsonResponse({"closed": count, "pnl": round(total_pnl, 2)})
+
+
+@login_required
+@require_POST
+def close_trade(request, trade_id):
+    """Close a single standalone paper/live trade by ID."""
+    try:
+        trade = AutoTrade.objects.get(id=trade_id, user=request.user, status="OPEN")
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"error": "Trade not found or already closed"}, status=404)
+
+    pnl = _close_trade_locally(trade)
+
+    return JsonResponse({"ok": True, "pnl": pnl, "exit_price": float(trade.exit_price)})
 
 
 @login_required
@@ -207,11 +265,12 @@ def pause_all(request):
     paper = _mode(request)
     from marketdata.views import _next_nse_trading_day
     import datetime
+
     resume = _next_nse_trading_day(datetime.date.today())
     count = StrategyDeployment.objects.filter(
-        user=request.user, paper_mode=paper, state__in=['WAITING', 'RUNNING']
-    ).update(state='PAUSED', paused_at=timezone.now(), paused_until=resume)
-    return JsonResponse({'paused': count})
+        user=request.user, paper_mode=paper, state__in=["WAITING", "RUNNING"]
+    ).update(state="PAUSED", paused_at=timezone.now(), paused_until=resume)
+    return JsonResponse({"paused": count})
 
 
 @login_required
@@ -220,21 +279,27 @@ def stop_all(request):
     paper = _mode(request)
     # Block if any open positions exist
     open_count = AutoTrade.objects.filter(
-        user=request.user, paper_trade=paper, status='OPEN'
+        user=request.user, paper_trade=paper, status="OPEN"
     ).count()
     if open_count:
-        return JsonResponse({
-            'blocked': True,
-            'message': f'{open_count} open positions detected. Use Master Square Off first.',
-        }, status=409)
+        return JsonResponse(
+            {
+                "blocked": True,
+                "message": f"{open_count} open positions detected. Use Master Square Off first.",
+            },
+            status=409,
+        )
 
-    count = StrategyDeployment.objects.filter(
-        user=request.user, paper_mode=paper
-    ).exclude(state='STOPPED').update(state='STOPPED', stopped_at=timezone.now())
-    return JsonResponse({'stopped': count})
+    count = (
+        StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
+        .exclude(state="STOPPED")
+        .update(state="STOPPED", stopped_at=timezone.now())
+    )
+    return JsonResponse({"stopped": count})
 
 
 # ── Position popup ─────────────────────────────────────────────────────────────
+
 
 @login_required
 @require_GET
@@ -242,7 +307,7 @@ def position_popup(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
     today = _ist_now().date()
 
@@ -250,49 +315,59 @@ def position_popup(request, dep_id):
         entry_val = float(t.entry_price or 0) * int(t.quantity or 0)
         roi = round(float(t.pnl or 0) / entry_val * 100, 2) if entry_val else 0
         return {
-            'id':           t.id,
-            'instrument':   f"{t.index} {t.strike}{t.option_type}",
-            'index':        t.index,
-            'strike':       t.strike,
-            'option_type':  t.option_type,
-            'lots':         t.lots,
-            'quantity':     t.quantity,
-            'entry_price':  float(t.entry_price or 0),
-            'exit_price':   float(t.exit_price or 0) if t.exit_price else None,
-            'sl_price':     float(t.sl_price or 0),
-            'target_price': float(t.target_price or 0),
-            'pnl':          float(t.pnl or 0),
-            'roi':          roi,
-            'status':       t.status,
-            'exit_reason':  t.exit_reason,
-            'created_at':   t.created_at.astimezone(_IST).strftime('%d %b %H:%M'),
-            'closed_at':    t.closed_at.astimezone(_IST).strftime('%d %b %H:%M') if t.closed_at else None,
+            "id": t.id,
+            "instrument": f"{t.index} {t.strike}{t.option_type}",
+            "index": t.index,
+            "strike": t.strike,
+            "option_type": t.option_type,
+            "lots": t.lots,
+            "quantity": t.quantity,
+            "entry_price": float(t.entry_price or 0),
+            "exit_price": float(t.exit_price or 0) if t.exit_price else None,
+            "sl_price": float(t.sl_price or 0),
+            "target_price": float(t.target_price or 0),
+            "pnl": float(t.pnl or 0),
+            "roi": roi,
+            "status": t.status,
+            "exit_reason": t.exit_reason,
+            "created_at": t.created_at.astimezone(_IST).strftime("%d %b %H:%M"),
+            "closed_at": (
+                t.closed_at.astimezone(_IST).strftime("%d %b %H:%M")
+                if t.closed_at
+                else None
+            ),
         }
 
-    open_trades   = [_trade_dict(t, True)  for t in dep.open_trades()]
-    closed_today  = [_trade_dict(t, False) for t in dep.trades.filter(status='CLOSED', closed_at__date=today)]
+    open_trades = [_trade_dict(t, True) for t in dep.open_trades()]
+    closed_today = [
+        _trade_dict(t, False)
+        for t in dep.trades.filter(status="CLOSED", closed_at__date=today)
+    ]
 
     today_pnl = dep.today_pnl()
-    running   = dep.running_pnl()
-    capital   = float(dep.capital_deployed) or 1
+    running = dep.running_pnl()
+    capital = float(dep.capital_deployed) or 1
     roi_today = round((today_pnl + running) / capital * 100, 2) if capital else 0
 
-    return JsonResponse({
-        'deployment': {
-            'id':       dep.id,
-            'name':     dep.name,
-            'state':    dep.state,
-            'capital':  float(dep.capital_deployed),
-        },
-        'today_pnl':    round(today_pnl, 2),
-        'running_pnl':  round(running, 2),
-        'roi_today':    roi_today,
-        'open':         open_trades,
-        'closed_today': closed_today,
-    })
+    return JsonResponse(
+        {
+            "deployment": {
+                "id": dep.id,
+                "name": dep.name,
+                "state": dep.state,
+                "capital": float(dep.capital_deployed),
+            },
+            "today_pnl": round(today_pnl, 2),
+            "running_pnl": round(running, 2),
+            "roi_today": roi_today,
+            "open": open_trades,
+            "closed_today": closed_today,
+        }
+    )
 
 
 # ── Strategy analytics ─────────────────────────────────────────────────────────
+
 
 @login_required
 @require_GET
@@ -300,24 +375,29 @@ def strategy_analytics(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
-    period = request.GET.get('period', 'month')
-    include_charges = request.GET.get('include_charges', request.GET.get('charges', '0')) == '1'
+    period = request.GET.get("period", "month")
+    include_charges = (
+        request.GET.get("include_charges", request.GET.get("charges", "0")) == "1"
+    )
     today = _ist_now().date()
 
     import datetime
-    if period == 'week':
+
+    if period == "week":
         from_date = today - datetime.timedelta(days=7)
-    elif period == 'month':
+    elif period == "month":
         from_date = today.replace(day=1)
-    elif period == 'custom':
+    elif period == "custom":
         try:
-            from_date = datetime.date.fromisoformat(request.GET.get('from', str(today.replace(day=1))))
-            to_date   = datetime.date.fromisoformat(request.GET.get('to', str(today)))
+            from_date = datetime.date.fromisoformat(
+                request.GET.get("from", str(today.replace(day=1)))
+            )
+            to_date = datetime.date.fromisoformat(request.GET.get("to", str(today)))
         except ValueError:
             from_date = today.replace(day=1)
-            to_date   = today
+            to_date = today
     else:
         from_date = dep.deployed_at.astimezone(_IST).date()
 
@@ -328,32 +408,37 @@ def strategy_analytics(request, dep_id):
 
 # ── Transaction history ────────────────────────────────────────────────────────
 
+
 @login_required
 @require_GET
 def transaction_history(request, dep_id):
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
-    include_charges = request.GET.get('include_charges', request.GET.get('charges', '0')) == '1'
-    page  = int(request.GET.get('page', 1))
-    limit = int(request.GET.get('limit', 15))
+    include_charges = (
+        request.GET.get("include_charges", request.GET.get("charges", "0")) == "1"
+    )
+    page = int(request.GET.get("page", 1))
+    limit = int(request.GET.get("limit", 15))
     offset = (page - 1) * limit
 
-    trades = AutoTrade.objects.filter(deployment_id=dep_id).order_by('-created_at')
-    total  = trades.count()
-    page_trades = trades[offset:offset + limit]
+    trades = AutoTrade.objects.filter(deployment_id=dep_id).order_by("-created_at")
+    total = trades.count()
+    page_trades = trades[offset : offset + limit]
 
     running_total = 0.0
     rows = []
-    for t in AutoTrade.objects.filter(deployment_id=dep_id).order_by('created_at'):
+    for t in AutoTrade.objects.filter(deployment_id=dep_id).order_by("created_at"):
         pnl = float(t.pnl or 0)
         charge = float(t.brokerage or 0) + float(t.taxes or 0)
         running_total += (pnl - charge) if include_charges else pnl
 
     # Re-build with cumulative for page trades
-    all_trades = list(AutoTrade.objects.filter(deployment_id=dep_id).order_by('created_at'))
+    all_trades = list(
+        AutoTrade.objects.filter(deployment_id=dep_id).order_by("created_at")
+    )
     cum_map = {}
     running = 0.0
     for t in all_trades:
@@ -367,77 +452,104 @@ def transaction_history(request, dep_id):
         pnl = float(t.pnl or 0)
         charge = float(t.brokerage or 0) + float(t.taxes or 0)
         net = pnl - charge if include_charges else pnl
-        rows.append({
-            'id':          t.id,
-            'instrument':  f"{t.index} {t.strike}{t.option_type}",
-            'lots':        t.lots,
-            'quantity':    t.quantity,
-            'entry_price': float(t.entry_price or 0),
-            'exit_price':  float(t.exit_price or 0) if t.exit_price else None,
-            'pnl':         pnl,
-            'net_pnl':     round(net, 2),
-            'brokerage':   round(charge, 2),
-            'cumulative':  cum_map.get(t.id, 0),
-            'status':      t.status,
-            'exit_reason': t.exit_reason,
-            'created_at':  t.created_at.astimezone(_IST).strftime('%d %b %Y %H:%M'),
-            'closed_at':   t.closed_at.astimezone(_IST).strftime('%d %b %Y %H:%M') if t.closed_at else '—',
-        })
+        rows.append(
+            {
+                "id": t.id,
+                "instrument": f"{t.index} {t.strike}{t.option_type}",
+                "lots": t.lots,
+                "quantity": t.quantity,
+                "entry_price": float(t.entry_price or 0),
+                "exit_price": float(t.exit_price or 0) if t.exit_price else None,
+                "pnl": pnl,
+                "net_pnl": round(net, 2),
+                "brokerage": round(charge, 2),
+                "cumulative": cum_map.get(t.id, 0),
+                "status": t.status,
+                "exit_reason": t.exit_reason,
+                "created_at": t.created_at.astimezone(_IST).strftime("%d %b %Y %H:%M"),
+                "closed_at": (
+                    t.closed_at.astimezone(_IST).strftime("%d %b %Y %H:%M")
+                    if t.closed_at
+                    else "—"
+                ),
+            }
+        )
 
-    return JsonResponse({
-        'rows': rows,
-        'total': total,
-        'page': page,
-        'pages': (total + limit - 1) // limit,
-    })
+    return JsonResponse(
+        {
+            "rows": rows,
+            "total": total,
+            "page": page,
+            "pages": (total + limit - 1) // limit,
+        }
+    )
 
 
 # ── P&L Calendar ──────────────────────────────────────────────────────────────
+
 
 @login_required
 @require_GET
 def pnl_calendar(request):
     import datetime
+
     paper = _mode(request)
     today = _ist_now().date()
-    year  = int(request.GET.get('year',  today.year))
-    month = request.GET.get('month', '')
+    year = int(request.GET.get("year", today.year))
+    month = request.GET.get("month", "")
     month = int(month) if month else None
-    dep_id = request.GET.get('dep_id')
+    dep_id = request.GET.get("dep_id")
 
     if dep_id:
+        # Ownership check — 404 if this deployment belongs to another user
+        try:
+            StrategyDeployment.objects.get(id=dep_id, user=request.user)
+        except StrategyDeployment.DoesNotExist:
+            return JsonResponse({"error": "Not found"}, status=404)
         # Strategy-level calendar from AutoTrade
         trades = AutoTrade.objects.filter(
-            deployment_id=dep_id, status='CLOSED', closed_at__year=year
+            deployment_id=dep_id,
+            user=request.user,
+            status="CLOSED",
+            closed_at__year=year,
         )
         if month:
             trades = trades.filter(closed_at__month=month)
         from collections import defaultdict
+
         day_map = defaultdict(float)
         for t in trades:
             d = t.closed_at.astimezone(_IST).date()
             day_map[str(d)] += float(t.pnl or 0)
-        cal_data = {k: {'gross': round(v, 2), 'net': round(v, 2)} for k, v in day_map.items()}
+        cal_data = {
+            k: {"gross": round(v, 2), "net": round(v, 2)} for k, v in day_map.items()
+        }
     else:
-        snap_map = get_pnl_calendar(request.user, paper_mode=paper, year=year, month=month)
+        snap_map = get_pnl_calendar(
+            request.user, paper_mode=paper, year=year, month=month
+        )
         cal_data = {str(k): v for k, v in snap_map.items()}
 
     # Monthly rollups
     from collections import defaultdict
+
     month_totals = defaultdict(float)
     for date_str, v in cal_data.items():
         m = date_str[:7]
-        month_totals[m] += v.get('gross', 0)
+        month_totals[m] += v.get("gross", 0)
 
-    return JsonResponse({
-        'calendar': cal_data,
-        'monthly': {k: round(v, 2) for k, v in month_totals.items()},
-        'year': year,
-        'month': month,
-    })
+    return JsonResponse(
+        {
+            "calendar": cal_data,
+            "monthly": {k: round(v, 2) for k, v in month_totals.items()},
+            "year": year,
+            "month": month,
+        }
+    )
 
 
 # ── Broker status ──────────────────────────────────────────────────────────────
+
 
 @login_required
 @require_GET
@@ -445,28 +557,34 @@ def broker_status(request):
     try:
         profile = AutoTradeProfile.objects.get(user=request.user)
     except AutoTradeProfile.DoesNotExist:
-        return JsonResponse({'connected': False})
+        return JsonResponse({"connected": False})
 
-    expiry_str = ''
+    expiry_str = ""
     if profile.upstox_token_expiry:
-        expiry_str = profile.upstox_token_expiry.astimezone(_IST).strftime('%d %b %Y %I:%M %p')
+        expiry_str = profile.upstox_token_expiry.astimezone(_IST).strftime(
+            "%d %b %Y %I:%M %p"
+        )
 
-    margin_str = ''
+    margin_str = ""
     if profile.margin_available is not None:
         margin_str = f"₹{float(profile.margin_available):,.2f}"
 
-    refreshed_str = ''
+    refreshed_str = ""
     if profile.margin_refreshed_at:
-        refreshed_str = profile.margin_refreshed_at.astimezone(_IST).strftime('%H:%M IST')
+        refreshed_str = profile.margin_refreshed_at.astimezone(_IST).strftime(
+            "%H:%M IST"
+        )
 
-    return JsonResponse({
-        'connected':    profile.is_connected,
-        'paper_mode':   profile.paper_mode,
-        'token_expiry': expiry_str,
-        'margin':       margin_str,
-        'refreshed_at': refreshed_str,
-        'enabled':      profile.enabled,
-    })
+    return JsonResponse(
+        {
+            "connected": profile.is_connected,
+            "paper_mode": profile.paper_mode,
+            "token_expiry": expiry_str,
+            "margin": margin_str,
+            "refreshed_at": refreshed_str,
+            "enabled": profile.enabled,
+        }
+    )
 
 
 @login_required
@@ -475,135 +593,792 @@ def refresh_margin(request):
     try:
         profile = AutoTradeProfile.objects.get(user=request.user)
     except AutoTradeProfile.DoesNotExist:
-        return JsonResponse({'error': 'No profile'}, status=404)
+        return JsonResponse({"error": "No profile"}, status=404)
 
     if not profile.upstox_access_token:
-        return JsonResponse({'error': 'Broker not connected'}, status=400)
+        return JsonResponse({"error": "Broker not connected"}, status=400)
 
     try:
         import requests as _req
+
         resp = _req.get(
-            'https://api.upstox.com/v2/user/get-funds-and-margin',
-            headers={'Authorization': f'Bearer {profile.upstox_access_token}', 'Accept': 'application/json'},
+            "https://api.upstox.com/v2/user/get-funds-and-margin",
+            headers={
+                "Authorization": f"Bearer {profile.upstox_access_token}",
+                "Accept": "application/json",
+            },
             timeout=5,
         )
         data = resp.json()
-        equity = data.get('data', {}).get('equity', {})
-        available = equity.get('available_margin') or equity.get('net', 0)
+        equity = data.get("data", {}).get("equity", {})
+        available = equity.get("available_margin") or equity.get("net", 0)
         profile.margin_available = available
         profile.margin_refreshed_at = timezone.now()
-        profile.save(update_fields=['margin_available', 'margin_refreshed_at'])
-        return JsonResponse({'margin': float(available), 'margin_str': f"₹{float(available):,.2f}"})
+        profile.save(update_fields=["margin_available", "margin_refreshed_at"])
+        return JsonResponse(
+            {"margin": float(available), "margin_str": f"₹{float(available):,.2f}"}
+        )
     except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
+        return JsonResponse({"error": str(e)}, status=500)
 
 
 # ── Order History ─────────────────────────────────────────────────────────────
 
+
 @login_required
 def order_history(request):
     from .models import AutoTrade
-    page     = int(request.GET.get('page', 1))
-    per_page = int(request.GET.get('limit', 20))
-    seg      = request.GET.get('segment', '')
-    status   = request.GET.get('status', '')
 
-    qs = AutoTrade.objects.filter(user=request.user).order_by('-created_at')
+    page = int(request.GET.get("page", 1))
+    per_page = int(request.GET.get("limit", 20))
+    seg = request.GET.get("segment", "")
+    status = request.GET.get("status", "")
+
+    qs = AutoTrade.objects.filter(user=request.user).order_by("-created_at")
     if seg:
         qs = qs.filter(index=seg)
     if status:
         qs = qs.filter(status=status)
 
     total = qs.count()
-    trades = list(qs[(page - 1) * per_page: page * per_page])
+    trades = list(qs[(page - 1) * per_page : page * per_page])
+
+    from .tasks import _ltp_from_cache
 
     rows = []
     for t in trades:
-        direction = 'up' if t.option_type == 'CE' else 'down'
-        rows.append({
-            'id':           t.id,
-            'direction':    direction,
-            'instrument':   f"{t.index} {t.strike} {t.option_type}",
-            'index':        t.index,
-            'strike':       t.strike,
-            'option_type':  t.option_type,
-            'strategy_name': t.deployment.name if t.deployment else 'Manual',
-            'order_type':   'MIS',
-            'entry_price':  float(t.entry_price),
-            'exit_price':   float(t.exit_price) if t.exit_price else None,
-            'lots':         t.lots,
-            'qty':          t.quantity,
-            'buy_order_id': t.buy_order_id or '—',
-            'sl_order_id':  t.sl_order_id or '—',
-            'segment':      'F&O',
-            'status':       t.status,
-            'status_label': 'Closed' if t.status == 'CLOSED' else ('Open' if t.status == 'OPEN' else t.status.title()),
-            'pnl':          float(t.pnl),
-            'pnl_pct':      round(float(t.pnl) / float(t.entry_price) * 100, 1) if t.entry_price else None,
-            'paper_trade':  t.paper_trade,
-            'created_at':   t.created_at.strftime('%d %b %Y'),
-            'created_time': t.created_at.strftime('%I:%M %p'),
-            'exit_reason':  t.exit_reason,
-        })
+        direction = "up" if t.option_type == "CE" else "down"
 
-    return JsonResponse({'rows': rows, 'total': total, 'page': page, 'per_page': per_page})
+        # For open trades compute live running P&L from LTP
+        if t.status == "OPEN":
+            ltp = _ltp_from_cache(t.index, t.strike, t.option_type)
+            entry = float(t.entry_price)
+            if ltp and entry:
+                live_pnl = round((float(ltp) - entry) * t.quantity, 2)
+                live_pnl_pct = round((float(ltp) - entry) / entry * 100, 1)
+                live_ltp = round(float(ltp), 2)
+            else:
+                live_pnl = live_pnl_pct = live_ltp = None
+        else:
+            live_pnl = float(t.pnl)
+            live_pnl_pct = (
+                round(float(t.pnl) / float(t.entry_price) * 100, 1)
+                if t.entry_price
+                else None
+            )
+            live_ltp = float(t.exit_price) if t.exit_price else None
+
+        rows.append(
+            {
+                "id": t.id,
+                "direction": direction,
+                "instrument": f"{t.index} {t.strike} {t.option_type}",
+                "index": t.index,
+                "strike": t.strike,
+                "option_type": t.option_type,
+                "strategy_name": t.deployment.name if t.deployment else "Manual",
+                "order_type": "MIS",
+                "entry_price": float(t.entry_price),
+                "exit_price": float(t.exit_price) if t.exit_price else live_ltp,
+                "lots": t.lots,
+                "qty": t.quantity,
+                "buy_order_id": t.buy_order_id or "—",
+                "sl_order_id": t.sl_order_id or "—",
+                "segment": "F&O",
+                "status": t.status,
+                "status_label": (
+                    "Closed"
+                    if t.status == "CLOSED"
+                    else ("Open" if t.status == "OPEN" else t.status.title())
+                ),
+                "pnl": live_pnl,
+                "pnl_pct": live_pnl_pct,
+                "ltp": live_ltp,
+                "paper_trade": t.paper_trade,
+                "created_at": t.created_at.strftime("%d %b %Y"),
+                "created_time": t.created_at.strftime("%I:%M %p"),
+                "exit_reason": t.exit_reason,
+            }
+        )
+
+    return JsonResponse(
+        {"rows": rows, "total": total, "page": page, "per_page": per_page}
+    )
 
 
 @login_required
 def trade_detail(request, trade_id):
     from .models import AutoTrade
+
     try:
         t = AutoTrade.objects.get(id=trade_id, user=request.user)
     except AutoTrade.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
-    return JsonResponse({
-        'id':           t.id,
-        'instrument':   f"{t.index} {t.strike} {t.option_type}",
-        'index':        t.index,
-        'strike':       t.strike,
-        'option_type':  t.option_type,
-        'strategy_name': t.deployment.name if t.deployment else 'Manual',
-        'status':       t.status,
-        'status_label': 'Successful' if t.status == 'CLOSED' else t.status.title(),
-        'order_type':   'MIS',
-        'product':      'INTRADAY MIS',
-        'contract':     f"NYKAA F&O FUT" if t.index not in ('NIFTY','SENSEX','BANKNIFTY') else f"{t.index} {t.option_type}",
-        'exchange':     'NSE',
-        'buy_order_id': t.buy_order_id or '—',
-        'sl_order_id':  t.sl_order_id or '—',
-        'entry_price':  float(t.entry_price),
-        'exit_price':   float(t.exit_price) if t.exit_price else None,
-        'sl_price':     float(t.sl_price),
-        'target_price': float(t.target_price),
-        'lots':         t.lots,
-        'lot_size':     t.lot_size,
-        'quantity':     t.quantity,
-        'pnl':          float(t.pnl),
-        'brokerage':    float(t.brokerage),
-        'exit_reason':  t.exit_reason,
-        'paper':        t.paper_trade,
-        'created_at':   t.created_at.strftime('%I:%M %p'),
-        'created_date': t.created_at.strftime('%d %b %Y'),
-        'closed_at':    t.closed_at.strftime('%I:%M %p') if t.closed_at else None,
-    })
+    return JsonResponse(
+        {
+            "id": t.id,
+            "instrument": f"{t.index} {t.strike} {t.option_type}",
+            "index": t.index,
+            "strike": t.strike,
+            "option_type": t.option_type,
+            "strategy_name": t.deployment.name if t.deployment else "Manual",
+            "status": t.status,
+            "status_label": "Successful" if t.status == "CLOSED" else t.status.title(),
+            "order_type": "MIS",
+            "product": "INTRADAY MIS",
+            "contract": (
+                f"NYKAA F&O FUT"
+                if t.index not in ("NIFTY", "SENSEX", "BANKNIFTY")
+                else f"{t.index} {t.option_type}"
+            ),
+            "exchange": "NSE",
+            "buy_order_id": t.buy_order_id or "—",
+            "sl_order_id": t.sl_order_id or "—",
+            "entry_price": float(t.entry_price),
+            "exit_price": float(t.exit_price) if t.exit_price else None,
+            "sl_price": float(t.sl_price),
+            "target_price": float(t.target_price),
+            "lots": t.lots,
+            "lot_size": t.lot_size,
+            "quantity": t.quantity,
+            "pnl": float(t.pnl),
+            "brokerage": float(t.brokerage),
+            "exit_reason": t.exit_reason,
+            "paper_trade": t.paper_trade,
+            "created_at": t.created_at.strftime("%I:%M %p"),
+            "created_date": t.created_at.strftime("%d %b %Y"),
+            "closed_at": t.closed_at.strftime("%I:%M %p") if t.closed_at else None,
+        }
+    )
 
 
 @login_required
 @require_POST
 def deployment_restart(request, dep_id):
     from .models import StrategyDeployment
+
     try:
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
-        return JsonResponse({'error': 'Not found'}, status=404)
+        return JsonResponse({"error": "Not found"}, status=404)
 
     if dep.has_open_positions():
-        return JsonResponse({'error': 'Square off open positions first', 'blocked': True}, status=400)
+        return JsonResponse(
+            {"error": "Square off open positions first", "blocked": True}, status=400
+        )
 
-    dep.state      = 'WAITING'
+    dep.state = "WAITING"
     dep.stopped_at = None
-    dep.paused_at  = None
+    dep.paused_at = None
     dep.paused_until = None
-    dep.save(update_fields=['state', 'stopped_at', 'paused_at', 'paused_until'])
-    return JsonResponse({'status': 'WAITING', 'ok': True})
+    dep.save(update_fields=["state", "stopped_at", "paused_at", "paused_until"])
+    return JsonResponse({"status": "WAITING", "ok": True})
+
+
+# ── One-click quick execute (from option chain / signal cards) ────────────────
+
+
+@login_required
+@require_POST
+def quick_execute(request):
+    """
+    Instantly open a paper or live trade from option chain or signal card.
+    POST body (JSON): {index, strike, option_type, entry_price, sl_pct, target_pct, paper, lots, signal_ref}
+    """
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"ok": False, "error": "Invalid JSON"}, status=400)
+
+    index = (data.get("index") or "NIFTY").upper()
+    try:
+        strike = int(data.get("strike") or 0)
+        lots = max(int(data.get("lots") or 1), 1)
+        entry_price = float(data.get("entry_price") or 0)
+        sl_pct = float(data.get("sl_pct") or 25)
+        target_pct = float(data.get("target_pct") or 35)
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "Invalid order parameters"}, status=400)
+
+    option_type = (data.get("option_type") or "CE").upper()
+    paper = bool(data.get("paper", True))
+    signal_ref = data.get("signal_ref") or "MANUAL"
+
+    if not strike:
+        return JsonResponse({"ok": False, "error": "Strike is required"}, status=400)
+    if option_type not in ("CE", "PE"):
+        return JsonResponse({"ok": False, "error": "Option type must be CE or PE"}, status=400)
+    if entry_price < 0 or sl_pct <= 0 or target_pct <= 0:
+        return JsonResponse({"ok": False, "error": "Invalid price, SL, or target"}, status=400)
+
+    LOT_MAP = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
+    lot_size = LOT_MAP.get(index, 65)
+
+    profile, _ = AutoTradeProfile.objects.get_or_create(
+        user=request.user,
+        defaults={"paper_mode": True, "enabled": False},
+    )
+
+    # Fetch live LTP if price not supplied by caller
+    if not entry_price:
+        from .tasks import _get_live_ltp
+
+        entry_price = _get_live_ltp(index, strike, option_type) or 0
+        if not entry_price:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": "Could not fetch live price. Market may be closed or Upstox not connected."
+                },
+                status=400,
+            )
+
+    sl_price = round(entry_price * (1 - sl_pct / 100), 2)
+    target_price = round(entry_price * (1 + target_pct / 100), 2)
+    qty = lots * lot_size
+    cost = round(entry_price * qty, 2)
+
+    if paper:
+        vbal = float(profile.virtual_balance)
+        if vbal < cost:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": f"Insufficient virtual balance ₹{vbal:,.0f}. Need ₹{cost:,.0f}. Top up in AutoTrade Settings."
+                },
+                status=400,
+            )
+
+        trade = AutoTrade.objects.create(
+            user=request.user,
+            index=index,
+            strike=strike,
+            option_type=option_type,
+            instrument_token="",
+            lots=lots,
+            lot_size=lot_size,
+            quantity=qty,
+            entry_price=entry_price,
+            sl_price=sl_price,
+            target_price=target_price,
+            status="OPEN",
+            paper_trade=True,
+            signal_ref=signal_ref,
+            notes="Manual paper trade via one-click execute",
+        )
+        profile.virtual_balance = round(vbal - cost, 2)
+        profile.save(update_fields=["virtual_balance"])
+
+        return JsonResponse(
+            {
+                "ok": True,
+                "trade_id": trade.id,
+                "paper": True,
+                "message": f"Paper trade opened: {index} {strike}{option_type} @ ₹{entry_price:.2f}",
+                "entry": entry_price,
+                "sl": sl_price,
+                "target": target_price,
+                "vbal_remaining": float(profile.virtual_balance),
+            }
+        )
+
+    # ── Live trade ────────────────────────────────────────────────────────────
+    if not profile.upstox_access_token:
+        return JsonResponse(
+            {"ok": False, "error": "Upstox not connected. Go to AutoTrade → Settings to connect."},
+            status=400,
+        )
+
+    from .services.instrument_lookup import get_instrument_key
+
+    instrument_key, _ls = get_instrument_key(index, strike, option_type)
+    if not instrument_key:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": f"No Upstox instrument found for {index} {strike}{option_type}. Try refreshing instruments."
+            },
+            status=400,
+        )
+
+    from .services.upstox_orders import UpstoxOrderService
+
+    svc = UpstoxOrderService(profile.upstox_access_token)
+    available = svc.get_available_margin()
+    if available < cost * 1.25:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": f"Insufficient margin ₹{available:,.0f}. Need ₹{cost*1.25:,.0f}."
+            },
+            status=400,
+        )
+
+    result = svc.place_market_buy(instrument_key, qty)
+    if result.get("status") != "success":
+        err = result.get("errors") or result.get("message", "Order failed")
+        return JsonResponse({"ok": False, "error": str(err)}, status=502)
+
+    order_id = result.get("order_id") or result.get("data", {}).get("order_id")
+    if not order_id:
+        return JsonResponse(
+            {"ok": False, "error": "Broker accepted the request but did not return an order id."},
+            status=502,
+        )
+    trade = AutoTrade.objects.create(
+        user=request.user,
+        index=index,
+        strike=strike,
+        option_type=option_type,
+        instrument_token=instrument_key,
+        lots=lots,
+        lot_size=lot_size,
+        quantity=qty,
+        entry_price=entry_price,
+        sl_price=sl_price,
+        target_price=target_price,
+        buy_order_id=order_id,
+        status="OPEN",
+        paper_trade=False,
+        signal_ref=signal_ref,
+        notes="One-click live trade via quick-execute",
+    )
+    return JsonResponse(
+        {
+            "ok": True,
+            "trade_id": trade.id,
+            "paper": False,
+            "order_id": order_id,
+            "message": f"Live order placed: {index} {strike}{option_type} @ market",
+            "entry": entry_price,
+            "sl": sl_price,
+            "target": target_price,
+        }
+    )
+
+
+@login_required
+@require_GET
+def gate_status(request):
+    """
+    Returns live AutoTrade gate check for the daily setup page.
+    Shows each gate (time, VIX zone, GEX, max pain) + execution readiness.
+    """
+    import pytz as _tz
+    from optionchain import data_cache as _dc
+
+    index = (request.GET.get("index") or "NIFTY").upper()
+    profile, _ = AutoTradeProfile.objects.get_or_create(
+        user=request.user,
+        defaults={"paper_mode": True, "enabled": False},
+    )
+
+    now_ist = _ist_now()
+    ist_min = now_ist.hour * 60 + now_ist.minute
+    dc_data = {}
+    try:
+        dc_data = _dc.get(index) or {}
+    except Exception:
+        pass
+
+    gates = []
+
+    # 1. Time gate
+    in_window = (9 * 60 + 20) <= ist_min <= (14 * 60 + 30)
+    gates.append(
+        {
+            "name": "Time gate",
+            "ok": in_window,
+            "value": now_ist.strftime("%H:%M"),
+            "detail": (
+                "9:20 AM – 2:30 PM only"
+                if in_window
+                else (
+                    "Wait until 9:20 AM"
+                    if ist_min < 9 * 60 + 20
+                    else "Past 2:30 PM — no new entries"
+                )
+            ),
+        }
+    )
+
+    # 2. VIX no-man zone
+    vix = float(dc_data.get("vix") or 15)
+    vix_ok = not (15.0 <= vix <= 18.0)
+    gates.append(
+        {
+            "name": "VIX zone",
+            "ok": vix_ok,
+            "value": f"{vix:.1f}",
+            "detail": (
+                "Sweet spot"
+                if vix < 15
+                else ("Premium zone" if vix > 18 else "No-man zone: 26% WR — skip")
+            ),
+        }
+    )
+
+    # 3. GEX rangebound
+    gex_ok = True
+    gex_val = 0.0
+    try:
+        from traps.cvd_engine import get_gex as _get_gex
+
+        _gex = _get_gex(index) or {}
+        gex_val = float(_gex.get("total_gex") or 0)
+        gex_ok = gex_val <= 40.0
+    except Exception:
+        pass
+    gates.append(
+        {
+            "name": "GEX",
+            "ok": gex_ok,
+            "value": f"+{gex_val:.1f}M" if gex_val >= 0 else f"{gex_val:.1f}M",
+            "detail": (
+                "Directional ok"
+                if gex_ok
+                else f"Rangebound: +{gex_val:.1f}M suppresses moves"
+            ),
+        }
+    )
+
+    # 4. Max pain proximity
+    mp = float(dc_data.get("max_pain") or 0)
+    spot = float(dc_data.get("spot") or 0)
+    mp_ok = not (mp and spot and abs(spot - mp) < 20)
+    gates.append(
+        {
+            "name": "Max pain",
+            "ok": mp_ok,
+            "value": f"{mp:.0f}" if mp else "N/A",
+            "detail": (
+                "Safe distance"
+                if mp_ok
+                else f"Spot pinned within 20pts of max pain {mp:.0f}"
+            ),
+        }
+    )
+
+    # 5. AutoTrade profile
+    can_t, can_reason = profile.can_trade()
+    gates.append(
+        {
+            "name": "Kill switch",
+            "ok": can_t,
+            "value": "ON" if can_t else "OFF",
+            "detail": "Ready" if can_t else can_reason,
+        }
+    )
+
+    open_count = AutoTrade.objects.filter(user=request.user, status="OPEN").count()
+    slots_ok = open_count < profile.max_open_trades
+    gates.append(
+        {
+            "name": "Trade slots",
+            "ok": slots_ok,
+            "value": f"{open_count}/{profile.max_open_trades}",
+            "detail": (
+                f"{profile.max_open_trades - open_count} slot(s) free"
+                if slots_ok
+                else "All slots full"
+            ),
+        }
+    )
+
+    gates_met = sum(1 for g in gates if g["ok"])
+    all_clear = all(g["ok"] for g in gates)
+
+    return JsonResponse(
+        {
+            "ok": all_clear,
+            "gates_met": gates_met,
+            "gates_total": len(gates),
+            "gates": gates,
+            "paper_mode": profile.paper_mode,
+            "enabled": profile.enabled,
+            "open_trades": open_count,
+            "mode": "PAPER" if profile.paper_mode else "LIVE",
+        }
+    )
+
+
+# ── P&L Summary (for My Algos live refresh) ─────────────────────────────────
+@login_required
+@require_GET
+def pnl_summary(request):
+    """Return aggregate P&L across all deployments for the logged-in user."""
+    paper = request.session.get("trading_mode", "VIRTUAL") == "VIRTUAL"
+    deployments = StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
+    total_pnl = 0.0
+    dep_data = []
+    for dep in deployments:
+        today = dep.today_pnl()
+        running = dep.running_pnl()
+        combined = today + running
+        total_pnl += combined
+        dep_data.append({"id": dep.id, "pnl": round(combined, 2)})
+    return JsonResponse(
+        {"ok": True, "total_pnl": round(total_pnl, 2), "deployments": dep_data}
+    )
+
+
+# ── Set trading mode (Virtual / Live) ────────────────────────────────────────
+@login_required
+@require_POST
+def set_trading_mode(request):
+    """Store virtual/live preference in session."""
+    try:
+        body = json.loads(request.body)
+        mode = body.get("mode", "VIRTUAL")
+        if mode not in ("VIRTUAL", "LIVE"):
+            return JsonResponse({"ok": False, "error": "Invalid mode"}, status=400)
+        request.session["trading_mode"] = mode
+        return JsonResponse({"ok": True, "mode": mode})
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=400)
+
+
+# ── Go Live / Activate All / Virtual Switch ───────────────────────────────────
+@login_required
+@require_POST
+def go_live(request):
+    """
+    Switch user's AutoTradeProfile from paper_mode to live, after safety checks.
+    POST body: {"confirm": true}
+    """
+    from .models import AutoTradeProfile, StrategyDeployment
+
+    try:
+        body = json.loads(request.body)
+        if not body.get("confirm"):
+            return JsonResponse({"ok": False, "error": "Pass confirm:true"}, status=400)
+
+        profile = AutoTradeProfile.objects.get(user=request.user)
+
+        # Safety checks
+        if not profile.upstox_access_token:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": "No broker connected — connect Upstox first.",
+                    "step": "broker",
+                },
+                status=400,
+            )
+        if not StrategyDeployment.objects.filter(user=request.user).exists():
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": "No algos deployed — deploy a strategy first.",
+                    "step": "algo",
+                },
+                status=400,
+            )
+        if not profile.enabled:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": "Algo trading not enabled — toggle it in Settings.",
+                    "step": "enable",
+                },
+                status=400,
+            )
+
+        profile.paper_mode = False
+        profile.save(update_fields=["paper_mode"])
+
+        # Switch all deployments to live mode
+        StrategyDeployment.objects.filter(user=request.user).update(paper_mode=False)
+
+        return JsonResponse(
+            {
+                "ok": True,
+                "message": "You are now LIVE. Real orders will be placed on next signal.",
+            }
+        )
+    except AutoTradeProfile.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Profile not found"}, status=404)
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+
+
+@login_required
+@require_POST
+def activate_all_algos(request):
+    """Enable algo trading + start all paused/stopped deployments."""
+    from .models import AutoTradeProfile, StrategyDeployment
+
+    try:
+        profile = AutoTradeProfile.objects.get(user=request.user)
+        profile.enabled = True
+        profile.save(update_fields=["enabled"])
+
+        # Restart all non-running deployments
+        deps = StrategyDeployment.objects.filter(user=request.user).exclude(
+            state="RUNNING"
+        )
+        count = 0
+        for dep in deps:
+            try:
+                dep.state = "WAITING"
+                dep.save(update_fields=["state"])
+                count += 1
+            except Exception:
+                pass
+
+        return JsonResponse(
+            {
+                "ok": True,
+                "activated": count,
+                "message": f"Algo trading enabled · {count} strategies activated",
+            }
+        )
+    except AutoTradeProfile.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Profile not found"}, status=404)
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+
+
+@login_required
+@require_POST
+def switch_to_virtual(request):
+    """Switch back to paper/virtual mode."""
+    from .models import AutoTradeProfile
+
+    try:
+        profile = AutoTradeProfile.objects.get(user=request.user)
+        profile.paper_mode = True
+        profile.save(update_fields=["paper_mode"])
+        StrategyDeployment.objects.filter(user=request.user).update(paper_mode=True)
+        return JsonResponse({"ok": True, "message": "Switched to Virtual mode"})
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+
+
+# ── Strategy Builder Save / Draft ────────────────────────────────────────────
+
+
+@login_required
+@csrf_exempt
+@require_POST
+def save_strategy(request):
+    """Save or update a custom strategy from the Algo Forge builder."""
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    name = (data.get("name") or "").strip()
+    if not name:
+        return JsonResponse({"error": "Strategy name is required"}, status=400)
+
+    instrument = data.get("instrument", "NIFTY_FUT")
+    timeframe = data.get("timeframe", "5m")
+    description = data.get("description", "")
+    entry_conditions = data.get("conditions", [])
+    sl_value = float(data.get("sl_value", 50))
+    target_rr = float(data.get("target_rr", 2.0))
+    lots = int(data.get("lots", 1))
+    max_daily_loss = float(data.get("max_daily_loss", 3000))
+    status = data.get("status", "draft")
+
+    from strategy.models import Strategy
+
+    strategy_id = data.get("strategy_id")
+    if strategy_id:
+        try:
+            strategy = Strategy.objects.get(pk=strategy_id, user=request.user)
+            strategy.name = name
+            strategy.description = description
+            strategy.instrument = instrument
+            strategy.timeframe = timeframe
+            strategy.entry_conditions = entry_conditions
+            strategy.sl_value = sl_value
+            strategy.target_rr = target_rr
+            strategy.lots = lots
+            strategy.max_daily_loss = max_daily_loss
+            strategy.status = status
+            strategy.save()
+        except Strategy.DoesNotExist:
+            return JsonResponse({"error": "Strategy not found"}, status=404)
+    else:
+        strategy = Strategy.objects.create(
+            user=request.user,
+            name=name,
+            description=description,
+            instrument=instrument,
+            timeframe=timeframe,
+            entry_conditions=entry_conditions,
+            sl_value=sl_value,
+            target_rr=target_rr,
+            lots=lots,
+            max_daily_loss=max_daily_loss,
+            status=status,
+        )
+
+    return JsonResponse({
+        "ok": True,
+        "strategy_id": strategy.id,
+        "message": f"Strategy '{name}' saved as {status.upper()}",
+    })
+
+
+@csrf_exempt
+def tradingview_webhook(request):
+    """Receive TradingView alert webhooks and execute orders via AutoTrade.
+
+    Payload: {"token": "<webhook_token>", "action": "BUY_CE|BUY_PE|EXIT",
+              "index": "NIFTY", "strike": 23500, "lots": 1}
+    """
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+
+    import json as _json
+    try:
+        body = _json.loads(request.body)
+    except Exception:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    token = body.get("token", "")
+    if not token:
+        return JsonResponse({"error": "token required"}, status=400)
+
+    try:
+        profile = AutoTradeProfile.objects.get(webhook_token=token)
+        user = profile.user
+    except AutoTradeProfile.DoesNotExist:
+        return JsonResponse({"error": "Invalid token"}, status=403)
+
+    action = body.get("action", "").upper()
+    index = body.get("index", "NIFTY").upper()
+    strike = int(body.get("strike", 0))
+    lots = int(body.get("lots", 1))
+
+    if action in ("BUY_CE", "BUY_PE"):
+        option_type = "CE" if action == "BUY_CE" else "PE"
+        try:
+            from .services.upstox_orders import place_option_order
+            result = place_option_order(profile, index, option_type, strike, lots, "BUY", source="webhook")
+        except Exception as e:
+            result = {"ok": False, "error": str(e)}
+        return JsonResponse({
+            "ok": result.get("ok", False),
+            "action": action,
+            "index": index,
+            "strike": strike,
+            "result": result,
+        })
+
+    elif action == "EXIT":
+        from .models import AutoTrade
+        open_trades = AutoTrade.objects.filter(user=user, status="OPEN", index=index)
+        closed = []
+        for t in open_trades:
+            t.exit_reason = "WEBHOOK"
+            t.status = "CLOSED"
+            t.save(update_fields=["exit_reason", "status"])
+            closed.append(t.id)
+        return JsonResponse({"ok": True, "closed": closed, "count": len(closed)})
+
+    return JsonResponse({"error": f"Unknown action: {action}"}, status=400)

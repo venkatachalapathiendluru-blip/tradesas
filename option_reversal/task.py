@@ -2,6 +2,7 @@ from celery import shared_task
 from .analysis import detect_option_reversals
 from django.utils import timezone
 
+
 @shared_task
 def detect_option_reversals_task():
     """

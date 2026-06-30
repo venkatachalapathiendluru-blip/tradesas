@@ -27,11 +27,13 @@ class TestIndiaHolidays:
     def test_holidays_supports_contains(self):
         holidays = _india_holidays()
         from datetime import date
+
         assert hasattr(holidays, "__contains__")
 
     def test_major_holidays_present(self):
         holidays = _india_holidays()
         from datetime import date
+
         jan_26 = date(2026, 1, 26)
         if jan_26 in holidays:
             assert True
@@ -46,7 +48,15 @@ class TestGetIndiaMarketStatus:
         mock_datetime.now.return_value = datetime(2026, 5, 27, 11, 0)
         mock_datetime.side_effect = lambda *a, **kw: datetime(*a, **kw)
         status = get_india_market_status()
-        required_keys = {"status", "is_open", "session_pct", "next_open", "close_time", "reason", "vix_warning"}
+        required_keys = {
+            "status",
+            "is_open",
+            "session_pct",
+            "next_open",
+            "close_time",
+            "reason",
+            "vix_warning",
+        }
         assert required_keys.issubset(status.keys())
 
     @patch("accounts.signal_engine.datetime")

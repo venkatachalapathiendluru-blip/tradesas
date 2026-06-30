@@ -4,49 +4,56 @@ Trading Narrative Engine — explains WHY the signal is what it is.
 Turns structured signal data into clear, professional trader language.
 Answers: Should I trade? Which side? Why? Why not?
 """
+
 from __future__ import annotations
 from marketdata.signal_engine import UnifiedSignal
 
 # ── Regime labels ────────────────────────────────────────────────────
 REGIME_LABELS = {
-    "panic":             "Panic — market in distress, no trades",
-    "high_volatility":   "High volatility — wide spreads, reduced position size",
+    "panic": "Panic — market in distress, no trades",
+    "high_volatility": "High volatility — wide spreads, reduced position size",
     "elevated_volatility": "Elevated volatility — favor defined-risk strategies",
-    "bullish":           "Bullish momentum — trend followers active",
-    "bearish":           "Bearish momentum — sellers in control",
-    "put_supported":     "Put support active — downside protected",
-    "call_dominated":    "Call dominance — upside bias",
-    "range_bound":       "Range-bound — mean reversion likely",
-    "neutral":           "No clear directional bias",
+    "bullish": "Bullish momentum — trend followers active",
+    "bearish": "Bearish momentum — sellers in control",
+    "put_supported": "Put support active — downside protected",
+    "call_dominated": "Call dominance — upside bias",
+    "range_bound": "Range-bound — mean reversion likely",
+    "neutral": "No clear directional bias",
 }
 
 # ── Component labels ─────────────────────────────────────────────────
 COMPONENT_LABELS = {
-    "pcr":       "Put-Call Ratio",
-    "vix":       "Volatility Index",
-    "oi_wall":   "OI Wall Structure",
+    "pcr": "Put-Call Ratio",
+    "vix": "Volatility Index",
+    "oi_wall": "OI Wall Structure",
     "day_trend": "Day Momentum",
-    "max_pain":  "Max Pain Gravity",
+    "max_pain": "Max Pain Gravity",
 }
 
 BIAS_LABELS = {
-    1:   "Strongly Bullish",
-    2:   "Bullish",
-    3:   "Mildly Bullish",
-    4:   "Neutral",
-    5:   "Mildly Bearish",
-    6:   "Bearish",
-    7:   "Strongly Bearish",
+    1: "Strongly Bullish",
+    2: "Bullish",
+    3: "Mildly Bullish",
+    4: "Neutral",
+    5: "Mildly Bearish",
+    6: "Bearish",
+    7: "Strongly Bearish",
 }
 
 
 def _bias_label(bias: float) -> str:
-    if bias > 0.7: return "Strongly Bullish"
-    if bias > 0.3: return "Bullish"
-    if bias > 0:   return "Mildly Bullish"
-    if bias < -0.7: return "Strongly Bearish"
-    if bias < -0.3: return "Bearish"
-    if bias < 0:   return "Mildly Bearish"
+    if bias > 0.7:
+        return "Strongly Bullish"
+    if bias > 0.3:
+        return "Bullish"
+    if bias > 0:
+        return "Mildly Bullish"
+    if bias < -0.7:
+        return "Strongly Bearish"
+    if bias < -0.3:
+        return "Bearish"
+    if bias < 0:
+        return "Mildly Bearish"
     return "Neutral"
 
 
@@ -59,13 +66,17 @@ def _direction_label(direction: str) -> str:
 
 
 def _conf_label(conf: int) -> str:
-    if conf >= 80: return "High"
-    if conf >= 65: return "Good"
-    if conf >= 40: return "Moderate"
+    if conf >= 80:
+        return "High"
+    if conf >= 65:
+        return "Good"
+    if conf >= 40:
+        return "Moderate"
     return "Low"
 
 
 # ── Public API ───────────────────────────────────────────────────────
+
 
 def headline(signal: UnifiedSignal) -> str:
     """One-line headline: the first thing a trader sees."""
@@ -95,8 +106,12 @@ def summary(signal: UnifiedSignal) -> str:
             parts.append(signal.blockers[0])
         return " ".join(parts)
     action = "Call" if signal.trade_action == "BUY_CE" else "Put"
-    parts.append(f"{signal.quality_grade}-grade {action} setup ({signal.confidence_score}% confidence).")
-    parts.append(f"Entry: {signal.entry_zone[0]:.0f}-{signal.entry_zone[1]:.0f} | SL: {signal.stop_loss:.0f}")
+    parts.append(
+        f"{signal.quality_grade}-grade {action} setup ({signal.confidence_score}% confidence)."
+    )
+    parts.append(
+        f"Entry: {signal.entry_zone[0]:.0f}-{signal.entry_zone[1]:.0f} | SL: {signal.stop_loss:.0f}"
+    )
     return " | ".join(parts)
 
 
@@ -104,15 +119,17 @@ def component_breakdown(signal: UnifiedSignal) -> list[dict]:
     """Detailed component-by-component analysis."""
     breakdown = []
     for name, comp in signal.component_scores.items():
-        breakdown.append({
-            "name": COMPONENT_LABELS.get(name, name),
-            "key": name,
-            "bias_label": _bias_label(comp.bias),
-            "bias": round(comp.bias, 2),
-            "weight": comp.weight,
-            "score": round(comp.score, 1),
-            "contribution": f"{comp.score:+.1f} pts",
-        })
+        breakdown.append(
+            {
+                "name": COMPONENT_LABELS.get(name, name),
+                "key": name,
+                "bias_label": _bias_label(comp.bias),
+                "bias": round(comp.bias, 2),
+                "weight": comp.weight,
+                "score": round(comp.score, 1),
+                "contribution": f"{comp.score:+.1f} pts",
+            }
+        )
     return sorted(breakdown, key=lambda x: abs(x["score"]), reverse=True)
 
 
@@ -177,7 +194,9 @@ def full_report(signal: UnifiedSignal) -> str:
     lines.append("")
     if signal.trade_action not in ("AVOID", "WAIT") and signal.entry_zone:
         lines.append("TRADE PLAN")
-        lines.append(f"  Entry Zone: {signal.entry_zone[0]:.0f} - {signal.entry_zone[1]:.0f}")
+        lines.append(
+            f"  Entry Zone: {signal.entry_zone[0]:.0f} - {signal.entry_zone[1]:.0f}"
+        )
         lines.append(f"  Stop Loss:  {signal.stop_loss:.0f}")
         if signal.targets:
             for i, t in enumerate(signal.targets, 1):

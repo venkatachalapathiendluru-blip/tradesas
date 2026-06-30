@@ -20,79 +20,87 @@ Core innovation over v1:
     EXPIRY_TRAP, VOLATILE, REVERSAL_FORMING
   - Trade permission values: BUY_CE, BUY_PE, WAIT, AVOID
 """
+
 import datetime
 import math
 from typing import Optional
 import warnings
+
 warnings.warn(
     "signal_engine_v2 is deprecated. Use marketdata.signal_engine.compute_signal instead.",
-    DeprecationWarning, stacklevel=2,
+    DeprecationWarning,
+    stacklevel=2,
 )
 
 
 # ── Signal weights ──────────────────────────────────────────────────────────
 SIGNAL_WEIGHTS = {
-    "pcr":           5,
-    "vix":           4,
-    "oi_walls":      4,
-    "max_pain":      3,
-    "premium_skew":  3,
-    "dte":           3,
-    "iv_level":      2,
+    "pcr": 5,
+    "vix": 4,
+    "oi_walls": 4,
+    "max_pain": 3,
+    "premium_skew": 3,
+    "dte": 3,
+    "iv_level": 2,
 }
 
 # ── Professional label maps ────────────────────────────────────────────────
 
 REGIME_LABELS = {
-    "TRENDING_BULLISH":   "Bullish Trend",
-    "TRENDING_BEARISH":   "Bearish Trend",
-    "STRONG_BULLISH":     "Strong Bullish",
-    "STRONG_BEARISH":     "Strong Bearish",
-    "SIDEWAYS":           "Sideways / Range-Bound",
-    "EXPIRY_TRAP":        "Expiry Volatility Risk",
-    "VOLATILE":           "Volatile",
-    "REVERSAL_FORMING":   "Reversal Forming",
-    "WEAK_BULLISH":       "Mild Bullish",
-    "WEAK_BEARISH":       "Mild Bearish",
+    "TRENDING_BULLISH": "Bullish Trend",
+    "TRENDING_BEARISH": "Bearish Trend",
+    "STRONG_BULLISH": "Strong Bullish",
+    "STRONG_BEARISH": "Strong Bearish",
+    "SIDEWAYS": "Sideways / Range-Bound",
+    "EXPIRY_TRAP": "Expiry Volatility Risk",
+    "VOLATILE": "Volatile",
+    "REVERSAL_FORMING": "Reversal Forming",
+    "WEAK_BULLISH": "Mild Bullish",
+    "WEAK_BEARISH": "Mild Bearish",
 }
 
 CLOSING_LABELS = {
-    "close_near_high":          "Closed Near High — Bullish Structure",
-    "close_near_low":           "Closed Near Low — Bearish Structure",
-    "bearish_close_near_low":   "Closed Near Low with Selling — Bearish",
-    "late_selloff":             "Late Selloff Detected — Aggressive Selling",
-    "short_covering":           "Short Covering Rally Late — Reversal Signal",
-    "power_close":              "Strong Close — Momentum Intact",
-    "weak_close":               "Weak Close — Indecisive Session",
-    "reversal_close":           "Reversal Close — Trend Change Possible",
-    "inside_range":             "Inside Range — No Directional Conviction",
-    "late_recovery":            "Late Recovery — Buying Into Close",
-    "mild_positive_close":      "Mildly Positive Close",
-    "mild_negative_close":      "Mildly Negative Close",
-    "unknown":                  "Unknown",
+    "close_near_high": "Closed Near High — Bullish Structure",
+    "close_near_low": "Closed Near Low — Bearish Structure",
+    "bearish_close_near_low": "Closed Near Low with Selling — Bearish",
+    "late_selloff": "Late Selloff Detected — Aggressive Selling",
+    "short_covering": "Short Covering Rally Late — Reversal Signal",
+    "power_close": "Strong Close — Momentum Intact",
+    "weak_close": "Weak Close — Indecisive Session",
+    "reversal_close": "Reversal Close — Trend Change Possible",
+    "inside_range": "Inside Range — No Directional Conviction",
+    "late_recovery": "Late Recovery — Buying Into Close",
+    "mild_positive_close": "Mildly Positive Close",
+    "mild_negative_close": "Mildly Negative Close",
+    "unknown": "Unknown",
 }
 
 WAIT_REASON_LABELS = {
-    "neutral_bias":             "No clear directional bias — wait for confirmation",
-    "confidence_too_low":       "Confidence below threshold — avoid overnight risk",
-    "low_confidence":           "Direction bias present but insufficient conviction",
+    "neutral_bias": "No clear directional bias — wait for confirmation",
+    "confidence_too_low": "Confidence below threshold — avoid overnight risk",
+    "low_confidence": "Direction bias present but insufficient conviction",
     "high_confidence_weak_trend": "High confidence but trend strength too weak to act",
-    "expiry_day_weak_signal":   "Expiry volatility too high for overnight hold",
-    "expiry_trap":              "Expiry volatility too high for overnight hold",
-    "bearish_close":            "Bearish close structure — avoid long positions",
-    "bearish_close_override":   "Bearish close override — long positions not advised",
-    "late_selloff":             "Aggressive late selling — avoid overnight longs",
-    "aggressive_selling":       "Persistent selling pressure — no overnight position",
-    "sideways":                 "Market in range — no directional edge",
-    "volatile":                 "Elevated volatility — premiums unattractive",
+    "expiry_day_weak_signal": "Expiry volatility too high for overnight hold",
+    "expiry_trap": "Expiry volatility too high for overnight hold",
+    "bearish_close": "Bearish close structure — avoid long positions",
+    "bearish_close_override": "Bearish close override — long positions not advised",
+    "late_selloff": "Aggressive late selling — avoid overnight longs",
+    "aggressive_selling": "Persistent selling pressure — no overnight position",
+    "sideways": "Market in range — no directional edge",
+    "volatile": "Elevated volatility — premiums unattractive",
 }
 
 
 # ── Closing pattern classification ─────────────────────────────────────────
-def classify_closing_pattern(spot: float, day_open: Optional[float],
-                              day_high: Optional[float], day_low: Optional[float],
-                              prev_close: Optional[float], hour: int,
-                              minute: int) -> str:
+def classify_closing_pattern(
+    spot: float,
+    day_open: Optional[float],
+    day_high: Optional[float],
+    day_low: Optional[float],
+    prev_close: Optional[float],
+    hour: int,
+    minute: int,
+) -> str:
     if not all([day_high, day_low, day_open, prev_close]):
         return "unknown"
     day_range = day_high - day_low
@@ -106,7 +114,7 @@ def classify_closing_pattern(spot: float, day_open: Optional[float],
     # Reversal-from-high / reversal-from-low detection.
     # These fire BEFORE the is_late check so they catch mid-session reversals too.
     pullback_from_high = (day_high - spot) / day_high * 100 if day_high else 0
-    pullback_from_low  = (spot - day_low) / day_low * 100 if day_low else 0
+    pullback_from_low = (spot - day_low) / day_low * 100 if day_low else 0
 
     # Market made a high, then reversed below prev close with >0.4% pullback → bearish
     if pullback_from_high > 0.40 and from_prev_pct < -0.10 and hour >= 11:
@@ -153,6 +161,7 @@ def wait_label(reason: str) -> str:
 
 # ── Weighted direction bias (40/25/15/10/10 formula) ────────────────────────
 
+
 def compute_weighted_direction(
     closing_pattern: str,
     range_pos: float,
@@ -185,18 +194,26 @@ def compute_weighted_direction(
     breakdown = {}
 
     # ── 40% Closing structure score ────────────────────────────────
-    bearish_closes = ("close_near_low", "bearish_close_near_low", "late_selloff",
-                      "mild_negative_close")
-    bullish_closes = ("close_near_high", "power_close", "late_recovery",
-                      "mild_positive_close")
+    bearish_closes = (
+        "close_near_low",
+        "bearish_close_near_low",
+        "late_selloff",
+        "mild_negative_close",
+    )
+    bullish_closes = (
+        "close_near_high",
+        "power_close",
+        "late_recovery",
+        "mild_positive_close",
+    )
     if closing_pattern in bearish_closes:
         struct_score = -40 + (1 - range_pos) * 20  # -40 to -20
     elif closing_pattern in bullish_closes:
-        struct_score = 20 + range_pos * 20          # 20 to 40
+        struct_score = 20 + range_pos * 20  # 20 to 40
     elif closing_pattern in ("short_covering", "reversal_close"):
-        struct_score = 10                           # mild bullish (reversal)
+        struct_score = 10  # mild bullish (reversal)
     else:
-        struct_score = (range_pos - 0.5) * 40       # -20 to +20
+        struct_score = (range_pos - 0.5) * 40  # -20 to +20
 
     # Weight by day change magnitude
     day_impact = min(1.0, abs(day_change_pct) / 2)
@@ -235,9 +252,9 @@ def compute_weighted_direction(
         pe_dist = spot - pe_wall
         if ce_dist > 0 and pe_dist > 0:
             if ce_dist < pe_dist * 0.7:
-                oi_score = -20   # CE wall close → bearish resistance
+                oi_score = -20  # CE wall close → bearish resistance
             elif pe_dist < ce_dist * 0.7:
-                oi_score = 20    # PE wall close → bullish support
+                oi_score = 20  # PE wall close → bullish support
             elif ce_dist < pe_dist * 0.85:
                 oi_score = -10
             elif pe_dist < ce_dist * 0.85:
@@ -254,15 +271,15 @@ def compute_weighted_direction(
     # Spot vs yesterday's close: negative = bearish, positive = bullish.
     # Capped at ±30 to prevent a single big gap from dominating.
     if prev_close_chg_pct < -0.5:
-        pc_score = max(-30, prev_close_chg_pct * 10)   # strong bearish
+        pc_score = max(-30, prev_close_chg_pct * 10)  # strong bearish
     elif prev_close_chg_pct < -0.15:
-        pc_score = -20                                   # mild bearish
+        pc_score = -20  # mild bearish
     elif prev_close_chg_pct > 0.5:
-        pc_score = min(30, prev_close_chg_pct * 10)    # strong bullish
+        pc_score = min(30, prev_close_chg_pct * 10)  # strong bullish
     elif prev_close_chg_pct > 0.15:
-        pc_score = 20                                    # mild bullish
+        pc_score = 20  # mild bullish
     else:
-        pc_score = 0                                     # flat — no signal
+        pc_score = 0  # flat — no signal
     breakdown["prev_close_dir"] = round(pc_score, 1)
 
     # ── 6% Broader trend score ─────────────────────────────────────
@@ -275,12 +292,12 @@ def compute_weighted_direction(
 
     # ── Aggregate weighted score ───────────────────────────────────
     total = (
-        struct_score   * 0.35 +
-        momentum_score * 0.25 +
-        pc_score       * 0.15 +
-        sm_score       * 0.10 +
-        oi_score       * 0.09 +
-        trend_score    * 0.06
+        struct_score * 0.35
+        + momentum_score * 0.25
+        + pc_score * 0.15
+        + sm_score * 0.10
+        + oi_score * 0.09
+        + trend_score * 0.06
     )
 
     # Normalize to -100 to +100
@@ -303,9 +320,15 @@ def compute_weighted_direction(
 
 # ── Regime-only classification (state machine aware) ───────────────────────
 
-def classify_regime_v2(trend_strength: float, direction_bias: str,
-                        vix: float, dte: int, closing_pattern: str,
-                        prev_regime: str = "") -> str:
+
+def classify_regime_v2(
+    trend_strength: float,
+    direction_bias: str,
+    vix: float,
+    dte: int,
+    closing_pattern: str,
+    prev_regime: str = "",
+) -> str:
     """
     Classify market regime (not trade permission).
 
@@ -346,15 +369,20 @@ def classify_regime_v2(trend_strength: float, direction_bias: str,
 
     # Sideways / low conviction
     bearish_close = ("close_near_low", "bearish_close_near_low", "late_selloff")
-    if closing_pattern in bearish_close and direction_bias in ("SIDEWAYS", "BEARISH", "MILD_BEARISH"):
+    if closing_pattern in bearish_close and direction_bias in (
+        "SIDEWAYS",
+        "BEARISH",
+        "MILD_BEARISH",
+    ):
         return "SIDEWAYS"
 
     return "SIDEWAYS"
 
 
 # ── Scenario probabilities ──────────────────────────────────────────────────
-def compute_scenario_probs(bull_score: float, bear_score: float,
-                           trend_strength: float) -> dict:
+def compute_scenario_probs(
+    bull_score: float, bear_score: float, trend_strength: float
+) -> dict:
     diff = abs(bull_score - bear_score)
     # Cap sideways at 65% max — even on quiet days there's always some directional risk.
     # Old formula gave 100% sideways when bull==bear (completely misleading).
@@ -368,9 +396,9 @@ def compute_scenario_probs(bull_score: float, bear_score: float,
         bullish_prob = remaining / 2
         bearish_prob = remaining / 2
     return {
-        "bullish_prob":   round(max(0, min(100, bullish_prob)), 1),
-        "bearish_prob":   round(max(0, min(100, bearish_prob)), 1),
-        "sideways_prob":  round(max(0, min(100, sideways_prob)), 1),
+        "bullish_prob": round(max(0, min(100, bullish_prob)), 1),
+        "bearish_prob": round(max(0, min(100, bearish_prob)), 1),
+        "sideways_prob": round(max(0, min(100, sideways_prob)), 1),
     }
 
 
@@ -466,9 +494,15 @@ def _assess_iv_level(iv: float) -> dict:
 
 # ── Confidence decomposition ───────────────────────────────────────────────
 
-def decompose_confidence(trend_strength: float, direction_score: float,
-                          scenario: dict, dte: int, vix: float,
-                          eod_structure: dict = None) -> dict:
+
+def decompose_confidence(
+    trend_strength: float,
+    direction_score: float,
+    scenario: dict,
+    dte: int,
+    vix: float,
+    eod_structure: dict = None,
+) -> dict:
     """
     Decompose confidence into three components.
 
@@ -519,8 +553,8 @@ def decompose_confidence(trend_strength: float, direction_score: float,
     continuation_conf = max(5, min(95, round(cont_raw, 1)))
 
     return {
-        "direction_confidence":    direction_conf,
-        "execution_confidence":    execution_conf,
+        "direction_confidence": direction_conf,
+        "execution_confidence": execution_conf,
         "continuation_confidence": continuation_conf,
     }
 
@@ -544,11 +578,20 @@ def build_historical_analog(scenario: dict, regime: str, trend_strength: float) 
 
 # ── Explanation engine ─────────────────────────────────────────────────────
 
-def generate_explanation(direction_bias: str, trade_permission: str,
-                          regime: str, closing_pattern: str,
-                          eod_structure: dict, scenario: dict,
-                          wait_reason: str, trend_strength: float,
-                          dte: int, vix: float, risk_level: str) -> str:
+
+def generate_explanation(
+    direction_bias: str,
+    trade_permission: str,
+    regime: str,
+    closing_pattern: str,
+    eod_structure: dict,
+    scenario: dict,
+    wait_reason: str,
+    trend_strength: float,
+    dte: int,
+    vix: float,
+    risk_level: str,
+) -> str:
     """
     Generate a human-readable explanation block.
     """
@@ -565,7 +608,9 @@ def generate_explanation(direction_bias: str, trade_permission: str,
         )
     elif trade_permission == "WAIT":
         if wait_reason:
-            parts.append(f"No overnight trade recommended because {wait_label(wait_reason).lower()}.")
+            parts.append(
+                f"No overnight trade recommended because {wait_label(wait_reason).lower()}."
+            )
         else:
             parts.append("No overnight trade recommended at this time.")
         parts.append(
@@ -609,13 +654,17 @@ def generate_explanation(direction_bias: str, trade_permission: str,
     return " ".join(parts)
 
 
-def professional_action_label(trade_permission: str, regime: str,
-                              wait_reason: str) -> tuple[str, str]:
+def professional_action_label(
+    trade_permission: str, regime: str, wait_reason: str
+) -> tuple[str, str]:
     if trade_permission == "BUY_CE":
         return "BUY_CE", "Buy Call"
     if trade_permission == "BUY_PE":
         return "BUY_PE", "Buy Put"
-    if regime == "EXPIRY_TRAP" or wait_reason in ("expiry_day_weak_signal", "expiry_trap"):
+    if regime == "EXPIRY_TRAP" or wait_reason in (
+        "expiry_day_weak_signal",
+        "expiry_trap",
+    ):
         return "NO_TRADE_EXPIRY_RISK", "Expiry volatility too high for overnight hold"
     if trade_permission == "AVOID":
         return "AVOID", "Avoid overnight trade"
@@ -685,20 +734,29 @@ def compute_signal_v2(
 
     # ── 2. Assess each signal ──────────────────────────────────────────
     assessments = [
-        {"name": "pcr",           "weight": SIGNAL_WEIGHTS["pcr"],
-         **_assess_pcr(pcr)},
-        {"name": "vix",           "weight": SIGNAL_WEIGHTS["vix"],
-         **_assess_vix(vix)},
-        {"name": "oi_walls",      "weight": SIGNAL_WEIGHTS["oi_walls"],
-         **_assess_oi_walls(ce_wall, pe_wall, spot)},
-        {"name": "max_pain",      "weight": SIGNAL_WEIGHTS["max_pain"],
-         **_assess_max_pain(max_pain, spot)},
-        {"name": "premium_skew",  "weight": SIGNAL_WEIGHTS["premium_skew"],
-         **_assess_premium_skew(atm_ce, atm_pe)},
-        {"name": "dte",           "weight": SIGNAL_WEIGHTS["dte"],
-         **_assess_dte(dte)},
-        {"name": "iv_level",      "weight": SIGNAL_WEIGHTS["iv_level"],
-         **_assess_iv_level(atm_iv)},
+        {"name": "pcr", "weight": SIGNAL_WEIGHTS["pcr"], **_assess_pcr(pcr)},
+        {"name": "vix", "weight": SIGNAL_WEIGHTS["vix"], **_assess_vix(vix)},
+        {
+            "name": "oi_walls",
+            "weight": SIGNAL_WEIGHTS["oi_walls"],
+            **_assess_oi_walls(ce_wall, pe_wall, spot),
+        },
+        {
+            "name": "max_pain",
+            "weight": SIGNAL_WEIGHTS["max_pain"],
+            **_assess_max_pain(max_pain, spot),
+        },
+        {
+            "name": "premium_skew",
+            "weight": SIGNAL_WEIGHTS["premium_skew"],
+            **_assess_premium_skew(atm_ce, atm_pe),
+        },
+        {"name": "dte", "weight": SIGNAL_WEIGHTS["dte"], **_assess_dte(dte)},
+        {
+            "name": "iv_level",
+            "weight": SIGNAL_WEIGHTS["iv_level"],
+            **_assess_iv_level(atm_iv),
+        },
     ]
 
     # ── 3. Compute weighted bull/bear scores (for backward compat) ────
@@ -722,7 +780,13 @@ def compute_signal_v2(
 
     # ── 4. Closing pattern ────────────────────────────────────────────
     closing_pattern = classify_closing_pattern(
-        spot, day_open, day_high, day_low, prev_close, hour, minute,
+        spot,
+        day_open,
+        day_high,
+        day_low,
+        prev_close,
+        hour,
+        minute,
     )
 
     # ── 5. EOD structure analysis ─────────────────────────────────────
@@ -740,17 +804,32 @@ def compute_signal_v2(
     smart_money = _SMART_MONEY_MAP.get(closing_pattern, "NEUTRAL")
 
     eod_structure = {
-        "intraday_trend": "BULLISH" if day_change_pct > 0.5 else (
-            "BEARISH" if day_change_pct < -0.5 else
-            "FLAT" if abs(day_change_pct) < 0.2 else
-            "MILD_" + ("BULLISH" if day_change_pct > 0 else "BEARISH")
+        "intraday_trend": (
+            "BULLISH"
+            if day_change_pct > 0.5
+            else (
+                "BEARISH"
+                if day_change_pct < -0.5
+                else (
+                    "FLAT"
+                    if abs(day_change_pct) < 0.2
+                    else "MILD_" + ("BULLISH" if day_change_pct > 0 else "BEARISH")
+                )
+            )
         ),
         "closing_strength": (
-            "STRONG" if closing_pattern in ("power_close", "close_near_high", "late_recovery") else
-            "WEAK" if closing_pattern in ("bearish_close_near_low", "close_near_low", "late_selloff") else
-            "REVERSAL" if closing_pattern in ("short_covering", "reversal_close") else
-            "INDECISIVE" if closing_pattern == "weak_close" else
-            "NEUTRAL"
+            "STRONG"
+            if closing_pattern in ("power_close", "close_near_high", "late_recovery")
+            else (
+                "WEAK"
+                if closing_pattern
+                in ("bearish_close_near_low", "close_near_low", "late_selloff")
+                else (
+                    "REVERSAL"
+                    if closing_pattern in ("short_covering", "reversal_close")
+                    else "INDECISIVE" if closing_pattern == "weak_close" else "NEUTRAL"
+                )
+            )
         ),
         "last_60m_momentum": last_60m,
         "smart_money_direction": smart_money,
@@ -784,10 +863,17 @@ def compute_signal_v2(
     # EOD closing pattern locks in direction — don't let OI-based scenario flip it.
     # In late session, closing structure + prev_close direction are stronger than OI.
     _hard_bearish_close = closing_pattern in (
-        "late_selloff", "bearish_close_near_low", "close_near_low", "mild_negative_close"
+        "late_selloff",
+        "bearish_close_near_low",
+        "close_near_low",
+        "mild_negative_close",
     )
     _hard_bullish_close = closing_pattern in (
-        "power_close", "close_near_high", "late_recovery", "short_covering", "mild_positive_close"
+        "power_close",
+        "close_near_high",
+        "late_recovery",
+        "short_covering",
+        "mild_positive_close",
     )
     _late_session = hour >= 12  # mid+late session: close structure beats OI scenario
 
@@ -807,16 +893,23 @@ def compute_signal_v2(
     idx_key = index.upper() if index else "DEFAULT"
     prev_regime = _regime_state.get(idx_key, {}).get("regime", "")
     regime = classify_regime_v2(
-        trend_strength, direction_bias, vix, dte, closing_pattern, prev_regime,
+        trend_strength,
+        direction_bias,
+        vix,
+        dte,
+        closing_pattern,
+        prev_regime,
     )
 
     transitions = _regime_state.get(idx_key, {}).get("transitions", [])
     if regime != prev_regime and prev_regime:
-        transitions.append({
-            "from": prev_regime,
-            "to": regime,
-            "ts": datetime.datetime.now().strftime("%H:%M:%S"),
-        })
+        transitions.append(
+            {
+                "from": prev_regime,
+                "to": regime,
+                "ts": datetime.datetime.now().strftime("%H:%M:%S"),
+            }
+        )
         transitions = transitions[-10:]
 
     _regime_state[idx_key] = {
@@ -837,15 +930,23 @@ def compute_signal_v2(
     # OI wall proximity override: if OI shows a clear edge, nudge direction
     oi_override = None
     oi_entry = next((a for a in assessments if a["name"] == "oi_walls"), None)
-    if (oi_entry and oi_entry["bias"] in ("BULLISH", "BEARISH")
-            and oi_entry["conf"] >= 0.5):
+    if (
+        oi_entry
+        and oi_entry["bias"] in ("BULLISH", "BEARISH")
+        and oi_entry["conf"] >= 0.5
+    ):
         oi_override = oi_entry["bias"]
         if direction_bias == "SIDEWAYS":
             direction_bias = f"MILD_{oi_override}"
             # Re-classify regime with the updated direction_bias so the label
             # matches the trade direction (OI override can flip SIDEWAYS → MILD_BULL/BEAR).
             regime = classify_regime_v2(
-                trend_strength, direction_bias, vix, dte, closing_pattern, prev_regime,
+                trend_strength,
+                direction_bias,
+                vix,
+                dte,
+                closing_pattern,
+                prev_regime,
             )
 
     # Cap confidence when SIDEWAYS or expiry risk dominates.
@@ -869,12 +970,29 @@ def compute_signal_v2(
         # Strong EOD closing pattern in late session is a reliable signal even without OI data
         # From 12:00 onwards, mid-session reversals count as strong EOD signals too
         _mid_or_late = hour >= 12
-        _strong_eod_bearish = (_mid_or_late and closing_pattern in (
-            "late_selloff", "bearish_close_near_low", "close_near_low", "mild_negative_close"
-        ) and prev_close_chg_pct < -0.10)
-        _strong_eod_bullish = (_mid_or_late and closing_pattern in (
-            "power_close", "close_near_high", "late_recovery", "short_covering", "mild_positive_close"
-        ) and prev_close_chg_pct > 0.10)
+        _strong_eod_bearish = (
+            _mid_or_late
+            and closing_pattern
+            in (
+                "late_selloff",
+                "bearish_close_near_low",
+                "close_near_low",
+                "mild_negative_close",
+            )
+            and prev_close_chg_pct < -0.10
+        )
+        _strong_eod_bullish = (
+            _mid_or_late
+            and closing_pattern
+            in (
+                "power_close",
+                "close_near_high",
+                "late_recovery",
+                "short_covering",
+                "mild_positive_close",
+            )
+            and prev_close_chg_pct > 0.10
+        )
 
         if _strong_eod_bearish and direction_bias in ("BEARISH", "MILD_BEARISH"):
             trade_permission = "BUY_PE"
@@ -953,7 +1071,9 @@ def compute_signal_v2(
         vix=vix,
         risk_level=risk_level,
     )
-    action_code, action_message = professional_action_label(trade_permission, regime, wait_reason)
+    action_code, action_message = professional_action_label(
+        trade_permission, regime, wait_reason
+    )
     historical_analog = build_historical_analog(scenario, regime, trend_strength)
 
     # ── 14. Build output ─────────────────────────────────────────────
@@ -969,58 +1089,63 @@ def compute_signal_v2(
 
     signal_details = []
     for a in assessments:
-        signal_details.append({
-            "name": a["name"],
-            "bias": a["bias"],
-            "conf": round(a["conf"], 2),
-            "weight": a["weight"],
-            "reason": a["reason"],
-        })
+        signal_details.append(
+            {
+                "name": a["name"],
+                "bias": a["bias"],
+                "conf": round(a["conf"], 2),
+                "weight": a["weight"],
+                "reason": a["reason"],
+            }
+        )
 
     return {
         # v1 backward-compat
-        "bias":             direction_bias,
-        "bias_color":       "green" if direction_bias in ("BULLISH", "MILD_BULLISH") else (
-            "red" if direction_bias in ("BEARISH", "MILD_BEARISH") else "yellow"
+        "bias": direction_bias,
+        "bias_color": (
+            "green"
+            if direction_bias in ("BULLISH", "MILD_BULLISH")
+            else ("red" if direction_bias in ("BEARISH", "MILD_BEARISH") else "yellow")
         ),
-        "direction":        direction,
-        "direction_bias":   direction_bias,
-        "strike":           atm,
-        "premium":          round(prem, 2),
-        "straddle":         round(straddle_val, 2),
-        "confidence":       conf,
+        "direction": direction,
+        "direction_bias": direction_bias,
+        "strike": atm,
+        "premium": round(prem, 2),
+        "straddle": round(straddle_val, 2),
+        "confidence": conf,
         "confidence_label": confidence_label,
-        "iv":               round(atm_iv, 1),
-        "iv_state":         iv_state,
-        "iv_color":         iv_color,
-        "sl":               round(prem * 0.80, 2) if prem else 0,   # 20% SL → R:R 2.0
-        "t1":               round(prem * 1.40, 2) if prem else 0,   # +40%
-        "t2":               round(prem * 1.80, 2) if prem else 0,   # +80%
-        "breakeven":        round(atm + prem if direction == "CE" else atm - prem, 1) if prem else atm,
-        "ce_wall":          int(ce_wall) if ce_wall else 0,
-        "pe_wall":          int(pe_wall) if pe_wall else 0,
-
+        "iv": round(atm_iv, 1),
+        "iv_state": iv_state,
+        "iv_color": iv_color,
+        "sl": round(prem * 0.80, 2) if prem else 0,  # 20% SL → R:R 2.0
+        "t1": round(prem * 1.40, 2) if prem else 0,  # +40%
+        "t2": round(prem * 1.80, 2) if prem else 0,  # +80%
+        "breakeven": (
+            round(atm + prem if direction == "CE" else atm - prem, 1) if prem else atm
+        ),
+        "ce_wall": int(ce_wall) if ce_wall else 0,
+        "pe_wall": int(pe_wall) if pe_wall else 0,
         # v2 fields
-        "trend_strength":      round(trend_strength, 1),
-        "trade_permission":    trade_permission,
-        "action_code":         action_code,
-        "action_message":      action_message,
-        "market_regime":       regime,
-        "wait_reason":         wait_reason,
-        "regime":              regime,
-        "regime_transitions":  transitions,
-        "closing_pattern":     closing_pattern,
-        "scenario":            scenario,
-        "signal_details":      signal_details,
-        "bull_score":           round(bull_score, 1),
-        "bear_score":           round(bear_score, 1),
-        "direction_score":     round(direction_score, 1),
-        "score_breakdown":     score_breakdown,
-        "eod_structure":       eod_structure,
+        "trend_strength": round(trend_strength, 1),
+        "trade_permission": trade_permission,
+        "action_code": action_code,
+        "action_message": action_message,
+        "market_regime": regime,
+        "wait_reason": wait_reason,
+        "regime": regime,
+        "regime_transitions": transitions,
+        "closing_pattern": closing_pattern,
+        "scenario": scenario,
+        "signal_details": signal_details,
+        "bull_score": round(bull_score, 1),
+        "bear_score": round(bear_score, 1),
+        "direction_score": round(direction_score, 1),
+        "score_breakdown": score_breakdown,
+        "eod_structure": eod_structure,
         "confidence_decomposed": decomposed,
-        "historical_analog":   historical_analog,
-        "risk_level":          risk_level,
-        "explanation":         explanation,
-        "regime_label":        REGIME_LABELS.get(regime, regime),
-        "closing_label":       CLOSING_LABELS.get(closing_pattern, closing_pattern),
+        "historical_analog": historical_analog,
+        "risk_level": risk_level,
+        "explanation": explanation,
+        "regime_label": REGIME_LABELS.get(regime, regime),
+        "closing_label": CLOSING_LABELS.get(closing_pattern, closing_pattern),
     }

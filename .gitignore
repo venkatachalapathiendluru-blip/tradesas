@@ -101,3 +101,12 @@ staticfiles/
 # Logs directory contents (keep dir, not logs)
 logs/*.log
 backups/
+
+# Playwright MCP screenshots (auto-generated test artifacts)
+.playwright-mcp/
+
+# Test screenshots (auto-generated UI captures)
+test_screenshots/
+
+# Temporary docs and stale planning files
+page_home.txt

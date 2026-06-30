@@ -1,183 +1,310 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
-{% block title %}Safety Score — TradeAssist{% endblock %}
+{% block title %}Risk Gauge — TradeAssist{% endblock %}
+
 {% block extra_css %}
-.safety-score-ring{position:relative;width:140px;height:140px;margin:0 auto 16px;}
-.safety-score-ring svg{transform:rotate(-90deg);}
-.ring-track{fill:none;stroke:rgba(255,255,255,.07);stroke-width:10;}
-.ring-fill{fill:none;stroke-width:10;stroke-linecap:round;stroke-dasharray:380;transition:stroke-dashoffset 1.5s ease;}
-.ring-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
-.ring-num{font-size:32px;font-weight:900;font-family:var(--mono);}
-.ring-sub{font-size:9px;font-weight:700;letter-spacing:1.5px;color:var(--t3);text-transform:uppercase;}
-.score-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.07);margin-top:6px;overflow:hidden;}
-.score-fill{height:100%;border-radius:3px;transition:width 1.2s ease;}
-.verdict-card{border-radius:12px;padding:16px 18px;border:1.5px solid;text-align:center;}
-.verdict-SAFE{border-color:var(--green);background:var(--green-d);}
-.verdict-CAUTION{border-color:var(--gold);background:var(--gold-d);}
-.verdict-AVOID{border-color:var(--red);background:var(--red-d);}
-.verdict-SAFE_CALL,.verdict-SAFE_PUT{border-color:var(--green);background:var(--green-d);}
-.verdict-UNSAFE_RANGEBOUND,.verdict-UNSAFE_LOW_VOL,.verdict-UNSAFE_IV_CRUSH,.verdict-UNSAFE_EXPIRY,.verdict-UNSAFE_VIX,.verdict-UNSAFE_TREND,.verdict-UNSAFE_OI{border-color:var(--gold);background:var(--gold-d);}
-.verdict-NEUTRAL{border-color:var(--gold);background:var(--gold-d);}
-.verdict-WAIT{border-color:var(--blue);background:var(--blue-d);}
-.event-banner{border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;}
-.event-banner.danger{background:rgba(239,68,68,.12);border:1.5px solid var(--red);color:var(--red);}
-.event-banner.warning{background:rgba(245,158,11,.12);border:1.5px solid var(--gold);color:var(--gold);}
+/* ── Ring gauge ── */
+.sf-ring-wrap{position:relative;width:160px;height:160px;margin:0 auto 16px;}
+.sf-ring-wrap svg{transform:rotate(-90deg);}
+.sf-ring-track{fill:none;stroke:rgba(255,255,255,.06);stroke-width:12;}
+.sf-ring-fill{fill:none;stroke-width:12;stroke-linecap:round;stroke-dasharray:439;transition:stroke-dashoffset 1.8s cubic-bezier(.4,0,.2,1);}
+.sf-ring-lbl{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.sf-ring-num{font-size:36px;font-weight:900;font-family:var(--mono);line-height:1;}
+.sf-ring-sub{font-size:9px;font-weight:700;letter-spacing:1.5px;color:var(--muted-2);text-transform:uppercase;margin-top:2px;}
+
+/* ── Score card ── */
+.sf-card{background:var(--bg-card);border:1px solid var(--border);border-radius:18px;padding:22px 20px;position:relative;overflow:hidden;}
+.sf-card-shine{position:absolute;top:-60px;right:-60px;width:200px;height:200px;border-radius:50%;filter:blur(60px);opacity:.08;pointer-events:none;}
+
+/* ── Verdict badge ── */
+.sf-verdict{border-radius:10px;padding:10px 16px;text-align:center;margin-bottom:16px;border:1.5px solid;}
+.sf-verdict.safe{background:rgba(22,199,132,.08);border-color:rgba(22,199,132,.3);color:var(--success);}
+.sf-verdict.caution{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.3);color:#f59e0b;}
+.sf-verdict.avoid{background:rgba(255,77,109,.08);border-color:rgba(255,77,109,.3);color:var(--danger);}
+.sf-verdict-main{font-size:15px;font-weight:900;letter-spacing:.3px;}
+.sf-verdict-sub{font-size:10px;opacity:.75;margin-top:3px;}
+
+/* ── Component bars ── */
+.sf-comp{margin-bottom:8px;}
+.sf-comp-row{display:flex;align-items:center;gap:8px;margin-bottom:3px;}
+.sf-comp-lbl{font-size:10px;font-weight:700;color:var(--muted);min-width:90px;}
+.sf-comp-val{font-size:10px;font-family:var(--mono);font-weight:700;min-width:36px;text-align:right;}
+.sf-comp-track{flex:1;height:5px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;}
+.sf-comp-fill{height:100%;border-radius:3px;transition:width 1.2s ease;}
+
+/* ── Factor lists ── */
+.sf-factors{display:flex;flex-direction:column;gap:4px;margin-top:10px;}
+.sf-factor{font-size:10px;display:flex;align-items:flex-start;gap:5px;line-height:1.45;}
+.sf-factor.pos{color:rgba(22,199,132,.9);}
+.sf-factor.neg{color:rgba(255,77,109,.85);}
+.sf-factor i{font-size:9px;margin-top:1px;flex-shrink:0;}
+
+/* ── Section header ── */
+.sf-section{display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin:20px 0 14px;}
+.sf-section::before,.sf-section::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.06);}
+
+/* ── Grid ── */
+.sf-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-bottom:14px;}
+
+/* ── Guide bullets ── */
+.sf-guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;}
+.sf-guide-item{display:flex;gap:10px;align-items:flex-start;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:12px;}
+.sf-guide-icon{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.sf-guide-text{font-size:11px;color:var(--muted);line-height:1.55;}
+.sf-guide-title{font-size:12px;font-weight:700;color:var(--text);margin-bottom:3px;}
 {% endblock %}
+
 {% block content %}
-<div style="margin-bottom:18px;">
-  <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;display:flex;align-items:center;gap:5px;"><span style="width:6px;height:6px;border-radius:50%;background:var(--blue);display:inline-block;"></span>Option Buyer Safety</div>
-  <h1 style="font-size:22px;font-weight:800;margin:0;">Safety Score Dashboard</h1>
-  <div style="font-size:11px;color:var(--t3);margin-top:3px;">Should you buy options right now? Check the safety score first.</div>
+
+<!-- Page header -->
+<div style="margin-bottom:20px;">
+  <div style="font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--info);margin-bottom:5px;display:flex;align-items:center;gap:6px;">
+    <i class="bi bi-shield-check"></i> Option Buyer Safety
+  </div>
+  <h1 style="font-size:22px;font-weight:900;margin:0;letter-spacing:-.3px;">Risk Gauge Dashboard</h1>
+  <div style="font-size:11px;color:var(--muted-2);margin-top:3px;">Should you buy options right now? All 5 conditions checked in real time.</div>
 </div>
 
-<!-- Live spot bar via RT engine -->
-<div id="sd-live-bar" style="display:none;align-items:center;gap:10px;font-size:11px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:5px 12px;margin-bottom:14px;">
-  <span style="width:6px;height:6px;border-radius:50%;background:#22c55e;display:inline-block;animation:blink 1.5s infinite;"></span>
-  <span id="sd-live-idx" style="color:var(--t3);font-size:10px;font-weight:700;">NIFTY</span>
-  <span id="sd-live-spot" style="font-weight:800;font-family:var(--mono);color:var(--t1);">—</span>
+<!-- Live spot mini bar -->
+<div id="sd-live-bar" style="display:none;align-items:center;gap:10px;background:var(--bg-card);border:1px solid var(--border);border-radius:10px;padding:8px 14px;margin-bottom:16px;font-size:11px;">
+  <span style="width:6px;height:6px;border-radius:50%;background:var(--success);display:inline-block;animation:sfblink 1.5s infinite;flex-shrink:0;"></span>
+  <span id="sd-live-idx" style="font-size:9px;font-weight:800;letter-spacing:1px;color:var(--muted-2);">NIFTY</span>
+  <span id="sd-live-spot" style="font-weight:900;font-family:var(--mono);font-size:14px;">—</span>
   <span id="sd-live-chg" style="font-size:10px;font-weight:700;">—</span>
-  <span style="color:var(--t3);font-size:9px;">·</span>
-  <span style="color:var(--t3);font-size:10px;">CE</span>
-  <span id="sd-live-ce" style="font-weight:700;color:var(--green);font-family:var(--mono);">—</span>
-  <span style="color:var(--t3);font-size:10px;">PE</span>
-  <span id="sd-live-pe" style="font-weight:700;color:var(--red);font-family:var(--mono);">—</span>
+  <span style="color:var(--border);margin:0 2px;">|</span>
+  <span style="font-size:9px;color:var(--muted-2);">ATM CE</span>
+  <span id="sd-live-ce" style="font-weight:700;color:var(--success);font-family:var(--mono);">—</span>
+  <span style="font-size:9px;color:var(--muted-2);">PE</span>
+  <span id="sd-live-pe" style="font-weight:700;color:var(--danger);font-family:var(--mono);">—</span>
 </div>
 
+<!-- Dynamic content -->
 <div id="safetyContent">
-  <div class="empty-state" style="padding:60px 20px;">
-    <i class="bi bi-shield-check" style="font-size:36px;opacity:.25;display:block;margin-bottom:12px;"></i>
-    <p>Loading safety scores…</p>
-    <div style="font-size:11px;color:var(--t3);margin-top:8px;">Scores update every 15 minutes during market hours.</div>
+  <div style="text-align:center;padding:60px 20px;">
+    <div style="width:48px;height:48px;border:3px solid var(--info);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 16px;"></div>
+    <div style="font-size:13px;color:var(--muted);">Loading safety scores…</div>
+    <div style="font-size:10px;color:var(--muted-2);margin-top:6px;">Updates every 15 min during market hours</div>
   </div>
 </div>
 
-<!-- Beginner explanation -->
-<div class="page-card" style="margin-top:14px;">
-  <div class="page-hd"><i class="bi bi-shield-fill"></i>What is the Safety Score? <span style="font-size:10px;background:rgba(0,135,90,.1);color:var(--green);border-radius:4px;padding:1px 6px;margin-left:4px;">Beginner Guide</span></div>
-  <div class="grid-2" style="gap:10px;">
+<!-- Beginner guide -->
+<div class="sf-section">What the Score Means</div>
+<div class="sf-guide">
+  <div class="sf-guide-item">
+    <div class="sf-guide-icon" style="background:rgba(22,199,132,.1);color:var(--success);"><i class="bi bi-shield-fill-check"></i></div>
     <div>
-      <div class="signal-card"><div class="signal-dot-wrap sd-green"></div><div><div class="signal-title">Score 70–100 = SAFE TO BUY</div><div class="signal-desc">All conditions are good. VIX is in range, OI is balanced, no traps detected.</div></div></div>
-      <div class="signal-card"><div class="signal-dot-wrap sd-gold"></div><div><div class="signal-title">Score 40–70 = CAUTION</div><div class="signal-desc">Some signals are unfavorable. Trade with smaller quantities only.</div></div></div>
-      <div class="signal-card"><div class="signal-dot-wrap sd-red"></div><div><div class="signal-title">Score 0–40 = AVOID BUYING</div><div class="signal-desc">High risk conditions. Option premiums may not move in your favor.</div></div></div>
+      <div class="sf-guide-title">Score 70–100 — Safe to Buy</div>
+      <div class="sf-guide-text">All conditions green. VIX normal, OI balanced, trend aligned. Enter with standard size.</div>
     </div>
-    <div style="font-size:12px;color:var(--t2);line-height:1.7;">
-      <p><b style="color:var(--t1);">5 factors are checked:</b></p>
-      <p>1. <b>ATR Score</b> — Is the market moving enough? Low ATR = options don't pay off.</p>
-      <p>2. <b>VIX Score</b> — Is volatility in the sweet spot? Too low = IV crush risk.</p>
-      <p>3. <b>OI Score</b> — Is there strong directional signal from Open Interest?</p>
-      <p>4. <b>IV Score</b> — Are premiums priced fairly? Too expensive = avoid.</p>
-      <p>5. <b>Structure Score</b> — Is the market trend supporting your direction?</p>
+  </div>
+  <div class="sf-guide-item">
+    <div class="sf-guide-icon" style="background:rgba(245,158,11,.1);color:#f59e0b;"><i class="bi bi-shield-exclamation"></i></div>
+    <div>
+      <div class="sf-guide-title">Score 40–70 — Caution</div>
+      <div class="sf-guide-text">Some signals unfavorable. Reduce quantity by 50%. Tighten stop-loss to 20%.</div>
+    </div>
+  </div>
+  <div class="sf-guide-item">
+    <div class="sf-guide-icon" style="background:rgba(255,77,109,.1);color:var(--danger);"><i class="bi bi-shield-slash-fill"></i></div>
+    <div>
+      <div class="sf-guide-title">Score 0–40 — Avoid Buying</div>
+      <div class="sf-guide-text">High risk conditions. Options likely to decay or move against you. Sit out.</div>
+    </div>
+  </div>
+  <div class="sf-guide-item">
+    <div class="sf-guide-icon" style="background:rgba(59,130,246,.1);color:var(--info);"><i class="bi bi-bar-chart-fill"></i></div>
+    <div>
+      <div class="sf-guide-title">5 Factors Checked</div>
+      <div class="sf-guide-text">ATR (movement), VIX (volatility), OI (positioning), IV (premium pricing), Structure (trend alignment).</div>
     </div>
   </div>
 </div>
+
 {% endblock %}
 
 {% block extra_js %}
+<style>
+@keyframes sfblink{0%,100%{opacity:1}50%{opacity:.2}}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
 <script>
-// ── Live spot via RT engine ──
+// Live spot bar
 if(window.RT){
-  const bar=document.getElementById('sd-live-bar');
-  if(bar) bar.style.display='flex';
+  const bar = document.getElementById('sd-live-bar');
+  if(bar) bar.style.display = 'flex';
   RT.setIndex('NIFTY');
   RT.on('realtime', function(d){
-    const s=document.getElementById('sd-live-spot'),c=document.getElementById('sd-live-chg'),ce=document.getElementById('sd-live-ce'),pe=document.getElementById('sd-live-pe'),ix=document.getElementById('sd-live-idx');
-    if(ix) ix.textContent=d.index;
-    if(s&&d.spot) s.textContent=Number(d.spot).toLocaleString('en-IN',{maximumFractionDigits:2});
-    if(c&&d.change_pct!==undefined){const p=Number(d.change_pct);c.textContent=(p>=0?'+':'')+p.toFixed(2)+'%';c.style.color=p>=0?'var(--green)':'var(--red)';}
-    if(ce&&d.atm_ce) ce.textContent='₹'+Number(d.atm_ce).toFixed(0);
-    if(pe&&d.atm_pe) pe.textContent='₹'+Number(d.atm_pe).toFixed(0);
+    const s = document.getElementById('sd-live-spot');
+    const c = document.getElementById('sd-live-chg');
+    const ce = document.getElementById('sd-live-ce');
+    const pe = document.getElementById('sd-live-pe');
+    const ix = document.getElementById('sd-live-idx');
+    if(ix) ix.textContent = d.index || 'NIFTY';
+    if(s && d.spot) s.textContent = '₹' + Number(d.spot).toLocaleString('en-IN', {maximumFractionDigits:0});
+    if(c && d.change_pct !== undefined){
+      const p = Number(d.change_pct);
+      c.textContent = (p >= 0 ? '+' : '') + p.toFixed(2) + '%';
+      c.style.color = p >= 0 ? 'var(--success)' : 'var(--danger)';
+    }
+    if(ce && d.atm_ce) ce.textContent = '₹' + Number(d.atm_ce).toFixed(0);
+    if(pe && d.atm_pe) pe.textContent = '₹' + Number(d.atm_pe).toFixed(0);
   });
 }
 
-// Load safety scores via API
+// Build safety content from API
 fetch('/api/safety-dashboard/')
-  .then(r=>r.json())
-  .then(data=>{
-    const el=document.getElementById('safetyContent');
-    if(!data || !data.scores || !data.scores.length) {
-      el.innerHTML='<div class="empty-state" style="padding:40px 20px;text-align:center;"><i class="bi bi-shield-slash" style="font-size:32px;opacity:.25;display:block;margin-bottom:10px;"></i><p style="color:var(--t2);font-size:13px;">Safety scores not available right now.</p><p style="color:var(--t3);font-size:11px;margin-top:6px;">This page updates during market hours (9:15 AM – 3:30 PM IST).<br>Come back when the market is open.</p><a href="/marketdata/daily-setup/" style="display:inline-block;margin-top:14px;padding:8px 18px;background:rgba(249,115,22,.1);color:var(--accent);border-radius:8px;text-decoration:none;font-size:12px;font-weight:700;">Go to Daily Setup →</a></div>';
+  .then(r => r.json())
+  .then(data => {
+    const el = document.getElementById('safetyContent');
+    if(!data || !data.scores || !data.scores.length){
+      el.innerHTML = `
+        <div style="text-align:center;padding:48px 20px;background:var(--bg-card);border:1px solid var(--border);border-radius:16px;">
+          <i class="bi bi-shield-slash" style="font-size:36px;color:var(--muted-2);display:block;margin-bottom:12px;"></i>
+          <div style="font-size:14px;font-weight:700;color:var(--muted);margin-bottom:6px;">Safety scores unavailable</div>
+          <div style="font-size:11px;color:var(--muted-2);line-height:1.55;">This page updates during market hours (9:15 AM – 3:30 PM IST).<br>Connect Upstox or come back when market is open.</div>
+          <a href="/marketdata/war-room/" style="display:inline-block;margin-top:16px;padding:9px 20px;background:rgba(59,130,246,.1);color:var(--info);border:1px solid rgba(59,130,246,.25);border-radius:10px;text-decoration:none;font-size:12px;font-weight:700;">Go to Daily Setup →</a>
+        </div>`;
       return;
     }
 
-    let html='';
+    let html = '';
 
-    // Event day warning banner
+    // Warnings
     if(data.event_warning){
-      html+=`<div class="event-banner danger"><i class="bi bi-exclamation-triangle-fill"></i>${data.event_warning}</div>`;
+      html += `<div style="background:rgba(255,77,109,.08);border:1.5px solid rgba(255,77,109,.3);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--danger);font-weight:700;"><i class="bi bi-exclamation-triangle-fill"></i>${data.event_warning}</div>`;
     }
-    // Cross-index conflict warning
     if(data.conflict_warning){
-      html+=`<div class="event-banner warning"><i class="bi bi-shuffle"></i>${data.conflict_warning}</div>`;
+      html += `<div style="background:rgba(245,158,11,.07);border:1.5px solid rgba(245,158,11,.3);border-radius:12px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;font-size:12px;color:#f59e0b;font-weight:700;"><i class="bi bi-shuffle"></i>${data.conflict_warning}</div>`;
     }
 
-    html+='<div class="grid-3" style="margin-bottom:14px;">';
-    (data.scores||[]).forEach(s=>{
-      const score=s.overall_score||0;
-      const clr=score>=65?'var(--green)':score>=50?'var(--gold)':'var(--red)';
-      const dash=380*(1-score/100);
-      const verdict=s.verdict||'CAUTION';
-      // Human-readable verdict labels
-      const verdictLabel={'SAFE':'SAFE TO TRADE','CAUTION':'CAUTION','AVOID':'AVOID BUYING','NEUTRAL':'CAUTION','SAFE_CALL':'SAFE','SAFE_PUT':'SAFE'}[verdict]||verdict;
-      html+=`<div class="page-card" style="text-align:center;">
-        <div style="font-size:11px;font-weight:700;color:var(--t3);margin-bottom:12px;">${s.index||'—'}</div>
-        <div class="safety-score-ring">
-          <svg viewBox="0 0 140 140" width="140" height="140">
-            <circle cx="70" cy="70" r="60" class="ring-track"/>
-            <circle cx="70" cy="70" r="60" class="ring-fill" style="stroke:${clr};stroke-dashoffset:${dash};"/>
-          </svg>
-          <div class="ring-label"><div class="ring-num" style="color:${clr};">${Math.round(score)}</div><div class="ring-sub">/ 100</div></div>
-        </div>
-        <div class="verdict-card verdict-${verdict}" style="margin-bottom:10px;">
-          <div style="font-size:14px;font-weight:800;">${verdictLabel}</div>
-          <div style="font-size:11px;margin-top:3px;">${s.suggested_side||'—'}</div>
-        </div>
-        <div style="font-size:11px;color:var(--t2);text-align:left;line-height:1.5;">${s.reasoning||''}</div>
-        ${s.positive_factors&&s.positive_factors.length?'<div style="margin-top:8px;">'+s.positive_factors.slice(0,3).map(f=>`<div style="font-size:10px;color:var(--green);">✓ ${f}</div>`).join('')+'</div>':''}
-        ${s.negative_factors&&s.negative_factors.length?'<div style="margin-top:4px;">'+s.negative_factors.slice(0,3).map(f=>`<div style="font-size:10px;color:var(--red);">✗ ${f}</div>`).join('')+'</div>':''}
-      </div>`;
+    // Score cards grid
+    html += '<div class="sf-grid">';
+    (data.scores || []).forEach((s, idx) => {
+      const score = Math.round(s.overall_score || 0);
+      const isGood = score >= 65;
+      const isMed  = score >= 40 && score < 65;
+      const clr    = isGood ? '#16C784' : isMed ? '#f59e0b' : '#FF4D6D';
+      const glowClr= isGood ? 'rgba(22,199,132,' : isMed ? 'rgba(245,158,11,' : 'rgba(255,77,109,';
+      // SVG dash: circumference = 2π×70 ≈ 439
+      const dash   = 439 * (1 - score / 100);
+      const verdict= s.verdict || 'CAUTION';
+      const vClass = isGood ? 'safe' : isMed ? 'caution' : 'avoid';
+      const vLabel = {
+        'SAFE': 'SAFE TO TRADE', 'SAFE_CALL': 'SAFE TO BUY CE',
+        'SAFE_PUT': 'SAFE TO BUY PE', 'CAUTION': 'CAUTION',
+        'AVOID': 'AVOID BUYING', 'NEUTRAL': 'CAUTION',
+        'WAIT': 'WAIT FOR SETUP',
+      }[verdict] || verdict.replace(/_/g, ' ');
+      const vSub = s.suggested_side || (isGood ? 'Conditions are favourable' : isMed ? 'Reduce quantity' : 'High risk — skip today');
+
+      // Component bars
+      let compHtml = '';
+      if(s.components && Object.keys(s.components).length){
+        compHtml = '<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">';
+        compHtml += '<div style="font-size:8px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);margin-bottom:8px;">Component Scores</div>';
+        Object.entries(s.components).forEach(([key, val]) => {
+          const v = Math.round(val || 0);
+          const vc = v >= 65 ? '#16C784' : v >= 40 ? '#f59e0b' : '#FF4D6D';
+          const label = key.replace(/_score$/,'').replace(/_/g,' ');
+          compHtml += `
+            <div class="sf-comp">
+              <div class="sf-comp-row">
+                <span class="sf-comp-lbl">${label.charAt(0).toUpperCase()+label.slice(1)}</span>
+                <div class="sf-comp-track"><div class="sf-comp-fill" style="width:${v}%;background:${vc};"></div></div>
+                <span class="sf-comp-val" style="color:${vc};">${v}</span>
+              </div>
+            </div>`;
+        });
+        compHtml += '</div>';
+      }
+
+      // Positive/negative factors
+      let factorsHtml = '';
+      if((s.positive_factors && s.positive_factors.length) || (s.negative_factors && s.negative_factors.length)){
+        factorsHtml = '<div class="sf-factors">';
+        (s.positive_factors || []).slice(0,3).forEach(f => {
+          factorsHtml += `<div class="sf-factor pos"><i class="bi bi-check-circle-fill"></i><span>${f}</span></div>`;
+        });
+        (s.negative_factors || []).slice(0,3).forEach(f => {
+          factorsHtml += `<div class="sf-factor neg"><i class="bi bi-x-circle-fill"></i><span>${f}</span></div>`;
+        });
+        factorsHtml += '</div>';
+      }
+
+      html += `
+        <div class="sf-card">
+          <div class="sf-card-shine" style="background:radial-gradient(circle,${clr},transparent);"></div>
+          <div style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted-2);text-align:center;margin-bottom:14px;">${s.index || 'INDEX'}</div>
+
+          <!-- Ring gauge -->
+          <div class="sf-ring-wrap" style="filter:drop-shadow(0 0 16px ${glowClr}0.25))">
+            <svg viewBox="0 0 160 160" width="160" height="160">
+              <circle cx="80" cy="80" r="70" class="sf-ring-track"/>
+              <circle cx="80" cy="80" r="70" class="sf-ring-fill"
+                style="stroke:${clr};stroke-dashoffset:${dash.toFixed(1)};box-shadow:0 0 20px ${clr};"/>
+            </svg>
+            <div class="sf-ring-lbl">
+              <div class="sf-ring-num" style="color:${clr};">${score}</div>
+              <div class="sf-ring-sub">/ 100</div>
+            </div>
+          </div>
+
+          <!-- Verdict -->
+          <div class="sf-verdict ${vClass}">
+            <div class="sf-verdict-main">${vLabel}</div>
+            <div class="sf-verdict-sub">${vSub}</div>
+          </div>
+
+          <!-- Reasoning -->
+          ${s.reasoning ? `<div style="font-size:11px;color:var(--muted);line-height:1.55;margin-bottom:8px;">${s.reasoning}</div>` : ''}
+
+          ${factorsHtml}
+          ${compHtml}
+        </div>`;
     });
-    html+='</div>';
+    html += '</div>';
 
-    // Radar chart section (if component breakdown is available)
+    // Radar charts if available
     if(data.scores && data.scores.length > 0 && data.scores[0].components){
-      html += '<div id="safetyRadarWrap" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:14px;"></div>';
+      html += '<div id="radarRow" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:14px;"></div>';
     }
 
-    el.innerHTML=html;
+    el.innerHTML = html;
 
-    // Render ApexCharts radar for each index
-    if(data.scores && typeof ApexCharts !== 'undefined'){
-      data.scores.forEach(function(s, i){
+    // Render radar charts
+    if(typeof ApexCharts !== 'undefined'){
+      data.scores.forEach((s, i) => {
         if(!s.components) return;
-        var containerId = 'radarChart_' + i;
-        var wrap = document.getElementById('safetyRadarWrap');
-        if(!wrap) return;
-        var div = document.createElement('div');
-        div.innerHTML = '<div style="background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:16px"><div style="font-size:11px;font-weight:700;color:var(--t2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.6px">' + (s.index||'') + ' Component Breakdown</div><div id="' + containerId + '"></div></div>';
-        wrap.appendChild(div);
-
-        var cats = Object.keys(s.components);
-        var vals = cats.map(function(k){ return Math.round(s.components[k] || 0); });
-        var clr = (s.overall_score||0) >= 65 ? '#22c55e' : (s.overall_score||0) >= 50 ? '#f59e0b' : '#ef4444';
-
-        new ApexCharts(document.getElementById(containerId), {
-          series:[{name:'Score', data: vals}],
-          chart:{type:'radar', height:220, background:'transparent', toolbar:{show:false}},
-          xaxis:{categories: cats.map(function(c){ return c.replace(/_/g,' ').toUpperCase(); })},
-          fill:{opacity:.25},
-          stroke:{width:2},
-          markers:{size:4},
-          colors:[clr],
-          plotOptions:{radar:{polygons:{strokeColors:'rgba(255,255,255,.07)',fill:{colors:['rgba(255,255,255,.02)','rgba(255,255,255,.01)']}}}},
-          yaxis:{show:false, min:0, max:100},
+        const row = document.getElementById('radarRow');
+        if(!row) return;
+        const div = document.createElement('div');
+        const cid = 'radar_' + i;
+        div.innerHTML = `<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px"><div style="font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);margin-bottom:8px;">${(s.index||'')} — Component Radar</div><div id="${cid}"></div></div>`;
+        row.appendChild(div);
+        const score = s.overall_score || 0;
+        const clr = score >= 65 ? '#16C784' : score >= 40 ? '#f59e0b' : '#FF4D6D';
+        const cats = Object.keys(s.components);
+        const vals = cats.map(k => Math.round(s.components[k] || 0));
+        new ApexCharts(document.getElementById(cid), {
+          series:[{name:'Score',data:vals}],
+          chart:{type:'radar',height:220,background:'transparent',toolbar:{show:false}},
+          xaxis:{categories:cats.map(c=>c.replace(/_score$/,'').replace(/_/g,' ').toUpperCase())},
+          fill:{opacity:.2},stroke:{width:2},markers:{size:4},colors:[clr],
+          plotOptions:{radar:{polygons:{strokeColors:'rgba(255,255,255,.06)',fill:{colors:['rgba(255,255,255,.02)','rgba(255,255,255,.01)']}}}},
+          yaxis:{show:false,min:0,max:100},
           theme:{mode:'dark'},
-          tooltip:{theme:'dark', y:{formatter: function(v){ return v+'/100'; }}},
+          tooltip:{theme:'dark',y:{formatter:v=>v+'/100'}},
         }).render();
       });
     }
   })
-  .catch(()=>{
-    document.getElementById('safetyContent').innerHTML='<div class="empty-state"><i class="bi bi-exclamation-circle"></i><p>Safety API unavailable. Install rest_framework and run update_safety_indicators.</p></div>';
+  .catch(() => {
+    document.getElementById('safetyContent').innerHTML = `
+      <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:28px;text-align:center;">
+        <i class="bi bi-exclamation-circle" style="font-size:28px;color:var(--danger);display:block;margin-bottom:10px;"></i>
+        <div style="font-size:13px;color:var(--muted);">Safety API unavailable.</div>
+        <div style="font-size:11px;color:var(--muted-2);margin-top:6px;">Ensure <code>/api/safety-dashboard/</code> is responding.</div>
+      </div>`;
   });
 </script>
 {% endblock %}

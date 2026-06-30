@@ -33,15 +33,15 @@ import requests as _req
 
 logger = logging.getLogger(__name__)
 
-BOT_TOKEN    = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-API_BASE     = f"https://api.telegram.org/bot{BOT_TOKEN}"
+BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+API_BASE = f"https://api.telegram.org/bot{BOT_TOKEN}"
 POLL_TIMEOUT = 20
 
 VALID_INDICES = {"NIFTY", "SENSEX"}
 
 # ── In-memory state ────────────────────────────────────────────────────────────
-_chat_prefs: dict = {}      # chat_id (str) → set of subscribed indices
-_prefs_lock  = threading.Lock()
+_chat_prefs: dict = {}  # chat_id (str) → set of subscribed indices
+_prefs_lock = threading.Lock()
 _prefs_loaded = False
 _last_update_id = 0
 
@@ -67,7 +67,9 @@ def send(chat_id, text: str, parse_mode: str = "HTML") -> bool:
         return False
 
 
-def _send_keyboard(chat_id, text: str, keyboard: dict, parse_mode: str = "HTML") -> dict:
+def _send_keyboard(
+    chat_id, text: str, keyboard: dict, parse_mode: str = "HTML"
+) -> dict:
     if not BOT_TOKEN:
         return {}
     try:
@@ -88,7 +90,9 @@ def _send_keyboard(chat_id, text: str, keyboard: dict, parse_mode: str = "HTML")
         return {}
 
 
-def _edit_message_keyboard(chat_id, message_id: int, text: str, keyboard: dict, parse_mode: str = "HTML"):
+def _edit_message_keyboard(
+    chat_id, message_id: int, text: str, keyboard: dict, parse_mode: str = "HTML"
+):
     if not BOT_TOKEN:
         return
     try:
@@ -152,9 +156,9 @@ def _load_prefs_from_db():
     owner = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
     try:
         from accounts.models import UserProfile
+
         profiles = (
-            UserProfile.objects
-            .exclude(telegram_chat_id="")
+            UserProfile.objects.exclude(telegram_chat_id="")
             .exclude(telegram_chat_id__isnull=True)
             .values_list("telegram_chat_id", "telegram_indices")
         )
@@ -185,6 +189,7 @@ def _set_user_indices(chat_id: str, indices: set):
         _chat_prefs[str(chat_id)] = indices
     try:
         from accounts.models import UserProfile
+
         profile = UserProfile.objects.filter(telegram_chat_id=str(chat_id)).first()
         if profile:
             profile.telegram_indices = ",".join(sorted(indices))
@@ -203,6 +208,7 @@ def _register_chat_id(chat_id: str, username: str = ""):
     try:
         from django.contrib.auth.models import User
         from accounts.models import UserProfile
+
         superusers = User.objects.filter(is_superuser=True).order_by("id")
         if superusers.exists():
             profile, _ = UserProfile.objects.get_or_create(user=superusers.first())
@@ -249,62 +255,79 @@ def _r(n, dec: int = 0) -> str:
 def _grade_from_conf(conf_int: int, vix: float = 15.0, dte: int = 5) -> str:
     """Compute quality grade A+/A/B/C/D from confidence + risk factors."""
     adj = conf_int
-    if vix > 22: adj -= 10
-    if dte == 0: adj -= 8
-    elif dte <= 2: adj -= 4
+    if vix > 22:
+        adj -= 10
+    if dte == 0:
+        adj -= 8
+    elif dte <= 2:
+        adj -= 4
     adj = max(0, adj)
-    if adj >= 82: return "A+"
-    if adj >= 68: return "A"
-    if adj >= 52: return "B"
-    if adj >= 38: return "C"
+    if adj >= 82:
+        return "A+"
+    if adj >= 68:
+        return "A"
+    if adj >= 52:
+        return "B"
+    if adj >= 38:
+        return "C"
     return "D"
 
 
 def _grade_label(grade: str) -> str:
-    return {"A+": "INSTITUTIONAL", "A": "STRONG", "B": "TRADABLE",
-            "C": "RISKY", "D": "AVOID"}.get(grade, grade)
+    return {
+        "A+": "INSTITUTIONAL",
+        "A": "STRONG",
+        "B": "TRADABLE",
+        "C": "RISKY",
+        "D": "AVOID",
+    }.get(grade, grade)
 
 
 def fmt_entry_signal(alert) -> str:
     """Premium institutional-style BUY signal for option buyers."""
     if hasattr(alert, "index"):
-        idx      = alert.index
-        side     = alert.direction
-        strike   = alert.strike
+        idx = alert.index
+        side = alert.direction
+        strike = alert.strike
         entry_lo = float(alert.entry_lo)
         entry_hi = float(alert.entry_hi)
-        t1       = float(alert.target1)
-        t2       = float(alert.target2)
-        sl       = float(alert.stop_loss)
-        conf     = alert.confidence
-        vix      = float(alert.vix_at_signal) if alert.vix_at_signal else 15.0
-        trigger  = getattr(alert, "trigger_rule", "") or ""
-        avoid    = getattr(alert, "avoid_rule", "") or ""
-        rr       = float(alert.rr_ratio)
-        dte      = getattr(alert, "dte", 5) or 5
+        t1 = float(alert.target1)
+        t2 = float(alert.target2)
+        sl = float(alert.stop_loss)
+        conf = alert.confidence
+        vix = float(alert.vix_at_signal) if alert.vix_at_signal else 15.0
+        trigger = getattr(alert, "trigger_rule", "") or ""
+        avoid = getattr(alert, "avoid_rule", "") or ""
+        rr = float(alert.rr_ratio)
+        dte = getattr(alert, "dte", 5) or 5
     else:
         d = dict(alert)
         idx, side, strike = d["index"], d["direction"], d["strike"]
         entry_lo = float(d.get("entry_lo", 0))
         entry_hi = float(d.get("entry_hi", 0))
-        t1, t2, sl = float(d.get("target1", 0)), float(d.get("target2", 0)), float(d.get("stop_loss", 0))
+        t1, t2, sl = (
+            float(d.get("target1", 0)),
+            float(d.get("target2", 0)),
+            float(d.get("stop_loss", 0)),
+        )
         conf = d.get("confidence", 50)
         vix = float(d.get("vix", 15.0))
         trigger, avoid, rr = "", "", float(d.get("rr_ratio", 0))
         dte = int(d.get("dte", 5))
 
     import pytz, datetime as _dt
+
     ist = pytz.timezone("Asia/Kolkata")
     now = _dt.datetime.now(ist).strftime("%I:%M %p IST")
 
-    conf_int  = int(conf) if isinstance(conf, (int, float)) else 50
-    bar       = "█" * (conf_int // 10) + "░" * (10 - conf_int // 10)
+    conf_int = int(conf) if isinstance(conf, (int, float)) else 50
+    bar = "█" * (conf_int // 10) + "░" * (10 - conf_int // 10)
     entry_mid = (entry_lo + entry_hi) / 2
-    grade     = _grade_from_conf(conf_int, vix, dte)
-    glabel    = _grade_label(grade)
+    grade = _grade_from_conf(conf_int, vix, dte)
+    glabel = _grade_label(grade)
 
     side_emoji = "🟢" if side == "CE" else "🔴"
-    action     = f"BUY {strike} {'CALL' if side=='CE' else 'PUT'} ({side})"
+    action = f"BUY {strike} {'CALL' if side=='CE' else 'PUT'} ({side})"
 
     # Entry status based on midpoint
     entry_status = "✅ VALID ENTRY"  # default — alert engine checks this before sending
@@ -355,44 +378,48 @@ fmt_alert = fmt_entry_signal
 def fmt_sl_hit(alert, current_price: float) -> str:
     """EXIT alert — stop loss hit. Premium format."""
     import pytz, datetime as _dt
+
     ist = pytz.timezone("Asia/Kolkata")
     now = _dt.datetime.now(ist).strftime("%I:%M %p IST")
 
-    idx      = getattr(alert, "index", "NIFTY")
-    side     = getattr(alert, "direction", "CE")
-    strike   = getattr(alert, "strike", 0)
-    sl       = float(getattr(alert, "stop_loss", 0))
+    idx = getattr(alert, "index", "NIFTY")
+    side = getattr(alert, "direction", "CE")
+    strike = getattr(alert, "strike", 0)
+    sl = float(getattr(alert, "stop_loss", 0))
     entry_hi = float(getattr(alert, "entry_hi", 0))
     loss_pct = round((current_price - entry_hi) / entry_hi * 100, 1) if entry_hi else 0
 
-    return "\n".join([
-        "🚨 <b>STOP LOSS HIT — EXIT NOW</b>",
-        "─" * 24,
-        f"<b>INDEX:</b>  {idx}",
-        f"<b>POSITION:</b> {strike} {side}",
-        "",
-        f"<b>EXIT PRICE:</b>  {_r(current_price, 1)}",
-        f"<b>SL LEVEL:</b>   {_r(sl, 1)}",
-        f"<b>LOSS:</b>        {loss_pct:.1f}%",
-        "",
-        "🔴 <b>Close this position immediately.</b>",
-        "🛡 Do NOT average. Capital first.",
-        "📊 Wait for next clean setup.",
-        "",
-        f"<i>{now}</i>",
-    ])
+    return "\n".join(
+        [
+            "🚨 <b>STOP LOSS HIT — EXIT NOW</b>",
+            "─" * 24,
+            f"<b>INDEX:</b>  {idx}",
+            f"<b>POSITION:</b> {strike} {side}",
+            "",
+            f"<b>EXIT PRICE:</b>  {_r(current_price, 1)}",
+            f"<b>SL LEVEL:</b>   {_r(sl, 1)}",
+            f"<b>LOSS:</b>        {loss_pct:.1f}%",
+            "",
+            "🔴 <b>Close this position immediately.</b>",
+            "🛡 Do NOT average. Capital first.",
+            "📊 Wait for next clean setup.",
+            "",
+            f"<i>{now}</i>",
+        ]
+    )
 
 
 def fmt_target_hit(alert, level: str, current_price: float) -> str:
     """Book-profit alert — T1 or T2 hit. Premium format."""
     import pytz, datetime as _dt
+
     ist = pytz.timezone("Asia/Kolkata")
     now = _dt.datetime.now(ist).strftime("%I:%M %p IST")
 
-    idx      = getattr(alert, "index", "NIFTY")
-    side     = getattr(alert, "direction", "CE")
-    strike   = getattr(alert, "strike", 0)
-    t2       = float(getattr(alert, "target2", 0))
+    idx = getattr(alert, "index", "NIFTY")
+    side = getattr(alert, "direction", "CE")
+    strike = getattr(alert, "strike", 0)
+    t2 = float(getattr(alert, "target2", 0))
     entry_hi = float(getattr(alert, "entry_hi", 0))
     gain_pct = round((current_price - entry_hi) / entry_hi * 100, 1) if entry_hi else 0
 
@@ -414,33 +441,37 @@ def fmt_target_hit(alert, level: str, current_price: float) -> str:
             f"Hold rest for Target 2 → {_r(t2, 1)}",
         ]
 
-    lines = [
-        header,
-        "─" * 24,
-        f"<b>INDEX:</b>    {idx}",
-        f"<b>POSITION:</b> {strike} {side}",
-        f"<b>HIT AT:</b>   {_r(current_price, 1)}",
-        f"<b>GAIN:</b>     +{gain_pct:.1f}%",
-        "",
-    ] + action_lines + ["", f"<i>{now}</i>"]
+    lines = (
+        [
+            header,
+            "─" * 24,
+            f"<b>INDEX:</b>    {idx}",
+            f"<b>POSITION:</b> {strike} {side}",
+            f"<b>HIT AT:</b>   {_r(current_price, 1)}",
+            f"<b>GAIN:</b>     +{gain_pct:.1f}%",
+            "",
+        ]
+        + action_lines
+        + ["", f"<i>{now}</i>"]
+    )
     return "\n".join(lines)
 
 
 def fmt_setup_summary(index: str, data: dict) -> str:
     """Clean morning setup message for Telegram."""
-    sig    = data.get("signal", {})
-    bias   = sig.get("direction_bias") or sig.get("bias", "NEUTRAL")
-    side   = sig.get("direction", "WAIT")
+    sig = data.get("signal", {})
+    bias = sig.get("direction_bias") or sig.get("bias", "NEUTRAL")
+    side = sig.get("direction", "WAIT")
     strike = sig.get("strike", 0)
-    prem   = sig.get("premium", 0)
-    conf   = sig.get("confidence", 50)
-    cl     = sig.get("confidence_label", "LOW")
-    sl     = sig.get("sl", 0)
-    t1     = sig.get("t1", 0)
-    t2     = sig.get("t2", 0)
-    be     = sig.get("breakeven", 0)
-    ce_w   = data.get("ce_wall") or sig.get("ce_wall", 0)
-    pe_w   = data.get("pe_wall") or sig.get("pe_wall", 0)
+    prem = sig.get("premium", 0)
+    conf = sig.get("confidence", 50)
+    cl = sig.get("confidence_label", "LOW")
+    sl = sig.get("sl", 0)
+    t1 = sig.get("t1", 0)
+    t2 = sig.get("t2", 0)
+    be = sig.get("breakeven", 0)
+    ce_w = data.get("ce_wall") or sig.get("ce_wall", 0)
+    pe_w = data.get("pe_wall") or sig.get("pe_wall", 0)
 
     BIAS_EMOJI = {"BULLISH": "🟢", "BEARISH": "🔴", "NEUTRAL": "🟡"}
     SIDE_EMOJI = {"CE": "📈", "PE": "📉", "WAIT": "⏸"}
@@ -450,68 +481,74 @@ def fmt_setup_summary(index: str, data: dict) -> str:
 
     trade_line = (
         f"{se_icon} <b>BUY {index} {strike} {side}  @  {_r(prem, 2)}</b>"
-        if side != "WAIT" else
-        "⏸ <b>WAIT</b> — signals not aligned"
+        if side != "WAIT"
+        else "⏸ <b>WAIT</b> — signals not aligned"
     )
 
-    return "\n".join([
-        f"<b>🔔 {index} Morning Setup  —  {now}</b>",
-        "━" * 26,
-        f"{be_icon} <b>Bias: {bias}</b>  ·  {cl}  ·  {conf}%",
-        "",
-        f"  Spot      <b>{_r(data.get('spot', 0), 0)}</b>",
-        f"  VIX       <b>{data.get('vix', 0):.1f}</b>",
-        f"  PCR       <b>{data.get('pcr', 0):.2f}</b>",
-        f"  Max Pain  <b>{data.get('max_pain', 0):,}</b>",
-        "",
-        trade_line,
-        f"  Stop Loss   <b>{_r(sl, 2)}</b>",
-        f"  Target 1    <b>{_r(t1, 2)}</b>",
-        f"  Target 2    <b>{_r(t2, 2)}</b>",
-        f"  Break-even  <b>{be:,.0f}</b>",
-        "",
-        f"  🧱 Resistance  <b>{ce_w:,}</b>  ·  🛡 Support  <b>{pe_w:,}</b>",
-        f"  Straddle: {_r(data.get('straddle', 0), 2)}  ·  IV: {data.get('atm_iv', 0):.1f}%",
-    ])
+    return "\n".join(
+        [
+            f"<b>🔔 {index} Morning Setup  —  {now}</b>",
+            "━" * 26,
+            f"{be_icon} <b>Bias: {bias}</b>  ·  {cl}  ·  {conf}%",
+            "",
+            f"  Spot      <b>{_r(data.get('spot', 0), 0)}</b>",
+            f"  VIX       <b>{data.get('vix', 0):.1f}</b>",
+            f"  PCR       <b>{data.get('pcr', 0):.2f}</b>",
+            f"  Max Pain  <b>{data.get('max_pain', 0):,}</b>",
+            "",
+            trade_line,
+            f"  Stop Loss   <b>{_r(sl, 2)}</b>",
+            f"  Target 1    <b>{_r(t1, 2)}</b>",
+            f"  Target 2    <b>{_r(t2, 2)}</b>",
+            f"  Break-even  <b>{be:,.0f}</b>",
+            "",
+            f"  🧱 Resistance  <b>{ce_w:,}</b>  ·  🛡 Support  <b>{pe_w:,}</b>",
+            f"  Straddle: {_r(data.get('straddle', 0), 2)}  ·  IV: {data.get('atm_iv', 0):.1f}%",
+        ]
+    )
 
 
 def fmt_status(index: str = "NIFTY") -> str:
     """Live market status message."""
     try:
         from optionchain.data_cache import get as cache_get
+
         data = cache_get(index)
         if not data:
             from optionchain.services import _fetch_live_spot_and_vix
+
             spot, vix = _fetch_live_spot_and_vix(index)
             return (
                 f"<b>{index} Live Status</b>\n"
                 f"Spot: {_r(spot, 0)}  VIX: {vix:.1f}\n"
                 f"<i>(cache warming — try again in 5s)</i>"
             )
-        sig  = data.get("signal", {})
+        sig = data.get("signal", {})
         bias = sig.get("direction_bias") or sig.get("bias", "NEUTRAL")
         side = sig.get("direction", "WAIT")
-        be   = {"BULLISH": "🟢", "BEARISH": "🔴", "NEUTRAL": "🟡"}.get(bias, "🟡")
+        be = {"BULLISH": "🟢", "BEARISH": "🔴", "NEUTRAL": "🟡"}.get(bias, "🟡")
         ts = data.get("ts", "")
         if hasattr(ts, "strftime"):
             ts = ts.strftime("%H:%M IST")
 
-        return "\n".join([
-            f"<b>📊 {index} Live  —  {ts}</b>",
-            "━" * 24,
-            f"  Spot     <b>{_r(data['spot'], 0)}</b>",
-            f"  ATM      <b>{data['atm']:,}</b>",
-            f"  VIX      <b>{data['vix']:.1f}</b>",
-            f"  PCR      <b>{data['pcr']:.2f}</b>",
-            f"  Max Pain <b>{data['max_pain']:,}</b>",
-            "",
-            f"{be} <b>{bias}</b>  ·  {sig.get('confidence', 0)}%  ({sig.get('confidence_label', 'LOW')})",
-            f"  Signal: {side} {sig.get('strike', '')}  @  {_r(sig.get('premium', 0), 2)}",
-            f"  SL {_r(sig.get('sl', 0), 2)}  ·  T1 {_r(sig.get('t1', 0), 2)}",
-            "",
-            f"  🧱 CE wall  {data.get('ce_wall', 0):,}  ·  🛡 PE wall  {data.get('pe_wall', 0):,}",
-            f"  ATM CE {_r(data['atm_ce'], 2)}  ·  ATM PE {_r(data['atm_pe'], 2)}",
-        ])
+        return "\n".join(
+            [
+                f"<b>📊 {index} Live  —  {ts}</b>",
+                "━" * 24,
+                f"  Spot     <b>{_r(data['spot'], 0)}</b>",
+                f"  ATM      <b>{data['atm']:,}</b>",
+                f"  VIX      <b>{data['vix']:.1f}</b>",
+                f"  PCR      <b>{data['pcr']:.2f}</b>",
+                f"  Max Pain <b>{data['max_pain']:,}</b>",
+                "",
+                f"{be} <b>{bias}</b>  ·  {sig.get('confidence', 0)}%  ({sig.get('confidence_label', 'LOW')})",
+                f"  Signal: {side} {sig.get('strike', '')}  @  {_r(sig.get('premium', 0), 2)}",
+                f"  SL {_r(sig.get('sl', 0), 2)}  ·  T1 {_r(sig.get('t1', 0), 2)}",
+                "",
+                f"  🧱 CE wall  {data.get('ce_wall', 0):,}  ·  🛡 PE wall  {data.get('pe_wall', 0):,}",
+                f"  ATM CE {_r(data['atm_ce'], 2)}  ·  ATM PE {_r(data['atm_pe'], 2)}",
+            ]
+        )
     except Exception as e:
         return f"⚠️ Could not fetch {index} status: {e}"
 
@@ -520,13 +557,14 @@ def fmt_chain(index: str = "NIFTY") -> str:
     """ATM ±3 option chain snapshot."""
     try:
         from optionchain.data_cache import get as cache_get
+
         data = cache_get(index)
         if not data:
             return "⏳ Cache warming — try again in a few seconds."
-        spot  = data["spot"]
-        atm   = data["atm"]
+        spot = data["spot"]
+        atm = data["atm"]
         chain = data["chain"]
-        step  = {"NIFTY": 50, "SENSEX": 100}.get(index, 50)
+        step = {"NIFTY": 50, "SENSEX": 100}.get(index, 50)
         ts = data.get("ts", "")
         if hasattr(ts, "strftime"):
             ts = ts.strftime("%H:%M IST")
@@ -538,11 +576,11 @@ def fmt_chain(index: str = "NIFTY") -> str:
             f"<pre>{'Strike':>7}  {'CE LTP':>8}  {'PE LTP':>8}  {'CE OI':>10}</pre>",
         ]
         for i in range(-3, 4):
-            k   = atm + i * step
+            k = atm + i * step
             row = chain.get(k, {})
-            ce  = row.get("ce", 0)
-            pe  = row.get("pe", 0)
-            oi  = row.get("ce_oi", 0)
+            ce = row.get("ce", 0)
+            pe = row.get("pe", 0)
+            oi = row.get("ce_oi", 0)
             oi_s = f"{oi // 100000:.1f}L" if oi >= 100000 else str(oi)
             marker = " ◄ ATM" if k == atm else ""
             lines.append(
@@ -581,8 +619,8 @@ WELCOME = (
 # ── Command handler ────────────────────────────────────────────────────────────
 def handle_command(chat_id: str, text: str, username: str = ""):
     parts = (text or "").strip().split()
-    cmd   = parts[0].lower().split("@")[0]
-    args  = parts[1:]
+    cmd = parts[0].lower().split("@")[0]
+    args = parts[1:]
 
     if cmd in ("/start", "start"):
         _register_chat_id(chat_id, username)
@@ -594,7 +632,7 @@ def handle_command(chat_id: str, text: str, username: str = ""):
         send(chat_id, fmt_master_prediction("NIFTY"))
 
     elif cmd in ("/subscribe", "/sub"):
-        indices  = _get_user_indices(chat_id)
+        indices = _get_user_indices(chat_id)
         kb_text, kb = _subscription_keyboard_data(indices)
         _send_keyboard(chat_id, kb_text, kb)
 
@@ -602,7 +640,10 @@ def handle_command(chat_id: str, text: str, username: str = ""):
         indices = _get_user_indices(chat_id)
         if indices:
             subs_str = "  ".join(f"✅ <b>{i}</b>" for i in sorted(indices))
-            send(chat_id, f"📊 <b>Your subscriptions:</b>\n\n{subs_str}\n\nSend /subscribe to change.")
+            send(
+                chat_id,
+                f"📊 <b>Your subscriptions:</b>\n\n{subs_str}\n\nSend /subscribe to change.",
+            )
         else:
             send(chat_id, "⚠️ No indices selected. Send /subscribe to choose.")
 
@@ -644,16 +685,20 @@ def handle_command(chat_id: str, text: str, username: str = ""):
         send(chat_id, WELCOME)
 
     else:
-        send(chat_id, (
-            "❓ Unknown command.\n\n"
-            "Try: /predict /nifty /sensex\n"
-            "/alert /setup /chain /status /help"
-        ))
+        send(
+            chat_id,
+            (
+                "❓ Unknown command.\n\n"
+                "Try: /predict /nifty /sensex\n"
+                "/alert /setup /chain /status /help"
+            ),
+        )
 
 
 # ── Callback query handler (inline keyboard presses) ──────────────────────────
-def handle_callback(callback_id: str, chat_id: str, data: str,
-                    username: str = "", msg_id: int = None):
+def handle_callback(
+    callback_id: str, chat_id: str, data: str, username: str = "", msg_id: int = None
+):
     _answer_callback(callback_id)
 
     if data.startswith("toggle_"):
@@ -676,13 +721,17 @@ def handle_callback(callback_id: str, chat_id: str, data: str,
             subs_str = ", ".join(sorted(indices))
             send(chat_id, f"✅ <b>Saved!</b> Alerts enabled for: <b>{subs_str}</b>")
         else:
-            send(chat_id, "⚠️ No indices selected. You won't receive any alerts.\nSend /subscribe to choose.")
+            send(
+                chat_id,
+                "⚠️ No indices selected. You won't receive any alerts.\nSend /subscribe to choose.",
+            )
 
 
 # ── Internal helpers ───────────────────────────────────────────────────────────
 def _send_setup_for(chat_id: str, index: str):
     try:
         from optionchain.data_cache import get as cache_get, _refresh_one
+
         data = cache_get(index)
         if not data:
             send(chat_id, "⏳ Fetching setup — please wait...")
@@ -699,11 +748,13 @@ def _send_setup_for(chat_id: str, index: str):
 def fmt_master_prediction(index: str) -> str:
     """Format a prediction message from the master signal engine."""
     import pytz, datetime as _dt
+
     ist = pytz.timezone("Asia/Kolkata")
     now_str = _dt.datetime.now(ist).strftime("%d %b %Y  %I:%M %p IST")
 
     try:
         from marketdata.master_signal_engine import generate_trade_signal_for_index
+
         sig = generate_trade_signal_for_index(index)
     except Exception as e:
         return f"⚠️ Could not compute {index} signal: {e}"
@@ -712,6 +763,7 @@ def fmt_master_prediction(index: str) -> str:
         # Fall back to cache signal
         try:
             from optionchain.data_cache import get as _cg
+
             dc = _cg(index)
             if dc:
                 s = dc.get("signal", {})
@@ -727,27 +779,29 @@ def fmt_master_prediction(index: str) -> str:
             pass
         return f"⚠️ {index}: No signal — market closed or data unavailable."
 
-    side       = sig["trade_side"]
-    strike     = sig["strike"]
-    entry_lo   = sig["entry_lo"]
-    entry_hi   = sig["entry_hi"]
-    stop_loss  = sig["stop_loss"]
-    t1         = sig["target1"]
-    t2         = sig["target2"]
+    side = sig["trade_side"]
+    strike = sig["strike"]
+    entry_lo = sig["entry_lo"]
+    entry_hi = sig["entry_hi"]
+    stop_loss = sig["stop_loss"]
+    t1 = sig["target1"]
+    t2 = sig["target2"]
     conf_score = sig["confidence_score"]
-    conf       = sig["confidence"]
-    grade      = sig.get("quality_grade", "?")
-    glabel     = sig.get("quality_label", "")
-    spot       = sig["spot"]
-    vix        = sig["vix"]
-    pcr        = sig["pcr"]
-    dte        = sig.get("dte", 0)
-    ai_coach   = sig.get("ai_coach", "")
-    direction  = sig.get("direction", "")
+    conf = sig["confidence"]
+    grade = sig.get("quality_grade", "?")
+    glabel = sig.get("quality_label", "")
+    spot = sig["spot"]
+    vix = sig["vix"]
+    pcr = sig["pcr"]
+    dte = sig.get("dte", 0)
+    ai_coach = sig.get("ai_coach", "")
+    direction = sig.get("direction", "")
 
     side_emoji = "📈" if side == "CE" else "📉"
-    conf_bar   = "█" * (conf_score // 10) + "░" * (10 - conf_score // 10)
-    grade_emoji = {"A+": "🏆", "A": "✅", "B": "📊", "C": "⚠️", "D": "❌"}.get(grade, "📊")
+    conf_bar = "█" * (conf_score // 10) + "░" * (10 - conf_score // 10)
+    grade_emoji = {"A+": "🏆", "A": "✅", "B": "📊", "C": "⚠️", "D": "❌"}.get(
+        grade, "📊"
+    )
 
     lines = [
         f"<b>🔮 {index} PREDICTION  —  {now_str}</b>",
@@ -775,7 +829,9 @@ def fmt_master_prediction(index: str) -> str:
             em = sc_emoji.get(sc["label"], "•")
             wait = sc["wait"]
             option_type = "CALL" if sc["side"] == "CE" else "PUT"
-            lines.append(f"  {em} <b>{sc['label']}</b>: {sc['strike']} {option_type}  @  {_r(sc['entry_lo'], 1)}–{_r(sc['entry_hi'], 1)}  [{wait}]")
+            lines.append(
+                f"  {em} <b>{sc['label']}</b>: {sc['strike']} {option_type}  @  {_r(sc['entry_lo'], 1)}–{_r(sc['entry_hi'], 1)}  [{wait}]"
+            )
 
     # AI coach (first 160 chars)
     if ai_coach and conf_score > 0:
@@ -785,6 +841,7 @@ def fmt_master_prediction(index: str) -> str:
     # Live news sentiment (top 3 headlines)
     try:
         from marketdata.news_engine import fetch_news
+
         news = fetch_news(max_items=3)
         if news:
             lines.append("")
@@ -813,14 +870,21 @@ def _generate_and_send_alert(chat_id: str, index: str):
 # ── Public notification triggers ───────────────────────────────────────────────
 def notify_alert(alert):
     """Call when a new TradeAlert is created — sends BUY signal to subscribed users."""
-    idx = getattr(alert, "index", None) or (alert.get("index") if isinstance(alert, dict) else "")
+    idx = getattr(alert, "index", None) or (
+        alert.get("index") if isinstance(alert, dict) else ""
+    )
     if not idx:
         return
     try:
         if BOT_TOKEN:
             broadcast_to_index(idx, fmt_entry_signal(alert))
-            logger.info("Telegram BUY alert sent for %s %s", idx, getattr(alert, "direction", ""))
+            logger.info(
+                "Telegram BUY alert sent for %s %s",
+                idx,
+                getattr(alert, "direction", ""),
+            )
         from accounts.sms_service import notify_sms_alert
+
         notify_sms_alert(alert)
     except Exception as e:
         logger.warning("notify_alert failed: %s", e)
@@ -834,7 +898,12 @@ def notify_sl_hit(alert, current_price: float):
     try:
         if BOT_TOKEN:
             broadcast_to_index(idx, fmt_sl_hit(alert, current_price))
-            logger.info("Telegram SL-hit sent for %s %s @ %s", idx, getattr(alert, "direction", ""), current_price)
+            logger.info(
+                "Telegram SL-hit sent for %s %s @ %s",
+                idx,
+                getattr(alert, "direction", ""),
+                current_price,
+            )
     except Exception as e:
         logger.warning("notify_sl_hit failed: %s", e)
 
@@ -847,7 +916,13 @@ def notify_target_hit(alert, level: str, current_price: float):
     try:
         if BOT_TOKEN:
             broadcast_to_index(idx, fmt_target_hit(alert, level, current_price))
-            logger.info("Telegram %s-hit sent for %s %s @ %s", level, idx, getattr(alert, "direction", ""), current_price)
+            logger.info(
+                "Telegram %s-hit sent for %s %s @ %s",
+                level,
+                idx,
+                getattr(alert, "direction", ""),
+                current_price,
+            )
     except Exception as e:
         logger.warning("notify_target_hit failed: %s", e)
 
@@ -855,28 +930,31 @@ def notify_target_hit(alert, level: str, current_price: float):
 def notify_trailing_sl(alert, old_sl: float, new_sl: float, reason: str = ""):
     """Send trailing SL update notification after T1 hit."""
     import pytz, datetime as _dt
+
     ist = pytz.timezone("Asia/Kolkata")
     now = _dt.datetime.now(ist).strftime("%I:%M %p IST")
-    idx  = getattr(alert, "index", "NIFTY")
+    idx = getattr(alert, "index", "NIFTY")
     side = getattr(alert, "direction", "CE")
     strike = getattr(alert, "strike", 0)
 
-    msg = "\n".join([
-        "🔄 <b>TRAILING STOP UPDATED</b>",
-        "─" * 24,
-        f"<b>INDEX:</b>    {idx}",
-        f"<b>POSITION:</b> {strike} {side}",
-        "",
-        f"<b>Previous SL:</b>  {_r(old_sl, 1)}",
-        f"<b>New SL:</b>      {_r(new_sl, 1)}  <i>(Cost Locked)</i>",
-        "",
-        f"<b>Reason:</b> {reason or 'Target 1 achieved'}",
-        "",
-        "🛡 Your position is now <b>risk-free.</b>",
-        "📈 Hold for Target 2 or trail further.",
-        "",
-        f"<i>{now}</i>",
-    ])
+    msg = "\n".join(
+        [
+            "🔄 <b>TRAILING STOP UPDATED</b>",
+            "─" * 24,
+            f"<b>INDEX:</b>    {idx}",
+            f"<b>POSITION:</b> {strike} {side}",
+            "",
+            f"<b>Previous SL:</b>  {_r(old_sl, 1)}",
+            f"<b>New SL:</b>      {_r(new_sl, 1)}  <i>(Cost Locked)</i>",
+            "",
+            f"<b>Reason:</b> {reason or 'Target 1 achieved'}",
+            "",
+            "🛡 Your position is now <b>risk-free.</b>",
+            "📈 Hold for Target 2 or trail further.",
+            "",
+            f"<i>{now}</i>",
+        ]
+    )
     idx_key = idx
     try:
         if BOT_TOKEN:
@@ -894,17 +972,18 @@ def notify_eod_report(results_by_index: dict):
     }
     """
     import pytz, datetime as _dt
+
     ist = pytz.timezone("Asia/Kolkata")
     today = _dt.datetime.now(ist).strftime("%d %b %Y")
 
     for index, data in results_by_index.items():
-        wins    = data.get("wins", 0)
-        losses  = data.get("losses", 0)
+        wins = data.get("wins", 0)
+        losses = data.get("losses", 0)
         avoided = data.get("avoided", 0)
-        total   = wins + losses
+        total = wins + losses
         winrate = round(wins / total * 100) if total else 0
         best_trade = data.get("best_trade", "—")
-        best_gain  = data.get("best_gain", 0)
+        best_gain = data.get("best_gain", 0)
         tomorrow_bias = data.get("tomorrow_bias", "NEUTRAL")
 
         grade_emoji = "🏆" if winrate >= 70 else ("✅" if winrate >= 50 else "📊")
@@ -942,6 +1021,7 @@ def notify_morning_setup(index: str = "NIFTY"):
     """Send morning setup to users subscribed to this index."""
     try:
         from optionchain.data_cache import get as cache_get, _refresh_one
+
         data = cache_get(index)
         if not data:
             _refresh_one(index)
@@ -952,6 +1032,7 @@ def notify_morning_setup(index: str = "NIFTY"):
             broadcast_to_index(index, fmt_setup_summary(index, data))
             logger.info("Telegram morning setup sent for %s", index)
         from accounts.sms_service import notify_sms_morning
+
         notify_sms_morning(index, data)
     except Exception as e:
         logger.warning("notify_morning_setup failed: %s", e)
@@ -971,6 +1052,7 @@ def notify_iv_spike(index: str, iv: float, spot: float):
         if BOT_TOKEN:
             broadcast_to_index(index, tg_msg)
         from accounts.sms_service import notify_sms_iv_spike
+
         notify_sms_iv_spike(index, iv, spot)
     except Exception as e:
         logger.warning("notify_iv_spike failed: %s", e)
@@ -978,7 +1060,7 @@ def notify_iv_spike(index: str, iv: float, spot: float):
 
 # ── Background polling loop ────────────────────────────────────────────────────
 _polling_started = False
-_polling_lock    = threading.Lock()
+_polling_lock = threading.Lock()
 
 
 def _poll_loop():
@@ -1017,22 +1099,22 @@ def _poll_loop():
 def _handle_update(upd: dict):
     """Dispatch a single Telegram update."""
     msg = upd.get("message", {})
-    cb  = upd.get("callback_query", {})
+    cb = upd.get("callback_query", {})
 
     if msg:
-        chat_id  = str(msg["chat"]["id"])
+        chat_id = str(msg["chat"]["id"])
         username = msg.get("from", {}).get("username", "")
-        text     = msg.get("text", "")
+        text = msg.get("text", "")
         if text and text.startswith("/"):
             handle_command(chat_id, text, username)
 
     elif cb:
-        from_info   = cb.get("from", {})
-        chat_id     = str(from_info.get("id", ""))
-        username    = from_info.get("username", "")
+        from_info = cb.get("from", {})
+        chat_id = str(from_info.get("id", ""))
+        username = from_info.get("username", "")
         callback_id = cb["id"]
-        data        = cb.get("data", "")
-        msg_id      = cb.get("message", {}).get("message_id")
+        data = cb.get("data", "")
+        msg_id = cb.get("message", {}).get("message_id")
         handle_callback(callback_id, chat_id, data, username, msg_id)
 
 

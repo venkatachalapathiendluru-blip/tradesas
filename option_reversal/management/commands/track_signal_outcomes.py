@@ -16,6 +16,7 @@ Usage:
     python manage.py track_signal_outcomes --days 30   # only last 30 days
     python manage.py track_signal_outcomes --rerun     # reprocess already-evaluated
 """
+
 from datetime import date, timedelta
 from django.core.management.base import BaseCommand
 from option_reversal.models import OptionReversal
@@ -47,13 +48,24 @@ class Command(BaseCommand):
     help = "Evaluate past reversal signals against actual market outcomes"
 
     def add_arguments(self, parser):
-        parser.add_argument("--index", type=str, default=None,
-                            choices=["NIFTY", "SENSEX"],
-                            help="Only process this index")
-        parser.add_argument("--days", type=int, default=365,
-                            help="Only process signals from the last N days (default: 365)")
-        parser.add_argument("--rerun", action="store_true",
-                            help="Reprocess signals that already have an outcome")
+        parser.add_argument(
+            "--index",
+            type=str,
+            default=None,
+            choices=["NIFTY", "SENSEX"],
+            help="Only process this index",
+        )
+        parser.add_argument(
+            "--days",
+            type=int,
+            default=365,
+            help="Only process signals from the last N days (default: 365)",
+        )
+        parser.add_argument(
+            "--rerun",
+            action="store_true",
+            help="Reprocess signals that already have an outcome",
+        )
 
     def handle(self, *args, **options):
         today = date.today()
@@ -96,9 +108,8 @@ class Command(BaseCommand):
             change_pct = round((next_close - curr_close) / curr_close * 100, 2)
 
             market_went_up = next_close > curr_close
-            direction_ok = (
-                (signal.momentum_bias == "BUY_CE" and market_went_up) or
-                (signal.momentum_bias == "BUY_PE" and not market_went_up)
+            direction_ok = (signal.momentum_bias == "BUY_CE" and market_went_up) or (
+                signal.momentum_bias == "BUY_PE" and not market_went_up
             )
 
             result = "PASS" if direction_ok else "FAIL"
@@ -108,29 +119,39 @@ class Command(BaseCommand):
 
             signal.actual_next_close = round(next_close, 2)
             signal.actual_change_pct = change_pct
-            signal.direction_correct  = direction_ok
-            signal.outcome_date       = outcome_date
-            signal.result             = result
-            signal.profit_pct         = prem_gain
-            signal.backtest_date      = today
+            signal.direction_correct = direction_ok
+            signal.outcome_date = outcome_date
+            signal.result = result
+            signal.profit_pct = prem_gain
+            signal.backtest_date = today
 
-            signal.save(update_fields=[
-                "actual_next_close", "actual_change_pct", "direction_correct",
-                "outcome_date", "result", "profit_pct", "backtest_date",
-            ])
+            signal.save(
+                update_fields=[
+                    "actual_next_close",
+                    "actual_change_pct",
+                    "direction_correct",
+                    "outcome_date",
+                    "result",
+                    "profit_pct",
+                    "backtest_date",
+                ]
+            )
             updated += 1
 
         # Print summary
-        self.stdout.write(self.style.SUCCESS(
-            f"\nDone — updated: {updated} | skipped (no data): {skipped}"
-        ))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"\nDone — updated: {updated} | skipped (no data): {skipped}"
+            )
+        )
 
         # Print per-index accuracy
         self.stdout.write("\n=== Accuracy Summary ===")
         for idx in ["NIFTY", "SENSEX"]:
             signals = OptionReversal.objects.filter(
-                index=idx, direction_correct__isnull=False,
-                reversal_date__gte=today - timedelta(days=90)
+                index=idx,
+                direction_correct__isnull=False,
+                reversal_date__gte=today - timedelta(days=90),
             )
             total_idx = signals.count()
             correct = signals.filter(direction_correct=True).count()

@@ -3,6 +3,7 @@
 Launch the FastAPI server on port 8003.
 Run from the project root: .venv/bin/python run_fastapi.py
 """
+
 import uvicorn
 
 if __name__ == "__main__":

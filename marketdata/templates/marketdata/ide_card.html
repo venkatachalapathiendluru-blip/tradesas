@@ -1,0 +1,219 @@
+{% comment %}
+Institutional Data Engine card — /marketdata/ide/card/?index=NIFTY
+Dark institutional theme matching the platform palette.
+{% endcomment %}
+<style>
+.ide-card{background:var(--s1,#101624);border:1px solid rgba(59,130,246,.15);border-radius:12px;padding:16px;font-family:'Inter',sans-serif;color:#e2e8f0;min-width:320px}
+.ide-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.ide-title{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#64748b}
+.ide-badge{font-size:.68rem;font-weight:700;letter-spacing:.05em;padding:4px 12px;border-radius:20px;border:1px solid}
+.ide-score-hero{text-align:center;margin-bottom:14px}
+.ide-score-num{font-size:2.8rem;font-weight:800;line-height:1;font-family:'JetBrains Mono',monospace}
+.ide-score-label{font-size:.7rem;color:#64748b;margin-top:2px;text-transform:uppercase;letter-spacing:.06em}
+.ide-score-bar{height:8px;background:rgba(255,255,255,.06);border-radius:4px;margin:8px 0;overflow:hidden;position:relative}
+.ide-score-fill{height:100%;border-radius:4px;transition:width .5s}
+.ide-score-ticks{display:flex;justify-content:space-between;font-size:.56rem;color:#334155;margin-bottom:10px}
+.ide-section-title{font-size:.62rem;color:#64748b;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 6px}
+.ide-participant-table{width:100%;border-collapse:collapse;font-size:.65rem}
+.ide-participant-table th{color:#475569;font-weight:600;text-transform:uppercase;letter-spacing:.04em;padding:4px 6px;text-align:right;border-bottom:1px solid rgba(255,255,255,.05)}
+.ide-participant-table th:first-child{text-align:left}
+.ide-participant-table td{padding:5px 6px;text-align:right;border-bottom:1px solid rgba(255,255,255,.03);font-family:'JetBrains Mono',monospace}
+.ide-participant-table td:first-child{text-align:left;font-family:'Inter',sans-serif;color:#94a3b8;font-weight:500}
+.ide-participant-table tr:last-child td{border-bottom:none}
+.ide-net-bull{color:var(--green,#22c55e)}
+.ide-net-bear{color:var(--red,#ef4444)}
+.ide-net-flat{color:#64748b}
+.ide-pcr-strip{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.ide-pcr-box{background:rgba(0,0,0,.3);border-radius:8px;padding:8px 10px}
+.ide-pcr-label{font-size:.58rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.ide-pcr-val{font-size:1.2rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.ide-pcr-desc{font-size:.58rem;color:#64748b;margin-top:2px}
+.ide-oi-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:.62rem;font-weight:600;border:1px solid}
+.ide-oi-LONG_BUILDUP  {background:rgba(34,197,94,.1);color:#22c55e;border-color:rgba(34,197,94,.3)}
+.ide-oi-SHORT_COVERING{background:rgba(134,239,172,.1);color:#86efac;border-color:rgba(134,239,172,.3)}
+.ide-oi-UNCHANGED     {background:rgba(99,102,241,.1);color:#818cf8;border-color:rgba(99,102,241,.3)}
+.ide-oi-LONG_UNWINDING{background:rgba(251,191,36,.1);color:#fbbf24;border-color:rgba(251,191,36,.3)}
+.ide-oi-SHORT_BUILDUP {background:rgba(239,68,68,.1);color:#ef4444;border-color:rgba(239,68,68,.3)}
+.ide-concentration{display:grid;grid-template-columns:1fr auto 1fr;gap:4px;align-items:center;margin-bottom:10px}
+.ide-wall-box{background:rgba(0,0,0,.3);border-radius:6px;padding:6px 8px;text-align:center}
+.ide-wall-label{font-size:.56rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.ide-wall-val{font-size:.8rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.ide-spot-centre{text-align:center;padding:0 4px}
+.ide-spot-label{font-size:.56rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.ide-spot-val{font-size:.8rem;font-weight:700;font-family:'JetBrains Mono',monospace;color:#60a5fa}
+.ide-drivers{margin-top:8px}
+.ide-driver{font-size:.62rem;color:#94a3b8;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+.ide-driver::before{content:"›";margin-right:5px;color:#3b82f6}
+.ide-no-data-banner{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);border-radius:6px;padding:6px 10px;font-size:.62rem;color:#fbbf24;margin-bottom:10px}
+.ide-fii-ratio-bar{height:4px;background:rgba(255,255,255,.06);border-radius:2px;margin:6px 0;overflow:hidden}
+.ide-fii-ratio-fill{height:100%;border-radius:2px;max-width:100%}
+</style>
+
+<div class="ide-card">
+  {# ── Header ─────────────────────────────────────────────────────────── #}
+  <div class="ide-header">
+    <div>
+      <div class="ide-title">Institutional Sentiment · {{ index }}</div>
+      {% if r.data_date %}<div style="font-size:.58rem;color:#475569;margin-top:1px">Data: {{ r.data_date }}</div>{% endif %}
+    </div>
+    <div class="ide-badge"
+         style="color:{{ badge_fg }};border-color:{{ badge_fg }};background:{{ badge_bg }}20">
+      {{ r.sentiment }}
+    </div>
+  </div>
+
+  {# ── No participant data warning ─────────────────────────────────────── #}
+  {% if not r.has_participant_data %}
+  <div class="ide-no-data-banner">
+    ⚠ NSE participant data not yet downloaded (runs at 5:30 PM). Scoring based on PCR and OI data only.
+  </div>
+  {% endif %}
+
+  {# ── Score hero ──────────────────────────────────────────────────────── #}
+  <div class="ide-score-hero">
+    <div class="ide-score-num" style="color:{{ score_color }}">{{ r.score }}</div>
+    <div class="ide-score-label">Institutional Score / 100</div>
+    <div class="ide-score-bar">
+      <div class="ide-score-fill"
+           style="width:{{ r.score }}%;background:{{ score_color }}"></div>
+    </div>
+    <div class="ide-score-ticks">
+      <span>Strong Bear</span><span>Bear</span><span>Neutral</span><span>Bull</span><span>Strong Bull</span>
+    </div>
+  </div>
+
+  {# ── FII Futures Positioning ─────────────────────────────────────────── #}
+  {% if r.has_participant_data %}
+  <div class="ide-section-title">Participant OI (Index Futures)</div>
+  <table class="ide-participant-table">
+    <thead>
+      <tr>
+        <th>Participant</th>
+        <th>Long</th>
+        <th>Short</th>
+        <th>Net</th>
+        <th>L/S</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in r.participant_table %}
+      <tr>
+        <td>{{ row.participant }}</td>
+        <td>{{ row.fut_idx_long|floatformat:0 }}</td>
+        <td>{{ row.fut_idx_short|floatformat:0 }}</td>
+        <td class="{% if row.net > 0 %}ide-net-bull{% elif row.net < 0 %}ide-net-bear{% else %}ide-net-flat{% endif %}">
+          {% if row.net > 0 %}+{% endif %}{{ row.net|floatformat:0 }}
+        </td>
+        <td>{{ row.long_short_ratio }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  {# FII L/S ratio bar #}
+  {% if r.fii_long_short_ratio %}
+  <div style="margin-top:6px">
+    <div style="display:flex;justify-content:space-between;font-size:.6rem;color:#64748b;margin-bottom:2px">
+      <span>FII L/S Ratio</span>
+      <span style="font-family:'JetBrains Mono',monospace;color:{% if r.fii_long_short_ratio > 1 %}var(--green){% else %}var(--red){% endif %}">
+        {{ r.fii_long_short_ratio }}
+      </span>
+    </div>
+    <div class="ide-fii-ratio-bar">
+      {% with ratio_pct=r.fii_long_short_ratio %}
+      <div class="ide-fii-ratio-fill"
+           style="width:{% if ratio_pct > 3 %}100{% else %}{{ ratio_pct|floatformat:"0" }}33{% endif %}%;
+                  background:{% if r.fii_long_short_ratio > 1 %}var(--green){% else %}var(--red){% endif %}">
+      </div>
+      {% endwith %}
+    </div>
+  </div>
+  {% endif %}
+  {% endif %}{# end has_participant_data #}
+
+  {# ── PCR Panel ───────────────────────────────────────────────────────── #}
+  <div class="ide-section-title">Put/Call Ratio</div>
+  <div class="ide-pcr-strip">
+    <div class="ide-pcr-box">
+      <div class="ide-pcr-label">Weekly PCR</div>
+      <div class="ide-pcr-val"
+           style="color:{% if r.pcr.weekly >= 1.2 %}var(--green){% elif r.pcr.weekly >= 0.8 %}#6366F1{% else %}var(--red){% endif %}">
+        {% if r.pcr.weekly %}{{ r.pcr.weekly }}{% else %}–{% endif %}
+      </div>
+      <div class="ide-pcr-desc">
+        {% if r.pcr.weekly >= 1.5 %}Put-heavy (bullish)
+        {% elif r.pcr.weekly >= 0.8 %}Balanced (neutral)
+        {% elif r.pcr.weekly %}Call-heavy (bearish)
+        {% else %}No data{% endif %}
+      </div>
+    </div>
+    <div class="ide-pcr-box">
+      <div class="ide-pcr-label">Monthly PCR</div>
+      <div class="ide-pcr-val"
+           style="color:{% if r.pcr.monthly and r.pcr.monthly >= 1.2 %}var(--green){% elif r.pcr.monthly and r.pcr.monthly >= 0.8 %}#6366F1{% else %}var(--red){% endif %}">
+        {% if r.pcr.monthly %}{{ r.pcr.monthly }}{% else %}–{% endif %}
+      </div>
+      <div class="ide-pcr-desc">
+        {% if r.pcr.monthly %}Historical rolling{% else %}No data{% endif %}
+      </div>
+    </div>
+  </div>
+
+  {# ── OI Build-up ─────────────────────────────────────────────────────── #}
+  <div class="ide-section-title">OI Build-up · Index Futures</div>
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+    <span class="ide-oi-pill ide-oi-{{ r.oi_buildup }}">
+      {{ r.oi_buildup_label }}
+    </span>
+    {% if r.oi_chg_pct %}
+    <span style="font-size:.62rem;color:#64748b">
+      OI {{ r.oi_chg_pct|floatformat:1 }}%
+      &nbsp;·&nbsp;
+      Price {{ r.price_chg_pct|floatformat:2 }}%
+    </span>
+    {% endif %}
+  </div>
+
+  {# ── OI Concentration (Gamma Walls) ──────────────────────────────────── #}
+  {% with oc=r.oi_concentration %}
+  {% if oc.ce_wall or oc.pe_wall %}
+  <div class="ide-section-title">OI Concentration Zones</div>
+  <div class="ide-concentration">
+    <div class="ide-wall-box">
+      <div class="ide-wall-label">Put Wall (Support)</div>
+      <div class="ide-wall-val" style="color:var(--green)">
+        {% if oc.pe_wall %}{{ oc.pe_wall }}{% else %}–{% endif %}
+      </div>
+      {% if oc.total_put_oi %}<div style="font-size:.56rem;color:#64748b">{{ oc.total_put_oi|floatformat:0 }} OI</div>{% endif %}
+    </div>
+    <div class="ide-spot-centre">
+      <div class="ide-spot-label">Spot</div>
+      <div class="ide-spot-val">{% if oc.current_price %}{{ oc.current_price|floatformat:0 }}{% else %}–{% endif %}</div>
+    </div>
+    <div class="ide-wall-box">
+      <div class="ide-wall-label">Call Wall (Resist)</div>
+      <div class="ide-wall-val" style="color:var(--red)">
+        {% if oc.ce_wall %}{{ oc.ce_wall }}{% else %}–{% endif %}
+      </div>
+      {% if oc.total_call_oi %}<div style="font-size:.56rem;color:#64748b">{{ oc.total_call_oi|floatformat:0 }} OI</div>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  {# ── Drivers ─────────────────────────────────────────────────────────── #}
+  {% if r.drivers %}
+  <div class="ide-section-title">Institutional Signals</div>
+  <div class="ide-drivers">
+    {% for d in r.drivers|slice:":6" %}
+    <div class="ide-driver">{{ d }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ── Footer ──────────────────────────────────────────────────────────── #}
+  <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:.58rem;color:#334155">
+    <span>Source: NSE Participant OI + Option Chain</span>
+    {% if r.error %}<span style="color:#ef4444" title="{{ r.error }}">⚠ partial data</span>{% endif %}
+  </div>
+</div>

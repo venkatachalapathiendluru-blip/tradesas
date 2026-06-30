@@ -1,0 +1,260 @@
+{% comment %}
+Market Structure Engine card — embeddable via /marketdata/mse/card/?index=NIFTY
+Dark institutional style matching the platform's base_trading.html palette.
+{% endcomment %}
+<style>
+.mse-card{background:var(--s1,#101624);border:1px solid rgba(59,130,246,.15);border-radius:12px;padding:16px;font-family:'Inter',sans-serif;color:#e2e8f0;min-width:320px}
+.mse-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.mse-title{font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#64748b}
+.mse-badge{font-size:.7rem;font-weight:700;letter-spacing:.06em;padding:3px 10px;border-radius:20px;border:1px solid}
+.mse-conf{font-size:.65rem;color:#64748b;margin-left:6px}
+.mse-scores{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px}
+.mse-score-box{background:rgba(0,0,0,.3);border-radius:8px;padding:8px 6px;text-align:center}
+.mse-score-label{font-size:.58rem;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.mse-score-val{font-size:1.4rem;font-weight:700;line-height:1}
+.mse-score-bar{height:3px;background:rgba(255,255,255,.08);border-radius:2px;margin-top:5px;overflow:hidden}
+.mse-score-fill{height:100%;border-radius:2px;transition:width .4s}
+.mse-section-title{font-size:.62rem;color:#64748b;text-transform:uppercase;letter-spacing:.07em;margin:12px 0 6px}
+.mse-events{display:flex;flex-wrap:wrap;gap:5px}
+.mse-event-chip{font-size:.62rem;font-weight:700;padding:2px 8px;border-radius:10px;letter-spacing:.04em}
+.mse-event-chip.HH,.mse-event-chip.HL{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.3)}
+.mse-event-chip.LH,.mse-event-chip.LL{background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.3)}
+.mse-event-chip.BOS{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+.mse-event-chip.CHOCH{background:rgba(245,158,11,.15);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
+.mse-event-chip.SWEEP{background:rgba(168,85,247,.15);color:#c084fc;border:1px solid rgba(168,85,247,.3)}
+.mse-event-chip.DISP{background:rgba(6,182,212,.15);color:#22d3ee;border:1px solid rgba(6,182,212,.3)}
+.mse-event-chip.TRAP{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+.mse-event-chip.ORB{background:rgba(34,197,94,.12);color:#86efac;border:1px solid rgba(34,197,94,.3)}
+.mse-event-chip.ORBD{background:rgba(239,68,68,.12);color:#fca5a5;border:1px solid rgba(239,68,68,.3)}
+.mse-levels-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
+.mse-level-row{display:flex;justify-content:space-between;align-items:center;padding:5px 8px;background:rgba(0,0,0,.25);border-radius:6px}
+.mse-level-label{font-size:.6rem;color:#64748b;text-transform:uppercase;letter-spacing:.04em}
+.mse-level-val{font-size:.72rem;font-weight:600;font-family:'JetBrains Mono',monospace;color:#e2e8f0}
+.mse-ibs-bar{position:relative;height:6px;background:rgba(255,255,255,.06);border-radius:3px;margin:8px 0 4px;overflow:visible}
+.mse-ibs-fill{position:absolute;height:100%;border-radius:3px;transition:all .4s}
+.mse-ibs-centre{position:absolute;left:50%;top:-4px;width:2px;height:14px;background:rgba(255,255,255,.15);border-radius:1px}
+.mse-ibs-labels{display:flex;justify-content:space-between;font-size:.58rem;color:#64748b}
+.mse-narrative{font-size:.68rem;color:#94a3b8;line-height:1.5;margin-top:10px;padding:8px;background:rgba(0,0,0,.2);border-radius:6px;border-left:2px solid rgba(59,130,246,.3)}
+.mse-drivers{margin-top:8px}
+.mse-driver{font-size:.62rem;color:#94a3b8;padding:2px 0;border-bottom:1px solid rgba(255,255,255,.03)}
+.mse-driver::before{content:"›";margin-right:5px;color:#3b82f6}
+.mse-vpie-strip{display:flex;gap:6px;margin-top:8px}
+.mse-vpie-pill{flex:1;text-align:center;background:rgba(0,0,0,.3);border-radius:6px;padding:5px 4px}
+.mse-vpie-pill-label{font-size:.55rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.mse-vpie-pill-val{font-size:.72rem;font-weight:600;font-family:'JetBrains Mono',monospace}
+</style>
+
+<div class="mse-card">
+  {# ── Header ─────────────────────────────────────────────────────────── #}
+  <div class="mse-header">
+    <div>
+      <div class="mse-title">Market Structure · {{ index }}</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px">
+      <div class="mse-badge"
+           style="color:{{ badge_fg }};border-color:{{ badge_fg }};background:{{ badge_bg }}20">
+        {{ r.structure_type }}
+      </div>
+      <span class="mse-conf">{{ r.confidence }}%</span>
+    </div>
+  </div>
+
+  {# ── Three Scores ────────────────────────────────────────────────────── #}
+  <div class="mse-scores">
+    {# Market Structure Score #}
+    <div class="mse-score-box">
+      <div class="mse-score-label">Structure</div>
+      <div class="mse-score-val" style="color:{% if r.market_structure_score >= 65 %}var(--green){% elif r.market_structure_score >= 40 %}#F59E0B{% else %}var(--red){% endif %}">
+        {{ r.market_structure_score }}
+      </div>
+      <div class="mse-score-bar">
+        <div class="mse-score-fill"
+             style="width:{{ r.market_structure_score }}%;background:{% if r.market_structure_score >= 65 %}var(--green){% elif r.market_structure_score >= 40 %}#F59E0B{% else %}var(--red){% endif %}"></div>
+      </div>
+    </div>
+    {# Trade Readiness Score #}
+    <div class="mse-score-box">
+      <div class="mse-score-label">Readiness</div>
+      <div class="mse-score-val" style="color:{% if r.trade_readiness_score >= 65 %}var(--green){% elif r.trade_readiness_score >= 40 %}#F59E0B{% else %}var(--red){% endif %}">
+        {{ r.trade_readiness_score }}
+      </div>
+      <div class="mse-score-bar">
+        <div class="mse-score-fill"
+             style="width:{{ r.trade_readiness_score }}%;background:{% if r.trade_readiness_score >= 65 %}var(--green){% elif r.trade_readiness_score >= 40 %}#F59E0B{% else %}var(--red){% endif %}"></div>
+      </div>
+    </div>
+    {# Institutional Bias Score #}
+    <div class="mse-score-box">
+      <div class="mse-score-label">Inst. Bias</div>
+      <div class="mse-score-val" style="color:{{ ibs_color }}">
+        {{ r.institutional_bias_score }}
+      </div>
+      <div class="mse-score-bar">
+        <div class="mse-score-fill" style="width:{{ r.institutional_bias_score }}%;background:{{ ibs_color }}"></div>
+      </div>
+    </div>
+  </div>
+
+  {# ── IBS Directional Bar (Bull ←→ Bear) ─────────────────────────────── #}
+  <div style="margin-bottom:10px">
+    <div class="mse-ibs-bar">
+      {% if r.institutional_bias_score >= 50 %}
+        <div class="mse-ibs-fill" style="left:50%;width:{{ r.institutional_bias_score|add:"-50" }}%;background:var(--green)"></div>
+      {% else %}
+        <div class="mse-ibs-fill" style="left:{{ r.institutional_bias_score }}%;width:{{ 50|add:"-0" }}%;{% comment %}hack: calc from right{% endcomment %}right:50%;background:var(--red);left:auto"></div>
+      {% endif %}
+      <div class="mse-ibs-centre"></div>
+    </div>
+    <div class="mse-ibs-labels"><span>BEAR</span><span>NEUTRAL</span><span>BULL</span></div>
+  </div>
+
+  {# ── Active Signal Chips ─────────────────────────────────────────────── #}
+  <div class="mse-section-title">Active Signals</div>
+  <div class="mse-events">
+    {% for e in r.recent_events %}
+      <span class="mse-event-chip {{ e.kind }}"
+            title="Price: {{ e.price }}">{{ e.kind }}</span>
+    {% empty %}
+      <span style="font-size:.62rem;color:#475569">Awaiting data</span>
+    {% endfor %}
+    {% if r.bos %}
+      <span class="mse-event-chip BOS" title="Break of Structure {{ r.bos.direction }} @ {{ r.bos.level }}">
+        BOS {{ r.bos.direction|slice:":4" }}
+      </span>
+    {% endif %}
+    {% if r.choch %}
+      <span class="mse-event-chip CHOCH" title="{{ r.choch.detail }}">
+        CHOCH {{ r.choch.direction|slice:":4" }}
+      </span>
+    {% endif %}
+    {% if r.liquidity_sweep %}
+      <span class="mse-event-chip SWEEP"
+            title="Swept {{ r.liquidity_sweep.direction }} @ {{ r.liquidity_sweep.swept_level }} → {{ r.liquidity_sweep.interpretation }}">
+        SWEEP
+      </span>
+    {% endif %}
+    {% if r.displacement %}
+      <span class="mse-event-chip DISP"
+            title="{{ r.displacement.direction }} displacement ({{ r.displacement.magnitude }}× avg)">
+        DISP {{ r.displacement.direction|slice:":4" }}
+      </span>
+    {% endif %}
+    {% if r.bull_trap %}
+      <span class="mse-event-chip TRAP" title="Bull trap — false breakout above resistance">BULL TRAP</span>
+    {% endif %}
+    {% if r.bear_trap %}
+      <span class="mse-event-chip TRAP" title="Bear trap — false breakdown below support">BEAR TRAP</span>
+    {% endif %}
+    {% if r.orb %}
+      <span class="mse-event-chip ORB" title="Opening Range Breakout confirmed">ORB ↑</span>
+    {% endif %}
+    {% if r.orbd %}
+      <span class="mse-event-chip ORBD" title="Opening Range Breakdown confirmed">ORB ↓</span>
+    {% endif %}
+  </div>
+
+  {# ── Key Levels ──────────────────────────────────────────────────────── #}
+  <div class="mse-section-title">Key Levels</div>
+  <div class="mse-levels-grid">
+    {% if r.prev_day_high %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">PDH</span>
+      <span class="mse-level-val" style="color:var(--red)">{{ r.prev_day_high|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.prev_day_low %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">PDL</span>
+      <span class="mse-level-val" style="color:var(--green)">{{ r.prev_day_low|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.prev_day_close %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">PDC</span>
+      <span class="mse-level-val">{{ r.prev_day_close|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.opening_range_high %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">ORH</span>
+      <span class="mse-level-val" style="color:#86efac">{{ r.opening_range_high|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.opening_range_low %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">ORL</span>
+      <span class="mse-level-val" style="color:#fca5a5">{{ r.opening_range_low|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.last_swing_high %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">Sw.H</span>
+      <span class="mse-level-val" style="color:#fbbf24">{{ r.last_swing_high|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.last_swing_low %}
+    <div class="mse-level-row">
+      <span class="mse-level-label">Sw.L</span>
+      <span class="mse-level-val" style="color:#fbbf24">{{ r.last_swing_low|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+    {% if r.current_price %}
+    <div class="mse-level-row" style="border:1px solid rgba(59,130,246,.25)">
+      <span class="mse-level-label">LTP</span>
+      <span class="mse-level-val" style="color:#60a5fa">{{ r.current_price|floatformat:0 }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  {# ── VPIE Context ────────────────────────────────────────────────────── #}
+  {% with vpie=r.vpie %}
+  {% if vpie.poc or vpie.vah or vpie.val %}
+  <div class="mse-section-title">VPIE Context</div>
+  <div class="mse-vpie-strip">
+    {% if vpie.vah %}
+    <div class="mse-vpie-pill">
+      <div class="mse-vpie-pill-label">VAH</div>
+      <div class="mse-vpie-pill-val" style="color:#86efac">{{ vpie.vah|floatformat:0 }}</div>
+    </div>
+    {% endif %}
+    {% if vpie.poc %}
+    <div class="mse-vpie-pill" style="border:1px solid rgba(59,130,246,.3)">
+      <div class="mse-vpie-pill-label">POC</div>
+      <div class="mse-vpie-pill-val" style="color:#60a5fa">{{ vpie.poc|floatformat:0 }}</div>
+    </div>
+    {% endif %}
+    {% if vpie.val %}
+    <div class="mse-vpie-pill">
+      <div class="mse-vpie-pill-label">VAL</div>
+      <div class="mse-vpie-pill-val" style="color:#fca5a5">{{ vpie.val|floatformat:0 }}</div>
+    </div>
+    {% endif %}
+    {% if vpie.bias and vpie.bias != "NEUTRAL" %}
+    <div class="mse-vpie-pill">
+      <div class="mse-vpie-pill-label">Bias</div>
+      <div class="mse-vpie-pill-val"
+           style="color:{% if vpie.bias == 'BULLISH' %}var(--green){% elif vpie.bias == 'BEARISH' %}var(--red){% else %}#6366F1{% endif %};font-size:.62rem">
+        {{ vpie.bias }}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  {# ── Narrative + Drivers ─────────────────────────────────────────────── #}
+  <div class="mse-narrative">{{ r.narrative }}</div>
+  {% if r.drivers %}
+  <div class="mse-drivers">
+    {% for d in r.drivers|slice:":5" %}
+    <div class="mse-driver">{{ d }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ── Footer meta ─────────────────────────────────────────────────────── #}
+  <div style="margin-top:10px;display:flex;justify-content:space-between;font-size:.58rem;color:#334155">
+    <span>{{ r.candle_count }} candles · {{ r.total_events }} events</span>
+    {% if r.error %}<span style="color:#ef4444" title="{{ r.error }}">⚠ limited data</span>{% endif %}
+  </div>
+</div>

@@ -3,6 +3,7 @@ backtesting/metrics.py — Trade performance metrics calculator.
 
 READ-ONLY: no DB writes, no live trading impact.
 """
+
 from __future__ import annotations
 import math
 from typing import List, Dict, Optional
@@ -17,8 +18,11 @@ def win_rate(trades: List[Dict]) -> float:
 
 
 def loss_rate(trades: List[Dict]) -> float:
-    resolved = [t for t in trades if t.get("outcome") in
-                ("WIN", "WIN_T1", "WIN_T2", "LOSS", "EXPIRED")]
+    resolved = [
+        t
+        for t in trades
+        if t.get("outcome") in ("WIN", "WIN_T1", "WIN_T2", "LOSS", "EXPIRED")
+    ]
     if not resolved:
         return 0.0
     losses = sum(1 for t in resolved if t.get("outcome") == "LOSS")
@@ -27,7 +31,7 @@ def loss_rate(trades: List[Dict]) -> float:
 
 def profit_factor(trades: List[Dict]) -> float:
     """Sum of gross profits / sum of gross losses. >1 = edge exists."""
-    gross_win  = sum(t["pnl_pct"] for t in trades if (t.get("pnl_pct") or 0) > 0)
+    gross_win = sum(t["pnl_pct"] for t in trades if (t.get("pnl_pct") or 0) > 0)
     gross_loss = sum(abs(t["pnl_pct"]) for t in trades if (t.get("pnl_pct") or 0) < 0)
     if gross_loss == 0:
         return 9.99 if gross_win > 0 else 0.0
@@ -50,7 +54,7 @@ def max_drawdown(trades: List[Dict]) -> float:
     peak = 0.0
     max_dd = 0.0
     for t in trades:
-        cumulative += (t.get("pnl_pct") or 0)
+        cumulative += t.get("pnl_pct") or 0
         if cumulative > peak:
             peak = cumulative
         dd = peak - cumulative
@@ -70,7 +74,7 @@ def sharpe_ratio(trades: List[Dict], risk_free_annual: float = 6.5) -> float:
     n = len(pnls)
     mean_ret = sum(pnls) / n
     variance = sum((p - mean_ret) ** 2 for p in pnls) / (n - 1)
-    std_dev  = math.sqrt(variance) if variance > 0 else 0.0001
+    std_dev = math.sqrt(variance) if variance > 0 else 0.0001
     # Annualise: ~252 trading days/year, ~1 trade/day approx
     rf_per_trade = risk_free_annual / 252
     sharpe = (mean_ret - rf_per_trade) / std_dev * math.sqrt(252)
@@ -84,6 +88,7 @@ def avg_holding_bars(trades: List[Dict]) -> float:
         if t.get("entry_date") and t.get("exit_date"):
             try:
                 import datetime
+
                 entry = datetime.datetime.fromisoformat(str(t["entry_date"]))
                 exit_ = datetime.datetime.fromisoformat(str(t["exit_date"]))
                 bars.append((exit_ - entry).days)
@@ -115,10 +120,10 @@ def consecutive_stats(trades: List[Dict]) -> Dict:
         else:
             max_loss_streak = max(max_loss_streak, streak)
     return {
-        "max_win_streak":  max_win_streak,
+        "max_win_streak": max_win_streak,
         "max_loss_streak": max_loss_streak,
-        "current_streak":  streak,
-        "current_type":    current_type or "N",
+        "current_streak": streak,
+        "current_type": current_type or "N",
     }
 
 
@@ -127,52 +132,54 @@ def equity_curve(trades: List[Dict]) -> List[Dict]:
     cumulative = 0.0
     curve = []
     for i, t in enumerate(trades):
-        cumulative += (t.get("pnl_pct") or 0)
-        curve.append({
-            "trade_n":    i + 1,
-            "date":       t.get("entry_date") or t.get("trade_date") or "",
-            "pnl_pct":    round(t.get("pnl_pct") or 0, 2),
-            "cumulative": round(cumulative, 2),
-            "outcome":    t.get("outcome", ""),
-        })
+        cumulative += t.get("pnl_pct") or 0
+        curve.append(
+            {
+                "trade_n": i + 1,
+                "date": t.get("entry_date") or t.get("trade_date") or "",
+                "pnl_pct": round(t.get("pnl_pct") or 0, 2),
+                "cumulative": round(cumulative, 2),
+                "outcome": t.get("outcome", ""),
+            }
+        )
     return curve
 
 
 def full_metrics(trades: List[Dict], label: str = "") -> Dict:
     """All metrics in one call."""
     resolved = [t for t in trades if t.get("outcome") not in (None, "PENDING")]
-    wins   = [t for t in resolved if t.get("outcome") in ("WIN", "WIN_T1", "WIN_T2")]
+    wins = [t for t in resolved if t.get("outcome") in ("WIN", "WIN_T1", "WIN_T2")]
     losses = [t for t in resolved if t.get("outcome") == "LOSS"]
     t2_wins = [t for t in resolved if t.get("outcome") == "WIN_T2"]
     expired = [t for t in resolved if t.get("outcome") == "EXPIRED"]
-    pnls   = [t.get("pnl_pct") or 0 for t in resolved]
-    win_pnls  = [t.get("pnl_pct") or 0 for t in wins]
+    pnls = [t.get("pnl_pct") or 0 for t in resolved]
+    win_pnls = [t.get("pnl_pct") or 0 for t in wins]
     loss_pnls = [t.get("pnl_pct") or 0 for t in losses]
 
     cs = consecutive_stats(resolved)
 
     return {
-        "label":            label,
-        "total_trades":     len(trades),
-        "resolved_trades":  len(resolved),
-        "wins":             len(wins),
-        "losses":           len(losses),
-        "t2_wins":          len(t2_wins),
-        "expired":          len(expired),
-        "win_rate":         win_rate(resolved),
-        "loss_rate":        loss_rate(resolved),
-        "profit_factor":    profit_factor(resolved),
-        "expectancy":       expectancy(resolved),
-        "max_drawdown":     max_drawdown(resolved),
-        "sharpe":           sharpe_ratio(resolved),
-        "avg_pnl":          round(sum(pnls) / len(pnls), 2) if pnls else 0,
-        "avg_win":          round(sum(win_pnls) / len(win_pnls), 2) if win_pnls else 0,
-        "avg_loss":         round(sum(loss_pnls) / len(loss_pnls), 2) if loss_pnls else 0,
-        "max_win":          round(max(pnls), 2) if pnls else 0,
-        "max_loss":         round(min(pnls), 2) if pnls else 0,
-        "total_pnl":        round(sum(pnls), 2),
+        "label": label,
+        "total_trades": len(trades),
+        "resolved_trades": len(resolved),
+        "wins": len(wins),
+        "losses": len(losses),
+        "t2_wins": len(t2_wins),
+        "expired": len(expired),
+        "win_rate": win_rate(resolved),
+        "loss_rate": loss_rate(resolved),
+        "profit_factor": profit_factor(resolved),
+        "expectancy": expectancy(resolved),
+        "max_drawdown": max_drawdown(resolved),
+        "sharpe": sharpe_ratio(resolved),
+        "avg_pnl": round(sum(pnls) / len(pnls), 2) if pnls else 0,
+        "avg_win": round(sum(win_pnls) / len(win_pnls), 2) if win_pnls else 0,
+        "avg_loss": round(sum(loss_pnls) / len(loss_pnls), 2) if loss_pnls else 0,
+        "max_win": round(max(pnls), 2) if pnls else 0,
+        "max_loss": round(min(pnls), 2) if pnls else 0,
+        "total_pnl": round(sum(pnls), 2),
         "avg_holding_bars": avg_holding_bars(resolved),
-        "max_win_streak":   cs["max_win_streak"],
-        "max_loss_streak":  cs["max_loss_streak"],
-        "equity_curve":     equity_curve(resolved),
+        "max_win_streak": cs["max_win_streak"],
+        "max_loss_streak": cs["max_loss_streak"],
+        "equity_curve": equity_curve(resolved),
     }

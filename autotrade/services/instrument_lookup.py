@@ -1,4 +1,5 @@
 """Download and cache Upstox F&O instrument keys, look up by index/strike/type."""
+
 import gzip
 import io
 import json
@@ -10,11 +11,11 @@ import requests
 logger = logging.getLogger(__name__)
 
 LOT_SIZES = {
-    "NIFTY":       65,
-    "BANKNIFTY":   15,
-    "SENSEX":      10,
-    "MIDCPNIFTY":  75,
-    "FINNIFTY":    25,
+    "NIFTY": 65,
+    "BANKNIFTY": 30,
+    "SENSEX": 20,
+    "MIDCPNIFTY": 75,
+    "FINNIFTY": 25,
 }
 
 INSTRUMENT_URLS = {
@@ -33,7 +34,7 @@ def refresh_instruments() -> int:
     from autotrade.models import UpstoxInstrumentCache
 
     today = date.today()
-    cutoff = today + timedelta(days=21)   # next 3 weeks
+    cutoff = today + timedelta(days=21)  # next 3 weeks
     records = []
 
     for exchange, url in INSTRUMENT_URLS.items():
@@ -61,16 +62,18 @@ def refresh_instruments() -> int:
             if expiry < today or expiry > cutoff:
                 continue
 
-            records.append(UpstoxInstrumentCache(
-                instrument_key  = inst["instrument_key"],
-                exchange        = inst.get("exchange", exchange + "_FO"),
-                name            = name,
-                tradingsymbol   = inst.get("tradingsymbol", ""),
-                expiry          = expiry,
-                strike          = float(inst.get("strike_price", 0)),
-                lot_size        = int(inst.get("lot_size") or LOT_SIZES.get(name, 65)),
-                instrument_type = itype,
-            ))
+            records.append(
+                UpstoxInstrumentCache(
+                    instrument_key=inst["instrument_key"],
+                    exchange=inst.get("exchange", exchange + "_FO"),
+                    name=name,
+                    tradingsymbol=inst.get("tradingsymbol", ""),
+                    expiry=expiry,
+                    strike=float(inst.get("strike_price", 0)),
+                    lot_size=int(inst.get("lot_size") or LOT_SIZES.get(name, 65)),
+                    instrument_type=itype,
+                )
+            )
 
     if records:
         UpstoxInstrumentCache.objects.all().delete()
@@ -88,15 +91,16 @@ def get_instrument_key(index: str, strike: int | float, option_type: str):
     from autotrade.models import UpstoxInstrumentCache
 
     today = date.today()
-    inst = (UpstoxInstrumentCache.objects
-            .filter(
-                name=index.upper(),
-                strike=float(strike),
-                instrument_type=option_type.upper(),
-                expiry__gte=today,
-            )
-            .order_by("expiry")
-            .first())
+    inst = (
+        UpstoxInstrumentCache.objects.filter(
+            name=index.upper(),
+            strike=float(strike),
+            instrument_type=option_type.upper(),
+            expiry__gte=today,
+        )
+        .order_by("expiry")
+        .first()
+    )
 
     if inst:
         return inst.instrument_key, inst.lot_size

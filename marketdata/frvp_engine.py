@@ -19,26 +19,26 @@ logger = logging.getLogger(__name__)
 
 # yfinance price symbols for each index (OHLC — no volume on index tickers)
 _SYMBOLS = {
-    "NIFTY":     "^NSEI",
-    "SENSEX":    "^BSESN",
+    "NIFTY": "^NSEI",
+    "SENSEX": "^BSESN",
     "BANKNIFTY": "^NSEBANK",
 }
 
 # ETF proxies used solely for volume (highly correlated with index)
 _VOL_PROXIES = {
-    "NIFTY":     "NIFTYBEES.NS",
-    "SENSEX":    "SENSEXBEES.BO",
+    "NIFTY": "NIFTYBEES.NS",
+    "SENSEX": "SENSEXBEES.BO",
     "BANKNIFTY": "BANKBEES.NS",
 }
 
 # Strike step (used as histogram bucket width)
 _STEPS = {
-    "NIFTY":     50,
-    "SENSEX":    100,
+    "NIFTY": 50,
+    "SENSEX": 100,
     "BANKNIFTY": 100,
 }
 
-_VALUE_AREA_PCT = 0.70   # 70% of total volume = standard value area
+_VALUE_AREA_PCT = 0.70  # 70% of total volume = standard value area
 
 
 def _fetch_intraday(index: str, days: int = 5) -> Optional[object]:
@@ -49,19 +49,34 @@ def _fetch_intraday(index: str, days: int = 5) -> Optional[object]:
     try:
         import yfinance as yf
         import warnings
+
         price_sym = _SYMBOLS[index]
-        vol_sym   = _VOL_PROXIES[index]
+        vol_sym = _VOL_PROXIES[index]
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            price_df = yf.Ticker(price_sym).history(period=f"{days}d", interval="5m", auto_adjust=True)
-            vol_df   = yf.Ticker(vol_sym).history(period=f"{days}d", interval="5m", auto_adjust=True)
+            price_df = yf.Ticker(price_sym).history(
+                period=f"{days}d", interval="5m", auto_adjust=True
+            )
+            vol_df = yf.Ticker(vol_sym).history(
+                period=f"{days}d", interval="5m", auto_adjust=True
+            )
         if price_df is None or price_df.empty:
             return None
         # Normalize index to UTC-naive for merge
-        price_df.index = price_df.index.tz_localize(None) if price_df.index.tzinfo is None else price_df.index.tz_convert("UTC").tz_localize(None)
+        price_df.index = (
+            price_df.index.tz_localize(None)
+            if price_df.index.tzinfo is None
+            else price_df.index.tz_convert("UTC").tz_localize(None)
+        )
         if vol_df is not None and not vol_df.empty:
-            vol_df.index = vol_df.index.tz_localize(None) if vol_df.index.tzinfo is None else vol_df.index.tz_convert("UTC").tz_localize(None)
-            price_df["Volume"] = vol_df["Volume"].reindex(price_df.index, method="nearest", tolerance="5min")
+            vol_df.index = (
+                vol_df.index.tz_localize(None)
+                if vol_df.index.tzinfo is None
+                else vol_df.index.tz_convert("UTC").tz_localize(None)
+            )
+            price_df["Volume"] = vol_df["Volume"].reindex(
+                price_df.index, method="nearest", tolerance="5min"
+            )
             price_df["Volume"] = price_df["Volume"].fillna(0)
         return price_df
     except Exception as exc:
@@ -85,8 +100,8 @@ def _build_histogram(data, step: int) -> dict:
     vol_by_price: dict = {}
     for _, row in data.iterrows():
         try:
-            high  = float(row["High"])
-            low   = float(row["Low"])
+            high = float(row["High"])
+            low = float(row["Low"])
             close = float(row["Close"])
             if high <= 0:
                 continue
@@ -94,7 +109,7 @@ def _build_histogram(data, step: int) -> dict:
             if use_vol and volume <= 0:
                 continue
             typical = (high + low + close) / 3.0
-            bucket  = round(typical / step) * step
+            bucket = round(typical / step) * step
             vol_by_price[bucket] = vol_by_price.get(bucket, 0.0) + volume
         except Exception:
             continue
@@ -107,15 +122,15 @@ def _value_area(vol_by_price: dict, poc: int) -> tuple:
     Returns (vah, val).
     """
     sorted_prices = sorted(vol_by_price.keys())
-    total_volume  = sum(vol_by_price.values())
-    target        = total_volume * _VALUE_AREA_PCT
+    total_volume = sum(vol_by_price.values())
+    target = total_volume * _VALUE_AREA_PCT
 
     if poc not in sorted_prices:
         return poc, poc
 
-    va_vol  = vol_by_price[poc]
-    lo_idx  = sorted_prices.index(poc)
-    hi_idx  = lo_idx
+    va_vol = vol_by_price[poc]
+    lo_idx = sorted_prices.index(poc)
+    hi_idx = lo_idx
 
     while va_vol < target:
         can_up = hi_idx + 1 < len(sorted_prices)
@@ -154,8 +169,8 @@ def compute_frvp(index: str, days: int = 5) -> Optional[dict]:
         data_to      str   Latest date in dataset (YYYY-MM-DD)
         poc_vol_pct  float POC's share of total volume (%)
     """
-    index  = (index or "NIFTY").upper()
-    step   = _STEPS.get(index, 50)
+    index = (index or "NIFTY").upper()
+    step = _STEPS.get(index, 50)
 
     if index not in _SYMBOLS:
         return None
@@ -168,40 +183,42 @@ def compute_frvp(index: str, days: int = 5) -> Optional[dict]:
     if not hist or len(hist) < 3:
         return None
 
-    poc       = max(hist, key=hist.get)
-    vah, val  = _value_area(hist, poc)
+    poc = max(hist, key=hist.get)
+    vah, val = _value_area(hist, poc)
     total_vol = sum(hist.values())
 
     # Nodes outside value area (resistance above VAH, support below VAL)
     outside = {p: v for p, v in hist.items() if p > vah or p < val}
     # Nodes inside value area (excluding POC itself)
-    inside  = {p: v for p, v in hist.items() if val <= p <= vah and p != poc}
+    inside = {p: v for p, v in hist.items() if val <= p <= vah and p != poc}
 
-    key_nodes    = sorted([p for p, _ in sorted(outside.items(),
-                           key=lambda x: x[1], reverse=True)[:5]])
-    inside_nodes = sorted([p for p, _ in sorted(inside.items(),
-                           key=lambda x: x[1], reverse=True)[:3]])
+    key_nodes = sorted(
+        [p for p, _ in sorted(outside.items(), key=lambda x: x[1], reverse=True)[:5]]
+    )
+    inside_nodes = sorted(
+        [p for p, _ in sorted(inside.items(), key=lambda x: x[1], reverse=True)[:3]]
+    )
 
     try:
         idx = data.index
         data_from = str(idx.min().date())
-        data_to   = str(idx.max().date())
+        data_to = str(idx.max().date())
     except Exception:
         data_from = data_to = ""
 
     poc_vol_pct = round(hist[poc] / total_vol * 100, 1) if total_vol else 0
 
     return {
-        "poc":          poc,
-        "vah":          vah,
-        "val":          val,
-        "key_nodes":    key_nodes,
+        "poc": poc,
+        "vah": vah,
+        "val": val,
+        "key_nodes": key_nodes,
         "inside_nodes": inside_nodes,
-        "step":         step,
-        "days":         days,
-        "data_from":    data_from,
-        "data_to":      data_to,
-        "poc_vol_pct":  poc_vol_pct,
+        "step": step,
+        "days": days,
+        "data_from": data_from,
+        "data_to": data_to,
+        "poc_vol_pct": poc_vol_pct,
     }
 
 
@@ -213,6 +230,7 @@ def compute_frvp_cached(index: str, days: int = 5, ttl: int = 3600) -> Optional[
     _cache_key = f"frvp:{index.upper()}:{days}d"
     try:
         from django.core.cache import cache
+
         hit = cache.get(_cache_key)
         if hit:
             return hit
@@ -223,6 +241,7 @@ def compute_frvp_cached(index: str, days: int = 5, ttl: int = 3600) -> Optional[
     if result:
         try:
             from django.core.cache import cache
+
             cache.set(_cache_key, result, ttl)
         except Exception:
             pass
@@ -247,15 +266,15 @@ def frvp_context(index: str, spot: float, days: int = 5) -> dict:
         if spot > vah:
             zone = "ABOVE_VA"
             zone_label = "Above Value Area — supply zone"
-            zone_css   = "frvp-above"
+            zone_css = "frvp-above"
         elif spot < val:
             zone = "BELOW_VA"
             zone_label = "Below Value Area — demand zone"
-            zone_css   = "frvp-below"
+            zone_css = "frvp-below"
         else:
             zone = "INSIDE_VA"
             zone_label = "Inside Value Area — balanced"
-            zone_css   = "frvp-inside"
+            zone_css = "frvp-inside"
 
         # Distance from key levels (in points and %)
         def _dist(level):
@@ -271,27 +290,39 @@ def frvp_context(index: str, spot: float, days: int = 5) -> dict:
 
         proximity_note = None
         if near_vah and spot > vah - step:
-            proximity_note = {"level": "VAH", "action": "resistance",
-                              "css": "warn", "msg": f"Spot near VAH {vah:,} — watch for rejection"}
+            proximity_note = {
+                "level": "VAH",
+                "action": "resistance",
+                "css": "warn",
+                "msg": f"Spot near VAH {vah:,} — watch for rejection",
+            }
         elif near_val and spot < val + step:
-            proximity_note = {"level": "VAL", "action": "support",
-                              "css": "info", "msg": f"Spot near VAL {val:,} — watch for bounce or breakdown"}
+            proximity_note = {
+                "level": "VAL",
+                "action": "support",
+                "css": "info",
+                "msg": f"Spot near VAL {val:,} — watch for bounce or breakdown",
+            }
         elif near_poc:
-            proximity_note = {"level": "POC", "action": "equilibrium",
-                              "css": "neut", "msg": f"Spot at POC {poc:,} — market equilibrium, direction unclear"}
+            proximity_note = {
+                "level": "POC",
+                "action": "equilibrium",
+                "css": "neut",
+                "msg": f"Spot at POC {poc:,} — market equilibrium, direction unclear",
+            }
 
         return {
             **frvp,
-            "zone":            zone,
-            "zone_label":      zone_label,
-            "zone_css":        zone_css,
-            "dist_poc":        _dist(poc),
-            "dist_vah":        _dist(vah),
-            "dist_val":        _dist(val),
-            "near_vah":        near_vah,
-            "near_val":        near_val,
-            "near_poc":        near_poc,
-            "proximity_note":  proximity_note,
+            "zone": zone,
+            "zone_label": zone_label,
+            "zone_css": zone_css,
+            "dist_poc": _dist(poc),
+            "dist_vah": _dist(vah),
+            "dist_val": _dist(val),
+            "near_vah": near_vah,
+            "near_val": near_val,
+            "near_poc": near_poc,
+            "proximity_note": proximity_note,
         }
     except Exception as exc:
         logger.debug("frvp_context failed for %s: %s", index, exc)

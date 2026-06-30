@@ -1,0 +1,151 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load dict_extras %}
+{% block title %}Sector Pulse — News Sentiment{% endblock %}
+
+{% block extra_css %}
+/* ── Sector Pulse tokens ── */
+.sector-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:16px;}
+.sector-card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:16px;transition:border-color .2s;}
+.sector-card:hover{border-color:var(--blue);}
+.sector-card-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.sector-name{font-size:14px;font-weight:800;letter-spacing:.3px;text-transform:uppercase;}
+.sector-weight{font-size:9px;color:var(--muted-2);background:rgba(255,255,255,.04);padding:2px 8px;border-radius:8px;border:1px solid var(--border);}
+.sector-score-ring{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 6px;font-size:18px;font-weight:900;font-family:var(--mono);position:relative;}
+.sector-score-ring.bull{background:rgba(22,199,132,.12);color:var(--success);}
+.sector-score-ring.bear{background:rgba(255,77,109,.12);color:var(--danger);}
+.sector-score-ring.neut{background:rgba(255,255,255,.05);color:var(--muted);}
+.sector-label{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;text-align:center;}
+.sector-label.bull{color:var(--success);}
+.sector-label.bear{color:var(--danger);}
+.sector-label.neut{color:var(--muted-2);}
+.sector-count{font-size:10px;color:var(--muted-2);text-align:center;margin-top:4px;}
+.sector-recent{margin-top:10px;padding-top:10px;border-top:1px solid var(--border);}
+.sector-recent-title{font-size:11px;color:var(--fg);line-height:1.4;margin-bottom:2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.sector-recent-meta{font-size:9px;color:var(--muted-2);}
+.sector-recent-dot{display:inline-block;width:6px;height:6px;border-radius:50%;margin-right:4px;}
+.sector-recent-dot.bull{background:var(--success);}
+.sector-recent-dot.bear{background:var(--danger);}
+.sector-recent-dot.neut{background:var(--muted);}
+
+.composite-ring{width:100px;height:100px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:0 auto;font-family:var(--mono);border:3px solid;}
+.composite-ring.bull{border-color:var(--success);color:var(--success);}
+.composite-ring.bear{border-color:var(--danger);color:var(--danger);}
+.composite-ring.neut{border-color:var(--muted);color:var(--muted);}
+.composite-num{font-size:32px;font-weight:900;line-height:1;}
+.composite-lbl{font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;margin-top:2px;}
+
+.sector-empty{text-align:center;padding:40px 20px;color:var(--muted-2);}
+.no-sectors-msg{font-size:13px;margin-top:8px;}
+.wt-bar{height:4px;border-radius:4px;background:rgba(255,255,255,.06);margin-top:4px;overflow:hidden;}
+.wt-fill{height:100%;border-radius:4px;background:var(--blue);}
+
+/* NIFTY weight bars */
+.weight-info{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:700;color:var(--muted-2);margin-top:2px;}
+{% endblock %}
+
+{% block content %}
+<div style="max-width:1200px;margin:0 auto;padding:16px;">
+
+  <!-- Header -->
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:6px;">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div style="width:36px;height:36px;border-radius:10px;background:rgba(59,130,246,.12);display:flex;align-items:center;justify-content:center;font-size:18px;">
+        <i class="bi bi-pie-chart" style="color:var(--blue);"></i>
+      </div>
+      <div>
+        <h1 style="font-size:20px;font-weight:900;margin:0;letter-spacing:-.3px;">Sector Pulse</h1>
+        <div style="font-size:11px;color:var(--muted-2);">NIFTY sector-wise news sentiment · updated {{ last_updated }}</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <a href="/marketdata/news/" class="btn btn-sm" style="background:var(--bg-card);border:1px solid var(--border);border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;">
+        <i class="bi bi-newspaper"></i> News Flow
+      </a>
+      <a href="?refresh=1" class="btn btn-sm" style="background:var(--blue);border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;color:white;">
+        <i class="bi bi-arrow-clockwise"></i> Refresh
+      </a>
+    </div>
+  </div>
+
+  <!-- Composite gauge -->
+  {% with c=sector_data.composite cl=sector_data.composite_label %}
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:20px;text-align:center;margin-top:14px;">
+    <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--muted-2);margin-bottom:10px;">NIFTY Weighted Composite</div>
+    <div class="composite-ring {% if cl == 'BULLISH' %}bull{% elif cl == 'BEARISH' %}bear{% else %}neut{% endif %}">
+      <span class="composite-num">{{ c }}</span>
+      <span class="composite-lbl">{{ cl }}</span>
+    </div>
+    <div style="font-size:11px;color:var(--muted-2);margin-top:10px;">
+      Weighted by each sector's NIFTY 50 index weight
+    </div>
+  </div>
+  {% endwith %}
+
+  <!-- Sector grid -->
+  {% if sector_data.sectors.items %}
+  <div class="sector-grid">
+    {% for sec_name, sec_data in sector_data.sectors.items %}
+    {% with w=sector_weights|default:"" %}
+    <div class="sector-card">
+      <div class="sector-card-header">
+        <span class="sector-name">{{ sec_name|title|cut:"_"|cut:"Services"|add:" " }}</span>
+        {% if sec_name in sector_weights %}
+        <span class="sector-weight">⚖ {{ sector_weights|get_item:sec_name }}% of NIFTY</span>
+        {% endif %}
+      </div>
+      <div style="display:flex;flex-direction:column;align-items:center;padding:6px 0;">
+        {% with s=sec_data.label %}
+        <div class="sector-score-ring {% if s == 'BULLISH' or s == 'MILDLY BULLISH' %}bull{% elif s == 'BEARISH' or s == 'MILDLY BEARISH' %}bear{% else %}neut{% endif %}">
+          {{ sec_data.score }}
+        </div>
+        <div class="sector-label {% if s == 'BULLISH' or s == 'MILDLY BULLISH' %}bull{% elif s == 'BEARISH' or s == 'MILDLY BEARISH' %}bear{% else %}neut{% endif %}">
+          {{ s }}
+        </div>
+        {% endwith %}
+        <div class="sector-count">{{ sec_data.count }} article{{ sec_data.count|pluralize }}</div>
+        {% if sec_name in sector_weights %}
+        {% with w=sector_weights|get_item:sec_name %}
+        <div class="weight-info">NIFTY weight <span>{{ w }}%</span></div>
+        <div class="wt-bar"><div class="wt-fill" style="width:{{ w }}%;"></div></div>
+        {% endwith %}
+        {% endif %}
+      </div>
+      {% if sec_data.recent %}
+      <div class="sector-recent">
+        {% for r in sec_data.recent %}
+        <div style="margin-bottom:6px;{% if not forloop.last %}border-bottom:1px solid var(--border);padding-bottom:5px;{% endif %}">
+          <div class="sector-recent-title">{{ r.title }}</div>
+          <div class="sector-recent-meta">
+            <span class="sector-recent-dot {% if r.sentiment == 'BULLISH' %}bull{% elif r.sentiment == 'BEARISH' %}bear{% else %}neut{% endif %}"></span>
+            {{ r.source }}
+            <span style="margin-left:6px;opacity:.5;">{{ r.score|stringformat:"+.1f" }}</span>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endwith %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="sector-empty">
+    <i class="bi bi-pie-chart" style="font-size:32px;opacity:.25;display:block;margin-bottom:10px;"></i>
+    <div style="font-size:14px;font-weight:700;">No sector-specific news detected</div>
+    <div class="no-sectors-msg">Waiting for sector-relevant articles to arrive from RSS feeds. Check back during market hours.</div>
+  </div>
+  {% endif %}
+
+  <!-- Legend -->
+  <div style="display:flex;gap:16px;justify-content:center;margin-top:16px;font-size:10px;color:var(--muted-2);">
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--success);margin-right:4px;"></span> Bullish</span>
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--danger);margin-right:4px;"></span> Bearish</span>
+    <span><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--muted);margin-right:4px;"></span> Neutral</span>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% endblock %}

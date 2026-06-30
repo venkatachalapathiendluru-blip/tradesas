@@ -1,171 +1,248 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
 {% block title %}{{ index }} Sniper — TradeAssist{% endblock %}
+
 {% block extra_css %}
-.idx-tab{padding:7px 18px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .2s;display:inline-block;}
-.idx-tab:hover{border-color:var(--blue);color:var(--blue);background:var(--blue-d);}
-.idx-tab.active{border-color:var(--blue);color:#fff;background:var(--blue);}
-.sniper-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;margin-bottom:12px;overflow:hidden;}
-.sniper-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--b);flex-wrap:wrap;gap:8px;}
-.sniper-date{font-weight:700;font-family:var(--mono);color:var(--t1);}
-.sniper-atm{font-family:var(--mono);font-size:12px;color:var(--t2);}
-.sniper-val{font-family:var(--mono);font-size:18px;font-weight:800;color:var(--blue);}
-.sniper-band{font-family:var(--mono);font-size:11px;}
-.bias-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:5px;}
-.trade-row{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid rgba(255,255,255,.03);flex-wrap:wrap;}
-.trade-row:last-child{border:none;}
-.ce-dir{color:var(--green);font-weight:700;font-size:11px;}
-.pe-dir{color:var(--red);font-weight:700;font-size:11px;}
-.strike-lbl{font-family:var(--mono);font-weight:700;font-size:14px;color:var(--t1);}
-.entry-lbl{font-family:var(--mono);font-size:11px;color:var(--blue);}
-.tgt-lbl{font-family:var(--mono);font-size:11px;color:var(--green);}
-.sl-lbl{font-family:var(--mono);font-size:11px;color:var(--red);}
-.conf-pct{font-size:11px;font-weight:700;padding:2px 6px;border-radius:4px;}
-.conf-h{background:rgba(0,135,90,.15);color:var(--green);}
-.conf-m{background:rgba(240,194,70,.15);color:var(--gold);}
-.conf-l{background:rgba(192,57,43,.12);color:var(--red);}
+/* ── Sniper tokens ── */
+.sn-idx-tab{padding:6px 16px;border-radius:20px;font-size:11px;font-weight:700;border:1.5px solid var(--border);color:var(--muted);text-decoration:none;transition:all .18s;display:inline-block;}
+.sn-idx-tab:hover{border-color:var(--info);color:var(--info);}
+.sn-idx-tab.active{border-color:var(--info);background:rgba(59,130,246,.12);color:#60a5fa;}
+
+/* ── Hero strip ── */
+.sn-hero{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:18px 22px;margin-bottom:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:14px;align-items:center;}
+.sn-hero-kpi{}
+.sn-hero-lbl{font-size:8px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:4px;}
+.sn-hero-val{font-size:24px;font-weight:900;font-family:var(--mono);color:var(--text);}
+.sn-hero-val.blue{color:var(--info);}
+.sn-hero-val.green{color:var(--success);}
+.sn-hero-val.red{color:var(--danger);}
+.sn-hero-sub{font-size:10px;color:var(--muted-2);margin-top:2px;}
+
+/* ── Signal pill in hero ── */
+.sn-sig-pill{display:inline-flex;align-items:center;gap:6px;padding:8px 16px;border-radius:10px;font-size:14px;font-weight:900;}
+.sn-sig-pill.ce{background:rgba(22,199,132,.1);border:1.5px solid rgba(22,199,132,.3);color:var(--success);}
+.sn-sig-pill.pe{background:rgba(255,77,109,.1);border:1.5px solid rgba(255,77,109,.3);color:var(--danger);}
+.sn-sig-pill.wait{background:rgba(255,255,255,.04);border:1px solid var(--border);color:var(--muted-2);}
+
+/* ── Signal card (per day) ── */
+.sn-card{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;margin-bottom:10px;overflow:hidden;}
+.sn-card-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:8px;}
+.sn-date{font-weight:800;font-family:var(--mono);font-size:13px;color:var(--text);}
+.sn-atm-chip{font-family:var(--mono);font-size:10px;background:rgba(59,130,246,.08);color:var(--info);padding:2px 8px;border-radius:5px;font-weight:700;}
+.sn-sniper-chip{font-family:var(--mono);font-size:10px;background:rgba(255,255,255,.05);color:var(--muted);padding:2px 8px;border-radius:5px;}
+.sn-bias-badge{font-size:10px;font-weight:800;padding:3px 10px;border-radius:20px;}
+.sn-bias-badge.bull{background:rgba(22,199,132,.1);color:var(--success);border:1px solid rgba(22,199,132,.25);}
+.sn-bias-badge.bear{background:rgba(255,77,109,.1);color:var(--danger);border:1px solid rgba(255,77,109,.25);}
+.sn-bias-badge.neut{background:rgba(255,255,255,.05);color:var(--muted);border:1px solid var(--border);}
+.sn-today-chip{font-size:9px;background:rgba(34,197,94,.1);color:var(--success);padding:1px 7px;border-radius:4px;font-weight:800;display:flex;align-items:center;gap:4px;}
+
+/* ── Trade rows ── */
+.sn-trade-row{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.025);flex-wrap:wrap;}
+.sn-trade-row:last-child{border:none;}
+.sn-side-badge{font-size:10px;font-weight:800;padding:3px 10px;border-radius:6px;min-width:48px;text-align:center;}
+.sn-side-badge.ce{background:rgba(22,199,132,.1);color:var(--success);}
+.sn-side-badge.pe{background:rgba(255,77,109,.1);color:var(--danger);}
+.sn-strike-val{font-family:var(--mono);font-weight:800;font-size:15px;color:var(--text);min-width:60px;}
+.sn-price-row{display:flex;gap:14px;flex:1;flex-wrap:wrap;align-items:center;}
+.sn-price-item{display:flex;flex-direction:column;gap:1px;}
+.sn-price-lbl{font-size:8px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--muted-2);}
+.sn-price-val{font-size:12px;font-weight:700;font-family:var(--mono);}
+.sn-price-val.entry{color:var(--info);}
+.sn-price-val.tgt{color:var(--success);}
+.sn-price-val.sl{color:var(--danger);}
+.sn-conf-wrap{min-width:80px;text-align:right;}
+.sn-conf-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.07);margin-top:4px;overflow:hidden;}
+.sn-conf-fill{height:100%;border-radius:2px;}
+.sn-action-chip{font-size:9px;font-weight:800;padding:2px 7px;border-radius:4px;margin-top:4px;display:inline-block;}
+
+/* ── Empty state ── */
+.sn-empty{text-align:center;padding:40px 20px;color:var(--muted-2);}
+.sn-empty i{font-size:32px;display:block;margin-bottom:10px;opacity:.3;}
+
+/* ── Pagination ── */
+.sn-pager{display:flex;gap:6px;justify-content:center;margin-top:14px;}
+.sn-pager a,.sn-pager span{padding:5px 12px;border-radius:8px;font-size:11px;font-weight:700;text-decoration:none;}
+.sn-pager a{border:1px solid var(--border);color:var(--muted);}
+.sn-pager a:hover{border-color:var(--info);color:var(--info);}
+.sn-pager span{background:rgba(59,130,246,.1);color:var(--info);border:1px solid rgba(59,130,246,.25);}
 {% endblock %}
+
 {% block content %}
-<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:18px;">
+
+<!-- Page header -->
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
   <div>
-    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue);margin-bottom:4px;">🎯 Sniper Levels</div>
-    <h1 style="font-size:22px;font-weight:800;margin:0;">{{ index }} Sniper Dashboard</h1>
-    <div style="font-size:11px;color:var(--t3);margin-top:3px;">Key entry/exit levels for option trading</div>
+    <div style="font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--info);margin-bottom:4px;display:flex;align-items:center;gap:6px;">
+      <i class="bi bi-crosshair2"></i> Sniper Entry System
+    </div>
+    <h1 style="font-size:22px;font-weight:900;margin:0;letter-spacing:-.3px;">{{ index }} Sniper Dashboard</h1>
+    <div style="font-size:11px;color:var(--muted-2);margin-top:3px;">Precision entry levels · OI-based strike selection · IV-adjusted bands</div>
   </div>
-  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-    <a href="?index=NIFTY" class="idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
-    <a href="?index=SENSEX" class="idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
+  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+    <a href="?index=NIFTY" class="sn-idx-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
+    <a href="?index=SENSEX" class="sn-idx-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
     <form method="POST" style="display:contents;">{% csrf_token %}
-      <button type="submit" name="update_sniper" style="padding:7px 14px;border-radius:8px;background:var(--blue);color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer;"><i class="bi bi-arrow-clockwise"></i> Update</button>
+      <button type="submit" name="update_sniper" style="display:flex;align-items:center;gap:5px;padding:7px 14px;border-radius:10px;background:rgba(59,130,246,.1);color:var(--info);border:1px solid rgba(59,130,246,.25);font-size:11px;font-weight:700;cursor:pointer;">
+        <i class="bi bi-arrow-clockwise"></i> Update
+      </button>
     </form>
   </div>
 </div>
 
 {% if live.spot %}
-<div style="background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:14px 16px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
-  <div>
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">Spot</div>
-    <div style="font-size:18px;font-weight:800;font-family:var(--mono);" id="rt-sniper-spot">₹{{ live.spot|floatformat:0 }}</div>
+<!-- Live Hero Strip -->
+<div class="sn-hero">
+  <div class="sn-hero-kpi">
+    <div class="sn-hero-lbl">{{ index }} Spot</div>
+    <div class="sn-hero-val" id="rt-sniper-spot">₹{{ live.spot|floatformat:0 }}</div>
+    <div class="sn-hero-sub">Live price</div>
   </div>
-  <div>
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">ATM Strike</div>
-    <div style="font-size:16px;font-weight:700;font-family:var(--mono);">{{ live.atm }}</div>
+  <div class="sn-hero-kpi">
+    <div class="sn-hero-lbl">ATM Strike</div>
+    <div class="sn-hero-val blue">{{ live.atm }}</div>
+    <div class="sn-hero-sub">At-the-money</div>
   </div>
   {% if live.sniper %}
-  <div>
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--blue);">Live Sniper</div>
-    <div style="font-size:18px;font-weight:800;font-family:var(--mono);color:var(--blue);">{{ live.sniper }}</div>
+  <div class="sn-hero-kpi">
+    <div class="sn-hero-lbl">Sniper Level</div>
+    <div class="sn-hero-val blue">{{ live.sniper }}</div>
+    <div class="sn-hero-sub">OI-computed entry</div>
+  </div>
+  {% endif %}
+  {% if live.ce_wall and live.pe_wall %}
+  <div class="sn-hero-kpi">
+    <div class="sn-hero-lbl">OI Walls</div>
+    <div style="font-size:12px;font-weight:700;font-family:var(--mono);">
+      <span style="color:var(--danger);">CE {{ live.ce_wall }}</span><br>
+      <span style="color:var(--success);">PE {{ live.pe_wall }}</span>
+    </div>
+    <div class="sn-hero-sub">PCR: {{ live.pcr }}</div>
   </div>
   {% endif %}
   {% if live.direction != 'WAIT' %}
-  <div style="background:{% if live.direction == 'CE' %}rgba(34,197,94,.12){% else %}rgba(244,63,94,.12){% endif %};border:1px solid {% if live.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};border-radius:8px;padding:8px 14px;">
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">Signal</div>
-    <div style="font-size:14px;font-weight:800;color:{% if live.direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">{% if live.direction == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}</div>
-    <div style="font-size:10px;color:var(--t2);">{{ live.atm }} {{ live.direction }} · {{ live.confidence }}</div>
+  <div class="sn-hero-kpi">
+    <div class="sn-hero-lbl">Live Signal</div>
+    <div>
+      <span class="sn-sig-pill {% if live.direction == 'CE' %}ce{% else %}pe{% endif %}">
+        {% if live.direction == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}
+      </span>
+      {% if live.premium %}
+      <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">₹{{ live.premium|floatformat:0 }} premium · {{ live.confidence }}</div>
+      {% endif %}
+    </div>
   </div>
+  {% endif %}
   {% if live.premium %}
-  <div>
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">ATM Premium</div>
-    <div style="font-size:16px;font-weight:700;font-family:var(--mono);color:var(--blue);">₹{{ live.premium|floatformat:0 }}</div>
-  </div>
-  <div>
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--green);">T1 / T2</div>
-    <div style="font-size:13px;font-weight:700;font-family:var(--mono);">₹{{ live.t1|floatformat:0 }} / ₹{{ live.t2|floatformat:0 }}</div>
-  </div>
-  <div>
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--red);">Stop Loss</div>
-    <div style="font-size:13px;font-weight:700;font-family:var(--mono);">₹{{ live.sl|floatformat:0 }}</div>
-  </div>
-  {% endif %}
-  {% endif %}
-  {% if live.ce_wall and live.pe_wall %}
-  <div style="margin-left:auto;text-align:right;">
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;color:var(--t3);">OI Walls</div>
-    <div style="font-size:12px;font-family:var(--mono);"><span style="color:var(--red);">CE {{ live.ce_wall }}</span> / <span style="color:var(--green);">PE {{ live.pe_wall }}</span></div>
-    <div style="font-size:10px;color:var(--t3);">PCR: {{ live.pcr }}</div>
+  <div class="sn-hero-kpi">
+    <div class="sn-hero-lbl">T1 / T2</div>
+    <div style="font-size:13px;font-weight:700;font-family:var(--mono);">
+      <span style="color:var(--success);">₹{{ live.t1|floatformat:0 }}</span>
+      <span style="color:var(--muted-2);margin:0 4px;">/</span>
+      <span style="color:var(--success);">₹{{ live.t2|floatformat:0 }}</span>
+    </div>
+    <div style="font-size:10px;font-family:var(--mono);color:var(--danger);margin-top:2px;">SL ₹{{ live.sl|floatformat:0 }}</div>
   </div>
   {% endif %}
 </div>
 {% endif %}
 
 {% if page_obj %}
+
 {% for item in page_obj %}
 {% with s=item.sniper trades=item.trades %}
-<div class="sniper-card">
-  <div class="sniper-head">
-    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <div class="sniper-date">{{ s.date|date:"d M Y" }} <small style="color:var(--t3);">{{ s.date|date:"l" }}</small></div>
-      <div class="sniper-atm">ATM <b>{{ s.atm }}</b></div>
-      <div><span style="font-size:10px;color:var(--t3);">Sniper</span> <span class="sniper-val">{{ s.sniper }}</span></div>
+<div class="sn-card">
+  <div class="sn-card-head">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="sn-date">{{ s.date|date:"d M Y" }} <span style="font-size:10px;color:var(--muted-2);font-weight:400;">{{ s.date|date:"l" }}</span></div>
+      <span class="sn-atm-chip">ATM {{ s.atm }}</span>
+      <span class="sn-sniper-chip">Sniper {{ s.sniper }}</span>
     </div>
-    <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-      <div class="sniper-band">
-        <span style="color:var(--red);" title="Upper Band (Resistance)">▲ {{ s.upper }}</span>
-        <span style="color:var(--t3);margin:0 6px;">|</span>
-        <span style="color:var(--green);" title="Lower Band (Support)">▼ {{ s.lower }}</span>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div style="font-size:10px;font-family:var(--mono);">
+        <span style="color:var(--danger);">▲ {{ s.upper }}</span>
+        <span style="color:var(--muted-2);margin:0 5px;">|</span>
+        <span style="color:var(--success);">▼ {{ s.lower }}</span>
       </div>
-      <span class="badge {% if s.bias == 'Bullish' %}badge-bull{% elif s.bias == 'Bearish' %}badge-bear{% else %}badge-neut{% endif %}">
+      <span class="sn-bias-badge {% if s.bias == 'Bullish' %}bull{% elif s.bias == 'Bearish' %}bear{% else %}neut{% endif %}">
         {% if s.bias == 'Bullish' %}▲{% elif s.bias == 'Bearish' %}▼{% else %}—{% endif %} {{ s.bias }}
       </span>
-      {% if s.date == today %}
-      <span style="font-size:9px;background:rgba(34,197,94,.1);color:var(--green);padding:1px 5px;border-radius:4px;font-weight:700;"><i class="bi bi-broadcast"></i> TODAY</span>
+      {% now "Y-m-d" as today_str %}{% if s.date|date:"Y-m-d" == today_str %}
+      <span class="sn-today-chip"><i class="bi bi-broadcast"></i> TODAY</span>
       {% endif %}
     </div>
   </div>
+
   {% if trades %}
   {% for t in trades %}
-  <div class="trade-row" {% if t.is_live %}style="background:rgba(59,130,246,.03);"{% endif %}>
-    <div style="width:80px;">
-      <span class="badge {% if t.side == 'CE' %}badge-bull{% else %}badge-bear{% endif %}" style="font-size:10px;">{{ t.side }}</span>
+  <div class="sn-trade-row">
+    <span class="sn-side-badge {% if t.side == 'CE' %}ce{% else %}pe{% endif %}">{{ t.side }}</span>
+    <div class="sn-strike-val">{{ t.strike }}</div>
+    <div class="sn-price-row">
+      <div class="sn-price-item">
+        <div class="sn-price-lbl">Entry</div>
+        <div class="sn-price-val entry">₹{{ t.entry }}</div>
+      </div>
+      <div class="sn-price-item">
+        <div class="sn-price-lbl">T1</div>
+        <div class="sn-price-val tgt">₹{{ t.target1 }}</div>
+      </div>
+      {% if t.target2 %}
+      <div class="sn-price-item">
+        <div class="sn-price-lbl">T2</div>
+        <div class="sn-price-val tgt">₹{{ t.target2 }}</div>
+      </div>
+      {% endif %}
+      <div class="sn-price-item">
+        <div class="sn-price-lbl">SL</div>
+        <div class="sn-price-val sl">₹{{ t.stoploss }}</div>
+      </div>
     </div>
-    <div class="strike-lbl">{{ t.strike }}</div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;flex:1;">
-      <span class="entry-lbl">Entry ₹{{ t.entry }}</span>
-      <span class="tgt-lbl">T1 ₹{{ t.target1 }}{% if t.target2 %} / T2 ₹{{ t.target2 }}{% endif %}</span>
-      <span class="sl-lbl">SL ₹{{ t.stoploss }}</span>
-    </div>
-    <div style="width:140px;text-align:right;">
-        <span class="conf-pct {% if t.confidence >= 70 %}conf-h{% elif t.confidence >= 50 %}conf-m{% else %}conf-l{% endif %}">{{ t.confidence }}%</span>
-        <div style="font-size:11px;font-weight:800;margin-top:2px;color:{% if 'Buy' in t.action or 'Strong' in t.action %}{% if t.side == 'CE' %}var(--green){% else %}var(--red){% endif %}{% else %}var(--t3){% endif %};">
-            {{ t.action }}
-        </div>
+    <div class="sn-conf-wrap">
+      <div style="font-size:12px;font-weight:800;font-family:var(--mono);color:{% if t.confidence >= 70 %}var(--success){% elif t.confidence >= 50 %}#f59e0b{% else %}var(--danger){% endif %};">{{ t.confidence }}%</div>
+      <div class="sn-conf-bar">
+        <div class="sn-conf-fill" style="width:{{ t.confidence }}%;background:{% if t.confidence >= 70 %}var(--success){% elif t.confidence >= 50 %}#f59e0b{% else %}var(--danger){% endif %};"></div>
+      </div>
+      <span class="sn-action-chip" style="background:rgba({% if 'Buy' in t.action or 'Strong' in t.action %}{% if t.side == 'CE' %}22,199,132{% else %}255,77,109{% endif %}{% else %}255,255,255{% endif %},.1);color:{% if 'Buy' in t.action or 'Strong' in t.action %}{% if t.side == 'CE' %}var(--success){% else %}var(--danger){% endif %}{% else %}var(--muted-2){% endif %};">{{ t.action }}</span>
     </div>
   </div>
   {% endfor %}
   {% else %}
-  <div style="padding:12px 16px;font-size:11px;color:var(--t3);">No trade signals for this date. <a href="#" onclick="this.closest('form')?.submit()" style="color:var(--blue);">Update sniper →</a></div>
+  <div style="padding:14px 16px;font-size:11px;color:var(--muted-2);">No signals for this date — option chain data may not be available.</div>
   {% endif %}
 </div>
 {% endwith %}
 {% endfor %}
 
 {% if page_obj.has_other_pages %}
-<div style="display:flex;gap:8px;justify-content:center;margin-top:16px;">
-  {% if page_obj.has_previous %}<a href="?index={{ index }}&page={{ page_obj.previous_page_number }}" style="padding:6px 14px;border-radius:8px;border:1px solid var(--b);color:var(--t2);text-decoration:none;">‹ Prev</a>{% endif %}
-  <span style="padding:6px 14px;border-radius:8px;background:var(--blue-d);color:var(--blue);border:1px solid var(--blue);">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-  {% if page_obj.has_next %}<a href="?index={{ index }}&page={{ page_obj.next_page_number }}" style="padding:6px 14px;border-radius:8px;border:1px solid var(--b);color:var(--t2);text-decoration:none;">Next ›</a>{% endif %}
+<div class="sn-pager">
+  {% if page_obj.has_previous %}<a href="?index={{ index }}&page={{ page_obj.previous_page_number }}">‹ Prev</a>{% endif %}
+  <span>Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a href="?index={{ index }}&page={{ page_obj.next_page_number }}">Next ›</a>{% endif %}
 </div>
 {% endif %}
 
 {% else %}
-<div class="page-card">
-  <div class="empty-state">
-    <i class="bi bi-crosshair2"></i>
-    <p>No sniper levels found for {{ index }}.</p>
-    <form method="POST" style="margin-top:12px;">{% csrf_token %}<button type="submit" name="update_sniper" style="padding:8px 20px;border-radius:8px;background:var(--blue);color:#fff;border:none;font-weight:700;cursor:pointer;"><i class="bi bi-arrow-clockwise"></i> Compute Sniper Levels</button></form>
-    <div style="font-size:11px;color:var(--t3);margin-top:10px;">Requires live option chain data (9:15–3:30 IST)</div>
-  </div>
+<div class="sn-empty">
+  <i class="bi bi-crosshair2"></i>
+  <div style="font-size:13px;font-weight:700;margin-bottom:6px;">No sniper levels for {{ index }}</div>
+  <div style="font-size:11px;margin-bottom:14px;">Requires live option chain data · 9:15–3:30 IST</div>
+  <form method="POST">{% csrf_token %}
+    <button type="submit" name="update_sniper" style="padding:9px 22px;border-radius:10px;background:rgba(59,130,246,.1);color:var(--info);border:1px solid rgba(59,130,246,.25);font-weight:700;font-size:12px;cursor:pointer;">
+      <i class="bi bi-arrow-clockwise"></i> Compute Sniper Levels
+    </button>
+  </form>
 </div>
 {% endif %}
 
-<!-- Beginner guide -->
-<div class="page-card" style="margin-top:14px;">
-  <div class="page-hd"><i class="bi bi-lightbulb-fill"></i>What are Sniper Levels? <span style="font-size:10px;background:rgba(0,135,90,.1);color:var(--green);border-radius:4px;padding:1px 6px;margin-left:4px;">Beginner Guide</span></div>
-  <div class="grid-2" style="gap:10px;">
-    <div style="font-size:12px;color:var(--t2);line-height:1.6;"><b style="color:var(--t1);">Sniper Value</b> is a computed level based on option IV and OI. When the current price is above the sniper value, it's bullish. Below = bearish.</div>
-    <div style="font-size:12px;color:var(--t2);line-height:1.6;"><b style="color:var(--red);">Upper Band</b> = resistance zone. Price above it = strong bullish momentum. <b style="color:var(--green);">Lower Band</b> = support zone. Price below = bearish.</div>
-    <div style="font-size:12px;color:var(--t2);line-height:1.6;"><b style="color:var(--t1);">Confidence %</b>: Above 70% = strong signal. 50–70% = moderate. Below 50% = weak, avoid trading.</div>
-    <div style="font-size:12px;color:var(--t2);line-height:1.6;"><b style="color:var(--t1);">Entry / T1 / T2 / SL</b> are option premium levels, not index levels. T1 = first target, T2 = extended target, SL = stop loss.</div>
+<!-- Guide -->
+<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px 20px;margin-top:14px;">
+  <div style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted-2);margin-bottom:12px;">Understanding Sniper Levels</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:11px;color:var(--muted);line-height:1.6;">
+    <div><b style="color:var(--info);">Sniper Value</b> — OI + IV computed level. Price above sniper = bullish, below = bearish.</div>
+    <div><b style="color:var(--danger);">Upper Band ▲</b> — Resistance zone. Above = strong bullish. <b style="color:var(--success);">Lower Band ▼</b> — Support. Below = bearish.</div>
+    <div><b style="color:var(--text);">Confidence %</b> — 70%+ = strong signal. 50–70% = moderate. Below 50% = skip.</div>
+    <div><b style="color:var(--text);">Entry / T1 / T2 / SL</b> — Option premium levels. T1 = first target (35% gain), T2 = extended (65%), SL = 25% loss.</div>
   </div>
 </div>
+
 {% endblock %}

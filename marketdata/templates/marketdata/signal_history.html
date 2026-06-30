@@ -1,6 +1,6 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
-{% block title %}Signal History — TradeAssist{% endblock %}
+{% block title %}Signal Log — TradeAssist{% endblock %}
 
 {% block extra_css %}
 @keyframes fadeUp  { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:none} }
@@ -281,9 +281,9 @@
       <div class="sh-breadcrumb">
         <i class="bi bi-clock-history"></i> Marketdata &nbsp;·&nbsp; Signal Tracker
       </div>
-      <div class="sh-title">Signal History</div>
+      <div class="sh-title">Signal Log</div>
     </div>
-    <a href="/marketdata/daily-setup/" class="back-btn">
+    <a href="/marketdata/war-room/" class="back-btn">
       <i class="bi bi-arrow-left"></i> Back to Daily Setup
     </a>
   </div>
@@ -505,11 +505,16 @@
             {% endif %}
           </td>
 
-          <!-- Analysis -->
-          <td onclick="event.stopPropagation()">
+          <!-- Analysis + Journal -->
+          <td onclick="event.stopPropagation()" style="white-space:nowrap">
             <button class="act-btn" onclick="openModal({{ r.id }})">
               <i class="bi bi-bar-chart-line"></i> Analysis
             </button>
+            {% if r.outcome_css != 'active' %}
+            <a href="/journal/?sig={{ r.id }}" class="act-btn" style="margin-left:4px;text-decoration:none;display:inline-flex;align-items:center;gap:4px" title="Add journal entry">
+              <i class="bi bi-journal-plus"></i>
+            </a>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}{# signals in day #}
@@ -545,7 +550,7 @@
       <i class="bi bi-clock-history"></i>
       <div class="empty-hist-title">No signal history yet</div>
       <div class="empty-hist-sub">
-        Open the <a href="/marketdata/daily-setup/" style="color:var(--blue);text-decoration:none;font-weight:700;">Daily Setup</a>
+        Open the <a href="/marketdata/war-room/" style="color:var(--blue);text-decoration:none;font-weight:700;">Daily Setup</a>
         page — every CE/PE signal generated will auto-save here with a timestamp.
       </div>
     </div>

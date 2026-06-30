@@ -2,6 +2,7 @@
 Prediction intelligence persistence layer.
 Logs every signal decision → PredictionSnapshot + manages outcome tracking.
 """
+
 import datetime
 import json
 import logging
@@ -25,8 +26,9 @@ SIGNAL_STATES = [
 ]
 
 
-def _classify_regime(spot: float, prev_spot: Optional[float],
-                     vix: float, pcr: float) -> str:
+def _classify_regime(
+    spot: float, prev_spot: Optional[float], vix: float, pcr: float
+) -> str:
     """Classify the current market regime."""
     if vix > 22:
         return "high_volatility"
@@ -47,8 +49,9 @@ def _classify_regime(spot: float, prev_spot: Optional[float],
     return "neutral"
 
 
-def _classify_state(spot: float, vix: float, atm_ce: float, atm_pe: float,
-                    straddle: float) -> str:
+def _classify_state(
+    spot: float, vix: float, atm_ce: float, atm_pe: float, straddle: float
+) -> str:
     """Classify the market state based on premiums and volatility."""
     if straddle > 0 and atm_ce > 0 and atm_pe > 0:
         skew = atm_ce / atm_pe if atm_pe else 1
@@ -64,9 +67,14 @@ def _classify_state(spot: float, vix: float, atm_ce: float, atm_pe: float,
 
 
 def _build_reason_json(
-    vix: float, pcr: float, mp_gap_pct: float,
-    oi_bias: str, dte: int, iv: float,
-    atm_ce: float = 0, atm_pe: float = 0,
+    vix: float,
+    pcr: float,
+    mp_gap_pct: float,
+    oi_bias: str,
+    dte: int,
+    iv: float,
+    atm_ce: float = 0,
+    atm_pe: float = 0,
 ) -> dict:
     """Build structured reason_json — the gold asset for AI training."""
     # VIX
@@ -149,8 +157,8 @@ def _build_reason_json(
 
 def log_prediction_snapshot(
     index: str,
-    signal: str,           # CE / PE / WAIT
-    bias: str,             # BULLISH / BEARISH / NEUTRAL
+    signal: str,  # CE / PE / WAIT
+    bias: str,  # BULLISH / BEARISH / NEUTRAL
     confidence: float,
     confidence_label: str,
     bull_score: float,
@@ -210,12 +218,16 @@ def log_prediction_snapshot(
                 elif pe_dist < ce_dist * 0.7:
                     oi_bias = "BULLISH"
 
-        reason_json = _build_reason_json(vix, pcr, mp_gap_pct, oi_bias, dte, iv, atm_ce, atm_pe)
+        reason_json = _build_reason_json(
+            vix, pcr, mp_gap_pct, oi_bias, dte, iv, atm_ce, atm_pe
+        )
 
         regime = market_regime or _classify_regime(spot, prev_spot, vix, pcr)
         state = _classify_state(spot, vix, atm_ce, atm_pe, straddle)
 
-        signal_label = f"BUY_{signal}" if signal != "WAIT" else (trade_permission or "WAIT")
+        signal_label = (
+            f"BUY_{signal}" if signal != "WAIT" else (trade_permission or "WAIT")
+        )
 
         with transaction.atomic():
             snapshot = PredictionSnapshot.objects.create(
@@ -251,9 +263,15 @@ def log_prediction_snapshot(
                 trade_permission=trade_permission or "",
                 wait_reason=wait_reason or "",
                 closing_pattern=closing_pattern or "",
-                scenario_bullish=round(scenario_bullish, 1) if scenario_bullish else None,
-                scenario_bearish=round(scenario_bearish, 1) if scenario_bearish else None,
-                scenario_sideways=round(scenario_sideways, 1) if scenario_sideways else None,
+                scenario_bullish=(
+                    round(scenario_bullish, 1) if scenario_bullish else None
+                ),
+                scenario_bearish=(
+                    round(scenario_bearish, 1) if scenario_bearish else None
+                ),
+                scenario_sideways=(
+                    round(scenario_sideways, 1) if scenario_sideways else None
+                ),
                 regime_transitions=regime_transitions or [],
                 reason_json=reason_json,
             )
@@ -267,7 +285,7 @@ def log_prediction_snapshot(
 
 # ── Outcome tracking ──────────────────────────────────────────────────────────
 _outcome_last_run: float = 0.0
-_OUTCOME_INTERVAL = 60          # seconds between outcome check runs
+_OUTCOME_INTERVAL = 60  # seconds between outcome check runs
 
 
 def check_outcomes(spot_getter=None):
@@ -289,10 +307,14 @@ def check_outcomes(spot_getter=None):
 
         # Find predictions older than 15 min with no outcome
         cutoff = timezone.now() - datetime.timedelta(minutes=15)
-        predictions = PredictionSnapshot.objects.filter(
-            timestamp__lte=cutoff,
-            outcome__isnull=True,
-        ).select_related("outcome").order_by("timestamp")[:100]
+        predictions = (
+            PredictionSnapshot.objects.filter(
+                timestamp__lte=cutoff,
+                outcome__isnull=True,
+            )
+            .select_related("outcome")
+            .order_by("timestamp")[:100]
+        )
 
         if not predictions:
             return
@@ -442,11 +464,14 @@ def _evaluate_prediction(pred, current_spot: Optional[float]):
 
 
 # ── Signal state machine ──────────────────────────────────────────────────────
-_last_signal_state: dict = {}   # {index: {"state": str, "confidence": float, "ts": float}}
+_last_signal_state: dict = (
+    {}
+)  # {index: {"state": str, "confidence": float, "ts": float}}
 
 
-def update_signal_state(index: str, signal: str, confidence: float,
-                        spot: float) -> Optional[int]:
+def update_signal_state(
+    index: str, signal: str, confidence: float, spot: float
+) -> Optional[int]:
     """
     Track signal state transitions.
     Returns SignalStateLog pk or None.
@@ -459,7 +484,7 @@ def update_signal_state(index: str, signal: str, confidence: float,
     prev_conf = prev.get("confidence", 0)
 
     if curr_state == prev_state and abs(confidence - prev_conf) < 5:
-        return None   # no meaningful change
+        return None  # no meaningful change
 
     try:
         from optionchain.models import SignalStateLog
@@ -474,9 +499,14 @@ def update_signal_state(index: str, signal: str, confidence: float,
         pred_id = None
         try:
             from optionchain.models import PredictionSnapshot
-            snap = PredictionSnapshot.objects.filter(
-                index_name=index.upper(),
-            ).order_by("-timestamp").first()
+
+            snap = (
+                PredictionSnapshot.objects.filter(
+                    index_name=index.upper(),
+                )
+                .order_by("-timestamp")
+                .first()
+            )
             if snap:
                 pred_id = snap.pk
         except Exception:
@@ -493,7 +523,9 @@ def update_signal_state(index: str, signal: str, confidence: float,
         )
 
         _last_signal_state[index.upper()] = {
-            "state": curr_state, "confidence": confidence, "ts": time.time(),
+            "state": curr_state,
+            "confidence": confidence,
+            "ts": time.time(),
         }
         return entry.pk
 

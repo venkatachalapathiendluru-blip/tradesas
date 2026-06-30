@@ -3,6 +3,7 @@ Groww real-time SENSEX option data fetcher.
 Uses Groww's public option-greeks API (no auth needed) to get real IV per strike,
 then computes accurate LTP via Black-Scholes using that real IV.
 """
+
 import logging
 import requests
 from datetime import datetime, date
@@ -28,9 +29,9 @@ def _groww_symbol(index: str, expiry: date, strike: int, opt_type: str) -> str:
     Format: INDEX + YY + M + DD + STRIKE + TYPE
     Example: SENSEX + 26 + 5 + 21 + 75500 + CE = SENSEX2652175500CE
     """
-    yy = str(expiry.year)[-2:]      # "26"
-    m  = str(expiry.month)           # "5"
-    dd = str(expiry.day).zfill(2)   # "21"
+    yy = str(expiry.year)[-2:]  # "26"
+    m = str(expiry.month)  # "5"
+    dd = str(expiry.day).zfill(2)  # "21"
     return f"{index}{yy}{m}{dd}{strike}{opt_type}"
 
 
@@ -47,9 +48,11 @@ def fetch_groww_greeks(index: str, expiry: date, strikes: List[int]) -> Dict[int
     try:
         r = requests.post(
             GROWW_GREEKS_URL,
-            params={"exchange": "BSE" if index == "SENSEX" else "NSE",
-                    "expiry": expiry.strftime("%Y-%m-%d"),
-                    "symbol": index},
+            params={
+                "exchange": "BSE" if index == "SENSEX" else "NSE",
+                "expiry": expiry.strftime("%Y-%m-%d"),
+                "symbol": index,
+            },
             headers=GROWW_HEADERS,
             json=symbols,
             timeout=6,
@@ -69,26 +72,26 @@ def fetch_groww_greeks(index: str, expiry: date, strikes: List[int]) -> Dict[int
             pe_g = pe_raw.get("greeks", {})
             result[K] = {
                 "ce": {
-                    "ltp":    float(ce_raw.get("ltp", 0) or 0),
-                    "oi":     int(ce_raw.get("oi", 0) or 0),
+                    "ltp": float(ce_raw.get("ltp", 0) or 0),
+                    "oi": int(ce_raw.get("oi", 0) or 0),
                     "volume": int(ce_raw.get("volume", 0) or 0),
-                    "iv":     float(ce_g.get("iv", 0) or 0),
-                    "delta":  float(ce_g.get("delta", 0) or 0),
-                    "theta":  float(ce_g.get("theta", 0) or 0),
-                    "gamma":  float(ce_g.get("gamma", 0) or 0),
-                    "vega":   float(ce_g.get("vega", 0) or 0),
-                    "rho":    float(ce_g.get("rho", 0) or 0),
+                    "iv": float(ce_g.get("iv", 0) or 0),
+                    "delta": float(ce_g.get("delta", 0) or 0),
+                    "theta": float(ce_g.get("theta", 0) or 0),
+                    "gamma": float(ce_g.get("gamma", 0) or 0),
+                    "vega": float(ce_g.get("vega", 0) or 0),
+                    "rho": float(ce_g.get("rho", 0) or 0),
                 },
                 "pe": {
-                    "ltp":    float(pe_raw.get("ltp", 0) or 0),
-                    "oi":     int(pe_raw.get("oi", 0) or 0),
+                    "ltp": float(pe_raw.get("ltp", 0) or 0),
+                    "oi": int(pe_raw.get("oi", 0) or 0),
                     "volume": int(pe_raw.get("volume", 0) or 0),
-                    "iv":     float(pe_g.get("iv", 0) or 0),
-                    "delta":  float(pe_g.get("delta", 0) or 0),
-                    "theta":  float(pe_g.get("theta", 0) or 0),
-                    "gamma":  float(pe_g.get("gamma", 0) or 0),
-                    "vega":   float(pe_g.get("vega", 0) or 0),
-                    "rho":    float(pe_g.get("rho", 0) or 0),
+                    "iv": float(pe_g.get("iv", 0) or 0),
+                    "delta": float(pe_g.get("delta", 0) or 0),
+                    "theta": float(pe_g.get("theta", 0) or 0),
+                    "gamma": float(pe_g.get("gamma", 0) or 0),
+                    "vega": float(pe_g.get("vega", 0) or 0),
+                    "rho": float(pe_g.get("rho", 0) or 0),
                 },
             }
         return result
@@ -98,8 +101,9 @@ def fetch_groww_greeks(index: str, expiry: date, strikes: List[int]) -> Dict[int
         return {}
 
 
-def compute_ltp_from_greeks(spot: float, strike: int, T: float,
-                             ce_iv: float, pe_iv: float) -> tuple:
+def compute_ltp_from_greeks(
+    spot: float, strike: int, T: float, ce_iv: float, pe_iv: float
+) -> tuple:
     """
     Compute CE and PE LTP using real IV from Groww.
     PE gets a put-skew correction (~1.2x) — real market charges extra
@@ -107,17 +111,18 @@ def compute_ltp_from_greeks(spot: float, strike: int, T: float,
     CE is accurate within 3-5% as-is.
     """
     from optionchain.services import _bs_price
+
     ce_ltp, _, _ = _bs_price(spot, strike, T, 0.065, ce_iv / 100)
     _, pe_ltp, _ = _bs_price(spot, strike, T, 0.065, pe_iv / 100)
 
     # Put skew correction — market prices in fear premium for OTM/ATM puts
     # Near ATM: ~1.25x, further OTM: ~1.15x (empirical from SENSEX 21-May-2026)
     intrinsic_pe = max(0, strike - spot)
-    if intrinsic_pe < 50:          # OTM or barely ITM put — highest skew
+    if intrinsic_pe < 50:  # OTM or barely ITM put — highest skew
         pe_skew = 1.25
-    elif intrinsic_pe < 200:       # Slightly ITM
+    elif intrinsic_pe < 200:  # Slightly ITM
         pe_skew = 1.18
-    else:                          # Deep ITM — skew diminishes
+    else:  # Deep ITM — skew diminishes
         pe_skew = 1.10
 
     pe_ltp = round(pe_ltp * pe_skew, 1)
@@ -154,23 +159,25 @@ def get_sensex_expiry_chain(spot: float, atm: int, expiry: date) -> List[Dict]:
         else:
             ce_ltp, pe_ltp = compute_ltp_from_greeks(spot, K, T, ce_iv, pe_iv)
 
-        rows.append({
-            "strike":    K,
-            "ce_ltp":    ce_ltp,
-            "ce_iv":     round(ce_iv, 1),
-            "ce_delta":  round(ce_g.get("delta", 0), 3),
-            "ce_theta":  round(ce_g.get("theta", 0), 1),
-            "ce_vega":   round(ce_g.get("vega", 0), 2),
-            "ce_oi":     ce_g.get("oi", 0),
-            "pe_ltp":    pe_ltp,
-            "pe_iv":     round(pe_iv, 1),
-            "pe_delta":  round(pe_g.get("delta", 0), 3),
-            "pe_theta":  round(pe_g.get("theta", 0), 1),
-            "pe_vega":   round(pe_g.get("vega", 0), 2),
-            "pe_oi":     pe_g.get("oi", 0),
-            "is_atm":    K == atm,
-            "is_itm_ce": K < spot,
-            "is_itm_pe": K > spot,
-        })
+        rows.append(
+            {
+                "strike": K,
+                "ce_ltp": ce_ltp,
+                "ce_iv": round(ce_iv, 1),
+                "ce_delta": round(ce_g.get("delta", 0), 3),
+                "ce_theta": round(ce_g.get("theta", 0), 1),
+                "ce_vega": round(ce_g.get("vega", 0), 2),
+                "ce_oi": ce_g.get("oi", 0),
+                "pe_ltp": pe_ltp,
+                "pe_iv": round(pe_iv, 1),
+                "pe_delta": round(pe_g.get("delta", 0), 3),
+                "pe_theta": round(pe_g.get("theta", 0), 1),
+                "pe_vega": round(pe_g.get("vega", 0), 2),
+                "pe_oi": pe_g.get("oi", 0),
+                "is_atm": K == atm,
+                "is_itm_ce": K < spot,
+                "is_itm_pe": K > spot,
+            }
+        )
 
     return rows

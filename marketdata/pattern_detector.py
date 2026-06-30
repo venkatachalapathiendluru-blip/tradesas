@@ -34,55 +34,59 @@ class PatternDetector:
             List of detected patterns with metadata
         """
         if len(self.records) < 3:
-            logger.warning("Insufficient records for pattern detection (need at least 3)")
+            logger.warning(
+                "Insufficient records for pattern detection (need at least 3)"
+            )
             return []
 
         for i in range(2, len(self.records)):
-            prev2 = self.records[i-2]
-            prev1 = self.records[i-1]
+            prev2 = self.records[i - 2]
+            prev1 = self.records[i - 1]
             current = self.records[i]
 
             # Check each pattern type
             if self._is_doji(current):
-                self._register_pattern('Doji', current, confidence=85)
+                self._register_pattern("Doji", current, confidence=85)
 
             if self._is_hammer(current, prev1):
-                self._register_pattern('Hammer', current, confidence=75)
+                self._register_pattern("Hammer", current, confidence=75)
 
             if self._is_shooting_star(current, prev1):
-                self._register_pattern('Shooting Star', current, confidence=75)
+                self._register_pattern("Shooting Star", current, confidence=75)
 
             if self._is_bullish_engulfing(current, prev1):
-                self._register_pattern('Bullish Engulfing', current, confidence=90)
+                self._register_pattern("Bullish Engulfing", current, confidence=90)
 
             if self._is_bearish_engulfing(current, prev1):
-                self._register_pattern('Bearish Engulfing', current, confidence=90)
+                self._register_pattern("Bearish Engulfing", current, confidence=90)
 
             if self._is_morning_star(current, prev1, prev2):
-                self._register_pattern('Morning Star', current, confidence=85)
+                self._register_pattern("Morning Star", current, confidence=85)
 
             if self._is_evening_star(current, prev1, prev2):
-                self._register_pattern('Evening Star', current, confidence=85)
+                self._register_pattern("Evening Star", current, confidence=85)
 
             if self._is_three_white_soldiers(current, prev1, prev2):
-                self._register_pattern('Three White Soldiers', current, confidence=80)
+                self._register_pattern("Three White Soldiers", current, confidence=80)
 
             if self._is_three_black_crows(current, prev1, prev2):
-                self._register_pattern('Three Black Crows', current, confidence=80)
+                self._register_pattern("Three Black Crows", current, confidence=80)
 
             if self._is_harami(current, prev1):
-                self._register_pattern('Harami', current, confidence=70)
+                self._register_pattern("Harami", current, confidence=70)
 
         return self.patterns_found
 
     def _register_pattern(self, pattern_type, record, confidence):
         """Register a detected pattern"""
-        self.patterns_found.append({
-            'record': record,
-            'type': pattern_type,
-            'timeframe': record.interval,
-            'confidence': confidence
-        })
+        self.patterns_found.append(
+            {
+                "record": record,
+                "type": pattern_type,
+                "timeframe": record.interval,
+                "confidence": confidence,
+            }
+        )
 
     # ==================== PATTERN DETECTION METHODS ====================
 
@@ -112,17 +116,21 @@ class PatternDetector:
         """
         try:
             body = abs(float(current.close) - float(current.open))
-            lower_wick = min(float(current.open), float(current.close)) - float(current.low)
-            upper_wick = float(current.high) - max(float(current.open), float(current.close))
+            lower_wick = min(float(current.open), float(current.close)) - float(
+                current.low
+            )
+            upper_wick = float(current.high) - max(
+                float(current.open), float(current.close)
+            )
 
             # Previous candle should be bearish (downtrend indication)
             prev_bearish = float(prev.close) < float(prev.open)
 
             is_hammer = (
-                lower_wick > 2 * body and
-                upper_wick < 0.3 * body and
-                prev_bearish and
-                body > 0  # Non-zero body
+                lower_wick > 2 * body
+                and upper_wick < 0.3 * body
+                and prev_bearish
+                and body > 0  # Non-zero body
             )
             return is_hammer
         except (ValueError, TypeError, AttributeError):
@@ -138,17 +146,21 @@ class PatternDetector:
         """
         try:
             body = abs(float(current.close) - float(current.open))
-            upper_wick = float(current.high) - max(float(current.open), float(current.close))
-            lower_wick = min(float(current.open), float(current.close)) - float(current.low)
+            upper_wick = float(current.high) - max(
+                float(current.open), float(current.close)
+            )
+            lower_wick = min(float(current.open), float(current.close)) - float(
+                current.low
+            )
 
             # Previous candle should be bullish (uptrend indication)
             prev_bullish = float(prev.close) > float(prev.open)
 
             is_shooting = (
-                upper_wick > 2 * body and
-                lower_wick < 0.3 * body and
-                prev_bullish and
-                body > 0
+                upper_wick > 2 * body
+                and lower_wick < 0.3 * body
+                and prev_bullish
+                and body > 0
             )
             return is_shooting
         except (ValueError, TypeError, AttributeError):
@@ -165,10 +177,9 @@ class PatternDetector:
             prev_bearish = float(prev.close) < float(prev.open)
             curr_bullish = float(current.close) > float(current.open)
 
-            engulfs = (
-                float(current.open) < float(prev.close) and
-                float(current.close) > float(prev.open)
-            )
+            engulfs = float(current.open) < float(prev.close) and float(
+                current.close
+            ) > float(prev.open)
 
             return prev_bearish and curr_bullish and engulfs
         except (ValueError, TypeError, AttributeError):
@@ -185,10 +196,9 @@ class PatternDetector:
             prev_bullish = float(prev.close) > float(prev.open)
             curr_bearish = float(current.close) < float(current.open)
 
-            engulfs = (
-                float(current.open) > float(prev.close) and
-                float(current.close) < float(prev.open)
-            )
+            engulfs = float(current.open) > float(prev.close) and float(
+                current.close
+            ) < float(prev.open)
 
             return prev_bullish and curr_bearish and engulfs
         except (ValueError, TypeError, AttributeError):
@@ -247,21 +257,20 @@ class PatternDetector:
         """
         try:
             all_bullish = (
-                float(prev2.close) > float(prev2.open) and
-                float(prev1.close) > float(prev1.open) and
-                float(current.close) > float(current.open)
+                float(prev2.close) > float(prev2.open)
+                and float(prev1.close) > float(prev1.open)
+                and float(current.close) > float(current.open)
             )
 
-            progressive = (
-                float(prev1.close) > float(prev2.close) and
-                float(current.close) > float(prev1.close)
-            )
+            progressive = float(prev1.close) > float(prev2.close) and float(
+                current.close
+            ) > float(prev1.close)
 
             opens_within = (
-                float(prev1.open) > float(prev2.open) and
-                float(prev1.open) < float(prev2.close) and
-                float(current.open) > float(prev1.open) and
-                float(current.open) < float(prev1.close)
+                float(prev1.open) > float(prev2.open)
+                and float(prev1.open) < float(prev2.close)
+                and float(current.open) > float(prev1.open)
+                and float(current.open) < float(prev1.close)
             )
 
             return all_bullish and progressive and opens_within
@@ -277,21 +286,20 @@ class PatternDetector:
         """
         try:
             all_bearish = (
-                float(prev2.close) < float(prev2.open) and
-                float(prev1.close) < float(prev1.open) and
-                float(current.close) < float(current.open)
+                float(prev2.close) < float(prev2.open)
+                and float(prev1.close) < float(prev1.open)
+                and float(current.close) < float(current.open)
             )
 
-            progressive = (
-                float(prev1.close) < float(prev2.close) and
-                float(current.close) < float(prev1.close)
-            )
+            progressive = float(prev1.close) < float(prev2.close) and float(
+                current.close
+            ) < float(prev1.close)
 
             opens_within = (
-                float(prev1.open) < float(prev2.open) and
-                float(prev1.open) > float(prev2.close) and
-                float(current.open) < float(prev1.open) and
-                float(current.open) > float(prev1.close)
+                float(prev1.open) < float(prev2.open)
+                and float(prev1.open) > float(prev2.close)
+                and float(current.open) < float(prev1.open)
+                and float(current.open) > float(prev1.close)
             )
 
             return all_bearish and progressive and opens_within
@@ -312,8 +320,7 @@ class PatternDetector:
             curr_body_bottom = min(float(current.open), float(current.close))
 
             within = (
-                curr_body_top < prev_body_top and
-                curr_body_bottom > prev_body_bottom
+                curr_body_top < prev_body_top and curr_body_bottom > prev_body_bottom
             )
 
             return within

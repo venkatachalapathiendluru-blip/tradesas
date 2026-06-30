@@ -6,23 +6,27 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('autotrade', '0002_autotradeprofile_futures_enabled_and_more'),
+        ("autotrade", "0002_autotradeprofile_futures_enabled_and_more"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='autotrade',
-            name='half_exited',
+            model_name="autotrade",
+            name="half_exited",
             field=models.BooleanField(default=False),
         ),
         migrations.AddField(
-            model_name='autotrade',
-            name='t1_price',
-            field=models.DecimalField(blank=True, decimal_places=2, max_digits=10, null=True),
+            model_name="autotrade",
+            name="t1_price",
+            field=models.DecimalField(
+                blank=True, decimal_places=2, max_digits=10, null=True
+            ),
         ),
         migrations.AddField(
-            model_name='autotrade',
-            name='trailing_sl_price',
-            field=models.DecimalField(blank=True, decimal_places=2, max_digits=10, null=True),
+            model_name="autotrade",
+            name="trailing_sl_price",
+            field=models.DecimalField(
+                blank=True, decimal_places=2, max_digits=10, null=True
+            ),
         ),
     ]

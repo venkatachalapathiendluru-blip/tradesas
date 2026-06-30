@@ -1,6 +1,7 @@
 """
 Custom DRF authentication + throttling for API key access.
 """
+
 from django.utils import timezone
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import AuthenticationFailed
@@ -18,6 +19,7 @@ class APIKeyAuthentication(BaseAuthentication):
             return None
 
         from accounts.models import APIToken
+
         try:
             token = APIToken.objects.select_related("user").get(
                 key=api_key, is_active=True
@@ -38,6 +40,7 @@ class APIKeyRateThrottle(SimpleRateThrottle):
     Rate limiting scoped to API key.
     Falls back to user rate limit if no API key is provided.
     """
+
     scope = "apikey"
 
     def get_cache_key(self, request, view):
@@ -52,6 +55,7 @@ class APIKeyRateThrottle(SimpleRateThrottle):
         api_key = request.META.get("HTTP_X_API_KEY")
         if api_key:
             from accounts.models import APIToken
+
             try:
                 token = APIToken.objects.get(key=api_key, is_active=True)
                 if token.rate_limit:

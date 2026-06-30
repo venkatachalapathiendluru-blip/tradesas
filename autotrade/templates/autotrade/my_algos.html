@@ -1,137 +1,251 @@
 {% extends "marketdata/base_trading.html" %}
-{% block title %}My Algos — AutoTrade{% endblock %}
+{% block title %}Active Bots — AutoTrade{% endblock %}
 {% block content %}
 <style>
-  .ma-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;flex-wrap:wrap;gap:12px}
-  .ma-title{font-size:20px;font-weight:800;color:#e2e8f0}
-  .ma-sub{font-size:11px;color:#4b5563;margin-top:3px}
-  .ma-btn{padding:8px 18px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;cursor:pointer;font-family:inherit}
-  .risk-chip{font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;white-space:nowrap}
-  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
-  .risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+/* ── layout ── */
+.ma-wrap{padding:0 0 40px;}
+.ma-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px;}
+.ma-title{font-size:20px;font-weight:800;color:#e2e8f0;}
+.ma-sub{font-size:11px;color:#4b5563;margin-top:3px;}
+.ma-btn{padding:8px 18px;border-radius:8px;font-size:12px;font-weight:700;text-decoration:none;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#fff;border:none;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:6px;}
+.ma-btn:hover{opacity:.9;}
 
-  /* Summary kpis */
-  .ma-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:24px}
-  .ma-kpi{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px}
-  .ma-kpi-v{font-size:20px;font-weight:900;font-family:monospace;margin-bottom:3px}
-  .ma-kpi-l{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.4px}
+/* ── market status banner ── */
+.mkt-banner{border-radius:12px;padding:12px 18px;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;}
+.mkt-open{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.18);}
+.mkt-closed{background:rgba(100,116,139,.07);border:1px solid rgba(100,116,139,.18);}
+.mkt-pre{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.18);}
+.mkt-banner-left{display:flex;align-items:center;gap:10px;}
+.mkt-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.mkt-dot.open{background:#22c55e;animation:pulse-dot 1.4s ease-in-out infinite;}
+.mkt-dot.closed{background:#64748b;}
+.mkt-dot.pre{background:#f59e0b;animation:pulse-dot 1.4s ease-in-out infinite;}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.3}}
+.mkt-status-label{font-size:12px;font-weight:800;letter-spacing:.04em;}
+.mkt-status-label.open{color:#4ade80;}
+.mkt-status-label.closed{color:#64748b;}
+.mkt-status-label.pre{color:#fbbf24;}
+.mkt-status-sub{font-size:10px;color:#6b7280;margin-top:1px;}
+.mkt-right{font-size:11px;color:#6b7280;display:flex;align-items:center;gap:8px;}
+.mkt-counter{font-family:'JetBrains Mono',monospace;font-weight:700;font-variant-numeric:tabular-nums;color:#94a3b8;}
+.mkt-signal-eta{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.15);border-radius:7px;padding:4px 10px;font-size:10px;font-weight:700;color:#60a5fa;}
 
-  /* Strategy cards */
-  .dep-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:13px;padding:18px;margin-bottom:14px;transition:.15s}
-  .dep-card:hover{border-color:rgba(59,130,246,.2)}
-  .dep-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
-  .dep-icon{width:42px;height:42px;border-radius:10px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:900;color:#60a5fa;font-family:monospace;flex-shrink:0}
-  .dep-name{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:3px}
-  .dep-meta{font-size:10px;color:#4b5563}
-  .dep-state{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;padding:3px 9px;border-radius:6px}
-  .dep-state.RUNNING{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .dep-state.WAITING{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
-  .dep-state.PAUSED{background:rgba(100,116,139,.1);color:#94a3b8;border:1px solid rgba(100,116,139,.2)}
-  .dep-state.STOPPED{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)}
+/* ── KPIs ── */
+.ma-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:20px;}
+.ma-kpi{background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;position:relative;overflow:hidden;}
+.ma-kpi::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.01),transparent);}
+.ma-kpi-v{font-size:22px;font-weight:900;font-family:monospace;margin-bottom:3px;}
+.ma-kpi-l{font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;}
+.ma-kpi-trend{font-size:9px;margin-top:3px;}
 
-  .dep-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:8px;margin-bottom:14px}
-  .dep-stat{background:#0f172a;border:1px solid rgba(255,255,255,.04);border-radius:7px;padding:10px;text-align:center}
-  .dep-stat-v{font-size:15px;font-weight:800;font-family:monospace;margin-bottom:2px}
-  .dep-stat-l{font-size:8px;color:#4b5563;text-transform:uppercase}
-  .dep-actions{display:flex;gap:7px;flex-wrap:wrap}
-  .depbtn{padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-block}
-  .depbtn.primary{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.3);color:#60a5fa}
-  .depbtn.primary:hover{background:rgba(59,130,246,.2)}
-  .depbtn.danger{background:transparent;border-color:rgba(239,68,68,.25);color:#f87171}
-  .depbtn.danger:hover{background:rgba(239,68,68,.08)}
-  .depbtn.ghost{background:transparent;border-color:rgba(255,255,255,.1);color:#6b7280}
-  .depbtn.ghost:hover{background:rgba(255,255,255,.05);color:#9ca3af}
+/* ── mode toggle ── */
+.mode-toggle{display:flex;gap:2px;background:#0f172a;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:3px;width:fit-content;margin-bottom:18px;}
+.mode-btn{padding:5px 14px;border-radius:5px;font-size:10px;font-weight:700;cursor:pointer;color:#6b7280;transition:all .12s;border:none;background:transparent;font-family:inherit;}
+.mode-btn.active{background:#1e3a8a;color:#60a5fa;}
 
-  /* Empty state */
-  .empty-state{text-align:center;padding:60px 20px}
-  .empty-icon{font-size:48px;margin-bottom:16px}
-  .empty-title{font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px}
-  .empty-sub{font-size:12px;color:#374151;margin-bottom:20px}
+/* ── dep cards ── */
+.dep-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:20px;margin-bottom:14px;transition:.15s;}
+.dep-card:hover{border-color:rgba(59,130,246,.2);box-shadow:0 4px 24px rgba(0,0,0,.2);}
+.dep-card.running-card{border-color:rgba(34,197,94,.15);}
+.dep-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px;}
+.dep-icon{width:44px;height:44px;border-radius:11px;background:linear-gradient(135deg,#1e3a8a,#1e40af);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;color:#60a5fa;font-family:monospace;flex-shrink:0;}
+.dep-name{font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px;}
+.dep-meta{font-size:10px;color:#4b5563;}
+.dep-badges{display:flex;flex-direction:column;align-items:flex-end;gap:5px;}
+.dep-state{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:700;padding:3px 9px;border-radius:6px;white-space:nowrap;}
+.dep-state.RUNNING{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2);}
+.dep-state.WAITING{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2);}
+.dep-state.PAUSED{background:rgba(100,116,139,.1);color:#94a3b8;border:1px solid rgba(100,116,139,.2);}
+.dep-state.STOPPED{background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15);}
+.risk-chip{font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;white-space:nowrap;}
+.risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2);}
+.risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2);}
+.risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2);}
 
-  /* Confirm modal */
-  .conf-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
-  .conf-box{background:#111827;border:1px solid rgba(239,68,68,.25);border-radius:14px;padding:26px;max-width:360px;width:100%}
+/* ── algo stats grid ── */
+.dep-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px;margin-bottom:14px;}
+.dep-stat{background:#0f172a;border:1px solid rgba(255,255,255,.04);border-radius:8px;padding:10px;text-align:center;}
+.dep-stat-v{font-size:14px;font-weight:800;font-family:monospace;margin-bottom:2px;}
+.dep-stat-l{font-size:8px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px;}
+
+/* ── algo activity bar ── */
+.dep-activity{background:#0f172a;border:1px solid rgba(255,255,255,.04);border-radius:8px;padding:10px 14px;margin-bottom:12px;display:flex;align-items:center;gap:10px;font-size:10px;color:#6b7280;}
+.dep-activity-dot{width:5px;height:5px;border-radius:50%;background:#64748b;flex-shrink:0;}
+.dep-activity-dot.active{background:#22c55e;animation:pulse-dot 2s ease-in-out infinite;}
+.dep-activity-msg{flex:1;color:#64748b;}
+.dep-activity-time{color:#4b5563;white-space:nowrap;font-family:monospace;}
+
+/* ── actions ── */
+.dep-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center;}
+.depbtn{padding:7px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;font-family:inherit;transition:.15s;text-decoration:none;display:inline-flex;align-items:center;gap:5px;}
+.depbtn.primary{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25);color:#60a5fa;}
+.depbtn.primary:hover{background:rgba(59,130,246,.18);}
+.depbtn.danger{background:transparent;border-color:rgba(239,68,68,.2);color:#f87171;}
+.depbtn.danger:hover{background:rgba(239,68,68,.06);}
+.depbtn.ghost{background:transparent;border-color:rgba(255,255,255,.08);color:#6b7280;}
+.depbtn.ghost:hover{border-color:rgba(255,255,255,.15);color:#9ca3af;}
+.depbtn:disabled{opacity:.5;pointer-events:none;}
+
+/* ── refresh strip ── */
+.refresh-strip{display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:10px;color:#4b5563;}
+.refresh-dot{width:5px;height:5px;border-radius:50%;background:#3b82f6;animation:pulse-dot 2s ease-in-out infinite;}
+#last-refresh-time{font-family:monospace;color:#6b7280;}
+
+/* ── empty state ── */
+.empty-state{text-align:center;padding:60px 20px;}
+.empty-icon{font-size:48px;margin-bottom:16px;}
+.empty-title{font-size:16px;font-weight:700;color:#6b7280;margin-bottom:8px;}
+.empty-sub{font-size:12px;color:#374151;margin-bottom:20px;}
+
+/* ── confirm modal ── */
+.conf-overlay{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px;}
+.conf-box{background:#111827;border:1px solid rgba(239,68,68,.25);border-radius:14px;padding:26px;max-width:360px;width:100%;}
+#toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none;}
 </style>
 
-<div class="ma-header">
-  <div>
-    <div class="ma-title">My Algos</div>
-    <div class="ma-sub">Your deployed strategies and their live performance</div>
+<div class="ma-wrap">
+  <!-- Header -->
+  <div class="ma-header">
+    <div>
+      <div class="ma-title">Active Bots</div>
+      <div class="ma-sub">Your deployed strategies · auto-observing market since 9:15 AM</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;">
+      <button class="ma-btn" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);color:#60a5fa;" onclick="refreshPnL()">↻ Refresh P&amp;L</button>
+      <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">+ Deploy Algo</a>
+    </div>
   </div>
-  <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">+ Deploy New Algo</a>
-</div>
 
-<!-- KPI Summary -->
-{% if deployments %}
-<div class="ma-kpis">
-  <div class="ma-kpi">
-    <div class="ma-kpi-v" style="color:#60a5fa">{{ deployments|length }}</div>
-    <div class="ma-kpi-l">Total Deployed</div>
+  <!-- Market Status Banner -->
+  <div class="mkt-banner" id="mkt-banner">
+    <div class="mkt-banner-left">
+      <div class="mkt-dot" id="mkt-dot"></div>
+      <div>
+        <div class="mkt-status-label" id="mkt-label">—</div>
+        <div class="mkt-status-sub" id="mkt-sub">Checking market status…</div>
+      </div>
+    </div>
+    <div class="mkt-right">
+      <span id="mkt-next-label"></span>
+      <span class="mkt-counter" id="mkt-counter">—</span>
+      <span class="mkt-signal-eta" id="mkt-signal-eta" style="display:none;">Signal in —</span>
+    </div>
   </div>
-  <div class="ma-kpi">
-    <div class="ma-kpi-v" style="color:#4ade80">{{ running_count }}</div>
-    <div class="ma-kpi-l">Currently Running</div>
-  </div>
-  <div class="ma-kpi">
-    <div class="ma-kpi-v" style="color:{% if total_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}</div>
-    <div class="ma-kpi-l">Total P&L</div>
-  </div>
-  <div class="ma-kpi">
-    <div class="ma-kpi-v" style="color:#e2e8f0">{{ total_trades }}</div>
-    <div class="ma-kpi-l">Total Trades Placed</div>
-  </div>
-</div>
-{% endif %}
 
-<!-- Deployed strategy cards -->
-{% if deployments %}
+  <!-- Mode toggle -->
+  <div class="mode-toggle">
+    <button class="mode-btn active" id="btn-virtual" onclick="setMode('virtual')">Virtual</button>
+    <button class="mode-btn" id="btn-live" onclick="setMode('live')">Live</button>
+  </div>
+
+  {% if deployments %}
+  <!-- KPI strip -->
+  <div class="ma-kpis">
+    <div class="ma-kpi">
+      <div class="ma-kpi-v" style="color:#60a5fa;">{{ deployments|length }}</div>
+      <div class="ma-kpi-l">Total Deployed</div>
+    </div>
+    <div class="ma-kpi">
+      <div class="ma-kpi-v" style="color:#4ade80;">{{ running_count }}</div>
+      <div class="ma-kpi-l">Currently Running</div>
+    </div>
+    <div class="ma-kpi" id="kpi-total-pnl">
+      <div class="ma-kpi-v" style="color:{% if total_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %};">
+        {% if total_pnl >= 0 %}+{% endif %}₹{{ total_pnl|floatformat:0 }}
+      </div>
+      <div class="ma-kpi-l">Total P&amp;L</div>
+      <div class="ma-kpi-trend" style="color:#64748b;">across all algos</div>
+    </div>
+    <div class="ma-kpi">
+      <div class="ma-kpi-v" style="color:#e2e8f0;">{{ total_trades }}</div>
+      <div class="ma-kpi-l">Total Trades</div>
+    </div>
+    <div class="ma-kpi">
+      <div class="ma-kpi-v" style="color:#a78bfa;">{{ paper_mode|yesno:"VIRTUAL,LIVE" }}</div>
+      <div class="ma-kpi-l">Mode</div>
+      <div class="ma-kpi-trend" style="color:{% if paper_mode %}#f59e0b{% else %}#22c55e{% endif %};">{% if paper_mode %}No real orders{% else %}Real orders{% endif %}</div>
+    </div>
+  </div>
+
+  <!-- Auto-refresh strip -->
+  <div class="refresh-strip">
+    <div class="refresh-dot"></div>
+    <span>P&amp;L auto-refreshes every 30s</span>
+    <span>· Last updated: <span id="last-refresh-time">just now</span></span>
+  </div>
+
+  <!-- Strategy cards -->
   {% for dep in deployments %}
-  <div class="dep-card" id="dep-{{ dep.id }}">
+  <div class="dep-card {% if dep.status == 'RUNNING' %}running-card{% endif %}" id="dep-{{ dep.id }}">
     <div class="dep-top">
-      <div style="display:flex;gap:12px;align-items:flex-start">
+      <div style="display:flex;gap:12px;align-items:flex-start;">
         <div class="dep-icon">{{ dep.algo_name|first|upper }}{{ dep.algo_name|slice:"1:2"|upper }}</div>
         <div>
           <div class="dep-name">{{ dep.algo_name }}</div>
           <div class="dep-meta">
             Deployed {{ dep.created_at }}
-            {% if dep.order_type %} · <span style="color:{% if dep.order_type == 'LIVE' %}#4ade80{% else %}#f59e0b{% endif %}">{{ dep.order_type }}</span>{% endif %}
+            · <span style="color:{% if dep.order_type == 'LIVE' %}#4ade80{% else %}#f59e0b{% endif %};font-weight:700;">{{ dep.order_type }}</span>
+            · {{ dep.multiplier }}x capital
           </div>
         </div>
       </div>
-      <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+      <div class="dep-badges">
         <span class="dep-state {{ dep.status }}">
-          {% if dep.status == 'RUNNING' %}● Running{% elif dep.status == 'WAITING' %}◌ Waiting{% elif dep.status == 'PAUSED' %}⏸ Paused{% else %}■ Stopped{% endif %}
+          {% if dep.status == 'RUNNING' %}● Running{% elif dep.status == 'WAITING' %}◌ Waiting for Signal{% elif dep.status == 'PAUSED' %}⏸ Paused{% else %}■ Stopped{% endif %}
         </span>
         {% if dep.algo_risk %}<span class="risk-chip {{ dep.algo_risk }}">{{ dep.algo_risk }} Risk</span>{% endif %}
       </div>
     </div>
+
+    <!-- Activity status -->
+    <div class="dep-activity">
+      <div class="dep-activity-dot {% if dep.status == 'RUNNING' %}active{% elif dep.status == 'WAITING' %}active{% endif %}"></div>
+      <div class="dep-activity-msg">
+        {% if dep.status == 'RUNNING' %}
+          Monitoring live positions · SL and targets being tracked every minute
+        {% elif dep.status == 'WAITING' %}
+          Scanning signals every 5 min during market hours · Will auto-enter on high-confidence signal
+        {% elif dep.status == 'PAUSED' %}
+          Paused — algo will not place new orders. Resume to reactivate.
+        {% else %}
+          Stopped — no monitoring active.
+        {% endif %}
+      </div>
+      {% if dep.trade_count > 0 %}
+      <div class="dep-activity-time">{{ dep.trade_count }} trade{{ dep.trade_count|pluralize }}</div>
+      {% endif %}
+    </div>
+
+    <!-- Stats grid -->
     <div class="dep-stats">
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
-        <div class="dep-stat-l">Today P&L</div>
+        <div class="dep-stat-v" style="color:{% if dep.today_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.today_pnl >= 0 %}+{% endif %}₹{{ dep.today_pnl|floatformat:0 }}</div>
+        <div class="dep-stat-l">Today P&amp;L</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:{% if dep.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
-        <div class="dep-stat-l">Running P&L</div>
+        <div class="dep-stat-v" style="color:{% if dep.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
+        <div class="dep-stat-l">Running P&amp;L</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
+        <div class="dep-stat-v" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>
         <div class="dep-stat-l">Net Return</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#e2e8f0">{{ dep.trade_count }}</div>
+        <div class="dep-stat-v" style="color:#e2e8f0;">{{ dep.trade_count }}</div>
         <div class="dep-stat-l">Trades</div>
       </div>
       <div class="dep-stat">
-        <div class="dep-stat-v" style="color:#f59e0b">{{ dep.multiplier }}x</div>
+        <div class="dep-stat-v" style="color:#f59e0b;">{{ dep.multiplier }}x</div>
         <div class="dep-stat-l">Multiplier</div>
       </div>
     </div>
+
+    <!-- Actions -->
     <div class="dep-actions">
       {% if dep.algo_slug %}
-      <a href="{% url 'autotrade:prebuilt_detail' dep.algo_slug %}" class="depbtn primary">View Details</a>
+      <a href="{% url 'autotrade:prebuilt_detail' dep.algo_slug %}" class="depbtn primary">📊 View Details</a>
       {% endif %}
+      <a href="{% url 'autotrade:portfolio' %}" class="depbtn ghost">📋 Trade Log</a>
       {% if dep.status == 'STOPPED' or dep.status == 'PAUSED' %}
       <button class="depbtn ghost" onclick="restartDep({{ dep.id }}, this)">↻ Restart</button>
       {% endif %}
@@ -141,49 +255,190 @@
     </div>
   </div>
   {% endfor %}
-{% else %}
-  <div class="empty-state">
-    <div class="empty-icon">📊</div>
-    <div class="empty-title">No Algos Deployed Yet</div>
-    <div class="empty-sub">Explore the marketplace and deploy your first automated strategy</div>
-    <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">Browse Marketplace</a>
-  </div>
-{% endif %}
 
-<!-- Stop confirm modal -->
-<div id="stop-overlay" class="conf-overlay" style="display:none" onclick="if(event.target===this)closeStop()">
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🤖</div>
+    <div class="empty-title">No Algos Deployed Yet</div>
+    <div class="empty-sub">Deploy an algo from the marketplace to start automated trading.<br>Algos observe market signals every 5 minutes and trade automatically.</div>
+    <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">Browse Algo Marketplace</a>
+  </div>
+  {% endif %}
+
+  <!-- Quick links -->
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-top:24px;">
+    <a href="{% url 'autotrade:prebuilt_overview' %}" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+      <span style="font-size:20px;">🏪</span>
+      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Algo Marketplace</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">46 pre-built strategies</div></div>
+    </a>
+    <a href="{% url 'autotrade:portfolio' %}" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+      <span style="font-size:20px;">📈</span>
+      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Portfolio &amp; P&amp;L</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">Full trade history</div></div>
+    </a>
+    <a href="/marketdata/war-room/" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+      <span style="font-size:20px;">🎯</span>
+      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Daily Signal</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">Today's trade setup</div></div>
+    </a>
+    <a href="/autotrade/broker-setup/" style="display:flex;align-items:center;gap:10px;background:#111827;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:14px 16px;text-decoration:none;transition:.15s;" onmouseover="this.style.borderColor='rgba(59,130,246,.2)'" onmouseout="this.style.borderColor='rgba(255,255,255,.06)'">
+      <span style="font-size:20px;">⚙️</span>
+      <div><div style="font-size:12px;font-weight:700;color:#e2e8f0;">Settings</div><div style="font-size:10px;color:#4b5563;margin-top:1px;">Risk, limits, broker</div></div>
+    </a>
+  </div>
+</div><!-- /ma-wrap -->
+
+<!-- Stop modal -->
+<div id="stop-overlay" class="conf-overlay" style="display:none;" onclick="if(event.target===this)closeStop()">
   <div class="conf-box">
-    <div style="font-size:16px;font-weight:800;color:#e2e8f0;margin-bottom:6px">Stop Strategy?</div>
-    <div style="font-size:12px;color:#6b7280;margin-bottom:20px">Stop <b id="stop-name" style="color:#e2e8f0"></b>? Open positions will remain; no new orders will be placed.</div>
-    <div style="display:flex;gap:8px">
-      <button onclick="doStop()" style="flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:#dc2626;color:#fff;font-family:inherit">Yes, Stop</button>
-      <button onclick="closeStop()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit">Cancel</button>
+    <div style="font-size:16px;font-weight:800;color:#e2e8f0;margin-bottom:6px;">Stop Strategy?</div>
+    <div style="font-size:12px;color:#6b7280;margin-bottom:20px;">Stop <b id="stop-name" style="color:#e2e8f0;"></b>? Open positions stay open — no new orders will be placed.</div>
+    <div style="display:flex;gap:8px;">
+      <button onclick="doStop()" style="flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;cursor:pointer;background:#dc2626;color:#fff;font-family:inherit;">Yes, Stop</button>
+      <button onclick="closeStop()" style="padding:10px 16px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit;">Cancel</button>
     </div>
   </div>
 </div>
-<div id="toast" style="position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none;background:rgba(34,197,94,.9);color:#fff"></div>
+<div id="toast" style="position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none;"></div>
 
 <script>
-const CSRF=document.cookie.match(/csrftoken=([^;]+)/)?.[1]||'';
-let stopDepId=null;
-function toast(msg,ok=true){const t=document.getElementById('toast');t.textContent=msg;t.style.background=ok?'rgba(34,197,94,.9)':'rgba(239,68,68,.9)';t.style.display='block';setTimeout(()=>t.style.display='none',3500);}
-function confirmStop(id,name){stopDepId=id;document.getElementById('stop-name').textContent=name;document.getElementById('stop-overlay').style.display='flex';}
-function closeStop(){document.getElementById('stop-overlay').style.display='none';stopDepId=null;}
-function doStop(){
-  if(!stopDepId)return;
-  fetch(`/autotrade/api/deployment/${stopDepId}/restart/`,{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:JSON.stringify({action:'stop'})})
-    .then(r=>r.json()).then(d=>{
-      if(d.ok||d.status){toast('Strategy stopped');closeStop();setTimeout(()=>location.reload(),1000);}
-      else{toast(d.error||'Error','err');closeStop();}
-    }).catch(()=>{toast('Network error',false);closeStop();});
+// ── CSRF ──────────────────────────────────────────────
+const CSRF = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+
+// ── Toast ─────────────────────────────────────────────
+function toast(msg, ok=true) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.background = ok ? 'rgba(34,197,94,.92)' : 'rgba(239,68,68,.92)';
+  t.style.color = '#fff';
+  t.style.display = 'block';
+  setTimeout(() => t.style.display='none', 3500);
 }
-function restartDep(id,btn){
-  btn.disabled=true;btn.textContent='Restarting…';
-  fetch(`/autotrade/api/deployment/${id}/restart/`,{method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},body:JSON.stringify({action:'restart'})})
+
+// ── Market Status ─────────────────────────────────────
+function updateMarketStatus() {
+  var now = new Date();
+  var ist = new Date(now.toLocaleString('en-US', {timeZone: 'Asia/Kolkata'}));
+  var h = ist.getHours(), m = ist.getMinutes(), dow = ist.getDay();
+  var banner = document.getElementById('mkt-banner');
+  var dot = document.getElementById('mkt-dot');
+  var label = document.getElementById('mkt-label');
+  var sub = document.getElementById('mkt-sub');
+  var counter = document.getElementById('mkt-counter');
+  var nextLabel = document.getElementById('mkt-next-label');
+  var sigEta = document.getElementById('mkt-signal-eta');
+
+  var isWeekend = dow === 0 || dow === 6;
+  var mins = h * 60 + m;
+  var openMins = 9*60+15, closeMins = 15*60+30;
+
+  if (isWeekend) {
+    banner.className = 'mkt-banner mkt-closed';
+    dot.className = 'mkt-dot closed';
+    label.className = 'mkt-status-label closed'; label.textContent = 'WEEKEND';
+    sub.textContent = 'Market opens Monday 9:15 AM IST';
+    nextLabel.textContent = 'Opens in:';
+    var openDay = dow === 6 ? 2 : 1; // Sat→Mon, Sun→Mon
+    var openTime = new Date(ist);
+    openTime.setDate(ist.getDate() + openDay);
+    openTime.setHours(9, 15, 0, 0);
+    showCountdown(openTime, counter);
+    sigEta.style.display = 'none';
+  } else if (mins < openMins) {
+    banner.className = 'mkt-banner mkt-pre';
+    dot.className = 'mkt-dot pre';
+    label.className = 'mkt-status-label pre'; label.textContent = 'PRE-MARKET';
+    sub.textContent = 'Algos will start scanning at 9:15 AM IST';
+    nextLabel.textContent = 'Opens in:';
+    var openTime = new Date(ist); openTime.setHours(9,15,0,0);
+    showCountdown(openTime, counter);
+    sigEta.style.display = 'none';
+  } else if (mins <= closeMins) {
+    banner.className = 'mkt-banner mkt-open';
+    dot.className = 'mkt-dot open';
+    label.className = 'mkt-status-label open'; label.textContent = 'MARKET OPEN';
+    sub.textContent = 'Algos scanning every 5 min · Auto-trading active';
+    nextLabel.textContent = 'Closes in:';
+    var closeTime = new Date(ist); closeTime.setHours(15,30,0,0);
+    showCountdown(closeTime, counter);
+    // Next signal: next 5-min bucket
+    var nextSigMin = Math.ceil((m+1)/5)*5;
+    var nextSigStr = h + ':' + String(nextSigMin % 60).padStart(2,'0');
+    if (nextSigMin >= 60) nextSigStr = (h+1) + ':00';
+    sigEta.textContent = 'Signal at ~' + nextSigStr;
+    sigEta.style.display = 'inline-block';
+  } else {
+    banner.className = 'mkt-banner mkt-closed';
+    dot.className = 'mkt-dot closed';
+    label.className = 'mkt-status-label closed'; label.textContent = 'MARKET CLOSED';
+    sub.textContent = 'Today\'s session ended at 3:30 PM IST';
+    nextLabel.textContent = 'Opens tomorrow:';
+    var openTime = new Date(ist); openTime.setDate(ist.getDate()+1); openTime.setHours(9,15,0,0);
+    if (openTime.getDay() === 6) openTime.setDate(openTime.getDate()+2);
+    if (openTime.getDay() === 0) openTime.setDate(openTime.getDate()+1);
+    showCountdown(openTime, counter);
+    sigEta.style.display = 'none';
+  }
+}
+
+function showCountdown(target, el) {
+  var diff = Math.max(0, Math.floor((target - new Date()) / 1000));
+  var h = Math.floor(diff/3600), m = Math.floor((diff%3600)/60), s = diff%60;
+  el.textContent = h+'h '+String(m).padStart(2,'0')+'m '+String(s).padStart(2,'0')+'s';
+}
+
+updateMarketStatus();
+setInterval(updateMarketStatus, 1000);
+
+// ── Mode toggle ────────────────────────────────────────
+function setMode(m) {
+  document.getElementById('btn-virtual').classList.toggle('active', m==='virtual');
+  document.getElementById('btn-live').classList.toggle('active', m==='live');
+  // reload page with mode set in session via API
+  fetch('/autotrade/api/set-mode/', {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({mode: m==='live'?'LIVE':'VIRTUAL'})})
+    .then(()=> location.reload()).catch(()=>{});
+}
+
+// ── P&L auto-refresh ──────────────────────────────────
+function refreshPnL() {
+  var el = document.getElementById('last-refresh-time');
+  if (el) el.textContent = 'refreshing…';
+  fetch('/autotrade/api/pnl-summary/', {headers:{'X-Requested-With':'XMLHttpRequest'}})
+    .then(r=>r.json())
+    .then(d=>{
+      if(d.total_pnl !== undefined) {
+        var pnlEl = document.getElementById('kpi-total-pnl');
+        if(pnlEl) {
+          var v = d.total_pnl;
+          var c = v>=0 ? '#4ade80' : '#f87171';
+          pnlEl.querySelector('.ma-kpi-v').style.color = c;
+          pnlEl.querySelector('.ma-kpi-v').textContent = (v>=0?'+':'')+'₹'+Math.round(v);
+        }
+      }
+      if(el) { var t=new Date(); el.textContent = t.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+      toast('P&L refreshed');
+    })
+    .catch(()=>{ if(el) el.textContent='error'; toast('Refresh failed', false); });
+}
+setInterval(refreshPnL, 30000);
+
+// ── Stop/Restart ──────────────────────────────────────
+let stopDepId = null;
+function confirmStop(id, name) { stopDepId=id; document.getElementById('stop-name').textContent=name; document.getElementById('stop-overlay').style.display='flex'; }
+function closeStop() { document.getElementById('stop-overlay').style.display='none'; stopDepId=null; }
+function doStop() {
+  if(!stopDepId) return;
+  fetch(`/autotrade/api/deployment/${stopDepId}/restart/`, {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({action:'stop'})})
     .then(r=>r.json()).then(d=>{
-      if(d.ok){toast('Strategy restarted');setTimeout(()=>location.reload(),1000);}
-      else{toast(d.error||'Error',false);btn.disabled=false;btn.textContent='↻ Restart';}
-    }).catch(()=>{toast('Network error',false);btn.disabled=false;btn.textContent='↻ Restart';});
+      if(d.ok||d.status) { toast('Strategy stopped'); closeStop(); setTimeout(()=>location.reload(), 1000); }
+      else { toast(d.error||'Error', false); closeStop(); }
+    }).catch(()=>{ toast('Network error', false); closeStop(); });
+}
+function restartDep(id, btn) {
+  btn.disabled=true; btn.textContent='Restarting…';
+  fetch(`/autotrade/api/deployment/${id}/restart/`, {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({action:'restart'})})
+    .then(r=>r.json()).then(d=>{
+      if(d.ok) { toast('Strategy restarted'); setTimeout(()=>location.reload(), 1000); }
+      else { toast(d.error||'Error', false); btn.disabled=false; btn.textContent='↻ Restart'; }
+    }).catch(()=>{ toast('Network error', false); btn.disabled=false; btn.textContent='↻ Restart'; });
 }
 </script>
 {% endblock %}

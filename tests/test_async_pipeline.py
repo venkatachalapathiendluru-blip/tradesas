@@ -1,7 +1,9 @@
 """Tests for marketdata/async_pipeline.py."""
+
 import pytest
 from marketdata.async_pipeline import (
-    get_health, start_async_pipeline,
+    get_health,
+    start_async_pipeline,
 )
 
 
@@ -31,4 +33,9 @@ class TestAsyncPipeline:
 
     def test_health_keys_present(self):
         h = get_health()
-        assert set(h.keys()) == {"status", "last_refresh", "errors", "consecutive_errors"}
+        assert set(h.keys()) == {
+            "status",
+            "last_refresh",
+            "errors",
+            "consecutive_errors",
+        }

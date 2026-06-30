@@ -1,20 +1,26 @@
 """Tests for marketdata/regime_learning.py."""
+
 import pytest
 from datetime import date, timedelta
 from django.utils import timezone
 from marketdata.models import RegimeRecord, RegimeAccuracy
 from marketdata.regime_learning import (
-    log_regime, get_recent_regimes, get_regime_summary,
-    get_regime_accuracy, record_outcome, confidence_adjustment,
-    get_regime_transitions, get_dominant_regime,
+    log_regime,
+    get_recent_regimes,
+    get_regime_summary,
+    get_regime_accuracy,
+    record_outcome,
+    confidence_adjustment,
+    get_regime_transitions,
+    get_dominant_regime,
     _compute_regime_score,
 )
-
 
 pytestmark = [pytest.mark.django_db]
 
 
 # ── _compute_regime_score ───────────────────────────────────────────
+
 
 class TestComputeRegimeScore:
     def test_panic_scores_high(self):
@@ -35,6 +41,7 @@ class TestComputeRegimeScore:
 
 
 # ── log_regime ──────────────────────────────────────────────────────
+
 
 class TestLogRegime:
     def test_creates_record(self):
@@ -61,6 +68,7 @@ class TestLogRegime:
 
 # ── get_recent_regimes ──────────────────────────────────────────────
 
+
 class TestGetRecentRegimes:
     def test_returns_recent(self):
         log_regime(index="NIFTY", vix=15)
@@ -80,6 +88,7 @@ class TestGetRecentRegimes:
 
 # ── get_regime_summary ──────────────────────────────────────────────
 
+
 class TestGetRegimeSummary:
     def test_returns_aggregated(self):
         log_regime(index="NIFTY", vix=15, pcr=1.0, change_pct=0.0)
@@ -97,9 +106,12 @@ class TestGetRegimeSummary:
 
 # ── record_outcome + get_regime_accuracy ────────────────────────────
 
+
 class TestRegimeAccuracy:
     def test_records_win(self):
-        obj = record_outcome(index="NIFTY", regime="bullish", pnl_pct=5.0, rr=2.0, won=True)
+        obj = record_outcome(
+            index="NIFTY", regime="bullish", pnl_pct=5.0, rr=2.0, won=True
+        )
         assert obj.sample_size == 1
         assert obj.wins == 1
         assert obj.losses == 0
@@ -137,6 +149,7 @@ class TestRegimeAccuracy:
 
 # ── confidence_adjustment ───────────────────────────────────────────
 
+
 class TestConfidenceAdjustment:
     def test_no_data_returns_neutral(self):
         adj = confidence_adjustment(index="NIFTY", regime="bullish")
@@ -171,6 +184,7 @@ class TestConfidenceAdjustment:
 
 # ── get_regime_transitions ──────────────────────────────────────────
 
+
 class TestGetRegimeTransitions:
     def test_detects_transition(self):
         # Create records with different regimes at different timestamps
@@ -183,6 +197,7 @@ class TestGetRegimeTransitions:
 
 
 # ── get_dominant_regime ─────────────────────────────────────────────
+
 
 class TestGetDominantRegime:
     def test_returns_latest(self):
@@ -197,6 +212,7 @@ class TestGetDominantRegime:
 
 
 # ── Integration ─────────────────────────────────────────────────────
+
 
 class TestIntegration:
     def test_log_then_query_workflow(self):

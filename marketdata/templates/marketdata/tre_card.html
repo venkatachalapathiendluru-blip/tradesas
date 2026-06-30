@@ -1,0 +1,203 @@
+{% comment %}
+Trade Readiness Engine card — /marketdata/tre/card/?index=NIFTY
+Aggregates VPIE + MSE + IDE + VIX + PCR + OI into one composite score.
+{% endcomment %}
+<style>
+.tre-card{background:var(--s1,#101624);border:1px solid rgba(59,130,246,.18);border-radius:14px;padding:18px;font-family:'Inter',sans-serif;color:#e2e8f0;min-width:340px}
+.tre-top-row{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px}
+.tre-title{font-size:.68rem;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:#64748b}
+.tre-index-label{font-size:.62rem;color:#3b82f6;margin-top:1px}
+.tre-badge-row{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.tre-badge{font-size:.65rem;font-weight:700;letter-spacing:.05em;padding:4px 10px;border-radius:16px;border:1px solid}
+/* Score hero */
+.tre-score-hero{text-align:center;margin-bottom:4px}
+.tre-score-num{font-size:3.4rem;font-weight:900;line-height:1;font-family:'JetBrains Mono',monospace;letter-spacing:-.02em}
+.tre-score-sub{font-size:.62rem;color:#64748b;text-transform:uppercase;letter-spacing:.07em;margin-top:2px}
+/* Graduated zone bar */
+.tre-zone-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:10px 0 2px;position:relative}
+.tre-zone-avoid  {background:#ef4444;flex:0 0 30%}
+.tre-zone-watch  {background:#f97316;flex:0 0 20%}
+.tre-zone-moderate{background:#eab308;flex:0 0 20%}
+.tre-zone-strong {background:#4ade80;flex:0 0 15%}
+.tre-zone-hc     {background:#22c55e;flex:0 0 15%}
+.tre-zone-needle {position:absolute;top:-3px;width:3px;height:16px;background:#fff;border-radius:1px;box-shadow:0 0 4px rgba(0,0,0,.6);transform:translateX(-50%)}
+.tre-zone-labels{display:flex;justify-content:space-between;font-size:.52rem;color:#334155;margin-bottom:12px}
+/* Direction + Risk row */
+.tre-meta-row{display:flex;gap:8px;margin-bottom:12px}
+.tre-meta-box{flex:1;background:rgba(0,0,0,.3);border-radius:8px;padding:8px 10px}
+.tre-meta-label{font-size:.56rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.tre-meta-val{font-size:.78rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+/* Pillars */
+.tre-pillars{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:12px}
+.tre-pillar{background:rgba(0,0,0,.25);border-radius:6px;padding:6px 8px}
+.tre-pillar-name{font-size:.55rem;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;white-space:nowrap}
+.tre-pillar-bar-bg{height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.tre-pillar-bar-fill{height:100%;border-radius:2px}
+.tre-pillar-val{font-size:.62rem;font-family:'JetBrains Mono',monospace;margin-top:2px}
+/* Entry zone */
+.tre-zone-box{background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.2);border-radius:8px;padding:8px 12px;margin-bottom:8px}
+.tre-zone-bear-box{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.2)}
+.tre-zone-label{font-size:.58rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}
+.tre-zone-val{font-size:.82rem;font-weight:700;font-family:'JetBrains Mono',monospace}
+.tre-zone-note{font-size:.58rem;color:#64748b;margin-top:2px}
+/* Invalidation */
+.tre-inv-box{background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.15);border-radius:8px;padding:7px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.tre-inv-label{font-size:.58rem;color:#64748b;text-transform:uppercase;letter-spacing:.05em}
+.tre-inv-val{font-size:.92rem;font-weight:800;color:#ef4444;font-family:'JetBrains Mono',monospace}
+/* Explanation */
+.tre-explanation{font-size:.65rem;color:#94a3b8;line-height:1.55;background:rgba(255,255,255,.03);border-left:2px solid rgba(59,130,246,.3);padding:8px 10px;border-radius:0 6px 6px 0;margin-bottom:10px}
+/* Drivers */
+.tre-drivers{font-size:.6rem;color:#475569}
+.tre-driver-row{padding:3px 0;border-bottom:1px solid rgba(255,255,255,.03);display:flex;align-items:flex-start;gap:6px}
+.tre-driver-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;margin-top:4px}
+/* Footer */
+.tre-footer{display:flex;justify-content:space-between;font-size:.56rem;color:#334155;margin-top:10px}
+/* Pillar colors by score% */
+.tre-fill-high  {background:var(--green,#22c55e)}
+.tre-fill-mid   {background:#eab308}
+.tre-fill-low   {background:var(--red,#ef4444)}
+</style>
+
+<div class="tre-card">
+
+  {# ── Header row ────────────────────────────────────────────────────────── #}
+  <div class="tre-top-row">
+    <div>
+      <div class="tre-title">Trade Readiness Engine</div>
+      <div class="tre-index-label">{{ index }} · {{ r.mse_structure }}</div>
+    </div>
+    <div class="tre-badge-row">
+      <div class="tre-badge"
+           style="color:{{ r.category_color }};border-color:{{ r.category_color }};background:{{ r.category_color }}18">
+        {{ r.category|upper }}
+      </div>
+      <div class="tre-badge"
+           style="color:{{ risk_fg }};border-color:{{ risk_fg }};background:{{ risk_bg }}">
+        {{ r.risk_level }} Risk
+      </div>
+    </div>
+  </div>
+
+  {# ── Score hero ────────────────────────────────────────────────────────── #}
+  <div class="tre-score-hero">
+    <div class="tre-score-num" style="color:{{ r.category_color }}">{{ r.score }}</div>
+    <div class="tre-score-sub">Trade Readiness Score / 100</div>
+  </div>
+
+  {# ── Graduated zone bar ────────────────────────────────────────────────── #}
+  <div style="position:relative">
+    <div class="tre-zone-bar">
+      <div class="tre-zone-avoid"></div>
+      <div class="tre-zone-watch"></div>
+      <div class="tre-zone-moderate"></div>
+      <div class="tre-zone-strong"></div>
+      <div class="tre-zone-hc"></div>
+      <div class="tre-zone-needle" style="left:{{ r.score }}%"></div>
+    </div>
+  </div>
+  <div class="tre-zone-labels">
+    <span>Avoid</span><span>Watch</span><span>Moderate</span><span>Strong</span><span>High Conv.</span>
+  </div>
+
+  {# ── Direction + Risk ──────────────────────────────────────────────────── #}
+  <div class="tre-meta-row">
+    <div class="tre-meta-box">
+      <div class="tre-meta-label">Direction</div>
+      <div class="tre-meta-val" style="color:{{ dir_color }}">
+        {% if r.direction == "BULLISH" %}▲ BULLISH
+        {% elif r.direction == "BEARISH" %}▼ BEARISH
+        {% else %}↔ RANGE{% endif %}
+      </div>
+    </div>
+    <div class="tre-meta-box">
+      <div class="tre-meta-label">VIX</div>
+      <div class="tre-meta-val"
+           style="color:{% if r.vix > 0 and r.vix < 15 %}var(--green){% elif r.vix < 20 %}#eab308{% else %}var(--red){% endif %}">
+        {{ r.vix|floatformat:1 }}
+      </div>
+    </div>
+    <div class="tre-meta-box">
+      <div class="tre-meta-label">Momentum</div>
+      <div class="tre-meta-val"
+           style="color:{% if r.momentum_pct > 0.3 %}var(--green){% elif r.momentum_pct < -0.3 %}var(--red){% else %}#6366F1{% endif %}">
+        {{ r.momentum_pct|floatformat:2 }}%
+      </div>
+    </div>
+  </div>
+
+  {# ── 7 Pillar Grid ─────────────────────────────────────────────────────── #}
+  <div class="tre-pillars">
+    {% for comp in r.component_details %}
+    {% with pct=comp.score|floatformat:0 %}
+    <div class="tre-pillar">
+      <div class="tre-pillar-name">{{ comp.pillar }}</div>
+      <div class="tre-pillar-bar-bg">
+        <div class="tre-pillar-bar-fill
+          {% if comp.score >= comp.max|floatformat:0|add:"-2" and comp.score >= comp.max %}tre-fill-high
+          {% elif comp.score|add:0 > comp.max|floatformat:0|add:"-6" %}tre-fill-mid
+          {% else %}tre-fill-low{% endif %}"
+             style="width:{% widthratio comp.score comp.max 100 %}%;
+                    background:{% if comp.score > comp.max|floatformat:0|add:"-4" %}var(--green){% elif comp.score > 3 %}#eab308{% else %}var(--red){% endif %}">
+        </div>
+      </div>
+      <div class="tre-pillar-val"
+           style="color:{% if comp.score > comp.max|floatformat:0|add:"-4" %}var(--green){% elif comp.score > 2 %}#94a3b8{% else %}var(--red){% endif %}">
+        {{ comp.score }}/{{ comp.max }}
+      </div>
+    </div>
+    {% endwith %}
+    {% endfor %}
+  </div>
+
+  {# ── Entry Zone ────────────────────────────────────────────────────────── #}
+  {% if r.entry_zone %}
+  <div class="tre-zone-box {% if r.direction == 'BEARISH' %}tre-zone-bear-box{% endif %}">
+    <div class="tre-zone-label">
+      {% if r.direction == "BULLISH" %}Ideal Entry Zone — Buy CE
+      {% elif r.direction == "BEARISH" %}Ideal Entry Zone — Buy PE
+      {% else %}Watch Zone{% endif %}
+    </div>
+    <div class="tre-zone-val" style="color:{{ dir_color }}">
+      {{ r.entry_zone.low|floatformat:0 }} – {{ r.entry_zone.high|floatformat:0 }}
+    </div>
+    <div class="tre-zone-note">Spot price range · enter when index touches this zone</div>
+  </div>
+  {% endif %}
+
+  {# ── Invalidation Level ────────────────────────────────────────────────── #}
+  {% if r.invalidation_price %}
+  <div class="tre-inv-box">
+    <div>
+      <div class="tre-inv-label">
+        Invalidation Level
+        ({% if r.direction == "BULLISH" %}close below{% elif r.direction == "BEARISH" %}close above{% else %}break{% endif %})
+      </div>
+      <div style="font-size:.56rem;color:#334155;margin-top:1px">Thesis breaks if spot {% if r.direction == "BULLISH" %}falls{% else %}rises{% endif %} through this</div>
+    </div>
+    <div class="tre-inv-val">{{ r.invalidation_price|floatformat:0 }}</div>
+  </div>
+  {% endif %}
+
+  {# ── Explanation ───────────────────────────────────────────────────────── #}
+  <div class="tre-explanation">{{ r.explanation }}</div>
+
+  {# ── Drivers ───────────────────────────────────────────────────────────── #}
+  <div style="font-size:.6rem;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Signal Breakdown</div>
+  <div class="tre-drivers">
+    {% for comp in r.component_details %}
+    <div class="tre-driver-row">
+      <div class="tre-driver-dot"
+           style="background:{% if comp.score > comp.max|floatformat:0|add:"-4" %}var(--green){% elif comp.score > 2 %}#eab308{% else %}var(--red){% endif %}">
+      </div>
+      <span>{{ comp.detail }}</span>
+    </div>
+    {% endfor %}
+  </div>
+
+  {# ── Footer ────────────────────────────────────────────────────────────── #}
+  <div class="tre-footer">
+    <span>VPIE · MSE · IDE · VIX · PCR · OI · Momentum</span>
+    {% if r.error %}<span style="color:#ef4444">⚠ {{ r.error|truncatechars:30 }}</span>{% endif %}
+  </div>
+
+</div>

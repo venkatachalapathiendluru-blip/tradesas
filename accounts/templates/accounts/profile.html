@@ -9,8 +9,8 @@
 <body class="bg-gray-950 text-gray-100 min-h-screen">
 
 <nav class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between">
-  <a href="/signals/" class="text-lg font-bold text-white"><span class="text-green-400">Trade</span>Assistant</a>
-  <a href="/signals/" class="text-gray-400 text-sm hover:text-white">← Back to Signals</a>
+  <a href="/signal-log/" class="text-lg font-bold text-white"><span class="text-green-400">Trade</span>Assistant</a>
+  <a href="/signal-log/" class="text-gray-400 text-sm hover:text-white">← Back to Signals</a>
 </nav>
 
 <div class="max-w-2xl mx-auto px-4 py-10">
@@ -138,6 +138,52 @@
     </div>
   </div>
 
+  <!-- Quick Login PIN -->
+  <div class="bg-gray-900 border border-gray-700 rounded-xl p-6 mt-6">
+    <div class="flex items-center justify-between mb-4">
+      <div>
+        <h2 class="text-lg font-semibold">Quick Login PIN</h2>
+        <p class="text-gray-500 text-xs mt-1">Set a 4–8 character PIN to log in without your password. Use it with the <strong>PIN tab</strong> on the login page.</p>
+      </div>
+      <span id="pinStatusBadge" class="text-xs px-2 py-1 rounded-full font-bold {% if profile.login_pin_enabled %}bg-green-900 text-green-300{% else %}bg-gray-800 text-gray-500{% endif %}">
+        {% if profile.login_pin_enabled %}PIN ENABLED{% else %}PIN OFF{% endif %}
+      </span>
+    </div>
+
+    <div id="pinSetForm">
+      {% if profile.login_pin_enabled %}
+      <div class="form-field mb-3">
+        <label class="block text-xs text-gray-400 mb-1 font-semibold uppercase tracking-wide">Current PIN</label>
+        <input type="password" id="currentPinInput" maxlength="8" placeholder="Enter current PIN" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" style="letter-spacing:4px;font-size:18px;text-align:center"/>
+      </div>
+      {% endif %}
+      <div class="form-field mb-3">
+        <label class="block text-xs text-gray-400 mb-1 font-semibold uppercase tracking-wide">New PIN (4–8 characters)</label>
+        <input type="password" id="newPinInput" maxlength="8" placeholder="Choose a PIN" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" style="letter-spacing:4px;font-size:18px;text-align:center"/>
+      </div>
+      <div class="form-field mb-4">
+        <label class="block text-xs text-gray-400 mb-1 font-semibold uppercase tracking-wide">Confirm PIN</label>
+        <input type="password" id="confirmPinInput" maxlength="8" placeholder="Repeat your PIN" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500" style="letter-spacing:4px;font-size:18px;text-align:center"/>
+      </div>
+      <p id="pinMsg" class="text-xs mb-3 hidden"></p>
+      <div class="flex gap-3">
+        <button onclick="savePIN()" id="savePinBtn" class="bg-blue-700 hover:bg-blue-600 text-white font-semibold px-4 py-2 rounded-lg text-sm flex items-center gap-2">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+          {% if profile.login_pin_enabled %}Update PIN{% else %}Set PIN{% endif %}
+        </button>
+        {% if profile.login_pin_enabled %}
+        <button onclick="disablePIN()" class="bg-red-900 hover:bg-red-800 text-red-300 font-semibold px-4 py-2 rounded-lg text-sm border border-red-800">
+          Disable PIN
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="mt-4 bg-gray-800 rounded-lg p-3 text-xs text-gray-500">
+      <strong class="text-gray-400">How it works:</strong> On the login page, click the <strong>PIN</strong> tab, enter your email + PIN. Fast &amp; secure — your PIN is stored as a one-way hash, never readable.
+    </div>
+  </div>
+
   <div class="mt-6 text-center">
     <a href="/auth/logout/" class="text-gray-500 text-sm hover:text-red-400">Sign Out</a>
   </div>
@@ -175,6 +221,68 @@
       }
     });
   });
+
+  // ── PIN management ──
+  function showPinMsg(msg, isError) {
+    const el = document.getElementById('pinMsg');
+    el.textContent = msg;
+    el.className = 'text-xs mb-3 ' + (isError ? 'text-red-400' : 'text-green-400');
+    el.classList.remove('hidden');
+  }
+
+  function savePIN() {
+    const newPin     = (document.getElementById('newPinInput').value     || '').trim();
+    const confirmPin = (document.getElementById('confirmPinInput').value || '').trim();
+    const currentInp = document.getElementById('currentPinInput');
+    const currentPin = currentInp ? currentInp.value.trim() : '';
+    const btn        = document.getElementById('savePinBtn');
+
+    if (newPin.length < 4 || newPin.length > 8) { showPinMsg('PIN must be 4–8 characters.', true); return; }
+    if (newPin !== confirmPin) { showPinMsg('PINs do not match.', true); return; }
+
+    btn.disabled = true;
+    btn.innerHTML = '<svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg> Saving…';
+
+    fetch('/api/pin/update/', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfFromCookie()},
+      body: JSON.stringify({action: 'set', pin: newPin, current_pin: currentPin})
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.ok) {
+        showPinMsg('PIN saved! You can now log in with PIN on the login page.', false);
+        document.getElementById('pinStatusBadge').textContent = 'PIN ENABLED';
+        document.getElementById('pinStatusBadge').className = 'text-xs px-2 py-1 rounded-full font-bold bg-green-900 text-green-300';
+        btn.innerHTML = '✓ PIN Updated';
+        setTimeout(() => { btn.disabled=false; btn.innerHTML='Update PIN'; }, 2000);
+      } else {
+        showPinMsg(data.error || 'Failed to save PIN.', true);
+        btn.disabled = false;
+        btn.innerHTML = 'Set PIN';
+      }
+    })
+    .catch(() => { showPinMsg('Network error. Try again.', true); btn.disabled=false; btn.innerHTML='Set PIN'; });
+  }
+
+  function disablePIN() {
+    if (!confirm('Disable PIN login? You can set a new one anytime.')) return;
+    fetch('/api/pin/update/', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrfFromCookie()},
+      body: JSON.stringify({action: 'disable'})
+    })
+    .then(r => r.json())
+    .then(data => {
+      if (data.ok) {
+        showPinMsg('PIN login disabled.', false);
+        document.getElementById('pinStatusBadge').textContent = 'PIN OFF';
+        document.getElementById('pinStatusBadge').className = 'text-xs px-2 py-1 rounded-full font-bold bg-gray-800 text-gray-500';
+      } else {
+        showPinMsg(data.error || 'Failed to disable PIN.', true);
+      }
+    });
+  }
 </script>
 </body>
 </html>

@@ -1,20 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0"/>
-  <title>TradeAssist Pro — India's #1 F&O Signal Platform</title>
-  <meta name="description" content="AI-powered NIFTY & SENSEX F&O signals. 78% accuracy. Sniper entry levels. ₹149/day or ₹999/month."/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <title>TradeAssist Pro — India's #1 F&amp;O Signal &amp; Algo Trading Platform</title>
+  <meta name="description" content="AI-powered NIFTY &amp; SENSEX F&amp;O signals, AutoTrade across 6 brokers, Copy Trading &amp; Fund Manager Mode. 78%+ accuracy. From ₹299/day."/>
+  <!-- Favicon -->
+  <link rel="icon" href="{% load static %}{% static 'accounts/favicon.svg' %}" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{% static 'accounts/logo-192.png' %}">
+  <!-- PWA -->
+  <link rel="manifest" href="{% static 'manifest.json' %}">
+  <meta name="theme-color" content="#3B82F6">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="TradeAssist Pro">
+  <!-- OG / Social Preview -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TradeAssist Pro">
+  <meta property="og:title" content="TradeAssist Pro — India's #1 F&amp;O Signal &amp; Algo Trading Platform">
+  <meta property="og:description" content="AI-powered CE/PE signals for NIFTY, SENSEX &amp; BANKNIFTY. AutoTrade across 6 brokers. 35+ pre-built algos, 7-year backtest. From ₹299/day.">
+  <meta property="og:image" content="{% static 'accounts/og-image.png' %}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="TradeAssist Pro — India's #1 F&amp;O Algo Platform">
+  <meta name="twitter:description" content="Live NIFTY/SENSEX CE/PE signals · AutoTrade · Copy Trading · From ₹299/day">
+  <meta name="twitter:image" content="{% static 'accounts/og-image.png' %}">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
-  {% if GOOGLE_CLIENT_ID %}<script src="https://accounts.google.com/gsi/client" async defer></script>{% endif %}
+  {% load static %}
+  <link rel="stylesheet" href="{% static 'marketdata/css/design-system.css' %}">
+
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
     :root {
-      --bg:    #050814;
-      --s1:    #0C1120;
-      --s2:    #111827;
-      --s3:    #1A2236;
+      --bg:    #030A1A;
+      --s1:    #060D1F;
+      --s2:    #0B1224;
+      --s3:    #101828;
       --b1:    rgba(255,255,255,.05);
       --b2:    rgba(255,255,255,.09);
       --b3:    rgba(255,255,255,.16);
@@ -25,13 +48,13 @@
       --amber: #F59E0B;
       --purple:#8B5CF6;
       --teal:  #06B6D4;
-      --t1:    #F1F5F9;
-      --t2:    #94A3B8;
-      --t3:    #4B5563;
+      --t1:    #F8FAFC;
+      --t2:    #CBD5E1;
+      --t3:    #64748B;
       --mono:  'JetBrains Mono',monospace;
       --body:  'Inter',sans-serif;
-      --r:     10px;
-      --r2:    14px;
+      --r:     12px;
+      --r2:    16px;
       --r3:    20px;
     }
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
@@ -70,8 +93,10 @@
     .orb-3{width:550px;height:550px;background:radial-gradient(circle,rgba(6,182,212,.28) 0%,transparent 70%);bottom:-150px;right:10%;animation:orbFloat3 18s ease-in-out infinite}
     .orb-4{width:400px;height:400px;background:radial-gradient(circle,rgba(34,197,94,.18) 0%,transparent 70%);top:35%;left:35%;animation:orbFloat4 30s ease-in-out infinite}
     .orb-5{width:300px;height:300px;background:radial-gradient(circle,rgba(245,158,11,.12) 0%,transparent 70%);top:60%;right:25%;animation:orbFloat2 22s ease-in-out infinite reverse}
-    .dot-grid{position:absolute;inset:0;background-image:radial-gradient(rgba(59,130,246,.045) 1px,transparent 1px);background-size:28px 28px}
+    .dot-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(59,130,246,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.07) 1px,transparent 1px);background-size:48px 48px}
     .mesh-gradient{position:absolute;inset:0;background:linear-gradient(135deg,rgba(59,130,246,.04),rgba(139,92,246,.03),rgba(6,182,212,.02),rgba(34,197,94,.02));background-size:400% 400%;animation:meshShift 20s ease infinite;opacity:.7}
+    .bg-light-main{position:absolute;inset:0;background:url('{% static "accounts/glow/light-main.webp" %}') center top/cover no-repeat;opacity:.06;mix-blend-mode:screen;pointer-events:none}
+    .bg-glow-top{position:absolute;top:0;left:50%;transform:translateX(-50%);width:100%;height:600px;background:radial-gradient(ellipse at 50% 0%,rgba(54,112,255,.32),transparent 60%);pointer-events:none}
     #particles-canvas{position:absolute;inset:0;opacity:.35}
 
     /* ── ALL CONTENT ABOVE BG ── */
@@ -107,57 +132,89 @@
 
     /* ── HEADER ── */
     .hdr{
-      height:58px;display:flex;align-items:center;justify-content:space-between;
-      padding:0 28px;
-      background:rgba(5,8,20,.88);backdrop-filter:blur(28px);
+      height:64px;display:flex;align-items:center;justify-content:space-between;
+      padding:0 32px;
+      background:rgba(5,8,20,.92);backdrop-filter:blur(32px);-webkit-backdrop-filter:blur(32px);
       border-bottom:1px solid rgba(255,255,255,.06);
-    }
-    .logo{display:flex;align-items:center;gap:11px;cursor:default}
-    .logo-mark{
-      width:33px;height:33px;border-radius:9px;
-      background:linear-gradient(135deg,#3B82F6,#8B5CF6);
-      display:flex;align-items:center;justify-content:center;
-      font-size:14px;font-weight:900;color:#fff;font-family:var(--mono);
-      box-shadow:0 4px 14px rgba(59,130,246,.4);
-    }
-    .logo-name{font-size:16px;font-weight:800;letter-spacing:-.4px}
-    .logo-name span{background:linear-gradient(135deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-    .logo-badge{
-      font-size:8.5px;font-family:var(--mono);font-weight:700;
-      color:var(--blue);background:rgba(59,130,246,.1);
-      border:1px solid rgba(59,130,246,.25);
-      padding:2px 7px;border-radius:4px;letter-spacing:1px;
-    }
-    .hdr-nav{display:flex;align-items:center;gap:2px}
-    .hdr-link{
-      font-size:13px;color:var(--t2);font-weight:500;
-      padding:6px 13px;border-radius:8px;transition:all .15s;
-    }
-    .hdr-link:hover{background:rgba(255,255,255,.05);color:var(--t1)}
-    .hdr-actions{display:flex;align-items:center;gap:8px}
-    .btn-ghost{
-      height:35px;padding:0 18px;border-radius:9px;
-      font-size:13px;font-weight:700;
-      border:1px solid rgba(59,130,246,.45);
-      color:var(--blue);background:rgba(59,130,246,.07);
-      cursor:pointer;transition:all .2s;font-family:var(--body);
-      animation:signinGlow 3s ease-in-out infinite;
       position:relative;
     }
+    .hdr::after{
+      content:'';position:absolute;bottom:0;left:0;right:0;height:1px;
+      background:linear-gradient(90deg,transparent 0%,rgba(59,130,246,.6) 35%,rgba(139,92,246,.6) 65%,transparent 100%);
+      pointer-events:none;
+    }
+    @keyframes logoGlow{0%,100%{box-shadow:0 0 12px rgba(59,130,246,.4),0 0 0 1px rgba(59,130,246,.2)}50%{box-shadow:0 0 24px rgba(99,102,241,.65),0 0 0 1px rgba(99,102,241,.35)}}
+    .logo{display:flex;align-items:center;gap:11px;cursor:default;text-decoration:none}
+    .logo-mark{
+      width:36px;height:36px;border-radius:10px;
+      background:linear-gradient(145deg,#030A1A,#0a1428);
+      border:1px solid rgba(59,130,246,.35);
+      display:flex;align-items:center;justify-content:center;
+      overflow:hidden;
+      animation:logoGlow 3s ease-in-out infinite;
+      transition:transform .2s;
+    }
+    .logo:hover .logo-mark{transform:scale(1.08) rotate(-4deg)}
+    .logo-mark img{width:24px;height:24px;display:block;filter:drop-shadow(0 0 4px rgba(96,165,250,.5))}
+    .logo-name{font-size:16.5px;font-weight:800;letter-spacing:-.5px}
+    .logo-name span{background:linear-gradient(120deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .logo-badge{
+      font-size:8px;font-family:var(--mono);font-weight:800;
+      color:#fff;background:linear-gradient(135deg,var(--blue),var(--purple));
+      padding:2.5px 7px;border-radius:4px;letter-spacing:1.2px;
+      box-shadow:0 2px 8px rgba(99,102,241,.4);
+    }
+    .hdr-nav{display:flex;align-items:center;gap:0}
+    .hdr-link{
+      font-size:13px;color:var(--t2);font-weight:500;
+      padding:8px 15px;border-radius:8px;transition:all .2s;
+      position:relative;text-decoration:none;
+    }
+    .hdr-link::after{
+      content:'';position:absolute;bottom:4px;left:50%;right:50%;
+      height:2px;border-radius:1px;
+      background:linear-gradient(90deg,var(--blue),var(--purple));
+      transition:left .2s,right .2s;
+    }
+    .hdr-link:hover{color:var(--t1)}
+    .hdr-link:hover::after{left:15px;right:15px}
+    .hdr-actions{display:flex;align-items:center;gap:10px}
+    .btn-ghost{
+      height:38px;padding:0 20px;border-radius:var(--r);
+      font-size:13px;font-weight:600;
+      border:1px solid rgba(59,130,246,.5);
+      color:var(--blue);background:rgba(59,130,246,.07);
+      cursor:pointer;transition:all .22s;font-family:var(--body);
+      position:relative;overflow:hidden;text-decoration:none;
+      display:inline-flex;align-items:center;
+    }
+    .btn-ghost::before{
+      content:'';position:absolute;inset:0;
+      background:linear-gradient(135deg,rgba(59,130,246,.0),rgba(59,130,246,.18));
+      opacity:0;transition:opacity .2s;
+    }
+    .btn-ghost:hover::before{opacity:1}
     .btn-ghost:hover{
-      background:rgba(59,130,246,.18);border-color:var(--blue);
-      color:#fff;box-shadow:0 0 20px rgba(59,130,246,.4);
+      border-color:var(--blue);color:#fff;
+      box-shadow:0 0 22px rgba(59,130,246,.35);
       transform:translateY(-1px);
     }
+    @keyframes shimmerBtn{0%{left:-120%}45%,100%{left:110%}}
     .btn-primary{
-      height:33px;padding:0 16px;border-radius:8px;
-      font-size:12.5px;font-weight:700;border:none;
+      height:38px;padding:0 20px;border-radius:var(--r);
+      font-size:13px;font-weight:700;border:none;
       background:linear-gradient(135deg,var(--blue),var(--purple));
-      color:#fff;cursor:pointer;transition:all .2s;
-      font-family:var(--body);display:inline-flex;align-items:center;gap:6px;
-      box-shadow:0 4px 14px rgba(59,130,246,.35);
+      color:#fff;cursor:pointer;transition:all .22s;
+      font-family:var(--body);display:inline-flex;align-items:center;gap:7px;
+      box-shadow:0 4px 16px rgba(59,130,246,.4);
+      position:relative;overflow:hidden;text-decoration:none;
     }
-    .btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 20px rgba(59,130,246,.5)}
+    .btn-primary::after{
+      content:'';position:absolute;top:0;left:-120%;width:60%;height:100%;
+      background:linear-gradient(90deg,transparent,rgba(255,255,255,.22),transparent);
+      animation:shimmerBtn 2.8s ease-in-out infinite;
+    }
+    .btn-primary:hover{transform:translateY(-2px) scale(1.03);box-shadow:0 8px 24px rgba(99,102,241,.55)}
 
     /* ── HERO ── */
     .hero{
@@ -167,7 +224,14 @@
       max-width:1200px;margin:0 auto;
     }
     .hero-left{flex:1;min-width:0;padding-top:20px;animation:slideUp .7s ease both}
-    .hero-right{flex:0 0 400px;position:sticky;top:78px;animation:slideUp .7s ease .2s both}
+    .hero-right{flex:0 0 420px;position:sticky;top:78px;animation:slideUp .7s ease .2s both;display:flex;flex-direction:column;gap:16px}
+    .app-mockup-wrap{
+      width:100%;border-radius:14px;
+      overflow:hidden;
+      border:1px solid rgba(59,130,246,.2);
+      box-shadow:0 8px 32px rgba(0,0,0,.5),0 0 40px rgba(59,130,246,.08);
+    }
+    .app-mockup-img{width:100%;display:block;border-radius:14px}
 
     /* Live pill */
     .live-pill{
@@ -197,13 +261,14 @@
     .stat-chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:28px}
     .stat-chip{
       display:flex;align-items:center;gap:7px;
-      background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
-      border-radius:9px;padding:8px 13px;
+      background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);
+      border-radius:10px;padding:9px 14px;
       font-size:12px;color:var(--t2);
-      transition:border-color .2s;
+      transition:all .2s;
+      box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
     }
-    .stat-chip:hover{border-color:rgba(59,130,246,.3)}
-    .stat-chip-val{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--t1)}
+    .stat-chip:hover{border-color:rgba(59,130,246,.35);background:rgba(59,130,246,.06);box-shadow:0 4px 14px rgba(59,130,246,.12),inset 0 1px 0 rgba(255,255,255,.06)}
+    .stat-chip-val{font-family:var(--mono);font-size:16px;font-weight:800;color:var(--t1);line-height:1}
     .stat-chip-val.g{color:var(--green)}
     .stat-chip-val.b{color:var(--blue)}
 
@@ -311,32 +376,55 @@
     .trust-item i{color:var(--green);font-size:12px}
 
     /* ── LOGIN CARD ── */
+    @keyframes cardBorderGlow{0%,100%{box-shadow:0 32px 80px rgba(0,0,0,.65),0 0 0 1px rgba(59,130,246,.18),0 0 60px rgba(59,130,246,.1),inset 0 1px 0 rgba(255,255,255,.09)}50%{box-shadow:0 32px 80px rgba(0,0,0,.65),0 0 0 1px rgba(99,102,241,.3),0 0 80px rgba(99,102,241,.15),inset 0 1px 0 rgba(255,255,255,.09)}}
     .login-card{
-      background:rgba(12,17,32,.9);
-      border:1px solid rgba(255,255,255,.1);
+      background:linear-gradient(160deg,rgba(8,16,40,.96) 0%,rgba(5,10,28,.98) 100%);
+      border:1px solid rgba(59,130,246,.28);
       border-radius:var(--r3);overflow:hidden;
-      backdrop-filter:blur(24px);
-      box-shadow:0 24px 80px rgba(0,0,0,.5),0 0 0 1px rgba(59,130,246,.1);
+      backdrop-filter:blur(36px);-webkit-backdrop-filter:blur(36px);
+      animation:cardBorderGlow 4s ease-in-out infinite;
+      transition:transform .3s;
     }
+    .login-card:hover{transform:translateY(-2px)}
+    @keyframes glowBarMove{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
     .lc-glow-bar{
       height:3px;
-      background:linear-gradient(90deg,var(--blue),var(--purple),var(--teal));
+      background:linear-gradient(90deg,#3B82F6,#6366F1,#A855F7,#06B6D4,#3B82F6);
+      background-size:300% 100%;
+      animation:glowBarMove 3s ease infinite;
+      box-shadow:0 0 16px rgba(99,102,241,.7);
     }
-    .lc-inner{padding:26px}
-    .lc-header{margin-bottom:20px}
+    .lc-inner{padding:28px}
+    .lc-header{
+      margin-bottom:22px;
+      padding-bottom:18px;
+      border-bottom:1px solid rgba(255,255,255,.06);
+    }
     .lc-platform{
       display:flex;align-items:center;justify-content:space-between;
-      margin-bottom:14px;
+      margin-bottom:16px;
     }
-    .lc-plat-name{font-size:12px;font-weight:700;color:var(--t2)}
+    .lc-plat-name{
+      font-size:13px;font-weight:800;
+      color:var(--t1);
+      background:linear-gradient(135deg,#fff,rgba(255,255,255,.7));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+      letter-spacing:-.2px;
+    }
     .lc-price-tag{
-      font-size:10px;font-family:var(--mono);font-weight:700;
-      color:var(--green);background:rgba(34,197,94,.08);
-      border:1px solid rgba(34,197,94,.2);
-      padding:3px 9px;border-radius:5px;
+      font-size:10.5px;font-family:var(--mono);font-weight:700;
+      color:var(--green);
+      background:rgba(34,197,94,.1);
+      border:1px solid rgba(34,197,94,.3);
+      padding:4px 10px;border-radius:6px;
+      box-shadow:0 0 12px rgba(34,197,94,.15);
     }
-    .lc-title{font-size:21px;font-weight:800;letter-spacing:-.6px;margin-bottom:4px}
-    .lc-sub{font-size:12.5px;color:var(--t2)}
+    .lc-title{
+      font-size:23px;font-weight:900;letter-spacing:-.8px;margin-bottom:6px;
+      background:linear-gradient(135deg,#fff 60%,rgba(255,255,255,.75));
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent;
+    }
+    .lc-sub{font-size:12.5px;color:var(--t3);line-height:1.5}
 
     /* ── MODE TOGGLE (Sign In / Sign Up) ── */
     .mode-toggle{
@@ -358,51 +446,71 @@
 
     /* Tabs */
     .login-tabs{
-      display:flex;background:rgba(0,0,0,.4);border-radius:9px;
-      padding:3px;margin-bottom:20px;gap:2px;
-      border:1px solid var(--b1);
+      display:flex;background:rgba(0,0,0,.55);border-radius:12px;
+      padding:5px;margin-bottom:22px;gap:4px;
+      border:1px solid rgba(255,255,255,.1);
     }
     .ltab{
-      flex:1;padding:8px 0;text-align:center;
-      font-size:11.5px;font-weight:600;color:var(--t3);
-      cursor:pointer;border-radius:7px;transition:all .18s;
+      flex:1;padding:10px 6px;text-align:center;
+      font-size:12px;font-weight:700;color:rgba(255,255,255,.45);
+      cursor:pointer;border-radius:8px;transition:all .18s;
+      letter-spacing:.2px;display:flex;align-items:center;justify-content:center;gap:6px;
     }
-    .ltab.active{background:rgba(59,130,246,.15);color:var(--blue);border:1px solid rgba(59,130,246,.2)}
-    .ltab:hover:not(.active){color:var(--t2)}
+    .ltab i,.ltab svg{font-size:13px;flex-shrink:0}
+    .ltab.active{
+      background:rgba(255,255,255,.1);
+      color:#fff;
+      border:1px solid rgba(255,255,255,.18);
+      box-shadow:0 2px 12px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.12);
+    }
+    .ltab:hover:not(.active){color:rgba(255,255,255,.7);background:rgba(255,255,255,.05)}
     .tab-pane{display:none}
     .tab-pane.active{display:block}
 
     /* Inputs */
-    .form-field{margin-bottom:14px}
+    .form-field{margin-bottom:16px;position:relative}
     .form-label{
-      display:block;font-size:10.5px;font-weight:600;
-      color:var(--t3);margin-bottom:6px;letter-spacing:.5px;text-transform:uppercase;
+      display:block;font-size:10px;font-weight:700;
+      color:rgba(148,163,184,.7);margin-bottom:7px;letter-spacing:1px;text-transform:uppercase;
     }
     .form-input{
-      width:100%;background:rgba(0,0,0,.5);
+      width:100%;background:rgba(3,8,22,.6);
       border:1px solid rgba(255,255,255,.1);
-      border-radius:var(--r);padding:11px 14px;
+      border-radius:10px;padding:13px 16px;
       color:var(--t1);font-size:13.5px;font-family:var(--body);outline:none;
-      transition:all .2s;
+      transition:all .22s;
+      box-shadow:inset 0 2px 6px rgba(0,0,0,.35);
     }
+    .form-input:hover{border-color:rgba(99,102,241,.35)}
     .form-input:focus{
       border-color:var(--blue);
-      box-shadow:0 0 0 3px rgba(59,130,246,.12);
-      background:rgba(0,0,0,.6);
+      box-shadow:0 0 0 3px rgba(59,130,246,.18),inset 0 2px 4px rgba(0,0,0,.2);
+      background:rgba(4,12,30,.75);
     }
-    .form-input::placeholder{color:var(--t3)}
-
+    .form-input::placeholder{color:rgba(100,116,139,.6)}
+    @keyframes loginBtnPulse{0%,100%{box-shadow:0 6px 24px rgba(59,130,246,.45),0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.15)}50%{box-shadow:0 8px 32px rgba(99,102,241,.65),0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.15)}}
     .btn-login{
-      width:100%;height:46px;
-      background:linear-gradient(135deg,var(--blue),var(--purple));
-      color:#fff;border:none;border-radius:var(--r);
-      font-size:14px;font-weight:700;cursor:pointer;
-      transition:all .2s;margin-top:4px;
-      font-family:var(--body);display:flex;align-items:center;justify-content:center;gap:8px;
-      box-shadow:0 6px 20px rgba(59,130,246,.35);
-      animation:pulseGlow 3s ease-in-out infinite;
+      width:100%;height:52px;
+      background:linear-gradient(135deg,#3B82F6 0%,#6366F1 55%,#A855F7 100%);
+      color:#fff;border:none;border-radius:12px;
+      font-size:14px;font-weight:800;cursor:pointer;
+      transition:all .25s;margin-top:10px;
+      font-family:var(--body);display:flex;align-items:center;justify-content:center;gap:9px;
+      letter-spacing:.4px;
+      box-shadow:0 6px 24px rgba(59,130,246,.45),0 2px 8px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.18);
+      animation:loginBtnPulse 3s ease-in-out infinite;
+      position:relative;overflow:hidden;
     }
-    .btn-login:hover{transform:translateY(-2px);box-shadow:0 10px 30px rgba(59,130,246,.5)}
+    .btn-login::after{
+      content:'';position:absolute;top:0;left:-100%;width:55%;height:100%;
+      background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent);
+      animation:shimmerBtn 2.5s ease-in-out infinite;
+    }
+    .btn-login:hover{
+      transform:translateY(-3px) scale(1.015);
+      box-shadow:0 14px 40px rgba(59,130,246,.65),0 4px 12px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.22);
+      background:linear-gradient(135deg,#60A5FA 0%,#818CF8 55%,#C084FC 100%);
+    }
 
     .divider{
       display:flex;align-items:center;gap:10px;
@@ -427,10 +535,13 @@
       color:var(--t2);margin-bottom:14px;line-height:1.6;
     }
     .lc-footer{
-      padding:14px 26px 20px;border-top:1px solid rgba(255,255,255,.06);
-      text-align:center;font-size:11px;color:var(--t3);line-height:1.7;
+      padding:16px 28px 22px;
+      border-top:1px solid rgba(255,255,255,.07);
+      background:rgba(0,0,0,.2);
+      text-align:center;font-size:11.5px;color:var(--t3);line-height:1.8;
     }
-    .lc-footer a{color:var(--blue)}
+    .lc-footer a{color:var(--blue);font-weight:600}
+    .lc-footer a:hover{color:#60A5FA}
 
     /* Benefits strip */
     .benefits-strip{
@@ -450,12 +561,12 @@
 
     /* ── PROOF BAR ── */
     .proof-bar{
-      background:rgba(12,17,32,.6);
-      border-top:1px solid rgba(59,130,246,.1);
-      border-bottom:1px solid rgba(59,130,246,.1);
+      background:rgba(3,10,26,.7);
+      border-top:1px solid rgba(59,130,246,.12);
+      border-bottom:1px solid rgba(59,130,246,.12);
       padding:16px 28px;display:flex;align-items:center;
       justify-content:center;gap:40px;flex-wrap:wrap;
-      backdrop-filter:blur(12px);
+      backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
     }
     .proof-item{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--t2)}
     .proof-item i{font-size:16px;color:var(--blue)}
@@ -472,28 +583,50 @@
 
     .feat-grid{
       display:grid;grid-template-columns:repeat(3,1fr);
-      gap:1px;background:rgba(255,255,255,.06);
-      border:1px solid rgba(255,255,255,.08);
-      border-radius:var(--r2);overflow:hidden;
+      gap:14px;
     }
     .feat-card{
-      background:rgba(5,8,20,.95);padding:24px;
-      transition:background .2s;cursor:default;
+      background:rgba(6,13,31,.8);
+      border:1px solid rgba(255,255,255,.08);
+      border-radius:14px;padding:24px;
+      backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+      transition:all .22s;cursor:default;
+      box-shadow:0 4px 24px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);
+      position:relative;overflow:hidden;
     }
-    .feat-card:hover{background:rgba(12,17,32,.98)}
+    .feat-card::before{
+      content:'';position:absolute;top:0;left:0;right:0;height:1.5px;
+      background:linear-gradient(90deg,transparent,rgba(59,130,246,.55) 50%,transparent);
+      opacity:.5;transition:opacity .25s;
+    }
+    .feat-card:hover::before{opacity:1}
+    .feat-card:hover{
+      background:rgba(10,20,45,.92);
+      border-color:rgba(59,130,246,.22);
+      transform:translateY(-2px);
+      box-shadow:0 10px 36px rgba(0,0,0,.4),0 0 0 1px rgba(59,130,246,.12),inset 0 1px 0 rgba(255,255,255,.08);
+    }
     .feat-ico{
-      width:40px;height:40px;border-radius:var(--r);
+      width:44px;height:44px;border-radius:10px;
       display:flex;align-items:center;justify-content:center;
-      font-size:16px;margin-bottom:13px;
+      font-size:18px;margin-bottom:14px;
+      transition:transform .2s,box-shadow .2s;
     }
-    .feat-ico.bl{background:rgba(59,130,246,.12);color:var(--blue)}
-    .feat-ico.gr{background:rgba(34,197,94,.12);color:var(--green)}
-    .feat-ico.am{background:rgba(245,158,11,.1);color:var(--amber)}
-    .feat-ico.rd{background:rgba(239,68,68,.1);color:var(--red)}
-    .feat-ico.pp{background:rgba(139,92,246,.12);color:var(--purple)}
-    .feat-ico.cy{background:rgba(6,182,212,.1);color:var(--teal)}
-    .feat-title{font-size:14px;font-weight:700;margin-bottom:6px}
-    .feat-desc{font-size:12.5px;color:var(--t2);line-height:1.6}
+    .feat-card:hover .feat-ico{transform:scale(1.08)}
+    .feat-ico.bl{background:rgba(59,130,246,.13);color:var(--blue)}
+    .feat-ico.gr{background:rgba(34,197,94,.13);color:var(--green)}
+    .feat-ico.am{background:rgba(245,158,11,.12);color:var(--amber)}
+    .feat-ico.rd{background:rgba(239,68,68,.12);color:var(--red)}
+    .feat-ico.pp{background:rgba(139,92,246,.13);color:var(--purple)}
+    .feat-ico.cy{background:rgba(6,182,212,.12);color:var(--teal)}
+    .feat-card:hover .feat-ico.bl{box-shadow:0 4px 18px rgba(59,130,246,.4)}
+    .feat-card:hover .feat-ico.gr{box-shadow:0 4px 18px rgba(34,197,94,.4)}
+    .feat-card:hover .feat-ico.am{box-shadow:0 4px 18px rgba(245,158,11,.4)}
+    .feat-card:hover .feat-ico.rd{box-shadow:0 4px 18px rgba(239,68,68,.4)}
+    .feat-card:hover .feat-ico.pp{box-shadow:0 4px 18px rgba(139,92,246,.4)}
+    .feat-card:hover .feat-ico.cy{box-shadow:0 4px 18px rgba(6,182,212,.4)}
+    .feat-title{font-size:13.5px;font-weight:700;margin-bottom:6px}
+    .feat-desc{font-size:12.5px;color:var(--t2);line-height:1.62}
 
     /* ── HOW IT WORKS ── */
     .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:40px;position:relative}
@@ -514,19 +647,28 @@
     /* ── TESTIMONIALS ── */
     .testi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:36px}
     .testi-card{
-      background:rgba(12,17,32,.7);border:1px solid rgba(255,255,255,.08);
-      border-radius:var(--r2);padding:20px;transition:all .2s;
-      backdrop-filter:blur(10px);
+      background:rgba(6,13,31,.78);border:1px solid rgba(255,255,255,.08);
+      border-radius:var(--r2);padding:22px;transition:all .22s;
+      backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+      box-shadow:0 4px 24px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.06);
+      position:relative;overflow:hidden;
     }
-    .testi-card:hover{border-color:rgba(59,130,246,.2);transform:translateY(-2px)}
-    .tc-stars{color:var(--amber);font-size:12px;letter-spacing:2px;margin-bottom:10px}
-    .tc-text{font-size:12.5px;color:var(--t2);line-height:1.7;margin-bottom:14px;font-style:italic}
-    .tc-user{display:flex;align-items:center;gap:10px}
+    .testi-card::before{
+      content:'';position:absolute;top:0;left:0;right:0;height:1.5px;
+      background:linear-gradient(90deg,transparent,rgba(245,158,11,.55) 50%,transparent);
+      opacity:.6;transition:opacity .25s;
+    }
+    .testi-card:hover::before{opacity:1}
+    .testi-card:hover{border-color:rgba(59,130,246,.22);transform:translateY(-3px);box-shadow:0 12px 36px rgba(0,0,0,.4),0 0 0 1px rgba(59,130,246,.1)}
+    .tc-stars{color:var(--amber);font-size:13px;letter-spacing:2.5px;margin-bottom:12px}
+    .tc-text{font-size:12.5px;color:var(--t2);line-height:1.72;margin-bottom:14px;font-style:italic}
+    .tc-user{display:flex;align-items:center;gap:11px}
     .tc-avatar{
-      width:34px;height:34px;border-radius:50%;
+      width:38px;height:38px;border-radius:50%;
       background:linear-gradient(135deg,var(--blue),var(--purple));
       display:flex;align-items:center;justify-content:center;
       font-size:13px;font-weight:700;color:#fff;flex-shrink:0;
+      border:2px solid rgba(59,130,246,.3);
     }
     .tc-name{font-size:13px;font-weight:700}
     .tc-role{font-size:10.5px;color:var(--t3)}
@@ -534,11 +676,18 @@
     /* ── PRICING ── */
     .cta-sect{
       padding:80px 28px;text-align:center;
-      border-top:1px solid rgba(59,130,246,.1);
-      border-bottom:1px solid rgba(59,130,246,.1);
-      background:rgba(12,17,32,.4);
-      backdrop-filter:blur(12px);
+      border-top:1px solid rgba(59,130,246,.12);
+      border-bottom:1px solid rgba(59,130,246,.12);
+      background:rgba(3,10,26,.6);
+      backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+      position:relative;overflow:hidden;
     }
+    .cta-sect::before{
+      content:'';position:absolute;inset:0;
+      background:url('{% static "accounts/glow/price-light.webp" %}') center/cover no-repeat;
+      opacity:.05;mix-blend-mode:screen;pointer-events:none;z-index:0;
+    }
+    .cta-sect>*{position:relative;z-index:1}
     .cta-h2{font-size:clamp(24px,4vw,44px);font-weight:800;letter-spacing:-1.8px;margin-bottom:12px}
     .cta-sub{font-size:14.5px;color:var(--t2);margin-bottom:30px}
 
@@ -581,15 +730,16 @@
     .cta-note{font-size:10.5px;color:var(--t3);margin-top:13px}
 
     .price-cards{
-      display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
-      gap:16px;max-width:620px;margin:36px auto 0;text-align:left;
+      display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+      gap:14px;max-width:920px;margin:36px auto 0;text-align:left;
     }
     .pc{
-      background:rgba(12,17,32,.8);border:1px solid rgba(255,255,255,.08);
-      border-radius:var(--r2);padding:22px;
-      backdrop-filter:blur(10px);transition:all .2s;
+      background:rgba(6,13,31,.85);border:1px solid rgba(255,255,255,.08);
+      border-radius:16px;padding:22px;
+      backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);transition:all .2s;
+      box-shadow:0 8px 32px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.05);
     }
-    .pc:hover{transform:translateY(-3px)}
+    .pc:hover{border-color:rgba(59,130,246,.2);background:rgba(10,20,45,.9);transform:translateY(-2px);box-shadow:0 16px 48px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.07)}
     .pc.feat{border-color:rgba(59,130,246,.35);background:rgba(59,130,246,.06);position:relative;box-shadow:0 0 0 1px rgba(59,130,246,.1),0 20px 60px rgba(59,130,246,.1)}
     .pc-badge{
       position:absolute;top:-11px;left:50%;transform:translateX(-50%);
@@ -616,6 +766,9 @@
       margin-bottom:20px;
     }
 
+    /* ── PULSE ANIMATION ── */
+    @keyframes pulse-dot{0%,100%{box-shadow:0 0 6px currentColor,0 0 0 0 rgba(99,102,241,.5)}50%{box-shadow:0 0 10px currentColor,0 0 0 5px rgba(99,102,241,0)}}
+
     /* ── SCROLL REVEAL ── */
     .reveal{opacity:0;transform:translateY(32px);transition:opacity .65s cubic-bezier(.2,.8,.3,1),transform .65s cubic-bezier(.2,.8,.3,1)}
     .reveal.visible{opacity:1;transform:translateY(0)}
@@ -627,14 +780,34 @@
     .reveal-delay-4{transition-delay:.32s}
     .reveal-delay-5{transition-delay:.4s}
     .reveal-delay-6{transition-delay:.48s}
-    /* hover zoom on cards */
-    .feat-card{transition:background .2s,transform .22s,box-shadow .22s}
-    .feat-card:hover{transform:translateY(-3px) scale(1.015);box-shadow:0 8px 32px rgba(59,130,246,.1)}
-    .testi-card{transition:all .22s}
-    .testi-card:hover{transform:translateY(-4px) scale(1.01);box-shadow:0 12px 40px rgba(59,130,246,.15)}
-    /* stat chip hover */
-    .stat-chip{transition:all .2s}
-    .stat-chip:hover{transform:scale(1.05);border-color:rgba(59,130,246,.4);background:rgba(59,130,246,.06)}
+    /* ── HOVER ZOOM & INTERACTIVE EFFECTS ── */
+    .feat-card{transition:background .22s,transform .25s,box-shadow .25s}
+    .feat-card:hover{transform:translateY(-4px) scale(1.018);box-shadow:0 12px 36px rgba(59,130,246,.14),0 0 0 1px rgba(59,130,246,.12)}
+    .testi-card{transition:all .25s}
+    .testi-card:hover{transform:translateY(-5px) scale(1.012);box-shadow:0 16px 48px rgba(59,130,246,.18)}
+    .stat-chip{transition:all .22s}
+    .stat-chip:hover{transform:scale(1.06) translateY(-1px);border-color:rgba(59,130,246,.4);background:rgba(59,130,246,.07);box-shadow:0 6px 18px rgba(59,130,246,.15)}
+    /* Platform preview card hover — zoom image inside */
+    .preview-card{transition:transform .3s,box-shadow .3s}
+    .preview-card:hover{transform:translateY(-5px);box-shadow:0 20px 60px rgba(59,130,246,.2)}
+    .preview-card .preview-img{transition:transform .5s cubic-bezier(.25,.46,.45,.94);display:block}
+    .preview-card:hover .preview-img{transform:scale(1.04)}
+    /* App mockup zoom */
+    .app-mockup-wrap{overflow:hidden;transition:box-shadow .3s}
+    .app-mockup-wrap:hover{box-shadow:0 12px 48px rgba(59,130,246,.2)}
+    .app-mockup-img{transition:transform .5s cubic-bezier(.25,.46,.45,.94)}
+    .app-mockup-wrap:hover .app-mockup-img{transform:scale(1.03)}
+    /* How it works step card hover */
+    .step-card{transition:transform .3s,box-shadow .3s}
+    .step-card:hover{transform:translateY(-5px)}
+    .step-card .step-img{transition:transform .5s cubic-bezier(.25,.46,.45,.94);display:block;width:100%}
+    .step-card:hover .step-img{transform:scale(1.05)}
+    /* Pricing card hover */
+    .pc{transition:transform .25s,box-shadow .25s,border-color .25s}
+    .pc:hover{transform:translateY(-4px) scale(1.015)}
+    /* Signal cards hover */
+    .signal-card{transition:transform .2s,box-shadow .2s}
+    .signal-card:hover{transform:translateX(3px);box-shadow:0 4px 20px rgba(59,130,246,.12)}
 
     /* ── FOOTER ── */
     .footer{
@@ -695,6 +868,7 @@
 
 <!-- ── BACKGROUND ── -->
 <div class="bg-layer">
+  <div class="bg-glow-top"></div>
   <canvas id="particles-canvas"></canvas>
   <div class="mesh-gradient"></div>
   <div class="orb orb-1"></div>
@@ -703,6 +877,7 @@
   <div class="orb orb-4"></div>
   <div class="orb orb-5"></div>
   <div class="dot-grid"></div>
+  <div class="bg-light-main"></div>
 </div>
 
 <!-- ── LIVE TICKER BAR ── -->
@@ -727,8 +902,10 @@
 <!-- ── HEADER ── -->
 <header class="hdr">
   <div class="logo">
-    <div class="logo-mark">TA</div>
-    <div class="logo-name">Trade<span>Assist</span></div>
+    <div class="logo-mark">
+      <img src="{% static 'accounts/logo.svg' %}" alt="TradeAssist Pro">
+    </div>
+    <div class="logo-name">TradeAssist<span> Pro</span></div>
     <span class="logo-badge">PRO</span>
   </div>
   <nav class="hdr-nav">
@@ -739,7 +916,7 @@
   </nav>
   <div class="hdr-actions">
     <a href="#login-form" class="btn-ghost">Sign In</a>
-    <a href="#login-form" class="btn-primary"><i class="bi bi-lightning-charge-fill"></i>Start Free</a>
+    <a href="#login-form" class="btn-primary"><i class="bi bi-lightning-charge-fill"></i>Get Started</a>
   </div>
 </header>
 
@@ -748,25 +925,25 @@
   <!-- LEFT: Content + signal preview -->
   <div class="hero-left">
     <div class="live-pill">
-      <span class="ld"></span> Live F&amp;O Signal Engine
+      <span class="ld"></span> SEBI-Compliant · No Coding Required
     </div>
     <h1 class="hero-h1">
-      India's Smartest<br/>
-      <span class="hl">Options Trading</span><br/>
-      Intelligence Platform
+      Institutional-Grade<br/>
+      <span class="hl">Algo Trading</span><br/>
+      for Every Indian Trader
     </h1>
     <p class="hero-sub">
-      AI-driven CE/PE signals for NIFTY · SENSEX · BANKNIFTY with sniper entry levels,
-      stop-loss &amp; targets. Built for Indian retail traders.
-      Try for just <strong>₹149/day</strong> or go Pro at <strong>₹999/month</strong>.
+      AI-powered CE/PE signals · AutoTrade across 6 brokers · Copy Trading · Fund Manager Mode.
+      500+ strategy parameters, 35+ pre-built algos, 100+ technical indicators, 7-year backtest — no coding needed.
+      Start at <strong>₹299/day</strong>.
     </p>
 
     <!-- Stat chips -->
     <div class="stat-chips">
-      <div class="stat-chip reveal reveal-delay-1"><div class="stat-chip-val g">78%+</div><div>Signal Accuracy</div></div>
-      <div class="stat-chip reveal reveal-delay-2"><div class="stat-chip-val b">20 min</div><div>Live Refresh</div></div>
-      <div class="stat-chip reveal reveal-delay-3"><div class="stat-chip-val">3</div><div>Indices Covered</div></div>
-      <div class="stat-chip reveal reveal-delay-4"><div class="stat-chip-val g">₹149</div><div>Per Day</div></div>
+      <div class="stat-chip"><div class="stat-chip-val g">500+</div><div>Strategy Params</div></div>
+      <div class="stat-chip"><div class="stat-chip-val b">35+</div><div>Pre-Built Algos</div></div>
+      <div class="stat-chip"><div class="stat-chip-val">7 yr</div><div>Backtest Data</div></div>
+      <div class="stat-chip"><div class="stat-chip-val g">6</div><div>Broker APIs</div></div>
     </div>
 
     <!-- SIGNAL PREVIEW FEED -->
@@ -809,15 +986,25 @@
     </div>
   </div>
 
-  <!-- RIGHT: Login card -->
+  <!-- RIGHT: Dashboard preview + Login card -->
   <div class="hero-right" id="login-form">
+
+    <!-- Dashboard mockup preview -->
+    <div class="app-mockup-wrap">
+      <img src="{% static 'accounts/card7.png' %}"
+           alt="TradeAssist Pro — full platform with War Room, Option Chain and live signals"
+           class="app-mockup-img"
+           style="object-fit:cover;object-position:top;min-height:200px"
+           onerror="this.closest('.app-mockup-wrap').style.display='none'">
+    </div>
+
     <div class="login-card">
       <div class="lc-glow-bar"></div>
       <div class="lc-inner">
         <div class="lc-header">
           <div class="lc-platform">
             <span class="lc-plat-name">TradeAssist Pro</span>
-            <span class="lc-price-tag">₹149/day · ₹999/mo</span>
+            <span class="lc-price-tag">₹299/day · ₹2,999/mo · ₹27,999/yr</span>
           </div>
           <div class="lc-title">Sign In to Trade</div>
           <div class="lc-sub">Access live signals · Entry levels · Targets · Safety score</div>
@@ -836,23 +1023,46 @@
         <!-- ── SIGN IN SECTION ── -->
         <div id="section-login" {% if active_tab == 'register' %}style="display:none"{% endif %}>
 
+          {% if request.GET.kicked %}
+          <div style="background:rgba(245,165,36,.1);border:1px solid rgba(245,165,36,.3);border-radius:10px;padding:12px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px">
+            <i class="bi bi-shield-exclamation" style="color:#F5A524;font-size:16px;flex-shrink:0"></i>
+            <div>
+              <div style="font-size:12px;font-weight:700;color:#F5A524">Signed out — another device logged in</div>
+              <div style="font-size:11px;color:#94A3B8;margin-top:2px">Your account was accessed on a new device. Only one active session is allowed. Sign in again to continue.</div>
+            </div>
+          </div>
+          {% endif %}
+
           <!-- Login Tabs -->
           <div class="login-tabs">
-            <div class="ltab {% if active_tab != 'token' and active_tab != 'register' %}active{% endif %}" onclick="switchTab('password')" id="tab-password">
-              <i class="bi bi-lock-fill"></i> Password
+            <div class="ltab {% if active_tab != 'token' and active_tab != 'pin' and active_tab != 'register' %}active{% endif %}" onclick="switchTab('password')" id="tab-password">
+              <i class="bi bi-lock-fill" style="font-size:13px"></i>
+              <span>Password</span>
+            </div>
+            <div class="ltab {% if active_tab == 'pin' %}active{% endif %}" onclick="switchTab('pin')" id="tab-pin">
+              <i class="bi bi-shield-lock-fill" style="font-size:13px"></i>
+              <span>PIN</span>
             </div>
             <div class="ltab {% if active_tab == 'token' %}active{% endif %}" onclick="switchTab('token')" id="tab-token">
-              <i class="bi bi-key-fill"></i> Token
+              <i class="bi bi-key-fill" style="font-size:13px"></i>
+              <span>Token</span>
             </div>
             {% if GOOGLE_CLIENT_ID %}
             <div class="ltab" onclick="switchTab('google')" id="tab-google">
-              <i class="bi bi-google"></i> Google
+              <svg width="14" height="14" viewBox="0 0 48 48" style="flex-shrink:0">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.18 1.48-4.97 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                <path fill="none" d="M0 0h48v48H0z"/>
+              </svg>
+              <span>Google</span>
             </div>
             {% endif %}
           </div>
 
           <!-- Password tab -->
-          <div class="tab-pane {% if active_tab != 'token' and active_tab != 'register' %}active{% endif %}" id="pane-password">
+          <div class="tab-pane {% if active_tab != 'token' and active_tab != 'pin' and active_tab != 'register' %}active{% endif %}" id="pane-password">
             <form method="post" action="/login/">
               {% csrf_token %}
               <div class="form-field">
@@ -867,6 +1077,29 @@
                 <i class="bi bi-lightning-charge-fill"></i> Sign In &amp; Trade Now
               </button>
             </form>
+          </div>
+
+          <!-- PIN tab -->
+          <div class="tab-pane {% if active_tab == 'pin' %}active{% endif %}" id="pane-pin">
+            <div class="token-info" style="background:rgba(139,92,246,.07);border-color:rgba(139,92,246,.2)">
+              <i class="bi bi-shield-lock-fill" style="color:#8b5cf6"></i>
+              Quick login using your <strong>4–8 character PIN</strong>. Set or change your PIN in <strong>Profile → Settings</strong>.
+            </div>
+            <div class="form-field">
+              <label class="form-label">Email Address</label>
+              <input type="email" id="pinEmail" class="form-input" placeholder="your@email.com" onkeydown="if(event.key==='Enter')document.getElementById('pinInput').focus()"/>
+            </div>
+            <div class="form-field">
+              <label class="form-label">PIN</label>
+              <div class="token-input-wrap">
+                <input type="password" id="pinInput" class="form-input" placeholder="Enter your PIN" maxlength="8" onkeydown="if(event.key==='Enter')doPinLogin()" style="letter-spacing:4px;font-size:20px;text-align:center"/>
+                <button type="button" class="token-toggle" onclick="togglePin()"><i class="bi bi-eye" id="pinEyeIcon"></i></button>
+              </div>
+            </div>
+            <p id="pin-error" style="color:#FCA5A5;font-size:11.5px;margin-bottom:10px;display:none"></p>
+            <button onclick="doPinLogin()" id="pinBtn" class="btn-login" style="background:linear-gradient(135deg,#8b5cf6,#6366f1)">
+              <i class="bi bi-shield-check"></i> Login with PIN
+            </button>
           </div>
 
           <!-- Token tab -->
@@ -895,11 +1128,15 @@
               <i class="bi bi-google" style="color:var(--green)"></i>
               New users are <strong>auto-registered</strong> on first Google sign-in.
             </div>
-            <div id="g_id_onload" data-client_id="{{ GOOGLE_CLIENT_ID }}" data-callback="handleGoogleResponse" data-auto_prompt="false"></div>
-            <div class="g-signin-wrap" style="margin-top:8px">
-              <div class="g_id_signin" data-type="standard" data-size="large" data-theme="filled_black" data-text="signin_with" data-shape="pill" data-logo_alignment="left" data-width="340"></div>
-            </div>
-            <p id="g-error" style="color:#FCA5A5;font-size:11.5px;margin-top:8px;text-align:center;display:none"></p>
+            {% if request.GET.google_error %}
+            <p style="color:#FCA5A5;font-size:11.5px;margin-top:8px;text-align:center">
+              Google sign-in failed ({{ request.GET.google_error }}). Please try again.
+            </p>
+            {% endif %}
+            <a href="/auth/google/login/" style="display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:12px;background:#fff;border:1px solid #ddd;border-radius:25px;color:#3c4043;font-size:14px;font-weight:600;font-family:inherit;text-decoration:none;margin-top:10px;transition:.15s" onmouseover="this.style.background='#f8f8f8'" onmouseout="this.style.background='#fff'">
+              <svg width="18" height="18" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg>
+              Sign in with Google
+            </a>
           </div>
           {% endif %}
         </div>
@@ -944,177 +1181,901 @@
               </div>
             </div>
             <button type="submit" id="regBtn" class="btn-login" style="margin-top:14px;background:linear-gradient(135deg,var(--green),var(--teal))">
-              <i class="bi bi-person-plus-fill"></i> Create Free Account
+              <i class="bi bi-person-plus-fill"></i> Create Account
             </button>
           </form>
           <div style="font-size:10.5px;color:var(--t3);text-align:center;margin-top:10px;line-height:1.6">
-            By signing up you agree to our terms. Free plan: 3 signals/day.<br/>
-            Upgrade to Pro (₹149/day or ₹999/month) anytime.
+            By signing up you agree to our terms.<br/>
+            Access requires an active plan (₹299/day · ₹2,999/mo · ₹27,999/yr).
           </div>
         </div>
       </div>
 
       <div class="lc-footer">
-        Free: 3 signals/day forever · <a href="#pricing">Pro from ₹149/day</a><br/>
-        New? <a href="javascript:void(0)" onclick="switchMode('register')">Create free account</a> — no credit card needed.
+        Plans from <a href="#pricing">₹299/day</a> · ₹2,999/mo · ₹27,999/yr · ₹44,999 lifetime<br/>
+        New? <a href="javascript:void(0)" onclick="switchMode('register')">Create account</a> and subscribe to start trading.
       </div>
     </div>
 
-    <!-- Benefits strip (desktop) -->
-    <div class="benefits-strip">
-      <div class="ben-label">What you get for ₹149/day · ₹999/month</div>
-      <div class="ben-list">
-        <div class="ben-item"><i class="bi bi-check-circle-fill"></i><span>Unlimited CE/PE signals — NIFTY, BANKNIFTY, SENSEX</span></div>
-        <div class="ben-item"><i class="bi bi-check-circle-fill"></i><span>Sniper entry zones with exact strike prices</span></div>
-        <div class="ben-item"><i class="bi bi-check-circle-fill"></i><span>Real-time OI analysis &amp; PCR reversal signals</span></div>
-        <div class="ben-item"><i class="bi bi-check-circle-fill"></i><span>Instant Telegram &amp; email alerts</span></div>
-        <div class="ben-item"><i class="bi bi-check-circle-fill"></i><span>Safety Score — know when NOT to trade</span></div>
-        <div class="ben-item"><i class="bi bi-check-circle-fill"></i><span>Pattern AI + daily market setup by 9:10 AM</span></div>
-      </div>
-    </div>
   </div>
 </section>
 
-<!-- ── SOCIAL PROOF BAR ── -->
+<!-- ── TRUST BAR ── -->
 <div class="proof-bar">
-  <div class="proof-item"><i class="bi bi-graph-up-arrow"></i><span><strong>78%+</strong> average win rate across all signals</span></div>
-  <div class="proof-item"><i class="bi bi-clock-fill"></i><span>Updates every <strong>20 minutes</strong> during market hours</span></div>
-  <div class="proof-item"><i class="bi bi-shield-fill-check"></i><span>SL + 2 targets on <strong>every signal</strong></span></div>
-  <div class="proof-item"><i class="bi bi-telephone-fill"></i><span><strong>Telegram</strong> instant push alerts</span></div>
+  <div class="proof-item"><i class="bi bi-shield-lock-fill" style="color:#22C55E"></i><span><strong>Zero Custody Risk</strong> — orders go to your broker, not us</span></div>
+  <div class="proof-item"><i class="bi bi-database-fill" style="color:#3B82F6"></i><span><strong>7+ Years</strong> of NSE historical data for backtesting</span></div>
+  <div class="proof-item"><i class="bi bi-sliders" style="color:#A78BFA"></i><span><strong>500+ parameters</strong> — no coding needed</span></div>
+  <div class="proof-item"><i class="bi bi-patch-check-fill" style="color:#F59E0B"></i><span>SEBI-compliant <strong>risk controls</strong> built in</span></div>
+  <div class="proof-item"><i class="bi bi-cpu-fill" style="color:#06B6D4"></i><span>Paper &amp; Live mode — <strong>test before you risk</strong></span></div>
 </div>
 
 <!-- ── FEATURES ── -->
 <section class="sect" id="features">
-  <div class="sect-ey">Why TradeAssist</div>
-  <h2 class="sect-h2">Everything You Need to<br/>Trade Options Profitably</h2>
-  <p class="sect-sub">20+ professional tools built exclusively for Indian retail option buyers. No fluff — just precise signals, protection, and automation.</p>
-  <div class="feat-grid" style="grid-template-columns:repeat(4,1fr)">
-    <div class="feat-card reveal reveal-delay-1">
+  <div class="sect-ey">Why Our Platform</div>
+  <h2 class="sect-h2">Institutional-Grade Tools.<br/>Zero Coding Required.</h2>
+  <p class="sect-sub">500+ strategy parameters · 35+ pre-built algos · 100+ technical indicators · 7-year backtest · TradingView &amp; Chartink webhooks — no coding needed. Orders placed directly in your broker account; we never hold your funds.</p>
+  <div class="feat-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="feat-card">
       <div class="feat-ico bl"><i class="bi bi-lightning-charge-fill"></i></div>
       <div class="feat-title">Live CE/PE Signals</div>
-      <div class="feat-desc">Exact strikes for NIFTY, BANKNIFTY &amp; SENSEX — entry zone, SL, T1 &amp; T2. Updated every 20 min.</div>
+      <div class="feat-desc">Exact strike, entry zone, SL, T1 &amp; T2 for NIFTY, BANKNIFTY &amp; SENSEX — refreshed every 5 minutes during market hours.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-2">
-      <div class="feat-ico gr"><i class="bi bi-crosshair2"></i></div>
-      <div class="feat-title">Sniper Entry Levels</div>
-      <div class="feat-desc">Precision entry from OI, pivots &amp; volume. Enter at the best price to maximise R:R every trade.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-3">
-      <div class="feat-ico cy"><i class="bi bi-layers-half"></i></div>
-      <div class="feat-title">Live Option Chain</div>
-      <div class="feat-desc">Real-time OI heatmap, Max Pain, PCR &amp; Greeks. Powered by Upstox v2 feed.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-4">
-      <div class="feat-ico rd"><i class="bi bi-shield-check"></i></div>
-      <div class="feat-title">Safety Score</div>
-      <div class="feat-desc">Know when NOT to trade. VIX + PCR + trend alignment gives a 0–100 buyer safety score before you enter.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-1">
+    <div class="feat-card">
       <div class="feat-ico pp"><i class="bi bi-robot"></i></div>
       <div class="feat-title">AutoTrade Engine</div>
-      <div class="feat-desc">Signals auto-placed via Upstox API. SL order fires instantly. Paper mode by default. Daily loss limits enforced.</div>
+      <div class="feat-desc">Orders placed directly in your broker account. SL fires instantly. EOD square-off at 3:20 PM. TradeAssist Pro never holds your funds.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-2">
+    <div class="feat-card">
       <div class="feat-ico am"><i class="bi bi-bar-chart-steps"></i></div>
-      <div class="feat-title">Strategy Builder</div>
-      <div class="feat-desc">Build, backtest &amp; deploy your own F&amp;O strategies. Import from TradingView webhooks or Zerodha Kite.</div>
+      <div class="feat-title">No-Code Strategy Builder</div>
+      <div class="feat-desc">500+ parameters across equity, futures &amp; options. Build custom algos visually — zero programming required. TradingView &amp; Chartink webhooks.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-3">
+    <div class="feat-card">
       <div class="feat-ico bl"><i class="bi bi-clock-history"></i></div>
-      <div class="feat-title">Backtest Engine</div>
-      <div class="feat-desc">90-day NSE BHAV + Black-Scholes engine. Tracks real PCR, OI walls, Max Pain on historical data.</div>
+      <div class="feat-title">7-Year Backtest Engine</div>
+      <div class="feat-desc">7+ years of NSE historical data with real PCR, OI walls &amp; Max Pain. Test any strategy before risking a single rupee.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-4">
+    <div class="feat-card">
+      <div class="feat-ico cy"><i class="bi bi-layers-half"></i></div>
+      <div class="feat-title">Live Option Chain</div>
+      <div class="feat-desc">Real-time OI heatmap, Max Pain, PCR &amp; Greeks. Powered by Upstox v2 feed. Trade recommendations at ATM.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico rd"><i class="bi bi-shield-check"></i></div>
+      <div class="feat-title">Safety Score</div>
+      <div class="feat-desc">VIX + PCR + trend alignment gives a 0–100 option buyer safety score. Know when NOT to trade — before you enter.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico gr"><i class="bi bi-people-fill"></i></div>
+      <div class="feat-title">Copy Trading</div>
+      <div class="feat-desc">Follow verified algo traders — signals automatically replicated to your account at your lot multiplier (0.5x to 3x). Paper mode included.</div>
+    </div>
+    <div class="feat-card">
+      <div class="feat-ico am"><i class="bi bi-briefcase-fill"></i></div>
+      <div class="feat-title">Fund Manager Mode</div>
+      <div class="feat-desc">SEBI-RA ready multi-client portfolio. Execute across all managed accounts simultaneously. Full P&amp;L dashboard per client.</div>
+    </div>
+    <div class="feat-card">
       <div class="feat-ico gr"><i class="bi bi-journal-text"></i></div>
       <div class="feat-title">AI Trade Plans</div>
-      <div class="feat-desc">Gemini-powered morning trade plans with market structure, key levels, bias &amp; execution checklist by 9 AM.</div>
+      <div class="feat-desc">AI-powered morning trade plans with market structure, key levels, bias &amp; 6-condition entry checklist — ready by 9 AM.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-1">
-      <div class="feat-ico cy"><i class="bi bi-sun-fill"></i></div>
-      <div class="feat-title">Daily Market Setup</div>
-      <div class="feat-desc">Bull/Bear score, hero trade card, 6-condition entry gate, P&amp;L forecast &amp; expert exit plan each morning.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-2">
-      <div class="feat-ico am"><i class="bi bi-arrow-repeat"></i></div>
-      <div class="feat-title">Reversal Detection</div>
-      <div class="feat-desc">Proprietary PRI index scores each reversal signal 0–100. Catch trend shifts before they happen.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-3">
-      <div class="feat-ico pp"><i class="bi bi-diagram-3-fill"></i></div>
-      <div class="feat-title">AI Pattern Scanner</div>
-      <div class="feat-desc">14 candlestick patterns auto-detected on NIFTY/SENSEX with historical win-rate for each pattern.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-4">
-      <div class="feat-ico rd"><i class="bi bi-moon-stars-fill"></i></div>
-      <div class="feat-title">Night Plan</div>
-      <div class="feat-desc">3 PM overnight holding analysis: gap-up/down risk, global cues, position sizing for next morning open.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-1">
+    <div class="feat-card">
       <div class="feat-ico bl"><i class="bi bi-activity"></i></div>
       <div class="feat-title">Trap &amp; SMC Detector</div>
-      <div class="feat-desc">CVD, GEX, Order Blocks, FVG &amp; Smart Money Concept levels. 5-condition buyer/seller cockpit scoring.</div>
+      <div class="feat-desc">CVD, GEX, Order Blocks, FVG &amp; Smart Money Concept levels. 5-condition buyer/seller cockpit scoring in real time.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-2">
+    <div class="feat-card">
       <div class="feat-ico am"><i class="bi bi-bell-fill"></i></div>
-      <div class="feat-title">Smart Alert Engine</div>
-      <div class="feat-desc">Price &amp; condition-based alerts via Telegram, email. Fires within seconds of trigger during market hours.</div>
+      <div class="feat-title">Instant Telegram Alerts</div>
+      <div class="feat-desc">Signal push, daily digest, price alerts &amp; portfolio MTM — all delivered to your Telegram within seconds of trigger.</div>
     </div>
-    <div class="feat-card reveal reveal-delay-3">
-      <div class="feat-ico gr"><i class="bi bi-telegram"></i></div>
-      <div class="feat-title">Telegram Bot</div>
-      <div class="feat-desc">Instant signal push, daily digest, manual alerts &amp; portfolio updates sent to your Telegram — no app switching.</div>
-    </div>
-    <div class="feat-card reveal reveal-delay-4">
+    <div class="feat-card">
       <div class="feat-ico pp"><i class="bi bi-graph-up"></i></div>
       <div class="feat-title">Signal History &amp; Stats</div>
-      <div class="feat-desc">30-day accuracy, win/loss streak, avg P&amp;L, T2 hit rate. Full transparent track record — no cherry-picking.</div>
+      <div class="feat-desc">30-day accuracy, win/loss streak, avg P&amp;L, T2 hit rate — full transparent track record. No cherry-picking.</div>
     </div>
+  </div>
+</section>
+
+<!-- ── PLATFORM IN ACTION ── -->
+<section class="sect" id="platform-preview" style="padding-top:0">
+  <div class="sect-ey" style="text-align:center">Platform in Action</div>
+  <h2 class="sect-h2" style="text-align:center">See Every Signal.<br/>Before You Enter the Trade.</h2>
+  <p class="sect-sub" style="margin:0 auto 2.5rem;text-align:center;max-width:560px">Real-time CE/PE signals with exact entry zones, SL and targets — backed by an AI scanner running every 5 minutes on NIFTY, BANKNIFTY &amp; SENSEX.</p>
+
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:1040px;margin:0 auto">
+
+    <!-- Signal Card -->
+    <div class="preview-card reveal reveal-delay-1" style="position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(59,130,246,.28);background:rgba(10,14,26,.8);box-shadow:0 0 50px rgba(59,130,246,.14),0 2px 0 rgba(59,130,246,.2) inset">
+      <img src="{% static 'accounts/feature-war-room.png' %}"
+           alt="TradeAssist Pro War Room — live BUY PUT signal with entry zone, SL and targets"
+           class="preview-img" style="width:100%;display:block;border-radius:16px 16px 0 0;max-height:340px;object-fit:cover;object-position:top">
+      <div style="padding:18px 20px 20px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="width:8px;height:8px;border-radius:50%;background:#22C55E;box-shadow:0 0 8px #22C55E;flex-shrink:0;animation:pulse-dot 2s ease-in-out infinite"></span>
+            <span style="font-size:12px;font-weight:800;color:var(--t1);letter-spacing:.3px">LIVE SIGNAL OUTPUT</span>
+          </div>
+          <span style="font-size:10px;font-weight:700;font-family:var(--mono);color:rgba(34,197,94,.8);background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);border-radius:5px;padding:2px 7px">NIFTY · CE/PE</span>
+        </div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.65">Exact strike, entry zone, stop-loss and two targets — refreshed every 5 min. Grade A–D tells you how clean the setup is before you risk capital.</div>
+      </div>
+    </div>
+
+    <!-- Market Scanner -->
+    <div class="preview-card reveal reveal-delay-2" style="position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(99,102,241,.28);background:rgba(10,14,26,.8);box-shadow:0 0 50px rgba(99,102,241,.14),0 2px 0 rgba(99,102,241,.2) inset">
+      <img src="{% static 'accounts/feature-dashboard.png' %}"
+           alt="TradeAssist Pro AI Market Scanner — CVD, GEX, OI walls, PCR, VIX scanning NIFTY"
+           class="preview-img" style="width:100%;display:block;border-radius:16px 16px 0 0;max-height:340px;object-fit:cover;object-position:top">
+      <div style="display:none"><!-- CSS AI Scanner Mockup -->
+        <div style="background:#0a0e1a;border-radius:16px 16px 0 0;padding:18px 20px;border-bottom:1px solid rgba(255,255,255,.06)">
+        <!-- scanner header -->
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e;animation:pulse-dot 2s infinite"></span>
+            <span style="font-size:12px;font-weight:800;color:#e2e8f0">AI MARKET SCANNER</span>
+          </div>
+          <span style="font-size:9px;color:#6b7280;font-family:monospace">Updated 14:23:42 IST</span>
+        </div>
+        <!-- index tabs -->
+        <div style="display:flex;gap:6px;margin-bottom:12px">
+          <div style="padding:5px 12px;border-radius:6px;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.35);font-size:10px;font-weight:700;color:#60a5fa;font-family:monospace">NIFTY</div>
+          <div style="padding:5px 12px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:10px;font-weight:700;color:#4b5563;font-family:monospace">SENSEX</div>
+          <div style="padding:5px 12px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);font-size:10px;font-weight:700;color:#4b5563;font-family:monospace">BANKNIFTY</div>
+        </div>
+        <!-- scanner grid of indicators -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+          <!-- VIX -->
+          <div style="background:#101624;border-radius:8px;padding:10px 12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+              <span style="font-size:9px;color:#6b7280;font-family:monospace;font-weight:700">INDIA VIX</span>
+              <span style="font-size:9px;font-weight:700;color:#4ade80;background:rgba(34,197,94,.1);padding:1px 6px;border-radius:3px;font-family:monospace">LOW</span>
+            </div>
+            <div style="font-size:20px;font-weight:900;color:#22d3ee;font-family:monospace">13.10</div>
+            <div style="margin-top:5px;background:rgba(255,255,255,.06);border-radius:3px;height:3px">
+              <div style="width:26%;height:100%;background:linear-gradient(90deg,#22c55e,#22d3ee);border-radius:3px"></div>
+            </div>
+            <div style="font-size:8px;color:#4b5563;margin-top:3px">Optimal for option buying</div>
+          </div>
+          <!-- PCR -->
+          <div style="background:#101624;border-radius:8px;padding:10px 12px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+              <span style="font-size:9px;color:#6b7280;font-family:monospace;font-weight:700">PCR (PUT/CALL)</span>
+              <span style="font-size:9px;font-weight:700;color:#fbbf24;background:rgba(245,158,11,.1);padding:1px 6px;border-radius:3px;font-family:monospace">NEUTRAL</span>
+            </div>
+            <div style="font-size:20px;font-weight:900;color:#fbbf24;font-family:monospace">0.88</div>
+            <div style="margin-top:5px;background:rgba(255,255,255,.06);border-radius:3px;height:3px">
+              <div style="width:58%;height:100%;background:linear-gradient(90deg,#4ade80,#fbbf24);border-radius:3px"></div>
+            </div>
+            <div style="font-size:8px;color:#4b5563;margin-top:3px">Slight PE bias forming</div>
+          </div>
+          <!-- OI Analysis -->
+          <div style="background:#101624;border-radius:8px;padding:10px 12px">
+            <div style="font-size:9px;color:#6b7280;font-family:monospace;font-weight:700;margin-bottom:5px">OI WALL ANALYSIS</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+              <span style="font-size:8px;color:#f87171">CE Wall 24200</span>
+              <span style="font-size:9px;font-weight:700;color:#f87171;font-family:monospace">48.2L</span>
+            </div>
+            <div style="background:rgba(239,68,68,.08);border-radius:3px;height:4px;margin-bottom:6px">
+              <div style="width:72%;height:100%;background:rgba(239,68,68,.6);border-radius:3px"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px">
+              <span style="font-size:8px;color:#4ade80">PE Wall 23800</span>
+              <span style="font-size:9px;font-weight:700;color:#4ade80;font-family:monospace">36.5L</span>
+            </div>
+            <div style="background:rgba(34,197,94,.08);border-radius:3px;height:4px">
+              <div style="width:55%;height:100%;background:rgba(34,197,94,.6);border-radius:3px"></div>
+            </div>
+          </div>
+          <!-- CVD -->
+          <div style="background:#101624;border-radius:8px;padding:10px 12px">
+            <div style="font-size:9px;color:#6b7280;font-family:monospace;font-weight:700;margin-bottom:5px">CVD · SMART MONEY</div>
+            <svg viewBox="0 0 120 40" style="width:100%;height:40px">
+              <polyline points="0,35 15,30 30,25 45,20 60,28 75,15 90,10 105,6 120,3" fill="none" stroke="#a78bfa" stroke-width="2"/>
+              <polygon points="0,35 15,30 30,25 45,20 60,28 75,15 90,10 105,6 120,3 120,40 0,40" fill="rgba(167,139,250,.1)"/>
+              <line x1="0" y1="20" x2="120" y2="20" stroke="rgba(255,255,255,.08)" stroke-width=".5"/>
+            </svg>
+            <div style="font-size:8px;color:#a78bfa;font-weight:700;margin-top:2px">Bullish divergence detected</div>
+          </div>
+        </div>
+        <!-- FII / global row -->
+        <div style="background:#101624;border-radius:8px;padding:9px 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid rgba(255,255,255,.05)">
+          <div><div style="font-size:8px;color:#6b7280;font-family:monospace">FII NET</div><div style="font-size:12px;font-weight:800;color:#f87171;font-family:monospace">▼ ₹4,447 Cr</div></div>
+          <div style="width:1px;height:28px;background:rgba(255,255,255,.08)"></div>
+          <div><div style="font-size:8px;color:#6b7280;font-family:monospace">MAX PAIN</div><div style="font-size:12px;font-weight:800;color:#e2e8f0;font-family:monospace">24,050</div></div>
+          <div style="width:1px;height:28px;background:rgba(255,255,255,.08)"></div>
+          <div><div style="font-size:8px;color:#6b7280;font-family:monospace">GEX</div><div style="font-size:12px;font-weight:800;color:#22d3ee;font-family:monospace">+2.1B</div></div>
+          <div style="padding:5px 10px;border-radius:6px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);font-size:10px;font-weight:800;color:#f87171;font-family:monospace;white-space:nowrap">▼ BEARISH</div>
+        </div>
+      </div></div><!-- /hidden CSS mockup -->
+      <div style="padding:18px 20px 20px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="width:8px;height:8px;border-radius:50%;background:#6366F1;box-shadow:0 0 8px #6366F1;flex-shrink:0;animation:pulse-dot 2s ease-in-out infinite"></span>
+            <span style="font-size:12px;font-weight:800;color:var(--t1);letter-spacing:.3px">AI MARKET SCANNER</span>
+          </div>
+          <span style="font-size:10px;font-weight:700;font-family:var(--mono);color:rgba(99,102,241,.8);background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.2);border-radius:5px;padding:2px 7px">5 MIN REFRESH</span>
+        </div>
+        <div style="font-size:12px;color:var(--t2);line-height:1.65">CVD, GEX, OI walls, PCR, VIX and Smart Money levels — scanned simultaneously. The engine surfaces only high-probability setups so you never miss a move.</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- PE Indicator full-width showcase -->
+  <div class="reveal" style="max-width:1040px;margin:24px auto 0">
+    <div class="preview-card" style="position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(239,68,68,.28);background:rgba(10,14,26,.8);box-shadow:0 0 50px rgba(239,68,68,.1),0 2px 0 rgba(239,68,68,.15) inset">
+      <img src="{% static 'accounts/feature-signal-card.png' %}"
+           alt="TradeAssist Pro platform — signals dashboard with NIFTY, BANKNIFTY and SENSEX"
+           class="preview-img" style="width:100%;display:block;border-radius:16px 16px 0 0;max-height:320px;object-fit:cover;object-position:top">
+      <div style="display:none"><!-- CSS PE Downside Indicator Mockup -->
+      <div style="background:#0a0e1a;border-radius:16px 16px 0 0;padding:18px 24px 16px;border-bottom:1px solid rgba(255,255,255,.06)">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+          <div style="width:32px;height:32px;border-radius:9px;background:rgba(239,68,68,.15);border:1px solid rgba(239,68,68,.3);display:flex;align-items:center;justify-content:center;font-size:14px">▼</div>
+          <div>
+            <div style="font-size:14px;font-weight:900;color:#fff">BUY PUT · BANKNIFTY</div>
+            <div style="font-size:10px;color:#6b7280;font-family:monospace">57800 PE · Lot 15 · Min ₹30,000</div>
+          </div>
+          <div style="margin-left:auto;text-align:right">
+            <div style="font-size:20px;font-weight:900;color:#f87171;font-family:monospace">₹285</div>
+            <div style="font-size:9px;color:#6b7280">ATM Premium</div>
+          </div>
+        </div>
+        <!-- premium journey chart -->
+        <div style="background:#101624;border-radius:10px;padding:14px 16px;margin-bottom:12px;border:1px solid rgba(255,255,255,.05)">
+          <div style="font-size:9px;color:#6b7280;font-family:monospace;font-weight:700;margin-bottom:10px">OPTION PREMIUM JOURNEY</div>
+          <div style="position:relative;height:70px">
+            <svg viewBox="0 0 560 70" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:70px">
+              <!-- zones -->
+              <rect x="80" y="0" width="120" height="70" fill="rgba(59,130,246,.06)" rx="2"/>
+              <rect x="380" y="0" width="80" height="70" fill="rgba(34,197,94,.06)" rx="2"/>
+              <!-- premium line: entry → rise → target -->
+              <polyline points="0,45 80,38 200,30 300,18 380,10 460,5 560,3" fill="none" stroke="#a78bfa" stroke-width="2.5" opacity=".9"/>
+              <polygon points="0,45 80,38 200,30 300,18 380,10 460,5 560,3 560,70 0,70" fill="rgba(167,139,250,.08)"/>
+              <!-- entry zone markers -->
+              <line x1="80" y1="0" x2="80" y2="70" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="4,3" opacity=".5"/>
+              <line x1="200" y1="0" x2="200" y2="70" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="4,3" opacity=".5"/>
+              <!-- SL line -->
+              <line x1="0" y1="58" x2="560" y2="58" stroke="#ef4444" stroke-width="1" stroke-dasharray="6,4" opacity=".5"/>
+              <!-- T1 line -->
+              <line x1="380" y1="0" x2="380" y2="70" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="4,3" opacity=".5"/>
+              <!-- labels -->
+              <text x="40" y="68" text-anchor="middle" font-size="7.5" fill="#60a5fa" font-family="monospace">ENTRY ₹270-295</text>
+              <text x="300" y="28" text-anchor="middle" font-size="8" fill="#fbbf24" font-family="monospace">₹340</text>
+              <text x="460" y="12" text-anchor="middle" font-size="8" fill="#4ade80" font-family="monospace">T1 ₹385</text>
+              <text x="10" y="56" font-size="7.5" fill="#f87171" font-family="monospace">SL ₹214</text>
+            </svg>
+          </div>
+        </div>
+        <!-- 3 key stats row -->
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px">
+          <div style="background:#101624;border-radius:7px;padding:9px 8px;text-align:center">
+            <div style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px">Entry</div>
+            <div style="font-size:14px;font-weight:900;color:#60a5fa;font-family:monospace">₹285</div>
+          </div>
+          <div style="background:#101624;border-radius:7px;padding:9px 8px;text-align:center;border:1px solid rgba(239,68,68,.2)">
+            <div style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px">Stop Loss</div>
+            <div style="font-size:14px;font-weight:900;color:#f87171;font-family:monospace">₹214</div>
+          </div>
+          <div style="background:#101624;border-radius:7px;padding:9px 8px;text-align:center;border:1px solid rgba(34,197,94,.15)">
+            <div style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px">Target 1</div>
+            <div style="font-size:14px;font-weight:900;color:#4ade80;font-family:monospace">₹385</div>
+          </div>
+          <div style="background:#101624;border-radius:7px;padding:9px 8px;text-align:center;border:1px solid rgba(34,197,94,.1)">
+            <div style="font-size:8px;color:#6b7280;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px">Target 2</div>
+            <div style="font-size:14px;font-weight:900;color:#4ade80;font-family:monospace">₹465</div>
+          </div>
+        </div>
+      </div></div><!-- /hidden CSS mockup -->
+      <div style="padding:18px 24px 20px;display:flex;align-items:flex-start;justify-content:space-between;gap:24px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+            <span style="width:8px;height:8px;border-radius:50%;background:#EF4444;box-shadow:0 0 8px #EF4444;flex-shrink:0;animation:pulse-dot 2s ease-in-out infinite"></span>
+            <span style="font-size:12px;font-weight:800;color:var(--t1);letter-spacing:.3px">BEARISH PE SIGNAL INDICATOR</span>
+            <span style="font-size:10px;font-weight:700;font-family:var(--mono);color:rgba(239,68,68,.8);background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);border-radius:5px;padding:2px 7px">DOWNSIDE DETECTION</span>
+          </div>
+          <div style="font-size:12px;color:var(--t2);line-height:1.7">When NIFTY shows bearish momentum — OI buildup in PE strikes, declining PCR, VIX spike — the engine surfaces a BUY PUT signal with a specific strike, entry zone, SL and two targets. The indicator visualises how premium moves once the signal triggers.</div>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-shrink:0">
+          <div style="text-align:center">
+            <div style="font-family:var(--mono);font-size:22px;font-weight:800;color:var(--red)">-25%</div>
+            <div style="font-size:10px;color:var(--t3)">Max SL</div>
+          </div>
+          <div style="width:1px;height:36px;background:rgba(255,255,255,.08)"></div>
+          <div style="text-align:center">
+            <div style="font-family:var(--mono);font-size:22px;font-weight:800;color:var(--green)">+35%</div>
+            <div style="font-size:10px;color:var(--t3)">T1 Target</div>
+          </div>
+          <div style="width:1px;height:36px;background:rgba(255,255,255,.08)"></div>
+          <div style="text-align:center">
+            <div style="font-family:var(--mono);font-size:22px;font-weight:800;color:var(--green)">+65%</div>
+            <div style="font-size:10px;color:var(--t3)">T2 Target</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Market Direction Showcase -->
+  <div class="reveal" style="max-width:1040px;margin:24px auto 0;display:grid;grid-template-columns:1fr 1fr;gap:18px">
+
+    <!-- Upside / Bullish -->
+    <div style="border-radius:14px;overflow:hidden;border:1px solid rgba(34,197,94,.25);background:rgba(10,14,26,.8);transition:all .25s" onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 10px 30px rgba(34,197,94,.15)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="position:relative;overflow:hidden">
+        <!-- CSS Bullish Chart — dark green uptrend -->
+        <div style="width:100%;height:160px;background:linear-gradient(180deg,#020c06,#041409,#071a0d);position:relative;overflow:hidden">
+          <svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg" style="position:absolute;inset:0;width:100%;height:100%">
+            <!-- grid -->
+            <line x1="0" y1="40" x2="360" y2="40" stroke="#22c55e" stroke-width=".4" stroke-dasharray="6,6" opacity=".18"/>
+            <line x1="0" y1="80" x2="360" y2="80" stroke="#22c55e" stroke-width=".4" stroke-dasharray="6,6" opacity=".18"/>
+            <line x1="0" y1="120" x2="360" y2="120" stroke="#22c55e" stroke-width=".4" stroke-dasharray="6,6" opacity=".18"/>
+            <!-- EMA -->
+            <polyline points="0,148 40,135 80,122 120,108 160,92 200,76 240,60 280,44 320,30 360,18" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="5,4" opacity=".65"/>
+            <!-- area fill -->
+            <polygon points="0,148 40,135 80,122 120,108 160,92 200,76 240,60 280,44 320,30 360,18 360,160 0,160" fill="url(#bull-grad)" opacity=".25"/>
+            <defs><linearGradient id="bull-grad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#22c55e"/><stop offset="100%" stop-color="#22c55e" stop-opacity="0"/></linearGradient></defs>
+            <!-- price line -->
+            <polyline points="0,148 40,135 80,122 120,108 160,92 200,76 240,60 280,44 320,30 360,18" fill="none" stroke="#22c55e" stroke-width="2.5" opacity=".9"/>
+            <!-- candles -->
+            <line x1="22" y1="152" x2="22" y2="124" stroke="#22c55e" stroke-width="1.5"/><rect x="17" y="132" width="10" height="20" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="46" y1="144" x2="46" y2="116" stroke="#ef4444" stroke-width="1.5"/><rect x="41" y="122" width="10" height="22" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="70" y1="132" x2="70" y2="104" stroke="#22c55e" stroke-width="1.5"/><rect x="65" y="110" width="10" height="22" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="94" y1="120" x2="94" y2="92" stroke="#22c55e" stroke-width="1.5"/><rect x="89" y="98" width="10" height="22" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="118" y1="108" x2="118" y2="82" stroke="#ef4444" stroke-width="1.5"/><rect x="113" y="88" width="10" height="20" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="142" y1="95" x2="142" y2="66" stroke="#22c55e" stroke-width="1.5"/><rect x="137" y="72" width="10" height="23" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="166" y1="82" x2="166" y2="54" stroke="#22c55e" stroke-width="1.5"/><rect x="161" y="60" width="10" height="22" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="190" y1="68" x2="190" y2="42" stroke="#ef4444" stroke-width="1.5"/><rect x="185" y="50" width="10" height="18" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="214" y1="56" x2="214" y2="28" stroke="#22c55e" stroke-width="1.5"/><rect x="209" y="36" width="10" height="20" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="238" y1="44" x2="238" y2="16" stroke="#22c55e" stroke-width="1.5"/><rect x="233" y="24" width="10" height="20" fill="#22c55e" rx="1" opacity=".9"/>
+            <line x1="262" y1="32" x2="262" y2="8" stroke="#ef4444" stroke-width="1.5"/><rect x="257" y="16" width="10" height="16" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="286" y1="22" x2="286" y2="4" stroke="#22c55e" stroke-width="1.5"/><rect x="281" y="10" width="10" height="12" fill="#22c55e" rx="1" opacity=".9"/>
+            <!-- vol bars -->
+            <rect x="17" y="152" width="10" height="8" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="41" y="154" width="10" height="6" fill="#ef4444" opacity=".25" rx="1"/>
+            <rect x="65" y="150" width="10" height="10" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="89" y="148" width="10" height="12" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="113" y="153" width="10" height="7" fill="#ef4444" opacity=".25" rx="1"/>
+            <rect x="137" y="146" width="10" height="14" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="161" y="144" width="10" height="16" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="185" y="153" width="10" height="7" fill="#ef4444" opacity=".25" rx="1"/>
+            <rect x="209" y="142" width="10" height="18" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="233" y="140" width="10" height="20" fill="#22c55e" opacity=".25" rx="1"/>
+            <rect x="257" y="152" width="10" height="8" fill="#ef4444" opacity=".25" rx="1"/>
+            <rect x="281" y="138" width="10" height="22" fill="#22c55e" opacity=".25" rx="1"/>
+            <!-- glow -->
+            <ellipse cx="300" cy="20" rx="80" ry="50" fill="rgba(34,197,94,.12)"/>
+            <!-- BUY CE badge -->
+            <rect x="8" y="8" width="58" height="16" rx="4" fill="rgba(34,197,94,.2)" stroke="rgba(34,197,94,.5)" stroke-width=".8"/>
+            <text x="37" y="19" text-anchor="middle" font-size="7.5" font-weight="800" fill="#4ade80" font-family="monospace">▲ BUY CE</text>
+            <!-- NIFTY label -->
+            <text x="352" y="19" text-anchor="end" font-size="8" fill="rgba(255,255,255,.4)" font-family="monospace">NIFTY</text>
+          </svg>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:40px;background:linear-gradient(0deg,rgba(2,12,6,.95),transparent)"></div>
+        </div>
+        <div style="position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px 14px">
+          <div>
+            <div style="font-size:13px;font-weight:900;color:var(--green);display:flex;align-items:center;gap:6px"><i class="bi bi-arrow-up-right-circle-fill"></i> BULLISH · BUY CE</div>
+            <div style="font-size:10.5px;color:rgba(255,255,255,.7);margin-top:2px">PCR rising · OI shift to CE · trend aligned</div>
+          </div>
+        </div>
+      </div>
+      <div style="padding:12px 14px;font-size:11.5px;color:var(--t2);line-height:1.6">Buy Call Option when smart money builds CE OI and PCR rises above 1.2. Entry after 10:00 AM within the shown zone.</div>
+    </div>
+
+    <!-- Sideways / Wait -->
+    <div style="border-radius:14px;overflow:hidden;border:1px solid rgba(245,158,11,.22);background:rgba(10,14,26,.8);transition:all .25s" onmouseover="this.style.transform='translateY(-3px)';this.style.boxShadow='0 10px 30px rgba(245,158,11,.12)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="position:relative;overflow:hidden">
+        <!-- CSS Sideways Chart — amber ranging market -->
+        <div style="width:100%;height:160px;background:linear-gradient(180deg,#0d0a02,#14100a,#1a1508);position:relative;overflow:hidden">
+          <svg viewBox="0 0 360 160" xmlns="http://www.w3.org/2000/svg" style="position:absolute;inset:0;width:100%;height:100%">
+            <!-- grid -->
+            <line x1="0" y1="40" x2="360" y2="40" stroke="#f59e0b" stroke-width=".4" stroke-dasharray="6,6" opacity=".15"/>
+            <line x1="0" y1="80" x2="360" y2="80" stroke="#f59e0b" stroke-width=".4" stroke-dasharray="6,6" opacity=".15"/>
+            <line x1="0" y1="120" x2="360" y2="120" stroke="#f59e0b" stroke-width=".4" stroke-dasharray="6,6" opacity=".15"/>
+            <!-- resistance zone -->
+            <rect x="0" y="52" width="360" height="14" fill="rgba(239,68,68,.07)"/>
+            <line x1="0" y1="52" x2="360" y2="52" stroke="#ef4444" stroke-width="1.5" stroke-dasharray="8,4" opacity=".5"/>
+            <text x="8" y="48" font-size="7" fill="rgba(239,68,68,.7)" font-family="monospace" font-weight="700">RESISTANCE 24200</text>
+            <!-- support zone -->
+            <rect x="0" y="106" width="360" height="14" fill="rgba(34,197,94,.07)"/>
+            <line x1="0" y1="120" x2="360" y2="120" stroke="#22c55e" stroke-width="1.5" stroke-dasharray="8,4" opacity=".5"/>
+            <text x="8" y="134" font-size="7" fill="rgba(34,197,94,.7)" font-family="monospace" font-weight="700">SUPPORT 23950</text>
+            <!-- EMA flat -->
+            <polyline points="0,86 40,88 80,84 120,90 160,82 200,88 240,86 280,84 320,88 360,86" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-dasharray="5,4" opacity=".65"/>
+            <!-- candles ranging -->
+            <line x1="22" y1="114" x2="22" y2="74" stroke="#22c55e" stroke-width="1.5"/><rect x="17" y="84" width="10" height="24" fill="#22c55e" rx="1" opacity=".85"/>
+            <line x1="46" y1="104" x2="46" y2="62" stroke="#ef4444" stroke-width="1.5"/><rect x="41" y="72" width="10" height="28" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="70" y1="118" x2="70" y2="78" stroke="#22c55e" stroke-width="1.5"/><rect x="65" y="88" width="10" height="22" fill="#22c55e" rx="1" opacity=".85"/>
+            <line x1="94" y1="106" x2="94" y2="64" stroke="#ef4444" stroke-width="1.5"/><rect x="89" y="74" width="10" height="26" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="118" y1="112" x2="118" y2="72" stroke="#22c55e" stroke-width="1.5"/><rect x="113" y="82" width="10" height="22" fill="#22c55e" rx="1" opacity=".85"/>
+            <line x1="142" y1="100" x2="142" y2="60" stroke="#ef4444" stroke-width="1.5"/><rect x="137" y="70" width="10" height="26" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="166" y1="116" x2="166" y2="76" stroke="#22c55e" stroke-width="1.5"/><rect x="161" y="86" width="10" height="22" fill="#22c55e" rx="1" opacity=".85"/>
+            <line x1="190" y1="102" x2="190" y2="62" stroke="#ef4444" stroke-width="1.5"/><rect x="185" y="72" width="10" height="24" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="214" y1="118" x2="214" y2="76" stroke="#22c55e" stroke-width="1.5"/><rect x="209" y="86" width="10" height="24" fill="#22c55e" rx="1" opacity=".85"/>
+            <line x1="238" y1="106" x2="238" y2="64" stroke="#ef4444" stroke-width="1.5"/><rect x="233" y="74" width="10" height="26" fill="#ef4444" rx="1" opacity=".8"/>
+            <line x1="262" y1="114" x2="262" y2="74" stroke="#22c55e" stroke-width="1.5"/><rect x="257" y="84" width="10" height="22" fill="#22c55e" rx="1" opacity=".85"/>
+            <line x1="286" y1="102" x2="286" y2="62" stroke="#ef4444" stroke-width="1.5"/><rect x="281" y="72" width="10" height="24" fill="#ef4444" rx="1" opacity=".8"/>
+            <!-- vol bars -->
+            <rect x="17" y="150" width="10" height="10" fill="#22c55e" opacity=".2" rx="1"/>
+            <rect x="41" y="148" width="10" height="12" fill="#ef4444" opacity=".2" rx="1"/>
+            <rect x="65" y="152" width="10" height="8" fill="#22c55e" opacity=".2" rx="1"/>
+            <rect x="89" y="146" width="10" height="14" fill="#ef4444" opacity=".2" rx="1"/>
+            <rect x="113" y="150" width="10" height="10" fill="#22c55e" opacity=".2" rx="1"/>
+            <rect x="137" y="148" width="10" height="12" fill="#ef4444" opacity=".2" rx="1"/>
+            <!-- WAIT badge -->
+            <rect x="8" y="8" width="50" height="16" rx="4" fill="rgba(245,158,11,.2)" stroke="rgba(245,158,11,.5)" stroke-width=".8"/>
+            <text x="33" y="19" text-anchor="middle" font-size="7.5" font-weight="800" fill="#fbbf24" font-family="monospace">⇔ WAIT</text>
+            <!-- range label -->
+            <rect x="270" y="8" width="82" height="16" rx="4" fill="rgba(0,0,0,.35)"/>
+            <text x="311" y="19" text-anchor="middle" font-size="7" fill="rgba(255,255,255,.5)" font-family="monospace">RANGE: 250 pts</text>
+          </svg>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:40px;background:linear-gradient(0deg,rgba(13,10,2,.95),transparent)"></div>
+        </div>
+        <div style="position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px 14px">
+          <div>
+            <div style="font-size:13px;font-weight:900;color:var(--amber);display:flex;align-items:center;gap:6px"><i class="bi bi-arrows-expand-vertical"></i> SIDEWAYS · WAIT</div>
+            <div style="font-size:10.5px;color:rgba(255,255,255,.7);margin-top:2px">Conflicting signals · Grade D · protect capital</div>
+          </div>
+        </div>
+      </div>
+      <div style="padding:12px 14px;font-size:11.5px;color:var(--t2);line-height:1.6">When the market lacks direction — VIX elevated, OI flat, PCR neutral — the system shows WAIT. No trade is always a valid trade.</div>
+    </div>
+
+  </div>
+
+</section>
+
+<!-- ── INDICES SHOWCASE ── -->
+<section class="sect reveal" style="padding:48px 28px 36px;background:linear-gradient(180deg,rgba(5,8,20,.0),rgba(10,14,28,.6))">
+  <div style="text-align:center;margin-bottom:32px">
+    <div class="sect-ey" style="margin-bottom:6px">Market Coverage</div>
+    <h2 class="sect-h2" style="font-size:clamp(18px,2.8vw,30px);margin-bottom:8px">India's 3 Major F&amp;O Indices</h2>
+    <p style="font-size:13px;color:var(--t2)">CE/PE signals for all three — refreshed every 5 minutes during market hours</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:18px;max-width:860px;margin:0 auto">
+
+    <!-- NIFTY 50 -->
+    <div class="reveal reveal-delay-1" style="background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.22);border-radius:16px;overflow:hidden;transition:all .25s;cursor:default" onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 36px rgba(59,130,246,.18)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="background:rgba(5,10,28,.8);padding:10px 12px 8px;position:relative;overflow:hidden;border-bottom:1px solid rgba(59,130,246,.15)">
+        <svg viewBox="0 0 260 70" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:70px">
+          <defs><linearGradient id="nifty-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3b82f6" stop-opacity=".3"/><stop offset="100%" stop-color="#3b82f6" stop-opacity="0"/></linearGradient></defs>
+          <polygon points="0,62 30,55 60,48 90,42 110,50 140,32 170,22 200,14 230,10 260,6 260,70 0,70" fill="url(#nifty-fill)"/>
+          <polyline points="0,62 30,55 60,48 90,42 110,50 140,32 170,22 200,14 230,10 260,6" fill="none" stroke="#60a5fa" stroke-width="2.5" opacity=".9"/>
+          <!-- candles -->
+          <line x1="20" y1="66" x2="20" y2="50" stroke="#22c55e" stroke-width="1.5"/><rect x="16" y="54" width="8" height="12" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="50" y1="60" x2="50" y2="42" stroke="#ef4444" stroke-width="1.5"/><rect x="46" y="46" width="8" height="14" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="80" y1="54" x2="80" y2="36" stroke="#22c55e" stroke-width="1.5"/><rect x="76" y="40" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="110" y1="56" x2="110" y2="40" stroke="#ef4444" stroke-width="1.5"/><rect x="106" y="44" width="8" height="12" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="140" y1="42" x2="140" y2="22" stroke="#22c55e" stroke-width="1.5"/><rect x="136" y="28" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="170" y1="30" x2="170" y2="12" stroke="#22c55e" stroke-width="1.5"/><rect x="166" y="16" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="200" y1="20" x2="200" y2="6" stroke="#ef4444" stroke-width="1.5"/><rect x="196" y="10" width="8" height="10" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="230" y1="14" x2="230" y2="4" stroke="#22c55e" stroke-width="1.5"/><rect x="226" y="7" width="8" height="7" fill="#22c55e" rx="1" opacity=".85"/>
+          <!-- current price label -->
+          <rect x="198" y="0" width="60" height="12" rx="3" fill="rgba(59,130,246,.8)"/>
+          <text x="228" y="9" text-anchor="middle" font-size="7" font-weight="800" fill="white" font-family="monospace">24,056 ▲</text>
+          <line x1="0" y1="6" x2="260" y2="6" stroke="#3b82f6" stroke-width=".5" stroke-dasharray="4,4" opacity=".3"/>
+        </svg>
+        <div style="position:absolute;top:8px;right:10px;background:rgba(59,130,246,.9);color:#fff;font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;font-family:monospace;letter-spacing:.5px">WEEKLY TUE</div>
+      </div>
+      <div style="padding:14px 16px 16px">
+        <div style="font-size:15px;font-weight:800;color:var(--t1);margin-bottom:3px">NIFTY 50</div>
+        <div style="font-size:11px;color:var(--t3);line-height:1.5">Lot: 65 · Step: 50 · Weekly expiry <strong style="color:var(--blue)">Tuesday</strong></div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <span style="font-size:9.5px;font-weight:700;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2);padding:2px 8px;border-radius:5px;font-family:var(--mono)">CE · PE</span>
+          <span style="font-size:9.5px;font-weight:700;background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.2);padding:2px 8px;border-radius:5px;font-family:var(--mono)">LIVE</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- SENSEX -->
+    <div class="reveal reveal-delay-2" style="background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:16px;overflow:hidden;transition:all .25s;cursor:default" onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 36px rgba(245,158,11,.15)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="background:rgba(20,14,5,.9);padding:10px 12px 8px;position:relative;overflow:hidden;border-bottom:1px solid rgba(245,158,11,.15)">
+        <svg viewBox="0 0 260 70" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:70px">
+          <defs><linearGradient id="sensex-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b" stop-opacity=".25"/><stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/></linearGradient></defs>
+          <polygon points="0,60 30,52 60,58 90,44 120,36 150,28 180,34 210,20 240,12 260,8 260,70 0,70" fill="url(#sensex-fill)"/>
+          <polyline points="0,60 30,52 60,58 90,44 120,36 150,28 180,34 210,20 240,12 260,8" fill="none" stroke="#fbbf24" stroke-width="2.5" opacity=".9"/>
+          <line x1="20" y1="64" x2="20" y2="48" stroke="#22c55e" stroke-width="1.5"/><rect x="16" y="52" width="8" height="12" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="50" y1="60" x2="50" y2="46" stroke="#22c55e" stroke-width="1.5"/><rect x="46" y="50" width="8" height="10" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="80" y1="56" x2="80" y2="38" stroke="#22c55e" stroke-width="1.5"/><rect x="76" y="42" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="110" y1="48" x2="110" y2="28" stroke="#ef4444" stroke-width="1.5"/><rect x="106" y="32" width="8" height="16" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="140" y1="38" x2="140" y2="20" stroke="#22c55e" stroke-width="1.5"/><rect x="136" y="24" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="170" y1="44" x2="170" y2="24" stroke="#ef4444" stroke-width="1.5"/><rect x="166" y="28" width="8" height="16" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="200" y1="26" x2="200" y2="10" stroke="#22c55e" stroke-width="1.5"/><rect x="196" y="14" width="8" height="12" fill="#22c55e" rx="1" opacity=".85"/>
+          <rect x="192" y="0" width="68" height="12" rx="3" fill="rgba(245,158,11,.85)"/>
+          <text x="226" y="9" text-anchor="middle" font-size="7" font-weight="800" fill="#000" font-family="monospace">79,810 ▲</text>
+          <line x1="0" y1="8" x2="260" y2="8" stroke="#f59e0b" stroke-width=".5" stroke-dasharray="4,4" opacity=".3"/>
+        </svg>
+        <div style="position:absolute;top:8px;right:10px;background:rgba(245,158,11,.9);color:#000;font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;font-family:monospace;letter-spacing:.5px">WEEKLY THU</div>
+      </div>
+      <div style="padding:14px 16px 16px">
+        <div style="font-size:15px;font-weight:800;color:var(--t1);margin-bottom:3px">SENSEX</div>
+        <div style="font-size:11px;color:var(--t3);line-height:1.5">Lot: 10 · Step: 100 · Weekly expiry <strong style="color:var(--amber)">Thursday</strong></div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <span style="font-size:9.5px;font-weight:700;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2);padding:2px 8px;border-radius:5px;font-family:var(--mono)">CE · PE</span>
+          <span style="font-size:9.5px;font-weight:700;background:rgba(245,158,11,.1);color:var(--amber);border:1px solid rgba(245,158,11,.2);padding:2px 8px;border-radius:5px;font-family:var(--mono)">BSE</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- BANKNIFTY -->
+    <div class="reveal reveal-delay-3" style="background:rgba(139,92,246,.07);border:1px solid rgba(139,92,246,.22);border-radius:16px;overflow:hidden;transition:all .25s;cursor:default" onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 36px rgba(139,92,246,.15)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="background:rgba(12,8,28,.9);padding:10px 12px 8px;position:relative;overflow:hidden;border-bottom:1px solid rgba(139,92,246,.18)">
+        <svg viewBox="0 0 260 70" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:70px">
+          <defs><linearGradient id="bnf-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#8b5cf6" stop-opacity=".25"/><stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient></defs>
+          <polygon points="0,64 30,58 60,52 90,46 120,54 150,38 180,28 210,18 240,10 260,6 260,70 0,70" fill="url(#bnf-fill)"/>
+          <polyline points="0,64 30,58 60,52 90,46 120,54 150,38 180,28 210,18 240,10 260,6" fill="none" stroke="#a78bfa" stroke-width="2.5" opacity=".9"/>
+          <line x1="20" y1="66" x2="20" y2="50" stroke="#22c55e" stroke-width="1.5"/><rect x="16" y="54" width="8" height="12" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="50" y1="62" x2="50" y2="44" stroke="#ef4444" stroke-width="1.5"/><rect x="46" y="48" width="8" height="14" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="80" y1="58" x2="80" y2="40" stroke="#22c55e" stroke-width="1.5"/><rect x="76" y="44" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="110" y1="62" x2="110" y2="44" stroke="#ef4444" stroke-width="1.5"/><rect x="106" y="48" width="8" height="14" fill="#ef4444" rx="1" opacity=".8"/>
+          <line x1="140" y1="46" x2="140" y2="28" stroke="#22c55e" stroke-width="1.5"/><rect x="136" y="32" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="170" y1="34" x2="170" y2="16" stroke="#22c55e" stroke-width="1.5"/><rect x="166" y="20" width="8" height="14" fill="#22c55e" rx="1" opacity=".85"/>
+          <line x1="200" y1="22" x2="200" y2="8" stroke="#22c55e" stroke-width="1.5"/><rect x="196" y="12" width="8" height="10" fill="#22c55e" rx="1" opacity=".85"/>
+          <rect x="188" y="0" width="72" height="12" rx="3" fill="rgba(139,92,246,.85)"/>
+          <text x="224" y="9" text-anchor="middle" font-size="7" font-weight="800" fill="#fff" font-family="monospace">52,141 ▲</text>
+          <line x1="0" y1="8" x2="260" y2="8" stroke="#8b5cf6" stroke-width=".5" stroke-dasharray="4,4" opacity=".3"/>
+        </svg>
+        <div style="position:absolute;top:8px;right:10px;background:rgba(139,92,246,.9);color:#fff;font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;font-family:monospace;letter-spacing:.5px">MONTHLY</div>
+      </div>
+      <div style="padding:14px 16px 16px">
+        <div style="font-size:15px;font-weight:800;color:var(--t1);margin-bottom:3px">BANKNIFTY</div>
+        <div style="font-size:11px;color:var(--t3);line-height:1.5">Lot: 15 · Step: 100 · Monthly expiry <strong style="color:var(--purple)">last Tue</strong></div>
+        <div style="margin-top:10px;display:flex;gap:8px">
+          <span style="font-size:9.5px;font-weight:700;background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2);padding:2px 8px;border-radius:5px;font-family:var(--mono)">CE · PE</span>
+          <span style="font-size:9.5px;font-weight:700;background:rgba(139,92,246,.1);color:var(--purple);border:1px solid rgba(139,92,246,.2);padding:2px 8px;border-radius:5px;font-family:var(--mono)">NSE</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── BROKER LOGOS ── -->
+<div class="proof-bar reveal" style="background:rgba(5,8,20,.7);border-top:1px solid rgba(255,255,255,.05);border-bottom:1px solid rgba(255,255,255,.05);flex-wrap:wrap;gap:20px 28px;padding:20px 28px">
+  <div style="font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--t3);font-family:var(--mono);flex-shrink:0;align-self:center">Supported Brokers</div>
+  <div style="width:1px;height:28px;background:rgba(255,255,255,.08);flex-shrink:0;align-self:center"></div>
+  <div style="display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+
+    <!-- Upstox -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .2s" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform=''">
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:center;height:44px">
+        <img src="{% static 'accounts/upstox.webp' %}" alt="Upstox" style="height:28px;object-fit:contain;filter:brightness(1.1)">
+      </div>
+      <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Upstox</span>
+    </div>
+
+    <!-- Zerodha Kite -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .2s" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform=''">
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:center;height:44px">
+        <img src="{% static 'accounts/kite.webp' %}" alt="Zerodha Kite" style="height:28px;object-fit:contain;filter:brightness(1.1)">
+      </div>
+      <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Zerodha</span>
+    </div>
+
+    <!-- Dhan -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .2s" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform=''">
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:center;height:44px">
+        <img src="{% static 'accounts/dhan.webp' %}" alt="Dhan" style="height:28px;object-fit:contain;filter:brightness(1.1)">
+      </div>
+      <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Dhan</span>
+    </div>
+
+    <!-- Fyers -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .2s" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform=''">
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:center;height:44px">
+        <img src="{% static 'accounts/fyers_logo.webp' %}" alt="Fyers" style="height:28px;object-fit:contain;filter:brightness(1.1)">
+      </div>
+      <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Fyers</span>
+    </div>
+
+    <!-- Angel One -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .2s" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform=''">
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:center;height:44px">
+        <img src="{% static 'accounts/angelone.webp' %}" alt="Angel One" style="height:28px;object-fit:contain;filter:brightness(1.1)">
+      </div>
+      <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Angel One</span>
+    </div>
+
+    <!-- ICICI Breeze -->
+    <div style="display:flex;flex-direction:column;align-items:center;gap:5px;transition:transform .2s" onmouseover="this.style.transform='scale(1.08)'" onmouseout="this.style.transform=''">
+      <div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:7px 12px;display:flex;align-items:center;justify-content:center;height:44px">
+        <img src="{% static 'accounts/icic.webp' %}" alt="ICICI Breeze" style="height:28px;object-fit:contain;filter:brightness(1.1)">
+      </div>
+      <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">ICICI</span>
+    </div>
+
+  </div>
+  <div style="width:1px;height:28px;background:rgba(255,255,255,.08);flex-shrink:0;align-self:center"></div>
+  <div style="display:flex;align-items:center;gap:14px">
+    <span style="font-size:11px;font-weight:700;color:#1DA1F2;letter-spacing:.3px">TradingView</span>
+    <span style="font-size:11px;font-weight:700;color:#22C55E;letter-spacing:.3px">Chartink</span>
+  </div>
+</div>
+
+<!-- ── NIGHT PLAN + THEME SHOWCASE ── -->
+<section class="sect reveal" style="padding:48px 28px 44px">
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;max-width:960px;margin:0 auto" id="night-theme-showcase">
+
+    <!-- Night Plan Card -->
+    <div class="reveal reveal-delay-1" style="border-radius:16px;overflow:hidden;border:1px solid rgba(139,92,246,.25);background:rgba(10,14,26,.9);position:relative;transition:all .25s" onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 36px rgba(139,92,246,.2)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="position:relative;overflow:hidden;height:200px">
+        <!-- CSS atmospheric night scene -->
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,#020108 0%,#06020f 30%,#0c0520 60%,#12073a 85%,#1a0b4e 100%)"></div>
+        <svg style="position:absolute;inset:0;width:100%;height:100%" viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+          <!-- stars -->
+          <circle cx="40" cy="20" r="1" fill="white" opacity=".7"/><circle cx="80" cy="12" r=".8" fill="white" opacity=".5"/>
+          <circle cx="130" cy="25" r="1.2" fill="white" opacity=".8"/><circle cx="175" cy="8" r=".8" fill="white" opacity=".6"/>
+          <circle cx="220" cy="18" r="1" fill="white" opacity=".7"/><circle cx="260" cy="6" r="1.3" fill="white" opacity=".9"/>
+          <circle cx="310" cy="22" r=".8" fill="white" opacity=".5"/><circle cx="350" cy="14" r="1" fill="white" opacity=".7"/>
+          <circle cx="60" cy="40" r=".7" fill="white" opacity=".4"/><circle cx="110" cy="50" r=".9" fill="white" opacity=".5"/>
+          <circle cx="200" cy="38" r=".8" fill="white" opacity=".6"/><circle cx="280" cy="44" r=".7" fill="white" opacity=".4"/>
+          <circle cx="330" cy="35" r="1" fill="white" opacity=".6"/><circle cx="380" cy="42" r=".8" fill="white" opacity=".5"/>
+          <circle cx="20" cy="55" r=".6" fill="white" opacity=".4"/><circle cx="155" cy="60" r=".8" fill="white" opacity=".5"/>
+          <!-- moon -->
+          <circle cx="340" cy="38" r="18" fill="#FEF3C7" opacity=".9"/>
+          <circle cx="348" cy="30" r="15" fill="#06020f" opacity="1"/>
+          <!-- glow around moon -->
+          <circle cx="340" cy="38" r="26" fill="rgba(254,243,199,.08)"/>
+          <circle cx="340" cy="38" r="34" fill="rgba(254,243,199,.04)"/>
+          <!-- city skyline silhouette -->
+          <polygon points="0,200 0,148 16,148 16,130 28,130 28,110 40,110 40,125 55,125 55,115 70,115 70,130 85,130 85,118 100,118 100,108 112,108 112,120 128,120 128,105 140,105 140,125 160,125 160,115 175,115 175,128 190,128 190,118 205,118 205,132 220,132 220,120 235,120 235,110 245,110 245,125 260,125 260,115 280,115 280,130 295,130 295,118 310,118 310,128 330,128 330,115 345,115 345,125 360,125 360,140 380,140 380,148 400,148 400,200" fill="#0a0520" opacity=".95"/>
+          <!-- building windows (lights) -->
+          <rect x="31" y="114" width="4" height="3" fill="#fbbf24" opacity=".6" rx=".5"/>
+          <rect x="31" y="120" width="4" height="3" fill="#fbbf24" opacity=".4" rx=".5"/>
+          <rect x="102" y="112" width="4" height="3" fill="#fbbf24" opacity=".7" rx=".5"/>
+          <rect x="102" y="118" width="4" height="3" fill="#60a5fa" opacity=".5" rx=".5"/>
+          <rect x="130" y="109" width="4" height="3" fill="#fbbf24" opacity=".6" rx=".5"/>
+          <rect x="237" y="114" width="4" height="3" fill="#60a5fa" opacity=".7" rx=".5"/>
+          <rect x="237" y="120" width="4" height="3" fill="#fbbf24" opacity=".5" rx=".5"/>
+          <rect x="297" y="122" width="4" height="3" fill="#fbbf24" opacity=".6" rx=".5"/>
+          <rect x="332" y="118" width="4" height="3" fill="#60a5fa" opacity=".5" rx=".5"/>
+          <!-- moon reflection on ground -->
+          <ellipse cx="340" cy="198" rx="60" ry="10" fill="rgba(254,243,199,.06)"/>
+          <!-- purple night sky glow -->
+          <ellipse cx="200" cy="150" rx="200" ry="60" fill="rgba(124,58,237,.06)"/>
+        </svg>
+        <div style="position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(10,5,30,.7) 100%)"></div>
+        <div style="position:absolute;top:14px;left:14px;background:rgba(139,92,246,.9);color:#fff;font-size:8.5px;font-weight:800;padding:3px 10px;border-radius:5px;font-family:var(--mono);letter-spacing:.8px;box-shadow:0 0 12px rgba(139,92,246,.5)">🌙 3 PM DAILY</div>
+        <div style="position:absolute;bottom:14px;left:14px;right:14px">
+          <div style="font-size:16px;font-weight:900;color:#fff;margin-bottom:4px">Night Plan</div>
+          <div style="font-size:11.5px;color:rgba(255,255,255,.75)">Overnight holding strategy — generated at 3 PM with direction, strike &amp; SL for next-day gap play</div>
+        </div>
+      </div>
+      <div style="padding:14px 18px 16px;display:flex;gap:14px;align-items:flex-start">
+        <div style="width:36px;height:36px;border-radius:9px;background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.3);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+          <i class="bi bi-moon-stars-fill" style="color:var(--purple);font-size:16px"></i>
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--t1);margin-bottom:4px">Overnight Position Guide</div>
+          <div style="font-size:11.5px;color:var(--t2);line-height:1.6">Gap-up/gap-down probability · next day's ATM strike · overnight SL level. Never hold options blindly — know your plan before you sleep.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dark / Light Mode Card -->
+    <div class="reveal reveal-delay-2" style="border-radius:16px;overflow:hidden;border:1px solid rgba(59,130,246,.22);background:rgba(10,14,26,.9);position:relative;transition:all .25s" onmouseover="this.style.transform='translateY(-4px)';this.style.boxShadow='0 12px 36px rgba(59,130,246,.15)'" onmouseout="this.style.transform='';this.style.boxShadow=''">
+      <div style="position:relative;overflow:hidden;height:200px;display:flex;gap:0">
+        <!-- Dark Mode UI Mockup -->
+        <div style="flex:1;overflow:hidden;position:relative;background:#0a0e1a;height:200px">
+          <div style="position:absolute;inset:0;padding:10px;display:flex;flex-direction:column;gap:5px">
+            <!-- mini header -->
+            <div style="background:#101624;border-radius:5px;padding:4px 8px;display:flex;align-items:center;gap:5px">
+              <div style="width:10px;height:10px;border-radius:3px;background:#3b82f6;flex-shrink:0"></div>
+              <div style="height:4px;border-radius:2px;background:rgba(255,255,255,.15);flex:1"></div>
+              <div style="height:4px;width:30px;border-radius:2px;background:rgba(59,130,246,.4)"></div>
+            </div>
+            <!-- main area -->
+            <div style="display:grid;grid-template-columns:28px 1fr;gap:5px;flex:1">
+              <!-- sidebar -->
+              <div style="background:#0d111e;border-radius:4px;padding:6px 4px;display:flex;flex-direction:column;gap:6px;align-items:center">
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(59,130,246,.6)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(255,255,255,.1)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(255,255,255,.1)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(34,197,94,.4)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(255,255,255,.1)"></div>
+              </div>
+              <!-- content -->
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <!-- signal card -->
+                <div style="background:#101624;border-radius:5px;border:1px solid rgba(239,68,68,.3);padding:7px 8px">
+                  <div style="font-size:7px;color:#f87171;font-weight:800;font-family:monospace;margin-bottom:3px">▼ BUY PUT · NIFTY 24050</div>
+                  <div style="display:flex;gap:4px">
+                    <div style="background:rgba(239,68,68,.12);border-radius:3px;padding:2px 5px;font-size:6px;color:#f87171;font-weight:700">Entry ₹142</div>
+                    <div style="background:rgba(34,197,94,.1);border-radius:3px;padding:2px 5px;font-size:6px;color:#4ade80;font-weight:700">T1 ₹194</div>
+                  </div>
+                </div>
+                <!-- chart placeholder -->
+                <div style="background:#101624;border-radius:5px;flex:1;position:relative;overflow:hidden;min-height:55px">
+                  <svg viewBox="0 0 160 60" style="width:100%;height:100%;position:absolute;inset:0">
+                    <polyline points="0,50 20,44 40,38 60,28 80,34 100,20 120,14 140,8 160,4" fill="none" stroke="#ef4444" stroke-width="1.5" opacity=".8"/>
+                    <polygon points="0,50 20,44 40,38 60,28 80,34 100,20 120,14 140,8 160,4 160,60 0,60" fill="rgba(239,68,68,.08)"/>
+                    <line x1="0" y1="30" x2="160" y2="30" stroke="rgba(255,255,255,.06)" stroke-width=".5"/>
+                  </svg>
+                </div>
+                <!-- kpi row -->
+                <div style="display:flex;gap:4px">
+                  <div style="flex:1;background:#101624;border-radius:4px;padding:4px 5px;text-align:center">
+                    <div style="font-size:6px;color:#4b5563;font-family:monospace">VIX</div>
+                    <div style="font-size:9px;color:#22d3ee;font-weight:800;font-family:monospace">13.1</div>
+                  </div>
+                  <div style="flex:1;background:#101624;border-radius:4px;padding:4px 5px;text-align:center">
+                    <div style="font-size:6px;color:#4b5563;font-family:monospace">PCR</div>
+                    <div style="font-size:9px;color:#fbbf24;font-weight:800;font-family:monospace">0.88</div>
+                  </div>
+                  <div style="flex:1;background:#101624;border-radius:4px;padding:4px 5px;text-align:center">
+                    <div style="font-size:6px;color:#4b5563;font-family:monospace">WR</div>
+                    <div style="font-size:9px;color:#4ade80;font-weight:800;font-family:monospace">59%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:36px;background:linear-gradient(0deg,rgba(10,14,26,.9),transparent)"></div>
+          <div style="position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:9px;font-weight:700;color:rgba(255,255,255,.55);letter-spacing:.6px;font-family:var(--mono)">DARK MODE</div>
+        </div>
+        <div style="width:1px;background:rgba(255,255,255,.1);flex-shrink:0"></div>
+        <!-- Light Mode UI Mockup -->
+        <div style="flex:1;overflow:hidden;position:relative;background:#f1f5f9;height:200px">
+          <div style="position:absolute;inset:0;padding:10px;display:flex;flex-direction:column;gap:5px">
+            <!-- mini header -->
+            <div style="background:#fff;border-radius:5px;padding:4px 8px;display:flex;align-items:center;gap:5px;box-shadow:0 1px 3px rgba(0,0,0,.08)">
+              <div style="width:10px;height:10px;border-radius:3px;background:#3b82f6;flex-shrink:0"></div>
+              <div style="height:4px;border-radius:2px;background:rgba(0,0,0,.1);flex:1"></div>
+              <div style="height:4px;width:30px;border-radius:2px;background:rgba(59,130,246,.5)"></div>
+            </div>
+            <!-- main area -->
+            <div style="display:grid;grid-template-columns:28px 1fr;gap:5px;flex:1">
+              <!-- sidebar -->
+              <div style="background:#e2e8f0;border-radius:4px;padding:6px 4px;display:flex;flex-direction:column;gap:6px;align-items:center">
+                <div style="width:12px;height:12px;border-radius:3px;background:#3b82f6"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(0,0,0,.1)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(0,0,0,.1)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(34,197,94,.5)"></div>
+                <div style="width:12px;height:12px;border-radius:3px;background:rgba(0,0,0,.1)"></div>
+              </div>
+              <!-- content -->
+              <div style="display:flex;flex-direction:column;gap:5px">
+                <!-- signal card -->
+                <div style="background:#fff;border-radius:5px;border:1px solid rgba(34,197,94,.4);padding:7px 8px;box-shadow:0 1px 3px rgba(0,0,0,.06)">
+                  <div style="font-size:7px;color:#16a34a;font-weight:800;font-family:monospace;margin-bottom:3px">▲ BUY CALL · NIFTY 24050</div>
+                  <div style="display:flex;gap:4px">
+                    <div style="background:rgba(34,197,94,.1);border-radius:3px;padding:2px 5px;font-size:6px;color:#16a34a;font-weight:700">Entry ₹148</div>
+                    <div style="background:rgba(59,130,246,.1);border-radius:3px;padding:2px 5px;font-size:6px;color:#2563eb;font-weight:700">T1 ₹200</div>
+                  </div>
+                </div>
+                <!-- chart placeholder -->
+                <div style="background:#fff;border-radius:5px;flex:1;position:relative;overflow:hidden;min-height:55px;box-shadow:0 1px 3px rgba(0,0,0,.06)">
+                  <svg viewBox="0 0 160 60" style="width:100%;height:100%;position:absolute;inset:0">
+                    <polyline points="0,52 20,46 40,40 60,30 80,36 100,22 120,16 140,10 160,6" fill="none" stroke="#22c55e" stroke-width="1.5" opacity=".9"/>
+                    <polygon points="0,52 20,46 40,40 60,30 80,36 100,22 120,16 140,10 160,6 160,60 0,60" fill="rgba(34,197,94,.1)"/>
+                    <line x1="0" y1="30" x2="160" y2="30" stroke="rgba(0,0,0,.06)" stroke-width=".5"/>
+                  </svg>
+                </div>
+                <!-- kpi row -->
+                <div style="display:flex;gap:4px">
+                  <div style="flex:1;background:#fff;border-radius:4px;padding:4px 5px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.05)">
+                    <div style="font-size:6px;color:#94a3b8;font-family:monospace">VIX</div>
+                    <div style="font-size:9px;color:#0891b2;font-weight:800;font-family:monospace">13.1</div>
+                  </div>
+                  <div style="flex:1;background:#fff;border-radius:4px;padding:4px 5px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.05)">
+                    <div style="font-size:6px;color:#94a3b8;font-family:monospace">PCR</div>
+                    <div style="font-size:9px;color:#d97706;font-weight:800;font-family:monospace">0.88</div>
+                  </div>
+                  <div style="flex:1;background:#fff;border-radius:4px;padding:4px 5px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.05)">
+                    <div style="font-size:6px;color:#94a3b8;font-family:monospace">WR</div>
+                    <div style="font-size:9px;color:#16a34a;font-weight:800;font-family:monospace">59%</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="position:absolute;bottom:0;left:0;right:0;height:36px;background:linear-gradient(0deg,rgba(241,245,249,.9),transparent)"></div>
+          <div style="position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:9px;font-weight:700;color:rgba(0,0,0,.4);letter-spacing:.6px;font-family:var(--mono)">LIGHT MODE</div>
+        </div>
+        <div style="position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);border-radius:20px;padding:4px 10px;font-size:9px;font-weight:700;color:#fff;font-family:var(--mono);white-space:nowrap;letter-spacing:.5px;backdrop-filter:blur(8px)">DARK / LIGHT</div>
+      </div>
+      <div style="padding:14px 18px 16px;display:flex;gap:14px;align-items:flex-start">
+        <div style="width:36px;height:36px;border-radius:9px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+          <i class="bi bi-circle-half" style="color:var(--blue);font-size:16px"></i>
+        </div>
+        <div>
+          <div style="font-size:12.5px;font-weight:700;color:var(--t1);margin-bottom:4px">Built for All Lighting Conditions</div>
+          <div style="font-size:11.5px;color:var(--t2);line-height:1.6">One-click dark/light switch across every page. Designed for extended trading sessions — easy on the eyes, full contrast on charts and signal cards.</div>
+        </div>
+      </div>
+    </div>
+
   </div>
 </section>
 
 <!-- ── HOW IT WORKS ── -->
 <section class="sect" id="how" style="padding-top:0">
-  <div class="sect-ey" style="text-align:center">Simple Process</div>
-  <h2 class="sect-h2" style="text-align:center">How It Works</h2>
-  <p class="sect-sub" style="margin:0 auto;text-align:center">Three steps to confident option trading</p>
-  <div class="steps">
-    <div class="step">
-      <div class="step-num">01</div>
-      <div class="step-title">Get Morning Setup</div>
-      <div class="step-desc">Daily bias (Bullish/Bearish/Neutral) with key levels delivered by 9:10 AM IST every market day.</div>
+  <div class="sect-ey" style="text-align:center">How It Works</div>
+  <h2 class="sect-h2" style="text-align:center">Get started in<br/>three easy steps.</h2>
+  <p class="sect-sub" style="margin:0 auto 2.5rem;text-align:center">No coding, no manual orders. Set it up once and trade on autopilot.</p>
+
+  <div style="max-width:960px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:24px;position:relative">
+    <!-- connector arrows -->
+    <div style="position:absolute;top:110px;left:calc(33.3% - 10px);width:20px;text-align:center;font-size:18px;color:rgba(99,102,241,.4);pointer-events:none;z-index:2">→</div>
+    <div style="position:absolute;top:110px;left:calc(66.6% - 10px);width:20px;text-align:center;font-size:18px;color:rgba(99,102,241,.4);pointer-events:none;z-index:2">→</div>
+
+    <!-- Step 1 -->
+    <div class="step-card" style="background:rgba(16,22,36,.8);border:1px solid rgba(59,130,246,.2);border-radius:16px;overflow:hidden;display:flex;flex-direction:column">
+      <img src="{% static 'accounts/step-signup.png' %}" alt="Sign up to TradeAssist Pro — create account screen on laptop"
+           style="width:100%;display:block;border-radius:14px 14px 0 0;object-fit:cover;max-height:220px;object-position:top">
+      <div style="padding:22px 20px 24px;text-align:center;flex:1;display:flex;flex-direction:column;gap:10px">
+        <div style="display:inline-flex;align-items:center;justify-content:center;gap:8px">
+          <span style="width:24px;height:24px;border-radius:50%;background:rgba(59,130,246,.2);border:2px solid rgba(59,130,246,.5);font-size:12px;font-weight:900;color:#3B82F6;display:flex;align-items:center;justify-content:center">1</span>
+          <span style="font-size:13px;font-weight:800;color:var(--t1)">Sign Up &amp; Choose Plan</span>
+        </div>
+        <div style="font-size:12px;color:var(--t3);line-height:1.7">Create your free account, select a plan, and get instant access — 35+ pre-built algos ready to deploy.</div>
+        <div style="margin-top:4px">
+          <a href="#login-form" style="display:inline-block;padding:7px 18px;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);border-radius:8px;font-size:11.5px;font-weight:700;color:var(--blue);text-decoration:none">Create Free Account →</a>
+        </div>
+      </div>
     </div>
-    <div class="step">
-      <div class="step-num">02</div>
-      <div class="step-title">Watch for Signals</div>
-      <div class="step-desc">AI generates CE/PE signals every 20 minutes. Telegram fires the moment a high-confidence signal appears.</div>
+
+    <!-- Step 2 -->
+    <div class="step-card" style="background:rgba(16,22,36,.8);border:1px solid rgba(99,102,241,.2);border-radius:16px;overflow:hidden;display:flex;flex-direction:column">
+      <img src="{% static 'accounts/step-connect.png' %}" alt="Connect your broker — secure OAuth connection screen on laptop"
+           style="width:100%;display:block;border-radius:14px 14px 0 0;object-fit:cover;max-height:220px;object-position:top">
+      <div style="padding:22px 20px 24px;text-align:center;flex:1;display:flex;flex-direction:column;gap:10px">
+        <div style="display:inline-flex;align-items:center;justify-content:center;gap:8px">
+          <span style="width:24px;height:24px;border-radius:50%;background:rgba(99,102,241,.2);border:2px solid rgba(99,102,241,.5);font-size:12px;font-weight:900;color:#6366F1;display:flex;align-items:center;justify-content:center">2</span>
+          <span style="font-size:13px;font-weight:800;color:var(--t1)">Connect Your Broker</span>
+        </div>
+        <div style="font-size:12px;color:var(--t3);line-height:1.7">Link your demat account via secure OAuth — Upstox, Zerodha, Dhan, Fyers, Angel One or ICICI. Under 60 seconds.</div>
+        <div style="margin-top:4px">
+          <span style="display:inline-block;padding:7px 18px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.25);border-radius:8px;font-size:11.5px;font-weight:700;color:#818CF8">6 Brokers Supported</span>
+        </div>
+      </div>
     </div>
-    <div class="step">
-      <div class="step-num">03</div>
-      <div class="step-title">Execute &amp; Exit Clean</div>
-      <div class="step-desc">Enter at sniper level, book 50% at T1 and trail to T2. SL is pre-defined — always know your risk upfront.</div>
+
+    <!-- Step 3 -->
+    <div class="step-card" style="background:rgba(16,22,36,.8);border:1px solid rgba(34,197,94,.2);border-radius:16px;overflow:hidden;display:flex;flex-direction:column">
+      <img src="{% static 'accounts/step-autotrade.png' %}" alt="Deploy algo and trade automatically — BankNifty Elite CE Buyer live with +₹2,340 P&L"
+           style="width:100%;display:block;border-radius:14px 14px 0 0;object-fit:cover;max-height:220px;object-position:top">
+      <div style="padding:22px 20px 24px;text-align:center;flex:1;display:flex;flex-direction:column;gap:10px">
+        <div style="display:inline-flex;align-items:center;justify-content:center;gap:8px">
+          <span style="width:24px;height:24px;border-radius:50%;background:rgba(34,197,94,.2);border:2px solid rgba(34,197,94,.5);font-size:12px;font-weight:900;color:#22C55E;display:flex;align-items:center;justify-content:center">3</span>
+          <span style="font-size:13px;font-weight:800;color:var(--t1)">Deploy &amp; Trade Automatically</span>
+        </div>
+        <div style="font-size:12px;color:var(--t3);line-height:1.7">Pick an algo, set lot size and risk limits, click Go Live. Instant SL, trailing stop-loss, EOD square-off at 3:20 PM.</div>
+        <div style="margin-top:4px">
+          <span style="display:inline-block;padding:7px 18px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);border-radius:8px;font-size:11.5px;font-weight:700;color:#22C55E">Fully Automated</span>
+        </div>
+      </div>
     </div>
+  </div>
+
+  <!-- Bottom assurance strip -->
+  <div style="max-width:860px;margin:20px auto 0;display:flex;align-items:center;justify-content:center;gap:32px;flex-wrap:wrap;padding:16px;border:1px solid rgba(255,255,255,.05);border-radius:10px;background:rgba(255,255,255,.02)">
+    <span style="font-size:11.5px;color:var(--t3);display:flex;align-items:center;gap:7px"><i class="bi bi-shield-check" style="color:#22C55E;font-size:14px"></i> Your money stays in your broker account</span>
+    <span style="font-size:11.5px;color:var(--t3);display:flex;align-items:center;gap:7px"><i class="bi bi-code-slash" style="color:#3B82F6;font-size:14px"></i> Zero coding required</span>
+    <span style="font-size:11.5px;color:var(--t3);display:flex;align-items:center;gap:7px"><i class="bi bi-stopwatch" style="color:#A855F7;font-size:14px"></i> Live in under 10 minutes</span>
   </div>
 </section>
 
 <!-- ── TESTIMONIALS ── -->
 <section class="sect" style="padding-top:0">
   <div class="sect-ey">User Stories</div>
-  <h2 class="sect-h2">Traders Love TradeAssist</h2>
+  <h2 class="sect-h2">Traders Love TradeAssist Pro</h2>
   <div class="testi-grid">
-    <div class="testi-card reveal reveal-delay-1">
+    <div class="testi-card">
       <div class="tc-stars">★★★★★</div>
-      <div class="tc-text">"Finally a platform that gives exact strike prices and entry levels. Made 18% on NIFTY CE last week just following the sniper levels. Game changer for ₹149!"</div>
-      <div class="tc-user"><div class="tc-avatar">R</div><div><div class="tc-name">Rahul S.</div><div class="tc-role">Retail Trader · Mumbai</div></div></div>
+      <div class="tc-text">"Finally a platform that gives exact strike prices and entry levels. Made 18% on NIFTY CE last week just following the sniper levels. And AutoTrade did it automatically!"</div>
+      <div class="tc-user"><div class="tc-avatar" style="padding:0;overflow:hidden"><img src="{% static 'accounts/testimonials/avatar-rahul.png' %}" alt="Rahul S." style="width:100%;height:100%;object-fit:cover;border-radius:50%"></div><div><div class="tc-name">Rahul S.</div><div class="tc-role">Retail Trader · Mumbai</div></div></div>
     </div>
-    <div class="testi-card reveal reveal-delay-2">
+    <div class="testi-card">
       <div class="tc-stars">★★★★★</div>
-      <div class="tc-text">"The Safety Score alone is worth the subscription. It told me to stay out on two high-VIX days and I avoided big losses. Finally a platform that protects capital."</div>
-      <div class="tc-user"><div class="tc-avatar">P</div><div><div class="tc-name">Priya K.</div><div class="tc-role">Options Trader · Bangalore</div></div></div>
+      <div class="tc-text">"Copy Trading is incredible — I follow Vikram's algo at 0.5x and it's been consistently profitable. I don't need to watch the screen all day anymore."</div>
+      <div class="tc-user"><div class="tc-avatar" style="padding:0;overflow:hidden"><img src="{% static 'accounts/testimonials/avatar-priya.png' %}" alt="Priya K." style="width:100%;height:100%;object-fit:cover;border-radius:50%"></div><div><div class="tc-name">Priya K.</div><div class="tc-role">Options Trader · Bangalore</div></div></div>
     </div>
-    <div class="testi-card reveal reveal-delay-3">
+    <div class="testi-card">
       <div class="tc-stars">★★★★★</div>
-      <div class="tc-text">"Telegram alerts are instant and accurate. NIFTY reversal signals with PRI above 75 have been incredibly reliable. Worth every rupee."</div>
-      <div class="tc-user"><div class="tc-avatar">A</div><div><div class="tc-name">Arun M.</div><div class="tc-role">F&O Trader · Hyderabad</div></div></div>
+      <div class="tc-text">"As a SEBI RA, the Fund Manager Mode is a game changer. I manage 12 client accounts and execute across all of them with one click. Outstanding product."</div>
+      <div class="tc-user"><div class="tc-avatar" style="padding:0;overflow:hidden"><img src="{% static 'accounts/testimonials/avatar-arjun.png' %}" alt="Arjun M." style="width:100%;height:100%;object-fit:cover;border-radius:50%"></div><div><div class="tc-name">Arjun M.</div><div class="tc-role">SEBI Registered Analyst · Hyderabad</div></div></div>
     </div>
   </div>
 </section>
@@ -1122,80 +2083,109 @@
 <!-- ── PRICING ── -->
 <section class="cta-sect" id="pricing">
   <div class="sect-ey" style="display:flex;justify-content:center">Simple &amp; Transparent Pricing</div>
-  <h2 class="cta-h2">Trade When You Want.<br/><span style="background:linear-gradient(120deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent">Pay Only What You Need.</span></h2>
-  <p class="cta-sub">Start with a single day pass, or go monthly for maximum value. No hidden fees, cancel anytime.</p>
+  <h2 class="cta-h2">One Platform.<br/><span style="background:linear-gradient(120deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent">Choose Your Commitment.</span></h2>
+  <p class="cta-sub">Everything unlocked on every plan — full F&O signals, AutoTrade, Algos, Option Chain. Just pick how long you commit.</p>
 
-  <div class="price-cards" style="max-width:760px;grid-template-columns:repeat(3,1fr)">
-    <!-- Free -->
-    <div class="pc">
-      <div class="pc-tier">Free Forever</div>
-      <div class="pc-price" style="font-size:22px">₹0</div>
-      <div style="font-size:11px;color:var(--t3);margin-bottom:14px">Always free, no card needed</div>
-      <div class="pc-feats">
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>3 signals/day</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Option chain view</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Pattern scanner</div>
-        <div class="pf-off"><i class="bi bi-x-circle"></i>Unlimited signals</div>
-        <div class="pf-off"><i class="bi bi-x-circle"></i>Telegram alerts</div>
-        <div class="pf-off"><i class="bi bi-x-circle"></i>Sniper levels</div>
-      </div>
-      <div style="margin-top:16px">
-        <a href="javascript:void(0)" onclick="document.getElementById('login-form').scrollIntoView({behavior:'smooth'})" style="display:block;text-align:center;padding:9px;border:1px solid var(--b2);border-radius:8px;font-size:12.5px;font-weight:600;color:var(--t2);transition:all .2s;" onmouseover="this.style.borderColor='var(--b3)';this.style.color='var(--t1)'" onmouseout="this.style.borderColor='var(--b2)';this.style.color='var(--t2)'">Start Free</a>
-      </div>
-    </div>
+  <div class="price-cards" style="max-width:1060px;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:32px">
 
     <!-- Day Pass -->
-    <div class="pc" style="border-color:rgba(34,197,94,.3);background:rgba(34,197,94,.04)">
-      <div class="pc-badge" style="background:linear-gradient(135deg,var(--green),var(--teal))">DAY PASS</div>
-      <div class="pc-tier" style="color:var(--green)">Daily Pro</div>
-      <div class="pc-price" style="color:var(--green)">₹149<span style="font-size:13px;font-weight:500;color:var(--t2)">/day</span></div>
-      <div style="font-size:11px;color:var(--t3);margin-bottom:14px">Try before you commit</div>
-      <div class="pc-feats">
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>1-day full Pro access</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>All 3 indices</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Sniper entry levels</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Telegram alerts</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Safety score</div>
-        <div class="pf-off"><i class="bi bi-x-circle"></i>Auto-renews as monthly</div>
+    <div class="pc" style="padding:24px 20px;border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.04)">
+      <div class="pc-tier" style="color:#22c55e;font-size:10px;letter-spacing:2px">DAY PASS</div>
+      <div class="pc-price" style="font-size:2.2rem;color:#22c55e">₹299<span style="font-size:13px;font-weight:500;color:var(--t2)">/day</span></div>
+      <div style="font-size:11px;color:var(--t3);margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.06)">One-time · no auto-renew · instant access</div>
+      <div class="pc-feats" style="gap:8px">
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Full access for 24 hours</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>NIFTY · SENSEX · BANKNIFTY signals</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>15-year NSE backtest — test any strategy</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>CE/PE signals with SL, T1 &amp; T2 targets</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>IV Rank · PCR heatmap · VIX alerts</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Sniper levels · Option chain · Telegram</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Paper AutoTrade — 5 algo slots</div>
+        <div class="pf-on" style="color:#22c55e;font-weight:700"><i class="bi bi-check-circle-fill"></i>Zero risk — no auto-renew, no catch</div>
       </div>
-      <div style="margin-top:16px">
-        <button onclick="pricingCheckout('daily')" style="width:100%;display:block;text-align:center;padding:9px;background:linear-gradient(135deg,var(--green),var(--teal));border-radius:8px;font-size:12.5px;font-weight:700;color:#fff;border:none;cursor:pointer;transition:all .2s;" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'"><i class="bi bi-lightning-fill"></i> Get Day Pass — ₹149</button>
+      <div style="margin-top:18px">
+        <button onclick="pricingCheckout('daily')" style="width:100%;padding:10px;background:rgba(34,197,94,.12);border-radius:9px;font-size:12px;font-weight:700;color:#22c55e;border:1px solid rgba(34,197,94,.3);cursor:pointer" onmouseover="this.style.background='rgba(34,197,94,.22)'" onmouseout="this.style.background='rgba(34,197,94,.12)'"><i class="bi bi-lightning-fill"></i> Get Day Pass — ₹299</button>
       </div>
     </div>
 
-    <!-- Pro Monthly -->
-    <div class="pc feat">
-      <div class="pc-badge">⭐ BEST VALUE</div>
-      <div class="pc-tier">Pro Monthly</div>
-      <div class="pc-price">₹999<span style="font-size:13px;font-weight:500;color:var(--t2)">/mo</span></div>
-      <div style="font-size:11px;color:var(--t3);margin-bottom:14px">₹33/day effective — best ROI</div>
-      <div class="pc-feats">
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Unlimited signals daily</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>All 3 indices</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Sniper entry levels</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Instant Telegram alerts</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Safety score</div>
-        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Morning digest + AutoTrade</div>
+    <!-- Monthly -->
+    <div class="pc" style="padding:24px 20px;border-color:rgba(59,130,246,.35);background:rgba(59,130,246,.04)">
+      <div class="pc-tier" style="color:#3b82f6;font-size:10px;letter-spacing:2px">MONTHLY</div>
+      <div class="pc-price" style="font-size:2rem;color:#3b82f6">₹2,999<span style="font-size:13px;font-weight:500;color:var(--t2)">/mo</span></div>
+      <div style="font-size:11px;color:var(--t3);margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.06)">Billed monthly · cancel anytime</div>
+      <div class="pc-feats" style="gap:8px">
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Full access every month</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>15-year NSE historical data · weekly refresh</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Live AutoTrade — orders go direct to broker</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>500+ strategy params · 35+ pre-built algos</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>100+ technical indicators · multi-leg builder</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>50 stock screener signals daily</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>TradingView &amp; Chartink webhooks</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>20 Algo slots (live mode) · SEBI-compliant</div>
       </div>
-      <div style="margin-top:16px">
-        <button onclick="pricingCheckout('monthly')" style="width:100%;display:block;text-align:center;padding:9px;background:linear-gradient(135deg,var(--blue),var(--purple));border-radius:8px;font-size:12.5px;font-weight:700;color:#fff;border:none;cursor:pointer;transition:all .2s;" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'"><i class="bi bi-lightning-fill"></i> Subscribe — ₹999/mo</button>
+      <div style="margin-top:18px">
+        <button onclick="pricingCheckout('monthly')" style="width:100%;padding:10px;background:rgba(59,130,246,.15);border-radius:9px;font-size:12px;font-weight:700;color:#3b82f6;border:1px solid rgba(59,130,246,.3);cursor:pointer" onmouseover="this.style.background='rgba(59,130,246,.25)'" onmouseout="this.style.background='rgba(59,130,246,.15)'"><i class="bi bi-calendar-check"></i> Subscribe — ₹2,999/mo</button>
       </div>
     </div>
+
+    <!-- Yearly — BEST VALUE -->
+    <div class="pc feat" style="padding:24px 20px;border:2px solid rgba(139,92,246,.65);background:linear-gradient(180deg,rgba(139,92,246,.1),rgba(99,102,241,.07));box-shadow:0 0 40px rgba(139,92,246,.2),inset 0 1px 0 rgba(255,255,255,.07);position:relative;transform:translateY(-6px)">
+      <div style="position:absolute;top:-14px;left:50%;transform:translateX(-50%);background:linear-gradient(135deg,#8b5cf6,#6366f1);color:#fff;font-size:10px;font-weight:800;letter-spacing:1px;padding:4px 16px;border-radius:20px;white-space:nowrap;box-shadow:0 4px 12px rgba(139,92,246,.4)">⭐ BEST VALUE</div>
+      <div class="pc-tier" style="color:#8b5cf6;font-size:10px;letter-spacing:2px;margin-top:6px">YEARLY</div>
+      <div class="pc-price" style="font-size:2rem;color:#8b5cf6">₹27,999<span style="font-size:13px;font-weight:500;color:var(--t2)">/yr</span></div>
+      <div style="font-size:11px;color:var(--t3);margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.06)">₹2,333/mo · save ₹7,989 vs monthly</div>
+      <div class="pc-feats" style="gap:8px">
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Full access for 12 months</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>15-year NSE data · 100+ indicators</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Live AutoTrade — 3 brokers (Upstox, Kite, Dhan)</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>500+ strategy params · 35+ pre-built algos</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Market Structure Engine (BOS, CHoCH, sweeps)</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Volume Profile (VPIE) · Orderflow cockpit</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>50 stock signals · TradingView webhooks</div>
+        <div class="pf-on" style="color:#22c55e;font-weight:700"><i class="bi bi-check-circle-fill"></i>Save ₹7,989 vs 12 months monthly</div>
+      </div>
+      <div style="margin-top:18px">
+        <button onclick="pricingCheckout('yearly')" style="width:100%;padding:11px;background:linear-gradient(135deg,#8b5cf6,#6366f1);border-radius:9px;font-size:13px;font-weight:800;color:#fff;border:none;cursor:pointer;box-shadow:0 4px 20px rgba(139,92,246,.4)" onmouseover="this.style.opacity='.88'" onmouseout="this.style.opacity='1'"><i class="bi bi-lightning-fill"></i> Subscribe Yearly — ₹27,999</button>
+      </div>
+    </div>
+
+    <!-- Lifetime -->
+    <div class="pc" style="padding:24px 20px;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.04)">
+      <div class="pc-tier" style="color:#f59e0b;font-size:10px;letter-spacing:2px">LIFETIME</div>
+      <div class="pc-price" style="font-size:1.9rem;color:#f59e0b">₹44,999<span style="font-size:13px;font-weight:500;color:var(--t2)"> once</span></div>
+      <div style="font-size:11px;color:var(--t3);margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid rgba(255,255,255,.06)">Pay once · access forever · break even 15mo</div>
+      <div class="pc-feats" style="gap:8px">
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Permanent access — never expires</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>All future features free — zero upsells ever</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>15-year NSE data + new data as added</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Unlimited Algo slots — no cap, ever</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Fund Manager Mode — manage client accounts</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>REST API access for custom integrations</div>
+        <div class="pf-on"><i class="bi bi-check-circle-fill"></i>Zero custody risk — orders go to your broker</div>
+        <div class="pf-on" style="color:#f59e0b;font-weight:700"><i class="bi bi-check-circle-fill"></i>Break even vs monthly in just 15 months</div>
+      </div>
+      <div style="margin-top:18px">
+        <button onclick="pricingCheckout('lifetime')" style="width:100%;padding:10px;background:rgba(245,158,11,.12);border-radius:9px;font-size:12px;font-weight:700;color:#f59e0b;border:1px solid rgba(245,158,11,.3);cursor:pointer" onmouseover="this.style.background='rgba(245,158,11,.22)'" onmouseout="this.style.background='rgba(245,158,11,.12)'"><i class="bi bi-infinity"></i> Buy Lifetime — ₹44,999</button>
+      </div>
+    </div>
+
   </div>
 
-  <div class="cta-note" style="margin-top:20px">3 free signals/day forever · No credit card for free tier · Cancel pro anytime · Powered by Razorpay</div>
+  <div class="cta-note" style="margin-top:24px">All plans unlock every feature · Cancel monthly/yearly anytime · Secure payments via Razorpay · <a href="/pricing/" style="color:var(--blue)">Full pricing details →</a></div>
 </section>
 
 <!-- ── FOOTER ── -->
 <footer class="footer">
   <div class="footer-left">
-    © 2026 TradeAssist Pro · For educational purposes · Not SEBI registered investment advice<br/>
-    F&amp;O trading involves risk. Past performance does not guarantee future results.
+    © 2026 TradeAssist Pro · For educational &amp; informational purposes · Not SEBI registered investment advice<br/>
+    <span style="font-size:10px;opacity:.7">F&amp;O trading involves substantial risk. Past performance does not guarantee future results.</span>
   </div>
   <div class="footer-links">
     <a href="/pricing/">Pricing</a>
+    <a href="/copy-trading/">Copy Trading</a>
+    <a href="/autotrade/fund-manager/">Fund Manager</a>
+    <a href="/api/v1/">API Docs</a>
     <a href="mailto:support@tradeassist.in">Support</a>
-    <a href="/admin/">Admin</a>
   </div>
 </footer>
 
@@ -1209,13 +2199,13 @@
     document.getElementById('mode-login').classList.toggle('active', !isReg);
     document.getElementById('mode-register').classList.toggle('active', isReg);
     // update card title
-    document.querySelector('.lc-title').textContent = isReg ? 'Create Free Account' : 'Sign In to Trade';
-    document.querySelector('.lc-sub').textContent = isReg ? 'Join free · 3 signals/day · Upgrade anytime' : 'Access live signals · Entry levels · Targets · Safety score';
+    document.querySelector('.lc-title').textContent = isReg ? 'Create Account' : 'Sign In to Trade';
+    document.querySelector('.lc-sub').textContent = isReg ? 'Create account · Subscribe to access all signals' : 'Access live signals · Entry levels · Targets · Safety score';
   }
 
   // ── Tab switching ──
   function switchTab(tab) {
-    ['password','token','google'].forEach(t => {
+    ['password','pin','token','google'].forEach(t => {
       const tabEl = document.getElementById('tab-'+t);
       const paneEl = document.getElementById('pane-'+t);
       if (tabEl) tabEl.classList.toggle('active', t === tab);
@@ -1305,6 +2295,33 @@
       .catch(()=>{errEl.textContent='Network error. Please try again.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-key-fill"></i> Login with Token';});
   }
 
+  // ── PIN login ──
+  function togglePin() {
+    const inp = document.getElementById('pinInput');
+    const ico = document.getElementById('pinEyeIcon');
+    if (inp.type === 'password') { inp.type = 'text'; ico.className='bi bi-eye-slash'; }
+    else { inp.type = 'password'; ico.className='bi bi-eye'; }
+  }
+
+  function doPinLogin() {
+    const email = (document.getElementById('pinEmail').value || '').trim();
+    const pin   = (document.getElementById('pinInput').value || '').trim();
+    const errEl = document.getElementById('pin-error');
+    const btn   = document.getElementById('pinBtn');
+    if (!email) { errEl.textContent='Please enter your email.'; errEl.style.display='block'; return; }
+    if (!pin)   { errEl.textContent='Please enter your PIN.'; errEl.style.display='block'; return; }
+    errEl.style.display='none';
+    btn.disabled=true;
+    btn.innerHTML='<i class="bi bi-hourglass-split"></i> Verifying…';
+    fetch('/auth/pin/', {method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},body:JSON.stringify({email,pin})})
+      .then(r=>r.json())
+      .then(data=>{
+        if(data.ok){btn.innerHTML='<i class="bi bi-check-lg"></i> Authenticated! Redirecting…';window.location.href=data.redirect||'/signals/';}
+        else{errEl.textContent=data.error||'PIN login failed.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';}
+      })
+      .catch(()=>{errEl.textContent='Network error. Please try again.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';});
+  }
+
   function handleGoogleResponse(response) {
     fetch("/auth/google/",{method:"POST",headers:{"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},body:JSON.stringify({credential:response.credential})})
       .then(r=>r.json())
@@ -1326,6 +2343,7 @@
     const hash=window.location.hash;
     if(hash==='#register'||hash==='#signup')switchMode('register');
     else if(hash==='#token')switchTab('token');
+    else if(hash==='#pin')switchTab('pin');
     else if(hash==='#google')switchTab('google');
     // if server rendered with register error, show register panel
     {% if active_tab == 'register' %}switchMode('register');{% endif %}
@@ -1396,7 +2414,7 @@
               <div class="sc-level"><div class="sc-lkey">P&L</div><div class="sc-lval" style="color:var(--t3)">${s.pnl_pct!=null?(s.pnl_pct>0?'+':'')+s.pnl_pct+'%':'Live'}</div></div>
             </div>
           </div>
-          ${isLocked?`<div class="lock-overlay"><div class="lock-overlay-inner"><i class="bi bi-lock-fill"></i><p>Subscribe to unlock SL &amp; Targets</p><a href="#login-form" class="lock-cta"><i class="bi bi-lightning-charge-fill"></i>Sign In Free</a></div></div>`:''}
+          ${isLocked?`<div class="lock-overlay"><div class="lock-overlay-inner"><i class="bi bi-lock-fill"></i><p>Subscribe to unlock SL &amp; Targets</p><a href="#login-form" class="lock-cta"><i class="bi bi-lightning-charge-fill"></i>Sign In</a></div></div>`:''}
         </div>`;
       return cardHtml;
     }).join('');
@@ -1419,6 +2437,8 @@
 
   loadSignals();
   setInterval(loadSignals, 60000);
+
+  // ── Billing toggle removed — 4 separate plan cards now ──
 
   // ── Razorpay checkout (pricing section) ──
   // Requires user to be logged in; redirects to login if not

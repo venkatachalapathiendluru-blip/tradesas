@@ -1,5 +1,6 @@
 class NgrokMiddleware:
     """Skip ngrok browser interstitial warning page on all responses."""
+
     def __init__(self, get_response):
         self.get_response = get_response
 

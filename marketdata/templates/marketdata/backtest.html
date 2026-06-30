@@ -1,9 +1,9 @@
 {% extends "marketdata/base_trading.html" %}
 {% load humanize %}
-{% block title %}Backtest Engine — {{ index }}{% endblock %}
+{% block title %}Strategy Lab — {{ index }}{% endblock %}
 
-{% block extra_head %}
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+{% block extra_head %}{% endblock %}
+{% block extra_css %}
 <style>
 /* ── Design tokens (extend app palette) ── */
 :root{
@@ -173,7 +173,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
 
 {# ── Top control bar ── #}
 <div class="bt-topbar">
-  <span class="bt-title">📊 Backtest</span>
+  <span class="bt-title">🔬 Strategy Lab</span>
 
   <div class="bt-idx-tabs">
     {% for idx in idx_list %}
@@ -498,6 +498,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
 {% endblock %}
 
 {% block extra_js %}
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 {% if equity_json %}
 <script>
 // ── Equity chart (Lightweight Charts) ────────────────────────

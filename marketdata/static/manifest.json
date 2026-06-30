@@ -1,0 +1,55 @@
+{
+  "name": "TradeAssist Pro — F&O Intelligence",
+  "short_name": "TradeAssist",
+  "description": "Institutional-grade AI algo trading for NIFTY, BANKNIFTY & SENSEX. Live CE/PE signals, AutoTrade, Copy Trading, 35+ algos, 7-year backtest.",
+  "start_url": "/marketdata/daily-setup/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#030A1A",
+  "theme_color": "#3B82F6",
+  "categories": ["finance", "productivity"],
+  "lang": "en-IN",
+  "icons": [
+    {
+      "src": "/static/accounts/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/accounts/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/accounts/logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Daily Setup",
+      "short_name": "Setup",
+      "url": "/marketdata/daily-setup/",
+      "description": "Today's NIFTY/SENSEX trade setup"
+    },
+    {
+      "name": "NIFTY Signals",
+      "short_name": "Signals",
+      "url": "/signals/?index=NIFTY",
+      "description": "View live NIFTY CE/PE signals"
+    },
+    {
+      "name": "AutoTrade",
+      "short_name": "AutoTrade",
+      "url": "/autotrade/",
+      "description": "Manage automated trading algos"
+    }
+  ],
+  "related_applications": [],
+  "prefer_related_applications": false
+}

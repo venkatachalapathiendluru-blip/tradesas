@@ -6,17 +6,25 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('marketdata', '0003_sniperlevel_index_alter_sniperlevel_date_and_more'),
+        ("marketdata", "0003_sniperlevel_index_alter_sniperlevel_date_and_more"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='marketsnapshot',
-            name='index',
-            field=models.CharField(choices=[('NIFTY', 'Nifty 50'), ('SENSEX', 'Sensex 30'), ('BANKNIFTY', 'Bank Nifty')], default='NIFTY', max_length=20),
+            model_name="marketsnapshot",
+            name="index",
+            field=models.CharField(
+                choices=[
+                    ("NIFTY", "Nifty 50"),
+                    ("SENSEX", "Sensex 30"),
+                    ("BANKNIFTY", "Bank Nifty"),
+                ],
+                default="NIFTY",
+                max_length=20,
+            ),
         ),
         migrations.AlterUniqueTogether(
-            name='marketsnapshot',
-            unique_together={('index', 'timestamp')},
+            name="marketsnapshot",
+            unique_together={("index", "timestamp")},
         ),
     ]

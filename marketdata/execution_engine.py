@@ -15,10 +15,16 @@ from typing import Any
 from django.core.cache import cache
 from django.utils import timezone
 
-
 ENTRY_STATES = (
-    "WATCHING", "FORMING", "READY", "TRIGGERED", "ACTIVE",
-    "TARGET_HIT", "SL_HIT", "CANCELLED", "EXPIRED",
+    "WATCHING",
+    "FORMING",
+    "READY",
+    "TRIGGERED",
+    "ACTIVE",
+    "TARGET_HIT",
+    "SL_HIT",
+    "CANCELLED",
+    "EXPIRED",
 )
 
 _SMART_MONEY_MEMORY: dict[str, dict[str, float | int]] = {}
@@ -99,7 +105,9 @@ def _atm_row(ctx: LiveContext) -> dict:
     return ctx.chain.get(str(ctx.atm), ctx.chain.get(ctx.atm, {})) or {}
 
 
-def compute_smart_money_snapshot(ctx: LiveContext, persist: bool = True) -> dict[str, Any]:
+def compute_smart_money_snapshot(
+    ctx: LiveContext, persist: bool = True
+) -> dict[str, Any]:
     row = _atm_row(ctx)
     ce = float(row.get("ce") or 0)
     pe = float(row.get("pe") or 0)
@@ -108,8 +116,15 @@ def compute_smart_money_snapshot(ctx: LiveContext, persist: bool = True) -> dict
     key = f"phase2:smart_money:last:{ctx.index}"
     prev = cache.get(key) or _SMART_MONEY_MEMORY.get(ctx.index) or {}
     if persist:
-        _SMART_MONEY_MEMORY[ctx.index] = {"ce": ce, "pe": pe, "ce_oi": ce_oi, "pe_oi": pe_oi}
-        cache.set(key, {"ce": ce, "pe": pe, "ce_oi": ce_oi, "pe_oi": pe_oi}, timeout=900)
+        _SMART_MONEY_MEMORY[ctx.index] = {
+            "ce": ce,
+            "pe": pe,
+            "ce_oi": ce_oi,
+            "pe_oi": pe_oi,
+        }
+        cache.set(
+            key, {"ce": ce, "pe": pe, "ce_oi": ce_oi, "pe_oi": pe_oi}, timeout=900
+        )
 
     ce_pchg = _pct_change(float(prev.get("ce") or ce), ce)
     pe_pchg = _pct_change(float(prev.get("pe") or pe), pe)
@@ -158,6 +173,7 @@ def compute_smart_money_snapshot(ctx: LiveContext, persist: bool = True) -> dict
     if persist:
         try:
             from marketdata.models import SmartMoneySnapshot
+
             SmartMoneySnapshot.objects.create(index=ctx.index, **payload)
         except Exception:
             pass
@@ -170,12 +186,22 @@ def _pct_change(prev: float, cur: float) -> float:
     return (cur - prev) / prev * 100
 
 
-def detect_news_impact(index: str, ctx: LiveContext | None = None, persist: bool = True) -> dict[str, Any]:
+def detect_news_impact(
+    index: str, ctx: LiveContext | None = None, persist: bool = True
+) -> dict[str, Any]:
     from marketdata.models import MarketNews
 
     since = timezone.now() - timedelta(hours=2)
-    latest = MarketNews.objects.filter(published_dt__gte=since).order_by("-impact_score", "-published_dt").first()
-    prev_vix = float(cache.get(f"phase2:vix:last:{index}") or _VIX_MEMORY.get(index) or (ctx.vix if ctx else 0))
+    latest = (
+        MarketNews.objects.filter(published_dt__gte=since)
+        .order_by("-impact_score", "-published_dt")
+        .first()
+    )
+    prev_vix = float(
+        cache.get(f"phase2:vix:last:{index}")
+        or _VIX_MEMORY.get(index)
+        or (ctx.vix if ctx else 0)
+    )
     cur_vix = float(ctx.vix if ctx else prev_vix)
     _VIX_MEMORY[index] = cur_vix
     cache.set(f"phase2:vix:last:{index}", cur_vix, timeout=3600)
@@ -198,14 +224,30 @@ def detect_news_impact(index: str, ctx: LiveContext | None = None, persist: bool
     if persist and is_news_driven:
         try:
             from marketdata.models import NewsMarketImpact, VolatilityEvent
-            NewsMarketImpact.objects.create(index=index, **{k: payload[k] for k in (
-                "headline", "source", "sentiment", "impact_score", "is_news_driven",
-                "confidence_penalty", "action",
-            )})
+
+            NewsMarketImpact.objects.create(
+                index=index,
+                **{
+                    k: payload[k]
+                    for k in (
+                        "headline",
+                        "source",
+                        "sentiment",
+                        "impact_score",
+                        "is_news_driven",
+                        "confidence_penalty",
+                        "action",
+                    )
+                },
+            )
             if vix_jump >= 2:
                 VolatilityEvent.objects.create(
-                    index=index, event_type="VIX_SPIKE", vix=cur_vix,
-                    previous_vix=prev_vix, severity="HIGH", action=action,
+                    index=index,
+                    event_type="VIX_SPIKE",
+                    vix=cur_vix,
+                    previous_vix=prev_vix,
+                    severity="HIGH",
+                    action=action,
                     payload={"vix_jump": vix_jump},
                 )
         except Exception:
@@ -219,7 +261,11 @@ def multi_timeframe_confirmation(index: str, direction: str) -> dict[str, Any]:
     score = 50
     frames = {}
     for interval, weight in (("1m", 20), ("5m", 35), ("15m", 45)):
-        rec = MarketRecord.objects.filter(index=index, interval=interval).order_by("-date", "-hour").first()
+        rec = (
+            MarketRecord.objects.filter(index=index, interval=interval)
+            .order_by("-date", "-hour")
+            .first()
+        )
         trend = "NEUTRAL"
         if rec:
             delta = float(rec.close) - float(rec.open)
@@ -233,7 +279,9 @@ def multi_timeframe_confirmation(index: str, direction: str) -> dict[str, Any]:
     return {"score": max(0, min(100, round(score, 1))), "frames": frames}
 
 
-def safety_filters(ctx: LiveContext, direction: str, smart_money: dict, news: dict) -> list[str]:
+def safety_filters(
+    ctx: LiveContext, direction: str, smart_money: dict, news: dict
+) -> list[str]:
     phase = session_phase(dte=ctx.dte)
     reasons = []
     sideways = float((ctx.signal.get("scenario") or {}).get("sideways_prob") or 0)
@@ -255,10 +303,14 @@ def safety_filters(ctx: LiveContext, direction: str, smart_money: dict, news: di
     return reasons
 
 
-def build_entry_plan(ctx: LiveContext, direction: str, confidence: int) -> dict[str, Any]:
+def build_entry_plan(
+    ctx: LiveContext, direction: str, confidence: int
+) -> dict[str, Any]:
     step = {"NIFTY": 50, "SENSEX": 100}.get(ctx.index, 50)
     strike = ctx.atm + step if direction == "CE" else ctx.atm - step
-    premium = option_premium(ctx, strike, direction) or option_premium(ctx, ctx.atm, direction)
+    premium = option_premium(ctx, strike, direction) or option_premium(
+        ctx, ctx.atm, direction
+    )
     if not premium:
         premium = float(ctx.signal.get("premium") or 0)
 
@@ -281,8 +333,8 @@ def build_entry_plan(ctx: LiveContext, direction: str, confidence: int) -> dict[
         "rr": round((t2 - premium) / max(premium - sl, 1), 2),
         "trigger_rule": (
             f"Spot below {trigger_level:.0f} with 5m candle close, PE premium expansion, CE weakening"
-            if direction == "PE" else
-            f"Spot above {trigger_level:.0f} with 5m candle close, CE premium expansion, PE weakening"
+            if direction == "PE"
+            else f"Spot above {trigger_level:.0f} with 5m candle close, CE premium expansion, PE weakening"
         ),
     }
 
@@ -296,14 +348,16 @@ def validate_entry_trigger(alert, ctx: LiveContext) -> dict[str, Any]:
     mtf = multi_timeframe_confirmation(ctx.index, direction)
     blockers = safety_filters(ctx, direction, smart_money, news)
 
-    broke_level = ctx.spot <= trigger_level if direction == "PE" else ctx.spot >= trigger_level
+    broke_level = (
+        ctx.spot <= trigger_level if direction == "PE" else ctx.spot >= trigger_level
+    )
     premium_ok = (
         smart_money.get("pe_premium_change_pct", 0) > 2 and direction == "PE"
-    ) or (
-        smart_money.get("ce_premium_change_pct", 0) > 2 and direction == "CE"
-    )
+    ) or (smart_money.get("ce_premium_change_pct", 0) > 2 and direction == "CE")
     sm_ok = smart_money["direction"] == ("BEARISH" if direction == "PE" else "BULLISH")
-    candle_ok = mtf["frames"].get("5m") == ("BEARISH" if direction == "PE" else "BULLISH")
+    candle_ok = mtf["frames"].get("5m") == (
+        "BEARISH" if direction == "PE" else "BULLISH"
+    )
 
     checks = {
         "breakout_confirmation": broke_level,
@@ -349,8 +403,9 @@ def update_live_trade_metrics(alert, premium: float) -> dict[str, Any]:
     return metrics
 
 
-def persist_lifecycle(alert, state: str, reason: str, payload: dict | None = None,
-                      force: bool = False) -> None:
+def persist_lifecycle(
+    alert, state: str, reason: str, payload: dict | None = None, force: bool = False
+) -> None:
     previous = alert.lifecycle_state or alert.status
     if previous == state and not force:
         return
@@ -361,9 +416,14 @@ def persist_lifecycle(alert, state: str, reason: str, payload: dict | None = Non
         alert.save(update_fields=["lifecycle_state", "status"])
     try:
         from marketdata.models import SignalLifecycleEvent
+
         SignalLifecycleEvent.objects.create(
-            index=alert.index, alert=alert, previous_state=previous,
-            state=state, reason=reason, payload=payload or {},
+            index=alert.index,
+            alert=alert,
+            previous_state=previous,
+            state=state,
+            reason=reason,
+            payload=payload or {},
         )
     except Exception:
         pass
@@ -380,8 +440,17 @@ def compute_execution_quality(alert, exit_price: float, outcome: str) -> dict[st
     exit_quality = 85 if outcome in ("WIN", "PARTIAL") else 35
     rr_quality = min(100, reward / risk * 30)
     drawdown_quality = max(0, 100 - mae / risk * 50)
-    capture = min(100, max(0, (exit_price - entry) / max(mfe, 1) * 100)) if mfe > 0 else 0
-    final = round(entry_quality * 0.25 + exit_quality * 0.20 + rr_quality * 0.20 + drawdown_quality * 0.20 + capture * 0.15, 1)
+    capture = (
+        min(100, max(0, (exit_price - entry) / max(mfe, 1) * 100)) if mfe > 0 else 0
+    )
+    final = round(
+        entry_quality * 0.25
+        + exit_quality * 0.20
+        + rr_quality * 0.20
+        + drawdown_quality * 0.20
+        + capture * 0.15,
+        1,
+    )
     payload = {
         "entry_timing_quality": round(entry_quality, 1),
         "exit_timing_quality": round(exit_quality, 1),
@@ -391,10 +460,17 @@ def compute_execution_quality(alert, exit_price: float, outcome: str) -> dict[st
         "max_favorable_excursion": round(mfe, 2),
         "max_adverse_excursion": round(mae, 2),
         "final_score": final,
-        "notes": ["confirmation-based entry" if alert.trigger_context else "entry confirmation incomplete"],
+        "notes": [
+            (
+                "confirmation-based entry"
+                if alert.trigger_context
+                else "entry confirmation incomplete"
+            )
+        ],
     }
     try:
         from marketdata.models import TradeExecutionQuality
+
         TradeExecutionQuality.objects.update_or_create(alert=alert, defaults=payload)
     except Exception:
         pass

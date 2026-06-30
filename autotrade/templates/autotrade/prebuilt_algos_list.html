@@ -39,21 +39,79 @@
   <span style="color:#9ca3af">{{ page_title }}</span>
 </div>
 
+<!-- Beginner callout -->
+<div style="background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.18);border-radius:10px;padding:11px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+  <span style="font-size:16px">🌱</span>
+  <div style="flex:1;min-width:200px">
+    <div style="font-size:11px;font-weight:800;color:#4ade80;margin-bottom:3px">New to Algo Trading? Use the filters below.</div>
+    <div style="font-size:10px;color:#4b5563;line-height:1.5">
+      Each card shows a <strong style="color:#9ca3af">⚡ trigger condition</strong>, <strong style="color:#9ca3af">beginner score dots</strong>, and a <strong style="color:#9ca3af">📖</strong> link to the plain-English "How It Works" guide.
+      Start with <strong style="color:#4ade80">★ BEGINNER FRIENDLY</strong> algos and use <strong style="color:#9ca3af">Virtual mode</strong> first.
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap;align-items:center">
+    <a href="?beginner=1" style="font-size:9px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#4ade80;padding:5px 11px;border-radius:6px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:4px">★ Show Beginner-Only Algos</a>
+    <a href="?" style="font-size:9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:5px 11px;border-radius:6px;font-weight:700;text-decoration:none">Show All</a>
+  </div>
+</div>
+
+{% if beginner_filter == '1' %}
+<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:11px;color:#4ade80;font-weight:700;display:flex;align-items:center;gap:6px">
+  <span>★</span> Showing only beginner-friendly algos (score 4-5) · <a href="?" style="color:#60a5fa;text-decoration:none;font-size:10px">Show all →</a>
+</div>
+{% endif %}
+
 <!-- Hero banner -->
-<div class="hero-banner">
-  <div class="hero-title">{{ page_banner }}</div>
-  <div class="hero-sub">{{ page_sub }}</div>
-  <div class="hero-count"><span>{{ algos|length }}</span> Strategies Available · Back-Tested by Research Analysts</div>
+<div class="hero-banner" style="position:relative;overflow:hidden;padding:32px 32px 28px">
+  <!-- Animated SVG chart background -->
+  <svg style="position:absolute;bottom:0;right:0;width:340px;height:100%;opacity:.12" viewBox="0 0 340 120" preserveAspectRatio="xMaxYMid meet" xmlns="http://www.w3.org/2000/svg">
+    <polyline points="0,110 30,95 60,85 90,70 120,55 150,42 180,30 210,20 240,12 270,8 300,5 340,3" fill="none" stroke="#818cf8" stroke-width="2.5"/>
+    <polyline points="0,115 30,105 60,95 90,82 120,68 150,55 180,44 210,34 240,25 270,18 300,14 340,11" fill="none" stroke="#4ade80" stroke-width="1.5" stroke-dasharray="5,3"/>
+    <!-- volume bars -->
+    {% for i in "123456789012345" %}
+    <rect x="{{ forloop.counter0|add:"0" }}0" y="{% if forloop.counter == 1 %}85{% elif forloop.counter == 3 %}70{% elif forloop.counter == 5 %}60{% elif forloop.counter == 7 %}50{% elif forloop.counter == 9 %}45{% elif forloop.counter == 11 %}38{% elif forloop.counter == 13 %}32{% else %}90{% endif %}" width="8" height="{% if forloop.counter == 1 %}25{% elif forloop.counter == 3 %}40{% elif forloop.counter == 5 %}50{% elif forloop.counter == 7 %}60{% elif forloop.counter == 9 %}65{% elif forloop.counter == 11 %}72{% elif forloop.counter == 13 %}78{% else %}20{% endif %}" fill="rgba(99,102,241,.15)" rx="1"/>
+    {% endfor %}
+  </svg>
+  <!-- Glow orb -->
+  <div style="position:absolute;top:-20px;right:60px;width:120px;height:120px;background:radial-gradient(circle,rgba(124,58,237,.25),transparent 70%);border-radius:50%;pointer-events:none"></div>
+  <!-- Content -->
+  <div style="position:relative;z-index:1">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:rgba(167,139,250,.8);font-family:monospace;background:rgba(124,58,237,.12);padding:3px 8px;border-radius:4px;border:1px solid rgba(124,58,237,.25)">ALGO MARKETPLACE</span>
+      <span style="font-size:9px;font-weight:700;color:rgba(34,197,94,.8);font-family:monospace;background:rgba(34,197,94,.08);padding:3px 8px;border-radius:4px;border:1px solid rgba(34,197,94,.2)">{{ algos|length }} STRATEGIES</span>
+    </div>
+    <div class="hero-title" style="font-size:26px;margin-bottom:5px">{{ page_banner }}</div>
+    <div class="hero-sub" style="max-width:480px">{{ page_sub }}</div>
+    <!-- Category icon strip -->
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)">📈 Momentum</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(139,92,246,.1);color:#a78bfa;border:1px solid rgba(139,92,246,.2)">⚡ Options</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)">🎯 Scalp</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(6,182,212,.1);color:#22d3ee;border:1px solid rgba(6,182,212,.2)">🌊 Swing</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)">💫 Volatility</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)">🔄 Reversal</span>
+    </div>
+  </div>
 </div>
 
 <!-- Category filter chips -->
-<div class="filter-wrap" style="margin-bottom:20px">
+<div class="filter-wrap" style="margin-bottom:8px">
   {% for val, label in categories %}
-  <a href="?cat={{ val }}" class="fchip {% if cat_filter == val %}active{% endif %}">
-    {% if val == '' %}All ({{ algos|length }}){% else %}{{ label }}{% endif %}
+  <a href="?cat={{ val }}{% if capital_filter %}&capital={{ capital_filter }}{% endif %}" class="fchip {% if cat_filter == val %}active{% endif %}">
+    {% if val == '' %}All{% else %}{{ label }}{% endif %}
   </a>
   {% endfor %}
 </div>
+
+{% if capital_options %}
+<!-- Capital / Investment filter chips -->
+<div class="filter-wrap" style="margin-bottom:20px">
+  <span style="font-size:10px;color:#4b5563;font-weight:700;margin-right:4px;white-space:nowrap">Capital:</span>
+  {% for val, label in capital_options %}
+  <a href="?cat={{ cat_filter }}&capital={{ val }}" class="fchip {% if capital_filter == val %}active{% endif %}" style="{% if val != '' %}border-color:rgba(34,197,94,.2);color:{% if capital_filter == val %}#4ade80{% else %}#374151{% endif %}{% endif %}">{{ label }}</a>
+  {% endfor %}
+</div>
+{% endif %}
 
 <!-- Algo Cards grid -->
 <div class="algos-grid">

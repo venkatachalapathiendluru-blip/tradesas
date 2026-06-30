@@ -34,8 +34,8 @@ class ReactionTracker:
             next_candles = MarketRecord.objects.filter(
                 index=pattern_record.index,
                 interval=pattern_record.interval,
-                date__gt=pattern_record.date
-            ).order_by('date')[:lookforward_candles]
+                date__gt=pattern_record.date,
+            ).order_by("date")[:lookforward_candles]
 
             if not next_candles or len(next_candles) < 5:
                 return None
@@ -52,11 +52,11 @@ class ReactionTracker:
 
             # Determine direction
             if pct_change > 2:
-                direction = 'rise'
+                direction = "rise"
             elif pct_change < -2:
-                direction = 'fall'
+                direction = "fall"
             else:
-                direction = 'sideways'
+                direction = "sideways"
 
             # Duration until reversal (simplified: count candles until opposite movement)
             duration = len(next_candles)
@@ -66,11 +66,11 @@ class ReactionTracker:
                     break
 
             return {
-                'direction': direction,
-                'magnitude': round(pct_change, 2),
-                'duration': duration,
-                'max_gain': round(max_gain, 2),
-                'max_loss': round(max_loss, 2)
+                "direction": direction,
+                "magnitude": round(pct_change, 2),
+                "duration": duration,
+                "max_gain": round(max_gain, 2),
+                "max_loss": round(max_loss, 2),
             }
 
         except Exception as e:
@@ -102,21 +102,29 @@ class ReactionTracker:
             Expected direction: 'rise', 'fall', or 'sideways'
         """
         bullish_patterns = [
-            'Hammer', 'Morning Star', 'Bullish Engulfing',
-            'Three White Soldiers', 'Piercing Line', 'Inverted Hammer'
+            "Hammer",
+            "Morning Star",
+            "Bullish Engulfing",
+            "Three White Soldiers",
+            "Piercing Line",
+            "Inverted Hammer",
         ]
 
         bearish_patterns = [
-            'Shooting Star', 'Evening Star', 'Bearish Engulfing',
-            'Three Black Crows', 'Dark Cloud Cover', 'Hanging Man'
+            "Shooting Star",
+            "Evening Star",
+            "Bearish Engulfing",
+            "Three Black Crows",
+            "Dark Cloud Cover",
+            "Hanging Man",
         ]
 
         if pattern_type in bullish_patterns:
-            return 'rise'
+            return "rise"
         elif pattern_type in bearish_patterns:
-            return 'fall'
+            return "fall"
         else:
-            return 'sideways'  # Doji, Harami, etc.
+            return "sideways"  # Doji, Harami, etc.
 
     def calculate_pattern_success_rate(self, pattern_type, timeframe, days_back=90):
         """
@@ -139,7 +147,7 @@ class ReactionTracker:
                 pattern_type=pattern_type,
                 timeframe=timeframe,
                 record__date__gte=cutoff_date,
-                success__isnull=False  # Only patterns with analyzed outcomes
+                success__isnull=False,  # Only patterns with analyzed outcomes
             )
 
             if not historical_patterns.exists():
@@ -167,10 +175,13 @@ class ReactionTracker:
         """
         try:
             # Get the most recent record for same index/interval
-            latest_record = MarketRecord.objects.filter(
-                index=pattern_record.index,
-                interval=pattern_record.interval
-            ).order_by('-date', '-hour').first()
+            latest_record = (
+                MarketRecord.objects.filter(
+                    index=pattern_record.index, interval=pattern_record.interval
+                )
+                .order_by("-date", "-hour")
+                .first()
+            )
 
             if not latest_record or latest_record.date == pattern_record.date:
                 return False
@@ -179,8 +190,8 @@ class ReactionTracker:
             recent_records = MarketRecord.objects.filter(
                 index=pattern_record.index,
                 interval=pattern_record.interval,
-                date__lte=latest_record.date
-            ).order_by('-date')[:3]
+                date__lte=latest_record.date,
+            ).order_by("-date")[:3]
 
             if len(list(recent_records)) < 3:
                 return False
@@ -193,7 +204,7 @@ class ReactionTracker:
 
             # Check if same pattern type detected
             for p in current_patterns:
-                if p['type'] == pattern_type:
+                if p["type"] == pattern_type:
                     return True
 
             return False
@@ -215,23 +226,23 @@ class ReactionTracker:
         try:
             # If pattern repeats in current market, avoid
             if pattern.is_current:
-                return 'AVOID'
+                return "AVOID"
 
             # If high confidence and good historical success
             if pattern.confidence > 80 and pattern.success_rate_historical > 70:
-                return 'TAKE'
+                return "TAKE"
 
             # If pattern failed previously
             if pattern.success is False:
-                return 'AVOID'
+                return "AVOID"
 
             # If low confidence or low success rate
             if pattern.confidence < 60 or pattern.success_rate_historical < 50:
-                return 'WAIT'
+                return "WAIT"
 
             # Default
-            return 'WAIT'
+            return "WAIT"
 
         except Exception as e:
             logger.error(f"Error updating recommendations: {e}")
-            return 'WAIT'
+            return "WAIT"

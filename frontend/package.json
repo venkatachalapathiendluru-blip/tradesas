@@ -12,6 +12,7 @@
   "dependencies": {
     "@tanstack/react-query": "^5.100.14",
     "axios": "^1.16.1",
+    "framer-motion": "^12.40.0",
     "lightweight-charts": "^5.2.0",
     "lucide-react": "^1.16.0",
     "react": "^19.2.6",

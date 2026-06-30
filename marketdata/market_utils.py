@@ -2,6 +2,7 @@
 Central market session utility for NSE India.
 Used across templates (via context processor) and views.
 """
+
 import datetime
 import pytz
 
@@ -9,38 +10,38 @@ IST = pytz.timezone("Asia/Kolkata")
 
 # NSE 2026 holidays (dates when exchange is closed on a weekday)
 NSE_HOLIDAYS_2026 = {
-    datetime.date(2026, 1, 26),   # Republic Day
-    datetime.date(2026, 3, 2),    # Mahashivratri
-    datetime.date(2026, 3, 25),   # Holi
-    datetime.date(2026, 4, 2),    # Shri Ram Navami
-    datetime.date(2026, 4, 14),   # Dr. B R Ambedkar Jayanti
-    datetime.date(2026, 4, 18),   # Good Friday
-    datetime.date(2026, 5, 1),    # Maharashtra Day
-    datetime.date(2026, 6, 10),   # Id-ul-Adha (Bakri Id) — approx, NSE will confirm
-    datetime.date(2026, 8, 15),   # Independence Day
-    datetime.date(2026, 8, 27),   # Ganesh Chaturthi
-    datetime.date(2026, 10, 2),   # Mahatma Gandhi Jayanti
+    datetime.date(2026, 1, 26),  # Republic Day
+    datetime.date(2026, 3, 2),  # Mahashivratri
+    datetime.date(2026, 3, 25),  # Holi
+    datetime.date(2026, 4, 2),  # Shri Ram Navami
+    datetime.date(2026, 4, 14),  # Dr. B R Ambedkar Jayanti
+    datetime.date(2026, 4, 18),  # Good Friday
+    datetime.date(2026, 5, 1),  # Maharashtra Day
+    datetime.date(2026, 6, 10),  # Id-ul-Adha (Bakri Id) — approx, NSE will confirm
+    datetime.date(2026, 8, 15),  # Independence Day
+    datetime.date(2026, 8, 27),  # Ganesh Chaturthi
+    datetime.date(2026, 10, 2),  # Mahatma Gandhi Jayanti
     datetime.date(2026, 10, 20),  # Diwali Laxmi Pujan (Muhurat trading only)
     datetime.date(2026, 10, 21),  # Diwali Balipratipada
-    datetime.date(2026, 11, 5),   # Gurunanak Jayanti
+    datetime.date(2026, 11, 5),  # Gurunanak Jayanti
     datetime.date(2026, 12, 25),  # Christmas
 }
 
 # NSE 2025 holidays (for any lookback queries)
 NSE_HOLIDAYS_2025 = {
-    datetime.date(2025, 1, 26),   # Republic Day
-    datetime.date(2025, 2, 26),   # Mahashivratri
-    datetime.date(2025, 3, 14),   # Holi
-    datetime.date(2025, 3, 31),   # Id-ul-Fitr (Ramadan Eid)
-    datetime.date(2025, 4, 14),   # Dr. B R Ambedkar Jayanti
-    datetime.date(2025, 4, 18),   # Good Friday
-    datetime.date(2025, 5, 1),    # Maharashtra Day
-    datetime.date(2025, 8, 15),   # Independence Day
-    datetime.date(2025, 8, 27),   # Ganesh Chaturthi
-    datetime.date(2025, 10, 2),   # Gandhi Jayanti
-    datetime.date(2025, 10, 2),   # Diwali (Muhurat trading only)
+    datetime.date(2025, 1, 26),  # Republic Day
+    datetime.date(2025, 2, 26),  # Mahashivratri
+    datetime.date(2025, 3, 14),  # Holi
+    datetime.date(2025, 3, 31),  # Id-ul-Fitr (Ramadan Eid)
+    datetime.date(2025, 4, 14),  # Dr. B R Ambedkar Jayanti
+    datetime.date(2025, 4, 18),  # Good Friday
+    datetime.date(2025, 5, 1),  # Maharashtra Day
+    datetime.date(2025, 8, 15),  # Independence Day
+    datetime.date(2025, 8, 27),  # Ganesh Chaturthi
+    datetime.date(2025, 10, 2),  # Gandhi Jayanti
+    datetime.date(2025, 10, 2),  # Diwali (Muhurat trading only)
     datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan
-    datetime.date(2025, 11, 5),   # Gurunanak Jayanti
+    datetime.date(2025, 11, 5),  # Gurunanak Jayanti
     datetime.date(2025, 12, 25),  # Christmas
 }
 
@@ -80,8 +81,8 @@ def get_market_session(now_ist: datetime.datetime = None) -> dict:
 
     # Time boundaries
     PRE_OPEN_START = datetime.time(9, 0)
-    MARKET_OPEN    = datetime.time(9, 15)
-    MARKET_CLOSE   = datetime.time(15, 30)
+    MARKET_OPEN = datetime.time(9, 15)
+    MARKET_CLOSE = datetime.time(15, 30)
     POST_CLOSE_END = datetime.time(16, 0)
 
     is_weekend = today.weekday() >= 5
@@ -127,7 +128,7 @@ def get_market_session(now_ist: datetime.datetime = None) -> dict:
         }
 
     # Weekday, not holiday — check time
-    open_dt  = now_ist.replace(hour=9,  minute=15, second=0, microsecond=0)
+    open_dt = now_ist.replace(hour=9, minute=15, second=0, microsecond=0)
     close_dt = now_ist.replace(hour=15, minute=30, second=0, microsecond=0)
     total_mins = 375  # 9:15 to 15:30
 
@@ -165,11 +166,12 @@ def get_market_session(now_ist: datetime.datetime = None) -> dict:
 
     if MARKET_OPEN <= t <= MARKET_CLOSE:
         elapsed = int((now_ist - open_dt).total_seconds()) // 60
-        remain  = int((close_dt - now_ist).total_seconds())
+        remain = int((close_dt - now_ist).total_seconds())
         pct = min(100, int(elapsed / total_mins * 100))
         h, m = divmod(remain // 60, 60)
         if remain < 0:
-            remain = 0; pct = 100
+            remain = 0
+            pct = 100
         remain_label = f"{h}h {m}m" if h > 0 else f"{remain // 60}m"
         return {
             "status": "OPEN",

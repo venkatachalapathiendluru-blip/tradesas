@@ -6,28 +6,36 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0003_trap_analysis_and_market_events'),
+        ("accounts", "0003_trap_analysis_and_market_events"),
     ]
 
     operations = [
         migrations.RenameIndex(
-            model_name='marketevent',
-            new_name='accounts_ma_date_0b63c6_idx',
-            old_name='accounts_ma_date_sev_idx',
+            model_name="marketevent",
+            new_name="accounts_ma_date_0b63c6_idx",
+            old_name="accounts_ma_date_sev_idx",
         ),
         migrations.AlterField(
-            model_name='marketevent',
-            name='actual_nifty_move_pct',
+            model_name="marketevent",
+            name="actual_nifty_move_pct",
             field=models.FloatField(blank=True, null=True),
         ),
         migrations.AlterField(
-            model_name='marketevent',
-            name='created_at',
+            model_name="marketevent",
+            name="created_at",
             field=models.DateTimeField(auto_now_add=True),
         ),
         migrations.AlterField(
-            model_name='subscription',
-            name='plan',
-            field=models.CharField(choices=[('free', 'Free (3 signals/day)'), ('monthly', 'Monthly Pro - Rs.99/mo'), ('yearly', 'Yearly Pro - Rs.999/yr')], default='free', max_length=20),
+            model_name="subscription",
+            name="plan",
+            field=models.CharField(
+                choices=[
+                    ("free", "Free (3 signals/day)"),
+                    ("monthly", "Monthly Pro - Rs.99/mo"),
+                    ("yearly", "Yearly Pro - Rs.999/yr"),
+                ],
+                default="free",
+                max_length=20,
+            ),
         ),
     ]

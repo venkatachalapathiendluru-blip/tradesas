@@ -1,4 +1,5 @@
 """Celery tasks for the traps module — isolated, won't affect existing tasks."""
+
 import logging
 from celery import shared_task
 
@@ -11,6 +12,7 @@ INDICES = ["NIFTY", "BANKNIFTY", "SENSEX"]
 def snapshot_oi_flow():
     """Snapshot option chain OI every 5 min for flow analysis."""
     from .oi_flow import take_snapshot
+
     total = 0
     for idx in INDICES:
         try:
@@ -26,13 +28,19 @@ def fetch_intraday_candles():
     """Refresh VWAP + Volume Profile cache from Upstox intraday candles every 2 min."""
     from .intraday_data import get_intraday_levels
     from django.core.cache import cache
+
     for idx in INDICES:
         try:
-            cache.delete(f"intraday_levels_{idx}")   # force refresh
+            cache.delete(f"intraday_levels_{idx}")  # force refresh
             result = get_intraday_levels(idx)
             if result.get("has_data"):
-                logger.info("Intraday %s: VWAP=%.0f POC=%.0f candles=%d",
-                            idx, result["vwap"], result["poc"], result["candles_count"])
+                logger.info(
+                    "Intraday %s: VWAP=%.0f POC=%.0f candles=%d",
+                    idx,
+                    result["vwap"],
+                    result["poc"],
+                    result["candles_count"],
+                )
         except Exception as e:
             logger.warning("Intraday fetch failed for %s: %s", idx, e)
 
@@ -41,6 +49,7 @@ def fetch_intraday_candles():
 def capture_orderflow():
     """Capture bid/ask/volume orderflow every 1 min for CVD computation."""
     from .cvd_engine import capture_orderflow as _capture
+
     total = 0
     for idx in INDICES:
         try:
@@ -55,6 +64,7 @@ def capture_orderflow():
 def detect_traps():
     """Run trap detectors for all indices and save signals."""
     from .detector import detect_all_traps, save_signals
+
     for idx in INDICES:
         try:
             signals = detect_all_traps(idx)
@@ -69,6 +79,7 @@ def detect_traps():
 def compute_daily_levels():
     """Compute Smart Money levels at 8:45 AM daily."""
     from .smart_money import compute_and_save_levels
+
     for idx in INDICES:
         try:
             n = compute_and_save_levels(idx)
@@ -83,6 +94,7 @@ def cleanup_old_snapshots():
     from .models import OISnapshot, OrderFlowBar
     from django.utils import timezone
     from datetime import timedelta
+
     cutoff = timezone.now() - timedelta(days=3)
     d1, _ = OISnapshot.objects.filter(timestamp__lt=cutoff).delete()
     d2, _ = OrderFlowBar.objects.filter(timestamp__lt=cutoff).delete()

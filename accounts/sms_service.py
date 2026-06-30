@@ -13,8 +13,8 @@ import requests as _req
 logger = logging.getLogger(__name__)
 
 _API_KEY = os.environ.get("FAST2SMS_API_KEY", "")
-_PHONE   = os.environ.get("FAST2SMS_PHONE", "").replace("+91", "").strip()
-_URL     = "https://www.fast2sms.com/dev/bulkV2"
+_PHONE = os.environ.get("FAST2SMS_PHONE", "").replace("+91", "").strip()
+_URL = "https://www.fast2sms.com/dev/bulkV2"
 
 # Only notify for these indices via SMS
 SMS_INDICES = {"NIFTY", "SENSEX"}
@@ -38,13 +38,16 @@ def send_sms(message: str, phone: str = "") -> bool:
     try:
         r = _req.post(
             _URL,
-            headers={"authorization": _API_KEY, "Content-Type": "application/x-www-form-urlencoded"},
+            headers={
+                "authorization": _API_KEY,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
             data={
-                "route":              "q",        # Quick SMS (no DLT template needed)
-                "message":            msg,
-                "language":           "english",
-                "flash":              0,
-                "numbers":            number,
+                "route": "q",  # Quick SMS (no DLT template needed)
+                "message": msg,
+                "language": "english",
+                "flash": 0,
+                "numbers": number,
             },
             timeout=10,
         )
@@ -62,20 +65,21 @@ def send_sms(message: str, phone: str = "") -> bool:
 
 # ── SMS message builders ───────────────────────────────────────────────────────
 
+
 def sms_morning_setup(index: str, data: dict) -> str:
     """Compact morning setup SMS (≤ 280 chars)."""
-    sig   = data.get("signal", {})
-    bias  = sig.get("direction_bias") or sig.get("bias", "NEUTRAL")
-    side  = sig.get("direction", "WAIT")
+    sig = data.get("signal", {})
+    bias = sig.get("direction_bias") or sig.get("bias", "NEUTRAL")
+    side = sig.get("direction", "WAIT")
     strike = sig.get("strike", 0)
-    prem  = sig.get("premium", 0)
-    sl    = sig.get("sl", 0)
-    t1    = sig.get("t1", 0)
-    conf  = sig.get("confidence", 50)
-    spot  = data.get("spot", 0)
-    vix   = data.get("vix", 0)
-    pcr   = data.get("pcr", 0)
-    mp    = data.get("max_pain", 0)
+    prem = sig.get("premium", 0)
+    sl = sig.get("sl", 0)
+    t1 = sig.get("t1", 0)
+    conf = sig.get("confidence", 50)
+    spot = data.get("spot", 0)
+    vix = data.get("vix", 0)
+    pcr = data.get("pcr", 0)
+    mp = data.get("max_pain", 0)
 
     arrow = "UP" if side == "CE" else ("DN" if side == "PE" else "--")
     trade = f"BUY {side} {strike} @{prem:.0f}" if side != "WAIT" else "WAIT - no signal"
@@ -93,25 +97,25 @@ def sms_morning_setup(index: str, data: dict) -> str:
 def sms_trade_alert(alert) -> str:
     """Compact trade alert SMS (≤ 280 chars)."""
     if hasattr(alert, "__dict__"):
-        idx  = alert.index
+        idx = alert.index
         side = alert.direction
         strike = alert.strike
-        elo  = float(alert.entry_lo)
-        ehi  = float(alert.entry_hi)
-        t1   = float(alert.target1)
-        t2   = float(alert.target2)
-        sl   = float(alert.stop_loss)
+        elo = float(alert.entry_lo)
+        ehi = float(alert.entry_hi)
+        t1 = float(alert.target1)
+        t2 = float(alert.target2)
+        sl = float(alert.stop_loss)
         conf = alert.confidence
         bias = alert.bias
     else:
-        idx  = alert.get("index", "")
+        idx = alert.get("index", "")
         side = alert.get("direction", "")
         strike = alert.get("strike", 0)
-        elo  = float(alert.get("entry_lo", 0))
-        ehi  = float(alert.get("entry_hi", 0))
-        t1   = float(alert.get("target1", 0))
-        t2   = float(alert.get("target2", 0))
-        sl   = float(alert.get("stop_loss", 0))
+        elo = float(alert.get("entry_lo", 0))
+        ehi = float(alert.get("entry_hi", 0))
+        t1 = float(alert.get("target1", 0))
+        t2 = float(alert.get("target2", 0))
+        sl = float(alert.get("stop_loss", 0))
         conf = alert.get("confidence", 0)
         bias = alert.get("bias", "")
 
@@ -135,6 +139,7 @@ def sms_iv_spike(index: str, iv: float, spot: float) -> str:
 
 # ── Public notify helpers ─────────────────────────────────────────────────────
 
+
 def notify_sms_morning(index: str, data: dict):
     if index not in SMS_INDICES:
         return
@@ -142,7 +147,9 @@ def notify_sms_morning(index: str, data: dict):
 
 
 def notify_sms_alert(alert):
-    idx = getattr(alert, "index", None) or (alert.get("index") if isinstance(alert, dict) else "")
+    idx = getattr(alert, "index", None) or (
+        alert.get("index") if isinstance(alert, dict) else ""
+    )
     if idx not in SMS_INDICES:
         return
     send_sms(sms_trade_alert(alert))

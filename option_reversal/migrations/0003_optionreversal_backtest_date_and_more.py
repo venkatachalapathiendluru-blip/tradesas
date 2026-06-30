@@ -6,58 +6,121 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('option_reversal', '0002_optionreversal_atm_strike_and_more'),
+        ("option_reversal", "0002_optionreversal_atm_strike_and_more"),
     ]
 
     operations = [
         migrations.AddField(
-            model_name='optionreversal',
-            name='backtest_date',
-            field=models.DateField(blank=True, help_text='When backtest was last run', null=True),
+            model_name="optionreversal",
+            name="backtest_date",
+            field=models.DateField(
+                blank=True, help_text="When backtest was last run", null=True
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='backtest_status',
-            field=models.CharField(choices=[('PENDING', 'Pending Backtest'), ('COMPLETED', 'Backtest Completed'), ('NO_DATA', 'Insufficient Data')], default='PENDING', help_text='Backtest processing status', max_length=20),
+            model_name="optionreversal",
+            name="backtest_status",
+            field=models.CharField(
+                choices=[
+                    ("PENDING", "Pending Backtest"),
+                    ("COMPLETED", "Backtest Completed"),
+                    ("NO_DATA", "Insufficient Data"),
+                ],
+                default="PENDING",
+                help_text="Backtest processing status",
+                max_length=20,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='drawdown_pct',
-            field=models.DecimalField(decimal_places=2, default=0, help_text='Maximum drawdown % from entry', max_digits=6),
+            model_name="optionreversal",
+            name="drawdown_pct",
+            field=models.DecimalField(
+                decimal_places=2,
+                default=0,
+                help_text="Maximum drawdown % from entry",
+                max_digits=6,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='hit_target',
-            field=models.CharField(blank=True, choices=[('T1', 'Target 1 Hit'), ('T2', 'Target 2 Hit'), ('T3', 'Target 3 Hit'), ('SL', 'Stop Loss Hit'), ('NONE', 'None Hit')], help_text='Which level was hit first', max_length=10, null=True),
+            model_name="optionreversal",
+            name="hit_target",
+            field=models.CharField(
+                blank=True,
+                choices=[
+                    ("T1", "Target 1 Hit"),
+                    ("T2", "Target 2 Hit"),
+                    ("T3", "Target 3 Hit"),
+                    ("SL", "Stop Loss Hit"),
+                    ("NONE", "None Hit"),
+                ],
+                help_text="Which level was hit first",
+                max_length=10,
+                null=True,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='max_premium',
-            field=models.DecimalField(blank=True, decimal_places=2, help_text='Highest premium achieved during backtest period', max_digits=10, null=True),
+            model_name="optionreversal",
+            name="max_premium",
+            field=models.DecimalField(
+                blank=True,
+                decimal_places=2,
+                help_text="Highest premium achieved during backtest period",
+                max_digits=10,
+                null=True,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='min_premium',
-            field=models.DecimalField(blank=True, decimal_places=2, help_text='Lowest premium achieved during backtest period', max_digits=10, null=True),
+            model_name="optionreversal",
+            name="min_premium",
+            field=models.DecimalField(
+                blank=True,
+                decimal_places=2,
+                help_text="Lowest premium achieved during backtest period",
+                max_digits=10,
+                null=True,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='predicted_success_rate',
-            field=models.DecimalField(blank=True, decimal_places=2, help_text='Predicted success rate based on historical similar signals', max_digits=5, null=True),
+            model_name="optionreversal",
+            name="predicted_success_rate",
+            field=models.DecimalField(
+                blank=True,
+                decimal_places=2,
+                help_text="Predicted success rate based on historical similar signals",
+                max_digits=5,
+                null=True,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='profit_pct',
-            field=models.DecimalField(decimal_places=2, default=0, help_text='Maximum profit % reached', max_digits=6),
+            model_name="optionreversal",
+            name="profit_pct",
+            field=models.DecimalField(
+                decimal_places=2,
+                default=0,
+                help_text="Maximum profit % reached",
+                max_digits=6,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='result',
-            field=models.CharField(choices=[('PASS', 'Target Hit'), ('FAIL', 'Stop Loss Hit'), ('HOLD', 'No Clear Outcome'), ('EXPIRED', 'Expired Without Hit')], default='HOLD', help_text='Backtest outcome', max_length=10),
+            model_name="optionreversal",
+            name="result",
+            field=models.CharField(
+                choices=[
+                    ("PASS", "Target Hit"),
+                    ("FAIL", "Stop Loss Hit"),
+                    ("HOLD", "No Clear Outcome"),
+                    ("EXPIRED", "Expired Without Hit"),
+                ],
+                default="HOLD",
+                help_text="Backtest outcome",
+                max_length=10,
+            ),
         ),
         migrations.AddField(
-            model_name='optionreversal',
-            name='time_to_hit',
-            field=models.DurationField(blank=True, help_text='Time taken to hit target/SL', null=True),
+            model_name="optionreversal",
+            name="time_to_hit",
+            field=models.DurationField(
+                blank=True, help_text="Time taken to hit target/SL", null=True
+            ),
         ),
     ]

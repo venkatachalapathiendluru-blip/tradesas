@@ -73,7 +73,7 @@
     <button onclick="generateAlert()" id="genBtn" style="padding:7px 16px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-weight:700;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
       <i class="bi bi-lightning-fill"></i> Generate Alert
     </button>
-    <a href="/marketdata/daily-setup/?index={{ index }}" style="padding:7px 12px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;text-decoration:none;">
+    <a href="/marketdata/war-room/?index={{ index }}" style="padding:7px 12px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;text-decoration:none;">
       <i class="bi bi-graph-up"></i> Daily Setup
     </a>
   </div>
@@ -114,7 +114,7 @@
     <b style="color:{% if current_direction == 'CE' %}var(--green){% else %}var(--red){% endif %};">{{ current_direction }}{% if current_conf %} ({{ current_conf }}% confidence){% endif %}</b>.
     Close this alert and generate a fresh one when signals realign.
   </div>
-  <a href="/marketdata/daily-setup/?index={{ index }}" style="white-space:nowrap;font-size:11px;padding:5px 10px;border-radius:6px;background:rgba(234,179,8,.15);color:var(--warn);border:1px solid rgba(234,179,8,.3);text-decoration:none;flex-shrink:0;">View Daily Setup →</a>
+  <a href="/marketdata/war-room/?index={{ index }}" style="white-space:nowrap;font-size:11px;padding:5px 10px;border-radius:6px;background:rgba(234,179,8,.15);color:var(--warn);border:1px solid rgba(234,179,8,.3);text-decoration:none;flex-shrink:0;">View Daily Setup →</a>
 </div>
 {% endif %}
 <div class="alert-card {{ alert.direction }}" id="ac-{{ alert.id }}">

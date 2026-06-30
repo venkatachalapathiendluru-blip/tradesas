@@ -19,7 +19,9 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="tradealert",
             name="trigger_level",
-            field=models.DecimalField(blank=True, decimal_places=2, max_digits=10, null=True),
+            field=models.DecimalField(
+                blank=True, decimal_places=2, max_digits=10, null=True
+            ),
         ),
         migrations.AddField(
             model_name="tradealert",
@@ -60,7 +62,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="NewsMarketImpact",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("index", models.CharField(db_index=True, max_length=10)),
                 ("headline", models.CharField(blank=True, max_length=500)),
                 ("source", models.CharField(blank=True, max_length=120)),
@@ -73,13 +83,26 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ["-created_at"],
-                "indexes": [models.Index(fields=["index", "-created_at"], name="marketdata__index_7d80b6_idx")],
+                "indexes": [
+                    models.Index(
+                        fields=["index", "-created_at"],
+                        name="marketdata__index_7d80b6_idx",
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
             name="PatternMemory",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("index", models.CharField(db_index=True, max_length=10)),
                 ("setup_key", models.CharField(db_index=True, max_length=120)),
                 ("regime", models.CharField(blank=True, max_length=40)),
@@ -96,15 +119,39 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ["-updated_at"],
-                "unique_together": {("index", "setup_key", "regime", "session_phase", "expiry_bucket")},
+                "unique_together": {
+                    ("index", "setup_key", "regime", "session_phase", "expiry_bucket")
+                },
             },
         ),
         migrations.CreateModel(
             name="SmartMoneySnapshot",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("index", models.CharField(db_index=True, max_length=10)),
-                ("direction", models.CharField(choices=[("BULLISH", "Bullish"), ("BEARISH", "Bearish"), ("HEDGED", "Hedged"), ("TRAP", "Trap"), ("EXITING_POSITIONS", "Exiting Positions"), ("NEUTRAL", "Neutral")], default="NEUTRAL", max_length=20)),
+                (
+                    "direction",
+                    models.CharField(
+                        choices=[
+                            ("BULLISH", "Bullish"),
+                            ("BEARISH", "Bearish"),
+                            ("HEDGED", "Hedged"),
+                            ("TRAP", "Trap"),
+                            ("EXITING_POSITIONS", "Exiting Positions"),
+                            ("NEUTRAL", "Neutral"),
+                        ],
+                        default="NEUTRAL",
+                        max_length=20,
+                    ),
+                ),
                 ("score", models.FloatField(default=0)),
                 ("ce_oi_change", models.BigIntegerField(default=0)),
                 ("pe_oi_change", models.BigIntegerField(default=0)),
@@ -117,13 +164,26 @@ class Migration(migrations.Migration):
             ],
             options={
                 "ordering": ["-created_at"],
-                "indexes": [models.Index(fields=["index", "-created_at"], name="marketdata__index_0aab68_idx")],
+                "indexes": [
+                    models.Index(
+                        fields=["index", "-created_at"],
+                        name="marketdata__index_0aab68_idx",
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
             name="VolatilityEvent",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("index", models.CharField(db_index=True, max_length=10)),
                 ("event_type", models.CharField(max_length=40)),
                 ("vix", models.FloatField(default=0)),
@@ -138,37 +198,98 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="SignalLifecycleEvent",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("index", models.CharField(db_index=True, max_length=10)),
-                ("state", models.CharField(choices=[("WATCHING", "Watching"), ("FORMING", "Forming"), ("READY", "Ready"), ("TRIGGERED", "Triggered"), ("ACTIVE", "Active"), ("TARGET_HIT", "Target Hit"), ("SL_HIT", "Stop Loss Hit"), ("CANCELLED", "Cancelled"), ("EXPIRED", "Expired")], max_length=20)),
+                (
+                    "state",
+                    models.CharField(
+                        choices=[
+                            ("WATCHING", "Watching"),
+                            ("FORMING", "Forming"),
+                            ("READY", "Ready"),
+                            ("TRIGGERED", "Triggered"),
+                            ("ACTIVE", "Active"),
+                            ("TARGET_HIT", "Target Hit"),
+                            ("SL_HIT", "Stop Loss Hit"),
+                            ("CANCELLED", "Cancelled"),
+                            ("EXPIRED", "Expired"),
+                        ],
+                        max_length=20,
+                    ),
+                ),
                 ("previous_state", models.CharField(blank=True, max_length=20)),
                 ("reason", models.TextField(blank=True)),
                 ("payload", models.JSONField(blank=True, default=dict)),
                 ("created_at", models.DateTimeField(auto_now_add=True, db_index=True)),
-                ("alert", models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.CASCADE, related_name="lifecycle_events", to="marketdata.tradealert")),
+                (
+                    "alert",
+                    models.ForeignKey(
+                        blank=True,
+                        null=True,
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="lifecycle_events",
+                        to="marketdata.tradealert",
+                    ),
+                ),
             ],
             options={
                 "ordering": ["-created_at"],
-                "indexes": [models.Index(fields=["index", "-created_at"], name="marketdata__index_7ad4ac_idx")],
+                "indexes": [
+                    models.Index(
+                        fields=["index", "-created_at"],
+                        name="marketdata__index_7ad4ac_idx",
+                    )
+                ],
             },
         ),
         migrations.CreateModel(
             name="SignalFailureDiagnosis",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("primary_reason", models.CharField(max_length=80)),
                 ("reasons", models.JSONField(blank=True, default=list)),
                 ("missed_confirmations", models.JSONField(blank=True, default=list)),
                 ("market_context", models.JSONField(blank=True, default=dict)),
                 ("explanation", models.TextField(blank=True)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
-                ("alert", models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name="failure_diagnosis", to="marketdata.tradealert")),
+                (
+                    "alert",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="failure_diagnosis",
+                        to="marketdata.tradealert",
+                    ),
+                ),
             ],
         ),
         migrations.CreateModel(
             name="TradeExecutionQuality",
             fields=[
-                ("id", models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.BigAutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("entry_timing_quality", models.FloatField(default=0)),
                 ("exit_timing_quality", models.FloatField(default=0)),
                 ("rr_quality", models.FloatField(default=0)),
@@ -180,7 +301,14 @@ class Migration(migrations.Migration):
                 ("notes", models.JSONField(blank=True, default=list)),
                 ("created_at", models.DateTimeField(auto_now_add=True)),
                 ("updated_at", models.DateTimeField(auto_now=True)),
-                ("alert", models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name="execution_quality", to="marketdata.tradealert")),
+                (
+                    "alert",
+                    models.OneToOneField(
+                        on_delete=django.db.models.deletion.CASCADE,
+                        related_name="execution_quality",
+                        to="marketdata.tradealert",
+                    ),
+                ),
             ],
         ),
     ]

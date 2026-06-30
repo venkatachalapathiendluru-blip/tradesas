@@ -1,199 +1,259 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
-{% block title %}Live Market Monitor — TradeAssist{% endblock %}
+{% block title %}Index Pulse — TradeAssist{% endblock %}
 
 {% block extra_css %}
-.mm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-bottom:16px}
-.mm-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden}
-.mm-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--b)}
-.mm-idx{font-size:16px;font-weight:800;color:var(--t1)}
-.mm-spot{font-size:26px;font-weight:900;font-family:var(--mono);color:var(--t1)}
-.mm-body{padding:14px 16px}
-.mm-sig{display:flex;align-items:center;gap:10px;padding:10px 13px;border-radius:10px;margin-bottom:12px}
-.mm-sig.ce{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3)}
-.mm-sig.pe{background:rgba(244,63,94,.1);border:1px solid rgba(244,63,94,.3)}
-.mm-sig.wait{background:rgba(255,255,255,.04);border:1px solid var(--b)}
-.sig-label{font-size:17px;font-weight:900;font-family:var(--mono)}
-.ce .sig-label{color:var(--green)}.pe .sig-label{color:var(--red)}.wait .sig-label{color:var(--t3)}
-.strike-tbl{width:100%;font-size:11px;border-collapse:collapse}
-.strike-tbl th{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);font-weight:700;padding:5px 7px;text-align:right;white-space:nowrap}
-.strike-tbl th:first-child,.strike-tbl td:first-child{text-align:center;font-weight:700}
-.strike-tbl td{padding:5px 7px;border-top:1px solid rgba(255,255,255,.04);text-align:right;font-family:var(--mono)}
-.strike-tbl tr.atm-row{background:rgba(249,115,22,.07)}
-.strike-tbl tr.atm-row td{color:var(--acc)}
-.ce-col{color:var(--green)} .pe-col{color:var(--red)}
-.safety-pill{font-size:10px;font-weight:700;padding:2px 7px;border-radius:5px;display:inline-block;margin-top:2px}
-.pcr-row{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--t2);margin-bottom:10px}
-.pcr-bar{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
-.pcr-fill{height:100%;border-radius:3px;transition:width .4s}
-.live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;animation:pdot 1.4s infinite;margin-right:4px;vertical-align:middle}
-.closed-dot{width:7px;height:7px;border-radius:50%;background:var(--t3);display:inline-block;margin-right:4px;vertical-align:middle}
-@keyframes pdot{0%,100%{opacity:1}50%{opacity:.25}}
-.no-data-msg{text-align:center;padding:24px 16px;color:var(--t3)}
-.sum-bar{display:flex;gap:16px;flex-wrap:wrap;margin-bottom:14px;padding:12px 16px;background:rgba(255,255,255,.025);border:1px solid var(--b);border-radius:12px;align-items:center}
-.sum-kpi .kv{font-size:20px;font-weight:800;font-family:var(--mono)}
-.sum-kpi .kl{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-top:2px}
+/* ── Monitor design tokens ── */
+.mon-kpi-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:18px;}
+.mon-kpi{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;}
+.mon-kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--kpi-clr,var(--info));}
+.mon-kpi-lbl{font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:6px;}
+.mon-kpi-val{font-size:22px;font-weight:900;font-family:var(--mono);color:var(--kpi-clr,var(--text));}
+.mon-kpi-sub{font-size:10px;color:var(--muted-2);margin-top:3px;}
+
+/* ── Index cards ── */
+.mon-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px;}
+@media(max-width:900px){.mon-grid{grid-template-columns:1fr;}}
+.mon-card{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;}
+.mon-card-head{padding:14px 18px 10px;border-bottom:1px solid var(--border);}
+.mon-idx-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
+.mon-idx-name{font-size:12px;font-weight:800;letter-spacing:.5px;color:var(--muted);}
+.mon-safety-pill{font-size:9px;font-weight:800;padding:2px 8px;border-radius:20px;}
+.mon-spot{font-size:34px;font-weight:900;font-family:var(--mono);color:var(--text);letter-spacing:-1px;line-height:1;}
+.mon-chg{font-size:12px;font-weight:700;margin-top:4px;}
+
+/* ── Signal hero ── */
+.mon-sig{margin:12px 18px;border-radius:12px;padding:14px 16px;text-align:center;position:relative;overflow:hidden;}
+.mon-sig.ce{background:linear-gradient(135deg,rgba(22,199,132,.12),rgba(22,199,132,.05));border:1.5px solid rgba(22,199,132,.3);}
+.mon-sig.pe{background:linear-gradient(135deg,rgba(255,77,109,.12),rgba(255,77,109,.05));border:1.5px solid rgba(255,77,109,.3);}
+.mon-sig.wait{background:rgba(255,255,255,.03);border:1px solid var(--border);}
+.mon-sig-dir{font-size:20px;font-weight:900;letter-spacing:.5px;}
+.mon-sig.ce .mon-sig-dir{color:var(--success);text-shadow:0 0 20px rgba(22,199,132,.35);}
+.mon-sig.pe .mon-sig-dir{color:var(--danger);text-shadow:0 0 20px rgba(255,77,109,.35);}
+.mon-sig.wait .mon-sig-dir{color:var(--muted-2);}
+.mon-sig-sub{font-size:11px;margin-top:3px;}
+.mon-sig.ce .mon-sig-sub{color:rgba(22,199,132,.7);}
+.mon-sig.pe .mon-sig-sub{color:rgba(255,77,109,.7);}
+.mon-sig.wait .mon-sig-sub{color:var(--muted-2);}
+
+/* ── KPI row inside card ── */
+.mon-body{padding:0 18px 14px;flex:1;}
+.mon-stat-row{display:flex;gap:16px;margin-bottom:12px;margin-top:12px;}
+.mon-stat{flex:1;}
+.mon-stat-lbl{font-size:8px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--muted-2);margin-bottom:3px;}
+.mon-stat-val{font-size:16px;font-weight:800;font-family:var(--mono);}
+
+/* ── PCR bar ── */
+.mon-pcr-wrap{margin-bottom:12px;}
+.mon-pcr-lbl{display:flex;justify-content:space-between;font-size:9px;color:var(--muted-2);margin-bottom:4px;}
+.mon-pcr-track{height:6px;background:rgba(255,255,255,.07);border-radius:3px;overflow:hidden;}
+.mon-pcr-fill{height:100%;border-radius:3px;transition:width .5s ease;}
+
+/* ── Strike mini table ── */
+.mon-chain{width:100%;border-collapse:collapse;font-size:10px;}
+.mon-chain th{font-size:8px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted-2);padding:4px 6px;text-align:right;border-bottom:1px solid var(--border);}
+.mon-chain th:first-child{text-align:left;}
+.mon-chain td{padding:4px 6px;text-align:right;font-family:var(--mono);font-size:10px;border-bottom:1px solid rgba(255,255,255,.025);}
+.mon-chain td:first-child{text-align:left;font-weight:700;color:var(--text);}
+.mon-chain tr.atm{background:rgba(59,130,246,.06);}
+.mon-chain tr.atm td{color:var(--info);}
+.mon-chain .ce-v{color:var(--success);}
+.mon-chain .pe-v{color:var(--danger);}
+
+/* ── OI bar cell ── */
+.oi-bar{display:inline-block;height:4px;border-radius:2px;vertical-align:middle;margin-left:4px;}
+
+/* ── No data state ── */
+.mon-nodata{text-align:center;padding:36px 20px;color:var(--muted-2);}
+.mon-nodata i{font-size:28px;display:block;margin-bottom:8px;opacity:.3;}
+
+/* ── Header ── */
+.mon-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;flex-wrap:wrap;gap:8px;}
+.mon-live-dot{width:7px;height:7px;border-radius:50%;background:var(--success);display:inline-block;animation:blink 1.4s infinite;margin-right:6px;vertical-align:middle;}
+.mon-closed-dot{width:7px;height:7px;border-radius:50%;background:var(--muted-2);display:inline-block;margin-right:6px;vertical-align:middle;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+
+/* ── Guide ── */
+.mon-guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;font-size:11px;color:var(--muted);line-height:1.65;}
 {% endblock %}
 
 {% block content %}
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+
+<!-- Header -->
+<div class="mon-hdr">
   <div>
-    <div style="font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;margin-bottom:3px;color:{% if market_open %}var(--green){% else %}var(--t3){% endif %}">
-      {% if market_open %}<span class="live-dot"></span>LIVE{% else %}<span class="closed-dot"></span>MARKET CLOSED{% endif %}
+    <div style="font-size:10px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:4px;display:flex;align-items:center;">
+      {% if market_open %}
+        <span class="mon-live-dot"></span><span style="color:var(--success);">LIVE MARKET</span>
+      {% else %}
+        <span class="mon-closed-dot"></span><span style="color:var(--muted-2);">MARKET CLOSED</span>
+      {% endif %}
     </div>
-    <h1 style="font-size:22px;font-weight:800;margin:0">Live Market Monitor</h1>
-    <div style="font-size:11px;color:var(--t3);margin-top:3px">Real-time option chain · NIFTY · SENSEX · BANKNIFTY</div>
+    <h1 style="font-size:22px;font-weight:900;margin:0;letter-spacing:-.3px;">Index Pulse</h1>
+    <div style="font-size:11px;color:var(--muted-2);margin-top:3px;">Real-time option chain · NIFTY · SENSEX · BANKNIFTY · auto-refreshes every 30s</div>
   </div>
-  <button onclick="location.reload()" style="padding:7px 16px;border-radius:8px;background:var(--blue);color:#fff;border:none;font-size:12px;font-weight:700;cursor:pointer"><i class="bi bi-arrow-clockwise"></i> Refresh</button>
+  <button onclick="location.reload()" style="display:flex;align-items:center;gap:6px;padding:8px 16px;border-radius:10px;background:rgba(59,130,246,.1);color:var(--info);border:1px solid rgba(59,130,246,.25);font-size:12px;font-weight:700;cursor:pointer;">
+    <i class="bi bi-arrow-clockwise"></i> Refresh
+  </button>
 </div>
 
-<!-- Summary bar -->
-<div class="sum-bar">
+<!-- KPI Strip -->
+<div class="mon-kpi-strip">
   {% if vix_val %}
-  <div class="sum-kpi" style="text-align:center;min-width:70px">
-    <div class="kv" style="color:{% if vix_val < 15 %}var(--green){% elif vix_val < 20 %}var(--gold){% else %}var(--red){% endif %}">{{ vix_val|floatformat:2 }}</div>
-    <div class="kl">India VIX</div>
+  <div class="mon-kpi" style="--kpi-clr:{% if vix_val < 14 %}var(--success){% elif vix_val < 18 %}#fbbf24{% else %}var(--danger){% endif %}">
+    <div class="mon-kpi-lbl">India VIX</div>
+    <div class="mon-kpi-val">{{ vix_val|floatformat:2 }}</div>
+    <div class="mon-kpi-sub">{% if vix_val < 14 %}Low — safe{% elif vix_val < 18 %}Normal{% elif vix_val < 22 %}Elevated{% else %}High — caution{% endif %}</div>
   </div>
   {% endif %}
-  {% for d in indices_data %}{% if d.spot %}
-  <div class="sum-kpi" style="text-align:center;min-width:90px">
-    <div class="kv">{{ d.spot|floatformat:0 }}</div>
-    <div class="kl">{{ d.name }}</div>
+  {% for d in indices_data %}
+  <div class="mon-kpi" style="--kpi-clr:{% if d.direction == 'CE' %}var(--success){% elif d.direction == 'PE' %}var(--danger){% else %}var(--info){% endif %}">
+    <div class="mon-kpi-lbl">{{ d.name }} Spot</div>
+    <div class="mon-kpi-val">{% if d.spot %}₹{{ d.spot|floatformat:0 }}{% else %}—{% endif %}</div>
+    <div class="mon-kpi-sub">
+      {% if d.direction == 'CE' %}<span style="color:var(--success);">▲ BUY CE</span>
+      {% elif d.direction == 'PE' %}<span style="color:var(--danger);">▼ BUY PE</span>
+      {% else %}<span style="color:var(--muted-2);">— WAIT</span>{% endif %}
+    </div>
   </div>
-  {% if d.safety_score %}
-  <div class="sum-kpi" style="text-align:center;min-width:80px">
-    <div class="kv" style="color:{% if d.safety_score >= 60 %}var(--green){% elif d.safety_score >= 40 %}var(--gold){% else %}var(--red){% endif %}">{{ d.safety_score }}/100</div>
-    <div class="kl">{{ d.name }} Safety</div>
+  {% endfor %}
+  {% for d in indices_data %}{% if d.safety_score %}
+  <div class="mon-kpi" style="--kpi-clr:{% if d.safety_score >= 60 %}var(--success){% elif d.safety_score >= 40 %}#fbbf24{% else %}var(--danger){% endif %}">
+    <div class="mon-kpi-lbl">{{ d.name }} Safety</div>
+    <div class="mon-kpi-val">{{ d.safety_score }}<span style="font-size:14px;font-weight:500;">/100</span></div>
+    <div class="mon-kpi-sub">{{ d.safety_verdict|default:"—" }}</div>
   </div>
-  {% endif %}
   {% endif %}{% endfor %}
-  {% if not market_open %}
-  <div style="font-size:11px;color:var(--t3);flex:1">Live data available Mon–Fri 9:15 AM – 3:30 PM IST</div>
-  {% endif %}
 </div>
 
-<!-- Index cards -->
-<div class="mm-grid">
+<!-- Index Cards -->
+<div class="mon-grid">
 {% for d in indices_data %}
-<div class="mm-card">
-  <div class="mm-head">
-    <div>
-      <div class="mm-idx"><i class="bi bi-graph-up-arrow" style="color:var(--blue);font-size:12px;margin-right:5px"></i>{{ d.name }}</div>
+<div class="mon-card">
+
+  <!-- Card header: index name + spot -->
+  <div class="mon-card-head">
+    <div class="mon-idx-row">
+      <div class="mon-idx-name"><i class="bi bi-graph-up-arrow" style="color:var(--info);margin-right:5px;font-size:10px;"></i>{{ d.name }}</div>
       {% if d.safety_score %}
-      <span class="safety-pill" style="background:rgba({% if d.safety_score >= 60 %}34,197,94{% elif d.safety_score >= 40 %}245,158,11{% else %}244,63,94{% endif %},.12);color:{% if d.safety_score >= 60 %}var(--green){% elif d.safety_score >= 40 %}var(--gold){% else %}var(--red){% endif %}">Safety {{ d.safety_score }}/100</span>
+      <span class="mon-safety-pill" style="background:rgba({% if d.safety_score >= 60 %}22,199,132{% elif d.safety_score >= 40 %}245,158,11{% else %}255,77,109{% endif %},.12);color:{% if d.safety_score >= 60 %}var(--success){% elif d.safety_score >= 40 %}#f59e0b{% else %}var(--danger){% endif %}">
+        Safety {{ d.safety_score }}/100
+      </span>
       {% endif %}
     </div>
     {% if d.spot %}
-    <div class="mm-spot">₹{{ d.spot|floatformat:0 }}</div>
+    <div class="mon-spot">₹{{ d.spot|floatformat:0 }}</div>
+    {% if d.atm %}
+    <div style="font-size:10px;color:var(--muted-2);margin-top:3px;">ATM <span style="font-family:var(--mono);color:var(--info);font-weight:700;">{{ d.atm }}</span></div>
+    {% endif %}
     {% else %}
-    <div style="font-size:12px;color:var(--t3);font-style:italic">No live feed</div>
+    <div style="font-size:14px;color:var(--muted-2);margin-top:6px;font-style:italic;">No live feed</div>
     {% endif %}
   </div>
 
-  <div class="mm-body">
-    {% if d.spot %}
-    <!-- Signal box -->
-    {% if d.direction == 'CE' %}
-    <div class="mm-sig ce">
-      <div class="sig-label">▲ BUY CE</div>
-      <div>
-        <div style="font-size:12px;font-weight:700;color:var(--green)">{{ d.atm }} CE</div>
-        {% if d.premium %}<div style="font-size:10px;color:var(--t2)">Premium ₹{{ d.premium|floatformat:0 }}</div>{% endif %}
-      </div>
-    </div>
-    {% elif d.direction == 'PE' %}
-    <div class="mm-sig pe">
-      <div class="sig-label">▼ BUY PE</div>
-      <div>
-        <div style="font-size:12px;font-weight:700;color:var(--red)">{{ d.atm }} PE</div>
-        {% if d.premium %}<div style="font-size:10px;color:var(--t2)">Premium ₹{{ d.premium|floatformat:0 }}</div>{% endif %}
-      </div>
-    </div>
-    {% else %}
-    <div class="mm-sig wait">
-      <div class="sig-label">— WAIT</div>
-      <div style="font-size:11px;color:var(--t3)">No clear signal · watch the ATM</div>
-    </div>
-    {% endif %}
+  {% if d.spot %}
 
-    <!-- ATM info row -->
-    <div style="display:flex;gap:14px;margin-bottom:10px">
-      <div>
-        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3)">ATM Strike</div>
-        <div style="font-size:15px;font-weight:700;font-family:var(--mono);color:var(--acc)">{{ d.atm }}</div>
-      </div>
-      {% if d.pcr %}
-      <div>
-        <div style="font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3)">PCR</div>
-        <div style="font-size:15px;font-weight:700;font-family:var(--mono);color:{% if d.pcr > 1.2 %}var(--red){% elif d.pcr < 0.8 %}var(--green){% else %}var(--gold){% endif %}">{{ d.pcr|floatformat:2 }}</div>
-      </div>
-      {% endif %}
-    </div>
+  <!-- Signal hero -->
+  {% if d.direction == 'CE' %}
+  <div class="mon-sig ce">
+    <div class="mon-sig-dir">▲ BUY CALL</div>
+    <div class="mon-sig-sub">{{ d.atm }} CE{% if d.premium %} · Premium ₹{{ d.premium|floatformat:0 }}{% endif %}</div>
+  </div>
+  {% elif d.direction == 'PE' %}
+  <div class="mon-sig pe">
+    <div class="mon-sig-dir">▼ BUY PUT</div>
+    <div class="mon-sig-sub">{{ d.atm }} PE{% if d.premium %} · Premium ₹{{ d.premium|floatformat:0 }}{% endif %}</div>
+  </div>
+  {% else %}
+  <div class="mon-sig wait">
+    <div class="mon-sig-dir">— WAIT</div>
+    <div class="mon-sig-sub">No clear directional signal</div>
+  </div>
+  {% endif %}
 
-    <!-- PCR bar -->
+  <div class="mon-body">
+    <!-- PCR -->
     {% if d.pcr %}
-    <div class="pcr-row">
-      <span style="min-width:20px;text-align:right;color:var(--green)">CE</span>
-      <div class="pcr-bar">
-        <div class="pcr-fill" style="background:{% if d.pcr > 1 %}var(--red){% else %}var(--green){% endif %};width:{% if d.pcr > 2 %}100{% else %}{{ d.pcr|floatformat:0 }}0{% endif %}%"></div>
+    <div class="mon-pcr-wrap">
+      <div class="mon-pcr-lbl">
+        <span><span style="color:var(--success);">Calls</span> ←PCR {{ d.pcr|floatformat:2 }}→ <span style="color:var(--danger);">Puts</span></span>
+        <span style="color:{% if d.pcr > 1.2 %}var(--danger){% elif d.pcr < 0.8 %}var(--success){% else %}#fbbf24{% endif %};">
+          {% if d.pcr > 1.2 %}Bearish{% elif d.pcr < 0.8 %}Bullish{% else %}Neutral{% endif %}
+        </span>
       </div>
-      <span style="min-width:20px;color:var(--red)">PE</span>
+      <div class="mon-pcr-track">
+        {% with pct=d.pcr|floatformat:0 %}
+        <div class="mon-pcr-fill" style="width:{% if d.pcr > 2 %}100{% elif d.pcr < 0.5 %}10{% else %}{{ d.pcr|floatformat:0 }}0{% endif %}%;background:{% if d.pcr > 1.2 %}var(--danger){% elif d.pcr < 0.8 %}var(--success){% else %}#f59e0b{% endif %};"></div>
+        {% endwith %}
+      </div>
     </div>
     {% endif %}
 
-    <!-- Strike chain table -->
+    <!-- ATM Straddle Strike chain -->
     {% if d.top_strikes %}
-    <table class="strike-tbl">
+    <table class="mon-chain">
       <thead>
         <tr>
           <th>Strike</th>
-          <th class="ce-col">CE LTP</th>
-          <th class="ce-col">CE OI</th>
-          <th class="pe-col">PE LTP</th>
-          <th class="pe-col">PE OI</th>
+          <th class="ce-v">CE ₹</th>
+          <th class="ce-v">CE OI</th>
+          <th class="pe-v">PE ₹</th>
+          <th class="pe-v">PE OI</th>
         </tr>
       </thead>
       <tbody>
         {% for row in d.top_strikes %}
-        <tr {% if row.is_atm %}class="atm-row"{% endif %}>
-          <td>{{ row.strike }}{% if row.is_atm %} ★{% endif %}</td>
-          <td class="ce-col">{{ row.ce_ltp|floatformat:1 }}</td>
-          <td class="ce-col" style="font-size:10px">{{ row.ce_oi|floatformat:0 }}</td>
-          <td class="pe-col">{{ row.pe_ltp|floatformat:1 }}</td>
-          <td class="pe-col" style="font-size:10px">{{ row.pe_oi|floatformat:0 }}</td>
+        <tr {% if row.is_atm %}class="atm"{% endif %}>
+          <td>{{ row.strike }}{% if row.is_atm %} <span style="font-size:8px;background:rgba(59,130,246,.2);color:var(--info);padding:0 4px;border-radius:3px;">ATM</span>{% endif %}</td>
+          <td class="ce-v">{{ row.ce_ltp|floatformat:1 }}</td>
+          <td class="ce-v" style="font-size:9px;color:var(--muted-2);">{{ row.ce_oi|floatformat:0 }}</td>
+          <td class="pe-v">{{ row.pe_ltp|floatformat:1 }}</td>
+          <td class="pe-v" style="font-size:9px;color:var(--muted-2);">{{ row.pe_oi|floatformat:0 }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     {% endif %}
-
-    {% else %}
-    <!-- No live data -->
-    <div class="no-data-msg">
-      <i class="bi bi-reception-0" style="font-size:32px;display:block;margin-bottom:8px;opacity:.4"></i>
-      <div style="font-size:13px;font-weight:600;margin-bottom:4px">No live feed</div>
-      <div style="font-size:11px">Option chain data available<br>Mon–Fri 9:15 AM – 3:30 PM IST</div>
-    </div>
-    {% endif %}
   </div>
+
+  {% else %}
+  <!-- No live data -->
+  <div class="mon-nodata">
+    <i class="bi bi-wifi-off"></i>
+    <div style="font-size:12px;font-weight:600;margin-bottom:4px;">No live data</div>
+    <div style="font-size:10px;">Available Mon–Fri 9:15 AM – 3:30 PM IST</div>
+    <div style="font-size:10px;margin-top:6px;color:var(--info);">Connect Upstox to enable live feed →</div>
+  </div>
+  {% endif %}
+
 </div>
 {% endfor %}
 </div>
 
-<!-- Beginner guide -->
-<div class="page-card">
-  <div class="page-hd"><i class="bi bi-info-circle-fill" style="color:var(--blue)"></i> How to Read This Monitor</div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;font-size:12px;color:var(--t2);line-height:1.6">
-    <div><b style="color:var(--green)">▲ BUY CE</b> — Bullish signal. Buy a Call option at the ATM strike shown.</div>
-    <div><b style="color:var(--red)">▼ BUY PE</b> — Bearish signal. Buy a Put option at the ATM strike shown.</div>
-    <div><b style="color:var(--t1)">ATM Strike ★</b> — At The Money = closest strike to current spot. Best liquidity.</div>
-    <div><b style="color:var(--t1)">PCR &gt;1.2</b> — Bearish sentiment (more Puts). <b>PCR &lt;0.8</b> — Bullish (more Calls). 0.8–1.2 = neutral.</div>
-    <div><b style="color:var(--gold)">VIX &lt;15</b> — Low volatility, cheaper premiums, safer to trade. <b>VIX &gt;20</b> = avoid.</div>
-    <div><b style="color:var(--t1)">CE OI / PE OI</b> — Open Interest shows where big traders have positions. High OI = key level.</div>
+<!-- Guide -->
+<div style="background:var(--bg-card);border:1px solid var(--border);border-radius:14px;padding:16px 20px;">
+  <div style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted-2);margin-bottom:12px;">How to Read This Monitor</div>
+  <div class="mon-guide">
+    <div><b style="color:var(--success);">▲ BUY CALL</b> — Bullish. Buy ATM Call option shown. Enter when spot > sniper level.</div>
+    <div><b style="color:var(--danger);">▼ BUY PUT</b> — Bearish. Buy ATM Put option shown. Enter when spot < sniper level.</div>
+    <div><b style="color:var(--text);">ATM ★</b> — At-The-Money strike. Best liquidity, tightest spreads for entry/exit.</div>
+    <div><b style="color:var(--text);">PCR &gt; 1.2</b> — Put heavy = bearish bias. <b>PCR &lt; 0.8</b> = bullish. 0.8–1.2 = sideways.</div>
+    <div><b style="color:var(--warning);">VIX 15–18</b> — Sweet spot for option buying. Below 13 = IV crush risk. Above 22 = avoid.</div>
+    <div><b style="color:var(--text);">Safety Score</b> — 60+ = safe to buy. 40–60 = caution. Below 40 = avoid buying options.</div>
   </div>
 </div>
 
 {% if market_open %}
-<script>setTimeout(() => location.reload(), 30000);</script>
+<script>
+(function(){
+  let t = 30;
+  const btn = document.querySelector('.mon-hdr button');
+  const iv = setInterval(()=>{
+    t--;
+    if(btn) btn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Refresh (' + t + 's)';
+    if(t <= 0){ clearInterval(iv); location.reload(); }
+  }, 1000);
+})();
+</script>
 {% endif %}
 {% endblock %}

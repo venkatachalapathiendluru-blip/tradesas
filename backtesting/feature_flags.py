@@ -13,6 +13,7 @@ Setting flags:
     In .env:  FEATURE_ORDERFLOW_GATE=true
     Or at runtime: FLAGS.orderflow_gate = True  (test only)
 """
+
 from __future__ import annotations
 import os
 import logging
@@ -55,13 +56,16 @@ class FeatureFlags:
         self.auto_backtest: bool = _bool_env("FEATURE_AUTO_BACKTEST", False)
 
         # Store orderflow validation results to analytics DB
-        self.store_orderflow_analytics: bool = _bool_env("FEATURE_STORE_ORDERFLOW", False)
+        self.store_orderflow_analytics: bool = _bool_env(
+            "FEATURE_STORE_ORDERFLOW", False
+        )
 
         self._log_state()
 
     def _log_state(self):
-        active = [k for k, v in vars(self).items()
-                  if not k.startswith("_") and v is True]
+        active = [
+            k for k, v in vars(self).items() if not k.startswith("_") and v is True
+        ]
         if active:
             logger.info("Feature flags enabled: %s", ", ".join(active))
         else:
@@ -80,7 +84,4 @@ FLAGS = FeatureFlags()
 
 def get_flags_for_template() -> dict:
     """Safe dict for Django template context."""
-    return {
-        "feature_" + k: v
-        for k, v in FLAGS.as_dict().items()
-    }
+    return {"feature_" + k: v for k, v in FLAGS.as_dict().items()}

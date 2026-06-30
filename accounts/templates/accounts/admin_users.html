@@ -1,0 +1,161 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Users — Admin{% endblock %}
+
+{% block extra_css %}
+.adm-kpi{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:18px 22px;display:flex;flex-direction:column;gap:4px;}
+.adm-kpi-val{font-size:28px;font-weight:800;font-family:var(--mono);}
+.adm-kpi-lbl{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px;}
+.adm-kpi-sub{font-size:12px;color:var(--muted);}
+.adm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
+.adm-table{width:100%;border-collapse:collapse;font-size:13px;}
+.adm-table th{background:var(--bg-card);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:10px 12px;text-align:left;border-bottom:2px solid var(--b);}
+.adm-table td{padding:10px 12px;border-bottom:1px solid var(--b);vertical-align:middle;}
+.adm-table tr:hover td{background:rgba(59,130,246,.04);}
+.plan-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;text-transform:uppercase;}
+.pb-monthly,.pb-pro{background:rgba(59,130,246,.15);color:#60a5fa;}
+.pb-yearly{background:rgba(34,197,94,.15);color:#4ade80;}
+.pb-daily{background:rgba(234,179,8,.15);color:#facc15;}
+.pb-free{background:rgba(100,116,139,.15);color:#94a3b8;}
+.st-active{color:#4ade80;}
+.st-trial{color:#facc15;}
+.st-expired,.st-cancelled{color:#f87171;}
+.mode-live{color:#4ade80;font-weight:700;}
+.mode-paper{color:var(--muted);}
+.adm-filter{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+.adm-filter input,.adm-filter select{background:var(--bg-panel);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:7px 12px;font-size:13px;}
+.adm-filter input{min-width:220px;}
+.adm-filter select{cursor:pointer;}
+.adm-filter button{background:var(--blue);color:#fff;border:none;border-radius:8px;padding:7px 16px;font-size:13px;cursor:pointer;}
+.chip-staff{background:rgba(168,85,247,.2);color:#c084fc;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:700;}
+.chip-super{background:rgba(251,146,60,.2);color:#fb923c;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:700;}
+.tbl-wrap{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;}
+@media(max-width:900px){.adm-grid{grid-template-columns:repeat(2,1fr);}}
+{% endblock %}
+
+{% block content %}
+<div class="page-header" style="margin-bottom:20px;">
+  <div>
+    <h1 style="font-size:22px;font-weight:800;margin:0;">User Management</h1>
+    <p style="color:var(--muted);font-size:13px;margin:4px 0 0;">All registered users · subscriptions · trading activity</p>
+  </div>
+  <div style="display:flex;gap:8px;">
+    <a href="/admin-panel/revenue/" class="btn btn-sm btn-outline">Revenue</a>
+    <a href="/admin-panel/pnl/" class="btn btn-sm btn-outline">P&amp;L</a>
+    <a href="/admin/" class="btn btn-sm btn-outline">Django Admin</a>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="adm-grid">
+  <div class="adm-kpi">
+    <div class="adm-kpi-val">{{ total_users }}</div>
+    <div class="adm-kpi-lbl">Total Users</div>
+    <div class="adm-kpi-sub">All registered</div>
+  </div>
+  <div class="adm-kpi">
+    <div class="adm-kpi-val" style="color:#60a5fa;">{{ pro_users }}</div>
+    <div class="adm-kpi-lbl">Pro Subscribers</div>
+    <div class="adm-kpi-sub">Active paid plans</div>
+  </div>
+  <div class="adm-kpi">
+    <div class="adm-kpi-val" style="color:#facc15;">{{ trial_users }}</div>
+    <div class="adm-kpi-lbl">Trial Users</div>
+    <div class="adm-kpi-sub">In trial period</div>
+  </div>
+  <div class="adm-kpi">
+    <div class="adm-kpi-val" style="color:#94a3b8;">{{ free_users }}</div>
+    <div class="adm-kpi-lbl">Free Users</div>
+    <div class="adm-kpi-sub">No active subscription</div>
+  </div>
+</div>
+
+<!-- Filters -->
+<form method="GET" class="adm-filter">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search by email / username…">
+  <select name="plan">
+    <option value="">All Plans</option>
+    <option value="free" {% if plan_filter == 'free' %}selected{% endif %}>Free</option>
+    <option value="daily" {% if plan_filter == 'daily' %}selected{% endif %}>Daily ₹15</option>
+    <option value="monthly" {% if plan_filter == 'monthly' %}selected{% endif %}>Monthly ₹149</option>
+    <option value="yearly" {% if plan_filter == 'yearly' %}selected{% endif %}>Yearly ₹999</option>
+  </select>
+  <select name="status">
+    <option value="">All Statuses</option>
+    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+    <option value="trial" {% if status_filter == 'trial' %}selected{% endif %}>Trial</option>
+    <option value="expired" {% if status_filter == 'expired' %}selected{% endif %}>Expired</option>
+    <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
+  </select>
+  <button type="submit">Filter</button>
+  {% if q or plan_filter or status_filter %}<a href="/admin-panel/users/" style="color:var(--muted);font-size:13px;text-decoration:none;">✕ Clear</a>{% endif %}
+</form>
+
+<!-- Table -->
+<div class="tbl-wrap">
+  <table class="adm-table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Email / Username</th>
+        <th>Joined</th>
+        <th>Last Login</th>
+        <th>Plan</th>
+        <th>Status</th>
+        <th>Active Until</th>
+        <th>Signals Today</th>
+        <th>Trades</th>
+        <th>P&amp;L (₹)</th>
+        <th>AutoTrade</th>
+        <th>Mode</th>
+        <th>Role</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      <tr>
+        <td style="color:var(--muted);font-family:var(--mono);">{{ r.id }}</td>
+        <td>
+          <div style="font-weight:600;">{{ r.email }}</div>
+          {% if r.email != r.username %}<div style="font-size:11px;color:var(--muted);">@{{ r.username }}</div>{% endif %}
+        </td>
+        <td style="font-family:var(--mono);font-size:12px;">{{ r.joined }}</td>
+        <td style="font-family:var(--mono);font-size:12px;">{{ r.last_login }}</td>
+        <td><span class="plan-badge pb-{{ r.plan }}">{{ r.plan }}</span></td>
+        <td>
+          {% if r.status == 'active' %}<span class="st-active">● Active</span>
+          {% elif r.status == 'trial' %}<span class="st-trial">● Trial</span>
+          {% elif r.status == 'expired' %}<span class="st-expired">● Expired</span>
+          {% elif r.status == 'cancelled' %}<span class="st-expired">● Cancelled</span>
+          {% else %}<span style="color:var(--muted);">{{ r.status }}</span>{% endif %}
+        </td>
+        <td style="font-size:12px;color:var(--muted);">{{ r.active_until }}</td>
+        <td style="font-family:var(--mono);text-align:center;">
+          {% if r.signals_today > 0 %}<span style="color:var(--blue);font-weight:700;">{{ r.signals_today }}</span>{% else %}0{% endif %}
+        </td>
+        <td style="font-family:var(--mono);text-align:center;">{{ r.trade_count }}</td>
+        <td style="font-family:var(--mono);font-weight:700;
+          {% if r.pnl > 0 %}color:#4ade80;{% elif r.pnl < 0 %}color:#f87171;{% else %}color:var(--muted);{% endif %}">
+          {% if r.pnl != 0 %}{% if r.pnl > 0 %}+{% endif %}₹{{ r.pnl|floatformat:0 }}{% else %}—{% endif %}
+        </td>
+        <td style="text-align:center;">
+          {% if r.autotrade %}<span style="color:#4ade80;font-size:12px;">✓ On</span>{% else %}<span style="color:var(--muted);font-size:12px;">Off</span>{% endif %}
+        </td>
+        <td>
+          {% if r.broker_mode == 'LIVE' %}<span class="mode-live">LIVE</span>
+          {% elif r.broker_mode == 'Paper' %}<span class="mode-paper">Paper</span>
+          {% else %}<span style="color:var(--muted);">—</span>{% endif %}
+        </td>
+        <td>
+          {% if r.is_superuser %}<span class="chip-super">Super</span>
+          {% elif r.is_staff %}<span class="chip-staff">Staff</span>
+          {% else %}<span style="color:var(--muted);font-size:11px;">User</span>{% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="13" style="text-align:center;color:var(--muted);padding:32px;">No users found</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<div style="margin-top:10px;font-size:12px;color:var(--muted);">{{ rows|length }} user{{ rows|length|pluralize }} shown</div>
+{% endblock %}

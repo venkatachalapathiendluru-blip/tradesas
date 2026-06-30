@@ -1,0 +1,340 @@
+{% comment %}
+VPIE Dashboard Card — Volume Profile Intelligence Engine
+Embed via: {% include "marketdata/vpie_card.html" with vpie=vpie index=index %}
+Or via HTMX: hx-get="/marketdata/vpie/card/?index=NIFTY"
+{% endcomment %}
+
+{% if not vpie_enabled %}
+<div class="vpie-card vpie-disabled" style="display:none;"></div>
+
+{% elif not has_data %}
+<div class="vpie-card card-surface" id="vpie-card">
+  <div class="vpie-header">
+    <span class="vpie-title">VOLUME PROFILE</span>
+    <span class="vpie-badge badge-neutral">ACCUMULATING</span>
+  </div>
+  <div class="vpie-insufficient">
+    <div class="vpie-icon">📊</div>
+    <p class="vpie-msg">Accumulating tick data…</p>
+    <p class="vpie-sub">Requires live Upstox WebSocket connection</p>
+  </div>
+</div>
+
+{% else %}
+{% with d=vpie dp=vpie.day %}
+<div class="vpie-card card-surface" id="vpie-card"
+     data-index="{{ index }}"
+     data-poc="{{ dp.poc }}"
+     data-vah="{{ dp.vah }}"
+     data-val="{{ dp.val }}">
+
+  <!-- Header -->
+  <div class="vpie-header">
+    <div class="vpie-title-row">
+      <span class="vpie-title">VOLUME PROFILE</span>
+      <span class="vpie-index-chip">{{ index }}</span>
+    </div>
+    <div class="vpie-header-right">
+      <span class="vpie-badge
+        {% if d.market_state == 'BULLISH' %}badge-bull
+        {% elif d.market_state == 'BEARISH' %}badge-bear
+        {% else %}badge-neutral{% endif %}">
+        {{ d.market_state }}
+      </span>
+      <span class="vpie-conf">{{ d.confidence }}%</span>
+    </div>
+  </div>
+
+  <!-- POC / VAH / VAL grid -->
+  <div class="vpie-levels">
+    <div class="vpie-level-item vpie-vah">
+      <div class="level-label">VAH</div>
+      <div class="level-val">{{ dp.vah|floatformat:0 }}</div>
+      <div class="level-sub">Value Area High</div>
+    </div>
+    <div class="vpie-level-item vpie-poc">
+      <div class="level-label">POC</div>
+      <div class="level-val vpie-poc-val">{{ dp.poc|floatformat:0 }}</div>
+      <div class="level-sub">Point of Control</div>
+    </div>
+    <div class="vpie-level-item vpie-val">
+      <div class="level-label">VAL</div>
+      <div class="level-val">{{ dp.val|floatformat:0 }}</div>
+      <div class="level-sub">Value Area Low</div>
+    </div>
+  </div>
+
+  <!-- Current price position indicator -->
+  <div class="vpie-position">
+    <span class="vpie-cur-label">Current Price:</span>
+    <span class="vpie-cur-price">{{ d.current_price|floatformat:2 }}</span>
+    <span class="vpie-bias-chip
+      {% if d.profile_bias == 'ABOVE_VAH' %}bias-bull-strong
+      {% elif d.profile_bias == 'BELOW_VAL' %}bias-bear-strong
+      {% elif d.profile_bias == 'ABOVE_POC' %}bias-bull
+      {% elif d.profile_bias == 'BELOW_POC' %}bias-bear
+      {% else %}bias-neutral{% endif %}">
+      {{ d.profile_bias|cut:"_" }}
+    </span>
+  </div>
+
+  <!-- HVN / LVN lists -->
+  <div class="vpie-nodes">
+    {% if dp.hvn %}
+    <div class="vpie-node-group">
+      <div class="node-label hvn-label">HVN</div>
+      <div class="node-list">
+        {% for level in dp.hvn|slice:":5" %}
+        <span class="node-chip hvn-chip">{{ level|floatformat:0 }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+    {% if dp.lvn %}
+    <div class="vpie-node-group">
+      <div class="node-label lvn-label">LVN</div>
+      <div class="node-list">
+        {% for level in dp.lvn|slice:":5" %}
+        <span class="node-chip lvn-chip">{{ level|floatformat:0 }}</span>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Volume stats bar -->
+  <div class="vpie-stats">
+    <div class="vpie-stat">
+      <span class="stat-label">Day Vol</span>
+      <span class="stat-val">{{ dp.total_volume|floatformat:0 }}</span>
+    </div>
+    <div class="vpie-stat">
+      <span class="stat-label">Ticks</span>
+      <span class="stat-val">{{ d.tick_count }}</span>
+    </div>
+    <div class="vpie-stat">
+      <span class="stat-label">Value Area</span>
+      <span class="stat-val">{{ dp.value_area_pct|floatformat:0 }}%</span>
+    </div>
+    <div class="vpie-stat">
+      <span class="stat-label">Buckets</span>
+      <span class="stat-val">{{ dp.bucket_count }}</span>
+    </div>
+  </div>
+
+  <!-- Active signals -->
+  {% with sig=d.signals sm=d.smart_money %}
+  {% if sig.poc_acceptance or sig.poc_rejection or sig.vah_breakout or sig.val_breakdown or sig.hvn_bounce or sig.lvn_acceleration or sm.sell_side_sweep or sm.buy_side_sweep %}
+  <div class="vpie-signals">
+    <div class="signals-title">Active Signals</div>
+    <div class="signals-list">
+      {% if sig.vah_breakout %}
+      <div class="sig-chip sig-bull">VAH Breakout</div>
+      {% endif %}
+      {% if sig.val_breakdown %}
+      <div class="sig-chip sig-bear">VAL Breakdown</div>
+      {% endif %}
+      {% if sig.poc_acceptance %}
+      <div class="sig-chip sig-neutral">POC Acceptance</div>
+      {% endif %}
+      {% if sig.poc_rejection %}
+      <div class="sig-chip sig-neutral">POC Rejection</div>
+      {% endif %}
+      {% if sig.hvn_bounce %}
+      <div class="sig-chip sig-info">HVN Bounce</div>
+      {% endif %}
+      {% if sig.lvn_acceleration %}
+      <div class="sig-chip sig-info">LVN Acceleration</div>
+      {% endif %}
+      {% if sm.sell_side_sweep %}
+      <div class="sig-chip sig-sweep">Sell-Side Sweep</div>
+      {% endif %}
+      {% if sm.buy_side_sweep %}
+      <div class="sig-chip sig-sweep">Buy-Side Sweep</div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <!-- AI drivers -->
+  {% if d.drivers %}
+  <div class="vpie-drivers">
+    {% for drv in d.drivers|slice:":3" %}
+    <div class="vpie-driver">
+      <span class="driver-dot
+        {% if d.market_state == 'BULLISH' %}dot-bull
+        {% elif d.market_state == 'BEARISH' %}dot-bear
+        {% else %}dot-neutral{% endif %}"></span>
+      {{ drv }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Session tabs -->
+  <div class="vpie-sessions">
+    <div class="session-title">Session Profiles</div>
+    <div class="session-tabs">
+      {% for sess in "5m,15m,30m,day"|split:"," %}
+      {% with sp=vpie|dictkey:sess %}
+      {% if sp and sp.has_data %}
+      <div class="session-tab">
+        <span class="tab-name">{{ sess|upper }}</span>
+        <span class="tab-poc">POC {{ sp.poc|floatformat:0 }}</span>
+      </div>
+      {% endif %}
+      {% endwith %}
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Refresh footer -->
+  <div class="vpie-footer">
+    <span class="vpie-refresh-info">Auto-refreshes via WS tick stream</span>
+    <button class="vpie-refresh-btn"
+            hx-get="/marketdata/vpie/card/?index={{ index }}"
+            hx-target="#vpie-card"
+            hx-swap="outerHTML">↻</button>
+  </div>
+
+</div>
+{% endwith %}
+{% endif %}
+
+<style>
+/* ── VPIE Card styles ─────────────────────────────────────────── */
+.vpie-card {
+  background: var(--s1, #101624);
+  border: 1px solid rgba(59,130,246,.15);
+  border-radius: 12px;
+  padding: 16px;
+  font-family: var(--font-body, 'Inter', sans-serif);
+}
+.vpie-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.vpie-title-row { display: flex; align-items: center; gap: 8px; }
+.vpie-title { font-size: .65rem; font-weight: 700; letter-spacing: .08em; color: #64748b; }
+.vpie-index-chip { font-size: .6rem; background: rgba(59,130,246,.15); color: #60a5fa; padding: 2px 6px; border-radius: 4px; }
+.vpie-header-right { display: flex; align-items: center; gap: 8px; }
+.vpie-badge { font-size: .6rem; font-weight: 700; padding: 3px 8px; border-radius: 4px; letter-spacing: .05em; }
+.badge-bull    { background: rgba(34,197,94,.15); color: #22c55e; }
+.badge-bear    { background: rgba(239,68,68,.15);  color: #ef4444; }
+.badge-neutral { background: rgba(148,163,184,.15); color: #94a3b8; }
+.vpie-conf { font-size: .75rem; font-weight: 700; color: #94a3b8; }
+
+.vpie-levels {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.vpie-level-item {
+  text-align: center;
+  padding: 8px 4px;
+  border-radius: 8px;
+}
+.vpie-vah { background: rgba(34,197,94,.07); border: 1px solid rgba(34,197,94,.2); }
+.vpie-poc { background: rgba(59,130,246,.1);  border: 1px solid rgba(59,130,246,.3); }
+.vpie-val { background: rgba(239,68,68,.07);  border: 1px solid rgba(239,68,68,.2); }
+.level-label { font-size: .55rem; font-weight: 700; letter-spacing: .08em; color: #64748b; margin-bottom: 2px; }
+.level-val   { font-size: 1.1rem; font-weight: 700; color: #f1f5f9; font-family: 'JetBrains Mono', monospace; }
+.vpie-poc .level-val { color: #60a5fa; }
+.vpie-vah .level-val { color: #4ade80; }
+.vpie-val .level-val { color: #f87171; }
+.level-sub   { font-size: .5rem; color: #475569; margin-top: 1px; }
+
+.vpie-position {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(255,255,255,.03);
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.vpie-cur-label { font-size: .6rem; color: #64748b; }
+.vpie-cur-price { font-size: .85rem; font-weight: 700; color: #f1f5f9; font-family: 'JetBrains Mono', monospace; }
+.vpie-bias-chip { font-size: .55rem; font-weight: 700; padding: 2px 7px; border-radius: 4px; letter-spacing: .04em; }
+.bias-bull-strong { background: rgba(34,197,94,.2);  color: #4ade80; }
+.bias-bull        { background: rgba(34,197,94,.1);  color: #86efac; }
+.bias-bear-strong { background: rgba(239,68,68,.2);  color: #f87171; }
+.bias-bear        { background: rgba(239,68,68,.1);  color: #fca5a5; }
+.bias-neutral     { background: rgba(148,163,184,.1); color: #94a3b8; }
+
+.vpie-nodes { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.vpie-node-group { display: flex; align-items: center; gap: 8px; }
+.node-label  { font-size: .55rem; font-weight: 700; min-width: 28px; }
+.hvn-label   { color: #f59e0b; }
+.lvn-label   { color: #8b5cf6; }
+.node-list   { display: flex; flex-wrap: wrap; gap: 4px; }
+.node-chip   { font-size: .55rem; padding: 1px 6px; border-radius: 3px; font-family: 'JetBrains Mono', monospace; }
+.hvn-chip    { background: rgba(245,158,11,.12); color: #fbbf24; border: 1px solid rgba(245,158,11,.2); }
+.lvn-chip    { background: rgba(139,92,246,.12); color: #a78bfa; border: 1px solid rgba(139,92,246,.2); }
+
+.vpie-stats {
+  display: grid;
+  grid-template-columns: repeat(4,1fr);
+  gap: 4px;
+  margin-bottom: 12px;
+  padding: 8px;
+  background: rgba(255,255,255,.02);
+  border-radius: 6px;
+}
+.vpie-stat   { text-align: center; }
+.stat-label  { display: block; font-size: .5rem; color: #475569; }
+.stat-val    { display: block; font-size: .75rem; font-weight: 600; color: #cbd5e1; font-family: 'JetBrains Mono', monospace; }
+
+.vpie-signals { margin-bottom: 10px; }
+.signals-title { font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: #64748b; margin-bottom: 5px; }
+.signals-list  { display: flex; flex-wrap: wrap; gap: 4px; }
+.sig-chip      { font-size: .55rem; padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+.sig-bull    { background: rgba(34,197,94,.15); color: #4ade80; }
+.sig-bear    { background: rgba(239,68,68,.15); color: #f87171; }
+.sig-neutral { background: rgba(148,163,184,.1); color: #94a3b8; }
+.sig-info    { background: rgba(59,130,246,.12); color: #60a5fa; }
+.sig-sweep   { background: rgba(251,191,36,.12); color: #fbbf24; }
+
+.vpie-drivers { margin-bottom: 10px; display: flex; flex-direction: column; gap: 3px; }
+.vpie-driver  { display: flex; align-items: center; gap: 6px; font-size: .6rem; color: #94a3b8; }
+.driver-dot   { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+.dot-bull     { background: #22c55e; }
+.dot-bear     { background: #ef4444; }
+.dot-neutral  { background: #64748b; }
+
+.vpie-sessions { margin-bottom: 10px; }
+.session-title { font-size: .55rem; font-weight: 700; letter-spacing: .06em; color: #64748b; margin-bottom: 5px; }
+.session-tabs  { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.session-tab   { background: rgba(255,255,255,.03); border-radius: 5px; padding: 4px 6px; text-align: center; }
+.tab-name      { display: block; font-size: .5rem; color: #64748b; font-weight: 700; }
+.tab-poc       { display: block; font-size: .6rem; color: #60a5fa; font-family: 'JetBrains Mono', monospace; }
+
+.vpie-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255,255,255,.05);
+}
+.vpie-refresh-info { font-size: .5rem; color: #334155; }
+.vpie-refresh-btn  {
+  background: none;
+  border: 1px solid rgba(59,130,246,.2);
+  color: #475569;
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  font-size: .65rem;
+  transition: color .2s;
+}
+.vpie-refresh-btn:hover { color: #60a5fa; border-color: #60a5fa; }
+
+.vpie-insufficient { text-align: center; padding: 24px 0; }
+.vpie-icon { font-size: 2rem; margin-bottom: 8px; }
+.vpie-msg  { font-size: .75rem; color: #64748b; margin: 0 0 4px; }
+.vpie-sub  { font-size: .6rem; color: #334155; margin: 0; }
+</style>

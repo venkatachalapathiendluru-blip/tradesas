@@ -78,7 +78,7 @@
     <button onclick="refreshData()" id="refreshBtn" style="padding:7px 14px;border-radius:8px;border:none;background:var(--blue);color:#fff;font-weight:700;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px;">
       <i class="bi bi-arrow-clockwise" id="refreshIcon"></i> Refresh
     </button>
-    <a href="/option-reversals/listing/" style="padding:7px 14px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;text-decoration:none;">
+    <a href="/reversal-signals/listing/" style="padding:7px 14px;border-radius:8px;border:1px solid var(--b);color:var(--t2);font-size:12px;text-decoration:none;">
       <i class="bi bi-list-ul"></i> List View
     </a>
   </div>
@@ -145,6 +145,143 @@
   {% endif %}
 </div>
 {% endif %}
+
+<!-- ═══════════════════════════════════════════════════════
+     MOMENTUM SHIFT TIMELINE
+     ════════════════════════════════════════════════════════ -->
+{% if momentum_days %}
+<style>
+/* ── Momentum Timeline ── */
+.mt-wrap{background:#0d1117;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:18px;margin-bottom:16px;}
+.mt-title{font-size:13px;font-weight:800;color:#e2e8f0;margin-bottom:4px;display:flex;align-items:center;gap:8px;}
+.mt-sub{font-size:10px;color:#4b5563;margin-bottom:14px;}
+
+/* Day strip */
+.mt-strip{display:flex;gap:2px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:#1e293b transparent;}
+.mt-strip::-webkit-scrollbar{height:4px;}
+.mt-strip::-webkit-scrollbar-thumb{background:#1e3a8a;border-radius:2px;}
+.mt-group{display:flex;flex-direction:column;gap:0;position:relative;}
+.mt-streak-label{font-size:8px;font-weight:800;text-align:center;padding:2px 4px;border-radius:3px 3px 0 0;white-space:nowrap;letter-spacing:.3px;}
+.mt-streak-label.bull{background:rgba(34,197,94,.15);color:#4ade80;}
+.mt-streak-label.bear{background:rgba(239,68,68,.12);color:#f87171;}
+.mt-days-row{display:flex;gap:2px;}
+.mt-day{width:22px;height:32px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:700;cursor:pointer;transition:.1s;position:relative;flex-shrink:0;}
+.mt-day.bull{background:rgba(34,197,94,.25);color:#4ade80;border:1px solid rgba(34,197,94,.25);}
+.mt-day.bear{background:rgba(239,68,68,.2);color:#f87171;border:1px solid rgba(239,68,68,.2);}
+.mt-day.flat{background:rgba(100,116,139,.12);color:#64748b;border:1px solid rgba(100,116,139,.15);}
+.mt-day.bull:hover{background:rgba(34,197,94,.4);}
+.mt-day.bear:hover{background:rgba(239,68,68,.35);}
+.mt-day.reversal-point{outline:2px solid #f59e0b;outline-offset:-1px;}
+/* Arrow between groups */
+.mt-arrow{display:flex;align-items:flex-end;padding-bottom:2px;font-size:12px;color:#6b7280;flex-shrink:0;align-self:flex-end;height:32px;}
+/* Date labels under days */
+.mt-date-row{display:flex;gap:2px;}
+.mt-date-lbl{width:22px;font-size:6px;color:#374151;text-align:center;white-space:nowrap;overflow:hidden;}
+
+/* Tooltip */
+.mt-tooltip{position:fixed;background:#1e293b;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 12px;font-size:11px;color:#e2e8f0;z-index:9000;pointer-events:none;display:none;min-width:140px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+
+/* Streak history table */
+.mt-history{margin-top:14px;border-top:1px solid rgba(255,255,255,.05);padding-top:12px;}
+.mt-history-title{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+.mt-streaks{display:flex;gap:6px;flex-wrap:wrap;}
+.mt-sk{border-radius:8px;padding:8px 12px;font-size:11px;border:1px solid;min-width:90px;position:relative;}
+.mt-sk.bull{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.15);}
+.mt-sk.bear{background:rgba(239,68,68,.05);border-color:rgba(239,68,68,.12);}
+.mt-sk.current::after{content:'NOW';position:absolute;top:-6px;right:6px;font-size:7px;font-weight:900;padding:1px 5px;border-radius:3px;background:#3b82f6;color:#fff;}
+.mt-sk-dir{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;}
+.mt-sk.bull .mt-sk-dir{color:#4ade80;}
+.mt-sk.bear .mt-sk-dir{color:#f87171;}
+.mt-sk-days{font-size:18px;font-weight:900;font-family:monospace;line-height:1;}
+.mt-sk.bull .mt-sk-days{color:#22c55e;}
+.mt-sk.bear .mt-sk-days{color:#ef4444;}
+.mt-sk-lbl{font-size:8px;color:#4b5563;margin-bottom:2px;}
+.mt-sk-chg{font-size:10px;font-weight:700;margin-top:3px;}
+.mt-sk.bull .mt-sk-chg{color:#4ade80;}
+.mt-sk.bear .mt-sk-chg{color:#f87171;}
+.mt-sk-dates{font-size:8px;color:#374151;margin-top:2px;}
+
+/* Current streak alert */
+.mt-current-alert{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:9px;margin-bottom:12px;}
+.mt-current-alert.bull{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.15);}
+.mt-current-alert.bear{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.12);}
+.mt-ca-icon{font-size:20px;flex-shrink:0;}
+.mt-ca-label{font-size:12px;font-weight:800;}
+.mt-ca-label.bull{color:#4ade80;}
+.mt-ca-label.bear{color:#f87171;}
+.mt-ca-sub{font-size:10px;color:#6b7280;margin-top:1px;}
+.mt-ca-days{font-size:22px;font-weight:900;font-family:monospace;flex-shrink:0;}
+.mt-ca-days.bull{color:#22c55e;}
+.mt-ca-days.bear{color:#ef4444;}
+</style>
+
+<div class="mt-wrap">
+  <div class="mt-title">
+    📊 Momentum Shift Timeline
+    <span style="font-size:9px;font-weight:600;color:#374151;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);padding:2px 8px;border-radius:4px;">Last {{ momentum_days|length }} days</span>
+  </div>
+  <div class="mt-sub">Each block = 1 trading day · Green = Bullish · Red = Bearish · Yellow border = Momentum Shift</div>
+
+  <!-- Current streak alert -->
+  {% if current_streak %}
+  <div class="mt-current-alert {{ current_streak.direction }}">
+    <div class="mt-ca-days {{ current_streak.direction }}">{{ current_streak.days }}</div>
+    <div style="flex:1;">
+      <div class="mt-ca-label {{ current_streak.direction }}">
+        {% if current_streak.direction == 'bull' %}▲ BULLISH STREAK IN PROGRESS{% else %}▼ BEARISH STREAK IN PROGRESS{% endif %}
+      </div>
+      <div class="mt-ca-sub">
+        {% if current_streak.days == 1 %}First day of new streak — too early to confirm reversal{% elif current_streak.days == 2 %}2 days in — reversal confirmation forming{% elif current_streak.days >= 3 and current_streak.days <= 5 %}{{ current_streak.days }} days strong — momentum confirmed{% else %}{{ current_streak.days }} days — extended streak, watch for exhaustion{% endif %}
+        · Total: {% if current_streak.total_chg >= 0 %}+{% endif %}{{ current_streak.total_chg }}%
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <div style="font-size:9px;color:#4b5563;">Days</div>
+      <div style="font-size:11px;font-weight:700;color:{% if current_streak.direction == 'bull' %}#4ade80{% else %}#f87171{% endif %};">{{ current_streak.days }}</div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Visual Day Strip (rendered via JS from JSON data) -->
+  <div class="mt-strip" id="mt-strip"></div>
+  <script id="mt-data" type="application/json">{{ momentum_days_json }}</script>
+
+  <!-- Streak History Cards (last 10 streaks) -->
+  <div class="mt-history">
+    <div class="mt-history-title">Streak History (most recent first)</div>
+    <div class="mt-streaks">
+      {% for sk in streak_history|slice:":12" %}
+      <div class="mt-sk {{ sk.direction }} {% if forloop.first %}current{% endif %}">
+        <div class="mt-sk-dir">{% if sk.direction == 'bull' %}▲ Bullish{% else %}▼ Bearish{% endif %}</div>
+        <div class="mt-sk-lbl">DAYS</div>
+        <div class="mt-sk-days">{{ sk.days }}</div>
+        <div class="mt-sk-chg">{% if sk.total_chg >= 0 %}+{% endif %}{{ sk.total_chg }}%</div>
+        <div class="mt-sk-dates">{{ sk.start }} → {{ sk.end }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Pattern Insight -->
+  {% if streak_history|length >= 3 %}
+  <div style="margin-top:14px;padding:10px 14px;background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.12);border-radius:8px;font-size:11px;color:#94a3b8;">
+    <b style="color:#60a5fa;">📐 Pattern Analysis:</b>
+    Recent streaks:
+    {% for sk in streak_history|slice:":5" %}
+      <span style="color:{% if sk.direction == 'bull' %}#4ade80{% else %}#f87171{% endif %};font-weight:700;">{% if sk.direction == 'bull' %}▲{% else %}▼{% endif %}{{ sk.days }}d</span>{% if not forloop.last %} → {% endif %}
+    {% endfor %}
+    · {% if current_streak %}
+        {% if current_streak.days >= 4 %}Streak is <b style="color:#f59e0b;">extended</b> — watch for reversal signal in next 1-2 days.{% elif current_streak.days == 1 %}New streak just started — wait for Day 2 confirmation before trading.{% elif current_streak.days == 2 %}2-day confirmation in progress — valid reversal signal forming.{% else %}{{ current_streak.days }}-day streak — momentum confirmed, trade with direction.{% endif %}
+      {% endif %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- Tooltip -->
+<div class="mt-tooltip" id="mt-tooltip"></div>
+
+{% endif %}
+<!-- end momentum timeline -->
 
 <!-- TAKE Signals -->
 <div class="section-label"><i class="bi bi-check-circle-fill" style="color:var(--green);"></i> Take Signals ({{ tradeable_signals|length }})</div>
@@ -345,5 +482,70 @@ if(cards.length === 1){
   const firstId = cards[0].id.replace('rev-body-','');
   toggleRev(firstId);
 }
+
+/* Momentum timeline tooltip */
+const _tt = document.getElementById('mt-tooltip');
+function showTT(e, date, chg, close, dir) {
+  if(!_tt) return;
+  const sign = parseFloat(chg) >= 0 ? '+' : '';
+  const col = dir === 'bull' ? '#4ade80' : '#f87171';
+  const arrow = dir === 'bull' ? '▲' : '▼';
+  _tt.innerHTML = `<div style="font-size:10px;color:#6b7280;margin-bottom:4px;">${date}</div>
+    <div style="font-size:14px;font-weight:800;color:${col};">${arrow} ${sign}${chg}%</div>
+    <div style="font-size:11px;color:#94a3b8;">Close: ₹${parseFloat(close).toLocaleString('en-IN')}</div>`;
+  _tt.style.display = 'block';
+  _tt.style.left = (e.clientX + 12) + 'px';
+  _tt.style.top  = (e.clientY - 10) + 'px';
+}
+function hideTT() { if(_tt) _tt.style.display = 'none'; }
+
+/* ── Momentum Strip Builder ─────────────────────────── */
+(function(){
+  const dataEl = document.getElementById('mt-data');
+  const strip  = document.getElementById('mt-strip');
+  if(!dataEl || !strip) return;
+  let days;
+  try { days = JSON.parse(dataEl.textContent); } catch(e){ return; }
+  if(!days || !days.length) return;
+
+  let currentStreakId = -1;
+  let groupEl = null, rowEl = null;
+
+  days.forEach((d, i) => {
+    if(d.streak_id !== currentStreakId){
+      // Arrow between groups
+      if(groupEl){
+        const arrow = document.createElement('div');
+        arrow.className = 'mt-arrow';
+        arrow.textContent = '→';
+        strip.appendChild(arrow);
+      }
+      // New group
+      groupEl = document.createElement('div');
+      groupEl.className = 'mt-group';
+
+      const lbl = document.createElement('div');
+      lbl.className = 'mt-streak-label ' + d.direction;
+      lbl.textContent = (d.direction === 'bull' ? '▲' : '▼') + ' ' + d.streak_total + 'd';
+      groupEl.appendChild(lbl);
+
+      rowEl = document.createElement('div');
+      rowEl.className = 'mt-days-row';
+      groupEl.appendChild(rowEl);
+      strip.appendChild(groupEl);
+      currentStreakId = d.streak_id;
+    }
+
+    const cell = document.createElement('div');
+    cell.className = 'mt-day ' + d.direction + (d.is_reversal ? ' reversal-point' : '');
+    cell.textContent = d.streak_day;
+    cell.addEventListener('mouseenter', function(e){ showTT(e, d.date, d.chg_pct, d.close, d.direction); });
+    cell.addEventListener('mouseleave', hideTT);
+    rowEl.appendChild(cell);
+  });
+
+  // Scroll to end (most recent day)
+  strip.scrollLeft = strip.scrollWidth;
+})();
 </script>
 {% endblock %}

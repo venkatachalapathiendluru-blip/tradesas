@@ -8,6 +8,7 @@ from typing import Dict, Iterable, Optional
 
 import requests
 from requests.adapters import HTTPAdapter, Retry
+
 try:
     import yfinance as yf
 except Exception:
@@ -27,11 +28,11 @@ NSE_INDEX_API = "https://www.nseindia.com/api/equity-stockIndices?index={index}"
 NSE_OPTION_CHAIN_PAGE = "https://www.nseindia.com/option-chain"
 
 NSE_ALL_INDICES_NAME = {
-    "NIFTY":      "NIFTY 50",
-    "SENSEX":     "S&P BSE SENSEX",
-    "BANKNIFTY":  "NIFTY BANK",
-    "FINNIFTY":   "NIFTY FIN SERVICE",
-    "MIDCAP":     "NIFTY MIDCAP 100",
+    "NIFTY": "NIFTY 50",
+    "SENSEX": "S&P BSE SENSEX",
+    "BANKNIFTY": "NIFTY BANK",
+    "FINNIFTY": "NIFTY FIN SERVICE",
+    "MIDCAP": "NIFTY MIDCAP 100",
 }
 
 INDEX_TO_NSE = {
@@ -52,7 +53,9 @@ DEMO_QUOTES = {
 
 def _nse_session() -> requests.Session:
     session = requests.Session()
-    retries = Retry(total=2, backoff_factor=0.4, status_forcelist=[429, 500, 502, 503, 504])
+    retries = Retry(
+        total=2, backoff_factor=0.4, status_forcelist=[429, 500, 502, 503, 504]
+    )
     session.mount("https://", HTTPAdapter(max_retries=retries))
     session.headers.update(NSE_HEADERS)
     try:
@@ -62,8 +65,16 @@ def _nse_session() -> requests.Session:
     return session
 
 
-def _normalize_quote(last: float, change: float, change_pct: float, source: str,
-                     open_=None, high=None, low=None, prev_close=None) -> Dict:
+def _normalize_quote(
+    last: float,
+    change: float,
+    change_pct: float,
+    source: str,
+    open_=None,
+    high=None,
+    low=None,
+    prev_close=None,
+) -> Dict:
     direction = "up" if change > 0 else "down" if change < 0 else "neutral"
     return {
         "price": round(float(last), 2),
@@ -104,8 +115,13 @@ def _fetch_index_quote_raw(idx: str) -> Dict:
                 price_f = float(str(ltp).replace(",", ""))
                 chg_f = float(str(ltp_data.get("Chg", "0")).replace(",", ""))
                 pct_f = float(str(ltp_data.get("PcChg", "0")).replace(",", ""))
-                return _normalize_quote(price_f, chg_f, pct_f, "bse_api",
-                                        prev_close=round(price_f - chg_f, 2))
+                return _normalize_quote(
+                    price_f,
+                    chg_f,
+                    pct_f,
+                    "bse_api",
+                    prev_close=round(price_f - chg_f, 2),
+                )
         except Exception as exc:
             logger.debug("BSE API failed for SENSEX: %s", exc)
 
@@ -125,8 +141,10 @@ def _fetch_index_quote_raw(idx: str) -> Dict:
                     row.get("variation") or row.get("change") or 0,
                     row.get("percentChange") or row.get("pChange") or 0,
                     "nse_all",
-                    open_=row.get("open"), high=row.get("high"),
-                    low=row.get("low"), prev_close=row.get("previousClose"),
+                    open_=row.get("open"),
+                    high=row.get("high"),
+                    low=row.get("low"),
+                    prev_close=row.get("previousClose"),
                 )
         except Exception as exc:
             logger.debug("NSE allIndices failed for %s: %s", idx, exc)
@@ -136,6 +154,7 @@ def _fetch_index_quote_raw(idx: str) -> Dict:
     if y_symbol and yf is not None:
         try:
             import warnings
+
             with warnings.catch_warnings():
                 warnings.simplefilter("ignore")
                 fi = yf.Ticker(y_symbol).fast_info
@@ -145,7 +164,10 @@ def _fetch_index_quote_raw(idx: str) -> Dict:
                     change = (last - prev) if prev else 0
                     change_pct = (change / prev * 100) if prev else 0
                     return _normalize_quote(
-                        last, change, change_pct, "yfinance",
+                        last,
+                        change,
+                        change_pct,
+                        "yfinance",
                         open_=getattr(fi, "open", None),
                         high=getattr(fi, "day_high", None),
                         low=getattr(fi, "day_low", None),
@@ -160,7 +182,13 @@ def _fetch_index_quote_raw(idx: str) -> Dict:
         logger.info("Falling back to demo quote for %s", idx)
         return _normalize_quote(dq["price"], dq["change"], dq["change_pct"], "demo")
 
-    return {"price": 0.0, "change": 0.0, "change_pct": 0.0, "direction": "neutral", "source": "none"}
+    return {
+        "price": 0.0,
+        "change": 0.0,
+        "change_pct": 0.0,
+        "direction": "neutral",
+        "source": "none",
+    }
 
 
 def get_index_quote(index: str, cache_ttl: int = 30) -> Dict:
@@ -168,6 +196,7 @@ def get_index_quote(index: str, cache_ttl: int = 30) -> Dict:
     idx = (index or "NIFTY").upper()
     try:
         from django.core.cache import cache as _rc
+
         _ck = f"iq:{idx}"
         hit = _rc.get(_ck)
         if hit:

@@ -5,6 +5,7 @@ Regime Persistence + Historical Learning Service.
 Logs regime snapshots, queries historical performance, adjusts confidence
 based on which regimes have produced reliable signals.
 """
+
 from __future__ import annotations
 from datetime import date, timedelta
 from typing import Optional
@@ -72,10 +73,13 @@ def _compute_regime_score(vix: float, pcr: float, change_pct: float) -> int:
 def get_recent_regimes(index: str = "NIFTY", hours: int = 6) -> list[RegimeRecord]:
     """Return regime snapshots from the last N hours."""
     from django.utils import timezone
+
     cutoff = timezone.now() - timedelta(hours=hours)
-    return list(RegimeRecord.objects.filter(
-        index=index.upper(), timestamp__gte=cutoff
-    ).order_by("-timestamp")[:100])
+    return list(
+        RegimeRecord.objects.filter(
+            index=index.upper(), timestamp__gte=cutoff
+        ).order_by("-timestamp")[:100]
+    )
 
 
 def get_regime_summary(index: str = "NIFTY", days: int = 30) -> list[dict]:
@@ -84,13 +88,13 @@ def get_regime_summary(index: str = "NIFTY", days: int = 30) -> list[dict]:
     and what's the average stability score.
     """
     from django.db.models import Count, Avg
+
     cutoff = date.today() - timedelta(days=days)
     from django.db.models import Count
+
     cutoff = date.today() - timedelta(days=days)
     qs = RegimeRecord.objects.filter(index=index.upper(), date__gte=cutoff)
-    agg = qs.values("regime").annotate(
-        count=Count("id")
-    ).order_by("-count")
+    agg = qs.values("regime").annotate(count=Count("id")).order_by("-count")
     return [
         {
             "regime": r["regime"],
@@ -100,7 +104,9 @@ def get_regime_summary(index: str = "NIFTY", days: int = 30) -> list[dict]:
     ]
 
 
-def get_regime_accuracy(index: str = "NIFTY", regime: Optional[str] = None) -> list[dict]:
+def get_regime_accuracy(
+    index: str = "NIFTY", regime: Optional[str] = None
+) -> list[dict]:
     """
     Return accuracy stats for all regimes (or a specific one).
     """
@@ -135,7 +141,8 @@ def record_outcome(
     if won is None:
         won = pnl_pct > 0
     obj, _ = RegimeAccuracy.objects.get_or_create(
-        index=index.upper(), regime=regime,
+        index=index.upper(),
+        regime=regime,
     )
     obj.sample_size += 1
     if won:
@@ -144,7 +151,9 @@ def record_outcome(
         obj.losses += 1
     obj.win_rate = obj.wins / max(obj.sample_size, 1)
     # Rolling average
-    obj.avg_pnl_pct = ((obj.avg_pnl_pct * (obj.sample_size - 1)) + pnl_pct) / obj.sample_size
+    obj.avg_pnl_pct = (
+        (obj.avg_pnl_pct * (obj.sample_size - 1)) + pnl_pct
+    ) / obj.sample_size
     obj.avg_rr = ((obj.avg_rr * (obj.sample_size - 1)) + rr) / obj.sample_size
     obj.save()
     return obj
@@ -156,13 +165,28 @@ def confidence_adjustment(index: str = "NIFTY", regime: Optional[str] = None) ->
     Returns dict with 'multiplier' (0.0-2.0), 'regime_win_rate', 'sample_size'.
     """
     if not regime:
-        return {"multiplier": 1.0, "regime_win_rate": 0, "sample_size": 0, "note": "No regime data"}
+        return {
+            "multiplier": 1.0,
+            "regime_win_rate": 0,
+            "sample_size": 0,
+            "note": "No regime data",
+        }
     try:
         acc = RegimeAccuracy.objects.get(index=index.upper(), regime=regime)
     except RegimeAccuracy.DoesNotExist:
-        return {"multiplier": 1.0, "regime_win_rate": 0, "sample_size": 0, "note": "No historical data"}
+        return {
+            "multiplier": 1.0,
+            "regime_win_rate": 0,
+            "sample_size": 0,
+            "note": "No historical data",
+        }
     if acc.sample_size < 3:
-        return {"multiplier": 1.0, "regime_win_rate": acc.win_rate, "sample_size": acc.sample_size, "note": "Insufficient data"}
+        return {
+            "multiplier": 1.0,
+            "regime_win_rate": acc.win_rate,
+            "sample_size": acc.sample_size,
+            "note": "Insufficient data",
+        }
     mult = 0.6 + (acc.win_rate * 0.8)  # 0.6 to 1.4 range
     mult = min(1.4, max(0.6, mult))
     return {
@@ -179,20 +203,25 @@ def get_regime_transitions(index: str = "NIFTY", hours: int = 24) -> list[dict]:
     Returns list of {from_regime, to_regime, at_timestamp} events.
     """
     from django.utils import timezone
+
     cutoff = timezone.now() - timedelta(hours=hours)
-    records = list(RegimeRecord.objects.filter(
-        index=index.upper(), timestamp__gte=cutoff
-    ).order_by("timestamp"))
+    records = list(
+        RegimeRecord.objects.filter(
+            index=index.upper(), timestamp__gte=cutoff
+        ).order_by("timestamp")
+    )
     transitions = []
     for i in range(1, len(records)):
-        if records[i].regime != records[i-1].regime:
-            transitions.append({
-                "from_regime": records[i-1].regime,
-                "to_regime": records[i].regime,
-                "at": records[i].timestamp.strftime("%H:%M"),
-                "vix": records[i].vix,
-                "pcr": records[i].pcr,
-            })
+        if records[i].regime != records[i - 1].regime:
+            transitions.append(
+                {
+                    "from_regime": records[i - 1].regime,
+                    "to_regime": records[i].regime,
+                    "at": records[i].timestamp.strftime("%H:%M"),
+                    "vix": records[i].vix,
+                    "pcr": records[i].pcr,
+                }
+            )
     return transitions
 
 
@@ -202,10 +231,9 @@ def get_dominant_regime(index: str = "NIFTY", hours: int = 3) -> Optional[str]:
     Returns None if no records found.
     """
     from django.utils import timezone
+
     cutoff = timezone.now() - timedelta(hours=hours)
-    qs = RegimeRecord.objects.filter(
-        index=index.upper(), timestamp__gte=cutoff
-    )
+    qs = RegimeRecord.objects.filter(index=index.upper(), timestamp__gte=cutoff)
     if not qs.exists():
         return None
     # Most recent record is the best indicator

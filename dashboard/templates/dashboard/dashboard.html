@@ -91,12 +91,12 @@
   <!-- Quick Navigation -->
   <div class="page-card" style="margin-bottom:0;">
     <div class="page-hd"><i class="bi bi-grid-1x2-fill"></i> Quick Access</div>
-    <a href="/marketdata/daily-setup/" class="quick-link">
+    <a href="/marketdata/war-room/" class="quick-link">
       <div class="ql-ico" style="background:rgba(33,150,243,.12);color:var(--blue);"><i class="bi bi-terminal-fill"></i></div>
       <div><div class="ql-nm">Daily Trade Setup</div><div class="ql-sub">Today's bias, trade plan, OI analysis</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
     </a>
-    <a href="/option_chain/" class="quick-link">
+    <a href="/option-chain/" class="quick-link">
       <div class="ql-ico" style="background:rgba(0,135,90,.12);color:var(--green);"><i class="bi bi-layers-half"></i></div>
       <div><div class="ql-nm">Option Chain</div><div class="ql-sub">Live OI, IV, PCR, Max Pain</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
@@ -106,7 +106,7 @@
       <div><div class="ql-nm">Sniper Levels</div><div class="ql-sub">Upper / Lower levels & bias</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
     </a>
-    <a href="/option-reversals/" class="quick-link">
+    <a href="/reversal-signals/" class="quick-link">
       <div class="ql-ico" style="background:rgba(171,71,188,.12);color:#ab47bc;"><i class="bi bi-arrow-repeat"></i></div>
       <div><div class="ql-nm">Option Reversals</div><div class="ql-sub">Reversal signals with trade plan</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
@@ -116,7 +116,7 @@
       <div><div class="ql-nm">Historical Data</div><div class="ql-sub">365 sessions · NIFTY / SENSEX</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
     </a>
-    <a href="/marketdata/safety/" class="quick-link">
+    <a href="/marketdata/risk-gauge/" class="quick-link">
       <div class="ql-ico" style="background:rgba(0,188,212,.1);color:#00bcd4;"><i class="bi bi-shield-check"></i></div>
       <div><div class="ql-nm">Safety Score</div><div class="ql-sub">Multi-factor risk assessment</div></div>
       <i class="bi bi-chevron-right" style="margin-left:auto;color:var(--t3);"></i>
@@ -200,9 +200,9 @@
       </span>
     </div>
     {% empty %}
-    <div class="empty-state"><i class="bi bi-arrow-repeat"></i> No reversals yet.<br><a href="/option-reversals/" style="color:var(--blue);">Go to Reversals →</a></div>
+    <div class="empty-state"><i class="bi bi-arrow-repeat"></i> No reversals yet.<br><a href="/reversal-signals/" style="color:var(--blue);">Go to Reversals →</a></div>
     {% endfor %}
-    <a href="/option-reversals/" style="display:block;text-align:center;font-size:12px;color:var(--blue);margin-top:8px;padding:8px;border:1px solid rgba(33,150,243,.2);border-radius:8px;text-decoration:none;">View All Reversals →</a>
+    <a href="/reversal-signals/" style="display:block;text-align:center;font-size:12px;color:var(--blue);margin-top:8px;padding:8px;border:1px solid rgba(33,150,243,.2);border-radius:8px;text-decoration:none;">View All Reversals →</a>
   </div>
 </div>
 

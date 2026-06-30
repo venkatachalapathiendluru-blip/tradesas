@@ -1,13 +1,17 @@
 from django import template
+
 register = template.Library()
+
 
 @register.filter
 def get_item(d, key):
     return d.get(key, {})
 
+
 @register.filter
 def split(value, delimiter=","):
     return str(value).split(delimiter)
+
 
 @register.filter
 def mul(value, arg):
@@ -16,6 +20,7 @@ def mul(value, arg):
     except (ValueError, TypeError):
         return 0
 
+
 @register.filter
 def div(value, arg):
     try:
@@ -23,12 +28,14 @@ def div(value, arg):
     except (ValueError, TypeError, ZeroDivisionError):
         return 0
 
+
 @register.filter
 def abs_val(value):
     try:
         return abs(float(value))
     except (ValueError, TypeError):
         return value
+
 
 @register.filter
 def replace(value, arg):

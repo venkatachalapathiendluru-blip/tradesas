@@ -1,44 +1,53 @@
 {
-  "name": "TradeAssist — F&O Signals",
+  "name": "TradeAssist Pro — F&O Intelligence",
   "short_name": "TradeAssist",
-  "description": "AI-powered option signals for NIFTY, BANKNIFTY & SENSEX. 7-component algo, live VIX analysis, trap detection.",
-  "start_url": "/signals/",
+  "description": "Institutional-grade AI algo trading platform for NIFTY, BANKNIFTY & SENSEX. Live CE/PE signals, AutoTrade, Copy Trading, 35+ pre-built algos, 7-year backtest.",
+  "start_url": "/marketdata/daily-setup/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#131722",
-  "theme_color": "#1e2130",
+  "background_color": "#030A1A",
+  "theme_color": "#3B82F6",
   "categories": ["finance", "productivity"],
   "icons": [
     {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='24' fill='%231e2130'/><text y='130' x='96' font-size='120' text-anchor='middle' font-family='Arial'>📈</text></svg>",
-      "sizes": "192x192",
+      "src": "/static/accounts/favicon.svg",
+      "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/accounts/logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' rx='64' fill='%231e2130'/><text y='360' x='256' font-size='320' text-anchor='middle' font-family='Arial'>📈</text></svg>",
+      "src": "/static/accounts/logo-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ],
   "screenshots": [],
   "shortcuts": [
     {
+      "name": "Daily Setup",
+      "short_name": "Setup",
+      "url": "/marketdata/daily-setup/",
+      "description": "Today's NIFTY/SENSEX trade setup"
+    },
+    {
       "name": "NIFTY Signals",
+      "short_name": "Signals",
       "url": "/signals/?index=NIFTY",
-      "description": "View live NIFTY signals"
+      "description": "View live NIFTY CE/PE signals"
     },
     {
-      "name": "Strategy Builder",
-      "url": "/strategy-builder/",
-      "description": "Build option strategies"
-    },
-    {
-      "name": "Performance",
-      "url": "/performance/",
-      "description": "View signal analytics"
+      "name": "AutoTrade",
+      "short_name": "AutoTrade",
+      "url": "/autotrade/",
+      "description": "Manage automated trading algos"
     }
   ],
   "related_applications": [],

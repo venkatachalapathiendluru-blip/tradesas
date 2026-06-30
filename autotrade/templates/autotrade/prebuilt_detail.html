@@ -128,6 +128,33 @@
   #det-toast{position:fixed;bottom:80px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none}
   #det-toast.ok{background:rgba(34,197,94,.9);color:#fff}
   #det-toast.err{background:rgba(239,68,68,.9);color:#fff}
+
+  /* How It Works */
+  .hiw-step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .hiw-step:last-child{border-bottom:none}
+  .hiw-num{width:30px;height:30px;border-radius:50%;background:rgba(59,130,246,.15);border:1px solid rgba(59,130,246,.3);color:#60a5fa;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+  .hiw-title{font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:3px}
+  .hiw-desc{font-size:11px;color:#6b7280;line-height:1.6}
+  .beg-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+  .beg-card-title{font-size:10px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:6px}
+  .check-row{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.04)}
+  .check-row:last-child{border-bottom:none}
+  .check-icon{width:18px;height:18px;border-radius:4px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px;font-size:10px}
+  .check-icon.ok{background:rgba(34,197,94,.12);color:#4ade80}
+  .check-icon.warn{background:rgba(245,158,11,.12);color:#fbbf24}
+  .check-icon.bad{background:rgba(239,68,68,.1);color:#f87171}
+  .check-text{font-size:11px;color:#9ca3af;line-height:1.5}
+  .beg-verdict{border-radius:10px;padding:14px 16px;display:flex;gap:14px;align-items:flex-start}
+  .beg-verdict.ok{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2)}
+  .beg-verdict.warn{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.2)}
+  .beg-verdict.bad{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2)}
+  .risk-callout{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:13px 15px;margin-bottom:14px;font-size:11px;color:#9ca3af;line-height:1.65}
+  .hiw-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px}
+  @media(max-width:640px){.hiw-grid{grid-template-columns:1fr}}
+  .hiw-grid-card{background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:9px;padding:12px 14px}
+  .hiw-grid-card .label{font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:#374151;margin-bottom:5px}
+  .hiw-grid-card .val{font-size:13px;font-weight:800;color:#e2e8f0}
+  .hiw-grid-card .sub{font-size:10px;color:#4b5563;margin-top:2px}
 </style>
 
 <!-- Breadcrumb -->
@@ -224,6 +251,7 @@
   <button class="sub-tab active" onclick="showTab('allocation',this)">Algo Wise Allocation</button>
   {% endif %}
   <button class="sub-tab {% if not components %}active{% endif %}" onclick="showTab('overview',this)">Overview</button>
+  <button class="sub-tab" onclick="showTab('howto',this)">📖 How It Works</button>
   {% for comp in components %}
   <button class="sub-tab" onclick="showTab('comp-{{ forloop.counter }}',this)">{{ comp.name }}</button>
   {% endfor %}
@@ -257,6 +285,289 @@
   </div>
 </div>
 {% endif %}
+
+<!-- ── How It Works tab ── -->
+<div id="tab-howto" style="display:none">
+
+  <!-- ── Algo-specific identity card ── -->
+  <div style="background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(139,92,246,.06));border:1px solid rgba(59,130,246,.22);border-radius:12px;padding:16px 18px;margin-bottom:16px">
+    <div style="display:flex;align-items:flex-start;gap:14px;flex-wrap:wrap">
+      <div style="flex:1;min-width:220px">
+        <div style="font-size:9px;font-weight:800;color:#60a5fa;letter-spacing:.8px;text-transform:uppercase;margin-bottom:6px">📌 What Makes This Algo Unique</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.75">{{ algo.description }}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;min-width:180px">
+
+        {% if algo.key_trigger %}
+        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(59,130,246,.18);border-radius:8px;padding:10px 12px">
+          <div style="font-size:8px;font-weight:800;color:#60a5fa;letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px">⚡ Entry Signal Fires When</div>
+          <div style="font-size:10px;color:#9ca3af;line-height:1.5">{{ algo.key_trigger }}</div>
+        </div>
+        {% endif %}
+
+        {% if algo.best_for %}
+        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(34,197,94,.15);border-radius:8px;padding:10px 12px">
+          <div style="font-size:8px;font-weight:800;color:#4ade80;letter-spacing:.6px;text-transform:uppercase;margin-bottom:4px">👤 Best Suited For</div>
+          <div style="font-size:10px;color:#9ca3af;line-height:1.5">{{ algo.best_for }}</div>
+        </div>
+        {% endif %}
+
+        <!-- Beginner score -->
+        <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:10px 12px">
+          <div style="font-size:8px;font-weight:800;color:#6b7280;letter-spacing:.6px;text-transform:uppercase;margin-bottom:6px">Beginner Friendliness</div>
+          <div style="display:flex;align-items:center;gap:4px;margin-bottom:3px">
+            {% for i in "12345" %}
+            <div style="width:12px;height:12px;border-radius:3px;{% if forloop.counter <= algo.beginner_score %}background:{% if algo.beginner_score >= 4 %}#22c55e{% elif algo.beginner_score >= 3 %}#f59e0b{% else %}#ef4444{% endif %}{% else %}background:rgba(255,255,255,.08){% endif %}"></div>
+            {% endfor %}
+          </div>
+          <div style="font-size:10px;font-weight:800;color:{% if algo.beginner_score >= 4 %}#4ade80{% elif algo.beginner_score >= 3 %}#fbbf24{% else %}#f87171{% endif %}">
+            {% if algo.beginner_score >= 5 %}Perfect for Beginners{% elif algo.beginner_score >= 4 %}Good for Beginners{% elif algo.beginner_score >= 3 %}Intermediate Level{% elif algo.beginner_score >= 2 %}Advanced Level{% else %}Expert Only{% endif %}
+          </div>
+          <div style="font-size:9px;color:#4b5563;margin-top:2px">
+            {% if algo.beginner_score >= 4 %}Designed for simple, rule-based execution. Minimal monitoring needed.{% elif algo.beginner_score >= 3 %}Some options knowledge required. Study the checklist before going live.{% else %}Complex strategy. Paper trade 1 month minimum. Deep F&O knowledge essential.{% endif %}
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- At-a-glance grid -->
+  <div class="hiw-grid">
+    <div class="hiw-grid-card">
+      <div class="label">What It Trades</div>
+      <div class="val">{{ algo.get_category_display }}</div>
+      <div class="sub">
+        {% if algo.category == 'INDEX_OPTIONS_BUY' %}Call &amp; Put options on Indian indices{% endif %}
+        {% if algo.category == 'INDEX_OPTIONS_SELL' %}Sell premium on indices (option writer){% endif %}
+        {% if algo.category == 'STOCK_OPTIONS_BUY' %}Buy call &amp; put options on stocks{% endif %}
+        {% if algo.category == 'STOCK_OPTIONS_SELL' %}Sell option premium on stocks{% endif %}
+        {% if algo.category == 'INDEX_FUTURES' %}Index Futures (leveraged directional){% endif %}
+        {% if algo.category == 'STOCK_FUTURES' %}Stock Futures (leveraged directional){% endif %}
+      </div>
+    </div>
+    <div class="hiw-grid-card">
+      <div class="label">Trade Style</div>
+      <div class="val">{{ algo.trade_frequency|default:"Intraday" }} · {{ algo.market_type|default:"Trend" }}</div>
+      <div class="sub">
+        {% if algo.is_bullish and algo.is_bearish %}Trades both directions based on signal{% elif algo.is_bullish %}Only buys CALL options{% elif algo.is_bearish %}Only buys PUT options{% else %}Direction decided by live signal{% endif %}
+      </div>
+    </div>
+    <div class="hiw-grid-card">
+      <div class="label">Capital Needed</div>
+      <div class="val" style="color:#4ade80">₹{{ algo.min_investment|floatformat:0 }}</div>
+      <div class="sub">Minimum · 1 lot per trade. Start with 1× and increase only after 3 months.</div>
+    </div>
+    <div class="hiw-grid-card">
+      <div class="label">Risk Level</div>
+      <div class="val" style="color:{% if algo.risk_level == 'LOW' %}#4ade80{% elif algo.risk_level == 'MEDIUM' %}#fbbf24{% else %}#f87171{% endif %}">{{ algo.risk_level }} Risk</div>
+      <div class="sub">
+        {% if algo.risk_level == 'HIGH' %}Options can expire worthless. Position can lose 100%.{% elif algo.risk_level == 'MEDIUM' %}Moderate risk — SL controls loss to ~25%.{% else %}Lower risk — hedged or spread positions.{% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Plain English explanation -->
+  <div class="beg-card">
+    <div class="beg-card-title" style="color:#60a5fa">📌 What This Algo Does — In Plain English</div>
+    {% if algo.category == 'INDEX_OPTIONS_BUY' %}
+    <p style="font-size:12px;color:#9ca3af;line-height:1.8;margin-bottom:10px">
+      This algo <strong style="color:#e2e8f0">buys options</strong> on {{ algo.index|default:"NIFTY/BANKNIFTY" }}.
+      Think of buying options like buying a lottery ticket with calculated odds — you pay a small premium (₹100–₹300 per share × lot size),
+      and if the market moves your way, that premium can 2–3× in a few hours.
+      If the market goes the wrong way, you only lose the premium you paid — nothing more.
+    </p>
+    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
+      The algo <strong style="color:#e2e8f0">does not sit in the market all day</strong>. It waits for a high-confidence signal
+      (a score of 60%+ with at least 4 of 6 conditions met), then enters.
+      It automatically sets a <strong style="color:#fbbf24">25% stop loss</strong> and targets <strong style="color:#4ade80">35–65% profit</strong>.
+    </p>
+    {% elif algo.category == 'INDEX_OPTIONS_SELL' %}
+    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
+      This algo <strong style="color:#e2e8f0">sells options</strong> to collect premium. Like an insurance company —
+      you collect money upfront and win if the market stays in a range.
+      Suits experienced traders only. Maximum profit is the premium received; loss can be higher if market makes a big move.
+    </p>
+    {% elif algo.category == 'INDEX_FUTURES' or algo.category == 'STOCK_FUTURES' %}
+    <p style="font-size:12px;color:#9ca3af;line-height:1.8">
+      This algo trades <strong style="color:#e2e8f0">Futures contracts</strong> with leverage. Futures are like buying/selling the index itself but
+      with margin. You can make or lose multiples of your investment quickly. Requires strict SL discipline.
+    </p>
+    {% else %}
+    <p style="font-size:12px;color:#9ca3af;line-height:1.8">{{ algo.description }}</p>
+    {% endif %}
+  </div>
+
+  <!-- Step-by-step: How the algo trades -->
+  <div class="beg-card">
+    <div class="beg-card-title" style="color:#a78bfa">⚙ How This Algo Actually Trades — Step by Step</div>
+    <div class="hiw-step">
+      <div class="hiw-num">1</div>
+      <div>
+        <div class="hiw-title">Signal Generation (Every 5 minutes from 9:15 AM)</div>
+        <div class="hiw-desc">
+          The AI engine scores the market 0–100 using VIX (market fear), PCR (put-call ratio), RSI, EMA trend, OI data, and global cues.
+          A score above 60 with grade B or better triggers a trade setup.
+          Grade A+ = best conditions · Grade D = risky, algo waits.
+        </div>
+      </div>
+    </div>
+    <div class="hiw-step">
+      <div class="hiw-num">2</div>
+      <div>
+        <div class="hiw-title">Entry Zone Calculated</div>
+        <div class="hiw-desc">
+          The algo finds the ATM (At-The-Money) strike — the option closest to the current index price.
+          It calculates a fair entry range (92–108% of ATM premium) so you don't buy at the worst price.
+          It will only enter if the live option premium is inside this entry zone.
+        </div>
+      </div>
+    </div>
+    <div class="hiw-step">
+      <div class="hiw-num">3</div>
+      <div>
+        <div class="hiw-title">Order Placed via Upstox (if connected)</div>
+        <div class="hiw-desc">
+          A MARKET order buys {{ algo.min_investment|floatformat:0|slice:":-3" }} lot(s) of the option.
+          Immediately after, a STOP-LOSS order is placed at 75% of premium (25% SL).
+          You don't need to watch the screen — the SL protects you automatically.
+        </div>
+      </div>
+    </div>
+    <div class="hiw-step">
+      <div class="hiw-num">4</div>
+      <div>
+        <div class="hiw-title">Target Management</div>
+        <div class="hiw-desc">
+          Target 1 (T1) = +35% profit. When T1 is hit, book 50% of your position.
+          Move SL to your cost (breakeven). Let the remaining 50% run to Target 2 (T2 = +65%).
+          This locks in profit and lets winners run.
+        </div>
+      </div>
+    </div>
+    <div class="hiw-step">
+      <div class="hiw-num">5</div>
+      <div>
+        <div class="hiw-title">Forced Exit at 2:30 PM</div>
+        <div class="hiw-desc">
+          All F&amp;O positions are intraday (MIS) and must exit before 3:20 PM.
+          The algo force-closes everything at 2:30 PM if not already exited.
+          Never carry an option overnight — time decay destroys value.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Best market conditions -->
+  <div class="beg-card">
+    <div class="beg-card-title" style="color:#4ade80">✅ When This Algo Works Best</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">VIX between 12–18 (calm market)</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">Strong directional trend</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">PCR aligned with direction</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">&gt;3 days to expiry</span>
+      <span style="font-size:10px;background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.18);color:#4ade80;padding:4px 10px;border-radius:6px">Post 9:30 AM (false moves settle)</span>
+    </div>
+    <div class="beg-card-title" style="color:#f87171;margin-top:12px">❌ When to Avoid Trading</div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px">
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">VIX above 20 (volatile market)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">Budget/RBI/election results day</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">Expiry day (Thursday/Tuesday)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">Grade D signals (low confidence)</span>
+      <span style="font-size:10px;background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.18);color:#f87171;padding:4px 10px;border-radius:6px">After 2:00 PM (time decay kills premium)</span>
+    </div>
+  </div>
+
+  <!-- Risk explanation -->
+  <div class="risk-callout">
+    <div style="font-weight:800;color:#f87171;margin-bottom:6px;font-size:11px">⚠ Understanding the Real Risk</div>
+    {% if algo.risk_level == 'HIGH' %}
+    Options buying has <strong style="color:#e2e8f0">unlimited upside but limited downside</strong> — you cannot lose more than the premium paid.
+    However, options also <strong style="color:#e2e8f0">decay every day</strong> (theta decay). Even if the index stays flat, your option loses value.
+    The algo's 25% SL means if you buy at ₹100 premium, your maximum loss is ₹25 per share.
+    With a {{ algo.win_rate }}% win rate, expect {{ algo.win_rate|floatformat:0 }} wins out of every 100 trades — the {{ algo.profit_factor }}× profit factor means wins are bigger than losses.
+    {% elif algo.risk_level == 'MEDIUM' %}
+    This is a moderate-risk strategy. SL is strict and position sizing limits exposure.
+    Maximum drawdown historically: <strong style="color:#fbbf24">{{ algo.max_drawdown }}%</strong> — if you have ₹{{ algo.min_investment|floatformat:0 }} deployed, worst historical loss was ₹{{ algo.min_investment|floatformat:0|slice:"-3" }}{{ algo.max_drawdown|floatformat:0 }}k.
+    {% else %}
+    Lower-risk strategy with defined limits. Still not risk-free — all trading involves capital risk.
+    {% endif %}
+  </div>
+
+  <!-- Beginner Checklist -->
+  <div class="beg-card">
+    <div class="beg-card-title" style="color:#fbbf24">📋 Before Your First Trade — Checklist</div>
+    <div class="check-row">
+      <div class="check-icon ok">✓</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Capital is ready</strong> — You have ₹{{ algo.min_investment|floatformat:0 }} available in your Upstox account, not borrowed money or money you need.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon ok">✓</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Paper trade first</strong> — Run the algo in Virtual mode for at least 2 weeks before switching to Live. Watch how it enters, exits, and handles losses.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon ok">✓</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Upstox account connected</strong> — Go to AutoTrade → Settings → connect your Upstox account. Re-authorize every morning by 9 AM.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon warn">!</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Daily loss limit set</strong> — Set a daily loss limit (recommended: 5% of capital = ₹{{ algo.min_investment|floatformat:0|slice:":3" }}00). The algo will stop trading for the day if hit.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon warn">!</div>
+      <div class="check-text"><strong style="color:#e2e8f0">NIFTY lot size = 65, BANKNIFTY = 15, SENSEX = 10</strong> — Each lot is 65 shares of NIFTY. 1 lot × ₹100 premium = ₹6,500 investment. Know your exact capital requirement.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon bad">✗</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Never average a losing option</strong> — If the SL fires, accept the loss. Buying more of a losing option to "average down" is the #1 way beginners blow accounts.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon bad">✗</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Do not override the algo's SL</strong> — If you remove the stop loss thinking "it will recover", you disable your only protection. The algo's rules exist for a reason.</div>
+    </div>
+    <div class="check-row">
+      <div class="check-icon bad">✗</div>
+      <div class="check-text"><strong style="color:#e2e8f0">Do not hold options overnight</strong> — F&amp;O positions are squared off at 2:30 PM. Overnight holding costs margin and suffers severe time decay.</div>
+    </div>
+  </div>
+
+  <!-- Beginner verdict -->
+  <div class="beg-verdict {% if algo.min_investment <= 50000 and algo.risk_level != 'HIGH' %}ok{% elif algo.min_investment <= 100000 %}warn{% else %}warn{% endif %}">
+    <div style="font-size:28px;flex-shrink:0">{% if algo.min_investment <= 30000 %}🟢{% elif algo.min_investment <= 100000 %}🟡{% else %}🟡{% endif %}</div>
+    <div>
+      <div style="font-size:12px;font-weight:900;color:#e2e8f0;margin-bottom:5px">
+        {% if algo.min_investment <= 30000 %}Good for Beginners with Small Capital{% elif algo.min_investment <= 75000 %}Suitable After 1 Month of Paper Trading{% else %}Recommended for Intermediate Traders{% endif %}
+      </div>
+      <div style="font-size:11px;color:#9ca3af;line-height:1.7">
+        {% if algo.min_investment <= 30000 %}
+        This algo is designed for small accounts. With ₹{{ algo.min_investment|floatformat:0 }} you can trade 1 lot with proper risk management.
+        Start in Virtual mode, study 20 trades, then go live with confidence.
+        Win rate target: {{ algo.win_rate }}% — expect losses in batches, but winners should cover them.
+        {% elif algo.min_investment <= 75000 %}
+        Good starter algo. We suggest: paper trade for 2 weeks → deploy with 1× multiplier → review after 20 trades → scale up if profitable.
+        Your daily risk at 1× = ₹{% with r=algo.min_investment|floatformat:0 %}{{ r }}{% endwith %} × 1 lot premium × 25% SL.
+        {% else %}
+        This algo requires meaningful capital and trading discipline. Spend at least 1 month in Virtual mode.
+        Join the Telegram group (in your profile) to get daily setups explained.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick glossary -->
+  <div class="beg-card" style="margin-top:14px">
+    <div class="beg-card-title" style="color:#6b7280">📚 Glossary — Terms You'll See Daily</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      {% for term, defn in glossary_terms %}
+      <div style="background:#0f172a;border:1px solid rgba(255,255,255,.05);border-radius:7px;padding:9px 11px">
+        <div style="font-size:10px;font-weight:800;color:#60a5fa;margin-bottom:3px">{{ term }}</div>
+        <div style="font-size:10px;color:#6b7280;line-height:1.5">{{ defn }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+</div><!-- end tab-howto -->
 
 <!-- ── Overview tab ── -->
 <div id="tab-overview" {% if components %}style="display:none"{% endif %}>
@@ -425,7 +736,7 @@
       </div>
     </div>
 
-    <div class="dep-disclaimer">I agree to authorize StrykeX / TradeAssist Pro to execute automated orders for this strategy on my behalf. I understand past performance may not guarantee future results.</div>
+    <div class="dep-disclaimer">I agree to authorize TradeAssist Pro / TradeAssist Pro to execute automated orders for this strategy on my behalf. I understand past performance may not guarantee future results.</div>
     <div class="dep-agree">
       <input type="checkbox" id="dep-agree-chk" style="margin-top:2px">
       <span>I acknowledge that algo trading gains cannot be guaranteed and past performance is indicative only.</span>

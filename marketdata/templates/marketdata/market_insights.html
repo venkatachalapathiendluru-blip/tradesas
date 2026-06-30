@@ -1,8 +1,8 @@
 {% extends "marketdata/base_trading.html" %}
-{% block title %}Market Insights — TradeAssist{% endblock %}
+{% block title %}Market Intel — TradeAssist{% endblock %}
 
 {% block extra_head %}
-<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
 <style>
 .ins-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px;align-items:center}
 .ins-toolbar select,.ins-toolbar input{
@@ -150,5 +150,118 @@ qs("toggleRSI").addEventListener("click",()=>{qs("rsiPanel").classList.toggle("h
 qs("toggleMACD").addEventListener("click",()=>{qs("macdPanel").classList.toggle("hidden");});
 window.addEventListener("resize",()=>{if(globalData)renderCharts(globalData);});
 window.addEventListener("load",loadNow);
+</script>
+
+<!-- ═══ PCR History Chart ═══════════════════════════════════════ -->
+<div class="ins-panel" style="margin-top:24px">
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
+    <h3 style="margin:0;font-size:14px;font-weight:700;color:var(--text-primary);letter-spacing:.3px">30-Day PCR Trend</h3>
+    <select id="pcrIndex" style="background:var(--s2);border:1px solid var(--border);color:var(--text-primary);padding:4px 8px;border-radius:6px;font-size:12px">
+      <option value="NIFTY">NIFTY</option>
+      <option value="SENSEX">SENSEX</option>
+      <option value="BANKNIFTY">BANKNIFTY</option>
+    </select>
+    <span style="font-size:11px;color:var(--text-muted)">PCR > 1.2 = bullish, &lt; 0.8 = bearish</span>
+  </div>
+  <canvas id="pcrChart" style="width:100%;height:220px"></canvas>
+  <div id="pcrChartStatus" style="text-align:center;color:var(--text-muted);font-size:12px;padding:20px 0;display:none">Loading…</div>
+</div>
+<script>
+(function(){
+  var pcrChartObj = null;
+
+  function loadPcrChart(index){
+    var status = document.getElementById('pcrChartStatus');
+    status.style.display = 'block';
+    status.textContent = 'Loading PCR data…';
+    fetch('/marketdata/api/pcr-history/?index=' + index + '&days=30')
+      .then(function(r){ return r.json(); })
+      .then(function(data){
+        status.style.display = 'none';
+        if(!data.dates || !data.dates.length){
+          status.style.display = 'block';
+          status.textContent = 'No PCR data available yet. Data builds up as market records are saved.';
+          return;
+        }
+        // Dynamically load Chart.js if not present
+        if(typeof Chart === 'undefined'){
+          var s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+          s.onload = function(){ renderPcr(data); };
+          document.head.appendChild(s);
+        } else {
+          renderPcr(data);
+        }
+      })
+      .catch(function(err){
+        status.style.display = 'block';
+        status.textContent = 'Error loading PCR data.';
+      });
+  }
+
+  function renderPcr(data){
+    var ctx = document.getElementById('pcrChart').getContext('2d');
+    if(pcrChartObj){ pcrChartObj.destroy(); }
+    pcrChartObj = new Chart(ctx, {
+      data: {
+        labels: data.dates,
+        datasets: [
+          {
+            type: 'line',
+            label: 'PCR',
+            data: data.pcr,
+            borderColor: '#3b82f6',
+            backgroundColor: 'rgba(59,130,246,.08)',
+            borderWidth: 2,
+            pointRadius: 3,
+            tension: 0.3,
+            yAxisID: 'yPcr',
+            fill: true,
+          },
+          {
+            type: 'line',
+            label: 'VIX',
+            data: data.vix,
+            borderColor: '#f59e0b',
+            borderWidth: 1.5,
+            pointRadius: 2,
+            tension: 0.3,
+            yAxisID: 'yVix',
+            borderDash: [4,3],
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: '#94a3b8', font: { size: 11 } } },
+          tooltip: { backgroundColor: '#1e2d40', titleColor: '#e2e8f0', bodyColor: '#94a3b8' }
+        },
+        scales: {
+          x: { ticks: { color: '#64748b', maxTicksLimit: 10, font:{size:10} }, grid: { color: 'rgba(255,255,255,.04)' } },
+          yPcr: {
+            type: 'linear', position: 'left',
+            ticks: { color: '#3b82f6', font:{size:10} },
+            grid: { color: 'rgba(255,255,255,.04)' },
+            title: { display: true, text: 'PCR', color: '#3b82f6', font:{size:10} }
+          },
+          yVix: {
+            type: 'linear', position: 'right',
+            ticks: { color: '#f59e0b', font:{size:10} },
+            grid: { drawOnChartArea: false },
+            title: { display: true, text: 'VIX', color: '#f59e0b', font:{size:10} }
+          }
+        }
+      }
+    });
+  }
+
+  document.getElementById('pcrIndex').addEventListener('change', function(){
+    loadPcrChart(this.value);
+  });
+  loadPcrChart('NIFTY');
+})();
 </script>
 {% endblock %}

@@ -3,6 +3,7 @@ WebSocket endpoint — Phase 3.
 Subscribes to Redis pub/sub channel ta:stream:{INDEX} and pushes JSON to browser.
 Published by optionchain.data_cache._store() on every cache refresh.
 """
+
 import asyncio
 import json
 
@@ -23,6 +24,7 @@ async def stream(websocket: WebSocket, index: str = "NIFTY"):
     try:
         import redis.asyncio as aioredis
         import os
+
         url = os.getenv("REDIS_URL", "redis://localhost:6379/2")
         r = aioredis.from_url(url, decode_responses=True)
         pubsub = r.pubsub()

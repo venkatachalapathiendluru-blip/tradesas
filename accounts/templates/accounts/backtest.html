@@ -22,7 +22,7 @@
 <!-- Navbar -->
 <nav class="bg-gray-900 border-b border-gray-800 px-4 py-3 flex items-center justify-between">
   <div class="flex items-center gap-4">
-    <a href="/signals/" class="text-lg font-bold"><span class="text-green-400">Trade</span>Assistant</a>
+    <a href="/signal-log/" class="text-lg font-bold"><span class="text-green-400">Trade</span>Assistant</a>
     <div class="flex gap-1">
       {% for idx in indices %}
       <a href="?index={{ idx }}&days={{ days }}"
@@ -37,7 +37,7 @@
     <a href="?index={{ index }}&days=15" class="{% if days == 15 %}text-green-400{% else %}text-gray-500 hover:text-white{% endif %}">15d</a>
     <a href="?index={{ index }}&days=30" class="{% if days == 30 %}text-green-400{% else %}text-gray-500 hover:text-white{% endif %}">30d</a>
     <a href="?index={{ index }}&days=60" class="{% if days == 60 %}text-green-400{% else %}text-gray-500 hover:text-white{% endif %}">60d</a>
-    <a href="/signals/" class="text-gray-500 hover:text-white">← Signals</a>
+    <a href="/signal-log/" class="text-gray-500 hover:text-white">← Signals</a>
   </div>
 </nav>
 

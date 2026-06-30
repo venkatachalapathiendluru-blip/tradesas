@@ -1,10 +1,10 @@
 """Tests for API authentication and rate limiting."""
+
 import pytest
 from django.contrib.auth.models import User
 from accounts.models import APIToken
 from accounts.auth import APIKeyAuthentication, APIKeyRateThrottle
 from django.test import RequestFactory
-
 
 pytestmark = [pytest.mark.django_db]
 
@@ -32,6 +32,7 @@ class TestAPIKeyAuthentication:
         req = RequestFactory().get("/")
         req.META["HTTP_X_API_KEY"] = "invalid-key-12345"
         from rest_framework.exceptions import AuthenticationFailed
+
         with pytest.raises(AuthenticationFailed):
             auth.authenticate(req)
 
@@ -42,6 +43,7 @@ class TestAPIKeyAuthentication:
         req = RequestFactory().get("/")
         req.META["HTTP_X_API_KEY"] = token.key
         from rest_framework.exceptions import AuthenticationFailed
+
         with pytest.raises(AuthenticationFailed):
             auth.authenticate(req)
 
@@ -123,6 +125,7 @@ class TestAPIKeyManagementViews:
     def test_list_tokens_view(self):
         from accounts.api_views import list_api_tokens
         from rest_framework.test import APIRequestFactory
+
         user = User.objects.create_user("testuser", "test@example.com", "pass")
         APIToken.objects.create(user=user)
         factory = APIRequestFactory()
@@ -135,6 +138,7 @@ class TestAPIKeyManagementViews:
     def test_regenerate_view(self):
         from accounts.api_views import regenerate_api_token
         from rest_framework.test import APIRequestFactory
+
         user = User.objects.create_user("testuser", "test@example.com", "pass")
         token = APIToken.objects.create(user=user)
         old_key = token.key
@@ -149,6 +153,7 @@ class TestAPIKeyManagementViews:
     def test_toggle_view(self):
         from accounts.api_views import toggle_api_token
         from rest_framework.test import APIRequestFactory
+
         user = User.objects.create_user("testuser", "test@example.com", "pass")
         token = APIToken.objects.create(user=user)
         assert token.is_active

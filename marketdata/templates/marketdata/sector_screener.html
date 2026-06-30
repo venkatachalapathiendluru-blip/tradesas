@@ -1,0 +1,203 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load dict_extras %}
+{% block title %}Sector Screener — NIFTY 50{% endblock %}
+
+{% block extra_css %}
+/* ── Sidepanel Layout ── */
+.sp-wrap{display:flex;gap:0;height:calc(100vh - 140px);margin:-16px;overflow:hidden;}
+.sp-side{width:280px;flex-shrink:0;background:var(--bg-card);border-right:1px solid var(--border);overflow-y:auto;padding:12px;}
+.sp-main{flex:1;overflow-y:auto;padding:16px;}
+
+/* Sector nav items */
+.sp-sector{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;margin-bottom:4px;transition:all .15s;border:1.5px solid transparent;}
+.sp-sector:hover{background:rgba(255,255,255,.04);}
+.sp-sector.active{border-color:var(--blue);background:rgba(59,130,246,.08);}
+.sp-sector-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+.sp-sector-dot.bull{background:var(--success);box-shadow:0 0 6px rgba(34,197,94,.4);}
+.sp-sector-dot.bear{background:var(--danger);box-shadow:0 0 6px rgba(239,68,68,.4);}
+.sp-sector-dot.neut{background:var(--muted);}
+.sp-sector-info{flex:1;min-width:0;}
+.sp-sector-name{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sp-sector-meta{font-size:9px;color:var(--muted-2);margin-top:1px;}
+.sp-sector-count{font-size:11px;font-weight:700;font-family:var(--mono);color:var(--muted-2);}
+
+/* Stock table */
+.st-table{width:100%;border-collapse:collapse;}
+.st-table th{padding:8px 10px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);text-align:right;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg-card);}
+.st-table th:first-child{text-align:left;}
+.st-table td{padding:8px 10px;font-size:13px;font-weight:500;font-family:var(--mono);text-align:right;border-bottom:1px solid rgba(255,255,255,.04);}
+.st-table td:first-child{text-align:left;font-family:Inter,sans-serif;}
+.st-table tr:hover{background:rgba(255,255,255,.03);}
+.st-name{font-size:12px;font-weight:700;}
+.st-sym{font-size:9px;color:var(--muted-2);font-weight:500;}
+.chg-up{color:var(--success);}
+.chg-dn{color:var(--danger);}
+.chg-flat{color:var(--muted-2);}
+
+/* Header bar */
+.sp-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--border);}
+.sp-header-left{display:flex;align-items:center;gap:12px;}
+.sp-header-icon{width:36px;height:36px;border-radius:10px;background:rgba(59,130,246,.12);display:flex;align-items:center;justify-content:center;font-size:18px;}
+.sp-header-icon i{color:var(--blue);}
+.sp-header-title{font-size:20px;font-weight:900;letter-spacing:-.3px;}
+.sp-header-sub{font-size:11px;color:var(--muted-2);}
+
+/* Sector badge in main area */
+.sp-sel-sector{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:800;text-transform:uppercase;margin-bottom:12px;}
+.sp-sel-sector.bull{background:rgba(22,199,132,.1);color:var(--success);}
+.sp-sel-sector.bear{background:rgba(255,77,109,.1);color:var(--danger);}
+.sp-sel-sector.neut{background:rgba(255,255,255,.04);color:var(--muted);}
+
+/* Search */
+.sp-search{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:12px;width:100%;margin-bottom:10px;outline:none;}
+.sp-search:focus{border-color:var(--blue);}
+
+/* Responsive */
+@media(max-width:768px){
+  .sp-side{width:80px;}
+  .sp-side .sp-sector-name,.sp-side .sp-sector-meta{display:none;}
+  .sp-side .sp-sector{justify-content:center;padding:8px;}
+}
+
+/* Loading shimmer */
+.sp-loading{text-align:center;padding:60px 20px;color:var(--muted-2);}
+{% endblock %}
+
+{% block content %}
+<div class="sp-wrap">
+  <!-- ── LEFT SIDEPANEL: Sectors ── -->
+  <div class="sp-side">
+    <div style="font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:1px;color:var(--muted-2);margin-bottom:10px;padding:0 4px;">
+      Sectors <span style="color:var(--muted-3);font-weight:400;">{{ sectors|length }}</span>
+    </div>
+    <input type="text" class="sp-search" id="sectorSearch" placeholder="Search sector..." oninput="filterSectors(this.value)">
+    <div id="sectorList">
+    {% for sec in sectors %}
+      {% with s=sec.sentiment.label %}
+      <a href="?sector={{ sec.name }}" class="sp-sector {% if sec.name == selected_sector %}active{% endif %}" data-sector="{{ sec.name }}">
+        <span class="sp-sector-dot {% if s == 'BULLISH' or s == 'MILDLY BULLISH' %}bull{% elif s == 'BEARISH' or s == 'MILDLY BEARISH' %}bear{% else %}neut{% endif %}"></span>
+        <div class="sp-sector-info">
+          <div class="sp-sector-name">{{ sec.name|cut:"_"|title }}</div>
+          <div class="sp-sector-meta">
+            {{ sec.sentiment.score }}/100 · {{ sec.sentiment.label|title }}
+            {% if sec.weight %}<span style="margin-left:4px;">⚖ {{ sec.weight }}%</span>{% endif %}
+          </div>
+        </div>
+        <span class="sp-sector-count">{{ sec.count }}</span>
+      </a>
+      {% endwith %}
+    {% empty %}
+      <div style="font-size:11px;color:var(--muted-2);padding:20px;text-align:center;">No data</div>
+    {% endfor %}
+    </div>
+  </div>
+
+  <!-- ── RIGHT MAIN: Stock table ── -->
+  <div class="sp-main">
+    {% if selected_data %}
+    {% with s=selected_data.sentiment.label %}
+    <div class="sp-header">
+      <div class="sp-header-left">
+        <div class="sp-header-icon"><i class="bi bi-building"></i></div>
+        <div>
+          <div class="sp-header-title">{{ selected_data.name|cut:"_"|title }}</div>
+          <div class="sp-header-sub">
+            {{ selected_data.count }} stocks · ⚖ {{ selected_data.weight }}% of NIFTY ·
+            {{ selected_data.advancers }} ▲ {{ selected_data.decliners }} ▼ ·
+            News {{ selected_data.sentiment.score }}/100
+          </div>
+        </div>
+      </div>
+      <div class="sp-sel-sector {{ s|lower|cut:'mildly ' }}" style="margin:0;">
+        <span class="sp-sector-dot {% if s == 'BULLISH' or s == 'MILDLY BULLISH' %}bull{% elif s == 'BEARISH' or s == 'MILDLY BEARISH' %}bear{% else %}neut{% endif %}" style="display:inline-block;width:8px;height:8px;border-radius:50%;"></span>
+        {{ s }} · {{ selected_data.sentiment.score }}
+      </div>
+    </div>
+    {% endwith %}
+
+    <table class="st-table" id="stockTable">
+      <thead>
+        <tr>
+          <th>Stock</th>
+          <th>LTP</th>
+          <th>Prev Close</th>
+          <th>Chg %</th>
+          <th>Signal</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for stk in selected_data.stocks %}
+        <tr>
+          <td>
+            <div class="st-name">{{ stk.name }}</div>
+            <div class="st-sym">{{ stk.symbol }}</div>
+          </td>
+          <td>{% if stk.ltp %}₹{{ stk.ltp|floatformat:2 }}{% else %}—{% endif %}</td>
+          <td>{% if stk.prev_close %}₹{{ stk.prev_close|floatformat:2 }}{% else %}—{% endif %}</td>
+          <td class="{% if stk.chg_pct and stk.chg_pct > 0 %}chg-up{% elif stk.chg_pct and stk.chg_pct < 0 %}chg-dn{% else %}chg-flat{% endif %}">
+            {% if stk.chg_pct %}
+              {% if stk.chg_pct > 0 %}+{% endif %}{{ stk.chg_pct|floatformat:2 }}%
+            {% else %}—{% endif %}
+          </td>
+          <td class="{% if stk.chg_pct and stk.chg_pct > 0 %}chg-up{% elif stk.chg_pct and stk.chg_pct < 0 %}chg-dn{% else %}chg-flat{% endif %}">
+            {% if stk.chg_pct %}
+              {% if stk.chg_pct > 2 %}🚀 Strong Buy
+              {% elif stk.chg_pct > 0 %}▲ Buy
+              {% elif stk.chg_pct < -2 %}🔻 Strong Sell
+              {% elif stk.chg_pct < 0 %}▼ Sell
+              {% else %}➡ Hold
+              {% endif %}
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div style="margin-top:12px;font-size:9px;color:var(--muted-2);text-align:right;">
+      Updated via NSE · {{ selected_data.stocks.0.updated_at|default:last_updated }}
+      <a href="?sector={{ selected_sector }}&refresh=1" style="color:var(--muted-2);text-decoration:underline;margin-left:8px;">↻ Refresh</a>
+    </div>
+    {% else %}
+    <div class="sp-loading">
+      <i class="bi bi-building" style="font-size:32px;opacity:.25;display:block;margin-bottom:10px;"></i>
+      <div style="font-size:14px;font-weight:700;">Select a sector from the left panel</div>
+      <div style="font-size:11px;margin-top:4px;">NIFTY 50 stocks grouped by sector with live prices</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function filterSectors(q) {
+  q = q.toLowerCase();
+  document.querySelectorAll('.sp-sector').forEach(el => {
+    const name = el.dataset.sector.toLowerCase();
+    el.style.display = name.includes(q) ? '' : 'none';
+  });
+}
+
+// Keyboard nav: arrow keys to switch sectors
+document.addEventListener('keydown', function(e) {
+  if (e.target.tagName === 'INPUT') return;
+  const items = Array.from(document.querySelectorAll('.sp-sector:not([style*=\"none\"])'));
+  const active = document.querySelector('.sp-sector.active');
+  let idx = items.indexOf(active);
+  if (e.key === 'ArrowDown' || e.key === 'j') {
+    e.preventDefault();
+    idx = Math.min(idx + 1, items.length - 1);
+    items[idx] && (window.location = items[idx].href);
+  } else if (e.key === 'ArrowUp' || e.key === 'k') {
+    e.preventDefault();
+    idx = Math.max(idx - 1, 0);
+    items[idx] && (window.location = items[idx].href);
+  }
+});
+
+// Auto-refresh price data every 5 minutes
+setTimeout(function(){ location.reload(); }, 300000);
+</script>
+{% endblock %}

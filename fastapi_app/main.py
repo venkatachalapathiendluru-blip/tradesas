@@ -15,10 +15,13 @@ Endpoints:
 
 Docs: http://localhost:8003/docs
 """
+
 import os
+
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trading_assistant.settings")
 
 import django
+
 django.setup()
 
 from fastapi import FastAPI
@@ -60,6 +63,7 @@ app.include_router(autotrade_fast.router)
 async def health():
     """Quick liveness check."""
     from fastapi_app.deps import _redis
+
     try:
         _redis().ping()
         redis_ok = True
