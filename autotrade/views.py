@@ -1,5 +1,7 @@
 import logging
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.csrf import ensure_csrf_cookie
+from accounts.decorators import pro_required
 from django.shortcuts import render, redirect
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
@@ -18,93 +20,351 @@ def _get_or_create_profile(user):
 
 # ── Dashboard ─────────────────────────────────────────────────────────────────
 
-@login_required
+
+def _get_ltp_for_trade(trade):
+    """Fetch current LTP from option chain cache for a paper trade."""
+    try:
+        from autotrade.tasks import _ltp_from_cache
+
+        return _ltp_from_cache(trade.index, trade.strike, trade.option_type)
+    except Exception:
+        return None
+
+
+@pro_required
+def simulator_page(request):
+    """Virtual Trading Simulator — standalone paper-trading terminal."""
+    profile = _get_or_create_profile(request.user)
+    open_trades = AutoTrade.objects.filter(
+        user=request.user, status="OPEN", paper_trade=True
+    ).select_related("user").order_by("-created_at")
+    closed_base = AutoTrade.objects.filter(
+        user=request.user, status="CLOSED", paper_trade=True
+    ).select_related("user")
+    wins = closed_base.filter(pnl__gt=0).count()
+    losses = closed_base.filter(pnl__lt=0).count()
+    total_closed_pnl = sum(
+        float(t.pnl or 0) for t in closed_base.iterator()
+    )
+    # Last 20 for history table
+    recent_closed = list(closed_base.order_by("-closed_at")[:20])
+    win_rate = round(wins / max(wins + losses, 1) * 100)
+
+    context = {
+        "active_nav": "simulator",
+        "page_title": "Virtual Trading Simulator",
+        "profile": profile,
+        "open_trades": open_trades,
+        "closed_trades": recent_closed,
+        "virtual_balance": float(profile.virtual_balance),
+        "today_pnl": float(profile.daily_pnl),
+        "wins": wins,
+        "losses": losses,
+        "total_pnl": round(total_closed_pnl, 2),
+        "win_rate": win_rate,
+    }
+    return render(request, "autotrade/simulator.html", context)
+
+
+@pro_required
 def dashboard(request):
     profile = _get_or_create_profile(request.user)
     profile.reset_daily_pnl_if_needed()
 
-    trades = AutoTrade.objects.filter(user=request.user).order_by("-created_at")[:50]
+    trades = AutoTrade.objects.filter(user=request.user).select_related("user", "deployment").order_by("-created_at")[:100]
 
-    open_trades   = [t for t in trades if t.status == "OPEN"]
+    open_trades = [t for t in trades if t.status == "OPEN"]
     closed_trades = [t for t in trades if t.status == "CLOSED"]
 
-    # Stats
-    total_closed = AutoTrade.objects.filter(user=request.user, status="CLOSED")
-    wins   = total_closed.filter(pnl__gt=0).count()
-    losses = total_closed.filter(pnl__lte=0).count()
-    total_pnl = sum(float(t.pnl) for t in total_closed)
-    win_rate = round(wins / (wins + losses) * 100, 1) if (wins + losses) else 0
+    # ── Separate paper vs live ──────────────────────────────────────────────
+    paper_open = [t for t in open_trades if t.paper_trade]
+    live_open = [t for t in open_trades if not t.paper_trade]
 
-    # Deployed algos for quick-view
-    dep_qs = StrategyDeployment.objects.filter(user=request.user).select_related("algo").order_by("-deployed_at")[:4]
+    today = timezone.now().date()
+    paper_closed_today = [
+        t for t in closed_trades if t.paper_trade and t.created_at.date() == today
+    ]
+    live_closed = [t for t in closed_trades if not t.paper_trade]
+
+    # ── Live LTP + running P&L for each open paper trade ───────────────────
+    paper_open_ctx = []
+    for t in paper_open:
+        ltp = _get_ltp_for_trade(t)
+        entry = float(t.entry_price)
+        sl = float(t.sl_price)
+        tgt = float(t.target_price)
+        if ltp:
+            running_pnl_pts = round(ltp - entry, 2)
+            running_pnl_rs = round(running_pnl_pts * t.quantity, 2)
+            running_pnl_pct = round(running_pnl_pts / entry * 100, 1) if entry else 0
+        else:
+            ltp = running_pnl_pts = running_pnl_rs = running_pnl_pct = None
+
+        # Progress: 0% at entry, 100% at T1
+        t1_dist = tgt - entry
+        sl_dist = entry - sl
+        if ltp and t1_dist > 0:
+            progress = min(100, max(-100, round((ltp - entry) / t1_dist * 100)))
+        else:
+            progress = 0
+
+        if running_pnl_rs is None:
+            pnl_class = "flat"
+        elif running_pnl_rs > 0:
+            pnl_class = "profit"
+        else:
+            pnl_class = "loss"
+
+        paper_open_ctx.append(
+            {
+                "trade": t,
+                "ltp": round(ltp, 2) if ltp else None,
+                "running_pnl": running_pnl_rs,
+                "running_pnl_pct": running_pnl_pct,
+                "progress": progress,
+                "is_up": (ltp or 0) >= entry,
+                "pnl_class": pnl_class,
+            }
+        )
+
+    # ── Paper stats (all time) ──────────────────────────────────────────────
+    all_paper_closed = AutoTrade.objects.filter(
+        user=request.user, status="CLOSED", paper_trade=True
+    )
+    paper_wins = all_paper_closed.filter(pnl__gt=0).count()
+    paper_losses = all_paper_closed.filter(pnl__lte=0).count()
+    paper_total_pnl = sum(float(t.pnl) for t in all_paper_closed)
+    paper_win_rate = (
+        round(paper_wins / (paper_wins + paper_losses) * 100, 1)
+        if (paper_wins + paper_losses)
+        else 0
+    )
+
+    # ── Today's paper P&L ──────────────────────────────────────────────────
+    today_paper_pnl = sum(float(t.pnl) for t in paper_closed_today)
+    running_paper_pnl = sum((ctx["running_pnl"] or 0) for ctx in paper_open_ctx)
+
+    # ── Live stats ─────────────────────────────────────────────────────────
+    all_live_closed = AutoTrade.objects.filter(
+        user=request.user, status="CLOSED", paper_trade=False
+    )
+    live_wins = all_live_closed.filter(pnl__gt=0).count()
+    live_losses = all_live_closed.filter(pnl__lte=0).count()
+    live_total_pnl = sum(float(t.pnl) for t in all_live_closed)
+    live_win_rate = (
+        round(live_wins / (live_wins + live_losses) * 100, 1)
+        if (live_wins + live_losses)
+        else 0
+    )
+
+    # ── Deployed algos for quick-view ──────────────────────────────────────
+    dep_qs = (
+        StrategyDeployment.objects.filter(user=request.user)
+        .select_related("algo")
+        .order_by("-deployed_at")[:4]
+    )
     deployments_ctx = []
     for dep in dep_qs:
-        trades_for_dep = AutoTrade.objects.filter(user=request.user, signal_ref=str(dep.id))
+        trades_for_dep = AutoTrade.objects.filter(user=request.user, deployment=dep)
         dep_pnl = sum(float(t.pnl or 0) for t in trades_for_dep.filter(status="CLOSED"))
-        deployments_ctx.append({
-            "id": dep.id,
-            "algo_name": dep.algo.name if dep.algo else dep.name,
-            "algo_slug": dep.algo.slug if dep.algo else None,
-            "algo_risk": dep.algo.risk_level if dep.algo else None,
-            "status": dep.state,
-            "today_pnl": 0,
-            "running_pnl": dep_pnl,
-            "net_pct": round(dep_pnl / max(1, float(dep.algo.min_investment if dep.algo else 10000)) * 100, 1),
-            "multiplier": dep.multiplier if hasattr(dep, "multiplier") else 1,
-            "trade_count": trades_for_dep.count(),
-        })
+        deployments_ctx.append(
+            {
+                "id": dep.id,
+                "algo_name": dep.algo.name if dep.algo else dep.name,
+                "algo_slug": dep.algo.slug if dep.algo else None,
+                "algo_risk": dep.algo.risk_level if dep.algo else None,
+                "status": dep.state,
+                "today_pnl": 0,
+                "running_pnl": dep_pnl,
+                "net_pct": round(
+                    dep_pnl
+                    / max(1, float(dep.algo.min_investment if dep.algo else 10000))
+                    * 100,
+                    1,
+                ),
+                "multiplier": dep.multiplier if hasattr(dep, "multiplier") else 1,
+                "trade_count": trades_for_dep.count(),
+            }
+        )
 
-    running_pnl = sum(float(t.pnl or 0) for t in open_trades)
     active_deps = StrategyDeployment.objects.filter(
-        user=request.user, state__in=['RUNNING', 'WAITING']
+        user=request.user, state__in=["RUNNING", "WAITING"]
     ).count()
 
-    return render(request, "autotrade/dashboard.html", {
-        "profile":       profile,
-        "open_trades":   open_trades,
-        "closed_trades": closed_trades[:20],
-        "deployments":   deployments_ctx,
-        "stats": {
-            "total":         wins + losses,
-            "wins":          wins,
-            "losses":        losses,
-            "win_rate":      win_rate,
-            "total_pnl":     round(total_pnl, 2),
-            "daily_pnl":     float(profile.daily_pnl),
-            "daily_pnl_abs": abs(float(profile.daily_pnl)),
-            "running_pnl":   round(running_pnl, 2),
-            "open_count":    len(open_trades),
-            "active_deps":   active_deps,
+    # ── Today's Signal Status (manual vs auto context card) ────────────────
+    from accounts.models import TradeSignal
+
+    _today_signals = {}
+    for _idx in ["NIFTY", "SENSEX", "BANKNIFTY"]:
+        _sig = (
+            TradeSignal.objects.filter(index=_idx, generated_at__date=today)
+            .order_by("-generated_at")
+            .first()
+        )
+        if _sig:
+            _today_signals[_idx] = {
+                "direction": _sig.direction,
+                "strike": _sig.strike,
+                "entry_lo": float(_sig.entry_lo or 0),
+                "entry_hi": float(_sig.entry_hi or 0),
+                "sl": float(_sig.stop_loss or 0),
+                "t1": float(_sig.target1 or 0),
+                "confidence": _sig.confidence,
+                "outcome": _sig.outcome,
+                "time": (
+                    _sig.generated_at.strftime("%H:%M") if _sig.generated_at else ""
+                ),
+            }
+
+    # ── Setup Steps (onboarding checklist for activation flow) ─────────────
+    from optionchain.upstox import is_authenticated as upstox_auth_ok
+    from accounts.models import Subscription
+
+    _sub = Subscription.objects.filter(user=request.user).first()
+    _is_pro = _sub.is_pro if _sub else False
+    _has_broker = (
+        bool(profile.upstox_access_token)
+        or bool(getattr(profile, "kite_access_token", None))
+        or bool(getattr(profile, "dhan_access_token", None))
+    )
+    _has_algos = StrategyDeployment.objects.filter(user=request.user).exists()
+    _algo_enabled = profile.enabled
+    _is_live = not profile.paper_mode
+
+    setup_steps = [
+        {
+            "id": "subscribe",
+            "label": "Subscribe to Pro",
+            "detail": "Unlock all signals and algo trading",
+            "done": _is_pro,
+            "url": "/accounts/pricing/",
+            "cta": "Upgrade Now",
         },
-        "active_nav": "autotrade",
-    })
+        {
+            "id": "broker",
+            "label": "Connect Broker",
+            "detail": "Link Upstox / Kite / Dhan for order execution",
+            "done": _has_broker,
+            "url": "/autotrade/upstox/connect/",
+            "cta": "Connect",
+        },
+        {
+            "id": "algo",
+            "label": "Deploy an Algo",
+            "detail": "Choose a pre-built strategy to trade automatically",
+            "done": _has_algos,
+            "url": "/autotrade/pre-built/",
+            "cta": "Browse Algos",
+        },
+        {
+            "id": "enable",
+            "label": "Enable Algo Trading",
+            "detail": "Flip the switch to start auto-execution",
+            "done": _algo_enabled,
+            "url": "/autotrade/broker-setup/",
+            "cta": "Enable in Settings",
+        },
+        {
+            "id": "live",
+            "label": "Go Live (Real Orders)",
+            "detail": "Switch from virtual to real money trading",
+            "done": _is_live and _algo_enabled,
+            "url": "/autotrade/broker-setup/",
+            "cta": "Go Live",
+        },
+    ]
+    setup_done = sum(1 for s in setup_steps if s["done"])
+    setup_next = next((s for s in setup_steps if not s["done"]), None)
+
+    # ── Upstox token status ─────────────────────────────────────────────────
+    _upstox_ok = upstox_auth_ok()
+
+    return render(
+        request,
+        "autotrade/dashboard.html",
+        {
+            "profile": profile,
+            "open_trades": open_trades,
+            "closed_trades": closed_trades[:20],
+            "paper_open": paper_open_ctx,
+            "paper_closed_today": paper_closed_today,
+            "live_open": live_open,
+            "live_closed": live_closed[:15],
+            "deployments": deployments_ctx,
+            "paper_stats": {
+                "open": len(paper_open),
+                "wins": paper_wins,
+                "losses": paper_losses,
+                "win_rate": paper_win_rate,
+                "total_pnl": round(paper_total_pnl, 2),
+                "today_pnl": round(today_paper_pnl, 2),
+                "running_pnl": round(running_paper_pnl, 2),
+                "invested": round(
+                    sum(float(t.entry_price) * t.quantity for t in paper_open), 2
+                ),
+            },
+            "stats": {
+                "total": live_wins + live_losses,
+                "wins": live_wins,
+                "losses": live_losses,
+                "win_rate": live_win_rate,
+                "total_pnl": round(live_total_pnl, 2),
+                "daily_pnl": float(profile.daily_pnl),
+                "daily_pnl_abs": abs(float(profile.daily_pnl)),
+                "running_pnl": round(sum(float(t.pnl or 0) for t in live_open), 2),
+                "open_count": len(open_trades),
+                "active_deps": active_deps,
+            },
+            "active_nav": "autotrade",
+            "today_signals": _today_signals,
+            "setup_steps": setup_steps,
+            "setup_done": setup_done,
+            "setup_next": setup_next,
+            "upstox_ok": _upstox_ok,
+            "has_broker": _has_broker,
+            "is_live": _is_live,
+            "algo_enabled": _algo_enabled,
+        },
+    )
 
 
 # ── Settings ──────────────────────────────────────────────────────────────────
 
-@login_required
+
+@pro_required
 def settings_view(request):
     profile = _get_or_create_profile(request.user)
 
     if request.method == "POST":
-        profile.lots_per_trade   = max(1, int(request.POST.get("lots", 1)))
-        profile.max_open_trades  = max(1, min(5, int(request.POST.get("max_trades", 2))))
+        profile.lots_per_trade = max(1, int(request.POST.get("lots", 1)))
+        profile.max_open_trades = max(1, min(5, int(request.POST.get("max_trades", 2))))
         profile.daily_loss_limit = max(500, float(request.POST.get("loss_limit", 3000)))
-        profile.min_confidence   = request.POST.get("confidence", "HIGH")
-        profile.paper_mode       = request.POST.get("paper_mode") == "1"
+        profile.min_confidence = request.POST.get("confidence", "HIGH")
+        profile.paper_mode = request.POST.get("paper_mode") == "1"
+        profile.max_consecutive_losses = max(
+            1, min(10, int(request.POST.get("max_consecutive_losses", 3)))
+        )
+        profile.max_trades_per_day = max(
+            1, min(20, int(request.POST.get("max_trades_per_day", 5)))
+        )
         indices_raw = request.POST.getlist("indices")
         profile.indices = ",".join(i.upper() for i in indices_raw if i) or "NIFTY"
         profile.save()
         messages.success(request, "Settings saved successfully.")
-        return redirect("autotrade:dashboard")
+        return redirect("autotrade:settings")
 
-    return render(request, "autotrade/settings.html", {
-        "profile":    profile,
-        "active_nav": "autotrade",
-    })
+    return render(
+        request,
+        "autotrade/settings.html",
+        {
+            "profile": profile,
+            "active_nav": "autotrade",
+        },
+    )
 
 
 # ── Upstox OAuth connect (per-user) ──────────────────────────────────────────
+
 
 @login_required
 def connect_upstox(request):
@@ -117,7 +377,7 @@ def connect_upstox(request):
     import os
     from urllib.parse import urlencode
 
-    api_key      = os.environ.get("UPSTOX_API_KEY", "")
+    api_key = os.environ.get("UPSTOX_API_KEY", "")
     redirect_uri = os.environ.get("UPSTOX_REDIRECT_URI", "")
 
     if not api_key:
@@ -128,12 +388,30 @@ def connect_upstox(request):
         messages.error(request, "UPSTOX_REDIRECT_URI not set in .env — cannot connect.")
         return redirect("autotrade:settings")
 
-    url = "https://api.upstox.com/v2/login/authorization/dialog?" + urlencode({
-        "response_type": "code",
-        "client_id":     api_key,
-        "redirect_uri":  redirect_uri,          # same registered URI as platform data feed
-        "state":         f"autotrade_{request.user.id}",  # flag for callback to route correctly
-    })
+    # Warn when running locally but redirect_uri points to production — token won't come back here
+    current_host = request.get_host().split(":")[0]
+    redirect_host = (
+        redirect_uri.split("/")[2].split(":")[0] if "://" in redirect_uri else ""
+    )
+    if current_host in ("127.0.0.1", "localhost") and redirect_host not in (
+        "127.0.0.1",
+        "localhost",
+    ):
+        messages.warning(
+            request,
+            f"⚠️ UPSTOX_REDIRECT_URI points to {redirect_host} (production). "
+            "After Upstox login the token will be saved there, not here. "
+            "Update UPSTOX_REDIRECT_URI to your ngrok URL for local dev.",
+        )
+
+    url = "https://api.upstox.com/v2/login/authorization/dialog?" + urlencode(
+        {
+            "response_type": "code",
+            "client_id": api_key,
+            "redirect_uri": redirect_uri,
+            "state": f"autotrade_{request.user.id}",
+        }
+    )
     return redirect(url)
 
 
@@ -144,7 +422,9 @@ def upstox_callback(request):
     The real callback is handled by marketdata/views.py upstox_callback() which checks
     for state=autotrade_{user_id} and stores the token in AutoTradeProfile.
     """
-    messages.info(request, "Upstox callback received — check your connection status below.")
+    messages.info(
+        request, "Upstox callback received — check your connection status below."
+    )
     return redirect("autotrade:settings")
 
 
@@ -158,21 +438,191 @@ def disconnect_upstox(request):
     return redirect("autotrade:settings")
 
 
+# ── Kite (Zerodha) OAuth ──────────────────────────────────────────────────────
+
+
+@login_required
+def connect_kite(request):
+    """Redirect to Kite OAuth login. API key must be entered in settings first."""
+    import os
+    from urllib.parse import urlencode
+
+    profile = _get_or_create_profile(request.user)
+
+    api_key = request.POST.get("kite_api_key", "").strip() or profile.kite_api_key
+    api_secret = (
+        request.POST.get("kite_api_secret", "").strip() or profile.kite_api_secret
+    )
+
+    if request.method == "POST":
+        if not api_key:
+            messages.error(request, "Enter your Kite API key first.")
+            return redirect("autotrade:settings")
+        profile.kite_api_key = api_key
+        profile.kite_api_secret = api_secret
+        profile.broker = "kite"
+        profile.save(update_fields=["kite_api_key", "kite_api_secret", "broker"])
+
+    if not profile.kite_api_key:
+        messages.error(request, "Save your Kite API key in settings before connecting.")
+        return redirect("autotrade:settings")
+
+    redirect_uri = request.build_absolute_uri("/autotrade/kite/callback/")
+    url = "https://kite.zerodha.com/connect/login?" + urlencode(
+        {
+            "v": "3",
+            "api_key": profile.kite_api_key,
+        }
+    )
+    return redirect(url)
+
+
+@login_required
+def kite_callback(request):
+    """Exchange Kite request_token for access_token."""
+    request_token = request.GET.get("request_token", "")
+    if not request_token:
+        messages.error(request, "Kite auth failed — no request token received.")
+        return redirect("autotrade:settings")
+
+    profile = _get_or_create_profile(request.user)
+    try:
+        from kiteconnect import KiteConnect
+        import hashlib
+
+        kite = KiteConnect(api_key=profile.kite_api_key)
+        data = kite.generate_session(request_token, api_secret=profile.kite_api_secret)
+        profile.kite_access_token = data["access_token"]
+        profile.kite_connected_at = timezone.now()
+        profile.broker = "kite"
+        profile.save(update_fields=["kite_access_token", "kite_connected_at", "broker"])
+        messages.success(request, "Zerodha Kite account connected successfully!")
+    except Exception as e:
+        messages.error(request, f"Kite session error: {e}")
+    return redirect("autotrade:settings")
+
+
+@login_required
+def disconnect_kite(request):
+    profile = _get_or_create_profile(request.user)
+    profile.kite_access_token = ""
+    profile.kite_connected_at = None
+    if profile.broker == "kite":
+        profile.broker = "upstox"
+        profile.enabled = False
+    profile.save(
+        update_fields=["kite_access_token", "kite_connected_at", "broker", "enabled"]
+    )
+    messages.success(request, "Zerodha Kite disconnected.")
+    return redirect("autotrade:settings")
+
+
+# ── Dhan connect ──────────────────────────────────────────────────────────────
+
+
+@login_required
+@require_POST
+def connect_dhan(request):
+    """Dhan uses token-based auth (no OAuth) — user pastes their client ID and token."""
+    profile = _get_or_create_profile(request.user)
+    client_id = request.POST.get("dhan_client_id", "").strip()
+    access_token = request.POST.get("dhan_access_token", "").strip()
+
+    if not client_id or not access_token:
+        messages.error(request, "Both Dhan Client ID and Access Token are required.")
+        return redirect("autotrade:settings")
+
+    profile.dhan_client_id = client_id
+    profile.dhan_access_token = access_token
+    profile.dhan_connected_at = timezone.now()
+    profile.broker = "dhan"
+    profile.save(
+        update_fields=[
+            "dhan_client_id",
+            "dhan_access_token",
+            "dhan_connected_at",
+            "broker",
+        ]
+    )
+    messages.success(
+        request, "Dhan account connected! AutoTrade will now use Dhan for orders."
+    )
+    return redirect("autotrade:settings")
+
+
+@login_required
+def disconnect_dhan(request):
+    profile = _get_or_create_profile(request.user)
+    profile.dhan_access_token = ""
+    profile.dhan_connected_at = None
+    if profile.broker == "dhan":
+        profile.broker = "upstox"
+        profile.enabled = False
+    profile.save(
+        update_fields=["dhan_access_token", "dhan_connected_at", "broker", "enabled"]
+    )
+    messages.success(request, "Dhan account disconnected.")
+    return redirect("autotrade:settings")
+
+
+# ── Set active broker ─────────────────────────────────────────────────────────
+
+
+@login_required
+@require_POST
+def set_active_broker(request):
+    profile = _get_or_create_profile(request.user)
+    broker = request.POST.get("broker", "upstox")
+    if broker not in ("upstox", "kite", "dhan"):
+        return JsonResponse({"ok": False, "error": "Invalid broker"})
+    profile.broker = broker
+    profile.save(update_fields=["broker"])
+    return JsonResponse({"ok": True, "broker": broker})
+
+
 # ── Toggle enable/disable ─────────────────────────────────────────────────────
+
 
 @login_required
 @require_POST
 def toggle_autotrade(request):
     profile = _get_or_create_profile(request.user)
     if not profile.is_connected and not profile.paper_mode:
-        return JsonResponse({"ok": False, "error": "Connect your Upstox account first."})
+        return JsonResponse(
+            {"ok": False, "error": "Connect your Upstox account first."}
+        )
 
     profile.enabled = not profile.enabled
     profile.save(update_fields=["enabled"])
     return JsonResponse({"ok": True, "enabled": profile.enabled})
 
 
+@login_required
+@require_POST
+def kill_switch_view(request):
+    profile = _get_or_create_profile(request.user)
+    action = request.POST.get("action", "activate")
+    if action == "activate":
+        profile.kill_switch = True
+        profile.kill_switch_reason = "Manually activated by user"
+        profile.enabled = False
+        profile.save(update_fields=["kill_switch", "kill_switch_reason", "enabled"])
+        messages.error(
+            request, "Kill switch activated. All AutoTrade activity stopped."
+        )
+    else:
+        profile.kill_switch = False
+        profile.kill_switch_reason = ""
+        profile.consecutive_losses = 0
+        profile.save(
+            update_fields=["kill_switch", "kill_switch_reason", "consecutive_losses"]
+        )
+        messages.success(request, "Kill switch reset. AutoTrade can resume.")
+    return redirect("autotrade:settings")
+
+
 # ── Manual exit ───────────────────────────────────────────────────────────────
+
 
 @login_required
 @require_POST
@@ -184,82 +634,424 @@ def manual_exit(request, trade_id):
 
     if trade.paper_trade:
         from .tasks import _ltp_from_cache
+
         ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
         exit_price = float(ltp) if ltp else float(trade.entry_price)
     else:
         try:
-            profile = trade.user.autotrade_profile
-            from .services.upstox_orders import UpstoxOrderService
-            svc = UpstoxOrderService(profile.upstox_access_token)
-            if trade.sl_order_id:
-                svc.cancel_order(trade.sl_order_id)
-            svc.place_market_sell(trade.instrument_token, trade.quantity)
-            exit_price = svc.get_ltp(trade.instrument_token) or float(trade.entry_price)
+            from .tasks import _execute_live_market_exit, _ltp_for_trade
+
+            exit_price = float(_ltp_for_trade(trade) or trade.entry_price)
+            _execute_live_market_exit(trade, exit_price)
         except Exception as exc:
             return JsonResponse({"ok": False, "error": str(exc)})
 
     pnl = round((exit_price - float(trade.entry_price)) * trade.quantity, 2)
-    trade.status      = "CLOSED"
-    trade.exit_price  = exit_price
+    trade.status = "CLOSED"
+    trade.exit_price = exit_price
     trade.exit_reason = "MANUAL"
-    trade.pnl         = pnl
-    trade.closed_at   = timezone.now()
+    trade.pnl = pnl
+    trade.closed_at = timezone.now()
     trade.save()
 
-    return JsonResponse({"ok": True, "pnl": pnl})
+    # Restore virtual balance for paper trades
+    if trade.paper_trade:
+        try:
+            profile = _get_or_create_profile(request.user)
+            cost = float(trade.entry_price) * trade.quantity
+            profile.virtual_balance = round(
+                float(profile.virtual_balance) + cost + pnl, 2
+            )
+            profile.daily_pnl = round(float(profile.daily_pnl) + pnl, 2)
+            profile.save(update_fields=["virtual_balance", "daily_pnl"])
+        except Exception:
+            pass
+
+    return JsonResponse({"ok": True, "pnl": pnl, "exit_price": exit_price})
+
+
+# ── Live Positions Cockpit ─────────────────────────────────────────────────────
+
+
+@login_required
+@ensure_csrf_cookie
+def positions_page(request):
+    import pytz
+
+    _IST = pytz.timezone("Asia/Kolkata")
+    profile = _get_or_create_profile(request.user)
+
+    open_qs = AutoTrade.objects.filter(user=request.user, status="OPEN").select_related(
+        "user", "deployment"
+    ).order_by("-created_at")
+    closed_qs = AutoTrade.objects.filter(user=request.user, status="CLOSED").select_related(
+        "user"
+    ).order_by("-closed_at")[:15]
+
+    try:
+        from .tasks import _ltp_for_trade
+
+        for t in open_qs:
+            ltp = _ltp_for_trade(t)
+            entry = float(t.entry_price)
+            sl = float(t.sl_price)
+            tgt = float(t.target_price)
+            tgt2 = float(getattr(t, "target2_price", None) or (tgt * 1.25))
+            if ltp:
+                ltp = float(ltp)
+                pnl_pts = round(ltp - entry, 2)
+                pnl_rs = round(pnl_pts * t.quantity, 2)
+                pnl_pct = round(pnl_pts / entry * 100, 2) if entry else 0
+                t1_dist = tgt - entry
+                progress = (
+                    int(min(100, max(-100, (ltp - entry) / t1_dist * 100)))
+                    if t1_dist
+                    else 0
+                )
+                sl_dist_pct = round((ltp - sl) / sl * 100, 1) if sl else 0
+                t1_dist_pct = round((tgt - ltp) / ltp * 100, 1) if ltp else 0
+            else:
+                ltp = entry
+                pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = 0
+            t.live_ltp = round(ltp, 2)
+            t.live_pnl_pts = pnl_pts
+            t.live_pnl_rs = pnl_rs
+            t.live_pnl_pct = pnl_pct
+            t.live_progress = progress
+            t.sl_dist_pct = sl_dist_pct
+            t.t1_dist_pct = t1_dist_pct
+            t.target2_price = tgt2
+            t.is_profit = pnl_rs >= 0
+            t.created_ist = (
+                t.created_at.astimezone(_IST).strftime("%H:%M IST")
+                if t.created_at
+                else ""
+            )
+    except Exception:
+        for t in open_qs:
+            t.live_ltp = float(t.entry_price)
+            t.live_pnl_rs = t.live_pnl_pts = t.live_pnl_pct = t.live_progress = 0
+            t.sl_dist_pct = t.t1_dist_pct = 0
+            t.is_profit = False
+            t.target2_price = float(t.target_price) * 1.25
+            t.created_ist = ""
+
+    total_invested = sum(float(t.entry_price) * t.quantity for t in open_qs)
+    total_pnl_rs = sum(t.live_pnl_rs for t in open_qs)
+    total_pnl_pct = (
+        round(total_pnl_rs / total_invested * 100, 2) if total_invested else 0
+    )
+
+    # mode
+    broker_connected = bool(
+        (profile.broker == "upstox" and profile.upstox_access_token)
+        or (profile.broker == "kite" and profile.kite_access_token)
+        or (profile.broker == "dhan" and profile.dhan_access_token)
+    )
+    if profile.enabled and broker_connected:
+        _mode = "paper" if profile.paper_mode else "live"
+    else:
+        _mode = "manual"
+
+    return render(
+        request,
+        "autotrade/positions.html",
+        {
+            "active_nav": "positions",
+            "profile": profile,
+            "open_trades": list(open_qs),
+            "closed_trades": list(closed_qs),
+            "summary": {
+                "total_invested": round(total_invested, 2),
+                "total_pnl_rs": round(total_pnl_rs, 2),
+                "total_pnl_pct": total_pnl_pct,
+                "open_count": open_qs.count(),
+                "paper_count": open_qs.filter(paper_trade=True).count(),
+                "live_count": open_qs.filter(paper_trade=False).count(),
+                "today_pnl": float(profile.daily_pnl),
+            },
+            "mode": _mode,
+        },
+    )
+
+
+@login_required
+def api_live_positions(request):
+    import pytz
+
+    _IST = pytz.timezone("Asia/Kolkata")
+    open_qs = AutoTrade.objects.filter(user=request.user, status="OPEN").order_by(
+        "-created_at"
+    )
+
+    try:
+        from .tasks import _ltp_for_trade
+
+        positions = []
+        for t in open_qs:
+            ltp = _ltp_for_trade(t)
+            entry = float(t.entry_price)
+            sl = float(t.sl_price)
+            tgt = float(t.target_price)
+            tgt2 = float(getattr(t, "target2_price", None) or (tgt * 1.25))
+            if ltp:
+                ltp = float(ltp)
+                pnl_pts = round(ltp - entry, 2)
+                pnl_rs = round(pnl_pts * t.quantity, 2)
+                pnl_pct = round(pnl_pts / entry * 100, 2) if entry else 0
+                t1_dist = tgt - entry
+                progress = (
+                    int(min(100, max(-100, (ltp - entry) / t1_dist * 100)))
+                    if t1_dist
+                    else 0
+                )
+                sl_dist_pct = round((ltp - sl) / sl * 100, 1) if sl else 0
+                t1_dist_pct = round((tgt - ltp) / ltp * 100, 1) if ltp else 0
+            else:
+                ltp = entry
+                pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = 0
+            # Compute quick BS Greeks for this position
+            _greeks = {}
+            try:
+                import math as _m
+                from scipy.stats import norm as _norm
+                import datetime as _dt2
+                _exp = getattr(t, "expiry_date", None)
+                _T = max((_exp - _dt2.date.today()).days / 365, 1/365) if _exp else 5/365
+                _S = ltp  # use LTP as proxy for spot (close enough for Greeks display)
+                _K = float(t.strike)
+                _sigma = 0.15
+                _r = 0.07
+                if _T > 0 and _S > 0 and _K > 0:
+                    _d1 = (_m.log(_S/_K) + (_r + 0.5*_sigma**2)*_T) / (_sigma*_m.sqrt(_T))
+                    _d2 = _d1 - _sigma*_m.sqrt(_T)
+                    _delta = _norm.cdf(_d1) if t.option_type == "CE" else -_norm.cdf(-_d1)
+                    _gamma = _norm.pdf(_d1) / (_S * _sigma * _m.sqrt(_T))
+                    _theta = (-(_S * _norm.pdf(_d1) * _sigma) / (2 * _m.sqrt(_T)) - _r * _K * _m.exp(-_r*_T) * (_norm.cdf(_d2) if t.option_type=="CE" else _norm.cdf(-_d2))) / 365
+                    _vega = _S * _norm.pdf(_d1) * _m.sqrt(_T) / 100
+                    _sign = 1 if getattr(t, "direction", "BUY") != "SELL" else -1
+                    _greeks = {
+                        "delta": round(_delta * _sign * t.quantity, 3),
+                        "gamma": round(_gamma * _sign * t.quantity, 4),
+                        "theta": round(_theta * _sign * t.quantity, 2),
+                        "vega": round(_vega * _sign * t.quantity, 2),
+                    }
+            except Exception:
+                pass
+
+            positions.append(
+                {
+                    "id": t.id,
+                    "index": t.index,
+                    "strike": t.strike,
+                    "option_type": t.option_type,
+                    "lots": t.lots,
+                    "quantity": t.quantity,
+                    "entry_price": entry,
+                    "ltp": round(ltp, 2),
+                    "sl_price": sl,
+                    "target_price": tgt,
+                    "target2_price": round(tgt2, 2),
+                    "pnl_pts": pnl_pts,
+                    "pnl_rs": pnl_rs,
+                    "pnl_pct": pnl_pct,
+                    "paper_trade": t.paper_trade,
+                    "status": t.status,
+                    "created_at": (
+                        t.created_at.astimezone(_IST).strftime("%H:%M IST")
+                        if t.created_at
+                        else ""
+                    ),
+                    "is_profit": pnl_rs >= 0,
+                    "progress_pct": progress,
+                    "sl_distance_pct": sl_dist_pct,
+                    "t1_distance_pct": t1_dist_pct,
+                    "greeks": _greeks,
+                }
+            )
+    except Exception as e:
+        positions = []
+
+    # Compute portfolio-level Greeks
+    net_delta = round(sum(p.get("greeks", {}).get("delta", 0) or 0 for p in positions), 3)
+    net_theta = round(sum(p.get("greeks", {}).get("theta", 0) or 0 for p in positions), 2)
+    net_vega = round(sum(p.get("greeks", {}).get("vega", 0) or 0 for p in positions), 2)
+
+    profile = _get_or_create_profile(request.user)
+    total_invested = sum(p["entry_price"] * p["quantity"] for p in positions)
+    total_pnl_rs = sum(p["pnl_rs"] for p in positions)
+    return JsonResponse(
+        {
+            "positions": positions,
+            "summary": {
+                "total_invested": round(total_invested, 2),
+                "total_pnl_rs": round(total_pnl_rs, 2),
+                "total_pnl_pct": (
+                    round(total_pnl_rs / total_invested * 100, 2)
+                    if total_invested
+                    else 0
+                ),
+                "open_count": len(positions),
+                "paper_count": sum(1 for p in positions if p["paper_trade"]),
+                "live_count": sum(1 for p in positions if not p["paper_trade"]),
+                "today_pnl": float(profile.daily_pnl),
+            },
+            "portfolio": {
+                "total_pnl_inr": round(total_pnl_rs, 2),
+                "net_delta": net_delta,
+                "net_theta": net_theta,
+                "net_vega": net_vega,
+                "open_count": len(positions),
+            },
+        }
+    )
+
+
+@login_required
+@require_POST
+def update_sl(request, trade_id):
+    import json
+
+    try:
+        data = json.loads(request.body)
+        new_sl = float(data.get("sl", 0))
+        trade = AutoTrade.objects.get(id=trade_id, user=request.user, status="OPEN")
+        if new_sl <= 0:
+            return JsonResponse({"ok": False, "error": "Invalid SL"})
+        old_sl = float(trade.sl_price)
+        trade.sl_price = new_sl
+        trade.save(update_fields=["sl_price"])
+        if not trade.paper_trade and trade.sl_order_id:
+            try:
+                from .services.upstox_orders import UpstoxOrderService
+
+                svc = UpstoxOrderService(
+                    trade.user.autotrade_profile.upstox_access_token
+                )
+                svc.cancel_order(trade.sl_order_id)
+            except Exception:
+                pass
+        return JsonResponse({"ok": True, "new_sl": new_sl, "old_sl": old_sl})
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Trade not found"})
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)})
+
+
+@login_required
+@require_POST
+def update_target(request, trade_id):
+    import json
+
+    try:
+        data = json.loads(request.body)
+        new_target = float(data.get("target", 0))
+        trade = AutoTrade.objects.get(id=trade_id, user=request.user, status="OPEN")
+        if new_target <= 0:
+            return JsonResponse({"ok": False, "error": "Invalid target"})
+        old_target = float(trade.target_price)
+        trade.target_price = new_target
+        trade.save(update_fields=["target_price"])
+        return JsonResponse(
+            {"ok": True, "new_target": new_target, "old_target": old_target}
+        )
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Trade not found"})
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)})
 
 
 # ── API: list recent trades (for dashboard polling) ───────────────────────────
 
+
 @login_required
 def api_trades(request):
     trades = AutoTrade.objects.filter(user=request.user).order_by("-created_at")[:30]
-    return JsonResponse({"trades": [
+    return JsonResponse(
         {
-            "id":          t.id,
-            "index":       t.index,
-            "strike":      t.strike,
-            "type":        t.option_type,
-            "lots":        t.lots,
-            "entry":       float(t.entry_price),
-            "sl":          float(t.sl_price),
-            "target":      float(t.target_price),
-            "exit":        float(t.exit_price) if t.exit_price else None,
-            "pnl":         float(t.pnl),
-            "status":      t.status,
-            "exit_reason": t.exit_reason,
-            "paper":       t.paper_trade,
-            "created":     t.created_at.strftime("%d %b %H:%M"),
+            "trades": [
+                {
+                    "id": t.id,
+                    "index": t.index,
+                    "strike": t.strike,
+                    "type": t.option_type,
+                    "lots": t.lots,
+                    "entry": float(t.entry_price),
+                    "sl": float(t.sl_price),
+                    "target": float(t.target_price),
+                    "exit": float(t.exit_price) if t.exit_price else None,
+                    "pnl": float(t.pnl),
+                    "status": t.status,
+                    "exit_reason": t.exit_reason,
+                    "paper": t.paper_trade,
+                    "created": t.created_at.strftime("%d %b %H:%M"),
+                }
+                for t in trades
+            ]
         }
-        for t in trades
-    ]})
+    )
 
 
 # ── Portfolio page ─────────────────────────────────────────────────────────────
 
-@login_required
+
+@pro_required
 def portfolio_page(request):
-    from .models import StrategyDeployment
+    from .models import StrategyDeployment, AutoTrade
     from .analytics import get_portfolio_summary
     import pytz
 
-    _IST = pytz.timezone('Asia/Kolkata')
-    paper = request.session.get('trading_mode', 'VIRTUAL') == 'VIRTUAL'
+    _IST = pytz.timezone("Asia/Kolkata")
+    paper = request.session.get("trading_mode", "VIRTUAL") == "VIRTUAL"
     summary = get_portfolio_summary(request.user, paper_mode=paper)
     deployments = StrategyDeployment.objects.filter(user=request.user, paper_mode=paper)
 
+    # Standalone open trades (quick-execute, not linked to any deployment)
+    standalone_open = list(
+        AutoTrade.objects.filter(
+            user=request.user, paper_trade=paper, status="OPEN", deployment__isnull=True
+        ).order_by("-created_at")
+    )
+
+    # Attach live P&L to each standalone trade
+    try:
+        from .tasks import _ltp_from_cache
+
+        for t in standalone_open:
+            ltp = _ltp_from_cache(t.index, t.strike, t.option_type)
+            if ltp and t.entry_price:
+                t.live_ltp = round(float(ltp), 2)
+                t.live_pnl = round((float(ltp) - float(t.entry_price)) * t.quantity, 2)
+                t.live_pnl_pct = round(
+                    (float(ltp) - float(t.entry_price)) / float(t.entry_price) * 100, 2
+                )
+            else:
+                t.live_ltp = None
+                t.live_pnl = 0.0
+                t.live_pnl_pct = 0.0
+    except Exception:
+        for t in standalone_open:
+            t.live_ltp = None
+            t.live_pnl = float(t.pnl or 0)
+            t.live_pnl_pct = 0.0
+
     profile = _get_or_create_profile(request.user)
-    return render(request, 'autotrade/portfolio.html', {
-        'active_nav':   'portfolio',
-        'summary':      summary,
-        'deployments':  deployments,
-        'paper_mode':   paper,
-        'mode_label':   'VIRTUAL' if paper else 'LIVE',
-        'profile':      profile,
-    })
+    return render(
+        request,
+        "autotrade/portfolio.html",
+        {
+            "active_nav": "portfolio",
+            "summary": summary,
+            "deployments": deployments,
+            "standalone_open": standalone_open,
+            "paper_mode": paper,
+            "mode_label": "VIRTUAL" if paper else "LIVE",
+            "profile": profile,
+        },
+    )
 
 
-@login_required
+@pro_required
 def strategy_detail(request, dep_id):
     from .models import StrategyDeployment
     import pytz, datetime
@@ -268,45 +1060,52 @@ def strategy_detail(request, dep_id):
         dep = StrategyDeployment.objects.get(id=dep_id, user=request.user)
     except StrategyDeployment.DoesNotExist:
         from django.http import Http404
+
         raise Http404
 
-    _IST = pytz.timezone('Asia/Kolkata')
+    _IST = pytz.timezone("Asia/Kolkata")
     today = timezone.now().astimezone(_IST).date()
-    open_trades   = list(dep.open_trades())
-    closed_today  = list(dep.trades.filter(status='CLOSED', closed_at__date=today))
-    today_pnl     = dep.today_pnl()
-    running_pnl   = dep.running_pnl()
-    capital       = float(dep.capital_deployed) or 1
-    gross_pct     = round((today_pnl + running_pnl) / capital * 100, 2) if capital else 0
+    open_trades = list(dep.open_trades())
+    closed_today = list(dep.trades.filter(status="CLOSED", closed_at__date=today))
+    today_pnl = dep.today_pnl()
+    running_pnl = dep.running_pnl()
+    capital = float(dep.capital_deployed) or 1
+    gross_pct = round((today_pnl + running_pnl) / capital * 100, 2) if capital else 0
 
-    return render(request, 'autotrade/strategy_detail.html', {
-        'active_nav':    'portfolio',
-        'dep':           dep,
-        'open_trades':   open_trades,
-        'closed_today':  closed_today,
-        'today_pnl':     round(today_pnl, 2),
-        'running_pnl':   round(running_pnl, 2),
-        'gross_pct':     gross_pct,
-        'capital':       round(capital, 2),
-    })
+    return render(
+        request,
+        "autotrade/strategy_detail.html",
+        {
+            "active_nav": "portfolio",
+            "dep": dep,
+            "open_trades": open_trades,
+            "closed_today": closed_today,
+            "today_pnl": round(today_pnl, 2),
+            "running_pnl": round(running_pnl, 2),
+            "gross_pct": gross_pct,
+            "capital": round(capital, 2),
+        },
+    )
 
 
 # ── Deploy New Strategy ────────────────────────────────────────────────────────
 
+
 @login_required
 def deploy_strategy(request):
     from .models import StrategyDeployment
-    if request.method == 'POST':
-        name          = request.POST.get('name', '').strip()
-        strategy_type = request.POST.get('strategy_type', 'CE_BUY')
-        index         = request.POST.get('index', 'NIFTY').upper()
-        multiplier    = int(request.POST.get('multiplier', 1))
-        capital       = request.POST.get('capital_per_lot', 0)
-        paper         = request.POST.get('paper_mode', 'on') == 'on'
+
+    if request.method == "POST":
+        name = request.POST.get("name", "").strip()
+        strategy_type = request.POST.get("strategy_type", "CE_BUY")
+        index = request.POST.get("index", "NIFTY").upper()
+        multiplier = int(request.POST.get("multiplier", 1))
+        capital = request.POST.get("capital_per_lot", 0)
+        paper = request.POST.get("paper_mode", "on") == "on"
 
         if not name:
-            messages.error(request, 'Strategy name is required.')
-            return redirect('autotrade:deploy_strategy')
+            messages.error(request, "Strategy name is required.")
+            return redirect("autotrade:deploy_strategy")
 
         dep = StrategyDeployment.objects.create(
             user=request.user,
@@ -316,141 +1115,265 @@ def deploy_strategy(request):
             multiplier=multiplier,
             capital_per_lot=capital or 0,
             paper_mode=paper,
-            state='WAITING',
+            state="WAITING",
         )
         messages.success(request, f'Strategy "{dep.name}" deployed successfully.')
-        return redirect('autotrade:portfolio')
+        return redirect("autotrade:portfolio")
 
-    return render(request, 'autotrade/deploy_strategy.html', {
-        'active_nav': 'portfolio',
-        'strategy_types': [
-            ('CE_BUY',    'Option Buy CE (Bullish)'),
-            ('PE_BUY',    'Option Buy PE (Bearish)'),
-            ('STRADDLE',  'Short Straddle'),
-            ('STRANGLE',  'Short Strangle'),
-            ('FUTURES_L', 'Futures Long'),
-            ('FUTURES_S', 'Futures Short'),
-            ('CUSTOM',    'Custom'),
-        ],
-        'indices': ['NIFTY', 'BANKNIFTY', 'SENSEX'],
-    })
+    return render(
+        request,
+        "autotrade/deploy_strategy.html",
+        {
+            "active_nav": "portfolio",
+            "strategy_types": [
+                ("CE_BUY", "Option Buy CE (Bullish)"),
+                ("PE_BUY", "Option Buy PE (Bearish)"),
+                ("STRADDLE", "Short Straddle"),
+                ("STRANGLE", "Short Strangle"),
+                ("FUTURES_L", "Futures Long"),
+                ("FUTURES_S", "Futures Short"),
+                ("CUSTOM", "Custom"),
+            ],
+            "indices": ["NIFTY", "BANKNIFTY", "SENSEX"],
+        },
+    )
 
 
 # ── Pre-Built Algos ───────────────────────────────────────────────────────────
 
-@login_required
+
+@pro_required
 def prebuilt_overview(request):
     from .models import PreBuiltAlgo
+
     featured = list(PreBuiltAlgo.objects.filter(is_active=True, is_featured=True)[:3])
     # Ensure we always have the 3 featured slots
-    highest_wr  = PreBuiltAlgo.objects.filter(is_active=True, is_highest_win_rate=True).first()
-    most_dep    = PreBuiltAlgo.objects.filter(is_active=True, is_most_deployed=True).first()
-    most_profit = PreBuiltAlgo.objects.filter(is_active=True, is_most_profitable=True).first()
+    highest_wr = PreBuiltAlgo.objects.filter(
+        is_active=True, is_highest_win_rate=True
+    ).first()
+    most_dep = PreBuiltAlgo.objects.filter(
+        is_active=True, is_most_deployed=True
+    ).first()
+    most_profit = PreBuiltAlgo.objects.filter(
+        is_active=True, is_most_profitable=True
+    ).first()
 
-    recommended_individual = list(PreBuiltAlgo.objects.filter(
-        is_active=True, is_recommended=True, algo_type='INDIVIDUAL'
-    )[:3])
-    recommended_bundled = list(PreBuiltAlgo.objects.filter(
-        is_active=True, is_recommended=True, algo_type='BUNDLED'
-    )[:3])
-    recommended_algofolio = list(PreBuiltAlgo.objects.filter(
-        is_active=True, is_recommended=True, algo_type='ALGOFOLIO'
-    )[:3])
+    recommended_individual = list(
+        PreBuiltAlgo.objects.filter(
+            is_active=True, is_recommended=True, algo_type="INDIVIDUAL"
+        )[:3]
+    )
+    recommended_bundled = list(
+        PreBuiltAlgo.objects.filter(
+            is_active=True, is_recommended=True, algo_type="BUNDLED"
+        )[:3]
+    )
+    recommended_algofolio = list(
+        PreBuiltAlgo.objects.filter(
+            is_active=True, is_recommended=True, algo_type="ALGOFOLIO"
+        )[:3]
+    )
 
-    individual_algos = list(PreBuiltAlgo.objects.filter(is_active=True, algo_type='INDIVIDUAL')[:6])
-    bundled_algos    = list(PreBuiltAlgo.objects.filter(is_active=True, algo_type='BUNDLED')[:6])
+    individual_algos = list(
+        PreBuiltAlgo.objects.filter(is_active=True, algo_type="INDIVIDUAL")[:6]
+    )
+    bundled_algos = list(
+        PreBuiltAlgo.objects.filter(is_active=True, algo_type="BUNDLED")[:6]
+    )
 
-    return render(request, 'autotrade/prebuilt_overview.html', {
-        'active_nav':            'prebuilt_overview',
-        'highest_wr':            highest_wr,
-        'most_dep':              most_dep,
-        'most_profit':           most_profit,
-        'recommended_individual': recommended_individual,
-        'recommended_bundled':   recommended_bundled,
-        'recommended_algofolio': recommended_algofolio,
-        'individual_algos':      individual_algos,
-        'bundled_algos':         bundled_algos,
-    })
+    return render(
+        request,
+        "autotrade/prebuilt_overview.html",
+        {
+            "active_nav": "prebuilt_overview",
+            "highest_wr": highest_wr,
+            "most_dep": most_dep,
+            "most_profit": most_profit,
+            "recommended_individual": recommended_individual,
+            "recommended_bundled": recommended_bundled,
+            "recommended_algofolio": recommended_algofolio,
+            "individual_algos": individual_algos,
+            "bundled_algos": bundled_algos,
+        },
+    )
 
 
-@login_required
+@pro_required
 def prebuilt_individual(request):
     from .models import PreBuiltAlgo
-    cat_filter = request.GET.get('cat', '')
-    qs = PreBuiltAlgo.objects.filter(is_active=True, algo_type='INDIVIDUAL')
+
+    cat_filter = request.GET.get("cat", "")
+    capital_filter = request.GET.get("capital", "")
+    beginner_filter = request.GET.get("beginner", "")
+    qs = PreBuiltAlgo.objects.filter(is_active=True, algo_type="INDIVIDUAL")
     if cat_filter:
         qs = qs.filter(category=cat_filter)
+    if beginner_filter == "1":
+        qs = qs.filter(beginner_score__gte=4)
+    CAPITAL_RANGES = {
+        "20000": (0, 20000),
+        "30000": (0, 30000),
+        "50000": (0, 50000),
+        "100000": (0, 100000),
+        "200000": (0, 200000),
+        "500000": (0, 500000),
+    }
+    if capital_filter and capital_filter in CAPITAL_RANGES:
+        lo, hi = CAPITAL_RANGES[capital_filter]
+        qs = qs.filter(min_investment__gte=lo, min_investment__lte=hi)
+    qs = qs.order_by("sort_order")
     categories = [
-        ('', 'All'),
-        ('INDEX_OPTIONS_BUY',  'Index Options Buying'),
-        ('INDEX_OPTIONS_SELL', 'Index Options Selling'),
-        ('STOCK_OPTIONS_BUY',  'Stock Options Buying'),
-        ('STOCK_OPTIONS_SELL', 'Stock Options Selling'),
-        ('INDEX_FUTURES',      'Index Futures'),
-        ('STOCK_FUTURES',      'Stock Futures'),
-        ('EQUITY',             'Equity Futures'),
+        ("", "All"),
+        ("INDEX_OPTIONS_BUY", "Index Options Buying"),
+        ("INDEX_OPTIONS_SELL", "Index Options Selling"),
+        ("STOCK_OPTIONS_BUY", "Stock Options Buying"),
+        ("STOCK_OPTIONS_SELL", "Stock Options Selling"),
+        ("INDEX_FUTURES", "Index Futures"),
+        ("STOCK_FUTURES", "Stock Futures"),
+        ("EQUITY", "Equity Futures"),
     ]
-    return render(request, 'autotrade/prebuilt_algos_list.html', {
-        'active_nav':   'prebuilt_individual',
-        'algo_type':    'INDIVIDUAL',
-        'page_title':   'Individual Algos',
-        'page_banner':  'Powerful Individual Algos',
-        'page_sub':     'Optimise Your Trading with Multi-Strategy Precision',
-        'algos':        list(qs),
-        'categories':   categories,
-        'cat_filter':   cat_filter,
-    })
+    capital_options = [
+        ("", "Any Capital"),
+        ("20000", "Under ₹20,000"),
+        ("30000", "Under ₹30,000"),
+        ("50000", "Under ₹50,000"),
+        ("100000", "Under ₹1,00,000"),
+        ("200000", "Under ₹2,00,000"),
+        ("500000", "Under ₹5,00,000"),
+    ]
+    return render(
+        request,
+        "autotrade/prebuilt_algos_list.html",
+        {
+            "active_nav": "prebuilt_individual",
+            "algo_type": "INDIVIDUAL",
+            "page_title": "Individual Algos",
+            "page_banner": "Powerful Individual Algos",
+            "page_sub": "From ₹20,000 starters to institutional multi-lot strategies",
+            "algos": list(qs),
+            "categories": categories,
+            "cat_filter": cat_filter,
+            "capital_options": capital_options,
+            "capital_filter": capital_filter,
+            "beginner_filter": beginner_filter,
+        },
+    )
 
 
-@login_required
+@pro_required
 def prebuilt_bundled(request):
     from .models import PreBuiltAlgo
-    cat_filter = request.GET.get('cat', '')
-    qs = PreBuiltAlgo.objects.filter(is_active=True, algo_type__in=['BUNDLED', 'ALGOFOLIO'])
+
+    cat_filter = request.GET.get("cat", "")
+    qs = PreBuiltAlgo.objects.filter(
+        is_active=True, algo_type__in=["BUNDLED", "ALGOFOLIO"]
+    )
     if cat_filter:
         qs = qs.filter(category=cat_filter)
     categories = [
-        ('', 'All'),
-        ('INDEX_OPTIONS_BUY',  'Index Options Buying'),
-        ('INDEX_OPTIONS_SELL', 'Index Options Selling'),
-        ('INDEX_FUTURES',      'Index Futures'),
-        ('STOCK_FUTURES',      'Stock Futures'),
+        ("", "All"),
+        ("INDEX_OPTIONS_BUY", "Index Options Buying"),
+        ("INDEX_OPTIONS_SELL", "Index Options Selling"),
+        ("INDEX_FUTURES", "Index Futures"),
+        ("STOCK_FUTURES", "Stock Futures"),
     ]
-    return render(request, 'autotrade/prebuilt_algos_list.html', {
-        'active_nav':   'prebuilt_bundled',
-        'algo_type':    'BUNDLED',
-        'page_title':   'Bundled Algos',
-        'page_banner':  'Powerful Bundled Algos',
-        'page_sub':     'Multi-Strategy Bundles for Diversified Returns',
-        'algos':        list(qs),
-        'categories':   categories,
-        'cat_filter':   cat_filter,
-    })
+    return render(
+        request,
+        "autotrade/prebuilt_algos_list.html",
+        {
+            "active_nav": "prebuilt_bundled",
+            "algo_type": "BUNDLED",
+            "page_title": "Bundled Algos",
+            "page_banner": "Powerful Bundled Algos",
+            "page_sub": "Multi-Strategy Bundles for Diversified Returns",
+            "algos": list(qs),
+            "categories": categories,
+            "cat_filter": cat_filter,
+        },
+    )
 
 
 @login_required
 def prebuilt_detail(request, slug):
     from .models import PreBuiltAlgo
     from django.shortcuts import get_object_or_404
+
     algo = get_object_or_404(PreBuiltAlgo, slug=slug, is_active=True)
     profile = _get_or_create_profile(request.user)
-    components = list(algo.components.select_related('sub_algo').all())
-    paper = request.session.get('trading_mode', 'VIRTUAL') == 'VIRTUAL'
+    components = list(algo.components.select_related("sub_algo").all())
+    paper = request.session.get("trading_mode", "VIRTUAL") == "VIRTUAL"
 
     # Check if user already deployed this algo
     from .models import StrategyDeployment
+
     user_deployment = StrategyDeployment.objects.filter(
         user=request.user, algo=algo
     ).first()
 
-    return render(request, 'autotrade/prebuilt_detail.html', {
-        'active_nav':      'prebuilt_overview',
-        'algo':            algo,
-        'components':      components,
-        'profile':         profile,
-        'paper_mode':      paper,
-        'user_deployment': user_deployment,
-    })
+    glossary_terms = [
+        (
+            "ATM (At-The-Money)",
+            "The option strike price closest to the current index spot price. e.g., if NIFTY is at 23,450, the ATM strike is 23,450 CE or PE.",
+        ),
+        (
+            "CE (Call Option)",
+            "Buy CE if you think market will go UP. Profits when index rises above strike + premium paid.",
+        ),
+        (
+            "PE (Put Option)",
+            "Buy PE if you think market will go DOWN. Profits when index falls below strike − premium paid.",
+        ),
+        (
+            "Premium",
+            "The price you pay to buy an option. e.g., ₹120 premium × 65 lot size = ₹7,800 per lot. This is your maximum loss.",
+        ),
+        (
+            "SL (Stop Loss)",
+            "Auto-exit trigger if option falls 25% from buy price. e.g., bought at ₹100 → SL fires at ₹75.",
+        ),
+        (
+            "T1 / T2 (Targets)",
+            "T1 = +35% profit target (book 50% here). T2 = +65% profit target (exit remaining 50%).",
+        ),
+        (
+            "VIX (India VIX)",
+            "Volatility Index — measures market fear. VIX < 15 = calm (good for buying). VIX > 20 = choppy (avoid buying options).",
+        ),
+        (
+            "PCR (Put-Call Ratio)",
+            "Ratio of PE to CE open interest. PCR < 0.8 = bullish. PCR > 1.2 = bearish. Extreme values = contrarian signal.",
+        ),
+        (
+            "OI (Open Interest)",
+            "Number of active option contracts. Rising OI with rising price = strong trend. Falling OI = unwinding.",
+        ),
+        (
+            "Lot Size",
+            "One lot = 65 shares (NIFTY), 15 shares (BANKNIFTY), 10 shares (SENSEX). Minimum trade = 1 lot.",
+        ),
+        (
+            "Expiry",
+            "Date when option expires worthless if not in profit. NIFTY expires every Tuesday. SENSEX every Thursday.",
+        ),
+        (
+            "MIS / Intraday",
+            "All F&O orders are MIS (Margin Intraday Square-off) — auto-closed at 3:20 PM. Cannot hold overnight.",
+        ),
+    ]
+
+    return render(
+        request,
+        "autotrade/prebuilt_detail.html",
+        {
+            "active_nav": "prebuilt_overview",
+            "algo": algo,
+            "components": components,
+            "profile": profile,
+            "paper_mode": paper,
+            "user_deployment": user_deployment,
+            "glossary_terms": glossary_terms,
+        },
+    )
 
 
 @login_required
@@ -462,32 +1385,35 @@ def prebuilt_deploy(request, slug):
     from django.shortcuts import get_object_or_404
 
     algo = get_object_or_404(PreBuiltAlgo, slug=slug, is_active=True)
-    data = json.loads(request.body or '{}')
-    multiplier = max(1, int(data.get('multiplier', 1)))
-    order_type = data.get('order_type', 'VIRTUAL')   # LIVE or VIRTUAL
-    paper      = (order_type == 'VIRTUAL')
+    data = json.loads(request.body or "{}")
+    multiplier = max(1, int(data.get("multiplier", 1)))
+    order_type = data.get("order_type", "VIRTUAL")  # LIVE or VIRTUAL
+    paper = order_type == "VIRTUAL"
 
     dep = StrategyDeployment.objects.create(
-        user           = request.user,
-        algo           = algo,
-        name           = algo.name,
-        strategy_type  = 'CE_BUY',
-        index          = 'NIFTY',
-        multiplier     = multiplier,
-        capital_per_lot= float(algo.min_investment),
-        paper_mode     = paper,
-        state          = 'WAITING',
+        user=request.user,
+        algo=algo,
+        name=algo.name,
+        strategy_type="CE_BUY",
+        index="NIFTY",
+        multiplier=multiplier,
+        capital_per_lot=float(algo.min_investment),
+        paper_mode=paper,
+        state="WAITING",
     )
-    return JsonResponse({
-        'ok':    True,
-        'dep_id': dep.id,
-        'name':  dep.name,
-        'mode':  'VIRTUAL' if paper else 'LIVE',
-        'redirect': f'/autotrade/strategy/{dep.id}/',
-    })
+    return JsonResponse(
+        {
+            "ok": True,
+            "dep_id": dep.id,
+            "name": dep.name,
+            "mode": "VIRTUAL" if paper else "LIVE",
+            "redirect": f"/autotrade/strategy/{dep.id}/",
+        }
+    )
 
 
 # ── My Algos ──────────────────────────────────────────────────────────────────
+
 
 @login_required
 def my_algos(request):
@@ -495,170 +1421,870 @@ def my_algos(request):
     from .analytics import compute_strategy_analytics
     import pytz, datetime
 
-    _IST = pytz.timezone('Asia/Kolkata')
+    _IST = pytz.timezone("Asia/Kolkata")
     today = timezone.now().astimezone(_IST).date()
-    paper = request.session.get('trading_mode', 'VIRTUAL') == 'VIRTUAL'
+    paper = request.session.get("trading_mode", "VIRTUAL") == "VIRTUAL"
 
     deployments = StrategyDeployment.objects.filter(
         user=request.user, paper_mode=paper
-    ).select_related('algo')
+    ).select_related("algo")
 
     dep_list = []
     total_pnl = 0
     total_trades = 0
     running_count = 0
     for dep in deployments:
-        today_pnl   = dep.today_pnl()
+        today_pnl = dep.today_pnl()
         running_pnl = dep.running_pnl()
-        capital     = float(dep.capital_deployed) or 1
-        net_pct     = round((today_pnl + running_pnl) / capital * 100, 2) if capital else 0
+        capital = float(dep.capital_deployed) or 1
+        net_pct = round((today_pnl + running_pnl) / capital * 100, 2) if capital else 0
         trade_count = dep.trades.count()
-        total_pnl  += today_pnl + running_pnl
+        total_pnl += today_pnl + running_pnl
         total_trades += trade_count
-        if dep.state == 'RUNNING':
+        if dep.state == "RUNNING":
             running_count += 1
-        dep_list.append({
-            'id':         dep.id,
-            'algo_name':  dep.algo.name if dep.algo else dep.name,
-            'algo_slug':  dep.algo.slug if dep.algo else None,
-            'algo_risk':  dep.algo.risk_level if dep.algo else None,
-            'status':     dep.state,
-            'today_pnl':  round(today_pnl, 2),
-            'running_pnl': round(running_pnl, 2),
-            'net_pct':    net_pct,
-            'multiplier': dep.multiplier,
-            'trade_count': trade_count,
-            'created_at': dep.deployed_at.strftime('%d %b %Y') if dep.deployed_at else '—',
-            'order_type': 'LIVE' if not dep.paper_mode else 'VIRTUAL',
-        })
+        dep_list.append(
+            {
+                "id": dep.id,
+                "algo_name": dep.algo.name if dep.algo else dep.name,
+                "algo_slug": dep.algo.slug if dep.algo else None,
+                "algo_risk": dep.algo.risk_level if dep.algo else None,
+                "status": dep.state,
+                "today_pnl": round(today_pnl, 2),
+                "running_pnl": round(running_pnl, 2),
+                "net_pct": net_pct,
+                "multiplier": dep.multiplier,
+                "trade_count": trade_count,
+                "created_at": (
+                    dep.deployed_at.strftime("%d %b %Y") if dep.deployed_at else "—"
+                ),
+                "order_type": "LIVE" if not dep.paper_mode else "VIRTUAL",
+            }
+        )
 
-    return render(request, 'autotrade/my_algos.html', {
-        'active_nav':    'my_algos',
-        'deployments':   dep_list,
-        'running_count': running_count,
-        'total_pnl':     round(total_pnl, 2),
-        'total_trades':  total_trades,
-        'paper_mode':    paper,
-    })
+    return render(
+        request,
+        "autotrade/my_algos.html",
+        {
+            "active_nav": "my_algos",
+            "deployments": dep_list,
+            "running_count": running_count,
+            "total_pnl": round(total_pnl, 2),
+            "total_trades": total_trades,
+            "paper_mode": paper,
+        },
+    )
 
 
 # ── Strategy Builder ──────────────────────────────────────────────────────────
 
+
 @login_required
 def strategy_builder(request):
-    return render(request, 'autotrade/strategy_builder.html', {
-        'active_nav': 'strategy_builder',
-    })
+    from marketdata.indicators import INDICATOR_CATALOG, INDICATOR_CATEGORIES
+
+    # Group indicators by category
+    catalog_by_category = {}
+    for key, meta in INDICATOR_CATALOG.items():
+        cat = meta["category"]
+        catalog_by_category.setdefault(cat, []).append(
+            {"key": key, "name": meta["name"], "default_period": meta["default_period"]}
+        )
+
+    # Load existing strategies for the user
+    from strategy.models import Strategy
+    my_strategies = Strategy.objects.filter(user=request.user).order_by("-updated_at")[:10]
+
+    return render(
+        request,
+        "autotrade/strategy_builder.html",
+        {
+            "active_nav": "strategy_builder",
+            "indicator_catalog": INDICATOR_CATALOG,
+            "indicator_categories": INDICATOR_CATEGORIES,
+            "catalog_by_category": catalog_by_category,
+            "my_strategies": my_strategies,
+            "instruments": [
+                "NIFTY_FUT", "BANKNIFTY_FUT", "SENSEX_FUT", "FINNIFTY_FUT",
+                "NIFTY_OPT", "BANKNIFTY_OPT", "SENSEX_OPT",
+            ],
+        },
+    )
 
 
 # ── My Account ────────────────────────────────────────────────────────────────
 
+
 @login_required
 def my_account(request):
     profile = _get_or_create_profile(request.user)
-    return render(request, 'autotrade/my_account.html', {
-        'active_nav': 'my_account',
-        'profile':    profile,
-    })
+    return render(
+        request,
+        "autotrade/my_account.html",
+        {
+            "active_nav": "my_account",
+            "profile": profile,
+        },
+    )
 
 
 @login_required
 @require_POST
 def account_update(request):
     user = request.user
-    first = request.POST.get('first_name', '').strip()
-    last  = request.POST.get('last_name', '').strip()
+    first = request.POST.get("first_name", "").strip()
+    last = request.POST.get("last_name", "").strip()
     if first:
         user.first_name = first
     if last:
         user.last_name = last
-    user.save(update_fields=['first_name', 'last_name'])
-    messages.success(request, 'Profile updated.')
-    return redirect('autotrade:my_account')
+    user.save(update_fields=["first_name", "last_name"])
+    messages.success(request, "Profile updated.")
+    return redirect("autotrade:my_account")
 
 
 # ── Contact Us ────────────────────────────────────────────────────────────────
 
+
 @login_required
 def contact_us(request):
-    return render(request, 'autotrade/contact_us.html', {
-        'active_nav': 'contact_us',
-    })
+    return render(
+        request,
+        "autotrade/contact_us.html",
+        {
+            "active_nav": "contact_us",
+        },
+    )
 
 
 # ── FAQ ───────────────────────────────────────────────────────────────────────
 
+
 @login_required
 def faq(request):
     faqs = {
-        'Account Setup & Token Validation': [
-            ("Why does my dashboard say 'Disconnected' in red?",
-             "Your broker token has expired. Go to My Account → Broker Connection and reconnect your Upstox account. Tokens expire every 24 hours and need to be refreshed daily before market hours."),
-            ("What is the 'Refresh Margin' option?",
-             "This fetches your current available margin from Upstox in real-time. Click the ↻ Refresh button in the broker bar on the Portfolio page to update."),
-            ("How do I view my broker login details?",
-             "Go to My Account → Broker Connection section. Your connected broker and token expiry details are shown there."),
-            ("Do I need to log in every day to generate a token?",
-             "Yes, Upstox requires daily OAuth token refresh. You need to reconnect via My Account → Broker Connection each morning before 9:15 AM."),
-            ("What is 'Regenerate Token' and when do I use it?",
-             "Use the Connect Upstox button in My Account or the AutoTrade Settings page to generate a fresh OAuth token after the previous one expires."),
-            ("What happens if I forget to log in?",
-             "If you miss the daily token refresh, AutoTrade will not be able to place live orders. Virtual/Paper trading will continue to work normally."),
+        "Account Setup & Token Validation": [
+            (
+                "Why does my dashboard say 'Disconnected' in red?",
+                "Your broker token has expired. Go to My Account → Broker Connection and reconnect your Upstox account. Tokens expire every 24 hours and need to be refreshed daily before market hours.",
+            ),
+            (
+                "What is the 'Refresh Margin' option?",
+                "This fetches your current available margin from Upstox in real-time. Click the ↻ Refresh button in the broker bar on the Portfolio page to update.",
+            ),
+            (
+                "How do I view my broker login details?",
+                "Go to My Account → Broker Connection section. Your connected broker and token expiry details are shown there.",
+            ),
+            (
+                "Do I need to log in every day to generate a token?",
+                "Yes, Upstox requires daily OAuth token refresh. You need to reconnect via My Account → Broker Connection each morning before 9:15 AM.",
+            ),
+            (
+                "What is 'Regenerate Token' and when do I use it?",
+                "Use the Connect Upstox button in My Account or the AutoTrade Settings page to generate a fresh OAuth token after the previous one expires.",
+            ),
+            (
+                "What happens if I forget to log in?",
+                "If you miss the daily token refresh, AutoTrade will not be able to place live orders. Virtual/Paper trading will continue to work normally.",
+            ),
         ],
-        'Deployed Algos & Strategy Status': [
-            ("What do LIVE, WAITING, PAUSED and STOPPED mean?",
-             "WAITING: Strategy is active but no position is open yet. LIVE/RUNNING: An open position exists. PAUSED: Strategy skips signals for today. STOPPED: Strategy is permanently deactivated."),
-            ("Can I restart a stopped strategy?",
-             "No — once stopped, a strategy cannot be restarted. You need to deploy a new strategy. Use the Restart Trades button (available in My Algos) for PAUSED strategies only."),
-            ("Why can't I stop a strategy while it shows LIVE?",
-             "You must square off all open positions before stopping a strategy. The 'Active Position Detected' modal will guide you."),
-            ("What is 'Investment Multiplier'?",
-             "It scales the minimum investment. A 3x multiplier means the strategy deploys 3× the minimum capital, taking proportionally larger positions."),
+        "Deployed Algos & Strategy Status": [
+            (
+                "What do LIVE, WAITING, PAUSED and STOPPED mean?",
+                "WAITING: Strategy is active but no position is open yet. LIVE/RUNNING: An open position exists. PAUSED: Strategy skips signals for today. STOPPED: Strategy is permanently deactivated.",
+            ),
+            (
+                "Can I restart a stopped strategy?",
+                "No — once stopped, a strategy cannot be restarted. You need to deploy a new strategy. Use the Restart Trades button (available in My Algos) for PAUSED strategies only.",
+            ),
+            (
+                "Why can't I stop a strategy while it shows LIVE?",
+                "You must square off all open positions before stopping a strategy. The 'Active Position Detected' modal will guide you.",
+            ),
+            (
+                "What is 'Investment Multiplier'?",
+                "It scales the minimum investment. A 3x multiplier means the strategy deploys 3× the minimum capital, taking proportionally larger positions.",
+            ),
         ],
-        'Virtual Trading (Paper Trading)': [
-            ("What is Virtual Trading?",
-             "Virtual trading simulates real algo trading without using real money. All signals, orders, and P&L are computed but no actual Upstox orders are placed."),
-            ("How do I switch between Virtual and Live mode?",
-             "Use the Trading Mode toggle in the Portfolio page header or the sidebar Trading Mode card. Switching reloads your portfolio to show the selected mode's data."),
-            ("Does Virtual mode use real market prices?",
-             "Yes — virtual trades use live market prices for entry/exit simulation. The P&L reflects what would have happened in real trading."),
+        "Virtual Trading (Paper Trading)": [
+            (
+                "What is Virtual Trading?",
+                "Virtual trading simulates real algo trading without using real money. All signals, orders, and P&L are computed but no actual Upstox orders are placed.",
+            ),
+            (
+                "How do I switch between Virtual and Live mode?",
+                "Use the Trading Mode toggle in the Portfolio page header or the sidebar Trading Mode card. Switching reloads your portfolio to show the selected mode's data.",
+            ),
+            (
+                "Does Virtual mode use real market prices?",
+                "Yes — virtual trades use live market prices for entry/exit simulation. The P&L reflects what would have happened in real trading.",
+            ),
         ],
-        'Trader Controls & Risk Management': [
-            ("What is the Master Square Off button?",
-             "It immediately closes ALL open positions across ALL strategies. Use it only in emergencies as it cannot be undone."),
-            ("What is the Daily Loss Limit?",
-             "AutoTrade stops placing new orders for the day when your combined losses exceed this limit (default ₹3,000). Set it in AutoTrade Settings."),
-            ("What happens at 3:28 PM?",
-             "The EOD Force-Close task automatically squares off all open F&O positions. F&O positions cannot be held overnight as MIS products."),
+        "Trader Controls & Risk Management": [
+            (
+                "What is the Master Square Off button?",
+                "It immediately closes ALL open positions across ALL strategies. Use it only in emergencies as it cannot be undone.",
+            ),
+            (
+                "What is the Daily Loss Limit?",
+                "AutoTrade stops placing new orders for the day when your combined losses exceed this limit (default ₹3,000). Set it in AutoTrade Settings.",
+            ),
+            (
+                "What happens at 3:28 PM?",
+                "The EOD Force-Close task automatically squares off all open F&O positions. F&O positions cannot be held overnight as MIS products.",
+            ),
         ],
-        'Algo Strategies & Robots': [
-            ("What is a Pre-Built Algo?",
-             "Pre-built algos are ready-to-deploy algorithmic strategies created by TradeAssist Pro. They have backtested performance statistics and can be deployed instantly."),
-            ("What is a Bundled Algo?",
-             "A bundled algo combines multiple individual strategies into one deployment. Capital is split across component algos according to their weight allocation."),
-            ("How is the win rate calculated?",
-             "Win rate = (Winning trades / Total closed trades) × 100. A trade is a win if it exits at profit (Target hit) and a loss if it exits at SL or with negative P&L."),
+        "Algo Strategies & Robots": [
+            (
+                "What is a Pre-Built Algo?",
+                "Pre-built algos are ready-to-deploy algorithmic strategies created by TradeAssist Pro. They have backtested performance statistics and can be deployed instantly.",
+            ),
+            (
+                "What is a Bundled Algo?",
+                "A bundled algo combines multiple individual strategies into one deployment. Capital is split across component algos according to their weight allocation.",
+            ),
+            (
+                "How is the win rate calculated?",
+                "Win rate = (Winning trades / Total closed trades) × 100. A trade is a win if it exits at profit (Target hit) and a loss if it exits at SL or with negative P&L.",
+            ),
         ],
-        'Strategy Builder & Code': [
-            ("What is Strategy Builder 1.0?",
-             "Strategy Builder 1.0 is the current available builder for creating custom algo strategies. The next-generation builder with Indicator-based, Time-based, Pine Script, and AI builders is coming soon."),
-            ("When will the new Strategy Builder be available?",
-             "The next-generation Strategy Builder is currently under development. Stay tuned for updates via Telegram alerts."),
+        "Strategy Builder & Code": [
+            (
+                "What is Strategy Builder 1.0?",
+                "Strategy Builder 1.0 is the current available builder for creating custom algo strategies. The next-generation builder with Indicator-based, Time-based, Pine Script, and AI builders is coming soon.",
+            ),
+            (
+                "When will the new Strategy Builder be available?",
+                "The next-generation Strategy Builder is currently under development. Stay tuned for updates via Telegram alerts.",
+            ),
         ],
     }
     # Convert dict → list of category objects for template
-    icons = ['🔑','🤖','📄','🛡️','⚡','🔨']
+    icons = ["🔑", "🤖", "📄", "🛡️", "⚡", "🔨"]
     faq_categories = []
     for idx, (cat_name, questions) in enumerate(faqs.items()):
-        cat_id = cat_name.lower().replace(' ', '-').replace('&', 'and')
-        faq_categories.append({
-            'id':        cat_id,
-            'name':      cat_name,
-            'icon':      icons[idx % len(icons)],
-            'questions': [{'q': q, 'a': a} for q, a in questions],
-        })
+        cat_id = cat_name.lower().replace(" ", "-").replace("&", "and")
+        faq_categories.append(
+            {
+                "id": cat_id,
+                "name": cat_name,
+                "icon": icons[idx % len(icons)],
+                "questions": [{"q": q, "a": a} for q, a in questions],
+            }
+        )
 
-    return render(request, 'autotrade/faq.html', {
-        'active_nav':     'faq',
-        'faq_categories': faq_categories,
+    return render(
+        request,
+        "autotrade/faq.html",
+        {
+            "active_nav": "faq",
+            "faq_categories": faq_categories,
+        },
+    )
+
+
+# ── Multi-Leg Strategy Builder ────────────────────────────────────────────────
+
+@login_required
+def multi_leg_builder(request):
+    """Multi-leg options strategy builder page."""
+    from .models import MultiLegStrategy
+    strategies = MultiLegStrategy.objects.filter(user=request.user).prefetch_related("legs")[:20]
+
+    # Next expiry for default
+    try:
+        from optionchain.services import next_expiry
+        nifty_expiry = next_expiry("NIFTY").strftime("%Y-%m-%d")
+        sensex_expiry = next_expiry("SENSEX").strftime("%Y-%m-%d")
+    except Exception:
+        import datetime
+        nifty_expiry = sensex_expiry = (datetime.date.today() + datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+
+    # ATM strikes
+    atm_strikes = {}
+    try:
+        from optionchain import data_cache
+        for idx, step in (("NIFTY", 50), ("SENSEX", 100), ("BANKNIFTY", 100)):
+            d = data_cache.get(idx)
+            if d:
+                atm_strikes[idx] = d.get("atm", 0)
+    except Exception:
+        pass
+
+    return render(request, "autotrade/multi_leg.html", {
+        "active_nav": "multi_leg",
+        "strategies": strategies,
+        "nifty_expiry": nifty_expiry,
+        "sensex_expiry": sensex_expiry,
+        "atm_strikes": atm_strikes,
+    })
+
+
+@login_required
+def api_multi_leg_create(request):
+    """Create or update a multi-leg strategy."""
+    import json
+    from django.http import JsonResponse
+    from .models import MultiLegStrategy, MultiLegPosition
+    import datetime
+
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "POST required"}, status=405)
+
+    try:
+        data = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"ok": False, "error": "Invalid JSON"}, status=400)
+
+    strategy_id = data.get("id")
+    if strategy_id:
+        try:
+            strat = MultiLegStrategy.objects.get(id=strategy_id, user=request.user)
+            strat.legs.all().delete()
+        except MultiLegStrategy.DoesNotExist:
+            return JsonResponse({"ok": False, "error": "Not found"}, status=404)
+    else:
+        strat = MultiLegStrategy(user=request.user)
+
+    strat.name = data.get("name", "My Strategy")
+    strat.index = data.get("index", "NIFTY")
+    strat.template = data.get("template", "custom")
+    strat.paper_mode = data.get("paper_mode", True)
+    strat.status = "draft"
+    strat.save()
+
+    LOT_MAP = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
+    lot_size = LOT_MAP.get(strat.index, 65)
+
+    # Create legs
+    legs_data = data.get("legs", [])
+    net_premium = 0
+    for i, leg_d in enumerate(legs_data, 1):
+        expiry_str = leg_d.get("expiry", "")
+        try:
+            expiry = datetime.date.fromisoformat(expiry_str)
+        except Exception:
+            expiry = None
+        leg = MultiLegPosition(
+            strategy=strat,
+            leg_number=i,
+            option_type=leg_d.get("type", "CE").upper(),
+            action=leg_d.get("action", "BUY").upper(),
+            strike=int(leg_d.get("strike", 0)),
+            expiry=expiry,
+            lots=int(leg_d.get("lots", 1)),
+            premium=float(leg_d.get("premium", 0)) or None,
+        )
+
+        # Compute Greeks via BS
+        try:
+            from optionchain.services import _bs_greeks, RISK_FREE_RATE
+            from optionchain import data_cache
+            import math
+
+            d_cache = data_cache.get(strat.index)
+            spot = d_cache["spot"] if d_cache else 0
+            vix = d_cache.get("vix", 15) if d_cache else 15
+            sigma = float(vix) / 100 * 0.78
+            if expiry:
+                dte = max((expiry - datetime.date.today()).days, 0.5)
+            else:
+                dte = 7
+            T = dte / 365
+            g = _bs_greeks(spot, leg.strike, T, RISK_FREE_RATE, sigma)
+            if leg.option_type == "CE":
+                leg.delta = g["ce_delta"]
+                leg.theta = g.get("ce_theta", 0)
+            else:
+                leg.delta = g["pe_delta"]
+                leg.theta = g.get("pe_theta", 0)
+            leg.gamma = g.get("gamma", 0)
+            leg.vega = g.get("vega", 0)
+            if leg.action == "SELL":
+                leg.delta = -leg.delta if leg.delta else None
+        except Exception:
+            pass
+
+        leg.save()
+        prem = leg.premium or 0
+        sign = 1 if leg.action == "BUY" else -1
+        net_premium += sign * prem * leg.lots * lot_size
+
+    strat.net_premium = round(net_premium)
+    strat.save(update_fields=["net_premium"])
+
+    return JsonResponse({"ok": True, "id": strat.id, "net_premium": strat.net_premium})
+
+
+@login_required
+def api_multi_leg_deploy(request, strategy_id):
+    """Deploy all legs of a strategy — place orders sequentially."""
+    import json
+    from django.http import JsonResponse
+    from .models import MultiLegStrategy
+    from django.utils import timezone
+
+    if request.method != "POST":
+        return JsonResponse({"ok": False, "error": "POST required"}, status=405)
+
+    try:
+        strat = MultiLegStrategy.objects.get(id=strategy_id, user=request.user)
+    except MultiLegStrategy.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Strategy not found"}, status=404)
+
+    if strat.status == "deployed":
+        return JsonResponse({"ok": False, "error": "Already deployed"})
+
+    results = []
+    all_ok = True
+
+    for leg in strat.legs.all():
+        if strat.paper_mode:
+            # Paper mode: simulate fill at current market premium
+            leg.fill_price = leg.premium
+            leg.order_id = f"PAPER-{leg.id}"
+            leg.save(update_fields=["fill_price", "order_id"])
+            results.append({"leg": leg.leg_number, "ok": True, "order_id": leg.order_id, "paper": True})
+        else:
+            # Live mode: place via active broker
+            try:
+                from autotrade.services.upstox_orders import place_option_order
+                from autotrade.models import AutoTradeProfile
+                profile = AutoTradeProfile.objects.get(user=request.user)
+                LOT_MAP = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
+                lot_size = LOT_MAP.get(strat.index, 65)
+                qty = leg.lots * lot_size
+                order_id = place_option_order(
+                    profile=profile,
+                    index=strat.index,
+                    strike=leg.strike,
+                    option_type=leg.option_type,
+                    action=leg.action,
+                    quantity=qty,
+                    expiry=leg.expiry,
+                )
+                leg.order_id = order_id or ""
+                leg.save(update_fields=["order_id"])
+                results.append({"leg": leg.leg_number, "ok": True, "order_id": order_id})
+            except Exception as e:
+                results.append({"leg": leg.leg_number, "ok": False, "error": str(e)})
+                all_ok = False
+
+    if all_ok or strat.paper_mode:
+        strat.status = "deployed"
+        strat.deployed_at = timezone.now()
+        strat.save(update_fields=["status", "deployed_at"])
+
+    return JsonResponse({"ok": all_ok, "results": results, "strategy_id": strat.id})
+
+
+@login_required
+def api_multi_leg_delete(request, strategy_id):
+    """Delete a draft strategy."""
+    from django.http import JsonResponse
+    from .models import MultiLegStrategy
+
+    try:
+        strat = MultiLegStrategy.objects.get(id=strategy_id, user=request.user, status="draft")
+        strat.delete()
+        return JsonResponse({"ok": True})
+    except MultiLegStrategy.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Not found or already deployed"}, status=404)
+
+
+@login_required
+def api_multi_leg_greeks(request):
+    """Return live Greeks for a set of legs. GET with legs= param (same format as payoff API)."""
+    from django.http import JsonResponse
+    import datetime
+
+    legs_raw = request.GET.get("legs", "")
+    index = request.GET.get("index", "NIFTY").upper()
+
+    try:
+        from optionchain.services import _bs_greeks, RISK_FREE_RATE
+        from optionchain import data_cache
+
+        d_cache = data_cache.get(index)
+        spot = float(d_cache["spot"]) if d_cache else 0
+        vix = float(d_cache.get("vix", 15)) if d_cache else 15
+        sigma = vix / 100 * 0.78
+
+        leg_results = []
+        net_delta = net_gamma = net_theta = net_vega = 0
+
+        for raw in legs_raw.split(","):
+            parts = raw.strip().split(":")
+            if len(parts) != 5:
+                continue
+            opt_type, strike, premium, lots, action = parts
+            strike = int(strike)
+            lots = int(lots)
+            expiry_str = request.GET.get("expiry", "")
+            try:
+                expiry = datetime.date.fromisoformat(expiry_str)
+                dte = max((expiry - datetime.date.today()).days, 0.5)
+            except Exception:
+                dte = 7
+            T = dte / 365
+            g = _bs_greeks(spot, strike, T, RISK_FREE_RATE, sigma)
+
+            if opt_type.upper() == "CE":
+                delta = round(g["ce_delta"] * lots, 4)
+                theta = round((g.get("ce_theta", 0) or 0) * lots, 2)
+            else:
+                delta = round(g["pe_delta"] * lots, 4)
+                theta = round((g.get("pe_theta", 0) or 0) * lots, 2)
+
+            gamma = round((g.get("gamma", 0) or 0) * lots, 6)
+            vega = round((g.get("vega", 0) or 0) * lots, 2)
+
+            sign = 1 if action.upper() == "BUY" else -1
+            delta *= sign
+            theta *= sign
+            gamma *= sign
+            vega *= sign
+
+            net_delta += delta
+            net_gamma += gamma
+            net_theta += theta
+            net_vega += vega
+
+            leg_results.append({
+                "leg": raw.strip(),
+                "delta": round(delta, 4),
+                "gamma": round(gamma, 6),
+                "theta": round(theta, 2),
+                "vega": round(vega, 2),
+            })
+
+        return JsonResponse({
+            "legs": leg_results,
+            "net": {
+                "delta": round(net_delta, 4),
+                "gamma": round(net_gamma, 6),
+                "theta": round(net_theta, 2),
+                "vega": round(net_vega, 2),
+            },
+            "spot": spot,
+        })
+    except Exception as e:
+        return JsonResponse({"error": str(e)}, status=500)
+
+
+@login_required
+def algo_leaderboard(request):
+    from autotrade.models import AlgoLeaderboardEntry
+    index_filter = request.GET.get("index", "")
+    entries = AlgoLeaderboardEntry.objects.all()
+    if index_filter:
+        entries = entries.filter(index=index_filter)
+    return render(request, "autotrade/leaderboard.html", {
+        "entries": entries,
+        "active_nav": "leaderboard",
+        "index_filter": index_filter,
+        "page_title": "Algo Leaderboard",
+    })
+
+
+# ── Fyers OAuth2 ─────────────────────────────────────────────────────────────
+
+@login_required
+def connect_fyers(request):
+    """Initiate Fyers OAuth2 flow."""
+    profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
+    app_id = profile.fyers_app_id or request.POST.get("app_id", "")
+    app_secret = request.POST.get("app_secret", "")
+    if request.method == "POST":
+        if app_id:
+            profile.fyers_app_id = app_id
+        if app_secret:
+            profile.fyers_app_secret = app_secret
+        profile.save()
+        try:
+            from fyers_apiv3 import fyersModel
+            session = fyersModel.SessionModel(
+                client_id=profile.fyers_app_id,
+                secret_key=profile.fyers_app_secret,
+                redirect_uri=request.build_absolute_uri("/autotrade/fyers/callback/"),
+                response_type="code",
+                grant_type="authorization_code",
+            )
+            auth_url = session.generate_authcode()
+            return redirect(auth_url)
+        except Exception as e:
+            messages.error(request, f"Fyers auth error: {e}")
+    return render(request, "autotrade/settings.html", {"profile": profile, "broker_tab": "fyers"})
+
+
+@login_required
+def fyers_callback(request):
+    """Handle Fyers OAuth2 callback."""
+    auth_code = request.GET.get("auth_code", "")
+    if not auth_code:
+        messages.error(request, "Fyers auth failed — no auth code received.")
+        return redirect("/autotrade/broker-setup/")
+    profile = AutoTradeProfile.objects.get(user=request.user)
+    try:
+        from fyers_apiv3 import fyersModel
+        session = fyersModel.SessionModel(
+            client_id=profile.fyers_app_id,
+            secret_key=profile.fyers_app_secret,
+            redirect_uri=request.build_absolute_uri("/autotrade/fyers/callback/"),
+            response_type="code",
+            grant_type="authorization_code",
+        )
+        session.set_token(auth_code)
+        response = session.generate_token()
+        access_token = response.get("access_token", "")
+        if access_token:
+            profile.fyers_access_token = f"{profile.fyers_app_id}:{access_token}"
+            profile.fyers_connected_at = timezone.now()
+            profile.broker = "fyers"
+            profile.save()
+            messages.success(request, "✅ Fyers connected successfully!")
+        else:
+            messages.error(request, f"Fyers token error: {response}")
+    except Exception as e:
+        messages.error(request, f"Fyers callback error: {e}")
+    return redirect("/autotrade/broker-setup/")
+
+
+# ── Angel One ────────────────────────────────────────────────────────────────
+
+@login_required
+def connect_angel_one(request):
+    """Generate Angel One session using SmartAPI credentials + TOTP."""
+    profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
+    if request.method == "POST":
+        profile.angel_one_api_key = request.POST.get("api_key", "").strip()
+        profile.angel_one_client_id = request.POST.get("client_id", "").strip()
+        profile.angel_one_pin = request.POST.get("mpin", "").strip()
+        profile.angel_one_totp_secret = request.POST.get("totp_secret", "").strip()
+        profile.save()
+        try:
+            from SmartApi import SmartConnect
+            import pyotp
+            obj = SmartConnect(api_key=profile.angel_one_api_key)
+            totp = pyotp.TOTP(profile.angel_one_totp_secret).now()
+            data = obj.generateSession(profile.angel_one_client_id, profile.angel_one_pin, totp)
+            jwt_token = data.get("data", {}).get("jwtToken", "")
+            if jwt_token:
+                profile.angel_one_access_token = jwt_token
+                profile.angel_one_connected_at = timezone.now()
+                profile.broker = "angelone"
+                profile.save()
+                messages.success(request, "✅ Angel One connected successfully!")
+            else:
+                messages.error(request, f"Angel One login failed: {data.get('message','Unknown error')}")
+        except Exception as e:
+            messages.error(request, f"Angel One error: {e}")
+    return redirect("/autotrade/broker-setup/")
+
+
+@login_required
+def disconnect_angel_one(request):
+    profile = AutoTradeProfile.objects.get(user=request.user)
+    profile.angel_one_access_token = ""
+    if profile.broker == "angelone":
+        profile.broker = "upstox"
+    profile.save()
+    messages.success(request, "Angel One disconnected.")
+    return redirect("/autotrade/broker-setup/")
+
+
+# ── ICICI Breeze ─────────────────────────────────────────────────────────────
+
+@login_required
+def connect_icici(request):
+    """Save ICICI Breeze credentials and redirect to ICICI auth."""
+    profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
+    if request.method == "POST":
+        profile.icici_api_key = request.POST.get("api_key", "").strip()
+        profile.icici_api_secret = request.POST.get("api_secret", "").strip()
+        profile.save()
+        try:
+            from breeze_connect import BreezeConnect
+            breeze = BreezeConnect(api_key=profile.icici_api_key)
+            auth_url = breeze.customer_detail.get("login_url", "")
+            if auth_url:
+                return redirect(auth_url)
+        except Exception as e:
+            messages.error(request, f"ICICI Breeze error: {e}")
+    return redirect("/autotrade/broker-setup/")
+
+
+@login_required
+def icici_callback(request):
+    """Handle ICICI Breeze session token callback."""
+    session_token = request.GET.get("apisession", "") or request.GET.get("session_token", "")
+    if not session_token:
+        messages.error(request, "ICICI session token not received.")
+        return redirect("/autotrade/broker-setup/")
+    profile = AutoTradeProfile.objects.get(user=request.user)
+    try:
+        from breeze_connect import BreezeConnect
+        breeze = BreezeConnect(api_key=profile.icici_api_key)
+        breeze.generate_session(api_secret=profile.icici_api_secret, session_token=session_token)
+        profile.icici_access_token = session_token
+        profile.icici_connected_at = timezone.now()
+        profile.broker = "icici"
+        profile.save()
+        messages.success(request, "✅ ICICI Breeze connected successfully!")
+    except Exception as e:
+        messages.error(request, f"ICICI callback error: {e}")
+    return redirect("/autotrade/broker-setup/")
+
+
+@login_required
+def disconnect_icici(request):
+    profile = AutoTradeProfile.objects.get(user=request.user)
+    profile.icici_access_token = ""
+    if profile.broker == "icici":
+        profile.broker = "upstox"
+    profile.save()
+    messages.success(request, "ICICI Breeze disconnected.")
+    return redirect("/autotrade/broker-setup/")
+
+
+@login_required
+def disconnect_fyers(request):
+    profile = AutoTradeProfile.objects.get(user=request.user)
+    profile.fyers_access_token = ""
+    if profile.broker == "fyers":
+        profile.broker = "upstox"
+    profile.save()
+    messages.success(request, "Fyers disconnected.")
+    return redirect("/autotrade/broker-setup/")
+
+
+# ── Fund Manager Mode ─────────────────────────────────────────────────────────
+
+@login_required
+def fund_manager_dashboard(request):
+    """Fund manager dashboard — manage multiple client accounts."""
+    from autotrade.models import FundManagerProfile, ManagedClient, FundTrade
+    from django.http import JsonResponse
+
+    fm_profile, created = FundManagerProfile.objects.get_or_create(
+        user=request.user,
+        defaults={"display_name": request.user.get_full_name() or request.user.username}
+    )
+    clients = fm_profile.managed_clients.filter(is_active=True)
+    recent_trades = fm_profile.fund_trades.order_by("-created_at")[:20]
+    total_aum = sum(float(c.allocated_capital) for c in clients)
+    total_pnl = sum(float(c.realised_pnl) for c in clients)
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "add_client":
+            ManagedClient.objects.create(
+                fund_manager=fm_profile,
+                client_name=request.POST.get("client_name", ""),
+                client_email=request.POST.get("client_email", ""),
+                broker=request.POST.get("broker", "upstox"),
+                broker_access_token=request.POST.get("broker_token", ""),
+                broker_client_id=request.POST.get("broker_client_id", ""),
+                allocated_capital=float(request.POST.get("capital", 100000)),
+                risk_multiplier=float(request.POST.get("risk_multiplier", 1.0)),
+            )
+            messages.success(request, "Client account added.")
+        elif action == "remove_client":
+            client_id = request.POST.get("client_id")
+            ManagedClient.objects.filter(id=client_id, fund_manager=fm_profile).update(is_active=False, status="terminated")
+            messages.success(request, "Client removed.")
+        elif action == "update_profile":
+            fm_profile.display_name = request.POST.get("display_name", fm_profile.display_name)
+            fm_profile.sebi_ra_number = request.POST.get("sebi_ra", fm_profile.sebi_ra_number)
+            fm_profile.save()
+            messages.success(request, "Profile updated.")
+        return redirect("/autotrade/fund-manager/")
+
+    context = {
+        "active_nav": "fund_manager",
+        "page_title": "Fund Manager",
+        "fm_profile": fm_profile,
+        "clients": clients,
+        "recent_trades": recent_trades,
+        "total_aum": total_aum,
+        "total_pnl": total_pnl,
+        "client_count": clients.count(),
+    }
+    return render(request, "autotrade/fund_manager.html", context)
+
+
+@login_required
+def api_fund_execute(request):
+    """Execute a trade across all active managed clients."""
+    from autotrade.models import FundManagerProfile, ManagedClient, FundTrade
+    from django.http import JsonResponse
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+
+    from accounts.models import TradeSignal
+
+    fm_profile = FundManagerProfile.objects.get(user=request.user)
+    index = request.POST.get("index", "NIFTY")
+    direction = request.POST.get("direction", "CE")
+    strike = int(request.POST.get("strike", 0))
+    lots_ref = int(request.POST.get("lots", 1))
+
+    clients = fm_profile.managed_clients.filter(is_active=True, status="active")
+    fund_trade = FundTrade.objects.create(
+        fund_manager=fm_profile,
+        index=index, direction=direction, strike=strike,
+        lots_reference=lots_ref, clients_total=clients.count(),
+    )
+
+    filled = 0
+    errors = []
+    for client in clients:
+        try:
+            client_lots = max(1, int(lots_ref * client.risk_multiplier))
+            # Build a mock profile for the adapter
+            class _MockProfile:
+                broker = client.broker
+                upstox_access_token = client.broker_access_token
+                kite_access_token = client.broker_access_token
+                dhan_access_token = client.broker_access_token
+                fyers_access_token = client.broker_access_token
+                angel_one_access_token = client.broker_access_token
+                icici_access_token = client.broker_access_token
+
+            from autotrade.services.broker_adapter import get_broker_adapter
+            from autotrade.services.instrument_lookup import get_instrument_key
+            from marketdata.backtest_engine import LOT_MAP
+
+            adapter = get_broker_adapter(_MockProfile())
+            lot_size = LOT_MAP.get(index, 65)
+            qty = client_lots * lot_size
+            instrument_key = get_instrument_key(index, strike, direction)
+            if not instrument_key:
+                raise RuntimeError("instrument key not found")
+            buy_order_id = adapter.place_market_buy(instrument_key, qty)
+            if not buy_order_id:
+                raise RuntimeError("market buy returned empty order_id")
+            # Look up latest signal for SL price
+            latest_signal = TradeSignal.objects.filter(
+                index=index, direction=direction, strike=strike
+            ).order_by("-generated_at").first()
+            if latest_signal and latest_signal.stop_loss:
+                sl_trigger = float(latest_signal.stop_loss)
+                sl_limit = round(sl_trigger * 0.97, 2)
+                adapter.place_sl_sell(instrument_key, qty, sl_trigger, sl_limit)
+            filled += 1
+        except Exception as e:
+            errors.append(f"{client.client_name}: {e}")
+
+    fund_trade.clients_filled = filled
+    fund_trade.status = "complete" if filled == clients.count() else ("partial" if filled > 0 else "failed")
+    fund_trade.save()
+
+    return JsonResponse({
+        "ok": True,
+        "fund_trade_id": fund_trade.id,
+        "filled": filled,
+        "total": clients.count(),
+        "errors": errors,
     })

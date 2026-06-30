@@ -2,10 +2,11 @@ from django.contrib import admin
 from django.urls import path, include
 from django.views.generic import RedirectView
 import importlib.util
-from trading_assistant.views import health_check
+from trading_assistant.views import health_check, tasks_health
 
 urlpatterns = [
     path("health/", health_check, name="health_check"),
+    path("health/tasks/", tasks_health, name="tasks_health"),
     path("admin/", admin.site.urls),
     path("", include("accounts.urls", namespace="accounts")),
     path("", include("dashboard.urls")),

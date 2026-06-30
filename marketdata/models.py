@@ -1090,6 +1090,12 @@ class BacktestRun(models.Model):
 
     class Meta:
         ordering = ["-run_date"]
+        indexes = [
+            # backtest_status_api polls by celery_task_id
+            models.Index(fields=["celery_task_id"], name="br_task_id_idx"),
+            # dashboard queries latest DONE run per index
+            models.Index(fields=["index", "status", "-run_date"], name="br_index_status_date_idx"),
+        ]
 
     def __str__(self):
         return (

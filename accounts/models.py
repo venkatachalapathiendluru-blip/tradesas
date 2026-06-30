@@ -2,6 +2,7 @@ import secrets
 from django.db import models
 from django.utils import timezone
 from django.contrib.auth.models import User
+from django.contrib.auth.hashers import make_password, check_password
 from datetime import timedelta
 
 
@@ -12,25 +13,73 @@ class UserProfile(models.Model):
     phone = models.CharField(max_length=20, blank=True, null=True)
     telegram_chat_id = models.CharField(max_length=50, blank=True, null=True)
     telegram_indices = models.CharField(
-        max_length=100, default="NIFTY,SENSEX", blank=True,
-        help_text="Comma-separated indices the user wants Telegram alerts for"
+        max_length=100,
+        default="NIFTY,SENSEX",
+        blank=True,
+        help_text="Comma-separated indices the user wants Telegram alerts for",
     )
+    session_key = models.CharField(max_length=40, blank=True, null=True)
+    risk_agreed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # Quick-login PIN (hashed) — 4-8 chars, set by user in Profile → Settings
+    login_pin_hash = models.CharField(max_length=256, blank=True, null=True)
+    login_pin_enabled = models.BooleanField(default=False)
+
+    def set_login_pin(self, raw_pin):
+        self.login_pin_hash = make_password(raw_pin)
+        self.login_pin_enabled = True
+
+    def check_login_pin(self, raw_pin):
+        if not self.login_pin_enabled or not self.login_pin_hash:
+            return False
+        return check_password(raw_pin, self.login_pin_hash)
+
+    def clear_login_pin(self):
+        self.login_pin_hash = None
+        self.login_pin_enabled = False
 
     def __str__(self):
         return f"{self.user.email} profile"
 
 
 class Subscription(models.Model):
-    PLAN_FREE = "free"
-    PLAN_MONTHLY = "monthly"
-    PLAN_YEARLY = "yearly"
+    # ── Active billing plans ───────────────────────────────────────────────────
+    PLAN_FREE      = "free"
+    PLAN_DAILY     = "daily"     # ₹299/day
+    PLAN_MONTHLY   = "monthly"   # ₹2,999/mo
+    PLAN_YEARLY    = "yearly"    # ₹27,999/yr
+    PLAN_LIFETIME  = "lifetime"  # ₹44,999 one-time
+    # ── Legacy (keep for existing subscribers) ────────────────────────────────
+    PLAN_STARTER = "starter"
+    PLAN_STARTER_YEAR = "starter_year"
+    PLAN_PRO = "pro"
+    PLAN_PRO_YEAR = "pro_year"
+    PLAN_INSTITUTIONAL = "institutional"
+    PLAN_INST_YEAR = "inst_year"
 
     PLAN_CHOICES = [
-        (PLAN_FREE, "Free (3 signals/day)"),
-        (PLAN_MONTHLY, "Monthly Pro - Rs.99/mo"),
-        (PLAN_YEARLY, "Yearly Pro - Rs.999/yr"),
+        (PLAN_FREE,      "Free"),
+        (PLAN_DAILY,     "Day Pass — ₹299/day"),
+        (PLAN_MONTHLY,   "Monthly — ₹2,999/mo"),
+        (PLAN_YEARLY,    "Yearly — ₹27,999/yr"),
+        (PLAN_LIFETIME,  "Lifetime — ₹44,999"),
+        # Legacy
+        (PLAN_STARTER,        "Legacy Starter"),
+        (PLAN_STARTER_YEAR,   "Legacy Starter Yearly"),
+        (PLAN_PRO,            "Legacy Pro"),
+        (PLAN_PRO_YEAR,       "Legacy Pro Yearly"),
+        (PLAN_INSTITUTIONAL,  "Legacy Institutional"),
+        (PLAN_INST_YEAR,      "Legacy Institutional Yearly"),
     ]
+
+    # All plans that unlock Pro features
+    _ALL_PAID = {
+        PLAN_DAILY, PLAN_MONTHLY, PLAN_YEARLY, PLAN_LIFETIME,
+        PLAN_STARTER, PLAN_STARTER_YEAR, PLAN_PRO, PLAN_PRO_YEAR,
+        PLAN_INSTITUTIONAL, PLAN_INST_YEAR,
+    }
+    _PRO_PLANS = _ALL_PAID  # single product — all paid = full access
+    _INST_PLANS = {PLAN_LIFETIME, PLAN_INSTITUTIONAL, PLAN_INST_YEAR}  # API access
 
     STATUS_ACTIVE = "active"
     STATUS_TRIAL = "trial"
@@ -44,18 +93,36 @@ class Subscription(models.Model):
         (STATUS_CANCELLED, "Cancelled"),
     ]
 
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="subscription")
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="subscription"
+    )
     plan = models.CharField(max_length=20, choices=PLAN_CHOICES, default=PLAN_FREE)
-    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_TRIAL)
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default=STATUS_EXPIRED
+    )
     active_until = models.DateTimeField(null=True, blank=True)
     razorpay_subscription_id = models.CharField(max_length=100, blank=True, null=True)
     razorpay_plan_id = models.CharField(max_length=100, blank=True, null=True)
     signals_used_today = models.IntegerField(default=0)
     signals_date = models.DateField(null=True, blank=True)
+    # Algo slots: how many deployed algos allowed
+    algo_slots = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
     FREE_DAILY_LIMIT = 3
+
+    # ── Algo slot limits by plan ──────────────────────────────────────────────
+    ALGO_SLOTS_BY_PLAN = {
+        "free": 0,
+        "daily": 5,       # Day Pass gets same full access
+        "monthly": 20,
+        "yearly": 20,
+        "lifetime": 999,
+        "starter": 20, "starter_year": 20,
+        "pro": 20, "pro_year": 20,
+        "institutional": 999, "inst_year": 999,
+    }
 
     class Meta:
         ordering = ["-created_at"]
@@ -63,20 +130,63 @@ class Subscription(models.Model):
     def __str__(self):
         return f"{self.user.email} - {self.plan} ({self.status})"
 
+    def _is_valid(self):
+        if self.plan == self.PLAN_LIFETIME and self.status == self.STATUS_ACTIVE:
+            return True  # lifetime never expires
+        return self.status == self.STATUS_ACTIVE and (
+            self.active_until is None or self.active_until > timezone.now()
+        )
+
     @property
     def is_pro(self):
-        # Superusers/staff always get full Pro access — no subscription needed
         if self.user.is_superuser or self.user.is_staff:
             return True
-        return (
-            self.plan in (self.PLAN_MONTHLY, self.PLAN_YEARLY)
-            and self.status == self.STATUS_ACTIVE
-            and (self.active_until is None or self.active_until > timezone.now())
-        )
+        return self.plan in self._ALL_PAID and self._is_valid()
+
+    @property
+    def has_stock_signals(self):
+        """Pro and Institutional plans get stock F&O signals."""
+        if self.user.is_superuser or self.user.is_staff:
+            return True
+        return self.plan in self._PRO_PLANS and self._is_valid()
+
+    @property
+    def has_live_trading(self):
+        """Pro+ can connect live broker and trade."""
+        if self.user.is_superuser or self.user.is_staff:
+            return True
+        return self.plan in self._PRO_PLANS and self._is_valid()
+
+    @property
+    def has_api_access(self):
+        """Institutional only."""
+        if self.user.is_superuser or self.user.is_staff:
+            return True
+        return self.plan in self._INST_PLANS and self._is_valid()
+
+    @property
+    def max_algo_slots(self):
+        if self.user.is_superuser or self.user.is_staff:
+            return 999
+        return self.ALGO_SLOTS_BY_PLAN.get(self.plan, 0)
 
     @property
     def is_active(self):
         return self.is_pro or self.status == self.STATUS_TRIAL
+
+    @property
+    def plan_label(self):
+        labels = {
+            "free": "Free",
+            "daily": "Day Pass",
+            "monthly": "Monthly",
+            "yearly": "Yearly",
+            "lifetime": "Lifetime",
+            "starter": "Legacy Starter", "starter_year": "Legacy Starter Yearly",
+            "pro": "Legacy Pro", "pro_year": "Legacy Pro Yearly",
+            "institutional": "Legacy Institutional", "inst_year": "Legacy Institutional Yearly",
+        }
+        return labels.get(self.plan, self.plan.title())
 
     def can_view_signal(self):
         if self.is_pro:
@@ -103,9 +213,67 @@ class Subscription(models.Model):
         self.save()
 
 
+class PricingPlan(models.Model):
+    """Admin-editable pricing table — single source of truth for all pricing pages."""
+
+    key = models.CharField(max_length=30, unique=True)
+    display_name = models.CharField(max_length=50)
+    tagline = models.CharField(max_length=200, blank=True)
+    badge_label = models.CharField(max_length=60, blank=True, help_text="e.g. ⭐ MOST POPULAR")
+
+    # Prices in ₹ (INR) — converted to paise by the payment view
+    monthly_price = models.IntegerField(default=0)
+    yearly_price = models.IntegerField(default=0, help_text="0 = not available")
+
+    # Maps to Subscription.plan choices
+    monthly_plan_key = models.CharField(max_length=30)
+    yearly_plan_key = models.CharField(max_length=30, blank=True)
+
+    algo_slots = models.IntegerField(default=0)
+    color_hex = models.CharField(max_length=12, default="#3b82f6")
+    is_featured = models.BooleanField(default=False)
+    is_contact_sales = models.BooleanField(default=False, help_text="Show 'Contact Sales' instead of checkout")
+    sort_order = models.IntegerField(default=0)
+    is_active = models.BooleanField(default=True)
+
+    # JSON list: [{"text": "...", "included": true/false}]
+    features = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["sort_order"]
+        verbose_name = "Pricing Plan"
+        verbose_name_plural = "Pricing Plans"
+
+    def __str__(self):
+        return f"{self.display_name} — ₹{self.monthly_price}/mo"
+
+    @property
+    def yearly_save_pct(self):
+        if not self.monthly_price or not self.yearly_price:
+            return 0
+        annual = self.monthly_price * 12
+        return round((annual - self.yearly_price) / annual * 100)
+
+    @property
+    def monthly_price_paise(self):
+        return self.monthly_price * 100
+
+    @property
+    def yearly_price_paise(self):
+        return self.yearly_price * 100
+
+
 class TradeSignal(models.Model):
-    INDEX_CHOICES = [("NIFTY", "NIFTY"), ("SENSEX", "SENSEX"), ("BANKNIFTY", "BANKNIFTY")]
-    DIRECTION_CHOICES = [("CE", "CE - Buy Call"), ("PE", "PE - Buy Put"), ("WAIT", "Wait")]
+    INDEX_CHOICES = [
+        ("NIFTY", "NIFTY"),
+        ("SENSEX", "SENSEX"),
+        ("BANKNIFTY", "BANKNIFTY"),
+    ]
+    DIRECTION_CHOICES = [
+        ("CE", "CE - Buy Call"),
+        ("PE", "PE - Buy Put"),
+        ("WAIT", "Wait"),
+    ]
     CONFIDENCE_CHOICES = [("HIGH", "High"), ("MEDIUM", "Medium"), ("LOW", "Low")]
 
     index = models.CharField(max_length=10, choices=INDEX_CHOICES)
@@ -136,40 +304,50 @@ class TradeSignal(models.Model):
     is_premium = models.BooleanField(default=False)
     is_sent_telegram = models.BooleanField(default=False)
 
+    # Signal type — MAIN (swing, 1-session hold) or SCALP (quick 10–20 pt, 15 min)
+    SIGNAL_TYPE_CHOICES = [("MAIN", "Main Swing"), ("SCALP", "Scalp")]
+    signal_type = models.CharField(
+        max_length=10, choices=SIGNAL_TYPE_CHOICES, default="MAIN"
+    )
+
     # Outcome tracking
     OUTCOME_CHOICES = [
         ("PENDING", "Pending"),
-        ("WIN_T1",  "Win – Target 1 hit"),
-        ("WIN_T2",  "Win – Target 2 hit"),
-        ("LOSS",    "Loss – SL hit"),
+        ("WIN_T1", "Win – Target 1 hit"),
+        ("WIN_T2", "Win – Target 2 hit"),
+        ("LOSS", "Loss – SL hit"),
         ("EXPIRED", "Expired – no entry"),
     ]
-    outcome = models.CharField(max_length=10, choices=OUTCOME_CHOICES, default="PENDING")
+    outcome = models.CharField(
+        max_length=10, choices=OUTCOME_CHOICES, default="PENDING"
+    )
     exit_price = models.FloatField(null=True, blank=True)
     pnl_pct = models.FloatField(null=True, blank=True)
 
     # Failure / trap analysis (filled in by resolve_signal_outcomes task)
     TRAP_CHOICES = [
-        ("",           "None"),
-        ("STOP_HUNT",  "Stop Hunt — Big Players"),
-        ("BULL_TRAP",  "Bull Trap — PCR Extreme"),
-        ("BEAR_TRAP",  "Bear Trap — PCR Extreme"),
-        ("NEWS_IMPACT","News / Event Impact"),
-        ("OI_WALL",    "OI Wall at Strike"),
-        ("IV_CRUSH",   "IV Crush on Expiry"),
-        ("MAX_PAIN",   "Max Pain Pull"),
-        ("TECHNICAL",  "Technical Failure"),
+        ("", "None"),
+        ("STOP_HUNT", "Stop Hunt — Big Players"),
+        ("BULL_TRAP", "Bull Trap — PCR Extreme"),
+        ("BEAR_TRAP", "Bear Trap — PCR Extreme"),
+        ("NEWS_IMPACT", "News / Event Impact"),
+        ("OI_WALL", "OI Wall at Strike"),
+        ("IV_CRUSH", "IV Crush on Expiry"),
+        ("MAX_PAIN", "Max Pain Pull"),
+        ("TECHNICAL", "Technical Failure"),
     ]
-    trap_type      = models.CharField(max_length=15, choices=TRAP_CHOICES, blank=True, default="")
+    trap_type = models.CharField(
+        max_length=15, choices=TRAP_CHOICES, blank=True, default=""
+    )
     failure_reason = models.TextField(blank=True, default="")
     # Risk label stamped at generation time if a high-impact event falls on signal day
-    event_risk     = models.CharField(max_length=40, blank=True, default="")
+    event_risk = models.CharField(max_length=40, blank=True, default="")
 
     generated_at = models.DateTimeField(auto_now_add=True)
     valid_until = models.DateTimeField(null=True, blank=True)
 
     # Intraday auto-resolution (set when a new opposing signal fires mid-session)
-    resolved_at     = models.DateTimeField(null=True, blank=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
     resolution_note = models.TextField(blank=True, default="")
 
     class Meta:
@@ -177,6 +355,10 @@ class TradeSignal(models.Model):
         indexes = [
             models.Index(fields=["index", "generated_at"]),
             models.Index(fields=["direction", "confidence"]),
+            # resolve_signal_outcomes runs at 3:35 PM on all PENDING signals
+            models.Index(fields=["outcome"], name="ts_outcome_idx"),
+            # 30-day win-rate query: filter by index + outcome + date range
+            models.Index(fields=["index", "outcome", "generated_at"], name="ts_index_outcome_date_idx"),
         ]
 
     def __str__(self):
@@ -184,7 +366,9 @@ class TradeSignal(models.Model):
 
     @property
     def confidence_color(self):
-        return {"HIGH": "green", "MEDIUM": "yellow", "LOW": "red"}.get(self.confidence, "gray")
+        return {"HIGH": "green", "MEDIUM": "yellow", "LOW": "red"}.get(
+            self.confidence, "gray"
+        )
 
 
 class MarketEvent(models.Model):
@@ -192,40 +376,44 @@ class MarketEvent(models.Model):
     Scheduled high-impact events that can move the market ≥ 1%.
     Seeded via management command; used by signal engine and failure analyser.
     """
+
     EVENT_TYPE_CHOICES = [
-        ("RBI_MPC",       "RBI Monetary Policy Committee"),
-        ("US_FED",        "US Federal Reserve FOMC"),
-        ("US_CPI",        "US CPI Inflation Data"),
-        ("US_NFP",        "US Non-Farm Payrolls"),
-        ("INDIA_CPI",     "India CPI Inflation Data"),
-        ("INDIA_GDP",     "India GDP Data"),
-        ("INDIA_BUDGET",  "Union Budget"),
-        ("EXPIRY_MONTHLY","Monthly F&O Expiry"),
+        ("RBI_MPC", "RBI Monetary Policy Committee"),
+        ("US_FED", "US Federal Reserve FOMC"),
+        ("US_CPI", "US CPI Inflation Data"),
+        ("US_NFP", "US Non-Farm Payrolls"),
+        ("INDIA_CPI", "India CPI Inflation Data"),
+        ("INDIA_GDP", "India GDP Data"),
+        ("INDIA_BUDGET", "Union Budget"),
+        ("EXPIRY_MONTHLY", "Monthly F&O Expiry"),
         ("EXPIRY_WEEKLY", "Weekly F&O Expiry"),
-        ("ELECTION",      "Election Results"),
-        ("GLOBAL",        "Global Risk Event"),
-        ("OTHER",         "Other"),
+        ("ELECTION", "Election Results"),
+        ("GLOBAL", "Global Risk Event"),
+        ("OTHER", "Other"),
     ]
     SEVERITY_CHOICES = [
-        ("HIGH",   "High — ±2 % move likely"),
+        ("HIGH", "High — ±2 % move likely"),
         ("MEDIUM", "Medium — ±1 % move likely"),
-        ("LOW",    "Low — < 0.5 % move"),
+        ("LOW", "Low — < 0.5 % move"),
     ]
 
-    date          = models.DateField(db_index=True)
-    event_type    = models.CharField(max_length=20, choices=EVENT_TYPE_CHOICES)
-    title         = models.CharField(max_length=200)
-    severity      = models.CharField(max_length=10, choices=SEVERITY_CHOICES, default="HIGH")
-    expected_bias = models.CharField(max_length=20, default="VOLATILE",
-                        help_text="BULLISH / BEARISH / VOLATILE / UNKNOWN")
+    date = models.DateField(db_index=True)
+    event_type = models.CharField(max_length=20, choices=EVENT_TYPE_CHOICES)
+    title = models.CharField(max_length=200)
+    severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES, default="HIGH")
+    expected_bias = models.CharField(
+        max_length=20,
+        default="VOLATILE",
+        help_text="BULLISH / BEARISH / VOLATILE / UNKNOWN",
+    )
     # Filled in post-event by resolve task (for backtesting)
     actual_nifty_move_pct = models.FloatField(null=True, blank=True)
-    notes         = models.TextField(blank=True)
-    created_at    = models.DateTimeField(auto_now_add=True)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["date"]
-        indexes  = [models.Index(fields=["date", "severity"])]
+        indexes = [models.Index(fields=["date", "severity"])]
 
     def __str__(self):
         return f"{self.date} [{self.severity}] {self.event_type}: {self.title}"
@@ -233,14 +421,18 @@ class MarketEvent(models.Model):
 
 class APIToken(models.Model):
     SCOPE_CHOICES = [
-        ("read",  "Read-only"),
+        ("read", "Read-only"),
         ("trade", "Trade execution"),
         ("admin", "Full access"),
     ]
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="api_token")
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="api_token"
+    )
     key = models.CharField(max_length=64, unique=True, db_index=True)
     scope = models.CharField(max_length=10, choices=SCOPE_CHOICES, default="read")
-    rate_limit = models.CharField(max_length=30, blank=True, help_text="e.g. 100/hour, 1000/day")
+    rate_limit = models.CharField(
+        max_length=30, blank=True, help_text="e.g. 100/hour, 1000/day"
+    )
     expires_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     last_used = models.DateTimeField(null=True, blank=True)
@@ -262,3 +454,97 @@ class APIToken(models.Model):
 
     def __str__(self):
         return f"Token({self.user.email}) [{self.scope}]"
+
+
+class TradeJournalEntry(models.Model):
+    """Per-trade journal: notes, mood, tags, lessons learned."""
+
+    MOOD_CHOICES = [
+        ("calm", "Calm & Focused"),
+        ("anxious", "Anxious"),
+        ("fomo", "FOMO"),
+        ("revenge", "Revenge Trade"),
+        ("confident", "Confident"),
+        ("uncertain", "Uncertain"),
+    ]
+    TAG_CHOICES = [
+        ("followed_plan", "Followed Plan"),
+        ("impulse", "Impulse Entry"),
+        ("correct_thesis", "Correct Thesis"),
+        ("wrong_thesis", "Wrong Thesis"),
+        ("early_exit", "Exited Too Early"),
+        ("late_exit", "Held Too Long"),
+        ("sized_right", "Good Position Size"),
+        ("oversized", "Oversized Position"),
+        ("good_sl", "Respected Stop Loss"),
+        ("moved_sl", "Moved Stop Loss"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="journal_entries")
+    signal = models.OneToOneField(
+        "TradeSignal", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="journal_entry"
+    )
+
+    entry_reason = models.TextField(blank=True, help_text="Why did you take this trade?")
+    exit_reason = models.TextField(blank=True, help_text="Why did you exit?")
+    lessons = models.TextField(blank=True, help_text="What did you learn?")
+    mood = models.CharField(max_length=20, choices=MOOD_CHOICES, blank=True)
+    tags = models.JSONField(default=list, help_text="List of tag keys")
+    rating = models.IntegerField(null=True, blank=True, help_text="Trade quality 1-5")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "-created_at"])]
+
+    def get_tags_display(self):
+        tag_map = dict(self.TAG_CHOICES)
+        return [tag_map.get(t, t) for t in (self.tags or [])]
+
+    def __str__(self):
+        return f"Journal({self.user.username}) {self.created_at:%Y-%m-%d}"
+
+
+class EventCalendar(models.Model):
+    """Upcoming market events: RBI MPC, FOMC, Budget, Q-Results, Expiry days, Holidays."""
+
+    EVENT_TYPES = [
+        ("rbi", "RBI MPC"),
+        ("fomc", "FOMC"),
+        ("budget", "Budget / Union Budget"),
+        ("earnings", "Q Results / Earnings"),
+        ("expiry", "F&O Expiry"),
+        ("holiday", "Market Holiday"),
+        ("data", "Economic Data"),
+    ]
+    IMPACT_CHOICES = [
+        ("high", "High"),
+        ("medium", "Medium"),
+        ("low", "Low"),
+    ]
+
+    date = models.DateField(db_index=True)
+    title = models.CharField(max_length=200)
+    event_type = models.CharField(max_length=20, choices=EVENT_TYPES)
+    impact = models.CharField(max_length=10, choices=IMPACT_CHOICES, default="medium")
+    index_affected = models.CharField(max_length=50, default="NIFTY,SENSEX,BANKNIFTY")
+    strategy_note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["date"]
+        indexes = [models.Index(fields=["date"])]
+
+    def __str__(self):
+        return f"{self.date} — {self.title} ({self.event_type})"
+
+    @property
+    def days_away(self):
+        from django.utils import timezone
+        return (self.date - timezone.now().date()).days
+
+    @property
+    def impact_color(self):
+        return {"high": "#ef4444", "medium": "#f59e0b", "low": "#22c55e"}.get(self.impact, "#94a3b8")

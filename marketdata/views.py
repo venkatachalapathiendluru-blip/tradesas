@@ -6,6 +6,7 @@ import logging
 import time
 from datetime import datetime, date, timedelta, time as dt_time
 from collections import defaultdict
+from django_ratelimit.decorators import ratelimit
 
 import pandas as pd
 
@@ -13937,6 +13938,7 @@ def revalidate_entry_api(request):
         return JsonResponse({"status": "error", "message": str(e)}, status=500)
 
 
+@ratelimit(key="user_or_ip", rate="4/h", method="POST", block=True)
 @login_required
 def force_generate_signal_api(request):
     """

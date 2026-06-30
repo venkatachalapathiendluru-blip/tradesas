@@ -16,6 +16,7 @@ from django.shortcuts import render, redirect
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_POST
+from django_ratelimit.decorators import ratelimit
 
 from .models import UserProfile, Subscription, TradeSignal, APIToken
 
@@ -127,6 +128,7 @@ def public_market_snapshot(request):
 # ── Auth Views ─────────────────────────────────────────────────────────────────
 
 
+@ratelimit(key="ip", rate="10/m", method="POST", block=True)
 @ensure_csrf_cookie
 def login_page(request):
     if request.user.is_authenticated:
@@ -234,6 +236,7 @@ def register_page(request):
     )
 
 
+@ratelimit(key="ip", rate="20/m", method="POST", block=True)
 @require_POST
 def google_auth(request):
     """Verify Google Identity JWT and log in / register the user."""
@@ -1957,6 +1960,7 @@ def update_login_pin(request):
     return JsonResponse({"ok": True, "message": "PIN updated successfully"})
 
 
+@ratelimit(key="ip", rate="30/m", method="POST", block=True)
 @csrf_exempt
 @require_POST
 def token_login(request):

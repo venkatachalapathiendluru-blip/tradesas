@@ -10,6 +10,7 @@ psycopg2-binary==2.9.11
 
 # Redis cache backend
 django-redis==6.0.0
+django-ratelimit==4.1.0
 
 # FastAPI (high-performance API layer — port 8003)
 fastapi==0.115.0

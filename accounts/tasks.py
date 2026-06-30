@@ -1,4 +1,5 @@
 """Celery tasks for signal generation and Telegram delivery."""
+
 import logging
 import os
 import requests
@@ -12,18 +13,41 @@ logger = logging.getLogger(__name__)
 def generate_trade_signals(rapid=False):
     """
     Generate CE/PE signals and send Telegram alerts.
-    Called every 20 min by Celery beat, or immediately when a rapid market
+    Called every 5 min by Celery beat, or immediately when a rapid market
     event is detected (rapid=True bypasses the time-window gate so sudden
-    moves outside the 9:30-11:30 / 1-2 PM windows are still captured).
+    moves outside the normal windows are still captured).
     """
     from .signal_engine import generate_signals_now
+
     count = generate_signals_now(rapid=rapid)
     if count > 0:
         send_telegram_alerts.delay()
+        # Trigger copy trading replication for new signals
+        try:
+            from accounts.models import TradeSignal
+            from django.utils import timezone
+            from datetime import timedelta
+            new_sigs = TradeSignal.objects.filter(
+                direction__in=["CE", "PE"],
+                generated_at__gte=timezone.now() - timedelta(minutes=6),
+            ).values_list("id", flat=True)
+            if new_sigs:
+                from copytrade.tasks import copy_trade_signal
+                for sig_id in new_sigs:
+                    copy_trade_signal.delay(sig_id)
+        except Exception as _e:
+            logger.warning("Copy trade dispatch failed: %s", _e)
     return f"Generated {count} signals (rapid={rapid})"
 
 
-@shared_task(name="accounts.send_telegram_alerts")
+@shared_task(
+    name="accounts.send_telegram_alerts",
+    autoretry_for=(Exception,),
+    max_retries=3,
+    retry_backoff=True,          # 1s, 2s, 4s
+    retry_backoff_max=60,
+    retry_jitter=True,
+)
 def send_telegram_alerts():
     """Send latest HIGH-confidence signals to all subscribed Telegram users."""
     from .models import TradeSignal, UserProfile, Subscription
@@ -52,10 +76,14 @@ def send_telegram_alerts():
         plan__in=["monthly", "yearly"],
     ).values_list("user_id", flat=True)
 
-    chat_ids = UserProfile.objects.filter(
-        user_id__in=pro_sub_ids,
-        telegram_chat_id__isnull=False,
-    ).exclude(telegram_chat_id="").values_list("telegram_chat_id", flat=True)
+    chat_ids = (
+        UserProfile.objects.filter(
+            user_id__in=pro_sub_ids,
+            telegram_chat_id__isnull=False,
+        )
+        .exclude(telegram_chat_id="")
+        .values_list("telegram_chat_id", flat=True)
+    )
 
     if not chat_ids:
         return
@@ -106,15 +134,22 @@ def _check_intraday_sl_hit(sig, signal_date):
         yfk = ticker_map.get(sig.index, "^NSEI")
 
         end_date = signal_date + dt.timedelta(days=1)
-        df = yf.download(yfk, start=str(signal_date), end=str(end_date),
-                         interval="5m", progress=False)
+        df = yf.download(
+            yfk,
+            start=str(signal_date),
+            end=str(end_date),
+            interval="5m",
+            progress=False,
+        )
         if df.empty:
             return False, None
 
         # Worst-case spot for this option type
-        worst_spot = float(df["Low"].min()) if sig.direction == "CE" else float(df["High"].max())
+        worst_spot = (
+            float(df["Low"].min()) if sig.direction == "CE" else float(df["High"].max())
+        )
 
-        next_exp  = _next_expiry(sig.index)
+        next_exp = _next_expiry(sig.index)
         days_left = max(1, (next_exp - signal_date).days)
         T = days_left / 365
         sigma = max(0.10, float(sig.vix or 15) / 100) if sig.vix else 0.15
@@ -133,11 +168,17 @@ def _spot_at_close(sig, signal_date):
     try:
         import yfinance as yf
         import datetime as dt
+
         ticker_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
         yfk = ticker_map.get(sig.index, "^NSEI")
         end_date = signal_date + dt.timedelta(days=1)
-        df = yf.download(yfk, start=str(signal_date), end=str(end_date),
-                         interval="5m", progress=False)
+        df = yf.download(
+            yfk,
+            start=str(signal_date),
+            end=str(end_date),
+            interval="5m",
+            progress=False,
+        )
         if df.empty:
             return None, None
         close_spot = float(df["Close"].iloc[-1])
@@ -149,7 +190,13 @@ def _spot_at_close(sig, signal_date):
         return None, None
 
 
-@shared_task(name="accounts.resolve_signal_outcomes")
+@shared_task(
+    name="accounts.resolve_signal_outcomes",
+    autoretry_for=(Exception,),
+    max_retries=2,
+    retry_backoff=30,            # retry after 30s, then 60s
+    retry_jitter=False,
+)
 def resolve_signal_outcomes():
     """
     Run at 3:35 PM IST — resolve today's PENDING signals against closing spot.
@@ -183,7 +230,7 @@ def resolve_signal_outcomes():
     for sig in pending:
         try:
             sig_date = sig.generated_at.astimezone(ist).date()
-            is_today = (sig_date == today)
+            is_today = sig_date == today
 
             # ── Get closing spot ──────────────────────────────────────────────
             if is_today:
@@ -194,16 +241,22 @@ def resolve_signal_outcomes():
                 spot, sigma = _spot_at_close(sig, sig_date)
                 if spot is None:
                     # Still can't get data — skip for now
-                    logger.warning(f"No historical spot for {sig.index} {sig_date} — skipping signal {sig.id}")
+                    logger.warning(
+                        f"No historical spot for {sig.index} {sig_date} — skipping signal {sig.id}"
+                    )
                     continue
                 vix = sigma * 100
 
-            next_exp  = _next_expiry(sig.index)
-            res_date  = sig_date if not is_today else today
-            is_expiry = (next_exp == res_date)
+            next_exp = _next_expiry(sig.index)
+            res_date = sig_date if not is_today else today
+            is_expiry = next_exp == res_date
 
             if is_expiry:
-                close_val = max(0, spot - sig.strike) if sig.direction == "CE" else max(0, sig.strike - spot)
+                close_val = (
+                    max(0, spot - sig.strike)
+                    if sig.direction == "CE"
+                    else max(0, sig.strike - spot)
+                )
             else:
                 days_left = max(1, (next_exp - res_date).days)
                 T = days_left / 365
@@ -220,7 +273,7 @@ def resolve_signal_outcomes():
 
             if sl_hit_intraday and close_val >= sig.target1:
                 # Stop-hunt pattern: SL hit then market reversed
-                outcome  = "LOSS"
+                outcome = "LOSS"
                 close_val = worst_opt_price  # Exit at the SL-breach price
                 direction_note = (
                     f"⚠ Stop-hunt: intraday option low ~₹{worst_opt_price} hit SL ₹{sig.stop_loss:.0f}. "
@@ -234,24 +287,46 @@ def resolve_signal_outcomes():
                     outcome = "WIN_T2"
                 elif close_val >= sig.target1:
                     outcome = "WIN_T1"
-                elif close_val <= sig.stop_loss or (entry_mid > 0 and close_val < sig.entry_lo):
+                elif close_val <= sig.stop_loss or (
+                    entry_mid > 0 and close_val < sig.entry_lo
+                ):
                     outcome = "LOSS"
                 else:
                     outcome = "EXPIRED"
 
-            pnl = round((close_val - entry_mid) / entry_mid * 100, 1) if entry_mid > 0 else 0
+            # For LOSS: exit at SL price, not EOD close (which can be far below SL
+            # due to theta decay or continued adverse move — trader would have exited at SL).
+            # Stop-hunt case already sets close_val = worst_opt_price (the SL-breach price).
+            if outcome == "LOSS" and not sl_hit_intraday:
+                exit_val = max(
+                    close_val, sig.stop_loss
+                )  # SL is the exit, EOD is just confirmation
+            else:
+                exit_val = close_val
 
-            update_fields = ["outcome", "exit_price", "pnl_pct", "resolved_at", "resolution_note"]
-            sig.outcome     = outcome
-            sig.exit_price  = round(close_val, 1)
-            sig.pnl_pct     = pnl
+            pnl = (
+                round((exit_val - entry_mid) / entry_mid * 100, 1)
+                if entry_mid > 0
+                else 0
+            )
+
+            update_fields = [
+                "outcome",
+                "exit_price",
+                "pnl_pct",
+                "resolved_at",
+                "resolution_note",
+            ]
+            sig.outcome = outcome
+            sig.exit_price = round(exit_val, 1)
+            sig.pnl_pct = pnl
             sig.resolved_at = timezone.now()
 
-            gen_time  = sig.generated_at.astimezone(ist).strftime("%I:%M %p")
+            gen_time = sig.generated_at.astimezone(ist).strftime("%I:%M %p")
             entry_spot = sig.spot or 0
-            spot_chg   = round(spot - entry_spot, 0) if entry_spot else 0
-            pct_chg    = round(spot_chg / entry_spot * 100, 2) if entry_spot else 0
-            backdated  = f" [backdated from {sig_date}]" if not is_today else ""
+            spot_chg = round(spot - entry_spot, 0) if entry_spot else 0
+            pct_chg = round(spot_chg / entry_spot * 100, 2) if entry_spot else 0
+            backdated = f" [backdated from {sig_date}]" if not is_today else ""
 
             if outcome in ("WIN_T1", "WIN_T2"):
                 sig.resolution_note = (
@@ -261,9 +336,9 @@ def resolve_signal_outcomes():
                 )
             elif outcome == "LOSS":
                 sig.resolution_note = (
-                    f"EOD{backdated}: {sig.index} premium ₹{close_val:.0f} "
-                    f"vs entry ₹{entry_mid:.0f}. Spot {spot_chg:+.0f} pts ({pct_chg:+.2f}%). "
-                    f"Stop-loss hit. {direction_note}"
+                    f"EOD{backdated}: {sig.index} exited at SL ₹{exit_val:.0f} "
+                    f"(EOD ₹{close_val:.0f}). Entry ₹{entry_mid:.0f}. "
+                    f"Spot {spot_chg:+.0f} pts ({pct_chg:+.2f}%). Stop-loss hit. {direction_note}"
                 )
             else:
                 sig.resolution_note = (
@@ -275,8 +350,9 @@ def resolve_signal_outcomes():
             if outcome == "LOSS" and not getattr(sig, "failure_reason", None):
                 try:
                     from .market_events import detect_trap_type
+
                     trap_code, reason_text = detect_trap_type(sig)
-                    sig.trap_type      = trap_code
+                    sig.trap_type = trap_code
                     sig.failure_reason = reason_text
                     update_fields += ["trap_type", "failure_reason"]
                 except Exception as te:
@@ -286,7 +362,9 @@ def resolve_signal_outcomes():
 
             sig.save(update_fields=update_fields)
             resolved += 1
-            logger.info(f"Resolved {sig.index} {sig.direction} {sig_date} → {outcome} (PnL {pnl}%)")
+            logger.info(
+                f"Resolved {sig.index} {sig.direction} {sig_date} → {outcome} (PnL {pnl}%)"
+            )
 
         except Exception as e:
             logger.warning(f"Outcome resolve failed for signal {sig.id}: {e}")
@@ -311,10 +389,17 @@ def track_live_signal_outcomes():
     ist = pytz.timezone("Asia/Kolkata")
     now_ist = timezone.now().astimezone(ist)
     # Only run during market hours
-    if not (now_ist.weekday() < 5 and
-            (now_ist.hour > 9 or (now_ist.hour == 9 and now_ist.minute >= 15)) and
-            (now_ist.hour < 15 or (now_ist.hour == 15 and now_ist.minute <= 30))):
+    if not (
+        now_ist.weekday() < 5
+        and (now_ist.hour > 9 or (now_ist.hour == 9 and now_ist.minute >= 15))
+        and (now_ist.hour < 15 or (now_ist.hour == 15 and now_ist.minute <= 30))
+    ):
         return "Outside market hours"
+
+    # Opening range protection: first 40 min (9:15-9:55 AM) are extremely volatile.
+    # Institutional stop-hunts regularly dip below SL then recover. Block LOSS resolution
+    # during this window — only allow WIN resolution (T1/T2 hits are valid even early).
+    _in_opening_range = now_ist.hour == 9 and now_ist.minute < 55
 
     today = now_ist.date()
     pending = TradeSignal.objects.filter(
@@ -374,58 +459,128 @@ def track_live_signal_outcomes():
                     f"P&L: +{(live_ltp-entry_mid)/entry_mid*100:.1f}%"
                 )
             elif live_ltp <= sig.stop_loss:
-                outcome = "LOSS"
-                failure_reason = "SL_HIT"
-                resolution_note = (
-                    f"SL HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≤ SL ₹{sig.stop_loss:.0f}. "
-                    f"P&L: {(live_ltp-entry_mid)/entry_mid*100:.1f}%"
-                )
+                if _in_opening_range:
+                    # Opening range (9:15-9:50 AM): stop-hunt zone — do NOT resolve LOSS.
+                    # Price regularly pierces SL in the first 35 min then recovers.
+                    logger.info(
+                        "Opening-range SL skip: %s %s LTP ₹%.0f ≤ SL ₹%.0f (wait until 9:50)",
+                        sig.index,
+                        sig.direction,
+                        live_ltp,
+                        sig.stop_loss,
+                    )
+                else:
+                    outcome = "LOSS"
+                    failure_reason = "SL_HIT"
+                    resolution_note = (
+                        f"SL HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≤ SL ₹{sig.stop_loss:.0f}. "
+                        f"P&L: {(sig.stop_loss-entry_mid)/entry_mid*100:.1f}%"
+                    )
 
             if outcome:
-                pnl = round((live_ltp - entry_mid) / entry_mid * 100, 1) if entry_mid > 0 else 0
+                # For live SL hits: exit is at SL trigger price, not the LTP which may overshoot
+                if outcome == "LOSS":
+                    exit_ltp = (
+                        sig.stop_loss
+                    )  # exit at SL, not the live LTP which may be below SL
+                else:
+                    exit_ltp = live_ltp
+                pnl = (
+                    round((exit_ltp - entry_mid) / entry_mid * 100, 1)
+                    if entry_mid > 0
+                    else 0
+                )
                 sig.outcome = outcome
-                sig.exit_price = round(live_ltp, 1)
+                sig.exit_price = round(exit_ltp, 1)
                 sig.pnl_pct = pnl
                 sig.resolved_at = timezone.now()
                 sig.resolution_note = resolution_note
-                update_fields = ["outcome", "exit_price", "pnl_pct", "resolved_at", "resolution_note"]
+                update_fields = [
+                    "outcome",
+                    "exit_price",
+                    "pnl_pct",
+                    "resolved_at",
+                    "resolution_note",
+                ]
                 if failure_reason:
                     sig.failure_reason = failure_reason
                     update_fields.append("failure_reason")
                 sig.save(update_fields=update_fields)
                 resolved += 1
-                logger.info(f"LIVE resolve: {sig.index} {sig.direction} {sig.strike} → {outcome} @ ₹{live_ltp}")
+                logger.info(
+                    f"LIVE resolve: {sig.index} {sig.direction} {sig.strike} → {outcome} @ ₹{live_ltp}"
+                )
 
         except Exception as e:
             logger.warning(f"Live outcome track failed for signal {sig.id}: {e}")
+
+    # Auto-expire scalp signals past their hold window (15 min) if not yet resolved
+    from datetime import timedelta as _td
+
+    _scalp_pending = TradeSignal.objects.filter(
+        generated_at__date=today,
+        outcome="PENDING",
+        signal_type="SCALP",
+    )
+    for _sc in _scalp_pending:
+        _age_min = (timezone.now() - _sc.generated_at).total_seconds() / 60
+        if _age_min >= 15:
+            _sc.outcome = "EXPIRED"
+            _sc.resolved_at = timezone.now()
+            _sc.resolution_note = f"Scalp auto-expired after {int(_age_min)}min — T1 not reached in hold window"
+            _sc.save(update_fields=["outcome", "resolved_at", "resolution_note"])
+            logger.info(
+                "Scalp expired: %s %s %s after %.0fmin",
+                _sc.index,
+                _sc.direction,
+                _sc.strike,
+                _age_min,
+            )
+            resolved += 1
 
     return f"Live-resolved {resolved} signals"
 
 
 def _record_event_move(today):
     """
-    After market close, record actual Nifty day move in any MarketEvent for today.
-    This builds a historical database of how much events actually moved the market.
+    After market close, record actual market move in any MarketEvent for today.
+    Uses NIFTY (^NSEI) as primary proxy; falls back to SENSEX if unavailable.
     """
     try:
         from .models import MarketEvent
-        events = MarketEvent.objects.filter(date=today, actual_nifty_move_pct__isnull=True)
+
+        events = MarketEvent.objects.filter(
+            date=today, actual_nifty_move_pct__isnull=True
+        )
         if not events.exists():
             return
 
         import yfinance as yf
         import warnings
+
         warnings.filterwarnings("ignore")
-        df = yf.download("^NSEI", period="2d", interval="1d", progress=False, auto_adjust=True, timeout=10)
-        if df is None or len(df) < 2:
+        move_pct = None
+        for _yfk in ["^NSEI", "^BSESN"]:  # NIFTY preferred, SENSEX fallback
+            df = yf.download(
+                _yfk,
+                period="2d",
+                interval="1d",
+                progress=False,
+                auto_adjust=True,
+                timeout=10,
+            )
+            if df is not None and len(df) >= 2:
+                prev_close = float(df["Close"].iloc[-2])
+                today_close = float(df["Close"].iloc[-1])
+                move_pct = round((today_close - prev_close) / prev_close * 100, 2)
+                break
+        if move_pct is None:
             return
 
-        prev_close = float(df["Close"].iloc[-2])
-        today_close = float(df["Close"].iloc[-1])
-        move_pct = round((today_close - prev_close) / prev_close * 100, 2)
-
         events.update(actual_nifty_move_pct=move_pct)
-        logger.info(f"Recorded Nifty move {move_pct:+.2f}% for {events.count()} event(s) on {today}")
+        logger.info(
+            f"Recorded market move {move_pct:+.2f}% for {events.count()} event(s) on {today}"
+        )
     except Exception as e:
         logger.debug(f"Event move recording failed: {e}")
 
@@ -454,15 +609,19 @@ def check_upstox_auth():
     """
     try:
         from optionchain.upstox import is_authenticated
+
         if is_authenticated():
             logger.info("Upstox auth check: already connected — OK")
             return "upstox_ok"
 
         import os
+
         bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
-        chat_id   = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
+        chat_id = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
         if not bot_token or not chat_id:
-            logger.warning("Upstox not connected but Telegram not configured — skipping alert")
+            logger.warning(
+                "Upstox not connected but Telegram not configured — skipping alert"
+            )
             return "no_telegram"
 
         msg = (
@@ -473,6 +632,7 @@ def check_upstox_auth():
             "Do this before 9:15 AM for accurate CE/PE prices, real OI and bid/ask data."
         )
         import requests as _req
+
         _req.post(
             f"https://api.telegram.org/bot{bot_token}/sendMessage",
             json={"chat_id": chat_id, "text": msg, "parse_mode": "Markdown"},
@@ -485,7 +645,13 @@ def check_upstox_auth():
         return "error"
 
 
-@shared_task(name="accounts.morning_email_digest")
+@shared_task(
+    name="accounts.morning_email_digest",
+    autoretry_for=(Exception,),
+    max_retries=2,
+    retry_backoff=120,           # retry after 2 min, then 4 min
+    retry_jitter=True,
+)
 def morning_email_digest():
     """Send 9:00 AM market open summary email to all active subscribers."""
     from .models import Subscription, TradeSignal
@@ -495,7 +661,9 @@ def morning_email_digest():
     from django.conf import settings
 
     today = timezone.localdate()
-    signals = TradeSignal.objects.filter(generated_at__date=today).order_by("-confidence_score")[:6]
+    signals = TradeSignal.objects.filter(generated_at__date=today).order_by(
+        "-confidence_score"
+    )[:6]
 
     if not signals:
         return
@@ -511,11 +679,9 @@ def morning_email_digest():
     lines.append(f"\nLogin to see full details: {site_url}/signals/")
     body = "\n".join(lines)
 
-    emails = (
-        Subscription.objects
-        .filter(status="active", plan__in=["monthly", "yearly"])
-        .values_list("user__email", flat=True)
-    )
+    emails = Subscription.objects.filter(
+        status="active", plan__in=["monthly", "yearly"]
+    ).values_list("user__email", flat=True)
 
     for email in emails:
         try:
@@ -550,7 +716,9 @@ def night_plan_alert():
         try:
             plan = compute_night_plan(index)
             _send_night_plan_notification(index, plan)
-            results.append(f"{index}: {plan.get('direction_bias')} {plan.get('trade_permission')} {plan.get('confidence')}%")
+            results.append(
+                f"{index}: {plan.get('direction_bias')} {plan.get('trade_permission')} {plan.get('confidence')}%"
+            )
         except Exception as e:
             logger.error("night_plan_alert [%s]: %s", index, e)
             results.append(f"{index}: ERROR {e}")
@@ -565,17 +733,21 @@ def _send_night_plan_notification(index: str, plan: dict):
     conf = plan.get("confidence", 0)
     conf_label = plan.get("confidence_label", "LOW")
     trade = plan.get("trade")
-    spot  = plan.get("spot", 0)
-    vix   = plan.get("vix", 0)
-    pcr   = plan.get("pcr", 0)
+    spot = plan.get("spot", 0)
+    vix = plan.get("vix", 0)
+    pcr = plan.get("pcr", 0)
     expiry = plan.get("expiry", "")
-    dte   = plan.get("dte", 0)
-    ts    = plan.get("generated_at", "")
-    risk  = plan.get("risk_level", "MODERATE")
+    dte = plan.get("dte", 0)
+    ts = plan.get("generated_at", "")
+    risk = plan.get("risk_level", "MODERATE")
     scenario = plan.get("scenario", {})
-    closing  = plan.get("closing_pattern", "")
+    closing = plan.get("closing_pattern", "")
 
-    icon = "📈" if direction_bias == "BULLISH" else ("📉" if direction_bias == "BEARISH" else "⚖")
+    icon = (
+        "📈"
+        if direction_bias == "BULLISH"
+        else ("📉" if direction_bias == "BEARISH" else "⚖")
+    )
 
     lines = [
         f"{icon} *{index} Night Plan* — {ts}",
@@ -610,6 +782,7 @@ def _send_night_plan_notification(index: str, plan: dict):
     try:
         import os
         from accounts.telegram_service import send
+
         owner_id = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "")
         if owner_id:
             send(owner_id, tg_msg, parse_mode="Markdown")
@@ -619,6 +792,7 @@ def _send_night_plan_notification(index: str, plan: dict):
     # ── SMS (compact) ──
     try:
         from accounts.sms_service import send_sms
+
         if trade:
             sms = (
                 f"{index} Night Plan: {direction_bias} {conf}%"
@@ -636,11 +810,13 @@ def _send_night_plan_notification(index: str, plan: dict):
 # ── Backtest & BHAV tasks (imported here so Celery auto-discovers them) ──────
 # Actual logic lives in marketdata.backtest_engine to keep this file clean.
 
+
 @shared_task(name="marketdata.tasks.download_nse_bhav")
 def download_nse_bhav():
     """Download yesterday's NSE F&O BHAV copy and store option OI data."""
     from datetime import date, timedelta
     from marketdata.backtest_engine import download_bhav_for_date
+
     d = date.today() - timedelta(days=1)
     if d.weekday() >= 5:
         logger.info("BHAV skip: %s is weekend", d)
@@ -655,6 +831,7 @@ def run_all_backtests():
     """Weekly task: run 90-day backtest for all indices and persist results."""
     from marketdata.backtest_engine import run_backtest, save_backtest_result
     from django.core.cache import cache
+
     results = {}
     for idx in ("NIFTY", "SENSEX", "BANKNIFTY"):
         logger.info("Running backtest: %s", idx)
@@ -664,8 +841,8 @@ def run_all_backtests():
             acc = result.get("accuracy_pct", 0)
             results[idx] = {
                 "accuracy": acc,
-                "trades":   result.get("total_trades", 0),
-                "run_id":   run.pk if run else None,
+                "trades": result.get("total_trades", 0),
+                "run_id": run.pk if run else None,
             }
             # Cache win rate for signal engine (7-day TTL, refreshed weekly)
             cache.set(f"backtest_wr_{idx}", acc / 100, timeout=7 * 24 * 3600)
@@ -681,9 +858,12 @@ def run_single_backtest(index: str, days: int = 90):
     """On-demand backtest triggered from the UI."""
     from marketdata.backtest_engine import run_backtest, save_backtest_result
     from marketdata.models import BacktestRun
+
     # Mark as running
     run = BacktestRun.objects.create(
-        index=index, period_days=days, status="RUNNING",
+        index=index,
+        period_days=days,
+        status="RUNNING",
         celery_task_id=run_single_backtest.request.id or "",
     )
     try:
@@ -694,31 +874,46 @@ def run_single_backtest(index: str, days: int = 90):
             run.save()
             return {"error": result["error"]}
         # Populate the existing run row
-        run.status       = "DONE"
+        run.status = "DONE"
         run.total_trades = result["total_trades"]
-        run.wins         = result["wins"]
-        run.losses       = result["losses"]
+        run.wins = result["wins"]
+        run.losses = result["losses"]
         run.accuracy_pct = result["accuracy_pct"]
-        run.total_pnl_pct= result.get("avg_pnl_pct", 0)
+        run.total_pnl_pct = result.get("avg_pnl_pct", 0)
         run.data_quality = result["data_quality"]
         run.save()
         from marketdata.models import BacktestTrade
         from datetime import date as _date
-        bt_rows = [BacktestTrade(
-            run=run, trade_date=_date.fromisoformat(t["date"]),
-            signal_dir=t["signal_dir"], confidence=t["confidence"],
-            spot_entry=t["spot_entry"], spot_exit=t["spot_exit"],
-            spot_chg_pct=t["spot_chg_pct"], option_entry=t["option_entry"],
-            option_exit=t["option_exit"], pnl_pct=t["pnl_pct"],
-            outcome=t["outcome"], signals_used=t["signals"],
-            vix=t["vix"], pcr=t["pcr"], data_source=t["data_source"],
-        ) for t in result["trades"]]
+
+        bt_rows = [
+            BacktestTrade(
+                run=run,
+                trade_date=_date.fromisoformat(t["date"]),
+                signal_dir=t["signal_dir"],
+                confidence=t["confidence"],
+                spot_entry=t["spot_entry"],
+                spot_exit=t["spot_exit"],
+                spot_chg_pct=t["spot_chg_pct"],
+                option_entry=t["option_entry"],
+                option_exit=t["option_exit"],
+                pnl_pct=t["pnl_pct"],
+                outcome=t["outcome"],
+                signals_used=t["signals"],
+                vix=t["vix"],
+                pcr=t["pcr"],
+                data_source=t["data_source"],
+            )
+            for t in result["trades"]
+        ]
         BacktestTrade.objects.bulk_create(bt_rows)
         # Cache result for instant UI reads + signal engine win rate
         from django.core.cache import cache
+
         cache.set(f"backtest:result:{index}:{days}", result, timeout=3600)
         cache.set(f"backtest:run_id:{index}:{days}", run.pk, timeout=3600)
-        cache.set(f"backtest_wr_{index}", result["accuracy_pct"] / 100, timeout=7 * 24 * 3600)
+        cache.set(
+            f"backtest_wr_{index}", result["accuracy_pct"] / 100, timeout=7 * 24 * 3600
+        )
         return {"run_id": run.pk, "accuracy": result["accuracy_pct"]}
     except Exception as e:
         run.status = "FAILED"
@@ -728,11 +923,73 @@ def run_single_backtest(index: str, days: int = 90):
         raise
 
 
+@shared_task(name="marketdata.tasks.refresh_fii_dii")
+def refresh_fii_dii():
+    """Refresh FII/DII data from Groww — runs daily at 4:15 PM after market close."""
+    from marketdata.views import update_fii_dii_data
+
+    try:
+        result = update_fii_dii_data()
+        logger.info("FII/DII refresh: %s", result)
+        return result
+    except Exception as e:
+        logger.error("FII/DII refresh failed: %s", e)
+        raise
+
+
 @shared_task(name="accounts.monitor_trade_alerts")
 def monitor_trade_alerts():
     """Run every 2 min during market hours — checks open alerts, trails SL, closes expired."""
     from marketdata.alert_engine import monitor_alerts
+
     monitor_alerts()
+
+    # ── Previous Day VP level alerts ──────────────────────────────────────
+    try:
+        import pytz, datetime as _dt
+        from django.core.cache import cache
+        from marketdata.pdvp_signal_engine import get_pdvp_signal
+        from marketdata.free_live_data import get_index_quote
+
+        ist = pytz.timezone("Asia/Kolkata")
+        now = _dt.datetime.now(ist)
+        # Only during market hours 9:15–15:30
+        _mins = now.hour * 60 + now.minute
+        if 555 <= _mins <= 930 and now.weekday() < 5:
+            for _idx in ("NIFTY", "SENSEX"):
+                try:
+                    _q = get_index_quote(_idx)
+                    _spot = float(_q.get("price") or 0)
+                    if not _spot:
+                        continue
+                    _sig = get_pdvp_signal(_idx, _spot)
+                    _action = _sig.get("action", "WAIT")
+                    if _action in ("WATCH_CE", "WATCH_PE", "BUY_CE", "BUY_PE"):
+                        # Throttle: send once per 30 min per zone
+                        _throttle_key = f"pdvp_alert_sent:{_idx}:{_sig.get('zone','')}"
+                        if not cache.get(_throttle_key):
+                            cache.set(_throttle_key, True, 1800)
+                            _trigger = _sig.get("trigger", "")
+                            _desc = _sig.get("description", "")
+                            _vp = _sig.get("pdvp") or {}
+                            _msg = (
+                                f"📊 PDVP ALERT — {_idx}\n"
+                                f"{_trigger}\n"
+                                f"Spot: {_spot:,.0f} | VAH: {_vp.get('vah',0):,} | "
+                                f"POC: {_vp.get('poc',0):,} | VAL: {_vp.get('val',0):,}\n"
+                                f"{_desc}"
+                            )
+                            try:
+                                from accounts.telegram_service import send_owner_message
+
+                                send_owner_message(_msg)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
     return "Alerts monitored"
 
 
@@ -744,18 +1001,22 @@ def signal_orchestrator():
     entry re-validation, Smart Hold/Exit, and WebSocket broadcast.
     """
     import datetime
+
     now = datetime.datetime.now()
     if now.weekday() >= 5:
         return "Weekend — skipped"
 
     from marketdata.signal_orchestrator import orchestrate
+
     for index in ("NIFTY", "SENSEX"):
         try:
             result = orchestrate(index)
-            logger.info("Orchestrator [%s]: conf=%s health=%s",
-                        index,
-                        result.get("confidence", {}).get("current"),
-                        result.get("trade_health", {}).get("verdict"))
+            logger.info(
+                "Orchestrator [%s]: conf=%s health=%s",
+                index,
+                result.get("confidence", {}).get("current"),
+                result.get("trade_health", {}).get("verdict"),
+            )
         except Exception as e:
             logger.error("Orchestrator [%s] failed: %s", index, e)
     return "Orchestration complete"
@@ -777,7 +1038,7 @@ def eod_report():
             alert__index=index, alert__signal_date=today
         ).select_related("alert")
 
-        wins  = results.filter(outcome="WIN").count()
+        wins = results.filter(outcome="WIN").count()
         losses = results.filter(outcome="LOSS").count()
 
         # Chase-avoided count: alerts that had CHASE/EXPIRED status but no trade result
@@ -787,24 +1048,229 @@ def eod_report():
 
         best = results.filter(outcome="WIN").order_by("-pnl_pct").first()
         best_gain = float(best.pnl_pct) if best else 0
-        best_trade = (f"{best.alert.strike} {best.alert.direction}" if best else "—")
+        best_trade = f"{best.alert.strike} {best.alert.direction}" if best else "—"
 
         # Tomorrow bias from night engine
         try:
             from marketdata.night_engine import compute_night_plan
+
             night = compute_night_plan(index)
-            tomorrow_bias = night.get("direction_bias", "NEUTRAL") if night else "NEUTRAL"
+            tomorrow_bias = (
+                night.get("direction_bias", "NEUTRAL") if night else "NEUTRAL"
+            )
         except Exception:
             tomorrow_bias = "NEUTRAL"
 
         if wins + losses > 0:
             report[index] = {
-                "wins": wins, "losses": losses, "avoided": avoided,
-                "best_gain": best_gain, "best_trade": best_trade,
+                "wins": wins,
+                "losses": losses,
+                "avoided": avoided,
+                "best_gain": best_gain,
+                "best_trade": best_trade,
                 "tomorrow_bias": tomorrow_bias,
             }
 
     if report:
         from accounts.telegram_service import notify_eod_report
+
         notify_eod_report(report)
         logger.info("EOD report sent for %d indices", len(report))
+
+
+@shared_task(name="marketdata.tasks.fetch_market_news")
+def fetch_market_news():
+    """
+    Fetch latest market news from RSS feeds, classify sentiment,
+    save new articles to DB, and update the Redis intelligence bundle.
+    Runs every 5 minutes during market hours.
+    """
+    try:
+        from marketdata.news_engine import get_news_intelligence, save_articles_to_db
+
+        bundle = get_news_intelligence(force=True)
+        saved = save_articles_to_db(bundle["articles"])
+        score = bundle["news_sentiment_score"]
+        alert = bundle.get("high_impact_alert")
+        logger.info(
+            "News fetch: %d articles, sentiment=%s (%d), saved=%d, alert=%s",
+            bundle["total_count"],
+            bundle["sentiment"]["label"],
+            score,
+            saved,
+            alert["title"][:40] if alert else "None",
+        )
+        return f"News OK: {bundle['total_count']} articles, score={score}"
+    except Exception as e:
+        logger.warning("News fetch failed: %s", e)
+        return f"News fetch error: {e}"
+
+
+# ── Stock F&O Screener Tasks ──────────────────────────────────────────────────
+
+
+@shared_task(name="marketdata.tasks.run_stock_screener_scan")
+def run_stock_screener_scan():
+    """
+    Scan top 50 F&O stocks for CE/PE and Futures signals.
+    Saves results to StockSignal model and updates Redis cache.
+    Runs every 30 min during market hours.
+    """
+    try:
+        from marketdata.models_indicators import VIXIndicator
+        from django.core.cache import cache
+        import json as _json
+
+        vix_row = VIXIndicator.objects.order_by("-date").first()
+        vix = float(vix_row.vix_value) if vix_row else 15.0
+
+        from marketdata.stock_signal_engine import scan_stocks
+
+        signals = scan_stocks(vix=vix)
+
+        if signals:
+            import datetime as _dt
+
+            cache.set(
+                "stock_screener:results",
+                {"signals": signals, "cached_at": _dt.datetime.now().strftime("%H:%M")},
+                timeout=1800,
+            )
+
+            # Persist top signals to DB
+            from marketdata.models import StockSignal
+            import datetime as _dt2
+
+            today = _dt2.date.today()
+            saved = 0
+            for s in signals[:30]:
+                if StockSignal.objects.filter(
+                    symbol=s["symbol"], scan_date=today
+                ).exists():
+                    continue
+                StockSignal.objects.create(
+                    symbol=s["symbol"],
+                    sector=s.get("sector", ""),
+                    signal_type=(
+                        "OPTION_CE" if s["direction"] == "BULLISH" else "OPTION_PE"
+                    ),
+                    direction=s["direction"],
+                    grade=s.get("grade", "C"),
+                    score=s.get("score", 0),
+                    spot=s["spot"],
+                    strike=s.get("strike"),
+                    expiry=s.get("expiry", ""),
+                    dte=s.get("dte", 7),
+                    lot=s.get("lot", 100),
+                    entry_lo=s["entry_lo"],
+                    entry_hi=s["entry_hi"],
+                    stop_loss=s["sl"],
+                    target1=s["t1"],
+                    target2=s["t2"],
+                    rsi=s.get("rsi"),
+                    ema20=s.get("ema20"),
+                    ema50=s.get("ema50"),
+                    atr_pct=s.get("atr_pct"),
+                    vol_ratio=s.get("vol_ratio"),
+                    chg_pct=s.get("chg_pct"),
+                )
+                saved += 1
+
+            logger.info(
+                "Stock scan: %d signals, %d saved, VIX=%.1f", len(signals), saved, vix
+            )
+            return f"Stock scan OK: {len(signals)} signals, {saved} saved"
+        else:
+            logger.info("Stock scan: no signals above threshold")
+            return "Stock scan: 0 signals"
+    except Exception as e:
+        logger.error("run_stock_screener_scan error: %s", e)
+        return f"Stock scan error: {e}"
+
+
+@shared_task(name="marketdata.tasks.resolve_stock_signal_outcomes")
+def resolve_stock_signal_outcomes():
+    """
+    Resolve PENDING stock signals using next-day closing prices.
+    Runs at 4:00 PM after market close.
+    """
+    try:
+        import datetime as _dt
+        import yfinance as yf
+        from marketdata.models import StockSignal
+
+        yesterday = _dt.date.today() - _dt.timedelta(days=1)
+        pending = StockSignal.objects.filter(
+            outcome="PENDING", scan_date__lte=yesterday
+        )
+
+        if not pending.exists():
+            return "No pending stock signals to resolve"
+
+        symbols = list(pending.values_list("symbol", flat=True).distinct())
+        tickers = [f"{s}.NS" for s in symbols]
+
+        try:
+            data = yf.download(
+                tickers,
+                period="2d",
+                interval="1d",
+                auto_adjust=True,
+                progress=False,
+                threads=True,
+            )
+        except Exception as e:
+            return f"yf download error: {e}"
+
+        resolved = 0
+        for sig in pending:
+            try:
+                col = f"{sig.symbol}.NS"
+                if len(symbols) == 1:
+                    closes = data["Close"].dropna().tolist()
+                else:
+                    closes = (
+                        data["Close"][col].dropna().tolist()
+                        if col in data["Close"]
+                        else []
+                    )
+
+                if not closes:
+                    continue
+
+                close_price = closes[-1]
+                entry_mid = (float(sig.entry_lo) + float(sig.entry_hi)) / 2
+
+                if close_price >= float(sig.target2):
+                    sig.outcome = "WIN_T2"
+                    sig.exit_price = sig.target2
+                elif close_price >= float(sig.target1):
+                    sig.outcome = "WIN_T1"
+                    sig.exit_price = sig.target1
+                elif close_price <= float(sig.stop_loss):
+                    sig.outcome = "LOSS"
+                    sig.exit_price = sig.stop_loss
+                else:
+                    sig.outcome = "EXPIRED"
+                    sig.exit_price = round(close_price, 2)
+
+                if entry_mid > 0:
+                    sig.pnl_pct = round(
+                        (float(sig.exit_price) - entry_mid) / entry_mid * 100, 1
+                    )
+
+                from django.utils import timezone
+
+                sig.resolved_at = timezone.now()
+                sig.save(
+                    update_fields=["outcome", "exit_price", "pnl_pct", "resolved_at"]
+                )
+                resolved += 1
+            except Exception as e:
+                logger.warning("resolve stock signal %s: %s", sig.id, e)
+
+        logger.info("Resolved %d stock signals", resolved)
+        return f"Resolved {resolved} stock signals"
+    except Exception as e:
+        logger.error("resolve_stock_signal_outcomes error: %s", e)
+        return f"Error: {e}"

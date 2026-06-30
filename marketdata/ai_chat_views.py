@@ -13,6 +13,7 @@ import logging
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render
+from django_ratelimit.decorators import ratelimit
 from django.views.decorators.http import require_POST, require_GET
 
 logger = logging.getLogger(__name__)
@@ -95,6 +96,7 @@ def ai_chat_page(request):
     })
 
 
+@ratelimit(key="user_or_ip", rate="30/h", method="POST", block=True)
 @login_required
 @require_POST
 def ai_chat_api(request):

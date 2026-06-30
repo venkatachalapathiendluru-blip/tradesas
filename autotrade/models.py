@@ -354,6 +354,14 @@ class AutoTrade(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
+        indexes = [
+            # hot paths: monitor_positions runs every 60s on status=OPEN
+            models.Index(fields=["status"], name="at_status_idx"),
+            models.Index(fields=["status", "paper_trade"], name="at_status_paper_idx"),
+            # per-user dashboard / portfolio views
+            models.Index(fields=["user", "status"], name="at_user_status_idx"),
+            models.Index(fields=["user", "-created_at"], name="at_user_created_idx"),
+        ]
 
     def __str__(self):
         return (
@@ -429,6 +437,10 @@ class FuturesPosition(models.Model):
 
     class Meta:
         ordering = ["-opened_at"]
+        indexes = [
+            # monitor_positions + portfolio cockpit filter by (user, status)
+            models.Index(fields=["user", "status"], name="fp_user_status_idx"),
+        ]
 
     def __str__(self):
         return f"{self.user.username}|{self.instrument}|{self.direction}|{self.status}"

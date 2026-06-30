@@ -333,6 +333,11 @@ RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET")
 RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 
+# django-ratelimit: use the default Redis cache for rate-limit counters
+RATELIMIT_USE_CACHE = "default"
+RATELIMIT_FAIL_OPEN = True  # if Redis is down, let requests through (don't block trading)
+
+
 # ── Email (SMTP) ────────────────────────────────────────────────────────────
 EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
 EMAIL_HOST = os.getenv("SMTP_HOST", "smtp.gmail.com")
