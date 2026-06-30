@@ -154,8 +154,13 @@ def login_page(request):
             login(request, user)
             _get_or_create_subscription(user)
             _ensure_profile(user)
+            from accounts.models import UserAuditLog
+            UserAuditLog.log("LOGIN_OK", user=user, request=request)
             return redirect(request.GET.get("next", "/autotrade/pnl-book/"))
         error = "Invalid username or password."
+        from accounts.models import UserAuditLog
+        UserAuditLog.log("LOGIN_FAIL", request=request, success=False,
+                         detail={"username_attempted": username[:50]})
 
     return render(
         request,
@@ -174,6 +179,9 @@ def login_page(request):
 
 
 def logout_view(request):
+    if request.user.is_authenticated:
+        from accounts.models import UserAuditLog
+        UserAuditLog.log("LOGOUT", user=request.user, request=request)
     logout(request)
     return redirect("accounts:login")
 
@@ -1620,6 +1628,8 @@ def razorpay_webhook(request):
     except Exception:
         return JsonResponse({"error": "Bad payload"}, status=400)
 
+    from accounts.models import UserAuditLog
+
     if event in ("subscription.activated", "subscription.charged"):
         sub_entity = entity.get("subscription", {}).get("entity", {})
         notes = sub_entity.get("notes", {})
@@ -1633,6 +1643,7 @@ def razorpay_webhook(request):
                 days = 370 if plan == "yearly" else 35
                 sub.razorpay_subscription_id = sub_id
                 sub.activate(plan, days=days)
+                UserAuditLog.log("PAYMENT_OK", user=user, detail={"event": event, "plan": plan, "sub_id": sub_id})
             except User.DoesNotExist:
                 pass
 
@@ -1646,6 +1657,7 @@ def razorpay_webhook(request):
                 sub = _get_or_create_subscription(user)
                 sub.status = Subscription.STATUS_EXPIRED
                 sub.save()
+                UserAuditLog.log("SUB_EXPIRED", user=user, detail={"event": event})
             except User.DoesNotExist:
                 pass
 
@@ -1660,6 +1672,7 @@ def razorpay_webhook(request):
                 sub.status = Subscription.STATUS_CANCELLED
                 sub.razorpay_subscription_id = ""
                 sub.save()
+                UserAuditLog.log("SUB_CANCELLED", user=user, detail={"event": event})
             except User.DoesNotExist:
                 pass
 
@@ -1873,6 +1886,8 @@ def risk_agree_api(request):
         profile = request.user.profile
         profile.risk_agreed_at = timezone.now()
         profile.save(update_fields=["risk_agreed_at"])
+        from accounts.models import UserAuditLog
+        UserAuditLog.log("RISK_AGREED", user=request.user, request=request)
         return JsonResponse({"ok": True})
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=400)

@@ -594,6 +594,9 @@ def toggle_autotrade(request):
 
     profile.enabled = not profile.enabled
     profile.save(update_fields=["enabled"])
+    action = "AUTOTRADE_ENABLED" if profile.enabled else "AUTOTRADE_DISABLED"
+    from accounts.models import UserAuditLog
+    UserAuditLog.log(action, user=request.user, request=request)
     return JsonResponse({"ok": True, "enabled": profile.enabled})
 
 
@@ -602,11 +605,14 @@ def toggle_autotrade(request):
 def kill_switch_view(request):
     profile = _get_or_create_profile(request.user)
     action = request.POST.get("action", "activate")
+    from accounts.models import UserAuditLog
     if action == "activate":
         profile.kill_switch = True
         profile.kill_switch_reason = "Manually activated by user"
         profile.enabled = False
         profile.save(update_fields=["kill_switch", "kill_switch_reason", "enabled"])
+        UserAuditLog.log("KILL_SWITCH", user=request.user, request=request,
+                         detail={"action": "activate"})
         messages.error(
             request, "Kill switch activated. All AutoTrade activity stopped."
         )

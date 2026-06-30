@@ -83,7 +83,7 @@ class PricingPlanAdmin(admin.ModelAdmin):
     )
 
 
-from accounts.models import ReferralCode, ReferralSignup
+from accounts.models import ReferralCode, ReferralSignup, UserAuditLog
 
 
 @admin.register(ReferralCode)
@@ -99,3 +99,18 @@ class ReferralSignupAdmin(admin.ModelAdmin):
     list_filter = ["credit_awarded"]
     search_fields = ["referrer__username", "referred__username", "code_used"]
     readonly_fields = ["created_at"]
+
+
+@admin.register(UserAuditLog)
+class UserAuditLogAdmin(admin.ModelAdmin):
+    list_display = ["created_at", "action", "user", "ip_address", "success"]
+    list_filter = ["action", "success"]
+    search_fields = ["user__username", "ip_address", "detail"]
+    readonly_fields = ["user", "action", "ip_address", "user_agent", "detail", "success", "created_at"]
+    ordering = ["-created_at"]
+
+    def has_add_permission(self, request):
+        return False  # immutable log — no manual creates
+
+    def has_change_permission(self, request, obj=None):
+        return False  # immutable log — no edits

@@ -592,3 +592,103 @@ class ReferralSignup(models.Model):
     class Meta:
         ordering = ["-created_at"]
         indexes = [models.Index(fields=["referrer", "-created_at"], name="rs_referrer_date_idx")]
+
+
+# ── User Action Audit Log ──────────────────────────────────────────────────────
+
+class UserAuditLog(models.Model):
+    """
+    Immutable append-only log of significant user actions.
+    Written by views and signal handlers — never modified after creation.
+    Provides compliance trail, security forensics, and admin visibility.
+    """
+
+    # ── Action categories ──────────────────────────────────────────────────────
+    ACTION_CHOICES = [
+        # Auth
+        ("LOGIN_OK",           "Login success"),
+        ("LOGIN_FAIL",         "Login failed"),
+        ("LOGOUT",             "Logout"),
+        ("PASSWORD_CHANGED",   "Password changed"),
+        ("GOOGLE_AUTH",        "Google OAuth login"),
+        # Subscription
+        ("SUB_CREATED",        "Subscription created"),
+        ("SUB_UPGRADED",       "Subscription upgraded"),
+        ("SUB_CANCELLED",      "Subscription cancelled"),
+        ("SUB_EXPIRED",        "Subscription expired"),
+        ("PAYMENT_OK",         "Payment successful"),
+        ("PAYMENT_FAIL",       "Payment failed"),
+        # API keys
+        ("API_KEY_CREATED",    "API key created"),
+        ("API_KEY_ROTATED",    "API key rotated"),
+        ("API_KEY_REVOKED",    "API key revoked"),
+        # AutoTrade
+        ("AUTOTRADE_ENABLED",  "AutoTrade enabled"),
+        ("AUTOTRADE_DISABLED", "AutoTrade disabled"),
+        ("KILL_SWITCH",        "Kill switch triggered"),
+        ("DRAWDOWN_LIMIT",     "Drawdown limit tripped"),
+        # Broker
+        ("BROKER_CONNECTED",   "Broker connected"),
+        ("BROKER_DISCONNECTED","Broker disconnected"),
+        ("BROKER_TOKEN_SAVED", "Broker token saved"),
+        # Profile
+        ("PROFILE_UPDATED",    "Profile updated"),
+        ("RISK_AGREED",        "Risk disclaimer agreed"),
+        # Admin actions
+        ("ADMIN_ACTION",       "Admin action"),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="audit_logs",
+        help_text="Null for failed logins where user is unknown",
+    )
+    action = models.CharField(max_length=30, choices=ACTION_CHOICES, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    user_agent = models.CharField(max_length=300, blank=True)
+    detail = models.JSONField(default=dict, blank=True, help_text="Action-specific metadata")
+    success = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="ual_user_date_idx"),
+            models.Index(fields=["action", "-created_at"], name="ual_action_date_idx"),
+        ]
+
+    def __str__(self):
+        user_str = self.user.username if self.user else "anonymous"
+        return f"{self.created_at:%Y-%m-%d %H:%M} [{self.action}] {user_str}"
+
+    @classmethod
+    def log(
+        cls,
+        action: str,
+        user=None,
+        request=None,
+        detail: dict = None,
+        success: bool = True,
+    ) -> "UserAuditLog":
+        """
+        Convenience class method — call from anywhere to write an audit entry.
+
+        Usage:
+            UserAuditLog.log("LOGIN_OK", user=user, request=request)
+            UserAuditLog.log("KILL_SWITCH", user=user, detail={"reason": "manual"})
+        """
+        ip = None
+        ua = ""
+        if request is not None:
+            x_fwd = request.META.get("HTTP_X_FORWARDED_FOR", "")
+            ip = x_fwd.split(",")[0].strip() if x_fwd else request.META.get("REMOTE_ADDR")
+            ua = request.META.get("HTTP_USER_AGENT", "")[:300]
+
+        return cls.objects.create(
+            user=user,
+            action=action,
+            ip_address=ip,
+            user_agent=ua,
+            detail=detail or {},
+            success=success,
+        )
