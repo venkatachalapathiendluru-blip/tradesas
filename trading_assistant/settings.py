@@ -477,6 +477,16 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.retrain_ml_weights",
         "schedule": crontab(minute=0, hour=7, day_of_week="0"),
     },
+    # Phase 6: Conditional order checks — every 60s during market hours
+    "autotrade-conditional-orders": {
+        "task": "autotrade.check_conditional_orders_all",
+        "schedule": 60,  # every 60 seconds
+    },
+    # Phase 6: Portfolio risk snapshot — every 30 min during market hours + EOD
+    "autotrade-risk-snapshot": {
+        "task": "autotrade.refresh_risk_snapshot",
+        "schedule": crontab(minute="*/30", hour="9-16", day_of_week="1-5"),
+    },
     # Refresh Upstox instrument cache at 8:45 AM daily
     "autotrade-refresh-instruments": {
         "task": "autotrade.refresh_instruments",

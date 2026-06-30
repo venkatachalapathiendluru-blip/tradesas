@@ -190,6 +190,10 @@ urlpatterns = [
     # ── Phase 5: Portfolio Optimizer / ML Signal Enhancement ────────────────
     path("portfolio-optimizer/", views.portfolio_optimizer_view, name="portfolio_optimizer"),
     path("api/portfolio-optimize/", views.api_portfolio_optimize, name="api_portfolio_optimize"),
+    # ── Phase 6: Risk Dashboard + Conditional Orders + Attribution ──────────
+    path("risk/", views.risk_dashboard, name="risk_dashboard"),
+    path("api/risk-summary/", views.api_risk_summary, name="api_risk_summary"),
+    path("api/performance-attribution/", views.api_performance_attribution, name="api_performance_attribution"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),

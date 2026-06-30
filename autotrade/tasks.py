@@ -1365,6 +1365,80 @@ def retrain_ml_weights():
         return f"retrain_ml_weights failed: {exc}"
 
 
+@shared_task(name="autotrade.check_conditional_orders_all")
+def check_conditional_orders_all():
+    """
+    Phase 6: Check all PENDING ConditionalOrder rows for all users.
+    Fires any whose trigger condition is currently met.
+    Runs every 60s during market hours (9:15 AM – 3:30 PM Mon–Fri).
+    Single-fire: a triggered order moves to status='triggered' and won't re-fire.
+    """
+    try:
+        from autotrade.services.conditional_orders import check_all_pending
+
+        n = check_all_pending()
+        if n:
+            logger.info("[COND ORDERS] %d conditional order(s) triggered", n)
+        return f"check_conditional_orders_all: {n} triggered"
+    except Exception as exc:
+        logger.error("[COND ORDERS] check_conditional_orders_all failed: %s", exc)
+        return f"check_conditional_orders_all failed: {exc}"
+
+
+@shared_task(name="autotrade.refresh_risk_snapshot")
+def refresh_risk_snapshot():
+    """
+    Phase 6: Refresh PortfolioRiskSnapshot for all users with open positions.
+    Runs every 30 min during market hours + at EOD (4:00 PM).
+    Creates one snapshot row per user per run.
+    """
+    try:
+        from autotrade.models import FuturesPosition, PortfolioRiskSnapshot
+        from autotrade.services.risk_engine import get_risk_summary
+        from django.contrib.auth.models import User
+
+        # Find users with open futures positions
+        user_ids = (
+            FuturesPosition.objects.filter(status="OPEN")
+            .values_list("user_id", flat=True)
+            .distinct()
+        )
+        users = User.objects.filter(id__in=user_ids)
+
+        count = 0
+        for user in users:
+            try:
+                summary = get_risk_summary(user)
+                PortfolioRiskSnapshot.objects.create(
+                    user=user,
+                    net_delta=summary.get("net_delta", 0),
+                    net_theta=summary.get("net_theta", 0),
+                    net_vega=summary.get("net_vega", 0),
+                    net_gamma=summary.get("net_gamma", 0),
+                    var_99=summary.get("var_99", 0),
+                    var_95=summary.get("var_95", 0),
+                    stress_nifty_down_3pct=summary.get("stress_nifty_down_3pct", 0),
+                    stress_nifty_down_2pct=summary.get("stress_nifty_down_2pct", 0),
+                    stress_nifty_down_1pct=summary.get("stress_nifty_down_1pct", 0),
+                    stress_nifty_up_1pct=summary.get("stress_nifty_up_1pct", 0),
+                    stress_nifty_up_2pct=summary.get("stress_nifty_up_2pct", 0),
+                    stress_nifty_up_3pct=summary.get("stress_nifty_up_3pct", 0),
+                    stress_vix_spike=summary.get("stress_vix_spike", 0),
+                    open_positions=summary.get("open_positions", 0),
+                    total_margin_used=summary.get("total_margin_used", 0),
+                    total_unrealized_pnl=summary.get("total_unrealized_pnl", 0),
+                )
+                count += 1
+            except Exception as _user_exc:
+                logger.warning("[RISK SNAP] Failed for user %s: %s", user.username, _user_exc)
+
+        logger.info("[RISK SNAP] refresh_risk_snapshot: %d users snapshotted", count)
+        return f"refresh_risk_snapshot: {count} users"
+    except Exception as exc:
+        logger.error("[RISK SNAP] refresh_risk_snapshot failed: %s", exc)
+        return f"refresh_risk_snapshot failed: {exc}"
+
+
 @shared_task(name="autotrade.check_futures_rollover")
 def check_futures_rollover():
     """

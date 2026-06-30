@@ -1,0 +1,450 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Risk Dashboard — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.rd-header{display:flex;align-items:center;justify-content:space-between;padding:18px 0 12px;border-bottom:1px solid rgba(239,68,68,.2);margin-bottom:18px;flex-wrap:wrap;gap:10px}
+.rd-title{font-size:22px;font-weight:800;color:#fff}
+.rd-title span{color:var(--red)}
+.rd-subtitle{font-size:11px;color:var(--text-muted);margin-top:2px}
+.btn-refresh{padding:7px 14px;background:rgba(59,130,246,.12);color:var(--blue);border:1px solid rgba(59,130,246,.25);border-radius:7px;font-size:12px;font-weight:700;cursor:pointer}
+
+/* KPI grid */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.kpi{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);padding:14px 16px}
+.kpi.warn{border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.04)}
+.kpi.danger{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.04)}
+.kpi .kv{font-size:22px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.kpi .kl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+
+/* Greeks row */
+.greeks-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.greek-card{background:var(--bg-card);border:1px solid rgba(167,139,250,.1);border-radius:var(--radius);padding:14px 16px;text-align:center}
+.greek-sym{font-size:22px;color:var(--purple);font-weight:900;margin-bottom:4px}
+.greek-val{font-size:18px;font-weight:800;font-family:'JetBrains Mono',monospace}
+.greek-lbl{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px}
+
+/* Stress table */
+.stress-wrap{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);margin-bottom:16px;overflow:hidden}
+.stress-table{width:100%;border-collapse:collapse}
+.stress-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+.stress-table td{padding:10px 14px;font-size:13px;font-family:'JetBrains Mono',monospace;border-bottom:1px solid rgba(255,255,255,.04)}
+.stress-table tr:last-child td{border-bottom:none}
+.stress-table tr.highlight td{background:rgba(59,130,246,.04)}
+.impact-pos{color:var(--green);font-weight:700}
+.impact-neg{color:var(--red);font-weight:700}
+.impact-zero{color:var(--text-muted)}
+
+/* Attribution */
+.attr-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:20px}
+.attr-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);padding:16px}
+.attr-card h3{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;margin:0 0 12px}
+.attr-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.attr-label{font-size:12px;color:var(--text);min-width:100px;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attr-bar-bg{flex:1;height:6px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden}
+.attr-bar{height:100%;border-radius:99px}
+.attr-bar.pos{background:var(--green)}
+.attr-bar.neg{background:var(--red)}
+.attr-pnl{font-size:11px;font-family:'JetBrains Mono',monospace;min-width:70px;text-align:right;font-weight:700}
+.attr-wr{font-size:10px;color:var(--text-muted);min-width:40px;text-align:right}
+
+/* Conditional orders */
+.co-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);margin-bottom:16px;overflow:hidden}
+.co-card h3{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.05);margin:0}
+.co-table{width:100%;border-collapse:collapse;font-size:12px}
+.co-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+.co-table td{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.03);vertical-align:middle}
+.co-table tr:last-child td{border-bottom:none}
+.status-pending{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.2)}
+.status-triggered{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2)}
+.status-cancelled,.status-expired,.status-failed{background:rgba(100,116,139,.12);color:var(--text-muted)}
+.status-badge{padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700}
+
+/* Create order form */
+.create-form{background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.15);border-radius:8px;padding:14px 16px;margin:12px 16px}
+.create-form h4{font-size:11px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.5px;margin:0 0 10px}
+.form-row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.fg label{font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;display:block;margin-bottom:3px}
+.fg input,.fg select{background:var(--bg-surface);border:1px solid rgba(59,130,246,.2);color:#fff;border-radius:5px;padding:6px 9px;font-size:12px;width:100%}
+.btn-add{padding:6px 14px;background:var(--blue);color:#fff;border:none;border-radius:5px;font-size:12px;font-weight:700;cursor:pointer;align-self:flex-end;height:32px}
+.btn-cancel-co{padding:3px 8px;background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);border-radius:4px;font-size:10px;font-weight:700;cursor:pointer}
+
+/* Summary row */
+.summary-strip{display:flex;gap:20px;margin-bottom:18px;flex-wrap:wrap}
+.ss-item{display:flex;flex-direction:column;align-items:center}
+.ss-v{font-size:18px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.ss-l{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
+
+/* Period selector */
+.period-btns{display:flex;gap:6px;margin-bottom:14px}
+.period-btn{padding:4px 10px;background:var(--bg-surface);border:1px solid rgba(59,130,246,.15);color:var(--text-muted);border-radius:4px;font-size:11px;font-weight:600;cursor:pointer;text-decoration:none}
+.period-btn.active{background:rgba(59,130,246,.15);color:var(--blue);border-color:rgba(59,130,246,.35)}
+
+.sec-hdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,.05)}
+.sec-hdr h2{font-size:12px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px;margin:0}
+.empty-state{text-align:center;padding:30px;color:var(--text-muted);font-size:12px}
+@media(max-width:768px){.kpi-grid,.greeks-row,.attr-grid{grid-template-columns:repeat(2,1fr)}}
+</style>
+
+<div class="rd-header">
+  <div>
+    <div class="rd-title">Risk <span>Dashboard</span></div>
+    <div class="rd-subtitle">VaR · Stress testing · Greeks · Performance attribution · Conditional orders</div>
+  </div>
+  <button class="btn-refresh" onclick="refreshRisk()">↻ Live Refresh</button>
+</div>
+
+<!-- VaR + open positions KPI row -->
+<div class="kpi-grid">
+  <div class="kpi {% if risk.var_99 > 10000 %}danger{% elif risk.var_99 > 5000 %}warn{% endif %}">
+    <div class="kv" style="color:var(--red)">₹{{ risk.var_99|floatformat:0 }}</div>
+    <div class="kl">1% VaR (99% conf.)</div>
+  </div>
+  <div class="kpi">
+    <div class="kv" style="color:var(--amber)">₹{{ risk.var_95|floatformat:0 }}</div>
+    <div class="kl">5% VaR (95% conf.)</div>
+  </div>
+  <div class="kpi">
+    <div class="kv">{{ risk.open_positions }}</div>
+    <div class="kl">Open Positions</div>
+  </div>
+  <div class="kpi">
+    <div class="kv {% if risk.total_unrealized_pnl >= 0 %}text-green{% else %}text-red{% endif %}"
+         style="color:{% if risk.total_unrealized_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
+      ₹{{ risk.total_unrealized_pnl|floatformat:0 }}
+    </div>
+    <div class="kl">Unrealized P&L</div>
+  </div>
+</div>
+
+<!-- Greeks row -->
+<div class="greeks-row">
+  <div class="greek-card">
+    <div class="greek-sym">Δ</div>
+    <div class="greek-val" style="color:{% if risk.net_delta > 0 %}var(--green){% elif risk.net_delta < 0 %}var(--red){% else %}var(--text-muted){% endif %}">{{ risk.net_delta|floatformat:2 }}</div>
+    <div class="greek-lbl">Net Delta</div>
+  </div>
+  <div class="greek-card">
+    <div class="greek-sym">Θ</div>
+    <div class="greek-val" style="color:var(--red)">{{ risk.net_theta|floatformat:2 }}</div>
+    <div class="greek-lbl">Net Theta / day</div>
+  </div>
+  <div class="greek-card">
+    <div class="greek-sym">ν</div>
+    <div class="greek-val">{{ risk.net_vega|floatformat:2 }}</div>
+    <div class="greek-lbl">Net Vega</div>
+  </div>
+  <div class="greek-card">
+    <div class="greek-sym">γ</div>
+    <div class="greek-val">{{ risk.net_gamma|floatformat:4 }}</div>
+    <div class="greek-lbl">Net Gamma</div>
+  </div>
+</div>
+
+<!-- Stress scenarios -->
+<div class="stress-wrap">
+  <div class="sec-hdr">
+    <h2>Stress Scenarios — P&L Impact</h2>
+    <span style="font-size:11px;color:var(--text-muted)">Delta-based approximation across all open positions</span>
+  </div>
+  <table class="stress-table">
+    <thead>
+      <tr><th>Scenario</th><th>Spot Move</th><th>P&L Impact (₹)</th><th>vs VaR 99%</th></tr>
+    </thead>
+    <tbody>
+      {% with scenarios=risk %}
+      <tr><td>NIFTY ↓ 3%</td><td style="color:var(--red)">−3%</td>
+        <td><span class="{% if risk.stress_nifty_down_3pct >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_nifty_down_3pct|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted);font-size:11px">{% if risk.var_99 > 0 %}{{ risk.stress_nifty_down_3pct|add:0|floatformat:0 }} / ₹{{ risk.var_99|floatformat:0 }}{% else %}—{% endif %}</td>
+      </tr>
+      <tr><td>NIFTY ↓ 2%</td><td style="color:var(--red)">−2%</td>
+        <td><span class="{% if risk.stress_nifty_down_2pct >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_nifty_down_2pct|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted)">—</td>
+      </tr>
+      <tr class="highlight"><td>NIFTY ↓ 1%</td><td style="color:var(--amber)">−1%</td>
+        <td><span class="{% if risk.stress_nifty_down_1pct >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_nifty_down_1pct|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted)">—</td>
+      </tr>
+      <tr class="highlight"><td>NIFTY ↑ 1%</td><td style="color:var(--green)">+1%</td>
+        <td><span class="{% if risk.stress_nifty_up_1pct >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_nifty_up_1pct|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted)">—</td>
+      </tr>
+      <tr><td>NIFTY ↑ 2%</td><td style="color:var(--green)">+2%</td>
+        <td><span class="{% if risk.stress_nifty_up_2pct >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_nifty_up_2pct|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted)">—</td>
+      </tr>
+      <tr><td>NIFTY ↑ 3%</td><td style="color:var(--green)">+3%</td>
+        <td><span class="{% if risk.stress_nifty_up_3pct >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_nifty_up_3pct|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted)">—</td>
+      </tr>
+      <tr><td>VIX +5 pts</td><td style="color:var(--purple)">+5 VIX</td>
+        <td><span class="{% if risk.stress_vix_spike >= 0 %}impact-pos{% else %}impact-neg{% endif %}">{{ risk.stress_vix_spike|floatformat:0 }}</span></td>
+        <td style="color:var(--text-muted)">Options only</td>
+      </tr>
+      {% endwith %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Performance attribution -->
+<div style="background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);margin-bottom:16px;overflow:hidden">
+  <div class="sec-hdr">
+    <h2>Performance Attribution</h2>
+    <div class="period-btns">
+      <a href="?days=7" class="period-btn {% if period == 7 %}active{% endif %}">7D</a>
+      <a href="?days=30" class="period-btn {% if period == 30 %}active{% endif %}">30D</a>
+      <a href="?days=90" class="period-btn {% if period == 90 %}active{% endif %}">90D</a>
+    </div>
+  </div>
+  <div style="padding:14px 16px">
+
+  <!-- Summary strip -->
+  <div class="summary-strip">
+    <div class="ss-item"><div class="ss-v">{{ attribution.summary.total_trades }}</div><div class="ss-l">Trades</div></div>
+    <div class="ss-item"><div class="ss-v" style="color:var(--green)">{{ attribution.summary.wins }}</div><div class="ss-l">Wins</div></div>
+    <div class="ss-item"><div class="ss-v" style="color:var(--red)">{{ attribution.summary.losses }}</div><div class="ss-l">Losses</div></div>
+    <div class="ss-item"><div class="ss-v" style="color:{% if attribution.summary.win_rate >= 50 %}var(--green){% else %}var(--red){% endif %}">{{ attribution.summary.win_rate }}%</div><div class="ss-l">Win Rate</div></div>
+    <div class="ss-item"><div class="ss-v" style="color:{% if attribution.summary.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ attribution.summary.total_pnl|floatformat:0 }}</div><div class="ss-l">Total P&L</div></div>
+    <div class="ss-item"><div class="ss-v" style="color:{% if attribution.summary.avg_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ attribution.summary.avg_pnl|floatformat:0 }}</div><div class="ss-l">Avg/Trade</div></div>
+  </div>
+
+  {% if attribution.summary.total_trades > 0 %}
+  <div class="attr-grid">
+    <!-- By Strategy -->
+    <div class="attr-card">
+      <h3>By Strategy</h3>
+      {% for row in attribution.by_strategy|slice:":6" %}
+      {% with maxpnl=attribution.by_strategy.0.total_pnl %}
+      <div class="attr-row">
+        <div class="attr-label" title="{{ row.label }}">{{ row.label }}</div>
+        <div class="attr-bar-bg"><div class="attr-bar {% if row.total_pnl >= 0 %}pos{% else %}neg{% endif %}" style="width:{% widthratio row.total_pnl|add:1 maxpnl|add:1 100 %}%"></div></div>
+        <div class="attr-pnl" style="color:{% if row.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ row.total_pnl|floatformat:0 }}</div>
+        <div class="attr-wr">{{ row.win_rate }}%</div>
+      </div>
+      {% endwith %}
+      {% empty %}<div style="color:var(--text-muted);font-size:11px">No data</div>
+      {% endfor %}
+    </div>
+
+    <!-- By Instrument -->
+    <div class="attr-card">
+      <h3>By Instrument</h3>
+      {% for row in attribution.by_instrument|slice:":6" %}
+      {% with maxpnl=attribution.by_instrument.0.total_pnl %}
+      <div class="attr-row">
+        <div class="attr-label" title="{{ row.label }}">{{ row.label }}</div>
+        <div class="attr-bar-bg"><div class="attr-bar {% if row.total_pnl >= 0 %}pos{% else %}neg{% endif %}" style="width:{% widthratio row.total_pnl|add:1 maxpnl|add:1 100 %}%"></div></div>
+        <div class="attr-pnl" style="color:{% if row.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ row.total_pnl|floatformat:0 }}</div>
+        <div class="attr-wr">{{ row.win_rate }}%</div>
+      </div>
+      {% endwith %}
+      {% empty %}<div style="color:var(--text-muted);font-size:11px">No data</div>
+      {% endfor %}
+    </div>
+
+    <!-- By Time of Day -->
+    <div class="attr-card">
+      <h3>By Time of Day</h3>
+      {% for row in attribution.by_time %}
+      {% with maxpnl=attribution.by_time.0.total_pnl %}
+      <div class="attr-row">
+        <div class="attr-label">{{ row.label }}</div>
+        <div class="attr-bar-bg"><div class="attr-bar {% if row.total_pnl >= 0 %}pos{% else %}neg{% endif %}" style="width:{% widthratio row.total_pnl|add:1 maxpnl|add:1 100 %}%"></div></div>
+        <div class="attr-pnl" style="color:{% if row.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ row.total_pnl|floatformat:0 }}</div>
+        <div class="attr-wr">{{ row.win_rate }}%</div>
+      </div>
+      {% endwith %}
+      {% empty %}<div style="color:var(--text-muted);font-size:11px">No data</div>
+      {% endfor %}
+    </div>
+
+    <!-- By Weekday -->
+    <div class="attr-card">
+      <h3>By Day of Week</h3>
+      {% for row in attribution.by_weekday %}
+      {% with maxpnl=attribution.by_weekday.0.total_pnl %}
+      <div class="attr-row">
+        <div class="attr-label">{{ row.label }}</div>
+        <div class="attr-bar-bg"><div class="attr-bar {% if row.total_pnl >= 0 %}pos{% else %}neg{% endif %}" style="width:{% widthratio row.total_pnl|add:1 maxpnl|add:1 100 %}%"></div></div>
+        <div class="attr-pnl" style="color:{% if row.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">₹{{ row.total_pnl|floatformat:0 }}</div>
+        <div class="attr-wr">{{ row.win_rate }}%</div>
+      </div>
+      {% endwith %}
+      {% empty %}<div style="color:var(--text-muted);font-size:11px">No data</div>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="empty-state">No closed futures trades in the last {{ period }} days.</div>
+  {% endif %}
+  </div>
+</div>
+
+<!-- Conditional orders -->
+<div class="co-card">
+  <div class="sec-hdr">
+    <h2>Conditional Orders</h2>
+    <span style="font-size:11px;color:var(--text-muted)">Auto-fire when trigger condition is met</span>
+  </div>
+
+  <!-- Create form -->
+  <div class="create-form">
+    <h4>+ New Conditional Order</h4>
+    <div class="form-row">
+      <div class="fg" style="min-width:130px">
+        <label>Instrument</label>
+        <select id="co-inst">
+          {% for inst in instruments %}<option value="{{ inst }}">{{ inst }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="fg" style="width:90px">
+        <label>Direction</label>
+        <select id="co-dir"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select>
+      </div>
+      <div class="fg" style="width:60px">
+        <label>Lots</label>
+        <input type="number" id="co-lots" value="1" min="1" max="50">
+      </div>
+      <div class="fg" style="min-width:130px">
+        <label>Trigger Type</label>
+        <select id="co-type" onchange="toggleTime()">
+          <option value="SPOT_ABOVE">Spot Above</option>
+          <option value="SPOT_BELOW">Spot Below</option>
+          <option value="PREMIUM_ABOVE">Premium Above</option>
+          <option value="PREMIUM_BELOW">Premium Below</option>
+          <option value="TIME_REACHED">Time Reached</option>
+        </select>
+      </div>
+      <div class="fg" id="price-wrap" style="width:100px">
+        <label>Trigger Price</label>
+        <input type="number" id="co-price" value="0" step="0.5">
+      </div>
+      <div class="fg" id="time-wrap" style="width:90px;display:none">
+        <label>Time (IST)</label>
+        <input type="time" id="co-time" value="09:20">
+      </div>
+      <div class="fg" style="width:80px">
+        <label>Expires (min)</label>
+        <input type="number" id="co-expires" value="390" min="5" max="9999">
+      </div>
+      <div class="fg" style="width:70px">
+        <label>Mode</label>
+        <select id="co-paper">
+          <option value="true">Paper</option>
+          <option value="false">Live</option>
+        </select>
+      </div>
+      <button class="btn-add" onclick="createOrder()">+ Add</button>
+    </div>
+    <div id="co-msg" style="margin-top:6px;font-size:11px;display:none"></div>
+  </div>
+
+  <!-- Orders table -->
+  {% if cond_orders %}
+  <table class="co-table">
+    <thead>
+      <tr><th>Instrument</th><th>Dir</th><th>Lots</th><th>Trigger</th><th>Price</th><th>Mode</th><th>Status</th><th>Created</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for co in cond_orders %}
+      <tr>
+        <td style="font-weight:700;font-family:'JetBrains Mono',monospace">{{ co.instrument }}</td>
+        <td style="color:{% if co.direction == 'LONG' %}var(--green){% else %}var(--red){% endif %};font-weight:700">{{ co.direction }}</td>
+        <td>{{ co.lots }}</td>
+        <td style="color:var(--blue)">{{ co.trigger_type }}</td>
+        <td style="font-family:'JetBrains Mono',monospace">
+          {% if co.trigger_type == 'TIME_REACHED' %}{{ co.trigger_time }}{% else %}{{ co.trigger_price }}{% endif %}
+        </td>
+        <td>{% if co.paper_mode %}<span style="color:var(--amber);font-size:10px;font-weight:700">PAPER</span>{% else %}<span style="color:var(--green);font-size:10px;font-weight:700">LIVE</span>{% endif %}</td>
+        <td><span class="status-badge status-{{ co.status }}">{{ co.status|upper }}</span></td>
+        <td style="color:var(--text-muted);font-size:11px">{{ co.created_at|date:"d M H:i" }}</td>
+        <td>
+          {% if co.status == 'pending' %}
+          <button class="btn-cancel-co" onclick="cancelOrder({{ co.id }}, this)">Cancel</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">No conditional orders yet. Add one above to auto-trigger a trade when conditions are met.</div>
+  {% endif %}
+</div>
+
+<script>
+function getCsrf() { var c=document.cookie.match(/csrftoken=([^;]+)/); return c?c[1]:''; }
+
+function toggleTime() {
+  var type = document.getElementById('co-type').value;
+  document.getElementById('price-wrap').style.display = type === 'TIME_REACHED' ? 'none' : '';
+  document.getElementById('time-wrap').style.display = type === 'TIME_REACHED' ? '' : 'none';
+}
+
+function createOrder() {
+  var msg = document.getElementById('co-msg');
+  var type = document.getElementById('co-type').value;
+  var payload = {
+    action: 'create_conditional_order',
+    instrument: document.getElementById('co-inst').value,
+    direction: document.getElementById('co-dir').value,
+    lots: parseInt(document.getElementById('co-lots').value),
+    trigger_type: type,
+    trigger_price: parseFloat(document.getElementById('co-price').value) || 0,
+    trigger_time: type === 'TIME_REACHED' ? document.getElementById('co-time').value : null,
+    expires_minutes: parseInt(document.getElementById('co-expires').value) || 390,
+    paper_mode: document.getElementById('co-paper').value === 'true',
+  };
+  fetch('/autotrade/risk/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+    body: JSON.stringify(payload),
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      msg.style.display = 'block'; msg.style.color = 'var(--green)';
+      msg.textContent = '✓ Order #' + data.order_id + ' created. Refreshing…';
+      setTimeout(() => location.reload(), 1500);
+    } else {
+      msg.style.display = 'block'; msg.style.color = 'var(--red)';
+      msg.textContent = 'Error: ' + (data.error || 'unknown');
+    }
+  })
+  .catch(e => { msg.style.display='block'; msg.style.color='var(--red)'; msg.textContent='Network error: '+e; });
+}
+
+function cancelOrder(id, btn) {
+  btn.disabled = true; btn.textContent = '…';
+  fetch('/autotrade/risk/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
+    body: JSON.stringify({action: 'cancel_conditional_order', order_id: id}),
+  })
+  .then(r => r.json())
+  .then(data => { if (data.success) location.reload(); else { btn.disabled=false; btn.textContent='Cancel'; } });
+}
+
+function refreshRisk() {
+  fetch('/autotrade/api/risk-summary/')
+    .then(r => r.json())
+    .then(data => {
+      // Update VaR KPIs
+      var kpis = document.querySelectorAll('.kpi .kv');
+      if (kpis[0]) kpis[0].textContent = '₹' + Math.round(data.var_99).toLocaleString();
+      if (kpis[1]) kpis[1].textContent = '₹' + Math.round(data.var_95).toLocaleString();
+      if (kpis[2]) kpis[2].textContent = data.open_positions;
+      // Update Greeks
+      var greeks = document.querySelectorAll('.greek-val');
+      if (greeks[0]) greeks[0].textContent = (data.net_delta || 0).toFixed(2);
+      if (greeks[1]) greeks[1].textContent = (data.net_theta || 0).toFixed(2);
+    })
+    .catch(() => {});
+}
+
+// Auto-refresh every 60s during market hours
+setInterval(refreshRisk, 60000);
+</script>
+{% endblock %}

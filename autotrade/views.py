@@ -3337,3 +3337,106 @@ def api_portfolio_optimize(request):
     from autotrade.services.portfolio_optimizer import get_portfolio_health
     health = get_portfolio_health(request.user)
     return JsonResponse(health)
+
+
+# ── Phase 6: Risk Dashboard + Conditional Orders + Performance Attribution ─────
+
+@login_required
+def risk_dashboard(request):
+    """
+    Advanced Risk Dashboard — VaR, stress scenarios, Greeks, attribution, conditional orders.
+    """
+    from autotrade.models import ConditionalOrder, PortfolioRiskSnapshot
+    from autotrade.services.risk_engine import get_risk_summary
+    from autotrade.services.performance_attribution import get_attribution_report
+
+    # Handle conditional order creation
+    if request.method == "POST" and request.content_type == "application/json":
+        import json
+        data = json.loads(request.body)
+        action = data.get("action")
+
+        if action == "create_conditional_order":
+            from autotrade.models import ConditionalOrder as CO
+            from django.utils import timezone
+            import datetime
+
+            # Parse optional expiry
+            expires_at = None
+            if data.get("expires_minutes"):
+                expires_at = timezone.now() + datetime.timedelta(minutes=int(data["expires_minutes"]))
+
+            # Parse optional trigger time
+            trigger_time = None
+            if data.get("trigger_time"):
+                try:
+                    trigger_time = datetime.time.fromisoformat(data["trigger_time"])
+                except ValueError:
+                    return JsonResponse({"error": "Invalid trigger_time format (use HH:MM)"}, status=400)
+
+            order = CO.objects.create(
+                user=request.user,
+                instrument=data.get("instrument", "NIFTY_FUT"),
+                direction=data.get("direction", "LONG"),
+                lots=int(data.get("lots", 1)),
+                trigger_type=data.get("trigger_type", "SPOT_ABOVE"),
+                trigger_price=float(data.get("trigger_price", 0)),
+                trigger_time=trigger_time,
+                paper_mode=data.get("paper_mode", True),
+                expires_at=expires_at,
+            )
+            return JsonResponse({"success": True, "order_id": order.id})
+
+        if action == "cancel_conditional_order":
+            order_id = data.get("order_id")
+            ConditionalOrder.objects.filter(
+                id=order_id, user=request.user, status="pending"
+            ).update(status="cancelled")
+            return JsonResponse({"success": True})
+
+        return JsonResponse({"error": "unknown action"}, status=400)
+
+    # Risk summary (live)
+    risk = get_risk_summary(request.user)
+
+    # Last snapshot for trend comparison
+    last_snap = PortfolioRiskSnapshot.objects.filter(user=request.user).first()
+
+    # Performance attribution (30 days)
+    period = int(request.GET.get("days", 30))
+    attribution = get_attribution_report(request.user, days=period)
+
+    # Conditional orders
+    cond_orders = ConditionalOrder.objects.filter(
+        user=request.user
+    ).order_by("-created_at")[:50]
+
+    # Instrument choices for the create form
+    from autotrade.futures_config import ALL_INSTRUMENTS
+    instruments = list(ALL_INSTRUMENTS.keys())
+
+    return render(request, "autotrade/risk_dashboard.html", {
+        "active_nav": "risk_dashboard",
+        "page_title": "Risk Dashboard",
+        "risk": risk,
+        "last_snap": last_snap,
+        "attribution": attribution,
+        "cond_orders": cond_orders,
+        "instruments": instruments,
+        "period": period,
+    })
+
+
+@login_required
+def api_risk_summary(request):
+    """GET: live risk summary JSON for AJAX refresh."""
+    from autotrade.services.risk_engine import get_risk_summary
+    return JsonResponse(get_risk_summary(request.user))
+
+
+@login_required
+def api_performance_attribution(request):
+    """GET: performance attribution for requested period."""
+    from autotrade.services.performance_attribution import get_attribution_report
+    days = int(request.GET.get("days", 30))
+    return JsonResponse(get_attribution_report(request.user, days=days))
