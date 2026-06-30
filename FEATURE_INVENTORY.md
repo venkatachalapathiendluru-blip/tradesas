@@ -81,7 +81,7 @@
 | Equity curve chart | ✅ Complete | |
 | Expiry calendar bug fix (consecutive holidays) | ✅ Complete | 7-day lookback |
 | BHAV backfill management command | ✅ Complete | `manage.py backfill_bhav --days N` |
-| Walk-forward validation | ⬜ Missing | Roadmap Phase R-5 |
+| Walk-forward validation | ✅ Complete | `backtesting/walk_forward.py` — `WalkForwardRunner` class |
 
 ## 6. Market Data & Intelligence
 | Feature | Status | Notes |
@@ -122,7 +122,7 @@
 | VWAP Cross plugin | ✅ Complete | `strategy/plugins/vwap_cross.py` |
 | Option Buying plugin (master engine wrapper) | ✅ Complete | `strategy/plugins/option_buying.py` |
 | Smart Money (SMC) plugin | ✅ Complete | `strategy/plugins/smart_money.py` |
-| Walk-forward backtesting per plugin | ⬜ Missing | Roadmap Phase R-5 |
+| Walk-forward backtesting per plugin | ✅ Complete | `backtesting/walk_forward.py:WalkForwardRunner` |
 
 ## 9. AutoTrade Platform (StrykeX)
 | Feature | Status | Notes |
@@ -133,7 +133,7 @@
 | Paper/Live mode toggle per algo | ✅ Complete | |
 | Portfolio P&L view | ✅ Complete | |
 | Virtual balance simulation | ✅ Complete | |
-| Copy Trading | 🟡 Partial | `copytrade/` app exists; resolution task added; leaderboard UI pending |
+| Copy Trading | 🟡 Partial | `copytrade/` app; resolution task done; leaderboard template exists but not in nav |
 
 ## 10. Positions Cockpit
 | Feature | Status | Notes |
@@ -220,28 +220,58 @@
 |---------|--------|-------|
 | 46 pre-built strategies seeded | ✅ Complete | |
 | Strategy Builder UI | ✅ Complete | |
-| Leaderboard | ⬜ Missing | Roadmap Phase R-9 |
-| Social/copy trading leaderboard | ⬜ Missing | |
+| Leaderboard | 🟡 Partial | `copytrade/templates/copytrade/leaderboard.html` exists; not wired in nav |
+| Social/copy trading leaderboard | 🟡 Partial | Template exists; not linked |
 
 ## 19. Analytics
 | Feature | Status | Notes |
 |---------|--------|-------|
-| IV Rank / IV Percentile | ⬜ Missing | Roadmap Phase R-1 |
+| IV Rank / IV Percentile | ✅ Complete | `marketdata/indicators.py:720-729` |
 | Payoff diagram | ⬜ Missing | Roadmap Phase R-2 |
 | MTM P&L chart (intraday) | ⬜ Missing | Roadmap Phase R-7 |
 | PCR history chart | ✅ Complete | API done |
+| Strategy comparison | ⬜ Missing | GA-7 — no `compare_strategies` function |
 
-## Summary
+## 20. Option Chain (4-Quadrant OI Patterns)
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Long Build-up (OI↑ Price↑) | ⬜ Missing | GA-2 — not classified per-strike |
+| Short Build-up (OI↑ Price↓) | ⬜ Missing | GA-2 |
+| Short Covering (OI↓ Price↑) | 🟡 Partial | `signal_engine_v2.py:67` — referenced, not matrix |
+| Long Unwinding (OI↓ Price↓) | ⬜ Missing | GA-2 |
+
+## 21. AI Features
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Morning Brief (Celery 9:20 AM) | ✅ Complete | `marketdata/analyst_tasks.py:48` |
+| Evening/EOD Summary | ⬜ Missing | GA-3 — no `analyst_eod_summary` task |
+| Trade/Entry Explanation | ⬜ Missing | GA-4 — no `explain_trade` endpoint |
+| Loss Explanation | ⬜ Missing | GA-4 — part of same endpoint |
+| AI Chat | ✅ Complete | `marketdata/ai_chat_views.py` |
+| News Summary (AI prose) | 🟡 Partial | `news_engine.py` categorizes; no AI prose summary |
+| Risk Explanation | 🟡 Partial | `trade_readiness_engine.py` narrative; not user-facing |
+| Provider abstraction | ✅ Complete | `ai_provider.py` — Claude/Gemini/OpenAI/DeepSeek/RuleBased |
+
+## 22. Infrastructure Gaps
+| Feature | Status | Notes |
+|---------|--------|-------|
+| Test coverage report in CI | ⬜ Missing | GA-10 — no `--cov` in `ci.yml` |
+| PostgreSQL connection pooling | ⬜ Missing | GA-9 — `CONN_MAX_AGE` not set |
+| 2FA user login (TOTP) | ⬜ Missing | GA-11 — broker TOTP exists; user login 2FA does not |
+| Kubernetes readiness/liveness probes | ⬜ Missing | Health endpoint exists; no k8s YAML |
+
+## Summary (Updated 2026-06-30, Second Audit)
 | Category | Complete | Partial | Missing |
 |----------|---------|---------|---------|
 | Signal Engine | 8 | 0 | 0 |
 | Daily Setup | 15 | 0 | 0 |
-| Option Chain | 8 | 0 | 0 |
+| Option Chain (display) | 8 | 0 | 0 |
+| Option Chain (4-quadrant OI) | 0 | 1 | 3 |
 | AutoTrade | 13 | 1 | 0 |
-| Backtest | 6 | 0 | 1 |
+| Backtest | 7 | 0 | 0 |
 | Market Data | 12 | 0 | 0 |
 | Smart Money | 9 | 0 | 0 |
-| Strategy Plugins | 6 | 0 | 1 |
+| Strategy Plugins | 7 | 0 | 0 |
 | StrykeX Platform | 7 | 1 | 0 |
 | Positions | 5 | 0 | 0 |
 | Journal | 3 | 0 | 1 |
@@ -250,9 +280,12 @@
 | Referral | 5 | 0 | 1 |
 | Subscriptions | 7 | 0 | 1 |
 | Auth | 6 | 0 | 0 |
-| Infrastructure | 9 | 1 | 1 |
-| Algo Marketplace | 2 | 0 | 2 |
-| Analytics | 1 | 0 | 3 |
-| **TOTAL** | **138** | **3** | **13** |
+| Infrastructure | 9 | 1 | 4 |
+| Algo Marketplace | 2 | 2 | 0 |
+| Analytics | 2 | 0 | 3 |
+| AI Features | 3 | 2 | 3 |
+| **TOTAL** | **144** | **8** | **18** |
 
-**Overall: 138/154 features complete (90%)**
+**Overall: 144/170 features complete (85%)**
+
+> Note: Count increased from 154 → 170 due to audit finding 16 additional feature items not previously tracked (4-quadrant OI, AI features section, infrastructure gaps, strategy comparison).

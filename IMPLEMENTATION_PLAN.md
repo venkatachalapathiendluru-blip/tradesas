@@ -534,3 +534,142 @@ The following items were found missing during the Phase 0–20 audit. They are n
 - `_total_failures` counter (never resets) + `_circuit_open` flag (trips at limit)
 - `_send_dead_man_alert()`: Telegram alert to owner every 10 min while circuit open
 - `_on_open()`: resets _total_failures=0 and _circuit_open=False on reconnect success
+
+---
+
+## CTO PHASE AUDIT — Second Pass (2026-06-30)
+
+Full 20-phase re-audit against actual source files. 14 new gaps identified (GA-1 to GA-14).
+
+### Audit Findings Summary
+
+| Phase | Area | Complete | Partial | Missing |
+|-------|------|---------|---------|---------|
+| P0 | CTO Mindset | 3 | 2 | 0 |
+| P1 | Project Discovery | 15 | 2 | 0 |
+| P2 | Feature Inventory | ✅ (3 errors corrected below) | | |
+| P3 | Duplicate Detection | | | 3 high-severity dupes found |
+| P4 | Architecture Review | 7/10 async, 5/10 clean arch | | |
+| P5 | Production Readiness | 8/13 | 5/13 | 0 |
+| P6 | Trading Engine | 11/11 | 0 | 0 |
+| P7 | Smart Money | 11/11 | 0 | 0 |
+| P8 | Wyckoff | 10/10 | 0 | 0 |
+| P9 | Volume Analysis | 7/7 | 0 | 0 |
+| P10 | Option Chain | 9/11 | 1/11 | 1/11 |
+| P11 | Strategy Plugins | 6/7 | 0 | 1/7 |
+| P12 | AI Layer | 6/9 | 1/9 | 2/9 |
+| P13 | Risk Engine | 8/8 | 0 | 0 |
+| P14 | Backtesting | 6/7 | 0 | 1/7 |
+| P15 | Portfolio Analytics | 7/9 | 0 | 2/9 |
+| P16 | SaaS Features | 10/11 | 1/11 | 0 |
+| P17 | Infrastructure | 9/13 | 3/13 | 1/13 |
+| P18 | Roadmap | 2/4 | 1/4 | 1/4 |
+| P19 | Safe Protocol | 4/5 | 0 | 1/5 |
+| P20 | Enterprise Audit | 5/12 | 4/12 | 3/12 |
+
+### FEATURE_INVENTORY.md Corrections
+- **Walk-forward testing** — marked ⬜ Missing but `backtesting/walk_forward.py` exists with full `WalkForwardRunner`. Fix: ✅
+- **Sharpe Ratio** — marked ⬜ Missing but `backtesting/metrics.py:66` has `sharpe_ratio()`. Fix: ✅
+- **Copy trading leaderboard** — marked ⬜ Missing but `copytrade/templates/copytrade/leaderboard.html` exists. Fix: 🟡 (exists but not linked in nav)
+
+---
+
+## NEW GAPS — Second Pass (GA-1 to GA-14)
+
+### GA-1 — Wyckoff Strategy Plugin
+- **What:** `strategy/plugins/wyckoff.py` — `WyckoffStrategy(BaseStrategy)` reads `wyckoff_engine.py` cached output, translates Spring/SOS/LPS/UTAD events into `SignalResult`. Register in `plugins/__init__.py`.
+- **Phase:** 11
+- **Priority:** Medium
+- **Effort:** S (wyckoff_engine already exists; just a plugin wrapper)
+- **Status:** ⬜ Not started
+
+### GA-2 — OI 4-Quadrant Pattern Engine
+- **What:** In `optionchain/services.py`, implement `classify_oi_patterns(strikes: list) -> dict` combining `chg_in_oi` + `price_change` per strike to produce: Long Build-up (OI↑ Price↑), Short Build-up (OI↑ Price↓), Short Covering (OI↓ Price↑), Long Unwinding (OI↓ Price↓). Add color-coded columns to option chain page.
+- **Phase:** 10
+- **Priority:** Medium
+- **Effort:** M
+- **Status:** ⬜ Not started
+
+### GA-3 — AI Evening/EOD Summary Task
+- **What:** `@shared_task(name="marketdata.analyst_eod_summary")` at 3:45 PM IST. Calls `ai_provider` with the day's signal outcomes, AutoTrade P&L, and top OI movement. Sends 5-bullet Telegram summary to all Pro subscribers. Add to Celery beat at 3:45 PM Mon–Fri.
+- **Phase:** 12
+- **Priority:** Medium
+- **Effort:** S (ai_provider abstraction + telegram_service already exist)
+- **Status:** ⬜ Not started
+
+### GA-4 — AI Trade/Loss/Entry Explanation Endpoint
+- **What:** `GET /autotrade/trade/<id>/explain/` — fetches trade + market context at time of entry, calls `ai_provider.explain_trade()`, returns 2-3 sentence explanation. Add `ai_explanation` field to `TradeNote` model. New migration required (approval gate).
+- **Phase:** 12
+- **Priority:** Medium
+- **Effort:** M
+- **Status:** ⬜ Not started
+
+### GA-5 — Trade Journal UI Page
+- **What:** Template `autotrade/templates/autotrade/journal.html` rendered by the existing `journal_list` view. Table: Date | Instrument | Direction | Outcome | Grade | Mistake Type | Notes (inline editable). AI Explain button per row. Journal APIs already exist at `/autotrade/journal/`.
+- **Phase:** 15
+- **Priority:** Medium
+- **Effort:** M (APIs done, template only)
+- **Status:** ⬜ Not started
+
+### GA-6 — Portfolio Greeks Dashboard Widget
+- **What:** Add a `<div id="portfolio-greeks">` card to `autotrade/templates/autotrade/dashboard.html`. Fetch from existing `/autotrade/api/portfolio-greeks/` every 10s. Show: Net Δ (direction exposure), Θ decay/day (₹), Net ν (vega exposure), Net γ. Color-code: Δ>0 green/red, Θ always amber (time decay cost).
+- **Phase:** 15
+- **Priority:** Low
+- **Effort:** S (API done, template widget only)
+- **Status:** ⬜ Not started
+
+### GA-7 — Strategy Comparison in Backtesting
+- **What:** `backtesting/compare.py` — `compare_strategies(strategies: list, days: int) -> dict` runs `run_backtest` for each strategy over same date range, returns side-by-side table (win rate, Sharpe, max drawdown, expectancy, trades). UI at `/marketdata/backtest/compare/`. Both the backend and page are new.
+- **Phase:** 14 / 15
+- **Priority:** Low
+- **Effort:** M
+- **Status:** ⬜ Not started
+
+### GA-8 — Max Pain Deduplication
+- **What:** Create canonical `optionchain/services.py:compute_max_pain(strikes: list) -> int`. Migrate 4 callers: `safety_calculations.py`, `option_reversal/calculators.py`, `optionchain/upstox.py`, `optionchain/signal_engine_v2.py`. Delete duplicate implementations. No migration needed (pure logic refactor).
+- **Phase:** 3
+- **Priority:** Medium
+- **Effort:** M (careful callers check needed)
+- **Status:** ⬜ Not started
+
+### GA-9 — PostgreSQL Connection Pooling
+- **What:** In `trading_assistant/settings.py`, add `"CONN_MAX_AGE": 60` to the `DATABASES["default"]["OPTIONS"]` dict (guarded by `if not DATABASE_URL.startswith("sqlite")`). Add comment. Optionally add `nginx/pgbouncer.ini` template. Zero risk for SQLite dev.
+- **Phase:** 17 / 20
+- **Priority:** Medium (critical before production under sustained load)
+- **Effort:** S
+- **Status:** ⬜ Not started
+
+### GA-10 — Test Coverage Report in CI
+- **What:** Add `pytest-cov` to `requirements.txt`. In `.github/workflows/ci.yml` add `--cov=. --cov-report=xml --cov-report=term-missing --cov-fail-under=40` to the pytest command. Upload `coverage.xml` as artifact.  Target: 40% minimum floor now, 60% by next quarter.
+- **Phase:** 17 / 20
+- **Priority:** Medium
+- **Effort:** S
+- **Status:** ⬜ Not started
+
+### GA-11 — User Login 2FA (TOTP)
+- **What:** Add `django-otp` to requirements. `UserProfile.otp_secret` field (new migration, approval gate). `GET /accounts/2fa/setup/` — QR code page. `POST /accounts/2fa/verify/` — login second step. Optional/Pro-only, with ability to disable per user in admin. Distinct from broker TOTP already in autotrade.
+- **Phase:** 16 / 20
+- **Priority:** Low (enterprise tier value)
+- **Effort:** L
+- **Status:** ⬜ Not started
+
+### GA-12 — Retire Dead `accounts/signal_engine.py`
+- **What:** Find the 2 remaining callers (`accounts/tasks.py` and `tests/test_market_hours.py`) that still import from `accounts/signal_engine.py`. Migrate them to the canonical `marketdata.signal_engine` or `marketdata.master_signal_engine`. Then delete `accounts/signal_engine.py`. Currently emits `DeprecationWarning` on every startup import.
+- **Phase:** 3
+- **Priority:** Low
+- **Effort:** S
+- **Status:** ⬜ Not started
+
+### GA-13 — Roadmap T-Shirt Sizing
+- **What:** Add `Effort: S/M/L/XL` and `Risk: Low/Med/High` columns to all remaining ⬜ items in `PLATFORM_ROADMAP.md`. Enables sprint planning without full time estimates. No code changes.
+- **Phase:** 18
+- **Priority:** Low
+- **Effort:** S (doc only)
+- **Status:** ⬜ Not started
+
+### GA-14 — Safe Protocol in CLAUDE.md
+- **What:** Add a `## Safe Implementation Protocol` section to `CLAUDE.md` (after the Common Patterns section). Mirror the 7 rules from `IMPLEMENTATION_PLAN.md`. New sessions without IMPLEMENTATION_PLAN.md in context will still follow the approval-gate protocol.
+- **Phase:** 19
+- **Priority:** Low
+- **Effort:** S (doc only)
+- **Status:** ⬜ Not started

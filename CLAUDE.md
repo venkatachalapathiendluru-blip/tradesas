@@ -100,7 +100,7 @@ trading_assistant/          ← Django project root
 
 ### `accounts/` — SaaS Core
 - **Models**: `UserProfile`, `Subscription`, `TradeSignal`, `AlertRule`
-- **signal_engine_v2.py** — Master signal generator (called every 20 min by Celery)
+- **signal_engine_v2.py** — Master signal generator (called every 5 min by Celery)
   - Scores NIFTY/SENSEX/BANKNIFTY using OI, PCR, RSI, EMA, sniper differential
   - Returns `bull_score` and `bear_score` on 0–100 scale (displayed as /10 in UI)
   - Saves `TradeSignal` with confidence grade A+/A/B/C/D
@@ -358,11 +358,18 @@ OUTCOME_LABEL = {
 | Index | Lot Size | Strike Step | Expiry Day |
 |---|---|---|---|
 | NIFTY 50 | **65** | 50 | Weekly **Tuesday** (SEBI Oct 2024) |
-| BANKNIFTY | 15 | 100 | **Monthly** last Tuesday (SEBI discontinued weekly Oct 2024) |
-| SENSEX | 10 | 100 | Weekly **Thursday** (SEBI Oct 2024) |
+| BANKNIFTY | **30** | 100 | **Monthly** last Tuesday (SEBI discontinued weekly Oct 2024) |
+| SENSEX | **20** | 100 | Weekly **Thursday** (SEBI Oct 2024) |
 
 **Note**: NIFTY lot size was 50 → 75 → now **65** (NSE changed again in 2026). Always confirm at nseindia.com.
 **Expiry note (SEBI Oct 2024 circular)**: NSE chose NIFTY 50 as the single weekly index (Tuesday). BANKNIFTY is now monthly only. BSE kept SENSEX weekly (Thursday). Verified from Upstox live API June 2026.
+
+### Central IndexConfig (single source of truth)
+All lot sizes now live in **`marketdata.IndexConfig`** DB model.
+- Admin-editable: `/admin/marketdata/indexconfig/` — change lot size once, it applies everywhere immediately.
+- Code access: `from marketdata.models import get_index_config; cfg = get_index_config("NIFTY")` → `{"lot_size": 65, "strike_step": 50, ...}`
+- Re-seed after fresh deploy: `.venv/bin/python manage.py seed_index_config`
+- Fallback: if DB row missing, hardcoded defaults in `get_index_config()` keep the system running.
 
 **ATM Premium Estimation (off-market-hours)**:
 ```python
@@ -371,10 +378,11 @@ atm_premium = (strike * vix / 100 * math.sqrt(days / 365)) / 2.5
 return max(atm_premium, 30)
 ```
 
-**Lot size dicts to update in all files when NSE changes:**
-- `marketdata/backtest_engine.py` → `LOT_MAP`
-- `marketdata/views.py` → `lot_map`, `_lot_sizes`, `_lot_sizes2`, `_lot_map`, `build_dynamic_trade_plan(option_lot_size=)`
-- `accounts/backtest.py` → `LOT`
+**When NSE changes lot sizes:**
+1. Update `marketdata.IndexConfig` via `/admin/marketdata/indexconfig/` — immediate, no restart needed.
+2. Also run `.venv/bin/python manage.py seed_index_config` to refresh the DB rows.
+3. The `get_index_config()` in-memory cache auto-clears on admin save.
+4. Engines that still use hardcoded `LOT_MAP` dicts (legacy) also need manual update — but new code should use `get_index_config()` instead.
 
 ---
 
@@ -498,7 +506,7 @@ paper_trade, signal_ref, created_at, closed_at
 
 | Task | Schedule | Description |
 |---|---|---|
-| `accounts.generate_trade_signals` | every 20 min, 9-15h, Mon-Fri | Signal generation + autotrade trigger |
+| `accounts.generate_trade_signals` | every 5 min, 9:15-15:25h, Mon-Fri | Signal generation + autotrade trigger |
 | `accounts.morning_email_digest` | 9:00 AM Mon-Fri | Morning briefing email |
 | `accounts.resolve_signal_outcomes` | 3:35 PM Mon-Fri | Win/loss/expired resolution |
 | `accounts.eod_report` | 3:45 PM Mon-Fri | End-of-day summary |
@@ -599,6 +607,27 @@ RESEARCH (collapsed by default)
 ```
 
 ---
+
+## Trailing SL System
+
+The trailing stop-loss has two phases:
+
+**Phase 1 — T1 Partial Exit** (in `autotrade/tasks.py:_check_trade`):
+- When LTP >= T1 (first target), books 50% quantity at market
+- Sets `trailing_sl_price` to `entry × 1.05` (cost + 5% buffer for remaining half)
+- Sets `half_exited = True`
+
+**Phase 2 — Continuous Trail** (in `autotrade/services/trailing_sl.py:update_trailing_sl`):
+- Activates when LTP >= `entry × 1.5` (50% profit on remaining half)
+- Maintains `trail_high_water` — the highest premium seen since trailing activated
+- Trail distance: **20% below HWM** (`TRAIL_DISTANCE_PCT = 20`)
+- Min improvement step: **₹5.0** (`MIN_TRAIL_STEP`) — prevents broker API churn
+- For live trades: also calls `recreate_sl_order` to update broker SL via Upstox API
+
+**Key files:**
+- `autotrade/services/trailing_sl.py` — continuous trailing logic
+- `autotrade/tasks.py:_check_trade()` — hook point (runs every 60s via `monitor_positions`)
+- `autotrade/models.py:AutoTrade` — `trail_high_water` field (added in migration 0016)
 
 ## Common Patterns & Gotchas
 
@@ -780,6 +809,23 @@ for r in BacktestRun.objects.filter(status='DONE').order_by('-run_date')[:5]:
     print(r.index, r.period_days, r.total_trades, r.accuracy_pct, r.data_quality)
 "
 ```
+
+---
+
+## Safe Implementation Protocol
+
+> These rules apply in every session. They are duplicated from `IMPLEMENTATION_PLAN.md` so new sessions always see them.
+
+1. **Read before touching.** Always read target files before editing — understand what exists.
+2. **Smallest change.** Make the minimal change that solves the problem. No collateral cleanup.
+3. **No scope creep.** Touch only what the task requires. Never add unrelated features.
+4. **Verify after change.** Run `manage.py check` and the relevant tests after every edit.
+5. **Schema = approval gate.** Any new model or migration requires explicit user approval before running `makemigrations`.
+6. **One module at a time.** Implement → test → commit → wait for approval → next module.
+7. **Never duplicate.** Before writing any logic (indicator, calculator, service), grep the codebase to confirm it doesn't already exist.
+8. **Never modify production APIs** unless the task explicitly requires it. Prefer adding new endpoints over changing existing ones.
+9. **Backward compatibility.** Never rename or remove public functions/models that existing code imports.
+10. **Explain design decisions.** Always state WHY before implementing HOW.
 
 ---
 
