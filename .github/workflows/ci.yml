@@ -77,13 +77,26 @@ jobs:
       - name: Run migrations
         run: python manage.py migrate --run-syncdb
 
-      - name: Run tests
+      - name: Run tests with coverage
         run: |
           python -m pytest tests/ \
             -q \
             --tb=short \
             --no-header \
-            -x
+            -x \
+            --cov=. \
+            --cov-config=.coveragerc \
+            --cov-report=term:skip-covered \
+            --cov-report=xml:coverage.xml \
+            --cov-fail-under=12
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage.xml
+          retention-days: 14
 
       - name: Upload test results
         if: always()

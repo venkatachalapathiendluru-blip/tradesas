@@ -1,0 +1,18 @@
+[run]
+source = .
+omit =
+    .venv/*
+    staticfiles/*
+    frontend/*
+    */migrations/*
+    manage.py
+    run_fastapi.py
+    */tests/*
+    */test_*.py
+
+[report]
+skip_covered = True
+skip_empty = True
+
+[html]
+directory = htmlcov
