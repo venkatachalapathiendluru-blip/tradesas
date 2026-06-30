@@ -6883,7 +6883,7 @@ def daily_trade_setup(request):
         import math as _bsm
 
         _spot = spot or live_price or 0
-        _eff_sigma = sigma_main if "sigma_main" in dir() else (vix or 15) / 100 * 0.78
+        _eff_sigma = sigma_main if "sigma_main" in dir() else (vix or 15) / 100 * 0.78  # noqa: F821
         _T = max(dte, 0.5) / 365 if dte > 0 else 6.25 / 8760
         _atm_grid = round(_spot / step) * step if _spot else 0
         strike_grid = []
@@ -13326,6 +13326,7 @@ def _compute_stop_hunt_data(index="NIFTY"):
     if _hit:
         return _hit
 
+    from marketdata.models import get_index_config
     _ticker_map = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
     _step_map = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
     try:
@@ -14389,6 +14390,7 @@ def payoff_diagram_api(request):
     index = request.GET.get("index", "NIFTY").upper()
     legs_raw = request.GET.get("legs", "")
 
+    from marketdata.models import get_index_config
     STEP_MAP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
     try:
         lot_size = get_index_config(index)["lot_size"]

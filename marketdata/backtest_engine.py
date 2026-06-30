@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 import math
 from datetime import date, timedelta, datetime
-from typing import Optional
+from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -723,7 +723,7 @@ def run_backtest(
     }
 
 
-def save_backtest_result(result: dict) -> Optional["BacktestRun"]:
+def save_backtest_result(result: dict) -> Optional[Any]:  # returns BacktestRun instance
     """Persist result dict to BacktestRun + BacktestTrade models."""
     if "error" in result:
         return None

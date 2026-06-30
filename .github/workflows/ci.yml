@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    name: Lint (flake8)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install lint dependencies
+        run: pip install flake8 flake8-django
+
+      - name: Run flake8 (critical errors only)
+        run: |
+          # Select only: E9xx (syntax), F7xx (statements), F821 (undefined names)
+          # Style violations (line length, unused imports) are informational only
+          flake8 . \
+            --count \
+            --select=E9,F7,F821 \
+            --exclude=.venv,staticfiles,frontend,migrations,__pycache__,.git \
+            --statistics
+
+  test:
+    name: Test (pytest)
+    runs-on: ubuntu-latest
+    needs: lint
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DJANGO_SETTINGS_MODULE: trading_assistant.settings
+      SECRET_KEY: ci-test-secret-key-not-for-production
+      DEBUG: "True"
+      DATABASE_URL: sqlite:///test_db.sqlite3
+      REDIS_URL: redis://localhost:6379/0
+      # Disable external services in CI
+      UPSTOX_API_KEY: ""
+      UPSTOX_API_SECRET: ""
+      TELEGRAM_BOT_TOKEN: ""
+      RAZORPAY_KEY_ID: ""
+      RAZORPAY_KEY_SECRET: ""
+      GOOGLE_CLIENT_ID: ""
+      GOOGLE_CLIENT_SECRET: ""
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run migrations
+        run: python manage.py migrate --run-syncdb
+
+      - name: Run tests
+        run: |
+          python -m pytest tests/ \
+            -q \
+            --tb=short \
+            --no-header \
+            -x
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: .pytest_cache/
+          retention-days: 7

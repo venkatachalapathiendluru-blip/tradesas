@@ -1,0 +1,38 @@
+[flake8]
+max-line-length = 120
+extend-ignore =
+    # Line too long (handled by max-line-length)
+    E501,
+    # Line break before binary operator
+    W503,
+    # Module level import not at top of file (common in Django views)
+    E402,
+    # Imported but unused (common in __init__.py re-exports)
+    F401,
+    # Ambiguous variable name (common in math: l, O)
+    E741,
+    # Do not use bare 'except' (existing code uses it widely)
+    E722,
+    # Whitespace before ':'
+    E203,
+
+exclude =
+    .venv,
+    venv,
+    staticfiles,
+    frontend,
+    frontend/node_modules,
+    */migrations/*,
+    __pycache__,
+    .git,
+    *.egg-info,
+    dist,
+    build,
+    celerybeat-schedule,
+    db.sqlite3,
+
+per-file-ignores =
+    # Settings files use long lines for INSTALLED_APPS etc.
+    trading_assistant/settings.py: E501
+    # Test files allow star imports
+    tests/*.py: F401, F811
