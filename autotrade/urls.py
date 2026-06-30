@@ -163,6 +163,7 @@ urlpatterns = [
     path("api/webhook/tradingview/", api_views.tradingview_webhook, name="tradingview_webhook"),
     # ── Portfolio Greeks API ─────────────────────────────────────────────────
     path("api/portfolio-greeks/", views.api_portfolio_greeks, name="portfolio_greeks"),
+    path("api/mtm-chart/", views.api_mtm_chart, name="mtm_chart"),
     # ── Trade Journal API ────────────────────────────────────────────────────
     path("journal/", views.journal_page, name="journal_page"),
     path("journal/api/", views.journal_list, name="journal_list"),

@@ -183,6 +183,15 @@
   <div style="margin-left:auto;font-size:9px;color:var(--text-muted)" id="mtm-updated">Refreshing...</div>
 </div>
 
+<!-- INTRADAY MTM CHART -->
+<div id="mtm-chart-wrap" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:12px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+    <div style="font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Today's P&L Journey</div>
+    <div style="font-size:9px;color:var(--text-muted);" id="mtm-chart-stats">—</div>
+  </div>
+  <canvas id="mtm-chart-canvas" height="72" style="width:100%;"></canvas>
+</div>
+
 <!-- POSITION CARDS -->
 <div class="pos-cards" id="pos-cards-wrap">
 {% if open_trades %}
@@ -622,7 +631,64 @@ function startCountdown() {
   }, 1000);
 }
 
+// ── Intraday MTM Chart ──────────────────────────────────────────────────────
+var _mtmChart = null;
+
+function initMtmChart() {
+  var canvas = document.getElementById('mtm-chart-canvas');
+  if (!canvas) return;
+  var ctx = canvas.getContext('2d');
+  _mtmChart = new Chart(ctx, {
+    type: 'line',
+    data: { labels: [], datasets: [{ label: 'P&L (₹)', data: [],
+      borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,.08)',
+      tension: 0.3, pointRadius: 2, fill: true, borderWidth: 1.5 }] },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: {
+        callbacks: { label: function(c) { return '₹' + c.parsed.y.toFixed(0); } }
+      }},
+      scales: {
+        x: { ticks: { color: '#475569', font: { size: 9 } }, grid: { color: 'rgba(255,255,255,.04)' } },
+        y: { ticks: { color: '#475569', font: { size: 9 },
+               callback: function(v) { return '₹' + (v >= 0 ? '+' : '') + v.toFixed(0); }
+             }, grid: { color: 'rgba(255,255,255,.04)' } }
+      }
+    }
+  });
+}
+
+function fetchMtmChart() {
+  fetch('/autotrade/api/mtm-chart/')
+    .then(r => r.json())
+    .then(d => {
+      if (!_mtmChart) return;
+      var labels = d.points.map(p => p.t);
+      var vals   = d.points.map(p => p.pnl);
+      _mtmChart.data.labels = labels;
+      _mtmChart.data.datasets[0].data = vals;
+      // colour by last value
+      var last = vals.length ? vals[vals.length - 1] : 0;
+      _mtmChart.data.datasets[0].borderColor = last >= 0 ? '#22c55e' : '#ef4444';
+      _mtmChart.data.datasets[0].backgroundColor = last >= 0 ? 'rgba(34,197,94,.07)' : 'rgba(239,68,68,.07)';
+      _mtmChart.update('none');
+      var stats = document.getElementById('mtm-chart-stats');
+      if (stats) stats.textContent =
+        'Realised ₹' + d.realised.toFixed(0) + ' · Unreal ₹' + d.unrealised.toFixed(0);
+    })
+    .catch(function(){});
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+  if (typeof Chart !== 'undefined') {
+    initMtmChart(); fetchMtmChart();
+    setInterval(fetchMtmChart, 30000);  // refresh every 30s
+  } else {
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js';
+    s.onload = function() { initMtmChart(); fetchMtmChart(); setInterval(fetchMtmChart, 30000); };
+    document.head.appendChild(s);
+  }
   fetchPositions();
   startCountdown();
 });

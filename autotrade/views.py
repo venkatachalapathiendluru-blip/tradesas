@@ -2612,3 +2612,78 @@ def trade_explain(request, trade_id):
 
     cache.set(cache_key, explanation, timeout=86400)  # 24-hour cache
     return JsonResponse({"ok": True, "explanation": explanation, "cached": False})
+
+
+@login_required
+def api_mtm_chart(request):
+    """
+    GET /autotrade/api/mtm-chart/
+    Returns today's intraday cumulative P&L points for Chart.js.
+    Each closed trade contributes its pnl at close time.
+    Open positions contribute current unrealised P&L (live LTP from cache).
+    Response: {points: [{t, pnl}], realised, unrealised, total}
+    """
+    from django.utils import timezone
+    from django.core.cache import cache
+    from autotrade.models import AutoTrade
+    import pytz
+    import json
+
+    ist = pytz.timezone("Asia/Kolkata")
+    now = timezone.now().astimezone(ist)
+    today = now.date()
+
+    user = request.user
+
+    # Closed trades today — sorted by close time
+    closed = (
+        AutoTrade.objects.filter(
+            user=user,
+            status="CLOSED",
+            closed_at__date=today,
+        )
+        .order_by("closed_at")
+        .values("closed_at", "pnl")
+    )
+
+    points = []
+    running = 0.0
+    realised = 0.0
+    for t in closed:
+        running += float(t["pnl"] or 0)
+        realised = running
+        points.append({
+            "t": t["closed_at"].astimezone(ist).strftime("%H:%M"),
+            "pnl": round(running, 2),
+        })
+
+    # Open positions — get unrealised via cached LTP
+    open_trades = AutoTrade.objects.filter(
+        user=user,
+        status="OPEN",
+        entry_price__isnull=False,
+    )
+    unrealised = 0.0
+    for ot in open_trades:
+        ltp_key = f"ltp:{ot.instrument_token}"
+        ltp = cache.get(ltp_key) or float(ot.entry_price)
+        qty = ot.quantity or 0
+        pnl = (ltp - float(ot.entry_price)) * qty
+        if ot.option_type == "PE":
+            pass  # long PE loses when spot rises — ltp reflects premium, not direction
+        unrealised += pnl
+
+    if open_trades.exists():
+        points.append({
+            "t": now.strftime("%H:%M"),
+            "pnl": round(realised + unrealised, 2),
+            "is_live": True,
+        })
+
+    return JsonResponse({
+        "points": points,
+        "realised": round(realised, 2),
+        "unrealised": round(unrealised, 2),
+        "total": round(realised + unrealised, 2),
+        "date": str(today),
+    })
