@@ -595,6 +595,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketdata.analyst_warmup_cache",
         "schedule": crontab(minute="*/10", hour="9-15", day_of_week="1-5"),
     },
+    # DB backup — 11 PM IST daily (after EOD, before next trading day)
+    "db-backup-nightly": {
+        "task": "accounts.db_backup",
+        "schedule": crontab(minute=0, hour=23),
+    },
 }
 
 LANGUAGE_CODE = "en-us"

@@ -73,6 +73,12 @@ ALGO_PLATFORM_BUILD.md
 FUTURES_SAAS_ROADMAP.md
 TECH_ROADMAP.md
 SESSION_CONTEXT.md
+PROJECT_AUDIT_JUN2026.md
+STRYKEX_PLAN.md
+STRYKEX_CLONE_PLAN.md
+
+# Test screenshots folder
+test_screenshots/
 
 # Runtime SQLite files (analytics, tests)
 *.db
@@ -94,3 +100,4 @@ staticfiles/
 
 # Logs directory contents (keep dir, not logs)
 logs/*.log
+backups/

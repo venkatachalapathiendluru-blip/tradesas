@@ -1291,3 +1291,85 @@ def resolve_stock_signal_outcomes():
     except Exception as e:
         logger.error("resolve_stock_signal_outcomes error: %s", e)
         return f"Error: {e}"
+
+
+# ── Nightly DB Backup ──────────────────────────────────────────────────────────
+
+@shared_task(name="accounts.db_backup")
+def db_backup():
+    """
+    Nightly database backup at 11 PM IST.
+
+    Strategy by database backend:
+      - SQLite (dev): copies db.sqlite3 → backups/db_YYYYMMDD.sqlite3
+      - PostgreSQL (prod): runs pg_dump → backups/db_YYYYMMDD.sql.gz
+
+    Retains last 30 backup files; deletes older ones.
+    Returns a summary dict so Celery result backend records it.
+    """
+    import gzip
+    import shutil
+    import subprocess
+    from datetime import date, timedelta
+    from pathlib import Path
+
+    from django.conf import settings as django_settings
+
+    backup_dir = Path(django_settings.BASE_DIR) / "backups"
+    backup_dir.mkdir(exist_ok=True)
+
+    today = date.today().strftime("%Y%m%d")
+    db = django_settings.DATABASES.get("default", {})
+    engine = db.get("ENGINE", "")
+
+    result = {"date": today, "backend": engine.split(".")[-1], "file": None, "error": None}
+
+    try:
+        if "sqlite3" in engine:
+            src = Path(django_settings.BASE_DIR) / "db.sqlite3"
+            dst = backup_dir / f"db_{today}.sqlite3"
+            if not dst.exists():
+                shutil.copy2(src, dst)
+            result["file"] = str(dst)
+            result["size_mb"] = round(dst.stat().st_size / 1_048_576, 2)
+
+        elif "postgresql" in engine or "postgres" in engine:
+            dst = backup_dir / f"db_{today}.sql.gz"
+            if not dst.exists():
+                pg_env = {
+                    "PGHOST": db.get("HOST", "localhost"),
+                    "PGPORT": str(db.get("PORT", 5432)),
+                    "PGUSER": db.get("USER", ""),
+                    "PGPASSWORD": db.get("PASSWORD", ""),
+                    "PGDATABASE": db.get("NAME", ""),
+                }
+                proc = subprocess.run(
+                    ["pg_dump", "--format=plain", "--no-acl", "--no-owner", pg_env["PGDATABASE"]],
+                    capture_output=True, env={**__import__("os").environ, **pg_env}, timeout=300,
+                )
+                if proc.returncode != 0:
+                    raise RuntimeError(f"pg_dump failed: {proc.stderr.decode()[:500]}")
+                with gzip.open(dst, "wb") as gz:
+                    gz.write(proc.stdout)
+            result["file"] = str(dst)
+            result["size_mb"] = round(dst.stat().st_size / 1_048_576, 2)
+
+        else:
+            result["error"] = f"Unsupported DB backend: {engine}"
+            logger.warning("[BACKUP] %s", result["error"])
+            return result
+
+        # Prune: keep last 30 files
+        backups = sorted(backup_dir.iterdir(), key=lambda p: p.stat().st_mtime)
+        to_delete = backups[:-30] if len(backups) > 30 else []
+        for old in to_delete:
+            old.unlink(missing_ok=True)
+            logger.info("[BACKUP] Pruned old backup: %s", old.name)
+
+        logger.info("[BACKUP] Completed: %s (%.1f MB)", result["file"], result["size_mb"])
+
+    except Exception as exc:
+        result["error"] = str(exc)
+        logger.error("[BACKUP] Failed: %s", exc)
+
+    return result
