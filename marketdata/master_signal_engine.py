@@ -2832,15 +2832,21 @@ def compute_master_signal(
     if ema20 and spot and not _strong_momentum:
         if direction == "BULLISH" and spot < ema20 * 0.998:
             _trend_conflict = True
+            _gap_pct = round((ema20 - spot) / ema20 * 100, 1)
+            _unblock_spot = int(ema20 * 0.998)
             _trend_conflict_reason = (
-                f"CE blocked — spot {spot:,.0f} is below EMA20 {ema20:,.0f}. "
-                f"Buying calls against a downtrend is a low-probability trade."
+                f"CE blocked — spot {spot:,.0f} is {_gap_pct}% below EMA20 {ema20:,.0f}. "
+                f"Buying calls against a downtrend needs 72% confidence (current: {conf_pct}%). "
+                f"Need spot ≥ {_unblock_spot:,} or bull confidence ≥ 72%."
             )
         elif direction == "BEARISH" and spot > ema20 * 1.002:
             _trend_conflict = True
+            _gap_pct = round((spot - ema20) / ema20 * 100, 1)
+            _unblock_spot = int(ema20 * 1.002)
             _trend_conflict_reason = (
-                f"PE blocked — spot {spot:,.0f} is above EMA20 {ema20:,.0f}. "
-                f"Buying puts against an uptrend is a low-probability trade."
+                f"PE blocked — spot {spot:,.0f} is {_gap_pct}% above EMA20 {ema20:,.0f}. "
+                f"Buying puts against an uptrend needs 72% confidence (current: {conf_pct}%). "
+                f"Need spot ≤ {_unblock_spot:,} or bear confidence ≥ 72%."
             )
 
     # ── Premium skew filter ───────────────────────────────────────
