@@ -627,11 +627,15 @@ def monitor_positions():
     """
     Checks open paper trades against LTP from option chain cache.
     For live trades, Upstox SL order handles SL; we only monitor target.
+    Also enforces per-user max-drawdown circuit breaker.
     """
     if not _is_market_hours():
         return "outside market hours"
 
-    from .models import AutoTrade
+    from .models import AutoTrade, AutoTradeProfile
+
+    # ── Max-drawdown circuit breaker (per user) ───────────────────────────────
+    _enforce_drawdown_limits()
 
     open_trades = AutoTrade.objects.filter(status="OPEN").select_related(
         "user__autotrade_profile"
@@ -646,6 +650,101 @@ def monitor_positions():
             logger.error("Monitor error trade %d: %s", trade.id, exc)
 
     return f"checked {open_trades.count()} trades, closed {closed}"
+
+
+def _enforce_drawdown_limits():
+    """
+    For each enabled AutoTradeProfile, check if daily_pnl has exceeded the
+    daily_loss_limit. If so, disable autotrade for that user and close all
+    open positions (kill switch). Sends a Telegram alert to the user.
+
+    MAX_DRAWDOWN_PCT (15%) is a secondary guard — if daily_pnl exceeds
+    15% of a notional ₹1L capital, the same action fires regardless of the
+    fixed daily_loss_limit setting.
+    """
+    from .models import AutoTradeProfile, AutoTrade
+
+    MAX_DRAWDOWN_PCT = 15.0        # % of ₹1,00,000 notional = ₹15,000
+    NOTIONAL_CAPITAL = 100_000
+
+    profiles = AutoTradeProfile.objects.filter(enabled=True).select_related("user")
+    for profile in profiles:
+        daily_pnl = float(profile.daily_pnl or 0)
+        if daily_pnl >= 0:
+            continue  # positive P&L — no action
+
+        loss = abs(daily_pnl)
+        limit_breach = loss >= float(profile.daily_loss_limit or 3000)
+        drawdown_breach = (loss / NOTIONAL_CAPITAL * 100) >= MAX_DRAWDOWN_PCT
+
+        if not (limit_breach or drawdown_breach):
+            continue
+
+        reason = (
+            f"Daily loss ₹{loss:,.0f} exceeded "
+            + ("loss limit" if limit_breach else f"{MAX_DRAWDOWN_PCT}% drawdown")
+        )
+        logger.warning(
+            "[DRAWDOWN] Tripping kill switch for user %s: %s",
+            profile.user.username,
+            reason,
+        )
+        # Disable autotrade for this user
+        profile.enabled = False
+        profile.save(update_fields=["enabled"])
+
+        # Close all open positions for this user
+        open_trades = AutoTrade.objects.filter(user=profile.user, status="OPEN")
+        for trade in open_trades:
+            try:
+                _close_trade_market(trade, exit_reason="DRAWDOWN_LIMIT")
+            except Exception as exc:
+                logger.error("[DRAWDOWN] Force-close trade %d failed: %s", trade.id, exc)
+
+        # Alert user via Telegram
+        _send_drawdown_alert(profile.user, reason, daily_pnl)
+
+
+def _close_trade_market(trade, exit_reason: str = "DRAWDOWN_LIMIT"):
+    """Force-close a trade at current LTP (paper) or via broker cancel (live)."""
+    from django.utils import timezone
+
+    ltp = _ltp_for_trade(trade) or float(trade.entry_price)
+    pnl = (ltp - float(trade.entry_price)) * trade.quantity
+
+    trade.status = "CLOSED"
+    trade.exit_price = ltp
+    trade.pnl = pnl
+    trade.exit_reason = exit_reason
+    trade.closed_at = timezone.now()
+    trade.save(update_fields=["status", "exit_price", "pnl", "exit_reason", "closed_at"])
+
+    if not trade.paper_trade and trade.sl_order_id:
+        try:
+            from .services.upstox_orders import UpstoxOrderService
+            from .models import AutoTradeProfile
+            prof = AutoTradeProfile.objects.get(user=trade.user)
+            svc = UpstoxOrderService(prof.upstox_access_token)
+            svc.cancel_order(trade.sl_order_id)
+        except Exception as exc:
+            logger.warning("[DRAWDOWN] Could not cancel SL order %s: %s", trade.sl_order_id, exc)
+
+
+def _send_drawdown_alert(user, reason: str, daily_pnl: float):
+    try:
+        from accounts.telegram_service import send_telegram_message
+        from accounts.models import UserProfile
+        profile = UserProfile.objects.filter(user=user).first()
+        if profile and profile.telegram_chat_id:
+            msg = (
+                f"⚠️ AutoTrade STOPPED — {user.first_name or user.username}\n"
+                f"Reason: {reason}\n"
+                f"Daily P&L: ₹{daily_pnl:,.0f}\n"
+                f"All positions closed. Re-enable at /autotrade/broker-setup/"
+            )
+            send_telegram_message(profile.telegram_chat_id, msg)
+    except Exception as exc:
+        logger.debug("[DRAWDOWN] Alert send failed: %s", exc)
 
 
 def _check_trade(trade):
