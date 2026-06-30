@@ -1,6 +1,25 @@
 """
+DEPRECATED — accounts/signal_engine.py
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+DO NOT ADD NEW FEATURES HERE. This module is frozen.
+
+Migration path:
+  - New signal logic → marketdata/signal_engine_v2.py (master engine)
+  - New market data  → marketdata/services/ai_provider.py
+  - New indicators   → marketdata/indicators.py
+
+This file is kept because:
+  1. accounts/views.py imports _compute_signal, _get_sniper_bias, _get_option_chain_data
+  2. tests/test_signal_consensus.py + test_market_hours.py import INDICES, STEP, _market_open
+  3. Removing it would break both test suite and one legacy view path
+
+TODO (GA-12 follow-up): migrate accounts/views.py caller (~line 773) to use
+  marketdata.signal_engine or accounts.signal_engine_v2 and remove this file.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Original docstring:
 TradeAssist Signal Engine v2.0
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 7-component consensus algorithm:
   1. Sniper OI levels       (0–25 pts)
   2. Reversal PRI           (0–20 pts)
