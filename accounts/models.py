@@ -692,3 +692,79 @@ class UserAuditLog(models.Model):
             detail=detail or {},
             success=success,
         )
+
+
+# ── Coupon / Promo Code System ─────────────────────────────────────────────────
+
+class Coupon(models.Model):
+    """
+    Promo codes that apply a discount at checkout (before Razorpay order creation).
+
+    Usage: admin creates a code (e.g. LAUNCH50), user enters it on the pricing page,
+    frontend calls /accounts/coupon/validate/<code>/?plan=monthly to get the
+    discounted amount, then uses that amount to create the Razorpay order.
+
+    The Razorpay order/subscription is created with the discounted amount by the
+    razorpay_subscribe view when a valid coupon_code is passed in the POST body.
+    """
+
+    DISCOUNT_FLAT = "flat"         # ₹ off
+    DISCOUNT_PCT  = "pct"          # % off
+
+    DISCOUNT_CHOICES = [
+        (DISCOUNT_FLAT, "Flat ₹ discount"),
+        (DISCOUNT_PCT,  "Percentage discount"),
+    ]
+
+    code = models.CharField(max_length=20, unique=True, db_index=True)
+    discount_type = models.CharField(max_length=4, choices=DISCOUNT_CHOICES, default=DISCOUNT_PCT)
+    discount_value = models.DecimalField(max_digits=8, decimal_places=2, help_text="₹ for flat, % for pct")
+    max_uses = models.PositiveIntegerField(default=0, help_text="0 = unlimited")
+    used_count = models.PositiveIntegerField(default=0)
+    valid_from = models.DateTimeField(null=True, blank=True)
+    valid_until = models.DateTimeField(null=True, blank=True)
+    applicable_plans = models.CharField(
+        max_length=200, blank=True,
+        help_text="Comma-separated plan keys (empty = all plans). E.g. monthly,yearly"
+    )
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.code} ({self.get_discount_type_display()} {self.discount_value})"
+
+    @property
+    def is_valid(self) -> bool:
+        from django.utils import timezone as tz
+        now = tz.now()
+        if not self.is_active:
+            return False
+        if self.max_uses > 0 and self.used_count >= self.max_uses:
+            return False
+        if self.valid_from and now < self.valid_from:
+            return False
+        if self.valid_until and now > self.valid_until:
+            return False
+        return True
+
+    def applies_to_plan(self, plan: str) -> bool:
+        if not self.applicable_plans:
+            return True
+        return plan in [p.strip() for p in self.applicable_plans.split(",")]
+
+    def compute_discount_paise(self, original_paise: int) -> int:
+        """Returns discount amount in paise (capped at original price)."""
+        import decimal
+        if self.discount_type == self.DISCOUNT_FLAT:
+            flat_paise = int(self.discount_value * 100)
+            return min(flat_paise, original_paise)
+        pct = float(self.discount_value)
+        return min(int(original_paise * pct / 100), original_paise)
+
+    def record_use(self):
+        """Thread-safe increment of used_count."""
+        Coupon.objects.filter(pk=self.pk).update(used_count=models.F("used_count") + 1)
+        self.used_count += 1

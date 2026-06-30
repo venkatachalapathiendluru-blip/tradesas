@@ -83,7 +83,7 @@ class PricingPlanAdmin(admin.ModelAdmin):
     )
 
 
-from accounts.models import ReferralCode, ReferralSignup, UserAuditLog
+from accounts.models import Coupon, ReferralCode, ReferralSignup, UserAuditLog
 
 
 @admin.register(ReferralCode)
@@ -114,3 +114,11 @@ class UserAuditLogAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False  # immutable log — no edits
+
+
+@admin.register(Coupon)
+class CouponAdmin(admin.ModelAdmin):
+    list_display = ["code", "discount_type", "discount_value", "used_count", "max_uses", "is_active", "valid_until"]
+    list_filter = ["discount_type", "is_active"]
+    search_fields = ["code"]
+    readonly_fields = ["used_count", "created_at"]

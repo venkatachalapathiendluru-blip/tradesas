@@ -1452,6 +1452,18 @@ def razorpay_subscribe(request):
     if plan not in PLAN_PRICES:
         return JsonResponse({"error": "Invalid plan selected"}, status=400)
 
+    # ── Coupon discount ───────────────────────────────────────────────────
+    coupon_obj = None
+    coupon_code = body.get("coupon_code", "").strip().upper()
+    if coupon_code:
+        from accounts.models import Coupon
+        try:
+            coupon_obj = Coupon.objects.get(code=coupon_code)
+            if not coupon_obj.is_valid or not coupon_obj.applies_to_plan(plan):
+                coupon_obj = None
+        except Coupon.DoesNotExist:
+            coupon_obj = None
+
     user = request.user
     sub = _get_or_create_subscription(user)
 
@@ -1464,9 +1476,19 @@ def razorpay_subscribe(request):
                 "daily":    "Day Pass — Full access for 24 hours",
                 "lifetime": "Lifetime Access — pay once, use forever",
             }
+            base_amount = PLAN_PRICES[plan]
+            if coupon_obj:
+                discount = coupon_obj.compute_discount_paise(base_amount)
+                final_amount = max(base_amount - discount, 100)  # min ₹1
+                coupon_obj.record_use()
+                from accounts.models import UserAuditLog
+                UserAuditLog.log("PAYMENT_OK", user=user,
+                                 detail={"coupon": coupon_code, "discount_paise": discount, "plan": plan})
+            else:
+                final_amount = base_amount
             order = client.order.create(
                 {
-                    "amount": PLAN_PRICES[plan],
+                    "amount": final_amount,
                     "currency": "INR",
                     "receipt": f"{plan}_{user.id}_{int(_time.time())}",
                     "notes": {"user_id": str(user.id), "email": user.email, "plan": plan},
@@ -2846,3 +2868,47 @@ def referral_code_validate(request, code):
         })
     except ReferralCode.DoesNotExist:
         return JsonResponse({"valid": False}, status=404)
+
+
+@require_GET
+def coupon_validate(request):
+    """
+    GET /accounts/coupon/validate/?code=PROMO50&plan=monthly
+
+    Returns discount info so the frontend can show the discounted price
+    before creating the Razorpay order. Does NOT consume the coupon — that
+    happens inside razorpay_subscribe when the order is created.
+    """
+    from accounts.models import Coupon
+
+    code = request.GET.get("code", "").strip().upper()
+    plan = request.GET.get("plan", "monthly")
+
+    if not code:
+        return JsonResponse({"valid": False, "error": "No code provided"}, status=400)
+
+    try:
+        coupon = Coupon.objects.get(code=code)
+    except Coupon.DoesNotExist:
+        return JsonResponse({"valid": False, "error": "Invalid promo code"}, status=404)
+
+    if not coupon.is_valid:
+        return JsonResponse({"valid": False, "error": "Code is expired or used up"}, status=400)
+
+    if not coupon.applies_to_plan(plan):
+        return JsonResponse({"valid": False, "error": f"Code not valid for {plan} plan"}, status=400)
+
+    original_paise = PLAN_PRICES.get(plan, 0)
+    discount_paise = coupon.compute_discount_paise(original_paise)
+    final_paise = original_paise - discount_paise
+
+    return JsonResponse({
+        "valid": True,
+        "code": coupon.code,
+        "discount_type": coupon.discount_type,
+        "discount_value": str(coupon.discount_value),
+        "original_price": original_paise // 100,
+        "discount_amount": discount_paise // 100,
+        "final_price": final_paise // 100,
+        "savings_pct": round(discount_paise / original_paise * 100, 1) if original_paise else 0,
+    })

@@ -65,4 +65,6 @@ urlpatterns = [
     # Referral System
     path("referral/", views.referral_dashboard, name="referral_dashboard"),
     path("referral/validate/<str:code>/", views.referral_code_validate, name="referral_code_validate"),
+    # Coupon / promo codes
+    path("coupon/validate/", views.coupon_validate, name="coupon_validate"),
 ]
