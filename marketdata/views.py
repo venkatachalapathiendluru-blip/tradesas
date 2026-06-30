@@ -14543,3 +14543,34 @@ def events_api(request):
             "days_away": ev.days_away,
         })
     return JsonResponse({"events": data, "count": len(data)})
+
+
+@login_required
+def walk_forward_report(request):
+    """
+    GET /marketdata/walk-forward/
+    Walk-forward robustness report for NIFTY/SENSEX/BANKNIFTY.
+    Runs on-demand (slow, ~10s) — results cached in Redis for 6 hours.
+    """
+    from django.core.cache import cache
+    from backtesting.walk_forward import run_walk_forward_task
+
+    index = request.GET.get("index", "NIFTY").upper()
+    refresh = request.GET.get("refresh", "") == "1"
+
+    cache_key = f"walk_forward_report:{index}"
+    result = None if refresh else cache.get(cache_key)
+
+    running = False
+    if result is None:
+        try:
+            result = run_walk_forward_task(index=index)
+            cache.set(cache_key, result, timeout=21600)  # 6 hours
+        except Exception as exc:
+            result = {"error": str(exc), "index": index}
+
+    return render(request, "marketdata/walk_forward.html", {
+        "result": result,
+        "index": index,
+        "active_nav": "backtest",
+    })

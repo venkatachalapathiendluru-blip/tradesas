@@ -111,6 +111,7 @@ urlpatterns = [
     path("api/backtest/run/", views.backtest_run_api, name="backtest_run_api"),
     path("api/backtest/status/", views.backtest_status_api, name="backtest_status_api"),
     path("api/backtest/bhav/", views.backtest_bhav_api, name="backtest_bhav_api"),
+    path("walk-forward/", views.walk_forward_report, name="walk_forward"),
     # ── Upstox OAuth ─────────────────────────────────────────────────
     path("upstox/auth/", views.upstox_auth, name="upstox_auth"),
     path("upstox/callback/", views.upstox_callback, name="upstox_callback"),

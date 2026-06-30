@@ -1,0 +1,205 @@
+{% extends "marketdata/base_trading.html" %}
+
+{% block title %}Walk-Forward Report — {{ index }} — StrykeX{% endblock %}
+
+{% block extra_head %}
+<style>
+  .wf-card {
+    background: var(--s1);
+    border: 1px solid rgba(59,130,246,.15);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .robust-badge {
+    display: inline-block;
+    padding: 4px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: .9rem;
+    letter-spacing: .03em;
+  }
+  .robust { background: rgba(34,197,94,.15); color: #22c55e; border: 1px solid rgba(34,197,94,.3); }
+  .overfit { background: rgba(239,68,68,.15); color: #ef4444; border: 1px solid rgba(239,68,68,.3); }
+  .window-row:hover { background: rgba(59,130,246,.05); }
+  .wr-bar {
+    display: inline-block;
+    height: 8px;
+    border-radius: 4px;
+    background: #3b82f6;
+    vertical-align: middle;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4">
+
+  <!-- Header -->
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+    <div>
+      <h4 class="mb-1" style="color:#e2e8f0;font-weight:700;">Walk-Forward Report</h4>
+      <p class="mb-0" style="color:#64748b;font-size:.85rem;">
+        Out-of-sample robustness test — validates signal engine against unseen data windows
+      </p>
+    </div>
+    <div class="d-flex gap-2">
+      {% for idx in "NIFTY,SENSEX,BANKNIFTY"|split:"," %}
+      <a href="?index={{ idx }}"
+         class="btn btn-sm {% if index == idx %}active{% endif %}"
+         style="{% if index == idx %}background:#3b82f6;color:#fff;{% else %}background:rgba(59,130,246,.1);color:#60a5fa;{% endif %}border:1px solid rgba(59,130,246,.3);">
+        {{ idx }}
+      </a>
+      {% endfor %}
+      <a href="?index={{ index }}&refresh=1" class="btn btn-sm"
+         style="background:rgba(251,191,36,.1);color:#fbbf24;border:1px solid rgba(251,191,36,.3);">
+        ↻ Refresh
+      </a>
+    </div>
+  </div>
+
+  {% if result.error %}
+  <div class="wf-card">
+    <div style="color:#f87171;font-size:.9rem;">⚠ {{ result.error }}</div>
+    <div style="color:#64748b;font-size:.8rem;margin-top:8px;">
+      Walk-forward requires historical MarketRecord data (interval=1d).
+      Run the daily signal generation for 30+ days to populate the DB.
+    </div>
+  </div>
+
+  {% else %}
+  <!-- Summary KPI row -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-2">
+      <div class="wf-card text-center">
+        <div style="font-size:1.5rem;font-weight:700;color:#e2e8f0;font-family:'JetBrains Mono',monospace;">
+          {{ result.windows_tested }}
+        </div>
+        <div style="color:#64748b;font-size:.75rem;">Windows</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="wf-card text-center">
+        <div style="font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;
+          color:{% if result.aggregate_oos_win_rate >= 55 %}#22c55e{% elif result.aggregate_oos_win_rate >= 45 %}#fbbf24{% else %}#ef4444{% endif %}">
+          {{ result.aggregate_oos_win_rate }}%
+        </div>
+        <div style="color:#64748b;font-size:.75rem;">OOS Win Rate</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="wf-card text-center">
+        <div style="font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;
+          color:{% if result.aggregate_oos_avg_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">
+          {% if result.aggregate_oos_avg_pnl >= 0 %}+{% endif %}{{ result.aggregate_oos_avg_pnl }}%
+        </div>
+        <div style="color:#64748b;font-size:.75rem;">OOS Avg P&L</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="wf-card text-center">
+        <div style="font-size:1.5rem;font-weight:700;color:#60a5fa;font-family:'JetBrains Mono',monospace;">
+          {{ result.aggregate_oos_sharpe }}
+        </div>
+        <div style="color:#64748b;font-size:.75rem;">OOS Sharpe</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="wf-card text-center">
+        <div style="font-size:1.5rem;font-weight:700;color:#f87171;font-family:'JetBrains Mono',monospace;">
+          -{{ result.aggregate_oos_max_dd }}%
+        </div>
+        <div style="color:#64748b;font-size:.75rem;">Max Drawdown</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-2">
+      <div class="wf-card text-center">
+        <div style="font-size:1.5rem;font-weight:700;font-family:'JetBrains Mono',monospace;
+          color:{% if result.efficiency_ratio >= 0.7 %}#22c55e{% else %}#f87171{% endif %}">
+          {{ result.efficiency_ratio }}
+        </div>
+        <div style="color:#64748b;font-size:.75rem;">Efficiency Ratio</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Verdict -->
+  <div class="wf-card mb-4">
+    <div class="d-flex align-items-center gap-3 flex-wrap">
+      <span class="robust-badge {% if result.is_robust %}robust{% else %}overfit{% endif %}">
+        {% if result.is_robust %}✓ STRATEGY ROBUST{% else %}✗ OVER-FIT WARNING{% endif %}
+      </span>
+      <div style="color:#94a3b8;font-size:.88rem;">
+        {% if result.is_robust %}
+          OOS efficiency ratio ≥ 0.70 — the signal engine performs consistently on unseen data.
+          Suitable for live trading.
+        {% else %}
+          OOS efficiency ratio {{ result.efficiency_ratio }} < 0.70 — strategy may be fitted to historical data.
+          Review entry conditions before live deployment.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Window breakdown table -->
+  {% if result.windows %}
+  <div class="wf-card">
+    <h6 style="color:#94a3b8;font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px;">
+      Window-by-Window Breakdown (IS = In-Sample, OOS = Out-of-Sample)
+    </h6>
+    <div style="overflow-x:auto;">
+      <table style="width:100%;border-collapse:collapse;font-size:.83rem;">
+        <thead>
+          <tr style="border-bottom:1px solid rgba(59,130,246,.15);">
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;text-align:left;">Window</th>
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;text-align:left;">IS Period</th>
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;">IS WR%</th>
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;text-align:left;">OOS Period</th>
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;">OOS WR%</th>
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;">OOS P&L</th>
+            <th style="padding:8px 10px;color:#64748b;font-weight:600;">Degradation</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for w in result.windows %}
+          <tr class="window-row" style="border-bottom:1px solid rgba(255,255,255,.04);">
+            <td style="padding:9px 10px;color:#e2e8f0;font-family:'JetBrains Mono',monospace;font-weight:700;">
+              #{{ w.id }}
+            </td>
+            <td style="padding:9px 10px;color:#64748b;font-size:.78rem;">{{ w.train }}</td>
+            <td style="padding:9px 10px;text-align:center;">
+              <span style="color:#94a3b8;">{{ w.is_wr }}%</span>
+              <span class="wr-bar" style="width:{{ w.is_wr|floatformat:0 }}px;max-width:60px;opacity:.4;margin-left:4px;"></span>
+            </td>
+            <td style="padding:9px 10px;color:#64748b;font-size:.78rem;">{{ w.test }}</td>
+            <td style="padding:9px 10px;text-align:center;">
+              <span style="color:{% if w.oos_wr >= 55 %}#22c55e{% elif w.oos_wr >= 45 %}#fbbf24{% else %}#ef4444{% endif %}">
+                {{ w.oos_wr }}%
+              </span>
+              <span class="wr-bar" style="width:{{ w.oos_wr|floatformat:0 }}px;max-width:60px;
+                background:{% if w.oos_wr >= 55 %}#22c55e{% elif w.oos_wr >= 45 %}#fbbf24{% else %}#ef4444{% endif %};
+                margin-left:4px;"></span>
+            </td>
+            <td style="padding:9px 10px;text-align:center;font-family:'JetBrains Mono',monospace;
+              color:{% if w.oos_pnl >= 0 %}#22c55e{% else %}#ef4444{% endif %}">
+              {% if w.oos_pnl >= 0 %}+{% endif %}{{ w.oos_pnl }}%
+            </td>
+            <td style="padding:9px 10px;text-align:center;font-family:'JetBrains Mono',monospace;
+              color:{% if w.wr_degradation <= 5 %}#22c55e{% elif w.wr_degradation <= 15 %}#fbbf24{% else %}#ef4444{% endif %}">
+              {% if w.wr_degradation > 0 %}-{% endif %}{{ w.wr_degradation }}%
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div style="color:#475569;font-size:.72rem;margin-top:12px;">
+      Degradation = IS Win Rate − OOS Win Rate. ≤ 5% = good, ≤ 15% = acceptable, > 15% = over-fit risk.
+      Efficiency ratio = avg OOS WR ÷ avg IS WR. Robust if ≥ 0.70. Results cached 6 hours — click Refresh to recompute.
+    </div>
+  </div>
+  {% endif %}
+
+  {% endif %}
+
+</div>
+{% endblock %}
