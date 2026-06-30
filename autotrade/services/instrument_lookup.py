@@ -18,67 +18,94 @@ LOT_SIZES = {
     "FINNIFTY": 25,
 }
 
-INSTRUMENT_URLS = {
-    "NSE": "https://assets.upstox.com/market-assets/instruments/v1/NSE.json.gz",
-    "BSE": "https://assets.upstox.com/market-assets/instruments/v1/BSE.json.gz",
+TRACKED_NAMES = set(LOT_SIZES.keys())
+
+# Upstox option-chain API instrument_key for each index
+INDEX_INSTRUMENT_KEY = {
+    "NIFTY":    "NSE_INDEX|Nifty 50",
+    "BANKNIFTY": "NSE_INDEX|Nifty Bank",
+    "SENSEX":   "BSE_INDEX|SENSEX",
+    "MIDCPNIFTY": "NSE_INDEX|NIFTY MID SELECT",
+    "FINNIFTY": "NSE_INDEX|Nifty Fin Service",
 }
 
-TRACKED_NAMES = set(LOT_SIZES.keys())
+
+def _upcoming_expiries(index: str, n: int = 3) -> list:
+    """Return the next n expiry dates for the given index (heuristic using weekday rules)."""
+    today = date.today()
+    expiries = []
+    d = today
+    # NIFTY: weekly Tuesday. BANKNIFTY: monthly last Tuesday. SENSEX: weekly Thursday.
+    target_weekday = {"NIFTY": 1, "BANKNIFTY": 1, "SENSEX": 3}.get(index.upper(), 1)
+    while len(expiries) < n:
+        if d.weekday() == target_weekday and d >= today:
+            expiries.append(d)
+        d += timedelta(days=1)
+        if d > today + timedelta(days=90):
+            break
+    return expiries
 
 
 def refresh_instruments() -> int:
     """
-    Download NSE + BSE F&O instrument master from Upstox and store in DB.
+    Populate UpstoxInstrumentCache using the Upstox option-chain API.
+    Falls back to zero-fill if the token is unavailable.
     Returns number of instruments cached.
     """
+    from django.core.cache import cache
     from autotrade.models import UpstoxInstrumentCache
 
+    token = cache.get("upstox_access_token")
+    if not token:
+        logger.warning("refresh_instruments: no Upstox token — cache not populated")
+        return 0
+
     today = date.today()
-    cutoff = today + timedelta(days=21)  # next 3 weeks
     records = []
 
-    for exchange, url in INSTRUMENT_URLS.items():
-        try:
-            resp = requests.get(url, timeout=30)
-            resp.raise_for_status()
-            with gzip.open(io.BytesIO(resp.content)) as f:
-                instruments = json.load(f)
-        except Exception as e:
-            logger.error("Instrument download failed (%s): %s", exchange, e)
-            continue
-
-        for inst in instruments:
-            itype = inst.get("instrument_type", "")
-            if itype not in ("CE", "PE"):
-                continue
-            name = inst.get("underlying_symbol") or inst.get("name", "")
-            if name not in TRACKED_NAMES:
-                continue
-            expiry_str = (inst.get("expiry") or "")[:10]
+    for idx_name, inst_key in INDEX_INSTRUMENT_KEY.items():
+        lot = LOT_SIZES.get(idx_name, 65)
+        for expiry_date in _upcoming_expiries(idx_name, n=3):
             try:
-                expiry = date.fromisoformat(expiry_str)
-            except ValueError:
-                continue
-            if expiry < today or expiry > cutoff:
+                resp = requests.get(
+                    "https://api.upstox.com/v2/option/chain",
+                    params={
+                        "instrument_key": inst_key,
+                        "expiry_date": str(expiry_date),
+                    },
+                    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                    timeout=15,
+                )
+                resp.raise_for_status()
+                strikes = resp.json().get("data") or []
+            except Exception as exc:
+                logger.warning("Instrument chain fetch failed %s %s: %s", idx_name, expiry_date, exc)
                 continue
 
-            records.append(
-                UpstoxInstrumentCache(
-                    instrument_key=inst["instrument_key"],
-                    exchange=inst.get("exchange", exchange + "_FO"),
-                    name=name,
-                    tradingsymbol=inst.get("tradingsymbol", ""),
-                    expiry=expiry,
-                    strike=float(inst.get("strike_price", 0)),
-                    lot_size=int(inst.get("lot_size") or LOT_SIZES.get(name, 65)),
-                    instrument_type=itype,
-                )
-            )
+            for row in strikes:
+                strike_price = float(row.get("strike_price") or 0)
+                for side, itype in (("call_options", "CE"), ("put_options", "PE")):
+                    opt = row.get(side) or {}
+                    ikey = opt.get("instrument_key")
+                    if not ikey:
+                        continue
+                    records.append(UpstoxInstrumentCache(
+                        instrument_key=ikey,
+                        exchange=ikey.split("|")[0] if "|" in ikey else "NSE_FO",
+                        name=idx_name,
+                        tradingsymbol=opt.get("market_data", {}).get("tradingsymbol", ""),
+                        expiry=expiry_date,
+                        strike=strike_price,
+                        lot_size=lot,
+                        instrument_type=itype,
+                    ))
 
     if records:
         UpstoxInstrumentCache.objects.all().delete()
         UpstoxInstrumentCache.objects.bulk_create(records, ignore_conflicts=True)
-        logger.info("Instrument cache refreshed: %d records", len(records))
+        logger.info("Instrument cache refreshed via API: %d records", len(records))
+    else:
+        logger.warning("refresh_instruments: 0 records — option chain returned no data")
 
     return len(records)
 

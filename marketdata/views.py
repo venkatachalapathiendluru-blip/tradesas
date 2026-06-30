@@ -14572,5 +14572,6 @@ def walk_forward_report(request):
     return render(request, "marketdata/walk_forward.html", {
         "result": result,
         "index": index,
+        "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
         "active_nav": "backtest",
     })

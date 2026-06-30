@@ -625,40 +625,24 @@ def run_fast_execute(
         refresh_instruments()
         instrument_key, lot_size = get_instrument_key(index, strike, option_type)
 
-    loop = asyncio.get_event_loop()
-    if loop.is_running():
-        # Already inside an async context (FastAPI) — schedule as task
-        import concurrent.futures
+    # Python 3.10+: asyncio.get_running_loop() raises RuntimeError when no loop is running.
+    # In Celery workers (sync threads) there is no running loop — skip async path entirely
+    # to avoid Django SynchronousOnlyOperation errors from within the coroutine.
+    import concurrent.futures
+    try:
+        asyncio.get_running_loop()
+        _loop_running = True
+    except RuntimeError:
+        _loop_running = False
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            fut = pool.submit(
-                asyncio.run,
-                _engine.execute_all_users(
-                    instrument_key,
-                    lot_size,
-                    index,
-                    strike,
-                    option_type,
-                    entry_lo,
-                    sl_price,
-                    target_price,
-                    confidence,
-                    signal_ref,
-                ),
-            )
-            return fut.result(timeout=10)
-    else:
-        return loop.run_until_complete(
-            _engine.execute_all_users(
-                instrument_key,
-                lot_size,
-                index,
-                strike,
-                option_type,
-                entry_lo,
-                sl_price,
-                target_price,
-                confidence,
-                signal_ref,
-            )
-        )
+    if not _loop_running:
+        # Celery / sync Django context — return empty to let Celery fall through to legacy
+        return []
+
+    # FastAPI / async context — run in a fresh thread so asyncio.run() is safe
+    coro = _engine.execute_all_users(
+        instrument_key, lot_size, index, strike, option_type,
+        entry_lo, sl_price, target_price, confidence, signal_ref,
+    )
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result(timeout=10)

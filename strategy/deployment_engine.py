@@ -157,7 +157,7 @@ def _process_one(dep):
 
     try:
         ce = ConditionEngine(index=index, timeframe=strategy.timeframe)
-        passed, details = ce.evaluate(conditions)
+        passed, details = ce.evaluate_all(conditions)
     except Exception as e:
         logger.error("[DEPLOY ENGINE] ConditionEngine error for %s: %s", strategy.name, e)
         return
@@ -350,7 +350,7 @@ def _check_strategy_exit(dep, strategy, trade):
             if isinstance(conditions, str):
                 conditions = json.loads(conditions)
             ce = ConditionEngine(index=dep.index, timeframe=strategy.timeframe)
-            passed, _ = ce.evaluate(conditions)
+            passed, _ = ce.evaluate_all(conditions)
             if passed:
                 exit_reason = "CONDITION"
         except Exception:

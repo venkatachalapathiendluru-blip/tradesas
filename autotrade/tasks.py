@@ -88,28 +88,25 @@ def execute_auto_trade(
         executed = sum(1 for r in results if r.success)
         skipped = [r.skip_reason for r in results if r.skip_reason]
         ms = (time.perf_counter() - t0) * 1000
-        logger.info(
-            "[FAST] %s %s%s fan-out → %d executed, %d skipped in %.1fms",
-            index,
-            strike,
-            option_type,
-            executed,
-            len(skipped),
-            ms,
-        )
+        if results:
+            logger.info(
+                "[FAST] %s %s%s fan-out → %d executed, %d skipped in %.1fms",
+                index, strike, option_type, executed, len(skipped), ms,
+            )
+        else:
+            # Sync context (Celery): fast async path skipped; use legacy synchronous path
+            _legacy_execute(
+                index, strike, option_type, entry_price,
+                sl_price, target_price, confidence, signal_ref,
+            )
+            executed = 0
         if skipped:
             logger.debug("[FAST] Skip reasons: %s", skipped)
     except Exception as exc:
         logger.error("Fast execute failed, falling back to legacy: %s", exc)
         _legacy_execute(
-            index,
-            strike,
-            option_type,
-            entry_price,
-            sl_price,
-            target_price,
-            confidence,
-            signal_ref,
+            index, strike, option_type, entry_price,
+            sl_price, target_price, confidence, signal_ref,
         )
         executed = -1
 
@@ -303,11 +300,10 @@ def _execute_for_user(
     if is_paper:
         # Use live LTP as entry price for paper trades (more realistic simulation)
         live_entry = _get_live_ltp(index, strike, option_type) or float(entry_price)
-        # Recalculate SL/T1 proportionally using live entry
-        ratio = live_entry / max(float(entry_price), 1)
-        live_sl = round(float(sl_price) * ratio, 2)
-        live_t1 = round(float(target_price) * ratio, 2)
         actual_entry = round(live_entry, 2)
+        # SL and target are ABSOLUTE price levels from the signal — don't scale them
+        live_sl = float(sl_price)
+        live_t1 = float(target_price)
 
         cost = round(actual_entry * qty, 2)
         vbal = float(profile.virtual_balance)
@@ -554,9 +550,9 @@ def paper_trade_signal(
     live_ltp = _get_live_ltp(index, strike, option_type) or float(entry_price)
     if live_ltp <= 0:
         live_ltp = float(entry_price)
-    ratio = live_ltp / max(float(entry_price), 1)
-    live_sl = round(float(sl_price) * ratio, 2)
-    live_t1 = round(float(target_price) * ratio, 2)
+    # SL and target are ABSOLUTE price levels from the signal — don't scale them
+    live_sl = float(sl_price)
+    live_t1 = float(target_price)
 
     created = 0
     for profile in AutoTradeProfile.objects.filter(user__is_active=True).select_related(
