@@ -1,0 +1,204 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Smart Alerts — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text:#E2E8F0;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.al-header{display:flex;align-items:center;justify-content:space-between;padding:16px 0 12px;border-bottom:1px solid rgba(59,130,246,.15);margin-bottom:16px;flex-wrap:wrap;gap:10px}
+.al-title{font-size:22px;font-weight:800;color:#fff}.al-title span{color:var(--amber)}
+.al-sub{font-size:11px;color:var(--text-muted);margin-top:2px}
+
+/* Create form */
+.create-panel{background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.14);border-radius:var(--radius);padding:16px;margin-bottom:18px}
+.create-panel h3{font-size:11px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.5px;margin:0 0 12px}
+.form-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.fg{display:flex;flex-direction:column;gap:3px}
+.fg label{font-size:10px;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
+.fg input,.fg select{background:var(--bg-surface);border:1px solid rgba(59,130,246,.2);color:#fff;border-radius:5px;padding:6px 9px;font-size:12px}
+.fg input[type=checkbox]{width:auto;height:auto;accent-color:var(--blue)}
+.chk-grp{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text);margin-top:6px}
+.btn-create{padding:7px 16px;background:var(--amber);color:#000;border:none;border-radius:6px;font-size:12px;font-weight:800;cursor:pointer;align-self:flex-end;height:32px}
+.create-msg{margin-top:8px;font-size:11px;display:none}
+
+/* Alert table */
+.alerts-wrap{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);overflow:hidden}
+.al-table{width:100%;border-collapse:collapse;font-size:12px}
+.al-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;background:rgba(16,22,36,.5)}
+.al-table td{padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.04);vertical-align:middle}
+.al-table tr:last-child td{border-bottom:none}
+.st-active{background:rgba(34,197,94,.12);color:var(--green);border:1px solid rgba(34,197,94,.2);padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700}
+.st-paused{background:rgba(245,158,11,.1);color:var(--amber);border:1px solid rgba(245,158,11,.2);padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700}
+.st-fired{background:rgba(100,116,139,.1);color:var(--text-muted);border:1px solid rgba(100,116,139,.15);padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700}
+.st-expired{background:rgba(239,68,68,.06);color:#fca5a5;border:1px solid rgba(239,68,68,.15);padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700}
+.act-btn{padding:4px 8px;border-radius:4px;font-size:10px;font-weight:700;cursor:pointer;border:1px solid;margin-right:4px}
+.btn-pause{background:rgba(245,158,11,.08);color:var(--amber);border-color:rgba(245,158,11,.2)}
+.btn-resume{background:rgba(34,197,94,.08);color:var(--green);border-color:rgba(34,197,94,.2)}
+.btn-del{background:rgba(239,68,68,.08);color:var(--red);border-color:rgba(239,68,68,.2)}
+.delivery-chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{padding:1px 5px;border-radius:4px;font-size:9px;font-weight:600;background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.15)}
+.empty-state{text-align:center;padding:40px;color:var(--text-muted);font-size:12px}
+</style>
+
+<div class="al-header">
+  <div>
+    <div class="al-title">Smart <span>Alerts</span></div>
+    <div class="al-sub">Multi-condition alerts delivered via Telegram, email, or webhook · {{ alerts|length }} configured</div>
+  </div>
+</div>
+
+<!-- Create form -->
+<div class="create-panel">
+  <h3>+ New Alert</h3>
+  <div class="form-row">
+    <div class="fg" style="min-width:140px">
+      <label>Name</label>
+      <input type="text" id="al-name" placeholder="e.g. NIFTY Breakout" maxlength="80">
+    </div>
+    <div class="fg" style="min-width:130px">
+      <label>Instrument</label>
+      <select id="al-inst">
+        {% for inst in instruments %}<option value="{{ inst }}">{{ inst }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="fg" style="min-width:160px">
+      <label>Condition</label>
+      <select id="al-cond" onchange="updateThresholdLabel()">
+        {% for val, label in condition_choices %}
+        <option value="{{ val }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="fg" style="width:100px" id="thresh-wrap">
+      <label id="thresh-lbl">Threshold</label>
+      <input type="number" id="al-thresh" placeholder="e.g. 24500" step="0.5">
+    </div>
+    <div class="fg" style="width:80px" id="dir-wrap" style="display:none">
+      <label>Direction</label>
+      <select id="al-dir"><option value="">Any</option><option value="CE">CE</option><option value="PE">PE</option></select>
+    </div>
+    <div class="fg" style="width:70px">
+      <label>Expires (days)</label>
+      <input type="number" id="al-expires" value="30" min="1" max="365">
+    </div>
+    <div class="fg" style="width:80px">
+      <label>Cooldown (min)</label>
+      <input type="number" id="al-cooldown" value="30" min="5">
+    </div>
+  </div>
+  <div style="display:flex;gap:16px;margin-top:10px;align-items:center;flex-wrap:wrap">
+    <label class="chk-grp"><input type="checkbox" id="al-tg" checked> Telegram</label>
+    <label class="chk-grp"><input type="checkbox" id="al-email"> Email</label>
+    <label class="chk-grp"><input type="checkbox" id="al-wh"> Webhook</label>
+    <label class="chk-grp"><input type="checkbox" id="al-repeat"> Repeat (re-arm after firing)</label>
+    <button class="btn-create" onclick="createAlert()">+ Create Alert</button>
+  </div>
+  <div id="al-msg" class="create-msg"></div>
+</div>
+
+<!-- Alert table -->
+<div class="alerts-wrap">
+  {% if alerts %}
+  <table class="al-table">
+    <thead>
+      <tr><th>Name</th><th>Instrument</th><th>Condition</th><th>Threshold</th><th>Delivery</th><th>Fired</th><th>Status</th><th>Actions</th></tr>
+    </thead>
+    <tbody>
+      {% for a in alerts %}
+      <tr id="al-row-{{ a.id }}">
+        <td style="font-weight:700;color:#fff">{{ a.name }}</td>
+        <td style="font-family:'JetBrains Mono',monospace;color:var(--blue)">{{ a.instrument }}</td>
+        <td style="font-size:11px;color:var(--text-muted)">{{ a.get_condition_type_display }}</td>
+        <td style="font-family:'JetBrains Mono',monospace">
+          {% if a.threshold_value %}{{ a.threshold_value|floatformat:1 }}{% else %}—{% endif %}
+          {% if a.direction_filter %}<span style="color:var(--text-muted);font-size:10px">({{ a.direction_filter }})</span>{% endif %}
+        </td>
+        <td>
+          <div class="delivery-chips">
+            {% if a.notify_telegram %}<span class="chip">TG</span>{% endif %}
+            {% if a.notify_email %}<span class="chip">Email</span>{% endif %}
+            {% if a.notify_webhook %}<span class="chip">Hook</span>{% endif %}
+            {% if a.repeat %}<span class="chip" style="background:rgba(167,139,250,.1);color:var(--purple);border-color:rgba(167,139,250,.2)">Repeat</span>{% endif %}
+          </div>
+        </td>
+        <td style="font-family:'JetBrains Mono',monospace">{{ a.fired_count }}</td>
+        <td>
+          <span class="st-{{ a.status }}">{{ a.status|upper }}</span>
+        </td>
+        <td>
+          {% if a.status == 'active' %}
+          <button class="act-btn btn-pause" onclick="alertAction({{ a.id }}, 'pause')">Pause</button>
+          {% elif a.status == 'paused' %}
+          <button class="act-btn btn-resume" onclick="alertAction({{ a.id }}, 'resume')">Resume</button>
+          {% endif %}
+          <button class="act-btn btn-del" onclick="alertAction({{ a.id }}, 'delete')">Del</button>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    No alerts configured yet.<br>
+    <span style="font-size:11px;margin-top:4px;display:block">Create one above — get a Telegram message when NIFTY breaks a level, VIX spikes, or a scanner signal fires.</span>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+function getCsrf(){var c=document.cookie.match(/csrftoken=([^;]+)/);return c?c[1]:'';}
+
+function updateThresholdLabel() {
+  var cond = document.getElementById('al-cond').value;
+  var lbl = document.getElementById('thresh-lbl');
+  var dirWrap = document.getElementById('dir-wrap');
+  var threshWrap = document.getElementById('thresh-wrap');
+  var labels = {
+    'SPOT_CROSS_ABOVE':'Spot Level','SPOT_CROSS_BELOW':'Spot Level',
+    'IV_RANK_ABOVE':'IVR Threshold','IV_RANK_BELOW':'IVR Threshold',
+    'PCR_ABOVE':'PCR Level','PCR_BELOW':'PCR Level',
+    'VIX_ABOVE':'VIX Level','VIX_BELOW':'VIX Level',
+    'SCAN_SIGNAL':'Min Score','SIGNAL_DIRECTION':'—',
+  };
+  lbl.textContent = labels[cond] || 'Threshold';
+  dirWrap.style.display = cond === 'SIGNAL_DIRECTION' ? '' : 'none';
+  threshWrap.style.display = cond === 'SIGNAL_DIRECTION' ? 'none' : '';
+}
+
+function createAlert() {
+  var msg = document.getElementById('al-msg');
+  var payload = {
+    action: 'create',
+    name: document.getElementById('al-name').value,
+    instrument: document.getElementById('al-inst').value,
+    condition_type: document.getElementById('al-cond').value,
+    threshold_value: parseFloat(document.getElementById('al-thresh').value) || null,
+    direction_filter: document.getElementById('al-dir') ? document.getElementById('al-dir').value : '',
+    notify_telegram: document.getElementById('al-tg').checked,
+    notify_email: document.getElementById('al-email').checked,
+    notify_webhook: document.getElementById('al-wh').checked,
+    repeat: document.getElementById('al-repeat').checked,
+    cooldown_minutes: parseInt(document.getElementById('al-cooldown').value) || 30,
+    expires_days: parseInt(document.getElementById('al-expires').value) || 30,
+  };
+  if (!payload.name.trim()) { msg.style.display='block'; msg.style.color='var(--red)'; msg.textContent='Name required'; return; }
+  fetch('/autotrade/alerts/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCsrf()},
+    body: JSON.stringify(payload),
+  }).then(r=>r.json()).then(d=>{
+    if (d.success) { msg.style.display='block'; msg.style.color='var(--green)'; msg.textContent='✓ Alert created'; setTimeout(()=>location.reload(),1200); }
+    else { msg.style.display='block'; msg.style.color='var(--red)'; msg.textContent='Error: '+(d.error||'unknown'); }
+  }).catch(e=>{msg.style.display='block';msg.style.color='var(--red)';msg.textContent='Network error';});
+}
+
+function alertAction(id, action) {
+  fetch('/autotrade/alerts/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCsrf()},
+    body: JSON.stringify({action, id}),
+  }).then(r=>r.json()).then(d=>{ if(d.success) location.reload(); });
+}
+updateThresholdLabel();
+</script>
+{% endblock %}

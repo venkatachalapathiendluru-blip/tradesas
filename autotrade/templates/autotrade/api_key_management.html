@@ -1,0 +1,195 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}API Keys — StrykeX{% endblock %}
+
+{% block content %}
+<style>
+:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--bg-surface:#151d2e;--text-muted:#64748B;--radius:10px}
+*{box-sizing:border-box}
+.ak-title{font-size:22px;font-weight:800;color:#fff;margin-bottom:4px}
+.ak-title span{color:var(--blue)}
+.ak-sub{font-size:11px;color:var(--text-muted);margin-bottom:20px}
+
+.ak-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.12);border-radius:var(--radius);padding:20px;margin-bottom:16px;max-width:680px}
+.ak-card h3{font-size:12px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px;margin:0 0 14px}
+
+.key-display{display:flex;align-items:center;gap:10px;background:var(--bg-surface);border:1px solid rgba(59,130,246,.15);border-radius:8px;padding:10px 14px;font-family:'JetBrains Mono',monospace;font-size:13px;color:#93c5fd;word-break:break-all;margin-bottom:14px}
+.copy-btn{padding:5px 10px;background:rgba(59,130,246,.1);color:var(--blue);border:1px solid rgba(59,130,246,.2);border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0}
+
+.tier-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
+.tier-card{background:var(--bg-surface);border:1px solid rgba(59,130,246,.08);border-radius:8px;padding:12px;cursor:pointer;transition:border-color .2s}
+.tier-card:hover,.tier-card.selected{border-color:var(--blue)}
+.tier-card.selected{background:rgba(59,130,246,.08)}
+.tier-name{font-size:13px;font-weight:800;color:#fff;margin-bottom:2px}
+.tier-limit{font-size:11px;color:var(--text-muted)}
+.tier-price{font-size:11px;color:var(--amber);font-weight:700}
+
+.stat-row{display:flex;gap:20px;margin-bottom:16px;flex-wrap:wrap}
+.stat-item{display:flex;flex-direction:column}
+.stat-v{font-size:18px;font-weight:800;font-family:'JetBrains Mono',monospace;color:#fff}
+.stat-l{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
+
+.progress-bar-bg{height:6px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden;margin:4px 0 2px}
+.progress-bar{height:100%;border-radius:99px;background:var(--blue);transition:width .3s}
+
+.btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.btn-primary{padding:8px 16px;background:var(--blue);color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
+.btn-danger{padding:8px 16px;background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.2);border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
+.btn-secondary{padding:8px 16px;background:rgba(59,130,246,.08);color:var(--blue);border:1px solid rgba(59,130,246,.2);border-radius:6px;font-size:12px;font-weight:700;cursor:pointer}
+.msg{margin-top:10px;font-size:12px;display:none;padding:8px 12px;border-radius:6px}
+.msg.ok{background:rgba(34,197,94,.08);color:var(--green);border:1px solid rgba(34,197,94,.2)}
+.msg.err{background:rgba(239,68,68,.08);color:var(--red);border:1px solid rgba(239,68,68,.2)}
+
+.code-block{background:var(--bg-surface);border:1px solid rgba(59,130,246,.12);border-radius:8px;padding:14px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#94a3b8;overflow-x:auto;margin-top:10px}
+.code-block .comment{color:var(--text-muted)}
+.code-block .keyword{color:var(--blue)}
+.code-block .string{color:var(--green)}
+</style>
+
+<div class="ak-title">API <span>Keys</span></div>
+<div class="ak-sub">Use your API key to access the StrykeX Public API — live signals, scanner, option chain, risk data.</div>
+
+{% if api_key %}
+<!-- Existing key info -->
+<div class="ak-card">
+  <h3>Your API Key — {{ api_key.tier|upper }}</h3>
+
+  <div class="key-display" id="key-text">{{ api_key.key|slice:":20" }}…<span style="color:var(--text-muted);font-size:11px;margin-left:auto">(hover to reveal)</span></div>
+
+  <div class="stat-row">
+    <div class="stat-item">
+      <div class="stat-v">{{ api_key.requests_today }}</div>
+      <div class="stat-l">Today</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-v">{{ api_key.daily_limit }}</div>
+      <div class="stat-l">Daily Limit</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-v">{{ api_key.requests_total }}</div>
+      <div class="stat-l">All-time</div>
+    </div>
+    <div class="stat-item">
+      <div class="stat-v" style="color:{% if api_key.is_active %}var(--green){% else %}var(--red){% endif %}">
+        {% if api_key.is_active %}Active{% else %}Revoked{% endif %}
+      </div>
+      <div class="stat-l">Status</div>
+    </div>
+  </div>
+
+  {% if api_key.daily_limit > 0 %}
+  <div>
+    <div style="font-size:10px;color:var(--text-muted);margin-bottom:2px">Daily usage — {{ api_key.requests_today }}/{{ api_key.daily_limit }}</div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar" style="width:{% widthratio api_key.requests_today api_key.daily_limit 100 %}%;background:{% if api_key.is_rate_limited %}var(--red){% else %}var(--blue){% endif %}"></div>
+    </div>
+    {% if api_key.is_rate_limited %}<div style="color:var(--red);font-size:11px;margin-top:4px">⚠ Rate limit reached — resets at midnight IST</div>{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="btn-row">
+    <button class="btn-secondary" onclick="revealKey()">👁 Reveal Key</button>
+    <button class="copy-btn" onclick="copyKey()">Copy</button>
+    <button class="btn-secondary" onclick="doAction('regenerate')">↻ Regenerate</button>
+    <button class="btn-danger" onclick="doAction('revoke')">✕ Revoke</button>
+  </div>
+  <div id="ak-msg" class="msg"></div>
+</div>
+
+<!-- Usage example -->
+<div class="ak-card">
+  <h3>Quick Start</h3>
+  <div class="code-block">
+<span class="comment"># Latest NIFTY signals</span>
+curl -H <span class="string">"Authorization: Bearer {{ api_key.key|slice:":12" }}…"</span> \
+  https://strykex.ai/api/v1/signals/?index=NIFTY
+
+<span class="comment"># Live market snapshot</span>
+curl -H <span class="string">"Authorization: Bearer &lt;your-key&gt;"</span> \
+  https://strykex.ai/api/v1/market/snapshot/
+
+<span class="comment"># Scalp scanner results</span>
+curl -H <span class="string">"Authorization: Bearer &lt;your-key&gt;"</span> \
+  https://strykex.ai/api/v1/scanner/?direction=LONG
+
+<span class="comment"># Check rate limit</span>
+curl -H <span class="string">"Authorization: Bearer &lt;your-key&gt;"</span> \
+  https://strykex.ai/api/v1/keys/
+  </div>
+</div>
+
+{% else %}
+<!-- No key yet -->
+<div class="ak-card">
+  <h3>Create API Key</h3>
+  <p style="font-size:13px;color:var(--text-muted);margin-bottom:14px">
+    Choose your plan tier. Free gives 100 requests/day — enough for personal use.
+    Pro and Institutional tiers unlock scanner, futures positions, and risk endpoints.
+  </p>
+  <div class="tier-grid">
+    <div class="tier-card selected" onclick="selectTier('free', this)">
+      <div class="tier-name">Free</div>
+      <div class="tier-limit">100 req/day</div>
+      <div class="tier-price">Included</div>
+    </div>
+    <div class="tier-card" onclick="selectTier('trader', this)">
+      <div class="tier-name">Trader</div>
+      <div class="tier-limit">1,000 req/day · Scanner access</div>
+      <div class="tier-price">₹499/mo</div>
+    </div>
+    <div class="tier-card" onclick="selectTier('pro', this)">
+      <div class="tier-name">Pro</div>
+      <div class="tier-limit">10,000 req/day · Futures + Risk</div>
+      <div class="tier-price">₹1,499/mo</div>
+    </div>
+    <div class="tier-card" onclick="selectTier('institutional', this)">
+      <div class="tier-name">Institutional</div>
+      <div class="tier-limit">Unlimited · All endpoints</div>
+      <div class="tier-price">₹14,999/mo</div>
+    </div>
+  </div>
+  <input type="hidden" id="selected-tier" value="free">
+  <div class="btn-row">
+    <button class="btn-primary" onclick="doAction('create')">Generate API Key</button>
+  </div>
+  <div id="ak-msg" class="msg"></div>
+</div>
+{% endif %}
+
+<script>
+function getCsrf(){var c=document.cookie.match(/csrftoken=([^;]+)/);return c?c[1]:'';}
+var fullKey = "{{ api_key.key|default:'' }}";
+
+function revealKey() {
+  document.getElementById('key-text').textContent = fullKey;
+}
+function copyKey() {
+  navigator.clipboard.writeText(fullKey);
+  var btn = event.target; btn.textContent = '✓ Copied'; setTimeout(()=>{btn.textContent='Copy';}, 2000);
+}
+function selectTier(tier, el) {
+  document.querySelectorAll('.tier-card').forEach(c=>c.classList.remove('selected'));
+  el.classList.add('selected');
+  document.getElementById('selected-tier').value = tier;
+}
+function doAction(action) {
+  var tier = document.getElementById('selected-tier') ? document.getElementById('selected-tier').value : null;
+  var payload = {action};
+  if (tier) payload.tier = tier;
+  fetch('/autotrade/api-keys/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':getCsrf()},
+    body: JSON.stringify(payload),
+  }).then(r=>r.json()).then(d=>{
+    var msg = document.getElementById('ak-msg');
+    if (d.success) {
+      msg.className = 'msg ok'; msg.style.display = 'block';
+      msg.textContent = action === 'create' ? '✓ Key created: ' + (d.key||'') : '✓ Done. Refreshing…';
+      setTimeout(()=>location.reload(), 1500);
+    } else {
+      msg.className = 'msg err'; msg.style.display = 'block';
+      msg.textContent = 'Error: ' + (d.error||'unknown');
+    }
+  });
+}
+</script>
+{% endblock %}

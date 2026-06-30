@@ -3440,3 +3440,170 @@ def api_performance_attribution(request):
     from autotrade.services.performance_attribution import get_attribution_report
     days = int(request.GET.get("days", 30))
     return JsonResponse(get_attribution_report(request.user, days=days))
+
+
+# ── Phase 7: Scalp Scanner ────────────────────────────────────────────────────
+
+@login_required
+def scanner_dashboard(request):
+    """Multi-instrument live scalp scanner."""
+    from autotrade.services.scalp_scanner import get_latest_scan
+    from autotrade.models import ScanResult
+    from django.utils import timezone
+
+    direction_filter = request.GET.get("dir", "")
+    grade_filter = request.GET.get("grade", "")
+
+    results = get_latest_scan(
+        min_grade=grade_filter or None,
+        direction=direction_filter or None,
+    )
+
+    # Last scan time
+    last_scan = ScanResult.objects.order_by("-scanned_at").first()
+
+    # Split into actionable vs wait
+    actionable = [r for r in results if r["direction"] in ("LONG", "SHORT")]
+    waiting = [r for r in results if r["direction"] == "WAIT"]
+
+    return render(request, "autotrade/scanner.html", {
+        "active_nav": "scanner",
+        "page_title": "Scalp Scanner",
+        "actionable": actionable,
+        "waiting": waiting,
+        "total": len(results),
+        "direction_filter": direction_filter,
+        "grade_filter": grade_filter,
+        "last_scan": last_scan,
+    })
+
+
+@login_required
+def api_scanner_results(request):
+    """GET: latest scanner results as JSON."""
+    from autotrade.services.scalp_scanner import get_latest_scan
+    from django.utils.timezone import localtime
+    results = get_latest_scan()
+    for r in results:
+        if r.get("scanned_at"):
+            r["scanned_at"] = localtime(r["scanned_at"]).strftime("%H:%M")
+    return JsonResponse({"results": results, "count": len(results)})
+
+
+# ── Phase 7: Smart Alerts ─────────────────────────────────────────────────────
+
+@login_required
+def smart_alerts_dashboard(request):
+    """Manage user-defined multi-condition alerts."""
+    from autotrade.models import SmartAlert
+    from autotrade.futures_config import ALL_INSTRUMENTS
+
+    if request.method == "POST" and request.content_type == "application/json":
+        import json
+        data = json.loads(request.body)
+        action = data.get("action")
+
+        if action == "create":
+            import datetime as dt
+            expires_at = None
+            if data.get("expires_days"):
+                from django.utils import timezone
+                expires_at = timezone.now() + dt.timedelta(days=int(data["expires_days"]))
+
+            SmartAlert.objects.create(
+                user=request.user,
+                name=data.get("name", "My Alert"),
+                instrument=data.get("instrument", "NIFTY").upper(),
+                condition_type=data.get("condition_type", "SPOT_CROSS_ABOVE"),
+                threshold_value=float(data.get("threshold_value") or 0) or None,
+                direction_filter=data.get("direction_filter", ""),
+                notify_telegram=data.get("notify_telegram", True),
+                notify_email=data.get("notify_email", False),
+                notify_webhook=data.get("notify_webhook", False),
+                repeat=data.get("repeat", False),
+                cooldown_minutes=int(data.get("cooldown_minutes") or 30),
+                expires_at=expires_at,
+            )
+            return JsonResponse({"success": True})
+
+        if action == "pause":
+            SmartAlert.objects.filter(id=data["id"], user=request.user, status="active").update(status="paused")
+            return JsonResponse({"success": True})
+
+        if action == "resume":
+            SmartAlert.objects.filter(id=data["id"], user=request.user, status="paused").update(status="active")
+            return JsonResponse({"success": True})
+
+        if action == "delete":
+            SmartAlert.objects.filter(id=data["id"], user=request.user).delete()
+            return JsonResponse({"success": True})
+
+        return JsonResponse({"error": "unknown action"}, status=400)
+
+    alerts = SmartAlert.objects.filter(user=request.user).order_by("-created_at")[:100]
+    instruments = sorted(set(
+        ["NIFTY", "BANKNIFTY", "SENSEX"] + list(__import__("autotrade.futures_config", fromlist=["ALL_INSTRUMENTS"]).ALL_INSTRUMENTS.keys())
+    ))
+
+    return render(request, "autotrade/smart_alerts.html", {
+        "active_nav": "smart_alerts",
+        "page_title": "Smart Alerts",
+        "alerts": alerts,
+        "instruments": instruments,
+        "condition_choices": __import__("autotrade.models", fromlist=["SmartAlert"]).SmartAlert.CONDITION_CHOICES,
+    })
+
+
+# ── Phase 7: API Key Management ───────────────────────────────────────────────
+
+@login_required
+def api_key_management(request):
+    """Create / view / revoke user's Phase 7 API key."""
+    from publicapi.models import APIKey
+
+    if request.method == "POST":
+        import json
+        data = json.loads(request.body) if request.content_type == "application/json" else {}
+        action = data.get("action") or request.POST.get("action")
+
+        if action == "create":
+            tier = data.get("tier", "free")
+            if tier not in ("free", "trader", "pro", "institutional"):
+                tier = "free"
+            # Only admins can assign institutional
+            if tier == "institutional" and not request.user.is_staff:
+                tier = "pro"
+            key, created = APIKey.objects.get_or_create(
+                user=request.user,
+                defaults={"tier": tier},
+            )
+            if not created:
+                key.tier = tier
+                key.save(update_fields=["tier"])
+            return JsonResponse({"success": True, "key": key.key, "tier": key.tier})
+
+        if action == "revoke":
+            APIKey.objects.filter(user=request.user).update(is_active=False)
+            return JsonResponse({"success": True})
+
+        if action == "regenerate":
+            import secrets
+            APIKey.objects.filter(user=request.user).update(
+                key=f"sk-{secrets.token_urlsafe(40)}", is_active=True
+            )
+            return JsonResponse({"success": True})
+
+        return JsonResponse({"error": "unknown action"}, status=400)
+
+    # GET
+    api_key = None
+    try:
+        api_key = APIKey.objects.get(user=request.user)
+    except APIKey.DoesNotExist:
+        pass
+
+    return render(request, "autotrade/api_key_management.html", {
+        "active_nav": "api_keys",
+        "page_title": "API Key Management",
+        "api_key": api_key,
+    })

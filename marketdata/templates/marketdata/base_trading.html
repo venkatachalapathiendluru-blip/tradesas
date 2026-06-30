@@ -342,6 +342,16 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">Risk Dashboard</span>
       <span class="nav-badge" style="background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25);">P6</span>
     </a>
+    <a href="/autotrade/scanner/" class="nav-item {% if active_nav == 'scanner' %}active{% endif %}" data-tip="Live scalp scanner · 36 instruments · every 5 min">
+      <div class="nav-ico"><i class="bi bi-radar"></i></div>
+      <span class="nav-label">Scalp Scanner</span>
+      <span class="nav-badge" style="background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);">P7</span>
+    </a>
+    <a href="/autotrade/alerts/" class="nav-item {% if active_nav == 'smart_alerts' %}active{% endif %}" data-tip="Multi-condition alerts · Telegram · email · webhook">
+      <div class="nav-ico"><i class="bi bi-bell-fill"></i></div>
+      <span class="nav-label">Smart Alerts</span>
+      <span class="nav-badge" style="background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);">P7</span>
+    </a>
 
     <!-- ── EDGE LAB: research & analysis ── -->
     <div class="sb-section">Edge Lab</div>

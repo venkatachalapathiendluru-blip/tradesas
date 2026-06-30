@@ -487,6 +487,21 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.refresh_risk_snapshot",
         "schedule": crontab(minute="*/30", hour="9-16", day_of_week="1-5"),
     },
+    # Phase 7: Multi-instrument scalp scanner — every 5 min during market hours
+    "autotrade-scalp-scan": {
+        "task": "autotrade.run_scalp_scan",
+        "schedule": crontab(minute="*/5", hour="9-15", day_of_week="1-5"),
+    },
+    # Phase 7: Smart alert engine — every 2 min during market hours
+    "autotrade-smart-alerts": {
+        "task": "autotrade.check_smart_alerts",
+        "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
+    },
+    # Phase 7: Reset API key daily quotas at midnight
+    "autotrade-reset-api-quotas": {
+        "task": "autotrade.reset_api_key_quotas",
+        "schedule": crontab(minute=1, hour=0),
+    },
     # Refresh Upstox instrument cache at 8:45 AM daily
     "autotrade-refresh-instruments": {
         "task": "autotrade.refresh_instruments",

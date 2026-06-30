@@ -11,34 +11,67 @@ from django_ratelimit.decorators import ratelimit
 
 
 def _authenticate(request):
-    """Validate Bearer token, return (user, None) or (None, error_response)."""
+    """
+    Validate Bearer token. Supports two token systems:
+    1. publicapi.APIKey (Phase 7) — preferred, rate-limited per plan tier
+    2. accounts.APIToken (legacy) — still accepted for backwards compatibility
+    Returns (user, api_key_or_None, error_response_or_None).
+    """
     auth = request.headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
-        return None, JsonResponse({"error": "Missing Authorization: Bearer <token>"}, status=401)
+        return None, None, JsonResponse({"error": "Missing Authorization: Bearer <token>"}, status=401)
     token_key = auth.split(" ", 1)[1].strip()
+
+    # Phase 7: APIKey system
+    try:
+        from publicapi.models import APIKey
+        api_key = APIKey.objects.select_related("user").get(key=token_key, is_active=True)
+        if api_key.is_rate_limited:
+            return None, None, JsonResponse({
+                "error": "Rate limit exceeded",
+                "requests_today": api_key.requests_today,
+                "daily_limit": api_key.daily_limit,
+                "tier": api_key.tier,
+                "reset": "midnight IST",
+            }, status=429)
+        api_key.record_request()
+        return api_key.user, api_key, None
+    except Exception:
+        pass
+
+    # Legacy: accounts.APIToken
     try:
         from accounts.models import APIToken
         tok = APIToken.objects.select_related("user").get(key=token_key, is_active=True)
-        return tok.user, None
+        return tok.user, None, None
     except Exception:
-        return None, JsonResponse({"error": "Invalid or inactive API token"}, status=403)
+        return None, None, JsonResponse({"error": "Invalid or inactive API token"}, status=403)
 
 
 def api_docs(request):
     docs = {
-        "version": "1.0",
+        "version": "1.1",
         "base_url": "/api/v1/",
-        "auth": "Authorization: Bearer <your_api_token>",
-        "get_token": "Login → Profile → API Token",
-        "endpoints": {
-            "GET /api/v1/signals/": "Latest trade signals (NIFTY/SENSEX/BANKNIFTY)",
-            "GET /api/v1/signals/?index=NIFTY&limit=10": "Filtered signals",
-            "GET /api/v1/market/snapshot/": "Current VIX, PCR, spot prices",
-            "GET /api/v1/option-chain/?index=NIFTY": "Option chain summary",
-            "GET /api/v1/backtest/?index=NIFTY": "Latest backtest results",
-            "GET /api/v1/events/": "Upcoming high-impact market events",
+        "auth": "Authorization: Bearer <your_api_key>",
+        "get_key": "Login → /autotrade/api-keys/ or POST /api/v1/keys/create/",
+        "rate_limits": {
+            "free": "100 requests/day",
+            "trader": "1,000 requests/day",
+            "pro": "10,000 requests/day",
+            "institutional": "Unlimited",
         },
-        "rate_limits": {"signals": "60/hr", "market": "120/hr", "option_chain": "30/hr"},
+        "endpoints": {
+            "GET /api/v1/":                         "This documentation",
+            "GET /api/v1/signals/":                 "Latest trade signals (NIFTY/SENSEX/BANKNIFTY)",
+            "GET /api/v1/market/snapshot/":         "Current VIX, PCR, spot prices for all indices",
+            "GET /api/v1/option-chain/":            "Option chain summary (requires Upstox auth)",
+            "GET /api/v1/backtest/":                "Latest backtest results",
+            "GET /api/v1/events/":                  "Upcoming high-impact market events",
+            "GET /api/v1/scanner/":                 "Live multi-instrument scalp scanner results [Phase 7]",
+            "GET /api/v1/futures/positions/":       "Your open futures positions [Pro+]",
+            "GET /api/v1/risk/":                    "Portfolio risk summary (VaR, Greeks) [Institutional]",
+            "GET /api/v1/token/":                   "Your API key info and usage stats",
+        },
     }
     return JsonResponse(docs)
 
@@ -46,7 +79,7 @@ def api_docs(request):
 @ratelimit(key="ip", rate="60/h", method="GET", block=True)
 @require_GET
 def api_signals(request):
-    user, err = _authenticate(request)
+    user, _api_key, err = _authenticate(request)
     if err:
         return err
     from accounts.models import TradeSignal
@@ -79,7 +112,7 @@ def api_signals(request):
 @ratelimit(key="ip", rate="120/h", method="GET", block=True)
 @require_GET
 def api_market_snapshot(request):
-    user, err = _authenticate(request)
+    user, _api_key, err = _authenticate(request)
     if err:
         return err
     from django.core.cache import cache
@@ -102,7 +135,7 @@ def api_market_snapshot(request):
 @ratelimit(key="ip", rate="30/h", method="GET", block=True)
 @require_GET
 def api_option_chain(request):
-    user, err = _authenticate(request)
+    user, _api_key, err = _authenticate(request)
     if err:
         return err
     index = request.GET.get("index", "NIFTY").upper()
@@ -131,7 +164,7 @@ def api_option_chain(request):
 
 @require_GET
 def api_backtest(request):
-    user, err = _authenticate(request)
+    user, _api_key, err = _authenticate(request)
     if err:
         return err
     from marketdata.models import BacktestRun
@@ -156,7 +189,7 @@ def api_backtest(request):
 
 @require_GET
 def api_events(request):
-    user, err = _authenticate(request)
+    user, _api_key, err = _authenticate(request)
     if err:
         return err
     from accounts.models import MarketEvent
@@ -218,3 +251,92 @@ def api_token_info(request):
         return JsonResponse({"ok": True, "message": "Token revoked."})
 
     return JsonResponse({"error": "Method not allowed"}, status=405)
+
+
+# ── Phase 7: New public API endpoints ─────────────────────────────────────────
+
+@require_GET
+def api_scanner(request):
+    """GET /api/v1/scanner/ — live scalp scanner results (all instruments)."""
+    user, _api_key, err = _authenticate(request)
+    if err:
+        return err
+    from autotrade.services.scalp_scanner import get_latest_scan
+    min_grade = request.GET.get("min_grade", "")
+    direction = request.GET.get("direction", "")
+    results = get_latest_scan(
+        min_grade=min_grade or None,
+        direction=direction.upper() or None,
+    )
+    for r in results:
+        if r.get("scanned_at"):
+            r["scanned_at"] = r["scanned_at"].isoformat()
+    return JsonResponse({
+        "scanner": results,
+        "count": len(results),
+        "actionable": sum(1 for r in results if r["direction"] in ("LONG", "SHORT")),
+    })
+
+
+@require_GET
+def api_futures_positions(request):
+    """GET /api/v1/futures/positions/ — caller's open futures positions [Pro+]."""
+    user, api_key, err = _authenticate(request)
+    if err:
+        return err
+    if api_key and api_key.tier == "free":
+        return JsonResponse({"error": "Futures positions require Trader plan or above"}, status=403)
+    from autotrade.models import FuturesPosition
+    positions = FuturesPosition.objects.filter(user=user, status="OPEN").values(
+        "id", "instrument", "direction", "lots", "lot_size",
+        "entry_price", "unrealized_pnl", "strategy_name", "created_at",
+    )
+    data = []
+    for p in positions:
+        p["created_at"] = p["created_at"].isoformat()
+        data.append(p)
+    return JsonResponse({"positions": data, "count": len(data)})
+
+
+@require_GET
+def api_risk_summary(request):
+    """GET /api/v1/risk/ — portfolio risk summary [Institutional]."""
+    user, api_key, err = _authenticate(request)
+    if err:
+        return err
+    if api_key and api_key.tier not in ("institutional", "pro"):
+        return JsonResponse({"error": "Risk summary requires Pro or Institutional plan"}, status=403)
+    from autotrade.services.risk_engine import get_risk_summary
+    return JsonResponse(get_risk_summary(user))
+
+
+@require_GET
+def api_key_info(request):
+    """GET /api/v1/keys/ — your API key usage stats (session auth OR Bearer)."""
+    if not request.user.is_authenticated:
+        # Try Bearer
+        user, api_key, err = _authenticate(request)
+        if err:
+            return err
+    else:
+        user = request.user
+        api_key = None
+        try:
+            from publicapi.models import APIKey
+            api_key = APIKey.objects.get(user=user)
+        except Exception:
+            pass
+
+    if not api_key:
+        return JsonResponse({"message": "No Phase 7 API key found. Create one via /autotrade/api-keys/"})
+
+    return JsonResponse({
+        "tier": api_key.tier,
+        "daily_limit": api_key.daily_limit,
+        "requests_today": api_key.requests_today,
+        "requests_remaining": max(0, api_key.daily_limit - api_key.requests_today),
+        "requests_total": api_key.requests_total,
+        "is_rate_limited": api_key.is_rate_limited,
+        "last_used_at": api_key.last_used_at.isoformat() if api_key.last_used_at else None,
+        "key_prefix": api_key.key[:12] + "…",
+    })

@@ -1439,6 +1439,60 @@ def refresh_risk_snapshot():
         return f"refresh_risk_snapshot failed: {exc}"
 
 
+@shared_task(name="autotrade.run_scalp_scan")
+def run_scalp_scan():
+    """
+    Phase 7: Scan all active instruments via scalp_scanner.
+    Writes ScanResult rows. Runs every 5 min during market hours (9:15–15:30).
+    """
+    try:
+        from autotrade.services.scalp_scanner import run_scan
+        results = run_scan()
+        buy_signals = sum(1 for r in results if r.get("direction") in ("LONG", "SHORT"))
+        logger.info("[SCANNER] run_scalp_scan: %d instruments, %d actionable", len(results), buy_signals)
+        return f"run_scalp_scan: {len(results)} instruments, {buy_signals} signals"
+    except Exception as exc:
+        logger.error("[SCANNER] run_scalp_scan failed: %s", exc)
+        return f"run_scalp_scan failed: {exc}"
+
+
+@shared_task(name="autotrade.check_smart_alerts")
+def check_smart_alerts():
+    """
+    Phase 7: Evaluate all active SmartAlert rows for all users.
+    Delivers via Telegram/email/webhook when conditions are met.
+    Runs every 2 min during market hours (9:15–15:30).
+    """
+    try:
+        from autotrade.services.smart_alert_engine import check_all_active
+        n = check_all_active()
+        if n:
+            logger.info("[SMART ALERTS] %d alert(s) fired", n)
+        return f"check_smart_alerts: {n} fired"
+    except Exception as exc:
+        logger.error("[SMART ALERTS] check_smart_alerts failed: %s", exc)
+        return f"check_smart_alerts failed: {exc}"
+
+
+@shared_task(name="autotrade.reset_api_key_quotas")
+def reset_api_key_quotas():
+    """
+    Phase 7: Reset daily request counters for all API keys at midnight.
+    """
+    try:
+        from publicapi.models import APIKey
+        from django.utils import timezone
+        today = timezone.now().date()
+        stale = APIKey.objects.exclude(last_reset_date=today)
+        count = stale.count()
+        stale.update(requests_today=0, last_reset_date=today)
+        logger.info("[API KEYS] reset_api_key_quotas: %d keys reset", count)
+        return f"reset_api_key_quotas: {count} keys"
+    except Exception as exc:
+        logger.error("[API KEYS] reset_api_key_quotas failed: %s", exc)
+        return f"reset_api_key_quotas failed: {exc}"
+
+
 @shared_task(name="autotrade.check_futures_rollover")
 def check_futures_rollover():
     """

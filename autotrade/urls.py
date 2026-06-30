@@ -194,6 +194,11 @@ urlpatterns = [
     path("risk/", views.risk_dashboard, name="risk_dashboard"),
     path("api/risk-summary/", views.api_risk_summary, name="api_risk_summary"),
     path("api/performance-attribution/", views.api_performance_attribution, name="api_performance_attribution"),
+    # ── Phase 7: Scalp Scanner + Smart Alerts + API Key Management ──────────
+    path("scanner/", views.scanner_dashboard, name="scanner"),
+    path("api/scanner/", views.api_scanner_results, name="api_scanner_results"),
+    path("alerts/", views.smart_alerts_dashboard, name="smart_alerts"),
+    path("api-keys/", views.api_key_management, name="api_key_management"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),

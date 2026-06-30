@@ -1464,6 +1464,133 @@ class PortfolioOptConfig(models.Model):
         return f"{self.user.username} OptConfig (Kelly={self.kelly_fraction} MaxDD={self.max_drawdown_pct}%)"
 
 
+# ── Phase 6: Advanced Risk Dashboard + Conditional Orders ─────────────────────
+
+
+class PortfolioRiskSnapshot(models.Model):
+    """
+    Point-in-time portfolio risk snapshot — written every 30 min during market hours
+    and at EOD. Stores Greek aggregates, VaR, and stress scenario impacts.
+
+    VaR methodology: parametric (Gaussian), using 30-day DailyPnL history as the
+    return series. 1% VaR = loss not expected to be exceeded 99% of the time.
+
+    Stress scenarios model six parallel states:
+        NIFTY ±1%, ±2%, ±3% — applied to all open FuturesPosition rows
+        via approximate delta (1 = LONG, -1 = SHORT) × lot_size × spot_pct_change.
+
+    Not for live order gating — informational only. No trading decisions are
+    blocked based on these numbers; use PortfolioOptConfig.drawdown_halt_pct for that.
+    """
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="risk_snapshots")
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    # Net Greeks across all open positions (options via BS + futures via delta=1)
+    net_delta = models.FloatField(default=0.0)
+    net_theta = models.FloatField(default=0.0)
+    net_vega = models.FloatField(default=0.0)
+    net_gamma = models.FloatField(default=0.0)
+
+    # Parametric VaR (₹)
+    var_99 = models.FloatField(default=0.0, help_text="1% VaR — 99% confidence level (₹)")
+    var_95 = models.FloatField(default=0.0, help_text="5% VaR — 95% confidence level (₹)")
+
+    # Stress scenarios — P&L impact in ₹ for each move
+    stress_nifty_down_3pct = models.FloatField(default=0.0)
+    stress_nifty_down_2pct = models.FloatField(default=0.0)
+    stress_nifty_down_1pct = models.FloatField(default=0.0)
+    stress_nifty_up_1pct = models.FloatField(default=0.0)
+    stress_nifty_up_2pct = models.FloatField(default=0.0)
+    stress_nifty_up_3pct = models.FloatField(default=0.0)
+    stress_vix_spike = models.FloatField(default=0.0, help_text="VIX +5 scenario (options only)")
+
+    # Portfolio state at snapshot time
+    open_positions = models.IntegerField(default=0)
+    total_margin_used = models.FloatField(default=0.0)
+    total_unrealized_pnl = models.FloatField(default=0.0)
+
+    class Meta:
+        ordering = ["-timestamp"]
+        indexes = [models.Index(fields=["user", "-timestamp"], name="prs_user_ts_idx")]
+
+    def __str__(self):
+        return f"{self.user.username} risk@{self.timestamp:%H:%M} VaR99=₹{self.var_99:,.0f}"
+
+
+class ConditionalOrder(models.Model):
+    """
+    Rules-based entry trigger — fires a futures trade when a market condition is met.
+
+    Checked every 60 seconds by `check_conditional_orders_all` Celery task.
+    When triggered, calls futures_executor.execute_futures_signal() with a synthetic
+    signal, then marks the order as TRIGGERED (single-fire — does not repeat).
+
+    Example use:
+        "Buy NIFTY LONG 1 lot if spot crosses above 24500"
+        "Buy GOLD LONG 2 lots at 9:20 AM"
+        "Buy USDINR SHORT if spot drops below 83.50"
+    """
+
+    STATUS_CHOICES = [
+        ("pending",   "Pending — waiting for trigger"),
+        ("triggered", "Triggered — order placed"),
+        ("cancelled", "Cancelled by user"),
+        ("expired",   "Expired without triggering"),
+        ("failed",    "Trigger condition met but order failed"),
+    ]
+
+    TRIGGER_CHOICES = [
+        ("SPOT_ABOVE",    "Spot price crosses above trigger_price"),
+        ("SPOT_BELOW",    "Spot price crosses below trigger_price"),
+        ("PREMIUM_ABOVE", "Option/futures premium crosses above trigger_price"),
+        ("PREMIUM_BELOW", "Option/futures premium crosses below trigger_price"),
+        ("TIME_REACHED",  "Specific time of day reached (trigger_price ignored)"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="conditional_orders")
+    instrument = models.CharField(max_length=32, help_text="e.g. NIFTY_FUT, GOLD_MCX, USDINR_FUT")
+    direction = models.CharField(max_length=8, choices=[("LONG", "LONG"), ("SHORT", "SHORT")])
+    lots = models.IntegerField(default=1)
+
+    trigger_type = models.CharField(max_length=20, choices=TRIGGER_CHOICES)
+    trigger_price = models.FloatField(help_text="Price level to trigger at (ignored for TIME_REACHED)")
+    trigger_time = models.TimeField(
+        null=True, blank=True,
+        help_text="Only for TIME_REACHED — fire at this IST time",
+    )
+
+    # Optional link to an existing strategy deployment for context
+    linked_deployment = models.ForeignKey(
+        "StrategyDeployment",
+        null=True, blank=True,
+        on_delete=models.SET_NULL,
+        related_name="conditional_orders",
+    )
+
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="pending", db_index=True)
+    paper_mode = models.BooleanField(default=True)
+    expires_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Auto-expire the trigger if not fired by this datetime",
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    triggered_at = models.DateTimeField(null=True, blank=True)
+    trigger_note = models.TextField(blank=True, help_text="Result of the trigger execution")
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["user", "status"], name="co_user_status_idx")]
+
+    def __str__(self):
+        return f"{self.user.username} {self.trigger_type} {self.instrument} {self.direction} [{self.status}]"
+
+    @property
+    def is_active(self):
+        return self.status == "pending"
+
+
 class TradeNote(models.Model):
     """
     Trade journal entry — post-trade reflection linked to an AutoTrade.
@@ -1546,3 +1673,115 @@ class TradeNote(models.Model):
     @property
     def tag_list(self) -> list:
         return [t.strip() for t in self.tags.split(",") if t.strip()]
+
+
+# ── Phase 7: Scalp Scanner ────────────────────────────────────────────────────
+
+class ScanResult(models.Model):
+    """
+    Per-instrument scalp signal snapshot written by `run_scalp_scan` Celery task every 5 min.
+    Latest row per instrument = current scanner state.
+    """
+    DIRECTION_CHOICES = [("LONG", "Long"), ("SHORT", "Short"), ("WAIT", "Wait")]
+    GRADE_CHOICES = [("A+", "A+"), ("A", "A"), ("B", "B"), ("C", "C"), ("D", "D")]
+
+    instrument = models.CharField(max_length=32, db_index=True)
+    direction = models.CharField(max_length=8, choices=DIRECTION_CHOICES, default="WAIT")
+    score = models.IntegerField(default=0, help_text="0-100 composite score")
+    grade = models.CharField(max_length=2, choices=GRADE_CHOICES, default="D")
+    entry_price = models.FloatField(null=True, blank=True)
+    sl_price = models.FloatField(null=True, blank=True)
+    target_price = models.FloatField(null=True, blank=True)
+    spot = models.FloatField(null=True, blank=True)
+    rationale = models.TextField(blank=True)
+    conditions_met = models.IntegerField(default=0)
+    conditions_total = models.IntegerField(default=5)
+    scanned_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ["-scanned_at", "-score"]
+        indexes = [
+            models.Index(fields=["instrument", "-scanned_at"], name="scan_inst_time_idx"),
+        ]
+
+    def __str__(self):
+        return f"ScanResult({self.instrument} {self.direction} {self.score} @ {self.scanned_at:%H:%M})"
+
+    @property
+    def rr(self) -> float:
+        """Risk:Reward ratio."""
+        if not all([self.entry_price, self.sl_price, self.target_price]):
+            return 0.0
+        risk = abs(self.entry_price - self.sl_price)
+        reward = abs(self.target_price - self.entry_price)
+        return round(reward / risk, 2) if risk > 0 else 0.0
+
+
+# ── Phase 7: Smart Alert Engine ───────────────────────────────────────────────
+
+class SmartAlert(models.Model):
+    """
+    User-defined multi-condition alerts.
+
+    Condition types:
+        SPOT_CROSS_ABOVE / SPOT_CROSS_BELOW — spot crosses a level
+        IV_RANK_ABOVE / IV_RANK_BELOW       — IV rank crosses a threshold
+        PCR_ABOVE / PCR_BELOW               — PCR crosses a level
+        SCAN_SIGNAL                          — any scanner signal fires for an instrument
+        SIGNAL_DIRECTION                     — signal engine fires CE or PE for an index
+        VIX_ABOVE / VIX_BELOW               — VIX crosses threshold
+
+    Delivery: Telegram (default) + email (optional) + webhook (if configured)
+    """
+    CONDITION_CHOICES = [
+        ("SPOT_CROSS_ABOVE", "Spot Crosses Above"),
+        ("SPOT_CROSS_BELOW", "Spot Crosses Below"),
+        ("IV_RANK_ABOVE",    "IV Rank Above"),
+        ("IV_RANK_BELOW",    "IV Rank Below"),
+        ("PCR_ABOVE",        "PCR Above"),
+        ("PCR_BELOW",        "PCR Below"),
+        ("SCAN_SIGNAL",      "Scanner Signal Fires"),
+        ("SIGNAL_DIRECTION", "Signal Engine Direction"),
+        ("VIX_ABOVE",        "VIX Above"),
+        ("VIX_BELOW",        "VIX Below"),
+    ]
+    STATUS_CHOICES = [
+        ("active",   "Active"),
+        ("paused",   "Paused"),
+        ("fired",    "Fired (once)"),
+        ("expired",  "Expired"),
+    ]
+
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="smart_alerts")
+    name = models.CharField(max_length=80)
+    instrument = models.CharField(max_length=32, help_text="e.g. NIFTY, BANKNIFTY, GOLD_MCX")
+    condition_type = models.CharField(max_length=24, choices=CONDITION_CHOICES)
+    threshold_value = models.FloatField(null=True, blank=True, help_text="Numeric threshold (spot/IVR/PCR/VIX level)")
+    direction_filter = models.CharField(max_length=8, blank=True, help_text="CE or PE (for SIGNAL_DIRECTION)")
+
+    # Delivery channels
+    notify_telegram = models.BooleanField(default=True)
+    notify_email = models.BooleanField(default=False)
+    notify_webhook = models.BooleanField(default=False)
+
+    # Repeat vs one-shot
+    repeat = models.BooleanField(default=False, help_text="Re-arm after firing (else moves to 'fired')")
+    cooldown_minutes = models.IntegerField(default=30, help_text="Min gap between repeat firings")
+
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active", db_index=True)
+    fired_count = models.IntegerField(default=0)
+    last_fired_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    # Prev value for cross detection
+    _prev_value = models.FloatField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "status"], name="alert_user_status_idx"),
+        ]
+
+    def __str__(self):
+        return f"SmartAlert({self.name}: {self.condition_type} {self.threshold_value})"
