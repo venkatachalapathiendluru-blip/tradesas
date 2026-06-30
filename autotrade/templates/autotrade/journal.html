@@ -1,0 +1,279 @@
+{% extends "marketdata/base_trading.html" %}
+{% load humanize %}
+
+{% block title %}Trade Journal — StrykeX{% endblock %}
+
+{% block extra_head %}
+<style>
+  .journal-card {
+    background: var(--s1);
+    border: 1px solid rgba(59,130,246,.15);
+    border-radius: 10px;
+    transition: border-color .2s;
+  }
+  .journal-card:hover { border-color: rgba(59,130,246,.4); }
+  .grade-badge {
+    display: inline-block;
+    min-width: 28px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .85rem;
+    font-weight: 700;
+    text-align: center;
+  }
+  .grade-A { background: rgba(34,197,94,.2); color: #22c55e; }
+  .grade-B { background: rgba(59,130,246,.2); color: #60a5fa; }
+  .grade-C { background: rgba(251,191,36,.2); color: #fbbf24; }
+  .grade-D { background: rgba(239,68,68,.15); color: #f87171; }
+  .grade-F { background: rgba(239,68,68,.3);  color: #ef4444; }
+  .outcome-win  { color: #22c55e; }
+  .outcome-loss { color: #ef4444; }
+  .outcome-eod  { color: #94a3b8; }
+  .tag-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    background: rgba(59,130,246,.12);
+    border-radius: 999px;
+    font-size: .75rem;
+    color: #93c5fd;
+    margin: 2px;
+  }
+  .explain-box {
+    background: rgba(59,130,246,.07);
+    border-left: 3px solid #3b82f6;
+    border-radius: 0 6px 6px 0;
+    padding: 10px 14px;
+    font-size: .85rem;
+    color: #94a3b8;
+    margin-top: 10px;
+    display: none;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4">
+
+  <!-- Page Header -->
+  <div class="d-flex align-items-center justify-content-between mb-4">
+    <div>
+      <h4 class="mb-1" style="color:#e2e8f0;font-weight:700;">Trade Journal</h4>
+      <p class="mb-0" style="color:#64748b;font-size:.85rem;">
+        Post-trade reflections · Mistakes · Lessons learned
+      </p>
+    </div>
+    <a href="/autotrade/open-trades/" class="btn btn-sm" style="background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3);">
+      ← Open Trades
+    </a>
+  </div>
+
+  <!-- Stats Row -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="journal-card p-3 text-center">
+        <div style="font-size:1.6rem;font-weight:700;color:#e2e8f0;font-family:'JetBrains Mono',monospace;">{{ total }}</div>
+        <div style="color:#64748b;font-size:.78rem;">Total Entries</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="journal-card p-3 text-center">
+        <div style="font-size:1.6rem;font-weight:700;color:#22c55e;font-family:'JetBrains Mono',monospace;">{{ grade_a_b_pct }}%</div>
+        <div style="color:#64748b;font-size:.78rem;">Grade A/B Trades</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="journal-card p-3 text-center">
+        <div style="font-size:1.6rem;font-weight:700;color:#fbbf24;font-family:'JetBrains Mono',monospace;">{{ grade_a_b }}</div>
+        <div style="color:#64748b;font-size:.78rem;">Well-Executed Trades</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="journal-card p-3 text-center">
+        <div style="font-size:1rem;font-weight:600;color:#f87171;font-family:'JetBrains Mono',monospace;">{{ common_mistake|default:"—" }}</div>
+        <div style="color:#64748b;font-size:.78rem;">Most Common Mistake</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Filters -->
+  <form method="get" class="d-flex gap-2 flex-wrap mb-4">
+    <select name="grade" class="form-select form-select-sm" style="width:auto;background:#101624;color:#e2e8f0;border:1px solid rgba(59,130,246,.2);">
+      <option value="">All Grades</option>
+      {% for val, label in grade_choices %}
+      <option value="{{ val }}" {% if grade_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <select name="mistake" class="form-select form-select-sm" style="width:auto;background:#101624;color:#e2e8f0;border:1px solid rgba(59,130,246,.2);">
+      <option value="">All Mistakes</option>
+      {% for val, label in mistake_choices %}
+      <option value="{{ val }}" {% if mistake_filter == val %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn btn-sm" style="background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3);">Filter</button>
+    {% if grade_filter or mistake_filter %}
+    <a href="/autotrade/journal/" class="btn btn-sm" style="background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2);">Clear</a>
+    {% endif %}
+  </form>
+
+  <!-- Journal Entries -->
+  {% if page_obj %}
+  <div class="d-flex flex-column gap-3">
+    {% for note in page_obj %}
+    <div class="journal-card p-4">
+      <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+
+        <!-- Trade Info -->
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            {% if note.trade_grade %}
+            <span class="grade-badge grade-{{ note.trade_grade }}">{{ note.trade_grade }}</span>
+            {% endif %}
+            <span style="font-weight:700;color:#e2e8f0;">
+              {{ note.trade.index }} {{ note.trade.option_type }} {{ note.trade.strike|floatformat:0 }}
+            </span>
+            {% if note.trade.status in "TARGET,WIN_T1,WIN_T2" %}
+            <span class="outcome-win" style="font-size:.8rem;">● WIN</span>
+            {% elif note.trade.status == "LOSS" or note.trade.exit_reason == "SL" %}
+            <span class="outcome-loss" style="font-size:.8rem;">● LOSS</span>
+            {% else %}
+            <span class="outcome-eod" style="font-size:.8rem;">● {{ note.trade.status }}</span>
+            {% endif %}
+            {% if note.trade.paper_trade %}
+            <span style="background:rgba(251,191,36,.1);color:#fbbf24;font-size:.7rem;padding:1px 6px;border-radius:4px;">PAPER</span>
+            {% endif %}
+          </div>
+          <div style="color:#64748b;font-size:.8rem;">
+            Entry ₹{{ note.trade.entry_price|floatformat:2 }}
+            {% if note.trade.exit_price %} · Exit ₹{{ note.trade.exit_price|floatformat:2 }}{% endif %}
+            · {{ note.created_at|date:"d M Y H:i" }}
+          </div>
+        </div>
+
+        <!-- Emotion badges + AI Explain button -->
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          {% if note.emotion_at_entry != "neutral" %}
+          <span style="font-size:.75rem;color:#94a3b8;">Entry: {{ note.get_emotion_at_entry_display }}</span>
+          {% endif %}
+          {% if note.emotion_at_exit != "neutral" %}
+          <span style="font-size:.75rem;color:#94a3b8;">Exit: {{ note.get_emotion_at_exit_display }}</span>
+          {% endif %}
+          {% if note.mistake_type != "none" %}
+          <span style="background:rgba(239,68,68,.1);color:#f87171;font-size:.75rem;padding:2px 8px;border-radius:6px;">
+            ⚠ {{ note.get_mistake_type_display }}
+          </span>
+          {% endif %}
+          <button class="btn btn-sm explain-btn"
+                  data-trade="{{ note.trade.pk }}"
+                  style="background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2);font-size:.75rem;">
+            🤖 AI Explain
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Notes -->
+      {% if note.setup_notes or note.execution_notes or note.lessons %}
+      <div class="mt-3 d-flex flex-column gap-2">
+        {% if note.setup_notes %}
+        <div>
+          <div style="color:#64748b;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;">Setup</div>
+          <div style="color:#cbd5e1;font-size:.88rem;">{{ note.setup_notes }}</div>
+        </div>
+        {% endif %}
+        {% if note.execution_notes %}
+        <div>
+          <div style="color:#64748b;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;">Execution</div>
+          <div style="color:#cbd5e1;font-size:.88rem;">{{ note.execution_notes }}</div>
+        </div>
+        {% endif %}
+        {% if note.lessons %}
+        <div>
+          <div style="color:#64748b;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;">Lesson</div>
+          <div style="color:#22c55e;font-size:.88rem;">{{ note.lessons }}</div>
+        </div>
+        {% endif %}
+      </div>
+      {% endif %}
+
+      <!-- Tags -->
+      {% if note.tag_list %}
+      <div class="mt-2">
+        {% for tag in note.tag_list %}
+        <span class="tag-pill">{{ tag }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <!-- AI Explain box (filled by JS) -->
+      <div class="explain-box" id="explain-{{ note.trade.pk }}"></div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- Pagination -->
+  {% if page_obj.has_other_pages %}
+  <nav class="mt-4 d-flex justify-content-center gap-2">
+    {% if page_obj.has_previous %}
+    <a href="?page={{ page_obj.previous_page_number }}{% if grade_filter %}&grade={{ grade_filter }}{% endif %}{% if mistake_filter %}&mistake={{ mistake_filter }}{% endif %}"
+       class="btn btn-sm" style="background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2);">← Prev</a>
+    {% endif %}
+    <span style="color:#64748b;align-self:center;font-size:.85rem;">
+      Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+    </span>
+    {% if page_obj.has_next %}
+    <a href="?page={{ page_obj.next_page_number }}{% if grade_filter %}&grade={{ grade_filter }}{% endif %}{% if mistake_filter %}&mistake={{ mistake_filter }}{% endif %}"
+       class="btn btn-sm" style="background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2);">Next →</a>
+    {% endif %}
+  </nav>
+  {% endif %}
+
+  {% else %}
+  <div class="text-center py-5" style="color:#475569;">
+    <div style="font-size:2.5rem;margin-bottom:12px;">📓</div>
+    <div style="font-size:1rem;font-weight:600;color:#64748b;">No journal entries yet</div>
+    <div style="font-size:.85rem;margin-top:6px;">
+      After each trade closes, click "Log Trade" from the positions page to reflect.
+    </div>
+    <a href="/autotrade/open-trades/" class="btn btn-sm mt-3"
+       style="background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3);">
+      View Trades
+    </a>
+  </div>
+  {% endif %}
+
+</div>
+
+<script>
+document.querySelectorAll('.explain-btn').forEach(btn => {
+  btn.addEventListener('click', function () {
+    const tradeId = this.dataset.trade;
+    const box = document.getElementById('explain-' + tradeId);
+    if (box.style.display === 'block') {
+      box.style.display = 'none';
+      return;
+    }
+    box.style.display = 'block';
+    if (box.dataset.loaded) return;
+    box.innerHTML = '<span style="color:#64748b;font-size:.8rem;">Generating AI explanation…</span>';
+    fetch('/autotrade/trade/' + tradeId + '/explain/', {
+      headers: {'X-Requested-With': 'XMLHttpRequest'}
+    })
+    .then(r => r.json())
+    .then(data => {
+      box.dataset.loaded = '1';
+      if (data.ok) {
+        box.innerHTML = (data.cached ? '💾 ' : '🤖 ') + data.explanation;
+      } else {
+        box.innerHTML = '⚠ ' + (data.error || 'Could not generate explanation');
+        box.style.borderLeftColor = '#ef4444';
+      }
+    })
+    .catch(() => {
+      box.innerHTML = '⚠ Network error — try again';
+      box.style.borderLeftColor = '#ef4444';
+    });
+  });
+});
+</script>
+{% endblock %}

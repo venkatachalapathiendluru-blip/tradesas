@@ -164,7 +164,8 @@ urlpatterns = [
     # ── Portfolio Greeks API ─────────────────────────────────────────────────
     path("api/portfolio-greeks/", views.api_portfolio_greeks, name="portfolio_greeks"),
     # ── Trade Journal API ────────────────────────────────────────────────────
-    path("journal/", views.journal_list, name="journal_list"),
+    path("journal/", views.journal_page, name="journal_page"),
+    path("journal/api/", views.journal_list, name="journal_list"),
     path("journal/save/", views.journal_save, name="journal_save"),
     path("journal/<int:trade_id>/", views.journal_get, name="journal_get"),
     # ── Trade Explain API ────────────────────────────────────────────────────

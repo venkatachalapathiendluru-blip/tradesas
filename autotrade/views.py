@@ -2375,6 +2375,53 @@ def journal_get(request, trade_id):
 
 
 @login_required
+def journal_page(request):
+    """GET /autotrade/journal/page/ — HTML trade journal view."""
+    from .models import TradeNote, AutoTrade
+    from django.core.paginator import Paginator
+
+    grade   = request.GET.get("grade", "")
+    mistake = request.GET.get("mistake", "")
+    outcome = request.GET.get("outcome", "")
+
+    qs = TradeNote.objects.filter(user=request.user).select_related("trade")
+    if grade:
+        qs = qs.filter(trade_grade=grade)
+    if mistake:
+        qs = qs.filter(mistake_type=mistake)
+    if outcome:
+        qs = qs.filter(trade__status=outcome)
+
+    paginator = Paginator(qs.order_by("-created_at"), 20)
+    page_obj  = paginator.get_page(request.GET.get("page", 1))
+
+    # Aggregate stats
+    all_notes = TradeNote.objects.filter(user=request.user)
+    total     = all_notes.count()
+    grade_a_b = all_notes.filter(trade_grade__in=("A", "B")).count()
+    common_mistake = (
+        all_notes.exclude(mistake_type="none")
+        .values_list("mistake_type", flat=True)
+        .order_by()
+        .distinct()
+        .first()
+    ) or "none"
+
+    return render(request, "autotrade/journal.html", {
+        "page_obj": page_obj,
+        "total": total,
+        "grade_a_b": grade_a_b,
+        "grade_a_b_pct": round(grade_a_b / total * 100) if total else 0,
+        "common_mistake": common_mistake,
+        "grade_filter": grade,
+        "mistake_filter": mistake,
+        "outcome_filter": outcome,
+        "grade_choices": TradeNote.GRADE_CHOICES,
+        "mistake_choices": TradeNote.MISTAKE_CHOICES,
+    })
+
+
+@login_required
 def journal_list(request):
     """GET /autotrade/journal/ — paginated journal list for this user."""
     from .models import TradeNote
