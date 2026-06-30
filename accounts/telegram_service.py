@@ -1128,3 +1128,62 @@ def start_polling():
     t = threading.Thread(target=_poll_loop, name="tg-poll", daemon=True)
     t.start()
     logger.info("Telegram polling thread started (bot: @Venkat1996_bot).")
+
+
+def notify_ai_eod_summary(summaries: list, trade_date) -> None:
+    """
+    Send AI-generated EOD narrative to Pro subscribers only.
+
+    summaries: [{"index": str, "narrative": str, "context": dict}, ...]
+    trade_date: datetime.date
+    """
+    import pytz, datetime as _dt
+
+    ist = pytz.timezone("Asia/Kolkata")
+    date_str = trade_date.strftime("%d %b %Y") if hasattr(trade_date, "strftime") else str(trade_date)
+
+    try:
+        from accounts.models import UserProfile, Subscription
+
+        # Fetch Pro telegram IDs
+        pro_users = (
+            Subscription.objects.filter(
+                status="active",
+                plan__in=("monthly", "yearly", "lifetime"),
+            )
+            .select_related("user__userprofile")
+            .values_list("user__userprofile__telegram_chat_id", flat=True)
+        )
+        pro_chat_ids = [cid for cid in pro_users if cid]
+    except Exception as e:
+        logger.warning("notify_ai_eod_summary: could not fetch Pro users: %s", e)
+        pro_chat_ids = []
+
+    for item in summaries:
+        index     = item.get("index", "NIFTY")
+        narrative = item.get("narrative", "No narrative available.")
+        ctx       = item.get("context", {})
+        wins      = ctx.get("wins_today", 0)
+        total     = ctx.get("signals_today", 0)
+        grade     = ctx.get("quality_grade", "—")
+
+        header = (
+            f"🤖 <b>AI MARKET SUMMARY — {index}</b>\n"
+            f"<i>{date_str}</i>\n"
+            "━" * 20 + "\n"
+            f"📊 Signals: {total}  |  ✅ Wins: {wins}  |  Grade: {grade}\n\n"
+            f"{narrative}\n\n"
+            "<i>AI analysis for Pro subscribers. Not financial advice.</i>"
+        )
+
+        if not BOT_TOKEN:
+            logger.debug("notify_ai_eod_summary: BOT_TOKEN not set, skipping send")
+            continue
+
+        for chat_id in pro_chat_ids:
+            try:
+                send(chat_id, header)
+            except Exception as exc:
+                logger.warning("notify_ai_eod_summary send failed: %s", exc)
+
+        logger.info("AI EOD summary sent for %s to %d Pro users", index, len(pro_chat_ids))

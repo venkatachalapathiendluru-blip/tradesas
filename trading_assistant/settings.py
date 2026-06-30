@@ -436,6 +436,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "accounts.eod_report",
         "schedule": crontab(minute=45, hour=15, day_of_week="1-5"),
     },
+    # AI EOD narrative summary — 3:50 PM IST, Mon–Fri (Pro subscribers only)
+    "ai-eod-summary": {
+        "task": "accounts.ai_eod_summary",
+        "schedule": crontab(minute=50, hour=15, day_of_week="1-5"),
+    },
     # Alert monitoring — every 2 min, Mon–Fri 9:15 AM–3:30 PM
     "monitor-alerts-every-2min": {
         "task": "accounts.monitor_trade_alerts",

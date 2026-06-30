@@ -1095,6 +1095,70 @@ def eod_report():
         logger.info("EOD report sent for %d indices", len(report))
 
 
+@shared_task(name="accounts.ai_eod_summary")
+def ai_eod_summary():
+    """
+    AI-powered EOD narrative summary — runs at 3:50 PM IST Mon-Fri.
+    Generates a 3-5 sentence AI narrative (bull/bear score, today's signals,
+    tomorrow's watchlist) and sends it to Pro-tier Telegram subscribers only.
+    """
+    import datetime
+    import pytz
+
+    ist = pytz.timezone("Asia/Kolkata")
+    today = datetime.date.today()
+
+    try:
+        from marketdata.services.ai_provider import get_ai_provider
+        from accounts.models import TradeSignal
+
+        provider = get_ai_provider()
+
+        summaries = []
+        for index in ("NIFTY", "SENSEX", "BANKNIFTY"):
+            sigs = list(
+                TradeSignal.objects.filter(
+                    index=index,
+                    generated_at__date=today,
+                ).order_by("-generated_at")[:3]
+            )
+            if not sigs:
+                continue
+
+            last_sig = sigs[0]
+            wins  = sum(1 for s in sigs if s.outcome in ("WIN_T1", "WIN_T2"))
+            total = len(sigs)
+
+            context = {
+                "index": index,
+                "direction": last_sig.direction,
+                "spot": float(last_sig.spot or 0),
+                "confidence_score": float(last_sig.confidence_score or 0),
+                "quality_grade": getattr(last_sig, "quality_grade", "C"),
+                "wins_today": wins,
+                "signals_today": total,
+                "vix": float(last_sig.vix or 0),
+                "pcr": float(last_sig.pcr or 0),
+            }
+
+            try:
+                narrative = provider.eod_summary(context)
+            except AttributeError:
+                # Provider doesn't have eod_summary — use morning_brief as fallback
+                signals_list = [{"direction": s.direction, "outcome": s.outcome} for s in sigs]
+                narrative = provider.morning_brief(signals_list, context)
+
+            summaries.append({"index": index, "narrative": narrative, "context": context})
+
+        if summaries:
+            from accounts.telegram_service import notify_ai_eod_summary
+            notify_ai_eod_summary(summaries, today)
+            logger.info("AI EOD summary sent for %d indices", len(summaries))
+
+    except Exception as exc:
+        logger.warning("ai_eod_summary error: %s", exc)
+
+
 @shared_task(name="marketdata.tasks.fetch_market_news")
 def fetch_market_news():
     """
