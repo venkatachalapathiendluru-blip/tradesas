@@ -936,3 +936,87 @@ class FundTrade(models.Model):
 
     def fill_rate(self):
         return f"{self.clients_filled}/{self.clients_total}"
+
+
+class TradeNote(models.Model):
+    """
+    Trade journal entry — post-trade reflection linked to an AutoTrade.
+    Keeps trade history annotated with learnings, mistakes, and emotions.
+    Designed to be quick-logged from the positions cockpit UI.
+    """
+
+    EMOTION_CHOICES = [
+        ("confident", "Confident"),
+        ("neutral", "Neutral"),
+        ("fearful", "Fearful"),
+        ("greedy", "Greedy"),
+        ("fomo", "FOMO"),
+        ("overtraded", "Over-traded"),
+    ]
+    MISTAKE_CHOICES = [
+        ("none", "No mistake"),
+        ("early_exit", "Exited too early"),
+        ("late_exit", "Held too long"),
+        ("oversize", "Position too large"),
+        ("no_plan", "Traded without a plan"),
+        ("chased", "Chased the move"),
+        ("ignored_sl", "Ignored stop-loss"),
+        ("wrong_direction", "Wrong direction"),
+    ]
+    GRADE_CHOICES = [
+        ("A", "A — Perfect execution"),
+        ("B", "B — Good, minor errors"),
+        ("C", "C — Average, fixable issues"),
+        ("D", "D — Poor execution"),
+        ("F", "F — Rule violation"),
+    ]
+
+    trade = models.OneToOneField(
+        AutoTrade,
+        on_delete=models.CASCADE,
+        related_name="journal",
+        help_text="The trade this note is attached to",
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="trade_notes"
+    )
+
+    # Pre-trade plan vs actual
+    planned_entry = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    planned_sl = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    planned_target = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+
+    # Post-trade reflection
+    setup_notes = models.TextField(blank=True, help_text="Why did you enter? What did the chart show?")
+    execution_notes = models.TextField(blank=True, help_text="Did you follow the plan? What went wrong?")
+    lessons = models.TextField(blank=True, help_text="Key learning from this trade")
+
+    # Emotion + mistake tagging
+    emotion_at_entry = models.CharField(max_length=12, choices=EMOTION_CHOICES, default="neutral")
+    emotion_at_exit = models.CharField(max_length=12, choices=EMOTION_CHOICES, default="neutral")
+    mistake_type = models.CharField(max_length=16, choices=MISTAKE_CHOICES, default="none")
+
+    # Trade grade (self-assessed)
+    trade_grade = models.CharField(max_length=1, choices=GRADE_CHOICES, blank=True)
+
+    # Tags for filtering (e.g. "gap-up", "news-trade", "VWAP-reject")
+    tags = models.CharField(
+        max_length=200, blank=True, help_text="Comma-separated tags: gap-up, news-trade, etc."
+    )
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="tn_user_date_idx"),
+            models.Index(fields=["user", "mistake_type"], name="tn_user_mistake_idx"),
+        ]
+
+    def __str__(self):
+        return f"Journal: {self.trade} [{self.trade_grade or '?'}]"
+
+    @property
+    def tag_list(self) -> list:
+        return [t.strip() for t in self.tags.split(",") if t.strip()]

@@ -131,6 +131,51 @@
 
 ---
 
+## PRIORITY 5 — Production Hardening (Reliability & Performance)
+
+| # | Task | Status |
+|---|---|---|
+| P5-1 | DB indexes for hot-path queries (AutoTrade, TradeSignal, BacktestRun) | ⬜ Pending |
+| P5-2 | Celery task retry policy + alert on repeated failure | ⬜ Pending |
+| P5-3 | Rate limiting: login, signal API, order endpoints | ⬜ Pending |
+| P5-4 | Critical N+1 fixes: select_related on 5 hottest views | ⬜ Pending |
+| P5-5 | Celery task health endpoint (/health/tasks/) | ⬜ Pending |
+
+---
+
+## PRIORITY 6 — Testing Foundation
+
+| # | Task | Status |
+|---|---|---|
+| P6-1 | Unit tests: signal engine scoring (bull/bear score, grade thresholds) | ⬜ Pending |
+| P6-2 | Unit tests: bs_price, backtest_engine, walk_forward efficiency ratio | ⬜ Pending |
+| P6-3 | Unit tests: autotrade RMS, Kelly, position sizing | ⬜ Pending |
+| P6-4 | Integration test: paper trade end-to-end flow | ⬜ Pending |
+| P6-5 | pytest config + coverage ≥ 60% for critical paths | ⬜ Pending |
+
+---
+
+## PRIORITY 7 — Advanced Trading Features
+
+| # | Task | Status |
+|---|---|---|
+| P7-1 | Trade Journal: TradeNote model + quick-log UI on positions cockpit | ⬜ Pending |
+| P7-2 | Portfolio Greeks: aggregate Δ/Θ/ν across open positions | ⬜ Pending |
+| P7-3 | Real-time P&L WebSocket broadcast (push on position change) | ⬜ Pending |
+| P7-4 | Option strategy wizard: guided straddle/condor/spread builder | ⬜ Pending |
+
+---
+
+## PRIORITY 8 — Growth & Monetization
+
+| # | Task | Status |
+|---|---|---|
+| P8-1 | Public API key management (publicapi/ app stub → full CRUD + docs) | ⬜ Pending |
+| P8-2 | Trade leaderboard (top traders by 30-day P&L%) | ⬜ Pending |
+| P8-3 | Referral system (referral code on profile, ₹50 credit on signup) | ⬜ Pending |
+
+---
+
 ## Completed Changes Log
 
 | Date | Task | Files Changed | Notes |

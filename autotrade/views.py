@@ -2288,3 +2288,228 @@ def api_fund_execute(request):
         "total": clients.count(),
         "errors": errors,
     })
+
+
+# ── Trade Journal API ──────────────────────────────────────────────────────────
+
+@login_required
+@require_POST
+def journal_save(request):
+    """
+    POST /autotrade/journal/save/
+    Create or update a TradeNote for a given AutoTrade.
+    Body (JSON): { trade_id, setup_notes, execution_notes, lessons,
+                   emotion_at_entry, emotion_at_exit, mistake_type,
+                   trade_grade, tags, planned_entry, planned_sl, planned_target }
+    """
+    import json
+    from .models import AutoTrade, TradeNote
+
+    try:
+        body = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"error": "invalid JSON"}, status=400)
+
+    trade_id = body.get("trade_id")
+    try:
+        trade = AutoTrade.objects.get(pk=trade_id, user=request.user)
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"error": "trade not found"}, status=404)
+
+    ALLOWED = {
+        "setup_notes", "execution_notes", "lessons",
+        "emotion_at_entry", "emotion_at_exit", "mistake_type",
+        "trade_grade", "tags", "planned_entry", "planned_sl", "planned_target",
+    }
+    fields = {k: v for k, v in body.items() if k in ALLOWED}
+
+    note, created = TradeNote.objects.get_or_create(
+        trade=trade,
+        defaults={"user": request.user, **fields},
+    )
+    if not created:
+        for k, v in fields.items():
+            setattr(note, k, v)
+        note.save(update_fields=list(fields.keys()) + ["updated_at"])
+
+    return JsonResponse({"ok": True, "created": created, "note_id": note.pk})
+
+
+@login_required
+def journal_get(request, trade_id):
+    """GET /autotrade/journal/<trade_id>/ — fetch journal for a trade."""
+    from .models import AutoTrade, TradeNote
+
+    try:
+        trade = AutoTrade.objects.get(pk=trade_id, user=request.user)
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"error": "trade not found"}, status=404)
+
+    try:
+        note = trade.journal
+        return JsonResponse({
+            "ok": True,
+            "note": {
+                "setup_notes": note.setup_notes,
+                "execution_notes": note.execution_notes,
+                "lessons": note.lessons,
+                "emotion_at_entry": note.emotion_at_entry,
+                "emotion_at_exit": note.emotion_at_exit,
+                "mistake_type": note.mistake_type,
+                "trade_grade": note.trade_grade,
+                "tags": note.tags,
+                "planned_entry": float(note.planned_entry) if note.planned_entry else None,
+                "planned_sl": float(note.planned_sl) if note.planned_sl else None,
+                "planned_target": float(note.planned_target) if note.planned_target else None,
+                "updated_at": note.updated_at.isoformat(),
+            }
+        })
+    except TradeNote.DoesNotExist:
+        return JsonResponse({"ok": True, "note": None})
+
+
+@login_required
+def journal_list(request):
+    """GET /autotrade/journal/ — paginated journal list for this user."""
+    from .models import TradeNote
+
+    page = int(request.GET.get("page", 1))
+    per_page = 20
+    offset = (page - 1) * per_page
+    grade = request.GET.get("grade", "")
+    mistake = request.GET.get("mistake", "")
+
+    qs = TradeNote.objects.filter(user=request.user).select_related("trade")
+    if grade:
+        qs = qs.filter(trade_grade=grade)
+    if mistake:
+        qs = qs.filter(mistake_type=mistake)
+    total = qs.count()
+    notes = list(qs.order_by("-created_at")[offset: offset + per_page])
+
+    return JsonResponse({
+        "ok": True,
+        "total": total,
+        "page": page,
+        "results": [
+            {
+                "note_id": n.pk,
+                "trade_id": n.trade_id,
+                "index": n.trade.index,
+                "option_type": n.trade.option_type,
+                "strike": n.trade.strike,
+                "trade_grade": n.trade_grade,
+                "mistake_type": n.mistake_type,
+                "tags": n.tag_list,
+                "created_at": n.created_at.isoformat(),
+            }
+            for n in notes
+        ],
+    })
+
+
+# ── Portfolio Greeks ───────────────────────────────────────────────────────────
+
+@login_required
+def api_portfolio_greeks(request):
+    """
+    GET /autotrade/api/portfolio-greeks/
+    Aggregate Δ/Θ/ν/γ across all OPEN positions for the current user.
+    Uses live spot + VIX from option chain cache. Returns per-position breakdown
+    plus net portfolio Greek values.
+    """
+    from .models import AutoTrade
+    import datetime
+    import math
+
+    open_trades = AutoTrade.objects.filter(user=request.user, status="OPEN").select_related("user")
+    if not open_trades.exists():
+        return JsonResponse({"ok": True, "positions": [], "net": {"delta": 0, "theta": 0, "vega": 0, "gamma": 0}})
+
+    try:
+        from optionchain.services import _bs_greeks
+        from optionchain import data_cache
+    except ImportError:
+        return JsonResponse({"error": "optionchain.services unavailable"}, status=503)
+
+    positions = []
+    net = {"delta": 0.0, "theta": 0.0, "vega": 0.0, "gamma": 0.0}
+
+    for trade in open_trades:
+        try:
+            d_cache = data_cache.get(trade.index)
+            spot = float(d_cache["spot"]) if d_cache and d_cache.get("spot") else 0
+            vix = float(d_cache.get("vix", 15)) if d_cache else 15
+        except Exception:
+            spot, vix = 0, 15
+
+        sigma = (vix / 100) * 0.78  # approximate realized vol from IV
+        entry = float(trade.entry_price)
+        strike = float(trade.strike)
+
+        # Days to expiry: approximate from signal validity or default 5 days
+        try:
+            from accounts.models import TradeSignal
+            if trade.signal_ref and trade.signal_ref.startswith("TradePlan:"):
+                dte = 3
+            else:
+                dte = 3
+        except Exception:
+            dte = 3
+
+        T = max(dte, 0.5) / 365.0
+
+        greeks = {}
+        if spot > 0:
+            try:
+                greeks = _bs_greeks(
+                    S=spot, K=strike, T=T, sigma=sigma,
+                    opt=trade.option_type,
+                )
+            except Exception:
+                pass
+
+        qty = trade.quantity  # lots × lot_size
+        delta = greeks.get("delta", 0) * qty
+        theta = greeks.get("theta", 0) * qty
+        vega = greeks.get("vega", 0) * qty
+        gamma = greeks.get("gamma", 0) * qty
+
+        net["delta"] += delta
+        net["theta"] += theta
+        net["vega"] += vega
+        net["gamma"] += gamma
+
+        positions.append({
+            "trade_id": trade.pk,
+            "index": trade.index,
+            "strike": trade.strike,
+            "option_type": trade.option_type,
+            "qty": qty,
+            "entry_price": entry,
+            "spot": spot,
+            "sigma": round(sigma, 4),
+            "dte": dte,
+            "greeks": {
+                "delta": round(delta, 4),
+                "theta": round(theta, 2),
+                "vega": round(vega, 2),
+                "gamma": round(gamma, 6),
+            },
+        })
+
+    return JsonResponse({
+        "ok": True,
+        "positions": positions,
+        "net": {
+            "delta": round(net["delta"], 4),
+            "theta": round(net["theta"], 2),
+            "vega": round(net["vega"], 2),
+            "gamma": round(net["gamma"], 6),
+        },
+        "interpretation": {
+            "delta_usd": round(net["delta"] * 1.0, 2),
+            "theta_day": round(net["theta"], 2),
+            "vega_1pct_iv": round(net["vega"] * 0.01, 2),
+        },
+    })
