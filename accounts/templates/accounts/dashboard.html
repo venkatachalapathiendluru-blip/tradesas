@@ -425,6 +425,18 @@
   {% endwith %}{% endfor %}
 </div>
 
+<!-- ── PORTFOLIO GREEKS WIDGET (Pro users with open positions) ── -->
+{% if sub.is_pro %}
+<div class="sec-hdr"><i class="bi bi-activity"></i> Portfolio Greeks</div>
+<div id="greeks-widget" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:16px 20px;margin-bottom:20px;display:none;">
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;text-align:center;" id="greeks-grid">
+    <!-- Filled by JS -->
+  </div>
+  <div style="font-size:.72rem;color:var(--muted-2);margin-top:10px;text-align:center;" id="greeks-note"></div>
+</div>
+<div id="greeks-loading" style="color:var(--muted-2);font-size:.8rem;margin-bottom:20px;display:none;">Loading portfolio Greeks…</div>
+{% endif %}
+
 <!-- ── QUICK LINKS (all users) ── -->
 {% if sub.is_pro %}
 <div class="sec-hdr"><i class="bi bi-grid"></i> Quick Access</div>
@@ -449,6 +461,40 @@ function tick(){
   if(b){b.textContent=open?'● Market Open':'● Closed';b.style.color=open?'#16C784':'#FF4D6D';}
 }
 setInterval(tick,1000);tick();
+
+// ── Portfolio Greeks Widget ──────────────────────────────────────────────────
+(function loadGreeks(){
+  const widget=document.getElementById('greeks-widget');
+  const loading=document.getElementById('greeks-loading');
+  const grid=document.getElementById('greeks-grid');
+  const note=document.getElementById('greeks-note');
+  if(!widget) return;
+  loading&&(loading.style.display='block');
+  fetch('/autotrade/api/portfolio-greeks/')
+    .then(r=>r.json())
+    .then(data=>{
+      loading&&(loading.style.display='none');
+      if(!data.ok||!data.positions||data.positions.length===0) return;
+      const net=data.net||{};
+      const interp=data.interpretation||{};
+      function greekCard(label,val,sub,color){
+        return `<div style="background:rgba(59,130,246,.07);border-radius:8px;padding:12px 6px;">
+          <div style="font-size:1.15rem;font-weight:700;color:${color||'#e2e8f0'};font-family:'JetBrains Mono',monospace;">${val}</div>
+          <div style="font-size:.72rem;color:#64748b;margin-top:2px;">${label}</div>
+          ${sub?`<div style="font-size:.65rem;color:#475569;margin-top:1px;">${sub}</div>`:''}
+        </div>`;
+      }
+      const dSign=net.delta>=0?'+':'';
+      grid.innerHTML=
+        greekCard('Delta (Δ)',dSign+(net.delta||0).toFixed(3),'₹'+(interp.delta_usd||0).toFixed(0)+' per ₹1 move',net.delta>=0?'#22c55e':'#ef4444')+
+        greekCard('Theta (Θ) / day','₹'+(net.theta||0).toFixed(0),'Time decay cost today','#f87171')+
+        greekCard('Vega (ν) / 1% IV','₹'+(interp.vega_1pct_iv||0).toFixed(0),'IV sensitivity','#60a5fa')+
+        greekCard('Gamma (γ)',(net.gamma||0).toFixed(5),'Δ change per ₹1','#a78bfa');
+      note.textContent=data.positions.length+' open position'+(data.positions.length>1?'s':'')+' · refreshes each page load';
+      widget.style.display='block';
+    })
+    .catch(()=>{loading&&(loading.style.display='none');});
+})();
 
 // Hero banner NIFTY + quote update
 (function(){
