@@ -1,76 +1,79 @@
 from django.urls import path
+from django.views.generic import RedirectView
 from . import views
+from django.conf import settings
 
 urlpatterns = [
     # =============================
     # 📊 PRIMARY INDEX DASHBOARDS
     # =============================
-
-    # Default route → redirect to daily setup
-    path("", views.nifty_list, name="record_list"),
-
-    # Index-specific daily market data (legacy — now redirect)
-    path("nifty/", views.nifty_list, name="nifty_list"),
-    path("sensex/", views.sensex_list, name="sensex_list"),
-
-    # Session history (global sidebar version)
+    # Default route → redirect to war room
+    path("", RedirectView.as_view(url="/marketdata/war-room/", permanent=False)),
+    # Legacy index pages → war room
+    path("nifty/", RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="nifty_list"),
+    path("sensex/", RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="sensex_list"),
+    # Historical OHLCV data listing with filters (NIFTY/SENSEX/BANKNIFTY)
     path("history/", views.history_view, name="history_view"),
-
-    # Accordion data (hourly, m30, etc.)
-    path("accordion/<int:rec_id>/<str:interval>/", views.accordion_view, name="accordion_view"),
-
+    path("accordion/<int:rec_id>/<str:interval>/",
+        RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="accordion_view"),
     # Summary popup (multi-language)
     path("summary_api", views.summary_api, name="summary_api"),
-
     path("news/", views.news_page, name="news_page"),
+    path("news/sector-sentiment/", views.sector_sentiment_view, name="sector_sentiment"),
+    path("sector-screener/", views.sector_screener_view, name="sector_screener"),
     path("news/update/", views.update_news, name="update_news"),
+    path("api/news/", views.news_api, name="news_api"),
     path("set_language/", views.set_language, name="set_language"),
-    # Market Monitor (live overview)
-    path("monitor/", views.market_monitor, name="market_monitor"),
+    # Index Pulse (live multi-index monitor)
+    path("index-pulse/", views.market_monitor, name="market_monitor"),
     path("api/monitor/", views.market_monitor_api, name="market_monitor_api"),
-
     # Latest snapshot check (for auto-refresh)
-    path("latest-snapshot-time/", views.latest_snapshot_time, name="latest_snapshot_time"),
-
+    path(
+        "latest-snapshot-time/", views.latest_snapshot_time, name="latest_snapshot_time"
+    ),
     # Live trading updates (today's data only)
     path("api/today-data/", views.today_data_api, name="today_data_api"),
     path("api/live-quotes/", views.live_quotes_api, name="live_quotes_api"),
-
+    path("api/kpi/", views.kpi_api, name="kpi_api"),
     # =============================
     # 📊 OPTION BUYER SAFETY SYSTEM
     # =============================
-    path("safety/", views.safety_dashboard, name="safety_dashboard"),
-
+    path("risk-gauge/", views.safety_dashboard, name="safety_dashboard"),
     # =============================
     # 📊 HISTORICAL DATA API (React page)
     # =============================
     path("api/historical/", views.historical_data_api, name="historical_data_api"),
-
     # =============================
     # 📊 PATTERN DETECTION APIS
     # =============================
     path("api/scan-patterns/", views.scan_patterns_api, name="scan_patterns_api"),
-    path("api/pattern/<int:pattern_id>/details/", views.pattern_details_api, name="pattern_details_api"),
+    path(
+        "api/pattern/<int:pattern_id>/details/",
+        views.pattern_details_api,
+        name="pattern_details_api",
+    ),
     path("api/pattern-search/", views.pattern_search_api, name="pattern_search_api"),
-
     # =============================
     # 📊 PATTERN DETECTION PAGE
     # =============================
-    path("patterns/", views.pattern_detection_page, name="pattern_detection"),
-
+    path("candle-scanner/", views.pattern_detection_page, name="pattern_detection"),
     # =============================
-    # 📊 UNIFIED DAILY SETUP (single F&O command page)
+    # 📊 WAR ROOM (single F&O command page)
     # =============================
-    path("daily-setup/", views.unified_daily_setup, name="daily_trade_setup"),
-    path("signal-history/", views.signal_history, name="signal_history"),
-    path("signal-history/reset/", views.signal_history_reset, name="signal_history_reset"),
-    path("terminal/", views.unified_daily_setup, name="terminal"),
+    path("war-room/", views.unified_daily_setup, name="daily_trade_setup"),
+    path("signal-log/", views.signal_history, name="signal_history"),
+    path("signal-log/reset/", views.signal_history_reset, name="signal_history_reset"),
+    path("trade-terminal/", views.unified_daily_setup, name="terminal"),
     path("api/live-setup/", views.live_setup_api, name="live_setup_api"),
+    path("api/signal-state/", views.signal_state_api, name="signal_state_api"),
     path("api/realtime/", views.realtime_api, name="realtime_api"),
     path("fetch-daily-data/", views.fetch_daily_data_api, name="fetch_daily_data_api"),
-    path("force-generate-signal/", views.force_generate_signal_api, name="force_generate_signal_api"),
+    path(
+        "force-generate-signal/",
+        views.force_generate_signal_api,
+        name="force_generate_signal_api",
+    ),
     path("revalidate-entry/", views.revalidate_entry_api, name="revalidate_entry_api"),
-
     # Sync all indices at once
     path("sync-all/", views.sync_all_view, name="sync_all"),
     # Background sync status poll
@@ -78,53 +81,140 @@ urlpatterns = [
     # Bulk historical backfill (15-year)
     path("bulk-backfill/", views.bulk_backfill_view, name="bulk_backfill"),
     path("backfill-status/", views.backfill_status_view, name="backfill_status"),
-
-    # ── Trade Alert System ──────────────────────────────────────────
-    path("alerts/", views.alerts_dashboard, name="alerts_dashboard"),
+    # ── In-app subscription page (sidebar Subscription link) ────────
+    path("subscription/", views.in_app_subscription, name="in_app_subscription"),
+    # ── Price Alerts (legacy — kept for existing bookmarks) ─────────
+    path("price-alerts/", views.alerts_dashboard, name="alerts_dashboard"),
     path("api/generate-alert/", views.generate_alert_api, name="generate_alert_api"),
     path("api/alerts/status/", views.alerts_status_api, name="alerts_status_api"),
-    path("api/alerts/<int:alert_id>/close/", views.close_alert_api, name="close_alert_api"),
-
-    # ── Trade Decision Engine → redirect to unified page ───────────
+    path(
+        "api/alerts/<int:alert_id>/close/",
+        views.close_alert_api,
+        name="close_alert_api",
+    ),
+    # ── Trade Decision Engine → redirect to War Room ───────────────
     path("decision/", views.unified_daily_setup, name="trade_decision"),
-
-    # ── Market Insights (charting + technicals) ─────────────────────
-    path("insights/", views.market_insights, name="market_insights"),
+    # ── Market Intel (charting + technicals) ────────────────────────
+    path("market-intel/", views.market_insights, name="market_insights"),
     path("api/insights-data/<str:symbol>/", views.insights_data, name="insights_data"),
     path("api/predict/<str:symbol>/", views.predict_signal, name="predict_signal"),
-
     # ── Chart data for Lightweight Charts (terminal) ────────────────
     path("api/chart-data/", views.chart_data_api, name="chart_data_api"),
-
     # ── Signal Chart — candlestick chart with CE/PE arrows ──────────
     path("signal-chart/", views.signal_chart_view, name="signal_chart"),
     path("api/signal-chart/", views.signal_chart_api, name="signal_chart_api"),
-
-    # ── Night Holding Plan ───────────────────────────────────────────
-    path("night-plan/", views.night_plan_view, name="night_plan"),
+    # ── Swing Brief (overnight hold plan) ──────────────────────────
+    path("swing-brief/", views.night_plan_view, name="night_plan"),
     path("api/night-plan/", views.night_plan_api, name="night_plan_api"),
-
-    # ── Backtest System ──────────────────────────────────────────────
-    path("backtest/",              views.backtest_view,       name="backtest"),
-    path("api/backtest/run/",      views.backtest_run_api,    name="backtest_run_api"),
-    path("api/backtest/status/",   views.backtest_status_api, name="backtest_status_api"),
-    path("api/backtest/bhav/",     views.backtest_bhav_api,   name="backtest_bhav_api"),
-
+    # ── Strategy Lab (backtest engine) ──────────────────────────────
+    path("strategy-lab/", views.backtest_view, name="backtest"),
+    path("api/backtest/run/", views.backtest_run_api, name="backtest_run_api"),
+    path("api/backtest/status/", views.backtest_status_api, name="backtest_status_api"),
+    path("api/backtest/bhav/", views.backtest_bhav_api, name="backtest_bhav_api"),
     # ── Upstox OAuth ─────────────────────────────────────────────────
-    path("upstox/auth/",       views.upstox_auth,     name="upstox_auth"),
-    path("upstox/callback/",   views.upstox_callback, name="upstox_callback"),
-    path("upstox/status/",     views.upstox_status,   name="upstox_status"),
-
-    # ── Trading Discipline ───────────────────────────────────────────
-    path("discipline/", views.discipline_page, name="discipline"),
-
-    # ── Stop Hunt Radar (embedded in Daily Setup) ───────────────────
-    path("stop-hunt/", views.stop_hunt_redirect, name="stop_hunt"),
+    path("upstox/auth/", views.upstox_auth, name="upstox_auth"),
+    path("upstox/callback/", views.upstox_callback, name="upstox_callback"),
+    path("upstox/status/", views.upstox_status, name="upstox_status"),
+    # ── Trading Discipline → risk gauge ─────────────────────────────
+    path("discipline/", RedirectView.as_view(url="/marketdata/risk-gauge/", permanent=True), name="discipline"),
+    # ── Stop Hunt API (page removed — embedded in War Room) ──────────
+    path("stop-hunt/", RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="stop_hunt"),
     path("api/stop-hunt/", views.stop_hunt_api, name="stop_hunt_api"),
-
-    # ── Research & Signal Analytics Dashboard ────────────────────────
-    path("research/", views.research_dashboard, name="research_dashboard"),
+    # ── Research → strategy lab (page removed, API kept) ─────────────
+    path("research/", RedirectView.as_view(url="/marketdata/strategy-lab/", permanent=True), name="research_dashboard"),
     path("api/research/run-backtest/", views.research_run_backtest_api, name="research_run_backtest"),
     path("api/research/reports/", views.research_reports_api, name="research_reports_api"),
+    # ── IV Rank API ──────────────────────────────────────────────────
+    path("api/iv-rank/", views.iv_rank_api, name="iv_rank_api"),
+    # ── Payoff Diagram API ───────────────────────────────────────────
+    path("api/payoff/", views.payoff_diagram_api, name="payoff_diagram_api"),
+    # ── PCR History Chart API ────────────────────────────────────────
+    path("api/pcr-history/", views.pcr_history_api, name="pcr_history_api"),
+    # ── Events & Earnings Calendar API ──────────────────────────────
+    path("api/events/", views.events_api, name="events_api"),
+    # ── Stock Scanner ────────────────────────────────────────────────
+    path("stock-scanner/", views.stock_screener, name="stock_screener"),
+    path("api/screener/", views.screener_data_api, name="screener_data_api"),
 
+    # ── Legacy URL redirects (permanent — keeps old bookmarks working) ──────
+    path("daily-setup/",    RedirectView.as_view(url="/marketdata/war-room/",       permanent=True)),
+    path("daily-setup/<path:rest>", RedirectView.as_view(url="/marketdata/war-room/", permanent=True)),
+    path("terminal/",       RedirectView.as_view(url="/marketdata/trade-terminal/", permanent=True)),
+    path("night-plan/",     RedirectView.as_view(url="/marketdata/swing-brief/",    permanent=True)),
+    path("safety/",         RedirectView.as_view(url="/marketdata/risk-gauge/",     permanent=True)),
+    path("monitor/",        RedirectView.as_view(url="/marketdata/index-pulse/",    permanent=True)),
+    path("signal-history/", RedirectView.as_view(url="/marketdata/signal-log/",     permanent=True)),
+    path("signal-history/reset/", RedirectView.as_view(url="/marketdata/signal-log/reset/", permanent=True)),
+    path("screener/",       RedirectView.as_view(url="/marketdata/stock-scanner/",  permanent=True)),
+    path("insights/",       RedirectView.as_view(url="/marketdata/market-intel/",   permanent=True)),
+    path("patterns/",       RedirectView.as_view(url="/marketdata/candle-scanner/", permanent=True)),
+    path("backtest/",       RedirectView.as_view(url="/marketdata/strategy-lab/",   permanent=True)),
+    path("alerts/",         RedirectView.as_view(url="/marketdata/price-alerts/",   permanent=True)),
+]
+
+# ── VPIE endpoints (feature-flag-gated) ──────────────────────────────────────
+if getattr(settings, "VPIE_ENABLED", True):
+    from . import vpie_views
+
+    urlpatterns += [
+        path("vpie/", vpie_views.vpie_result_api, name="vpie_result"),
+        path("vpie/sessions/", vpie_views.vpie_sessions_api, name="vpie_sessions"),
+        path("vpie/status/", vpie_views.vpie_status_api, name="vpie_status"),
+        path("vpie/card/", vpie_views.vpie_card_view, name="vpie_card"),
+    ]
+
+# ── MSE endpoints (feature-flag-gated) ───────────────────────────────────────
+if getattr(settings, "MSE_ENABLED", True):
+    from . import mse_views
+
+    urlpatterns += [
+        path("mse/", mse_views.mse_result_api, name="mse_result"),
+        path("mse/scores/", mse_views.mse_scores_api, name="mse_scores"),
+        path("mse/levels/", mse_views.mse_levels_api, name="mse_levels"),
+        path("mse/card/", mse_views.mse_card_view, name="mse_card"),
+    ]
+
+# ── IDE endpoints (feature-flag-gated) ───────────────────────────────────────
+if getattr(settings, "IDE_ENABLED", True):
+    from . import ide_views
+
+    urlpatterns += [
+        path("ide/", ide_views.ide_result_api, name="ide_result"),
+        path("ide/score/", ide_views.ide_score_api, name="ide_score"),
+        path(
+            "ide/participants/", ide_views.ide_participants_api, name="ide_participants"
+        ),
+        path("ide/card/", ide_views.ide_card_view, name="ide_card"),
+    ]
+
+# ── TRE endpoints (feature-flag-gated) ───────────────────────────────────────
+if getattr(settings, "TRE_ENABLED", True):
+    from . import tre_views
+
+    urlpatterns += [
+        path("tre/", tre_views.tre_result_api, name="tre_result"),
+        path("tre/score/", tre_views.tre_score_api, name="tre_score"),
+        path("tre/card/", tre_views.tre_card_view, name="tre_card"),
+    ]
+
+# ── Market Analyst AI endpoints (feature-flag-gated) ─────────────────────────
+if getattr(settings, "ANALYST_ENABLED", True):
+    from . import analyst_views
+
+    urlpatterns += [
+        path("analyst/", analyst_views.analyst_result_api, name="analyst_result"),
+        path(
+            "analyst/refresh/",
+            analyst_views.analyst_refresh_api,
+            name="analyst_refresh",
+        ),
+        path("analyst/card/", analyst_views.analyst_card_view, name="analyst_card"),
+    ]
+
+# ── AI Chat ───────────────────────────────────────────────────────────────────
+from . import ai_chat_views
+
+urlpatterns += [
+    path("ai-chat/", ai_chat_views.ai_chat_page, name="ai_chat"),
+    path("ai-chat/api/", ai_chat_views.ai_chat_api, name="ai_chat_api"),
 ]
