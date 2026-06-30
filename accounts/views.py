@@ -2926,3 +2926,84 @@ def coupon_validate(request):
         "final_price": final_paise // 100,
         "savings_pct": round(discount_paise / original_paise * 100, 1) if original_paise else 0,
     })
+
+
+# ── Outbound Webhooks ─────────────────────────────────────────────────────────
+
+@login_required
+def webhooks_page(request):
+    """GET /webhooks/ — list all outbound webhooks for the current user."""
+    from accounts.models import OutboundWebhook
+    hooks = OutboundWebhook.objects.filter(user=request.user)
+    return render(request, "accounts/webhooks.html", {
+        "hooks": hooks,
+        "active_nav": "profile",
+        "supported_events": OutboundWebhook.SUPPORTED_EVENTS,
+    })
+
+
+@login_required
+def webhook_save(request):
+    """POST /webhooks/save/ — create or update a webhook."""
+    if request.method != "POST":
+        from django.http import HttpResponseNotAllowed
+        return HttpResponseNotAllowed(["POST"])
+
+    from accounts.models import OutboundWebhook
+    from django.contrib import messages
+
+    wh_id  = request.POST.get("webhook_id")
+    name   = request.POST.get("name", "").strip()[:80]
+    url    = request.POST.get("url", "").strip()[:500]
+    secret = request.POST.get("secret", "").strip()[:64]
+    events = ",".join(
+        e.strip() for e in request.POST.getlist("events")
+        if e.strip() in OutboundWebhook.SUPPORTED_EVENTS
+    ) or "signal.new"
+    is_active = request.POST.get("is_active") == "on"
+
+    if not name or not url or not url.startswith("https://"):
+        messages.error(request, "Webhook URL must start with https://")
+        return redirect("accounts:webhooks")
+
+    if wh_id:
+        OutboundWebhook.objects.filter(pk=wh_id, user=request.user).update(
+            name=name, url=url, secret=secret, events=events, is_active=is_active,
+        )
+        messages.success(request, f"Webhook '{name}' updated.")
+    else:
+        OutboundWebhook.objects.create(
+            user=request.user, name=name, url=url, secret=secret,
+            events=events, is_active=is_active,
+        )
+        messages.success(request, f"Webhook '{name}' created.")
+
+    return redirect("accounts:webhooks")
+
+
+@login_required
+def webhook_delete(request, wh_id: int):
+    """POST /webhooks/<id>/delete/ — soft-delete (mark inactive) a webhook."""
+    from accounts.models import OutboundWebhook
+    from django.contrib import messages
+    OutboundWebhook.objects.filter(pk=wh_id, user=request.user).delete()
+    messages.success(request, "Webhook deleted.")
+    return redirect("accounts:webhooks")
+
+
+@login_required
+def webhook_test(request, wh_id: int):
+    """POST /webhooks/<id>/test/ — fire a test ping to the webhook URL."""
+    from accounts.models import OutboundWebhook
+    from accounts.tasks import deliver_webhook
+    from django.http import JsonResponse
+
+    try:
+        wh = OutboundWebhook.objects.get(pk=wh_id, user=request.user)
+    except OutboundWebhook.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Not found"}, status=404)
+
+    result = deliver_webhook(
+        wh.pk, "test.ping", {"message": "StrykeX webhook test ping"}
+    )
+    return JsonResponse({"ok": result.get("ok", False), "status": result.get("status")})

@@ -768,3 +768,52 @@ class Coupon(models.Model):
         """Thread-safe increment of used_count."""
         Coupon.objects.filter(pk=self.pk).update(used_count=models.F("used_count") + 1)
         self.used_count += 1
+
+
+class OutboundWebhook(models.Model):
+    """
+    User-defined outbound webhook endpoint.
+    StrykeX POSTs signed JSON payloads to this URL when subscribed events fire.
+
+    Supported events:
+      signal.new        — new TradeSignal generated
+      signal.resolved   — signal outcome resolved (WIN/LOSS/EXPIRED)
+      autotrade.opened  — AutoTrade position opened
+      autotrade.closed  — AutoTrade position closed
+    """
+
+    SUPPORTED_EVENTS = [
+        "signal.new",
+        "signal.resolved",
+        "autotrade.opened",
+        "autotrade.closed",
+    ]
+
+    user   = models.ForeignKey(User, on_delete=models.CASCADE, related_name="outbound_webhooks")
+    name   = models.CharField(max_length=80)
+    url    = models.URLField(max_length=500)
+    secret = models.CharField(max_length=64, blank=True)
+    events = models.CharField(max_length=200, default="signal.new")
+    is_active = models.BooleanField(default=True)
+
+    # Diagnostics
+    last_fired_at     = models.DateTimeField(null=True, blank=True)
+    last_status_code  = models.PositiveSmallIntegerField(null=True, blank=True)
+    failure_count     = models.PositiveSmallIntegerField(default=0)
+    created_at        = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "is_active"], name="webhook_user_active_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.user.username} → {self.name} ({self.url[:40]})"
+
+    @property
+    def event_list(self) -> list:
+        return [e.strip() for e in self.events.split(",") if e.strip()]
+
+    def subscribes_to(self, event: str) -> bool:
+        return event in self.event_list

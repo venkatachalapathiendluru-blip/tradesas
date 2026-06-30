@@ -1,0 +1,242 @@
+{% extends "marketdata/base_trading.html" %}
+{% load account_tags %}
+
+{% block title %}Outbound Webhooks — StrykeX{% endblock %}
+
+{% block extra_head %}
+<style>
+  .wh-card { background:var(--s1);border:1px solid rgba(59,130,246,.15);border-radius:10px;padding:20px;margin-bottom:16px; }
+  .event-pill {
+    display:inline-block;padding:2px 8px;border-radius:6px;font-size:.72rem;font-weight:600;
+    background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);margin:2px;
+  }
+  .status-ok   { color:#22c55e; }
+  .status-fail { color:#ef4444; }
+  .status-na   { color:#475569; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container-xl py-4">
+
+  <div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-3">
+    <div>
+      <h4 class="mb-1" style="color:#e2e8f0;font-weight:700;">Outbound Webhooks</h4>
+      <p class="mb-0" style="color:#64748b;font-size:.85rem;">
+        POST signed JSON payloads to your systems when StrykeX events fire.
+      </p>
+    </div>
+    <button class="btn btn-sm" style="background:#3b82f6;color:#fff;border:none;"
+            data-bs-toggle="modal" data-bs-target="#wh-modal">+ New Webhook</button>
+  </div>
+
+  {% if messages %}
+    {% for m in messages %}
+    <div class="alert alert-sm mb-3"
+         style="background:{% if 'error' in m.tags %}rgba(239,68,68,.1){% else %}rgba(34,197,94,.1){% endif %};
+                border:1px solid {% if 'error' in m.tags %}rgba(239,68,68,.3){% else %}rgba(34,197,94,.3){% endif %};
+                color:{% if 'error' in m.tags %}#f87171{% else %}#22c55e{% endif %};
+                border-radius:8px;padding:10px 16px;font-size:.85rem;">
+      {{ m }}
+    </div>
+    {% endfor %}
+  {% endif %}
+
+  <!-- Webhook list -->
+  {% if hooks %}
+    {% for wh in hooks %}
+    <div class="wh-card">
+      <div class="d-flex align-items-start justify-content-between gap-3 flex-wrap">
+        <div style="flex:1;min-width:200px;">
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span style="font-weight:700;color:#e2e8f0;">{{ wh.name }}</span>
+            {% if wh.is_active %}
+            <span style="background:rgba(34,197,94,.15);color:#22c55e;border:1px solid rgba(34,197,94,.3);
+                         padding:1px 8px;border-radius:4px;font-size:.7rem;font-weight:700;">ACTIVE</span>
+            {% else %}
+            <span style="background:rgba(100,116,139,.15);color:#64748b;border:1px solid rgba(100,116,139,.3);
+                         padding:1px 8px;border-radius:4px;font-size:.7rem;font-weight:700;">PAUSED</span>
+            {% endif %}
+          </div>
+          <div style="color:#64748b;font-size:.8rem;font-family:'JetBrains Mono',monospace;margin-bottom:8px;word-break:break-all;">
+            {{ wh.url }}
+          </div>
+          <div>
+            {% for ev in wh.event_list %}
+            <span class="event-pill">{{ ev }}</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div style="text-align:right;min-width:140px;">
+          {% if wh.last_fired_at %}
+          <div style="font-size:.75rem;color:#64748b;margin-bottom:4px;">
+            Last fired: {{ wh.last_fired_at|date:"d M H:i" }}
+          </div>
+          <div style="font-size:.82rem;
+            {% if wh.last_status_code and wh.last_status_code < 300 %}class="status-ok"
+            {% elif wh.last_status_code %}class="status-fail"
+            {% endif %}">
+            HTTP {{ wh.last_status_code|default:"—" }}
+            {% if wh.failure_count > 0 %}
+            · <span style="color:#f87171;">{{ wh.failure_count }} fails</span>
+            {% endif %}
+          </div>
+          {% else %}
+          <div style="font-size:.75rem;color:#475569;">Never fired</div>
+          {% endif %}
+          <div class="d-flex gap-2 mt-2 justify-content-end">
+            <button class="btn btn-sm"
+                    style="background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.25);font-size:.75rem;"
+                    onclick="testWebhook({{ wh.pk }}, this)">Test</button>
+            <button class="btn btn-sm"
+                    style="background:rgba(251,191,36,.1);color:#fbbf24;border:1px solid rgba(251,191,36,.25);font-size:.75rem;"
+                    data-bs-toggle="modal" data-bs-target="#wh-modal"
+                    data-wh-id="{{ wh.pk }}"
+                    data-wh-name="{{ wh.name }}"
+                    data-wh-url="{{ wh.url }}"
+                    data-wh-secret="{{ wh.secret }}"
+                    data-wh-events="{{ wh.events }}"
+                    data-wh-active="{{ wh.is_active|yesno:'true,false' }}">Edit</button>
+            <form method="post" action="{% url 'accounts:webhook_delete' wh.pk %}" style="margin:0;">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-sm"
+                      style="background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.25);font-size:.75rem;"
+                      onclick="return confirm('Delete this webhook?')">Del</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+  <div class="wh-card text-center py-5">
+    <div style="color:#475569;font-size:.9rem;">No webhooks configured yet.</div>
+    <div style="color:#64748b;font-size:.8rem;margin-top:8px;">
+      Create a webhook to receive real-time signals, autotrade events, and more.
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Docs -->
+  <div class="wh-card mt-4" style="border-color:rgba(251,191,36,.2);">
+    <h6 style="color:#fbbf24;font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:12px;">
+      Integration Guide
+    </h6>
+    <div style="color:#94a3b8;font-size:.82rem;line-height:1.7;">
+      <strong style="color:#e2e8f0;">Payload format (all events):</strong><br>
+      <code style="background:rgba(59,130,246,.08);padding:2px 6px;border-radius:4px;font-size:.78rem;">
+        {"event": "signal.new", "data": {...}, "timestamp": "2026-06-30T09:15:00+05:30"}
+      </code><br><br>
+      <strong style="color:#e2e8f0;">Signature verification (Python):</strong><br>
+      <code style="background:rgba(59,130,246,.08);padding:6px 10px;border-radius:4px;font-size:.76rem;display:block;white-space:pre;">
+import hmac, hashlib
+sig = request.headers.get("X-Webhook-Signature", "")
+expected = "sha256=" + hmac.new(SECRET.encode(), request.body, hashlib.sha256).hexdigest()
+assert hmac.compare_digest(sig, expected)</code><br>
+      <strong style="color:#e2e8f0;">Available events:</strong>
+      {% for ev in supported_events %}
+      <span class="event-pill">{{ ev }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+</div>
+
+<!-- Create/Edit Modal -->
+<div class="modal fade" id="wh-modal" tabindex="-1">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="background:#101624;border:1px solid rgba(59,130,246,.2);border-radius:12px;">
+      <div class="modal-header" style="border-color:rgba(59,130,246,.15);">
+        <h5 class="modal-title" style="color:#e2e8f0;" id="wh-modal-title">New Webhook</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post" action="{% url 'accounts:webhook_save' %}">
+        {% csrf_token %}
+        <input type="hidden" name="webhook_id" id="wh-id">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label style="color:#94a3b8;font-size:.8rem;">Name</label>
+            <input type="text" name="name" id="wh-name" class="form-control"
+                   style="background:#0a0e1a;border-color:rgba(59,130,246,.3);color:#e2e8f0;"
+                   placeholder="My Trading Bot" required maxlength="80">
+          </div>
+          <div class="mb-3">
+            <label style="color:#94a3b8;font-size:.8rem;">URL <span style="color:#ef4444;">*</span></label>
+            <input type="url" name="url" id="wh-url" class="form-control"
+                   style="background:#0a0e1a;border-color:rgba(59,130,246,.3);color:#e2e8f0;"
+                   placeholder="https://your-bot.example.com/hook" required maxlength="500">
+          </div>
+          <div class="mb-3">
+            <label style="color:#94a3b8;font-size:.8rem;">HMAC Secret (optional)</label>
+            <input type="text" name="secret" id="wh-secret" class="form-control"
+                   style="background:#0a0e1a;border-color:rgba(59,130,246,.3);color:#e2e8f0;"
+                   placeholder="Leave blank to skip signature" maxlength="64">
+          </div>
+          <div class="mb-3">
+            <label style="color:#94a3b8;font-size:.8rem;display:block;margin-bottom:8px;">Events</label>
+            {% for ev in supported_events %}
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" name="events" value="{{ ev }}"
+                     id="ev-{{ forloop.counter }}" checked>
+              <label class="form-check-label" for="ev-{{ forloop.counter }}"
+                     style="color:#94a3b8;font-size:.82rem;">{{ ev }}</label>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="is_active" id="wh-active" checked>
+            <label class="form-check-label" for="wh-active" style="color:#94a3b8;font-size:.82rem;">Active</label>
+          </div>
+        </div>
+        <div class="modal-footer" style="border-color:rgba(59,130,246,.15);">
+          <button type="button" class="btn btn-sm" data-bs-dismiss="modal"
+                  style="background:rgba(100,116,139,.2);color:#94a3b8;border:none;">Cancel</button>
+          <button type="submit" class="btn btn-sm"
+                  style="background:#3b82f6;color:#fff;border:none;">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+// Pre-fill edit modal from data attributes
+document.querySelectorAll('[data-wh-id]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.getElementById('wh-modal-title').textContent = 'Edit Webhook';
+    document.getElementById('wh-id').value = btn.dataset.whId;
+    document.getElementById('wh-name').value = btn.dataset.whName;
+    document.getElementById('wh-url').value = btn.dataset.whUrl;
+    document.getElementById('wh-secret').value = btn.dataset.whSecret;
+    document.getElementById('wh-active').checked = btn.dataset.whActive === 'true';
+    const events = btn.dataset.whEvents.split(',').map(e => e.trim());
+    document.querySelectorAll('[name="events"]').forEach(cb => {
+      cb.checked = events.includes(cb.value);
+    });
+  });
+});
+document.getElementById('wh-modal').addEventListener('hidden.bs.modal', () => {
+  document.getElementById('wh-modal-title').textContent = 'New Webhook';
+  document.getElementById('wh-id').value = '';
+  document.getElementById('wh-name').value = '';
+  document.getElementById('wh-url').value = '';
+  document.getElementById('wh-secret').value = '';
+  document.getElementById('wh-active').checked = true;
+  document.querySelectorAll('[name="events"]').forEach(cb => { cb.checked = true; });
+});
+
+function testWebhook(id, btn) {
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '…';
+  fetch(`/webhooks/${id}/test/`, {method:'POST', headers:{'X-CSRFToken': '{{ csrf_token }}'}})
+    .then(r => r.json())
+    .then(d => {
+      btn.textContent = d.ok ? `✓ ${d.status}` : `✗ ${d.status||'err'}`;
+      btn.style.color = d.ok ? '#22c55e' : '#ef4444';
+    })
+    .catch(() => { btn.textContent = '✗ err'; btn.style.color = '#ef4444'; })
+    .finally(() => { btn.disabled = false; setTimeout(() => { btn.textContent = orig; btn.style.color = ''; }, 3000); });
+}
+</script>
+{% endblock %}

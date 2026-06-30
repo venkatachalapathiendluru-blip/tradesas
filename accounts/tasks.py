@@ -37,6 +37,31 @@ def generate_trade_signals(rapid=False):
                     copy_trade_signal.delay(sig_id)
         except Exception as _e:
             logger.warning("Copy trade dispatch failed: %s", _e)
+        # Outbound webhooks — fire signal.new for each new signal
+        try:
+            full_sigs = TradeSignal.objects.filter(
+                direction__in=["CE", "PE"],
+                generated_at__gte=timezone.now() - timedelta(minutes=6),
+            )
+            for sig in full_sigs:
+                fire_webhook_event("signal.new", {
+                    "id": sig.pk,
+                    "index": sig.index,
+                    "direction": sig.direction,
+                    "strike": sig.strike,
+                    "entry_lo": float(sig.entry_lo or 0),
+                    "entry_hi": float(sig.entry_hi or 0),
+                    "stop_loss": float(sig.stop_loss or 0),
+                    "target1": float(sig.target1 or 0),
+                    "target2": float(sig.target2 or 0),
+                    "confidence": sig.confidence,
+                    "confidence_score": float(sig.confidence_score or 0),
+                    "spot": float(sig.spot or 0),
+                    "vix": float(sig.vix or 0),
+                    "pcr": float(sig.pcr or 0),
+                })
+        except Exception as _we:
+            logger.warning("Webhook dispatch failed: %s", _we)
     return f"Generated {count} signals (rapid={rapid})"
 
 
@@ -1437,3 +1462,62 @@ def db_backup():
         logger.error("[BACKUP] Failed: %s", exc)
 
     return result
+
+
+# ── Outbound Webhooks ─────────────────────────────────────────────────────────
+
+@shared_task(name="accounts.deliver_webhook", max_retries=3, default_retry_delay=30)
+def deliver_webhook(webhook_id: int, event: str, payload: dict) -> dict:
+    """
+    Deliver a signed JSON payload to a user's OutboundWebhook endpoint.
+    Retried up to 3× with 30s delay on network / 5xx errors.
+    HMAC-SHA256 signature sent as X-Webhook-Signature header when secret is set.
+    """
+    import hashlib
+    import hmac
+    import json
+    import requests
+    from django.db import models as dj_models
+    from django.utils import timezone
+    from accounts.models import OutboundWebhook
+
+    try:
+        wh = OutboundWebhook.objects.get(pk=webhook_id, is_active=True)
+    except OutboundWebhook.DoesNotExist:
+        return {"skipped": True, "reason": "webhook not found or inactive"}
+
+    body = json.dumps({"event": event, "data": payload, "timestamp": timezone.now().isoformat()})
+
+    headers = {
+        "Content-Type": "application/json",
+        "X-StrykeX-Event": event,
+        "User-Agent": "StrykeX-Webhook/1.0",
+    }
+    if wh.secret:
+        sig = hmac.new(wh.secret.encode(), body.encode(), hashlib.sha256).hexdigest()
+        headers["X-Webhook-Signature"] = f"sha256={sig}"
+
+    try:
+        resp = requests.post(wh.url, data=body, headers=headers, timeout=10)
+        OutboundWebhook.objects.filter(pk=webhook_id).update(
+            last_fired_at=timezone.now(),
+            last_status_code=resp.status_code,
+            failure_count=0 if resp.ok else dj_models.F("failure_count") + 1,
+        )
+        return {"status": resp.status_code, "ok": resp.ok}
+    except requests.RequestException as exc:
+        OutboundWebhook.objects.filter(pk=webhook_id).update(
+            failure_count=dj_models.F("failure_count") + 1,
+        )
+        raise deliver_webhook.retry(exc=exc)
+
+
+def fire_webhook_event(event: str, payload: dict) -> None:
+    """
+    Enqueue deliver_webhook for all active webhooks subscribed to `event`.
+    Called from signal generation and autotrade at the appropriate moment.
+    """
+    from accounts.models import OutboundWebhook
+    for wh in OutboundWebhook.objects.filter(is_active=True):
+        if wh.subscribes_to(event):
+            deliver_webhook.delay(wh.pk, event, payload)
