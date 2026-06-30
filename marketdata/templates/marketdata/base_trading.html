@@ -190,6 +190,11 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">War Room</span>
       <span class="nav-badge nb-live">Live</span>
     </a>
+    <a href="/marketdata/0dte/" class="nav-item {% if active_nav == 'zero_dte' %}active{% endif %}" data-tip="0DTE expiry-day scalping · theta decay · tighter rules">
+      <div class="nav-ico"><i class="bi bi-clock-fill"></i></div>
+      <span class="nav-label">0DTE War Room</span>
+      <span class="nav-badge" style="background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.2);">0DTE</span>
+    </a>
 
     {% if is_demo %}
     <!-- Demo: locked items with upgrade CTA -->

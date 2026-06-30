@@ -1,0 +1,324 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% block title %}0DTE War Room — {{ index }}{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ── 0DTE War Room Layout ── */
+.z-wrap{max-width:1100px;margin:0 auto;padding:0 16px 32px;}
+
+/* ── Header ── */
+.z-header{display:flex;align-items:center;gap:16px;padding:16px 0 12px;border-bottom:1px solid rgba(255,255,255,.07);flex-wrap:wrap;}
+.z-title{font-size:20px;font-weight:900;color:var(--t1);}
+.z-badge-expiry{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:800;letter-spacing:.5px;}
+.z-badge-expiry.yes{background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25);}
+.z-badge-expiry.no{background:rgba(255,255,255,.06);color:var(--t3);border:1px solid rgba(255,255,255,.1);}
+.z-index-tabs{display:flex;gap:6px;margin-left:auto;}
+.z-tab{padding:4px 12px;border-radius:6px;border:1px solid rgba(255,255,255,.1);font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;color:var(--t2);transition:.12s;}
+.z-tab.active,.z-tab:hover{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:#93c5fd;}
+.z-time-left{font-family:var(--mono);font-size:13px;color:var(--t2);}
+.z-time-left.danger{color:#f87171;}
+.z-time-left.caution{color:#fbbf24;}
+
+/* ── KPI strip ── */
+.z-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:14px 0;}
+.z-kpi{background:var(--s1);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 14px;}
+.z-kpi-label{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:4px;}
+.z-kpi-val{font-family:var(--mono);font-size:18px;font-weight:800;color:var(--t1);}
+.z-kpi-sub{font-size:9px;color:var(--t3);margin-top:2px;}
+
+/* ── Two-col layout ── */
+.z-grid{display:grid;grid-template-columns:1fr 340px;gap:16px;margin-top:16px;}
+@media(max-width:860px){.z-grid{grid-template-columns:1fr;}}
+
+/* ── Trade plan card ── */
+.z-card{background:var(--s1);border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:16px 18px;margin-bottom:14px;}
+.z-card-title{font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:12px;display:flex;align-items:center;gap:6px;}
+.z-pnl-strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;}
+.z-pnl-item{text-align:center;padding:8px 6px;border-radius:8px;}
+.z-pnl-loss{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.15);}
+.z-pnl-t1{background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.15);}
+.z-pnl-t2{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.15);}
+.z-pnl-label{font-size:8px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px;}
+.z-pnl-loss .z-pnl-label{color:#f87171;}
+.z-pnl-t1 .z-pnl-label{color:#4ade80;}
+.z-pnl-t2 .z-pnl-label{color:#60a5fa;}
+.z-pnl-val{font-family:var(--mono);font-size:15px;font-weight:900;}
+
+/* ── Entry boxes ── */
+.z-entry-grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-top:10px;}
+.z-entry-box{padding:7px 9px;border-radius:8px;text-align:center;}
+.z-entry-box.atm{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);}
+.z-entry-box.sl{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.2);}
+.z-entry-box.t1{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);}
+.z-entry-box.t2{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);}
+.z-entry-box-label{font-size:8px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;margin-bottom:2px;}
+.z-entry-box.atm .z-entry-box-label{color:#60a5fa;}
+.z-entry-box.sl .z-entry-box-label{color:#f87171;}
+.z-entry-box.t1 .z-entry-box-label{color:#4ade80;}
+.z-entry-box.t2 .z-entry-box-label{color:#fbbf24;}
+.z-entry-box-val{font-family:var(--mono);font-size:16px;font-weight:800;color:var(--t1);}
+.z-entry-box-pct{font-size:9px;color:var(--t3);}
+
+/* ── Conditions list ── */
+.z-cond-list{display:flex;flex-direction:column;gap:6px;}
+.z-cond{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.03);}
+.z-cond.met{border-left:3px solid #22c55e;}
+.z-cond.fail{border-left:3px solid #ef4444;}
+.z-cond-icon{font-size:12px;flex-shrink:0;}
+.z-cond-met .z-cond-icon{color:#4ade80;}
+.z-cond-body{flex:1;}
+.z-cond-label{font-size:11px;font-weight:700;color:var(--t1);}
+.z-cond-val{font-family:var(--mono);font-size:10px;font-weight:700;margin-left:6px;}
+.z-cond.met .z-cond-val{color:#4ade80;}
+.z-cond.fail .z-cond-val{color:#f87171;}
+.z-cond-detail{font-size:9px;color:var(--t3);margin-top:1px;}
+.z-cond-gate{text-align:center;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:800;margin-top:8px;}
+.z-cond-gate.go{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#4ade80;}
+.z-cond-gate.wait{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#f87171;}
+
+/* ── Theta decay chart ── */
+.z-decay-table{width:100%;border-collapse:collapse;font-size:11px;}
+.z-decay-table th{font-size:8px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--t3);padding:4px 8px;text-align:left;border-bottom:1px solid rgba(255,255,255,.05);}
+.z-decay-table td{padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.03);}
+.z-decay-table tr.current td{background:rgba(59,130,246,.08);font-weight:700;color:var(--t1);}
+.z-decay-bar{height:5px;border-radius:3px;background:rgba(239,68,68,.5);display:inline-block;min-width:3px;}
+
+/* ── Rules list ── */
+.z-rule{display:flex;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.04);margin-bottom:6px;}
+.z-rule-icon{font-size:16px;flex-shrink:0;}
+.z-rule-title{font-size:11px;font-weight:700;color:var(--t1);}
+.z-rule-desc{font-size:10px;color:var(--t3);margin-top:1px;}
+
+/* ── Warning banner ── */
+.z-window-closed{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:14px 16px;text-align:center;margin-bottom:14px;}
+.z-window-open{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:10px;padding:8px 16px;margin-bottom:14px;display:flex;align-items:center;gap:8px;font-size:11px;color:#4ade80;font-weight:700;}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="z-wrap">
+
+  <!-- Header -->
+  <div class="z-header">
+    <div>
+      <div class="z-title">⚡ 0DTE War Room</div>
+      <div style="font-size:11px;color:var(--t3);margin-top:2px;">Expiry-day option scalping — tighter rules, faster exits</div>
+    </div>
+    {% if is_expiry_day %}
+    <span class="z-badge-expiry yes">🔴 EXPIRY TODAY</span>
+    {% else %}
+    <span class="z-badge-expiry no">No expiry today</span>
+    {% endif %}
+
+    <!-- Index tabs -->
+    <div class="z-index-tabs">
+      <a href="?index=NIFTY" class="z-tab {% if index == 'NIFTY' %}active{% endif %}">NIFTY</a>
+      <a href="?index=SENSEX" class="z-tab {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
+      <a href="?index=BANKNIFTY" class="z-tab {% if index == 'BANKNIFTY' %}active{% endif %}">BANKNIFTY</a>
+    </div>
+
+    <div class="z-time-left {% if minutes_left < 60 %}danger{% elif minutes_left < 120 %}caution{% endif %}">
+      {{ now_ist }} · {{ minutes_left }}min to close
+    </div>
+  </div>
+
+  <!-- Expiring today notice -->
+  {% if expiring_today %}
+  <div style="margin-top:10px;padding:8px 14px;background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.2);border-radius:8px;font-size:11px;color:#fcd34d;font-weight:700;">
+    ⚠ Expiring today: {% for e in expiring_today %}{{ e }}{% if not forloop.last %} · {% endif %}{% endfor %}
+    — IV crush risk at end of day. No new positions after 2:15 PM.
+  </div>
+  {% endif %}
+
+  <!-- Trade window status -->
+  {% if trade_window_open %}
+  <div class="z-window-open" style="margin-top:10px;">
+    <span>●</span> TRADE WINDOW OPEN — {{ minutes_left }}min remaining before 2:15 PM cutoff
+  </div>
+  {% else %}
+  <div class="z-window-closed" style="margin-top:10px;">
+    <div style="font-size:14px;font-weight:800;color:#f87171;">🚫 Trade Window Closed</div>
+    <div style="font-size:11px;color:var(--t3);margin-top:4px;">
+      {% if minutes_left <= 60 %}No new entries after 2:15 PM on expiry day — theta accelerates sharply.{% else %}Market not open. Window opens at 9:20 AM IST.{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- KPI strip -->
+  <div class="z-kpis">
+    <div class="z-kpi">
+      <div class="z-kpi-label">Spot</div>
+      <div class="z-kpi-val">{{ spot|floatformat:0 }}</div>
+      <div class="z-kpi-sub">{{ index }}</div>
+    </div>
+    <div class="z-kpi">
+      <div class="z-kpi-label">ATM Strike</div>
+      <div class="z-kpi-val" style="color:#60a5fa;">{{ atm_strike }}</div>
+      <div class="z-kpi-sub">Today's ATM</div>
+    </div>
+    <div class="z-kpi">
+      <div class="z-kpi-label">ATM Premium (est.)</div>
+      <div class="z-kpi-val" style="color:#fbbf24;">₹{{ atm_premium|floatformat:1 }}</div>
+      <div class="z-kpi-sub">CE / PE both ≈ this</div>
+    </div>
+    <div class="z-kpi">
+      <div class="z-kpi-label">VIX</div>
+      <div class="z-kpi-val {% if vix > 20 %}style="color:#f87171;"{% endif %}">{{ vix|floatformat:1 }}</div>
+      <div class="z-kpi-sub">{% if vix < 15 %}Very low — IV crush fast{% elif vix < 20 %}Normal{% else %}High — caution{% endif %}</div>
+    </div>
+    <div class="z-kpi">
+      <div class="z-kpi-label">PCR</div>
+      <div class="z-kpi-val">{{ pcr|floatformat:2 }}</div>
+      <div class="z-kpi-sub">{% if pcr < 0.7 %}Bearish bias{% elif pcr > 1.4 %}Bullish bias{% else %}Neutral{% endif %}</div>
+    </div>
+    <div class="z-kpi">
+      <div class="z-kpi-label">Time Left</div>
+      <div class="z-kpi-val {% if minutes_left < 60 %}style="color:#f87171;"{% elif minutes_left < 120 %}style="color:#fbbf24;"{% endif %}">{{ minutes_left }}m</div>
+      <div class="z-kpi-sub">to 3:30 PM</div>
+    </div>
+  </div>
+
+  <div class="z-grid">
+
+    <!-- LEFT: Trade plan + conditions -->
+    <div>
+
+      <!-- Trade plan -->
+      {% if trade_plan %}
+      <div class="z-card">
+        <div class="z-card-title">⚡ 0DTE Setup — {{ index }} {{ atm_strike }} CE or PE</div>
+
+        <div class="z-entry-grid">
+          <div class="z-entry-box atm">
+            <div class="z-entry-box-label">ATM Entry</div>
+            <div class="z-entry-box-val">₹{{ trade_plan.atm_premium|floatformat:1 }}</div>
+            <div class="z-entry-box-pct">current est.</div>
+          </div>
+          <div class="z-entry-box sl">
+            <div class="z-entry-box-label">Stop Loss</div>
+            <div class="z-entry-box-val">₹{{ trade_plan.sl|floatformat:1 }}</div>
+            <div class="z-entry-box-pct">-{{ trade_plan.sl_pct }}%</div>
+          </div>
+          <div class="z-entry-box t1">
+            <div class="z-entry-box-label">Target 1</div>
+            <div class="z-entry-box-val">₹{{ trade_plan.t1|floatformat:1 }}</div>
+            <div class="z-entry-box-pct">+{{ trade_plan.t1_pct }}%</div>
+          </div>
+          <div class="z-entry-box t2">
+            <div class="z-entry-box-label">Target 2</div>
+            <div class="z-entry-box-val">₹{{ trade_plan.t2|floatformat:1 }}</div>
+            <div class="z-entry-box-pct">+{{ trade_plan.t2_pct }}%</div>
+          </div>
+        </div>
+
+        <div class="z-pnl-strip">
+          <div class="z-pnl-item z-pnl-loss">
+            <div class="z-pnl-label">Max Loss / lot</div>
+            <div class="z-pnl-val" style="color:#f87171;">-₹{{ trade_plan.max_loss_per_lot }}</div>
+          </div>
+          <div class="z-pnl-item z-pnl-t1">
+            <div class="z-pnl-label">T1 Profit / lot</div>
+            <div class="z-pnl-val" style="color:#4ade80;">+₹{{ trade_plan.t1_profit_per_lot }}</div>
+          </div>
+          <div class="z-pnl-item z-pnl-t2">
+            <div class="z-pnl-label">R:R</div>
+            <div class="z-pnl-val" style="color:#60a5fa;">{{ trade_plan.rr }}x</div>
+          </div>
+        </div>
+
+        <div style="margin-top:10px;padding:8px 12px;background:rgba(245,158,11,.07);border-radius:8px;font-size:10px;color:#fcd34d;border:1px solid rgba(245,158,11,.15);">
+          📌 {{ trade_plan.exit_rule }} · Capital/lot: ₹{{ trade_plan.capital_per_lot }}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- 0DTE Conditions -->
+      <div class="z-card">
+        <div class="z-card-title">✅ 0DTE Entry Checklist</div>
+        <div class="z-cond-list">
+          {% for c in conditions %}
+          <div class="z-cond {% if c.met %}met{% else %}fail{% endif %}">
+            <div class="z-cond-icon">{% if c.met %}✓{% else %}✗{% endif %}</div>
+            <div class="z-cond-body">
+              <div>
+                <span class="z-cond-label">{{ c.label }}</span>
+                <span class="z-cond-val">{{ c.value }}</span>
+              </div>
+              <div class="z-cond-detail">{{ c.detail }}</div>
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        {% if conditions_met >= 4 %}
+        <div class="z-cond-gate go">{{ conditions_met }}/{{ conditions_total }} — SAFE TO ENTER (0DTE scalp only)</div>
+        {% else %}
+        <div class="z-cond-gate wait">{{ conditions_met }}/{{ conditions_total }} — WAIT · CONDITIONS NOT MET</div>
+        {% endif %}
+      </div>
+
+    </div>
+
+    <!-- RIGHT: Theta decay + Rules -->
+    <div>
+
+      <!-- Theta decay schedule -->
+      <div class="z-card">
+        <div class="z-card-title">📉 Theta Decay — Premium Estimate</div>
+        {% if atm_premium > 0 %}
+        <table class="z-decay-table">
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Est. Premium</th>
+              <th>Decay</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for d in decay_schedule %}
+            <tr {% if d.is_current %}class="current"{% endif %}>
+              <td>{{ d.label }}</td>
+              <td>₹{{ d.premium }}</td>
+              <td>
+                <div class="z-decay-bar" style="width:{{ d.premium|floatformat:0 }}px;max-width:80px;"></div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div style="font-size:9px;color:var(--t3);margin-top:8px;">
+          Estimates use sqrt-of-time model. Actual depends on IV and market movement.
+        </div>
+        {% else %}
+        <div style="font-size:11px;color:var(--t3);text-align:center;padding:20px;">
+          No spot data — connect Upstox for live premium
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- 0DTE Rules -->
+      <div class="z-card">
+        <div class="z-card-title">📋 0DTE Rules — Non-Negotiable</div>
+        {% for r in rules %}
+        <div class="z-rule">
+          <div class="z-rule-icon">{{ r.icon }}</div>
+          <div>
+            <div class="z-rule-title">{{ r.rule }}</div>
+            <div class="z-rule-desc">{{ r.desc }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+    </div>
+  </div>
+
+</div>
+
+<script>
+// Auto-refresh every 60s while trade window is open
+{% if trade_window_open %}
+setTimeout(function(){ location.reload(); }, 60000);
+{% endif %}
+</script>
+{% endblock %}

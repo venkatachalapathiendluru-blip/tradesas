@@ -218,3 +218,11 @@ urlpatterns += [
     path("ai-chat/", ai_chat_views.ai_chat_page, name="ai_chat"),
     path("ai-chat/api/", ai_chat_views.ai_chat_api, name="ai_chat_api"),
 ]
+
+# ── 0DTE War Room ─────────────────────────────────────────────────────────────
+from . import zero_dte_views
+
+urlpatterns += [
+    path("0dte/", zero_dte_views.zero_dte_page, name="zero_dte"),
+    path("0dte/api/", zero_dte_views.zero_dte_api, name="zero_dte_api"),
+]
