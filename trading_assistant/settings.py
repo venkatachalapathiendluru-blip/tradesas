@@ -14,6 +14,7 @@ SECRET_KEY = os.getenv("SECRET_KEY", "dummy-secret-key-change-in-production")
 DEBUG = os.getenv("DEBUG", "True") == "True"
 
 # ── Production safety: crash loudly if config is missing ──
+_PRODUCTION_LIKE = os.getenv("PRODUCTION_LIKE", "false").lower() == "true"
 _PRODUCTION_REQUIRED = [
     "SECRET_KEY",
     "DATABASE_URL",
@@ -22,13 +23,17 @@ _PRODUCTION_REQUIRED = [
     "RAZORPAY_KEY_ID",
     "RAZORPAY_KEY_SECRET",
 ]
-if not DEBUG:
+if not DEBUG and not _PRODUCTION_LIKE:
     missing = [k for k in _PRODUCTION_REQUIRED if not os.getenv(k)]
     if missing:
         sys.stderr.write(f"FATAL: Missing required env vars in production: {missing}\n")
         sys.exit(1)
 
-ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "").split(",") if os.getenv("ALLOWED_HOSTS") else (["*"] if DEBUG else [])
+ALLOWED_HOSTS = (
+    os.getenv("ALLOWED_HOSTS", "").split(",")
+    if os.getenv("ALLOWED_HOSTS")
+    else (["*"] if DEBUG else [])
+)
 
 # ── Sentry (production error tracking) ──
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
@@ -38,6 +43,7 @@ if SENTRY_DSN:
         from sentry_sdk.integrations.django import DjangoIntegration
         from sentry_sdk.integrations.celery import CeleryIntegration
         from sentry_sdk.integrations.redis import RedisIntegration
+
         sentry_sdk.init(
             dsn=SENTRY_DSN,
             integrations=[
@@ -52,27 +58,31 @@ if SENTRY_DSN:
     except ImportError:
         pass
 
-CSRF_TRUSTED_ORIGINS = os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",") if os.getenv("CSRF_TRUSTED_ORIGINS") else [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "http://localhost:8002",
-    "http://127.0.0.1:8002",
-    "https://*.ngrok-free.app",
-    "https://*.ngrok-free.dev",
-    "https://*.ngrok.io",
-    "https://*.trycloudflare.com",
-    "https://app.sivround.com",
-    "https://sivround.com",
-]
+CSRF_TRUSTED_ORIGINS = (
+    os.getenv("CSRF_TRUSTED_ORIGINS", "").split(",")
+    if os.getenv("CSRF_TRUSTED_ORIGINS")
+    else [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:8002",
+        "http://127.0.0.1:8002",
+        "https://*.ngrok-free.app",
+        "https://*.ngrok-free.dev",
+        "https://*.ngrok.io",
+        "https://*.trycloudflare.com",
+        "https://app.sivround.com",
+        "https://sivround.com",
+    ]
+)
 USE_L10N = False
 USE_THOUSAND_SEPARATOR = False
 USE_X_FORWARDED_HOST = True
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # Celery settings — uses Redis in production, memory:// locally if Redis is down
-REDIS_URL = os.getenv("REDIS_URL", 'redis://localhost:6379/0')
+REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
-CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", 'redis://localhost:6379/1')
-CELERY_TIMEZONE = os.getenv("TIMEZONE", 'Asia/Kolkata')
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
+CELERY_TIMEZONE = os.getenv("TIMEZONE", "Asia/Kolkata")
 CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "False") == "True"
 
 # ── Redis cache backend (L2 — persists across restarts, shared across workers) ──
@@ -84,24 +94,34 @@ CACHES = {
             "CLIENT_CLASS": "django_redis.client.DefaultClient",
             "SOCKET_CONNECT_TIMEOUT": 2,
             "SOCKET_TIMEOUT": 2,
-            "IGNORE_EXCEPTIONS": True,   # fall back to None on Redis errors, never crash views
+            "IGNORE_EXCEPTIONS": True,  # fall back to None on Redis errors, never crash views
             "COMPRESSOR": "django_redis.compressors.zlib.ZlibCompressor",
         },
         "KEY_PREFIX": "ta",
-        "TIMEOUT": 300,   # 5 min default — individual cache.set() calls override this
+        "TIMEOUT": 300,  # 5 min default — individual cache.set() calls override this
     }
 }
 SESSION_ENGINE = "django.contrib.sessions.backends.cache"
 SESSION_CACHE_ALIAS = "default"
-SESSION_COOKIE_AGE = 86400          # 24 hours — stay logged in all trading day
-SESSION_SAVE_EVERY_REQUEST = True   # refresh cookie on every request
+SESSION_COOKIE_AGE = 86400  # 24 hours — stay logged in all trading day
+SESSION_SAVE_EVERY_REQUEST = True  # refresh cookie on every request
+SESSION_COOKIE_DOMAIN = (
+    None if DEBUG else ".sivround.com"
+)  # None allows localhost in dev
+CSRF_COOKIE_DOMAIN = None if DEBUG else ".sivround.com"
+SESSION_COOKIE_SAMESITE = (
+    "Lax"  # required for OAuth redirects: cookie sent on top-level GET
+)
 
 CRONJOBS = [
     # generate daily plan at 09:05 AM Mon-Fri
     ("5 9 * * 1-5", "marketdata.views.generate_daily_plan"),
     # capture snapshot every 20 minutes Mon-Fri
     # django-crontab requires cron format with 5 fields, so use "*/20"
-    ("*/20 * * * 1-5", "django.core.management.call_command('capture_market_snapshot')"),
+    (
+        "*/20 * * * 1-5",
+        "django.core.management.call_command('capture_market_snapshot')",
+    ),
 ]
 
 
@@ -118,12 +138,13 @@ INSTALLED_APPS = [
     "option_reversal",
     "optionchain",
     "sniper",
-    "trade_plans",  # Near-Expiry Trade Prediction System
-    "accounts",     # SaaS auth + subscriptions + signals
-    "autotrade",    # Automated order execution engine
-    "strategy",     # Strategy builder + condition engine + webhooks
-    "portfolio",    # Portfolio P&L analytics
-    "traps",        # Smart Money & Trap Detection for option buyers
+    "accounts",  # SaaS auth + subscriptions + signals
+    "autotrade",  # Automated order execution engine
+    "strategy",  # Strategy builder + condition engine + webhooks
+    "portfolio",  # Portfolio P&L analytics
+    "traps",  # Smart Money & Trap Detection for option buyers
+    "copytrade",  # Copy Trading — follow verified traders
+    "publicapi",  # Public REST API v1
 ]
 
 if importlib.util.find_spec("rest_framework") is not None:
@@ -141,7 +162,56 @@ if importlib.util.find_spec("channels") is not None:
 # Trade Plans Settings
 # ==========================================================
 TRADE_PLANS_ENABLED = True
+
+# ==========================================================
+# Volume Profile Intelligence Engine (VPIE)
+# Independent module — set False to disable with zero impact
+# on signals, CE/PE logic, or any existing functionality.
+# ==========================================================
+VPIE_ENABLED = True
 TRADE_PLANS_MAX_LOTS = 10
+
+# ==========================================================
+# Institutional Execution Guard
+# Set False to disable all execution safety tasks with zero
+# impact on signal engine or paper-trade functionality.
+# ==========================================================
+EXECUTION_GUARD_ENABLED = True
+
+# ==========================================================
+# Institutional Market Structure Engine
+# Set False to disable MSE endpoints and tasks with zero
+# impact on existing signals, CE/PE logic, or APIs.
+# ==========================================================
+MSE_ENABLED = True
+
+# ==========================================================
+# Institutional Data Engine
+# Set False to disable IDE endpoints and daily NSE participant
+# download with zero impact on existing signals or CE/PE logic.
+# ==========================================================
+IDE_ENABLED = True
+
+# ==========================================================
+# Trade Readiness Engine
+# Aggregates VPIE + MSE + IDE + VIX + PCR + OI + Momentum.
+# Set False to disable TRE endpoints with zero impact on
+# existing signal engine or CE/PE logic.
+# ==========================================================
+TRE_ENABLED = True
+
+# ==========================================================
+# Market Analyst AI
+# Reads VPIE + MSE + IDE + TRE and calls Claude API (optional)
+# for Bull Case / Bear Case / Most Likely Scenario.
+# Set False to disable analyst endpoints entirely.
+# If ANTHROPIC_API_KEY is blank, falls back to rule-based
+# analysis automatically — no code change needed.
+# ==========================================================
+ANALYST_ENABLED = True
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+ANALYST_MODEL = "claude-haiku-4-5-20251001"
+
 NEWS_API_KEY = os.getenv("NEWS_API_KEY", "")
 
 
@@ -153,6 +223,8 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "accounts.middleware.SingleSessionMiddleware",
+    "accounts.middleware.DemoUserMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
@@ -174,6 +246,9 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "marketdata.context_processors.market_session",
                 "marketdata.context_processors.upstox_status",
+                "marketdata.context_processors.risk_agreement",
+                "marketdata.context_processors.header_ticker",
+                "marketdata.context_processors.demo_user",
             ],
         },
     },
@@ -184,7 +259,11 @@ CHANNEL_LAYERS = {
     "default": {
         "BACKEND": "channels_redis.core.RedisChannelLayer",
         "CONFIG": {
-            "hosts": [REDIS_URL] if REDIS_URL.startswith('redis://') else [("127.0.0.1", 6379)],
+            "hosts": (
+                [REDIS_URL]
+                if REDIS_URL.startswith("redis://")
+                else [("127.0.0.1", 6379)]
+            ),
         },
     },
 }
@@ -203,13 +282,17 @@ if dj_database_url:
             conn_health_checks=True,
         )
     }
-    # Refuse SQLite in production
-    if not DEBUG and "sqlite" in DATABASES["default"]["ENGINE"]:
-        sys.stderr.write("FATAL: SQLite is not supported in production. Set DATABASE_URL to a PostgreSQL connection string.\n")
+    # Refuse SQLite in production (skip when PRODUCTION_LIKE simulates production locally)
+    if not DEBUG and not _PRODUCTION_LIKE and "sqlite" in DATABASES["default"]["ENGINE"]:
+        sys.stderr.write(
+            "FATAL: SQLite is not supported in production. Set DATABASE_URL to a PostgreSQL connection string.\n"
+        )
         sys.exit(1)
 else:
     if not DEBUG:
-        sys.stderr.write("FATAL: dj_database_url not installed and DEBUG=False. Cannot configure production database.\n")
+        sys.stderr.write(
+            "FATAL: dj_database_url not installed and DEBUG=False. Cannot configure production database.\n"
+        )
         sys.exit(1)
     DATABASES = {
         "default": {
@@ -218,11 +301,33 @@ else:
         }
     }
 
-AUTH_PASSWORD_VALIDATORS = []
+# SQLite WAL mode + busy timeout — fixes "database is locked" under concurrent Celery + Daphne
+if "sqlite" in DATABASES["default"].get("ENGINE", ""):
+    DATABASES["default"].setdefault("OPTIONS", {})["timeout"] = 30
+
+from django.db.backends.signals import connection_created
+
+
+def _set_sqlite_wal(sender, connection, **kwargs):
+    if connection.vendor == "sqlite":
+        connection.cursor().execute("PRAGMA journal_mode=WAL;")
+        connection.cursor().execute("PRAGMA synchronous=NORMAL;")
+        connection.cursor().execute("PRAGMA busy_timeout=30000;")
+
+
+connection_created.connect(_set_sqlite_wal)
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
 
 # ── SaaS credentials (MUST be set in .env or environment) ──────────────────
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
+SITE_URL = os.getenv("SITE_URL", "https://sivround.com")
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET")
 RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET")
@@ -244,20 +349,25 @@ LOGOUT_REDIRECT_URL = "/login/"
 
 # ── Celery Beat schedule (signal engine) ────────────────────────────────────
 from celery.schedules import crontab
+
 CELERY_BEAT_SCHEDULE = {
-    # Signal generation — 9:20 & 9:40 for first hour, then :00/:20/:40 for 10-15h
-    # First valid slot is 9:20 (market opens 9:15); 15:00 is last (15:10+ too close to close)
+    # Signal generation — every 5 min during market hours Mon–Fri
+    # 9:00–9:55 AM: every 5 min from 9:00 AM
     "generate-trade-signals-morning": {
         "task": "accounts.generate_trade_signals",
-        "schedule": crontab(minute="20,40", hour="9", day_of_week="1-5"),
+        "schedule": crontab(
+            minute="0,5,10,15,20,25,30,35,40,45,50,55", hour="9", day_of_week="1-5"
+        ),
     },
+    # 10:00 AM – 2:55 PM: every 5 min
     "generate-trade-signals-daytime": {
         "task": "accounts.generate_trade_signals",
-        "schedule": crontab(minute="0,20,40", hour="10,11,12,13,14", day_of_week="1-5"),
+        "schedule": crontab(minute="*/5", hour="10,11,12,13,14", day_of_week="1-5"),
     },
+    # 3:00–3:25 PM: last few slots before 3:30 PM close
     "generate-trade-signals-closing": {
         "task": "accounts.generate_trade_signals",
-        "schedule": crontab(minute="0", hour="15", day_of_week="1-5"),
+        "schedule": crontab(minute="0,5,10,15,20,25", hour="15", day_of_week="1-5"),
     },
     # Morning briefing — 9:00 AM IST (before market open)
     "morning-email-digest": {
@@ -279,10 +389,17 @@ CELERY_BEAT_SCHEDULE = {
         "task": "accounts.resolve_signal_outcomes",
         "schedule": crontab(minute=35, hour=15, day_of_week="1-5"),
     },
+    # Copy trade resolution — 3:37 PM IST (2 min after signal resolution)
+    "resolve-copied-trades": {
+        "task": "copytrade.resolve_copied_trades",
+        "schedule": crontab(minute=37, hour=15, day_of_week="1-5"),
+    },
     # Live intraday signal outcome tracking — every 5 min, 9:15 AM–3:30 PM, Mon–Fri
     "track-live-signal-outcomes": {
         "task": "accounts.track_live_signal_outcomes",
-        "schedule": crontab(minute="*/5", hour="9,10,11,12,13,14,15", day_of_week="1-5"),
+        "schedule": crontab(
+            minute="*/5", hour="9,10,11,12,13,14,15", day_of_week="1-5"
+        ),
     },
     # Daily cleanup — 4:00 PM IST, Mon–Fri (keep last 7 days only)
     "cleanup-old-signals-daily": {
@@ -293,6 +410,11 @@ CELERY_BEAT_SCHEDULE = {
     "night-plan-alert-3pm": {
         "task": "accounts.night_plan_alert",
         "schedule": crontab(minute=0, hour=15, day_of_week="1-5"),
+    },
+    # FII/DII data refresh — 4:15 PM IST, Mon–Fri (after market close, data available by ~4 PM)
+    "refresh-fii-dii-daily": {
+        "task": "marketdata.tasks.refresh_fii_dii",
+        "schedule": crontab(minute=15, hour=16, day_of_week="1-5"),
     },
     # NSE BHAV copy download — 4:30 PM IST, Mon–Fri (after market close + bhavcopy publish delay)
     "download-nse-bhav-daily": {
@@ -330,6 +452,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.refresh_instruments",
         "schedule": crontab(minute=45, hour=8, day_of_week="1-5"),
     },
+    # Push live P&L position updates via WebSocket — every 30s during market hours
+    "autotrade-push-position-updates": {
+        "task": "autotrade.push_position_updates",
+        "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
+    },
     # Auto-resume PAUSED deployments each morning at 9:10 AM
     "autotrade-auto-resume-paused": {
         "task": "autotrade.auto_resume_paused",
@@ -362,6 +489,107 @@ CELERY_BEAT_SCHEDULE = {
         "task": "strategy.reset_algo_today_pnl",
         "schedule": crontab(minute=0, hour=9, day_of_week="1-5"),
     },
+    # ── News Intelligence ────────────────────────────────────────────────────
+    # Fetch market news from RSS feeds — every 5 min during market hours + premarket
+    "fetch-market-news-every-5min": {
+        "task": "marketdata.tasks.fetch_market_news",
+        "schedule": crontab(minute="*/5", hour="8-16", day_of_week="1-5"),
+    },
+    # Evening news fetch (post-market, global events) — every 30 min 4-8 PM
+    "fetch-market-news-evening": {
+        "task": "marketdata.tasks.fetch_market_news",
+        "schedule": crontab(minute="0,30", hour="16,17,18,19,20", day_of_week="1-5"),
+    },
+    # ── Stock F&O Screener ───────────────────────────────────────────────────
+    # Scan 50 F&O stocks for signals — every 30 min during market hours
+    "stock-screener-scan-market-hours": {
+        "task": "marketdata.tasks.run_stock_screener_scan",
+        "schedule": crontab(
+            minute="0,30", hour="9,10,11,12,13,14,15", day_of_week="1-5"
+        ),
+    },
+    # Pre-market scan — 9:00 AM (overnight gap setup)
+    "stock-screener-premarket": {
+        "task": "marketdata.tasks.run_stock_screener_scan",
+        "schedule": crontab(minute=0, hour=9, day_of_week="1-5"),
+    },
+    # EOD stock signal outcome resolution — 4:00 PM
+    "stock-signal-resolve-eod": {
+        "task": "marketdata.tasks.resolve_stock_signal_outcomes",
+        "schedule": crontab(minute=0, hour=16, day_of_week="1-5"),
+    },
+    # ── Execution Guard tasks (feature-flag-gated at runtime inside each task) ─
+    # Verify broker fills for every unconfirmed live order
+    "autotrade-verify-fills": {
+        "task": "autotrade.verify_pending_fills",
+        "schedule": crontab(minute="*/1", hour="9-15", day_of_week="1-5"),
+    },
+    # Reconcile broker positions vs DB every 2 min
+    "autotrade-reconcile-positions": {
+        "task": "autotrade.reconcile_positions",
+        "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
+    },
+    # Verify + recreate SL orders every 2 min
+    "autotrade-protect-sl": {
+        "task": "autotrade.protect_sl_orders",
+        "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
+    },
+    # Health probes + circuit breaker management every 1 min
+    "autotrade-circuit-breakers": {
+        "task": "autotrade.check_circuit_breakers",
+        "schedule": crontab(minute="*/1", hour="8-16", day_of_week="1-5"),
+    },
+    # ── VPIE tasks (feature-flag-gated at runtime inside each task) ─────────
+    # Reset Redis accumulators at market open
+    "vpie-reset-session-morning": {
+        "task": "marketdata.vpie_reset_session",
+        "schedule": crontab(minute=15, hour=9, day_of_week="1-5"),
+    },
+    # Safety-net prune of rolling-window ZSET entries (every 5 min)
+    "vpie-cleanup-ticks": {
+        "task": "marketdata.vpie_cleanup_ticks",
+        "schedule": crontab(minute="*/5", hour="9-16", day_of_week="1-5"),
+    },
+    # ── MSE tasks (feature-flag-gated at runtime inside each task) ────────
+    # Capture opening range from first 15 min candles (9:15-9:30 AM)
+    "mse-capture-opening-range": {
+        "task": "marketdata.mse_capture_opening_range",
+        "schedule": crontab(minute="15,20,25,30", hour="9", day_of_week="1-5"),
+    },
+    # Keep MSE result cache warm every 3 minutes during market hours
+    "mse-warmup-cache": {
+        "task": "marketdata.mse_warmup_cache",
+        "schedule": crontab(minute="*/3", hour="9-15", day_of_week="1-5"),
+    },
+    # ── IDE tasks (feature-flag-gated at runtime inside each task) ────────
+    # Download NSE participant OI CSV at 5:30 PM (NSE publishes ~5:00 PM)
+    "ide-download-participant-data": {
+        "task": "marketdata.ide_download_participant_data",
+        "schedule": crontab(minute="30", hour="17", day_of_week="1-5"),
+    },
+    # Keep IDE result cache warm every 5 minutes during market hours
+    "ide-warmup-cache": {
+        "task": "marketdata.ide_warmup_cache",
+        "schedule": crontab(minute="*/5", hour="9-15", day_of_week="1-5"),
+    },
+    # ── TRE tasks (feature-flag-gated at runtime inside each task) ────────
+    # Trade Readiness Engine aggregates VPIE + MSE + IDE (all already cached)
+    # Very lightweight — just calls get_*_result() on 3 cached engines
+    "tre-warmup-cache": {
+        "task": "marketdata.tre_warmup_cache",
+        "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
+    },
+    # ── Market Analyst AI tasks ───────────────────────────────────────────
+    # Morning brief at 9:20 AM — first analysis once price action is visible
+    "analyst-morning-brief": {
+        "task": "marketdata.analyst_morning_brief",
+        "schedule": crontab(minute="20", hour="9", day_of_week="1-5"),
+    },
+    # Refresh analyst cache every 10 minutes during market hours
+    "analyst-warmup-cache": {
+        "task": "marketdata.analyst_warmup_cache",
+        "schedule": crontab(minute="*/10", hour="9-15", day_of_week="1-5"),
+    },
 }
 
 LANGUAGE_CODE = "en-us"
@@ -380,59 +608,59 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Logging Configuration
 # ==========================================================
 LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'formatters': {
-        'verbose': {
-            'format': '{levelname} {asctime} {module} {message}',
-            'style': '{',
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "verbose": {
+            "format": "{levelname} {asctime} {module} {message}",
+            "style": "{",
         },
     },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'verbose',
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "verbose",
         },
     },
-    'loggers': {
-        'django': {
-            'handlers': ['console'],
-            'level': os.getenv('DJANGO_LOG_LEVEL', 'INFO'),
+    "loggers": {
+        "django": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_LOG_LEVEL", "INFO"),
         },
-        'marketdata': {
-            'handlers': ['console'],
-            'level': 'INFO',
+        "marketdata": {
+            "handlers": ["console"],
+            "level": "INFO",
         },
-        'accounts': {
-            'handlers': ['console'],
-            'level': 'INFO',
+        "accounts": {
+            "handlers": ["console"],
+            "level": "INFO",
         },
-        'optionchain': {
-            'handlers': ['console'],
-            'level': 'INFO',
+        "optionchain": {
+            "handlers": ["console"],
+            "level": "INFO",
         },
         # Suppress yfinance verbose output
-        'yfinance': {
-            'handlers': ['console'],
-            'level': 'CRITICAL',
-            'propagate': False,
+        "yfinance": {
+            "handlers": ["console"],
+            "level": "CRITICAL",
+            "propagate": False,
         },
         # Suppress DRF's "Unauthorized" log for our custom token endpoint
-        'django.request': {
-            'handlers': ['console'],
-            'level': 'ERROR',
-            'propagate': False,
+        "django.request": {
+            "handlers": ["console"],
+            "level": "ERROR",
+            "propagate": False,
         },
         # yfinance emits some noisy internals under these short logger names
-        'base': {
-            'handlers': ['console'],
-            'level': 'CRITICAL',
-            'propagate': False,
+        "base": {
+            "handlers": ["console"],
+            "level": "CRITICAL",
+            "propagate": False,
         },
-        'history': {
-            'handlers': ['console'],
-            'level': 'CRITICAL',
-            'propagate': False,
+        "history": {
+            "handlers": ["console"],
+            "level": "CRITICAL",
+            "propagate": False,
         },
     },
 }
@@ -442,26 +670,30 @@ LOGGING = {
 # ==========================================================
 if importlib.util.find_spec("rest_framework") is not None:
     REST_FRAMEWORK = {
-        'DEFAULT_PERMISSION_CLASSES': [
-            'rest_framework.permissions.IsAuthenticated',
-        ] if not DEBUG else [
-            'rest_framework.permissions.AllowAny',
+        "DEFAULT_PERMISSION_CLASSES": (
+            [
+                "rest_framework.permissions.IsAuthenticated",
+            ]
+            if not DEBUG
+            else [
+                "rest_framework.permissions.AllowAny",
+            ]
+        ),
+        "DEFAULT_AUTHENTICATION_CLASSES": [
+            "rest_framework.authentication.SessionAuthentication",
+            "rest_framework.authentication.BasicAuthentication",
+            "accounts.auth.APIKeyAuthentication",
         ],
-        'DEFAULT_AUTHENTICATION_CLASSES': [
-            'rest_framework.authentication.SessionAuthentication',
-            'rest_framework.authentication.BasicAuthentication',
-            'accounts.auth.APIKeyAuthentication',
+        "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+        "PAGE_SIZE": 50,
+        "DEFAULT_THROTTLE_CLASSES": [
+            "rest_framework.throttling.AnonRateThrottle",
+            "rest_framework.throttling.UserRateThrottle",
+            "accounts.auth.APIKeyRateThrottle",
         ],
-        'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-        'PAGE_SIZE': 50,
-        'DEFAULT_THROTTLE_CLASSES': [
-            'rest_framework.throttling.AnonRateThrottle',
-            'rest_framework.throttling.UserRateThrottle',
-            'accounts.auth.APIKeyRateThrottle',
-        ],
-        'DEFAULT_THROTTLE_RATES': {
-            'anon': '100/hour',
-            'user': '1000/hour',
-            'apikey': '2000/hour',
-        }
+        "DEFAULT_THROTTLE_RATES": {
+            "anon": "100/hour",
+            "user": "1000/hour",
+            "apikey": "2000/hour",
+        },
     }

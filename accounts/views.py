@@ -3,6 +3,8 @@ import hashlib
 import json
 import os
 import logging
+import secrets
+import urllib.parse
 import requests
 
 from django.conf import settings
@@ -22,6 +24,7 @@ logger = logging.getLogger(__name__)
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+
 def _get_or_create_subscription(user):
     sub, _ = Subscription.objects.get_or_create(user=user)
     return sub
@@ -39,34 +42,40 @@ def _ensure_profile(user, google_id=None, avatar=None):
 
 # ── Public API (no auth required) ─────────────────────────────────────────────
 
+
 def public_signals_preview(request):
     """Public API: last 6 real signals for landing page preview. No SL/Target exposed."""
     import pytz
+
     _ist = pytz.timezone("Asia/Kolkata")
-    signals = TradeSignal.objects.filter(
-        direction__in=["CE", "PE"]
-    ).order_by("-generated_at")[:6]
+    signals = TradeSignal.objects.filter(direction__in=["CE", "PE"]).order_by(
+        "-generated_at"
+    )[:6]
 
     oc_map = {
-        "WIN_T2": ("T2 Hit", "win"), "WIN_T1": ("T1 Hit", "win"),
-        "LOSS": ("Loss", "loss"), "PENDING": ("Live", "live"),
+        "WIN_T2": ("T2 Hit", "win"),
+        "WIN_T1": ("T1 Hit", "win"),
+        "LOSS": ("Loss", "loss"),
+        "PENDING": ("Live", "live"),
         "EXPIRED": ("Expired", "neut"),
     }
     data = []
     for s in signals:
         lbl, css = oc_map.get(s.outcome, ("—", "neut"))
-        data.append({
-            "direction": s.direction,
-            "index": s.index,
-            "strike": s.strike,
-            "confidence": s.confidence,
-            "entry_lo": round(float(s.entry_lo), 0) if s.entry_lo else None,
-            "entry_hi": round(float(s.entry_hi), 0) if s.entry_hi else None,
-            "outcome_label": lbl,
-            "outcome_css": css,
-            "pnl_pct": round(float(s.pnl_pct), 1) if s.pnl_pct else None,
-            "generated_at": s.generated_at.astimezone(_ist).strftime("%d %b %H:%M"),
-        })
+        data.append(
+            {
+                "direction": s.direction,
+                "index": s.index,
+                "strike": s.strike,
+                "confidence": s.confidence,
+                "entry_lo": round(float(s.entry_lo), 0) if s.entry_lo else None,
+                "entry_hi": round(float(s.entry_hi), 0) if s.entry_hi else None,
+                "outcome_label": lbl,
+                "outcome_css": css,
+                "pnl_pct": round(float(s.pnl_pct), 1) if s.pnl_pct else None,
+                "generated_at": s.generated_at.astimezone(_ist).strftime("%d %b %H:%M"),
+            }
+        )
     return JsonResponse({"signals": data})
 
 
@@ -74,24 +83,42 @@ def public_market_snapshot(request):
     """Public API: index spot prices for landing page ticker."""
     try:
         from marketdata.models_indicators import VIXIndicator
+
         vix_row = VIXIndicator.objects.order_by("-date").first()
         vix = float(vix_row.vix_value) if vix_row else 15.0
     except Exception:
         vix = 15.0
     try:
         from optionchain.upstox import is_authenticated, fetch_market_quotes
+
         if is_authenticated():
-            quotes = fetch_market_quotes(["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank", "BSE_INDEX|SENSEX"])
+            quotes = fetch_market_quotes(
+                ["NSE_INDEX|Nifty 50", "NSE_INDEX|Nifty Bank", "BSE_INDEX|SENSEX"]
+            )
             nifty = quotes.get("NSE_INDEX|Nifty 50", {})
             bnk = quotes.get("NSE_INDEX|Nifty Bank", {})
             snsx = quotes.get("BSE_INDEX|SENSEX", {})
-            return JsonResponse({
-                "ok": True,
-                "nifty": {"price": nifty.get("ltp", 0), "chg": nifty.get("net_change", 0), "pct": nifty.get("change_percent", 0)},
-                "banknifty": {"price": bnk.get("ltp", 0), "chg": bnk.get("net_change", 0), "pct": bnk.get("change_percent", 0)},
-                "sensex": {"price": snsx.get("ltp", 0), "chg": snsx.get("net_change", 0), "pct": snsx.get("change_percent", 0)},
-                "vix": vix,
-            })
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "nifty": {
+                        "price": nifty.get("ltp", 0),
+                        "chg": nifty.get("net_change", 0),
+                        "pct": nifty.get("change_percent", 0),
+                    },
+                    "banknifty": {
+                        "price": bnk.get("ltp", 0),
+                        "chg": bnk.get("net_change", 0),
+                        "pct": bnk.get("change_percent", 0),
+                    },
+                    "sensex": {
+                        "price": snsx.get("ltp", 0),
+                        "chg": snsx.get("net_change", 0),
+                        "pct": snsx.get("change_percent", 0),
+                    },
+                    "vix": vix,
+                }
+            )
     except Exception:
         pass
     return JsonResponse({"ok": False, "vix": vix})
@@ -99,35 +126,49 @@ def public_market_snapshot(request):
 
 # ── Auth Views ─────────────────────────────────────────────────────────────────
 
+
 @ensure_csrf_cookie
 def login_page(request):
     if request.user.is_authenticated:
         return redirect("accounts:signals")
 
-    # Dev username/password fallback
     error = ""
     if request.method == "POST":
         from django.contrib.auth import authenticate
+
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "").strip()
         user = authenticate(request, username=username, password=password)
+        if not user and "@" in username:
+            # Email-based login: look up username by email
+            try:
+                db_user = User.objects.get(email=username)
+                user = authenticate(
+                    request, username=db_user.username, password=password
+                )
+            except User.DoesNotExist:
+                pass
         if user:
             login(request, user)
             _get_or_create_subscription(user)
             _ensure_profile(user)
-            return redirect(request.GET.get("next", "/signals/"))
+            return redirect(request.GET.get("next", "/autotrade/pnl-book/"))
         error = "Invalid username or password."
 
-    return render(request, "accounts/login.html", {
-        "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-        "error": error,
-        "features": [
-            "Live CE/PE trade calls",
-            "OI heatmap & Max Pain",
-            "Sniper entry levels",
-            "Reversal signals with PRI score",
-        ],
-    })
+    return render(
+        request,
+        "accounts/login.html",
+        {
+            "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
+            "error": error,
+            "features": [
+                "Live CE/PE trade calls",
+                "OI heatmap & Max Pain",
+                "Sniper entry levels",
+                "Reversal signals with PRI score",
+            ],
+        },
+    )
 
 
 def logout_view(request):
@@ -161,7 +202,9 @@ def register_page(request):
         elif User.objects.filter(email=email).exists():
             error = "An account with this email already exists. Please sign in."
         else:
-            user = User.objects.create_user(username=username, email=email, password=password)
+            user = User.objects.create_user(
+                username=username, email=email, password=password
+            )
             if full_name:
                 parts = full_name.split(" ", 1)
                 user.first_name = parts[0]
@@ -170,17 +213,27 @@ def register_page(request):
             _get_or_create_subscription(user)
             _ensure_profile(user)
             login(request, user)
-            return redirect("/signals/")
+            from accounts.welcome_email import send_welcome_email, notify_admin_new_user
 
-    return JsonResponse({"ok": False, "error": error}, status=400) if request.headers.get("X-Requested-With") == "XMLHttpRequest" and error else \
-        render(request, "accounts/login.html", {
-            "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-            "error": error,
-            "active_tab": "register",
-        })
+            send_welcome_email(user)
+            notify_admin_new_user(user)
+            return redirect("/signals/?welcome=1")
+
+    return (
+        JsonResponse({"ok": False, "error": error}, status=400)
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest" and error
+        else render(
+            request,
+            "accounts/login.html",
+            {
+                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
+                "error": error,
+                "active_tab": "register",
+            },
+        )
+    )
 
 
-@csrf_exempt
 @require_POST
 def google_auth(request):
     """Verify Google Identity JWT and log in / register the user."""
@@ -221,6 +274,7 @@ def google_auth(request):
 
     # Get or create user
     user = None
+    created = False
     profile = UserProfile.objects.filter(google_id=google_id).first()
     if profile:
         user = profile.user
@@ -238,10 +292,130 @@ def google_auth(request):
     _get_or_create_subscription(user)
 
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    if created:
+        from accounts.welcome_email import send_welcome_email, notify_admin_new_user
+
+        send_welcome_email(user)
+        notify_admin_new_user(user)
+        return JsonResponse({"ok": True, "redirect": "/signals/?welcome=1"})
     return JsonResponse({"ok": True, "redirect": "/signals/"})
 
 
+def google_login_redirect(request):
+    """Standard OAuth2 redirect — send user to Google's login page."""
+    client_id = getattr(settings, "GOOGLE_CLIENT_ID", "")
+    if not client_id:
+        return redirect("/login/?google_error=not_configured")
+    state = secrets.token_urlsafe(32)
+    request.session["google_oauth_state"] = state
+    # Use app.sivround.com callback — already registered in Google Console
+    redirect_uri = "https://app.sivround.com/auth/google/callback"
+    params = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": "openid email profile",
+        "state": state,
+        "access_type": "online",
+        "prompt": "select_account",
+    }
+    return redirect(
+        "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params)
+    )
+
+
+def google_login_callback(request):
+    """Handle Google OAuth2 callback — exchange code, get user info, log in."""
+    error = request.GET.get("error")
+    if error:
+        return redirect(f"/login/?google_error={error}")
+
+    code = request.GET.get("code", "")
+    state = request.GET.get("state", "")
+    stored_state = request.session.pop("google_oauth_state", None)
+
+    if not state or state != stored_state:
+        return redirect("/login/?google_error=state_mismatch")
+    if not code:
+        return redirect("/login/?google_error=no_code")
+
+    redirect_uri = "https://app.sivround.com/auth/google/callback"
+    try:
+        token_resp = requests.post(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "code": code,
+                "client_id": settings.GOOGLE_CLIENT_ID,
+                "client_secret": settings.GOOGLE_CLIENT_SECRET,
+                "redirect_uri": redirect_uri,
+                "grant_type": "authorization_code",
+            },
+            timeout=10,
+        )
+        token_data = token_resp.json()
+    except Exception as e:
+        return redirect("/login/?google_error=token_exchange_failed")
+
+    if "error" in token_data:
+        return redirect(
+            f"/login/?google_error={token_data.get('error', 'token_error')}"
+        )
+
+    id_token = token_data.get("id_token", "")
+    if not id_token:
+        return redirect("/login/?google_error=no_id_token")
+
+    try:
+        info_resp = requests.get(
+            "https://oauth2.googleapis.com/tokeninfo",
+            params={"id_token": id_token},
+            timeout=8,
+        )
+        info = info_resp.json()
+    except Exception:
+        return redirect("/login/?google_error=verification_failed")
+
+    if "error" in info or "error_description" in info:
+        return redirect("/login/?google_error=verification_failed")
+
+    email = info.get("email", "").strip()
+    if not email or info.get("email_verified") != "true":
+        return redirect("/login/?google_error=email_not_verified")
+
+    google_id = info.get("sub", "")
+    name = info.get("name", email.split("@")[0])
+    avatar = info.get("picture", "")
+    first = info.get("given_name", name)
+    last = info.get("family_name", "")
+
+    profile = UserProfile.objects.filter(google_id=google_id).first()
+    created = False
+    if profile:
+        user = profile.user
+    else:
+        user, created = User.objects.get_or_create(
+            email=email,
+            defaults={"username": email, "first_name": first, "last_name": last},
+        )
+        if not created:
+            user.first_name = user.first_name or first
+            user.last_name = user.last_name or last
+            user.save()
+
+    _ensure_profile(user, google_id=google_id, avatar=avatar)
+    _get_or_create_subscription(user)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    if created:
+        from accounts.welcome_email import send_welcome_email, notify_admin_new_user
+
+        send_welcome_email(user)
+        notify_admin_new_user(user)
+        return redirect("/signals/?welcome=1")
+    return redirect("/signals/")
+
+
 # ── Intraday Prediction Builder ───────────────────────────────────────────────
+
 
 def _build_intraday_prediction(index, trade_data, iv_data):
     """
@@ -255,21 +429,24 @@ def _build_intraday_prediction(index, trade_data, iv_data):
     now = _dt.now(ist)
     mins = now.hour * 60 + now.minute
 
-    summary = next((s for s in (trade_data.get("summaries") or []) if s["index"] == index), None)
+    summary = next(
+        (s for s in (trade_data.get("summaries") or []) if s["index"] == index), None
+    )
 
     # If no signal was generated, build prediction from live option chain cache
     if not summary:
         try:
             from optionchain.data_cache import get as dc_get
+
             cached = dc_get(index)
             if not cached or not cached.get("spot"):
                 return None
             spot_c = float(cached["spot"])
-            sig_c  = cached.get("signal") or {}
-            prem   = float(sig_c.get("premium") or 0)
-            STEP   = {"NIFTY": 50, "SENSEX": 100}
-            step   = STEP.get(index, 50)
-            atm_c  = int(cached.get("atm") or round(spot_c / step) * step)
+            sig_c = cached.get("signal") or {}
+            prem = float(sig_c.get("premium") or 0)
+            STEP = {"NIFTY": 50, "SENSEX": 100}
+            step = STEP.get(index, 50)
+            atm_c = int(cached.get("atm") or round(spot_c / step) * step)
             direction = sig_c.get("direction", "WAIT")
             conf_label = sig_c.get("confidence_label", "LOW")
             conf_score = int(sig_c.get("confidence") or 20)
@@ -287,14 +464,19 @@ def _build_intraday_prediction(index, trade_data, iv_data):
                 entry_hi = round(prem * 1.00, 0)
 
             summary = {
-                "index": index, "spot": round(spot_c, 1), "atm": atm_c,
+                "index": index,
+                "spot": round(spot_c, 1),
+                "atm": atm_c,
                 "pcr": round(float(cached.get("pcr") or 1.0), 2),
-                "support":    int(cached.get("pe_wall") or atm_c - step * 3),
+                "support": int(cached.get("pe_wall") or atm_c - step * 3),
                 "resistance": int(cached.get("ce_wall") or atm_c + step * 3),
-                "max_pain":   int(cached.get("max_pain") or atm_c),
-                "direction":  direction, "confidence": conf_label,
-                "confidence_score": conf_score, "strike": atm_c,
-                "entry_lo": entry_lo, "entry_hi": entry_hi,
+                "max_pain": int(cached.get("max_pain") or atm_c),
+                "direction": direction,
+                "confidence": conf_label,
+                "confidence_score": conf_score,
+                "strike": atm_c,
+                "entry_lo": entry_lo,
+                "entry_hi": entry_hi,
                 "target1": round(entry_hi * 1.5, 0),
                 "target2": round(entry_hi * 2.0, 0),
                 "stop_loss": round(entry_lo * 0.60, 0),
@@ -304,54 +486,54 @@ def _build_intraday_prediction(index, trade_data, iv_data):
             logger.debug("Prediction fallback fetch failed for %s: %s", index, e)
             return None
 
-    spot       = summary.get("spot", 0)
-    direction  = summary.get("direction", "WAIT")
-    strike     = summary.get("strike", 0)
-    entry_lo   = summary.get("entry_lo", 0)
-    entry_hi   = summary.get("entry_hi", 0)
-    target1    = summary.get("target1", 0)
-    target2    = summary.get("target2", 0)
-    stop_loss  = summary.get("stop_loss", 0)
-    pcr        = summary.get("pcr", 1.0)
-    support    = summary.get("support", 0)
+    spot = summary.get("spot", 0)
+    direction = summary.get("direction", "WAIT")
+    strike = summary.get("strike", 0)
+    entry_lo = summary.get("entry_lo", 0)
+    entry_hi = summary.get("entry_hi", 0)
+    target1 = summary.get("target1", 0)
+    target2 = summary.get("target2", 0)
+    stop_loss = summary.get("stop_loss", 0)
+    pcr = summary.get("pcr", 1.0)
+    support = summary.get("support", 0)
     resistance = summary.get("resistance", 0)
-    max_pain   = summary.get("max_pain", 0)
+    max_pain = summary.get("max_pain", 0)
     confidence = summary.get("confidence", "LOW")
-    score      = summary.get("confidence_score", 0)
-    reason     = summary.get("reason", "")
+    score = summary.get("confidence_score", 0)
+    reason = summary.get("reason", "")
 
     # ── Time window context ──
     if mins < 555:
-        curr_window, action = "PRE_MARKET",   "PREPARE"
-        advice    = "Market opens 9:15 AM. Study overnight gaps and yesterday's OI levels. Set alerts."
+        curr_window, action = "PRE_MARKET", "PREPARE"
+        advice = "Market opens 9:15 AM. Study overnight gaps and yesterday's OI levels. Set alerts."
         entry_win = "10:00 AM – 11:30 AM after trend confirms"
     elif mins < 570:
         curr_window, action = "OPENING_AUCTION", "AVOID"
-        advice    = "Opening auction (9:15–9:30). Prices are artificial — algo robots set fake levels."
+        advice = "Opening auction (9:15–9:30). Prices are artificial — algo robots set fake levels."
         entry_win = "10:00 AM – 11:30 AM"
     elif 570 <= mins < 600:
         curr_window, action = "OPENING_TRAP", "AVOID"
-        advice    = "First 30 min after open dominated by gap fills and false moves. Do NOT trade yet."
+        advice = "First 30 min after open dominated by gap fills and false moves. Do NOT trade yet."
         entry_win = "10:00 AM – 11:30 AM"
     elif 600 <= mins < 690:
         curr_window, action = "MORNING_TREND", "ENTER_NOW"
-        advice    = "BEST entry window. Real volume, trend establishing. Risk/reward is optimal right now."
+        advice = "BEST entry window. Real volume, trend establishing. Risk/reward is optimal right now."
         entry_win = "Now – 11:30 AM"
     elif 690 <= mins < 810:
         curr_window, action = "MIDDAY_CHOP", "HOLD"
-        advice    = "Volume drying up — typical midday lull. Hold with trailing SL. No new entries."
+        advice = "Volume drying up — typical midday lull. Hold with trailing SL. No new entries."
         entry_win = "Wait for 1:30 PM afternoon window"
     elif 810 <= mins < 885:
         curr_window, action = "AFTERNOON_PUSH", "SECOND_ENTRY"
-        advice    = "Afternoon session. FII/DII rebalancing continues morning direction. Second entry window."
+        advice = "Afternoon session. FII/DII rebalancing continues morning direction. Second entry window."
         entry_win = "Now – 2:45 PM (mandatory exit)"
     elif 885 <= mins < 930:
         curr_window, action = "CLOSING_TRAP", "EXIT_ALL"
-        advice    = "DANGER ZONE. Market makers force random moves to expire options worthless. Exit ALL."
+        advice = "DANGER ZONE. Market makers force random moves to expire options worthless. Exit ALL."
         entry_win = "No new entries. Exit only."
     else:
         curr_window, action = "CLOSED", "PLAN"
-        advice    = "Market closed. Review today's signal outcomes and plan for tomorrow."
+        advice = "Market closed. Review today's signal outcomes and plan for tomorrow."
         entry_win = "Tomorrow 10:00 AM – 11:30 AM"
 
     # ── Trap analysis ──
@@ -359,108 +541,185 @@ def _build_intraday_prediction(index, trade_data, iv_data):
     iv_rank = iv_data.get("iv_rank", 0) if iv_data else 0
 
     if pcr > 1.5:
-        traps.append({
-            "type": "BULL_TRAP", "color": "warn",
-            "icon": "bi-exclamation-triangle-fill",
-            "title": f"Bull Trap Risk — PCR {pcr:.2f}",
-            "desc": "PCR > 1.5 = retail heavily bullish. Big players historically fade extreme PCR and trigger stop-hunts.",
-            "action": "Reduce position size by 50%. Keep SL strict — don't move it."
-        })
+        traps.append(
+            {
+                "type": "BULL_TRAP",
+                "color": "warn",
+                "icon": "bi-exclamation-triangle-fill",
+                "title": f"Bull Trap Risk — PCR {pcr:.2f}",
+                "desc": "PCR > 1.5 = retail heavily bullish. Big players historically fade extreme PCR and trigger stop-hunts.",
+                "action": "Reduce position size by 50%. Keep SL strict — don't move it.",
+            }
+        )
     elif pcr < 0.7:
-        traps.append({
-            "type": "BEAR_TRAP", "color": "warn",
-            "icon": "bi-exclamation-triangle-fill",
-            "title": f"Bear Trap Risk — PCR {pcr:.2f}",
-            "desc": "PCR < 0.7 = retail is aggressively bearish. Smart money may squeeze shorts upward.",
-            "action": "Avoid aggressive PE buying. Wait for 10-min candle confirmation before entry."
-        })
+        traps.append(
+            {
+                "type": "BEAR_TRAP",
+                "color": "warn",
+                "icon": "bi-exclamation-triangle-fill",
+                "title": f"Bear Trap Risk — PCR {pcr:.2f}",
+                "desc": "PCR < 0.7 = retail is aggressively bearish. Smart money may squeeze shorts upward.",
+                "action": "Avoid aggressive PE buying. Wait for 10-min candle confirmation before entry.",
+            }
+        )
 
     if spot and max_pain and abs(spot - max_pain) < 400:
         direction_to_pain = "DOWN" if spot > max_pain else "UP"
-        traps.append({
-            "type": "MAX_PAIN", "color": "info",
-            "icon": "bi-bullseye",
-            "title": f"Max Pain Pull — ₹{int(max_pain)}",
-            "desc": f"Spot (₹{int(spot)}) is within 400 pts of Max Pain (₹{int(max_pain)}). MMs profit when price expires near here.",
-            "action": f"Expect gradual pull {direction_to_pain} toward ₹{int(max_pain)} by expiry. Don't fight it."
-        })
+        traps.append(
+            {
+                "type": "MAX_PAIN",
+                "color": "info",
+                "icon": "bi-bullseye",
+                "title": f"Max Pain Pull — ₹{int(max_pain)}",
+                "desc": f"Spot (₹{int(spot)}) is within 400 pts of Max Pain (₹{int(max_pain)}). MMs profit when price expires near here.",
+                "action": f"Expect gradual pull {direction_to_pain} toward ₹{int(max_pain)} by expiry. Don't fight it.",
+            }
+        )
 
     if direction == "CE" and resistance and spot < resistance:
-        traps.append({
-            "type": "OI_WALL", "color": "bear",
-            "icon": "bi-bricks",
-            "title": f"Call OI Wall at ₹{int(resistance)}",
-            "desc": f"Massive call writing creates ceiling at ₹{int(resistance)}. Spot will struggle to break through on first attempt.",
-            "action": f"Book 50% CE profit when spot approaches ₹{int(resistance - 50)}. Don't be greedy."
-        })
+        traps.append(
+            {
+                "type": "OI_WALL",
+                "color": "bear",
+                "icon": "bi-bricks",
+                "title": f"Call OI Wall at ₹{int(resistance)}",
+                "desc": f"Massive call writing creates ceiling at ₹{int(resistance)}. Spot will struggle to break through on first attempt.",
+                "action": f"Book 50% CE profit when spot approaches ₹{int(resistance - 50)}. Don't be greedy.",
+            }
+        )
     elif direction == "PE" and support and spot > support:
-        traps.append({
-            "type": "OI_WALL", "color": "bear",
-            "icon": "bi-bricks",
-            "title": f"Put OI Wall at ₹{int(support)}",
-            "desc": f"Massive put writing creates floor at ₹{int(support)}. PEs lose value rapidly near this support.",
-            "action": f"Book 50% PE profit when spot approaches ₹{int(support + 50)}."
-        })
+        traps.append(
+            {
+                "type": "OI_WALL",
+                "color": "bear",
+                "icon": "bi-bricks",
+                "title": f"Put OI Wall at ₹{int(support)}",
+                "desc": f"Massive put writing creates floor at ₹{int(support)}. PEs lose value rapidly near this support.",
+                "action": f"Book 50% PE profit when spot approaches ₹{int(support + 50)}.",
+            }
+        )
 
     if iv_rank > 75:
-        traps.append({
-            "type": "IV_CRUSH", "color": "bear",
-            "icon": "bi-cash-stack",
-            "title": f"IV Crush Risk — Rank {iv_rank:.0f}%",
-            "desc": "Option premiums are 2× more expensive than normal. Even correct direction loses if IV falls.",
-            "action": "Use spreads instead of naked buying. Or target minimum 2× your entry price as target."
-        })
+        traps.append(
+            {
+                "type": "IV_CRUSH",
+                "color": "bear",
+                "icon": "bi-cash-stack",
+                "title": f"IV Crush Risk — Rank {iv_rank:.0f}%",
+                "desc": "Option premiums are 2× more expensive than normal. Even correct direction loses if IV falls.",
+                "action": "Use spreads instead of naked buying. Or target minimum 2× your entry price as target.",
+            }
+        )
     elif iv_rank < 25 and iv_rank > 0:
-        traps.append({
-            "type": "LOW_IV", "color": "bull",
-            "icon": "bi-check-circle-fill",
-            "title": f"IV Cheap — Great for Buyers (Rank {iv_rank:.0f}%)",
-            "desc": "Premiums are in the lowest quartile of the year. Option buyers have a structural edge right now.",
-            "action": "This is a good time to buy options. Normal sizing is appropriate."
-        })
+        traps.append(
+            {
+                "type": "LOW_IV",
+                "color": "bull",
+                "icon": "bi-check-circle-fill",
+                "title": f"IV Cheap — Great for Buyers (Rank {iv_rank:.0f}%)",
+                "desc": "Premiums are in the lowest quartile of the year. Option buyers have a structural edge right now.",
+                "action": "This is a good time to buy options. Normal sizing is appropriate.",
+            }
+        )
 
     # ── Psychology narrative ──
     narrative = []
     if direction == "CE":
         narrative.append(f"Institutions are positioned BULLISH on {index}.")
         if pcr > 1.2:
-            narrative.append(f"PCR of {pcr:.2f} confirms strong put writing by smart money — they're hedging a rise.")
-        narrative.append(f"Enter {strike}CE on any dip into the ₹{int(entry_lo)}–{int(entry_hi)} zone.")
-        narrative.append(f"Book 50% at ₹{int(target1)} (morning target), trail remaining with SL at ₹{int(target2 * 0.85):.0f} for ₹{int(target2)} by afternoon.")
-        narrative.append("MANDATORY EXIT: Close everything before 2:45 PM. No overnight holding.")
+            narrative.append(
+                f"PCR of {pcr:.2f} confirms strong put writing by smart money — they're hedging a rise."
+            )
+        narrative.append(
+            f"Enter {strike}CE on any dip into the ₹{int(entry_lo)}–{int(entry_hi)} zone."
+        )
+        narrative.append(
+            f"Book 50% at ₹{int(target1)} (morning target), trail remaining with SL at ₹{int(target2 * 0.85):.0f} for ₹{int(target2)} by afternoon."
+        )
+        narrative.append(
+            "MANDATORY EXIT: Close everything before 2:45 PM. No overnight holding."
+        )
     elif direction == "PE":
         narrative.append(f"Institutional flow is BEARISH on {index}.")
         if pcr < 0.8:
-            narrative.append(f"PCR of {pcr:.2f} shows aggressive call writing — bears are confident.")
-        narrative.append(f"Enter {strike}PE on any bounce into the ₹{int(entry_lo)}–{int(entry_hi)} zone.")
-        narrative.append(f"Book 50% at ₹{int(target1)}, trail rest with SL at ₹{int(target1 * 0.9):.0f} for ₹{int(target2)} target.")
+            narrative.append(
+                f"PCR of {pcr:.2f} shows aggressive call writing — bears are confident."
+            )
+        narrative.append(
+            f"Enter {strike}PE on any bounce into the ₹{int(entry_lo)}–{int(entry_hi)} zone."
+        )
+        narrative.append(
+            f"Book 50% at ₹{int(target1)}, trail rest with SL at ₹{int(target1 * 0.9):.0f} for ₹{int(target2)} target."
+        )
         narrative.append("MANDATORY EXIT: Close all positions before 2:45 PM.")
     else:
-        narrative.append(f"No clear directional edge on {index} right now — signals are mixed.")
-        narrative.append("Do NOT trade without confirmation. Random entries on 50/50 signals destroy capital.")
-        narrative.append("Wait for either RSI + EMA + PCR alignment before entering. Patience is a position.")
+        narrative.append(
+            f"No clear directional edge on {index} right now — signals are mixed."
+        )
+        narrative.append(
+            "Do NOT trade without confirmation. Random entries on 50/50 signals destroy capital."
+        )
+        narrative.append(
+            "Wait for either RSI + EMA + PCR alignment before entering. Patience is a position."
+        )
 
     # ── R:R ratio ──
     rr = 0.0
     if direction != "WAIT" and entry_hi > 0 and stop_loss > 0 and target2 > 0:
-        risk   = entry_hi - stop_loss
+        risk = entry_hi - stop_loss
         reward = target2 - entry_hi
         rr = round(reward / risk, 1) if risk > 0 else 0.0
 
     # ── Time roadmap ──
     time_plan = [
-        {"time": "9:15–9:30",  "action": "WATCH",  "label": "Pre-open", "bg": "rgba(59,130,246,0.08)", "border": "var(--info)",
-         "desc": "Check overnight gaps. Identify if index is gapping up/down. Note yesterday's max OI levels."},
-        {"time": "9:30–10:00", "action": "AVOID",  "label": "Opening Trap", "bg": "rgba(244,63,94,0.08)", "border": "var(--bear)",
-         "desc": "Algo robots dominate. Large retailers get trapped by false breakouts. WAIT and observe direction."},
-        {"time": "10:00–11:30","action": "BEST",   "label": "Primary Entry ← BEST", "bg": "rgba(34,197,94,0.08)", "border": "var(--bull)",
-         "desc": f"{'BUY ' + str(strike) + ('CE' if direction == 'CE' else 'PE' if direction == 'PE' else '') + ' at ₹' + str(int(entry_lo)) + '–' + str(int(entry_hi)) if direction != 'WAIT' else 'Enter if signal confirms with volume'}."},
-        {"time": "11:30–1:30", "action": "HOLD",   "label": "Midday Hold", "bg": "rgba(234,179,8,0.06)", "border": "var(--warn)",
-         "desc": "Volume dries up. Price chops sideways. Hold existing position with trailing SL. No new entries."},
-        {"time": "1:30–2:45",  "action": "SECOND", "label": "Afternoon Push", "bg": "rgba(59,130,246,0.08)", "border": "var(--info)",
-         "desc": f"Second entry window. Book ₹{int(target1)} if not done. Add to position if momentum continues toward ₹{int(target2)}."},
-        {"time": "2:45–3:15",  "action": "EXIT",   "label": "MANDATORY EXIT ⚠️", "bg": "rgba(244,63,94,0.12)", "border": "var(--bear)",
-         "desc": "Exit ALL positions. No exceptions. Closing trap is real — MM creates chaos to expire options worthless."},
+        {
+            "time": "9:15–9:30",
+            "action": "WATCH",
+            "label": "Pre-open",
+            "bg": "rgba(59,130,246,0.08)",
+            "border": "var(--info)",
+            "desc": "Check overnight gaps. Identify if index is gapping up/down. Note yesterday's max OI levels.",
+        },
+        {
+            "time": "9:30–10:00",
+            "action": "AVOID",
+            "label": "Opening Trap",
+            "bg": "rgba(244,63,94,0.08)",
+            "border": "var(--bear)",
+            "desc": "Algo robots dominate. Large retailers get trapped by false breakouts. WAIT and observe direction.",
+        },
+        {
+            "time": "10:00–11:30",
+            "action": "BEST",
+            "label": "Primary Entry ← BEST",
+            "bg": "rgba(34,197,94,0.08)",
+            "border": "var(--bull)",
+            "desc": f"{'BUY ' + str(strike) + ('CE' if direction == 'CE' else 'PE' if direction == 'PE' else '') + ' at ₹' + str(int(entry_lo)) + '–' + str(int(entry_hi)) if direction != 'WAIT' else 'Enter if signal confirms with volume'}.",
+        },
+        {
+            "time": "11:30–1:30",
+            "action": "HOLD",
+            "label": "Midday Hold",
+            "bg": "rgba(234,179,8,0.06)",
+            "border": "var(--warn)",
+            "desc": "Volume dries up. Price chops sideways. Hold existing position with trailing SL. No new entries.",
+        },
+        {
+            "time": "1:30–2:45",
+            "action": "SECOND",
+            "label": "Afternoon Push",
+            "bg": "rgba(59,130,246,0.08)",
+            "border": "var(--info)",
+            "desc": f"Second entry window. Book ₹{int(target1)} if not done. Add to position if momentum continues toward ₹{int(target2)}.",
+        },
+        {
+            "time": "2:45–3:15",
+            "action": "EXIT",
+            "label": "MANDATORY EXIT ⚠️",
+            "bg": "rgba(244,63,94,0.12)",
+            "border": "var(--bear)",
+            "desc": "Exit ALL positions. No exceptions. Closing trap is real — MM creates chaos to expire options worthless.",
+        },
     ]
 
     return {
@@ -492,10 +751,15 @@ def _build_intraday_prediction(index, trade_data, iv_data):
 
 # ── Signal Feed ────────────────────────────────────────────────────────────────
 
+
 def _get_trade_now_panel():
     """Compute best trade right now across all indices for the side panel."""
     try:
-        from accounts.signal_engine import _compute_signal, _get_sniper_bias, _get_option_chain_data
+        from accounts.signal_engine import (
+            _compute_signal,
+            _get_sniper_bias,
+            _get_option_chain_data,
+        )
         from optionchain.services import fetch_option_chain
 
         candidates = []
@@ -512,7 +776,7 @@ def _get_trade_now_panel():
                 max_ce = max(data, key=lambda x: x["call_oi"])
                 max_pe = max(data, key=lambda x: x["put_oi"])
                 resistance = int(max_ce["strikePrice"])
-                support    = int(max_pe["strikePrice"])
+                support = int(max_pe["strikePrice"])
             except Exception:
                 resistance = support = atm
 
@@ -520,30 +784,32 @@ def _get_trade_now_panel():
             dist_to_sup = spot - support
             momentum = "UP" if dist_to_sup < dist_to_res else "DOWN"
 
-            summaries.append({
-                "index": idx,
-                "spot": round(spot, 1),
-                "atm": atm,
-                "vix": round(vix, 1),
-                "pcr": round(pcr, 2),
-                "support": support,
-                "resistance": resistance,
-                "max_pain": int(max_pain),
-                "dist_to_res": round(dist_to_res, 0),
-                "dist_to_sup": round(dist_to_sup, 0),
-                "momentum": momentum,
-                "direction": s["direction"],
-                "confidence": s["confidence"],
-                "confidence_score": s["confidence_score"],
-                "strike": s["strike"],
-                "entry_lo": s["entry_lo"],
-                "entry_hi": s["entry_hi"],
-                "target1": s["target1"],
-                "target2": s["target2"],
-                "stop_loss": s["stop_loss"],
-                "reason": s["reason"],
-                "sniper_bias": s["sniper_bias"],
-            })
+            summaries.append(
+                {
+                    "index": idx,
+                    "spot": round(spot, 1),
+                    "atm": atm,
+                    "vix": round(vix, 1),
+                    "pcr": round(pcr, 2),
+                    "support": support,
+                    "resistance": resistance,
+                    "max_pain": int(max_pain),
+                    "dist_to_res": round(dist_to_res, 0),
+                    "dist_to_sup": round(dist_to_sup, 0),
+                    "momentum": momentum,
+                    "direction": s["direction"],
+                    "confidence": s["confidence"],
+                    "confidence_score": s["confidence_score"],
+                    "strike": s["strike"],
+                    "entry_lo": s["entry_lo"],
+                    "entry_hi": s["entry_hi"],
+                    "target1": s["target1"],
+                    "target2": s["target2"],
+                    "stop_loss": s["stop_loss"],
+                    "reason": s["reason"],
+                    "sniper_bias": s["sniper_bias"],
+                }
+            )
 
             if s["direction"] != "WAIT" and s["confidence_score"] > 0:
                 candidates.append((s["confidence_score"], idx, s))
@@ -563,21 +829,35 @@ def _get_trade_now_panel():
 def _today_signal_stats(index):
     """Quick win/loss summary for today's resolved signals."""
     try:
-        today   = timezone.localdate()
+        today = timezone.localdate()
         signals = TradeSignal.objects.filter(index=index, generated_at__date=today)
-        total   = signals.count()
-        wins    = signals.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-        losses  = signals.filter(outcome="LOSS").count()
+        total = signals.count()
+        wins = signals.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+        losses = signals.filter(outcome="LOSS").count()
         pending = signals.filter(outcome="PENDING").count()
         win_rate = round(wins / (wins + losses) * 100) if (wins + losses) > 0 else None
-        best = signals.filter(outcome__in=["WIN_T1","WIN_T2"]).order_by("-pnl_pct").first()
+        best = (
+            signals.filter(outcome__in=["WIN_T1", "WIN_T2"])
+            .order_by("-pnl_pct")
+            .first()
+        )
         return {
-            "total": total, "wins": wins, "losses": losses,
-            "pending": pending, "win_rate": win_rate,
+            "total": total,
+            "wins": wins,
+            "losses": losses,
+            "pending": pending,
+            "win_rate": win_rate,
             "best_pnl": round(best.pnl_pct, 1) if best and best.pnl_pct else None,
         }
     except Exception:
-        return {"total": 0, "wins": 0, "losses": 0, "pending": 0, "win_rate": None, "best_pnl": None}
+        return {
+            "total": 0,
+            "wins": 0,
+            "losses": 0,
+            "pending": 0,
+            "win_rate": None,
+            "best_pnl": None,
+        }
 
 
 def _get_iv_rank(index):
@@ -591,37 +871,56 @@ def _get_iv_rank(index):
     """
     try:
         import yfinance as yf, warnings
+
         warnings.filterwarnings("ignore")
 
         # Use India VIX for all indices (it's the NSE volatility index)
         ticker = {"NIFTY": "^NSEI", "SENSEX": "^BSESN"}.get(index, "^NSEI")
 
-        df_vix = yf.download("^INDIAVIX", period="1y", interval="1d",
-                             progress=False, auto_adjust=True, timeout=10)
-        df_spot = yf.download(ticker, period="5d", interval="1d",
-                              progress=False, auto_adjust=True, timeout=10)
+        df_vix = yf.download(
+            "^INDIAVIX",
+            period="1y",
+            interval="1d",
+            progress=False,
+            auto_adjust=True,
+            timeout=10,
+        )
+        df_spot = yf.download(
+            ticker,
+            period="5d",
+            interval="1d",
+            progress=False,
+            auto_adjust=True,
+            timeout=10,
+        )
 
         if df_vix is None or df_vix.empty or df_spot is None or df_spot.empty:
             return _iv_defaults()
 
         import pandas as pd
-        vix_series   = df_vix["Close"].dropna()
-        current_vix  = float(vix_series.iloc[-1])
+
+        vix_series = df_vix["Close"].dropna()
+        current_vix = float(vix_series.iloc[-1])
         vix_52wk_low = float(vix_series.min())
-        vix_52wk_hi  = float(vix_series.max())
+        vix_52wk_hi = float(vix_series.max())
 
         iv_rank = 0
         if vix_52wk_hi > vix_52wk_low:
-            iv_rank = round((current_vix - vix_52wk_low) / (vix_52wk_hi - vix_52wk_low) * 100, 1)
+            iv_rank = round(
+                (current_vix - vix_52wk_low) / (vix_52wk_hi - vix_52wk_low) * 100, 1
+            )
 
-        iv_pctile = round(float((vix_series < current_vix).sum()) / len(vix_series) * 100, 1)
+        iv_pctile = round(
+            float((vix_series < current_vix).sum()) / len(vix_series) * 100, 1
+        )
 
         # Expected move by next expiry (1σ)
         spot = float(df_spot["Close"].iloc[-1])
         from optionchain.services import _next_expiry
         import datetime, math
-        dte  = max(1, (_next_expiry(index) - datetime.date.today()).days)
-        T    = dte / 365
+
+        dte = max(1, (_next_expiry(index) - datetime.date.today()).days)
+        T = dte / 365
         exp_move = round(spot * (current_vix / 100) * math.sqrt(T), 0)
 
         # Interpretation
@@ -639,18 +938,18 @@ def _get_iv_rank(index):
             iv_advice = "IV extremely high — premiums very expensive; avoid buying"
 
         return {
-            "current_vix":   round(current_vix, 1),
-            "iv_rank":       iv_rank,
-            "iv_pctile":     iv_pctile,
-            "vix_52wk_low":  round(vix_52wk_low, 1),
-            "vix_52wk_hi":   round(vix_52wk_hi, 1),
-            "iv_zone":       iv_zone,
-            "iv_advice":     iv_advice,
-            "exp_move":      int(exp_move),
-            "exp_move_up":   int(spot + exp_move),
-            "exp_move_dn":   int(spot - exp_move),
-            "spot":          int(spot),
-            "dte":           dte,
+            "current_vix": round(current_vix, 1),
+            "iv_rank": iv_rank,
+            "iv_pctile": iv_pctile,
+            "vix_52wk_low": round(vix_52wk_low, 1),
+            "vix_52wk_hi": round(vix_52wk_hi, 1),
+            "iv_zone": iv_zone,
+            "iv_advice": iv_advice,
+            "exp_move": int(exp_move),
+            "exp_move_up": int(spot + exp_move),
+            "exp_move_dn": int(spot - exp_move),
+            "spot": int(spot),
+            "dte": dte,
         }
     except Exception as e:
         logger.debug(f"IV Rank fetch failed: {e}")
@@ -658,13 +957,24 @@ def _get_iv_rank(index):
 
 
 def _iv_defaults():
-    return {"current_vix": 0, "iv_rank": 0, "iv_pctile": 0,
-            "vix_52wk_low": 0, "vix_52wk_hi": 0, "iv_zone": "UNKNOWN",
-            "iv_advice": "IV data unavailable", "exp_move": 0,
-            "exp_move_up": 0, "exp_move_dn": 0, "spot": 0, "dte": 0}
+    return {
+        "current_vix": 0,
+        "iv_rank": 0,
+        "iv_pctile": 0,
+        "vix_52wk_low": 0,
+        "vix_52wk_hi": 0,
+        "iv_zone": "UNKNOWN",
+        "iv_advice": "IV data unavailable",
+        "exp_move": 0,
+        "exp_move_up": 0,
+        "exp_move_dn": 0,
+        "spot": 0,
+        "dte": 0,
+    }
 
 
 # ── Main Dashboard ────────────────────────────────────────────────────────────
+
 
 @login_required
 def main_dashboard(request):
@@ -674,7 +984,7 @@ def main_dashboard(request):
     from optionchain.services import _fetch_live_spot_and_vix, fetch_option_chain
 
     active_index = request.GET.get("index", "NIFTY")
-    indices = ["NIFTY", "SENSEX"]   # focused on main indices
+    indices = ["NIFTY", "SENSEX"]  # focused on main indices
     sub = _get_or_create_subscription(request.user)
 
     market = {}
@@ -683,72 +993,140 @@ def main_dashboard(request):
 
     for idx in indices:
         spot, vix = _fetch_live_spot_and_vix(idx)
-        sig  = _compute_signal(idx)
-        bt   = run_backtest(index=idx, days=30)
+        bt = run_backtest(index=idx, days=30)
+
+        # Use master signal engine (same as daily-setup page) to avoid direction mismatch
+        try:
+            from marketdata.master_signal_engine import generate_trade_signal_for_index
+
+            _msig = generate_trade_signal_for_index(idx)
+        except Exception:
+            _msig = None
+
+        if _msig and _msig.get("trade_side") not in (None, "WAIT"):
+            sig = {
+                "direction": _msig["trade_side"],
+                "confidence": _msig.get("confidence", "LOW"),
+                "confidence_score": int(
+                    _msig.get("confidence_score") or _msig.get("conf_pct", 0)
+                ),
+                "strike": _msig.get("strike", round(spot / 50) * 50),
+                "entry_lo": round(float(_msig.get("entry_lo") or 0), 1),
+                "entry_hi": round(float(_msig.get("entry_hi") or 0), 1),
+                "stop_loss": round(float(_msig.get("stop_loss") or 0), 1),
+                "target1": round(float(_msig.get("target1") or 0), 1),
+                "target2": round(float(_msig.get("target2") or 0), 1),
+                "reason": _msig.get("reason") or _msig.get("verdict", ""),
+            }
+        else:
+            sig = None
 
         try:
             data, _, expiries, pcr, max_pain, step, _ = fetch_option_chain(index=idx)
             atm = round(spot / step) * step
-            max_ce = max(data, key=lambda x: x["call_oi"])
-            max_pe = max(data, key=lambda x: x["put_oi"])
+            has_oi = any(r["call_oi"] > 0 or r["put_oi"] > 0 for r in data)
+            if has_oi:
+                max_ce = max(data, key=lambda x: x["call_oi"])
+                max_pe = max(data, key=lambda x: x["put_oi"])
+            else:
+                max_ce = next(
+                    (r for r in data if r["strikePrice"] == atm + step),
+                    data[0] if data else {"strikePrice": atm + step},
+                )
+                max_pe = next(
+                    (r for r in data if r["strikePrice"] == atm - step),
+                    data[0] if data else {"strikePrice": atm - step},
+                )
             resistance = int(max_ce["strikePrice"])
-            support    = int(max_pe["strikePrice"])
-            # Build chain rows (ATM ± 3 strikes)
+            support = int(max_pe["strikePrice"])
             near = sorted(data, key=lambda x: abs(x["strikePrice"] - atm))[:7]
             near = sorted(near, key=lambda x: x["strikePrice"])
-            chain_rows = [{
-                "strike":    int(r["strikePrice"]),
-                "call_ltp":  round(r["call_ltp"], 1),
-                "call_oi_k": int(r["call_oi"] // 1000),
-                "call_iv":   round(r["call_iv"], 1),
-                "put_ltp":   round(r["put_ltp"], 1),
-                "put_oi_k":  int(r["put_oi"] // 1000),
-                "put_iv":    round(r["put_iv"], 1),
-                "is_atm":    int(r["strikePrice"]) == atm,
-                "is_max_ce": int(r["strikePrice"]) == int(max_ce["strikePrice"]),
-                "is_max_pe": int(r["strikePrice"]) == int(max_pe["strikePrice"]),
-            } for r in near]
+            chain_rows = [
+                {
+                    "strike": int(r["strikePrice"]),
+                    "call_ltp": round(r["call_ltp"], 1),
+                    "call_oi_k": int(r["call_oi"] // 1000),
+                    "call_iv": round(r["call_iv"], 1),
+                    "put_ltp": round(r["put_ltp"], 1),
+                    "put_oi_k": int(r["put_oi"] // 1000),
+                    "put_iv": round(r["put_iv"], 1),
+                    "is_atm": int(r["strikePrice"]) == atm,
+                    "is_max_ce": int(r["strikePrice"]) == int(max_ce["strikePrice"]),
+                    "is_max_pe": int(r["strikePrice"]) == int(max_pe["strikePrice"]),
+                }
+                for r in near
+            ]
             from datetime import date as _date
+
             expiry = expiries[0] if expiries else "N/A"
-            # Mark if expiry is today
             today_str = _date.today().strftime("%d-%b-%Y").upper()
             if expiry == today_str:
                 expiry = "TODAY"
         except Exception:
-            step = 50; atm = round(spot / step) * step
-            pcr = 1.0; max_pain = atm; resistance = atm + step; support = atm - step
-            chain_rows = []; expiry = "N/A"
+            step = 50
+            atm = round(spot / step) * step
+            pcr = 1.0
+            max_pain = atm
+            resistance = atm + step
+            support = atm - step
+            chain_rows = []
+            expiry = "N/A"
 
-        # Live LTP for signal strike
+        # Live LTP — real chain first, BS fallback
         ltp = 0.0
-        if sig and sig["direction"] != "WAIT":
-            try:
-                from optionchain.services import _bs_price
-                import math
-                sigma = vix / 100
-                T = max(5, 1) / 365
-                ce_l, pe_l, _ = _bs_price(spot, sig["strike"], T, 0.065, sigma)
-                ltp = round(ce_l if sig["direction"] == "CE" else pe_l, 1)
-            except Exception:
-                pass
+        if sig:
+            sig_strike = sig.get("strike", 0)
+            for row in chain_rows:
+                if row["strike"] == sig_strike:
+                    ltp = (
+                        row["put_ltp"] if sig["direction"] == "PE" else row["call_ltp"]
+                    )
+                    break
+            if not ltp and _msig:
+                ltp = round(
+                    float(
+                        _msig.get("atm_pe_ltp")
+                        if sig["direction"] == "PE"
+                        else _msig.get("atm_ce_ltp") or 0
+                    ),
+                    1,
+                )
 
         # Accuracy-adjusted confidence
         wr = bt.get("win_rate", 50)
         sig_score = sig.get("confidence_score", 0) if sig else 0
         adj_score = round(sig_score * 0.4 + wr * 0.6, 1)
-        adj_conf  = "HIGH" if adj_score >= 62 else ("MEDIUM" if adj_score >= 45 else "LOW")
+        adj_conf = (
+            "HIGH" if adj_score >= 62 else ("MEDIUM" if adj_score >= 45 else "LOW")
+        )
 
         market[idx] = {
-            "spot": round(spot, 1), "vix": round(vix, 2), "atm": atm,
-            "pcr": pcr, "max_pain": int(max_pain),
-            "resistance": resistance, "support": support,
-            "chain": chain_rows, "expiry": expiry,
-            "signal": sig or {"direction": "WAIT", "confidence": "LOW", "confidence_score": 0,
-                               "strike": atm, "entry_lo": 0, "entry_hi": 0, "stop_loss": 0,
-                               "target1": 0, "target2": 0, "reason": ""},
-            "bt": bt, "ltp": ltp,
-            "adj_score": adj_score, "adj_conf": adj_conf,
-            "change_dir": "up",
+            "spot": round(spot, 1),
+            "vix": round(vix, 2),
+            "atm": atm,
+            "pcr": pcr,
+            "max_pain": int(max_pain),
+            "resistance": resistance,
+            "support": support,
+            "chain": chain_rows,
+            "expiry": expiry,
+            "signal": sig
+            or {
+                "direction": "WAIT",
+                "confidence": "LOW",
+                "confidence_score": 0,
+                "strike": atm,
+                "entry_lo": 0,
+                "entry_hi": 0,
+                "stop_loss": 0,
+                "target1": 0,
+                "target2": 0,
+                "reason": "",
+            },
+            "bt": bt,
+            "ltp": ltp,
+            "adj_score": adj_score,
+            "adj_conf": adj_conf,
         }
 
         if sig and sig["direction"] != "WAIT" and sig_score > best_score:
@@ -756,38 +1134,65 @@ def main_dashboard(request):
             best_trade = {"index": idx, "ltp": ltp, **sig}
 
     quick_links = [
-        {"icon": "🎯", "label": "Sniper Levels",    "url": f"/sniper/dashboard/?index={active_index}"},
-        {"icon": "📊", "label": "Option Chain OI",  "url": f"/option_chain/?index={active_index}"},
-        {"icon": "🔄", "label": "Reversal Signals", "url": f"/option-reversals/?index={active_index}"},
-        {"icon": "🕯️", "label": "Pattern Scanner",  "url": f"/marketdata/patterns/?index={active_index}"},
-        {"icon": "📈", "label": "Backtest Detail",  "url": f"/backtest/?index={active_index}"},
-        {"icon": "⚙️", "label": "Profile & Alerts",  "url": "/profile/"},
+        {
+            "icon": "🎯",
+            "label": "Sniper Levels",
+            "url": f"/sniper/dashboard/?index={active_index}",
+        },
+        {
+            "icon": "📊",
+            "label": "Option Chain OI",
+            "url": f"/option-chain/?index={active_index}",
+        },
+        {
+            "icon": "🔄",
+            "label": "Reversal Signals",
+            "url": f"/reversal-signals/?index={active_index}",
+        },
+        {
+            "icon": "🕯️",
+            "label": "Pattern Scanner",
+            "url": f"/marketdata/candle-scanner/?index={active_index}",
+        },
+        {
+            "icon": "📈",
+            "label": "Backtest Detail",
+            "url": f"/backtest/?index={active_index}",
+        },
+        {"icon": "⚙️", "label": "Profile & Alerts", "url": "/profile/"},
     ]
 
-    return render(request, "accounts/dashboard.html", {
-        "market":       market,
-        "best_trade":   best_trade,
-        "active_index": active_index,
-        "indices":      indices,
-        "sub":          sub,
-        "vix":          market[active_index]["vix"],
-        "quick_links":  quick_links,
-    })
+    return render(
+        request,
+        "accounts/dashboard.html",
+        {
+            "market": market,
+            "best_trade": best_trade,
+            "active_index": active_index,
+            "indices": indices,
+            "sub": sub,
+            "vix": market[active_index]["vix"],
+            "quick_links": quick_links,
+        },
+    )
 
 
 # ── Live LTP API ──────────────────────────────────────────────────────────────
 
+
 def live_ltp_api(request):
     """Return live spot + computed option LTP for given index/strike/direction."""
     import math
-    index     = request.GET.get("index", "NIFTY")
-    strike    = float(request.GET.get("strike", 0))
+
+    index = request.GET.get("index", "NIFTY")
+    strike = float(request.GET.get("strike", 0))
     direction = request.GET.get("direction", "CE")
-    dte       = int(request.GET.get("dte", 3))
+    dte = int(request.GET.get("dte", 3))
 
     try:
         from optionchain.services import _fetch_live_spot_and_vix, _bs_price
         from datetime import datetime as _dt
+
         spot, vix = _fetch_live_spot_and_vix(index)
         # SENSEX has its own IV (~26%) independent of India VIX (NIFTY-based ~17%)
         SENSEX_IV_OVERRIDE = 0.26
@@ -796,35 +1201,40 @@ def live_ltp_api(request):
         # On expiry day use minutes remaining to 3:30 PM
         now = _dt.now()
         close = now.replace(hour=15, minute=30, second=0, microsecond=0)
-        mins_left = max(5, int((close - now).total_seconds() / 60)) if now < close else 5
-        is_expiry = (dte <= 1)
+        mins_left = (
+            max(5, int((close - now).total_seconds() / 60)) if now < close else 5
+        )
+        is_expiry = dte <= 1
         T = (mins_left / (365 * 24 * 60)) if is_expiry else max(dte, 0.5) / 365
 
         if not strike:
             step = {"NIFTY": 50, "SENSEX": 100}.get(index, 50)
-            atm  = round(spot / step) * step
+            atm = round(spot / step) * step
             strike = atm + step if direction == "CE" else atm - step
 
         ce_ltp, pe_ltp, iv = _bs_price(spot, strike, T, 0.065, sigma)
         ltp = ce_ltp if direction == "CE" else pe_ltp
 
-        return JsonResponse({
-            "ok":        True,
-            "index":     index,
-            "spot":      round(spot, 2),
-            "strike":    strike,
-            "direction": direction,
-            "ltp":       round(ltp, 2),
-            "iv":        round(iv, 2),
-            "vix":       round(vix, 2),
-            "is_expiry": is_expiry,
-            "mins_left": mins_left if is_expiry else None,
-        })
+        return JsonResponse(
+            {
+                "ok": True,
+                "index": index,
+                "spot": round(spot, 2),
+                "strike": strike,
+                "direction": direction,
+                "ltp": round(ltp, 2),
+                "iv": round(iv, 2),
+                "vix": round(vix, 2),
+                "is_expiry": is_expiry,
+                "mins_left": mins_left if is_expiry else None,
+            }
+        )
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=500)
 
 
 # ── Groww Real Chain API ───────────────────────────────────────────────────────
+
 
 def groww_chain_api(request):
     """Return real SENSEX option LTPs using Groww IV + Black-Scholes."""
@@ -832,7 +1242,7 @@ def groww_chain_api(request):
     from optionchain.services import _fetch_live_spot_and_vix
     from datetime import date
 
-    index  = request.GET.get("index", "SENSEX")
+    index = request.GET.get("index", "SENSEX")
     exp_str = request.GET.get("expiry", date.today().strftime("%Y-%m-%d"))
     try:
         expiry = date.fromisoformat(exp_str)
@@ -841,7 +1251,7 @@ def groww_chain_api(request):
 
     spot, vix = _fetch_live_spot_and_vix(index)
     step = 100 if index == "SENSEX" else 50
-    atm  = round(spot / step) * step
+    atm = round(spot / step) * step
 
     rows = get_sensex_expiry_chain(spot, atm, expiry)
     return JsonResponse({"ok": True, "spot": round(spot, 1), "atm": atm, "rows": rows})
@@ -849,11 +1259,13 @@ def groww_chain_api(request):
 
 # ── Backtest API + View ────────────────────────────────────────────────────────
 
+
 def backtest_api(request):
     """Return backtest results as JSON."""
     index = request.GET.get("index", "NIFTY")
-    days  = int(request.GET.get("days", 30))
+    days = int(request.GET.get("days", 30))
     from .backtest import run_backtest
+
     result = run_backtest(index=index, days=min(days, 90))
     return JsonResponse(result)
 
@@ -866,81 +1278,137 @@ def backtest_view(request):
     from optionchain.services import _fetch_live_spot_and_vix
 
     index = request.GET.get("index", "NIFTY")
-    days  = int(request.GET.get("days", 30))
+    days = int(request.GET.get("days", 30))
 
-    bt    = run_backtest(index=index, days=days)
-    live  = _compute_signal(index)
+    bt = run_backtest(index=index, days=days)
+    live = _compute_signal(index)
     spot, vix = _fetch_live_spot_and_vix(index)
 
     # Compute backtested accuracy-adjusted confidence for live signal
     if live and not bt.get("error"):
         base_score = live.get("confidence_score", 0)
-        wr         = bt.get("win_rate", 50)
+        wr = bt.get("win_rate", 50)
         # Blend signal score with historical win rate
-        adjusted   = round((base_score * 0.4 + wr * 0.6), 1)
+        adjusted = round((base_score * 0.4 + wr * 0.6), 1)
         if adjusted >= 62:
             adj_conf = "HIGH"
         elif adjusted >= 45:
             adj_conf = "MEDIUM"
         else:
             adj_conf = "LOW"
-        live["adjusted_score"]      = adjusted
+        live["adjusted_score"] = adjusted
         live["adjusted_confidence"] = adj_conf
-        live["win_rate"]            = wr
+        live["win_rate"] = wr
 
-    return render(request, "accounts/backtest.html", {
-        "bt":      bt,
-        "live":    live,
-        "index":   index,
-        "indices": ["NIFTY", "SENSEX"],
-        "days":    days,
-        "spot":    round(spot, 1),
-        "vix":     round(vix, 2),
-        "active_nav": "backtest",
-    })
+    return render(
+        request,
+        "accounts/backtest.html",
+        {
+            "bt": bt,
+            "live": live,
+            "index": index,
+            "indices": ["NIFTY", "SENSEX"],
+            "days": days,
+            "spot": round(spot, 1),
+            "vix": round(vix, 2),
+            "active_nav": "backtest",
+        },
+    )
 
 
 # ── Subscription / Pricing ─────────────────────────────────────────────────────
 
-@login_required
+
 def pricing(request):
-    sub = _get_or_create_subscription(request.user)
-    return render(request, "accounts/pricing.html", {
-        "sub": sub,
-        "RAZORPAY_KEY_ID": settings.RAZORPAY_KEY_ID,
-        "active_nav": "pricing",
-        "faqs": [
-            {"q": "How are signals generated?", "a": "We combine Sniper OI/IV levels, Reversal PRI scoring, and Option chain PCR into a single CE/PE call every 20 minutes during market hours."},
-            {"q": "Can I cancel anytime?", "a": "Yes. Cancel through your profile page. Your access continues until the end of the billing period."},
-            {"q": "Are these SEBI registered tips?", "a": "No. These are algorithmic signals for educational and informational purposes only. Trade at your own risk."},
-            {"q": "Which broker can I use?", "a": "Any broker — Zerodha, Angel, Groww, Upstox. These signals show strike and entry range only."},
-        ],
-    })
+    from .models import PricingPlan
+    sub = (
+        _get_or_create_subscription(request.user)
+        if request.user.is_authenticated
+        else None
+    )
+    plans = list(PricingPlan.objects.filter(is_active=True).order_by("sort_order"))
+    included_features = [
+        "All 3 indices — NIFTY / BNF / SENSEX",
+        "Unlimited CE/PE signals · A+ to D grades",
+        "Option Chain (live OI + IV + Greeks)",
+        "Sniper entry levels · Reversal signals",
+        "Risk Gauge · Safety Score",
+        "Live AutoTrade (Upstox / Kite / Dhan)",
+        "20 Algo slots (live broker execution)",
+        "Copy Trading · Multi-leg builder",
+        "Swing Brief · Night Plan",
+        "50 NSE stock screener signals",
+        "Instant Telegram + morning email digest",
+        "Events Calendar · 90-day backtest",
+        "Trade Journal · PCR Chart · IV Rank",
+        "TradingView & Chartink webhooks",
+        "Strategy builder (no-code)",
+        "Algo Vault (46 pre-built strategies)",
+    ]
+    return render(
+        request,
+        "accounts/pricing.html",
+        {
+            "sub": sub,
+            "plans": plans,
+            "included_features": included_features,
+            "RAZORPAY_KEY_ID": settings.RAZORPAY_KEY_ID,
+            "active_nav": "pricing",
+        },
+    )
 
 
-@login_required
 def user_guide(request):
-    sub = _get_or_create_subscription(request.user)
-    return render(request, "accounts/guide.html", {
-        "sub": sub,
-        "active_nav": "guide",
-    })
+    sub = (
+        _get_or_create_subscription(request.user)
+        if request.user.is_authenticated
+        else None
+    )
+    return render(
+        request,
+        "accounts/guide.html",
+        {
+            "sub": sub,
+            "active_nav": "guide",
+        },
+    )
 
 
 # ── Razorpay: create subscription / order ─────────────────────────────────────
 
-PLAN_PRICES = {"daily": 14900, "monthly": 99900, "yearly": 799900}   # paise
-PLAN_NAMES  = {
-    "daily":   "TradeAssist Day Pass",
-    "monthly": "TradeAssist Pro Monthly",
-    "yearly":  "TradeAssist Pro Yearly",
+PLAN_PRICES = {   # amounts in paise (INR × 100)
+    "daily":     29900,    # ₹299  Day Pass (one-time order)
+    "monthly":  299900,    # ₹2,999  Monthly subscription
+    "yearly":  2799900,    # ₹27,999  Yearly subscription
+    "lifetime": 4499900,   # ₹44,999  Lifetime (one-time order)
+    # legacy plans — keep so existing subscribers don't break
+    "starter": 99900, "starter_year": 949900,
+    "pro": 299900, "pro_year": 2799900,
+    "institutional": 2499900, "inst_year": 23999900,
 }
-PLAN_DAYS   = {"daily": 1, "monthly": 35, "yearly": 370}
+PLAN_NAMES = {
+    "daily":    "TradeAssist Day Pass",
+    "monthly":  "TradeAssist Monthly",
+    "yearly":   "TradeAssist Yearly",
+    "lifetime": "TradeAssist Lifetime",
+    "starter": "TradeAssist Legacy Starter", "starter_year": "TradeAssist Legacy Starter Yearly",
+    "pro": "TradeAssist Legacy Pro", "pro_year": "TradeAssist Legacy Pro Yearly",
+    "institutional": "TradeAssist Legacy Institutional", "inst_year": "TradeAssist Legacy Institutional Yearly",
+}
+PLAN_DAYS = {
+    "daily": 1, "monthly": 35, "yearly": 370, "lifetime": 36500,
+    "starter": 35, "starter_year": 370,
+    "pro": 35, "pro_year": 370,
+    "institutional": 35, "inst_year": 370,
+}
 
 
 def _get_razorpay_client():
     import razorpay
-    return razorpay.Client(auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET))
+
+    return razorpay.Client(
+        auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET)
+    )
 
 
 @login_required
@@ -951,7 +1419,9 @@ def razorpay_subscribe(request):
     monthly/yearly → Razorpay Subscription (recurring, auto-creates plan if needed)
     """
     if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
-        return JsonResponse({"error": "Payment gateway not configured. Contact support."}, status=503)
+        return JsonResponse(
+            {"error": "Payment gateway not configured. Contact support."}, status=503
+        )
 
     try:
         client = _get_razorpay_client()
@@ -968,76 +1438,93 @@ def razorpay_subscribe(request):
         return JsonResponse({"error": "Invalid plan selected"}, status=400)
 
     user = request.user
-    sub  = _get_or_create_subscription(user)
+    sub = _get_or_create_subscription(user)
 
     try:
-        # ── Daily = one-time Razorpay Order ──────────────────────────
-        if plan == "daily":
+        # ── One-time orders: Daily & Lifetime ────────────────────────
+        if plan in ("daily", "lifetime"):
             import time as _time
-            order = client.order.create({
-                "amount": PLAN_PRICES["daily"],
-                "currency": "INR",
-                "receipt": f"day_{user.id}_{int(_time.time())}",
-                "notes": {"user_id": str(user.id), "email": user.email, "plan": "daily"},
-            })
-            return JsonResponse({
-                "ok": True,
-                "mode": "order",
-                "order_id": order["id"],
-                "key_id": settings.RAZORPAY_KEY_ID,
-                "plan": "daily",
-                "amount": PLAN_PRICES["daily"],
-                "name": "TradeAssist Pro",
-                "description": "Day Pass — Full Pro access for 1 day",
-                "prefill_email": user.email,
-                "prefill_name": user.get_full_name() or user.username,
-            })
+
+            descs = {
+                "daily":    "Day Pass — Full access for 24 hours",
+                "lifetime": "Lifetime Access — pay once, use forever",
+            }
+            order = client.order.create(
+                {
+                    "amount": PLAN_PRICES[plan],
+                    "currency": "INR",
+                    "receipt": f"{plan}_{user.id}_{int(_time.time())}",
+                    "notes": {"user_id": str(user.id), "email": user.email, "plan": plan},
+                }
+            )
+            return JsonResponse(
+                {
+                    "ok": True,
+                    "mode": "order",
+                    "order_id": order["id"],
+                    "key_id": settings.RAZORPAY_KEY_ID,
+                    "plan": plan,
+                    "amount": PLAN_PRICES[plan],
+                    "name": "TradeAssist",
+                    "description": descs[plan],
+                    "prefill_email": user.email,
+                    "prefill_name": user.get_full_name() or user.username,
+                }
+            )
 
         # ── Monthly / Yearly = Razorpay Subscription ─────────────────
         # Cancel any existing active subscription first
         if sub.razorpay_subscription_id:
             try:
-                client.subscription.cancel(sub.razorpay_subscription_id, {"cancel_at_cycle_end": 0})
+                client.subscription.cancel(
+                    sub.razorpay_subscription_id, {"cancel_at_cycle_end": 0}
+                )
             except Exception:
                 pass
 
-        env_key    = f"RAZORPAY_PLAN_{plan.upper()}_ID"
+        env_key = f"RAZORPAY_PLAN_{plan.upper()}_ID"
         rzp_plan_id = os.environ.get(env_key, "").strip()
 
         if not rzp_plan_id:
-            rzp_plan = client.plan.create({
-                "period":   "yearly" if plan == "yearly" else "monthly",
-                "interval": 1,
-                "item": {
-                    "name":        PLAN_NAMES[plan],
-                    "amount":      PLAN_PRICES[plan],
-                    "currency":    "INR",
-                    "description": f"TradeAssist {PLAN_NAMES[plan]}",
-                },
-            })
+            rzp_plan = client.plan.create(
+                {
+                    "period": "yearly" if plan in ("yearly", "pro_year", "inst_year", "starter_year") else "monthly",
+                    "interval": 1,
+                    "item": {
+                        "name": PLAN_NAMES[plan],
+                        "amount": PLAN_PRICES[plan],
+                        "currency": "INR",
+                        "description": f"TradeAssist {PLAN_NAMES[plan]}",
+                    },
+                }
+            )
             rzp_plan_id = rzp_plan["id"]
             os.environ[env_key] = rzp_plan_id
             logger.info(f"Created Razorpay plan {plan}: {rzp_plan_id}")
 
-        subscription = client.subscription.create({
-            "plan_id": rzp_plan_id,
-            "total_count": 120,
-            "quantity": 1,
-            "customer_notify": 1,
-            "notes": {"user_id": str(user.id), "email": user.email, "plan": plan},
-        })
-        return JsonResponse({
-            "ok": True,
-            "mode": "subscription",
-            "subscription_id": subscription["id"],
-            "key_id": settings.RAZORPAY_KEY_ID,
-            "plan": plan,
-            "amount": PLAN_PRICES[plan],
-            "name": "TradeAssist Pro",
-            "description": PLAN_NAMES[plan],
-            "prefill_email": user.email,
-            "prefill_name": user.get_full_name() or user.username,
-        })
+        subscription = client.subscription.create(
+            {
+                "plan_id": rzp_plan_id,
+                "total_count": 120,
+                "quantity": 1,
+                "customer_notify": 1,
+                "notes": {"user_id": str(user.id), "email": user.email, "plan": plan},
+            }
+        )
+        return JsonResponse(
+            {
+                "ok": True,
+                "mode": "subscription",
+                "subscription_id": subscription["id"],
+                "key_id": settings.RAZORPAY_KEY_ID,
+                "plan": plan,
+                "amount": PLAN_PRICES[plan],
+                "name": "TradeAssist Pro",
+                "description": PLAN_NAMES[plan],
+                "prefill_email": user.email,
+                "prefill_name": user.get_full_name() or user.username,
+            }
+        )
 
     except Exception as e:
         logger.error(f"Razorpay subscribe error [{plan}]: {e}")
@@ -1046,14 +1533,15 @@ def razorpay_subscribe(request):
 
 # ── Razorpay: verify payment ───────────────────────────────────────────────────
 
+
 @login_required
 @require_POST
 def razorpay_verify(request):
     """Handles both Order verification (daily) and Subscription verification (monthly/yearly)."""
-    body       = json.loads(request.body)
-    plan       = body.get("plan", "monthly")
+    body = json.loads(request.body)
+    plan = body.get("plan", "monthly")
     payment_id = body.get("razorpay_payment_id", "")
-    signature  = body.get("razorpay_signature", "")
+    signature = body.get("razorpay_signature", "")
 
     if not payment_id or not signature:
         return JsonResponse({"error": "Missing payment details"}, status=400)
@@ -1065,36 +1553,47 @@ def razorpay_verify(request):
         order_id = body.get("razorpay_order_id", "")
         if not order_id:
             return JsonResponse({"error": "Missing order ID"}, status=400)
-        msg      = f"{order_id}|{payment_id}".encode()
+        msg = f"{order_id}|{payment_id}".encode()
         expected = hmac.new(key_secret, msg, hashlib.sha256).hexdigest()
-        ref_id   = order_id
+        ref_id = order_id
     else:
         # Subscription verification: HMAC(payment_id|subscription_id)
         sub_id = body.get("razorpay_subscription_id", "")
         if not sub_id:
             return JsonResponse({"error": "Missing subscription ID"}, status=400)
-        msg      = f"{payment_id}|{sub_id}".encode()
+        msg = f"{payment_id}|{sub_id}".encode()
         expected = hmac.new(key_secret, msg, hashlib.sha256).hexdigest()
-        ref_id   = sub_id
+        ref_id = sub_id
 
     if not hmac.compare_digest(expected, signature):
-        logger.warning(f"Razorpay signature mismatch for user {request.user.id} plan {plan}")
-        return JsonResponse({"error": "Payment signature mismatch — contact support"}, status=400)
+        logger.warning(
+            f"Razorpay signature mismatch for user {request.user.id} plan {plan}"
+        )
+        return JsonResponse(
+            {"error": "Payment signature mismatch — contact support"}, status=400
+        )
 
     sub = _get_or_create_subscription(request.user)
     sub.razorpay_subscription_id = ref_id
     sub.razorpay_plan_id = plan
     sub.activate(plan, days=PLAN_DAYS[plan])
 
-    plan_label = {"daily": "Day Pass (1 day)", "monthly": "Pro Monthly", "yearly": "Pro Yearly"}
-    return JsonResponse({
-        "ok": True,
-        "message": f"{plan_label.get(plan, 'Pro')} activated! Unlimited signals unlocked.",
-        "plan": plan,
-    })
+    plan_label = {
+        "daily": "Day Pass (1 day)",
+        "monthly": "Pro Monthly",
+        "yearly": "Pro Yearly",
+    }
+    return JsonResponse(
+        {
+            "ok": True,
+            "message": f"{plan_label.get(plan, 'Pro')} activated! Unlimited signals unlocked.",
+            "plan": plan,
+        }
+    )
 
 
 # ── Razorpay: webhook ──────────────────────────────────────────────────────────
+
 
 @csrf_exempt
 def razorpay_webhook(request):
@@ -1162,6 +1661,7 @@ def razorpay_webhook(request):
 
 # ── User profile ───────────────────────────────────────────────────────────────
 
+
 @login_required
 def profile(request):
     sub = _get_or_create_subscription(request.user)
@@ -1179,15 +1679,20 @@ def profile(request):
         profile.telegram_chat_id = telegram
         profile.save()
         return redirect("accounts:profile")
-    return render(request, "accounts/profile.html", {
-        "sub": sub,
-        "profile": profile,
-        "api_token": token_obj,
-        "active_nav": "profile",
-    })
+    return render(
+        request,
+        "accounts/profile.html",
+        {
+            "sub": sub,
+            "profile": profile,
+            "api_token": token_obj,
+            "active_nav": "profile",
+        },
+    )
 
 
 # ── Performance Analytics ──────────────────────────────────────────────────────
+
 
 @login_required
 def performance_analytics(request):
@@ -1203,7 +1708,7 @@ def performance_analytics(request):
     sub = _get_or_create_subscription(request.user)
 
     # ── Date range ──
-    today  = timezone.localdate()
+    today = timezone.localdate()
     cutoff = today - timedelta(days=30)
 
     resolved = TradeSignal.objects.filter(
@@ -1211,13 +1716,18 @@ def performance_analytics(request):
         outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
     )
 
-    total    = resolved.count()
-    wins     = resolved.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-    losses   = resolved.filter(outcome="LOSS").count()
-    expired  = resolved.filter(outcome="EXPIRED").count()
+    total = resolved.count()
+    wins = resolved.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+    losses = resolved.filter(outcome="LOSS").count()
+    expired = resolved.filter(outcome="EXPIRED").count()
     win_rate = round(wins / total * 100, 1) if total else 0
 
-    avg_win_pnl  = resolved.filter(outcome__in=["WIN_T1","WIN_T2"]).aggregate(v=Avg("pnl_pct"))["v"] or 0
+    avg_win_pnl = (
+        resolved.filter(outcome__in=["WIN_T1", "WIN_T2"]).aggregate(v=Avg("pnl_pct"))[
+            "v"
+        ]
+        or 0
+    )
     avg_loss_pnl = resolved.filter(outcome="LOSS").aggregate(v=Avg("pnl_pct"))["v"] or 0
 
     # ── Trap breakdown (for LOSS signals) ──
@@ -1228,34 +1738,40 @@ def performance_analytics(request):
         .order_by("-n")
     )
     trap_labels = {
-        "STOP_HUNT":  "Stop Hunt",
-        "BULL_TRAP":  "Bull Trap",
-        "BEAR_TRAP":  "Bear Trap",
-        "NEWS_IMPACT":"News Impact",
-        "OI_WALL":    "OI Wall",
-        "IV_CRUSH":   "IV Crush",
-        "MAX_PAIN":   "Max Pain",
-        "TECHNICAL":  "Technical",
-        "":           "Unanalysed",
+        "STOP_HUNT": "Stop Hunt",
+        "BULL_TRAP": "Bull Trap",
+        "BEAR_TRAP": "Bear Trap",
+        "NEWS_IMPACT": "News Impact",
+        "OI_WALL": "OI Wall",
+        "IV_CRUSH": "IV Crush",
+        "MAX_PAIN": "Max Pain",
+        "TECHNICAL": "Technical",
+        "": "Unanalysed",
     }
     trap_data = [
-        {"code": t["trap_type"], "label": trap_labels.get(t["trap_type"], t["trap_type"]), "count": t["n"]}
+        {
+            "code": t["trap_type"],
+            "label": trap_labels.get(t["trap_type"], t["trap_type"]),
+            "count": t["n"],
+        }
         for t in trap_counts
     ]
 
     # ── 7-day daily win rate ──
     daily_stats = []
     for i in range(6, -1, -1):
-        d   = today - timedelta(days=i)
+        d = today - timedelta(days=i)
         day_sigs = resolved.filter(generated_at__date=d)
-        dw  = day_sigs.filter(outcome__in=["WIN_T1","WIN_T2"]).count()
-        dt  = day_sigs.count()
-        daily_stats.append({
-            "date":     d.strftime("%-d %b"),
-            "wins":     dw,
-            "total":    dt,
-            "win_rate": round(dw / dt * 100) if dt else 0,
-        })
+        dw = day_sigs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+        dt = day_sigs.count()
+        daily_stats.append(
+            {
+                "date": d.strftime("%-d %b"),
+                "wins": dw,
+                "total": dt,
+                "win_rate": round(dw / dt * 100) if dt else 0,
+            }
+        )
 
     # ── Recent LOSS signals with failure reasons ──
     recent_losses = (
@@ -1269,13 +1785,15 @@ def performance_analytics(request):
     for idx in ["NIFTY", "SENSEX"]:
         idx_sigs = resolved.filter(index=idx)
         it = idx_sigs.count()
-        iw = idx_sigs.filter(outcome__in=["WIN_T1","WIN_T2"]).count()
-        index_stats.append({
-            "index":    idx,
-            "total":    it,
-            "wins":     iw,
-            "win_rate": round(iw / it * 100, 1) if it else 0,
-        })
+        iw = idx_sigs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+        index_stats.append(
+            {
+                "index": idx,
+                "total": it,
+                "wins": iw,
+                "win_rate": round(iw / it * 100, 1) if it else 0,
+            }
+        )
 
     # ── Event risk signals breakdown ──
     event_signals_count = resolved.filter(event_risk__gt="").count()
@@ -1283,63 +1801,161 @@ def performance_analytics(request):
     # ── Upcoming events ──
     upcoming = get_upcoming_events(days=14)
 
-    return render(request, "accounts/performance.html", {
-        "sub":                sub,
-        "active_nav":         "performance",
-        "today":              today,
-        "total":              total,
-        "wins":               wins,
-        "losses":             losses,
-        "expired":            expired,
-        "win_rate":           win_rate,
-        "avg_win_pnl":        round(avg_win_pnl, 1),
-        "avg_loss_pnl":       round(avg_loss_pnl, 1),
-        "trap_data":          trap_data,
-        "trap_data_json":     json.dumps(trap_data),
-        "daily_stats":        daily_stats,
-        "daily_stats_json":   json.dumps(daily_stats),
-        "recent_losses":      recent_losses,
-        "index_stats":        index_stats,
-        "event_signals_count": event_signals_count,
-        "upcoming_events":    upcoming,
-    })
+    return render(
+        request,
+        "accounts/performance.html",
+        {
+            "sub": sub,
+            "active_nav": "performance",
+            "today": today,
+            "total": total,
+            "wins": wins,
+            "losses": losses,
+            "expired": expired,
+            "win_rate": win_rate,
+            "avg_win_pnl": round(avg_win_pnl, 1),
+            "avg_loss_pnl": round(avg_loss_pnl, 1),
+            "trap_data": trap_data,
+            "trap_data_json": json.dumps(trap_data),
+            "daily_stats": daily_stats,
+            "daily_stats_json": json.dumps(daily_stats),
+            "recent_losses": recent_losses,
+            "index_stats": index_stats,
+            "event_signals_count": event_signals_count,
+            "upcoming_events": upcoming,
+        },
+    )
 
 
 # ── Signal count API (for notification bell) ─────────────────────────────────
 
+
 @login_required
 def signal_count_api(request):
     """Returns count of HIGH-confidence signals generated today (for notification bell)."""
-    today   = timezone.localdate()
-    count   = TradeSignal.objects.filter(
+    today = timezone.localdate()
+    count = TradeSignal.objects.filter(
         generated_at__date=today,
         confidence="HIGH",
     ).count()
-    latest  = TradeSignal.objects.filter(
-        generated_at__date=today,
-        confidence="HIGH",
-    ).order_by("-generated_at").first()
-    return JsonResponse({
-        "count":      count,
-        "latest_at":  latest.generated_at.strftime("%H:%M") if latest else None,
-        "latest_idx": latest.index if latest else None,
-        "latest_dir": latest.direction if latest else None,
-    })
+    latest = (
+        TradeSignal.objects.filter(
+            generated_at__date=today,
+            confidence="HIGH",
+        )
+        .order_by("-generated_at")
+        .first()
+    )
+    return JsonResponse(
+        {
+            "count": count,
+            "latest_at": latest.generated_at.strftime("%H:%M") if latest else None,
+            "latest_idx": latest.index if latest else None,
+            "latest_dir": latest.direction if latest else None,
+        }
+    )
+
+
+# ── Risk Disclaimer Agreement ─────────────────────────────────────────────────
+
+
+@login_required
+def risk_agree_api(request):
+    """Records that the user has read and agreed to the market risk disclaimer."""
+    try:
+        profile = request.user.profile
+        profile.risk_agreed_at = timezone.now()
+        profile.save(update_fields=["risk_agreed_at"])
+        return JsonResponse({"ok": True})
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=400)
 
 
 # ── Strategy Builder ──────────────────────────────────────────────────────────
+
 
 @login_required
 def strategy_builder(request):
     """Option strategy builder with payoff diagram."""
     sub = _get_or_create_subscription(request.user)
-    return render(request, "accounts/strategy_builder.html", {
-        "sub":        sub,
-        "active_nav": "strategy_builder",
-    })
+    return render(
+        request,
+        "accounts/strategy_builder.html",
+        {
+            "sub": sub,
+            "active_nav": "strategy_builder",
+        },
+    )
 
 
 # ── Token Login ───────────────────────────────────────────────────────────────
+
+
+@csrf_exempt
+@require_POST
+def pin_login(request):
+    """Quick login with email + PIN — returns session cookie."""
+    try:
+        body = json.loads(request.body)
+        email = body.get("email", "").strip().lower()
+        pin   = body.get("pin", "").strip()
+    except Exception:
+        email = request.POST.get("email", "").strip().lower()
+        pin   = request.POST.get("pin", "").strip()
+
+    if not email or not pin:
+        return JsonResponse({"error": "Email and PIN required"}, status=400)
+
+    if len(pin) < 4 or len(pin) > 8:
+        return JsonResponse({"error": "PIN must be 4–8 characters"}, status=400)
+
+    try:
+        user = User.objects.filter(email__iexact=email).order_by("id").first()
+        if not user:
+            raise User.DoesNotExist
+        profile = user.profile
+    except (User.DoesNotExist, UserProfile.DoesNotExist):
+        return JsonResponse({"error": "Invalid credentials"}, status=401)
+
+    if not profile.login_pin_enabled or not profile.check_login_pin(pin):
+        return JsonResponse({"error": "Invalid credentials"}, status=401)
+
+    _get_or_create_subscription(user)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    redirect_url = request.GET.get("next", "/signals/")
+    return JsonResponse({"ok": True, "redirect": redirect_url})
+
+
+@login_required
+@require_POST
+def update_login_pin(request):
+    """Set, change, or disable the login PIN from Profile → Settings."""
+    try:
+        body = json.loads(request.body)
+    except Exception:
+        body = request.POST
+
+    action = body.get("action", "set")  # set | disable
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+
+    if action == "disable":
+        profile.clear_login_pin()
+        profile.save(update_fields=["login_pin_hash", "login_pin_enabled"])
+        return JsonResponse({"ok": True, "message": "PIN login disabled"})
+
+    new_pin = body.get("pin", "").strip()
+    current_pin = body.get("current_pin", "").strip()
+
+    if len(new_pin) < 4 or len(new_pin) > 8:
+        return JsonResponse({"error": "PIN must be 4–8 characters"}, status=400)
+
+    if profile.login_pin_enabled and not profile.check_login_pin(current_pin):
+        return JsonResponse({"error": "Current PIN is incorrect"}, status=403)
+
+    profile.set_login_pin(new_pin)
+    profile.save(update_fields=["login_pin_hash", "login_pin_enabled"])
+    return JsonResponse({"ok": True, "message": "PIN updated successfully"})
+
 
 @csrf_exempt
 @require_POST
@@ -1384,19 +2000,27 @@ def token_login_form(request):
     """Form-based token login (non-AJAX fallback)."""
     key = request.POST.get("token", "").strip()
     if not key:
-        return render(request, "accounts/login.html", {
-            "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-            "error": "Please enter your API token.",
-            "active_tab": "token",
-        })
+        return render(
+            request,
+            "accounts/login.html",
+            {
+                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
+                "error": "Please enter your API token.",
+                "active_tab": "token",
+            },
+        )
     try:
         token_obj = APIToken.objects.select_related("user").get(key=key, is_active=True)
     except APIToken.DoesNotExist:
-        return render(request, "accounts/login.html", {
-            "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-            "error": "Invalid or inactive API token.",
-            "active_tab": "token",
-        })
+        return render(
+            request,
+            "accounts/login.html",
+            {
+                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
+                "error": "Invalid or inactive API token.",
+                "active_tab": "token",
+            },
+        )
     token_obj.last_used = timezone.now()
     token_obj.save(update_fields=["last_used"])
     _get_or_create_subscription(token_obj.user)
@@ -1405,6 +2029,7 @@ def token_login_form(request):
 
 
 # ── Signal History / Listing Page ─────────────────────────────────────────────
+
 
 @login_required
 def signals_page(request):
@@ -1420,12 +2045,116 @@ def signals_page(request):
 
     sub = _get_or_create_subscription(request.user)
     today = timezone.localdate()
+    import datetime, pytz as _pytz
 
-    # Today's signals (newest first for cards, reversed for timeline)
+    _ist = _pytz.timezone("Asia/Kolkata")
+
+    # Today's signals — main swing only (newest first)
     signals = TradeSignal.objects.filter(
         index=index,
         generated_at__date=today,
+        signal_type="MAIN",
     ).order_by("-generated_at")
+
+    # Today's scalp signals (newest first, shown separately)
+    scalp_signals_today = TradeSignal.objects.filter(
+        index=index,
+        generated_at__date=today,
+        signal_type="SCALP",
+    ).order_by("-generated_at")
+
+    # Historical signals — last 30 days excluding today (resolved main signals only)
+    _cutoff = timezone.now() - datetime.timedelta(days=30)
+    historical_signals = TradeSignal.objects.filter(
+        index=index,
+        generated_at__gte=_cutoff,
+        generated_at__date__lt=today,
+        signal_type="MAIN",
+        outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+    ).order_by("-generated_at")[:30]
+
+    # Historical scalp signals — last 14 days (separate table)
+    _scalp_cutoff = timezone.now() - datetime.timedelta(days=14)
+    historical_scalp = TradeSignal.objects.filter(
+        index=index,
+        generated_at__gte=_scalp_cutoff,
+        signal_type="SCALP",
+        outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+    ).order_by("-generated_at")[:30]
+
+    _OUT_CSS = {
+        "WIN_T2": "win2",
+        "WIN_T1": "win1",
+        "LOSS": "loss",
+        "EXPIRED": "neut",
+        "PENDING": "active",
+    }
+    _OUT_LBL = {
+        "WIN_T2": "T2 🎯",
+        "WIN_T1": "T1 ✅",
+        "LOSS": "SL ✕",
+        "EXPIRED": "Expired",
+        "PENDING": "Open",
+    }
+
+    def _make_row(h):
+        return {
+            "date": h.generated_at.astimezone(_ist).strftime("%-d %b"),
+            "time": h.generated_at.astimezone(_ist).strftime("%H:%M"),
+            "direction": h.direction,
+            "strike": h.strike,
+            "entry_lo": round(h.entry_lo, 0) if h.entry_lo else 0,
+            "entry_hi": round(h.entry_hi, 0) if h.entry_hi else 0,
+            "stop_loss": round(h.stop_loss, 0) if h.stop_loss else 0,
+            "target1": round(h.target1, 0) if h.target1 else 0,
+            "target2": round(h.target2, 0) if h.target2 else 0,
+            "outcome": h.outcome,
+            "outcome_css": _OUT_CSS.get(h.outcome, "neut"),
+            "outcome_lbl": _OUT_LBL.get(h.outcome, "—"),
+            "pnl_pct": round(h.pnl_pct, 1) if h.pnl_pct else None,
+            "vix": h.vix,
+            "pcr": h.pcr,
+        }
+
+    history_rows = [_make_row(h) for h in historical_signals]
+    scalp_history_rows = [_make_row(h) for h in historical_scalp]
+
+    # 30-day stats for main signal history
+    _resolved = [
+        r
+        for r in history_rows
+        if r["outcome"] in ("WIN_T1", "WIN_T2", "LOSS", "EXPIRED")
+    ]
+    _wins = sum(1 for r in _resolved if r["outcome"] in ("WIN_T1", "WIN_T2"))
+    _hist_stats = {
+        "total": len(_resolved),
+        "wins": _wins,
+        "losses": sum(1 for r in _resolved if r["outcome"] == "LOSS"),
+        "win_rate": round(_wins / len(_resolved) * 100, 1) if _resolved else 0,
+        "avg_pnl": (
+            round(
+                sum(r["pnl_pct"] for r in _resolved if r["pnl_pct"] is not None)
+                / len(_resolved),
+                1,
+            )
+            if _resolved
+            else 0
+        ),
+    }
+
+    # 14-day stats for scalp history
+    _sc_resolved = [
+        r
+        for r in scalp_history_rows
+        if r["outcome"] in ("WIN_T1", "WIN_T2", "LOSS", "EXPIRED")
+    ]
+    _sc_wins = sum(1 for r in _sc_resolved if r["outcome"] in ("WIN_T1", "WIN_T2"))
+    _scalp_stats = {
+        "total": len(_sc_resolved),
+        "wins": _sc_wins,
+        "losses": sum(1 for r in _sc_resolved if r["outcome"] == "LOSS"),
+        "win_rate": round(_sc_wins / len(_sc_resolved) * 100, 1) if _sc_resolved else 0,
+    }
 
     # Stats
     today_stats = _today_signal_stats(index)
@@ -1433,6 +2162,7 @@ def signals_page(request):
     # Market status for banner
     import pytz
     from datetime import datetime as _dt
+
     _ist = pytz.timezone("Asia/Kolkata")
     _now = timezone.now().astimezone(_ist)
     _hour, _min = _now.hour, _now.minute
@@ -1440,29 +2170,29 @@ def signals_page(request):
     if _wday >= 5:
         _ms_status = "WEEKEND"
         _ms_reason = "Markets closed on weekends"
-        _ms_next   = "Monday 9:15 AM"
-        _sess_pct  = 0
+        _ms_next = "Monday 9:15 AM"
+        _sess_pct = 0
     elif _hour < 9 or (_hour == 9 and _min < 15):
         _ms_status = "PRE_MARKET"
         _ms_reason = "Pre-market session"
-        _ms_next   = "9:15 AM today"
-        _sess_pct  = 0
+        _ms_next = "9:15 AM today"
+        _sess_pct = 0
     elif _hour > 15 or (_hour == 15 and _min > 30):
         _ms_status = "POST_MARKET"
         _ms_reason = "Market closed for the day"
-        _ms_next   = "Tomorrow 9:15 AM"
-        _sess_pct  = 100
+        _ms_next = "Tomorrow 9:15 AM"
+        _sess_pct = 100
     else:
         _ms_status = "OPEN"
         _ms_reason = "Market is open — signals generate every 20 min"
-        _ms_next   = "3:30 PM"
+        _ms_next = "3:30 PM"
         _open_mins = (_hour - 9) * 60 + _min - 15
-        _sess_pct  = min(100, round(_open_mins / 375 * 100))
+        _sess_pct = min(100, round(_open_mins / 375 * 100))
 
     market_status = {
-        "status":      _ms_status,
-        "reason":      _ms_reason,
-        "next_open":   _ms_next,
+        "status": _ms_status,
+        "reason": _ms_reason,
+        "next_open": _ms_next,
         "session_pct": _sess_pct,
     }
 
@@ -1473,21 +2203,562 @@ def signals_page(request):
     except Exception:
         pass
 
-    # Free signal limit
-    free_left = None
-    if not sub.is_pro:
-        profile, _ = UserProfile.objects.get_or_create(user=request.user)
-        free_left = max(0, UserProfile.FREE_DAILY_LIMIT - profile.signals_used_today)
+    is_pro = sub.is_pro
 
-    return render(request, "accounts/signals.html", {
-        "active_nav":    "signals_hist",
-        "index":         index,
-        "indices":       ["NIFTY", "SENSEX", "BANKNIFTY"],
-        "signals":       signals,
-        "today_stats":   today_stats,
-        "market_status": market_status,
-        "iv_data":       iv_data,
-        "free_left":     free_left,
-        "sub":           sub,
-        "prediction":    None,
+    # Non-pro users see the paywall page — no free signal access
+    if not is_pro:
+        from django.contrib import messages as _msg
+
+        _msg.warning(request, "This page requires an active Pro subscription.")
+        return redirect("/pricing/")
+
+    visible_signals = list(signals)
+    locked_signals = []
+
+    return render(
+        request,
+        "accounts/signals.html",
+        {
+            "active_nav": "signals_hist",
+            "index": index,
+            "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
+            "signals": visible_signals,
+            "locked_signals": locked_signals,
+            "scalp_signals_today": list(scalp_signals_today),
+            "is_pro": is_pro,
+            "today_stats": today_stats,
+            "market_status": market_status,
+            "iv_data": iv_data,
+            "sub": sub,
+            "prediction": None,
+            "history_rows": history_rows,
+            "hist_stats": _hist_stats,
+            "scalp_history_rows": scalp_history_rows,
+            "scalp_stats": _scalp_stats,
+        },
+    )
+
+
+# ============================================================
+# ADMIN PANEL — Users / P&L / Revenue
+# ============================================================
+from functools import wraps
+from django.db.models import Sum, Count, Avg, Q
+
+
+def _admin_required(view_func):
+    @wraps(view_func)
+    def _inner(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect(f"/login/?next={request.path}")
+        if not (request.user.is_staff or request.user.is_superuser):
+            return redirect("/dashboard/")
+        return view_func(request, *args, **kwargs)
+
+    return _inner
+
+
+PLAN_PRICES = {"free": 0, "daily": 15, "monthly": 149, "yearly": 999, "pro": 149}
+PLAN_PERIOD = {
+    "free": "—",
+    "daily": "/day",
+    "monthly": "/mo",
+    "yearly": "/yr",
+    "pro": "/mo",
+}
+
+
+def _subscription_map():
+    """Return {user_id: sub_obj} for all users."""
+    from accounts.models import Subscription
+
+    return {s.user_id: s for s in Subscription.objects.all()}
+
+
+@_admin_required
+def admin_users(request):
+    from accounts.models import Subscription
+    from autotrade.models import AutoTrade, AutoTradeProfile
+    from django.contrib.auth.models import User
+    import pytz
+
+    ist = pytz.timezone("Asia/Kolkata")
+
+    plan_filter = request.GET.get("plan", "")
+    status_filter = request.GET.get("status", "")
+    q = request.GET.get("q", "").strip()
+
+    sub_map = _subscription_map()
+    atp_map = {a.user_id: a for a in AutoTradeProfile.objects.all()}
+
+    qs = User.objects.all().order_by("-date_joined")
+    if q:
+        qs = qs.filter(Q(email__icontains=q) | Q(username__icontains=q))
+    if plan_filter:
+        ids = [uid for uid, s in sub_map.items() if s.plan == plan_filter]
+        qs = qs.filter(id__in=ids)
+    if status_filter:
+        ids = [uid for uid, s in sub_map.items() if s.status == status_filter]
+        qs = qs.filter(id__in=ids)
+
+    rows = []
+    for u in qs:
+        sub = sub_map.get(u.id)
+        atp = atp_map.get(u.id)
+        trades_qs = AutoTrade.objects.filter(user=u)
+        pnl = float(trades_qs.aggregate(s=Sum("pnl"))["s"] or 0)
+        last_login_ist = (
+            u.last_login.astimezone(ist).strftime("%-d %b %H:%M")
+            if u.last_login
+            else "Never"
+        )
+        joined_ist = u.date_joined.astimezone(ist).strftime("%-d %b %Y")
+        active_until = None
+        if sub and sub.active_until:
+            active_until = sub.active_until.astimezone(ist).strftime("%-d %b %Y")
+        rows.append(
+            {
+                "id": u.id,
+                "email": u.email or u.username,
+                "username": u.username,
+                "joined": joined_ist,
+                "last_login": last_login_ist,
+                "plan": sub.plan if sub else "free",
+                "status": sub.status if sub else "—",
+                "active_until": active_until or "—",
+                "signals_today": sub.signals_used_today if sub else 0,
+                "is_staff": u.is_staff,
+                "is_superuser": u.is_superuser,
+                "is_active": u.is_active,
+                "broker_mode": (
+                    ("LIVE" if atp and not atp.paper_mode else "Paper") if atp else "—"
+                ),
+                "autotrade": atp.enabled if atp else False,
+                "trade_count": trades_qs.count(),
+                "pnl": pnl,
+            }
+        )
+
+    # KPIs
+    all_subs = list(sub_map.values())
+    total_users = User.objects.count()
+    pro_users = sum(
+        1
+        for s in all_subs
+        if s.plan in ("monthly", "yearly", "pro", "daily") and s.status == "active"
+    )
+    trial_users = sum(1 for s in all_subs if s.status == "trial")
+    free_users = total_users - pro_users - trial_users
+
+    return render(
+        request,
+        "accounts/admin_users.html",
+        {
+            "active_nav": "admin_users",
+            "rows": rows,
+            "total_users": total_users,
+            "pro_users": pro_users,
+            "trial_users": trial_users,
+            "free_users": max(free_users, 0),
+            "plan_filter": plan_filter,
+            "status_filter": status_filter,
+            "q": q,
+            "sub": None,
+        },
+    )
+
+
+@_admin_required
+def admin_revenue(request):
+    from accounts.models import Subscription
+    from django.contrib.auth.models import User
+    import pytz, datetime
+
+    ist = pytz.timezone("Asia/Kolkata")
+    now = timezone.now().astimezone(ist)
+
+    all_subs = list(Subscription.objects.select_related("user").all())
+
+    # Revenue by plan
+    plan_stats = {}
+    for plan, price in PLAN_PRICES.items():
+        active = [s for s in all_subs if s.plan == plan and s.status == "active"]
+        plan_stats[plan] = {
+            "count": len(active),
+            "price": price,
+            "period": PLAN_PERIOD[plan],
+            "revenue": len(active) * price,
+        }
+
+    # MRR: monthly + yearly/12 + daily×30
+    mrr = (
+        plan_stats["monthly"]["count"] * 149
+        + plan_stats["pro"]["count"] * 149
+        + plan_stats["yearly"]["count"] * (999 / 12)
+        + plan_stats["daily"]["count"] * 15 * 30
+    )
+    arr = mrr * 12
+
+    # Churn: status = expired or cancelled
+    churned = [
+        s
+        for s in all_subs
+        if s.status in ("expired", "cancelled") and s.plan not in ("free",)
+    ]
+    active_total = sum(1 for s in all_subs if s.status == "active" and s.plan != "free")
+    trial_total = sum(1 for s in all_subs if s.status == "trial")
+    new_this_month = sum(
+        1
+        for s in all_subs
+        if s.created_at
+        and s.created_at.astimezone(ist).month == now.month
+        and s.created_at.astimezone(ist).year == now.year
+    )
+
+    # Subscriber list for table
+    sub_rows = []
+    for s in sorted(
+        all_subs,
+        key=lambda x: x.created_at
+        or timezone.datetime(2020, 1, 1, tzinfo=timezone.utc),
+        reverse=True,
+    ):
+        if s.plan == "free" and s.status not in ("active", "trial"):
+            continue
+        sub_rows.append(
+            {
+                "email": s.user.email or s.user.username,
+                "plan": s.plan,
+                "status": s.status,
+                "price": PLAN_PRICES.get(s.plan, 0),
+                "period": PLAN_PERIOD.get(s.plan, ""),
+                "active_until": (
+                    s.active_until.astimezone(ist).strftime("%-d %b %Y")
+                    if s.active_until
+                    else "Lifetime/Manual"
+                ),
+                "joined": (
+                    s.created_at.astimezone(ist).strftime("%-d %b %Y")
+                    if s.created_at
+                    else "—"
+                ),
+                "rzp": s.razorpay_subscription_id or "—",
+            }
+        )
+
+    return render(
+        request,
+        "accounts/admin_revenue.html",
+        {
+            "active_nav": "admin_revenue",
+            "mrr": round(mrr, 0),
+            "arr": round(arr, 0),
+            "active_total": active_total,
+            "trial_total": trial_total,
+            "churned_total": len(churned),
+            "new_this_month": new_this_month,
+            "plan_stats": plan_stats,
+            "sub_rows": sub_rows,
+            "sub": None,
+        },
+    )
+
+
+@_admin_required
+def admin_pnl(request):
+    from accounts.models import TradeSignal, Subscription
+    from autotrade.models import AutoTrade, AutoTradeProfile
+    from django.contrib.auth.models import User
+    import pytz, datetime
+
+    ist = pytz.timezone("Asia/Kolkata")
+
+    days = int(request.GET.get("days", 30))
+    cutoff = timezone.now() - datetime.timedelta(days=days)
+
+    # --- Signal P&L (platform-wide, no user FK) ---
+    OUTCOME_CSS = {
+        "WIN_T2": "win2",
+        "WIN_T1": "win1",
+        "LOSS": "loss",
+        "EXPIRED": "neut",
+        "PENDING": "active",
+    }
+    OUTCOME_LABEL = {
+        "WIN_T2": "T2 Hit",
+        "WIN_T1": "T1 Hit",
+        "LOSS": "Loss",
+        "EXPIRED": "Expired",
+        "PENDING": "Open",
+    }
+
+    index_stats = []
+    for idx in ["NIFTY", "SENSEX", "BANKNIFTY"]:
+        qs = TradeSignal.objects.filter(index=idx, generated_at__gte=cutoff)
+        total = qs.count()
+        wins = qs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+        t2 = qs.filter(outcome="WIN_T2").count()
+        losses = qs.filter(outcome="LOSS").count()
+        expired = qs.filter(outcome="EXPIRED").count()
+        pending = qs.filter(outcome="PENDING").count()
+        avg_pnl = qs.exclude(pnl_pct=None).aggregate(a=Avg("pnl_pct"))["a"] or 0
+        avg_win = (
+            qs.filter(outcome__in=["WIN_T1", "WIN_T2"])
+            .exclude(pnl_pct=None)
+            .aggregate(a=Avg("pnl_pct"))["a"]
+            or 0
+        )
+        avg_loss = (
+            qs.filter(outcome="LOSS")
+            .exclude(pnl_pct=None)
+            .aggregate(a=Avg("pnl_pct"))["a"]
+            or 0
+        )
+        wr = round(wins / total * 100, 1) if total else 0
+        index_stats.append(
+            {
+                "index": idx,
+                "total": total,
+                "wins": wins,
+                "t2": t2,
+                "losses": losses,
+                "expired": expired,
+                "pending": pending,
+                "win_rate": wr,
+                "avg_pnl": round(avg_pnl, 1),
+                "avg_win": round(avg_win, 1),
+                "avg_loss": round(avg_loss, 1),
+            }
+        )
+
+    # Recent signals table
+    recent_signals = []
+    for s in TradeSignal.objects.filter(generated_at__gte=cutoff).order_by(
+        "-generated_at"
+    )[:50]:
+        recent_signals.append(
+            {
+                "date": s.generated_at.astimezone(ist).strftime("%-d %b %H:%M"),
+                "index": s.index,
+                "direction": s.direction,
+                "strike": s.strike,
+                "entry_lo": s.entry_lo,
+                "target1": s.target1,
+                "stop_loss": s.stop_loss,
+                "outcome": s.outcome,
+                "outcome_css": OUTCOME_CSS.get(s.outcome, "neut"),
+                "outcome_label": OUTCOME_LABEL.get(s.outcome, "—"),
+                "pnl_pct": round(s.pnl_pct, 1) if s.pnl_pct is not None else None,
+                "grade": s.confidence,
+                "vix": s.vix,
+                "pcr": s.pcr,
+            }
+        )
+
+    # --- Per-user AutoTrade P&L ---
+    sub_map = _subscription_map()
+    user_pnl = []
+    for u in User.objects.filter(autotrade_profile__isnull=False).select_related():
+        atp = AutoTradeProfile.objects.filter(user=u).first()
+        trades = AutoTrade.objects.filter(user=u)
+        total_trades = trades.count()
+        closed = trades.filter(status="CLOSED")
+        wins_t = closed.filter(exit_reason="TARGET").count()
+        losses_t = closed.filter(exit_reason="SL").count()
+        gross_pnl = float(trades.aggregate(s=Sum("pnl"))["s"] or 0)
+        brok = float(trades.aggregate(s=Sum("brokerage"))["s"] or 0)
+        net_pnl = float(trades.aggregate(s=Sum("net_pnl"))["s"] or gross_pnl - brok)
+        live_trades = trades.filter(paper_trade=False)
+        sub = sub_map.get(u.id)
+        user_pnl.append(
+            {
+                "email": u.email or u.username,
+                "plan": sub.plan if sub else "free",
+                "mode": "LIVE" if atp and not atp.paper_mode else "Paper",
+                "broker": atp.active_broker_label if atp else "—",
+                "enabled": atp.enabled if atp else False,
+                "total_trades": total_trades,
+                "live_trades": live_trades.count(),
+                "wins": wins_t,
+                "losses": losses_t,
+                "gross_pnl": gross_pnl,
+                "net_pnl": net_pnl,
+                "brokerage": brok,
+            }
+        )
+
+    # Totals
+    total_sig = sum(s["total"] for s in index_stats)
+    total_wins = sum(s["wins"] for s in index_stats)
+    overall_wr = round(total_wins / total_sig * 100, 1) if total_sig else 0
+
+    return render(
+        request,
+        "accounts/admin_pnl.html",
+        {
+            "active_nav": "admin_pnl",
+            "days": days,
+            "index_stats": index_stats,
+            "recent_signals": recent_signals,
+            "user_pnl": user_pnl,
+            "total_sig": total_sig,
+            "total_wins": total_wins,
+            "overall_wr": overall_wr,
+            "sub": None,
+        },
+    )
+
+
+# ── Trade Journal ─────────────────────────────────────────────────────────────
+
+@login_required
+def journal_list(request):
+    """Trade Journal — list all entries + quick-add form."""
+    from .models import TradeJournalEntry, TradeSignal
+
+    user = request.user
+    entries = TradeJournalEntry.objects.filter(user=user).select_related("signal")[:50]
+
+    # Recent resolved signals without a journal entry (suggest tagging)
+    tagged_signal_ids = set(e.signal_id for e in entries if e.signal_id)
+    recent_untagged = (
+        TradeSignal.objects.exclude(outcome="PENDING")
+        .exclude(id__in=tagged_signal_ids)
+        .order_by("-generated_at")[:5]
+    )
+
+    return render(request, "accounts/journal.html", {
+        "entries": entries,
+        "untagged": recent_untagged,
+        "mood_choices": TradeJournalEntry.MOOD_CHOICES,
+        "tag_choices": TradeJournalEntry.TAG_CHOICES,
+        "active_nav": "journal",
     })
+
+
+@login_required
+def journal_create(request):
+    """Create or update a journal entry for a signal."""
+    from .models import TradeJournalEntry, TradeSignal
+    import json
+
+    if request.method != "POST":
+        from django.http import HttpResponseNotAllowed
+        return HttpResponseNotAllowed(["POST"])
+
+    user = request.user
+    signal_id = request.POST.get("signal_id")
+    signal = None
+    if signal_id:
+        try:
+            signal = TradeSignal.objects.get(id=signal_id, user=user)
+        except TradeSignal.DoesNotExist:
+            pass
+
+    # Get or create entry for this signal (prevent duplicates)
+    if signal:
+        entry, _ = TradeJournalEntry.objects.get_or_create(user=user, signal=signal)
+    else:
+        entry = TradeJournalEntry(user=user)
+
+    entry.entry_reason = request.POST.get("entry_reason", "").strip()
+    entry.exit_reason = request.POST.get("exit_reason", "").strip()
+    entry.lessons = request.POST.get("lessons", "").strip()
+    entry.mood = request.POST.get("mood", "")
+    entry.tags = request.POST.getlist("tags")
+    rating_raw = request.POST.get("rating", "")
+    entry.rating = int(rating_raw) if rating_raw.isdigit() and 1 <= int(rating_raw) <= 5 else None
+    entry.save()
+
+    if request.headers.get("x-requested-with") == "XMLHttpRequest":
+        from django.http import JsonResponse
+        return JsonResponse({"ok": True, "id": entry.id})
+
+    from django.contrib import messages
+    messages.success(request, "Journal entry saved.")
+    return redirect("accounts:journal")
+
+
+@login_required
+def journal_delete(request, entry_id):
+    """Delete a journal entry."""
+    from .models import TradeJournalEntry
+    from django.http import JsonResponse
+
+    try:
+        entry = TradeJournalEntry.objects.get(id=entry_id, user=request.user)
+        entry.delete()
+        return JsonResponse({"ok": True})
+    except TradeJournalEntry.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Not found"}, status=404)
+
+
+@login_required
+def events_calendar(request):
+    """Events & Earnings Calendar — upcoming high-impact market events."""
+    from .models import MarketEvent
+    import datetime
+
+    today = timezone.now().date()
+    month_offset = int(request.GET.get("month", 0))
+    view_date = today.replace(day=1)
+    if month_offset > 0:
+        for _ in range(month_offset):
+            view_date = (view_date.replace(day=28) + datetime.timedelta(days=4)).replace(day=1)
+    elif month_offset < 0:
+        for _ in range(abs(month_offset)):
+            view_date = (view_date - datetime.timedelta(days=1)).replace(day=1)
+
+    month_end = (view_date.replace(day=28) + datetime.timedelta(days=4)).replace(day=1) - datetime.timedelta(days=1)
+    events = MarketEvent.objects.filter(date__range=[view_date, month_end]).order_by("date")
+
+    upcoming_7d = MarketEvent.objects.filter(date__range=[today, today + datetime.timedelta(days=7)]).order_by("date")
+
+    events_by_date = {}
+    for e in events:
+        key = e.date.strftime("%Y-%m-%d")
+        if key not in events_by_date:
+            events_by_date[key] = []
+        events_by_date[key].append(e)
+
+    # Build calendar weeks for template
+    import calendar as _cal
+    cal = _cal.Calendar(firstweekday=0)
+    weeks = cal.monthdayscalendar(view_date.year, view_date.month)
+
+    context = {
+        "active_nav": "events_calendar",
+        "page_title": "Events Calendar",
+        "view_date": view_date,
+        "month_offset": month_offset,
+        "events_by_date": events_by_date,
+        "weeks": weeks,
+        "upcoming_7d": upcoming_7d,
+        "today": today,
+        "events": events,
+    }
+    return render(request, "accounts/events_calendar.html", context)
+
+
+def api_events(request):
+    """Public JSON endpoint for upcoming events (used by daily setup widget)."""
+    from .models import MarketEvent
+    from django.http import JsonResponse
+    import datetime
+
+    days = min(int(request.GET.get("days", 14)), 60)
+    today = timezone.now().date()
+    events = MarketEvent.objects.filter(date__range=[today, today + datetime.timedelta(days=days)]).order_by("date")
+    data = [
+        {
+            "date": e.date.strftime("%Y-%m-%d"),
+            "date_display": e.date.strftime("%d %b"),
+            "title": e.title,
+            "event_type": e.event_type,
+            "severity": e.severity,
+            "expected_bias": e.expected_bias,
+            "days_away": (e.date - today).days,
+        }
+        for e in events
+    ]
+    return JsonResponse({"events": data, "count": len(data)})
