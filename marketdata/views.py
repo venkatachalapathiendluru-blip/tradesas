@@ -53,7 +53,7 @@ from .models import (
     MarketTrap,
     Prediction,
     TradePlan,
-    OptionTrade,
+    TradePlanOption,
     SniperLevel,
     SniperTrade,
     BacktestTrade,

@@ -153,7 +153,13 @@ class StrategyBacktestResult(models.Model):
         ordering = ["-created_at"]
 
 
-class PreBuiltAlgo(models.Model):
+class StrategyAlgo(models.Model):
+    """
+    Backtesting-focused algo profile for strategy app.
+    Distinct from autotrade.PreBuiltAlgo (marketplace card) — stores equity curves,
+    monthly returns, config JSON, and IS/OOS backtest windows.
+    Renamed from PreBuiltAlgo (2026-06-30) to avoid name collision.
+    """
     ALGO_TYPE_CHOICES = [
         ("combo", "Multi-Directional Combo"),
         ("orb", "Opening Range Breakout"),
@@ -207,6 +213,7 @@ class PreBuiltAlgo(models.Model):
 
     class Meta:
         ordering = ["-deployed_users_count"]
+        db_table = "strategy_prebuiltalgo"  # keep existing DB table name — no data migration needed
 
     def __str__(self):
         return f"{self.name} [{self.index}]"
@@ -218,6 +225,10 @@ class PreBuiltAlgo(models.Model):
             return get_index_config(self.index)["lot_size"]
         except Exception:
             return {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(self.index, 65)
+
+
+# Backward-compat alias — remove after all callsites updated
+PreBuiltAlgo = StrategyAlgo
 
 
 class DeployedAlgo(models.Model):
@@ -232,7 +243,7 @@ class DeployedAlgo(models.Model):
         User, on_delete=models.CASCADE, related_name="deployed_algos"
     )
     algo = models.ForeignKey(
-        PreBuiltAlgo, on_delete=models.CASCADE, related_name="deployments"
+        StrategyAlgo, on_delete=models.CASCADE, related_name="deployments"
     )
     mode = models.CharField(max_length=8, choices=MODE_CHOICES, default="paper")
     status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="active")
