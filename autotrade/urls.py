@@ -176,6 +176,7 @@ urlpatterns = [
     path("api/futures/positions/", views.api_futures_positions, name="api_futures_positions"),
     path("api/futures/close/<int:pos_id>/", views.api_futures_close, name="api_futures_close"),
     path("api/futures/deploy/", views.api_futures_deploy, name="api_futures_deploy"),
+    path("api/futures/instruments/", views.api_futures_instruments, name="api_futures_instruments"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),

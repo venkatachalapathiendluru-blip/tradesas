@@ -253,15 +253,26 @@ def _build_market_data(index: str, instrument: str) -> dict:
     """
     Assemble the market_data dict that strategy plugins expect.
 
-    Keys (subset used by each plugin):
+    For index instruments (NIFTY_FUT, BANKNIFTY_FUT, SENSEX_FUT):
+        spot/pcr/OI from option chain cache
+    For stock futures, MCX, currency:
+        spot from Upstox market-quotes LTP; pcr/OI skipped (not available)
+
+    Keys returned:
         spot, atm, index, instrument, vix, pcr,
-        candles_5m, mse, vpie, wyckoff, oi_data
+        candles_5m, mse, vpie, wyckoff, oi_data,
+        category (index/stock/commodity/currency)
     """
     from django.core.cache import cache
+    from autotrade.futures_config import get_futures_config
+
+    cfg = get_futures_config(instrument)
+    category = cfg.get("category", "index")
 
     data: dict = {
         "index": index,
         "instrument": instrument,
+        "category": category,
         "spot": 0.0,
         "atm": 0,
         "vix": 15.0,
@@ -273,18 +284,51 @@ def _build_market_data(index: str, instrument: str) -> dict:
         "oi_data": {},
     }
 
-    # Option chain cache (spot, atm, pcr, OI data)
-    try:
-        from optionchain.data_cache import get as dc_get
-        oc = dc_get(index) or {}
-        data["spot"] = float(oc.get("spot") or 0)
-        data["atm"] = int(oc.get("atm") or data["spot"])
-        data["pcr"] = float(oc.get("pcr") or 1.0)
-        data["oi_data"] = oc.get("oi_data") or {}
-    except Exception:
-        pass
+    if category == "index":
+        # Option chain cache — richest data source for index instruments
+        try:
+            from optionchain.data_cache import get as dc_get
+            oc = dc_get(index) or {}
+            data["spot"] = float(oc.get("spot") or 0)
+            data["atm"] = int(oc.get("atm") or data["spot"])
+            data["pcr"] = float(oc.get("pcr") or 1.0)
+            data["oi_data"] = oc.get("oi_data") or {}
+        except Exception:
+            pass
 
-    # Django Redis cache for VIX, VPIE, MSE
+        try:
+            mse = cache.get(f"mse:{index.upper()}")
+            if mse:
+                data["mse"] = mse
+        except Exception:
+            pass
+
+        try:
+            vpie = cache.get(f"vpie:{index.upper()}")
+            if vpie:
+                data["vpie"] = vpie
+        except Exception:
+            pass
+
+        try:
+            wyckoff = cache.get(f"wyckoff:{index.upper()}")
+            if wyckoff:
+                data["wyckoff"] = wyckoff
+        except Exception:
+            pass
+
+    else:
+        # Stock futures / MCX / Currency — get LTP from Upstox market-quotes
+        try:
+            from autotrade.services.futures_orders import get_futures_ltp
+            ltp = get_futures_ltp(instrument, instrument_key="")
+            if ltp:
+                data["spot"] = float(ltp)
+                data["atm"] = int(ltp)
+        except Exception as exc:
+            logger.debug("[FUTURES RUNNER] LTP fetch failed for %s: %s", instrument, exc)
+
+    # VIX always from Redis (useful context for all instruments)
     try:
         vix = cache.get("vix_value")
         if vix:
@@ -292,46 +336,46 @@ def _build_market_data(index: str, instrument: str) -> dict:
     except Exception:
         pass
 
-    try:
-        vpie = cache.get(f"vpie:{index.upper()}")
-        if vpie:
-            data["vpie"] = vpie
-    except Exception:
-        pass
-
-    try:
-        mse = cache.get(f"mse:{index.upper()}")
-        if mse:
-            data["mse"] = mse
-    except Exception:
-        pass
-
-    try:
-        wyckoff = cache.get(f"wyckoff:{index.upper()}")
-        if wyckoff:
-            data["wyckoff"] = wyckoff
-    except Exception:
-        pass
-
-    # 5m candles
-    data["candles_5m"] = _get_5m_candles(index)
+    # 5m candles — instrument-aware
+    data["candles_5m"] = _get_5m_candles(index, instrument)
 
     return data
 
 
-def _get_5m_candles(index: str) -> list:
+def _get_5m_candles(index: str, instrument: str = "") -> list:
     """
     Fetch recent 5-minute OHLCV candles for strategy indicators.
-    Tries: Redis cache → MarketRecord DB → empty list.
+
+    Priority:
+        1. candle_service (Upstox API via instrument_key from cache)  ← Phase 2 primary
+        2. Redis cache key candles_5m:{INDEX}
+        3. MarketRecord DB (5m interval rows)
+        4. Empty list
     """
     from django.core.cache import cache
 
+    # 1. Upstox candle service (works for all instrument types)
+    if instrument:
+        try:
+            from autotrade.services.candle_service import (
+                get_candles_5m,
+                get_instrument_key_for_futures,
+            )
+            ikey = get_instrument_key_for_futures(instrument)
+            if ikey:
+                candles = get_candles_5m(ikey)
+                if candles:
+                    return candles
+        except Exception as exc:
+            logger.debug("[FUTURES RUNNER] Candle service failed for %s: %s", instrument, exc)
+
+    # 2. Redis cache for index instruments
     cache_key = f"candles_5m:{index.upper()}"
     cached = cache.get(cache_key)
     if cached:
         return cached
 
-    # Fetch from MarketRecord (5m interval rows for today)
+    # 3. MarketRecord DB fallback
     try:
         from marketdata.models import MarketRecord
         from django.utils import timezone as tz
@@ -355,10 +399,10 @@ def _get_5m_candles(index: str) -> list:
                 }
                 for r in rows
             ]
-            cache.set(cache_key, candles, 120)  # cache 2 min
+            cache.set(cache_key, candles, 120)
             return candles
     except Exception as exc:
-        logger.debug("5m candle fetch failed for %s: %s", index, exc)
+        logger.debug("[FUTURES RUNNER] MarketRecord candle fallback failed %s: %s", index, exc)
 
     return []
 

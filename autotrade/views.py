@@ -2866,3 +2866,17 @@ def api_futures_deploy(request):
         "name": dep.name,
         "state": dep.state,
     })
+
+
+@login_required
+def api_futures_instruments(request):
+    """GET: return all tradeable instruments grouped by category for the war room deploy form."""
+    from autotrade.futures_config import get_all_instruments, is_instrument_trading_now
+
+    categories = get_all_instruments()
+    # Annotate each instrument with live trading status
+    for cat_list in categories.values():
+        for item in cat_list:
+            item["trading_now"] = is_instrument_trading_now(item["key"])
+
+    return JsonResponse({"categories": categories})

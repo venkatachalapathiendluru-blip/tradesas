@@ -74,8 +74,9 @@ def execute_futures_signal(
     if not profile.futures_enabled:
         return False, "futures not enabled for this user", None
 
-    # --- Gate 3: market hours ---
-    if not _is_market_hours():
+    # --- Gate 3: market hours (instrument-aware: MCX until 11:30 PM, currency until 5 PM) ---
+    instrument_for_hours = _resolve_instrument(signal)
+    if not _is_market_hours(instrument_for_hours):
         return False, "outside market hours", None
 
     # --- Gate 4: minimum confidence ---
@@ -252,7 +253,17 @@ def _get_near_expiry(instrument: str):
         return None
 
 
-def _is_market_hours() -> bool:
+def _is_market_hours(instrument: str = "") -> bool:
+    """Instrument-aware trading hours check.
+    MCX trades until 11:30 PM; currency until 5 PM; equities/index until 3:30 PM.
+    """
+    if instrument:
+        try:
+            from autotrade.futures_config import is_instrument_trading_now
+            return is_instrument_trading_now(instrument)
+        except Exception:
+            pass
+    # Fallback: NSE hours
     import pytz
     now = timezone.now().astimezone(pytz.timezone("Asia/Kolkata"))
     if now.weekday() >= 5:

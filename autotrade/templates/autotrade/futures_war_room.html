@@ -24,6 +24,23 @@
 .sec-hdr h3{font-size:13px;font-weight:700;color:#fff;text-transform:uppercase;letter-spacing:.5px}
 .sec-hdr .count-badge{background:var(--bg-surface);color:var(--blue);border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700}
 
+/* Category tabs */
+.cat-tabs{display:flex;gap:6px;margin-bottom:14px}
+.cat-tab{padding:6px 14px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;border:1px solid rgba(59,130,246,.15);color:var(--text-muted);background:var(--bg-card);transition:all .15s}
+.cat-tab:hover{border-color:var(--blue);color:var(--blue)}
+.cat-tab.active{background:rgba(59,130,246,.12);border-color:var(--blue);color:var(--blue)}
+.cat-tab .cat-count{background:rgba(59,130,246,.2);border-radius:99px;padding:0 6px;font-size:10px;margin-left:4px}
+
+/* Instrument grid */
+.inst-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin-bottom:16px;min-height:60px}
+.inst-card{background:var(--bg-card);border-radius:8px;border:1px solid rgba(59,130,246,.1);padding:10px 12px;cursor:pointer;transition:all .15s;position:relative}
+.inst-card:hover{border-color:var(--blue)}
+.inst-card.selected{border-color:var(--blue);background:rgba(59,130,246,.1)}
+.inst-card.offline{opacity:.45;cursor:default}
+.inst-name{font-size:12px;font-weight:700;color:#fff;margin-bottom:2px}
+.inst-meta{font-size:10px;color:var(--text-muted)}
+.inst-live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;margin-right:4px}
+
 /* Positions table */
 .pos-table{width:100%;border-collapse:collapse}
 .pos-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
@@ -39,12 +56,8 @@
 .close-btn{padding:4px 10px;border-radius:5px;background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.3);font-size:11px;font-weight:600;cursor:pointer}
 .close-btn:hover{background:rgba(239,68,68,.3)}
 
-/* Progress bar for margin */
-.margin-bar{height:4px;border-radius:99px;background:var(--bg-surface);overflow:hidden;margin-top:3px}
-.margin-bar-fill{height:100%;border-radius:99px;background:var(--blue);transition:width .5s ease}
-
 /* Strategy panel */
-.plugin-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:20px}
+.plugin-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:14px}
 .plugin-card{background:var(--bg-card);border-radius:var(--radius);border:1px solid rgba(59,130,246,.1);padding:14px;cursor:pointer;transition:border-color .2s}
 .plugin-card:hover{border-color:var(--blue)}
 .plugin-card.selected{border-color:var(--blue);background:rgba(59,130,246,.08)}
@@ -58,6 +71,7 @@
 .form-group select,.form-group input{width:100%;background:var(--bg-surface);border:1px solid rgba(59,130,246,.15);color:#fff;border-radius:6px;padding:8px 10px;font-size:12px}
 .btn-deploy{padding:8px 18px;background:var(--blue);color:#fff;border:none;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .btn-deploy:hover{background:#2563EB}
+.selected-inst-label{padding:4px 0;font-size:11px;color:var(--text-muted);min-height:18px}
 
 /* Empty state */
 .empty-state{text-align:center;padding:40px 20px;color:var(--text-muted)}
@@ -72,17 +86,24 @@
 .state-badge.RUNNING{background:rgba(34,197,94,.12);color:var(--green)}
 .state-badge.PAUSED{background:rgba(100,116,139,.15);color:var(--text-muted)}
 
+/* Category colour accents */
+.cat-index  .inst-card{border-left:2px solid var(--blue)}
+.cat-stock  .inst-card{border-left:2px solid var(--green)}
+.cat-commodity .inst-card{border-left:2px solid var(--amber)}
+.cat-currency  .inst-card{border-left:2px solid #A78BFA}
+
 @media(max-width:768px){
   .kpi-strip{grid-template-columns:repeat(2,1fr)}
   .plugin-grid{grid-template-columns:1fr}
   .form-row{grid-template-columns:1fr 1fr}
+  .cat-tabs{flex-wrap:wrap}
 }
 </style>
 
 <div class="fwr-header">
   <div>
     <div class="fwr-title">Futures <span>War Room</span></div>
-    <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Index futures algo trading — live positions &amp; strategy runners</div>
+    <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Index · Stocks · Commodities · Currency — algo trading across all segments</div>
   </div>
   <div style="display:flex;gap:8px;align-items:center">
     {% if futures_paper_mode %}
@@ -122,7 +143,7 @@
   </div>
 </div>
 
-<!-- Deploy Strategy -->
+<!-- ── Deploy Strategy ────────────────────────────────────────────────────── -->
 <div class="sec-hdr"><h3>Deploy Strategy</h3></div>
 
 <!-- Plugin selector -->
@@ -135,11 +156,35 @@
   {% endfor %}
 </div>
 
+<!-- Instrument category tabs -->
+<div class="cat-tabs">
+  <button class="cat-tab active" data-cat="index" onclick="switchCat('index',this)">
+    Index <span class="cat-count" id="cnt-index">5</span>
+  </button>
+  <button class="cat-tab" data-cat="stock" onclick="switchCat('stock',this)">
+    Stock Futures <span class="cat-count" id="cnt-stock">20</span>
+  </button>
+  <button class="cat-tab" data-cat="commodity" onclick="switchCat('commodity',this)">
+    MCX Commodities <span class="cat-count" id="cnt-commodity">7</span>
+  </button>
+  <button class="cat-tab" data-cat="currency" onclick="switchCat('currency',this)">
+    Currency <span class="cat-count" id="cnt-currency">4</span>
+  </button>
+</div>
+
+<!-- Instrument grid (populated by JS) -->
+<div id="inst-grid" class="inst-grid cat-index">
+  <div style="color:var(--text-muted);font-size:12px;padding:10px">Loading instruments…</div>
+</div>
+
+<!-- Selected instrument label -->
+<div class="selected-inst-label" id="sel-inst-label">No instrument selected</div>
+
 <!-- Deploy form -->
 <div class="deploy-form">
   <div class="form-row">
     <div class="form-group">
-      <label>Plugin</label>
+      <label>Strategy Plugin</label>
       <select id="sel-plugin">
         <option value="">— select plugin —</option>
         {% for p in available_plugins %}
@@ -150,9 +195,7 @@
     <div class="form-group">
       <label>Instrument</label>
       <select id="sel-instrument">
-        {% for key, cfg in futures_config.items %}
-        <option value="{{ key }}">{{ key }} (lot {{ cfg.lot_size }})</option>
-        {% endfor %}
+        <option value="">— pick from grid above —</option>
       </select>
     </div>
     <div class="form-group">
@@ -183,7 +226,7 @@
       <tr>
         <td style="font-weight:600">{{ dep.name|truncatechars:30 }}</td>
         <td style="color:var(--blue)">{{ dep.strategy_plugin|default:"-" }}</td>
-        <td style="font-family:'JetBrains Mono',monospace">{{ dep.futures_instrument|default:dep.index }}_FUT</td>
+        <td style="font-family:'JetBrains Mono',monospace">{{ dep.futures_instrument|default:dep.index }}</td>
         <td>{{ dep.futures_lots|default:dep.multiplier }}</td>
         <td><span class="state-badge {{ dep.state }}">{{ dep.state }}</span></td>
         <td>{% if dep.paper_mode %}<span style="color:var(--amber)">PAPER</span>{% else %}<span style="color:var(--green)">LIVE</span>{% endif %}</td>
@@ -196,7 +239,7 @@
 {% else %}
 <div class="empty-state" style="margin-bottom:20px">
   <div class="icon">📊</div>
-  <div>No active strategy deployments. Select a plugin above and click Deploy.</div>
+  <div>No active strategy deployments. Select a plugin + instrument above and click Deploy.</div>
 </div>
 {% endif %}
 
@@ -211,15 +254,16 @@
   <table class="pos-table">
     <thead>
       <tr>
-        <th>Instrument</th><th>Dir</th><th>Lots</th>
+        <th>Instrument</th><th>Segment</th><th>Dir</th><th>Lots</th>
         <th>Entry</th><th>LTP</th><th>SL</th><th>Target</th>
-        <th>Unrealized P&amp;L</th><th>Strategy</th><th>Since</th><th></th>
+        <th>Unrealized P&amp;L</th><th>Since</th><th></th>
       </tr>
     </thead>
     <tbody id="pos-tbody">
     {% for pos in open_positions %}
     <tr id="pos-row-{{ pos.id }}">
       <td style="font-weight:700;font-family:'JetBrains Mono',monospace">{{ pos.instrument }}</td>
+      <td style="font-size:10px;color:var(--text-muted)">{{ pos.instrument|slice:":3" }}</td>
       <td><span class="dir-badge {% if pos.direction == 'LONG' %}long{% else %}short{% endif %}">{{ pos.direction }}</span></td>
       <td>{{ pos.lots }}</td>
       <td style="font-family:'JetBrains Mono',monospace">{{ pos.entry_price }}</td>
@@ -227,7 +271,6 @@
       <td style="color:var(--red);font-family:'JetBrains Mono',monospace">{{ pos.sl_price }}</td>
       <td style="color:var(--green);font-family:'JetBrains Mono',monospace">{{ pos.target_price }}</td>
       <td class="upnl-cell pnl-neu">₹{{ pos.unrealized_pnl|floatformat:0 }}</td>
-      <td style="color:var(--text-muted);font-size:10px">{{ pos.strategy_name|truncatechars:25 }}</td>
       <td style="color:var(--text-muted)">{{ pos.opened_at|timesince }} ago</td>
       <td><button class="close-btn" onclick="closePosition({{ pos.id }})">Close</button></td>
     </tr>
@@ -276,6 +319,101 @@
 {% endif %}
 
 <script>
+// ── Instrument data (loaded from API) ────────────────────────────────────────
+var ALL_INSTRUMENTS = {};
+var currentCat = 'index';
+var selectedInstrument = '';
+
+function loadInstruments() {
+  fetch('/autotrade/api/futures/instruments/')
+  .then(r => r.json())
+  .then(data => {
+    ALL_INSTRUMENTS = data.categories || {};
+    // Update tab counts
+    Object.keys(ALL_INSTRUMENTS).forEach(cat => {
+      var el = document.getElementById('cnt-' + cat);
+      if (el) el.textContent = ALL_INSTRUMENTS[cat].length;
+    });
+    renderInstrumentGrid('index');
+    populateInstrumentSelect('index');
+  })
+  .catch(function(e) {
+    document.getElementById('inst-grid').innerHTML =
+      '<div style="color:var(--text-muted);font-size:12px;padding:10px">Failed to load instruments — check Upstox auth</div>';
+  });
+}
+
+function renderInstrumentGrid(cat) {
+  var grid = document.getElementById('inst-grid');
+  var items = ALL_INSTRUMENTS[cat] || [];
+  grid.className = 'inst-grid cat-' + cat;
+  if (!items.length) {
+    grid.innerHTML = '<div style="color:var(--text-muted);font-size:12px;padding:10px">No instruments in this category</div>';
+    return;
+  }
+  var html = items.map(function(inst) {
+    var offline = !inst.trading_now ? ' offline' : '';
+    var dot = inst.trading_now ? '<span class="inst-live-dot"></span>' : '';
+    return '<div class="inst-card' + offline + '" data-key="' + inst.key + '" onclick="selectInstrument(' + "'" + inst.key + "'" + ', this)">' +
+      '<div class="inst-name">' + dot + inst.display_name + '</div>' +
+      '<div class="inst-meta">Lot: ' + inst.lot_size + ' · Margin ~' + Math.round(inst.margin_pct*100) + '%' +
+      (inst.sector ? ' · ' + inst.sector : '') + '</div>' +
+      '</div>';
+  }).join('');
+  grid.innerHTML = html;
+  // Re-highlight if already selected
+  if (selectedInstrument) {
+    var el = grid.querySelector('[data-key="' + selectedInstrument + '"]');
+    if (el) el.classList.add('selected');
+  }
+}
+
+function populateInstrumentSelect(cat) {
+  var sel = document.getElementById('sel-instrument');
+  var items = ALL_INSTRUMENTS[cat] || [];
+  // Rebuild options for this category only
+  sel.innerHTML = '<option value="">— pick from grid above —</option>';
+  items.forEach(function(inst) {
+    var opt = document.createElement('option');
+    opt.value = inst.key;
+    opt.textContent = inst.display_name + ' (lot ' + inst.lot_size + ')';
+    if (inst.key === selectedInstrument) opt.selected = true;
+    sel.appendChild(opt);
+  });
+}
+
+function switchCat(cat, btn) {
+  currentCat = cat;
+  document.querySelectorAll('.cat-tab').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  renderInstrumentGrid(cat);
+  populateInstrumentSelect(cat);
+}
+
+function selectInstrument(key, el) {
+  // Deselect previous
+  document.querySelectorAll('.inst-card.selected').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  selectedInstrument = key;
+  // Update label
+  var all = [];
+  Object.values(ALL_INSTRUMENTS).forEach(function(items) { all = all.concat(items); });
+  var found = all.find(function(i) { return i.key === key; });
+  document.getElementById('sel-inst-label').textContent =
+    found ? '✓ Selected: ' + found.display_name + ' (' + key + ') — lot size ' + found.lot_size : key;
+  // Update select dropdown
+  var sel = document.getElementById('sel-instrument');
+  // Rebuild options to include this instrument if from different category
+  var opt = sel.querySelector('[value="' + key + '"]');
+  if (!opt) {
+    opt = document.createElement('option');
+    opt.value = key;
+    opt.textContent = found ? found.display_name : key;
+    sel.appendChild(opt);
+  }
+  sel.value = key;
+}
+
 // ── Plugin selection ──────────────────────────────────────────────────────────
 function selectPlugin(slug, el) {
   document.querySelectorAll('.plugin-card').forEach(c => c.classList.remove('selected'));
@@ -296,6 +434,12 @@ function deployStrategy() {
     msgEl.textContent = 'Please select a strategy plugin first.';
     return;
   }
+  if (!instrument) {
+    msgEl.style.display = 'block';
+    msgEl.style.color = 'var(--red)';
+    msgEl.textContent = 'Please select an instrument from the grid above.';
+    return;
+  }
 
   fetch('/autotrade/api/futures/deploy/', {
     method: 'POST',
@@ -307,7 +451,7 @@ function deployStrategy() {
     msgEl.style.display = 'block';
     if (data.success) {
       msgEl.style.color = 'var(--green)';
-      msgEl.textContent = '✓ Deployed: ' + data.name + ' (ID ' + data.deployment_id + '). Reload to see it.';
+      msgEl.textContent = '✓ Deployed: ' + data.name + ' (ID ' + data.deployment_id + '). Refreshing…';
       setTimeout(() => location.reload(), 2000);
     } else {
       msgEl.style.color = 'var(--red)';
@@ -345,7 +489,7 @@ function refreshPositions() {
   .then(data => {
     if (!data.positions) return;
     var totalUnrealized = 0;
-    data.positions.forEach(pos => {
+    data.positions.forEach(function(pos) {
       totalUnrealized += pos.unrealized_pnl;
       var ltpEl = document.querySelector('#pos-row-' + pos.id + ' .ltp-cell');
       var upnlEl = document.querySelector('#pos-row-' + pos.id + ' .upnl-cell');
@@ -355,7 +499,6 @@ function refreshPositions() {
         upnlEl.className = 'upnl-cell ' + (pos.unrealized_pnl >= 0 ? 'pnl-pos' : 'pnl-neg');
       }
     });
-    // Update KPI
     var kuEl = document.getElementById('kpi-unrealized');
     if (kuEl) {
       kuEl.textContent = '₹' + Math.round(totalUnrealized).toLocaleString('en-IN');
@@ -371,6 +514,8 @@ function getCsrf() {
   return c ? c[1] : '';
 }
 
+// Init
+loadInstruments();
 setInterval(refreshPositions, 5000);
 </script>
 {% endblock %}
