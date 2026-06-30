@@ -6,15 +6,9 @@ Returns (approved: bool, reason: str, adjusted_lots: int)
 import logging
 from typing import Tuple
 
-logger = logging.getLogger(__name__)
+from autotrade.futures_config import FUTURES_META, get_futures_config  # noqa: F401
 
-FUTURES_META = {
-    "NIFTY_FUT": {"lot_size": 65, "margin_pct": 0.10},
-    "BANKNIFTY_FUT": {"lot_size": 30, "margin_pct": 0.12},
-    "SENSEX_FUT": {"lot_size": 20, "margin_pct": 0.10},
-    "FINNIFTY_FUT": {"lot_size": 25, "margin_pct": 0.11},
-    "MIDCPNIFTY_FUT": {"lot_size": 75, "margin_pct": 0.12},
-}
+logger = logging.getLogger(__name__)
 
 CORRELATED = {
     "NIFTY_FUT": ["FINNIFTY_FUT", "MIDCPNIFTY_FUT"],

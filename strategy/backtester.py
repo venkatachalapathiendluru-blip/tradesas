@@ -8,14 +8,9 @@ import statistics
 import math
 from datetime import date
 
-logger = logging.getLogger(__name__)
+from autotrade.futures_config import FUTURES_META  # noqa: F401
 
-FUTURES_META = {
-    "NIFTY_FUT": {"lot_size": 65, "margin_pct": 0.10},
-    "BANKNIFTY_FUT": {"lot_size": 30, "margin_pct": 0.12},
-    "SENSEX_FUT": {"lot_size": 20, "margin_pct": 0.10},
-    "FINNIFTY_FUT": {"lot_size": 25, "margin_pct": 0.11},
-}
+logger = logging.getLogger(__name__)
 
 COSTS = {
     "brokerage_per_lot": 20,  # ₹20/lot flat

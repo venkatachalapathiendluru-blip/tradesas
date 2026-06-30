@@ -2687,3 +2687,182 @@ def api_mtm_chart(request):
         "total": round(realised + unrealised, 2),
         "date": str(today),
     })
+
+
+# ── Futures War Room ──────────────────────────────────────────────────────────
+
+@login_required
+def futures_war_room(request):
+    """
+    Futures trading cockpit. Shows:
+    - Open FuturesPosition records (live MTM)
+    - Strategy deployment status (which plugins are running)
+    - Today's closed futures trades P&L
+    - Available strategy plugins
+    """
+    from autotrade.models import FuturesPosition, StrategyDeployment, AutoTradeProfile
+    from autotrade.futures_config import FUTURES_CONFIG
+    from django.utils import timezone
+    import pytz
+
+    today = timezone.now().astimezone(pytz.timezone("Asia/Kolkata")).date()
+
+    try:
+        profile = request.user.autotrade_profile
+    except AutoTradeProfile.DoesNotExist:
+        profile = None
+
+    open_positions = (
+        FuturesPosition.objects.filter(user=request.user, status="OPEN")
+        .order_by("-opened_at")
+    )
+
+    today_closed = (
+        FuturesPosition.objects.filter(
+            user=request.user, status__in=["CLOSED", "ROLLED"],
+            closed_at__date=today,
+        )
+        .order_by("-closed_at")
+    )
+
+    active_deployments = (
+        StrategyDeployment.objects.filter(
+            user=request.user,
+            strategy_type__in=["FUTURES_L", "FUTURES_S", "CUSTOM"],
+            state__in=["WAITING", "RUNNING"],
+        )
+        .order_by("-deployed_at")
+    )
+
+    # Today P&L summary
+    realized_pnl = sum(float(p.realized_pnl or 0) for p in today_closed)
+    unrealized_pnl = sum(float(p.unrealized_pnl or 0) for p in open_positions)
+    total_pnl = realized_pnl + unrealized_pnl
+
+    # Available plugins
+    available_plugins = [
+        {"name": "Opening Range Breakout", "slug": "opening_range_breakout", "desc": "Breakout above/below 9:15–9:30 range with volume confirm"},
+        {"name": "VWAP Cross", "slug": "vwap_cross", "desc": "Buy above VWAP / Sell below VWAP with RSI confirmation"},
+        {"name": "Wyckoff", "slug": "wyckoff", "desc": "Accumulation/Distribution phases — Spring, SOS, LPS signals"},
+        {"name": "Smart Money", "slug": "smart_money", "desc": "CVD, OB, FVG-based institutional footprint signals"},
+    ]
+
+    ctx = {
+        "open_positions": open_positions,
+        "today_closed": today_closed,
+        "active_deployments": active_deployments,
+        "available_plugins": available_plugins,
+        "futures_config": FUTURES_CONFIG,
+        "profile": profile,
+        "realized_pnl": realized_pnl,
+        "unrealized_pnl": unrealized_pnl,
+        "total_pnl": total_pnl,
+        "futures_enabled": profile.futures_enabled if profile else False,
+        "futures_paper_mode": profile.futures_paper_mode if profile else True,
+        "page_title": "Futures War Room",
+    }
+    return render(request, "autotrade/futures_war_room.html", ctx)
+
+
+@login_required
+def api_futures_positions(request):
+    """JSON: current open FuturesPositions with live MTM."""
+    from autotrade.models import FuturesPosition
+    from autotrade.services.futures_orders import get_futures_ltp
+
+    positions = list(
+        FuturesPosition.objects.filter(user=request.user, status="OPEN")
+        .order_by("-opened_at")
+    )
+
+    data = []
+    for pos in positions:
+        ltp = get_futures_ltp(pos.instrument, instrument_key=pos.instrument_key or "")
+        entry = float(pos.entry_price)
+        ltp = float(ltp) if ltp else entry
+        diff = ltp - entry
+        dm = 1 if pos.direction == "LONG" else -1
+        unrealized = round(diff * dm * pos.quantity, 2)
+        pnl_pct = round(diff * dm / entry * 100, 2) if entry else 0
+
+        data.append({
+            "id": pos.id,
+            "instrument": pos.instrument,
+            "direction": pos.direction,
+            "lots": pos.lots,
+            "lot_size": pos.lot_size,
+            "entry_price": entry,
+            "sl_price": float(pos.sl_price),
+            "target_price": float(pos.target_price),
+            "ltp": round(ltp, 2),
+            "unrealized_pnl": unrealized,
+            "pnl_pct": pnl_pct,
+            "margin_used": float(pos.margin_used or 0),
+            "strategy_name": pos.strategy_name,
+            "paper_trade": pos.paper_trade,
+            "opened_at": pos.opened_at.strftime("%H:%M:%S"),
+            "expiry": str(pos.expiry) if pos.expiry else "",
+        })
+
+    return JsonResponse({"positions": data, "count": len(data)})
+
+
+@login_required
+def api_futures_close(request, pos_id):
+    """POST: manually close a FuturesPosition."""
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+
+    from autotrade.models import FuturesPosition
+    from autotrade.services.futures_executor import close_futures_position
+
+    try:
+        pos = FuturesPosition.objects.get(id=pos_id, user=request.user, status="OPEN")
+    except FuturesPosition.DoesNotExist:
+        return JsonResponse({"error": "Position not found"}, status=404)
+
+    success = close_futures_position(pos, exit_reason="MANUAL")
+    return JsonResponse({"success": success, "pos_id": pos_id})
+
+
+@login_required
+def api_futures_deploy(request):
+    """POST: deploy a strategy plugin as a StrategyDeployment."""
+    if request.method != "POST":
+        return JsonResponse({"error": "POST required"}, status=405)
+
+    import json
+    from autotrade.models import StrategyDeployment
+
+    try:
+        body = json.loads(request.body)
+    except Exception:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+
+    plugin = body.get("plugin", "").strip()
+    instrument = body.get("instrument", "NIFTY_FUT").strip()
+    lots = int(body.get("lots", 1))
+    paper = body.get("paper", True)
+
+    if not plugin:
+        return JsonResponse({"error": "plugin required"}, status=400)
+
+    dep = StrategyDeployment.objects.create(
+        user=request.user,
+        name=f"{plugin.upper()}|{instrument}|{lots}L",
+        strategy_type="FUTURES_L",
+        index=instrument.replace("_FUT", ""),
+        multiplier=lots,
+        state="WAITING",
+        paper_mode=paper,
+        strategy_plugin=plugin,
+        futures_instrument=instrument,
+        futures_lots=lots,
+    )
+
+    return JsonResponse({
+        "success": True,
+        "deployment_id": dep.id,
+        "name": dep.name,
+        "state": dep.state,
+    })

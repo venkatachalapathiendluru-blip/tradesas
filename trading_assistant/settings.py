@@ -457,6 +457,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.eod_close_all",
         "schedule": crontab(minute=28, hour=15, day_of_week="1-5"),
     },
+    # Roll futures positions approaching expiry (2 days before expiry, at 3:00 PM)
+    "autotrade-futures-rollover": {
+        "task": "autotrade.check_futures_rollover",
+        "schedule": crontab(minute=0, hour=15, day_of_week="1-5"),
+    },
     # Refresh Upstox instrument cache at 8:45 AM daily
     "autotrade-refresh-instruments": {
         "task": "autotrade.refresh_instruments",

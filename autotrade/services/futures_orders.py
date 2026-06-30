@@ -7,40 +7,10 @@ import logging
 from datetime import date
 from typing import Optional
 
+from autotrade.futures_config import FUTURES_META, get_futures_config, compute_required_margin  # noqa: F401
+
 logger = logging.getLogger(__name__)
 
-FUTURES_META = {
-    "NIFTY_FUT": {
-        "lot_size": 65,
-        "tick_size": 0.05,
-        "margin_pct": 0.10,
-        "exchange": "NSE_FO",
-    },
-    "BANKNIFTY_FUT": {
-        "lot_size": 15,
-        "tick_size": 0.05,
-        "margin_pct": 0.12,
-        "exchange": "NSE_FO",
-    },
-    "SENSEX_FUT": {
-        "lot_size": 10,
-        "tick_size": 0.05,
-        "margin_pct": 0.10,
-        "exchange": "BSE_FO",
-    },
-    "FINNIFTY_FUT": {
-        "lot_size": 25,
-        "tick_size": 0.05,
-        "margin_pct": 0.11,
-        "exchange": "NSE_FO",
-    },
-    "MIDCPNIFTY_FUT": {
-        "lot_size": 75,
-        "tick_size": 0.05,
-        "margin_pct": 0.12,
-        "exchange": "NSE_FO",
-    },
-}
 
 
 def get_futures_instrument_key(instrument: str, expiry: str = "near") -> Optional[str]:
@@ -163,21 +133,64 @@ def place_futures_sl_order(
         return {"status": "error", "message": str(e)}
 
 
-def get_futures_ltp(instrument: str) -> float:
-    """Get current LTP for a futures contract from data_cache (spot as proxy)."""
+def get_futures_ltp(instrument: str, instrument_key: str = "") -> float:
+    """
+    Get real futures LTP from Upstox market-quote API.
+
+    Tries in order:
+    1. Upstox /v2/market-quote/quotes using the instrument_key
+    2. Redis cache key "fut_ltp:{instrument}"
+    3. Spot price from option chain cache (last resort — futures basis ignored)
+
+    Args:
+        instrument: e.g. "NIFTY_FUT"
+        instrument_key: Upstox instrument key, e.g. "NSE_FO|12345" (optional)
+    """
+    from django.core.cache import cache
+
+    cache_key = f"fut_ltp:{instrument}"
+
+    # 1. Try Upstox live quote
+    if not instrument_key:
+        instrument_key = get_futures_instrument_key(instrument) or ""
+
+    if instrument_key:
+        try:
+            access_token = cache.get("upstox_access_token")
+            if access_token:
+                import requests
+                url = "https://api.upstox.com/v2/market-quote/quotes"
+                headers = {
+                    "Authorization": f"Bearer {access_token}",
+                    "Accept": "application/json",
+                }
+                resp = requests.get(
+                    url,
+                    params={"instrument_key": instrument_key},
+                    headers=headers,
+                    timeout=3,
+                )
+                if resp.status_code == 200:
+                    data = resp.json().get("data", {})
+                    key = list(data.keys())[0] if data else None
+                    if key:
+                        ltp = float(data[key].get("last_price") or 0)
+                        if ltp > 0:
+                            cache.set(cache_key, ltp, 60)  # cache 60s
+                            return ltp
+        except Exception as exc:
+            logger.debug("Upstox futures LTP fetch failed for %s: %s", instrument, exc)
+
+    # 2. Redis cache fallback
+    cached_ltp = cache.get(cache_key)
+    if cached_ltp:
+        return float(cached_ltp)
+
+    # 3. Spot as last resort (note: futures price includes basis/roll premium)
     try:
         from optionchain.data_cache import get as _dc_get
-
         index = instrument.replace("_FUT", "")
-        cached = _dc_get(index)
-        return float(cached.get("spot", 0)) if cached else 0.0
+        data = _dc_get(index)
+        return float(data.get("spot", 0)) if data else 0.0
     except Exception:
         return 0.0
-
-
-def compute_required_margin(instrument: str, lots: int, price: float) -> float:
-    """Estimate SPAN margin required for a futures position."""
-    meta = FUTURES_META.get(instrument, {})
-    lot_size = meta.get("lot_size", 65)
-    margin_pct = meta.get("margin_pct", 0.12)
-    return round(price * lots * lot_size * margin_pct * 1.15, 2)

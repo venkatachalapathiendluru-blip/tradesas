@@ -645,7 +645,15 @@ def monitor_positions():
         except Exception as exc:
             logger.error("Monitor error trade %d: %s", trade.id, exc)
 
-    return f"checked {open_trades.count()} trades, closed {closed}"
+    # ── Futures positions monitor ─────────────────────────────────────────────
+    futures_summary = "futures: skipped"
+    try:
+        from autotrade.services.futures_monitor import monitor_open_futures
+        futures_summary = monitor_open_futures()
+    except Exception as exc:
+        logger.error("[FUTURES MON] monitor_open_futures failed: %s", exc)
+
+    return f"checked {open_trades.count()} options trades, closed {closed} | {futures_summary}"
 
 
 def _enforce_drawdown_limits():
@@ -1065,7 +1073,18 @@ def eod_close_all():
             except Exception:
                 pass
 
-    return f"EOD closed {closed} paper + {live_closed}/{len(live_trades)} live trades"
+    # Also close all open FuturesPosition records
+    futures_closed = 0
+    try:
+        from autotrade.services.futures_monitor import eod_close_all_futures
+        futures_closed = eod_close_all_futures(exit_reason="EOD")
+    except Exception as exc:
+        logger.error("[EOD] Futures close failed: %s", exc)
+
+    return (
+        f"EOD closed {closed} paper + {live_closed}/{len(live_trades)} live options "
+        f"+ {futures_closed} futures"
+    )
 
 
 # ── Push live position updates via WebSocket ─────────────────────────────────
@@ -1177,3 +1196,22 @@ def refresh_live_margins():
                 "Margin refresh failed for %s: %s", profile.user.username, exc
             )
     return f"Margin refreshed for {updated} live profiles"
+
+
+# ── Futures contract rollover ─────────────────────────────────────────────────
+
+
+@shared_task(name="autotrade.check_futures_rollover")
+def check_futures_rollover():
+    """
+    Check and roll futures positions approaching expiry.
+    Runs at 3:00 PM Mon–Fri. Rolls positions expiring within 2 days.
+    """
+    try:
+        from autotrade.services.rollover import check_and_rollover
+        result = check_and_rollover()
+        logger.info("[ROLLOVER] %s", result)
+        return result
+    except Exception as exc:
+        logger.error("[ROLLOVER] Task failed: %s", exc)
+        return f"rollover failed: {exc}"

@@ -12,6 +12,8 @@ from datetime import date
 import pandas as pd
 import numpy as np
 
+from autotrade.futures_config import FUTURES_META  # noqa: F401
+
 logger = logging.getLogger(__name__)
 
 COSTS = {
@@ -22,13 +24,6 @@ COSTS = {
     "gst_rate": 0.18,
     "stamp_duty": 0.00002,
     "slippage_points": 1.0,
-}
-
-FUTURES_META = {
-    "NIFTY_FUT": {"lot_size": 65, "margin_pct": 0.10},
-    "BANKNIFTY_FUT": {"lot_size": 30, "margin_pct": 0.12},
-    "SENSEX_FUT": {"lot_size": 20, "margin_pct": 0.10},
-    "FINNIFTY_FUT": {"lot_size": 25, "margin_pct": 0.11},
 }
 
 

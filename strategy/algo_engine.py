@@ -68,7 +68,7 @@ def run_algo_engine(self):
             except Exception as e:
                 logger.error("[ALGO ENGINE] Error for %s: %s", deployment, e)
 
-        # Also process user-built Strategy deployments
+        # Also process user-built Strategy deployments (options)
         try:
             from strategy.deployment_engine import process_strategy_deployments
             strategy_count = process_strategy_deployments()
@@ -76,7 +76,16 @@ def run_algo_engine(self):
         except Exception as e:
             logger.error("[ALGO ENGINE] Strategy deployment error: %s", e)
 
-        return f"processed {processed} deployments"
+        # Run futures strategy plugins (ORB, VWAP, Wyckoff, SmartMoney)
+        futures_result = "futures runner: skipped"
+        try:
+            from strategy.futures_runner import run_all_futures_strategies
+            futures_result = run_all_futures_strategies()
+        except Exception as e:
+            logger.error("[ALGO ENGINE] Futures runner error: %s", e)
+        logger.info("[ALGO ENGINE] %s", futures_result)
+
+        return f"processed {processed} deployments | {futures_result}"
     finally:
         cache.delete(LOCK_KEY)
 

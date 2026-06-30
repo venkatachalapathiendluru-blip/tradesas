@@ -520,6 +520,24 @@ class StrategyDeployment(models.Model):
     total_pnl = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     total_trades = models.IntegerField(default=0)
 
+    # Futures strategy plugin fields (added migration 0021)
+    strategy_plugin = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text="BaseStrategy plugin name (e.g. 'opening_range_breakout', 'vwap_cross')",
+    )
+    futures_instrument = models.CharField(
+        max_length=32,
+        blank=True,
+        default="NIFTY_FUT",
+        help_text="Futures instrument key (e.g. 'NIFTY_FUT', 'BANKNIFTY_FUT')",
+    )
+    futures_lots = models.IntegerField(
+        default=1,
+        help_text="Number of lots for futures strategy execution",
+    )
+
     class Meta:
         ordering = ["-deployed_at"]
 
