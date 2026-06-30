@@ -278,7 +278,7 @@ if dj_database_url:
     DATABASES = {
         "default": dj_database_url.config(
             default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-            conn_max_age=600,
+            conn_max_age=60,   # 60s: safe for PostgreSQL without pgBouncer; avoids stale connections under load
             conn_health_checks=True,
         )
     }
