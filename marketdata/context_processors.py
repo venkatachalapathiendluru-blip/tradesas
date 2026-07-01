@@ -97,10 +97,31 @@ def demo_user(request):
 
 
 def risk_agreement(request):
-    """Injects risk_agreed bool so base_trading.html can show disclaimer modal."""
+    """Injects risk_agreed bool and daily_modal_data so base_trading.html can show modals."""
     if not request.user.is_authenticated:
-        return {"risk_agreed": True}  # not logged in — no modal needed
+        return {"risk_agreed": True, "show_daily_modal": False}
     try:
-        return {"risk_agreed": bool(request.user.profile.risk_agreed_at)}
+        risk_agreed = bool(request.user.profile.risk_agreed_at)
     except Exception:
-        return {"risk_agreed": True}  # safety fallback
+        risk_agreed = True
+
+    # Daily trading modal: show once per calendar day, only for agreed users
+    show_daily_modal = False
+    if risk_agreed:
+        import datetime, pytz
+        from django.utils import timezone
+        IST = pytz.timezone("Asia/Kolkata")
+        today_key = f"daily_modal_{request.user.pk}_{timezone.now().astimezone(IST).strftime('%Y%m%d')}"
+        if not request.session.get(today_key):
+            show_daily_modal = True
+            request.session[today_key] = True
+
+    daily_rules = [
+        {"icon": "🎯", "title": "One trade per signal", "body": "Wait for the War Room signal. Don't scan charts yourself and override it. One planned trade beats three impulsive ones."},
+        {"icon": "⏰", "title": "Trade 9:30–11:30 AM only", "body": "The best F&O setups happen in the first 2 hours. Avoid the choppy 12–2 PM window. Evening trades after 2:30 PM decay fast."},
+        {"icon": "🛑", "title": "Respect your SL — always", "body": "SL is pre-decided, not emotional. Enter with a stop-loss ORDER already placed. Never 'hope' a trade recovers."},
+        {"icon": "🏆", "title": "Book T1 when it hits", "body": "When price hits Target 1, sell at least 50%. Let the rest ride with trailing SL. Don't wait for T2 with full position."},
+        {"icon": "📵", "title": "No trading on result/event days", "body": "During quarterly results or budget days, IV spikes unpredictably. Avoid naked option buying. Sit out or use spreads."},
+        {"icon": "📓", "title": "Journal every trade", "body": "Open Trade Journal after every trade. Record entry/exit reason and emotion. Patterns in losses reveal edge improvements."},
+    ]
+    return {"risk_agreed": risk_agreed, "show_daily_modal": show_daily_modal, "daily_rules": daily_rules}

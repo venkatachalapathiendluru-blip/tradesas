@@ -1,0 +1,134 @@
+{% extends 'marketdata/base_trading.html' %}
+{% load static %}
+
+{% block title %}Unlock {{ feature_name }} — StrykeX{% endblock %}
+
+{% block extra_css %}
+.gate-wrap{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:40px 16px;}
+.gate-card{max-width:520px;width:100%;background:var(--bg-card);border:1px solid var(--b2);border-radius:20px;overflow:hidden;box-shadow:0 32px 80px rgba(0,0,0,.5);}
+.gate-top{padding:36px 36px 28px;text-align:center;position:relative;}
+.gate-top::before{content:'';position:absolute;inset:0;background:radial-gradient(circle at 50% 0%,rgba(59,130,246,.12),transparent 65%);}
+.lock-ico{width:56px;height:56px;border-radius:16px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px;position:relative;}
+.lock-ico i{font-size:22px;color:#3B82F6;}
+.gate-title{font-size:22px;font-weight:900;color:#F8FAFC;margin:0 0 8px;position:relative;}
+.gate-sub  {font-size:13px;color:#64748B;margin:0;position:relative;line-height:1.6;}
+.gate-body {padding:0 36px 28px;}
+
+/* Trial CTA (never trialed) */
+.trial-block{background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(139,92,246,.08));border:1px solid rgba(59,130,246,.3);border-radius:14px;padding:24px;margin-bottom:20px;text-align:center;}
+.trial-headline{font-size:17px;font-weight:800;color:#F8FAFC;margin:0 0 6px;}
+.trial-sub{font-size:12px;color:#94A3B8;margin:0 0 18px;line-height:1.5;}
+.trial-perks{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:18px;text-align:left;}
+.trial-perk{font-size:11px;color:#CBD5E1;display:flex;align-items:center;gap:6px;}
+.trial-perk i{color:#22C55E;font-size:10px;}
+.btn-trial{display:block;width:100%;padding:14px;background:linear-gradient(135deg,#3B82F6,#8B5CF6);color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:800;cursor:pointer;text-decoration:none;text-align:center;transition:opacity .2s;}
+.btn-trial:hover{opacity:.9;color:#fff;}
+.trial-note{font-size:11px;color:#475569;margin-top:8px;}
+
+/* Upgrade block (trial expired or free) */
+.upgrade-block{margin-bottom:20px;}
+.ub-label{font-size:11px;color:#64748B;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;font-weight:700;}
+.plan-row{display:flex;gap:10px;}
+.plan-opt{flex:1;border:1px solid var(--b2);border-radius:12px;padding:14px;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;}
+.plan-opt:hover,.plan-opt.sel{border-color:#3B82F6;background:rgba(59,130,246,.06);}
+.plan-opt.feat{border-color:rgba(59,130,246,.4);background:rgba(59,130,246,.04);}
+.po-badge{font-size:9px;font-weight:800;color:#F59E0B;text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px;}
+.po-name{font-size:11px;font-weight:700;color:#94A3B8;margin-bottom:4px;}
+.po-price{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:900;color:#F8FAFC;line-height:1;}
+.po-per{font-size:10px;color:#64748B;}
+.po-save{font-size:9px;font-weight:700;color:#22C55E;margin-top:4px;}
+.btn-upgrade{display:block;width:100%;padding:13px;background:#3B82F6;color:#fff;border:none;border-radius:10px;font-size:13px;font-weight:800;cursor:pointer;text-decoration:none;text-align:center;margin-top:14px;transition:background .2s;}
+.btn-upgrade:hover{background:#2563EB;color:#fff;}
+
+/* Expired notice */
+.expired-notice{background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.2);border-radius:10px;padding:12px 16px;font-size:12px;color:#FCD34D;margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+
+/* Footer */
+.gate-footer{border-top:1px solid rgba(255,255,255,.04);padding:14px 36px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#475569;}
+.gate-footer a{color:#3B82F6;}
+{% endblock %}
+
+{% block content %}
+<div class="gate-wrap">
+<div class="gate-card">
+
+  <div class="gate-top">
+    <div class="lock-ico"><i class="bi bi-lock-fill"></i></div>
+    <div class="gate-title">Unlock {{ feature_name }}</div>
+    <div class="gate-sub">{{ feature_desc }}</div>
+  </div>
+
+  <div class="gate-body">
+
+    {% if trial_expired %}
+    <div class="expired-notice">
+      <i class="bi bi-clock-history"></i>
+      Your 7-day free trial has ended. Upgrade to continue.
+    </div>
+    {% endif %}
+
+    {% if never_trialed %}
+    <!-- User has never started a trial → show trial CTA first -->
+    <div class="trial-block">
+      <div class="trial-headline">Start your 7-day free trial</div>
+      <div class="trial-sub">No credit card required. Full access to every feature for 7 days.</div>
+      <div class="trial-perks">
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Unlimited signals</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> 57 algo strategies</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> AutoTrade (paper)</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Telegram alerts</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Strategy Lab backtest</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Live option chain</div>
+      </div>
+      <form method="post" action="/api/start-trial/">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ page_url }}">
+        <button type="submit" class="btn-trial">
+          <i class="bi bi-rocket-takeoff-fill" style="margin-right:6px;"></i>
+          Start Free Trial — 7 Days Full Access
+        </button>
+      </form>
+      <div class="trial-note">Activates instantly · No card needed · Cancel anytime</div>
+    </div>
+
+    <div style="text-align:center;font-size:12px;color:#334155;margin-bottom:16px;">— or subscribe now —</div>
+    {% endif %}
+
+    <!-- Plan options -->
+    <div class="upgrade-block">
+      <div class="ub-label">Choose a plan</div>
+      <div class="plan-row">
+        <div class="plan-opt">
+          <div class="po-name">Monthly</div>
+          <div class="po-price">₹2,999</div>
+          <div class="po-per">/month</div>
+        </div>
+        <div class="plan-opt feat">
+          <div class="po-badge">⭐ Best Value</div>
+          <div class="po-name">Yearly</div>
+          <div class="po-price">₹27,999</div>
+          <div class="po-per">/year</div>
+          <div class="po-save">Save ₹7,989</div>
+        </div>
+        <div class="plan-opt">
+          <div class="po-name">Lifetime</div>
+          <div class="po-price">₹44,999</div>
+          <div class="po-per">one-time</div>
+        </div>
+      </div>
+      <a href="/pricing/" class="btn-upgrade">
+        <i class="bi bi-arrow-up-circle-fill" style="margin-right:6px;"></i>
+        See Full Pricing &amp; Subscribe
+      </a>
+    </div>
+
+  </div>
+
+  <div class="gate-footer">
+    <span>🔒 Secure payments via Razorpay</span>
+    <span>Questions? <a href="/autotrade/support/">Talk to us</a></span>
+  </div>
+
+</div>
+</div>
+{% endblock %}

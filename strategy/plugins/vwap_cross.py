@@ -16,6 +16,7 @@ from strategy.base import BaseStrategy, SignalResult, registry
 @registry.register
 class VWAPCrossStrategy(BaseStrategy):
     name = "VWAP Cross"
+    category = "futures"
     version = "1.0"
 
     def generate_signal(self, market_data: dict) -> SignalResult:

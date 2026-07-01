@@ -1,5 +1,6 @@
 from django.contrib import admin
-from .models import UserProfile, Subscription, TradeSignal, EventCalendar, PricingPlan
+from .models import (UserProfile, Subscription, TradeSignal, EventCalendar, PricingPlan,
+                     TrialGuard, TradeJournalEntry, MarketEvent, APIToken, Coupon)
 
 
 @admin.register(UserProfile)
@@ -122,3 +123,56 @@ class CouponAdmin(admin.ModelAdmin):
     list_filter = ["discount_type", "is_active"]
     search_fields = ["code"]
     readonly_fields = ["used_count", "created_at"]
+
+
+@admin.register(TrialGuard)
+class TrialGuardAdmin(admin.ModelAdmin):
+    list_display = ["user_email", "email_domain", "ip_short", "device_short", "flagged", "trial_started_at"]
+    list_filter = ["flagged", "email_domain", "trial_started_at"]
+    search_fields = ["user__email", "user__username", "email_domain", "ip_hash"]
+    readonly_fields = ["user", "ip_hash", "device_fp", "phone_hash", "email_domain", "trial_started_at"]
+    actions = ["flag_selected", "unflag_selected"]
+
+    def user_email(self, obj): return obj.user.email
+    user_email.short_description = "User"
+
+    def ip_short(self, obj): return obj.ip_hash[:12] + "…" if obj.ip_hash else "—"
+    ip_short.short_description = "IP (hashed)"
+
+    def device_short(self, obj): return obj.device_fp[:12] + "…" if obj.device_fp else "—"
+    device_short.short_description = "Device FP"
+
+    @admin.action(description="Flag selected as abuse")
+    def flag_selected(self, request, queryset):
+        queryset.update(flagged=True, flag_reason="Flagged by admin")
+
+    @admin.action(description="Unflag selected")
+    def unflag_selected(self, request, queryset):
+        queryset.update(flagged=False, flag_reason="")
+
+
+@admin.register(TradeJournalEntry)
+class TradeJournalEntryAdmin(admin.ModelAdmin):
+    list_display = ["user", "mood", "entry_reason", "lessons", "tags"]
+    list_filter = ["mood"]
+    search_fields = ["user__username", "entry_reason", "lessons", "tags"]
+
+
+@admin.register(MarketEvent)
+class MarketEventAdmin(admin.ModelAdmin):
+    list_display = ["title", "date", "event_type", "severity", "expected_bias"]
+    list_filter = ["event_type", "severity", "expected_bias"]
+    search_fields = ["title", "notes"]
+    date_hierarchy = "date"
+
+
+@admin.register(APIToken)
+class APITokenAdmin(admin.ModelAdmin):
+    list_display = ["user", "key_preview", "scope", "is_active", "created_at"]
+    list_filter = ["is_active", "scope"]
+    search_fields = ["user__username", "user__email"]
+    readonly_fields = ["key", "created_at"]
+
+    def key_preview(self, obj):
+        return obj.key[:16] + "…" if obj.key else "—"
+    key_preview.short_description = "API Key"

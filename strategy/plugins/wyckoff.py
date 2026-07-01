@@ -26,6 +26,7 @@ _MIN_CONFIDENCE = 60
 @registry.register
 class WyckoffStrategy(BaseStrategy):
     name = "Wyckoff"
+    category = "wyckoff"
     version = "1.0"
 
     def generate_signal(self, market_data: dict) -> SignalResult:

@@ -10,169 +10,300 @@
   <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
   <style>
     :root{
-      --bg:#080b12;--bg3:rgba(14,19,32,.97);
-      --blue:#3b82f6;--green:#22c55e;--purple:#8b5cf6;--gold:#f59e0b;
-      --t1:#e2e8f0;--t2:#94a3b8;--t3:#475569;
+      --bg:#080b12;--bg2:#0d1120;--bg3:rgba(14,19,32,.97);
+      --blue:#3b82f6;--green:#22c55e;--purple:#8b5cf6;--gold:#f59e0b;--red:#ef4444;
+      --t1:#e2e8f0;--t2:#94a3b8;--t3:#475569;--t4:#334155;
       --b:rgba(255,255,255,.07);--mono:'JetBrains Mono',monospace;--body:'Outfit',sans-serif;
     }
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
     body{background:var(--bg);color:var(--t1);font-family:var(--body);-webkit-font-smoothing:antialiased}
     a{text-decoration:none;color:inherit}
 
-    .hdr{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 5%;background:rgba(8,11,18,.96);border-bottom:1px solid var(--b);position:sticky;top:0;z-index:100;backdrop-filter:blur(20px)}
+    /* Header */
+    .hdr{height:58px;display:flex;align-items:center;justify-content:space-between;padding:0 5%;
+      background:rgba(8,11,18,.96);border-bottom:1px solid var(--b);position:sticky;top:0;z-index:100;backdrop-filter:blur(20px)}
     .logo{display:flex;align-items:center;gap:10px}
-    .logo-ico{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);display:flex;align-items:center;justify-content:center}
+    .logo-ico{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#8b5cf6);
+      display:flex;align-items:center;justify-content:center}
     .logo-ico i{color:#fff;font-size:14px}
     .logo-nm{font-weight:800;font-size:16px}.logo-nm span{color:var(--blue)}
     .hdr-lnk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--t2);transition:color .2s}.hdr-lnk:hover{color:var(--blue)}
 
-    .page{max-width:1100px;margin:0 auto;padding:56px 5% 80px}
+    .page{max-width:1180px;margin:0 auto;padding:52px 5% 80px}
 
-    /* HERO */
-    .hero{text-align:center;margin-bottom:44px}
-    .eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--blue);background:rgba(59,130,246,.1);padding:5px 14px;border-radius:20px;border:1px solid rgba(59,130,246,.2);margin-bottom:14px}
-    h1{font-size:clamp(28px,5vw,48px);font-weight:900;letter-spacing:-2px;margin-bottom:10px;line-height:1.05}
-    .sub{font-size:15px;color:var(--t2);max-width:500px;margin:0 auto 28px;line-height:1.6}
+    /* Hero */
+    .hero{text-align:center;margin-bottom:38px}
+    .eyebrow{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;
+      letter-spacing:2px;text-transform:uppercase;color:var(--blue);
+      background:rgba(59,130,246,.1);padding:5px 14px;border-radius:20px;
+      border:1px solid rgba(59,130,246,.2);margin-bottom:14px}
+    h1{font-size:clamp(26px,5vw,44px);font-weight:900;letter-spacing:-2px;margin-bottom:8px;line-height:1.05}
+    .sub{font-size:14px;color:var(--t2);max-width:520px;margin:0 auto 20px;line-height:1.65}
 
-    /* ONE PRODUCT badge */
-    .one-product{display:inline-flex;align-items:center;gap:8px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);border-radius:12px;padding:8px 20px;font-size:13px;font-weight:700;color:var(--blue);margin-bottom:20px}
+    .badge-strip{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:18px}
+    .mbadge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;
+      padding:4px 12px;border-radius:20px}
+    .mbadge.g{background:rgba(34,197,94,.1);color:#22c55e;border:1px solid rgba(34,197,94,.2)}
+    .mbadge.b{background:rgba(59,130,246,.1);color:#3b82f6;border:1px solid rgba(59,130,246,.2)}
 
-    /* TRUST */
-    .trust{background:rgba(59,130,246,.03);border:1px solid rgba(59,130,246,.1);border-radius:14px;padding:18px 28px;display:flex;justify-content:space-around;flex-wrap:wrap;gap:14px;margin-bottom:40px;text-align:center}
-    .tv{font-family:var(--mono);font-size:22px;font-weight:900;color:var(--blue)}
+    .active-notice{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);
+      border-radius:12px;padding:11px 18px;margin:0 auto 24px;max-width:460px;
+      display:flex;align-items:center;gap:10px;font-size:13px;color:#22c55e}
+    .lock-notice{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.22);
+      border-radius:12px;padding:11px 18px;margin:0 auto 24px;max-width:460px;
+      display:flex;align-items:center;gap:10px}
+
+    /* Trust */
+    .trust{background:rgba(59,130,246,.03);border:1px solid rgba(59,130,246,.1);
+      border-radius:14px;padding:16px 24px;display:flex;justify-content:space-around;
+      flex-wrap:wrap;gap:12px;margin-bottom:40px;text-align:center}
+    .tv{font-family:var(--mono);font-size:20px;font-weight:900;color:var(--blue)}
     .tl{font-size:10px;color:var(--t3);font-weight:600;margin-top:2px}
 
-    /* PLAN GRID */
-    .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:48px}
-    .card{background:var(--bg3);border:1px solid var(--b);border-radius:20px;padding:24px;position:relative;transition:transform .25s,box-shadow .25s;display:flex;flex-direction:column}
+    /* Per-day comparison bar */
+    .per-day-bar{background:var(--bg2);border:1px solid var(--b);border-radius:14px;
+      padding:0;margin-bottom:34px;display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden}
+    .pd-item{padding:16px 14px;border-right:1px solid var(--b);text-align:center}
+    .pd-item:last-child{border-right:none}
+    .pd-label{font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:var(--t3);margin-bottom:5px}
+    .pd-amount{font-family:var(--mono);font-size:24px;font-weight:900;line-height:1}
+    .pd-unit{font-size:10px;color:var(--t2);margin-top:4px}
+    .pd-save{display:inline-block;font-size:9px;font-weight:800;color:#22c55e;
+      background:rgba(34,197,94,.12);padding:2px 7px;border-radius:8px;margin-top:5px}
+
+    /* Plan grid */
+    .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:44px}
+    .card{background:var(--bg3);border:1px solid var(--b);border-radius:20px;padding:20px 16px;
+      position:relative;transition:transform .25s,box-shadow .25s;display:flex;flex-direction:column}
     .card:hover{transform:translateY(-4px)}
     .card.feat{border-width:2px}
-    .bdg{position:absolute;top:-12px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:800;padding:3px 14px;border-radius:20px;white-space:nowrap;letter-spacing:1px;color:#fff}
+    .card.free-card{border-style:dashed;border-color:var(--t4)}
+    .bdg{position:absolute;top:-12px;left:50%;transform:translateX(-50%);
+      font-size:9px;font-weight:800;padding:3px 14px;border-radius:20px;
+      white-space:nowrap;letter-spacing:1px;color:#fff}
 
-    .pnm{font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-bottom:3px}
-    .ptag{font-size:11.5px;color:var(--t2);margin-bottom:18px;min-height:32px;line-height:1.45}
+    .pnm{font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;margin-bottom:2px}
+    .ptag{font-size:11px;color:var(--t2);margin-bottom:12px;min-height:28px;line-height:1.4}
+    .pamt{font-family:var(--mono);font-size:34px;font-weight:900;line-height:1}
+    .pamt.med{font-size:28px}.pamt.sm{font-size:22px}.pamt.xs{font-size:18px}
+    .pper{font-size:11px;font-weight:500;color:var(--t2);margin-left:2px}
+    .pbill{font-size:10px;color:var(--t3);margin-top:4px;font-family:var(--mono);min-height:14px}
+    .pperday{font-size:10px;color:var(--t2);margin-top:3px}
+    .psave{display:inline-block;font-size:9px;font-weight:800;color:#22c55e;
+      background:rgba(34,197,94,.12);padding:2px 8px;border-radius:8px;margin-top:4px}
 
-    .pamt{font-family:var(--mono);font-size:42px;font-weight:900;line-height:1}
-    .pamt.med{font-size:34px}.pamt.sm{font-size:28px}
-    .pper{font-size:13px;font-weight:500;color:var(--t2);margin-left:2px}
-    .pbill{font-size:11px;color:var(--t3);margin-top:6px;font-family:var(--mono);min-height:15px}
-    .psave{display:inline-block;font-size:10px;font-weight:800;color:#22c55e;background:rgba(34,197,94,.12);padding:2px 8px;border-radius:12px;margin-top:5px}
-
-    .flist{display:flex;flex-direction:column;gap:7px;margin:14px 0 20px;flex:1}
-    .fi{display:flex;align-items:flex-start;gap:7px;font-size:11.5px;line-height:1.4}
+    .flist{display:flex;flex-direction:column;gap:6px;margin:12px 0 16px;flex:1}
+    .fi{display:flex;align-items:flex-start;gap:6px;font-size:10.5px;line-height:1.4}
     .fi.y{color:var(--t1)}.fi.n{color:var(--t3)}
-    .fi i{font-size:12px;flex-shrink:0;margin-top:1px}
+    .fi i{font-size:11px;flex-shrink:0;margin-top:1px}
     .fi.y i{color:var(--green)}.fi.n i{color:var(--t3)}
 
-    .pbtn{width:100%;height:46px;border:none;border-radius:12px;font-size:13px;font-weight:800;cursor:pointer;transition:all .2s;font-family:var(--body);display:flex;align-items:center;justify-content:center;gap:7px;margin-top:auto}
+    .pbtn{width:100%;height:42px;border:none;border-radius:12px;font-size:12px;font-weight:800;
+      cursor:pointer;transition:all .2s;font-family:var(--body);display:flex;
+      align-items:center;justify-content:center;gap:6px;margin-top:auto}
     .pbtn.pr{color:#fff}.pbtn.pr:hover{transform:translateY(-2px);filter:brightness(1.1)}
     .pbtn.dis{background:rgba(255,255,255,.04);border:1px solid var(--b);color:var(--t3);cursor:default}
+    .pbtn.outline{background:transparent;border:1px solid var(--b);color:var(--t2)}
+    .pbtn.outline:hover{border-color:var(--blue);color:var(--blue)}
 
-    /* VALUE LADDER */
-    .ladder{background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.12);border-radius:16px;padding:24px 28px;margin-bottom:48px;display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;text-align:center}
-    .ladder-item .lv{font-family:var(--mono);font-size:18px;font-weight:900}
-    .ladder-item .ll{font-size:10px;color:var(--t3);font-weight:600;margin-top:2px}
-    .ladder-item .ls{font-size:11px;color:var(--t2);margin-top:3px}
-    .ladder-divider{width:1px;background:var(--b);align-self:stretch}
-    .ladder-arrow{align-self:center;color:var(--t3);font-size:18px}
+    /* Coupon */
+    .coupon-wrap{text-align:center;margin-bottom:20px;padding:20px}
+    .coupon-row{display:flex;align-items:center;justify-content:center;gap:0;margin:8px auto 0;max-width:380px}
+    .coupon-input{height:42px;padding:0 14px;background:var(--bg2);border:1px solid var(--b);
+      border-right:none;border-radius:10px 0 0 10px;color:var(--t1);font-family:var(--body);
+      font-size:13px;flex:1;outline:none;transition:border-color .2s}
+    .coupon-input:focus{border-color:var(--blue)}
+    .coupon-btn{height:42px;padding:0 18px;background:var(--blue);border:none;
+      border-radius:0 10px 10px 0;color:#fff;font-weight:800;font-size:13px;cursor:pointer;
+      font-family:var(--body);transition:filter .2s;white-space:nowrap}
+    .coupon-btn:hover{filter:brightness(1.1)}
+    .coupon-msg{font-size:12px;margin-top:6px;text-align:center}
+    .coupon-msg.ok{color:var(--green)}.coupon-msg.err{color:var(--red)}
+
+    /* Guarantee */
+    .guarantee{display:flex;align-items:center;justify-content:center;gap:28px;
+      flex-wrap:wrap;padding:22px;background:var(--bg2);border:1px solid var(--b);
+      border-radius:14px;margin-bottom:44px}
+    .guar-item{display:flex;align-items:center;gap:10px;font-size:11.5px;color:var(--t2)}
+    .guar-item i{font-size:20px;color:var(--blue);flex-shrink:0}
+
+    /* What's included */
+    .inc-section{background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.1);
+      border-radius:16px;padding:26px 30px;margin-bottom:48px}
+    .inc-title{text-align:center;font-size:9px;font-weight:800;letter-spacing:2px;
+      text-transform:uppercase;color:var(--t3);margin-bottom:20px}
+    .inc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px}
+    .inc-feat{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t1)}
+    .inc-feat i{color:var(--blue);flex-shrink:0;font-size:12px}
+
+    /* Comparison table */
+    .cmp-section{margin-bottom:52px}
+    .cmp-title{text-align:center;font-size:18px;font-weight:800;margin-bottom:4px}
+    .cmp-sub{text-align:center;font-size:12px;color:var(--t2);margin-bottom:20px}
+    .cmp-wrap{overflow-x:auto;border-radius:14px;border:1px solid var(--b)}
+    .cmp-table{width:100%;border-collapse:collapse;min-width:480px}
+    .cmp-table th{padding:10px 16px;font-size:10px;font-weight:800;letter-spacing:1px;
+      text-transform:uppercase;color:var(--t3);text-align:left;
+      background:var(--bg2);border-bottom:1px solid var(--b)}
+    .cmp-table th:not(:first-child){text-align:center}
+    .cmp-table td{padding:9px 16px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.03)}
+    .cmp-table tr:last-child td{border-bottom:none}
+    .cmp-table td:not(:first-child){text-align:center}
+    .feat-name{color:var(--t1);font-weight:500}
+    .sec-hdr td{background:var(--bg2);color:var(--t3);font-size:9px;font-weight:800;
+      letter-spacing:1.5px;text-transform:uppercase;padding:7px 16px}
+    .ck{color:var(--green);font-size:14px}.cx{color:var(--t4);font-size:14px}
+    .ch-free{color:var(--t3);font-weight:700}.ch-paid{color:var(--blue);font-weight:700}
 
     /* FAQ */
-    .faq{max-width:700px;margin:0 auto 56px}
-    .faq h2{font-size:22px;font-weight:800;text-align:center;margin-bottom:18px}
+    .faq{max-width:720px;margin:0 auto 56px}
+    .faq-title{font-size:20px;font-weight:800;text-align:center;margin-bottom:18px}
     .fqi{background:var(--bg3);border:1px solid var(--b);border-radius:12px;margin-bottom:8px;overflow:hidden}
-    .fqq{padding:14px 18px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;transition:color .2s;user-select:none}
+    .fqq{padding:14px 18px;cursor:pointer;display:flex;justify-content:space-between;
+      align-items:center;font-size:13px;font-weight:600;transition:color .2s;user-select:none}
     .fqq:hover{color:var(--blue)}.fqq i{font-size:11px;color:var(--t3);transition:transform .2s}
-    .fqa{padding:0 18px;max-height:0;overflow:hidden;font-size:12.5px;color:var(--t2);line-height:1.65;transition:max-height .3s,padding .3s}
-    .fqi.open .fqq i{transform:rotate(180deg)}.fqi.open .fqa{max-height:200px;padding-bottom:14px}
+    .fqa{padding:0 18px;max-height:0;overflow:hidden;font-size:12.5px;color:var(--t2);
+      line-height:1.65;transition:max-height .35s,padding .35s}
+    .fqi.open .fqq i{transform:rotate(180deg)}.fqi.open .fqa{max-height:220px;padding-bottom:14px}
 
-    @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}.ladder{grid-template-columns:1fr 1fr;gap:12px}}
-    @media(max-width:500px){.grid{grid-template-columns:1fr}.card.feat{order:-1}.ladder{grid-template-columns:1fr 1fr}}
+    @media(max-width:1040px){.grid{grid-template-columns:repeat(3,1fr)}.card.feat{order:-1}}
+    @media(max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}.per-day-bar{grid-template-columns:repeat(2,1fr)}.pd-item:nth-child(2){border-right:none}.pd-item:nth-child(3){border-right:1px solid var(--b)}.pd-item:nth-child(3),.pd-item:nth-child(4){border-top:1px solid var(--b)}}
+    @media(max-width:480px){.grid{grid-template-columns:1fr}.per-day-bar{grid-template-columns:1fr 1fr}}
   </style>
 </head>
 <body>
 
 <header class="hdr">
-  <div class="logo"><div class="logo-ico"><i class="bi bi-cpu-fill"></i></div><div class="logo-nm">Trade<span>Assist</span></div></div>
+  <div class="logo">
+    <div class="logo-ico"><i class="bi bi-cpu-fill"></i></div>
+    <div class="logo-nm">Trade<span>Assist</span></div>
+  </div>
   <div style="display:flex;align-items:center;gap:14px">
     {% if user.is_authenticated %}
     <a href="/dashboard/" class="hdr-lnk"><i class="bi bi-house"></i> Dashboard</a>
-    <a href="/marketdata/war-room/" class="hdr-lnk"><i class="bi bi-graph-up-arrow"></i> War Room</a>
+    <a href="/marketdata/daily-setup/" class="hdr-lnk"><i class="bi bi-graph-up-arrow"></i> Daily Setup</a>
     {% else %}
     <a href="/" class="hdr-lnk"><i class="bi bi-arrow-left"></i> Home</a>
-    <a href="/login/" class="hdr-lnk" style="color:var(--blue);font-weight:800;">Login</a>
+    <a href="/login/" class="hdr-lnk" style="color:var(--blue);font-weight:800;">Login / Sign Up</a>
     {% endif %}
   </div>
 </header>
 
 <div class="page">
 
+  <!-- HERO -->
   <div class="hero">
-    <div class="eyebrow"><i class="bi bi-tag-fill"></i> Transparent Pricing</div>
-    <h1>One Platform.<br>Choose Your Commitment.</h1>
-    <p class="sub">Everything unlocked on every plan. Pick how long you want to commit — the longer the commitment, the better the value.</p>
+    <div class="eyebrow"><i class="bi bi-tag-fill"></i> Transparent Pricing · No Hidden Fees</div>
+    <h1>One Platform, Every Feature.<br>Pick Your Commitment.</h1>
+    <p class="sub">All paid plans unlock everything. The longer you commit, the lower your daily rate — that's it. No upsells, no feature tiers.</p>
 
-    <div class="one-product">
-      <i class="bi bi-check-circle-fill"></i>
-      Full F&amp;O signals · AutoTrade · Option Chain · Algos — included in all plans
+    <div class="badge-strip">
+      <span class="mbadge g"><i class="bi bi-shield-check-fill"></i> 7-Day Money-Back Guarantee</span>
+      <span class="mbadge b"><i class="bi bi-lock-fill"></i> Razorpay Secure · UPI · Cards · Net Banking</span>
+      <span class="mbadge g"><i class="bi bi-arrow-repeat"></i> Cancel Monthly Anytime</span>
     </div>
 
     {% if request.GET.locked %}
-    <div style="background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);border-radius:12px;padding:13px 18px;margin-top:18px;max-width:480px;margin-left:auto;margin-right:auto;display:flex;align-items:center;gap:10px">
+    <div class="lock-notice">
       <i class="bi bi-lock-fill" style="color:#ef4444;font-size:18px;flex-shrink:0"></i>
-      <div><div style="font-size:13px;font-weight:700;color:#ef4444">Pro subscription required</div><div style="font-size:12px;color:var(--t2)">Choose a plan below to unlock access.</div></div>
+      <div>
+        <div style="font-size:13px;font-weight:700;color:#ef4444">Pro subscription required</div>
+        <div style="font-size:12px;color:var(--t2)">Choose a plan below to unlock full access.</div>
+      </div>
     </div>
     {% elif sub and sub.is_pro %}
-    <div style="background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.2);border-radius:12px;padding:12px 18px;margin-top:18px;max-width:400px;margin-left:auto;margin-right:auto;display:flex;align-items:center;gap:10px;font-size:13px;color:#22c55e">
+    <div class="active-notice">
       <i class="bi bi-check-circle-fill"></i>
       Active: <strong style="margin:0 4px">{{ sub.plan_label }}</strong>
       {% if sub.active_until and sub.plan != 'lifetime' %}until {{ sub.active_until|date:"d M Y" }}{% elif sub.plan == 'lifetime' %}· Lifetime access{% endif %}
     </div>
+    {% elif sub and sub.is_on_trial %}
+    <div class="active-notice" style="color:#f59e0b;border-color:rgba(245,158,11,.3);background:rgba(245,158,11,.07)">
+      <i class="bi bi-hourglass-split"></i>
+      Free Trial — {{ sub.trial_days_remaining }} day{{ sub.trial_days_remaining|pluralize }} left.
+      Subscribe to continue after trial ends.
+    </div>
     {% endif %}
   </div>
 
-  <!-- TRUST STRIP -->
+  <!-- TRUST STATS -->
   <div class="trust">
-    <div><div class="tv">78%+</div><div class="tl">Signal Accuracy</div></div>
+    <div><div class="tv">78%+</div><div class="tl">Signal Accuracy (90-day)</div></div>
     <div><div class="tv">1,200+</div><div class="tl">Signals Generated</div></div>
-    <div><div class="tv">3</div><div class="tl">Indices Covered</div></div>
-    <div><div class="tv">46</div><div class="tl">Pre-Built Algos</div></div>
+    <div><div class="tv">46</div><div class="tl">Pre-Built Algo Strategies</div></div>
     <div><div class="tv">3</div><div class="tl">Broker Integrations</div></div>
-    <div><div class="tv">7-day</div><div class="tl">Money-Back</div></div>
+    <div><div class="tv">NIFTY · BNF · SENSEX</div><div class="tl">All 3 Indices</div></div>
+    <div><div class="tv">Live</div><div class="tl">AutoTrade — Paper + Real</div></div>
   </div>
 
-  <!-- VALUE LADDER -->
-  <div style="margin-bottom:28px;text-align:center;font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--t3);">Value Ladder — longer commitment = bigger saving</div>
-  <div class="ladder">
-    <div class="ladder-item">
-      <div class="lv" style="color:#22c55e;">₹299<span style="font-size:12px;color:var(--t3)">/day</span></div>
-      <div class="ll">Day Pass</div>
-      <div class="ls">₹10 per day in year 1 at yearly rate</div>
+  <!-- PER-DAY COMPARISON BAR (correct math) -->
+  <div style="text-align:center;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--t3);margin-bottom:10px;">
+    Effective cost per day — longer commitment = lower daily rate
+  </div>
+  <div class="per-day-bar">
+    <div class="pd-item">
+      <div class="pd-label">Day Pass</div>
+      <div class="pd-amount" style="color:#22c55e;">₹299</div>
+      <div class="pd-unit">per day · no auto-renew</div>
     </div>
-    <div class="ladder-item">
-      <div class="lv" style="color:#3b82f6;">₹2,999<span style="font-size:12px;color:var(--t3)">/mo</span></div>
-      <div class="ll">Monthly</div>
-      <div class="ls">₹100/day · cancel anytime</div>
+    <div class="pd-item">
+      <div class="pd-label">Monthly</div>
+      <div class="pd-amount" style="color:#3b82f6;">₹100</div>
+      <div class="pd-unit">per day · ₹2,999 ÷ 30 days</div>
+      <div class="pd-save">66% less than Day Pass</div>
     </div>
-    <div class="ladder-item">
-      <div class="lv" style="color:#8b5cf6;">₹27,999<span style="font-size:12px;color:var(--t3)">/yr</span></div>
-      <div class="ll">Yearly</div>
-      <div class="ls">₹77/day · save ₹7,989 vs monthly</div>
+    <div class="pd-item">
+      <div class="pd-label">Yearly</div>
+      <div class="pd-amount" style="color:#8b5cf6;">₹77</div>
+      <div class="pd-unit">per day · ₹27,999 ÷ 365 days</div>
+      <div class="pd-save">Save ₹7,989/yr · 22% off Monthly</div>
     </div>
-    <div class="ladder-item">
-      <div class="lv" style="color:#f59e0b;">₹44,999<span style="font-size:12px;color:var(--t3)"> once</span></div>
-      <div class="ll">Lifetime</div>
-      <div class="ls">Break even at ~19 months · free forever after</div>
+    <div class="pd-item">
+      <div class="pd-label">Lifetime</div>
+      <div class="pd-amount" style="color:#f59e0b;font-size:16px;padding-top:4px;">Pay Once</div>
+      <div class="pd-unit">₹44,999 · access forever</div>
+      <div class="pd-save">Break-even vs Yearly: ~19 months</div>
     </div>
   </div>
 
   <!-- PLAN CARDS -->
   <div class="grid">
+
+    <!-- FREE (static card — not from DB) -->
+    <div class="card free-card">
+      <div class="pnm" style="color:var(--t3);">Free</div>
+      <div class="ptag">Try the platform — no card needed</div>
+      <div style="margin-bottom:6px;">
+        <span class="pamt xs" style="color:var(--t3);">₹0</span>
+        <div class="pbill">7-day full trial on signup</div>
+      </div>
+      <ul class="flist">
+        <li class="fi y"><i class="bi bi-check-circle-fill"></i>7-day full trial (auto on signup)</li>
+        <li class="fi y"><i class="bi bi-check-circle-fill"></i>3 CE/PE signals per day (preview)</li>
+        <li class="fi y"><i class="bi bi-check-circle-fill"></i>Option chain — read-only view</li>
+        <li class="fi y"><i class="bi bi-check-circle-fill"></i>Market monitor (3 indices)</li>
+        <li class="fi n"><i class="bi bi-x-circle"></i>AutoTrade + Algo execution</li>
+        <li class="fi n"><i class="bi bi-x-circle"></i>Unlimited signals + grades</li>
+        <li class="fi n"><i class="bi bi-x-circle"></i>Telegram alerts · Daily Setup</li>
+      </ul>
+      {% if user.is_authenticated and not sub.is_pro and not sub.is_on_trial %}
+        <button class="pbtn dis" disabled><i class="bi bi-check-lg"></i>Your Current Plan</button>
+      {% elif not user.is_authenticated %}
+        <a href="/login/" style="text-decoration:none">
+          <button class="pbtn outline" style="width:100%"><i class="bi bi-person-plus"></i>Sign Up Free</button>
+        </a>
+      {% else %}
+        <button class="pbtn outline" onclick="location.href='/marketdata/daily-setup/'"><i class="bi bi-lightning-fill"></i>Go to Dashboard</button>
+      {% endif %}
+    </div>
+
+    <!-- PAID PLANS from DB -->
     {% for plan in plans %}
     <div class="card {% if plan.is_featured %}feat{% endif %}"
-         style="{% if plan.is_featured %}border-color:{{ plan.color_hex }};box-shadow:0 0 0 1px {{ plan.color_hex }}22,0 18px 60px {{ plan.color_hex }}18;{% else %}border-color:{{ plan.color_hex }}55;background:{{ plan.color_hex }}06;{% endif %}">
+         style="{% if plan.is_featured %}border-color:{{ plan.color_hex }};box-shadow:0 0 0 1px {{ plan.color_hex }}18,0 16px 56px {{ plan.color_hex }}14;{% else %}border-color:{{ plan.color_hex }}44;{% endif %}">
 
       {% if plan.badge_label %}
-      <div class="bdg" style="background:linear-gradient(90deg,{{ plan.color_hex }},{{ plan.color_hex }}cc);">{{ plan.badge_label }}</div>
+      <div class="bdg" style="background:linear-gradient(90deg,{{ plan.color_hex }},{{ plan.color_hex }}bb);">{{ plan.badge_label }}</div>
       {% endif %}
 
       <div class="pnm" style="color:{{ plan.color_hex }};">{{ plan.display_name }}</div>
@@ -182,17 +313,23 @@
         {% if plan.key == 'day_pass' %}
           <span class="pamt" style="color:{{ plan.color_hex }};">₹299</span><span class="pper">/day</span>
           <div class="pbill">One-time · no auto-renew</div>
+          <div class="pperday">Full access for 1 trading day</div>
+
         {% elif plan.key == 'monthly' %}
           <span class="pamt med" style="color:{{ plan.color_hex }};">₹2,999</span><span class="pper">/mo</span>
           <div class="pbill">Billed monthly · cancel anytime</div>
+          <div class="pperday">≈ <strong style="color:{{ plan.color_hex }}">₹100/day</strong> (₹2,999 ÷ 30)</div>
+
         {% elif plan.key == 'yearly' %}
           <span class="pamt med" style="color:{{ plan.color_hex }};">₹27,999</span><span class="pper">/yr</span>
-          <div class="pbill">₹2,333/mo · save ₹7,989 vs monthly</div>
-          <div class="psave">Save 22% vs Monthly</div>
+          <div class="pbill" style="color:{{ plan.color_hex }}99;">₹2,333/mo · just ₹77/day</div>
+          <div class="psave">Save ₹7,989 · 22% off Monthly</div>
+
         {% elif plan.key == 'lifetime' %}
           <span class="pamt sm" style="color:{{ plan.color_hex }};">₹44,999</span>
-          <div class="pbill">One-time · access forever</div>
-          <div class="psave">Break even at 19 months</div>
+          <div class="pbill">One-time · access never expires</div>
+          <div class="pperday">Break-even vs Yearly: <strong style="color:{{ plan.color_hex }}">~19 months</strong></div>
+
         {% else %}
           <span class="pamt med" style="color:{{ plan.color_hex }};">₹{{ plan.monthly_price }}</span>
           <div class="pbill">{{ plan.tagline }}</div>
@@ -210,13 +347,12 @@
       {% if sub and sub.is_pro %}
         <button class="pbtn dis" disabled><i class="bi bi-check-lg"></i>Currently Active</button>
       {% else %}
-        <button onclick="startCheckout('{{ plan.monthly_plan_key }}')"
-                class="pbtn pr"
-                style="background:linear-gradient(135deg,{{ plan.color_hex }},{{ plan.color_hex }}aa)">
+        <button onclick="startCheckout('{{ plan.monthly_plan_key }}')" class="pbtn pr"
+                style="background:linear-gradient(135deg,{{ plan.color_hex }},{{ plan.color_hex }}99)">
           <i class="bi bi-lightning-fill"></i>
           {% if plan.key == 'day_pass' %}Get Day Pass — ₹299
-          {% elif plan.key == 'monthly' %}Subscribe Monthly — ₹2,999/mo
-          {% elif plan.key == 'yearly' %}Subscribe Yearly — ₹27,999/yr
+          {% elif plan.key == 'monthly' %}Subscribe — ₹2,999/mo
+          {% elif plan.key == 'yearly' %}Subscribe Yearly — ₹27,999
           {% elif plan.key == 'lifetime' %}Buy Lifetime — ₹44,999
           {% else %}Get {{ plan.display_name }}{% endif %}
         </button>
@@ -226,40 +362,156 @@
     {% empty %}
     <div style="grid-column:1/-1;text-align:center;color:var(--t2);padding:48px;">No plans configured.</div>
     {% endfor %}
+
+  </div><!-- /grid -->
+
+  <!-- COUPON CODE -->
+  <div class="coupon-wrap">
+    <div style="font-size:12px;color:var(--t2);margin-bottom:2px;">Have a promo or referral code?</div>
+    <div class="coupon-row">
+      <input type="text" class="coupon-input" id="couponInput" placeholder="Enter code e.g. TRADE20" autocomplete="off">
+      <button class="coupon-btn" onclick="validateCoupon()">Apply Code</button>
+    </div>
+    <div class="coupon-msg" id="couponMsg"></div>
   </div>
 
-  <!-- WHAT'S INCLUDED (all plans) -->
-  <div style="background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.12);border-radius:16px;padding:28px 32px;margin-bottom:48px;">
-    <div style="text-align:center;font-size:10px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--t3);margin-bottom:20px;">Everything included in every plan</div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;">
+  <!-- GUARANTEE STRIP -->
+  <div class="guarantee">
+    <div class="guar-item">
+      <i class="bi bi-shield-fill-check"></i>
+      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">7-Day Money-Back</div><div>No questions asked</div></div>
+    </div>
+    <div class="guar-item">
+      <i class="bi bi-lock-fill"></i>
+      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">PCI-DSS Secure</div><div>Razorpay certified</div></div>
+    </div>
+    <div class="guar-item">
+      <i class="bi bi-person-x-fill"></i>
+      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">Your Funds Stay with You</div><div>We only connect — never hold</div></div>
+    </div>
+    <div class="guar-item">
+      <i class="bi bi-headset"></i>
+      <div><div style="font-weight:700;color:var(--t1);font-size:13px;">Telegram Support</div><div>Response within 24 hours</div></div>
+    </div>
+  </div>
+
+  <!-- ALL INCLUDED FEATURES -->
+  <div class="inc-section">
+    <div class="inc-title">Everything included in every paid plan — zero feature gates, zero upsells</div>
+    <div class="inc-grid">
       {% for feat in included_features %}
-      <div style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--t1);">
-        <i class="bi bi-check-circle-fill" style="color:var(--blue);flex-shrink:0;font-size:13px;"></i>{{ feat }}
-      </div>
+      <div class="inc-feat"><i class="bi bi-check-circle-fill"></i>{{ feat }}</div>
       {% endfor %}
+    </div>
+  </div>
+
+  <!-- FREE vs PAID COMPARISON TABLE -->
+  <div class="cmp-section">
+    <div class="cmp-title">Free vs Paid — exactly what you get</div>
+    <div class="cmp-sub">Paid means fully unlocked. Free means limited preview.</div>
+    <div class="cmp-wrap">
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th style="width:52%">Feature</th>
+            <th class="ch-free">Free</th>
+            <th class="ch-paid">Any Paid Plan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="sec-hdr"><td colspan="3">Signals &amp; Market Analysis</td></tr>
+          <tr><td class="feat-name">CE/PE signals per day</td><td style="color:var(--t2)">3 preview</td><td class="ck"><i class="bi bi-check-circle-fill"></i> Unlimited</td></tr>
+          <tr><td class="feat-name">Signal quality grade (A+ to D)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Strike, SL, T1, T2 price targets</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Daily Setup hero trade card</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Bull/Bear score + AI verdict</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">90-day signal win-rate tracking</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+
+          <tr class="sec-hdr"><td colspan="3">Market Tools</td></tr>
+          <tr><td class="feat-name">Live option chain (OI + IV + Greeks)</td><td style="color:var(--t2)">Read-only</td><td class="ck"><i class="bi bi-check-circle-fill"></i> Full interactive</td></tr>
+          <tr><td class="feat-name">Safety score for option buyers</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Sniper entry levels</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Trap detector &amp; Smart Money levels</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Night holding plan (3 PM)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">NSE Events Calendar (32+ events)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+
+          <tr class="sec-hdr"><td colspan="3">AutoTrade &amp; Algo Execution</td></tr>
+          <tr><td class="feat-name">AutoTrade — paper mode (safe practice)</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">AutoTrade — live broker orders</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">46 pre-built algo strategies</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Custom no-code strategy builder</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Upstox v2 broker</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Zerodha Kite broker</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Dhan HQ broker</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Trailing SL + partial T1 booking</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+
+          <tr class="sec-hdr"><td colspan="3">Research, Alerts &amp; Reports</td></tr>
+          <tr><td class="feat-name">90-day NSE backtest</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Instant Telegram signal alerts</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Morning email briefing</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">Trade journal + P&amp;L book</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">50 NSE stock screener</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+          <tr><td class="feat-name">TradingView &amp; Chartink webhooks</td><td class="cx"><i class="bi bi-x-circle"></i></td><td class="ck"><i class="bi bi-check-circle-fill"></i></td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 
   <!-- FAQ -->
   <div class="faq">
-    <h2>Frequently Asked Questions</h2>
-    <div class="fqi"><div class="fqq" onclick="fq(this)">What's the difference between the plans?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Zero difference in features — all plans unlock everything. The only difference is billing: Day Pass for trial, Monthly for flexibility, Yearly for savings (22% off), Lifetime for the best long-term value (pay once, never again).</div></div>
-    <div class="fqi"><div class="fqq" onclick="fq(this)">Is this SEBI registered investment advice?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">No. TradeAssist provides educational F&O analysis and algorithmic signals for informational purposes. All trading involves risk. We are not SEBI registered advisors.</div></div>
-    <div class="fqi"><div class="fqq" onclick="fq(this)">Can I cancel a Monthly or Yearly plan?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Yes. Cancel anytime from your profile page. Access continues until end of the billing period. 7-day money-back guarantee on first purchase.</div></div>
-    <div class="fqi"><div class="fqq" onclick="fq(this)">How does Lifetime work?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Pay ₹44,999 once. Access never expires. All future features included at no extra cost. You break even vs yearly in about 19 months — after that it's completely free.</div></div>
-    <div class="fqi"><div class="fqq" onclick="fq(this)">Which brokers are supported for AutoTrade?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Upstox v2 API, Zerodha Kite Connect, and Dhan HQ. You connect your own broker account — TradeAssist never holds your funds.</div></div>
-    <div class="fqi"><div class="fqq" onclick="fq(this)">What payment methods are accepted?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">UPI, Net Banking, Credit/Debit Cards, and Wallets via Razorpay. 100% secure and encrypted.</div></div>
+    <div class="faq-title">Frequently Asked Questions</div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">How is the per-day cost calculated?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">
+        <strong>Day Pass:</strong> ₹299 flat for one day — the most expensive per day, but zero commitment.<br>
+        <strong>Monthly:</strong> ₹2,999 ÷ 30 days = <strong>₹100/day</strong>. You save 66% vs Day Pass.<br>
+        <strong>Yearly:</strong> ₹27,999 ÷ 365 days = <strong>₹77/day</strong> (billed as ₹2,333/mo). Saves ₹7,989/yr (22%) vs Monthly.<br>
+        <strong>Lifetime:</strong> ₹44,999 once. Break-even vs Yearly = ₹44,999 ÷ ₹2,333/mo = <strong>~19 months</strong>. After that it's free forever.
+      </div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">Do all plans include every feature?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">Yes — every paid plan (Day Pass, Monthly, Yearly, Lifetime) includes the full platform with zero feature differences. AutoTrade, all 46 algos, all 3 brokers, live signals, option chain, Telegram alerts — everything. The only variable is how long your access lasts.</div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">What does the 7-day free trial include?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">Full platform access — identical to a paid subscription — for 7 days. No credit card required. After 7 days, access drops to the Free tier (3 signals/day). One trial per person — verified by email domain, device, and phone number to prevent abuse.</div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">Can I cancel a Monthly plan?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">Yes, cancel anytime from your Profile page. Access continues until the end of your current billing month. First purchase comes with a 7-day money-back guarantee — contact support within 7 days for a full refund.</div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">How does Lifetime break-even work?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">Yearly plan costs ₹27,999/yr (₹2,333/mo). Lifetime costs ₹44,999 once.<br>Break-even: ₹44,999 ÷ ₹2,333/mo = <strong>19.3 months</strong>.<br>After that, every month is completely free. If you plan to use the platform for 2+ years, Lifetime is the best deal by far.</div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">Which brokers are supported?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">Upstox v2 API, Zerodha Kite Connect, and Dhan HQ. You connect your own broker account — TradeAssist never holds your funds or has withdrawal access. Paper mode is always available as a risk-free default before you go live.</div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">Is this SEBI registered investment advice?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">No. TradeAssist provides algorithmic F&O analysis tools for educational and informational purposes only. All trading involves significant capital risk. Past signal accuracy does not guarantee future results. We are not SEBI registered investment advisors.</div>
+    </div>
+
+    <div class="fqi">
+      <div class="fqq" onclick="fq(this)">What payment methods are accepted?<i class="bi bi-chevron-down"></i></div>
+      <div class="fqa">UPI (PhonePe, GPay, Paytm), Net Banking, Credit/Debit Cards (Visa, Mastercard, RuPay), and digital wallets — all via Razorpay (PCI-DSS Level 1 certified). Fully encrypted and secure.</div>
+    </div>
   </div>
 
-</div>
+</div><!-- /page -->
 
-<p id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);padding:12px 24px;border-radius:12px;font-size:14px;font-weight:700;z-index:9999;display:none;font-family:var(--body)"></p>
+<p id="toast" style="position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
+  padding:12px 24px;border-radius:12px;font-size:14px;font-weight:700;z-index:9999;
+  display:none;font-family:var(--body)"></p>
 
 <script>
 const RZP_KEY = "{{ RAZORPAY_KEY_ID }}";
@@ -275,9 +527,9 @@ function startCheckout(planKey) {
       key: data.key_id || RZP_KEY,
       name: data.name || "TradeAssist",
       description: data.description || planKey,
-      currency:"INR", amount: data.amount,
-      prefill:{ email: data.prefill_email||"", name: data.prefill_name||"" },
-      theme:{ color:"#3B82F6" }, modal:{ backdropclose:false }
+      currency: "INR", amount: data.amount,
+      prefill: { email: data.prefill_email||"", name: data.prefill_name||"" },
+      theme: { color: "#3B82F6" }, modal: { backdropclose: false }
     };
     let opts;
     if (data.mode === "order") {
@@ -296,22 +548,46 @@ function startCheckout(planKey) {
 function verify(plan, ref, pid, sig, mode) {
   toast("Verifying payment…", true);
   const b = {plan, razorpay_payment_id:pid, razorpay_signature:sig};
-  if (mode==="order") b.razorpay_order_id=ref; else b.razorpay_subscription_id=ref;
+  if (mode === "order") b.razorpay_order_id = ref;
+  else b.razorpay_subscription_id = ref;
   fetch("/payment/verify/", {
     method:"POST",
     headers:{"Content-Type":"application/json","X-CSRFToken":cookie("csrftoken")},
     body: JSON.stringify(b)
   }).then(r=>r.json()).then(d => {
-    if (d.ok) { toast("🎉 " + (d.message||"Access activated! Redirecting…"), true); setTimeout(()=>location.href="/marketdata/war-room/",1800); }
-    else toast(d.error||"Verification failed — contact support", false);
+    if (d.ok) {
+      toast("Payment successful! Redirecting to Daily Setup…", true);
+      setTimeout(()=>location.href="/marketdata/daily-setup/", 1800);
+    } else toast(d.error||"Verification failed — contact support", false);
   }).catch(()=>toast("Network error. Contact support.", false));
+}
+
+function validateCoupon() {
+  const code = document.getElementById('couponInput').value.trim();
+  const msg  = document.getElementById('couponMsg');
+  if (!code) { msg.textContent='Enter a coupon code first.'; msg.className='coupon-msg err'; return; }
+  msg.textContent='Checking…'; msg.className='coupon-msg';
+  fetch('/coupon/validate/', {
+    method:'POST',
+    headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRFToken':cookie('csrftoken')},
+    body:'code='+encodeURIComponent(code)
+  }).then(r=>r.json()).then(d=>{
+    if (d.ok) {
+      msg.textContent='✓ Coupon applied! ' + (d.message||'Discount activated — apply during checkout.');
+      msg.className='coupon-msg ok';
+    } else {
+      msg.textContent = d.error || 'Invalid or expired coupon code.';
+      msg.className = 'coupon-msg err';
+    }
+  }).catch(()=>{ msg.textContent='Network error.'; msg.className='coupon-msg err'; });
 }
 
 function toast(msg, ok) {
   const e = document.getElementById("toast");
-  e.textContent = msg; e.style.background = ok?"rgba(34,197,94,.95)":"rgba(239,68,68,.95)";
-  e.style.color="#fff"; e.style.display="block";
-  if (ok) setTimeout(()=>e.style.display="none",3000);
+  e.textContent = msg;
+  e.style.background = ok ? "rgba(34,197,94,.95)" : "rgba(239,68,68,.95)";
+  e.style.color = "#fff"; e.style.display = "block";
+  if (ok) setTimeout(()=>e.style.display="none", 3000);
 }
 function cookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");return v?v[2]:"";}
 function fq(el){el.closest('.fqi').classList.toggle('open');}

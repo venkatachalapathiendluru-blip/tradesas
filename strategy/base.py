@@ -199,3 +199,99 @@ class StrategyRegistry:
 
 #: Module-level singleton registry — import this everywhere
 registry = StrategyRegistry()
+
+
+# ── Enhanced Plugin Base with structured components ───────────────────────────
+
+@dataclass
+class Condition:
+    """One checklist gate in a strategy's entry conditions."""
+    label:  str
+    met:    bool
+    value:  str = ""
+    detail: str = ""
+
+
+class StrategyPlugin(BaseStrategy):
+    """
+    Enhanced base for all strategy plugins with structured entry conditions,
+    AI explanation, risk params, time/market filters, and shared indicator helpers.
+
+    Subclasses still implement generate_signal, validate_entry, get_exit_rules
+    from BaseStrategy. Optionally override the structured methods below.
+    """
+
+    def entry_conditions(self, market_data: dict) -> List[Condition]:
+        return []
+
+    def confidence_score(self, market_data: dict) -> int:
+        return 50
+
+    def explain(self, signal: "SignalResult", market_data: dict) -> str:
+        return signal.rationale or f"{self.name} signal"
+
+    def risk_params(self) -> dict:
+        return {"sl_pct": 25, "t1_pct": 35, "t2_pct": 65, "rr": 1.4}
+
+    def time_filter(self) -> bool:
+        return self._in_time_window(9, 15)
+
+    def market_filter(self, market_data: dict) -> bool:
+        return True
+
+    # ── Shared helper utilities ───────────────────────────────────────────────
+
+    @staticmethod
+    def _in_time_window(start_h: int, end_h: int, start_m: int = 15, end_m: int = 30) -> bool:
+        import pytz
+        from django.utils import timezone
+        now = timezone.now().astimezone(pytz.timezone("Asia/Kolkata"))
+        t = now.hour * 60 + now.minute
+        return (start_h * 60 + start_m) <= t <= (end_h * 60 + end_m)
+
+    @staticmethod
+    def _vix_ok(vix: float, max_vix: float = 20.0, min_vix: float = 0.0) -> bool:
+        return min_vix <= vix <= max_vix
+
+    @staticmethod
+    def _pcr_ok(pcr: float, lo: float = 0.7, hi: float = 1.4) -> bool:
+        return lo <= pcr <= hi
+
+    @staticmethod
+    def _ema(prices: List[float], period: int) -> float:
+        if not prices:
+            return 0.0
+        n = min(period, len(prices))
+        k = 2.0 / (n + 1)
+        val = sum(prices[:n]) / n
+        for p in prices[n:]:
+            val = p * k + val * (1 - k)
+        return val
+
+    @staticmethod
+    def _atr(highs: List[float], lows: List[float], closes: List[float], period: int = 14) -> float:
+        if len(closes) < 2:
+            return 0.0
+        trs = [max(highs[j] - lows[j], abs(highs[j] - closes[j-1]), abs(lows[j] - closes[j-1]))
+               for j in range(1, len(closes))]
+        n = min(period, len(trs))
+        return sum(trs[-n:]) / n if trs else 0.0
+
+    @staticmethod
+    def _closes(candles: List[dict]) -> List[float]:
+        return [float(c.get("close") or c.get("c") or 0) for c in candles]
+
+    @staticmethod
+    def _highs(candles: List[dict]) -> List[float]:
+        return [float(c.get("high") or c.get("h") or 0) for c in candles]
+
+    @staticmethod
+    def _lows(candles: List[dict]) -> List[float]:
+        return [float(c.get("low") or c.get("l") or 0) for c in candles]
+
+    @staticmethod
+    def _bs_atm(spot: float, dte_days: int, vix: float) -> float:
+        import math
+        sigma = (vix / 100) * 0.78
+        t = max(dte_days, 1) / 365
+        return max(spot * sigma * math.sqrt(t) * 0.3989, 10.0)

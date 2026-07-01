@@ -1396,12 +1396,25 @@ def prebuilt_deploy(request, slug):
     order_type = data.get("order_type", "VIRTUAL")  # LIVE or VIRTUAL
     paper = order_type == "VIRTUAL"
 
+    _CATEGORY_TO_STYPE = {
+        "INDEX_OPTIONS_BUY":  "CE_BUY",
+        "INDEX_OPTIONS_SELL": "STRADDLE",
+        "STOCK_OPTIONS_BUY":  "CE_BUY",
+        "STOCK_OPTIONS_SELL": "STRADDLE",
+        "INDEX_FUTURES":      "FUTURES_L",
+        "STOCK_FUTURES":      "FUTURES_L",
+        "EQUITY":             "FUTURES_L",
+    }
+    strategy_type = _CATEGORY_TO_STYPE.get(algo.category, "CE_BUY")
+    dep_index = (algo.index or "NIFTY").split(",")[0].strip().upper()
+
     dep = StrategyDeployment.objects.create(
         user=request.user,
         algo=algo,
         name=algo.name,
-        strategy_type="CE_BUY",
-        index="NIFTY",
+        strategy_type=strategy_type,
+        strategy_plugin=algo.strategy_plugin or "",
+        index=dep_index,
         multiplier=multiplier,
         capital_per_lot=float(algo.min_investment),
         paper_mode=paper,
@@ -3606,4 +3619,118 @@ def api_key_management(request):
         "active_nav": "api_keys",
         "page_title": "API Key Management",
         "api_key": api_key,
+    })
+
+
+# ── Strategy Guide ──────────────────────────────────────────────────────────
+@login_required
+def strategy_guide(request):
+    """Comprehensive guide to all 51 strategy plugins with clear explanations."""
+    from strategy.base import registry
+    import strategy.plugins.orb, strategy.plugins.vwap_cross
+    import strategy.plugins.wyckoff, strategy.plugins.smart_money
+    import strategy.plugins.option_buying, strategy.plugins.short_straddle
+    import strategy.plugins.momentum_stock, strategy.plugins.earnings_breakout
+    import strategy.plugins.ema_crossover, strategy.plugins.iron_condor
+    import strategy.plugins.pcr_momentum, strategy.plugins.ob_strategies
+    import strategy.plugins.fut_strategies, strategy.plugins.smc_full_strategies
+
+    # Build structured plugin data
+    categories = {
+        "option_buying": {"label": "Option Buying", "icon": "fa-arrow-trend-up",
+                          "color": "green", "desc": "Buy CE or PE options to profit from directional moves. High reward, defined risk (premium paid is max loss).", "strategies": []},
+        "option_selling": {"label": "Option Selling", "icon": "fa-hand-holding-dollar",
+                           "color": "amber", "desc": "Sell options to collect premium. Profit from time decay. Requires margin. Risk: unlimited on naked legs.", "strategies": []},
+        "futures": {"label": "Futures & Intraday", "icon": "fa-chart-line",
+                    "color": "blue", "desc": "Buy or short index/stock futures. Leveraged directional play. Tight stop-losses required.", "strategies": []},
+        "smart_money": {"label": "Smart Money (SMC)", "icon": "fa-building-columns",
+                        "color": "purple", "desc": "Follow institutional footprints: Order Blocks, Fair Value Gaps, Liquidity sweeps. Advanced precision entries.", "strategies": []},
+        "wyckoff": {"label": "Wyckoff Method", "icon": "fa-wave-square",
+                    "color": "cyan", "desc": "Read market phases: Accumulation → Markup → Distribution → Markdown. Low frequency, high accuracy.", "strategies": []},
+        "other": {"label": "Quantitative / Mixed", "icon": "fa-brain",
+                  "color": "orange", "desc": "PCR momentum, earnings plays, stock futures momentum. Quant and hybrid approaches.", "strategies": []},
+    }
+
+    backtest_90d = {
+        "Gap Fill Reversal": {"win": 70, "return": 174, "trades": 10},
+        "VWAP Reclaim Options": {"win": 60, "return": 101, "trades": 5},
+        "Trend Day Ride": {"win": 57, "return": 80, "trades": 7},
+        "Iron Condor": {"win": 54, "return": 312, "trades": 43},
+        "Premium Discount Zone Options (SMC)": {"win": 50, "return": 189, "trades": 34},
+        "Short Straddle / Strangle": {"win": 56, "return": 220, "trades": 54},
+        "Wyckoff": {"win": 80, "return": 1.4, "trades": 5},
+        "Liquidity Sweep Reversal": {"win": 40, "return": 32, "trades": 5},
+        "Fair Value Gap Options (SMC)": {"win": 60, "return": 36, "trades": 5},
+    }
+
+    for name, cls in sorted(registry._strategies.items()):
+        cat = getattr(cls, 'category', '') or 'other'
+        if cat not in categories:
+            cat = 'other'
+        inst = cls()
+        bt = backtest_90d.get(name, {})
+        categories[cat]["strategies"].append({
+            "name": name,
+            "description": (inst.__class__.__doc__ or "").strip().split('\n')[0][:120],
+            "sl_pct": getattr(cls, 'SL_PCT', 25),
+            "t1_pct": getattr(cls, 'T1_PCT', 35),
+            "t2_pct": getattr(cls, 'T2_PCT', 65),
+            "vix_max": getattr(cls, 'VIX_MAX', 22),
+            "time_start": getattr(cls, 'TIME_START', '09:15'),
+            "time_end": getattr(cls, 'TIME_END', '15:00'),
+            "win_rate": bt.get("win"),
+            "total_return": bt.get("return"),
+            "trades": bt.get("trades"),
+        })
+
+    # Sort: categories with most strategies first; strategies alphabetically
+    cat_list = [(k, v) for k, v in categories.items() if v["strategies"]]
+    cat_list.sort(key=lambda x: -len(x[1]["strategies"]))
+
+    total_strategies = sum(len(v["strategies"]) for v in categories.values())
+
+    return render(request, "autotrade/strategy_guide.html", {
+        "active_nav": "guide",
+        "page_title": "Strategy Guide",
+        "categories": cat_list,
+        "total_strategies": total_strategies,
+        "backtest_90d": backtest_90d,
+    })
+
+
+@login_required
+def user_admin_guide(request):
+    """User & Admin guide — roles, credentials, access matrix, full flow."""
+    from django.contrib.auth.models import User
+    from autotrade.models import StrategyDeployment
+
+    users_data = []
+    for u in User.objects.filter(username__in=["platform_admin", "pro_trader", "free_user"]):
+        try:
+            sub = u.subscription
+            plan = sub.plan
+            is_pro = sub.is_pro
+        except Exception:
+            plan, is_pro = "free", False
+        try:
+            atp = u.autotrade_profile
+            balance = atp.virtual_balance
+            paper = atp.paper_mode
+        except Exception:
+            balance, paper = 0, True
+        deploys = StrategyDeployment.objects.filter(user=u).count()
+        users_data.append({
+            "username": u.username,
+            "plan": plan,
+            "is_pro": is_pro,
+            "balance": balance,
+            "paper": paper,
+            "deploys": deploys,
+            "is_admin": u.is_superuser,
+        })
+
+    return render(request, "autotrade/user_admin_guide.html", {
+        "active_nav": "user_guide",
+        "page_title": "User & Admin Guide",
+        "users_data": users_data,
     })

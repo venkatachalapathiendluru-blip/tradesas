@@ -27,7 +27,9 @@ logger = logging.getLogger(__name__)
 
 
 def _get_or_create_subscription(user):
-    sub, _ = Subscription.objects.get_or_create(user=user)
+    sub, created = Subscription.objects.get_or_create(user=user)
+    if created and not user.is_staff and not user.is_superuser:
+        sub.start_trial(days=7)
     return sub
 
 
@@ -152,11 +154,19 @@ def login_page(request):
                 pass
         if user:
             login(request, user)
-            _get_or_create_subscription(user)
-            _ensure_profile(user)
+            sub = _get_or_create_subscription(user)
+            profile = _ensure_profile(user)
             from accounts.models import UserAuditLog
             UserAuditLog.log("LOGIN_OK", user=user, request=request)
-            return redirect(request.GET.get("next", "/autotrade/pnl-book/"))
+            # Flag to show daily trading tips modal on landing page
+            request.session['show_daily_modal'] = True
+            # Route based on user state
+            next_url = request.GET.get("next", "")
+            if next_url and next_url.startswith("/") and "login" not in next_url:
+                return redirect(next_url)
+            if not profile.risk_agreed_at:
+                return redirect("/onboarding/")
+            return redirect("/marketdata/daily-setup/")
         error = "Invalid username or password."
         from accounts.models import UserAuditLog
         UserAuditLog.log("LOGIN_FAIL", request=request, success=False,
@@ -420,13 +430,17 @@ def google_login_callback(request):
     _ensure_profile(user, google_id=google_id, avatar=avatar)
     _get_or_create_subscription(user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    request.session['show_daily_modal'] = True
     if created:
         from accounts.welcome_email import send_welcome_email, notify_admin_new_user
 
         send_welcome_email(user)
         notify_admin_new_user(user)
-        return redirect("/signals/?welcome=1")
-    return redirect("/signals/")
+        return redirect("/onboarding/?welcome=1")
+    profile = UserProfile.objects.filter(user=user).first()
+    if not profile or not profile.risk_agreed_at:
+        return redirect("/onboarding/")
+    return redirect("/marketdata/daily-setup/")
 
 
 # ── Intraday Prediction Builder ───────────────────────────────────────────────
@@ -1917,16 +1931,155 @@ def signal_count_api(request):
 
 @login_required
 def risk_agree_api(request):
-    """Records that the user has read and agreed to the market risk disclaimer."""
+    """Records risk disclaimer agreement. Supports both JSON API and form POST+redirect."""
+    if request.method not in ("POST", "GET"):
+        return JsonResponse({"ok": False, "error": "Method not allowed"}, status=405)
     try:
-        profile = request.user.profile
+        profile, _ = UserProfile.objects.get_or_create(user=request.user)
         profile.risk_agreed_at = timezone.now()
         profile.save(update_fields=["risk_agreed_at"])
         from accounts.models import UserAuditLog
         UserAuditLog.log("RISK_AGREED", user=request.user, request=request)
-        return JsonResponse({"ok": True})
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=400)
+
+    # Form submission — redirect to next URL
+    next_url = request.POST.get("next") or request.GET.get("next") or ""
+    if next_url and next_url.startswith("/"):
+        return redirect(next_url)
+    # API call — return JSON
+    return JsonResponse({"ok": True})
+
+
+@login_required
+def start_trial_api(request):
+    """
+    Activates 7-day free trial.
+    Runs all abuse-prevention layers before granting trial.
+    Accepts device_fp (JS fingerprint hash) and phone_hash from POST body.
+    """
+    if request.method != "POST":
+        return JsonResponse({"ok": False}, status=405)
+
+    from accounts.trial_guard import run_all_checks, record_trial, TrialDenied
+
+    device_fp = request.POST.get("device_fp", "")
+    phone_hash = request.POST.get("phone_hash", "")
+
+    sub = _get_or_create_subscription(request.user)
+    if sub.is_active:
+        # Already on trial or paid — just redirect
+        next_url = request.POST.get("next", "/onboarding/?step=3")
+        return redirect(next_url) if next_url.startswith("/") else JsonResponse({"ok": True})
+
+    try:
+        run_all_checks(request.user, request, device_fp=device_fp, phone_hash=phone_hash)
+    except TrialDenied as e:
+        # Render the onboarding page with an error instead of crashing
+        return render(request, "accounts/onboarding.html", {
+            "trial_denied": True,
+            "trial_denied_reason": e.reason,
+            "trial_denied_layer": e.layer,
+        })
+
+    sub.start_trial(days=7)
+    record_trial(request.user, request, device_fp=device_fp, phone_hash=phone_hash)
+
+    next_url = request.POST.get("next", "/onboarding/?step=3")
+    if next_url.startswith("/"):
+        return redirect(next_url)
+    return JsonResponse({"ok": True, "trial_ends": sub.active_until.isoformat() if sub.active_until else None})
+
+
+@login_required
+def send_otp_api(request):
+    """POST {phone} → sends a 6-digit OTP via SMS. Rate-limited per session."""
+    if request.method != "POST":
+        return JsonResponse({"ok": False}, status=405)
+
+    from accounts.trial_guard import send_phone_otp
+
+    phone = request.POST.get("phone", "").strip()
+    if not phone:
+        return JsonResponse({"ok": False, "error": "Phone number required"}, status=400)
+
+    # Rate-limit: one OTP request per 60 seconds per session
+    rk = f"otp_rate:{request.user.pk}"
+    from django.core.cache import cache
+    if cache.get(rk):
+        return JsonResponse({"ok": False, "error": "Please wait 60 seconds before requesting another OTP"}, status=429)
+    cache.set(rk, 1, timeout=60)
+
+    sent = send_phone_otp(phone)
+    if not sent:
+        return JsonResponse({"ok": False, "error": "Could not send OTP. Check the number and try again."}, status=400)
+    return JsonResponse({"ok": True, "message": "OTP sent to your mobile number"})
+
+
+@login_required
+def verify_otp_api(request):
+    """
+    POST {phone, otp} → verifies OTP.
+    On success: marks phone as verified, returns phone_hash for trial activation.
+    """
+    if request.method != "POST":
+        return JsonResponse({"ok": False}, status=405)
+
+    from accounts.trial_guard import verify_phone_otp, phone_to_hash
+
+    phone = request.POST.get("phone", "").strip()
+    otp = request.POST.get("otp", "").strip()
+
+    if not phone or not otp:
+        return JsonResponse({"ok": False, "error": "Phone and OTP required"}, status=400)
+
+    if not verify_phone_otp(phone, otp):
+        return JsonResponse({"ok": False, "error": "Invalid or expired OTP. Try again."}, status=400)
+
+    # Mark phone as verified on the profile
+    profile, _ = UserProfile.objects.get_or_create(user=request.user)
+    profile.phone = phone
+    profile.phone_verified = True
+    profile.save(update_fields=["phone", "phone_verified"])
+
+    ph = phone_to_hash(phone)
+    return JsonResponse({"ok": True, "phone_hash": ph})
+
+
+@login_required
+def set_index_preference(request):
+    """Saves the user's preferred trading index to their session."""
+    if request.method != "POST":
+        return redirect("/marketdata/daily-setup/")
+    idx = request.POST.get("index", "NIFTY").upper()
+    if idx not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        idx = "NIFTY"
+    request.session["preferred_index"] = idx
+    next_url = request.POST.get("next", "/marketdata/daily-setup/")
+    return redirect(next_url if next_url.startswith("/") else "/marketdata/daily-setup/")
+
+
+@login_required
+def onboarding(request):
+    """
+    New-user onboarding: Welcome → Risk disclaimer → Index preference → platform.
+    After risk agreement the user is redirected back here with ?step=3.
+    Skips if already completed (risk_agreed_at set).
+    """
+    # If user already agreed to risk — send them straight to the platform
+    try:
+        if request.user.profile.risk_agreed_at and request.GET.get("step") != "3":
+            return redirect("/marketdata/daily-setup/")
+    except Exception:
+        pass
+
+    # Ensure subscription/trial exists
+    sub = _get_or_create_subscription(request.user)
+
+    return render(request, "accounts/onboarding.html", {
+        "sub": sub,
+        "trial_days": sub.trial_days_remaining if sub.is_on_trial else 7,
+    })
 
 
 # ── Strategy Builder ──────────────────────────────────────────────────────────

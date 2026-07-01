@@ -1,0 +1,630 @@
+{% extends 'marketdata/base_trading.html' %}
+{% load static %}
+
+{% block title %}Strategy Guide — StrykeX AutoTrade{% endblock %}
+
+{% block extra_css %}
+:root { --g: #22C55E; --r: #EF4444; --b: #3B82F6; --am: #F59E0B; --pu: #A855F7; --cy: #06B6D4; --or: #F97316; }
+
+.guide-hero {
+  background: linear-gradient(135deg, rgba(59,130,246,.10) 0%, rgba(168,85,247,.07) 100%);
+  border: 1px solid rgba(59,130,246,.25); border-radius: 18px;
+  padding: 36px 32px; margin-bottom: 28px; position: relative; overflow: hidden;
+}
+.guide-hero::before {
+  content:''; position:absolute; inset:0;
+  background: radial-gradient(circle at 70% 50%, rgba(168,85,247,.06) 0%, transparent 60%);
+}
+.hero-badge { display:inline-flex; align-items:center; gap:8px; background:rgba(59,130,246,.15); border:1px solid rgba(59,130,246,.3); border-radius:20px; padding:4px 14px; font-size:12px; color:var(--b); font-weight:700; letter-spacing:.5px; margin-bottom:16px; }
+.guide-hero h1 { font-size:32px; font-weight:900; color:#F8FAFC; margin:0 0 10px; line-height:1.2; }
+.guide-hero h1 span { color:var(--b); }
+.guide-hero p { color:#94A3B8; font-size:15px; max-width:620px; line-height:1.75; margin:0; }
+
+.stats-strip { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:28px; }
+.stat-card { background:var(--bg-card); border:1px solid var(--b2); border-radius:12px; padding:18px; text-align:center; }
+.stat-num { font-size:28px; font-weight:900; font-family:'JetBrains Mono',monospace; }
+.stat-lbl { font-size:11px; color:#64748B; margin-top:4px; letter-spacing:.5px; text-transform:uppercase; }
+
+/* Navigation tabs */
+.guide-tabs { display:flex; gap:8px; margin-bottom:24px; flex-wrap:wrap; }
+.guide-tab { padding:8px 16px; border-radius:8px; border:1px solid var(--b2); background:var(--bg-card); color:#94A3B8; font-size:13px; font-weight:600; cursor:pointer; transition:all .15s; white-space:nowrap; }
+.guide-tab.active,.guide-tab:hover { border-color:var(--b); color:var(--b); background:rgba(59,130,246,.1); }
+.guide-tab.c-green { --tc:#22C55E; }
+.guide-tab.c-amber { --tc:#F59E0B; }
+.guide-tab.c-blue  { --tc:#3B82F6; }
+.guide-tab.c-purple{ --tc:#A855F7; }
+.guide-tab.c-cyan  { --tc:#06B6D4; }
+.guide-tab.c-orange{ --tc:#F97316; }
+.guide-tab.active.c-green  { border-color:#22C55E; color:#22C55E; background:rgba(34,197,94,.1); }
+.guide-tab.active.c-amber  { border-color:#F59E0B; color:#F59E0B; background:rgba(245,158,11,.1); }
+.guide-tab.active.c-blue   { border-color:#3B82F6; color:#3B82F6; background:rgba(59,130,246,.1); }
+.guide-tab.active.c-purple { border-color:#A855F7; color:#A855F7; background:rgba(168,85,247,.1); }
+.guide-tab.active.c-cyan   { border-color:#06B6D4; color:#06B6D4; background:rgba(6,182,212,.1); }
+.guide-tab.active.c-orange { border-color:#F97316; color:#F97316; background:rgba(249,115,22,.1); }
+
+/* Content panes */
+.guide-pane { display:none; }
+.guide-pane.active { display:block; }
+
+/* Category header */
+.cat-header { background:var(--bg-card); border:1px solid var(--b2); border-radius:14px; padding:20px 24px; margin-bottom:20px; display:flex; align-items:flex-start; gap:20px; }
+.cat-icon { width:48px; height:48px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:20px; flex-shrink:0; }
+.cat-icon.green  { background:rgba(34,197,94,.15);  color:#22C55E; }
+.cat-icon.amber  { background:rgba(245,158,11,.15); color:#F59E0B; }
+.cat-icon.blue   { background:rgba(59,130,246,.15); color:#3B82F6; }
+.cat-icon.purple { background:rgba(168,85,247,.15); color:#A855F7; }
+.cat-icon.cyan   { background:rgba(6,182,212,.15);  color:#06B6D4; }
+.cat-icon.orange { background:rgba(249,115,22,.15); color:#F97316; }
+.cat-info h2 { font-size:18px; font-weight:800; color:#F8FAFC; margin:0 0 6px; }
+.cat-info p  { font-size:13px; color:#94A3B8; margin:0; line-height:1.6; }
+.cat-count { margin-left:auto; text-align:right; flex-shrink:0; }
+.cat-count span { display:block; font-size:26px; font-weight:900; font-family:'JetBrains Mono',monospace; color:#F8FAFC; }
+.cat-count small { font-size:11px; color:#64748B; text-transform:uppercase; letter-spacing:.5px; }
+
+/* Strategy cards grid */
+.strategy-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; margin-bottom:28px; }
+.strat-card { background:var(--bg-card); border:1px solid var(--b2); border-radius:12px; padding:18px; transition:border-color .2s; }
+.strat-card:hover { border-color:rgba(59,130,246,.4); }
+.strat-name { font-size:14px; font-weight:700; color:#F1F5F9; margin:0 0 6px; }
+.strat-desc { font-size:12px; color:#64748B; line-height:1.5; margin:0 0 12px; min-height:36px; }
+.strat-params { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+.param-chip { padding:3px 9px; border-radius:6px; font-size:11px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+.chip-sl  { background:rgba(239,68,68,.15);  color:#EF4444; }
+.chip-t1  { background:rgba(34,197,94,.15);  color:#22C55E; }
+.chip-t2  { background:rgba(59,130,246,.15); color:#3B82F6; }
+.chip-vix { background:rgba(245,158,11,.15); color:#F59E0B; }
+.chip-time{ background:rgba(168,85,247,.15); color:#A855F7; }
+.strat-bt { display:flex; align-items:center; gap:8px; padding-top:10px; border-top:1px solid rgba(255,255,255,.04); }
+.bt-win  { font-size:11px; font-weight:700; color:#22C55E; }
+.bt-ret  { font-size:11px; font-weight:700; color:#3B82F6; }
+.bt-na   { font-size:11px; color:#475569; }
+.bt-label{ font-size:10px; color:#64748B; }
+
+/* How it works flow */
+.flow-section { background:var(--bg-card); border:1px solid var(--b2); border-radius:14px; padding:24px; margin-bottom:20px; }
+.flow-section h3 { font-size:15px; font-weight:800; color:#F1F5F9; margin:0 0 16px; display:flex; align-items:center; gap:10px; }
+.flow-steps { display:flex; gap:0; align-items:stretch; }
+.flow-step { flex:1; text-align:center; padding:16px 12px; position:relative; }
+.flow-step::after { content:''; position:absolute; right:0; top:50%; transform:translateY(-50%); width:0; height:0; border-top:8px solid transparent; border-bottom:8px solid transparent; border-left:10px solid rgba(59,130,246,.3); }
+.flow-step:last-child::after { display:none; }
+.flow-step-icon { width:40px; height:40px; border-radius:50%; background:rgba(59,130,246,.15); border:2px solid rgba(59,130,246,.3); display:flex; align-items:center; justify-content:center; margin:0 auto 8px; font-size:16px; color:var(--b); }
+.flow-step-title { font-size:12px; font-weight:700; color:#F1F5F9; margin-bottom:4px; }
+.flow-step-desc  { font-size:11px; color:#64748B; line-height:1.4; }
+
+/* Risk levels */
+.risk-table { width:100%; border-collapse:collapse; }
+.risk-table th { text-align:left; padding:10px 14px; font-size:11px; color:#64748B; text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid var(--b2); }
+.risk-table td { padding:12px 14px; font-size:13px; border-bottom:1px solid rgba(255,255,255,.04); }
+.risk-badge { display:inline-flex; align-items:center; gap:4px; padding:3px 10px; border-radius:5px; font-size:11px; font-weight:700; }
+.risk-high   { background:rgba(239,68,68,.15);  color:#EF4444; }
+.risk-med    { background:rgba(245,158,11,.15);  color:#F59E0B; }
+.risk-low    { background:rgba(34,197,94,.15);   color:#22C55E; }
+
+/* Deploy guide */
+.deploy-steps { counter-reset:step; }
+.deploy-step { display:flex; gap:16px; padding:16px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+.deploy-step:last-child { border-bottom:none; }
+.step-num { width:32px; height:32px; border-radius:50%; background:var(--b); color:#fff; font-weight:900; font-size:13px; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.step-content h4 { font-size:13px; font-weight:700; color:#F1F5F9; margin:0 0 4px; }
+.step-content p  { font-size:12px; color:#64748B; margin:0; line-height:1.5; }
+.step-content code { background:rgba(59,130,246,.1); border:1px solid rgba(59,130,246,.2); border-radius:4px; padding:1px 6px; font-size:11px; color:#93C5FD; font-family:'JetBrains Mono',monospace; }
+
+/* Best picks table */
+.picks-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+.pick-card { background:var(--bg-card); border-radius:12px; padding:16px; border:1px solid var(--b2); }
+.pick-card.top { border-color:rgba(34,197,94,.3); background:rgba(34,197,94,.04); }
+.pick-label { font-size:10px; color:#64748B; text-transform:uppercase; letter-spacing:.5px; margin-bottom:8px; }
+.pick-name  { font-size:14px; font-weight:800; color:#F1F5F9; margin-bottom:6px; }
+.pick-stats { display:flex; gap:12px; }
+.pick-stat  { text-align:center; }
+.pick-stat .val { font-size:18px; font-weight:900; font-family:'JetBrains Mono',monospace; }
+.pick-stat .lbl { font-size:10px; color:#64748B; }
+
+/* Glossary */
+.glossary-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; }
+.gloss-item { background:var(--bg-card); border:1px solid var(--b2); border-radius:10px; padding:14px 16px; }
+.gloss-term { font-size:13px; font-weight:800; color:#93C5FD; margin-bottom:4px; }
+.gloss-def  { font-size:12px; color:#94A3B8; line-height:1.5; }
+
+/* Alert box */
+.alert-box { border-radius:10px; padding:14px 16px; margin-bottom:16px; display:flex; gap:12px; }
+.alert-info    { background:rgba(59,130,246,.08); border:1px solid rgba(59,130,246,.2); }
+.alert-warning { background:rgba(245,158,11,.08); border:1px solid rgba(245,158,11,.2); }
+.alert-success { background:rgba(34,197,94,.08);  border:1px solid rgba(34,197,94,.2); }
+.alert-box i { font-size:16px; flex-shrink:0; margin-top:1px; }
+.alert-info i    { color:var(--b); }
+.alert-warning i { color:var(--am); }
+.alert-success i { color:var(--g); }
+.alert-box p { font-size:13px; color:#94A3B8; margin:0; line-height:1.5; }
+
+@media(max-width:768px) {
+  .stats-strip { grid-template-columns:repeat(2,1fr); }
+  .strategy-grid { grid-template-columns:1fr; }
+  .flow-steps { flex-direction:column; }
+  .flow-step::after { display:none; }
+  .picks-grid { grid-template-columns:1fr; }
+  .glossary-grid { grid-template-columns:1fr; }
+}
+{% endblock %}
+
+{% block content %}
+<div style="max-width:1100px;margin:0 auto;padding:0 4px 60px;">
+
+<!-- HERO -->
+<div class="guide-hero">
+  <div class="hero-badge"><i class="fa-solid fa-book-open-reader"></i> COMPLETE GUIDE</div>
+  <h1>StrykeX <span>Strategy Guide</span></h1>
+  <p>Everything you need to understand, deploy, and profit from our automated trading strategies. {{ total_strategies }} strategies across 6 categories — explained simply.</p>
+</div>
+
+<!-- STATS STRIP -->
+<div class="stats-strip">
+  <div class="stat-card">
+    <div class="stat-num" style="color:#3B82F6;">{{ total_strategies }}</div>
+    <div class="stat-lbl">Total Strategies</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num" style="color:#22C55E;">3</div>
+    <div class="stat-lbl">Trade Categories</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num" style="color:#F59E0B;">90d</div>
+    <div class="stat-lbl">Backtest Period</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num" style="color:#A855F7;">24/7</div>
+    <div class="stat-lbl">Bot Monitoring</div>
+  </div>
+</div>
+
+<!-- HOW IT ALL WORKS -->
+<div class="flow-section" style="margin-bottom:28px;">
+  <h3><i class="fa-solid fa-sitemap" style="color:var(--b);"></i> How the Algo Engine Works</h3>
+  <div class="flow-steps">
+    <div class="flow-step">
+      <div class="flow-step-icon"><i class="fa-solid fa-satellite-dish"></i></div>
+      <div class="flow-step-title">Live Data</div>
+      <div class="flow-step-desc">Spot price, VIX, PCR, OI from Upstox + NSE feed every 5 min</div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-icon"><i class="fa-solid fa-brain"></i></div>
+      <div class="flow-step-title">Strategy Plugin</div>
+      <div class="flow-step-desc">Your deployed algo's plugin runs — checks all conditions</div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-icon"><i class="fa-solid fa-filter"></i></div>
+      <div class="flow-step-title">Risk Gates</div>
+      <div class="flow-step-desc">VIX, PCR, confidence score, margin, daily loss limit checked</div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-icon"><i class="fa-solid fa-bolt"></i></div>
+      <div class="flow-step-title">Order Placed</div>
+      <div class="flow-step-desc">Buy order → SL order → target monitoring via Upstox API</div>
+    </div>
+    <div class="flow-step">
+      <div class="flow-step-icon"><i class="fa-solid fa-chart-area"></i></div>
+      <div class="flow-step-title">Track & Exit</div>
+      <div class="flow-step-desc">Trailing SL, T1 partial exit, EOD force-close at 3:28 PM</div>
+    </div>
+  </div>
+</div>
+
+<!-- QUICK START DEPLOY GUIDE -->
+<div class="flow-section" style="margin-bottom:28px;">
+  <h3><i class="fa-solid fa-rocket" style="color:#22C55E;"></i> How to Deploy an Algo — 5 Steps</h3>
+  <div class="deploy-steps">
+    <div class="deploy-step">
+      <div class="step-num">1</div>
+      <div class="step-content">
+        <h4>Connect Your Broker</h4>
+        <p>Go to <a href="/autotrade/broker-setup/" style="color:var(--b);">Broker Setup</a> → connect Upstox (or Kite/Dhan). Enter your API key. You'll be redirected to broker login. This generates a daily token. <strong>Do this before 9:15 AM every morning.</strong></p>
+      </div>
+    </div>
+    <div class="deploy-step">
+      <div class="step-num">2</div>
+      <div class="step-content">
+        <h4>Browse the Algo Vault</h4>
+        <p>Go to <a href="/autotrade/algo-vault/" style="color:var(--b);">Algo Vault</a> → pick a strategy that matches your style. Each algo shows backtest results, required capital, and risk profile. Read the description carefully.</p>
+      </div>
+    </div>
+    <div class="deploy-step">
+      <div class="step-num">3</div>
+      <div class="step-content">
+        <h4>Deploy in Paper Mode First</h4>
+        <p>Click <code>Deploy</code> on any algo → keep <strong>Paper Mode ON</strong> for 1-2 weeks. Paper mode simulates trades without using real money. Watch the signals, check execution, understand the strategy behavior.</p>
+      </div>
+    </div>
+    <div class="deploy-step">
+      <div class="step-num">4</div>
+      <div class="step-content">
+        <h4>Go Live After Validation</h4>
+        <p>Once you're satisfied with paper results → go to <a href="/autotrade/active-bots/" style="color:var(--b);">Active Bots</a> → click <code>Go Live</code>. Set your capital per lot and daily loss limit. Start with 1 lot minimum.</p>
+      </div>
+    </div>
+    <div class="deploy-step">
+      <div class="step-num">5</div>
+      <div class="step-content">
+        <h4>Monitor Daily P&L</h4>
+        <p>Check <a href="/autotrade/open-trades/" style="color:var(--b);">Open Positions</a> during market hours. Review daily P&L in <a href="/autotrade/pnl-book/" style="color:var(--b);">P&L Book</a>. Use the <strong>Kill Switch</strong> to stop all algos instantly if needed.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOP PICKS -->
+<div class="flow-section" style="margin-bottom:28px;">
+  <h3><i class="fa-solid fa-trophy" style="color:#F59E0B;"></i> Best Strategies by Profile (90-Day Backtest)</h3>
+  <div class="picks-grid">
+    <div class="pick-card top">
+      <div class="pick-label">Best for Beginners</div>
+      <div class="pick-name">Gap Fill Reversal</div>
+      <div class="pick-stats">
+        <div class="pick-stat"><div class="val" style="color:#22C55E;">70%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+174%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:#F59E0B;">10</div><div class="lbl">Trades</div></div>
+      </div>
+    </div>
+    <div class="pick-card top">
+      <div class="pick-label">Best Option Selling</div>
+      <div class="pick-name">Iron Condor</div>
+      <div class="pick-stats">
+        <div class="pick-stat"><div class="val" style="color:#22C55E;">54%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+312%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:#F59E0B;">43</div><div class="lbl">Trades</div></div>
+      </div>
+    </div>
+    <div class="pick-card top">
+      <div class="pick-label">Best SMC Strategy</div>
+      <div class="pick-name">Fair Value Gap (SMC)</div>
+      <div class="pick-stats">
+        <div class="pick-stat"><div class="val" style="color:#22C55E;">60%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+36%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:#F59E0B;">5</div><div class="lbl">Trades</div></div>
+      </div>
+    </div>
+    <div class="pick-card">
+      <div class="pick-label">Best for Trending Market</div>
+      <div class="pick-name">Trend Day Ride</div>
+      <div class="pick-stats">
+        <div class="pick-stat"><div class="val" style="color:#22C55E;">57%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+80%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:#F59E0B;">7</div><div class="lbl">Trades</div></div>
+      </div>
+    </div>
+    <div class="pick-card">
+      <div class="pick-label">Best Premium Seller</div>
+      <div class="pick-name">Short Straddle</div>
+      <div class="pick-stats">
+        <div class="pick-stat"><div class="val" style="color:#22C55E;">56%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+220%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:#F59E0B;">54</div><div class="lbl">Trades</div></div>
+      </div>
+    </div>
+    <div class="pick-card">
+      <div class="pick-label">Best Smart Money</div>
+      <div class="pick-name">Liquidity Sweep</div>
+      <div class="pick-stats">
+        <div class="pick-stat"><div class="val" style="color:#22C55E;">40%</div><div class="lbl">Win Rate</div></div>
+        <div class="pick-stat"><div class="val" style="color:#3B82F6;">+33%</div><div class="lbl">90d Return</div></div>
+        <div class="pick-stat"><div class="val" style="color:#F59E0B;">5</div><div class="lbl">Trades</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="guide-tabs" id="guideTabs">
+  <button class="guide-tab active c-blue" onclick="switchTab('overview', this)"><i class="fa-solid fa-house"></i> Overview</button>
+  {% for key, cat in categories %}
+  <button class="guide-tab c-{{ cat.color }}" onclick="switchTab('{{ key }}', this)"><i class="fa-solid {{ cat.icon }}"></i> {{ cat.label }} ({{ cat.strategies|length }})</button>
+  {% endfor %}
+  <button class="guide-tab c-orange" onclick="switchTab('risk', this)"><i class="fa-solid fa-shield-halved"></i> Risk Rules</button>
+  <button class="guide-tab" onclick="switchTab('glossary', this)"><i class="fa-solid fa-spell-check"></i> Glossary</button>
+</div>
+
+<!-- OVERVIEW PANE -->
+<div class="guide-pane active" id="pane-overview">
+  <div class="alert-box alert-success">
+    <i class="fa-solid fa-circle-check"></i>
+    <p><strong>All {{ total_strategies }} strategies tested and verified.</strong> Zero import errors. Backtest runs on 90-day synthetic data (BHAV real data integration in progress).</p>
+  </div>
+  <div class="alert-box alert-warning">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <p><strong>Start with Paper Mode.</strong> Every algo defaults to paper trading. No real orders until you explicitly click "Go Live". Daily loss limit is auto-enforced (default ₹3,000).</p>
+  </div>
+  <div class="alert-box alert-info">
+    <i class="fa-solid fa-circle-info"></i>
+    <p><strong>Which strategy should you choose?</strong> Beginners → Gap Fill Reversal or VWAP Reclaim. Experienced → SMC Order Block or Wyckoff. Premium sellers → Iron Condor or Short Straddle. All require VIX &lt; 22 for safety.</p>
+  </div>
+
+  <!-- Risk comparison table -->
+  <div class="flow-section">
+    <h3><i class="fa-solid fa-table" style="color:var(--b);"></i> Strategy Category Comparison</h3>
+    <table class="risk-table">
+      <thead>
+        <tr>
+          <th>Category</th><th>Capital Needed</th><th>Skill Level</th><th>Risk</th><th>Frequency</th><th>Best Market</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td style="color:#22C55E;font-weight:700;">Option Buying</td>
+          <td>₹5,000–₹15,000/lot</td>
+          <td>Beginner–Mid</td>
+          <td><span class="risk-badge risk-high">HIGH</span></td>
+          <td>3–10 trades/week</td>
+          <td>Trending + volatile</td>
+        </tr>
+        <tr>
+          <td style="color:#F59E0B;font-weight:700;">Option Selling</td>
+          <td>₹50,000–₹2L/lot</td>
+          <td>Advanced</td>
+          <td><span class="risk-badge risk-med">MEDIUM</span></td>
+          <td>2–5 trades/week</td>
+          <td>Sideways, low VIX</td>
+        </tr>
+        <tr>
+          <td style="color:#3B82F6;font-weight:700;">Futures</td>
+          <td>₹30,000–₹1L/lot</td>
+          <td>Intermediate</td>
+          <td><span class="risk-badge risk-high">HIGH</span></td>
+          <td>5–15 trades/week</td>
+          <td>Strong directional</td>
+        </tr>
+        <tr>
+          <td style="color:#A855F7;font-weight:700;">Smart Money (SMC)</td>
+          <td>₹5,000–₹15,000/lot</td>
+          <td>Advanced</td>
+          <td><span class="risk-badge risk-med">MEDIUM</span></td>
+          <td>1–3 trades/week</td>
+          <td>Any — precision entries</td>
+        </tr>
+        <tr>
+          <td style="color:#06B6D4;font-weight:700;">Wyckoff</td>
+          <td>₹5,000–₹15,000/lot</td>
+          <td>Expert</td>
+          <td><span class="risk-badge risk-low">LOW</span></td>
+          <td>1–2 trades/week</td>
+          <td>Accumulation/Distribution</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- CATEGORY PANES -->
+{% for key, cat in categories %}
+<div class="guide-pane" id="pane-{{ key }}">
+  <div class="cat-header">
+    <div class="cat-icon {{ cat.color }}"><i class="fa-solid {{ cat.icon }}"></i></div>
+    <div class="cat-info">
+      <h2>{{ cat.label }}</h2>
+      <p>{{ cat.desc }}</p>
+    </div>
+    <div class="cat-count">
+      <span>{{ cat.strategies|length }}</span>
+      <small>strategies</small>
+    </div>
+  </div>
+
+  <div class="strategy-grid">
+    {% for s in cat.strategies %}
+    <div class="strat-card">
+      <div class="strat-name"><i class="fa-solid fa-code-branch" style="color:#475569;font-size:10px;margin-right:5px;"></i>{{ s.name }}</div>
+      <div class="strat-desc">{{ s.description|default:"Advanced strategy plugin with entry conditions, risk management, and AI explanation." }}</div>
+      <div class="strat-params">
+        {% if s.sl_pct %}
+        <span class="param-chip chip-sl">SL {{ s.sl_pct|floatformat:0 }}%</span>
+        {% endif %}
+        {% if s.t1_pct %}
+        <span class="param-chip chip-t1">T1 +{{ s.t1_pct|floatformat:0 }}%</span>
+        {% endif %}
+        {% if s.t2_pct %}
+        <span class="param-chip chip-t2">T2 +{{ s.t2_pct|floatformat:0 }}%</span>
+        {% endif %}
+        {% if s.vix_max %}
+        <span class="param-chip chip-vix">VIX &lt; {{ s.vix_max|floatformat:0 }}</span>
+        {% endif %}
+        <span class="param-chip chip-time">{{ s.time_start }}–{{ s.time_end }}</span>
+      </div>
+      <div class="strat-bt">
+        {% if s.win_rate %}
+          <span class="bt-win">{{ s.win_rate }}% Win</span>
+          <span class="bt-label">·</span>
+          <span class="bt-ret">{% if s.total_return > 0 %}+{% endif %}{{ s.total_return }}% Return</span>
+          <span class="bt-label">·</span>
+          <span class="bt-na">{{ s.trades }} trades (90d)</span>
+        {% else %}
+          <span class="bt-na">Backtest available — run <code>manage.py backtest_strategies</code></span>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endfor %}
+
+<!-- RISK RULES PANE -->
+<div class="guide-pane" id="pane-risk">
+  <div class="alert-box alert-warning">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <p><strong>Risk Management is non-negotiable.</strong> The platform enforces these rules automatically in live mode. In paper mode, all rules are simulated but no real money is used.</p>
+  </div>
+
+  <div class="flow-section">
+    <h3><i class="fa-solid fa-shield" style="color:#EF4444;"></i> Automatic Safety Guards</h3>
+    <div class="deploy-steps">
+      <div class="deploy-step">
+        <div class="step-num" style="background:#EF4444;">1</div>
+        <div class="step-content">
+          <h4>Daily Loss Limit</h4>
+          <p>When your total P&L for the day hits the configured daily loss limit (default ₹3,000), the engine stops placing new orders. Existing positions continue until their SL/Target. Resets at midnight.</p>
+        </div>
+      </div>
+      <div class="deploy-step">
+        <div class="step-num" style="background:#EF4444;">2</div>
+        <div class="step-content">
+          <h4>Stop Loss on Every Trade</h4>
+          <p>For Options: SL placed at 25% below entry premium. For Futures: SL at 0.7–1.5% below entry. SL order is placed with the broker immediately after the buy order, as a <code>SL-M</code> order.</p>
+        </div>
+      </div>
+      <div class="deploy-step">
+        <div class="step-num" style="background:#F59E0B;">3</div>
+        <div class="step-content">
+          <h4>VIX Gate — VIX &gt; 22 = No New Trades</h4>
+          <p>When India VIX exceeds 22 (high uncertainty/panic), no new option buying orders are placed. Option selling strategies use VIX &lt; 20 gate. This is the single most important safety filter.</p>
+        </div>
+      </div>
+      <div class="deploy-step">
+        <div class="step-num" style="background:#F59E0B;">4</div>
+        <div class="step-content">
+          <h4>Max Open Positions</h4>
+          <p>You set the maximum number of simultaneous positions (default: 2). The engine will not place a new order if this limit is reached, even if a strong signal fires.</p>
+        </div>
+      </div>
+      <div class="deploy-step">
+        <div class="step-num" style="background:#22C55E;">5</div>
+        <div class="step-content">
+          <h4>EOD Force-Close at 3:28 PM</h4>
+          <p>All open F&O positions are force-closed at 3:28 PM IST to avoid overnight risk and margin issues. NSE begins closing procedures at 3:30 PM. This is mandatory for all intraday MIS orders.</p>
+        </div>
+      </div>
+      <div class="deploy-step">
+        <div class="step-num" style="background:#22C55E;">6</div>
+        <div class="step-content">
+          <h4>Margin Check Before Order</h4>
+          <p>The engine checks available margin ≥ required margin × 1.25 before placing any order. If margin is insufficient, the order is skipped with a log entry. No partial orders.</p>
+        </div>
+      </div>
+      <div class="deploy-step">
+        <div class="step-num" style="background:#3B82F6;">7</div>
+        <div class="step-content">
+          <h4>Trailing Stop Loss (T1 hit)</h4>
+          <p>When price hits Target 1, 50% of position is booked. The remaining half's SL is moved to breakeven + 5%. This locks in profit on the second half. Trailing continues if price moves higher.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="flow-section">
+    <h3><i class="fa-solid fa-gauge-high" style="color:#3B82F6;"></i> Reading Confidence Score (0–100)</h3>
+    <table class="risk-table">
+      <thead><tr><th>Score</th><th>Grade</th><th>Action</th><th>Position Size</th></tr></thead>
+      <tbody>
+        <tr><td style="color:#22C55E;font-weight:700;">80–100</td><td>A+</td><td>High conviction — enter</td><td>Full size (1–2 lots)</td></tr>
+        <tr><td style="color:#22C55E;font-weight:700;">70–79</td><td>A</td><td>Strong signal — enter</td><td>Full size</td></tr>
+        <tr><td style="color:#3B82F6;font-weight:700;">60–69</td><td>B</td><td>Moderate — enter carefully</td><td>Half size</td></tr>
+        <tr><td style="color:#F59E0B;font-weight:700;">50–59</td><td>C</td><td>Weak — paper only</td><td>Skip in live mode</td></tr>
+        <tr><td style="color:#EF4444;font-weight:700;">&lt; 50</td><td>D</td><td>No signal — skip</td><td>Do not enter</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- GLOSSARY PANE -->
+<div class="guide-pane" id="pane-glossary">
+  <div class="glossary-grid">
+    <div class="gloss-item">
+      <div class="gloss-term">VIX (India VIX)</div>
+      <div class="gloss-def">Volatility Index — measures expected market volatility for the next 30 days. VIX &lt; 15 = calm, 15–22 = moderate, &gt; 22 = high fear. High VIX = expensive options and increased risk.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">PCR (Put-Call Ratio)</div>
+      <div class="gloss-def">Total Put OI ÷ Total Call OI. PCR &lt; 0.8 = bullish (more calls than puts). PCR &gt; 1.2 = bearish (more puts). PCR near 1.0 = neutral/range-bound market.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">ATM (At The Money)</div>
+      <div class="gloss-def">The options strike price closest to current spot price. ATM options have the highest liquidity and delta of ~0.5 (move ₹0.50 for every ₹1 spot move).</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">OI (Open Interest)</div>
+      <div class="gloss-def">Total number of outstanding option contracts. High OI at a strike = strong support/resistance. Rising OI with rising price = strong bullish trend. Falling OI = position unwinding.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">SL (Stop Loss)</div>
+      <div class="gloss-def">The price at which the position is automatically closed to limit loss. For options, expressed as % of premium paid. E.g., SL 25% means if you paid ₹100, exit at ₹75.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">T1 / T2 (Target 1 / Target 2)</div>
+      <div class="gloss-def">Profit exit levels. T1 is where 50% of position is booked. T2 is where the remaining 50% exits. E.g., T1 +35%, T2 +65% means exit half at ₹135 and rest at ₹165 if bought at ₹100.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">VWAP (Volume Weighted Average Price)</div>
+      <div class="gloss-def">Average price weighted by volume throughout the day. Institutional benchmark — price above VWAP = buyers in control. Price below = sellers. Used as dynamic support/resistance.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">EMA (Exponential Moving Average)</div>
+      <div class="gloss-def">Average price giving more weight to recent data. EMA9 &gt; EMA21 = short-term uptrend. Price above EMA50 = medium-term uptrend. Used for trend direction confirmation.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">ORB (Opening Range Breakout)</div>
+      <div class="gloss-def">The high and low formed in the first 15 minutes (9:15–9:30 AM). A break above this range signals bullish intent; break below = bearish. One of the highest-probability intraday setups.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">CPR (Central Pivot Range)</div>
+      <div class="gloss-def">Calculated from previous day's High, Low, Close. Three levels: TC (Top Central), BC (Bottom Central), PP (Pivot Point). Narrow CPR = directional day expected. Wide CPR = range-bound day.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">BOS (Break of Structure)</div>
+      <div class="gloss-def">Smart Money Concepts term — when price breaks a significant swing high (bullish BOS) or swing low (bearish BOS), confirming a new trend direction. First sign of institutional intent.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">CHoCH (Change of Character)</div>
+      <div class="gloss-def">In SMC — the first counter-trend swing that breaks the most recent opposite swing point. Signals a potential trend reversal. More significant than BOS for reversals.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">Order Block</div>
+      <div class="gloss-def">The last bearish candle before a bullish impulse move (bullish OB) or last bullish candle before a bearish impulse (bearish OB). When price returns to an OB, institutions often re-enter.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">FVG (Fair Value Gap)</div>
+      <div class="gloss-def">A 3-candle pattern where candle 1 high and candle 3 low don't overlap — leaving a "gap" that price typically fills. Bullish FVG = support. Bearish FVG = resistance.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">POC (Point of Control)</div>
+      <div class="gloss-def">In Volume Profile — the price level where the highest volume was traded. Acts as a strong magnet — price repeatedly returns to POC after moving away. Key support/resistance in VPIE engine.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">Delta (Options Greek)</div>
+      <div class="gloss-def">Measures how much an option's price moves for ₹1 move in the underlying. ATM delta ≈ 0.50. Deep ITM delta ≈ 1.0. Deep OTM delta ≈ 0. Higher delta = more sensitive to price moves.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">Theta (Time Decay)</div>
+      <div class="gloss-def">Daily erosion of option premium due to time passing. Options lose value every day even if the underlying doesn't move. Hurts option buyers; helps sellers. Theta accelerates near expiry.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">IV Rank (IVR)</div>
+      <div class="gloss-def">Where current IV stands relative to its 52-week range. IVR &lt; 30 = cheap options (buy). IVR &gt; 70 = expensive options (sell). Used to decide whether to buy or sell options premium.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">R:R (Risk Reward Ratio)</div>
+      <div class="gloss-def">Potential profit ÷ potential loss. R:R of 1.4 means: risk ₹100 to make ₹140. A strategy with 40% win rate but R:R of 2.0 is profitable. Minimum recommended R:R is 1.3.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">Paper Mode</div>
+      <div class="gloss-def">Simulated trading — all signals fire and trades are logged, but NO real broker orders are placed. Essential for testing new strategies before going live. All algos start in paper mode by default.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">MIS / NRML (Order Types)</div>
+      <div class="gloss-def">MIS = Margin Intraday Squareoff. Auto-cancelled by broker at 3:20 PM. NRML = Normal position, can carry overnight. All intraday F&O trades use MIS. Platform force-closes at 3:28 PM.</div>
+    </div>
+    <div class="gloss-item">
+      <div class="gloss-term">Liquidity Sweep</div>
+      <div class="gloss-def">When price briefly moves past equal highs/lows (where retail stop-losses cluster), then reverses sharply. Institutions "sweep" stops to fill their orders at better prices. Highly reliable reversal signal.</div>
+    </div>
+  </div>
+</div>
+
+</div><!-- /container -->
+
+<script>
+function switchTab(id, btn) {
+  document.querySelectorAll('.guide-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.guide-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('pane-' + id).classList.add('active');
+  btn.classList.add('active');
+  // Apply color class back
+  window.scrollTo({top: document.getElementById('guideTabs').offsetTop - 80, behavior: 'smooth'});
+}
+</script>
+{% endblock %}

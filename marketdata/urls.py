@@ -43,6 +43,7 @@ urlpatterns = [
     # 📊 HISTORICAL DATA API (React page)
     # =============================
     path("api/historical/", views.historical_data_api, name="historical_data_api"),
+    path("api/intraday/", views.intraday_candle_api, name="intraday_candle_api"),
     # =============================
     # 📊 PATTERN DETECTION APIS
     # =============================

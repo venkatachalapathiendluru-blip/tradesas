@@ -45,17 +45,91 @@ def _load_plugins() -> dict:
 
     try:
         # Force plugin auto-discovery by importing the plugins package
-        import strategy.plugins.orb          # noqa: F401
-        import strategy.plugins.vwap_cross   # noqa: F401
-        import strategy.plugins.wyckoff      # noqa: F401
-        import strategy.plugins.smart_money  # noqa: F401
-        import strategy.plugins.option_buying  # noqa: F401
+        import strategy.plugins.orb              # noqa: F401
+        import strategy.plugins.vwap_cross       # noqa: F401
+        import strategy.plugins.wyckoff          # noqa: F401
+        import strategy.plugins.smart_money      # noqa: F401
+        import strategy.plugins.option_buying    # noqa: F401
+        import strategy.plugins.short_straddle    # noqa: F401
+        import strategy.plugins.momentum_stock    # noqa: F401
+        import strategy.plugins.earnings_breakout # noqa: F401
+        import strategy.plugins.ema_crossover     # noqa: F401
+        import strategy.plugins.iron_condor       # noqa: F401
+        import strategy.plugins.pcr_momentum      # noqa: F401
+        # New comprehensive strategy libraries
+        import strategy.plugins.ob_strategies     # noqa: F401
+        import strategy.plugins.fut_strategies    # noqa: F401
+        import strategy.plugins.smc_full_strategies  # noqa: F401
 
         from strategy.base import registry
-        _PLUGIN_CACHE = {
-            name.lower().replace(" ", "_"): cls()
-            for name, cls in registry._strategies.items()
+
+        # Build cache keyed by full name-slug (e.g. "opening_range_breakout")
+        raw_cache: dict = {}
+        for name, cls in registry._strategies.items():
+            inst = cls()
+            key = name.lower().replace(" ", "_")
+            raw_cache[key] = inst
+
+        # Also register short alias slugs used in PreBuiltAlgo.strategy_plugin
+        _ALIASES = {
+            "option_buying":    "option_buying_(master_engine)",
+            "short_straddle":   "short_straddle_/_strangle",
+            "momentum_stock":   "momentum_stock_futures",
+            "earnings_breakout":"earnings_&_breakout_options",
+            "smart_money":      "smart_money_(smc)",
+            "orb":              "opening_range_breakout",
+            "ema_crossover":    "ema_crossover_momentum",
+            "iron_condor":      "iron_condor",
+            "pcr_momentum":     "pcr_momentum",
+            # New OB strategies
+            "ema_pullback":            "ema_pullback",
+            "liquidity_sweep":         "liquidity_sweep_reversal",
+            "vpoc_bounce":             "volume_profile_poc_bounce",
+            "cpr_breakout":            "cpr_breakout",
+            "gap_up":                  "gap_up_continuation",
+            "gap_fill":                "gap_fill_reversal",
+            "vwap_reclaim":            "vwap_reclaim_options",
+            "first_pullback":          "first_pullback_after_breakout",
+            "multi_timeframe":         "multi-timeframe_trend",
+            "fii_pcr":                 "fii_+_pcr_institutional_alignment",
+            "iv_expansion":            "iv_expansion_breakout",
+            "trend_day":               "trend_day_ride",
+            "opening_drive":           "opening_drive_options",
+            "bollinger_squeeze":       "bollinger_squeeze_breakout",
+            "rsi_divergence":          "rsi_divergence_options",
+            "bull_flag":               "bull_flag_options",
+            "supertrend_options":      "supertrend_options",
+            "donchian_options":        "donchian_channel_breakout_options",
+            "gamma_squeeze":           "gamma_squeeze",
+            "mean_reversion":          "mean_reversion_options",
+            # Futures strategies
+            "breakout_retest":         "breakout_retest_futures",
+            "triple_screen":           "triple_screen_futures",
+            "momentum_continuation":   "momentum_continuation_futures",
+            "session_hl":              "session_high_low_break_futures",
+            "atr_expansion":           "atr_volatility_expansion_futures",
+            "macd_cross":              "macd_signal_cross_futures",
+            "range_fade":              "range_bound_fade_futures",
+            "scalper_5m":              "scalper_5m_futures",
+            "donchian_turtle":         "donchian_turtle_futures",
+            "engulfing":               "price_action_engulfing_futures",
+            "fibonacci":               "fibonacci_retracement_futures",
+            "oi_directional":          "oi-based_futures_directional",
+            # SMC strategies
+            "bos_options":             "bos_options_(smc)",
+            "choch_options":           "choch_reversal_options_(smc)",
+            "order_block":             "order_block_bounce_options_(smc)",
+            "fvg_options":             "fair_value_gap_options_(smc)",
+            "premium_discount":        "premium_discount_zone_options_(smc)",
+            "liq_hunt_smc":            "liquidity_hunt_reversal_smc_options",
+            "smc_footprint":           "smc_institutional_footprint_futures",
+            "smc_ote":                 "smc_optimal_trade_entry_(ote)",
         }
+        for alias, canonical in _ALIASES.items():
+            if canonical in raw_cache and alias not in raw_cache:
+                raw_cache[alias] = raw_cache[canonical]
+
+        _PLUGIN_CACHE = raw_cache
         logger.info("[FUTURES RUNNER] Loaded plugins: %s", list(_PLUGIN_CACHE.keys()))
     except Exception as exc:
         logger.error("[FUTURES RUNNER] Plugin load failed: %s", exc)
@@ -76,7 +150,10 @@ def run_all_futures_strategies() -> str:
 
     deployments = list(
         StrategyDeployment.objects.filter(
-            strategy_type__in=["FUTURES_L", "FUTURES_S", "CUSTOM"],
+            strategy_type__in=[
+                "FUTURES_L", "FUTURES_S", "CUSTOM",
+                "CE_BUY", "PE_BUY", "STRADDLE", "STRANGLE",
+            ],
             state__in=["WAITING", "RUNNING"],
         ).select_related("user__autotrade_profile")
     )
@@ -240,13 +317,25 @@ def _resolve_plugin_name(dep) -> str:
 
     # 2. Name prefix
     name = (dep.name or "").split("|")[0].strip().lower().replace(" ", "_")
-    if name in ("orb", "opening_range_breakout", "vwap_cross", "wyckoff", "smart_money"):
+    known = (
+        "orb", "opening_range_breakout", "vwap_cross", "wyckoff",
+        "smart_money", "option_buying", "short_straddle",
+        "momentum_stock", "earnings_breakout",
+    )
+    if name in known:
         return name
 
     # 3. Default by strategy type
-    if dep.strategy_type == "FUTURES_S":
-        return "smart_money"
-    return "opening_range_breakout"  # safe default for FUTURES_L, CUSTOM
+    _type_defaults = {
+        "CE_BUY": "option_buying",
+        "PE_BUY": "option_buying",
+        "OPTION_BUY": "option_buying",  # legacy value
+        "STRADDLE": "short_straddle",
+        "STRANGLE": "short_straddle",
+        "FUTURES_L": "opening_range_breakout",
+        "FUTURES_S": "smart_money",
+    }
+    return _type_defaults.get(dep.strategy_type, "opening_range_breakout")
 
 
 def _build_market_data(index: str, instrument: str) -> dict:

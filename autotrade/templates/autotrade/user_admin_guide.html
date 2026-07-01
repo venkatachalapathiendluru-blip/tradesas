@@ -1,0 +1,679 @@
+{% extends 'marketdata/base_trading.html' %}
+{% load static %}
+
+{% block title %}User & Admin Guide — StrykeX{% endblock %}
+
+{% block extra_css %}
+/* ── Color tokens ── */
+:root{--adm:#8B5CF6;--pro:#3B82F6;--free:#22C55E;--warn:#F59E0B;--red:#EF4444;}
+
+/* ── Hero ── */
+.ug-hero{background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(139,92,246,.07));border:1px solid rgba(59,130,246,.25);border-radius:18px;padding:32px;margin-bottom:24px;position:relative;overflow:hidden;}
+.ug-hero h1{font-size:28px;font-weight:900;color:#F8FAFC;margin:0 0 8px;}
+.ug-hero p{color:#94A3B8;font-size:14px;margin:0;line-height:1.7;}
+
+/* ── Role cards ── */
+.role-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:28px;}
+.role-card{border-radius:14px;padding:20px;border:2px solid;}
+.role-card.admin{border-color:#8B5CF6;background:rgba(139,92,246,.06);}
+.role-card.pro  {border-color:#3B82F6;background:rgba(59,130,246,.06);}
+.role-card.free {border-color:#22C55E;background:rgba(34,197,94,.06);}
+.role-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:.5px;margin-bottom:12px;}
+.role-badge.admin{background:rgba(139,92,246,.2);color:#A78BFA;}
+.role-badge.pro  {background:rgba(59,130,246,.2);color:#60A5FA;}
+.role-badge.free {background:rgba(34,197,94,.2);color:#4ADE80;}
+.role-title{font-size:17px;font-weight:800;color:#F8FAFC;margin:0 0 4px;}
+.role-sub  {font-size:12px;color:#64748B;margin:0 0 14px;}
+.cred-box{background:rgba(0,0,0,.25);border-radius:8px;padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:12px;}
+.cred-box .lbl{color:#64748B;font-size:10px;letter-spacing:.5px;text-transform:uppercase;}
+.cred-box .val{color:#F8FAFC;font-weight:600;}
+.access-list{list-style:none;padding:0;margin:0;}
+.access-list li{font-size:12px;padding:3px 0;display:flex;align-items:flex-start;gap:6px;color:#94A3B8;}
+.access-list .yes{color:#22C55E;}
+.access-list .no {color:#EF4444;}
+.access-list .lim{color:#F59E0B;}
+
+/* ── Section cards ── */
+.ug-section{background:var(--bg-card);border:1px solid var(--b2);border-radius:14px;padding:22px 26px;margin-bottom:20px;}
+.ug-section h2{font-size:15px;font-weight:800;color:#F1F5F9;margin:0 0 16px;display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.06);}
+.ug-section h2 i{color:var(--accent);}
+
+/* ── Flow diagram ── */
+.flow-row{display:flex;gap:0;align-items:stretch;margin:8px 0;}
+.flow-node{flex:1;border-radius:10px;padding:14px 10px;text-align:center;position:relative;}
+.flow-node::after{content:'→';position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:#334155;font-size:18px;font-weight:700;z-index:1;}
+.flow-node:last-child::after{display:none;}
+.fn-admin{background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.25);}
+.fn-pro  {background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);}
+.fn-green{background:rgba(34,197,94,.12); border:1px solid rgba(34,197,94,.25);}
+.fn-amber{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.25);}
+.flow-node-icon{font-size:20px;margin-bottom:6px;}
+.flow-node-title{font-size:11px;font-weight:700;color:#F1F5F9;margin-bottom:3px;}
+.flow-node-desc{font-size:10px;color:#64748B;line-height:1.4;}
+
+/* ── Step list ── */
+.step-list{counter-reset:step;}
+.step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.step:last-child{border-bottom:none;}
+.step-num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0;margin-top:1px;}
+.step-num.admin{background:#8B5CF6;}
+.step-num.pro  {background:#3B82F6;}
+.step-num.green{background:#22C55E;}
+.step-num.amber{background:#F59E0B;}
+.step-content h4{font-size:13px;font-weight:700;color:#F1F5F9;margin:0 0 4px;}
+.step-content p{font-size:12px;color:#64748B;margin:0;line-height:1.5;}
+.step-content code{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);border-radius:4px;padding:1px 6px;font-size:11px;color:#93C5FD;font-family:'JetBrains Mono',monospace;}
+.step-content a{color:#60A5FA;}
+
+/* ── Access matrix table ── */
+.matrix-table{width:100%;border-collapse:collapse;}
+.matrix-table th{padding:10px 14px;font-size:11px;color:#64748B;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--b2);text-align:center;}
+.matrix-table th:first-child{text-align:left;}
+.matrix-table td{padding:10px 14px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center;}
+.matrix-table td:first-child{text-align:left;color:#F1F5F9;font-weight:600;}
+.matrix-table tr:hover td{background:rgba(255,255,255,.02);}
+.m-yes{color:#22C55E;font-weight:700;font-size:15px;}
+.m-no {color:#EF4444;font-weight:700;font-size:15px;}
+.m-lim{color:#F59E0B;font-weight:600;font-size:11px;}
+
+/* ── URL reference ── */
+.url-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
+.url-item{background:rgba(15,23,42,.5);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:10px 14px;}
+.url-path{font-family:'JetBrains Mono',monospace;font-size:11px;color:#60A5FA;margin-bottom:3px;}
+.url-desc{font-size:11px;color:#64748B;}
+
+/* ── Alert boxes ── */
+.alert{border-radius:10px;padding:12px 16px;margin:12px 0;display:flex;gap:10px;align-items:flex-start;}
+.alert-info   {background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);}
+.alert-warn   {background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2);}
+.alert-success{background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.2);}
+.alert-purple {background:rgba(139,92,246,.08);border:1px solid rgba(139,92,246,.2);}
+.alert i{font-size:14px;margin-top:1px;flex-shrink:0;}
+.alert-info i   {color:#3B82F6;} .alert-warn i   {color:#F59E0B;}
+.alert-success i{color:#22C55E;} .alert-purple i  {color:#8B5CF6;}
+.alert p{font-size:13px;color:#94A3B8;margin:0;line-height:1.5;}
+
+/* ── Tab system ── */
+.ug-tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;}
+.ug-tab{padding:8px 18px;border-radius:8px;border:1px solid var(--b2);background:var(--bg-card);color:#64748B;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;}
+.ug-tab:hover,.ug-tab.active{border-color:var(--b);color:#F1F5F9;background:rgba(59,130,246,.1);}
+.ug-tab.t-admin:hover,.ug-tab.t-admin.active{border-color:#8B5CF6;color:#A78BFA;background:rgba(139,92,246,.1);}
+.ug-tab.t-pro:hover,.ug-tab.t-pro.active{border-color:#3B82F6;color:#60A5FA;background:rgba(59,130,246,.1);}
+.ug-tab.t-free:hover,.ug-tab.t-free.active{border-color:#22C55E;color:#4ADE80;background:rgba(34,197,94,.1);}
+.ug-pane{display:none;} .ug-pane.active{display:block;}
+
+/* ── Responsive ── */
+@media(max-width:768px){
+  .role-grid{grid-template-columns:1fr;}
+  .url-grid{grid-template-columns:1fr;}
+  .flow-row{flex-direction:column;}
+  .flow-node::after{display:none;}
+}
+{% endblock %}
+
+{% block content %}
+<div style="max-width:1100px;margin:0 auto;padding:0 4px 60px;">
+
+<!-- HERO -->
+<div class="ug-hero">
+  <h1><i class="fa-solid fa-users-gear" style="color:#3B82F6;margin-right:10px;"></i>User & Admin Guide</h1>
+  <p>Complete reference for all roles — Platform Admin, Pro Trader, and Free User. Learn how to navigate every feature, test the full trading flow, and understand what each role can access.</p>
+</div>
+
+<!-- ROLE CARDS -->
+<div class="role-grid" style="margin-bottom:28px;">
+
+  <div class="role-card admin">
+    <span class="role-badge admin"><i class="fa-solid fa-shield-halved"></i> PLATFORM ADMIN</span>
+    <div class="role-title">platform_admin</div>
+    <div class="role-sub">Superuser · Full Django admin access</div>
+    <div class="cred-box">
+      <div class="lbl">Username</div><div class="val">platform_admin</div>
+      <div class="lbl" style="margin-top:6px;">Password</div><div class="val">Admin@2026#</div>
+      <div class="lbl" style="margin-top:6px;">Plan</div><div class="val">Institutional (1 year)</div>
+    </div>
+    <ul class="access-list">
+      <li><span class="yes">✓</span> Django Admin Panel (/admin/)</li>
+      <li><span class="yes">✓</span> Admin Users Panel (/admin-panel/users/)</li>
+      <li><span class="yes">✓</span> All signals + features unlocked</li>
+      <li><span class="yes">✓</span> Virtual balance: ₹5,00,000</li>
+      <li><span class="yes">✓</span> Futures + AutoTrade enabled</li>
+      <li><span class="yes">✓</span> Manage all users + subscriptions</li>
+    </ul>
+  </div>
+
+  <div class="role-card pro">
+    <span class="role-badge pro"><i class="fa-solid fa-bolt"></i> PRO TRADER</span>
+    <div class="role-title">pro_trader</div>
+    <div class="role-sub">Monthly subscriber · 2 algos deployed in paper mode</div>
+    <div class="cred-box">
+      <div class="lbl">Username</div><div class="val">pro_trader</div>
+      <div class="lbl" style="margin-top:6px;">Password</div><div class="val">Pro@2026#</div>
+      <div class="lbl" style="margin-top:6px;">Plan</div><div class="val">Monthly — ₹2,999/mo (30d)</div>
+    </div>
+    <ul class="access-list">
+      <li><span class="yes">✓</span> Unlimited signals</li>
+      <li><span class="yes">✓</span> Algo Vault — browse & deploy</li>
+      <li><span class="yes">✓</span> 2 algos deployed (paper mode)</li>
+      <li><span class="yes">✓</span> Virtual balance: ₹1,00,000</li>
+      <li><span class="lim">≈</span> Max 3 simultaneous positions</li>
+      <li><span class="no">✗</span> No admin panel access</li>
+    </ul>
+  </div>
+
+  <div class="role-card free">
+    <span class="role-badge free"><i class="fa-solid fa-seedling"></i> FREE USER</span>
+    <div class="role-title">free_user</div>
+    <div class="role-sub">Free plan · signal preview only</div>
+    <div class="cred-box">
+      <div class="lbl">Username</div><div class="val">free_user</div>
+      <div class="lbl" style="margin-top:6px;">Password</div><div class="val">Free@2026#</div>
+      <div class="lbl" style="margin-top:6px;">Plan</div><div class="val">Free (limited)</div>
+    </div>
+    <ul class="access-list">
+      <li><span class="lim">3</span> signals per day only</li>
+      <li><span class="yes">✓</span> Daily Setup page (read-only)</li>
+      <li><span class="yes">✓</span> Strategy Guide + Help pages</li>
+      <li><span class="no">✗</span> No Algo Vault / AutoTrade</li>
+      <li><span class="no">✗</span> No Backtest / Telegram</li>
+      <li><span class="no">✗</span> No Broker Setup</li>
+    </ul>
+  </div>
+</div>
+
+<!-- TABS -->
+<div class="ug-tabs" id="ugTabs">
+  <button class="ug-tab t-admin active" onclick="ugSwitch('admin',this)"><i class="fa-solid fa-shield-halved"></i> Admin Guide</button>
+  <button class="ug-tab t-pro" onclick="ugSwitch('pro',this)"><i class="fa-solid fa-bolt"></i> Pro Trader Guide</button>
+  <button class="ug-tab t-free" onclick="ugSwitch('free',this)"><i class="fa-solid fa-seedling"></i> Free User Guide</button>
+  <button class="ug-tab" onclick="ugSwitch('matrix',this)"><i class="fa-solid fa-table"></i> Access Matrix</button>
+  <button class="ug-tab" onclick="ugSwitch('flow',this)"><i class="fa-solid fa-diagram-project"></i> Full Trading Flow</button>
+  <button class="ug-tab" onclick="ugSwitch('urls',this)"><i class="fa-solid fa-link"></i> All URLs</button>
+</div>
+
+<!-- ──────────────────────────── ADMIN GUIDE ──────────────────────────── -->
+<div class="ug-pane active" id="pane-admin">
+
+  <div class="alert alert-purple">
+    <i class="fa-solid fa-crown"></i>
+    <p><strong>Admin users</strong> can access everything including the Django admin panel, user management, subscription control, signal review, and platform configuration. Login: <code>platform_admin / Admin@2026#</code></p>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-door-open"></i> Step 1 — Login as Admin</h2>
+    <div class="step-list">
+      <div class="step">
+        <div class="step-num admin">1</div>
+        <div class="step-content">
+          <h4>Go to the Login Page</h4>
+          <p>Visit <a href="/login/">http://127.0.0.1:8002/login/</a> → Enter <code>platform_admin</code> and password <code>Admin@2026#</code> → Click Sign In. You'll be redirected to the P&L Dashboard.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num admin">2</div>
+        <div class="step-content">
+          <h4>Access Django Admin Panel</h4>
+          <p>Visit <a href="/admin/">/admin/</a> directly. As a superuser, you can manage Users, Subscriptions, TradeSignals, PreBuiltAlgos, AutoTradeProfiles, BacktestRuns, and all other models. Use this to grant/revoke subscriptions.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num admin">3</div>
+        <div class="step-content">
+          <h4>Manage Users via Admin Users Panel</h4>
+          <p>Visit <a href="/admin-panel/users/">/admin-panel/users/</a> for the custom UI showing all users, their plan, subscription status, last login, and quick actions (upgrade, disable).</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num admin">4</div>
+        <div class="step-content">
+          <h4>Grant Subscription to Any User</h4>
+          <p>In Django Admin → <strong>Accounts → Subscriptions</strong> → find the user → change plan to <code>monthly</code> or <code>yearly</code> → set status to <code>active</code> → set <code>active_until</code> date → Save.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num admin">5</div>
+        <div class="step-content">
+          <h4>Monitor the Trading Engine</h4>
+          <p>Check <code>logs/celery.log</code> for signal generation. Visit <a href="/marketdata/daily-setup/">/marketdata/daily-setup/</a> to see current market analysis. Check <a href="/autotrade/risk/">/autotrade/risk/</a> for all-user risk overview.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num admin">6</div>
+        <div class="step-content">
+          <h4>Seed / Reset Data</h4>
+          <p>From terminal: <code>python manage.py seed_algos</code> (57 strategies) · <code>python manage.py seed_index_config</code> (lot sizes) · <code>python manage.py seed_market_events</code> (events calendar) · <code>python manage.py backtest_strategies</code> (run backtests)</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-sliders"></i> Admin-Only Features</h2>
+    <div class="url-grid">
+      <div class="url-item">
+        <div class="url-path">/admin/</div>
+        <div class="url-desc">Django admin — full model CRUD for all tables</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/admin-panel/users/</div>
+        <div class="url-desc">Custom user management UI with subscription controls</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/admin-panel/revenue/</div>
+        <div class="url-desc">Revenue dashboard — MRR, ARR, churn, plan breakdown</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/admin/accounts/subscription/</div>
+        <div class="url-desc">Manage individual user subscriptions (plan, status, expiry)</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/admin/autotrade/prebuiltalgo/</div>
+        <div class="url-desc">Manage all 57 marketplace strategies (edit name, description, pricing)</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/admin/marketdata/indexconfig/</div>
+        <div class="url-desc">Lot sizes (NIFTY=65, SENSEX=20, BANKNIFTY=30) — edit here, applies everywhere</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/admin/accounts/tradesignal/</div>
+        <div class="url-desc">All generated signals — outcomes, P&L, confidence grades</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/autotrade/leaderboard/</div>
+        <div class="url-desc">Top performing users by algo P&L (admin can seed fake data)</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-terminal"></i> Key Management Commands</h2>
+    <div class="alert alert-info"><i class="fa-solid fa-circle-info"></i><p>Run these from the project root with <code>.venv/bin/python manage.py &lt;command&gt;</code></p></div>
+    <table class="matrix-table" style="text-align:left;">
+      <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>seed_algos</code></td><td>Seed all 57 marketplace strategies with strategy_plugin field</td></tr>
+        <tr><td><code>seed_index_config</code></td><td>Set NIFTY/SENSEX/BANKNIFTY lot sizes in DB</td></tr>
+        <tr><td><code>seed_market_events</code></td><td>Seed 32 market events (budget, RBI, F&O expiry etc.)</td></tr>
+        <tr><td><code>backtest_strategies</code></td><td>Run 90-day backtest on all 51 strategy plugins</td></tr>
+        <tr><td><code>backtest_strategies --plugin gap_fill</code></td><td>Run backtest for a single plugin</td></tr>
+        <tr><td><code>createsuperuser</code></td><td>Create a new admin user interactively</td></tr>
+        <tr><td><code>download_nse_bhav</code></td><td>Download NSE BHAV option chain data (4:30 PM daily)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+</div>
+
+<!-- ──────────────────────────── PRO GUIDE ──────────────────────────── -->
+<div class="ug-pane" id="pane-pro">
+
+  <div class="alert alert-info">
+    <i class="fa-solid fa-bolt"></i>
+    <p><strong>Pro Trader</strong> has full access to signals, algo deployment, backtest, and paper trading. Login: <code>pro_trader / Pro@2026#</code> → already has 2 algos deployed in paper mode.</p>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-map-signs"></i> Complete Pro Trader Flow — Day in the Life</h2>
+
+    <div class="flow-row" style="gap:2px;flex-wrap:wrap;">
+      <div class="flow-node fn-pro"><div class="flow-node-icon">🌅</div><div class="flow-node-title">9:00 AM</div><div class="flow-node-desc">Reconnect broker token</div></div>
+      <div class="flow-node fn-pro"><div class="flow-node-icon">📊</div><div class="flow-node-title">9:15 AM</div><div class="flow-node-desc">Check Daily Setup page</div></div>
+      <div class="flow-node fn-pro"><div class="flow-node-icon">🤖</div><div class="flow-node-title">9:20 AM</div><div class="flow-node-desc">Algo engine fires first signal</div></div>
+      <div class="flow-node fn-green"><div class="flow-node-icon">📈</div><div class="flow-node-title">Trade Active</div><div class="flow-node-desc">Monitor in Positions page</div></div>
+      <div class="flow-node fn-amber"><div class="flow-node-icon">🏁</div><div class="flow-node-title">3:28 PM</div><div class="flow-node-desc">All positions auto-closed</div></div>
+    </div>
+
+    <div class="step-list" style="margin-top:20px;">
+      <div class="step">
+        <div class="step-num pro">1</div>
+        <div class="step-content">
+          <h4>Login — <a href="/login/">/login/</a></h4>
+          <p>Username: <code>pro_trader</code> · Password: <code>Pro@2026#</code> → Redirected to P&L Book. Check Virtual Balance: ₹1,00,000.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">2</div>
+        <div class="step-content">
+          <h4>Check Market — <a href="/marketdata/daily-setup/">/marketdata/daily-setup/</a></h4>
+          <p>See today's direction (BUY CALL / BUY PUT / WAIT), VIX, PCR, confidence grade. Check the 6-condition checklist. Only enter if 4+ conditions are green.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">3</div>
+        <div class="step-content">
+          <h4>View Active Bots — <a href="/autotrade/active-bots/">/autotrade/active-bots/</a></h4>
+          <p>You already have 2 algos deployed: <strong>BankNifty Elite CE Buyer</strong> and <strong>Nifty Iron Condor</strong>. Both running in paper mode. See their state (WAITING / RUNNING) and stats.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">4</div>
+        <div class="step-content">
+          <h4>Browse Strategies — <a href="/autotrade/algo-vault/">/autotrade/algo-vault/</a></h4>
+          <p>57 strategies available. Filter by category (Options Buying, Selling, Futures). Click any strategy to see backtest results, required capital, risk level. Click <strong>Deploy</strong> to add it to your bots.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">5</div>
+        <div class="step-content">
+          <h4>Monitor Positions — <a href="/autotrade/open-trades/">/autotrade/open-trades/</a></h4>
+          <p>Refreshes every 5 seconds. Shows live LTP, P&L%, progress bar (entry → SL/T1/T2). Can manually adjust SL/Target, or exit position early. Kill switch is one click.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">6</div>
+        <div class="step-content">
+          <h4>Review P&L — <a href="/autotrade/pnl-book/">/autotrade/pnl-book/</a></h4>
+          <p>Full trade history, daily/weekly/monthly P&L chart, win rate, best/worst trades. Click any trade for the detailed explain view (AI explanation of why it was taken).</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">7</div>
+        <div class="step-content">
+          <h4>Understand Strategies — <a href="/autotrade/strategy-guide/">/autotrade/strategy-guide/</a></h4>
+          <p>All 51 strategy plugins explained: entry rules, exit rules, risk parameters, time windows, 90-day backtest results. Use this to pick the right strategy for current market conditions.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">8</div>
+        <div class="step-content">
+          <h4>Run Backtest — <a href="/marketdata/backtest/">/marketdata/backtest/</a></h4>
+          <p>Select index (NIFTY/SENSEX/BANKNIFTY) + period (30/60/90 days). Runs via Celery. Shows win rate, avg P&L, equity curve, trade-by-trade details. Use to validate strategies before going live.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num pro">9</div>
+        <div class="step-content">
+          <h4>Go Live (when ready)</h4>
+          <p>After 2+ weeks of paper trading with consistent results → Go to <strong>Active Bots</strong> → Click <code>Go Live</code> → Connect broker (Upstox/Kite/Dhan) at <a href="/autotrade/broker-setup/">/autotrade/broker-setup/</a> → Disable paper mode.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-shield-halved"></i> Safety Rules (Auto-Enforced)</h2>
+    <div class="step-list">
+      <div class="step">
+        <div class="step-num amber" style="background:#EF4444;">!</div>
+        <div class="step-content">
+          <h4>Daily Loss Limit: ₹5,000</h4>
+          <p>After total losses hit ₹5,000 in a day, no new orders are placed. You can adjust this in <a href="/autotrade/broker-setup/">Broker Setup</a>. Default is ₹5,000 for monthly plan.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num amber" style="background:#F59E0B;">!</div>
+        <div class="step-content">
+          <h4>VIX Gate: VIX &lt; 22 Required</h4>
+          <p>If VIX spikes above 22 (market panic), all option buying signals are blocked. This is the #1 safety filter. You can see VIX on the Daily Setup page and top dashboard bar.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num green">✓</div>
+        <div class="step-content">
+          <h4>Stop Loss: Automatic on Every Trade</h4>
+          <p>SL order is placed with the broker immediately after buy. Options: 25% SL on premium. Futures: 0.7-1% below entry. If SL broker order fails, the monitoring task cancels the position.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num green">✓</div>
+        <div class="step-content">
+          <h4>EOD Force-Close: 3:28 PM Every Day</h4>
+          <p>All open positions are force-closed at 3:28 PM IST to avoid overnight risk. F&O positions are intraday MIS — NSE closes them at 3:30 PM anyway. Your algo handles this automatically.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ──────────────────────────── FREE USER GUIDE ──────────────────────────── -->
+<div class="ug-pane" id="pane-free">
+
+  <div class="alert alert-success">
+    <i class="fa-solid fa-seedling"></i>
+    <p><strong>Free users</strong> can see market analysis, 3 signals/day, daily setup, option chain, and the strategy guide — but cannot deploy algos or access premium features. Login: <code>free_user / Free@2026#</code></p>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-map"></i> What Free Users Can Do</h2>
+    <div class="step-list">
+      <div class="step">
+        <div class="step-num green">1</div>
+        <div class="step-content">
+          <h4>Login and See Today's Market</h4>
+          <p>Go to <a href="/login/">/login/</a> → After login, navigate to <a href="/marketdata/daily-setup/">/marketdata/daily-setup/</a> (redirects to War Room). See today's bias, VIX, PCR, and entry conditions — no subscription needed.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num green">2</div>
+        <div class="step-content">
+          <h4>See 3 Signals Per Day</h4>
+          <p>The signal system shows you the first 3 trade signals each day. After 3, you'll see the "Upgrade to see all signals" prompt. Go to <a href="/pricing/">/pricing/</a> to compare plans.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num green">3</div>
+        <div class="step-content">
+          <h4>Explore Strategy Guide</h4>
+          <p>Visit <a href="/autotrade/strategy-guide/">/autotrade/strategy-guide/</a> — all 51 strategies, backtest results, and trading concepts explained. Available to all logged-in users for free.</p>
+        </div>
+      </div>
+      <div class="step">
+        <div class="step-num green">4</div>
+        <div class="step-content">
+          <h4>View Pricing Plans</h4>
+          <p>Visit <a href="/pricing/">/pricing/</a> to see Monthly (₹2,999), Yearly (₹27,999), and Lifetime (₹44,999) options. Daily pass (₹299) available for one-day access.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-lock"></i> Premium Features (Upgrade Required)</h2>
+    <div class="alert alert-warn"><i class="fa-solid fa-triangle-exclamation"></i><p>These pages redirect free users to <code>/pricing/?locked=1</code> with a clear upgrade message.</p></div>
+    <div class="url-grid">
+      <div class="url-item">
+        <div class="url-path">/autotrade/pnl-book/</div>
+        <div class="url-desc">P&L tracking, trade history, virtual balance</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/autotrade/algo-vault/</div>
+        <div class="url-desc">57-strategy marketplace, deploy to paper/live</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/autotrade/broker-setup/</div>
+        <div class="url-desc">Connect Upstox/Kite/Dhan broker</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/marketdata/backtest/</div>
+        <div class="url-desc">90-day strategy backtest engine</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">/autotrade/futures/</div>
+        <div class="url-desc">Futures trading war room</div>
+      </div>
+      <div class="url-item">
+        <div class="url-path">Telegram Alerts</div>
+        <div class="url-desc">Instant signal alerts via Telegram bot</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ──────────────────────────── ACCESS MATRIX ──────────────────────────── -->
+<div class="ug-pane" id="pane-matrix">
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-table-cells"></i> Complete Feature Access Matrix</h2>
+    <table class="matrix-table">
+      <thead>
+        <tr>
+          <th style="text-align:left;">Feature / Page</th>
+          <th style="color:#A78BFA;"><i class="fa-solid fa-shield-halved"></i> Admin</th>
+          <th style="color:#60A5FA;"><i class="fa-solid fa-bolt"></i> Pro</th>
+          <th style="color:#4ADE80;"><i class="fa-solid fa-seedling"></i> Free</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Market Data</td></tr>
+        <tr><td>Daily Setup / War Room</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
+        <tr><td>Option Chain (live)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
+        <tr><td>Safety Score</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
+        <tr><td>Trade Signals (live)</td><td class="m-yes">Unlimited</td><td class="m-yes">Unlimited</td><td class="m-lim">3/day</td></tr>
+        <tr><td>Signal History</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Backtest Engine</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Night Plan</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+
+        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">AutoTrade</td></tr>
+        <tr><td>Algo Vault (browse)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Deploy Algo (paper)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Deploy Algo (live)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>P&L Book</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Open Positions</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-lim">View</td></tr>
+        <tr><td>Broker Connection</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Futures War Room</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-lim">View</td></tr>
+        <tr><td>Trade Journal</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-lim">View</td></tr>
+        <tr><td>Strategy Guide</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
+        <tr><td>Risk Dashboard</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-lim">View</td></tr>
+
+        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Alerts & Communication</td></tr>
+        <tr><td>Telegram Alerts</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Email Digest (9 AM)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+        <tr><td>Smart Alerts</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
+
+        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Admin Only</td></tr>
+        <tr><td>Django Admin (/admin/)</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
+        <tr><td>User Management</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
+        <tr><td>Revenue Dashboard</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
+        <tr><td>Subscription Control</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
+        <tr><td>Algo Marketplace Mgmt</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
+        <tr><td>Signal Engine Audit</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ──────────────────────────── FULL FLOW ──────────────────────────── -->
+<div class="ug-pane" id="pane-flow">
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-diagram-project"></i> Complete Trading Signal → Execution Flow</h2>
+
+    <div style="margin-bottom:16px;">
+      <strong style="font-size:13px;color:#F1F5F9;">Phase 1 — Signal Generation (Every 5 min, 9:15 AM – 3:25 PM, Mon-Fri)</strong>
+    </div>
+    <div class="flow-row">
+      <div class="flow-node fn-pro"><div class="flow-node-icon">📡</div><div class="flow-node-title">Data Fetch</div><div class="flow-node-desc">Upstox API: spot, VIX, PCR, OI, option chain</div></div>
+      <div class="flow-node fn-pro"><div class="flow-node-icon">🧠</div><div class="flow-node-title">Score Engine</div><div class="flow-node-desc">Bull/Bear 0-100 scores from 6 indicators</div></div>
+      <div class="flow-node fn-pro"><div class="flow-node-icon">📝</div><div class="flow-node-title">Signal Created</div><div class="flow-node-desc">TradeSignal saved to DB with grade A-D</div></div>
+      <div class="flow-node fn-green"><div class="flow-node-icon">📲</div><div class="flow-node-title">Alert Sent</div><div class="flow-node-desc">Telegram message to Pro/Institutional users</div></div>
+    </div>
+
+    <div style="margin:20px 0 16px;">
+      <strong style="font-size:13px;color:#F1F5F9;">Phase 2 — Algo Execution (Triggered per signal, per deployment)</strong>
+    </div>
+    <div class="flow-row">
+      <div class="flow-node fn-admin"><div class="flow-node-icon">🔌</div><div class="flow-node-title">Plugin Called</div><div class="flow-node-desc">Strategy plugin generate_signal() runs</div></div>
+      <div class="flow-node fn-admin"><div class="flow-node-icon">🛡️</div><div class="flow-node-title">Risk Gates</div><div class="flow-node-desc">VIX, margin, daily limit, confidence check</div></div>
+      <div class="flow-node fn-green"><div class="flow-node-icon">🛒</div><div class="flow-node-title">Buy Order</div><div class="flow-node-desc">Upstox BUY → SL order placed immediately</div></div>
+      <div class="flow-node fn-amber"><div class="flow-node-icon">👁️</div><div class="flow-node-title">Monitor</div><div class="flow-node-desc">Every 60s: check SL/T1/T2 hit</div></div>
+    </div>
+
+    <div style="margin:20px 0 16px;">
+      <strong style="font-size:13px;color:#F1F5F9;">Phase 3 — Exit & Resolution (3:35 PM daily)</strong>
+    </div>
+    <div class="flow-row">
+      <div class="flow-node fn-amber"><div class="flow-node-icon">🏁</div><div class="flow-node-title">3:28 PM</div><div class="flow-node-desc">Force-close all open positions (EOD)</div></div>
+      <div class="flow-node fn-amber"><div class="flow-node-icon">🧮</div><div class="flow-node-title">3:35 PM</div><div class="flow-node-desc">Black-Scholes closing price calc</div></div>
+      <div class="flow-node fn-green"><div class="flow-node-icon">🏆</div><div class="flow-node-title">Outcome Set</div><div class="flow-node-desc">WIN_T1, WIN_T2, LOSS, or EXPIRED</div></div>
+      <div class="flow-node fn-pro"><div class="flow-node-icon">📊</div><div class="flow-node-title">P&L Updated</div><div class="flow-node-desc">Virtual balance and trade history updated</div></div>
+    </div>
+  </div>
+
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-clock"></i> Daily Schedule (All Celery Tasks)</h2>
+    <table class="matrix-table" style="text-align:left;">
+      <thead><tr><th>Time (IST)</th><th>Task</th><th>What Happens</th></tr></thead>
+      <tbody>
+        <tr><td>8:45 AM</td><td>refresh_instruments</td><td>Download Upstox F&O instrument master (option key lookup)</td></tr>
+        <tr><td>9:00 AM</td><td>morning_email_digest</td><td>Send overnight plan email to Pro subscribers</td></tr>
+        <tr><td>9:15 AM onwards</td><td>generate_trade_signals (every 5 min)</td><td>Score engine runs, signal saved, Telegram alert sent, algo triggered</td></tr>
+        <tr><td>9:15 AM onwards</td><td>monitor_positions (every 1 min)</td><td>Check SL/T1/T2 hits, update trailing SL, book partial profits</td></tr>
+        <tr><td>9:15 AM onwards</td><td>capture_orderflow (every 1 min)</td><td>CVD, footprint, VPIE data captured for SMC analysis</td></tr>
+        <tr><td>3:00 PM</td><td>night_engine</td><td>Generates overnight holding plan for 3 PM subscribers</td></tr>
+        <tr><td>3:28 PM</td><td>eod_close_all</td><td>Force-closes ALL open F&O positions before market close</td></tr>
+        <tr><td>3:35 PM</td><td>resolve_signal_outcomes</td><td>Calculates final P&L, sets WIN/LOSS/EXPIRED on each signal</td></tr>
+        <tr><td>3:45 PM</td><td>eod_report</td><td>Daily summary sent to subscribers</td></tr>
+        <tr><td>4:30 PM</td><td>download_nse_bhav</td><td>Downloads NSE BHAV file for real option data backtest</td></tr>
+        <tr><td>Sunday 6 AM</td><td>run_all_backtests</td><td>Weekly full backtest refresh for all 3 indices (90 days)</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- ──────────────────────────── ALL URLs ──────────────────────────── -->
+<div class="ug-pane" id="pane-urls">
+  <div class="ug-section">
+    <h2><i class="fa-solid fa-link"></i> Complete URL Reference</h2>
+    <div class="url-grid">
+      <div class="url-item"><div class="url-path">/login/</div><div class="url-desc">Login page (username/password or Google OAuth)</div></div>
+      <div class="url-item"><div class="url-path">/pricing/</div><div class="url-desc">Subscription pricing page (Monthly / Yearly / Lifetime)</div></div>
+      <div class="url-item"><div class="url-path">/signal-log/</div><div class="url-desc">Live signal log — CE/PE signals with confidence grade</div></div>
+      <div class="url-item"><div class="url-path">/marketdata/daily-setup/</div><div class="url-desc">Daily trade setup (signals, VIX, PCR, conditions)</div></div>
+      <div class="url-item"><div class="url-path">/option-chain/</div><div class="url-desc">Live option chain (OI, PCR, Max Pain, Greeks)</div></div>
+      <div class="url-item"><div class="url-path">/marketdata/risk-gauge/</div><div class="url-desc">Safety score for option buyers (0-100)</div></div>
+      <div class="url-item"><div class="url-path">/marketdata/backtest/</div><div class="url-desc">Backtest engine — NIFTY/SENSEX/BANKNIFTY 30/60/90d</div></div>
+      <div class="url-item"><div class="url-path">/marketdata/night-plan/</div><div class="url-desc">Overnight holding plan (generated at 3 PM)</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/pnl-book/</div><div class="url-desc">P&L Book — trade history, virtual balance, equity curve</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/algo-vault/</div><div class="url-desc">Algo Vault marketplace — browse 57 strategies</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/algo-vault/single/</div><div class="url-desc">Single algo deployment page</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/algo-vault/combo/</div><div class="url-desc">Bundle multiple algos page</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/active-bots/</div><div class="url-desc">Active Bots — deployed algos, state, today's P&L</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/open-trades/</div><div class="url-desc">Live positions — LTP, P&L%, SL/Target bars</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/broker-setup/</div><div class="url-desc">Connect broker (Upstox / Kite / Dhan / Angel One)</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/strategy-guide/</div><div class="url-desc">51-strategy guide with explanations and backtest results</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/strategy-guide/</div><div class="url-desc">Full strategy guide (this page linked from sidebar)</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/risk/</div><div class="url-desc">Risk dashboard — daily risk, drawdown, exposure</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/futures/</div><div class="url-desc">Futures War Room — NIFTY/BANKNIFTY/MCX positions</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/journal/</div><div class="url-desc">Trade Journal — tag, annotate, review past trades</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/scanner/</div><div class="url-desc">Stock Scanner — 50 stocks momentum screener</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/alerts/</div><div class="url-desc">Smart Alerts — custom price/PCR/VIX alert rules</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/leaderboard/</div><div class="url-desc">Algo Leaderboard — top performers by P&L</div></div>
+      <div class="url-item"><div class="url-path">/autotrade/help/</div><div class="url-desc">FAQ + help articles</div></div>
+      <div class="url-item"><div class="url-path">/sniper/dashboard/</div><div class="url-desc">Sniper entry calculator — precise CE/PE entry zones</div></div>
+      <div class="url-item"><div class="url-path">/option-reversals/</div><div class="url-desc">PRI reversal signals (Pro subscribers)</div></div>
+      <div class="url-item"><div class="url-path">/market-intelligence/trade-plans/</div><div class="url-desc">AI-generated trade plans (Pro subscribers)</div></div>
+
+      <div class="url-item" style="border-color:rgba(139,92,246,.3);">
+        <div class="url-path" style="color:#A78BFA;">/admin/</div>
+        <div class="url-desc">Django Admin — superusers only</div>
+      </div>
+      <div class="url-item" style="border-color:rgba(139,92,246,.3);">
+        <div class="url-path" style="color:#A78BFA;">/admin-panel/users/</div>
+        <div class="url-desc">Custom user management — staff only</div>
+      </div>
+      <div class="url-item" style="border-color:rgba(139,92,246,.3);">
+        <div class="url-path" style="color:#A78BFA;">/admin-panel/revenue/</div>
+        <div class="url-desc">Revenue analytics — staff only</div>
+      </div>
+      <div class="url-item" style="border-color:rgba(139,92,246,.3);">
+        <div class="url-path" style="color:#A78BFA;">/marketdata/upstox/auth/</div>
+        <div class="url-desc">Platform Upstox auth (daily reconnect) — staff only</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+function ugSwitch(id, btn) {
+  document.querySelectorAll('.ug-pane').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.ug-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('pane-' + id).classList.add('active');
+  btn.classList.add('active');
+  document.getElementById('ugTabs').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+</script>
+{% endblock %}

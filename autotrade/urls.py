@@ -147,6 +147,7 @@ urlpatterns = [
     path("api/go-live/", api_views.go_live, name="api_go_live"),
     path("api/activate-all/", api_views.activate_all_algos, name="api_activate_all"),
     path("api/switch-virtual/", api_views.switch_to_virtual, name="api_switch_virtual"),
+    path("api/manual-execute/", api_views.manual_execute_trade, name="api_manual_execute"),
 
     # ── Multi-Leg Strategy Builder ──────────────────────────────────────────
     path("multi-leg/", views.multi_leg_builder, name="multi_leg_builder"),
@@ -199,6 +200,10 @@ urlpatterns = [
     path("api/scanner/", views.api_scanner_results, name="api_scanner_results"),
     path("alerts/", views.smart_alerts_dashboard, name="smart_alerts"),
     path("api-keys/", views.api_key_management, name="api_key_management"),
+    # ── Strategy Guide ──────────────────────────────────────────────────────
+    path("strategy-guide/", views.strategy_guide, name="strategy_guide"),
+    # ── User & Admin Guide ──────────────────────────────────────────────────
+    path("user-guide/", views.user_admin_guide, name="user_admin_guide"),
     # ── Legacy URL redirects (permanent) ────────────────────────────────────
     path("portfolio/",           RedirectView.as_view(url="/autotrade/pnl-book/",      permanent=True)),
     path("positions/",           RedirectView.as_view(url="/autotrade/open-trades/",   permanent=True)),

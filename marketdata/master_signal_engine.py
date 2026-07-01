@@ -37,6 +37,9 @@ _W = {
     "pattern": 5,
     "vp": 6,  # Volume Profile (market structure, not price action)
     "regime": 5,  # 1-Year historical context
+    "tre": 9,  # Trade Readiness Engine — already combines MSE+IDE+VPIE consensus,
+    # kept modest since #21-23 (smc/gex/trap below) independently cover
+    # overlapping structure/order-flow ground.
 }
 
 # Category → signal key mapping (for score_breakdown)
@@ -55,6 +58,7 @@ _MARKET_STRUCTURE_KEYS = {
     "smc",
     "gex",
     "trap",
+    "tre",
 }
 
 
@@ -2268,6 +2272,40 @@ def _build_trap_detection_signal(index: str) -> Optional[dict]:
         return None
 
 
+def _build_tre_signal(index: str) -> Optional[dict]:
+    """
+    Trade Readiness Engine (marketdata/tre_engine.py) — a composite 0-100
+    readiness score that already combines Market Structure (MSE), Institutional
+    Data (IDE) and Volume Profile (VPIE) consensus into one number. Folds in as
+    a single corroborating signal at a modest weight, since #21-23 above
+    (SMC order blocks, GEX, trap detection) independently cover overlapping
+    structure/order-flow ground — TRE is a second opinion, not new hard data.
+    Cheap to call: TRE has its own 2-minute in-process cache.
+    """
+    try:
+        from marketdata.tre_engine import get_tre_result
+
+        tre = get_tre_result(index)
+        if not tre or tre.get("error"):
+            return None
+        direction = tre.get("direction", "RANGE")
+        if direction not in ("BULLISH", "BEARISH"):
+            return None
+        score = int(tre.get("score", 50))
+        category = tre.get("category", "")
+        explanation = (tre.get("explanation") or "")[:140]
+        return _sig(
+            "Trade Readiness",
+            "tre",
+            direction,
+            f"{score}/100",
+            f"Trade Readiness Engine: {category} ({score}/100) — {explanation}",
+        )
+    except Exception as _e:
+        logger.debug("TRE signal skipped for %s: %s", index, _e)
+        return None
+
+
 # ─────────────────────────────────────────────────────────────────
 # Standalone helpers (can be called from views independently)
 # ─────────────────────────────────────────────────────────────────
@@ -2667,6 +2705,9 @@ def compute_master_signal(
         _build_trap_detection_signal(
             index
         ),  # #23: Bull/bear trap from failed breakouts
+        _build_tre_signal(
+            index
+        ),  # #24: Trade Readiness Engine (MSE+IDE+VPIE consensus, second opinion)
     ]
     signals = [s for s in raw if s is not None]
 

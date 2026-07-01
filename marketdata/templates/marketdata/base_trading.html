@@ -185,6 +185,10 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
     <!-- COCKPIT -->
     <div class="sb-section">Cockpit</div>
+    <a href="/dashboard/" class="nav-item {% if active_nav == 'dashboard' %}active{% endif %}" data-tip="Main dashboard · portfolio overview · quick stats">
+      <div class="nav-ico"><i class="bi bi-grid-fill"></i></div>
+      <span class="nav-label">Dashboard</span>
+    </a>
     <a href="/marketdata/war-room/" class="nav-item {% if active_nav == 'daily' or active_nav == 'decision' %}active{% endif %}" data-tip="Live BUY/SELL signal · F&O command center">
       <div class="nav-ico"><i class="bi bi-lightning-charge-fill"></i></div>
       <span class="nav-label">War Room</span>
@@ -327,11 +331,6 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">Backtest Terminal</span>
       <span class="nav-badge" style="background:rgba(139,92,246,.15);color:#8B5CF6;border:1px solid rgba(139,92,246,.3);">BETA</span>
     </a>
-    <a href="/copy-trading/" class="nav-item {% if active_nav == 'copy_trading' %}active{% endif %}" data-tip="Mirror top trader signals automatically">
-      <div class="nav-ico"><i class="bi bi-people-fill"></i></div>
-      <span class="nav-label">Copy Trading</span>
-      <span class="nav-badge nb-soon">Soon</span>
-    </a>
     <a href="/autotrade/fund-manager/" class="nav-item {% if active_nav == 'fund_manager' %}active{% endif %}" data-tip="Manage capital allocation across algos">
       <div class="nav-ico"><i class="bi bi-briefcase-fill"></i></div>
       <span class="nav-label">Fund Manager</span>
@@ -421,6 +420,14 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-question-circle-fill"></i></div>
       <span class="nav-label">Help Center</span>
     </a>
+    <a href="/autotrade/strategy-guide/" class="nav-item {% if active_nav == 'guide' %}active{% endif %}" data-tip="All 51 strategies explained — complete guide">
+      <div class="nav-ico"><i class="bi bi-journal-richtext"></i></div>
+      <span class="nav-label">Strategy Guide</span>
+    </a>
+    <a href="/autotrade/user-guide/" class="nav-item {% if active_nav == 'user_guide' %}active{% endif %}" data-tip="User & Admin guide — roles, credentials, full platform flow">
+      <div class="nav-ico"><i class="bi bi-person-lines-fill"></i></div>
+      <span class="nav-label">User Guide</span>
+    </a>
 
     {% if request.user.is_staff or request.user.is_superuser %}
     <div class="sb-section">Admin</div>
@@ -481,6 +488,30 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
   <span>{{ msg }}</span>
 </div>
 {% endfor %}
+{% endif %}
+
+<!-- Trial countdown banner (shown only during active trial) -->
+{% if request.user.is_authenticated %}
+{% with sub=request.user.subscription %}
+{% if sub.is_on_trial %}
+{% with days=sub.trial_days_remaining %}
+<div id="trial-banner" class="warn-banner" style="background:linear-gradient(90deg,rgba(59,130,246,.12),rgba(139,92,246,.08));border-color:rgba(59,130,246,.3);">
+  <div style="display:flex;align-items:center;gap:10px;">
+    <i class="bi bi-hourglass-split" style="color:#60A5FA;font-size:15px;"></i>
+    <div>
+      <div style="font-weight:700;font-size:12px;color:#F1F5F9;">
+        {% if days == 0 %}Trial expires today{% elif days == 1 %}1 day left in your trial{% else %}{{ days }} days left in your free trial{% endif %}
+      </div>
+      <div style="font-size:11px;color:#64748B;margin-top:1px;">Upgrade to keep unlimited signals, AutoTrade, and Telegram alerts.</div>
+    </div>
+  </div>
+  <a href="/pricing/" class="btn btn-sm" style="background:#3B82F6;color:#fff;border-color:transparent;white-space:nowrap;">
+    Upgrade Now <i class="bi bi-arrow-right" style="margin-left:3px;"></i>
+  </a>
+</div>
+{% endwith %}
+{% endif %}
+{% endwith %}
 {% endif %}
 
 <!-- Upstox warning (JS-driven, market hours only) -->
@@ -1201,6 +1232,238 @@ function _closeWelcome(){
 setTimeout(_closeWelcome, 12000);
 </script>
 {% endif %}
+
+{% if show_daily_modal %}
+<!-- ════════ DAILY TRADING BRIEFING MODAL ════════ -->
+<!-- Shown once per calendar day (IST) for every logged-in user with risk agreement done -->
+<div id="dailyModal" style="position:fixed;inset:0;z-index:9998;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(0,0,0,.78);backdrop-filter:blur(6px);">
+  <div id="dm-card" style="background:linear-gradient(160deg,#0c1523,#111827);border:1px solid rgba(59,130,246,.25);border-radius:20px;max-width:520px;width:100%;max-height:90vh;overflow-y:auto;box-shadow:0 32px 80px rgba(0,0,0,.7),0 0 0 1px rgba(59,130,246,.08);animation:dm-in .4s cubic-bezier(.34,1.2,.64,1) forwards;">
+
+    <!-- Header -->
+    <div style="background:linear-gradient(90deg,rgba(59,130,246,.18),rgba(99,102,241,.12));border-bottom:1px solid rgba(59,130,246,.15);padding:16px 20px 14px;display:flex;align-items:center;gap:12px;">
+      <div style="width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#6366f1);display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">📋</div>
+      <div>
+        <div style="font-size:14px;font-weight:800;color:#e2e8f0;letter-spacing:-.2px;">Today's Trading Briefing</div>
+        <div style="font-size:11px;color:#64748b;margin-top:1px;">{% now "d M Y" %} · Good trading discipline starts here</div>
+      </div>
+      <button onclick="_closeDailyModal()" style="margin-left:auto;background:transparent;border:none;color:rgba(255,255,255,.35);font-size:22px;cursor:pointer;line-height:1;padding:4px 8px;border-radius:6px;transition:all .2s" onmouseover="this.style.color='#fff';this.style.background='rgba(255,255,255,.08)'" onmouseout="this.style.color='rgba(255,255,255,.35)';this.style.background='transparent'">×</button>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;border-bottom:1px solid rgba(255,255,255,.06);padding:0 16px;">
+      <button class="dm-tab active" data-tab="discipline" onclick="_dmTab(this,'discipline')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#3b82f6;border-bottom:2px solid #3b82f6;letter-spacing:.3px;text-transform:uppercase;">Discipline</button>
+      <button class="dm-tab" data-tab="risk" onclick="_dmTab(this,'risk')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#475569;border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Risk Rules</button>
+      <button class="dm-tab" data-tab="checklist" onclick="_dmTab(this,'checklist')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#475569;border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Pre-Trade</button>
+      <button class="dm-tab" data-tab="budget" onclick="_dmTab(this,'budget')" style="padding:10px 14px;font-size:12px;font-weight:700;border:none;background:transparent;cursor:pointer;color:#475569;border-bottom:2px solid transparent;letter-spacing:.3px;text-transform:uppercase;">Capital</button>
+    </div>
+
+    <!-- DISCIPLINE TAB -->
+    <div id="dm-tab-discipline" class="dm-tab-content" style="padding:18px 20px;display:block;">
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">Golden Rules of F&amp;O Trading</p>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        {% for rule in daily_rules %}
+        <div style="display:flex;align-items:flex-start;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.055);">
+          <span style="font-size:16px;flex-shrink:0;margin-top:-1px;">{{ rule.icon }}</span>
+          <div>
+            <div style="font-size:12.5px;font-weight:700;color:#e2e8f0;margin-bottom:2px;">{{ rule.title }}</div>
+            <div style="font-size:11.5px;color:#64748b;line-height:1.55;">{{ rule.body }}</div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- RISK RULES TAB -->
+    <div id="dm-tab-risk" class="dm-tab-content" style="padding:18px 20px;display:none;">
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">Capital Protection Rules</p>
+      <div style="display:flex;flex-direction:column;gap:9px;">
+        <div style="padding:12px 14px;border-radius:10px;background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.18);">
+          <div style="font-size:12.5px;font-weight:800;color:#f87171;margin-bottom:4px;">⛔ Max daily loss: 2% of capital</div>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">If total P&amp;L hits -2% of your trading capital today, STOP. Log off. No revenge trades. Tomorrow is a fresh session.</div>
+        </div>
+        <div style="padding:12px 14px;border-radius:10px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.18);">
+          <div style="font-size:12.5px;font-weight:800;color:#fbbf24;margin-bottom:4px;">⚠ Stop Loss is non-negotiable</div>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">Your SL is set at entry. Never move it down hoping the trade recovers. A 25% SL taken early is far better than a 70% loss.</div>
+        </div>
+        <div style="padding:12px 14px;border-radius:10px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.18);">
+          <div style="font-size:12.5px;font-weight:800;color:#60a5fa;margin-bottom:4px;">📐 Max 1-2 lots per trade</div>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">For ₹50k capital → 1 lot NIFTY. For ₹1L → 1-2 lots. Never go all-in. Position size is your first line of defence.</div>
+        </div>
+        <div style="padding:12px 14px;border-radius:10px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.18);">
+          <div style="font-size:12.5px;font-weight:800;color:#4ade80;margin-bottom:4px;">✅ Exit by 3:15 PM — always</div>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">Options lose value rapidly in the last 15 min. If target hasn't hit by 3:15 PM, exit at market. Don't carry intraday options overnight.</div>
+        </div>
+        <div style="padding:12px 14px;border-radius:10px;background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.18);">
+          <div style="font-size:12.5px;font-weight:800;color:#a78bfa;margin-bottom:4px;">🧘 No FOMO, no revenge</div>
+          <div style="font-size:11.5px;color:#64748b;line-height:1.5;">Missed a signal? Let it go. Lost a trade? Don't double down to recover. FOMO and revenge trading destroy more capital than bad signals.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PRE-TRADE CHECKLIST TAB -->
+    <div id="dm-tab-checklist" class="dm-tab-content" style="padding:18px 20px;display:none;">
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">Before Every Trade — Check All 6</p>
+      <div id="dm-checks" style="display:flex;flex-direction:column;gap:8px;">
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+          <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
+          <span style="font-size:12px;color:#cbd5e1;">VIX is below 20 (check Risk Gauge)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+          <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
+          <span style="font-size:12px;color:#cbd5e1;">PCR is aligned with signal direction</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+          <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
+          <span style="font-size:12px;color:#cbd5e1;">Signal grade is B or above (A+ preferred)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+          <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
+          <span style="font-size:12px;color:#cbd5e1;">Entry price is within the shown entry zone</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+          <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
+          <span style="font-size:12px;color:#cbd5e1;">SL order is placed immediately after entry</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:10px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:all .15s;" onclick="this.classList.toggle('dm-checked');_updateDmProgress()">
+          <input type="checkbox" style="width:16px;height:16px;accent-color:#22c55e;flex-shrink:0;" onclick="event.stopPropagation();_updateDmProgress()">
+          <span style="font-size:12px;color:#cbd5e1;">Capital committed is within my daily risk limit</span>
+        </label>
+      </div>
+      <div style="margin-top:14px;background:rgba(255,255,255,.04);border-radius:8px;height:6px;overflow:hidden;">
+        <div id="dm-progress-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#22c55e);transition:width .3s;border-radius:8px;"></div>
+      </div>
+      <div id="dm-progress-text" style="font-size:11px;color:#475569;margin-top:6px;text-align:center;">0 of 6 checks complete</div>
+    </div>
+
+    <!-- CAPITAL CALCULATOR TAB -->
+    <div id="dm-tab-budget" class="dm-tab-content" style="padding:18px 20px;display:none;">
+      <p style="font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#475569;margin-bottom:12px;">How Many Lots Can I Afford?</p>
+      <div style="background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.15);border-radius:12px;padding:16px;margin-bottom:14px;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+          <div>
+            <label style="font-size:10px;font-weight:700;color:#475569;letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">My Capital (₹)</label>
+            <input id="dm-capital" type="number" value="10000" min="1000" step="1000" oninput="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e2e8f0;font-size:13px;font-weight:700;font-family:inherit;outline:none;">
+          </div>
+          <div>
+            <label style="font-size:10px;font-weight:700;color:#475569;letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">Index</label>
+            <select id="dm-index" onchange="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e2e8f0;font-size:13px;font-weight:700;font-family:inherit;outline:none;">
+              <option value="NIFTY">NIFTY (lot 65)</option>
+              <option value="BANKNIFTY">BANKNIFTY (lot 30)</option>
+              <option value="SENSEX">SENSEX (lot 20)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label style="font-size:10px;font-weight:700;color:#475569;letter-spacing:.8px;text-transform:uppercase;display:block;margin-bottom:4px;">ATM Premium (₹) — check option chain</label>
+          <input id="dm-premium" type="number" value="120" min="5" step="5" oninput="_calcLots()" style="width:100%;height:36px;padding:0 10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:8px;color:#e2e8f0;font-size:13px;font-weight:700;font-family:inherit;outline:none;">
+        </div>
+      </div>
+      <div id="dm-calc-result" style="display:flex;flex-direction:column;gap:8px;">
+        <!-- filled by JS -->
+      </div>
+      <div style="margin-top:14px;padding:10px 13px;border-radius:10px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);">
+        <div style="font-size:11.5px;color:#64748b;line-height:1.55;"><span style="color:#4ade80;font-weight:700;">Tip for low capital:</span> Start with SENSEX (lot 20) or BANKNIFTY (lot 30) options — they require less capital per lot than NIFTY. Or buy 1-2 strikes OTM to reduce premium. Paper trade first!</div>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div style="padding:14px 20px;border-top:1px solid rgba(255,255,255,.06);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div style="font-size:10.5px;color:#374151;">Shown once per day. Trade with discipline.</div>
+      <button onclick="_closeDailyModal()" style="height:38px;padding:0 22px;background:linear-gradient(135deg,#3b82f6,#6366f1);border:none;border-radius:10px;color:#fff;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .2s;" onmouseover="this.style.transform='translateY(-1px)'" onmouseout="this.style.transform='none'">Let's Trade →</button>
+    </div>
+  </div>
+</div>
+
+<style>
+@keyframes dm-in{from{transform:scale(.9) translateY(16px);opacity:0;}to{transform:scale(1) translateY(0);opacity:1;}}
+.dm-tab{font-family:inherit;}
+.dm-tab.active{color:#3b82f6 !important;border-bottom-color:#3b82f6 !important;}
+.dm-checked{background:rgba(34,197,94,.07) !important;border-color:rgba(34,197,94,.3) !important;}
+</style>
+<script>
+// Daily modal helpers
+var _LOT_MAP = {NIFTY:65, BANKNIFTY:30, SENSEX:20};
+
+function _closeDailyModal(){
+  var m=document.getElementById('dailyModal');
+  if(!m) return;
+  m.style.transition='opacity .3s ease';
+  m.style.opacity='0';
+  setTimeout(function(){m.remove();},310);
+}
+
+function _dmTab(btn,tab){
+  document.querySelectorAll('.dm-tab').forEach(function(b){
+    b.classList.remove('active');
+    b.style.color='#475569';
+    b.style.borderBottom='2px solid transparent';
+  });
+  btn.classList.add('active');
+  btn.style.color='#3b82f6';
+  btn.style.borderBottom='2px solid #3b82f6';
+  document.querySelectorAll('.dm-tab-content').forEach(function(c){c.style.display='none';});
+  var el=document.getElementById('dm-tab-'+tab);
+  if(el) el.style.display='block';
+  if(tab==='budget') _calcLots();
+}
+
+function _updateDmProgress(){
+  var checks=document.querySelectorAll('#dm-checks input[type=checkbox]');
+  var done=Array.from(checks).filter(function(c){return c.checked;}).length;
+  var pct=Math.round(done/checks.length*100);
+  var bar=document.getElementById('dm-progress-bar');
+  var txt=document.getElementById('dm-progress-text');
+  if(bar) bar.style.width=pct+'%';
+  if(txt) txt.textContent=done+' of '+checks.length+' checks complete'+(done===checks.length?' ✓ Ready to trade!':'');
+  // style checked labels
+  document.querySelectorAll('#dm-checks label').forEach(function(lbl){
+    var cb=lbl.querySelector('input');
+    if(cb&&cb.checked){lbl.style.background='rgba(34,197,94,.07)';lbl.style.borderColor='rgba(34,197,94,.3)';}
+    else{lbl.style.background='rgba(255,255,255,.025)';lbl.style.borderColor='rgba(255,255,255,.06)';}
+  });
+}
+
+function _calcLots(){
+  var capital=parseFloat(document.getElementById('dm-capital').value)||10000;
+  var idx=document.getElementById('dm-index').value||'NIFTY';
+  var prem=parseFloat(document.getElementById('dm-premium').value)||120;
+  var lot=_LOT_MAP[idx]||65;
+  var cost_per_lot=prem*lot;
+  var max_lots=Math.floor(capital/cost_per_lot);
+  var safe_lots=Math.max(1,Math.floor((capital*0.5)/cost_per_lot)); // 50% capital per trade rule
+  var sl_loss=cost_per_lot*0.25; // 25% SL
+  var t1_profit=cost_per_lot*0.35;
+  var res=document.getElementById('dm-calc-result');
+  if(!res) return;
+  var color=max_lots>=1?'#22c55e':'#ef4444';
+  res.innerHTML='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
+    +'<div style="padding:12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center;">'
+    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Cost / lot</div>'
+    +'<div style="font-size:20px;font-weight:900;color:#e2e8f0;font-family:\'JetBrains Mono\',monospace;">₹'+cost_per_lot.toLocaleString('en-IN')+'</div>'
+    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">'+prem+' × '+lot+' shares</div></div>'
+    +'<div style="padding:12px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);text-align:center;">'
+    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Max lots</div>'
+    +'<div style="font-size:28px;font-weight:900;color:'+color+';font-family:\'JetBrains Mono\',monospace;">'+max_lots+'</div>'
+    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">with ₹'+capital.toLocaleString('en-IN')+'</div></div>'
+    +'<div style="padding:12px;border-radius:10px;background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.15);text-align:center;">'
+    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">Max loss (25% SL)</div>'
+    +'<div style="font-size:18px;font-weight:900;color:#f87171;font-family:\'JetBrains Mono\',monospace;">-₹'+Math.round(sl_loss*safe_lots).toLocaleString('en-IN')+'</div>'
+    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">at '+safe_lots+' safe lot'+( safe_lots>1?'s':'')+' (50% capital rule)</div></div>'
+    +'<div style="padding:12px;border-radius:10px;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);text-align:center;">'
+    +'<div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px;">T1 profit (35%)</div>'
+    +'<div style="font-size:18px;font-weight:900;color:#4ade80;font-family:\'JetBrains Mono\',monospace;">+₹'+Math.round(t1_profit*safe_lots).toLocaleString('en-IN')+'</div>'
+    +'<div style="font-size:10px;color:#64748b;margin-top:2px;">at '+safe_lots+' safe lot'+( safe_lots>1?'s':'')+'</div></div>'
+    +'</div>'
+    +(max_lots===0?'<div style="margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);font-size:12px;color:#f87171;">⚠ Capital of ₹'+capital.toLocaleString('en-IN')+' is below 1 lot cost of ₹'+cost_per_lot.toLocaleString('en-IN')+'. Try SENSEX (lot 20) or increase capital.</div>':'');
+}
+
+// Init calculator on load
+document.addEventListener('DOMContentLoaded', function(){
+  if(document.getElementById('dm-calc-result')) _calcLots();
+});
+</script>
+{% endif %}
+
 <script>
 if('serviceWorker' in navigator){
   window.addEventListener('load',function(){

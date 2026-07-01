@@ -88,3 +88,53 @@ class TradeNoteAdmin(admin.ModelAdmin):
     list_filter = ["trade_grade", "mistake_type", "emotion_at_entry"]
     search_fields = ["user__username", "setup_notes", "lessons", "tags"]
     readonly_fields = ["created_at", "updated_at"]
+
+
+# ── Additional models ──────────────────────────────────────────────────────────
+from autotrade.models import (PreBuiltAlgo, StrategyDeployment, AlgoLeaderboardEntry,
+                               SmartAlert, ScanResult, DailyPnLSnapshot)
+
+
+@admin.register(PreBuiltAlgo)
+class PreBuiltAlgoAdmin(admin.ModelAdmin):
+    list_display = ["name", "category", "algo_type", "risk_level"]
+    list_filter = ["category", "algo_type", "risk_level"]
+    search_fields = ["name", "description", "slug"]
+    ordering = ["name"]
+
+
+@admin.register(StrategyDeployment)
+class StrategyDeploymentAdmin(admin.ModelAdmin):
+    list_display = ["user", "name", "strategy_type", "index", "state", "capital_per_lot"]
+    list_filter = ["state", "strategy_type", "index"]
+    search_fields = ["user__username", "name"]
+
+
+@admin.register(AlgoLeaderboardEntry)
+class AlgoLeaderboardEntryAdmin(admin.ModelAdmin):
+    list_display = ["name", "index", "strategy_type", "win_rate", "avg_return_pct", "total_trades"]
+    list_filter = ["strategy_type", "period_days"]
+    search_fields = ["name", "index"]
+
+
+@admin.register(SmartAlert)
+class SmartAlertAdmin(admin.ModelAdmin):
+    list_display = ["user", "name", "instrument", "condition_type", "direction_filter", "notify_telegram"]
+    list_filter = ["condition_type", "direction_filter", "notify_telegram"]
+    search_fields = ["user__username", "name", "instrument"]
+
+
+@admin.register(ScanResult)
+class ScanResultAdmin(admin.ModelAdmin):
+    list_display = ["instrument", "direction", "grade", "score", "entry_price"]
+    list_filter = ["direction", "grade"]
+    search_fields = ["instrument"]
+    ordering = ["-id"]
+
+
+@admin.register(DailyPnLSnapshot)
+class DailyPnLSnapshotAdmin(admin.ModelAdmin):
+    list_display = ["user", "date", "gross_pnl", "net_pnl", "trades_count"]
+    list_filter = ["date"]
+    search_fields = ["user__username"]
+    date_hierarchy = "date"

@@ -18,6 +18,7 @@ from strategy.base import BaseStrategy, SignalResult, registry
 @registry.register
 class OpeningRangeBreakoutStrategy(BaseStrategy):
     name = "Opening Range Breakout"
+    category = "futures"
     version = "1.0"
 
     def generate_signal(self, market_data: dict) -> SignalResult:

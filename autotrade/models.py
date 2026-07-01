@@ -684,6 +684,14 @@ class PreBuiltAlgo(models.Model):
     is_most_profitable = models.BooleanField(default=False)
     is_recommended = models.BooleanField(default=False)
 
+    # Which BaseStrategy plugin executes this algo (e.g. "option_buying", "vwap_cross")
+    strategy_plugin = models.CharField(
+        max_length=64,
+        blank=True,
+        default="option_buying",
+        help_text="BaseStrategy plugin slug used when this algo is deployed",
+    )
+
     is_active = models.BooleanField(default=True)
     sort_order = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)

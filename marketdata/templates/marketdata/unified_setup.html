@@ -3,7 +3,6 @@
 {% block title %}{{ index }} Signal — TradeAssist{% endblock %}
 {% block extra_head %}
 <script src="https://unpkg.com/lucide@0.468.0"></script>
-<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 {% endblock %}
 {% block extra_css %}
 <style>
@@ -469,6 +468,20 @@
   .grid-2{grid-template-columns:1fr}
   .lvl-strip{grid-template-columns:repeat(3,1fr)}
   .conf-section{grid-template-columns:1fr}
+  /* Signal table: scroll horizontally on mobile */
+  .sig-table{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .sig-table table{min-width:520px;font-size:8px}
+  .sig-table th,.sig-table td{padding:5px 7px}
+  /* KPI bar: scroll on mobile */
+  .kpi-bar{overflow-x:auto;-webkit-overflow-scrolling:touch;flex-wrap:nowrap;padding-bottom:4px}
+  .kpi-bar::-webkit-scrollbar{height:2px}
+  /* Chart TF buttons */
+  .wr-tf-group{gap:4px}
+  .wr-tf-btn{padding:3px 7px;font-size:8px}
+  /* Stat strip scroll */
+  .stat-strip{overflow-x:auto;-webkit-overflow-scrolling:touch;flex-wrap:nowrap;padding-bottom:2px}
+  /* Hero card P&L row */
+  .pl-row{grid-template-columns:1fr 1fr;gap:6px}
 }
 @media(max-width:480px){
   .hero-kpis{grid-template-columns:1fr 1fr}
@@ -476,6 +489,8 @@
   .stat-strip{gap:4px}
   .stat-nub{padding:5px 8px;min-width:44px}
   .stat-nub .sn-val{font-size:11px}
+  /* Hide T2 column on very small screens */
+  .sig-table .col-t2{display:none}
 }
 /* ── Inline Swing Brief (footer) ── */
 .np-mini-card{background:#0F172A;border:1px solid #1E293B;border-radius:14px;overflow:hidden;}
@@ -578,6 +593,8 @@
 .rg-factor.pos{color:rgba(22,199,132,.9);}
 .rg-factor.neg{color:rgba(255,77,109,.85);}
 .rg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;}
+#auto-paper-toggle.active{background:var(--blue-soft)!important;color:var(--blue)!important;border-color:var(--blue-glow)!important}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
 </style>
 {% endblock %}
 
@@ -688,6 +705,23 @@
 </div>
 {% endif %}
 
+<!-- ═══ PAPER / LIVE MODE TOGGLE ═══ -->
+<div id="trade-mode-bar" style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);margin-bottom:10px;flex-wrap:wrap">
+  <span style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;flex-shrink:0">Trade Mode</span>
+  <div style="display:flex;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:20px;padding:2px;gap:2px;flex-shrink:0">
+    <button id="mode-btn-paper" onclick="setTradeMode('paper')" style="font-size:10px;font-weight:700;padding:4px 14px;border-radius:16px;border:none;cursor:pointer;background:var(--blue);color:#fff;transition:all .2s">Paper</button>
+    <button id="mode-btn-live" onclick="setTradeMode('live')" style="font-size:10px;font-weight:700;padding:4px 14px;border-radius:16px;border:none;cursor:pointer;background:transparent;color:var(--text-muted);transition:all .2s">Live</button>
+  </div>
+  <span id="trade-mode-label" style="font-size:9px;color:var(--text-muted)">Paper trades use virtual balance · No real money at risk</span>
+  <a href="/autotrade/open-trades/" style="margin-left:auto;font-size:9px;font-weight:600;color:var(--blue);text-decoration:none;padding:4px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:6px;flex-shrink:0;display:inline-flex;align-items:center;gap:4px">
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+    View Open Trades
+  </a>
+  <button id="auto-paper-toggle" onclick="window.toggleAutoPaper&&window.toggleAutoPaper()" style="font-size:9px;font-weight:700;padding:4px 12px;border-radius:16px;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);cursor:pointer;transition:all .2s;flex-shrink:0">
+    <span id="auto-paper-label">Auto Paper: OFF</span>
+  </button>
+</div>
+
 <!-- ═══ 2-COLUMN WAR ROOM LAYOUT ═══ -->
 <div class="wr-layout">
 <div class="wr-left">
@@ -699,6 +733,40 @@
 {% with st=decision.short_term_trade %}
 <div class="hero hero-{% if st.side == 'CE' %}buy{% elif st.side == 'PE' %}sell{% else %}wait{% endif %}" id="main-signal-card">
 
+  <!-- ── Market status banner ── -->
+  {% if st.from_db %}
+  <div style="display:flex;align-items:center;gap:8px;padding:5px 10px 5px 8px;background:rgba(239,68,68,.09);border:1px solid rgba(239,68,68,.22);border-radius:8px;margin-bottom:12px">
+    <span style="width:7px;height:7px;border-radius:50%;background:#EF4444;flex-shrink:0;animation:pulse 1.5s infinite"></span>
+    <span style="font-size:9px;font-weight:700;color:#EF4444;text-transform:uppercase;letter-spacing:.5px">Market Closed</span>
+    <span style="font-size:9px;color:var(--text-muted)">· Showing last signal · {{ st.db_date }}</span>
+    <span class="so {{ st.db_outcome|lower }}" style="margin-left:auto">{% if st.db_outcome == 'WIN_T1' %}T1 Hit{% elif st.db_outcome == 'WIN_T2' %}T2 Hit{% elif st.db_outcome == 'LOSS' %}Loss{% elif st.db_outcome == 'EXPIRED' %}Expired{% else %}Open{% endif %}</span>
+  </div>
+  {% elif st.premarket_mode %}
+  <div style="display:flex;align-items:center;gap:8px;padding:5px 10px 5px 8px;background:rgba(245,158,11,.09);border:1px solid rgba(245,158,11,.22);border-radius:8px;margin-bottom:12px">
+    <span style="width:7px;height:7px;border-radius:50%;background:#F59E0B;flex-shrink:0"></span>
+    <span style="font-size:9px;font-weight:700;color:#F59E0B;text-transform:uppercase;letter-spacing:.5px">Pre-Market Estimate</span>
+    <span style="font-size:9px;color:var(--text-muted)">· Confirm at 9:15 AM open · Prices may differ</span>
+  </div>
+  {% endif %}
+
+  <!-- ── Strategy header: type + win rate + info ── -->
+  <div style="display:flex;align-items:center;gap:6px;margin-bottom:12px;flex-wrap:wrap">
+    <div style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:20px">
+      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+      <span style="font-size:9px;font-weight:700;color:var(--blue);letter-spacing:.2px" id="hero-strategy-label">
+        {% if st.from_db %}Historical Signal{% elif st.strategy_label %}{{ st.strategy_label }}{% elif st.premarket_mode %}Pre-Market Setup{% elif decision.conf_pct >= 70 %}High Conviction{% elif decision.conf_pct >= 55 %}Momentum Signal{% else %}F&O Trend Signal{% endif %}
+      </span>
+    </div>
+    {% firstof st.win_rate signal_stats.win_rate as heroWinRate %}
+    {% if heroWinRate %}
+    <div style="display:inline-flex;align-items:center;gap:4px;padding:4px 10px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);border-radius:20px">
+      <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="var(--green)" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>
+      <span style="font-size:9px;font-weight:700;color:var(--green)" id="hero-win-rate">{{ heroWinRate }}% Win Rate · 30d</span>
+    </div>
+    {% endif %}
+    <button onclick="showSigInfoModal('{{ st.strategy_source|default:"TREND" }}')" title="Strategy overview" style="margin-left:auto;width:24px;height:24px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:11px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:1">ⓘ</button>
+  </div>
+
   <div class="hero-top">
     <div class="hero-symbol">
       <div class="hero-strike" id="sig-strike">{{ st.strike|default:"--" }} {{ st.side|default:"" }}</div>
@@ -706,21 +774,28 @@
     </div>
     <div class="hero-meta">
       <span class="hero-pill pill-{% if st.side == 'CE' %}buy{% elif st.side == 'PE' %}sell{% else %}wait{% endif %}" id="signal-dir-badge">{{ st.side|default:"WATCH" }}</span>
-      <span class="grade-chip grade-{{ decision.quality_grade|lower }}" id="grade-badge">{{ decision.quality_grade|default:"--" }}</span>
+      {% firstof st.grade decision.quality_grade as heroGrade %}
+      <span class="grade-chip grade-{{ heroGrade|lower }}" id="grade-badge">{{ heroGrade|default:"--" }}</span>
     </div>
   </div>
 
-  {% if decision.direction %}
+  {% if st.verdict_text %}
+  <div class="hero-verdict" id="ai-verdict">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+    <strong>AI Verdict:</strong> {{ st.verdict_text }}
+  </div>
+  {% elif decision.direction %}
   <div class="hero-verdict" id="ai-verdict">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
     <strong>AI Verdict:</strong>
     {% if decision.direction == "BULLISH" %}Bullish bias · {{ decision.bull_score|floatformat:1 }}/10 confidence · Grade {{ decision.quality_grade }} · {{ selected_index }} favours CALL buying{% endif %}
     {% if decision.direction == "BEARISH" %}Bearish bias · {{ decision.bear_score|floatformat:1 }}/10 confidence · Grade {{ decision.quality_grade }} · {{ selected_index }} favours PUT buying{% endif %}
     {% if decision.direction == "SIDEWAYS" %}Sideways bias · Exercise caution · {{ selected_index }} showing no clear directional edge{% endif %}
+    {% if decision.ai_analyst_note %}<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:9px;color:var(--text-muted);font-weight:400">🤖 {{ decision.ai_analyst_note }}</div>{% endif %}
   </div>
   {% endif %}
 
-  <div class="hero-kpis {% if decision.quality_grade == 'D' or decision.quality_grade == 'D+' %}three{% endif %}">
+  <div class="hero-kpis {% if heroGrade == 'D' or heroGrade == 'D+' %}three{% endif %}">
     <div class="hero-kpi kpi-entry">
       <span class="hk-label">Entry Zone</span>
       <span class="hk-value" id="entry-lo-val">{{ st.entry_lo|floatformat:1|default:"--" }}</span>
@@ -736,7 +811,7 @@
       <span class="hk-value" id="t1-val">{{ st.t1|floatformat:1|default:"--" }}</span>
       <span class="hk-sub">{{ st.t1_pct|default:35 }}% gain</span>
     </div>
-    {% if decision.quality_grade != 'D' and decision.quality_grade != 'D+' %}
+    {% if heroGrade != 'D' and heroGrade != 'D+' %}
     <div class="hero-kpi kpi-t2">
       <span class="hk-label">Target 2</span>
       <span class="hk-value" id="t2-val">{{ st.t2|floatformat:1|default:"--" }}</span>
@@ -745,7 +820,7 @@
     {% endif %}
   </div>
 
-  <div class="pl-row {% if decision.quality_grade == 'D' or decision.quality_grade == 'D+' %}two{% endif %}">
+  <div class="pl-row {% if heroGrade == 'D' or heroGrade == 'D+' %}two{% endif %}">
     <div class="pl-chip loss">
       <div class="pl-label">Max Loss</div>
       <div class="pl-value" style="color:var(--red)" id="pnl-loss">−₹{{ expert_plan.lot_risk|floatformat:0|default:"0" }}</div>
@@ -754,7 +829,7 @@
       <div class="pl-label">Target 1 Profit</div>
       <div class="pl-value" style="color:var(--green)" id="pnl-t1">+₹{{ expert_plan.lot_t1|floatformat:0|default:"0" }}</div>
     </div>
-    {% if decision.quality_grade != 'D' %}
+    {% if heroGrade != 'D' %}
     <div class="pl-chip profit">
       <div class="pl-label">Target 2 Profit</div>
       <div class="pl-value" style="color:var(--green)" id="pnl-t2">+₹{{ expert_plan.lot_t2|floatformat:0|default:"0" }}</div>
@@ -800,6 +875,79 @@
   </div>
 </div>
 {% endwith %}
+
+{% if other_active_signals %}
+<!-- ── Other Active Setups — signals from other strategies firing right now ── -->
+<div id="other-setups" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+  <span style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px">Other Active Setups ({{ other_active_signals|length }})</span>
+  <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">
+    {% for os in other_active_signals %}
+    <div class="other-setup-chip" data-strategy="{{ os.strategy_source }}" style="flex:0 0 auto;min-width:220px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 12px">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+        <span style="font-size:9px;font-weight:700;color:var(--blue)">{{ os.strategy_label }}</span>
+        <span style="font-size:8px;font-weight:700;color:var(--green);margin-left:auto">{{ os.win_rate }}% WR</span>
+        <button onclick="showSigInfoModal('{{ os.strategy_source }}')" title="Strategy overview" style="width:18px;height:18px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:1">ⓘ</button>
+      </div>
+      <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:4px">
+        <span style="font-size:13px;font-weight:800;color:var(--text-primary)">{{ os.strike }} {{ os.side }}</span>
+        <span style="font-size:9px;color:var(--text-muted)">@ {{ os.prem|floatformat:1 }}</span>
+      </div>
+      <div style="display:flex;gap:8px;font-size:9px;color:var(--text-muted);margin-bottom:8px">
+        <span>SL <strong style="color:var(--red)">{{ os.sl|floatformat:1 }}</strong></span>
+        <span>T1 <strong style="color:var(--green)">{{ os.t1|floatformat:1 }}</strong></span>
+        <span>Fired {{ os.fired_at }}</span>
+      </div>
+      <button class="other-setup-exec-btn" onclick="execOtherSetup(this)"
+        data-strategy="{{ os.strategy_source }}" data-side="{{ os.side }}" data-strike="{{ os.strike }}"
+        data-prem="{{ os.prem }}" data-sl-pct="{{ os.sl_pct }}" data-t1-pct="{{ os.t1_pct }}"
+        style="width:100%;padding:6px;border:1px solid var(--blue-glow);border-radius:6px;background:var(--blue-soft);color:var(--blue);font-size:9px;font-weight:700;cursor:pointer">Paper Execute</button>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<!-- ── Execute This Signal ── -->
+{% if decision.short_term_trade.from_db %}
+<div id="execute-trade-section" style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px;display:flex;align-items:center;gap:10px">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+  <span style="font-size:10px;color:var(--text-secondary)">Market closed · Signal history display only · Trading resumes at 9:15 AM IST</span>
+  <a href="/autotrade/open-trades/" style="margin-left:auto;font-size:9px;font-weight:600;color:var(--blue);text-decoration:none;padding:4px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:6px;white-space:nowrap">Open Trades</a>
+</div>
+{% else %}
+<div id="execute-trade-section" style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    <span style="font-size:10px;font-weight:700;color:var(--text-primary);text-transform:uppercase;letter-spacing:.4px">Execute This Signal</span>
+    <span id="exec-mode-badge" style="font-size:8px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--blue-soft);color:var(--blue);margin-left:4px">PAPER</span>
+  </div>
+  <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;padding:8px 10px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px">
+    <input type="checkbox" id="risk-agree-check" onchange="onAgreeChange(this)" style="margin-top:2px;accent-color:var(--blue);width:14px;height:14px;flex-shrink:0">
+    <span style="font-size:10px;color:var(--text-secondary);line-height:1.4">I understand this trade carries risk. I have reviewed the entry conditions above. This is my own decision.</span>
+  </label>
+  <button id="execute-trade-btn" onclick="executeTradeNow()" disabled
+    style="width:100%;padding:11px;border:none;border-radius:var(--radius-sm);background:rgba(255,255,255,.05);color:var(--text-muted);font-size:12px;font-weight:700;cursor:not-allowed;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    <span id="execute-btn-label">Tick the box above to enable</span>
+  </button>
+  <div id="execute-trade-result" style="display:none;margin-top:8px;padding:8px 10px;border-radius:var(--radius-sm);font-size:10px;line-height:1.5"></div>
+  <div id="see-open-trades-btn" style="display:none;margin-top:8px;text-align:center">
+    <a href="/autotrade/open-trades/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 18px;background:var(--green-soft);border:1px solid var(--green-glow);border-radius:var(--radius-sm);color:var(--green);font-size:11px;font-weight:700;text-decoration:none">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      See Live Open Trades
+    </a>
+  </div>
+  <div id="signal-exec-data"
+    data-index="{{ index }}"
+    data-strike="{{ decision.short_term_trade.strike|default:'' }}"
+    data-side="{{ decision.short_term_trade.side|default:'' }}"
+    data-prem="{{ decision.short_term_trade.prem|default:0 }}"
+    data-entry-lo="{{ decision.short_term_trade.entry_lo|default:0 }}"
+    data-sl-pct="{{ decision.short_term_trade.sl_pct|default:25 }}"
+    data-t1-pct="{{ decision.short_term_trade.t1_pct|default:35 }}"
+    style="display:none"></div>
+</div>
+{% endif %}{# /from_db check #}
 
 {% else %}
 <div class="hero hero-idle" id="wait-signal-card">
@@ -856,9 +1004,8 @@
 {% endif %}
 
 <!-- ═══════════════════════════════════════════════════════════════
-     SMART SIGNAL ROW — Scalping + Volume Profile (always visible)
+     SMART SIGNAL ROW — Scalping + Volume Profile
      ═══════════════════════════════════════════════════════════════ -->
-{% if scalp_signal or scalp_status or trap_cvd or pdvp_signal %}
 <div class="ssr">
   {% if scalp_signal %}
   {% with st=scalp_signal.trade %}
@@ -920,179 +1067,15 @@
       <div class="ssr-icon vp">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
       </div>
-      <span class="ssr-label">Volume Profile</span>
+      <span class="ssr-label">Volume Profile / CVD</span>
     </div>
-    <div class="ssr-empty">No volume profile data available</div>
+    <div class="ssr-empty" style="font-size:9px;line-height:1.5">
+      {% if is_market_closed or is_weekend_day %}Data captured during live market hours only.{% else %}Connect Upstox to capture live CVD data (9:15 AM–3:30 PM).{% endif %}
+    </div>
   </div>
   {% endif %}
 </div>
-{% endif %}
 
-<!-- ═══════════════════════════════════════════════════════════════
-     PAYOFF DIAGRAM — collapsible widget below hero card
-     ═══════════════════════════════════════════════════════════════ -->
-{% if decision.short_term_trade %}
-{% with st=decision.short_term_trade %}
-<div class="sc" id="payoff-section" style="margin-bottom:8px">
-  <div class="sc-hdr" onclick="this.parentElement.classList.toggle('open')" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:var(--radius-md);background:var(--bg-card);border:1px solid var(--border)">
-    <span style="font-size:11px;font-weight:700;color:var(--text-primary);display:flex;align-items:center;gap:6px">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      Payoff Diagram
-      <span style="font-size:9px;font-weight:500;color:var(--text-muted)">{{ st.side }} {{ st.strike }} · ₹{{ st.prem|floatformat:0 }} prem</span>
-    </span>
-    <span style="font-size:9px;color:var(--text-muted)" id="payoff-toggle-lbl">▼ Show</span>
-  </div>
-  <div class="sc-body" style="display:none;padding:12px;background:var(--bg-card);border:1px solid var(--border);border-top:none;border-radius:0 0 var(--radius-md) var(--radius-md)">
-    <canvas id="payoffChart" height="140"></canvas>
-    <div style="display:flex;gap:16px;margin-top:6px;font-size:9px;color:var(--text-muted)">
-      <span id="payoff-be">Breakeven: —</span>
-      <span id="payoff-maxloss" style="color:var(--red)">Max Loss: —</span>
-      <span id="payoff-maxprofit" style="color:var(--green)">Max Profit: Unlimited</span>
-    </div>
-  </div>
-</div>
-<script>
-(function(){
-  var sec=document.getElementById('payoff-section');
-  var hdr=sec.querySelector('.sc-hdr');
-  var body=sec.querySelector('.sc-body');
-  var lbl=document.getElementById('payoff-toggle-lbl');
-  var loaded=false;
-  hdr.addEventListener('click',function(){
-    var open=body.style.display==='block';
-    body.style.display=open?'none':'block';
-    lbl.textContent=open?'▼ Show':'▲ Hide';
-    if(!open&&!loaded){loaded=true;loadPayoff();}
-  });
-  function loadPayoff(){
-    var side='{{ st.side }}',strike={{ st.strike|default:0 }},prem={{ st.prem|default:0 }};
-    var idx='{{ selected_index }}';
-    var legs=side+':'+strike+':'+prem+':1:BUY';
-    function renderChart(d){
-      if(d.error)return;
-      var spots=d.spots,pnl=d.pnl;
-      var colors=pnl.map(function(v){return v>=0?'rgba(34,197,94,0.7)':'rgba(239,68,68,0.7)';});
-      new Chart(document.getElementById('payoffChart'),{
-          type:'bar',
-          data:{labels:spots,datasets:[{data:pnl,backgroundColor:colors,borderWidth:0}]},
-          options:{
-            plugins:{legend:{display:false},tooltip:{callbacks:{label:function(ctx){return'P&L: ₹'+ctx.raw.toLocaleString('en-IN');}}}},
-            scales:{
-              x:{ticks:{maxRotation:45,font:{size:8}},grid:{display:false}},
-              y:{ticks:{font:{size:8},callback:function(v){return'₹'+(v/1000).toFixed(0)+'k';}},grid:{color:'rgba(255,255,255,0.05)'}}
-            },
-            responsive:true,maintainAspectRatio:false
-          }
-        });
-      document.getElementById('payoff-be').textContent='Breakeven: '+(d.breakevens.length?d.breakevens.join(', '):'—');
-      document.getElementById('payoff-maxloss').textContent='Max Loss: ₹'+Math.abs(d.max_loss).toLocaleString('en-IN');
-      if(d.max_profit)document.getElementById('payoff-maxprofit').textContent='Max Profit: ₹'+d.max_profit.toLocaleString('en-IN');
-    }
-    fetch('/marketdata/api/payoff/?index='+idx+'&legs='+encodeURIComponent(legs))
-      .then(function(r){return r.json();})
-      .then(function(d){
-        if(typeof Chart==='undefined'){
-          var s=document.createElement('script');
-          s.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
-          s.onload=function(){renderChart(d);};
-          document.head.appendChild(s);
-        } else { renderChart(d); }
-      }).catch(function(){});
-  }
-})();
-</script>
-{% endwith %}
-{% endif %}
-
-<!-- ═══ TRADINGVIEW CHART ═══ -->
-<div class="sc" id="wr-chart-sc">
-  <div class="wr-chart-hdr">
-    <div style="display:flex;align-items:center;gap:8px">
-      <div class="sc-icon"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
-      <span class="sc-title">{{ index }} CHART</span>
-    </div>
-    <div class="wr-tf-group">
-      <button class="wr-tf-btn active" id="tf-5" onclick="setChartTF('5')">5m</button>
-      <button class="wr-tf-btn" id="tf-15" onclick="setChartTF('15')">15m</button>
-      <button class="wr-tf-btn" id="tf-60" onclick="setChartTF('60')">1h</button>
-      <button class="wr-tf-btn" id="tf-1d" onclick="setChartTF('1d')">Daily</button>
-    </div>
-  </div>
-  <div id="wr-tvl-chart" style="height:260px;border-radius:var(--radius-md);overflow:hidden;background:var(--bg-surface-2);border:1px solid var(--border);">
-    <div id="wr-tvl-loading" style="display:flex;align-items:center;justify-content:center;height:100%;flex-direction:column;gap:8px">
-      <div style="width:28px;height:28px;border:2px solid var(--blue);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite"></div>
-      <div style="font-size:10px;color:var(--text-muted)">Loading chart…</div>
-    </div>
-  </div>
-</div>
-<script>
-(function(){
-  var _IDXMAP = {NIFTY:'NSE:NIFTY50', SENSEX:'BSE:SENSEX', BANKNIFTY:'NSE:BANKNIFTY'};
-  var _SYM = _IDXMAP['{{ index|escapejs }}'] || 'NSE:NIFTY50';
-  var _TF_MAP = {'5':'5','15':'15','60':'60','1d':'D'};
-  var _tvLoading = false;
-  var _currentTF = '5';
-
-  function _createWidget(tf){
-    var c = document.getElementById('wr-tvl-chart');
-    if(!c) return;
-    c.innerHTML = '';
-    var inner = document.createElement('div');
-    inner.id = 'tv_inner';
-    inner.style.cssText = 'width:100%;height:260px;';
-    c.appendChild(inner);
-    try {
-      new window.TradingView.widget({
-        container_id: 'tv_inner',
-        symbol: _SYM,
-        interval: _TF_MAP[tf] || '5',
-        timezone: 'Asia/Kolkata',
-        theme: 'dark',
-        style: '1',
-        locale: 'en',
-        hide_top_toolbar: false,
-        hide_legend: false,
-        save_image: false,
-        allow_symbol_change: false,
-        enable_publishing: false,
-        autosize: true,
-        backgroundColor: 'rgba(9,9,11,0.1)',
-        gridColor: 'rgba(59,130,246,0.04)',
-      });
-    } catch(e){
-      c.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:var(--text-muted)">Chart unavailable</div>';
-    }
-  }
-
-  function _loadTV(tf){
-    if(window.TradingView){ _createWidget(tf); return; }
-    if(_tvLoading){ return; }
-    _tvLoading = true;
-    var s = document.createElement('script');
-    s.src = 'https://s3.tradingview.com/tv.js';
-    s.onload = function(){ _createWidget(tf); };
-    s.onerror = function(){
-      var c=document.getElementById('wr-tvl-chart');
-      if(c) c.innerHTML='<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:11px;color:var(--text-muted)">TradingView unavailable — check network</div>';
-    };
-    document.head.appendChild(s);
-  }
-
-  window.setChartTF = function(tf){
-    _currentTF = tf;
-    document.querySelectorAll('.wr-tf-btn').forEach(function(b){ b.classList.remove('active'); });
-    var btn = document.getElementById('tf-'+tf);
-    if(btn) btn.classList.add('active');
-    _loadTV(tf);
-  };
-
-  if(document.readyState==='loading'){
-    document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ _loadTV('5'); }, 200); });
-  } else {
-    setTimeout(function(){ _loadTV('5'); }, 200);
-  }
-})();
-</script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      SECTION: Analytics (tabbed)
@@ -1122,18 +1105,53 @@
       <div class="stat-nub n"><span class="sn-val">{{ signal_stats.expired|default:0 }}</span><span class="sn-lbl">Expired</span></div>
       <div class="stat-nub n"><span class="sn-val">{{ signal_stats.avg_pnl|floatformat:1 }}%</span><span class="sn-lbl">Avg P&amp;L</span></div>
     </div>
+    <!-- Per-strategy snippets: name, count, win rate, avg P&L — one per strategy -->
+    <div id="strategy-snippet-strip" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+      {% for sn in strategy_snippets %}
+      <div style="flex:1;min-width:130px;padding:6px 9px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:8px">
+        <div style="font-size:8px;font-weight:700;color:var(--blue);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ sn.label }}</div>
+        <div style="font-size:10px;color:var(--text-secondary)">
+          <strong style="color:var(--text-primary)">{{ sn.total }}</strong> signals ·
+          <strong style="color:{% if sn.win_rate >= 50 %}var(--green){% else %}var(--red){% endif %}">{{ sn.win_rate }}% WR</strong> ·
+          <strong style="{% if sn.avg_pnl > 0 %}color:var(--green){% elif sn.avg_pnl < 0 %}color:var(--red){% endif %}">{{ sn.avg_pnl }}%</strong> avg
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <!-- Signal log search + filter -->
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
+      <div style="flex:1;display:flex;align-items:center;gap:6px;padding:5px 9px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:8px">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="sig-search" type="text" placeholder="Search CE / PE / strike…" oninput="filterSigTable(this.value)" style="flex:1;border:none;outline:none;background:transparent;color:var(--text-primary);font-size:10px;font-family:var(--mono)">
+      </div>
+      <select id="sig-filter-strategy" onchange="filterSigTable(document.getElementById('sig-search').value)" style="font-size:9px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface-2);color:var(--text-muted);cursor:pointer;outline:none">
+        <option value="">All Strategies</option>
+        <option value="TREND">AI Trend</option>
+        <option value="SCALP">Quick Scalp</option>
+        <option value="VOLPROFILE">Volume Profile</option>
+        <option value="SMARTMONEY">Smart Money</option>
+      </select>
+      <select id="sig-filter-outcome" onchange="filterSigTable(document.getElementById('sig-search').value)" style="font-size:9px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface-2);color:var(--text-muted);cursor:pointer;outline:none">
+        <option value="">All</option>
+        <option value="win">Wins</option>
+        <option value="loss">Losses</option>
+        <option value="active">Open</option>
+        <option value="neut">Expired</option>
+      </select>
+    </div>
     <div class="sig-table" id="sig-table-wrap"{% if not recent_signals %} style="display:none"{% endif %}>
       <table>
-        <thead><tr><th>Date</th><th>Signal</th><th>Entry</th><th>SL</th><th>T1</th><th>T2</th><th>Result</th><th>P&amp;L</th></tr></thead>
+        <thead><tr><th>Date</th><th>Signal</th><th>Strategy</th><th>Entry</th><th>SL</th><th>T1</th><th class="col-t2">T2</th><th>Result</th><th>P&amp;L</th></tr></thead>
         <tbody id="sig-table-body">
           {% for s in recent_signals %}
-          <tr>
+          <tr data-dir="{{ s.direction }}" data-strike="{{ s.strike }}" data-outcome="{{ s.outcome_css }}" data-strategy="{{ s.strategy_source }}">
             <td style="color:var(--text-muted)">{{ s.date }}</td>
             <td><span class="sd {% if s.direction == 'CE' %}ce{% elif s.direction == 'PE' %}pe{% endif %}">{{ s.direction }}</span> <span style="font-weight:700;color:var(--text-primary)">{{ s.strike }}</span></td>
+            <td><span style="font-size:8px;padding:2px 6px;border-radius:10px;background:var(--blue-soft);color:var(--blue);white-space:nowrap">{{ s.strategy_label }}</span></td>
             <td>{{ s.entry_lo|floatformat:1 }}–{{ s.entry_hi|floatformat:1 }}</td>
             <td>{{ s.stop_loss|floatformat:1 }}</td>
             <td>{{ s.target1|floatformat:1 }}</td>
-            <td>{{ s.target2|floatformat:1 }}</td>
+            <td class="col-t2">{{ s.target2|floatformat:1 }}</td>
             <td><span class="so {{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
             <td style="font-weight:700;{% if s.pnl_pct > 0 %}color:var(--green){% elif s.pnl_pct < 0 %}color:var(--red){% endif %}">{{ s.pnl_pct|floatformat:1 }}%</td>
           </tr>
@@ -1192,10 +1210,17 @@
   </div>
 </div>
 
+<!-- ═══ More Analysis toggle — collapses Market Structure / Global Markets / Smart Money by default ═══ -->
+<button id="more-analysis-toggle" onclick="window.toggleMoreAnalysis&&window.toggleMoreAnalysis()" style="width:100%;display:flex;align-items:center;gap:8px;padding:10px 14px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);color:var(--text-secondary);font-size:10px;font-weight:700;cursor:pointer;text-align:left">
+  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+  <span>More Analysis — Market Structure, Global Markets, Smart Money, Night Plan, Risk Gauge</span>
+  <span id="more-analysis-arrow" style="margin-left:auto;font-size:9px;color:var(--text-muted);transition:transform .2s">▾ Show</span>
+</button>
+
 </div><!-- /wr-left -->
 
 <!-- ═══ RIGHT COLUMN ═══ -->
-<div class="wr-right">
+<div class="wr-right" id="wr-right-panel" style="display:none">
 
 <!-- MARKET CONTEXT: Circular Gauges -->
 <div class="sc" id="ctx-section">
@@ -1417,14 +1442,20 @@
 <!-- ═══════════════════════════════════════════════════════════════
      SECTION: Smart Money (accordion)
      ═══════════════════════════════════════════════════════════════ -->
-{% if trap_oi_flow or trap_cvd or trap_gex or trap_sm_levels or trap_signals %}
 <div class="sc" id="smc-section">
   <div class="flex items-center gap-2" style="margin-bottom:10px">
     <div class="sc-icon" style="background:rgba(139,92,246,.1);color:var(--purple)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
     </div>
     <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-primary)">Smart Money</span>
+    <span style="font-size:8px;color:var(--text-muted);margin-left:auto">Live data · Requires Upstox auth</span>
   </div>
+  {% if not trap_oi_flow and not trap_cvd and not trap_gex and not trap_sm_levels and not trap_signals %}
+  <div style="padding:14px 10px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);text-align:center">
+    <div style="font-size:11px;color:var(--text-muted);margin-bottom:4px">Smart Money data not yet available</div>
+    <div style="font-size:9px;color:var(--text-muted);line-height:1.5">OI Flow, CVD, GEX, and trap signals are captured every minute during market hours (9:15–3:30 PM) when Upstox is authenticated. {% if not upstox_authenticated %}<a href="/marketdata/upstox/auth/" style="color:var(--blue);text-decoration:none">Connect Upstox →</a>{% endif %}</div>
+  </div>
+  {% endif %}
 
   {% if trap_oi_flow %}
   <div class="acc-item">
@@ -1534,8 +1565,8 @@
   </div>
   {% endif %}
 </div>
-{% endif %}
 
+<div id="wr-footer-panel" style="display:none">
 <!-- ══ INDEX PULSE (inline) ══ -->
 <div style="margin-top:32px;">
   <div style="display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:16px;">
@@ -1584,6 +1615,7 @@
     </div>
   </div>
 </div>
+</div><!-- /wr-footer-panel -->
 
 <!-- Hidden signal data store (used by JS) -->
 
@@ -1734,18 +1766,40 @@ if (window.lucide) window.lucide.createIcons();
       html+='<div class="stat-nub n"><span class="sn-val">'+(ss.avg_pnl!==undefined?ss.avg_pnl+"%":"0%")+'</span><span class="sn-lbl">Avg P&amp;L</span></div>';
       strip.innerHTML=html;
     }
+    // Per-strategy snippet strip
+    var snipStrip=$("strategy-snippet-strip");
+    if(snipStrip&&d.strategy_snippets&&d.strategy_snippets.length){
+      var snipHtml="";
+      d.strategy_snippets.forEach(function(sn){
+        var wrClr=(sn.win_rate>=50)?"var(--green)":"var(--red)";
+        var pnlClr=sn.avg_pnl>0?"var(--green)":sn.avg_pnl<0?"var(--red)":"var(--text-secondary)";
+        snipHtml+='<div style="flex:1;min-width:130px;padding:6px 9px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:8px">'
+          +'<div style="font-size:8px;font-weight:700;color:var(--blue);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sn.label+'</div>'
+          +'<div style="font-size:10px;color:var(--text-secondary)"><strong style="color:var(--text-primary)">'+sn.total+'</strong> signals · '
+          +'<strong style="color:'+wrClr+'">'+sn.win_rate+'% WR</strong> · '
+          +'<strong style="color:'+pnlClr+'">'+sn.avg_pnl+'%</strong> avg</div></div>';
+      });
+      snipStrip.innerHTML=snipHtml;
+    }
     // Signal table
     var tbody=$("sig-table-body");
     if(tbody&&d.recent_signals&&d.recent_signals.length){
       tbody.innerHTML="";
+      var STRAT_LABELS={TREND:'AI Trend Signal',SCALP:'Quick Scalp Signal',VOLPROFILE:'Volume Profile Signal',SMARTMONEY:'Smart Money Signal'};
       d.recent_signals.forEach(function(s){
         var tr=document.createElement("tr");
+        tr.dataset.dir=(s.direction||'').toLowerCase();
+        tr.dataset.strike=s.strike||'';
+        tr.dataset.outcome=s.outcome_css||'';
+        tr.dataset.strategy=s.strategy_source||'TREND';
+        var stratLbl=s.strategy_label||STRAT_LABELS[s.strategy_source]||'AI Trend Signal';
         tr.innerHTML='<td style="color:var(--text-muted)">'+s.date+'</td>'
           +'<td><span class="sd '+(s.direction==="CE"?"ce":s.direction==="PE"?"pe":"")+'">'+s.direction+'</span> <span style="font-weight:700;color:var(--text-primary)">'+s.strike+'</span></td>'
-          +'<td>'+s.entry_lo.toFixed(1)+'–'+s.entry_hi.toFixed(1)+'</td>'
-          +'<td>'+s.stop_loss.toFixed(1)+'</td>'
-          +'<td>'+s.target1.toFixed(1)+'</td>'
-          +'<td>'+s.target2.toFixed(1)+'</td>'
+          +'<td><span style="font-size:8px;padding:2px 6px;border-radius:10px;background:var(--blue-soft);color:var(--blue)">'+stratLbl+'</span></td>'
+          +'<td>'+(s.entry_lo?s.entry_lo.toFixed(1):'--')+'–'+(s.entry_hi?s.entry_hi.toFixed(1):'--')+'</td>'
+          +'<td>'+(s.stop_loss?s.stop_loss.toFixed(1):'--')+'</td>'
+          +'<td>'+(s.target1?s.target1.toFixed(1):'--')+'</td>'
+          +'<td>'+(s.target2?s.target2.toFixed(1):'--')+'</td>'
           +'<td><span class="so '+s.outcome_css+'">'+s.outcome_label+'</span></td>'
           +'<td style="font-weight:700;'+(s.pnl_pct>0?"color:var(--green)":s.pnl_pct<0?"color:var(--red)":"")+'">'+(s.pnl_pct?s.pnl_pct.toFixed(1)+"%":"—")+'</td>';
         tbody.appendChild(tr);
@@ -1755,6 +1809,7 @@ if (window.lucide) window.lucide.createIcons();
       if(es)es.style.display="none";
       var tbl=$("sig-table-wrap");
       if(tbl)tbl.style.display="";
+      if(window.filterSigTable) window.filterSigTable(($("sig-search")||{}).value||'');
     } else if(tbody){
       // No signals: show empty state
       var es=$("sig-empty");
@@ -1783,6 +1838,21 @@ if (window.lucide) window.lucide.createIcons();
   window.recalcSignals=function(){var b=$("recalc-btn"),s=$("admin-status");if(b)b.disabled=true;if(s)s.textContent="Working...";var x=new XMLHttpRequest();x.open("POST",CFG.resolveUrl,true);x.setRequestHeader("X-CSRFToken",CFG.csrf);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.setRequestHeader("Content-Type","application/x-www-form-urlencoded");x.onload=function(){if(b)b.disabled=false;if(s){s.textContent=x.status===200?"✓":"✗";setTimeout(function(){s.textContent=""},3000)}};x.send("force=true")};
 
   window.toggleCtx=function(){var b=$("ctx-body"),a=$("ctx-arrow");if(!b)return;b.classList.toggle("hidden");if(a)a.classList.toggle("open")};
+  window.toggleMoreAnalysis=function(){
+    var panel=$("wr-right-panel"),footer=$("wr-footer-panel"),arrow=$("more-analysis-arrow");
+    if(!panel)return;
+    var showing=panel.style.display!=="none";
+    panel.style.display=showing?"none":"flex";
+    if(footer)footer.style.display=showing?"none":"block";
+    if(arrow)arrow.textContent=showing?"▾ Show":"▴ Hide";
+    sessionStorage.setItem("moreAnalysisOpen",showing?"0":"1");
+  };
+  if(sessionStorage.getItem("moreAnalysisOpen")==="1"){
+    var _mp=$("wr-right-panel"),_mf=$("wr-footer-panel"),_ma=$("more-analysis-arrow");
+    if(_mp)_mp.style.display="flex";
+    if(_mf)_mf.style.display="block";
+    if(_ma)_ma.textContent="▴ Hide";
+  }
   window.toggleAcc=function(h){var b=h.nextElementSibling,a=h.querySelector(".acc-arrow");if(b)b.classList.toggle("hidden");if(a)a.classList.toggle("open")};
   window.switchTab=function(id){document.querySelectorAll(".tab-pane").forEach(function(p){p.classList.remove("active")});document.querySelectorAll(".tab-btn").forEach(function(b){b.classList.remove("active")});var pane=$("tab-"+id);if(pane)pane.classList.add("active");var btn=document.querySelector('[data-tab="'+id+'"]');if(btn)btn.classList.add("active")};
 
@@ -1794,7 +1864,7 @@ if (window.lucide) window.lucide.createIcons();
   window.closeReversalModal=function(){$("reversal-modal").classList.remove("open")};
 
   document.addEventListener("click",function(e){if(e.target.classList.contains("modal-bg")&&e.target.classList.contains("open"))e.target.classList.remove("open")});
-  document.addEventListener("keydown",function(e){if(e.key==="Escape"){["why-modal","np-modal","reversal-modal"].forEach(function(id){var el=$(id);if(el)el.classList.remove("open")})}});
+  document.addEventListener("keydown",function(e){if(e.key==="Escape"){["why-modal","np-modal","reversal-modal","sig-info-modal"].forEach(function(id){var el=$(id);if(el)el.classList.remove("open")})}});
 
   function fullRefresh(){pollQ();pollSig();if(CFG.isLive)setTimeout(fullRefresh, 300000)}
   function init(){upPhase();upCountdown();setInterval(upCountdown,30000);setInterval(upPhase,60000);if(CFG.isLive){pollQ();setInterval(pollQ,5000);pollSig();setInterval(pollSig,15000);fullRefresh()}var ts=$("data-timestamp");if(ts)ts.textContent=new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}
@@ -1864,6 +1934,113 @@ if (window.lucide) window.lucide.createIcons();
       el.innerHTML='<div style="text-align:center;padding:16px;font-size:12px;color:var(--muted-2);">Could not load night plan.</div>';
     });
 })();
+
+// ── Paper / Live Mode Toggle ──────────────────────────────────
+(function(){
+  var mode = (sessionStorage.getItem('tradeMode')||'paper');
+  window._currentTradeMode = mode;
+  function applyMode(m){
+    var pb=document.getElementById('mode-btn-paper');
+    var lb=document.getElementById('mode-btn-live');
+    var lbl=document.getElementById('trade-mode-label');
+    var badge=document.getElementById('exec-mode-badge');
+    if(m==='live'){
+      if(pb){pb.style.background='transparent';pb.style.color='var(--text-muted)'}
+      if(lb){lb.style.background='var(--red)';lb.style.color='#fff'}
+      if(lbl)lbl.textContent='LIVE mode — real orders placed via Upstox';
+      if(badge){badge.textContent='LIVE';badge.style.background='rgba(239,68,68,.15)';badge.style.color='var(--red)'}
+    } else {
+      if(pb){pb.style.background='var(--blue)';pb.style.color='#fff'}
+      if(lb){lb.style.background='transparent';lb.style.color='var(--text-muted)'}
+      if(lbl)lbl.textContent='Paper trades use virtual balance · No real money at risk';
+      if(badge){badge.textContent='PAPER';badge.style.background='var(--blue-soft)';badge.style.color='var(--blue)'}
+    }
+    window._currentTradeMode=m;
+  }
+  window.setTradeMode = function(m){
+    if(m==='live'){
+      var ok = confirm('Switch to LIVE mode? Real orders will be placed via your Upstox account. Are you sure?');
+      if(!ok) return;
+    }
+    sessionStorage.setItem('tradeMode', m);
+    applyMode(m);
+  };
+  if(document.readyState==='loading'){
+    document.addEventListener('DOMContentLoaded', function(){ applyMode(mode); });
+  } else { applyMode(mode); }
+})();
+
+// ── Execute Trade ──────────────────────────────────────────────
+window.onAgreeChange = function(chk){
+  var btn = document.getElementById('execute-trade-btn');
+  var lbl = document.getElementById('execute-btn-label');
+  if(!btn) return;
+  if(chk.checked){
+    btn.disabled=false;
+    btn.style.background=window._currentTradeMode==='live'?'var(--red)':'var(--blue)';
+    btn.style.color='#fff';
+    btn.style.cursor='pointer';
+    if(lbl) lbl.textContent=window._currentTradeMode==='live'?'Execute LIVE Trade':'Execute Paper Trade';
+  } else {
+    btn.disabled=true;
+    btn.style.background='rgba(255,255,255,.05)';
+    btn.style.color='var(--text-muted)';
+    btn.style.cursor='not-allowed';
+    if(lbl) lbl.textContent='Tick the box above to enable';
+  }
+};
+window.executeTradeNow = function(){
+  var ds = document.getElementById('signal-exec-data');
+  if(!ds) return;
+  var index = ds.dataset.index||'NIFTY';
+  var strike = parseInt(ds.dataset.strike)||0;
+  var side = ds.dataset.side||'CE';
+  var prem = parseFloat(ds.dataset.prem)||0;
+  var entryLo = parseFloat(ds.dataset.entryLo)||prem;
+  var slPct = parseFloat(ds.dataset.slPct)||25;
+  var t1Pct = parseFloat(ds.dataset.t1Pct)||35;
+  var isPaper = window._currentTradeMode !== 'live';
+  if(!strike){ alert('No signal data available.'); return; }
+  var btn = document.getElementById('execute-trade-btn');
+  var resultEl = document.getElementById('execute-trade-result');
+  if(btn) btn.disabled=true;
+  var payload = {index:index,strike:strike,option_type:side,entry_price:entryLo||prem,sl_pct:slPct,target_pct:t1Pct,paper:isPaper,lots:1,signal_ref:'WAR_ROOM_MANUAL'};
+  fetch('/autotrade/api/quick-execute/', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-CSRFToken':window.WR_CFG.csrf,'X-Requested-With':'XMLHttpRequest'},
+    body:JSON.stringify(payload)
+  })
+  .then(function(r){return r.json();})
+  .then(function(d){
+    if(resultEl){
+      resultEl.style.display='block';
+      if(d.ok){
+        resultEl.style.background='var(--green-soft)';
+        resultEl.style.border='1px solid var(--green-glow)';
+        resultEl.style.color='var(--green)';
+        resultEl.textContent=d.message||(isPaper?'Paper trade opened!':'Live order placed!');
+        var seeBtn=document.getElementById('see-open-trades-btn');
+        if(seeBtn) seeBtn.style.display='block';
+      } else {
+        resultEl.style.background='var(--red-soft)';
+        resultEl.style.border='1px solid var(--red-glow)';
+        resultEl.style.color='var(--red)';
+        resultEl.textContent='Error: '+(d.error||'Unknown error');
+        if(btn) btn.disabled=false;
+      }
+    }
+  })
+  .catch(function(err){
+    if(resultEl){
+      resultEl.style.display='block';
+      resultEl.style.background='var(--red-soft)';
+      resultEl.style.border='1px solid var(--red-glow)';
+      resultEl.style.color='var(--red)';
+      resultEl.textContent='Network error. Please try again.';
+    }
+    if(btn) btn.disabled=false;
+  });
+};
 
 // ── Inline Index Pulse ─────────────────────────────────────────
 (function(){
@@ -1962,5 +2139,232 @@ if (window.lucide) window.lucide.createIcons();
       el.innerHTML='<div style="text-align:center;padding:20px;font-size:12px;color:var(--muted-2);">Could not load safety scores.</div>';
     });
 })();
+
+// ── Signal search/filter ──────────────────────────────────────
+window.filterSigTable = function(q){
+  var out = (document.getElementById('sig-filter-outcome')||{}).value || '';
+  var strat = (document.getElementById('sig-filter-strategy')||{}).value || '';
+  var rows = document.querySelectorAll('#sig-table-body tr');
+  var any = false;
+  rows.forEach(function(row){
+    var dir = (row.dataset.dir||'').toLowerCase();
+    var strike = (row.dataset.strike||'').toLowerCase();
+    var outcome = (row.dataset.outcome||'').toLowerCase();
+    var strategy = row.dataset.strategy||'';
+    var ql = (q||'').toLowerCase().trim();
+    var textOk = !ql || dir.includes(ql) || strike.includes(ql);
+    var outOk = !out || outcome === out || (out === 'win' && (outcome === 'win1' || outcome === 'win2'));
+    var stratOk = !strat || strategy === strat;
+    row.style.display = (textOk && outOk && stratOk) ? '' : 'none';
+    if(textOk && outOk && stratOk) any = true;
+  });
+  var wrap = document.getElementById('sig-table-wrap');
+  var empty = document.getElementById('sig-empty');
+  if(wrap) wrap.style.display = any ? '' : 'none';
+  if(empty) empty.style.display = any ? 'none' : '';
+};
+
+// ── Signal Info Modal (content swaps per strategy_source) ─────
+var STRATEGY_INFO = {
+  TREND: {
+    title: 'AI Trend Signal — Strategy Overview',
+    engine: 'F&O Trend Signal — scored every 5 minutes using OI flow, PCR, EMA20 trend, RSI momentum, India VIX, and GIFT Nifty direction.',
+    entry: 'Buy ATM option when 4+ of 6 conditions are met. Enter within the Entry Zone only — never chase above the upper band.',
+    risk: 'Hard stop at –25% of premium. Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.',
+    grades: 'A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Win rate varies: A+ ≈ 70%, D ≈ 35%.'
+  },
+  SCALP: {
+    title: 'Quick Scalp Signal — Strategy Overview',
+    engine: 'Single-index quick scalp engine, built into this page — reacts to short-term OI shifts, order-flow, and option-chain walls on a 1–5 minute window for the index you\'re viewing. Fires independently of the main trend engine. Note: this is a different, separate engine from the multi-instrument Scalp Scanner under AutoTrade — that one scans many stocks/indices at once; this one only watches the current index.',
+    entry: 'Enter close to the live premium immediately — scalps decay fast. Tight entry band (±1%), designed for a 10–20 point move.',
+    risk: 'Very tight stop — roughly 7% of premium. Target 1 at ~10%, Target 2 at ~20%. Exit within minutes if the move doesn’t confirm.',
+    grades: 'Scored 0–10 by setup strength. 7+ = high-confidence scalp. Hold time is typically under 15–20 minutes.',
+    link: {href: '/autotrade/scanner/', label: 'Open Multi-Instrument Scalp Scanner →'}
+  },
+  VOLPROFILE: {
+    title: 'Volume Profile Signal — Strategy Overview',
+    engine: 'Previous-day Volume Profile (PDVP) engine — trades reactions at the prior session’s POC, VAH and VAL (point of control / value area high-low), the price levels where most volume traded.',
+    entry: 'BUY CE on a confirmed breakout above VAH, or on rejection at VAL; BUY PE on rejection at VAH or breakdown below VAL. Entry band ±3% of premium.',
+    risk: 'Stop at 20% of premium. Target 1 at 35%, Target 2 at 65% — sized around the width of the value area.',
+    grades: 'Confidence reflects how cleanly price is reacting to the level (equilibrium/no-edge zones score 0 and don’t fire).'
+  },
+  SMARTMONEY: {
+    title: 'Smart Money Signal — Strategy Overview',
+    engine: 'Option Buyer Cockpit — a 5-condition order-flow read: price vs VWAP, Cumulative Volume Delta (CVD), footprint imbalance, OI change, and price vs POC. Fires when 4-5 of the 5 conditions agree on one direction.',
+    entry: 'BUY CE when 4-5/5 conditions confirm bullish order-flow; BUY PE when 4-5/5 confirm bearish. Entry band ±3% of premium.',
+    risk: 'Stop at 20% of premium. Target 1 at 40%, Target 2 at 80% — wider targets since this tracks institutional-size flow, not just price.',
+    grades: 'Requires live Upstox connection for CVD/footprint/OI data — shows "Requires Upstox auth" when not connected. 4/5 = medium confidence, 5/5 = high confidence.'
+  }
+};
+window.showSigInfoModal = function(source){
+  source = source || 'TREND';
+  var info = STRATEGY_INFO[source] || STRATEGY_INFO.TREND;
+  var setText = function(id, txt){ var el = document.getElementById(id); if(el) el.textContent = txt; };
+  setText('info-modal-title', info.title);
+  setText('info-modal-engine', info.engine);
+  setText('info-modal-entry', info.entry);
+  setText('info-modal-risk', info.risk);
+  setText('info-modal-grades', info.grades);
+  var linkEl = document.getElementById('info-modal-link');
+  if(linkEl){
+    if(info.link){ linkEl.href = info.link.href; linkEl.textContent = info.link.label; linkEl.style.display = 'inline-block'; }
+    else { linkEl.style.display = 'none'; }
+  }
+  try {
+    var statsEl = document.getElementById('strategy-stats-data');
+    var allStats = statsEl ? JSON.parse(statsEl.textContent) : [];
+    var stat = allStats.find(function(s){ return s.strategy_source === source; });
+    if(stat){
+      setText('info-modal-wr', stat.win_rate + '%');
+      setText('info-modal-total', stat.total);
+    }
+  } catch(e){}
+  var m = document.getElementById('sig-info-modal');
+  if(m) m.classList.add('open');
+};
+window.closeSigInfoModal = function(){
+  var m = document.getElementById('sig-info-modal');
+  if(m) m.classList.remove('open');
+};
+
+// ── Manual "Paper Execute" button on Other Active Setups chips ─
+window.execOtherSetup = function(btn){
+  var strategy = btn.dataset.strategy, side = btn.dataset.side, strike = btn.dataset.strike,
+      prem = parseFloat(btn.dataset.prem || 0), slPct = parseFloat(btn.dataset.slPct || 25),
+      t1Pct = parseFloat(btn.dataset.t1Pct || 35);
+  btn.disabled = true; btn.textContent = 'Executing…';
+  var payload = {
+    index: window.WR_CFG.index, strike: strike, option_type: side,
+    entry_price: prem, sl_pct: slPct, target_pct: t1Pct,
+    paper: true, lots: 1, signal_ref: 'WAR_ROOM_MANUAL:' + strategy
+  };
+  fetch('/autotrade/api/quick-execute/', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json','X-CSRFToken':window.WR_CFG.csrf,'X-Requested-With':'XMLHttpRequest'},
+    body: JSON.stringify(payload)
+  }).then(function(r){return r.json();}).then(function(d){
+    btn.disabled = false;
+    btn.textContent = d.ok ? '✓ Executed' : 'Paper Execute';
+    if(!d.ok) alert('Execute failed: ' + (d.error||'error'));
+  }).catch(function(){ btn.disabled = false; btn.textContent = 'Paper Execute'; });
+};
+
+// ── Auto Paper Trade (executes when any strategy fires a new signal) ──
+(function(){
+  var _lastSigIds = {TREND:null, SCALP:null, VOLPROFILE:null, SMARTMONEY:null};
+  var _autoEnabled = sessionStorage.getItem('autoPaperEnabled') === '1';
+  var _strategyLabels = {TREND:'AI Trend', SCALP:'Quick Scalp', VOLPROFILE:'Volume Profile', SMARTMONEY:'Smart Money'};
+
+  function applyAutoToggle(enabled){
+    _autoEnabled = enabled;
+    sessionStorage.setItem('autoPaperEnabled', enabled ? '1' : '0');
+    var btn = document.getElementById('auto-paper-toggle');
+    if(btn) btn.classList.toggle('active', enabled);
+    var lbl = document.getElementById('auto-paper-label');
+    if(lbl) lbl.textContent = enabled ? 'Auto Paper: ON' : 'Auto Paper: OFF';
+  }
+
+  window.toggleAutoPaper = function(){
+    applyAutoToggle(!_autoEnabled);
+  };
+
+  function autoExecute(strategySource, sigId, index, strike, side, entryLo, slPct, t1Pct){
+    if(!sigId || sigId === _lastSigIds[strategySource]) return;
+    _lastSigIds[strategySource] = sigId;
+    if(!_autoEnabled) return;
+    var payload = {
+      index: index, strike: strike, option_type: side,
+      entry_price: entryLo, sl_pct: slPct, target_pct: t1Pct,
+      paper: true, lots: 1, signal_ref: 'WAR_ROOM_AUTO:' + strategySource + ':' + sigId
+    };
+    fetch('/autotrade/api/quick-execute/', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','X-CSRFToken':window.WR_CFG.csrf,'X-Requested-With':'XMLHttpRequest'},
+      body: JSON.stringify(payload)
+    }).then(function(r){return r.json();}).then(function(d){
+      var toast = document.getElementById('auto-trade-toast');
+      if(toast){
+        toast.textContent = d.ok
+          ? 'Auto paper trade (' + (_strategyLabels[strategySource]||strategySource) + '): ' + side + ' ' + strike + ' opened'
+          : 'Auto trade failed: ' + (d.error||'error');
+        toast.style.background = d.ok ? 'var(--green-soft)' : 'var(--red-soft)';
+        toast.style.color = d.ok ? 'var(--green)' : 'var(--red)';
+        toast.style.borderColor = d.ok ? 'var(--green-glow)' : 'var(--red-glow)';
+        toast.style.display = 'block';
+        setTimeout(function(){ toast.style.display = 'none'; }, 5000);
+      }
+    }).catch(function(){});
+  }
+
+  // Patch pollSig to detect new signals from any strategy source
+  var _origPollSig = window._origPollSigHooked;
+  if(!_origPollSig){
+    window._origPollSigHooked = true;
+    var _cfg = window.WR_CFG;
+    var _origInterval = setInterval(function(){
+      if(!_cfg || !_cfg.isLive) return;
+      fetch(_cfg.signalUrl + '?index=' + _cfg.index, {headers:{'X-Requested-With':'XMLHttpRequest'}})
+        .then(function(r){return r.json();})
+        .then(function(d){
+          if(!d.latest_by_strategy) return;
+          Object.keys(d.latest_by_strategy).forEach(function(src){
+            var ls = d.latest_by_strategy[src];
+            if(ls && ls.id){
+              autoExecute(src, ls.id, _cfg.index, ls.strike, ls.direction,
+                parseFloat(ls.entry_lo || 0), ls.sl_pct || 25, ls.t1_pct || 35);
+            }
+          });
+        }).catch(function(){});
+    }, 20000);
+  }
+
+  // Apply saved state
+  applyAutoToggle(_autoEnabled);
+})();
 </script>
+
+{{ strategy_snippets|json_script:"strategy-stats-data" }}
+<!-- ── Signal Info Modal ─────────────────────────────────────── -->
+<div id="sig-info-modal" class="modal-bg" onclick="if(event.target===this)closeSigInfoModal()">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xl);padding:24px;max-width:420px;width:90%;position:relative">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div>
+        <div style="font-size:14px;font-weight:800;color:var(--text-primary)" id="info-modal-title">Signal Strategy Overview</div>
+        <div style="font-size:9px;color:var(--text-muted);margin-top:2px">How this F&O signal is generated</div>
+      </div>
+      <button onclick="closeSigInfoModal()" style="width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center">×</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;font-size:10px;color:var(--text-secondary);line-height:1.5">
+      <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid var(--blue)">
+        <strong style="color:var(--text-primary)">Engine</strong><br>
+        <span id="info-modal-engine">F&O Trend Signal — scored every 5 minutes using OI flow, PCR, EMA20 trend, RSI momentum, India VIX, and GIFT Nifty direction.</span>
+      </div>
+      <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid var(--green)">
+        <strong style="color:var(--text-primary)">Entry Rule</strong><br>
+        <span id="info-modal-entry">Buy ATM option when 4+ of 6 conditions are met. Enter within the Entry Zone only — never chase above the upper band.</span>
+      </div>
+      <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid var(--red)">
+        <strong style="color:var(--text-primary)">Risk Management</strong><br>
+        <span id="info-modal-risk">Hard stop at –25% of premium. Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.</span>
+      </div>
+      <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid #F59E0B">
+        <strong style="color:var(--text-primary)">Grades</strong><br>
+        <span id="info-modal-grades">A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Win rate varies: A+ ≈ 70%, D ≈ 35%.</span>
+      </div>
+      <a id="info-modal-link" href="#" style="display:none;font-size:9px;font-weight:700;color:var(--blue);text-decoration:none;padding:8px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:8px;text-align:center"></a>
+    </div>
+    <div style="margin-top:16px;padding:10px 12px;background:var(--bg-surface-2);border-radius:8px;display:flex;align-items:center;gap:8px">
+      <span style="font-size:9px;font-weight:700;color:var(--text-muted)">30-Day Performance</span>
+      <span style="margin-left:auto;font-size:14px;font-weight:900;font-family:var(--mono);color:var(--green)" id="info-modal-wr">{{ signal_stats.win_rate|floatformat:0|default:"--" }}%</span>
+      <span style="font-size:9px;color:var(--text-muted)">Win Rate</span>
+      <span style="font-size:9px;color:var(--text-muted)">·</span>
+      <span style="font-size:14px;font-weight:900;font-family:var(--mono);color:var(--text-primary)" id="info-modal-total">{{ signal_stats.total|default:"--" }}</span>
+      <span style="font-size:9px;color:var(--text-muted)">Signals</span>
+    </div>
+  </div>
+</div>
+
+<!-- ── Auto Trade Toast ────────────────────────────────────────── -->
+<div id="auto-trade-toast" style="display:none;position:fixed;bottom:80px;right:20px;padding:10px 16px;border-radius:10px;border:1px solid;font-size:11px;font-weight:700;z-index:9999;max-width:280px;box-shadow:0 4px 20px rgba(0,0,0,.3)"></div>
+
 {% endblock %}

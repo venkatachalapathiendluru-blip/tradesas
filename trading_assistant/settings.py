@@ -105,10 +105,8 @@ SESSION_ENGINE = "django.contrib.sessions.backends.cache"
 SESSION_CACHE_ALIAS = "default"
 SESSION_COOKIE_AGE = 86400  # 24 hours — stay logged in all trading day
 SESSION_SAVE_EVERY_REQUEST = True  # refresh cookie on every request
-SESSION_COOKIE_DOMAIN = (
-    None if DEBUG else ".sivround.com"
-)  # None allows localhost in dev
-CSRF_COOKIE_DOMAIN = None if DEBUG else ".sivround.com"
+SESSION_COOKIE_DOMAIN = os.getenv("COOKIE_DOMAIN", None if DEBUG else ".sivround.com") or None
+CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
 SESSION_COOKIE_SAMESITE = (
     "Lax"  # required for OAuth redirects: cookie sent on top-level GET
 )

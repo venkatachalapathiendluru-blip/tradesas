@@ -20,6 +20,7 @@ class UserProfile(models.Model):
     )
     session_key = models.CharField(max_length=40, blank=True, null=True)
     risk_agreed_at = models.DateTimeField(null=True, blank=True)
+    phone_verified = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     # Quick-login PIN (hashed) — 4-8 chars, set by user in Profile → Settings
     login_pin_hash = models.CharField(max_length=256, blank=True, null=True)
@@ -40,6 +41,30 @@ class UserProfile(models.Model):
 
     def __str__(self):
         return f"{self.user.email} profile"
+
+
+class TrialGuard(models.Model):
+    """
+    One row per trial start. Hashed identity signals — never stores plaintext.
+    Used to detect multi-account trial abuse across IP, device, and phone.
+    Admin can flag rows manually; flagged users cannot start new trials.
+    """
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="trial_guard"
+    )
+    ip_hash = models.CharField(max_length=64, db_index=True, blank=True)
+    device_fp = models.CharField(max_length=64, db_index=True, blank=True)
+    phone_hash = models.CharField(max_length=64, db_index=True, blank=True)
+    email_domain = models.CharField(max_length=120, db_index=True, blank=True)
+    flagged = models.BooleanField(default=False, db_index=True)
+    flag_reason = models.CharField(max_length=200, blank=True)
+    trial_started_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["ip_hash", "trial_started_at"])]
+
+    def __str__(self):
+        return f"TrialGuard({self.user.email}, flagged={self.flagged})"
 
 
 class Subscription(models.Model):
@@ -171,8 +196,48 @@ class Subscription(models.Model):
         return self.ALGO_SLOTS_BY_PLAN.get(self.plan, 0)
 
     @property
+    def is_on_trial(self):
+        """True only if the user is currently in an active free trial window."""
+        return (
+            self.status == self.STATUS_TRIAL
+            and self.active_until is not None
+            and self.active_until > timezone.now()
+        )
+
+    @property
+    def trial_days_remaining(self):
+        if not self.is_on_trial:
+            return 0
+        return max(0, (self.active_until - timezone.now()).days)
+
+    @property
+    def trial_hours_remaining(self):
+        """Useful for the last day display ("expires in 6h")."""
+        if not self.is_on_trial:
+            return 0
+        delta = self.active_until - timezone.now()
+        return max(0, int(delta.total_seconds() / 3600))
+
+    @property
     def is_active(self):
-        return self.is_pro or self.status == self.STATUS_TRIAL
+        """Trial users and paid users both get full feature access."""
+        return self.is_pro or self.is_on_trial
+
+    @property
+    def has_ever_trialed(self):
+        """True if this subscription was ever set to trial status."""
+        return self.status in (
+            self.STATUS_TRIAL, self.STATUS_ACTIVE,
+            self.STATUS_EXPIRED, self.STATUS_CANCELLED,
+        ) and self.active_until is not None
+
+    def start_trial(self, days=7):
+        """Activate a free trial. No-op if already on paid plan or trial used."""
+        if self.is_pro or self.is_on_trial:
+            return
+        self.status = self.STATUS_TRIAL
+        self.active_until = timezone.now() + timedelta(days=days)
+        self.save(update_fields=["status", "active_until", "updated_at"])
 
     @property
     def plan_label(self):
@@ -308,6 +373,21 @@ class TradeSignal(models.Model):
     SIGNAL_TYPE_CHOICES = [("MAIN", "Main Swing"), ("SCALP", "Scalp")]
     signal_type = models.CharField(
         max_length=10, choices=SIGNAL_TYPE_CHOICES, default="MAIN"
+    )
+
+    # Which engine produced this signal — orthogonal to signal_type (hold-duration),
+    # used to group/label signals by strategy in the war-room UI.
+    STRATEGY_SOURCE_CHOICES = [
+        ("TREND", "AI Trend Signal"),
+        ("SCALP", "Quick Scalp Signal"),
+        ("VOLPROFILE", "Volume Profile Signal"),
+        ("SMARTMONEY", "Smart Money Signal"),
+    ]
+    strategy_source = models.CharField(
+        max_length=20,
+        choices=STRATEGY_SOURCE_CHOICES,
+        default="TREND",
+        db_index=True,
     )
 
     # Outcome tracking

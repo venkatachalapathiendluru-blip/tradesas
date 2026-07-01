@@ -16,6 +16,7 @@ from strategy.base import BaseStrategy, SignalResult, registry
 @registry.register
 class OptionBuyingStrategy(BaseStrategy):
     name = "Option Buying (Master Engine)"
+    category = "option_buying"
     version = "2.0"
 
     def generate_signal(self, market_data: dict) -> SignalResult:

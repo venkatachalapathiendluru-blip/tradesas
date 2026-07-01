@@ -1256,6 +1256,58 @@ def switch_to_virtual(request):
         return JsonResponse({"ok": False, "error": str(e)}, status=500)
 
 
+@login_required
+@require_POST
+def manual_execute_trade(request):
+    """War Room manual execution: places a single trade for the requesting user."""
+    try:
+        body = json.loads(request.body)
+        index = body.get("index", "NIFTY").upper()
+        strike = int(body.get("strike", 0))
+        option_type = body.get("option_type", "").upper()
+        entry_price = float(body.get("entry_price", 0))
+        sl_price = float(body.get("sl_price", 0))
+        target_price = float(body.get("target_price", 0))
+
+        if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+            return JsonResponse({"ok": False, "error": "Invalid index"}, status=400)
+        if option_type not in ("CE", "PE"):
+            return JsonResponse({"ok": False, "error": "option_type must be CE or PE"}, status=400)
+        if not strike or not entry_price or not sl_price or not target_price:
+            return JsonResponse({"ok": False, "error": "Missing required trade parameters"}, status=400)
+
+        profile = AutoTradeProfile.objects.filter(user=request.user).first()
+        if not profile:
+            return JsonResponse({"ok": False, "error": "No trading profile found. Set up AutoTrade first."}, status=400)
+
+        from .services.instrument_lookup import get_instrument_key
+        instrument_key, lot_size = get_instrument_key(index, strike, option_type)
+        if not instrument_key:
+            from .services.instrument_lookup import refresh_instruments
+            refresh_instruments()
+            instrument_key, lot_size = get_instrument_key(index, strike, option_type)
+
+        if not instrument_key:
+            return JsonResponse({"ok": False, "error": f"Could not find instrument for {index} {strike} {option_type}"}, status=400)
+
+        from autotrade.tasks import _execute_for_user
+        _execute_for_user(
+            profile, instrument_key, lot_size,
+            index, strike, option_type,
+            entry_price, sl_price, target_price,
+            "HIGH", "war_room_manual",
+        )
+
+        mode = "PAPER" if profile.paper_mode else "LIVE"
+        return JsonResponse({
+            "ok": True,
+            "message": f"{mode} trade placed: {option_type} {strike} @ ₹{entry_price:.1f}",
+            "mode": mode,
+        })
+    except Exception as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+
+
 # ── Strategy Builder Save / Draft ────────────────────────────────────────────
 
 

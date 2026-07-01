@@ -40,6 +40,11 @@ urlpatterns = [
     path("strategy-builder/", RedirectView.as_view(url="/autotrade/algo-forge/", permanent=True), name="strategy_builder"),
     path("api/signal-count/", views.signal_count_api, name="signal_count"),
     path("api/risk-agree/", views.risk_agree_api, name="risk_agree"),
+    path("api/start-trial/", views.start_trial_api, name="start_trial"),
+    path("api/set-preference/", views.set_index_preference, name="set_preference"),
+    path("api/send-otp/", views.send_otp_api, name="send_otp"),
+    path("api/verify-otp/", views.verify_otp_api, name="verify_otp"),
+    path("onboarding/", views.onboarding, name="onboarding"),
     # Token-based auth
     path("auth/token/", views.token_login, name="token_login"),
     path("auth/token/form/", views.token_login_form, name="token_login_form"),

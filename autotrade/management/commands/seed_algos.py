@@ -1,6 +1,49 @@
 from django.core.management.base import BaseCommand
 from autotrade.models import PreBuiltAlgo, AlgoComponent
 
+
+def _resolve_algo_plugin(d: dict) -> str:
+    """Map category + name/slug to the correct BaseStrategy plugin slug."""
+    category = d.get("category", "")
+    name = (d.get("name") or d.get("slug") or "").lower()
+    trigger = (d.get("key_trigger") or "").lower()
+
+    if category == "INDEX_OPTIONS_BUY":
+        # PCR-focused algos get PCR momentum plugin
+        if "pcr" in trigger and "ema" not in trigger and "vix" not in name[:20]:
+            return "pcr_momentum"
+        # EMA crossover algos
+        if "ema" in trigger and "crossover" in trigger or "ema 9" in trigger or "ema9" in trigger:
+            return "ema_crossover"
+        return "option_buying"
+
+    if category == "INDEX_OPTIONS_SELL":
+        if "iron condor" in name or "condor" in name:
+            return "iron_condor"
+        return "short_straddle"
+
+    if category in ("STOCK_OPTIONS_SELL",):
+        return "short_straddle"
+
+    if category == "STOCK_OPTIONS_BUY":
+        return "earnings_breakout"
+
+    if category == "STOCK_FUTURES":
+        return "momentum_stock"
+
+    if category == "INDEX_FUTURES":
+        if "vwap" in name or "vwap" in trigger:
+            return "vwap_cross"
+        if "ema" in trigger and ("9" in trigger or "21" in trigger or "momentum" in name):
+            return "ema_crossover"
+        if "smart money" in name or "smc" in name:
+            return "smart_money"
+        if "wyckoff" in name:
+            return "wyckoff"
+        return "opening_range_breakout"
+
+    return "option_buying"
+
 ALGOS = [
     # ─── BANKNIFTY ELITE — RESEARCH-BACKED BEST PERFORMERS ────────────────
     dict(
@@ -1801,6 +1844,8 @@ class Command(BaseCommand):
             slug = d["slug"]
             meta = ALGO_META.get(slug, {})
             defaults = {**d, **meta}
+            if "strategy_plugin" not in defaults:
+                defaults["strategy_plugin"] = _resolve_algo_plugin(defaults)
             obj, is_new = PreBuiltAlgo.objects.update_or_create(
                 slug=slug, defaults=defaults
             )

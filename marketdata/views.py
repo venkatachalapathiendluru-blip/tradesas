@@ -4491,6 +4491,85 @@ def _pcr_interpretation(pcr):
         )
 
 
+STRATEGY_LABELS = {
+    "TREND": "AI Trend Signal",
+    "SCALP": "Quick Scalp Signal",
+    "VOLPROFILE": "Volume Profile Signal",
+    "SMARTMONEY": "Smart Money Signal",
+}
+
+
+def _strategy_win_rate(index, strategy_source, now_ist, days=30):
+    """
+    Live rolling win-rate/P&L stats for one strategy_source on one index,
+    over the trailing `days` window. Same shape/logic as the inline 30-day
+    signal_stats block (unified_daily_setup), just filtered by strategy_source
+    instead of hardcoded signal_type="MAIN" — reused by the hero card's
+    "Other Active Setups" chips and the unified signal-history snippets.
+    Cached 5 min per (index, strategy_source).
+    """
+    from django.core.cache import cache as _cache
+    import datetime as _dt
+
+    _ck = f"ds_stratstats:{index}:{strategy_source}"
+    cached = _cache.get(_ck)
+    if cached is not None:
+        return cached
+
+    try:
+        from accounts.models import TradeSignal as _TSs
+
+        _since = now_ist - _dt.timedelta(days=days)
+        _q = _TSs.objects.filter(
+            index=index,
+            strategy_source=strategy_source,
+            generated_at__gte=_since,
+            outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+        )
+        _total = _q.count()
+        if _total < 1:
+            result = {
+                "strategy_source": strategy_source,
+                "label": STRATEGY_LABELS.get(strategy_source, strategy_source),
+                "total": 0,
+                "wins": 0,
+                "win_rate": 0,
+                "avg_pnl": 0,
+                "period": f"{days}d",
+            }
+            _cache.set(_ck, result, 300)
+            return result
+
+        _wins = _q.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
+        _losses = _q.filter(outcome="LOSS").count()
+        _pnls = [
+            float(p) for p in _q.values_list("pnl_pct", flat=True) if p is not None
+        ]
+        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+        result = {
+            "strategy_source": strategy_source,
+            "label": STRATEGY_LABELS.get(strategy_source, strategy_source),
+            "total": _total,
+            "wins": _wins,
+            "losses": _losses,
+            "win_rate": round(_wins / _total * 100),
+            "avg_pnl": _avg_pnl,
+            "period": f"{days}d",
+        }
+        _cache.set(_ck, result, 300)
+        return result
+    except Exception:
+        return {
+            "strategy_source": strategy_source,
+            "label": STRATEGY_LABELS.get(strategy_source, strategy_source),
+            "total": 0,
+            "wins": 0,
+            "win_rate": 0,
+            "avg_pnl": 0,
+            "period": f"{days}d",
+        }
+
+
 def _generate_trade_plan(
     index,
     spot,
@@ -6140,10 +6219,14 @@ def signal_state_api(request):
             "streak": _streak, "streak_type": _stype, "period": "30d",
         }
 
-    # Recent signals for history table
-    recent_raw = TradeSignal.objects.filter(
+    # Recent signals for history table (all strategies) — today first, fall back to last 15 across all days
+    recent_raw = list(TradeSignal.objects.filter(
         index=index, generated_at__date=_today
-    ).order_by("-generated_at")[:15]
+    ).order_by("-generated_at")[:15])
+    if not recent_raw:
+        recent_raw = list(TradeSignal.objects.filter(
+            index=index
+        ).order_by("-generated_at")[:15])
     _outcome_css = {"WIN_T2": "win2", "WIN_T1": "win1", "LOSS": "loss", "EXPIRED": "neut", "PENDING": "active"}
     _outcome_label = {"WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit", "LOSS": "Loss", "EXPIRED": "Expired", "PENDING": "Open"}
     recent_signals = []
@@ -6164,7 +6247,44 @@ def signal_state_api(request):
             "pnl_pct": float(rs.pnl_pct or 0) if rs.pnl_pct else 0,
             "is_win": _oc in ("WIN_T1", "WIN_T2"),
             "is_loss": _oc == "LOSS",
+            "strategy_source": rs.strategy_source or "TREND",
+            "strategy_label": STRATEGY_LABELS.get(rs.strategy_source, "AI Trend Signal"),
         })
+
+    # Per-strategy latest id (for multi-source auto-paper-execute) + live win-rate snippets
+    _latest_by_strategy = {}
+    for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY"):
+        _l = (
+            TradeSignal.objects.filter(
+                index=index, generated_at__date=_today, strategy_source=_src
+            )
+            .order_by("-generated_at")
+            .values("id", "direction", "strike", "entry_lo", "entry_hi", "stop_loss", "target1")
+            .first()
+        )
+        if _l:
+            _sl_pct_l, _t1_pct_l = 25, 35
+            try:
+                _mid_l = (float(_l["entry_lo"] or 0) + float(_l["entry_hi"] or 0)) / 2
+                if _mid_l and _l["stop_loss"]:
+                    _sl_pct_l = round((1 - float(_l["stop_loss"]) / _mid_l) * 100, 1)
+                if _mid_l and _l["target1"]:
+                    _t1_pct_l = round((float(_l["target1"]) / _mid_l - 1) * 100, 1)
+            except Exception:
+                pass
+            _latest_by_strategy[_src] = {
+                "id": _l["id"],
+                "direction": _l["direction"],
+                "strike": _l["strike"],
+                "entry_lo": float(_l["entry_lo"] or 0),
+                "sl_pct": _sl_pct_l,
+                "t1_pct": _t1_pct_l,
+            }
+    _now_ist_api = _tz.now().astimezone(_ist_tz)
+    strategy_snippets = [
+        _strategy_win_rate(index, _src, _now_ist_api)
+        for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY")
+    ]
     # Post-market analysis for today
     post_market = None
     try:
@@ -6228,6 +6348,8 @@ def signal_state_api(request):
                 "recent_signals": recent_signals,
                 "post_market": post_market,
                 "has_signal": False,
+                "latest_by_strategy": _latest_by_strategy,
+                "strategy_snippets": strategy_snippets,
                 "ts": now().isoformat(),
             }
         )
@@ -6252,6 +6374,46 @@ def signal_state_api(request):
         dii_net_flow = float(_djcache.get("dii_net_flow", 0) or 0)
     except Exception:
         pass
+
+    # ── DB fallback — keep this API in sync with what the page server-rendered ──
+    # unified_daily_setup's "hero card sync" block shows the latest PENDING TREND
+    # signal from the DB whenever the fresh live recompute doesn't itself clear the
+    # actionable bar. If this API's independent fresh recompute disagrees (e.g. a
+    # borderline condition flips between the page load and this poll), pollSig()
+    # hides the hero card moments after it was shown — a visible flash. Apply the
+    # same DB-pending override here so the two stay consistent.
+    _live_actionable_now = (
+        trade_action in ("BUY_CE", "BUY_PE")
+        and trade_side in ("CE", "PE")
+        and conf_pct > 0
+        and float(sig.get("entry_lo", 0) or 0) > 0
+        and float(sig.get("stop_loss", 0) or 0) > 0
+    )
+    if not _live_actionable_now:
+        _pend = (
+            TradeSignal.objects.filter(
+                index=index,
+                generated_at__date=_today,
+                outcome="PENDING",
+                strategy_source="TREND",
+            )
+            .order_by("-generated_at")
+            .first()
+        )
+        if _pend and _pend.entry_lo and _pend.entry_hi and _pend.direction in ("CE", "PE"):
+            trade_side = _pend.direction
+            trade_action = "BUY_CE" if _pend.direction == "CE" else "BUY_PE"
+            direction = "BULLISH" if _pend.direction == "CE" else "BEARISH"
+            conf_pct = _pend.confidence_score or conf_pct or 60
+            premium = round((float(_pend.entry_lo) + float(_pend.entry_hi)) / 2, 1)
+            sig = dict(sig)
+            sig["strike"] = _pend.strike
+            sig["entry_lo"] = float(_pend.entry_lo)
+            sig["entry_hi"] = float(_pend.entry_hi)
+            sig["stop_loss"] = float(_pend.stop_loss or 0)
+            sig["target1"] = float(_pend.target1 or 0)
+            sig["target2"] = float(_pend.target2 or 0)
+            no_trade_reason = ""
 
     # Build conditions
     _lot = _lot_size(index)
@@ -6351,6 +6513,8 @@ def signal_state_api(request):
                     else ""
                 ),
             },
+            "latest_by_strategy": _latest_by_strategy,
+            "strategy_snippets": strategy_snippets,
             "ts": now().isoformat(),
         }
     )
@@ -9926,6 +10090,54 @@ def unified_daily_setup(request):
         "cache_health": _sg_cache_health,
     }
 
+    # ── 10b. Market-closed / no-lean-premarket DB fallback — show last signal
+    # in the hero card instead of a bare "Scanning…" spinner. Applies whenever
+    # the market isn't in the live 9:15-15:30 session (premarket estimate can
+    # legitimately come back with no lean at 0-0, e.g. hours before open with
+    # no GIFT Nifty/news data yet — that shouldn't leave the hero blank).
+    # Deliberately NOT applied during live trading hours: a genuine WAIT while
+    # the market is open must stay WAIT, not silently show a stale old signal.
+    _fb_is_closed = (
+        session_phase.get("phase") == "CLOSED" or _ist_pm.weekday() >= 5
+    )
+    if short_term_trade is None and (_is_premarket or _fb_is_closed):
+        try:
+            from accounts.models import TradeSignal as _TSfb
+            _fb = (
+                _TSfb.objects.filter(index=index, signal_type="MAIN", direction__in=["CE", "PE"])
+                .exclude(strike__isnull=True)
+                .order_by("-generated_at")
+                .first()
+            )
+            if _fb:
+                _fb_prem = float(_fb.entry_lo or 0)
+                if _fb_prem <= 0:
+                    _fb_prem = float(_fb.entry_hi or 0)
+                if _fb_prem <= 0:
+                    _fb_prem = 50.0
+                short_term_trade = {
+                    "side": _fb.direction,
+                    "strike": _fb.strike,
+                    "prem": _fb_prem,
+                    "entry_lo": float(_fb.entry_lo or round(_fb_prem * 0.92, 1)),
+                    "entry_hi": float(_fb.entry_hi or round(_fb_prem * 1.08, 1)),
+                    "sl": float(_fb.stop_loss or round(_fb_prem * 0.75, 1)),
+                    "t1": float(_fb.target1 or round(_fb_prem * 1.35, 1)),
+                    "t2": float(_fb.target2 or round(_fb_prem * 1.65, 1)),
+                    "sl_pct": 25, "t1_pct": 35, "t2_pct": 65, "rr": 1.4,
+                    "from_db": True,
+                    "db_date": _fb.generated_at.astimezone(
+                        _pytz_pm.timezone("Asia/Kolkata")
+                    ).strftime("%d %b %H:%M"),
+                    "db_outcome": _fb.outcome or "PENDING",
+                    "conditions": [], "conditions_met": 0,
+                    "conditions_total": 0, "setup_gate": False,
+                    "capital_lot": round(_fb_prem * _lot, 0),
+                }
+                decision["short_term_trade"] = short_term_trade
+        except Exception:
+            pass
+
     # ── 11. Expert plan (lot-level risk/reward) ──────────────────────
     expert_plan = None
     if short_term_trade:
@@ -10331,15 +10543,15 @@ def unified_daily_setup(request):
                     decision["from_db"] = True
                     decision["short_term_trade"] = short_term_trade  # sync hero card
 
-        # recent_signals = last 10 MAIN signals across all days (cached 60s — resolves via Celery at 3:35 PM)
-        _rs_ck = f"ds_recent_sigs:{index}"
+        # recent_signals = last 30 signals across ALL strategies (unified history), 60s cache
+        _rs_ck = f"ds_recent_sigs_v2:{index}"
         _rs_cached = cache.get(_rs_ck)
-        if _rs_cached is not None:
+        if _rs_cached:  # treat empty list [] same as None — forces DB re-query
             recent_signals = _rs_cached
         else:
-            _all_recent = _TS.objects.filter(index=index, signal_type="MAIN").order_by(
-                "-generated_at"
-            )[:10]
+            _all_recent = _TS.objects.filter(index=index).order_by("-generated_at")[
+                :30
+            ]
             _OUTCOME_CSS = {
                 "WIN_T2": "win2",
                 "WIN_T1": "win1",
@@ -10379,6 +10591,10 @@ def unified_daily_setup(request):
                         "is_win": _iw,
                         "is_loss": _il,
                         "pnl_pct": _s.pnl_pct,
+                        "strategy_source": _s.strategy_source or "TREND",
+                        "strategy_label": STRATEGY_LABELS.get(
+                            _s.strategy_source, "AI Trend Signal"
+                        ),
                     }
                 )
             cache.set(_rs_ck, recent_signals, 60)
@@ -10386,6 +10602,12 @@ def unified_daily_setup(request):
         pass
     win_count = sum(1 for s in recent_signals if s.get("is_win"))
     wins = [s for s in recent_signals if s.get("is_win")]
+
+    # ── Per-strategy summary snippets for the unified signal history ──────
+    strategy_snippets = [
+        _strategy_win_rate(index, _src, _now_ist)
+        for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY")
+    ]
 
     # ── 14b. Reversal Alert — detect when market moves against active signal ──
     # Shows EXIT warning when spot has moved ≥0.4% against the current signal.
@@ -10794,6 +11016,51 @@ def unified_daily_setup(request):
         except Exception as _te:
             logger.warning("Trap/CVD detection failed: %s", _te)
 
+    # ── Smart Money signal — Option Buyer Cockpit (VWAP+CVD+Footprint+OI+POC) ──
+    # Persist confirmed actionable reads the same way scalp/volume-profile are,
+    # so it shows up as its own live signal source (hero card + history), not
+    # just informational text buried in the Smart Money panel.
+    if (
+        trap_signal
+        and trap_signal.get("action") in ("BUY_CE", "BUY_PE")
+        and _market_save_ok
+    ):
+        _sm_side = "CE" if trap_signal["action"] == "BUY_CE" else "PE"
+        _sm_strike = trap_signal.get("strike", atm)
+        _sm_prem = trap_signal.get("premium", 0)
+        if _sm_prem and _sm_strike:
+            from accounts.models import TradeSignal as _TS_sm
+            import datetime as _dt5
+
+            _sm_cutoff = _now_ist - _dt5.timedelta(minutes=30)
+            _sm_dup = _TS_sm.objects.filter(
+                index=index,
+                direction=_sm_side,
+                strategy_source="SMARTMONEY",
+                generated_at__gte=_sm_cutoff.astimezone(_pytz.utc),
+            ).exists()
+            if not _sm_dup:
+                _TS_sm.objects.create(
+                    index=index,
+                    direction=_sm_side,
+                    confidence=trap_signal.get("confidence", "MEDIUM") or "MEDIUM",
+                    confidence_score=int(trap_signal.get("score", 0) or 0) * 20,
+                    spot=round(spot, 2) if spot else 0,
+                    atm=atm,
+                    strike=_sm_strike,
+                    entry_lo=trap_signal.get("entry_lo", round(_sm_prem * 0.97, 1)),
+                    entry_hi=trap_signal.get("entry_hi", round(_sm_prem * 1.03, 1)),
+                    target1=trap_signal.get("t1", round(_sm_prem * 1.40, 1)),
+                    target2=trap_signal.get("t2", round(_sm_prem * 1.80, 1)),
+                    stop_loss=trap_signal.get("sl", round(_sm_prem * 0.80, 1)),
+                    pcr=pcr or 1.0,
+                    vix=vix,
+                    outcome="PENDING",
+                    signal_type="SCALP",
+                    strategy_source="SMARTMONEY",
+                    reason=f"Smart Money — {trap_signal.get('reason', '')}",
+                )
+
     if trap_cvd:
         _cvd_signal = (trap_cvd.get("signal") or "NEUTRAL").upper()
         _cvd_net = float(trap_cvd.get("cvd_net") or trap_cvd.get("value") or 0)
@@ -11170,6 +11437,56 @@ def unified_daily_setup(request):
                 or {}
             )
             cache.set(_pdvp_ck, pdvp_signal, 300)
+            # Save confirmed Volume Profile signals to DB for tracking (once per 30 min per direction)
+            if (
+                pdvp_signal
+                and pdvp_signal.get("action") in ("BUY_CE", "BUY_PE")
+                and _market_save_ok
+            ):
+                _vp_trade = pdvp_signal.get("trade") or {}
+                _vp_side = _vp_trade.get("side")
+                _vp_strike = _vp_trade.get("strike", atm)
+                _vp_prem = _vp_trade.get("prem", 0)
+                if _vp_side and _vp_prem and _vp_strike:
+                    from accounts.models import TradeSignal as _TS_vp
+                    import datetime as _dt4
+
+                    _vp_cutoff = _now_ist - _dt4.timedelta(minutes=30)
+                    _vp_dup = _TS_vp.objects.filter(
+                        index=index,
+                        direction=_vp_side,
+                        strategy_source="VOLPROFILE",
+                        generated_at__gte=_vp_cutoff.astimezone(_pytz.utc),
+                    ).exists()
+                    if not _vp_dup:
+                        _TS_vp.objects.create(
+                            index=index,
+                            direction=_vp_side,
+                            confidence=(
+                                "HIGH"
+                                if pdvp_signal.get("confidence", 0) >= 65
+                                else "MEDIUM"
+                            ),
+                            confidence_score=pdvp_signal.get("confidence", 0),
+                            spot=round(spot, 2),
+                            atm=atm,
+                            strike=_vp_strike,
+                            entry_lo=_vp_trade.get(
+                                "entry_lo", round(_vp_prem * 0.97, 1)
+                            ),
+                            entry_hi=_vp_trade.get(
+                                "entry_hi", round(_vp_prem * 1.03, 1)
+                            ),
+                            target1=_vp_trade.get("t1", round(_vp_prem * 1.35, 1)),
+                            target2=_vp_trade.get("t2", round(_vp_prem * 1.65, 1)),
+                            stop_loss=_vp_trade.get("sl", round(_vp_prem * 0.80, 1)),
+                            pcr=pcr or 1.0,
+                            vix=_vix_for_pdvp,
+                            outcome="PENDING",
+                            signal_type="SCALP",
+                            strategy_source="VOLPROFILE",
+                            reason=f"Volume Profile — {pdvp_signal.get('trigger', '')}",
+                        )
         except Exception:
             pass
 
@@ -11278,6 +11595,7 @@ def unified_daily_setup(request):
                             vix=vix,
                             outcome="PENDING",
                             signal_type="SCALP",
+                            strategy_source="SCALP",
                             reason=f"Scalp {scalp_signal['score']}/10 — {scalp_signal.get('window','')}",
                         )
         except Exception as _se:
@@ -11294,6 +11612,190 @@ def unified_daily_setup(request):
             "no_trade": "No scalp setup right now",
         }
         scalp_signal = None
+
+    # ── Multi-strategy active signals (TREND + SCALP + VOLPROFILE) ──────────
+    # Normalizes whichever strategies currently have an actionable setup into
+    # one shared shape so the hero card can show the strongest one and list
+    # the rest as "Other Active Setups" chips, instead of only ever showing
+    # the master trend engine.
+    active_signals = []
+    _grade_from_wr = lambda wr: "B" if wr >= 55 else ("C" if wr >= 45 else "D")
+
+    if short_term_trade:
+        _tr_stats = _strategy_win_rate(index, "TREND", _now_ist)
+        active_signals.append(
+            {
+                "strategy_source": "TREND",
+                "strategy_label": STRATEGY_LABELS["TREND"],
+                "side": short_term_trade.get("side"),
+                "strike": short_term_trade.get("strike"),
+                "prem": short_term_trade.get("prem"),
+                "entry_lo": short_term_trade.get("entry_lo"),
+                "entry_hi": short_term_trade.get("entry_hi"),
+                "sl": short_term_trade.get("sl"),
+                "t1": short_term_trade.get("t1"),
+                "t2": short_term_trade.get("t2"),
+                "sl_pct": short_term_trade.get("sl_pct", 25),
+                "t1_pct": short_term_trade.get("t1_pct", 35),
+                "t2_pct": short_term_trade.get("t2_pct", 65),
+                "rr": short_term_trade.get("rr", 1.4),
+                "win_rate": _tr_stats["win_rate"],
+                "win_rate_count": _tr_stats["total"],
+                "avg_pnl": _tr_stats["avg_pnl"],
+                "fired_at": _now_ist.strftime("%H:%M"),
+                "grade": decision.get("quality_grade"),
+            }
+        )
+    if scalp_signal and scalp_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _sc_trade2 = scalp_signal.get("trade") or {}
+        _sc_stats = _strategy_win_rate(index, "SCALP", _now_ist)
+        _sc_prem2 = _sc_trade2.get("prem", 0)
+        active_signals.append(
+            {
+                "strategy_source": "SCALP",
+                "strategy_label": STRATEGY_LABELS["SCALP"],
+                "side": scalp_signal.get("side"),
+                "strike": _sc_trade2.get("strike", atm),
+                "prem": _sc_prem2,
+                "entry_lo": _sc_trade2.get("entry_lo", round(_sc_prem2 * 0.99, 1)),
+                "entry_hi": _sc_trade2.get("entry_hi", round(_sc_prem2 * 1.01, 1)),
+                "sl": _sc_trade2.get("sl", round(_sc_prem2 * 0.93, 1)),
+                "t1": _sc_trade2.get("t1", round(_sc_prem2 * 1.10, 1)),
+                "t2": _sc_trade2.get("t2", round(_sc_prem2 * 1.20, 1)),
+                "sl_pct": 7,
+                "t1_pct": 10,
+                "t2_pct": 20,
+                "rr": 1.4,
+                "win_rate": _sc_stats["win_rate"],
+                "win_rate_count": _sc_stats["total"],
+                "avg_pnl": _sc_stats["avg_pnl"],
+                "fired_at": _now_ist.strftime("%H:%M"),
+                "grade": _grade_from_wr(_sc_stats["win_rate"] or 50),
+            }
+        )
+    if pdvp_signal and pdvp_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _vp_trade3 = pdvp_signal.get("trade") or {}
+        _vp_stats = _strategy_win_rate(index, "VOLPROFILE", _now_ist)
+        active_signals.append(
+            {
+                "strategy_source": "VOLPROFILE",
+                "strategy_label": STRATEGY_LABELS["VOLPROFILE"],
+                "side": _vp_trade3.get("side"),
+                "strike": _vp_trade3.get("strike", atm),
+                "prem": _vp_trade3.get("prem"),
+                "entry_lo": _vp_trade3.get("entry_lo"),
+                "entry_hi": _vp_trade3.get("entry_hi"),
+                "sl": _vp_trade3.get("sl"),
+                "t1": _vp_trade3.get("t1"),
+                "t2": _vp_trade3.get("t2"),
+                "sl_pct": _vp_trade3.get("sl_pct", 20),
+                "t1_pct": _vp_trade3.get("t1_pct", 35),
+                "t2_pct": _vp_trade3.get("t2_pct", 65),
+                "rr": _vp_trade3.get("rr", 1.75),
+                "win_rate": _vp_stats["win_rate"],
+                "win_rate_count": _vp_stats["total"],
+                "avg_pnl": _vp_stats["avg_pnl"],
+                "fired_at": _now_ist.strftime("%H:%M"),
+                "grade": _grade_from_wr(_vp_stats["win_rate"] or 50),
+            }
+        )
+    if trap_signal and trap_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _sm_stats = _strategy_win_rate(index, "SMARTMONEY", _now_ist)
+        _sm_prem2 = trap_signal.get("premium", 0)
+        active_signals.append(
+            {
+                "strategy_source": "SMARTMONEY",
+                "strategy_label": STRATEGY_LABELS["SMARTMONEY"],
+                "side": "CE" if trap_signal["action"] == "BUY_CE" else "PE",
+                "strike": trap_signal.get("strike", atm),
+                "prem": _sm_prem2,
+                "entry_lo": trap_signal.get("entry_lo", round(_sm_prem2 * 0.97, 1)),
+                "entry_hi": trap_signal.get("entry_hi", round(_sm_prem2 * 1.03, 1)),
+                "sl": trap_signal.get("sl", round(_sm_prem2 * 0.80, 1)),
+                "t1": trap_signal.get("t1", round(_sm_prem2 * 1.40, 1)),
+                "t2": trap_signal.get("t2", round(_sm_prem2 * 1.80, 1)),
+                "sl_pct": 20,
+                "t1_pct": 40,
+                "t2_pct": 80,
+                "rr": 2.0,
+                "win_rate": _sm_stats["win_rate"],
+                "win_rate_count": _sm_stats["total"],
+                "avg_pnl": _sm_stats["avg_pnl"],
+                "fired_at": _now_ist.strftime("%H:%M"),
+                "grade": _grade_from_wr(_sm_stats["win_rate"] or 50),
+            }
+        )
+
+    # Promote the strongest non-TREND signal into the hero slot when the
+    # trend engine itself has no live actionable setup (short_term_trade is
+    # None and we're not already showing a DB-closed-market fallback card).
+    if short_term_trade is None and active_signals:
+        _promo = max(active_signals, key=lambda s: s["win_rate"])
+        short_term_trade = {
+            "side": _promo["side"],
+            "strike": _promo["strike"],
+            "prem": _promo["prem"],
+            "entry_lo": _promo["entry_lo"],
+            "entry_hi": _promo["entry_hi"],
+            "sl": _promo["sl"],
+            "t1": _promo["t1"],
+            "t2": _promo["t2"],
+            "sl_pct": _promo["sl_pct"],
+            "t1_pct": _promo["t1_pct"],
+            "t2_pct": _promo["t2_pct"],
+            "rr": _promo["rr"],
+            "capital_lot": round((_promo["prem"] or 0) * _lot, 0),
+            "conditions": [],
+            "conditions_met": 0,
+            "conditions_total": 0,
+            "setup_gate": True,
+            "strategy_source": _promo["strategy_source"],
+            "strategy_label": _promo["strategy_label"],
+            "win_rate": _promo["win_rate"],
+            "win_rate_count": _promo["win_rate_count"],
+            "grade": _promo["grade"],
+            "verdict_text": f"{_promo['strategy_label']} · {_promo['win_rate']}% 30d win rate · {_promo['side']} {_promo['strike']} setup just fired",
+        }
+        decision["short_term_trade"] = short_term_trade
+    elif short_term_trade is not None:
+        # TREND is primary — still tag it so the hero label/win-rate pill is live data
+        _primary_meta = next(
+            (s for s in active_signals if s["strategy_source"] == "TREND"), None
+        )
+        if _primary_meta:
+            short_term_trade["strategy_source"] = "TREND"
+            short_term_trade["strategy_label"] = STRATEGY_LABELS["TREND"]
+            short_term_trade["win_rate"] = _primary_meta["win_rate"]
+            short_term_trade["win_rate_count"] = _primary_meta["win_rate_count"]
+            decision["short_term_trade"] = short_term_trade
+
+    # Everything except whichever source is currently in the hero slot
+    _primary_source = (short_term_trade or {}).get("strategy_source")
+    other_active_signals = [
+        s for s in active_signals if s["strategy_source"] != _primary_source
+    ]
+
+    # ── AI Market Analyst — qualitative narrative folded into the hero's
+    # "why" text (not a new panel). Reads the same Trade Readiness Engine
+    # consensus as the TRE score above, but in plain language via an LLM
+    # call (Claude Haiku) that's cached 10 min inside the engine itself;
+    # we cache the extracted note here too so a page render never blocks
+    # on a fresh LLM call more than once per 10 minutes per index.
+    _analyst_ck = f"ds_analyst_note:{index}"
+    _analyst_note = cache.get(_analyst_ck)
+    if _analyst_note is None:
+        _analyst_note = ""
+        try:
+            from marketdata.market_analyst_engine import get_analyst_result
+
+            _analyst = get_analyst_result(index) or {}
+            _verdict = _analyst.get("analyst_verdict") or ""
+            if _verdict and not _analyst.get("error"):
+                _analyst_note = _verdict[:220]
+        except Exception:
+            pass
+        cache.set(_analyst_ck, _analyst_note, 600)
+    decision["ai_analyst_note"] = _analyst_note
 
     # ── Candle pattern signals (5m + 15m + daily, visual only) ──────
     _cp_ck = f"ds_candles:{index}"
@@ -11414,6 +11916,10 @@ def unified_daily_setup(request):
             "best_signal": best_signal,
             "market_save_ok": _market_save_ok,
             "signal_stats": signal_stats,
+            "active_signals": active_signals,
+            "other_active_signals": other_active_signals,
+            "strategy_labels": STRATEGY_LABELS,
+            "strategy_snippets": strategy_snippets,
             "all_index_stats": all_index_stats,
             "signal_learning": signal_learning,
             "win_count": win_count,
@@ -11517,6 +12023,15 @@ def unified_daily_setup(request):
             ),
             "cache_health": _sg_cache_health,
             "at_status": _at_status,
+            "show_daily_modal": request.session.pop("show_daily_modal", False),
+            "daily_rules": [
+                {"icon": "⏰", "title": "Trade only 9:30 AM – 2:30 PM", "body": "The best F&O moves happen in the first 2 hours and last 30 minutes. Stay out of the 12–1 PM grind zone."},
+                {"icon": "🎯", "title": "Enter ONLY in the signal zone", "body": "Wait for the price to come to you. Never chase a running premium — you'll always be the last buyer."},
+                {"icon": "🛑", "title": "SL order first, then celebrate", "body": "Place your stop-loss order immediately after entry. SL is not optional. It is your insurance policy."},
+                {"icon": "💰", "title": "Max 2% capital per trade", "body": "On ₹10,000 capital = max ₹200 risk per trade (1 lot NIFTY with 25% SL ≈ ₹1,625 risk — size accordingly)."},
+                {"icon": "📵", "title": "No phone-browsing while in trade", "body": "Social media, news, and 'expert' tips while in a live trade will trigger emotional decisions. Focus."},
+                {"icon": "📓", "title": "Journal every trade — win or loss", "body": "Use the Trade Journal to record entries, exits, and why you took the trade. Patterns emerge in 30 days."},
+            ],
         },
     )
 
@@ -13009,6 +13524,65 @@ def historical_data_api(request):
             )
     except Exception as e:
         return JsonResponse({"status": "error", "data": [], "error": str(e)})
+
+
+def intraday_candle_api(request):
+    """Intraday OHLCV candles for the war-room chart. Returns today's candles via yfinance."""
+    import datetime as _dt
+    import pytz as _pytz
+
+    _YF_MAP = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
+    _TF_MAP = {"5": "5m", "15": "15m", "60": "60m", "1h": "60m", "D": "1d", "1d": "1d"}
+    _PERIOD_MAP = {"5": "5d", "15": "5d", "60": "5d", "1h": "5d", "D": "1mo", "1d": "1mo"}
+
+    index = request.GET.get("index", "NIFTY").upper()
+    tf = request.GET.get("tf", "5")
+    ticker = _YF_MAP.get(index, "^NSEI")
+    interval = _TF_MAP.get(tf, "5m")
+    period = _PERIOD_MAP.get(tf, "5d")
+
+    try:
+        import yfinance as yf
+        df = yf.download(ticker, period=period, interval=interval, progress=False, auto_adjust=True)
+        if df.empty:
+            return JsonResponse({"status": "ok", "data": [], "source": "yfinance"})
+
+        # Flatten multi-level columns (yfinance returns MultiIndex when auto_adjust=True)
+        if hasattr(df.columns, 'levels'):
+            df.columns = [col[0] if isinstance(col, tuple) else col for col in df.columns]
+
+        IST = _pytz.timezone("Asia/Kolkata")
+        is_daily = interval in ("1d", "1wk", "1mo")
+        rows = []
+        for ts, row in df.iterrows():
+            try:
+                o = float(row.get("Open", float("nan")))
+                h = float(row.get("High", float("nan")))
+                l = float(row.get("Low", float("nan")))
+                c = float(row.get("Close", float("nan")))
+                if any(v != v for v in [o, h, l, c]):  # nan check
+                    continue
+
+                if is_daily:
+                    # lightweight-charts daily: use "YYYY-MM-DD" string
+                    time_val = ts.strftime("%Y-%m-%d") if hasattr(ts, 'strftime') else str(ts)[:10]
+                else:
+                    # Intraday: convert to IST epoch seconds
+                    if hasattr(ts, 'tz_convert'):
+                        ts_ist = ts.tz_convert(IST)
+                    elif hasattr(ts, 'tz_localize') and ts.tzinfo is None:
+                        ts_ist = ts.tz_localize('UTC').tz_convert(IST)
+                    else:
+                        ts_ist = ts
+                    time_val = int(ts_ist.timestamp())
+
+                rows.append({"time": time_val, "open": round(o, 2), "high": round(h, 2), "low": round(l, 2), "close": round(c, 2)})
+            except Exception:
+                continue
+
+        return JsonResponse({"status": "ok", "data": rows, "source": "yfinance", "index": index, "tf": tf})
+    except Exception as exc:
+        return JsonResponse({"status": "error", "data": [], "error": str(exc)})
 
 
 @login_required

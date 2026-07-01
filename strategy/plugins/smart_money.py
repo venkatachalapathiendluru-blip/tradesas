@@ -19,6 +19,7 @@ from strategy.base import BaseStrategy, SignalResult, registry
 @registry.register
 class SmartMoneyStrategy(BaseStrategy):
     name = "Smart Money (SMC)"
+    category = "smart_money"
     version = "1.0"
 
     def generate_signal(self, market_data: dict) -> SignalResult:
