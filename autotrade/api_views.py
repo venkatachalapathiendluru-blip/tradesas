@@ -805,6 +805,24 @@ def quick_execute(request):
     paper = bool(data.get("paper", True))
     signal_ref = data.get("signal_ref") or "MANUAL"
 
+    # Night Plan is an overnight/multi-day signal, but every order this
+    # platform places is intraday MIS and eod_close_all force-squares at
+    # 3:28 PM — a live "overnight" trade here would silently become an
+    # intraday one. Paper is allowed (clearly a simulation); live must be
+    # placed manually in the broker app as NRML.
+    if "NIGHTPLAN" in signal_ref.upper() and not paper:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": (
+                    "Night Plan is an overnight signal — AutoTrade only places "
+                    "intraday (MIS) orders, force-closed at 3:28 PM. Place this "
+                    "order manually in your broker app as NRML to hold overnight."
+                ),
+            },
+            status=400,
+        )
+
     if not strike:
         return JsonResponse({"ok": False, "error": "Strike is required"}, status=400)
     if option_type not in ("CE", "PE"):
@@ -1268,6 +1286,7 @@ def manual_execute_trade(request):
         entry_price = float(body.get("entry_price", 0))
         sl_price = float(body.get("sl_price", 0))
         target_price = float(body.get("target_price", 0))
+        strategy_source = (body.get("strategy_source") or "").upper()
 
         if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
             return JsonResponse({"ok": False, "error": "Invalid index"}, status=400)
@@ -1279,6 +1298,21 @@ def manual_execute_trade(request):
         profile = AutoTradeProfile.objects.filter(user=request.user).first()
         if not profile:
             return JsonResponse({"ok": False, "error": "No trading profile found. Set up AutoTrade first."}, status=400)
+
+        # Overnight signals cannot go through the MIS execution path live —
+        # they'd be force-closed at 3:28 PM (see quick_execute for details).
+        if strategy_source == "NIGHTPLAN" and not profile.paper_mode:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": (
+                        "Night Plan is an overnight signal — AutoTrade only places "
+                        "intraday (MIS) orders, force-closed at 3:28 PM. Place this "
+                        "order manually in your broker app as NRML to hold overnight."
+                    ),
+                },
+                status=400,
+            )
 
         from .services.instrument_lookup import get_instrument_key
         instrument_key, lot_size = get_instrument_key(index, strike, option_type)

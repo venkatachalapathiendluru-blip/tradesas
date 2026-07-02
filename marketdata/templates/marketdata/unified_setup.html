@@ -522,7 +522,8 @@
 .wr-title{font-size:15px;font-weight:900;letter-spacing:1.5px;color:var(--text-primary);font-family:var(--mono);text-transform:uppercase}
 .wr-sep{color:var(--text-muted);font-weight:300;margin:0 4px;font-size:14px}
 .wr-subtitle{font-size:10px;font-weight:600;color:var(--text-muted);letter-spacing:.3px}
-.wr-layout{display:grid;grid-template-columns:58% 42%;gap:14px;align-items:start}
+.wr-layout{display:grid;grid-template-columns:58% 42%;gap:14px;align-items:start;transition:grid-template-columns .2s ease}
+.wr-layout.wr-analysis-collapsed{grid-template-columns:1fr}
 .wr-left{min-width:0;display:flex;flex-direction:column;gap:10px}
 .wr-right{min-width:0;display:flex;flex-direction:column;gap:10px}
 /* Chart section */
@@ -723,7 +724,7 @@
 </div>
 
 <!-- ═══ 2-COLUMN WAR ROOM LAYOUT ═══ -->
-<div class="wr-layout">
+<div class="wr-layout" id="wr-layout">
 <div class="wr-left">
 
 <!-- ═══════════════════════════════════════════════════════════════
@@ -873,37 +874,86 @@
     <div class="ex"><span style="color:var(--text-muted)">Exit</span><span class="ex-val" id="ep-exit-time">{{ expert_plan.exit_time|default:"2:30 PM" }}</span></div>
     <span class="text-muted text-sm" style="margin-left:auto">{{ expert_plan.exit_rule|default:"" }}</span>
   </div>
+
+  {% if spread_suggestion %}
+  <!-- ── High-IV alternative: debit spread (advisory) ── -->
+  <div style="margin-top:8px;padding:9px 12px;background:rgba(245,158,11,.06);border:1px solid rgba(245,158,11,.28);border-radius:var(--radius-md);display:flex;flex-direction:column;gap:5px">
+    <div style="display:flex;align-items:center;gap:6px">
+      <span style="font-size:9px;font-weight:800;letter-spacing:.06em;color:#F59E0B">IV RANK {{ spread_suggestion.iv_rank }} — PREMIUM RICH</span>
+      <span style="font-size:9px;color:var(--text-muted);margin-left:auto">Lower-risk alternative</span>
+    </div>
+    <div style="font-size:11px;color:var(--text-primary);line-height:1.5">
+      <strong>{{ spread_suggestion.label }}</strong>:
+      Buy {{ spread_suggestion.buy_strike }} {{ spread_suggestion.side }} @ ₹{{ spread_suggestion.buy_prem }} ·
+      Sell {{ spread_suggestion.sell_strike }} {{ spread_suggestion.side }} @ ₹{{ spread_suggestion.sell_prem }}
+      → net debit <strong style="font-family:var(--mono)">₹{{ spread_suggestion.net_debit }}</strong>
+      ({{ spread_suggestion.cost_cut_pct }}% cheaper than the naked option)
+    </div>
+    <div style="font-size:10px;color:var(--text-muted);display:flex;gap:14px;flex-wrap:wrap;font-family:var(--mono)">
+      <span>Max loss ₹{{ spread_suggestion.max_loss|floatformat:0 }}/lot</span>
+      <span>Max profit ₹{{ spread_suggestion.max_profit|floatformat:0 }}/lot</span>
+      <span>Breakeven {{ spread_suggestion.breakeven }}</span>
+    </div>
+    <div style="font-size:9px;color:var(--text-muted)">High IV inflates option prices — a spread caps IV-crush risk. Multi-leg orders: place both legs manually in your broker app.</div>
+  </div>
+  {% endif %}
 </div>
 {% endwith %}
 
-{% if other_active_signals %}
-<!-- ── Other Active Setups — signals from other strategies firing right now ── -->
-<div id="other-setups" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
-  <span style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px">Other Active Setups ({{ other_active_signals|length }})</span>
-  <div style="display:flex;gap:8px;overflow-x:auto;padding-bottom:2px">
-    {% for os in other_active_signals %}
-    <div class="other-setup-chip" data-strategy="{{ os.strategy_source }}" style="flex:0 0 auto;min-width:220px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 12px">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:6px">
-        <span style="font-size:9px;font-weight:700;color:var(--blue)">{{ os.strategy_label }}</span>
-        <span style="font-size:8px;font-weight:700;color:var(--green);margin-left:auto">{{ os.win_rate }}% WR</span>
-        <button onclick="showSigInfoModal('{{ os.strategy_source }}')" title="Strategy overview" style="width:18px;height:18px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:9px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:1">ⓘ</button>
-      </div>
-      <div style="display:flex;align-items:baseline;gap:6px;margin-bottom:4px">
-        <span style="font-size:13px;font-weight:800;color:var(--text-primary)">{{ os.strike }} {{ os.side }}</span>
-        <span style="font-size:9px;color:var(--text-muted)">@ {{ os.prem|floatformat:1 }}</span>
-      </div>
-      <div style="display:flex;gap:8px;font-size:9px;color:var(--text-muted);margin-bottom:8px">
-        <span>SL <strong style="color:var(--red)">{{ os.sl|floatformat:1 }}</strong></span>
-        <span>T1 <strong style="color:var(--green)">{{ os.t1|floatformat:1 }}</strong></span>
-        <span>Fired {{ os.fired_at }}</span>
-      </div>
-      <button class="other-setup-exec-btn" onclick="execOtherSetup(this)"
-        data-strategy="{{ os.strategy_source }}" data-side="{{ os.side }}" data-strike="{{ os.strike }}"
-        data-prem="{{ os.prem }}" data-sl-pct="{{ os.sl_pct }}" data-t1-pct="{{ os.t1_pct }}"
-        style="width:100%;padding:6px;border:1px solid var(--blue-glow);border-radius:6px;background:var(--blue-soft);color:var(--blue);font-size:9px;font-weight:700;cursor:pointer">Paper Execute</button>
+{% if signal_cards %}
+<!-- ── Six signal cards — every strategy, always visible, WAIT included ── -->
+<div id="signal-cards-grid" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px">
+  {% for sc in signal_cards %}
+  <div class="signal-card sc-{{ sc.status|lower }}" data-strategy="{{ sc.strategy_source }}"
+    style="background:var(--bg-card);border:1px solid var(--border);border-top:2px solid {% if sc.status == 'ACTIVE' %}{% if sc.side == 'CE' %}var(--green){% else %}var(--red){% endif %}{% else %}var(--border){% endif %};border-radius:var(--radius-md);padding:10px 12px;display:flex;flex-direction:column;gap:6px">
+    <div style="display:flex;align-items:center;gap:5px">
+      <span style="font-size:9px;font-weight:700;color:var(--text-secondary)">{{ sc.strategy_label }}</span>
+      <button onclick="showSigInfoModal('{{ sc.strategy_source }}')" title="Strategy overview" style="margin-left:auto;width:16px;height:16px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:1">i</button>
     </div>
-    {% endfor %}
+    {% if sc.status == 'ACTIVE' %}
+    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+      <span class="hero-pill pill-{% if sc.side == 'CE' %}buy{% else %}sell{% endif %}" style="font-size:9px;padding:3px 8px">BUY {% if sc.side == 'CE' %}CALL{% else %}PUT{% endif %}</span>
+      <span style="font-size:8px;font-weight:700;padding:2px 6px;border-radius:8px;background:var(--bg-surface-2);color:var(--text-muted)">Grade {{ sc.grade|default:"--" }}</span>
+    </div>
+    <div style="font-size:13px;font-weight:800;color:var(--text-primary);font-family:var(--mono)">{{ index }} {{ sc.strike }} {{ sc.side }}</div>
+    <div style="display:flex;align-items:center;gap:6px;font-size:9px;color:var(--text-muted)">
+      <span>Confidence</span>
+      <div style="flex:1;height:4px;border-radius:999px;background:var(--bg-deep);overflow:hidden"><div style="height:100%;width:{{ sc.confidence|default:0 }}%;background:linear-gradient(90deg,var(--blue),var(--green))"></div></div>
+      <strong style="color:var(--text-primary);font-family:var(--mono)">{{ sc.confidence|default:"--" }}%</strong>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:9px;color:var(--text-muted)">
+      <div>Entry Range <strong style="color:var(--text-primary);font-family:var(--mono)">₹{{ sc.entry_lo|floatformat:1 }}–{{ sc.entry_hi|floatformat:1 }}</strong></div>
+      <div>Lot Size <strong style="color:var(--text-primary);font-family:var(--mono)">{{ sc.lot }}</strong></div>
+      <div>Stop Loss <strong style="color:var(--red);font-family:var(--mono)">₹{{ sc.sl|floatformat:1 }}</strong></div>
+      <div>R:R <strong style="color:var(--text-primary);font-family:var(--mono)">1:{{ sc.rr|floatformat:1 }}</strong></div>
+      <div>Target 1 <strong style="color:var(--green);font-family:var(--mono)">₹{{ sc.t1|floatformat:1 }}</strong></div>
+      <div>Target 2 <strong style="color:var(--green);font-family:var(--mono)">₹{{ sc.t2|floatformat:1 }}</strong></div>
+    </div>
+    <div style="font-size:9px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border)">
+      Capital: <strong style="color:var(--text-primary);font-family:var(--mono)">₹{{ sc.capital|floatformat:0 }}</strong> ·
+      WR: <strong style="color:var(--green);font-family:var(--mono)">{{ sc.win_rate }}%</strong> ·
+      Exp: <strong style="color:var(--text-primary);font-family:var(--mono)">{{ sc.expiry|default:"--" }}</strong>
+    </div>
+    <div style="font-size:8px;color:var(--text-muted)">Generated {{ sc.fired_at }} IST</div>
+    {% if sc.strategy_source == "NIGHTPLAN" %}
+    <div style="font-size:8px;color:#F59E0B;line-height:1.4;padding:3px 6px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:4px">
+      Overnight swing · live execution is <strong>manual NRML only</strong> — auto orders are intraday (MIS), squared off 3:28 PM
+    </div>
+    {% endif %}
+    <button class="signal-card-exec-btn" onclick="execOtherSetup(this)"
+      data-strategy="{{ sc.strategy_source }}" data-side="{{ sc.side }}" data-strike="{{ sc.strike }}"
+      data-prem="{{ sc.prem }}" data-sl-pct="{{ sc.sl_pct }}" data-t1-pct="{{ sc.t1_pct }}" data-lot="{{ sc.lot }}"
+      style="width:100%;padding:6px;border:1px solid var(--blue-glow);border-radius:6px;background:var(--blue-soft);color:var(--blue);font-size:9px;font-weight:700;cursor:pointer">Buy →</button>
+    {% else %}
+    <div style="display:flex;align-items:center;gap:6px">
+      <span class="hero-pill pill-wait" style="font-size:9px;padding:3px 8px">WAIT</span>
+      <span style="font-size:9px;color:var(--text-muted)">Lot {{ sc.lot }} · {{ sc.win_rate }}% WR ({{ sc.win_rate_count }})</span>
+    </div>
+    <div style="font-size:9px;color:var(--text-muted);line-height:1.4">{{ sc.wait_reason|truncatechars:90 }}</div>
+    <div style="font-size:8px;color:var(--text-muted)">Checked {{ sc.checked_at }} IST</div>
+    {% endif %}
   </div>
+  {% endfor %}
 </div>
 {% endif %}
 
@@ -945,6 +995,9 @@
     data-entry-lo="{{ decision.short_term_trade.entry_lo|default:0 }}"
     data-sl-pct="{{ decision.short_term_trade.sl_pct|default:25 }}"
     data-t1-pct="{{ decision.short_term_trade.t1_pct|default:35 }}"
+    data-sl="{{ decision.short_term_trade.sl|default:0 }}"
+    data-t1="{{ decision.short_term_trade.t1|default:0 }}"
+    data-lot="{{ expert_plan.lot_size|default:65 }}"
     style="display:none"></div>
 </div>
 {% endif %}{# /from_db check #}
@@ -1004,80 +1057,6 @@
 {% endif %}
 
 <!-- ═══════════════════════════════════════════════════════════════
-     SMART SIGNAL ROW — Scalping + Volume Profile
-     ═══════════════════════════════════════════════════════════════ -->
-<div class="ssr">
-  {% if scalp_signal %}
-  {% with st=scalp_signal.trade %}
-  <div class="ssr-card scalp">
-    <div class="ssr-header">
-      <div class="ssr-icon scalp">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      </div>
-      <span class="ssr-label">Scalp Signal</span>
-    </div>
-    <div class="ssr-body">
-      <span class="ssr-side {% if scalp_signal.side == 'CE' %}ce{% else %}pe{% endif %}">{{ scalp_signal.side }}</span>
-      <span class="ssr-strike">{{ st.strike }}</span>
-      <span class="ssr-detail">E: <strong>{{ st.entry|floatformat:1 }}</strong></span>
-      <span class="ssr-detail">SL: <strong>{{ st.sl|floatformat:1 }}</strong></span>
-      <span class="ssr-detail">T: <strong>{{ st.t1|floatformat:1 }}</strong></span>
-    </div>
-    {% if scalp_signal.window %}
-    <div class="ssr-desc">{{ scalp_signal.window }} · Score {{ scalp_signal.score }}/10 · {{ st.tier|default:"Fast scalp" }}</div>
-    {% endif %}
-  </div>
-  {% endwith %}
-  {% else %}
-  <div class="ssr-card scalp">
-    <div class="ssr-header">
-      <div class="ssr-icon scalp">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      </div>
-      <span class="ssr-label">Scalp</span>
-    </div>
-    <div class="ssr-empty">{{ scalp_status.no_trade|default:"No scalp setup right now" }}</div>
-  </div>
-  {% endif %}
-
-  {% if trap_cvd or pdvp_signal %}
-  <div class="ssr-card vp">
-    <div class="ssr-header">
-      <div class="ssr-icon vp">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      </div>
-      <span class="ssr-label">Volume Profile / CVD</span>
-    </div>
-    <div class="ssr-body">
-      {% if pdvp_signal %}
-      <span class="ssr-badge {% if pdvp_signal.action == 'BUY_CE' or pdvp_signal.action == 'WATCH_CE' %}bull{% elif pdvp_signal.action == 'BUY_PE' or pdvp_signal.action == 'WATCH_PE' %}bear{% else %}neut{% endif %}">{{ pdvp_signal.action|default:"WAIT" }}</span>
-      {% endif %}
-      <span class="ssr-detail">Net CVD: <strong id="cvd-value" style="{% if trap_cvd.value > 0 %}color:var(--green){% elif trap_cvd.value < 0 %}color:var(--red){% endif %}">{{ trap_cvd.value|floatformat:0|default:"0" }}</strong></span>
-      {% if trap_cvd %}<span class="ssr-badge {% if trap_cvd.divergence == 'bullish' %}bull{% elif trap_cvd.divergence == 'bearish' %}bear{% else %}neut{% endif %}">{{ trap_cvd.divergence|default:"neutral"|upper }}</span>{% endif %}
-      {% if trap_cvd.signal %}<span class="ssr-badge {% if trap_cvd.signal == 'BUY_CE' %}bull{% elif trap_cvd.signal == 'BUY_PE' %}bear{% else %}neut{% endif %}">{{ trap_cvd.signal_label|default:trap_cvd.signal }}</span>{% endif %}
-      {% if pdvp_signal.trade %}<span class="ssr-detail">E: <strong>{{ pdvp_signal.trade.prem|floatformat:1 }}</strong></span><span class="ssr-detail">SL: <strong>{{ pdvp_signal.trade.sl|floatformat:1 }}</strong></span><span class="ssr-detail">T: <strong>{{ pdvp_signal.trade.t1|floatformat:1 }}</strong></span>{% endif %}
-    </div>
-    {% if pdvp_signal.trigger or trap_cvd.description %}
-    <div class="ssr-desc">{% if pdvp_signal.trigger %}{{ pdvp_signal.trigger }}{% if trap_cvd.description %} · {% endif %}{% endif %}{{ trap_cvd.description|default:"" }}</div>
-    {% endif %}
-  </div>
-  {% else %}
-  <div class="ssr-card vp">
-    <div class="ssr-header">
-      <div class="ssr-icon vp">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-      </div>
-      <span class="ssr-label">Volume Profile / CVD</span>
-    </div>
-    <div class="ssr-empty" style="font-size:9px;line-height:1.5">
-      {% if is_market_closed or is_weekend_day %}Data captured during live market hours only.{% else %}Connect Upstox to capture live CVD data (9:15 AM–3:30 PM).{% endif %}
-    </div>
-  </div>
-  {% endif %}
-</div>
-
-
-<!-- ═══════════════════════════════════════════════════════════════
      SECTION: Analytics (tabbed)
      ═══════════════════════════════════════════════════════════════ -->
 <div class="sc">
@@ -1126,10 +1105,12 @@
       </div>
       <select id="sig-filter-strategy" onchange="filterSigTable(document.getElementById('sig-search').value)" style="font-size:9px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface-2);color:var(--text-muted);cursor:pointer;outline:none">
         <option value="">All Strategies</option>
-        <option value="TREND">AI Trend</option>
+        <option value="TREND">Short-Term</option>
         <option value="SCALP">Quick Scalp</option>
         <option value="VOLPROFILE">Volume Profile</option>
         <option value="SMARTMONEY">Smart Money</option>
+        <option value="NIGHTPLAN">Long-Time</option>
+        <option value="HARMONICS">Harmonics</option>
       </select>
       <select id="sig-filter-outcome" onchange="filterSigTable(document.getElementById('sig-search').value)" style="font-size:9px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface-2);color:var(--text-muted);cursor:pointer;outline:none">
         <option value="">All</option>
@@ -1567,38 +1548,6 @@
 </div>
 
 <div id="wr-footer-panel" style="display:none">
-<!-- ══ INDEX PULSE (inline) ══ -->
-<div style="margin-top:32px;">
-  <div style="display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:16px;">
-    <span style="flex:1;height:1px;background:rgba(255,255,255,.06);display:block;"></span>
-    <i class="bi bi-display-fill" style="font-size:11px;color:var(--blue);"></i>
-    Index Pulse — Live Monitor
-    <span style="flex:1;height:1px;background:rgba(255,255,255,.06);display:block;"></span>
-  </div>
-  <div id="wr-index-pulse">
-    <div style="text-align:center;padding:24px 20px;">
-      <div style="width:30px;height:30px;border:3px solid var(--blue);border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 10px;"></div>
-      <div style="font-size:12px;color:var(--muted-2);">Loading index data…</div>
-    </div>
-  </div>
-</div>
-
-<!-- ══ SWING BRIEF / NIGHT PLAN (inline) ══ -->
-<div style="margin-top:32px;">
-  <div style="display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:16px;">
-    <span style="flex:1;height:1px;background:rgba(255,255,255,.06);display:block;"></span>
-    <i class="bi bi-moon-stars-fill" style="font-size:11px;color:#a78bfa;"></i>
-    Swing Brief — Tonight's Night Plan
-    <span style="flex:1;height:1px;background:rgba(255,255,255,.06);display:block;"></span>
-  </div>
-  <div id="wr-swing-brief">
-    <div style="text-align:center;padding:32px 20px;">
-      <div style="width:36px;height:36px;border:3px solid #a78bfa;border-top-color:transparent;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px;"></div>
-      <div style="font-size:12px;color:var(--muted-2);">Loading night plan…</div>
-    </div>
-  </div>
-</div>
-
 <!-- ══ RISK GAUGE (inline) ══ -->
 <div style="margin-top:32px;">
   <div style="display:flex;align-items:center;gap:12px;font-size:9px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:var(--muted-2);margin-bottom:16px;">
@@ -1616,10 +1565,16 @@
   </div>
 </div>
 </div><!-- /wr-footer-panel -->
+</div><!-- /wr-right (id=wr-right-panel) -->
+</div><!-- /wr-layout -->
 
 <!-- Hidden signal data store (used by JS) -->
 
-<!-- ══ MODALS ══ -->
+<!-- ══ MODALS ══
+     Deliberately placed AFTER wr-layout closes (not nested inside wr-right)
+     — wr-right collapses to display:none by default (see "More Analysis"
+     toggle), and any modal placed inside a display:none ancestor never
+     renders regardless of its own position:fixed/open state. ── -->
 <div class="modal-bg" id="why-modal">
   <div class="modal">
     <div class="flex items-center justify-between" style="margin-bottom:14px">
@@ -1650,6 +1605,65 @@
     </div>
     <div id="reversal-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if reversal_detail %}{{ reversal_detail|safe }}{% else %}<p style="color:var(--text-muted)">No detail available.</p>{% endif %}</div>
     <button class="fetch-btn" style="margin-top:14px;width:100%;justify-content:center;display:flex" onclick="closeReversalModal()">Close</button>
+  </div>
+</div>
+
+<!-- ── LIVE order confirm — required before any real order is placed ── -->
+<!-- ── Unified Order Ticket — same window for every "Execute"/"Paper Execute"
+     button on the page, styled like a broker order ticket (Kite-style):
+     symbol+LTP header, Qty stepper in lots, Price field, live-computed
+     required capital, SL/Target readout, one Buy button. ── -->
+<div class="modal-bg" id="order-ticket-modal" onclick="if(event.target===this)closeOrderTicket()">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-xl);padding:0;max-width:360px;width:92%;position:relative;overflow:hidden;font-family:'Inter',sans-serif">
+    <div style="padding:16px 18px 12px;border-bottom:1px solid var(--border)">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <div>
+          <div id="ot-symbol" style="font-size:14px;font-weight:800;color:var(--text-primary);letter-spacing:.1px"></div>
+          <div style="display:flex;align-items:baseline;gap:6px;margin-top:2px">
+            <span id="ot-ltp" style="font-size:16px;font-weight:800;color:var(--text-primary);font-family:var(--mono)"></span>
+            <span id="ot-mode-badge" style="font-size:8px;font-weight:800;padding:2px 7px;border-radius:8px;text-transform:uppercase;letter-spacing:.3px"></span>
+          </div>
+        </div>
+        <button onclick="closeOrderTicket()" style="width:26px;height:26px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:13px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0">×</button>
+      </div>
+    </div>
+
+    <div style="padding:14px 18px;display:flex;flex-direction:column;gap:12px">
+      <div>
+        <div style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Qty <span id="ot-lot-note" style="font-weight:400;text-transform:none;letter-spacing:0"></span></div>
+        <div style="display:flex;align-items:center;gap:0;border:1px solid var(--border);border-radius:8px;overflow:hidden">
+          <button onclick="otAdjustLots(-1)" style="width:38px;height:38px;border:none;background:var(--bg-surface-2);color:var(--text-primary);font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">−</button>
+          <input id="ot-lots" type="number" min="1" value="1" oninput="otRecalc()" style="flex:1;text-align:center;border:none;background:var(--bg-card);color:var(--text-primary);font-size:14px;font-weight:800;font-family:var(--mono);height:38px;outline:none">
+          <button onclick="otAdjustLots(1)" style="width:38px;height:38px;border:none;background:var(--bg-surface-2);color:var(--text-primary);font-size:16px;font-weight:700;cursor:pointer;flex-shrink:0">+</button>
+        </div>
+      </div>
+
+      <div>
+        <div style="font-size:9px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Price</div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <select id="ot-order-type" onchange="otRecalc()" style="font-size:11px;font-weight:700;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface-2);color:var(--text-primary);cursor:pointer;outline:none">
+            <option value="MARKET">Market</option>
+            <option value="LIMIT" selected>Limit</option>
+          </select>
+          <input id="ot-price" type="number" step="0.05" oninput="otRecalc()" style="flex:1;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-surface-2);color:var(--text-primary);font-size:13px;font-weight:700;font-family:var(--mono);outline:none">
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:10px">
+        <div style="padding:8px 10px;background:var(--bg-surface-2);border-radius:8px"><div style="color:var(--text-muted);margin-bottom:2px">Stop Loss</div><strong id="ot-sl" style="color:var(--red);font-family:var(--mono);font-size:12px"></strong></div>
+        <div style="padding:8px 10px;background:var(--bg-surface-2);border-radius:8px"><div style="color:var(--text-muted);margin-bottom:2px">Target</div><strong id="ot-target" style="color:var(--green);font-family:var(--mono);font-size:12px"></strong></div>
+      </div>
+
+      <div id="ot-live-warning" style="display:none;padding:8px 10px;background:rgba(239,68,68,.1);border:1px solid var(--red-glow);border-radius:8px;font-size:9px;font-weight:700;color:var(--red);text-transform:uppercase;letter-spacing:.3px">Real money — this places an actual order via your broker</div>
+    </div>
+
+    <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--bg-surface-2)">
+      <div>
+        <div style="font-size:8px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.3px">Approx Required</div>
+        <div id="ot-required" style="font-size:14px;font-weight:800;color:var(--text-primary);font-family:var(--mono)"></div>
+      </div>
+      <button id="ot-buy-btn" onclick="confirmOrderTicket()" style="padding:12px 28px;border:none;border-radius:8px;color:#fff;font-size:13px;font-weight:800;cursor:pointer">Buy</button>
+    </div>
   </div>
 </div>
 
@@ -1701,6 +1715,7 @@ if (window.lucide) window.lucide.createIcons();
       if(d.bear_score!==undefined){var brf=document.querySelector('#wait-signal-card .idle-bar-fill.bear');if(brf)brf.style.width=(d.bear_score*10)+'%';}
       if(d.conf_pct!==undefined){var cf=document.querySelector('#wait-signal-card .idle-bar-fill.conf');if(cf)cf.style.width=d.conf_pct+'%';}
       upSigHist(d);
+      upSignalCards(d.signal_cards);
       return;
     }
     var hc=$("main-signal-card"),wc=$("wait-signal-card");
@@ -1743,6 +1758,46 @@ if (window.lucide) window.lucide.createIcons();
     var kpp=$("kpi-pcr");if(kpp&&d.pcr)kpp.textContent=Number(d.pcr).toFixed(2);
     // Update signal history and stats
     upSigHist(d);
+    upSignalCards(d.signal_cards);
+  }
+
+  // ── Six signal cards — rebuilt from live poll data every 15s ──
+  function upSignalCards(cards){
+    var grid=$("signal-cards-grid");
+    if(!grid||!cards||!cards.length)return;
+    var html="";
+    cards.forEach(function(sc){
+      var active=sc.status==="ACTIVE";
+      var topColor=active?(sc.side==="CE"?"var(--green)":"var(--red)"):"var(--border)";
+      html+='<div class="signal-card sc-'+(sc.status||"").toLowerCase()+'" data-strategy="'+sc.strategy_source+'" style="background:var(--bg-card);border:1px solid var(--border);border-top:2px solid '+topColor+';border-radius:var(--radius-md);padding:10px 12px;display:flex;flex-direction:column;gap:6px">';
+      html+='<div style="display:flex;align-items:center;gap:5px"><span style="font-size:9px;font-weight:700;color:var(--text-secondary)">'+sc.strategy_label+'</span><button onclick="showSigInfoModal(\''+sc.strategy_source+'\')" title="Strategy overview" style="margin-left:auto;width:16px;height:16px;border-radius:50%;border:1px solid var(--border);background:var(--bg-surface-2);color:var(--text-muted);font-size:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;line-height:1">i</button></div>';
+      if(active){
+        var buyLbl=sc.side==="CE"?"BUY CALL":"BUY PUT";
+        html+='<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><span class="hero-pill pill-'+(sc.side==="CE"?"buy":"sell")+'" style="font-size:9px;padding:3px 8px">'+buyLbl+'</span><span style="font-size:8px;font-weight:700;padding:2px 6px;border-radius:8px;background:var(--bg-surface-2);color:var(--text-muted)">Grade '+(sc.grade||"--")+'</span></div>';
+        html+='<div style="font-size:13px;font-weight:800;color:var(--text-primary);font-family:var(--mono)">'+CFG.index+' '+sc.strike+' '+sc.side+'</div>';
+        html+='<div style="display:flex;align-items:center;gap:6px;font-size:9px;color:var(--text-muted)"><span>Confidence</span><div style="flex:1;height:4px;border-radius:999px;background:var(--bg-deep);overflow:hidden"><div style="height:100%;width:'+(sc.confidence||0)+'%;background:linear-gradient(90deg,var(--blue),var(--green))"></div></div><strong style="color:var(--text-primary);font-family:var(--mono)">'+(sc.confidence!==undefined?sc.confidence:"--")+'%</strong></div>';
+        html+='<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 8px;font-size:9px;color:var(--text-muted)">'
+          +'<div>Entry Range <strong style="color:var(--text-primary);font-family:var(--mono)">₹'+Number(sc.entry_lo||0).toFixed(1)+'–'+Number(sc.entry_hi||0).toFixed(1)+'</strong></div>'
+          +'<div>Lot Size <strong style="color:var(--text-primary);font-family:var(--mono)">'+sc.lot+'</strong></div>'
+          +'<div>Stop Loss <strong style="color:var(--red);font-family:var(--mono)">₹'+Number(sc.sl||0).toFixed(1)+'</strong></div>'
+          +'<div>R:R <strong style="color:var(--text-primary);font-family:var(--mono)">1:'+Number(sc.rr||0).toFixed(1)+'</strong></div>'
+          +'<div>Target 1 <strong style="color:var(--green);font-family:var(--mono)">₹'+Number(sc.t1||0).toFixed(1)+'</strong></div>'
+          +'<div>Target 2 <strong style="color:var(--green);font-family:var(--mono)">₹'+Number(sc.t2||0).toFixed(1)+'</strong></div>'
+          +'</div>';
+        html+='<div style="font-size:9px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border)">Capital: <strong style="color:var(--text-primary);font-family:var(--mono)">₹'+Math.round(sc.capital||0)+'</strong> · WR: <strong style="color:var(--green);font-family:var(--mono)">'+sc.win_rate+'%</strong> · Exp: <strong style="color:var(--text-primary);font-family:var(--mono)">'+(sc.expiry||"--")+'</strong></div>';
+        html+='<div style="font-size:8px;color:var(--text-muted)">Generated '+sc.fired_at+' IST</div>';
+        if(sc.strategy_source==='NIGHTPLAN'){
+          html+='<div style="font-size:8px;color:#F59E0B;line-height:1.4;padding:3px 6px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:4px">Overnight swing · live execution is <strong>manual NRML only</strong> — auto orders are intraday (MIS), squared off 3:28 PM</div>';
+        }
+        html+='<button class="signal-card-exec-btn" onclick="execOtherSetup(this)" data-strategy="'+sc.strategy_source+'" data-side="'+sc.side+'" data-strike="'+sc.strike+'" data-prem="'+sc.prem+'" data-sl-pct="'+sc.sl_pct+'" data-t1-pct="'+sc.t1_pct+'" data-lot="'+sc.lot+'" style="width:100%;padding:6px;border:1px solid var(--blue-glow);border-radius:6px;background:var(--blue-soft);color:var(--blue);font-size:9px;font-weight:700;cursor:pointer">Buy →</button>';
+      } else {
+        html+='<div style="display:flex;align-items:center;gap:6px"><span class="hero-pill pill-wait" style="font-size:9px;padding:3px 8px">WAIT</span><span style="font-size:9px;color:var(--text-muted)">Lot '+sc.lot+' · '+sc.win_rate+'% WR ('+sc.win_rate_count+')</span></div>';
+        html+='<div style="font-size:9px;color:var(--text-muted);line-height:1.4">'+(sc.wait_reason||"").slice(0,90)+'</div>';
+        html+='<div style="font-size:8px;color:var(--text-muted)">Checked '+sc.checked_at+' IST</div>';
+      }
+      html+='</div>';
+    });
+    grid.innerHTML=html;
   }
 
   // ── Signal history table + stats bar async update ──
@@ -1785,7 +1840,7 @@ if (window.lucide) window.lucide.createIcons();
     var tbody=$("sig-table-body");
     if(tbody&&d.recent_signals&&d.recent_signals.length){
       tbody.innerHTML="";
-      var STRAT_LABELS={TREND:'AI Trend Signal',SCALP:'Quick Scalp Signal',VOLPROFILE:'Volume Profile Signal',SMARTMONEY:'Smart Money Signal'};
+      var STRAT_LABELS={TREND:'Short-Term Signal',SCALP:'Quick Scalp Signal',VOLPROFILE:'Volume Profile Signal',SMARTMONEY:'Smart Money Signal',NIGHTPLAN:'Long-Time Signal',HARMONICS:'Harmonics Signal'};
       d.recent_signals.forEach(function(s){
         var tr=document.createElement("tr");
         tr.dataset.dir=(s.direction||'').toLowerCase();
@@ -1839,18 +1894,21 @@ if (window.lucide) window.lucide.createIcons();
 
   window.toggleCtx=function(){var b=$("ctx-body"),a=$("ctx-arrow");if(!b)return;b.classList.toggle("hidden");if(a)a.classList.toggle("open")};
   window.toggleMoreAnalysis=function(){
-    var panel=$("wr-right-panel"),footer=$("wr-footer-panel"),arrow=$("more-analysis-arrow");
+    var panel=$("wr-right-panel"),footer=$("wr-footer-panel"),arrow=$("more-analysis-arrow"),layout=$("wr-layout");
     if(!panel)return;
     var showing=panel.style.display!=="none";
     panel.style.display=showing?"none":"flex";
     if(footer)footer.style.display=showing?"none":"block";
     if(arrow)arrow.textContent=showing?"▾ Show":"▴ Hide";
+    if(layout)layout.classList.toggle("wr-analysis-collapsed",showing);
     sessionStorage.setItem("moreAnalysisOpen",showing?"0":"1");
   };
+  var _wrl=$("wr-layout"); if(_wrl) _wrl.classList.add("wr-analysis-collapsed");
   if(sessionStorage.getItem("moreAnalysisOpen")==="1"){
-    var _mp=$("wr-right-panel"),_mf=$("wr-footer-panel"),_ma=$("more-analysis-arrow");
+    var _mp=$("wr-right-panel"),_mf=$("wr-footer-panel"),_ma=$("more-analysis-arrow"),_ml=$("wr-layout");
     if(_mp)_mp.style.display="flex";
     if(_mf)_mf.style.display="block";
+    if(_ml)_ml.classList.remove("wr-analysis-collapsed");
     if(_ma)_ma.textContent="▴ Hide";
   }
   window.toggleAcc=function(h){var b=h.nextElementSibling,a=h.querySelector(".acc-arrow");if(b)b.classList.toggle("hidden");if(a)a.classList.toggle("open")};
@@ -1864,7 +1922,7 @@ if (window.lucide) window.lucide.createIcons();
   window.closeReversalModal=function(){$("reversal-modal").classList.remove("open")};
 
   document.addEventListener("click",function(e){if(e.target.classList.contains("modal-bg")&&e.target.classList.contains("open"))e.target.classList.remove("open")});
-  document.addEventListener("keydown",function(e){if(e.key==="Escape"){["why-modal","np-modal","reversal-modal","sig-info-modal"].forEach(function(id){var el=$(id);if(el)el.classList.remove("open")})}});
+  document.addEventListener("keydown",function(e){if(e.key==="Escape"){["why-modal","np-modal","reversal-modal","sig-info-modal","order-ticket-modal"].forEach(function(id){var el=$(id);if(el)el.classList.remove("open")})}});
 
   function fullRefresh(){pollQ();pollSig();if(CFG.isLive)setTimeout(fullRefresh, 300000)}
   function init(){upPhase();upCountdown();setInterval(upCountdown,30000);setInterval(upPhase,60000);if(CFG.isLive){pollQ();setInterval(pollQ,5000);pollSig();setInterval(pollSig,15000);fullRefresh()}var ts=$("data-timestamp");if(ts)ts.textContent=new Date().toLocaleString("en-IN",{timeZone:"Asia/Kolkata"})}
@@ -1989,56 +2047,126 @@ window.onAgreeChange = function(chk){
     if(lbl) lbl.textContent='Tick the box above to enable';
   }
 };
-window.executeTradeNow = function(){
-  var ds = document.getElementById('signal-exec-data');
-  if(!ds) return;
-  var index = ds.dataset.index||'NIFTY';
-  var strike = parseInt(ds.dataset.strike)||0;
-  var side = ds.dataset.side||'CE';
-  var prem = parseFloat(ds.dataset.prem)||0;
-  var entryLo = parseFloat(ds.dataset.entryLo)||prem;
-  var slPct = parseFloat(ds.dataset.slPct)||25;
-  var t1Pct = parseFloat(ds.dataset.t1Pct)||35;
+// ── Unified Order Ticket — every "Execute"/"Paper Execute" button on the
+// page opens this SAME window (Kite-style: symbol+LTP, qty stepper in
+// lots, price field, live-computed required capital, one Buy button)
+// instead of each entry point behaving differently.
+var _otState = null;
+window.openOrderTicket = function(opts){
+  // opts: {index, strategySource, side, strike, prem, slPct, t1Pct, sl, t1, lot}
+  _otState = opts;
   var isPaper = window._currentTradeMode !== 'live';
-  if(!strike){ alert('No signal data available.'); return; }
-  var btn = document.getElementById('execute-trade-btn');
-  var resultEl = document.getElementById('execute-trade-result');
-  if(btn) btn.disabled=true;
-  var payload = {index:index,strike:strike,option_type:side,entry_price:entryLo||prem,sl_pct:slPct,target_pct:t1Pct,paper:isPaper,lots:1,signal_ref:'WAR_ROOM_MANUAL'};
+  var setText=function(id,txt){var el=document.getElementById(id);if(el)el.textContent=txt;};
+  setText('ot-symbol', opts.index+' '+opts.strike+' '+opts.side);
+  setText('ot-ltp', '₹'+Number(opts.prem||0).toFixed(1));
+  setText('ot-lot-note', '· lot size '+opts.lot);
+  var badge=document.getElementById('ot-mode-badge');
+  if(badge){
+    badge.textContent=isPaper?'PAPER':'LIVE';
+    badge.style.background=isPaper?'var(--blue-soft)':'rgba(239,68,68,.15)';
+    badge.style.color=isPaper?'var(--blue)':'var(--red)';
+  }
+  var buyBtn=document.getElementById('ot-buy-btn');
+  if(buyBtn){ buyBtn.style.background=isPaper?'var(--blue)':'var(--red)'; buyBtn.textContent=isPaper?'Buy (Paper)':'Buy (Live)'; }
+  var warn=document.getElementById('ot-live-warning');
+  if(warn) warn.style.display=isPaper?'none':'block';
+  var lotsInput=document.getElementById('ot-lots'); if(lotsInput) lotsInput.value=1;
+  var priceInput=document.getElementById('ot-price'); if(priceInput) priceInput.value=Number(opts.prem||0).toFixed(1);
+  var typeSel=document.getElementById('ot-order-type'); if(typeSel) typeSel.value='LIMIT';
+  otRecalc();
+  var m=document.getElementById('order-ticket-modal');
+  if(m) m.classList.add('open');
+};
+window.closeOrderTicket = function(){
+  var m=document.getElementById('order-ticket-modal');
+  if(m) m.classList.remove('open');
+  _otState = null;
+};
+window.otAdjustLots = function(delta){
+  var el=document.getElementById('ot-lots');
+  if(!el) return;
+  var v=(parseInt(el.value)||1)+delta;
+  if(v<1) v=1;
+  el.value=v;
+  otRecalc();
+};
+window.otRecalc = function(){
+  if(!_otState) return;
+  var lots=Math.max(1, parseInt(document.getElementById('ot-lots').value)||1);
+  var orderType=document.getElementById('ot-order-type').value;
+  var priceEl=document.getElementById('ot-price');
+  priceEl.disabled = (orderType==='MARKET');
+  var price = orderType==='MARKET' ? Number(_otState.prem||0) : (parseFloat(priceEl.value)||Number(_otState.prem||0));
+  var required = price * lots * (_otState.lot||1);
+  var setText=function(id,txt){var el=document.getElementById(id);if(el)el.textContent=txt;};
+  setText('ot-required', '₹'+Math.round(required).toLocaleString('en-IN'));
+  var sl = _otState.sl || (price*(1-(_otState.slPct||25)/100));
+  var t1 = _otState.t1 || (price*(1+(_otState.t1Pct||35)/100));
+  setText('ot-sl', '₹'+Number(sl).toFixed(1));
+  setText('ot-target', '₹'+Number(t1).toFixed(1));
+};
+window.confirmOrderTicket = function(){
+  if(!_otState) return;
+  var lots=Math.max(1, parseInt(document.getElementById('ot-lots').value)||1);
+  var orderType=document.getElementById('ot-order-type').value;
+  var priceEl=document.getElementById('ot-price');
+  var price = orderType==='MARKET' ? Number(_otState.prem||0) : (parseFloat(priceEl.value)||Number(_otState.prem||0));
+  var isPaper = window._currentTradeMode !== 'live';
+  var buyBtn=document.getElementById('ot-buy-btn');
+  if(buyBtn){ buyBtn.disabled=true; buyBtn.textContent='Placing…'; }
+  var payload = {
+    index:_otState.index, strike:_otState.strike, option_type:_otState.side,
+    entry_price:price, sl_pct:_otState.slPct||25, target_pct:_otState.t1Pct||35,
+    paper:isPaper, lots:lots,
+    signal_ref: 'WAR_ROOM_TICKET:'+(_otState.strategySource||'MANUAL'),
+  };
   fetch('/autotrade/api/quick-execute/', {
     method:'POST',
     headers:{'Content-Type':'application/json','X-CSRFToken':window.WR_CFG.csrf,'X-Requested-With':'XMLHttpRequest'},
     body:JSON.stringify(payload)
-  })
-  .then(function(r){return r.json();})
-  .then(function(d){
+  }).then(function(r){return r.json();}).then(function(d){
+    closeOrderTicket();
+    var resultEl=document.getElementById('execute-trade-result');
     if(resultEl){
       resultEl.style.display='block';
-      if(d.ok){
-        resultEl.style.background='var(--green-soft)';
-        resultEl.style.border='1px solid var(--green-glow)';
-        resultEl.style.color='var(--green)';
-        resultEl.textContent=d.message||(isPaper?'Paper trade opened!':'Live order placed!');
-        var seeBtn=document.getElementById('see-open-trades-btn');
-        if(seeBtn) seeBtn.style.display='block';
-      } else {
-        resultEl.style.background='var(--red-soft)';
-        resultEl.style.border='1px solid var(--red-glow)';
-        resultEl.style.color='var(--red)';
-        resultEl.textContent='Error: '+(d.error||'Unknown error');
-        if(btn) btn.disabled=false;
-      }
+      resultEl.style.background=d.ok?'var(--green-soft)':'var(--red-soft)';
+      resultEl.style.border='1px solid '+(d.ok?'var(--green-glow)':'var(--red-glow)');
+      resultEl.style.color=d.ok?'var(--green)':'var(--red)';
+      resultEl.textContent=d.ok?(d.message||'Order placed!'):('Error: '+(d.error||'Unknown error'));
+      var seeBtn=document.getElementById('see-open-trades-btn');
+      if(d.ok&&seeBtn) seeBtn.style.display='block';
     }
-  })
-  .catch(function(err){
-    if(resultEl){
-      resultEl.style.display='block';
-      resultEl.style.background='var(--red-soft)';
-      resultEl.style.border='1px solid var(--red-glow)';
-      resultEl.style.color='var(--red)';
-      resultEl.textContent='Network error. Please try again.';
+    var toast=document.getElementById('auto-trade-toast');
+    if(toast){
+      toast.textContent=d.ok?(d.message||'Order placed!'):('Error: '+(d.error||'Unknown error'));
+      toast.style.background=d.ok?'var(--green-soft)':'var(--red-soft)';
+      toast.style.color=d.ok?'var(--green)':'var(--red)';
+      toast.style.borderColor=d.ok?'var(--green-glow)':'var(--red-glow)';
+      toast.style.display='block';
+      setTimeout(function(){toast.style.display='none';},5000);
     }
-    if(btn) btn.disabled=false;
+  }).catch(function(){
+    if(buyBtn){ buyBtn.disabled=false; buyBtn.textContent='Buy'; }
+    alert('Network error. Please try again.');
+  });
+};
+
+window.executeTradeNow = function(){
+  var ds = document.getElementById('signal-exec-data');
+  if(!ds) return;
+  var strike = parseInt(ds.dataset.strike)||0;
+  if(!strike){ alert('No signal data available.'); return; }
+  openOrderTicket({
+    index: ds.dataset.index||'NIFTY',
+    strategySource: (window.WR_CFG&&window.WR_CFG.primarySource)||'TREND',
+    side: ds.dataset.side||'CE',
+    strike: strike,
+    prem: parseFloat(ds.dataset.prem)||0,
+    slPct: parseFloat(ds.dataset.slPct)||25,
+    t1Pct: parseFloat(ds.dataset.t1Pct)||35,
+    sl: parseFloat(ds.dataset.sl)||0,
+    t1: parseFloat(ds.dataset.t1)||0,
+    lot: parseInt(ds.dataset.lot)||65,
   });
 };
 
@@ -2167,8 +2295,8 @@ window.filterSigTable = function(q){
 // ── Signal Info Modal (content swaps per strategy_source) ─────
 var STRATEGY_INFO = {
   TREND: {
-    title: 'AI Trend Signal — Strategy Overview',
-    engine: 'F&O Trend Signal — scored every 5 minutes using OI flow, PCR, EMA20 trend, RSI momentum, India VIX, and GIFT Nifty direction.',
+    title: 'Short-Term Signal — Strategy Overview',
+    engine: 'F&O Trend Signal — scored every 5 minutes using OI flow, PCR, EMA20 trend, RSI momentum, India VIX, and GIFT Nifty direction. Resolves same-day — this is the "short" timeframe card, as opposed to the overnight Long-Time signal.',
     entry: 'Buy ATM option when 4+ of 6 conditions are met. Enter within the Entry Zone only — never chase above the upper band.',
     risk: 'Hard stop at –25% of premium. Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.',
     grades: 'A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Win rate varies: A+ ≈ 70%, D ≈ 35%.'
@@ -2194,6 +2322,20 @@ var STRATEGY_INFO = {
     entry: 'BUY CE when 4-5/5 conditions confirm bullish order-flow; BUY PE when 4-5/5 confirm bearish. Entry band ±3% of premium.',
     risk: 'Stop at 20% of premium. Target 1 at 40%, Target 2 at 80% — wider targets since this tracks institutional-size flow, not just price.',
     grades: 'Requires live Upstox connection for CVD/footprint/OI data — shows "Requires Upstox auth" when not connected. 4/5 = medium confidence, 5/5 = high confidence.'
+  },
+  NIGHTPLAN: {
+    title: 'Long-Time Signal — Strategy Overview',
+    engine: 'Night Plan engine — an overnight/multi-day swing read computed from the closing 15-min pattern, VIX regime, GIFT Nifty gap, market structure, and macro/RBI-Fed event risk. Meant to be held across sessions, not exited same-day.',
+    entry: 'Enter near the close of the session the plan was generated, or at the next day\'s open if confirmed. Wider entry band (±3%) since this isn\'t a same-day trade.',
+    risk: 'Stop at 25% of premium. Target 1 at 35%, Target 2 at 65%. Position sized smaller than intraday trades — held through at least one overnight gap.',
+    grades: 'Confidence capped at 40% automatically when a high-impact Fed/RBI event falls overnight, regardless of technical read.'
+  },
+  HARMONICS: {
+    title: 'Harmonics Signal — Strategy Overview',
+    engine: 'Detects classic harmonic price patterns — Gartley, Bat, Butterfly, Crab — on daily swing highs/lows using Fibonacci ratio bands between the X-A-B-C-D legs. Fires only when price is currently sitting inside a pattern\'s completion zone (PRZ).',
+    entry: 'BUY CE when a bullish pattern completes at a swing low; BUY PE when a bearish pattern completes at a swing high. These are relatively rare — most days show no completing pattern.',
+    risk: 'SL/target sizing varies by pattern: Gartley (tightest, most reliable) to Crab (widest, most extreme reversal). Typically SL 18-25% of premium, targets 30-90%.',
+    grades: 'Confidence (55-85%) reflects how closely price ratios match the textbook pattern — tighter fit to the ideal Fibonacci ratios scores higher.'
   }
 };
 window.showSigInfoModal = function(source){
@@ -2229,31 +2371,23 @@ window.closeSigInfoModal = function(){
 
 // ── Manual "Paper Execute" button on Other Active Setups chips ─
 window.execOtherSetup = function(btn){
-  var strategy = btn.dataset.strategy, side = btn.dataset.side, strike = btn.dataset.strike,
-      prem = parseFloat(btn.dataset.prem || 0), slPct = parseFloat(btn.dataset.slPct || 25),
-      t1Pct = parseFloat(btn.dataset.t1Pct || 35);
-  btn.disabled = true; btn.textContent = 'Executing…';
-  var payload = {
-    index: window.WR_CFG.index, strike: strike, option_type: side,
-    entry_price: prem, sl_pct: slPct, target_pct: t1Pct,
-    paper: true, lots: 1, signal_ref: 'WAR_ROOM_MANUAL:' + strategy
-  };
-  fetch('/autotrade/api/quick-execute/', {
-    method: 'POST',
-    headers: {'Content-Type':'application/json','X-CSRFToken':window.WR_CFG.csrf,'X-Requested-With':'XMLHttpRequest'},
-    body: JSON.stringify(payload)
-  }).then(function(r){return r.json();}).then(function(d){
-    btn.disabled = false;
-    btn.textContent = d.ok ? '✓ Executed' : 'Paper Execute';
-    if(!d.ok) alert('Execute failed: ' + (d.error||'error'));
-  }).catch(function(){ btn.disabled = false; btn.textContent = 'Paper Execute'; });
+  openOrderTicket({
+    index: window.WR_CFG.index,
+    strategySource: btn.dataset.strategy,
+    side: btn.dataset.side,
+    strike: parseInt(btn.dataset.strike) || 0,
+    prem: parseFloat(btn.dataset.prem || 0),
+    slPct: parseFloat(btn.dataset.slPct || 25),
+    t1Pct: parseFloat(btn.dataset.t1Pct || 35),
+    lot: parseInt(btn.dataset.lot) || 65,
+  });
 };
 
 // ── Auto Paper Trade (executes when any strategy fires a new signal) ──
 (function(){
-  var _lastSigIds = {TREND:null, SCALP:null, VOLPROFILE:null, SMARTMONEY:null};
+  var _lastSigIds = {TREND:null, SCALP:null, VOLPROFILE:null, SMARTMONEY:null, NIGHTPLAN:null, HARMONICS:null};
   var _autoEnabled = sessionStorage.getItem('autoPaperEnabled') === '1';
-  var _strategyLabels = {TREND:'AI Trend', SCALP:'Quick Scalp', VOLPROFILE:'Volume Profile', SMARTMONEY:'Smart Money'};
+  var _strategyLabels = {TREND:'Short-Term', SCALP:'Quick Scalp', VOLPROFILE:'Volume Profile', SMARTMONEY:'Smart Money', NIGHTPLAN:'Long-Time', HARMONICS:'Harmonics'};
 
   function applyAutoToggle(enabled){
     _autoEnabled = enabled;

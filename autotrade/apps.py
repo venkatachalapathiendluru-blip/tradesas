@@ -7,12 +7,24 @@ class AutotradeConfig(AppConfig):
     verbose_name = "AutoTrade Engine"
 
     def ready(self):
-        # Register WS heartbeat listener for execution guard freshness checks.
-        # Purely additive — uses same tick registry as VPIE, no existing code changed.
         import sys
 
         if "pytest" in sys.modules:
             return
+
+        # Auto-enable futures_enabled on the user's profile the moment they
+        # deploy a strategy — see autotrade/signals.py for why this is needed.
+        try:
+            import autotrade.signals  # noqa: F401
+        except Exception as e:
+            import logging
+
+            logging.getLogger(__name__).warning(
+                "autotrade.signals import failed (non-critical): %s", e
+            )
+
+        # Register WS heartbeat listener for execution guard freshness checks.
+        # Purely additive — uses same tick registry as VPIE, no existing code changed.
         try:
             from django.conf import settings
 

@@ -378,10 +378,12 @@ class TradeSignal(models.Model):
     # Which engine produced this signal — orthogonal to signal_type (hold-duration),
     # used to group/label signals by strategy in the war-room UI.
     STRATEGY_SOURCE_CHOICES = [
-        ("TREND", "AI Trend Signal"),
+        ("TREND", "Short-Term Signal"),
         ("SCALP", "Quick Scalp Signal"),
         ("VOLPROFILE", "Volume Profile Signal"),
         ("SMARTMONEY", "Smart Money Signal"),
+        ("NIGHTPLAN", "Long-Time Signal"),
+        ("HARMONICS", "Harmonics Signal"),
     ]
     strategy_source = models.CharField(
         max_length=20,

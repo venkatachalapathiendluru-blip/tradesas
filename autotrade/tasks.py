@@ -13,6 +13,12 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
+# ── Time-stop (theta-bleed) exit ─────────────────────────────────────────────
+# Exit a position that is TIME_STOP_MINUTES old and still below
+# entry + TIME_STOP_MIN_GAIN_PCT — a stagnant long option is a slow loss.
+TIME_STOP_MINUTES = 45
+TIME_STOP_MIN_GAIN_PCT = 3
+
 # Import execution guard tasks so Celery autodiscover registers them.
 try:
     from . import execution_tasks  # noqa: F401
@@ -166,6 +172,23 @@ def _legacy_execute(
         refresh_instruments()
         instrument_key, lot_size = get_instrument_key(index, strike, option_type)
 
+    # ── Buyer protection: signal-level gates, checked ONCE before fan-out ──
+    # Chase guard (live premium vs entry zone + bid/ask spread) and IV-rank/
+    # event blackout. These depend only on the signal and market state, not
+    # the user, so one blocked signal skips all users with a single log line.
+    try:
+        from .services.buyer_protection import pre_trade_checks
+
+        _gate_ok, _gate_reason = pre_trade_checks(index, strike, option_type, entry_price)
+        if not _gate_ok:
+            logger.warning(
+                "[BUYER GUARD] %s %s%s blocked for all users: %s",
+                index, strike, option_type, _gate_reason,
+            )
+            return
+    except Exception as _bp_exc:
+        logger.debug("Buyer protection gate errored (fail-open): %s", _bp_exc)
+
     for profile in AutoTradeProfile.objects.filter(enabled=True).select_related("user"):
         try:
             _execute_for_user(
@@ -254,7 +277,21 @@ def _execute_for_user(
     if profile.min_confidence == "HIGH" and confidence.upper() != "HIGH":
         return
 
-    qty = profile.lots_per_trade * lot_size
+    # ── Risk-based sizing: rupee risk budget (daily_loss_limit / 3) vs this
+    # trade's per-lot SL risk, capped at the user's configured lots_per_trade
+    # (only ever sizes DOWN). A ₹300 BANKNIFTY premium no longer risks 3x
+    # what a ₹80 NIFTY premium does at the same lot count.
+    from .services.buyer_protection import risk_based_lots
+
+    _lots = risk_based_lots(profile, entry_price, sl_price, lot_size)
+    if _lots < int(profile.lots_per_trade or 1):
+        logger.info(
+            "%s: risk sizing %d→%d lots (risk/lot ₹%.0f, budget ₹%.0f)",
+            user.username, profile.lots_per_trade, _lots,
+            (float(entry_price) - float(sl_price)) * lot_size,
+            float(profile.daily_loss_limit or 3000) / 3.0,
+        )
+    qty = _lots * lot_size
 
     # ── Atomic gate: open_count + dedup inside a row-level lock ──────────────
     # Prevents race condition where two Celery workers both see open_count=1
@@ -321,7 +358,7 @@ def _execute_for_user(
             strike=strike,
             option_type=option_type,
             instrument_token=instrument_key or "",
-            lots=profile.lots_per_trade,
+            lots=_lots,
             lot_size=lot_size,
             quantity=qty,
             entry_price=actual_entry,
@@ -351,7 +388,7 @@ def _execute_for_user(
             index=index,
             strike=strike,
             option_type=option_type,
-            lots=profile.lots_per_trade,
+            lots=_lots,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -390,7 +427,7 @@ def _execute_for_user(
             index=index,
             strike=strike,
             option_type=option_type,
-            lots=profile.lots_per_trade,
+            lots=_lots,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -411,7 +448,7 @@ def _execute_for_user(
             index=index,
             strike=strike,
             option_type=option_type,
-            lots=profile.lots_per_trade,
+            lots=_lots,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -429,7 +466,7 @@ def _execute_for_user(
             index=index,
             strike=strike,
             option_type=option_type,
-            lots=profile.lots_per_trade,
+            lots=_lots,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -448,7 +485,7 @@ def _execute_for_user(
         strike=strike,
         option_type=option_type,
         instrument_token=instrument_key,
-        lots=profile.lots_per_trade,
+        lots=_lots,
         lot_size=lot_size,
         quantity=qty,
         buy_order_id=buy_order_id,
@@ -701,7 +738,7 @@ def _enforce_drawdown_limits():
         open_trades = AutoTrade.objects.filter(user=profile.user, status="OPEN")
         for trade in open_trades:
             try:
-                _close_trade_market(trade, exit_reason="DRAWDOWN_LIMIT")
+                _close_trade_market(trade, exit_reason="DRAWDOWN")
             except Exception as exc:
                 logger.error("[DRAWDOWN] Force-close trade %d failed: %s", trade.id, exc)
 
@@ -709,7 +746,7 @@ def _enforce_drawdown_limits():
         _send_drawdown_alert(profile.user, reason, daily_pnl)
 
 
-def _close_trade_market(trade, exit_reason: str = "DRAWDOWN_LIMIT"):
+def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
     """Force-close a trade at current LTP (paper) or via broker cancel (live)."""
     from django.utils import timezone
 
@@ -770,6 +807,31 @@ def _check_trade(trade):
     tgt = float(trade.target_price)
     entry = float(trade.entry_price)
     t1 = float(trade.t1_price or tgt)  # T1 = first target; tgt is T2
+
+    # ── Time-stop: exit stagnant positions (theta bleed) ─────────────
+    # A long option that has gone nowhere for TIME_STOP_MINUTES is a slow
+    # loss — theta decays it the whole time even though SL never triggers.
+    # Only fires while the trade is still in no-man's land: not yet at T1,
+    # premium below entry + TIME_STOP_MIN_GAIN_PCT, and above the SL (SL/
+    # trailing logic below owns everything at or under the stop).
+    if not trade.half_exited and ltp > sl:
+        try:
+            _age_min = (timezone.now() - trade.created_at).total_seconds() / 60.0
+            if (
+                _age_min >= TIME_STOP_MINUTES
+                and ltp < entry * (1 + TIME_STOP_MIN_GAIN_PCT / 100.0)
+            ):
+                if not trade.paper_trade:
+                    _execute_live_market_exit(trade, ltp)
+                # "TIMESTOP" (8 chars): AutoTrade.exit_reason is max_length=8
+                _close_trade(trade, ltp, "TIMESTOP")
+                logger.info(
+                    "Trade %d — TIME_STOP after %.0f min: LTP ₹%.1f vs entry ₹%.1f (< +%d%%)",
+                    trade.id, _age_min, ltp, entry, TIME_STOP_MIN_GAIN_PCT,
+                )
+                return
+        except Exception as _ts_exc:
+            logger.debug("Time-stop check failed for trade %d: %s", trade.id, _ts_exc)
 
     # ── Partial booking at T1 (50% exit, SL trails to cost) ──────────
     if not trade.half_exited and ltp >= t1:

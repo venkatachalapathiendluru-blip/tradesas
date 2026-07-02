@@ -4492,11 +4492,68 @@ def _pcr_interpretation(pcr):
 
 
 STRATEGY_LABELS = {
-    "TREND": "AI Trend Signal",
+    "TREND": "Short-Term Signal",
     "SCALP": "Quick Scalp Signal",
     "VOLPROFILE": "Volume Profile Signal",
     "SMARTMONEY": "Smart Money Signal",
+    "NIGHTPLAN": "Long-Time Signal",
+    "HARMONICS": "Harmonics Signal",
 }
+
+
+def _latest_signal_fired_at(
+    index, strategy_source, direction, now_ist, strike=None, entry_lo=None
+):
+    """
+    Real creation time of the most recent matching TradeSignal, formatted
+    HH:MM IST — NOT the current render time. The engines that feed the
+    six-card grid are recomputed on every request (cached briefly for
+    performance), but a "Generated" timestamp must reflect when the
+    underlying signal was actually first saved, not when the page happened
+    to be reloaded — otherwise it visibly ticks forward on every refresh
+    even though nothing new has fired.
+
+    Some sources (e.g. the pre-market estimate, or Night Plan outside its
+    9:30-15:15 save window) compute a live recommendation that never gets
+    persisted to the DB at all — for those, fall back to a "first seen"
+    timestamp fingerprinted on the exact setup (side+strike+entry), cached
+    an hour, so it still stays fixed across refreshes instead of always
+    reporting "now".
+    """
+    try:
+        from accounts.models import TradeSignal as _TSft
+        import pytz as _pytzft
+
+        # Bound to today (IST midnight): the output is a bare HH:MM, so a row
+        # from a previous day with the same index/source/direction would be
+        # indistinguishable from a signal fired today at that time.
+        _ist_midnight = now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+        row = (
+            _TSft.objects.filter(
+                index=index,
+                strategy_source=strategy_source,
+                direction=direction,
+                generated_at__gte=_ist_midnight.astimezone(_pytzft.utc),
+            )
+            .order_by("-generated_at")
+            .first()
+        )
+        if row:
+            return row.generated_at.astimezone(
+                _pytzft.timezone("Asia/Kolkata")
+            ).strftime("%H:%M")
+    except Exception:
+        pass
+
+    if strike is not None:
+        _fs_key = f"ds_first_seen:{index}:{strategy_source}:{direction}:{strike}:{round(entry_lo or 0)}"
+        _fs_val = cache.get(_fs_key)
+        if _fs_val:
+            return _fs_val
+        _fs_val = now_ist.strftime("%H:%M")
+        cache.set(_fs_key, _fs_val, 3600)
+        return _fs_val
+    return now_ist.strftime("%H:%M")
 
 
 def _strategy_win_rate(index, strategy_source, now_ist, days=30):
@@ -4568,6 +4625,539 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
             "avg_pnl": 0,
             "period": f"{days}d",
         }
+
+
+def _premarket_estimate_side(index, now_ist):
+    """
+    Reads the SAME stability-cached (bull_pts, bear_pts) tuple the full
+    page's pre-market estimate block anchors itself to (see
+    ds_pm_estimate:<index>:<date>, ~line 10279), without recomputing or
+    re-deciding anything. Used so the polling endpoint's Short-Term card
+    agrees with whatever the page promoted into its hero on load, instead
+    of reporting WAIT (since signal_state_api's own fresh engine call has
+    no pre-market fallback) and visibly downgrading an already-shown card
+    a few seconds after the page finished loading.
+    """
+    from django.core.cache import cache as _cache4
+
+    pts = _cache4.get(f"ds_pm_estimate:{index}:{now_ist.date()}")
+    if not pts:
+        return None
+    bull_pts, bear_pts = pts
+    if bear_pts > bull_pts:
+        return "PE"
+    if bull_pts > bear_pts:
+        return "CE"
+    return None
+
+
+def _grade_from_win_rate(wr):
+    return "B" if wr >= 55 else ("C" if wr >= 45 else "D")
+
+
+def get_live_signal_cards(index, sig=None, spot=0, vix=15, pcr=1.0, dte=5, gift_nifty_pct=None):
+    """
+    Builds the same 6-card signal_cards structure shown on the war-room page,
+    for the 15s polling endpoint (signal_state_api) so all six cards refresh
+    live instead of only on a full page reload.
+
+    Reuses the EXACT same Django cache keys as unified_daily_setup for the
+    secondary engines (scalp, volume profile, night plan, harmonics) so a
+    cache hit here is free. On a cache MISS this function does NOT compute a
+    fresh (necessarily lower-fidelity, since this endpoint has less market
+    context than a full page render) result and write it back — that would
+    risk polluting the shared cache with a degraded value the next full page
+    load would then also see. Instead it reports that card as still
+    refreshing; the next poll picks up the real value once the full page (or
+    Celery) repopulates the cache. Harmonics in particular does a real DB
+    scan — it must never be recomputed on every 15s poll.
+    """
+    from django.core.cache import cache as _cache3
+    from django.utils import timezone as _tz2
+    import pytz as _pytz2
+
+    _now_ist = _tz2.now().astimezone(_pytz2.timezone("Asia/Kolkata"))
+    _lot_map = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
+    try:
+        from marketdata.models import get_index_config as _gic2
+
+        lot = _gic2(index).get("lot_size", _lot_map.get(index, 65))
+    except Exception:
+        lot = _lot_map.get(index, 65)
+
+    step = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}.get(index, 50)
+    if not spot:
+        # The no-signal branch of signal_state_api calls with the default
+        # spot=0 — without a real spot the pre-market TREND fallback below
+        # would build a card with strike 0 and the ₹30 floor premium.
+        # data_cache is in-memory, so this recovery costs nothing.
+        try:
+            from optionchain import data_cache as _dc2
+
+            spot = float((_dc2.get(index) or {}).get("spot", 0) or 0)
+        except Exception:
+            spot = 0
+    atm = round(spot / step) * step if spot else 0
+
+    cards = []
+
+    # ── TREND (Short-Term) — reuses the signal already computed by the caller
+    _tr_stats = _strategy_win_rate(index, "TREND", _now_ist)
+    _tr_side = (sig or {}).get("trade_side", "")
+    _tr_actionable = bool(sig) and (
+        sig.get("trade_action") in ("BUY_CE", "BUY_PE")
+        and _tr_side in ("CE", "PE")
+        and float(sig.get("conf_pct", 0) or 0) > 0
+        and float(sig.get("entry_lo", 0) or 0) > 0
+        and float(sig.get("stop_loss", 0) or 0) > 0
+    )
+    if _tr_actionable:
+        cards.append(
+            {
+                "strategy_source": "TREND",
+                "strategy_label": STRATEGY_LABELS["TREND"],
+                "status": "ACTIVE",
+                "side": _tr_side,
+                "strike": sig.get("strike"),
+                "prem": sig.get("premium"),
+                "entry_lo": sig.get("entry_lo"),
+                "entry_hi": sig.get("entry_hi"),
+                "sl": sig.get("stop_loss"),
+                "t1": sig.get("target1"),
+                "t2": sig.get("target2"),
+                "sl_pct": 25,
+                "t1_pct": 35,
+                "t2_pct": 65,
+                "rr": 1.4,
+                "win_rate": _tr_stats["win_rate"],
+                "win_rate_count": _tr_stats["total"],
+                "avg_pnl": _tr_stats["avg_pnl"],
+                "grade": sig.get("quality_grade", "D"),
+                "confidence": sig.get("conf_pct", 0),
+                "capital": round((sig.get("premium") or 0) * lot, 0),
+                "lot": lot,
+                "fired_at": _latest_signal_fired_at(
+                    index, "TREND", _tr_side, _now_ist, sig.get("strike"), sig.get("entry_lo")
+                ),
+            }
+        )
+    else:
+        _pm_side = None
+        _pm_is_premarket = (_now_ist.hour < 9) or (_now_ist.hour == 9 and _now_ist.minute < 15)
+        if _pm_is_premarket:
+            _pm_side = _premarket_estimate_side(index, _now_ist)
+        # atm == 0 means no spot was recoverable — never emit a strike-0 card.
+        if _pm_side and atm:
+            # Match the page's pre-market fallback: rough Black-Scholes-style
+            # premium estimate, always Grade D (never claims trade-ready).
+            import math as _mathpm
+
+            _pm_prem = max(round((atm * (vix or 15) / 100 * _mathpm.sqrt(5 / 365)) / 2.5, 1), 30.0)
+            cards.append(
+                {
+                    "strategy_source": "TREND",
+                    "strategy_label": STRATEGY_LABELS["TREND"],
+                    "status": "ACTIVE",
+                    "side": _pm_side,
+                    "strike": atm,
+                    "prem": _pm_prem,
+                    "entry_lo": round(_pm_prem * 0.92, 1),
+                    "entry_hi": round(_pm_prem * 1.08, 1),
+                    "sl": round(_pm_prem * 0.75, 1),
+                    "t1": round(_pm_prem * 1.35, 1),
+                    "t2": round(_pm_prem * 1.65, 1),
+                    "sl_pct": 25,
+                    "t1_pct": 35,
+                    "t2_pct": 65,
+                    "rr": 1.4,
+                    "win_rate": _tr_stats["win_rate"],
+                    "win_rate_count": _tr_stats["total"],
+                    "avg_pnl": _tr_stats["avg_pnl"],
+                    "grade": "D",
+                    "confidence": 40,
+                    "capital": round(_pm_prem * lot, 0),
+                    "lot": lot,
+                    "fired_at": _latest_signal_fired_at(
+                        index, "TREND", _pm_side, _now_ist, atm, round(_pm_prem * 0.92, 1)
+                    ),
+                }
+            )
+        else:
+            cards.append(
+                {
+                    "strategy_source": "TREND",
+                    "strategy_label": STRATEGY_LABELS["TREND"],
+                    "status": "WAIT",
+                    "lot": lot,
+                    "win_rate": _tr_stats["win_rate"],
+                    "win_rate_count": _tr_stats["total"],
+                    "wait_reason": (sig or {}).get("no_trade_reason")
+                    or "No actionable setup right now",
+                    "checked_at": _now_ist.strftime("%H:%M"),
+                }
+            )
+
+    # ── SCALP — shares unified_daily_setup's cache key; never recomputed here
+    import datetime as _dt2
+
+    _scalp_ck = f"ds_scalp:{index}:{_now_ist.hour}:{_now_ist.minute // 5}"
+    scalp_signal = _cache3.get(_scalp_ck)
+    if scalp_signal is None:
+        # Keyed per 5-min bucket: right after a boundary the current key is
+        # empty even though the previous bucket's value (60s TTL) may still
+        # be live. Bridge with the previous bucket before declaring a miss.
+        _prev5 = _now_ist - _dt2.timedelta(minutes=5)
+        scalp_signal = _cache3.get(f"ds_scalp:{index}:{_prev5.hour}:{_prev5.minute // 5}")
+    _scalp_missing = scalp_signal is None
+    _sc_stats = _strategy_win_rate(index, "SCALP", _now_ist)
+    if scalp_signal and scalp_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _sc_trade = scalp_signal.get("trade") or {}
+        _sc_prem = _sc_trade.get("prem", 0)
+        cards.append(
+            {
+                "strategy_source": "SCALP",
+                "strategy_label": STRATEGY_LABELS["SCALP"],
+                "status": "ACTIVE",
+                "side": scalp_signal.get("side"),
+                "strike": _sc_trade.get("strike", atm),
+                "prem": _sc_prem,
+                "entry_lo": _sc_trade.get("entry_lo", round(_sc_prem * 0.99, 1)),
+                "entry_hi": _sc_trade.get("entry_hi", round(_sc_prem * 1.01, 1)),
+                "sl": _sc_trade.get("sl", round(_sc_prem * 0.93, 1)),
+                "t1": _sc_trade.get("t1", round(_sc_prem * 1.10, 1)),
+                "t2": _sc_trade.get("t2", round(_sc_prem * 1.20, 1)),
+                "sl_pct": 7,
+                "t1_pct": 10,
+                "t2_pct": 20,
+                "rr": 1.4,
+                "win_rate": _sc_stats["win_rate"],
+                "win_rate_count": _sc_stats["total"],
+                "avg_pnl": _sc_stats["avg_pnl"],
+                "grade": _grade_from_win_rate(_sc_stats["win_rate"] or 50),
+                "confidence": scalp_signal.get("confidence", 0),
+                "capital": round(_sc_prem * lot, 0),
+                "lot": lot,
+                "fired_at": _latest_signal_fired_at(
+                    index, "SCALP", scalp_signal.get("side"), _now_ist,
+                    _sc_trade.get("strike", atm), _sc_trade.get("entry_lo"),
+                ),
+            }
+        )
+    else:
+        cards.append(
+            {
+                "strategy_source": "SCALP",
+                "strategy_label": STRATEGY_LABELS["SCALP"],
+                "status": "WAIT",
+                "lot": lot,
+                "win_rate": _sc_stats["win_rate"],
+                "win_rate_count": _sc_stats["total"],
+                "wait_reason": (
+                    "Syncing with scalp engine — updates shortly"
+                    if _scalp_missing
+                    else (scalp_signal or {}).get("no_trade")
+                    or "No scalp setup right now"
+                ),
+                "checked_at": _now_ist.strftime("%H:%M"),
+            }
+        )
+
+    # ── VOLUME PROFILE — shares unified_daily_setup's cache key
+    _pdvp_ck = f"ds_pdvp:{index}:{_now_ist.date()}"
+    pdvp_signal = _cache3.get(_pdvp_ck)
+    _pdvp_missing = pdvp_signal is None
+    _vp_stats = _strategy_win_rate(index, "VOLPROFILE", _now_ist)
+    if pdvp_signal and pdvp_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _vp_trade = pdvp_signal.get("trade") or {}
+        cards.append(
+            {
+                "strategy_source": "VOLPROFILE",
+                "strategy_label": STRATEGY_LABELS["VOLPROFILE"],
+                "status": "ACTIVE",
+                "side": _vp_trade.get("side"),
+                "strike": _vp_trade.get("strike", atm),
+                "prem": _vp_trade.get("prem"),
+                "entry_lo": _vp_trade.get("entry_lo"),
+                "entry_hi": _vp_trade.get("entry_hi"),
+                "sl": _vp_trade.get("sl"),
+                "t1": _vp_trade.get("t1"),
+                "t2": _vp_trade.get("t2"),
+                "sl_pct": _vp_trade.get("sl_pct", 20),
+                "t1_pct": _vp_trade.get("t1_pct", 35),
+                "t2_pct": _vp_trade.get("t2_pct", 65),
+                "rr": _vp_trade.get("rr", 1.75),
+                "win_rate": _vp_stats["win_rate"],
+                "win_rate_count": _vp_stats["total"],
+                "avg_pnl": _vp_stats["avg_pnl"],
+                "grade": _grade_from_win_rate(_vp_stats["win_rate"] or 50),
+                "confidence": pdvp_signal.get("confidence", 0),
+                "capital": round((_vp_trade.get("prem") or 0) * lot, 0),
+                "lot": lot,
+                "fired_at": _latest_signal_fired_at(
+                    index, "VOLPROFILE", _vp_trade.get("side"), _now_ist,
+                    _vp_trade.get("strike", atm), _vp_trade.get("entry_lo"),
+                ),
+            }
+        )
+    else:
+        cards.append(
+            {
+                "strategy_source": "VOLPROFILE",
+                "strategy_label": STRATEGY_LABELS["VOLPROFILE"],
+                "status": "WAIT",
+                "lot": lot,
+                "win_rate": _vp_stats["win_rate"],
+                "win_rate_count": _vp_stats["total"],
+                "wait_reason": (
+                    "Syncing with volume profile engine — updates shortly"
+                    if _pdvp_missing
+                    else (pdvp_signal or {}).get("description")
+                    or "No setup right now"
+                ),
+                "checked_at": _now_ist.strftime("%H:%M"),
+            }
+        )
+
+    # ── SMART MONEY — own isolated cache key (independent of the page's
+    # combined trap-data tuple cache), safe to compute fresh since
+    # get_trading_signal() is self-contained and cheap (its sub-calls cache
+    # their own CVD/footprint/OI data independently).
+    _sm_ck = f"ds_trap_signal_only:{index}"
+    trap_signal = _cache3.get(_sm_ck)
+    if trap_signal is None:
+        try:
+            from traps.signal_composer import get_trading_signal as _gts
+
+            trap_signal = _gts(index) or {}
+            _cache3.set(_sm_ck, trap_signal, 30)
+        except Exception:
+            trap_signal = {}
+    _sm_stats = _strategy_win_rate(index, "SMARTMONEY", _now_ist)
+    if trap_signal and trap_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _sm_prem = trap_signal.get("premium", 0)
+        _sm_side = "CE" if trap_signal["action"] == "BUY_CE" else "PE"
+        cards.append(
+            {
+                "strategy_source": "SMARTMONEY",
+                "strategy_label": STRATEGY_LABELS["SMARTMONEY"],
+                "status": "ACTIVE",
+                "side": _sm_side,
+                "strike": trap_signal.get("strike", atm),
+                "prem": _sm_prem,
+                "entry_lo": trap_signal.get("entry_lo", round(_sm_prem * 0.97, 1)),
+                "entry_hi": trap_signal.get("entry_hi", round(_sm_prem * 1.03, 1)),
+                "sl": trap_signal.get("sl", round(_sm_prem * 0.80, 1)),
+                "t1": trap_signal.get("t1", round(_sm_prem * 1.40, 1)),
+                "t2": trap_signal.get("t2", round(_sm_prem * 1.80, 1)),
+                "sl_pct": 20,
+                "t1_pct": 40,
+                "t2_pct": 80,
+                "rr": 2.0,
+                "win_rate": _sm_stats["win_rate"],
+                "win_rate_count": _sm_stats["total"],
+                "avg_pnl": _sm_stats["avg_pnl"],
+                "grade": _grade_from_win_rate(_sm_stats["win_rate"] or 50),
+                "confidence": int(trap_signal.get("score", 0) or 0) * 20,
+                "capital": round(_sm_prem * lot, 0),
+                "lot": lot,
+                "fired_at": _latest_signal_fired_at(
+                    index, "SMARTMONEY", _sm_side, _now_ist,
+                    trap_signal.get("strike", atm), trap_signal.get("entry_lo"),
+                ),
+            }
+        )
+    else:
+        cards.append(
+            {
+                "strategy_source": "SMARTMONEY",
+                "strategy_label": STRATEGY_LABELS["SMARTMONEY"],
+                "status": "WAIT",
+                "lot": lot,
+                "win_rate": _sm_stats["win_rate"],
+                "win_rate_count": _sm_stats["total"],
+                "wait_reason": (trap_signal or {}).get("reason")
+                or "Conditions not aligned — no edge. Stay flat.",
+                "checked_at": _now_ist.strftime("%H:%M"),
+            }
+        )
+
+    # ── NIGHT PLAN (Long-Time) — shares unified_daily_setup's cache key
+    _np_ck = f"ds_nightplan_sig:{index}:{_now_ist.date()}:{_now_ist.hour}"
+    night_plan_signal = _cache3.get(_np_ck)
+    if night_plan_signal is None:
+        # Keyed per hour (30-min TTL): at each hour boundary the current key
+        # is empty until the next full page load recomputes it. Bridge with
+        # the previous hour's entry so the card doesn't flash a false WAIT.
+        _prev_hr = _now_ist - _dt2.timedelta(hours=1)
+        night_plan_signal = _cache3.get(
+            f"ds_nightplan_sig:{index}:{_prev_hr.date()}:{_prev_hr.hour}"
+        )
+    _np_missing = night_plan_signal is None
+    night_plan_signal = night_plan_signal or {}
+    _np_stats = _strategy_win_rate(index, "NIGHTPLAN", _now_ist)
+    if night_plan_signal.get("trade_permission") in ("BUY_CE", "BUY_PE"):
+        _np_trade = night_plan_signal.get("trade") or {}
+        _np_side = "CE" if night_plan_signal["trade_permission"] == "BUY_CE" else "PE"
+        _np_prem = _np_trade.get("prem", 0)
+        cards.append(
+            {
+                "strategy_source": "NIGHTPLAN",
+                "strategy_label": STRATEGY_LABELS["NIGHTPLAN"],
+                "status": "ACTIVE",
+                "side": _np_side,
+                "strike": _np_trade.get("strike", atm),
+                "prem": _np_prem,
+                "entry_lo": _np_trade.get("entry_lo", round(_np_prem * 0.97, 1)),
+                "entry_hi": _np_trade.get("entry_hi", round(_np_prem * 1.03, 1)),
+                "sl": _np_trade.get("sl", round(_np_prem * 0.75, 1)),
+                "t1": _np_trade.get("t1", round(_np_prem * 1.35, 1)),
+                "t2": _np_trade.get("t2", round(_np_prem * 1.65, 1)),
+                "sl_pct": 25,
+                "t1_pct": 35,
+                "t2_pct": 65,
+                "rr": 1.4,
+                "win_rate": _np_stats["win_rate"],
+                "win_rate_count": _np_stats["total"],
+                "avg_pnl": _np_stats["avg_pnl"],
+                "grade": _grade_from_win_rate(_np_stats["win_rate"] or 50),
+                "confidence": night_plan_signal.get("confidence", 0),
+                "capital": round(_np_prem * lot, 0),
+                "lot": lot,
+                "fired_at": _latest_signal_fired_at(
+                    index, "NIGHTPLAN", _np_side, _now_ist,
+                    _np_trade.get("strike", atm), _np_trade.get("entry_lo"),
+                ),
+            }
+        )
+    else:
+        cards.append(
+            {
+                "strategy_source": "NIGHTPLAN",
+                "strategy_label": STRATEGY_LABELS["NIGHTPLAN"],
+                "status": "WAIT",
+                "lot": lot,
+                "win_rate": _np_stats["win_rate"],
+                "win_rate_count": _np_stats["total"],
+                "wait_reason": (
+                    "Syncing with night plan engine — updates shortly"
+                    if _np_missing
+                    else night_plan_signal.get("wait_reason")
+                    or "No overnight setup right now"
+                ),
+                "checked_at": _now_ist.strftime("%H:%M"),
+            }
+        )
+
+    # ── HARMONICS — shares unified_daily_setup's cache key; NEVER recompute
+    # here (a real DB scan of up to 15k rows lives behind this on a miss).
+    _hm_ck = f"ds_harmonics_sig:{index}:{_now_ist.date()}"
+    harmonics_signal = _cache3.get(_hm_ck)
+    _hm_missing = harmonics_signal is None
+    harmonics_signal = harmonics_signal or {}
+    _hm_stats = _strategy_win_rate(index, "HARMONICS", _now_ist)
+    if harmonics_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _hm_trade = harmonics_signal.get("trade") or {}
+        _hm_prem = _hm_trade.get("prem", 0)
+        cards.append(
+            {
+                "strategy_source": "HARMONICS",
+                "strategy_label": STRATEGY_LABELS["HARMONICS"],
+                "status": "ACTIVE",
+                "side": harmonics_signal.get("side"),
+                "strike": _hm_trade.get("strike", atm),
+                "prem": _hm_prem,
+                "entry_lo": _hm_trade.get("entry_lo", round(_hm_prem * 0.97, 1)),
+                "entry_hi": _hm_trade.get("entry_hi", round(_hm_prem * 1.03, 1)),
+                "sl": _hm_trade.get("sl", round(_hm_prem * 0.80, 1)),
+                "t1": _hm_trade.get("t1", round(_hm_prem * 1.35, 1)),
+                "t2": _hm_trade.get("t2", round(_hm_prem * 1.65, 1)),
+                "sl_pct": _hm_trade.get("sl_pct", 20),
+                "t1_pct": _hm_trade.get("t1_pct", 35),
+                "t2_pct": _hm_trade.get("t2_pct", 65),
+                "rr": 1.75,
+                "win_rate": _hm_stats["win_rate"],
+                "win_rate_count": _hm_stats["total"],
+                "avg_pnl": _hm_stats["avg_pnl"],
+                "grade": _grade_from_win_rate(_hm_stats["win_rate"] or 50),
+                "confidence": harmonics_signal.get("confidence", 0),
+                "capital": round(_hm_prem * lot, 0),
+                "lot": lot,
+                "fired_at": _latest_signal_fired_at(
+                    index, "HARMONICS", harmonics_signal.get("side"), _now_ist,
+                    _hm_trade.get("strike", atm), _hm_trade.get("entry_lo"),
+                ),
+                "pattern_name": harmonics_signal.get("pattern_name", ""),
+            }
+        )
+    else:
+        cards.append(
+            {
+                "strategy_source": "HARMONICS",
+                "strategy_label": STRATEGY_LABELS["HARMONICS"],
+                "status": "WAIT",
+                "lot": lot,
+                "win_rate": _hm_stats["win_rate"],
+                "win_rate_count": _hm_stats["total"],
+                "wait_reason": (
+                    "Syncing with harmonics engine — updates shortly"
+                    if _hm_missing
+                    else harmonics_signal.get("reason")
+                    or "No harmonic pattern completing at current price"
+                ),
+                "checked_at": _now_ist.strftime("%H:%M"),
+            }
+        )
+
+    return cards
+
+
+def _build_spread_suggestion(index, side, strike, prem, vix, lot, step):
+    """
+    High-IV alternative for the hero card: when IV rank is rich (>= 60), a
+    naked long option carries real IV-crush risk even if direction is right.
+    Suggest a debit spread instead — buy the signal strike, sell 2 steps
+    further OTM — which cuts the premium outlay and vega exposure. Purely
+    advisory: nothing here places orders. Returns None when IV is normal or
+    the short leg isn't quotable from the cached chain.
+    """
+    try:
+        from autotrade.services.buyer_protection import get_iv_rank
+
+        iv_rank = get_iv_rank(vix)
+        if iv_rank < 60 or not prem or not strike or side not in ("CE", "PE"):
+            return None
+
+        sell_strike = strike + 2 * step if side == "CE" else strike - 2 * step
+        from optionchain import data_cache as _dc_sp
+
+        chain = (_dc_sp.get(index) or {}).get("chain", {}) or {}
+        row = chain.get(str(sell_strike), {}) or chain.get(sell_strike, {}) or {}
+        sell_prem = float(row.get("ce" if side == "CE" else "pe", 0) or 0)
+        if not sell_prem or sell_prem >= prem:
+            return None
+
+        net_debit = round(prem - sell_prem, 1)
+        width = abs(sell_strike - strike)
+        # A debit >= the strike width can never profit (max payoff at expiry
+        # is the width) — that "spread" is a guaranteed loss. Don't suggest it.
+        if net_debit >= width:
+            return None
+        return {
+            "iv_rank": iv_rank,
+            "side": side,
+            "buy_strike": strike,
+            "sell_strike": sell_strike,
+            "buy_prem": round(prem, 1),
+            "sell_prem": round(sell_prem, 1),
+            "net_debit": net_debit,
+            "max_loss": round(net_debit * lot, 0),
+            "max_profit": round((width - net_debit) * lot, 0),
+            "breakeven": round(strike + net_debit if side == "CE" else strike - net_debit, 1),
+            "cost_cut_pct": int(round(sell_prem / prem * 100)),
+            "label": "Bull Call Spread" if side == "CE" else "Bear Put Spread",
+        }
+    except Exception:
+        return None
 
 
 def _generate_trade_plan(
@@ -6253,7 +6843,7 @@ def signal_state_api(request):
 
     # Per-strategy latest id (for multi-source auto-paper-execute) + live win-rate snippets
     _latest_by_strategy = {}
-    for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY"):
+    for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS"):
         _l = (
             TradeSignal.objects.filter(
                 index=index, generated_at__date=_today, strategy_source=_src
@@ -6283,7 +6873,7 @@ def signal_state_api(request):
     _now_ist_api = _tz.now().astimezone(_ist_tz)
     strategy_snippets = [
         _strategy_win_rate(index, _src, _now_ist_api)
-        for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY")
+        for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS")
     ]
     # Post-market analysis for today
     post_market = None
@@ -6350,6 +6940,7 @@ def signal_state_api(request):
                 "has_signal": False,
                 "latest_by_strategy": _latest_by_strategy,
                 "strategy_snippets": strategy_snippets,
+                "signal_cards": get_live_signal_cards(index, sig=None),
                 "ts": now().isoformat(),
             }
         )
@@ -6515,6 +7106,10 @@ def signal_state_api(request):
             },
             "latest_by_strategy": _latest_by_strategy,
             "strategy_snippets": strategy_snippets,
+            "signal_cards": get_live_signal_cards(
+                index, sig=sig, spot=spot, vix=vix, pcr=pcr, dte=dte,
+                gift_nifty_pct=gift_nifty,
+            ),
             "ts": now().isoformat(),
         }
     )
@@ -9845,6 +10440,19 @@ def unified_daily_setup(request):
         except Exception:
             pass
 
+        # Stabilize across refreshes — PCR/GIFT-Nifty/news inputs wobble slightly
+        # between requests with no caching here, so a near-tie score could flip
+        # BUY_PE <-> WAIT <-> BUY_CE on every reload (the "shows then hides" bug).
+        # Anchor the bull/bear tally for a few minutes so repeated page loads
+        # agree, instead of recomputing a fresh (and possibly different) verdict
+        # every single request.
+        _pm_stability_ck = f"ds_pm_estimate:{index}:{_now_ist.date()}"
+        _pm_cached_pts = cache.get(_pm_stability_ck)
+        if _pm_cached_pts is not None:
+            _bull_pts, _bear_pts = _pm_cached_pts
+        else:
+            cache.set(_pm_stability_ck, (_bull_pts, _bear_pts), 300)
+
         # Decide side — only show a directional signal if there is actual evidence
         # A 0-0 tie means NO data supports either direction → stay NEUTRAL
         if _bear_pts > _bull_pts:
@@ -10606,7 +11214,7 @@ def unified_daily_setup(request):
     # ── Per-strategy summary snippets for the unified signal history ──────
     strategy_snippets = [
         _strategy_win_rate(index, _src, _now_ist)
-        for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY")
+        for _src in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS")
     ]
 
     # ── 14b. Reversal Alert — detect when market moves against active signal ──
@@ -11040,26 +11648,191 @@ def unified_daily_setup(request):
                 generated_at__gte=_sm_cutoff.astimezone(_pytz.utc),
             ).exists()
             if not _sm_dup:
-                _TS_sm.objects.create(
-                    index=index,
-                    direction=_sm_side,
-                    confidence=trap_signal.get("confidence", "MEDIUM") or "MEDIUM",
-                    confidence_score=int(trap_signal.get("score", 0) or 0) * 20,
-                    spot=round(spot, 2) if spot else 0,
-                    atm=atm,
-                    strike=_sm_strike,
-                    entry_lo=trap_signal.get("entry_lo", round(_sm_prem * 0.97, 1)),
-                    entry_hi=trap_signal.get("entry_hi", round(_sm_prem * 1.03, 1)),
-                    target1=trap_signal.get("t1", round(_sm_prem * 1.40, 1)),
-                    target2=trap_signal.get("t2", round(_sm_prem * 1.80, 1)),
-                    stop_loss=trap_signal.get("sl", round(_sm_prem * 0.80, 1)),
-                    pcr=pcr or 1.0,
-                    vix=vix,
-                    outcome="PENDING",
-                    signal_type="SCALP",
-                    strategy_source="SMARTMONEY",
-                    reason=f"Smart Money — {trap_signal.get('reason', '')}",
+                _sm_entry_lo = trap_signal.get("entry_lo", round(_sm_prem * 0.97, 1))
+                _sm_entry_hi = trap_signal.get("entry_hi", round(_sm_prem * 1.03, 1))
+                _sm_sl = trap_signal.get("sl", round(_sm_prem * 0.80, 1))
+                _sm_t1 = trap_signal.get("t1", round(_sm_prem * 1.40, 1))
+                _sm_reason = f"Smart Money — {trap_signal.get('reason', '')}"
+                from marketdata.signal_quality_gate import confirm_signal_quality as _qc_sm
+
+                _sm_qc = _qc_sm(
+                    index, "Smart Money Signal", _sm_side, _sm_strike,
+                    _sm_entry_lo, _sm_entry_hi, _sm_sl, _sm_t1, vix, pcr or 1.0, _sm_reason,
                 )
+                if _sm_qc["verdict"] != "REJECT":
+                    if _sm_qc["verdict"] == "CAUTION":
+                        _sm_reason += f" | AI caution: {_sm_qc['note']}"
+                    _TS_sm.objects.create(
+                        index=index,
+                        direction=_sm_side,
+                        confidence=trap_signal.get("confidence", "MEDIUM") or "MEDIUM",
+                        confidence_score=int(trap_signal.get("score", 0) or 0) * 20,
+                        spot=round(spot, 2) if spot else 0,
+                        atm=atm,
+                        strike=_sm_strike,
+                        entry_lo=_sm_entry_lo,
+                        entry_hi=_sm_entry_hi,
+                        target1=_sm_t1,
+                        target2=trap_signal.get("t2", round(_sm_prem * 1.80, 1)),
+                        stop_loss=_sm_sl,
+                        pcr=pcr or 1.0,
+                        vix=vix,
+                        outcome="PENDING",
+                        signal_type="SCALP",
+                        strategy_source="SMARTMONEY",
+                        reason=_sm_reason,
+                    )
+                else:
+                    logger.info(
+                        "Smart Money signal REJECTED by AI quality gate for %s: %s",
+                        index, _sm_qc["note"],
+                    )
+
+    # ── Long-Time signal — Night Plan overnight/multi-day swing recommendation ──
+    night_plan_signal = None
+    _np_ck = f"ds_nightplan_sig:{index}:{_now_ist.date()}:{_now_ist.hour}"
+    night_plan_signal = cache.get(_np_ck)
+    if night_plan_signal is None:
+        try:
+            from marketdata.night_engine import compute_night_plan
+
+            night_plan_signal = compute_night_plan(index, gift_nifty_pct=gift_nifty_pct) or {}
+            cache.set(_np_ck, night_plan_signal, 1800)
+            _np_trade = night_plan_signal.get("trade")
+            if (
+                night_plan_signal.get("trade_permission") in ("BUY_CE", "BUY_PE")
+                and _np_trade
+                and _market_save_ok
+            ):
+                _np_side = "CE" if night_plan_signal["trade_permission"] == "BUY_CE" else "PE"
+                _np_prem = _np_trade.get("prem", 0)
+                if _np_prem and _np_trade.get("strike"):
+                    from accounts.models import TradeSignal as _TS_np
+                    import datetime as _dt6
+
+                    _np_cutoff = _now_ist - _dt6.timedelta(hours=6)
+                    _np_dup = _TS_np.objects.filter(
+                        index=index,
+                        direction=_np_side,
+                        strategy_source="NIGHTPLAN",
+                        generated_at__gte=_np_cutoff.astimezone(_pytz.utc),
+                    ).exists()
+                    if not _np_dup:
+                        _np_entry_lo = _np_trade.get("entry_lo", round(_np_prem * 0.97, 1))
+                        _np_entry_hi = _np_trade.get("entry_hi", round(_np_prem * 1.03, 1))
+                        _np_sl = _np_trade.get("sl", round(_np_prem * 0.75, 1))
+                        _np_t1 = _np_trade.get("t1", round(_np_prem * 1.35, 1))
+                        _np_reason = f"Night Plan — {night_plan_signal.get('session_context', '')}"
+                        from marketdata.signal_quality_gate import confirm_signal_quality as _qc_np
+
+                        _np_qc = _qc_np(
+                            index, "Long-Time Signal", _np_side, _np_trade.get("strike", atm),
+                            _np_entry_lo, _np_entry_hi, _np_sl, _np_t1, vix, pcr or 1.0, _np_reason,
+                        )
+                        if _np_qc["verdict"] != "REJECT":
+                            if _np_qc["verdict"] == "CAUTION":
+                                _np_reason += f" | AI caution: {_np_qc['note']}"
+                            _TS_np.objects.create(
+                                index=index,
+                                direction=_np_side,
+                                confidence=night_plan_signal.get("confidence_label", "MEDIUM"),
+                                confidence_score=night_plan_signal.get("confidence", 0),
+                                spot=round(spot, 2) if spot else 0,
+                                atm=_np_trade.get("strike", atm),
+                                strike=_np_trade.get("strike", atm),
+                                entry_lo=_np_entry_lo,
+                                entry_hi=_np_entry_hi,
+                                target1=_np_t1,
+                                target2=_np_trade.get("t2", round(_np_prem * 1.65, 1)),
+                                stop_loss=_np_sl,
+                                pcr=pcr or 1.0,
+                                vix=vix,
+                                outcome="PENDING",
+                                signal_type="MAIN",
+                                strategy_source="NIGHTPLAN",
+                                reason=_np_reason,
+                            )
+                        else:
+                            logger.info(
+                                "Night Plan signal REJECTED by AI quality gate for %s: %s",
+                                index, _np_qc["note"],
+                            )
+        except Exception as _npe:
+            logger.debug("Night plan signal skipped for %s: %s", index, _npe)
+
+    # ── Harmonics signal — Gartley/Bat/Butterfly/Crab pattern detection ──────
+    harmonics_signal = None
+    _hm_ck = f"ds_harmonics_sig:{index}:{_now_ist.date()}"
+    harmonics_signal = cache.get(_hm_ck)
+    if harmonics_signal is None:
+        try:
+            from marketdata.harmonics_engine import detect_harmonic_pattern
+
+            harmonics_signal = detect_harmonic_pattern(index) or {}
+            cache.set(_hm_ck, harmonics_signal, 3600)
+            if (
+                harmonics_signal.get("action") in ("BUY_CE", "BUY_PE")
+                and harmonics_signal.get("trade")
+                and _market_save_ok
+            ):
+                _hm_trade = harmonics_signal["trade"]
+                _hm_side = harmonics_signal["side"]
+                _hm_prem = _hm_trade.get("prem", 0)
+                if _hm_prem and _hm_trade.get("strike"):
+                    from accounts.models import TradeSignal as _TS_hm
+                    import datetime as _dt7
+
+                    _hm_cutoff = _now_ist - _dt7.timedelta(hours=6)
+                    _hm_dup = _TS_hm.objects.filter(
+                        index=index,
+                        direction=_hm_side,
+                        strategy_source="HARMONICS",
+                        generated_at__gte=_hm_cutoff.astimezone(_pytz.utc),
+                    ).exists()
+                    if not _hm_dup:
+                        _hm_entry_lo = _hm_trade.get("entry_lo", round(_hm_prem * 0.97, 1))
+                        _hm_entry_hi = _hm_trade.get("entry_hi", round(_hm_prem * 1.03, 1))
+                        _hm_sl = _hm_trade.get("sl", round(_hm_prem * 0.80, 1))
+                        _hm_t1 = _hm_trade.get("t1", round(_hm_prem * 1.35, 1))
+                        _hm_reason = harmonics_signal.get("reason", "")
+                        from marketdata.signal_quality_gate import confirm_signal_quality as _qc_hm
+
+                        _hm_qc = _qc_hm(
+                            index, "Harmonics Signal", _hm_side, _hm_trade.get("strike", atm),
+                            _hm_entry_lo, _hm_entry_hi, _hm_sl, _hm_t1, vix, pcr or 1.0, _hm_reason,
+                        )
+                        if _hm_qc["verdict"] != "REJECT":
+                            if _hm_qc["verdict"] == "CAUTION":
+                                _hm_reason += f" | AI caution: {_hm_qc['note']}"
+                            _TS_hm.objects.create(
+                                index=index,
+                                direction=_hm_side,
+                                confidence=(
+                                    "HIGH" if harmonics_signal.get("confidence", 0) >= 75 else "MEDIUM"
+                                ),
+                                confidence_score=harmonics_signal.get("confidence", 0),
+                                spot=round(spot, 2) if spot else 0,
+                                atm=_hm_trade.get("strike", atm),
+                                strike=_hm_trade.get("strike", atm),
+                                entry_lo=_hm_entry_lo,
+                                entry_hi=_hm_entry_hi,
+                                target1=_hm_t1,
+                                target2=_hm_trade.get("t2", round(_hm_prem * 1.65, 1)),
+                                stop_loss=_hm_sl,
+                                pcr=pcr or 1.0,
+                                vix=vix,
+                                outcome="PENDING",
+                                signal_type="MAIN",
+                                strategy_source="HARMONICS",
+                                reason=_hm_reason,
+                            )
+                        else:
+                            logger.info(
+                                "Harmonics signal REJECTED by AI quality gate for %s: %s",
+                                index, _hm_qc["note"],
+                            )
+        except Exception as _hme:
+            logger.debug("Harmonics signal skipped for %s: %s", index, _hme)
 
     if trap_cvd:
         _cvd_signal = (trap_cvd.get("signal") or "NEUTRAL").upper()
@@ -11459,34 +12232,50 @@ def unified_daily_setup(request):
                         generated_at__gte=_vp_cutoff.astimezone(_pytz.utc),
                     ).exists()
                     if not _vp_dup:
-                        _TS_vp.objects.create(
-                            index=index,
-                            direction=_vp_side,
-                            confidence=(
-                                "HIGH"
-                                if pdvp_signal.get("confidence", 0) >= 65
-                                else "MEDIUM"
-                            ),
-                            confidence_score=pdvp_signal.get("confidence", 0),
-                            spot=round(spot, 2),
-                            atm=atm,
-                            strike=_vp_strike,
-                            entry_lo=_vp_trade.get(
-                                "entry_lo", round(_vp_prem * 0.97, 1)
-                            ),
-                            entry_hi=_vp_trade.get(
-                                "entry_hi", round(_vp_prem * 1.03, 1)
-                            ),
-                            target1=_vp_trade.get("t1", round(_vp_prem * 1.35, 1)),
-                            target2=_vp_trade.get("t2", round(_vp_prem * 1.65, 1)),
-                            stop_loss=_vp_trade.get("sl", round(_vp_prem * 0.80, 1)),
-                            pcr=pcr or 1.0,
-                            vix=_vix_for_pdvp,
-                            outcome="PENDING",
-                            signal_type="SCALP",
-                            strategy_source="VOLPROFILE",
-                            reason=f"Volume Profile — {pdvp_signal.get('trigger', '')}",
+                        _vp_entry_lo = _vp_trade.get("entry_lo", round(_vp_prem * 0.97, 1))
+                        _vp_entry_hi = _vp_trade.get("entry_hi", round(_vp_prem * 1.03, 1))
+                        _vp_sl = _vp_trade.get("sl", round(_vp_prem * 0.80, 1))
+                        _vp_t1 = _vp_trade.get("t1", round(_vp_prem * 1.35, 1))
+                        _vp_reason = f"Volume Profile — {pdvp_signal.get('trigger', '')}"
+                        from marketdata.signal_quality_gate import confirm_signal_quality as _qc_vp
+
+                        _vp_qc = _qc_vp(
+                            index, "Volume Profile Signal", _vp_side, _vp_strike,
+                            _vp_entry_lo, _vp_entry_hi, _vp_sl, _vp_t1,
+                            _vix_for_pdvp, pcr or 1.0, _vp_reason,
                         )
+                        if _vp_qc["verdict"] != "REJECT":
+                            if _vp_qc["verdict"] == "CAUTION":
+                                _vp_reason += f" | AI caution: {_vp_qc['note']}"
+                            _TS_vp.objects.create(
+                                index=index,
+                                direction=_vp_side,
+                                confidence=(
+                                    "HIGH"
+                                    if pdvp_signal.get("confidence", 0) >= 65
+                                    else "MEDIUM"
+                                ),
+                                confidence_score=pdvp_signal.get("confidence", 0),
+                                spot=round(spot, 2),
+                                atm=atm,
+                                strike=_vp_strike,
+                                entry_lo=_vp_entry_lo,
+                                entry_hi=_vp_entry_hi,
+                                target1=_vp_t1,
+                                target2=_vp_trade.get("t2", round(_vp_prem * 1.65, 1)),
+                                stop_loss=_vp_sl,
+                                pcr=pcr or 1.0,
+                                vix=_vix_for_pdvp,
+                                outcome="PENDING",
+                                signal_type="SCALP",
+                                strategy_source="VOLPROFILE",
+                                reason=_vp_reason,
+                            )
+                        else:
+                            logger.info(
+                                "Volume Profile signal REJECTED by AI quality gate for %s: %s",
+                                index, _vp_qc["note"],
+                            )
         except Exception:
             pass
 
@@ -11576,28 +12365,45 @@ def unified_daily_setup(request):
                         generated_at__gte=_sc_cutoff.astimezone(_pytz.utc),
                     ).exists()
                     if not _sc_dup:
-                        _TS_scalp.objects.create(
-                            index=index,
-                            direction=_sc_side,
-                            confidence=(
-                                "HIGH" if scalp_signal["score"] >= 7 else "MEDIUM"
-                            ),
-                            confidence_score=scalp_signal["confidence"],
-                            spot=round(spot, 2),
-                            atm=atm,
-                            strike=_sc_strike,
-                            entry_lo=round(_sc_prem * 0.99, 1),
-                            entry_hi=round(_sc_prem * 1.01, 1),
-                            target1=_st.get("t1", round(_sc_prem * 1.10, 1)),
-                            target2=_st.get("t2", round(_sc_prem * 1.20, 1)),
-                            stop_loss=_st.get("sl", round(_sc_prem * 0.93, 1)),
-                            pcr=pcr or 1.0,
-                            vix=vix,
-                            outcome="PENDING",
-                            signal_type="SCALP",
-                            strategy_source="SCALP",
-                            reason=f"Scalp {scalp_signal['score']}/10 — {scalp_signal.get('window','')}",
+                        _sc_reason = f"Scalp {scalp_signal['score']}/10 — {scalp_signal.get('window','')}"
+                        from marketdata.signal_quality_gate import confirm_signal_quality as _qc_scalp
+
+                        _sc_qc = _qc_scalp(
+                            index, "Quick Scalp Signal", _sc_side, _sc_strike,
+                            round(_sc_prem * 0.99, 1), round(_sc_prem * 1.01, 1),
+                            _st.get("sl", round(_sc_prem * 0.93, 1)),
+                            _st.get("t1", round(_sc_prem * 1.10, 1)), vix, pcr or 1.0, _sc_reason,
                         )
+                        if _sc_qc["verdict"] != "REJECT":
+                            if _sc_qc["verdict"] == "CAUTION":
+                                _sc_reason += f" | AI caution: {_sc_qc['note']}"
+                            _TS_scalp.objects.create(
+                                index=index,
+                                direction=_sc_side,
+                                confidence=(
+                                    "HIGH" if scalp_signal["score"] >= 7 else "MEDIUM"
+                                ),
+                                confidence_score=scalp_signal["confidence"],
+                                spot=round(spot, 2),
+                                atm=atm,
+                                strike=_sc_strike,
+                                entry_lo=round(_sc_prem * 0.99, 1),
+                                entry_hi=round(_sc_prem * 1.01, 1),
+                                target1=_st.get("t1", round(_sc_prem * 1.10, 1)),
+                                target2=_st.get("t2", round(_sc_prem * 1.20, 1)),
+                                stop_loss=_st.get("sl", round(_sc_prem * 0.93, 1)),
+                                pcr=pcr or 1.0,
+                                vix=vix,
+                                outcome="PENDING",
+                                signal_type="SCALP",
+                                strategy_source="SCALP",
+                                reason=_sc_reason,
+                            )
+                        else:
+                            logger.info(
+                                "Scalp signal REJECTED by AI quality gate for %s: %s",
+                                index, _sc_qc["note"],
+                            )
         except Exception as _se:
             import logging as _sl
 
@@ -11642,8 +12448,14 @@ def unified_daily_setup(request):
                 "win_rate": _tr_stats["win_rate"],
                 "win_rate_count": _tr_stats["total"],
                 "avg_pnl": _tr_stats["avg_pnl"],
-                "fired_at": _now_ist.strftime("%H:%M"),
+                "fired_at": _latest_signal_fired_at(
+                    index, "TREND", short_term_trade.get("side"), _now_ist,
+                    short_term_trade.get("strike"), short_term_trade.get("entry_lo"),
+                ),
                 "grade": decision.get("quality_grade"),
+                "confidence": decision.get("conf_pct", 0),
+                "capital": round((short_term_trade.get("prem") or 0) * _lot, 0),
+                "expiry": next_expiry_str,
             }
         )
     if scalp_signal and scalp_signal.get("action") in ("BUY_CE", "BUY_PE"):
@@ -11669,8 +12481,14 @@ def unified_daily_setup(request):
                 "win_rate": _sc_stats["win_rate"],
                 "win_rate_count": _sc_stats["total"],
                 "avg_pnl": _sc_stats["avg_pnl"],
-                "fired_at": _now_ist.strftime("%H:%M"),
+                "fired_at": _latest_signal_fired_at(
+                    index, "SCALP", scalp_signal.get("side"), _now_ist,
+                    _sc_trade2.get("strike", atm), _sc_trade2.get("entry_lo"),
+                ),
                 "grade": _grade_from_wr(_sc_stats["win_rate"] or 50),
+                "confidence": scalp_signal.get("confidence", 0),
+                "capital": round(_sc_prem2 * _lot, 0),
+                "expiry": next_expiry_str,
             }
         )
     if pdvp_signal and pdvp_signal.get("action") in ("BUY_CE", "BUY_PE"):
@@ -11695,8 +12513,14 @@ def unified_daily_setup(request):
                 "win_rate": _vp_stats["win_rate"],
                 "win_rate_count": _vp_stats["total"],
                 "avg_pnl": _vp_stats["avg_pnl"],
-                "fired_at": _now_ist.strftime("%H:%M"),
+                "fired_at": _latest_signal_fired_at(
+                    index, "VOLPROFILE", _vp_trade3.get("side"), _now_ist,
+                    _vp_trade3.get("strike", atm), _vp_trade3.get("entry_lo"),
+                ),
                 "grade": _grade_from_wr(_vp_stats["win_rate"] or 50),
+                "confidence": pdvp_signal.get("confidence", 0),
+                "capital": round((_vp_trade3.get("prem") or 0) * _lot, 0),
+                "expiry": next_expiry_str,
             }
         )
     if trap_signal and trap_signal.get("action") in ("BUY_CE", "BUY_PE"):
@@ -11721,8 +12545,83 @@ def unified_daily_setup(request):
                 "win_rate": _sm_stats["win_rate"],
                 "win_rate_count": _sm_stats["total"],
                 "avg_pnl": _sm_stats["avg_pnl"],
-                "fired_at": _now_ist.strftime("%H:%M"),
+                "fired_at": _latest_signal_fired_at(
+                    index, "SMARTMONEY",
+                    "CE" if trap_signal["action"] == "BUY_CE" else "PE", _now_ist,
+                    trap_signal.get("strike", atm), trap_signal.get("entry_lo"),
+                ),
                 "grade": _grade_from_wr(_sm_stats["win_rate"] or 50),
+                "confidence": int(trap_signal.get("score", 0) or 0) * 20,
+                "capital": round(_sm_prem2 * _lot, 0),
+                "expiry": next_expiry_str,
+            }
+        )
+    if night_plan_signal and night_plan_signal.get("trade_permission") in ("BUY_CE", "BUY_PE"):
+        _np_trade2 = night_plan_signal.get("trade") or {}
+        _np_stats = _strategy_win_rate(index, "NIGHTPLAN", _now_ist)
+        _np_prem3 = _np_trade2.get("prem", 0)
+        active_signals.append(
+            {
+                "strategy_source": "NIGHTPLAN",
+                "strategy_label": STRATEGY_LABELS["NIGHTPLAN"],
+                "side": "CE" if night_plan_signal["trade_permission"] == "BUY_CE" else "PE",
+                "strike": _np_trade2.get("strike", atm),
+                "prem": _np_prem3,
+                "entry_lo": _np_trade2.get("entry_lo", round(_np_prem3 * 0.97, 1)),
+                "entry_hi": _np_trade2.get("entry_hi", round(_np_prem3 * 1.03, 1)),
+                "sl": _np_trade2.get("sl", round(_np_prem3 * 0.75, 1)),
+                "t1": _np_trade2.get("t1", round(_np_prem3 * 1.35, 1)),
+                "t2": _np_trade2.get("t2", round(_np_prem3 * 1.65, 1)),
+                "sl_pct": 25,
+                "t1_pct": 35,
+                "t2_pct": 65,
+                "rr": 1.4,
+                "win_rate": _np_stats["win_rate"],
+                "win_rate_count": _np_stats["total"],
+                "avg_pnl": _np_stats["avg_pnl"],
+                "fired_at": _latest_signal_fired_at(
+                    index, "NIGHTPLAN",
+                    "CE" if night_plan_signal["trade_permission"] == "BUY_CE" else "PE",
+                    _now_ist, _np_trade2.get("strike", atm), _np_trade2.get("entry_lo"),
+                ),
+                "grade": _grade_from_wr(_np_stats["win_rate"] or 50),
+                "confidence": night_plan_signal.get("confidence", 0),
+                "capital": round(_np_prem3 * _lot, 0),
+                "expiry": next_expiry_str,
+            }
+        )
+    if harmonics_signal and harmonics_signal.get("action") in ("BUY_CE", "BUY_PE"):
+        _hm_trade2 = harmonics_signal.get("trade") or {}
+        _hm_stats = _strategy_win_rate(index, "HARMONICS", _now_ist)
+        _hm_prem3 = _hm_trade2.get("prem", 0)
+        active_signals.append(
+            {
+                "strategy_source": "HARMONICS",
+                "strategy_label": STRATEGY_LABELS["HARMONICS"],
+                "side": harmonics_signal.get("side"),
+                "strike": _hm_trade2.get("strike", atm),
+                "prem": _hm_prem3,
+                "entry_lo": _hm_trade2.get("entry_lo", round(_hm_prem3 * 0.97, 1)),
+                "entry_hi": _hm_trade2.get("entry_hi", round(_hm_prem3 * 1.03, 1)),
+                "sl": _hm_trade2.get("sl", round(_hm_prem3 * 0.80, 1)),
+                "t1": _hm_trade2.get("t1", round(_hm_prem3 * 1.35, 1)),
+                "t2": _hm_trade2.get("t2", round(_hm_prem3 * 1.65, 1)),
+                "sl_pct": _hm_trade2.get("sl_pct", 20),
+                "t1_pct": _hm_trade2.get("t1_pct", 35),
+                "t2_pct": _hm_trade2.get("t2_pct", 65),
+                "rr": 1.75,
+                "win_rate": _hm_stats["win_rate"],
+                "win_rate_count": _hm_stats["total"],
+                "avg_pnl": _hm_stats["avg_pnl"],
+                "fired_at": _latest_signal_fired_at(
+                    index, "HARMONICS", harmonics_signal.get("side"), _now_ist,
+                    _hm_trade2.get("strike", atm), _hm_trade2.get("entry_lo"),
+                ),
+                "grade": _grade_from_wr(_hm_stats["win_rate"] or 50),
+                "confidence": harmonics_signal.get("confidence", 0),
+                "capital": round(_hm_prem3 * _lot, 0),
+                "expiry": next_expiry_str,
+                "pattern_name": harmonics_signal.get("pattern_name", ""),
             }
         )
 
@@ -11774,6 +12673,65 @@ def unified_daily_setup(request):
     other_active_signals = [
         s for s in active_signals if s["strategy_source"] != _primary_source
     ]
+
+    # ── Six-card signal grid — every strategy shown always, WAIT included ────
+    # Unlike active_signals (actionable-only, used to pick the hero card),
+    # signal_cards always has exactly one entry per source so the user can
+    # scan all six strategies at a glance, not just whichever ones fired.
+    _by_source = {s["strategy_source"]: s for s in active_signals}
+
+    def _card(source, wait_reason):
+        if source in _by_source:
+            c = dict(_by_source[source])
+            c["status"] = "ACTIVE"
+            c["lot"] = _lot
+            return c
+        _stats = _strategy_win_rate(index, source, _now_ist)
+        return {
+            "strategy_source": source,
+            "strategy_label": STRATEGY_LABELS[source],
+            "status": "WAIT",
+            "side": None,
+            "strike": None,
+            "wait_reason": wait_reason or "No setup right now",
+            "checked_at": _now_ist.strftime("%H:%M"),
+            "win_rate": _stats["win_rate"],
+            "win_rate_count": _stats["total"],
+            "avg_pnl": _stats["avg_pnl"],
+            "lot": _lot,
+        }
+
+    signal_cards = [
+        _card("TREND", (decision or {}).get("no_trade_reason")),
+        _card("SCALP", (scalp_status or {}).get("no_trade")),
+        _card(
+            "VOLPROFILE",
+            (pdvp_signal or {}).get("description") if pdvp_signal else None,
+        ),
+        _card("SMARTMONEY", (trap_signal or {}).get("reason") if trap_signal else None),
+        _card(
+            "NIGHTPLAN",
+            (night_plan_signal or {}).get("wait_reason") if night_plan_signal else None,
+        ),
+        _card("HARMONICS", (harmonics_signal or {}).get("reason") if harmonics_signal else None),
+    ]
+
+    # ── High-IV alternative: debit-spread suggestion on the hero card ────────
+    # Advisory only. When IV rank >= 60 a naked long option is paying rich
+    # premium (IV-crush risk); show the equivalent debit spread with the cost
+    # cut, max loss/profit and breakeven so the buyer can choose.
+    spread_suggestion = None
+    _st_for_spread = (decision or {}).get("short_term_trade")
+    if _st_for_spread:
+        spread_suggestion = _build_spread_suggestion(
+            index,
+            _st_for_spread.get("side"),
+            _st_for_spread.get("strike"),
+            _st_for_spread.get("prem"),
+            vix,
+            _lot,
+            step,
+        )
 
     # ── AI Market Analyst — qualitative narrative folded into the hero's
     # "why" text (not a new panel). Reads the same Trade Readiness Engine
@@ -11918,6 +12876,8 @@ def unified_daily_setup(request):
             "signal_stats": signal_stats,
             "active_signals": active_signals,
             "other_active_signals": other_active_signals,
+            "signal_cards": signal_cards,
+            "spread_suggestion": spread_suggestion,
             "strategy_labels": STRATEGY_LABELS,
             "strategy_snippets": strategy_snippets,
             "all_index_stats": all_index_stats,
