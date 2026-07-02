@@ -937,7 +937,7 @@
     <div style="font-size:8px;color:var(--text-muted)">Generated {{ sc.fired_at }} IST</div>
     {% if sc.strategy_source == "NIGHTPLAN" %}
     <div style="font-size:8px;color:#F59E0B;line-height:1.4;padding:3px 6px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:4px">
-      Overnight swing · live execution is <strong>manual NRML only</strong> — auto orders are intraday (MIS), squared off 3:28 PM
+      Overnight swing · executes as <strong>NRML</strong> — held overnight (not squared off at 3:28 PM), exits via SL / target / expiry day
     </div>
     {% endif %}
     <button class="signal-card-exec-btn" onclick="execOtherSetup(this)"
@@ -1787,7 +1787,7 @@ if (window.lucide) window.lucide.createIcons();
         html+='<div style="font-size:9px;color:var(--text-muted);padding-top:4px;border-top:1px solid var(--border)">Capital: <strong style="color:var(--text-primary);font-family:var(--mono)">₹'+Math.round(sc.capital||0)+'</strong> · WR: <strong style="color:var(--green);font-family:var(--mono)">'+sc.win_rate+'%</strong> · Exp: <strong style="color:var(--text-primary);font-family:var(--mono)">'+(sc.expiry||"--")+'</strong></div>';
         html+='<div style="font-size:8px;color:var(--text-muted)">Generated '+sc.fired_at+' IST</div>';
         if(sc.strategy_source==='NIGHTPLAN'){
-          html+='<div style="font-size:8px;color:#F59E0B;line-height:1.4;padding:3px 6px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:4px">Overnight swing · live execution is <strong>manual NRML only</strong> — auto orders are intraday (MIS), squared off 3:28 PM</div>';
+          html+='<div style="font-size:8px;color:#F59E0B;line-height:1.4;padding:3px 6px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);border-radius:4px">Overnight swing · executes as <strong>NRML</strong> — held overnight (not squared off at 3:28 PM), exits via SL / target / expiry day</div>';
         }
         html+='<button class="signal-card-exec-btn" onclick="execOtherSetup(this)" data-strategy="'+sc.strategy_source+'" data-side="'+sc.side+'" data-strike="'+sc.strike+'" data-prem="'+sc.prem+'" data-sl-pct="'+sc.sl_pct+'" data-t1-pct="'+sc.t1_pct+'" data-lot="'+sc.lot+'" style="width:100%;padding:6px;border:1px solid var(--blue-glow);border-radius:6px;background:var(--blue-soft);color:var(--blue);font-size:9px;font-weight:700;cursor:pointer">Buy →</button>';
       } else {

@@ -94,10 +94,22 @@ def deployment_list(request):
 
 
 def _close_trade_locally(trade, exit_reason="MANUAL"):
-    """Close a trade with local P&L accounting; restores virtual balance for paper."""
+    """Close a trade with local P&L accounting; restores virtual balance for paper.
+
+    For LIVE trades this first executes the broker-side exit (cancels the
+    protective SL order, market-sells the position) and only then marks the
+    DB row CLOSED. Raises if the broker exit fails, so callers never record
+    a phantom close while the position is still open at the broker.
+    """
     from .tasks import _ltp_from_cache
 
     ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
+
+    if not trade.paper_trade:
+        from .tasks import _execute_live_market_exit
+
+        _execute_live_market_exit(trade, float(ltp) if ltp else None)
+
     exit_price = float(ltp) if ltp else float(trade.entry_price or 0)
     pnl = round((exit_price - float(trade.entry_price or 0)) * int(trade.quantity or 0), 2)
 
@@ -206,19 +218,15 @@ def deployment_squareoff(request, dep_id):
 
     for trade in open_trades:
         try:
-            if not trade.paper_trade:
-                # Attempt live Upstox square-off
-                try:
-                    from .services.upstox_orders import place_market_sell
-
-                    profile = AutoTradeProfile.objects.get(user=request.user)
-                    place_market_sell(profile, trade)
-                except Exception as e:
-                    errors.append(str(e))
+            # _close_trade_locally executes the broker-side exit for live
+            # trades itself and raises on failure, so a failed broker exit
+            # lands in `errors` and the DB row stays OPEN (previously this
+            # imported a non-existent helper, swallowed the ImportError, and
+            # marked live trades CLOSED with the position still at the broker).
             _close_trade_locally(trade)
             closed_count += 1
         except Exception as e:
-            errors.append(str(e))
+            errors.append(f"trade {trade.id}: {e}")
 
     dep.state = "WAITING"
     dep.save(update_fields=["state"])
@@ -235,14 +243,19 @@ def squareoff_all(request):
     ))
     count = 0
     total_pnl = 0.0
+    errors = []
     for trade in open_trades:
-        total_pnl += _close_trade_locally(trade)
-        count += 1
+        try:
+            total_pnl += _close_trade_locally(trade)
+            count += 1
+        except Exception as e:
+            # Broker exit failed — trade stays OPEN in DB (still open at broker)
+            errors.append(f"trade {trade.id}: {e}")
     # Reset all running deployments to WAITING
     StrategyDeployment.objects.filter(
         user=request.user, paper_mode=paper, state="RUNNING"
     ).update(state="WAITING")
-    return JsonResponse({"closed": count, "pnl": round(total_pnl, 2)})
+    return JsonResponse({"closed": count, "pnl": round(total_pnl, 2), "errors": errors})
 
 
 @login_required
@@ -254,7 +267,14 @@ def close_trade(request, trade_id):
     except AutoTrade.DoesNotExist:
         return JsonResponse({"error": "Trade not found or already closed"}, status=404)
 
-    pnl = _close_trade_locally(trade)
+    try:
+        pnl = _close_trade_locally(trade)
+    except Exception as e:
+        # Broker exit failed — trade stays OPEN (still open at the broker)
+        return JsonResponse(
+            {"ok": False, "error": f"Broker exit failed: {e}. Position still open."},
+            status=502,
+        )
 
     return JsonResponse({"ok": True, "pnl": pnl, "exit_price": float(trade.exit_price)})
 
@@ -779,6 +799,29 @@ def deployment_restart(request, dep_id):
 # ── One-click quick execute (from option chain / signal cards) ────────────────
 
 
+def _entries_allowed_now():
+    """
+    (ok, reason) — new entries only during NSE/BSE market hours, weekdays
+    9:15 AM – 3:25 PM IST. Off-hours "fills" use stale/synthetic LTP, which
+    creates positions at prices that never existed (and live orders would be
+    rejected or queued by the broker anyway). Applies to paper too: fake
+    fills poison the win-rate stats.
+    """
+    import pytz as _pytz
+    from django.utils import timezone as _tz
+
+    now = _tz.now().astimezone(_pytz.timezone("Asia/Kolkata"))
+    if now.weekday() >= 5:
+        return False, "Market closed (weekend). Orders can be placed 9:15 AM – 3:25 PM IST, Mon–Fri."
+    mins = now.hour * 60 + now.minute
+    if not (555 <= mins <= 925):  # 9:15 – 15:25
+        return False, (
+            f"Market closed (now {now.strftime('%H:%M')} IST). Orders can be "
+            "placed 9:15 AM – 3:25 PM IST, Mon–Fri."
+        )
+    return True, ""
+
+
 @login_required
 @require_POST
 def quick_execute(request):
@@ -786,6 +829,9 @@ def quick_execute(request):
     Instantly open a paper or live trade from option chain or signal card.
     POST body (JSON): {index, strike, option_type, entry_price, sl_pct, target_pct, paper, lots, signal_ref}
     """
+    _mh_ok, _mh_reason = _entries_allowed_now()
+    if not _mh_ok:
+        return JsonResponse({"ok": False, "error": _mh_reason}, status=400)
     try:
         data = json.loads(request.body)
     except Exception:
@@ -805,23 +851,10 @@ def quick_execute(request):
     paper = bool(data.get("paper", True))
     signal_ref = data.get("signal_ref") or "MANUAL"
 
-    # Night Plan is an overnight/multi-day signal, but every order this
-    # platform places is intraday MIS and eod_close_all force-squares at
-    # 3:28 PM — a live "overnight" trade here would silently become an
-    # intraday one. Paper is allowed (clearly a simulation); live must be
-    # placed manually in the broker app as NRML.
-    if "NIGHTPLAN" in signal_ref.upper() and not paper:
-        return JsonResponse(
-            {
-                "ok": False,
-                "error": (
-                    "Night Plan is an overnight signal — AutoTrade only places "
-                    "intraday (MIS) orders, force-closed at 3:28 PM. Place this "
-                    "order manually in your broker app as NRML to hold overnight."
-                ),
-            },
-            status=400,
-        )
+    # Night Plan is an overnight/multi-day signal → route it as NRML so it
+    # survives eod_close_all (which only squares MIS trades) and can carry
+    # overnight. Everything else stays intraday MIS.
+    product_type = "NRML" if "NIGHTPLAN" in signal_ref.upper() else "MIS"
 
     if not strike:
         return JsonResponse({"ok": False, "error": "Strike is required"}, status=400)
@@ -877,6 +910,7 @@ def quick_execute(request):
             lots=lots,
             lot_size=lot_size,
             quantity=qty,
+            product_type=product_type,
             entry_price=entry_price,
             sl_price=sl_price,
             target_price=target_price,
@@ -933,7 +967,9 @@ def quick_execute(request):
             status=400,
         )
 
-    result = svc.place_market_buy(instrument_key, qty)
+    result = svc.place_market_buy(
+        instrument_key, qty, product="D" if product_type == "NRML" else "I"
+    )
     if result.get("status") != "success":
         err = result.get("errors") or result.get("message", "Order failed")
         return JsonResponse({"ok": False, "error": str(err)}, status=502)
@@ -953,6 +989,7 @@ def quick_execute(request):
         lots=lots,
         lot_size=lot_size,
         quantity=qty,
+        product_type=product_type,
         entry_price=entry_price,
         sl_price=sl_price,
         target_price=target_price,
@@ -1278,6 +1315,9 @@ def switch_to_virtual(request):
 @require_POST
 def manual_execute_trade(request):
     """War Room manual execution: places a single trade for the requesting user."""
+    _mh_ok, _mh_reason = _entries_allowed_now()
+    if not _mh_ok:
+        return JsonResponse({"ok": False, "error": _mh_reason}, status=400)
     try:
         body = json.loads(request.body)
         index = body.get("index", "NIFTY").upper()
@@ -1299,20 +1339,9 @@ def manual_execute_trade(request):
         if not profile:
             return JsonResponse({"ok": False, "error": "No trading profile found. Set up AutoTrade first."}, status=400)
 
-        # Overnight signals cannot go through the MIS execution path live —
-        # they'd be force-closed at 3:28 PM (see quick_execute for details).
-        if strategy_source == "NIGHTPLAN" and not profile.paper_mode:
-            return JsonResponse(
-                {
-                    "ok": False,
-                    "error": (
-                        "Night Plan is an overnight signal — AutoTrade only places "
-                        "intraday (MIS) orders, force-closed at 3:28 PM. Place this "
-                        "order manually in your broker app as NRML to hold overnight."
-                    ),
-                },
-                status=400,
-            )
+        # Night Plan is an overnight signal → execute as NRML so it survives
+        # the 3:28 PM MIS square-off and can carry overnight.
+        product_type = "NRML" if strategy_source == "NIGHTPLAN" else "MIS"
 
         from .services.instrument_lookup import get_instrument_key
         instrument_key, lot_size = get_instrument_key(index, strike, option_type)
@@ -1329,13 +1358,15 @@ def manual_execute_trade(request):
             profile, instrument_key, lot_size,
             index, strike, option_type,
             entry_price, sl_price, target_price,
-            "HIGH", "war_room_manual",
+            "HIGH", f"war_room_manual:{strategy_source or 'MANUAL'}",
+            product_type=product_type,
         )
 
         mode = "PAPER" if profile.paper_mode else "LIVE"
+        _prod_note = " (NRML overnight)" if product_type == "NRML" else ""
         return JsonResponse({
             "ok": True,
-            "message": f"{mode} trade placed: {option_type} {strike} @ ₹{entry_price:.1f}",
+            "message": f"{mode} trade placed: {option_type} {strike} @ ₹{entry_price:.1f}{_prod_note}",
             "mode": mode,
         })
     except Exception as e:

@@ -88,9 +88,34 @@ def _theta_decay_schedule(premium: float, minutes_left: int) -> list[dict]:
     return checkpoints
 
 
-def _dte_conditions(index: str, spot: float, vix: float, pcr: float) -> list[dict]:
+def _dte_conditions(
+    index: str, spot: float, vix: float, pcr: float,
+    max_pain: float = 0, step: int = 50,
+) -> list[dict]:
     """0DTE-specific entry conditions (stricter than swing)."""
     mins = _minutes_to_expiry()
+
+    # Max pain pinning: on expiry day spot gravitates to max pain and chops
+    # there — a buyer needs spot at least one strike step away for a move.
+    if max_pain and spot:
+        _mp_dist = abs(spot - max_pain)
+        _mp_met = _mp_dist >= step
+        _mp_val = f"{_mp_dist:.0f}pts from {max_pain:.0f}"
+    else:
+        _mp_met, _mp_val = True, "no data"
+
+    # Scheduled event risk from the seeded events calendar (RBI/Fed/CPI…).
+    _ev_met, _ev_val = True, "clear"
+    try:
+        from accounts.market_events import get_today_event_risk
+
+        _risk = get_today_event_risk()
+        if _risk.get("has_event"):
+            _ev_val = _risk.get("label") or _risk.get("title") or "event today"
+            _ev_met = _risk.get("severity") != "HIGH"
+    except Exception:
+        _ev_val = "check failed"
+
     conditions = [
         {
             "label": "VIX < 20",
@@ -112,15 +137,15 @@ def _dte_conditions(index: str, spot: float, vix: float, pcr: float) -> list[dic
         },
         {
             "label": "Spot away from max pain",
-            "met": True,  # Would need max_pain value for precise check
-            "value": "N/A",
-            "detail": "Max Pain is a gravity level — spot tends to converge on expiry",
+            "met": _mp_met,
+            "value": _mp_val,
+            "detail": f"Max Pain is a gravity level — need ≥ {step}pts distance for a directional move",
         },
         {
-            "label": "No news in 30 min",
-            "met": True,  # User to verify
-            "value": "Manual check",
-            "detail": "Avoid trades 30 min before/after RBI, GDP, or index rebalance news",
+            "label": "No high-impact event",
+            "met": _ev_met,
+            "value": _ev_val,
+            "detail": "HIGH-severity scheduled events (RBI, Fed, CPI) whipsaw 0DTE premiums",
         },
     ]
     return conditions
@@ -148,12 +173,18 @@ def zero_dte_page(request):
     pcr = 1.0
     atm_premium = 0.0
     atm_strike = 0
+    max_pain = 0.0
 
     try:
         from optionchain import data_cache
         oc = data_cache.get(index) or {}
-        spot = float(oc.get("underlying", 0) or 0)
+        # cache key is "spot" ("underlying" never existed — spot was always 0
+        # here, which silently killed the trade-plan card and ATM math)
+        spot = float(oc.get("spot", 0) or oc.get("underlying", 0) or 0)
         pcr = float(oc.get("pcr", 1.0) or 1.0)
+        max_pain = float(oc.get("max_pain", 0) or 0)
+        if oc.get("vix"):
+            vix = float(oc["vix"])
     except Exception:
         pass
 
@@ -181,7 +212,7 @@ def zero_dte_page(request):
         lot_size = 65
 
     decay_schedule = _theta_decay_schedule(atm_premium, minutes_left)
-    conditions = _dte_conditions(index, spot, vix, pcr)
+    conditions = _dte_conditions(index, spot, vix, pcr, max_pain=max_pain, step=step)
     conditions_met = sum(1 for c in conditions if c["met"])
 
     # 0DTE specific risk params (tighter than swing)
@@ -266,7 +297,7 @@ def zero_dte_api(request):
     try:
         from optionchain import data_cache
         oc = data_cache.get(index) or {}
-        spot = float(oc.get("underlying", 0) or 0)
+        spot = float(oc.get("spot", 0) or oc.get("underlying", 0) or 0)
     except Exception:
         pass
 

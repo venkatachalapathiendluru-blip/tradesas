@@ -331,7 +331,19 @@ def google_login_redirect(request):
     client_id = getattr(settings, "GOOGLE_CLIENT_ID", "")
     if not client_id:
         return redirect("/login/?google_error=not_configured")
-    state = secrets.token_urlsafe(32)
+    # State is SIGNED (HMAC + timestamp via SECRET_KEY), not just random.
+    # The callback host is hardcoded to app.sivround.com, but users — mobile
+    # especially — often start the flow on another host (sivround.com, ngrok,
+    # in-app browsers that isolate cookies). The session cookie that used to
+    # hold the state doesn't survive that hop, which made the callback fail
+    # with state_mismatch. The signature makes the state self-validating, so
+    # a lost session no longer kills the login; the session copy below is
+    # kept as an extra binding check for browsers where the cookie survives.
+    from django.core import signing
+
+    state = signing.dumps(
+        {"nonce": secrets.token_urlsafe(16)}, salt="google-oauth-state"
+    )
     request.session["google_oauth_state"] = state
     # Use app.sivround.com callback — already registered in Google Console
     redirect_uri = "https://app.sivround.com/auth/google/callback"
@@ -359,7 +371,19 @@ def google_login_callback(request):
     state = request.GET.get("state", "")
     stored_state = request.session.pop("google_oauth_state", None)
 
-    if not state or state != stored_state:
+    # Primary check: the state must carry a valid, fresh signature we issued
+    # (10-minute window). This works even when the session cookie was lost
+    # between redirect and callback — the mobile state_mismatch case.
+    from django.core import signing
+
+    try:
+        signing.loads(state, salt="google-oauth-state", max_age=600)
+    except signing.BadSignature:  # covers SignatureExpired too
+        return redirect("/login/?google_error=state_mismatch")
+
+    # Secondary check: when the session DID survive, the state must also be
+    # the exact one stored for this browser session (stricter CSRF binding).
+    if stored_state is not None and state != stored_state:
         return redirect("/login/?google_error=state_mismatch")
     if not code:
         return redirect("/login/?google_error=no_code")

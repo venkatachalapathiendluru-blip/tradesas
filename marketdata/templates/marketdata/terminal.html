@@ -156,6 +156,27 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--t1);font-
   </div>
 </div>
 
+<!-- ═══ OPTION BUYER STRIP — live ATM premiums + one-click execute ═══ -->
+{% csrf_token %}
+<div id="buyer-strip" style="display:flex;align-items:center;gap:14px;padding:5px 14px;background:var(--bg2,#0d1420);border-bottom:1px solid var(--border,rgba(255,255,255,.07));flex-wrap:wrap;font-size:11px">
+  <span style="font-size:9px;font-weight:800;letter-spacing:.06em;color:var(--t3,#6b7280)">OPTION BUYER</span>
+  <span>ATM CE <strong id="bs-ce" style="font-family:var(--mono);color:#4ade80">—</strong></span>
+  <span>ATM PE <strong id="bs-pe" style="font-family:var(--mono);color:#f87171">—</strong></span>
+  <span title="ATM straddle = market's expected move by expiry">±Move <strong id="bs-move" style="font-family:var(--mono);color:#a78bfa">—</strong></span>
+  <span id="bs-sig" style="display:none;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:800"></span>
+  <span style="margin-left:auto;display:flex;align-items:center;gap:8px">
+    <label style="display:flex;align-items:center;gap:4px;font-size:9px;color:#fbbf24;font-weight:800;cursor:pointer">
+      <input id="bs-paper" type="checkbox" checked> PAPER
+    </label>
+    <label style="display:flex;align-items:center;gap:4px;font-size:9px;color:var(--t3,#6b7280);font-weight:700">
+      Lots <input id="bs-lots" type="number" value="1" min="1" max="10" style="width:38px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:4px;color:inherit;font-size:11px;font-weight:700;padding:2px 4px">
+    </label>
+    <button onclick="termExecute('CE')" style="padding:4px 12px;border-radius:5px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.12);color:#4ade80;font-size:10px;font-weight:800;cursor:pointer">Buy CE</button>
+    <button onclick="termExecute('PE')" style="padding:4px 12px;border-radius:5px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.12);color:#f87171;font-size:10px;font-weight:800;cursor:pointer">Buy PE</button>
+    <span id="bs-result" style="display:none;font-size:10px;font-weight:700"></span>
+  </span>
+</div>
+
 <!-- ═══ TOOLBAR ═══ -->
 <div id="toolbar">
   <!-- Timeframes -->
@@ -330,6 +351,8 @@ var subRsiS=null,subMacdS=null,subSignalS=null,subHistS=null;
 var chartLevels=[];
 var curIv='5',curIdx='{{ index }}',curChartType='candle';
 var atmPrice={{ atm|default:0 }},maxPain={{ max_pain|default:0 }};
+var ceWall=0,peWall=0;          // OI walls from realtime API (resistance/support)
+var _sigMarkers=[];             // algo signal markers from signal-chart API
 var _allCandles=[],_rsiData=[],_macdData=[],_sessionVPs={},_syncing=false;
 var _drawings=[],_activeTool=null,_drawPhase=0,_drawPoints=[];
 var _srZone=null,_subMode='rsi';
@@ -717,6 +740,25 @@ function loadData(){
       addIndicators(data);
       addPriceLines();
 
+      /* Algo signal markers + active-signal chip (API already sends these;
+         they were previously ignored) */
+      _sigMarkers=d.markers||[];
+      applySigMarkers();
+      var sigEl=document.getElementById('bs-sig');
+      if(sigEl){
+        var act=d.active;
+        if(act&&act.outcome==='PENDING'){
+          var isCE=act.direction==='CE';
+          sigEl.style.display='';
+          sigEl.style.background=isCE?'rgba(34,197,94,.12)':'rgba(239,68,68,.12)';
+          sigEl.style.color=isCE?'#4ade80':'#f87171';
+          sigEl.style.border='1px solid '+(isCE?'rgba(34,197,94,.3)':'rgba(239,68,68,.3)');
+          sigEl.textContent='⚡ ACTIVE: '+act.direction+' '+act.strike+' · entry ₹'+act.entry_lo+'–'+act.entry_hi+' · SL ₹'+act.stop_loss+' · T1 ₹'+act.target1;
+        }else{
+          sigEl.style.display='none';
+        }
+      }
+
       /* Compute Session Volume Profiles (uses TPO when volume=0) */
       _sessionVPs={};
       if(curIv!=='D'&&curIv!=='W'){
@@ -853,6 +895,17 @@ function addPriceLines(){
   chartLevels.forEach(function(l){try{ms.removePriceLine(l);}catch(e){}});chartLevels=[];
   if(atmPrice>0)chartLevels.push(ms.createPriceLine({price:atmPrice,color:'#3b82f6',lineWidth:1,lineStyle:2,axisLabelVisible:true,title:'ATM'}));
   if(maxPain>0&&maxPain!==atmPrice)chartLevels.push(ms.createPriceLine({price:maxPain,color:'#a78bfa',lineWidth:1,lineStyle:3,axisLabelVisible:true,title:'MP'}));
+  /* OI walls — where option sellers are massed. CE wall acts as resistance,
+     PE wall as support; for a buyer these are the natural target/invalidation
+     zones on the spot chart. */
+  if(ceWall>0)chartLevels.push(ms.createPriceLine({price:ceWall,color:'#ef4444',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:'CE Wall'}));
+  if(peWall>0)chartLevels.push(ms.createPriceLine({price:peWall,color:'#22c55e',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:'PE Wall'}));
+}
+
+/* Algo signal markers (entries from all strategies, coloured by outcome) */
+function applySigMarkers(){
+  var ms=getMainSeries();if(!ms||!ms.setMarkers)return;
+  try{ms.setMarkers(_sigMarkers||[]);}catch(e){}
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -1148,6 +1201,7 @@ function setChartType(type, btn){
         ms.setData(_allCandles);
       }
       addPriceLines();
+      applySigMarkers();
     }
   }
   closePops();
@@ -1276,12 +1330,60 @@ document.addEventListener('DOMContentLoaded',function(){
     var ts=document.getElementById('tb-spot');if(ts)ts.textContent='₹'+(spot||0).toLocaleString('en-IN',{maximumFractionDigits:0});
     var tc=document.getElementById('tb-chg');if(tc){tc.textContent=(isUp?'+':'')+pct.toFixed(2)+'%';tc.className='tb-chg '+(isUp?'up':'dn');}
     var hv=document.getElementById('tb-vix');if(hv&&d.vix)hv.textContent=d.vix.toFixed(1);
-    if(d.atm&&d.atm!==atmPrice){atmPrice=d.atm;addPriceLines&&addPriceLines();}
-    if(d.max_pain&&d.max_pain!==maxPain){maxPain=d.max_pain;addPriceLines&&addPriceLines();}
+    var _lvlDirty=false;
+    if(d.atm&&d.atm!==atmPrice){atmPrice=d.atm;_lvlDirty=true;}
+    if(d.max_pain&&d.max_pain!==maxPain){maxPain=d.max_pain;_lvlDirty=true;}
+    if(d.ce_wall&&d.ce_wall!==ceWall){ceWall=d.ce_wall;_lvlDirty=true;}
+    if(d.pe_wall&&d.pe_wall!==peWall){peWall=d.pe_wall;_lvlDirty=true;}
+    if(_lvlDirty&&window.addPriceLines)addPriceLines();
+    /* Option buyer strip: live ATM premiums + straddle-implied expected move */
+    var ce=document.getElementById('bs-ce');if(ce&&d.atm_ce)ce.textContent='₹'+Number(d.atm_ce).toFixed(1);
+    var pe=document.getElementById('bs-pe');if(pe&&d.atm_pe)pe.textContent='₹'+Number(d.atm_pe).toFixed(1);
+    var mv=document.getElementById('bs-move');
+    if(mv&&d.straddle&&d.spot)mv.textContent=Math.round(d.straddle)+'pts ('+(d.straddle/d.spot*100).toFixed(1)+'%)';
   }
   function poll(){fetch('/marketdata/api/realtime/?index='+IDX).then(function(r){return r.ok?r.json():null;}).then(function(d){if(d)applyRT(d);}).catch(function(){});}
   poll();setInterval(poll,3e3);
 })();
+
+/* ════════════════════════════════════════════════════════════════
+   ONE-CLICK EXECUTE — buy ATM CE/PE via quick-execute (same pipeline
+   as War Room / 0DTE; fills at live LTP, default paper mode)
+   ════════════════════════════════════════════════════════════════ */
+function termGetCsrf(){
+  var inp=document.querySelector('input[name=csrfmiddlewaretoken]');
+  if(inp)return inp.value;
+  var m=document.cookie.match('(^|;) ?csrftoken=([^;]*)(;|$)');
+  return m?m[2]:null;
+}
+function termShowResult(msg,ok){
+  var el=document.getElementById('bs-result');if(!el)return;
+  el.style.display='';el.style.color=ok?'#4ade80':'#f87171';
+  el.innerHTML=msg+(ok?' · <a href="/autotrade/open-trades/" style="color:#60a5fa">Open Trades →</a>':'');
+  clearTimeout(el._t);el._t=setTimeout(function(){el.style.display='none';},8000);
+}
+function termExecute(side){
+  if(!atmPrice){termShowResult('No live ATM strike yet',false);return;}
+  var paper=document.getElementById('bs-paper').checked;
+  var lots=Math.max(1,parseInt(document.getElementById('bs-lots').value)||1);
+  if(!confirm('Buy '+curIdx+' '+atmPrice+' '+side+' × '+lots+' lot(s) at market LTP as '+(paper?'PAPER':'LIVE')+'?\nSL −25% · T1 +35% (swing defaults; manage on Open Trades)'))return;
+  var csrf=termGetCsrf();
+  if(!csrf){termShowResult('Session expired — refresh',false);return;}
+  fetch('/autotrade/api/quick-execute/',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','X-CSRFToken':csrf,'X-Requested-With':'XMLHttpRequest'},
+    credentials:'same-origin',
+    body:JSON.stringify({
+      index:curIdx,strike:atmPrice,option_type:side,
+      entry_price:0,           /* 0 → server fills at live LTP */
+      sl_pct:25,target_pct:35, /* swing defaults, matching War Room */
+      paper:paper,lots:lots,
+      signal_ref:'TERMINAL:'+curIdx
+    })
+  }).then(function(r){return r.json().catch(function(){return{ok:false,error:'Server error'};});})
+    .then(function(d){termShowResult(d.ok?(d.message||'Order placed'):('Failed: '+(d.error||'unknown')),!!d.ok);})
+    .catch(function(){termShowResult('Network error',false);});
+}
 </script>
 {% endwith %}
 </body>

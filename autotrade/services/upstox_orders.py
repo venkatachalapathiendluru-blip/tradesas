@@ -41,12 +41,13 @@ class UpstoxOrderService:
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
-    def place_market_buy(self, instrument_token: str, qty: int) -> dict:
+    def place_market_buy(self, instrument_token: str, qty: int, product: str = "I") -> dict:
+        # product: "I" = MIS intraday (default), "D" = delivery/NRML carry
         return self._post(
             "/order/place",
             {
                 "quantity": qty,
-                "product": "I",  # MIS intraday
+                "product": product,
                 "validity": "DAY",
                 "price": 0,
                 "tag": "TA_AUTO",
@@ -60,14 +61,15 @@ class UpstoxOrderService:
         )
 
     def place_sl_sell(
-        self, instrument_token: str, qty: int, trigger_price: float, limit_price: float
+        self, instrument_token: str, qty: int, trigger_price: float, limit_price: float,
+        product: str = "I",
     ) -> dict:
         """SL-Limit sell order — exits if LTP hits trigger."""
         return self._post(
             "/order/place",
             {
                 "quantity": qty,
-                "product": "I",
+                "product": product,
                 "validity": "DAY",
                 "price": round(limit_price, 2),
                 "tag": "TA_SL",
@@ -80,13 +82,13 @@ class UpstoxOrderService:
             },
         )
 
-    def place_market_sell(self, instrument_token: str, qty: int) -> dict:
+    def place_market_sell(self, instrument_token: str, qty: int, product: str = "I") -> dict:
         """Market exit — used for target hit or EOD close."""
         return self._post(
             "/order/place",
             {
                 "quantity": qty,
-                "product": "I",
+                "product": product,
                 "validity": "DAY",
                 "price": 0,
                 "tag": "TA_EXIT",

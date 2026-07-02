@@ -11,6 +11,10 @@ from marketdata.vpie_tasks import (  # noqa: F401
     vpie_cleanup_ticks,
 )
 
+from marketdata.secondary_signal_tasks import (  # noqa: F401
+    generate_secondary_signals,
+)
+
 from marketdata.mse_tasks import (  # noqa: F401
     mse_capture_opening_range,
     mse_warmup_cache,

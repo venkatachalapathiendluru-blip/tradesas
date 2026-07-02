@@ -197,12 +197,19 @@ class AutoTradeProfile(models.Model):
             self.trades_today = 0
             self.trades_today_date = today
             self.pnl_reset_date = today
+            # The loss streak is a SESSION breaker, so it resets with the
+            # session. Without this it deadlocks: N losses block all trading,
+            # and a blocked account can never book the win that would clear
+            # the streak — the user would be locked out permanently. The
+            # kill switch (which does NOT auto-reset) stays the hard stop.
+            self.consecutive_losses = 0
             self.save(
                 update_fields=[
                     "daily_pnl",
                     "trades_today",
                     "trades_today_date",
                     "pnl_reset_date",
+                    "consecutive_losses",
                 ]
             )
 
@@ -277,6 +284,15 @@ class AutoTrade(models.Model):
     lots = models.IntegerField(default=1)
     lot_size = models.IntegerField(default=65)
     quantity = models.IntegerField(default=65)  # lots × lot_size
+
+    # MIS = intraday, force-squared by eod_close_all at 3:28 PM.
+    # NRML = overnight carry (Night Plan swing trades) — exempt from EOD
+    # close and the intraday time-stop; broker DAY SL orders die at close,
+    # so monitor_positions enforces the SL in software from the next session.
+    PRODUCT_TYPES = [("MIS", "Intraday (MIS)"), ("NRML", "Overnight (NRML)")]
+    product_type = models.CharField(
+        max_length=4, choices=PRODUCT_TYPES, default="MIS", db_index=True
+    )
 
     # Upstox order IDs
     buy_order_id = models.CharField(max_length=64, blank=True)

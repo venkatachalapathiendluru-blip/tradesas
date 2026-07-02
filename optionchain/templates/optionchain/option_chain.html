@@ -636,6 +636,35 @@ table.oc-chain tr:last-child td{border:none;}
     </div>
   </div>
 
+  <!-- ── ALGO LAYER: engine gate status + today's live signals ── -->
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:9px 12px;background:var(--bg-panel);border:1px solid var(--b);border-radius:11px">
+    <span style="font-size:9px;font-weight:800;letter-spacing:.07em;color:#6b7280">ALGO</span>
+    {% if algo_gate.ok %}
+    <span style="font-size:10px;font-weight:800;padding:3px 9px;border-radius:5px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#4ade80" title="IV rank + event blackout gates the auto engine applies before any entry">
+      ✓ ENTRY GATES OPEN{% if algo_gate.iv_rank is not None %} · IV RANK {{ algo_gate.iv_rank }}{% endif %}
+    </span>
+    {% else %}
+    <span style="font-size:10px;font-weight:800;padding:3px 9px;border-radius:5px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#f87171" title="{{ algo_gate.reason }}">
+      ✗ AUTO ENTRIES BLOCKED — {{ algo_gate.reason|truncatechars:70 }}
+    </span>
+    {% endif %}
+
+    {% if algo_signals %}
+      {% for s in algo_signals %}
+      <span class="oc-algo-sig" data-strike="{{ s.strike }}" style="display:inline-flex;align-items:center;gap:6px;font-size:10px;padding:3px 8px;border-radius:5px;background:{% if s.direction == 'CE' %}rgba(34,197,94,.08){% else %}rgba(239,68,68,.08){% endif %};border:1px solid {% if s.direction == 'CE' %}rgba(34,197,94,.22){% else %}rgba(239,68,68,.22){% endif %}">
+        <strong style="color:{% if s.direction == 'CE' %}#4ade80{% else %}#f87171{% endif %}">{{ s.strategy }} {{ s.direction }} {{ s.strike }}</strong>
+        <span style="color:#9ca3af;font-family:monospace">₹{{ s.entry_lo|floatformat:1 }}–{{ s.entry_hi|floatformat:1 }} · SL {{ s.sl|floatformat:1 }} · T1 {{ s.t1|floatformat:1 }}</span>
+        <span style="color:#6b7280;font-size:9px">{{ s.fired_at }}</span>
+        <button onclick="openQEAlgo('{{ index }}',{{ s.strike }},'{{ s.direction }}',{{ s.entry_lo }},{{ s.sl_pct }},{{ s.t1_pct }},'{{ s.strategy }}')"
+          style="padding:2px 9px;border-radius:4px;border:1px solid rgba(59,130,246,.35);background:rgba(59,130,246,.12);color:#60a5fa;font-size:9px;font-weight:800;cursor:pointer"
+          title="Execute with the signal's own entry/SL/T1 levels (not generic defaults)">Execute</button>
+      </span>
+      {% endfor %}
+    {% else %}
+    <span style="font-size:10px;color:#6b7280">No live algo signal for {{ index }} right now — engines scan every 5 min</span>
+    {% endif %}
+  </div>
+
   <!-- ── SCORE COCKPIT ── -->
   <div class="oc-cockpit">
     <div class="oc-cock-item {% if score_components.pcr_score >= 60 %}cock-green{% elif score_components.pcr_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
@@ -981,6 +1010,19 @@ function toggleGreeks() {
 
 var _qeState = {};
 
+/* Execute an ALGO signal: same modal, but pre-filled with the signal's own
+   entry price and SL/T1 percentages instead of the generic 25/35 defaults,
+   and tagged with the strategy so it's attributable on Open Trades. */
+function openQEAlgo(index, strike, optionType, entry, slPct, t1Pct, strategy) {
+  openQE(index, strike, optionType, entry, true);
+  var slInp = document.getElementById('qeSlPctInput');
+  var t1Inp = document.getElementById('qeT1PctInput');
+  if (slInp) slInp.value = slPct || 25;
+  if (t1Inp) t1Inp.value = t1Pct || 35;
+  _qeState.signalRef = 'OC_ALGO:' + (strategy || 'SIGNAL');
+  _updateQELevels();
+}
+
 function openQE(index, strike, optionType, ltp, paper) {
   ltp = parseFloat(ltp) || 0;
   _qeState = {index: index, strike: strike, optionType: optionType, ltp: ltp};
@@ -1041,7 +1083,12 @@ async function submitQE() {
   document.getElementById('qeStatus').textContent = '';
 
   try {
-    var csrf = getCookie('csrftoken');
+    // Prefer the server-rendered token over the cookie: with cookie domain
+    // .sivround.com a browser can hold TWO csrftoken cookies (stale host-only
+    // + domain-wide); JS and Django may read different ones → guaranteed 403.
+    // The {% templatetag openvariable %} csrf_token {% templatetag closevariable %} input is always the one Django validates against.
+    var csrfInp = document.querySelector('input[name=csrfmiddlewaretoken]');
+    var csrf = (csrfInp && csrfInp.value) || getCookie('csrftoken');
     if (!csrf) {
       throw new Error('Security token missing. Refresh the page and try again.');
     }
@@ -1052,7 +1099,7 @@ async function submitQE() {
       body: JSON.stringify({
         index: _qeState.index, strike: _qeState.strike, option_type: _qeState.optionType,
         entry_price: entry, sl_pct: slPct, target_pct: t1Pct,
-        lots: lots, paper: _qeState.paper, signal_ref: 'OC_MANUAL',
+        lots: lots, paper: _qeState.paper, signal_ref: _qeState.signalRef || 'OC_MANUAL',
       }),
     });
     var text = await resp.text();
@@ -1117,6 +1164,7 @@ function filterChain(mode, btn) {
 
 <!-- ── Quick Execute Modal ─────────────────────────────────────────────────── -->
 <div id="qeModal">
+  {% csrf_token %}
   <div class="qe-box">
     <div class="qe-title">
       <span>Execute Trade</span>
@@ -1177,4 +1225,22 @@ function filterChain(mode, btn) {
     <div class="qe-status" id="qeStatus"></div>
   </div>
 </div>
+
+<script>
+/* Highlight the strike rows the algo picked today so they're findable at a
+   glance in the chain table. */
+document.addEventListener('DOMContentLoaded', function() {
+  document.querySelectorAll('.oc-algo-sig').forEach(function(chip) {
+    var strike = chip.getAttribute('data-strike');
+    if (!strike) return;
+    var row = document.querySelector('.gw-chain-row[data-strike="' + strike + '"]');
+    if (row) {
+      row.style.outline = '1px solid rgba(59,130,246,.5)';
+      row.style.outlineOffset = '-1px';
+      row.style.boxShadow = 'inset 0 0 14px rgba(59,130,246,.08)';
+      row.title = 'Algo signal fired on this strike today';
+    }
+  });
+});
+</script>
 {% endblock %}

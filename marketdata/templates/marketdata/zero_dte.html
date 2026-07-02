@@ -230,6 +230,33 @@
         <div style="margin-top:10px;padding:8px 12px;background:rgba(245,158,11,.07);border-radius:8px;font-size:10px;color:#fcd34d;border:1px solid rgba(245,158,11,.15);">
           📌 {{ trade_plan.exit_rule }} · Capital/lot: ₹{{ trade_plan.capital_per_lot }}
         </div>
+
+        <!-- Execute (wired to quick-execute; inherits 0DTE tight SL/T1) -->
+        {% csrf_token %}
+        <div style="margin-top:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(255,255,255,.07)">
+          <button id="z-buy-ce" onclick="zdteExecute('CE')"
+            style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid rgba(34,197,94,.35);background:rgba(34,197,94,.12);color:#4ade80;font-size:12px;font-weight:800;cursor:pointer"
+            {% if not trade_window_open %}disabled title="Trade window closed (9:20 AM – 2:15 PM only)"{% endif %}>
+            Buy {{ atm_strike }} CE →
+          </button>
+          <button id="z-buy-pe" onclick="zdteExecute('PE')"
+            style="flex:1;min-width:120px;padding:9px;border-radius:8px;border:1px solid rgba(239,68,68,.35);background:rgba(239,68,68,.12);color:#f87171;font-size:12px;font-weight:800;cursor:pointer"
+            {% if not trade_window_open %}disabled title="Trade window closed (9:20 AM – 2:15 PM only)"{% endif %}>
+            Buy {{ atm_strike }} PE →
+          </button>
+          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#9ca3af;font-weight:700">
+            Lots <input id="z-lots" type="number" value="1" min="1" max="10"
+              style="width:44px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);border-radius:5px;color:#e2e8f0;font-size:12px;font-weight:700;padding:4px 6px">
+          </label>
+          <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:#fbbf24;font-weight:800;cursor:pointer">
+            <input id="z-paper" type="checkbox" checked> PAPER
+          </label>
+        </div>
+        <div id="z-exec-result" style="display:none;margin-top:8px;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:700"></div>
+        <div style="margin-top:6px;font-size:9px;color:#6b7280">
+          Fills at live LTP · SL −{{ trade_plan.sl_pct }}% · T1 +{{ trade_plan.t1_pct }}% (0DTE tight risk) ·
+          uncheck PAPER for a real broker order
+        </div>
       </div>
       {% endif %}
 
@@ -320,5 +347,80 @@
 {% if trade_window_open %}
 setTimeout(function(){ location.reload(); }, 60000);
 {% endif %}
+
+// ── One-click 0DTE execution via quick-execute ──────────────────────────────
+var ZDTE = {
+  index: '{{ index }}',
+  strike: {{ atm_strike|default:0 }},
+  slPct: {{ trade_plan.sl_pct|default:15 }},
+  t1Pct: {{ trade_plan.t1_pct|default:20 }},
+  conditionsMet: {{ conditions_met|default:0 }},
+  conditionsTotal: {{ conditions_total|default:5 }}
+};
+
+function zdteGetCsrf() {
+  var inp = document.querySelector('input[name=csrfmiddlewaretoken]');
+  if (inp) return inp.value;
+  var m = document.cookie.match('(^|;) ?csrftoken=([^;]*)(;|$)');
+  return m ? m[2] : null;
+}
+
+function zdteShowResult(msg, ok) {
+  var el = document.getElementById('z-exec-result');
+  if (!el) return;
+  el.style.display = 'block';
+  el.style.background = ok ? 'rgba(34,197,94,.1)' : 'rgba(239,68,68,.1)';
+  el.style.border = '1px solid ' + (ok ? 'rgba(34,197,94,.3)' : 'rgba(239,68,68,.3)');
+  el.style.color = ok ? '#4ade80' : '#f87171';
+  el.innerHTML = msg + (ok ? ' · <a href="/autotrade/open-trades/" style="color:#60a5fa">View Open Trades →</a>' : '');
+}
+
+function zdteExecute(side) {
+  if (!ZDTE.strike) { zdteShowResult('No live ATM strike — market data unavailable', false); return; }
+  var paper = document.getElementById('z-paper').checked;
+  var lots = Math.max(1, parseInt(document.getElementById('z-lots').value) || 1);
+
+  var warn = '';
+  if (ZDTE.conditionsMet < 4)
+    warn = '\n\n⚠ Only ' + ZDTE.conditionsMet + '/' + ZDTE.conditionsTotal +
+           ' 0DTE conditions met — the checklist says WAIT.';
+  if (!confirm('Buy ' + ZDTE.index + ' ' + ZDTE.strike + ' ' + side + ' × ' + lots +
+      ' lot(s) at market LTP as ' + (paper ? 'PAPER' : 'LIVE') +
+      '?\nSL −' + ZDTE.slPct + '% · T1 +' + ZDTE.t1Pct + '% · exit all by 2:15 PM.' + warn)) return;
+
+  var csrf = zdteGetCsrf();
+  if (!csrf) { zdteShowResult('Session expired — refresh the page', false); return; }
+
+  var ceBtn = document.getElementById('z-buy-ce'), peBtn = document.getElementById('z-buy-pe');
+  if (ceBtn) ceBtn.disabled = true;
+  if (peBtn) peBtn.disabled = true;
+
+  fetch('/autotrade/api/quick-execute/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'},
+    credentials: 'same-origin',
+    body: JSON.stringify({
+      index: ZDTE.index,
+      strike: ZDTE.strike,
+      option_type: side,
+      entry_price: 0,          // 0 → server fills at live LTP
+      sl_pct: ZDTE.slPct,      // 0DTE tight stop
+      target_pct: ZDTE.t1Pct,  // book at T1 — no greed on expiry day
+      paper: paper,
+      lots: lots,
+      signal_ref: '0DTE_WAR_ROOM:' + ZDTE.index
+    })
+  }).then(function(r) { return r.json().catch(function(){ return {ok:false, error:'Server error'}; }); })
+    .then(function(d) {
+      if (ceBtn) ceBtn.disabled = false;
+      if (peBtn) peBtn.disabled = false;
+      zdteShowResult(d.ok ? (d.message || 'Order placed') : ('Failed: ' + (d.error || 'unknown error')), !!d.ok);
+    })
+    .catch(function() {
+      if (ceBtn) ceBtn.disabled = false;
+      if (peBtn) peBtn.disabled = false;
+      zdteShowResult('Network error — try again', false);
+    });
+}
 </script>
 {% endblock %}

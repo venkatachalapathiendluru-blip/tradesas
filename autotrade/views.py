@@ -679,6 +679,23 @@ def manual_exit(request, trade_id):
 # ── Live Positions Cockpit ─────────────────────────────────────────────────────
 
 
+def _strategy_label_from_ref(signal_ref: str) -> str:
+    """Human label for the strategy that opened a trade, from its signal_ref."""
+    ref = (signal_ref or "").upper()
+    for key, label in (
+        ("SCALP", "Quick Scalp"),
+        ("VOLPROFILE", "Volume Profile"),
+        ("SMARTMONEY", "Smart Money"),
+        ("NIGHTPLAN", "Night Plan"),
+        ("HARMONICS", "Harmonics"),
+        ("TRADESIGNAL", "Trend Signal"),
+        ("WAR_ROOM_AUTO", "Auto Paper"),
+    ):
+        if key in ref:
+            return label
+    return "Manual"
+
+
 @login_required
 @ensure_csrf_cookie
 def positions_page(request):
@@ -733,6 +750,16 @@ def positions_page(request):
                 if t.created_at
                 else ""
             )
+            t.strategy_label = _strategy_label_from_ref(t.signal_ref)
+            # Two-sided progress: position of LTP/entry/T1 on the SL→T2 span,
+            # so the bar shows the whole risk range instead of only entry→T1.
+            _span = tgt2 - sl
+            if _span > 0:
+                t.span_pct = round(min(100, max(0, (ltp - sl) / _span * 100)), 1)
+                t.entry_pos = round(min(100, max(0, (entry - sl) / _span * 100)), 1)
+                t.t1_pos = round(min(100, max(0, (tgt - sl) / _span * 100)), 1)
+            else:
+                t.span_pct, t.entry_pos, t.t1_pos = 0, 0, 100
     except Exception:
         for t in open_qs:
             t.live_ltp = float(t.entry_price)
@@ -741,6 +768,8 @@ def positions_page(request):
             t.is_profit = False
             t.target2_price = float(t.target_price) * 1.25
             t.created_ist = ""
+            t.strategy_label = _strategy_label_from_ref(t.signal_ref)
+            t.span_pct, t.entry_pos, t.t1_pos = 0, 0, 100
 
     total_invested = sum(float(t.entry_price) * t.quantity for t in open_qs)
     total_pnl_rs = sum(t.live_pnl_rs for t in open_qs)
@@ -873,6 +902,12 @@ def api_live_positions(request):
                     "sl_distance_pct": sl_dist_pct,
                     "t1_distance_pct": t1_dist_pct,
                     "greeks": _greeks,
+                    "product_type": t.product_type or "MIS",
+                    "half_exited": bool(t.half_exited),
+                    "trailing_sl": (
+                        float(t.trailing_sl_price) if t.trailing_sl_price else None
+                    ),
+                    "strategy_label": _strategy_label_from_ref(t.signal_ref),
                 }
             )
     except Exception as e:

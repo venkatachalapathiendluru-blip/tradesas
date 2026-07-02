@@ -10,23 +10,30 @@ logger = logging.getLogger(__name__)
 
 
 class BrokerAdapter:
-    """Abstract base — all brokers implement this interface."""
+    """Abstract base — all brokers implement this interface.
+
+    `product` is the platform-level product type: "MIS" (intraday, default —
+    preserves the behaviour of every existing call site) or "NRML" (overnight
+    carry, used by Night Plan swing trades). Each adapter maps it to its
+    broker's own constant (Upstox I/D, Kite MIS/NRML, Dhan INTRA/MARGIN).
+    """
 
     def __init__(self, profile):
         self.profile = profile
 
     # ── core order operations ────────────────────────────────────────────────
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
         """Place a market BUY order; returns broker order_id."""
         raise NotImplementedError
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
         """Place a market SELL order; returns broker order_id."""
         raise NotImplementedError
 
     def place_sl_sell(
-        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
+        product: str = "MIS",
     ) -> str:
         """Place a stop-loss SELL order; returns broker order_id."""
         raise NotImplementedError
@@ -60,18 +67,31 @@ class UpstoxAdapter(BrokerAdapter):
     def _order_id(self, result: dict) -> str:
         return str(result.get("order_id") or result.get("data", {}).get("order_id") or "")
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
-        result = self._service().place_market_buy(instrument_key, qty)
+    @staticmethod
+    def _product_code(product: str) -> str:
+        # Upstox v2: "I" = intraday (MIS), "D" = delivery/carry-forward (NRML)
+        return "D" if (product or "MIS").upper() == "NRML" else "I"
+
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+        result = self._service().place_market_buy(
+            instrument_key, qty, product=self._product_code(product)
+        )
         return self._order_id(result)
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
-        result = self._service().place_market_sell(instrument_key, qty)
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+        result = self._service().place_market_sell(
+            instrument_key, qty, product=self._product_code(product)
+        )
         return self._order_id(result)
 
     def place_sl_sell(
-        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
+        product: str = "MIS",
     ) -> str:
-        result = self._service().place_sl_sell(instrument_key, qty, trigger_price, limit_price)
+        result = self._service().place_sl_sell(
+            instrument_key, qty, trigger_price, limit_price,
+            product=self._product_code(product),
+        )
         return self._order_id(result)
 
     def cancel_order(self, order_id: str) -> bool:
@@ -114,7 +134,17 @@ class KiteAdapter(BrokerAdapter):
         kite.set_access_token(self.profile.kite_access_token)
         return kite
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+    @staticmethod
+    def _product_code(product: str):
+        from kiteconnect import KiteConnect
+
+        return (
+            KiteConnect.PRODUCT_NRML
+            if (product or "MIS").upper() == "NRML"
+            else KiteConnect.PRODUCT_MIS
+        )
+
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
         from kiteconnect import KiteConnect
 
         kite = self._kite()
@@ -130,12 +160,12 @@ class KiteAdapter(BrokerAdapter):
             tradingsymbol=tradingsymbol,
             transaction_type=KiteConnect.TRANSACTION_TYPE_BUY,
             quantity=qty,
-            product=KiteConnect.PRODUCT_MIS,
+            product=self._product_code(product),
             order_type=KiteConnect.ORDER_TYPE_MARKET,
         )
         return str(order_id)
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
         from kiteconnect import KiteConnect
 
         kite = self._kite()
@@ -150,13 +180,14 @@ class KiteAdapter(BrokerAdapter):
             tradingsymbol=tradingsymbol,
             transaction_type=KiteConnect.TRANSACTION_TYPE_SELL,
             quantity=qty,
-            product=KiteConnect.PRODUCT_MIS,
+            product=self._product_code(product),
             order_type=KiteConnect.ORDER_TYPE_MARKET,
         )
         return str(order_id)
 
     def place_sl_sell(
-        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
+        product: str = "MIS",
     ) -> str:
         from kiteconnect import KiteConnect
 
@@ -172,7 +203,7 @@ class KiteAdapter(BrokerAdapter):
             tradingsymbol=tradingsymbol,
             transaction_type=KiteConnect.TRANSACTION_TYPE_SELL,
             quantity=qty,
-            product=KiteConnect.PRODUCT_MIS,
+            product=self._product_code(product),
             order_type=KiteConnect.ORDER_TYPE_SL,
             trigger_price=trigger_price,
             price=limit_price,
@@ -228,7 +259,16 @@ class DhanAdapter(BrokerAdapter):
             access_token=self.profile.dhan_access_token,
         )
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+    @staticmethod
+    def _product_code(product: str):
+        from dhanhq import dhanhq as DhanHQ
+
+        # Dhan: INTRA = intraday; MARGIN = F&O carry-forward (NRML equivalent)
+        if (product or "MIS").upper() == "NRML":
+            return getattr(DhanHQ, "MARGIN", "MARGIN")
+        return DhanHQ.INTRA
+
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
@@ -239,12 +279,12 @@ class DhanAdapter(BrokerAdapter):
             transaction_type=DhanHQ.BUY,
             quantity=qty,
             order_type=DhanHQ.MARKET,
-            product_type=DhanHQ.INTRA,
+            product_type=self._product_code(product),
             price=0,
         )
         return str(result.get("data", {}).get("orderId", ""))
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
@@ -254,13 +294,14 @@ class DhanAdapter(BrokerAdapter):
             transaction_type=DhanHQ.SELL,
             quantity=qty,
             order_type=DhanHQ.MARKET,
-            product_type=DhanHQ.INTRA,
+            product_type=self._product_code(product),
             price=0,
         )
         return str(result.get("data", {}).get("orderId", ""))
 
     def place_sl_sell(
-        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float
+        self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
+        product: str = "MIS",
     ) -> str:
         from dhanhq import dhanhq as DhanHQ
 
@@ -271,7 +312,7 @@ class DhanAdapter(BrokerAdapter):
             transaction_type=DhanHQ.SELL,
             quantity=qty,
             order_type=DhanHQ.STOP_LOSS,
-            product_type=DhanHQ.INTRA,
+            product_type=self._product_code(product),
             price=limit_price,
             trigger_price=trigger_price,
         )

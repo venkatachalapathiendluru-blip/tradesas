@@ -145,7 +145,13 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
     qty = trade.quantity
 
     try:
-        resp = svc.place_sl_sell(trade.instrument_token, qty, sl_price, sl_limit)
+        # Match the position's product: an NRML position needs an NRML ("D")
+        # SL order — an intraday "I" sell against a "D" position would open
+        # a fresh short instead of exiting the carry position.
+        _product = "D" if (trade.product_type or "MIS") == "NRML" else "I"
+        resp = svc.place_sl_sell(
+            trade.instrument_token, qty, sl_price, sl_limit, product=_product
+        )
         if resp.get("status") == "success":
             new_sl_id = resp["data"]["order_id"]
             trade.sl_order_id = new_sl_id

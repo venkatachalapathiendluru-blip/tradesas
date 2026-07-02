@@ -208,6 +208,40 @@ def _legacy_execute(
             logger.error("Legacy execute failed for %s: %s", profile.user.username, exc)
 
 
+def _rescale_levels_if_incoherent(live_entry, sig_entry, sig_sl, sig_target):
+    """
+    Paper trades fill at live LTP but signals carry ABSOLUTE SL/target levels
+    computed from the signal premium. When the fill deviates from the signal
+    premium (stale signal, fast move), those absolute levels stop describing
+    the position — today's audit found trades with SL above entry and target
+    below entry, which the monitor can never handle sensibly (fake TARGET
+    exits at 0 P&L, positions riding +330% past target to EOD).
+
+    If the fill is within 10% of the signal premium AND the levels are still
+    ordered sl < entry < target, keep the signal's absolute levels (original
+    behaviour). Otherwise rescale SL/target to the fill preserving the
+    signal's relative distances — identical R:R, coherent levels.
+
+    Returns (sl, target, rescaled: bool).
+    """
+    try:
+        live_entry, sig_entry = float(live_entry), float(sig_entry)
+        sig_sl, sig_target = float(sig_sl), float(sig_target)
+        if live_entry <= 0 or sig_entry <= 0:
+            return sig_sl, sig_target, False
+        deviation_ok = abs(live_entry / sig_entry - 1) <= 0.10
+        coherent = sig_sl < live_entry < sig_target
+        if deviation_ok and coherent:
+            return sig_sl, sig_target, False
+        return (
+            round(live_entry * (sig_sl / sig_entry), 2),
+            round(live_entry * (sig_target / sig_entry), 2),
+            True,
+        )
+    except Exception:
+        return sig_sl, sig_target, False
+
+
 def _get_live_ltp(index, strike, option_type):
     """Get current live option LTP from NSE option chain for paper trade entry."""
     try:
@@ -243,6 +277,7 @@ def _execute_for_user(
     target_price,
     confidence,
     signal_ref,
+    product_type="MIS",
 ):
     from .models import AutoTrade
     from django.utils import timezone
@@ -267,8 +302,13 @@ def _execute_for_user(
             logger.debug("Execution guard check failed (non-blocking): %s", _ge)
 
     # ── Risk checks ──────────────────────────────────────────────────────────
-    if not profile.within_loss_limit():
-        logger.info("%s: daily loss limit hit, skip", user.username)
+    # can_trade() is the master gate (kill switch, daily loss limit,
+    # consecutive-loss breaker, trades/day cap) — the fast path already uses
+    # it; the legacy path previously only checked the loss limit, so the
+    # streak breaker and trade cap silently didn't apply in production.
+    _ct_ok, _ct_reason = profile.can_trade()
+    if not _ct_ok:
+        logger.info("%s: blocked — %s", user.username, _ct_reason)
         return
 
     if index.upper() not in profile.index_list():
@@ -338,9 +378,11 @@ def _execute_for_user(
         # Use live LTP as entry price for paper trades (more realistic simulation)
         live_entry = _get_live_ltp(index, strike, option_type) or float(entry_price)
         actual_entry = round(live_entry, 2)
-        # SL and target are ABSOLUTE price levels from the signal — don't scale them
-        live_sl = float(sl_price)
-        live_t1 = float(target_price)
+        # Signal levels are absolute — keep them only while they still make
+        # sense for the actual fill; rescale otherwise (see helper docstring).
+        live_sl, live_t1, _rescaled = _rescale_levels_if_incoherent(
+            actual_entry, entry_price, sl_price, target_price
+        )
 
         cost = round(actual_entry * qty, 2)
         vbal = float(profile.virtual_balance)
@@ -359,15 +401,20 @@ def _execute_for_user(
             option_type=option_type,
             instrument_token=instrument_key or "",
             lots=_lots,
+            product_type=product_type,
             lot_size=lot_size,
             quantity=qty,
             entry_price=actual_entry,
             sl_price=live_sl,
             target_price=live_t1,
+            t1_price=round((actual_entry + live_t1) / 2, 2),
             status="OPEN",
             paper_trade=True,
             signal_ref=signal_ref,
-            notes=f"Paper trade @ live LTP {actual_entry:.2f} (signal zone {entry_price:.2f}–{float(entry_price)*1.08:.2f})",
+            notes=(
+                f"Paper trade @ live LTP {actual_entry:.2f} (signal zone {entry_price:.2f}–{float(entry_price)*1.08:.2f})"
+                + (f" | levels rescaled to fill: SL {live_sl:.2f} T {live_t1:.2f}" if _rescaled else "")
+            ),
         )
         profile.virtual_balance = round(vbal - cost, 2)
         profile.save(update_fields=["virtual_balance"])
@@ -389,6 +436,7 @@ def _execute_for_user(
             strike=strike,
             option_type=option_type,
             lots=_lots,
+            product_type=product_type,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -428,6 +476,7 @@ def _execute_for_user(
             strike=strike,
             option_type=option_type,
             lots=_lots,
+            product_type=product_type,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -441,7 +490,7 @@ def _execute_for_user(
 
     # Place BUY order — adapter returns order_id string (or "" on failure)
     try:
-        buy_order_id = adapter.place_market_buy(instrument_key, qty)
+        buy_order_id = adapter.place_market_buy(instrument_key, qty, product=product_type)
     except Exception as exc:
         AutoTrade.objects.create(
             user=user,
@@ -449,6 +498,7 @@ def _execute_for_user(
             strike=strike,
             option_type=option_type,
             lots=_lots,
+            product_type=product_type,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -467,6 +517,7 @@ def _execute_for_user(
             strike=strike,
             option_type=option_type,
             lots=_lots,
+            product_type=product_type,
             lot_size=lot_size,
             quantity=qty,
             entry_price=entry_price,
@@ -486,6 +537,7 @@ def _execute_for_user(
         option_type=option_type,
         instrument_token=instrument_key,
         lots=_lots,
+        product_type=product_type,
         lot_size=lot_size,
         quantity=qty,
         buy_order_id=buy_order_id,
@@ -505,7 +557,7 @@ def _execute_for_user(
     sl_placed = False
     try:
         sl_order_id = adapter.place_sl_sell(
-            instrument_key, qty, float(sl_price), sl_limit
+            instrument_key, qty, float(sl_price), sl_limit, product=product_type
         )
         if sl_order_id:
             trade.sl_order_id = sl_order_id
@@ -524,9 +576,11 @@ def _execute_for_user(
     if not sl_placed:
         # Never leave a live position without a stop — exit immediately at market
         try:
-            adapter.place_market_sell(instrument_key, qty)
+            adapter.place_market_sell(instrument_key, qty, product=product_type)
             trade.status = "CLOSED"
-            trade.exit_reason = "SL_FAILED_FORCE_CLOSE"
+            # "SL_FAIL" fits exit_reason max_length=8 (old value was 20 chars
+            # and would overflow on PostgreSQL)
+            trade.exit_reason = "SL_FAIL"
             trade.closed_at = timezone.now()
             trade.notes = "SL placement failed — position force-closed at market immediately"
             trade.save(update_fields=["status", "exit_reason", "closed_at", "notes"])
@@ -587,9 +641,11 @@ def paper_trade_signal(
     live_ltp = _get_live_ltp(index, strike, option_type) or float(entry_price)
     if live_ltp <= 0:
         live_ltp = float(entry_price)
-    # SL and target are ABSOLUTE price levels from the signal — don't scale them
-    live_sl = float(sl_price)
-    live_t1 = float(target_price)
+    # Signal levels are absolute — keep them only while they still make sense
+    # for the actual fill; rescale otherwise (see helper docstring).
+    live_sl, live_t1, _rescaled = _rescale_levels_if_incoherent(
+        live_ltp, entry_price, sl_price, target_price
+    )
 
     created = 0
     for profile in AutoTradeProfile.objects.filter(user__is_active=True).select_related(
@@ -633,10 +689,14 @@ def paper_trade_signal(
             entry_price=round(live_ltp, 2),
             sl_price=live_sl,
             target_price=live_t1,
+            t1_price=round((live_ltp + live_t1) / 2, 2),
             status="OPEN",
             paper_trade=True,
             signal_ref=signal_ref or f"Signal:{index}:{option_type}",
-            notes=f"Auto paper trade on signal @ ₹{live_ltp:.2f}",
+            notes=(
+                f"Auto paper trade on signal @ ₹{live_ltp:.2f}"
+                + (f" | levels rescaled to fill: SL {live_sl:.2f} T {live_t1:.2f}" if _rescaled else "")
+            ),
         )
         profile.virtual_balance = round(vbal - cost, 2)
         profile.save(update_fields=["virtual_balance"])
@@ -814,7 +874,9 @@ def _check_trade(trade):
     # Only fires while the trade is still in no-man's land: not yet at T1,
     # premium below entry + TIME_STOP_MIN_GAIN_PCT, and above the SL (SL/
     # trailing logic below owns everything at or under the stop).
-    if not trade.half_exited and ltp > sl:
+    # NRML overnight swings are exempt — a 45-minute stagnation rule makes
+    # no sense on a multi-day hold.
+    if not trade.half_exited and ltp > sl and trade.product_type != "NRML":
         try:
             _age_min = (timezone.now() - trade.created_at).total_seconds() / 60.0
             if (
@@ -886,6 +948,24 @@ def _check_trade(trade):
         _close_trade(trade, ltp, reason)
     elif (
         not trade.paper_trade
+        and (trade.product_type == "NRML" or not trade.sl_order_id)
+        and ltp <= active_sl
+    ):
+        # Live positions without a working broker-side stop need the SL
+        # enforced in software:
+        #  - NRML: broker SL orders are DAY validity — they die at close, so
+        #    from the next session the position has no broker-side stop.
+        #  - no sl_order_id: one-click quick-execute live trades never place
+        #    a broker SL at all; without this branch they had NO stop.
+        # (The market exit cancels any SL order that does still exist, so
+        # there's no double-fill risk same-day.)
+        try:
+            _execute_live_market_exit(trade, ltp)
+            _close_trade(trade, ltp, "TRAIL_SL" if trade.trailing_sl_price else "SL")
+        except Exception as exc:
+            logger.error("NRML software SL exit failed for trade %d: %s", trade.id, exc)
+    elif (
+        not trade.paper_trade
         and trade.trailing_sl_price
         and ltp <= float(trade.trailing_sl_price)
     ):
@@ -932,7 +1012,9 @@ def _execute_live_market_exit(trade, ltp: float | None = None) -> str:
     if trade.half_exited:
         qty = max(trade.quantity - (trade.quantity // 2), 1)
 
-    order_id = adapter.place_market_sell(trade.instrument_token, qty)
+    order_id = adapter.place_market_sell(
+        trade.instrument_token, qty, product=trade.product_type or "MIS"
+    )
     if not order_id:
         raise RuntimeError("market sell returned empty order_id")
 
@@ -1053,6 +1135,32 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
     except Exception:
         pass
 
+    # Fallback: full chain fetch via services (Angel One → NSE → Groww).
+    # Both caches above depend on the Upstox WS feed being alive — when its
+    # token died mid-session (today's audit: a SENSEX position went
+    # unevaluated from 11:50 to 15:07) every open trade went blind together.
+    # Cached 30s per index so the monitor's 60s loop does at most one real
+    # fetch per index regardless of how many trades are open.
+    try:
+        from django.core.cache import cache as _mon_cache
+
+        _rows_key = f"monitor_ltp_rows:{index.upper()}"
+        rows = _mon_cache.get(_rows_key)
+        if rows is None:
+            from optionchain.services import fetch_option_chain as _foc
+
+            result = _foc(index=index)
+            rows = result[0] if result else []
+            _mon_cache.set(_rows_key, rows, 30)
+        for row in rows:
+            if isinstance(row, dict) and row.get("strikePrice") == strike:
+                ltp = row.get("call_ltp" if option_type.upper() == "CE" else "put_ltp")
+                if ltp:
+                    return float(ltp)
+                break
+    except Exception:
+        pass
+
     # Final fallback: Black-Scholes pricing using live spot + VIX
     try:
         import math
@@ -1080,10 +1188,48 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
 
 
 @shared_task(name="autotrade.eod_close_all")
+def _nrml_trades_expiring_today():
+    """
+    IDs of OPEN NRML trades that must be squared off today after all:
+    the option expires today (per the instrument cache), or the instrument
+    can't be resolved and the trade is past a 4-day max hold. Carrying a
+    long option into settlement means it either expires worthless or gets
+    physically settled — never what a premium swing trade wants.
+    """
+    from .models import AutoTrade, UpstoxInstrumentCache
+    import datetime as _dt
+
+    today = timezone.localdate()
+    ids = []
+    for t in AutoTrade.objects.filter(status="OPEN", product_type="NRML"):
+        expiry = None
+        if t.instrument_token:
+            row = UpstoxInstrumentCache.objects.filter(
+                instrument_key=t.instrument_token
+            ).only("expiry").first()
+            expiry = row.expiry if row else None
+        if expiry is not None:
+            if expiry <= today:
+                ids.append(t.id)
+        elif (today - t.created_at.date()) >= _dt.timedelta(days=4):
+            ids.append(t.id)
+    return ids
+
+
 def eod_close_all():
     from .models import AutoTrade
+    from django.db import models
 
-    open_trades = AutoTrade.objects.filter(status="OPEN", paper_trade=True)
+    # NRML trades (Night Plan overnight swings) are excluded — carrying
+    # overnight is their whole purpose. They exit via SL/target/manual only.
+    # EXCEPTION: an NRML option must not be carried into settlement — on its
+    # expiry day (or if the instrument is unknown, after a 4-day max hold)
+    # it is force-closed with everything else.
+    _nrml_expiring_ids = _nrml_trades_expiring_today()
+
+    open_trades = AutoTrade.objects.filter(status="OPEN", paper_trade=True).filter(
+        ~models.Q(product_type="NRML") | models.Q(id__in=_nrml_expiring_ids)
+    )
     closed = 0
     for trade in open_trades:
         ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
@@ -1096,8 +1242,13 @@ def eod_close_all():
             trade.closed_at = timezone.now()
             trade.save()
 
-    # Close live positions via each user's active broker
-    live_trades = list(AutoTrade.objects.filter(status="OPEN", paper_trade=False))
+    # Close live positions via each user's active broker (NRML carries
+    # overnight, except on its expiry day — same rule as the paper loop)
+    live_trades = list(
+        AutoTrade.objects.filter(status="OPEN", paper_trade=False).filter(
+            ~models.Q(product_type="NRML") | models.Q(id__in=_nrml_expiring_ids)
+        )
+    )
     live_closed = 0
     for trade in live_trades:
         try:

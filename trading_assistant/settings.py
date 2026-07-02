@@ -450,6 +450,19 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.monitor_positions",
         "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
     },
+    # Sniper levels feed the signal engine's confidence score (up to 25/100
+    # pts) — computed on schedule so the algo never depends on someone
+    # opening /sniper/dashboard/ to populate today's row.
+    "sniper-compute-levels": {
+        "task": "sniper.compute_levels",
+        "schedule": crontab(minute="*/15", hour="9-15", day_of_week="1-5"),
+    },
+    # Secondary signal engines (SCALP/VP/SM/NIGHTPLAN/HARMONICS) — persisted
+    # on schedule so signals exist even when nobody has the war room open.
+    "generate-secondary-signals": {
+        "task": "marketdata.generate_secondary_signals",
+        "schedule": crontab(minute="*/5", hour="9-15", day_of_week="1-5"),
+    },
     # EOD close all open positions at 3:28 PM
     "autotrade-eod-close": {
         "task": "autotrade.eod_close_all",

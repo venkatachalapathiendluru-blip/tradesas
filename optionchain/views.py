@@ -758,11 +758,65 @@ def option_chain(request):
             safe=False,
         )
 
+    # ── Algo layer: today's live signals + the engine's entry-gate status ──
+    # Surfaces on the chain page what the algo already knows: which strikes
+    # its strategies picked today (rows get highlighted, and Execute uses the
+    # signal's OWN levels instead of generic 25/35), and whether the buyer
+    # protection gates would currently allow a fresh auto entry at all.
+    algo_signals = []
+    try:
+        from accounts.models import TradeSignal as _TS_oc
+        from django.utils import timezone as _tz_oc
+        import pytz as _pytz_oc
+
+        _ist_oc = _pytz_oc.timezone("Asia/Kolkata")
+        _today_oc = _tz_oc.now().astimezone(_ist_oc).date()
+        _strat_labels = {
+            "TREND": "Trend", "SCALP": "Scalp", "VOLPROFILE": "Vol Profile",
+            "SMARTMONEY": "Smart Money", "NIGHTPLAN": "Night Plan", "HARMONICS": "Harmonics",
+        }
+        for s in (
+            _TS_oc.objects.filter(
+                index=index, direction__in=["CE", "PE"],
+                generated_at__date=_today_oc, outcome="PENDING",
+            ).order_by("-generated_at")[:6]
+        ):
+            _mid = (float(s.entry_lo or 0) + float(s.entry_hi or 0)) / 2 or float(s.entry_lo or 0)
+            algo_signals.append({
+                "strategy": _strat_labels.get(s.strategy_source, s.strategy_source),
+                "direction": s.direction,
+                "strike": int(s.strike),
+                "entry_lo": float(s.entry_lo or 0),
+                "entry_hi": float(s.entry_hi or 0),
+                "sl": float(s.stop_loss or 0),
+                "t1": float(s.target1 or 0),
+                "sl_pct": round((1 - float(s.stop_loss or 0) / _mid) * 100) if _mid else 25,
+                "t1_pct": round((float(s.target1 or 0) / _mid - 1) * 100) if _mid else 35,
+                "fired_at": s.generated_at.astimezone(_ist_oc).strftime("%H:%M"),
+            })
+    except Exception:
+        pass
+
+    algo_gate = {"ok": True, "reason": "", "iv_rank": None}
+    try:
+        from autotrade.services.buyer_protection import get_iv_rank as _gir, iv_event_entry_gate as _ieg
+
+        _g_ok, _g_reason = _ieg()
+        algo_gate = {
+            "ok": _g_ok,
+            "reason": _g_reason,
+            "iv_rank": _gir(vix) if vix else None,
+        }
+    except Exception:
+        pass
+
     return render(
         request,
         "optionchain/option_chain.html",
         {
             "active_nav": "chain",
+            "algo_signals": algo_signals,
+            "algo_gate": algo_gate,
             "options": option_data,
             "atm_strike": atm_strike,
             "sentiment": sentiment,

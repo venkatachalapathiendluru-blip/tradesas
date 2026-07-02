@@ -116,6 +116,39 @@
 .outcome-MANUAL{background:rgba(99,102,241,.1);color:#818cf8;border:1px solid rgba(99,102,241,.2)}
 .outcome-EOD{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
 
+/* Filter tabs */
+.filter-tabs{display:inline-flex;gap:2px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:3px}
+.ftab{background:transparent;border:none;color:#6b7280;font-size:10px;font-weight:800;padding:5px 12px;border-radius:6px;cursor:pointer;letter-spacing:.4px;transition:.12s}
+.ftab:hover{color:#9ca3af}
+.ftab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+
+/* Extra chips on cards */
+.pos-nrml-chip{font-size:9px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:#fbbf24;padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-strat-chip{font-size:9px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.22);color:#a5b4fc;padding:2px 7px;border-radius:3px;font-weight:700}
+.pos-trail-chip{font-size:9px;background:rgba(20,184,166,.1);border:1px solid rgba(20,184,166,.25);color:#2dd4bf;padding:2px 7px;border-radius:3px;font-weight:800}
+
+/* Progress markers (entry / T1 ticks on the SL→T2 span) */
+.prog-mark{position:absolute;top:-2px;width:2px;height:10px;border-radius:1px;background:rgba(255,255,255,.35)}
+.prog-mark.t1{background:rgba(74,222,128,.6)}
+
+/* Quick risk actions */
+.btn-quick{background:rgba(20,184,166,.08);border:1px solid rgba(20,184,166,.22);color:#2dd4bf;font-size:10px;font-weight:800;padding:6px 12px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
+.btn-quick:hover{background:rgba(20,184,166,.18)}
+.btn-quick:disabled{opacity:.4;cursor:default}
+
+/* Toast */
+#pos-toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:#101624;border:1px solid rgba(59,130,246,.35);color:#e2e8f0;font-size:12px;font-weight:700;padding:12px 18px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);display:none;max-width:320px}
+
+/* New exit-reason chips */
+.outcome-TIMESTOP{background:rgba(168,85,247,.1);color:#c084fc;border:1px solid rgba(168,85,247,.2)}
+.outcome-TRAIL_SL{background:rgba(20,184,166,.1);color:#2dd4bf;border:1px solid rgba(20,184,166,.2)}
+.outcome-DRAWDOWN{background:rgba(249,115,22,.1);color:#fb923c;border:1px solid rgba(249,115,22,.2)}
+.outcome-SL_FAIL{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+
+/* Card fade-in for dynamically added positions */
+@keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.pos-card.new{animation:card-in .35s ease}
+
 /* Flash animation for LTP updates */
 @keyframes flash-green{0%,100%{background:transparent}50%{background:rgba(34,197,94,.15)}}
 @keyframes flash-red{0%,100%{background:transparent}50%{background:rgba(239,68,68,.15)}}
@@ -137,13 +170,18 @@
   <div class="mode-badge mode-manual">🖐 MANUAL</div>
   {% endif %}
 
+  <div class="filter-tabs" id="filter-tabs">
+    <button class="ftab active" data-filter="all" onclick="setFilter('all', this)">All</button>
+    <button class="ftab" data-filter="live" onclick="setFilter('live', this)">Live</button>
+    <button class="ftab" data-filter="paper" onclick="setFilter('paper', this)">Virtual</button>
+  </div>
+
   <div id="refresh-ring" class="pos-refresh-ring" onclick="fetchPositions()" title="Refresh positions">
     <span id="refresh-count">5</span>
   </div>
 
-  {% if open_trades %}
-  <button class="btn-exit-all" onclick="exitAll()">Exit All Positions</button>
-  {% endif %}
+  <button class="btn-exit-all" id="exit-all-btn" onclick="exitAll()"
+    {% if not open_trades %}style="display:none"{% endif %}>Exit All Positions</button>
 </div>
 
 <!-- KPI STRIP -->
@@ -196,12 +234,19 @@
 <div class="pos-cards" id="pos-cards-wrap">
 {% if open_trades %}
   {% for t in open_trades %}
-  <div class="pos-card {% if t.is_profit %}profit{% else %}loss{% endif %}" id="card-{{ t.id }}">
+  <div class="pos-card {% if t.is_profit %}profit{% else %}loss{% endif %}" id="card-{{ t.id }}"
+       data-paper="{{ t.paper_trade|yesno:'1,0' }}">
     <!-- Card header -->
     <div class="pos-card-header">
       <span class="pos-instrument">{{ t.index }} {{ t.strike }} {{ t.option_type }}</span>
       <span class="pos-type-badge pos-type-{{ t.option_type|lower }}">{{ t.option_type }}</span>
       {% if t.paper_trade %}<span class="pos-paper-chip">VIRTUAL</span>{% else %}<span class="pos-live-chip">LIVE</span>{% endif %}
+      {% if t.product_type == "NRML" %}<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>{% endif %}
+      <span class="pos-strat-chip">{{ t.strategy_label }}</span>
+      <span class="pos-trail-chip" id="trail-chip-{{ t.id }}"
+            {% if not t.half_exited and not t.trailing_sl_price %}style="display:none"{% endif %}>
+        {% if t.half_exited %}T1 BOOKED · TRAILING{% else %}TRAILING{% endif %}
+      </span>
       <span class="pos-time" id="time-{{ t.id }}">{{ t.created_ist }}</span>
     </div>
 
@@ -222,22 +267,21 @@
       </span>
     </div>
 
-    <!-- Progress bar: SL ← entry → T1 → T2 -->
+    <!-- Progress bar: full SL → T2 span with entry & T1 markers -->
     <div class="prog-wrap">
       <div class="prog-labels">
         <span style="color:#f87171">SL ₹{{ t.sl_price|floatformat:0 }}</span>
         <span style="color:#9ca3af">Entry ₹{{ t.entry_price|floatformat:0 }}</span>
         <span style="color:#4ade80">T1 ₹{{ t.target_price|floatformat:0 }}</span>
+        <span style="color:#818cf8">T2 ₹{{ t.target2_price|floatformat:0 }}</span>
       </div>
       <div class="prog-track">
         <div class="prog-fill {% if t.is_profit %}p{% else %}l{% endif %}"
-             id="prog-{{ t.id }}"
-             style="width:{% if t.live_progress >= 0 %}{{ t.live_progress }}{% else %}0{% endif %}%">
-        </div>
+             id="prog-{{ t.id }}" style="width:{{ t.span_pct }}%"></div>
+        <div class="prog-mark" style="left:{{ t.entry_pos }}%" title="Entry"></div>
+        <div class="prog-mark t1" style="left:{{ t.t1_pos }}%" title="T1"></div>
         <div class="prog-thumb {% if t.is_profit %}p{% else %}l{% endif %}"
-             id="thumb-{{ t.id }}"
-             style="left:{% if t.live_progress >= 0 %}{{ t.live_progress }}{% else %}0{% endif %}%">
-        </div>
+             id="thumb-{{ t.id }}" style="left:{{ t.span_pct }}%"></div>
       </div>
     </div>
 
@@ -283,7 +327,9 @@
     <!-- Actions -->
     <div class="pos-actions">
       <button class="btn-exit" onclick="exitTrade({{ t.id }})">Exit Position</button>
-      <span style="font-size:10px;color:#374151;align-self:center">Lots: {{ t.lots }} · Qty: {{ t.quantity }}</span>
+      <button class="btn-quick" onclick="slToCost({{ t.id }}, {{ t.entry_price }})" title="Move stop-loss to entry price — position becomes risk-free">SL → Cost</button>
+      <button class="btn-quick" onclick="trailToLtp({{ t.id }})" title="Move stop-loss to 10% below current LTP — locks in most of the gain">Lock 90% of LTP</button>
+      <span style="font-size:10px;color:#374151;align-self:center;margin-left:auto">Lots: {{ t.lots }} · Qty: {{ t.quantity }}</span>
     </div>
   </div>
   {% endfor %}
@@ -343,12 +389,71 @@
 </div>
 {% endif %}
 
+<div id="pos-toast"></div>
+{% csrf_token %}
+
 <script>
 var _posData = {};  // trade_id → position dict
 var _countdown = 5;
 var _pollTimer = null;
+var _filter = 'all';
+
+function showToast(msg, color) {
+  var t = document.getElementById('pos-toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.style.borderColor = color || 'rgba(59,130,246,.35)';
+  t.style.display = 'block';
+  clearTimeout(t._hideTimer);
+  t._hideTimer = setTimeout(function() { t.style.display = 'none'; }, 4000);
+}
+
+function setFilter(f, btn) {
+  _filter = f;
+  document.querySelectorAll('.ftab').forEach(function(b) { b.classList.remove('active'); });
+  if (btn) btn.classList.add('active');
+  applyFilter();
+}
+
+function applyFilter() {
+  document.querySelectorAll('.pos-card').forEach(function(c) {
+    var isPaper = c.getAttribute('data-paper') === '1';
+    var show = _filter === 'all' || (_filter === 'paper' && isPaper) || (_filter === 'live' && !isPaper);
+    c.style.display = show ? '' : 'none';
+  });
+}
+
+// Quick risk actions — reuse the existing save endpoints
+function slToCost(id, entry) {
+  var inp = document.getElementById('sl-inp-' + id);
+  if (!inp) return;
+  inp.value = parseFloat(entry).toFixed(2);
+  saveSL(id);
+  showToast('SL moved to cost — position is now risk-free', 'rgba(20,184,166,.4)');
+}
+
+function trailToLtp(id) {
+  var p = _posData[id];
+  var inp = document.getElementById('sl-inp-' + id);
+  if (!inp || !p || !p.ltp) { showToast('Waiting for live price…'); return; }
+  var newSl = Math.round(p.ltp * 0.9 * 100) / 100;
+  if (newSl <= parseFloat(inp.value)) {
+    showToast('Current SL ₹' + inp.value + ' is already above 90% of LTP', 'rgba(245,158,11,.4)');
+    return;
+  }
+  inp.value = newSl.toFixed(2);
+  saveSL(id);
+  showToast('SL trailed to ₹' + newSl.toFixed(2) + ' (90% of LTP)', 'rgba(20,184,166,.4)');
+}
 
 function getCookie(name) {
+  // Prefer the server-rendered token: with cookie domain .sivround.com a
+  // browser can hold two csrftoken cookies (stale host-only + domain-wide),
+  // and reading the wrong one guarantees a 403 on every POST.
+  if (name === 'csrftoken') {
+    var inp = document.querySelector('input[name=csrfmiddlewaretoken]');
+    if (inp && inp.value) return inp.value;
+  }
   var v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
   return v ? v[2] : null;
 }
@@ -405,6 +510,48 @@ function updateKPIs(s) {
 }
 
 function updateCards(positions) {
+  // Remove cards whose position closed since the last poll (target/SL hit,
+  // EOD, auto-exit) — previously they sat on screen as stale forever.
+  // Scan the DOM, not _posData: server-rendered cards exist before any poll.
+  var liveIds = {};
+  positions.forEach(function(p) { liveIds[p.id] = true; });
+  document.querySelectorAll('.pos-card').forEach(function(card) {
+    var m = card.id.match(/card-(\d+)/);
+    if (!m) return;
+    var cid = parseInt(m[1]);
+    if (!liveIds[cid]) {
+      card.style.opacity = '0.25';
+      card.style.transition = 'opacity .5s';
+      setTimeout(function() { card.remove(); }, 550);
+      var old = _posData[cid];
+      showToast(
+        (old ? old.index + ' ' + old.strike + old.option_type : 'A position') +
+        ' closed — check history below', 'rgba(34,197,94,.4)'
+      );
+      delete _posData[cid];
+    }
+  });
+
+  // Toggle empty state
+  var emptyEl = document.querySelector('.empty-state');
+  if (emptyEl) emptyEl.style.display = positions.length ? 'none' : '';
+
+  // Add cards for positions opened since page load (auto trades firing while
+  // the user watches) — previously required a manual page refresh.
+  positions.forEach(function(p) {
+    if (!document.getElementById('card-' + p.id)) {
+      var wrap = document.getElementById('pos-cards-wrap');
+      if (wrap) {
+        wrap.insertAdjacentHTML('afterbegin', buildCard(p));
+        showToast('New position: ' + p.index + ' ' + p.strike + p.option_type, 'rgba(59,130,246,.45)');
+      }
+    }
+  });
+
+  var exitAllBtn = document.getElementById('exit-all-btn');
+  if (exitAllBtn) exitAllBtn.style.display = positions.length ? '' : 'none';
+  applyFilter();
+
   positions.forEach(function(p) {
     var id = p.id;
     var prev = _posData[id];
@@ -447,19 +594,108 @@ function updateCards(positions) {
       pctEl.className = 'pos-pnl-pct ' + (p.pnl_pct >= 0 ? 'p' : 'l');
     }
 
-    // Progress bar
-    var prog = Math.max(0, Math.min(100, p.progress_pct));
+    // Progress on the full SL→T2 span (matches server-rendered bar)
+    var span = (p.target2_price || p.target_price * 1.25) - p.sl_price;
+    var prog = span > 0 ? Math.max(0, Math.min(100, (p.ltp - p.sl_price) / span * 100)) : 0;
     var progEl = document.getElementById('prog-' + id);
     var thumbEl = document.getElementById('thumb-' + id);
     if (progEl) { progEl.style.width = prog + '%'; progEl.className = 'prog-fill ' + (p.pnl_rs >= 0 ? 'p' : 'l'); }
     if (thumbEl) { thumbEl.style.left = prog + '%'; thumbEl.className = 'prog-thumb ' + (p.pnl_rs >= 0 ? 'p' : 'l'); }
 
-    // Card border
+    // Trailing status chip + effective SL display
+    var trailChip = document.getElementById('trail-chip-' + id);
+    if (trailChip) {
+      if (p.half_exited || p.trailing_sl) {
+        trailChip.style.display = '';
+        trailChip.textContent = p.half_exited ? 'T1 BOOKED · TRAILING' : 'TRAILING';
+      } else {
+        trailChip.style.display = 'none';
+      }
+    }
+    if (p.trailing_sl) {
+      var slDisp = document.getElementById('sl-disp-' + id);
+      if (slDisp) slDisp.textContent = '₹' + p.trailing_sl.toFixed(2) + ' ⇡';
+    }
+
+    // Card border (keep new-card animation class off after first update)
     var card = document.getElementById('card-' + id);
     if (card) {
+      var isPaper = card.getAttribute('data-paper');
       card.className = 'pos-card ' + (p.pnl_rs >= 0 ? 'profit' : 'loss');
+      card.setAttribute('data-paper', isPaper);
     }
   });
+}
+
+// Build a full position card for trades opened after page load.
+function buildCard(p) {
+  var esc = function(s) { return String(s == null ? '' : s); };
+  var profitCls = p.pnl_rs >= 0 ? 'profit' : 'loss';
+  var pl = p.pnl_rs >= 0 ? 'p' : 'l';
+  var span = (p.target2_price || p.target_price * 1.25) - p.sl_price;
+  var pos = function(v) { return span > 0 ? Math.max(0, Math.min(100, (v - p.sl_price) / span * 100)).toFixed(1) : 0; };
+  var chips = '';
+  if (p.paper_trade) chips += '<span class="pos-paper-chip">VIRTUAL</span>';
+  else chips += '<span class="pos-live-chip">LIVE</span>';
+  if (p.product_type === 'NRML') chips += '<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>';
+  chips += '<span class="pos-strat-chip">' + esc(p.strategy_label || 'Manual') + '</span>';
+  chips += '<span class="pos-trail-chip" id="trail-chip-' + p.id + '" style="display:none"></span>';
+  return '<div class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '">'
+    + '<div class="pos-card-header">'
+    +   '<span class="pos-instrument">' + esc(p.index) + ' ' + esc(p.strike) + ' ' + esc(p.option_type) + '</span>'
+    +   '<span class="pos-type-badge pos-type-' + esc(p.option_type).toLowerCase() + '">' + esc(p.option_type) + '</span>'
+    +   chips
+    +   '<span class="pos-time" id="time-' + p.id + '">' + esc(p.created_at) + '</span>'
+    + '</div>'
+    + '<div class="pos-pnl-row">'
+    +   '<span class="pos-ltp-label">LTP</span><span class="pos-ltp" id="ltp-' + p.id + '">₹' + p.ltp.toFixed(2) + '</span>'
+    +   '<span style="color:#374151;font-size:11px">·</span>'
+    +   '<span class="pos-pnl-pts ' + pl + '" id="pts-' + p.id + '">' + (p.pnl_pts >= 0 ? '+' : '') + p.pnl_pts.toFixed(2) + ' pts</span>'
+    +   '<span style="color:#374151;font-size:11px">·</span>'
+    +   '<span class="pos-pnl-rs ' + pl + '" id="pnl-' + p.id + '">' + (p.pnl_rs >= 0 ? '+' : '') + '₹' + fmt0(p.pnl_rs) + '</span>'
+    +   '<span class="pos-pnl-pct ' + pl + '" id="pct-' + p.id + '">' + (p.pnl_pct >= 0 ? '+' : '') + p.pnl_pct.toFixed(1) + '%</span>'
+    + '</div>'
+    + '<div class="prog-wrap">'
+    +   '<div class="prog-labels">'
+    +     '<span style="color:#f87171">SL ₹' + Math.round(p.sl_price) + '</span>'
+    +     '<span style="color:#9ca3af">Entry ₹' + Math.round(p.entry_price) + '</span>'
+    +     '<span style="color:#4ade80">T1 ₹' + Math.round(p.target_price) + '</span>'
+    +     '<span style="color:#818cf8">T2 ₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</span>'
+    +   '</div>'
+    +   '<div class="prog-track">'
+    +     '<div class="prog-fill ' + pl + '" id="prog-' + p.id + '" style="width:' + pos(p.ltp) + '%"></div>'
+    +     '<div class="prog-mark" style="left:' + pos(p.entry_price) + '%"></div>'
+    +     '<div class="prog-mark t1" style="left:' + pos(p.target_price) + '%"></div>'
+    +     '<div class="prog-thumb ' + pl + '" id="thumb-' + p.id + '" style="left:' + pos(p.ltp) + '%"></div>'
+    +   '</div>'
+    + '</div>'
+    + '<div class="pos-price-grid">'
+    +   '<div class="pricebox entry"><div class="pricebox-label">Entry</div><div class="pricebox-val">₹' + p.entry_price.toFixed(2) + '</div></div>'
+    +   '<div class="pricebox sl"><div class="pricebox-label">Stop Loss</div><div class="pricebox-val" id="sl-disp-' + p.id + '">₹' + p.sl_price.toFixed(2) + '</div></div>'
+    +   '<div class="pricebox tgt"><div class="pricebox-label">Target 1</div><div class="pricebox-val" id="t1-disp-' + p.id + '">₹' + p.target_price.toFixed(2) + '</div></div>'
+    +   '<div class="pricebox" style="border-color:rgba(99,102,241,.15)"><div class="pricebox-label" style="color:#4b5563">Target 2</div><div class="pricebox-val" style="color:#818cf8">₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</div></div>'
+    + '</div>'
+    + '<div class="adj-row"><span class="adj-label">SL</span>'
+    +   '<button class="adj-btn minus" onclick="adjustSL(' + p.id + ', -0.5)">−</button>'
+    +   '<input class="adj-input" id="sl-inp-' + p.id + '" type="number" value="' + p.sl_price.toFixed(2) + '" step="0.5" min="1">'
+    +   '<button class="adj-btn plus" onclick="adjustSL(' + p.id + ', 0.5)">+</button>'
+    +   '<button class="adj-btn save" onclick="saveSL(' + p.id + ')">Save</button>'
+    +   '<span id="sl-msg-' + p.id + '" style="font-size:10px;color:#4ade80;opacity:0;transition:opacity .3s"></span>'
+    + '</div>'
+    + '<div class="adj-row"><span class="adj-label">T1</span>'
+    +   '<button class="adj-btn minus" onclick="adjustTarget(' + p.id + ', -0.5)">−</button>'
+    +   '<input class="adj-input" id="tgt-inp-' + p.id + '" type="number" value="' + p.target_price.toFixed(2) + '" step="0.5" min="1">'
+    +   '<button class="adj-btn plus" onclick="adjustTarget(' + p.id + ', 0.5)">+</button>'
+    +   '<button class="adj-btn save" onclick="saveTarget(' + p.id + ')">Save</button>'
+    +   '<span id="tgt-msg-' + p.id + '" style="font-size:10px;color:#4ade80;opacity:0;transition:opacity .3s"></span>'
+    + '</div>'
+    + '<div class="pos-actions">'
+    +   '<button class="btn-exit" onclick="exitTrade(' + p.id + ')">Exit Position</button>'
+    +   '<button class="btn-quick" onclick="slToCost(' + p.id + ', ' + p.entry_price + ')">SL → Cost</button>'
+    +   '<button class="btn-quick" onclick="trailToLtp(' + p.id + ')">Lock 90% of LTP</button>'
+    +   '<span style="font-size:10px;color:#374151;align-self:center;margin-left:auto">Lots: ' + p.lots + ' · Qty: ' + p.quantity + '</span>'
+    + '</div>'
+    + '</div>';
 }
 
 function setEl(id, val) {
