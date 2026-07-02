@@ -1076,6 +1076,53 @@ def portfolio_page(request):
             t.live_pnl = float(t.pnl or 0)
             t.live_pnl_pct = 0.0
 
+    # ── P&L attribution (last 30 days of closed trades) ─────────────────
+    # Answers the three questions a headline number can't: which ENGINE
+    # earned it, which EXIT TYPE captured/lost it, and on which DAYS.
+    import datetime as _dt
+    import json as _json
+
+    _cutoff = timezone.now() - _dt.timedelta(days=30)
+    closed_30d = list(
+        AutoTrade.objects.filter(
+            user=request.user, paper_trade=paper, status="CLOSED",
+            closed_at__gte=_cutoff,
+        ).order_by("closed_at")
+    )
+
+    engine_pnl, exit_pnl, daily = {}, {}, {}
+    for t in closed_30d:
+        pnl = float(t.pnl or 0)
+        eng = _strategy_label_from_ref(t.signal_ref)
+        e = engine_pnl.setdefault(eng, {"label": eng, "pnl": 0.0, "trades": 0, "wins": 0})
+        e["pnl"] += pnl
+        e["trades"] += 1
+        e["wins"] += 1 if pnl > 0 else 0
+        code = (t.exit_reason or "MANUAL").upper()
+        x = exit_pnl.setdefault(code, {"code": code, "pnl": 0.0, "trades": 0})
+        x["pnl"] += pnl
+        x["trades"] += 1
+        dk = t.closed_at.astimezone(_IST).date()
+        daily[dk] = daily.get(dk, 0.0) + pnl
+
+    engine_attribution = sorted(engine_pnl.values(), key=lambda x: -x["pnl"])
+    for e in engine_attribution:
+        e["pnl"] = round(e["pnl"], 0)
+        e["win_rate"] = round(e["wins"] / e["trades"] * 100) if e["trades"] else 0
+    exit_attribution = sorted(exit_pnl.values(), key=lambda x: -x["pnl"])
+    for x in exit_attribution:
+        x["pnl"] = round(x["pnl"], 0)
+
+    # Last 14 calendar days for the daily bar chart (gaps = flat days)
+    _today_ist = timezone.now().astimezone(_IST).date()
+    daily_chart = [
+        {
+            "d": (_today_ist - _dt.timedelta(days=i)).strftime("%d %b"),
+            "pnl": round(daily.get(_today_ist - _dt.timedelta(days=i), 0.0), 0),
+        }
+        for i in range(13, -1, -1)
+    ]
+
     profile = _get_or_create_profile(request.user)
     return render(
         request,
@@ -1088,6 +1135,10 @@ def portfolio_page(request):
             "paper_mode": paper,
             "mode_label": "VIRTUAL" if paper else "LIVE",
             "profile": profile,
+            "engine_attribution": engine_attribution,
+            "exit_attribution": exit_attribution,
+            "daily_chart_json": _json.dumps(daily_chart),
+            "closed_30d_count": len(closed_30d),
         },
     )
 

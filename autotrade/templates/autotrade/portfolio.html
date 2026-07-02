@@ -261,6 +261,87 @@
   </div>
 </div>
 
+<!-- ── P&L ATTRIBUTION (30d closed trades) ── -->
+{% if closed_30d_count %}
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:16px">
+
+  <!-- By engine -->
+  <div style="background:var(--bg-card,#0f1623);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px 16px">
+    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#6b7280;margin-bottom:10px">₹ by Engine — 30d ({{ closed_30d_count }} closed)</div>
+    {% for e in engine_attribution %}
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">
+      <span style="font-size:11px;font-weight:700;color:#e2e8f0;flex:1">{{ e.label }}</span>
+      <span style="font-size:9px;color:#6b7280">{{ e.trades }}t · {{ e.win_rate }}%</span>
+      <span style="font-size:12px;font-weight:800;font-family:monospace;color:{% if e.pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
+        {% if e.pnl >= 0 %}+{% endif %}₹{{ e.pnl|floatformat:0 }}
+      </span>
+    </div>
+    {% endfor %}
+  </div>
+
+  <!-- By exit type -->
+  <div style="background:var(--bg-card,#0f1623);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px 16px">
+    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#6b7280;margin-bottom:10px">₹ by Exit Type — 30d</div>
+    {% for x in exit_attribution %}
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">
+      <span style="font-size:11px;font-weight:700;color:#e2e8f0;flex:1">{{ x.code }}</span>
+      <span style="font-size:9px;color:#6b7280">{{ x.trades }} trade{{ x.trades|pluralize }}</span>
+      <span style="font-size:12px;font-weight:800;font-family:monospace;color:{% if x.pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
+        {% if x.pnl >= 0 %}+{% endif %}₹{{ x.pnl|floatformat:0 }}
+      </span>
+    </div>
+    {% endfor %}
+    <div style="font-size:8px;color:#4b5563;margin-top:8px">TARGET/TRAIL_SL should dominate; big SL/EOD numbers mean exits need work</div>
+  </div>
+
+  <!-- Daily bars -->
+  <div style="background:var(--bg-card,#0f1623);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px 16px">
+    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#6b7280;margin-bottom:10px">Daily P&L — last 14 days</div>
+    <canvas id="pnl-daily-chart" height="120"></canvas>
+  </div>
+</div>
+
+<script>
+(function(){
+  var DATA = {{ daily_chart_json|safe }};
+  function draw(){
+    var el = document.getElementById('pnl-daily-chart');
+    if(!el || typeof Chart === 'undefined') return;
+    new Chart(el.getContext('2d'), {
+      type: 'bar',
+      data: {
+        labels: DATA.map(function(p){return p.d;}),
+        datasets: [{
+          data: DATA.map(function(p){return p.pnl;}),
+          backgroundColor: DATA.map(function(p){return p.pnl >= 0 ? 'rgba(34,197,94,.55)' : 'rgba(239,68,68,.55)';}),
+          borderRadius: 3,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: {display:false}, tooltip: { callbacks: {
+          label: function(c){ return (c.parsed.y >= 0 ? '+' : '') + '₹' + c.parsed.y.toLocaleString('en-IN'); }
+        }}},
+        scales: {
+          x: { ticks: {color:'#475569', font:{size:8}}, grid: {display:false} },
+          y: { ticks: {color:'#475569', font:{size:8},
+                 callback: function(v){ return '₹' + v; } },
+               grid: {color:'rgba(255,255,255,.04)'} }
+        }
+      }
+    });
+  }
+  if (typeof Chart !== 'undefined') { draw(); }
+  else {
+    var s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js';
+    s.onload = draw;
+    document.head.appendChild(s);
+  }
+})();
+</script>
+{% endif %}
+
 <!-- Master controls + section heading -->
 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
   <div class="pos-title">
