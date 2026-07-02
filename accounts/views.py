@@ -2962,6 +2962,48 @@ def events_calendar(request):
     cal = _cal.Calendar(firstweekday=0)
     weeks = cal.monthdayscalendar(view_date.year, view_date.month)
 
+    # ── Algo layer ────────────────────────────────────────────────────────
+    # What the AUTO engine does on each event day (mirrors
+    # buyer_protection.iv_event_entry_gate + market_events score penalty):
+    #   HIGH   → auto entries blocked all day
+    #   MEDIUM → confidence penalty, trading allowed
+    #   LOW    → no algo impact
+    def _algo_action(ev):
+        if ev.severity == "HIGH":
+            return "AUTO BLOCKED", "blocked", "Auto engine takes no fresh entries this day"
+        if ev.severity == "MEDIUM":
+            return "CONF PENALTY", "penalty", "Engine trades with a confidence-score penalty"
+        return "NO IMPACT", "normal", "No algo behaviour change"
+
+    # Materialize first: annotating a queryset's instances is lost when the
+    # template iterates it again (fresh query → fresh instances).
+    events = list(events)
+    upcoming_7d = list(upcoming_7d)
+    for ev in events + upcoming_7d:
+        ev.algo_label, ev.algo_css, ev.algo_tip = _algo_action(ev)
+
+    next_blackout = (
+        MarketEvent.objects.filter(date__gte=today, severity="HIGH")
+        .order_by("date")
+        .first()
+    )
+    today_blocked = MarketEvent.objects.filter(date=today, severity="HIGH").exists()
+    today_penalty = (
+        not today_blocked
+        and MarketEvent.objects.filter(date=today, severity="MEDIUM").exists()
+    )
+
+    # Weekly 0DTE days in the viewed month (NIFTY expires Tue, SENSEX Thu)
+    _days_in_month = _cal.monthrange(view_date.year, view_date.month)[1]
+    zdte_tuesdays = set()
+    zdte_thursdays = set()
+    for d in range(1, _days_in_month + 1):
+        wd = datetime.date(view_date.year, view_date.month, d).weekday()
+        if wd == 1:
+            zdte_tuesdays.add(d)
+        elif wd == 3:
+            zdte_thursdays.add(d)
+
     context = {
         "active_nav": "events_calendar",
         "page_title": "Events Calendar",
@@ -2972,6 +3014,11 @@ def events_calendar(request):
         "upcoming_7d": upcoming_7d,
         "today": today,
         "events": events,
+        "next_blackout": next_blackout,
+        "today_blocked": today_blocked,
+        "today_penalty": today_penalty,
+        "zdte_tuesdays": zdte_tuesdays,
+        "zdte_thursdays": zdte_thursdays,
     }
     return render(request, "accounts/events_calendar.html", context)
 

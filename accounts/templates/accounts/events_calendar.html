@@ -56,6 +56,21 @@
 .sev-MEDIUM{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.2)}
 .sev-LOW{background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2)}
 .bias-pill{font-size:8px;padding:2px 7px;border-radius:5px;font-weight:600;flex-shrink:0;background:var(--bg-panel);color:var(--text-muted);border:1px solid var(--border)}
+
+/* Algo behaviour chips */
+.algo-pill{font-size:8px;padding:2px 7px;border-radius:5px;font-weight:800;flex-shrink:0;letter-spacing:.3px}
+.algo-blocked{background:rgba(239,68,68,.15);color:#ef4444;border:1px solid rgba(239,68,68,.3)}
+.algo-penalty{background:rgba(245,158,11,.12);color:#f59e0b;border:1px solid rgba(245,158,11,.25)}
+.algo-normal{background:rgba(34,197,94,.08);color:#22c55e;border:1px solid rgba(34,197,94,.2)}
+
+/* 0DTE expiry markers in calendar cells */
+.zdte-tag{display:inline-block;font-size:7px;font-weight:800;padding:1px 4px;border-radius:3px;background:rgba(168,85,247,.12);color:#c084fc;border:1px solid rgba(168,85,247,.25);margin-bottom:2px;text-decoration:none}
+
+/* Algo status banner */
+.algo-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:var(--radius-md);margin-bottom:14px;font-size:11px;font-weight:700}
+.algo-banner.ok{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.22);color:#22c55e}
+.algo-banner.warn{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);color:#f59e0b}
+.algo-banner.blocked{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.28);color:#ef4444}
 </style>
 {% endblock %}
 
@@ -66,6 +81,25 @@
     <span style="font-size:10px;color:var(--text-muted)">High-impact events that can move F&O markets ≥1%</span>
   </div>
 
+  <!-- ── ALGO STATUS — what the engine does about these events ── -->
+  <div class="algo-banner {% if today_blocked %}blocked{% elif today_penalty %}warn{% else %}ok{% endif %}">
+    {% if today_blocked %}
+      🚫 TODAY: auto entries BLOCKED — HIGH-impact event day (manual trading still available)
+    {% elif today_penalty %}
+      ⚠ TODAY: engine trades with a confidence penalty — MEDIUM-impact event day
+    {% else %}
+      ✓ TODAY: no event restrictions — engine trades normally
+    {% endif %}
+    {% if next_blackout %}
+    <span style="margin-left:auto;font-weight:600;color:var(--text-muted);font-size:10px">
+      Next auto-trading blackout:
+      <strong style="color:#ef4444">{{ next_blackout.date|date:"D d M" }}</strong>
+      — {{ next_blackout.title|truncatechars:40 }}
+      ({% if next_blackout.date == today %}today{% else %}in {{ next_blackout.date|timeuntil }}{% endif %})
+    </span>
+    {% endif %}
+  </div>
+
   {% if upcoming_7d %}
   <div style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--text-muted);margin-bottom:8px">Next 7 Days</div>
   <div class="upcoming-strip">
@@ -74,6 +108,7 @@
       <div class="ue-date">{{ e.date|date:"D, d M" }}</div>
       <div class="ue-title">{{ e.title }}</div>
       <div class="ue-days">{% if e.date == today %}Today{% elif e.date == today|add:"1" %}Tomorrow{% else %}In {{ e.date|timeuntil }}{% endif %} · {{ e.severity }}</div>
+      <div style="margin-top:5px"><span class="algo-pill algo-{{ e.algo_css }}" title="{{ e.algo_tip }}">{{ e.algo_label }}</span></div>
     </div>
     {% endfor %}
   </div>
@@ -101,6 +136,8 @@
       {% with date_str=view_date.year|stringformat:"d"|add:"-"|add:view_date.month|stringformat:"d"|add:"-"|add:day|stringformat:"d" %}
       <div class="cal-day {% if view_date.year == today.year and view_date.month == today.month and day == today.day %}today-cell{% endif %}">
         <div class="cal-day-num">{{ day }}</div>
+        {% if day in zdte_tuesdays %}<a href="/marketdata/0dte/?index=NIFTY" class="zdte-tag" title="NIFTY weekly expiry — 0DTE War Room">⚡ NIFTY 0DTE</a>{% endif %}
+        {% if day in zdte_thursdays %}<a href="/marketdata/0dte/?index=SENSEX" class="zdte-tag" title="SENSEX weekly expiry — 0DTE War Room">⚡ SENSEX 0DTE</a>{% endif %}
         {% for key, ev_list in events_by_date.items %}
           {% if key|slice:"-2:" == day|stringformat:"02d" and key|slice:"5:7" == view_date.month|stringformat:"02d" %}
             {% for e in ev_list %}
@@ -130,8 +167,14 @@
         <div class="ev-title">{{ e.title }}</div>
         <div class="ev-type">{{ e.get_event_type_display }}{% if e.notes %} · {{ e.notes|truncatechars:60 }}{% endif %}</div>
       </div>
+      {% if e.actual_nifty_move_pct is not None %}
+      <span class="bias-pill" style="font-family:var(--mono);{% if e.actual_nifty_move_pct >= 0 %}color:#22c55e{% else %}color:#ef4444{% endif %}" title="Actual NIFTY move on event day">
+        actual {{ e.actual_nifty_move_pct|floatformat:2 }}%
+      </span>
+      {% endif %}
       <span class="sev-pill sev-{{ e.severity }}">{{ e.severity }}</span>
       <span class="bias-pill">{{ e.expected_bias }}</span>
+      <span class="algo-pill algo-{{ e.algo_css }}" title="{{ e.algo_tip }}">{{ e.algo_label }}</span>
     </div>
     {% endfor %}
   </div>
