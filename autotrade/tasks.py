@@ -1117,6 +1117,14 @@ def _close_trade(trade, exit_price: float, reason: str):
         "Trade %d closed: %s exit=%.2f pnl=%.2f", trade.id, reason, exit_price, pnl
     )
 
+    # Auto-journal: every closed trade writes its own diary entry (fail-soft)
+    try:
+        from .services.auto_journal import journal_trade_close
+
+        journal_trade_close(trade)
+    except Exception:
+        pass
+
 
 def _ltp_for_trade(trade):
     if trade.paper_trade:

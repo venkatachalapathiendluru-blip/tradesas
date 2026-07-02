@@ -133,6 +133,14 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
         except Exception:
             pass
 
+    # Auto-journal: every closed trade writes its own diary entry (fail-soft)
+    try:
+        from .services.auto_journal import journal_trade_close
+
+        journal_trade_close(trade)
+    except Exception:
+        pass
+
     return pnl
 
 
