@@ -463,6 +463,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketdata.generate_secondary_signals",
         "schedule": crontab(minute="*/5", hour="9-15", day_of_week="1-5"),
     },
+    # Pipeline health watchdog — Telegram-alerts the owner when the feed,
+    # Upstox token, monitor/secondary tasks or system cron silently die.
+    "pipeline-watchdog": {
+        "task": "marketdata.pipeline_watchdog",
+        "schedule": crontab(minute="*/10", hour="9-15", day_of_week="1-5"),
+    },
     # EOD close all open positions at 3:28 PM
     "autotrade-eod-close": {
         "task": "autotrade.eod_close_all",

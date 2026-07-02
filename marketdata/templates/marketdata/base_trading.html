@@ -276,11 +276,9 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">Open Trades</span>
       <span class="nav-badge" style="background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)">Live</span>
     </a>
-    <a href="/autotrade/simulator/" class="nav-item {% if active_nav == 'simulator' %}active{% endif %}" data-tip="Virtual paper-trading simulator with portfolio tracking">
-      <div class="nav-ico"><i class="bi bi-cpu"></i></div>
-      <span class="nav-label">Simulator</span>
-      <span class="nav-badge" style="background:rgba(251,191,36,.12);color:#fbbf24;border:1px solid rgba(251,191,36,.2)">Paper</span>
-    </a>
+    <!-- Simulator removed from nav — fully redundant (same paper AutoTrade
+         rows/endpoints as Open Trades + Option Chain); URL still works -->
+
     <a href="/autotrade/multi-leg/" class="nav-item {% if active_nav == 'multi_leg' %}active{% endif %}" data-tip="Spreads · straddles · combo strategies">
       <div class="nav-ico"><i class="bi bi-layers-fill"></i></div>
       <span class="nav-label">Multi-Leg</span>

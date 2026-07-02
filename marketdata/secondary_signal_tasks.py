@@ -314,6 +314,16 @@ def _run_index(index: str, now_ist) -> list[str]:
 def generate_secondary_signals(self):
     """Persist secondary-engine signals on schedule (see module docstring)."""
     now_ist = datetime.datetime.now(_IST)
+
+    # Heartbeat for the pipeline watchdog — set even outside the save window
+    # so the watchdog knows the task is scheduled and alive.
+    try:
+        import time as _time
+
+        cache.set("hb:secondary_signals", _time.time(), 7200)
+    except Exception:
+        pass
+
     if not _market_save_ok(now_ist):
         return "outside save window"
 

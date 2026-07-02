@@ -15,6 +15,10 @@ from marketdata.secondary_signal_tasks import (  # noqa: F401
     generate_secondary_signals,
 )
 
+from marketdata.watchdog_tasks import (  # noqa: F401
+    pipeline_watchdog,
+)
+
 from marketdata.mse_tasks import (  # noqa: F401
     mse_capture_opening_range,
     mse_warmup_cache,

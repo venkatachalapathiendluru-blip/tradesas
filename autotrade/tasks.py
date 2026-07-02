@@ -761,6 +761,16 @@ def monitor_positions():
     if not _is_market_hours():
         return "outside market hours"
 
+    # Heartbeat for the pipeline watchdog — proves this task is alive
+    try:
+        import time as _time
+
+        from django.core.cache import cache as _hb_cache
+
+        _hb_cache.set("hb:monitor_positions", _time.time(), 7200)
+    except Exception:
+        pass
+
     from .models import AutoTrade, AutoTradeProfile
 
     # ── Max-drawdown circuit breaker (per user) ───────────────────────────────
