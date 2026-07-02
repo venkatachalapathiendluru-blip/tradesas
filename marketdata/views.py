@@ -14571,12 +14571,21 @@ def signal_history(request):
         "EXPIRED": "Expired",
     }
 
-    qs = _TS.objects.filter(signal_type="MAIN").order_by("-generated_at")
+    # ALL strategies — the old signal_type="MAIN" filter silently hid every
+    # SCALP-type signal (Scalp/Volume Profile/Smart Money save with
+    # signal_type="SCALP"), i.e. most of the platform's signal flow was
+    # invisible on its own log page.
+    qs = _TS.objects.filter(direction__in=["CE", "PE"]).order_by("-generated_at")
     if index_filter and index_filter in indices:
         qs = qs.filter(index=index_filter)
-    qs = qs[:200]
+    qs = qs[:300]
 
     import json as _json
+
+    _STRAT_LABELS = {
+        "TREND": "Trend", "SCALP": "Scalp", "VOLPROFILE": "Vol Profile",
+        "SMARTMONEY": "Smart Money", "NIGHTPLAN": "Night Plan", "HARMONICS": "Harmonics",
+    }
 
     rows = []
     rows_json_list = []
@@ -14600,6 +14609,8 @@ def signal_history(request):
             "weekday": gen_ist.strftime("%a"),
             "index": s.index,
             "direction": s.direction,
+            "strategy": s.strategy_source or "TREND",
+            "strategy_label": _STRAT_LABELS.get(s.strategy_source, s.strategy_source or "Trend"),
             "strike": s.strike or "",
             "spot": s.spot or 0,
             "atm": s.atm or 0,
@@ -14638,6 +14649,38 @@ def signal_history(request):
     win_rate = round(wins / (wins + losses) * 100) if (wins + losses) else 0
     valid_pnls = [r["pnl_pct"] for r in resolved if r["pnl_pct"] is not None]
     total_pnl = round(sum(valid_pnls), 1) if valid_pnls else 0
+
+    # ── Per-strategy performance — which engine actually earns money ─────
+    strategy_stats = []
+    _by_strat = {}
+    for r in rows:
+        st = _by_strat.setdefault(
+            r["strategy"],
+            {
+                "strategy": r["strategy"],
+                "label": r["strategy_label"],
+                "total": 0, "wins": 0, "losses": 0, "expired": 0,
+                "active": 0, "pnls": [],
+            },
+        )
+        st["total"] += 1
+        if r["is_win"]:
+            st["wins"] += 1
+        elif r["is_loss"]:
+            st["losses"] += 1
+        elif r["outcome"] == "EXPIRED":
+            st["expired"] += 1
+        elif r["outcome"] == "PENDING":
+            st["active"] += 1
+        if r["pnl_pct"] is not None and r["outcome"] != "PENDING":
+            st["pnls"].append(r["pnl_pct"])
+    for st in _by_strat.values():
+        decided = st["wins"] + st["losses"]
+        st["win_rate"] = round(st["wins"] / decided * 100) if decided else 0
+        st["avg_pnl"] = round(sum(st["pnls"]) / len(st["pnls"]), 1) if st["pnls"] else 0
+        st["total_pnl"] = round(sum(st["pnls"]), 1) if st["pnls"] else 0
+        del st["pnls"]
+    strategy_stats = sorted(_by_strat.values(), key=lambda x: -x["total"])
 
     # Group rows by day for daily-history view
     days = []
@@ -14680,6 +14723,7 @@ def signal_history(request):
             "losses": losses,
             "win_rate": win_rate,
             "total_pnl": total_pnl,
+            "strategy_stats": strategy_stats,
         },
     )
 

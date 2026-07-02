@@ -330,6 +330,31 @@
 
   </div>
 
+  <!-- ── PER-STRATEGY PERFORMANCE — which engine earns ── -->
+  {% if strategy_stats %}
+  <div class="filter-section" style="margin-bottom:12px">
+    <div style="font-size:10px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:8px">Engine Performance (last {{ rows|length }} signals)</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">
+      {% for st in strategy_stats %}
+      <div style="background:var(--bg-card,rgba(255,255,255,.03));border:1px solid var(--b);border-radius:10px;padding:9px 12px;cursor:pointer"
+           onclick="setFilter('strategy','{{ st.strategy }}',null)" title="Click to filter to {{ st.label }}">
+        <div style="display:flex;align-items:baseline;gap:6px">
+          <span style="font-size:11px;font-weight:800;color:var(--t1)">{{ st.label }}</span>
+          <span style="font-size:9px;color:var(--t3)">{{ st.total }} sig</span>
+        </div>
+        <div style="display:flex;align-items:baseline;gap:8px;margin-top:3px">
+          <span style="font-size:16px;font-weight:900;font-family:var(--mono);color:{% if st.win_rate >= 55 %}#69f0ae{% elif st.win_rate >= 40 %}#ffd54f{% else %}#ef9a9a{% endif %}">{{ st.win_rate }}%</span>
+          <span style="font-size:10px;color:var(--t2)">{{ st.wins }}W · {{ st.losses }}L{% if st.active %} · {{ st.active }}●{% endif %}</span>
+        </div>
+        <div style="font-size:10px;font-family:var(--mono);color:{% if st.total_pnl >= 0 %}#69f0ae{% else %}#ef9a9a{% endif %};margin-top:2px">
+          Σ {% if st.total_pnl >= 0 %}+{% endif %}{{ st.total_pnl }}% · avg {% if st.avg_pnl >= 0 %}+{% endif %}{{ st.avg_pnl }}%
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <!-- ── FILTER BAR ── -->
   <div class="filter-section">
     <div class="filter-row">
@@ -354,6 +379,17 @@
         <button class="fp active" data-group="dir" data-val="all" onclick="setFilter('dir','all',this)">All</button>
         <button class="fp f-ce"   data-group="dir" data-val="CE"  onclick="setFilter('dir','CE',this)">▲ CE</button>
         <button class="fp f-pe"   data-group="dir" data-val="PE"  onclick="setFilter('dir','PE',this)">▼ PE</button>
+      </div>
+
+      <div class="filter-group">
+        <span class="filter-lbl">Engine</span>
+        <button class="fp active" data-group="strategy" data-val="all" onclick="setFilter('strategy','all',this)">All</button>
+        <button class="fp" data-group="strategy" data-val="TREND" onclick="setFilter('strategy','TREND',this)">Trend</button>
+        <button class="fp" data-group="strategy" data-val="SCALP" onclick="setFilter('strategy','SCALP',this)">Scalp</button>
+        <button class="fp" data-group="strategy" data-val="VOLPROFILE" onclick="setFilter('strategy','VOLPROFILE',this)">VP</button>
+        <button class="fp" data-group="strategy" data-val="SMARTMONEY" onclick="setFilter('strategy','SMARTMONEY',this)">SM</button>
+        <button class="fp" data-group="strategy" data-val="NIGHTPLAN" onclick="setFilter('strategy','NIGHTPLAN',this)">Night</button>
+        <button class="fp" data-group="strategy" data-val="HARMONICS" onclick="setFilter('strategy','HARMONICS',this)">Harm</button>
       </div>
 
       <div class="filter-group">
@@ -412,8 +448,9 @@
         <tr class="row-{{ r.outcome_css }}"
             data-outcome="{{ r.outcome_css }}"
             data-dir="{{ r.direction }}"
+            data-strategy="{{ r.strategy }}"
             data-day="{{ day.date_str }}"
-            data-search="{{ r.date_str }} {{ r.time_str }} {{ r.weekday }} {{ r.direction }} {{ r.strike }} {{ r.index }} {{ r.outcome_label }}"
+            data-search="{{ r.date_str }} {{ r.time_str }} {{ r.weekday }} {{ r.direction }} {{ r.strike }} {{ r.index }} {{ r.outcome_label }} {{ r.strategy_label }}"
             onclick="openModal({{ r.id }})"
             style="cursor:pointer;">
 
@@ -426,11 +463,12 @@
           <!-- Index -->
           <td><span class="idx-badge">{{ r.index }}</span></td>
 
-          <!-- Signal direction -->
+          <!-- Signal direction + engine -->
           <td>
             <span class="dir-badge {{ r.direction }}">
               {% if r.direction == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}
             </span>
+            <div style="font-size:9px;font-weight:700;color:#a5b4fc;margin-top:2px">{{ r.strategy_label }}</div>
           </td>
 
           <!-- Strike -->
@@ -588,7 +626,7 @@
   let shData = [];
   try { shData = JSON.parse(document.getElementById('sh-data').textContent); } catch(e){}
 
-  const filters = { outcome: 'all', dir: 'all' };
+  const filters = { outcome: 'all', dir: 'all', strategy: 'all' };
   const _hasIndexParam = window.location.search.includes('index=');
   if(_hasIndexParam){ const rb=document.getElementById('reset-filters-btn'); if(rb) rb.style.display=''; }
 
@@ -602,7 +640,10 @@
   window.setFilter = function(group, val, btn){
     filters[group] = val;
     document.querySelectorAll(`[data-group="${group}"]`).forEach(b=>b.classList.remove('active'));
-    btn.classList.add('active');
+    // btn may be null when called from an engine-performance card — activate
+    // the matching filter pill instead so the UI stays in sync.
+    if(!btn) btn = document.querySelector(`[data-group="${group}"][data-val="${val}"]`);
+    if(btn) btn.classList.add('active');
     applyFilters();
   };
 
@@ -625,6 +666,7 @@
         else if(filters.outcome==='active') ok = oc==='active';
       }
       if(filters.dir!=='all' && dir!==filters.dir) ok=false;
+      if(filters.strategy!=='all' && (row.dataset.strategy||'TREND')!==filters.strategy) ok=false;
       if(q && !src.includes(q)) ok=false;
       row.style.display = ok ? '' : 'none';
       if(ok){ visible++; dayVisible[day]=true; }

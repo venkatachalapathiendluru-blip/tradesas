@@ -290,6 +290,9 @@
   <a href="/performance/" class="idx-tab">
     <i class="bi bi-graph-up-arrow" style="margin-right:4px"></i>Performance
   </a>
+  <a href="/marketdata/signal-log/" class="idx-tab" title="Every signal from every engine, with per-strategy win rates">
+    <i class="bi bi-clock-history" style="margin-right:4px"></i>Full History &amp; Engine Stats
+  </a>
 </div>
 
 <!-- Market status banner -->
@@ -558,7 +561,9 @@
               <span style="font-size:9px;background:rgba(255,77,109,.1);color:var(--danger);border-radius:4px;padding:1px 7px;font-family:var(--mono)">⚡ {{ sig.event_risk }}</span>
               {% endif %}
             </div>
-            <div class="sc-strike">{{ index }} {{ sig.strike }}{{ sig.direction }}</div>
+            <div class="sc-strike">{{ index }} {{ sig.strike }}{{ sig.direction }}
+              <span style="font-size:9px;font-weight:700;color:#a5b4fc;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.22);border-radius:4px;padding:1px 7px;vertical-align:middle;margin-left:6px">{{ sig.get_strategy_source_display }}</span>
+            </div>
             <div class="sc-time">Spot {{ sig.spot|floatformat:0 }} · VIX {{ sig.vix|floatformat:1 }} · PCR {{ sig.pcr|floatformat:2 }}</div>
           </div>
           <div style="text-align:right">
