@@ -203,6 +203,8 @@ def _legacy_execute(
                 target_price,
                 confidence,
                 signal_ref,
+                apply_engine_weight=True,
+                strategy_source="TREND",
             )
         except Exception as exc:
             logger.error("Legacy execute failed for %s: %s", profile.user.username, exc)
@@ -278,6 +280,8 @@ def _execute_for_user(
     confidence,
     signal_ref,
     product_type="MIS",
+    apply_engine_weight=False,
+    strategy_source="TREND",
 ):
     from .models import AutoTrade
     from django.utils import timezone
@@ -331,6 +335,25 @@ def _execute_for_user(
             (float(entry_price) - float(sl_price)) * lot_size,
             float(profile.daily_loss_limit or 3000) / 3.0,
         )
+
+    # ── Engine auto-weighting (automatic paths only) ─────────────────────
+    # Scale size by the engine's rolling 30-day win rate; a sub-35% engine
+    # is auto-disabled (signals still recorded, manual execution untouched).
+    if apply_engine_weight:
+        from .services.engine_weights import apply_weight_to_lots
+
+        _lots, _w_info = apply_weight_to_lots(_lots, strategy_source, index)
+        if _lots <= 0:
+            logger.warning(
+                "[ENGINE WEIGHT] %s auto-execution disabled for %s: %s",
+                strategy_source, user.username, _w_info["reason"],
+            )
+            return
+        if _w_info["weight"] < 1.0:
+            logger.info(
+                "[ENGINE WEIGHT] %s sized ×%.2f for %s (%s)",
+                strategy_source, _w_info["weight"], user.username, _w_info["reason"],
+            )
     qty = _lots * lot_size
 
     # ── Atomic gate: open_count + dedup inside a row-level lock ──────────────
@@ -637,6 +660,19 @@ def paper_trade_signal(
     LOT_MAP = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
     lot_size = LOT_MAP.get(index.upper(), 65)
     today = timezone.now().date()
+
+    # Engine auto-weighting: a weight-0 engine doesn't open paper positions
+    # either — its paper stats would keep "improving" the numbers of an
+    # engine that live users are blocked from following.
+    from .services.engine_weights import get_engine_weight
+
+    _w_info = get_engine_weight("TREND", index)
+    if _w_info["weight"] <= 0:
+        logger.warning(
+            "[ENGINE WEIGHT] paper_trade_signal skipped for %s: %s",
+            index, _w_info["reason"],
+        )
+        return "engine auto-disabled by win-rate weight"
 
     live_ltp = _get_live_ltp(index, strike, option_type) or float(entry_price)
     if live_ltp <= 0:

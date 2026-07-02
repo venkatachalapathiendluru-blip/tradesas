@@ -14674,12 +14674,23 @@ def signal_history(request):
             st["active"] += 1
         if r["pnl_pct"] is not None and r["outcome"] != "PENDING":
             st["pnls"].append(r["pnl_pct"])
+    try:
+        from autotrade.services.engine_weights import get_engine_weight as _gew
+    except Exception:
+        _gew = None
     for st in _by_strat.values():
         decided = st["wins"] + st["losses"]
         st["win_rate"] = round(st["wins"] / decided * 100) if decided else 0
         st["avg_pnl"] = round(sum(st["pnls"]) / len(st["pnls"]), 1) if st["pnls"] else 0
         st["total_pnl"] = round(sum(st["pnls"]), 1) if st["pnls"] else 0
         del st["pnls"]
+        # Live auto-execution weight (30d rolling, all indices)
+        if _gew:
+            _w = _gew(st["strategy"], index_filter or None)
+            st["weight"] = _w["weight"]
+            st["weight_reason"] = _w["reason"]
+        else:
+            st["weight"], st["weight_reason"] = 1.0, ""
     strategy_stats = sorted(_by_strat.values(), key=lambda x: -x["total"])
 
     # Group rows by day for daily-history view

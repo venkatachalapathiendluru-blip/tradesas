@@ -341,6 +341,9 @@
         <div style="display:flex;align-items:baseline;gap:6px">
           <span style="font-size:11px;font-weight:800;color:var(--t1)">{{ st.label }}</span>
           <span style="font-size:9px;color:var(--t3)">{{ st.total }} sig</span>
+          <span title="{{ st.weight_reason }}" style="margin-left:auto;font-size:9px;font-weight:800;font-family:var(--mono);padding:1px 6px;border-radius:4px;{% if st.weight >= 1 %}background:rgba(34,197,94,.1);color:#69f0ae;border:1px solid rgba(34,197,94,.25){% elif st.weight > 0 %}background:rgba(245,158,11,.1);color:#ffd54f;border:1px solid rgba(245,158,11,.25){% else %}background:rgba(239,68,68,.12);color:#ef9a9a;border:1px solid rgba(239,68,68,.3){% endif %}">
+            {% if st.weight > 0 %}AUTO ×{{ st.weight }}{% else %}AUTO OFF{% endif %}
+          </span>
         </div>
         <div style="display:flex;align-items:baseline;gap:8px;margin-top:3px">
           <span style="font-size:16px;font-weight:900;font-family:var(--mono);color:{% if st.win_rate >= 55 %}#69f0ae{% elif st.win_rate >= 40 %}#ffd54f{% else %}#ef9a9a{% endif %}">{{ st.win_rate }}%</span>

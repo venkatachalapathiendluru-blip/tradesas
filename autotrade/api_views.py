@@ -856,6 +856,29 @@ def quick_execute(request):
     # overnight. Everything else stays intraday MIS.
     product_type = "NRML" if "NIGHTPLAN" in signal_ref.upper() else "MIS"
 
+    # Engine auto-weighting applies to the AUTOMATIC executor only
+    # (signal_ref 'WAR_ROOM_AUTO:<SOURCE>:<id>'). A sub-35% win-rate engine
+    # is blocked from auto-firing; explicit human clicks are never blocked.
+    if signal_ref.upper().startswith("WAR_ROOM_AUTO:"):
+        try:
+            _src = signal_ref.split(":")[1].upper()
+        except IndexError:
+            _src = "TREND"
+        from .services.engine_weights import get_engine_weight
+
+        _w = get_engine_weight(_src, index)
+        if _w["weight"] <= 0:
+            return JsonResponse(
+                {
+                    "ok": False,
+                    "error": (
+                        f"{_src} auto-execution paused — {_w['reason']}. "
+                        "You can still execute manually from the signal card."
+                    ),
+                },
+                status=400,
+            )
+
     if not strike:
         return JsonResponse({"ok": False, "error": "Strike is required"}, status=400)
     if option_type not in ("CE", "PE"):
