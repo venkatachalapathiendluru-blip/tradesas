@@ -177,6 +177,28 @@ def run_all_futures_strategies() -> str:
     return f"futures strategies: {executed} executed, {skipped} skipped"
 
 
+def _record_dep_status(dep, plugin_name: str, actionable: bool, rationale: str):
+    """Cache the last evaluation so the UI can show WHY a bot is waiting."""
+    try:
+        import datetime as _dt
+
+        import pytz as _pytz
+        from django.core.cache import cache as _c
+
+        _c.set(
+            f"dep_status:{dep.id}",
+            {
+                "ts": _dt.datetime.now(_pytz.timezone("Asia/Kolkata")).strftime("%H:%M"),
+                "plugin": plugin_name,
+                "actionable": actionable,
+                "rationale": str(rationale)[:160],
+            },
+            7200,
+        )
+    except Exception:
+        pass
+
+
 def _process_deployment(dep, plugins: dict) -> bool:
     """Process a single StrategyDeployment. Returns True if a trade was placed."""
     from autotrade.models import FuturesPosition, AutoTradeProfile
@@ -223,7 +245,15 @@ def _process_deployment(dep, plugins: dict) -> bool:
         signal = plugin.generate_signal(market_data)
     except Exception as exc:
         logger.error("[FUTURES RUNNER] Plugin %s error: %s", plugin_name, exc)
+        _record_dep_status(dep, plugin_name, False, f"plugin error: {str(exc)[:80]}")
         return False
+
+    # Persist WHY for the UI — a bot silently sitting in WAITING for days is
+    # indistinguishable from a broken one unless the last evaluation is shown.
+    _record_dep_status(
+        dep, plugin_name, bool(signal.is_actionable),
+        getattr(signal, "rationale", "") or "no rationale",
+    )
 
     if not signal.is_actionable:
         return False

@@ -1,5 +1,6 @@
 import logging
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from accounts.decorators import pro_required
 from django.shortcuts import render, redirect
@@ -1564,6 +1565,9 @@ def my_algos(request):
                     dep.deployed_at.strftime("%d %b %Y") if dep.deployed_at else "—"
                 ),
                 "order_type": "LIVE" if not dep.paper_mode else "VIRTUAL",
+                # Last plugin evaluation (written by futures_runner every 5 min)
+                # — shows WHY a WAITING bot is waiting instead of dead silence.
+                "last_eval": cache.get(f"dep_status:{dep.id}"),
             }
         )
 

@@ -900,6 +900,43 @@
 </div>
 {% endwith %}
 
+{% if top_buys %}
+<!-- ── TOP OPTION BUYS — best live setup per index, engine-weight ranked ── -->
+<div style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 14px">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
+    <span style="font-size:9px;font-weight:800;letter-spacing:.07em;color:var(--text-muted)">🏆 TOP OPTION BUYS — ALL INDICES</span>
+    <span style="font-size:8px;color:var(--text-muted)">ranked by confidence × engine win-rate weight · refreshes 60s</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px">
+    {% for b in top_buys %}
+    {% if b.status == 'BUY' %}
+    <div style="border:1px solid {% if forloop.first %}rgba(245,158,11,.4){% else %}var(--border){% endif %};border-radius:8px;padding:9px 11px;background:{% if forloop.first %}rgba(245,158,11,.05){% else %}var(--bg-surface-2,rgba(255,255,255,.02)){% endif %}">
+      <div style="display:flex;align-items:center;gap:6px">
+        {% if forloop.first %}<span style="font-size:10px">🥇</span>{% elif forloop.counter == 2 %}<span style="font-size:10px">🥈</span>{% else %}<span style="font-size:10px">🥉</span>{% endif %}
+        <strong style="font-size:12px;color:var(--text-primary)">{{ b.index }} {{ b.strike }} {{ b.direction }}</strong>
+        <span style="font-size:9px;font-weight:700;color:{% if b.direction == 'CE' %}#4ade80{% else %}#f87171{% endif %}">BUY {{ b.direction }}</span>
+        <span style="margin-left:auto;font-size:9px;color:#a5b4fc;font-weight:700">{{ b.engine }}</span>
+      </div>
+      <div style="font-size:10px;font-family:var(--mono);color:var(--text-secondary);margin-top:4px">
+        ₹{{ b.entry_lo|floatformat:1 }}–{{ b.entry_hi|floatformat:1 }} · SL {{ b.sl|floatformat:1 }} · T1 {{ b.t1|floatformat:1 }}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:5px">
+        <span style="font-size:9px;color:var(--text-muted)">conf {{ b.confidence }} · wt ×{{ b.weight }} · {{ b.fired_at }} IST</span>
+        <a href="?index={{ b.index }}" style="margin-left:auto;font-size:9px;font-weight:800;color:var(--blue);text-decoration:none">Open {{ b.index }} →</a>
+      </div>
+    </div>
+    {% else %}
+    <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;opacity:.6">
+      <strong style="font-size:12px;color:var(--text-primary)">{{ b.index }}</strong>
+      <span style="font-size:9px;font-weight:700;color:var(--text-muted);margin-left:6px">WAIT</span>
+      <div style="font-size:9px;color:var(--text-muted);margin-top:4px">{{ b.reason }}</div>
+    </div>
+    {% endif %}
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 {% if signal_cards %}
 <!-- ── Six signal cards — every strategy, always visible, WAIT included ── -->
 <div id="signal-cards-grid" style="margin-top:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px">

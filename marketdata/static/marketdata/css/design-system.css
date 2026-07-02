@@ -81,6 +81,68 @@
   --info:    var(--blue);
   --b:       var(--border);
   --r12:     var(--radius);
+
+  /* ── Global alias layer (2026-07-03) ─────────────────────────────────
+     Templates reference these names 400+ times but they were never defined
+     in the loaded stylesheet — pages only looked right in dark mode by
+     accident and could NOT follow the light-theme toggle. Every alias
+     points at a theme primitive, so the [data-theme="light"] block flips
+     them all automatically. Do NOT hardcode hex values here. */
+  --text-primary:   var(--text);
+  --text-secondary: var(--text-2);
+  --text-muted:     var(--text-3);
+  --txt:            var(--text);
+  --txt2:           var(--text-2);
+  --txt3:           var(--text-3);
+  --txt-pri:        var(--text);
+  --txt-sec:        var(--text-2);
+  --txt-ter:        var(--text-3);
+  --t1:             var(--text);
+  --t2:             var(--text-2);
+  --t3:             var(--text-3);
+  --t4:             var(--muted);
+  --muted-3:        var(--muted);
+  --bg-panel:       var(--card-2);
+  --bg-surface:     var(--bg-sub);
+  --bg-surface-2:   var(--card-2);
+  --bg-surf:        var(--card);
+  --bg2:            var(--bg-sub);
+  --bg3:            var(--card-2);
+  --panel:          var(--card);
+  --panel2:         var(--card-2);
+  --card-bg:        var(--card);
+  --card-alt:       var(--card-2);
+  --bg-hover:       var(--blue-bg);
+  --border2:        var(--border-2);
+  --border-hover:   var(--border-3);
+  --radius-sm:      6px;
+  --radius-md:      10px;
+  --radius-lg:      14px;
+  --accent:         var(--blue);
+  --acc:            var(--blue);
+  --blue-soft:      var(--blue-bg);
+  --blue-glow:      var(--blue-border);
+  --blue-d:         var(--blue-bg);
+  --green-soft:     var(--green-bg);
+  --green-glow:     var(--green-border);
+  --green-d:        var(--green-bg);
+  --green-txt:      var(--green);
+  --red-soft:       var(--red-bg);
+  --red-glow:       var(--red-border);
+  --red-d:          var(--red-bg);
+  --red-txt:        var(--red);
+  --amber-soft:     var(--amber-bg);
+  --amber-txt:      var(--amber);
+  --gold:           var(--amber);
+  --gold-bg:        var(--amber-bg);
+  --gold-d:         var(--amber-bg);
+  --purple-d:       var(--purple-bg);
+  --bull:           var(--green);
+  --bear:           var(--red);
+  --warn:           var(--amber);
+  --yellow:         var(--amber);
+  --teal:           #14B8A6;
+  --orange:         #F97316;
 }
 
 /* ════════════════════════════════

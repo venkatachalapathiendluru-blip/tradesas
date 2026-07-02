@@ -5111,6 +5111,15 @@ def get_live_signal_cards(index, sig=None, spot=0, vix=15, pcr=1.0, dte=5, gift_
     return cards
 
 
+def _get_top_buys_safe():
+    try:
+        from marketdata.top_buys import get_top_buys
+
+        return get_top_buys()
+    except Exception:
+        return []
+
+
 def _build_spread_suggestion(index, side, strike, prem, vix, lot, step):
     """
     High-IV alternative for the hero card: when IV rank is rich (>= 60), a
@@ -12878,6 +12887,7 @@ def unified_daily_setup(request):
             "other_active_signals": other_active_signals,
             "signal_cards": signal_cards,
             "spread_suggestion": spread_suggestion,
+            "top_buys": _get_top_buys_safe(),
             "strategy_labels": STRATEGY_LABELS,
             "strategy_snippets": strategy_snippets,
             "all_index_stats": all_index_stats,

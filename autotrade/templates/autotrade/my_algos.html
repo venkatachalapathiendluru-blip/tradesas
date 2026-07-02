@@ -204,7 +204,12 @@
         {% if dep.status == 'RUNNING' %}
           Monitoring live positions · SL and targets being tracked every minute
         {% elif dep.status == 'WAITING' %}
-          Scanning signals every 5 min during market hours · Will auto-enter on high-confidence signal
+          {% if dep.last_eval %}
+            <span style="color:#a5b4fc;font-weight:700">Last check {{ dep.last_eval.ts }} IST ({{ dep.last_eval.plugin }})</span> —
+            {{ dep.last_eval.rationale }}
+          {% else %}
+            Scanning signals every 5 min during market hours · Will auto-enter on high-confidence signal
+          {% endif %}
         {% elif dep.status == 'PAUSED' %}
           Paused — algo will not place new orders. Resume to reactivate.
         {% else %}
