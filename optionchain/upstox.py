@@ -91,6 +91,9 @@ def store_access_token(token: str) -> None:
         from django.core.cache import cache
 
         cache.set(CACHE_KEY, token, timeout=ttl)
+        # Reset stale validation verdict so a fresh re-auth is recognised
+        # immediately instead of after the old verdict's TTL.
+        cache.delete(_TOKEN_VALID_KEY)
         logger.info(
             "Upstox token stored, TTL=%ds (%s)", ttl, midnight.strftime("%H:%M IST")
         )
@@ -98,8 +101,64 @@ def store_access_token(token: str) -> None:
         logger.warning("Could not store Upstox token: %s", e)
 
 
-def is_authenticated() -> bool:
-    return bool(get_access_token())
+_TOKEN_VALID_KEY = "upstox_token_valid_v1"
+_TOKEN_VALID_TTL = 180       # re-validate at most every 3 min
+_TOKEN_INVALID_TTL = 60      # re-check a rejected token sooner (fresh re-auth)
+
+
+def is_authenticated(validate: bool = True) -> bool:
+    """
+    True only if a token exists AND Upstox still accepts it.
+
+    The old implementation just checked that the cache key existed — but
+    Upstox invalidates tokens server-side nightly, and the cached copy can
+    outlive that. On 2026-07-03 the WS feed was getting 403s while this
+    function (and therefore the pipeline watchdog, the 9 AM auth check and
+    every UI banner) reported "connected". Validation hits the cheap
+    /user/profile endpoint, cached 3 minutes per token.
+
+    Fail-open on network errors: a timeout is not a dead token, and this
+    must never flap the whole platform to "disconnected" on a blip. Only an
+    explicit 401/403 marks the token dead — and then also CLEARS it so
+    every re-auth flow and banner fires immediately.
+    """
+    token = get_access_token()
+    if not token:
+        return False
+    if not validate:
+        return True
+
+    from django.core.cache import cache
+
+    tail = token[-10:]
+    cached = cache.get(_TOKEN_VALID_KEY)
+    if cached and cached.get("tail") == tail:
+        return bool(cached.get("ok"))
+
+    ok = True
+    try:
+        r = requests.get(
+            f"{BASE_URL}/user/profile",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            timeout=6,
+        )
+        if r.status_code in (401, 403):
+            ok = False
+            logger.warning(
+                "Upstox token REJECTED by API (HTTP %s) — clearing stale token",
+                r.status_code,
+            )
+            clear_access_token()
+        # 5xx / 429 / anything else: fail-open — Upstox hiccup, not our token
+    except Exception as exc:
+        logger.debug("Upstox token validation skipped (network): %s", exc)
+
+    cache.set(
+        _TOKEN_VALID_KEY,
+        {"tail": tail, "ok": ok},
+        _TOKEN_VALID_TTL if ok else _TOKEN_INVALID_TTL,
+    )
+    return ok
 
 
 def clear_access_token() -> None:
