@@ -135,6 +135,27 @@ def orchestrate(index: str = "NIFTY"):
     try:
         quote = get_index_quote(index)
         spot = float(quote.get("price") or 0)
+        # Bad-tick guard: a garbage print (2026-07-03: 22486 vs real ~24300)
+        # once seeded the rolling low and fired a false DRIFT RALLY. Reject
+        # prints >3% from the last good spot (≤5 min old), or >6% from
+        # prev_close when no recent spot exists (gap-open tolerance).
+        if spot > 0:
+            _ref = cache.get(_last_spot_key) or 0
+            _tol = 3.0
+            if not _ref:
+                _ref = float(quote.get("prev_close") or 0)
+                _tol = 6.0
+            if _ref and abs(spot - _ref) / _ref * 100 > _tol:
+                logger.warning(
+                    "BAD TICK [%s] — spot %.0f deviates >%.0f%% from "
+                    "reference %.0f (src=%s). Discarding.",
+                    index,
+                    spot,
+                    _tol,
+                    _ref,
+                    quote.get("source"),
+                )
+                spot = 0
         if spot <= 0:
             # Live API failed — use last known good spot (up to 5 min old)
             # so the drift detector keeps running during brief outages.

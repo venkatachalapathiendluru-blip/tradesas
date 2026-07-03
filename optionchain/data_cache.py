@@ -182,19 +182,28 @@ def get(index: str) -> dict | None:
     L1 (in-process dict) → L2 (Redis) two-level cache read.
     L1 is always current during market hours (refresh thread writes every 3 s).
     L2 warms L1 on cold start / after a server restart.
+
+    The refresh thread lives in Daphne only — in Celery workers L1 is a
+    one-time warm that goes permanently stale (2026-07-03: signals priced
+    all day off a pre-open snapshot where spot = previous close). If THIS
+    process hasn't refreshed the key recently, prefer the Redis copy
+    (60 s TTL) and only fall back to the stale L1 when Redis has nothing.
     """
     key = index.upper()
     data = _cache.get(key)
-    if data is None:
-        # Try Redis L2 — warm L1 so next call is instant
-        try:
-            from django.core.cache import cache as _rc
+    local_age = time.time() - _last_refresh.get(key, 0)
+    if data is not None and local_age <= 30:
+        return data
+    try:
+        from django.core.cache import cache as _rc
 
-            data = _rc.get(_REDIS_PREFIX + key)
-            if data:
-                _cache[key] = data
-        except Exception:
-            pass
+        fresh = _rc.get(_REDIS_PREFIX + key)
+        if fresh:
+            with _lock:
+                _cache[key] = fresh
+            return fresh
+    except Exception:
+        pass
     return data
 
 

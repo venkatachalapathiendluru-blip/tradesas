@@ -405,6 +405,19 @@ def _get_option_chain_data(index):
         from optionchain import data_cache
 
         dc = data_cache.get(index)
+        # Freshness gate: a stale chain snapshot carries the WRONG spot
+        # (pre-open snapshots report spot = previous close). 2026-07-03 every
+        # signal was priced off a frozen morning snapshot — never again.
+        _age = data_cache.get_age(index)
+        if dc and _age > 180:
+            logger.warning(
+                "%s option chain cache is %.0fs stale (spot %.1f) — "
+                "skipping cache, using live fetch",
+                index,
+                _age,
+                float(dc.get("spot") or 0),
+            )
+            dc = None
         if dc and dc.get("chain") and dc.get("spot"):
             spot = float(dc["spot"])
             pcr = float(dc.get("pcr", 1.0))
