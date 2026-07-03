@@ -1081,7 +1081,6 @@ def portfolio_page(request):
     # Answers the three questions a headline number can't: which ENGINE
     # earned it, which EXIT TYPE captured/lost it, and on which DAYS.
     import datetime as _dt
-    import json as _json
 
     _cutoff = timezone.now() - _dt.timedelta(days=30)
     closed_30d = list(
@@ -1114,15 +1113,39 @@ def portfolio_page(request):
     for x in exit_attribution:
         x["pnl"] = round(x["pnl"], 0)
 
-    # Last 14 calendar days for the daily bar chart (gaps = flat days)
-    _today_ist = timezone.now().astimezone(_IST).date()
-    daily_chart = [
-        {
-            "d": (_today_ist - _dt.timedelta(days=i)).strftime("%d %b"),
-            "pnl": round(daily.get(_today_ist - _dt.timedelta(days=i), 0.0), 0),
-        }
-        for i in range(13, -1, -1)
-    ]
+    # Daily LEDGER (newest first): only days with activity — date, trades,
+    # W/L, booked ₹, and running cumulative ₹ over the 30-day window.
+    _day_rows = {}
+    for t in closed_30d:
+        dk = t.closed_at.astimezone(_IST).date()
+        r = _day_rows.setdefault(dk, {"date": dk, "trades": 0, "wins": 0, "losses": 0, "pnl": 0.0})
+        r["trades"] += 1
+        pnl = float(t.pnl or 0)
+        r["pnl"] += pnl
+        if pnl > 0:
+            r["wins"] += 1
+        elif pnl < 0:
+            r["losses"] += 1
+    _cum = 0.0
+    daily_ledger = []
+    for dk in sorted(_day_rows.keys()):
+        r = _day_rows[dk]
+        _cum += r["pnl"]
+        r["cum"] = round(_cum, 0)
+        r["pnl"] = round(r["pnl"], 0)
+        r["date_str"] = dk.strftime("%a %d %b")
+        daily_ledger.append(r)
+    daily_ledger.reverse()
+
+    _wins_30d = sum(1 for t in closed_30d if float(t.pnl or 0) > 0)
+    _losses_30d = sum(1 for t in closed_30d if float(t.pnl or 0) < 0)
+    stats_30d = {
+        "trades": len(closed_30d),
+        "wins": _wins_30d,
+        "losses": _losses_30d,
+        "win_rate": round(_wins_30d / max(_wins_30d + _losses_30d, 1) * 100),
+        "total_pnl": round(sum(float(t.pnl or 0) for t in closed_30d), 0),
+    }
 
     profile = _get_or_create_profile(request.user)
     return render(
@@ -1138,7 +1161,8 @@ def portfolio_page(request):
             "profile": profile,
             "engine_attribution": engine_attribution,
             "exit_attribution": exit_attribution,
-            "daily_chart_json": _json.dumps(daily_chart),
+            "daily_ledger": daily_ledger[:14],
+            "stats_30d": stats_30d,
             "closed_30d_count": len(closed_30d),
         },
     )

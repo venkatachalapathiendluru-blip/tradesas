@@ -192,74 +192,48 @@
   </div>
 </div>
 
-<!-- ── Overview 3-card row ── -->
-<div class="ov-row">
-  <!-- Card 1: Overall P&L -->
-  <div class="ov-card">
-    <div class="ov-label">
-      Overall Profit / Loss
-      {% if paper_mode %}<span class="virt-tag">● VIRTUAL</span>{% else %}<span class="live-tag">● LIVE</span>{% endif %}
-    </div>
-    <div class="ov-main {% if summary.gross_pnl > 0 %}pos{% elif summary.gross_pnl < 0 %}neg{% else %}flat{% endif %}">
-      {% if summary.gross_pnl >= 0 %}+{% endif %}₹{{ summary.gross_pnl|floatformat:0 }}
-    </div>
-    <div class="ov-sub">
-      <div class="ov-perf">
-        <div class="ov-perf-row">
-          <span class="ov-perf-lbl">Running P&L</span>
-          <span class="ov-perf-val {% if summary.running_pnl > 0 %}pos{% elif summary.running_pnl < 0 %}neg{% else %}flat{% endif %}" style="color:{% if summary.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
-            {% if summary.running_pnl >= 0 %}+{% endif %}₹{{ summary.running_pnl|floatformat:0 }}
-          </span>
-        </div>
-        <div class="ov-perf-row">
-          <span class="ov-perf-lbl">Booked P&L</span>
-          <span class="ov-perf-val" style="color:{% if summary.booked_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
-            {% if summary.booked_pnl >= 0 %}+{% endif %}₹{{ summary.booked_pnl|floatformat:0 }}
-          </span>
-        </div>
-      </div>
-    </div>
-    <div class="ov-ts">Last Updated: {{ summary.as_of }}</div>
+<!-- ── KPI strip (redesigned — single compact row) ── -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
+  <div class="kpi-tile">
+    <div class="kpi-lbl">Overall P&L {% if paper_mode %}<span class="virt-tag">VIRTUAL</span>{% else %}<span class="live-tag">LIVE</span>{% endif %}</div>
+    <div class="kpi-val {% if summary.gross_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if summary.gross_pnl >= 0 %}+{% endif %}₹{{ summary.gross_pnl|floatformat:0 }}</div>
+    <div class="kpi-sub">booked {% if summary.booked_pnl >= 0 %}+{% endif %}₹{{ summary.booked_pnl|floatformat:0 }} · running {% if summary.running_pnl >= 0 %}+{% endif %}₹{{ summary.running_pnl|floatformat:0 }}</div>
   </div>
-
-  <!-- Card 2: Capital Deployed -->
-  <div class="ov-card">
-    <div class="ov-label">Total Capital Deployed</div>
-    <div class="ov-main blue">₹{{ summary.capital_deployed|floatformat:0 }}</div>
-    <div class="ov-perf" style="margin-top:14px">
-      <div class="ov-perf-row">
-        <span class="ov-perf-lbl">Active Strategies</span>
-        <span class="ov-perf-val" style="color:#e2e8f0">{{ summary.active_strategies }}</span>
-      </div>
-      <div class="ov-perf-row">
-        <span class="ov-perf-lbl">Open Positions</span>
-        <span class="ov-perf-val" style="color:#e2e8f0">{{ summary.open_positions }}</span>
-      </div>
-    </div>
-    <div class="ov-ts">Last Updated: {{ summary.as_of }}</div>
+  <div class="kpi-tile">
+    <div class="kpi-lbl">30-Day P&L</div>
+    <div class="kpi-val {% if stats_30d.total_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if stats_30d.total_pnl >= 0 %}+{% endif %}₹{{ stats_30d.total_pnl|floatformat:0 }}</div>
+    <div class="kpi-sub">{{ stats_30d.trades }} closed trade{{ stats_30d.trades|pluralize }}</div>
   </div>
-
-  <!-- Card 3: Cumulative P&L -->
-  <div class="ov-card">
-    <div class="ov-label">Cumulative Profit / Loss</div>
-    <div class="ov-main {% if summary.cumulative_pnl > 0 %}pos{% elif summary.cumulative_pnl < 0 %}neg{% else %}flat{% endif %}">
-      {% if summary.cumulative_pnl >= 0 %}+{% endif %}₹{{ summary.cumulative_pnl|floatformat:0 }}
-    </div>
-    <div style="font-size:10px;color:#4b5563;margin-top:4px">{{ summary.total_trades_all }} Total Trades</div>
-    {% if summary.best_deployment.id %}
-    <div class="ov-perf" style="margin-top:10px">
-      <div class="ov-perf-row">
-        <span class="ov-perf-lbl">Top Performing Algo</span>
-      </div>
-      <a href="{% url 'autotrade:strategy_detail' summary.best_deployment.id %}" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;background:rgba(34,197,94,.06);border:1px solid rgba(34,197,94,.15);border-radius:6px;padding:6px 10px;margin-top:4px">
-        <span style="font-size:11px;font-weight:600;color:#9ca3af">{{ summary.best_deployment.name }}</span>
-        <span style="font-size:11px;font-weight:700;color:#4ade80;font-family:monospace">+₹{{ summary.best_deployment.pnl|floatformat:0 }}</span>
-      </a>
-    </div>
-    {% endif %}
-    <div class="ov-ts">Last Updated: {{ summary.as_of }}</div>
+  <div class="kpi-tile">
+    <div class="kpi-lbl">Win Rate (30d)</div>
+    <div class="kpi-val" style="color:{% if stats_30d.win_rate >= 55 %}var(--green){% elif stats_30d.win_rate >= 40 %}var(--gold){% else %}var(--red){% endif %}">{{ stats_30d.win_rate }}%</div>
+    <div class="kpi-sub">{{ stats_30d.wins }}W · {{ stats_30d.losses }}L</div>
   </div>
+  <div class="kpi-tile">
+    <div class="kpi-lbl">Capital Deployed</div>
+    <div class="kpi-val" style="color:var(--blue)">₹{{ summary.capital_deployed|floatformat:0 }}</div>
+    <div class="kpi-sub">{{ summary.active_strategies }} strategies · {{ summary.open_positions }} open</div>
+  </div>
+  <div class="kpi-tile">
+    <div class="kpi-lbl">Cumulative P&L</div>
+    <div class="kpi-val {% if summary.cumulative_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if summary.cumulative_pnl >= 0 %}+{% endif %}₹{{ summary.cumulative_pnl|floatformat:0 }}</div>
+    <div class="kpi-sub">{{ summary.total_trades_all }} total trades</div>
+  </div>
+  {% if summary.best_deployment.id %}
+  <a class="kpi-tile" href="{% url 'autotrade:strategy_detail' summary.best_deployment.id %}" style="text-decoration:none;border-color:var(--green-glow)">
+    <div class="kpi-lbl">Top Algo</div>
+    <div style="font-size:12px;font-weight:800;color:var(--text-primary);margin:4px 0 2px;line-height:1.2">{{ summary.best_deployment.name|truncatechars:26 }}</div>
+    <div class="kpi-sub" style="color:var(--green);font-weight:800">+₹{{ summary.best_deployment.pnl|floatformat:0 }}</div>
+  </a>
+  {% endif %}
 </div>
+<style>
+.kpi-tile{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:11px 14px;display:block}
+.kpi-lbl{font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text-muted);display:flex;align-items:center;gap:6px}
+.kpi-val{font-size:19px;font-weight:900;font-family:var(--mono);margin:3px 0 2px;color:var(--text-primary)}
+.kpi-val.pos{color:var(--green)}.kpi-val.neg{color:var(--red)}
+.kpi-sub{font-size:9px;color:var(--text-muted);font-family:var(--mono)}
+</style>
 
 <!-- ── P&L ATTRIBUTION (30d closed trades) ── -->
 {% if closed_30d_count %}
@@ -294,52 +268,31 @@
     <div style="font-size:8px;color:#4b5563;margin-top:8px">TARGET/TRAIL_SL should dominate; big SL/EOD numbers mean exits need work</div>
   </div>
 
-  <!-- Daily bars -->
-  <div style="background:var(--bg-card,#0f1623);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px 16px">
-    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#6b7280;margin-bottom:10px">Daily P&L — last 14 days</div>
-    <canvas id="pnl-daily-chart" height="120"></canvas>
+  <!-- Daily ledger (the actual "book") -->
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:14px 16px">
+    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px">Daily Ledger — last {{ daily_ledger|length }} active day{{ daily_ledger|length|pluralize }}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:11px">
+      <thead><tr style="color:var(--text-muted);font-size:8px;text-transform:uppercase;letter-spacing:.5px;text-align:left">
+        <th style="padding:3px 0">Date</th><th>Trades</th><th>W–L</th>
+        <th style="text-align:right">Day ₹</th><th style="text-align:right">Cum ₹</th>
+      </tr></thead>
+      <tbody>
+      {% for d in daily_ledger %}
+      <tr style="border-top:1px solid var(--border)">
+        <td style="padding:5px 0;color:var(--text-primary);font-weight:700">{{ d.date_str }}</td>
+        <td style="color:var(--text-secondary)">{{ d.trades }}</td>
+        <td style="font-family:var(--mono)"><span style="color:var(--green)">{{ d.wins }}</span>–<span style="color:var(--red)">{{ d.losses }}</span></td>
+        <td style="text-align:right;font-family:var(--mono);font-weight:800;color:{% if d.pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">{% if d.pnl >= 0 %}+{% endif %}{{ d.pnl|floatformat:0 }}</td>
+        <td style="text-align:right;font-family:var(--mono);color:{% if d.cum >= 0 %}var(--green){% else %}var(--red){% endif %}">{% if d.cum >= 0 %}+{% endif %}{{ d.cum|floatformat:0 }}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" style="padding:8px 0;color:var(--text-muted)">No closed trades yet in this window</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
 </div>
 
-<script>
-(function(){
-  var DATA = {{ daily_chart_json|safe }};
-  function draw(){
-    var el = document.getElementById('pnl-daily-chart');
-    if(!el || typeof Chart === 'undefined') return;
-    new Chart(el.getContext('2d'), {
-      type: 'bar',
-      data: {
-        labels: DATA.map(function(p){return p.d;}),
-        datasets: [{
-          data: DATA.map(function(p){return p.pnl;}),
-          backgroundColor: DATA.map(function(p){return p.pnl >= 0 ? 'rgba(34,197,94,.55)' : 'rgba(239,68,68,.55)';}),
-          borderRadius: 3,
-        }]
-      },
-      options: {
-        responsive: true, maintainAspectRatio: false,
-        plugins: { legend: {display:false}, tooltip: { callbacks: {
-          label: function(c){ return (c.parsed.y >= 0 ? '+' : '') + '₹' + c.parsed.y.toLocaleString('en-IN'); }
-        }}},
-        scales: {
-          x: { ticks: {color:'#475569', font:{size:8}}, grid: {display:false} },
-          y: { ticks: {color:'#475569', font:{size:8},
-                 callback: function(v){ return '₹' + v; } },
-               grid: {color:'rgba(255,255,255,.04)'} }
-        }
-      }
-    });
-  }
-  if (typeof Chart !== 'undefined') { draw(); }
-  else {
-    var s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js';
-    s.onload = draw;
-    document.head.appendChild(s);
-  }
-})();
-</script>
 {% endif %}
 
 <!-- Master controls + section heading -->
