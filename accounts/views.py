@@ -146,10 +146,7 @@ def login_page(request):
     # POST-redirect-GET: failures redirect with an error code so a browser
     # reload is a clean GET (previously the error page WAS the POST response,
     # and reload re-submitted the form — the error looked permanent).
-    _ERRORS = {
-        "cred": "Invalid username or password.",
-        "empty": "Please enter both username and password.",
-    }
+    _ERRORS = {"cred": "Invalid username or password."}
     error = _ERRORS.get(request.GET.get("err", ""), "")
 
     if request.method == "POST":
@@ -157,10 +154,10 @@ def login_page(request):
 
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "").strip()
-        if not username or not password:
-            _next = request.GET.get("next", "")
-            return redirect(f"/login/?err=empty{'&next=' + _next if _next else ''}#login-form")
-        user = authenticate(request, username=username, password=password)
+        # Empty fields are blocked client-side by the `required` attributes;
+        # if an empty POST still arrives it simply fails auth below (no
+        # separate "enter both fields" message to get stuck on).
+        user = authenticate(request, username=username, password=password) if (username and password) else None
         if not user and "@" in username:
             # Email-based login: look up username by email
             try:

@@ -1114,7 +1114,16 @@
               <i class="bi bi-shield-lock-fill" style="color:#8b5cf6"></i>
               Quick login using your <strong>4–8 digit PIN</strong>. Set yours in <strong>Profile → Settings</strong>.
             </div>
-            <div class="form-field">
+            <!-- Remembered-device row: returning users just enter the PIN -->
+            <div id="pinRemembered" class="form-field" style="display:none">
+              <label class="form-label">Signing in as</label>
+              <div style="display:flex;align-items:center;gap:8px;background:rgba(139,92,246,.06);border:1px solid rgba(139,92,246,.18);border-radius:10px;padding:9px 12px">
+                <i class="bi bi-person-circle" style="color:#8b5cf6;font-size:15px"></i>
+                <span id="pinRememberedEmail" style="font-size:12.5px;color:var(--t1);font-weight:600;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span>
+                <a href="#" onclick="pinForget();return false" style="font-size:10.5px;color:var(--t3);text-decoration:underline;flex-shrink:0">Not you?</a>
+              </div>
+            </div>
+            <div class="form-field" id="pinEmailField">
               <label class="form-label">Email Address</label>
               <input type="email" id="pinEmail" class="form-input" placeholder="your@email.com" onkeydown="if(event.key==='Enter')document.getElementById('pinInput').focus()"/>
             </div>
@@ -2396,7 +2405,17 @@
     });
     var altSection = document.getElementById('login-alt-section');
     if (altSection) altSection.style.display = (method === 'password') ? 'block' : 'none';
+    if (method === 'pin') pinApplyRemembered();
   }
+
+  // On a device that already logged in with a PIN, default to the PIN pane
+  // (email pre-remembered) so the user only types the PIN.
+  (function(){
+    var saved=''; try{ saved = localStorage.getItem('ta_pin_email') || ''; }catch(e){}
+    if(saved){
+      document.addEventListener('DOMContentLoaded', function(){ switchLoginMethod('pin'); });
+    }
+  })();
 
   // Backward-compat alias
   function switchTab(tab) { if (['password','pin','token'].indexOf(tab) >= 0) switchLoginMethod(tab); }
@@ -2491,8 +2510,33 @@
     else { inp.type = 'password'; ico.className='bi bi-eye'; }
   }
 
+  // Remembered email → PIN-only login for returning users on this device
+  var PIN_KEY = 'ta_pin_email';
+  function pinApplyRemembered(){
+    var saved = '';
+    try{ saved = localStorage.getItem(PIN_KEY) || ''; }catch(e){}
+    var rem = document.getElementById('pinRemembered');
+    var field = document.getElementById('pinEmailField');
+    var lbl = document.getElementById('pinRememberedEmail');
+    if(saved && rem && field){
+      lbl.textContent = saved;
+      rem.style.display = 'block';
+      field.style.display = 'none';
+      var p = document.getElementById('pinInput'); if(p) setTimeout(function(){p.focus();}, 50);
+    }else if(rem && field){
+      rem.style.display = 'none';
+      field.style.display = 'block';
+    }
+  }
+  function pinForget(){
+    try{ localStorage.removeItem(PIN_KEY); }catch(e){}
+    pinApplyRemembered();
+    var e = document.getElementById('pinEmail'); if(e){e.value='';e.focus();}
+  }
+
   function doPinLogin() {
-    const email = (document.getElementById('pinEmail').value || '').trim();
+    var saved = ''; try{ saved = localStorage.getItem(PIN_KEY) || ''; }catch(e){}
+    const email = (saved || document.getElementById('pinEmail').value || '').trim();
     const pin   = (document.getElementById('pinInput').value || '').trim();
     const errEl = document.getElementById('pin-error');
     const btn   = document.getElementById('pinBtn');
@@ -2504,7 +2548,10 @@
     fetch('/auth/pin/', {method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':getCookie('csrftoken')},body:JSON.stringify({email,pin})})
       .then(r=>r.json())
       .then(data=>{
-        if(data.ok){btn.innerHTML='<i class="bi bi-check-lg"></i> Authenticated! Redirecting…';window.location.href=data.redirect||'/signals/';}
+        if(data.ok){
+          try{ localStorage.setItem(PIN_KEY, email); }catch(e){}
+          btn.innerHTML='<i class="bi bi-check-lg"></i> Authenticated! Redirecting…';window.location.href=data.redirect||'/signals/';
+        }
         else{errEl.textContent=data.error||'PIN login failed.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';}
       })
       .catch(()=>{errEl.textContent='Network error. Please try again.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';});
