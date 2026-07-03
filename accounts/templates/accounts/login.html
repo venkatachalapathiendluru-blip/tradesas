@@ -835,6 +835,30 @@
     .footer-links a:hover{color:var(--t1)}
 
     /* ── RESPONSIVE ── */
+    /* ── Header + Ticker enhancements ─────────────────────────────── */
+    .hdr{position:sticky;top:0;z-index:300;box-shadow:0 8px 32px rgba(0,0,0,.35)}
+    .logo-mark{animation:logoGlow 3.4s ease-in-out infinite}
+    .hdr-live-chip{
+      display:inline-flex;align-items:center;gap:6px;
+      font-family:var(--mono);font-size:9.5px;font-weight:700;letter-spacing:.6px;
+      color:var(--green);background:rgba(34,197,94,.08);
+      border:1px solid rgba(34,197,94,.25);border-radius:20px;padding:6px 12px;margin-right:6px;
+    }
+    .idx-bar{height:36px;background:linear-gradient(180deg,rgba(5,8,20,.98),rgba(8,12,28,.95));position:relative}
+    .idx-bar::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(34,197,94,.35) 30%,rgba(59,130,246,.4) 70%,transparent)}
+    .ticker-track{-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+    .ticker-item{padding:0 26px;font-size:11px}
+    .ticker-val{text-shadow:0 0 12px rgba(59,130,246,.25)}
+    .ticker-item .live-dot{box-shadow:0 0 8px rgba(34,197,94,.8)}
+
+    /* ── Mobile pricing: never squeeze 4 columns onto a phone ── */
+    @media(max-width:640px){
+      .price-cards{grid-template-columns:1fr!important}
+    }
+    @media(min-width:641px) and (max-width:1000px){
+      .price-cards{grid-template-columns:1fr 1fr!important}
+    }
+
     @media(max-width:1100px){
       .feat-grid{grid-template-columns:repeat(3,1fr)!important}
     }
@@ -846,6 +870,7 @@
       .steps{grid-template-columns:1fr}
       .steps::before{display:none}
       .hdr-nav{display:none}
+      .hdr-live-chip{display:none}
     }
     @media(max-width:600px){
       .idx-bar-badge{display:none}
@@ -897,18 +922,18 @@
 <!-- ── LIVE TICKER BAR ── -->
 <div class="idx-bar">
   <div class="ticker-track" id="tickerTrack">
-    <!-- Duplicated for infinite scroll effect -->
-    <div class="ticker-item"><span class="ticker-name">NIFTY</span><span class="ticker-val" id="nifty-price">—</span><span class="ticker-chg" id="nifty-chg"></span></div>
-    <div class="ticker-item"><span class="ticker-name">SENSEX</span><span class="ticker-val" id="sensex-price">—</span><span class="ticker-chg" id="sensex-chg"></span></div>
-    <div class="ticker-item"><span class="ticker-name">BANKNIFTY</span><span class="ticker-val" id="bnk-price">—</span><span class="ticker-chg" id="bnk-chg"></span></div>
-    <div class="ticker-item"><span class="ticker-name">INDIA VIX</span><span class="ticker-val" id="vix-price" style="color:var(--amber)">—</span><span class="ticker-chg" id="vix-chg"></span></div>
-    <div class="ticker-item" style="border-right:none"><span class="live-dot"></span><span class="ticker-name">NSE LIVE</span></div>
-    <!-- Duplicate for seamless loop -->
-    <div class="ticker-item"><span class="ticker-name">NIFTY</span><span class="ticker-val">—</span></div>
-    <div class="ticker-item"><span class="ticker-name">SENSEX</span><span class="ticker-val">—</span></div>
-    <div class="ticker-item"><span class="ticker-name">BANKNIFTY</span><span class="ticker-val">—</span></div>
-    <div class="ticker-item"><span class="ticker-name">INDIA VIX</span><span class="ticker-val" style="color:var(--amber)">—</span></div>
-    <div class="ticker-item" style="border-right:none"><span class="live-dot"></span><span class="ticker-name">NSE LIVE</span></div>
+    <!-- Two identical copies for seamless loop — JS fills BOTH via classes
+         (the old id-based version left the duplicate copy stuck on em dashes) -->
+    <div class="ticker-item"><span class="ticker-name">NIFTY</span><span class="ticker-val t-nifty-price">—</span><span class="ticker-chg t-nifty-chg"></span></div>
+    <div class="ticker-item"><span class="ticker-name">SENSEX</span><span class="ticker-val t-sensex-price">—</span><span class="ticker-chg t-sensex-chg"></span></div>
+    <div class="ticker-item"><span class="ticker-name">BANKNIFTY</span><span class="ticker-val t-bnk-price">—</span><span class="ticker-chg t-bnk-chg"></span></div>
+    <div class="ticker-item"><span class="ticker-name">INDIA VIX</span><span class="ticker-val t-vix-price" style="color:var(--amber)">—</span></div>
+    <div class="ticker-item" style="border-right:none"><span class="live-dot"></span><span class="ticker-name" style="color:var(--green)">NSE LIVE</span></div>
+    <div class="ticker-item"><span class="ticker-name">NIFTY</span><span class="ticker-val t-nifty-price">—</span><span class="ticker-chg t-nifty-chg"></span></div>
+    <div class="ticker-item"><span class="ticker-name">SENSEX</span><span class="ticker-val t-sensex-price">—</span><span class="ticker-chg t-sensex-chg"></span></div>
+    <div class="ticker-item"><span class="ticker-name">BANKNIFTY</span><span class="ticker-val t-bnk-price">—</span><span class="ticker-chg t-bnk-chg"></span></div>
+    <div class="ticker-item"><span class="ticker-name">INDIA VIX</span><span class="ticker-val t-vix-price" style="color:var(--amber)">—</span></div>
+    <div class="ticker-item" style="border-right:none"><span class="live-dot"></span><span class="ticker-name" style="color:var(--green)">NSE LIVE</span></div>
   </div>
   <div class="idx-bar-badge"><span class="live-dot"></span>LIVE · NSE · BSE</div>
 </div>
@@ -929,6 +954,7 @@
     <a href="#how" class="hdr-link">How It Works</a>
   </nav>
   <div class="hdr-actions">
+    <span class="hdr-live-chip"><span class="live-dot"></span>6 ENGINES LIVE</span>
     <a href="#login-form" class="btn-ghost">Sign In</a>
     <a href="#login-form" class="btn-primary"><i class="bi bi-lightning-charge-fill"></i>Get Started</a>
   </div>
@@ -2225,7 +2251,7 @@
   <h2 class="cta-h2">One Platform.<br/><span style="background:linear-gradient(120deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent">Choose Your Commitment.</span></h2>
   <p class="cta-sub">Everything unlocked on every plan — full F&O signals, AutoTrade, Algos, Option Chain. Just pick how long you commit.</p>
 
-  <div class="price-cards" style="max-width:1060px;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:32px">
+  <div class="price-cards" style="max-width:1060px;gap:16px;margin-top:32px">
 
     <!-- Day Pass -->
     <div class="pc" style="padding:24px 20px;border-color:rgba(34,197,94,.35);background:rgba(34,197,94,.04)">
@@ -2506,13 +2532,12 @@
         const ids=[['nifty','nifty'],['sensex','sensex'],['bnk','banknifty']];
         ids.forEach(([pfx,key])=>{
           const item=d[key];if(!item||!item.price)return;
-          const pe=document.getElementById(pfx+'-price');
-          const ce=document.getElementById(pfx+'-chg');
-          if(pe)pe.textContent=fmtNum(item.price);
-          if(ce){const {html}=fmtChg(item.chg,item.pct);ce.innerHTML=html;}
+          // class-based: updates BOTH loop copies (ids only hit the first)
+          document.querySelectorAll('.t-'+pfx+'-price').forEach(el=>{el.textContent=fmtNum(item.price);});
+          const {html}=fmtChg(item.chg,item.pct);
+          document.querySelectorAll('.t-'+pfx+'-chg').forEach(el=>{el.innerHTML=html;});
         });
-        const vp=document.getElementById('vix-price');
-        if(vp&&d.vix)vp.textContent=d.vix.toFixed(2);
+        if(d.vix)document.querySelectorAll('.t-vix-price').forEach(el=>{el.textContent=d.vix.toFixed(2);});
       }).catch(()=>{});
   }
   updateTicker();
