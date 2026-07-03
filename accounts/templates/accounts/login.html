@@ -19,13 +19,13 @@
   <meta property="og:site_name" content="TradeAssist Pro">
   <meta property="og:title" content="TradeAssist Pro — India's #1 F&amp;O Signal &amp; Algo Trading Platform">
   <meta property="og:description" content="Six AI engines scan, execute &amp; manage F&amp;O trades in your own broker account — NIFTY, SENSEX, BANKNIFTY. Bots, paper trading, 0DTE war room, option-chain terminal. From ₹299/day.">
-  <meta property="og:image" content="{% static 'accounts/og-image.png' %}">
+  <meta property="og:image" content="{% static 'accounts/og-image.jpg' %}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="TradeAssist Pro — India's #1 F&amp;O Algo Platform">
   <meta name="twitter:description" content="Six AI engines · Auto-execution in your broker · Bots · Paper trading · 0DTE war room · From ₹299/day">
-  <meta name="twitter:image" content="{% static 'accounts/og-image.png' %}">
+  <meta name="twitter:image" content="{% static 'accounts/og-image.jpg' %}">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
   {% load static %}
@@ -684,8 +684,8 @@
     }
     .cta-sect::before{
       content:'';position:absolute;inset:0;
-      background:url('{% static "accounts/glow/price-light.webp" %}') center/cover no-repeat;
-      opacity:.05;mix-blend-mode:screen;pointer-events:none;z-index:0;
+      background:url('{% static "accounts/img/hero-robot-buy.webp" %}') center/cover no-repeat;
+      opacity:.14;mix-blend-mode:screen;pointer-events:none;z-index:0;
     }
     .cta-sect>*{position:relative;z-index:1}
     .cta-h2{font-size:clamp(24px,4vw,44px);font-weight:800;letter-spacing:-1.8px;margin-bottom:12px}
@@ -1191,11 +1191,27 @@
   <div class="proof-item"><i class="bi bi-cpu-fill" style="color:#06B6D4"></i><span>Paper &amp; Live mode — <strong>test before you risk</strong></span></div>
 </div>
 
+<!-- ── ROBOT SHOWCASE BAND ── -->
+<section style="position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:24px 24px 0">
+  <div style="position:relative;border-radius:18px;overflow:hidden;border:1px solid rgba(59,130,246,.25);box-shadow:0 20px 60px rgba(0,0,0,.5)">
+    <img src="{% static 'accounts/img/robot-cockpit.webp' %}" alt="TradeAssist Pro AI trading NIFTY, SENSEX and BANKNIFTY connected to broker apps — illustration" loading="lazy" style="display:block;width:100%;height:auto"/>
+    <div style="position:absolute;inset:auto 0 0 0;padding:28px 24px 16px;background:linear-gradient(transparent,rgba(10,14,26,.92));display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap">
+      <div style="font-size:clamp(12px,1.6vw,15px);font-weight:800;color:#e2e8f0">Six engines scan. It decides. It executes. <span style="color:#22c55e">In your own broker account.</span></div>
+      <div style="font-size:10px;color:#64748b">Illustration — live product data below</div>
+    </div>
+  </div>
+</section>
+
 <!-- ── SIX ENGINES ── -->
 <section class="sect" id="engines">
-  <div class="sect-ey">Six Engines. One Brain.</div>
-  <h2 class="sect-h2">Everyone Sells Signals.<br/>We Built the Whole Machine.</h2>
-  <p class="sect-sub">Six independent AI engines hunt different edges in the same market — and the platform sizes each one by its <strong>live 30-day win rate</strong>: engines that perform get full size, engines that decay get scaled down, engines that fail switch themselves off. No other Indian retail platform self-regulates like this.</p>
+  <div style="display:flex;gap:36px;align-items:center;flex-wrap:wrap;margin-bottom:26px">
+    <div style="flex:1;min-width:280px">
+      <div class="sect-ey">Six Engines. One Brain.</div>
+      <h2 class="sect-h2">Everyone Sells Signals.<br/>We Built the Whole Machine.</h2>
+      <p class="sect-sub" style="margin-bottom:0">Six independent AI engines hunt different edges in the same market — and the platform sizes each one by its <strong>live 30-day win rate</strong>: engines that perform get full size, engines that decay get scaled down, engines that fail switch themselves off. No other Indian retail platform self-regulates like this.</p>
+    </div>
+    <img src="{% static 'accounts/img/six-engines-diagram.webp' %}" alt="Six AI trading engines feeding one decision brain that outputs a single order" loading="lazy" style="flex:0 0 min(340px,90vw);width:min(340px,90vw);height:auto;border-radius:16px;border:1px solid rgba(59,130,246,.2)"/>
+  </div>
   <div class="feat-grid" style="grid-template-columns:repeat(3,1fr)">
     <div class="feat-card">
       <div class="feat-ico bl"><i class="bi bi-graph-up-arrow"></i></div>
