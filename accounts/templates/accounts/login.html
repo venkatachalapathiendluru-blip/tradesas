@@ -961,36 +961,28 @@
       <div class="stat-chip"><div class="stat-chip-val g">6</div><div>Broker APIs</div></div>
     </div>
 
-    <!-- SIGNAL PREVIEW FEED -->
+    <!-- SIGNAL PREVIEW (illustrative render — real feed lives behind sign-in) -->
     <div id="signals-preview">
       <div class="feed-header">
         <div class="feed-label">
           <span class="live-dot" style="width:6px;height:6px"></span>
-          Recent Signals
+          What Signals Look Like
         </div>
-        <span class="feed-badge">LIVE FEED</span>
+        <span class="feed-badge">EXACT LEVELS INSIDE</span>
       </div>
-      <div id="signalFeed">
-        <!-- Skeleton loaders -->
-        <div class="signal-card CE" style="opacity:.5">
-          <div class="sc-stripe"></div>
-          <div class="sc-body">
-            <div class="sc-top">
-              <div class="sc-left">
-                <span class="sc-dir">CE</span>
-                <span class="sc-idx">NIFTY</span>
-                <span class="sc-strike">Loading…</span>
-              </div>
-            </div>
-          </div>
-        </div>
+      <div style="position:relative;border-radius:14px;overflow:hidden;border:1px solid rgba(59,130,246,.18);box-shadow:0 8px 32px rgba(0,0,0,.45)">
+        <img src="{% static 'accounts/img/signal-cards-preview.webp' %}"
+             alt="TradeAssist Pro signal cards — CE/PE direction, strike, entry zone, target and stop loss with live status"
+             loading="lazy" style="display:block;width:100%;height:auto"/>
+        <div style="position:absolute;inset:auto 0 0 0;height:120px;background:linear-gradient(transparent,rgba(10,14,26,.95));pointer-events:none"></div>
       </div>
-      <div style="text-align:center;margin-top:8px">
-        <a href="#login-form" style="font-size:11.5px;color:var(--blue);display:inline-flex;align-items:center;gap:5px">
+      <div style="text-align:center;margin-top:-34px;position:relative;z-index:2;padding-bottom:10px">
+        <a href="#login-form" style="font-size:11.5px;color:var(--blue);display:inline-flex;align-items:center;gap:5px;background:rgba(10,14,26,.85);padding:7px 16px;border-radius:8px;border:1px solid rgba(59,130,246,.25)">
           <i class="bi bi-lock-fill" style="font-size:10px"></i>
-          Sign in to see full SL / Target levels
+          Sign in for today's live signals with full SL / Target levels
         </a>
       </div>
+      <div style="text-align:center;font-size:9px;color:#475569;margin-top:6px">Illustrative preview — live signals shown after sign-in</div>
     </div>
 
     <div class="trust-row">
@@ -2526,67 +2518,8 @@
   updateTicker();
   setInterval(updateTicker,30000);
 
-  // ── Signal preview feed ──
-  function renderSignalFeed(signals){
-    const feed=document.getElementById('signalFeed');
-    if(!feed)return;
-    if(!signals||!signals.length){
-      feed.innerHTML='<div style="font-size:12px;color:var(--t3);text-align:center;padding:20px">No signals yet today</div>';
-      return;
-    }
-    feed.innerHTML=signals.map((s,i)=>{
-      const isLocked=i>=2;
-      const dirCls=s.direction==='CE'?'CE':'PE';
-      const confCls='conf-'+(s.confidence||'MEDIUM');
-      const pnlHtml=s.pnl_pct!=null?`<span style="font-size:10px;color:${s.pnl_pct>0?'var(--green)':'var(--red)'};">${s.pnl_pct>0?'+':''}${s.pnl_pct}%</span>`:'';
-      const outcomeHtml=s.outcome_css?`<span class="sc-outcome oc-${s.outcome_css}">${s.outcome_label}${pnlHtml?` · ${s.pnl_pct>0?'+':''}${s.pnl_pct}%`:''}</span>`:'';
-      const entryHtml=s.entry_lo?`₹${s.entry_lo}–${s.entry_hi}`:'—';
-      const cardHtml=`
-        <div class="signal-card ${dirCls} ${isLocked?'locked-card':''}">
-          <div class="sc-stripe"></div>
-          <div class="sc-body">
-            <div class="sc-top">
-              <div class="sc-left">
-                <span class="sc-dir">${s.direction}</span>
-                <span class="sc-idx">${s.index}</span>
-                <span class="sc-strike">${s.strike}</span>
-              </div>
-              <div class="sc-right">
-                <span class="sc-time">${s.generated_at}</span>
-                <span class="sc-conf ${confCls}">${s.confidence||'MED'}</span>
-                ${outcomeHtml}
-              </div>
-            </div>
-            <div class="sc-levels">
-              <div class="sc-level"><div class="sc-lkey">Entry Zone</div><div class="sc-lval en">${entryHtml}</div></div>
-              <div class="sc-level"><div class="sc-lkey">Target 1</div><div class="sc-lval tg"><span style="color:var(--t3);font-size:11px"><i class="bi bi-lock-fill" style="font-size:9px"></i> Members</span></div></div>
-              <div class="sc-level"><div class="sc-lkey">Stop Loss</div><div class="sc-lval sl"><span style="color:var(--t3);font-size:11px"><i class="bi bi-lock-fill" style="font-size:9px"></i> Members</span></div></div>
-              <div class="sc-level"><div class="sc-lkey">P&L</div><div class="sc-lval" style="color:${s.pnl_pct!=null?(s.pnl_pct>0?'var(--green)':'var(--red)'):'var(--t3)'}">${s.pnl_pct!=null?(s.pnl_pct>0?'+':'')+s.pnl_pct+'%':(s.is_open?'● Live':'—')}</div></div>
-            </div>
-          </div>
-          ${isLocked?`<div class="lock-overlay"><div class="lock-overlay-inner"><i class="bi bi-lock-fill"></i><p>Subscribe to unlock SL &amp; Targets</p><a href="#login-form" class="lock-cta"><i class="bi bi-lightning-charge-fill"></i>Sign In</a></div></div>`:''}
-        </div>`;
-      return cardHtml;
-    }).join('');
-  }
-
-  function loadSignals(){
-    fetch('/public/signals/')
-      .then(r=>r.json())
-      .then(d=>renderSignalFeed(d.signals||[]))
-      .catch(()=>{
-        // Fallback sample signals if API fails
-        renderSignalFeed([
-          {direction:'CE',index:'NIFTY',strike:23400,confidence:'HIGH',entry_lo:178,entry_hi:195,outcome_css:'win',outcome_label:'T1 Hit',pnl_pct:22.4,generated_at:'Today 09:40'},
-          {direction:'PE',index:'SENSEX',strike:74200,confidence:'HIGH',entry_lo:545,entry_hi:580,outcome_css:'win',outcome_label:'T2 Hit',pnl_pct:38.7,generated_at:'Today 11:20'},
-          {direction:'CE',index:'NIFTY',strike:23350,confidence:'MEDIUM',entry_lo:142,entry_hi:158,outcome_css:'live',outcome_label:'Live',pnl_pct:null,generated_at:'Today 13:40'},
-          {direction:'PE',index:'BANKNIFTY',strike:52500,confidence:'HIGH',entry_lo:310,entry_hi:338,outcome_css:'live',outcome_label:'Live',pnl_pct:null,generated_at:'Today 14:00'},
-        ]);
-      });
-  }
-
-  loadSignals();
-  setInterval(loadSignals, 60000);
+  // Signal preview feed replaced by illustrative render (signal-cards-preview.webp)
+  // — real signals live behind sign-in; /public/signals/ API remains available.
 
   // ── Billing toggle removed — 4 separate plan cards now ──
 
