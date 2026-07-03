@@ -1054,11 +1054,15 @@
               {% csrf_token %}
               <div class="form-field">
                 <label class="form-label">Username or Email</label>
-                <input type="text" name="username" class="form-input" placeholder="Enter username or email"/>
+                <input type="text" name="username" class="form-input" placeholder="Enter username or email"
+                       required minlength="3" maxlength="150" autocomplete="username"
+                       oninvalid="this.setCustomValidity('Enter your username or email')" oninput="this.setCustomValidity('')"/>
               </div>
               <div class="form-field">
                 <label class="form-label">Password</label>
-                <input type="password" name="password" class="form-input" placeholder="••••••••"/>
+                <input type="password" name="password" class="form-input" placeholder="••••••••"
+                       required minlength="4" autocomplete="current-password"
+                       oninvalid="this.setCustomValidity('Enter your password')" oninput="this.setCustomValidity('')"/>
               </div>
               <button type="submit" class="btn-login">
                 <i class="bi bi-lightning-charge-fill"></i> Sign In &amp; Trade Now

@@ -143,12 +143,23 @@ def login_page(request):
     if request.user.is_authenticated:
         return redirect("accounts:signals")
 
-    error = ""
+    # POST-redirect-GET: failures redirect with an error code so a browser
+    # reload is a clean GET (previously the error page WAS the POST response,
+    # and reload re-submitted the form — the error looked permanent).
+    _ERRORS = {
+        "cred": "Invalid username or password.",
+        "empty": "Please enter both username and password.",
+    }
+    error = _ERRORS.get(request.GET.get("err", ""), "")
+
     if request.method == "POST":
         from django.contrib.auth import authenticate
 
         username = request.POST.get("username", "").strip()
         password = request.POST.get("password", "").strip()
+        if not username or not password:
+            _next = request.GET.get("next", "")
+            return redirect(f"/login/?err=empty{'&next=' + _next if _next else ''}#login-form")
         user = authenticate(request, username=username, password=password)
         if not user and "@" in username:
             # Email-based login: look up username by email
@@ -174,10 +185,11 @@ def login_page(request):
             if not profile.risk_agreed_at:
                 return redirect("/onboarding/")
             return redirect("/marketdata/daily-setup/")
-        error = "Invalid username or password."
         from accounts.models import UserAuditLog
         UserAuditLog.log("LOGIN_FAIL", request=request, success=False,
                          detail={"username_attempted": username[:50]})
+        _next = request.GET.get("next", "")
+        return redirect(f"/login/?err=cred{'&next=' + _next if _next else ''}#login-form")
 
     return render(
         request,
