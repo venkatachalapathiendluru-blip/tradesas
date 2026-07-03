@@ -64,6 +64,7 @@ def execute_auto_trade(
     signal_ref: str = "",
     entry_lo: float = None,
     entry_hi: float = None,
+    strategy_source: str = "TREND",
 ):
     """
     Called by the signal engine whenever a new signal fires.
@@ -104,6 +105,7 @@ def execute_auto_trade(
             _legacy_execute(
                 index, strike, option_type, entry_price,
                 sl_price, target_price, confidence, signal_ref,
+                strategy_source=strategy_source,
             )
             executed = 0
         if skipped:
@@ -113,6 +115,7 @@ def execute_auto_trade(
         _legacy_execute(
             index, strike, option_type, entry_price,
             sl_price, target_price, confidence, signal_ref,
+            strategy_source=strategy_source,
         )
         executed = -1
 
@@ -160,6 +163,7 @@ def _legacy_execute(
     target_price,
     confidence,
     signal_ref,
+    strategy_source="TREND",
 ):
     """Fallback to original blocking execution if fast engine fails."""
     from .models import AutoTradeProfile
@@ -203,8 +207,11 @@ def _legacy_execute(
                 target_price,
                 confidence,
                 signal_ref,
+                # Night Plan is an overnight swing — carry as NRML so the
+                # 3:28 PM MIS square-off doesn't kill the whole point of it.
+                product_type="NRML" if strategy_source == "NIGHTPLAN" else "MIS",
                 apply_engine_weight=True,
-                strategy_source="TREND",
+                strategy_source=strategy_source,
             )
         except Exception as exc:
             logger.error("Legacy execute failed for %s: %s", profile.user.username, exc)
@@ -452,6 +459,24 @@ def _execute_for_user(
         return
 
     # ── Live trade ───────────────────────────────────────────────────────────
+    # Full readiness gate: active subscription (lapsed users must not keep
+    # executing real orders), risk agreement, valid broker token, kill
+    # switch. Blocks silently at the ORDER level but tells the USER once a
+    # day why nothing is trading. Paper mode never reaches this branch.
+    try:
+        from .services.live_readiness import live_readiness, notify_not_ready
+
+        _ready, _issues = live_readiness(user, profile)
+        if not _ready:
+            notify_not_ready(user, _issues, context="signal execution")
+            logger.info(
+                "%s: live order skipped — %s",
+                user.username, "; ".join(i["code"] for i in _issues),
+            )
+            return
+    except Exception as _lr_exc:
+        logger.debug("live_readiness errored (fail-open): %s", _lr_exc)
+
     if not instrument_key:
         AutoTrade.objects.create(
             user=user,
@@ -1242,6 +1267,51 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
 
 
 @shared_task(name="autotrade.eod_close_all")
+@shared_task(name="autotrade.check_live_readiness", bind=True, max_retries=0)
+def check_live_readiness(self):
+    """
+    8:50 AM: for every LIVE-enabled user, verify they can actually trade
+    today (subscription, risk agreement, broker token — Upstox tokens died
+    at midnight). Not-ready users are told exactly what to fix BEFORE the
+    market opens instead of discovering a silently trade-less day.
+    """
+    from .models import AutoTradeProfile
+    from .services.live_readiness import live_readiness, notify_not_ready
+
+    checked = ready = 0
+    blocked = []
+    for profile in AutoTradeProfile.objects.filter(
+        enabled=True, paper_mode=False
+    ).select_related("user"):
+        checked += 1
+        ok, issues = live_readiness(profile.user, profile)
+        if ok:
+            ready += 1
+        else:
+            blocked.append(f"{profile.user.username}: {', '.join(i['code'] for i in issues)}")
+            notify_not_ready(profile.user, issues, context="morning check")
+
+    # Owner summary when anyone is blocked
+    if blocked:
+        try:
+            import os
+
+            owner = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
+            if owner:
+                from accounts.telegram_service import send
+
+                send(
+                    owner,
+                    "🌅 <b>Live readiness (8:50)</b>\n"
+                    f"{ready}/{checked} live users ready\n\nBlocked:\n"
+                    + "\n".join("• " + b for b in blocked[:15]),
+                )
+        except Exception:
+            pass
+
+    return f"{ready}/{checked} live users ready, {len(blocked)} blocked"
+
+
 def _nrml_trades_expiring_today():
     """
     IDs of OPEN NRML trades that must be squared off today after all:

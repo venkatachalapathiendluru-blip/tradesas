@@ -109,6 +109,30 @@ def _gated_create(
         reason=reason,
     )
     logger.info("[SECONDARY] %s saved %s %s %s @ %.1f", strategy_source, index, side, strike, prem)
+
+    # ── Fully-automatic execution for enabled users ──────────────────────
+    # Same trigger contract as the TREND engine: HIGH/MEDIUM confidence
+    # fans out through execute_auto_trade, where every per-user protection
+    # applies — can_trade caps, buyer gates, risk sizing, live readiness
+    # (subscription/token), per-user strike dedup, and this ENGINE'S OWN
+    # win-rate weight (a <35% engine auto-disables itself).
+    if confidence in ("HIGH", "MEDIUM"):
+        try:
+            from autotrade.tasks import execute_auto_trade
+
+            execute_auto_trade.delay(
+                index=index,
+                strike=int(strike),
+                option_type=side,
+                entry_price=float(entry_lo),
+                sl_price=float(sl),
+                target_price=float(t1),
+                confidence=confidence,
+                signal_ref=f"{strategy_source}:{index}:{side}",
+                strategy_source=strategy_source,
+            )
+        except Exception as exc:
+            logger.warning("[SECONDARY] auto-execute trigger failed: %s", exc)
     return True
 
 

@@ -1242,13 +1242,20 @@ def go_live(request):
 
         profile = AutoTradeProfile.objects.get(user=request.user)
 
-        # Safety checks
-        if not profile.upstox_access_token:
+        # Full readiness gate — same checks the execution path enforces
+        # (subscription, risk agreement, broker-correct token, kill switch),
+        # so a user can never flip LIVE into a state that silently no-ops.
+        from .services.live_readiness import live_readiness
+
+        _ready, _issues = live_readiness(request.user, profile)
+        if not _ready:
+            first = _issues[0]
             return JsonResponse(
                 {
                     "ok": False,
-                    "error": "No broker connected — connect Upstox first.",
-                    "step": "broker",
+                    "error": first["msg"],
+                    "step": first["step"],
+                    "issues": _issues,
                 },
                 status=400,
             )

@@ -469,6 +469,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketdata.pipeline_watchdog",
         "schedule": crontab(minute="*/10", hour="9-15", day_of_week="1-5"),
     },
+    # 8:50 AM: verify every LIVE user can actually trade today (tokens die
+    # nightly; subscriptions lapse) — notify them BEFORE the open.
+    "check-live-readiness": {
+        "task": "autotrade.check_live_readiness",
+        "schedule": crontab(minute=50, hour=8, day_of_week="1-5"),
+    },
     # EOD close all open positions at 3:28 PM
     "autotrade-eod-close": {
         "task": "autotrade.eod_close_all",
