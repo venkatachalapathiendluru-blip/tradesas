@@ -152,7 +152,7 @@ class WSTrigger:
             try:
                 async with websockets.connect(
                     UPSTOX_WS_URL,
-                    extra_headers=headers,
+                    additional_headers=headers,
                     ping_interval=20,
                     ping_timeout=10,
                     close_timeout=5,
