@@ -36,12 +36,16 @@
     <!-- Category label + return badge -->
     <div style="position:absolute;top:10px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between">
       <span style="font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:rgba(255,255,255,.7);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:4px;backdrop-filter:blur(4px)">{{ algo.get_category_display }}</span>
+      {% if algo.return_1y %}
       <span style="font-size:12px;font-weight:900;font-family:monospace;color:{% if algo.return_1y >= 0 %}#4ade80{% else %}#f87171{% endif %};background:rgba(0,0,0,.4);padding:2px 8px;border-radius:4px;backdrop-filter:blur(4px)">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</span>
+      {% else %}
+      <span style="font-size:8px;font-weight:800;letter-spacing:.4px;color:rgba(255,255,255,.65);background:rgba(0,0,0,.4);padding:3px 8px;border-radius:4px;backdrop-filter:blur(4px)" title="Performance figures appear only from real, verified live trades">LIVE STATS BUILDING</span>
+      {% endif %}
     </div>
     <!-- Provider + win rate at bottom -->
     <div style="position:absolute;bottom:8px;left:12px;right:12px;display:flex;align-items:center;justify-content:space-between">
       <span style="font-size:9px;color:rgba(255,255,255,.5)">by {{ algo.provider }}</span>
-      <span style="font-size:9px;font-weight:700;color:rgba(255,255,255,.7);background:rgba(0,0,0,.3);padding:2px 7px;border-radius:3px">{{ algo.win_rate }}% WR</span>
+      {% if algo.win_rate %}<span style="font-size:9px;font-weight:700;color:rgba(255,255,255,.7);background:rgba(0,0,0,.3);padding:2px 7px;border-radius:3px">{{ algo.win_rate }}% WR</span>{% endif %}
     </div>
   </div>
   {% endwith %}
@@ -76,24 +80,31 @@
     </div>
     <div style="text-align:right">
       <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px;margin-bottom:2px">R/R Ratio</div>
-      <div style="font-size:15px;font-weight:800;font-family:monospace;color:#60a5fa">{{ algo.rr_ratio }}x</div>
+      <div style="font-size:15px;font-weight:800;font-family:monospace;color:#60a5fa">{% if algo.rr_ratio %}{{ algo.rr_ratio }}x{% else %}—{% endif %}</div>
     </div>
   </div>
 
-  <!-- Win rate visual bar -->
+  <!-- Win rate visual bar — real live stats only; hidden until verified -->
+  {% if algo.win_rate %}
   <div style="margin-bottom:10px">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-      <span style="font-size:8.5px;color:#4b5563;font-weight:600;text-transform:uppercase;letter-spacing:.4px">Win Rate</span>
+      <span style="font-size:8.5px;color:#4b5563;font-weight:600;text-transform:uppercase;letter-spacing:.4px">Win Rate <span style="color:#22c55e">(live)</span></span>
       <span style="font-size:11px;font-weight:800;font-family:monospace;color:#22c55e">{{ algo.win_rate }}%</span>
     </div>
     <div style="background:rgba(255,255,255,.06);border-radius:3px;height:4px;overflow:hidden">
       <div style="width:{{ algo.win_rate }}%;height:100%;border-radius:3px;background:{% if algo.win_rate >= 60 %}linear-gradient(90deg,#16a34a,#22c55e){% elif algo.win_rate >= 50 %}linear-gradient(90deg,#ca8a04,#f59e0b){% else %}linear-gradient(90deg,#dc2626,#ef4444){% endif %}"></div>
     </div>
+    {% if algo.max_drawdown %}
     <div style="display:flex;justify-content:space-between;margin-top:4px">
       <span style="font-size:8px;color:#374151">Max DD: <strong style="color:#ef4444">-{{ algo.max_drawdown }}%</strong></span>
-      <span style="font-size:8px;color:#374151">1Y: <strong style="color:{% if algo.return_1y >= 0 %}#22c55e{% else %}#ef4444{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</strong></span>
     </div>
+    {% endif %}
   </div>
+  {% else %}
+  <div style="margin-bottom:10px;padding:7px 10px;border-radius:6px;background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.1)">
+    <span style="font-size:9px;color:#6b7280;line-height:1.5">📊 <strong style="color:#9ca3af">No verified track record yet.</strong> Win rate and returns appear here from real live trades only — never simulated numbers.</span>
+  </div>
+  {% endif %}
 
   {# best_for label #}
   {% if algo.best_for %}

@@ -1266,7 +1266,70 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
 # ── EOD close all open paper trades ──────────────────────────────────────────
 
 
-@shared_task(name="autotrade.eod_close_all")
+@shared_task(name="autotrade.refresh_vault_live_stats", bind=True, max_retries=0)
+def refresh_vault_live_stats(self):
+    """
+    Daily 4:10 PM: recompute Algo Vault performance from REAL closed live
+    trades only. The vault's seeded marketing numbers were purged on
+    2026-07-03 (fabricated multi-year returns); the cards now show stats
+    only when this task writes them, and it writes only:
+      - win_rate / profit_factor / max_drawdown: from closed LIVE AutoTrades
+        of the algo's deployments, published at >= MIN_TRADES samples
+      - deployed_users: real distinct active deployers (always updated)
+    Multi-year return fields stay 0 until the platform genuinely has that
+    history — the templates render them only when non-zero.
+    """
+    MIN_TRADES = 10
+    from .models import AutoTrade, PreBuiltAlgo, StrategyDeployment
+
+    updated = published = 0
+    for algo in PreBuiltAlgo.objects.all():
+        try:
+            deps = list(
+                StrategyDeployment.objects.filter(algo=algo).values_list("id", flat=True)
+            )
+            # Real deployer count (active states), regardless of trade volume
+            real_users = (
+                StrategyDeployment.objects.filter(
+                    algo=algo, state__in=["WAITING", "RUNNING"]
+                ).values("user").distinct().count()
+            )
+            fields = {"deployed_users": real_users}
+
+            closed = list(
+                AutoTrade.objects.filter(
+                    deployment_id__in=deps, status="CLOSED", paper_trade=False
+                ).order_by("closed_at")
+            ) if deps else []
+
+            if len(closed) >= MIN_TRADES:
+                pnls = [float(t.pnl or 0) for t in closed]
+                wins = [p for p in pnls if p > 0]
+                losses = [p for p in pnls if p < 0]
+                decided = len(wins) + len(losses)
+                if decided:
+                    fields["win_rate"] = round(len(wins) / decided * 100, 2)
+                if losses and wins:
+                    fields["profit_factor"] = round(sum(wins) / abs(sum(losses)), 2)
+                # Max drawdown on the cumulative P&L curve, as % of peak
+                cum = peak = 0.0
+                max_dd = 0.0
+                for p in pnls:
+                    cum += p
+                    peak = max(peak, cum)
+                    if peak > 0:
+                        max_dd = max(max_dd, (peak - cum) / peak * 100)
+                fields["max_drawdown"] = round(max_dd, 2)
+                published += 1
+
+            PreBuiltAlgo.objects.filter(id=algo.id).update(**fields)
+            updated += 1
+        except Exception as exc:
+            logger.debug("vault stats failed for %s: %s", algo.slug, exc)
+
+    return f"updated {updated} listings, {published} with live stats"
+
+
 @shared_task(name="autotrade.check_live_readiness", bind=True, max_retries=0)
 def check_live_readiness(self):
     """
@@ -1340,6 +1403,7 @@ def _nrml_trades_expiring_today():
     return ids
 
 
+@shared_task(name="autotrade.eod_close_all")
 def eod_close_all():
     from .models import AutoTrade
     from django.db import models

@@ -475,6 +475,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.check_live_readiness",
         "schedule": crontab(minute=50, hour=8, day_of_week="1-5"),
     },
+    # Vault performance from real closed live trades only (fakes purged
+    # 2026-07-03; stats publish at >= 10 samples per algo)
+    "refresh-vault-live-stats": {
+        "task": "autotrade.refresh_vault_live_stats",
+        "schedule": crontab(minute=10, hour=16, day_of_week="1-5"),
+    },
     # EOD close all open positions at 3:28 PM
     "autotrade-eod-close": {
         "task": "autotrade.eod_close_all",

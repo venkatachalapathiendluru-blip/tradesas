@@ -200,49 +200,42 @@
     </div>
   </div>
 
-  <!-- Stats -->
+  <!-- Stats — real live numbers only; hidden until the algo has a verified record -->
+  {% if algo.win_rate %}
   <div class="pd-stats">
     <div class="pd-stat">
       <div class="pd-stat-v c-g">{{ algo.win_rate }}%</div>
-      <div class="pd-stat-l">Win Rate</div>
+      <div class="pd-stat-l">Win Rate (live)</div>
     </div>
+    {% if algo.profit_factor %}
     <div class="pd-stat">
       <div class="pd-stat-v c-b">{{ algo.profit_factor }}x</div>
       <div class="pd-stat-l">Profit Factor</div>
     </div>
+    {% endif %}
+    {% if algo.rr_ratio %}
     <div class="pd-stat">
       <div class="pd-stat-v c-p">{{ algo.rr_ratio }}x</div>
       <div class="pd-stat-l">R/R Ratio</div>
     </div>
-    <div class="pd-stat">
-      <div class="pd-stat-v {% if algo.dm_return >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.dm_return >= 0 %}+{% endif %}{{ algo.dm_return }}%</div>
-      <div class="pd-stat-l">DM Return</div>
-    </div>
+    {% endif %}
+    {% if algo.max_drawdown %}
     <div class="pd-stat">
       <div class="pd-stat-v c-r">-{{ algo.max_drawdown }}%</div>
       <div class="pd-stat-l">Max Drawdown</div>
     </div>
+    {% endif %}
   </div>
-
-  <!-- Period returns -->
-  <div class="pd-returns">
-    <div class="pd-ret">
-      <div class="pd-ret-v {% if algo.return_6m >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_6m >= 0 %}+{% endif %}{{ algo.return_6m }}%</div>
-      <div class="pd-ret-l">6M Return</div>
-    </div>
-    <div class="pd-ret">
-      <div class="pd-ret-v {% if algo.return_1y >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_1y >= 0 %}+{% endif %}{{ algo.return_1y }}%</div>
-      <div class="pd-ret-l">1Y Return</div>
-    </div>
-    <div class="pd-ret">
-      <div class="pd-ret-v {% if algo.return_2y >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_2y >= 0 %}+{% endif %}{{ algo.return_2y }}%</div>
-      <div class="pd-ret-l">2Y Return</div>
-    </div>
-    <div class="pd-ret">
-      <div class="pd-ret-v {% if algo.return_3y >= 0 %}c-g{% else %}c-r{% endif %}">{% if algo.return_3y >= 0 %}+{% endif %}{{ algo.return_3y }}%</div>
-      <div class="pd-ret-l">3Y Return</div>
+  {% else %}
+  <div style="margin:12px 0;padding:14px 16px;border-radius:10px;background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.12)">
+    <div style="font-size:12px;font-weight:800;color:#e2e8f0;margin-bottom:4px">📊 No verified track record yet</div>
+    <div style="font-size:11px;color:#6b7280;line-height:1.6">
+      This strategy shows performance figures only from <strong style="color:#9ca3af">real, verified live trades</strong> on this
+      platform — never simulated or backfilled numbers. Stats appear here automatically as the algo builds its live record.
+      You can review its exact rules in "How it works" below before deploying.
     </div>
   </div>
+  {% endif %}
 </div>
 
 <!-- ── Sub-tabs ── -->
@@ -485,10 +478,10 @@
     Options buying has <strong style="color:#e2e8f0">unlimited upside but limited downside</strong> — you cannot lose more than the premium paid.
     However, options also <strong style="color:#e2e8f0">decay every day</strong> (theta decay). Even if the index stays flat, your option loses value.
     The algo's 25% SL means if you buy at ₹100 premium, your maximum loss is ₹25 per share.
-    With a {{ algo.win_rate }}% win rate, expect {{ algo.win_rate|floatformat:0 }} wins out of every 100 trades — the {{ algo.profit_factor }}× profit factor means wins are bigger than losses.
+    {% if algo.win_rate %}With a {{ algo.win_rate }}% live win rate, expect {{ algo.win_rate|floatformat:0 }} wins out of every 100 trades{% if algo.profit_factor %} — the {{ algo.profit_factor }}× profit factor means wins are bigger than losses{% endif %}.{% endif %}
     {% elif algo.risk_level == 'MEDIUM' %}
     This is a moderate-risk strategy. SL is strict and position sizing limits exposure.
-    Maximum drawdown historically: <strong style="color:#fbbf24">{{ algo.max_drawdown }}%</strong> — if you have ₹{{ algo.min_investment|floatformat:0 }} deployed, worst historical loss was ₹{{ algo.min_investment|floatformat:0|slice:"-3" }}{{ algo.max_drawdown|floatformat:0 }}k.
+    {% if algo.max_drawdown %}Maximum live drawdown so far: <strong style="color:#fbbf24">{{ algo.max_drawdown }}%</strong>.{% endif %}
     {% else %}
     Lower-risk strategy with defined limits. Still not risk-free — all trading involves capital risk.
     {% endif %}
@@ -542,7 +535,7 @@
         {% if algo.min_investment <= 30000 %}
         This algo is designed for small accounts. With ₹{{ algo.min_investment|floatformat:0 }} you can trade 1 lot with proper risk management.
         Start in Virtual mode, study 20 trades, then go live with confidence.
-        Win rate target: {{ algo.win_rate }}% — expect losses in batches, but winners should cover them.
+        {% if algo.win_rate %}Live win rate so far: {{ algo.win_rate }}% — expect losses in batches, but winners should cover them.{% else %}Expect losses in batches — the SL discipline is what protects capital.{% endif %}
         {% elif algo.min_investment <= 75000 %}
         Good starter algo. We suggest: paper trade for 2 weeks → deploy with 1× multiplier → review after 20 trades → scale up if profitable.
         Your daily risk at 1× = ₹{% with r=algo.min_investment|floatformat:0 %}{{ r }}{% endwith %} × 1 lot premium × 25% SL.
@@ -591,9 +584,9 @@
     </div>
     <div id="bt-loading" style="padding:14px 16px;font-size:11px;color:#4b5563">Loading performance data…</div>
     <div id="bt-stats" class="bt-stats" style="display:none">
-      <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-ret">+{{ algo.return_1y }}%</div><div class="bt-stat-l">Net Return</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-ret">{% if algo.return_1y %}+{{ algo.return_1y }}%{% else %}—{% endif %}</div><div class="bt-stat-l">Net Return</div></div>
       <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-gross">—</div><div class="bt-stat-l">Gross Return</div></div>
-      <div class="bt-stat"><div class="bt-stat-v c-b" id="bs-wr">{{ algo.win_rate }}%</div><div class="bt-stat-l">Win Rate</div></div>
+      <div class="bt-stat"><div class="bt-stat-v c-b" id="bs-wr">{% if algo.win_rate %}{{ algo.win_rate }}%{% else %}—{% endif %}</div><div class="bt-stat-l">Win Rate</div></div>
       <div class="bt-stat"><div class="bt-stat-v c-y" id="bs-mon">—</div><div class="bt-stat-l">Avg Monthly Return</div></div>
       <div class="bt-stat"><div class="bt-stat-v c-w" id="bs-tot">—</div><div class="bt-stat-l">No. of Trades</div></div>
       <div class="bt-stat"><div class="bt-stat-v c-g" id="bs-aw">—</div><div class="bt-stat-l">Average Win</div></div>

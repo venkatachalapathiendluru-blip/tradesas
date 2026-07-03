@@ -164,7 +164,7 @@
   <div class="sec-title">⭐ Featured Algos <span style="font-size:10px;color:#4b5563;font-weight:400">Highlighted</span></div>
 </div>
 <div class="feat-grid">
-  {% if highest_wr %}
+  {% if highest_wr and highest_wr.win_rate %}
   <div class="feat-card wr">
     <div class="feat-badge wr">🏆 Highest Win Rate</div>
     <div class="feat-name">{{ highest_wr.name }}</div>
@@ -177,7 +177,7 @@
     </div>
   </div>
   {% endif %}
-  {% if most_dep %}
+  {% if most_dep and most_dep.deployed_users %}
   <div class="feat-card dep">
     <div class="feat-badge dep">🚀 Most Deployed</div>
     <div class="feat-name">{{ most_dep.name }}</div>
