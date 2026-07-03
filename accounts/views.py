@@ -65,6 +65,12 @@ def public_signals_preview(request):
     data = []
     for s in signals:
         lbl, css = oc_map.get(s.outcome, ("—", "neut"))
+        pnl = round(float(s.pnl_pct), 1) if s.pnl_pct is not None else None
+        # Sanity guard: a resolution computed against bad data (e.g. the
+        # pre-rescale stale-level signals) can claim ±100% — never show an
+        # absurd figure on the public feed.
+        if pnl is not None and abs(pnl) >= 95:
+            pnl = None
         data.append(
             {
                 "direction": s.direction,
@@ -75,7 +81,8 @@ def public_signals_preview(request):
                 "entry_hi": round(float(s.entry_hi), 0) if s.entry_hi else None,
                 "outcome_label": lbl,
                 "outcome_css": css,
-                "pnl_pct": round(float(s.pnl_pct), 1) if s.pnl_pct else None,
+                "is_open": s.outcome == "PENDING",
+                "pnl_pct": pnl,
                 "generated_at": s.generated_at.astimezone(_ist).strftime("%d %b %H:%M"),
             }
         )
