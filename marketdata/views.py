@@ -7015,6 +7015,24 @@ def signal_state_api(request):
             sig["target2"] = float(_pend.target2 or 0)
             no_trade_reason = ""
 
+    # Premium = CURRENT LTP of the signal's own strike — the stored value is
+    # generation-time and goes stale within minutes (same fix as the page
+    # render; keeps hero, chain page and broker terminals consistent).
+    if trade_side in ("CE", "PE") and sig.get("strike"):
+        try:
+            from optionchain import data_cache as _dcache
+
+            _strike_row = ((_dcache.get(index) or {}).get("chain") or {}).get(
+                int(sig["strike"])
+            ) or {}
+            _live_ltp = float(
+                _strike_row.get("ce" if trade_side == "CE" else "pe") or 0
+            )
+            if _live_ltp > 0:
+                premium = _live_ltp
+        except Exception:
+            pass
+
     # Build conditions
     _lot = _lot_size(index)
     _side = trade_side
@@ -12818,6 +12836,24 @@ def unified_daily_setup(request):
                 }
         except Exception:
             pass
+
+    # Hero "Premium" must be the CURRENT/last LTP of the signal's own strike,
+    # not the generation-time premium (2026-07-03: hero showed the 09:30 entry
+    # premium 104.2 all evening while the chain page showed the true close
+    # 132.2). Entry zone / SL / targets stay at signal levels.
+    try:
+        _st = (decision or {}).get("short_term_trade")
+        if _st and _st.get("strike") and _st.get("side") in ("CE", "PE"):
+            from optionchain import data_cache as _dcache
+
+            _row = ((_dcache.get(index) or {}).get("chain") or {}).get(
+                int(_st["strike"])
+            ) or {}
+            _lp = float(_row.get("ce" if _st["side"] == "CE" else "pe") or 0)
+            if _lp > 0:
+                _st["live_prem"] = round(_lp, 2)
+    except Exception:
+        pass
 
     _tpl = (
         "marketdata/terminal.html"

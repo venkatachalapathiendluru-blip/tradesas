@@ -771,7 +771,7 @@
   <div class="hero-top">
     <div class="hero-symbol">
       <div class="hero-strike" id="sig-strike">{{ st.strike|default:"--" }} {{ st.side|default:"" }}</div>
-      <div class="hero-index">{{ selected_index }} · <span class="hero-premium">Premium <strong id="rt-opt-ltp">{{ st.prem|floatformat:1|default:"--" }}</strong></span></div>
+      <div class="hero-index">{{ selected_index }} · <span class="hero-premium">Premium <strong id="rt-opt-ltp">{% if st.live_prem %}{{ st.live_prem|floatformat:1 }}{% else %}{{ st.prem|floatformat:1|default:"--" }}{% endif %}</strong></span></div>
     </div>
     <div class="hero-meta">
       <span class="hero-pill pill-{% if st.side == 'CE' %}buy{% elif st.side == 'PE' %}sell{% else %}wait{% endif %}" id="signal-dir-badge">{{ st.side|default:"WATCH" }}</span>
@@ -1736,11 +1736,13 @@ if (window.lucide) window.lucide.createIcons();
     if(!d.quotes)return;
     var q=d.quotes[CFG.index];
     if(!q)return;
-    var se=$("rt-live-spot"),ce=$("rt-spot-chg"),ks=$("kpi-vix"),kp=$("kpi-pcr"),ol=$("rt-opt-ltp");
+    var se=$("rt-live-spot"),ce=$("rt-spot-chg"),ks=$("kpi-vix"),kp=$("kpi-pcr");
     if(q.value!==undefined&&se)se.textContent=Number(q.value).toFixed(0);
     if(q.change_pct!==undefined&&ce){ce.textContent=(q.change_pct>0?"+":"")+q.change_pct.toFixed(2)+"%";ce.className="spot-change "+(q.change_pct>0?"up":"down")}
     if(d.vix!==undefined&&ks)ks.textContent=Number(d.vix).toFixed(1);
-    if(q.atm_ce!==undefined&&ol)ol.textContent=Number(q.atm_ce).toFixed(1);
+    // NOTE: rt-opt-ltp is owned by pollSig (signal strike's LTP) — writing
+    // q.atm_ce here painted the ATM strike's premium over a different-strike
+    // signal, making the two pollers flip-flop the value.
   }
 
   // ── Signal state: updates hero card, conditions, KPI extras ──
