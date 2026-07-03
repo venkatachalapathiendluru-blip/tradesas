@@ -541,5 +541,32 @@ document.querySelectorAll('.tpl-card').forEach(function(c,i){
   var keys=['custom','long_straddle','short_straddle','long_strangle','bull_call_spread','bear_put_spread','iron_condor','iron_butterfly'];
   c.dataset.tpl=keys[i]||'custom';
 });
+
+// ── Prefill from the war-room high-IV spread suggestion ─────────────────────
+// /autotrade/multi-leg/?prefill=1&index=NIFTY&side=CE&buy=24200&sell=24300
+// opens the builder with the exact two legs the suggestion computed.
+(function(){
+  var q = new URLSearchParams(location.search);
+  if (q.get('prefill') !== '1') return;
+  var idx  = (q.get('index') || 'NIFTY').toUpperCase();
+  var side = (q.get('side')  || 'CE').toUpperCase();
+  var buy  = parseInt(q.get('buy'))  || 0;
+  var sell = parseInt(q.get('sell')) || 0;
+  if (!buy || !sell || (side !== 'CE' && side !== 'PE')) return;
+
+  newStrategy();
+  var sel = document.getElementById('stratIndex');
+  if (sel) sel.value = idx;
+  document.getElementById('stratName').value =
+    idx + ' ' + (side === 'CE' ? 'Bull Call' : 'Bear Put') + ' Spread ' + buy + '/' + sell;
+  document.getElementById('legsContainer').innerHTML = '';
+  legCount = 0;
+  var exp = getExp();
+  addLeg({type: side, action: 'BUY',  strike: buy,  expiry: exp, lots: 1});
+  addLeg({type: side, action: 'SELL', strike: sell, expiry: exp, lots: 1});
+  updatePayoff();
+  var area = document.getElementById('builderArea');
+  if (area) area.scrollIntoView({behavior: 'smooth'});
+})();
 </script>
 {% endblock %}

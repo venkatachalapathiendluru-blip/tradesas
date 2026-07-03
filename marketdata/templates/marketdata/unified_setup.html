@@ -894,7 +894,13 @@
       <span>Max profit ₹{{ spread_suggestion.max_profit|floatformat:0 }}/lot</span>
       <span>Breakeven {{ spread_suggestion.breakeven }}</span>
     </div>
-    <div style="font-size:9px;color:var(--text-muted)">High IV inflates option prices — a spread caps IV-crush risk. Multi-leg orders: place both legs manually in your broker app.</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:2px">
+      <span style="font-size:9px;color:var(--text-muted)">High IV inflates option prices — a spread caps IV-crush risk.</span>
+      <a href="/autotrade/multi-leg/?prefill=1&index={{ index }}&side={{ spread_suggestion.side }}&buy={{ spread_suggestion.buy_strike }}&sell={{ spread_suggestion.sell_strike }}"
+         style="margin-left:auto;flex-shrink:0;padding:5px 14px;border-radius:6px;border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.12);color:#fbbf24;font-size:10px;font-weight:800;text-decoration:none">
+        Build in Multi-Leg →
+      </a>
+    </div>
   </div>
   {% endif %}
 </div>
