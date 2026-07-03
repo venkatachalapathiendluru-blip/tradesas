@@ -1961,6 +1961,16 @@ def api_multi_leg_deploy(request, strategy_id):
     if request.method != "POST":
         return JsonResponse({"ok": False, "error": "POST required"}, status=405)
 
+    # Same gates as every other execution path (this endpoint predated the
+    # hardening and was an ungated back door for live orders):
+    # market hours for BOTH modes (off-hours paper fills at stale prices
+    # poison stats), full live-readiness for real orders.
+    from .api_views import _entries_allowed_now
+
+    _mh_ok, _mh_reason = _entries_allowed_now()
+    if not _mh_ok:
+        return JsonResponse({"ok": False, "error": _mh_reason}, status=400)
+
     try:
         strat = MultiLegStrategy.objects.get(id=strategy_id, user=request.user)
     except MultiLegStrategy.DoesNotExist:
@@ -1968,6 +1978,20 @@ def api_multi_leg_deploy(request, strategy_id):
 
     if strat.status == "deployed":
         return JsonResponse({"ok": False, "error": "Already deployed"})
+
+    if not strat.paper_mode:
+        from .models import AutoTradeProfile
+        from .services.live_readiness import live_readiness
+
+        _profile = AutoTradeProfile.objects.filter(user=request.user).first()
+        if _profile is None:
+            return JsonResponse({"ok": False, "error": "No trading profile — set up AutoTrade first."}, status=400)
+        _ready, _issues = live_readiness(request.user, _profile)
+        if not _ready:
+            return JsonResponse(
+                {"ok": False, "error": _issues[0]["msg"], "step": _issues[0]["step"], "issues": _issues},
+                status=400,
+            )
 
     results = []
     all_ok = True
