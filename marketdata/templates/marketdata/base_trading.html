@@ -301,10 +301,11 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <!-- Single Algo / Combo Pack pages are linked from Browse Algos —
            removed from nav to reduce sidebar bloat (URLs still work) -->
     </div>
-    <a href="/autotrade/leaderboard/" class="nav-item {% if active_nav == 'leaderboard' %}active{% endif %}" data-tip="Top algo performers ranked by returns">
-      <div class="nav-ico"><i class="bi bi-trophy-fill"></i></div>
-      <span class="nav-label">Leaderboard</span>
-    </a>
+    <!-- Leaderboard removed from nav — it displayed SEEDED fake performance
+         entries (never refreshed; the honest compute task has no data to
+         work with). Real engine performance lives on /marketdata/signal-log/.
+         Do not restore without real, verifiable data. -->
+
     <!-- Copy Trading removed from nav — structurally dead: copy_trade_signal
          trigger is never invoked anywhere, no leader-onboarding flow exists,
          0 rows in all three tables. App/URLs kept intact for the future.
