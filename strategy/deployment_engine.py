@@ -255,6 +255,24 @@ def _process_one(dep):
             import asyncio
 
             profile = AutoTradeProfile.objects.filter(user=dep.user).first()
+
+            # Same live-readiness gate as every other execution path
+            # (subscription active, risk agreement, broker token, kill
+            # switch) — FastExec has trading gates but not this one.
+            if profile:
+                from autotrade.services.live_readiness import (
+                    live_readiness, notify_not_ready,
+                )
+
+                _ready, _issues = live_readiness(dep.user, profile)
+                if not _ready:
+                    notify_not_ready(dep.user, _issues, context="strategy deployment")
+                    logger.info(
+                        "[DEPLOY ENGINE] live order blocked for %s: %s",
+                        dep.user.username, "; ".join(i["code"] for i in _issues),
+                    )
+                    profile = None  # falls through to the skip branch below
+
             if profile and profile.upstox_access_token:
                 engine = FastExecEngine()
                 result = asyncio.run(
