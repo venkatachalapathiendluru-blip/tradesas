@@ -1044,7 +1044,27 @@
         </div>
 
         {% if error %}
-        <div class="err-box"><i class="bi bi-exclamation-circle"></i>{{ error }}</div>
+        <div class="err-box" id="login-err-box"><i class="bi bi-exclamation-circle"></i>{{ error }}</div>
+        <script>
+        // Show the error ONCE: strip ?err= from the URL immediately so a
+        // reload is clean, and hide the box as soon as the user types.
+        (function(){
+          try{
+            var u = new URL(location.href);
+            if(u.searchParams.has('err')){
+              u.searchParams.delete('err');
+              history.replaceState(null, '', u.pathname + (u.searchParams.toString() ? '?' + u.searchParams.toString() : '') + u.hash);
+            }
+          }catch(e){}
+          document.addEventListener('input', function h(e){
+            if(e.target && e.target.matches && e.target.matches('.form-input')){
+              var b = document.getElementById('login-err-box');
+              if(b) b.style.display = 'none';
+              document.removeEventListener('input', h);
+            }
+          });
+        })();
+        </script>
         {% endif %}
 
         <!-- Mode toggle: Sign In / Sign Up -->
