@@ -63,6 +63,7 @@ class UpstoxRealtimeFeed:
             target=self._run_loop, name="upstox-ws-feed", daemon=True
         )
         self._thread.start()
+        self._start_resub_timer()
         logger.info("[WS-FEED] Started background thread")
 
     def stop(self):
@@ -75,18 +76,27 @@ class UpstoxRealtimeFeed:
         return self._connected
 
     def resubscribe(self, instrument_keys: list[str], mode: str = "full"):
-        """Call this when ATM shifts — send updated subscription to WS."""
+        """Call this when ATM shifts — send updated subscription to WS.
+        Same mode split as on_open: spots full (≤50 quota), options ltpc."""
         if not self._ws_app or not self._connected:
             return
         try:
             import json
+            import websocket as _ws
 
-            msg = {
-                "guid": "ws-feed-resub",
-                "method": "sub",
-                "data": {"mode": mode, "instrumentKeys": instrument_keys},
-            }
-            self._ws_app.send(json.dumps(msg))
+            _spots = [k for k in instrument_keys if "_INDEX|" in k]
+            _opts = [k for k in instrument_keys if "_INDEX|" not in k]
+            for _mode, _keys in (("full", _spots), ("ltpc", _opts)):
+                if not _keys:
+                    continue
+                msg = {
+                    "guid": f"ws-feed-resub-{_mode}",
+                    "method": "sub",
+                    "data": {"mode": _mode, "instrumentKeys": _keys},
+                }
+                self._ws_app.send(
+                    json.dumps(msg).encode("utf-8"), opcode=_ws.ABNF.OPCODE_BINARY
+                )
             self._subscribed_keys = set(instrument_keys)
         except Exception as e:
             logger.debug("[WS-FEED] Resubscribe error: %s", e)
@@ -185,14 +195,31 @@ class UpstoxRealtimeFeed:
 
         def on_open(wsapp):
             self._on_open()
-            req = _json.dumps(
-                {
-                    "guid": "ws-feed-sub",
-                    "method": "sub",
-                    "data": {"mode": "full", "instrumentKeys": instrument_keys},
-                }
-            ).encode("utf-8")
-            wsapp.send(req, opcode=_ws.ABNF.OPCODE_BINARY)
+            # Upstox v3 quota: "full" mode allows only ~50 instruments per
+            # connection — subscribing 105 in full mode silently dropped the
+            # option strikes (spot ticked, premiums froze). Split: index
+            # spots in full (depth/oi), option strikes in ltpc (LTP-only,
+            # quota in the thousands) — LTP is all the premium display needs.
+            _spot_keys = [k for k in instrument_keys if "_INDEX|" in k]
+            _opt_keys = [k for k in instrument_keys if "_INDEX|" not in k]
+            if _spot_keys:
+                wsapp.send(
+                    _json.dumps({
+                        "guid": "ws-feed-sub-full",
+                        "method": "sub",
+                        "data": {"mode": "full", "instrumentKeys": _spot_keys},
+                    }).encode("utf-8"),
+                    opcode=_ws.ABNF.OPCODE_BINARY,
+                )
+            if _opt_keys:
+                wsapp.send(
+                    _json.dumps({
+                        "guid": "ws-feed-sub-ltpc",
+                        "method": "sub",
+                        "data": {"mode": "ltpc", "instrumentKeys": _opt_keys},
+                    }).encode("utf-8"),
+                    opcode=_ws.ABNF.OPCODE_BINARY,
+                )
 
         def on_message(wsapp, raw):
             try:
@@ -297,7 +324,9 @@ class UpstoxRealtimeFeed:
             ff = feed_data.get("ff", {})
             market_ff = ff.get("marketFF", {})
 
-            ltpc = market_ff.get("ltpc", {})
+            # ltpc-mode frames (option strikes) carry ltpc at the feed level,
+            # not under fullFeed/marketFF
+            ltpc = market_ff.get("ltpc", {}) or feed_data.get("ltpc", {})
             ltp = float(ltpc.get("ltp", 0) or 0)
             if ltp <= 0:
                 return
@@ -352,6 +381,30 @@ class UpstoxRealtimeFeed:
                     if pe_key:
                         keys.append(pe_key)
 
+            # ── DB-backed option keys (the real source) ─────────────────
+            # Chain rows built from REST responses carry NO instrument keys,
+            # so this feed spent its life subscribed to 3 index spots only —
+            # option premiums stepped at the 15-21s REST refresh cadence
+            # while users compared us against tick-level broker apps.
+            # UpstoxInstrumentCache has every key; subscribe ATM±RADIUS and
+            # pre-register the reverse map so ticks resolve instantly.
+            try:
+                from autotrade.services.instrument_lookup import get_instrument_key
+
+                for off in range(-ATM_RADIUS, ATM_RADIUS + 1):
+                    k_strike = int(atm + off * step)
+                    for side in ("CE", "PE"):
+                        ikey, _lot = get_instrument_key(index, k_strike, side)
+                        if ikey:
+                            keys.append(ikey)
+                            _key_map[ikey] = {
+                                "index": index,
+                                "strike": k_strike,
+                                "side": side.lower(),
+                            }
+            except Exception as _ik_exc:
+                logger.debug("[WS-FEED] instrument key lookup failed: %s", _ik_exc)
+
         # Deduplicate
         return list(dict.fromkeys(k for k in keys if k))
 
@@ -359,7 +412,28 @@ class UpstoxRealtimeFeed:
         """Periodically re-subscribe to updated ATM strikes."""
         new_keys = self._build_instrument_keys()
         if set(new_keys) != self._subscribed_keys:
+            logger.info(
+                "[WS-FEED] ATM drift — resubscribing (%d → %d keys)",
+                len(self._subscribed_keys), len(new_keys),
+            )
             self.resubscribe(new_keys, "full")
+
+    def _start_resub_timer(self):
+        """ATM-follow loop — _refresh_subscriptions was never wired before,
+        so subscriptions could not track the market even when they existed."""
+        def _loop():
+            while not self._stop_event.is_set():
+                self._stop_event.wait(180)
+                if self._stop_event.is_set():
+                    break
+                try:
+                    if self.is_connected():
+                        self._refresh_subscriptions()
+                except Exception as e:
+                    logger.debug("[WS-FEED] resub timer error: %s", e)
+
+        t = threading.Thread(target=_loop, daemon=True, name="ws-feed-resub")
+        t.start()
 
     # ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -401,6 +475,106 @@ def unregister_vpie_tick_listener(fn) -> None:
 _key_map: dict = {}  # inst_key → {"index": str, "strike": int, "side": "ce"/"pe"}
 
 
+# ── Browser tick fan-out (broker-app streaming) ────────────────────────────
+# Every tick is batched per index and pushed to the Channels group
+# trade_<INDEX> at most once per 250ms — browsers on ws/trade/<index>/ get
+# near-tick prices instead of polling. TradeConsumer.trade_update delivers.
+_WS_PUSH_INTERVAL = 0.25
+_push_buf: dict = {}
+_push_last: dict = {}
+_push_lock = threading.Lock()
+_push_ok = 0
+_push_err = 0
+
+# Dedicated publisher: one persistent event loop + its OWN channel layer.
+# async_to_sync(group_send) from worker threads "succeeded" but never
+# reached same-process consumers — the layer singleton must not be shared
+# across event loops (each async_to_sync call spun up a throwaway loop).
+# A fresh layer on a long-lived loop behaves exactly like a separate
+# process, which is the configuration that provably delivers.
+import queue as _queue
+
+_pub_queue: "_queue.Queue" = _queue.Queue(maxsize=2000)
+_pub_thread_started = False
+
+
+def _ensure_publisher_thread():
+    global _pub_thread_started
+    if _pub_thread_started:
+        return
+    _pub_thread_started = True
+
+    def _run():
+        # The ONLY send pattern proven to deliver: the configured singleton
+        # via async_to_sync, per call. Both a hand-built RedisChannelLayer
+        # AND run_until_complete on a manual loop in this thread "send"
+        # without error yet consumers never receive (verified repeatedly
+        # 2026-07-10). Batching (250ms/index) caps this at ~4 calls/s/index,
+        # so per-call async_to_sync overhead is fine.
+        try:
+            from asgiref.sync import async_to_sync
+            from channels.layers import get_channel_layer
+
+            layer = get_channel_layer()
+            if layer is None:
+                raise RuntimeError("no channel layer configured")
+        except Exception as e:
+            logger.warning("[TICK-PUB] layer init failed: %s", e)
+            return
+
+        # Plain blocking get in THIS daemon thread — run_in_executor spawns
+        # NON-daemon pool threads that block process exit (hung pytest/shell).
+        global _push_ok, _push_err
+        while True:
+            item = _pub_queue.get()
+            if item is None:
+                return
+            group, payload = item
+            try:
+                async_to_sync(layer.group_send)(
+                    group, {"type": "trade_update", "data": payload}
+                )
+                _push_ok += 1
+            except Exception as e:
+                _push_err += 1
+                if _push_err <= 5 or _push_err % 200 == 0:
+                    logger.warning("[TICK-PUB] send failed (#%d): %s", _push_err, e)
+
+    threading.Thread(target=_run, daemon=True, name="tick-publisher").start()
+
+
+def _publish_tick(index, spot=None, strike=None, side=None, ltp=None):
+    payload = None
+    with _push_lock:
+        buf = _push_buf.setdefault(index, {"spot": None, "ltps": {}})
+        if spot is not None:
+            buf["spot"] = spot
+        if strike is not None and side and ltp:
+            buf["ltps"].setdefault(int(strike), {})[side] = ltp
+        now = time.time()
+        if now - _push_last.get(index, 0) >= _WS_PUSH_INTERVAL and (
+            buf["ltps"] or buf["spot"] is not None
+        ):
+            _push_last[index] = now
+            payload = {
+                "type": "ticks",
+                "index": index,
+                "spot": buf["spot"],
+                "ltps": buf["ltps"],
+                "ts": round(now, 3),
+            }
+            _push_buf[index] = {"spot": buf["spot"], "ltps": {}}
+    if payload is None:
+        return
+    try:
+        _ensure_publisher_thread()
+        _pub_queue.put_nowait((f"trade_{index}", payload))
+    except _queue.Full:
+        pass  # drop under backpressure — next batch supersedes anyway
+    except Exception as e:
+        logger.debug("[TICK-PUB] enqueue failed: %s", e)
+
+
 def _update_cache_from_tick(
     inst_key: str,
     ltp: float,
@@ -431,6 +605,7 @@ def _update_cache_from_tick(
                         _fn(idx, ltp, _ts)
                     except Exception:
                         pass
+            _publish_tick(idx, spot=ltp)
             return
 
     # Option chain update — find which index/strike this belongs to
@@ -451,21 +626,29 @@ def _update_cache_from_tick(
     if row is None:
         return
 
+    # ltpc-mode ticks carry no depth/vol/oi — never overwrite the REST
+    # chain's real values with zeros
     with data_cache._lock:
         if side == "ce":
             row["ce"] = ltp
             row["ce_ltp"] = ltp
             row["call_bid"] = bid
             row["call_ask"] = ask
-            row["call_vol"] = volume
-            row["ce_oi"] = oi
+            if volume:
+                row["call_vol"] = volume
+            if oi:
+                row["ce_oi"] = oi
         else:
             row["pe"] = ltp
             row["pe_ltp"] = ltp
             row["put_bid"] = bid
             row["put_ask"] = ask
-            row["put_vol"] = volume
-            row["pe_oi"] = oi
+            if volume:
+                row["put_vol"] = volume
+            if oi:
+                row["pe_oi"] = oi
+
+    _publish_tick(index, strike=strike, side=side, ltp=ltp)
 
 
 def _resolve_instrument(inst_key: str) -> Optional[dict]:

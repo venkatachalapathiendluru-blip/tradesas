@@ -69,6 +69,7 @@ class _FakeTrade:
     half_exited: bool = False
     paper_trade: bool = False
     sl_recreated_count: int = 0
+    product_type: str = "MIS"  # sl_protector reads this for NRML routing
     sl_verified: bool = False
     fill_verified: bool = False
     fill_price_actual: Optional[float] = None

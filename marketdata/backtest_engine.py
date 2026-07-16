@@ -49,7 +49,7 @@ def _bs(S: float, K: float, T: float, sigma: float) -> tuple[float, float]:
         ce = S * _ncdf(d1) - K * math.exp(-RISK_FREE * T) * _ncdf(d2)
         pe = K * math.exp(-RISK_FREE * T) * _ncdf(-d2) - S * _ncdf(-d1)
         return max(0.05, round(ce, 2)), max(0.05, round(pe, 2))
-    except Exception:
+    except (ValueError, ZeroDivisionError, OverflowError):
         return max(0.05, max(S - K, 0)), max(0.05, max(K - S, 0))
 
 
@@ -74,33 +74,69 @@ def _get_holidays(year: int):
 def _nse_expiries(index: str, from_date: date, count: int = 8) -> list[date]:
     """
     Generate the nearest `count` NSE expiry dates for the index.
-    NIFTY: weekly Thursday; SENSEX: weekly Tuesday.
-    Handles public holidays by rolling back to Wednesday/Monday.
+    NIFTY: weekly Tuesday; SENSEX: weekly Thursday; BANKNIFTY: monthly last Tuesday.
+    Handles public holidays by rolling back to previous trading day.
+    Per SEBI Oct 2024 circular: BANKNIFTY weekly discontinued, monthly only.
     """
     nse_holidays = _get_holidays(from_date.year)
 
-    expiry_weekday = (
-        3 if index == "SENSEX" else 1
-    )  # SENSEX=Thursday(3), NIFTY/BANKNIFTY=Tuesday(1)
-    result, d = [], from_date
-    while len(result) < count:
-        # Find next expiry_weekday
-        days_ahead = (expiry_weekday - d.weekday()) % 7
-        if days_ahead == 0:
-            days_ahead = 7
-        exp = d + timedelta(days=days_ahead)
-        # Roll back if holiday, but max 6 days to prevent infinite loop
-        rollback = 0
-        while (exp in nse_holidays or exp.weekday() >= 5) and rollback < 6:
-            exp -= timedelta(days=1)
-            rollback += 1
-        if exp not in result and exp.weekday() < 5 and exp not in nse_holidays:
-            result.append(exp)
-            d = exp + timedelta(days=1)
-        else:
-            # Duplicate or invalid — skip forward a full week to escape
-            d = d + timedelta(days=7)
-    return result
+    if index == "BANKNIFTY":
+        # Monthly expiry: last Tuesday of each month
+        result, d = [], from_date
+        while len(result) < count:
+            # Find last Tuesday of current month
+            import calendar
+            year, month = d.year, d.month
+            last_day = calendar.monthrange(year, month)[1]
+            last_tuesday = date(year, month, last_day)
+            while last_tuesday.weekday() != 1:  # 1 = Tuesday
+                last_tuesday -= timedelta(days=1)
+            # If this month's last Tuesday is before our start date, go to next month
+            if last_tuesday < d:
+                if month == 12:
+                    year, month = year + 1, 1
+                else:
+                    month += 1
+                last_day = calendar.monthrange(year, month)[1]
+                last_tuesday = date(year, month, last_day)
+                while last_tuesday.weekday() != 1:
+                    last_tuesday -= timedelta(days=1)
+            # Roll back if holiday
+            rollback = 0
+            while (last_tuesday in nse_holidays or last_tuesday.weekday() >= 5) and rollback < 6:
+                last_tuesday -= timedelta(days=1)
+                rollback += 1
+            if last_tuesday not in result and last_tuesday.weekday() < 5 and last_tuesday not in nse_holidays:
+                result.append(last_tuesday)
+            # Move to next month for next iteration
+            d = date(year, month, 1)
+            if month == 12:
+                d = date(year + 1, 1, 1)
+            else:
+                d = date(year, month + 1, 1)
+        return result
+    else:
+        # Weekly expiry: NIFTY=Tuesday(1), SENSEX=Thursday(3)
+        expiry_weekday = 3 if index == "SENSEX" else 1
+        result, d = [], from_date
+        while len(result) < count:
+            # Find next expiry_weekday
+            days_ahead = (expiry_weekday - d.weekday()) % 7
+            if days_ahead == 0:
+                days_ahead = 7
+            exp = d + timedelta(days=days_ahead)
+            # Roll back if holiday, but max 6 days to prevent infinite loop
+            rollback = 0
+            while (exp in nse_holidays or exp.weekday() >= 5) and rollback < 6:
+                exp -= timedelta(days=1)
+                rollback += 1
+            if exp not in result and exp.weekday() < 5 and exp not in nse_holidays:
+                result.append(exp)
+                d = exp + timedelta(days=1)
+            else:
+                # Duplicate or invalid — skip forward a full week to escape
+                d = d + timedelta(days=7)
+        return result
 
 
 def _nearest_expiry(index: str, ref_date: date) -> date:
@@ -648,13 +684,26 @@ def run_backtest(
             if entry_prem > 0
             else 0
         )
-        outcome = "WIN" if direction_correct else "LOSS"
 
-        # Update equity curve (1 lot per trade, 1% risk per trade)
+        # Deduct realistic transaction costs from P&L
+        # Bid-ask spread (~2% of premium for ATM), slippage (~0.5%), STT+charges (~0.05%)
+        _spread_cost = abs(entry_prem) * 0.02  # 2% spread on entry
+        _slippage_cost = abs(entry_prem) * 0.005  # 0.5% slippage
+        _charges_pct = 0.05  # STT + transaction charges
+        _net_pnl_pct = pnl_pct - (_spread_cost / entry_prem * 100) - (_slippage_cost / entry_prem * 100) - _charges_pct
+        _net_pnl_pct = round(_net_pnl_pct, 1)
+
+        # Outcome based on actual P&L, not just direction
         if direction_correct:
-            equity *= 1 + abs(pnl_pct) / 100 * 0.35  # 35% of 1-lot gain
+            outcome = "WIN" if _net_pnl_pct > 0 else "DIRECTION_WIN_LOSS"
         else:
-            equity *= 1 - min(abs(pnl_pct), 25) / 100 * 0.35
+            outcome = "LOSS"
+
+        # Update equity curve using net P&L (after costs)
+        if _net_pnl_pct > 0:
+            equity *= 1 + abs(_net_pnl_pct) / 100 * 0.35  # 35% of 1-lot gain
+        else:
+            equity *= 1 - min(abs(_net_pnl_pct), 25) / 100 * 0.35
 
         equity_pts.append({"date": str(dt), "equity": round(equity, 2)})
 
@@ -669,9 +718,11 @@ def run_backtest(
                 "option_entry": entry_prem,
                 "option_exit": round(exit_prem, 2),
                 "pnl_pct": pnl_pct,
+                "net_pnl_pct": _net_pnl_pct,
                 "entry_lo": entry_lo,
                 "entry_hi": entry_hi,
                 "outcome": outcome,
+                "direction_correct": direction_correct,
                 "vix": round(vix, 1),
                 "pcr": round(pcr_used, 2),
                 "dte": dte,
@@ -686,9 +737,11 @@ def run_backtest(
         return {"error": "No trades generated — market likely closed or data issue"}
 
     wins = sum(1 for t in trades if t["outcome"] == "WIN")
-    losses = len(trades) - wins
+    losses = sum(1 for t in trades if t["outcome"] == "LOSS")
+    direction_wins = sum(1 for t in trades if t.get("direction_correct", False))
     accuracy = round(wins / len(trades) * 100, 1)
-    avg_pnl = round(sum(t["pnl_pct"] for t in trades) / len(trades), 1)
+    direction_accuracy = round(direction_wins / len(trades) * 100, 1)
+    avg_pnl = round(sum(t["net_pnl_pct"] for t in trades) / len(trades), 1)
 
     # Consecutive win/loss streaks
     max_streak_win = max_streak_loss = cur_win = cur_loss = 0
@@ -711,7 +764,9 @@ def run_backtest(
         "total_trades": len(trades),
         "wins": wins,
         "losses": losses,
+        "direction_wins": direction_wins,
         "accuracy_pct": accuracy,
+        "direction_accuracy_pct": direction_accuracy,
         "avg_pnl_pct": avg_pnl,
         "max_win_streak": max_streak_win,
         "max_loss_streak": max_streak_loss,

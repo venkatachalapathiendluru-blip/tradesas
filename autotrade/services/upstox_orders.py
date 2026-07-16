@@ -28,7 +28,20 @@ class UpstoxOrderService:
             r = _session().post(
                 f"{BASE}{path}", json=payload, headers=self.headers, timeout=10
             )
+            # Check HTTP status to prevent silent failures on auth errors
+            if r.status_code == 401:
+                return {"status": "error", "message": "Token expired or invalid", "http_status": 401}
+            if r.status_code == 429:
+                return {"status": "error", "message": "Rate limit exceeded", "http_status": 429}
+            if r.status_code >= 400:
+                try:
+                    data = r.json()
+                except Exception:
+                    data = {"raw": r.text[:500]}
+                return {"status": "error", "message": f"HTTP {r.status_code}: {data}", "http_status": r.status_code}
             return r.json()
+        except requests.exceptions.Timeout:
+            return {"status": "error", "message": "Request timed out"}
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
@@ -37,7 +50,20 @@ class UpstoxOrderService:
             r = _session().get(
                 f"{BASE}{path}", params=params, headers=self.headers, timeout=8
             )
+            # Check HTTP status to prevent silent failures on auth errors
+            if r.status_code == 401:
+                return {"status": "error", "message": "Token expired or invalid", "http_status": 401}
+            if r.status_code == 429:
+                return {"status": "error", "message": "Rate limit exceeded", "http_status": 429}
+            if r.status_code >= 400:
+                try:
+                    data = r.json()
+                except Exception:
+                    data = {"raw": r.text[:500]}
+                return {"status": "error", "message": f"HTTP {r.status_code}: {data}", "http_status": r.status_code}
             return r.json()
+        except requests.exceptions.Timeout:
+            return {"status": "error", "message": "Request timed out"}
         except Exception as e:
             return {"status": "error", "message": str(e)}
 
@@ -117,7 +143,7 @@ class UpstoxOrderService:
         data = self._get("/market-quote/ltp", {"instrument_key": instrument_key})
         try:
             return float(data["data"][instrument_key]["last_price"])
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             return None
 
     def get_order_status(self, order_id: str) -> dict:
@@ -128,18 +154,18 @@ class UpstoxOrderService:
         return data.get("data", []) or []
 
     def get_funds(self) -> dict:
-        """Returns available margin for equity/F&O."""
+        """Returns available margin. Note: Upstox v2 segment param is 'SEC' for equity."""
         data = self._get("/user/get-funds-and-margin", {"segment": "SEC"})
         try:
             return data.get("data", {})
-        except Exception:
+        except (AttributeError, TypeError):
             return {}
 
     def get_available_margin(self) -> float:
         funds = self.get_funds()
         try:
             return float(funds.get("equity", {}).get("available_margin", 0) or 0)
-        except Exception:
+        except (KeyError, TypeError, ValueError):
             return 0.0
 
     def validate_token(self) -> bool:

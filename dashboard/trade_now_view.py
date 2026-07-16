@@ -235,7 +235,7 @@ def _get_presession_data():
                         "price": round(c, 2),
                         "pct": round((c - p) / p * 100, 2),
                     }
-            except:
+            except (KeyError, IndexError, ValueError, TypeError):
                 pass
 
         # GIFT Nifty (approximation via fast_info)
@@ -249,7 +249,7 @@ def _get_presession_data():
             data["gift_nifty_pct"] = (
                 round((gift - prev_c) / prev_c * 100, 2) if prev_c else 0
             )
-        except:
+        except (AttributeError, ValueError, TypeError):
             pass
 
         # Pivot points for today
@@ -420,7 +420,7 @@ def trade_now_api(request):
                 else "NORMAL" if vix < 20 else "HIGH" if vix < 25 else "EXTREME"
             ),
         }
-    except:
+    except (ValueError, TypeError, KeyError):
         result["vix"] = {"value": 18.0, "state": "NORMAL", "rising": False}
 
     vix_val = result["vix"]["value"]
@@ -811,7 +811,7 @@ def trade_now_api(request):
         sys.path.insert(0, "/home/venkat/trade/trading_assistant")
         os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trading_assistant.settings")
         django.setup()
-    except:
+    except (ImportError, ModuleNotFoundError):
         pass
 
     for idx in ["NIFTY", "SENSEX"]:

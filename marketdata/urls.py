@@ -34,6 +34,7 @@ urlpatterns = [
     # Live trading updates (today's data only)
     path("api/today-data/", views.today_data_api, name="today_data_api"),
     path("api/live-quotes/", views.live_quotes_api, name="live_quotes_api"),
+    path("api/strike-ltp/", views.strike_ltp_api, name="strike_ltp_api"),
     path("api/kpi/", views.kpi_api, name="kpi_api"),
     # =============================
     # 📊 OPTION BUYER SAFETY SYSTEM

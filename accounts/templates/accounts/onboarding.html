@@ -251,13 +251,13 @@
       <form method="post" action="/api/set-preference/" id="prefForm">
         {% csrf_token %}
         <input type="hidden" name="index" id="selectedIndex" value="NIFTY">
-        <input type="hidden" name="next" value="/marketdata/daily-setup/">
+        <input type="hidden" name="next" value="/marketdata/war-room/">
         <button type="submit" class="btn-primary">
           <i class="bi bi-rocket-fill" style="margin-right:6px;"></i>
           Enter Platform
         </button>
       </form>
-      <button class="btn-skip" onclick="window.location='/marketdata/daily-setup/'">Skip — use default (NIFTY)</button>
+      <button class="btn-skip" onclick="window.location='/marketdata/war-room/'">Skip — use default (NIFTY)</button>
     </div>
 
   </div><!-- /card -->

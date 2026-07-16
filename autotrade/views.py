@@ -773,7 +773,31 @@ def positions_page(request):
             t.span_pct, t.entry_pos, t.t1_pos = 0, 0, 100
 
     total_invested = sum(float(t.entry_price) * t.quantity for t in open_qs)
-    total_pnl_rs = sum(t.live_pnl_rs for t in open_qs)
+
+    # Running P&L must be the TRUE day number: booked (closed trades today +
+    # T1 partials already banked on open trades) + unrealized on what's still
+    # held. It previously showed only open-trade unrealized, while "Booked"
+    # read profile.daily_pnl which partial bookings never touch — the two
+    # KPIs didn't reconcile with the position cards.
+    _pp_today = timezone.localdate()
+    booked_closed = sum(
+        float(t.pnl or 0)
+        for t in AutoTrade.objects.filter(
+            user=request.user, status="CLOSED", closed_at__date=_pp_today
+        )
+    )
+    booked_partials = sum(
+        float(t.pnl or 0) for t in open_qs if getattr(t, "half_exited", False)
+    )
+    booked_today = round(booked_closed + booked_partials, 2)
+
+    unreal = 0.0
+    for t in open_qs:
+        _rem = t.quantity - (t.quantity // 2 if getattr(t, "half_exited", False) else 0)
+        _ltp = float(getattr(t, "live_ltp", 0) or t.entry_price)
+        unreal += (_ltp - float(t.entry_price)) * _rem
+
+    total_pnl_rs = round(booked_today + unreal, 2)
     total_pnl_pct = (
         round(total_pnl_rs / total_invested * 100, 2) if total_invested else 0
     )
@@ -804,7 +828,7 @@ def positions_page(request):
                 "open_count": open_qs.count(),
                 "paper_count": open_qs.filter(paper_trade=True).count(),
                 "live_count": open_qs.filter(paper_trade=False).count(),
-                "today_pnl": float(profile.daily_pnl),
+                "today_pnl": booked_today,
             },
             "mode": _mode,
         },
@@ -921,7 +945,32 @@ def api_live_positions(request):
 
     profile = _get_or_create_profile(request.user)
     total_invested = sum(p["entry_price"] * p["quantity"] for p in positions)
-    total_pnl_rs = sum(p["pnl_rs"] for p in positions)
+
+    # True running P&L (same math as positions_page): booked today (closed
+    # trades + T1 partials banked on open trades) + unrealized on the
+    # REMAINING quantity — pnl_rs is full-qty, so scale half-exited ones.
+    _api_today = timezone.localdate()
+    _booked = sum(
+        float(t.pnl or 0)
+        for t in AutoTrade.objects.filter(
+            user=request.user, status="CLOSED", closed_at__date=_api_today
+        )
+    ) + sum(
+        float(t.pnl or 0)
+        for t in AutoTrade.objects.filter(
+            user=request.user, status="OPEN", half_exited=True
+        )
+    )
+    _unreal = sum(
+        p["pnl_rs"]
+        * (
+            (p["quantity"] - (p["quantity"] // 2 if p.get("half_exited") else 0))
+            / p["quantity"]
+        )
+        for p in positions
+        if p.get("quantity")
+    )
+    total_pnl_rs = round(_booked + _unreal, 2)
     return JsonResponse(
         {
             "positions": positions,
@@ -936,7 +985,7 @@ def api_live_positions(request):
                 "open_count": len(positions),
                 "paper_count": sum(1 for p in positions if p["paper_trade"]),
                 "live_count": sum(1 for p in positions if not p["paper_trade"]),
-                "today_pnl": float(profile.daily_pnl),
+                "today_pnl": round(_booked, 2),
             },
             "portfolio": {
                 "total_pnl_inr": round(total_pnl_rs, 2),
@@ -1530,6 +1579,9 @@ def prebuilt_deploy(request, slug):
         capital_per_lot=float(algo.min_investment),
         paper_mode=paper,
         state="WAITING",
+        # Must match the bot's own index — the model default (NIFTY_FUT)
+        # silently bound SENSEX bots to NIFTY futures.
+        futures_instrument=f"{dep_index}_FUT",
     )
     return JsonResponse(
         {

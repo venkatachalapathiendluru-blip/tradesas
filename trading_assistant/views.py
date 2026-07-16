@@ -37,27 +37,34 @@ def health_check(request):
 
 
 @require_GET
-@never_cache
 def tasks_health(request):
     """
     Celery task health endpoint — /health/tasks/
     Checks that the Celery worker is reachable and reports recent task failures
     from the django-celery-results backend.
     Only accessible to staff users in production.
+    Cached for 15s to avoid hammering Celery inspect on repeated polls.
     """
     from django.utils import timezone
+    from django.core.cache import cache
 
     # Allow unauthenticated access only in DEBUG; require staff in prod
     from django.conf import settings
     if not settings.DEBUG and not (request.user.is_authenticated and request.user.is_staff):
         return JsonResponse({"error": "forbidden"}, status=403)
 
+    # Return cached response if fresh enough (15s TTL)
+    _cache_key = "health:tasks:v1"
+    cached = cache.get(_cache_key)
+    if cached:
+        return JsonResponse(cached)
+
     result = {"celery": "unknown", "recent_failures": [], "timestamp": timezone.now().isoformat()}
 
-    # Ping the Celery worker via Redis
+    # Ping the Celery worker via Redis (reduced timeout from 2s → 1s)
     try:
         from trading_assistant.celery import app as celery_app
-        inspect = celery_app.control.inspect(timeout=2)
+        inspect = celery_app.control.inspect(timeout=1)
         ping = inspect.ping()
         result["celery"] = "ok" if ping else "no_workers"
         if ping:
@@ -86,10 +93,10 @@ def tasks_health(request):
 
     # Celery beat last run (check celery-beat heartbeat key in Redis)
     try:
-        from django.core.cache import cache
         beat_ts = cache.get("celery_beat_last_tick")
         result["beat_last_tick"] = beat_ts.isoformat() if beat_ts else "unknown"
     except Exception:
         result["beat_last_tick"] = "unknown"
 
+    cache.set(_cache_key, result, 15)
     return JsonResponse(result)

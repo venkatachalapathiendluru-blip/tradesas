@@ -213,7 +213,47 @@ def _store(index: str, data: dict) -> None:
     # Wrap all floats in _SF so repr/str use sprintf (avoiding _Py_dg_dtoa crash)
     safe = _safe_payload(data)
     with _lock:
+        _old = _cache.get(key) or {}
         _cache[key] = safe
+
+    # ── Browser tick fan-out ────────────────────────────────────────────
+    # Every refresh pushes CHANGED prices to the Channels group
+    # trade_<INDEX> so open pages update broker-app style (pushed, not
+    # polled). The WS-feed tick funnel also publishes when per-strike
+    # subscriptions are live; this covers the REST-refresh path that
+    # actually feeds the chain today.
+    try:
+        from optionchain.upstox_ws import _publish_tick
+
+        _diffs = 0
+        _new_spot = float(safe.get("spot") or 0)
+        if _new_spot and _new_spot != float(_old.get("spot") or 0):
+            _publish_tick(key, spot=_new_spot)
+            _diffs += 1
+        _oldc = _old.get("chain") or {}
+        for _k, _row in (safe.get("chain") or {}).items():
+            _orow = _oldc.get(_k) or {}
+            for _side in ("ce", "pe"):
+                _v = _row.get(_side)
+                if _v and _v != _orow.get(_side):
+                    try:
+                        _publish_tick(key, strike=int(float(_k)), side=_side, ltp=float(_v))
+                        _diffs += 1
+                    except (TypeError, ValueError):
+                        pass
+        try:
+            from django.core.cache import cache as _dbgc
+            import os as _os
+
+            _dbgc.set(
+                f"dbg:pub:{key}",
+                {"diffs": _diffs, "pid": _os.getpid(), "ts": time.time()},
+                300,
+            )
+        except Exception:
+            pass
+    except Exception as _pub_exc:
+        logger.warning("tick publish block failed: %s", _pub_exc)
     try:
         from django.core.cache import cache as _rc
 
@@ -365,13 +405,28 @@ def _refresh_one(index: str) -> None:
 
         _expiries = _expiry_list(index)
         expiry = _expiries[0]
-        # On expiry day (DTE=0) use next week's expiry — today's chain has near-zero premiums
+        # On expiry day, AFTER market close, roll the cache to next week's
+        # expiry — today's contracts are dead and near-zero premiums are
+        # useless for the next session's preview. Must NOT roll during live
+        # market hours: this cache is also read live by quick-execute fills
+        # and the paper-trade monitor's exit LTP, keyed only by
+        # (index, strike, option_type) with no expiry attached to the trade.
+        # Rolling mid-session made a trade's entry price come from today's
+        # real expiring contract and its exit check moments later come from
+        # next week's (far higher time value) — a false TARGET hit at the
+        # same strike. Confirmed 2026-07-14: NIFTY 24050 PE bought at ~26.70
+        # showed a "TARGET" exit at ~185 sixteen seconds later.
         try:
             _exp_dt = _dt2.datetime.strptime(expiry, "%d-%b-%Y").date()
-            if (_exp_dt - _dt2.date.today()).days == 0 and len(_expiries) > 1:
+            if (
+                (_exp_dt - _dt2.date.today()).days == 0
+                and len(_expiries) > 1
+                and _market_status() != "live"
+            ):
                 expiry = _expiries[1]
                 logger.debug(
-                    "Expiry day — auto-advanced to %s for %s chain", expiry, index
+                    "Expiry day (post-close) — auto-advanced to %s for %s chain",
+                    expiry, index,
                 )
         except Exception:
             pass

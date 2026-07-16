@@ -252,9 +252,24 @@ def compute_scalp_signal(
         scalp_pct = pct_5m * 0.70 + live_pct * 0.30
         dir_source = f"5m: {pct_5m:+.2f}% (blend)"
     else:
-        # Flat 5m — fall back to day pct
-        scalp_pct = live_pct
-        dir_source = f"day: {live_pct:+.2f}%"
+        # Flat 5m — NO trade. A 15-min scalp needs SHORT-TERM momentum; using
+        # the full-day % here made the engine buy CE all afternoon just because
+        # the day opened green (42 CE vs 0 PE over Jul 6-9, most expired flat).
+        return {
+            "action": "WAIT",
+            "side": None,
+            "score": 0,
+            "confidence": 0,
+            "reasons": [],
+            "trade": None,
+            "no_trade": (
+                f"5m momentum flat ({pct_5m:+.2f}%) — scalp needs live short-term "
+                f"momentum, not day-level bias. Wait for a directional 5m move."
+            ),
+            "in_window": in_win,
+            "window": win_name,
+            "blocks": [],
+        }
 
     abs_move = abs(scalp_pct)
     if abs_move < 0.08:

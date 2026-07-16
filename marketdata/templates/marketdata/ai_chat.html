@@ -64,6 +64,25 @@
 .msg-text p:last-child{margin:0;}
 .msg-text ul,.msg-text ol{margin:4px 0 4px 18px;padding:0;}
 .msg-text li{margin:2px 0;}
+
+/* ── Mobile ── */
+@supports(height:100dvh){
+  /* dvh tracks the real visible height as mobile URL bars show/hide */
+  .chat-wrap{height:calc(100dvh - 130px);}
+}
+@media(max-width:600px){
+  .chat-wrap{height:calc(100vh - 108px);padding:0 10px 10px;}
+  @supports(height:100dvh){.chat-wrap{height:calc(100dvh - 108px);}}
+  .chat-header{padding:10px 0 8px;}
+  .chat-title{font-size:16px;}
+  .chat-subtitle{font-size:10px;}
+  /* chips: one swipeable row instead of a 3-row block */
+  .quick-prompts{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px;scrollbar-width:none;}
+  .quick-prompts::-webkit-scrollbar{display:none;}
+  .msg-body{max-width:100%;}
+  /* 16px stops iOS from auto-zooming the page when the input gets focus */
+  .chat-textarea{font-size:16px;}
+}
 </style>
 {% endblock %}
 
@@ -264,9 +283,11 @@ function showError(msg) {
   el.style.display = 'block';
 }
 
-// Auto-focus on load
+// Auto-focus on load — desktop only; on touch devices this pops the
+// keyboard over half the screen before the user has read anything
 document.addEventListener('DOMContentLoaded', function() {
-  document.getElementById('chat-input').focus();
+  var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+  if (!touch) document.getElementById('chat-input').focus();
 });
 </script>
 {% endblock %}

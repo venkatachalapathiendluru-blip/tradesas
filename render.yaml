@@ -25,6 +25,12 @@ services:
         generateValue: true
       - key: DEBUG
         value: False
+      # Skips the GOOGLE_CLIENT_ID/RAZORPAY_* hard-fail check at boot — for a
+      # free/demo deploy with no Celery worker running, OAuth login and
+      # payments are the only things that won't work; everything else (the
+      # dashboard, daily-setup, option chain UI, etc.) renders fine.
+      - key: PRODUCTION_LIKE
+        value: "true"
       - key: DATABASE_URL
         fromDatabase:
           name: trading-assistant-db
@@ -44,7 +50,10 @@ services:
           name: trading-assistant-redis
           type: redis
           property: connectionString
-      # Set these in Render dashboard — never commit real values here
+      # Optional — ALLOWED_HOSTS/CSRF_TRUSTED_ORIGINS auto-include the
+      # Render-assigned *.onrender.com hostname (see settings.py), so these
+      # can be left blank for a plain Render deploy. Fill in only if you put
+      # a custom domain in front of it.
       - key: ALLOWED_HOSTS
         sync: false
       - key: CSRF_TRUSTED_ORIGINS
@@ -76,108 +85,113 @@ services:
       - key: UPSTOX_REDIRECT_URI
         sync: false
 
-  # Celery WORKER — task execution only (signal generation, autotrade, Telegram).
-  # Separated from beat scheduler to prevent beat duplication on worker restarts.
-  # Requires Render Starter plan ($7/mo) — free plan does not support background workers.
-  - type: worker
-    name: trading-assistant-celery-worker
-    runtime: python
-    region: singapore
-    plan: starter
-    buildCommand: pip install -r requirements.txt
-    startCommand: celery -A trading_assistant worker --loglevel=warning --concurrency=2
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.10.13
-      - key: SECRET_KEY
-        fromService:
-          name: trading-assistant
-          type: web
-          envVarKey: SECRET_KEY
-      - key: DEBUG
-        value: False
-      - key: DATABASE_URL
-        fromDatabase:
-          name: trading-assistant-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: trading-assistant-redis
-          type: redis
-          property: connectionString
-      - key: CELERY_BROKER_URL
-        fromService:
-          name: trading-assistant-redis
-          type: redis
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
-        fromService:
-          name: trading-assistant-redis
-          type: redis
-          property: connectionString
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: TELEGRAM_OWNER_CHAT_ID
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
-      - key: UPSTOX_API_KEY
-        sync: false
-      - key: UPSTOX_API_SECRET
-        sync: false
-      - key: RAZORPAY_KEY_ID
-        sync: false
-      - key: RAZORPAY_KEY_SECRET
-        sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-
-  # Celery BEAT — schedule dispatcher only (one instance, never scales horizontally).
-  # Must run as exactly one process at all times — never deploy with multiple replicas.
-  - type: worker
-    name: trading-assistant-celery-beat
-    runtime: python
-    region: singapore
-    plan: starter
-    buildCommand: pip install -r requirements.txt
-    startCommand: celery -A trading_assistant beat --loglevel=warning --scheduler django_celery_beat.schedulers:DatabaseScheduler
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.10.13
-      - key: SECRET_KEY
-        fromService:
-          name: trading-assistant
-          type: web
-          envVarKey: SECRET_KEY
-      - key: DEBUG
-        value: False
-      - key: DATABASE_URL
-        fromDatabase:
-          name: trading-assistant-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          name: trading-assistant-redis
-          type: redis
-          property: connectionString
-      - key: CELERY_BROKER_URL
-        fromService:
-          name: trading-assistant-redis
-          type: redis
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
-        fromService:
-          name: trading-assistant-redis
-          type: redis
-          property: connectionString
+  # ── Celery worker + beat DISABLED for the free deploy (2026-07-16) ──
+  # Render's free plan has no background-worker type; these need Starter
+  # ($7/mo each). Uncomment both blocks below once you're ready to pay for
+  # live signal generation / autotrade. Until then the site runs fine
+  # without them — Celery .delay() calls just queue in Redis and sit unread.
+#   # Celery WORKER — task execution only (signal generation, autotrade, Telegram).
+#   # Separated from beat scheduler to prevent beat duplication on worker restarts.
+#   # Requires Render Starter plan ($7/mo) — free plan does not support background workers.
+#   - type: worker
+#     name: trading-assistant-celery-worker
+#     runtime: python
+#     region: singapore
+#     plan: starter
+#     buildCommand: pip install -r requirements.txt
+#     startCommand: celery -A trading_assistant worker --loglevel=warning --concurrency=2
+#     envVars:
+#       - key: PYTHON_VERSION
+#         value: 3.10.13
+#       - key: SECRET_KEY
+#         fromService:
+#           name: trading-assistant
+#           type: web
+#           envVarKey: SECRET_KEY
+#       - key: DEBUG
+#         value: False
+#       - key: DATABASE_URL
+#         fromDatabase:
+#           name: trading-assistant-db
+#           property: connectionString
+#       - key: REDIS_URL
+#         fromService:
+#           name: trading-assistant-redis
+#           type: redis
+#           property: connectionString
+#       - key: CELERY_BROKER_URL
+#         fromService:
+#           name: trading-assistant-redis
+#           type: redis
+#           property: connectionString
+#       - key: CELERY_RESULT_BACKEND
+#         fromService:
+#           name: trading-assistant-redis
+#           type: redis
+#           property: connectionString
+#       - key: TELEGRAM_BOT_TOKEN
+#         sync: false
+#       - key: TELEGRAM_OWNER_CHAT_ID
+#         sync: false
+#       - key: SMTP_USER
+#         sync: false
+#       - key: SMTP_PASSWORD
+#         sync: false
+#       - key: UPSTOX_API_KEY
+#         sync: false
+#       - key: UPSTOX_API_SECRET
+#         sync: false
+#       - key: RAZORPAY_KEY_ID
+#         sync: false
+#       - key: RAZORPAY_KEY_SECRET
+#         sync: false
+#       - key: GOOGLE_CLIENT_ID
+#         sync: false
+#       - key: GOOGLE_CLIENT_SECRET
+#         sync: false
+#       - key: ANTHROPIC_API_KEY
+#         sync: false
+#       - key: GEMINI_API_KEY
+#         sync: false
+# 
+#   # Celery BEAT — schedule dispatcher only (one instance, never scales horizontally).
+#   # Must run as exactly one process at all times — never deploy with multiple replicas.
+#   - type: worker
+#     name: trading-assistant-celery-beat
+#     runtime: python
+#     region: singapore
+#     plan: starter
+#     buildCommand: pip install -r requirements.txt
+#     startCommand: celery -A trading_assistant beat --loglevel=warning --scheduler django_celery_beat.schedulers:DatabaseScheduler
+#     envVars:
+#       - key: PYTHON_VERSION
+#         value: 3.10.13
+#       - key: SECRET_KEY
+#         fromService:
+#           name: trading-assistant
+#           type: web
+#           envVarKey: SECRET_KEY
+#       - key: DEBUG
+#         value: False
+#       - key: DATABASE_URL
+#         fromDatabase:
+#           name: trading-assistant-db
+#           property: connectionString
+#       - key: REDIS_URL
+#         fromService:
+#           name: trading-assistant-redis
+#           type: redis
+#           property: connectionString
+#       - key: CELERY_BROKER_URL
+#         fromService:
+#           name: trading-assistant-redis
+#           type: redis
+#           property: connectionString
+#       - key: CELERY_RESULT_BACKEND
+#         fromService:
+#           name: trading-assistant-redis
+#           type: redis
+#           property: connectionString
 
   - type: postgres
     name: trading-assistant-db

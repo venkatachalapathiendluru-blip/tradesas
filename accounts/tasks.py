@@ -174,7 +174,7 @@ def _check_intraday_sl_hit(sig, signal_date):
             float(df["Low"].min()) if sig.direction == "CE" else float(df["High"].max())
         )
 
-        next_exp = _next_expiry(sig.index)
+        next_exp = _next_expiry(sig.index, from_date=signal_date)
         days_left = max(1, (next_exp - signal_date).days)
         T = days_left / 365
         sigma = max(0.10, float(sig.vix or 15) / 100) if sig.vix else 0.15
@@ -186,6 +186,60 @@ def _check_intraday_sl_hit(sig, signal_date):
         return sl_hit, round(worst_opt, 1)
     except Exception:
         return False, None
+
+
+def _live_strike_ltp(index, strike, direction):
+    """
+    Last traded premium for a specific strike from the live option-chain cache.
+    Returns None when unavailable — caller falls back to Black-Scholes.
+    Real LTP beats BS at resolution time: BS mispriced monthly BANKNIFTY and
+    0DTE contracts badly enough to create fake losses in the stats.
+    """
+    try:
+        from optionchain.data_cache import get as dc_get
+
+        cached = dc_get(index)
+        if not cached:
+            return None
+        for row in cached.get("options", []):
+            if row.get("strike") == strike:
+                ltp = row.get("ce") if direction == "CE" else row.get("pe")
+                return float(ltp) if ltp and float(ltp) > 0 else None
+    except Exception:
+        pass
+    return None
+
+
+def _overnight_close(sig, signal_date):
+    """
+    For NIGHTPLAN (overnight-hold) signals: closing spot of the NEXT trading
+    day after signal_date. Returns (spot, sigma, exit_date) or (None, None, None).
+    Fetching a 4-day window and using the first available day skips
+    weekends/holidays automatically.
+    """
+    try:
+        import yfinance as yf
+        import datetime as dt
+
+        ticker_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
+        yfk = ticker_map.get(sig.index, "^NSEI")
+        df = yf.download(
+            yfk,
+            start=str(signal_date + dt.timedelta(days=1)),
+            end=str(signal_date + dt.timedelta(days=5)),
+            interval="5m",
+            progress=False,
+        )
+        if df.empty:
+            return None, None, None
+        exit_date = df.index[0].date()
+        day_rows = df[[d.date() == exit_date for d in df.index]]
+        close_spot = float(day_rows["Close"].iloc[-1])
+        daily_range = float(day_rows["High"].max() - day_rows["Low"].min())
+        sigma = min(0.35, max(0.10, (daily_range / close_spot) * 16))
+        return close_spot, sigma, exit_date
+    except Exception:
+        return None, None, None
 
 
 def _spot_at_close(sig, signal_date):
@@ -256,11 +310,27 @@ def resolve_signal_outcomes():
         try:
             sig_date = sig.generated_at.astimezone(ist).date()
             is_today = sig_date == today
+            is_nightplan = (getattr(sig, "strategy_source", "") or "") == "NIGHTPLAN"
+
+            # NIGHTPLAN is an overnight-hold strategy — booking it at the SAME
+            # day's close guarantees a theta loss before the thesis can play out.
+            # Leave it PENDING today; resolve at the next trading day's close.
+            if is_nightplan and is_today:
+                continue
 
             # ── Get closing spot ──────────────────────────────────────────────
             if is_today:
                 spot, vix = _fetch_live_spot_and_vix(sig.index)
-                sigma = 0.26 if sig.index == "SENSEX" else max(0.10, vix / 100)
+                # SENSEX vol tracks India VIX like NIFTY — hardcoded 0.26
+                # doubled every BS premium at resolution
+                sigma = max(0.10, (vix or 15) / 100)
+                res_date = today
+            elif is_nightplan:
+                # Overnight hold: exit at the NEXT trading day's close
+                spot, sigma, res_date = _overnight_close(sig, sig_date)
+                if spot is None or res_date is None or res_date > today:
+                    continue  # exit day not complete yet — resolve tomorrow
+                vix = sigma * 100
             else:
                 # Backdated: use yfinance close for that date
                 spot, sigma = _spot_at_close(sig, sig_date)
@@ -271,9 +341,11 @@ def resolve_signal_outcomes():
                     )
                     continue
                 vix = sigma * 100
+                res_date = sig_date
 
-            next_exp = _next_expiry(sig.index)
-            res_date = sig_date if not is_today else today
+            # Expiry as of the resolution date (not "today") — a signal from
+            # last week must not be priced against this week's expiry.
+            next_exp = _next_expiry(sig.index, from_date=res_date)
             is_expiry = next_exp == res_date
 
             if is_expiry:
@@ -282,18 +354,26 @@ def resolve_signal_outcomes():
                     if sig.direction == "CE"
                     else max(0, sig.strike - spot)
                 )
+                ce_p = pe_p = close_val
             else:
                 days_left = max(1, (next_exp - res_date).days)
                 T = days_left / 365
                 ce_p, pe_p, _ = _bs_price(spot, sig.strike, T, 0.065, sigma)
                 close_val = ce_p if sig.direction == "CE" else pe_p
 
+            # Prefer the REAL last-traded premium over the model price when the
+            # option chain cache still has today's quotes (market just closed).
+            if is_today:
+                _real_ltp = _live_strike_ltp(sig.index, sig.strike, sig.direction)
+                if _real_ltp:
+                    close_val = _real_ltp
+
             entry_mid = (sig.entry_lo + sig.entry_hi) / 2
 
             # ── Intraday SL check (before using close price) ──────────────────
             # If the option hit SL intraday before recovering, it's a real LOSS
             # regardless of the favourable closing price.
-            sl_hit_intraday, worst_opt_price = _check_intraday_sl_hit(sig, sig_date)
+            sl_hit_intraday, worst_opt_price = _check_intraday_sl_hit(sig, res_date)
             direction_correct_note = ""
 
             if sl_hit_intraday and close_val >= sig.target1:
@@ -320,12 +400,12 @@ def resolve_signal_outcomes():
                     outcome = "EXPIRED"
 
             # For LOSS: exit at SL price, not EOD close (which can be far below SL
-            # due to theta decay or continued adverse move — trader would have exited at SL).
-            # Stop-hunt case already sets close_val = worst_opt_price (the SL-breach price).
-            if outcome == "LOSS" and not sl_hit_intraday:
-                exit_val = max(
-                    close_val, sig.stop_loss
-                )  # SL is the exit, EOD is just confirmation
+            # due to theta decay or continued adverse move — trader would have exited
+            # at SL). Applies to EVERY loss path, including intraday-SL-hit: booking
+            # the raw close used to record -100% "losses" on options that decayed to
+            # ~0 by expiry when the strategy's actual max loss was the SL (~25%).
+            if outcome == "LOSS":
+                exit_val = max(close_val, float(sig.stop_loss or 0))
             else:
                 exit_val = close_val
 
@@ -553,7 +633,17 @@ def track_live_signal_outcomes():
             _sc.outcome = "EXPIRED"
             _sc.resolved_at = timezone.now()
             _sc.resolution_note = f"Scalp auto-expired after {int(_age_min)}min — T1 not reached in hold window"
-            _sc.save(update_fields=["outcome", "resolved_at", "resolution_note"])
+            _update = ["outcome", "resolved_at", "resolution_note"]
+            # Record the real exit premium + P&L — expired-with-blank-P&L rows
+            # made the war room stats unreadable and skewed engine averages.
+            _exit_ltp = _live_strike_ltp(_sc.index, _sc.strike, _sc.direction)
+            _entry_mid = ((_sc.entry_lo or 0) + (_sc.entry_hi or 0)) / 2
+            if _exit_ltp and _entry_mid > 0:
+                _sc.exit_price = round(_exit_ltp, 1)
+                _sc.pnl_pct = round((_exit_ltp - _entry_mid) / _entry_mid * 100, 1)
+                _sc.resolution_note += f". Exit ₹{_exit_ltp:.0f} ({_sc.pnl_pct:+.1f}%)"
+                _update += ["exit_price", "pnl_pct"]
+            _sc.save(update_fields=_update)
             logger.info(
                 "Scalp expired: %s %s %s after %.0fmin",
                 _sc.index,

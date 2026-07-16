@@ -209,14 +209,36 @@ def _process_deployment(dep, plugins: dict) -> bool:
     except AutoTradeProfile.DoesNotExist:
         return False
 
-    if not profile.futures_enabled:
+    # CE_BUY / PE_BUY deployments are OPTION bots (Algo Vault "Option Buy"
+    # algos). They buy options, not futures — so they must not be gated by
+    # futures_enabled, and their trades live in AutoTrade (monitored by
+    # monitor_positions), not FuturesPosition.
+    is_option_bot = dep.strategy_type in ("CE_BUY", "PE_BUY")
+
+    if not is_option_bot and not profile.futures_enabled:
         return False
 
-    # Check if there's already an open position for this deployment
-    open_pos = FuturesPosition.objects.filter(
-        user=user, status="OPEN",
-        strategy_name__startswith=f"dep:{dep.id}:"
-    ).first()
+    if is_option_bot:
+        from autotrade.models import AutoTrade
+        from django.utils import timezone as _tzb
+
+        if AutoTrade.objects.filter(deployment=dep, status="OPEN").exists():
+            return False  # monitor_positions owns SL/target/EOD exits
+        if AutoTrade.objects.filter(
+            deployment=dep, created_at__date=_tzb.localdate()
+        ).exists():
+            # Position closed → back to WAITING for tomorrow (max 1 trade/day)
+            if dep.state == "RUNNING":
+                dep.state = "WAITING"
+                dep.save(update_fields=["state"])
+            return False
+        open_pos = None
+    else:
+        # Check if there's already an open position for this deployment
+        open_pos = FuturesPosition.objects.filter(
+            user=user, status="OPEN",
+            strategy_name__startswith=f"dep:{dep.id}:"
+        ).first()
 
     if open_pos:
         # Position is open — check if it should be closed by strategy exit rules
@@ -265,6 +287,10 @@ def _process_deployment(dep, plugins: dict) -> bool:
     except Exception:
         pass  # validate_entry is optional
 
+    # Option bots execute as ATM option buys, not futures positions
+    if is_option_bot:
+        return _execute_option_signal(dep, signal, market_data, profile, plugin_name)
+
     # Override signal index with deployment index
     signal.index = index
     signal.meta = signal.meta or {}
@@ -292,6 +318,105 @@ def _process_deployment(dep, plugins: dict) -> bool:
 
     logger.debug("[FUTURES RUNNER] dep=%d not executed: %s", dep.id, msg)
     return False
+
+
+def _execute_option_signal(dep, signal, market_data, profile, plugin_name) -> bool:
+    """
+    Place an ATM option BUY for a CE_BUY/PE_BUY deployment.
+
+    Paper: creates the AutoTrade directly (deployment FK set, so P&L
+    attribution and vault live-stats finally see bot trades) and debits the
+    virtual balance like quick_execute does.
+    Live: routes through execute_auto_trade so every live gate applies
+    (can_trade caps, buyer protection, live readiness, margin).
+    """
+    from autotrade.models import AutoTrade
+
+    index = dep.index or "NIFTY"
+    side = "CE" if (signal.direction or "").upper() == "BUY" else "PE"
+
+    try:
+        from marketdata.models import get_index_config
+
+        cfg = get_index_config(index)
+        step, lot = cfg.get("strike_step", 50), cfg.get("lot_size", 65)
+    except Exception:
+        step, lot = 50, 65
+
+    spot = float(market_data.get("spot") or 0)
+    atm = int(round(spot / step) * step)
+
+    prem = 0.0
+    try:
+        from optionchain.data_cache import get as dc_get
+
+        oc = dc_get(index) or {}
+        prem = float(oc.get("atm_ce" if side == "CE" else "atm_pe") or 0)
+    except Exception:
+        pass
+    if not prem or prem <= 0:
+        _record_dep_status(
+            dep, plugin_name, False, "signal fired but no live ATM premium — entry skipped"
+        )
+        return False
+
+    lots = max(int(dep.multiplier or 1), 1)
+    qty = lots * lot
+    cost = round(prem * qty, 2)
+    ref = f"BOT:{dep.id}:{plugin_name}"[:64]
+
+    if dep.paper_mode:
+        vbal = float(profile.virtual_balance or 0)
+        if vbal < cost:
+            _record_dep_status(
+                dep, plugin_name, False,
+                f"signal fired but virtual balance ₹{vbal:,.0f} < cost ₹{cost:,.0f}",
+            )
+            return False
+        AutoTrade.objects.create(
+            user=dep.user,
+            index=index,
+            strike=atm,
+            option_type=side,
+            instrument_token="",
+            lots=lots,
+            lot_size=lot,
+            quantity=qty,
+            product_type="MIS",
+            entry_price=round(prem, 2),
+            sl_price=round(prem * 0.75, 2),
+            target_price=round(prem * 1.35, 2),
+            status="OPEN",
+            paper_trade=True,
+            deployment=dep,
+            signal_ref=ref,
+            notes=f"bot dep:{dep.id} {plugin_name}: {(signal.rationale or '')[:80]}",
+        )
+        profile.virtual_balance = round(vbal - cost, 2)
+        profile.save(update_fields=["virtual_balance"])
+    else:
+        from autotrade.tasks import execute_auto_trade
+
+        execute_auto_trade.delay(
+            index=index,
+            strike=atm,
+            option_type=side,
+            entry_price=prem,
+            sl_price=round(prem * 0.75, 2),
+            target_price=round(prem * 1.35, 2),
+            confidence="MEDIUM",
+            signal_ref=ref,
+            strategy_source="BOT",
+        )
+
+    dep.state = "RUNNING"
+    dep.total_trades = (dep.total_trades or 0) + 1
+    dep.save(update_fields=["state", "total_trades"])
+    logger.info(
+        "[FUTURES RUNNER] OPTION BOT dep=%d %s %s %d x%d @ ₹%.1f (%s)",
+        dep.id, index, side, atm, qty, prem, "paper" if dep.paper_mode else "LIVE",
+    )
+    return True
 
 
 def _check_strategy_exit(dep, pos, plugins: dict) -> None:

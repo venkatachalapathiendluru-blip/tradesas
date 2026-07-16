@@ -214,7 +214,7 @@ def _call_llm(system: str, user: str) -> dict:
         raise RuntimeError("anthropic package not installed (pip install anthropic)")
 
     model = getattr(dj_settings, "ANALYST_MODEL", _DEFAULT_MODEL)
-    client = anthropic.Anthropic(api_key=api_key)
+    client = anthropic.Anthropic(api_key=api_key, timeout=15.0)
 
     message = client.messages.create(
         model=model,

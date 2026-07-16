@@ -582,22 +582,17 @@ class MarketStructureDetector:
                 safe_for_call = False
                 safe_for_put = True
 
-        # Check for consolidation (low volatility)
-        recent_20 = df.tail(20)
-        price_range = recent_20["high"].max() - recent_20["low"].min()
-        avg_price = recent_20["close"].mean()
-        range_pct = (price_range / avg_price) * 100
+        # Support & Resistance (use previous 19 bars, excluding current bar)
+        # to avoid including current price in the range
+        if len(df) > 1:
+            recent_20 = df.iloc[-20:-1] if len(df) >= 20 else df.iloc[:-1]
+        else:
+            recent_20 = df
 
-        if range_pct < 2:  # Less than 2% range
-            structure_type = "CONSOLIDATION"
-            trend_strength = 25
-            avoid_trading = True
+        nearest_support = recent_20["low"].min() if len(recent_20) > 0 else current_price
+        nearest_resistance = recent_20["high"].max() if len(recent_20) > 0 else current_price
 
-        # Support & Resistance
-        nearest_support = recent_20["low"].min()
-        nearest_resistance = recent_20["high"].max()
-
-        # Breakout Detection
+        # Breakout Detection (compare current price against PREVIOUS bars' levels)
         breakout_level = None
         breakout_confirmed = False
         breakout_direction = "NONE"
@@ -614,6 +609,23 @@ class MarketStructureDetector:
             breakout_direction = "DOWN"
             structure_type = "BREAKDOWN"
             safe_for_put = True
+
+        # Check for consolidation (low volatility) — but don't override trend
+        recent_20_full = df.tail(20)
+        price_range = recent_20_full["high"].max() - recent_20_full["low"].min()
+        avg_price = recent_20_full["close"].mean()
+        range_pct = (price_range / avg_price) * 100
+
+        if range_pct < 2:  # Less than 2% range
+            # Only set CONSOLIDATION if we're not in a clear trend
+            if structure_type in ("UPTREND", "DOWNTREND"):
+                # Flag pattern within trend — keep trend but note consolidation
+                trend_strength = 50  # Moderate strength due to consolidation
+                structure_type = f"{structure_type}_CONSOLIDATION"
+            else:
+                structure_type = "CONSOLIDATION"
+                trend_strength = 25
+                avoid_trading = True
 
         return {
             "structure_type": structure_type,

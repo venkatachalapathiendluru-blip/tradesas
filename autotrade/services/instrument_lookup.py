@@ -46,22 +46,104 @@ def _upcoming_expiries(index: str, n: int = 3) -> list:
     return expiries
 
 
+# Public Upstox instrument-master files (no auth required) — used to resolve
+# real FUT contract keys. The option-chain API above only ever returns
+# CE/PE strikes, so UpstoxInstrumentCache never had a single FUT row and
+# every futures deployment (candles + order placement) silently starved.
+_FUTURES_MASTER_URLS = {
+    "NSE_FO": "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz",
+    "BSE_FO": "https://assets.upstox.com/market-quote/instruments/exchange/BSE.json.gz",
+}
+
+
+def _download_futures_records() -> list:
+    """
+    Fetch the near-month FUT instrument key for every index + stock future
+    declared in autotrade.futures_config. Returns UpstoxInstrumentCache
+    instances (unsaved) — one per underlying symbol.
+    """
+    import gzip
+
+    from autotrade.models import UpstoxInstrumentCache
+    from autotrade.futures_config import FUTURES_CONFIG, STOCK_FUTURES_CONFIG
+
+    # symbol → exchange segment it trades on
+    wanted: dict[str, str] = {}
+    for cfg in FUTURES_CONFIG.values():
+        wanted[cfg["index"]] = cfg["exchange"]
+    for cfg in STOCK_FUTURES_CONFIG.values():
+        wanted[cfg["sym"]] = "NSE_FO"
+
+    by_exchange: dict[str, set] = {}
+    for sym, exch in wanted.items():
+        by_exchange.setdefault(exch, set()).add(sym)
+
+    records = []
+    for exch, url in _FUTURES_MASTER_URLS.items():
+        symbols = by_exchange.get(exch)
+        if not symbols:
+            continue
+        try:
+            resp = requests.get(url, timeout=45)
+            resp.raise_for_status()
+            data = json.loads(gzip.decompress(resp.content))
+        except Exception as exc:
+            logger.warning("Futures instrument master download failed (%s): %s", exch, exc)
+            continue
+
+        nearest: dict = {}
+        for row in data:
+            if row.get("instrument_type") != "FUT":
+                continue
+            sym = row.get("underlying_symbol") or row.get("asset_symbol")
+            expiry_ms = row.get("expiry")
+            if sym not in symbols or not expiry_ms:
+                continue
+            cur = nearest.get(sym)
+            if cur is None or expiry_ms < cur["expiry"]:
+                nearest[sym] = {"expiry": expiry_ms, "row": row}
+
+        for sym, entry in nearest.items():
+            row = entry["row"]
+            records.append(UpstoxInstrumentCache(
+                instrument_key=row["instrument_key"],
+                exchange=row.get("segment") or exch,
+                name=sym,
+                tradingsymbol=row.get("trading_symbol", ""),
+                expiry=date.fromtimestamp(entry["expiry"] / 1000),
+                strike=0,
+                lot_size=int(row.get("lot_size") or 1),
+                instrument_type="FUT",
+            ))
+
+    return records
+
+
 def refresh_instruments() -> int:
     """
-    Populate UpstoxInstrumentCache using the Upstox option-chain API.
-    Falls back to zero-fill if the token is unavailable.
+    Populate UpstoxInstrumentCache using the Upstox option-chain API (needs
+    the platform token) plus the public instrument-master files for futures
+    (no auth needed — refreshed even if today's token isn't set yet).
     Returns number of instruments cached.
     """
     from django.core.cache import cache
     from autotrade.models import UpstoxInstrumentCache
 
-    token = cache.get("upstox_access_token")
-    if not token:
-        logger.warning("refresh_instruments: no Upstox token — cache not populated")
-        return 0
-
     today = date.today()
     records = []
+
+    try:
+        records.extend(_download_futures_records())
+    except Exception as exc:
+        logger.warning("refresh_instruments: futures download failed: %s", exc)
+
+    token = cache.get("upstox_access_token")
+    if not token:
+        logger.warning("refresh_instruments: no Upstox token — option chain not refreshed")
+        if records:
+            UpstoxInstrumentCache.objects.all().delete()
+            UpstoxInstrumentCache.objects.bulk_create(records, ignore_conflicts=True)
+        return len(records)
 
     for idx_name, inst_key in INDEX_INSTRUMENT_KEY.items():
         lot = LOT_SIZES.get(idx_name, 65)

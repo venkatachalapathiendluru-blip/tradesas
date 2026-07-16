@@ -506,7 +506,7 @@ paper_trade, signal_ref, created_at, closed_at
 
 | Task | Schedule | Description |
 |---|---|---|
-| `accounts.generate_trade_signals` | every 5 min, 9:15-15:25h, Mon-Fri | Signal generation + autotrade trigger |
+| `accounts.generate_trade_signals` | every 5 min, 9:20-15:25h, Mon-Fri | Signal generation + autotrade trigger (9:20 start — pre-open premiums are stale) |
 | `accounts.morning_email_digest` | 9:00 AM Mon-Fri | Morning briefing email |
 | `accounts.resolve_signal_outcomes` | 3:35 PM Mon-Fri | Win/loss/expired resolution |
 | `accounts.eod_report` | 3:45 PM Mon-Fri | End-of-day summary |

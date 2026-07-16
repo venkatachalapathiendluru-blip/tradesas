@@ -689,10 +689,12 @@ def order_history(request):
                 live_pnl = live_pnl_pct = live_ltp = None
         else:
             live_pnl = float(t.pnl)
+            # t.pnl is TOTAL rupees (points × qty) — the denominator must be
+            # the full capital (entry × qty), not per-unit entry, or a +57.8%
+            # trade displays as +1156.4% (entry 446.74 × qty 20, Jul 9).
+            _capital = float(t.entry_price or 0) * (t.quantity or 0)
             live_pnl_pct = (
-                round(float(t.pnl) / float(t.entry_price) * 100, 1)
-                if t.entry_price
-                else None
+                round(float(t.pnl) / _capital * 100, 1) if _capital else None
             )
             live_ltp = float(t.exit_price) if t.exit_price else None
 
@@ -902,19 +904,26 @@ def quick_execute(request):
         defaults={"paper_mode": True, "enabled": False},
     )
 
-    # Fetch live LTP if price not supplied by caller
-    if not entry_price:
-        from .tasks import _get_live_ltp
+    # Always fill at the CURRENT price. The caller's entry_price is the
+    # signal's generation-time premium — minutes old by the time the user
+    # clicks Buy (user-reported: fills lagging the live tape). Tiered cache
+    # first (WS-fed, sub-ms, 180s freshness guard); the REST chain fetch
+    # (seconds) only as fallback; caller's price only as a last resort.
+    from .tasks import _ltp_from_cache, _get_live_ltp
 
-        entry_price = _get_live_ltp(index, strike, option_type) or 0
-        if not entry_price:
-            return JsonResponse(
-                {
-                    "ok": False,
-                    "error": "Could not fetch live price. Market may be closed or Upstox not connected."
-                },
-                status=400,
-            )
+    _live_now = _ltp_from_cache(index, strike, option_type)
+    if not _live_now:
+        _live_now = _get_live_ltp(index, strike, option_type)
+    if _live_now:
+        entry_price = float(_live_now)
+    elif not entry_price:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": "Could not fetch live price. Market may be closed or Upstox not connected."
+            },
+            status=400,
+        )
 
     sl_price = round(entry_price * (1 - sl_pct / 100), 2)
     target_price = round(entry_price * (1 + target_pct / 100), 2)

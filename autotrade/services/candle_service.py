@@ -159,24 +159,20 @@ def _fetch_from_upstox(instrument_key: str, interval: str = "5minute") -> list:
 def get_instrument_key_for_futures(instrument: str) -> Optional[str]:
     """
     Look up the Upstox instrument_key for a futures contract.
-    Tries UpstoxInstrumentCache, then returns None if not found.
+
+    Delegates to futures_orders.get_futures_instrument_key — the order-
+    placement lookup, which correctly filters instrument_type="FUT". This
+    function used to query UpstoxInstrumentCache without that filter, so
+    once FUT rows existed alongside CE/PE rows for the same index name it
+    could non-deterministically return an option's instrument key instead
+    of the futures contract's.
 
     instrument: e.g. "NIFTY_FUT", "RELIANCE_FUT", "GOLD_MCX"
     """
     try:
-        from autotrade.models import UpstoxInstrumentCache
-        import datetime
+        from autotrade.services.futures_orders import get_futures_instrument_key
 
-        today = datetime.date.today()
-        base = instrument.replace("_FUT", "").replace("_MCX", "")
-
-        rec = (
-            UpstoxInstrumentCache.objects
-            .filter(name=base, expiry__gte=today)
-            .order_by("expiry")
-            .first()
-        )
-        return rec.instrument_key if rec else None
+        return get_futures_instrument_key(instrument)
     except Exception as exc:
         logger.debug("[CANDLE SVC] instrument_key lookup failed for %s: %s", instrument, exc)
         return None

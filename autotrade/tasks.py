@@ -22,7 +22,7 @@ TIME_STOP_MIN_GAIN_PCT = 3
 # Import execution guard tasks so Celery autodiscover registers them.
 try:
     from . import execution_tasks  # noqa: F401
-except Exception:
+except (ImportError, ModuleNotFoundError):
     pass
 
 
@@ -252,7 +252,20 @@ def _rescale_levels_if_incoherent(live_entry, sig_entry, sig_sl, sig_target):
 
 
 def _get_live_ltp(index, strike, option_type):
-    """Get current live option LTP from NSE option chain for paper trade entry."""
+    """Get current live option LTP for paper-trade fills.
+
+    WS-fed cache FIRST (tick-fresh, 180s freshness guard) — the REST chain
+    below can serve a pre-open snapshot cached at 9:0x with yesterday's
+    marks: on 2026-07-10 09:20 it filled a SENSEX paper trade at ₹274.88
+    while the contract really traded ~₹580, which the monitor then 'won'
+    for a fake +104%.
+    """
+    try:
+        _ws = _ltp_from_cache(index, strike, option_type)
+        if _ws and float(_ws) > 0:
+            return float(_ws)
+    except Exception:
+        pass
     try:
         from optionchain.services import fetch_option_chain
 
@@ -403,60 +416,62 @@ def _execute_for_user(
             )
             return
 
-    # ── Paper trade (no real orders) ─────────────────────────────────────────
-    if is_paper:
-        # Use live LTP as entry price for paper trades (more realistic simulation)
-        live_entry = _get_live_ltp(index, strike, option_type) or float(entry_price)
-        actual_entry = round(live_entry, 2)
-        # Signal levels are absolute — keep them only while they still make
-        # sense for the actual fill; rescale otherwise (see helper docstring).
-        live_sl, live_t1, _rescaled = _rescale_levels_if_incoherent(
-            actual_entry, entry_price, sl_price, target_price
-        )
+        # ── Paper trade (no real orders) — inside atomic block ─────────────
+        if is_paper:
+            # Use live LTP as entry price for paper trades (more realistic simulation)
+            live_entry = _get_live_ltp(index, strike, option_type) or float(entry_price)
+            actual_entry = round(live_entry, 2)
+            # Signal levels are absolute — keep them only while they still make
+            # sense for the actual fill; rescale otherwise (see helper docstring).
+            live_sl, live_t1, _rescaled = _rescale_levels_if_incoherent(
+                actual_entry, entry_price, sl_price, target_price
+            )
 
-        cost = round(actual_entry * qty, 2)
-        vbal = float(profile.virtual_balance)
-        if vbal < cost:
+            cost = round(actual_entry * qty, 2)
+            # Re-read balance inside the lock to prevent race condition
+            _locked2 = _ATP.objects.select_for_update(nowait=False).get(user=user) if _locked else profile
+            vbal = float(_locked2.virtual_balance)
+            if vbal < cost:
+                logger.info(
+                    "%s: insufficient virtual balance (%.0f < %.0f), skip",
+                    user.username,
+                    vbal,
+                    cost,
+                )
+                return
+            AutoTrade.objects.create(
+                user=user,
+                index=index,
+                strike=strike,
+                option_type=option_type,
+                instrument_token=instrument_key or "",
+                lots=_lots,
+                product_type=product_type,
+                lot_size=lot_size,
+                quantity=qty,
+                entry_price=actual_entry,
+                sl_price=live_sl,
+                target_price=live_t1,
+                t1_price=round((actual_entry + live_t1) / 2, 2),
+                status="OPEN",
+                paper_trade=True,
+                signal_ref=signal_ref,
+                notes=(
+                    f"Paper trade @ live LTP {actual_entry:.2f} (signal zone {entry_price:.2f}–{float(entry_price)*1.08:.2f})"
+                    + (f" | levels rescaled to fill: SL {live_sl:.2f} T {live_t1:.2f}" if _rescaled else "")
+                ),
+            )
+            _locked2.virtual_balance = round(vbal - cost, 2)
+            _locked2.save(update_fields=["virtual_balance"])
             logger.info(
-                "%s: insufficient virtual balance (%.0f < %.0f), skip",
+                "%s: PAPER trade opened %s %s %s — virtual balance ₹%.0f",
                 user.username,
-                vbal,
-                cost,
+                index,
+                strike,
+                option_type,
+                float(_locked2.virtual_balance),
             )
             return
-        AutoTrade.objects.create(
-            user=user,
-            index=index,
-            strike=strike,
-            option_type=option_type,
-            instrument_token=instrument_key or "",
-            lots=_lots,
-            product_type=product_type,
-            lot_size=lot_size,
-            quantity=qty,
-            entry_price=actual_entry,
-            sl_price=live_sl,
-            target_price=live_t1,
-            t1_price=round((actual_entry + live_t1) / 2, 2),
-            status="OPEN",
-            paper_trade=True,
-            signal_ref=signal_ref,
-            notes=(
-                f"Paper trade @ live LTP {actual_entry:.2f} (signal zone {entry_price:.2f}–{float(entry_price)*1.08:.2f})"
-                + (f" | levels rescaled to fill: SL {live_sl:.2f} T {live_t1:.2f}" if _rescaled else "")
-            ),
-        )
-        profile.virtual_balance = round(vbal - cost, 2)
-        profile.save(update_fields=["virtual_balance"])
-        logger.info(
-            "%s: PAPER trade opened %s %s %s — virtual balance ₹%.0f",
-            user.username,
-            index,
-            strike,
-            option_type,
-            float(profile.virtual_balance),
-        )
-        return
 
     # ── Live trade ───────────────────────────────────────────────────────────
     # Full readiness gate: active subscription (lapsed users must not keep
@@ -682,8 +697,15 @@ def paper_trade_signal(
     """
     from .models import AutoTradeProfile, AutoTrade
 
-    LOT_MAP = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
-    lot_size = LOT_MAP.get(index.upper(), 65)
+    # Use IndexConfig as single source of truth for lot sizes
+    try:
+        from marketdata.models import get_index_config
+        cfg = get_index_config(index.upper())
+        lot_size = cfg["lot_size"]
+    except Exception:
+        # Fallback if IndexConfig unavailable
+        _LOT_FALLBACK = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
+        lot_size = _LOT_FALLBACK.get(index.upper(), 65)
     today = timezone.now().date()
 
     # Engine auto-weighting: a weight-0 engine doesn't open paper positions
@@ -893,11 +915,11 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
 
     if not trade.paper_trade and trade.sl_order_id:
         try:
-            from .services.upstox_orders import UpstoxOrderService
+            from .services.broker_adapter import get_broker_adapter
             from .models import AutoTradeProfile
             prof = AutoTradeProfile.objects.get(user=trade.user)
-            svc = UpstoxOrderService(prof.upstox_access_token)
-            svc.cancel_order(trade.sl_order_id)
+            adapter = get_broker_adapter(prof)
+            adapter.cancel_order(trade.sl_order_id)
         except Exception as exc:
             logger.warning("[DRAWDOWN] Could not cancel SL order %s: %s", trade.sl_order_id, exc)
 
@@ -954,15 +976,43 @@ def _check_trade(trade):
                 _age_min >= TIME_STOP_MINUTES
                 and ltp < entry * (1 + TIME_STOP_MIN_GAIN_PCT / 100.0)
             ):
-                if not trade.paper_trade:
-                    _execute_live_market_exit(trade, ltp)
-                # "TIMESTOP" (8 chars): AutoTrade.exit_reason is max_length=8
-                _close_trade(trade, ltp, "TIMESTOP")
-                logger.info(
-                    "Trade %d — TIME_STOP after %.0f min: LTP ₹%.1f vs entry ₹%.1f (< +%d%%)",
-                    trade.id, _age_min, ltp, entry, TIME_STOP_MIN_GAIN_PCT,
+                # Trend-aware stagnation: a flat option in a SUPPORTIVE trend
+                # is consolidation, not failure. 2026-07-10: four CE positions
+                # were time-stopped 10:36-11:06 on a +1% trend day — the same
+                # strike hit T2 twice within the next 3 hours. When the 5m+15m
+                # tape agrees with the position, give it 2× the window and cut
+                # only if it's actually RED (below entry, theta bleeding).
+                _tape = None
+                try:
+                    from django.core.cache import cache as _tp_cache
+
+                    _tape = _tp_cache.get(f"mtf_tape:{trade.index}")
+                    if _tape is None:
+                        from marketdata.scalp_engine import _trend_from_mtf
+
+                        _tape, _ = _trend_from_mtf(trade.index)
+                        _tp_cache.set(f"mtf_tape:{trade.index}", _tape, 180)
+                except Exception:
+                    _tape = None
+                _aligned = (_tape == "BULLISH" and trade.option_type == "CE") or (
+                    _tape == "BEARISH" and trade.option_type == "PE"
                 )
-                return
+                if _aligned and (_age_min < TIME_STOP_MINUTES * 2 or ltp >= entry):
+                    logger.info(
+                        "Trade %d — time-stop DEFERRED (trend %s supports %s, "
+                        "age %.0fm, LTP ₹%.1f vs entry ₹%.1f)",
+                        trade.id, _tape, trade.option_type, _age_min, ltp, entry,
+                    )
+                else:
+                    if not trade.paper_trade:
+                        _execute_live_market_exit(trade, ltp)
+                    # "TIMESTOP" (8 chars): AutoTrade.exit_reason is max_length=8
+                    _close_trade(trade, ltp, "TIMESTOP")
+                    logger.info(
+                        "Trade %d — TIME_STOP after %.0f min: LTP ₹%.1f vs entry ₹%.1f (< +%d%%)",
+                        trade.id, _age_min, ltp, entry, TIME_STOP_MIN_GAIN_PCT,
+                    )
+                    return
         except Exception as _ts_exc:
             logger.debug("Time-stop check failed for trade %d: %s", trade.id, _ts_exc)
 
@@ -1118,8 +1168,10 @@ def _close_trade(trade, exit_price: float, reason: str):
 
     try:
         profile = trade.user.autotrade_profile
-        profile.daily_pnl = float(profile.daily_pnl) + pnl
-        # Update consecutive-loss streak and daily trade count
+        # record_trade_result owns the daily_pnl update (it adds pnl itself).
+        # A second manual add here DOUBLE-COUNTED every close — on 2026-07-10
+        # a real -28.4k day read as -56.7k and the daily loss limit halted
+        # auto-trading half a day early.
         profile.record_trade_result(pnl)
         if trade.paper_trade:
             # Return original capital + P&L to virtual balance
@@ -1183,10 +1235,18 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
     # Try in-memory data_cache first (populated by Upstox WS feed)
     # chain is a dict: {strike_int: {"ce": ltp, "pe": ltp, ...}}
     try:
-        from optionchain.data_cache import get as dc_get
+        from optionchain.data_cache import get as dc_get, get_age as dc_age
 
         cached = dc_get(index)
-        if cached:
+        # Freshness guard: a cache the WS hasn't refreshed in 3+ minutes is
+        # yesterday's tape wearing today's clothes. On 2026-07-09 a stale
+        # evening LTP (₹705.05) crossed a trade's T1 at 9:16 AM and booked a
+        # phantom TARGET exit the market never printed. Stale → next tier.
+        try:
+            _age = dc_age(index)
+        except Exception:
+            _age = 0
+        if cached and (_age or 0) <= 180:
             chain = cached.get("chain") or {}
             if isinstance(chain, dict):
                 row = chain.get(int(strike)) or {}
@@ -1246,7 +1306,9 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
         from optionchain.services import _fetch_live_spot_and_vix, _bs_price
 
         spot, vix = _fetch_live_spot_and_vix(index)
-        sigma = 0.26 if index == "SENSEX" else vix / 100
+        # SENSEX vol tracks NIFTY's India VIX (~13-16%); the old hardcoded
+        # 0.26 doubled every BS premium → phantom fills far from the tape.
+        sigma = max(0.10, (vix or 15) / 100)
         from marketdata.backtest_engine import _nearest_expiry
         import datetime, pytz
 
@@ -1455,20 +1517,20 @@ def eod_close_all():
             live_closed += 1
         except Exception as exc:
             logger.error("EOD close live trade %d: %s", trade.id, exc)
-            # Fallback: mark as CANCELLED so it doesn't stay OPEN invisibly.
-            # The position may still be open at the broker — requires manual check.
+            # Use BROKER_FAILED status to indicate position may still be open at broker.
+            # CANCELLED implies the position is closed, which may not be true.
             try:
-                trade.status = "CANCELLED"
+                trade.status = "BROKER_FAILED"
                 trade.notes = (
                     (trade.notes or "") +
                     f" | EOD close FAILED at {timezone.now().strftime('%H:%M')}: {str(exc)[:200]}. "
-                    "CHECK BROKER MANUALLY."
+                    "CHECK BROKER MANUALLY — position may still be OPEN."
                 )
                 trade.closed_at = timezone.now()
                 trade.save(update_fields=["status", "notes", "closed_at"])
                 logger.critical(
-                    "EMERGENCY: trade %d EOD close failed — marked CANCELLED but broker "
-                    "position may still be OPEN. Manual action required for user %s.",
+                    "EMERGENCY: trade %d EOD close failed — marked BROKER_FAILED. "
+                    "Position may still be OPEN at broker. Manual action required for user %s.",
                     trade.id, trade.user.username,
                 )
             except Exception:

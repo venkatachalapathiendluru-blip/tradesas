@@ -25,6 +25,14 @@ logger = logging.getLogger(__name__)
 
 # ── Helpers ────────────────────────────────────────────────────────────────────
 
+def _safe_redirect_url(request, default="/signals/"):
+    """Validate redirect URL to prevent open redirect attacks."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    next_url = request.GET.get("next", default)
+    if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        return next_url
+    return default
+
 
 def _get_or_create_subscription(user):
     sub, created = Subscription.objects.get_or_create(user=user)
@@ -181,7 +189,7 @@ def login_page(request):
                 return redirect(next_url)
             if not profile.risk_agreed_at:
                 return redirect("/onboarding/")
-            return redirect("/marketdata/daily-setup/")
+            return redirect("/marketdata/war-room/")
         from accounts.models import UserAuditLog
         UserAuditLog.log("LOGIN_FAIL", request=request, success=False,
                          detail={"username_attempted": username[:50]})
@@ -370,7 +378,9 @@ def google_login_redirect(request):
         "scope": "openid email profile",
         "state": state,
         "access_type": "online",
-        "prompt": "select_account",
+        # No "prompt": "select_account" — that forced Google's account-chooser
+        # page on EVERY login. Without it Google signs returning single-account
+        # users straight through and still shows the chooser when ambiguous.
     }
     return redirect(
         "https://accounts.google.com/o/oauth2/v2/auth?" + urllib.parse.urlencode(params)
@@ -430,21 +440,29 @@ def google_login_callback(request):
     if not id_token:
         return redirect("/login/?google_error=no_id_token")
 
+    # Decode the id_token locally instead of a second Google round trip
+    # (tokeninfo). Per OIDC spec, signature verification may be skipped when
+    # the token was received directly from Google's token endpoint over TLS —
+    # we still validate the security-relevant claims (issuer, audience, expiry).
     try:
-        info_resp = requests.get(
-            "https://oauth2.googleapis.com/tokeninfo",
-            params={"id_token": id_token},
-            timeout=8,
-        )
-        info = info_resp.json()
+        import base64 as _b64
+        import time as _time
+
+        _payload_b64 = id_token.split(".")[1]
+        _payload_b64 += "=" * (-len(_payload_b64) % 4)
+        info = json.loads(_b64.urlsafe_b64decode(_payload_b64))
+        if info.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+            return redirect("/login/?google_error=verification_failed")
+        if info.get("aud") != settings.GOOGLE_CLIENT_ID:
+            return redirect("/login/?google_error=verification_failed")
+        if int(info.get("exp", 0)) < _time.time():
+            return redirect("/login/?google_error=verification_failed")
     except Exception:
         return redirect("/login/?google_error=verification_failed")
 
-    if "error" in info or "error_description" in info:
-        return redirect("/login/?google_error=verification_failed")
-
-    email = info.get("email", "").strip()
-    if not email or info.get("email_verified") != "true":
+    email = (info.get("email") or "").strip()
+    # Decoded JWT gives a real boolean; tokeninfo used to give the string "true"
+    if not email or info.get("email_verified") not in (True, "true"):
         return redirect("/login/?google_error=email_not_verified")
 
     google_id = info.get("sub", "")
@@ -480,7 +498,8 @@ def google_login_callback(request):
     profile = UserProfile.objects.filter(user=user).first()
     if not profile or not profile.risk_agreed_at:
         return redirect("/onboarding/")
-    return redirect("/marketdata/daily-setup/")
+    # Direct to war-room — /marketdata/daily-setup/ is just a 301 to it
+    return redirect("/marketdata/war-room/")
 
 
 # ── Intraday Prediction Builder ───────────────────────────────────────────────
@@ -1076,15 +1095,81 @@ def main_dashboard(request):
 
     for idx in indices:
         spot, vix = _fetch_live_spot_and_vix(idx)
-        bt = run_backtest(index=idx, days=30)
+        # run_backtest does 30 days of yfinance downloads + BS pricing —
+        # ~15s per index. Running it inline made this page take 35s+ (users
+        # reported LOGIN as slow — this is the first page many land on).
+        # Backtest stats change once a day at most: cache per calendar day.
+        from django.core.cache import cache as _dcache
+        from django.utils import timezone as _tzd
 
-        # Use master signal engine (same as daily-setup page) to avoid direction mismatch
-        try:
-            from marketdata.master_signal_engine import generate_trade_signal_for_index
+        _bt_key = f"dash_bt:{idx}:{_tzd.localdate()}"
+        _bt_stale_key = f"dash_bt_stale:{idx}"
+        bt = _dcache.get(_bt_key)
+        if bt is None:
+            # Stale-while-revalidate: serve the last computed stats instantly
+            # (they change once a day at most) and refresh in a background
+            # thread — never block the first visitor of the day on yfinance.
+            bt = _dcache.get(_bt_stale_key)
+            if bt is not None:
+                import threading as _thr_bt
 
-            _msig = generate_trade_signal_for_index(idx)
-        except Exception:
-            _msig = None
+                def _refresh_bt(_idx=idx, _key=_bt_key, _skey=_bt_stale_key):
+                    try:
+                        _fresh = run_backtest(index=_idx, days=30)
+                    except Exception:
+                        return
+                    _dcache.set(_key, _fresh, 12 * 3600)
+                    _dcache.set(_skey, _fresh, 7 * 24 * 3600)
+
+                # Soft lock: stops concurrent requests spawning duplicate runs
+                _dcache.set(_bt_key, bt, 600)
+                _thr_bt.Thread(target=_refresh_bt, daemon=True).start()
+            else:
+                # True cold start (no stale copy yet) — compute inline once
+                bt = run_backtest(index=idx, days=30)
+                _dcache.set(_bt_key, bt, 12 * 3600)
+                _dcache.set(_bt_stale_key, bt, 7 * 24 * 3600)
+
+        # Use master signal engine (same as daily-setup page) to avoid direction
+        # mismatch. Read the war-room's cached result (ds_mse:{idx}) instead of
+        # re-running the engine inline — the engine makes yfinance calls that can
+        # block 10s+, and sharing the cache keeps both pages showing one signal.
+        _msig = _dcache.get(f"ds_mse:{idx}")
+        if _msig is None:
+            _msig = _dcache.get(f"ds_mse_stale:{idx}")
+            if _msig is not None:
+                # Serve stale instantly; refresh both keys in background
+                # (same TTLs the war-room uses).
+                import threading as _thr_mse
+
+                def _refresh_mse(_idx=idx):
+                    try:
+                        from marketdata.master_signal_engine import (
+                            generate_trade_signal_for_index,
+                        )
+
+                        _r = generate_trade_signal_for_index(_idx)
+                    except Exception:
+                        _r = None
+                    if _r and float(_r.get("conf_pct", 0) or 0) > 0:
+                        _dcache.set(f"ds_mse:{_idx}", _r, 90)
+                        _dcache.set(f"ds_mse_stale:{_idx}", _r, 259200)
+
+                _dcache.set(f"ds_mse:{idx}", _msig, 20)  # soft lock vs stampede
+                _thr_mse.Thread(target=_refresh_mse, daemon=True).start()
+            else:
+                # True cold start — run inline once and seed the shared cache
+                try:
+                    from marketdata.master_signal_engine import (
+                        generate_trade_signal_for_index,
+                    )
+
+                    _msig = generate_trade_signal_for_index(idx)
+                    if _msig and float(_msig.get("conf_pct", 0) or 0) > 0:
+                        _dcache.set(f"ds_mse:{idx}", _msig, 90)
+                        _dcache.set(f"ds_mse_stale:{idx}", _msig, 259200)
+                except Exception:
+                    _msig = None
 
         if _msig and _msig.get("trade_side") not in (None, "WAIT"):
             sig = {
@@ -2090,13 +2175,13 @@ def verify_otp_api(request):
 def set_index_preference(request):
     """Saves the user's preferred trading index to their session."""
     if request.method != "POST":
-        return redirect("/marketdata/daily-setup/")
+        return redirect("/marketdata/war-room/")
     idx = request.POST.get("index", "NIFTY").upper()
     if idx not in ("NIFTY", "SENSEX", "BANKNIFTY"):
         idx = "NIFTY"
     request.session["preferred_index"] = idx
-    next_url = request.POST.get("next", "/marketdata/daily-setup/")
-    return redirect(next_url if next_url.startswith("/") else "/marketdata/daily-setup/")
+    next_url = request.POST.get("next", "/marketdata/war-room/")
+    return redirect(next_url if next_url.startswith("/") else "/marketdata/war-room/")
 
 
 @login_required
@@ -2109,7 +2194,7 @@ def onboarding(request):
     # If user already agreed to risk — send them straight to the platform
     try:
         if request.user.profile.risk_agreed_at and request.GET.get("step") != "3":
-            return redirect("/marketdata/daily-setup/")
+            return redirect("/marketdata/war-room/")
     except Exception:
         pass
 
@@ -2142,7 +2227,6 @@ def strategy_builder(request):
 # ── Token Login ───────────────────────────────────────────────────────────────
 
 
-@csrf_exempt
 @require_POST
 def pin_login(request):
     """Quick login with email + PIN — returns session cookie."""
@@ -2173,7 +2257,7 @@ def pin_login(request):
 
     _get_or_create_subscription(user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    redirect_url = request.GET.get("next", "/signals/")
+    redirect_url = _safe_redirect_url(request)
     return JsonResponse({"ok": True, "redirect": redirect_url})
 
 
@@ -2209,7 +2293,6 @@ def update_login_pin(request):
 
 
 @ratelimit(key="ip", rate="30/m", method="POST", block=True)
-@csrf_exempt
 @require_POST
 def token_login(request):
     """Login with API token — returns session cookie (for browser) or JSON (for API)."""
@@ -2234,7 +2317,7 @@ def token_login(request):
     _get_or_create_subscription(user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
 
-    redirect_url = request.GET.get("next", "/signals/")
+    redirect_url = _safe_redirect_url(request)
     return JsonResponse({"ok": True, "redirect": redirect_url})
 
 
@@ -2277,7 +2360,7 @@ def token_login_form(request):
     token_obj.save(update_fields=["last_used"])
     _get_or_create_subscription(token_obj.user)
     login(request, token_obj.user, backend="django.contrib.auth.backends.ModelBackend")
-    return redirect(request.GET.get("next", "/signals/"))
+    return redirect(_safe_redirect_url(request))
 
 
 # ── Signal History / Listing Page ─────────────────────────────────────────────

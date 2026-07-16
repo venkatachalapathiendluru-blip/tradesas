@@ -40,7 +40,34 @@ NSE_ALL_NAME = {"NIFTY": "NIFTY 50", "SENSEX": "INDIA VIX", "BANKNIFTY": "NIFTY 
 
 # ── Live spot + VIX from NSE allIndices ────────────────────────────────────
 def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
-    """Fast spot + VIX from NSE allIndices (no cookie warmup needed)."""
+    """Fast spot + VIX from NSE allIndices (no cookie warmup needed).
+
+    Tier 0 is the WS-fed in-memory cache (sub-ms, freshest during hours);
+    the network walk below (NSE 5s → 2× yfinance) took ~10s per call when
+    sources were down, and this function is called from page views — the
+    dashboard ran it twice per load (users reported LOGIN as slow). The
+    final answer is memoised 20s so the walk happens at most once per
+    window across all callers.
+    """
+    from django.core.cache import cache as _svc_cache
+
+    _ck = f"spot_vix:{index.upper()}"
+    _hit = _svc_cache.get(_ck)
+    if _hit:
+        return _hit
+
+    try:
+        from optionchain import data_cache as _dc_sv
+
+        _d = _dc_sv.get(index) or {}
+        _spot0 = float(_d.get("spot") or 0)
+        _vix0 = float(_d.get("vix") or 0)
+        if _spot0 and _vix0:
+            _svc_cache.set(_ck, (_spot0, _vix0), 20)
+            return _spot0, _vix0
+    except Exception:
+        pass
+
     try:
         r = requests.get(NSE_ALL_INDICES_API, headers=NSE_HEADERS, timeout=5)
         rows = r.json().get("data", [])
@@ -57,6 +84,7 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
             if row.get("index") == "INDIA VIX":
                 vix = float(row.get("last") or 0)
         if spot and vix:
+            _svc_cache.set(_ck, (spot, vix), 20)
             return spot, vix
     except Exception as e:
         logger.debug("allIndices fetch failed: %s", e)
@@ -74,13 +102,18 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
         vix_fi = yf.Ticker("^INDIAVIX").fast_info
         vix = float(getattr(vix_fi, "last_price", 0) or 18.0)
         if spot:
+            _svc_cache.set(_ck, (spot, vix), 20)
             return spot, vix
     except Exception as e:
         logger.debug("yfinance fallback failed: %s", e)
 
-    # Hardcoded realistic defaults (better than 0)
+    # Hardcoded realistic defaults (better than 0). Cached briefly too —
+    # when every source is down, repeating the 10s walk per caller only
+    # multiplies the pain without changing the answer.
     defaults = {"NIFTY": 23650, "SENSEX": 75300, "BANKNIFTY": 57000}
-    return float(defaults.get(index.upper(), 23650)), 18.0
+    _res = (float(defaults.get(index.upper(), 23650)), 18.0)
+    _svc_cache.set(_ck, _res, 20)
+    return _res
 
 
 # ── NSE live option chain (curl_cffi with browser impersonation) ───────────
@@ -216,17 +249,34 @@ def _last_tuesday_of_month(year: int, month: int) -> datetime.date:
     return _prev_trading_day(raw)
 
 
-def _next_expiry(index: str, n: int = 0) -> datetime.date:
+def _next_expiry(index: str, n: int = 0, from_date: datetime.date = None) -> datetime.date:
     """
     Return the nth-next expiry for the given index.
     n=0 → nearest upcoming expiry (or today if it is expiry day).
     Holiday-adjusted: if the computed expiry falls on a trading holiday,
     returns the previous trading day instead.
+    from_date: reference date (default today) — needed when resolving
+    backdated signals so DTE is computed as of the signal's day.
     """
-    today = datetime.date.today()
+    today = from_date or datetime.date.today()
     idx = (index or "NIFTY").upper()
 
-    # Weekly (NIFTY=Tuesday, SENSEX=Thursday, BANKNIFTY=Tuesday monthly)
+    # BANKNIFTY is monthly-only (SEBI Oct 2024): last Tuesday of the month.
+    # Weekly-Tuesday math here undervalued monthly options by weeks of theta
+    # (resolution priced them near-worthless → fake losses).
+    if idx == "BANKNIFTY":
+        found = []
+        year, month = today.year, today.month
+        while len(found) <= n:
+            exp = _last_tuesday_of_month(year, month)
+            if exp >= today:
+                found.append(exp)
+            month += 1
+            if month > 12:
+                month, year = 1, year + 1
+        return found[n]
+
+    # Weekly (NIFTY=Tuesday, SENSEX=Thursday)
     exp_wd = EXPIRY_WEEKDAY.get(idx, 1)
     days_ahead = (exp_wd - today.weekday()) % 7
     if days_ahead == 0:

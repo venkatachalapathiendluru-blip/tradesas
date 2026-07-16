@@ -19,6 +19,10 @@ from marketdata.watchdog_tasks import (  # noqa: F401
     pipeline_watchdog,
 )
 
+from marketdata.big_move_watchdog import (  # noqa: F401
+    big_move_watchdog,
+)
+
 from marketdata.mse_tasks import (  # noqa: F401
     mse_capture_opening_range,
     mse_warmup_cache,

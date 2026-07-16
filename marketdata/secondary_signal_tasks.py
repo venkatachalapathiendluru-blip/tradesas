@@ -70,6 +70,68 @@ def _dup_exists(index, side, strategy_source, now_ist, window):
     ).exists()
 
 
+def _engine_cold_today(index, side, strategy_source, now_ist, max_fails=3):
+    """
+    Daily circuit breaker: True when this engine's last `max_fails` resolved
+    signals TODAY for the same index+direction all failed to reach T1
+    (LOSS or EXPIRED). Firing the same idea a 4th…13th time into the same
+    tape just stacks losses (2026-07-09: 13 identical CE scalps, 0 wins).
+    A direction flip or the next trading day resets the breaker.
+    """
+    from accounts.models import TradeSignal
+
+    day_start = now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
+    outcomes = list(
+        TradeSignal.objects.filter(
+            index=index,
+            direction=side,
+            strategy_source=strategy_source,
+            generated_at__gte=day_start.astimezone(pytz.utc),
+        )
+        .exclude(outcome="PENDING")
+        .order_by("-generated_at")
+        .values_list("outcome", flat=True)[:max_fails]
+    )
+    is_cold = len(outcomes) >= max_fails and all(
+        o in ("LOSS", "EXPIRED") for o in outcomes
+    )
+    if is_cold:
+        logger.info(
+            "[SECONDARY] circuit breaker: %s %s %s — last %d signals today all "
+            "failed, no more persists for this combo today",
+            strategy_source, index, side, max_fails,
+        )
+    return is_cold
+
+
+def _tape_alignment_ok(index, side):
+    """
+    Block signals that fight the multi-timeframe tape: no CE when BOTH the 5m
+    and 15m EMA stacks are bearish, no PE when both are bullish. MIXED tape
+    passes (the engine's own logic decides). This is the central guard that
+    stopped the 76-CE-vs-7-PE flood while NIFTY fell 2.2% (Jul 6-9): every
+    engine's blind spot is covered in one place. Result is cached 3 min —
+    _trend_from_mtf costs two yfinance downloads.
+    """
+    try:
+        ck = f"mtf_tape:{index}"
+        bias = cache.get(ck)
+        if bias is None:
+            from marketdata.scalp_engine import _trend_from_mtf
+
+            bias, _count = _trend_from_mtf(index)
+            cache.set(ck, bias, 180)
+        if side == "CE" and bias == "BEARISH":
+            logger.info("[SECONDARY] tape guard: %s CE blocked — 5m+15m EMA bearish", index)
+            return False
+        if side == "PE" and bias == "BULLISH":
+            logger.info("[SECONDARY] tape guard: %s PE blocked — 5m+15m EMA bullish", index)
+            return False
+    except Exception as exc:
+        logger.debug("[SECONDARY] tape guard failed open for %s: %s", index, exc)
+    return True
+
+
 def _gated_create(
     index, side, strike, prem, entry_lo, entry_hi, sl, t1, t2,
     vix, pcr, spot, atm, confidence, confidence_score,
@@ -78,6 +140,9 @@ def _gated_create(
     """Quality gate + TradeSignal create — mirrors the view's save blocks."""
     from accounts.models import TradeSignal
     from marketdata.signal_quality_gate import confirm_signal_quality
+
+    if not _tape_alignment_ok(index, side):
+        return False
 
     qc = confirm_signal_quality(
         index, label, side, strike, entry_lo, entry_hi, sl, t1, vix, pcr or 1.0, reason
@@ -149,6 +214,16 @@ def _run_index(index: str, now_ist) -> list[str]:
     live_pct = float(dc.get("change_pct", 0) or 0)
     atm_ce = float(dc.get("atm_ce", 0) or 0)
     atm_pe = float(dc.get("atm_pe", 0) or 0)
+    # No live ATM premiums (WS feed down / stale cache) — every engine below
+    # would fall back to formula-ESTIMATED premiums, and signals built on
+    # estimates carry incoherent entry/SL/target levels (guaranteed losses).
+    # A signal we don't fire is free; one fired on made-up premiums is not.
+    if not atm_ce and not atm_pe:
+        logger.warning(
+            "[SECONDARY] %s skipped — no live ATM premiums in cache (spot=%s)",
+            index, spot,
+        )
+        return saved
     ce_wall = float(dc.get("ce_wall", 0) or 0)
     pe_wall = float(dc.get("pe_wall", 0) or 0)
     max_pain = float(dc.get("max_pain", 0) or 0)
@@ -184,7 +259,11 @@ def _run_index(index: str, now_ist) -> list[str]:
             st = (sig.get("trade") or {})
             prem = st.get("prem", 0)
             strike = st.get("strike", atm)
-            if prem and not _dup_exists(index, side, "SCALP", now_ist, m30):
+            if (
+                prem
+                and not _dup_exists(index, side, "SCALP", now_ist, m30)
+                and not _engine_cold_today(index, side, "SCALP", now_ist)
+            ):
                 if _gated_create(
                     index, side, strike, prem,
                     round(prem * 0.99, 1), round(prem * 1.01, 1),
@@ -218,7 +297,12 @@ def _run_index(index: str, now_ist) -> list[str]:
             side = st.get("side")
             prem = st.get("prem", 0)
             strike = st.get("strike", atm)
-            if side and prem and not _dup_exists(index, side, "VOLPROFILE", now_ist, m30):
+            if (
+                side
+                and prem
+                and not _dup_exists(index, side, "VOLPROFILE", now_ist, m30)
+                and not _engine_cold_today(index, side, "VOLPROFILE", now_ist)
+            ):
                 if _gated_create(
                     index, side, strike, prem,
                     st.get("entry_lo", round(prem * 0.97, 1)),
@@ -249,7 +333,11 @@ def _run_index(index: str, now_ist) -> list[str]:
             side = "CE" if sig["action"] == "BUY_CE" else "PE"
             prem = float(sig.get("premium", 0) or 0)
             strike = sig.get("strike", atm)
-            if prem and not _dup_exists(index, side, "SMARTMONEY", now_ist, m30):
+            if (
+                prem
+                and not _dup_exists(index, side, "SMARTMONEY", now_ist, m30)
+                and not _engine_cold_today(index, side, "SMARTMONEY", now_ist)
+            ):
                 if _gated_create(
                     index, side, strike, prem,
                     sig.get("entry_lo", round(prem * 0.97, 1)),
@@ -277,7 +365,20 @@ def _run_index(index: str, now_ist) -> list[str]:
             sig = compute_night_plan(index) or {}
             cache.set(ck, sig, 1800)
         st = sig.get("trade") or {}
-        if sig.get("trade_permission") in ("BUY_CE", "BUY_PE") and st:
+        # NIGHTPLAN guards — this is an OVERNIGHT-hold strategy:
+        # 1. Persist only from 14:00 IST (its design window is the 3 PM plan).
+        #    Morning persists (09:41 etc.) were day-traded against its design
+        #    and went 0-for-6 over Jul 7-9 at -25% SL each.
+        # 2. Never on a contract expiring today (dte==0) — nothing to hold
+        #    overnight; the option is worthless at 3:30.
+        # 3. Never on a formula-estimated premium — estimated entries produced
+        #    incoherent SL/target levels and guaranteed paper losses.
+        _np_ok = (
+            (now_ist.hour * 60 + now_ist.minute) >= 840  # 14:00 IST
+            and dte >= 1
+            and not st.get("prem_est")
+        )
+        if sig.get("trade_permission") in ("BUY_CE", "BUY_PE") and st and _np_ok:
             side = "CE" if sig["trade_permission"] == "BUY_CE" else "PE"
             prem = st.get("prem", 0)
             strike = st.get("strike", atm)

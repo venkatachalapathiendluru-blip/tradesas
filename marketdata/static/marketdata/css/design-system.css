@@ -2840,110 +2840,6 @@ html.theme-transitioning *::after {
   box-shadow: 0 4px 24px rgba(99,102,241,0.10);
 }
 
-/* ── Dark navy sidebar — elite look ──────────────────────────── */
-[data-theme="light"] .sidebar {
-  background: linear-gradient(180deg, #1A1F36 0%, #0F1225 50%, #131929 100%) !important;
-  border-right: none !important;
-  box-shadow: 4px 0 32px rgba(0,0,0,0.20) !important;
-}
-
-[data-theme="light"] .sidebar * {
-  --text:   #E2E8F0;
-  --text-2: #CBD5E1;
-  --text-3: #94A3B8;
-  --muted:  #64748B;
-  --border: rgba(255,255,255,0.08);
-  --blue:   #60A5FA;
-}
-
-/* Sidebar user card */
-[data-theme="light"] .sb-user-card {
-  background: linear-gradient(135deg,
-    rgba(99,102,241,0.25) 0%,
-    rgba(168,85,247,0.15) 100%) !important;
-  border-bottom: 1px solid rgba(255,255,255,0.08) !important;
-}
-
-[data-theme="light"] .sb-user-name { color: #F1F5F9 !important; }
-[data-theme="light"] .sb-plan-badge.admin {
-  background: linear-gradient(135deg, #7C3AED, #4F46E5) !important;
-  color: #fff !important;
-  box-shadow: 0 2px 8px rgba(124,58,237,0.4) !important;
-}
-[data-theme="light"] .sb-plan-badge.pro {
-  background: linear-gradient(135deg, #F59E0B, #D97706) !important;
-  color: #fff !important;
-}
-
-/* Section dividers */
-[data-theme="light"] .sb-section {
-  color: rgba(148,163,184,0.7) !important;
-  font-size: 9px !important;
-  letter-spacing: 1.4px !important;
-  padding: 16px 16px 4px !important;
-  font-weight: 700 !important;
-}
-
-/* Nav items on dark sidebar */
-[data-theme="light"] .nav-item {
-  color: #94A3B8 !important;
-  border-radius: 8px !important;
-  margin: 1px 8px !important;
-  transition: all 0.18s ease !important;
-  position: relative !important;
-}
-
-[data-theme="light"] .nav-item:hover {
-  background: rgba(255,255,255,0.08) !important;
-  color: #F1F5F9 !important;
-  transform: translateX(2px) !important;
-}
-
-[data-theme="light"] .nav-item:hover .nav-ico {
-  color: #93C5FD !important;
-  background: rgba(96,165,250,0.15) !important;
-}
-
-[data-theme="light"] .nav-item.active {
-  background: linear-gradient(90deg,
-    rgba(96,165,250,0.20) 0%,
-    rgba(96,165,250,0.08) 100%) !important;
-  color: #BFDBFE !important;
-  box-shadow: inset 3px 0 0 #60A5FA !important;
-}
-
-[data-theme="light"] .nav-item.active .nav-ico {
-  background: rgba(96,165,250,0.20) !important;
-  color: #93C5FD !important;
-}
-
-[data-theme="light"] .nav-ico {
-  background: rgba(255,255,255,0.05) !important;
-  border-radius: 7px !important;
-}
-
-/* Badges in dark sidebar */
-[data-theme="light"] .nav-badge.nb-live {
-  background: rgba(34,197,94,0.15) !important;
-  color: #4ADE80 !important;
-  border: 1px solid rgba(34,197,94,0.25) !important;
-}
-[data-theme="light"] .nav-badge.nb-auto {
-  background: rgba(59,130,246,0.18) !important;
-  color: #60A5FA !important;
-  border: 1px solid rgba(59,130,246,0.3) !important;
-}
-[data-theme="light"] .nav-badge.nb-3pm {
-  background: rgba(245,158,11,0.18) !important;
-  color: #FCD34D !important;
-  border: 1px solid rgba(245,158,11,0.3) !important;
-}
-[data-theme="light"] .nav-badge.nb-soon {
-  background: rgba(100,116,139,0.18) !important;
-  color: #94A3B8 !important;
-  border: 1px solid rgba(100,116,139,0.3) !important;
-}
-
 /* ── Sidebar hover tooltips — handled by JS (position:fixed) ─── */
 
 /* ── Glassmorphism cards ──────────────────────────────────────── */
@@ -3263,52 +3159,9 @@ html.theme-transitioning *::after {
 /* ═══════════════════════════════════════════════════════════
    SIVROUND DESIGN SYSTEM — Light Mode Overrides
    Matches the production sivround.com design:
-   • Sidebar stays permanently dark in light mode
    • Purple-to-cyan gradient signal table headers
    • Purple accent for active nav/actions
    ═══════════════════════════════════════════════════════════ */
-
-/* ── Sidebar: always dark regardless of theme ─────────────── */
-[data-theme="light"] .sidebar {
-  background: #0B0D14 !important;
-  border-right-color: rgba(255,255,255,0.06) !important;
-}
-[data-theme="light"] .sb-user-card {
-  border-bottom-color: rgba(255,255,255,0.05) !important;
-  background: transparent !important;
-}
-[data-theme="light"] .sb-user-name { color: #F1F5F9 !important; }
-[data-theme="light"] .sb-user-info > div:nth-child(2) { color: rgba(148,163,184,0.6) !important; }
-[data-theme="light"] .sb-section { color: rgba(148,163,184,0.45) !important; }
-[data-theme="light"] .nav-item { color: #64748B !important; background: transparent !important; border-color: transparent !important; }
-[data-theme="light"] .nav-item:hover { background: rgba(255,255,255,0.04) !important; color: #CBD5E1 !important; }
-[data-theme="light"] .nav-item.active {
-  background: rgba(99,102,241,0.18) !important;
-  color: #E2E8F0 !important;
-  border: 1px solid rgba(99,102,241,0.28) !important;
-}
-[data-theme="light"] .nav-item.active .nav-ico { background: rgba(99,102,241,0.22) !important; color: #818CF8 !important; }
-[data-theme="light"] .nav-ico { background: rgba(255,255,255,0.03) !important; color: #475569 !important; }
-[data-theme="light"] .nav-item:hover .nav-ico { background: rgba(255,255,255,0.07) !important; color: #94A3B8 !important; }
-[data-theme="light"] .nav-badge { background: rgba(255,255,255,0.06) !important; color: #64748B !important; border-color: rgba(255,255,255,0.08) !important; }
-[data-theme="light"] .nav-badge.nb-live { background: rgba(34,197,94,0.14) !important; color: #4ADE80 !important; border-color: rgba(34,197,94,0.22) !important; }
-[data-theme="light"] .nav-badge.nb-auto { background: rgba(245,158,11,0.14) !important; color: #FBBF24 !important; border-color: rgba(245,158,11,0.22) !important; }
-[data-theme="light"] .nav-badge.nb-soon { background: rgba(100,116,139,0.12) !important; color: #64748B !important; border-color: rgba(100,116,139,0.18) !important; }
-[data-theme="light"] .nav-item .nav-badge[style*="a855f7"] { background: rgba(168,85,247,0.14) !important; color: #a855f7 !important; border-color: rgba(168,85,247,0.22) !important; }
-[data-theme="light"] .nav-step { background: rgba(255,255,255,0.05) !important; color: #475569 !important; border-color: rgba(255,255,255,0.08) !important; }
-[data-theme="light"] .nav-item.active .nav-step { background: #6366F1 !important; color: #fff !important; border-color: #6366F1 !important; }
-[data-theme="light"] .sb-plan-badge.admin { background: rgba(245,158,11,0.15) !important; color: #FBBF24 !important; border-color: rgba(245,158,11,0.25) !important; }
-[data-theme="light"] .sb-plan-badge.pro { background: rgba(99,102,241,0.15) !important; color: #818CF8 !important; border-color: rgba(99,102,241,0.25) !important; }
-[data-theme="light"] .sb-plan-badge.free { background: rgba(255,255,255,0.06) !important; color: #475569 !important; border-color: rgba(255,255,255,0.1) !important; }
-[data-theme="light"] .sb-upgrade-link { color: #F59E0B !important; }
-[data-theme="light"] .sb-bottom { border-top-color: rgba(255,255,255,0.05) !important; background: transparent !important; }
-[data-theme="light"] .sb-bot-link { color: #475569 !important; }
-[data-theme="light"] .sb-bot-link:hover { background: rgba(255,255,255,0.04) !important; color: #94A3B8 !important; }
-[data-theme="light"] .sb-expiry { background: rgba(255,255,255,0.03) !important; border-color: rgba(255,255,255,0.05) !important; margin: 6px 10px !important; }
-[data-theme="light"] .sb-expiry-title { color: rgba(148,163,184,0.4) !important; }
-[data-theme="light"] .sb-exp-idx { color: #94A3B8 !important; }
-[data-theme="light"] .sb-exp-date { color: #CBD5E1 !important; }
-[data-theme="light"] .sb-sub .nav-item { color: #64748B !important; }
 
 /* ── Signal table: purple-to-cyan gradient header ─────────── */
 [data-theme="light"] .sig-table thead tr {

@@ -29,5 +29,8 @@ def get_cached_market_data():
 
 def dashboard(request):
     if request.user.is_authenticated:
-        return redirect("/marketdata/daily-setup/")
+        # Straight to the final URL — /marketdata/daily-setup/ is itself a
+        # permanent redirect to /marketdata/war-room/, so pointing there
+        # cost every dashboard visit an extra round trip.
+        return redirect("/marketdata/war-room/")
     return redirect("/login/")

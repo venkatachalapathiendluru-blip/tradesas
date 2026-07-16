@@ -2759,10 +2759,16 @@ def compute_master_signal(
     if _today_ist_weekday == 2:
         conf_pct = max(0, conf_pct - 12)
 
-    # Direction: lower threshold for bullish, higher for bearish (PE has 10% historical WR)
+    # Direction thresholds. Near-symmetric: the old -12 bearish bar (vs +5
+    # bullish) was calibrated on outcome data later found corrupted (phantom
+    # -100% losses, wrong-expiry BS pricing hit PE stats hardest) and it made
+    # the engine sit NEUTRAL through full trend-down days (Jul 8: -1.56%,
+    # zero TREND signals). PE stays slightly stricter (-6) because put buyers
+    # also fight IV crush on bounces; real quality control is downstream —
+    # EMA20 trend filter, 62% confidence floor, whipsaw + quality gates.
     if net_score > 5:
         direction = "BULLISH"
-    elif net_score < -12:
+    elif net_score < -6:
         direction = "BEARISH"
     else:
         direction = "NEUTRAL"
@@ -2852,9 +2858,10 @@ def compute_master_signal(
         if _today_ist_weekday == 2:
             conf_pct = max(0, conf_pct - 12)
 
+        # Same near-symmetric thresholds as the pre-AI pass above
         if net_score > 5:
             direction = "BULLISH"
-        elif net_score < -12:
+        elif net_score < -6:
             direction = "BEARISH"
         else:
             direction = "NEUTRAL"

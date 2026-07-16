@@ -105,16 +105,12 @@ def risk_agreement(request):
     except Exception:
         risk_agreed = True
 
-    # Daily trading modal: show once per calendar day, only for agreed users
+    # Daily trading modal DISABLED (2026-07-10): it preached MANUAL-trading
+    # discipline ("don't scan charts yourself", "trade 9:30-11:30 only") on
+    # what is now an algo-first platform, and it blocked whatever page the
+    # user landed on first each day. Template block still exists behind
+    # show_daily_modal if a rewritten algo-focused briefing is ever wanted.
     show_daily_modal = False
-    if risk_agreed:
-        import datetime, pytz
-        from django.utils import timezone
-        IST = pytz.timezone("Asia/Kolkata")
-        today_key = f"daily_modal_{request.user.pk}_{timezone.now().astimezone(IST).strftime('%Y%m%d')}"
-        if not request.session.get(today_key):
-            show_daily_modal = True
-            request.session[today_key] = True
 
     daily_rules = [
         {"icon": "🎯", "title": "One trade per signal", "body": "Wait for the War Room signal. Don't scan charts yourself and override it. One planned trade beats three impulsive ones."},

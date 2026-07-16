@@ -120,7 +120,14 @@ def api_market_snapshot(request):
     vix_row = VIXIndicator.objects.order_by("-date").first()
     snapshot = {}
     for idx in ("NIFTY", "SENSEX", "BANKNIFTY"):
-        cached = cache.get(f"signal_unified_{idx}") or {}
+        # data_cache blob has spot/pcr/max_pain/atm — the old
+        # "signal_unified_{idx}" Redis key was never written by anything.
+        try:
+            from optionchain.data_cache import get as _dc_get
+
+            cached = _dc_get(idx) or {}
+        except Exception:
+            cached = {}
         snapshot[idx] = {
             "spot": cached.get("spot"),
             "change_pct": cached.get("change_pct"),

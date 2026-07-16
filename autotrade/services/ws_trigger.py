@@ -1,7 +1,7 @@
 """
-WebSocket price trigger for instant order execution.
-Connects to Upstox Market Data WebSocket (v2) and fires orders
-the moment LTP enters the entry zone — no polling, no 60s wait.
+Price trigger for instant order execution.
+Watches the shared option-chain cache (fed by Daphne's Upstox WS) and
+fires orders the moment LTP enters the entry zone — 1s poll, no 60s wait.
 
 Usage:
     trigger = WSTrigger(token)
@@ -12,29 +12,16 @@ Usage:
 """
 
 import asyncio
-import json
 import logging
 import threading
 import time
 from dataclasses import dataclass, field
 from typing import Optional
-import struct
-
-import websockets
 
 logger = logging.getLogger(__name__)
 
-UPSTOX_WS_URL = "wss://api.upstox.com/v2/feed/market-data-feed"
-
-# Instrument key → index mapping for subscription
-INDEX_TOKENS = {
-    "NIFTY": "NSE_INDEX|Nifty 50",
-    "BANKNIFTY": "NSE_INDEX|Nifty Bank",
-    "SENSEX": "BSE_INDEX|SENSEX",
-}
-
-# Option instrument key pattern: NSE_FO|{token}
-# We subscribe to the option strike directly
+# Don't fire orders when the chain cache is older than this (seconds)
+STALE_CACHE_MAX_AGE = 60
 
 
 @dataclass
@@ -55,7 +42,7 @@ class TriggerSpec:
 
 class WSTrigger:
     """
-    Connects to Upstox WebSocket market feed.
+    Watches the shared option-chain cache for live strike LTPs.
     Arms a trigger on a specific option strike.
     Fires fast_orders.run_fast_execute() the moment LTP enters entry_lo..entry_hi.
 
@@ -132,117 +119,45 @@ class WSTrigger:
             self._loop.close()
 
     async def _ws_loop(self) -> None:
+        """
+        Poll the shared option-chain cache for the armed strike's LTP.
+
+        Why polling, not a socket: Upstox allows ONE market-data WS per
+        token and Daphne's WS-FEED owns that slot — a second connection is
+        rejected with HTTP 403 (and the old v2 URL now returns 410 Gone,
+        which kept this trigger dead from Jul 6). The feed persists ticks
+        into optionchain.data_cache (Redis-backed, readable cross-process,
+        typically <10s old), so a 1s poll gives near-tick trigger latency
+        without fighting for the socket.
+        """
         while not self._stop_event.is_set():
-            # Refresh token on every connect attempt — token rotates daily at midnight IST
             try:
-                from django.core.cache import cache as _cache
-
-                fresh = _cache.get("upstox_access_token")
-                if fresh:
-                    self._token = fresh
-            except Exception:
-                pass
-
-            if not self._token:
-                logger.warning("[WS-TRIGGER] No token available — waiting 30s")
-                await asyncio.sleep(30)
-                continue
-
-            headers = {"Authorization": f"Bearer {self._token}"}
-            try:
-                async with websockets.connect(
-                    UPSTOX_WS_URL,
-                    additional_headers=headers,
-                    ping_interval=20,
-                    ping_timeout=10,
-                    close_timeout=5,
-                ) as ws:
-                    logger.info("[WS-TRIGGER] WebSocket connected")
-                    await self._subscribe(ws)
-                    async for raw in ws:
-                        if self._stop_event.is_set():
-                            break
-                        self._on_message(raw)
-            except websockets.ConnectionClosed:
-                logger.warning("[WS-TRIGGER] Connection closed, reconnecting in 5s")
+                self._poll_once()
             except Exception as e:
-                err = str(e)
-                if "403" in err or "Forbidden" in err:
-                    # Token rejected — wait longer before retry to avoid flooding logs
-                    logger.warning(
-                        "[WS-TRIGGER] 403 Forbidden — token may be stale, retry in 60s"
-                    )
-                    await asyncio.sleep(60)
-                    continue
-                logger.error("[WS-TRIGGER] WS error: %s — retry in 5s", e)
-            if not self._stop_event.is_set():
-                await asyncio.sleep(5)
+                logger.debug("[WS-TRIGGER] poll error: %s", e)
+            await asyncio.sleep(1.0)
 
-    async def _subscribe(self, ws) -> None:
-        """Subscribe to all currently armed instrument keys."""
+    def _poll_once(self) -> None:
         with self._lock:
             spec = self._trigger
-        if not spec:
+        if not spec or spec.fired:
             return
-        keys = [spec.instrument_key]
-        # Also subscribe to the underlying index for faster spot reference
-        idx_key = INDEX_TOKENS.get(spec.index.upper())
-        if idx_key:
-            keys.append(idx_key)
 
-        msg = {
-            "guid": "fast_trigger",
-            "method": "sub",
-            "data": {
-                "mode": "ltpc",
-                "instrumentKeys": keys,
-            },
-        }
-        await ws.send(json.dumps(msg))
-        logger.info("[WS-TRIGGER] Subscribed to %s", keys)
+        from optionchain.data_cache import get as _dc_get, get_age as _dc_age
 
-    def _on_message(self, raw) -> None:
-        """Parse Upstox feed message and check trigger condition."""
-        try:
-            if isinstance(raw, bytes):
-                # Upstox sends protobuf binary — decode LTP from known offset
-                # Fallback: try JSON, then skip
-                try:
-                    data = json.loads(raw.decode())
-                except Exception:
-                    self._parse_binary(raw)
-                    return
-            else:
-                data = json.loads(raw)
+        # Stale cache = unreliable LTP — never fire an order off it
+        if _dc_age(spec.index) > STALE_CACHE_MAX_AGE:
+            return
+        data = _dc_get(spec.index) or {}
+        chain = data.get("chain") or {}
+        row = chain.get(spec.strike) or chain.get(int(spec.strike)) or {}
+        ltp = row.get("ce" if spec.option_type.upper() == "CE" else "pe")
+        if not ltp:
+            return
 
-            feeds = data.get("feeds") or {}
-            with self._lock:
-                spec = self._trigger
-            if not spec or spec.fired:
-                return
-
-            feed = feeds.get(spec.instrument_key) or {}
-            ltpc = feed.get("ltpc") or {}
-            ltp = ltpc.get("ltp")
-            if not ltp:
-                return
-
-            ltp = float(ltp)
-            if spec.entry_lo <= ltp <= spec.entry_hi:
-                self._fire(spec, ltp)
-
-        except Exception as e:
-            logger.debug("[WS-TRIGGER] parse error: %s", e)
-
-    def _parse_binary(self, raw: bytes) -> None:
-        """
-        Upstox v2 feed uses protobuf. Without the proto definition compiled,
-        we do a best-effort scan: LTP is a float32 or float64 in the payload.
-        This is a fallback — generate the proto stubs for production use.
-        """
-        # Skip — protobuf parsing requires upstox proto definitions
-        # Install: pip install upstox-python-sdk and use its MarketDataFeeder
-        pass
+        ltp = float(ltp)
+        if spec.entry_lo <= ltp <= spec.entry_hi:
+            self._fire(spec, ltp)
 
     def _fire(self, spec: TriggerSpec, ltp: float) -> None:
         with self._lock:

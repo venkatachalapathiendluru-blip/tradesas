@@ -417,6 +417,28 @@ def get_pdvp_signal(
         alert_color = "grey"
         confidence = 0
 
+    # Momentum confirmation for breakout/breakdown BUYs. A static zone is not
+    # a trade: "above VAH" stays true for hours while price FALLS back toward
+    # the value area (Jul 7 gap-up fade: 19 BUY_CE persisted, 0 wins). The
+    # short-term tape must agree with the claimed breakout direction.
+    if action in ("BUY_CE", "BUY_PE"):
+        try:
+            from marketdata.scalp_engine import _short_term_pct
+
+            _mom = _short_term_pct(index)
+        except Exception:
+            _mom = 0.0
+        if (action == "BUY_CE" and _mom < 0.03) or (
+            action == "BUY_PE" and _mom > -0.03
+        ):
+            action = "WATCH_CE" if side == "CE" else "WATCH_PE"
+            desc += (
+                f" HOLD: 15-min momentum ({_mom:+.2f}%) does not confirm the "
+                f"{'breakout' if side == 'CE' else 'breakdown'} — price is drifting "
+                f"against the zone. Enter only when momentum turns."
+            )
+            trigger += " — awaiting momentum confirmation"
+
     # Build trade levels if actionable
     trade = None
     if side and confidence > 0:

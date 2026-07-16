@@ -188,13 +188,13 @@ def signals_listing_view(request):
     if pri_min:
         try:
             signals = signals.filter(prediction_reliability__gte=Decimal(pri_min))
-        except:
+        except (decimal.InvalidOperation, TypeError):
             pass
 
     if pri_max:
         try:
             signals = signals.filter(prediction_reliability__lte=Decimal(pri_max))
-        except:
+        except (decimal.InvalidOperation, TypeError):
             pass
 
     # Search across multiple fields

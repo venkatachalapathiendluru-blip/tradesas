@@ -2,160 +2,192 @@
 {% block title %}Live Positions — TradeAssist Pro{% endblock %}
 {% block content %}
 <style>
+/* ══ Live Positions — theme-variable styling (works in dark AND light) ══ */
+
 /* ── Layout ── */
 .pos-header{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
-.pos-title{font-size:20px;font-weight:900;color:#e2e8f0;flex:1}
-.pos-refresh-ring{width:28px;height:28px;border-radius:50%;border:2px solid rgba(59,130,246,.3);display:flex;align-items:center;justify-content:center;font-size:11px;color:#3b82f6;font-weight:800;flex-shrink:0;cursor:pointer;transition:.15s}
-.pos-refresh-ring:hover{border-color:#3b82f6;background:rgba(59,130,246,.08)}
+.pos-title{font-size:20px;font-weight:900;color:var(--text);flex:1;letter-spacing:-.3px}
+.pos-refresh-ring{width:28px;height:28px;border-radius:50%;border:2px solid var(--blue-border);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--blue);font-weight:800;flex-shrink:0;cursor:pointer;transition:.15s}
+.pos-refresh-ring:hover{border-color:var(--blue);background:var(--blue-bg)}
 .pos-refresh-ring.spinning{animation:spin .6s linear infinite}
 
 /* ── Mode badge ── */
 .mode-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 13px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:.5px}
-.mode-live{background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#4ade80}
-.mode-paper{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.25);color:#fbbf24}
-.mode-manual{background:rgba(107,114,128,.08);border:1px solid rgba(107,114,128,.2);color:#6b7280}
-.pulse-dot{width:7px;height:7px;border-radius:50%;background:#4ade80;display:inline-block;animation:pulse-green 1.5s infinite}
+.mode-live{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green)}
+.mode-paper{background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber)}
+.mode-manual{background:var(--card-2);border:1px solid var(--border-2);color:var(--text-3)}
+.pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;animation:pulse-green 1.5s infinite}
 
 /* ── KPI strip ── */
 .kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
 @media(max-width:700px){.kpi-strip{grid-template-columns:repeat(2,1fr)}}
-.kpi-card{background:#0f1623;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 16px}
-.kpi-label{font-size:10px;color:#4b5563;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
-.kpi-val{font-size:20px;font-weight:900;color:#e2e8f0}
-.kpi-val.green{color:#22c55e}
-.kpi-val.red{color:#ef4444}
-.kpi-val.amber{color:#f59e0b}
+.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;box-shadow:var(--shadow-sm)}
+.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),transparent)}
+.kpi-label{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
+.kpi-val{font-size:20px;font-weight:900;color:var(--text);font-family:var(--mono)}
+.kpi-val.green{color:var(--green)}
+.kpi-val.red{color:var(--red)}
+.kpi-val.amber{color:var(--amber)}
 
 /* ── Position cards ── */
 .pos-cards{display:flex;flex-direction:column;gap:12px;margin-bottom:28px}
-.pos-card{background:#0f1623;border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:18px 20px;transition:.15s}
-.pos-card:hover{border-color:rgba(59,130,246,.22)}
-.pos-card.profit{border-left:3px solid #22c55e}
-.pos-card.loss{border-left:3px solid #ef4444}
+.pos-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;transition:.15s;box-shadow:var(--shadow-sm)}
+.pos-card:hover{border-color:var(--blue-border)}
+.pos-card.profit{border-left:3px solid var(--green)}
+.pos-card.loss{border-left:3px solid var(--red)}
 
 .pos-card-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.pos-instrument{font-size:15px;font-weight:900;color:#e2e8f0;letter-spacing:.3px}
+.pos-instrument{font-size:15px;font-weight:900;color:var(--text);letter-spacing:.3px}
 .pos-type-badge{padding:3px 9px;border-radius:4px;font-size:10px;font-weight:800}
-.pos-type-ce{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-.pos-type-pe{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-.pos-time{font-size:10px;color:#4b5563;margin-left:auto}
-.pos-paper-chip{font-size:9px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.2);color:#fbbf24;padding:2px 7px;border-radius:3px;font-weight:800}
-.pos-live-chip{font-size:9px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.2);color:#4ade80;padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-type-ce{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.pos-type-pe{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.pos-time{font-size:10px;color:var(--muted);margin-left:auto}
+.pos-paper-chip{font-size:9px;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-live-chip{font-size:9px;background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);padding:2px 7px;border-radius:3px;font-weight:800}
 
 .pos-pnl-row{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
-.pos-ltp-label{font-size:10px;color:#4b5563;font-weight:700}
-.pos-ltp{font-size:14px;font-weight:900;color:#e2e8f0}
-.pos-pnl-pts{font-size:13px;font-weight:700}
-.pos-pnl-pts.p{color:#22c55e}
-.pos-pnl-pts.l{color:#ef4444}
-.pos-pnl-rs{font-size:18px;font-weight:900}
-.pos-pnl-rs.p{color:#22c55e}
-.pos-pnl-rs.l{color:#ef4444}
-.pos-pnl-pct{font-size:11px;font-weight:800;padding:2px 7px;border-radius:4px}
-.pos-pnl-pct.p{background:rgba(34,197,94,.1);color:#4ade80}
-.pos-pnl-pct.l{background:rgba(239,68,68,.1);color:#f87171}
+.pos-ltp-label{font-size:10px;color:var(--muted);font-weight:700}
+.pos-ltp{font-size:14px;font-weight:900;color:var(--text);font-family:var(--mono)}
+.pos-pnl-pts{font-size:13px;font-weight:700;font-family:var(--mono)}
+.pos-pnl-pts.p{color:var(--green)}
+.pos-pnl-pts.l{color:var(--red)}
+.pos-pnl-rs{font-size:18px;font-weight:900;font-family:var(--mono)}
+.pos-pnl-rs.p{color:var(--green)}
+.pos-pnl-rs.l{color:var(--red)}
+.pos-pnl-pct{font-size:11px;font-weight:800;padding:2px 7px;border-radius:4px;font-family:var(--mono)}
+.pos-pnl-pct.p{background:var(--green-bg);color:var(--green)}
+.pos-pnl-pct.l{background:var(--red-bg);color:var(--red)}
 
 /* Progress bar */
 .prog-wrap{margin-bottom:14px}
-.prog-labels{display:flex;justify-content:space-between;font-size:9px;color:#374151;font-weight:700;margin-bottom:4px}
-.prog-track{height:6px;background:rgba(255,255,255,.06);border-radius:3px;position:relative}
+.prog-labels{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);font-weight:700;margin-bottom:4px}
+.prog-track{height:6px;background:var(--border-2);border-radius:3px;position:relative}
 .prog-fill{height:100%;border-radius:3px;transition:width .4s}
-.prog-fill.p{background:linear-gradient(90deg,#22c55e,#4ade80)}
-.prog-fill.l{background:linear-gradient(90deg,#ef4444,#f87171)}
-.prog-thumb{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;border:2px solid #101624;transform:translateX(-50%)}
-.prog-thumb.p{background:#22c55e}
-.prog-thumb.l{background:#ef4444}
+.prog-fill.p{background:linear-gradient(90deg,var(--green-2),var(--green))}
+.prog-fill.l{background:linear-gradient(90deg,var(--red-2),var(--red))}
+.prog-thumb{position:absolute;top:-3px;width:12px;height:12px;border-radius:50%;border:2px solid var(--card);transform:translateX(-50%)}
+.prog-thumb.p{background:var(--green)}
+.prog-thumb.l{background:var(--red)}
 
 /* Price row */
 .pos-price-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
 @media(max-width:600px){.pos-price-grid{grid-template-columns:repeat(2,1fr)}}
-.pricebox{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.06);border-radius:6px;padding:8px 10px}
-.pricebox-label{font-size:9px;color:#4b5563;font-weight:700;margin-bottom:3px;text-transform:uppercase}
-.pricebox-val{font-size:14px;font-weight:900;color:#9ca3af;font-family:'JetBrains Mono',monospace}
-.pricebox.sl .pricebox-val{color:#f87171}
-.pricebox.tgt .pricebox-val{color:#4ade80}
-.pricebox.entry .pricebox-val{color:#60a5fa}
+.pricebox{background:var(--card-2);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+.pricebox-label{font-size:9px;color:var(--muted);font-weight:700;margin-bottom:3px;text-transform:uppercase}
+.pricebox-val{font-size:14px;font-weight:900;color:var(--text-2);font-family:var(--mono)}
+.pricebox.sl .pricebox-val{color:var(--red)}
+.pricebox.tgt .pricebox-val{color:var(--green)}
+.pricebox.entry .pricebox-val{color:var(--blue)}
 
 /* Adjust controls */
 .adj-row{display:flex;align-items:center;gap:6px;margin-bottom:4px}
-.adj-label{font-size:9px;color:#4b5563;font-weight:700;width:36px;flex-shrink:0}
-.adj-input{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:4px;color:#e2e8f0;font-size:12px;font-weight:700;padding:3px 7px;width:80px;font-family:'JetBrains Mono',monospace}
-.adj-input:focus{outline:none;border-color:#3b82f6}
+.adj-label{font-size:9px;color:var(--muted);font-weight:700;width:36px;flex-shrink:0}
+.adj-input{background:var(--card-2);border:1px solid var(--border-2);border-radius:4px;color:var(--text);font-size:12px;font-weight:700;padding:3px 7px;width:80px;font-family:var(--mono)}
+.adj-input:focus{outline:none;border-color:var(--blue)}
 .adj-btn{width:26px;height:26px;border-radius:4px;border:none;cursor:pointer;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center;transition:.1s;flex-shrink:0}
-.adj-btn.minus{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-.adj-btn.minus:hover{background:rgba(239,68,68,.2)}
-.adj-btn.plus{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-.adj-btn.plus:hover{background:rgba(34,197,94,.2)}
-.adj-btn.save{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2);font-size:10px;width:auto;padding:0 8px}
-.adj-btn.save:hover{background:rgba(59,130,246,.2)}
+.adj-btn.minus{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.adj-btn.minus:hover{background:var(--red-border)}
+.adj-btn.plus{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.adj-btn.plus:hover{background:var(--green-border)}
+.adj-btn.save{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);font-size:10px;width:auto;padding:0 8px}
+.adj-btn.save:hover{background:var(--blue-border)}
 
 /* Action buttons */
-.pos-actions{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid rgba(255,255,255,.06)}
-.btn-exit{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#f87171;font-size:11px;font-weight:800;padding:7px 16px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
-.btn-exit:hover{background:rgba(239,68,68,.22);border-color:#ef4444}
-.btn-exit-all{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);color:#ef4444;font-size:11px;font-weight:800;padding:7px 16px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
-.btn-exit-all:hover{background:rgba(239,68,68,.18)}
+.pos-actions{display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border)}
+.btn-exit{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red);font-size:11px;font-weight:800;padding:7px 16px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
+.btn-exit:hover{background:var(--red-border);border-color:var(--red)}
+.btn-exit-all{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red);font-size:11px;font-weight:800;padding:7px 16px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
+.btn-exit-all:hover{background:var(--red-border)}
 
 /* Empty state */
-.empty-state{text-align:center;padding:60px 24px;color:#4b5563}
+.empty-state{text-align:center;padding:60px 24px;color:var(--muted)}
 .empty-icon{font-size:36px;margin-bottom:12px}
-.empty-title{font-size:14px;font-weight:700;color:#6b7280;margin-bottom:6px}
+.empty-title{font-size:14px;font-weight:700;color:var(--text-3);margin-bottom:6px}
 .empty-sub{font-size:12px;margin-bottom:20px}
 .empty-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 
 /* History table */
-.section-hdr{font-size:12px;font-weight:800;color:#6b7280;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.06)}
+.section-hdr{font-size:12px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.hist-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow-sm)}
 .hist-table{width:100%;border-collapse:collapse}
-.hist-table th{font-size:9px;color:#374151;font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left}
-.hist-table td{padding:9px 10px;font-size:12px;color:#9ca3af;border-bottom:1px solid rgba(255,255,255,.04)}
+.hist-table th{font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;background:var(--card-2)}
+/* Beat the global light-mode gradient th rule — keep headers quiet & readable */
+[data-theme="light"] .hist-table th{background:var(--card-2)!important;color:var(--text-3)!important;text-shadow:none!important;font-size:9px!important;padding:8px 12px!important}
+.hist-table td{padding:9px 12px;font-size:12px;color:var(--text-2);border-bottom:1px solid var(--border)}
 .hist-table tr:last-child td{border-bottom:none}
-.hist-table tr:hover td{background:rgba(255,255,255,.02)}
+.hist-table tr:hover td{background:var(--blue-bg)}
+.hist-inst{color:var(--text);font-weight:700}
+.hist-num{font-family:var(--mono)}
+.hist-pnl-p{color:var(--green);font-weight:800;font-family:var(--mono)}
+.hist-pnl-l{color:var(--red);font-weight:800;font-family:var(--mono)}
+.hist-mode-virtual{color:var(--amber);font-size:10px;font-weight:700}
+.hist-mode-live{color:var(--green);font-size:10px;font-weight:700}
+.hist-time{font-size:10px;color:var(--muted)}
 .hist-outcome{padding:2px 8px;border-radius:3px;font-size:10px;font-weight:800;display:inline-block}
-.outcome-TARGET{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-.outcome-SL{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-.outcome-MANUAL{background:rgba(99,102,241,.1);color:#818cf8;border:1px solid rgba(99,102,241,.2)}
-.outcome-EOD{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+.outcome-TARGET{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.outcome-SL{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.outcome-MANUAL{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+.outcome-EOD{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
 
 /* Filter tabs */
-.filter-tabs{display:inline-flex;gap:2px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:3px}
-.ftab{background:transparent;border:none;color:#6b7280;font-size:10px;font-weight:800;padding:5px 12px;border-radius:6px;cursor:pointer;letter-spacing:.4px;transition:.12s}
-.ftab:hover{color:#9ca3af}
-.ftab.active{background:rgba(59,130,246,.15);color:#60a5fa}
+.filter-tabs{display:inline-flex;gap:2px;background:var(--card-2);border:1px solid var(--border-2);border-radius:8px;padding:3px}
+.ftab{background:transparent;border:none;color:var(--text-3);font-size:10px;font-weight:800;padding:5px 12px;border-radius:6px;cursor:pointer;letter-spacing:.4px;transition:.12s}
+.ftab:hover{color:var(--text-2)}
+.ftab.active{background:var(--blue-bg);color:var(--blue)}
 
 /* Extra chips on cards */
-.pos-nrml-chip{font-size:9px;background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.3);color:#fbbf24;padding:2px 7px;border-radius:3px;font-weight:800}
-.pos-strat-chip{font-size:9px;background:rgba(99,102,241,.1);border:1px solid rgba(99,102,241,.22);color:#a5b4fc;padding:2px 7px;border-radius:3px;font-weight:700}
-.pos-trail-chip{font-size:9px;background:rgba(20,184,166,.1);border:1px solid rgba(20,184,166,.25);color:#2dd4bf;padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-nrml-chip{font-size:9px;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-strat-chip{font-size:9px;background:var(--purple-bg);border:1px solid var(--purple-border);color:var(--purple);padding:2px 7px;border-radius:3px;font-weight:700}
+.pos-trail-chip{font-size:9px;background:var(--cyan-bg);border:1px solid var(--cyan-bg);color:var(--cyan);padding:2px 7px;border-radius:3px;font-weight:800}
 
 /* Progress markers (entry / T1 ticks on the SL→T2 span) */
-.prog-mark{position:absolute;top:-2px;width:2px;height:10px;border-radius:1px;background:rgba(255,255,255,.35)}
-.prog-mark.t1{background:rgba(74,222,128,.6)}
+.prog-mark{position:absolute;top:-2px;width:2px;height:10px;border-radius:1px;background:var(--border-3)}
+.prog-mark.t1{background:var(--green-border)}
 
 /* Quick risk actions */
-.btn-quick{background:rgba(20,184,166,.08);border:1px solid rgba(20,184,166,.22);color:#2dd4bf;font-size:10px;font-weight:800;padding:6px 12px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
-.btn-quick:hover{background:rgba(20,184,166,.18)}
+.btn-quick{background:var(--cyan-bg);border:1px solid var(--cyan-bg);color:var(--cyan);font-size:10px;font-weight:800;padding:6px 12px;border-radius:6px;cursor:pointer;transition:.15s;letter-spacing:.3px}
+.btn-quick:hover{filter:brightness(1.2)}
 .btn-quick:disabled{opacity:.4;cursor:default}
 
 /* Toast */
-#pos-toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:#101624;border:1px solid rgba(59,130,246,.35);color:#e2e8f0;font-size:12px;font-weight:700;padding:12px 18px;border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);display:none;max-width:320px}
+#pos-toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:var(--card);border:1px solid var(--blue-border);color:var(--text);font-size:12px;font-weight:700;padding:12px 18px;border-radius:10px;box-shadow:var(--shadow-lg);display:none;max-width:320px}
 
 /* New exit-reason chips */
-.outcome-TIMESTOP{background:rgba(168,85,247,.1);color:#c084fc;border:1px solid rgba(168,85,247,.2)}
-.outcome-TRAIL_SL{background:rgba(20,184,166,.1);color:#2dd4bf;border:1px solid rgba(20,184,166,.2)}
-.outcome-DRAWDOWN{background:rgba(249,115,22,.1);color:#fb923c;border:1px solid rgba(249,115,22,.2)}
-.outcome-SL_FAIL{background:rgba(239,68,68,.15);color:#f87171;border:1px solid rgba(239,68,68,.3)}
+.outcome-TIMESTOP{background:var(--purple-bg);color:var(--purple);border:1px solid var(--purple-border)}
+.outcome-TRAIL_SL{background:var(--cyan-bg);color:var(--cyan);border:1px solid var(--cyan-bg)}
+.outcome-DRAWDOWN{background:rgba(249,115,22,.12);color:var(--amber-2,#f97316);border:1px solid rgba(249,115,22,.25)}
+.outcome-SL_FAIL{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
 
 /* Card fade-in for dynamically added positions */
 @keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .pos-card.new{animation:card-in .35s ease}
 
 /* Flash animation for LTP updates */
-@keyframes flash-green{0%,100%{background:transparent}50%{background:rgba(34,197,94,.15)}}
-@keyframes flash-red{0%,100%{background:transparent}50%{background:rgba(239,68,68,.15)}}
+@keyframes flash-green{0%,100%{background:transparent}50%{background:var(--green-bg)}}
+@keyframes flash-red{0%,100%{background:transparent}50%{background:var(--red-bg)}}
 .flash-up{animation:flash-green .4s}
 .flash-dn{animation:flash-red .4s}
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes pulse-green{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(1.3)}}
+
+/* ── Mobile ── */
+@media(max-width:600px){
+  .pos-title{font-size:17px;flex-basis:100%}
+  .pos-header{gap:8px}
+  .filter-tabs{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  .btn-exit-all{margin-left:auto;padding:7px 12px;font-size:10px}
+  .pos-card{padding:14px}
+  .pos-time{flex-basis:100%;margin-left:0}
+  .pos-pnl-row{flex-wrap:wrap;row-gap:4px}
+  .pos-actions{gap:6px}
+  .pos-actions button{flex:1 1 auto;min-height:38px} /* touch-friendly targets */
+  .adj-input{width:64px}
+  /* history table scrolls sideways instead of squeezing/clipping */
+  .hist-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch}
+  .hist-table{min-width:620px}
+  #pos-toast{left:12px;right:12px;bottom:12px;max-width:none}
+  #mtm-bar{gap:12px!important;padding:10px 12px!important}
+}
 </style>
 
 <!-- HEADER -->
@@ -208,26 +240,34 @@
   </div>
 </div>
 
-<!-- MTM + GREEKS BAR -->
-<div id="mtm-bar" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:20px;flex-wrap:wrap">
+<!-- MTM + GREEKS BAR — hidden when there are no open positions; an
+     all-dashes placeholder bar on an empty account is just dead space.
+     NOTE: display conditional must come LAST (duplicate display: last wins) -->
+<div id="mtm-bar" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:10px 16px;margin-bottom:12px;display:flex;align-items:center;gap:20px;flex-wrap:wrap{% if not open_trades %};display:none{% endif %}">
   <div>
     <div style="font-size:8px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Live MTM</div>
     <div id="mtm-pnl" style="font-size:20px;font-weight:800;font-family:var(--mono);color:var(--text-primary)">—</div>
   </div>
   <div style="height:32px;width:1px;background:var(--border)"></div>
-  <div><div style="font-size:8px;color:var(--text-muted)">Net Delta</div><div id="mtm-delta" style="font-size:14px;font-weight:700;color:#3b82f6;font-family:var(--mono)">—</div></div>
-  <div><div style="font-size:8px;color:var(--text-muted)">Net Theta/day</div><div id="mtm-theta" style="font-size:14px;font-weight:700;color:#ef4444;font-family:var(--mono)">—</div></div>
+  <div><div style="font-size:8px;color:var(--text-muted)">Net Delta</div><div id="mtm-delta" style="font-size:14px;font-weight:700;color:var(--blue);font-family:var(--mono)">—</div></div>
+  <div><div style="font-size:8px;color:var(--text-muted)">Net Theta/day</div><div id="mtm-theta" style="font-size:14px;font-weight:700;color:var(--red);font-family:var(--mono)">—</div></div>
   <div><div style="font-size:8px;color:var(--text-muted)">Positions</div><div id="mtm-count" style="font-size:14px;font-weight:700;font-family:var(--mono)">—</div></div>
   <div style="margin-left:auto;font-size:9px;color:var(--text-muted)" id="mtm-updated">Refreshing...</div>
 </div>
 
-<!-- INTRADAY MTM CHART -->
-<div id="mtm-chart-wrap" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:12px;">
+<!-- INTRADAY MTM CHART — starts hidden; fetchMtmChart reveals it only when
+     the day actually has P&L points (a giant empty canvas was the page) -->
+<div id="mtm-chart-wrap" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:12px;display:none">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
     <div style="font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Today's P&L Journey</div>
     <div style="font-size:9px;color:var(--text-muted);" id="mtm-chart-stats">—</div>
   </div>
-  <canvas id="mtm-chart-canvas" height="72" style="width:100%;"></canvas>
+  <!-- Chart.js with maintainAspectRatio:false MUST live in a fixed-height
+       positioned box, or the canvas grows unbounded and swallows the page
+       (2026-07-10: it filled the whole viewport, hiding the position cards) -->
+  <div style="position:relative;height:110px;width:100%">
+    <canvas id="mtm-chart-canvas"></canvas>
+  </div>
 </div>
 
 <!-- POSITION CARDS -->
@@ -235,7 +275,8 @@
 {% if open_trades %}
   {% for t in open_trades %}
   <div class="pos-card {% if t.is_profit %}profit{% else %}loss{% endif %}" id="card-{{ t.id }}"
-       data-paper="{{ t.paper_trade|yesno:'1,0' }}">
+       data-paper="{{ t.paper_trade|yesno:'1,0' }}" data-index="{{ t.index }}" data-strike="{{ t.strike }}"
+       data-side="{{ t.option_type }}" data-entry="{{ t.entry_price }}" data-qty="{{ t.quantity }}">
     <!-- Card header -->
     <div class="pos-card-header">
       <span class="pos-instrument">{{ t.index }} {{ t.strike }} {{ t.option_type }}</span>
@@ -254,11 +295,11 @@
     <div class="pos-pnl-row">
       <span class="pos-ltp-label">LTP</span>
       <span class="pos-ltp" id="ltp-{{ t.id }}">₹{{ t.live_ltp }}</span>
-      <span style="color:#374151;font-size:11px">·</span>
+      <span style="color:var(--muted);font-size:11px">·</span>
       <span class="pos-pnl-pts {% if t.is_profit %}p{% else %}l{% endif %}" id="pts-{{ t.id }}">
         {% if t.live_pnl_pts >= 0 %}+{% endif %}{{ t.live_pnl_pts|floatformat:2 }} pts
       </span>
-      <span style="color:#374151;font-size:11px">·</span>
+      <span style="color:var(--muted);font-size:11px">·</span>
       <span class="pos-pnl-rs {% if t.is_profit %}p{% else %}l{% endif %}" id="pnl-{{ t.id }}">
         {% if t.live_pnl_rs >= 0 %}+{% endif %}₹{{ t.live_pnl_rs|floatformat:0 }}
       </span>
@@ -267,13 +308,20 @@
       </span>
     </div>
 
+    <!-- Size row — how much is actually on the table, up front -->
+    <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-3);font-family:var(--mono);margin-top:2px">
+      <span><b style="color:var(--text)">{{ t.lots }}</b> lot{{ t.lots|pluralize }} × {{ t.lot_size }} = <b style="color:var(--text)">{{ t.quantity }}</b> qty</span>
+      <span>avg <b style="color:var(--text)">₹{{ t.entry_price|floatformat:2 }}</b></span>
+      <span>invested <b style="color:var(--text)">₹{% widthratio t.entry_price 1 t.quantity %}</b></span>
+    </div>
+
     <!-- Progress bar: full SL → T2 span with entry & T1 markers -->
     <div class="prog-wrap">
       <div class="prog-labels">
-        <span style="color:#f87171">SL ₹{{ t.sl_price|floatformat:0 }}</span>
-        <span style="color:#9ca3af">Entry ₹{{ t.entry_price|floatformat:0 }}</span>
-        <span style="color:#4ade80">T1 ₹{{ t.target_price|floatformat:0 }}</span>
-        <span style="color:#818cf8">T2 ₹{{ t.target2_price|floatformat:0 }}</span>
+        <span style="color:var(--red)">SL ₹{{ t.sl_price|floatformat:0 }}</span>
+        <span style="color:var(--text-3)">Entry ₹{{ t.entry_price|floatformat:0 }}</span>
+        <span style="color:var(--green)">T1 ₹{{ t.target_price|floatformat:0 }}</span>
+        <span style="color:var(--purple)">T2 ₹{{ t.target2_price|floatformat:0 }}</span>
       </div>
       <div class="prog-track">
         <div class="prog-fill {% if t.is_profit %}p{% else %}l{% endif %}"
@@ -300,8 +348,8 @@
         <div class="pricebox-val" id="t1-disp-{{ t.id }}">₹{{ t.target_price|floatformat:2 }}</div>
       </div>
       <div class="pricebox" style="border-color:rgba(99,102,241,.15)">
-        <div class="pricebox-label" style="color:#4b5563">Target 2</div>
-        <div class="pricebox-val" style="color:#818cf8" id="t2-disp-{{ t.id }}">₹{{ t.target2_price|floatformat:0 }}</div>
+        <div class="pricebox-label" style="color:var(--muted)">Target 2</div>
+        <div class="pricebox-val" style="color:var(--purple)" id="t2-disp-{{ t.id }}">₹{{ t.target2_price|floatformat:0 }}</div>
       </div>
     </div>
 
@@ -312,7 +360,7 @@
       <input class="adj-input" id="sl-inp-{{ t.id }}" type="number" value="{{ t.sl_price|floatformat:2 }}" step="0.5" min="1">
       <button class="adj-btn plus" onclick="adjustSL({{ t.id }}, 0.5)">+</button>
       <button class="adj-btn save" onclick="saveSL({{ t.id }})">Save</button>
-      <span id="sl-msg-{{ t.id }}" style="font-size:10px;color:#4ade80;opacity:0;transition:opacity .3s"></span>
+      <span id="sl-msg-{{ t.id }}" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>
     </div>
     <!-- Adjust Target -->
     <div class="adj-row">
@@ -321,7 +369,7 @@
       <input class="adj-input" id="tgt-inp-{{ t.id }}" type="number" value="{{ t.target_price|floatformat:2 }}" step="0.5" min="1">
       <button class="adj-btn plus" onclick="adjustTarget({{ t.id }}, 0.5)">+</button>
       <button class="adj-btn save" onclick="saveTarget({{ t.id }})">Save</button>
-      <span id="tgt-msg-{{ t.id }}" style="font-size:10px;color:#4ade80;opacity:0;transition:opacity .3s"></span>
+      <span id="tgt-msg-{{ t.id }}" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>
     </div>
 
     <!-- Actions -->
@@ -329,7 +377,7 @@
       <button class="btn-exit" onclick="exitTrade({{ t.id }})">Exit Position</button>
       <button class="btn-quick" onclick="slToCost({{ t.id }}, {{ t.entry_price }})" title="Move stop-loss to entry price — position becomes risk-free">SL → Cost</button>
       <button class="btn-quick" onclick="trailToLtp({{ t.id }})" title="Move stop-loss to 10% below current LTP — locks in most of the gain">Lock 90% of LTP</button>
-      <span style="font-size:10px;color:#374151;align-self:center;margin-left:auto">Lots: {{ t.lots }} · Qty: {{ t.quantity }}</span>
+      <span style="font-size:10px;color:var(--muted);align-self:center;margin-left:auto">Lots: {{ t.lots }} · Qty: {{ t.quantity }}</span>
     </div>
   </div>
   {% endfor %}
@@ -341,10 +389,10 @@
     <div class="empty-title">No Open Positions</div>
     <div class="empty-sub">Your live F&O positions will appear here when trading is active.</div>
     <div class="empty-actions">
-      <a href="/marketdata/war-room/" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:#60a5fa;font-size:11px;font-weight:800;padding:8px 18px;border-radius:6px;text-decoration:none">
+      <a href="/marketdata/war-room/" style="background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);color:var(--blue);font-size:11px;font-weight:800;padding:8px 18px;border-radius:6px;text-decoration:none">
         View Daily Setup
       </a>
-      <a href="/autotrade/broker-setup/" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#6b7280;font-size:11px;font-weight:700;padding:8px 18px;border-radius:6px;text-decoration:none">
+      <a href="/autotrade/broker-setup/" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:var(--text-3);font-size:11px;font-weight:700;padding:8px 18px;border-radius:6px;text-decoration:none">
         AutoTrade Settings
       </a>
     </div>
@@ -355,7 +403,7 @@
 <!-- TRADE HISTORY -->
 {% if closed_trades %}
 <div class="section-hdr">Recent Closed Trades (Last 15)</div>
-<div style="background:#0f1623;border:1px solid rgba(255,255,255,.07);border-radius:10px;overflow:hidden">
+<div class="hist-wrap">
 <table class="hist-table">
   <thead>
     <tr>
@@ -371,16 +419,16 @@
   <tbody>
     {% for t in closed_trades %}
     <tr>
-      <td style="color:#e2e8f0;font-weight:700">{{ t.index }} {{ t.strike }} {{ t.option_type }}</td>
+      <td style="color:var(--text);font-weight:700">{{ t.index }} {{ t.strike }} {{ t.option_type }}</td>
       <td>₹{{ t.entry_price|floatformat:2 }}</td>
       <td>{% if t.exit_price %}₹{{ t.exit_price|floatformat:2 }}{% else %}—{% endif %}</td>
-      <td style="{% if t.pnl >= 0 %}color:#22c55e{% else %}color:#ef4444{% endif %};font-weight:800">
+      <td style="{% if t.pnl >= 0 %}color:var(--green){% else %}color:var(--red){% endif %};font-weight:800">
         {% if t.pnl >= 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
       </td>
       <td>
         <span class="hist-outcome outcome-{{ t.exit_reason|default:'MANUAL' }}">{{ t.exit_reason|default:"MANUAL" }}</span>
       </td>
-      <td style="font-size:10px">{% if t.paper_trade %}<span style="color:#fbbf24">Virtual</span>{% else %}<span style="color:#4ade80">Live</span>{% endif %}</td>
+      <td style="font-size:10px">{% if t.paper_trade %}<span style="color:var(--amber)">Virtual</span>{% else %}<span style="color:var(--green)">Live</span>{% endif %}</td>
       <td style="font-size:10px">{% if t.closed_at %}{{ t.closed_at|date:"d M H:i" }}{% endif %}</td>
     </tr>
     {% endfor %}
@@ -532,9 +580,11 @@ function updateCards(positions) {
     }
   });
 
-  // Toggle empty state
+  // Toggle empty state + the MTM bar (placeholder dashes = dead space)
   var emptyEl = document.querySelector('.empty-state');
   if (emptyEl) emptyEl.style.display = positions.length ? 'none' : '';
+  var mtmBar = document.getElementById('mtm-bar');
+  if (mtmBar) mtmBar.style.display = positions.length ? 'flex' : 'none';
 
   // Add cards for positions opened since page load (auto trades firing while
   // the user watches) — previously required a manual page refresh.
@@ -640,7 +690,7 @@ function buildCard(p) {
   if (p.product_type === 'NRML') chips += '<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>';
   chips += '<span class="pos-strat-chip">' + esc(p.strategy_label || 'Manual') + '</span>';
   chips += '<span class="pos-trail-chip" id="trail-chip-' + p.id + '" style="display:none"></span>';
-  return '<div class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '">'
+  return '<div class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '" data-index="' + esc(p.index) + '" data-strike="' + esc(p.strike) + '" data-side="' + esc(p.option_type) + '" data-entry="' + p.entry_price + '" data-qty="' + p.quantity + '">'
     + '<div class="pos-card-header">'
     +   '<span class="pos-instrument">' + esc(p.index) + ' ' + esc(p.strike) + ' ' + esc(p.option_type) + '</span>'
     +   '<span class="pos-type-badge pos-type-' + esc(p.option_type).toLowerCase() + '">' + esc(p.option_type) + '</span>'
@@ -649,18 +699,23 @@ function buildCard(p) {
     + '</div>'
     + '<div class="pos-pnl-row">'
     +   '<span class="pos-ltp-label">LTP</span><span class="pos-ltp" id="ltp-' + p.id + '">₹' + p.ltp.toFixed(2) + '</span>'
-    +   '<span style="color:#374151;font-size:11px">·</span>'
+    +   '<span style="color:var(--muted);font-size:11px">·</span>'
     +   '<span class="pos-pnl-pts ' + pl + '" id="pts-' + p.id + '">' + (p.pnl_pts >= 0 ? '+' : '') + p.pnl_pts.toFixed(2) + ' pts</span>'
-    +   '<span style="color:#374151;font-size:11px">·</span>'
+    +   '<span style="color:var(--muted);font-size:11px">·</span>'
     +   '<span class="pos-pnl-rs ' + pl + '" id="pnl-' + p.id + '">' + (p.pnl_rs >= 0 ? '+' : '') + '₹' + fmt0(p.pnl_rs) + '</span>'
     +   '<span class="pos-pnl-pct ' + pl + '" id="pct-' + p.id + '">' + (p.pnl_pct >= 0 ? '+' : '') + p.pnl_pct.toFixed(1) + '%</span>'
     + '</div>'
+    + '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-3);font-family:var(--mono);margin-top:2px">'
+    +   '<span><b style="color:var(--text)">' + (p.lots || Math.round(p.quantity / (p.lot_size || 65))) + '</b> lots × ' + (p.lot_size || '') + ' = <b style="color:var(--text)">' + p.quantity + '</b> qty</span>'
+    +   '<span>avg <b style="color:var(--text)">₹' + Number(p.entry_price).toFixed(2) + '</b></span>'
+    +   '<span>invested <b style="color:var(--text)">₹' + Math.round(p.entry_price * p.quantity).toLocaleString('en-IN') + '</b></span>'
+    + '</div>'
     + '<div class="prog-wrap">'
     +   '<div class="prog-labels">'
-    +     '<span style="color:#f87171">SL ₹' + Math.round(p.sl_price) + '</span>'
-    +     '<span style="color:#9ca3af">Entry ₹' + Math.round(p.entry_price) + '</span>'
-    +     '<span style="color:#4ade80">T1 ₹' + Math.round(p.target_price) + '</span>'
-    +     '<span style="color:#818cf8">T2 ₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</span>'
+    +     '<span style="color:var(--red)">SL ₹' + Math.round(p.sl_price) + '</span>'
+    +     '<span style="color:var(--text-3)">Entry ₹' + Math.round(p.entry_price) + '</span>'
+    +     '<span style="color:var(--green)">T1 ₹' + Math.round(p.target_price) + '</span>'
+    +     '<span style="color:var(--purple)">T2 ₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</span>'
     +   '</div>'
     +   '<div class="prog-track">'
     +     '<div class="prog-fill ' + pl + '" id="prog-' + p.id + '" style="width:' + pos(p.ltp) + '%"></div>'
@@ -673,27 +728,27 @@ function buildCard(p) {
     +   '<div class="pricebox entry"><div class="pricebox-label">Entry</div><div class="pricebox-val">₹' + p.entry_price.toFixed(2) + '</div></div>'
     +   '<div class="pricebox sl"><div class="pricebox-label">Stop Loss</div><div class="pricebox-val" id="sl-disp-' + p.id + '">₹' + p.sl_price.toFixed(2) + '</div></div>'
     +   '<div class="pricebox tgt"><div class="pricebox-label">Target 1</div><div class="pricebox-val" id="t1-disp-' + p.id + '">₹' + p.target_price.toFixed(2) + '</div></div>'
-    +   '<div class="pricebox" style="border-color:rgba(99,102,241,.15)"><div class="pricebox-label" style="color:#4b5563">Target 2</div><div class="pricebox-val" style="color:#818cf8">₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</div></div>'
+    +   '<div class="pricebox" style="border-color:rgba(99,102,241,.15)"><div class="pricebox-label" style="color:var(--muted)">Target 2</div><div class="pricebox-val" style="color:var(--purple)">₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</div></div>'
     + '</div>'
     + '<div class="adj-row"><span class="adj-label">SL</span>'
     +   '<button class="adj-btn minus" onclick="adjustSL(' + p.id + ', -0.5)">−</button>'
     +   '<input class="adj-input" id="sl-inp-' + p.id + '" type="number" value="' + p.sl_price.toFixed(2) + '" step="0.5" min="1">'
     +   '<button class="adj-btn plus" onclick="adjustSL(' + p.id + ', 0.5)">+</button>'
     +   '<button class="adj-btn save" onclick="saveSL(' + p.id + ')">Save</button>'
-    +   '<span id="sl-msg-' + p.id + '" style="font-size:10px;color:#4ade80;opacity:0;transition:opacity .3s"></span>'
+    +   '<span id="sl-msg-' + p.id + '" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>'
     + '</div>'
     + '<div class="adj-row"><span class="adj-label">T1</span>'
     +   '<button class="adj-btn minus" onclick="adjustTarget(' + p.id + ', -0.5)">−</button>'
     +   '<input class="adj-input" id="tgt-inp-' + p.id + '" type="number" value="' + p.target_price.toFixed(2) + '" step="0.5" min="1">'
     +   '<button class="adj-btn plus" onclick="adjustTarget(' + p.id + ', 0.5)">+</button>'
     +   '<button class="adj-btn save" onclick="saveTarget(' + p.id + ')">Save</button>'
-    +   '<span id="tgt-msg-' + p.id + '" style="font-size:10px;color:#4ade80;opacity:0;transition:opacity .3s"></span>'
+    +   '<span id="tgt-msg-' + p.id + '" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>'
     + '</div>'
     + '<div class="pos-actions">'
     +   '<button class="btn-exit" onclick="exitTrade(' + p.id + ')">Exit Position</button>'
     +   '<button class="btn-quick" onclick="slToCost(' + p.id + ', ' + p.entry_price + ')">SL → Cost</button>'
     +   '<button class="btn-quick" onclick="trailToLtp(' + p.id + ')">Lock 90% of LTP</button>'
-    +   '<span style="font-size:10px;color:#374151;align-self:center;margin-left:auto">Lots: ' + p.lots + ' · Qty: ' + p.quantity + '</span>'
+    +   '<span style="font-size:10px;color:var(--muted);align-self:center;margin-left:auto">Lots: ' + p.lots + ' · Qty: ' + p.quantity + '</span>'
     + '</div>'
     + '</div>';
 }
@@ -899,6 +954,12 @@ function fetchMtmChart() {
     .then(r => r.json())
     .then(d => {
       if (!_mtmChart) return;
+      // Chart card exists only when the day has data — an empty canvas
+      // stretched the page into a blank void on quiet days.
+      var wrap = document.getElementById('mtm-chart-wrap');
+      var hasData = d.points && d.points.length > 0;
+      if (wrap) wrap.style.display = hasData ? '' : 'none';
+      if (!hasData) return;
       var labels = d.points.map(p => p.t);
       var vals   = d.points.map(p => p.pnl);
       _mtmChart.data.labels = labels;
@@ -915,7 +976,96 @@ function fetchMtmChart() {
     .catch(function(){});
 }
 
+// ── Shared card re-pricer (used by the WebSocket stream AND the fallback poll)
+function updateCardPrice(c, v) {
+  var id = c.id.replace('card-', '');
+  var entry = parseFloat(c.getAttribute('data-entry'));
+  var qty = parseInt(c.getAttribute('data-qty'));
+  var pts = v - entry, rs = pts * qty, pct = entry ? pts / entry * 100 : 0;
+  var el = document.getElementById('ltp-' + id);
+  if (el) {
+    var old = parseFloat((el.textContent || '').replace(/[₹,]/g, ''));
+    if (!isNaN(old) && old !== v) {
+      el.style.textShadow = v > old ? '0 0 9px rgba(34,197,94,.95)' : '0 0 9px rgba(239,68,68,.95)';
+      setTimeout(function(){ el.style.textShadow = 'none'; }, 500);
+    }
+    el.textContent = '₹' + v.toFixed(2);
+  }
+  var pe = document.getElementById('pts-' + id);
+  if (pe) pe.textContent = (pts >= 0 ? '+' : '') + pts.toFixed(2) + ' pts';
+  var re = document.getElementById('pnl-' + id);
+  if (re) re.textContent = (rs >= 0 ? '+' : '') + '₹' + Math.round(rs).toLocaleString('en-IN');
+  var pc = document.getElementById('pct-' + id);
+  if (pc) pc.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+}
+
+// ── Broker-style tick stream — one WebSocket per index with an open
+// position. The feed pushes batched ticks every 250ms (ws/trade/<index>/),
+// so prices move the moment the exchange ticks, like a real broker app.
+var _tickWS = {};
+function connectTickStreams() {
+  var idxs = [];
+  document.querySelectorAll('.pos-card[data-index]').forEach(function(c) {
+    var ix = c.getAttribute('data-index');
+    if (idxs.indexOf(ix) < 0) idxs.push(ix);
+  });
+  idxs.forEach(function(ix) {
+    if (_tickWS[ix]) return;
+    try {
+      var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+      var ws = new WebSocket(proto + location.host + '/ws/trade/' + ix + '/');
+      _tickWS[ix] = ws;
+      ws.onmessage = function(ev) {
+        try {
+          var d = JSON.parse(ev.data);
+          if (d.type !== 'ticks' || !d.ltps) return;
+          document.querySelectorAll('.pos-card[data-index="' + ix + '"]').forEach(function(c) {
+            var row = d.ltps[c.getAttribute('data-strike')];
+            if (!row) return;
+            var v = row[(c.getAttribute('data-side') || 'CE').toLowerCase()];
+            if (v && v > 0) updateCardPrice(c, parseFloat(v));
+          });
+        } catch(e) {}
+      };
+      ws.onclose = function() { delete _tickWS[ix]; setTimeout(connectTickStreams, 3000); };
+      ws.onerror = function() { try { ws.close(); } catch(e) {} };
+    } catch(e) {}
+  });
+}
+
+// ── Fallback poll (3s) — covers WS hiccups and newly added cards
+function fastTick() {
+  connectTickStreams();
+  var cards = document.querySelectorAll('.pos-card[data-strike]');
+  if (!cards.length) return;
+  var byIdx = {};
+  cards.forEach(function(c) {
+    var ix = c.getAttribute('data-index');
+    (byIdx[ix] = byIdx[ix] || []).push(c);
+  });
+  Object.keys(byIdx).forEach(function(ix) {
+    var strikes = byIdx[ix].map(function(c){ return c.getAttribute('data-strike'); })
+      .filter(function(v, i, a){ return a.indexOf(v) === i; });
+    fetch('/marketdata/api/strike-ltp/?index=' + ix + '&strikes=' + strikes.join(','))
+      .then(function(r){ return r.json(); })
+      .then(function(d) {
+        if (!d.ltps) return;
+        byIdx[ix].forEach(function(c) {
+          var row = d.ltps[c.getAttribute('data-strike')];
+          if (!row) return;
+          var v = row[(c.getAttribute('data-side') || 'CE').toLowerCase()];
+          if (v && v > 0) updateCardPrice(c, parseFloat(v));
+        });
+      }).catch(function(){});
+  });
+}
+
 document.addEventListener('DOMContentLoaded', function() {
+  connectTickStreams();
+  // 1s poll is the workhorse until the in-process WS publisher delivery
+  // issue is resolved (see task: channels-redis thread-loop delivery);
+  // when WS frames flow they simply update the same elements faster.
+  setInterval(fastTick, 1000);
   if (typeof Chart !== 'undefined') {
     initMtmChart(); fetchMtmChart();
     setInterval(fetchMtmChart, 30000);  // refresh every 30s

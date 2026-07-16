@@ -10,8 +10,13 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.getenv("SECRET_KEY", "dummy-secret-key-change-in-production")
-DEBUG = os.getenv("DEBUG", "True") == "True"
+DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "yes")
+
+_SECRET_KEY = os.getenv("SECRET_KEY", "")
+if not _SECRET_KEY and not DEBUG:
+    sys.stderr.write("FATAL: SECRET_KEY is required in production\n")
+    sys.exit(1)
+SECRET_KEY = _SECRET_KEY or "dummy-dev-only-key-not-for-production"
 
 # ── Production safety: crash loudly if config is missing ──
 _PRODUCTION_LIKE = os.getenv("PRODUCTION_LIKE", "false").lower() == "true"
@@ -32,7 +37,7 @@ if not DEBUG and not _PRODUCTION_LIKE:
 ALLOWED_HOSTS = (
     os.getenv("ALLOWED_HOSTS", "").split(",")
     if os.getenv("ALLOWED_HOSTS")
-    else (["*"] if DEBUG else [])
+    else (["localhost", "127.0.0.1"] if DEBUG else [])
 )
 
 # ── Sentry (production error tracking) ──
@@ -74,6 +79,15 @@ CSRF_TRUSTED_ORIGINS = (
         "https://sivround.com",
     ]
 )
+
+# Render assigns a *.onrender.com hostname at deploy time and exposes it via
+# RENDER_EXTERNAL_HOSTNAME — auto-trust it so a fresh deploy works without
+# manually setting ALLOWED_HOSTS/CSRF_TRUSTED_ORIGINS first.
+_RENDER_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "")
+if _RENDER_HOST:
+    ALLOWED_HOSTS.append(_RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{_RENDER_HOST}")
+
 USE_L10N = False
 USE_THOUSAND_SEPARATOR = False
 USE_X_FORWARDED_HOST = True
@@ -101,15 +115,32 @@ CACHES = {
         "TIMEOUT": 300,  # 5 min default — individual cache.set() calls override this
     }
 }
-SESSION_ENGINE = "django.contrib.sessions.backends.cache"
+# cached_db: reads served from Redis, but sessions persist in the DB — a Redis
+# restart/eviction no longer logs every user out (pure "cache" backend did).
+SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
 SESSION_CACHE_ALIAS = "default"
-SESSION_COOKIE_AGE = 86400  # 24 hours — stay logged in all trading day
-SESSION_SAVE_EVERY_REQUEST = True  # refresh cookie on every request
+SESSION_COOKIE_AGE = 7 * 86400  # 7 days — shortened for trading platform security
+SESSION_COOKIE_HTTPONLY = True  # Prevent JavaScript access to session cookie
+SESSION_COOKIE_SECURE = not DEBUG  # Only transmit over HTTPS in production
+CSRF_COOKIE_SECURE = not DEBUG  # Only transmit CSRF cookie over HTTPS in production
+# Off: with cached_db this would write SQLite on every request; the 7-day
+# absolute window makes sliding refresh unnecessary.
+SESSION_SAVE_EVERY_REQUEST = False
 SESSION_COOKIE_DOMAIN = os.getenv("COOKIE_DOMAIN", None if DEBUG else ".sivround.com") or None
 CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
 SESSION_COOKIE_SAMESITE = (
     "Lax"  # required for OAuth redirects: cookie sent on top-level GET
 )
+
+# ── HTTPS enforcement (production only) ─────────────────────────────────────
+if not DEBUG:
+    SECURE_SSL_REDIRECT = True
+    SECURE_HSTS_SECONDS = 31536000  # 1 year
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = True
+    SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_BROWSER_XSS_FILTER = True
+    X_FRAME_OPTIONS = "DENY"  # Prevent clickjacking
 
 CRONJOBS = [
     # generate daily plan at 09:05 AM Mon-Fri
@@ -227,7 +258,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-X_FRAME_OPTIONS = "SAMEORIGIN"
+X_FRAME_OPTIONS = "DENY"  # Prevent clickjacking
 
 ROOT_URLCONF = "trading_assistant.urls"
 
@@ -355,11 +386,13 @@ from celery.schedules import crontab
 
 CELERY_BEAT_SCHEDULE = {
     # Signal generation — every 5 min during market hours Mon–Fri
-    # 9:00–9:55 AM: every 5 min from 9:00 AM
+    # 9:20–9:55 AM: market opens 9:15; the first 5 min carry auction noise and
+    # stale pre-open premiums (9:00-9:14 signals were generated on yesterday's
+    # LTPs and got stopped out on the open — 3/3 losses on 2026-07-09).
     "generate-trade-signals-morning": {
         "task": "accounts.generate_trade_signals",
         "schedule": crontab(
-            minute="0,5,10,15,20,25,30,35,40,45,50,55", hour="9", day_of_week="1-5"
+            minute="20,25,30,35,40,45,50,55", hour="9", day_of_week="1-5"
         ),
     },
     # 10:00 AM – 2:55 PM: every 5 min
@@ -386,6 +419,14 @@ CELERY_BEAT_SCHEDULE = {
     "check-upstox-auth-followup": {
         "task": "accounts.check_upstox_auth",
         "schedule": crontab(minute=10, hour=9, day_of_week="1-5"),
+    },
+    # Big-move watchdog — every minute during market hours. Detects sharp
+    # index moves (≥0.35% in ≤15 min) between the 5-min signal beats and
+    # fires generate_trade_signals(rapid=True). Jul 8's -1.56% slide produced
+    # zero signals because nothing watched the tape between beats.
+    "big-move-watchdog": {
+        "task": "marketdata.big_move_watchdog",
+        "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
     },
     # Outcome resolution — 3:35 PM IST (after market close + auction)
     "resolve-signal-outcomes": {
@@ -506,10 +547,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.retrain_ml_weights",
         "schedule": crontab(minute=0, hour=7, day_of_week="0"),
     },
-    # Phase 6: Conditional order checks — every 60s during market hours
+    # Phase 6: Conditional order checks — every 60s during market hours (Mon-Fri 9:15-15:30)
     "autotrade-conditional-orders": {
         "task": "autotrade.check_conditional_orders_all",
-        "schedule": 60,  # every 60 seconds
+        "schedule": crontab(minute="*/1", hour="9-15", day_of_week="1-5"),
     },
     # Phase 6: Portfolio risk snapshot — every 30 min during market hours + EOD
     "autotrade-risk-snapshot": {

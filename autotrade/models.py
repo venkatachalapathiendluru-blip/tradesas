@@ -266,12 +266,17 @@ class AutoTrade(models.Model):
         ("CLOSED", "Closed"),
         ("FAILED", "Failed"),
         ("CANCELLED", "Cancelled"),
+        ("BROKER_FAILED", "Broker Failed"),
     ]
     EXIT_REASONS = [
         ("TARGET", "Target Hit"),
         ("SL", "Stop Loss"),
+        ("TRAIL_SL", "Trailing SL"),
+        ("TIMESTOP", "Time Stop"),
         ("MANUAL", "Manual Exit"),
         ("EOD", "End of Day"),
+        ("DRAWDOWN", "Drawdown Circuit"),
+        ("SL_FAIL", "SL Failed"),
         ("ERROR", "Error"),
     ]
 
@@ -309,7 +314,7 @@ class AutoTrade(models.Model):
     net_pnl = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
     )
-    status = models.CharField(max_length=12, choices=STATUS, default="PENDING")
+    status = models.CharField(max_length=14, choices=STATUS, default="PENDING")
     exit_reason = models.CharField(max_length=8, choices=EXIT_REASONS, blank=True)
     paper_trade = models.BooleanField(default=True)
     deployment = models.ForeignKey(

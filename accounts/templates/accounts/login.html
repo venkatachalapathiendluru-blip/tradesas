@@ -59,6 +59,8 @@
     }
     *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
     html{scroll-behavior:smooth}
+    /* Anchor targets land below the 64px sticky header */
+    #login-form,.login-card{scroll-margin-top:84px}
     body{
       background:var(--bg);color:var(--t1);
       font-family:var(--body);-webkit-font-smoothing:antialiased;
@@ -2582,6 +2584,28 @@
     else if(hash==='#google')switchTab('google');
     // if server rendered with register error, show register panel
     {% if active_tab == 'register' %}switchMode('register');{% endif %}
+
+    // ── "Sign In" / "Get Started" anchors → login CARD, right tab ──
+    // #login-form is .hero-right whose first child is the hero image, so a
+    // native anchor jump lands on the image (and under the sticky header).
+    // Instead: open the right tab, then scroll the actual card into view.
+    // click fires for taps too, so this works on mobile.
+    document.querySelectorAll('a[href="#login-form"]').forEach(function(a){
+      a.addEventListener('click',function(e){
+        var card=document.querySelector('.login-card')||document.getElementById('login-form');
+        if(!card)return; // fall back to native anchor
+        e.preventDefault();
+        var wantsRegister=this.classList.contains('btn-primary')||/get started|create/i.test(this.textContent);
+        try{switchMode(wantsRegister?'register':'login');}catch(_){}
+        // switchMode changes card height — measure after switching
+        var y=card.getBoundingClientRect().top+window.pageYOffset-80;
+        window.scrollTo({top:y,behavior:'smooth'});
+        try{history.replaceState(null,'','#login-form');}catch(_){}
+        card.style.transition='box-shadow .4s';
+        card.style.boxShadow='0 0 0 3px rgba(59,130,246,.55)';
+        setTimeout(function(){card.style.boxShadow='';},1400);
+      });
+    });
   });
 
   // ── Market snapshot (ticker) ──

@@ -21,14 +21,60 @@ class OptionBuyingStrategy(BaseStrategy):
 
     def generate_signal(self, market_data: dict) -> SignalResult:
         index = market_data.get("index", "NIFTY")
-        # Use the cached signal from Redis rather than re-running the engine
+        # Read the cached engine result rather than re-running the engine.
+        # NOTE: a standalone "signal_unified_{index}" Redis key never existed —
+        # reading it returned {} every cycle, so every deployment sat in
+        # WAITING forever. The real sources are:
+        #   1. ds_mse:{index} — fresh master-engine result (90s TTL, same
+        #      signal the war-room hero card shows)
+        #   2. the option-chain data_cache blob's "signal_unified" entry,
+        #      refreshed continuously during market hours
+        signal = {}
         try:
             from django.core.cache import cache
-            data = cache.get(f"signal_unified_{index}") or {}
-        except Exception:
-            data = {}
 
-        signal = data.get("signal") or {}
+            _mse = cache.get(f"ds_mse:{index}") or {}
+        except Exception:
+            _mse = {}
+        if _mse.get("trade_side") in ("CE", "PE"):
+            signal = {
+                "direction": _mse["trade_side"],
+                "confidence_score": _mse.get("confidence_score")
+                or _mse.get("conf_pct"),
+                "quality_grade": _mse.get("quality_grade", "D"),
+                "strike": _mse.get("strike"),
+                "entry_lo": _mse.get("entry_lo"),
+                "entry_hi": _mse.get("entry_hi"),
+                "stop_loss": _mse.get("stop_loss"),
+                "target1": _mse.get("target1"),
+                "target2": _mse.get("target2"),
+            }
+        else:
+            try:
+                from optionchain.data_cache import get as dc_get
+
+                blob = dc_get(index) or {}
+            except Exception:
+                blob = {}
+            unified = blob.get("signal_unified") or {}
+            action = (unified.get("trade_action") or "").upper()
+            if action in ("BUY_CE", "BUY_PE") and not unified.get("blocked"):
+                zone = unified.get("entry_zone") or []
+                targets = unified.get("targets") or []
+                signal = {
+                    "direction": action.replace("BUY_", ""),
+                    "confidence_score": unified.get("confidence_score")
+                    or unified.get("confidence"),
+                    "quality_grade": unified.get("quality_grade", "D"),
+                    "strike": (blob.get("signal") or {}).get("strike")
+                    or blob.get("atm"),
+                    "entry_lo": zone[0] if len(zone) > 0 else 0,
+                    "entry_hi": zone[1] if len(zone) > 1 else (zone[0] if zone else 0),
+                    "stop_loss": unified.get("stop_loss"),
+                    "target1": targets[0] if targets else 0,
+                    "target2": targets[1] if len(targets) > 1 else 0,
+                }
+
         direction = signal.get("direction", "WAIT")
         confidence = int(signal.get("confidence_score") or 0)
         grade = signal.get("quality_grade", "D")

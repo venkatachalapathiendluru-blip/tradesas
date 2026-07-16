@@ -194,11 +194,6 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">War Room</span>
       <span class="nav-badge nb-live">Live</span>
     </a>
-    <a href="/marketdata/0dte/" class="nav-item {% if active_nav == 'zero_dte' %}active{% endif %}" data-tip="0DTE expiry-day scalping · theta decay · tighter rules">
-      <div class="nav-ico"><i class="bi bi-clock-fill"></i></div>
-      <span class="nav-label">0DTE War Room</span>
-      <span class="nav-badge" style="background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.2);">0DTE</span>
-    </a>
 
     {% if is_demo %}
     <!-- Demo: locked items with upgrade CTA -->
@@ -218,28 +213,24 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
     {% else %}
     <!-- ── COCKPIT: primary views ── -->
-    <a href="/marketdata/trade-terminal/" class="nav-item {% if active_nav == 'terminal' %}active{% endif %}" data-tip="Advanced chart · 18yr history · EMA/VWAP/Session VP">
-      <div class="nav-ico"><i class="bi bi-graph-up-arrow"></i></div>
-      <span class="nav-label">Trade Terminal</span>
-    </a>
-    <a href="/option-chain/" class="nav-item {% if active_nav == 'option_chain' %}active{% endif %}" data-tip="Live OI · PCR · Max Pain · Greeks">
+    <!-- Trade Terminal removed from nav (2026-07-10): manual charting
+         terminal — platform is algo-first. URL still works. -->
+    <a href="/option-chain/" class="nav-item {% if active_nav == 'option_chain' %}active{% endif %}" data-tip="Live OI · PCR · Max Pain · Greeks — what the algos see">
       <div class="nav-ico"><i class="bi bi-table"></i></div>
       <span class="nav-label">Option Chain</span>
       <span class="nav-badge nb-live">Live</span>
     </a>
 
-    <!-- ── TRADE FLOW: follow these steps every day ── -->
-    <div class="sb-section">Trade Flow</div>
-    <a href="/sniper/dashboard/" class="nav-item {% if active_nav == 'sniper' %}active{% endif %}" data-tip="① Find precise entry zone — S/R levels · ATM premium calculator">
-      <div class="nav-ico"><i class="bi bi-crosshair2"></i></div>
-      <span class="nav-label">Sniper Levels</span>
-      <span class="nav-step">①</span>
-    </a>
-    <a href="/reversal-signals/" class="nav-item {% if active_nav == 'reversals' %}active{% endif %}" data-tip="② Wait for reversal confirmation — PRI signal detector">
-      <div class="nav-ico"><i class="bi bi-arrow-repeat"></i></div>
-      <span class="nav-label">Reversal Signals</span>
-      <span class="nav-step">②</span>
-    </a>
+    <!-- TRADE FLOW section removed from nav (2026-07-10): Sniper Levels +
+         Reversal Signals were a MANUAL daily workflow (① find entry,
+         ② confirm) — platform is algo-first; both engines still feed the
+         signal score via Celery (sniper.compute_levels every 15 min,
+         reversals 20/100 pts). URLs still work. -->
+
+    <!-- 0DTE War Room removed from nav (2026-07-10): manual expiry-day
+         scalping cockpit. URL still works; expiry-day protections live in
+         the engines themselves. -->
+
 
     <!-- ── AI ANALYST ── -->
     <div class="sb-section">AI</div>
@@ -279,11 +270,9 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <!-- Simulator removed from nav — fully redundant (same paper AutoTrade
          rows/endpoints as Open Trades + Option Chain); URL still works -->
 
-    <a href="/autotrade/multi-leg/" class="nav-item {% if active_nav == 'multi_leg' %}active{% endif %}" data-tip="Spreads · straddles · combo strategies">
-      <div class="nav-ico"><i class="bi bi-layers-fill"></i></div>
-      <span class="nav-label">Multi-Leg</span>
-      <span class="nav-badge" style="background:rgba(139,92,246,.12);color:#a78bfa;border:1px solid rgba(139,92,246,.2)">Pro</span>
-    </a>
+    <!-- Multi-Leg removed from nav (2026-07-10): manual spread builder —
+         algo-first platform. URL still works; the spread EXECUTOR stays
+         (unique multi-leg engine, gated). -->
     <a href="/autotrade/dashboard/" class="nav-item {% if active_nav == 'autotrade' %}active{% endif %}" data-tip="Configure auto-order execution engine">
       <div class="nav-ico"><i class="bi bi-robot"></i></div>
       <span class="nav-label">AutoTrade</span>
@@ -334,10 +323,8 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-shield-exclamation"></i></div>
       <span class="nav-label">Risk Dashboard</span>
     </a>
-    <a href="/autotrade/scanner/" class="nav-item {% if active_nav == 'scanner' %}active{% endif %}" data-tip="Live scalp scanner · 36 instruments · every 5 min">
-      <div class="nav-ico"><i class="bi bi-radar"></i></div>
-      <span class="nav-label">Scalp Scanner</span>
-    </a>
+    <!-- Scalp Scanner removed from nav (2026-07-10): manual scalp hunting —
+         the SCALP engine fires those setups automatically. URL still works. -->
     <a href="/autotrade/alerts/" class="nav-item {% if active_nav == 'smart_alerts' %}active{% endif %}" data-tip="Multi-condition alerts · Telegram · email · webhook">
       <div class="nav-ico"><i class="bi bi-bell-fill"></i></div>
       <span class="nav-label">Smart Alerts</span>
@@ -350,24 +337,16 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">News Flow</span>
       <span class="nav-badge nb-live">Live</span>
     </a>
-    <!-- Sector Pulse is linked from News Flow — removed from nav (URL still works) -->
-    <a href="/marketdata/sector-screener/" class="nav-item {% if active_nav == 'sector_screener' %}active{% endif %}" data-tip="NIFTY 50 stocks grouped by sector — live prices, change %, sector sentiment">
-      <div class="nav-ico"><i class="bi bi-table"></i></div>
-      <span class="nav-label">Sector Screener</span>
-    </a>
-    <a href="/marketdata/history/?index=NIFTY&filter=1year" class="nav-item {% if active_nav == 'history' %}active{% endif %}" data-tip="NIFTY · SENSEX · BANKNIFTY daily OHLCV · filters · 15Y backfill">
-      <div class="nav-ico"><i class="bi bi-database-fill"></i></div>
+    <a href="/marketdata/history/" class="nav-item {% if active_nav == 'history' %}active{% endif %}" data-tip="Daily session records · FII/DII flows · trends">
+      <div class="nav-ico"><i class="bi bi-clock-history"></i></div>
       <span class="nav-label">Session History</span>
     </a>
-    <a href="/marketdata/market-intel/" class="nav-item {% if active_nav == 'insights' %}active{% endif %}" data-tip="Technical analysis · RSI · EMA · Bollinger · custom symbol">
-      <div class="nav-ico"><i class="bi bi-bar-chart-line-fill"></i></div>
-      <span class="nav-label">Market Intel</span>
-    </a>
-    <a href="/marketdata/candle-scanner/" class="nav-item {% if active_nav == 'patterns' %}active{% endif %}" data-tip="AI candlestick pattern detection (14 types)">
-      <div class="nav-ico"><i class="bi bi-diagram-3-fill"></i></div>
-      <span class="nav-label">Candle Scanner</span>
-    </a>
-    <!-- Signal Chart is linked from Signal Log — removed from nav (URL still works) -->
+    <!-- Sector Pulse is linked from News Flow — removed from nav (URL still works) -->
+    <!-- Manual research pages removed from nav (2026-07-10, algo-first cut):
+         Sector Screener, Market Intel, Candle Scanner,
+         Stock Scanner — all manual-analysis tools for discretionary trading.
+         URLs still work; the pattern/candle engines keep feeding signals.
+         (Session History restored 2026-07-12 by user request.) -->
     <a href="/marketdata/strategy-lab/" class="nav-item {% if active_nav == 'backtest' %}active{% endif %}" data-tip="Backtest strategies on NSE historical data">
       <div class="nav-ico"><i class="bi bi-cpu-fill"></i></div>
       <span class="nav-label">Strategy Lab</span>
@@ -376,11 +355,6 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-book-fill"></i></div>
       <span class="nav-label">Algo Trading Course</span>
       <span class="nav-badge nb-live" style="background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.2)">New</span>
-    </a>
-    <a href="/marketdata/stock-scanner/" class="nav-item {% if active_nav == 'screener' %}active{% endif %}" data-tip="50-stock momentum &amp; breakout screener">
-      <div class="nav-ico"><i class="bi bi-funnel-fill"></i></div>
-      <span class="nav-label">Stock Scanner</span>
-      <span class="nav-badge" style="background:rgba(139,92,246,.15);color:#8B5CF6;border:1px solid rgba(139,92,246,.3);">Pro</span>
     </a>
 
     <!-- ACCOUNT -->

@@ -190,7 +190,7 @@ def get_auto_expiry_for_view(
             from datetime import datetime
 
             expiry = datetime.strptime(request_expiry, "%Y-%m-%d").date()
-        except:
+        except (ValueError, TypeError):
             expiry = get_nearest_expiry(index=index)
     else:
         expiry = get_nearest_expiry(index=index)

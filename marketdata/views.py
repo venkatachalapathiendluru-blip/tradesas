@@ -780,6 +780,7 @@ def live_quotes_api(request):
     # the frontend can also update LTP/straddle without a separate poll.
     from optionchain import data_cache as _odc
 
+    _dc_vix = 0.0
     for idx in indices:
         _d = _odc.get(idx)
         if not _d:
@@ -788,7 +789,22 @@ def live_quotes_api(request):
         formatted[idx]["atm_ce"] = _d.get("atm_ce", 0)
         formatted[idx]["atm_pe"] = _d.get("atm_pe", 0)
         formatted[idx]["straddle"] = _d.get("straddle", 0)
-        formatted[idx]["data_age_s"] = round(_odc.get_age(idx), 1)
+        _age = round(_odc.get_age(idx), 1)
+        formatted[idx]["data_age_s"] = _age
+        if not _dc_vix:
+            _dc_vix = float(_d.get("vix") or 0)
+        # The WS tick IS the Upstox price — when fresh it beats the NSE
+        # public API (which lags the tape by seconds). Users compared our
+        # spot/premium against the Upstox app and saw us behind.
+        try:
+            _ws_spot = float(_d.get("spot") or 0)
+            if _ws_spot > 0 and _age <= 20:
+                formatted[idx]["value"] = _ws_spot
+                if _d.get("change_pct") is not None:
+                    formatted[idx]["change_pct"] = float(_d.get("change_pct") or 0)
+                formatted[idx]["source"] = "upstox_ws"
+        except Exception:
+            pass
 
     include_externals = request.GET.get("include_externals", "0") == "1"
     externals = {}
@@ -796,21 +812,30 @@ def live_quotes_api(request):
         externals["usd_inr"] = yahoo_quote("INR=X", "USD/INR")
         externals["crude"] = yahoo_quote("CL=F", "Crude Oil")
 
-    # Always include VIX from NSE allIndices (fast, cached)
-    vix_val = 0.0
-    try:
-        import requests as _req
+    # VIX: WS/chain cache first (free), then NSE — CACHED 20s. The old code
+    # made a blocking 4s NSE call on EVERY 5-second poll, which alone made
+    # every quote on screen lag the tape.
+    vix_val = _dc_vix
+    if not vix_val:
+        from django.core.cache import cache as _vx_cache
 
-        _nse_h = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-        _r = _req.get(
-            "https://www.nseindia.com/api/allIndices", headers=_nse_h, timeout=4
-        )
-        for row in _r.json().get("data", []):
-            if row.get("index") == "INDIA VIX":
-                vix_val = float(row.get("last") or 0)
-                break
-    except Exception:
-        pass
+        vix_val = _vx_cache.get("lq_vix") or 0.0
+        if not vix_val:
+            try:
+                import requests as _req
+
+                _nse_h = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+                _r = _req.get(
+                    "https://www.nseindia.com/api/allIndices", headers=_nse_h, timeout=4
+                )
+                for row in _r.json().get("data", []):
+                    if row.get("index") == "INDIA VIX":
+                        vix_val = float(row.get("last") or 0)
+                        break
+                if vix_val:
+                    _vx_cache.set("lq_vix", vix_val, 20)
+            except Exception:
+                pass
 
     elapsed_ms = round((time.perf_counter() - started_at) * 1000, 2)
     return JsonResponse(
@@ -823,6 +848,37 @@ def live_quotes_api(request):
             "vix": vix_val,
         }
     )
+
+
+@require_GET
+def strike_ltp_api(request):
+    """
+    Sub-millisecond per-strike option LTPs straight from the WS-fed cache.
+    Powers the 3s premium fast-poll: the heavy signal-state poll runs every
+    15s, which made on-screen premiums lag the Upstox tape by 15-20s.
+    """
+    index = (request.GET.get("index") or "NIFTY").upper()
+    try:
+        strikes = [
+            int(float(s)) for s in (request.GET.get("strikes") or "").split(",")
+            if s.strip()
+        ]
+    except ValueError:
+        return JsonResponse({"ltps": {}, "age_s": None})
+    from optionchain import data_cache as _odc
+
+    d = _odc.get(index) or {}
+    chain = d.get("chain") or {}
+    out = {}
+    for s in strikes[:24]:
+        row = chain.get(s) or {}
+        if row:
+            out[str(s)] = {"ce": row.get("ce"), "pe": row.get("pe")}
+    try:
+        age = round(_odc.get_age(index), 1)
+    except Exception:
+        age = None
+    return JsonResponse({"ltps": out, "age_s": age})
 
 
 @require_GET
@@ -2713,22 +2769,24 @@ def record_list(request, index, template="marketdata/record_list.html"):
             return "E"  # bEarish
         return "N"  # Neutral
 
-    _seq = [(_dir(r), r.date) for r in _all_sorted]
+    _seq = [(_dir(r), r.date, float(r.points or 0)) for r in _all_sorted]
 
-    # Build streak list: [(direction, length, start_date, end_date), ...]
+    # Build streak list: [(direction, length, start_date, end_date, net_points), ...]
     _streaks = []
     if _seq:
         _sd, _sd_start = _seq[0][0], _seq[0][1]
         _slen = 1
         _last_end = _seq[0][1]
-        for _d, _dt in _seq[1:]:
+        _spts = _seq[0][2]
+        for _d, _dt, _p in _seq[1:]:
             if _d == _sd:
                 _slen += 1
                 _last_end = _dt
+                _spts += _p
             else:
-                _streaks.append((_sd, _slen, _sd_start, _last_end))
-                _sd, _sd_start, _slen, _last_end = _d, _dt, 1, _dt
-        _streaks.append((_sd, _slen, _sd_start, _last_end))
+                _streaks.append((_sd, _slen, _sd_start, _last_end, _spts))
+                _sd, _sd_start, _slen, _last_end, _spts = _d, _dt, 1, _dt, _p
+        _streaks.append((_sd, _slen, _sd_start, _last_end, _spts))
 
     # Streak lengths per direction
     _bull_streak_objs = [
@@ -2815,7 +2873,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
     # Current streak (last N days from the most recent record going backwards)
     _cur_dir = _seq[-1][0] if _seq else "N"
     _cur_len = 0
-    for _d, _ in reversed(_seq):
+    for _d, _dt, _p in reversed(_seq):
         if _d == _cur_dir:
             _cur_len += 1
         else:
@@ -2869,7 +2927,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
 
     # Recent 20 streaks for the visual timeline (with dates)
     _recent_streaks = []
-    for _sd, _sl, _ss, _se in _streaks[-20:]:
+    for _sd, _sl, _ss, _se, _sp in _streaks[-20:]:
         # date label: single date for 1-day streak, "d M – d M" for multi-day
         if _sl == 1:
             _date_label = _ss.strftime("%-d %b") if _ss else ""
@@ -2886,6 +2944,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
                 "days": _sl,
                 "height_pct": min(100, max(15, _sl * 18)),
                 "date_label": _date_label,
+                "pts_label": f"{_sp:+,.0f}",
                 "start_date": _ss.strftime("%-d %b %Y") if _ss else "",
                 "end_date": _se.strftime("%-d %b %Y") if _se else "",
             }
@@ -4351,9 +4410,17 @@ def _fetch_all_indices():
         # Self-cache if main thread already timed out — overwrites the empty placeholder
         if _result_box[0]:
             cache.set(_ck, _result_box[0], 300)
+            cache.set(_ck + ":stale", _result_box[0], 259200)
 
     _t = _threading.Thread(target=_do_fetch, daemon=True)
     _t.start()
+    # Stale-while-revalidate: serve a recent snapshot (≤3d, survives nights and
+    # weekends) instantly instead of blocking the page up to 5s; the thread
+    # refreshes the cache in background.
+    _stale = cache.get(_ck + ":stale")
+    if _stale:
+        cache.set(_ck, _stale, 60)  # soft lock against a fetch stampede
+        return _stale
     _done_evt.wait(timeout=5)  # wait at most 5 s
 
     result = _result_box[0] if _result_box[0] is not None else {}
@@ -5108,6 +5175,212 @@ def get_live_signal_cards(index, sig=None, spot=0, vix=15, pcr=1.0, dte=5, gift_
             }
         )
 
+    return _stamp_live_ltp(cards, index)
+
+
+def _stamp_live_ltp(cards, index):
+    """Attach the strike's CURRENT option LTP (live_ltp) to each ACTIVE card.
+
+    Signal levels (entry/SL/targets) are frozen at generation time, but the
+    card must also show what the option costs RIGHT NOW — same rule as the
+    hero Premium (commit c64bcf4). live_in_entry tells the UI whether the
+    live price is still inside the signal's entry zone.
+    """
+    try:
+        from optionchain.data_cache import get as _dc_get
+
+        chain = (_dc_get(index) or {}).get("chain") or {}
+    except Exception:
+        return _finalize_signal_cards(cards, index)
+    if not isinstance(chain, dict):
+        return _finalize_signal_cards(cards, index)
+    for c in cards:
+        if (
+            c.get("status") != "ACTIVE"
+            or not c.get("strike")
+            or c.get("side") not in ("CE", "PE")
+        ):
+            continue
+        try:
+            row = chain.get(int(c["strike"])) or {}
+            ltp = float(row.get("ce" if c["side"] == "CE" else "pe") or 0)
+        except Exception:
+            continue
+        if ltp > 0:
+            c["live_ltp"] = round(ltp, 2)
+            try:
+                lo = float(c.get("entry_lo") or 0)
+                hi = float(c.get("entry_hi") or 0)
+                c["live_in_entry"] = bool(lo and hi and lo <= ltp <= hi)
+            except Exception:
+                pass
+    return _finalize_signal_cards(cards, index)
+
+
+def _finalize_signal_cards(cards, index=None):
+    """Session + cross-engine post-processing for the strategy card grid.
+
+    Runs on BOTH render paths (page render and the 15s poll) because both
+    funnel through _stamp_live_ltp. Three jobs:
+    1. NIGHTPLAN before 14:00 IST intraday → WAIT. It's an overnight product;
+       the engine no longer persists it before 2 PM, so the card must not
+       show a morning "BUY" that will never be tracked (and that contradicted
+       the intraday engines all morning).
+    2. Outside market hours, ACTIVE cards get market_closed=True so the UI
+       renders them as history (no live-looking Buy button at 10 PM).
+    3. When live engines disagree (one says CE, another PE on the same index)
+       each card is tagged conflict_with so the user sees the disagreement
+       instead of two confident opposite recommendations side by side.
+    """
+    import pytz as _pytz
+    from datetime import datetime as _dtn
+
+    now_ist = _dtn.now(_pytz.timezone("Asia/Kolkata"))
+    mins = now_ist.hour * 60 + now_ist.minute
+    market_live = now_ist.weekday() < 5 and 555 <= mins <= 930  # 9:15–15:30
+
+    for c in cards:
+        if c.get("status") != "ACTIVE":
+            continue
+        if (
+            c.get("strategy_source") == "NIGHTPLAN"
+            and market_live
+            and mins < 840  # before 14:00 IST
+        ):
+            keep = {
+                k: c.get(k)
+                for k in (
+                    "strategy_source", "strategy_label", "lot",
+                    "win_rate", "win_rate_count", "avg_pnl",
+                )
+            }
+            c.clear()
+            c.update(keep)
+            c["status"] = "WAIT"
+            c["wait_reason"] = (
+                "Overnight engine — plan forms after 2:00 PM IST "
+                "(held overnight as NRML, resolved next session)"
+            )
+            c["checked_at"] = now_ist.strftime("%H:%M")
+            continue
+        if not market_live:
+            c["market_closed"] = True
+
+    # Closed market: an ACTIVE card must be the LAST PERSISTED SIGNAL, not a
+    # fresh engine recompute. Overnight recomputes on stale chains + drifting
+    # global cues flipped borderline calls (Jul 10, 2 AM: Short-Term showed a
+    # "Generated 01:56" BUY CALL that never existed as a signal — the real
+    # last TREND signal was a 15:05 PE). History pages show history.
+    if not market_live and index:
+        try:
+            from accounts.models import TradeSignal as _TS
+            from django.utils import timezone as _tzn
+            import datetime as _dtn2
+
+            _since = _tzn.now() - _dtn2.timedelta(days=3)
+            _ist_fz = _pytz.timezone("Asia/Kolkata")
+            for c in cards:
+                _src = c.get("strategy_source")
+                _last = (
+                    _TS.objects.filter(
+                        index=index,
+                        strategy_source=_src,
+                        direction__in=("CE", "PE"),
+                        generated_at__gte=_since,
+                    )
+                    .order_by("-generated_at")
+                    .first()
+                )
+                if _last:
+                    # Every engine shows its LAST persisted signal + outcome in
+                    # history mode — a WAIT compute at 6 AM must not hide what
+                    # the engine actually fired yesterday.
+                    c["status"] = "ACTIVE"
+                    c["market_closed"] = True
+                    c.setdefault("lot", c.get("lot") or 65)
+                    c.setdefault("grade", "--")
+                    c.setdefault("rr", 1.4)
+                    c.setdefault("sl_pct", 25)
+                    c.setdefault("t1_pct", 35)
+                    _entry_mid_fz = (
+                        float(_last.entry_lo or 0) + float(_last.entry_hi or 0)
+                    ) / 2
+                    c["capital"] = round(_entry_mid_fz * (c.get("lot") or 65), 0)
+                    if int(_last.strike or 0) != int(c.get("strike") or 0):
+                        c.pop("live_ltp", None)
+                        c.pop("live_in_entry", None)
+                    _OUT_LBL = {
+                        "WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit",
+                        "LOSS": "Loss", "EXPIRED": "Expired", "PENDING": "Open",
+                    }
+                    _OUT_CLR = {
+                        "WIN_T2": "var(--green)", "WIN_T1": "var(--green)",
+                        "LOSS": "var(--red)", "EXPIRED": "var(--text-muted)",
+                        "PENDING": "var(--blue)",
+                    }
+                    c.update(
+                        {
+                            "side": _last.direction,
+                            "strike": _last.strike,
+                            "prem": round(
+                                (float(_last.entry_lo or 0) + float(_last.entry_hi or 0)) / 2, 1
+                            ),
+                            "entry_lo": float(_last.entry_lo or 0),
+                            "entry_hi": float(_last.entry_hi or 0),
+                            "sl": float(_last.stop_loss or 0),
+                            "t1": float(_last.target1 or 0),
+                            "t2": float(_last.target2 or 0),
+                            "confidence": int(
+                                _last.confidence_score or c.get("confidence") or 0
+                            ),
+                            "fired_at": _last.generated_at.astimezone(_ist_fz).strftime(
+                                "%d %b %H:%M"
+                            ),
+                            # Resolved outcome — the card shows what HAPPENED,
+                            # not an instruction to buy
+                            "outcome_label": _OUT_LBL.get(_last.outcome or "", ""),
+                            "outcome_color": _OUT_CLR.get(_last.outcome or "", "var(--text-muted)"),
+                            "outcome_pnl": _last.pnl_pct,
+                        }
+                    )
+                else:
+                    keep = {
+                        k: c.get(k)
+                        for k in (
+                            "strategy_source", "strategy_label", "lot",
+                            "win_rate", "win_rate_count", "avg_pnl",
+                        )
+                    }
+                    c.clear()
+                    c.update(keep)
+                    c["status"] = "WAIT"
+                    c["wait_reason"] = (
+                        "Market closed — no signal fired in recent sessions. "
+                        "Engines resume scanning at 9:20 AM."
+                    )
+                    c["checked_at"] = now_ist.strftime("%H:%M")
+        except Exception as _fz_exc:
+            logger.debug("closed-market card freeze failed: %s", _fz_exc)
+
+    # Conflict tagging only makes sense between LIVE signals — two historical
+    # cards from different times yesterday "conflicting" at 6 AM is pure noise.
+    _act = [
+        c for c in cards
+        if market_live
+        and c.get("status") == "ACTIVE"
+        and c.get("side") in ("CE", "PE")
+    ]
+    _ce = [c for c in _act if c["side"] == "CE"]
+    _pe = [c for c in _act if c["side"] == "PE"]
+    if _ce and _pe:
+        for c in _ce:
+            c["conflict_with"] = ", ".join(
+                x.get("strategy_label") or x["strategy_source"] for x in _pe
+            )
+        for c in _pe:
+            c["conflict_with"] = ", ".join(
+                x.get("strategy_label") or x["strategy_source"] for x in _ce
+            )
     return cards
 
 
@@ -9852,9 +10125,17 @@ def unified_daily_setup(request):
             # If main thread timed out, cache real result so next load is instant
             if _oc_box[0]:
                 cache.set(_oc_key, _oc_box[0], 300)
+                cache.set(_oc_key + ":stale", _oc_box[0], 259200)
 
         _thr_oc.Thread(target=_do_oc, daemon=True).start()
-        _oc_done.wait(timeout=5)
+        # Stale-while-revalidate: serve a recent chain (≤3d, survives nights and
+        # weekends) instantly instead of blocking the page 5s; the thread
+        # refreshes the cache in background.
+        _oc_stale = cache.get(_oc_key + ":stale")
+        if _oc_stale:
+            _oc_box[0] = _oc_stale
+        else:
+            _oc_done.wait(timeout=5)
 
         _oc_step = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}.get(index, 50)
         if _oc_box[0]:
@@ -10025,6 +10306,7 @@ def unified_daily_setup(request):
         )
 
         _mse_ck = f"ds_mse:{index}"
+        _mse_stale_ck = f"ds_mse_stale:{index}"
         _ms = cache.get(_mse_ck)
         if _ms is None:
             # 10-second timeout: master signal engine makes yfinance calls
@@ -10039,13 +10321,25 @@ def unified_daily_setup(request):
                     pass
                 finally:
                     _mse_done.set()
+                # Self-cache so the result isn't lost when the page timed out
+                _r = _mse_box[0]
+                if _r and float(_r.get("conf_pct", 0) or 0) > 0:
+                    cache.set(_mse_ck, _r, 90)
+                    cache.set(_mse_stale_ck, _r, 259200)
             _mse_thr.Thread(target=_do_mse, daemon=True).start()
-            _mse_done.wait(timeout=10)
-            _ms = _mse_box[0]
-            if _ms and float(_ms.get("conf_pct", 0) or 0) > 0:
-                cache.set(
-                    _mse_ck, _ms, 90
-                )  # 90-second cache — signals update every 5 min via Celery
+            # Stale-while-revalidate: a recent result (≤3d, survives nights and
+            # weekends) is served instantly
+            # while the thread refreshes the 90s cache — logins no longer stall
+            # up to 10s every time the short cache expires.
+            _mse_stale = cache.get(_mse_stale_ck)
+            if _mse_stale is not None:
+                _ms = _mse_stale
+                # Soft lock: stops concurrent requests spawning duplicate
+                # engine runs; the thread overwrites with fresh data when done.
+                cache.set(_mse_ck, _mse_stale, 20)
+            else:
+                _mse_done.wait(timeout=10)
+                _ms = _mse_box[0]
         if _ms and float(_ms.get("conf_pct", 0) or 0) > 0:
             _ms_conf = float(_ms.get("conf_pct", 0))
             _ms_dir = _ms.get("direction", "NEUTRAL")  # BULLISH/BEARISH/NEUTRAL
@@ -11165,7 +11459,9 @@ def unified_daily_setup(request):
                     "conditions_met": _prev_st.get("conditions_met", 0),
                     "conditions_total": _prev_st.get("conditions_total", 6),
                     "setup_gate": True,
-                    "from_db": True,
+                    # NOT from_db — that flag means "market closed, history only"
+                    # in the template and would hide the Execute section live.
+                    "db_synced": True,
                 }
                 if decision:
                     _dir_map2 = {"CE": "BULLISH", "PE": "BEARISH"}
@@ -11175,7 +11471,7 @@ def unified_daily_setup(request):
                     decision["action_code"] = (
                         "BUY_CE" if _db_s["direction"] == "CE" else "BUY_PE"
                     )
-                    decision["from_db"] = True
+                    decision["db_synced"] = True
                     decision["short_term_trade"] = short_term_trade  # sync hero card
 
         # recent_signals = last 30 signals across ALL strategies (unified history), 60s cache
@@ -12072,6 +12368,10 @@ def unified_daily_setup(request):
         _next_td += _dt2.timedelta(days=1)
     _next_td_label = _next_td.strftime("%A, %d %b %Y")
     _is_market_closed = session_phase["phase"] == "CLOSED"
+    # True only while orders can actually be placed. PRE_OPEN is NOT closed
+    # (engines prep) but is also NOT tradeable — the execute form armed at
+    # 6:47 AM and users only found out from the API error after clicking.
+    _is_tradeable_now = session_phase["phase"] not in ("CLOSED", "PRE_OPEN")
     _is_weekend_day = _now_ist.weekday() >= 5
 
     # ── Greeks panel ─────────────────────────────────────────────────────
@@ -12742,6 +13042,7 @@ def unified_daily_setup(request):
         ),
         _card("HARMONICS", (harmonics_signal or {}).get("reason") if harmonics_signal else None),
     ]
+    _stamp_live_ltp(signal_cards, index)
 
     # ── High-IV alternative: debit-spread suggestion on the hero card ────────
     # Advisory only. When IV rank >= 60 a naked long option is paying rich
@@ -12763,23 +13064,33 @@ def unified_daily_setup(request):
     # ── AI Market Analyst — qualitative narrative folded into the hero's
     # "why" text (not a new panel). Reads the same Trade Readiness Engine
     # consensus as the TRE score above, but in plain language via an LLM
-    # call (Claude Haiku) that's cached 10 min inside the engine itself;
-    # we cache the extracted note here too so a page render never blocks
-    # on a fresh LLM call more than once per 10 minutes per index.
+    # call (Claude Haiku). The LLM takes 7-11s, so it must NEVER run on the
+    # request path: on cache miss we serve the last known note (stale copy)
+    # instantly and refresh both keys in a background daemon thread.
     _analyst_ck = f"ds_analyst_note:{index}"
     _analyst_note = cache.get(_analyst_ck)
     if _analyst_note is None:
-        _analyst_note = ""
-        try:
-            from marketdata.market_analyst_engine import get_analyst_result
+        import threading as _thr_an
 
-            _analyst = get_analyst_result(index) or {}
-            _verdict = _analyst.get("analyst_verdict") or ""
-            if _verdict and not _analyst.get("error"):
-                _analyst_note = _verdict[:220]
-        except Exception:
-            pass
-        cache.set(_analyst_ck, _analyst_note, 600)
+        def _refresh_analyst_note(_idx=index, _ck=_analyst_ck):
+            _note = ""
+            try:
+                from marketdata.market_analyst_engine import get_analyst_result
+
+                _analyst = get_analyst_result(_idx) or {}
+                _verdict = _analyst.get("analyst_verdict") or ""
+                if _verdict and not _analyst.get("error"):
+                    _note = _verdict[:220]
+            except Exception:
+                pass
+            cache.set(_ck, _note, 600)
+            cache.set(_ck + ":stale", _note, 259200)
+
+        _thr_an.Thread(target=_refresh_analyst_note, daemon=True).start()
+        _analyst_note = cache.get(_analyst_ck + ":stale") or ""
+        # Soft lock: stops concurrent requests spawning duplicate LLM calls;
+        # the thread overwrites with the fresh note when done.
+        cache.set(_analyst_ck, _analyst_note, 60)
     decision["ai_analyst_note"] = _analyst_note
 
     # ── Candle pattern signals (5m + 15m + daily, visual only) ──────
@@ -12947,6 +13258,7 @@ def unified_daily_setup(request):
             "today_label": _today_label,
             "next_trading_day": _next_td_label,
             "is_market_closed": _is_market_closed,
+            "is_tradeable_now": _is_tradeable_now,
             "is_weekend_day": _is_weekend_day,
             # Trap / SMC / CVD / Signal Cockpit
             "trap_signals": trap_signals,
@@ -13049,12 +13361,25 @@ def unified_daily_setup(request):
 
 @login_required
 def alerts_dashboard(request):
-    """Main alerts page — shows active alerts + history + failure diagnosis."""
-    from .models import TradeAlert, TradeResult
+    """Main alerts page — shows active alerts + history + failure diagnosis.
+    Cached for 60s to avoid repeated DB + external API hits."""
+    from django.core.cache import cache as _view_cache
+    import json as _json
 
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
+
+    _cache_key = f"alerts_dash:{index}"
+    _cached = _view_cache.get(_cache_key)
+    if _cached:
+        try:
+            ctx = _json.loads(_cached) if isinstance(_cached, str) else _cached
+            return render(request, "marketdata/alerts.html", ctx)
+        except Exception:
+            pass
+
+    from .models import TradeAlert, TradeResult
 
     open_alerts = TradeAlert.objects.filter(
         index=index, status__in=("OPEN", "TRIGGERED", "TARGET1_HIT")
@@ -13105,25 +13430,32 @@ def alerts_dashboard(request):
     except Exception:
         pass
 
-    return render(
-        request,
-        "marketdata/alerts.html",
-        {
-            "index": index,
-            "idx_list": ["NIFTY", "BANKNIFTY", "SENSEX"],
-            "open_alerts": open_alerts,
-            "closed_alerts": closed_alerts,
-            "wins": wins,
-            "losses": losses,
-            "total": total,
-            "win_rate": win_rate,
-            "live_price": live_price,
-            "live_change": live_change,
-            "current_direction": current_direction,
-            "current_conf": current_conf,
-            "active_nav": "alerts",
-        },
-    )
+    ctx = {
+        "index": index,
+        "idx_list": ["NIFTY", "BANKNIFTY", "SENSEX"],
+        "open_alerts": list(open_alerts),
+        "closed_alerts": list(closed_alerts),
+        "wins": wins,
+        "losses": losses,
+        "total": total,
+        "win_rate": win_rate,
+        "live_price": live_price,
+        "live_change": live_change,
+        "current_direction": current_direction,
+        "current_conf": current_conf,
+        "active_nav": "alerts",
+    }
+
+    # Cache for 60s (serialize querysets to lists first)
+    try:
+        _view_cache.set(_cache_key, _json.dumps({
+            k: v for k, v in ctx.items()
+            if not hasattr(v, '__iter__') or isinstance(v, (list, int, float, str))
+        }), 60)
+    except Exception:
+        pass
+
+    return render(request, "marketdata/alerts.html", ctx)
 
 
 @require_POST
@@ -13887,32 +14219,49 @@ def _fetch_chart_candles(symbol: str, yf_iv: str, period: str) -> list:
     """Fetch OHLCV from yfinance in an isolated subprocess to avoid session conflicts."""
     import subprocess, sys, json as _json
 
-    script = f"""
+    # Validate inputs against whitelist to prevent injection
+    _VALID_SYMBOLS = {"^NSEI", "^NSEBANK", "^BSESN"}
+    _VALID_INTERVALS = {"1m", "5m", "15m", "30m", "60m", "1d", "1wk", "1mo"}
+    _VALID_PERIODS = {"1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "max", "ytd"}
+
+    if symbol not in _VALID_SYMBOLS:
+        return []
+    if yf_iv not in _VALID_INTERVALS:
+        return []
+    if period not in _VALID_PERIODS:
+        return []
+
+    # Use subprocess with arguments instead of f-string interpolation
+    script = """
 import warnings, json, sys
 warnings.filterwarnings('ignore')
 try:
     import yfinance as yf
-    df = yf.Ticker('{symbol}').history(period='{period}', interval='{yf_iv}', auto_adjust=True)
+    symbol = sys.argv[1]
+    period = sys.argv[2]
+    interval = sys.argv[3]
+    df = yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=True)
     candles = []
     for ts, row in df.iterrows():
         try:
             t = int(ts.timestamp())
-        except:
+        except (ValueError, TypeError, OSError):
             continue
         if row['Open'] > 0 and row['High'] > 0:
-            candles.append({{'time':t,'open':round(float(row['Open']),2),'high':round(float(row['High']),2),
+            candles.append({'time':t,'open':round(float(row['Open']),2),'high':round(float(row['High']),2),
                              'low':round(float(row['Low']),2),'close':round(float(row['Close']),2),
-                             'volume':int(row.get('Volume',0) or 0)}})
+                             'volume':int(row.get('Volume',0) or 0)})
     print(json.dumps(candles))
 except Exception as e:
     print(json.dumps([]))
 """
     try:
         result = subprocess.run(
-            [sys.executable, "-c", script], capture_output=True, text=True, timeout=45
+            [sys.executable, "-c", script, symbol, period, yf_iv],
+            capture_output=True, text=True, timeout=45
         )
         return json.loads(result.stdout.strip()) if result.stdout.strip() else []
-    except Exception:
+    except (subprocess.TimeoutExpired, json.JSONDecodeError, Exception):
         return []
 
 
@@ -15688,7 +16037,7 @@ def stock_screener(request):
 
                 cached_at = _dt.datetime.now().strftime("%H:%M")
                 _cache.set(
-                    _cache_key, {"signals": signals, "cached_at": cached_at}, 300
+                    _cache_key, {"signals": signals, "cached_at": cached_at}, 1800
                 )
                 # persist top signals to DB
                 _persist_stock_signals(signals)
@@ -15747,16 +16096,30 @@ def stock_screener(request):
 
 
 def _persist_stock_signals(signals):
-    """Save today's top stock signals to DB (deduplicated by symbol+date)."""
+    """Save today's top stock signals to DB (deduplicated by symbol+date).
+    Optimized: batch-exists check + bulk_create to avoid N+1 DB queries."""
     from marketdata.models import StockSignal
     import datetime as _dt3
 
     today = _dt3.date.today()
-    for s in signals[:30]:
-        if StockSignal.objects.filter(symbol=s["symbol"], scan_date=today).exists():
+    top = signals[:30]
+    if not top:
+        return
+
+    # Single query to find which symbols already exist today
+    existing = set(
+        StockSignal.objects.filter(
+            scan_date=today,
+            symbol__in=[s["symbol"] for s in top],
+        ).values_list("symbol", flat=True)
+    )
+
+    to_create = []
+    for s in top:
+        if s["symbol"] in existing:
             continue
         try:
-            StockSignal.objects.create(
+            to_create.append(StockSignal(
                 symbol=s["symbol"],
                 sector=s.get("sector", ""),
                 signal_type="OPTION_CE" if s["direction"] == "BULLISH" else "OPTION_PE",
@@ -15779,9 +16142,12 @@ def _persist_stock_signals(signals):
                 atr_pct=s.get("atr_pct"),
                 vol_ratio=s.get("vol_ratio"),
                 chg_pct=s.get("chg_pct"),
-            )
+            ))
         except Exception:
             pass
+
+    if to_create:
+        StockSignal.objects.bulk_create(to_create, ignore_conflicts=True)
 
 
 # ── Live NSE FO stock prices (for screener overlay) ──────────────────────────

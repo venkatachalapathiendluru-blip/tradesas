@@ -10,6 +10,7 @@ Data pipeline:
 import json
 import logging
 import os
+import threading
 import time
 import datetime
 import requests
@@ -71,8 +72,17 @@ def _get_credentials() -> Optional[Dict]:
 
 
 # ── Session login (cached) ────────────────────────────────────────────────────
+# `import SmartApi` runs a network call at module level (api.ipify.org, no
+# timeout) and a failed import is retried from scratch on every attempt.
+# Without these guards, one dead network path serializes every caller on the
+# import lock and wedged Daphne's shared sync-view thread (2026-07-09 outage).
+_login_lock = threading.Lock()  # single-flight: never queue behind another login
+_login_failed_at = 0.0  # last failed attempt (epoch)
+_LOGIN_BACKOFF = 120  # seconds to skip attempts after a failure
+
+
 def _login() -> Optional[object]:
-    global _session_cache
+    global _session_cache, _login_failed_at
     now = time.time()
     if _session_cache.get("obj") and now < _session_cache.get("expires", 0):
         return _session_cache["obj"]
@@ -86,6 +96,12 @@ def _login() -> Optional[object]:
         logger.debug("SmartApi unavailable on this system — skipping Angel One login.")
         return None
 
+    if now - _login_failed_at < _LOGIN_BACKOFF:
+        return None  # recent failure — don't hammer a broken path
+
+    if not _login_lock.acquire(blocking=False):
+        return None  # another thread is importing/logging in — don't wait for it
+
     try:
         from SmartApi import SmartConnect
         import pyotp
@@ -98,9 +114,13 @@ def _login() -> Optional[object]:
             _session_cache = {"obj": obj, "expires": now + _SESSION_TTL}
             logger.info("Angel One SmartAPI session established.")
             return obj
+        _login_failed_at = time.time()
         logger.warning("Angel One login failed: %s", resp.get("message"))
     except Exception as e:
+        _login_failed_at = time.time()
         logger.debug("Angel One login error: %s", e)
+    finally:
+        _login_lock.release()
     return None
 
 
@@ -186,6 +206,13 @@ def fetch_angelone_option_chain(
     Returns same tuple as services.fetch_option_chain or None on failure.
     LTP + OI from getMarketData(FULL); IV + Greeks from optionGreek.
     """
+    # Angel One token map only covers indices in INDEX_NAME_MAP (NIFTY).
+    # Bail out before login/spot/expiry network calls for anything else —
+    # otherwise the 3s refresh loop burns network round-trips and spams
+    # "no tokens found" for SENSEX/BANKNIFTY on every cycle.
+    if index.upper() not in INDEX_NAME_MAP:
+        return None
+
     obj = _login()
     if not obj:
         return None

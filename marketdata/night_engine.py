@@ -499,9 +499,11 @@ def _build_trade_setup(
     option_side = trade_permission.replace("BUY_", "")
     side_str = "CE" if option_side == "CE" else "PE"
     prem = atm_ce if side_str == "CE" else atm_pe
+    prem_est = False
 
     # Fallback: Black-Scholes ATM premium estimate when live data unavailable
     if (not prem or prem <= 0) and atm > 0 and dte >= 0:
+        prem_est = True
         try:
             import math
             from marketdata.models_indicators import VIXIndicator
@@ -531,6 +533,7 @@ def _build_trade_setup(
         "side": side_str,
         "strike": strike,
         "prem": round(prem, 2),
+        "prem_est": prem_est,  # True = formula estimate, NOT a live LTP
         "entry_lo": entry_lo,
         "entry_hi": entry_hi,
         "sl": sl,
@@ -808,8 +811,28 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
     lot = _lot(index)
     now = datetime.datetime.now()
 
-    # ── 1. Historical candles (cached 30min — daily candles change slowly) ──
     from django.core.cache import cache as _cache
+
+    # ── Session freeze ───────────────────────────────────────────────────
+    # The overnight plan is a 3 PM product. Recomputing it at 2 AM on a
+    # closed market (stale chain + drifting global cues) flipped borderline
+    # calls overnight (Jul 9: BUY CE at close → BUY PE by 2 AM) — the swing
+    # brief and war-room card looked unstable and contradicted the last
+    # real signal. Outside market hours, serve the plan frozen at the last
+    # in-session computation; recompute only if no frozen copy exists
+    # (cold cache after a restart).
+    import pytz as _np_pytz
+
+    _now_ist = datetime.datetime.now(_np_pytz.timezone("Asia/Kolkata"))
+    _mins_ist = _now_ist.hour * 60 + _now_ist.minute
+    _in_session = _now_ist.weekday() < 5 and 555 <= _mins_ist <= 935  # 9:15–15:35
+    _frozen_key = f"night_plan_frozen:{index}"
+    if not _in_session:
+        _frozen = _cache.get(_frozen_key)
+        if _frozen:
+            return _frozen
+
+    # ── 1. Historical candles (cached 30min — daily candles change slowly) ──
 
     _candles_key = f"nightplan:candles:{index}"
     candles = _cache.get(_candles_key)
@@ -1162,7 +1185,7 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
     else:
         _session_context = f"Overnight hold — exits at open on {_next_td_label}"
 
-    return {
+    plan = {
         "index": index,
         "generated_at": now.strftime("%d %b %Y  %H:%M IST"),
         "ts": now.strftime("%H:%M:%S"),
@@ -1225,3 +1248,10 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
         "gift_nifty_aligned": _gift_nifty_aligned,
         "gift_nifty_opposed": _gift_nifty_opposed,
     }
+
+    # In-session computes freeze themselves (last write before 15:35 wins) so
+    # the overnight plan stays FIXED until the next session instead of
+    # flip-flopping on stale data at night. 20h TTL spans weekend nights too.
+    if _in_session:
+        _cache.set(_frozen_key, plan, 60 * 60 * 20)
+    return plan

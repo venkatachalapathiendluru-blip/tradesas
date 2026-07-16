@@ -1330,11 +1330,14 @@ def generate_signals_now(rapid=False):
     _mins2 = _now_ist2.hour * 60 + _now_ist2.minute
     _dow2 = _now_ist2.weekday()  # 0=Mon … 4=Fri
 
-    # ── Market hours gate: 9:00 AM – 3:20 PM IST ────────────────────────
-    _in_market = 540 <= _mins2 <= 920  # 9:00 AM – 3:20 PM
+    # ── Market hours gate: 9:20 AM – 3:20 PM IST ────────────────────────
+    # Exchange opens 9:15. Before that every premium in the cache is
+    # yesterday's close — signals built on them are stopped out on the open.
+    # 9:15–9:19 is skipped too: first prints after the auction are erratic.
+    _in_market = 560 <= _mins2 <= 920  # 9:20 AM – 3:20 PM
     if not _in_market:
         logger.info(
-            "Signal blocked — outside market hours (9:00 AM-3:20 PM IST). mins=%d (rapid=%s)",
+            "Signal blocked — outside market hours (9:20 AM-3:20 PM IST). mins=%d (rapid=%s)",
             _mins2,
             rapid,
         )
@@ -1669,6 +1672,42 @@ def generate_signals_now(rapid=False):
                         _dup.generated_at.strftime("%H:%M"),
                     )
                 else:
+                    # ── Live-premium anchor ─────────────────────────────
+                    # If the engine's premium is >25% away from the strike's
+                    # REAL LTP (stale chain after a gap open / estimation
+                    # fallback), rescale every level to the live premium.
+                    # 2026-07-10 09:20: SENSEX signal carried entry 561-608
+                    # while the real 77400 CE traded at 275 — resolution
+                    # would have booked a false LOSS against those levels.
+                    _lvl = {
+                        "entry_lo": float(sig["entry_lo"] or 0),
+                        "entry_hi": float(sig["entry_hi"] or 0),
+                        "target1": float(sig["target1"] or 0),
+                        "target2": float(sig["target2"] or 0),
+                        "stop_loss": float(sig["stop_loss"] or 0),
+                    }
+                    try:
+                        from optionchain.data_cache import get as _dcg
+
+                        _row = ((_dcg(index) or {}).get("chain") or {}).get(
+                            int(sig["strike"])
+                        ) or {}
+                        _lltp = float(
+                            _row.get("ce" if direction == "CE" else "pe") or 0
+                        )
+                        _mid = (_lvl["entry_lo"] + _lvl["entry_hi"]) / 2
+                        if _lltp > 0 and _mid > 0 and abs(_mid - _lltp) / _lltp > 0.25:
+                            _k = _lltp / _mid
+                            for _f in _lvl:
+                                _lvl[_f] = round(_lvl[_f] * _k, 1)
+                            logger.warning(
+                                "Signal premium anchored to live LTP: %s %s %s "
+                                "engine ₹%.0f vs live ₹%.0f — levels ×%.3f",
+                                index, direction, sig["strike"], _mid, _lltp, _k,
+                            )
+                    except Exception:
+                        pass
+
                     TradeSignal.objects.create(
                         index=index,
                         direction=direction,
@@ -1677,11 +1716,11 @@ def generate_signals_now(rapid=False):
                         spot=sig["spot"],
                         atm=sig["atm"],
                         strike=sig["strike"],
-                        entry_lo=sig["entry_lo"],
-                        entry_hi=sig["entry_hi"],
-                        target1=sig["target1"],
-                        target2=sig["target2"],
-                        stop_loss=sig["stop_loss"],
+                        entry_lo=_lvl["entry_lo"],
+                        entry_hi=_lvl["entry_hi"],
+                        target1=_lvl["target1"],
+                        target2=_lvl["target2"],
+                        stop_loss=_lvl["stop_loss"],
                         sniper_bias="",
                         sniper_score=0,
                         reversal_bias="",

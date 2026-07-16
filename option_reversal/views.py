@@ -183,7 +183,7 @@ def reversal_list(request):
     try:
         user_capital = float(request.GET.get("capital", 30000))
         user_capital = max(1000, min(user_capital, 10000000))  # Between 1K to 1Cr
-    except:
+    except (ValueError, TypeError):
         user_capital = 30000
 
     # Get expiry from request (or use nearest expiry)
