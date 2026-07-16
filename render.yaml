@@ -193,8 +193,8 @@ services:
 #           type: redis
 #           property: connectionString
 
-  - type: postgres
-    name: trading-assistant-db
+databases:
+  - name: trading-assistant-db
     region: singapore
     plan: free
     ipAllowList: []
