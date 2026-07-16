@@ -737,6 +737,12 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ==========================================================
 # Logging Configuration
 # ==========================================================
+# logs/ only holds *.log files (gitignored) — git never creates empty dirs,
+# so a fresh checkout (e.g. Render's build) has no logs/ at all and the
+# RotatingFileHandler below fails with FileNotFoundError before Django even
+# finishes booting.
+os.makedirs(BASE_DIR / "logs", exist_ok=True)
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
