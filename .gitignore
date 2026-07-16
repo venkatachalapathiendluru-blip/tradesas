@@ -71,6 +71,18 @@ celerybeat.pid
 *.gif
 *.webp
 
+# ...except real static assets under any Django app's static/ dir — these
+# are committed and served in production (whitenoise/collectstatic). The
+# blanket rule above silently excluded every one of them (logo-192.png,
+# dashboard mockups, testimonial avatars, etc.), which never showed up
+# locally (files existed on disk) but 500'd every page referencing them
+# on a fresh deploy: "Missing staticfiles manifest entry".
+!*/static/**/*.png
+!*/static/**/*.jpg
+!*/static/**/*.jpeg
+!*/static/**/*.gif
+!*/static/**/*.webp
+
 # Dev planning / session docs at root
 ALGO_PLATFORM_BUILD.md
 FUTURES_SAAS_ROADMAP.md
