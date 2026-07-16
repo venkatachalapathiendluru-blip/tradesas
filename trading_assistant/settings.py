@@ -367,6 +367,18 @@ AUTH_PASSWORD_VALIDATORS = [
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 SITE_URL = os.getenv("SITE_URL", "https://sivround.com")
+# Google's OAuth redirect must exactly match what's registered in Google
+# Console. Production intentionally funnels every host (sivround.com,
+# ngrok, mobile in-app browsers) through one canonical registered callback
+# — app.sivround.com — rather than needing every environment registered
+# separately (see accounts/views.py google_login_redirect). A standalone
+# deploy that isn't sivround.com (e.g. Render) needs its own callback
+# instead, since it'll never receive Google's redirect to that domain.
+GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI") or (
+    f"https://{_RENDER_HOST}/auth/google/callback"
+    if _RENDER_HOST
+    else "https://app.sivround.com/auth/google/callback"
+)
 RAZORPAY_KEY_ID = os.getenv("RAZORPAY_KEY_ID")
 RAZORPAY_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET")
 RAZORPAY_WEBHOOK_SECRET = os.getenv("RAZORPAY_WEBHOOK_SECRET")

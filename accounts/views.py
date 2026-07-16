@@ -369,8 +369,7 @@ def google_login_redirect(request):
         {"nonce": secrets.token_urlsafe(16)}, salt="google-oauth-state"
     )
     request.session["google_oauth_state"] = state
-    # Use app.sivround.com callback — already registered in Google Console
-    redirect_uri = "https://app.sivround.com/auth/google/callback"
+    redirect_uri = settings.GOOGLE_OAUTH_REDIRECT_URI
     params = {
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -414,7 +413,7 @@ def google_login_callback(request):
     if not code:
         return redirect("/login/?google_error=no_code")
 
-    redirect_uri = "https://app.sivround.com/auth/google/callback"
+    redirect_uri = settings.GOOGLE_OAUTH_REDIRECT_URI
     try:
         token_resp = requests.post(
             "https://oauth2.googleapis.com/token",
