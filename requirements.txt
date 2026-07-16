@@ -63,7 +63,6 @@ pytest-cov==6.0.0
 textblob==0.18.0.post0
 feedparser==6.0.11
 newspaper3k==0.2.8
-googletrans==4.0.0rc1
 beautifulsoup4==4.12.3
 lxml==5.1.0
 aiohttp>=3.9
