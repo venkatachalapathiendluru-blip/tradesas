@@ -126,7 +126,17 @@ CSRF_COOKIE_SECURE = not DEBUG  # Only transmit CSRF cookie over HTTPS in produc
 # Off: with cached_db this would write SQLite on every request; the 7-day
 # absolute window makes sliding refresh unnecessary.
 SESSION_SAVE_EVERY_REQUEST = False
-SESSION_COOKIE_DOMAIN = os.getenv("COOKIE_DOMAIN", None if DEBUG else ".sivround.com") or None
+# A cookie's Domain attribute must match the host actually serving the
+# response, or browsers silently refuse to store it — session AND csrftoken
+# both, so every login/register/PIN POST fails with "CSRF cookie not set"
+# and there's no server-side error to point at it. The .sivround.com
+# default only makes sense when we're actually serving that domain; a bare
+# Render deploy (*.onrender.com, no custom domain attached) must fall back
+# to a host-only cookie (None) instead.
+SESSION_COOKIE_DOMAIN = (
+    os.getenv("COOKIE_DOMAIN")
+    or (None if DEBUG or _RENDER_HOST else ".sivround.com")
+)
 CSRF_COOKIE_DOMAIN = SESSION_COOKIE_DOMAIN
 SESSION_COOKIE_SAMESITE = (
     "Lax"  # required for OAuth redirects: cookie sent on top-level GET
