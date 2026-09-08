@@ -697,6 +697,22 @@ _SMART_MONEY_MAP = {
 }
 
 
+def signal_levels(premium: float) -> dict:
+    """Executable SL/T1/T2 from a reference premium (current-price repricing).
+
+    The only SL/Target rule applied to the live/War Room signal. Kept as a
+    single helper so compute_signal_v2() and data_cache._refresh_signal_prices()
+    cannot drift (they previously duplicated this math in two files).
+    """
+    if not premium:
+        return {"sl": 0, "t1": 0, "t2": 0}
+    return {
+        "sl": round(premium * 0.80, 2),  # 20% SL → R:R 2.0
+        "t1": round(premium * 1.40, 2),  # +40%
+        "t2": round(premium * 1.80, 2),  # +80%
+    }
+
+
 def compute_signal_v2(
     spot: float,
     atm: float,
@@ -1117,9 +1133,7 @@ def compute_signal_v2(
         "iv": round(atm_iv, 1),
         "iv_state": iv_state,
         "iv_color": iv_color,
-        "sl": round(prem * 0.80, 2) if prem else 0,  # 20% SL → R:R 2.0
-        "t1": round(prem * 1.40, 2) if prem else 0,  # +40%
-        "t2": round(prem * 1.80, 2) if prem else 0,  # +80%
+        **signal_levels(prem),
         "breakeven": (
             round(atm + prem if direction == "CE" else atm - prem, 1) if prem else atm
         ),

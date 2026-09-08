@@ -323,12 +323,12 @@ def _refresh_signal_prices(
             "action_code": f"BUY_{side}",
             "strike": atm,
             "premium": prem,
-            "sl": round(prem * 0.80, 2),  # 20% SL → R:R 2.0
-            "t1": round(prem * 1.40, 2),  # +40%
-            "t2": round(prem * 1.80, 2),  # +80%
             "breakeven": round(atm + prem if side == "CE" else atm - prem, 1),
         }
     )
+    from optionchain.signal_engine_v2 import signal_levels
+
+    out.update(signal_levels(prem))
     return out
 
 
