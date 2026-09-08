@@ -2,7 +2,7 @@ import { useSafety } from '../api/safety'
 import { SafetyRing } from '../components/trading/SafetyRing'
 
 export function Safety() {
-  const { data, isLoading } = useSafety()
+  const { data, isLoading, isError } = useSafety()
 
   return (
     <div className="p-4 max-w-4xl mx-auto">
@@ -21,6 +21,11 @@ export function Safety() {
       ) : data && data.scores.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {data.scores.map(s => <SafetyRing key={s.index} score={s} />)}
+        </div>
+      ) : isError ? (
+        <div className="text-center py-16 text-red-400">
+          <div className="text-sm font-black uppercase tracking-widest text-red-500 mb-3">Safety</div>
+          <p>Failed to load — check FastAPI (:8003) is running</p>
         </div>
       ) : (
         <div className="text-center py-16 text-slate-500">

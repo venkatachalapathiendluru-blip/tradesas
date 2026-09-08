@@ -7,7 +7,7 @@ import { useStore } from '../store'
 
 export function OptionChainPage() {
   const { index } = useStore()
-  const { data: chain, isLoading } = useOptionChain(10)
+  const { data: chain, isLoading, isError } = useOptionChain(10)
 
   const meta = chain?.meta
 
@@ -67,6 +67,10 @@ export function OptionChainPage() {
             ceWall={chain.meta.ce_wall}
             peWall={chain.meta.pe_wall}
           />
+        ) : isError ? (
+          <div className="h-48 flex items-center justify-center text-red-400">
+            Failed to load chain — check FastAPI (:8003) is running
+          </div>
         ) : (
           <div className="h-48 flex items-center justify-center text-slate-500">Cache warming…</div>
         )}

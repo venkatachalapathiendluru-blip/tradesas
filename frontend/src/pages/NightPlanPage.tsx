@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { RefreshCw } from 'lucide-react'
-import { useStore } from '../store'
 
 /* ─── Helpers ─── */
 
@@ -335,15 +334,20 @@ function SignalCard({ plan }: { plan: Plan }) {
 
 /* ─── Top Bar ─── */
 
-function TopBar({ index, isFetching, refetch }: { index: string; isFetching: boolean; refetch: () => void }) {
+type NightIndex = 'NIFTY' | 'SENSEX' | 'BANKNIFTY'
+const NIGHT_INDICES: NightIndex[] = ['NIFTY', 'SENSEX', 'BANKNIFTY']
+
+function TopBar({ index, isFetching, refetch, onSelect }: {
+  index: NightIndex; isFetching: boolean; refetch: () => void; onSelect: (i: NightIndex) => void
+}) {
   return (
     <div className="relative shrink-0 flex items-center justify-between px-4 py-2" style={{ borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
       <div className="flex items-center gap-2">
         <span className="text-xs font-bold text-white/40 tracking-widest">NIGHT PLAN</span>
-        {['NIFTY', 'SENSEX', 'BANKNIFTY'].map(idx => (
+        {NIGHT_INDICES.map(idx => (
           <button
             key={idx}
-            onClick={() => useStore.getState().setIndex(idx as any)}
+            onClick={() => onSelect(idx)}
             className={`px-2 py-0.5 rounded text-[10px] font-bold transition-all ${index === idx ? 'text-white bg-white/10' : 'text-white/30 hover:text-white/50'}`}
           >{idx}</button>
         ))}
@@ -358,10 +362,14 @@ function TopBar({ index, isFetching, refetch }: { index: string; isFetching: boo
 /* ─── Main ─── */
 
 export function NightPlanPage() {
-  const { index } = useStore()
+  const [index, setIndex] = useState<NightIndex>('NIFTY')
   const { data, isLoading, error, refetch, isFetching } = useQuery<{ status: string; plan: Plan }>({
     queryKey: ['night-plan', index],
-    queryFn: () => fetch(`/marketdata/api/night-plan/?index=${index}`).then(r => r.json()),
+    queryFn: async () => {
+      const r = await fetch(`/marketdata/api/night-plan/?index=${index}`)
+      if (!r.ok) throw new Error(`night-plan failed: HTTP ${r.status}`)
+      return r.json()
+    },
     refetchInterval: 90000,
     staleTime: 60000,
   })
@@ -371,7 +379,7 @@ export function NightPlanPage() {
   if (isLoading) {
     return (
       <div className="fixed inset-0 flex flex-col" style={{ background: '#050816' }}>
-        <TopBar index={index} isFetching={isFetching} refetch={refetch} />
+        <TopBar index={index} isFetching={isFetching} refetch={refetch} onSelect={setIndex} />
         <LoadingSkeleton />
       </div>
     )
@@ -380,7 +388,7 @@ export function NightPlanPage() {
   if (error || !plan || plan.error || plan.trade_permission === 'WAIT' || !plan.trade) {
     return (
       <div className="fixed inset-0 flex flex-col" style={{ background: '#050816' }}>
-        <TopBar index={index} isFetching={isFetching} refetch={refetch} />
+        <TopBar index={index} isFetching={isFetching} refetch={refetch} onSelect={setIndex} />
         <WaitState plan={plan} index={index} />
       </div>
     )
@@ -390,7 +398,7 @@ export function NightPlanPage() {
 
   return (
     <div className="fixed inset-0 flex flex-col" style={{ background: '#050816' }}>
-      <TopBar index={index} isFetching={isFetching} refetch={refetch} />
+      <TopBar index={index} isFetching={isFetching} refetch={refetch} onSelect={setIndex} />
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
