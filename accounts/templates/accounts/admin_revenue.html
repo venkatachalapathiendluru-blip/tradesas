@@ -74,7 +74,7 @@
         <span class="plan-pill pill-{{ plan }}">{{ plan }}</span>
         <div>
           <div style="font-weight:600;font-size:13px;">
-            {% if plan == 'free' %}Free{% elif plan == 'daily' %}Day Pass{% elif plan == 'monthly' %}Monthly Pro{% elif plan == 'yearly' %}Yearly Pro{% elif plan == 'pro' %}Pro (legacy){% endif %}
+            {% if plan == 'free' %}Free{% elif plan == 'daily' %}Day Pass{% elif plan == 'monthly' %}Monthly Pro{% elif plan == 'yearly' %}Yearly Pro{% elif plan == 'lifetime' %}Lifetime{% endif %}
           </div>
           <div style="font-size:11px;color:var(--muted);">₹{{ ps.price }}{{ ps.period }}</div>
         </div>

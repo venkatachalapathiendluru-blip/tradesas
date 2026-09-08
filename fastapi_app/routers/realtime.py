@@ -5,7 +5,7 @@ Reads from Redis raw:{INDEX} — written by optionchain.data_cache._store().
 """
 
 import time
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi_app.deps import get_cache, get_age
 from fastapi_app.schemas import RealtimeResponse, SignalSchema, ChainStrike
 
@@ -156,7 +156,7 @@ def realtime(index: str = "NIFTY"):
     t0 = time.perf_counter()
     index = index.upper()
     if index not in ("NIFTY", "SENSEX"):
-        index = "NIFTY"
+        raise HTTPException(400, "index must be NIFTY or SENSEX")
 
     data = get_cache(index)
     ms = round((time.perf_counter() - t0) * 1000, 1)

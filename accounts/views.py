@@ -1653,7 +1653,7 @@ def razorpay_subscribe(request):
                     "order_id": order["id"],
                     "key_id": settings.RAZORPAY_KEY_ID,
                     "plan": plan,
-                    "amount": PLAN_PRICES[plan],
+                    "amount": final_amount,
                     "name": "TradeAssist",
                     "description": descs[plan],
                     "prefill_email": user.email,
@@ -2592,13 +2592,34 @@ def _admin_required(view_func):
     return _inner
 
 
-PLAN_PRICES = {"free": 0, "daily": 15, "monthly": 149, "yearly": 999, "pro": 149}
-PLAN_PERIOD = {
+# Admin display prices in ₹ (do NOT shadow PLAN_PRICES above — that is the
+# paise billing table used by razorpay_subscribe / coupon_validate).
+# Mirror the ACTIVE plans in accounts.models.Subscription (daily/monthly/
+# yearly/lifetime). Legacy plans are no longer marketed — they appear in the
+# subscriber table via ADMIN_LEGACY_PRICES only.
+ADMIN_PLAN_PRICES = {
+    "free": 0,
+    "daily": 299,
+    "monthly": 2999,
+    "yearly": 27999,
+    "lifetime": 44999,
+}
+ADMIN_PLAN_PERIOD = {
     "free": "—",
     "daily": "/day",
     "monthly": "/mo",
     "yearly": "/yr",
-    "pro": "/mo",
+    "lifetime": "one-time",
+    # legacy periods (subscriber-table display only)
+    "starter": "/mo", "starter_year": "/yr",
+    "pro": "/mo", "pro_year": "/yr",
+    "institutional": "/mo", "inst_year": "/yr",
+}
+# Legacy display prices in ₹ (aligned with PLAN_PRICES paise values)
+ADMIN_LEGACY_PRICES = {
+    "starter": 999, "starter_year": 9499,
+    "pro": 2999, "pro_year": 27999,
+    "institutional": 24999, "inst_year": 239999,
 }
 
 
@@ -2715,21 +2736,20 @@ def admin_revenue(request):
 
     # Revenue by plan
     plan_stats = {}
-    for plan, price in PLAN_PRICES.items():
+    for plan, price in ADMIN_PLAN_PRICES.items():
         active = [s for s in all_subs if s.plan == plan and s.status == "active"]
         plan_stats[plan] = {
             "count": len(active),
             "price": price,
-            "period": PLAN_PERIOD[plan],
+            "period": ADMIN_PLAN_PERIOD[plan],
             "revenue": len(active) * price,
         }
 
-    # MRR: monthly + yearly/12 + daily×30
+    # MRR: monthly + yearly/12 (recurring). Lifetime/day-pass are one-time
+    # income; legacy plans are no longer marketed so drop them from MRR.
     mrr = (
-        plan_stats["monthly"]["count"] * 149
-        + plan_stats["pro"]["count"] * 149
-        + plan_stats["yearly"]["count"] * (999 / 12)
-        + plan_stats["daily"]["count"] * 15 * 30
+        plan_stats["monthly"]["count"] * ADMIN_PLAN_PRICES["monthly"]
+        + plan_stats["yearly"]["count"] * (ADMIN_PLAN_PRICES["yearly"] / 12)
     )
     arr = mrr * 12
 
@@ -2764,8 +2784,10 @@ def admin_revenue(request):
                 "email": s.user.email or s.user.username,
                 "plan": s.plan,
                 "status": s.status,
-                "price": PLAN_PRICES.get(s.plan, 0),
-                "period": PLAN_PERIOD.get(s.plan, ""),
+                "price": ADMIN_PLAN_PRICES.get(
+                    s.plan, ADMIN_LEGACY_PRICES.get(s.plan, 0)
+                ),
+                "period": ADMIN_PLAN_PERIOD.get(s.plan, ""),
                 "active_until": (
                     s.active_until.astimezone(ist).strftime("%-d %b %Y")
                     if s.active_until
