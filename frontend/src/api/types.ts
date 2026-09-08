@@ -25,9 +25,13 @@ export interface Signal {
   confidence: number
   confidence_label: 'HIGH' | 'MEDIUM' | 'LOW' | 'VERY_LOW'
   premium: number
+  entry_lo?: number
+  entry_hi?: number
+  entry_window?: string
   sl: number
   t1: number
   t2: number
+  dte?: number
   straddle: number
   iv: number
   iv_state: string
@@ -56,9 +60,6 @@ export interface Signal {
   /** Unified engine extensions (written by data_cache.py signal_unified) */
   quality_grade?: 'A+' | 'A' | 'B+' | 'B' | 'C+' | 'C' | 'D+' | 'D'
   stability_index?: number
-  entry_lo?: number
-  entry_hi?: number
-  entry_window?: string
 }
 
 export interface ChainStrike {
@@ -93,6 +94,7 @@ export interface RealtimeData {
   ts: string
   age_s: number
   ms: number
+  source: string
 }
 
 export interface SafetyScore {
@@ -114,6 +116,37 @@ export interface SafetyScore {
 export interface SafetyResponse {
   scores: SafetyScore[]
   ts: string
+}
+
+export interface SignalHistoryItem {
+  id: number
+  generated_at: string
+  index: string
+  direction: string
+  strike: number
+  confidence: string
+  confidence_score: number
+  entry_lo: number
+  entry_hi: number
+  stop_loss: number
+  target1: number
+  target2: number
+  outcome: string
+  pnl_pct: number
+}
+
+export interface PositionSummary {
+  open_count: number
+  day_pnl: number
+  unrealized_pnl: number
+  risk_open: number
+}
+
+export interface WarRoomData extends RealtimeData {
+  safety: SafetyScore | null
+  recent_signals: SignalHistoryItem[]
+  position_summary: PositionSummary
+  recommendations: string[]
 }
 
 export interface OptionChainMeta {

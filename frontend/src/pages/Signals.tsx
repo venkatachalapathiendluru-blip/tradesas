@@ -2,6 +2,7 @@ import { useRealtime } from '../api/realtime'
 import { SignalCard } from '../components/trading/SignalCard'
 import { ThetaWarnBanner } from '../components/trading/ExpiryBadge'
 import { ProDeskRail } from '../components/trading/ProDeskRail'
+import { DataQualityBadge } from '../components/trading/DataQualityBadge'
 import { useStore } from '../store'
 
 export function Signals() {
@@ -17,7 +18,10 @@ export function Signals() {
           <div className="text-label text-slate-500">Live Desk</div>
           <h1 className="text-page-title text-white">{index} Trade Signal</h1>
         </div>
-        <div className="text-xs text-slate-500 mt-1">Updated every 2s · {data?.ts}</div>
+        <div className="text-xs text-slate-500 mt-1 flex items-center gap-2">
+          <DataQualityBadge source={data?.source} age={data?.age_s} />
+          <span>Updated every 2s · {data?.ts}</span>
+        </div>
       </div>
 
       {isLoading ? (

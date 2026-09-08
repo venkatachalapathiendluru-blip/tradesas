@@ -11,10 +11,15 @@ class SignalSchema(BaseModel):
     direction: str = "WAIT"  # CE / PE / WAIT
     confidence: int = 0  # 0-100
     confidence_label: str = "LOW"  # HIGH / MEDIUM / LOW
+    quality_grade: str = ""
     premium: float = 0.0
+    entry_lo: float = 0.0
+    entry_hi: float = 0.0
+    entry_window: str = ""
     sl: float = 0.0
     t1: float = 0.0
     t2: float = 0.0
+    dte: int = 0
     straddle: float = 0.0
     iv: float = 0.0
     iv_state: str = ""
@@ -40,7 +45,7 @@ class SignalSchema(BaseModel):
     news_impact: dict[str, Any] = {}
     multi_timeframe: dict[str, Any] = {}
     safety_blockers: list[str] = []
-    quality_grade: str = ""
+    stability_index: float = 0.0  # 0-1 market stability (0-100 score / 100)
 
 
 class ChainStrike(BaseModel):
@@ -75,6 +80,9 @@ class RealtimeResponse(BaseModel):
     ts: str = ""
     age_s: float = 0.0
     ms: float = 0.0
+    # Data provenance: "upstox" | "angelone" | "synthetic". Lets the UI label
+    # estimated (Black-Scholes) data explicitly instead of as live tape.
+    source: str = ""
 
 
 # ── Safety ────────────────────────────────────────────────────────────────────
@@ -122,3 +130,37 @@ class OptionChainResponse(BaseModel):
     meta: OptionChainMeta
     strikes: list[ChainStrike]
     ms: float = 0.0
+
+
+# ── War Room ─────────────────────────────────────────────────────────────────
+
+
+class SignalHistoryItem(BaseModel):
+    id: int = 0
+    generated_at: str = ""
+    index: str = ""
+    direction: str = ""
+    strike: int = 0
+    confidence: str = ""
+    confidence_score: float = 0.0
+    entry_lo: float = 0.0
+    entry_hi: float = 0.0
+    stop_loss: float = 0.0
+    target1: float = 0.0
+    target2: float = 0.0
+    outcome: str = ""
+    pnl_pct: float = 0.0
+
+
+class PositionSummary(BaseModel):
+    open_count: int = 0
+    day_pnl: float = 0.0
+    unrealized_pnl: float = 0.0
+    risk_open: float = 0.0
+
+
+class WarRoomResponse(RealtimeResponse):
+    safety: SafetyScore | None = None
+    recent_signals: list[SignalHistoryItem] = []
+    position_summary: PositionSummary = PositionSummary()
+    recommendations: list[str] = []
