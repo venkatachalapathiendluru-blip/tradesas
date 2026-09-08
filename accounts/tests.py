@@ -1,7 +1,10 @@
 import datetime
 from decimal import Decimal
-from django.test import TestCase
+from django.contrib.auth.models import User
+from django.test import TestCase, override_settings
 from unittest.mock import patch, MagicMock
+
+from accounts.models import Coupon
 
 from accounts.sms_service import (
     send_sms,
@@ -222,3 +225,101 @@ class NotificationServiceTests(TestCase):
         self.assertIn("SENSEX", dict_alert_msg)
         self.assertIn("73000", dict_alert_msg)
         self.assertIn("450", dict_alert_msg)
+
+
+class CouponCheckoutTests(TestCase):
+    """
+    Coupons must be fail-explicit: an invalid, expired, inapplicable, or
+    recurring-plan coupon is rejected with a real error instead of being
+    silently dropped (which used to charge full price after the UI displayed
+    a discount). Recurring plans can't be discounted here — only Lifetime.
+    """
+
+    def setUp(self):
+        self.user = User.objects.create_user("carl", password="x", email="carl@x.com")
+        self.client.force_login(self.user)
+        from accounts.views import PLAN_PRICES
+        self.lifetime_paise = PLAN_PRICES["lifetime"]
+        self.coupon = Coupon.objects.create(
+            code="TEST50",
+            discount_type="pct",
+            discount_value=50,
+            applicable_plans="lifetime",
+        )
+
+    # ── roulette coupon_validate ──────────────────────────────────────────
+
+    def test_validate_ok_for_lifetime(self):
+        r = self.client.get("/coupon/validate/?code=TEST50&plan=lifetime")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["valid"])
+
+    def test_validate_rejects_recurring_plan(self):
+        r = self.client.get("/coupon/validate/?code=TEST50&plan=monthly")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(r.json()["valid"])
+
+    def test_validate_rejects_unknown_code(self):
+        r = self.client.get("/coupon/validate/?code=NOPE999&plan=lifetime")
+        self.assertEqual(r.status_code, 404)
+        self.assertFalse(r.json()["valid"])
+
+    # ── razorpay_subscribe ────────────────────────────────────────────────
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_test_1", RAZORPAY_KEY_SECRET="sk_test_1")
+    def test_lifetime_coupon_discount_applied(self):
+        client_mock = MagicMock()
+        client_mock.order.create.return_value = {"id": "order_x", "amount": 2249950}
+        with patch("accounts.views._get_razorpay_client", return_value=client_mock):
+            r = self.client.post(
+                "/payment/subscribe/",
+                data='{"plan":"lifetime","coupon_code":"TEST50"}',
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 200)
+        expected = int(self.lifetime_paise * 50 / 100)
+        call_args = client_mock.order.create.call_args[0][0]
+        self.assertEqual(call_args["amount"], expected)
+        self.coupon.refresh_from_db()
+        self.assertEqual(self.coupon.used_count, 1)
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_test_1", RAZORPAY_KEY_SECRET="sk_test_1")
+    def test_coupon_on_recurring_plan_rejected(self):
+        client_mock = MagicMock()
+        with patch("accounts.views._get_razorpay_client", return_value=client_mock):
+            r = self.client.post(
+                "/payment/subscribe/",
+                data='{"plan":"monthly","coupon_code":"TEST50"}',
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("not valid for the monthly plan", r.json()["error"])
+        client_mock.order.create.assert_not_called()
+        client_mock.subscription.create.assert_not_called()
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_test_1", RAZORPAY_KEY_SECRET="sk_test_1")
+    def test_unknown_coupon_rejected_not_silent(self):
+        client_mock = MagicMock()
+        with patch("accounts.views._get_razorpay_client", return_value=client_mock):
+            r = self.client.post(
+                "/payment/subscribe/",
+                data='{"plan":"lifetime","coupon_code":"FAKE123"}',
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("invalid or expired", r.json()["error"])
+        client_mock.order.create.assert_not_called()
+
+    @override_settings(RAZORPAY_KEY_ID="rzp_test_1", RAZORPAY_KEY_SECRET="sk_test_1")
+    def test_coupon_inapplicable_to_lifetime_rejected(self):
+        self.coupon.applicable_plans = "monthly,yearly"
+        self.coupon.save()
+        client_mock = MagicMock()
+        with patch("accounts.views._get_razorpay_client", return_value=client_mock):
+            r = self.client.post(
+                "/payment/subscribe/",
+                data='{"plan":"lifetime","coupon_code":"TEST50"}',
+                content_type="application/json",
+            )
+        self.assertEqual(r.status_code, 400)
+        client_mock.order.create.assert_not_called()

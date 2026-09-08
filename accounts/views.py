@@ -1544,7 +1544,6 @@ def user_guide(request):
 # ── Razorpay: create subscription / order ─────────────────────────────────────
 
 PLAN_PRICES = {   # amounts in paise (INR × 100)
-    "daily":     29900,    # ₹299  Day Pass (one-time order)
     "monthly":  299900,    # ₹2,999  Monthly subscription
     "yearly":  2799900,    # ₹27,999  Yearly subscription
     "lifetime": 4499900,   # ₹44,999  Lifetime (one-time order)
@@ -1554,7 +1553,6 @@ PLAN_PRICES = {   # amounts in paise (INR × 100)
     "institutional": 2499900, "inst_year": 23999900,
 }
 PLAN_NAMES = {
-    "daily":    "TradeAssist Day Pass",
     "monthly":  "TradeAssist Monthly",
     "yearly":   "TradeAssist Yearly",
     "lifetime": "TradeAssist Lifetime",
@@ -1563,7 +1561,7 @@ PLAN_NAMES = {
     "institutional": "TradeAssist Legacy Institutional", "inst_year": "TradeAssist Legacy Institutional Yearly",
 }
 PLAN_DAYS = {
-    "daily": 1, "monthly": 35, "yearly": 370, "lifetime": 36500,
+    "monthly": 35, "yearly": 370, "lifetime": 36500,
     "starter": 35, "starter_year": 370,
     "pro": 35, "pro_year": 370,
     "institutional": 35, "inst_year": 370,
@@ -1582,7 +1580,7 @@ def _get_razorpay_client():
 @require_POST
 def razorpay_subscribe(request):
     """
-    daily  → Razorpay Order (one-time ₹149) — no recurring
+    lifetime → Razorpay Order (one-time) — no recurring
     monthly/yearly → Razorpay Subscription (recurring, auto-creates plan if needed)
     """
     if not settings.RAZORPAY_KEY_ID or not settings.RAZORPAY_KEY_SECRET:
@@ -1605,27 +1603,46 @@ def razorpay_subscribe(request):
         return JsonResponse({"error": "Invalid plan selected"}, status=400)
 
     # ── Coupon discount ───────────────────────────────────────────────────
+    # Fail explicitly, never silently: a missing/expired coupon or one that
+    # does not apply to the chosen plan must be surfaced to the user with a
+    # real error instead of being quietly dropped (dropping it charges full
+    # price right after the UI validated a discount → silent price mismatch).
+    # Recurring plans (monthly/yearly) bill the PLAN price via Razorpay
+    # subscriptions, which this flow cannot discount — so coupons are
+    # honoured only on the one-time Lifetime order. Ineligible combos are
+    # rejected here, not passed through.
     coupon_obj = None
     coupon_code = body.get("coupon_code", "").strip().upper()
     if coupon_code:
         from accounts.models import Coupon
         try:
             coupon_obj = Coupon.objects.get(code=coupon_code)
-            if not coupon_obj.is_valid or not coupon_obj.applies_to_plan(plan):
-                coupon_obj = None
         except Coupon.DoesNotExist:
-            coupon_obj = None
+            return JsonResponse(
+                {"error": f"Coupon '{coupon_code}' is invalid or expired."}, status=400
+            )
+        if not coupon_obj.is_valid or not coupon_obj.applies_to_plan(plan):
+            return JsonResponse(
+                {"error": f"Coupon '{coupon_code}' is not valid for the {plan} plan."},
+                status=400,
+            )
+        if plan != "lifetime":
+            return JsonResponse(
+                {"error": "Coupons apply only to the Lifetime plan — recurring "
+                          "subscriptions are billed at full price. Choose Lifetime "
+                          "or checkout without a coupon."},
+                status=400,
+            )
 
     user = request.user
     sub = _get_or_create_subscription(user)
 
     try:
-        # ── One-time orders: Daily & Lifetime ────────────────────────
-        if plan in ("daily", "lifetime"):
+        # ── One-time orders: Lifetime & others
+        if plan == "lifetime":
             import time as _time
 
             descs = {
-                "daily":    "Day Pass — Full access for 24 hours",
                 "lifetime": "Lifetime Access — pay once, use forever",
             }
             base_amount = PLAN_PRICES[plan]
@@ -1726,7 +1743,7 @@ def razorpay_subscribe(request):
 @login_required
 @require_POST
 def razorpay_verify(request):
-    """Handles both Order verification (daily) and Subscription verification (monthly/yearly)."""
+    """Handles Order verification (lifetime) and Subscription verification (monthly/yearly)."""
     body = json.loads(request.body)
     plan = body.get("plan", "monthly")
     payment_id = body.get("razorpay_payment_id", "")
@@ -1737,7 +1754,7 @@ def razorpay_verify(request):
 
     key_secret = settings.RAZORPAY_KEY_SECRET.encode()
 
-    if plan == "daily":
+    if plan == "lifetime":
         # Order verification: HMAC(order_id|payment_id)
         order_id = body.get("razorpay_order_id", "")
         if not order_id:
@@ -1768,7 +1785,6 @@ def razorpay_verify(request):
     sub.activate(plan, days=PLAN_DAYS[plan])
 
     plan_label = {
-        "daily": "Day Pass (1 day)",
         "monthly": "Pro Monthly",
         "yearly": "Pro Yearly",
     }
@@ -2246,6 +2262,10 @@ def pin_login(request):
     try:
         user = User.objects.filter(email__iexact=email).order_by("id").first()
         if not user:
+            # Accept the username as an identifier too (many users type a short
+            # handle on the PIN form instead of their full email address).
+            user = User.objects.filter(username__iexact=email).order_by("id").first()
+        if not user:
             raise User.DoesNotExist
         profile = user.profile
     except (User.DoesNotExist, UserProfile.DoesNotExist):
@@ -2700,7 +2720,7 @@ def admin_users(request):
     pro_users = sum(
         1
         for s in all_subs
-        if s.plan in ("monthly", "yearly", "pro", "daily") and s.status == "active"
+        if s.plan in ("monthly", "yearly", "pro") and s.status == "active"
     )
     trial_users = sum(1 for s in all_subs if s.status == "trial")
     free_users = total_users - pro_users - trial_users
@@ -3255,6 +3275,15 @@ def coupon_validate(request):
 
     if not coupon.applies_to_plan(plan):
         return JsonResponse({"valid": False, "error": f"Code not valid for {plan} plan"}, status=400)
+
+    # Recurring plans can't be discounted (Razorpay subscription bills the
+    # full PLAN price — see razorpay_subscribe). Kept in lockstep with the
+    # subscribe view so validate() and subscribe() never disagree.
+    if plan != "lifetime":
+        return JsonResponse(
+            {"valid": False, "error": "Coupons apply only to the Lifetime plan."},
+            status=400,
+        )
 
     original_paise = PLAN_PRICES.get(plan, 0)
     discount_paise = coupon.compute_discount_paise(original_paise)

@@ -242,15 +242,9 @@
   </div>
   <div class="per-day-bar">
     <div class="pd-item">
-      <div class="pd-label">Day Pass</div>
-      <div class="pd-amount" style="color:#22c55e;">₹299</div>
-      <div class="pd-unit">per day · no auto-renew</div>
-    </div>
-    <div class="pd-item">
       <div class="pd-label">Monthly</div>
       <div class="pd-amount" style="color:#3b82f6;">₹100</div>
       <div class="pd-unit">per day · ₹2,999 ÷ 30 days</div>
-      <div class="pd-save">66% less than Day Pass</div>
     </div>
     <div class="pd-item">
       <div class="pd-label">Yearly</div>
@@ -310,12 +304,7 @@
       <div class="ptag">{{ plan.tagline }}</div>
 
       <div style="margin-bottom:6px;">
-        {% if plan.key == 'day_pass' %}
-          <span class="pamt" style="color:{{ plan.color_hex }};">₹299</span><span class="pper">/day</span>
-          <div class="pbill">One-time · no auto-renew</div>
-          <div class="pperday">Full access for 1 trading day</div>
-
-        {% elif plan.key == 'monthly' %}
+        {% if plan.key == 'monthly' %}
           <span class="pamt med" style="color:{{ plan.color_hex }};">₹2,999</span><span class="pper">/mo</span>
           <div class="pbill">Billed monthly · cancel anytime</div>
           <div class="pperday">≈ <strong style="color:{{ plan.color_hex }}">₹100/day</strong> (₹2,999 ÷ 30)</div>
@@ -350,8 +339,7 @@
         <button onclick="startCheckout('{{ plan.monthly_plan_key }}')" class="pbtn pr"
                 style="background:linear-gradient(135deg,{{ plan.color_hex }},{{ plan.color_hex }}99)">
           <i class="bi bi-lightning-fill"></i>
-          {% if plan.key == 'day_pass' %}Get Day Pass — ₹299
-          {% elif plan.key == 'monthly' %}Subscribe — ₹2,999/mo
+          {% if plan.key == 'monthly' %}Subscribe — ₹2,999/mo
           {% elif plan.key == 'yearly' %}Subscribe Yearly — ₹27,999
           {% elif plan.key == 'lifetime' %}Buy Lifetime — ₹44,999
           {% else %}Get {{ plan.display_name }}{% endif %}
@@ -464,8 +452,7 @@
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">How is the per-day cost calculated?<i class="bi bi-chevron-down"></i></div>
       <div class="fqa">
-        <strong>Day Pass:</strong> ₹299 flat for one day — the most expensive per day, but zero commitment.<br>
-        <strong>Monthly:</strong> ₹2,999 ÷ 30 days = <strong>₹100/day</strong>. You save 66% vs Day Pass.<br>
+        <strong>Monthly:</strong> ₹2,999 ÷ 30 days = <strong>₹100/day</strong>.<br>
         <strong>Yearly:</strong> ₹27,999 ÷ 365 days = <strong>₹77/day</strong> (billed as ₹2,333/mo). Saves ₹7,989/yr (22%) vs Monthly.<br>
         <strong>Lifetime:</strong> ₹44,999 once. Break-even vs Yearly = ₹44,999 ÷ ₹2,333/mo = <strong>~19 months</strong>. After that it's free forever.
       </div>
@@ -473,7 +460,7 @@
 
     <div class="fqi">
       <div class="fqq" onclick="fq(this)">Do all plans include every feature?<i class="bi bi-chevron-down"></i></div>
-      <div class="fqa">Yes — every paid plan (Day Pass, Monthly, Yearly, Lifetime) includes the full platform with zero feature differences. AutoTrade, all 46 algos, all 3 brokers, live signals, option chain, Telegram alerts — everything. The only variable is how long your access lasts.</div>
+      <div class="fqa">Yes — every paid plan (Monthly, Yearly, Lifetime) includes the full platform with zero feature differences. AutoTrade, all 46 algos, all 3 brokers, live signals, option chain, Telegram alerts — everything. The only variable is how long your access lasts.</div>
     </div>
 
     <div class="fqi">
@@ -520,7 +507,7 @@ function startCheckout(planKey) {
   fetch("/payment/subscribe/", {
     method:"POST",
     headers:{"Content-Type":"application/json","X-CSRFToken":cookie("csrftoken")},
-    body: JSON.stringify({plan: planKey})
+    body: JSON.stringify({plan: planKey, coupon_code: planKey === 'lifetime' ? couponValue() : ''})
   }).then(r=>r.json()).then(data => {
     if (!data.ok) { toast(data.error || "Could not start checkout", false); return; }
     const base = {
@@ -567,19 +554,20 @@ function validateCoupon() {
   const msg  = document.getElementById('couponMsg');
   if (!code) { msg.textContent='Enter a coupon code first.'; msg.className='coupon-msg err'; return; }
   msg.textContent='Checking…'; msg.className='coupon-msg';
-  fetch('/coupon/validate/', {
-    method:'POST',
-    headers:{'Content-Type':'application/x-www-form-urlencoded','X-CSRFToken':cookie('csrftoken')},
-    body:'code='+encodeURIComponent(code)
-  }).then(r=>r.json()).then(d=>{
-    if (d.ok) {
-      msg.textContent='✓ Coupon applied! ' + (d.message||'Discount activated — apply during checkout.');
-      msg.className='coupon-msg ok';
-    } else {
-      msg.textContent = d.error || 'Invalid or expired coupon code.';
-      msg.className = 'coupon-msg err';
-    }
-  }).catch(()=>{ msg.textContent='Network error.'; msg.className='coupon-msg err'; });
+  fetch('/coupon/validate/?code='+encodeURIComponent(code)+'&plan=lifetime')
+    .then(r=>r.json()).then(d=>{
+      if (d.valid) {
+        msg.textContent='✓ Coupon applied — discount will be honoured on the Lifetime checkout.';
+        msg.className='coupon-msg ok';
+      } else {
+        msg.textContent = d.error || 'Invalid or expired coupon code.';
+        msg.className = 'coupon-msg err';
+      }
+    }).catch(()=>{ msg.textContent='Network error.'; msg.className='coupon-msg err'; });
+}
+function couponValue() {
+  const el = document.getElementById('couponInput');
+  return el ? el.value.trim() : '';
 }
 
 function toast(msg, ok) {
