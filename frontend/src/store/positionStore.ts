@@ -8,7 +8,8 @@ export interface PositionData {
   lots: number
   quantity: number
   entry_price: number
-  ltp: number
+  ltp: number | null
+  is_stale?: boolean
   sl_price: number
   target_price: number
   target2_price: number
@@ -29,7 +30,7 @@ export interface PositionSummary {
   total_pnl_rs: number
   total_invested: number
   total_pnl_pct: number
-  timestamp: string
+  timestamp?: string
 }
 
 interface PositionState {

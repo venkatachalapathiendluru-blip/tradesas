@@ -402,7 +402,7 @@ def connect_upstox(request):
             request,
             f"⚠️ UPSTOX_REDIRECT_URI points to {redirect_host} (production). "
             "After Upstox login the token will be saved there, not here. "
-            "Update UPSTOX_REDIRECT_URI to your ngrok URL for local dev.",
+            "Update UPSTOX_REDIRECT_URI to http://127.0.0.1:8002/marketdata/upstox/callback/ for local dev.",
         )
 
     url = "https://api.upstox.com/v2/login/authorization/dialog?" + urlencode(
@@ -854,6 +854,7 @@ def api_live_positions(request):
             sl = float(t.sl_price)
             tgt = float(t.target_price)
             tgt2 = float(getattr(t, "target2_price", None) or (tgt * 1.25))
+            is_stale = not ltp  # no genuine quote → stale, NOT entry/0 fabricated
             if ltp:
                 ltp = float(ltp)
                 pnl_pts = round(ltp - entry, 2)
@@ -868,7 +869,7 @@ def api_live_positions(request):
                 sl_dist_pct = round((ltp - sl) / sl * 100, 1) if sl else 0
                 t1_dist_pct = round((tgt - ltp) / ltp * 100, 1) if ltp else 0
             else:
-                ltp = entry
+                ltp = None
                 pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = 0
             # Compute quick BS Greeks for this position
             _greeks = {}
@@ -878,7 +879,7 @@ def api_live_positions(request):
                 import datetime as _dt2
                 _exp = getattr(t, "expiry_date", None)
                 _T = max((_exp - _dt2.date.today()).days / 365, 1/365) if _exp else 5/365
-                _S = ltp  # use LTP as proxy for spot (close enough for Greeks display)
+                _S = ltp if ltp is not None else entry  # LTP proxy (stale → entry) for Greeks display
                 _K = float(t.strike)
                 _sigma = 0.15
                 _r = 0.07
@@ -908,7 +909,8 @@ def api_live_positions(request):
                     "lots": t.lots,
                     "quantity": t.quantity,
                     "entry_price": entry,
-                    "ltp": round(ltp, 2),
+                    "ltp": round(ltp, 2) if ltp is not None else None,
+                    "is_stale": is_stale,
                     "sl_price": sl,
                     "target_price": tgt,
                     "target2_price": round(tgt2, 2),

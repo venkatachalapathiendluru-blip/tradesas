@@ -1246,7 +1246,12 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
             _age = dc_age(index)
         except Exception:
             _age = 0
-        if cached and (_age or 0) <= 180:
+        # Genuine-quote guard: the cache feed tags its provider. A "synthetic"
+        # chain is Black-Scholes math (optionchain.services._build_synthetic_
+        # chain), NOT a tradeable quote. Same failure class as the stale tape
+        # above: a number that never traded driving P&L and exits. Only
+        # accept genuinely-sourced, fresh rows here.
+        if cached and (_age or 0) <= 180 and cached.get("source") != "synthetic":
             chain = cached.get("chain") or {}
             if isinstance(chain, dict):
                 row = chain.get(int(strike)) or {}
@@ -1274,54 +1279,22 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
     except Exception:
         pass
 
-    # Fallback: full chain fetch via services (Angel One → NSE → Groww).
-    # Both caches above depend on the Upstox WS feed being alive — when its
-    # token died mid-session (today's audit: a SENSEX position went
-    # unevaluated from 11:50 to 15:07) every open trade went blind together.
-    # Cached 30s per index so the monitor's 60s loop does at most one real
-    # fetch per index regardless of how many trades are open.
-    try:
-        from django.core.cache import cache as _mon_cache
-
-        _rows_key = f"monitor_ltp_rows:{index.upper()}"
-        rows = _mon_cache.get(_rows_key)
-        if rows is None:
-            from optionchain.services import fetch_option_chain as _foc
-
-            result = _foc(index=index)
-            rows = result[0] if result else []
-            _mon_cache.set(_rows_key, rows, 30)
-        for row in rows:
-            if isinstance(row, dict) and row.get("strikePrice") == strike:
-                ltp = row.get("call_ltp" if option_type.upper() == "CE" else "put_ltp")
-                if ltp:
-                    return float(ltp)
-                break
-    except Exception:
-        pass
-
-    # Final fallback: Black-Scholes pricing using live spot + VIX
-    try:
-        import math
-        from optionchain.services import _fetch_live_spot_and_vix, _bs_price
-
-        spot, vix = _fetch_live_spot_and_vix(index)
-        # SENSEX vol tracks NIFTY's India VIX (~13-16%); the old hardcoded
-        # 0.26 doubled every BS premium → phantom fills far from the tape.
-        sigma = max(0.10, (vix or 15) / 100)
-        from marketdata.backtest_engine import _nearest_expiry
-        import datetime, pytz
-
-        tz = pytz.timezone("Asia/Kolkata")
-        now = datetime.datetime.now(tz)
-        exp = _nearest_expiry(index, now.date())
-        dte = max((exp - now.date()).days, 0)
-        T = max(dte, 0.5) / 365
-        ce_ltp, pe_ltp, _ = _bs_price(spot, int(strike), T, 0.065, sigma)
-        return round(ce_ltp if option_type.upper() == "CE" else pe_ltp, 2)
-    except Exception:
-        pass
-
+    # NO further fallback tiers. The generators this code used to reach
+    # (optionchain.services.fetch_option_chain → synthetic chain, and direct
+    # Black-Scholes pricing) can only produce THEORETICAL premiums — numbers
+    # that never traded. Using one as a position LTP risks both a wrong P&L
+    # display and a phantom SL/T1 exit (2026-07-09 stale-tape T1 fire was
+    # precisely this failure class). If no genuine quote is available the
+    # position must be marked stale, never fabricated:
+    #   - _check_trade() already bails on a None LTP (60s monitor loop skips)
+    #   - api_live_positions / position_publisher emit is_stale + ltp=None
+    logger.warning(
+        "No genuine LTP for %s %d %s — trades marked stale (feed down/stale "
+        "and no authentic REST quote)",
+        index,
+        strike,
+        option_type,
+    )
     return None
 
 

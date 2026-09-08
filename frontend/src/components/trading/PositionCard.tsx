@@ -48,9 +48,10 @@ export function PositionCard({ position }: Props) {
   const iconColor = isProfit ? 'text-[var(--green)]' : 'text-[var(--red)]'
   const bgColor = isProfit ? 'bg-[var(--green-d)]' : 'bg-[var(--red-d)]'
 
-  // Determine if T1 or T2 has been hit
-  const t1Hit = p.ltp >= p.target_price
-  const t2Hit = p.ltp >= p.target2_price
+  // Determine if T1 or T2 has been hit (no LTP during a stale quote → never hit)
+  const hasLtp = p.ltp != null && !p.is_stale
+  const t1Hit = hasLtp && p.ltp! >= p.target_price
+  const t2Hit = hasLtp && p.ltp! >= p.target2_price
   const slNear = p.sl_distance_pct > 0 && p.sl_distance_pct < 5
 
   return (
@@ -94,7 +95,7 @@ export function PositionCard({ position }: Props) {
       <div className="px-4 pb-2">
         <div className="flex items-center justify-between text-[9px] text-slate-500 mb-1">
           <span>SL · ₹{p.sl_price}</span>
-          <span>LTP · ₹{p.ltp.toFixed(1)}</span>
+          <span>{hasLtp ? `LTP · ₹${p.ltp!.toFixed(1)}` : (p.is_stale ? 'LTP · STALE' : 'LTP · N/A')}</span>
           <span>T1 · ₹{p.target_price}</span>
           <span>T2 · ₹{p.target2_price}</span>
         </div>
@@ -104,7 +105,7 @@ export function PositionCard({ position }: Props) {
           {/* Progress fill */}
           <div
             className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out ${progressColor(p.progress_pct)}`}
-            style={{ width: `${Math.min(100, Math.max(0, (p.ltp - p.sl_price) / (p.target2_price - p.sl_price) * 100))}%`, opacity: 0.7 }}
+            style={{ width: `${hasLtp ? Math.min(100, Math.max(0, (p.ltp! - p.sl_price) / (p.target2_price - p.sl_price) * 100)) : 0}%`, opacity: 0.7 }}
           />
           {/* Entry point marker */}
           <div
@@ -112,13 +113,15 @@ export function PositionCard({ position }: Props) {
             style={{ left: `${(p.entry_price - p.sl_price) / (p.target2_price - p.sl_price) * 100}%` }}
           />
           {/* Current LTP marker */}
-          <div
-            className="absolute top-[-2px] w-1.5 h-[200%] rounded-sm transition-all duration-700"
-            style={{
-              left: `calc(${Math.min(100, Math.max(0, (p.ltp - p.sl_price) / (p.target2_price - p.sl_price) * 100))}% - 3px)`,
-              backgroundColor: isProfit ? 'var(--green)' : 'var(--red)',
-            }}
-          />
+          {hasLtp && (
+            <div
+              className="absolute top-[-2px] w-1.5 h-[200%] rounded-sm transition-all duration-700"
+              style={{
+                left: `calc(${Math.min(100, Math.max(0, (p.ltp! - p.sl_price) / (p.target2_price - p.sl_price) * 100))}% - 3px)`,
+                backgroundColor: isProfit ? 'var(--green)' : 'var(--red)',
+              }}
+            />
+          )}
         </div>
       </div>
 

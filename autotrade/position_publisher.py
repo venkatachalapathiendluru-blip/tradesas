@@ -28,6 +28,7 @@ def _build_position_data(trade: AutoTrade):
     sl = float(trade.sl_price)
     tgt = float(trade.target_price)
     tgt2 = float(getattr(trade, "target2_price", None) or tgt * 1.25)
+    is_stale = not ltp  # no genuine quote → stale, never fabricated as entry/0
 
     if ltp:
         ltp = float(ltp)
@@ -39,7 +40,7 @@ def _build_position_data(trade: AutoTrade):
         sl_dist_pct = round((ltp - sl) / sl * 100, 1) if sl else 0
         t1_dist_pct = round((tgt - ltp) / ltp * 100, 1) if ltp else 0
     else:
-        ltp = entry
+        ltp = None
         pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = 0
 
     return {
@@ -50,7 +51,8 @@ def _build_position_data(trade: AutoTrade):
         "lots": trade.lots,
         "quantity": trade.quantity,
         "entry_price": entry,
-        "ltp": round(ltp, 2),
+        "ltp": round(ltp, 2) if ltp is not None else None,
+        "is_stale": is_stale,
         "sl_price": sl,
         "target_price": tgt,
         "target2_price": round(tgt2, 2),
