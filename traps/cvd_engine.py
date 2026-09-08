@@ -50,6 +50,12 @@ def capture_orderflow(index: str) -> int:
     cached = data_cache.get(idx)
     if not cached:
         return 0
+    # Reject synthetic BS chains: their volume/OI are model-estimated
+    # (call_volume = call_oi // 10) — feeding them here would fabricate CVD
+    # and block-deltas from numbers that never traded. Same guard policy as
+    # autotrade._ltp_from_cache (genuine-quote guard).
+    if cached.get("source") == "synthetic":
+        return 0
 
     chain = cached.get("chain", {})
     spot = float(cached.get("spot", 0))
@@ -62,18 +68,19 @@ def capture_orderflow(index: str) -> int:
     cutoff = now - timedelta(minutes=15)
     recent = (
         OrderFlowBar.objects.filter(index=idx, timestamp__gte=cutoff)
-        .values("strike", "side", "volume", "timestamp")
+        .values("strike", "side", "volume", "volume_delta", "timestamp")
         .order_by("strike", "side", "-timestamp")
     )
 
-    # Latest volume per (strike, side)
+    # Latest cumulative volume per (strike, side) → per-bar delta baseline;
+    # recent per-bar deltas → block-trade (spike) baseline.
     prev_vol: Dict[tuple, int] = {}
-    recent_vols: Dict[tuple, List[int]] = {}
+    recent_deltas: Dict[tuple, List[int]] = {}
     for r in recent:
         key = (r["strike"], r["side"])
         if key not in prev_vol:
             prev_vol[key] = r["volume"]
-        recent_vols.setdefault(key, []).append(r["volume"])
+        recent_deltas.setdefault(key, []).append(r["volume_delta"] or 0)
 
     bars: List[OrderFlowBar] = []
     radius = ATM_RADIUS * step
@@ -116,11 +123,11 @@ def capture_orderflow(index: str) -> int:
 
             delta = vol_delta * aggression
 
-            # Block trade: current vol_delta > 3× average of recent bars
-            rv = recent_vols.get(key, [])
-            avg_vol_delta = (sum(rv) / len(rv)) if rv else 0
+            # Block trade: current vol_delta > 3× average of recent per-bar deltas
+            rv = recent_deltas.get(key, [])
+            avg_delta = (sum(rv) / len(rv)) if rv else 0
             is_block = bool(
-                vol_delta > 0 and avg_vol_delta > 0 and vol_delta > avg_vol_delta * 3
+                vol_delta > 0 and avg_delta > 0 and vol_delta > avg_delta * 3
             )
 
             bars.append(
