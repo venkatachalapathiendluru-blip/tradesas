@@ -51,9 +51,9 @@ export function TradeTerminal() {
 
           {error && positions.length === 0 && (
             <div className="flex items-center justify-center py-16">
-              <div className="flex flex-col items-center gap-3 text-slate-500">
+              <div className="flex flex-col items-center gap-3 text-slate-400">
                 <AlertTriangle className="h-6 w-6 text-amber-400" />
-                <span className="text-xs text-slate-400">No open positions</span>
+                <span className="text-xs">Failed to load positions — check Django (:8002)</span>
               </div>
             </div>
           )}
