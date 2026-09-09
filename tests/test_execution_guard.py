@@ -231,7 +231,7 @@ class TestWsFreshness:
         assert ok is False
         assert "stale" in reason.lower()
 
-    def test_fail_open_on_redis_error(self):
+    def test_fail_closed_on_redis_error(self):
         with patch(
             "autotrade.services.execution_guard._redis",
             side_effect=Exception("Redis down"),
@@ -239,7 +239,7 @@ class TestWsFreshness:
             from autotrade.services.execution_guard import check_ws_freshness
 
             ok, _ = check_ws_freshness("NIFTY")
-        assert ok is True  # fail open — don't block trades on guard error
+        assert ok is False
 
 
 class TestRedisAndChainFreshness:

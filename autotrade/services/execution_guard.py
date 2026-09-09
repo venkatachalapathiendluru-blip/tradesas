@@ -3,12 +3,18 @@ Execution Guard — pre-trade data freshness checks and circuit breakers.
 
 Gates before every live order:
   1. WS Heartbeat   — Upstox WS must have sent a tick within 60 s
-  2. Redis Cache    — oc:{index} key must exist (not expired)
+  2. Redis Cache    — optchain:{INDEX} key must exist (not expired)
   3. Option Chain   — chain must have ≥ 5 strikes loaded
   4. Circuit Breakers — broker / redis / ws / celery failures
 
 Feature flag: settings.EXECUTION_GUARD_ENABLED (default True).
-All checks fail-open: if the guard itself errors, trades are NOT blocked.
+Unexpected guard errors FAIL CLOSED (block trade) — the only bypass is
+an explicit disabled feature flag.
+
+FAIL-CLOSED GUARANTEE:
+  Every function that returns (bool, str) returns (False, reason) on
+  ANY exception.  The master pre_trade_gate wraps ALL checks in a
+  top-level try/except that blocks on unexpected errors.
 """
 
 from __future__ import annotations
@@ -26,7 +32,7 @@ _K_CB = "exguard:cb:{}"  # Circuit breaker state — JSON
 
 # ── Thresholds ────────────────────────────────────────────────────────────────
 WS_STALE_S = 60  # seconds since last tick before "stale"
-REDIS_STALE_S = 90  # oc:{index} must exist within this many seconds
+REDIS_STALE_S = 90  # optchain:{INDEX} must exist within this many seconds
 CHAIN_MIN_ROWS = 5  # option chain must have at least this many strikes
 CB_RESET_S = 300  # circuit breaker auto-resets after 5 minutes
 
@@ -109,23 +115,43 @@ def check_ws_freshness(index: str) -> Tuple[bool, str]:
         return True, ""
     except Exception as e:
         logger.debug("check_ws_freshness error: %s", e)
-        return True, ""  # fail open — don't block on guard failure
+        return False, "execution heartbeat check unavailable"
 
 
 def check_redis_freshness(index: str) -> Tuple[bool, str]:
-    """(ok, reason). False if oc:{index} key has expired from Django cache."""
+    """(ok, reason). False if the canonical chain snapshot is missing, stale,
+    or estimated — optionchain.data_cache._store writes the single canonical
+    key ``optchain:{INDEX}`` (Django cache, 60 s TTL) plus a ``:ts`` stamp.
+    Only a genuine (non-synthetic) chain within REDIS_STALE_S counts as
+    fresh; an estimated Black-Scholes chain must NEVER gate a real order."""
     try:
         from django.core.cache import cache
 
-        if cache.get(f"oc:{index.upper()}") is None:
+        _index = index.upper()
+        payload = cache.get(f"optchain:{_index}")
+        if payload is None:
             return (
                 False,
-                f"Option chain Redis key (oc:{index}) missing — WS feed may be down",
+                f"Option chain Redis key (optchain:{_index}) missing — WS feed may be down",
+            )
+        if str(payload.get("source") or "").lower() == "synthetic":
+            return (
+                False,
+                f"Option chain for {_index} is synthetic (estimated quote) — block real order",
+            )
+        try:
+            _ts = float(cache.get(f"optchain:{_index}:ts") or 0)
+        except (TypeError, ValueError):
+            _ts = 0
+        if _ts and time.time() - _ts > REDIS_STALE_S:
+            return (
+                False,
+                f"Option chain stale for {_index}: last write {time.time() - _ts:.0f}s ago (limit {REDIS_STALE_S}s)",
             )
         return True, ""
     except Exception as e:
         logger.debug("check_redis_freshness error: %s", e)
-        return True, ""  # fail open
+        return False, "execution cache check unavailable"
 
 
 def check_option_chain_freshness(index: str) -> Tuple[bool, str]:
@@ -146,7 +172,7 @@ def check_option_chain_freshness(index: str) -> Tuple[bool, str]:
         return True, ""
     except Exception as e:
         logger.debug("check_option_chain_freshness error: %s", e)
-        return True, ""  # fail open
+        return False, "execution option-chain check unavailable"
 
 
 # ── Circuit breakers ──────────────────────────────────────────────────────────
@@ -197,7 +223,7 @@ def is_circuit_open(name: str) -> Tuple[bool, str]:
             )
         return False, ""
     except Exception:
-        return False, ""  # fail open
+        return True, "execution circuit-breaker status unavailable"
 
 
 def any_circuit_open() -> Tuple[bool, str]:
@@ -239,35 +265,46 @@ def pre_trade_gate(index: str, paper_trade: bool = False) -> Tuple[bool, str]:
 
     Paper trades: circuit breakers still block; freshness checks warn but allow.
     Live trades: all checks are hard blocks.
+
+    FAIL-CLOSED: Any unexpected error in ANY check results in a hard block.
     """
     if not _is_enabled():
         return True, ""
 
-    # Circuit breakers block all trades — paper and live
-    cb_open, cb_reason = any_circuit_open()
-    if cb_open:
-        return False, cb_reason
+    try:
+        # Circuit breakers block all trades — paper and live
+        cb_open, cb_reason = any_circuit_open()
+        if cb_open:
+            return False, cb_reason
 
-    # Redis freshness
-    ok, reason = check_redis_freshness(index)
-    if not ok:
-        trip_circuit_breaker(CB_WS, reason)
-        return False, reason
-
-    # WS heartbeat
-    ok, reason = check_ws_freshness(index)
-    if not ok:
-        trip_circuit_breaker(CB_WS, reason)
-        return False, reason
-
-    # Option chain row count
-    ok, reason = check_option_chain_freshness(index)
-    if not ok:
-        if paper_trade:
-            logger.debug(
-                "pre_trade_gate: chain thin for %s (paper trade — proceeding)", index
-            )
-        else:
+        # Redis freshness
+        ok, reason = check_redis_freshness(index)
+        if not ok:
+            trip_circuit_breaker(CB_WS, reason)
             return False, reason
+
+        # WS heartbeat
+        ok, reason = check_ws_freshness(index)
+        if not ok:
+            trip_circuit_breaker(CB_WS, reason)
+            return False, reason
+
+        # Option chain row count
+        ok, reason = check_option_chain_freshness(index)
+        if not ok:
+            if paper_trade:
+                logger.debug(
+                    "pre_trade_gate: chain thin for %s (paper trade — proceeding)", index
+                )
+            else:
+                return False, reason
+    except Exception as exc:
+        # FAIL CLOSED on any unexpected error in the gate itself.
+        logger.critical(
+            "ExecutionGuard: pre_trade_gate errored (FAIL-CLOSED block) for %s: %s",
+            index, exc,
+        )
+        trip_circuit_breaker(CB_REDIS, f"pre_trade_gate internal error: {str(exc)[:200]}")
+        return False, f"execution guard unavailable: {str(exc)[:120]}"
 
     return True, ""

@@ -149,6 +149,25 @@ class UpstoxOrderService:
     def get_order_status(self, order_id: str) -> dict:
         return self._get("/order/details", {"order_id": order_id})
 
+    def get_order_history_recent(self, window_s: int = 900) -> list:
+        """Recent order history (reconciliation fallback for uncertain
+        submissions). Date-range endpoint, bounded to last ``window_s`` seconds.
+        Returns [] on any failure — never raises."""
+        import datetime as _dt
+
+        _now = _dt.datetime.now(_dt.timezone.utc)
+        start = (_now - _dt.timedelta(seconds=max(window_s, 60))).strftime("%Y-%m-%d %H:%M:%S")
+        end = _now.strftime("%Y-%m-%d %H:%M:%S")
+        try:
+            data = self._get(
+                "/order/history/date-range",
+                {"start_date": start, "end_date": end},
+            )
+            return data.get("data") or []
+        except Exception as exc:  # noqa: BLE001 - boundary keeps callers safe
+            logger.warning("Order history fetch failed: %s", exc)
+            return []
+
     def get_positions(self) -> list:
         data = self._get("/portfolio/short-term-positions")
         return data.get("data", []) or []

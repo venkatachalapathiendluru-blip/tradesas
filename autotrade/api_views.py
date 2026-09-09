@@ -111,7 +111,14 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
         _execute_live_market_exit(trade, float(ltp) if ltp else None)
 
     exit_price = float(ltp) if ltp else float(trade.entry_price or 0)
-    pnl = round((exit_price - float(trade.entry_price or 0)) * int(trade.quantity or 0), 2)
+    # P&L consistency: any confirmed T1 half already sits in trade.pnl; close
+    # only the remaining open quantity (remaining_open_qty handles partial T1
+    # fills precisely, not just the floor-half rule).
+    remaining_qty = trade.remaining_open_qty()
+    pnl = round(
+        float(trade.pnl or 0) + (exit_price - float(trade.entry_price or 0)) * remaining_qty,
+        2,
+    )
 
     trade.status = "CLOSED"
     trade.exit_reason = exit_reason
@@ -904,6 +911,28 @@ def quick_execute(request):
         defaults={"paper_mode": True, "enabled": False},
     )
 
+    # Live execution must use the exact canonical broker quote. The client
+    # price remains request metadata only and is never an execution fallback.
+    _live_instrument_key = ""
+    _live_quote = None
+    if not paper:
+        _idempotency_key = str(data.get("idempotency_key") or "").strip()
+        if not _idempotency_key:
+            return JsonResponse({"ok": False, "error": "Idempotency key required."}, status=400)
+        from .services.quote_gate import claim_idempotency
+        if not claim_idempotency(str(request.user.id), _idempotency_key):
+            return JsonResponse({"ok": False, "error": "Duplicate or pending execution request."}, status=409)
+        from .services.instrument_lookup import get_instrument_key
+        from .services.quote_gate import get_live_quote
+
+        _live_instrument_key, _ = get_instrument_key(index, strike, option_type)
+        if not _live_instrument_key:
+            return JsonResponse({"ok": False, "error": "Live quote unavailable."}, status=400)
+        _live_quote = get_live_quote(_live_instrument_key, index)
+        if not _live_quote.allowed:
+            return JsonResponse({"ok": False, "error": "Live quote unavailable or stale."}, status=409)
+        entry_price = _live_quote.ltp
+
     # Always fill at the CURRENT price. The caller's entry_price is the
     # signal's generation-time premium — minutes old by the time the user
     # clicks Buy (user-reported: fills lagging the live tape). Tiered cache
@@ -916,6 +945,8 @@ def quick_execute(request):
         _live_now = _get_live_ltp(index, strike, option_type)
     if _live_now:
         entry_price = float(_live_now)
+    elif not paper:
+        return JsonResponse({"ok": False, "error": "Live quote unavailable."}, status=409)
     elif not entry_price:
         return JsonResponse(
             {
@@ -955,6 +986,7 @@ def quick_execute(request):
             sl_price=sl_price,
             target_price=target_price,
             status="OPEN",
+            execution_state="FILLED",
             paper_trade=True,
             signal_ref=signal_ref,
             notes="Manual paper trade via one-click execute",
@@ -976,6 +1008,38 @@ def quick_execute(request):
         )
 
     # ── Live trade ────────────────────────────────────────────────────────────
+    # FAIL-CLOSED gate stack: readiness (subscription/token/kill) + execution
+    # guard (WS heartbeat / chain freshness / circuit breakers) + quote gate.
+    try:
+        from .services.live_readiness import live_readiness, notify_not_ready
+        _ready, _issues = live_readiness(request.user, profile)
+        if not _ready:
+            notify_not_ready(request.user, _issues, context="manual quick-execute")
+            return JsonResponse(
+                {"ok": False, "error": _issues[0]["msg"] if _issues else "not ready",
+                 "step": _issues[0]["step"] if _issues else "unknown", "issues": _issues},
+                status=400,
+            )
+    except Exception as _lr_exc:
+        return JsonResponse(
+            {"ok": False, "error": f"live readiness error (fail-closed): {_lr_exc}"},
+            status=400,
+        )
+
+    try:
+        from .services.execution_guard import pre_trade_gate
+        _eg_ok, _eg_reason = pre_trade_gate(index, paper_trade=False)
+        if not _eg_ok:
+            return JsonResponse(
+                {"ok": False, "error": f"execution guard: {_eg_reason}"},
+                status=400,
+            )
+    except Exception as _eg_exc:
+        return JsonResponse(
+            {"ok": False, "error": f"execution guard error (fail-closed): {_eg_exc}"},
+            status=400,
+        )
+
     if not profile.upstox_access_token:
         return JsonResponse(
             {"ok": False, "error": "Upstox not connected. Go to AutoTrade → Settings to connect."},
@@ -984,7 +1048,7 @@ def quick_execute(request):
 
     from .services.instrument_lookup import get_instrument_key
 
-    instrument_key, _ls = get_instrument_key(index, strike, option_type)
+    instrument_key, _ls = _live_instrument_key, lot_size
     if not instrument_key:
         return JsonResponse(
             {
@@ -1016,8 +1080,34 @@ def quick_execute(request):
 
     order_id = result.get("order_id") or result.get("data", {}).get("order_id")
     if not order_id:
+        # Broker accepted the submission but returned no id — the order may or
+        # may not exist. Record an UNKNOWN submission for reconciliation; the
+        # idempotency claim stays PENDING so no blind retry can double-submit.
+        AutoTrade.objects.create(
+            user=request.user,
+            index=index,
+            strike=strike,
+            option_type=option_type,
+            instrument_token=instrument_key,
+            lots=lots,
+            lot_size=lot_size,
+            quantity=qty,
+            product_type=product_type,
+            entry_price=entry_price,
+            sl_price=sl_price,
+            target_price=target_price,
+            status="BROKER_FAILED",
+            execution_state="UNKNOWN",
+            idempotency_key=_idempotency_key,
+            paper_trade=False,
+            signal_ref=signal_ref,
+            notes="uncertain_submission | broker accepted but returned no order id",
+        )
         return JsonResponse(
-            {"ok": False, "error": "Broker accepted the request but did not return an order id."},
+            {
+                "ok": False,
+                "error": "Broker accepted the request but did not return an order id. Submitting again is disabled until reconciliation.",
+            },
             status=502,
         )
     trade = AutoTrade.objects.create(
@@ -1035,9 +1125,14 @@ def quick_execute(request):
         target_price=target_price,
         buy_order_id=order_id,
         status="OPEN",
+        execution_state="ACCEPTED",
+        idempotency_key=_idempotency_key,
         paper_trade=False,
         signal_ref=signal_ref,
-        notes="One-click live trade via quick-execute",
+        notes=(
+            "One-click live trade via quick-execute | "
+            f"quote_source={_live_quote.source} quote_age_s={_live_quote.age_s:.3f}"
+        ),
     )
     return JsonResponse(
         {

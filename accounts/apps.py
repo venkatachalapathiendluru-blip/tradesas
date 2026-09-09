@@ -16,6 +16,9 @@ class AccountsConfig(AppConfig):
 
         user_logged_in.connect(_on_user_logged_in)
 
+        if os.environ.get("FASTAPI_DISABLE_DJANGO_READY_SIDE_EFFECTS") == "1":
+            return
+
         # Start Telegram bot polling in background
         if os.environ.get("RUN_MAIN") == "true" or not os.environ.get("RUN_MAIN"):
             try:

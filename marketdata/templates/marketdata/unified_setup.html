@@ -596,6 +596,645 @@
 .rg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;}
 #auto-paper-toggle.active{background:var(--blue-soft)!important;color:var(--blue)!important;border-color:var(--blue-glow)!important}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* ═══════════════════════════════════════════════════════════════
+   WAR ROOM v2 — PREMIUM INSTITUTIONAL TERMINAL (page-level overrides)
+   Palette: deep navy surfaces · violet primary · cyan/teal accent
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Navy tokens (override the tokens declared earlier in this page) ── */
+:root{
+  --bg-deep:#050914;
+  --bg-surface:#08111F;
+  --bg-surface-2:#0B1526;
+  --bg-card:#0B1526;
+  --bg-card-2:#0F1B2E;
+  --card-elevated:#0F1B2E;
+  --border:rgba(148,163,184,.14);
+  --border-hover:rgba(148,163,184,.28);
+  --primary:#6D3DF5;
+  --blue:#6D3DF5;
+  --blue-soft:rgba(109,61,245,.16);
+  --blue-glow:rgba(109,61,245,.36);
+  --purple:#8B5CF6;
+  --cyan:#22D3EE;
+  --green:#10B981;
+  --green-soft:rgba(16,185,129,.14);
+  --green-glow:rgba(16,185,129,.28);
+  --red:#F43F5E;
+  --red-soft:rgba(244,63,94,.14);
+  --red-glow:rgba(244,63,94,.28);
+  --amber:#F59E0B;
+  --amber-soft:rgba(245,158,11,.14);
+  --amber-txt:#FBBF24;
+  --text-primary:#F8FAFC;
+  --text-secondary:#94A3B8;
+  --text-muted:#64748B;
+  --muted:#64748B;
+  --muted-2:#64748B;
+  --s2:#0B1526;
+  /* global chrome aliases → navy when dark */
+  --bg:#050914; --bg-sub:#08111F;
+  --card:#0B1526; --card-2:#0F1B2E;
+  --border-2:rgba(148,163,184,.22); --border-3:rgba(148,163,184,.32);
+  --text:#F8FAFC; --text-2:#CBD5E1; --text-3:#94A3B8;
+  --blue-2:#8B5CF6; --blue-bg:rgba(109,61,245,.14); --blue-border:rgba(109,61,245,.32);
+  --green-2:#0D9488; --green-bg:rgba(16,185,129,.12); --green-border:rgba(16,185,129,.28);
+  --red-2:#E11D48; --red-bg:rgba(244,63,94,.12); --red-border:rgba(244,63,94,.28);
+  --amber-bg:rgba(245,158,11,.12); --amber-border:rgba(245,158,11,.3);
+  --purple-bg:rgba(139,92,246,.14); --purple-border:rgba(139,92,246,.3);
+  --cyan-bg:rgba(34,211,238,.12);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.4);
+  --shadow-card:0 10px 30px -18px rgba(0,0,0,.55),0 1px 2px rgba(0,0,0,.35);
+  --shadow-lg:0 24px 70px -24px rgba(0,0,0,.6);
+  --radius-sm:6px; --radius-md:10px; --radius-lg:14px; --radius-xl:18px;
+}
+
+/* ── War Room stays dark even if the app theme is light ── */
+html[data-theme="light"]{
+  --bg-deep:#050914; --bg-surface:#08111F; --bg-surface-2:#0B1526;
+  --bg-card:#0B1526; --bg-card-2:#0F1B2E; --card-elevated:#0F1B2E;
+  --border:rgba(148,163,184,.14); --border-hover:rgba(148,163,184,.28);
+  --blue:#6D3DF5; --blue-2:#8B5CF6; --blue-soft:rgba(109,61,245,.16); --blue-glow:rgba(109,61,245,.36);
+  --purple:#8B5CF6; --cyan:#22D3EE;
+  --green:#10B981; --green-soft:rgba(16,185,129,.14); --green-glow:rgba(16,185,129,.28);
+  --red:#F43F5E; --red-soft:rgba(244,63,94,.14); --red-glow:rgba(244,63,94,.28);
+  --amber:#F59E0B; --amber-soft:rgba(245,158,11,.14); --amber-txt:#FBBF24;
+  --text-primary:#F8FAFC; --text-secondary:#94A3B8; --text-muted:#64748B;
+  --muted:#64748B; --muted-2:#64748B; --s2:#0B1526;
+  --bg:#050914; --bg-sub:#08111F; --card:#0B1526; --card-2:#0F1B2E;
+  --border-2:rgba(148,163,184,.22); --border-3:rgba(148,163,184,.32);
+  --text:#F8FAFC; --text-2:#CBD5E1; --text-3:#94A3B8;
+  --blue-bg:rgba(109,61,245,.14); --blue-border:rgba(109,61,245,.32);
+  --green-bg:rgba(16,185,129,.12); --green-border:rgba(16,185,129,.28);
+  --red-bg:rgba(244,63,94,.12); --red-border:rgba(244,63,94,.28);
+  --amber-bg:rgba(245,158,11,.12); --amber-border:rgba(245,158,11,.3);
+  --purple-bg:rgba(139,92,246,.14); --purple-border:rgba(139,92,246,.3);
+  --cyan-bg:rgba(34,211,238,.12);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.4);
+  --shadow-card:0 10px 30px -18px rgba(0,0,0,.55),0 1px 2px rgba(0,0,0,.35);
+  --shadow-lg:0 24px 70px -24px rgba(0,0,0,.6);
+}
+
+/* Light theme → force the app chrome / surfaces back to dark navy */
+html[data-theme="light"] body{background:var(--bg-deep)!important;color:var(--text-primary)!important}
+html[data-theme="light"] body::before{display:none!important}
+html[data-theme="light"] body::after{display:none!important}
+html[data-theme="light"] .bg-grid{background-image:linear-gradient(to right,rgba(148,163,184,.05) 1px,transparent 1px),linear-gradient(to bottom,rgba(148,163,184,.05) 1px,transparent 1px);background-size:32px 32px;opacity:1!important}
+html[data-theme="light"] .bg-glow{display:block!important;background:radial-gradient(ellipse at center,rgba(109,61,245,.09) 0%,transparent 70%)}
+
+html[data-theme="light"] .top-header{background:rgba(8,17,31,.88)!important;backdrop-filter:blur(22px) saturate(1.2)!important;-webkit-backdrop-filter:blur(22px) saturate(1.2)!important;border-bottom:1px solid rgba(109,61,245,.22)!important;box-shadow:none!important}
+html[data-theme="light"] .hdr-brand{border-right-color:rgba(109,61,245,.16)!important}
+html[data-theme="light"] .hdr-brand-text .brand-name{color:#F8FAFC!important}
+html[data-theme="light"] .hdr-brand-text .brand-sub{color:#94A3B8!important}
+html[data-theme="light"] .hdr-chip{color:#F8FAFC!important}
+html[data-theme="light"] .hdr-chip .idx{color:#94A3B8!important}
+html[data-theme="light"] .hdr-chip .val{color:#F8FAFC!important}
+html[data-theme="light"] .hdr-chip .chg{color:inherit!important}
+html[data-theme="light"] .hdr-divider{background:rgba(148,163,184,.16)!important}
+html[data-theme="light"] .upstox-badge{color:#F8FAFC!important}
+
+html[data-theme="light"] .sidebar{background:#08111F!important;border-right-color:rgba(109,61,245,.16)!important;box-shadow:none!important}
+html[data-theme="light"] .nav-item{color:#94A3B8!important}
+html[data-theme="light"] .nav-item:hover{background:rgba(109,61,245,.12)!important;color:#F8FAFC!important}
+html[data-theme="light"] .nav-item.active{background:linear-gradient(90deg,rgba(109,61,245,.24),rgba(139,92,246,.10))!important;color:#fff!important}
+html[data-theme="light"] .nav-label{color:inherit!important}
+html[data-theme="light"] .sb-expiry-title,html[data-theme="light"] .sb-exp-idx{color:#64748B!important}
+html[data-theme="light"] .sb-exp-date{color:#CBD5E1!important}
+html[data-theme="light"] .sb-user-card{background:linear-gradient(135deg,rgba(109,61,245,.14),rgba(139,92,246,.06))!important}
+html[data-theme="light"] .sb-user-info{color:#F8FAFC!important}
+html[data-theme="light"] .sb-user-role,html[data-theme="light"] .sb-sub{color:#64748B!important}
+html[data-theme="light"] .sb-bot-link{color:#94A3B8!important}
+html[data-theme="light"] .sb-bot-link:hover{color:#F8FAFC!important;background:rgba(109,61,245,.12)!important}
+html[data-theme="light"] .mob-bottom-nav{background:rgba(8,17,31,.94)!important;border-top-color:rgba(109,61,245,.16)!important}
+html[data-theme="light"] .mob-nav-item{color:#94A3B8!important}
+html[data-theme="light"] .mob-nav-item.act{color:#8B5CF6!important}
+html[data-theme="light"] .card{background:var(--card)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:1px solid var(--border)!important;box-shadow:var(--shadow-card)!important;color:var(--text-primary)!important}
+html[data-theme="light"] .card:hover{transform:none!important;border-color:var(--border-hover)!important;box-shadow:var(--shadow-card)!important}
+html[data-theme="light"] .glass-card{background:var(--card)!important;border-color:var(--border)!important;color:var(--text-primary)!important}
+html[data-theme="light"] .warn-banner{color:var(--text-primary)!important;background:rgba(245,158,11,.08)!important}
+html[data-theme="light"] .warn-banner.danger{color:var(--text-primary)!important;background:rgba(244,63,94,.08)!important}
+
+/* Component-level light-theme re-darkening (beats earlier !important rules) */
+html[data-theme="light"] .hero.hero-idle{background:linear-gradient(160deg,rgba(109,61,245,.1),rgba(109,61,245,.02) 45%,rgba(0,0,0,0))!important;border-color:rgba(109,61,245,.28)!important}
+html[data-theme="light"] .hero.hero-buy{background:linear-gradient(160deg,rgba(16,185,129,.16),rgba(16,185,129,.03) 46%,rgba(0,0,0,0))!important;border-color:rgba(16,185,129,.24)!important}
+html[data-theme="light"] .hero.hero-sell{background:linear-gradient(160deg,rgba(244,63,94,.16),rgba(244,63,94,.03) 46%,rgba(0,0,0,0))!important;border-color:rgba(244,63,94,.24)!important}
+html[data-theme="light"] .hero.hero-wait{background:linear-gradient(160deg,rgba(245,158,11,.15),rgba(245,158,11,.03) 46%,rgba(0,0,0,0))!important;border-color:rgba(245,158,11,.24)!important}
+html[data-theme="light"] .hero{box-shadow:var(--shadow-card)!important}
+html[data-theme="light"] .hero::after{border-color:var(--border)!important}
+html[data-theme="light"] .hero-verdict{background:#0A1424!important;border-left-color:#6D3DF5!important;color:var(--text-secondary)!important}
+html[data-theme="light"] .hero-verdict strong{color:var(--text-primary)!important}
+html[data-theme="light"] .conf-section{background:#0A1424!important;border-color:var(--border)!important}
+html[data-theme="light"] .exit-bar{background:#0F1B2E!important;border-color:var(--border)!important;color:var(--text-secondary)!important}
+html[data-theme="light"] .exit-bar .ex-val{color:var(--text-primary)!important}
+html[data-theme="light"] .idx-group{background:#0A1424!important;border-color:var(--border)!important}
+html[data-theme="light"] .idx-btn.active{background:linear-gradient(135deg,#6D3DF5,#8B5CF6)!important;box-shadow:0 2px 10px rgba(109,61,245,.4)!important}
+html[data-theme="light"] .idx-btn:hover:not(.active){background:#0B1526!important;color:var(--text-primary)!important}
+html[data-theme="light"] .fetch-btn{background:var(--blue-soft)!important;color:var(--blue)!important;border-color:var(--blue-glow)!important}
+html[data-theme="light"] .fetch-btn:hover{background:var(--blue)!important;color:#fff!important}
+html[data-theme="light"] .admin-strip{background:#0B1526!important;border-color:var(--border)!important;color:var(--text-muted)!important}
+html[data-theme="light"] .auto-badge{background:#0A1424!important;color:var(--text-muted)!important;border:1px solid var(--border)!important}
+html[data-theme="light"] .kpi-meter{background:rgba(148,163,184,.08)!important;border-color:var(--border)!important}
+html[data-theme="light"] .kpi-meter .km{background:transparent!important}
+html[data-theme="light"] .kpi-meter .km-lbl{color:var(--text-muted)!important}
+html[data-theme="light"] .km-val{color:var(--text-primary)!important}
+html[data-theme="light"] .km-sub.up{color:var(--green)!important}
+html[data-theme="light"] .km-sub.down{color:var(--red)!important}
+html[data-theme="light"] .km-sub.neutral{color:var(--text-muted)!important}
+html[data-theme="light"] .spot-price{color:var(--text-primary)!important}
+html[data-theme="light"] .spot-change.up{background:var(--green-soft)!important;color:var(--green)!important}
+html[data-theme="light"] .spot-change.down{background:var(--red-soft)!important;color:var(--red)!important}
+html[data-theme="light"] .sn-val{color:var(--text-primary)!important}
+html[data-theme="light"] .stat-nub.g .sn-val{color:var(--green)!important}
+html[data-theme="light"] .stat-nub.r .sn-val{color:var(--red)!important}
+html[data-theme="light"] .stat-nub{background:#0A1424!important;border-color:var(--border)!important}
+html[data-theme="light"] .sn-lbl{color:var(--text-muted)!important}
+html[data-theme="light"] .sig-table td:not([style]){color:var(--text-secondary)!important}
+html[data-theme="light"] .sig-table thead{background:#0A1424!important}
+html[data-theme="light"] .sig-table tbody tr:hover td:not([style]){background:rgba(109,61,245,.07)!important;color:var(--text-primary)!important}
+html[data-theme="light"] .sc{background:var(--bg-card)!important;box-shadow:none!important}
+html[data-theme="light"] .conf-track{background:#0A1424!important}
+html[data-theme="light"] .gauge-item{background:#08111F!important;border-color:var(--border)!important}
+html[data-theme="light"] .gi-value,html[data-theme="light"] .ws-value{color:var(--text-primary)!important}
+html[data-theme="light"] .ws-sub{color:var(--text-muted)!important}
+html[data-theme="light"] .so-w1,html[data-theme="light"] .so-w2{background:var(--green-soft)!important;color:var(--green)!important;border-color:var(--green-glow)!important}
+html[data-theme="light"] .so-l{background:var(--red-soft)!important;color:var(--red)!important;border-color:var(--red-glow)!important}
+html[data-theme="light"] .so-e{background:rgba(100,116,139,.1)!important;color:var(--text-muted)!important;border-color:var(--border)!important}
+html[data-theme="light"] .so-a{background:var(--blue-soft)!important;color:var(--blue)!important;border-color:var(--blue-glow)!important}
+html[data-theme="light"] .sd.ce{background:var(--green-soft)!important;color:var(--green)!important;border-color:var(--green-glow)!important}
+html[data-theme="light"] .sd.pe{background:var(--red-soft)!important;color:var(--red)!important;border-color:var(--red-glow)!important}
+html[data-theme="light"] .sc-pill-last.ce{color:#34D399!important;border-color:rgba(16,185,129,.4)!important}
+html[data-theme="light"] .sc-pill-last.pe{color:#FB7185!important;border-color:rgba(244,63,94,.4)!important}
+html[data-theme="light"] #signal-cards-grid .sc-eng-label{filter:none!important}
+html[data-theme="light"] .sc-histbtn:hover{color:var(--blue)!important}
+html[data-theme="light"] #signal-cards-grid .signal-card.scdir-ce{box-shadow:inset 0 -30px 44px -36px rgba(16,185,129,.55)!important}
+html[data-theme="light"] #signal-cards-grid .signal-card.scdir-pe{box-shadow:inset 0 -30px 44px -36px rgba(244,63,94,.5)!important}
+html[data-theme="light"] #auto-paper-toggle{color:#FBBF24!important}
+html[data-theme="light"] #auto-paper-toggle.active{background:linear-gradient(135deg,#10B981,#22D3EE)!important;border-color:transparent!important;color:#fff!important;box-shadow:0 2px 12px rgba(16,185,129,.4)!important}
+html[data-theme="light"] .modal{background:var(--bg-card)!important;border-color:var(--border)!important}
+html[data-theme="light"] .modal-bg{background:rgba(3,6,16,.74)!important}
+html[data-theme="light"] .alert-banner.warn{background:rgba(245,158,11,.1)!important;border-color:rgba(245,158,11,.28)!important;color:#FBBF24!important}
+html[data-theme="light"] .alert-banner.info{background:var(--blue-soft)!important;border-color:var(--blue-glow)!important;color:var(--blue)!important}
+html[data-theme="light"] .alert-banner.success{background:var(--green-soft)!important;border-color:var(--green-glow)!important;color:var(--green)!important}
+
+/* ── Page shell ── */
+.pg{max-width:1560px;margin:0 auto;padding:6px 16px 80px}
+::-webkit-scrollbar{width:10px;height:8px}
+::-webkit-scrollbar-thumb{background:#16233A;border-radius:8px;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-thumb:hover{background:#1D2C45;border:2px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Header / chrome ── */
+.wr-header{gap:12px;padding:4px 0 10px}
+.wr-live-badge{background:linear-gradient(135deg,rgba(244,63,94,.18),rgba(109,61,245,.12));border:1px solid rgba(244,63,94,.4);color:#FB7185;letter-spacing:1.1px;padding:4px 10px;box-shadow:0 0 14px rgba(244,63,94,.12)}
+.wr-title{font-size:16px;letter-spacing:2.2px;color:#F8FAFC}
+.wr-subtitle{font-size:9px;letter-spacing:1px}
+.wr-sep{color:#334155}
+.idx-group{padding:4px;border-radius:12px;background:#0A1424;border:1px solid rgba(148,163,184,.12)}
+.idx-btn{padding:6px 16px;border-radius:8px;font-size:11px;letter-spacing:.04em;color:#94A3B8}
+.idx-btn.active{background:linear-gradient(135deg,#6D3DF5,#8B5CF6);color:#fff;box-shadow:0 2px 10px rgba(109,61,245,.4)}
+.idx-btn:hover:not(.active){background:#0F1B2E;color:#E2E8F0}
+.spot-price{font-size:24px;letter-spacing:-.02em}
+.spot-change{border-radius:6px;letter-spacing:.02em}
+.session-pill{letter-spacing:.8px}
+.countdown{font-family:var(--mono);letter-spacing:.05em}
+
+/* ── KPI strip ── */
+.kpi-meter{border-radius:12px;border:1px solid rgba(148,163,184,.12);background:rgba(148,163,184,.07)}
+.kpi-meter .km{padding:8px 14px;background:transparent;transition:background .15s ease}
+.kpi-meter .km:hover{background:rgba(148,163,184,.05)}
+.kpi-meter .km:first-child{border-radius:12px 0 0 12px}
+.kpi-meter .km:last-child{border-radius:0 12px 12px 0}
+.km-lbl{font-size:8px;letter-spacing:.7px;font-weight:700}
+.km-val{font-size:13px;letter-spacing:-.01em}
+.km-sub{font-size:8px;letter-spacing:.02em}
+.km-div{height:22px;background:rgba(148,163,184,.12)}
+
+/* ── Alerts / admin / trade-mode ── */
+.alert-banner{border-radius:10px}
+.admin-strip{background:#0B1526;border-color:var(--border);border-radius:10px}
+#trade-mode-bar{background:linear-gradient(180deg,#0F1B2E,#0B1526);border-color:var(--border);border-radius:12px}
+#auto-paper-toggle,#trade-mode-bar #auto-paper-toggle{background:linear-gradient(135deg,rgba(245,158,11,.16),rgba(109,61,245,.12))!important;border-color:rgba(245,158,11,.4)!important;color:#FBBF24!important}
+#auto-paper-toggle:hover,#trade-mode-bar #auto-paper-toggle:hover{filter:brightness(1.15)}
+#auto-paper-toggle.active,#trade-mode-bar #auto-paper-toggle.active{background:linear-gradient(135deg,#10B981,#22D3EE)!important;border-color:transparent!important;color:#fff!important;box-shadow:0 2px 12px rgba(16,185,129,.4)!important}
+#trade-mode-bar .wr-btn-grad{background:linear-gradient(135deg,#6D3DF5,#8B5CF6);box-shadow:0 2px 10px rgba(109,61,245,.35)}
+
+/* ── Hero signal card ── */
+.hero{padding:22px 24px;border-radius:18px;box-shadow:var(--shadow-card)}
+.hero::before{height:2px;background:linear-gradient(90deg,transparent,rgba(109,61,245,.45),rgba(34,211,238,.3),transparent)}
+.hero::after{border-radius:18px}
+.hero.hero-buy{background:linear-gradient(160deg,rgba(16,185,129,.16),rgba(16,185,129,.03) 46%,rgba(0,0,0,0));border-color:rgba(16,185,129,.24)}
+.hero.hero-sell{background:linear-gradient(160deg,rgba(244,63,94,.16),rgba(244,63,94,.03) 46%,rgba(0,0,0,0));border-color:rgba(244,63,94,.24)}
+.hero.hero-wait{background:linear-gradient(160deg,rgba(245,158,11,.15),rgba(245,158,11,.03) 46%,rgba(0,0,0,0));border-color:rgba(245,158,11,.24)}
+.hero.hero-idle{background:linear-gradient(160deg,rgba(109,61,245,.1),rgba(109,61,245,.02) 45%,rgba(0,0,0,0));border-color:rgba(109,61,245,.26)}
+.hero-top{margin-bottom:18px}
+.hero-symbol .hero-strike{letter-spacing:-.02em}
+.hero-symbol .hero-premium strong{color:var(--blue);font-size:18px}
+.hero-pill.pill-buy{background:linear-gradient(135deg,#10B981,#0D9488);box-shadow:0 4px 16px rgba(16,185,129,.32)}
+.hero-pill.pill-sell{background:linear-gradient(135deg,#F43F5E,#E11D48);box-shadow:0 4px 16px rgba(244,63,94,.32)}
+.hero-pill.pill-wait{background:linear-gradient(135deg,#F59E0B,#D97706);box-shadow:0 4px 16px rgba(245,158,11,.32)}
+.grade-chip.aplus{background:var(--green-soft);color:var(--green);border-color:var(--green-glow)}
+.grade-chip.a{background:var(--green-soft);color:var(--green);border-color:var(--green-glow)}
+.grade-chip.b{background:var(--blue-soft);color:var(--blue);border-color:var(--blue-glow)}
+.grade-chip.c{background:var(--amber-soft);color:var(--amber);border-color:rgba(245,158,11,.24)}
+.grade-chip.d{background:var(--red-soft);color:var(--red);border-color:var(--red-glow)}
+.hero-verdict{background:#0A1424;border-left:3px solid #6D3DF5;border-radius:10px}
+.hero-kpis{gap:10px;margin-bottom:12px}
+.hero-kpi{padding:13px 10px;border-radius:12px}
+.hero-kpi.kpi-entry{background:linear-gradient(180deg,rgba(109,61,245,.18),rgba(109,61,245,.05));border-color:rgba(109,61,245,.32)}
+.hero-kpi.kpi-sl{background:linear-gradient(180deg,rgba(244,63,94,.16),rgba(244,63,94,.04));border-color:rgba(244,63,94,.3)}
+.hero-kpi.kpi-t1{background:linear-gradient(180deg,rgba(16,185,129,.16),rgba(16,185,129,.04));border-color:rgba(16,185,129,.3)}
+.hero-kpi.kpi-t2{background:linear-gradient(180deg,rgba(34,211,238,.12),rgba(109,61,245,.05));border-color:rgba(34,211,238,.26)}
+.hero-kpi:hover{transform:translateY(-1px)}
+.pl-row{gap:8px;margin-bottom:12px}
+.pl-chip{border-radius:10px}
+.reason-chip{border-radius:8px}
+.gate-pill{padding:4px 12px}
+.conf-section{border-radius:12px;background:#0A1424}
+.conf-track{background:#0A1424}
+.exit-bar{border-radius:10px;background:#0F1B2E}
+.exit-bar .ex-val{color:#F8FAFC}
+
+/* ── Section cards / accordions / tabs ── */
+.sc{background:linear-gradient(180deg,rgba(15,27,46,.65),rgba(11,21,38,.95));border-color:rgba(148,163,184,.12);border-radius:14px;padding:18px 20px;box-shadow:var(--shadow-sm)}
+.sc-hdr .sc-icon,.ssr-icon{background:var(--blue-soft);color:var(--blue);border:1px solid rgba(109,61,245,.22)}
+.sc-hdr .sc-title,.sc-hdr{color:var(--text-primary)}
+.tab-bar{background:#0A1424;border-color:var(--border);border-radius:10px}
+.tab-btn{border-radius:6px;color:#94A3B8}
+.tab-btn.active{background:linear-gradient(135deg,#6D3DF5,#8B5CF6);box-shadow:0 2px 8px rgba(109,61,245,.35)}
+.tab-btn:hover:not(.active){background:#0F1B2E;color:#E2E8F0}
+.acc-item{border-color:var(--border);border-radius:10px}
+.acc-hdr:hover{background:#0B1526}
+.widget{background:#0F1B2E;border-color:var(--border);border-radius:10px}
+
+/* ── Stats / signal history table ── */
+.stat-strip{gap:8px}
+.stat-nub{background:#0A1424;border:1px solid rgba(148,163,184,.1);border-radius:10px;min-width:58px;padding:8px 12px}
+.sn-lbl{letter-spacing:.4px}
+.sig-table{border-radius:12px}
+.sig-table thead{background:#0A1424}
+.sig-table th{color:#94A3B8;letter-spacing:.6px}
+.sig-table tbody tr:hover td{background:rgba(109,61,245,.07)}
+.sd{border-radius:5px}
+.so{border-radius:999px;letter-spacing:.4px}
+.sig-mini{border-radius:6px}
+
+/* ── Right rail ── */
+.qt-btn{background:#0F1B2E;border-color:rgba(148,163,184,.12);border-radius:10px}
+.qt-btn:hover{background:#0B1526;border-color:rgba(109,61,245,.35)}
+.qt-create-alert{border-radius:10px}
+.cg-wrap{background:#0F1B2E;border-color:rgba(148,163,184,.1);border-radius:12px}
+.cg-val{font-size:15px;letter-spacing:-.01em}
+.cg-lbl{letter-spacing:.6px}
+.gauge-item{background:#08111F;border-color:rgba(148,163,184,.1);border-radius:10px}
+.lvl-strip .lv{border-radius:8px}
+.w-stat .ws-value{font-size:13px}
+.ssr-card{border-radius:14px;padding:16px 18px}
+.ssr-icon.scalp{background:rgba(109,61,245,.16);color:#7C6FFF}
+.ssr-icon.vp{background:rgba(139,92,246,.16);color:#A78BFA}
+
+/* ── Risk gauge ── */
+.rg-card{border-radius:16px;background:linear-gradient(180deg,#0F1B2E,#0B1526);border-color:rgba(148,163,184,.12);box-shadow:var(--shadow-sm)}
+.rg-ring-track{stroke:rgba(148,163,184,.12)}
+.rg-ring-num{letter-spacing:-.02em}
+.rg-verdict.safe{background:rgba(16,185,129,.1);border-color:rgba(16,185,129,.28);color:#34D399}
+.rg-verdict.caution{background:rgba(245,158,11,.1);border-color:rgba(245,158,11,.3);color:#FBBF24}
+.rg-verdict.avoid{background:rgba(244,63,94,.1);border-color:rgba(244,63,94,.3);color:#FB7185}
+.rg-comp-track{background:rgba(148,163,184,.12)}
+.rg-factor.pos{color:rgba(52,211,153,.95)}
+.rg-factor.neg{color:rgba(251,113,133,.9)}
+.rg-card-shine{background:var(--blue);opacity:.08}
+
+/* ── Engine signal cards ── */
+#signal-cards-grid{gap:10px}
+#signal-cards-grid .signal-card{border-radius:12px;padding:12px 14px}
+#signal-cards-grid .signal-card:hover{transform:translateY(-2px)}
+.sc-eng-label{letter-spacing:.5px}
+.sc-pill-last.ce{background:linear-gradient(135deg,rgba(16,185,129,.22),rgba(16,185,129,.06));border-color:rgba(16,185,129,.4);color:#34D399}
+.sc-pill-last.pe{background:linear-gradient(135deg,rgba(244,63,94,.22),rgba(244,63,94,.06));border-color:rgba(244,63,94,.4);color:#FB7185}
+.sc-outcome-chip{border-radius:6px}
+.sc-histbtn{border-radius:8px;background:linear-gradient(135deg,rgba(109,61,245,.16),rgba(139,92,246,.1));border-color:rgba(109,61,245,.32)}
+.sc-histbtn:hover{background:linear-gradient(135deg,rgba(109,61,245,.32),rgba(139,92,246,.22))}
+.signal-card-exec-btn{border-radius:8px;font-weight:700}
+
+/* ── Modals ── */
+.modal-bg{background:rgba(3,6,16,.74);backdrop-filter:blur(10px)}
+.modal{border:1px solid rgba(148,163,184,.18);border-radius:18px;box-shadow:var(--shadow-lg)}
+.modal-close{border-radius:8px}
+
+/* ── Responsive density ── */
+@media(max-width:1024px){.hero{padding:20px 18px}}
+@media(max-width:768px){.pg{padding:4px 12px 70px}.hero{padding:18px 14px}.hero-kpis{grid-template-columns:1fr 1fr}.hero-kpis.three{grid-template-columns:1fr 1fr}.sc{padding:14px 14px}.wr-layout{gap:10px}}
+@media(max-width:480px){.hero-kpis{grid-template-columns:1fr 1fr}.hero{padding:16px 12px}.wr-header{gap:8px}.idx-btn{padding:5px 12px}}
+
+/* ── PRO FOCUS: key numbers + primary actions ── */
+
+/* Minimal hairline dividers everywhere */
+.kpi-meter,.hero,.sc,.sig-table,.modal,#trade-mode-bar,.widget,.qt-btn,.cg-wrap,.exit-bar{border-width:1px;border-style:solid}
+.acc-hdr,.sig-table td,.sig-table th,.hs-row{border-bottom:1px solid rgba(148,163,184,.08)}
+.sig-table tbody tr:last-child td{border-bottom:none}
+
+/* Primary actions → vivid violet gradient + glow + hover lift */
+html .fetch-btn{background:linear-gradient(135deg,#6D3DF5,#8B5CF6);border:1px solid rgba(139,92,246,.5);color:#fff;box-shadow:0 2px 12px rgba(109,61,245,.35);transition:all .18s ease}
+html .fetch-btn:hover{filter:brightness(1.12);box-shadow:0 4px 18px rgba(109,61,245,.5);transform:translateY(-1px)}
+html[data-theme="light"] .fetch-btn{background:linear-gradient(135deg,#6D3DF5,#8B5CF6)!important;color:#fff!important;border-color:rgba(139,92,246,.5)!important;box-shadow:0 2px 12px rgba(109,61,245,.35)!important}
+.signal-card-exec-btn{background:linear-gradient(135deg,#6D3DF5,#8B5CF6)!important;color:#fff!important;border-color:transparent!important;box-shadow:0 2px 12px rgba(109,61,245,.45);letter-spacing:.3px;transition:all .18s ease}
+.signal-card-exec-btn:hover{filter:brightness(1.15);transform:translateY(-1px);box-shadow:0 5px 18px rgba(109,61,245,.55)}
+#auto-paper-toggle,#trade-mode-bar #auto-paper-toggle{box-shadow:0 0 14px rgba(245,158,11,.22)}
+.sc-histbtn{box-shadow:0 2px 8px rgba(109,61,245,.25)}
+.sc-histbtn:hover{transform:translateY(-1px)}
+.wr-btn-grad{box-shadow:0 2px 12px rgba(109,61,245,.4)}
+.wr-btn-grad:hover{filter:brightness(1.12);transform:translateY(-1px)}
+#exec-mode-badge{box-shadow:0 0 8px rgba(109,61,245,.3)}
+#signal-cards-grid .signal-card:hover{box-shadow:0 8px 24px -12px rgba(109,61,245,.35);border-color:rgba(109,61,245,.3)}
+
+/* LTP — live option premium (hero) */
+.hero-index{font-size:10px;letter-spacing:.02em}
+#rt-opt-ltp{color:#22D3EE;font-size:22px;letter-spacing:.02em;text-shadow:0 0 16px rgba(34,211,238,.4);padding:0 6px;border-left:2px solid rgba(34,211,238,.35)}
+
+/* Targets / Stop Loss / Entry — eye-catching value colors */
+#entry-lo-val{color:#A78BFA;text-shadow:0 0 12px rgba(139,92,246,.35)}
+#sl-val{color:#FB7185;text-shadow:0 0 12px rgba(244,63,94,.4)}
+#t1-val{color:#34D399;text-shadow:0 0 12px rgba(16,185,129,.35)}
+#t2-val{color:#67E8F9;text-shadow:0 0 12px rgba(34,211,238,.35)}
+.hero-kpi .hk-sub{font-size:8px;color:#94A3B8;letter-spacing:.3px}
+#sl-val,#t1-val,#t2-val,#entry-lo-val{font-size:22px}
+
+/* Header spot LTP */
+.spot-price{color:#F8FAFC;text-shadow:0 0 14px rgba(109,61,245,.28)}
+.spot-change{border:1px solid transparent}
+.spot-change.up{border-color:rgba(16,185,129,.4);box-shadow:0 0 10px rgba(16,185,129,.18)}
+.spot-change.down{border-color:rgba(244,63,94,.4);box-shadow:0 0 10px rgba(244,63,94,.18)}
+
+/* Engine-card live LTP */
+#signal-cards-grid .sc-live-ltp{font-size:12px!important;text-shadow:0 0 10px rgba(34,211,238,.3)}
+
+/* ════════════════════════════════════════════════════════════════════
+   TERMINAL DENSITY (v3) — Bloomberg/TradingView-style institutional
+   refinement: compact 4/8px rhythm, smaller hero, prominent LTP &
+   Entry/SL/T1/T2, explicit button hierarchy, tabular numerals.
+   Dark-only; safe overrides that preserve every functional element.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Tabular numerals for all market data */
+.km-val,.cg-val,.sc-live-ltp,.rg-ring-num,.spot-price,#rt-opt-ltp,.hero-kpi .hk-value,.sig-table td,.countdown,.hdr-chip .val{font-variant-numeric:tabular-nums}
+
+/* ── Page shell / main content density ── */
+.main-content{padding:calc(8px + var(--hdr-h)) 22px 30px}
+.wr-header{gap:10px;padding:2px 0 8px}
+.wr-title{font-size:14px;letter-spacing:2px}
+.wr-subtitle{font-size:8px;letter-spacing:.8px}
+.idx-btn{padding:5px 13px;font-size:10px}
+.spot-price{font-size:28px;letter-spacing:-.02em}
+.spot-change{font-size:10px;padding:2px 8px}
+
+/* ── Top market quote bar → compact terminal tape ── */
+.hdr-ticker{gap:4px;padding:0 10px}
+.hdr-chip{background:transparent;border:none;padding:3px 9px;gap:7px;border-radius:6px}
+.hdr-chip:hover{background:rgba(109,61,245,.07);border:none}
+.hdr-chip .idx{font-size:8px;font-weight:700;letter-spacing:.45px}
+.hdr-chip .val{font-size:12px;font-weight:700}
+.hdr-chip .chg{font-size:10px}
+.hdr-divider{height:16px;margin:0 4px}
+.hdr-right{gap:8px;padding:0 8px}
+html[data-theme="light"] .hdr-chip{background:transparent!important;border:none!important}
+html[data-theme="light"] .hdr-chip:hover{background:rgba(109,61,245,.07)!important}
+html[data-theme="light"] .hdr-chip .val{color:#F8FAFC!important}
+html[data-theme="light"] .hdr-chip .idx{color:#64748B!important}
+
+/* ── KPI strip / alerts / admin / trade-mode ── */
+.kpi-meter .km{padding:6px 12px}
+.km-lbl{font-size:8px;letter-spacing:.6px}
+.km-val{font-size:13px;font-weight:700}
+.km-sub{font-size:8px}
+.alert-banner{padding:7px 12px;border-radius:8px}
+.admin-strip{padding:5px 10px;border-radius:8px}
+.admin-strip .fetch-btn{height:28px;padding:0 12px;font-size:9.5px;border-radius:7px}
+#trade-mode-bar{padding:5px 10px!important;border-radius:10px}
+#mode-btn-paper,#mode-btn-live{padding:3px 13px!important;font-size:9.5px!important;border-radius:14px!important}
+
+/* ── Hero — dense command card ── */
+.hero{padding:16px 18px;border-radius:14px}
+.hero::after{border-radius:14px}
+.hero-top{margin-bottom:10px}
+.hero-symbol .hero-strike{font-size:clamp(32px,3.6vw,40px);line-height:1;margin-bottom:3px}
+.hero-symbol .hero-index{font-size:10px}
+.hero-symbol .hero-premium{font-size:11px}
+.hero-pill{padding:5px 14px;font-size:11px}
+.hero-meta{gap:6px}
+.hero-verdict{padding:7px 12px;margin-bottom:8px;font-size:11px;line-height:1.5}
+.hero-kpis{gap:8px;margin-bottom:8px}
+.hero-kpi{padding:9px 8px;border-radius:10px;border-top-width:3px}
+.hero-kpi.kpi-entry{border-top-color:#6D3DF5}
+.hero-kpi.kpi-sl{border-top-color:#F43F5E}
+.hero-kpi.kpi-t1{border-top-color:#10B981}
+.hero-kpi.kpi-t2{border-top-color:#22D3EE}
+.hero-kpi .hk-label{font-size:8.5px;letter-spacing:.5px}
+.hero-kpi .hk-value{font-size:24px;letter-spacing:-.02em;line-height:1.15}
+.pl-row{margin-bottom:8px}
+.pl-chip{padding:6px 10px}
+.pl-label{font-size:8.5px}
+.pl-value{font-size:13px}
+.reason-grid{margin-bottom:8px}
+.reason-chip{padding:5px 8px;font-size:9px}
+.conf-section{padding:10px 12px;border-radius:10px}
+.conf-track{margin-bottom:8px}
+.exit-bar{padding:6px 10px;font-size:9px}
+
+/* ── LTP + Entry/SL/T1/T2 — brightest data on the card ── */
+#rt-opt-ltp{font-size:24px;padding:0 8px;border-left-width:3px}
+#entry-lo-val,#sl-val,#t1-val,#t2-val{font-size:24px}
+
+/* ── Button hierarchy (34–42px action height) ── */
+html .fetch-btn{height:30px;padding:0 12px;font-size:10px;letter-spacing:.4px;border-radius:7px}
+#execute-trade-btn{height:42px;padding:0 22px!important;font-size:12.5px!important;letter-spacing:.3px;border-radius:10px!important}
+#ot-buy-btn{border-radius:10px;font-size:12.5px}
+/* Secondary (outlined) — calm, no glow */
+html .wr-btn-grad{background:rgba(109,61,245,.12)!important;border:1px solid rgba(139,92,246,.35)!important;color:#C4B5FD!important;box-shadow:none!important}
+html .wr-btn-grad:hover{background:rgba(109,61,245,.22)!important;filter:none!important;transform:translateY(-1px)!important;box-shadow:none!important}
+.sc-histbtn{background:rgba(109,61,245,.08);border:1px solid rgba(109,61,245,.22);box-shadow:none}
+.sc-histbtn:hover{transform:translateY(-1px)}
+#auto-paper-toggle,#trade-mode-bar #auto-paper-toggle{box-shadow:none}
+.signal-card-exec-btn{letter-spacing:.4px}
+
+/* ── Two-column density ── */
+.wr-layout{gap:10px}
+.wr-left,.wr-right{gap:8px}
+
+/* ── Section cards / tabs / accordions ── */
+.sc{padding:12px 14px;border-radius:12px}
+.sc-hdr{gap:8px}
+.sc-hdr .sc-icon,.ssr-icon{width:28px;height:28px;font-size:12px}
+.sc-hdr .sc-title{font-size:12px;letter-spacing:.6px}
+.tab-bar{padding:3px;gap:4px;border-radius:8px}
+.tab-btn{padding:5px 10px;font-size:9px;border-radius:6px}
+.acc-hdr{padding:8px 10px;font-size:12px}
+.widget{padding:10px 12px}
+.stat-nub{padding:6px 10px;border-radius:8px;min-width:52px}
+.sn-lbl{font-size:7.5px;letter-spacing:.4px}
+.sn-val{font-size:14px}
+.sig-table th{font-size:8.5px;letter-spacing:.5px;padding:6px 8px}
+.sig-table td{font-size:10.5px;padding:5px 8px}
+.so{padding:2px 8px;font-size:9px}
+.sd{border-radius:5px}
+
+/* ── Right rail density ── */
+.ssr-card{padding:12px 14px;border-radius:12px}
+.qt-grid{gap:6px;margin-bottom:6px}
+.qt-btn{padding:8px 10px;min-height:38px;border-radius:9px}
+.qt-btn .qt-icon{width:23px;height:23px;border-radius:6px}
+.cg-wrap{padding:10px 12px;border-radius:10px}
+.gauge-item{padding:8px 10px}
+.lvl-strip .lv{padding:5px 8px}
+.w-stat .ws-value{font-size:13px}
+
+/* ── Risk gauge — compact ring, big number ── */
+.rg-ring-wrap{width:102px;height:102px;margin-bottom:8px}
+.rg-ring-num{font-size:26px}
+.rg-card{padding:12px;border-radius:14px}
+
+/* ── Engine signal cards — dense grid ── */
+#signal-cards-grid{gap:8px}
+#signal-cards-grid .signal-card{padding:10px 12px;border-radius:10px}
+#signal-cards-grid .signal-card:hover{transform:translateY(-1px)}
+
+/* ── Sidebar compaction (page-scoped) ── */
+.nav-item{padding:6px 10px;margin:1px 8px;border-radius:8px}
+.nav-item.active{border-left:3px solid #8B5CF6}
+.nav-item .nav-ico{width:26px;height:26px;border-radius:7px;font-size:12px}
+
+/* ── Responsive ── */
+@media(max-width:1200px){
+  .spot-price{font-size:25px}
+  .hero-kpi .hk-value,#rt-opt-ltp{font-size:22px}
+}
+@media(max-width:1024px){
+  .main-content{padding:calc(8px + var(--hdr-h)) 16px 26px}
+  .hero{padding:14px 16px}
+  .hero-symbol .hero-strike{font-size:clamp(30px,4vw,36px)}
+  .spot-price{font-size:24px}
+  #execute-trade-btn{height:38px}
+}
+@media(max-width:768px){
+  .main-content{padding:calc(6px + var(--hdr-h)) 12px 72px}
+  .wr-header{gap:8px}
+  .wr-title{font-size:12px}
+  .spot-price{font-size:22px}
+  .hero{padding:12px 14px}
+  .hero-symbol .hero-strike{font-size:clamp(28px,6vw,32px)}
+  .hero-kpi .hk-value,#rt-opt-ltp,#entry-lo-val,#sl-val,#t1-val,#t2-val{font-size:20px}
+  .hero-pill{padding:4px 12px;font-size:10px}
+  .sc{padding:12px 12px}
+}
+@media(max-width:480px){
+  .spot-price{font-size:20px}
+  .hero-symbol .hero-strike{font-size:clamp(26px,7vw,30px)}
+  .hdr-right{gap:6px;padding:0 6px}
+}
+[data-theme="light"] #auto-paper-toggle{box-shadow:none!important}
+[data-theme="light"] .sc-histbtn{background:rgba(109,61,245,.08)!important}
+
+/* ═══════════════════════════════════════════════════════════════
+   TRADER-FIRST UX — FINAL HIERARCHY PASS
+   Glance order: INDEX+LTP → OPTION → OPTION LTP → ENTRY/SL/T1/T2 →
+   RISK/REWARD → ACTION → CONFIDENCE → CONDITIONS → CONTEXT
+   ═══════════════════════════════════════════════════════════════ */
+
+/* 1 ─ INDEX + underlying LTP — strongest number in the chrome */
+.spot-price{font-size:30px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.spot-price{color:#F8FAFC}
+
+/* 2/3 ─ OPTION contract + OPTION LTP (cyan, small glow) */
+.hero{padding:10px 14px}
+.hero-top{margin-bottom:4px}
+@media (min-width:1201px){.hero-symbol .hero-strike{font-size:clamp(32px,3.4vw,38px);font-weight:800}}
+.hero-index{font-size:10px;font-weight:700;letter-spacing:.4px}
+.hero-index .hero-premium{font-size:9px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted)}
+#rt-opt-ltp{font-size:26px;font-weight:800;color:#22D3EE;font-variant-numeric:tabular-nums;text-shadow:0 0 14px rgba(34,211,238,.35);border-left:3px solid #22D3EE;background:rgba(34,211,238,.07);padding:1px 8px;border-radius:4px}
+
+/* 4 ─ ENTRY / SL / T1 / T2 — the anchor trade levels */
+.hero-kpis{margin-bottom:8px;gap:8px}
+.hero-kpi{padding:4px 6px;min-height:56px;border-top-width:3px;border-top-style:solid;border-radius:10px}
+.hero-kpi .hk-label{font-size:9px;letter-spacing:.6px}
+.hero-kpi .hk-value{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums}
+.hero-kpi .hk-sub{font-size:8.5px;font-weight:700}
+
+/* RISK / REWARD strip — red loss · green profit */
+.pl-row{margin-bottom:4px;gap:6px}
+.pl-chip{padding:5px 8px;border-radius:8px}
+.pl-chip .pl-label{font-size:8px;letter-spacing:.5px}
+.pl-chip .pl-value{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+#pnl-loss{color:#F43F5E!important}
+#pnl-t1,#pnl-t2{color:#10B981!important}
+
+/* AI verdict — 2-line max; must not push trade levels down */
+.hero-verdict{font-size:10.5px;line-height:1.45;padding:5px 10px;margin-bottom:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hero [style*="margin-bottom:12px"]{margin-bottom:8px!important}
+
+/* 7 ─ CONFIDENCE — compact horizontal (small footprint, not a gauge) */
+.conf-section{gap:6px;padding:8px 10px;margin-bottom:6px;border-radius:10px}
+.conf-track{height:5px}
+.conf-confidence{font-size:11px;margin-top:-3px}
+
+/* Exit rule bar (capital · R:R · exit rule) */
+.exit-bar{gap:6px;padding:6px 10px;border-radius:8px;margin-top:6px}
+.exit-bar .ex{font-size:9px}
+.exit-bar .ex-val{font-size:12.5px;font-weight:800;font-variant-numeric:tabular-nums}
+
+/* 5 ─ ACTION — clear primary vs secondary vs tertiary */
+#execute-trade-section{padding:10px 12px!important}
+#execute-trade-btn{height:44px!important;padding:0 22px!important;font-size:13px!important;letter-spacing:.4px;border-radius:10px!important}
+#more-analysis-toggle{background:linear-gradient(180deg,rgba(15,27,46,.9),rgba(11,21,38,.95))!important;color:#C4B5FD!important;border:1px solid rgba(109,61,245,.4);letter-spacing:.3px;padding:8px 14px}
+#more-analysis-toggle:hover{border-color:rgba(139,92,246,.7);background:#0F1B2E!important}
+.admin-strip .fetch-btn{height:26px;padding:0 10px;font-size:9px;letter-spacing:.3px}
+
+/* 8 ─ KPI STRIP — single terminal tape */
+.kpi-meter .km{padding:5px 10px}
+.kpi-meter .km-lbl{font-size:8px;letter-spacing:.6px}
+.km-div{height:18px}
+.km-val{font-size:12.5px;font-weight:700}
+
+/* SIGNAL ENGINE CARDS — compact; WAIT very subdued, ACTIVE accented */
+#signal-cards-grid .signal-card{gap:5px!important;padding:8px 10px}
+.signal-card.sc-wait{opacity:.52;border-color:rgba(148,163,184,.1)!important}
+.signal-card.sc-wait .hero-pill{background:rgba(148,163,184,.1);border:1px solid rgba(148,163,184,.2);color:#94A3B8;box-shadow:none}
+.signal-card.sc-wait:hover{transform:none}
+.signal-card.sc-active{outline:1px solid rgba(139,92,246,.4);outline-offset:1px}
+.signal-card-exec-btn{height:34px}
+
+/* RIGHT RAIL — compact, priority order: context → global → tools → events → SMC → risk */
+#wr-right-panel>#ctx-section{order:1}
+#wr-right-panel>#wr-global{order:2}
+#wr-right-panel>#wr-tools{order:3}
+#wr-right-panel>#events-section{order:4}
+#wr-right-panel>#smc-section{order:5}
+#wr-right-panel>#wr-footer-panel{order:6}
+#wr-right-panel .sc{padding:10px 12px}
+#wr-right-panel .sc>div[style*="margin-bottom:10px"]{margin-bottom:6px!important}
+.sc-title{font-size:11px}
+.wr-gauge-row{gap:6px;margin:6px 0}
+.lvl-strip{gap:4px}
+
+/* RISK GAUGE — compact ring, prominent score */
+.rg-ring-wrap{width:96px;height:96px;margin-bottom:6px}
+.rg-ring-num{font-size:24px;font-weight:800}
+.rg-card{padding:10px;border-radius:12px}
+
+/* SIDEBAR — active item: violet left indicator + subtle violet bg (dark only) */
+html:not([data-theme="light"]) .nav-item.active{background:linear-gradient(90deg,rgba(109,61,245,.24),rgba(109,61,245,.07))!important;color:#F8FAFC!important;border:1px solid rgba(139,92,246,.32);border-left:3px solid #8B5CF6}
+
+/* ── SIGNAL-ONLY: drop non-signal clutter, crystal-clear type ── */
+.reason-chip[data-label="GIFT Nifty"]{display:none}
+.reason-grid{gap:3px;margin-bottom:8px}
+.reason-chip{font-size:11px;font-weight:600;padding:5px 8px;border-radius:6px}
+.reason-chip .rc-icon{width:13px;height:13px;font-size:7px}
+.reason-chip .text-xs{font-size:10px;color:#94A3B8}
+.gate-pill{font-size:9px;padding:2px 9px;border-radius:20px}
+.hero-top{margin-bottom:2px}
+.pl-chip .pl-label{font-size:9px}
+.hero-verdict{color:#CBD5E1;-webkit-font-smoothing:antialiased}
+.pg,.hero,.banner-wrap,.signal-cards .signal-card,.sig-table{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility}
 </style>
 {% endblock %}
 
@@ -854,7 +1493,7 @@
   </div>
   <div class="reason-grid" id="conditions-list">
     {% for c in st.conditions %}
-    <div class="reason-chip {% if c.met %}met{% else %}unmet{% endif %}">
+    <div class="reason-chip {% if c.met %}met{% else %}unmet{% endif %}" data-label="{{ c.label }}">
       <span class="rc-icon">{{ c.met|yesno:"✓,✗" }}</span>
       <span>{{ c.label }}</span>
       {% if c.value %}<span class="text-muted text-xs">{{ c.value }}</span>{% endif %}
@@ -914,6 +1553,51 @@
   {% endif %}
 </div>
 {% endwith %}
+
+<!-- ── Execute This Signal ── -->
+{% if decision.short_term_trade.from_db or not is_tradeable_now %}
+<div id="execute-trade-section" style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px;display:flex;align-items:center;gap:10px">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+  <span style="font-size:10px;color:var(--text-secondary)">Market closed · Signal history display only · Trading resumes at 9:15 AM IST</span>
+  <a href="/autotrade/open-trades/" style="margin-left:auto;font-size:9px;font-weight:600;color:var(--blue);text-decoration:none;padding:4px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:6px;white-space:nowrap">Open Trades</a>
+</div>
+{% else %}
+<div id="execute-trade-section" style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    <span style="font-size:10px;font-weight:700;color:var(--text-primary);text-transform:uppercase;letter-spacing:.4px">Execute This Signal</span>
+    <span id="exec-mode-badge" style="font-size:8px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--blue-soft);color:var(--blue);margin-left:4px">PAPER</span>
+  </div>
+  <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;padding:8px 10px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px">
+    <input type="checkbox" id="risk-agree-check" onchange="onAgreeChange(this)" style="margin-top:2px;accent-color:var(--blue);width:14px;height:14px;flex-shrink:0">
+    <span style="font-size:10px;color:var(--text-secondary);line-height:1.4">I understand this trade carries risk. I have reviewed the entry conditions above. This is my own decision.</span>
+  </label>
+  <button id="execute-trade-btn" onclick="executeTradeNow()" disabled
+    style="width:100%;padding:11px;border:none;border-radius:var(--radius-sm);background:rgba(255,255,255,.05);color:var(--text-muted);font-size:12px;font-weight:700;cursor:not-allowed;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+    <span id="execute-btn-label">Tick the box above to enable</span>
+  </button>
+  <div id="execute-trade-result" style="display:none;margin-top:8px;padding:8px 10px;border-radius:var(--radius-sm);font-size:10px;line-height:1.5"></div>
+  <div id="see-open-trades-btn" style="display:none;margin-top:8px;text-align:center">
+    <a href="/autotrade/open-trades/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 18px;background:var(--green-soft);border:1px solid var(--green-glow);border-radius:var(--radius-sm);color:var(--green);font-size:11px;font-weight:700;text-decoration:none">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+      See Live Open Trades
+    </a>
+  </div>
+  <div id="signal-exec-data"
+    data-index="{{ index }}"
+    data-strike="{{ decision.short_term_trade.strike|default:'' }}"
+    data-side="{{ decision.short_term_trade.side|default:'' }}"
+    data-prem="{{ decision.short_term_trade.prem|default:0 }}"
+    data-entry-lo="{{ decision.short_term_trade.entry_lo|default:0 }}"
+    data-sl-pct="{{ decision.short_term_trade.sl_pct|default:25 }}"
+    data-t1-pct="{{ decision.short_term_trade.t1_pct|default:35 }}"
+    data-sl="{{ decision.short_term_trade.sl|default:0 }}"
+    data-t1="{{ decision.short_term_trade.t1|default:0 }}"
+    data-lot="{{ expert_plan.lot_size|default:65 }}"
+    style="display:none"></div>
+</div>
+{% endif %}{# /from_db check #}
 
 {% if top_buys %}
 <!-- ── TOP OPTION BUYS — best live setup per index, engine-weight ranked ── -->
@@ -1071,50 +1755,7 @@
 </div>
 {% endif %}
 
-<!-- ── Execute This Signal ── -->
-{% if decision.short_term_trade.from_db or not is_tradeable_now %}
-<div id="execute-trade-section" style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px;display:flex;align-items:center;gap:10px">
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--text-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-  <span style="font-size:10px;color:var(--text-secondary)">Market closed · Signal history display only · Trading resumes at 9:15 AM IST</span>
-  <a href="/autotrade/open-trades/" style="margin-left:auto;font-size:9px;font-weight:600;color:var(--blue);text-decoration:none;padding:4px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:6px;white-space:nowrap">Open Trades</a>
-</div>
-{% else %}
-<div id="execute-trade-section" style="margin-top:8px;background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:12px 14px">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-    <span style="font-size:10px;font-weight:700;color:var(--text-primary);text-transform:uppercase;letter-spacing:.4px">Execute This Signal</span>
-    <span id="exec-mode-badge" style="font-size:8px;font-weight:700;padding:2px 8px;border-radius:10px;background:var(--blue-soft);color:var(--blue);margin-left:4px">PAPER</span>
-  </div>
-  <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;padding:8px 10px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);margin-bottom:8px">
-    <input type="checkbox" id="risk-agree-check" onchange="onAgreeChange(this)" style="margin-top:2px;accent-color:var(--blue);width:14px;height:14px;flex-shrink:0">
-    <span style="font-size:10px;color:var(--text-secondary);line-height:1.4">I understand this trade carries risk. I have reviewed the entry conditions above. This is my own decision.</span>
-  </label>
-  <button id="execute-trade-btn" onclick="executeTradeNow()" disabled
-    style="width:100%;padding:11px;border:none;border-radius:var(--radius-sm);background:rgba(255,255,255,.05);color:var(--text-muted);font-size:12px;font-weight:700;cursor:not-allowed;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px">
-    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-    <span id="execute-btn-label">Tick the box above to enable</span>
-  </button>
-  <div id="execute-trade-result" style="display:none;margin-top:8px;padding:8px 10px;border-radius:var(--radius-sm);font-size:10px;line-height:1.5"></div>
-  <div id="see-open-trades-btn" style="display:none;margin-top:8px;text-align:center">
-    <a href="/autotrade/open-trades/" style="display:inline-flex;align-items:center;gap:6px;padding:8px 18px;background:var(--green-soft);border:1px solid var(--green-glow);border-radius:var(--radius-sm);color:var(--green);font-size:11px;font-weight:700;text-decoration:none">
-      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-      See Live Open Trades
-    </a>
-  </div>
-  <div id="signal-exec-data"
-    data-index="{{ index }}"
-    data-strike="{{ decision.short_term_trade.strike|default:'' }}"
-    data-side="{{ decision.short_term_trade.side|default:'' }}"
-    data-prem="{{ decision.short_term_trade.prem|default:0 }}"
-    data-entry-lo="{{ decision.short_term_trade.entry_lo|default:0 }}"
-    data-sl-pct="{{ decision.short_term_trade.sl_pct|default:25 }}"
-    data-t1-pct="{{ decision.short_term_trade.t1_pct|default:35 }}"
-    data-sl="{{ decision.short_term_trade.sl|default:0 }}"
-    data-t1="{{ decision.short_term_trade.t1|default:0 }}"
-    data-lot="{{ expert_plan.lot_size|default:65 }}"
-    style="display:none"></div>
-</div>
-{% endif %}{# /from_db check #}
+<!-- ── Execute This Signal → relocated to sit directly under the trade decision (above Top Option Buys) ── -->
 
 {% else %}
 <div class="hero hero-idle" id="wait-signal-card">
@@ -1191,12 +1832,12 @@
       <span style="font-size:8px;color:var(--text-muted)">30d · <span id="stats-wr-count">{{ signal_stats.wins|default:0 }}W/{{ signal_stats.losses|default:0 }}L</span></span>
     </div>
     <div class="stat-strip" id="stats-strip">
-      <div class="stat-nub n"><span class="sn-val">{{ signal_stats.total|default:0 }}</span><span class="sn-lbl">Total</span></div>
+      <div class="stat-nub n"><span class="sn-val">{{ signal_stats.total|default:0 }}</span><span class="sn-lbl">Closed main</span></div>
       <div class="stat-nub g"><span class="sn-val">{{ signal_stats.win_rate|floatformat:0|default:0 }}%</span><span class="sn-lbl">Win Rate</span></div>
       <div class="stat-nub g"><span class="sn-val">{{ signal_stats.wins|default:0 }}</span><span class="sn-lbl">Wins</span></div>
       <div class="stat-nub r"><span class="sn-val">{{ signal_stats.losses|default:0 }}</span><span class="sn-lbl">Losses</span></div>
       <div class="stat-nub n"><span class="sn-val">{{ signal_stats.expired|default:0 }}</span><span class="sn-lbl">Expired</span></div>
-      <div class="stat-nub n"><span class="sn-val">{{ signal_stats.avg_pnl|floatformat:1 }}%</span><span class="sn-lbl">Avg P&amp;L</span></div>
+      <div class="stat-nub n"><span class="sn-val">{% if signal_stats.avg_pnl is not None %}{{ signal_stats.avg_pnl|floatformat:1 }}%{% else %}—{% endif %}</span><span class="sn-lbl">Avg P&amp;L</span></div>
     </div>
     <!-- Per-strategy snippets: name, count, win rate, avg P&L — one per strategy -->
     <div id="strategy-snippet-strip" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
@@ -1206,7 +1847,7 @@
         <div style="font-size:10px;color:var(--text-secondary)">
           <strong style="color:var(--text-primary)">{{ sn.total }}</strong> signals ·
           <strong style="color:{% if sn.win_rate >= 50 %}var(--green){% else %}var(--red){% endif %}">{{ sn.win_rate }}% WR</strong> ·
-          <strong style="{% if sn.avg_pnl > 0 %}color:var(--green){% elif sn.avg_pnl < 0 %}color:var(--red){% endif %}">{{ sn.avg_pnl }}%</strong> avg
+          <strong style="{% if sn.avg_pnl is not None and sn.avg_pnl > 0 %}color:var(--green){% elif sn.avg_pnl is not None and sn.avg_pnl < 0 %}color:var(--red){% endif %}">{% if sn.avg_pnl is not None %}{{ sn.avg_pnl }}%{% else %}—{% endif %}</strong> avg
         </div>
       </div>
       {% endfor %}
@@ -1248,7 +1889,7 @@
             <td>{{ s.target1|floatformat:1 }}</td>
             <td class="col-t2">{{ s.target2|floatformat:1 }}</td>
             <td><span class="so {{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
-            <td style="font-weight:700;{% if s.pnl_pct > 0 %}color:var(--green){% elif s.pnl_pct < 0 %}color:var(--red){% endif %}">{{ s.pnl_pct|floatformat:1 }}%</td>
+            <td style="font-weight:700;{% if s.pnl_pct is not None and s.pnl_pct > 0 %}color:var(--green){% elif s.pnl_pct is not None and s.pnl_pct < 0 %}color:var(--red){% endif %}">{% if s.pnl_pct is not None %}{{ s.pnl_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -1337,13 +1978,13 @@
       <div class="cg-sub" style="color:var(--text-muted)">{{ pcr_signal|default:"" }}</div>
     </div>
     <!-- DTE Gauge -->
-    <div class="cg-wrap" data-val="{{ dte|default:3 }}" data-max="7" data-state="{% if dte and dte <= 1 %}high{% elif dte and dte <= 3 %}mid{% else %}low{% endif %}">
+    <div class="cg-wrap" data-val="{{ dte }}" data-max="7" data-state="{% if dte is not None and dte <= 1 %}high{% elif dte is not None and dte <= 3 %}mid{% else %}low{% endif %}">
       <svg viewBox="0 0 72 72" width="62" height="62" style="display:block;overflow:visible">
         <circle cx="36" cy="36" r="28" fill="none" stroke="rgba(255,255,255,.06)" stroke-width="6"/>
         <circle cx="36" cy="36" r="28" fill="none" stroke="#22C55E" stroke-width="6" stroke-linecap="round"
           stroke-dasharray="175.9" stroke-dashoffset="175.9" transform="rotate(-90 36 36)" class="cg-ring"/>
       </svg>
-      <div class="cg-val" id="ai-dte">{{ dte|default:"--" }}</div>
+      <div class="cg-val" id="ai-dte">{{ dte }}</div>
       <div class="cg-lbl">DTE</div>
       <div class="cg-sub" style="color:var(--text-muted)">Days Left</div>
     </div>
@@ -1695,7 +2336,7 @@
       <span style="font-size:14px;font-weight:800;color:var(--text-primary)">Why This Trade?</span>
       <button class="modal-close" onclick="closeWhyModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
-    <div id="why-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if why_content %}{{ why_content|safe }}{% else %}<p style="color:var(--text-muted)">No detailed analysis available.</p>{% endif %}</div>
+    <div id="why-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if why_content %}{{ why_content }}{% else %}<p style="color:var(--text-muted)">No detailed analysis available.</p>{% endif %}</div>
     <button class="fetch-btn" style="margin-top:14px;width:100%;justify-content:center;display:flex" onclick="closeWhyModal()">Close</button>
   </div>
 </div>
@@ -1706,7 +2347,7 @@
       <span style="font-size:14px;font-weight:800;color:var(--text-primary)">🌙 Night Plan</span>
       <button class="modal-close" onclick="closeNpModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
-    <div id="np-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if night_plan %}{{ night_plan|safe }}{% else %}<p style="color:var(--text-muted)">Night plan not available.</p>{% endif %}</div>
+    <div id="np-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if night_plan %}{{ night_plan }}{% else %}<p style="color:var(--text-muted)">Night plan not available.</p>{% endif %}</div>
     <button class="fetch-btn" style="margin-top:14px;width:100%;justify-content:center;display:flex" onclick="closeNpModal()">Close</button>
   </div>
 </div>
@@ -1717,7 +2358,7 @@
       <span style="font-size:14px;font-weight:800;color:var(--text-primary)">Reversal Analysis</span>
       <button class="modal-close" onclick="closeReversalModal()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
     </div>
-    <div id="reversal-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if reversal_detail %}{{ reversal_detail|safe }}{% else %}<p style="color:var(--text-muted)">No detail available.</p>{% endif %}</div>
+    <div id="reversal-modal-content" style="font-size:11px;line-height:1.6;color:var(--text-secondary)">{% if reversal_detail %}{{ reversal_detail }}{% else %}<p style="color:var(--text-muted)">No detail available.</p>{% endif %}</div>
     <button class="fetch-btn" style="margin-top:14px;width:100%;justify-content:center;display:flex" onclick="closeReversalModal()">Close</button>
   </div>
 </div>
@@ -1797,12 +2438,16 @@ if (window.lucide) window.lucide.createIcons();
   window.WR_CFG={isLive:{{ is_market_closed|yesno:"false,true" }},index:'{{ index|escapejs }}',csrf:'{{ csrf_token|escapejs }}',signalUrl:'/marketdata/api/signal-state/',quoteUrl:'/marketdata/api/live-quotes/',resolveUrl:'/marketdata/force-generate-signal/',nightPlanUrl:'/marketdata/api/night-plan/'};
   var CFG=window.WR_CFG;
   var $=function(id){return document.getElementById(id)};
+  // IST trading window check — guards against polling drill-down on pages left
+  // open across close/evening/weekend (backend already returns cached results;
+  // this additionally stops the XHRs entirely).
+  function WR_LIVE(){var p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"numeric",minute:"numeric",hour12:false}).formatToParts(new Date()),o={};p.forEach(function(x){o[x.type]=x.value});var liveW=(["Mon","Tue","Wed","Thu","Fri"]).indexOf(o.weekday)>=0,t=parseInt(o.hour,10)*60+parseInt(o.minute,10);return liveW&&t>=555&&t<=930}
 
   function upCountdown(){var e=$("countdown-timer");if(!e)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),d=i.getDay();if(d===0||d===6){e.textContent="WEEKEND";return}var t=h*60+m;if(t<555){e.textContent="⏳ "+(555-t)+"m to open"}else if(t>=930){e.textContent="🔒 Closed"}else{var r=930-t;e.textContent="⏱ "+Math.floor(r/60)+"h "+(r%60)+"m"}}
   function upPhase(){var b=$("session-phase"),l=$("phase-label");if(!b||!l)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),d=i.getDay();if(d===0||d===6){b.className="session-pill weekend";l.textContent="WEEKEND";return}var t=h*60+m;if(t<555){b.className="session-pill closed";l.textContent="PRE-OPEN"}else if(t>=930){b.className="session-pill closed";l.textContent="CLOSED"}else{b.className="session-pill live";l.textContent="LIVE"}}
 
   // ── Live quotes: updates spot, change%, VIX, PCR, option LTP ──
-  function pollQ(){if(!CFG.isLive)return;var x=new XMLHttpRequest();x.open("GET",CFG.quoteUrl+"?indices="+CFG.index,true);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.onload=function(){if(x.status===200)try{upQ(JSON.parse(x.responseText))}catch(e){}};x.send()}
+  function pollQ(){if(!CFG.isLive||!WR_LIVE())return;var x=new XMLHttpRequest();x.open("GET",CFG.quoteUrl+"?indices="+CFG.index,true);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.onload=function(){if(x.status===200)try{upQ(JSON.parse(x.responseText))}catch(e){}};x.send()}
   function upQ(d){
     if(!d.quotes)return;
     var q=d.quotes[CFG.index];
@@ -1817,7 +2462,7 @@ if (window.lucide) window.lucide.createIcons();
   }
 
   // ── Signal state: updates hero card, conditions, KPI extras ──
-  function pollSig(){if(!CFG.isLive)return;var x=new XMLHttpRequest();x.open("GET",CFG.signalUrl+"?index="+CFG.index,true);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.onload=function(){if(x.status===200)try{var d=JSON.parse(x.responseText);upSig(d)}catch(e){}};x.send()}
+  function pollSig(){if(!CFG.isLive||!WR_LIVE())return;var x=new XMLHttpRequest();x.open("GET",CFG.signalUrl+"?index="+CFG.index,true);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.onload=function(){if(x.status===200)try{var d=JSON.parse(x.responseText);upSig(d)}catch(e){}};x.send()}
   function upSig(d){
     // Hero card — when no signal, show/hide appropriate card
     if(!d.has_signal){
@@ -1857,7 +2502,7 @@ if (window.lucide) window.lucide.createIcons();
     if(t2&&d.target2!==undefined)t2.textContent=Number(d.target2).toFixed(1);
     // Conditions checklist
     var cl=$("conditions-list");
-    if(cl&&d.conditions&&d.conditions.length){cl.innerHTML="";d.conditions.forEach(function(c){var i=document.createElement("div");i.className="reason-chip "+(c.met?"met":"unmet");i.innerHTML='<span class="rc-icon">'+(c.met?"✓":"✗")+'</span><span>'+c.label+'</span>'+(c.value?'<span class="text-muted text-xs">'+c.value+"</span>":"");cl.appendChild(i)})}
+    if(cl&&d.conditions&&d.conditions.length){cl.innerHTML="";d.conditions.forEach(function(c){var i=document.createElement("div");i.className="reason-chip "+(c.met?"met":"unmet");i.setAttribute("data-label",c.label);i.innerHTML='<span class="rc-icon">'+(c.met?"✓":"✗")+'</span><span>'+c.label+'</span>'+(c.value?'<span class="text-muted text-xs">'+c.value+"</span>":"");cl.appendChild(i)})}
     var gs=$("gate-status");
     if(gs&&d.conditions_met!==undefined&&d.conditions_total!==undefined){gs.textContent=d.conditions_met+"/"+d.conditions_total+" "+(d.setup_gate?"SAFE TO ENTER":"WAIT");gs.className="gate-pill "+(d.setup_gate?"safe":"warn")}
     // P&L strip
@@ -1948,12 +2593,12 @@ if (window.lucide) window.lucide.createIcons();
     var strip=$("stats-strip");
     if(strip){
       var html="";
-      html+='<div class="stat-nub n"><span class="sn-val">'+(ss.total||0)+'</span><span class="sn-lbl">Total</span></div>';
+      html+='<div class="stat-nub n"><span class="sn-val">'+(ss.total||0)+'</span><span class="sn-lbl">Closed main</span></div>';
       html+='<div class="stat-nub g"><span class="sn-val">'+(ss.win_rate||0)+'%</span><span class="sn-lbl">Win Rate</span></div>';
       html+='<div class="stat-nub g"><span class="sn-val">'+(ss.wins||0)+'</span><span class="sn-lbl">Wins</span></div>';
       html+='<div class="stat-nub r"><span class="sn-val">'+(ss.losses||0)+'</span><span class="sn-lbl">Losses</span></div>';
       html+='<div class="stat-nub n"><span class="sn-val">'+(ss.expired||0)+'</span><span class="sn-lbl">Expired</span></div>';
-      html+='<div class="stat-nub n"><span class="sn-val">'+(ss.avg_pnl!==undefined?ss.avg_pnl+"%":"0%")+'</span><span class="sn-lbl">Avg P&amp;L</span></div>';
+      html+='<div class="stat-nub n"><span class="sn-val">'+(ss.avg_pnl!==undefined&&ss.avg_pnl!==null?ss.avg_pnl+"%":"—")+'</span><span class="sn-lbl">Avg P&amp;L</span></div>';
       strip.innerHTML=html;
     }
     // Per-strategy snippet strip
@@ -1963,11 +2608,12 @@ if (window.lucide) window.lucide.createIcons();
       d.strategy_snippets.forEach(function(sn){
         var wrClr=(sn.win_rate>=50)?"var(--green)":"var(--red)";
         var pnlClr=sn.avg_pnl>0?"var(--green)":sn.avg_pnl<0?"var(--red)":"var(--text-secondary)";
+        var pnlLabel=sn.avg_pnl!==undefined&&sn.avg_pnl!==null?sn.avg_pnl+'%':'—';
         snipHtml+='<div style="flex:1;min-width:130px;padding:6px 9px;background:var(--bg-surface-2);border:1px solid var(--border);border-radius:8px">'
           +'<div style="font-size:8px;font-weight:700;color:var(--blue);margin-bottom:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+sn.label+'</div>'
           +'<div style="font-size:10px;color:var(--text-secondary)"><strong style="color:var(--text-primary)">'+sn.total+'</strong> signals · '
           +'<strong style="color:'+wrClr+'">'+sn.win_rate+'% WR</strong> · '
-          +'<strong style="color:'+pnlClr+'">'+sn.avg_pnl+'%</strong> avg</div></div>';
+          +'<strong style="color:'+pnlClr+'">'+pnlLabel+'</strong> avg</div></div>';
       });
       snipStrip.innerHTML=snipHtml;
     }
@@ -1991,7 +2637,7 @@ if (window.lucide) window.lucide.createIcons();
           +'<td>'+(s.target1?s.target1.toFixed(1):'--')+'</td>'
           +'<td>'+(s.target2?s.target2.toFixed(1):'--')+'</td>'
           +'<td><span class="so '+s.outcome_css+'">'+s.outcome_label+'</span></td>'
-          +'<td style="font-weight:700;'+(s.pnl_pct>0?"color:var(--green)":s.pnl_pct<0?"color:var(--red)":"")+'">'+(s.pnl_pct?s.pnl_pct.toFixed(1)+"%":"—")+'</td>';
+          +'<td style="font-weight:700;'+(s.pnl_pct>0?"color:var(--green)":s.pnl_pct<0?"color:var(--red)":"")+'">'+(s.pnl_pct!==null&&s.pnl_pct!==undefined?s.pnl_pct.toFixed(1)+"%":"—")+'</td>';
         tbody.appendChild(tr);
       });
       // Hide empty state, show table
@@ -2016,7 +2662,7 @@ if (window.lucide) window.lucide.createIcons();
           +'<span class="sd '+(p.direction==="CE"?"ce":p.direction==="PE"?"pe":"")+'">'+p.direction+'</span>'
           +'<span style="font-weight:700;color:var(--text-primary);font-size:12px">'+p.strike+'</span>'
           +'<span class="so '+p.outcome_css+'" style="margin-left:auto">'+p.outcome_label+'</span>'
-          +'<span style="'+(p.pnl_pct>0?"color:var(--green)":p.pnl_pct<0?"color:var(--red)":"")+';font-weight:700">'+(p.pnl_pct?p.pnl_pct.toFixed(1)+"%":"—")+'</span>'
+          +'<span style="'+(p.pnl_pct>0?"color:var(--green)":p.pnl_pct<0?"color:var(--red)":"")+';font-weight:700">'+(p.pnl_pct!==null&&p.pnl_pct!==undefined?p.pnl_pct.toFixed(1)+"%":"—")+'</span>'
           +'</div>';
       });
       pm.innerHTML=pm_html;
@@ -2025,7 +2671,7 @@ if (window.lucide) window.lucide.createIcons();
 
   window.switchIndex=function(i){window.location.href=window.location.pathname+"?index="+i};
   window.fetchLatestData=function(){var b=$("fetch-latest-btn"),s=$("admin-status");if(b)b.disabled=true;if(s)s.textContent="Fetching...";var x=new XMLHttpRequest();x.open("POST","/marketdata/war-room/",true);x.setRequestHeader("X-CSRFToken",CFG.csrf);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.onload=function(){if(b)b.disabled=false;if(s){s.textContent=x.status===200?"✓":"✗";setTimeout(function(){s.textContent=""},3000)}if(x.status===200)location.reload()};x.send()};
-  window.recalcSignals=function(){var b=$("recalc-btn"),s=$("admin-status");if(b)b.disabled=true;if(s)s.textContent="Working...";var x=new XMLHttpRequest();x.open("POST",CFG.resolveUrl,true);x.setRequestHeader("X-CSRFToken",CFG.csrf);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.setRequestHeader("Content-Type","application/x-www-form-urlencoded");x.onload=function(){if(b)b.disabled=false;if(s){s.textContent=x.status===200?"✓":"✗";setTimeout(function(){s.textContent=""},3000)}};x.send("force=true")};
+  window.recalcSignals=function(){var b=$("recalc-btn"),s=$("admin-status");if(b)b.disabled=true;if(s)s.textContent="Working...";var x=new XMLHttpRequest();x.open("POST",CFG.resolveUrl,true);x.setRequestHeader("X-CSRFToken",CFG.csrf);x.setRequestHeader("X-Requested-With","XMLHttpRequest");x.setRequestHeader("Content-Type","application/x-www-form-urlencoded");x.onload=function(){if(b)b.disabled=false;if(s){s.textContent=x.status===200?"✓":"✗";setTimeout(function(){s.textContent=""},3000)}};x.send("force=true&index="+encodeURIComponent(CFG.index))};
 
   window.toggleCtx=function(){var b=$("ctx-body"),a=$("ctx-arrow");if(!b)return;b.classList.toggle("hidden");if(a)a.classList.toggle("open")};
   window.toggleMoreAnalysis=function(){
@@ -2063,6 +2709,7 @@ if (window.lucide) window.lucide.createIcons();
   // ── Premium fast-poll (3s) — near-tick option LTPs from the WS cache.
   // The 15s signal poll made on-screen premiums lag the Upstox tape.
   function pollLtp(){
+    if(!CFG.isLive||!WR_LIVE())return;
     var els=document.querySelectorAll('[data-strike][data-side]');
     if(!els.length)return;
     var strikes={};

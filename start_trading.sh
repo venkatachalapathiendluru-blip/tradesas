@@ -19,12 +19,6 @@ LOG="$DIR/logs"
 mkdir -p "$LOG"
 
 PORT=8002
-# Tunnel: set TUNNEL=cloudflared or TUNNEL=ngrok (default: cloudflared if config exists)
-if command -v cloudflared &>/dev/null && [ -f "$HOME/.cloudflared/config.yml" ]; then
-    TUNNEL="${TUNNEL:-cloudflared}"
-else
-    TUNNEL="${TUNNEL:-ngrok}"
-fi
 
 # ── Colour helpers ────────────────────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
@@ -42,17 +36,17 @@ echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━�
 
 # ── 0. Kill stale processes ───────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[0/4] Cleaning up stale processes...${RESET}"
-pkill -f "daphne.*trading_assistant" 2>/dev/null && warn "Killed old Daphne" || true
-pkill -f "manage.py runserver" 2>/dev/null && warn "Killed old Django" || true
+echo -e "${BOLD}[0/6] Cleaning up stale processes...${RESET}"
+fuser -k 8002/tcp 2>/dev/null && warn "Killed old Daphne (8002)" || true
+fuser -k 8003/tcp 2>/dev/null && warn "Killed old FastAPI (8003)" || true
+fuser -k 3000/tcp 2>/dev/null && warn "Killed old Vite (3000)" || true
 pkill -f "celery.*trading_assistant" 2>/dev/null && warn "Killed old Celery" || true
-pkill -f "ngrok http $PORT" 2>/dev/null && warn "Killed old ngrok" || true
 sleep 1
 ok "Clean"
 
 # ── 1. Redis ──────────────────────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[1/4] Redis...${RESET}"
+echo -e "${BOLD}[1/6] Redis...${RESET}"
 if "$PYTHON" -c "import redis; redis.Redis('localhost').ping()" 2>/dev/null; then
     ok "Already running"
 else
@@ -68,12 +62,12 @@ fi
 
 # ── 2. Django (Daphne ASGI + WebSocket) ──────────────────────────────────────
 echo ""
-echo -e "${BOLD}[2/4] Database migrations...${RESET}"
+echo -e "${BOLD}[2/6] Database migrations...${RESET}"
 "$PYTHON" manage.py migrate --noinput 2>&1 | tail -3 || warn "Migration issue (non-fatal)"
 ok "Migrations done"
 
 echo ""
-echo -e "${BOLD}[3/4] Django / Daphne (port $PORT)...${RESET}"
+echo -e "${BOLD}[2/6] Django / Daphne (port $PORT)...${RESET}"
 nohup $DAPHNE -b 0.0.0.0 -p "$PORT" trading_assistant.asgi:application \
     > "$LOG/django.log" 2>&1 &
 DJANGO_PID=$!
@@ -92,7 +86,7 @@ fi
 
 # ── 3. Celery worker + beat ───────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[4/4] Celery worker + beat (signals & Telegram alerts)...${RESET}"
+echo -e "${BOLD}[3/6] Celery worker + beat (signals & Telegram alerts)...${RESET}"
 rm -f celerybeat-schedule celerybeat-schedule.db 2>/dev/null || true
 nohup $CELERY -A trading_assistant worker -B \
     --loglevel=warning \
@@ -109,49 +103,47 @@ else
     exit 1
 fi
 
-# ── Tunnel (Cloudflare Tunnel or ngrok) ────────────────────────────────────────
+# ── 4. FastAPI (port 8003) ───────────────────────────────────────────────────
 echo ""
-if [ "$TUNNEL" = "cloudflared" ]; then
-    echo -e "${BOLD}[+] Cloudflare Tunnel (port $PORT)...${RESET}"
-    CLOUDFLARED_LOG="$LOG/cloudflared.log"
-    nohup cloudflared tunnel --no-autoupdate run \
-        > "$CLOUDFLARED_LOG" 2>&1 &
-    TUNNEL_PID=$!
-    echo "$TUNNEL_PID" > "$LOG/cloudflared.pid"
-
-    # Read tunnel URL from config
-    TUNNEL_URL=$(grep -oP 'https?://[a-z0-9.-]+' "$HOME/.cloudflared/config.yml" 2>/dev/null | grep -v "http://localhost" | head -1)
-    [ -z "$TUNNEL_URL" ] && TUNNEL_URL="https://sivround.com"
+echo -e "${BOLD}[4/6] FastAPI (port 8003)...${RESET}"
+nohup "$PYTHON" run_fastapi.py > "$LOG/fastapi.log" 2>&1 &
+FASTAPI_PID=$!
+echo "$FASTAPI_PID" > "$LOG/fastapi.pid"
+for i in $(seq 1 15); do
+    curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:8003/health" 2>/dev/null | grep -q "200" && break
+    sleep 1
+done
+if kill -0 "$FASTAPI_PID" 2>/dev/null; then
+    ok "Running (PID $FASTAPI_PID)"
 else
-    echo -e "${BOLD}[+] ngrok tunnel (port $PORT)...${RESET}"
-    nohup ngrok http "$PORT" \
-        --log=stdout \
-        --log-level=warn \
-        > "$LOG/ngrok.log" 2>&1 &
-    TUNNEL_PID=$!
-    echo "$TUNNEL_PID" > "$LOG/ngrok.pid"
-
-    TUNNEL_URL=""
-    for i in $(seq 1 10); do
-        sleep 1
-        TUNNEL_URL=$(curl -s http://127.0.0.1:4040/api/tunnels 2>/dev/null \
-            | "$PYENV_PY" -c "
-import sys, json
-try:
-    d = json.load(sys.stdin)
-    tunnels = d.get('tunnels', [])
-    https = [t['public_url'] for t in tunnels if t['public_url'].startswith('https')]
-    print(https[0] if https else '')
-except: pass
-" 2>/dev/null)
-        [ -n "$TUNNEL_URL" ] && break
-    done
+    fail "FastAPI failed — check $LOG/fastapi.log"
+    tail -20 "$LOG/fastapi.log"
+    exit 1
 fi
-[ -n "$TUNNEL_URL" ] && ok "Tunnel active: $TUNNEL_URL" || warn "Tunnel URL not ready — check $LOG"
 
-# ── Health check ──────────────────────────────────────────────────────────────
+# ── 5. Frontend Vite (port 3000) ──────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}─────────────── Health Check ──────────────────${RESET}"
+echo -e "${BOLD}[5/6] Frontend Vite (port 3000)...${RESET}"
+if [ -d "frontend" ] && [ -f "frontend/package.json" ]; then
+    nohup npm --prefix frontend run dev > /tmp/vite.log 2>&1 &
+    VITE_PID=$!
+    echo "$VITE_PID" > "$LOG/vite.pid"
+    for i in $(seq 1 20); do
+        curl -s -o /dev/null "http://127.0.0.1:3000/" 2>/dev/null && break
+        sleep 1
+    done
+    if kill -0 "$VITE_PID" 2>/dev/null; then
+        ok "Running (PID $VITE_PID)"
+    else
+        warn "Vite failed — check /tmp/vite.log (non-fatal)"
+    fi
+else
+    warn "frontend/ not found — skipping Vite (non-fatal)"
+fi
+
+# ── 6. Health check ───────────────────────────────────────────────────────────
+echo ""
+echo -e "${BOLD}[6/6] Health Check ────────────────────────────${RESET}"
 
 DJANGO_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/" 2>/dev/null)
 if [ "$DJANGO_CODE" = "302" ] || [ "$DJANGO_CODE" = "200" ]; then
@@ -163,6 +155,12 @@ fi
 REDIS_OK=$("$PYTHON" -c "import redis; print(redis.Redis('localhost').ping())" 2>/dev/null)
 [ "$REDIS_OK" = "True" ] && ok "Redis PONG" || warn "Redis check: $REDIS_OK"
 
+FASTAPI_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:8003/health" 2>/dev/null)
+[ "$FASTAPI_CODE" = "200" ] && ok "FastAPI responding (HTTP $FASTAPI_CODE)" || warn "FastAPI HTTP $FASTAPI_CODE"
+
+VITE_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/" 2>/dev/null)
+[ "$VITE_CODE" = "200" ] && ok "Vite responding (HTTP $VITE_CODE)" || warn "Vite HTTP $VITE_CODE"
+
 CELERY_OK=$(grep -m1 "ready\|celery@" "$LOG/celery.log" 2>/dev/null || true)
 [ -n "$CELERY_OK" ] && ok "Celery ready" || info "Celery warming up..."
 
@@ -172,28 +170,29 @@ echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━�
 echo -e "${GREEN}${BOLD}  ✅ TradeAssist is LIVE${RESET}"
 echo ""
 echo -e "  ${BOLD}Local:${RESET}  http://127.0.0.1:$PORT/"
-if [ -n "$TUNNEL_URL" ]; then
-    echo -e "  ${BOLD}Public:${RESET} ${GREEN}${BOLD}$TUNNEL_URL${RESET}"
-fi
-echo -e "  ${BOLD}Tunnel:${RESET} $TUNNEL"
 echo ""
 echo -e "  ${BOLD}Key pages:${RESET}"
-echo -e "     /marketdata/daily-setup/       Daily trade setup"
-echo -e "     /marketdata/safety/            Option buyer safety"
-echo -e "     /marketdata/backtest/          Backtest system"
-echo -e "     /marketdata/night-plan/        Night holding plan"
-echo -e "     /marketdata/patterns/          Pattern detection"
-echo -e "     /marketdata/monitor/           Market monitor"
+echo -e "     /marketdata/war-room/         Daily trade setup (renamed from daily-setup)"
+echo -e "     /marketdata/risk-gauge/        Option buyer safety (renamed from safety)"
+echo -e "     /marketdata/strategy-lab/      Backtest system (renamed from backtest)"
+echo -e "     /marketdata/swing-brief/       Night holding plan (renamed from night-plan)"
+echo -e "     /marketdata/candle-scanner/    Pattern detection (renamed from patterns)"
+echo -e "     /marketdata/index-pulse/       Market monitor (renamed from monitor)"
+echo -e "     /marketdata/signal-log/        Signal history (renamed from signal-history)"
 echo -e "     /sniper/dashboard/             Sniper dashboard"
-echo -e "     /option-reversals/             Option reversals"
-echo -e "     /option_chain/                 Option chain"
+echo -e "     /reversal-signals/             Option reversals (renamed)"
+echo -e "     /option-chain/                 Option chain (renamed from option_chain)"
 echo -e "     /market-intelligence/trade-plans/   Trade plans"
+echo -e "     /autotrade/portfolio/          AutoTrade P&L book"
+echo -e "     /traps/                        Trap detector / SMC / GEX"
 echo -e "     /dashboard/                    Main dashboard"
 echo -e "     /admin/                        Django admin"
+echo -e "     http://127.0.0.1:3000/         React frontend (/app/*)"
 echo ""
 echo -e "  ${BOLD}Logs:${RESET}"
 echo -e "     tail -f $LOG/django.log"
 echo -e "     tail -f $LOG/celery.log"
+echo -e "     tail -f $LOG/fastapi.log"
 echo ""
 echo -e "  ${BOLD}Stop:${RESET} bash stop_trading.sh"
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"

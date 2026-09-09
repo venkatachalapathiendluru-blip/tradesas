@@ -10,26 +10,30 @@ export interface PositionData {
   entry_price: number
   ltp: number | null
   is_stale?: boolean
+  quote_source?: string
+  quote_timestamp?: string | null
+  quote_age?: number | null
+  quote_status?: 'LIVE' | 'STALE' | 'UNAVAILABLE' | 'SYNTHETIC' | string
   sl_price: number
   target_price: number
   target2_price: number
-  pnl_pts: number
-  pnl_rs: number
-  pnl_pct: number
+  pnl_pts: number | null
+  pnl_rs: number | null
+  pnl_pct: number | null
   paper_trade: boolean
   status: string
   created_at: string
   is_profit: boolean
-  progress_pct: number
-  sl_distance_pct: number
-  t1_distance_pct: number
+  progress_pct: number | null
+  sl_distance_pct: number | null
+  t1_distance_pct: number | null
 }
 
 export interface PositionSummary {
   open_count: number
-  total_pnl_rs: number
+  total_pnl_rs: number | null
   total_invested: number
-  total_pnl_pct: number
+  total_pnl_pct: number | null
   timestamp?: string
 }
 

@@ -30,6 +30,16 @@ MAX_RECONNECTS = 10       # before exponential back-off kicks in
 CIRCUIT_BREAKER_LIMIT = 20  # total failures before dead-man alert fires
 ALERT_INTERVAL = 600      # re-alert every 10 min while circuit is open
 
+# Process-lifetime WS health counters (Step 15 diagnostics).
+_ws_reconnects = 0
+_ws_reset_count = 0
+
+
+def ws_diagnostics() -> dict:
+    """Per-process producer-loop health snapshot."""
+    global _ws_reconnects, _ws_reset_count
+    return {"reconnects": _ws_reconnects, "success_resets": _ws_reset_count}
+
 
 class UpstoxRealtimeFeed:
     """
@@ -154,6 +164,8 @@ class UpstoxRealtimeFeed:
 
             self._reconnects += 1
             self._total_failures += 1
+            global _ws_reconnects
+            _ws_reconnects = self._reconnects
 
             # ── Circuit breaker ──────────────────────────────────────────────
             if self._total_failures >= CIRCUIT_BREAKER_LIMIT:
@@ -180,17 +192,40 @@ class UpstoxRealtimeFeed:
                 logger.info("[WS-FEED] Reconnecting in %ds (attempt #%d)", wait, self._reconnects)
                 self._stop_event.wait(wait)
 
+    @staticmethod
+    def _get_authorized_ws_url(access_token: str) -> str:
+        """
+        Upstox v3 feed requires a two-step handshake: this REST call exchanges
+        the access_token for a single-use signed wss:// URL, which is what
+        actually accepts the WebSocket upgrade. Connecting straight to the
+        static wss://api.upstox.com/v3/feed/market-data-feed URL (the old
+        pattern) now 403s — verified 2026-07-29 against both the static URL
+        and the SDK's own connection code.
+        """
+        import requests
+
+        resp = requests.get(
+            "https://api.upstox.com/v3/feed/market-data-feed/authorize",
+            headers={"Authorization": f"Bearer {access_token}", "Accept": "application/json"},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        data = resp.json()["data"]
+        return data.get("authorized_redirect_uri") or data["authorizedRedirectUri"]
+
     def _connect(self, access_token: str, instrument_keys: list[str]):
         """
         Connect to Upstox v3 market data feed.
-        Uses wss://api.upstox.com/v3/feed/market-data-feed with Bearer token header.
+        Exchanges access_token for a signed wss:// URL via the /authorize
+        endpoint, then connects to that URL (required as of the 2026-07
+        regulatory-change rollout — see _get_authorized_ws_url).
         SSL verification disabled (required by Upstox SDK — see market_data_feeder_v3.py).
         """
         import ssl
         import websocket as _ws
         import json as _json
 
-        WS_URL = "wss://api.upstox.com/v3/feed/market-data-feed"
+        WS_URL = self._get_authorized_ws_url(access_token)
         self._subscribed_keys = set(instrument_keys)
 
         def on_open(wsapp):
@@ -269,10 +304,12 @@ class UpstoxRealtimeFeed:
     # ── WebSocket callbacks ─────────────────────────────────────────────────
 
     def _on_open(self):
+        global _ws_reset_count
         self._connected = True
         self._reconnects = 0
         self._total_failures = 0   # reset circuit breaker on successful connect
         self._circuit_open = False
+        _ws_reset_count += 1
         logger.info(
             "[WS-FEED] Connected (v3) — %d instruments subscribed",
             len(self._subscribed_keys),
@@ -344,7 +381,10 @@ class UpstoxRealtimeFeed:
             ask1 = float(asks[0]["price"]) if asks else ltp * 1.002
 
             # Parse instrument key: "NSE_FO|12345" or "NSE_INDEX|Nifty 50"
-            _update_cache_from_tick(inst_key, ltp, bid1, ask1, volume, oi, atp)
+            _update_cache_from_tick(
+                inst_key, ltp, bid1, ask1, volume, oi, atp,
+                broker_timestamp=ltpc.get("ltt"),
+            )
 
         except Exception as e:
             logger.debug("[WS-FEED] Tick parse error for %s: %s", inst_key, e)
@@ -427,7 +467,7 @@ class UpstoxRealtimeFeed:
                 if self._stop_event.is_set():
                     break
                 try:
-                    if self.is_connected():
+                    if self.is_connected:
                         self._refresh_subscriptions()
                 except Exception as e:
                     logger.debug("[WS-FEED] resub timer error: %s", e)
@@ -560,7 +600,7 @@ def _publish_tick(index, spot=None, strike=None, side=None, ltp=None):
                 "type": "ticks",
                 "index": index,
                 "spot": buf["spot"],
-                "ltps": buf["ltps"],
+                "ltps": {str(k): v for k, v in buf["ltps"].items()},
                 "ts": round(now, 3),
             }
             _push_buf[index] = {"spot": buf["spot"], "ltps": {}}
@@ -583,6 +623,7 @@ def _update_cache_from_tick(
     volume: int,
     oi: int,
     atp: float,
+    broker_timestamp=None,
 ):
     """
     Update data_cache chain entry for this instrument.
@@ -606,6 +647,11 @@ def _update_cache_from_tick(
                     except Exception:
                         pass
             _publish_tick(idx, spot=ltp)
+            from optionchain.live_ticks import normalize_tick, publish_tick
+            publish_tick(normalize_tick(
+                instrument=inst_key, index=idx, ltp=ltp, source="upstox",
+                broker_timestamp=broker_timestamp,
+            ))
             return
 
     # Option chain update — find which index/strike this belongs to
@@ -649,6 +695,11 @@ def _update_cache_from_tick(
                 row["pe_oi"] = oi
 
     _publish_tick(index, strike=strike, side=side, ltp=ltp)
+    from optionchain.live_ticks import normalize_tick, publish_tick
+    publish_tick(normalize_tick(
+        instrument=inst_key, index=index, ltp=ltp, source="upstox",
+        broker_timestamp=broker_timestamp, strike=strike, side=side,
+    ))
 
 
 def _resolve_instrument(inst_key: str) -> Optional[dict]:

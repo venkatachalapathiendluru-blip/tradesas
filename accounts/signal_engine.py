@@ -1307,9 +1307,10 @@ def _is_whipsaw_reversal(index, new_direction, spot, confidence_score):
 # ── ENTRY POINT ───────────────────────────────────────────────────────────────
 
 
-def generate_signals_now(rapid=False):
+def generate_signals_now(rapid=False, index=None):
     """
-    Generate signals for all indices using the SINGLE master signal engine.
+    Generate signals for all indices, or one selected index, using the SINGLE
+    master signal engine.
     Called by Celery task every 20 min, or immediately on a rapid market event.
     Returns count of signals saved.
 
@@ -1369,8 +1370,14 @@ def generate_signals_now(rapid=False):
     except Exception:
         pass
 
+    requested_index = (index or "").upper()
+    if requested_index and requested_index not in INDICES:
+        logger.warning("Unknown signal index requested: %s", requested_index)
+        return 0
+    indices_to_scan = [requested_index] if requested_index else INDICES
+
     saved = 0
-    for index in INDICES:
+    for index in indices_to_scan:
         try:
             # ── Master engine (single brain for UI + Telegram) ──
             from marketdata.master_signal_engine import generate_trade_signal_for_index

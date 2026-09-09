@@ -6,17 +6,41 @@ Architecture:
 """
 
 import asyncio
+import hashlib
 import logging
 import time
 from dataclasses import dataclass, field
 from typing import Optional
 
 import aiohttp
+from asgiref.sync import sync_to_async
 
 logger = logging.getLogger(__name__)
 
 BASE = "https://api.upstox.com/v2"
 TIMEOUT = aiohttp.ClientTimeout(total=5, connect=2)
+
+
+def _user_scoped_request_key(user_id, index, strike, option_type, signal_ref, idempotency_key):
+    """User-scoped execution identity for the fast path.
+
+    - Caller-provided ``idempotency_key`` (e.g. the FastAPI route) is
+      namespaced by user.id, so one shared request key can never collide on
+      the globally-unique ``AutoTrade.idempotency_key`` column across users.
+    - Otherwise derive the SAME deterministic key as the legacy Celery path
+      (user:index:strike:otype:signal_ref:date), so retries and concurrent
+      workers of one logical signal reuse one identity.
+
+    Both flavours are clamped to <=100 chars (< unique field max 128).
+    """
+    if idempotency_key:
+        key = f"{user_id}:{idempotency_key}"
+        if len(key) > 100:
+            key = f"{user_id}:" + hashlib.sha1(idempotency_key.encode("utf-8")).hexdigest()[:32]
+        return key
+    from ..tasks import _execution_request_key
+
+    return _execution_request_key(user_id, index, strike, option_type, signal_ref or "")
 
 
 @dataclass
@@ -230,6 +254,48 @@ class FastExecEngine:
         target_price: float,
         confidence: str = "HIGH",
         signal_ref: str = "",
+        idempotency_key: str = "",
+    ) -> ExecResult:
+        """Execute a single user's trade, async-safe.
+
+        The caller awaits us from a running event loop (FastAPI
+        ``execute_fast``, strategy engines) where Django's ``async_unsafe``
+        guard forbids synchronous ORM. The entire per-user flow therefore runs
+        on a loop-free worker thread via ``sync_to_async`` (thread-sensitive —
+        all DB access for the loop is serialized on one dedicated thread); the
+        broker HTTP bracket is driven on a short-lived private event loop on
+        that same thread (see ``_upstox_broker_flow``). The durable-intent +
+        idempotency guarantees are unchanged.
+        """
+        return await sync_to_async(self._execute_for_user_sync)(
+            profile,
+            instrument_key,
+            lot_size,
+            index,
+            strike,
+            option_type,
+            entry_lo,
+            sl_price,
+            target_price,
+            confidence,
+            signal_ref,
+            idempotency_key,
+        )
+
+    def _execute_for_user_sync(
+        self,
+        profile,  # AutoTradeProfile ORM object
+        instrument_key: str,
+        lot_size: int,
+        index: str,
+        strike: int,
+        option_type: str,
+        entry_lo: float,  # limit buy at entry zone low
+        sl_price: float,
+        target_price: float,
+        confidence: str = "HIGH",
+        signal_ref: str = "",
+        idempotency_key: str = "",
     ) -> ExecResult:
         from autotrade.models import AutoTrade
         from django.utils import timezone
@@ -414,42 +480,167 @@ class FastExecEngine:
             return ExecResult(user.username, True, True, total_ms=ms)
 
         # ── Live mode: async bracket order ───────────────────────────────────
+        # FAIL-CLOSED gate stack — every live order must pass ALL of these:
+        #   1. Execution guard (WS heartbeat, Redis chain freshness, circuit breakers)
+        #   2. Live readiness (subscription, risk agreement, broker token, kill switch)
+        #   3. Quote gate (genuine, fresh, provenance-tagged exact-instrument LTP)
+        #   4. Idempotency claim (one execution per request key)
+        from .quote_gate import claim_idempotency, get_live_quote, validate_execution_context
+
+        try:
+            from .execution_guard import pre_trade_gate
+            _gate_ok, _gate_reason = pre_trade_gate(index, paper_trade=False)
+            if not _gate_ok:
+                return ExecResult(user.username, False, False, skip_reason=f"execution guard: {_gate_reason}")
+        except Exception as _ge_exc:
+            return ExecResult(
+                user.username, False, False,
+                skip_reason=f"execution guard error (fail-closed): {_ge_exc}",
+            )
+
+        try:
+            from .live_readiness import live_readiness, notify_not_ready
+            _ready, _issues = live_readiness(user, profile)
+            if not _ready:
+                notify_not_ready(user, _issues, context="fast execution")
+                return ExecResult(
+                    user.username, False, False,
+                    skip_reason="live readiness: " + "; ".join(i["code"] for i in _issues),
+                )
+        except Exception as _lr_exc:
+            return ExecResult(
+                user.username, False, False,
+                skip_reason=f"live readiness error (fail-closed): {_lr_exc}",
+            )
+
+        _ctx_ok, _ctx_reason = validate_execution_context(instrument_key, index, strike, option_type)
+        if not _ctx_ok:
+            return ExecResult(user.username, False, False, skip_reason=_ctx_reason)
+
+        try:
+            quote = get_live_quote(instrument_key, index)
+        except Exception as _qe_exc:
+            return ExecResult(
+                user.username, False, False,
+                skip_reason=f"quote gate error (fail-closed): {_qe_exc}",
+            )
+        if not quote.allowed:
+            return ExecResult(user.username, False, False, skip_reason=quote.reason)
+
+        # ── Durable execution identity + idempotent BUY (P0-2 parity) ────────
+        request_key = _user_scoped_request_key(
+            user.id, index, strike, option_type, signal_ref, idempotency_key
+        )
+
+        # Existing durable intent (DB survives Redis TTL) → NEVER re-submit.
+        existing = AutoTrade.objects.filter(
+            user=user, idempotency_key=request_key
+        ).first()
+        if existing:
+            if (
+                existing.execution_state in ("PENDING", "SUBMITTING", "VALIDATING")
+                and not existing.buy_order_id
+            ):
+                # Prior run died between intent-create and order-id persist; the
+                # broker MIGHT hold this order. Promote for reconciliation. The
+                # BUY is NOT re-submitted.
+                existing.execution_state = "UNKNOWN"
+                existing.status = "BROKER_FAILED"
+                existing.notes = (
+                    (existing.notes or "")
+                    + " | retry hit pending intent — promoted to UNKNOWN (no re-submit)"
+                )
+                existing.save(update_fields=["execution_state", "status", "notes"])
+            return ExecResult(
+                user.username,
+                False,
+                False,
+                skip_reason=(
+                    f"execution intent {request_key} exists ({existing.execution_state}) "
+                    f"— no re-submit"
+                ),
+            )
+
+        if not claim_idempotency(str(user.id), request_key):
+            return ExecResult(user.username, False, False, skip_reason="duplicate or pending execution request")
         if not instrument_key:
             return ExecResult(
                 user.username, False, False, skip_reason="no instrument key"
+            )
+
+        # Durable intent BEFORE any broker call: a broker order is only ever
+        # submitted after this AutoTrade row exists, so every outcome is
+        # reconcileable and no retry can double-submit. Fail-closed on error —
+        # a DB failure here means broker NOT called.
+        try:
+            trade = AutoTrade.objects.create(
+                user=user,
+                index=index,
+                strike=strike,
+                option_type=option_type,
+                instrument_token=instrument_key,
+                lots=profile.lots_per_trade,
+                lot_size=lot_size,
+                quantity=qty,
+                entry_price=entry_lo,
+                sl_price=sl_price,
+                target_price=target_price,
+                status="PENDING",
+                execution_state="SUBMITTING",
+                idempotency_key=request_key,
+                paper_trade=False,
+                signal_ref=signal_ref or "",
+            )
+        except Exception as _intent_exc:
+            return ExecResult(
+                user.username, False, False,
+                skip_reason=f"durable intent create failed — broker NOT called: {_intent_exc}",
             )
 
         # Non-Upstox brokers: route through sync adapter instead of AsyncUpstoxClient
         if profile.broker != "upstox":
             try:
                 from autotrade.services.broker_adapter import get_broker_adapter
+
                 adapter = get_broker_adapter(profile)
                 buy_order_id = adapter.place_market_buy(instrument_key, qty)
                 if not buy_order_id:
-                    raise RuntimeError("market buy returned empty order_id")
+                    trade.execution_state = "REJECTED"
+                    trade.status = "FAILED"
+                    trade.notes = (trade.notes or "") + " | BUY rejected by broker"
+                    trade.save(update_fields=["execution_state", "status", "notes"])
+                    return ExecResult(
+                        user.username, False, False, skip_reason="sync buy returned empty order_id"
+                    )
                 sl_limit = round(sl_price * 0.995, 2)
                 sl_order_id = adapter.place_sl_sell(
                     instrument_key, qty, sl_price, sl_limit
                 )
-                AutoTrade.objects.create(
-                    user=user,
-                    index=index,
-                    strike=strike,
-                    option_type=option_type,
-                    instrument_token=instrument_key,
-                    lots=profile.lots_per_trade,
-                    lot_size=lot_size,
-                    quantity=qty,
-                    buy_order_id=buy_order_id,
-                    sl_order_id=sl_order_id or "",
-                    entry_price=entry_lo,
-                    sl_price=sl_price,
-                    target_price=target_price,
-                    status="OPEN",
-                    paper_trade=False,
-                    signal_ref=signal_ref,
-                    notes=f"sync_{profile.broker} | buy={buy_order_id} sl={sl_order_id}",
-                )
+                try:
+                    trade.buy_order_id = buy_order_id
+                    trade.sl_order_id = sl_order_id or ""
+                    trade.execution_state = "ACCEPTED"
+                    trade.status = "OPEN"
+                    trade.notes = f"sync_{profile.broker} | buy={buy_order_id} sl={sl_order_id}"
+                    trade.save(
+                        update_fields=[
+                            "buy_order_id", "sl_order_id", "execution_state", "status", "notes",
+                        ]
+                    )
+                except Exception as _db_exc:
+                    # Broker already holds the BUY; DB write failed → reconcile,
+                    # never re-submit.
+                    trade.execution_state = "UNKNOWN"
+                    trade.status = "BROKER_FAILED"
+                    trade.notes = (
+                        (trade.notes or "")
+                        + f" | post-accept DB write failed: {_db_exc} (reconciliation required)"
+                    )
+                    trade.save(update_fields=["execution_state", "status", "notes"])
+                    return ExecResult(
+                        user.username, False, False,
+                        skip_reason="post-accept DB write failed — marked UNKNOWN",
+                    )
                 ms = (time.perf_counter() - t_start) * 1000
                 logger.info(
                     "[FAST] %s LIVE (%s) %s %s %s in %.1fms",
@@ -457,6 +648,16 @@ class FastExecEngine:
                 )
                 return ExecResult(user.username, True, False, total_ms=ms)
             except Exception as e:
+                # Outcome may be unknown (broker could have accepted the BUY) —
+                # mark UNKNOWN and never Blind re-submit.
+                if trade.status == "PENDING":
+                    trade.execution_state = "UNKNOWN"
+                    trade.status = "BROKER_FAILED"
+                    trade.notes = (
+                        (trade.notes or "")
+                        + f" | uncertain_submission | {str(e)[:300]}"
+                    )
+                    trade.save(update_fields=["execution_state", "status", "notes"])
                 logger.error("[FAST] %s sync %s failed: %s", user.username, profile.broker, e)
                 return ExecResult(
                     user.username, False, False, skip_reason=f"sync {profile.broker}: {e}"
@@ -465,78 +666,82 @@ class FastExecEngine:
         # Upstox fast path: async HTTP
         _live_token = profile.upstox_access_token
         if not _live_token:
+            trade.execution_state = "FAILED"
+            trade.status = "FAILED"
+            trade.notes = (trade.notes or "") + " | no upstox token"
+            trade.save(update_fields=["execution_state", "status", "notes"])
             return ExecResult(
                 user.username, False, False, skip_reason="no upstox token"
             )
 
         client = AsyncUpstoxClient(_live_token)
 
-        async with aiohttp.ClientSession() as session:
-            # Margin check + BUY in parallel saves ~50ms
-            margin_task = asyncio.create_task(client.get_margin(session))
-
-            required = entry_lo * qty * 1.25
-            margin = await margin_task
-            if margin < required:
-                return ExecResult(
-                    user.username,
-                    False,
-                    False,
-                    skip_reason=f"insufficient margin ₹{margin:.0f} < ₹{required:.0f}",
-                )
-
-            # Place LIMIT BUY at entry_lo (fills when price enters zone)
-            buy = await client.place_limit_buy(session, instrument_key, qty, entry_lo)
-            if not buy.success:
-                AutoTrade.objects.create(
-                    user=user,
-                    index=index,
-                    strike=strike,
-                    option_type=option_type,
-                    lots=profile.lots_per_trade,
-                    lot_size=lot_size,
-                    quantity=qty,
-                    entry_price=entry_lo,
-                    sl_price=sl_price,
-                    target_price=target_price,
-                    status="FAILED",
-                    paper_trade=False,
-                    notes=buy.error[:500],
-                )
-                return ExecResult(user.username, False, False, buy=buy)
-
-            # BUY confirmed — place SL + target simultaneously (both legs)
-            sl_limit = round(sl_price * 0.995, 2)
-            sl_task = asyncio.create_task(
-                client.place_sl_sell(session, instrument_key, qty, sl_price, sl_limit)
+        # Broke HTTP bracket runs on a short-lived private event loop inside
+        # this loop-free worker thread (see ``execute_for_user``). Margin +
+        # LIMIT BUY + SL/target legs share one aiohttp session.
+        buy, sl_result, tgt_result, margin = asyncio.run(
+            self._upstox_broker_flow(
+                client, instrument_key, qty, entry_lo, sl_price, target_price
             )
-            tgt_task = asyncio.create_task(
-                client.place_target_sell(session, instrument_key, qty, target_price)
+        )
+        required = entry_lo * qty * 1.25
+        if buy is None:
+            # Margin shortfall — broker never reached.
+            trade.execution_state = "FAILED"
+            trade.status = "FAILED"
+            trade.notes = (
+                (trade.notes or "")
+                + f" | insufficient margin ₹{margin:.0f} < ₹{required:.0f}"
             )
-            sl_result, tgt_result = await asyncio.gather(sl_task, tgt_task)
+            trade.save(update_fields=["execution_state", "status", "notes"])
+            return ExecResult(
+                user.username,
+                False,
+                False,
+                skip_reason=f"insufficient margin ₹{margin:.0f} < ₹{required:.0f}",
+            )
 
-        trade = AutoTrade.objects.create(
-            user=user,
-            index=index,
-            strike=strike,
-            option_type=option_type,
-            instrument_token=instrument_key,
-            lots=profile.lots_per_trade,
-            lot_size=lot_size,
-            quantity=qty,
-            buy_order_id=buy.order_id,
-            sl_order_id=sl_result.order_id if sl_result.success else "",
-            entry_price=entry_lo,
-            sl_price=sl_price,
-            target_price=target_price,
-            status="OPEN",
-            paper_trade=False,
-            signal_ref=signal_ref,
-            notes=(
+        if not buy.success:
+            _ambiguous = "timeout" in (buy.error or "").lower() or "eof" in (buy.error or "").lower()
+            trade.execution_state = "UNKNOWN" if _ambiguous else "REJECTED"
+            trade.status = "BROKER_FAILED" if _ambiguous else "FAILED"
+            trade.notes = (trade.notes or "") + (
+                f" | uncertain_submission | {buy.error[:300]}" if _ambiguous
+                else f" | {buy.error[:500]}"
+            )
+            trade.save(update_fields=["execution_state", "status", "notes"])
+            return ExecResult(user.username, False, False, buy=buy)
+
+        # Broker BUY ACCEPTED → persist order ids. ACCEPTED ≠ FILLED (fill is
+        # verified separately). A DB write failure here leaves a live broker
+        # order → mark UNKNOWN for reconciliation; NEVER re-submit.
+        try:
+            trade.buy_order_id = buy.order_id
+            trade.sl_order_id = sl_result.order_id if sl_result.success else ""
+            trade.execution_state = "ACCEPTED"
+            trade.status = "OPEN"
+            trade.notes = (
                 f"fast_exec | buy={buy.order_id} sl={sl_result.order_id} "
                 f"tgt={tgt_result.order_id}"
-            ),
-        )
+            )
+            trade.save(
+                update_fields=["buy_order_id", "sl_order_id", "execution_state", "status", "notes"]
+            )
+        except Exception as _db_exc:
+            trade.execution_state = "UNKNOWN"
+            trade.status = "BROKER_FAILED"
+            trade.notes = (
+                (trade.notes or "")
+                + f" | post-accept DB write failed: {_db_exc} (reconciliation required)"
+            )
+            try:
+                trade.save(update_fields=["execution_state", "status", "notes"])
+            except Exception:
+                pass
+            return ExecResult(
+                user.username, False, False,
+                skip_reason="post-accept DB write failed — marked UNKNOWN",
+            )
 
         ms = (time.perf_counter() - t_start) * 1000
         logger.info(
@@ -554,6 +759,50 @@ class FastExecEngine:
             user.username, True, False, buy=buy, sl=sl_result, total_ms=ms
         )
 
+    async def _upstox_broker_flow(
+        self,
+        client: AsyncUpstoxClient,
+        instrument_key: str,
+        qty: int,
+        entry_lo: float,
+        sl_price: float,
+        target_price: float,
+    ):
+        """Full async Upstox bracket: margin check + LIMIT BUY + SL/target legs.
+
+        Returns ``(buy_result, sl_result, tgt_result, margin)``:
+        - ``buy_result is None`` when margin was insufficient (no BUY attempted);
+        - ``buy_result.success is False`` when the BUY was rejected / timed out;
+        - otherwise the accepted BUY plus the SL/target leg results.
+
+        Runs on a short-lived private event loop on the loop-free worker thread
+        that hosts ``_execute_for_user_sync``.
+        """
+        async with aiohttp.ClientSession() as session:
+            # Margin check + BUY in parallel saves ~50ms
+            margin_task = asyncio.create_task(client.get_margin(session))
+
+            required = entry_lo * qty * 1.25
+            margin = await margin_task
+            if margin < required:
+                return None, None, None, margin
+
+            # Place LIMIT BUY at entry_lo (fills when price enters zone)
+            buy = await client.place_limit_buy(session, instrument_key, qty, entry_lo)
+            if not buy.success:
+                return buy, None, None, margin
+
+            # BUY confirmed — place SL + target simultaneously (both legs)
+            sl_limit = round(sl_price * 0.995, 2)
+            sl_task = asyncio.create_task(
+                client.place_sl_sell(session, instrument_key, qty, sl_price, sl_limit)
+            )
+            tgt_task = asyncio.create_task(
+                client.place_target_sell(session, instrument_key, qty, target_price)
+            )
+            sl_result, tgt_result = await asyncio.gather(sl_task, tgt_task)
+            return buy, sl_result, tgt_result, margin
+
     async def execute_all_users(
         self,
         instrument_key: str,
@@ -566,13 +815,23 @@ class FastExecEngine:
         target_price: float,
         confidence: str = "HIGH",
         signal_ref: str = "",
+        idempotency_key: str = "",
     ) -> list[ExecResult]:
-        """Fan-out to all enabled users concurrently (not sequentially)."""
+        """Fan-out to all enabled users concurrently (not sequentially).
+
+        ``idempotency_key`` (caller-provided, e.g. the FastAPI route) is
+        passed through — ``execute_for_user`` user-scopes it so one shared key
+        never collides across users.
+        """
         from autotrade.models import AutoTradeProfile
 
-        profiles = list(
-            AutoTradeProfile.objects.filter(enabled=True).select_related("user")
-        )
+        # The profile ORM query must be async-safe too — this is awaited from a
+        # running event loop (FastAPI / strategy engines).
+        profiles = await sync_to_async(
+            lambda: list(
+                AutoTradeProfile.objects.filter(enabled=True).select_related("user")
+            )
+        )()
         if not profiles:
             return []
 
@@ -589,6 +848,7 @@ class FastExecEngine:
                 target_price,
                 confidence,
                 signal_ref,
+                idempotency_key,
             )
             for p in profiles
         ]

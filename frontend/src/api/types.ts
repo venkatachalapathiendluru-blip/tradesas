@@ -57,6 +57,7 @@ export interface Signal {
   news_impact: Record<string, unknown>
   multi_timeframe: Record<string, unknown>
   safety_blockers: string[]
+  phase2_unavailable?: boolean
   /** Unified engine extensions (written by data_cache.py signal_unified) */
   quality_grade?: 'A+' | 'A' | 'B+' | 'B' | 'C+' | 'C' | 'D+' | 'D'
   stability_index?: number
@@ -132,7 +133,7 @@ export interface SignalHistoryItem {
   target1: number
   target2: number
   outcome: string
-  pnl_pct: number
+  pnl_pct: number | null
 }
 
 export interface PositionSummary {
@@ -159,4 +160,18 @@ export interface OptionChainResponse {
   meta: OptionChainMeta
   strikes: ChainStrike[]
   ms: number
+}
+
+export interface LiveTick {
+  type: 'ltp'
+  instrument: string
+  index: string
+  ltp: number
+  strike?: number | null
+  side?: 'ce' | 'pe' | null
+  broker_timestamp?: string | number | null
+  received_at: string
+  source: string
+  data_source: string
+  sequence: number
 }

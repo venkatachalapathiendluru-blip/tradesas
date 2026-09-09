@@ -1,0 +1,517 @@
+- generic [active] [ref=f2e1]:
+  - banner [ref=f2e2]:
+    - generic [ref=f2e3]:
+      - text: 
+      - img "TradeAssist Pro" [ref=f2e5]
+      - generic [ref=f2e6]:
+        - generic [ref=f2e7]: TradeAssist
+        - generic [ref=f2e8]: F&O Intelligence
+    - generic [ref=f2e9]:
+      - generic [ref=f2e10]:
+        - generic [ref=f2e11]: NIFTY
+        - generic [ref=f2e12]: ₹23,779.15
+        - generic [ref=f2e13]: ▼ 0.50%
+      - generic [ref=f2e14]:
+        - generic [ref=f2e15]: SENSEX
+        - generic [ref=f2e16]: ₹76,132.81
+        - generic [ref=f2e17]: ▼ 0.50%
+      - generic [ref=f2e18]:
+        - generic [ref=f2e19]: GIFT
+        - generic [ref=f2e20]: "-0.03%"
+        - generic [ref=f2e21]: GAP DN
+      - generic [ref=f2e23]:
+        - generic [ref=f2e24]: INDIA VIX
+        - generic [ref=f2e25]: "11.30"
+        - generic [ref=f2e26]: LOW
+      - generic [ref=f2e28]:
+        - generic [ref=f2e29]: NIFTY EXP
+        - generic [ref=f2e30]: 8 Sep
+        - generic [ref=f2e31]: TODAY
+      - generic [ref=f2e32]:
+        - generic [ref=f2e33]: SENSEX EXP
+        - generic [ref=f2e34]: 10 Sep
+        - generic [ref=f2e35]: 2d
+    - generic [ref=f2e36]:
+      - link " ⚡ Live" [ref=f2e37]:
+        - /url: /marketdata/upstox/auth/
+        - generic [ref=f2e38]: 
+        - text: ⚡ Live
+      - generic [ref=f2e39]: LIVE
+      - generic [ref=f2e42]: 07:59:04 IST
+      - button "" [ref=f2e43]
+      - generic "Venkata chalapathi" [ref=f2e45]: V
+  - complementary [ref=f2e47]:
+    - generic [ref=f2e48]:
+      - generic [ref=f2e49]: V
+      - generic [ref=f2e51]:
+        - generic [ref=f2e52]: Venkata chalapathi
+        - generic [ref=f2e53]: venkatachalapathi1111@gmail.com
+        - generic [ref=f2e54]: Admin
+    - navigation [ref=f2e56]:
+      - generic [ref=f2e57]: Cockpit
+      - link " Dashboard" [ref=f2e58] [cursor=pointer]:
+        - /url: /dashboard/
+        - generic [ref=f2e59]: 
+        - generic [ref=f2e61]: Dashboard
+      - link " War Room Live" [ref=f2e62] [cursor=pointer]:
+        - /url: /marketdata/war-room/
+        - generic [ref=f2e63]: 
+        - generic [ref=f2e65]: War Room
+        - generic [ref=f2e66]: Live
+      - link " Option Chain Live" [ref=f2e67] [cursor=pointer]:
+        - /url: /option-chain/
+        - generic [ref=f2e68]: 
+        - generic [ref=f2e70]: Option Chain
+        - generic [ref=f2e71]: Live
+      - generic [ref=f2e72]: AI
+      - link " AI Analyst Beta" [ref=f2e73] [cursor=pointer]:
+        - /url: /marketdata/ai-chat/
+        - generic [ref=f2e74]: 
+        - generic [ref=f2e76]: AI Analyst
+        - generic [ref=f2e77]: Beta
+      - generic [ref=f2e78]: Track
+      - link " Signal Log" [ref=f2e79] [cursor=pointer]:
+        - /url: /signal-log/
+        - generic [ref=f2e80]: 
+        - generic [ref=f2e82]: Signal Log
+      - link " Trade Journal" [ref=f2e83] [cursor=pointer]:
+        - /url: /journal/
+        - generic [ref=f2e84]: 
+        - generic [ref=f2e86]: Trade Journal
+      - link " Events Calendar" [ref=f2e87] [cursor=pointer]:
+        - /url: /events/
+        - generic [ref=f2e88]: 
+        - generic [ref=f2e90]: Events Calendar
+      - generic [ref=f2e91]: Execution
+      - link " P&L Book Auto" [ref=f2e92] [cursor=pointer]:
+        - /url: /autotrade/pnl-book/
+        - generic [ref=f2e93]: 
+        - generic [ref=f2e95]: P&L Book
+        - generic [ref=f2e96]: Auto
+      - link " Open Trades Live" [ref=f2e97] [cursor=pointer]:
+        - /url: /autotrade/open-trades/
+        - generic [ref=f2e98]: 
+        - generic [ref=f2e100]: Open Trades
+        - generic [ref=f2e101]: Live
+      - link " AutoTrade" [ref=f2e102] [cursor=pointer]:
+        - /url: /autotrade/dashboard/
+        - generic [ref=f2e103]: 
+        - generic [ref=f2e105]: AutoTrade
+      - generic [ref=f2e106] [cursor=pointer]:
+        - generic [ref=f2e107]: 
+        - generic [ref=f2e109]: Algo Vault
+        - generic [ref=f2e110]: 
+      - text: 
+      - link " Active Bots" [ref=f2e111] [cursor=pointer]:
+        - /url: /autotrade/active-bots/
+        - generic [ref=f2e112]: 
+        - generic [ref=f2e114]: Active Bots
+      - link " Algo Forge" [ref=f2e115] [cursor=pointer]:
+        - /url: /autotrade/algo-forge/
+        - generic [ref=f2e116]: 
+        - generic [ref=f2e118]: Algo Forge
+      - link "Backtest Terminal BETA" [ref=f2e119] [cursor=pointer]:
+        - /url: /strategy/backtest-terminal/
+        - generic [ref=f2e121]: Backtest Terminal
+        - generic [ref=f2e122]: BETA
+      - link " Fund Manager RA" [ref=f2e123] [cursor=pointer]:
+        - /url: /autotrade/fund-manager/
+        - generic [ref=f2e124]: 
+        - generic [ref=f2e126]: Fund Manager
+        - generic [ref=f2e127]: RA
+      - link " Risk Dashboard" [ref=f2e128] [cursor=pointer]:
+        - /url: /autotrade/risk/
+        - generic [ref=f2e129]: 
+        - generic [ref=f2e131]: Risk Dashboard
+      - link " Smart Alerts" [ref=f2e132] [cursor=pointer]:
+        - /url: /autotrade/alerts/
+        - generic [ref=f2e133]: 
+        - generic [ref=f2e135]: Smart Alerts
+      - generic [ref=f2e136]: Edge Lab
+      - link " News Flow Live" [ref=f2e137] [cursor=pointer]:
+        - /url: /marketdata/news/
+        - generic [ref=f2e138]: 
+        - generic [ref=f2e140]: News Flow
+        - generic [ref=f2e141]: Live
+      - link " Session History" [ref=f2e142] [cursor=pointer]:
+        - /url: /marketdata/history/
+        - generic [ref=f2e143]: 
+        - generic [ref=f2e145]: Session History
+      - link " Strategy Lab" [ref=f2e146] [cursor=pointer]:
+        - /url: /marketdata/strategy-lab/
+        - generic [ref=f2e147]: 
+        - generic [ref=f2e149]: Strategy Lab
+      - link " Algo Trading Course New" [ref=f2e150] [cursor=pointer]:
+        - /url: /strategy/course/
+        - generic [ref=f2e151]: 
+        - generic [ref=f2e153]: Algo Trading Course
+        - generic [ref=f2e154]: New
+      - generic [ref=f2e155]: Account
+      - link " Broker Setup" [ref=f2e156] [cursor=pointer]:
+        - /url: /autotrade/broker-setup/
+        - generic [ref=f2e157]: 
+        - generic [ref=f2e159]: Broker Setup
+      - link " Subscription" [ref=f2e160] [cursor=pointer]:
+        - /url: /marketdata/subscription/
+        - generic [ref=f2e161]: 
+        - generic [ref=f2e163]: Subscription
+      - link " Trader Profile" [ref=f2e164] [cursor=pointer]:
+        - /url: /autotrade/trader-profile/
+        - generic [ref=f2e165]: 
+        - generic [ref=f2e167]: Trader Profile
+      - link " Support" [ref=f2e168] [cursor=pointer]:
+        - /url: /autotrade/support/
+        - generic [ref=f2e169]: 
+        - generic [ref=f2e171]: Support
+      - link " Help Center" [ref=f2e172] [cursor=pointer]:
+        - /url: /autotrade/help/
+        - generic [ref=f2e173]: 
+        - generic [ref=f2e175]: Help Center
+      - link " Strategy Guide" [ref=f2e176] [cursor=pointer]:
+        - /url: /autotrade/strategy-guide/
+        - generic [ref=f2e177]: 
+        - generic [ref=f2e179]: Strategy Guide
+      - link " User Guide" [ref=f2e180] [cursor=pointer]:
+        - /url: /autotrade/user-guide/
+        - generic [ref=f2e181]: 
+        - generic [ref=f2e183]: User Guide
+      - generic [ref=f2e184]: Admin
+      - link " Users" [ref=f2e185] [cursor=pointer]:
+        - /url: /admin-panel/users/
+        - generic [ref=f2e186]: 
+        - generic [ref=f2e188]: Users
+      - link " Revenue" [ref=f2e189] [cursor=pointer]:
+        - /url: /admin-panel/revenue/
+        - generic [ref=f2e190]: 
+        - generic [ref=f2e192]: Revenue
+      - link " P&L Dashboard" [ref=f2e193] [cursor=pointer]:
+        - /url: /admin-panel/pnl/
+        - generic [ref=f2e194]: 
+        - generic [ref=f2e196]: P&L Dashboard
+      - link " Django Admin" [ref=f2e197] [cursor=pointer]:
+        - /url: /admin/
+        - generic [ref=f2e198]: 
+        - generic [ref=f2e200]: Django Admin
+    - generic [ref=f2e201]:
+      - generic [ref=f2e202]: Next Expiry
+      - generic [ref=f2e203]:
+        - generic [ref=f2e204]: NIFTY
+        - generic [ref=f2e205]: 8 Sep
+        - generic [ref=f2e206]: TODAY
+      - generic [ref=f2e207]:
+        - generic [ref=f2e208]: SENSEX
+        - generic [ref=f2e209]: 10 Sep
+        - generic [ref=f2e210]: 2d
+    - generic [ref=f2e211]:
+      - link " Settings" [ref=f2e212] [cursor=pointer]:
+        - /url: /autotrade/broker-setup/
+        - generic [ref=f2e213]: 
+        - generic [ref=f2e214]: Settings
+      - link " Profile" [ref=f2e215] [cursor=pointer]:
+        - /url: /profile/
+        - generic [ref=f2e216]: 
+        - generic [ref=f2e217]: Profile
+      - link " Logout" [ref=f2e218] [cursor=pointer]:
+        - /url: /logout/
+        - generic [ref=f2e219]: 
+        - generic [ref=f2e220]: Logout
+    - button "" [ref=f2e221] [cursor=pointer]
+  - generic [ref=f2e223]:
+    - text: 
+    - generic [ref=f2e224]:
+      - generic [ref=f2e225]:
+        - generic [ref=f2e226]:
+          - generic [ref=f2e227]: LIVE
+          - generic [ref=f2e229]: WAR ROOM
+          - generic [ref=f2e230]: —
+          - generic [ref=f2e231]: LIVE SIGNAL ENGINE
+        - tablist [ref=f2e232]:
+          - tab "NIFTY" [ref=f2e233] [cursor=pointer]
+          - tab "SENSEX" [ref=f2e234] [cursor=pointer]
+          - tab "BANKNIFTY" [ref=f2e235] [cursor=pointer]
+        - generic [ref=f2e236]:
+          - generic [ref=f2e237]: "23779"
+          - generic [ref=f2e238]: "-0.50%"
+        - generic [ref=f2e239]: PRE-OPEN
+        - generic [ref=f2e242]: ⏳ 77m to open
+      - generic [ref=f2e243]:
+        - generic [ref=f2e244]:
+          - generic [ref=f2e245]: VIX
+          - generic [ref=f2e246]: "11.3"
+          - generic [ref=f2e247]: VIX very low — cheap but thin premiums. Only trade breakouts with tight SL.
+        - generic "LOW — options CHEAP" [ref=f2e249]:
+          - generic [ref=f2e250]: IV Rank
+          - generic [ref=f2e251]: 10%
+          - generic [ref=f2e252]: Cheap
+        - generic [ref=f2e254]:
+          - generic [ref=f2e255]: PCR
+          - generic [ref=f2e256]: "0.66"
+          - generic [ref=f2e257]: MILD_BEAR
+        - generic [ref=f2e259]:
+          - generic [ref=f2e260]: Max Pain
+          - generic [ref=f2e261]: "23900"
+        - generic [ref=f2e263]:
+          - generic [ref=f2e264]: ATM
+          - generic [ref=f2e265]: "23800"
+        - generic [ref=f2e267]:
+          - generic [ref=f2e268]: Straddle
+          - generic [ref=f2e269]: "288.3"
+          - generic [ref=f2e270]: CE 150.3/PE 138.0
+        - generic [ref=f2e272]:
+          - generic [ref=f2e273]: BANKNIFTY
+          - generic [ref=f2e274]: "57088"
+          - generic [ref=f2e275]: ▼0.5%
+        - generic [ref=f2e277]:
+          - generic [ref=f2e278]: Crude
+          - generic [ref=f2e279]: "92.4"
+          - generic [ref=f2e280]: ▲1.0%
+      - generic [ref=f2e281]:
+        - generic [ref=f2e284]:
+          - strong [ref=f2e285]: Expiry Day
+          - text: Theta decay accelerates · Tighter stops · Entry gate raised to /6
+        - button "✕" [ref=f2e286] [cursor=pointer]
+      - generic [ref=f2e287]:
+        - generic [ref=f2e291]: Admin
+        - generic [ref=f2e292]: 8/9/2026, 7:58:40 am
+        - button "Fetch" [ref=f2e293] [cursor=pointer]
+        - button "Recalc" [ref=f2e294] [cursor=pointer]
+      - generic [ref=f2e295]:
+        - generic [ref=f2e296]: Trade Mode
+        - generic [ref=f2e297]:
+          - button "Paper" [ref=f2e298] [cursor=pointer]
+          - button "Live" [ref=f2e299] [cursor=pointer]
+        - generic [ref=f2e300]: Paper trades use virtual balance · No real money at risk
+        - link "View Open Trades" [ref=f2e301] [cursor=pointer]:
+          - /url: /autotrade/open-trades/
+        - 'button "Auto Paper: OFF" [ref=f2e304] [cursor=pointer]'
+      - generic [ref=f2e305]:
+        - generic [ref=f2e306]:
+          - generic [ref=f2e421]:
+            - generic [ref=f2e422]:
+              - generic [ref=f2e423]: 🏆 TOP OPTION BUYS — ALL INDICES
+              - generic [ref=f2e424]: ranked by confidence × engine win-rate weight · refreshes 60s
+            - generic [ref=f2e425]:
+              - generic [ref=f2e426]:
+                - strong [ref=f2e427]: NIFTY
+                - text: WAIT
+                - generic [ref=f2e428]: No live signal right now — engines scan every 5 min
+              - generic [ref=f2e429]:
+                - strong [ref=f2e430]: SENSEX
+                - text: WAIT
+                - generic [ref=f2e431]: No live signal right now — engines scan every 5 min
+              - generic [ref=f2e432]:
+                - strong [ref=f2e433]: BANKNIFTY
+                - text: WAIT
+                - generic [ref=f2e434]: No live signal right now — engines scan every 5 min
+          - generic [ref=f2e435]:
+            - generic [ref=f2e436]:
+              - generic [ref=f2e437]:
+                - generic [ref=f2e438]: Short-Term Signal
+                - button "i" [ref=f2e439] [cursor=pointer]
+              - generic [ref=f2e440]:
+                - generic [ref=f2e441]: WAIT
+                - generic [ref=f2e442]: Lot 65
+              - generic [ref=f2e443]: Market closed — no signal fired in recent sessions. Engines resume scanning at 9:20 AM.
+              - generic [ref=f2e444]: Checked 07:58 IST
+            - generic [ref=f2e445]:
+              - generic [ref=f2e446]:
+                - generic [ref=f2e447]: Quick Scalp Signal
+                - button "i" [ref=f2e448] [cursor=pointer]
+              - generic [ref=f2e449]:
+                - generic [ref=f2e450]: WAIT
+                - generic [ref=f2e451]: Lot 65
+              - generic [ref=f2e452]: Market closed — no signal fired in recent sessions. Engines resume scanning at 9:20 AM.
+              - generic [ref=f2e453]: Checked 07:58 IST
+            - generic [ref=f2e454]:
+              - generic [ref=f2e455]:
+                - generic [ref=f2e456]: Volume Profile Signal
+                - button "i" [ref=f2e457] [cursor=pointer]
+              - generic [ref=f2e458]:
+                - generic [ref=f2e459]: WAIT
+                - generic [ref=f2e460]: Lot 65
+              - generic [ref=f2e461]: Market closed — no signal fired in recent sessions. Engines resume scanning at 9:20 AM.
+              - generic [ref=f2e462]: Checked 07:58 IST
+            - generic [ref=f2e463]:
+              - generic [ref=f2e464]:
+                - generic [ref=f2e465]: Smart Money Signal
+                - button "i" [ref=f2e466] [cursor=pointer]
+              - generic [ref=f2e467]:
+                - generic [ref=f2e468]: WAIT
+                - generic [ref=f2e469]: Lot 65
+              - generic [ref=f2e470]: Market closed — no signal fired in recent sessions. Engines resume scanning at 9:20 AM.
+              - generic [ref=f2e471]: Checked 07:58 IST
+            - generic [ref=f2e472]:
+              - generic [ref=f2e473]:
+                - generic [ref=f2e474]: Long-Time Signal
+                - button "i" [ref=f2e475] [cursor=pointer]
+              - generic [ref=f2e476]:
+                - generic [ref=f2e477]: WAIT
+                - generic [ref=f2e478]: Lot 65
+              - generic [ref=f2e479]: Market closed — no signal fired in recent sessions. Engines resume scanning at 9:20 AM.
+              - generic [ref=f2e480]: Checked 07:58 IST
+            - generic [ref=f2e481]:
+              - generic [ref=f2e482]:
+                - generic [ref=f2e483]: Harmonics Signal
+                - button "i" [ref=f2e484] [cursor=pointer]
+              - generic [ref=f2e485]:
+                - generic [ref=f2e486]: WAIT
+                - generic [ref=f2e487]: Lot 65
+              - generic [ref=f2e488]: Market closed — no signal fired in recent sessions. Engines resume scanning at 9:20 AM.
+              - generic [ref=f2e489]: Checked 07:58 IST
+          - generic [ref=f2e490]:
+            - generic [ref=f2e493]: Market closed · Signal history display only · Trading resumes at 9:15 AM IST
+            - link "Open Trades" [ref=f2e494] [cursor=pointer]:
+              - /url: /autotrade/open-trades/
+          - generic [ref=f2e495]:
+            - generic [ref=f2e496]:
+              - button "Signal Log" [ref=f2e497] [cursor=pointer]
+              - button "Patterns" [ref=f2e498] [cursor=pointer]
+            - generic [ref=f2e499]:
+              - generic [ref=f2e500]:
+                - generic [ref=f2e501]: Win Rate
+                - generic [ref=f2e503]: 0%
+                - generic [ref=f2e504]: 30d · 0W/0L
+              - generic [ref=f2e505]:
+                - generic [ref=f2e506]:
+                  - generic [ref=f2e507]: "0"
+                  - generic [ref=f2e508]: Total
+                - generic [ref=f2e509]:
+                  - generic [ref=f2e510]: 0%
+                  - generic [ref=f2e511]: Win Rate
+                - generic [ref=f2e512]:
+                  - generic [ref=f2e513]: "0"
+                  - generic [ref=f2e514]: Wins
+                - generic [ref=f2e515]:
+                  - generic [ref=f2e516]: "0"
+                  - generic [ref=f2e517]: Losses
+                - generic [ref=f2e518]:
+                  - generic [ref=f2e519]: "0"
+                  - generic [ref=f2e520]: Expired
+                - generic [ref=f2e521]:
+                  - generic [ref=f2e522]: "%"
+                  - generic [ref=f2e523]: Avg P&L
+              - generic [ref=f2e524]:
+                - generic [ref=f2e525]:
+                  - generic [ref=f2e526]: Short-Term Signal
+                  - generic [ref=f2e527]:
+                    - strong [ref=f2e528]: "0"
+                    - text: signals ·
+                    - strong [ref=f2e529]: 0% WR
+                    - text: ·
+                    - strong [ref=f2e530]: 0%
+                    - text: avg
+                - generic [ref=f2e531]:
+                  - generic [ref=f2e532]: Quick Scalp Signal
+                  - generic [ref=f2e533]:
+                    - strong [ref=f2e534]: "0"
+                    - text: signals ·
+                    - strong [ref=f2e535]: 0% WR
+                    - text: ·
+                    - strong [ref=f2e536]: 0%
+                    - text: avg
+                - generic [ref=f2e537]:
+                  - generic [ref=f2e538]: Volume Profile Signal
+                  - generic [ref=f2e539]:
+                    - strong [ref=f2e540]: "0"
+                    - text: signals ·
+                    - strong [ref=f2e541]: 0% WR
+                    - text: ·
+                    - strong [ref=f2e542]: 0%
+                    - text: avg
+                - generic [ref=f2e543]:
+                  - generic [ref=f2e544]: Smart Money Signal
+                  - generic [ref=f2e545]:
+                    - strong [ref=f2e546]: "0"
+                    - text: signals ·
+                    - strong [ref=f2e547]: 0% WR
+                    - text: ·
+                    - strong [ref=f2e548]: 0%
+                    - text: avg
+                - generic [ref=f2e549]:
+                  - generic [ref=f2e550]: Long-Time Signal
+                  - generic [ref=f2e551]:
+                    - strong [ref=f2e552]: "0"
+                    - text: signals ·
+                    - strong [ref=f2e553]: 0% WR
+                    - text: ·
+                    - strong [ref=f2e554]: 0%
+                    - text: avg
+                - generic [ref=f2e555]:
+                  - generic [ref=f2e556]: Harmonics Signal
+                  - generic [ref=f2e557]:
+                    - strong [ref=f2e558]: "0"
+                    - text: signals ·
+                    - strong [ref=f2e559]: 0% WR
+                    - text: ·
+                    - strong [ref=f2e560]: 0%
+                    - text: avg
+              - generic [ref=f2e561]:
+                - textbox "Search CE / PE / strike…" [ref=f2e566]
+                - combobox [ref=f2e567] [cursor=pointer]:
+                  - option "All Strategies" [selected]
+                  - option "Short-Term"
+                  - option "Quick Scalp"
+                  - option "Volume Profile"
+                  - option "Smart Money"
+                  - option "Long-Time"
+                  - option "Harmonics"
+                - combobox [ref=f2e568] [cursor=pointer]:
+                  - option "All" [selected]
+                  - option "Wins"
+                  - option "Losses"
+                  - option "Open"
+                  - option "Expired"
+              - generic [ref=f2e569]: No signals in the last 30 days.
+          - button "More Analysis — Market Structure, Global Markets, Smart Money, Night Plan, Risk Gauge ▾ Show" [ref=f2e574] [cursor=pointer]:
+            - generic [ref=f2e578]: More Analysis — Market Structure, Global Markets, Smart Money, Night Plan, Risk Gauge
+            - generic [ref=f2e579]: ▾ Show
+        - text:          
+  - text:     
+  - generic [ref=f2e581]:
+    - generic [ref=f2e582]:
+      - generic [ref=f2e583]: 📋
+      - generic [ref=f2e584]:
+        - generic [ref=f2e585]: Today's Trading Briefing
+        - generic [ref=f2e586]: 08 Sep 2026 · Good trading discipline starts here
+      - button "×" [ref=f2e587] [cursor=pointer]
+    - generic [ref=f2e588]:
+      - button "Discipline" [ref=f2e589] [cursor=pointer]
+      - button "Risk Rules" [ref=f2e590] [cursor=pointer]
+      - button "Pre-Trade" [ref=f2e591] [cursor=pointer]
+      - button "Capital" [ref=f2e592] [cursor=pointer]
+    - generic [ref=f2e593]:
+      - paragraph [ref=f2e594]: Golden Rules of F&O Trading
+      - generic [ref=f2e595]:
+        - generic [ref=f2e596]:
+          - generic [ref=f2e597]: ⏰
+          - generic [ref=f2e598]:
+            - generic [ref=f2e599]: Trade only 9:30 AM – 2:30 PM
+            - generic [ref=f2e600]: The best F&O moves happen in the first 2 hours and last 30 minutes. Stay out of the 12–1 PM grind zone.
+        - generic [ref=f2e601]:
+          - generic [ref=f2e602]: 🎯
+          - generic [ref=f2e603]:
+            - generic [ref=f2e604]: Enter ONLY in the signal zone
+            - generic [ref=f2e605]: Wait for the price to come to you. Never chase a running premium — you'll always be the last buyer.
+        - generic [ref=f2e606]:
+          - generic [ref=f2e607]: 🛑
+          - generic [ref=f2e608]:
+            - generic [ref=f2e609]: SL order first, then celebrate
+            - generic [ref=f2e610]: Place your stop-loss order immediately after entry. SL is not optional. It is your insurance policy.
+        - generic [ref=f2e611]:
+          - generic [ref=f2e612]: 💰
+          - generic [ref=f2e613]:
+            - generic [ref=f2e614]: Max 2% capital per trade
+            - generic [ref=f2e615]: On ₹10,000 capital = max ₹200 risk per trade (1 lot NIFTY with 25% SL ≈ ₹1,625 risk — size accordingly).
+        - generic [ref=f2e616]:
+          - generic [ref=f2e617]: 📵
+          - generic [ref=f2e618]:
+            - generic [ref=f2e619]: No phone-browsing while in trade
+            - generic [ref=f2e620]: Social media, news, and 'expert' tips while in a live trade will trigger emotional decisions. Focus.
+        - generic [ref=f2e621]:
+          - generic [ref=f2e622]: 📓
+          - generic [ref=f2e623]:
+            - generic [ref=f2e624]: Journal every trade — win or loss
+            - generic [ref=f2e625]: Use the Trade Journal to record entries, exits, and why you took the trade. Patterns emerge in 30 days.
+    - generic [ref=f2e626]:
+      - generic [ref=f2e627]: Shown once per day. Trade with discipline.
+      - button "Let's Trade →" [ref=f2e628] [cursor=pointer]

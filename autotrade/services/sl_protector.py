@@ -142,7 +142,11 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
     # Determine the correct SL price
     sl_price = float(trade.trailing_sl_price or trade.sl_price)
     sl_limit = round(sl_price * 0.97, 2)  # 3% below trigger for guaranteed fill
-    qty = trade.quantity
+    # P0-3: protect only the CURRENT OPEN quantity. If the position has booked
+    # a T1 half-exit, a full-size SL would oversell (net-short) the position.
+    # Guarded via getattr so trade-like stand-ins (tests) keep using .quantity.
+    _remaining = getattr(trade, "remaining_open_qty", None)
+    qty = _remaining() if callable(_remaining) else trade.quantity
 
     try:
         # Match the position's product: an NRML position needs an NRML ("D")
@@ -354,7 +358,17 @@ def protect_all_live_positions() -> dict:
                     from marketdata.backtest_engine import LOT_MAP
                     from autotrade.services.instrument_lookup import get_instrument_key
                     lot_size = LOT_MAP.get(ct.index, 65)
-                    qty = ct.lots * lot_size
+                    # P0-3: protect only the CURRENT OPEN quantity — any
+                    # broker-confirmed partial-exit fill reduces what is held.
+                    qty = ct.remaining_open_qty(lot_size)
+                    if qty <= 0:
+                        counts["skipped"] += 1
+                        logger.info(
+                            "CopiedTrade %d: fully exited (fill=%s) — no SL needed",
+                            ct.id,
+                            int(ct.exit_fill_qty_actual or 0),
+                        )
+                        continue
                     instrument_key = get_instrument_key(
                         ct.index, ct.strike, ct.direction, ct.created_at
                     )

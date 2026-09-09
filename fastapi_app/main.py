@@ -19,6 +19,7 @@ Docs: http://localhost:8003/docs
 import os
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trading_assistant.settings")
+os.environ.setdefault("FASTAPI_DISABLE_DJANGO_READY_SIDE_EFFECTS", "1")
 
 import django
 
@@ -27,7 +28,7 @@ django.setup()
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from fastapi_app.routers import realtime, safety, optionchain, stream
+from fastapi_app.routers import realtime, safety, optionchain, stream, war_room
 from fastapi_app.routers import autotrade_fast
 
 app = FastAPI(
@@ -55,6 +56,7 @@ app.add_middleware(
 app.include_router(realtime.router)
 app.include_router(safety.router)
 app.include_router(optionchain.router)
+app.include_router(war_room.router)
 app.include_router(stream.router)
 app.include_router(autotrade_fast.router)
 
@@ -75,4 +77,4 @@ async def health():
 @app.get("/api/v2/indices", tags=["meta"])
 async def list_indices():
     """List supported indices."""
-    return {"indices": ["NIFTY", "SENSEX"]}
+    return {"indices": ["NIFTY", "SENSEX", "BANKNIFTY"]}

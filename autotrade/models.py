@@ -315,6 +315,23 @@ class AutoTrade(models.Model):
         max_digits=10, decimal_places=2, null=True, blank=True
     )
     status = models.CharField(max_length=14, choices=STATUS, default="PENDING")
+    EXECUTION_STATES = [
+        ("VALIDATING", "Validating"),
+        ("SUBMITTING", "Submitting"),
+        ("ACCEPTED", "Accepted"),
+        ("PARTIALLY_FILLED", "Partially filled"),
+        ("PARTIAL", "Partial — poll-verified partial fill"),
+        ("FILLED", "Filled"),
+        ("REJECTED", "Rejected"),
+        ("CANCELLED", "Cancelled"),
+        ("FAILED", "Failed"),
+        ("UNKNOWN", "Unknown — broker outcome unclear, reconcile"),
+    ]
+    # Separate broker execution state from legacy position lifecycle status.
+    execution_state = models.CharField(
+        max_length=20, choices=EXECUTION_STATES, default="FILLED", db_index=True
+    )
+    idempotency_key = models.CharField(max_length=128, null=True, blank=True, unique=True)
     exit_reason = models.CharField(max_length=8, choices=EXIT_REASONS, blank=True)
     paper_trade = models.BooleanField(default=True)
     deployment = models.ForeignKey(
@@ -336,6 +353,45 @@ class AutoTrade(models.Model):
     )
     t1_price = models.DecimalField(
         max_digits=10, decimal_places=2, null=True, blank=True
+    )
+
+    # T1 exit-order execution fields (P0 real-broker half-exit).
+    # These track the *second* order leg (the T1 software SELL of the first
+    # half) independently from the buy leg. They are the only place the T1
+    # exit may set half_exited/trailing_sl_price/pnl — always derived from a
+    # broker-confirmed fill quantity, never from an assumed full fill.
+    T1_EXIT_STATES = [
+        ("", "No T1 exit order submitted"),
+        ("SUBMITTING", "Submitting"),
+        ("ACCEPTED", "Order accepted by broker"),
+        ("PARTIALLY_FILLED", "Partially filled"),
+        ("FILLED", "Filled"),
+        ("REJECTED", "Rejected"),
+        ("UNKNOWN", "Unknown — broker outcome unclear, reconcile"),
+    ]
+    t1_exit_state = models.CharField(
+        max_length=20, choices=T1_EXIT_STATES, default="", blank=True, db_index=True
+    )
+    t1_exit_order_id = models.CharField(max_length=100, blank=True)
+    t1_exit_fill_qty_actual = models.IntegerField(
+        null=True, blank=True, help_text="Broker-confirmed filled quantity for the T1 exit leg"
+    )
+    t1_exit_fill_price_actual = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Broker-confirmed average fill price for the T1 exit leg",
+    )
+    t1_exit_verified = models.BooleanField(
+        default=False, help_text="True once the T1 exit order fill was confirmed via broker API"
+    )
+    t1_exit_is_partial = models.BooleanField(
+        default=False, help_text="True if the T1 exit order only partially filled"
+    )
+    t1_exit_submitted_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the T1 exit order was submitted to the broker"
+    )
+    # Redis-assisted dedupe for the T1 exit leg (mirrors buy-leg idempotency_key).
+    t1_idempotency_key = models.CharField(
+        max_length=128, null=True, blank=True, unique=True
     )
 
     # Execution safety fields (institutional-grade execution guard)
@@ -389,6 +445,30 @@ class AutoTrade(models.Model):
             f"{self.user.username} | {self.index} {self.strike} {self.option_type} "
             f"| {self.status} | {'PAPER' if self.paper_trade else 'LIVE'}"
         )
+
+    def remaining_open_qty(self) -> int:
+        """Open quantity still held by this position.
+
+        Single source of truth for the broker passive SL quantity (P0-3): a
+        stop must never protect more than the current open quantity, and it
+        must never be shrunk on unconfirmed facts.
+
+        T1 books ``floor(quantity / 2)`` (see ``tasks._check_trade``), so once
+        ``half_exited`` is set the remaining open quantity is
+        ``quantity - floor(quantity / 2)``. Before a confirmed T1 booking —
+        and on any rejected/unknown T1 — nothing is subtracted.
+
+        When a broker-confirmed T1 exit fill exists (``t1_exit_fill_qty_actual``),
+        that real quantity is authoritative: the remainder is
+        ``quantity - t1_exit_fill_qty_actual``. This handles partial T1 fills
+        (e.g. intended 50 but 40 actually sold → 60 still open) and also keeps
+        legacy rows (``half_exited`` set, no fill field) on the floor-half rule.
+        """
+        if self.t1_exit_fill_qty_actual not in (None, 0):
+            return max(self.quantity - self.t1_exit_fill_qty_actual, 1)
+        if self.half_exited:
+            return max(self.quantity - (self.quantity // 2), 1)
+        return self.quantity
 
 
 class UpstoxInstrumentCache(models.Model):

@@ -2745,11 +2745,11 @@ def compute_master_signal(
         _raw_conf = min(_raw_conf, 65)
     conf_pct = min(100, round(_raw_conf))
 
-    # PCR sweet spot boost: 0.7–0.9 is BULLISH (low put/call ratio → call writers dominant)
-    # Only boost CE signals — for PE signals this PCR range is counter-evidence.
-    _pcr_bullish_zone = 0.7 <= pcr_f <= 0.9
-    if _pcr_bullish_zone and net_score > 5:
-        conf_pct = min(100, conf_pct + 8)
+    # PCR sweet spot is ALREADY scored inside _build_pcr_signal() (PCR ≥ 1.05
+    # → bullish/put-writing, PCR ≤ 0.95 → bearish/call-writing). The old
+    # +8 CE boost here treated PCR 0.7–0.9 as bullish, contradicting that
+    # sub-signal scoring for the exact same input — the engine both punished
+    # and rewarded the same PCR reading. PCR now contributes exactly once.
 
     # Wednesday penalty: mid-week reversals produce 17.6% WR (worst day)
     # Use IST to avoid UTC server returning wrong weekday before 5:30 AM IST.
@@ -2852,9 +2852,9 @@ def compute_master_signal(
             _raw_conf2 = min(_raw_conf2, 65)
         conf_pct = min(100, round(_raw_conf2))
 
-        # Re-apply PCR boost and Wednesday penalty after AI recomputation
-        if _pcr_bullish_zone and net_score > 5:
-            conf_pct = min(100, conf_pct + 8)
+        # Wednesday penalty: mid-week reversals produce 17.6% WR (worst day)
+        # (PCR boost is NOT re-applied here — PCR is scored exactly once inside
+        #  _build_pcr_signal(), see the pre-AI pass note above.)
         if _today_ist_weekday == 2:
             conf_pct = max(0, conf_pct - 12)
 
@@ -3231,14 +3231,17 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
     expiry = dc.get("expiry") or expiry_list[0]
     chain = dc.get("chain", {})
 
-    # DTE — on expiry day use next week's expiry so signal stays actionable
+    # DTE — the real days-to-expiry of the contract actually being traded.
+    # Previously swapped to next week's expiry when dte==0 ("so signal stays
+    # actionable"), but atm_ce_ltp/atm_pe_ltp below still come from today's
+    # real, fast-decaying chain — feeding the swapped dte=7 into
+    # _dynamic_targets() meant the dedicated tight expiry-day stop (10% SL)
+    # never engaged; a normal-week ~15-18% stop was used on a same-day-expiry
+    # option instead. Keep dte truthful so the existing dte==0 branches
+    # (tight SL, quality-grade penalty, "exit by 2:45pm" note) actually apply.
     try:
         exp_date = _dt.datetime.strptime(expiry, "%d-%b-%Y").date()
         dte = max((exp_date - _today).days, 0)
-        if dte == 0 and len(expiry_list) > 1:
-            expiry = expiry_list[1]
-            exp_date = _dt.datetime.strptime(expiry, "%d-%b-%Y").date()
-            dte = (exp_date - _today).days
     except Exception:
         dte = 7
 

@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task(name="accounts.generate_trade_signals")
-def generate_trade_signals(rapid=False):
+def generate_trade_signals(rapid=False, index=None):
     """
     Generate CE/PE signals and send Telegram alerts.
     Called every 5 min by Celery beat, or immediately when a rapid market
@@ -19,7 +19,7 @@ def generate_trade_signals(rapid=False):
     """
     from .signal_engine import generate_signals_now
 
-    count = generate_signals_now(rapid=rapid)
+    count = generate_signals_now(rapid=rapid, index=index)
     if count > 0:
         send_telegram_alerts.delay()
         # Trigger copy trading replication for new signals
@@ -62,7 +62,8 @@ def generate_trade_signals(rapid=False):
                 })
         except Exception as _we:
             logger.warning("Webhook dispatch failed: %s", _we)
-    return f"Generated {count} signals (rapid={rapid})"
+    index_msg = f", index={index}" if index else ""
+    return f"Generated {count} signals (rapid={rapid}{index_msg})"
 
 
 @shared_task(

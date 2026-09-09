@@ -1,5 +1,6 @@
 import { useRealtime } from '../../api/realtime'
 import { useStore } from '../../store'
+import { Bell, Command, Plus, Settings2 } from 'lucide-react'
 
 const INDICES = ['NIFTY', 'SENSEX'] as const
 
@@ -76,16 +77,17 @@ export function GlobalTopBar() {
   const regime = sig?.regime_label || sig?.market_regime?.replace(/_/g, ' ') || '—'
 
   return (
-    <div className="h-[72px] shrink-0 bg-[var(--topbar)] border-b border-white/5 flex items-center px-4 gap-2.5 relative z-30">
+    <div className="h-[68px] shrink-0 bg-[var(--topbar)] border-b border-white/5 flex items-center px-5 gap-3 relative z-30">
       <div className="absolute inset-x-0 bottom-0 h-px gradient-accent opacity-25" />
 
       {/* Brand */}
       <div className="flex items-center gap-3 shrink-0 mr-1">
-        <div className="text-base font-black text-white tracking-tight">TA</div>
+        <div className="grid h-8 w-8 place-items-center rounded-lg border border-[#8B5CF6]/30 bg-[#8B5CF6]/10 text-xs font-black text-[#A78BFA]">TA</div>
         <div className="w-px h-7 bg-white/5" />
       </div>
 
       {/* Market Switcher */}
+      <div className="hidden lg:block text-[9px] font-bold uppercase tracking-[0.18em] text-slate-600">Market</div>
       <MarketSwitcher />
 
       <div className="w-px h-7 bg-white/5 shrink-0" />
@@ -110,6 +112,10 @@ export function GlobalTopBar() {
       {/* Spacer */}
       <div className="flex-1" />
 
+      <button title="Command center" className="hidden xl:flex items-center gap-2 rounded-lg border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-[10px] font-bold text-slate-500 hover:text-slate-200"><Command className="h-3.5 w-3.5" />⌘K</button>
+      <button title="Notifications" className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] text-slate-500 hover:bg-white/5 hover:text-slate-200"><Bell className="h-3.5 w-3.5" /></button>
+      <button title="Workspace settings" className="grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] text-slate-500 hover:bg-white/5 hover:text-slate-200"><Settings2 className="h-3.5 w-3.5" /></button>
+
       {/* Live Status */}
       <div className={`flex items-center gap-2 px-3 py-1.5 rounded-[8px] ${
         isLive ? 'bg-[#00C896]/10 border border-[#00C896]/15 glow-buy' : 'bg-black/40 border border-white/5'
@@ -130,6 +136,7 @@ export function GlobalTopBar() {
           <div className="text-sm font-black font-mono text-[#E5E7EB]">₹{data.spot.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
         </div>
       )}
+      <button title="Add a watchlist item" className="hidden md:grid h-8 w-8 place-items-center rounded-lg bg-[#8B5CF6] text-white shadow-[0_0_18px_rgba(139,92,246,.25)] hover:bg-[#7C3AED]"><Plus className="h-4 w-4" /></button>
     </div>
   )
 }

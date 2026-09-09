@@ -28,7 +28,7 @@ from typing import Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
-_STEP = {"NIFTY": 50, "SENSEX": 100}
+_STEP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
 def _lot(index: str) -> int:
     try:
         from marketdata.models import get_index_config

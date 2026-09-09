@@ -1,11 +1,13 @@
 import { TrendingUp, TrendingDown, Activity } from 'lucide-react'
 import type { PositionData } from '../../store/positionStore'
 
-function fmt(n: number): string {
+function fmt(n: number | null): string {
+  if (n == null) return 'N/A'
   return n >= 0 ? `+${n.toFixed(2)}` : n.toFixed(2)
 }
 
-function fmtRs(n: number): string {
+function fmtRs(n: number | null): string {
+  if (n == null) return 'N/A'
   const abs = Math.abs(n)
   const s = abs >= 10000
     ? `₹${(abs / 1000).toFixed(1)}K`
@@ -43,16 +45,17 @@ interface Props {
 
 export function PositionCard({ position }: Props) {
   const p = position
-  const isProfit = p.is_profit
-  const pnlColor = isProfit ? 'text-[var(--green)]' : 'text-[var(--red)]'
-  const iconColor = isProfit ? 'text-[var(--green)]' : 'text-[var(--red)]'
-  const bgColor = isProfit ? 'bg-[var(--green-d)]' : 'bg-[var(--red-d)]'
+  const isKnown = p.pnl_rs != null
+  const isProfit = isKnown && p.is_profit
+  const pnlColor = !isKnown ? 'text-slate-400' : isProfit ? 'text-[var(--green)]' : 'text-[var(--red)]'
+  const iconColor = pnlColor
+  const bgColor = !isKnown ? 'bg-white/5' : isProfit ? 'bg-[var(--green-d)]' : 'bg-[var(--red-d)]'
 
   // Determine if T1 or T2 has been hit (no LTP during a stale quote → never hit)
   const hasLtp = p.ltp != null && !p.is_stale
   const t1Hit = hasLtp && p.ltp! >= p.target_price
   const t2Hit = hasLtp && p.ltp! >= p.target2_price
-  const slNear = p.sl_distance_pct > 0 && p.sl_distance_pct < 5
+  const slNear = p.sl_distance_pct != null && p.sl_distance_pct > 0 && p.sl_distance_pct < 5
 
   return (
     <div className="rounded-[12px] border border-white/[0.06] bg-[var(--bg-panel)] overflow-hidden card">
@@ -60,7 +63,7 @@ export function PositionCard({ position }: Props) {
       <div className="flex items-center justify-between px-4 pt-3 pb-2">
         <div className="flex items-center gap-2.5">
           <div className={`w-9 h-9 rounded-[8px] flex items-center justify-center ${bgColor}`}>
-            {isProfit ? <TrendingUp className={`h-4.5 w-4.5 ${iconColor}`} /> : <TrendingDown className={`h-4.5 w-4.5 ${iconColor}`} />}
+            {!isKnown ? <Activity className={`h-4.5 w-4.5 ${iconColor}`} /> : isProfit ? <TrendingUp className={`h-4.5 w-4.5 ${iconColor}`} /> : <TrendingDown className={`h-4.5 w-4.5 ${iconColor}`} />}
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -104,7 +107,7 @@ export function PositionCard({ position }: Props) {
           <div className="absolute inset-0 rounded-full bg-white/5" />
           {/* Progress fill */}
           <div
-            className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out ${progressColor(p.progress_pct)}`}
+            className={`absolute inset-y-0 left-0 rounded-full transition-all duration-700 ease-out ${progressColor(p.progress_pct ?? 0)}`}
             style={{ width: `${hasLtp ? Math.min(100, Math.max(0, (p.ltp! - p.sl_price) / (p.target2_price - p.sl_price) * 100)) : 0}%`, opacity: 0.7 }}
           />
           {/* Entry point marker */}
@@ -131,7 +134,7 @@ export function PositionCard({ position }: Props) {
           { label: 'P&L (pts)', value: fmt(p.pnl_pts), color: pnlColor },
           { label: 'SL dist', value: `${fmt(p.sl_distance_pct)}%`, color: slNear ? 'text-red-400' : 'text-slate-300' },
           { label: 'T1 dist', value: `${fmt(p.t1_distance_pct)}%`, color: 'text-slate-300' },
-          { label: 'Progress', value: `${p.progress_pct}%`, color: p.progress_pct >= 100 ? 'text-[var(--green)]' : 'text-slate-300' },
+          { label: 'Progress', value: p.progress_pct == null ? 'N/A' : `${p.progress_pct}%`, color: p.progress_pct != null && p.progress_pct >= 100 ? 'text-[var(--green)]' : 'text-slate-300' },
         ].map((stat) => (
           <div key={stat.label} className="px-3 py-2 bg-[var(--bg-panel)] text-center">
             <div className="text-[9px] text-slate-500 uppercase tracking-wider">{stat.label}</div>

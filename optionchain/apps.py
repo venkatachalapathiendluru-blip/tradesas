@@ -34,6 +34,8 @@ class OptionchainConfig(AppConfig):
     def ready(self):
         # Start the live-data feed only when serving HTTP — not during
         # management commands (migrate, check, shell, test, etc.)
+        if os.getenv("FASTAPI_DISABLE_DJANGO_READY_SIDE_EFFECTS") == "1":
+            return
         if _PYTEST_RUNNING or any(cmd in sys.argv for cmd in _NO_FEED_CMDS):
             return
         from optionchain.data_cache import start_background_feed

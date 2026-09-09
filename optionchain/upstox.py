@@ -63,7 +63,8 @@ def _creds() -> dict:
         "api_key": os.environ.get("UPSTOX_API_KEY", "").strip(),
         "api_secret": os.environ.get("UPSTOX_API_SECRET", "").strip(),
         "redirect_uri": os.environ.get(
-            "UPSTOX_REDIRECT_URI", "http://127.0.0.1:8002/upstox/callback/"
+            "UPSTOX_REDIRECT_URI",
+            "http://127.0.0.1:8002/marketdata/upstox/callback/",
         ).strip(),
     }
 
@@ -219,7 +220,13 @@ def exchange_code(code: str) -> Optional[str]:
         if token:
             store_access_token(token)
             return token
-        logger.error("Upstox token exchange failed: %s", data)
+        err_msg = (
+            data.get("error_description")
+            or data.get("error_message")
+            or data.get("error")
+            or "invalid_grant"
+        )
+        logger.error("Upstox token exchange failed (%s): %s", r.status_code, err_msg)
         return None
     except Exception as e:
         logger.error("Upstox exchange_code error: %s", e)

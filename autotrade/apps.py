@@ -7,7 +7,11 @@ class AutotradeConfig(AppConfig):
     verbose_name = "AutoTrade Engine"
 
     def ready(self):
+        import os
         import sys
+
+        if os.environ.get("FASTAPI_DISABLE_DJANGO_READY_SIDE_EFFECTS") == "1":
+            return
 
         if "pytest" in sys.modules:
             return

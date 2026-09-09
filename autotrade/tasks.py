@@ -7,11 +7,35 @@ refresh_instruments  — runs daily at 8:45 AM; refreshes Upstox instrument cach
 eod_close_all        — runs at 3:28 PM; closes any open positions before market close
 """
 
+import hashlib
 import logging
+import re
 from celery import shared_task
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
+
+
+def _execution_request_key(user_id, index, strike, option_type, signal_ref, on_date=None):
+    """
+    Deterministic per-user execution identity for one logical signal trade.
+
+    Scoped by user + instrument + signal_ref + trading date so that:
+      - a Celery autoretry / duplicate HTTP request / concurrent worker of the
+        SAME signal reuses the SAME key (→ no duplicate BUY), and
+      - a NEW signal on a later day (or a different signal on the same strike)
+        gets a fresh identity instead of colliding with yesterday's intent.
+
+    Clamped to <=100 chars (< the unique idempotency_key max_length=128).
+    """
+    _d = on_date or timezone.now().date()
+    _raw = f"{user_id}:{index}:{strike}:{option_type}:{signal_ref}:{_d}"
+    if len(_raw) > 100:
+        _raw = (
+            f"{user_id}:{index}:{strike}:{option_type}:"
+            + hashlib.sha1(f"{signal_ref}:{_d}".encode("utf-8")).hexdigest()[:28]
+        )
+    return _raw
 
 # ── Time-stop (theta-bleed) exit ─────────────────────────────────────────────
 # Exit a position that is TIME_STOP_MINUTES old and still below
@@ -191,7 +215,15 @@ def _legacy_execute(
             )
             return
     except Exception as _bp_exc:
-        logger.debug("Buyer protection gate errored (fail-open): %s", _bp_exc)
+        # FAIL CLOSED: these guards protect against chasing a price that has
+        # moved past the entry zone. If the guard itself errors we cannot
+        # confirm the entry is still valid — block rather than let it through.
+        logger.error(
+            "[BUYER GUARD] pre_trade_checks errored — FAIL-CLOSED block for "
+            "%s %s%s: %s",
+            index, strike, option_type, _bp_exc,
+        )
+        return
 
     for profile in AutoTradeProfile.objects.filter(enabled=True).select_related("user"):
         try:
@@ -323,7 +355,8 @@ def _execute_for_user(
                 )
                 return
         except Exception as _ge:
-            logger.debug("Execution guard check failed (non-blocking): %s", _ge)
+            logger.warning("Execution guard failed closed: %s", _ge)
+            return
 
     # ── Risk checks ──────────────────────────────────────────────────────────
     # can_trade() is the master gate (kill switch, daily loss limit,
@@ -490,7 +523,14 @@ def _execute_for_user(
             )
             return
     except Exception as _lr_exc:
-        logger.debug("live_readiness errored (fail-open): %s", _lr_exc)
+        # FAIL CLOSED: an unexpected error in the readiness gate must block
+        # the order, not let it through. A lapsed subscription, null token,
+        # or broken gate must never result in a silent real-money order.
+        logger.error(
+            "%s: live_readiness errored — FAIL-CLOSED block: %s",
+            user.username, _lr_exc,
+        )
+        return
 
     if not instrument_key:
         AutoTrade.objects.create(
@@ -506,6 +546,7 @@ def _execute_for_user(
             sl_price=sl_price,
             target_price=target_price,
             status="FAILED",
+            execution_state="FAILED",
             paper_trade=False,
             notes="No Upstox instrument key found for this strike/expiry",
         )
@@ -513,6 +554,12 @@ def _execute_for_user(
 
     # Use broker adapter — works for Upstox, Kite, and Dhan
     from .services.broker_adapter import get_broker_adapter
+    from .services.quote_gate import get_live_quote
+
+    quote = get_live_quote(instrument_key, index)
+    if not quote.allowed:
+        logger.warning("%s: live quote gate blocked order: %s", user.username, quote.reason)
+        return
 
     adapter = get_broker_adapter(profile)
 
@@ -546,20 +593,65 @@ def _execute_for_user(
             sl_price=sl_price,
             target_price=target_price,
             status="FAILED",
+            execution_state="FAILED",
             paper_trade=False,
             notes=f"Insufficient margin: available ₹{available:.0f}, need ₹{required:.0f}",
         )
         return
 
-    # Place BUY order — adapter returns order_id string (or "" on failure)
+    # ── Durable execution identity + idempotent BUY (P0-2) ─────────────────────
+    # The AutoTrade row is the durable intent RECORDED BEFORE any broker call,
+    # so a broker order is never submitted unless the intent row exists. Every
+    # failure mode is then reconcileable and no retry / HTTP-duplicate /
+    # concurrent worker can double-submit the BUY.
+    request_key = _execution_request_key(
+        user.id, index, strike, option_type, signal_ref or ""
+    )
+
+    # 1. Existing intent with this identity → NEVER re-submit.
+    existing = AutoTrade.objects.filter(user=user, idempotency_key=request_key).first()
+    if existing:
+        if (
+            existing.execution_state in ("PENDING", "SUBMITTING", "VALIDATING")
+            and not existing.buy_order_id
+        ):
+            # Prior run died between intent-create and order-id persist; the
+            # broker MIGHT hold this order. Promote so the reconciliation loop
+            # searches broker history. The BUY is NOT re-submitted.
+            existing.execution_state = "UNKNOWN"
+            existing.status = "BROKER_FAILED"
+            existing.notes = (
+                (existing.notes or "")
+                + " | retry hit pending intent — promoted to UNKNOWN, reconciliation required (no re-submit)"
+            )
+            existing.save(update_fields=["execution_state", "status", "notes"])
+        logger.info(
+            "%s: execution intent %s already exists (%s) — SKIPPING (no re-submit)",
+            user.username, request_key, existing.execution_state,
+        )
+        return
+
+    # 2. Atomic claim (Redis SET NX scoped to the user). In a concurrent batch
+    #    only the first caller wins; the rest return without submitting.
+    from .services.quote_gate import claim_idempotency
+
+    if not claim_idempotency(str(user.id), request_key):
+        logger.info(
+            "%s: idempotency claim held for %s — SKIPPING (concurrent/duplicate)",
+            user.username, request_key,
+        )
+        return
+
+    # 3. Durable intent BEFORE the broker call. IntegrityError (existing key)
+    #    or any other DB failure here means NO broker order is ever submitted.
+    _t1 = round((float(entry_price) + float(target_price)) / 2, 2)
     try:
-        buy_order_id = adapter.place_market_buy(instrument_key, qty, product=product_type)
-    except Exception as exc:
-        AutoTrade.objects.create(
+        trade = AutoTrade.objects.create(
             user=user,
             index=index,
             strike=strike,
             option_type=option_type,
+            instrument_token=instrument_key,
             lots=_lots,
             product_type=product_type,
             lot_size=lot_size,
@@ -567,51 +659,73 @@ def _execute_for_user(
             entry_price=entry_price,
             sl_price=sl_price,
             target_price=target_price,
-            status="FAILED",
+            t1_price=_t1,
+            status="PENDING",
+            execution_state="SUBMITTING",
+            idempotency_key=request_key,
             paper_trade=False,
-            notes=str(exc)[:500],
+            signal_ref=signal_ref or "",
+        )
+    except Exception as _intent_exc:
+        logger.error(
+            "%s: durable intent create failed (%s) — broker NOT called",
+            user.username, _intent_exc,
+        )
+        return
+
+    # 4. Submit BUY. Any exception (timeout / EOF / connection drop) means the
+    #    broker MIGHT have accepted the order → mark UNKNOWN and return WITHOUT
+    #    re-raising, so Celery autoretry never re-submits a duplicate BUY.
+    try:
+        buy_order_id = adapter.place_market_buy(instrument_key, qty, product=product_type)
+    except Exception as exc:
+        trade.execution_state = "UNKNOWN"
+        trade.status = "BROKER_FAILED"
+        trade.notes = (
+            (trade.notes or "")
+            + f" | uncertain_submission | {str(exc)[:300]}"
+        )
+        trade.save(update_fields=["execution_state", "status", "notes"])
+        logger.error(
+            "%s: LIVE BUY outcome uncertain for %s %s%s (%s) — marked UNKNOWN (no re-submit)",
+            user.username, index, strike, option_type, exc,
         )
         return
 
     if not buy_order_id:
-        AutoTrade.objects.create(
-            user=user,
-            index=index,
-            strike=strike,
-            option_type=option_type,
-            lots=_lots,
-            product_type=product_type,
-            lot_size=lot_size,
-            quantity=qty,
-            entry_price=entry_price,
-            sl_price=sl_price,
-            target_price=target_price,
-            status="FAILED",
-            paper_trade=False,
-            notes="BUY order rejected by broker",
+        # Broker gave a definitive rejection / no order id.
+        trade.execution_state = "REJECTED"
+        trade.status = "FAILED"
+        trade.notes = (trade.notes or "") + " | BUY rejected by broker"
+        trade.save(update_fields=["execution_state", "status", "notes"])
+        logger.warning(
+            "%s: LIVE BUY rejected by broker for %s %s%s — position NOT opened",
+            user.username, index, strike, option_type,
         )
         return
 
-    _t1 = round((float(entry_price) + float(target_price)) / 2, 2)
-    trade = AutoTrade.objects.create(
-        user=user,
-        index=index,
-        strike=strike,
-        option_type=option_type,
-        instrument_token=instrument_key,
-        lots=_lots,
-        product_type=product_type,
-        lot_size=lot_size,
-        quantity=qty,
-        buy_order_id=buy_order_id,
-        entry_price=entry_price,
-        sl_price=sl_price,
-        target_price=target_price,
-        t1_price=_t1,
-        status="OPEN",
-        paper_trade=False,
-        signal_ref=signal_ref,
-    )
+    # 5. Broker ACCEPTED → persist the order id. ACCEPTED ≠ FILLED (fill is
+    #    verified by the fill-verifier). If this DB write fails the broker
+    #    already holds a live order → mark UNKNOWN for reconciliation, and
+    #    NEVER re-submit.
+    trade.buy_order_id = buy_order_id
+    trade.execution_state = "ACCEPTED"
+    trade.status = "OPEN"
+    trade.notes = (trade.notes or "") + f" | buy={buy_order_id}"
+    try:
+        trade.save(update_fields=["buy_order_id", "execution_state", "status", "notes"])
+    except Exception as _db_exc:
+        trade.execution_state = "UNKNOWN"
+        trade.status = "BROKER_FAILED"
+        trade.notes = (
+            (trade.notes or "")
+            + f" | post-accept DB write failed: {str(_db_exc)[:150]} (reconciliation required)"
+        )
+        try:
+            trade.save(update_fields=["execution_state", "status", "notes"])
+        except Exception:
+            pass
+        return
 
     # Place SL order immediately after BUY.
     # CRITICAL: if SL placement fails, force-close the position immediately.
@@ -904,7 +1018,14 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
     from django.utils import timezone
 
     ltp = _ltp_for_trade(trade) or float(trade.entry_price)
-    pnl = (ltp - float(trade.entry_price)) * trade.quantity
+    # Same remaining/open-quantity accounting as _close_trade: any T1 half
+    # already booked lives in trade.pnl; only the remainder is closed here.
+    remaining_qty = trade.remaining_open_qty()
+    pnl = round(
+        float(trade.pnl)
+        + (ltp - float(trade.entry_price)) * remaining_qty,
+        2,
+    )
 
     trade.status = "CLOSED"
     trade.exit_price = ltp
@@ -939,6 +1060,435 @@ def _send_drawdown_alert(user, reason: str, daily_pnl: float):
             send_telegram_message(profile.telegram_chat_id, msg)
     except Exception as exc:
         logger.debug("[DRAWDOWN] Alert send failed: %s", exc)
+
+
+# ── P0 LIVE T1 half-exit (real broker order + fill confirmation) ──────────────
+# The old T1 code only flipped DB flags (half_exited + simulated P&L + trailing
+# SL) and left the FULL position open at the broker — the T2/SL legs then sold
+# 50 more while 100 were actually held, i.e. a short 50. The live leg below is
+# the fix: a gated broker SELL of the first half whose fill is CONFIRMED via
+# the order API, and only the confirmed quantity drives half_exited / P&L /
+# SL re-sizing. Paper trades keep the exact legacy simulated booking.
+
+# One T1 SELL per trade, ever. Terminal states never resubmit; pending states
+# re-poll the SAME order id; a fresh submission is only reached when
+# t1_exit_order_id is empty.
+_T1_TERMINAL = frozenset({"FILLED", "REJECTED", "PARTIALLY_FILLED"})
+_T1_PENDING = frozenset({"SUBMITTING", "ACCEPTED", "UNKNOWN"})
+
+
+def _t1_note(trade, note: str):
+    """Append an observable note without touching the T1 exit state."""
+    trade.notes = (trade.notes or "") + f" | {note}"
+    try:
+        trade.save(update_fields=["notes"])
+    except Exception:  # noqa: BLE001
+        logger.error("Could not persist T1 note for trade %d", trade.id)
+
+
+def _t1_record(trade, state: str, note: str):
+    """Persist a T1 exit state transition + note. Gate failures/deferrals use
+    _t1_note (no order id exists yet → the leg stays retryable)."""
+    trade.t1_exit_state = state
+    trade.notes = (trade.notes or "") + f" | {note}"
+    try:
+        trade.save(update_fields=["t1_exit_state", "notes"])
+    except Exception:  # noqa: BLE001
+        logger.error("Could not persist T1 state for trade %d", trade.id)
+
+
+def _target_bracket_order_id(trade) -> str:
+    """FastExec target order id — stored only in notes as ``tgt=<id>``."""
+    m = re.search(r"(?:^|\s)tgt=([A-Za-z0-9_\-]+)", trade.notes or "")
+    return m.group(1) if m else ""
+
+
+def _cancel_fast_target_bracket(trade, profile) -> bool:
+    """Provably cancel a standing FastExec FULL-Q target order before a T1 SELL.
+
+    The fast path places a target SELL for the FULL quantity (id kept only in
+    notes as ``tgt=<id>``). If it is still live, our T1 SELL of the first half
+    would sit on top of it — the broker would then exit FULL target qty PLUS
+    our half, i.e. the account goes net-short. Fail-closed: unless we can PROVE
+    the target was cancelled (adapter returns True, or the TGT-CANCELLED note
+    marker already proves it), the T1 SELL never goes out.
+    """
+    tid = _target_bracket_order_id(trade)
+    if not tid:
+        return True  # no target bracket on this trade (legacy path)
+    if "TGT-CANCELLED" in (trade.notes or ""):
+        return True  # already proven cancelled (idempotent across retries)
+    try:
+        from .services.broker_adapter import get_broker_adapter
+
+        adapter = get_broker_adapter(profile)
+        cancelled = bool(adapter.cancel_order(tid))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "Trade %d — cannot prove target bracket %s cancelled: %s",
+            trade.id, tid, exc,
+        )
+        return False
+    if not cancelled:
+        logger.warning(
+            "Trade %d — target bracket %s cancel returned False (fail closed)",
+            trade.id, tid,
+        )
+        return False
+    _t1_note(trade, f"TGT-CANCELLED {tid}")
+    return True
+
+
+def _t1_gate_ltp(trade) -> float:
+    """Genuine, gate-validated live quote — used ONLY when the broker confirms a
+    T1 fill but omits the avg price. Never a fabricated/simulated number."""
+    try:
+        from .services.quote_gate import check_execution_quote
+
+        q = check_execution_quote(
+            trade.instrument_token, trade.index, trade.strike, trade.option_type
+        )
+        return float(q.ltp) if q and q.allowed and q.ltp else 0.0
+    except Exception:  # noqa: BLE001
+        return 0.0
+
+
+def _resize_sl_after_t1(token, trade, reason: str) -> bool:
+    """Immediately re-size the passive broker SL to the AUTHORITATIVE remaining
+    open quantity (recreate_sl_order → remaining_open_qty()). Runs on
+    confirmed fill facts only. Fail-soft: the 2-min protect_sl_orders loop
+    backstops, and remaining_open_qty() is exactly the qty the SL must protect."""
+    try:
+        from .services.sl_protector import recreate_sl_order
+        from .services.upstox_orders import UpstoxOrderService
+
+        ok, msg = recreate_sl_order(
+            UpstoxOrderService(token), trade, reason=reason
+        )
+        if ok:
+            _t1_note(trade, f"SL resized→qty {trade.remaining_open_qty()} ({reason})")
+        else:
+            logger.warning(
+                "Trade %d — SL resize after T1 failed: %s (protector backstops)",
+                trade.id, msg,
+            )
+        return ok
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(
+            "Trade %d — SL resize after T1 exception: %s (protector backstops)",
+            trade.id, exc,
+        )
+        return False
+
+
+def _book_second_half(trade):
+    """After a CONFIRMED full live T1 fill: mark the second half risk-free and
+    trail the SL to cost + 5%. (First-half P&L was already booked inside
+    _confirm_t1_fill from the broker-confirmed fill — never double-count.)"""
+    half_qty = trade.quantity // 2
+    if half_qty <= 0:
+        return
+    trail_sl = round(float(trade.entry_price) * 1.05, 2)
+    trade.half_exited = True
+    trade.trailing_sl_price = trail_sl
+    trade.notes = (
+        (trade.notes or "")
+        + f" | 2nd half risk-free (T1 filled {half_qty}), trail SL→{trail_sl:.1f}"
+    )
+    trade.save(update_fields=["half_exited", "trailing_sl_price", "notes"])
+
+
+def _confirm_t1_fill(token, trade, expected_qty: int) -> str:
+    """Poll the broker for the T1 exit order fill; persist broker-confirmed
+    facts; book P&L ONLY from the confirmed fill; re-size the passive SL.
+
+    Returns one of FILLED / PARTIALLY_FILLED / REJECTED / UNKNOWN.
+    TIMEOUT/ERROR → UNKNOWN (position and SL untouched, reconcile later).
+    """
+    from .services.order_fill_verifier import verify_fill
+    from .services.upstox_orders import UpstoxOrderService
+
+    entry = float(trade.entry_price)
+    try:
+        result = verify_fill(
+            UpstoxOrderService(token), trade.t1_exit_order_id, expected_qty
+        )
+    except Exception as exc:  # noqa: BLE001
+        _t1_record(trade, "UNKNOWN", f"T1 fill verification error: {exc}")
+        return "UNKNOWN"
+
+    # ── FILLED (full intended half) ───────────────────────────────────
+    if result.status == "FILLED":
+        filled = int(result.filled_qty or expected_qty)
+        # Broker reports complete but filled < expected (rare) → treat partial.
+        if filled >= expected_qty:
+            price = float(result.fill_price or 0)
+            if price <= 0:
+                # No broker avg price → use a gate-validated genuine quote, else
+                # stay UNKNOWN (P&L must never be booked from a fabricated price).
+                price = _t1_gate_ltp(trade)
+                if price <= 0:
+                    _t1_record(
+                        trade, "UNKNOWN",
+                        "T1 fill confirmed but no avg price & no genuine quote (P&L not booked)",
+                    )
+                    return "UNKNOWN"
+                trade.notes = (trade.notes or "") + " (P&L at gate LTP)"
+            trade.t1_exit_state = "FILLED"
+            trade.t1_exit_verified = True
+            trade.t1_exit_fill_qty_actual = filled
+            trade.t1_exit_fill_price_actual = price
+            trade.t1_exit_is_partial = False
+            trade.pnl = round(float(trade.pnl) + (price - entry) * filled, 2)
+            trade.notes = (trade.notes or "") + (
+                f" | T1 FILLED {filled} @ ₹{price:.2f}"
+            )
+            # Trail SL to cost + 5% BEFORE resizing so recreate_sl_order uses the
+            # trailing level for the remaining half.
+            trade.trailing_sl_price = round(entry * 1.05, 2)
+            trade.save(
+                update_fields=[
+                    "t1_exit_state", "t1_exit_verified", "t1_exit_fill_qty_actual",
+                    "t1_exit_fill_price_actual", "t1_exit_is_partial", "pnl",
+                    "trailing_sl_price", "notes",
+                ]
+            )
+            _resize_sl_after_t1(token, trade, "T1 full fill trail")
+            return "FILLED"
+        result.status = "PARTIAL"  # fallthrough
+
+    # ── PARTIAL fill ──────────────────────────────────────────────────
+    if result.status == "PARTIAL":
+        filled = int(result.filled_qty or 0)
+        price = float(result.fill_price or 0)
+        if price <= 0 and filled > 0:
+            price = _t1_gate_ltp(trade)
+        trade.t1_exit_state = "PARTIALLY_FILLED"
+        trade.t1_exit_verified = True
+        trade.t1_exit_fill_qty_actual = filled
+        trade.t1_exit_fill_price_actual = price
+        trade.t1_exit_is_partial = True
+        if filled > 0 and price > 0:
+            trade.pnl = round(float(trade.pnl) + (price - entry) * filled, 2)
+            trade.notes = (trade.notes or "") + (
+                f" | T1 PARTIAL {filled}/{expected_qty} @ ₹{price:.2f}"
+            )
+        else:
+            trade.notes = (trade.notes or "") + (
+                f" | T1 PARTIAL {filled}/{expected_qty} (no fill price facts)"
+            )
+        trade.save(
+            update_fields=[
+                "t1_exit_state", "t1_exit_verified", "t1_exit_fill_qty_actual",
+                "t1_exit_fill_price_actual", "t1_exit_is_partial", "pnl", "notes",
+            ]
+        )
+        # Resize SL to actual remaining at the ORIGINAL level — no trail.
+        _resize_sl_after_t1(token, trade, "T1 partial fill")
+        return "PARTIALLY_FILLED"
+
+    # ── REJECTED (terminal — never auto-resubmit) ─────────────────────
+    if result.status == "REJECTED":
+        _t1_record(trade, "REJECTED", f"T1 REJECTED: {result.reject_reason}")
+        return "REJECTED"
+
+    # ── TIMEOUT / ERROR → UNKNOWN (reconcile; never book, never shrink) ──
+    _t1_record(trade, "UNKNOWN", "T1 fill unconfirmed (will reconcile)")
+    return "UNKNOWN"
+
+
+def _handle_live_t1_exit(token, trade) -> str:
+    """P0 live T1 half-exit: gate-stacked broker SELL + fill-confirmed booking.
+
+    Returns:
+      "FILLED"            → full intended half exited with a priced, confirmed fill
+      "PARTIALLY_FILLED"  → confirmed partial fill booked (SL already resized)
+      "REJECTED"          → terminal rejection (never auto-resubmit)
+      "UNKNOWN"           → fill unconfirmed / ambiguous (position untouched)
+      "SKIPPED"           → gate-deferred or already handled (no action this cycle)
+
+    Invariants:
+      * half_exited/T1 fields/P&L are set ONLY from broker-confirmed facts.
+      * The passive SL is never reduced before a fill is confirmed.
+      * One T1 SELL per trade — never re-submitted once t1_exit_order_id exists.
+    """
+    expected_qty = max(trade.quantity // 2, 1)
+
+    # Order already exists → terminal/pending handling, never a second SELL.
+    if trade.t1_exit_order_id:
+        if trade.t1_exit_state in _T1_TERMINAL:
+            return trade.t1_exit_state
+        return _confirm_t1_fill(token, trade, expected_qty)
+
+    profile = trade.user.autotrade_profile
+    if profile is None or not getattr(profile, "is_connected", False):
+        _t1_note(trade, "T1 DEFERRED: broker not connected")
+        return "SKIPPED"
+
+    # Gate 1 — execution guard (fail-closed circuit breakers / feed health).
+    try:
+        from .services.execution_guard import pre_trade_gate
+
+        _g_ok, _g_reason = pre_trade_gate(trade.index, paper_trade=False)
+        if not _g_ok:
+            _t1_note(trade, f"T1 DEFERRED: execution guard: {_g_reason}")
+            return "SKIPPED"
+    except Exception as exc:  # noqa: BLE001
+        _t1_note(trade, f"T1 DEFERRED (fail-closed execution guard): {exc}")
+        return "SKIPPED"
+
+    # Gate 2 — live readiness (token / risk agreement / kill switch).
+    try:
+        from .services.live_readiness import live_readiness
+
+        _ready, _issues = live_readiness(trade.user, profile)
+        if not _ready:
+            _t1_note(
+                trade,
+                "T1 DEFERRED: readiness: " + ",".join(i["code"] for i in _issues),
+            )
+            return "SKIPPED"
+    except Exception as exc:  # noqa: BLE001
+        _t1_note(trade, f"T1 DEFERRED (fail-closed live readiness): {exc}")
+        return "SKIPPED"
+
+    # Gate 3 — instrument↔index context sanity.
+    try:
+        from .services.quote_gate import validate_execution_context
+
+        _ctx_ok, _ctx_reason = validate_execution_context(
+            trade.instrument_token, trade.index, trade.strike, trade.option_type
+        )
+        if not _ctx_ok:
+            _t1_note(trade, f"T1 DEFERRED: execution context: {_ctx_reason}")
+            return "SKIPPED"
+    except Exception as exc:  # noqa: BLE001
+        _t1_note(trade, f"T1 DEFERRED (fail-closed context): {exc}")
+        return "SKIPPED"
+
+    # Gate 4 — genuine, trusted, fresh quote (rejects synthetic/stale/missing).
+    try:
+        from .services.quote_gate import check_execution_quote
+
+        _quote = check_execution_quote(
+            trade.instrument_token, trade.index, trade.strike, trade.option_type
+        )
+    except Exception as exc:  # noqa: BLE001
+        _t1_note(trade, f"T1 DEFERRED (fail-closed quote): {exc}")
+        return "SKIPPED"
+    if not _quote.allowed:
+        _t1_note(trade, f"T1 DEFERRED: {_quote.reason}")
+        return "SKIPPED"
+
+    # Gate 5 — FastExec FULL-Q target bracket must be provably cancelled.
+    if not _cancel_fast_target_bracket(trade, profile):
+        return "SKIPPED"
+
+    # Gate 6 — idempotency: one T1 SELL per trade, ever.
+    _idem = f"AUTOTRADET1:{trade.id}:filled{trade.t1_exit_fill_qty_actual or 0}"
+    try:
+        from .services.quote_gate import claim_idempotency
+
+        if not claim_idempotency(str(trade.user_id), _idem):
+            _t1_note(trade, f"T1 blocked: duplicate request ({_idem})")
+            return "SKIPPED"
+    except Exception as exc:  # noqa: BLE001
+        _t1_note(trade, f"T1 DEFERRED (idempotency error): {exc}")
+        return "SKIPPED"
+
+    # Gate 7 — broker submission.
+    try:
+        from .services.broker_adapter import get_broker_adapter
+
+        adapter = get_broker_adapter(profile)
+        exit_order_id = adapter.place_market_sell(
+            trade.instrument_token, expected_qty, product=trade.product_type or "MIS"
+        )
+    except Exception as exc:  # noqa: BLE001
+        # Ambiguous (broker may or may not have accepted) → UNKNOWN, no blind
+        # resubmit; backstop reconciles. Never book anything.
+        _t1_record(
+            trade, "UNKNOWN", f"T1 submission ambiguous (no blind resubmit): {exc}"
+        )
+        return "UNKNOWN"
+
+    if not exit_order_id:
+        _t1_record(
+            trade, "UNKNOWN", "T1 submission returned no order id (ambiguous)"
+        )
+        return "UNKNOWN"
+
+    # ACCEPTED ≠ FILLED. Persist the order id so a worker restart / duplicate
+    # cycle verifies THIS order instead of submitting a second one.
+    trade.t1_exit_state = "ACCEPTED"
+    trade.t1_exit_order_id = exit_order_id
+    trade.t1_idempotency_key = _idem
+    trade.t1_exit_submitted_at = timezone.now()
+    trade.notes = (trade.notes or "") + f" | T1 SELL {exit_order_id}"
+    try:
+        trade.save(
+            update_fields=[
+                "t1_exit_state", "t1_exit_order_id", "t1_idempotency_key",
+                "t1_exit_submitted_at", "notes",
+            ]
+        )
+    except Exception as exc:  # noqa: BLE001
+        # A concurrent worker already persisted the T1 order (unique key) —
+        # withdraw our claim and let the surviving order be verified; never
+        # double-sell.
+        logger.error(
+            "Trade %d — T1 ACCEPTED persistence failed: %s (no resubmit)",
+            trade.id, exc,
+        )
+        trade.t1_exit_state = "UNKNOWN"
+        try:
+            trade.save(update_fields=["t1_exit_state"])
+        except Exception:  # noqa: BLE001
+            pass
+        return "UNKNOWN"
+
+    logger.info(
+        "Trade %d — live T1 SELL submitted: %s (verifying fill)",
+        trade.id, exit_order_id,
+    )
+    return _confirm_t1_fill(token, trade, expected_qty)
+
+
+def _verify_pending_t1_exits() -> dict:
+    """Backstop for the T1 exit leg (called by autotrade.verify_pending_fills).
+
+    Verifies any SUBMITTING / ACCEPTED / UNKNOWN live T1 exit order against the
+    broker so a pending fill is reconciled even if the price dropped back below
+    T1 (the monitor no longer re-fires it) or a worker died between submit and
+    confirm. Confirmed full fills also book the risk-free second half that the
+    monitor path would have booked.
+    """
+    from .models import AutoTrade
+
+    counts = {"FILLED": 0, "PARTIALLY_FILLED": 0, "REJECTED": 0, "UNKNOWN": 0}
+    qs = (
+        AutoTrade.objects.filter(status="OPEN", paper_trade=False)
+        .exclude(t1_exit_order_id="")
+        .select_related("user__autotrade_profile")
+    )
+    for trade in qs:
+        try:
+            expected = max(trade.quantity // 2, 1)
+            if expected <= 0:
+                continue
+            if trade.t1_exit_state in _T1_TERMINAL:
+                continue  # already resolved — don't re-poll / re-resize SL
+            result = _confirm_t1_fill(
+                trade.user.autotrade_profile.upstox_access_token, trade, expected
+            )
+            if result == "FILLED":
+                _book_second_half(trade)
+            counts[result if result in counts else "UNKNOWN"] += 1
+        except Exception as exc:  # noqa: BLE001
+            logger.error(
+                "T1 backstop verification failed for trade %d: %s", trade.id, exc
+            )
+    return counts
 
 
 def _check_trade(trade):
@@ -1020,25 +1570,51 @@ def _check_trade(trade):
     if not trade.half_exited and ltp >= t1:
         half_qty = trade.quantity // 2
         if half_qty > 0:
-            trade.half_exited = True
-            # Trail SL to cost + 5% buffer so the second half is risk-free
-            trail_sl = round(entry * 1.05, 2)
-            trade.trailing_sl_price = trail_sl
-            trade.pnl = round(float(trade.pnl) + (ltp - entry) * half_qty, 2)
-            trade.notes = (
-                (trade.notes or "")
-                + f" | T1 HIT @{ltp:.1f}: booked {half_qty} lots, trail SL→{trail_sl:.1f}"
-            )
-            trade.save(
-                update_fields=["half_exited", "trailing_sl_price", "pnl", "notes"]
-            )
-            logger.info(
-                "Trade %d — T1 partial exit: %d lots at ₹%.1f, trail SL→%.1f",
-                trade.id,
-                half_qty,
-                ltp,
-                trail_sl,
-            )
+            if trade.paper_trade:
+                # ── PAPER T1: exact legacy simulated booking (strategy unchanged) ──
+                trade.half_exited = True
+                # Trail SL to cost + 5% buffer so the second half is risk-free
+                trail_sl = round(entry * 1.05, 2)
+                trade.trailing_sl_price = trail_sl
+                trade.pnl = round(float(trade.pnl) + (ltp - entry) * half_qty, 2)
+                trade.notes = (
+                    (trade.notes or "")
+                    + f" | T1 HIT @{ltp:.1f}: booked {half_qty} lots, trail SL→{trail_sl:.1f}"
+                )
+                trade.save(
+                    update_fields=["half_exited", "trailing_sl_price", "pnl", "notes"]
+                )
+                logger.info(
+                    "Trade %d — T1 partial exit: %d lots at ₹%.1f, trail SL→%.1f",
+                    trade.id,
+                    half_qty,
+                    ltp,
+                    trail_sl,
+                )
+            else:
+                # ── LIVE T1: real broker SELL + authoritative fill (P0) ──
+                # half_exited / trail SL / P&L are only ever derived from
+                # broker-confirmed fill facts inside _handle_live_t1_exit.
+                _profile = trade.user.autotrade_profile
+                _token = _profile.upstox_access_token if _profile else None
+                try:
+                    if not _token:
+                        _t1_note(trade, "T1 DEFERRED: broker token unavailable")
+                    elif _handle_live_t1_exit(_token, trade) == "FILLED":
+                        _book_second_half(trade)
+                        logger.info(
+                            "Trade %d — LIVE T1 fill confirmed: %d lots sold, "
+                            "2nd half risk-free trail SL→%.2f",
+                            trade.id,
+                            half_qty,
+                            float(trade.trailing_sl_price or 0),
+                        )
+                except Exception as _t1_exc:
+                    # A crash mid-lifecycle must never fabricate a booking;
+                    # _verify_pending_t1_exits reconciles by order id.
+                    logger.error(
+                        "Trade %d — live T1 handler exception: %s", trade.id, _t1_exc
+                    )
 
         # Check if remaining half hits T2
         if ltp >= tgt:
@@ -1129,9 +1705,7 @@ def _execute_live_market_exit(trade, ltp: float | None = None) -> str:
                 exc,
             )
 
-    qty = trade.quantity
-    if trade.half_exited:
-        qty = max(trade.quantity - (trade.quantity // 2), 1)
+    qty = trade.remaining_open_qty()
 
     order_id = adapter.place_market_sell(
         trade.instrument_token, qty, product=trade.product_type or "MIS"
@@ -1149,15 +1723,14 @@ def _execute_live_market_exit(trade, ltp: float | None = None) -> str:
 
 
 def _close_trade(trade, exit_price: float, reason: str):
-    # When T1 partial exit occurred, half quantity was already booked and its
-    # P&L stored in trade.pnl. Only the remaining half is still open.
-    if trade.half_exited:
-        remaining_qty = trade.quantity // 2
-        remaining_pnl = round((exit_price - float(trade.entry_price)) * remaining_qty, 2)
-        # trade.pnl already holds the first-half P&L from T1 booking
-        pnl = round(float(trade.pnl) + remaining_pnl, 2)
-    else:
-        pnl = round((exit_price - float(trade.entry_price)) * trade.quantity, 2)
+    # When T1 partial exit occurred, its P&L already sits in trade.pnl (booked
+    # from the broker-confirmed fill quantity for live, or the simulated fill
+    # for paper). Only the REMAINING open qty is still open — use
+    # remaining_open_qty() so partial/exact fills are accounted precisely.
+    remaining_qty = trade.remaining_open_qty()
+    remaining_pnl = round((exit_price - float(trade.entry_price)) * remaining_qty, 2)
+    # trade.pnl already holds any first/T1-half P&L from booking
+    pnl = round(float(trade.pnl) + remaining_pnl, 2)
 
     trade.status = "CLOSED"
     trade.exit_price = exit_price
@@ -1232,6 +1805,19 @@ def _ltp_for_trade(trade):
 
 
 def _ltp_from_cache(index: str, strike: int, option_type: str):
+    # Exact instrument tick is the preferred genuine quote for live P&L.
+    try:
+        from .services.instrument_lookup import get_instrument_key
+        from .services.quote_gate import get_live_quote
+
+        instrument_key, _ = get_instrument_key(index, int(strike), option_type)
+        if instrument_key:
+            quote = get_live_quote(instrument_key, index)
+            if quote.allowed:
+                return quote.ltp
+    except Exception:
+        pass
+
     # Try in-memory data_cache first (populated by Upstox WS feed)
     # chain is a dict: {strike_int: {"ce": ltp, "pe": ltp, ...}}
     try:
@@ -1262,23 +1848,7 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
     except Exception:
         pass
 
-    # Fallback: Redis cache (list-of-dicts format from older path)
-    try:
-        from django.core.cache import cache
-
-        cached = cache.get(f"oc:{index.upper()}")
-        if cached:
-            chain = cached.get("chain") or []
-            if isinstance(chain, list):
-                for row in chain:
-                    if isinstance(row, dict) and row.get("strikePrice") == strike:
-                        opt = row.get(option_type) or {}
-                        ltp = opt.get("lastPrice") or opt.get("last")
-                        if ltp:
-                            return ltp
-    except Exception:
-        pass
-
+    # Legacy oc:* data has no reliable provenance and is never executable.
     # NO further fallback tiers. The generators this code used to reach
     # (optionchain.services.fetch_option_chain → synthetic chain, and direct
     # Black-Scholes pricing) can only produce THEORETICAL premiums — numbers

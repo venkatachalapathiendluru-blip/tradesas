@@ -14,6 +14,8 @@ from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from django.contrib.auth.decorators import login_required
+from django_ratelimit.decorators import ratelimit
 
 logger = logging.getLogger(__name__)
 _VALID = {"NIFTY", "BANKNIFTY", "SENSEX"}
@@ -44,7 +46,10 @@ def analyst_result_api(request: HttpRequest) -> JsonResponse:
 
 @csrf_exempt
 @require_POST
+@ratelimit(key="user_or_ip", rate="60/h", method="POST", block=True)
+@login_required
 def analyst_refresh_api(request: HttpRequest) -> JsonResponse:
+    """Force a (paid LLM) analyst recompute — requires auth + throttled."""
     idx = _idx(request)
     if idx not in _VALID:
         return JsonResponse({"error": f"Unknown index: {idx}"}, status=400)

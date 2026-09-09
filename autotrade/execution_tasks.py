@@ -52,6 +52,15 @@ def verify_pending_fills(self):
     if not _guard_enabled():
         return "execution guard disabled"
 
+    # Reconcile submission-uncertainty first (broker order history) so a
+    # recovered buy order can re-enter the fill-verification loop below.
+    try:
+        from autotrade.services.order_reconciliation import reconcile_unknown_submissions
+
+        reconcile_unknown_submissions()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("reconcile_unknown_submissions failed: %s", exc)
+
     from autotrade.models import AutoTrade
     from autotrade.services.upstox_orders import UpstoxOrderService
     from autotrade.services.order_fill_verifier import verify_fill, handle_partial_fill
@@ -77,11 +86,13 @@ def verify_pending_fills(self):
                 trade.fill_verified = True
                 trade.fill_price_actual = result.fill_price
                 trade.fill_qty_actual = result.filled_qty
+                trade.execution_state = "FILLED"  # ACCEPTED ≠ FILLED — escalated on confirmed fill
                 trade.save(
                     update_fields=[
                         "fill_verified",
                         "fill_price_actual",
                         "fill_qty_actual",
+                        "execution_state",
                     ]
                 )
                 verified += 1
@@ -90,6 +101,7 @@ def verify_pending_fills(self):
                 trade.fill_price_actual = result.fill_price
                 trade.fill_qty_actual = result.filled_qty
                 trade.is_partial_fill = True
+                trade.execution_state = "PARTIAL"
                 trade.notes = (trade.notes or "") + (
                     f" | Partial fill: {result.filled_qty}/{trade.quantity} @ ₹{result.fill_price:.2f}"
                 )
@@ -98,6 +110,7 @@ def verify_pending_fills(self):
                         "fill_price_actual",
                         "fill_qty_actual",
                         "is_partial_fill",
+                        "execution_state",
                         "notes",
                     ]
                 )
@@ -120,10 +133,18 @@ def verify_pending_fills(self):
             elif result.status == "REJECTED":
                 trade.status = "FAILED"
                 trade.fill_verified = True
+                trade.execution_state = "REJECTED"
                 trade.notes = (
                     trade.notes or ""
                 ) + f" | REJECTED: {result.reject_reason}"
-                trade.save(update_fields=["status", "fill_verified", "notes"])
+                trade.save(
+                    update_fields=[
+                        "status",
+                        "fill_verified",
+                        "execution_state",
+                        "notes",
+                    ]
+                )
                 rejected += 1
                 logger.error(
                     "Trade %d order REJECTED: %s", trade.id, result.reject_reason
@@ -139,7 +160,22 @@ def verify_pending_fills(self):
             errors += 1
             logger.error("verify_pending_fills error for trade %d: %s", trade.id, e)
 
-    return f"fills: verified={verified} partial={partial} rejected={rejected} errors={errors}"
+    # T1 exit-leg backstop: reconcile SUBMITTING/ACCEPTED/UNKNOWN live T1 exit
+    # orders against the broker. Confirmed full fills also book the risk-free
+    # second half — this covers the case where ltp dropped back below T1 so the
+    # monitor path no longer re-fires, and worker crashes between submit/confirm.
+    try:
+        from autotrade.tasks import _verify_pending_t1_exits
+
+        t1_counts = _verify_pending_t1_exits()
+    except Exception as exc:  # noqa: BLE001
+        t1_counts = {}
+        logger.warning("T1 exit backstop verification failed: %s", exc)
+
+    return (
+        f"fills: verified={verified} partial={partial} rejected={rejected} errors={errors}"
+        + (f" t1={t1_counts}" if t1_counts else "")
+    )
 
 
 # ── 2. Position reconciliation ────────────────────────────────────────────────

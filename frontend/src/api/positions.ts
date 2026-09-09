@@ -1,14 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { apiFetch } from './client'
 import { usePositionStore, type PositionData } from '../store/positionStore'
 
 export interface PositionSummary {
   open_count: number
-  total_pnl_rs: number
+  total_pnl_rs: number | null
   total_invested: number
-  total_pnl_pct: number
-  timestamp: string
+  total_pnl_pct: number | null
+  timestamp?: string
 }
 
 export interface PositionsResponse {
@@ -16,11 +15,18 @@ export interface PositionsResponse {
   summary: PositionSummary
 }
 
-/** Fetch live positions via HTTP — used for initial load */
+/** Fetch live positions via HTTP — used for initial load.
+ *  Fetched from Django directly (not /api/v2/FastAPI): the endpoint is
+ *  user-scoped via the session cookie and no FastAPI route exists for it.
+ */
 export function usePositions() {
   return useQuery<PositionsResponse>({
     queryKey: ['live-positions'],
-    queryFn: () => apiFetch<PositionsResponse>('/autotrade/api/live-positions/'),
+    queryFn: async () => {
+      const r = await fetch('/autotrade/api/live-positions/')
+      if (!r.ok) throw new Error(`live-positions → ${r.status}`)
+      return r.json() as Promise<PositionsResponse>
+    },
     refetchInterval: 3000,
     staleTime: 2000,
     retry: 2,

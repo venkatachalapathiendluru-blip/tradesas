@@ -45,6 +45,7 @@ class SignalSchema(BaseModel):
     news_impact: dict[str, Any] = {}
     multi_timeframe: dict[str, Any] = {}
     safety_blockers: list[str] = []
+    phase2_unavailable: bool = False
     stability_index: float = 0.0  # 0-1 market stability (0-100 score / 100)
 
 
@@ -149,7 +150,7 @@ class SignalHistoryItem(BaseModel):
     target1: float = 0.0
     target2: float = 0.0
     outcome: str = ""
-    pnl_pct: float = 0.0
+    pnl_pct: float | None = None
 
 
 class PositionSummary(BaseModel):

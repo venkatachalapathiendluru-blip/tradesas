@@ -9,6 +9,7 @@ import logging
 import time
 
 from fastapi import APIRouter, HTTPException, Depends, Header
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from typing import Optional
 
@@ -27,6 +28,7 @@ class ExecuteRequest(BaseModel):
     target_price: float
     confidence: str = "HIGH"
     signal_ref: str = ""
+    idempotency_key: str = ""
 
 
 class UserResult(BaseModel):
@@ -47,14 +49,24 @@ class ExecuteResponse(BaseModel):
 
 
 def _api_key_guard(x_api_key: str = Header(None)):
-    """Simple API key auth — must match platform API key in UserProfile or env."""
+    """API key auth — must match platform API key in env or Django settings.
+
+    Fail-closed: if no key is configured the endpoint is disabled (503),
+    never left open. An unauthenticated POST here would otherwise let any
+    network caller fan out LIVE orders to every enabled AutoTrade user.
+    """
     import os
     from django.conf import settings
 
     valid = os.environ.get("AUTOTRADE_API_KEY") or getattr(
         settings, "AUTOTRADE_API_KEY", None
     )
-    if valid and x_api_key != valid:
+    if not valid:
+        raise HTTPException(
+            status_code=503,
+            detail="Autotrade execute endpoint not configured (set AUTOTRADE_API_KEY)",
+        )
+    if x_api_key != valid:
         raise HTTPException(status_code=403, detail="Invalid API key")
 
 
@@ -71,8 +83,11 @@ async def execute_fast(req: ExecuteRequest, _=Depends(_api_key_guard)):
         from autotrade.services.fast_orders import FastExecEngine
         from autotrade.services.instrument_lookup import get_instrument_key
 
-        instrument_key, lot_size = get_instrument_key(
-            req.index, req.strike, req.option_type
+        # get_instrument_key executes a synchronous ORM query. Running it on the
+        # event loop raises SynchronousOnlyOperation (HTTP 500), so the lookup —
+        # and the cache-refresh fallback — run on a worker thread.
+        instrument_key, lot_size = await run_in_threadpool(
+            get_instrument_key, req.index, req.strike, req.option_type
         )
         if not instrument_key:
             logger.warning(
@@ -80,9 +95,9 @@ async def execute_fast(req: ExecuteRequest, _=Depends(_api_key_guard)):
             )
             from autotrade.services.instrument_lookup import refresh_instruments
 
-            refresh_instruments()
-            instrument_key, lot_size = get_instrument_key(
-                req.index, req.strike, req.option_type
+            await run_in_threadpool(refresh_instruments)
+            instrument_key, lot_size = await run_in_threadpool(
+                get_instrument_key, req.index, req.strike, req.option_type
             )
 
         engine = FastExecEngine()
@@ -97,6 +112,7 @@ async def execute_fast(req: ExecuteRequest, _=Depends(_api_key_guard)):
             target_price=req.target_price,
             confidence=req.confidence,
             signal_ref=req.signal_ref,
+            idempotency_key=req.idempotency_key,
         )
 
         # Arm WebSocket trigger for zone-touch entry
@@ -148,11 +164,15 @@ async def execute_fast(req: ExecuteRequest, _=Depends(_api_key_guard)):
 @router.get("/status")
 async def autotrade_status():
     """Quick check: how many users are enabled, paper vs live."""
-    from autotrade.models import AutoTradeProfile
 
-    profiles = list(
-        AutoTradeProfile.objects.filter(enabled=True).select_related("user")
-    )
+    def _query() -> list:
+        from autotrade.models import AutoTradeProfile
+
+        return list(
+            AutoTradeProfile.objects.filter(enabled=True).select_related("user")
+        )
+
+    profiles = await run_in_threadpool(_query)
     return {
         "enabled_users": len(profiles),
         "paper_users": sum(1 for p in profiles if p.paper_mode),

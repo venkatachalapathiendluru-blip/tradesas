@@ -37,7 +37,11 @@ export function ReversalsPage() {
 
   const { data: perf, isLoading: perfLoading, refetch, isFetching } = useQuery<PerfData>({
     queryKey: ['reversal-perf'],
-    queryFn: () => fetch('/option-reversals/api/performance/?days=30').then(r => r.json()),
+    queryFn: async () => {
+      const r = await fetch('/reversal-signals/api/performance/?days=30')
+      if (!r.ok) throw new Error(`reversal perf → ${r.status}`)
+      return r.json()
+    },
     staleTime: 60000,
     refetchInterval: 120000,
   })

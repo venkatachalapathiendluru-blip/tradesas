@@ -3225,47 +3225,77 @@ def _do_bulk_backfill(job_id, index, years):
 
         saved = 0
         prev_close = None
+        existing_dates = set(
+            MarketRecord.objects.filter(index=index, interval="1d").values_list(
+                "date", flat=True
+            )
+        )
+        new_records = []
         for ts, row in df.iterrows():
             d = pd.to_datetime(ts).date()
             close = float(row["Close"])
-            points = round(close - prev_close, 2) if prev_close is not None else 0.0
-            prev_close = close
-
-            MarketRecord.objects.update_or_create(
-                index=index,
-                date=d,
-                hour=None,
-                interval="1d",
-                defaults={
-                    "open": float(row["Open"]),
-                    "high": float(row["High"]),
-                    "low": float(row["Low"]),
-                    "close": close,
-                    "points": points,
-                    "volume": int(row.get("Volume", 0) or 0),
-                    "vix": vix_map.get(d),
-                },
+            points = (
+                round(close - prev_close, 2) if prev_close is not None else 0.0
             )
-            saved += 1
-            if saved % 100 == 0:
-                cache.set(
-                    cache_key,
-                    {
-                        "state": "running",
-                        "saved": saved,
-                        "total": total,
-                        "index": index,
-                        "msg": f"Saved {saved}/{total}…",
-                    },
-                    1800,
+            prev_close = close
+            if d in existing_dates:
+                continue
+            new_records.append(
+                MarketRecord(
+                    index=index,
+                    date=d,
+                    hour=None,
+                    interval="1d",
+                    open=float(row["Open"]),
+                    high=float(row["High"]),
+                    low=float(row["Low"]),
+                    close=close,
+                    points=points,
+                    volume=int(row.get("Volume", 0) or 0),
+                    vix=vix_map.get(d),
                 )
+            )
+
+        from django.db import transaction, OperationalError
+        import time as _t
+
+        # Batched bulk insert — row-by-row update_or_create on ~3.7k rows triggers
+        # "database is locked" under concurrent Celery/Daphne writes on SQLite.
+        _BATCH = 500
+        for i in range(0, len(new_records), _BATCH):
+            chunk = new_records[i : i + _BATCH]
+            for attempt in range(4):
+                try:
+                    with transaction.atomic():
+                        MarketRecord.objects.bulk_create(
+                            chunk, batch_size=500, ignore_conflicts=True
+                        )
+                    saved += len(chunk)
+                    break
+                except OperationalError as _err:
+                    if "locked" in str(_err).lower() and attempt < 3:
+                        close_old_connections()
+                        _t.sleep(1.5)
+                        continue
+                    raise
+            cache.set(
+                cache_key,
+                {
+                    "state": "running",
+                    "saved": saved,
+                    "total": len(new_records),
+                    "index": index,
+                    "msg": f"Saved {saved}/{len(new_records)}…",
+                },
+                1800,
+            )
 
         cache.set(
             cache_key,
             {
                 "state": "done",
                 "saved": saved,
-                "total": total,
+                "total": len(new_records),
                 "index": index,
                 "msg": f"Done — {saved} records saved",
             },
@@ -3933,10 +3963,11 @@ def predict_signal(request, symbol):
 
 
 @csrf_exempt
+@login_required
 def scan_patterns_api(request):
     """
     API endpoint to trigger pattern detection on recent records.
-    Accepts GET or POST.
+    Accepts GET or POST. Requires authentication (mutates DB; paid scan work).
     """
     index = request.GET.get("index") or request.POST.get("index", "NIFTY")
     days = int(request.GET.get("days") or request.POST.get("days", 30))
@@ -4128,6 +4159,7 @@ def pattern_detection_page(request):
 # 🔴 LIVE TRADING API - TODAY'S DATA REFRESH
 # ==========================================================
 @csrf_exempt
+@login_required
 def today_data_api(request):
     """
     API endpoint for live trading updates.
@@ -4347,7 +4379,6 @@ def in_app_subscription(request):
 
     PLAN_DISPLAY = {
         "free":          ("Free",           "₹0",           "#64748B"),
-        "daily":         ("Day Pass",       "₹299",         "#22c55e"),
         "monthly":       ("Monthly",        "₹2,999/mo",    "#3b82f6"),
         "yearly":        ("Yearly",         "₹27,999/yr",   "#8b5cf6"),
         "lifetime":      ("Lifetime",       "₹44,999",      "#f59e0b"),
@@ -4658,7 +4689,7 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
                 "total": 0,
                 "wins": 0,
                 "win_rate": 0,
-                "avg_pnl": 0,
+                "avg_pnl": None,
                 "period": f"{days}d",
             }
             _cache.set(_ck, result, 300)
@@ -4669,7 +4700,7 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
         _pnls = [
             float(p) for p in _q.values_list("pnl_pct", flat=True) if p is not None
         ]
-        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
         result = {
             "strategy_source": strategy_source,
             "label": STRATEGY_LABELS.get(strategy_source, strategy_source),
@@ -4689,7 +4720,7 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
             "total": 0,
             "wins": 0,
             "win_rate": 0,
-            "avg_pnl": 0,
+            "avg_pnl": None,
             "period": f"{days}d",
         }
 
@@ -6852,6 +6883,12 @@ def live_setup_api(request):
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
     step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
+    try:
+        from optionchain.data_cache import get as _dc_get
+
+        _live_cache = _dc_get(index) or {}
+    except Exception:
+        _live_cache = {}
 
     # ── 1. Spot price (fast — cached 3s) ──────────────────────────────
     cache_key = f"live_setup_spot_{index}"
@@ -6934,13 +6971,30 @@ def live_setup_api(request):
             "pe": max(1, round(_pe)),
         }
 
+    # Lightweight signal state for compact widgets. Do not run the full master
+    # engine here; this endpoint is polled frequently and must stay fast.
+    cached_signal = (_live_cache.get("signal_unified") or _live_cache.get("signal") or {})
+    cached_action = cached_signal.get("trade_action") or cached_signal.get("trade_permission") or ""
+    cached_direction = cached_signal.get("direction", "WAIT")
+    cached_side = (
+        "CE"
+        if cached_action == "BUY_CE" or cached_direction == "BULLISH"
+        else ("PE" if cached_action == "BUY_PE" or cached_direction == "BEARISH" else cached_direction)
+    )
+    if cached_side not in ("CE", "PE"):
+        cached_side = "WAIT"
+    pcr = float(_live_cache.get("pcr", 0) or 0)
+
     return JsonResponse(
         {
             "index": index,
             "spot": round(spot, 2),
             "change": spot_data["change"],
             "pct": spot_data["pct"],
+            "change_pct": spot_data["pct"],
             "vix": round(vix, 1),
+            "pcr": round(pcr, 2),
+            "direction": cached_side,
             "atm": atm,
             "dte": dte,
             "premiums": strike_premiums,
@@ -6956,6 +7010,74 @@ def live_setup_api(request):
     )
 
 
+def _levels_from_signal(sig):
+    """
+    (entry_lo_mult, entry_hi_mult, sl_pct, t1_pct, t2_pct) — single source of
+    truth for the entry/SL/T1/T2 risk model.
+
+    The master engine's `_dynamic_targets` is the canonical model (DTE-aware,
+    VIX-adjusted, confidence-scaled). The page render, the signal-state poll and
+    the lot-level expert plan each used to re-derive their OWN multipliers
+    (0.92/0.97±3-5%, DTE 15/18/20, or flat 25/35/65), so the same live trade
+    showed different SL/T1/T2/RR depending on which surface was read. This
+    helper reconstructs the engine's exact premium-relative percents from its
+    own output so every surface agrees.
+
+    Works on either the full engine dict (has `short_term_trade` + `premium`)
+    or a lean signal dict (entry_lo/entry_hi/stop_loss/target1/target2 + a
+    premium-relative base). Falls back to close-to-market defaults when no
+    engine levels exist (legacy/pre-market estimates).
+    """
+    stt = (sig or {}).get("short_term_trade") or {}
+    use_stt = bool(stt.get("entry_lo") and stt.get("sl") and stt.get("t1"))
+
+    if use_stt:
+        base = float(sig.get("premium") or stt.get("entry_lo") or 0)
+        if base > 0:
+            lo = float(stt.get("entry_lo") or 0)
+            hi = float(stt.get("entry_hi") or 0)
+            sl = float(stt.get("sl") or 0)
+            t1 = float(stt.get("t1") or 0)
+            t2 = float(stt.get("t2") or 0)
+            if lo > 0 and hi > 0 and sl > 0 and t1 > 0:
+                return (
+                    round(lo / base, 3),
+                    round(hi / base, 3),
+                    round((1 - sl / base) * 100),
+                    round((t1 / base - 1) * 100),
+                    round((t2 / base - 1) * 100) if t2 > 0 else round((t1 / base - 1) * 80),
+                )
+    else:
+        lo = float((sig or {}).get("entry_lo") or 0)
+        hi = float((sig or {}).get("entry_hi") or 0)
+        sl = float((sig or {}).get("stop_loss") or 0)
+        t1 = float((sig or {}).get("target1") or 0)
+        t2 = float((sig or {}).get("target2") or 0)
+        base = float((sig or {}).get("premium") or lo or 0)
+        if base > 0 and lo > 0 and hi > 0 and sl > 0 and t1 > 0:
+            return (
+                round(lo / base, 3),
+                round(hi / base, 3),
+                round((1 - sl / base) * 100),
+                round((t1 / base - 1) * 100),
+                round((t2 / base - 1) * 100) if t2 > 0 else round((t1 / base - 1) * 80),
+            )
+    return 0.92, 1.03, 25, 35, 65
+
+
+def _score10(v):
+    """Normalise a bull/bear score to the 0–10 scale the UI renders as /10.
+    The master engine emits directional sub-signal COUNTS (0–10ish); the legacy
+    engine emits genuine 0–100. Anything above 10 is treated as 0–100 and ÷10."""
+    try:
+        v = float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+    if v > 10:
+        return round(v / 10, 1)
+    return round(v, 1)
+
+
 @login_required
 def signal_state_api(request):
     """
@@ -6967,10 +7089,33 @@ def signal_state_api(request):
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
 
+    # ── Market-hours guard ─────────────────────────────────────────
+    # The page polls this endpoint every 15s while its JS thinks the session is
+    # live. Outside 9:15-15:30 IST (weekends, nights, pre-open) a fresh full
+    # engine recompute is a pure cost leak (it invokes the Claude/Gemini AI
+    # consensus). Reuse the last persisted engine result instead — never serve
+    # an off-hours recompute when a fresh one isn't needed.
+    import datetime as _dt_g
+    import pytz as _pytz_g
+
+    _ist_g = _dt_g.datetime.now(_pytz_g.timezone("Asia/Kolkata"))
+    _live_g = (
+        _ist_g.weekday() < 5
+        and 9 * 60 + 15 <= _ist_g.hour * 60 + _ist_g.minute <= 15 * 60 + 30
+    )
+
     try:
+        from django.core.cache import cache as _ck_g
         from marketdata.master_signal_engine import generate_trade_signal_for_index
 
-        sig = generate_trade_signal_for_index(index)
+        if _live_g:
+            sig = generate_trade_signal_for_index(index)
+        else:
+            sig = (
+                _ck_g.get(f"ds_mse:{index}")
+                or _ck_g.get(f"ds_mse_stale:{index}")
+                or generate_trade_signal_for_index(index)
+            )
     except Exception as e:
         return JsonResponse({"error": str(e)}, status=500)
 
@@ -7008,7 +7153,7 @@ def signal_state_api(request):
         _vix_f = float(vix or 15)
         _vix_nozone = 15.0 <= _vix_f <= 18.0
         conds.append({
-            "label": "VIX < 18" if _vix_f < 18 else "VIX no-man zone",
+            "label": "VIX sweet spot" if not _vix_nozone else "VIX no-man zone",
             "met": not _vix_nozone,
             "value": f"{vix:.1f}",
             "detail": f"VIX {vix:.1f} {'— acceptable' if not _vix_nozone else '— no-man zone 15-18, backtest 26% WR'}",
@@ -7067,7 +7212,7 @@ def signal_state_api(request):
         _sq_losses = _sq.filter(outcome="LOSS").count()
         _sq_exp = _sq.filter(outcome="EXPIRED").count()
         _pnls = [float(p) for p in _sq.values_list("pnl_pct", flat=True) if p is not None]
-        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
         _avg_win = round(sum(p for p in _pnls if p > 0) / max(sum(1 for p in _pnls if p > 0), 1), 1)
         _avg_loss = round(sum(p for p in _pnls if p < 0) / max(sum(1 for p in _pnls if p < 0), 1), 1)
         _win_rate = round(_sq_wins / _sq_total * 100)
@@ -7116,7 +7261,7 @@ def signal_state_api(request):
             "outcome": _oc,
             "outcome_css": _outcome_css.get(_oc, "active"),
             "outcome_label": _outcome_label.get(_oc, "Open"),
-            "pnl_pct": float(rs.pnl_pct or 0) if rs.pnl_pct else 0,
+            "pnl_pct": None if rs.pnl_pct is None else float(rs.pnl_pct),
             "is_win": _oc in ("WIN_T1", "WIN_T2"),
             "is_loss": _oc == "LOSS",
             "strategy_source": rs.strategy_source or "TREND",
@@ -7280,6 +7425,8 @@ def signal_state_api(request):
             conf_pct = _pend.confidence_score or conf_pct or 60
             premium = round((float(_pend.entry_lo) + float(_pend.entry_hi)) / 2, 1)
             sig = dict(sig)
+            sig["premium"] = premium  # degree the DB levels from the pending signal's own premium
+            sig.pop("short_term_trade", None)  # stale vs the overridden levels below
             sig["strike"] = _pend.strike
             sig["entry_lo"] = float(_pend.entry_lo)
             sig["entry_hi"] = float(_pend.entry_hi)
@@ -7309,9 +7456,10 @@ def signal_state_api(request):
     # Build conditions
     _lot = _lot_size(index)
     _side = trade_side
-    _sl_pct = 20 if grade == "D" else 25
-    _t1_pct = 35
-    _t2_pct = 65
+    # Entry/SL/T1/T2 %s are derived from the engine signal itself (DTE-aware
+    # _dynamic_targets) — never a fixed page-specific formula, so this API
+    # agrees with the server-rendered hero card and the stored TradeSignal.
+    _lo_m, _hi_m, _sl_pct, _t1_pct, _t2_pct = _levels_from_signal(sig)
     _prem = premium
     conditions = _build_conditions(_side, conf_pct, grade, vix, pcr, dte, gift_nifty, net_flow, dii_net_flow)
     _cmet = sum(1 for c in conditions if c["met"])
@@ -7371,8 +7519,8 @@ def signal_state_api(request):
             "stop_loss": sig.get("stop_loss", 0),
             "target1": sig.get("target1", 0),
             "target2": sig.get("target2", 0),
-            "bull_score": float(sig.get("bull_score", 0) or 0),
-            "bear_score": float(sig.get("bear_score", 0) or 0),
+            "bull_score": _score10(sig.get("bull_score", 0)),
+            "bear_score": _score10(sig.get("bear_score", 0)),
             "ai_coach": sig.get("ai_coach", ""),
             "conditions": conditions,
             "conditions_met": _cmet,
@@ -9023,6 +9171,18 @@ def trade_decision(request):
 
 def _session_phase(hour, minute):
     """Classify IST time into a trading session phase dict."""
+    import datetime as _sp_dt
+    import pytz as _sp_pytz
+
+    _sp_now = _sp_dt.datetime.now(_sp_pytz.timezone("Asia/Kolkata"))
+    if _sp_now.weekday() >= 5:  # Sat/Sun — market fully closed, no polling
+        return {
+            "phase": "CLOSED",
+            "label": "Weekend",
+            "desc": "Markets closed (Saturday/Sunday).",
+            "icon": "bi-moon-fill",
+            "color": "var(--t3)",
+        }
     ist_min = hour * 60 + minute
     if ist_min < 9 * 60 + 15:
         return {
@@ -10546,10 +10706,13 @@ def unified_daily_setup(request):
             v2_signal.get("premium") or 0
         )
         if _prem:
-            # DTE-aware SL: tighter near expiry → always 1:2 R:R minimum
-            _sl_pct = 15 if dte <= 0 else (18 if dte <= 1 else 20)
-            _t1_pct = _sl_pct * 2
-            _t2_pct = _sl_pct * 4
+            # Entry/SL/T1/T2 as % — derived from the engine's _dynamic_targets
+            # (DTE/VIX/confidence aware). The page render, the signal-state poll
+            # and the stored TradeSignal now share ONE source; previously the page
+            # used a DTE-only 15/18/20 formula while the poll used flat 20/25/35/65.
+            _lo_m, _hi_m, _sl_pct, _t1_pct, _t2_pct = _levels_from_signal(
+                locals().get("_ms") or v2_signal
+            )
 
             # Live conditions checklist
             _gb = (
@@ -10674,8 +10837,8 @@ def unified_daily_setup(request):
                 "side": _side,
                 "strike": int(atm),
                 "prem": round(_prem, 2),
-                "entry_lo": round(_prem * (0.97 if _conf >= 70 else 0.92), 2),
-                "entry_hi": round(_prem * (1.05 if _conf >= 70 else 1.03), 2),
+                "entry_lo": round(_prem * _lo_m, 2),
+                "entry_hi": round(_prem * _hi_m, 2),
                 "entry_note": (
                     "BUY AT MARKET — strong signal"
                     if _conf >= 70
@@ -10743,11 +10906,12 @@ def unified_daily_setup(request):
                 _bull_pts += 1
 
         # Engine lean from overnight scores
-        _vt_bull = float(v2_signal.get("bull_score", 0) or 0)
-        _vt_bear = float(v2_signal.get("bear_score", 0) or 0)
-        if _vt_bear > _vt_bull + 20:
+        _vt_bull = _score10(v2_signal.get("bull_score", 0))
+        _vt_bear = _score10(v2_signal.get("bear_score", 0))
+        # Scores are 0-10 display scale; demand a 20-pt (0-100) dominance edge
+        if _vt_bear * 10 > _vt_bull * 10 + 20:
             _bear_pts += 1
-        elif _vt_bull > _vt_bear + 20:
+        elif _vt_bull * 10 > _vt_bear * 10 + 20:
             _bull_pts += 1
 
         # News sentiment lean from RSS-based market mood
@@ -10983,8 +11147,8 @@ def unified_daily_setup(request):
             if direction in ("WAIT", "SIDEWAYS", "NEUTRAL"):
                 direction = "BEARISH" if _pm_side == "PE" else "BULLISH"
 
-    _raw_bull = float(v2_signal.get("bull_score", 0) or 0)
-    _raw_bear = float(v2_signal.get("bear_score", 0) or 0)
+    _raw_bull = _score10(v2_signal.get("bull_score", 0))
+    _raw_bear = _score10(v2_signal.get("bear_score", 0))
     decision = {
         "direction": direction,
         "trade_permission": _trade_perm,
@@ -10999,8 +11163,8 @@ def unified_daily_setup(request):
         "net_lean": direction,
         "short_term_trade": short_term_trade,
         "cross_index_conflict": cross_index_conflict,
-        "bull_score": round(_raw_bull / 10, 1),
-        "bear_score": round(_raw_bear / 10, 1),
+        "bull_score": _raw_bull,
+        "bear_score": _raw_bear,
         "bull_trigger_hint": v2_signal.get("bull_trigger_hint", ""),
         "bear_trigger_hint": v2_signal.get("bear_trigger_hint", ""),
         "bull_trigger_price": v2_signal.get("bull_trigger_price", 0),
@@ -11114,7 +11278,7 @@ def unified_daily_setup(request):
                     for p in _sq.values_list("pnl_pct", flat=True)
                     if p is not None
                 ]
-                _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+                _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
                 _avg_win = round(
                     sum(p for p in _pnls if p > 0)
                     / max(sum(1 for p in _pnls if p > 0), 1),
@@ -13566,10 +13730,13 @@ def close_alert_api(request, alert_id):
 
 @csrf_exempt
 @require_POST
+@ratelimit(key="user_or_ip", rate="30/h", method="POST", block=True)
+@login_required
 def claude_analysis_api(request):
     """
     Call Claude claude-sonnet-4-6 with full live market context.
     Returns expert-level F&O trade prediction for the current session.
+    Paid AI endpoint: requires authentication + throttled to prevent abuse.
     """
     try:
         import anthropic as _anthropic
@@ -15172,8 +15339,8 @@ def upstox_callback(request):
     Handle Upstox OAuth callback — exchange code for access token.
 
     Two cases based on `state` param:
-      state=autotrade_{user_id} → store token in AutoTradeProfile (per-user AutoTrade)
-      anything else             → store in global cache (platform data feed, normal flow)
+      signed state (issued by connect_upstox) → store token per-user in AutoTradeProfile
+      anything else (no/unsigned state)       → store in global cache (platform data feed)
     """
     from optionchain.upstox import exchange_code
     import os, requests as _req
@@ -15188,13 +15355,38 @@ def upstox_callback(request):
         return HttpResponse("No code received from Upstox.", status=400)
 
     # ── AutoTrade per-user flow ───────────────────────────────────────────────
-    if state.startswith("autotrade_"):
+    # The state is a signed token issued by connect_upstox() for THIS session.
+    # We must NEVER trust a raw user_id embedded in an attacker-supplied state —
+    # that was an OAuth-callback IDOR / account-takeover vector. Instead the
+    # user id is signed with our SECRET_KEY and bound to this browser session.
+    from django.core import signing
+
+    oauth_payload = None
+    if state:
+        try:
+            oauth_payload = signing.loads(
+                state, salt="upstox-oauth-state", max_age=600
+            )
+        except signing.BadSignature:  # covers SignatureExpired too
+            return HttpResponse("Invalid or expired Upstox state.", status=400)
+
+    if oauth_payload is not None:
         from django.contrib import messages
 
-        try:
-            user_id = int(state.split("_", 1)[1])
-        except (IndexError, ValueError):
-            return HttpResponse("Invalid autotrade state parameter.", status=400)
+        user_id = oauth_payload.get("uid")
+        if user_id is None:
+            return HttpResponse("Invalid upstox state payload.", status=400)
+
+        # Secondary binding: the state must match the exact one issued to, and
+        # stored in, this browser session by connect_upstox().
+        stored_state = request.session.pop("autotrade_oauth_state", None)
+        if stored_state is None or stored_state != state:
+            return HttpResponse("Upstox OAuth state mismatch.", status=400)
+
+        # Defense in depth: even with a valid signature, if the browser is
+        # already authenticated, the state's uid must be the logged-in user.
+        if request.user.is_authenticated and request.user.id != int(user_id):
+            return HttpResponse("Upstox OAuth user mismatch.", status=400)
 
         api_key = os.environ.get("UPSTOX_API_KEY", "")
         api_secret = os.environ.get("UPSTOX_API_SECRET", "")
@@ -15961,11 +16153,11 @@ def force_generate_signal_api(request):
     try:
         from accounts.tasks import generate_trade_signals
 
-        generate_trade_signals.apply_async(kwargs={"rapid": True})
+        generate_trade_signals.apply_async(kwargs={"rapid": True, "index": index})
         return JsonResponse(
             {
                 "status": "ok",
-                "message": "Signal generation triggered — refreshing in 12s",
+                "message": f"{index} signal generation triggered — refreshing in 12s",
             }
         )
     except Exception as _e:

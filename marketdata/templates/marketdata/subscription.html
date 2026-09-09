@@ -101,22 +101,6 @@
 
 <div class="plan-grid">
 
-  <!-- Day Pass -->
-  <div class="pc {% if sub and sub.plan == 'daily' %}cur{% endif %}" style="border-color:#22c55e44;background:#22c55e06;">
-    {% if sub and sub.plan == 'daily' %}<div class="cur-bdg">CURRENT</div>{% endif %}
-    <div class="pnm" style="color:#22c55e;">Day Pass</div>
-    <div class="pamtw"><span class="pamt" style="color:#22c55e;">₹299</span><span class="pper">/day</span></div>
-    <div class="pbill">One-time · no auto-renew</div>
-    <ul class="flist">
-      <li class="fi y"><i class="bi bi-check-circle-fill"></i>Full access for 24 hours</li>
-      <li class="fi y"><i class="bi bi-check-circle-fill"></i>All features included</li>
-      <li class="fi y"><i class="bi bi-check-circle-fill"></i>5 Algo slots</li>
-    </ul>
-    <a href="/pricing/" target="_blank" class="pcta {% if not is_active %}primary{% endif %}">
-      {% if sub and sub.plan == 'daily' %}Current{% else %}Get Day Pass — ₹299{% endif %}
-    </a>
-  </div>
-
   <!-- Monthly -->
   <div class="pc {% if sub and sub.plan == 'monthly' %}cur{% endif %}" style="border-color:#3b82f644;background:#3b82f606;">
     {% if sub and sub.plan == 'monthly' %}<div class="cur-bdg">CURRENT</div>{% endif %}

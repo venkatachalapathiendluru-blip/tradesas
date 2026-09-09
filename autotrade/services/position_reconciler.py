@@ -168,20 +168,25 @@ def _reconcile_trade(
             logger.debug("Order status check failed for trade %d: %s", trade.id, oe)
 
     # ── Case 3: Quantity mismatch (partial fill not tracked) ──────────────────
+    # Compare against the AUTHORITATIVE remaining open quantity so a confirmed
+    # T1 half-exit (broker confirms 50 sold of 100, but the buy leg was a full
+    # 100) is not mis-flagged as a buy-leg partial fill. A mismatch is only real
+    # when broker qty < the remaining open qty per DB facts.
+    _expected_qty = trade.remaining_open_qty()
     if (
         broker_pos is not None
-        and 0 < broker_pos.quantity < trade.quantity
+        and 0 < broker_pos.quantity < _expected_qty
         and not trade.is_partial_fill
     ):
         msg = (
-            f"[Reconciler] Trade {trade.id}: DB qty={trade.quantity} but "
+            f"[Reconciler] Trade {trade.id}: expected qty={_expected_qty} but "
             f"broker qty={broker_pos.quantity} — possible partial fill."
         )
         logger.warning(msg)
         result.alerts.append(msg)
         trade.is_partial_fill = True
         trade.notes = (trade.notes or "") + (
-            f" | Qty mismatch at reconcile: DB={trade.quantity} broker={broker_pos.quantity}"
+            f" | Qty mismatch at reconcile: expected={_expected_qty} broker={broker_pos.quantity}"
         )
         trade.last_reconciled_at = timezone.now()
         trade.save(update_fields=["is_partial_fill", "notes", "last_reconciled_at"])

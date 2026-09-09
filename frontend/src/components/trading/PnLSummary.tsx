@@ -1,7 +1,8 @@
-import { TrendingUp, TrendingDown } from 'lucide-react'
+import { TrendingUp, TrendingDown, Activity } from 'lucide-react'
 import { usePositionStore } from '../../store/positionStore'
 
-function fmtRs(n: number): string {
+function fmtRs(n: number | null): string {
+  if (n == null) return 'N/A'
   const abs = Math.abs(n)
   if (abs >= 100000) return `${(n / 100000).toFixed(2)}L`
   if (abs >= 10000) return `${(n / 1000).toFixed(1)}K`
@@ -14,10 +15,11 @@ export function PnLSummary() {
 
   if (!summary || positions.length === 0) return null
 
-  const isProfit = summary.total_pnl_rs >= 0
+  const isKnown = summary.total_pnl_rs != null && summary.total_pnl_pct != null
+  const isProfit = isKnown && summary.total_pnl_rs! >= 0
   const pnlColor = isProfit ? 'text-[var(--green)]' : 'text-[var(--red)]'
   const bgColor = isProfit ? 'bg-[var(--green-d)]' : 'bg-[var(--red-d)]'
-  const Icon = isProfit ? TrendingUp : TrendingDown
+  const Icon = !isKnown ? Activity : isProfit ? TrendingUp : TrendingDown
 
   return (
     <div className="rounded-[12px] border border-white/[0.06] bg-[var(--bg-panel)] overflow-hidden card">
@@ -35,7 +37,7 @@ export function PnLSummary() {
                   {isProfit ? '+' : ''}₹{fmtRs(summary.total_pnl_rs)}
                 </span>
                 <span className={`text-xs font-bold font-mono ${pnlColor}`}>
-                  {isProfit ? '+' : ''}{summary.total_pnl_pct.toFixed(1)}%
+                  {isKnown ? `${isProfit ? '+' : ''}${summary.total_pnl_pct!.toFixed(1)}%` : 'N/A'}
                 </span>
               </div>
             </div>
@@ -65,7 +67,7 @@ export function PnLSummary() {
       {positions.length > 1 && (
         <div className="h-1.5 flex">
           {positions.map((p) => {
-            const share = summary.total_invested > 0
+            const share = p.pnl_rs != null && summary.total_pnl_rs != null && summary.total_invested > 0
               ? Math.abs(p.pnl_rs) / (Math.abs(summary.total_pnl_rs) || 1) * 100
               : 0
             return (
@@ -77,7 +79,7 @@ export function PnLSummary() {
                   backgroundColor: p.is_profit ? 'var(--green)' : 'var(--red)',
                   opacity: 0.6,
                 }}
-                title={`${p.index} ${p.option_type} ${p.strike}: ${p.is_profit ? '+' : ''}₹${Math.abs(p.pnl_rs).toFixed(0)}`}
+                title={`${p.index} ${p.option_type} ${p.strike}: ${p.pnl_rs == null ? 'N/A' : `${p.is_profit ? '+' : ''}₹${Math.abs(p.pnl_rs).toFixed(0)}`}`}
               />
             )
           })}

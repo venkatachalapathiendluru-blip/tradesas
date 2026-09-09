@@ -12,10 +12,16 @@ from fastapi_app.schemas import (
     ChainStrike,
     SignalSchema,
 )
+from fastapi_app.signal_helpers import (
+    canonical_dte,
+    phase2_unavailable_payload,
+    stability_score01,
+)
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/v2", tags=["optionchain"])
 
-_STEP = {"NIFTY": 50, "SENSEX": 100}
+_STEP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
 
 
 def _phase2_payload(index: str, data: dict, sig_raw: dict) -> dict:
@@ -36,7 +42,7 @@ def _phase2_payload(index: str, data: dict, sig_raw: dict) -> dict:
             atm=int(data.get("atm") or 0),
             vix=float(data.get("vix") or 0),
             pcr=float(data.get("pcr") or 1),
-            dte=7,
+            dte=canonical_dte(index, data),
             chain=data.get("chain") or {},
             signal=sig_raw,
         )
@@ -70,22 +76,50 @@ def _phase2_payload(index: str, data: dict, sig_raw: dict) -> dict:
             "safety_blockers": blockers,
             "session": session_phase(dte=ctx.dte),
         }
-    except Exception:
-        return {}
+    except Exception as exc:
+        import logging
+
+        logging.getLogger("uvicorn.error").exception(
+            "Phase2 payload failed index=%s direction=%s: %s",
+            index,
+            sig_raw.get("direction"),
+            exc,
+        )
+        return phase2_unavailable_payload()
 
 
 def _signal_schema(index: str, sig_raw: dict, data: dict) -> SignalSchema:
     scenario = sig_raw.get("scenario") or {}
     direction = sig_raw.get("direction") or "WAIT"
     phase2 = _phase2_payload(index, data, sig_raw)
+    dte = canonical_dte(index, data)
+    unified = data.get("signal_unified") or {}
+    entry_trigger = phase2.get("entry_trigger") or {}
+    entry_lo = (
+        unified.get("entry_lo")
+        or sig_raw.get("entry_lo")
+        or entry_trigger.get("entry_lo")
+        or 0
+    )
+    entry_hi = (
+        unified.get("entry_hi")
+        or sig_raw.get("entry_hi")
+        or entry_trigger.get("entry_hi")
+        or 0
+    )
     return SignalSchema(
         direction=direction,
         confidence=int(sig_raw.get("confidence") or 0),
         confidence_label=sig_raw.get("confidence_label") or "LOW",
+        quality_grade=unified.get("quality_grade") or sig_raw.get("quality_grade") or "",
         premium=float(sig_raw.get("premium") or 0),
+        entry_lo=float(entry_lo or 0),
+        entry_hi=float(entry_hi or 0),
+        entry_window=unified.get("entry_window") or sig_raw.get("entry_window") or "",
         sl=float(sig_raw.get("sl") or 0),
         t1=float(sig_raw.get("t1") or 0),
         t2=float(sig_raw.get("t2") or 0),
+        dte=dte,
         straddle=float(sig_raw.get("straddle") or 0),
         iv=float(sig_raw.get("iv") or 0),
         iv_state=sig_raw.get("iv_state") or "",
@@ -115,11 +149,13 @@ def _signal_schema(index: str, sig_raw: dict, data: dict) -> SignalSchema:
         confidence_decomposed=sig_raw.get("confidence_decomposed") or {},
         historical_analog=sig_raw.get("historical_analog") or {},
         entry_state=phase2.get("entry_state") or "WATCHING",
-        entry_trigger=phase2.get("entry_trigger") or {},
+        entry_trigger=entry_trigger,
         smart_money=phase2.get("smart_money") or {},
         news_impact=phase2.get("news_impact") or {},
         multi_timeframe=phase2.get("multi_timeframe") or {},
         safety_blockers=phase2.get("safety_blockers") or [],
+        phase2_unavailable=bool(phase2.get("phase2_unavailable")),
+        stability_index=stability_score01(data, sig_raw, index),
     )
 
 
@@ -130,8 +166,8 @@ async def option_chain(index: str, width: int = 10):
     """
     t0 = time.perf_counter()
     index = index.upper()
-    if index not in ("NIFTY", "SENSEX"):
-        raise HTTPException(400, "index must be NIFTY or SENSEX")
+    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        raise HTTPException(400, "index must be NIFTY, SENSEX or BANKNIFTY")
 
     data = get_cache(index)
     if not data:
@@ -143,7 +179,7 @@ async def option_chain(index: str, width: int = 10):
     chain_map = data.get("chain") or {}
 
     sig_raw = data.get("signal") or {}
-    signal = _signal_schema(index, sig_raw, data)
+    signal = await run_in_threadpool(_signal_schema, index, sig_raw, data)
 
     meta = OptionChainMeta(
         index=index,

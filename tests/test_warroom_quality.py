@@ -82,7 +82,7 @@ def test_war_room_exposes_genuine_source():
 
 def test_war_room_rejects_unsupported_index():
     _seed("upstox")
-    r = TestClient(app).get("/api/v2/war-room/BANKNIFTY")
+    r = TestClient(app).get("/api/v2/war-room/FINNIFTY")
     assert r.status_code == 400
 
 

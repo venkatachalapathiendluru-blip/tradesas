@@ -14,7 +14,7 @@ from fastapi_app.schemas import SafetyResponse, SafetyScore
 
 router = APIRouter(prefix="/api/v2", tags=["safety"])
 
-INDICES = ["NIFTY", "SENSEX"]
+INDICES = ["NIFTY", "SENSEX", "BANKNIFTY"]
 
 
 def _compute(index: str) -> SafetyScore | None:

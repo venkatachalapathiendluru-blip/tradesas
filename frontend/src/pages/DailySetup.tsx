@@ -50,6 +50,14 @@ export function DailySetup() {
             <RegimeInfo sig={sig} />
           </div>
 
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+            <SafetyScoreCard data={data} />
+            <PositionSummaryCard data={data} />
+            <RecommendationsCard data={data} />
+          </div>
+
+          <RecentSignalsTable rows={data.recent_signals || []} />
+
           {/* ═══ AI Coach ═══ */}
           {sig?.explanation && (
             <div className="card p-4">
@@ -227,7 +235,7 @@ function RiskCard({ data }: { data: any }) {
         <div className="text-[11px] text-slate-500">Overall risk level</div>
       </div>
       <div className="space-y-2 text-sm">
-        <div className="flex justify-between"><span className="text-slate-400">DTE</span><span className="font-mono font-bold text-white">{data.signal?.dte || data.dte || '—'}</span></div>
+        <div className="flex justify-between"><span className="text-slate-400">DTE</span><span className="font-mono font-bold text-white">{data.signal?.dte ?? data.dte ?? '—'}</span></div>
         <div className="flex justify-between"><span className="text-slate-400">IV</span><span className="font-mono font-bold text-white">{sig?.iv?.toFixed(1)}</span></div>
         <div className="flex justify-between"><span className="text-slate-400">Breakeven</span><span className="font-mono font-bold text-white">{sig?.breakeven ? `₹${sig.breakeven.toFixed(0)}` : '—'}</span></div>
       </div>
@@ -258,6 +266,120 @@ function RegimeInfo({ sig }: { sig: any }) {
             <div className="flex justify-between"><span className="text-slate-400">Sideways</span><span className="font-mono font-bold text-yellow-400">{sig.scenario.sideways_prob || 0}%</span></div>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+function SafetyScoreCard({ data }: { data: any }) {
+  const safety = data.safety
+  const score = safety?.overall_score ?? 0
+  const scoreColor = score >= 65 ? 'text-[#00C896]' : score >= 50 ? 'text-[#F59E0B]' : 'text-[#FF4D6D]'
+
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-3">
+        <Shield className="h-4 w-4 text-[#00C896]" />
+        <span className="text-label text-slate-500">FastAPI Safety</span>
+      </div>
+      <div className={`text-3xl font-black font-mono ${scoreColor}`}>{score}</div>
+      <div className="text-xs text-slate-500 mt-1">{safety?.suggested_side || 'Waiting for live safety score'}</div>
+      <div className="mt-3 space-y-1.5">
+        {(safety?.positive_factors || []).slice(0, 2).map((f: string) => (
+          <div key={f} className="text-[11px] text-green-300">+ {f}</div>
+        ))}
+        {(safety?.negative_factors || []).slice(0, 2).map((f: string) => (
+          <div key={f} className="text-[11px] text-red-300">- {f}</div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function PositionSummaryCard({ data }: { data: any }) {
+  const p = data.position_summary || {}
+  const pnl = Number(p.unrealized_pnl || 0)
+  const pnlColor = pnl > 0 ? 'text-[#00C896]' : pnl < 0 ? 'text-[#FF4D6D]' : 'text-white'
+
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-3">
+        <Target className="h-4 w-4 text-[#8B5CF6]" />
+        <span className="text-label text-slate-500">Open Risk</span>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <MetricTile label="Open" value={String(p.open_count || 0)} />
+        <MetricTile label="Risk" value={`₹${Number(p.risk_open || 0).toFixed(0)}`} />
+        <MetricTile label="MTM" value={`₹${pnl.toFixed(0)}`} valueClass={pnlColor} />
+        <MetricTile label="Day P&L" value={`₹${Number(p.day_pnl || 0).toFixed(0)}`} valueClass={pnlColor} />
+      </div>
+    </div>
+  )
+}
+
+function MetricTile({ label, value, valueClass = 'text-white' }: { label: string; value: string; valueClass?: string }) {
+  return (
+    <div className="rounded-lg bg-black/20 border border-white/5 p-2">
+      <div className="text-[9px] font-bold tracking-widest text-slate-500 uppercase">{label}</div>
+      <div className={`text-sm font-black font-mono mt-1 ${valueClass}`}>{value}</div>
+    </div>
+  )
+}
+
+function RecommendationsCard({ data }: { data: any }) {
+  const items = data.recommendations || []
+
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-3">
+        <Brain className="h-4 w-4 text-[#F59E0B]" />
+        <span className="text-label text-slate-500">Trading Rules</span>
+      </div>
+      <div className="space-y-2">
+        {items.slice(0, 4).map((item: string) => (
+          <div key={item} className="text-xs leading-relaxed text-slate-300 border-l border-white/10 pl-3">
+            {item}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function RecentSignalsTable({ rows }: { rows: any[] }) {
+  if (!rows.length) return null
+
+  return (
+    <div className="card overflow-hidden">
+      <div className="px-4 py-3 border-b border-white/5 flex items-center gap-2">
+        <Activity className="h-4 w-4 text-[#00C896]" />
+        <span className="text-label text-slate-500">Recent Signals</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead className="bg-black/20 text-slate-500">
+            <tr>
+              {['Time', 'Side', 'Strike', 'Entry', 'SL', 'T1', 'Outcome'].map(h => (
+                <th key={h} className="px-3 py-2 text-left font-bold uppercase tracking-wider">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/5">
+            {rows.map((r) => (
+              <tr key={r.id} className="text-slate-300">
+                <td className="px-3 py-2 font-mono text-slate-500">{r.generated_at}</td>
+                <td className={`px-3 py-2 font-bold ${r.direction === 'CE' ? 'text-green-400' : r.direction === 'PE' ? 'text-red-400' : 'text-slate-400'}`}>{r.direction}</td>
+                <td className="px-3 py-2 font-mono">{r.strike || '—'}</td>
+                <td className="px-3 py-2 font-mono">₹{Number(r.entry_lo || 0).toFixed(0)}-₹{Number(r.entry_hi || 0).toFixed(0)}</td>
+                <td className="px-3 py-2 font-mono text-red-300">₹{Number(r.stop_loss || 0).toFixed(0)}</td>
+                <td className="px-3 py-2 font-mono text-green-300">₹{Number(r.target1 || 0).toFixed(0)}</td>
+                <td className="px-3 py-2">
+                  <span className="rounded bg-white/5 px-2 py-1 text-[10px] font-bold text-slate-400">{r.outcome || 'PENDING'}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   )

@@ -21,10 +21,11 @@ from fastapi_app.schemas import (
     SignalHistoryItem,
     WarRoomResponse,
 )
+from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/api/v2", tags=["war-room"])
 
-_STEP = {"NIFTY": 50, "SENSEX": 100}
+_STEP = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}
 
 
 def _recent_signals(index: str) -> list[SignalHistoryItem]:
@@ -72,7 +73,7 @@ def _recent_signals(index: str) -> list[SignalHistoryItem]:
                 target1=float(row.target1 or 0),
                 target2=float(row.target2 or 0),
                 outcome=row.outcome or "",
-                pnl_pct=float(row.pnl_pct or 0),
+                pnl_pct=(None if row.pnl_pct is None else float(row.pnl_pct)),
             )
             for row in rows
         ]
@@ -136,8 +137,8 @@ def _recommendations(signal, safety, position_summary: PositionSummary) -> list[
 async def war_room(index: str = "NIFTY"):
     t0 = time.perf_counter()
     index = index.upper()
-    if index not in ("NIFTY", "SENSEX"):
-        raise HTTPException(400, "index must be NIFTY or SENSEX")
+    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        raise HTTPException(400, "index must be NIFTY, SENSEX or BANKNIFTY")
 
     data = get_cache(index)
     if not data:
@@ -157,7 +158,7 @@ async def war_room(index: str = "NIFTY"):
         )
 
     sig_raw = data.get("signal") or {}
-    signal = _signal_schema(index, sig_raw, data)
+    signal = await run_in_threadpool(_signal_schema, index, sig_raw, data)
     atm = int(data.get("atm") or 0)
     step = _STEP.get(index, 50)
     safety = _compute_safety(index)

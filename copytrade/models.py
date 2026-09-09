@@ -60,6 +60,22 @@ class CopySubscription(models.Model):
 
 class CopiedTrade(models.Model):
     """A trade executed on behalf of a follower by copying a leader's signal."""
+    # Broker execution states for the LIVE EXIT order lifecycle.
+    # Mirrors autotrade.AutoTrade.EXECUTION_STATES semantics:
+    #   ACCEPTED (broker ACKed, not filled) != FILLED (broker-confirmed full fill).
+    #   PARTIALLY_FILLED stays partial. UNKNOWN = submission ambiguous /
+    #   confirmation unavailable — never fabricate fill facts for it.
+    EXIT_EXECUTION_STATES = [
+        ("VALIDATING", "Validating"),
+        ("SUBMITTING", "Submitting"),
+        ("ACCEPTED", "Accepted"),
+        ("PARTIALLY_FILLED", "Partially filled"),
+        ("FILLED", "Filled"),
+        ("REJECTED", "Rejected"),
+        ("CANCELLED", "Cancelled"),
+        ("FAILED", "Failed"),
+        ("UNKNOWN", "Unknown"),
+    ]
     subscription = models.ForeignKey(CopySubscription, on_delete=models.CASCADE, related_name="copied_trades")
     original_signal_id = models.IntegerField(null=True, blank=True)
     index = models.CharField(max_length=20)
@@ -76,8 +92,49 @@ class CopiedTrade(models.Model):
     paper_trade = models.BooleanField(default=True)
     order_id = models.CharField(max_length=100, blank=True, help_text="Market buy order ID")
     sl_order_id = models.CharField(max_length=100, blank=True, help_text="SL sell order ID")
+
+    # ── Exit execution safety (added Phase 4A — closes P1-b) ─────────────
+    exit_execution_state = models.CharField(
+        max_length=20,
+        choices=EXIT_EXECUTION_STATES,
+        default="VALIDATING",
+        db_index=True,
+        help_text="Broker lifecycle of the LIVE SELL exit. ACCEPTED != FILLED.",
+    )
+    exit_order_id = models.CharField(
+        max_length=100, blank=True, help_text="Broker sell/exit order ID"
+    )
+    exit_fill_verified = models.BooleanField(
+        default=False, help_text="True once broker confirmed actual exit fill"
+    )
+    exit_fill_price_actual = models.FloatField(
+        null=True, blank=True, help_text="Actual average fill price of the exit order"
+    )
+    exit_fill_qty_actual = models.IntegerField(
+        null=True, blank=True, help_text="Actual filled quantity of the exit order"
+    )
+    exit_is_partial = models.BooleanField(
+        default=False, help_text="True if broker only partially filled the exit"
+    )
+    resolution_note = models.CharField(
+        max_length=400, blank=True, help_text="Observable note for failed/unknown live exits"
+    )
+
     created_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)
+
+    def remaining_open_qty(self, lot_size: int) -> int:
+        """Open quantity still held, given the index lot size.
+
+        Single source of truth for the passive SL quantity (P0-3): a stop must
+        never protect more than the current open quantity. The open quantity is
+        ``lots * lot_size`` minus any broker-confirmed partial/full exit fill
+        (``exit_fill_qty_actual`` — only ever written on a confirmed broker
+        fill). If exit fill facts are absent/unknown, nothing is subtracted.
+        """
+        opened = self.lots * max(int(lot_size), 1)
+        exited = int(self.exit_fill_qty_actual or 0)
+        return max(opened - exited, 0)
 
     class Meta:
         ordering = ["-created_at"]

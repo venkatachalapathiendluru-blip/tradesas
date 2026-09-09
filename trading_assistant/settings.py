@@ -12,14 +12,17 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "yes")
 
+# ── Production safety: crash loudly if config is missing ──
+_PRODUCTION_LIKE = os.getenv("PRODUCTION_LIKE", "false").lower() == "true"
+
 _SECRET_KEY = os.getenv("SECRET_KEY", "")
-if not _SECRET_KEY and not DEBUG:
+# Production (DEBUG off, or an explicit production-like deploy) must NEVER fall
+# back to the known dummy key — a missing SECRET_KEY is a hard startup failure.
+# The dummy key is ONLY for local development (DEBUG on AND not PRODUCTION_LIKE).
+if not _SECRET_KEY and (not DEBUG or _PRODUCTION_LIKE):
     sys.stderr.write("FATAL: SECRET_KEY is required in production\n")
     sys.exit(1)
 SECRET_KEY = _SECRET_KEY or "dummy-dev-only-key-not-for-production"
-
-# ── Production safety: crash loudly if config is missing ──
-_PRODUCTION_LIKE = os.getenv("PRODUCTION_LIKE", "false").lower() == "true"
 _PRODUCTION_REQUIRED = [
     "SECRET_KEY",
     "DATABASE_URL",
@@ -624,7 +627,6 @@ CELERY_BEAT_SCHEDULE = {
         "task": "accounts.signal_orchestrator",
         "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
     },
-    # Traps tasks removed — SMC data embedded in Daily Setup via data_cache
     # ── Pre-Built Algo Engine ────────────────────────────────────────────────
     # Check deployed algos for entry/exit — every 5 min during market hours
     "algo-engine-every-5min": {
@@ -741,6 +743,34 @@ CELERY_BEAT_SCHEDULE = {
     "db-backup-nightly": {
         "task": "accounts.db_backup",
         "schedule": crontab(minute=0, hour=23),
+    },
+    # ── Traps / SMC data capture (CVD, OI flow, footprint, detectors) ──
+    # These tasks were implemented but never registered in this schedule, so the
+    # entire CVD / OI-flow / Smart-Money / Option-Buyer-Cockpit module sat dry.
+    # capture_orderflow + snapshot_oi_flow populate the rows every live session.
+    "traps-capture-orderflow": {
+        "task": "traps.capture_orderflow",
+        "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
+    },
+    "traps-snapshot-oi-flow": {
+        "task": "traps.snapshot_oi_flow",
+        "schedule": crontab(minute="*/5", hour="9-15", day_of_week="1-5"),
+    },
+    "traps-fetch-intraday-candles": {
+        "task": "traps.fetch_intraday_candles",
+        "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
+    },
+    "traps-detect-traps": {
+        "task": "traps.detect_traps",
+        "schedule": crontab(minute="*/2", hour="9-15", day_of_week="1-5"),
+    },
+    "traps-compute-daily-levels": {
+        "task": "traps.compute_daily_levels",
+        "schedule": crontab(minute=45, hour=8, day_of_week="1-5"),
+    },
+    "traps-cleanup-old-snapshots": {
+        "task": "traps.cleanup_old_snapshots",
+        "schedule": crontab(minute=30, hour=1),
     },
 }
 

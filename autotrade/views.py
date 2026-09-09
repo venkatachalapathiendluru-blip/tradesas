@@ -373,7 +373,7 @@ def connect_upstox(request):
     Redirect user to Upstox OAuth.
     IMPORTANT: redirect_uri MUST match exactly what is registered in Upstox developer app.
     We reuse the platform's existing callback (/marketdata/upstox/callback/) and pass
-    state=autotrade_{user_id} so the callback knows to store the token per-user.
+    a signed state token so the callback stores the token for the initiating user.
     """
     import os
     from urllib.parse import urlencode
@@ -405,12 +405,27 @@ def connect_upstox(request):
             "Update UPSTOX_REDIRECT_URI to http://127.0.0.1:8002/marketdata/upstox/callback/ for local dev.",
         )
 
+    # The state is a signed, unpredictable token binding this flow to the
+    # authenticated session that initiated it (request.user). A raw
+    # `autotrade_{user_id}` state is NOT sent — otherwise the callback would
+    # trust an attacker-controllable state param to select the victim account
+    # (OAuth callback IDOR / account takeover). We reuse the project's existing
+    # django.core.signing pattern (same as Google OAuth).
+    import secrets
+    from django.core import signing
+
+    oauth_state = signing.dumps(
+        {"uid": request.user.id, "nonce": secrets.token_urlsafe(16)},
+        salt="upstox-oauth-state",
+    )
+    request.session["autotrade_oauth_state"] = oauth_state
+
     url = "https://api.upstox.com/v2/login/authorization/dialog?" + urlencode(
         {
             "response_type": "code",
             "client_id": api_key,
             "redirect_uri": redirect_uri,
-            "state": f"autotrade_{request.user.id}",
+            "state": oauth_state,
         }
     )
     return redirect(url)
@@ -420,8 +435,8 @@ def connect_upstox(request):
 def upstox_callback(request):
     """
     This view is only used if someone somehow hits /autotrade/upstox/callback/ directly.
-    The real callback is handled by marketdata/views.py upstox_callback() which checks
-    for state=autotrade_{user_id} and stores the token in AutoTradeProfile.
+    The real callback is handled by marketdata/views.py upstox_callback() which validates
+    the signed state and stores the token in AutoTradeProfile.
     """
     messages.info(
         request, "Upstox callback received — check your connection status below."
@@ -653,7 +668,11 @@ def manual_exit(request, trade_id):
         except Exception as exc:
             return JsonResponse({"ok": False, "error": str(exc)})
 
-    pnl = round((exit_price - float(trade.entry_price)) * trade.quantity, 2)
+    # P&L consistency: any confirmed T1 half already sits in trade.pnl; close
+    # only the remaining open quantity (remaining_open_qty handles partial T1
+    # fills precisely, not just the floor-half rule).
+    remaining_qty = trade.remaining_open_qty()
+    pnl = round(float(trade.pnl) + (exit_price - float(trade.entry_price)) * remaining_qty, 2)
     trade.status = "CLOSED"
     trade.exit_price = exit_price
     trade.exit_reason = "MANUAL"
@@ -793,7 +812,7 @@ def positions_page(request):
 
     unreal = 0.0
     for t in open_qs:
-        _rem = t.quantity - (t.quantity // 2 if getattr(t, "half_exited", False) else 0)
+        _rem = t.remaining_open_qty()
         _ltp = float(getattr(t, "live_ltp", 0) or t.entry_price)
         unreal += (_ltp - float(t.entry_price)) * _rem
 
@@ -836,6 +855,63 @@ def positions_page(request):
 
 
 @login_required
+def _position_provenance(trade):
+    """(ltp, quote_status, quote_source, quote_age_s) for one position.
+
+    Canonical liveprice:{instrument} first; genuine data_cache chain second.
+    Synthetic / missing / stale data is never labelled LIVE and returns a
+    safe (None, STATUS, source, None) tuple — positions may not fabricate LTP.
+    """
+    try:
+        instrument_key = trade.instrument_token
+        if not instrument_key:
+            from .services.instrument_lookup import get_instrument_key
+
+            instrument_key, _ = get_instrument_key(
+                trade.index, trade.strike, trade.option_type
+            )
+        if instrument_key:
+            from .services.quote_gate import get_live_quote
+
+            dec = get_live_quote(instrument_key, trade.index)
+            if dec.allowed:
+                return (
+                    dec.ltp,
+                    "LIVE",
+                    dec.source,
+                    round(dec.age_s, 2) if dec.age_s is not None else None,
+                )
+            # Canonical quote gate unavailable → fall through to the genuine
+            # data_cache chain (second source). Never label synthetic/missing
+            # data as LIVE; the fallback returns SYNTHETIC / STALE / UNAVAILABLE.
+    except Exception:
+        pass
+    try:
+        from optionchain import data_cache as dc
+
+        cached = dc.get(trade.index) or {}
+        if str(cached.get("source") or "").lower() == "synthetic":
+            return None, "SYNTHETIC", "synthetic", None
+        age = dc.get_age(trade.index) or 0
+        source = str(cached.get("source") or "").lower()
+        if not cached or age > 180:
+            return (
+                None,
+                "STALE" if cached else "UNAVAILABLE",
+                source or "",
+                round(float(age), 2),
+            )
+        chain = cached.get("chain") or {}
+        row = (chain or {}).get(trade.strike) or {}
+        key = "ce" if str(trade.option_type).upper() == "CE" else "pe"
+        ltp = row.get(key)
+        if ltp:
+            return float(ltp), "LIVE", source or "", round(float(age), 2)
+    except Exception:
+        pass
+    return None, "UNAVAILABLE", "", None
+
+
 def api_live_positions(request):
     import pytz
 
@@ -870,7 +946,7 @@ def api_live_positions(request):
                 t1_dist_pct = round((tgt - ltp) / ltp * 100, 1) if ltp else 0
             else:
                 ltp = None
-                pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = 0
+                pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = None
             # Compute quick BS Greeks for this position
             _greeks = {}
             try:
@@ -900,6 +976,7 @@ def api_live_positions(request):
             except Exception:
                 pass
 
+            _prov_ltp, _prov_status, _prov_source, _prov_age = _position_provenance(t)
             positions.append(
                 {
                     "id": t.id,
@@ -911,6 +988,9 @@ def api_live_positions(request):
                     "entry_price": entry,
                     "ltp": round(ltp, 2) if ltp is not None else None,
                     "is_stale": is_stale,
+                    "quote_status": _prov_status,
+                    "quote_source": _prov_source,
+                    "quote_age_s": _prov_age,
                     "sl_price": sl,
                     "target_price": tgt,
                     "target2_price": round(tgt2, 2),
@@ -924,7 +1004,7 @@ def api_live_positions(request):
                         if t.created_at
                         else ""
                     ),
-                    "is_profit": pnl_rs >= 0,
+                    "is_profit": pnl_rs is not None and pnl_rs >= 0,
                     "progress_pct": progress,
                     "sl_distance_pct": sl_dist_pct,
                     "t1_distance_pct": t1_dist_pct,
@@ -963,6 +1043,7 @@ def api_live_positions(request):
             user=request.user, status="OPEN", half_exited=True
         )
     )
+    _known_unreal = all(p["pnl_rs"] is not None for p in positions)
     _unreal = sum(
         p["pnl_rs"]
         * (
@@ -970,19 +1051,19 @@ def api_live_positions(request):
             / p["quantity"]
         )
         for p in positions
-        if p.get("quantity")
-    )
-    total_pnl_rs = round(_booked + _unreal, 2)
+        if p.get("quantity") and p["pnl_rs"] is not None
+    ) if _known_unreal else None
+    total_pnl_rs = round(_booked + _unreal, 2) if _unreal is not None else None
     return JsonResponse(
         {
             "positions": positions,
             "summary": {
                 "total_invested": round(total_invested, 2),
-                "total_pnl_rs": round(total_pnl_rs, 2),
+                "total_pnl_rs": round(total_pnl_rs, 2) if total_pnl_rs is not None else None,
                 "total_pnl_pct": (
                     round(total_pnl_rs / total_invested * 100, 2)
-                    if total_invested
-                    else 0
+                    if total_pnl_rs is not None and total_invested
+                    else None
                 ),
                 "open_count": len(positions),
                 "paper_count": sum(1 for p in positions if p["paper_trade"]),
@@ -990,7 +1071,7 @@ def api_live_positions(request):
                 "today_pnl": round(_booked, 2),
             },
             "portfolio": {
-                "total_pnl_inr": round(total_pnl_rs, 2),
+                "total_pnl_inr": round(total_pnl_rs, 2) if total_pnl_rs is not None else None,
                 "net_delta": net_delta,
                 "net_theta": net_theta,
                 "net_vega": net_vega,
@@ -2473,6 +2554,10 @@ def api_fund_execute(request):
             instrument_key = get_instrument_key(index, strike, direction)
             if not instrument_key:
                 raise RuntimeError("instrument key not found")
+            from autotrade.services.quote_gate import get_live_quote
+            quote = get_live_quote(instrument_key, index)
+            if not quote.allowed:
+                raise RuntimeError("live execution quote unavailable")
             buy_order_id = adapter.place_market_buy(instrument_key, qty)
             if not buy_order_id:
                 raise RuntimeError("market buy returned empty order_id")

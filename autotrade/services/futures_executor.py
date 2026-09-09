@@ -156,6 +156,53 @@ def execute_futures_signal(
         if not access_token:
             return False, "no Upstox access token", None
 
+        # ── Centralized execution safety gate (futures live path) ──────────────
+        # Identical fail-closed boundary as every option execution path: the LTP
+        # used to enter must be a genuine, fresh, provenance-tagged broker quote
+        # for this exact instrument. Synthetic / stale / missing / foreign quotes
+        # BLOCK the order before any broker submission. No real-money futures
+        # order may bypass this gate.
+        #   index futures  (NIFTY/SENSEX/BANKNIFTY) → valid index + liveprice quote
+        #   other futures  (stock/MCX/currency)     → validate_execution_context
+        #     rejects (invalid index) → BLOCK (fail-closed, safe default)
+        _index_for_gate = instrument.replace("_FUT", "").upper()
+        try:
+            from autotrade.services.execution_guard import pre_trade_gate
+            _g_ok, _g_reason = pre_trade_gate(_index_for_gate, paper_trade=False)
+            if not _g_ok:
+                return False, f"execution guard: {_g_reason}", None
+        except Exception as _ge_exc:
+            return False, f"execution guard error (fail-closed): {_ge_exc}", None
+
+        try:
+            from autotrade.services.live_readiness import (
+                live_readiness, notify_not_ready,
+            )
+            _ready, _issues = live_readiness(user, profile)
+            if not _ready:
+                notify_not_ready(user, _issues, context="futures execution")
+                return False, "live readiness: " + "; ".join(i["code"] for i in _issues), None
+        except Exception as _lr_exc:
+            return False, f"live readiness error (fail-closed): {_lr_exc}", None
+
+        from autotrade.services.quote_gate import (
+            claim_idempotency, get_live_quote, validate_execution_context,
+        )
+        _ctx_ok, _ctx_reason = validate_execution_context(
+            ikey or "", _index_for_gate, 0, "FUT"
+        )
+        if not _ctx_ok:
+            return False, f"execution context invalid: {_ctx_reason}", None
+        try:
+            _quote = get_live_quote(ikey or "", _index_for_gate)
+        except Exception as _qe_exc:
+            return False, f"quote gate error (fail-closed): {_qe_exc}", None
+        if not _quote.allowed:
+            return False, _quote.reason, None
+        _req_key = f"FUT:{instrument}:{direction}:{timezone.now().date()}"
+        if not claim_idempotency(str(user.id), _req_key):
+            return False, "duplicate or pending futures execution request", None
+
         buy_resp = place_futures_market_order(
             access_token=access_token,
             instrument=instrument,

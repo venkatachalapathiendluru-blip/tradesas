@@ -74,10 +74,20 @@ def get_oi_flow(index: str, lookback_minutes: int = 10) -> Dict:
     now = timezone.now()
     window = timedelta(minutes=2)
 
-    # Latest snapshot
+    # Latest snapshot batch (snapshots arrive every 5 min, so anchor on the
+    # actual newest batch rather than a tight wall-clock window).
+    latest_ts = (
+        OISnapshot.objects.filter(index=idx)
+        .order_by("-timestamp")
+        .values_list("timestamp", flat=True)
+        .first()
+    )
+    if not latest_ts:
+        return _empty_flow()
+
     cur_qs = OISnapshot.objects.filter(
         index=idx,
-        timestamp__gte=now - window,
+        timestamp=latest_ts,
     ).values(
         "strike",
         "call_oi",
@@ -93,12 +103,22 @@ def get_oi_flow(index: str, lookback_minutes: int = 10) -> Dict:
         "spot",
     )
 
-    # Snapshot from N minutes ago
-    past_time = now - timedelta(minutes=lookback_minutes)
+    # Snapshot from N minutes ago (pick the batch nearest the target time)
+    past_target = latest_ts - timedelta(minutes=lookback_minutes)
+    candidate_ts = list(
+        OISnapshot.objects.filter(index=idx)
+        .order_by("-timestamp")
+        .values_list("timestamp", flat=True)
+        .distinct()[:64]
+    )
+    past_ts = min(
+        candidate_ts,
+        key=lambda t: abs((t - past_target).total_seconds()),
+    ) if candidate_ts else None
     past_qs = OISnapshot.objects.filter(
         index=idx,
-        timestamp__range=(past_time - window, past_time + window),
-    ).values("strike", "call_oi", "put_oi")
+        timestamp=past_ts,
+    ).values("strike", "call_oi", "put_oi") if past_ts else OISnapshot.objects.none()
 
     current = {r["strike"]: r for r in cur_qs}
     past = {r["strike"]: r for r in past_qs}

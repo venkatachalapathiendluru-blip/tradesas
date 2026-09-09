@@ -180,7 +180,7 @@ def get_cvd(index: str, minutes: int = 30) -> Dict:
     cutoff = timezone.now() - timedelta(minutes=minutes)
     qs = (
         OrderFlowBar.objects.filter(index=idx, timestamp__gte=cutoff)
-        .values("side", "delta", "volume_delta", "timestamp")
+        .values("side", "delta", "volume_delta", "aggression", "timestamp")
         .order_by("timestamp")
     )
 

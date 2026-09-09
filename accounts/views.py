@@ -14,6 +14,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from django.shortcuts import render, redirect
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.http import require_POST, require_GET
 from django_ratelimit.decorators import ratelimit
@@ -185,7 +186,13 @@ def login_page(request):
             request.session['show_daily_modal'] = True
             # Route based on user state
             next_url = request.GET.get("next", "")
-            if next_url and next_url.startswith("/") and "login" not in next_url:
+            if (
+                next_url
+                and "login" not in next_url
+                and url_has_allowed_host_and_scheme(
+                    next_url, allowed_hosts={request.get_host()}
+                )
+            ):
                 return redirect(next_url)
             if not profile.risk_agreed_at:
                 return redirect("/onboarding/")
@@ -2085,7 +2092,9 @@ def risk_agree_api(request):
 
     # Form submission — redirect to next URL
     next_url = request.POST.get("next") or request.GET.get("next") or ""
-    if next_url and next_url.startswith("/"):
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}
+    ):
         return redirect(next_url)
     # API call — return JSON
     return JsonResponse({"ok": True})
@@ -2110,7 +2119,9 @@ def start_trial_api(request):
     if sub.is_active:
         # Already on trial or paid — just redirect
         next_url = request.POST.get("next", "/onboarding/?step=3")
-        return redirect(next_url) if next_url.startswith("/") else JsonResponse({"ok": True})
+        if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+            return redirect(next_url)
+        return JsonResponse({"ok": True})
 
     try:
         run_all_checks(request.user, request, device_fp=device_fp, phone_hash=phone_hash)
@@ -2126,7 +2137,7 @@ def start_trial_api(request):
     record_trial(request.user, request, device_fp=device_fp, phone_hash=phone_hash)
 
     next_url = request.POST.get("next", "/onboarding/?step=3")
-    if next_url.startswith("/"):
+    if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
         return redirect(next_url)
     return JsonResponse({"ok": True, "trial_ends": sub.active_until.isoformat() if sub.active_until else None})
 
@@ -2196,7 +2207,9 @@ def set_index_preference(request):
         idx = "NIFTY"
     request.session["preferred_index"] = idx
     next_url = request.POST.get("next", "/marketdata/war-room/")
-    return redirect(next_url if next_url.startswith("/") else "/marketdata/war-room/")
+    if url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        return redirect(next_url)
+    return redirect("/marketdata/war-room/")
 
 
 @login_required

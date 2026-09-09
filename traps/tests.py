@@ -7,7 +7,8 @@ from django.test import TestCase
 from django.utils import timezone
 
 from .cvd_engine import capture_orderflow
-from .models import OrderFlowBar
+from .models import OISnapshot, OrderFlowBar
+from .oi_flow import get_oi_flow
 
 
 _CHAIN = {
@@ -99,3 +100,80 @@ class OrderflowCaptureTest(TestCase):
         self.assertIsNotNone(fresh)
         self.assertEqual(fresh.volume_delta, 60)
         self.assertFalse(fresh.is_block)
+
+
+class OIFlowRegressionTest(TestCase):
+    """Sparse-batch regression: two OI snapshots ~5 min apart must yield
+    a genuine flow (additions computed), and an empty table must yield the
+    explicit has_data=False payload — never an exception."""
+
+    def setUp(self):
+        OISnapshot.objects.all().delete()
+
+    def _batch(self, ts_delta_minutes, ce_oi_by_strike, put_oi_by_strike, spot):
+        ts = timezone.now() - timezone.timedelta(minutes=ts_delta_minutes)
+        rows = []
+        for strike, ce_oi in ce_oi_by_strike.items():
+            rows.append(
+                OISnapshot(
+                    index="NIFTY",
+                    strike=strike,
+                    timestamp=ts,
+                    spot=spot,
+                    call_oi=ce_oi,
+                    put_oi=put_oi_by_strike[strike],
+                    call_volume=100,
+                    put_volume=90,
+                    call_iv=14.0,
+                    put_iv=14.2,
+                    call_ltp=120,
+                    put_ltp=110,
+                    pcr_overall=1.1,
+                    max_pain=spot,
+                )
+            )
+        OISnapshot.objects.bulk_create(rows)
+
+    def test_two_batches_five_minutes_apart_compute_additions(self):
+        # Latest batch at t=0, past batch at t=-5 (within default 10-min lookback).
+        self._batch(
+            0,
+            {24000: 5400, 24050: 2600},
+            {24000: 4600, 24050: 7600},
+            spot=24010,
+        )
+        self._batch(
+            5,
+            {24000: 5000, 24050: 2400},
+            {24000: 4800, 24050: 7000},
+            spot=23990,
+        )
+
+        flow = get_oi_flow("NIFTY", lookback_minutes=10)
+
+        self.assertTrue(flow["has_data"])
+        self.assertEqual(flow["per_strike"][24000]["ce_delta"], 400)
+        self.assertEqual(flow["per_strike"][24000]["pe_delta"], -200)
+        self.assertEqual(flow["per_strike"][24050]["ce_delta"], 200)
+        self.assertEqual(flow["per_strike"][24050]["pe_delta"], 600)
+        self.assertEqual(flow["total_ce_add"], 600)
+        self.assertEqual(flow["total_pe_add"], 600)
+        self.assertEqual(flow["atm"], 24000)  # anchored on latest spot
+        self.assertIn(24000, [k for k, _ in flow["near_atm"]])
+
+    def test_single_batch_yields_flow_with_zero_deltas(self):
+        self._batch(0, {24000: 5400}, {24000: 4600}, spot=24010)
+
+        flow = get_oi_flow("NIFTY", lookback_minutes=10)
+
+        self.assertTrue(flow["has_data"])
+        self.assertEqual(flow["per_strike"][24000]["ce_delta"], 0)
+        self.assertEqual(flow["per_strike"][24000]["pe_delta"], 0)
+
+    def test_no_snapshots_returns_empty_flow_without_exception(self):
+        flow = get_oi_flow("NIFTY", lookback_minutes=10)
+
+        self.assertFalse(flow["has_data"])
+        self.assertEqual(flow["per_strike"], {})
+        self.assertEqual(flow["total_ce_add"], 0)
+        self.assertEqual(flow["flow_direction"], "neutral")

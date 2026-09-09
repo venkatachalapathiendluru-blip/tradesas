@@ -134,6 +134,50 @@ def _rollover_position(pos) -> bool:
             logger.warning("[ROLLOVER] No token for user %s", user.username)
             return False
 
+        # Centralized execution safety gate — a real-money rollover order must
+        # satisfy the same fail-closed boundary as every other live order.
+        index_for_gate = instrument.replace("_FUT", "").upper()
+        far_key_local = far_key or ""
+        try:
+            from autotrade.services.execution_guard import pre_trade_gate
+            _g_ok, _g_reason = pre_trade_gate(index_for_gate, paper_trade=False)
+            if not _g_ok:
+                logger.error("[ROLLOVER] gate blocked %s: %s", instrument, _g_reason)
+                return False
+        except Exception as _ge_exc:
+            logger.error("[ROLLOVER] gate error (fail-closed) %s: %s", instrument, _ge_exc)
+            return False
+        try:
+            from autotrade.services.live_readiness import (
+                live_readiness, notify_not_ready,
+            )
+            _ready, _issues = live_readiness(user, profile)
+            if not _ready:
+                notify_not_ready(user, _issues, context="futures rollover")
+                logger.error("[ROLLOVER] readiness blocked %s: %s", instrument,
+                             "; ".join(i["code"] for i in _issues))
+                return False
+        except Exception as _lr_exc:
+            logger.error("[ROLLOVER] readiness error (fail-closed) %s: %s", instrument, _lr_exc)
+            return False
+        from autotrade.services.quote_gate import (
+            claim_idempotency, get_live_quote, validate_execution_context,
+        )
+        _ctx_ok, _ctx_reason = validate_execution_context(
+            far_key_local, index_for_gate, 0, "FUT"
+        )
+        if not _ctx_ok:
+            logger.error("[ROLLOVER] context invalid %s: %s", instrument, _ctx_reason)
+            return False
+        _quote = get_live_quote(far_key_local, index_for_gate)
+        if not _quote.allowed:
+            logger.error("[ROLLOVER] quote blocked %s: %s", instrument, _quote.reason)
+            return False
+        _req_key = f"FUT_ROLL:{instrument}:{lots}:{timezone.now().date()}"
+        if not claim_idempotency(str(user.id), _req_key):
+            logger.error("[ROLLOVER] duplicate request %s", instrument)
+            return False
+
         buy_resp = place_futures_market_order(
             access_token=access_token,
             instrument=instrument,
