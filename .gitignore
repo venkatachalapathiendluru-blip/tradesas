@@ -125,3 +125,8 @@ test_screenshots/
 
 # Temporary docs and stale planning files
 page_home.txt
+
+# Local databases
+*.sqlite3
+*.sqlite
+*.db
