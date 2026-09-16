@@ -13,6 +13,8 @@ import time
 import datetime
 import logging
 import os
+import sys
+import traceback
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -20,44 +22,9 @@ logger = logging.getLogger(__name__)
 # ── NSE 2025/2026 Trading Holidays ───────────────────────────────────────────
 # Weekday holidays only (weekends are already non-trading by default).
 # Source: NSE official circular for 2026 + NSE calendar for 2025.
-_NSE_HOLIDAYS: frozenset = frozenset(
-    {
-        # 2025 holidays
-        datetime.date(2025, 2, 26),  # Mahashivratri
-        datetime.date(2025, 3, 14),  # Holi
-        datetime.date(2025, 3, 31),  # Id-Ul-Fitr (Ramadan Eid)
-        datetime.date(2025, 4, 10),  # Shri Ram Navami
-        datetime.date(2025, 4, 14),  # Dr. Baba Saheb Ambedkar Jayanti
-        datetime.date(2025, 4, 18),  # Good Friday
-        datetime.date(2025, 5, 1),  # Maharashtra Day
-        datetime.date(2025, 8, 15),  # Independence Day
-        datetime.date(2025, 8, 27),  # Ganesh Chaturthi
-        datetime.date(2025, 10, 2),  # Gandhi Jayanti
-        datetime.date(2025, 10, 2),  # Gandhi Jayanti / Dussehra
-        datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan (Muhurat trading)
-        datetime.date(2025, 10, 25),  # Diwali Balipratipada
-        datetime.date(2025, 11, 5),  # Prakash Gurpurb / Guru Nanak Jayanti
-        datetime.date(2025, 12, 25),  # Christmas
-        # 2026 holidays (NSE official)
-        datetime.date(2026, 1, 15),  # Maharashtra Municipal Election
-        datetime.date(2026, 1, 26),  # Republic Day
-        datetime.date(2026, 3, 3),  # Holi
-        datetime.date(2026, 3, 26),  # Ram Navami
-        datetime.date(2026, 3, 31),  # Mahavir Jayanti
-        datetime.date(2026, 4, 3),  # Good Friday
-        datetime.date(2026, 4, 14),  # Ambedkar Jayanti
-        datetime.date(2026, 5, 1),  # Maharashtra Day
-        datetime.date(2026, 5, 28),  # Bakri Id
-        datetime.date(2026, 6, 26),  # Muharram
-        datetime.date(2026, 9, 14),  # Ganesh Chaturthi
-        datetime.date(2026, 10, 2),  # Gandhi Jayanti
-        datetime.date(2026, 10, 20),  # Dussehra
-        datetime.date(2026, 11, 8),  # Diwali Laxmi Pujan (Muhurat trading)
-        datetime.date(2026, 11, 10),  # Diwali Balipratipada
-        datetime.date(2026, 11, 24),  # Guru Nanak Jayanti
-        datetime.date(2026, 12, 25),  # Christmas
-    }
-)
+# Canonical copy lives in marketdata.expiry_calendar.NSE_HOLIDAYS — import it
+# so the background refresh calendar cannot drift from the master calendar.
+from marketdata.expiry_calendar import NSE_HOLIDAYS as _NSE_HOLIDAYS
 
 
 def _is_trading_holiday(d: datetime.date) -> bool:
@@ -166,6 +133,20 @@ _cache: dict = {
 }
 _last_refresh: dict = {}  # index → epoch float
 _feed_started = False
+_feed_generation = 0  # bumped each time the feed loop is (re)started
+_feed_thread: Optional[threading.Thread] = None  # current round-robin loop thread
+_restart_count = 0  # total watchdog restarts this process lifetime
+_last_restart_ts = 0.0  # epoch of last watchdog restart (cooldown base)
+_last_escalation_ts = 0.0  # epoch of last STALLED escalation (log throttle)
+# Monotonic watermark of the *loop* itself (epoch seconds from time.monotonic,
+# written only by the round-robin loop thread, at the start of every real
+# iteration).  Distinct from the wall-clock ``_last_refresh`` stamps (written
+# per-index when a payload is actually stored).  This separates:
+#   * "loop alive and iterating"  → progress_fresh, even if it can't store data
+#   * "data delivered recently"   → data_fresh, the per-index wall-clock stamps
+# So a watchdog decision never depends on a jumpy wall clock, and a loop that
+# iterates but stores nothing is STALE, not STALLED (see _health_state).
+_last_progress_mono = 0.0
 _lock = threading.Lock()
 _signal_switch_state: dict = {}
 
@@ -390,8 +371,17 @@ def _stabilize_signal(
 
 
 # ── Background refresh ────────────────────────────────────────────────────────
-def _refresh_one(index: str) -> None:
-    """Fetch one index: Upstox (primary) → Angel One → synthetic."""
+def _refresh_one(index: str, gen: Optional[int] = None) -> None:
+    """Fetch one index: Upstox (primary) → Angel One → synthetic.
+
+    ``gen`` is the feed generation this iteration belongs to.  A stale
+    generation (one superseded by a watchdog restart) is refused up-front AND
+    again immediately before any write, so a superseded thread that was stuck
+    inside a fetch can never publish stale data after the new generation has
+    taken over.
+    """
+    if gen is not None and gen != _feed_generation:
+        return
     try:
         from optionchain.services import (
             _expiry_list,
@@ -438,43 +428,72 @@ def _refresh_one(index: str) -> None:
         vix = 0.0
         spot_change = 0.0
         spot_change_pct = 0.0
-        day_open = day_high = day_low = prev_close = None
+        day_open = day_high = day_low = None
+        prev_close = None
         source = "synthetic"
 
-        # ── 1. Try Upstox (fast, accurate, real OI + Greeks) ─────────────
-        if _ut.is_authenticated():
-            _chain = _ut.fetch_option_chain(index, expiry)
-            if _chain:
-                option_data, spot, pcr, max_pain = _chain
-                source = "upstox"
+        # Seed prev_close from the last-known payload instead of the network:
+        # prev_close is constant within a session, so re-using the cached value
+        # avoids a (potentially unbounded) yfinance call on every refresh where
+        # Upstox quotes happen to fail. Only filled by the yfinance fallback
+        # below when there is genuinely nothing cached AND quotes failed.
+        try:
+            prev_close = (_cache.get(index.upper()) or {}).get("prev_close")
+        except Exception:
+            prev_close = None
 
-            # Market quotes: OHLCV + VIX (single call, replaces NSE scraping)
-            _mq = _ut.fetch_market_quotes(index)
-            if _mq:
-                spot = _mq.get("spot") or spot
-                vix = _mq.get("vix", 0.0)
-                spot_change = _mq.get("change", 0.0)
-                spot_change_pct = _mq.get("change_pct", 0.0)
-                day_open = _mq.get("open")
-                day_high = _mq.get("high")
-                day_low = _mq.get("low")
-                prev_close = _mq.get("prev_close")
+        # ── Broker chain, provider-manager order (primary → fallback) ────
+        # The ProviderManager owns primary/secondary failover (infra config:
+        # MARKET_DATA_PRIMARY/SECONDARY). Order is health-driven; a provider
+        # only leaves the front slot after repeated consecutive failures, and
+        # returns only after a cooldown + RECOVERING trial. This never touches
+        # signal/execution logic.
+        from optionchain import provider as _provider
 
-        # ── 2. Fall back: Angel One for option chain ──────────────────────
-        if option_data is None:
-            try:
-                from optionchain.angelone import fetch_angelone_option_chain
+        _pm = _provider.get_manager()
+        for _pname in _pm.order():
+            if option_data is not None:
+                break
+            if _pname == _provider.UPSTOX:
+                # ── Upstox (fast, accurate, real OI + Greeks) ─────────────
+                _ok = False
+                if _ut.is_authenticated():
+                    _chain = _ut.fetch_option_chain(index, expiry)
+                    if _chain:
+                        option_data, spot, pcr, max_pain = _chain
+                        source = "upstox"
+                        _ok = True
 
-                _ao = fetch_angelone_option_chain(index, expiry)
-                if _ao:
-                    _ao_data, spot2, _, pcr, max_pain, _, _ = _ao
-                    option_data = _ao_data
-                    spot = spot or spot2
-                    source = "angelone"
-            except Exception:
-                pass
+                    # Market quotes: OHLCV + VIX (single call, replaces NSE scraping)
+                    _mq = _ut.fetch_market_quotes(index)
+                    if _mq:
+                        spot = _mq.get("spot") or spot
+                        vix = _mq.get("vix", 0.0)
+                        spot_change = _mq.get("change", 0.0)
+                        spot_change_pct = _mq.get("change_pct", 0.0)
+                        day_open = _mq.get("open")
+                        day_high = _mq.get("high")
+                        day_low = _mq.get("low")
+                        prev_close = _mq.get("prev_close")
+                _pm.report_fetch(_provider.UPSTOX, _ok)
+            elif _pname == _provider.ANGEL:
+                # ── Angel One fallback for option chain ─────────────────────
+                _ok = False
+                try:
+                    from optionchain.angelone import fetch_angelone_option_chain
 
-        # ── 3. Fall back: synthetic chain ─────────────────────────────────
+                    _ao = fetch_angelone_option_chain(index, expiry)
+                    if _ao:
+                        _ao_data, spot2, _, pcr, max_pain, _, _ = _ao
+                        option_data = _ao_data
+                        spot = spot or spot2
+                        source = "angelone"
+                        _ok = True
+                except Exception:
+                    pass
+                _pm.report_fetch(_provider.ANGEL, _ok)
+
+        # ── Fall back: synthetic chain ─────────────────────────────────────
         if option_data is None:
             try:
                 from optionchain.services import _build_synthetic_chain
@@ -505,7 +524,7 @@ def _refresh_one(index: str) -> None:
         # ── prev_close + change fallback via yfinance (when Upstox not auth'd)
         if prev_close is None:
             try:
-                import yfinance as _yf, warnings as _w
+                import warnings as _w
 
                 _w.filterwarnings("ignore")
                 _yt = {
@@ -514,8 +533,25 @@ def _refresh_one(index: str) -> None:
                     "BANKNIFTY": "^NSEBANK",
                 }.get(index)
                 if _yt:
-                    _info = _yf.Ticker(_yt).fast_info
-                    prev_close = float(_info.previous_close or 0) or None
+                    # yfinance exposes no per-request timeout, so the lookup is
+                    # hard-bounded with the platform's existing market-data
+                    # staleness bar (MARKET_DATA_STALE_TICK_SECONDS). A lookup
+                    # that takes longer than "stale" never gets to block the
+                    # producer thread indefinitely.
+                    from django.conf import settings as _s
+
+                    _deadline = float(
+                        getattr(_s, "MARKET_DATA_STALE_TICK_SECONDS", 30) or 30
+                    )
+
+                    def _prev_close():
+                        import yfinance as _yf
+
+                        return float(
+                            _yf.Ticker(_yt).fast_info.previous_close or 0
+                        ) or None
+
+                    prev_close = _run_with_deadline(_prev_close, _deadline)
                     if prev_close:
                         spot_change = round(spot - prev_close, 2)
                         spot_change_pct = round(
@@ -769,6 +805,11 @@ def _refresh_one(index: str) -> None:
             "source": source,
             "data_source": source,  # explicit field for UI display
         }
+        # A watchdog restart during the (long) fetch must not let a superseded
+        # thread publish stale data on top of the new generation's output.
+        if gen is not None and gen != _feed_generation:
+            return
+
         _store(index, payload)  # writes L1 (in-process) + L2 (Redis)
         _last_refresh[index] = time.time()
         logger.debug("Cache refreshed %s @ ₹%s", index, spot)
@@ -912,25 +953,273 @@ def _compute_signal(
     return result
 
 
-def _refresh_loop():
-    """Background daemon: refreshes each index in round-robin."""
+# Seconds without ANY index refresh after which the round-robin feed is
+# considered stalled.  A full round (3 indices) can take up to ~85 s when
+# Upstox is rate-limited, so a higher bar avoids false restarts.
+FEED_STALL_THRESHOLD = 120.0
+
+# For the first few generations, use a tighter stall threshold so a
+# wedged first fetch (the 09:56 class of failure) is detected and
+# restarted quickly.  After 2 successful restarts we relax to the
+# standard threshold.
+INITIAL_STALL_THRESHOLD = 45.0
+INITIAL_STALL_GENERATIONS = 2
+
+# Watchdog poll cadence (unchanged from the original hardcoded sleep).
+WATCHDOG_POLL_SECONDS = 30.0
+
+# The producer must not be restarted faster than one full stall window —
+# reusing FEED_STALL_THRESHOLD as the cooldown means a restarted generation
+# always gets a full chance to produce before the next attempt.
+RESTART_COOLDOWN_SECONDS = FEED_STALL_THRESHOLD
+
+# Machine-readable producer health, published under the EXISTING optchain:
+# Redis namespace (optchain:health) reusing the platform's default cache —
+# no new namespace. TTL oversized vs the L2 ts stamps (70 s) so an external
+# observer can distinguish "loop running but nothing fresh" (state present)
+# from "producer completely stalled" (heartbeat expired).
+HEALTH_KEY = _REDIS_PREFIX + "health"
+HEALTH_TTL = 90
+
+
+def _health_state(payload: dict) -> str:
+    """Map a health snapshot to one of HEALTHY/STALE/STALLED/RECOVERING/FAILED.
+
+      FAILED    — feed never started, or the round-robin loop thread is dead.
+      HEALTHY   — at least one index refreshed within the current stall threshold.
+      STALLED   — loop thread alive but has NOT iterated within the stall
+                  window AND no index is fresh: a genuine freeze inside
+                  ``_refresh_one`` (the exact 09:56 class of failure).
+      STALE     — loop alive AND iterating, but no usable payload stored
+                  recently (providers returning nothing on a warm-up loop).
+
+    RECOVERING is emitted only by the watchdog immediately after a restart and
+    overrides the computed state.  An external observer maps *expiry* of
+    optchain:health (no heartbeat for HEALTH_TTL = 90 s) to STALLED/FAILED —
+    a process-wide wedge cannot write its own heartbeat.
+    """
+    if not _feed_started:
+        return "FAILED"
+    if _feed_thread is None or not _feed_thread.is_alive():
+        return "FAILED"
+    threshold = _current_stall_threshold()
+    if payload.get("data_fresh"):
+        return "HEALTHY"
+    if payload.get("progress_fresh"):
+        return "STALE"
+    return "STALLED" if payload.get("last_refresh") else "FAILED"
+
+
+def _health_payload() -> dict:
+    """Snapshot of producer state, written verbatim to optchain:health."""
+    now = time.time()
+    now_mono = time.monotonic()
+    last_refresh = dict(_last_refresh)
+    ages = {
+        k: round(now - float(t), 1) for k, t in last_refresh.items() if t
+    }
+    last_progress = _last_progress_mono
+    threshold = _current_stall_threshold()
+    payload = {
+        "key": HEALTH_KEY,
+        "gen": _feed_generation,
+        "pid": os.getpid(),
+        "started": bool(_feed_started),
+        "thread_alive": bool(_feed_thread and _feed_thread.is_alive()),
+        "thread_id": (_feed_thread.ident if _feed_thread else None),
+        "last_refresh": last_refresh,  # index → epoch (wall clock, IST-naive)
+        "age_max": max(ages.values()) if ages else None,
+        "progress_ago": round(now_mono - last_progress, 1) if last_progress else None,
+        "data_fresh": any(
+            now - float(t) <= threshold
+            for t in last_refresh.values() if t
+        ),
+        "progress_fresh": bool(
+            last_progress and now_mono - last_progress <= threshold
+        ),
+        "restart_count": _restart_count,
+        "last_restart_ts": _last_restart_ts or None,
+        "ts": now,
+        "threshold": threshold,
+    }
+    payload["state"] = _health_state(payload)
+    return payload
+
+
+def _publish_health(state: Optional[str] = None):
+    """Write the producer health heartbeat to Redis (fire-and-forget).
+
+    Called on every loop iteration and on watchdog transitions so the key
+    exists as long as the loop runs.  Never raises; a blocking/idle loop
+    stops writing it and the key expires after HEALTH_TTL, which is itself
+    the external STALLED signal.
+    """
+    try:
+        from django.core.cache import cache as _rc
+
+        p = _health_payload()
+        if state:
+            p["state"] = state
+        _rc.set(HEALTH_KEY, p, timeout=HEALTH_TTL)
+        return p
+    except Exception:
+        return None
+
+
+def producer_health() -> dict:
+    """Read ``optchain:health`` and normalise it for ANY consumer (out-of-process).
+
+    This is the external-observability contract: a thread-level freeze is
+    detected in-process by the watchdog, but a *process-wide* wedge (the
+    09:56 failure class) is invisible in-process — its only observable
+    symptom is the Redis heartbeat key going silent.  Status mapping:
+
+      status        condition
+      ──────        ─────────
+      HEALTHY       heartbeat present, state HEALTHY
+      STALE         heartbeat present, state STALE (loop alive, no fresh data)
+      STALLED       heartbeat present, state STALLED (loop in-place frozen)
+      RECOVERING    heartbeat present, state RECOVERING (post-restart warm-up)
+      FAILED        heartbeat present but expired beyond HEALTH_TTL,
+                    *or* key absent entirely (never started / wedged process)
+
+    Uses only the existing key and its existing TTL — no new threshold.
+    """
+    try:
+        from django.core.cache import cache as _rc
+
+        payload = _rc.get(HEALTH_KEY)
+    except Exception:
+        payload = None
+    if not payload:
+        return {"status": "FAILED", "state": None, "reason": "no_heartbeat"}
+    try:
+        ts = float(payload.get("ts") or 0)
+    except (TypeError, ValueError):
+        ts = 0.0
+    age = round(time.time() - ts, 1) if ts else None
+    state = payload.get("state") or "FAILED"
+    if ts and age is not None and age > HEALTH_TTL:
+        return {
+            "status": "FAILED",
+            "state": state,
+            "reason": "heartbeat_expired",
+            "age": age,
+        }
+    return {"status": state, "state": state, "age": age, "payload": payload}
+
+
+def _run_with_deadline(fn, seconds: float, on_timeout=None):
+    """Run *fn* in a short-lived daemon thread; abandon it after *seconds*.
+
+    Used ONLY for calls that expose no usable request-level timeout (e.g.
+    yfinance ``fast_info``) so that no call inside the producer thread can
+    block the round-robin loop indefinitely.  An abandoned thread is left to
+    finish on its own (Python cannot kill it); it cannot publish because the
+    generation guard above refuses superseded writers, and such hangs are
+    themselves surfaced by the watchdog.
+    """
+    box: dict = {}
+
+    def _target():
+        try:
+            box["v"] = fn()
+        except BaseException as _e:  # noqa: BLE001 — must capture everything
+            box["e"] = _e
+
+    _t = threading.Thread(target=_target, name="bounded-call", daemon=True)
+    _t.start()
+    _t.join(seconds)
+    if _t.is_alive():
+        logger.warning("Bounded producer call exceeded %.1fs — abandoned", seconds)
+        return on_timeout
+    if "e" in box:
+        raise box["e"]
+    return box.get("v")
+
+
+def _current_stall_threshold() -> float:
+    """Return the effective stall threshold based on generation count."""
+    if _feed_generation <= INITIAL_STALL_GENERATIONS:
+        return INITIAL_STALL_THRESHOLD
+    return FEED_STALL_THRESHOLD
+
+
+def _feed_alive() -> bool:
+    """True if the loop has iterated (monotonic) OR stored data recently.
+
+    Loop-progress liveness is monotonic-clock based so a wall-clock step cannot
+    cause a false "data stale → kill the loop" decision.
+    """
+    threshold = _current_stall_threshold()
+    if _last_progress_mono and (time.monotonic() - _last_progress_mono) <= threshold:
+        return True
+    now = time.time()
+    for _t in list(_last_refresh.values()):
+        if now - _t <= threshold:
+            return True
+    return False
+
+
+def _refresh_loop(gen: int) -> None:
+    """Background daemon: refreshes each index in round-robin.
+
+    ``gen`` is the feed generation.  If the watchdog restarts the feed, the
+    superseded old loop is handed a newer generation and exits at its next
+    iteration so we never pile up duplicate round-robin threads.
+    """
+    global _feed_generation, _last_progress_mono
     indices = ["NIFTY", "SENSEX", "BANKNIFTY"]
     i = 0
     _rate_limit_backoff = 0  # extra sleep when 429 hits
     # Stagger startup so all 3 don't hit simultaneously
     time.sleep(2)
+    # Per-refresh deadline: a single index fetch must not block the round-robin
+    # indefinitely.  Upstox timeouts (8s + 2 retries) + fallbacks fit well within
+    # 30s.  If exceeded, we abandon that index for this round and continue.
+    _REFRESH_DEADLINE = 30.0
+
     while True:
         try:
+            if gen != _feed_generation:
+                logger.info(
+                    "Cache feed loop gen %d superseded by gen %d — exiting",
+                    gen, _feed_generation,
+                )
+                _publish_health()
+                return  # superseded by a watchdog restart
             idx = indices[i % len(indices)]
-            _refresh_one(idx)
+            # Monotonic liveness watermark: written BEFORE the fetch so a loop
+            # stuck inside `_refresh_one` stops advancing it, and the watchdog
+            # escalates.  Written only by the loop thread (never the watchdog).
+            _last_progress_mono = time.monotonic()
+            # Hard-bound the refresh so one wedged index cannot stall the loop.
+            _run_with_deadline(
+                lambda: _refresh_one(idx, gen),
+                _REFRESH_DEADLINE,
+                on_timeout=lambda: logger.warning(
+                    "Refresh timed out after %.1fs for %s — skipping this round",
+                    _REFRESH_DEADLINE, idx,
+                ),
+            )
             i += 1
             _rate_limit_backoff = max(0, _rate_limit_backoff - 5)  # cool down
+            # Heartbeat after every iteration — the key expires if a later
+            # iteration blocks, which is the external STALLED signal.
+            _publish_health()
             # After each full round, sleep REFRESH_INTERVAL
             if i % len(indices) == 0:
                 time.sleep(REFRESH_INTERVAL + _rate_limit_backoff)
             else:
                 time.sleep(3)  # gap between indices (avoid burst)
         except Exception as _e:
+            if gen != _feed_generation:
+                logger.info(
+                    "Cache feed loop gen %d superseded by gen %d after error — exiting",
+                    gen, _feed_generation,
+                )
+                _publish_health()
+                return
             _emsg = str(_e)
             if "429" in _emsg or "rate" in _emsg.lower():
                 _rate_limit_backoff = min(60, _rate_limit_backoff + 15)
@@ -941,16 +1230,160 @@ def _refresh_loop():
                     "Cache refresh loop error [%s]: %s", idx, _e, exc_info=True
                 )
                 time.sleep(5)
+            _publish_health()
+
+
+def _feed_watchdog():
+    """Restart the round-robin feed if it stops refreshing for too long.
+
+    A blocking network/library call inside ``_refresh_one`` would otherwise
+    freeze the only producer of the option-chain cache — leaving the war-room,
+    option chain, and autotrade stuck on STALE_CACHE until Daphne is manually
+    restarted.  Python cannot kill a stuck daemon thread, so we abandon it and
+    start a fresh one under a new generation; the old generation exits at its
+    next loop iteration (and is refused as a writer by the generation guard in
+    ``_refresh_one``).
+
+    Detection uses BOTH data freshness AND loop-thread liveness: a loop thread
+    that died (e.g. an error escaped the loop) is restarted even while the last
+    data is still inside the stall window.  Recovery is audited (restart
+    counter, cooldown, STALLED escalation) and every transition is published
+    to ``optchain:health`` so external observers see exactly what happened.
+    """
+    while True:
+        time.sleep(WATCHDOG_POLL_SECONDS)
+        try:
+            _watchdog_tick()
+        except Exception as _e:
+            logger.warning("Cache feed watchdog error: %s", _e)
+
+
+def _dump_thread_stacks(label: str) -> str:
+    """Snapshot all live thread stacks (bounded) for freeze diagnosis.
+
+    The fatal 09:56 freeze silenced the producer's own logs, so the next
+    occurrence must capture the exact blocking frame — this is the single
+    best observability hook for converting INFERRED → VERIFIED root cause.
+    Stacks are captured (not just logged) so a test can assert the dump.
+    """
+    _frs = sys._current_frames()
+    _names = {t.ident: t.name for t in threading.enumerate()}
+    _lines = []
+    for _ident, _frame in sorted(_frs.items()):
+        _name = _names.get(_ident, "?")
+        _stack = "".join(traceback.format_stack(_frame))
+        _lines.append(f"--- {_name} (tid={_ident}) ---\n{_stack}")
+    _txt = "\n".join(_lines)
+    if len(_txt) > 8000:
+        _txt = _txt[:8000] + "\n…(dump truncated)"
+    logger.warning("%s — thread stacks:\n%s", label, _txt)
+    return _txt
+
+
+def _watchdog_tick() -> Optional[dict]:
+    """Single watchdog detection-and-response pass (testable, no sleeps).
+
+    Returns a decision dict for observability/tests:
+      {"action": "ok" | "restart" | "escalate" | "not_started", ...}
+    """
+    global _feed_generation, _feed_thread, _restart_count, _last_restart_ts, _last_escalation_ts, _last_progress_mono
+    if not _feed_started:
+        return {"action": "not_started"}
+    now = time.time()
+    now_mono = time.monotonic()
+    threshold = _current_stall_threshold()
+    with _lock:
+        if not _feed_started:
+            return {"action": "not_started"}
+        thread_alive = bool(_feed_thread and _feed_thread.is_alive())
+        ages = {k: round(now - float(t), 1) for k, t in _last_refresh.items() if t}
+        fresh = any(now - float(t) <= threshold for t in _last_refresh.values() if t)
+        progress_fresh = bool(
+            _last_progress_mono
+            and now_mono - _last_progress_mono <= threshold
+        )
+        # No restart while the loop is alive AND either delivering data or at
+        # least iterating.  A loop that iterates but can't store anything yet
+        # is STALE (warm-up / providers returning nothing) — restarting it
+        # would merely cause a restart storm, which is the opposite of recovery.
+        if thread_alive and (fresh or progress_fresh):
+            return {
+                "action": "ok",
+                "ages": ages,
+                "progress_fresh": progress_fresh,
+                "data_fresh": fresh,
+                "threshold": threshold,
+            }
+
+        reason = "loop-thread-dead" if not thread_alive else "data-stale"
+        seen = dict(ages)
+        since_restart = now - _last_restart_ts if _last_restart_ts else None
+
+        # Already restarted within the cooldown window and STILL not producing
+        # → escalate to STALLED (throttled to once per window).  The health
+        # heartbeat itself also expires on an external observer if the loop is
+        # fully blocked.
+        if since_restart is not None and since_restart < RESTART_COOLDOWN_SECONDS:
+            if now - _last_escalation_ts >= RESTART_COOLDOWN_SECONDS:
+                _last_escalation_ts = now
+                _publish_health("STALLED")
+                logger.error(
+                    "Cache feed STALLED (reason=%s, gen=%d, ages=%s, "
+                    "restart %ds ago) — self-heal did not restore production",
+                    reason, _feed_generation, seen, int(since_restart),
+                )
+                _dump_thread_stacks("STALLED")
+            return {"action": "escalate", "reason": reason, "ages": seen,
+                    "gen": _feed_generation, "threshold": threshold}
+
+        _restart_count += 1
+        _last_restart_ts = now
+        _feed_generation += 1
+        _gen = _feed_generation
+        # A brand-new generation owns the progress watermark from its first
+        # iteration; clear the old (possibly wedged) loop's watermark so
+        # progress_ago reads None during RECOVERING until the new loop ticks.
+        _last_progress_mono = 0.0
+        _t = threading.Thread(
+            target=_refresh_loop,
+            args=(_gen,),
+            name=f"ao-cache-feed-gen{_gen}",
+            daemon=True,
+        )
+        _feed_thread = _t
+        _t.start()
+        _publish_health("RECOVERING")
+        logger.warning(
+            "Cache feed stalled (reason=%s, ages=%s) — restarted as gen %d "
+            "(restart_count=%d)",
+            reason, seen, _gen, _restart_count,
+        )
+        _dump_thread_stacks("restart")
+        return {"action": "restart", "gen": _gen, "reason": reason, "ages": seen,
+                "restart_count": _restart_count}
 
 
 def start_background_feed():
-    """Start the background refresh thread. Safe to call multiple times."""
-    global _feed_started
+    """Start the background refresh + watchdog threads. Safe to call multiple times."""
+    global _feed_started, _feed_generation, _feed_thread
     with _lock:
         if _feed_started:
             return
         _feed_started = True
+        _feed_generation += 1
 
-    t = threading.Thread(target=_refresh_loop, name="ao-cache-feed", daemon=True)
+    t = threading.Thread(
+        target=_refresh_loop,
+        args=(_feed_generation,),
+        name=f"ao-cache-feed-gen{_feed_generation}",
+        daemon=True,
+    )
+    with _lock:
+        _feed_thread = t
     t.start()
+    w = threading.Thread(
+        target=_feed_watchdog, name="ao-cache-feed-watchdog", daemon=True
+    )
+    w.start()
+    _publish_health("RECOVERING")
     logger.info("Angel One real-time cache feed started.")

@@ -299,21 +299,15 @@ def get_trading_signal(index: str) -> Dict:
         confidence = "HIGH" if pe_score == 5 else "MEDIUM"
         score = pe_score
         reason = f"{pe_score}/5 conditions met — strong bearish alignment"
-    elif ce_score == 3 and ce_score > pe_score:
-        action = "BUY_CE"
-        confidence = "LOW"
-        score = ce_score
-        reason = f"{ce_score}/5 met — wait for one more confirmation before entering"
-    elif pe_score == 3 and pe_score > ce_score:
-        action = "BUY_PE"
-        confidence = "LOW"
-        score = pe_score
-        reason = f"{pe_score}/5 met — wait for one more confirmation before entering"
     else:
         action = "WAIT"
         confidence = "NONE"
         score = max(ce_score, pe_score)
-        reason = "Conditions not aligned — no edge. Stay flat."
+        reason = (
+            f"{score}/5 conditions met — wait for one more confirmation"
+            if score == 3
+            else "Conditions not aligned — no edge. Stay flat."
+        )
 
     # ATM option price for entry zone
     atm_row = (cached.get("chain", {}) or {}).get(str(atm), {}) if cached else {}

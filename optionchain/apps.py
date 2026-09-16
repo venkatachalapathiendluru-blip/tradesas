@@ -4,27 +4,7 @@ from django.apps import AppConfig
 # Management commands that must NOT start the background thread
 import os
 
-_NO_FEED_CMDS = {
-    "migrate",
-    "makemigrations",
-    "check",
-    "shell",
-    "dbshell",
-    "test",
-    "collectstatic",
-    "showmigrations",
-    "inspectdb",
-    "createsuperuser",
-    "changepassword",
-    "flush",
-    "loaddata",
-    "dumpdata",
-    "sqlmigrate",
-}
-# Also inhibit when pytest is running (sys.argv differs from manage.py test)
-_PYTEST_RUNNING = os.getenv("PYTEST_CURRENT_TEST") is not None or any(
-    "pytest" in arg for arg in sys.argv
-)
+from startup_context import realtime_services_allowed
 
 
 class OptionchainConfig(AppConfig):
@@ -33,10 +13,10 @@ class OptionchainConfig(AppConfig):
 
     def ready(self):
         # Start the live-data feed only when serving HTTP — not during
-        # management commands (migrate, check, shell, test, etc.)
-        if os.getenv("FASTAPI_DISABLE_DJANGO_READY_SIDE_EFFECTS") == "1":
-            return
-        if _PYTEST_RUNNING or any(cmd in sys.argv for cmd in _NO_FEED_CMDS):
+        # management commands (migrate, check, shell, test), Celery
+        # workers/beat, pytest, or the FastAPI REST process.  The single
+        # source of truth is startup_context.realtime_services_allowed().
+        if not realtime_services_allowed():
             return
         from optionchain.data_cache import start_background_feed
 

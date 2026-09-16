@@ -62,14 +62,12 @@ def get_live_context(index: str) -> LiveContext | None:
 
 
 def _dte_from_expiry(expiry: str, index: str) -> int:
-    if expiry:
-        try:
-            exp = datetime.strptime(expiry, "%d-%b-%Y").date()
-            return max((exp - timezone.localdate()).days, 0)
-        except Exception:
-            pass
-    expiry_weekday = 3 if index == "SENSEX" else 1
-    return (expiry_weekday - timezone.localdate().weekday()) % 7 or 7
+    from marketdata.expiry_calendar import dte_from_expiry, fallback_dte
+
+    parsed_dte = dte_from_expiry(expiry, today=timezone.localdate())
+    return parsed_dte if parsed_dte is not None else fallback_dte(
+        index, today=timezone.localdate()
+    )
 
 
 def session_phase(now: datetime | None = None, dte: int = 7) -> dict[str, Any]:

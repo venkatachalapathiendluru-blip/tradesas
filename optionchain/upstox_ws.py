@@ -33,12 +33,24 @@ ALERT_INTERVAL = 600      # re-alert every 10 min while circuit is open
 # Process-lifetime WS health counters (Step 15 diagnostics).
 _ws_reconnects = 0
 _ws_reset_count = 0
+_ws_ticks_received = 0
+_ws_last_tick_at = None
+_ws_last_error = None
+_ws_state = "DISCONNECTED"
 
 
 def ws_diagnostics() -> dict:
     """Per-process producer-loop health snapshot."""
-    global _ws_reconnects, _ws_reset_count
-    return {"reconnects": _ws_reconnects, "success_resets": _ws_reset_count}
+    return {
+        "state": _ws_state,
+        "connected": _ws_state == "CONNECTED",
+        "reconnects": _ws_reconnects,
+        "success_resets": _ws_reset_count,
+        "ticks_received": _ws_ticks_received,
+        "last_tick_at": _ws_last_tick_at,
+        "last_error": _ws_last_error,
+        "status": "HEALTHY" if _ws_state == "CONNECTED" else _ws_state,
+    }
 
 
 class UpstoxRealtimeFeed:
@@ -304,12 +316,14 @@ class UpstoxRealtimeFeed:
     # ── WebSocket callbacks ─────────────────────────────────────────────────
 
     def _on_open(self):
-        global _ws_reset_count
+        global _ws_reset_count, _ws_state, _ws_last_error
         self._connected = True
         self._reconnects = 0
         self._total_failures = 0   # reset circuit breaker on successful connect
         self._circuit_open = False
         _ws_reset_count += 1
+        _ws_state = "CONNECTED"
+        _ws_last_error = None
         logger.info(
             "[WS-FEED] Connected (v3) — %d instruments subscribed",
             len(self._subscribed_keys),
@@ -334,7 +348,10 @@ class UpstoxRealtimeFeed:
             logger.debug("[WS-FEED] Dead-man alert failed: %s", exc)
 
     def _on_error(self, error):
+        global _ws_last_error, _ws_state
         err = str(error)
+        _ws_last_error = type(error).__name__ + (f": {err}" if err else "")
+        _ws_state = "DISCONNECTED"
         if "403" in err or "Forbidden" in err:
             self._auth_failed = True
             self._connected = False
@@ -347,10 +364,56 @@ class UpstoxRealtimeFeed:
         logger.warning("[WS-FEED] Error: %s", error)
 
     def _on_close(self, close_status_code=None, close_msg=None):
+        global _ws_state
         self._connected = False
+        _ws_state = "DISCONNECTED"
         logger.info("[WS-FEED] Disconnected (code=%s)", close_status_code)
 
     # ── Tick processing ─────────────────────────────────────────────────────
+
+    @staticmethod
+    def _extract_ltpc(feed_data: dict) -> tuple:
+        """
+        Resolve (ltpc, fullMarketFF) from a decoded V3 ``Feed`` dict.
+
+        ``Feed`` is a oneof (``ltpc`` | ``fullFeed`` | ``firstLevelWithGreeks``);
+        ``fullFeed`` is itself a oneof (``marketFF`` | ``indexFF``). Genuine
+        frames in the modes this project subscribes to therefore carry LTP at:
+
+          - option (full mode):            ``fullFeed.marketFF.ltpc.ltp``
+          - index  (full mode):            ``fullFeed.indexFF.ltpc.ltp``
+          - option (ltpc mode):            ``ltpc.ltp`` (top level)
+          - firstLevelWithGreeks mode:     ``firstLevelWithGreeks.ltpc.ltp``
+
+        The previous handler read ``feed.ff.marketFF`` and the top-level
+        ``ltpc`` only, so full-mode frames decoded with ltp=0 and were
+        discarded. Unknown/malformed frames resolve to ({}, None) rather than
+        raising — a malformed frame can never crash the feed thread.
+        """
+        if not isinstance(feed_data, dict):
+            return {}, None
+
+        full = feed_data.get("fullFeed")
+        if isinstance(full, dict):
+            market_ff = full.get("marketFF")
+            if isinstance(market_ff, dict):
+                ltpc = market_ff.get("ltpc")
+                return (ltpc if isinstance(ltpc, dict) else {}), market_ff
+            index_ff = full.get("indexFF")
+            if isinstance(index_ff, dict):
+                ltpc = index_ff.get("ltpc")
+                return (ltpc if isinstance(ltpc, dict) else {}), None
+
+        ltpc = feed_data.get("ltpc")
+        if isinstance(ltpc, dict):
+            return ltpc, None
+
+        flw = feed_data.get("firstLevelWithGreeks")
+        if isinstance(flw, dict):
+            ltpc = flw.get("ltpc")
+            return (ltpc if isinstance(ltpc, dict) else {}), None
+
+        return {}, None
 
     def _process_tick(self, inst_key: str, feed_data: dict):
         """
@@ -358,27 +421,35 @@ class UpstoxRealtimeFeed:
         Updates the in-memory data_cache for that strike/side.
         """
         try:
-            ff = feed_data.get("ff", {})
-            market_ff = ff.get("marketFF", {})
-
-            # ltpc-mode frames (option strikes) carry ltpc at the feed level,
-            # not under fullFeed/marketFF
-            ltpc = market_ff.get("ltpc", {}) or feed_data.get("ltpc", {})
+            global _ws_ticks_received, _ws_last_tick_at
+            ltpc, full_market = self._extract_ltpc(feed_data)
             ltp = float(ltpc.get("ltp", 0) or 0)
             if ltp <= 0:
                 return
+            _ws_ticks_received += 1
+            _ws_last_tick_at = time.time()
 
-            efeed = market_ff.get("eFeedDetails", {})
-            volume = int(efeed.get("vtt", 0) or 0)
-            oi = int(efeed.get("oi", 0) or 0)
-            atp = float(efeed.get("atp", ltp) or ltp)
+            volume = 0
+            oi = 0
+            atp = ltp
+            bids = []
+            asks = []
+            if full_market:
+                # full-mode: vtt/oi/atp live on MarketFullFeed itself
+                volume = int(full_market.get("vtt", 0) or 0)
+                oi = int(full_market.get("oi", 0) or 0)
+                atp = float(full_market.get("atp", ltp) or ltp)
+                quotes = (full_market.get("marketLevel") or {}).get("bidAskQuote") or []
+                bids = [q for q in quotes if q.get("bidP")]
+                asks = [q for q in quotes if q.get("askP")]
+            else:
+                flw = feed_data.get("firstLevelWithGreeks")
+                if isinstance(flw, dict):
+                    volume = int(flw.get("vtt", 0) or 0)
+                    oi = int(flw.get("oi", 0) or 0)
 
-            # Market depth (bid/ask)
-            depth = market_ff.get("depth", {})
-            bids = depth.get("buy", [])
-            asks = depth.get("sell", [])
-            bid1 = float(bids[0]["price"]) if bids else ltp * 0.998
-            ask1 = float(asks[0]["price"]) if asks else ltp * 1.002
+            bid1 = float(bids[0]["bidP"]) if bids else ltp * 0.998
+            ask1 = float(asks[0]["askP"]) if asks else ltp * 1.002
 
             # Parse instrument key: "NSE_FO|12345" or "NSE_INDEX|Nifty 50"
             _update_cache_from_tick(

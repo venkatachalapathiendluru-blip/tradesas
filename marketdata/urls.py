@@ -63,7 +63,11 @@ urlpatterns = [
     # 📊 WAR ROOM (single F&O command page)
     # =============================
     path("war-room/", views.unified_daily_setup, name="daily_trade_setup"),
-    path("signal-log/", views.signal_history, name="signal_history"),
+    path(
+        "signal-log/",
+        RedirectView.as_view(url="/signal-log/", permanent=True, query_string=True),
+        name="signal_history",
+    ),
     path("signal-log/reset/", views.signal_history_reset, name="signal_history_reset"),
     path("trade-terminal/", views.unified_daily_setup, name="terminal"),
     path("api/live-setup/", views.live_setup_api, name="live_setup_api"),
@@ -89,6 +93,7 @@ urlpatterns = [
     path("price-alerts/", views.alerts_dashboard, name="alerts_dashboard"),
     path("api/generate-alert/", views.generate_alert_api, name="generate_alert_api"),
     path("api/alerts/status/", views.alerts_status_api, name="alerts_status_api"),
+    path("api/auto-paper/", views.api_auto_paper, name="api_auto_paper"),
     path(
         "api/alerts/<int:alert_id>/close/",
         views.close_alert_api,
@@ -146,8 +151,8 @@ urlpatterns = [
     path("night-plan/",     RedirectView.as_view(url="/marketdata/swing-brief/",    permanent=True)),
     path("safety/",         RedirectView.as_view(url="/marketdata/risk-gauge/",     permanent=True)),
     path("monitor/",        RedirectView.as_view(url="/marketdata/index-pulse/",    permanent=True)),
-    path("signal-history/", RedirectView.as_view(url="/marketdata/signal-log/",     permanent=True)),
-    path("signal-history/reset/", RedirectView.as_view(url="/marketdata/signal-log/reset/", permanent=True)),
+    path("signal-history/", RedirectView.as_view(url="/signal-log/",     permanent=True)),
+    path("signal-history/reset/", RedirectView.as_view(url="/signal-log/reset/", permanent=True)),
     path("screener/",       RedirectView.as_view(url="/marketdata/stock-scanner/",  permanent=True)),
     path("insights/",       RedirectView.as_view(url="/marketdata/market-intel/",   permanent=True)),
     path("patterns/",       RedirectView.as_view(url="/marketdata/candle-scanner/", permanent=True)),

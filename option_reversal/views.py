@@ -229,7 +229,7 @@ def reversal_list(request):
     # Get available expiries for selected index
     available_expiries = get_next_expiry_dates(index, count=6)
 
-    # Auto-detect expiry from URL or calculate nearest Thursday expiry
+    # Auto-detect expiry from URL or use the canonical index calendar
     selected_expiry_str = request.GET.get("expiry", "")
     selected_expiry, selected_expiry_formatted = get_auto_expiry_for_view(
         selected_expiry_str, index
@@ -353,7 +353,7 @@ def reversal_list(request):
                 if reversal.confidence_score >= 80
                 else "MODERATE" if reversal.confidence_score >= 50 else "WEAK"
             )
-            exp_date, days = recommend_expiry(signal_strength)
+            exp_date, days = recommend_expiry(signal_strength, index=index)
             reversal.recommended_expiry = exp_date
             reversal.days_to_expiry = days
 

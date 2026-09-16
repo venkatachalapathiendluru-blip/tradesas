@@ -118,6 +118,41 @@ CACHES = {
         "TIMEOUT": 300,  # 5 min default — individual cache.set() calls override this
     }
 }
+# ── Market Data Provider config (broker-independent failover) ─────────────────
+# The provider layer (optionchain.provider.py) selects which broker feed
+# produces the canonical live ticks + option chain. These are INFRASTRUCTURE
+# switches, not trading rules; changing them never changes signal/execution
+# logic. Default order preserves legacy behaviour (Upstox first). Set
+# MARKET_DATA_PRIMARY=ANGEL after Angel-side live validation to make Angel the
+# primary feed. Values: "UPSTOX" | "ANGEL".
+MARKET_DATA_PRIMARY = os.getenv("MARKET_DATA_PRIMARY", "UPSTOX").strip().upper()
+MARKET_DATA_SECONDARY = os.getenv("MARKET_DATA_SECONDARY", "ANGEL").strip().upper()
+# Health thresholds for provider failover/recovery (infrastructure tuning).
+MARKET_DATA_STALE_TICK_SECONDS = int(os.getenv("MARKET_DATA_STALE_TICK_SECONDS", "30"))
+MARKET_DATA_DEGRADE_AFTER_FAILS = int(os.getenv("MARKET_DATA_DEGRADE_AFTER_FAILS", "2"))
+MARKET_DATA_FAIL_AFTER_FAILS = int(os.getenv("MARKET_DATA_FAIL_AFTER_FAILS", "3"))
+MARKET_DATA_SWITCH_COOLDOWN_SECONDS = int(
+    os.getenv("MARKET_DATA_SWITCH_COOLDOWN_SECONDS", "60")
+)
+MARKET_DATA_RECOVERY_WAIT_SECONDS = int(
+    os.getenv("MARKET_DATA_RECOVERY_WAIT_SECONDS", "300")
+)
+# ── Option tape capture (CAI data-collection foundation) ─────────────────────
+# The 1-minute option tape (traps.OISnapshot + traps.OrderFlowBar) is historical
+# market memory governed by DATA_RETENTION_POLICY_2026-09-11 ("retained while
+# required for historical-analysis functionality"). These knobs only tune how
+# long the tape is kept and how stale a producer can be before the consumer
+# declines to write — infrastructure switches, never signal/execution logic.
+# RETAIN_OPTION_TAPE_DAYS replaces the old hardcoded 3-day cleanup cutoff. The
+# CAI research window needs 10-20 sessions; 45 calendar days preserves far more
+# while keeping the SQLite dev DB bounded.
+RETAIN_OPTION_TAPE_DAYS = int(os.getenv("RETAIN_OPTION_TAPE_DAYS", "45"))
+# Producer freshness ceiling for tape consumers. The data_cache feed refreshes
+# every ~15 s; a 180 s gap means the producer (Daphne) is down/stalled and any
+# rows written from that stale cache would be fabricated market memory.
+OPTION_TAPE_MAX_FEED_AGE_SECONDS = int(
+    os.getenv("OPTION_TAPE_MAX_FEED_AGE_SECONDS", "180")
+)
 # cached_db: reads served from Redis, but sessions persist in the DB — a Redis
 # restart/eviction no longer logs every user out (pure "cache" backend did).
 SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
@@ -187,6 +222,8 @@ INSTALLED_APPS = [
     "traps",  # Smart Money & Trap Detection for option buyers
     "copytrade",  # Copy Trading — follow verified traders
     "publicapi",  # Public REST API v1
+    "mbie",  # Market Behavior & Intelligence Engine (Phases 1-6)
+    "knowledge",  # Knowledge RAG (Phase 5)
 ]
 
 if importlib.util.find_spec("rest_framework") is not None:
@@ -290,6 +327,7 @@ TEMPLATES = [
                 "marketdata.context_processors.upstox_status",
                 "marketdata.context_processors.risk_agreement",
                 "marketdata.context_processors.header_ticker",
+                "marketdata.context_processors.header_global",
                 "marketdata.context_processors.demo_user",
             ],
         },
@@ -514,6 +552,15 @@ CELERY_BEAT_SCHEDULE = {
     # Position monitor — every 60s during market hours (SL/target check)
     "autotrade-monitor-positions": {
         "task": "autotrade.monitor_positions",
+        "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
+    },
+    # ── Realtime AI plane (Phase 7) ──────────────────────────────────────────
+    # Humanized realtime insight — every 60s during market hours. The task
+    # re-uses the Phase 2 material-change assessment as its ONLY generation
+    # trigger, so a bare price tick never reaches the LLM. Intelligence plane
+    # only — never touches ticks/WS/signals/execution.
+    "mbie-realtime-ai-sweep": {
+        "task": "mbie.realtime_ai_sweep",
         "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
     },
     # Sniper levels feed the signal engine's confidence score (up to 25/100
@@ -767,6 +814,13 @@ CELERY_BEAT_SCHEDULE = {
     "traps-compute-daily-levels": {
         "task": "traps.compute_daily_levels",
         "schedule": crontab(minute=45, hour=8, day_of_week="1-5"),
+    },
+    # EOD session-coverage ledger — records expected vs observed tape minutes
+    # per (index, session_date) after close, so silent capture holes are
+    # detectable instead of looking like normal days.
+    "traps-record-session-coverage": {
+        "task": "traps.record_session_coverage",
+        "schedule": crontab(minute=40, hour=15, day_of_week="1-5"),
     },
     "traps-cleanup-old-snapshots": {
         "task": "traps.cleanup_old_snapshots",

@@ -1,8 +1,14 @@
-"""DRF views for API token management."""
+"""DRF views for API token management + account deletion (approved D1)."""
 
+from django.contrib.auth import logout as django_logout
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+
+from accounts.account_deletion import (
+    ActiveLivePositionsError,
+    delete_user_account,
+)
 from accounts.models import APIToken
 
 
@@ -54,3 +60,27 @@ def toggle_api_token(request):
             "is_active": token.is_active,
         }
     )
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def delete_account(request):
+    """Delete the authenticated user's account (data-retention policy D1).
+
+    Body: {"confirm": "DELETE"} — a hard confirmation string is required
+    because deletion is irreversible. Responds 409 if the user still holds
+    open live broker positions (they must be closed first to avoid orphaning).
+    """
+    from rest_framework.exceptions import ParseError
+
+    confirm = request.data.get("confirm") or request.POST.get("confirm")
+    if not isinstance(confirm, str) or confirm != "DELETE":
+        raise ParseError("Pass {'confirm': 'DELETE'} to confirm account deletion.")
+
+    try:
+        summary = delete_user_account(request.user, requested_by="self")
+    except ActiveLivePositionsError as exc:
+        return Response({"ok": False, "error": str(exc)}, status=409)
+
+    django_logout(request)
+    return Response({"ok": True, "summary": summary})

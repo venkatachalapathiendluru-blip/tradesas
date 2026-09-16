@@ -494,7 +494,7 @@ function apiFetch(url, body){
 }
 
 function closeStandalone(tradeId, btn){
-  if(!confirm('Close this paper trade at current LTP?')) return;
+  if(!confirm('Close this trade at current LTP?')) return;
   btn.disabled = true; btn.textContent = '…';
   apiFetch(`/autotrade/api/close-trade/${tradeId}/`)
     .then(d => {
@@ -665,6 +665,24 @@ function showTd(id){
       <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Exit Reason: <b style="color:${d.exit_reason==='TARGET'?'#4ade80':d.exit_reason==='SL'?'#f87171':'#9ca3af'}">${d.exit_reason||'—'}</b></div>
       <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Opened: <b style="color:#9ca3af">${d.created_at}</b></div>
       ${d.closed_at?`<div style="font-size:11px;color:#4b5563">Closed: <b style="color:#9ca3af">${d.closed_at}</b></div>`:''}
+      ${d.max_favorable_ltp?`<div style="font-size:11px;color:#4b5563">Max Favorable Move: <b style="color:#4ade80">₹${d.max_favorable_ltp}</b></div>`:''}
+      ${d.max_adverse_ltp?`<div style="font-size:11px;color:#4b5563">Max Adverse Move: <b style="color:#f87171">₹${d.max_adverse_ltp}</b></div>`:''}
+      ${d.trigger_quote?`
+        <div style="margin-top:12px;background:#0f172a;border:1px solid rgba(59,130,246,.25);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:#60a5fa;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">SL Trigger Quote</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11px;color:#374151">
+            <div>Trigger LTP <b style="color:#f87171">₹${d.trigger_quote.ltp}</b></div>
+            <div>Quote Source <b style="color:#9ca3af">${d.trigger_quote.source||'—'}</b></div>
+            ${d.trigger_quote.bid?`<div>Bid <b style="color:#9ca3af">₹${d.trigger_quote.bid}</b></div>`:''}
+            ${d.trigger_quote.ask?`<div>Ask <b style="color:#9ca3af">₹${d.trigger_quote.ask}</b></div>`:''}
+            ${d.trigger_quote.mid?`<div>Mid <b style="color:#9ca3af">₹${d.trigger_quote.mid}</b></div>`:''}
+            ${d.trigger_quote.age_s!=null?`<div>Quote Age <b style="color:#9ca3af">${d.trigger_quote.age_s}s</b></div>`:''}
+            ${d.trigger_quote.received_at?`<div>Quote Time <b style="color:#9ca3af">${d.trigger_quote.received_at}</b></div>`:''}
+            ${d.trigger_quote.instrument_key?`<div>Instrument <b style="color:#9ca3af">${d.trigger_quote.instrument_key}</b></div>`:''}
+            <div>Data Quality <b style="color:${d.trigger_quote.provenance==='REAL_LIVE'?'#4ade80':'#f59e0b'}">${d.trigger_quote.provenance||'—'}</b></div>
+          </div>
+        </div>
+      `:''}
       ${d.buy_order_id?`<div style="font-size:10px;color:#374151;margin-top:10px;font-family:monospace">Buy Order: ${d.buy_order_id}</div>`:''}
       ${d.sl_order_id?`<div style="font-size:10px;color:#374151;font-family:monospace">SL Order: ${d.sl_order_id}</div>`:''}
     `;

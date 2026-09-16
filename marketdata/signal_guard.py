@@ -279,7 +279,7 @@ def check_cache_health(index: str) -> dict[str, Any]:
             "age_s": None,
             "label": "GIFT Nifty",
         }
-        gm = _djcache.get("global_markets")
+        gm = _djcache.get("global_markets_v4")
         health["global_cues"] = {
             "status": "FRESH" if gm else "MISSING",
             "age_s": None,
@@ -460,7 +460,12 @@ def apply_signal_guard(
 
     # ── FIX 4 & 9: Dead zone / contradiction engine ────────────────────────
     score_gap = abs(bull_cnt - bear_cnt)
-    if trade_perm in ("BUY_CE", "BUY_PE") and score_gap < SCORE_DEAD_ZONE:
+    # Only apply the dead-zone block when the signal actually carries a
+    # directional bull/bear tally. Signals that arrive without directional
+    # scores (e.g. a fallback/derived setup) must not be blocked merely
+    # because both defaulted to 0 → a "0-gap" that is not a real stalemate.
+    _has_directional_tally = "bull_score" in out or "bear_score" in out
+    if trade_perm in ("BUY_CE", "BUY_PE") and _has_directional_tally and score_gap < SCORE_DEAD_ZONE:
         block_reasons.append(
             f"NO_DIRECTIONAL_EDGE: bull_count={bull_cnt} bear_count={bear_cnt} "
             f"gap={score_gap} < dead_zone={SCORE_DEAD_ZONE} — "

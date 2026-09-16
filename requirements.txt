@@ -71,3 +71,6 @@ websockets>=14.0  # additional_headers kwarg (extra_headers removed in v14+)
 # AI providers (Claude + Gemini — both used in master_signal_engine.py)
 anthropic>=0.40.0
 google-generativeai>=0.8.0
+
+# LangGraph (Phase 6 — controlled intelligence orchestration)
+langgraph>=1.2.0

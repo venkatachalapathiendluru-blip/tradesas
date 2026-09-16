@@ -485,6 +485,18 @@ table.htbl tr:last-child td{border-bottom:none;}
   {% if last_alltime_date %}<span style="margin-left:auto;font-size:9px;color:var(--muted-2);">Last record <b style="color:var(--muted);">{{ last_alltime_date|date:"d M Y" }}</b></span>{% endif %}
 </div>
 
+<!-- Historical context is not an executable option entry. Live option inputs belong to the chain/war room. -->
+<div style="display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:16px;padding:11px 14px;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.25);border-radius:12px;">
+  <i class="bi bi-shield-check" style="color:var(--warning);font-size:15px;margin-top:1px;"></i>
+  <div style="flex:1;min-width:220px;">
+    <div style="font-size:11px;font-weight:800;color:var(--warning);">Historical context only</div>
+    <div style="font-size:10px;line-height:1.5;color:var(--muted);margin-top:2px;">Index history can show direction and regime patterns. It does not confirm an option entry, premium, spread, IV, liquidity, or expiry risk.</div>
+  </div>
+  <a href="/option-chain/?index={{ index }}" style="display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:7px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.35);color:var(--info);font-size:10px;font-weight:800;text-decoration:none;white-space:nowrap;">
+    <i class="bi bi-grid-3x3-gap"></i> Check option chain
+  </a>
+</div>
+
 <!-- ── 15-Year Interactive Chart ── -->
 <style>
 .hc-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:16px;padding:18px;margin-bottom:16px;}
@@ -522,14 +534,14 @@ table.htbl tr:last-child td{border-bottom:none;}
   <div class="hc-top">
     <div class="hc-title">Price Chart — {{ index }} <small id="hc-source-lbl"></small></div>
     <div class="hc-periods">
-      <button class="hc-p" onclick="loadChart('1M')">1M</button>
-      <button class="hc-p" onclick="loadChart('3M')">3M</button>
-      <button class="hc-p" onclick="loadChart('6M')">6M</button>
-      <button class="hc-p" onclick="loadChart('1Y')">1Y</button>
-      <button class="hc-p" onclick="loadChart('3Y')">3Y</button>
-      <button class="hc-p" onclick="loadChart('5Y')">5Y</button>
-      <button class="hc-p" onclick="loadChart('10Y')">10Y</button>
-      <button class="hc-p on" onclick="loadChart('MAX')">MAX (15Y)</button>
+      <button class="hc-p" data-period="1M" onclick="loadChart('1M')">1M</button>
+      <button class="hc-p" data-period="3M" onclick="loadChart('3M')">3M</button>
+      <button class="hc-p" data-period="6M" onclick="loadChart('6M')">6M</button>
+      <button class="hc-p" data-period="1Y" onclick="loadChart('1Y')">1Y</button>
+      <button class="hc-p" data-period="3Y" onclick="loadChart('3Y')">3Y</button>
+      <button class="hc-p" data-period="5Y" onclick="loadChart('5Y')">5Y</button>
+      <button class="hc-p" data-period="10Y" onclick="loadChart('10Y')">10Y</button>
+      <button class="hc-p" data-period="MAX" onclick="loadChart('MAX')">MAX (15Y)</button>
     </div>
   </div>
   <div class="hc-chart">
@@ -539,12 +551,12 @@ table.htbl tr:last-child td{border-bottom:none;}
   <!-- KPI strip -->
   <div class="hc-kpis" id="hc-kpis" style="display:none;">
     <div class="hc-kpi">
-      <div class="hc-kpi-lbl">All-Time High</div>
+      <div class="hc-kpi-lbl" id="hc-ath-label">Period High</div>
       <div class="hc-kpi-val" id="hc-ath" style="color:var(--success);">—</div>
       <div class="hc-kpi-sub" id="hc-ath-dt"></div>
     </div>
     <div class="hc-kpi">
-      <div class="hc-kpi-lbl">All-Time Low</div>
+      <div class="hc-kpi-lbl" id="hc-atl-label">Period Low</div>
       <div class="hc-kpi-val" id="hc-atl" style="color:var(--danger);">—</div>
       <div class="hc-kpi-sub" id="hc-atl-dt"></div>
     </div>
@@ -584,11 +596,16 @@ table.htbl tr:last-child td{border-bottom:none;}
     '1M':30,'3M':90,'6M':180,'1Y':365,'3Y':1095,'5Y':1825,'10Y':3650,'MAX':5500
   };
   var _INDEX = '{{ index }}';
+  var _FILTER_TO_PERIOD = {
+    'today':'1M','yesterday':'1M','week':'1M','month':'1M',
+    '3months':'3M','6months':'6M','1year':'1Y'
+  };
+  var _INITIAL_PERIOD = _FILTER_TO_PERIOD['{{ filter_option|default:"all" }}'] || 'MAX';
 
   function loadChart(period){
     // Update button states
     document.querySelectorAll('.hc-p').forEach(function(b){
-      b.classList.toggle('on', b.textContent.trim().split(' ')[0] === period || (period==='MAX' && b.textContent.indexOf('MAX')>=0));
+      b.classList.toggle('on', b.dataset.period === period);
     });
     var days = _PERIOD_DAYS[period] || 5500;
     document.getElementById('hc-loading').style.display='flex';
@@ -669,6 +686,10 @@ table.htbl tr:last-child td{border-bottom:none;}
     // Update KPIs
     document.getElementById('hc-kpis').style.display='grid';
     function fmt(n,d){return n.toLocaleString('en-IN',{minimumFractionDigits:d||0,maximumFractionDigits:d||0});}
+    var activePeriod = document.querySelector('.hc-p.on');
+    var isMax = activePeriod && activePeriod.dataset.period === 'MAX';
+    document.getElementById('hc-ath-label').textContent=isMax?'All-Time High':'Period High';
+    document.getElementById('hc-atl-label').textContent=isMax?'All-Time Low':'Period Low';
     document.getElementById('hc-ath').textContent=fmt(ath);
     document.getElementById('hc-ath-dt').textContent=athDt;
     document.getElementById('hc-atl').textContent=fmt(atl);
@@ -702,13 +723,13 @@ table.htbl tr:last-child td{border-bottom:none;}
     });
   }
 
-  // Load on page ready using MAX period
+  // Match the chart to the selected session-history period.
   document.addEventListener('DOMContentLoaded', function(){
     // Wait for LightweightCharts to load
     var tries=0;
     var t=setInterval(function(){
       tries++;
-      if(window.LightweightCharts||tries>20){clearInterval(t);loadChart('MAX');}
+      if(window.LightweightCharts||tries>20){clearInterval(t);loadChart(_INITIAL_PERIOD);}
     },200);
   });
 })();
@@ -747,14 +768,14 @@ table.htbl tr:last-child td{border-bottom:none;}
       {% elif today_dir == 'BEARISH' %}background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);
       {% else %}background:rgba(100,116,139,.1);border:1px solid rgba(100,116,139,.25);{% endif %}">
       <div style="font-size:9px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
-        {% if today_dir == 'BULLISH' %}color:rgba(34,197,94,.7);{% elif today_dir == 'BEARISH' %}color:rgba(239,68,68,.7);{% else %}color:var(--muted-2);{% endif %}">Today Bias</div>
+        {% if today_dir == 'BULLISH' %}color:rgba(34,197,94,.7);{% elif today_dir == 'BEARISH' %}color:rgba(239,68,68,.7);{% else %}color:var(--muted-2);{% endif %}">Historical Bias</div>
       <div style="font-size:17px;font-weight:900;line-height:1.2;
         {% if today_dir == 'BULLISH' %}color:var(--success);{% elif today_dir == 'BEARISH' %}color:var(--danger);{% else %}color:var(--muted);{% endif %}">
         {% if today_dir == 'BULLISH' %}▲ BULLISH{% elif today_dir == 'BEARISH' %}▼ BEARISH{% else %}→ NEUTRAL{% endif %}
       </div>
       <div style="font-size:10px;font-weight:700;margin-top:2px;
         {% if today_dir == 'BULLISH' %}color:var(--success);{% elif today_dir == 'BEARISH' %}color:var(--danger);{% else %}color:var(--muted-2);{% endif %}">
-        {{ today_conf }}% confidence
+        {{ today_conf }}% historical confidence
       </div>
     </div>
   </div>
@@ -892,8 +913,16 @@ table.htbl tr:last-child td{border-bottom:none;}
       {% if today_dir == 'BULLISH' %}background:rgba(34,197,94,.15);color:var(--success);
       {% elif today_dir == 'BEARISH' %}background:rgba(239,68,68,.15);color:var(--danger);
       {% else %}background:rgba(100,116,139,.1);color:var(--muted);{% endif %}">
-      Buy {% if today_dir == 'BULLISH' %}CE{% elif today_dir == 'BEARISH' %}PE{% else %}WAIT{% endif %}
+      {% if today_dir == 'BULLISH' %}CE bias{% elif today_dir == 'BEARISH' %}PE bias{% else %}WAIT{% endif %}
     </div>
+  </div>
+
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:rgba(255,255,255,.02);">
+    <span style="font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted-2);margin-right:2px;">Buyer confirmation</span>
+    <span style="font-size:10px;color:var(--muted);"><i class="bi bi-circle" style="color:var(--warning);"></i> Live spot direction</span>
+    <span style="font-size:10px;color:var(--muted);"><i class="bi bi-circle" style="color:var(--warning);"></i> ATM premium + spread</span>
+    <span style="font-size:10px;color:var(--muted);"><i class="bi bi-circle" style="color:var(--warning);"></i> OI / volume / IV</span>
+    <span style="font-size:10px;color:var(--muted);"><i class="bi bi-circle" style="color:var(--warning);"></i> DTE and liquidity</span>
   </div>
 
   <!-- Recent streak timeline -->

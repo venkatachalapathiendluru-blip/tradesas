@@ -14,7 +14,17 @@ INDEX_STEP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
 
 
 def take_snapshot(index: str) -> int:
-    """Read current option chain from data_cache and persist to OISnapshot."""
+    """Read current option chain from data_cache and persist to OISnapshot.
+
+    Reliability guarantees (CAI data-collection foundation):
+      * Real-broker source only — synthetic/model chains are rejected
+        (mirrors cvd_engine.capture_orderflow).
+      * Producer freshness guard — rows are skipped when the feed (Daphne) is
+        older than ``settings.OPTION_TAPE_MAX_FEED_AGE_SECONDS``.
+      * Same-bucket dedup — a redelivered run within the same capture minute
+        cannot rewrite already-captured rows.
+      * Provenance — every written row is tagged REAL_LIVE.
+    """
     from .models import OISnapshot
     from optionchain import data_cache
 
@@ -22,12 +32,39 @@ def take_snapshot(index: str) -> int:
     cached = data_cache.get(idx)
     if not cached:
         return 0
+    # Reject synthetic BS chains — their volume/OI are model-estimated. Same
+    # guard policy as cvd_engine.capture_orderflow (genuine-quote guard).
+    if cached.get("source") == "synthetic":
+        return 0
+
+    # Producer freshness guard — never snapshot from a stale/absent feed.
+    feed_age = data_cache.get_age(idx)
+    if feed_age > _max_feed_age():
+        logger.warning(
+            "OI snapshot skipped for %s — feed %.0fs old (> ceiling %ss)",
+            idx, feed_age, _max_feed_age(),
+        )
+        return 0
+
+    # Same-bucket dedup: OISnapshot rows land once per 5-min capture. A
+    # redelivered/overlapping task within the same 5-min bucket must not
+    # double-write rows.
+    now = timezone.now()
+    bucket_start = now.replace(
+        minute=(now.minute // 5) * 5, second=0, microsecond=0
+    )
+    if OISnapshot.objects.filter(
+        index=idx, timestamp__gte=bucket_start
+    ).exists():
+        logger.debug(
+            "OI snapshot skipped for %s — %s already captured", idx, bucket_start
+        )
+        return 0
 
     chain: dict = cached.get("chain", {})
     spot = float(cached.get("spot", 0))
     pcr = float(cached.get("pcr", 1.0))
     max_pain = float(cached.get("max_pain", 0))
-    now = timezone.now()
 
     snapshots = []
     for strike_key, row in chain.items():
@@ -55,6 +92,7 @@ def take_snapshot(index: str) -> int:
                 put_ask=float(row.get("put_ask", 0) or 0),
                 pcr_overall=pcr,
                 max_pain=max_pain,
+                provenance="REAL_LIVE",
             )
         )
 
@@ -282,6 +320,15 @@ def _empty_flow() -> Dict:
         "institutional_signals": [],
         "has_data": False,
     }
+
+
+def _max_feed_age() -> float:
+    """Producer freshness ceiling for tape capture (settings-driven)."""
+    from django.conf import settings
+
+    return float(
+        getattr(settings, "OPTION_TAPE_MAX_FEED_AGE_SECONDS", 180) or 180
+    )
 
 
 def get_pcr_signal(pcr: float) -> Dict:

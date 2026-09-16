@@ -999,15 +999,34 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
         # Fallback: live cache had DTE=0 but expiry calendar didn't flag expiry day.
         # Switch to next expiry for overnight planning.
         try:
-            from optionchain.services import _next_expiry, fetch_option_chain
+            from optionchain.services import _next_expiry
 
             exp_date = _next_expiry(index, 1)
             next_expiry_str = exp_date.strftime("%d-%b-%Y").upper()
             dte = max((exp_date - now.date()).days, 0)
             expiry = next_expiry_str
-            _result = fetch_option_chain(index, expiry)
-            if _result:
-                _opt_data, _spot, _, _, _, _, _ = _result
+            # The generic services.fetch_option_chain ignores the requested
+            # expiry on a chain miss and falls back to today's data_cache — on
+            # expiry day that silently returns 0DTE premiums (e.g. ~₹10 for a
+            # 41-pt OTM put) for a 7-DTE option, which priced the overnight
+            # plan at impossible levels. Fetch the SPECIFIC next-week chain
+            # from Upstox first (honours expiry_date), services as fallback.
+            _opt_data = None
+            try:
+                from optionchain.upstox import fetch_option_chain as _ufc
+
+                _ures = _ufc(index, expiry)
+                if _ures:
+                    _opt_data = _ures[0]
+            except Exception:
+                _opt_data = None
+            if not _opt_data:
+                from optionchain.services import fetch_option_chain as _sfc
+
+                _sres = _sfc(index, expiry)
+                if _sres:
+                    _opt_data = _sres[0]
+            if _opt_data:
                 _next_atm = round(spot / step) * step if spot else 0
                 _next_chain = {}
                 for _row in _opt_data:

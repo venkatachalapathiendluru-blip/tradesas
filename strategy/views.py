@@ -402,7 +402,7 @@ def backtest_terminal(request):
         "my_strategies": my_strategies,
         "today": today.isoformat(),
         "ninety_days_ago": ninety_days_ago.isoformat(),
-        "active_nav": "strategy",
+        "active_nav": "backtest_terminal",
     })
 
 

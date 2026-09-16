@@ -29,7 +29,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi_app.routers import realtime, safety, optionchain, stream, war_room
-from fastapi_app.routers import autotrade_fast
+from fastapi_app.routers import autotrade_fast, insight
+from fastapi_app.routers import trade_intelligence
+from fastapi_app.routers import diagnostics
 
 app = FastAPI(
     title="TradeAssist API v2",
@@ -59,6 +61,9 @@ app.include_router(optionchain.router)
 app.include_router(war_room.router)
 app.include_router(stream.router)
 app.include_router(autotrade_fast.router)
+app.include_router(insight.router)
+app.include_router(trade_intelligence.router)
+app.include_router(diagnostics.router)
 
 
 @app.get("/health", tags=["health"])

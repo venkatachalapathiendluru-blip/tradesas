@@ -162,10 +162,10 @@ def detect_all_traps(index: str) -> List[Dict]:
     oi_score = flow.get("oi_flow_score", 0)
 
     # ── DTE estimate (days to next expiry) ─────────────────────────────
-    from marketdata.market_utils import get_next_weekly_expiry
+    from marketdata.expiry_calendar import next_expiry
 
     try:
-        exp_date = get_next_weekly_expiry(idx)
+        exp_date = next_expiry(idx)
         dte = max((exp_date - date.today()).days, 0)
     except Exception:
         dte = 3

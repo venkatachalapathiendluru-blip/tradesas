@@ -27,6 +27,11 @@ urlpatterns = [
         views.update_target,
         name="update_target",
     ),
+    path(
+        "api/position/<int:trade_id>/average/",
+        views.average_position,
+        name="average_position",
+    ),
     path("upstox/connect/", views.connect_upstox, name="connect_upstox"),
     path("upstox/callback/", views.upstox_callback, name="upstox_callback"),
     path("upstox/disconnect/", views.disconnect_upstox, name="disconnect_upstox"),

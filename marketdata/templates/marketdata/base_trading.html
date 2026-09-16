@@ -97,15 +97,14 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="chg" id="tk-vix-c">—</span>
     </div>
     <div class="hdr-divider"></div>
-    <div class="hdr-chip" style="font-size:10px">
-      <span class="idx">NIFTY EXP</span>
-      <span class="val" style="font-size:11px" id="tk-exp-nifty">—</span>
-      <span class="chg neu" id="tk-exp-nifty-dte">—</span>
-    </div>
-    <div class="hdr-chip" style="font-size:10px">
-      <span class="idx">SENSEX EXP</span>
-      <span class="val" style="font-size:11px" id="tk-exp-sensex">—</span>
-      <span class="chg neu" id="tk-exp-sensex-dte">—</span>
+    <div class="hdr-chip hdr-global" id="tk-global-chip">
+      <div class="hg-head">
+        <span class="idx">GLOBAL MARKETS</span>
+        <span class="hg-bias {% if hdr_global.global_bias == 'BULLISH' %}bull{% elif hdr_global.global_bias == 'BEARISH' %}bear{% elif hdr_global.global_bias == 'MIXED' %}mixed{% endif %}" id="tk-global-bias">{% if hdr_global.global_bias %}{{ hdr_global.global_bias }}{% else %}—{% endif %}</span>
+      </div>
+      <div class="hg-row"><span class="hg-name">Dow</span><span class="hg-val" id="tk-global-dow-v">{% if hdr_global.dow %}{{ hdr_global.dow.price|floatformat:0 }}{% else %}—{% endif %}</span><span class="hg-chg {% if hdr_global.dow.change_pct >= 0 %}up{% else %}dn{% endif %}" id="tk-global-dow-c">{% if hdr_global.dow and hdr_global.dow.change_pct != None %}{{ hdr_global.dow.trend }}{{ hdr_global.dow.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
+      <div class="hg-row"><span class="hg-name">S&amp;P 500</span><span class="hg-val" id="tk-global-sp-v">{% if hdr_global.sp500 %}{{ hdr_global.sp500.price|floatformat:0 }}{% else %}—{% endif %}</span><span class="hg-chg {% if hdr_global.sp500.change_pct >= 0 %}up{% else %}dn{% endif %}" id="tk-global-sp-c">{% if hdr_global.sp500 and hdr_global.sp500.change_pct != None %}{{ hdr_global.sp500.trend }}{{ hdr_global.sp500.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
+      <div class="hg-row"><span class="hg-name">Nasdaq</span><span class="hg-val" id="tk-global-nq-v">{% if hdr_global.nasdaq %}{{ hdr_global.nasdaq.price|floatformat:0 }}{% else %}—{% endif %}</span><span class="hg-chg {% if hdr_global.nasdaq.change_pct >= 0 %}up{% else %}dn{% endif %}" id="tk-global-nq-c">{% if hdr_global.nasdaq and hdr_global.nasdaq.change_pct != None %}{{ hdr_global.nasdaq.trend }}{{ hdr_global.nasdaq.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
     </div>
   </div>
 
@@ -211,26 +210,33 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       {% endfor %}
     </div>
 
-    {% else %}
+{% else %}
     <!-- ── COCKPIT: primary views ── -->
-    <!-- Trade Terminal removed from nav (2026-07-10): manual charting
-         terminal — platform is algo-first. URL still works. -->
     <a href="/option-chain/" class="nav-item {% if active_nav == 'option_chain' %}active{% endif %}" data-tip="Live OI · PCR · Max Pain · Greeks — what the algos see">
       <div class="nav-ico"><i class="bi bi-table"></i></div>
       <span class="nav-label">Option Chain</span>
       <span class="nav-badge nb-live">Live</span>
     </a>
+    <a href="/marketdata/trade-terminal/" class="nav-item {% if active_nav == 'terminal' %}active{% endif %}" data-tip="Manual charting terminal · live candles · order entry">
+      <div class="nav-ico"><i class="bi bi-display"></i></div>
+      <span class="nav-label">Trade Terminal</span>
+      <span class="nav-badge nb-live">Live</span>
+    </a>
 
-    <!-- TRADE FLOW section removed from nav (2026-07-10): Sniper Levels +
-         Reversal Signals were a MANUAL daily workflow (① find entry,
-         ② confirm) — platform is algo-first; both engines still feed the
-         signal score via Celery (sniper.compute_levels every 15 min,
-         reversals 20/100 pts). URLs still work. -->
+    <!-- ── TRADING TOOLS ── -->
+    <div class="sb-section">Trading Tools</div>
+    <a href="/sniper/dashboard/" class="nav-item {% if active_nav == 'sniper' %}active{% endif %}" data-tip="Precision CE/PE entry levels from the Sniper engine">
+      <div class="nav-ico"><i class="bi bi-crosshair"></i></div>
+      <span class="nav-label">Sniper Levels</span>
+    </a>
+    <a href="/option-reversals/" class="nav-item {% if active_nav == 'reversals' %}active{% endif %}" data-tip="PRI reversal signals · momentum-shift scanner">
+      <div class="nav-ico"><i class="bi bi-arrow-repeat"></i></div>
+      <span class="nav-label">Reversals</span>
+    </a>
 
     <!-- 0DTE War Room removed from nav (2026-07-10): manual expiry-day
          scalping cockpit. URL still works; expiry-day protections live in
          the engines themselves. -->
-
 
     <!-- ── AI ANALYST ── -->
     <div class="sb-section">AI</div>
@@ -277,22 +283,22 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-robot"></i></div>
       <span class="nav-label">AutoTrade</span>
     </a>
-    <div class="nav-item" style="cursor:pointer" onclick="toggleSubMenu('prebuilt-sub','prebuilt-arrow')" data-tip="Pre-built strategies ready to deploy">
+    <div class="nav-item {% if active_nav == 'prebuilt_overview' or active_nav == 'prebuilt_individual' or active_nav == 'prebuilt_bundled' %}active{% endif %}" style="cursor:pointer" onclick="toggleSubMenu('prebuilt-sub','prebuilt-arrow')" data-tip="Pre-built strategies ready to deploy">
       <div class="nav-ico"><i class="bi bi-box-seam-fill"></i></div>
       <span class="nav-label">Algo Vault</span>
       <i class="bi bi-chevron-down" id="prebuilt-arrow" style="font-size:9px;color:var(--muted-2);transition:transform .2s;margin-left:auto"></i>
     </div>
-    <div class="sb-sub" id="prebuilt-sub" style="display:none">
+    <div class="sb-sub" id="prebuilt-sub" style="display:{% if active_nav == 'prebuilt_overview' or active_nav == 'prebuilt_individual' or active_nav == 'prebuilt_bundled' %}block{% else %}none{% endif %}">
       <a href="/autotrade/algo-vault/" class="nav-item {% if active_nav == 'prebuilt_overview' %}active{% endif %}" data-tip="Browse all 46+ pre-built strategies">
         <div class="nav-ico"><i class="bi bi-grid-fill"></i></div>
         <span class="nav-label">Browse Algos</span>
       </a>
-      <!-- Single Algo / Combo Pack pages are linked from Browse Algos —
-           removed from nav to reduce sidebar bloat (URLs still work) -->
+      <!-- prebuilt_individual / prebuilt_bundled pages highlight the parent
+           Algo Vault item and keep the submenu open when viewed in a new tab -->
     </div>
     <!-- Leaderboard removed from nav — it displayed SEEDED fake performance
          entries (never refreshed; the honest compute task has no data to
-         work with). Real engine performance lives on /marketdata/signal-log/.
+         work with). Real engine performance lives on /signal-log/.
          Do not restore without real, verifiable data. -->
 
     <!-- Copy Trading removed from nav — structurally dead: copy_trade_signal
@@ -309,7 +315,7 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-pencil-square"></i></div>
       <span class="nav-label">Algo Forge</span>
     </a>
-    <a href="/strategy/backtest-terminal/" class="nav-item {% if active_nav == 'backtest' %}active{% endif %}" data-tip="Replay your algo conditions against historical data">
+    <a href="/strategy/backtest-terminal/" class="nav-item {% if active_nav == 'backtest_terminal' %}active{% endif %}" data-tip="Replay your algo conditions against historical data">
       <div class="nav-ico"><i class="bi bi-flask"></i></div>
       <span class="nav-label">Backtest Terminal</span>
       <span class="nav-badge" style="background:rgba(139,92,246,.15);color:#8B5CF6;border:1px solid rgba(139,92,246,.3);">BETA</span>
@@ -574,7 +580,10 @@ function toggleTheme(){
 const NSE_HOLIDAYS_2026 = ["2026-01-15","2026-01-26","2026-03-03","2026-03-26","2026-03-31","2026-04-03","2026-04-14","2026-05-01","2026-05-28","2026-06-26","2026-09-14","2026-10-02","2026-10-20","2026-11-08","2026-11-10","2026-11-24","2026-12-25"];
 const NSE_HOLIDAYS_2025 = ["2025-02-26","2025-03-14","2025-03-31","2025-04-10","2025-04-14","2025-04-18","2025-05-01","2025-08-15","2025-08-27","2025-10-02","2025-10-24","2025-10-25","2025-11-05","2025-12-25"];
 const NSE_HOL = new Set([...NSE_HOLIDAYS_2025, ...NSE_HOLIDAYS_2026]);
-function isHol(d){ return d.getDay()===0||d.getDay()===6||NSE_HOL.has(d.toISOString().slice(0,10)); }
+function isHol(d){
+  const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  return d.getDay()===0||d.getDay()===6||NSE_HOL.has(key);
+}
 function prevTD(d){ let x=new Date(d); for(let i=0;i<6;i++){ if(!isHol(x)) return x; x.setDate(x.getDate()-1); } return x; }
 function fmtExp(d){ return d.getDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][d.getMonth()]; }
 function getExpiry(wd){
@@ -582,7 +591,7 @@ function getExpiry(wd){
   const diff=(wd-t.getDay()+7)%7;
   const raw=new Date(t); raw.setDate(t.getDate()+diff);
   const exp=prevTD(raw); exp.setHours(0,0,0,0);
-  return {date:exp, dte:Math.round((exp-t)/864e5)};
+  return {date:exp, dte:Math.max(0,Math.round((exp-t)/864e5))};
 }
 function setExpEl(idD,idDte,info){
   const de=document.getElementById(idD), dt=document.getElementById(idDte);

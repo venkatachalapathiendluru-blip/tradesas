@@ -41,6 +41,16 @@ def capture_orderflow(index: str) -> int:
     For ATM ± ATM_RADIUS strikes, compute volume delta and aggression,
     then bulk_create OrderFlowBar rows.
     Returns number of rows created.
+
+    Reliability guarantees (CAI data-collection foundation):
+      * Real-broker source only — synthetic/model chains are rejected.
+      * Producer freshness guard — if the feed (Daphne) is older than
+        ``settings.OPTION_TAPE_MAX_FEED_AGE_SECONDS`` the rows are skipped:
+        a bar written from a stale cache would be fabricated market memory.
+      * Same-minute dedup — a redelivered/overlapping beat run cannot write
+        duplicate bars for the minute already captured.
+      * Provenance — every written row is tagged REAL_LIVE (capture path,
+        real broker chain, fresh at capture time).
     """
     from .models import OrderFlowBar
     from optionchain import data_cache
@@ -57,12 +67,30 @@ def capture_orderflow(index: str) -> int:
     if cached.get("source") == "synthetic":
         return 0
 
+    # Producer freshness guard — never capture from a stale/absent feed.
+    feed_age = data_cache.get_age(idx)
+    if feed_age > _max_feed_age():
+        logger.warning(
+            "Orderflow capture skipped for %s — feed %.0fs old (> ceiling %ss)",
+            idx, feed_age, _max_feed_age(),
+        )
+        return 0
+
+    # Same-minute dedup: if this index already has bars for this minute,
+    # a redundant delivery must not double-write historical rows.
+    now = timezone.now()
+    minute_start = now.replace(second=0, microsecond=0)
+    if OrderFlowBar.objects.filter(
+        index=idx, timestamp__gte=minute_start
+    ).exists():
+        logger.debug("Orderflow capture skipped for %s — %s already captured", idx, minute_start)
+        return 0
+
     chain = cached.get("chain", {})
     spot = float(cached.get("spot", 0))
     if not spot:
         return 0
     atm = round(spot / step) * step
-    now = timezone.now()
 
     # Pull recent bars for volume baseline (last 10 bars per strike/side)
     cutoff = now - timedelta(minutes=15)
@@ -148,6 +176,7 @@ def capture_orderflow(index: str) -> int:
                     aggression=aggression,
                     delta=delta,
                     is_block=is_block,
+                    provenance="REAL_LIVE",
                 )
             )
 
@@ -636,6 +665,15 @@ def _empty_cvd() -> Dict:
         "time_series": [],
         "has_data": False,
     }
+
+
+def _max_feed_age() -> float:
+    """Producer freshness ceiling for tape capture (settings-driven)."""
+    from django.conf import settings
+
+    return float(
+        getattr(settings, "OPTION_TAPE_MAX_FEED_AGE_SECONDS", 180) or 180
+    )
 
 
 def _empty_gex() -> Dict:

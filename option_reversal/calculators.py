@@ -4,7 +4,9 @@ Comprehensive calculators for strike selection, entry/exit, risk/reward, and Gre
 """
 
 from decimal import Decimal
-from datetime import date, timedelta
+from datetime import date
+from marketdata import expiry_calendar as calendar
+from .expiry_helper import get_monthly_expiry
 import math
 
 # ===========================================================================
@@ -148,47 +150,30 @@ def calculate_risk_reward(entry_price, stop_loss, targets):
 # ===========================================================================
 
 
-def recommend_expiry(signal_strength="MODERATE"):
+def recommend_expiry(signal_strength="MODERATE", index="NIFTY"):
     """
     Recommend expiry date based on signal strength
 
     Args:
         signal_strength: "STRONG", "MODERATE", or "WEAK"
+        index: Index whose canonical options calendar to use
 
     Returns:
         tuple (recommended_expiry_date, days_to_expiry)
     """
     today = date.today()
 
-    # Find next Thursday (weekly expiry for Nifty)
-    days_ahead = 3 - today.weekday()  # Thursday is 3
-    if days_ahead <= 0:
-        days_ahead += 7
-
-    next_thursday = today + timedelta(days=days_ahead)
-
     if signal_strength == "STRONG":
         # For strong signals: current or next week
-        recommended = next_thursday
-        days = (recommended - today).days
+        recommended = calendar.next_expiry(index, today=today)
     elif signal_strength == "MODERATE":
-        # For moderate signals: next week
-        recommended = next_thursday + timedelta(days=7)
-        days = (recommended - today).days
+        # For moderate signals: the following expiry
+        recommended = calendar.next_expiry(index, n=1, today=today)
     else:  # WEAK
         # For weak signals: monthly expiry (safer)
-        # Find last Thursday of next month
-        next_month = today.replace(day=28) + timedelta(days=4)
-        last_day = next_month.replace(day=1) - timedelta(days=1)
+        recommended = get_monthly_expiry(today, index=index)
 
-        # Find last Thursday
-        days_back = (last_day.weekday() - 3) % 7
-        monthly_expiry = last_day - timedelta(days=days_back)
-
-        recommended = monthly_expiry
-        days = (recommended - today).days
-
-    return recommended, days
+    return recommended, calendar.dte_to_expiry(recommended, today=today)
 
 
 # ===========================================================================

@@ -468,6 +468,13 @@ def resolve_copied_trades():
                     sub = ct.subscription
                     sub.realised_pnl = (sub.realised_pnl or 0) + (pnl_pct or 0)
                     sub.save(update_fields=["realised_pnl"])
+                    # Phase 8: deterministic trade memory (fail-soft, idempotent)
+                    try:
+                        from .trade_memory_bridge import capture_copytrade
+
+                        capture_copytrade(ct)
+                    except Exception:
+                        pass
                     resolved += 1
                     continue
 
@@ -528,6 +535,13 @@ def resolve_copied_trades():
                     sub = ct.subscription
                     sub.realised_pnl = (sub.realised_pnl or 0) + (pnl_pct or 0)
                     sub.save(update_fields=["realised_pnl"])
+                    # Phase 8: deterministic trade memory (fail-soft, idempotent)
+                    try:
+                        from .trade_memory_bridge import capture_copytrade
+
+                        capture_copytrade(ct)
+                    except Exception:
+                        pass
                     resolved += 1
                 # PARTIALLY_FILLED / REJECTED / UNKNOWN: row stays open, no P&L.
                 continue
@@ -555,6 +569,13 @@ def resolve_copied_trades():
             sub = ct.subscription
             sub.realised_pnl = (sub.realised_pnl or 0) + pnl_pct
             sub.save(update_fields=["realised_pnl"])
+            # Phase 8: deterministic trade memory (fail-soft, idempotent)
+            try:
+                from .trade_memory_bridge import capture_copytrade
+
+                capture_copytrade(ct)
+            except Exception:
+                pass
             resolved += 1
         except Exception as e:
             logger.error("resolve_copied_trades ct=%s error: %s", ct.id, e)

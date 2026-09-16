@@ -99,6 +99,8 @@ def publish_tick(tick: dict) -> bool:
     except Exception:
         _count("redis_publish_failures", 1)
         return False
+    _count("ticks_published", 1)
+    _count("redis_publish_count", 1)
     _source = str(tick.get("source") or "").lower()
     if _source == "synthetic":
         _count("synthetic_ticks", 1)
@@ -107,6 +109,7 @@ def publish_tick(tick: dict) -> bool:
         with _latency_lock:
             _last_genuine[tick["index"]] = time.time()
             _last_genuine_instrument[tick["instrument"]] = time.time()
+            _last_genuine_at[tick["index"]] = tick.get("received_at")
     _mark_latency("publish", (published["published_monotonic_ns"] - tick["received_monotonic_ns"]) / 1e6)
     return True
 
@@ -143,11 +146,19 @@ def mark_delivery_ms(ms: float) -> None:
 _diag_counters: dict = {}
 _last_genuine: dict = {}              # index       → epoch seconds of last genuine tick
 _last_genuine_instrument: dict = {}   # instrument  → epoch seconds of last genuine tick
+_last_genuine_at: dict = {}            # index       → envelope receive timestamp
 
 
 def _count(name: str, delta: int = 1) -> None:
     with _latency_lock:
         _diag_counters[name] = _diag_counters.get(name, 0) + delta
+
+
+def reset_diag_for_tests() -> None:
+    """Test-only: clear process-lifetime feed counters between assertions."""
+    global _diag_counters
+    with _latency_lock:
+        _diag_counters.clear()
 
 
 def diagnostics() -> dict:
@@ -156,15 +167,38 @@ def diagnostics() -> dict:
         counters = dict(_diag_counters)
         last_index = dict(_last_genuine)
         last_instr = dict(_last_genuine_instrument)
+        last_at = dict(_last_genuine_at)
     now = time.time()
+    ages = {k: round(now - v, 1) for k, v in sorted(last_index.items())}
     return {
         "counters": counters,
-        "last_genuine_index": {k: round(now - v, 1) for k, v in sorted(last_index.items())},
+        "last_genuine_index": ages,
+        "latest_tick_at": last_at,
+        "state_by_index": {k: ("HEALTHY" if v <= STATE_TTL_SECONDS else "STALE") for k, v in ages.items()},
         "last_genuine_instrument": {
             k: round(now - v, 1) for k, v in sorted(last_instr.items()) if now - v < STATE_TTL_SECONDS * 3
         },
         "stale_seconds_ago": round(now - min(last_index.values()), 1) if last_index else None,
     }
+
+
+def tick_latency_seconds(index: str) -> Optional[float]:
+    """Seconds since the last GENUINE (non-synthetic) tick for an index.
+
+    Process-local by design: the producer (Daphne) tracks freshness here;
+    consumers (FastAPI/Celery) may pass this through from the producer or
+    fall back on ``None`` (unknown). Returns ``None`` when never seen, which
+    callers must treat as "no signal", never as stale.
+    """
+    try:
+        with _latency_lock:
+            last = _last_genuine_at.get(index.upper())
+        if last is None:
+            return None
+        age = time.time() - last
+        return max(0.0, age)
+    except Exception:
+        return None
 
 
 def _pct(sorted_vals: list, pct: float) -> float:
@@ -179,15 +213,30 @@ def latency_report() -> dict:
     with _latency_lock:
         snap = {k: list(v) for k, v in _stage_latency.items()}
     out = {}
-    for stage, samples in snap.items():
+    for stage in ("publish", "stream_deliver"):
+        samples = snap.get(stage, [])
         if not samples:
+            out[stage] = {
+                "status": "UNMEASURABLE", "unit": "ms", "count": 0,
+                "p50": None, "p95": None, "p99": None, "last_ms": None,
+            }
             continue
         s = sorted(samples)
         out[stage] = {
+            "status": "MEASURED", "unit": "ms",
             "count": len(samples),
             "p50": _pct(s, 0.50),
             "p95": _pct(s, 0.95),
             "p99": _pct(s, 0.99),
             "last_ms": round(float(samples[-1]), 2),
+        }
+    for stage, samples in snap.items():
+        if stage in out or not samples:
+            continue
+        s = sorted(samples)
+        out[stage] = {
+            "status": "MEASURED", "unit": "ms", "count": len(samples),
+            "p50": _pct(s, 0.50), "p95": _pct(s, 0.95),
+            "p99": _pct(s, 0.99), "last_ms": round(float(samples[-1]), 2),
         }
     return out

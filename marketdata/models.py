@@ -117,13 +117,10 @@ from django.db import models
 
 
 def get_next_expiry(index="NIFTY"):
-    """NIFTY expires Thursday (weekday=3), SENSEX expires Friday (weekday=4)."""
-    today = datetime.date.today()
-    expiry_weekday = 4 if str(index).upper() == "SENSEX" else 3
-    days_ahead = (expiry_weekday - today.weekday()) % 7
-    if days_ahead == 0:
-        days_ahead = 7
-    return today + datetime.timedelta(days=days_ahead)
+    """Return the canonical live-options expiry for a new trade plan."""
+    from .expiry_calendar import next_expiry
+
+    return next_expiry(str(index).upper())
 
 
 class NightPlanLog(models.Model):

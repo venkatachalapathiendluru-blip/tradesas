@@ -10,6 +10,7 @@ eod_close_all        — runs at 3:28 PM; closes any open positions before marke
 import hashlib
 import logging
 import re
+from decimal import Decimal, InvalidOperation
 from celery import shared_task
 from django.utils import timezone
 
@@ -71,6 +72,7 @@ def _is_market_hours() -> bool:
 @shared_task(
     name="autotrade.execute_auto_trade",
     bind=True,
+    acks_late=True,
     autoretry_for=(ConnectionError, TimeoutError),
     max_retries=2,
     retry_backoff=5,
@@ -912,7 +914,7 @@ def paper_trade_signal(
 # ── Position monitor (every 60s) ─────────────────────────────────────────────
 
 
-@shared_task(name="autotrade.monitor_positions")
+@shared_task(name="autotrade.monitor_positions", acks_late=True)
 def monitor_positions():
     """
     Checks open paper trades against LTP from option chain cache.
@@ -1017,7 +1019,8 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
     """Force-close a trade at current LTP (paper) or via broker cancel (live)."""
     from django.utils import timezone
 
-    ltp = _ltp_for_trade(trade) or float(trade.entry_price)
+    ltp, quote_meta = _ltp_and_quote(trade)
+    ltp = ltp or float(trade.entry_price)
     # Same remaining/open-quantity accounting as _close_trade: any T1 half
     # already booked lives in trade.pnl; only the remainder is closed here.
     remaining_qty = trade.remaining_open_qty()
@@ -1032,7 +1035,17 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
     trade.pnl = pnl
     trade.exit_reason = exit_reason
     trade.closed_at = timezone.now()
-    trade.save(update_fields=["status", "exit_price", "pnl", "exit_reason", "closed_at"])
+    _fields = ["status", "exit_price", "pnl", "exit_reason", "closed_at"]
+    if quote_meta:
+        _apply_quote_telemetry(trade, quote_meta)
+        for _f in (
+            "exit_trigger_ltp", "exit_trigger_bid", "exit_trigger_ask",
+            "exit_trigger_mid", "exit_trigger_source", "exit_trigger_data_source",
+            "exit_trigger_instrument_key", "exit_trigger_received_at",
+            "exit_trigger_age_s", "exit_trigger_provenance",
+        ):
+            _fields.append(_f)
+    trade.save(update_fields=_fields)
 
     if not trade.paper_trade and trade.sl_order_id:
         try:
@@ -1492,12 +1505,28 @@ def _verify_pending_t1_exits() -> dict:
 
 
 def _check_trade(trade):
-    ltp = _ltp_for_trade(trade)
+    ltp, quote_meta = _ltp_and_quote(trade)
 
     if not ltp:
         return
 
     ltp = float(ltp)
+
+    # ── Move-extremes telemetry (MAX FAVORABLE / MAX ADVERSE premium) ──
+    # Pure observation while the position is open: the closest LTP got to
+    # target vs the worst it printed. Persisted only on a new extreme so the
+    # 60s monitor never churns the DB on unchanged values.
+    try:
+        fav = float(trade.max_favorable_ltp) if trade.max_favorable_ltp else None
+        adv = float(trade.max_adverse_ltp) if trade.max_adverse_ltp else None
+        if (fav is None or ltp > fav) or (adv is None or ltp < adv):
+            trade.max_favorable_ltp = _dec_or_0(max(ltp, fav or ltp))
+            trade.max_adverse_ltp = _dec_or_0(min(ltp, adv or ltp))
+            trade.save(
+                update_fields=["max_favorable_ltp", "max_adverse_ltp"]
+            )
+    except Exception as _mx_exc:
+        logger.debug("Move-extreme tracking failed for trade %d: %s", trade.id, _mx_exc)
 
     # Push live position data via WebSocket
     try:
@@ -1557,7 +1586,7 @@ def _check_trade(trade):
                     if not trade.paper_trade:
                         _execute_live_market_exit(trade, ltp)
                     # "TIMESTOP" (8 chars): AutoTrade.exit_reason is max_length=8
-                    _close_trade(trade, ltp, "TIMESTOP")
+                    _close_trade(trade, ltp, "TIMESTOP", quote_meta=quote_meta)
                     logger.info(
                         "Trade %d — TIME_STOP after %.0f min: LTP ₹%.1f vs entry ₹%.1f (< +%d%%)",
                         trade.id, _age_min, ltp, entry, TIME_STOP_MIN_GAIN_PCT,
@@ -1616,10 +1645,21 @@ def _check_trade(trade):
                         "Trade %d — live T1 handler exception: %s", trade.id, _t1_exc
                     )
 
+        # Phase 8: snapshot T1 facts into TradeMemory when the T1 half-exit
+        # actually booked. Idempotent + fail-soft; the _close_trade hook later
+        # applies the final exit facts to the same source-linked record.
+        if trade.half_exited:
+            try:
+                from .trade_memory_bridge import capture_autotrade
+
+                capture_autotrade(trade)
+            except Exception:
+                pass
+
         # Check if remaining half hits T2
         if ltp >= tgt:
             if _exit_trade_for_target(trade, ltp):
-                _close_trade(trade, ltp, "TARGET")
+                _close_trade(trade, ltp, "TARGET", quote_meta=quote_meta)
             return
 
         # ── Continuous trailing SL after T1 ──────────────────────
@@ -1633,7 +1673,7 @@ def _check_trade(trade):
     # ── T2 full exit ──────────────────────────────────────────────────
     if ltp >= tgt:
         if _exit_trade_for_target(trade, ltp):
-            _close_trade(trade, ltp, "TARGET")
+            _close_trade(trade, ltp, "TARGET", quote_meta=quote_meta)
         return
 
     # ── SL / trailing SL ─────────────────────────────────────────────
@@ -1642,7 +1682,7 @@ def _check_trade(trade):
     active_sl = float(trade.trailing_sl_price or trade.sl_price)
     if trade.paper_trade and ltp <= active_sl:
         reason = "TRAIL_SL" if trade.trailing_sl_price else "SL"
-        _close_trade(trade, ltp, reason)
+        _close_trade(trade, ltp, reason, quote_meta=quote_meta)
     elif (
         not trade.paper_trade
         and (trade.product_type == "NRML" or not trade.sl_order_id)
@@ -1658,7 +1698,7 @@ def _check_trade(trade):
         # there's no double-fill risk same-day.)
         try:
             _execute_live_market_exit(trade, ltp)
-            _close_trade(trade, ltp, "TRAIL_SL" if trade.trailing_sl_price else "SL")
+            _close_trade(trade, ltp, "TRAIL_SL" if trade.trailing_sl_price else "SL", quote_meta=quote_meta)
         except Exception as exc:
             logger.error("NRML software SL exit failed for trade %d: %s", trade.id, exc)
     elif (
@@ -1669,7 +1709,7 @@ def _check_trade(trade):
         # Live trade: trailing SL breached — cancel SL order and close in DB
         try:
             _execute_live_market_exit(trade, ltp)
-            _close_trade(trade, ltp, "TRAIL_SL")
+            _close_trade(trade, ltp, "TRAIL_SL", quote_meta=quote_meta)
         except Exception as exc:
             logger.error("Trail SL live exit failed for trade %d: %s", trade.id, exc)
 
@@ -1722,7 +1762,7 @@ def _execute_live_market_exit(trade, ltp: float | None = None) -> str:
     return order_id
 
 
-def _close_trade(trade, exit_price: float, reason: str):
+def _close_trade(trade, exit_price: float, reason: str, quote_meta: dict | None = None):
     # When T1 partial exit occurred, its P&L already sits in trade.pnl (booked
     # from the broker-confirmed fill quantity for live, or the simulated fill
     # for paper). Only the REMAINING open qty is still open — use
@@ -1737,6 +1777,8 @@ def _close_trade(trade, exit_price: float, reason: str):
     trade.exit_reason = reason
     trade.pnl = pnl
     trade.closed_at = timezone.now()
+    if quote_meta:
+        _apply_quote_telemetry(trade, quote_meta)
     trade.save()
 
     try:
@@ -1785,10 +1827,69 @@ def _close_trade(trade, exit_price: float, reason: str):
     except Exception:
         pass
 
+    # Phase 8: deterministic trade memory capture (fail-soft, idempotent —
+    # the bridge never raises and dedupes via the source-linked trade ID)
+    try:
+        from .trade_memory_bridge import capture_autotrade
+
+        capture_autotrade(trade)
+    except Exception:
+        pass
+
+
+def _dec_or_0(value):
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.01"))
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal("0")
+
+
+def _apply_quote_telemetry(trade, meta: dict):
+    """Persist the accepted trigger-quote snapshot as pure observation.
+
+    These fields only document WHICH price/provenance caused the close —
+    they never influence the exit decision, the exit price, P&L, or the
+    close timestamp. Only present/valid values are written; anything the
+    underlying feed did not carry stays NULL (never invented)."""
+    ltp = meta.get("ltp")
+    if ltp is not None:
+        trade.exit_trigger_ltp = _dec_or_0(ltp)
+    bid = meta.get("bid")
+    if bid is not None and float(bid) > 0:
+        trade.exit_trigger_bid = _dec_or_0(bid)
+    ask = meta.get("ask")
+    if ask is not None and float(ask) > 0:
+        trade.exit_trigger_ask = _dec_or_0(ask)
+    mid = meta.get("mid")
+    if mid is not None and float(mid) > 0:
+        trade.exit_trigger_mid = _dec_or_0(mid)
+    if meta.get("source"):
+        trade.exit_trigger_source = str(meta["source"])[:32]
+    if meta.get("data_source"):
+        trade.exit_trigger_data_source = str(meta["data_source"])[:32]
+    if meta.get("instrument_key"):
+        trade.exit_trigger_instrument_key = str(meta["instrument_key"])[:64]
+    if meta.get("received_at"):
+        trade.exit_trigger_received_at = str(meta["received_at"])[:64]
+    if meta.get("age_s") is not None:
+        trade.exit_trigger_age_s = float(meta["age_s"])
+    if meta.get("provenance"):
+        trade.exit_trigger_provenance = str(meta["provenance"])[:32]
+
 
 def _ltp_for_trade(trade):
+    ltp, _meta = _ltp_and_quote(trade)
+    return ltp
+
+
+def _ltp_and_quote(trade):
+    """Mirror of _ltp_for_trade that also returns the provenance of the
+    ACCEPTED price. The returned meta only ever describes the exact value
+    that _check_trade uses for decisions — a single read, never an extra
+    request/broker call. Stale or synthetic values never appear here, so
+    trigger telemetry is only ever persisted as REAL_LIVE or FRESH_CACHE."""
     if trade.paper_trade:
-        return _ltp_from_cache(trade.index, trade.strike, trade.option_type)
+        return _quote_from_paper_cache(trade.index, trade.strike, trade.option_type)
 
     try:
         profile = trade.user.autotrade_profile
@@ -1797,14 +1898,40 @@ def _ltp_for_trade(trade):
         adapter = get_broker_adapter(profile)
         ltp = adapter.get_ltp(trade.instrument_token)
         if ltp:
-            return float(ltp)
+            ltp = float(ltp)
+            meta = {
+                "source": "broker",
+                "data_source": "broker",
+                "instrument_key": str(trade.instrument_token or ""),
+                "ltp": ltp,
+                "bid": None,
+                "ask": None,
+                "mid": None,
+                "received_at": "",
+                "age_s": None,
+                "provenance": "REAL_LIVE",
+            }
+            return ltp, meta
     except Exception as exc:
         logger.debug("Broker LTP failed for trade %d: %s", trade.id, exc)
 
-    return _ltp_from_cache(trade.index, trade.strike, trade.option_type)
+    return _quote_from_paper_cache(trade.index, trade.strike, trade.option_type)
 
 
 def _ltp_from_cache(index: str, strike: int, option_type: str):
+    """Backward-compatible float-only view into _quote_from_paper_cache."""
+    ltp, _meta = _quote_from_paper_cache(index, strike, option_type)
+    return ltp
+
+
+def _quote_from_paper_cache(index: str, strike: int, option_type: str):
+    """Return (ltp, meta) from the genuine cache tiers used by _ltp_from_cache.
+
+    Returns (None, {}) when no genuine quote is available — positions stay
+    stale, nothing is fabricated. Exact tier-1 provenance (quote gate /
+    realtime Redis liveprice tick) is REAL_LIVE; the in-memory data_cache
+    fallback is FRESH_CACHE (genuinely-sourced, fresh rows only)."""
+    meta = {}
     # Exact instrument tick is the preferred genuine quote for live P&L.
     try:
         from .services.instrument_lookup import get_instrument_key
@@ -1814,9 +1941,23 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
         if instrument_key:
             quote = get_live_quote(instrument_key, index)
             if quote.allowed:
-                return quote.ltp
+                meta.update(
+                    {
+                        "source": quote.source,
+                        "data_source": quote.source,  # gate enforces ==
+                        "instrument_key": instrument_key,
+                        "ltp": quote.ltp,
+                        "bid": None,
+                        "ask": None,
+                        "mid": None,
+                        "received_at": quote.received_at or "",
+                        "age_s": quote.age_s,
+                        "provenance": "REAL_LIVE",
+                    }
+                )
+                return quote.ltp, meta
     except Exception:
-        pass
+        meta = {}
 
     # Try in-memory data_cache first (populated by Upstox WS feed)
     # chain is a dict: {strike_int: {"ce": ltp, "pe": ltp, ...}}
@@ -1844,7 +1985,36 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
                 key = "ce" if option_type.upper() == "CE" else "pe"
                 ltp = row.get(key)
                 if ltp:
-                    return float(ltp)
+                    _src = str(cached.get("source") or "").lower()
+                    _dsrc = str(cached.get("data_source") or _src or "").lower()
+                    bid = row.get("call_bid" if key == "ce" else "put_bid")
+                    ask = row.get("call_ask" if key == "ce" else "put_ask")
+                    _bid = float(bid) if bid not in (None, "") else None
+                    _ask = float(ask) if ask not in (None, "") else None
+                    if _bid is not None and _bid <= 0:
+                        _bid = None
+                    if _ask is not None and _ask <= 0:
+                        _ask = None
+                    _mid = (
+                        round((_bid + _ask) / 2, 2)
+                        if _bid is not None and _ask is not None
+                        else None
+                    )
+                    meta.update(
+                        {
+                            "source": _src,
+                            "data_source": _dsrc,
+                            "instrument_key": str(instrument_key or ""),
+                            "ltp": float(ltp),
+                            "bid": _bid,
+                            "ask": _ask,
+                            "mid": _mid,
+                            "received_at": "",
+                            "age_s": float(_age or 0),
+                            "provenance": "FRESH_CACHE",
+                        }
+                    )
+                    return float(ltp), meta
     except Exception:
         pass
 
@@ -1865,7 +2035,7 @@ def _ltp_from_cache(index: str, strike: int, option_type: str):
         strike,
         option_type,
     )
-    return None
+    return None, {}
 
 
 # ── EOD close all open paper trades ──────────────────────────────────────────
@@ -2008,7 +2178,7 @@ def _nrml_trades_expiring_today():
     return ids
 
 
-@shared_task(name="autotrade.eod_close_all")
+@shared_task(name="autotrade.eod_close_all", acks_late=True)
 def eod_close_all():
     from .models import AutoTrade
     from django.db import models

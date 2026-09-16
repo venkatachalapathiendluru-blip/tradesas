@@ -46,6 +46,10 @@ def get_top_buys() -> list[dict]:
 
         _ist = pytz.timezone("Asia/Kolkata")
         today = timezone.now().astimezone(_ist).date()
+        _now_ist = datetime.datetime.now(_ist)
+        _now_min = _now_ist.hour * 60 + _now_ist.minute
+        _open_min = 9 * 60 + 15  # market opens 9:15 AM IST
+        from optionchain import data_cache as _dc_b
 
         for index in _INDICES:
             best = None
@@ -53,6 +57,33 @@ def get_top_buys() -> list[dict]:
                 index=index, direction__in=["CE", "PE"],
                 generated_at__date=today, outcome="PENDING",
             ):
+                _gen_ist = s.generated_at.astimezone(_ist)
+                # 1) Never promote pre-market entries as a CURRENT live BUY —
+                #    they are unvalidated estimates, not live signals.
+                if _gen_ist.hour * 60 + _gen_ist.minute < _open_min:
+                    continue
+                # 2) Drop stale entries (plan no longer "current").
+                if (_now_ist - _gen_ist).total_seconds() > 90 * 60:
+                    continue
+                _lo = float(s.entry_lo or 0)
+                _hi = float(s.entry_hi or 0)
+                _t1 = float(s.target1 or 0)
+                # 3) The stored plan must still be reachable at the live price —
+                #    a premium that has decayed below the entry zone (or already
+                #    blown past T1) means the stored plan is stale, not live.
+                try:
+                    _row_b = ((_dc_b.get(index) or {}).get("chain") or {}).get(
+                        int(s.strike or 0)
+                    ) or {}
+                    _live_b = float(
+                        _row_b.get("ce" if s.direction == "CE" else "pe") or 0
+                    )
+                except Exception:
+                    _live_b = 0.0
+                if _live_b <= 0 or _lo <= 0 or _hi <= 0:
+                    continue
+                if _live_b < _lo or (_t1 > 0 and _live_b > _t1):
+                    continue
                 w = get_engine_weight(s.strategy_source, index)
                 rank = float(s.confidence_score or 0) * w["weight"]
                 if rank <= 0:

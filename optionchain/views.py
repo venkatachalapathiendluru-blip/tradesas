@@ -93,6 +93,7 @@ def option_chain(request):
 
     # ── 1. Try Upstox direct API (best data: real OI, Greeks, Volume) ──
     _upstox_used = False
+    _direct_live_observed_at = None
     if _upstox.is_authenticated() and _target_expiry:
         try:
             _result = _upstox.fetch_option_chain(index, _target_expiry)
@@ -107,6 +108,7 @@ def option_chain(request):
                         underlying = float(_quotes.get("spot") or 0)
                 import datetime as _dt, pytz as _pytz
 
+                _direct_live_observed_at = _dt.datetime.now(_pytz.timezone("Asia/Kolkata")).isoformat()
                 _ts = _dt.datetime.now(_pytz.timezone("Asia/Kolkata")).strftime("%H:%M")
                 note = f"🟢 Live Upstox data — real OI · Greeks · Volume · {_ts} IST"
                 _upstox_used = True
@@ -419,109 +421,108 @@ def option_chain(request):
         "breakdown": int(atm_strike - step * 2),
     }
 
-    # ── Direction & Primary Trade Recommendation ──────────────────────────
-    if sentiment == "Bullish":
-        direction, opt_type = "BUY CE", "CE"
-    elif sentiment == "Bearish":
-        direction, opt_type = "BUY PE", "PE"
-    else:
-        if total_poi > total_coi * 1.3:
-            direction, opt_type = "BUY CE", "CE"
-        elif total_coi > total_poi * 1.3:
-            direction, opt_type = "BUY PE", "PE"
-        else:
-            direction, opt_type = "WAIT", None
-
-    best_strike_row = None
-    best_strike_score = 0
-    if opt_type == "CE":
-        # For CE buyers: prefer ATM to 2 steps OTM. Never go deep ITM (no leverage).
-        for r in option_data:
-            K = r["strikePrice"]
-            if atm_strike <= K <= atm_strike + step * 2:  # OTM or ATM only
-                dist = abs(K - atm_strike) / step  # 0 = ATM, 1 = 1 OTM, 2 = 2 OTM
-                proximity = max(0, 1 - dist / 3)  # 1.0 → 0.67 → 0.33
-                s = (
-                    proximity * 45
-                    + (r["call_oi"] / max(max_coi, 1)) * 30
-                    + max(0, 100 - r["call_iv_pct"]) * 0.01 * 25
-                )
-                s = min(100, s)
-                if s > best_strike_score:
-                    best_strike_score = s
-                    best_strike_row = r
-    elif opt_type == "PE":
-        # For PE buyers: prefer ATM to 2 steps OTM. Never go deep ITM.
-        for r in option_data:
-            K = r["strikePrice"]
-            if atm_strike - step * 2 <= K <= atm_strike:  # OTM or ATM only
-                dist = abs(K - atm_strike) / step
-                proximity = max(0, 1 - dist / 3)
-                s = (
-                    proximity * 45
-                    + (r["put_oi"] / max(max_poi, 1)) * 30
-                    + max(0, 100 - r["put_iv_pct"]) * 0.01 * 25
-                )
-                s = min(100, s)
-                if s > best_strike_score:
-                    best_strike_score = s
-                    best_strike_row = r
-
-    # DTE and lot size (needed before primary_trade dict)
+    # DTE is an instrument fact. Plan ownership remains with the master signal.
     try:
         from marketdata.models import get_index_config
         lot_size = get_index_config(index)["lot_size"]
     except Exception:
         lot_size = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(index, 65)
 
-    primary_trade = None
-    if best_strike_row and opt_type:
-        ltp = (
-            best_strike_row["call_ltp"]
-            if opt_type == "CE"
-            else best_strike_row["put_ltp"]
+    # The Option Chain must not manufacture a competing plan. Project the
+    # current primary master TradeSignal through the canonical adaptor.
+    master_signal = None
+    try:
+        from accounts.models import TradeSignal as _MasterTradeSignal
+        from django.utils import timezone as _master_tz
+
+        master_signal = (
+            _MasterTradeSignal.objects.filter(
+                index=index,
+                strategy_source="TREND",
+                signal_type="MAIN",
+                direction__in=["CE", "PE"],
+                outcome="PENDING",
+                generated_at__date=_master_tz.localdate(),
+            )
+            .order_by("-generated_at")
+            .first()
         )
-        if ltp > 0:
-            sl = round(ltp * 0.75, 1)  # 25% SL (matches daily-setup)
-            t1 = round(ltp * 1.35, 1)  # +35% T1
-            t2 = round(ltp * 1.65, 1)  # +65% T2
-            rr = round((t1 - ltp) / (ltp - sl), 1) if (ltp - sl) > 0 else 0
-            conf = min(100, round(buyer_score * 0.70 + best_strike_score * 0.30))
-            qual = (
-                "A+"
-                if conf >= 80
-                else (
-                    "A"
-                    if conf >= 70
-                    else "B+" if conf >= 60 else "B" if conf >= 50 else "C"
-                )
-            )
-            _strike = int(best_strike_row["strikePrice"])
-            breakeven = (
-                _strike + round(ltp) if opt_type == "CE" else _strike - round(ltp)
-            )
-            primary_trade = {
-                "direction": direction,
-                "strike": _strike,
-                "type": opt_type,
-                "ltp": round(ltp, 1),
-                "entry_lo": round(ltp * 0.95, 1),
-                "entry_hi": round(ltp * 1.05, 1),
-                "stop_loss": sl,
-                "target1": t1,
-                "target2": t2,
-                "confidence": conf,
-                "conf_dash": round(188.5 * (1 - conf / 100), 1),
-                "rr_ratio": rr,
-                "quality": qual,
-                "time_window": "Before 11:30" if conf >= 60 else "Monitor & wait",
-                "breakeven": breakeven,
-                "capital_per_lot": round(ltp * lot_size),
-                "max_loss_per_lot": round((ltp - sl) * lot_size),
-                "t1_profit_per_lot": round((t1 - ltp) * lot_size),
-                "t2_profit_per_lot": round((t2 - ltp) * lot_size),
-                "lot_size": lot_size,
-            }
+    except Exception:
+        master_signal = None
+
+    # DTE
+    try:
+        _exp_str = selected_expiry or (all_expiries[0] if all_expiries else "")
+        _exp_date = datetime.datetime.strptime(_exp_str, "%d-%b-%Y").date()
+        dte_val = max((_exp_date - datetime.date.today()).days, 0)
+    except Exception:
+        dte_val = None
+
+    primary_trade = None
+    buyer_setup = None
+    if master_signal:
+        from marketdata.buyer_setup import build_buyer_setup
+
+        _master_side = master_signal.direction
+        _master_plan = {
+            "side": _master_side,
+            "strike": master_signal.strike,
+            "entry_lo": master_signal.entry_lo,
+            "entry_hi": master_signal.entry_hi,
+            "sl": master_signal.stop_loss,
+            "t1": master_signal.target1,
+            "t2": master_signal.target2,
+        }
+        _quote_payload = _cached
+        _quote_age = _dc.get_age(index) if _cached else None
+        _direct = False
+        if _upstox_used:
+            _quote_payload = {"source": "upstox", "observed_at": _direct_live_observed_at}
+            _quote_age = 0
+            _direct = True
+        buyer_setup = build_buyer_setup(
+            index=index,
+            spot=master_signal.spot,
+            direction=_master_side,
+            option_side=_master_side,
+            strike=master_signal.strike,
+            expiry=selected_expiry,
+            dte=dte_val,
+            decision={
+                "action_code": f"BUY_{_master_side}",
+                "conf_pct": master_signal.confidence_score,
+                "direction": _master_side,
+            },
+            trade_plan=_master_plan,
+            option_data=option_data,
+            cache_payload=_quote_payload,
+            cache_age_seconds=_quote_age,
+            direct=_direct,
+        )
+        _plan = buyer_setup["trade_plan"]
+        _market = buyer_setup["option_market_data"]
+        primary_trade = {
+            "direction": f"BUY {_master_side}",
+            "strike": master_signal.strike,
+            "type": _master_side,
+            "ltp": _market["option_ltp"],
+            "entry_lo": _plan["entry_min"],
+            "entry_hi": _plan["entry_max"],
+            "stop_loss": _plan["stop_loss"],
+            "target1": _plan["target_1"],
+            "target2": _plan["target_2"],
+            "confidence": master_signal.confidence_score,
+            "conf_dash": None,
+            "rr_ratio": _plan["risk_reward"],
+            "quality": master_signal.confidence,
+            "time_window": None,
+            "breakeven": None,
+            "capital_per_lot": None,
+            "max_loss_per_lot": None,
+            "t1_profit_per_lot": None,
+            "t2_profit_per_lot": None,
+            "lot_size": lot_size,
+        }
 
     # ── Top Strike Rankings ──────────────────────────────────────────────
     top_ce, top_pe = [], []
@@ -621,7 +622,7 @@ def option_chain(request):
                 "severity": "high",
             }
         )
-    if not best_strike_row or best_strike_score < 40:
+    if not primary_trade:
         warnings.append(
             {
                 "type": "avoid",
@@ -710,14 +711,6 @@ def option_chain(request):
     except Exception:
         is_market_open = False
         ist_time_str = ""
-
-    # DTE
-    try:
-        _exp_str = selected_expiry or (all_expiries[0] if all_expiries else "")
-        _exp_date = datetime.datetime.strptime(_exp_str, "%d-%b-%Y").date()
-        dte_val = max((_exp_date - datetime.date.today()).days, 0)
-    except Exception:
-        dte_val = None
 
     # IV Rank — 52-week VIX percentile
     try:
@@ -810,6 +803,17 @@ def option_chain(request):
     except Exception:
         pass
 
+    from marketdata.buyer_setup import option_provenance
+    if _upstox_used:
+        option_data_provenance = option_provenance(
+            {"source": "upstox", "observed_at": _direct_live_observed_at},
+            age_seconds=0,
+            direct=True,
+        )
+    else:
+        _cache_age = _dc.get_age(index) if _cached else None
+        option_data_provenance = option_provenance(_cached, _cache_age)
+
     return render(
         request,
         "optionchain/option_chain.html",
@@ -835,6 +839,7 @@ def option_chain(request):
             "buyer_score": round(buyer_score),
             "buyer_grade": buyer_grade,
             "primary_trade": primary_trade,
+            "buyer_setup": buyer_setup,
             "key_levels": key_levels,
             "score_components": score_components,
             "top_ce": top_ce[:6],
@@ -855,6 +860,7 @@ def option_chain(request):
             "prem_pct": round(prem_pct, 1),
             "upstox_auth": _upstox.is_authenticated(),
             "upstox_used": _upstox_used,
+            "option_data_provenance": option_data_provenance,
         },
     )
 

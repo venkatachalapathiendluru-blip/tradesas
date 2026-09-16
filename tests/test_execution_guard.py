@@ -677,8 +677,9 @@ class TestPositionReconciler:
 
         rows = self._broker_rows(qty=65)
         result = _parse_broker_positions(rows)
-        assert "NSE_FO|46341" in result
-        assert result["NSE_FO|46341"].quantity == 65
+        # Keys are normalized to the bare numeric token (P1): "NSE_FO|46341" → "46341"
+        assert "46341" in result
+        assert result["46341"].quantity == 65
 
     def test_parse_filters_out_non_mis(self):
         from autotrade.services.position_reconciler import _parse_broker_positions
@@ -715,5 +716,6 @@ class TestPositionReconciler:
 
         rows = self._broker_rows(qty=0)
         result = _parse_broker_positions(rows)
-        assert "NSE_FO|46341" in result
-        assert result["NSE_FO|46341"].quantity == 0
+        # Keys normalized to bare numeric token (P1): "NSE_FO|46341" → "46341"
+        assert "46341" in result
+        assert result["46341"].quantity == 0

@@ -1901,7 +1901,7 @@ def _build_hist_signal(hist: Optional[dict], spot: float) -> Optional[dict]:
                 "BEARISH",
                 f"{bear}/4 bear",
                 reason,
-                -_W["regime"],
+                _W["regime"],
             )
         return _sig("1Y History", "regime", "NEUTRAL", f"{bull}/{bear}", reason, 0)
     except Exception:
@@ -2816,55 +2816,67 @@ def compute_master_signal(
             # Both agree — boost weights (consensus is stronger signal)
             logger.info("AI CONSENSUS for %s: both say %s", index, c_bias)
 
-    for _ai_sig in (_claude_sig, _gemini_sig):
-        if _ai_sig:
-            signals.append(_ai_sig)
+    # ── AI Advisory Shadow (P0 boundary: NEVER enters aggregation) ─────────
+    # Claude Sonnet (paid, best reasoning) + Google Gemini Flash (free).
+    # Both models get same data independently and provide advisory opinions.
+    # AI output is stored in ai_shadow for UI display + audit ONLY. It must
+    # never feed net_score, direction, confidence, eligibility, or execution.
+    _claude_sig = _build_ai_signal(
+        index, direction, conf_pct, signals, spot, vix_f, pcr_f, live_pct
+    )
+    _gemini_sig = _build_gemini_signal(
+        index, direction, conf_pct, signals, spot, vix_f, pcr_f, live_pct
+    )
 
-    if _claude_sig or _gemini_sig:
-        # Recompute net_score + direction with AI signals included
-        bull_score = sum(1 for s in signals if s["bias"] == "BULLISH")
-        bear_score = sum(1 for s in signals if s["bias"] == "BEARISH")
-        net_score = sum(s["score"] for s in signals)
-        score_breakdown = {
-            "price_action": sum(
-                s["score"] for s in signals if s.get("key") in _PRICE_ACTION_KEYS
-            ),
-            "derivatives": sum(
-                s["score"] for s in signals if s.get("key") in _DERIVATIVES_KEYS
-            ),
-            "market_structure": sum(
-                s["score"] for s in signals if s.get("key") in _MARKET_STRUCTURE_KEYS
-            ),
-        }
-        _dir_abs2 = [
-            abs(s["score"])
-            for s in signals
-            if s["bias"] != "NEUTRAL" and s["score"] != 0
-        ]
-        _dmax2 = sum(_dir_abs2) or 1
-        _raw_conf2 = abs(net_score) / _dmax2 * 100 if _dir_abs2 else 0
-        active_signals2 = len(
-            [s for s in signals if s["bias"] != "NEUTRAL" and s["score"] != 0]
-        )
-        if active_signals2 < 2:
-            _raw_conf2 = min(_raw_conf2, 45)
-        elif active_signals2 < 3:
-            _raw_conf2 = min(_raw_conf2, 65)
-        conf_pct = min(100, round(_raw_conf2))
-
-        # Wednesday penalty: mid-week reversals produce 17.6% WR (worst day)
-        # (PCR boost is NOT re-applied here — PCR is scored exactly once inside
-        #  _build_pcr_signal(), see the pre-AI pass note above.)
-        if _today_ist_weekday == 2:
-            conf_pct = max(0, conf_pct - 12)
-
-        # Same near-symmetric thresholds as the pre-AI pass above
-        if net_score > 5:
-            direction = "BULLISH"
-        elif net_score < -6:
-            direction = "BEARISH"
+    # Build advisory shadow record — mirrors tests/ai_shadow_helpers.py
+    _present = [s for s in (_claude_sig, _gemini_sig) if s]
+    if _claude_sig and _gemini_sig:
+        _c_bias, _g_bias = _claude_sig["bias"], _gemini_sig["bias"]
+        if _c_bias != "NEUTRAL" and _g_bias != "NEUTRAL" and _c_bias != _g_bias:
+            _agreement = "DISAGREE"
+        elif _c_bias != "NEUTRAL" and _g_bias != "NEUTRAL" and _c_bias == _g_bias:
+            _agreement = "AGREE"
         else:
-            direction = "NEUTRAL"
+            # At least one NEUTRAL → treat as agreement on that NEUTRAL edge
+            _agreement = "AGREE"
+        logger.info(
+            "AI %s for %s: Claude=%s Gemini=%s",
+            _agreement, index, _c_bias, _g_bias,
+        )
+    elif _claude_sig or _gemini_sig:
+        _agreement = "ONE_PRESENT"
+    else:
+        _agreement = "NONE"
+
+    ai_shadow = {
+        "advisory_only": True,
+        "agreement": _agreement,
+        "signals": _present,
+        "available": len(_present),
+        "providers": {},
+    }
+    # Always include both providers so callers don't need KeyError guards
+    if _claude_sig:
+        ai_shadow["providers"]["claude"] = {
+            "direction": _claude_sig["bias"],
+            "bias": _claude_sig["bias"],
+            "score": _claude_sig["score"],
+            "available": True,
+        }
+    else:
+        ai_shadow["providers"]["claude"] = {"direction": None, "available": False}
+    if _gemini_sig:
+        ai_shadow["providers"]["gemini"] = {
+            "direction": _gemini_sig["bias"],
+            "bias": _gemini_sig["bias"],
+            "score": _gemini_sig["score"],
+            "available": True,
+        }
+    else:
+        ai_shadow["providers"]["gemini"] = {"direction": None, "available": False}
+
+    # AI signals are EXCLUDED from `signals` — direction/confidence/net_score
+    # were computed above (lines 2715-2774) and are FINAL.  AI is advisory only.
 
     confidence = "HIGH" if conf_pct >= 65 else ("MEDIUM" if conf_pct >= 40 else "LOW")
 
@@ -3169,6 +3181,7 @@ def compute_master_signal(
         "trend_only_signal": trend_only_signal,
         "deriv_confirmed": _deriv_confirming,
         "deriv_conflicting": _deriv_conflicting,
+        "ai_shadow": ai_shadow,
     }
 
 

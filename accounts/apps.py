@@ -1,6 +1,8 @@
 import os
 from django.apps import AppConfig
 
+from startup_context import realtime_services_allowed
+
 
 class AccountsConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
@@ -16,11 +18,12 @@ class AccountsConfig(AppConfig):
 
         user_logged_in.connect(_on_user_logged_in)
 
-        if os.environ.get("FASTAPI_DISABLE_DJANGO_READY_SIDE_EFFECTS") == "1":
-            return
-
-        # Start Telegram bot polling in background
-        if os.environ.get("RUN_MAIN") == "true" or not os.environ.get("RUN_MAIN"):
+        # Start Telegram bot polling only when serving HTTP (Daphne is the
+        # long-lived Django process).  Management commands, Celery
+        # workers/beat, pytest, and the FastAPI process must not start the
+        # bot — polling there only burns network calls and spawns stray
+        # threads on every `manage.py check`.
+        if realtime_services_allowed():
             try:
                 from accounts.telegram_service import start_polling
 

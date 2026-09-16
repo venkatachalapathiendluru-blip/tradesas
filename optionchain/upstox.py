@@ -107,6 +107,22 @@ _TOKEN_VALID_TTL = 180       # re-validate at most every 3 min
 _TOKEN_INVALID_TTL = 60      # re-check a rejected token sooner (fresh re-auth)
 
 
+def _is_definitive_auth_rejection(r) -> bool:
+    """True only when the probe response PROVES the credentials are dead.
+
+    401 from /user/profile is a definitive credential rejection. A 403 only
+    counts when the body explicitly names an invalid credential/token —
+    otherwise it is treated as a transient service-side gate and the token is
+    kept (Phase 3 rule: HEALTH_PROBE_FAILURE != AUTHENTICATION_FAILURE).
+    """
+    if r.status_code == 401:
+        return True
+    if r.status_code != 403:
+        return False
+    low = (r.text or "").lower()
+    return any(k in low for k in ("invalid", "credential", "token", "unauthor", "auth"))
+
+
 def is_authenticated(validate: bool = True) -> bool:
     """
     True only if a token exists AND Upstox still accepts it.
@@ -143,13 +159,24 @@ def is_authenticated(validate: bool = True) -> bool:
             headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             timeout=6,
         )
-        if r.status_code in (401, 403):
+        if _is_definitive_auth_rejection(r):
             ok = False
             logger.warning(
                 "Upstox token REJECTED by API (HTTP %s) — clearing stale token",
                 r.status_code,
             )
             clear_access_token()
+        elif r.status_code in (401, 403):
+            # 403 without an explicit invalid-credential payload is a
+            # service-side gate (rate-limit / geo / IP rule), NOT a dead token.
+            # Fail-open and keep the still-valid token; only a definitive
+            # credential rejection is allowed to force a re-auth cycle.
+            ok = True
+            logger.warning(
+                "Upstox probe returned HTTP %s without an explicit credential "
+                "rejection — keeping token (probable service-side gate)",
+                r.status_code,
+            )
         # 5xx / 429 / anything else: fail-open — Upstox hiccup, not our token
     except Exception as exc:
         logger.debug("Upstox token validation skipped (network): %s", exc)
@@ -417,8 +444,9 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
 
         rows.sort(key=lambda x: x["strikePrice"])
 
-        # PCR
-        pcr = round(total_pe_oi / total_ce_oi, 3) if total_ce_oi else 1.0
+        # PCR — canonical formula from mbie.pcr (2dp, call_oi=0 → put_oi)
+        from mbie.pcr import compute_pcr as _canonical_pcr
+        pcr = _canonical_pcr(total_pe_oi, total_ce_oi)
 
         # Max pain
         from marketdata.max_pain import compute_max_pain as _canonical_max_pain

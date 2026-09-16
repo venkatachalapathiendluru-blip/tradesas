@@ -89,18 +89,38 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
     except Exception as e:
         logger.debug("allIndices fetch failed: %s", e)
 
-    # yfinance fallback
+    # yfinance fallback.  yfinance exposes no per-request timeout, so each
+    # lookup is hard-bounded with the platform's existing market-data staleness
+    # bar (MARKET_DATA_STALE_TICK_SECONDS), exactly like the producer does for
+    # its prev_close lookup — a hung lookup can never block a caller (page view
+    # OR producer thread) indefinitely.
     try:
-        import yfinance as yf, warnings
+        from django.conf import settings as _s
+
+        _deadline = float(
+            getattr(_s, "MARKET_DATA_STALE_TICK_SECONDS", 30) or 30
+        )
+        from optionchain.data_cache import _run_with_deadline
+
+        import warnings as _w, yfinance as _yf
 
         sym_map = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}
         sym = sym_map.get(index.upper(), "^NSEI")
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            fi = yf.Ticker(sym).fast_info
-            spot = float(getattr(fi, "last_price", 0) or 0)
-        vix_fi = yf.Ticker("^INDIAVIX").fast_info
-        vix = float(getattr(vix_fi, "last_price", 0) or 18.0)
+
+        def _spot_lookup():
+            with _w.catch_warnings():
+                _w.simplefilter("ignore")
+                _fi = _yf.Ticker(sym).fast_info
+                return float(getattr(_fi, "last_price", 0) or 0)
+
+        def _vix_lookup():
+            with _w.catch_warnings():
+                _w.simplefilter("ignore")
+                _fi = _yf.Ticker("^INDIAVIX").fast_info
+                return float(getattr(_fi, "last_price", 0) or 18.0)
+
+        spot = _run_with_deadline(_spot_lookup, _deadline)
+        vix = _run_with_deadline(_vix_lookup, _deadline)
         if spot:
             _svc_cache.set(_ck, (spot, vix), 20)
             return spot, vix
@@ -152,43 +172,9 @@ EXPIRY_WEEKDAY = {
 
 # ── NSE 2025/2026 Trading Holidays ───────────────────────────────────────────
 # Weekday-only holidays (weekends are already non-trading).
-_NSE_HOLIDAYS: frozenset = frozenset(
-    {
-        # 2025 holidays
-        datetime.date(2025, 2, 26),  # Mahashivratri
-        datetime.date(2025, 3, 14),  # Holi
-        datetime.date(2025, 3, 31),  # Id-Ul-Fitr (Ramadan Eid)
-        datetime.date(2025, 4, 10),  # Shri Ram Navami
-        datetime.date(2025, 4, 14),  # Dr. Baba Saheb Ambedkar Jayanti
-        datetime.date(2025, 4, 18),  # Good Friday
-        datetime.date(2025, 5, 1),  # Maharashtra Day
-        datetime.date(2025, 8, 15),  # Independence Day
-        datetime.date(2025, 8, 27),  # Ganesh Chaturthi
-        datetime.date(2025, 10, 2),  # Gandhi Jayanti
-        datetime.date(2025, 10, 24),  # Diwali Laxmi Pujan (Muhurat trading)
-        datetime.date(2025, 10, 25),  # Diwali Balipratipada
-        datetime.date(2025, 11, 5),  # Prakash Gurpurb / Guru Nanak Jayanti
-        datetime.date(2025, 12, 25),  # Christmas
-        # 2026 holidays (NSE official)
-        datetime.date(2026, 1, 15),  # Maharashtra Municipal Election
-        datetime.date(2026, 1, 26),  # Republic Day
-        datetime.date(2026, 3, 3),  # Holi
-        datetime.date(2026, 3, 26),  # Ram Navami
-        datetime.date(2026, 3, 31),  # Mahavir Jayanti
-        datetime.date(2026, 4, 3),  # Good Friday
-        datetime.date(2026, 4, 14),  # Ambedkar Jayanti
-        datetime.date(2026, 5, 1),  # Maharashtra Day
-        datetime.date(2026, 5, 28),  # Bakri Id
-        datetime.date(2026, 6, 26),  # Muharram
-        datetime.date(2026, 9, 14),  # Ganesh Chaturthi
-        datetime.date(2026, 10, 2),  # Gandhi Jayanti
-        datetime.date(2026, 10, 20),  # Dussehra
-        datetime.date(2026, 11, 8),  # Diwali Laxmi Pujan (Muhurat trading)
-        datetime.date(2026, 11, 10),  # Diwali Balipratipada
-        datetime.date(2026, 11, 24),  # Guru Nanak Jayanti
-        datetime.date(2026, 12, 25),  # Christmas
-    }
-)
+# Canonical copy lives in marketdata.expiry_calendar.NSE_HOLIDAYS — import it
+# so the live option-chain expiry path cannot drift from the master calendar.
+from marketdata.expiry_calendar import NSE_HOLIDAYS as _NSE_HOLIDAYS
 
 
 def _is_trading_holiday(d: datetime.date) -> bool:
@@ -570,7 +556,8 @@ def _build_synthetic_chain(
             max_pain_val = total_loss
             max_pain_strike = k
 
-    pcr = round(total_put_oi / max(total_call_oi, 1), 2)
+    from mbie.pcr import compute_pcr as _canonical_pcr
+    pcr = _canonical_pcr(total_put_oi, total_call_oi)
     note = (
         f"Synthetic chain — NSE API unavailable. "
         f"LTP via Black-Scholes (VIX={vix:.1f}%, spot={spot:,.0f}, "
@@ -685,7 +672,8 @@ def _try_groww_sensex(
             max_pain_val = total_loss
             max_pain_strike = k
 
-    pcr = round(total_put_oi / max(total_call_oi, 1), 2)
+    from mbie.pcr import compute_pcr as _canonical_pcr
+    pcr = _canonical_pcr(total_put_oi, total_call_oi)
     all_expiries = _expiry_list("SENSEX", count=6)
     source = (
         "🟢 Live data from Groww BSE"

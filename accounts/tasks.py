@@ -9,7 +9,7 @@ from celery import shared_task
 logger = logging.getLogger(__name__)
 
 
-@shared_task(name="accounts.generate_trade_signals")
+@shared_task(name="accounts.generate_trade_signals", acks_late=True)
 def generate_trade_signals(rapid=False, index=None):
     """
     Generate CE/PE signals and send Telegram alerts.
@@ -29,6 +29,7 @@ def generate_trade_signals(rapid=False, index=None):
             from datetime import timedelta
             new_sigs = TradeSignal.objects.filter(
                 direction__in=["CE", "PE"],
+                strategy_source="TREND",
                 generated_at__gte=timezone.now() - timedelta(minutes=6),
             ).values_list("id", flat=True)
             if new_sigs:
@@ -41,6 +42,7 @@ def generate_trade_signals(rapid=False, index=None):
         try:
             full_sigs = TradeSignal.objects.filter(
                 direction__in=["CE", "PE"],
+                strategy_source="TREND",
                 generated_at__gte=timezone.now() - timedelta(minutes=6),
             )
             for sig in full_sigs:
@@ -202,10 +204,9 @@ def _live_strike_ltp(index, strike, direction):
         cached = dc_get(index)
         if not cached:
             return None
-        for row in cached.get("options", []):
-            if row.get("strike") == strike:
-                ltp = row.get("ce") if direction == "CE" else row.get("pe")
-                return float(ltp) if ltp and float(ltp) > 0 else None
+        row = (cached.get("chain") or {}).get(int(strike)) or {}
+        ltp = row.get("ce") if direction == "CE" else row.get("pe")
+        return float(ltp) if ltp and float(ltp) > 0 else None
     except Exception:
         pass
     return None
@@ -272,6 +273,7 @@ def _spot_at_close(sig, signal_date):
 
 @shared_task(
     name="accounts.resolve_signal_outcomes",
+    acks_late=True,
     autoretry_for=(Exception,),
     max_retries=2,
     retry_backoff=30,            # retry after 30s, then 60s
@@ -531,11 +533,9 @@ def track_live_signal_outcomes():
 
             # Find live LTP for this strike from the option chain
             live_ltp = None
-            options = cached.get("options", [])
-            for row in options:
-                if row.get("strike") == sig.strike:
-                    live_ltp = row.get("ce") if sig.direction == "CE" else row.get("pe")
-                    break
+            _chain = cached.get("chain") or {}
+            row = _chain.get(int(sig.strike)) or {}
+            live_ltp = row.get("ce") if sig.direction == "CE" else row.get("pe")
 
             # Fallback: use ATM ltp from cache signal
             if live_ltp is None:

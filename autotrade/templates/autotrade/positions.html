@@ -18,32 +18,155 @@
 .mode-manual{background:var(--card-2);border:1px solid var(--border-2);color:var(--text-3)}
 .pulse-dot{width:7px;height:7px;border-radius:50%;background:var(--green);display:inline-block;animation:pulse-green 1.5s infinite}
 
-/* ── KPI strip ── */
-.kpi-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:20px}
-@media(max-width:700px){.kpi-strip{grid-template-columns:repeat(2,1fr)}}
-.kpi-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;position:relative;overflow:hidden;box-shadow:var(--shadow-sm)}
-.kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--blue),transparent)}
-.kpi-label{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:5px}
-.kpi-val{font-size:20px;font-weight:900;color:var(--text);font-family:var(--mono)}
-.kpi-val.green{color:var(--green)}
-.kpi-val.red{color:var(--red)}
-.kpi-val.amber{color:var(--amber)}
+/* ── Groww-style portfolio summary ── */
+.ps-wrap{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:14px;box-shadow:var(--shadow-sm)}
+.ps-main{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;padding:16px 20px}
+.ps-block{min-width:170px}
+.ps-label{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:1.2px;color:var(--muted);display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.ps-pnl{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ps-pnl-num{font-size:28px;font-weight:900;font-family:var(--mono);letter-spacing:-.5px;line-height:1}
+.ps-pnl-num.up{color:var(--green)}.ps-pnl-num.dn{color:var(--red)}.ps-pnl-num.flat{color:var(--text)}
+.ps-pnl-pct{font-size:13px;font-weight:800;font-family:var(--mono)}
+.ps-pnl-pct.up{color:var(--green)}.ps-pnl-pct.dn{color:var(--red)}.ps-pnl-pct.flat{color:var(--text-3)}
+.ps-note{font-size:9px;color:var(--amber);font-weight:600;margin-top:4px}
+.ps-stats{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.ps-stat{text-align:right}
+.ps-stat-label{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.ps-stat-val{font-size:15px;font-weight:800;font-family:var(--mono);color:var(--text-2);margin-top:2px}
+.ps-stat-val.up{color:var(--green)}.ps-stat-val.dn{color:var(--red)}
+.ps-greeks{display:inline-flex;align-items:center;gap:12px;padding:7px 12px;border-radius:10px;background:var(--card-2);border:1px solid var(--border);font-size:10px;font-family:var(--mono);color:var(--muted);flex-wrap:wrap}
+.ps-greeks b{color:var(--text)}
+.ps-greeks .div{width:1px;height:14px;background:var(--border-2)}
+.ps-safeexit{margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--amber-bg);border:1px solid var(--amber-border)}
+.ps-safeexit a{color:var(--amber);font-size:10px;font-weight:800;text-decoration:none}
+.ps-safeexit .sub{font-size:8px;color:var(--amber-2,#f59e0b);opacity:.8}
+.ps-unknown-tag{font-size:8px;color:var(--amber);font-weight:700;font-family:var(--mono);margin-top:2px}
+.ps-legend{display:flex;align-items:center;gap:10px;padding:7px 20px;border-top:1px solid var(--border-line,rgba(255,255,255,.04));font-size:9px;color:var(--text-3);flex-wrap:wrap}
+.ps-legend .ml{margin-left:auto;font-family:var(--mono)}
+/* Contribution bar (Groww-style stacked P&L weights) */
+.ps-contrib{display:flex;height:5px;background:var(--border-2)}
+.ps-contrib div{height:100%;transition:width .5s}
+.ps-contrib .pos-slice{background:var(--green);opacity:.65}
+.ps-contrib .neg-slice{background:var(--red);opacity:.65}
+.ps-contrib .flat-slice{background:var(--border-3)}
 
-/* ── Position cards ── */
+/* ── Position cards (Groww style) ── */
 .pos-cards{display:flex;flex-direction:column;gap:12px;margin-bottom:28px}
-.pos-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px 20px;transition:.15s;box-shadow:var(--shadow-sm)}
+.pos-card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px 18px;transition:.15s;box-shadow:var(--shadow-sm)}
 .pos-card:hover{border-color:var(--blue-border)}
 .pos-card.profit{border-left:3px solid var(--green)}
 .pos-card.loss{border-left:3px solid var(--red)}
 
-.pos-card-header{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
-.pos-instrument{font-size:15px;font-weight:900;color:var(--text);letter-spacing:.3px}
-.pos-type-badge{padding:3px 9px;border-radius:4px;font-size:10px;font-weight:800}
+/* Card header — instrument left, big P&L right (Groww look) */
+.gw-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.gw-instr{min-width:0}
+.gw-name{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.gw-index{font-size:15px;font-weight:900;color:var(--text)}
+.gw-opt{font-size:13px;font-weight:800;font-family:var(--mono)}
+.gw-opt.CE{color:var(--green)}
+.gw-opt.PE{color:var(--red)}
+.gw-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px}
+.gw-pnl{text-align:right;flex-shrink:0}
+.gw-pnl-num{font-size:17px;font-weight:900;font-family:var(--mono);line-height:1.1}
+.gw-pnl-num.up{color:var(--green)}.gw-pnl-num.dn{color:var(--red)}.gw-pnl-num.flat{color:var(--text-2)}
+.gw-pnl-pct{font-size:10px;font-weight:800;font-family:var(--mono);margin-top:2px}
+.gw-pnl-pct.up{color:var(--green)}.gw-pnl-pct.dn{color:var(--red)}.gw-pnl-pct.flat{color:var(--text-3)}
+
+/* Avg / LTP / SL / T1 mini-grid (mirrors React PosCard) */
+.gw-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+@media(max-width:480px){.gw-grid{grid-template-columns:repeat(2,1fr)}}
+.gw-mini{background:var(--card-2);border:1px solid var(--border);border-radius:8px;padding:7px 9px;min-width:0}
+.gw-mini-label{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+.gw-mini-val{font-size:13px;font-weight:900;color:var(--text-2);font-family:var(--mono);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gw-mini-val.amber{color:var(--amber)}
+
+/* Provenance row */
+.gw-prov{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;font-size:9px;color:var(--text-3)}
+.gw-notlive{font-size:8px;color:var(--amber);font-weight:700}
+.gw-time{margin-left:auto;font-family:var(--mono)}
+
+/* Card actions — Analyze / Edit (Groww) */
+.gw-actions{display:flex;gap:8px;margin-top:2px}
+.gw-btn{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:9px 10px;border-radius:9px;font-size:10px;font-weight:800;cursor:pointer;transition:.12s}
+.gw-btn.analyse{background:transparent;border:1px solid var(--border-2);color:var(--text-3)}
+.gw-btn.analyse:hover{border-color:var(--blue-border);color:var(--blue)}
+.gw-btn.edit{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green)}
+.gw-btn.edit:hover{filter:brightness(1.15)}
+.gw-btn.exit{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red)}
+.gw-btn.exit:hover{filter:brightness(1.1)}
+.gw-btn.risk{background:var(--cyan-bg);border:1px solid var(--cyan-bg);color:var(--cyan)}
+.gw-btn.risk:hover{filter:brightness(1.2)}
+.gw-btn:disabled{opacity:.45;cursor:default;filter:none}
+.gw-icon-btn{width:38px;height:38px;border-radius:9px;border:1px solid var(--border-2);background:var(--card-2);color:var(--text-3);display:inline-flex;align-items:center;justify-content:center;font-size:17px;font-weight:900;cursor:pointer;transition:.12s;flex-shrink:0}
+.gw-icon-btn:hover{border-color:var(--blue-border);color:var(--blue)}
+.gw-power{background:var(--red-bg);border-color:var(--red-border);color:var(--red)}
+.gw-power:hover{filter:brightness(1.1);color:var(--red)}
+.gw-menu-wrap{position:relative;flex-shrink:0}
+.gw-menu{position:absolute;right:0;top:42px;min-width:210px;background:var(--card);border:1px solid var(--border);border-radius:10px;box-shadow:var(--shadow-lg);padding:6px;display:none;z-index:20}
+.gw-menu.show{display:block}
+.gw-menu-item{width:100%;display:flex;align-items:center;gap:8px;background:transparent;border:0;color:var(--text-2);font-size:11px;font-weight:800;text-align:left;padding:9px 10px;border-radius:7px;cursor:pointer}
+.gw-menu-item:hover{background:var(--blue-bg);color:var(--blue)}
+.gw-menu-item.danger:hover{background:var(--red-bg);color:var(--red)}
+.gw-menu-note{padding:5px 10px 7px;font-size:9px;color:var(--muted);line-height:1.35;border-top:1px solid var(--border);margin-top:4px}
+
+/* Broker-style positions table */
+.pos-table-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:visible;box-shadow:var(--shadow-sm);margin-bottom:28px}
+.pos-table{width:100%;border-collapse:collapse;table-layout:fixed}
+.pos-table th{font-size:9px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.55px;padding:12px 14px;border-bottom:1px solid var(--border);text-align:left;background:var(--card-2)}
+.pos-table td{padding:14px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text-2);font-size:12px}
+.pos-table tr:last-child td{border-bottom:none}
+.pos-table .pos-card:hover td{background:var(--blue-bg)}
+.pos-table .contract-cell{width:34%}
+.pos-table .num{text-align:right;font-family:var(--mono)}
+.pos-table .actions-cell{text-align:right;width:104px;overflow:visible}
+.tbl-contract{display:flex;flex-direction:column;gap:7px;min-width:0}
+.tbl-contract-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tbl-contract-name{font-size:13px;font-weight:900;color:var(--text)}
+.tbl-subchips{display:flex;gap:6px;flex-wrap:wrap}
+.tbl-position{font-family:var(--mono);font-weight:900;color:var(--blue)}
+.tbl-small{font-size:9px;color:var(--muted);margin-top:3px;font-family:var(--mono)}
+.tbl-price{font-family:var(--mono);font-weight:900;color:var(--text-2)}
+.tbl-price.muted{color:var(--text-3);font-style:italic}
+.tbl-return{font-family:var(--mono);font-size:15px;font-weight:900}
+.tbl-return.up{color:var(--green)}.tbl-return.dn{color:var(--red)}.tbl-return.flat{color:var(--text-3)}
+.tbl-return-pct{font-family:var(--mono);font-size:10px;font-weight:800;margin-top:3px}
+.tbl-actions{display:flex;justify-content:flex-end;gap:8px;align-items:center}
+.tbl-detail-row{display:none}
+.tbl-detail-row.show{display:table-row}
+.tbl-detail-row td{background:var(--card-2);padding:12px 14px}
+.tbl-detail-grid{display:grid;grid-template-columns:1fr 1fr auto;gap:12px;align-items:end}
+.tbl-detail-row .adj-row{margin:0}
+.tbl-detail-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center}
+@media(max-width:760px){
+  .pos-table-wrap{overflow-x:auto}
+  .pos-table{min-width:760px}
+  .tbl-detail-grid{grid-template-columns:1fr;align-items:stretch}
+  .tbl-detail-actions{justify-content:flex-start}
+}
+
+/* Expanded detail section */
+.gw-detail{border-top:1px solid var(--border);margin-top:12px;padding-top:10px;font-size:10px;color:var(--muted)}
+.gw-duj{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px 14px;margin-bottom:8px}
+.gw-dl{display:flex;flex-direction:column}
+.gw-dl .k{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+.gw-dl .v{font-size:12px;font-weight:800;font-family:var(--mono);color:var(--text-2);margin-top:2px}
+.gw-dl .v.ce{color:var(--green)}
+.gw-dl .v.pe{color:var(--red)}
+
+/* ── Legacy chips (reused inside Groww cards) ── */
+.pos-type-badge{padding:2px 8px;border-radius:4px;font-size:9px;font-weight:800}
 .pos-type-ce{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
 .pos-type-pe{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
-.pos-time{font-size:10px;color:var(--muted);margin-left:auto}
 .pos-paper-chip{font-size:9px;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);padding:2px 7px;border-radius:3px;font-weight:800}
 .pos-live-chip{font-size:9px;background:var(--green-bg);border:1px solid var(--green-border);color:var(--green);padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-nrml-chip{font-size:9px;background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber);padding:2px 7px;border-radius:3px;font-weight:800}
+.pos-strat-chip{font-size:9px;background:var(--purple-bg);border:1px solid var(--purple-border);color:var(--purple);padding:2px 7px;border-radius:3px;font-weight:700}
+.pos-trail-chip{font-size:9px;background:var(--cyan-bg);border:1px solid var(--cyan-bg);color:var(--cyan);padding:2px 7px;border-radius:3px;font-weight:800}
+
+.gw-dl-meta{display:flex;flex-wrap:wrap;gap:8px}
+.gw-dl-meta .m{font-size:9px;color:var(--muted)}
+.gw-pnl-pts{font-size:9px;font-weight:700;font-family:var(--mono)}
+.gw-pnl-pts.p{color:var(--green)}.gw-pnl-pts.l{color:var(--red)}.gw-pnl-pts.flat{color:var(--text-3)}
 
 .pos-pnl-row{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
 .pos-ltp-label{font-size:10px;color:var(--muted);font-weight:700}
@@ -162,6 +285,47 @@
 @keyframes card-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .pos-card.new{animation:card-in .35s ease}
 
+/* ── Quote provenance chips (LIVE / STALE / SYNTHETIC / UNAVAILABLE) ── */
+.pos-quote-chip{display:inline-flex;align-items:center;gap:4px;font-size:8px;font-weight:800;padding:2px 7px;border-radius:3px;letter-spacing:.6px}
+.qc-live{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green)}
+.qc-stale{background:var(--amber-bg);border:1px solid var(--amber-border);color:var(--amber)}
+.qc-synthetic{background:var(--purple-bg);border:1px solid var(--purple-border);color:var(--purple)}
+.qc-unavailable{background:var(--card-2);border:1px solid var(--border-2);color:var(--text-3)}
+.qc-dot{width:5px;height:5px;border-radius:50%;display:inline-block}
+.qc-live .qc-dot{background:var(--green)}
+.qc-stale .qc-dot{background:var(--amber)}
+.qc-synthetic .qc-dot{background:var(--purple)}
+.qc-unavailable .qc-dot{background:var(--border-3)}
+.pos-quote-meta{font-size:9px;color:var(--text-3);font-family:var(--mono);display:inline-flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+.ltp-unavail{color:var(--text-3);font-style:italic}
+.ltp-unavail-msg{font-size:9px;color:var(--amber);font-weight:700;display:block;margin-top:2px}
+
+/* ── Analyse sheet (bottom drawer, Groww-style) ── */
+#analyse-overlay{position:fixed;inset:0;background:rgba(5,8,15,.72);backdrop-filter:blur(6px);z-index:9997;display:none;align-items:flex-end;justify-content:center}
+#analyse-overlay.show{display:flex}
+#analyse-sheet{width:100%;max-width:640px;background:var(--card);border:1px solid var(--border);border-top-left-radius:16px;border-top-right-radius:16px;box-shadow:0 -18px 60px rgba(0,0,0,.45);max-height:88vh;overflow-y:auto;animation:sheet-up .28s ease}
+@media(min-width:700px){#analyse-overlay{align-items:center}#analyse-sheet{border-radius:16px}}
+@keyframes sheet-up{from{opacity:0;transform:translateY(40px)}to{opacity:1;transform:none}}
+.an-head{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--border);padding:16px 20px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;z-index:2}
+.an-kicker{font-size:9px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--blue)}
+.an-title{font-size:17px;font-weight:900;color:var(--text);margin-top:2px;font-family:var(--mono)}
+.an-sub{font-size:9px;color:var(--text-3);font-family:var(--mono);margin-top:2px}
+.an-close{width:32px;height:32px;border-radius:9px;border:1px solid var(--border-2);background:transparent;color:var(--text-3);font-size:16px;cursor:pointer;flex-shrink:0}
+.an-close:hover{color:var(--text);border-color:var(--blue-border)}
+.an-body{padding:18px 20px 26px}
+.an-price-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:16px}
+@media(max-width:620px){.an-price-grid{grid-template-columns:repeat(3,1fr)}}
+.an-price{background:var(--card-2);border:1px solid var(--border);border-radius:9px;padding:8px 10px}
+.an-price-label{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:3px}
+.an-price-val{font-size:13px;font-weight:900;color:var(--text-2);font-family:var(--mono)}
+.an-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-line,rgba(255,255,255,.04))}
+.an-row:last-child{border-bottom:none}
+.an-row-label{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}
+.an-row-val{font-size:12px;font-weight:700;color:var(--text-2);font-family:var(--mono);text-align:right}
+.an-section{background:var(--card-2);border:1px solid var(--border);border-radius:10px;padding:10px 14px;margin-top:12px}
+.an-section-kicker{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:6px}
+.an-tq{border-top:1px solid var(--border);margin-top:8px;padding-top:8px}
+
 /* Flash animation for LTP updates */
 @keyframes flash-green{0%,100%{background:transparent}50%{background:var(--green-bg)}}
 @keyframes flash-red{0%,100%{background:transparent}50%{background:var(--red-bg)}}
@@ -216,27 +380,60 @@
     {% if not open_trades %}style="display:none"{% endif %}>Exit All Positions</button>
 </div>
 
-<!-- KPI STRIP -->
-<div class="kpi-strip" id="kpi-strip">
-  <div class="kpi-card">
-    <div class="kpi-label">Open Positions</div>
-    <div class="kpi-val" id="kpi-open">{{ summary.open_count }}</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-label">Capital Deployed</div>
-    <div class="kpi-val" id="kpi-invested">₹{{ summary.total_invested|floatformat:0 }}</div>
-  </div>
-  <div class="kpi-card">
-    <div class="kpi-label">Running P&L</div>
-    <div class="kpi-val {% if summary.total_pnl_rs >= 0 %}green{% else %}red{% endif %}" id="kpi-pnl">
-      {% if summary.total_pnl_rs >= 0 %}+{% endif %}₹{{ summary.total_pnl_rs|floatformat:0 }}
+<!-- GROWW PORTFOLIO SUMMARY -->
+<div class="ps-wrap" id="ps-wrap" {% if not open_trades %}style="display:none"{% endif %}>
+  <div class="ps-main">
+    <!-- Overall P&L (authoritative running day number: booked + unrealized) -->
+    <div class="ps-block">
+      <div class="ps-label">Overall P&L</div>
+      <div class="ps-pnl">
+        <span class="ps-pnl-num {% if summary.total_pnl_rs is None %}flat{% elif summary.total_pnl_rs >= 0 %}up{% else %}dn{% endif %}" id="ps-pnl">
+          {% if summary.total_pnl_rs is None %}₹—{% elif summary.total_pnl_rs >= 0 %}+{% endif %}{% if summary.total_pnl_rs is not None %}₹{{ summary.total_pnl_rs|floatformat:0 }}{% endif %}
+        </span>
+        {% if summary.total_pnl_pct is not None %}
+        <span class="ps-pnl-pct {% if summary.total_pnl_pct >= 0 %}up{% else %}dn{% endif %}" id="ps-pct">
+          {% if summary.total_pnl_pct >= 0 %}+{% endif %}{{ summary.total_pnl_pct|floatformat:2 }}%
+        </span>
+        {% endif %}
+      </div>
+      {% if summary.total_pnl_rs is None %}
+      <div class="ps-note">Live quotes unavailable — P&L needs a market quote</div>
+      {% endif %}
+    </div>
+
+    <!-- Stats -->
+    <div class="ps-stats">
+      <div class="ps-stat"><div class="ps-stat-label">Open</div><div class="ps-stat-val" id="ps-open">{{ summary.open_count }}</div></div>
+      <div class="ps-stat"><div class="ps-stat-label">Invested</div><div class="ps-stat-val" id="ps-invested">₹{{ summary.total_invested|floatformat:0 }}</div></div>
+      <div class="ps-stat"><div class="ps-stat-label">Booked today</div><div class="ps-stat-val {% if summary.today_pnl >= 0 %}up{% elif summary.today_pnl < 0 %}dn{% else %}flat{% endif %}" id="ps-booked">
+        {% if summary.today_pnl >= 0 %}+{% endif %}₹{{ summary.today_pnl|floatformat:0 }}
+      </div></div>
+    </div>
+
+    <!-- Net Greeks from portfolio -->
+    <div class="ps-greeks" id="ps-greeks">
+      <span>Δ <b id="ps-delta">—</b></span>
+      <span class="div"></span>
+      <span>Θ <b id="ps-theta">—</b></span>
+      <span class="div"></span>
+      <span>V <b id="ps-vega">—</b></span>
+    </div>
+
+    <!-- Safe Exit — authoritative bulk stop not in the backend → explicit unavailable -->
+    <div class="ps-safeexit">
+      <div>
+        <a href="/autotrade/broker-setup/">🛡 Set Auto Exit</a>
+        <div class="sub">Unavailable · Manage in Settings</div>
+      </div>
     </div>
   </div>
-  <div class="kpi-card">
-    <div class="kpi-label">Today's Booked P&L</div>
-    <div class="kpi-val {% if summary.today_pnl >= 0 %}green{% else %}red{% endif %}" id="kpi-today">
-      {% if summary.today_pnl >= 0 %}+{% endif %}₹{{ summary.today_pnl|floatformat:0 }}
-    </div>
+
+  <!-- Contribution bar (stacked P&L weights, Groww) -->
+  <div class="ps-contrib" id="ps-contrib"></div>
+
+  <div class="ps-legend">
+    <span>📄 Paper {{ summary.paper_count }} · Live {{ summary.live_count }}</span>
+    <span class="ml">Day P&L = booked today + unrealized on open quantity</span>
   </div>
 </div>
 
@@ -270,119 +467,132 @@
   </div>
 </div>
 
-<!-- POSITION CARDS -->
-<div class="pos-cards" id="pos-cards-wrap">
+<!-- POSITION TABLE (Groww style) -->
+<div class="pos-table-wrap" id="pos-cards-wrap" {% if not open_trades %}style="display:none"{% endif %}>
+<table class="pos-table">
+  <thead>
+    <tr>
+      <th class="contract-cell">Contract</th>
+      <th class="num">Position</th>
+      <th class="num">Average</th>
+      <th class="num">Market</th>
+      <th class="num">Returns</th>
+      <th class="actions-cell"></th>
+    </tr>
+  </thead>
+  <tbody id="pos-table-body">
 {% if open_trades %}
   {% for t in open_trades %}
-  <div class="pos-card {% if t.is_profit %}profit{% else %}loss{% endif %}" id="card-{{ t.id }}"
+  <tr class="pos-card {% if t.is_profit %}profit{% else %}loss{% endif %}" id="card-{{ t.id }}"
        data-paper="{{ t.paper_trade|yesno:'1,0' }}" data-index="{{ t.index }}" data-strike="{{ t.strike }}"
-       data-side="{{ t.option_type }}" data-entry="{{ t.entry_price }}" data-qty="{{ t.quantity }}">
-    <!-- Card header -->
-    <div class="pos-card-header">
-      <span class="pos-instrument">{{ t.index }} {{ t.strike }} {{ t.option_type }}</span>
-      <span class="pos-type-badge pos-type-{{ t.option_type|lower }}">{{ t.option_type }}</span>
-      {% if t.paper_trade %}<span class="pos-paper-chip">VIRTUAL</span>{% else %}<span class="pos-live-chip">LIVE</span>{% endif %}
-      {% if t.product_type == "NRML" %}<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>{% endif %}
-      <span class="pos-strat-chip">{{ t.strategy_label }}</span>
-      <span class="pos-trail-chip" id="trail-chip-{{ t.id }}"
-            {% if not t.half_exited and not t.trailing_sl_price %}style="display:none"{% endif %}>
-        {% if t.half_exited %}T1 BOOKED · TRAILING{% else %}TRAILING{% endif %}
-      </span>
-      <span class="pos-time" id="time-{{ t.id }}">{{ t.created_ist }}</span>
-    </div>
-
-    <!-- P&L row -->
-    <div class="pos-pnl-row">
-      <span class="pos-ltp-label">LTP</span>
-      <span class="pos-ltp" id="ltp-{{ t.id }}">₹{{ t.live_ltp }}</span>
-      <span style="color:var(--muted);font-size:11px">·</span>
-      <span class="pos-pnl-pts {% if t.is_profit %}p{% else %}l{% endif %}" id="pts-{{ t.id }}">
-        {% if t.live_pnl_pts >= 0 %}+{% endif %}{{ t.live_pnl_pts|floatformat:2 }} pts
-      </span>
-      <span style="color:var(--muted);font-size:11px">·</span>
-      <span class="pos-pnl-rs {% if t.is_profit %}p{% else %}l{% endif %}" id="pnl-{{ t.id }}">
-        {% if t.live_pnl_rs >= 0 %}+{% endif %}₹{{ t.live_pnl_rs|floatformat:0 }}
-      </span>
-      <span class="pos-pnl-pct {% if t.is_profit %}p{% else %}l{% endif %}" id="pct-{{ t.id }}">
-        {% if t.live_pnl_pct >= 0 %}+{% endif %}{{ t.live_pnl_pct|floatformat:1 }}%
-      </span>
-    </div>
-
-    <!-- Size row — how much is actually on the table, up front -->
-    <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-3);font-family:var(--mono);margin-top:2px">
-      <span><b style="color:var(--text)">{{ t.lots }}</b> lot{{ t.lots|pluralize }} × {{ t.lot_size }} = <b style="color:var(--text)">{{ t.quantity }}</b> qty</span>
-      <span>avg <b style="color:var(--text)">₹{{ t.entry_price|floatformat:2 }}</b></span>
-      <span>invested <b style="color:var(--text)">₹{% widthratio t.entry_price 1 t.quantity %}</b></span>
-    </div>
-
-    <!-- Progress bar: full SL → T2 span with entry & T1 markers -->
-    <div class="prog-wrap">
-      <div class="prog-labels">
-        <span style="color:var(--red)">SL ₹{{ t.sl_price|floatformat:0 }}</span>
-        <span style="color:var(--text-3)">Entry ₹{{ t.entry_price|floatformat:0 }}</span>
-        <span style="color:var(--green)">T1 ₹{{ t.target_price|floatformat:0 }}</span>
-        <span style="color:var(--purple)">T2 ₹{{ t.target2_price|floatformat:0 }}</span>
+       data-side="{{ t.option_type }}" data-entry="{{ t.entry_price }}" data-qty="{{ t.quantity }}"
+       data-lots="{{ t.lots }}" data-lot-size="{{ t.lot_size }}" data-product="{{ t.product_type|default:'MIS' }}"
+       data-member-ids="{{ t.member_ids|default:t.id }}">
+    <td class="contract-cell">
+      <div class="tbl-contract">
+        <div class="tbl-contract-main">
+          <span class="tbl-contract-name">{{ t.index }} {{ t.strike }} {{ t.option_type }}</span>
+          <span class="pos-type-badge pos-type-{{ t.option_type|lower }}">{{ t.option_type }}</span>
+        </div>
+        <div class="tbl-subchips">
+          {% if t.paper_trade %}<span class="pos-paper-chip">VIRTUAL</span>{% else %}<span class="pos-live-chip">LIVE</span>{% endif %}
+          {% if t.product_type == "NRML" %}<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>{% endif %}
+          <span class="pos-strat-chip">{{ t.strategy_label|default:"Manual" }}</span>
+          {% if t.member_count and t.member_count > 1 %}<span class="pos-live-chip">{{ t.member_count }} ORDERS AVG</span>{% endif %}
+          <span class="pos-quote-chip qc-{{ t.quote_status|lower }}" id="quote-chip-{{ t.id }}">
+            <span class="qc-dot"></span>{{ t.quote_status }}
+          </span>
+          <span class="pos-trail-chip" id="trail-chip-{{ t.id }}"
+                {% if not t.half_exited and not t.trailing_sl_price %}style="display:none"{% endif %}>
+            {% if t.half_exited %}T1 BOOKED · TRAILING{% else %}TRAILING{% endif %}
+          </span>
+        </div>
+        <div class="tbl-small" id="quote-meta-{{ t.id }}">
+          {% if t.quote_source %}{{ t.quote_source }}{% else %}—{% endif %}{% if t.quote_age_s is not None %} · {{ t.quote_age_s }}s ago{% endif %}
+        </div>
       </div>
-      <div class="prog-track">
-        <div class="prog-fill {% if t.is_profit %}p{% else %}l{% endif %}"
-             id="prog-{{ t.id }}" style="width:{{ t.span_pct }}%"></div>
-        <div class="prog-mark" style="left:{{ t.entry_pos }}%" title="Entry"></div>
-        <div class="prog-mark t1" style="left:{{ t.t1_pos }}%" title="T1"></div>
-        <div class="prog-thumb {% if t.is_profit %}p{% else %}l{% endif %}"
-             id="thumb-{{ t.id }}" style="left:{{ t.span_pct }}%"></div>
+    </td>
+    <td class="num">
+      <div class="tbl-position">+ {{ t.quantity }}</div>
+      <div class="tbl-small" id="time-{{ t.id }}">{{ t.created_ist }} · {{ t.lots }} lot{{ t.lots|pluralize }}</div>
+    </td>
+    <td class="num">
+      <div class="tbl-price" id="avg-{{ t.id }}">₹{{ t.entry_price|floatformat:2 }}</div>
+    </td>
+    <td class="num">
+      {% if t.live_ltp is not None %}
+      <div class="tbl-price" id="ltp-{{ t.id }}">₹{{ t.live_ltp|floatformat:2 }}</div>
+      {% else %}
+      <div class="tbl-price muted" id="ltp-{{ t.id }}">LTP unavailable</div>
+      {% endif %}
+    </td>
+    <td class="num">
+        {% if t.live_pnl_rs is not None %}
+        <div class="tbl-return {% if t.is_profit %}up{% else %}dn{% endif %}" id="pnl-{{ t.id }}">
+          {% if t.live_pnl_rs >= 0 %}+{% endif %}₹{{ t.live_pnl_rs|floatformat:0 }}
+        </div>
+        <div class="tbl-return-pct {% if t.is_profit %}up{% else %}dn{% endif %}" id="pct-{{ t.id }}">
+          {% if t.live_pnl_pct >= 0 %}+{% endif %}{{ t.live_pnl_pct|floatformat:1 }}%
+          <span class="gw-pnl-pts {% if t.is_profit %}p{% else %}l{% endif %}" id="pts-{{ t.id }}">
+            {% if t.live_pnl_pts >= 0 %}+{% endif %}{{ t.live_pnl_pts|floatformat:1 }} pts
+          </span>
+        </div>
+        {% else %}
+        <div class="tbl-return flat" id="pnl-{{ t.id }}">₹—</div>
+        <div class="tbl-return-pct flat" id="pct-{{ t.id }}">&nbsp;</div>
+        {% endif %}
+    </td>
+    <td class="actions-cell">
+      <div class="tbl-actions">
+        <button class="gw-icon-btn gw-power" onclick="exitTrade({{ t.id }})" title="Exit immediately at market price">⏻</button>
+        <div class="gw-menu-wrap">
+          <button class="gw-icon-btn" onclick="toggleActionsMenu({{ t.id }})" title="More actions">⋮</button>
+          <div class="gw-menu" id="menu-{{ t.id }}">
+            <button class="gw-menu-item" onclick="openAnalyse({{ t.id }})">📊 Analyse</button>
+            <button class="gw-menu-item" onclick="averagePosition({{ t.id }}, 1)">＋ Average / Buy 1 more lot</button>
+            <button class="gw-menu-item" onclick="toggleDetail({{ t.id }}); closeActionsMenus();">⚙ Modify orders</button>
+            <button class="gw-menu-item" onclick="slToCost({{ t.id }}, {{ t.entry_price }})">↘ Move SL to cost</button>
+            <button class="gw-menu-item" onclick="trailToLtp({{ t.id }})">↗ Lock 90% of LTP</button>
+            <button class="gw-menu-item danger" onclick="exitTrade({{ t.id }})">⏻ Exit now</button>
+            <div class="gw-menu-note">Average combines the extra buy into this same record and recalculates Avg, SL, T1, qty, and lots.</div>
+          </div>
+        </div>
       </div>
-    </div>
-
-    <!-- Price boxes -->
-    <div class="pos-price-grid">
-      <div class="pricebox entry">
-        <div class="pricebox-label">Entry</div>
-        <div class="pricebox-val">₹{{ t.entry_price|floatformat:2 }}</div>
+    </td>
+  </tr>
+  <tr class="tbl-detail-row" id="detail-{{ t.id }}">
+    <td colspan="6">
+      <div class="tbl-detail-grid">
+        <div class="adj-row">
+          <span class="adj-label">SL</span>
+          <button class="adj-btn minus" onclick="adjustSL({{ t.id }}, -0.5)">−</button>
+          <input class="adj-input" id="sl-inp-{{ t.id }}" type="number" value="{{ t.sl_price|floatformat:2 }}" step="0.5" min="1">
+          <button class="adj-btn plus" onclick="adjustSL({{ t.id }}, 0.5)">+</button>
+          <button class="adj-btn save" onclick="saveSL({{ t.id }})">Save</button>
+          <span id="sl-msg-{{ t.id }}" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>
+        </div>
+        <div class="adj-row">
+          <span class="adj-label">T1</span>
+          <button class="adj-btn minus" onclick="adjustTarget({{ t.id }}, -0.5)">−</button>
+          <input class="adj-input" id="tgt-inp-{{ t.id }}" type="number" value="{{ t.target_price|floatformat:2 }}" step="0.5" min="1">
+          <button class="adj-btn plus" onclick="adjustTarget({{ t.id }}, 0.5)">+</button>
+          <button class="adj-btn save" onclick="saveTarget({{ t.id }})">Save</button>
+          <span id="tgt-msg-{{ t.id }}" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>
+        </div>
+        <div class="tbl-detail-actions">
+          <button class="gw-btn edit" onclick="averagePosition({{ t.id }}, 1)">Average +1 Lot</button>
+          <button class="gw-btn risk" onclick="slToCost({{ t.id }}, {{ t.entry_price }})">SL → Cost</button>
+          <button class="gw-btn risk" onclick="trailToLtp({{ t.id }})">Lock 90% of LTP</button>
+        </div>
       </div>
-      <div class="pricebox sl">
-        <div class="pricebox-label">Stop Loss</div>
-        <div class="pricebox-val" id="sl-disp-{{ t.id }}">₹{{ t.sl_price|floatformat:2 }}</div>
-      </div>
-      <div class="pricebox tgt">
-        <div class="pricebox-label">Target 1</div>
-        <div class="pricebox-val" id="t1-disp-{{ t.id }}">₹{{ t.target_price|floatformat:2 }}</div>
-      </div>
-      <div class="pricebox" style="border-color:rgba(99,102,241,.15)">
-        <div class="pricebox-label" style="color:var(--muted)">Target 2</div>
-        <div class="pricebox-val" style="color:var(--purple)" id="t2-disp-{{ t.id }}">₹{{ t.target2_price|floatformat:0 }}</div>
-      </div>
-    </div>
-
-    <!-- Adjust SL -->
-    <div class="adj-row">
-      <span class="adj-label">SL</span>
-      <button class="adj-btn minus" onclick="adjustSL({{ t.id }}, -0.5)">−</button>
-      <input class="adj-input" id="sl-inp-{{ t.id }}" type="number" value="{{ t.sl_price|floatformat:2 }}" step="0.5" min="1">
-      <button class="adj-btn plus" onclick="adjustSL({{ t.id }}, 0.5)">+</button>
-      <button class="adj-btn save" onclick="saveSL({{ t.id }})">Save</button>
-      <span id="sl-msg-{{ t.id }}" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>
-    </div>
-    <!-- Adjust Target -->
-    <div class="adj-row">
-      <span class="adj-label">T1</span>
-      <button class="adj-btn minus" onclick="adjustTarget({{ t.id }}, -0.5)">−</button>
-      <input class="adj-input" id="tgt-inp-{{ t.id }}" type="number" value="{{ t.target_price|floatformat:2 }}" step="0.5" min="1">
-      <button class="adj-btn plus" onclick="adjustTarget({{ t.id }}, 0.5)">+</button>
-      <button class="adj-btn save" onclick="saveTarget({{ t.id }})">Save</button>
-      <span id="tgt-msg-{{ t.id }}" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>
-    </div>
-
-    <!-- Actions -->
-    <div class="pos-actions">
-      <button class="btn-exit" onclick="exitTrade({{ t.id }})">Exit Position</button>
-      <button class="btn-quick" onclick="slToCost({{ t.id }}, {{ t.entry_price }})" title="Move stop-loss to entry price — position becomes risk-free">SL → Cost</button>
-      <button class="btn-quick" onclick="trailToLtp({{ t.id }})" title="Move stop-loss to 10% below current LTP — locks in most of the gain">Lock 90% of LTP</button>
-      <span style="font-size:10px;color:var(--muted);align-self:center;margin-left:auto">Lots: {{ t.lots }} · Qty: {{ t.quantity }}</span>
-    </div>
-  </div>
+    </td>
+  </tr>
   {% endfor %}
-
-{% else %}
+{% endif %}
+  </tbody>
+</table>
+</div>
+{% if not open_trades %}
   <!-- Empty state -->
   <div class="empty-state">
     <div class="empty-icon">📭</div>
@@ -398,7 +608,6 @@
     </div>
   </div>
 {% endif %}
-</div>
 
 <!-- TRADE HISTORY -->
 {% if closed_trades %}
@@ -440,6 +649,23 @@
 <div id="pos-toast"></div>
 {% csrf_token %}
 
+<!-- ANALYSE SHEET — read-only broker-trade detail, Groww-style drawer -->
+<div id="analyse-overlay">
+  <div id="analyse-sheet">
+    <div class="an-head">
+      <div>
+        <div class="an-kicker">Position Analysis</div>
+        <div class="an-title" id="an-instrument">—</div>
+        <div class="an-sub" id="an-sub">—</div>
+      </div>
+      <button class="an-close" onclick="closeAnalyse()" aria-label="Close">✕</button>
+    </div>
+    <div class="an-body" id="an-body">
+      <div style="text-align:center;color:var(--muted);padding:32px 0;font-size:12px">Loading…</div>
+    </div>
+  </div>
+</div>
+
 <script>
 var _posData = {};  // trade_id → position dict
 var _countdown = 5;
@@ -470,6 +696,22 @@ function applyFilter() {
     c.style.display = show ? '' : 'none';
   });
 }
+
+function closeActionsMenus() {
+  document.querySelectorAll('.gw-menu.show').forEach(function(m) { m.classList.remove('show'); });
+}
+
+function toggleActionsMenu(id) {
+  var menu = document.getElementById('menu-' + id);
+  if (!menu) return;
+  var wasOpen = menu.classList.contains('show');
+  closeActionsMenus();
+  if (!wasOpen) menu.classList.add('show');
+}
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest || !e.target.closest('.gw-menu-wrap')) closeActionsMenus();
+});
 
 // Quick risk actions — reuse the existing save endpoints
 function slToCost(id, entry) {
@@ -514,7 +756,15 @@ function fetchPositions() {
     .then(r => r.json())
     .then(data => {
       if (ring) ring.classList.remove('spinning');
+      window._lastPositions = data.positions || [];
       updateKPIs(data.summary);
+      var portHead = document.getElementById('ps-delta');
+      if (portHead && data.portfolio) {
+        var pf = data.portfolio;
+        setEl('ps-delta', pf.net_delta != null ? pf.net_delta.toFixed(1) : '—');
+        setEl('ps-theta', pf.net_theta != null ? pf.net_theta.toFixed(0) : '—');
+        setEl('ps-vega', pf.net_vega != null ? pf.net_vega.toFixed(0) : '—');
+      }
       updateCards(data.positions);
       if (data.portfolio) {
         var p = data.portfolio;
@@ -541,19 +791,44 @@ function fetchPositions() {
 }
 
 function updateKPIs(s) {
-  var sign = s.total_pnl_rs >= 0 ? '+' : '';
-  var sign2 = s.today_pnl >= 0 ? '+' : '';
-  setEl('kpi-open', s.open_count);
-  setEl('kpi-invested', '₹' + fmt0(s.total_invested));
-  var pnlEl = document.getElementById('kpi-pnl');
+  // ── Groww portfolio summary ──
+  var wrap = document.getElementById('ps-wrap');
+  if (wrap) wrap.style.display = s.open_count ? '' : 'none';
+  setEl('ps-open', s.open_count);
+  setEl('ps-invested', '₹' + fmt0(s.total_invested));
+
+  var pnlEl = document.getElementById('ps-pnl');
   if (pnlEl) {
-    pnlEl.textContent = sign + '₹' + fmt0(s.total_pnl_rs);
-    pnlEl.className = 'kpi-val ' + (s.total_pnl_rs >= 0 ? 'green' : 'red');
+    var known = s.total_pnl_rs != null;
+    pnlEl.textContent = known ? (s.total_pnl_rs >= 0 ? '+' : '') + '₹' + fmt0(s.total_pnl_rs) : '₹—';
+    pnlEl.className = 'ps-pnl-num ' + (known ? (s.total_pnl_rs >= 0 ? 'up' : 'dn') : 'flat');
   }
-  var todayEl = document.getElementById('kpi-today');
-  if (todayEl) {
-    todayEl.textContent = sign2 + '₹' + fmt0(s.today_pnl);
-    todayEl.className = 'kpi-val ' + (s.today_pnl >= 0 ? 'green' : 'red');
+  var pctEl = document.getElementById('ps-pct');
+  if (pctEl) {
+    if (s.total_pnl_pct != null) {
+      pctEl.textContent = (s.total_pnl_pct >= 0 ? '+' : '') + s.total_pnl_pct.toFixed(2) + '%';
+      pctEl.className = 'ps-pnl-pct ' + (s.total_pnl_pct >= 0 ? 'up' : 'dn');
+    } else {
+      pctEl.textContent = '';
+      pctEl.className = 'ps-pnl-pct flat';
+    }
+  }
+  setEl('ps-booked', (s.today_pnl >= 0 ? '+' : '') + '₹' + fmt0(s.today_pnl));
+  var bookEl = document.getElementById('ps-booked');
+  if (bookEl) bookEl.className = 'ps-stat-val ' + (s.today_pnl > 0 ? 'up' : s.today_pnl < 0 ? 'dn' : 'flat');
+
+  // Contribution bar (Groww stacked P&L weights) — needs positions
+  if (window._lastPositions && window._lastPositions.length > 1) {
+    var total = window._lastPositions.reduce(function(a, p) { return a + Math.abs(p.pnl_rs || 0); }, 0);
+    var bar = document.getElementById('ps-contrib');
+    if (bar && total > 0) {
+      var html = '';
+      window._lastPositions.forEach(function(p) {
+        var cls = (p.pnl_rs || 0) > 0 ? 'pos-slice' : (p.pnl_rs || 0) < 0 ? 'neg-slice' : 'flat-slice';
+        html += '<div class="' + cls + '" style="width:' + (Math.abs(p.pnl_rs || 0) / total * 100) + '%" title="' + p.index + ' ' + p.option_type + ' ' + p.strike + ': ' + fmt0(p.pnl_rs) + '"></div>';
+      });
+      bar.innerHTML = html;
+    }
   }
 }
 
@@ -570,7 +845,11 @@ function updateCards(positions) {
     if (!liveIds[cid]) {
       card.style.opacity = '0.25';
       card.style.transition = 'opacity .5s';
-      setTimeout(function() { card.remove(); }, 550);
+      setTimeout(function() {
+        var detail = document.getElementById('detail-' + cid);
+        if (detail) detail.remove();
+        card.remove();
+      }, 550);
       var old = _posData[cid];
       showToast(
         (old ? old.index + ' ' + old.strike + old.option_type : 'A position') +
@@ -583,6 +862,8 @@ function updateCards(positions) {
   // Toggle empty state + the MTM bar (placeholder dashes = dead space)
   var emptyEl = document.querySelector('.empty-state');
   if (emptyEl) emptyEl.style.display = positions.length ? 'none' : '';
+  var tableWrap = document.getElementById('pos-cards-wrap');
+  if (tableWrap) tableWrap.style.display = positions.length ? '' : 'none';
   var mtmBar = document.getElementById('mtm-bar');
   if (mtmBar) mtmBar.style.display = positions.length ? 'flex' : 'none';
 
@@ -590,7 +871,7 @@ function updateCards(positions) {
   // the user watches) — previously required a manual page refresh.
   positions.forEach(function(p) {
     if (!document.getElementById('card-' + p.id)) {
-      var wrap = document.getElementById('pos-cards-wrap');
+      var wrap = document.getElementById('pos-table-body');
       if (wrap) {
         wrap.insertAdjacentHTML('afterbegin', buildCard(p));
         showToast('New position: ' + p.index + ' ' + p.strike + p.option_type, 'rgba(59,130,246,.45)');
@@ -607,50 +888,77 @@ function updateCards(positions) {
     var prev = _posData[id];
     _posData[id] = p;
 
+    // LTP minicell (id ltp-{id})
+    var card = document.getElementById('card-' + id);
+    if (card) {
+      card.setAttribute('data-entry', p.entry_price);
+      card.setAttribute('data-qty', p.quantity);
+      card.setAttribute('data-lots', p.lots);
+      card.setAttribute('data-lot-size', p.lot_size || '');
+      card.setAttribute('data-product', p.product_type || 'MIS');
+      card.setAttribute('data-member-ids', (p.member_ids || [p.id]).join ? (p.member_ids || [p.id]).join(',') : (p.member_ids || p.id));
+    }
+    var avgEl = document.getElementById('avg-' + id);
+    if (avgEl) avgEl.textContent = '₹' + p.entry_price.toFixed(2);
+    var slDispNow = document.getElementById('sl-disp-' + id);
+    if (slDispNow) slDispNow.textContent = '₹' + p.sl_price.toFixed(2);
+    var t1DispNow = document.getElementById('t1-disp-' + id);
+    if (t1DispNow) t1DispNow.textContent = '₹' + p.target_price.toFixed(2);
+    var slInpNow = document.getElementById('sl-inp-' + id);
+    if (slInpNow && document.activeElement !== slInpNow) slInpNow.value = p.sl_price.toFixed(2);
+    var t1InpNow = document.getElementById('tgt-inp-' + id);
+    if (t1InpNow && document.activeElement !== t1InpNow) t1InpNow.value = p.target_price.toFixed(2);
+    var timeNow = document.getElementById('time-' + id);
+    if (timeNow) timeNow.textContent = (p.created_at || '') + ' · ' + p.lots + ' lot' + (p.lots === 1 ? '' : 's') + ' × ' + (p.lot_size || '') + ' = ' + p.quantity + ' qty';
+
     var ltpEl = document.getElementById('ltp-' + id);
     if (ltpEl) {
-      var prevLtp = prev ? prev.ltp : null;
-      ltpEl.textContent = '₹' + p.ltp.toFixed(2);
-      if (prevLtp !== null) {
-        var card = document.getElementById('card-' + id);
-        if (p.ltp > prevLtp) {
-          ltpEl.classList.add('flash-up');
-          setTimeout(() => ltpEl.classList.remove('flash-up'), 400);
-        } else if (p.ltp < prevLtp) {
-          ltpEl.classList.add('flash-dn');
-          setTimeout(() => ltpEl.classList.remove('flash-dn'), 400);
+      if (p.ltp != null) {
+        var prevLtp = prev ? prev.ltp : null;
+        ltpEl.textContent = '₹' + p.ltp.toFixed(2);
+        ltpEl.className = 'tbl-price';
+        if (prevLtp != null) {
+          if (p.ltp > prevLtp) {
+            ltpEl.classList.add('flash-up');
+            setTimeout(function(){ ltpEl.classList.remove('flash-up'); }, 400);
+          } else if (p.ltp < prevLtp) {
+            ltpEl.classList.add('flash-dn');
+            setTimeout(function(){ ltpEl.classList.remove('flash-dn'); }, 400);
+          }
         }
+      } else {
+        ltpEl.textContent = 'LTP unavailable';
+        ltpEl.className = 'tbl-price muted';
       }
     }
 
-    var ptsEl = document.getElementById('pts-' + id);
-    if (ptsEl) {
-      var s = p.pnl_pts >= 0 ? '+' : '';
-      ptsEl.textContent = s + p.pnl_pts.toFixed(2) + ' pts';
-      ptsEl.className = 'pos-pnl-pts ' + (p.pnl_pts >= 0 ? 'p' : 'l');
-    }
-
+    // P&L header (groww) — #pnl-{id} is the big number, #pts-{id} points,
+    // #pct-{id} is the pct in the header sub-line
     var pnlEl = document.getElementById('pnl-' + id);
-    if (pnlEl) {
-      var s = p.pnl_rs >= 0 ? '+' : '';
-      pnlEl.textContent = s + '₹' + fmt0(p.pnl_rs);
-      pnlEl.className = 'pos-pnl-rs ' + (p.pnl_rs >= 0 ? 'p' : 'l');
-    }
-
     var pctEl = document.getElementById('pct-' + id);
+    var ptsEl = document.getElementById('pts-' + id);
+    var known = p.pnl_rs != null;
+    if (pnlEl) {
+      pnlEl.textContent = known ? (p.pnl_rs >= 0 ? '+' : '') + '₹' + fmt0(p.pnl_rs) : '₹—';
+      pnlEl.className = 'tbl-return ' + (known ? (p.pnl_rs >= 0 ? 'up' : 'dn') : 'flat');
+    }
     if (pctEl) {
-      var s = p.pnl_pct >= 0 ? '+' : '';
-      pctEl.textContent = s + p.pnl_pct.toFixed(1) + '%';
-      pctEl.className = 'pos-pnl-pct ' + (p.pnl_pct >= 0 ? 'p' : 'l');
+      pctEl.textContent = known ? (p.pnl_pct >= 0 ? '+' : '') + p.pnl_pct.toFixed(1) + '%' : '';
+      pctEl.className = 'tbl-return-pct ' + (known ? (p.pnl_pct >= 0 ? 'up' : 'dn') : 'flat');
+    }
+    if (ptsEl) {
+      ptsEl.textContent = known ? (p.pnl_pts >= 0 ? '+' : '') + p.pnl_pts.toFixed(1) + ' pts' : '';
+      ptsEl.className = 'gw-pnl-pts ' + (known ? (p.pnl_pts >= 0 ? 'p' : 'l') : 'flat');
     }
 
     // Progress on the full SL→T2 span (matches server-rendered bar)
     var span = (p.target2_price || p.target_price * 1.25) - p.sl_price;
-    var prog = span > 0 ? Math.max(0, Math.min(100, (p.ltp - p.sl_price) / span * 100)) : 0;
+    var _barLtp = p.ltp != null ? p.ltp : p.entry_price;
+    var prog = span > 0 ? Math.max(0, Math.min(100, (_barLtp - p.sl_price) / span * 100)) : 0;
     var progEl = document.getElementById('prog-' + id);
     var thumbEl = document.getElementById('thumb-' + id);
-    if (progEl) { progEl.style.width = prog + '%'; progEl.className = 'prog-fill ' + (p.pnl_rs >= 0 ? 'p' : 'l'); }
-    if (thumbEl) { thumbEl.style.left = prog + '%'; thumbEl.className = 'prog-thumb ' + (p.pnl_rs >= 0 ? 'p' : 'l'); }
+    if (progEl) { progEl.style.width = prog + '%'; progEl.className = 'prog-fill ' + ((p.pnl_rs != null && p.pnl_rs >= 0) ? 'p' : 'l'); }
+    if (thumbEl) { thumbEl.style.left = prog + '%'; thumbEl.className = 'prog-thumb ' + ((p.pnl_rs != null && p.pnl_rs >= 0) ? 'p' : 'l'); }
 
     // Trailing status chip + effective SL display
     var trailChip = document.getElementById('trail-chip-' + id);
@@ -667,90 +975,95 @@ function updateCards(positions) {
       if (slDisp) slDisp.textContent = '₹' + p.trailing_sl.toFixed(2) + ' ⇡';
     }
 
+    // Quote provenance chip (LIVE/STALE/SYNTHETIC/UNAVAILABLE)
+    var qChip = document.getElementById('quote-chip-' + id);
+    if (qChip && p.quote_status) {
+      qChip.className = 'pos-quote-chip qc-' + p.quote_status.toLowerCase();
+      qChip.innerHTML = '<span class="qc-dot"></span>' + p.quote_status;
+    }
+    var qSrc = document.getElementById('quote-src-' + id);
+    if (qSrc) qSrc.textContent = p.quote_source || '—';
+    var qAge = document.getElementById('quote-age-' + id);
+    if (qAge && p.quote_age_s != null) qAge.textContent = p.quote_age_s + 's ago';
+    var qMeta = document.getElementById('quote-meta-' + id);
+    if (qMeta) qMeta.textContent = (p.quote_source || '—') + (p.quote_age_s != null ? ' · ' + p.quote_age_s + 's ago' : '');
+
     // Card border (keep new-card animation class off after first update)
-    var card = document.getElementById('card-' + id);
     if (card) {
       var isPaper = card.getAttribute('data-paper');
-      card.className = 'pos-card ' + (p.pnl_rs >= 0 ? 'profit' : 'loss');
+      card.className = 'pos-card ' + ((p.pnl_rs != null && p.pnl_rs >= 0) ? 'profit' : 'loss');
       card.setAttribute('data-paper', isPaper);
     }
   });
 }
 
-// Build a full position card for trades opened after page load.
+// Build a full position card for trades opened after page load (Groww style).
 function buildCard(p) {
   var esc = function(s) { return String(s == null ? '' : s); };
-  var profitCls = p.pnl_rs >= 0 ? 'profit' : 'loss';
-  var pl = p.pnl_rs >= 0 ? 'p' : 'l';
+  var profitCls = p.pnl_rs != null ? (p.pnl_rs >= 0 ? 'profit' : 'loss') : 'loss';
+  var known = p.pnl_rs != null;
+  var pnlCls = known ? (p.pnl_rs >= 0 ? 'up' : 'dn') : 'flat';
   var span = (p.target2_price || p.target_price * 1.25) - p.sl_price;
-  var pos = function(v) { return span > 0 ? Math.max(0, Math.min(100, (v - p.sl_price) / span * 100)).toFixed(1) : 0; };
+  var _barLtp = p.ltp != null ? p.ltp : p.entry_price;
+  var pos = function(v) { return span > 0 ? Math.max(0, Math.min(100, (v - p.sl_price) / span * 100)).toFixed(1) : '0'; };
+  var lots = p.lots || Math.round(p.quantity / (p.lot_size || 65));
+
   var chips = '';
   if (p.paper_trade) chips += '<span class="pos-paper-chip">VIRTUAL</span>';
   else chips += '<span class="pos-live-chip">LIVE</span>';
   if (p.product_type === 'NRML') chips += '<span class="pos-nrml-chip">🌙 OVERNIGHT NRML</span>';
   chips += '<span class="pos-strat-chip">' + esc(p.strategy_label || 'Manual') + '</span>';
+  if ((p.member_count || 1) > 1) chips += '<span class="pos-live-chip">' + p.member_count + ' ORDERS AVG</span>';
+  var _qc = (p.quote_status || 'UNAVAILABLE').toLowerCase();
+  chips += '<span class="pos-quote-chip qc-' + _qc + '" id="quote-chip-' + p.id + '"><span class="qc-dot"></span>' + esc(p.quote_status || 'UNAVAILABLE') + '</span>';
   chips += '<span class="pos-trail-chip" id="trail-chip-' + p.id + '" style="display:none"></span>';
-  return '<div class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '" data-index="' + esc(p.index) + '" data-strike="' + esc(p.strike) + '" data-side="' + esc(p.option_type) + '" data-entry="' + p.entry_price + '" data-qty="' + p.quantity + '">'
-    + '<div class="pos-card-header">'
-    +   '<span class="pos-instrument">' + esc(p.index) + ' ' + esc(p.strike) + ' ' + esc(p.option_type) + '</span>'
-    +   '<span class="pos-type-badge pos-type-' + esc(p.option_type).toLowerCase() + '">' + esc(p.option_type) + '</span>'
-    +   chips
-    +   '<span class="pos-time" id="time-' + p.id + '">' + esc(p.created_at) + '</span>'
-    + '</div>'
-    + '<div class="pos-pnl-row">'
-    +   '<span class="pos-ltp-label">LTP</span><span class="pos-ltp" id="ltp-' + p.id + '">₹' + p.ltp.toFixed(2) + '</span>'
-    +   '<span style="color:var(--muted);font-size:11px">·</span>'
-    +   '<span class="pos-pnl-pts ' + pl + '" id="pts-' + p.id + '">' + (p.pnl_pts >= 0 ? '+' : '') + p.pnl_pts.toFixed(2) + ' pts</span>'
-    +   '<span style="color:var(--muted);font-size:11px">·</span>'
-    +   '<span class="pos-pnl-rs ' + pl + '" id="pnl-' + p.id + '">' + (p.pnl_rs >= 0 ? '+' : '') + '₹' + fmt0(p.pnl_rs) + '</span>'
-    +   '<span class="pos-pnl-pct ' + pl + '" id="pct-' + p.id + '">' + (p.pnl_pct >= 0 ? '+' : '') + p.pnl_pct.toFixed(1) + '%</span>'
-    + '</div>'
-    + '<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-3);font-family:var(--mono);margin-top:2px">'
-    +   '<span><b style="color:var(--text)">' + (p.lots || Math.round(p.quantity / (p.lot_size || 65))) + '</b> lots × ' + (p.lot_size || '') + ' = <b style="color:var(--text)">' + p.quantity + '</b> qty</span>'
-    +   '<span>avg <b style="color:var(--text)">₹' + Number(p.entry_price).toFixed(2) + '</b></span>'
-    +   '<span>invested <b style="color:var(--text)">₹' + Math.round(p.entry_price * p.quantity).toLocaleString('en-IN') + '</b></span>'
-    + '</div>'
-    + '<div class="prog-wrap">'
-    +   '<div class="prog-labels">'
-    +     '<span style="color:var(--red)">SL ₹' + Math.round(p.sl_price) + '</span>'
-    +     '<span style="color:var(--text-3)">Entry ₹' + Math.round(p.entry_price) + '</span>'
-    +     '<span style="color:var(--green)">T1 ₹' + Math.round(p.target_price) + '</span>'
-    +     '<span style="color:var(--purple)">T2 ₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</span>'
-    +   '</div>'
-    +   '<div class="prog-track">'
-    +     '<div class="prog-fill ' + pl + '" id="prog-' + p.id + '" style="width:' + pos(p.ltp) + '%"></div>'
-    +     '<div class="prog-mark" style="left:' + pos(p.entry_price) + '%"></div>'
-    +     '<div class="prog-mark t1" style="left:' + pos(p.target_price) + '%"></div>'
-    +     '<div class="prog-thumb ' + pl + '" id="thumb-' + p.id + '" style="left:' + pos(p.ltp) + '%"></div>'
-    +   '</div>'
-    + '</div>'
-    + '<div class="pos-price-grid">'
-    +   '<div class="pricebox entry"><div class="pricebox-label">Entry</div><div class="pricebox-val">₹' + p.entry_price.toFixed(2) + '</div></div>'
-    +   '<div class="pricebox sl"><div class="pricebox-label">Stop Loss</div><div class="pricebox-val" id="sl-disp-' + p.id + '">₹' + p.sl_price.toFixed(2) + '</div></div>'
-    +   '<div class="pricebox tgt"><div class="pricebox-label">Target 1</div><div class="pricebox-val" id="t1-disp-' + p.id + '">₹' + p.target_price.toFixed(2) + '</div></div>'
-    +   '<div class="pricebox" style="border-color:rgba(99,102,241,.15)"><div class="pricebox-label" style="color:var(--muted)">Target 2</div><div class="pricebox-val" style="color:var(--purple)">₹' + Math.round(p.target2_price || p.target_price * 1.25) + '</div></div>'
-    + '</div>'
-    + '<div class="adj-row"><span class="adj-label">SL</span>'
-    +   '<button class="adj-btn minus" onclick="adjustSL(' + p.id + ', -0.5)">−</button>'
-    +   '<input class="adj-input" id="sl-inp-' + p.id + '" type="number" value="' + p.sl_price.toFixed(2) + '" step="0.5" min="1">'
-    +   '<button class="adj-btn plus" onclick="adjustSL(' + p.id + ', 0.5)">+</button>'
-    +   '<button class="adj-btn save" onclick="saveSL(' + p.id + ')">Save</button>'
-    +   '<span id="sl-msg-' + p.id + '" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>'
-    + '</div>'
-    + '<div class="adj-row"><span class="adj-label">T1</span>'
-    +   '<button class="adj-btn minus" onclick="adjustTarget(' + p.id + ', -0.5)">−</button>'
-    +   '<input class="adj-input" id="tgt-inp-' + p.id + '" type="number" value="' + p.target_price.toFixed(2) + '" step="0.5" min="1">'
-    +   '<button class="adj-btn plus" onclick="adjustTarget(' + p.id + ', 0.5)">+</button>'
-    +   '<button class="adj-btn save" onclick="saveTarget(' + p.id + ')">Save</button>'
-    +   '<span id="tgt-msg-' + p.id + '" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span>'
-    + '</div>'
-    + '<div class="pos-actions">'
-    +   '<button class="btn-exit" onclick="exitTrade(' + p.id + ')">Exit Position</button>'
-    +   '<button class="btn-quick" onclick="slToCost(' + p.id + ', ' + p.entry_price + ')">SL → Cost</button>'
-    +   '<button class="btn-quick" onclick="trailToLtp(' + p.id + ')">Lock 90% of LTP</button>'
-    +   '<span style="font-size:10px;color:var(--muted);align-self:center;margin-left:auto">Lots: ' + p.lots + ' · Qty: ' + p.quantity + '</span>'
-    + '</div>'
-    + '</div>';
+
+  var pnlHtml = known
+    ? '<div class="tbl-return ' + pnlCls + '" id="pnl-' + p.id + '">' + (p.pnl_rs >= 0 ? '+' : '') + '₹' + fmt0(p.pnl_rs) + '</div>'
+    +   '<div class="tbl-return-pct ' + pnlCls + '" id="pct-' + p.id + '">' + (p.pnl_pct >= 0 ? '+' : '') + p.pnl_pct.toFixed(1) + '%'
+    +     '<span class="gw-pnl-pts ' + (p.pnl_pts >= 0 ? 'p' : 'l') + '" id="pts-' + p.id + '">' + (p.pnl_pts >= 0 ? '+' : '') + p.pnl_pts.toFixed(1) + ' pts</span></div>'
+    : '<div class="tbl-return flat" id="pnl-' + p.id + '">₹—</div>'
+    +   '<div class="tbl-return-pct flat" id="pct-' + p.id + '">&nbsp;</div>';
+
+  var ltpCell = p.ltp != null
+    ? '<div class="tbl-price" id="ltp-' + p.id + '">₹' + p.ltp.toFixed(2) + '</div>'
+    : '<div class="tbl-price muted" id="ltp-' + p.id + '">LTP unavailable</div>';
+
+  var memberIds = esc((p.member_ids || [p.id]).join ? (p.member_ids || [p.id]).join(',') : (p.member_ids || p.id));
+
+  return '<tr class="pos-card new ' + profitCls + '" id="card-' + p.id + '" data-paper="' + (p.paper_trade ? '1' : '0') + '" data-index="' + esc(p.index) + '" data-strike="' + esc(p.strike) + '" data-side="' + esc(p.option_type) + '" data-entry="' + p.entry_price + '" data-qty="' + p.quantity + '" data-lots="' + lots + '" data-lot-size="' + (p.lot_size || '') + '" data-product="' + esc(p.product_type || 'MIS') + '" data-member-ids="' + memberIds + '">'
+    + '<td class="contract-cell"><div class="tbl-contract">'
+    +   '<div class="tbl-contract-main"><span class="tbl-contract-name">' + esc(p.index) + ' ' + esc(p.strike) + ' ' + esc(p.option_type) + '</span><span class="pos-type-badge pos-type-' + esc(p.option_type).toLowerCase() + '">' + esc(p.option_type) + '</span></div>'
+    +   '<div class="tbl-subchips">' + chips + '</div>'
+    +   '<div class="tbl-small" id="quote-meta-' + p.id + '">' + esc(p.quote_source || '—') + (p.quote_age_s != null ? ' · ' + p.quote_age_s + 's ago' : '') + '</div>'
+    + '</div></td>'
+    + '<td class="num"><div class="tbl-position">+ ' + p.quantity + '</div><div class="tbl-small" id="time-' + p.id + '">' + esc(p.created_at) + ' · ' + lots + ' lot' + (lots === 1 ? '' : 's') + '</div></td>'
+    + '<td class="num"><div class="tbl-price" id="avg-' + p.id + '">₹' + p.entry_price.toFixed(2) + '</div></td>'
+    + '<td class="num">' + ltpCell + '</td>'
+    + '<td class="num">' + pnlHtml + '</td>'
+    + '<td class="actions-cell"><div class="tbl-actions">'
+    +   '<button class="gw-icon-btn gw-power" onclick="exitTrade(' + p.id + ')" title="Exit immediately at market price">⏻</button>'
+    +   '<div class="gw-menu-wrap"><button class="gw-icon-btn" onclick="toggleActionsMenu(' + p.id + ')" title="More actions">⋮</button>'
+    +     '<div class="gw-menu" id="menu-' + p.id + '">'
+    +       '<button class="gw-menu-item" onclick="openAnalyse(' + p.id + ')">📊 Analyse</button>'
+    +       '<button class="gw-menu-item" onclick="averagePosition(' + p.id + ', 1)">＋ Average / Buy 1 more lot</button>'
+    +       '<button class="gw-menu-item" onclick="toggleDetail(' + p.id + '); closeActionsMenus();">⚙ Modify orders</button>'
+    +       '<button class="gw-menu-item" onclick="slToCost(' + p.id + ', ' + p.entry_price + ')">↘ Move SL to cost</button>'
+    +       '<button class="gw-menu-item" onclick="trailToLtp(' + p.id + ')">↗ Lock 90% of LTP</button>'
+    +       '<button class="gw-menu-item danger" onclick="exitTrade(' + p.id + ')">⏻ Exit now</button>'
+    +       '<div class="gw-menu-note">Average combines the extra buy into this same record and recalculates Avg, SL, T1, qty, and lots.</div>'
+    +     '</div></div>'
+    + '</div></td></tr>'
+    + '<tr class="tbl-detail-row" id="detail-' + p.id + '"><td colspan="6"><div class="tbl-detail-grid">'
+    + '<div class="adj-row"><span class="adj-label">SL</span><button class="adj-btn minus" onclick="adjustSL(' + p.id + ', -0.5)">−</button><input class="adj-input" id="sl-inp-' + p.id + '" type="number" value="' + p.sl_price.toFixed(2) + '" step="0.5" min="1"><button class="adj-btn plus" onclick="adjustSL(' + p.id + ', 0.5)">+</button><button class="adj-btn save" onclick="saveSL(' + p.id + ')">Save</button><span id="sl-msg-' + p.id + '" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span></div>'
+    + '<div class="adj-row"><span class="adj-label">T1</span><button class="adj-btn minus" onclick="adjustTarget(' + p.id + ', -0.5)">−</button><input class="adj-input" id="tgt-inp-' + p.id + '" type="number" value="' + p.target_price.toFixed(2) + '" step="0.5" min="1"><button class="adj-btn plus" onclick="adjustTarget(' + p.id + ', 0.5)">+</button><button class="adj-btn save" onclick="saveTarget(' + p.id + ')">Save</button><span id="tgt-msg-' + p.id + '" style="font-size:10px;color:var(--green);opacity:0;transition:opacity .3s"></span></div>'
+    + '<div class="tbl-detail-actions"><button class="gw-btn edit" onclick="averagePosition(' + p.id + ', 1)">Average +1 Lot</button><button class="gw-btn risk" onclick="slToCost(' + p.id + ', ' + p.entry_price + ')">SL → Cost</button><button class="gw-btn risk" onclick="trailToLtp(' + p.id + ')">Lock 90% of LTP</button></div>'
+    + '</div></td></tr>';
+}
+
+function toggleDetail(id) {
+  var d = document.getElementById('detail-' + id);
+  if (d) d.classList.toggle('show');
 }
 
 function setEl(id, val) {
@@ -776,29 +1089,44 @@ function saveSL(id) {
   var csrf = getCookie('csrftoken');
   if (!csrf) { alert('Session expired. Refresh.'); return; }
   var val = parseFloat(inp.value);
-  fetch('/autotrade/api/position/' + id + '/update-sl/', {
+  var card = document.getElementById('card-' + id);
+  var ids = card && card.getAttribute('data-member-ids')
+    ? card.getAttribute('data-member-ids').split(',').filter(Boolean)
+    : [String(id)];
+  Promise.all(ids.map(function(rowId) {
+    return fetch('/autotrade/api/position/' + rowId + '/update-sl/', {
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'},
     credentials: 'same-origin',
     body: JSON.stringify({sl: val})
-  }).then(function(r) {
+    }).then(function(r) {
     return r.text().then(function(text) {
       var data;
       try { data = text ? JSON.parse(text) : {}; } catch(e) {
         throw new Error('Invalid response');
       }
+      if (!data.ok) throw new Error(data.error || 'Error');
+      return data;
+    });
+    });
+  })).then(function() {
       var msgEl = document.getElementById('sl-msg-' + id);
       if (msgEl) {
-        msgEl.textContent = data.ok ? '✓ Saved' : '✗ ' + (data.error || 'Error');
-        msgEl.style.color = data.ok ? '#4ade80' : '#f87171';
+        msgEl.textContent = '✓ Saved';
+        msgEl.style.color = '#4ade80';
         msgEl.style.opacity = 1;
         setTimeout(function() { msgEl.style.opacity = 0; }, 2000);
       }
-      if (data.ok) {
-        var dispEl = document.getElementById('sl-disp-' + id);
-        if (dispEl) dispEl.textContent = '₹' + val.toFixed(2);
+      var dispEl = document.getElementById('sl-disp-' + id);
+      if (dispEl) dispEl.textContent = '₹' + val.toFixed(2);
+  }).catch(function(e) {
+      var msgEl = document.getElementById('sl-msg-' + id);
+      if (msgEl) {
+        msgEl.textContent = '✗ ' + (e.message || 'Error');
+        msgEl.style.color = '#f87171';
+        msgEl.style.opacity = 1;
+        setTimeout(function() { msgEl.style.opacity = 0; }, 2500);
       }
-    });
   });
 }
 
@@ -814,63 +1142,115 @@ function saveTarget(id) {
   var csrf = getCookie('csrftoken');
   if (!csrf) { alert('Session expired. Refresh.'); return; }
   var val = parseFloat(inp.value);
-  fetch('/autotrade/api/position/' + id + '/update-target/', {
+  var card = document.getElementById('card-' + id);
+  var ids = card && card.getAttribute('data-member-ids')
+    ? card.getAttribute('data-member-ids').split(',').filter(Boolean)
+    : [String(id)];
+  Promise.all(ids.map(function(rowId) {
+    return fetch('/autotrade/api/position/' + rowId + '/update-target/', {
     method: 'POST',
     headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'},
     credentials: 'same-origin',
     body: JSON.stringify({target: val})
-  }).then(function(r) {
+    }).then(function(r) {
     return r.text().then(function(text) {
       var data;
       try { data = text ? JSON.parse(text) : {}; } catch(e) {
         throw new Error('Invalid response');
       }
+      if (!data.ok) throw new Error(data.error || 'Error');
+      return data;
+    });
+    });
+  })).then(function() {
       var msgEl = document.getElementById('tgt-msg-' + id);
       if (msgEl) {
-        msgEl.textContent = data.ok ? '✓ Saved' : '✗ ' + (data.error || 'Error');
-        msgEl.style.color = data.ok ? '#4ade80' : '#f87171';
+        msgEl.textContent = '✓ Saved';
+        msgEl.style.color = '#4ade80';
         msgEl.style.opacity = 1;
         setTimeout(function() { msgEl.style.opacity = 0; }, 2000);
       }
-      if (data.ok) {
-        var dispEl = document.getElementById('t1-disp-' + id);
-        if (dispEl) dispEl.textContent = '₹' + val.toFixed(2);
+      var dispEl = document.getElementById('t1-disp-' + id);
+      if (dispEl) dispEl.textContent = '₹' + val.toFixed(2);
+  }).catch(function(e) {
+      var msgEl = document.getElementById('tgt-msg-' + id);
+      if (msgEl) {
+        msgEl.textContent = '✗ ' + (e.message || 'Error');
+        msgEl.style.color = '#f87171';
+        msgEl.style.opacity = 1;
+        setTimeout(function() { msgEl.style.opacity = 0; }, 2500);
       }
+  });
+}
+
+function averagePosition(id, lots) {
+  closeActionsMenus();
+  var csrf = getCookie('csrftoken');
+  if (!csrf) { alert('Session expired. Refresh the page and try again.'); return; }
+  var card = document.getElementById('card-' + id);
+  if (card) card.style.opacity = '0.65';
+  fetch('/autotrade/api/position/' + id + '/average/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'},
+    credentials: 'same-origin',
+    body: JSON.stringify({lots: lots || 1})
+  }).then(function(r) {
+    return r.text().then(function(text) {
+      var data;
+      try { data = text ? JSON.parse(text) : {}; } catch(e) { throw new Error('Server error. Try again.'); }
+      if (!data.ok) throw new Error(data.error || data.message || 'Average failed.');
+      showToast(data.message || 'Position averaged', 'rgba(34,197,94,.45)');
+      fetchPositions();
     });
+  }).catch(function(e) {
+    showToast(e.message || 'Average failed', 'rgba(239,68,68,.45)');
+  }).finally(function() {
+    if (card) card.style.opacity = '';
   });
 }
 
 // ── Exit single trade ──
 function exitTrade(id) {
-  if (!confirm('Exit this position at market price?')) return;
+  closeActionsMenus();
   var csrf = getCookie('csrftoken');
   if (!csrf) {
     alert('Session expired. Refresh the page and try again.');
     return;
   }
-  fetch('/autotrade/exit/' + id + '/', {
+  var card = document.getElementById('card-' + id);
+  if (card) card.style.opacity = '0.45';
+  var ids = card && card.getAttribute('data-member-ids')
+    ? card.getAttribute('data-member-ids').split(',').filter(Boolean)
+    : [String(id)];
+  Promise.all(ids.map(function(exitId) {
+    return fetch('/autotrade/exit/' + exitId + '/', {
     method: 'POST',
     headers: {'X-CSRFToken': csrf, 'X-Requested-With': 'XMLHttpRequest'},
     credentials: 'same-origin'
-  }).then(function(r) {
+    }).then(function(r) {
     return r.text().then(function(text) {
       var data;
       try { data = text ? JSON.parse(text) : {}; } catch(e) {
         throw new Error(r.status === 403 ? 'Session expired. Refresh and try again.' : 'Server error. Try again.');
       }
-      if (data.ok) {
-        var card = document.getElementById('card-' + id);
-        if (card) {
-          card.style.opacity = '0.3';
-          card.style.transition = 'opacity .4s';
-          setTimeout(function() { card.remove(); fetchPositions(); }, 500);
-        }
-      } else {
-        alert('Exit failed: ' + (data.error || data.message || 'Unknown error'));
-      }
+      if (!data.ok) throw new Error(data.error || data.message || 'Unknown error');
+      return data;
     });
+    });
+  })).then(function(results) {
+    if (card) {
+      card.style.opacity = '0.3';
+      card.style.transition = 'opacity .4s';
+      setTimeout(function() { card.remove(); fetchPositions(); }, 500);
+    }
+    showToast(
+      (ids.length > 1 ? ids.length + ' orders exited' : 'Position exited') +
+      ' @ ₹' + Number((results[0] || {}).exit_price || 0).toFixed(2),
+      'rgba(34,197,94,.45)'
+    );
   }).catch(function(e) {
-    alert(e.message || 'Network error. Try again.');
+    if (card) card.style.opacity = '';
+    showToast('Exit failed: ' + (e.message || 'Network error. Try again.'), 'rgba(239,68,68,.45)');
   });
 }
 
@@ -982,6 +1362,7 @@ function updateCardPrice(c, v) {
   var entry = parseFloat(c.getAttribute('data-entry'));
   var qty = parseInt(c.getAttribute('data-qty'));
   var pts = v - entry, rs = pts * qty, pct = entry ? pts / entry * 100 : 0;
+  var cls = rs >= 0 ? 'up' : 'dn';
   var el = document.getElementById('ltp-' + id);
   if (el) {
     var old = parseFloat((el.textContent || '').replace(/[₹,]/g, ''));
@@ -992,11 +1373,11 @@ function updateCardPrice(c, v) {
     el.textContent = '₹' + v.toFixed(2);
   }
   var pe = document.getElementById('pts-' + id);
-  if (pe) pe.textContent = (pts >= 0 ? '+' : '') + pts.toFixed(2) + ' pts';
+  if (pe) { pe.textContent = (pts >= 0 ? '+' : '') + pts.toFixed(2) + ' pts'; pe.className = 'gw-pnl-pts ' + cls; }
   var re = document.getElementById('pnl-' + id);
-  if (re) re.textContent = (rs >= 0 ? '+' : '') + '₹' + Math.round(rs).toLocaleString('en-IN');
+  if (re) { re.textContent = (rs >= 0 ? '+' : '') + '₹' + Math.round(rs).toLocaleString('en-IN'); re.className = 'tbl-return ' + cls; }
   var pc = document.getElementById('pct-' + id);
-  if (pc) pc.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%';
+  if (pc) { pc.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(1) + '%'; pc.className = 'tbl-return-pct ' + cls; }
 }
 
 // ── Broker-style tick stream — one WebSocket per index with an open
@@ -1058,6 +1439,80 @@ function fastTick() {
         });
       }).catch(function(){});
   });
+}
+
+// ── Analyse sheet (read-only trade detail, Groww-style) ─────────────────────
+function openAnalyse(id) {
+  var overlay = document.getElementById('analyse-overlay');
+  var body = document.getElementById('an-body');
+  var inst = document.getElementById('an-instrument');
+  var sub = document.getElementById('an-sub');
+  if (!overlay || !body) return;
+  overlay.classList.add('show');
+  inst.textContent = 'Loading…';
+  sub.textContent = '';
+  body.innerHTML = '<div style="text-align:center;color:var(--muted);padding:32px 0;font-size:12px">Loading…</div>';
+  fetch('/autotrade/api/trade/' + id + '/detail/')
+    .then(function(r) { return r.json(); })
+    .then(function(d) { populateAnalyse(d); })
+    .catch(function() { body.innerHTML = '<div style="text-align:center;color:var(--red);padding:32px 0">Failed to load trade detail.</div>'; });
+}
+
+function closeAnalyse() {
+  var overlay = document.getElementById('analyse-overlay');
+  if (overlay) overlay.classList.remove('show');
+}
+
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape') closeAnalyse();
+});
+
+function populateAnalyse(d) {
+  var inst = document.getElementById('an-instrument');
+  var sub = document.getElementById('an-sub');
+  var body = document.getElementById('an-body');
+  if (!inst || !body) return;
+  inst.textContent = d.instrument || d.index + ' ' + d.strike + ' ' + d.option_type;
+  sub.textContent = (d.strategy_name || 'Manual') + ' · ' + (d.paper_trade ? 'VIRTUAL' : 'LIVE') + ' · ' + (d.status_label || d.status);
+
+  var tqp = '';
+  if (d.trigger_quote) {
+    var tq = d.trigger_quote;
+    tqp = '<div class="an-section an-tq">'
+      + '<div class="an-section-kicker">Trigger Quote</div>'
+      + '<div class="an-row"><span class="an-row-label">LTP</span><span class="an-row-val">₹' + (tq.ltp != null ? Number(tq.ltp).toFixed(2) : '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">BID</span><span class="an-row-val">₹' + (tq.bid != null ? Number(tq.bid).toFixed(2) : '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">ASK</span><span class="an-row-val">₹' + (tq.ask != null ? Number(tq.ask).toFixed(2) : '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">MID</span><span class="an-row-val">₹' + (tq.mid != null ? Number(tq.mid).toFixed(2) : '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">SOURCE</span><span class="an-row-val">' + (tq.source || '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">DATA SOURCE</span><span class="an-row-val">' + (tq.data_source || '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">PROVENANCE</span><span class="an-row-val">' + (tq.provenance || '—') + '</span></div>'
+      + '<div class="an-row"><span class="an-row-label">AGE</span><span class="an-row-val">' + (tq.age_s != null ? tq.age_s + 's' : '—') + '</span></div>'
+      + '</div>';
+  }
+
+  var mfl = d.max_favorable_ltp != null ? '₹' + Number(d.max_favorable_ltp).toFixed(2) : '—';
+  var mal = d.max_adverse_ltp != null ? '₹' + Number(d.max_adverse_ltp).toFixed(2) : '—';
+
+  body.innerHTML = '<div class="an-price-grid">'
+    + '<div class="an-price"><div class="an-price-label">Entry</div><div class="an-price-val">₹' + Number(d.entry_price).toFixed(2) + '</div></div>'
+    + '<div class="an-price"><div class="an-price-label">Stop Loss</div><div class="an-price-val">₹' + Number(d.sl_price).toFixed(2) + '</div></div>'
+    + '<div class="an-price"><div class="an-price-label">Target</div><div class="an-price-val">₹' + Number(d.target_price).toFixed(2) + '</div></div>'
+    + (d.exit_price ? '<div class="an-price"><div class="an-price-label">Exit</div><div class="an-price-val">₹' + Number(d.exit_price).toFixed(2) + '</div></div>' : '')
+    + '<div class="an-price"><div class="an-price-label">Qty</div><div class="an-price-val">' + d.quantity + '</div></div>'
+    + '<div class="an-price"><div class="an-price-label">Lots</div><div class="an-price-val">' + d.lots + '</div></div>'
+    + '</div>'
+    + '<div class="an-row"><span class="an-row-label">P&L</span><span class="an-row-val" style="color:' + (d.pnl >= 0 ? 'var(--green)' : 'var(--red)') + '">'
+    + (d.pnl >= 0 ? '+' : '') + '₹' + Number(d.pnl).toFixed(2) + '</span></div>'
+    + '<div class="an-row"><span class="an-row-label">Max favorable</span><span class="an-row-val">' + mfl + '</span></div>'
+    + '<div class="an-row"><span class="an-row-label">Max adverse</span><span class="an-row-val">' + mal + '</span></div>'
+    + '<div class="an-row"><span class="an-row-label">Opened</span><span class="an-row-val">' + (d.created_at || '—') + '</span></div>'
+    + (d.closed_at ? '<div class="an-row"><span class="an-row-label">Closed</span><span class="an-row-val">' + d.closed_at + '</span></div>' : '')
+    + '<div class="an-row"><span class="an-row-label">Exit reason</span><span class="an-row-val">' + (d.exit_reason || '—') + '</span></div>'
+    + '<div class="an-row"><span class="an-row-label">Order type</span><span class="an-row-val">' + (d.order_type || 'MIS') + '</span></div>'
+    + '<div class="an-row"><span class="an-row-label">Buy order</span><span class="an-row-val" style="font-size:9px">' + (d.buy_order_id || '—') + '</span></div>'
+    + '<div class="an-row"><span class="an-row-label">SL order</span><span class="an-row-val" style="font-size:9px">' + (d.sl_order_id || '—') + '</span></div>'
+    + tqp;
 }
 
 document.addEventListener('DOMContentLoaded', function() {

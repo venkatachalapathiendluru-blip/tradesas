@@ -1,6 +1,8 @@
 """JSON API endpoints for portfolio module."""
 
 import json
+import logging
+
 import pytz
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST, require_GET
@@ -786,6 +788,25 @@ def trade_detail(request, trade_id):
             "created_at": t.created_at.strftime("%I:%M %p"),
             "created_date": t.created_at.strftime("%d %b %Y"),
             "closed_at": t.closed_at.strftime("%I:%M %p") if t.closed_at else None,
+            # ── trigger-quote observability (SL/TARGET telemetry) ──────────
+            "trigger_quote": (
+                {
+                    "ltp": float(t.exit_trigger_ltp),
+                    "bid": float(t.exit_trigger_bid) if t.exit_trigger_bid else None,
+                    "ask": float(t.exit_trigger_ask) if t.exit_trigger_ask else None,
+                    "mid": float(t.exit_trigger_mid) if t.exit_trigger_mid else None,
+                    "source": t.exit_trigger_source or None,
+                    "data_source": t.exit_trigger_data_source or None,
+                    "instrument_key": t.exit_trigger_instrument_key or None,
+                    "received_at": t.exit_trigger_received_at or None,
+                    "age_s": t.exit_trigger_age_s,
+                    "provenance": t.exit_trigger_provenance or None,
+                }
+                if t.exit_trigger_ltp is not None
+                else None
+            ),
+            "max_favorable_ltp": float(t.max_favorable_ltp) if t.max_favorable_ltp else None,
+            "max_adverse_ltp": float(t.max_adverse_ltp) if t.max_adverse_ltp else None,
         }
     )
 
@@ -1585,10 +1606,20 @@ def save_strategy(request):
 
 @csrf_exempt
 def tradingview_webhook(request):
-    """Receive TradingView alert webhooks and execute orders via AutoTrade.
+    """Receive TradingView alert webhooks — informational ingestion ONLY.
 
-    Payload: {"token": "<webhook_token>", "action": "BUY_CE|BUY_PE|EXIT",
-              "index": "NIFTY", "strike": 23500, "lots": 1}
+    Approved phase-9 decision D2: TradingView is REMOVED/DISABLED as an
+    execution mechanism. This endpoint can never:
+      * close live broker positions
+      * submit broker orders (BUY or SELL)
+      * bypass the canonical autotrade execution gateway
+      * modify SL / targets / quantity / open positions (paper or live)
+
+    It exists solely so alert software receives an acknowledgement and the
+    event is recorded in the access log. No position is created, modified,
+    or closed here; no broker API is called.
+
+    Payload: {"token": "<webhook_token>", "action": "...", ...}
     """
     if request.method != "POST":
         return JsonResponse({"error": "POST only"}, status=405)
@@ -1605,39 +1636,27 @@ def tradingview_webhook(request):
 
     try:
         profile = AutoTradeProfile.objects.get(webhook_token=token)
-        user = profile.user
     except AutoTradeProfile.DoesNotExist:
         return JsonResponse({"error": "Invalid token"}, status=403)
 
-    action = body.get("action", "").upper()
-    index = body.get("index", "NIFTY").upper()
-    strike = int(body.get("strike", 0))
-    lots = int(body.get("lots", 1))
+    action = (body.get("action") or "").upper()
+    index = (body.get("index") or "").upper()
 
-    if action in ("BUY_CE", "BUY_PE"):
-        option_type = "CE" if action == "BUY_CE" else "PE"
-        try:
-            from .services.upstox_orders import place_option_order
-            result = place_option_order(profile, index, option_type, strike, lots, "BUY", source="webhook")
-        except Exception as e:
-            result = {"ok": False, "error": str(e)}
-        return JsonResponse({
-            "ok": result.get("ok", False),
-            "action": action,
-            "index": index,
-            "strike": strike,
-            "result": result,
-        })
+    logger = logging.getLogger("autotrade.webhook")
+    logger.info(
+        "TradingView webhook received (informational only, no execution): "
+        "user=%s action=%s index=%s",
+        profile.user_id, action or "<none>", index or "<none>",
+    )
 
-    elif action == "EXIT":
-        from .models import AutoTrade
-        open_trades = AutoTrade.objects.filter(user=user, status="OPEN", index=index)
-        closed = []
-        for t in open_trades:
-            t.exit_reason = "WEBHOOK"
-            t.status = "CLOSED"
-            t.save(update_fields=["exit_reason", "status"])
-            closed.append(t.id)
-        return JsonResponse({"ok": True, "closed": closed, "count": len(closed)})
-
-    return JsonResponse({"error": f"Unknown action: {action}"}, status=400)
+    return JsonResponse({
+        "ok": True,
+        "acknowledged": True,
+        "executed": False,
+        "message": (
+            "TradingView webhook is DISABLED as an execution mechanism "
+            "(phase 9 decision D2). Event received for logging only — no "
+            "position was created, modified, or closed, and no broker order "
+            "was submitted. Use AutoTrade's canonical gateway for execution."
+        ),
+    })

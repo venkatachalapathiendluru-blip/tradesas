@@ -19,6 +19,22 @@ def _get_or_create_profile(user):
     return profile
 
 
+def _manual_exit_allowed_now():
+    """Manual exits need a real market tape; never simulate off-hours fills."""
+    import pytz
+
+    now = timezone.now().astimezone(pytz.timezone("Asia/Kolkata"))
+    if now.weekday() >= 5:
+        return False, "Market closed (weekend). F&O exit is allowed 9:15 AM - 3:40 PM IST, Mon-Fri."
+    mins = now.hour * 60 + now.minute
+    if not (555 <= mins <= 940):  # 9:15 - 15:40, NSE Equity Derivatives
+        return False, (
+            f"Market closed (now {now.strftime('%H:%M')} IST). F&O exit is allowed "
+            "9:15 AM - 3:40 PM IST, Mon-Fri."
+        )
+    return True, ""
+
+
 # ── Dashboard ─────────────────────────────────────────────────────────────────
 
 
@@ -654,16 +670,31 @@ def manual_exit(request, trade_id):
     except AutoTrade.DoesNotExist:
         return JsonResponse({"ok": False, "error": "Trade not found."})
 
+    exit_ok, exit_reason = _manual_exit_allowed_now()
+    if not exit_ok:
+        return JsonResponse({"ok": False, "error": exit_reason}, status=400)
+
     if trade.paper_trade:
         from .tasks import _ltp_from_cache
 
         ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
-        exit_price = float(ltp) if ltp else float(trade.entry_price)
+        if not ltp:
+            return JsonResponse(
+                {"ok": False, "error": "Live price unavailable. Exit was not completed."},
+                status=409,
+            )
+        exit_price = float(ltp)
     else:
         try:
             from .tasks import _execute_live_market_exit, _ltp_for_trade
 
-            exit_price = float(_ltp_for_trade(trade) or trade.entry_price)
+            ltp = _ltp_for_trade(trade)
+            if not ltp:
+                return JsonResponse(
+                    {"ok": False, "error": "Live price unavailable. Exit was not completed."},
+                    status=409,
+                )
+            exit_price = float(ltp)
             _execute_live_market_exit(trade, exit_price)
         except Exception as exc:
             return JsonResponse({"ok": False, "error": str(exc)})
@@ -716,6 +747,138 @@ def _strategy_label_from_ref(signal_ref: str) -> str:
     return "Manual"
 
 
+def _group_key_from_trade(t):
+    return (
+        t.index,
+        int(t.strike),
+        str(t.option_type).upper(),
+        bool(t.paper_trade),
+        t.product_type or "MIS",
+    )
+
+
+def _group_open_trade_objects(trades):
+    """Present same-contract open rows as one broker-style net position."""
+    grouped = {}
+    for t in trades:
+        grouped.setdefault(_group_key_from_trade(t), []).append(t)
+
+    out = []
+    for rows in grouped.values():
+        primary = rows[0]
+        qty = sum(int(r.quantity or 0) for r in rows)
+        if qty <= 0:
+            out.append(primary)
+            continue
+
+        primary.member_ids = ",".join(str(r.id) for r in rows)
+        primary.member_count = len(rows)
+        primary.lots = sum(int(r.lots or 0) for r in rows)
+        primary.quantity = qty
+        primary.entry_price = round(
+            sum(float(r.entry_price or 0) * int(r.quantity or 0) for r in rows) / qty,
+            2,
+        )
+        primary.sl_price = round(
+            sum(float(r.sl_price or 0) * int(r.quantity or 0) for r in rows) / qty,
+            2,
+        )
+        primary.target_price = round(
+            sum(float(r.target_price or 0) * int(r.quantity or 0) for r in rows) / qty,
+            2,
+        )
+        primary.target2_price = round(
+            sum(float(getattr(r, "target2_price", None) or float(r.target_price or 0) * 1.25) * int(r.quantity or 0) for r in rows) / qty,
+            2,
+        )
+        live_ltps = [getattr(r, "live_ltp", None) for r in rows]
+        primary.live_ltp = next((v for v in live_ltps if v is not None), None)
+        pnl_vals = [getattr(r, "live_pnl_rs", None) for r in rows]
+        if all(v is not None for v in pnl_vals):
+            primary.live_pnl_rs = round(sum(float(v) for v in pnl_vals), 2)
+            primary.live_pnl_pts = (
+                round(float(primary.live_ltp) - float(primary.entry_price), 2)
+                if primary.live_ltp is not None
+                else None
+            )
+            primary.live_pnl_pct = (
+                round(primary.live_pnl_pts / float(primary.entry_price) * 100, 2)
+                if primary.live_pnl_pts is not None and float(primary.entry_price)
+                else None
+            )
+            primary.is_profit = primary.live_pnl_rs >= 0
+        else:
+            primary.live_pnl_rs = primary.live_pnl_pts = primary.live_pnl_pct = None
+            primary.is_profit = False
+
+        primary.half_exited = any(bool(getattr(r, "half_exited", False)) for r in rows)
+        trailing = [float(r.trailing_sl_price) for r in rows if r.trailing_sl_price]
+        primary.trailing_sl_price = max(trailing) if trailing else None
+        strategy_label = getattr(primary, "strategy_label", None) or _strategy_label_from_ref(primary.signal_ref)
+        primary.strategy_label = strategy_label if len(rows) == 1 else f"{strategy_label} · {len(rows)} orders"
+        span = float(primary.target2_price or 0) - float(primary.sl_price or 0)
+        bar_ltp = 0 if primary.live_ltp is None else float(primary.live_ltp)
+        if span > 0:
+            primary.span_pct = round(min(100, max(0, (bar_ltp - float(primary.sl_price)) / span * 100)), 1)
+            primary.entry_pos = round(min(100, max(0, (float(primary.entry_price) - float(primary.sl_price)) / span * 100)), 1)
+            primary.t1_pos = round(min(100, max(0, (float(primary.target_price) - float(primary.sl_price)) / span * 100)), 1)
+        else:
+            primary.span_pct, primary.entry_pos, primary.t1_pos = 0, 0, 100
+        out.append(primary)
+    return out
+
+
+def _position_group_key(p):
+    return (
+        p["index"],
+        int(p["strike"]),
+        str(p["option_type"]).upper(),
+        bool(p["paper_trade"]),
+        p.get("product_type") or "MIS",
+    )
+
+
+def _group_position_dicts(positions):
+    grouped = {}
+    for p in positions:
+        grouped.setdefault(_position_group_key(p), []).append(p)
+
+    out = []
+    for rows in grouped.values():
+        primary = dict(rows[0])
+        qty = sum(int(r.get("quantity") or 0) for r in rows)
+        if qty <= 0:
+            out.append(primary)
+            continue
+        primary["member_ids"] = [int(r["id"]) for r in rows]
+        primary["member_count"] = len(rows)
+        primary["lots"] = sum(int(r.get("lots") or 0) for r in rows)
+        primary["quantity"] = qty
+        primary["entry_price"] = round(sum(float(r["entry_price"]) * int(r["quantity"]) for r in rows) / qty, 2)
+        primary["sl_price"] = round(sum(float(r["sl_price"]) * int(r["quantity"]) for r in rows) / qty, 2)
+        primary["target_price"] = round(sum(float(r["target_price"]) * int(r["quantity"]) for r in rows) / qty, 2)
+        primary["target2_price"] = round(sum(float(r["target2_price"]) * int(r["quantity"]) for r in rows) / qty, 2)
+        primary["ltp"] = next((r.get("ltp") for r in rows if r.get("ltp") is not None), None)
+        if all(r.get("pnl_rs") is not None for r in rows):
+            primary["pnl_rs"] = round(sum(float(r["pnl_rs"]) for r in rows), 2)
+            primary["pnl_pts"] = round(float(primary["ltp"]) - primary["entry_price"], 2) if primary["ltp"] is not None else None
+            primary["pnl_pct"] = round(primary["pnl_pts"] / primary["entry_price"] * 100, 2) if primary["pnl_pts"] is not None and primary["entry_price"] else None
+        else:
+            primary["pnl_rs"] = primary["pnl_pts"] = primary["pnl_pct"] = None
+        primary["is_profit"] = primary["pnl_rs"] is not None and primary["pnl_rs"] >= 0
+        primary["half_exited"] = any(bool(r.get("half_exited")) for r in rows)
+        trails = [float(r["trailing_sl"]) for r in rows if r.get("trailing_sl")]
+        primary["trailing_sl"] = max(trails) if trails else None
+        primary["strategy_label"] = primary["strategy_label"] if len(rows) == 1 else f"{primary['strategy_label']} · {len(rows)} orders"
+        primary["greeks"] = {
+            "delta": round(sum((r.get("greeks") or {}).get("delta", 0) or 0 for r in rows), 3),
+            "theta": round(sum((r.get("greeks") or {}).get("theta", 0) or 0 for r in rows), 2),
+            "vega": round(sum((r.get("greeks") or {}).get("vega", 0) or 0 for r in rows), 2),
+        }
+        out.append(primary)
+    return out
+
+
 @login_required
 @ensure_csrf_cookie
 def positions_page(request):
@@ -727,6 +890,7 @@ def positions_page(request):
     open_qs = AutoTrade.objects.filter(user=request.user, status="OPEN").select_related(
         "user", "deployment"
     ).order_by("-created_at")
+    open_rows = list(open_qs)
     closed_qs = AutoTrade.objects.filter(user=request.user, status="CLOSED").select_related(
         "user"
     ).order_by("-closed_at")[:15]
@@ -734,12 +898,18 @@ def positions_page(request):
     try:
         from .tasks import _ltp_for_trade
 
-        for t in open_qs:
+        for t in open_rows:
             ltp = _ltp_for_trade(t)
             entry = float(t.entry_price)
             sl = float(t.sl_price)
             tgt = float(t.target_price)
             tgt2 = float(getattr(t, "target2_price", None) or (tgt * 1.25))
+            # Provenance (same canonical pipeline as api_live_positions) —
+            # synthetic/missing quotes are never labelled LIVE.
+            _prov_ltp, _prov_status, _prov_source, _prov_age = _position_provenance(t)
+            t.quote_status = _prov_status or "UNAVAILABLE"
+            t.quote_source = _prov_source or ""
+            t.quote_age_s = _prov_age
             if ltp:
                 ltp = float(ltp)
                 pnl_pts = round(ltp - entry, 2)
@@ -753,18 +923,24 @@ def positions_page(request):
                 )
                 sl_dist_pct = round((ltp - sl) / sl * 100, 1) if sl else 0
                 t1_dist_pct = round((tgt - ltp) / ltp * 100, 1) if ltp else 0
+                t.live_ltp = round(ltp, 2)
+                t.live_pnl_pts = pnl_pts
+                t.live_pnl_rs = pnl_rs
+                t.live_pnl_pct = pnl_pct
+                t.is_profit = pnl_rs >= 0
             else:
-                ltp = entry
-                pnl_pts = pnl_rs = pnl_pct = progress = sl_dist_pct = t1_dist_pct = 0
-            t.live_ltp = round(ltp, 2)
-            t.live_pnl_pts = pnl_pts
-            t.live_pnl_rs = pnl_rs
-            t.live_pnl_pct = pnl_pct
+                # No genuine quote → show honest "LTP unavailable", never
+                # fabricate entry as a live mark (matches the React UI).
+                t.live_ltp = None
+                t.live_pnl_pts = None
+                t.live_pnl_rs = None
+                t.live_pnl_pct = None
+                progress = sl_dist_pct = t1_dist_pct = 0
+                t.is_profit = False
             t.live_progress = progress
             t.sl_dist_pct = sl_dist_pct
             t.t1_dist_pct = t1_dist_pct
             t.target2_price = tgt2
-            t.is_profit = pnl_rs >= 0
             t.created_ist = (
                 t.created_at.astimezone(_IST).strftime("%H:%M IST")
                 if t.created_at
@@ -774,24 +950,30 @@ def positions_page(request):
             # Two-sided progress: position of LTP/entry/T1 on the SL→T2 span,
             # so the bar shows the whole risk range instead of only entry→T1.
             _span = tgt2 - sl
+            _bar_ltp = 0 if t.live_ltp is None else t.live_ltp
             if _span > 0:
-                t.span_pct = round(min(100, max(0, (ltp - sl) / _span * 100)), 1)
+                t.span_pct = round(min(100, max(0, (_bar_ltp - sl) / _span * 100)), 1)
                 t.entry_pos = round(min(100, max(0, (entry - sl) / _span * 100)), 1)
                 t.t1_pos = round(min(100, max(0, (tgt - sl) / _span * 100)), 1)
             else:
                 t.span_pct, t.entry_pos, t.t1_pos = 0, 0, 100
     except Exception:
-        for t in open_qs:
-            t.live_ltp = float(t.entry_price)
-            t.live_pnl_rs = t.live_pnl_pts = t.live_pnl_pct = t.live_progress = 0
+        for t in open_rows:
+            t.live_ltp = None
+            t.live_pnl_rs = t.live_pnl_pts = t.live_pnl_pct = None
+            t.live_progress = 0
             t.sl_dist_pct = t.t1_dist_pct = 0
             t.is_profit = False
+            t.quote_status = "UNAVAILABLE"
+            t.quote_source = ""
+            t.quote_age_s = None
             t.target2_price = float(t.target_price) * 1.25
             t.created_ist = ""
             t.strategy_label = _strategy_label_from_ref(t.signal_ref)
             t.span_pct, t.entry_pos, t.t1_pos = 0, 0, 100
 
-    total_invested = sum(float(t.entry_price) * t.quantity for t in open_qs)
+    grouped_open_trades = _group_open_trade_objects(open_rows)
+    total_invested = sum(float(t.entry_price) * t.quantity for t in open_rows)
 
     # Running P&L must be the TRUE day number: booked (closed trades today +
     # T1 partials already banked on open trades) + unrealized on what's still
@@ -806,20 +988,26 @@ def positions_page(request):
         )
     )
     booked_partials = sum(
-        float(t.pnl or 0) for t in open_qs if getattr(t, "half_exited", False)
+        float(t.pnl or 0) for t in open_rows if getattr(t, "half_exited", False)
     )
     booked_today = round(booked_closed + booked_partials, 2)
 
-    unreal = 0.0
-    for t in open_qs:
-        _rem = t.remaining_open_qty()
-        _ltp = float(getattr(t, "live_ltp", 0) or t.entry_price)
-        unreal += (_ltp - float(t.entry_price)) * _rem
-
-    total_pnl_rs = round(booked_today + unreal, 2)
-    total_pnl_pct = (
-        round(total_pnl_rs / total_invested * 100, 2) if total_invested else 0
-    )
+    rough_known = all(getattr(t, "live_ltp", None) is not None for t in open_rows) if open_rows else True
+    if rough_known:
+        unreal = 0.0
+        for t in open_rows:
+            _rem = t.remaining_open_qty()
+            _ltp = float(getattr(t, "live_ltp", 0) or t.entry_price)
+            unreal += (_ltp - float(t.entry_price)) * _rem
+        total_pnl_rs = round(booked_today + unreal, 2)
+        total_pnl_pct = (
+            round(total_pnl_rs / total_invested * 100, 2) if total_invested else 0
+        )
+    else:
+        # One or more positions have no genuine quote → don't report a
+        # fabricated portfolio number (same policy as the JSON API).
+        total_pnl_rs = None
+        total_pnl_pct = None
 
     # mode
     broker_connected = bool(
@@ -838,15 +1026,15 @@ def positions_page(request):
         {
             "active_nav": "positions",
             "profile": profile,
-            "open_trades": list(open_qs),
+            "open_trades": grouped_open_trades,
             "closed_trades": list(closed_qs),
             "summary": {
                 "total_invested": round(total_invested, 2),
-                "total_pnl_rs": round(total_pnl_rs, 2),
+                "total_pnl_rs": round(total_pnl_rs, 2) if total_pnl_rs is not None else None,
                 "total_pnl_pct": total_pnl_pct,
-                "open_count": open_qs.count(),
-                "paper_count": open_qs.filter(paper_trade=True).count(),
-                "live_count": open_qs.filter(paper_trade=False).count(),
+                "open_count": len(grouped_open_trades),
+                "paper_count": sum(1 for t in grouped_open_trades if t.paper_trade),
+                "live_count": sum(1 for t in grouped_open_trades if not t.paper_trade),
                 "today_pnl": booked_today,
             },
             "mode": _mode,
@@ -1020,6 +1208,8 @@ def api_live_positions(request):
     except Exception as e:
         positions = []
 
+    positions = _group_position_dicts(positions)
+
     # Compute portfolio-level Greeks
     net_delta = round(sum(p.get("greeks", {}).get("delta", 0) or 0 for p in positions), 3)
     net_theta = round(sum(p.get("greeks", {}).get("theta", 0) or 0 for p in positions), 2)
@@ -1133,6 +1323,127 @@ def update_target(request, trade_id):
         return JsonResponse({"ok": False, "error": "Trade not found"})
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)})
+
+
+@login_required
+@require_POST
+def average_position(request, trade_id):
+    """Buy more of an open option position and fold it into the same row."""
+    import json
+
+    try:
+        data = json.loads(request.body or "{}")
+    except Exception:
+        data = {}
+
+    try:
+        add_lots = max(1, min(10, int(data.get("lots") or 1)))
+    except (TypeError, ValueError):
+        return JsonResponse({"ok": False, "error": "Invalid lot count."}, status=400)
+
+    try:
+        trade = AutoTrade.objects.get(id=trade_id, user=request.user, status="OPEN")
+    except AutoTrade.DoesNotExist:
+        return JsonResponse({"ok": False, "error": "Trade not found."}, status=404)
+
+    if trade.half_exited or trade.t1_exit_fill_qty_actual:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": "Averaging is disabled after partial/T1 exit. Open a fresh position instead.",
+            },
+            status=400,
+        )
+
+    lot_size = int(trade.lot_size or 0)
+    if lot_size <= 0:
+        return JsonResponse({"ok": False, "error": "Lot size missing for this position."}, status=400)
+    add_qty = add_lots * lot_size
+
+    try:
+        from .tasks import _ltp_for_trade
+
+        fill_price = float(_ltp_for_trade(trade) or trade.entry_price)
+    except Exception:
+        fill_price = float(trade.entry_price)
+
+    if fill_price <= 0:
+        return JsonResponse({"ok": False, "error": "Live price unavailable."}, status=400)
+
+    profile = _get_or_create_profile(request.user)
+    order_id = ""
+    cost = round(fill_price * add_qty, 2)
+
+    if trade.paper_trade:
+        vbal = float(profile.virtual_balance)
+        if vbal < cost:
+            return JsonResponse(
+                {"ok": False, "error": f"Insufficient virtual balance ₹{vbal:,.0f}. Need ₹{cost:,.0f}."},
+                status=400,
+            )
+        profile.virtual_balance = round(vbal - cost, 2)
+        profile.save(update_fields=["virtual_balance"])
+    else:
+        if not profile.upstox_access_token:
+            return JsonResponse({"ok": False, "error": "Upstox not connected."}, status=400)
+        instrument_key = trade.instrument_token
+        if not instrument_key:
+            from .services.instrument_lookup import get_instrument_key
+
+            instrument_key, _lot = get_instrument_key(trade.index, trade.strike, trade.option_type)
+        if not instrument_key:
+            return JsonResponse({"ok": False, "error": "Instrument token unavailable."}, status=400)
+
+        from .services.upstox_orders import UpstoxOrderService
+
+        svc = UpstoxOrderService(profile.upstox_access_token)
+        result = svc.place_market_buy(
+            instrument_key,
+            add_qty,
+            product="D" if trade.product_type == "NRML" else "I",
+        )
+        if result.get("status") != "success":
+            err = result.get("errors") or result.get("message", "Order failed")
+            return JsonResponse({"ok": False, "error": str(err)}, status=502)
+        order_id = result.get("order_id") or result.get("data", {}).get("order_id") or ""
+
+    old_qty = int(trade.quantity or 0)
+    old_entry = float(trade.entry_price or 0)
+    old_sl = float(trade.sl_price or 0)
+    old_target = float(trade.target_price or 0)
+    new_qty = old_qty + add_qty
+    new_entry = round(((old_entry * old_qty) + (fill_price * add_qty)) / new_qty, 2)
+
+    sl_pct = max(0.01, (old_entry - old_sl) / old_entry) if old_entry and old_sl else 0.25
+    target_pct = max(0.01, (old_target - old_entry) / old_entry) if old_entry and old_target else 0.35
+
+    trade.lots = int(trade.lots or 0) + add_lots
+    trade.quantity = new_qty
+    trade.entry_price = new_entry
+    trade.sl_price = round(new_entry * (1 - sl_pct), 2)
+    trade.target_price = round(new_entry * (1 + target_pct), 2)
+    trade.notes = (
+        (trade.notes or "").rstrip()
+        + f"\nAveraged +{add_lots} lot(s) @ ₹{fill_price:.2f}"
+        + (f" | order_id={order_id}" if order_id else "")
+    ).strip()
+    trade.save(update_fields=["lots", "quantity", "entry_price", "sl_price", "target_price", "notes"])
+
+    return JsonResponse(
+        {
+            "ok": True,
+            "trade_id": trade.id,
+            "lots": trade.lots,
+            "quantity": trade.quantity,
+            "add_lots": add_lots,
+            "add_qty": add_qty,
+            "fill_price": fill_price,
+            "entry_price": float(trade.entry_price),
+            "sl_price": float(trade.sl_price),
+            "target_price": float(trade.target_price),
+            "message": f"Averaged {trade.index} {trade.strike}{trade.option_type}: +{add_lots} lot @ ₹{fill_price:.2f}",
+        }
+    )
 
 
 # ── API: list recent trades (for dashboard polling) ───────────────────────────

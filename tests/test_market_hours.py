@@ -5,6 +5,7 @@ from unittest.mock import patch
 # no canonical duplicate in marketdata/ — keeping import until they are moved.
 from accounts.signal_engine import (
     _market_open,
+    _signal_time_window_open,
     get_india_market_status,
     _india_holidays,
 )
@@ -23,6 +24,21 @@ class TestMarketOpen:
         mock_datetime.side_effect = lambda *a, **kw: datetime(*a, **kw)
         result = _market_open()
         assert isinstance(result, bool)
+
+
+class TestSignalTimeWindow:
+    def test_opening_noise_is_blocked_until_0930(self):
+        from datetime import datetime
+
+        assert not _signal_time_window_open(datetime(2026, 9, 15, 9, 20))
+        assert not _signal_time_window_open(datetime(2026, 9, 15, 9, 29))
+        assert _signal_time_window_open(datetime(2026, 9, 15, 9, 30))
+
+    def test_signal_window_closes_at_1520(self):
+        from datetime import datetime
+
+        assert _signal_time_window_open(datetime(2026, 9, 15, 15, 20))
+        assert not _signal_time_window_open(datetime(2026, 9, 15, 15, 21))
 
 
 class TestIndiaHolidays:

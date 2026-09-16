@@ -61,6 +61,11 @@ logger = logging.getLogger(__name__)
 INDICES = ["NIFTY", "BANKNIFTY", "SENSEX"]
 STEP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
 
+# Allow the opening auction and first 15 minutes of continuous trading to
+# settle before creating a directional option signal.
+SIGNAL_START_MINUTE = 570  # 9:30 AM IST
+SIGNAL_END_MINUTE = 920     # 3:20 PM IST
+
 # ── MARKET HOURS ─────────────────────────────────────────────────────────────
 
 
@@ -97,6 +102,12 @@ def _market_open():
 
     mins = now_ist.hour * 60 + now_ist.minute
     return 540 <= mins <= 915  # 9:00 AM – 3:15 PM
+
+
+def _signal_time_window_open(now_ist):
+    """Return whether *now_ist* is inside the signal-generation window."""
+    mins = now_ist.hour * 60 + now_ist.minute
+    return SIGNAL_START_MINUTE <= mins <= SIGNAL_END_MINUTE
 
 
 def get_india_market_status():
@@ -1331,14 +1342,15 @@ def generate_signals_now(rapid=False, index=None):
     _mins2 = _now_ist2.hour * 60 + _now_ist2.minute
     _dow2 = _now_ist2.weekday()  # 0=Mon … 4=Fri
 
-    # ── Market hours gate: 9:20 AM – 3:20 PM IST ────────────────────────
+    # ── Market hours gate: 9:30 AM – 3:20 PM IST ────────────────────────
     # Exchange opens 9:15. Before that every premium in the cache is
     # yesterday's close — signals built on them are stopped out on the open.
-    # 9:15–9:19 is skipped too: first prints after the auction are erratic.
-    _in_market = 560 <= _mins2 <= 920  # 9:20 AM – 3:20 PM
+    # 9:15–9:29 is skipped: first prints after the auction are erratic and
+    # the opening range has not settled.
+    _in_market = _signal_time_window_open(_now_ist2)
     if not _in_market:
         logger.info(
-            "Signal blocked — outside market hours (9:20 AM-3:20 PM IST). mins=%d (rapid=%s)",
+            "Signal blocked — outside market hours (9:30 AM-3:20 PM IST). mins=%d (rapid=%s)",
             _mins2,
             rapid,
         )
@@ -1428,13 +1440,18 @@ def generate_signals_now(rapid=False, index=None):
                 else "MEDIUM" if confidence_score >= 38 else "LOW"
             )
             _entry_lo = float(sig.get("entry_lo") or 0)
-            _dte = int(sig.get("dte") or 7)
+            # DTE=0 is a TRUTHFUL value from the master engine (contract expires
+            # today). A falsey fallback (`or 7`) would silently convert a real
+            # expiry-day DTE=0 into DTE=7 and bypass the expiry gate below.
+            # Only a genuinely missing/None DTE falls back to the existing 7.
+            _dte_raw = sig.get("dte")
+            _dte = 7 if _dte_raw is None else int(_dte_raw)
 
             # ── Expiry day gate ───────────────────────────────────────────
             # On expiry day, options with low premium expire worthless on any
             # adverse gap. Only trade ATM with decent premium + high confidence.
-            # IMPORTANT: master engine auto-advances expiry to next week when DTE=0,
-            # so _dte here reflects the ACTUAL contract DTE, not the calendar day.
+            # IMPORTANT: master engine returns the ACTUAL contract DTE (0 on
+            # expiry day); dte=0 must stay 0 so the strict gate applies.
             # Only apply the strict expiry gate when _dte <= 1 (trading today's contract).
             if index == "BANKNIFTY":
                 _on_expiry = _is_banknifty_expiry

@@ -159,14 +159,21 @@ def test_engine_failure_flags_unavailable_no_leak(path):
     ],
 )
 def test_dte_reflects_selected_expiry_on_endpoints(index, expiry, expected):
+    import marketdata.execution_engine as _ee
+    import datetime as _dt
+
     _seed(index, expiry=expiry)
-    with _engine_ok()[0], _engine_ok()[1]:
+    with _engine_ok()[0], _engine_ok()[1], mock.patch.object(
+        _ee.timezone, "localdate", return_value=_dt.date(2026, 9, 8)
+    ):
         rt = TestClient(app).get(f"/api/v2/realtime/{index}")
     assert rt.status_code == 200
     assert rt.json()["signal"]["dte"] == expected
 
     _seed(index, expiry=expiry)
-    with _engine_ok()[0], _engine_ok()[1]:
+    with _engine_ok()[0], _engine_ok()[1], mock.patch.object(
+        _ee.timezone, "localdate", return_value=_dt.date(2026, 9, 8)
+    ):
         oc = TestClient(app).get(f"/api/v2/optionchain/{index}")
     assert oc.status_code == 200
     assert oc.json()["meta"]["signal"]["dte"] == expected
@@ -177,5 +184,14 @@ def test_dte_reflects_selected_expiry_on_endpoints(index, expiry, expected):
     [("", 7), ("GARBAGE", 7)],
 )
 def test_missing_invalid_expiry_uses_canonical_fallback(expiry, expected):
-    # NIFTY weekly expiry is Tuesday; 2026-09-08 is a Tuesday → fallback = 7.
-    assert execution_engine._dte_from_expiry(expiry, "NIFTY") == expected
+    # NIFTY weekly expiry is Tuesday; the reference date 2026-09-08 is a
+    # Tuesday → fallback = 7. Pin the reference date so this test is
+    # deterministic regardless of the wall clock (matches the established
+    # mock pattern in test_expiry_calendar.py).
+    import marketdata.execution_engine as _ee
+    import datetime as _dt
+
+    with mock.patch.object(
+        _ee.timezone, "localdate", return_value=_dt.date(2026, 9, 8)
+    ):
+        assert execution_engine._dte_from_expiry(expiry, "NIFTY") == expected

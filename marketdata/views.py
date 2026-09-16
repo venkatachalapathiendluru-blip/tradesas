@@ -1766,7 +1766,13 @@ def sync_all_view(request):
                 run_update(auto=False, index=idx, _days_override=days)
                 for idx in ["NIFTY", "BANKNIFTY", "SENSEX"]
             ]
-            cache.clear()
+            # Safety: cache.clear() flushes the whole Redis DB — including the
+            # Upstox access token, execution:idempotency claims, heartbeats and
+            # live ticks. During market hours that would break auth + execution
+            # safety mid-session (audit C8). Only the closed-market full refresh
+            # may clear; the live 5-day refresh overwrites keys in place.
+            if not market_open:
+                cache.clear()
             cache.set(
                 f"sync_status_{job_id}",
                 {
@@ -2478,7 +2484,11 @@ def record_list(request, index, template="marketdata/record_list.html"):
         def _bg():
             try:
                 result = run_update(auto=False, index=index)
-                cache.clear()
+                # Safety: see sync_all_view — never flush the whole Redis DB
+                # (Upstox token, idempotency claims, heartbeats, live ticks)
+                # while the market is open. Live refresh overwrites in place.
+                if not _is_market_open_ist():
+                    cache.clear()
                 cache.set(
                     f"sync_status_{job_id}", {"state": "done", "result": result}, 300
                 )
@@ -4673,6 +4683,7 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
 
     try:
         from accounts.models import TradeSignal as _TSs
+        import pytz as _pytz_stats
 
         _since = now_ist - _dt.timedelta(days=days)
         _q = _TSs.objects.filter(
@@ -4681,7 +4692,15 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
             generated_at__gte=_since,
             outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
         )
-        _total = _q.count()
+        # A pre-existing weekend row must not become a market-session
+        # statistic or be promoted into the closed-market War Room card.
+        # Keep the row in the database for auditability; exclude it from
+        # user-facing trading history calculations.
+        _rows = [
+            row for row in _q
+            if row.generated_at.astimezone(_pytz_stats.timezone("Asia/Kolkata")).weekday() < 5
+        ]
+        _total = len(_rows)
         if _total < 1:
             result = {
                 "strategy_source": strategy_source,
@@ -4695,10 +4714,10 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
             _cache.set(_ck, result, 300)
             return result
 
-        _wins = _q.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-        _losses = _q.filter(outcome="LOSS").count()
+        _wins = sum(row.outcome in ("WIN_T1", "WIN_T2") for row in _rows)
+        _losses = sum(row.outcome == "LOSS" for row in _rows)
         _pnls = [
-            float(p) for p in _q.values_list("pnl_pct", flat=True) if p is not None
+            float(row.pnl_pct) for row in _rows if row.pnl_pct is not None
         ]
         _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
         result = {
@@ -5121,6 +5140,7 @@ def get_live_signal_cards(index, sig=None, spot=0, vix=15, pcr=1.0, dte=5, gift_
                 "confidence": night_plan_signal.get("confidence", 0),
                 "capital": round(_np_prem * lot, 0),
                 "lot": lot,
+                "expiry": night_plan_signal.get("expiry") or "",
                 "fired_at": _latest_signal_fired_at(
                     index, "NIGHTPLAN", _np_side, _now_ist,
                     _np_trade.get("strike", atm), _np_trade.get("entry_lo"),
@@ -5209,6 +5229,36 @@ def get_live_signal_cards(index, sig=None, spot=0, vix=15, pcr=1.0, dte=5, gift_
     return _stamp_live_ltp(cards, index)
 
 
+def _chain_ltp_for_expiry(index, expiry):
+    """Return {strike: {"ce","pe"}} for a SPECIFIC expiry via Upstox, cached 30s.
+
+    The generic data_cache only holds the CURRENT expiry's chain. Cards whose
+    levels target a different expiry (NIGHTPLAN on expiry day → next week)
+    must stamp their live LTP from that expiry's own chain, otherwise the
+    card shows today's 0DTE price against next-week entry levels.
+    """
+    key = f"chain_ltp:{index}:{expiry}"
+    chain = cache.get(key)
+    if chain is None:
+        chain = {}
+        try:
+            from optionchain.upstox import fetch_option_chain as _ufc
+
+            _res = _ufc(index, expiry)
+            if _res:
+                chain = {
+                    int(r["strikePrice"]): {
+                        "ce": round(float(r.get("call_ltp") or 0), 2),
+                        "pe": round(float(r.get("put_ltp") or 0), 2),
+                    }
+                    for r in _res[0]
+                }
+        except Exception:
+            chain = {}
+        cache.set(key, chain, 30)
+    return chain
+
+
 def _stamp_live_ltp(cards, index):
     """Attach the strike's CURRENT option LTP (live_ltp) to each ACTIVE card.
 
@@ -5216,15 +5266,23 @@ def _stamp_live_ltp(cards, index):
     card must also show what the option costs RIGHT NOW — same rule as the
     hero Premium (commit c64bcf4). live_in_entry tells the UI whether the
     live price is still inside the signal's entry zone.
+
+    NIGHTPLAN on expiry day targets NEXT WEEK's expiry, so its LIVE price
+    must come from the next-week chain (Upstox) — stamping today's 0DTE LTP
+    against next-week levels made the Long-Time card look impossible
+    (e.g. entry ₹9.5–10.1 vs LIVE ₹73.6).
     """
     try:
         from optionchain.data_cache import get as _dc_get
 
-        chain = (_dc_get(index) or {}).get("chain") or {}
+        _dc_data = _dc_get(index) or {}
     except Exception:
         return _finalize_signal_cards(cards, index)
+    chain = _dc_data.get("chain") or {}
+    cache_expiry = (_dc_data.get("expiry") or "").upper()
     if not isinstance(chain, dict):
         return _finalize_signal_cards(cards, index)
+    _nw_chain = None  # lazily fetched next-week {strike: {ce,pe}} for NIGHTPLAN
     for c in cards:
         if (
             c.get("status") != "ACTIVE"
@@ -5233,7 +5291,19 @@ def _stamp_live_ltp(cards, index):
         ):
             continue
         try:
-            row = chain.get(int(c["strike"])) or {}
+            _cexp = (c.get("expiry") or "").upper()
+            _use_next_week = (
+                c.get("strategy_source") == "NIGHTPLAN"
+                and bool(_cexp)
+                and _cexp != cache_expiry
+            )
+            if _use_next_week:
+                c["next_week"] = True
+                if _nw_chain is None:
+                    _nw_chain = _chain_ltp_for_expiry(index, _cexp)
+                row = _nw_chain.get(int(c["strike"])) or {}
+            else:
+                row = chain.get(int(c["strike"])) or {}
             ltp = float(row.get("ce" if c["side"] == "CE" else "pe") or 0)
         except Exception:
             continue
@@ -5312,15 +5382,18 @@ def _finalize_signal_cards(cards, index=None):
             _ist_fz = _pytz.timezone("Asia/Kolkata")
             for c in cards:
                 _src = c.get("strategy_source")
-                _last = (
-                    _TS.objects.filter(
-                        index=index,
-                        strategy_source=_src,
-                        direction__in=("CE", "PE"),
-                        generated_at__gte=_since,
-                    )
-                    .order_by("-generated_at")
-                    .first()
+                _recent = _TS.objects.filter(
+                    index=index,
+                    strategy_source=_src,
+                    direction__in=("CE", "PE"),
+                    generated_at__gte=_since,
+                ).order_by("-generated_at")
+                _last = next(
+                    (
+                        row for row in _recent
+                        if row.generated_at.astimezone(_ist_fz).weekday() < 5
+                    ),
+                    None,
                 )
                 if _last:
                     # Every engine shows its LAST persisted signal + outcome in
@@ -7200,7 +7273,7 @@ def signal_state_api(request):
     _30d_ago = _tz.now() - _dt.timedelta(days=30)
     _sq = TradeSignal.objects.filter(
         index=index,
-        signal_type="MAIN",
+        strategy_source="TREND",
         generated_at__gte=_30d_ago,
         outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
     ).order_by("-generated_at")
@@ -7378,6 +7451,17 @@ def signal_state_api(request):
     grade = sig.get("quality_grade", "D")
     no_trade_reason = sig.get("no_trade_reason", "")
     direction = sig.get("direction", "NEUTRAL")
+    # Derive trade_action from trade_side when the engine signal omits it.
+    # Mirrors the server-render path (unified_daily_setup hero card) so the
+    # poll API and the page stay consistent for directional TREND signals.
+    if trade_action == "WAIT" and trade_side in ("CE", "PE"):
+        if (
+            conf_pct >= 40
+            and direction != "NEUTRAL"
+            and not no_trade_reason
+        ):
+            trade_action = f"BUY_{trade_side}"
+            sig["trade_action"] = trade_action
     premium = float(sig.get("premium", 0) or sig.get("atm_ce_ltp", sig.get("atm_pe_ltp", 0)))
     spot = float(sig.get("spot", 0))
     vix = float(sig.get("vix", 0))
@@ -7390,6 +7474,15 @@ def signal_state_api(request):
         from django.core.cache import cache as _djcache
         net_flow = float(_djcache.get("fii_net_flow", 0) or 0)
         dii_net_flow = float(_djcache.get("dii_net_flow", 0) or 0)
+        # DB fallback — cache keys may not have been written yet this morning;
+        # fall back to the latest daily FII/DII row exactly like the page render.
+        if net_flow == 0 and dii_net_flow == 0:
+            from .models import FiiDiiRecord
+
+            _last_fii = FiiDiiRecord.objects.order_by("-date").first()
+            if _last_fii:
+                net_flow = float(_last_fii.fii_net or 0)
+                dii_net_flow = float(_last_fii.dii_net or 0)
     except Exception:
         pass
 
@@ -7407,6 +7500,7 @@ def signal_state_api(request):
         and float(sig.get("entry_lo", 0) or 0) > 0
         and float(sig.get("stop_loss", 0) or 0) > 0
     )
+    _db_fallback = False
     if not _live_actionable_now:
         _pend = (
             TradeSignal.objects.filter(
@@ -7419,6 +7513,7 @@ def signal_state_api(request):
             .first()
         )
         if _pend and _pend.entry_lo and _pend.entry_hi and _pend.direction in ("CE", "PE"):
+            _db_fallback = True
             trade_side = _pend.direction
             trade_action = "BUY_CE" if _pend.direction == "CE" else "BUY_PE"
             direction = "BULLISH" if _pend.direction == "CE" else "BEARISH"
@@ -7464,6 +7559,28 @@ def signal_state_api(request):
     conditions = _build_conditions(_side, conf_pct, grade, vix, pcr, dte, gift_nifty, net_flow, dii_net_flow)
     _cmet = sum(1 for c in conditions if c["met"])
     _setup_gate = _cmet >= 4
+    # DB-fallback re-anchor + gate enforcement: the stored pre-open TREND
+    # signal's levels (entry/SL/T1 from a ~54 prem estimate) go stale within
+    # minutes, so when the gate clears we re-derive them from the LIVE premium
+    # (preserving the signal's own % risk profile). If the live setup gate
+    # (< 4/6) is not met, the pending signal is never promoted to a tradeable
+    # BUY — the hero shows WAIT instead of an unreachable/decayed plan.
+    if _db_fallback:
+        if _setup_gate and _prem > 0:
+            sig = dict(sig)
+            sig["entry_lo"] = round(_prem * _lo_m, 2)
+            sig["entry_hi"] = round(_prem * _hi_m, 2)
+            sig["stop_loss"] = round(_prem * (1 - _sl_pct / 100), 2)
+            sig["target1"] = round(_prem * (1 + _t1_pct / 100), 2)
+            if _t2_pct:
+                sig["target2"] = round(_prem * (1 + _t2_pct / 100), 2)
+        else:
+            trade_action = "WAIT"
+            _db_fallback = False
+            no_trade_reason = (
+                f"Setup gate {_cmet}/{len(conditions)} unmet — latest PENDING TREND "
+                f"signal kept on watch, not enterable."
+            )
     ep = _build_ep(_prem, _sl_pct, _t1_pct, _t2_pct, _lot)
     _is_actionable_signal = (
         trade_action in ("BUY_CE", "BUY_PE")
@@ -7471,6 +7588,7 @@ def signal_state_api(request):
         and conf_pct > 0
         and float(sig.get("entry_lo", 0) or 0) > 0
         and float(sig.get("stop_loss", 0) or 0) > 0
+        and _setup_gate
     )
     if not _is_actionable_signal and not no_trade_reason:
         no_trade_reason = (
@@ -10134,7 +10252,7 @@ def unified_daily_setup(request):
     import pytz as _pytz
     import datetime as _dt2
     import time as _time_mod
-
+    print('venkat')
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
         index = "NIFTY"
@@ -10560,11 +10678,16 @@ def unified_daily_setup(request):
                 "confidence": float(_raw_su.get("confidence_score", 0) or 0),
                 "quality_grade": _raw_su.get("quality_grade", "D"),
                 "market_regime": _raw_su.get("market_regime", "SIDEWAYS"),
-                "bull_score": _raw_su.get("bull_score", 0),
-                "bear_score": _raw_su.get("bear_score", 0),
                 "premium": (_raw_su.get("entry_zone") or [0])[0],
                 "action_message": _raw_su.get("reason", ""),
             }
+            # Only propagate directional tally keys that actually exist — a
+            # fallback signal without scores must not look like an explicit
+            # 0-gap stalemate to the signal guard's dead-zone check.
+            if "bull_score" in _raw_su:
+                v2_signal["bull_score"] = _raw_su["bull_score"]
+            if "bear_score" in _raw_su:
+                v2_signal["bear_score"] = _raw_su["bear_score"]
         else:
             v2_signal = (_cached_data or {}).get("signal", {}) if _cached_data else {}
     _atm_from_cache = (_cached_data or {}).get("atm", atm) if _cached_data else atm
@@ -10871,6 +10994,127 @@ def unified_daily_setup(request):
     _ist_pm = datetime.now(_pytz_pm.timezone("Asia/Kolkata"))
     _is_premarket = (_ist_pm.hour < 9) or (_ist_pm.hour == 9 and _ist_pm.minute < 15)
 
+    # Expiry-day flag: is TODAY this index's expiry (n=0 next expiry == today)?
+    # Computed independently of any ?expiry= URL override so the 0DTE-jackpot vs
+    # next-week choice stays honest even when the engine/cache has already
+    # rolled to next week's contract.
+    _today_is_expiry = False
+    try:
+        from optionchain.services import _next_expiry as _ne_exp
+
+        _today_is_expiry = _ne_exp(index, 0) == _dt2.date.today()
+    except Exception:
+        pass
+
+    # Real next-week ATM premium for the alternative card. Tries in order:
+    #   1. live data-cache chain IF it is already serving next week's expiry
+    #   2. a bounded direct chain fetch for next_expiry_str (Upstox → NSE)
+    #   3. time-value estimate scaled from the current (0DTE) ATM premium
+    # Returns (ltp, is_estimate). Result is cached 5 min to avoid the direct
+    # fetch stalling repeated page reloads on expiry day.
+    def _nw_ltp(side, fallback_ce, fallback_pe):
+        _nw_is_est = True
+        _nw_ck = f"ds_nw:{index}:{next_expiry_str or 'x'}"
+        try:
+            _hit = cache.get(_nw_ck)
+            if _hit:
+                return float(_hit[0] or 0), bool(_hit[1] if len(_hit) > 1 else False)
+        except Exception:
+            pass
+        try:
+            _step_nw = {"NIFTY": 50, "SENSEX": 100, "BANKNIFTY": 100}.get(
+                index.upper(), 50
+            )
+            _spot_nw = float(spot or atm or 0)
+            _atm_nw = round(_spot_nw / _step_nw + 1e-9) * _step_nw
+            if _atm_nw and next_expiry_str:
+                # 1) cache already serving next week (post-close / pre-open roll)
+                _dcnw = _dc or {}
+                if _dcnw.get("expiry") == next_expiry_str and _dcnw.get("chain"):
+                    _crow = (_dcnw.get("chain") or {}).get(_atm_nw) or {}
+                    _v = float(_crow.get("ce" if side == "CE" else "pe", 0) or 0)
+                    if _v > 5:
+                        _nw_is_est = False
+                        try:
+                            cache.set(_nw_ck, (_v, False), 300)
+                        except Exception:
+                            pass
+                        return _v, False
+                # 2) bounded direct fetch of the next-week chain
+                import threading as _nw_thr
+
+                _box = [0.0]
+                _done = _nw_thr.Event()
+
+                def _do_fetch():
+                    try:
+                        from optionchain.upstox import fetch_option_chain as _uf_nw
+
+                        _r = _uf_nw(index, next_expiry_str)
+                        if _r:
+                            _rows = _r[0] or []
+                            _row = min(
+                                _rows,
+                                key=lambda x: abs(
+                                    float(x.get("strikePrice", 0) or 0) - _atm_nw
+                                ),
+                                default=None,
+                            )
+                            if _row:
+                                _box[0] = float(
+                                    _row.get(
+                                        "call_ltp" if side == "CE" else "put_ltp", 0
+                                    )
+                                    or 0
+                                )
+                    except Exception:
+                        pass
+                    finally:
+                        try:
+                            _done.set()
+                        except Exception:
+                            pass
+
+                _nw_thr.Thread(target=_do_fetch, daemon=True).start()
+                _done.wait(timeout=2.5)
+                _v = float(_box[0] or 0)
+                if _v > 5:
+                    _nw_is_est = False
+                    try:
+                        cache.set(_nw_ck, (_v, False), 300)
+                    except Exception:
+                        pass
+                    return _v, False
+        except Exception:
+            pass
+        # 3) estimate from the current ATM premium (theta/time-value scaling)
+        _cur = float(fallback_ce if side == "CE" else fallback_pe or 0)
+        if _cur > 5:
+            _days = 7
+            try:
+                if next_expiry_str:
+                    _days = max(
+                        (
+                            _dt2.datetime.strptime(next_expiry_str, "%d-%b-%Y").date()
+                            - _dt2.date.today()
+                        ).days,
+                        1,
+                    )
+            except Exception:
+                pass
+            _est = _cur * (1 + 0.15 * min(_days, 7))
+            try:
+                cache.set(_nw_ck, (round(_est, 2), True), 300)
+            except Exception:
+                pass
+            return round(_est, 2), True
+        return 0.0, True
+
+    # Next-week alternative card — live side of the 0DTE-jackpot vs next-week
+    # choice. Built for PRE-MARKET below and for LIVE hours after that, but
+    # only ever shown on expiry day (see template `today_is_expiry` gate).
+    next_week_trade = None
+
     if short_term_trade is None and _is_premarket:
         _bear_pts, _bull_pts = 0, 0
 
@@ -10951,13 +11195,7 @@ def unified_daily_setup(request):
             _pm_bias = "NEUTRAL"
 
         # Check if today is expiry day for this index
-        _today_is_expiry_pm = False
-        try:
-            from optionchain.services import _next_expiry as _ne_pm
-
-            _today_is_expiry_pm = _ne_pm(index, 0) == _ist_pm.date()
-        except Exception:
-            pass
+        _today_is_expiry_pm = _today_is_expiry
 
         _pm_prem, _pm_dte, _pm_expiry_str, _pm_live_ltp = 0, 0, "", 0.0
         if _pm_side:  # only compute premiums when we have a direction
@@ -11143,9 +11381,173 @@ def unified_daily_setup(request):
                 "expiry_str": _pm_expiry_str,
                 "live_ltp": _pm_live_ltp,
             }
+
+            # ── Next-week expiry alternative card ─────────────────────────
+            # On expiry day, 0DTE is a high-reward/high-risk jackpot play with
+            # zero time buffer, but the data cache intentionally rolls to next
+            # week's expiry for live-order safety. Show BOTH cards so the
+            # trader chooses: today's 0DTE (gamma) or next week (time-value).
+            # The cache chain here IS next week (pre-open roll), so real broker
+            # LTPs back this card — no synthetic pricing.
+            if _today_is_expiry:
+                _nw_prem, _nw_est = _nw_ltp(_pm_side, atm_ce_ltp, atm_pe_ltp)
+                if _nw_prem > 5:
+                    _nw_sl_pct = _pm_sl_pct
+                    _nw_t1_pct = _pm_t1_pct
+                    _nw_t2_pct = _pm_t2_pct
+                    _nw_dte = 7
+                    if next_expiry_str:
+                        try:
+                            _nw_exp_dt = _dt2.datetime.strptime(
+                                next_expiry_str, "%d-%b-%Y"
+                            ).date()
+                            _nw_dte = max((_nw_exp_dt - _dt2.date.today()).days, 1)
+                        except Exception:
+                            pass
+                    _nw_cond = [dict(c) for c in _pm_conditions]
+                    for _c in _nw_cond:
+                        if _c.get("label") == "DTE > 1":
+                            _c["met"] = True
+                            _c["value"] = f"{_nw_dte}D"
+                            _c["detail"] = (
+                                f"{_nw_dte}D to expiry — time to recover, "
+                                "jackpot risk is lower than 0DTE"
+                            )
+                    next_week_trade = {
+                        "side": _pm_side,
+                        "strike": int(atm),
+                        "prem": round(_nw_prem, 2),
+                        "is_estimate": _nw_est,
+                        "entry_lo": round(_nw_prem * 0.92, 2),
+                        "entry_hi": round(_nw_prem * 1.05, 2),
+                        "entry_note": "Next-week alternative — "
+                        + ("estimated, confirm at open" if _nw_est else "real LTP, confirm at open"),
+                        "sl": round(_nw_prem * (1 - _nw_sl_pct / 100), 2),
+                        "t1": round(_nw_prem * (1 + _nw_t1_pct / 100), 2),
+                        "t2": round(_nw_prem * (1 + _nw_t2_pct / 100), 2),
+                        "sl_pct": _nw_sl_pct,
+                        "t1_pct": _nw_t1_pct,
+                        "t2_pct": _nw_t2_pct,
+                        "rr": round(_nw_t1_pct / _nw_sl_pct, 1),
+                        "confidence": _pm_conf,
+                        "label": "NEXT WEEK",
+                        "hold": "Confirm at 9:15 AM open",
+                        "breakeven": round(
+                            (
+                                float(atm) + _nw_prem
+                                if _pm_side == "CE"
+                                else float(atm) - _nw_prem
+                            ),
+                            1,
+                        ),
+                        "capital_lot": round(_nw_prem * _lot, 0),
+                        "lot_risk": round(_nw_prem * _nw_sl_pct / 100 * _lot, 0),
+                        "lot_t1": round(_nw_prem * _nw_t1_pct / 100 * _lot, 0),
+                        "lot_t2": round(_nw_prem * _nw_t2_pct / 100 * _lot, 0),
+                        "conditions": _nw_cond,
+                        "conditions_met": sum(1 for c in _nw_cond if c["met"]),
+                        "conditions_total": len(_nw_cond),
+                        "setup_gate": False,
+                        "premarket_mode": True,
+                        "today_is_expiry": False,
+                        "expiry_str": next_expiry_str,
+                        "dte": _nw_dte,
+                        "pm_bias": _pm_bias,
+                    }
+
             # Show directional lean in decision even though action_code stays WAIT
             if direction in ("WAIT", "SIDEWAYS", "NEUTRAL"):
                 direction = "BEARISH" if _pm_side == "PE" else "BULLISH"
+
+    # ── Expiry focus during LIVE hours ────────────────────────────────────────
+    # Pre-market builds the next-week card above. Once the session is live the
+    # hero is driven by the master signal on TODAY's (0DTE) chain — keep the
+    # next-week alternative available so the trader can switch to a slower
+    # expiring contract instead of being forced to "go next week" or gamble
+    # on 0DTE gamma. Runs on expiry day only.
+    if next_week_trade is None and _today_is_expiry and short_term_trade:
+        _nw_side = short_term_trade.get("side")
+        if _nw_side in ("CE", "PE") and next_expiry_str:
+            _nw_prem, _nw_est = _nw_ltp(_nw_side, atm_ce_ltp, atm_pe_ltp)
+            if _nw_prem > 5:
+                _nw_sl_pct = float(short_term_trade.get("sl_pct") or 25)
+                _nw_t1_pct = float(short_term_trade.get("t1_pct") or _nw_sl_pct * 1.5)
+                _nw_t2_pct = float(
+                    short_term_trade.get("t2_pct") or _nw_sl_pct * 3
+                )
+                _nw_exp_dt = None
+                try:
+                    _nw_exp_dt = _dt2.datetime.strptime(
+                        next_expiry_str, "%d-%b-%Y"
+                    ).date()
+                except Exception:
+                    pass
+                _nw_dte = (
+                    max((_nw_exp_dt - _dt2.date.today()).days, 1)
+                    if _nw_exp_dt
+                    else 7
+                )
+                _nw_strike = int(short_term_trade.get("strike") or atm or 0)
+                _nw_cond = [dict(c) for c in (short_term_trade.get("conditions") or [])]
+                for _c in _nw_cond:
+                    if _c.get("label") == "DTE > 1":
+                        _c["met"] = True
+                        _c["value"] = f"{_nw_dte}D"
+                        _c["detail"] = (
+                            f"{_nw_dte}D to expiry — time to recover, "
+                            "jackpot risk is lower than 0DTE"
+                        )
+                next_week_trade = {
+                    "side": _nw_side,
+                    "strike": _nw_strike,
+                    "prem": round(_nw_prem, 2),
+                    "is_estimate": _nw_est,
+                    "entry_lo": round(_nw_prem * 0.92, 2),
+                    "entry_hi": round(_nw_prem * 1.05, 2),
+                    "entry_note": "Next-week alternative — "
+                    + ("estimated, confirm at open" if _nw_est else "real LTP, confirm at open"),
+                    "sl": round(_nw_prem * (1 - _nw_sl_pct / 100), 2),
+                    "t1": round(_nw_prem * (1 + _nw_t1_pct / 100), 2),
+                    "t2": round(_nw_prem * (1 + _nw_t2_pct / 100), 2),
+                    "sl_pct": _nw_sl_pct,
+                    "t1_pct": _nw_t1_pct,
+                    "t2_pct": _nw_t2_pct,
+                    "rr": round(_nw_t1_pct / _nw_sl_pct, 1)
+                    if _nw_sl_pct
+                    else 1.5,
+                    "confidence": short_term_trade.get("confidence", 40),
+                    "label": "NEXT WEEK",
+                    "hold": "Confirm at 9:15 AM open",
+                    "breakeven": round(
+                        (
+                            (_nw_strike + _nw_prem)
+                            if _nw_side == "CE"
+                            else (_nw_strike - _nw_prem)
+                        ),
+                        1,
+                    ),
+                    "capital_lot": round(_nw_prem * _lot, 0),
+                    "lot_risk": round(_nw_prem * _nw_sl_pct / 100 * _lot, 0),
+                    "lot_t1": round(_nw_prem * _nw_t1_pct / 100 * _lot, 0),
+                    "lot_t2": round(_nw_prem * _nw_t2_pct / 100 * _lot, 0),
+                    "conditions": _nw_cond,
+                    "conditions_met": sum(1 for c in _nw_cond if c["met"]),
+                    "conditions_total": len(_nw_cond),
+                    "setup_gate": False,
+                    "premarket_mode": False,
+                    "today_is_expiry": False,
+                    "expiry_str": next_expiry_str,
+                    "dte": _nw_dte,
+                    "live_mode": True,
+                }
+
+    # Tag the hero handoff so the expiry-focus toggle shows the right date
+    # even when the live/master signal card drove the hero (no pre-market).
+    if short_term_trade and _today_is_expiry:
+        short_term_trade.setdefault(
+            "expiry_str", selected_expiry or next_expiry_str or ""
+        )
+        short_term_trade.setdefault("today_is_expiry", True)
 
     _raw_bull = _score10(v2_signal.get("bull_score", 0))
     _raw_bear = _score10(v2_signal.get("bear_score", 0))
@@ -11196,28 +11598,44 @@ def unified_daily_setup(request):
     if short_term_trade is None and (_is_premarket or _fb_is_closed):
         try:
             from accounts.models import TradeSignal as _TSfb
-            _fb = (
+            _fb_qs = (
                 _TSfb.objects.filter(index=index, signal_type="MAIN", direction__in=["CE", "PE"])
                 .exclude(strike__isnull=True)
                 .order_by("-generated_at")
-                .first()
+            )
+            _fb_ist = _pytz_pm.timezone("Asia/Kolkata")
+            _fb = next(
+                (
+                    row for row in _fb_qs
+                    if row.generated_at.astimezone(_fb_ist).weekday() < 5
+                ),
+                None,
             )
             if _fb:
-                _fb_prem = float(_fb.entry_lo or 0)
-                if _fb_prem <= 0:
-                    _fb_prem = float(_fb.entry_hi or 0)
+                _fb_lo = float(_fb.entry_lo or 0)
+                _fb_hi = float(_fb.entry_hi or 0)
+                _fb_prem = (_fb_lo + _fb_hi) / 2 if _fb_lo and _fb_hi else _fb_lo
                 if _fb_prem <= 0:
                     _fb_prem = 50.0
+                _fb_sl = float(_fb.stop_loss or round(_fb_prem * 0.75, 1))
+                _fb_t1 = float(_fb.target1 or round(_fb_prem * 1.35, 1))
+                _fb_t2 = float(_fb.target2 or round(_fb_prem * 1.65, 1))
+                _fb_sl_pct = round((1 - _fb_sl / _fb_prem) * 100, 1) if _fb_prem else 25
+                _fb_t1_pct = round((_fb_t1 / _fb_prem - 1) * 100, 1) if _fb_prem else 35
+                _fb_t2_pct = round((_fb_t2 / _fb_prem - 1) * 100, 1) if _fb_prem else 65
                 short_term_trade = {
                     "side": _fb.direction,
                     "strike": _fb.strike,
                     "prem": _fb_prem,
-                    "entry_lo": float(_fb.entry_lo or round(_fb_prem * 0.92, 1)),
-                    "entry_hi": float(_fb.entry_hi or round(_fb_prem * 1.08, 1)),
-                    "sl": float(_fb.stop_loss or round(_fb_prem * 0.75, 1)),
-                    "t1": float(_fb.target1 or round(_fb_prem * 1.35, 1)),
-                    "t2": float(_fb.target2 or round(_fb_prem * 1.65, 1)),
-                    "sl_pct": 25, "t1_pct": 35, "t2_pct": 65, "rr": 1.4,
+                    "entry_lo": _fb_lo or round(_fb_prem * 0.92, 1),
+                    "entry_hi": _fb_hi or round(_fb_prem * 1.08, 1),
+                    "sl": _fb_sl,
+                    "t1": _fb_t1,
+                    "t2": _fb_t2,
+                    "sl_pct": _fb_sl_pct,
+                    "t1_pct": _fb_t1_pct,
+                    "t2_pct": _fb_t2_pct,
+                    "rr": round(_fb_t1_pct / _fb_sl_pct, 1) if _fb_sl_pct else 1.4,
                     "from_db": True,
                     "db_date": _fb.generated_at.astimezone(
                         _pytz_pm.timezone("Asia/Kolkata")
@@ -11263,7 +11681,7 @@ def unified_daily_setup(request):
             _30d = _now_ist - _dt2.timedelta(days=30)
             _sq = _TSq.objects.filter(
                 index=index,
-                signal_type="MAIN",
+                strategy_source="TREND",
                 generated_at__gte=_30d,
                 outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
             ).order_by("-generated_at")
@@ -11423,94 +11841,23 @@ def unified_daily_setup(request):
     # ── 13. PCR interpretation ────────────────────────────────────────
     pcr_signal, pcr_label, pcr_desc, pcr_color = _pcr_interpretation(pcr)
 
-    # ── 13b. Auto-save signal — market hours only, max 1 per direction per day ──
-    # Only saves during 9:30 AM – 3:15 PM IST on weekdays (belt-and-suspenders vs Celery).
-    # Dedup: skip if same index+direction+strike is already PENDING today (ATM-aware).
-    # Allow new save when ATM has shifted ≥ 2 steps from any existing PENDING strike.
-    _autosave_signal_id = None
+    # ── 13b. Canonical signal authority — War Room is a CONSUMER, not a creator ──
+    # Signal Authority Fix (2026-09-15): the page-view autosave that previously
+    # wrote TREND/MAIN TradeSignal rows here is REMOVED. The only TradeSignal
+    # create sites are the canonical Celery path
+    # (accounts.tasks.generate_trade_signals → accounts.signal_engine
+    # generate_signals_now → marketdata.master_signal_engine) and the secondary
+    # tasks (marketdata.secondary_signal_tasks). A browser request to this page
+    # must never create or alter signal history — it only renders the canonical
+    # signal (or WAIT/no-signal) already produced by the engine.
+    # Proved defect: 2026-09-15 SENSEX CE conf 65 was rejected by the canonical
+    # path at 09:50 (DTE-2 ≥70% caution), then this autosave persisted id 935 at
+    # 09:52:29 with pattern_score=0, valid_until=None, is_premium=False.
+    #
+    # `_market_save_ok` is retained: it gates the hero-card PENDING-sync below
+    # and the secondary-source persistence blocks further down.
     _save_mins = _now_ist.hour * 60 + _now_ist.minute
     _market_save_ok = _now_ist.weekday() < 5 and 570 <= _save_mins <= 915
-    _save_dte = int(dte or 7)
-    _save_conf = int(decision.get("conf_pct", 0) if decision else 0)
-    _save_entry = (
-        float(short_term_trade.get("entry_lo") or 0) if short_term_trade else 0
-    )
-    # DTE gates matching Celery path in accounts/signal_engine.py
-    _save_dte_ok = not (
-        (_save_dte == 0 and _save_mins >= 780)  # expiry day: block after 13:00
-        or (_save_dte == 1 and _save_mins >= 840)  # 1 DTE: block after 14:00 (theta)
-        or (
-            _save_dte == 0 and _save_mins < 630
-        )  # expiry day morning: block before 10:30
-    )
-    _save_gate = (
-        _market_save_ok
-        and _save_dte_ok
-        and _save_conf >= 62  # confidence floor
-        and _save_entry >= 30  # minimum premium filter
-    )
-    try:
-        if (
-            _save_gate
-            and short_term_trade
-            and decision.get("direction") in ("BULLISH", "BEARISH")
-            and short_term_trade.get("strike")
-        ):
-            from accounts.models import TradeSignal as _TS_save
-
-            _today_start = _now_ist.replace(hour=0, minute=0, second=0, microsecond=0)
-            _new_strike = short_term_trade["strike"]
-            # Block only if a PENDING signal with the same or nearby strike exists today
-            _pending_qs = _TS_save.objects.filter(
-                index=index,
-                direction=short_term_trade["side"],
-                signal_type="MAIN",
-                outcome="PENDING",
-                generated_at__gte=_today_start.astimezone(_pytz.utc),
-            )
-            _dup = False
-            for _pend in _pending_qs:
-                if abs(_pend.strike - _new_strike) < 2 * step:
-                    _dup = True
-                    break
-            # Daily cap — same limit as Celery path (max 3 per index+direction per day)
-            _dir_for_cap = short_term_trade["side"]
-            _daily_count = _TS_save.objects.filter(
-                index=index,
-                direction=_dir_for_cap,
-                generated_at__gte=_today_start.astimezone(_pytz.utc),
-            ).count()
-            if _daily_count >= 3:
-                _dup = True
-            if not _dup:
-                _conf_map = {"HIGH": "HIGH", "MEDIUM": "MEDIUM", "LOW": "LOW"}
-                _conf_str = _conf_map.get(decision.get("confidence", "").upper(), "LOW")
-                _ns = _TS_save.objects.create(
-                    index=index,
-                    direction=short_term_trade["side"],
-                    confidence=_conf_str,
-                    confidence_score=decision.get("conf_pct", 50),
-                    spot=round(spot, 2),
-                    atm=atm,
-                    strike=_new_strike,
-                    entry_lo=short_term_trade.get("entry_lo"),
-                    entry_hi=short_term_trade.get("entry_hi"),
-                    target1=short_term_trade.get("t1"),
-                    target2=short_term_trade.get("t2"),
-                    stop_loss=short_term_trade.get("sl"),
-                    pcr=pcr,
-                    vix=vix,
-                    outcome="PENDING",
-                    signal_type="MAIN",
-                )
-                _autosave_signal_id = _ns.id
-    except Exception:
-        import logging as _asl
-
-        _asl.getLogger(__name__).warning(
-            "autosave main signal failed: %s", __import__("traceback").format_exc()
-        )
-        pass
 
     # ── 14. Recent signals history (from TradeSignal) ─────────────────
     recent_signals = []
@@ -11590,6 +11937,12 @@ def unified_daily_setup(request):
 
         # ── Hero card sync: during market hours, override on-the-fly recommendation
         # with the latest PENDING DB signal so daily-setup always matches /signals/.
+        # Two safety rules apply (unlike the old code that always forced it):
+        #   1. The stored pre-open entry/SL/T1 go stale within minutes, so the
+        #      plan is RE-ANCHORED to the live premium (same % risk profile).
+        #   2. The signal is only promoted when the live setup gate (≥4/6
+        #      conditions) is met — otherwise the hero shows WAIT, never a
+        #      BUY with an unreachable/decayed plan.
         _pending_for_sync = [s for s in today_signals if s.get("outcome") == "PENDING"]
         if _pending_for_sync and _market_save_ok:
             _db_s = _pending_for_sync[-1]
@@ -11603,40 +11956,177 @@ def unified_daily_setup(request):
                 _db_sl_p = round((1 - _db_sl / _db_mid) * 100, 1) if _db_mid else 25
                 _db_t1_p = round((_db_t1 / _db_mid - 1) * 100, 1) if _db_mid else 35
                 _db_t2_p = round((_db_t2 / _db_mid - 1) * 100, 1) if _db_mid else 65
+                _db_side_g = _db_s["direction"]
+                # Live live LTP for the pending signal's own strike/direction
+                _db_live = 0.0
+                try:
+                    from optionchain import data_cache as _dc_sync
+                    _row_sync = ((_dc_sync.get(index) or {}).get("chain") or {}).get(
+                        int(_db_s.get("strike") or 0)
+                    ) or {}
+                    _db_live = float(
+                        _row_sync.get("ce" if _db_side_g == "CE" else "pe") or 0
+                    )
+                except Exception:
+                    pass
+                _db_base = _db_live if _db_live > 0 else _db_mid
+                # Live setup gate for THIS signal's direction (same 6 rules as the
+                # live path / signal-state poll — see _build_conditions).
+                _gb_sync = (
+                    ((global_markets or {}).get("global_bias", "NEUTRAL"))
+                    if global_markets
+                    else "NEUTRAL"
+                )
+                _vix_nz_sync = 15.0 <= float(vix or 15) <= 18.0
+                _pcr_ok_sync = (
+                    (float(pcr or 1.0) < 1.0)
+                    if _db_side_g == "PE"
+                    else (float(pcr or 1.0) > 0.9)
+                )
+                _glob_ok_sync = (
+                    (_gb_sync in ("BEARISH", "MIXED", "NEUTRAL"))
+                    if _db_side_g == "PE"
+                    else (_gb_sync in ("BULLISH", "MIXED", "NEUTRAL"))
+                )
+                _dte_ok_sync = int(dte or 0) > 1
+                _grade_ok_sync = quality_grade not in ("D",)
+                _inst_flow_sync = float(net_flow or 0) + float(dii_net_flow or 0)
+                _fii_ok_sync = (
+                    _inst_flow_sync < 1000
+                    if _db_side_g == "PE"
+                    else _inst_flow_sync > -2000
+                )
+                _sync_conds = [
+                    {
+                        "label": "VIX sweet spot" if not _vix_nz_sync else "VIX no-man zone",
+                        "met": not _vix_nz_sync,
+                        "value": f"{float(vix or 15):.1f}",
+                        "detail": "VIX <15 or >18 preferred for option buyers",
+                    },
+                    {
+                        "label": "PCR aligned",
+                        "met": _pcr_ok_sync,
+                        "value": f"{float(pcr or 1.0):.2f}",
+                        "detail": "PCR supports " + _db_side_g,
+                    },
+                    {
+                        "label": "Global cue",
+                        "met": _glob_ok_sync,
+                        "value": _gb_sync,
+                        "detail": "Global bias " + _gb_sync,
+                    },
+                    {
+                        "label": "DTE > 1",
+                        "met": _dte_ok_sync,
+                        "value": f"{int(dte or 0)}D",
+                        "detail": "Days to expiry",
+                    },
+                    {
+                        "label": "Grade ≥ C",
+                        "met": _grade_ok_sync,
+                        "value": str(quality_grade),
+                        "detail": "Confidence grade",
+                    },
+                    {
+                        "label": "FII+DII flow",
+                        "met": _fii_ok_sync,
+                        "value": f"{'▼' if _inst_flow_sync < 0 else '▲'}{abs(_inst_flow_sync):.0f}Cr",
+                        "detail": "Institutional net flow",
+                    },
+                ]
+                _sync_cmet = sum(1 for c in _sync_conds if c["met"])
+                _sync_gate = _sync_cmet >= 4
                 _prev_st = short_term_trade or {}
-                short_term_trade = {
-                    "side": _db_s["direction"],
-                    "strike": _db_s["strike"],
-                    "prem": _db_mid,
-                    "entry_lo": _db_lo,
-                    "entry_hi": _db_hi,
-                    "sl": _db_sl,
-                    "t1": _db_t1,
-                    "t2": _db_t2,
-                    "sl_pct": _db_sl_p,
-                    "t1_pct": _db_t1_p,
-                    "t2_pct": _db_t2_p,
-                    "rr": round(_db_t1_p / _db_sl_p, 1) if _db_sl_p else 1.4,
-                    "capital_lot": round(_db_mid * _lot),
-                    "breakeven": round(_db_sl + _db_mid - _db_sl, 2),
-                    "conditions": _prev_st.get("conditions", []),
-                    "conditions_met": _prev_st.get("conditions_met", 0),
-                    "conditions_total": _prev_st.get("conditions_total", 6),
-                    "setup_gate": True,
-                    # NOT from_db — that flag means "market closed, history only"
-                    # in the template and would hide the Execute section live.
-                    "db_synced": True,
-                }
-                if decision:
-                    _dir_map2 = {"CE": "BULLISH", "PE": "BEARISH"}
-                    decision["direction"] = _dir_map2.get(
-                        _db_s["direction"], decision.get("direction")
-                    )
-                    decision["action_code"] = (
-                        "BUY_CE" if _db_s["direction"] == "CE" else "BUY_PE"
-                    )
-                    decision["db_synced"] = True
-                    decision["short_term_trade"] = short_term_trade  # sync hero card
+                if _sync_gate:
+                    short_term_trade = {
+                        "side": _db_s["direction"],
+                        "strike": _db_s["strike"],
+                        "prem": round(_db_base, 2),
+                        "entry_lo": round(_db_base * (_db_lo / _db_mid), 2),
+                        "entry_hi": round(_db_base * (_db_hi / _db_mid), 2),
+                        "sl": round(_db_base * (1 - _db_sl_p / 100), 2),
+                        "t1": round(_db_base * (1 + _db_t1_p / 100), 2),
+                        "t2": round(_db_base * (1 + _db_t2_p / 100), 2),
+                        "sl_pct": _db_sl_p,
+                        "t1_pct": _db_t1_p,
+                        "t2_pct": _db_t2_p,
+                        "rr": round(_db_t1_p / _db_sl_p, 1) if _db_sl_p else 1.4,
+                        "capital_lot": round(_db_base * _lot),
+                        "breakeven": round(
+                            atm + _db_base if _db_side_g == "CE" else atm - _db_base,
+                            1,
+                        ),
+                        "conditions": _sync_conds,
+                        "conditions_met": _sync_cmet,
+                        "conditions_total": len(_sync_conds),
+                        "setup_gate": True,
+                        "db_synced": True,
+                    }
+                    # Re-anchored plan → expert plan must follow the live premium
+                    # too (computed earlier from the pre-sync short_term_trade).
+                    _ep_sync = short_term_trade
+                    expert_plan = {
+                        "action": "BUY",
+                        "lot_size": _lot,
+                        "lot_risk": round(
+                            _ep_sync["prem"] * _db_sl_p / 100 * _lot, 0
+                        ),
+                        "lot_t1": round(
+                            _ep_sync["prem"] * _db_t1_p / 100 * _lot, 0
+                        ),
+                        "lot_t2": round(
+                            _ep_sync["prem"] * _db_t2_p / 100 * _lot, 0
+                        ),
+                        "capital_needed": round(_ep_sync["prem"] * _lot, 0),
+                        "sl_pct": _db_sl_p,
+                        "rr": short_term_trade["rr"],
+                        "exit_time": "2:30 PM",
+                        "exit_rule": "Sell ½ at T1 · Trail SL to cost · Exit ALL by 2:30 PM",
+                    }
+                    if decision:
+                        _dir_map2 = {"CE": "BULLISH", "PE": "BEARISH"}
+                        decision["direction"] = _dir_map2.get(
+                            _db_s["direction"], decision.get("direction")
+                        )
+                        decision["action_code"] = (
+                            "BUY_CE" if _db_s["direction"] == "CE" else "BUY_PE"
+                        )
+                        decision["db_synced"] = True
+                        decision["short_term_trade"] = short_term_trade  # sync hero card
+                else:
+                    # Gate unmet — never promote the pending DB signal to a BUY.
+                    short_term_trade = None
+                    if decision:
+                        decision["action_code"] = "WAIT"
+                        decision["short_term_trade"] = None
+                        decision["no_trade_reason"] = (
+                            f"Setup gate {_sync_cmet}/{len(_sync_conds)} unmet "
+                            f"({'VIX or DTE' if _vix_nz_sync else 'PCR' if not _pcr_ok_sync else 'Global' if not _glob_ok_sync else 'DTE' if not _dte_ok_sync else 'Grade' if not _grade_ok_sync else 'Flow'}) — "
+                            f"pending TREND signal kept on watch, not enterable."
+                        )
+                        no_trade_reason = decision["no_trade_reason"]
+
+        # ── Hero gate guard ─────────────────────────────────────────────
+        # Final line of defence: a tradeable BUY hero is ONLY shown when the
+        # live setup gate (≥4/6 conditions) is met. Any short_term_trade below
+        # the gate is demoted to WAIT so the page never promotes an
+        # unenterable/decayed plan (e.g. a pre-open premium that has since
+        # halved on expiry day). Pre-market watch setups are exempt (they are
+        # explicitly tagged and inherently gate=False by design).
+        _guard_st = (decision or {}).get("short_term_trade")
+        if _guard_st and not _guard_st.get("premarket_mode") and not _guard_st.get(
+            "from_db"
+        ) and not _guard_st.get("setup_gate"):
+            short_term_trade = None
+            decision["action_code"] = "WAIT"
+            decision["short_term_trade"] = None
+            _guard_reason = (
+                f"Setup gate {_guard_st.get('conditions_met', 0)}/"
+                f"{_guard_st.get('conditions_total', 6)} unmet — signal held on "
+                f"watch, not enterable."
+            )
+            decision["no_trade_reason"] = _guard_reason
+            no_trade_reason = _guard_reason
 
         # recent_signals = last 30 signals across ALL strategies (unified history), 60s cache
         _rs_ck = f"ds_recent_sigs_v2:{index}"
@@ -13330,6 +13820,30 @@ def unified_daily_setup(request):
     except Exception:
         pass
 
+    # Canonical buyer-facing adaptor: maps existing decision/cache facts only.
+    # It intentionally does not calculate or override any trade level.
+    try:
+        from .buyer_setup import build_buyer_setup
+        from optionchain import data_cache as _buyer_data_cache
+
+        _buyer_cache = _buyer_data_cache.get(index) or {}
+        _buyer_age = _buyer_data_cache.get_age(index)
+        buyer_setup = build_buyer_setup(
+            index=index,
+            spot=spot,
+            market_regime=(decision or {}).get("market_regime"),
+            direction=(decision or {}).get("direction"),
+            expiry=selected_expiry,
+            dte=dte,
+            decision=decision,
+            trade_plan=(decision or {}).get("short_term_trade"),
+            option_data=option_data,
+            cache_payload=_buyer_cache,
+            cache_age_seconds=_buyer_age,
+        )
+    except Exception:
+        buyer_setup = None
+
     _tpl = (
         "marketdata/terminal.html"
         if (request.resolver_match and request.resolver_match.url_name == "terminal")
@@ -13342,6 +13856,7 @@ def unified_daily_setup(request):
         {
             "active_nav": "daily",
             "index": index,
+            "selected_index": {"NIFTY": "NIFTY 50", "SENSEX": "SENSEX", "BANKNIFTY": "BANKNIFTY"}.get(index, index),
             "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
             "spot": round(spot, 2),
             "live_pct": live_pct,
@@ -13381,6 +13896,9 @@ def unified_daily_setup(request):
             "fii_net": net_flow,
             "dii_net": dii_net_flow,
             "decision": decision,
+            "next_week_trade": next_week_trade,
+            "today_is_expiry": _today_is_expiry,
+            "buyer_setup": buyer_setup,
             "pivot": pivot,
             "range_zones": (v2_signal or {}).get("range_zones"),
             "expert_plan": expert_plan,
@@ -13703,6 +14221,38 @@ def alerts_status_api(request):
             }
         )
     return JsonResponse({"index": index, "spot": spot, "alerts": data})
+
+
+@login_required
+def api_auto_paper(request):
+    """GET  /marketdata/api/auto-paper/      → {"ok": True, "auto_paper_enabled": bool}
+    POST /marketdata/api/auto-paper/ {"enabled": bool} → persists the War Room
+    Auto Paper toggle to AutoTradeProfile so it survives new tabs/sessions.
+    """
+    from autotrade.models import AutoTradeProfile
+
+    profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
+
+    if request.method == "POST":
+        try:
+            body = request.body.decode("utf-8")
+            payload = json.loads(body) if body else request.POST
+        except Exception:
+            payload = request.POST
+        enabled = payload.get("enabled")
+        if enabled is None:
+            return JsonResponse(
+                {"ok": False, "error": "enabled flag required"}, status=400
+            )
+        profile.auto_paper_enabled = bool(enabled)
+        profile.save(update_fields=["auto_paper_enabled", "updated_at"])
+        return JsonResponse(
+            {"ok": True, "auto_paper_enabled": profile.auto_paper_enabled}
+        )
+
+    return JsonResponse(
+        {"ok": True, "auto_paper_enabled": profile.auto_paper_enabled}
+    )
 
 
 @require_POST
@@ -15203,12 +15753,14 @@ def signal_history(request):
     resolved = [r for r in rows if r["outcome"] not in ("PENDING",)]
     wins_list = [r for r in resolved if r["is_win"]]
     losses_list = [r for r in resolved if r["is_loss"]]
+    expired_list = [r for r in resolved if r["outcome"] == "EXPIRED"]
     active_count = sum(1 for r in rows if r["outcome"] == "PENDING")
     total = len(rows)
     total_closed = total - active_count
     wins = len(wins_list)
     losses = len(losses_list)
-    win_rate = round(wins / (wins + losses) * 100) if (wins + losses) else 0
+    expired = len(expired_list)
+    win_rate = round(wins / total_closed * 100) if total_closed else 0
     valid_pnls = [r["pnl_pct"] for r in resolved if r["pnl_pct"] is not None]
     total_pnl = round(sum(valid_pnls), 1) if valid_pnls else 0
 
@@ -15241,7 +15793,7 @@ def signal_history(request):
     except Exception:
         _gew = None
     for st in _by_strat.values():
-        decided = st["wins"] + st["losses"]
+        decided = st["wins"] + st["losses"] + st["expired"]
         st["win_rate"] = round(st["wins"] / decided * 100) if decided else 0
         st["avg_pnl"] = round(sum(st["pnls"]) / len(st["pnls"]), 1) if st["pnls"] else 0
         st["total_pnl"] = round(sum(st["pnls"]), 1) if st["pnls"] else 0
@@ -15288,12 +15840,13 @@ def signal_history(request):
             "indices": indices,
             "rows": rows,
             "days": days,
-            "rows_json": _json.dumps(rows_json_list),
+            "rows_json": rows_json_list,
             "total": total,
             "total_closed": total_closed,
             "active": active_count,
             "wins": wins,
             "losses": losses,
+            "expired": expired,
             "win_rate": win_rate,
             "total_pnl": total_pnl,
             "strategy_stats": strategy_stats,
@@ -15316,7 +15869,7 @@ def signal_history_reset(request):
         request,
         f"Reset complete — {deleted} signal record{'s' if deleted != 1 else ''} deleted.",
     )
-    return redirect("/marketdata/signal-log/")
+    return redirect("/signal-log/")
 
 
 # ═══════════════════════════════════════════════════════════════

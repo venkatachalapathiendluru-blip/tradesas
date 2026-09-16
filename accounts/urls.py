@@ -60,6 +60,8 @@ urlpatterns = [
         name="api_regenerate",
     ),
     path("api/tokens/toggle/", accounts_api.toggle_api_token, name="api_toggle"),
+    # Account deletion (data-retention policy D1)
+    path("api/delete-account/", accounts_api.delete_account, name="delete_account"),
     # Trade Journal
     path("journal/", views.journal_list, name="journal"),
     path("journal/create/", views.journal_create, name="journal_create"),

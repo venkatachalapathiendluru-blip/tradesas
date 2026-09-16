@@ -51,6 +51,7 @@ def test_signal_log_label_matches_its_two_dataset_scopes():
     template = Path("marketdata/templates/marketdata/unified_setup.html").read_text()
     views = Path("marketdata/views.py").read_text()
 
-    assert "Closed main" in template
-    assert 'signal_type="MAIN"' in views
+    assert "Closed trend" in template
+    assert "Trend WR" in template
+    assert 'strategy_source="TREND"' in views
     assert "generated_at__date=_today" in views

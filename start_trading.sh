@@ -14,7 +14,10 @@ PYENV_PY="/home/venkat/.pyenv/versions/3.10.14/bin/python3.10"
 export PYTHONPATH="$DIR/.venv/lib/python3.10/site-packages"
 PYTHON="$PYENV_PY"
 CELERY="$PYENV_PY -m celery"
-DAPHNE="$PYENV_PY -m daphne"
+# Verified direct entrypoint — required for startup_context.realtime_services_allowed()
+# to return TRUE (python -m daphne presents argv[0] as __main__.py → gate FALSE,
+# .venv/bin/daphne presents basename 'daphne' → gate TRUE, feeds start).
+DAPHNE="$DIR/.venv/bin/daphne"
 LOG="$DIR/logs"
 mkdir -p "$LOG"
 
@@ -88,6 +91,13 @@ fi
 echo ""
 echo -e "${BOLD}[3/6] Celery worker + beat (signals & Telegram alerts)...${RESET}"
 rm -f celerybeat-schedule celerybeat-schedule.db 2>/dev/null || true
+# ONE authoritative Celery Beat scheduler (D3): refuse to start a second
+# beat process — duplicate beats would fire signals/warnings twice.
+if pgrep -f "celery.*(worker -B|[[:space:]]beat)" >/dev/null 2>&1; then
+    fail "A Celery beat scheduler is already running — refusing to start a second one (D3)."
+    fail "Stop it first: bash stop_trading.sh  (or: pkill -f 'celery.*beat')"
+    exit 1
+fi
 nohup $CELERY -A trading_assistant worker -B \
     --loglevel=warning \
     --logfile="$LOG/celery.log" \
@@ -178,7 +188,7 @@ echo -e "     /marketdata/strategy-lab/      Backtest system (renamed from backt
 echo -e "     /marketdata/swing-brief/       Night holding plan (renamed from night-plan)"
 echo -e "     /marketdata/candle-scanner/    Pattern detection (renamed from patterns)"
 echo -e "     /marketdata/index-pulse/       Market monitor (renamed from monitor)"
-echo -e "     /marketdata/signal-log/        Signal history (renamed from signal-history)"
+echo -e "     /signal-log/                Signal history (single merged log)"
 echo -e "     /sniper/dashboard/             Sniper dashboard"
 echo -e "     /reversal-signals/             Option reversals (renamed)"
 echo -e "     /option-chain/                 Option chain (renamed from option_chain)"

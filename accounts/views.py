@@ -942,8 +942,12 @@ def _today_signal_stats(index):
         total = signals.count()
         wins = signals.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
         losses = signals.filter(outcome="LOSS").count()
+        expired = signals.filter(outcome="EXPIRED").count()
         pending = signals.filter(outcome="PENDING").count()
-        win_rate = round(wins / (wins + losses) * 100) if (wins + losses) > 0 else None
+        resolved_to_date = wins + losses + expired
+        win_rate = (
+            round(wins / resolved_to_date * 100) if resolved_to_date > 0 else None
+        )
         best = (
             signals.filter(outcome__in=["WIN_T1", "WIN_T2"])
             .order_by("-pnl_pct")
@@ -953,6 +957,7 @@ def _today_signal_stats(index):
             "total": total,
             "wins": wins,
             "losses": losses,
+            "expired": expired,
             "pending": pending,
             "win_rate": win_rate,
             "best_pnl": round(best.pnl_pct, 1) if best and best.pnl_pct else None,
@@ -962,6 +967,7 @@ def _today_signal_stats(index):
             "total": 0,
             "wins": 0,
             "losses": 0,
+            "expired": 0,
             "pending": 0,
             "win_rate": None,
             "best_pnl": None,
@@ -2398,6 +2404,56 @@ def token_login_form(request):
 # ── Signal History / Listing Page ─────────────────────────────────────────────
 
 
+def _is_nse_trading_date(d):
+    """Display-only trading-day classifier.
+
+    True only for Mon–Fri dates that are NOT NSE holidays. Reuses the canonical
+    signal-generation calendar (signal_engine._india_holidays), so this page can
+    never disagree with when real signals are produced. Genuine TradeSignals only
+    ever exist on trading sessions, so any row outside the trading calendar is a
+    demo/seed/non-trading-day artifact. Used purely for UI separation — it never
+    mutates data, formulas, or the calendar modules it reads from.
+    """
+    if d is None or d.weekday() >= 5:
+        return False
+    try:
+        from accounts.signal_engine import _india_holidays
+
+        return d not in _india_holidays()
+    except Exception:
+        return True
+
+
+_SIGNAL_STRATEGY_LABELS = {
+    "TREND": "Trend",
+    "SCALP": "Scalp",
+    "VOLPROFILE": "Vol Profile",
+    "SMARTMONEY": "Smart Money",
+    "NIGHTPLAN": "Night Plan",
+    "HARMONICS": "Harmonics",
+}
+
+# Alias used by the signals_page per-engine table (same canonical label set).
+_STRAT_LABELS = _SIGNAL_STRATEGY_LABELS
+
+_RESEARCH_STRATEGIES = {"HARMONICS"}
+_SUPPORTING_STRATEGIES = {
+    "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN",
+}
+
+
+def _classify_signal_population(strategy_source):
+    """Classify persisted sources without promoting missing values to TREND."""
+    source = (strategy_source or "").strip().upper()
+    if source == "TREND":
+        return source, "CANONICAL_TRADING", "Canonical"
+    if source in _SUPPORTING_STRATEGIES:
+        return source, "SUPPORTING_SIGNAL", "Supporting"
+    if source in _RESEARCH_STRATEGIES:
+        return source, "RESEARCH_SIGNAL", "Research"
+    return source or "UNKNOWN", "UNKNOWN_SIGNAL", "Unknown"
+
+
 @login_required
 def signals_page(request):
     """
@@ -2406,9 +2462,13 @@ def signals_page(request):
     When a new signal fires in the opposite direction, the old one is auto-resolved
     by signal_engine._auto_resolve_previous() — see that function for logic.
     """
-    index = request.GET.get("index", "NIFTY").upper()
-    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
-        index = "NIFTY"
+    _req_index = request.GET.get("index", "NIFTY").upper()
+    show_all = _req_index == "ALL"
+    index = (
+        _req_index
+        if _req_index in ("NIFTY", "SENSEX", "BANKNIFTY")
+        else ("ALL" if show_all else "NIFTY")
+    )
 
     sub = _get_or_create_subscription(request.user)
     today = timezone.localdate()
@@ -2416,38 +2476,87 @@ def signals_page(request):
 
     _ist = _pytz.timezone("Asia/Kolkata")
 
-    # Today's signals — main swing only (newest first)
+    # Today's signals — main swing only. Retained for the today_stats count
+    # context; the unified page renders the full table for everything below.
     signals = TradeSignal.objects.filter(
         index=index,
         generated_at__date=today,
         signal_type="MAIN",
     ).order_by("-generated_at")
 
-    # Today's scalp signals (newest first, shown separately)
-    scalp_signals_today = TradeSignal.objects.filter(
-        index=index,
-        generated_at__date=today,
-        signal_type="SCALP",
-    ).order_by("-generated_at")
+    # ── Unified history — ALL engines (MAIN + SCALP); 30-day window default.
+    # Windowing, filtering, sorting and pagination are all evaluated server-side
+    # so the backend remains the single source of truth for every figure shown.
+    _window_raw = request.GET.get("window", "").strip().upper()
+    _window = _window_raw if _window_raw in ("7", "15", "30", "60", "90", "ALL") else "30"
+    _cutoff = None
+    if _window != "ALL":
+        _cutoff = timezone.now() - datetime.timedelta(days=int(_window))
 
-    # Historical signals — last 30 days excluding today (resolved main signals only)
-    _cutoff = timezone.now() - datetime.timedelta(days=30)
-    historical_signals = TradeSignal.objects.filter(
-        index=index,
-        generated_at__gte=_cutoff,
-        generated_at__date__lt=today,
-        signal_type="MAIN",
-        outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
-    ).order_by("-generated_at")[:30]
+    _hist_qs = TradeSignal.objects.filter(direction__in=["CE", "PE"])
+    if not show_all:
+        _hist_qs = _hist_qs.filter(index=index)
+    if _cutoff:
+        _hist_qs = _hist_qs.filter(generated_at__gte=_cutoff)
 
-    # Historical scalp signals — last 14 days (separate table)
-    _scalp_cutoff = timezone.now() - datetime.timedelta(days=14)
-    historical_scalp = TradeSignal.objects.filter(
-        index=index,
-        generated_at__gte=_scalp_cutoff,
-        signal_type="SCALP",
-        outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
-    ).order_by("-generated_at")[:30]
+    # Server-side filters.
+    _engine_f = request.GET.get("engine", "").strip().upper()
+    if _engine_f in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS"):
+        _hist_qs = _hist_qs.filter(strategy_source=_engine_f)
+    _side_f = request.GET.get("side", "").strip().upper()
+    if _side_f in ("CE", "PE"):
+        _hist_qs = _hist_qs.filter(direction=_side_f)
+    _result_f = request.GET.get("result", "").strip().lower()
+    if _result_f == "win":
+        _hist_qs = _hist_qs.filter(outcome__in=["WIN_T1", "WIN_T2"])
+    elif _result_f == "loss":
+        _hist_qs = _hist_qs.filter(outcome="LOSS")
+    elif _result_f == "expired":
+        _hist_qs = _hist_qs.filter(outcome="EXPIRED")
+    elif _result_f == "active":
+        _hist_qs = _hist_qs.filter(outcome="PENDING")
+    _q_f = request.GET.get("q", "").strip()
+    if _q_f:
+        from django.db.models import Q as _Q
+
+        _hist_qs = _hist_qs.filter(
+            _Q(strike__icontains=_q_f)
+            | _Q(direction__icontains=_q_f)
+            | _Q(strategy_source__icontains=_q_f)
+            | _Q(resolution_note__icontains=_q_f)
+        )
+
+    # Server-side sort — numeric columns default ascending; time/conf/pnl desc.
+    _SORT_MAP = {
+        "time": "generated_at",
+        "strike": "strike",
+        "conf": "confidence_score",
+        "pnl": "pnl_pct",
+        "entry": "entry_lo",
+    }
+    _sort = request.GET.get("sort", "time")
+    if _sort not in _SORT_MAP:
+        _sort = "time"
+    _NATURAL_DESC = {"time", "conf", "pnl"}
+    _sdir_default = "desc" if _sort in _NATURAL_DESC else "asc"
+    _sdir = (
+        "asc"
+        if request.GET.get("sdir", _sdir_default).strip().lower() == "asc"
+        else "desc"
+    )
+    if _sort == "pnl":
+        from django.db.models import F as _F
+
+        _hist_qs = _hist_qs.order_by(
+            _F("pnl_pct").desc(nulls_last=True)
+            if _sdir == "desc"
+            else _F("pnl_pct").asc(nulls_last=True)
+        )
+    else:
+        _hist_qs = _hist_qs.order_by(("-" if _sdir == "desc" else "") + _SORT_MAP[_sort])
+
+    _MAX_ROWS = 1000
+    historical = list(_hist_qs[:_MAX_ROWS])
 
     _OUT_CSS = {
         "WIN_T2": "win2",
@@ -2457,74 +2566,324 @@ def signals_page(request):
         "PENDING": "active",
     }
     _OUT_LBL = {
-        "WIN_T2": "T2 🎯",
-        "WIN_T1": "T1 ✅",
-        "LOSS": "SL ✕",
+        "WIN_T2": "T2 Hit",
+        "WIN_T1": "T1 Hit",
+        "LOSS": "SL Hit",
         "EXPIRED": "Expired",
         "PENDING": "Open",
     }
-
-    def _make_row(h):
+    def _summarise_rows(pop_rows):
+        pop_rows = list(pop_rows)
+        pop_resolved = [r for r in pop_rows if r["outcome"] != "PENDING"]
+        pop_wins = sum(1 for r in pop_resolved if r["is_win"])
+        pop_losses = sum(1 for r in pop_resolved if r["is_loss"])
+        pop_expired = sum(1 for r in pop_resolved if r["outcome"] == "EXPIRED")
+        pop_pnls = [
+            r["pnl_pct"] for r in pop_resolved if r["pnl_pct"] is not None
+        ]
+        pop_decided = pop_wins + pop_losses + pop_expired
         return {
-            "date": h.generated_at.astimezone(_ist).strftime("%-d %b"),
-            "time": h.generated_at.astimezone(_ist).strftime("%H:%M"),
-            "direction": h.direction,
-            "strike": h.strike,
-            "entry_lo": round(h.entry_lo, 0) if h.entry_lo else 0,
-            "entry_hi": round(h.entry_hi, 0) if h.entry_hi else 0,
-            "stop_loss": round(h.stop_loss, 0) if h.stop_loss else 0,
-            "target1": round(h.target1, 0) if h.target1 else 0,
-            "target2": round(h.target2, 0) if h.target2 else 0,
-            "outcome": h.outcome,
-            "outcome_css": _OUT_CSS.get(h.outcome, "neut"),
-            "outcome_lbl": _OUT_LBL.get(h.outcome, "—"),
-            "pnl_pct": round(h.pnl_pct, 1) if h.pnl_pct else None,
-            "vix": h.vix,
-            "pcr": h.pcr,
+            "total": len(pop_rows),
+            "total_closed": pop_decided,
+            "wins": pop_wins,
+            "losses": pop_losses,
+            "expired": pop_expired,
+            "active": len(pop_rows) - len(pop_resolved),
+            "win_rate": round(pop_wins / pop_decided * 100) if pop_decided else 0,
+            "win_rate_float": round(pop_wins / pop_decided * 100, 1) if pop_decided else 0,
+            "total_pnl": round(sum(pop_pnls), 1) if pop_pnls else 0,
+            "avg_pnl": round(sum(pop_pnls) / len(pop_pnls), 1) if pop_pnls else 0,
+            "has_pnl": bool(pop_pnls),
         }
 
-    history_rows = [_make_row(h) for h in historical_signals]
-    scalp_history_rows = [_make_row(h) for h in historical_scalp]
-
-    # 30-day stats for main signal history
-    _resolved = [
-        r
-        for r in history_rows
-        if r["outcome"] in ("WIN_T1", "WIN_T2", "LOSS", "EXPIRED")
-    ]
-    _wins = sum(1 for r in _resolved if r["outcome"] in ("WIN_T1", "WIN_T2"))
-    _hist_stats = {
-        "total": len(_resolved),
-        "wins": _wins,
-        "losses": sum(1 for r in _resolved if r["outcome"] == "LOSS"),
-        "win_rate": round(_wins / len(_resolved) * 100, 1) if _resolved else 0,
-        "avg_pnl": (
-            round(
-                sum(r["pnl_pct"] for r in _resolved if r["pnl_pct"] is not None)
-                / len(_resolved),
-                1,
-            )
-            if _resolved
+    def _make_row(h):
+        entry_mid = ((h.entry_lo or 0) + (h.entry_hi or 0)) / 2
+        t1 = h.target1 or 0
+        rr = (
+            round((t1 - entry_mid) / (entry_mid - (h.stop_loss or 0)), 1)
+            if entry_mid and h.stop_loss and entry_mid > h.stop_loss
             else 0
-        ),
-    }
+        )
+        pnl = h.pnl_pct
+        if pnl is not None and abs(pnl) > 200:
+            pnl = None
+        gen_ist = h.generated_at.astimezone(_ist)
+        strategy, population_class, population_label = _classify_signal_population(
+            h.strategy_source
+        )
+        return {
+            "id": h.id,
+            "index": h.index,
+            "date": gen_ist,
+            "date_str": gen_ist.strftime("%d %b '%y"),
+            "date_long": "%s %s" % (
+                gen_ist.strftime("%a").upper(),
+                gen_ist.strftime("%d %b '%y"),
+            ),
+            "gen_date": gen_ist.strftime("%Y-%m-%d"),
+            "gen_iso": gen_ist.strftime("%Y-%m-%d %H:%M"),
+            "is_trading_day": _is_nse_trading_date(gen_ist.date()),
+            "time_str": gen_ist.strftime("%H:%M"),
+            "weekday": gen_ist.strftime("%a"),
+            "resolved_at_str": (
+                h.resolved_at.astimezone(_ist).strftime("%d %b '%y %H:%M")
+                if h.resolved_at
+                else None
+            ),
+            "exit_price": h.exit_price,
+            "direction": h.direction,
+            "strategy": strategy,
+            "strategy_label": _SIGNAL_STRATEGY_LABELS.get(
+                strategy, "Unknown source"
+            ),
+            "population_class": population_class,
+            "population_label": population_label,
+            "strike": h.strike or "",
+            "spot": h.spot or 0,
+            "atm": h.atm or 0,
+            "entry_lo": round(h.entry_lo or 0, 1),
+            "entry_hi": round(h.entry_hi or 0, 1),
+            "stop_loss": round(h.stop_loss or 0, 1),
+            "target1": round(h.target1 or 0, 1),
+            "target2": round(h.target2 or 0, 1),
+            "rr_ratio": rr,
+            "confidence": h.confidence_score or 50,
+            "vix": round(h.vix or 0, 1),
+            "pcr": round(h.pcr or 0, 2),
+            "outcome": h.outcome,
+            "outcome_css": _OUT_CSS.get(h.outcome, "neut"),
+            "outcome_label": _OUT_LBL.get(h.outcome, h.outcome or "—"),
+            "pnl_pct": pnl,
+            "exit_price": h.exit_price,
+            "note": (h.resolution_note or h.failure_reason or "")[:120],
+            "is_win": h.outcome in ("WIN_T1", "WIN_T2"),
+            "is_loss": h.outcome == "LOSS",
+        }
 
-    # 14-day stats for scalp history
-    _sc_resolved = [
-        r
-        for r in scalp_history_rows
-        if r["outcome"] in ("WIN_T1", "WIN_T2", "LOSS", "EXPIRED")
-    ]
-    _sc_wins = sum(1 for r in _sc_resolved if r["outcome"] in ("WIN_T1", "WIN_T2"))
-    _scalp_stats = {
-        "total": len(_sc_resolved),
-        "wins": _sc_wins,
-        "losses": sum(1 for r in _sc_resolved if r["outcome"] == "LOSS"),
-        "win_rate": round(_sc_wins / len(_sc_resolved) * 100, 1) if _sc_resolved else 0,
-    }
+    all_rows = [_make_row(h) for h in historical]
+
+    # ── Trading-day vs non-trading-day (demo/seed) separation (2026-09-12) ──
+    # Real production signals only exist on Mon–Fri non-holiday sessions, so any
+    # row outside the trading calendar (weekend / NSE holiday) is a demo, seed or
+    # otherwise non-genuine artifact. Such rows are rendered verbatim in their own
+    # subdued section and are excluded from EVERY trading-day performance figure —
+    # the genuine win-rate / Σ P&L never sees them. No data is mutated.
+    trading_rows = [r for r in all_rows if r["is_trading_day"]]
+    demo_rows = [r for r in all_rows if not r["is_trading_day"]]
+
+    # ── Server-side pagination. Stats cover the whole window; the table page
+    # carries a continuous S.No so the sequence never falsely resets at 1.
+    _limit_raw = request.GET.get("limit", "").strip()
+    _limit = int(_limit_raw) if _limit_raw.isdigit() and int(_limit_raw) > 0 else 50
+    _limit = min(_limit, _MAX_ROWS)
+    try:
+        _page = max(int(request.GET.get("page", "1") or "1"), 1)
+    except (TypeError, ValueError):
+        _page = 1
+    _total_records = len(trading_rows)
+    _pages = max(1, -(-_total_records // _limit))
+    _page = min(_page, _pages)
+    _offset = (_page - 1) * _limit
+    rows = trading_rows[_offset:_offset + _limit]
+    for _i, _r in enumerate(rows):
+        _r["sno"] = _offset + _i + 1
+
+    # JSON-safe copy for the analysis modal (date → string)
+    rows_json_list = []
+    for r in rows:
+        jrow = {k: v for k, v in r.items() if k != "date"}
+        jrow["date"] = r["date"].strftime("%d %b '%y %H:%M")
+        rows_json_list.append(jrow)
 
     # Stats
     today_stats = _today_signal_stats(index)
+
+    # ── Performance stats ────────────────────────────────────────────────
+    # The table remains an all-signal audit log, but canonical trading
+    # performance must not silently include supporting/research engines.
+    canonical_rows = [
+        r for r in trading_rows if r["population_class"] == "CANONICAL_TRADING"
+    ]
+    supporting_rows = [
+        r for r in trading_rows if r["population_class"] == "SUPPORTING_SIGNAL"
+    ]
+    research_rows = [
+        r for r in trading_rows if r["population_class"] == "RESEARCH_SIGNAL"
+    ]
+    canonical_stats = _summarise_rows(canonical_rows)
+    supporting_stats = _summarise_rows(supporting_rows)
+    research_stats = _summarise_rows(research_rows)
+    all_signal_stats = _summarise_rows(trading_rows)
+
+    # Top-line stats are canonical TREND trading performance. Supporting and
+    # research rows are reported separately below and in the engine tab.
+    active_count = canonical_stats["active"]
+    wins = canonical_stats["wins"]
+    losses = canonical_stats["losses"]
+    expired = canonical_stats["expired"]
+    total_closed = canonical_stats["total_closed"]
+    win_rate = canonical_stats["win_rate"]
+    total_pnl = canonical_stats["total_pnl"]
+    _hist_stats = {
+        "total": canonical_stats["total_closed"],
+        "wins": canonical_stats["wins"],
+        "losses": canonical_stats["losses"],
+        "expired": canonical_stats["expired"],
+        "win_rate": canonical_stats["win_rate_float"],
+        "avg_pnl": canonical_stats["avg_pnl"],
+    }
+
+    # ── Per-engine performance — which engine actually earns money ──
+    # Scaffold the FULL canonical engine list so every existing engine is
+    # represented even when it has zero signals in the selected window.
+    # Count columns use 0 when the contract uses zero; stats that are undefined
+    # for a zero/undecided engine (win rate, avg P&L) render as "—" in the UI.
+    # All figures derive only from stored signal fields; nothing is invented.
+    _canon_order = {k: i for i, k in enumerate(_SIGNAL_STRATEGY_LABELS)}
+
+    def _zero_eng(_key, _lbl):
+        return {
+            "strategy": _key, "label": _lbl,
+            "total": 0, "wins": 0, "losses": 0, "expired": 0, "active": 0,
+            "decided": 0, "win_rate": 0, "avg_pnl": 0, "total_pnl": 0,
+            "has_pnl": False, "weight": 1.0, "weight_reason": "",
+        }
+
+    _by_strat = {
+        _k: _zero_eng(_k, _lbl) for _k, _lbl in _SIGNAL_STRATEGY_LABELS.items()
+    }
+    for r in trading_rows:
+        st = _by_strat.setdefault(
+            r["strategy"], _zero_eng(r["strategy"], r["strategy_label"])
+        )
+        st["total"] += 1
+        if r["is_win"]:
+            st["wins"] += 1
+        elif r["is_loss"]:
+            st["losses"] += 1
+        elif r["outcome"] == "EXPIRED":
+            st["expired"] += 1
+        elif r["outcome"] == "PENDING":
+            st["active"] += 1
+        if r["pnl_pct"] is not None and r["outcome"] != "PENDING":
+            st.setdefault("pnls", []).append(r["pnl_pct"])
+    try:
+        from autotrade.services.engine_weights import get_engine_weight as _gew
+    except Exception:
+        _gew = None
+    for st in _by_strat.values():
+        st["decided"] = st["wins"] + st["losses"] + st["expired"]
+        st["win_rate"] = round(st["wins"] / st["decided"] * 100) if st["decided"] else 0
+        _pnls = st.pop("pnls", [])
+        st["has_pnl"] = bool(_pnls)
+        st["avg_pnl"] = round(sum(_pnls) / len(_pnls), 1) if _pnls else 0
+        st["total_pnl"] = round(sum(_pnls), 1) if _pnls else 0
+        if _gew:
+            _w = _gew(st["strategy"], index)
+            st["weight"] = _w["weight"]
+            st["weight_reason"] = _w["reason"]
+        else:
+            st["weight"], st["weight_reason"] = 1.0, ""
+    strategy_stats = sorted(
+        _by_strat.values(),
+        key=lambda x: (-x["total"], _canon_order.get(x["strategy"], 99)),
+    )
+
+    # ── Group by day for the daily-history view ──
+    days = []
+    _seen_dates = {}
+    for r in rows:
+        dk = r["date_str"]
+        if dk not in _seen_dates:
+            _seen_dates[dk] = {
+                "date_str": dk,
+                "weekday": r["weekday"],
+                "rows": [],
+                "wins": 0,
+                "losses": 0,
+                "expired": 0,
+                "actives": 0,
+            }
+            days.append(_seen_dates[dk])
+        _seen_dates[dk]["rows"].append(r)
+        if r["is_win"]:
+            _seen_dates[dk]["wins"] += 1
+        if r["is_loss"]:
+            _seen_dates[dk]["losses"] += 1
+        if r["outcome"] == "EXPIRED":
+            _seen_dates[dk]["expired"] += 1
+        if r["outcome"] == "PENDING":
+            _seen_dates[dk]["actives"] += 1
+
+    # ── DAILY PERFORMANCE — full trading-day population, newest day first ──
+    # Contract (2026-09-12): a day aggregates ONLY trading-day signals; DAY P&L is
+    # the arithmetic sum of stored per-signal pnl_pct over that day's RESOLVED
+    # rows (missing pnl skipped, never zeroed → all-missing day shows "—"); day
+    # win rate = wins ÷ (wins + SL hits + expired), same formula as the top bar.
+    daily_sorted = sorted(
+        (r for r in trading_rows),
+        key=lambda r: r["gen_iso"],
+        reverse=True,
+    )
+    daily_perf = []
+    _dpd = {}
+    for r in daily_sorted:
+        dk = r["gen_date"]
+        if dk not in _dpd:
+            _dpd[dk] = {
+                "date": dk,
+                "date_str": r["date_str"],
+                "date_long": r["date_long"],
+                "weekday": r["weekday"],
+                "rows": [],
+                "signals": 0,
+                "wins": 0,
+                "losses": 0,
+                "expired": 0,
+                "open": 0,
+                "win_rate": 0,
+                "day_pnl": None,
+                "pnls": [],
+            }
+            daily_perf.append(_dpd[dk])
+        d = _dpd[dk]
+        d["rows"].append(r)
+        d["signals"] += 1
+        if r["outcome"] == "PENDING":
+            d["open"] += 1
+        elif r["is_win"]:
+            d["wins"] += 1
+        elif r["is_loss"]:
+            d["losses"] += 1
+        elif r["outcome"] == "EXPIRED":
+            d["expired"] += 1
+        if r["outcome"] != "PENDING" and r["pnl_pct"] is not None:
+            d["pnls"].append(r["pnl_pct"])
+    for d in daily_perf:
+        _decided = d["wins"] + d["losses"] + d["expired"]
+        d["win_rate"] = round(d["wins"] / _decided * 100) if _decided else 0
+        if d["pnls"]:
+            d["day_pnl"] = round(sum(d["pnls"]), 1)
+        del d["pnls"]
+
+    # Mini day-P&L bars — presentation-only, computed server-side from the same
+    # authoritative day_pnl sums (no JS recalculation). Width is normalized to
+    # the largest |day_pnl| in the set; a missing day simply renders no bar.
+    _dp_max_abs = max(
+        (abs(d["day_pnl"]) for d in daily_perf if d["day_pnl"] is not None),
+        default=0,
+    )
+    for d in daily_perf:
+        if d["day_pnl"] is not None and _dp_max_abs:
+            d["bar_pct"] = round(abs(d["day_pnl"]) / _dp_max_abs * 100)
+        else:
+            d["bar_pct"] = 0
+
+    # Unified UI flags (additive — defaults match old behavior)
+    filtered = bool(_q_f or _engine_f or _side_f or _result_f or _window != "30")
+    view_sel = request.GET.get("view", "signals")
+    if view_sel not in ("signals", "daily", "engines"):
+        view_sel = "signals"
 
     # Market status for banner
     import pytz
@@ -2563,12 +2922,13 @@ def signals_page(request):
         "session_pct": _sess_pct,
     }
 
-    # IV data (best-effort)
+    # IV data (best-effort) — only meaningful per index, not for ALL
     iv_data = None
-    try:
-        iv_data = _get_iv_rank(index)
-    except Exception:
-        pass
+    if not show_all:
+        try:
+            iv_data = _get_iv_rank(index)
+        except Exception:
+            pass
 
     is_pro = sub.is_pro
 
@@ -2582,6 +2942,32 @@ def signals_page(request):
     visible_signals = list(signals)
     locked_signals = []
 
+    # ── Per-index breakdown for ALL-mode — every index isolated, never blended ──
+    all_index_stats = []
+    if show_all:
+        for _ix in ("NIFTY", "SENSEX", "BANKNIFTY"):
+            _sub = [r for r in trading_rows if r["index"] == _ix]
+            _canon_sub = [
+                r for r in _sub if r["population_class"] == "CANONICAL_TRADING"
+            ]
+            _support_sub = [
+                r for r in _sub if r["population_class"] != "CANONICAL_TRADING"
+            ]
+            _s = _summarise_rows(_canon_sub)
+            all_index_stats.append(
+                {
+                    "index": _ix,
+                    "total": _s["total"],
+                    "wins": _s["wins"],
+                    "losses": _s["losses"],
+                    "expired": _s["expired"],
+                    "active": _s["active"],
+                    "win_rate": _s["win_rate"],
+                    "total_pnl": _s["total_pnl"],
+                    "supporting_total": len(_support_sub),
+                }
+            )
+
     return render(
         request,
         "accounts/signals.html",
@@ -2591,17 +2977,59 @@ def signals_page(request):
             "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
             "signals": visible_signals,
             "locked_signals": locked_signals,
-            "scalp_signals_today": list(scalp_signals_today),
             "is_pro": is_pro,
             "today_stats": today_stats,
             "market_status": market_status,
             "iv_data": iv_data,
             "sub": sub,
             "prediction": None,
-            "history_rows": history_rows,
+            "history_rows": rows,
             "hist_stats": _hist_stats,
-            "scalp_history_rows": scalp_history_rows,
-            "scalp_stats": _scalp_stats,
+            "canonical_stats": canonical_stats,
+            "supporting_stats": supporting_stats,
+            "research_stats": research_stats,
+            "all_signal_stats": all_signal_stats,
+            "rows": rows,
+            "rows_json": rows_json_list,
+            "days": days,
+            "strategy_stats": strategy_stats,
+            "total": canonical_stats["total"],
+            "total_closed": total_closed,
+            "active": active_count,
+            "wins": wins,
+            "losses": losses,
+            "expired": expired,
+            "win_rate": win_rate,
+            "total_pnl": total_pnl,
+            "audit_total_records": _total_records,
+            # Unified UI controls (all additive — defaults match old behavior)
+            "show_all": show_all,
+            "all_index_stats": all_index_stats,
+            "grouped": _sort == "time" and _sdir == "desc",
+            "sort": _sort,
+            "sdir": _sdir,
+            "window": _window,
+            "f_q": _q_f,
+            "f_engine": _engine_f,
+            "f_side": _side_f,
+            "f_result": _result_f,
+            # Daily-performance / trading-day refinement (2026-09-12)
+            "daily_perf": daily_perf,
+            "demo_rows": demo_rows,
+            "demo_count": len(demo_rows),
+            "filtered": filtered,
+            "no_trading_rows": not trading_rows,
+            "view_sel": view_sel,
+            "page": _page,
+            "limit": _limit,
+            "pages": _pages,
+            "page_range": list(
+                range(max(1, _page - 2), min(_pages, _page + 2) + 1)
+            ),
+            "offset": _offset,
+            "total_records": _total_records,
+            "has_prev": _page > 1,
+            "has_next": _page < _pages,
         },
     )
 

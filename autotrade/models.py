@@ -118,6 +118,12 @@ class AutoTradeProfile(models.Model):
         default="NIFTY,SENSEX",
         help_text="Comma-separated: NIFTY,SENSEX,BANKNIFTY",
     )
+    # War Room "Auto Paper" toggle — persisted per user so it survives
+    # new tabs/sessions (previously sessionStorage-only, resetting to OFF).
+    auto_paper_enabled = models.BooleanField(
+        default=False,
+        help_text="War Room Auto Paper toggle (persisted per user)",
+    )
 
     # Virtual trading balance (paper mode)
     virtual_balance = models.DecimalField(
@@ -425,6 +431,64 @@ class AutoTrade(models.Model):
 
     signal_ref = models.CharField(max_length=128, blank=True)  # e.g. "TradePlan:42"
     notes = models.TextField(blank=True)
+
+    # ── Exit-trigger quote observability (SL/TARGET telemetry) ──────────────
+    # Forensic telemetry captured at the instant the exit was decided. These
+    # fields document WHICH market quote (and its provenance) caused the close.
+    # Purely observational: they never influence the decision that produced
+    # them. NULL when the close was not driven by an accepted quote (MANUAL /
+    # EOD-only paths) or the underlying feed carried no bid/ask. Historical
+    # rows have no telemetry (no backfill — this was added 2026-09-15).
+    exit_trigger_ltp = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Accepted trigger LTP that caused the exit",
+    )
+    exit_trigger_bid = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Quote bid at trigger (NULL when the feed carried no bid/ask)",
+    )
+    exit_trigger_ask = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Quote ask at trigger (NULL when the feed carried no bid/ask)",
+    )
+    exit_trigger_mid = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="(bid+ask)/2 at trigger (NULL when bid/ask unavailable)",
+    )
+    exit_trigger_source = models.CharField(
+        max_length=32, blank=True,
+        help_text="Quote source at trigger (e.g. upstox / angelone / broker)",
+    )
+    exit_trigger_data_source = models.CharField(
+        max_length=32, blank=True,
+        help_text="Quote data_source at trigger (canonical provider label)",
+    )
+    exit_trigger_instrument_key = models.CharField(
+        max_length=64, blank=True,
+        help_text="Instrument key (exchange|token) of the trigger quote",
+    )
+    exit_trigger_received_at = models.CharField(
+        max_length=64, blank=True,
+        help_text="Feed received_at of the trigger quote (verbatim stamp)",
+    )
+    exit_trigger_age_s = models.FloatField(
+        null=True, blank=True,
+        help_text="Age (seconds) of the accepted trigger quote",
+    )
+    exit_trigger_provenance = models.CharField(
+        max_length=32, blank=True,
+        help_text="Canonical provenance of the trigger quote (REAL_LIVE / FRESH_CACHE)",
+    )
+
+    # Peak movement while open — MAX FAVORABLE / MAX ADVERSE move vs realized P&L
+    max_favorable_ltp = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Highest premium seen while the position was open",
+    )
+    max_adverse_ltp = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Lowest premium seen while the position was open",
+    )
 
     created_at = models.DateTimeField(auto_now_add=True)
     closed_at = models.DateTimeField(null=True, blank=True)

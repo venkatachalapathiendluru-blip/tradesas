@@ -12,7 +12,7 @@
 }
 
 /* ── Wrap ── */
-.oc-wrap{max-width:1160px;margin:0 auto;padding:0 0 5rem;}
+.oc-wrap{max-width:1320px;margin:0 auto;padding:0 8px 5rem;}
 
 /* ── Refresh bar ── */
 .oc-refresh-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
@@ -43,6 +43,13 @@
   background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:8px;
   display:flex;align-items:center;gap:8px;}
 .oc-note.live{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.2);color:#4ade80;}
+.oc-note.snapshot{background:rgba(96,165,250,.06);border-color:rgba(96,165,250,.22);color:#93c5fd;}
+.oc-note-status{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;
+  border-radius:999px;font-size:9px;font-weight:800;letter-spacing:.5px;white-space:nowrap;
+  background:rgba(255,255,255,.06);color:var(--t2);}
+.oc-note-status .status-dot{width:6px;height:6px;border-radius:50%;background:#60a5fa;}
+.oc-note.live .oc-note-status{background:rgba(34,197,94,.1);color:#4ade80;}
+.oc-note.live .oc-note-status .status-dot{background:#22c55e;animation:pulse-dot 1.4s ease-in-out infinite;}
 
 /* ── DTE warning ── */
 .oc-dte-warn{padding:9px 14px;margin-bottom:10px;border-radius:9px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;}
@@ -134,6 +141,8 @@
 /* ── KPI strip ── */
 .oc-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:7px;margin-bottom:12px;}
 .oc-kpi-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:11px;padding:11px;text-align:center;position:relative;overflow:hidden;}
+.oc-kpi-card,.oc-cock-item,.oc-oia-panel,.oc-level-card,.oc-calc{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;}
+.oc-kpi-card:hover,.oc-cock-item:hover,.oc-oia-panel:hover,.oc-level-card:hover,.oc-calc:hover{transform:translateY(-2px);border-color:rgba(96,165,250,.35);box-shadow:0 10px 28px rgba(0,0,0,.18);}
 .oc-kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--acc,var(--blue));}
 .oc-kpi-card.green-acc{--acc:var(--oc-ce);}
 .oc-kpi-card.red-acc{--acc:var(--oc-pe);}
@@ -217,7 +226,7 @@
 .oc-table-hdr-txt{font-size:12px;font-weight:800;color:var(--t1);}
 .oc-table-hdr-meta{display:flex;align-items:center;gap:12px;font-size:10px;color:var(--t3)}
 .oc-table-hdr-meta span{white-space:nowrap}
-.oc-table-container{overflow-x:auto;}
+.oc-table-container{max-height:min(68vh,760px);overflow:auto;scroll-behavior:smooth;overscroll-behavior:contain;}
 
 /* Groww chain table */
 table.oc-chain{width:100%;border-collapse:collapse;font-size:12px;min-width:600px;}
@@ -227,6 +236,8 @@ table.oc-chain{width:100%;border-collapse:collapse;font-size:12px;min-width:600p
 .gw-chain-banner-ce{padding:7px 12px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#4ade80;background:rgba(34,197,94,.04);text-align:center;}
 .gw-chain-banner-sk{padding:7px 12px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#60a5fa;background:rgba(59,130,246,.04);text-align:center;}
 .gw-chain-banner-pe{padding:7px 12px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#f87171;background:rgba(239,68,68,.04);text-align:center;}
+#oc-chain-table>.gw-chain-banner:first-child{position:sticky;top:0;z-index:6;background:var(--bg-panel);box-shadow:0 1px 0 rgba(255,255,255,.08);}
+#oc-chain-table>.gw-chain-banner:nth-child(2){position:sticky;top:31px;z-index:5;background:var(--bg-panel);box-shadow:0 2px 0 rgba(255,255,255,.04);}
 
 /* Column headers */
 table.oc-chain thead tr.gw-col-hdr th{
@@ -290,6 +301,8 @@ table.oc-chain tr:last-child td{border:none;}
 /* Wall highlights */
 .gw-chain-row.wall-ce .gw-ce-side{background:rgba(239,68,68,.05)!important;}
 .gw-chain-row.wall-pe .gw-pe-side{background:rgba(34,197,94,.05)!important;}
+.gw-chain-row.safe-row .gw-strike-cell-wrap{box-shadow:inset 2px 0 #22c55e,inset -2px 0 #22c55e;}
+.gw-chain-row:focus-within{outline:1px solid rgba(96,165,250,.55);outline-offset:-1px;}
 
 /* ── Greeks sub-row ── */
 .gw-greeks-row{display:grid;grid-template-columns:1fr 90px 1fr;border-bottom:1px solid rgba(255,255,255,.03);background:rgba(59,130,246,.03);}
@@ -354,6 +367,8 @@ table.oc-chain tr:last-child td{border:none;}
 .oc-filter-btn{padding:4px 10px;border-radius:6px;border:1px solid var(--b);background:transparent;
   color:var(--t3);font-size:10px;font-weight:600;cursor:pointer;transition:.15s;}
 .oc-filter-btn:hover,.oc-filter-btn.active{border-color:var(--blue);background:rgba(59,130,246,.1);color:#60a5fa;}
+.oc-filter-btn:focus-visible{outline:2px solid rgba(96,165,250,.7);outline-offset:2px;}
+.oc-filter-count{margin-left:auto;font-size:10px;color:var(--t3);font-family:var(--mono);}
 
 /* ── Error ── */
 .oc-error{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:12px;
@@ -387,6 +402,11 @@ table.oc-chain tr:last-child td{border:none;}
 .oc-sticky-btn.ce{background:var(--oc-ce);color:#000;}
 .oc-sticky-btn.pe{background:var(--oc-pe);color:#fff;}
 .oc-sticky-btn.wait{background:var(--oc-amber);color:#000;}
+.oc-table-container::-webkit-scrollbar{width:9px;height:9px;}
+.oc-table-container::-webkit-scrollbar-thumb{background:rgba(148,163,184,.28);border-radius:8px;border:2px solid transparent;background-clip:padding-box;}
+.oc-table-container::-webkit-scrollbar-thumb:hover{background:rgba(96,130,250,.55);background-clip:padding-box;}
+@media(max-width:640px){.oc-wrap{padding-left:0;padding-right:0;}.oc-table-container{max-height:65vh;}.oc-note-status{margin-left:0;}.oc-note{align-items:flex-start;flex-wrap:wrap;}}
+@media(prefers-reduced-motion:reduce){.oc-kpi-card,.oc-cock-item,.oc-oia-panel,.oc-level-card,.oc-calc{transition:none;}.oc-table-container{scroll-behavior:auto;}}
 {% endblock %}
 
 {% block content %}
@@ -409,7 +429,7 @@ table.oc-chain tr:last-child td{border:none;}
     <div class="oc-refresh-right">
       {% if upstox_used %}
         <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:800;background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.25);">
-          <i class="bi bi-lightning-fill"></i> Upstox Live
+          <i class="bi bi-lightning-fill"></i> Upstox {% if is_market_open %}Live{% else %}Snapshot{% endif %}
         </span>
       {% elif upstox_auth %}
         <a href="/marketdata/upstox/auth/" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:700;background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.25);text-decoration:none;" title="Upstox token valid but data may be cached">
@@ -422,7 +442,7 @@ table.oc-chain tr:last-child td{border:none;}
       {% endif %}
       {% if is_market_open %}
         <div style="display:flex;align-items:center;gap:5px;"><div class="oc-live-dot"></div><span style="font-size:10px;font-weight:700;color:#4ade80;">LIVE</span></div>
-        <span id="oc-countdown" title="Next auto-refresh">↻ 30s</span>
+        <span id="oc-countdown" title="Live LTP feed — updates in place, no page reload">● LIVE</span>
       {% else %}
         <span style="font-size:10px;color:var(--t3);">Market Closed · {{ ist_time_str }} IST</span>
       {% endif %}
@@ -434,9 +454,19 @@ table.oc-chain tr:last-child td{border:none;}
 
   <!-- ── Data note / status ── -->
   {% if note %}
-  <div class="oc-note {% if 'Live' in note or 'live' in note or '🟢' in note %}live{% endif %}">
-    <i class="bi bi-info-circle-fill"></i> {{ note }}
+  <div class="oc-note {% if is_market_open %}live{% else %}snapshot{% endif %}">
+    <i class="bi bi-info-circle-fill"></i>
+    {% if is_market_open %}{{ note }}{% else %}Last market snapshot · {{ note|cut:"Live " }}{% endif %}
     {% if dte is not None %}&nbsp;&nbsp;<b style="color:var(--blue);">DTE: {{ dte }}</b>{% endif %}
+    <span class="oc-note-status"><span class="status-dot"></span>{% if is_market_open %}LIVE FEED{% else %}LAST SNAPSHOT{% endif %}</span>
+  </div>
+  {% endif %}
+  {% if option_data_provenance %}
+  <div class="oc-note {% if option_data_provenance.provenance == 'FRESH_CACHE' %}live{% else %}snapshot{% endif %}">
+    <i class="bi bi-shield-check"></i>
+    <b>Data provenance:</b> {{ option_data_provenance.provenance|default:"UNKNOWN" }}
+    {% if option_data_provenance.source %}· {{ option_data_provenance.source }}{% endif %}
+    {% if option_data_provenance.age_seconds is not None %}· {{ option_data_provenance.age_seconds|floatformat:0 }}s old{% endif %}
   </div>
   {% endif %}
 
@@ -781,10 +811,10 @@ table.oc-chain tr:last-child td{border:none;}
   <div class="oc-section">Full Option Chain</div>
   <div class="oc-filter">
     <span style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--t3);">Filter:</span>
-    <button class="oc-filter-btn active" onclick="filterChain('all',this)">All Strikes</button>
-    <button class="oc-filter-btn" onclick="filterChain('atm',this)">ATM ±5</button>
-    <button class="oc-filter-btn" onclick="filterChain('walls',this)">OI Walls Only</button>
-    <button class="oc-filter-btn" onclick="filterChain('safe',this)">Safe Zone</button>
+    <button class="oc-filter-btn active" aria-pressed="true" onclick="filterChain('all',this)">All Strikes</button>
+    <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('atm',this)">ATM ±5</button>
+    <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('walls',this)">OI Walls Only</button>
+    <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('safe',this)">Safe Zone</button>
   </div>
 
   <div class="oc-table-wrap">
@@ -793,7 +823,7 @@ table.oc-chain tr:last-child td{border:none;}
       <div class="oc-table-hdr-meta">
         <span><span style="color:#4ade80;font-weight:800">CE</span> Calls</span>
         <span><span style="color:#f87171;font-weight:800">PE</span> Puts</span>
-        <span>{{ options|length }} strikes</span>
+        <span id="oc-filter-count" class="oc-filter-count">{{ options|length }} strikes shown</span>
         <span style="color:#fbbf24">ATM {{ atm_strike }}</span>
         <button id="greeks-toggle" onclick="toggleGreeks()" title="Show/hide Delta, Theta, Vega, Gamma"
           style="background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);border-radius:5px;padding:2px 8px;font-size:9px;font-weight:700;cursor:pointer;letter-spacing:.5px;">
@@ -826,7 +856,7 @@ table.oc-chain tr:last-child td{border:none;}
 
         <!-- Data rows -->
         {% for row in options %}
-        <div class="gw-chain-row {% if row.strikePrice == atm_strike %}atm-row{% endif %} {% if row.is_ce_wall %}wall-ce{% endif %} {% if row.is_pe_wall %}wall-pe{% endif %}"
+        <div class="gw-chain-row {% if row.strikePrice == atm_strike %}atm-row{% endif %} {% if row.is_ce_wall %}wall-ce{% endif %} {% if row.is_pe_wall %}wall-pe{% endif %} {% if row.safe_trade %}safe-row{% endif %}"
           data-strike="{{ row.strikePrice }}"
           data-atm="{{ atm_strike }}"
           data-step="{{ step }}"
@@ -954,9 +984,12 @@ document.addEventListener('DOMContentLoaded', function() {
     el.textContent = fmtOI(el.dataset.val);
   });
 
-  // Scroll ATM row into view
+  // Center ATM inside the chain viewport without hiding the decision context.
   var atm = document.querySelector('#oc-chain-table .atm-row');
-  if (atm) setTimeout(function(){ atm.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
+  var chainViewport = document.querySelector('.oc-table-container');
+  if (atm && chainViewport) setTimeout(function(){
+    chainViewport.scrollTop = Math.max(0, atm.offsetTop - (chainViewport.clientHeight / 2) + (atm.offsetHeight / 2));
+  }, 350);
 
   // P&L Calculator
   var lotsInput = document.getElementById('calc-lots');
@@ -976,21 +1009,67 @@ document.addEventListener('DOMContentLoaded', function() {
     lotsInput.addEventListener('input', updateCalc);
   }
 
-  // Auto-refresh countdown (market hours only)
-  var cdEl = document.getElementById('oc-countdown');
-  if (cdEl) {
-    var seconds = 30;
-    var timer = setInterval(function() {
-      seconds--;
-      if (seconds <= 0) {
-        clearInterval(timer);
-        window.location.reload();
-      } else {
-        cdEl.textContent = '↻ ' + seconds + 's';
-        if (seconds <= 8) cdEl.classList.add('urgent');
-      }
-    }, 1000);
-  }
+  // ── Live LTP streaming — replaces the old 30s FULL-PAGE reload. ──
+  // upstox_ws batches exchange ticks onto ws/trade/<index>/ (~250ms); the
+  // browser applies them into the chain table in place. A 5s strike-ltp poll
+  // is the fallback so prices keep moving if the socket drops or the worker
+  // is quiet. The page no longer reloads itself during market hours.
+  (function(){
+    var INDEX='{{ index }}';
+    var LIVE=Boolean({{ is_market_open|yesno:"true,false" }});
+    var cd=document.getElementById('oc-countdown');
+    var lastWs=0, ws=null;
+    function setIndicator(txt,cls){
+      if(cd){cd.textContent=txt;cd.classList.remove('urgent');if(cls)cd.classList.add(cls);}
+    }
+    function applyLtp(data){
+      if(!data)return;
+      var rows=document.querySelectorAll('#oc-chain-table .gw-chain-row[data-strike]');
+      rows.forEach(function(row){
+        var d=data[row.getAttribute('data-strike')];
+        if(!d)return;
+        var ce=row.querySelector('.gw-ce-side .gw-ltp');
+        var pe=row.querySelector('.gw-pe-side .gw-ltp');
+        if(ce&&parseFloat(d.ce)>0)ce.textContent='₹'+Number(d.ce).toFixed(1);
+        if(pe&&parseFloat(d.pe)>0)pe.textContent='₹'+Number(d.pe).toFixed(1);
+      });
+    }
+    function connect(){
+      if(ws||!LIVE)return;
+      try{
+        var proto=location.protocol==='https:'?'wss://':'ws://';
+        ws=new WebSocket(proto+location.host+'/ws/trade/'+INDEX+'/');
+        ws.onopen=function(){setIndicator('● STREAM','live')};
+        ws.onmessage=function(ev){
+          try{
+            var m=JSON.parse(ev.data);
+            if(!m||m.type!=='ticks'||!m.ltps)return;
+            lastWs=Date.now();
+            applyLtp(m.ltps);
+            setIndicator('● STREAM','live');
+          }catch(e){}
+        };
+        ws.onclose=function(){ws=null;if(LIVE)setTimeout(connect,3000)};
+        ws.onerror=function(){try{ws.close()}catch(e){}};
+      }catch(e){ws=null}
+    }
+    function poll(){
+      if(!LIVE)return;
+      if(Date.now()-lastWs<1500){setIndicator('● STREAM','live');return;}
+      var rows=document.querySelectorAll('#oc-chain-table .gw-chain-row[data-strike]');
+      var list=[];
+      rows.forEach(function(r){var s=r.getAttribute('data-strike');if(s&&list.indexOf(s)<0)list.push(s);});
+      if(!list.length)return;
+      fetch('/marketdata/api/strike-ltp/?index='+INDEX+'&strikes='+list.join(','))
+        .then(function(r){return r.json()})
+        .then(function(d){
+          if(!d.ltps)return;
+          applyLtp(d.ltps);
+          setIndicator('POLL 5s','poll');
+        }).catch(function(){});
+    }
+    if(LIVE){connect();poll();setInterval(poll,5000);}
+  })();
 });
 
 // ── Quick Execute ──────────────────────────────────────────────────────────
@@ -1148,17 +1227,23 @@ document.addEventListener('DOMContentLoaded', function() {
 function filterChain(mode, btn) {
   document.querySelectorAll('.oc-filter-btn').forEach(function(b){ b.classList.remove('active'); });
   btn.classList.add('active');
+  document.querySelectorAll('.oc-filter-btn').forEach(function(b){ b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+  var visible = 0;
   document.querySelectorAll('#oc-chain-table .gw-chain-row').forEach(function(r) {
     var strike = parseFloat(r.dataset.strike);
     var atm    = parseFloat(r.dataset.atm);
     var step   = parseFloat(r.dataset.step) || 50;
     var safe   = r.dataset.safe === 'True';
     var wall   = r.dataset.wall === 'true';
-    if      (mode === 'all')   r.style.display = '';
-    else if (mode === 'atm')   r.style.display = Math.abs(strike - atm) <= step * 5 ? '' : 'none';
-    else if (mode === 'walls') r.style.display = wall ? '' : 'none';
-    else if (mode === 'safe')  r.style.display = safe ? '' : 'none';
+    var show = mode === 'all' || (mode === 'atm' && Math.abs(strike - atm) <= step * 5) ||
+      (mode === 'walls' && wall) || (mode === 'safe' && safe);
+    r.style.display = show ? '' : 'none';
+    if (show) visible++;
+    var greek = r.nextElementSibling;
+    if (greek && greek.classList.contains('gw-greeks-row')) greek.style.display = show && _greeksVisible ? 'grid' : 'none';
   });
+  var count = document.getElementById('oc-filter-count');
+  if (count) count.textContent = visible + ' of ' + document.querySelectorAll('#oc-chain-table .gw-chain-row').length + ' strikes shown';
 }
 </script>
 

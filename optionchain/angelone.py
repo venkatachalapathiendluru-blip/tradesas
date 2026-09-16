@@ -14,7 +14,7 @@ import threading
 import time
 import datetime
 import requests
-from typing import Optional, Dict, List, Tuple
+from typing import Any, Optional, Dict, List, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +122,27 @@ def _login() -> Optional[object]:
     finally:
         _login_lock.release()
     return None
+
+
+def angelone_health() -> Dict[str, Any]:
+    """Passive (non-network) session snapshot for the provider layer."""
+    global _session_cache, _login_failed_at
+    now = time.time()
+    obj = _session_cache.get("obj")
+    expires = _session_cache.get("expires", 0)
+    logged_in = bool(obj) and now < expires
+    return {
+        "logged_in": logged_in,
+        "session_expires_in_s": (
+            max(0, round(expires - now, 1)) if obj else None
+        ),
+        "login_failed_ago_s": (
+            max(0, round(now - _login_failed_at, 1)) if _login_failed_at else None
+        ),
+        "credentials_configured": bool(_get_credentials()),
+        "smartapi_available": bool(_SMARTAPI_AVAILABLE),
+        "ttl_seconds": _SESSION_TTL,
+    }
 
 
 # ── Instruments master (cached) ───────────────────────────────────────────────
@@ -400,7 +421,8 @@ def fetch_angelone_option_chain(
                 max_pain_val = loss
                 max_pain_strike = k
 
-        pcr = round(total_put_oi / max(total_call_oi, 1), 2)
+        from mbie.pcr import compute_pcr as _canonical_pcr
+        pcr = _canonical_pcr(total_put_oi, total_call_oi)
         note = (
             f"🟢 Live data from Angel One SmartAPI "
             f"(spot={spot:,.0f}, VIX={vix:.1f}%, DTE={dte})."

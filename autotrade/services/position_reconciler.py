@@ -40,9 +40,30 @@ class ReconcileResult:
     errors: List[str] = field(default_factory=list)
 
 
+def _normalize_instrument_id(raw) -> str:
+    """
+    Normalize an instrument identifier to a comparable token.
+
+    Upstox can return the identifier in two shapes:
+      pipe format   "NSE_FO|46341"   (what fast_orders stores in
+                                      AutoTrade.instrument_token)
+      bare numeric   "46341"          (what the positions API may return)
+
+    Extract the numeric token from either shape so broker-vs-DB matching is
+    format-agnostic. Empty input stays empty.
+    """
+    if not raw:
+        return ""
+    s = str(raw).strip()
+    if "|" in s:
+        s = s.rsplit("|", 1)[-1]
+    return s
+
+
 def _parse_broker_positions(rows: list) -> Dict[str, BrokerPosition]:
     """
-    Parse the list returned by svc.get_positions() into a dict keyed by instrument_key.
+    Parse the list returned by svc.get_positions() into a dict keyed by
+    instrument_token (normalized to the numeric token).
     Only MIS (intraday) positions are considered.
     """
     positions: Dict[str, BrokerPosition] = {}
@@ -51,9 +72,9 @@ def _parse_broker_positions(rows: list) -> Dict[str, BrokerPosition]:
         if product not in ("I", "MIS", "INTRADAY"):
             continue
         # Upstox v2 uses instrument_token as the key field in positions
-        ikey = str(
+        ikey = _normalize_instrument_id(
             row.get("instrument_token") or row.get("instrument_key") or ""
-        ).strip()
+        )
         if not ikey:
             continue
         qty = int(row.get("quantity", 0) or 0)
@@ -125,7 +146,9 @@ def _reconcile_trade(
 ) -> None:
     from autotrade.models import AutoTrade
 
-    broker_pos = broker_by_key.get(trade.instrument_token)
+    # Brokers return numeric instrument tokens while the DB stores the full
+    # "EXCHANGE|TOKEN" key — normalize both sides before matching (P1 fix).
+    broker_pos = broker_by_key.get(_normalize_instrument_id(trade.instrument_token))
 
     # ── Case 1: Broker says qty=0 → position squared off externally ──────────
     if broker_pos is not None and broker_pos.quantity == 0:

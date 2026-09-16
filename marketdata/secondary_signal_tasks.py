@@ -175,29 +175,10 @@ def _gated_create(
     )
     logger.info("[SECONDARY] %s saved %s %s %s @ %.1f", strategy_source, index, side, strike, prem)
 
-    # ── Fully-automatic execution for enabled users ──────────────────────
-    # Same trigger contract as the TREND engine: HIGH/MEDIUM confidence
-    # fans out through execute_auto_trade, where every per-user protection
-    # applies — can_trade caps, buyer gates, risk sizing, live readiness
-    # (subscription/token), per-user strike dedup, and this ENGINE'S OWN
-    # win-rate weight (a <35% engine auto-disables itself).
-    if confidence in ("HIGH", "MEDIUM"):
-        try:
-            from autotrade.tasks import execute_auto_trade
-
-            execute_auto_trade.delay(
-                index=index,
-                strike=int(strike),
-                option_type=side,
-                entry_price=float(entry_lo),
-                sl_price=float(sl),
-                target_price=float(t1),
-                confidence=confidence,
-                signal_ref=f"{strategy_source}:{index}:{side}",
-                strategy_source=strategy_source,
-            )
-        except Exception as exc:
-            logger.warning("[SECONDARY] auto-execute trigger failed: %s", exc)
+    # Secondary rows are evidence for the War Room, Signal Log, analytics,
+    # and AI context only.  The primary master signal path is the sole source
+    # allowed to enter AutoTrade; keeping this boundary here prevents a
+    # supporting engine from creating an independent order intent.
     return True
 
 
@@ -208,6 +189,21 @@ def _run_index(index: str, now_ist) -> list[str]:
     dc = data_cache.get(index) or {}
     spot = float(dc.get("spot", 0) or 0)
     if not spot:
+        return saved
+    # Secondary engines create executable option levels. They must use a
+    # broker-backed chain that is still fresh; synthetic or stale premiums can
+    # be shown as context but cannot produce a buyer signal.
+    source = str(dc.get("source") or dc.get("data_source") or "").lower()
+    try:
+        data_age = float(data_cache.get_age(index))
+    except Exception:
+        data_age = 999.0
+    if source not in {"upstox", "angelone"} or data_age > 60:
+        logger.warning(
+            "[SECONDARY] %s skipped — option chain is not fresh genuine data "
+            "(source=%s age=%.1fs)",
+            index, source or "unknown", data_age,
+        )
         return saved
     vix = float(dc.get("vix", 15) or 15)
     pcr = float(dc.get("pcr", 1.0) or 1.0)

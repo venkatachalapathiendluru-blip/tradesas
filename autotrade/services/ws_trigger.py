@@ -184,27 +184,54 @@ class WSTrigger:
         t.start()
 
     def _do_execute(self, spec: TriggerSpec, ltp: float) -> None:
+        """
+        Execute fast order for all enabled users.
+
+        Runs in a plain threading.Thread (no pre-existing event loop), so we
+        create one explicitly with asyncio.run().  The old path called
+        run_fast_execute() which checks asyncio.get_running_loop() and
+        returns [] in a sync context — silently suppressing every WS trigger.
+        """
         t0 = time.perf_counter()
         try:
-            from autotrade.services.fast_orders import run_fast_execute
+            from autotrade.services.fast_orders import _engine
+            from autotrade.services.instrument_lookup import get_instrument_key
 
-            results = run_fast_execute(
-                index=spec.index,
-                strike=spec.strike,
-                option_type=spec.option_type,
-                entry_lo=ltp,  # use actual LTP as the limit price
-                sl_price=spec.sl_price,
-                target_price=spec.target_price,
-                confidence=spec.confidence,
-                signal_ref=spec.signal_ref,
+            instrument_key, lot_size = get_instrument_key(
+                spec.index, spec.strike, spec.option_type
+            )
+            if not instrument_key:
+                from autotrade.services.instrument_lookup import refresh_instruments
+                refresh_instruments()
+                instrument_key, lot_size = get_instrument_key(
+                    spec.index, spec.strike, spec.option_type
+                )
+            if not instrument_key:
+                logger.warning(
+                    "[WS-TRIGGER] No instrument key for %s %s %s",
+                    spec.index, spec.strike, spec.option_type,
+                )
+                return
+
+            results = asyncio.run(
+                _engine.execute_all_users(
+                    instrument_key=instrument_key,
+                    lot_size=lot_size,
+                    index=spec.index,
+                    strike=spec.strike,
+                    option_type=spec.option_type,
+                    entry_lo=ltp,
+                    sl_price=spec.sl_price,
+                    target_price=spec.target_price,
+                    confidence=spec.confidence,
+                    signal_ref=spec.signal_ref,
+                )
             )
             ms = (time.perf_counter() - t0) * 1000
             ok = sum(1 for r in results if r.success)
             logger.info(
                 "[WS-TRIGGER] Executed for %d users in %.1fms (%d success)",
-                len(results),
-                ms,
-                ok,
+                len(results), ms, ok,
             )
         except Exception as e:
             logger.error("[WS-TRIGGER] Execute error: %s", e)

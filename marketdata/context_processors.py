@@ -46,6 +46,23 @@ def upstox_status(request):
         return {"upstox_authenticated": False, "data_source_label": "UNKNOWN"}
 
 
+def header_global(request):
+    """Injects hdr_global (US market snapshot) for the header GLOBAL MARKETS chip.
+
+    Reads the shared `global_markets_v4` cache written by
+    marketdata.views._fetch_global_markets() (5-min TTL, refreshed on the
+    war-room page load + Celery tick), so this never hits the network here.
+    """
+    try:
+        from django.core.cache import cache
+        gm = cache.get("global_markets_v4") or {}
+        if gm.get("dow") or gm.get("sp500") or gm.get("nasdaq"):
+            return {"hdr_global": gm}
+        return {"hdr_global": {}}
+    except Exception:
+        return {"hdr_global": {}}
+
+
 def header_ticker(request):
     """Injects hdr_nifty / hdr_sensex dicts for instant header chip rendering."""
     try:

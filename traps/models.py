@@ -1,15 +1,31 @@
 from django.db import models
 from django.utils import timezone
 
+# ─── Provenance vocabulary (canonical — see marketdata/buyer_setup.py) ───────
+PROVENANCE_VALUES = [
+    ("REAL_LIVE", "REAL_LIVE"),
+    ("FRESH_CACHE", "FRESH_CACHE"),
+    ("STALE_CACHE", "STALE_CACHE"),
+    ("HISTORICAL", "HISTORICAL"),
+    ("THEORETICAL", "THEORETICAL"),
+    ("ESTIMATED", "ESTIMATED"),
+    ("SYNTHETIC", "SYNTHETIC"),
+    ("PLACEHOLDER", "PLACEHOLDER"),
+    ("UNKNOWN", "UNKNOWN"),
+]
+
+INDEX_CHOICES = [
+    ("NIFTY", "NIFTY"),
+    ("BANKNIFTY", "BANKNIFTY"),
+    ("SENSEX", "SENSEX"),
+]
+
+
 # ─── OI Snapshot (every 5 min per strike) ──────────────────────────────────
 
 
 class OISnapshot(models.Model):
-    INDEX_CHOICES = [
-        ("NIFTY", "NIFTY"),
-        ("BANKNIFTY", "BANKNIFTY"),
-        ("SENSEX", "SENSEX"),
-    ]
+    INDEX_CHOICES = INDEX_CHOICES
 
     index = models.CharField(max_length=20, choices=INDEX_CHOICES)
     strike = models.IntegerField()
@@ -31,6 +47,17 @@ class OISnapshot(models.Model):
 
     pcr_overall = models.FloatField(default=1.0)
     max_pain = models.FloatField(default=0)
+
+    provenance = models.CharField(
+        max_length=16,
+        choices=PROVENANCE_VALUES,
+        default="UNKNOWN",
+        blank=True,
+        help_text=(
+            "Canonical provenance of the captured data. Capture-only rows are "
+            "REAL_LIVE; synthetic chains are rejected at write time."
+        ),
+    )
 
     class Meta:
         ordering = ["-timestamp"]
@@ -249,6 +276,17 @@ class OrderFlowBar(models.Model):
     delta = models.FloatField(default=0)  # volume_delta * aggression (signed)
     is_block = models.BooleanField(default=False)  # volume spike >3× 10-bar avg
 
+    provenance = models.CharField(
+        max_length=16,
+        choices=PROVENANCE_VALUES,
+        default="UNKNOWN",
+        blank=True,
+        help_text=(
+            "Canonical provenance of the captured data. Capture-only rows are "
+            "REAL_LIVE; synthetic chains are rejected at write time."
+        ),
+    )
+
     class Meta:
         ordering = ["-timestamp"]
         indexes = [
@@ -258,3 +296,51 @@ class OrderFlowBar(models.Model):
 
     def __str__(self):
         return f"{self.index} {self.strike}{self.side} δ={self.delta:+.0f} @ {self.timestamp:%H:%M}"
+
+
+# ─── Capture Session Ledger (per-index, per-IST-day tape coverage) ───────────
+# One row per (index, session_date) recorded the first time tape rows exist for
+# that session. Expected minutes come from the canonical market-hours calendar
+# (marketdata.market_utils / expiry_calendar), NOT from the presence of rows —
+# so a session where capture vanished entirely is still recorded as MISSING and
+# the coverage report can show expected vs observed vs missing per session.
+
+
+class CaptureSession(models.Model):
+    STATUS_CHOICES = [
+        ("COMPLETE", "COMPLETE"),
+        ("PARTIAL", "PARTIAL"),
+        ("MISSING", "MISSING"),
+    ]
+    INDEX_CHOICES = INDEX_CHOICES
+
+    index = models.CharField(max_length=20, choices=INDEX_CHOICES, db_index=True)
+    session_date = models.DateField(db_index=True)  # IST trading date
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="MISSING")
+    expected_minutes = models.IntegerField(default=375)  # 9:15–15:30 IST
+    observed_minutes = models.IntegerField(default=0)
+    missing_minutes = models.IntegerField(default=0)
+    completeness_pct = models.FloatField(default=0.0)
+    gaps = models.JSONField(default=list, help_text="List of {start, end} missing minute windows (IST HH:MM)")
+    first_capture = models.DateTimeField(null=True, blank=True)
+    last_capture = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-session_date", "index"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["index", "session_date"],
+                name="uniq_capture_session_index_date",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.index} {self.session_date} {self.status} {self.completeness_pct}%"
+
+    @property
+    def completeness_label(self) -> str:
+        if self.completeness_pct >= 99.9:
+            return "COMPLETE"
+        if self.completeness_pct >= 50.0:
+            return "PARTIAL"
+        return "MISSING"

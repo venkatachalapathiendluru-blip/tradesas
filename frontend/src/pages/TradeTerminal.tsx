@@ -1,97 +1,117 @@
-import { RefreshCw, AlertTriangle, Terminal } from 'lucide-react'
+import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Terminal } from 'lucide-react'
 import { usePositions, usePositionStream } from '../api/positions'
-import { usePositionStore } from '../store/positionStore'
-import { PnLSummary } from '../components/trading/PnLSummary'
-import { PositionCard } from '../components/trading/PositionCard'
+import { usePositionStore, type PositionData } from '../store/positionStore'
+import { PositionsHeader, type PositionsTab } from '../components/trading/positions/PositionsHeader'
+import { MarketStrip } from '../components/trading/positions/MarketStrip'
+import { PortfolioSummary } from '../components/trading/positions/PortfolioSummary'
+import {
+  PositionFilters,
+} from '../components/trading/positions/PositionFilters'
+import { DEFAULT_FILTERS, filterPositions, type PositionFiltersState } from '../components/trading/positions/selectors'
+import { PositionsTable } from '../components/trading/positions/PositionsTable'
+import { PositionCards } from '../components/trading/positions/PositionCards'
+import { PositionSheet, type SheetMode } from '../components/trading/positions/PositionSheet'
+import { OrdersTab } from '../components/trading/positions/OrdersTab'
 
+/** Groww-style F&O Positions page — live positions + orders, with Analyse / Edit.
+ *  Built exclusively on the existing position endpoints and realtime contracts.
+ */
 export function TradeTerminal() {
-  // Initial fetch + 3s polling
+  const qc = useQueryClient()
+
+  // HTTP poll + WS overlay (existing position contracts)
   const { isLoading, error } = usePositions()
-  // WebSocket push for streaming updates (gracefully overlays polling)
   usePositionStream()
 
   const positions = usePositionStore((s) => s.positions)
-  const summary = usePositionStore((s) => s.summary)
+
+  const [tab, setTab] = useState<PositionsTab>('positions')
+  const [filters, setFilters] = useState<PositionFiltersState>(DEFAULT_FILTERS)
+  const [sheet, setSheet] = useState<{ position: PositionData; mode: SheetMode } | null>(null)
+
+  const filtered = tab === 'positions' ? filterPositions(positions, filters) : positions
+
+  const doRefresh = () => {
+    qc.invalidateQueries({ queryKey: ['live-positions'] })
+    qc.invalidateQueries({ queryKey: ['autotrade-orders'] })
+  }
 
   return (
     <div className="flex flex-col h-full">
-      {/* Terminal header */}
-      <div className="shrink-0 px-4 py-3 border-b border-white/5 flex items-center justify-between">
-        <div>
-          <div className="text-label text-slate-500">Live Positions</div>
-          <div className="text-section-title text-white">Trade Terminal</div>
-        </div>
-        <div className="flex items-center gap-2">
-          {summary && (
-            <div className="text-[9px] text-slate-600 font-mono">
-              Streaming · {summary.timestamp}
-            </div>
-          )}
-          <div className="flex items-center gap-1 px-2 py-1 rounded-[6px] text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            LIVE
-          </div>
-        </div>
-      </div>
+      <PositionsHeader tab={tab} onTabChange={setTab} onRefresh={doRefresh} refreshing={false} />
+      {tab === 'positions' && <MarketStrip />}
 
-      <div className="flex-1 overflow-y-auto p-3 md:p-4">
-        <div className="mx-auto max-w-7xl space-y-4">
-          {/* Summary strip */}
-          <PnLSummary />
+      <div className="flex-1 overflow-y-auto p-3 md:p-4 lg:p-6">
+        <div className="mx-auto max-w-[1200px] space-y-4">
 
-          {/* Loading / Error states */}
-          {isLoading && positions.length === 0 && (
-            <div className="flex items-center justify-center py-16">
-              <div className="flex flex-col items-center gap-3 text-slate-500">
-                <RefreshCw className="h-6 w-6 animate-spin" />
-                <span className="text-xs">Loading positions...</span>
-              </div>
-            </div>
-          )}
+          {tab === 'positions' ? (
+            <>
+              <PortfolioSummary />
 
-          {error && positions.length === 0 && (
-            <div className="flex items-center justify-center py-16">
-              <div className="flex flex-col items-center gap-3 text-slate-400">
-                <AlertTriangle className="h-6 w-6 text-amber-400" />
-                <span className="text-xs">Failed to load positions — check Django (:8002)</span>
-              </div>
-            </div>
-          )}
-
-          {/* Position cards grid */}
-          {positions.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {positions.map((pos) => (
-                <PositionCard key={pos.id} position={pos} />
-              ))}
-            </div>
-          )}
-
-          {/* No positions state */}
-          {!isLoading && !error && positions.length === 0 && (
-            <div className="flex items-center justify-center py-16">
-              <div className="flex flex-col items-center gap-4 text-center">
-                <div className="w-16 h-16 rounded-[16px] bg-white/[0.04] flex items-center justify-center">
-                  <Terminal className="h-7 w-7 text-slate-600" />
+              {/* Loading / Error (first-load only) */}
+              {isLoading && positions.length === 0 && (
+                <div className="flex items-center justify-center py-16 text-[11px] text-slate-500">
+                  <span className="mr-2 inline-block h-4 w-4 rounded-full border-2 border-[#8B5CF6] border-t-transparent animate-spin" />
+                  Loading positions…
                 </div>
-                <div>
-                  <div className="text-sm font-medium text-slate-400">No Open Positions</div>
-                  <div className="text-[10px] text-slate-600 mt-1">
-                    Open trades from signals or AutoTrade will appear here in real-time
+              )}
+
+              {error && positions.length === 0 && (
+                <div className="flex items-center justify-center py-16 text-[11px] text-amber-400/80">
+                  Failed to load positions — check Django (:8002)
+                </div>
+              )}
+
+              {positions.length > 0 && (
+                <>
+                  <PositionFilters positions={positions} filters={filters} onChange={setFilters} />
+                  <PositionsTable positions={filtered} onAnalyse={(p) => setSheet({ position: p, mode: 'analyse' })} onEdit={(p) => setSheet({ position: p, mode: 'edit' })} />
+                  <PositionCards positions={filtered} onAnalyse={(p) => setSheet({ position: p, mode: 'analyse' })} onEdit={(p) => setSheet({ position: p, mode: 'edit' })} />
+                </>
+              )}
+
+              {/* Empty / no-positions */}
+              {!isLoading && !error && positions.length === 0 && (
+                <div className="flex items-center justify-center py-16">
+                  <div className="flex flex-col items-center gap-4 text-center">
+                    <div className="w-16 h-16 rounded-[16px] bg-white/[0.04] flex items-center justify-center">
+                      <Terminal className="h-7 w-7 text-slate-600" />
+                    </div>
+                    <div>
+                      <div className="text-[13px] font-semibold text-slate-400">No Open Positions</div>
+                      <div className="text-[10px] text-slate-600 mt-1">
+                        Signals and AutoTrade executions appear here in real-time
+                      </div>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </div>
-          )}
+              )}
 
-          {/* Pro tip */}
-          {positions.length > 0 && (
-            <div className="text-[9px] text-slate-600 text-center pb-4">
-              P&L updates every 3s · SL/T1/T2 auto-monitored · Market hours 9:15 AM – 3:30 PM IST
-            </div>
+              {/* Footer / provenance */}
+              {positions.length > 0 && (
+                <div className="text-[9px] text-slate-600 text-center pb-4">
+                  LTP live via Upstox WS · QUOTE UNAVAILABLE = no genuine mark available · SL/T1 auto-monitored · 9:15 AM – 3:30 PM IST
+                </div>
+              )}
+            </>
+          ) : (
+            <OrdersTab />
           )}
         </div>
       </div>
+
+      {/* Analyse / Edit sheet */}
+      {sheet && (
+        <PositionSheet
+          key={`${sheet.position.id}-${sheet.mode}`}
+          position={sheet.position}
+          mode={sheet.mode}
+          onClose={() => setSheet(null)}
+          onChanged={() => qc.invalidateQueries({ queryKey: ['live-positions'] })}
+        />
+      )}
     </div>
   )
 }

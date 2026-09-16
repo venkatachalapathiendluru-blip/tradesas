@@ -13,15 +13,33 @@ from optionchain.live_ticks import CHANNEL_PREFIX, STATE_PREFIX
 
 router = APIRouter(tags=["stream"])
 
+_active_connections = 0
+_redis_failures = 0
+_dropped_messages = 0
+
+
+def stream_diagnostics() -> dict:
+    """Read-only process-local accounting for the Redis fan-out stream."""
+    return {
+        "active_connections": _active_connections,
+        "redis_pubsub_failures": _redis_failures,
+        "dropped_messages": _dropped_messages,
+        "queue_depth": None,
+        "queue_depth_status": "UNMEASURABLE",
+        "status": "HEALTHY" if _redis_failures == 0 else "DEGRADED",
+    }
+
 
 @router.websocket("/ws/stream/{index}")
 async def stream(websocket: WebSocket, index: str = "NIFTY"):
+    global _active_connections, _redis_failures
     index = index.upper()
     if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
         await websocket.close(code=1008)
         return
 
     await websocket.accept()
+    _active_connections += 1
     redis = None
     pubsub = None
     try:
@@ -70,7 +88,10 @@ async def stream(websocket: WebSocket, index: str = "NIFTY"):
             await asyncio.sleep(0)
     except (WebSocketDisconnect, asyncio.CancelledError):
         pass
+    except Exception:
+        _redis_failures += 1
     finally:
+        _active_connections = max(0, _active_connections - 1)
         if pubsub is not None:
             try:
                 await pubsub.unsubscribe(f"{CHANNEL_PREFIX}{index}")
