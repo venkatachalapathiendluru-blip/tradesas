@@ -3,61 +3,61 @@
 {% block content %}
 <style>
   .risk-chip{font-size:8px;font-weight:800;padding:2px 7px;border-radius:4px;white-space:nowrap}
-  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
-  .risk-chip.LOW{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
+  .risk-chip.HIGH{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
+  .risk-chip.MEDIUM{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
+  .risk-chip.LOW{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
   .dir-tag{font-size:8px;font-weight:700;padding:2px 6px;border-radius:3px}
-  .dir-tag.blue{background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)}
-  .dir-tag.green{background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)}
-  .dir-tag.red{background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)}
-  .dir-tag.yellow{background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)}
+  .dir-tag.blue{background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.2)}
+  .dir-tag.green{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)}
+  .dir-tag.red{background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)}
+  .dir-tag.yellow{background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)}
 
   /* Hero banner */
   .hero-banner{background:linear-gradient(135deg,rgba(124,58,237,.18),rgba(59,130,246,.12));border:1px solid rgba(124,58,237,.25);border-radius:14px;padding:28px 32px;margin-bottom:24px;position:relative;overflow:hidden}
   .hero-banner::after{content:'';position:absolute;right:-20px;top:-20px;width:160px;height:160px;background:radial-gradient(circle,rgba(124,58,237,.15),transparent 70%);pointer-events:none}
-  .hero-title{font-size:24px;font-weight:900;color:#e2e8f0;margin-bottom:5px}
-  .hero-sub{font-size:12px;color:#6b7280;margin-bottom:0}
-  .hero-count{font-size:11px;color:#4b5563;margin-top:8px}
-  .hero-count span{font-size:18px;font-weight:900;color:#e2e8f0;margin-right:4px}
+  .hero-title{font-size:24px;font-weight:900;color:var(--text,#e2e8f0);margin-bottom:5px}
+  .hero-sub{font-size:12px;color:var(--muted,#6b7280);margin-bottom:0}
+  .hero-count{font-size:11px;color:var(--muted,#4b5563);margin-top:8px}
+  .hero-count span{font-size:18px;font-weight:900;color:var(--text,#e2e8f0);margin-right:4px}
 
   /* Filter chips */
   .filter-wrap{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-  .fchip{padding:5px 13px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;text-decoration:none;display:inline-block;white-space:nowrap}
-  .fchip:hover{background:rgba(255,255,255,.08);color:#9ca3af}
-  .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.35);color:#60a5fa}
+  .fchip{padding:5px 13px;border-radius:20px;font-size:11px;font-weight:700;border:1px solid var(--border-2,rgba(255,255,255,.1));background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);color:var(--muted,#6b7280);cursor:pointer;transition:.15s;text-decoration:none;display:inline-block;white-space:nowrap}
+  .fchip:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 8%,transparent);color:var(--text-3,#9ca3af)}
+  .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.35);color:light-dark(#1D4ED8,#60a5fa)}
 
   /* Algo cards */
   .algos-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-  .algo-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:18px;transition:.15s}
+  .algo-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:18px;transition:.15s}
   .algo-card:hover{border-color:rgba(59,130,246,.25);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.3)}
 </style>
 
 <!-- Breadcrumb -->
-<div style="font-size:11px;color:#4b5563;margin-bottom:16px;display:flex;align-items:center;gap:6px">
-  <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:#4b5563;text-decoration:none">Pre-Built Algos</a>
-  <span style="color:#374151">›</span>
-  <span style="color:#9ca3af">{{ page_title }}</span>
+<div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:16px;display:flex;align-items:center;gap:6px">
+  <a href="{% url 'autotrade:prebuilt_overview' %}" style="color:var(--muted,#4b5563);text-decoration:none">Pre-Built Algos</a>
+  <span style="color:light-dark(#374151,#64748B)">›</span>
+  <span style="color:var(--text-3,#9ca3af)">{{ page_title }}</span>
 </div>
 
 <!-- Beginner callout -->
 <div style="background:rgba(34,197,94,.05);border:1px solid rgba(34,197,94,.18);border-radius:10px;padding:11px 16px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
   <span style="font-size:16px">🌱</span>
   <div style="flex:1;min-width:200px">
-    <div style="font-size:11px;font-weight:800;color:#4ade80;margin-bottom:3px">New to Algo Trading? Use the filters below.</div>
-    <div style="font-size:10px;color:#4b5563;line-height:1.5">
-      Each card shows a <strong style="color:#9ca3af">⚡ trigger condition</strong>, <strong style="color:#9ca3af">beginner score dots</strong>, and a <strong style="color:#9ca3af">📖</strong> link to the plain-English "How It Works" guide.
-      Start with <strong style="color:#4ade80">★ BEGINNER FRIENDLY</strong> algos and use <strong style="color:#9ca3af">Virtual mode</strong> first.
+    <div style="font-size:11px;font-weight:800;color:light-dark(#047857,#4ade80);margin-bottom:3px">New to Algo Trading? Use the filters below.</div>
+    <div style="font-size:10px;color:var(--muted,#4b5563);line-height:1.5">
+      Each card shows a <strong style="color:var(--text-3,#9ca3af)">⚡ trigger condition</strong>, <strong style="color:var(--text-3,#9ca3af)">beginner score dots</strong>, and a <strong style="color:var(--text-3,#9ca3af)">📖</strong> link to the plain-English "How It Works" guide.
+      Start with <strong style="color:light-dark(#047857,#4ade80)">★ BEGINNER FRIENDLY</strong> algos and use <strong style="color:var(--text-3,#9ca3af)">Virtual mode</strong> first.
     </div>
   </div>
   <div style="display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap;align-items:center">
-    <a href="?beginner=1" style="font-size:9px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:#4ade80;padding:5px 11px;border-radius:6px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:4px">★ Show Beginner-Only Algos</a>
-    <a href="?" style="font-size:9px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:5px 11px;border-radius:6px;font-weight:700;text-decoration:none">Show All</a>
+    <a href="?beginner=1" style="font-size:9px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.3);color:light-dark(#047857,#4ade80);padding:5px 11px;border-radius:6px;font-weight:800;text-decoration:none;display:inline-flex;align-items:center;gap:4px">★ Show Beginner-Only Algos</a>
+    <a href="?" style="font-size:9px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--muted,#6b7280);padding:5px 11px;border-radius:6px;font-weight:700;text-decoration:none">Show All</a>
   </div>
 </div>
 
 {% if beginner_filter == '1' %}
-<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:11px;color:#4ade80;font-weight:700;display:flex;align-items:center;gap:6px">
-  <span>★</span> Showing only beginner-friendly algos (score 4-5) · <a href="?" style="color:#60a5fa;text-decoration:none;font-size:10px">Show all →</a>
+<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);border-radius:8px;padding:8px 14px;margin-bottom:10px;font-size:11px;color:light-dark(#047857,#4ade80);font-weight:700;display:flex;align-items:center;gap:6px">
+  <span>★</span> Showing only beginner-friendly algos (score 4-5) · <a href="?" style="color:light-dark(#1D4ED8,#60a5fa);text-decoration:none;font-size:10px">Show all →</a>
 </div>
 {% endif %}
 
@@ -77,19 +77,19 @@
   <!-- Content -->
   <div style="position:relative;z-index:1">
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px">
-      <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:rgba(167,139,250,.8);font-family:monospace;background:rgba(124,58,237,.12);padding:3px 8px;border-radius:4px;border:1px solid rgba(124,58,237,.25)">ALGO MARKETPLACE</span>
-      <span style="font-size:9px;font-weight:700;color:rgba(34,197,94,.8);font-family:monospace;background:rgba(34,197,94,.08);padding:3px 8px;border-radius:4px;border:1px solid rgba(34,197,94,.2)">{{ algos|length }} STRATEGIES</span>
+      <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:light-dark(#6D28D9,rgba(167,139,250,.8));font-family:monospace;background:rgba(124,58,237,.12);padding:3px 8px;border-radius:4px;border:1px solid rgba(124,58,237,.25)">ALGO MARKETPLACE</span>
+      <span style="font-size:9px;font-weight:700;color:light-dark(#15803D,rgba(34,197,94,.8));font-family:monospace;background:rgba(34,197,94,.08);padding:3px 8px;border-radius:4px;border:1px solid rgba(34,197,94,.2)">{{ algos|length }} STRATEGIES</span>
     </div>
     <div class="hero-title" style="font-size:26px;margin-bottom:5px">{{ page_banner }}</div>
     <div class="hero-sub" style="max-width:480px">{{ page_sub }}</div>
     <!-- Category icon strip -->
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">
-      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)">📈 Momentum</span>
-      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(139,92,246,.1);color:#a78bfa;border:1px solid rgba(139,92,246,.2)">⚡ Options</span>
-      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(34,197,94,.1);color:#4ade80;border:1px solid rgba(34,197,94,.2)">🎯 Scalp</span>
-      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(6,182,212,.1);color:#22d3ee;border:1px solid rgba(6,182,212,.2)">🌊 Swing</span>
-      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.2)">💫 Volatility</span>
-      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.2)">🔄 Reversal</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.2)">📈 Momentum</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(139,92,246,.1);color:light-dark(#6D28D9,#a78bfa);border:1px solid rgba(139,92,246,.2)">⚡ Options</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.2)">🎯 Scalp</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(6,182,212,.1);color:light-dark(#0E7490,#22d3ee);border:1px solid rgba(6,182,212,.2)">🌊 Swing</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(245,158,11,.1);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.2)">💫 Volatility</span>
+      <span style="font-size:9.5px;font-weight:700;padding:3px 10px;border-radius:5px;background:rgba(239,68,68,.1);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2)">🔄 Reversal</span>
     </div>
   </div>
 </div>
@@ -106,7 +106,7 @@
 {% if capital_options %}
 <!-- Capital / Investment filter chips -->
 <div class="filter-wrap" style="margin-bottom:20px">
-  <span style="font-size:10px;color:#4b5563;font-weight:700;margin-right:4px;white-space:nowrap">Capital:</span>
+  <span style="font-size:10px;color:var(--muted,#4b5563);font-weight:700;margin-right:4px;white-space:nowrap">Capital:</span>
   {% for val, label in capital_options %}
   <a href="?cat={{ cat_filter }}&capital={{ val }}" class="fchip {% if capital_filter == val %}active{% endif %}" style="{% if val != '' %}border-color:rgba(34,197,94,.2);color:{% if capital_filter == val %}#4ade80{% else %}#374151{% endif %}{% endif %}">{{ label }}</a>
   {% endfor %}
@@ -118,7 +118,7 @@
   {% for a in algos %}
   {% include "autotrade/_algo_card.html" with algo=a %}
   {% empty %}
-  <div style="color:#4b5563;font-size:13px;padding:48px 0;text-align:center;grid-column:1/-1">No strategies found for this filter.</div>
+  <div style="color:var(--muted,#4b5563);font-size:13px;padding:48px 0;text-align:center;grid-column:1/-1">No strategies found for this filter.</div>
   {% endfor %}
 </div>
 {% endblock %}

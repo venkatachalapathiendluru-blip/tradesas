@@ -4,352 +4,465 @@
 {% block title %}Option Chain — {{ index }}{% endblock %}
 
 {% block extra_css %}
-/* ── Variables ── */
+/* ═══════════════════════════════════════════════════════════════════════
+   OPTION CHAIN — Professional terminal styling v2
+   DATA > DECORATION. Compact, dense, flat. Color = meaning only.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Local tokens ── */
 :root{
-  --oc-ce:#22c55e; --oc-ce-dim:rgba(34,197,94,.12); --oc-ce-border:rgba(34,197,94,.35);
-  --oc-pe:#ef4444; --oc-pe-dim:rgba(239,68,68,.12);  --oc-pe-border:rgba(239,68,68,.35);
-  --oc-atm:#3b82f6; --oc-amber:#f59e0b; --oc-purple:#a78bfa;
+  --oc-ce:light-dark(#15803D,#22c55e); --oc-ce-dim:rgba(34,197,94,.09); --oc-ce-border:rgba(34,197,94,.28);
+  --oc-pe:light-dark(#B91C1C,#ef4444); --oc-pe-dim:rgba(239,68,68,.09);  --oc-pe-border:rgba(239,68,68,.28);
+  --oc-atm:light-dark(#1D4ED8,#3b82f6); --oc-amber:light-dark(#B45309,#f59e0b);
 }
 
-/* ── Wrap ── */
-.oc-wrap{max-width:1320px;margin:0 auto;padding:0 8px 5rem;}
+/* ── Shell: use the full content width, tighten page padding ── */
+.main-content{padding:calc(12px + var(--hdr-h)) 16px 10px;}
+.bg-glow{display:none;}                                     /* decorative glow off */
+.sidebar{background:var(--bg-sub);box-shadow:none;}        /* flat sidebar, no gradient */
+.sidebar::before{display:none;}
+.sb-user-card{margin:10px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--card);box-shadow:none;}
+.sb-user-card::after{display:none;}
+.sb-user-avatar{border:none;box-shadow:none;}
+.sb-section{padding:13px 18px 4px;margin-top:2px;color:var(--text-3);letter-spacing:.8px;font-size:9px;}
+.sb-section::before{display:none;}
+.nav-item{padding:5px 14px;margin:1px 10px;font-size:12.5px;border-radius:6px;border:1px solid transparent;transform:none;background:transparent;box-shadow:none;color:var(--text-3);}
+.nav-item::after{display:none;}
+.nav-item:hover{transform:none;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border-color:var(--border);color:var(--text);}
+.nav-item.active{background:var(--blue-bg);border-color:var(--blue-border);color:var(--text);box-shadow:none;}
+.sb-sub{padding-left:10px;}
+.sb-expiry{margin:10px;padding:10px 12px;border-radius:8px;}
+.sb-bottom{padding:8px 10px;}
 
-/* ── Refresh bar ── */
-.oc-refresh-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
-  padding:8px 14px;background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;margin-bottom:10px;}
-.oc-refresh-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-.oc-idx-bar{display:flex;gap:4px;}
-.oc-idx-btn{padding:5px 14px;border-radius:20px;border:1.5px solid var(--b);background:transparent;
-  color:var(--t2);font-size:11px;font-weight:700;cursor:pointer;text-decoration:none;transition:all .18s;display:inline-block;}
+/* ── Wrap ── */
+.oc-wrap{max-width:1640px;margin:0 auto;padding:0 2px 2.5rem;}
+.oc-wrap .t-count{font-variant-numeric:tabular-nums;}
+
+/* ── Refresh / control toolbar ── */
+.oc-refresh-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;
+  padding:4px 10px;background:var(--bg-panel);border:1px solid var(--b);border-radius:6px;margin-bottom:4px;}
+.oc-refresh-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0;}
+.oc-idx-bar{display:flex;gap:3px;align-items:center;}
+.oc-idx-btn{padding:3px 11px;border-radius:4px;border:1px solid var(--b);background:transparent;
+  color:var(--t2);font-size:10.5px;font-weight:700;cursor:pointer;text-decoration:none;transition:background .15s,border-color .15s;display:inline-block;letter-spacing:.3px;}
 .oc-idx-btn:hover{border-color:var(--blue);color:var(--blue);}
 .oc-idx-btn.active{border-color:var(--blue);background:var(--blue);color:#fff;}
-.oc-expiry-bar{display:flex;gap:4px;flex-wrap:wrap;}
-.oc-exp-btn{padding:4px 10px;border-radius:6px;border:1px solid var(--b);background:transparent;
-  color:var(--t3);font-size:10px;font-weight:700;cursor:pointer;text-decoration:none;transition:.15s;display:inline-block;}
+.oc-expiry-bar{display:flex;gap:3px;flex-wrap:wrap;align-items:center;}
+.oc-exp-label{font-size:8.5px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--t3);margin-right:2px;}
+.oc-exp-btn{padding:2px 8px;border-radius:4px;border:1px solid var(--b);background:transparent;
+  color:var(--t3);font-size:9.5px;font-weight:700;cursor:pointer;text-decoration:none;transition:.15s;display:inline-block;font-family:var(--mono);}
 .oc-exp-btn:hover{border-color:var(--blue);color:var(--blue);}
-.oc-exp-btn.active{border-color:var(--blue);background:rgba(59,130,246,.12);color:#60a5fa;}
-.oc-refresh-right{display:flex;align-items:center;gap:10px;}
-#oc-countdown{font-size:11px;font-weight:700;font-family:var(--mono);color:var(--t3);}
+.oc-exp-btn.active{border-color:var(--blue);background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);}
+.oc-refresh-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+#oc-countdown{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:700;font-family:var(--mono);color:var(--t3);white-space:nowrap;}
+#oc-countdown::before{content:'';width:6px;height:6px;border-radius:50%;background:#60a5fa;flex-shrink:0;}
+#oc-countdown.live{color:light-dark(#047857,#4ade80);}
+#oc-countdown.live::before{background:#22c55e;animation:pulse-dot 1.4s ease-in-out infinite;}
+#oc-countdown.poll{color:light-dark(#B45309,#fbbf24);}
+#oc-countdown.poll::before{background:#fbbf24;}
 #oc-countdown.urgent{color:var(--oc-amber);}
-.oc-refresh-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:8px;
-  font-size:11px;font-weight:700;border:1px solid var(--b);background:rgba(59,130,246,.06);
+#oc-countdown.urgent::before{background:var(--oc-amber);}
+.oc-refresh-btn{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:4px;
+  font-size:10px;font-weight:700;border:1px solid var(--b);background:rgba(59,130,246,.06);
   color:var(--blue);text-decoration:none;cursor:pointer;white-space:nowrap;}
 .oc-refresh-btn:hover{background:var(--blue);color:#fff;}
-.oc-live-dot{width:7px;height:7px;border-radius:50%;background:var(--oc-ce);animation:pulse-dot 1.4s ease-in-out infinite;}
-@keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
+@keyframes pulse-dot{0%,100%{opacity:1}50%{opacity:.4}}
+.oc-conn{padding:2px 6px;border-radius:4px;font-size:8.5px;font-weight:800;letter-spacing:.4px;white-space:nowrap;text-decoration:none;display:inline-flex;align-items:center;gap:4px;border:1px solid var(--b);}
+.oc-conn.live{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);border-color:rgba(34,197,94,.24);}
+.oc-conn.cached{background:rgba(245,158,11,.08);color:light-dark(#B45309,#fbbf24);border-color:rgba(245,158,11,.22);}
+.oc-conn.off{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171);border-color:rgba(239,68,68,.22);}
 
-/* ── Data note ── */
-.oc-note{font-size:11px;color:var(--t3);margin-bottom:10px;padding:7px 12px;
-  background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);border-radius:8px;
-  display:flex;align-items:center;gap:8px;}
-.oc-note.live{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.2);color:#4ade80;}
-.oc-note.snapshot{background:rgba(96,165,250,.06);border-color:rgba(96,165,250,.22);color:#93c5fd;}
-.oc-note-status{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;
-  border-radius:999px;font-size:9px;font-weight:800;letter-spacing:.5px;white-space:nowrap;
-  background:rgba(255,255,255,.06);color:var(--t2);}
-.oc-note-status .status-dot{width:6px;height:6px;border-radius:50%;background:#60a5fa;}
-.oc-note.live .oc-note-status{background:rgba(34,197,94,.1);color:#4ade80;}
+/* ── Status / data-provenance strip (single compact line) ── */
+.oc-note{font-size:10px;color:var(--t3);margin-bottom:4px;padding:3px 10px;
+  background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.16);border-radius:6px;
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.oc-note.live{background:rgba(34,197,94,.04);border-color:rgba(34,197,94,.15);}
+.oc-note.snapshot{background:rgba(96,165,250,.04);border-color:rgba(96,165,250,.16);}
+.oc-note-status{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:2px 8px;
+  border-radius:4px;font-size:8.5px;font-weight:800;letter-spacing:.5px;white-space:nowrap;
+  background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);color:var(--t2);}
+.oc-note-status .status-dot{width:5px;height:5px;border-radius:50%;background:#60a5fa;}
+.oc-note.live .oc-note-status{background:rgba(34,197,94,.1);color:light-dark(#047857,#4ade80);}
 .oc-note.live .oc-note-status .status-dot{background:#22c55e;animation:pulse-dot 1.4s ease-in-out infinite;}
+.oc-dte-chip{font-family:var(--mono);font-weight:800;color:var(--blue);font-size:10px;}
+.oc-prov-chip{font-size:9px;color:var(--t3);font-family:var(--mono);}
+.oc-prov-chip i{font-size:9px;}
 
 /* ── DTE warning ── */
-.oc-dte-warn{padding:9px 14px;margin-bottom:10px;border-radius:9px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:8px;}
-.oc-dte-warn.danger{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:#f87171;}
-.oc-dte-warn.caution{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.25);color:#fbbf24;}
+.oc-dte-warn{padding:5px 12px;margin-bottom:6px;border-radius:6px;font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:7px;}
+.oc-dte-warn.danger{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);color:light-dark(#B91C1C,#f87171);}
+.oc-dte-warn.caution{background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.22);color:light-dark(#B45309,#fbbf24);}
 
-/* ── PRIMARY TRADE CARD ── */
-.oc-trade{border-radius:16px;padding:20px;margin-bottom:12px;border:2px solid;position:relative;overflow:hidden;}
-.oc-trade.CE{background:linear-gradient(135deg,rgba(5,46,22,.97),rgba(20,83,45,.9));border-color:var(--oc-ce-border);box-shadow:0 8px 32px rgba(34,197,94,.14);}
-.oc-trade.PE{background:linear-gradient(135deg,rgba(28,3,3,.97),rgba(127,29,29,.9));border-color:var(--oc-pe-border);box-shadow:0 8px 32px rgba(239,68,68,.14);}
-.oc-trade.WAIT{background:linear-gradient(135deg,rgba(28,19,0,.97),rgba(113,63,18,.9));border-color:rgba(245,158,11,.4);box-shadow:0 8px 32px rgba(245,158,11,.08);}
-.oc-trade-shine{position:absolute;top:-40px;right:-40px;width:220px;height:220px;border-radius:50%;filter:blur(80px);opacity:.12;pointer-events:none;}
-.oc-trade.CE .oc-trade-shine{background:radial-gradient(circle,#22c55e,#4ade80);}
-.oc-trade.PE .oc-trade-shine{background:radial-gradient(circle,#ef4444,#f87171);}
-.oc-trade.WAIT .oc-trade-shine{background:radial-gradient(circle,#f59e0b,#fbbf24);}
-
-.oc-trade-body{position:relative;z-index:1;}
-.oc-trade-top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:14px;}
-.oc-trade-hero{min-width:200px;flex:1;}
-.oc-trade-badge-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;}
-.oc-dir-badge{display:inline-flex;align-items:center;gap:5px;padding:4px 12px;border-radius:20px;font-size:10px;font-weight:900;letter-spacing:1px;text-transform:uppercase;}
-.CE .oc-dir-badge{background:rgba(34,197,94,.2);color:#4ade80;border:1px solid rgba(34,197,94,.3);}
-.PE .oc-dir-badge{background:rgba(239,68,68,.2);color:#f87171;border:1px solid rgba(239,68,68,.3);}
-.WAIT .oc-dir-badge{background:rgba(245,158,11,.2);color:#fbbf24;border:1px solid rgba(245,158,11,.3);}
-.oc-grade-badge{padding:3px 9px;border-radius:6px;font-size:10px;font-weight:800;}
-.grade-A\+,.grade-A{background:rgba(34,197,94,.2);color:#4ade80;}
-.grade-B\+,.grade-B{background:rgba(59,130,246,.2);color:#60a5fa;}
-.grade-C{background:rgba(245,158,11,.2);color:#fbbf24;}
-.oc-trade-title{font-size:26px;font-weight:900;line-height:1.1;margin-bottom:4px;}
-.CE .oc-trade-title{color:#4ade80;}
-.PE .oc-trade-title{color:#f87171;}
-.WAIT .oc-trade-title{color:#fbbf24;}
-.oc-trade-sub{font-size:12px;opacity:.65;}
-.oc-conf-row{display:flex;align-items:center;gap:8px;margin-top:8px;}
-.oc-conf-bar{flex:1;height:4px;background:rgba(255,255,255,.12);border-radius:2px;overflow:hidden;}
+/* ── Primary trade band ── */
+.oc-trade{border:1px solid var(--b);border-left:3px solid var(--b);padding:8px 12px;margin-bottom:6px;
+  background:var(--bg-panel);position:relative;border-radius:6px;}
+.oc-trade.CE{border-left-color:var(--oc-ce);}
+.oc-trade.PE{border-left-color:var(--oc-pe);}
+.oc-trade.WAIT{border-left-color:var(--oc-amber);}
+.oc-trade-shine{display:none;}
+.oc-trade-body{position:relative;}
+.oc-trade-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px;}
+.oc-trade-hero{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.oc-trade-badge-row{display:flex;align-items:center;gap:5px;}
+.oc-dir-badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;}
+.CE .oc-dir-badge{background:rgba(34,197,94,.14);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.28);}
+.PE .oc-dir-badge{background:rgba(239,68,68,.14);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.28);}
+.WAIT .oc-dir-badge{background:rgba(245,158,11,.14);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.28);}
+.oc-grade-badge{padding:2px 7px;border-radius:4px;font-size:8.5px;font-weight:800;}
+.grade-A\+,.grade-A{background:rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);}
+.grade-B\+,.grade-B{background:rgba(59,130,246,.18);color:light-dark(#1D4ED8,#60a5fa);}
+.grade-C{background:rgba(245,158,11,.18);color:light-dark(#B45309,#fbbf24);}
+.oc-trade-title{font-size:15px;font-weight:800;line-height:1.2;font-family:var(--mono);}
+.CE .oc-trade-title{color:light-dark(#047857,#4ade80);}
+.PE .oc-trade-title{color:light-dark(#B91C1C,#f87171);}
+.WAIT .oc-trade-title{color:light-dark(#B45309,#fbbf24);}
+.oc-trade-sub{font-size:10px;color:var(--t3);}
+.oc-trade-sub b{color:var(--t2);font-family:var(--mono);}
+.oc-conf-row{display:flex;align-items:center;gap:6px;}
+.oc-conf-bar{width:72px;height:3px;background:color-mix(in srgb,var(--text,#FFFFFF) 10%,transparent);border-radius:2px;overflow:hidden;}
 .oc-conf-fill{height:100%;border-radius:2px;}
 .CE .oc-conf-fill{background:#22c55e;} .PE .oc-conf-fill{background:#ef4444;} .WAIT .oc-conf-fill{background:#f59e0b;}
-.oc-conf-txt{font-size:10px;opacity:.6;white-space:nowrap;}
+.oc-conf-txt{font-size:8.5px;color:var(--t3);white-space:nowrap;}
+.oc-meta-chip{display:inline-flex;align-items:center;gap:4px;font-size:9.5px;color:var(--t3);padding:2px 7px;border-radius:4px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border,rgba(255,255,255,.05));white-space:nowrap;}
+.oc-meta-chip b{font-family:var(--mono);color:var(--t2);font-weight:700;}
 
-/* ── Entry grid ── */
-.oc-entry-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px;}
-@media(max-width:540px){.oc-entry-grid{grid-template-columns:repeat(2,1fr);}}
-.oc-eg-cell{background:rgba(0,0,0,.18);border-radius:9px;padding:10px;text-align:center;}
-.oc-eg-lbl{font-size:8px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:rgba(255,255,255,.45);margin-bottom:4px;}
-.oc-eg-val{font-size:15px;font-weight:900;font-family:var(--mono);}
-.oc-eg-cell.entry .oc-eg-val{color:#60a5fa;}
-.oc-eg-cell.sl .oc-eg-val{color:#f87171;}
-.oc-eg-cell.t1 .oc-eg-val{color:#4ade80;}
-.oc-eg-cell.t2 .oc-eg-val{color:#86efac;}
-.oc-eg-sub{font-size:9px;color:rgba(255,255,255,.3);margin-top:2px;}
+/* entry / targets / P&L grid */
+.oc-entry-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:5px;}
+.oc-eg-cell{background:color-mix(in srgb,var(--shade-base,#000) 12%,transparent);border:1px solid var(--border,rgba(255,255,255,.04));border-radius:5px;padding:4px 8px;display:flex;flex-direction:column;gap:1px;}
+.oc-eg-row{display:flex;align-items:center;justify-content:space-between;}
+.oc-eg-lbl{font-size:7.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);}
+.oc-eg-val{font-size:12.5px;font-weight:800;font-family:var(--mono);}
+.oc-eg-cell.entry .oc-eg-val{color:light-dark(#1D4ED8,#60a5fa);}
+.oc-eg-cell.sl .oc-eg-val{color:light-dark(#B91C1C,#f87171);}
+.oc-eg-cell.t1 .oc-eg-val{color:light-dark(#047857,#4ade80);}
+.oc-eg-cell.t2 .oc-eg-val{color:light-dark(#047857,#86efac);}
+.oc-eg-sub{font-size:8px;color:var(--t3);}
 
-/* ── Lot P&L strip ── */
-.oc-lot-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;}
-@media(max-width:540px){.oc-lot-strip{grid-template-columns:repeat(2,1fr);}}
-.oc-lot-cell{background:rgba(0,0,0,.25);border-radius:8px;padding:8px 10px;text-align:center;border:1px solid rgba(255,255,255,.05);}
-.oc-lot-lbl{font-size:8px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:rgba(255,255,255,.35);margin-bottom:3px;}
-.oc-lot-val{font-size:13px;font-weight:800;font-family:var(--mono);}
-.oc-lot-cell.capital .oc-lot-val{color:#60a5fa;}
-.oc-lot-cell.loss .oc-lot-val{color:#f87171;}
-.oc-lot-cell.t1p .oc-lot-val{color:#4ade80;}
-.oc-lot-cell.t2p .oc-lot-val{color:#86efac;}
+/* P&L strip */
+.oc-lot-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;}
+.oc-lot-cell{background:color-mix(in srgb,var(--shade-base,#000) 15%,transparent);border-radius:5px;padding:4px 8px;text-align:center;border:1px solid var(--border,rgba(255,255,255,.04));}
+.oc-lot-lbl{font-size:7.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin-bottom:2px;}
+.oc-lot-val{font-size:12px;font-weight:800;font-family:var(--mono);}
+.oc-lot-cell.capital .oc-lot-val{color:light-dark(#1D4ED8,#60a5fa);}
+.oc-lot-cell.loss .oc-lot-val{color:light-dark(#B91C1C,#f87171);}
+.oc-lot-cell.t1p .oc-lot-val{color:light-dark(#047857,#4ade80);}
+.oc-lot-cell.t2p .oc-lot-val{color:light-dark(#047857,#86efac);}
 
-/* ── Breakeven bar ── */
-.oc-be-row{display:flex;align-items:center;gap:8px;font-size:11px;color:rgba(255,255,255,.5);}
-.oc-be-val{font-family:var(--mono);font-weight:700;color:rgba(255,255,255,.8);}
-.oc-be-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;
-  font-size:9px;font-weight:700;background:rgba(255,255,255,.08);color:rgba(255,255,255,.6);}
-
-/* ── P&L Calculator ── */
-.oc-calc{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;padding:16px;margin-bottom:12px;}
-.oc-calc-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
-.oc-calc-title{font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--t2);}
+/* ── P&L calculator ── */
+.oc-calc{background:var(--bg-panel);border:1px solid var(--b);border-radius:6px;padding:7px 12px;margin-bottom:6px;}
+.oc-calc-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;}
+.oc-calc-title{font-size:9px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;color:var(--t2);}
 .oc-calc-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
-.oc-calc-input-wrap{display:flex;align-items:center;gap:8px;}
-.oc-calc-label{font-size:11px;color:var(--t3);font-weight:600;white-space:nowrap;}
-.oc-calc-input{width:70px;padding:7px 10px;border-radius:8px;border:1px solid var(--b);
-  background:rgba(59,130,246,.06);color:var(--t1);font-size:14px;font-weight:800;font-family:var(--mono);
+.oc-calc-input-wrap{display:flex;align-items:center;gap:6px;}
+.oc-calc-label{font-size:10px;color:var(--t3);font-weight:600;white-space:nowrap;}
+.oc-calc-input{width:58px;padding:3px 8px;border-radius:4px;border:1px solid var(--b);
+  background:rgba(59,130,246,.05);color:var(--t1);font-size:12px;font-weight:800;font-family:var(--mono);
   text-align:center;outline:none;}
 .oc-calc-input:focus{border-color:var(--blue);}
-.oc-calc-results{display:flex;gap:10px;flex-wrap:wrap;flex:1;}
-.oc-calc-res{background:var(--bg-panel);border:1px solid var(--b);border-radius:9px;padding:8px 14px;text-align:center;min-width:90px;flex:1;}
-.oc-calc-res-lbl{font-size:8px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:3px;}
-.oc-calc-res-val{font-size:16px;font-weight:900;font-family:var(--mono);}
-.oc-calc-res.cap .oc-calc-res-val{color:#60a5fa;}
-.oc-calc-res.loss .oc-calc-res-val{color:#f87171;}
-.oc-calc-res.t1p .oc-calc-res-val{color:#4ade80;}
-.oc-calc-res.t2p .oc-calc-res-val{color:#86efac;}
+.oc-calc-results{display:flex;gap:6px;flex-wrap:wrap;flex:1;}
+.oc-calc-res{background:var(--bg-surface);border:1px solid var(--b);border-radius:5px;padding:3px 12px;text-align:center;min-width:96px;flex:1;}
+.oc-calc-res-lbl{font-size:7.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);}
+.oc-calc-res-val{font-size:13px;font-weight:900;font-family:var(--mono);}
+.oc-calc-res.cap .oc-calc-res-val{color:light-dark(#1D4ED8,#60a5fa);}
+.oc-calc-res.loss .oc-calc-res-val{color:light-dark(#B91C1C,#f87171);}
+.oc-calc-res.t1p .oc-calc-res-val{color:light-dark(#047857,#4ade80);}
+.oc-calc-res.t2p .oc-calc-res-val{color:light-dark(#047857,#86efac);}
 
-/* ── KPI strip ── */
-.oc-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:7px;margin-bottom:12px;}
-.oc-kpi-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:11px;padding:11px;text-align:center;position:relative;overflow:hidden;}
-.oc-kpi-card,.oc-cock-item,.oc-oia-panel,.oc-level-card,.oc-calc{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease;}
-.oc-kpi-card:hover,.oc-cock-item:hover,.oc-oia-panel:hover,.oc-level-card:hover,.oc-calc:hover{transform:translateY(-2px);border-color:rgba(96,165,250,.35);box-shadow:0 10px 28px rgba(0,0,0,.18);}
-.oc-kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--acc,var(--blue));}
+/* ── WAIT band ── */
+.oc-wait-card{display:flex;align-items:center;gap:14px;justify-content:space-between;
+  border:1px solid rgba(245,158,11,.3);border-left:3px solid var(--oc-amber);
+  padding:7px 14px;background:rgba(245,158,11,.04);border-radius:6px;margin-bottom:4px;}
+.oc-wait-left{display:flex;align-items:center;gap:12px;min-width:0;}
+.oc-wait-info{min-width:0;}
+.oc-wait-title{font-size:14px;font-weight:800;color:light-dark(#B45309,#fbbf24);line-height:1.2;}
+.oc-wait-sub{font-size:10px;color:var(--t3);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.oc-wait-score{display:flex;align-items:center;gap:10px;flex-shrink:0;}
+.oc-wait-score-lbl{font-size:8.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--t3);}
+.oc-wait-score-val{font-size:24px;font-weight:900;font-family:var(--mono);color:light-dark(#B45309,#fbbf24);line-height:1;}
+.oc-wait-score-grade{font-size:9.5px;font-weight:800;color:var(--t3);letter-spacing:.5px;}
+
+/* ── Warnings ── */
+.oc-warn-strip{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:4px;}
+.oc-warn{padding:4px 9px;border-radius:4px;font-size:9.5px;font-weight:600;display:flex;align-items:center;gap:5px;}
+.oc-warn.high{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.22);color:light-dark(#B91C1C,#f87171);}
+.oc-warn.medium{background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.22);color:light-dark(#B45309,#fbbf24);}
+.oc-warn.info{background:rgba(59,130,246,.07);border:1px solid rgba(59,130,246,.18);color:light-dark(#1D4ED8,#60a5fa);}
+
+/* ── Metric grid (KPI) — value is the hero, dense ── */
+.oc-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:5px;margin-bottom:4px;}
+.oc-kpi-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:5px;padding:4px 8px;text-align:center;position:relative;overflow:hidden;}
+.oc-kpi-card::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:var(--acc,var(--blue));opacity:.85;}
 .oc-kpi-card.green-acc{--acc:var(--oc-ce);}
 .oc-kpi-card.red-acc{--acc:var(--oc-pe);}
 .oc-kpi-card.amber-acc{--acc:var(--oc-amber);}
-.oc-kpi-card.purple-acc{--acc:var(--oc-purple);}
-.oc-kpi-lbl{font-size:8px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:4px;}
-.oc-kpi-val{font-size:17px;font-weight:900;font-family:var(--mono);}
-.oc-kpi-sub{font-size:9px;color:var(--t3);margin-top:2px;}
+.oc-kpi-card.purple-acc{--acc:var(--blue);}
+.oc-kpi-lbl{font-size:8px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--t3);}
+.oc-kpi-val{font-size:15px;font-weight:800;font-family:var(--mono);font-variant-numeric:tabular-nums;line-height:1.25;}
+.oc-kpi-sub{font-size:8.5px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 
-/* ── Score cockpit ── */
-.oc-cockpit{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-bottom:12px;}
-@media(max-width:600px){.oc-cockpit{grid-template-columns:repeat(3,1fr);}}
-.oc-cock-item{background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;padding:10px 8px;text-align:center;}
-.oc-cock-lbl{font-size:8px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin-bottom:5px;}
-.oc-cock-val{font-size:17px;font-weight:900;font-family:var(--mono);}
-.oc-cock-bar{height:3px;border-radius:2px;background:var(--b);margin-top:5px;overflow:hidden;}
+/* ── Algo layer bar ── */
+.oc-algo-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;padding:4px 10px;background:var(--bg-panel);border:1px solid var(--b);border-radius:6px;}
+.oc-algo-bar .algo-tag{font-size:8.5px;font-weight:800;letter-spacing:.07em;color:var(--t3);}
+.oc-algo-gate{display:inline-flex;padding:2px 8px;border-radius:4px;font-size:9px;font-weight:800;}
+.oc-algo-gate.open{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.24);color:light-dark(#047857,#4ade80);}
+.oc-algo-gate.blocked{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.24);color:light-dark(#B91C1C,#f87171);}
+.oc-algo-sig{display:inline-flex;align-items:center;gap:5px;font-size:9px;padding:2px 7px;border-radius:4px;background:rgba(59,130,246,.06);border:1px solid rgba(59,130,246,.2);white-space:nowrap;}
+.oc-algo-sig strong{font-weight:800;}
+.oc-algo-sig .sig-levels{color:var(--t3);font-family:var(--mono);font-size:8.5px;}
+.oc-algo-sig .sig-time{color:var(--t3);font-size:8.5px;}
+.oc-algo-exec{display:inline-flex;padding:2px 8px;border-radius:4px;border:1px solid rgba(59,130,246,.35);background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);font-size:8.5px;font-weight:800;cursor:pointer;}
+.oc-algo-none{font-size:9.5px;color:var(--t3);}
+
+/* ── Score cockpit (slim horizontal bars) ── */
+.oc-cockpit{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:4px;}
+.oc-cock-item{background:var(--bg-panel);border:1px solid var(--b);border-radius:5px;padding:3px 6px;text-align:center;}
+.oc-cock-room{display:flex;align-items:baseline;justify-content:center;gap:5px;}
+.oc-cock-lbl{font-size:8px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);}
+.oc-cock-val{font-size:14px;font-weight:800;font-family:var(--mono);}
+.oc-cock-bar{height:2.5px;border-radius:2px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);margin-top:3px;overflow:hidden;}
 .oc-cock-fill{height:100%;border-radius:2px;background:var(--blue);}
 .cock-green .oc-cock-val{color:var(--oc-ce);} .cock-green .oc-cock-fill{background:var(--oc-ce);}
 .cock-red .oc-cock-val{color:var(--oc-pe);}   .cock-red .oc-cock-fill{background:var(--oc-pe);}
-.cock-amber .oc-cock-val{color:#fbbf24;}       .cock-amber .oc-cock-fill{background:var(--oc-amber);}
+.cock-amber .oc-cock-val{color:light-dark(#B45309,#fbbf24);}       .cock-amber .oc-cock-fill{background:var(--oc-amber);}
 
-/* ── Warnings ── */
-.oc-warn-strip{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px;}
-.oc-warn{padding:6px 10px;border-radius:7px;font-size:10px;font-weight:700;display:flex;align-items:center;gap:5px;}
-.oc-warn.high{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#f87171;}
-.oc-warn.medium{background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.25);color:#fbbf24;}
-.oc-warn.info{background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);color:#60a5fa;}
+/* ── Market read (terminal commentary, not chat) ── */
+.oc-ai-box{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--b);border-left:3px solid var(--blue);
+  background:var(--bg-panel);border-radius:6px;padding:4px 12px;font-size:10px;color:var(--t2);line-height:1.5;margin-bottom:4px;}
+.oc-ai-lbl{font-size:8px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--blue);white-space:nowrap;padding-top:1px;}
 
-/* ── Straddle strip ── */
-.oc-straddle-strip{background:rgba(139,92,246,.07);border:1px solid rgba(139,92,246,.25);
-  border-radius:10px;padding:10px 16px;margin-bottom:12px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;font-size:12px;}
-.oc-straddle-strip b{color:#a78bfa;}
-.oc-range-bar{flex:1;min-width:160px;}
-.oc-range-track{height:6px;background:rgba(255,255,255,.07);border-radius:3px;position:relative;margin-top:4px;}
-.oc-range-fill{position:absolute;top:0;height:100%;border-radius:3px;background:linear-gradient(90deg,#ef4444,#a78bfa,#22c55e);}
-.oc-range-spot{position:absolute;top:50%;transform:translate(-50%,-50%);width:10px;height:10px;
-  border-radius:50%;background:var(--oc-atm);border:2px solid #fff;box-shadow:0 0 6px rgba(59,130,246,.5);}
-
-/* ── AI box ── */
-.oc-ai-box{background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.15);border-radius:10px;
-  padding:11px 15px;font-size:12px;color:var(--t2);line-height:1.7;margin-bottom:12px;}
+/* ── Structure bar: ATM range + key levels in one dense row ── */
+.oc-structure{display:flex;align-items:stretch;border:1px solid var(--b);background:var(--bg-panel);border-radius:6px;margin-bottom:4px;overflow:hidden;}
+.oc-structure-group{display:flex;align-items:center;gap:16px;padding:4px 12px;flex-wrap:wrap;}
+.oc-structure-divider{width:1px;background:var(--b);flex-shrink:0;margin:4px 0;}
+.oc-st-item{display:flex;flex-direction:column;line-height:1.25;gap:1px;}
+.oc-st-lbl{font-size:8px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);}
+.oc-st-val{font-family:var(--mono);font-size:12px;font-weight:700;color:var(--t1);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.oc-st-val.pos{color:var(--oc-ce);}
+.oc-st-val.neg{color:var(--oc-pe);}
+.oc-st-val.warn{color:light-dark(#B45309,#fbbf24);}
+.oc-st-val.blu{color:light-dark(#1D4ED8,#60a5fa);}
+.oc-st-val .pos{color:var(--oc-ce);}
+.oc-st-val .neg{color:var(--oc-pe);}
 
 /* ── Section divider ── */
-.oc-section{display:flex;align-items:center;gap:12px;font-size:8px;font-weight:800;
-  letter-spacing:2px;text-transform:uppercase;color:var(--t3);margin:16px 0 10px;}
-.oc-section::before,.oc-section::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.06);}
+.oc-section{display:flex;align-items:center;gap:10px;font-size:9px;font-weight:800;
+  letter-spacing:1.6px;text-transform:uppercase;color:var(--t3);margin:4px 0 3px;}
+.oc-section::before,.oc-section::after{content:'';flex:1;height:1px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);}
+/* Main workspace section = the option chain : labelled louder, still flat */
+.oc-section-main{font-size:11px;color:var(--t1);letter-spacing:1.2px;margin:5px 0 3px;}
+.oc-section-main::before,.oc-section-main::after{height:1px;background:color-mix(in srgb,var(--text,#FFFFFF) 12%,transparent);}
 
-/* ── Key levels ── */
-.oc-levels{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px;}
-@media(max-width:600px){.oc-levels{grid-template-columns:repeat(3,1fr);}}
-.oc-level-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:10px;padding:10px;text-align:center;}
-.oc-level-lbl{font-size:8px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--t3);margin-bottom:4px;}
-.oc-level-val{font-size:15px;font-weight:900;font-family:var(--mono);}
-.oc-level-card.green-acc .oc-level-val{color:var(--oc-ce);}
-.oc-level-card.red-acc .oc-level-val{color:var(--oc-pe);}
-.oc-level-card.amber-acc .oc-level-val{color:var(--oc-amber);}
-
-/* ── OI Analysis ── */
-.oc-oi-analysis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
-@media(max-width:580px){.oc-oi-analysis{grid-template-columns:1fr;}}
-.oc-oia-panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;}
-.oc-oia-hdr{padding:10px 14px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;background:rgba(0,0,0,.08);}
-.oc-oia-hdr-lbl{font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;}
+/* ── OI analysis panels (top strikes) — compact, ~120px total ── */
+.oc-oi-analysis{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:5px;}
+.oc-oia-panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:6px;overflow:hidden;}
+.oc-oia-hdr{padding:2px 10px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;}
+.oc-oia-hdr-lbl{font-size:9px;font-weight:800;letter-spacing:.7px;text-transform:uppercase;line-height:1.3;}
 .oc-oia-hdr.CE .oc-oia-hdr-lbl{color:var(--oc-ce);}
 .oc-oia-hdr.PE .oc-oia-hdr-lbl{color:var(--oc-pe);}
-.oc-sk-row{display:grid;grid-template-columns:58px 1fr 52px 50px;align-items:center;gap:6px;
-  padding:7px 12px;border-bottom:1px solid rgba(255,255,255,.03);}
+.oc-oia-hint{font-size:8px;color:var(--t3);line-height:1.3;}
+.oc-sk-row{display:grid;grid-template-columns:50px 1fr 48px 44px;align-items:center;gap:6px;line-height:1.2;
+  padding:1px 10px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));}
 .oc-sk-row:last-child{border:none;}
 .oc-sk-row:hover{background:rgba(59,130,246,.04);}
-.oc-sk-strike{font-family:var(--mono);font-size:13px;font-weight:800;}
-.oc-sk-bar-outer{height:5px;background:rgba(255,255,255,.06);border-radius:3px;overflow:hidden;}
-.oc-sk-bar-inner{height:100%;border-radius:3px;}
-.oc-sk-bar-ce{background:linear-gradient(90deg,#22c55e,#4ade80);}
-.oc-sk-bar-pe{background:linear-gradient(90deg,#ef4444,#f87171);}
-.oc-sk-ltp{font-family:var(--mono);font-size:12px;font-weight:700;text-align:right;}
-.oc-sk-be{font-size:9px;color:var(--t3);text-align:right;font-family:var(--mono);}
+.oc-sk-colhdr{display:grid;grid-template-columns:50px 1fr 48px 44px;align-items:center;gap:6px;line-height:1.2;
+  padding:1px 10px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));
+  font-size:8.5px;color:var(--t3);letter-spacing:.5px;text-transform:uppercase;font-weight:700;}
+.oc-sk-colhdr .ar{text-align:right;}
+.oc-sk-strike{font-family:var(--mono);font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;}
+.oc-oia-panel.ce .oc-sk-strike,.oc-oia-panel.ce .oc-sk-ltp{color:light-dark(#047857,#4ade80);}
+.oc-oia-panel.pe .oc-sk-strike,.oc-oia-panel.pe .oc-sk-ltp{color:light-dark(#B91C1C,#f87171);}
+.oc-sk-bar-outer{height:3px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border-radius:2px;overflow:hidden;}
+.oc-sk-bar-inner{height:100%;border-radius:2px;}
+.oc-sk-bar-ce{background:var(--oc-ce);opacity:.75;}
+.oc-sk-bar-pe{background:var(--oc-pe);opacity:.75;}
+.oc-sk-ltp{font-family:var(--mono);font-size:10.5px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;}
+.oc-sk-be{font-size:8.5px;color:var(--t3);text-align:right;font-family:var(--mono);}
 
-/* ── Groww-style Chain Table ── */
-.oc-table-wrap{background:var(--bg-panel);border:1px solid var(--b);border-radius:14px;overflow:hidden;margin-bottom:12px;}
-.oc-table-hdr{padding:12px 16px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;}
-.oc-table-hdr-txt{font-size:12px;font-weight:800;color:var(--t1);}
-.oc-table-hdr-meta{display:flex;align-items:center;gap:12px;font-size:10px;color:var(--t3)}
+/* ── Option chain table ── */
+.oc-table-wrap{background:var(--bg-panel);border:1px solid var(--b);border-radius:6px;overflow:hidden;margin-bottom:6px;}
+.oc-table-hdr{padding:6px 10px;border-bottom:1px solid var(--b);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;}
+.oc-table-hdr-txt{font-size:12.5px;font-weight:800;color:var(--t1);letter-spacing:.2px;white-space:nowrap;}
+.oc-exp-meta{font-size:10px;color:var(--t3);font-family:var(--mono);font-weight:700;}
+.oc-toolbar-filters{display:flex;align-items:center;gap:4px;flex-wrap:wrap;}
+.oc-filter-btn{padding:2px 9px;border-radius:4px;border:1px solid var(--b);background:transparent;
+  color:var(--t3);font-size:9.5px;font-weight:600;cursor:pointer;transition:.15s;}
+.oc-filter-btn:hover,.oc-filter-btn.active{border-color:var(--blue);background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);}
+.oc-filter-btn:focus-visible{outline:2px solid rgba(96,165,250,.7);outline-offset:1px;}
+.oc-table-hdr-meta{display:flex;align-items:center;gap:10px;font-size:9.5px;color:var(--t3)}
 .oc-table-hdr-meta span{white-space:nowrap}
-.oc-table-container{max-height:min(68vh,760px);overflow:auto;scroll-behavior:smooth;overscroll-behavior:contain;}
+.oc-filter-count{font-family:var(--mono);font-size:9.5px;color:var(--t3);}
+.oc-greeks-btn{padding:2px 8px;border-radius:4px;font-size:9.5px;font-weight:700;cursor:pointer;letter-spacing:.4px;border:1px solid rgba(59,130,246,.25);background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);}
+.oc-table-container{max-height:min(78vh,860px);overflow:auto;scroll-behavior:smooth;overscroll-behavior:contain;}
 
-/* Groww chain table */
-table.oc-chain{width:100%;border-collapse:collapse;font-size:12px;min-width:600px;}
+/* Bilateral head cells live INSIDE the chain grid so headers scroll and stick
+   in lockstep with the rows — one grid = one horizontal scroll anchor. */
+.gw-chain-banner{position:sticky;top:0;z-index:6;background:var(--bg-panel);padding:4px 8px;
+  font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;text-align:center;
+  border-bottom:1px solid var(--border,rgba(255,255,255,.06));box-sizing:border-box;}
+.gw-banner-ce{color:light-dark(#047857,#4ade80);background:rgba(34,197,94,.03);border-right:1px solid var(--border,rgba(255,255,255,.06));}
+.gw-banner-sk{color:light-dark(#1D4ED8,#60a5fa);background:rgba(59,130,246,.03);border-right:1px solid var(--border,rgba(255,255,255,.06));}
+.gw-banner-pe{color:light-dark(#B91C1C,#f87171);background:rgba(239,68,68,.03);}
+.gw-sub-hdr{top:26px;z-index:5;padding:3px 4px;display:grid;gap:4px;align-items:center;}
+.gw-skc,.gw-skm{border-right:1px solid var(--border,rgba(255,255,255,.06));}
+.gw-sub-hdr span{font-size:10px;font-weight:700;letter-spacing:.5px;color:var(--t3);white-space:nowrap;}
+.gw-sub-hdr .ar{text-align:right;}
+.gw-sub-hdr .al{text-align:left;}
+.gw-sub-hdr .gk-h{display:none;}
+.gw-skc{grid-template-columns:minmax(88px,1fr) minmax(40px,.7fr) minmax(82px,1.15fr) 30px;}
+.gw-skp{grid-template-columns:30px minmax(82px,1.15fr) minmax(40px,.7fr) minmax(88px,1fr);}
+#oc-chain-table.show-greeks .gw-skc{grid-template-columns:repeat(4,54px) minmax(88px,1fr) minmax(40px,.7fr) minmax(82px,1.15fr) 30px;}
+#oc-chain-table.show-greeks .gw-skp{grid-template-columns:30px minmax(82px,1.15fr) minmax(40px,.7fr) minmax(88px,1fr) repeat(4,54px);}
+#oc-chain-table.show-greeks .gw-sub-hdr .gk-h{display:inline;}
 
-/* Section headers: CALLS | STRIKE | PUTS */
-.gw-chain-banner{display:grid;grid-template-columns:1fr 90px 1fr;border-bottom:1px solid rgba(255,255,255,.06);}
-.gw-chain-banner-ce{padding:7px 12px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#4ade80;background:rgba(34,197,94,.04);text-align:center;}
-.gw-chain-banner-sk{padding:7px 12px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#60a5fa;background:rgba(59,130,246,.04);text-align:center;}
-.gw-chain-banner-pe{padding:7px 12px;font-size:9px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#f87171;background:rgba(239,68,68,.04);text-align:center;}
-#oc-chain-table>.gw-chain-banner:first-child{position:sticky;top:0;z-index:6;background:var(--bg-panel);box-shadow:0 1px 0 rgba(255,255,255,.08);}
-#oc-chain-table>.gw-chain-banner:nth-child(2){position:sticky;top:31px;z-index:5;background:var(--bg-panel);box-shadow:0 2px 0 rgba(255,255,255,.04);}
+/* ── Three-pane bilateral workspace ── */
+.oc-chain-body{display:grid;grid-template-columns:1fr 112px 1fr;
+  grid-template-rows:auto auto auto;align-items:stretch;
+  width:max-content;min-width:100%;position:relative;contain:layout style;}
+.gw-banner-ce,.gw-skc{grid-column:1;}
+.gw-banner-sk,.gw-skm{grid-column:2;}
+.gw-banner-pe,.gw-skp{grid-column:3;}
+.gw-banner-ce,.gw-banner-sk,.gw-banner-pe{grid-row:1;}
+.gw-skc,.gw-skm,.gw-skp{grid-row:2;}
+.oc-call-col,.oc-put-col,.oc-strike-col{display:flex;flex-direction:column;grid-row:3;}
+.oc-call-col{grid-column:1;background:rgba(34,197,94,.012);}
+.oc-strike-col{grid-column:2;position:relative;z-index:2;background:var(--bg-panel);
+  border-left:1px solid var(--border-2,rgba(255,255,255,.09));border-right:1px solid var(--border-2,rgba(255,255,255,.09));}
+.oc-put-col{grid-column:3;background:rgba(239,68,68,.012);}
 
-/* Column headers */
-table.oc-chain thead tr.gw-col-hdr th{
-  font-size:8px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);
-  padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap;
-}
-table.oc-chain thead tr.gw-col-hdr th.ce-side{background:rgba(34,197,94,.02);text-align:right;}
-table.oc-chain thead tr.gw-col-hdr th.pe-side{background:rgba(239,68,68,.02);text-align:left;}
-table.oc-chain thead tr.gw-col-hdr th.sk-side{background:rgba(59,130,246,.03);text-align:center;}
+/* Rows */
+.oc-call-row,.oc-put-row,.oc-strike-row{height:30px;box-sizing:border-box;width:100%;
+  border-bottom:1px solid var(--border,rgba(255,255,255,.03));transition:background .1s;}
+.oc-call-row,.oc-put-row{display:grid;align-items:center;gap:4px;padding:0 4px;}
+.oc-call-row{grid-template-columns:minmax(88px,1fr) minmax(40px,.7fr) minmax(82px,1.15fr) 30px;}
+.oc-put-row{grid-template-columns:30px minmax(82px,1.15fr) minmax(40px,.7fr) minmax(88px,1fr);}
+.oc-strike-row{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:1px 4px;}
+#oc-chain-table.show-greeks .oc-call-row{grid-template-columns:repeat(4,54px) minmax(88px,1fr) minmax(40px,.7fr) minmax(82px,1.15fr) 30px;}
+#oc-chain-table.show-greeks .oc-put-row{grid-template-columns:30px minmax(82px,1.15fr) minmax(40px,.7fr) minmax(88px,1fr) repeat(4,54px);}
+#oc-chain-table.show-greeks .oc-call-row,
+#oc-chain-table.show-greeks .oc-put-row,
+#oc-chain-table.show-greeks .gw-skc,
+#oc-chain-table.show-greeks .gw-skp{gap:3px;}
 
-/* Data rows */
-table.oc-chain td{padding:0;border-bottom:1px solid rgba(255,255,255,.03);vertical-align:middle;}
-table.oc-chain tr:last-child td{border:none;}
+.oc-call-row:hover,.oc-put-row:hover,.oc-strike-row:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);}
+.oc-call-row:hover .gw-buy-btn,.oc-put-row:hover .gw-buy-btn,
+.oc-call-row:focus-within .gw-buy-btn,.oc-put-row:focus-within .gw-buy-btn{visibility:visible;}
 
-/* Row bands */
-.gw-chain-row{display:grid;grid-template-columns:1fr 90px 1fr;}
-.gw-chain-row:hover .gw-ce-side,.gw-chain-row:hover .gw-pe-side{background:rgba(255,255,255,.02);}
-.gw-chain-row.atm-row .gw-ce-side{background:rgba(245,158,11,.04)!important;border-top:1px solid rgba(245,158,11,.2);border-bottom:1px solid rgba(245,158,11,.2);}
-.gw-chain-row.atm-row .gw-pe-side{background:rgba(245,158,11,.04)!important;border-top:1px solid rgba(245,158,11,.2);border-bottom:1px solid rgba(245,158,11,.2);}
-.gw-chain-row.atm-row .gw-strike-cell-wrap{border-top:1px solid rgba(245,158,11,.2);border-bottom:1px solid rgba(245,158,11,.2);}
+/* Greeks columns — inside the row, hidden unless  .show-greeks */
+.gk-col{display:none;align-items:center;justify-content:center;padding:0 3px;font-size:9px;height:20px;}
+#oc-chain-table.show-greeks .gk-col{display:inline-flex;}
 
-/* CE side */
-.gw-ce-side{display:grid;grid-template-columns:1fr 44px 54px 36px;align-items:center;padding:7px 8px;gap:6px;background:rgba(34,197,94,.015);transition:background .1s;}
-/* PE side */
-.gw-pe-side{display:grid;grid-template-columns:36px 54px 44px 1fr;align-items:center;padding:7px 8px;gap:6px;background:rgba(239,68,68,.015);transition:background .1s;}
-/* Strike center */
-.gw-strike-cell-wrap{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;padding:4px 6px;background:rgba(59,130,246,.02);}
-
-/* OI bar (CE: right-to-left; PE: left-to-right) */
-.gw-oi-block{display:flex;flex-direction:column;gap:2px;}
-.gw-oi-num{font-size:10px;font-family:var(--mono);font-weight:700;color:var(--t2);text-align:right;white-space:nowrap;}
-.gw-oi-num.pe{text-align:left;}
-.gw-oi-track{height:4px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden;}
-.gw-oi-fill-ce{height:100%;border-radius:2px;background:linear-gradient(90deg,rgba(239,68,68,.4),rgba(239,68,68,.8));}
-.gw-oi-fill-pe{height:100%;border-radius:2px;background:linear-gradient(90deg,rgba(34,197,94,.4),rgba(34,197,94,.8));}
+/* OI value + magnitude bar */
+.gw-oi-block{display:flex;flex-direction:column;gap:1px;}
+.gw-oi-num{font-size:10.5px;font-family:var(--mono);font-weight:600;color:var(--t2);white-space:nowrap;font-variant-numeric:tabular-nums;}
+.oc-call-row .gw-oi-num{text-align:left;}
+.oc-put-row .gw-oi-num{text-align:right;}
+.gw-oi-track{height:2.5px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border-radius:2px;overflow:hidden;margin-top:1px;}
+.gw-oi-fill-ce{height:100%;border-radius:2px;background:var(--oc-pe);opacity:.7;}
+.gw-oi-fill-pe{height:100%;border-radius:2px;background:var(--oc-ce);opacity:.7;}
 
 /* IV */
-.gw-iv{font-size:10px;font-family:var(--mono);color:var(--t3);text-align:right;}
-.gw-iv.pe{text-align:left;}
+.gw-iv{font-size:10.5px;font-family:var(--mono);color:var(--t3);font-variant-numeric:tabular-nums;}
+.oc-call-row .gw-iv{text-align:right;}
+.oc-put-row .gw-iv{text-align:left;}
 
-/* LTP + buy button */
-.gw-ltp-cell{display:flex;align-items:center;gap:5px;justify-content:flex-end;}
-.gw-ltp-cell.pe{justify-content:flex-start;}
-.gw-ltp{font-family:var(--mono);font-weight:800;font-size:12px;color:var(--t1);}
-.gw-ltp.itm-ce{color:#4ade80;}.gw-ltp.itm-pe{color:#fca5a5;}
-.gw-buy-btn{padding:1px 6px;border-radius:4px;font-size:8px;font-weight:800;cursor:pointer;border:none;white-space:nowrap;transition:.12s;display:none;line-height:1.5;}
-.gw-buy-btn-ce{background:rgba(34,197,94,.18);color:#4ade80;}
-.gw-buy-btn-pe{background:rgba(239,68,68,.18);color:#f87171;}
+/* LTP */
+.gw-ltp-cell{display:flex;align-items:center;gap:5px;}
+.oc-call-row .gw-ltp-cell{justify-content:flex-end;}
+.oc-put-row .gw-ltp-cell{justify-content:flex-start;}
+.gw-ltp{font-family:var(--mono);font-weight:800;font-size:12.5px;color:var(--t1);font-variant-numeric:tabular-nums;}
+.gw-ltp.itm-ce{color:light-dark(#047857,#4ade80);}.gw-ltp.itm-pe{color:light-dark(#B91C1C,#fca5a5);}
+.oc-call-row .gw-ltp{color:light-dark(#047857,#34d399);}
+.oc-put-row .gw-ltp{color:light-dark(#B91C1C,#f87171);}
+.oc-call-row .gw-ltp.itm-ce{color:light-dark(#047857,#6ee7b7);}
+.oc-put-row .gw-ltp.itm-pe{color:light-dark(#BE123C,#fda4af);}
+
+/* Buy (hover reveal, compact) */
+.gw-buy-btn{padding:1px 6px;border-radius:4px;font-size:8px;font-weight:800;cursor:pointer;border:none;white-space:nowrap;transition:.12s;visibility:hidden;line-height:1.5;}
+.gw-buy-btn-ce{background:rgba(34,197,94,.18);color:light-dark(#047857,#4ade80);}
+.gw-buy-btn-pe{background:rgba(239,68,68,.18);color:light-dark(#B91C1C,#f87171);}
 .gw-buy-btn-ce:hover{background:rgba(34,197,94,.32);}
 .gw-buy-btn-pe:hover{background:rgba(239,68,68,.32);}
-.gw-chain-row:hover .gw-buy-btn{display:inline-block;}
 
-/* Strike chip */
-.gw-strike{font-family:var(--mono);font-size:12px;font-weight:800;color:var(--t1);text-align:center;white-space:nowrap;}
-.gw-chain-row.atm-row .gw-strike{color:#fbbf24;}
-.gw-strike-badge{font-size:7px;font-weight:800;letter-spacing:.5px;padding:1px 5px;border-radius:3px;text-transform:uppercase;}
-.gw-strike-atm{background:rgba(245,158,11,.2);color:#fbbf24;border:1px solid rgba(245,158,11,.3);}
-.gw-strike-wall-ce{background:rgba(239,68,68,.12);color:#f87171;font-size:7px;padding:1px 4px;border-radius:3px;}
-.gw-strike-wall-pe{background:rgba(34,197,94,.12);color:#4ade80;font-size:7px;padding:1px 4px;border-radius:3px;}
+/* Strike center cell */
+.gw-strike{font-family:var(--mono);font-size:12.5px;font-weight:800;color:var(--t1);text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums;}
+.oc-strike-top{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;}
+.oc-strike-oi{display:grid;grid-template-columns:1fr 1fr;gap:3px;width:100%;max-width:100px;height:3px;}
+.oc-strike-oi-c,.oc-strike-oi-p{height:100%;border-radius:2px;}
+.oc-strike-oi-c{background:var(--oc-pe);opacity:.8;justify-self:end;}
+.oc-strike-oi-p{background:var(--oc-ce);opacity:.8;justify-self:start;}
+.gw-strike-badge{font-size:7px;font-weight:800;letter-spacing:.5px;padding:1px 4px;border-radius:3px;text-transform:uppercase;white-space:nowrap;}
+.gw-strike-atm{background:rgba(245,158,11,.2);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.3);}
+.gw-strike-wall-ce{background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);font-size:7px;padding:1px 4px;border-radius:3px;}
+.gw-strike-wall-pe{background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);font-size:7px;padding:1px 4px;border-radius:3px;}
+.gw-strike-badge.gw-strike-mp{background:rgba(245,158,11,.12);color:light-dark(#B45309,#fbbf24);font-size:7px;padding:1px 4px;border-radius:3px;}
 
-/* Wall highlights */
-.gw-chain-row.wall-ce .gw-ce-side{background:rgba(239,68,68,.05)!important;}
-.gw-chain-row.wall-pe .gw-pe-side{background:rgba(34,197,94,.05)!important;}
-.gw-chain-row.safe-row .gw-strike-cell-wrap{box-shadow:inset 2px 0 #22c55e,inset -2px 0 #22c55e;}
-.gw-chain-row:focus-within{outline:1px solid rgba(96,165,250,.55);outline-offset:-1px;}
+/* ATM */
+.oc-call-row.atm-row,.oc-put-row.atm-row{background:rgba(245,158,11,.05);border-top:1px solid rgba(245,158,11,.18);border-bottom:1px solid rgba(245,158,11,.18);box-shadow:inset 0 0 0 1px rgba(245,158,11,.14);}
+#oc-chain-table .oc-strike-row.atm-row{background:rgba(245,158,11,.07);border-top:1px solid rgba(245,158,11,.24);border-bottom:1px solid rgba(245,158,11,.24);box-shadow:inset 0 0 0 1px rgba(245,158,11,.2);}
+.oc-strike-row.atm-row .gw-strike{color:light-dark(#B45309,#fbbf24);}
 
-/* ── Greeks sub-row ── */
-.gw-greeks-row{display:grid;grid-template-columns:1fr 90px 1fr;border-bottom:1px solid rgba(255,255,255,.03);background:rgba(59,130,246,.03);}
-.gw-greeks-ce{display:flex;align-items:center;gap:5px;padding:4px 8px;justify-content:flex-end;}
-.gw-greeks-center{display:flex;align-items:center;justify-content:center;padding:4px 4px;}
-.gw-greeks-pe{display:flex;align-items:center;gap:5px;padding:4px 8px;justify-content:flex-start;}
-.gk-chip{font-family:var(--mono);font-size:9px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;cursor:default;}
-.gk-delta{background:rgba(96,165,250,.12);color:#93c5fd;}
-.gk-theta{background:rgba(251,191,36,.1);color:#fcd34d;}
-.gk-vega{background:rgba(167,139,250,.1);color:#c4b5fd;}
-.gk-gamma{background:rgba(52,211,153,.12);color:#6ee7b7;}
+/* Walls */
+.oc-call-row.wall-ce{background:rgba(239,68,68,.05);}
+.oc-put-row.wall-pe{background:rgba(34,197,94,.05);}
 
-/* Aliases still used elsewhere */
+/* Safe */
+.oc-strike-row.safe-row{box-shadow:inset 2px 0 #22c55e,inset -2px 0 #22c55e;}
+
+/* Focus */
+.oc-call-row:focus-within,.oc-put-row:focus-within,.oc-strike-row:focus-within{outline:1px solid rgba(96,165,250,.55);outline-offset:-1px;}
+
+/* Greeks data chips (shared palette) */
+.gk-chip{font-family:var(--mono);font-size:8.5px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;cursor:default;font-variant-numeric:tabular-nums;}
+.gk-delta{background:rgba(96,165,250,.12);color:light-dark(#1D4ED8,#93c5fd);}
+.gk-theta{background:rgba(251,191,36,.1);color:light-dark(#B45309,#fcd34d);}
+.gk-vega{background:rgba(167,139,250,.1);color:light-dark(#6D28D9,#c4b5fd);}
+.gk-gamma{background:rgba(52,211,153,.12);color:light-dark(#047857,#6ee7b7);}
+
+/* ── Spot marker (tracks the ATM line) ── */
+.oc-spot-marker{position:absolute;left:0;right:0;top:0;height:0;z-index:4;pointer-events:none;
+  border-top:1px dashed rgba(59,130,246,.55);will-change:transform;contain:layout style paint;transform:translateY(-6px);}
+.oc-spot-marker::before{content:'';position:absolute;top:-7px;left:50%;transform:translateX(-50%);
+  width:0;height:0;border:6px solid transparent;border-top-color:rgba(59,130,246,.9);}
+.oc-spot-pill{position:absolute;top:-9px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;
+  padding:1px 9px;border-radius:9px;background:rgba(59,130,246,.16);border:1px solid rgba(96,165,250,.55);
+  font-family:var(--mono);font-size:9.5px;font-weight:800;color:light-dark(#1D4ED8,#93c5fd);white-space:nowrap;}
+.oc-spot-pill .oc-spot-txt{text-transform:uppercase;font-size:7.5px;letter-spacing:.6px;font-weight:800;color:light-dark(#1D4ED8,#60a5fa);}
+
 .wall-badge{display:inline-flex;align-items:center;padding:1px 5px;border-radius:4px;font-size:8px;font-weight:800;margin-left:3px;}
-.wall-ce{background:rgba(239,68,68,.15);color:#f87171;}
-.wall-pe{background:rgba(34,197,94,.15);color:#4ade80;}
-.max-pain-badge{background:rgba(245,158,11,.15);color:#fbbf24;}
+.wall-ce{background:rgba(239,68,68,.15);color:light-dark(#B91C1C,#f87171);}
+.wall-pe{background:rgba(34,197,94,.15);color:light-dark(#047857,#4ade80);}
+.max-pain-badge{background:rgba(245,158,11,.15);color:light-dark(#B45309,#fbbf24);}
 
-/* ── Execute buttons (modal trigger) ── */
+/* Execute buttons (modal trigger) */
 .exec-btns{display:flex;flex-direction:column;gap:3px;align-items:center;}
 .exec-btn{display:inline-flex;align-items:center;gap:2px;padding:2px 7px;border-radius:4px;font-size:8px;font-weight:800;cursor:pointer;border:1px solid;letter-spacing:.3px;transition:.12s;white-space:nowrap;background:transparent;}
 .exec-btn:hover{filter:brightness(1.2);}
-.exec-btn-paper{color:#60a5fa;border-color:rgba(59,130,246,.4);}
+.exec-btn-paper{color:light-dark(#1D4ED8,#60a5fa);border-color:rgba(59,130,246,.4);}
 .exec-btn-paper:hover{background:rgba(59,130,246,.12);}
-/* ── Quick-Execute Modal ── */
-#qeModal{display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;background:rgba(0,0,0,.65);backdrop-filter:blur(4px);}
+
+/* Quick-Execute Modal */
+#qeModal{display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;background:rgba(0,0,0,.6);}
 #qeModal.open{display:flex;}
-.qe-box{background:#131929;border:1px solid rgba(255,255,255,.12);border-radius:14px;width:340px;max-width:94vw;padding:22px 22px 18px;box-shadow:0 20px 60px rgba(0,0,0,.6);}
-.qe-title{font-size:13px;font-weight:800;color:#fff;margin-bottom:14px;display:flex;align-items:center;gap:7px;}
+.qe-box{background:#131929;border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:8px;width:340px;max-width:94vw;padding:16px 18px 14px;box-shadow:0 12px 48px rgba(0,0,0,.55);}
+.qe-title{font-size:13px;font-weight:800;color:var(--text,#fff);margin-bottom:12px;display:flex;align-items:center;gap:7px;}
 .qe-badge{padding:2px 9px;border-radius:5px;font-size:10px;font-weight:800;}
-.qe-badge-ce{background:rgba(34,197,94,.15);color:#4ade80;}
-.qe-badge-pe{background:rgba(239,68,68,.15);color:#f87171;}
+.qe-badge-ce{background:rgba(34,197,94,.15);color:light-dark(#047857,#4ade80);}
+.qe-badge-pe{background:rgba(239,68,68,.15);color:light-dark(#B91C1C,#f87171);}
 .qe-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
 .qe-field{display:flex;flex-direction:column;gap:4px;}
 .qe-field label{font-size:9px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;}
-.qe-field input{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:6px;padding:6px 9px;font-size:12px;color:#fff;font-family:var(--mono);width:100%;box-sizing:border-box;}
+.qe-field input{background:rgba(255,255,255,.05);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:6px;padding:6px 9px;font-size:12px;color:#fff;font-family:var(--mono);width:100%;box-sizing:border-box;}
 .qe-field input:focus{outline:none;border-color:rgba(59,130,246,.5);}
-.qe-levels{background:rgba(255,255,255,.03);border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:10px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;}
+.qe-levels{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:8px;padding:9px 11px;margin-bottom:12px;font-size:10px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;}
 .qe-levels-lbl{font-size:8px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;display:block;margin-bottom:2px;}
 .qe-levels-val{font-family:var(--mono);font-weight:800;font-size:11px;}
-.qe-levels-sl .qe-levels-val{color:#f87171;}
-.qe-levels-t1 .qe-levels-val{color:#4ade80;}
+.qe-levels-sl .qe-levels-val{color:light-dark(#B91C1C,#f87171);}
+.qe-levels-t1 .qe-levels-val{color:light-dark(#047857,#4ade80);}
 .qe-mode-row{display:flex;gap:8px;margin-bottom:14px;}
 .qe-mode-btn{flex:1;padding:7px;border-radius:7px;font-size:10px;font-weight:800;cursor:pointer;border:1px solid;transition:.15s;text-align:center;}
-.qe-mode-paper{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:#60a5fa;}
+.qe-mode-paper{background:rgba(59,130,246,.08);border-color:rgba(59,130,246,.3);color:light-dark(#1D4ED8,#60a5fa);}
 .qe-mode-paper.selected,.qe-mode-paper:hover{background:rgba(59,130,246,.18);border-color:#3b82f6;}
-.qe-mode-live{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:#4ade80;}
+.qe-mode-live{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3);color:light-dark(#047857,#4ade80);}
 .qe-mode-live.selected,.qe-mode-live:hover{background:rgba(34,197,94,.18);border-color:#22c55e;}
 .qe-confirm-btn{width:100%;padding:10px;border-radius:8px;font-size:12px;font-weight:800;cursor:pointer;border:none;transition:.15s;}
 .qe-confirm-paper{background:#3b82f6;color:#fff;}
@@ -358,61 +471,143 @@ table.oc-chain tr:last-child td{border:none;}
 .qe-confirm-live:hover{background:#16a34a;}
 .qe-confirm-btn:disabled{opacity:.5;cursor:not-allowed;}
 .qe-status{margin-top:8px;font-size:10px;text-align:center;min-height:14px;}
-.qe-status.ok{color:#4ade80;}
-.qe-status.err{color:#f87171;}
+.qe-status.ok{color:light-dark(#047857,#4ade80);}
+.qe-status.err{color:light-dark(#B91C1C,#f87171);}
 .qe-close{float:right;cursor:pointer;color:var(--t3);font-size:16px;line-height:1;}
 
-/* ── Filter buttons ── */
-.oc-filter{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:9px;}
-.oc-filter-btn{padding:4px 10px;border-radius:6px;border:1px solid var(--b);background:transparent;
-  color:var(--t3);font-size:10px;font-weight:600;cursor:pointer;transition:.15s;}
-.oc-filter-btn:hover,.oc-filter-btn.active{border-color:var(--blue);background:rgba(59,130,246,.1);color:#60a5fa;}
-.oc-filter-btn:focus-visible{outline:2px solid rgba(96,165,250,.7);outline-offset:2px;}
-.oc-filter-count{margin-left:auto;font-size:10px;color:var(--t3);font-family:var(--mono);}
+/* Error */
+.oc-error{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.24);border-radius:6px;
+  padding:12px 16px;color:light-dark(#B91C1C,#f87171);font-size:12px;margin-bottom:12px;}
 
-/* ── Error ── */
-.oc-error{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);border-radius:12px;
-  padding:18px 22px;color:#f87171;font-size:13px;margin-bottom:16px;}
-
-/* ── WAIT card ── */
-.oc-wait-card{border-radius:16px;padding:20px;background:linear-gradient(135deg,rgba(28,19,0,.97),rgba(113,63,18,.9));
-  border:2px solid rgba(245,158,11,.4);box-shadow:0 8px 32px rgba(245,158,11,.08);margin-bottom:12px;}
-
-/* ── Light mode ── */
-[data-theme="light"] .oc-kpi-card,[data-theme="light"] .oc-cock-item,
-[data-theme="light"] .oc-oia-panel,[data-theme="light"] .oc-table-wrap,
-[data-theme="light"] .oc-level-card,[data-theme="light"] .oc-calc{background:#fff;}
-[data-theme="light"] table.oc-chain tr.atm td{background:rgba(59,130,246,.06)!important;}
-[data-theme="light"] table.oc-chain td{color:#374151;}
-[data-theme="light"] .oc-trade.CE{background:linear-gradient(135deg,#dcfce7,#bbf7d0);border-color:rgba(22,163,74,.4);}
-[data-theme="light"] .oc-trade.PE{background:linear-gradient(135deg,#fee2e2,#fecaca);border-color:rgba(220,38,38,.4);}
-[data-theme="light"] .oc-trade.WAIT,[data-theme="light"] .oc-wait-card{background:linear-gradient(135deg,#fef9c3,#fde68a);border-color:rgba(202,138,4,.4);}
-[data-theme="light"] .oc-trade.CE .oc-trade-title{color:#15803d;}
-[data-theme="light"] .oc-trade.PE .oc-trade-title{color:#b91c1c;}
-[data-theme="light"] .oc-trade.WAIT .oc-trade-title,[data-theme="light"] .oc-wait-card .oc-trade-title{color:#92400e;}
-
-/* ── Sticky bottom bar (mobile) ── */
+/* Sticky bottom bar (mobile) */
 .oc-sticky-bar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:90;
   background:var(--bg-panel);border-top:1px solid var(--b);padding:10px 16px;
   align-items:center;justify-content:space-between;gap:10px;}
 @media(max-width:640px){.oc-sticky-bar{display:flex;}}
-.oc-sticky-dir{font-size:14px;font-weight:900;}
-.oc-sticky-strike{font-size:12px;color:var(--t3);font-family:var(--mono);}
-.oc-sticky-btn{padding:8px 16px;border-radius:9px;font-size:12px;font-weight:800;border:none;cursor:pointer;}
+.oc-sticky-dir{font-size:13px;font-weight:900;}
+.oc-sticky-strike{font-size:11px;color:var(--t3);font-family:var(--mono);}
+.oc-sticky-btn{padding:8px 16px;border-radius:8px;font-size:12px;font-weight:800;border:none;cursor:pointer;}
 .oc-sticky-btn.ce{background:var(--oc-ce);color:#000;}
 .oc-sticky-btn.pe{background:var(--oc-pe);color:#fff;}
 .oc-sticky-btn.wait{background:var(--oc-amber);color:#000;}
-.oc-table-container::-webkit-scrollbar{width:9px;height:9px;}
-.oc-table-container::-webkit-scrollbar-thumb{background:rgba(148,163,184,.28);border-radius:8px;border:2px solid transparent;background-clip:padding-box;}
+
+/* Scrollbars */
+.oc-table-container::-webkit-scrollbar{width:8px;height:8px;}
+.oc-table-container::-webkit-scrollbar-thumb{background:rgba(148,163,184,.28);border-radius:4px;border:2px solid transparent;background-clip:padding-box;}
 .oc-table-container::-webkit-scrollbar-thumb:hover{background:rgba(96,130,250,.55);background-clip:padding-box;}
-@media(max-width:640px){.oc-wrap{padding-left:0;padding-right:0;}.oc-table-container{max-height:65vh;}.oc-note-status{margin-left:0;}.oc-note{align-items:flex-start;flex-wrap:wrap;}}
-@media(prefers-reduced-motion:reduce){.oc-kpi-card,.oc-cock-item,.oc-oia-panel,.oc-level-card,.oc-calc{transition:none;}.oc-table-container{scroll-behavior:auto;}}
+
+/* ── Light mode ── */
+[data-theme="light"] .oc-kpi-card,[data-theme="light"] .oc-cock-item,
+[data-theme="light"] .oc-oia-panel,[data-theme="light"] .oc-table-wrap,
+[data-theme="light"] .oc-level-card,[data-theme="light"] .oc-calc,
+[data-theme="light"] .oc-trade,[data-theme="light"] .oc-wait-card,
+[data-theme="light"] .oc-ai-box,[data-theme="light"] .oc-structure,
+[data-theme="light"] .oc-algo-bar,[data-theme="light"] .oc-refresh-bar{background:#fff;}
+[data-theme="light"] .oc-note{background:rgba(37,99,235,.03);}
+[data-theme="light"] #oc-chain-table .gw-chain-banner{background:#f8fafc;}
+[data-theme="light"] .gw-banner-ce,
+[data-theme="light"] .gw-banner-sk,
+[data-theme="light"] .gw-banner-pe,
+[data-theme="light"] .gw-skc,
+[data-theme="light"] .gw-skm,
+[data-theme="light"] .gw-skm-dummy,
+[data-theme="light"] .oc-strike-col{border-color:rgba(0,0,0,.08);}
+[data-theme="light"] .oc-strike-col{background:#fff;}
+[data-theme="light"] .oc-wait-card{background:rgba(245,158,11,.04);}
+[data-theme="light"] .oc-eg-cell,[data-theme="light"] .oc-lot-cell{background:rgba(0,0,0,.02);}
+[data-theme="light"] .gw-oi-track,[data-theme="light"] .oc-cock-bar{background:rgba(0,0,0,.08);}
+
+@media(max-width:640px){
+  .oc-wrap{padding-left:0;padding-right:0;}
+  .oc-table-container{max-height:60vh;}
+  .oc-wait-sub{white-space:normal;}
+  .oc-structure-divider{display:none;}
+  .oc-structure{flex-direction:column;}
+  .oc-wait-score-val{font-size:20px;}
+}
+@media(prefers-reduced-motion:reduce){
+  .oc-kpi-card,.oc-cock-item,.oc-oia-panel,.oc-level-card,.oc-calc{transition:none;}
+  .oc-table-container{scroll-behavior:auto;}
+}
+
+/* ═══ Option chain v2 — readable, attractive (2026-10-01) ═══ */
+.oc-wrap{font-size:13px}
+/* decision band */
+.oc-wait-card{padding:14px 18px!important;border-radius:12px!important}
+.oc-wait-title{font-size:18px!important}
+.oc-wait-sub{font-size:13px!important;white-space:normal!important}
+.oc-wait-score-lbl{font-size:11px!important}
+.oc-wait-score-val{font-size:30px!important}
+.oc-wait-score-val small{font-size:13px;color:var(--t3);font-weight:700;margin-left:2px}
+.oc-wait-score-grade{font-size:12px!important;padding:3px 9px;border-radius:999px;background:var(--bg-panel)}
+/* KPI tiles */
+.oc-kpi{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))!important;gap:8px!important;margin-bottom:8px!important}
+.oc-kpi-card{padding:10px 12px!important;border-radius:10px!important;text-align:left!important}
+.oc-kpi-card::before{height:3px!important}
+.oc-kpi-lbl{font-size:11px!important;letter-spacing:.05em!important}
+.oc-kpi-val{font-size:21px!important;margin:3px 0 1px}
+.oc-kpi-sub{font-size:11.5px!important}
+/* score breakdown (collapsed) */
+.oc-score-details{margin-bottom:8px;border:1px solid var(--b);border-radius:10px;background:var(--bg-panel)}
+.oc-score-details>summary{cursor:pointer;padding:9px 14px;font-size:13px;font-weight:600;color:var(--t2);list-style:none}
+.oc-score-details>summary::-webkit-details-marker{display:none}
+.oc-score-details>summary::before{content:'▸ ';color:var(--blue)}
+.oc-score-details[open]>summary::before{content:'▾ '}
+.oc-score-details .oc-cockpit{padding:0 10px 10px;margin:0!important}
+.oc-cock-item{padding:8px 10px!important;border-radius:8px!important}
+.oc-cock-lbl{font-size:11px!important}
+.oc-cock-val{font-size:18px!important}
+.oc-cock-bar{height:4px!important}
+/* algo bar, market read, levels */
+.oc-algo-bar{font-size:12.5px!important;padding:8px 12px!important}
+.oc-ai-box{font-size:13.5px!important;line-height:1.55!important;padding:10px 14px!important}
+.oc-st-lbl{font-size:10.5px!important}
+.oc-st-val{font-size:15px!important}
+/* OI analysis */
+.oc-section{font-size:13px!important;letter-spacing:.08em!important;margin:14px 0 8px!important}
+.oc-oia-hdr-lbl{font-size:13px!important}
+.oc-oia-hint{font-size:11px!important}
+.oc-sk-row,.oc-sk-colhdr{grid-template-columns:62px 1fr 64px 70px 70px!important;gap:10px!important}
+.oc-sk-row{padding:7px 12px!important}
+.oc-sk-colhdr{font-size:10.5px!important;padding:6px 12px!important}
+.oc-sk-strike{font-size:14px!important}
+.oc-sk-bar-outer{height:8px!important;border-radius:4px!important}
+.oc-sk-bar-inner{border-radius:4px!important;opacity:.9!important}
+.oc-sk-oi{font:700 13px var(--mono);text-align:right;color:var(--t1)}
+.oc-sk-ltp{font-size:13px!important}
+.oc-sk-be{font-size:12px!important}
+.oc-sk-row:first-of-type .oc-sk-strike{text-decoration:underline;text-underline-offset:3px}
+/* chain table */
+.oc-table-hdr-txt{font-size:15px!important}
+.oc-filter-btn{font-size:12.5px!important;padding:5px 12px!important}
+.gw-chain-banner{font-size:13px!important;padding:7px 10px!important}
+.gw-sub-hdr{top:33px!important}
+.gw-sub-hdr span{font-size:11px!important}
+.oc-call-row,.oc-put-row,.oc-strike-row{height:36px!important}
+.gw-ltp{font-size:14.5px!important;font-weight:700!important}
+.gw-iv{font-size:12.5px!important}
+.gw-oi-num{font-size:12.5px!important}
+.gw-oi-track{height:5px!important;border-radius:3px!important}
+.gw-strike{font-size:15px!important;font-weight:800!important}
+/* ITM side shaded (standard chain convention) */
+.oc-call-row.itm,.oc-put-row.itm{background:light-dark(rgba(245,158,11,.09),rgba(245,158,11,.07))}
+/* ATM row stands out across all three columns */
+.oc-call-row.atm-row,.oc-put-row.atm-row,.oc-strike-row.atm-row{background:light-dark(rgba(37,99,235,.10),rgba(59,130,246,.16))!important;box-shadow:inset 0 2px 0 var(--blue),inset 0 -2px 0 var(--blue)}
+.oc-strike-row.atm-row .gw-strike{color:var(--blue)!important}
+.gw-buy-btn{font-size:11.5px!important;font-weight:800!important;border-radius:6px!important}
+/* one colour language: resistance = red, support = green (matches KPI walls + chain) */
+.oc-oia-panel.ce .oc-oia-hdr-lbl,.oc-oia-panel.ce .oc-sk-strike{color:var(--oc-pe)!important}
+.oc-oia-panel.ce .oc-sk-bar-inner{background:var(--oc-pe)!important}
+.oc-oia-panel.pe .oc-oia-hdr-lbl,.oc-oia-panel.pe .oc-sk-strike{color:var(--oc-ce)!important}
+.oc-oia-panel.pe .oc-sk-bar-inner{background:var(--oc-ce)!important}
+.oc-oia-panel .oc-sk-ltp{color:var(--t1)!important}
+@media (max-width:760px){.oc-kpi{grid-template-columns:repeat(2,minmax(0,1fr))!important}.oc-sk-row,.oc-sk-colhdr{grid-template-columns:54px 1fr 58px 62px!important}.oc-sk-be,.oc-sk-colhdr span:last-child{display:none}}
 {% endblock %}
 
 {% block content %}
 <div class="oc-wrap">
 
-  <!-- ── REFRESH BAR ── -->
+  <!-- ── CONTROL TOOLBAR: index · expiry · data status ── -->
   <div class="oc-refresh-bar">
     <div class="oc-refresh-left">
       <div class="oc-idx-bar">
@@ -421,6 +616,7 @@ table.oc-chain tr:last-child td{border:none;}
         <a href="?index=SENSEX{% if selected_expiry and index == 'SENSEX' %}&expiry={{ selected_expiry }}{% endif %}" class="oc-idx-btn {% if index == 'SENSEX' %}active{% endif %}">SENSEX</a>
       </div>
       <div class="oc-expiry-bar">
+        <span class="oc-exp-label">Expiry</span>
         {% for exp in expiries %}
         <a href="?index={{ index }}&expiry={{ exp }}" class="oc-exp-btn {% if exp == selected_expiry %}active{% endif %}">{{ exp }}</a>
         {% endfor %}
@@ -428,23 +624,22 @@ table.oc-chain tr:last-child td{border:none;}
     </div>
     <div class="oc-refresh-right">
       {% if upstox_used %}
-        <span style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:800;background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.25);">
+        <span class="oc-conn live">
           <i class="bi bi-lightning-fill"></i> Upstox {% if is_market_open %}Live{% else %}Snapshot{% endif %}
         </span>
       {% elif upstox_auth %}
-        <a href="/marketdata/upstox/auth/" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:700;background:rgba(245,158,11,.1);color:#fbbf24;border:1px solid rgba(245,158,11,.25);text-decoration:none;" title="Upstox token valid but data may be cached">
+        <a href="/marketdata/upstox/auth/" class="oc-conn cached" title="Upstox token valid but data may be cached">
           <i class="bi bi-plug-fill"></i> Upstox (cached)
         </a>
       {% else %}
-        <a href="/marketdata/upstox/auth/" style="display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:700;background:rgba(239,68,68,.1);color:#f87171;border:1px solid rgba(239,68,68,.25);text-decoration:none;" title="Connect Upstox for live OI + Greeks data">
+        <a href="/marketdata/upstox/auth/" class="oc-conn off" title="Connect Upstox for live OI + Greeks data">
           <i class="bi bi-plug"></i> Connect Upstox
         </a>
       {% endif %}
       {% if is_market_open %}
-        <div style="display:flex;align-items:center;gap:5px;"><div class="oc-live-dot"></div><span style="font-size:10px;font-weight:700;color:#4ade80;">LIVE</span></div>
-        <span id="oc-countdown" title="Live LTP feed — updates in place, no page reload">● LIVE</span>
+        <span id="oc-countdown" title="Live LTP feed — updates in place, no page reload">LIVE</span>
       {% else %}
-        <span style="font-size:10px;color:var(--t3);">Market Closed · {{ ist_time_str }} IST</span>
+        <span style="font-size:9.5px;color:var(--t3);white-space:nowrap;">Market Closed · {{ ist_time_str }} IST</span>
       {% endif %}
       <a href="?index={{ index }}{% if selected_expiry %}&expiry={{ selected_expiry }}{% endif %}&r=1" class="oc-refresh-btn">
         <i class="bi bi-arrow-clockwise"></i> Refresh
@@ -452,21 +647,20 @@ table.oc-chain tr:last-child td{border:none;}
     </div>
   </div>
 
-  <!-- ── Data note / status ── -->
-  {% if note %}
+  <!-- ── DATA STATUS / PROVENANCE (single compact strip) ── -->
+  {% if note or option_data_provenance or dte is not None %}
   <div class="oc-note {% if is_market_open %}live{% else %}snapshot{% endif %}">
     <i class="bi bi-info-circle-fill"></i>
-    {% if is_market_open %}{{ note }}{% else %}Last market snapshot · {{ note|cut:"Live " }}{% endif %}
-    {% if dte is not None %}&nbsp;&nbsp;<b style="color:var(--blue);">DTE: {{ dte }}</b>{% endif %}
+    {% if note %}
+      {% if is_market_open %}{{ note }}{% else %}Last market snapshot · {{ note|cut:"Live " }}{% endif %}
+    {% else %}
+      <span>Market data</span>
+    {% endif %}
+    {% if dte is not None %}&nbsp;&nbsp;<span class="oc-dte-chip">DTE {{ dte }}</span>{% endif %}
+    {% if option_data_provenance %}
+    <span class="oc-prov-chip"><i class="bi bi-shield-check"></i> {{ option_data_provenance.provenance|default:"UNKNOWN" }}{% if option_data_provenance.source and option_data_provenance.source|lower != option_data_provenance.provenance|lower %} · {{ option_data_provenance.source }}{% endif %}{% if option_data_provenance.age_seconds is not None %} · {{ option_data_provenance.age_seconds|floatformat:0 }}s old{% endif %}</span>
+    {% endif %}
     <span class="oc-note-status"><span class="status-dot"></span>{% if is_market_open %}LIVE FEED{% else %}LAST SNAPSHOT{% endif %}</span>
-  </div>
-  {% endif %}
-  {% if option_data_provenance %}
-  <div class="oc-note {% if option_data_provenance.provenance == 'FRESH_CACHE' %}live{% else %}snapshot{% endif %}">
-    <i class="bi bi-shield-check"></i>
-    <b>Data provenance:</b> {{ option_data_provenance.provenance|default:"UNKNOWN" }}
-    {% if option_data_provenance.source %}· {{ option_data_provenance.source }}{% endif %}
-    {% if option_data_provenance.age_seconds is not None %}· {{ option_data_provenance.age_seconds|floatformat:0 }}s old{% endif %}
   </div>
   {% endif %}
 
@@ -487,7 +681,7 @@ table.oc-chain tr:last-child td{border:none;}
   {% if options %}
 
   <!-- ══════════════════════════════════════════════
-       PRIMARY TRADE CARD — Most important element
+       MARKET STATE / PRIMARY TRADE BAND
   ═══════════════════════════════════════════════ -->
   {% if primary_trade %}
   <div class="oc-trade {{ primary_trade.type }}">
@@ -500,13 +694,16 @@ table.oc-chain tr:last-child td{border:none;}
           <div class="oc-trade-badge-row">
             <span class="oc-dir-badge">{{ primary_trade.direction }}</span>
             <span class="oc-grade-badge grade-{{ primary_trade.quality }}">Grade {{ primary_trade.quality }}</span>
-            <span style="font-size:9px;opacity:.5;padding:3px 7px;background:rgba(255,255,255,.07);border-radius:5px;">{{ primary_trade.time_window }}</span>
           </div>
-          <div class="oc-trade-title">{{ primary_trade.strike }} {{ primary_trade.type }} · ₹{{ primary_trade.ltp }}</div>
-          <div class="oc-trade-sub">Breakeven: <b style="color:rgba(255,255,255,.75);">{{ primary_trade.breakeven }}</b> &nbsp;·&nbsp; R:R 1:{{ primary_trade.rr_ratio }} &nbsp;·&nbsp; {{ lot_size }} qty/lot</div>
+          <span class="oc-trade-title">{{ primary_trade.strike }} {{ primary_trade.type }}</span>
+          <span class="oc-trade-sub"><b>₹{{ primary_trade.ltp }}</b></span>
+          <span class="oc-meta-chip">R:R <b>1:{{ primary_trade.rr_ratio }}</b></span>
+          <span class="oc-meta-chip">{{ lot_size }} <b>qty/lot</b></span>
+          {% if primary_trade.breakeven %}<span class="oc-meta-chip">B/E <b>{{ primary_trade.breakeven }}</b></span>{% endif %}
+          {% if primary_trade.time_window %}<span class="oc-meta-chip">{{ primary_trade.time_window }}</span>{% endif %}
           <div class="oc-conf-row">
             <div class="oc-conf-bar"><div class="oc-conf-fill" style="width:{{ primary_trade.confidence }}%;"></div></div>
-            <span class="oc-conf-txt">Confidence {{ primary_trade.confidence }}%</span>
+            <span class="oc-conf-txt">Conf {{ primary_trade.confidence }}%</span>
           </div>
         </div>
       </div>
@@ -562,7 +759,7 @@ table.oc-chain tr:last-child td{border:none;}
   <div class="oc-calc">
     <div class="oc-calc-hdr">
       <span class="oc-calc-title">P&amp;L Calculator</span>
-      <span style="font-size:10px;color:var(--t3);">{{ lot_size }} qty per lot · adjust lots below</span>
+      <span style="font-size:9px;color:var(--t3);">{{ lot_size }} qty per lot · adjust lots below</span>
     </div>
     <div class="oc-calc-row">
       <div class="oc-calc-input-wrap">
@@ -591,19 +788,19 @@ table.oc-chain tr:last-child td{border:none;}
   </div>
 
   {% else %}
-  <!-- WAIT card -->
+  <!-- WAIT band: compact status panel -->
   <div class="oc-wait-card">
-    <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-      <div style="flex:1;">
-        <div class="oc-trade-badge-row"><span class="oc-dir-badge WAIT">WAIT</span></div>
-        <div class="oc-trade-title WAIT" style="color:#fbbf24;">No Clear Setup</div>
-        <div style="font-size:12px;opacity:.65;margin-top:5px;">OI / PCR signals are mixed or conditions are not favourable. Wait for directional confirmation before entry.</div>
+    <div class="oc-wait-left">
+      <span class="oc-dir-badge WAIT">WAIT</span>
+      <div class="oc-wait-info">
+        <div class="oc-wait-title">No Clear Setup</div>
+        <div class="oc-wait-sub">OI / PCR signals are mixed or conditions not favourable — wait for a directional edge before entry.</div>
       </div>
-      <div style="text-align:right;">
-        <div style="font-size:9px;text-transform:uppercase;letter-spacing:1px;opacity:.4;margin-bottom:3px;">Buyer Score</div>
-        <div style="font-size:36px;font-weight:900;color:#fbbf24;font-family:var(--mono);">{{ buyer_score }}</div>
-        <div style="font-size:10px;color:var(--t3);">{{ buyer_grade }}</div>
-      </div>
+    </div>
+    <div class="oc-wait-score">
+      <span class="oc-wait-score-lbl" title="How favourable VIX, IV, premium, PCR and OI trend are for option BUYERS. It does not pick a direction.">Buying conditions</span>
+      <span class="oc-wait-score-val">{{ buyer_score }}<small>/100</small></span>
+      <span class="oc-wait-score-grade">{% if buyer_score >= 75 %}Excellent{% elif buyer_score >= 60 %}Good{% elif buyer_score >= 45 %}Fair{% elif buyer_score >= 30 %}Weak{% else %}Poor{% endif %}</span>
     </div>
   </div>
   {% endif %}
@@ -620,7 +817,7 @@ table.oc-chain tr:last-child td{border:none;}
   </div>
   {% endif %}
 
-  <!-- ── KPI STRIP ── -->
+  <!-- ── PRIMARY METRICS (dense one-row grid) ── -->
   <div class="oc-kpi">
     <div class="oc-kpi-card blue-acc">
       <div class="oc-kpi-lbl">{{ index }} Spot</div>
@@ -639,12 +836,12 @@ table.oc-chain tr:last-child td{border:none;}
     </div>
     <div class="oc-kpi-card amber-acc">
       <div class="oc-kpi-lbl">Max Pain</div>
-      <div class="oc-kpi-val" style="color:#fbbf24;">{{ max_pain|floatformat:0 }}</div>
+      <div class="oc-kpi-val" style="color:light-dark(#B45309,#fbbf24);">{{ max_pain|floatformat:0 }}</div>
       <div class="oc-kpi-sub">Expiry magnet</div>
     </div>
-    <div class="oc-kpi-card purple-acc">
+    <div class="oc-kpi-card blue-acc">
       <div class="oc-kpi-lbl">ATM Straddle</div>
-      <div class="oc-kpi-val" style="color:#a78bfa;">{{ summary.atm_straddle|floatformat:1 }}</div>
+      <div class="oc-kpi-val" style="color:light-dark(#1D4ED8,#60a5fa);">{{ summary.atm_straddle|floatformat:1 }}</div>
       <div class="oc-kpi-sub">{{ prem_pct }}% of spot</div>
     </div>
     <div class="oc-kpi-card {% if iv_skew > 1.5 %}red-acc{% elif iv_skew < -1.5 %}green-acc{% else %}blue-acc{% endif %}">
@@ -659,176 +856,156 @@ table.oc-chain tr:last-child td{border:none;}
       <div class="oc-kpi-sub">{% if iv_rank < 50 %}Options Cheap{% elif iv_rank >= 80 %}Options Expensive{% else %}Normal IV{% endif %}</div>
     </div>
     {% endif %}
-    <div class="oc-kpi-card {% if buyer_score >= 60 %}green-acc{% elif buyer_score >= 40 %}amber-acc{% else %}red-acc{% endif %}">
-      <div class="oc-kpi-lbl">Buyer Score</div>
-      <div class="oc-kpi-val" style="color:{% if buyer_score >= 60 %}var(--oc-ce){% elif buyer_score >= 40 %}#fbbf24{% else %}var(--oc-pe){% endif %};">{{ buyer_score }}</div>
-      <div class="oc-kpi-sub">{{ buyer_grade }}</div>
+    <div class="oc-kpi-card purple-acc" title="Highest call OI above spot = resistance · highest put OI below spot = support">
+      <div class="oc-kpi-lbl">OI walls</div>
+      <div class="oc-kpi-val"><span style="color:var(--oc-pe)">{{ summary.max_call_oi_strike }}</span> <span style="color:var(--t3);font-size:.7em">/</span> <span style="color:var(--oc-ce)">{{ summary.max_put_oi_strike }}</span></div>
+      <div class="oc-kpi-sub">Resistance / Support</div>
     </div>
   </div>
 
   <!-- ── ALGO LAYER: engine gate status + today's live signals ── -->
-  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;padding:9px 12px;background:var(--bg-panel);border:1px solid var(--b);border-radius:11px">
-    <span style="font-size:9px;font-weight:800;letter-spacing:.07em;color:#6b7280">ALGO</span>
+  <div class="oc-algo-bar">
+    <span class="algo-tag">ALGO</span>
     {% if algo_gate.ok %}
-    <span style="font-size:10px;font-weight:800;padding:3px 9px;border-radius:5px;background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.25);color:#4ade80" title="IV rank + event blackout gates the auto engine applies before any entry">
+    <span class="oc-algo-gate open" title="IV rank + event blackout gates the auto engine applies before any entry">
       ✓ ENTRY GATES OPEN{% if algo_gate.iv_rank is not None %} · IV RANK {{ algo_gate.iv_rank }}{% endif %}
     </span>
     {% else %}
-    <span style="font-size:10px;font-weight:800;padding:3px 9px;border-radius:5px;background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.25);color:#f87171" title="{{ algo_gate.reason }}">
+    <span class="oc-algo-gate blocked" title="{{ algo_gate.reason }}">
       ✗ AUTO ENTRIES BLOCKED — {{ algo_gate.reason|truncatechars:70 }}
     </span>
     {% endif %}
 
     {% if algo_signals %}
       {% for s in algo_signals %}
-      <span class="oc-algo-sig" data-strike="{{ s.strike }}" style="display:inline-flex;align-items:center;gap:6px;font-size:10px;padding:3px 8px;border-radius:5px;background:{% if s.direction == 'CE' %}rgba(34,197,94,.08){% else %}rgba(239,68,68,.08){% endif %};border:1px solid {% if s.direction == 'CE' %}rgba(34,197,94,.22){% else %}rgba(239,68,68,.22){% endif %}">
+      <span class="oc-algo-sig" data-strike="{{ s.strike }}">
         <strong style="color:{% if s.direction == 'CE' %}#4ade80{% else %}#f87171{% endif %}">{{ s.strategy }} {{ s.direction }} {{ s.strike }}</strong>
-        <span style="color:#9ca3af;font-family:monospace">₹{{ s.entry_lo|floatformat:1 }}–{{ s.entry_hi|floatformat:1 }} · SL {{ s.sl|floatformat:1 }} · T1 {{ s.t1|floatformat:1 }}</span>
-        <span style="color:#6b7280;font-size:9px">{{ s.fired_at }}</span>
+        <span class="sig-levels">₹{{ s.entry_lo|floatformat:1 }}–{{ s.entry_hi|floatformat:1 }} · SL {{ s.sl|floatformat:1 }} · T1 {{ s.t1|floatformat:1 }}</span>
+        <span class="sig-time">{{ s.fired_at }}</span>
         <button onclick="openQEAlgo('{{ index }}',{{ s.strike }},'{{ s.direction }}',{{ s.entry_lo }},{{ s.sl_pct }},{{ s.t1_pct }},'{{ s.strategy }}')"
-          style="padding:2px 9px;border-radius:4px;border:1px solid rgba(59,130,246,.35);background:rgba(59,130,246,.12);color:#60a5fa;font-size:9px;font-weight:800;cursor:pointer"
+          class="oc-algo-exec"
           title="Execute with the signal's own entry/SL/T1 levels (not generic defaults)">Execute</button>
       </span>
       {% endfor %}
     {% else %}
-    <span style="font-size:10px;color:#6b7280">No live algo signal for {{ index }} right now — engines scan every 5 min</span>
+    <span class="oc-algo-none">No live algo signal for {{ index }} right now — engines scan every 5 min</span>
     {% endif %}
   </div>
 
-  <!-- ── SCORE COCKPIT ── -->
+  <!-- ── SCORE COCKPIT (slim horizontal modules) ── -->
+  <details class="oc-score-details">
+  <summary>Buying-conditions breakdown · <b>{{ buyer_score }}/100</b> {% if buyer_score >= 75 %}Excellent{% elif buyer_score >= 60 %}Good{% elif buyer_score >= 45 %}Fair{% elif buyer_score >= 30 %}Weak{% else %}Poor{% endif %}</summary>
   <div class="oc-cockpit">
     <div class="oc-cock-item {% if score_components.pcr_score >= 60 %}cock-green{% elif score_components.pcr_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
       <div class="oc-cock-lbl">PCR Score</div>
-      <div class="oc-cock-val">{{ score_components.pcr_score }}</div>
+      <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.pcr_score }}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.pcr_score }}%;"></div></div>
     </div>
     <div class="oc-cock-item {% if score_components.vix_score >= 60 %}cock-green{% elif score_components.vix_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
       <div class="oc-cock-lbl">VIX Score</div>
-      <div class="oc-cock-val">{{ score_components.vix_score }}</div>
+      <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.vix_score }}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.vix_score }}%;"></div></div>
     </div>
     <div class="oc-cock-item {% if score_components.trend_score >= 60 %}cock-green{% elif score_components.trend_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
       <div class="oc-cock-lbl">OI Trend</div>
-      <div class="oc-cock-val">{{ score_components.trend_score }}</div>
+      <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.trend_score }}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.trend_score }}%;"></div></div>
     </div>
     <div class="oc-cock-item {% if score_components.premium_score >= 60 %}cock-green{% elif score_components.premium_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
       <div class="oc-cock-lbl">Premium</div>
-      <div class="oc-cock-val">{{ score_components.premium_score }}</div>
+      <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.premium_score }}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.premium_score }}%;"></div></div>
     </div>
     <div class="oc-cock-item {% if score_components.iv_score >= 60 %}cock-green{% elif score_components.iv_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
       <div class="oc-cock-lbl">IV Climate</div>
-      <div class="oc-cock-val">{{ score_components.iv_score }}</div>
+      <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.iv_score }}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.iv_score }}%;"></div></div>
     </div>
   </div>
+  </details>
 
-  <!-- ── AI READ ── -->
+  <!-- ── MARKET READ ── -->
   {% if explanation %}
-  <div class="oc-ai-box">🤖 <b>AI Read:</b> {{ explanation }}</div>
+  <div class="oc-ai-box"><span class="oc-ai-lbl">Market Read</span><span>{{ explanation }}</span></div>
   {% endif %}
 
-  <!-- ── STRADDLE + EXPECTED RANGE ── -->
-  <div class="oc-straddle-strip">
-    <span>ATM Straddle: <b>₹{{ summary.atm_straddle }}</b></span>
-    <span>Expected range: <b style="color:var(--oc-pe);">{{ summary.straddle_lower|floatformat:0 }}</b> – <b style="color:var(--oc-ce);">{{ summary.straddle_upper|floatformat:0 }}</b></span>
-    <span>CE Wall (Resistance): <b style="color:var(--oc-pe);">{{ summary.max_call_oi_strike }}</b></span>
-    <span>PE Wall (Support): <b style="color:var(--oc-ce);">{{ summary.max_put_oi_strike }}</b></span>
-    <span>CE IV: <b>{{ avg_iv_call }}%</b> &nbsp;|&nbsp; PE IV: <b>{{ avg_iv_put }}%</b></span>
-    {% if lot_size %}<span>Lot size: <b>{{ lot_size }} qty</b></span>{% endif %}
-  </div>
-
-  <!-- ── KEY LEVELS ── -->
-  <div class="oc-section">Key Levels</div>
-  <div class="oc-levels">
-    <div class="oc-level-card green-acc">
-      <div class="oc-level-lbl">Support (PE Wall)</div>
-      <div class="oc-level-val">{{ key_levels.support }}</div>
+  <!-- ── LEVELS & RANGE: ATM / expected range / walls / IV + key levels ── -->
+  <div class="oc-structure">
+    <div class="oc-structure-group">
+      <span class="oc-st-item"><span class="oc-st-lbl">Exp Range</span><span class="oc-st-val"><span class="neg">{{ summary.straddle_lower|floatformat:0 }}</span>–<span class="pos">{{ summary.straddle_upper|floatformat:0 }}</span></span></span>
+      <span class="oc-st-item"><span class="oc-st-lbl">CE IV</span><span class="oc-st-val">{{ avg_iv_call }}%</span></span>
+      <span class="oc-st-item"><span class="oc-st-lbl">PE IV</span><span class="oc-st-val">{{ avg_iv_put }}%</span></span>
+      {% if lot_size %}<span class="oc-st-item"><span class="oc-st-lbl">Lot Size</span><span class="oc-st-val">{{ lot_size }}</span></span>{% endif %}
     </div>
-    <div class="oc-level-card red-acc">
-      <div class="oc-level-lbl">Resistance (CE Wall)</div>
-      <div class="oc-level-val">{{ key_levels.resistance }}</div>
-    </div>
-    <div class="oc-level-card amber-acc">
-      <div class="oc-level-lbl">Max Pain</div>
-      <div class="oc-level-val">{{ key_levels.max_pain }}</div>
-    </div>
-    <div class="oc-level-card green-acc">
-      <div class="oc-level-lbl">Breakout Above</div>
-      <div class="oc-level-val">{{ key_levels.breakout }}</div>
-    </div>
-    <div class="oc-level-card red-acc">
-      <div class="oc-level-lbl">Breakdown Below</div>
-      <div class="oc-level-val">{{ key_levels.breakdown }}</div>
+    <div class="oc-structure-divider"></div>
+    <div class="oc-structure-group">
+      <span class="oc-st-item"><span class="oc-st-lbl">Support</span><span class="oc-st-val pos">{{ key_levels.support }}</span></span>
+      <span class="oc-st-item"><span class="oc-st-lbl">Resistance</span><span class="oc-st-val neg">{{ key_levels.resistance }}</span></span>
+      <span class="oc-st-item"><span class="oc-st-lbl">Breakout</span><span class="oc-st-val pos">{{ key_levels.breakout }}</span></span>
+      <span class="oc-st-item"><span class="oc-st-lbl">Breakdown</span><span class="oc-st-val neg">{{ key_levels.breakdown }}</span></span>
     </div>
   </div>
 
   <!-- ── OI ANALYSIS (Top Strikes) ── -->
   <div class="oc-section">OI Analysis — Top Strikes</div>
   <div class="oc-oi-analysis">
-    <div class="oc-oia-panel">
+    <div class="oc-oia-panel ce">
       <div class="oc-oia-hdr CE">
-        <span class="oc-oia-hdr-lbl">📈 Top Call OI — Resistance Zones</span>
-        <span style="font-size:9px;color:var(--t3);">Writers = resistance</span>
+        <span class="oc-oia-hdr-lbl">Resistance · biggest call OI above spot</span>
+        <span class="oc-oia-hint">writers = resistance</span>
       </div>
-      <div class="oc-sk-row" style="font-size:8px;color:var(--t3);letter-spacing:.6px;text-transform:uppercase;font-weight:700;padding:4px 12px;">
-        <span>Strike</span><span>Strength</span><span>LTP</span><span>B/E</span>
-      </div>
+      <div class="oc-sk-colhdr"><span>Strike</span><span>Open interest</span><span class="ar">OI</span><span class="ar">LTP</span><span class="ar">From spot</span></div>
       {% for s in top_ce %}
       <div class="oc-sk-row">
-        <span class="oc-sk-strike" style="color:#4ade80;">{{ s.strike }}</span>
+        <span class="oc-sk-strike">{{ s.strike }}</span>
         <div><div class="oc-sk-bar-outer"><div class="oc-sk-bar-inner oc-sk-bar-ce" style="width:{{ s.score }}%;"></div></div></div>
-        <span class="oc-sk-ltp" style="color:#4ade80;">₹{{ s.ltp|floatformat:1 }}</span>
-        <span class="oc-sk-be">{{ s.ce_breakeven }}</span>
+        <span class="oc-sk-oi oi-fmt" data-val="{{ s.oi }}">{{ s.oi }}</span>
+        <span class="oc-sk-ltp">₹{{ s.ltp|floatformat:1 }}</span>
+        <span class="oc-sk-be">{% if s.dist is not None %}+{{ s.dist }}{% endif %}</span>
       </div>
       {% empty %}
-      <div style="padding:14px;font-size:11px;color:var(--t3);">No CE data</div>
+      <div style="padding:8px 12px;font-size:10px;color:var(--t3);">No CE data</div>
       {% endfor %}
     </div>
-    <div class="oc-oia-panel">
+    <div class="oc-oia-panel pe">
       <div class="oc-oia-hdr PE">
-        <span class="oc-oia-hdr-lbl">📉 Top Put OI — Support Zones</span>
-        <span style="font-size:9px;color:var(--t3);">Writers = support</span>
+        <span class="oc-oia-hdr-lbl">Support · biggest put OI below spot</span>
+        <span class="oc-oia-hint">writers = support</span>
       </div>
-      <div class="oc-sk-row" style="font-size:8px;color:var(--t3);letter-spacing:.6px;text-transform:uppercase;font-weight:700;padding:4px 12px;">
-        <span>Strike</span><span>Strength</span><span>LTP</span><span>B/E</span>
-      </div>
+      <div class="oc-sk-colhdr"><span>Strike</span><span>Open interest</span><span class="ar">OI</span><span class="ar">LTP</span><span class="ar">From spot</span></div>
       {% for s in top_pe %}
       <div class="oc-sk-row">
-        <span class="oc-sk-strike" style="color:#f87171;">{{ s.strike }}</span>
+        <span class="oc-sk-strike">{{ s.strike }}</span>
         <div><div class="oc-sk-bar-outer"><div class="oc-sk-bar-inner oc-sk-bar-pe" style="width:{{ s.score }}%;"></div></div></div>
-        <span class="oc-sk-ltp" style="color:#f87171;">₹{{ s.ltp|floatformat:1 }}</span>
-        <span class="oc-sk-be">{{ s.pe_breakeven }}</span>
+        <span class="oc-sk-oi oi-fmt" data-val="{{ s.oi }}">{{ s.oi }}</span>
+        <span class="oc-sk-ltp">₹{{ s.ltp|floatformat:1 }}</span>
+        <span class="oc-sk-be">{% if s.dist is not None %}−{{ s.dist }}{% endif %}</span>
       </div>
       {% empty %}
-      <div style="padding:14px;font-size:11px;color:var(--t3);">No PE data</div>
+      <div style="padding:8px 12px;font-size:10px;color:var(--t3);">No PE data</div>
       {% endfor %}
     </div>
   </div>
 
   <!-- ── FULL OPTION CHAIN TABLE ── -->
-  <div class="oc-section">Full Option Chain</div>
-  <div class="oc-filter">
-    <span style="font-size:9px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--t3);">Filter:</span>
-    <button class="oc-filter-btn active" aria-pressed="true" onclick="filterChain('all',this)">All Strikes</button>
-    <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('atm',this)">ATM ±5</button>
-    <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('walls',this)">OI Walls Only</button>
-    <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('safe',this)">Safe Zone</button>
-  </div>
+  <div class="oc-section oc-section-main">Full Option Chain</div>
 
   <div class="oc-table-wrap">
     <div class="oc-table-hdr">
-      <span class="oc-table-hdr-txt">{{ index }} Option Chain &nbsp;<span style="font-size:10px;color:var(--t3);font-weight:600">{{ selected_expiry }}</span></span>
+      <span class="oc-table-hdr-txt">{{ index }} Option Chain&nbsp;<span class="oc-exp-meta">{{ selected_expiry }}</span></span>
+      <div class="oc-toolbar-filters">
+        <button class="oc-filter-btn active" aria-pressed="true" onclick="filterChain('all',this)">All</button>
+        <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('atm',this)">ATM ±5</button>
+        <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('walls',this)">Walls</button>
+        <button class="oc-filter-btn" aria-pressed="false" onclick="filterChain('safe',this)">Safe</button>
+      </div>
       <div class="oc-table-hdr-meta">
-        <span><span style="color:#4ade80;font-weight:800">CE</span> Calls</span>
-        <span><span style="color:#f87171;font-weight:800">PE</span> Puts</span>
-        <span id="oc-filter-count" class="oc-filter-count">{{ options|length }} strikes shown</span>
-        <span style="color:#fbbf24">ATM {{ atm_strike }}</span>
+        <span><span style="color:light-dark(#047857,#4ade80);font-weight:800">CE</span> Calls</span>
+        <span><span style="color:light-dark(#B91C1C,#f87171);font-weight:800">PE</span> Puts</span>
+        <span id="oc-filter-count" class="oc-filter-count">{{ options|length }} strikes</span>
+        <span style="color:light-dark(#B45309,#fbbf24);font-weight:700">ATM {{ atm_strike }}</span>
         <button id="greeks-toggle" onclick="toggleGreeks()" title="Show/hide Delta, Theta, Vega, Gamma"
-          style="background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);border-radius:5px;padding:2px 8px;font-size:9px;font-weight:700;cursor:pointer;letter-spacing:.5px;">
-          Δ Greeks
-        </button>
+          class="oc-greeks-btn">Δ Greeks</button>
       </div>
     </div>
 
@@ -836,102 +1013,109 @@ table.oc-chain tr:last-child td{border:none;}
       <!-- Groww-style chain: no <table>, pure CSS grid rows -->
       <div id="oc-chain-table">
 
-        <!-- Banner row -->
-        <div class="gw-chain-banner">
-          <div class="gw-chain-banner-ce">▲ Calls</div>
-          <div class="gw-chain-banner-sk">Strike</div>
-          <div class="gw-chain-banner-pe">▼ Puts</div>
-        </div>
+        <!-- Chain grid: banners + sub-headers + columns in ONE grid, so headers
+             stay column-locked while the whole block scrolls. -->
+        <div id="oc-chain-table" role="grid" aria-label="Option chain">
+          <div class="oc-chain-body">
 
-        <!-- Column sub-headers -->
-        <div class="gw-chain-banner" style="border-bottom:1px solid rgba(255,255,255,.04);">
-          <div class="gw-chain-banner-ce" style="display:grid;grid-template-columns:1fr 44px 54px 36px;gap:6px;padding:4px 8px;font-size:8px;letter-spacing:.4px;">
-            <span style="text-align:left">OI</span><span>IV%</span><span style="text-align:right">LTP</span><span></span>
-          </div>
-          <div class="gw-chain-banner-sk" style="font-size:8px;padding:4px 6px;"></div>
-          <div class="gw-chain-banner-pe" style="display:grid;grid-template-columns:36px 54px 44px 1fr;gap:6px;padding:4px 8px;font-size:8px;letter-spacing:.4px;">
-            <span></span><span>LTP</span><span>IV%</span><span style="text-align:right">OI</span>
-          </div>
-        </div>
+            <!-- Row 1 · Banner -->
+            <div class="gw-chain-banner gw-banner-ce">▲ Calls</div>
+            <div class="gw-chain-banner gw-banner-sk">Strike</div>
+            <div class="gw-chain-banner gw-banner-pe">▼ Puts</div>
 
-        <!-- Data rows -->
-        {% for row in options %}
-        <div class="gw-chain-row {% if row.strikePrice == atm_strike %}atm-row{% endif %} {% if row.is_ce_wall %}wall-ce{% endif %} {% if row.is_pe_wall %}wall-pe{% endif %} {% if row.safe_trade %}safe-row{% endif %}"
-          data-strike="{{ row.strikePrice }}"
-          data-atm="{{ atm_strike }}"
-          data-step="{{ step }}"
-          data-safe="{{ row.safe_trade }}"
-          data-wall="{% if row.is_ce_wall or row.is_pe_wall %}true{% else %}false{% endif %}">
-
-          <!-- CE side -->
-          <div class="gw-ce-side">
-            <!-- OI block -->
-            <div class="gw-oi-block">
-              <span class="gw-oi-num oi-fmt" data-val="{{ row.call_oi }}">{{ row.call_oi }}</span>
-              <div class="gw-oi-track"><div class="gw-oi-fill-ce" style="width:{{ row.call_oi_pct }}%"></div></div>
+            <!-- Row 2 · Column sub-headers (mirror the pane grids exactly) -->
+            <div class="gw-chain-banner gw-sub-hdr gw-skc">
+              <span class="gk-h ar">Δ</span><span class="gk-h ar">Θ</span><span class="gk-h ar">ν</span><span class="gk-h ar">γ</span>
+              <span>OI</span><span class="ar">IV%</span><span class="ar">LTP</span><span></span>
             </div>
-            <!-- IV -->
-            <span class="gw-iv" style="{% if row.call_iv_pct > 85 %}color:#f87171{% elif row.call_iv_pct > 65 %}color:#fbbf24{% endif %}">{{ row.call_iv|floatformat:1 }}</span>
-            <!-- LTP + buy -->
-            <div class="gw-ltp-cell">
-              <span class="gw-ltp {% if row.ce_itm %}itm-ce{% endif %}">₹{{ row.call_ltp|floatformat:1 }}</span>
+            <div class="gw-chain-banner gw-sub-hdr gw-skm"></div>
+            <div class="gw-chain-banner gw-sub-hdr gw-skp">
+              <span></span><span class="al">LTP</span><span class="al">IV%</span><span class="ar">OI</span>
+              <span class="gk-h al">γ</span><span class="gk-h al">ν</span><span class="gk-h al">Θ</span><span class="gk-h al">Δ</span>
             </div>
-            <!-- Buy button (appears on hover) -->
-            <button class="gw-buy-btn gw-buy-btn-ce"
-              onclick="openQE('{{ index }}',{{ row.strikePrice }},'CE',{{ row.call_ltp|floatformat:2 }},true)"
-              title="Buy CE {{ row.strikePrice }}">Buy</button>
-          </div>
 
-          <!-- Strike center -->
-          <div class="gw-strike-cell-wrap">
-            <span class="gw-strike">{{ row.strikePrice|floatformat:0 }}</span>
-            {% if row.strikePrice == atm_strike %}<span class="gw-strike-badge gw-strike-atm">ATM</span>
-            {% elif row.is_max_pain %}<span class="gw-strike-badge" style="background:rgba(245,158,11,.12);color:#fbbf24;font-size:7px;padding:1px 4px;border-radius:3px;">MP</span>
-            {% elif row.is_ce_wall %}<span class="gw-strike-wall-ce">R</span>
-            {% elif row.is_pe_wall %}<span class="gw-strike-wall-pe">S</span>{% endif %}
-          </div>
-
-          <!-- PE side -->
-          <div class="gw-pe-side">
-            <!-- Buy button -->
-            <button class="gw-buy-btn gw-buy-btn-pe"
-              onclick="openQE('{{ index }}',{{ row.strikePrice }},'PE',{{ row.put_ltp|floatformat:2 }},true)"
-              title="Buy PE {{ row.strikePrice }}">Buy</button>
-            <!-- LTP -->
-            <div class="gw-ltp-cell pe">
-              <span class="gw-ltp {% if row.pe_itm %}itm-pe{% endif %}">₹{{ row.put_ltp|floatformat:1 }}</span>
+            <!-- Row 3 · Call column -->
+            <div class="oc-call-col">
+              {% for row in options %}
+              <div class="oc-call-row {% if row.strikePrice == atm_strike %}atm-row{% endif %} {% if row.is_ce_wall %}wall-ce{% endif %} {% if row.ce_itm %}itm{% endif %}"
+                data-strike="{{ row.strikePrice }}" data-atm="{{ atm_strike }}" data-step="{{ step }}"
+                data-safe="{{ row.safe_trade }}" data-wall="{% if row.is_ce_wall or row.is_pe_wall %}true{% else %}false{% endif %}"
+                role="row" tabindex="0" aria-label="Call option strike {{ row.strikePrice }}">
+                <span class="gk-chip gk-delta gk-col" title="CE Delta: probability this call expires ITM">Δ {{ row.ce_delta|floatformat:3 }}</span>
+                <span class="gk-chip gk-theta gk-col" title="CE Theta: daily time decay (₹ per day)">Θ {{ row.ce_theta|floatformat:2 }}</span>
+                <span class="gk-chip gk-vega gk-col" title="Vega: ₹ change per 1% IV move">ν {{ row.vega|floatformat:2 }}</span>
+                <span class="gk-chip gk-gamma gk-col" title="Gamma: rate of delta change per ₹1 spot move">γ {{ row.gamma|floatformat:4 }}</span>
+                <div class="gw-oi-block">
+                  <span class="gw-oi-num oi-fmt" data-val="{{ row.call_oi }}">{{ row.call_oi }}</span>
+                  <div class="gw-oi-track"><div class="gw-oi-fill-ce" style="width:{{ row.call_oi_pct }}%"></div></div>
+                </div>
+                <span class="gw-iv" style="{% if row.call_iv_pct > 85 %}color:#f87171{% elif row.call_iv_pct > 65 %}color:#fbbf24{% endif %}">{{ row.call_iv|floatformat:1 }}</span>
+                <div class="gw-ltp-cell">
+                  <span class="gw-ltp {% if row.ce_itm %}itm-ce{% endif %}">₹{{ row.call_ltp|floatformat:1 }}</span>
+                </div>
+                <button class="gw-buy-btn gw-buy-btn-ce"
+                  onclick="openQE('{{ index }}',{{ row.strikePrice }},'CE',{{ row.call_ltp|floatformat:2 }},true)"
+                  title="Buy CE {{ row.strikePrice }}">Buy</button>
+              </div>
+              {% endfor %}
             </div>
-            <!-- IV -->
-            <span class="gw-iv pe" style="{% if row.put_iv_pct > 85 %}color:#f87171{% elif row.put_iv_pct > 65 %}color:#fbbf24{% endif %}">{{ row.put_iv|floatformat:1 }}</span>
-            <!-- OI block -->
-            <div class="gw-oi-block">
-              <span class="gw-oi-num pe oi-fmt" data-val="{{ row.put_oi }}">{{ row.put_oi }}</span>
-              <div class="gw-oi-track"><div class="gw-oi-fill-pe" style="width:{{ row.put_oi_pct }}%"></div></div>
+
+            <!-- Row 3 · Strike column -->
+            <div class="oc-strike-col">
+              {% for row in options %}
+              <div class="oc-strike-row {% if row.strikePrice == atm_strike %}atm-row{% endif %} {% if row.safe_trade %}safe-row{% endif %}"
+                data-strike="{{ row.strikePrice }}" data-atm="{{ atm_strike }}" data-step="{{ step }}"
+                data-safe="{{ row.safe_trade }}" data-wall="{% if row.is_ce_wall or row.is_pe_wall %}true{% else %}false{% endif %}"
+                role="row" aria-label="Strike {{ row.strikePrice }}">
+                <div class="oc-strike-top">
+                  <span class="gw-strike">{{ row.strikePrice|floatformat:0 }}</span>
+                  {% if row.strikePrice == atm_strike %}<span class="gw-strike-badge gw-strike-atm">ATM</span>
+                  {% elif row.is_max_pain %}<span class="gw-strike-badge gw-strike-mp">MP</span>{% endif %}
+                  {% if row.is_ce_wall %}<span class="gw-strike-wall-ce" title="Call OI wall — resistance">R</span>{% endif %}
+                  {% if row.is_pe_wall %}<span class="gw-strike-wall-pe" title="Put OI wall — support">S</span>{% endif %}
+                </div>
+                <div class="oc-strike-oi">
+                  <span class="oc-strike-oi-c" style="width:{{ row.call_oi_pct }}%"></span>
+                  <span class="oc-strike-oi-p" style="width:{{ row.put_oi_pct }}%"></span>
+                </div>
+              </div>
+              {% endfor %}
             </div>
-          </div>
 
-        </div>
+            <!-- Row 3 · Put column -->
+            <div class="oc-put-col">
+              {% for row in options %}
+              <div class="oc-put-row {% if row.strikePrice == atm_strike %}atm-row{% endif %} {% if row.is_pe_wall %}wall-pe{% endif %} {% if row.pe_itm %}itm{% endif %}"
+                data-strike="{{ row.strikePrice }}" data-atm="{{ atm_strike }}" data-step="{{ step }}"
+                data-safe="{{ row.safe_trade }}" data-wall="{% if row.is_ce_wall or row.is_pe_wall %}true{% else %}false{% endif %}"
+                role="row" tabindex="0" aria-label="Put option strike {{ row.strikePrice }}">
+                <button class="gw-buy-btn gw-buy-btn-pe"
+                  onclick="openQE('{{ index }}',{{ row.strikePrice }},'PE',{{ row.put_ltp|floatformat:2 }},true)"
+                  title="Buy PE {{ row.strikePrice }}">Buy</button>
+                <div class="gw-ltp-cell">
+                  <span class="gw-ltp {% if row.pe_itm %}itm-pe{% endif %}">₹{{ row.put_ltp|floatformat:1 }}</span>
+                </div>
+                <span class="gw-iv" style="{% if row.put_iv_pct > 85 %}color:#f87171{% elif row.put_iv_pct > 65 %}color:#fbbf24{% endif %}">{{ row.put_iv|floatformat:1 }}</span>
+                <div class="gw-oi-block">
+                  <span class="gw-oi-num oi-fmt" data-val="{{ row.put_oi }}">{{ row.put_oi }}</span>
+                  <div class="gw-oi-track"><div class="gw-oi-fill-pe" style="width:{{ row.put_oi_pct }}%"></div></div>
+                </div>
+                <span class="gk-chip gk-gamma gk-col" title="Gamma: rate of delta change per ₹1 spot move">γ {{ row.gamma|floatformat:4 }}</span>
+                <span class="gk-chip gk-vega gk-col" title="Vega (same for CE/PE at same strike)">ν {{ row.vega|floatformat:2 }}</span>
+                <span class="gk-chip gk-theta gk-col" title="PE Theta: daily time decay">Θ {{ row.pe_theta|floatformat:2 }}</span>
+                <span class="gk-chip gk-delta gk-col" title="PE Delta: negative, probability this put expires ITM">Δ {{ row.pe_delta|floatformat:3 }}</span>
+              </div>
+              {% endfor %}
+            </div>
 
-        <!-- Greeks sub-row (hidden by default, toggled by Δ Greeks button) -->
-        <div class="gw-greeks-row" style="display:none;" data-strike="{{ row.strikePrice }}">
-          <div class="gw-greeks-ce">
-            <span class="gk-chip gk-delta" title="CE Delta: probability this call expires ITM">Δ {{ row.ce_delta|floatformat:3 }}</span>
-            <span class="gk-chip gk-theta" title="CE Theta: daily time decay (₹ per day)">Θ {{ row.ce_theta|floatformat:2 }}</span>
-            <span class="gk-chip gk-vega" title="Vega: ₹ change per 1% IV move">ν {{ row.vega|floatformat:2 }}</span>
+            <!-- Spot marker — JS aligns the hairline to the ATM strike row -->
+            {% if underlying > 0 %}
+            <div id="oc-spot-marker" class="oc-spot-marker" aria-hidden="true">
+              <span class="oc-spot-pill"><span class="oc-spot-txt">Spot</span><span id="oc-spot-val">{{ underlying|floatformat:1 }}</span></span>
+            </div>
+            {% endif %}
           </div>
-          <div class="gw-greeks-center">
-            <span class="gk-chip gk-gamma" title="Gamma: rate of delta change per ₹1 spot move">γ {{ row.gamma|floatformat:4 }}</span>
-          </div>
-          <div class="gw-greeks-pe">
-            <span class="gk-chip gk-vega" title="Vega (same for CE/PE at same strike)">ν {{ row.vega|floatformat:2 }}</span>
-            <span class="gk-chip gk-theta" title="PE Theta: daily time decay">Θ {{ row.pe_theta|floatformat:2 }}</span>
-            <span class="gk-chip gk-delta" title="PE Delta: negative, probability this put expires ITM">Δ {{ row.pe_delta|floatformat:3 }}</span>
-          </div>
-        </div>
-
-        {% endfor %}
-
-      </div><!-- /#oc-chain-table -->
+        </div><!-- /#oc-chain-table -->
     </div>
   </div>
 
@@ -939,7 +1123,7 @@ table.oc-chain tr:last-child td{border:none;}
   <div class="oc-error">
     <b>⚠ No option chain data.</b><br>
     Markets may be closed or data feed unavailable. Try refreshing after 9:15 AM IST.<br>
-    <a href="/marketdata/upstox/auth/" style="color:#60a5fa;margin-top:8px;display:inline-block;">
+    <a href="/marketdata/upstox/auth/" style="color:light-dark(#1D4ED8,#60a5fa);margin-top:8px;display:inline-block;">
       <i class="bi bi-plug"></i> Connect Upstox for live data →
     </a>
   </div>
@@ -985,11 +1169,25 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 
   // Center ATM inside the chain viewport without hiding the decision context.
-  var atm = document.querySelector('#oc-chain-table .atm-row');
   var chainViewport = document.querySelector('.oc-table-container');
-  if (atm && chainViewport) setTimeout(function(){
-    chainViewport.scrollTop = Math.max(0, atm.offsetTop - (chainViewport.clientHeight / 2) + (atm.offsetHeight / 2));
+  function centerChain(){
+    var atm = document.querySelector('#oc-chain-table .oc-strike-row.atm-row');
+    if (!atm || !chainViewport) return;
+    var viewTop = atm.getBoundingClientRect().top - chainViewport.getBoundingClientRect().top;
+    chainViewport.scrollTop = Math.max(0, viewTop + chainViewport.scrollTop + atm.offsetHeight / 2 - chainViewport.clientHeight / 2);
+  }
+  function placeSpot(){
+    var body = document.querySelector('.oc-chain-body');
+    var atm = body && body.querySelector('.oc-strike-row.atm-row');
+    var mk = document.getElementById('oc-spot-marker');
+    if (!body || !atm || !mk) return;
+    mk.style.transform = 'translateY(' + (atm.getBoundingClientRect().top - body.getBoundingClientRect().top) + 'px)';
+  }
+  if (chainViewport) setTimeout(function(){
+    centerChain();
+    placeSpot();
   }, 350);
+  window.addEventListener('resize', placeSpot);
 
   // P&L Calculator
   var lotsInput = document.getElementById('calc-lots');
@@ -1010,10 +1208,6 @@ document.addEventListener('DOMContentLoaded', function() {
   }
 
   // ── Live LTP streaming — replaces the old 30s FULL-PAGE reload. ──
-  // upstox_ws batches exchange ticks onto ws/trade/<index>/ (~250ms); the
-  // browser applies them into the chain table in place. A 5s strike-ltp poll
-  // is the fallback so prices keep moving if the socket drops or the worker
-  // is quiet. The page no longer reloads itself during market hours.
   (function(){
     var INDEX='{{ index }}';
     var LIVE=Boolean({{ is_market_open|yesno:"true,false" }});
@@ -1024,12 +1218,12 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     function applyLtp(data){
       if(!data)return;
-      var rows=document.querySelectorAll('#oc-chain-table .gw-chain-row[data-strike]');
-      rows.forEach(function(row){
-        var d=data[row.getAttribute('data-strike')];
+      document.querySelectorAll('#oc-chain-table .oc-call-row[data-strike]').forEach(function(row){
+        var s=row.getAttribute('data-strike');
+        var d=data[s];
         if(!d)return;
-        var ce=row.querySelector('.gw-ce-side .gw-ltp');
-        var pe=row.querySelector('.gw-pe-side .gw-ltp');
+        var ce=row.querySelector('.gw-ltp');
+        var pe=document.querySelector('#oc-chain-table .oc-put-row[data-strike="'+s+'"] .gw-ltp');
         if(ce&&parseFloat(d.ce)>0)ce.textContent='₹'+Number(d.ce).toFixed(1);
         if(pe&&parseFloat(d.pe)>0)pe.textContent='₹'+Number(d.pe).toFixed(1);
       });
@@ -1039,14 +1233,14 @@ document.addEventListener('DOMContentLoaded', function() {
       try{
         var proto=location.protocol==='https:'?'wss://':'ws://';
         ws=new WebSocket(proto+location.host+'/ws/trade/'+INDEX+'/');
-        ws.onopen=function(){setIndicator('● STREAM','live')};
+        ws.onopen=function(){setIndicator('WAITING FOR TICK','poll')};
         ws.onmessage=function(ev){
           try{
             var m=JSON.parse(ev.data);
             if(!m||m.type!=='ticks'||!m.ltps)return;
             lastWs=Date.now();
             applyLtp(m.ltps);
-            setIndicator('● STREAM','live');
+            setIndicator('STREAM','live');
           }catch(e){}
         };
         ws.onclose=function(){ws=null;if(LIVE)setTimeout(connect,3000)};
@@ -1055,8 +1249,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     function poll(){
       if(!LIVE)return;
-      if(Date.now()-lastWs<1500){setIndicator('● STREAM','live');return;}
-      var rows=document.querySelectorAll('#oc-chain-table .gw-chain-row[data-strike]');
+      if(Date.now()-lastWs<1500){setIndicator('STREAM','live');return;}
+      var rows=document.querySelectorAll('#oc-chain-table .oc-call-row[data-strike]');
       var list=[];
       rows.forEach(function(r){var s=r.getAttribute('data-strike');if(s&&list.indexOf(s)<0)list.push(s);});
       if(!list.length)return;
@@ -1073,18 +1267,12 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 
 // ── Quick Execute ──────────────────────────────────────────────────────────
-var _greeksVisible = false;
 function toggleGreeks() {
-  _greeksVisible = !_greeksVisible;
-  document.querySelectorAll('.gw-greeks-row').forEach(function(el) {
-    el.style.display = _greeksVisible ? 'grid' : 'none';
-  });
+  var table = document.getElementById('oc-chain-table');
+  if (!table) return;
+  var on = table.classList.toggle('show-greeks');
   var btn = document.getElementById('greeks-toggle');
-  if (btn) {
-    btn.style.background = _greeksVisible ? 'rgba(59,130,246,.25)' : 'rgba(59,130,246,.12)';
-    btn.style.color = _greeksVisible ? '#93c5fd' : '#60a5fa';
-    btn.textContent = _greeksVisible ? 'Δ Hide Greeks' : 'Δ Greeks';
-  }
+  if (btn) btn.textContent = on ? 'Δ Hide Greeks' : 'Δ Greeks';
 }
 
 var _qeState = {};
@@ -1162,10 +1350,6 @@ async function submitQE() {
   document.getElementById('qeStatus').textContent = '';
 
   try {
-    // Prefer the server-rendered token over the cookie: with cookie domain
-    // .sivround.com a browser can hold TWO csrftoken cookies (stale host-only
-    // + domain-wide); JS and Django may read different ones → guaranteed 403.
-    // The {% templatetag openvariable %} csrf_token {% templatetag closevariable %} input is always the one Django validates against.
     var csrfInp = document.querySelector('input[name=csrfmiddlewaretoken]');
     var csrf = (csrfInp && csrfInp.value) || getCookie('csrftoken');
     if (!csrf) {
@@ -1228,8 +1412,9 @@ function filterChain(mode, btn) {
   document.querySelectorAll('.oc-filter-btn').forEach(function(b){ b.classList.remove('active'); });
   btn.classList.add('active');
   document.querySelectorAll('.oc-filter-btn').forEach(function(b){ b.setAttribute('aria-pressed', b === btn ? 'true' : 'false'); });
+  var total = document.querySelectorAll('#oc-chain-table .oc-call-row[data-strike]').length;
   var visible = 0;
-  document.querySelectorAll('#oc-chain-table .gw-chain-row').forEach(function(r) {
+  document.querySelectorAll('#oc-chain-table .oc-call-row[data-strike]').forEach(function(r) {
     var strike = parseFloat(r.dataset.strike);
     var atm    = parseFloat(r.dataset.atm);
     var step   = parseFloat(r.dataset.step) || 50;
@@ -1238,12 +1423,16 @@ function filterChain(mode, btn) {
     var show = mode === 'all' || (mode === 'atm' && Math.abs(strike - atm) <= step * 5) ||
       (mode === 'walls' && wall) || (mode === 'safe' && safe);
     r.style.display = show ? '' : 'none';
+    var sr = document.querySelector('#oc-chain-table .oc-strike-row[data-strike="' + r.dataset.strike + '"]');
+    var pr = document.querySelector('#oc-chain-table .oc-put-row[data-strike="' + r.dataset.strike + '"]');
+    if (sr) sr.style.display = show ? '' : 'none';
+    if (pr) pr.style.display = show ? '' : 'none';
     if (show) visible++;
-    var greek = r.nextElementSibling;
-    if (greek && greek.classList.contains('gw-greeks-row')) greek.style.display = show && _greeksVisible ? 'grid' : 'none';
   });
   var count = document.getElementById('oc-filter-count');
-  if (count) count.textContent = visible + ' of ' + document.querySelectorAll('#oc-chain-table .gw-chain-row').length + ' strikes shown';
+  if (count) count.textContent = visible + ' of ' + total + ' strikes';
+  var mk = document.getElementById('oc-spot-marker');
+  if (mk) mk.style.opacity = visible ? '1' : '0';
 }
 </script>
 
@@ -1253,7 +1442,7 @@ function filterChain(mode, btn) {
   <div class="qe-box">
     <div class="qe-title">
       <span>Execute Trade</span>
-      <span id="qeStrike" style="font-family:var(--mono);color:#60a5fa;"></span>
+      <span id="qeStrike" style="font-family:var(--mono);color:light-dark(#1D4ED8,#60a5fa);"></span>
       <span id="qeType" class="qe-badge"></span>
       <span class="qe-close" onclick="closeQE()">✕</span>
     </div>
@@ -1287,7 +1476,7 @@ function filterChain(mode, btn) {
       </div>
       <div style="text-align:center;">
         <span class="qe-levels-lbl">Entry</span>
-        <span class="qe-levels-val" id="qeEntryDisp" style="color:#60a5fa;">—</span>
+        <span class="qe-levels-val" id="qeEntryDisp" style="color:light-dark(#1D4ED8,#60a5fa);">—</span>
       </div>
       <div class="qe-levels-t1">
         <span class="qe-levels-lbl">Target 1</span>
@@ -1318,7 +1507,7 @@ document.addEventListener('DOMContentLoaded', function() {
   document.querySelectorAll('.oc-algo-sig').forEach(function(chip) {
     var strike = chip.getAttribute('data-strike');
     if (!strike) return;
-    var row = document.querySelector('.gw-chain-row[data-strike="' + strike + '"]');
+    var row = document.querySelector('#oc-chain-table .oc-strike-row[data-strike="' + strike + '"]');
     if (row) {
       row.style.outline = '1px solid rgba(59,130,246,.5)';
       row.style.outlineOffset = '-1px';

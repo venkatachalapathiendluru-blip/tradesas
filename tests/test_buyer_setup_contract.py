@@ -74,6 +74,8 @@ def test_contract_has_all_required_sections_and_fields():
     assert set(result["identity"]) == {
         "index", "spot", "market_regime", "direction", "option_side",
         "strike", "expiry", "dte",
+        "signal_id", "instrument_key", "exchange_segment", "lot_size",
+        "identity_source",
     }
     assert set(result["option_market_data"]) == {
         "option_ltp", "bid", "ask", "spread", "volume", "oi", "oi_change", "iv", "greeks",
@@ -146,3 +148,75 @@ def test_surfaces_consume_buyer_setup_for_plan_fields():
     assert "buyer_setup.trade_plan.stop_loss" in war_room
     assert '"buyer_setup": buyer_setup' in option_chain
     assert "sl = round(ltp * 0.75" not in option_chain
+
+
+class _FakeSignal:
+    """Minimal source-signal placeholder with persisted identity fields."""
+
+    def __init__(self, pk=11, expiry="18-SEP-2026", instrument_key="NSE_FO|99999",
+                 exchange_segment="NSE_FO", lot_size=65):
+        self.pk = pk
+        self.expiry = expiry
+        self.instrument_key = instrument_key
+        self.exchange_segment = exchange_segment
+        self.lot_size = lot_size
+
+
+def test_source_signal_owns_identity_block():
+    result = build_buyer_setup(
+        index="NIFTY",
+        trade_plan={"side": "CE", "strike": 23650},
+        expiry="25-SEP-2026",  # browser selection — must NOT override
+        cache_payload=_cache(),
+        cache_age_seconds=5,
+        source_signal=_FakeSignal(),
+    )
+    ident = result["identity"]
+    assert ident["signal_id"] == 11
+    assert ident["expiry"] == "18-SEP-2026"          # source expiry wins
+    assert ident["instrument_key"] == "NSE_FO|99999"
+    assert ident["exchange_segment"] == "NSE_FO"
+    assert ident["lot_size"] == 65
+    assert ident["identity_source"] == "SOURCE_SIGNAL"
+
+
+def test_source_signal_unknown_identity_stays_absent():
+    result = build_buyer_setup(
+        index="NIFTY",
+        trade_plan={"side": "CE", "strike": 23650},
+        cache_payload={},
+        cache_age_seconds=None,
+        source_signal=_FakeSignal(instrument_key="", exchange_segment="", lot_size=None),
+    )
+    ident = result["identity"]
+    assert ident["signal_id"] == 11
+    assert ident["instrument_key"] is None           # not fabricated
+    assert ident["exchange_segment"] is None
+    assert ident["lot_size"] is None
+    assert ident["identity_source"] == "SOURCE_SIGNAL"
+
+
+def test_no_source_signal_reports_unavailable_without_nearest_expiry_lookup():
+    result = build_buyer_setup(index="NIFTY", cache_payload={}, cache_age_seconds=None)
+    ident = result["identity"]
+    assert ident["signal_id"] is None
+    assert ident["instrument_key"] is None
+    assert ident["identity_source"] == "UNAVAILABLE"
+
+
+def test_cache_quote_key_used_when_no_source_signal_but_accepted_quote_exists():
+    cache = {
+        "source": "upstox",
+        "data_source": "upstox",
+        "observed_at": "2026-09-14T09:30:00+05:30",
+        "expiry": "15-SEP-2026",
+        "chain": {"23650": {"ce": 101.5, "call_instrument_key": "NSE_FO|46341"}},
+    }
+    result = build_buyer_setup(
+        index="NIFTY", trade_plan={"side": "CE", "strike": 23650},
+        cache_payload=cache, cache_age_seconds=5,
+    )
+    ident = result["identity"]
+    assert ident["instrument_key"] == "NSE_FO|46341"
+    assert ident["exchange_segment"] == "NSE_FO"
+    assert ident["identity_source"] == "ACCEPTED_QUOTE"

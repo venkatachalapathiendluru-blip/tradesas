@@ -218,13 +218,18 @@ def _signal_direction(index: str):
     try:
         from accounts.models import TradeSignal
 
-        today = timezone.now().date()
+        # IST trading day: ``__date`` is evaluated in TIME_ZONE, so the UTC
+        # date would miss today's signals between 00:00 and 05:30 IST.
+        today = timezone.localdate()
         sig = (
             TradeSignal.objects.filter(
                 index=index,
                 generated_at__date=today,
                 direction__in=["CE", "PE"],
                 confidence="HIGH",
+                # Execution-adjacent: primary (TREND) source only; secondary
+                # engines incl. NEWS are evidence, not execution authority.
+                strategy_source="TREND",
             )
             .order_by("-generated_at")
             .first()

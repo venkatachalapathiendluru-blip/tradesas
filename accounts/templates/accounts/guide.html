@@ -27,7 +27,7 @@
   .step-list { list-style: none; padding: 0; margin: 0; }
   .step-list li {
     display: flex; gap: 14px; padding: 10px 0;
-    border-bottom: 1px solid rgba(255,255,255,.04); align-items: flex-start;
+    border-bottom: 1px solid var(--border,rgba(255,255,255,.04)); align-items: flex-start;
   }
   .step-list li:last-child { border-bottom: none; }
   .step-num {
@@ -43,7 +43,7 @@
   .feature-grid { display: grid; grid-template-columns: repeat(2,1fr); gap: 14px; }
   @media(max-width:700px){ .feature-grid { grid-template-columns: 1fr; } }
   .feat-card {
-    background: rgba(255,255,255,.02); border: 1px solid var(--b);
+    background: color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); border: 1px solid var(--b);
     border-radius: 12px; padding: 16px;
   }
   .feat-ico { font-size: 22px; margin-bottom: 8px; display: block; }
@@ -67,10 +67,10 @@
   .sl-info { font-size: 11px; color: var(--t2); line-height: 1.5; }
 
   .time-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .time-table th { background: rgba(255,255,255,.03); color: var(--t3); font-size: 10px;
+  .time-table th { background: color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent); color: var(--t3); font-size: 10px;
                     text-transform: uppercase; letter-spacing: .7px; padding: 8px 12px;
                     border-bottom: 1px solid var(--b); text-align: left; }
-  .time-table td { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,.04); vertical-align: top; }
+  .time-table td { padding: 10px 12px; border-bottom: 1px solid var(--border,rgba(255,255,255,.04)); vertical-align: top; }
   .time-table tr.best td { background: rgba(34,197,94,.04); }
   .time-table tr.avoid td { background: rgba(244,63,94,.04); }
 
@@ -84,7 +84,7 @@
   .trap-guide { margin-top: 10px; }
   .tg-row {
     display: flex; gap: 12px; padding: 10px 12px; border-radius: 8px;
-    margin-bottom: 6px; background: rgba(255,255,255,.02); border: 1px solid var(--b);
+    margin-bottom: 6px; background: color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); border: 1px solid var(--b);
     align-items: flex-start;
   }
   .tg-ico { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
@@ -104,7 +104,7 @@
   @media(max-width:700px){ .toc { grid-template-columns: repeat(2,1fr); } }
   @media(max-width:400px){ .toc { grid-template-columns: 1fr; } }
   .toc-link {
-    background: rgba(255,255,255,.02); border: 1px solid var(--b); border-radius: 10px;
+    background: color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); border: 1px solid var(--b); border-radius: 10px;
     padding: 10px 14px; text-decoration: none; color: var(--t2); font-size: 12px;
     font-weight: 500; transition: all .15s; display: flex; align-items: center; gap: 8px;
   }
@@ -213,9 +213,9 @@
         </div>
       </li>
       <li>
-        <div class="step-num" style="background:rgba(0,200,83,.15);color:#00c853">T2</div>
+        <div class="step-num" style="background:rgba(0,200,83,.15);color:light-dark(#047857,#00c853)">T2</div>
         <div class="step-body">
-          <div class="step-title" style="color:#00c853">Target 2 — Trail remaining 50%</div>
+          <div class="step-title" style="color:light-dark(#047857,#00c853)">Target 2 — Trail remaining 50%</div>
           <div class="step-desc">Let the second half ride with a trailing stop. Exit all by 2:30 PM regardless — never hold options into the last 45 minutes (closing trap zone).</div>
         </div>
       </li>
@@ -413,7 +413,7 @@
       <a href="/option-chain/" class="feat-url">/option_chain/</a>
     </div>
     <div class="feat-card">
-      <i class="bi bi-moon-stars-fill feat-ico" style="color:#818cf8"></i>
+      <i class="bi bi-moon-stars-fill feat-ico" style="color:light-dark(#4338CA,#818cf8)"></i>
       <div class="feat-name">Swing Brief ⭐ After 2:30 PM</div>
       <div class="feat-desc">Overnight trade recommendation. Open after 2:30 PM — shows exactly which strike to buy (CE or PE), entry range, SL, and 3 targets. Buy at ~3 PM, hold overnight, exit next morning by 9:30 AM. Shows step-by-step guide for beginners.</div>
       <a href="/marketdata/swing-brief/" class="feat-url">/marketdata/night-plan/</a>
@@ -556,28 +556,28 @@
   </div>
 
   <!-- Additional Broker Logos Strip -->
-  <div style="margin-top:18px;background:rgba(255,255,255,.02);border:1px solid rgba(255,255,255,.06);border-radius:12px;padding:16px 20px">
+  <div style="margin-top:18px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:12px;padding:16px 20px">
     <div style="font-size:10px;font-weight:700;color:var(--t3);letter-spacing:1.5px;text-transform:uppercase;font-family:var(--mono);margin-bottom:14px">More Supported Brokers</div>
     <div style="display:flex;align-items:center;gap:18px;flex-wrap:wrap">
       <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
-        <div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
           <img src="{% static 'accounts/angelone.webp' %}" alt="Angel One" style="height:22px;object-fit:contain;filter:brightness(1.1)">
         </div>
         <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Angel One</span>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
-        <div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
           <img src="{% static 'accounts/fyers.webp' %}" alt="Fyers" style="height:22px;object-fit:contain;filter:brightness(1.1)">
         </div>
         <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">Fyers</span>
       </div>
       <div style="display:flex;flex-direction:column;align-items:center;gap:5px">
-        <div style="background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
+        <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:8px;padding:6px 12px;height:38px;display:flex;align-items:center">
           <img src="{% static 'accounts/icic.webp' %}" alt="ICICI Breeze" style="height:22px;object-fit:contain;filter:brightness(1.1)">
         </div>
         <span style="font-size:9px;color:var(--t3);font-family:var(--mono)">ICICI Breeze</span>
       </div>
-      <div style="width:1px;height:30px;background:rgba(255,255,255,.08)"></div>
+      <div style="width:1px;height:30px;background:color-mix(in srgb,var(--text,#FFFFFF) 8%,transparent)"></div>
       <div style="font-size:11px;color:var(--t3);line-height:1.5">More broker integrations coming soon.<br/><span style="color:var(--accent);font-size:10px">Groww · 5Paisa · Motilal Oswal</span></div>
     </div>
   </div>
@@ -695,7 +695,7 @@
       <div style="font-size:11px;color:var(--t2);line-height:1.8">Unlimited signals, Telegram alerts, AutoTrade, full history, and all analysis tools. Cancel anytime.</div>
       <a href="/pricing/" style="display:block;margin-top:14px;background:var(--accent);color:#fff;font-weight:700;font-size:11px;text-align:center;padding:9px;border-radius:8px;text-decoration:none">Subscribe Monthly →</a>
     </div>
-    <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:18px;text-align:center">
+    <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--b);border-radius:12px;padding:18px;text-align:center">
       <div style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--t3);margin-bottom:6px">Yearly Pro</div>
       <div style="font-size:28px;font-weight:900;color:var(--t1)">₹27,999</div>
       <div style="font-size:10px;color:var(--t3);margin-bottom:12px">per year · saves ₹7,989 (22% off)</div>
@@ -704,7 +704,7 @@
     </div>
   </div>
 
-  <div style="background:rgba(255,255,255,.02);border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:14px">
+  <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--b);border-radius:12px;padding:16px;margin-bottom:14px">
     <div style="font-size:12px;font-weight:700;color:var(--t1);margin-bottom:10px">What's included in every Pro plan:</div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 24px;font-size:12px;color:var(--t2);line-height:1.9">
       <div style="color:var(--bull)">✓ &nbsp;Unlimited daily signals (NIFTY / SENSEX / BANKNIFTY)</div>

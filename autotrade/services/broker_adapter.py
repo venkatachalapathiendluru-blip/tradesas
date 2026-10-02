@@ -249,14 +249,34 @@ class KiteAdapter(BrokerAdapter):
 
 
 class DhanAdapter(BrokerAdapter):
-    """dhanhq v2 adapter."""
+    """dhanhq v2 adapter.
+
+    Instrument key convention for Dhan: ``SEGMENT:SECURITY_ID`` (e.g.
+    ``NSE_FNO:35000``) resolved from the Dhan scrip master at execution time.
+    A bare value (legacy / numeric only) is treated as NSE_FNO with the raw
+    security id. SENSEX (BSE) is routed with ``BSE_FNO``.
+    """
+
+    @staticmethod
+    def _parse_instrument(instrument_key: str):
+        key = str(instrument_key or "")
+        if ":" in key:
+            seg, sid = key.split(":", 1)
+            seg = (seg or "NSE_FNO").upper()
+            if seg not in ("NSE_FNO", "BSE_FNO"):
+                seg = "NSE_FNO"
+        else:
+            seg, sid = "NSE_FNO", key
+        return seg, sid
 
     def _dhan(self):
-        from dhanhq import dhanhq
+        from dhanhq import dhanhq, DhanContext
 
         return dhanhq(
-            client_id=self.profile.dhan_client_id,
-            access_token=self.profile.dhan_access_token,
+            DhanContext(
+                client_id=self.profile.dhan_client_id,
+                access_token=self.profile.dhan_access_token,
+            )
         )
 
     @staticmethod
@@ -272,10 +292,10 @@ class DhanAdapter(BrokerAdapter):
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
-        # instrument_key: security_id (numeric string for Dhan)
+        seg, sid = self._parse_instrument(instrument_key)
         result = dhan.place_order(
-            security_id=instrument_key,
-            exchange_segment=DhanHQ.NSE_FNO,
+            security_id=sid,
+            exchange_segment=seg,
             transaction_type=DhanHQ.BUY,
             quantity=qty,
             order_type=DhanHQ.MARKET,
@@ -288,9 +308,10 @@ class DhanAdapter(BrokerAdapter):
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
+        seg, sid = self._parse_instrument(instrument_key)
         result = dhan.place_order(
-            security_id=instrument_key,
-            exchange_segment=DhanHQ.NSE_FNO,
+            security_id=sid,
+            exchange_segment=seg,
             transaction_type=DhanHQ.SELL,
             quantity=qty,
             order_type=DhanHQ.MARKET,
@@ -306,14 +327,17 @@ class DhanAdapter(BrokerAdapter):
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
+        seg, sid = self._parse_instrument(instrument_key)
+        # STOP_LOSS_MARKET (SLM): trigger-then-market SL fills in fast F&O
+        # where a stop-limit (STOP_LOSS) could gap past and never fill.
         result = dhan.place_order(
-            security_id=instrument_key,
-            exchange_segment=DhanHQ.NSE_FNO,
+            security_id=sid,
+            exchange_segment=seg,
             transaction_type=DhanHQ.SELL,
             quantity=qty,
-            order_type=DhanHQ.STOP_LOSS,
+            order_type=getattr(DhanHQ, "SLM", "STOP_LOSS_MARKET"),
             product_type=self._product_code(product),
-            price=limit_price,
+            price=0,
             trigger_price=trigger_price,
         )
         return str(result.get("data", {}).get("orderId", ""))
@@ -328,20 +352,20 @@ class DhanAdapter(BrokerAdapter):
 
     def get_ltp(self, instrument_key: str) -> float | None:
         try:
-            from dhanhq import dhanhq as DhanHQ
-
-            result = self._dhan().get_ltp_data(
-                security_id=instrument_key,
-                exchange_segment=DhanHQ.NSE_FNO,
-            )
-            return result.get("data", {}).get("last_price")
+            seg, sid = self._parse_instrument(instrument_key)
+            result = self._dhan().quote_data({seg: [int(sid)]})
+            data = result.get("data") or {}
+            row = data.get(str(sid)) or data.get(str(int(sid))) or {}
+            val = row.get("lastPrice") or row.get("last_price")
+            return float(val) if val not in (None, "") else None
         except Exception:
             return None
 
     def get_margins(self) -> dict:
         try:
             data = self._dhan().get_fund_limits()
-            avail = data.get("data", {}).get("availabelBalance", 0)
+            body = data.get("data") or {}
+            avail = body.get("data", {}).get("availabelBalance") or body.get("availabelBalance", 0)
             return {"available": float(avail), "used": 0}
         except Exception:
             return {"available": 0, "used": 0}

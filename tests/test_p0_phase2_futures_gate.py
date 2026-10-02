@@ -357,7 +357,14 @@ def cp(monkeypatch):
     monkeypatch.setattr("accounts.models.TradeSignal",
                         SimpleNamespace(objects=SimpleNamespace(get=lambda id: signal)))
 
+    from copytrade import tasks as copy_tasks
     from copytrade.tasks import copy_trade_signal
+
+    # Live copy routing is disabled in production (COPY_LIVE_EXECUTION_ENABLED
+    # = False, owner decision pending). These tests exercise the quote/guard
+    # gates that sit behind that switch, so enable it here only; the adapter is
+    # a fake and no real broker is reachable.
+    monkeypatch.setattr(copy_tasks, "COPY_LIVE_EXECUTION_ENABLED", True)
 
     def drive(subs):
         # Temporarily replace the CopySubscription.objects.filter result.

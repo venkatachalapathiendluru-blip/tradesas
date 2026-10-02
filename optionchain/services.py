@@ -598,6 +598,26 @@ def _try_groww_sensex(
         greeks.get(K, {}).get("ce", {}).get("ltp", 0) > 0 for K in strikes
     )
 
+    # Groww returns a well-formed greeks dict keyed by every requested strike
+    # even when the batch endpoint has no contracts for that expiry — every
+    # value is then zero. Returning that chain short-circuited the remaining
+    # fallbacks (NSE live → data_cache → synthetic) and every consumer saw
+    # call_ltp=0 / call_iv=0 / put_oi=0 for the whole chain. With no real LTP
+    # and no real IV there is nothing to price from, so bail out and let the
+    # caller try the next source.
+    has_real_greeks = any(
+        greeks.get(K, {}).get(side, {}).get(field, 0)
+        for K in strikes
+        for side in ("ce", "pe")
+        for field in ("ltp", "iv", "oi")
+    )
+    if not has_live_ltp and not has_real_greeks:
+        logger.warning(
+            "Groww returned no contracts for SENSEX %s — skipping to next source",
+            expiry_str,
+        )
+        return None
+
     today = datetime.date.today()
     wd = today.weekday()
     if wd == 5:
@@ -820,7 +840,11 @@ def fetch_option_chain(
                 )
             if option_data and spot:
                 all_exp = _expiry_list(index)
-                note = f"🟡 Cached data — market closed. Last updated {ts_c} IST. Real OI + LTP from Angel One."
+                src = _cached.get("source") or "live feed"
+                note = (
+                    f"🟢 Real OI + LTP from {src}. "
+                    f"Last updated {ts_c} IST."
+                )
                 return option_data, spot, all_exp, pcr_c, mp_c, step, note
     except Exception as _ce:
         logger.debug("data_cache fallback failed: %s", _ce)

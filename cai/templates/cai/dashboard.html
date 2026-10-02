@@ -1,0 +1,301 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load cai_ui %}
+{% block title %}CAI Loop — TradeAssist Pro{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'cai/css/cai_ui.css' %}">
+
+<div class="cai-wrap">
+  <div class="cai-hdr">
+    <div>
+      <h1><i class="bi bi-cpu" style="color:var(--blue)"></i> CAI Loop — Continuous AI Improvement</h1>
+      <div class="sub">Evidence → deterministic analysis → configured AI provider and fallback → findings → human-gated change.</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <a href="{% url 'cai:findings' %}" class="cai-subnav"><i class="bi bi-list-ul"></i> Findings</a>
+      <a href="{% url 'cai:engine_status' %}" class="cai-subnav"><i class="bi bi-activity"></i> AI Engine</a>
+      <a href="{% url 'ai_chat' %}" class="cai-subnav"><i class="bi bi-chat-dots"></i> JARVIS (AI Chat)</a>
+    </div>
+  </div>
+
+  {% if not cai_enabled %}
+  <div class="cai-empty" role="status" style="margin-bottom:12px;">
+    <div class="t">CAI processing is disabled</div>
+    <div class="s">This page can still show previously stored records, but scheduled audits and validation jobs do not run while CAI_ENABLED is off.</div>
+  </div>
+  {% endif %}
+
+  <div class="cai-loop-strip" aria-label="CAI loop stages">
+    <a href="#live-ai-shadow">1. Live AI Shadow</a><span class="sep">→</span>
+    <a href="#todays-audit">2. Today's Audit</a><span class="sep">→</span>
+    <a href="#needs-attention">3. Needs Attention</a><span class="sep">→</span>
+    <a href="#findings">4. Findings</a><span class="sep">→</span>
+    <a href="#patterns">5. Patterns</a><span class="sep">→</span>
+    <a href="#validation">6. Validation</a><span class="sep">→</span>
+    <a href="#improvements">7. Improvements</a><span class="sep">→</span>
+    <a href="#ai-engine">8. AI Engine</a>
+  </div>
+
+  {# ── 1. LIVE AI SHADOW ──────────────────────────────────────────────── #}
+  <div class="cai-panel shadow-card {% if not live_enabled %}status-off{% endif %}" id="live-ai-shadow">
+    <div class="shadow-head">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span class="shadow-dot {% if not live_enabled %}off{% endif %}"></span>
+        <h3 style="margin:0;font-size:13px;letter-spacing:.4px;">Live AI Shadow</h3>
+        <span class="shadow-tag {% if not live_enabled %}off{% endif %}">
+          {% if live_enabled %}ADVISORY — ENABLED{% else %}ADVISORY — OFF{% endif %}
+        </span>
+      </div>
+      {% if live_enabled %}
+      <a href="{% url 'live_ai_panel_index' 'NIFTY' %}" class="cai-subnav" style="text-decoration:none;">
+        <i class="bi bi-box-arrow-up-right"></i> Open panel
+      </a>
+      {% else %}
+      <span style="font-size:10px;color:var(--muted-2);">operator toggle</span>
+      {% endif %}
+    </div>
+
+    {% if live_enabled %}
+      <div style="margin-top:6px;font-size:11px;color:var(--muted-2);">
+        Event-triggered provider chain (primary AI → optional local fallback → deterministic rules). Enabled means the feature flag is on; it does not guarantee a fresh observation or healthy live feed. It never places, cancels or modifies orders,
+        never alters SL/targets or TradeDecision — shadow only.
+      </div>
+      {% if live_observations %}
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:12px;max-height:340px;overflow-y:auto;">
+          {% for o in live_observations %}
+          <div class="shadow-obs">
+            <div class="ev">
+              <span>{{ o.event_type|human_status }}{% if o.trigger and o.trigger != o.event_type %}<span style="color:var(--muted);font-weight:400;"> ← {{ o.trigger|human_status }}</span>{% endif %}</span>
+              <span style="color:var(--muted);font-weight:400;">{{ o.timestamp_ist }}</span>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:5px;flex-wrap:wrap;">
+              {% if o.provider %}<span class="provider-flag {{ o.provider|lower }}">{{ o.provider }}</span>{% endif %}
+              {% if o.context_status %}<span class="meta-chip">{{ o.context_status|human_status }}</span>{% endif %}
+              {% if o.market_state %}<span class="meta-chip">{{ o.market_state|human_status }}</span>{% endif %}
+              {% if o.reversal_risk %}
+                <span class="meta-chip" style="color:{% if o.reversal_risk == 'HIGH' %}var(--red){% elif o.reversal_risk == 'MEDIUM' %}var(--amber){% else %}var(--green){% endif %};">risk={{ o.reversal_risk|lower }}</span>
+              {% endif %}
+            </div>
+            {% if o.evidence_summary %}<div class="why">{{ o.evidence_summary }}</div>{% endif %}
+            {% if o.reasoning %}<div class="reason">{{ o.reasoning }}</div>{% endif %}
+            {% if o.review_action and o.review_action != 'NO_ACTION' %}
+              <div class="action"><i class="bi bi-flag"></i> Review action: {{ o.review_action|human_status }}</div>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="cai-empty" style="margin-top:12px;">
+          <div class="t">No shadow observations yet</div>
+          <div class="s">The scanner wakes only on meaningful market events during live hours — it does not watch raw ticks. Check back during market hours.</div>
+        </div>
+      {% endif %}
+    {% else %}
+      <div class="cai-empty" style="margin-top:12px;">
+        <div class="t">Live AI Shadow is not enabled</div>
+        <div class="s">This advisory layer is toggled by the platform operator. When active, observed events (and their review actions) appear here.</div>
+      </div>
+    {% endif %}
+
+    <div class="shadow-foot">🛡 Shadow only — never places/cancels orders, never alters SL/targets, never mutates trade decisions.</div>
+  </div>
+
+  {# ── 2. TODAY'S AUDIT ───────────────────────────────────────────────── #}
+  <div class="sect">2 · Today's Audit <small>{{ today }}</small></div>
+  <form method="post" action="{% url 'cai:run_audit' %}" class="run-form" style="margin-top:2px;">
+    {% csrf_token %}
+    <select name="index">
+      <option value="ALL" selected>All indices</option>
+      <option value="NIFTY">NIFTY</option>
+      <option value="BANKNIFTY">BANKNIFTY</option>
+      <option value="SENSEX">SENSEX</option>
+    </select>
+    <input type="date" name="session_date" value="{{ today|date:'Y-m-d' }}">
+    <input type="number" name="history_days" min="1" max="90" placeholder="history days (optional)" title="Also run deterministic cross-session recurrence over closed episodes in this many days ending at the audit date" style="width:170px;">
+    <button type="submit"><i class="bi bi-play-circle"></i> Run audit now</button>
+    <span style="font-size:11px;color:var(--muted-2);">Queues the audit for Celery; results appear here after the worker finishes.</span>
+  </form>
+  {% if today_runs %}
+    <div class="cai-grid">
+      {% for tr in today_runs %}
+        {% if tr.run %}
+        <div class="cai-card">
+          <div class="k">{{ tr.idx }} · {{ tr.run.session_date }}</div>
+          <div class="v" style="font-size:18px;">{{ tr.run.get_status_display }}</div>
+          <div class="mini-row" style="margin-top:8px;">
+            <span class="cai-badge st-{{ tr.run.status|lower }}">{{ tr.run.status|lower }}</span>
+            <span>{{ tr.run.trigger|lower }}</span>
+          </div>
+          <div class="d">{{ tr.run.signals_count }} signals · {{ tr.run.wins }}W / {{ tr.run.losses }}L / {{ tr.run.expired }}E · {{ tr.run.findings_created }} findings</div>
+          {% if tr.run.status == "FAILED" %}<div class="d" style="color:light-dark(#B91C1C,#FF6B6B);">{{ tr.run.error_msg|truncatechars:90 }}</div>{% endif %}
+        </div>
+        {% else %}
+        <div class="cai-card">
+          <div class="k">{{ tr.idx }}</div>
+          <div class="v" style="font-size:18px;color:var(--muted-2);">—</div>
+          <div class="d">No audit for today yet. Runs are scheduled Mon–Fri; you can trigger one manually above.</div>
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="cai-empty">
+      <div class="t">No audit has ever run</div>
+      <div class="s">Trigger one manually with “Run audit now” above, or wait for the scheduled task.</div>
+    </div>
+  {% endif %}
+
+  {# ── 3. NEEDS ATTENTION ─────────────────────────────────────────────── #}
+  <div class="sect" id="needs-attention">3 · Needs Attention <small>{{ needs_attention_count }} open finding(s) awaiting triage</small></div>
+  {% if needs_attention %}
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      {% for f in needs_attention %}
+      <a href="{% url 'cai:finding_detail' f.id %}" class="find-row">
+        <div class="t">
+          <span class="sev-{{ f.severity }}">{{ f.get_severity_display }}</span>
+          · {{ f.title }}
+        </div>
+        <div class="s">{{ f.summary|truncatechars:160 }}</div>
+        <div class="meta">
+          <span class="meta-chip">{{ f.finding_type }}</span>
+          <span class="meta-chip">{{ f.index }} · {{ f.session_date }}</span>
+          <span class="cai-badge st-{{ f.status }}">{{ f.status|human_status }}</span>
+          <span class="meta-chip">conf {{ f|format_confidence }}</span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="cai-empty"><div class="t">Nothing needs attention</div><div class="s">No open findings in the triage queue (New / In Research / Validating).</div></div>
+  {% endif %}
+
+  {# ── 4. FINDINGS (TODAY AUDIT TAIL → LEDGER) ───────────────────────── #}
+  <div class="sect" id="findings">4 · Recent Findings <small>lifetime: {{ total_findings }} · open action items: {{ open_action_items }}</small></div>
+  <div style="display:flex;flex-direction:column;gap:8px;">
+    {% for f in top_findings %}
+    <a href="{% url 'cai:finding_detail' f.id %}" class="find-row">
+      <div class="t"><span class="sev-{{ f.severity }}">{{ f.get_severity_display }}</span> · {{ f.title }}</div>
+      <div class="s">{{ f.summary|truncatechars:160 }}</div>
+      <div class="meta">
+        <span class="meta-chip">{{ f.finding_type }}</span>
+        <span class="meta-chip">{{ f.index }} · {{ f.session_date }}</span>
+        <span class="cai-badge st-{{ f.status }}">{{ f.status|human_status }}</span>
+        <span class="meta-chip">source {{ f.provider|default:"rules" }}</span>
+        {% if f.is_recurring %}<span class="meta-chip">recurring ×{{ f.occurrences }}</span>{% endif %}
+      </div>
+    </a>
+    {% empty %}
+    <div class="cai-empty"><div class="t">No findings yet</div><div class="s">AI and rules findings appear here once audits complete.</div></div>
+    {% endfor %}
+  </div>
+  <div style="margin-top:6px;"><a href="{% url 'cai:findings' %}" class="vbtn">Browse full ledger →</a></div>
+
+  {# ── 5. PATTERNS ───────────────────────────────────────────────────── #}
+  <div class="cai-grid" id="patterns">
+    <div class="cai-panel">
+      <h3>Pattern discoveries</h3>
+      {% for pf in pattern_findings %}
+        <a href="{% url 'cai:finding_detail' pf.id %}" class="find-row" style="margin-bottom:8px;">
+          <div class="t" style="font-size:12px;">{{ pf.title }}</div>
+          <div class="meta">
+            <span class="meta-chip">{{ pf.index }}</span>
+            <span class="cai-badge st-{{ pf.status }}">{{ pf.status|human_status }}</span>
+          </div>
+        </a>
+      {% empty %}
+        <div class="cai-empty"><div class="s">No pattern-discovery findings yet.</div></div>
+      {% endfor %}
+    </div>
+    <div class="cai-panel">
+      <h3>Recurring issues</h3>
+      {% for rf in recurring_findings %}
+        <a href="{% url 'cai:finding_detail' rf.id %}" class="find-row" style="margin-bottom:8px;">
+          <div class="t" style="font-size:12px;">{{ rf.title }}</div>
+          <div class="meta">
+            <span class="meta-chip">×{{ rf.occurrences }}</span>
+            <span class="cai-badge st-{{ rf.status }}">{{ rf.status|human_status }}</span>
+          </div>
+        </a>
+      {% empty %}
+        <div class="cai-empty"><div class="s">No recurring issues tracked yet.</div></div>
+      {% endfor %}
+    </div>
+  </div>
+
+  {# ── 6. VALIDATION ─────────────────────────────────────────────────── #}
+  <div class="sect" id="validation">6 · Validation <small>{{ open_validations }} require attention</small></div>
+  <div class="cai-grid">
+    <div class="cai-card"><div class="k">Needs Review</div><div class="v">{{ validations_by_state.PENDING }}</div><div class="d">queued, not yet run</div></div>
+    <div class="cai-card"><div class="k">Running / Baseline</div><div class="v">{{ validations_by_state.BACKTEST_IN_PROGRESS|add:validations_by_state.BASELINE_COMPARISON }}</div><div class="d">engine currently comparing</div></div>
+    <div class="cai-card"><div class="k">Failed</div><div class="v">{{ validations_by_state.BACKTEST_FAILED }}</div><div class="d">retry or block required</div></div>
+    <div class="cai-card"><div class="k">Human Review</div><div class="v">{{ validations_by_state.HUMAN_REVIEW }}</div><div class="d">waiting for an operator decision</div></div>
+    <div class="cai-card"><div class="k">Paper Validation</div><div class="v">{{ validations_by_state.PAPER_VALIDATION }}</div><div class="d">human-approved paper observation</div></div>
+    <div class="cai-card"><div class="k">Approved</div><div class="v">{{ validations_by_state.VALIDATED }}</div><div class="d">human-marked validated; inspect comparison evidence</div></div>
+  </div>
+  {% if recent_validations %}
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+    {% for vr in recent_validations %}
+    <div class="find-row">
+      <div class="t" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        {{ vr.request_id }}
+        <span class="cai-badge st-{{ vr.status }}">{{ vr.status|human_status }}</span>
+        <span class="meta-chip">{{ vr.index }} · {{ vr.window_days }}d</span>
+      </div>
+      <div class="s" style="font-size:11px;">
+        Variant <code>{{ vr.variant_params }}</code> vs baseline <code>{{ vr.baseline_params }}</code>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ── 7. IMPROVEMENTS ───────────────────────────────────────────────── #}
+  <div class="sect" id="improvements">7 · Improvements</div>
+  <div class="cai-grid">
+    <div class="cai-card"><div class="k">Open</div><div class="v">{{ action_stats.open }}</div><div class="d">action items</div></div>
+    <div class="cai-card"><div class="k">In Progress</div><div class="v">{{ action_stats.in_progress }}</div><div class="d">being actioned</div></div>
+    <div class="cai-card"><div class="k">Done</div><div class="v">{{ action_stats.done }}</div><div class="d">completed improvements</div></div>
+  </div>
+  {% if action_items %}
+  <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+    {% for a in action_items %}
+    <div class="find-row">
+      <div class="t" style="font-size:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        {{ a.title }}
+        <span class="cai-badge st-{{ a.status }}">{{ a.status|human_status }}</span>
+      </div>
+      <div class="s">{{ a.action_type }} · {{ a.hypothesis|truncatechars:140 }}</div>
+      {% if a.result_summary %}<div class="s">{{ a.result_summary|truncatechars:140 }}</div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+    <div class="cai-empty" style="margin-top:10px;"><div class="s">No action items yet.</div></div>
+  {% endif %}
+
+  {# ── 8. AI ENGINE ──────────────────────────────────────────────────── #}
+  <div class="sect" id="ai-engine">8 · AI Engine</div>
+  <div class="cai-grid">
+    <div class="cai-card">
+      <div class="k">NVIDIA NIM</div>
+      <div class="v" style="font-size:16px;">
+        {% if engine_health.nvidia.available %}<span class="ok">Ready</span>{% else %}<span class="bad">Unavailable</span>{% endif %}
+      </div>
+      <div class="d">{{ engine_health.nvidia.model|default:"—" }}</div>
+    </div>
+    <div class="cai-card">
+      <div class="k">Ollama (local fallback)</div>
+      <div class="v" style="font-size:16px;">
+        {% if engine_health.ollama.available %}<span class="ok">Ready</span>{% elif engine_health.ollama.configured %}<span class="warn">Not probed</span>{% else %}<span class="bad">Not configured</span>{% endif %}
+      </div>
+      <div class="d">{{ engine_health.ollama.model|default:"—" }}</div>
+    </div>
+    <div class="cai-card">
+      <div class="k">Deterministic rules</div>
+      <div class="v" style="font-size:16px;color:light-dark(#15803D,#22C55E);">Fallback available</div>
+      <div class="d">Deterministic reasoning can run when CAI is enabled and AI providers fail.</div>
+    </div>
+  </div>
+  <div style="margin-top:6px;"><a href="{% url 'cai:engine_status' %}" class="vbtn">Engine status & call log →</a></div>
+</div>
+{% endblock %}

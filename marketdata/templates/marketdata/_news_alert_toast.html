@@ -1,0 +1,106 @@
+{% comment %}
+Global news-alert toast — include just before </body> on every page.
+Polls /marketdata/news/ai/latest-alert/ (cache-only, never blocks).
+
+Behaviour (per user request):
+  • Stays on screen until the user manually closes it — NO auto-hide.
+  • If a NEWER high-impact story arrives, the open toast updates in place.
+  • Survives page navigation: un-dismissed alerts re-appear on every page.
+  • Closing marks that story dismissed (by published ts) so it stays gone,
+    while any story newer than it will still toast.
+{% endcomment %}
+<div id="taNewsToast" style="display:none;position:fixed;right:16px;bottom:16px;z-index:99999;max-width:360px;width:calc(100vw - 32px);background:var(--card,#101624);border:1px solid var(--border-2,#1e293b);border-left:4px solid #22c55e;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.55);font-family:'Inter',system-ui,sans-serif;overflow:hidden;">
+  <div style="display:flex;gap:10px;align-items:flex-start;padding:12px 12px 12px 14px;">
+    <div id="taToastDot" style="flex:0 0 auto;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:900;color:#101624;background:#22c55e;animation:taToastPulse 2s ease-in-out infinite;">
+      <span id="taToastIco">▲</span>
+    </div>
+    <div style="flex:1;min-width:0;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <span id="taToastTag" style="font-size:9px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:light-dark(#15803D,#22c55e);">Site-Wide Alert · High Impact · Bullish</span>
+        <button type="button" id="taToastClose" title="Close" style="border:none;background:none;color:var(--muted,#64748b);font-size:16px;line-height:1;cursor:pointer;padding:2px 4px;">&times;</button>
+      </div>
+      <a id="taToastLink" href="#" target="_blank" rel="noopener" style="display:block;margin-top:4px;font-size:12px;font-weight:600;line-height:1.45;color:var(--text,#e2e8f0);text-decoration:none;">&nbsp;</a>
+      <div style="margin-top:6px;font-size:10px;color:var(--muted,#64748b);font-family:'JetBrains Mono',monospace;">
+        <span id="taToastSrc">—</span>&nbsp;·&nbsp;<span id="taToastTime">—</span>
+      </div>
+    </div>
+  </div>
+  <style>@keyframes taToastPulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.35)}50%{box-shadow:0 0 0 6px rgba(34,197,94,0)}}</style>
+</div>
+<script>
+(function(){
+  if (window.__taNewsToastInit) return;   /* only one toast per page */
+  window.__taNewsToastInit = true;
+  var t = document.getElementById('taNewsToast');
+  if (!t) return;
+  var SHOWN_KEY = 'ta_news_alert_shown_ts';    /* newest story currently displayed */
+  var DISM_KEY  = 'ta_news_alert_dismissed_ts';/* story the user closed */
+  var CACHE_KEY = 'ta_news_alert_last';        /* last alert payload (for instant re-show) */
+
+  function render(a){
+    var bear = a.sentiment === 'BEARISH';
+    var link = document.getElementById('taToastLink');
+    if (link) { link.href = a.url || '#'; link.textContent = a.title || ''; }
+    var sb = document.getElementById('taToastSrc');
+    if (sb) sb.textContent = a.source || '';
+    var tm = document.getElementById('taToastTime');
+    if (tm) tm.textContent = a.published_str || '';
+    var tag = document.getElementById('taToastTag');
+    /* Explicit scope label. This cross-page toast and the in-page news-page
+       banner (astRenderAlert) are two separate alert paths fed by the same
+       high-impact pick. They are NOT unified here - which one is canonical is a
+       product decision - so each is labelled so the operator can tell which one
+       they are looking at. */
+    if (tag) { tag.textContent = (bear ? 'Site-Wide Alert · High Impact · Bearish' : 'Site-Wide Alert · High Impact · Bullish'); tag.style.color = bear ? '#fb7185' : '#34d399'; }
+    var dot = document.getElementById('taToastDot');
+    if (dot) dot.style.background = bear ? '#f43f5e' : '#22c55e';
+    var ico = document.getElementById('taToastIco');
+    if (ico) ico.textContent = bear ? '\u25BC' : '\u25B2';
+    t.style.borderLeftColor = bear ? '#f43f5e' : '#22c55e';
+    t.style.display = 'block';
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify(a)); } catch(e){}
+  }
+
+  function handle(d){
+    var a = d && d.alert;
+    if (!a || !a.published) return;
+    var dismissed = Number(localStorage.getItem(DISM_KEY) || 0);
+    if (a.published <= dismissed) return;        /* user closed this (or older) story */
+    var shown = Number(localStorage.getItem(SHOWN_KEY) || 0);
+    if (a.published < shown) return;             /* older than what we already have */
+    if (a.published > shown) localStorage.setItem(SHOWN_KEY, String(a.published));
+    render(a);                                   /* show new, or refresh same */
+  }
+
+  function poll(){
+    fetch('/marketdata/news/ai/latest-alert/', {cache:'no-store'})
+      .then(function(r){ return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(handle)
+      .catch(function(){ /* silent — retry next tick */ });
+  }
+
+  /* Re-show an un-dismissed alert immediately (survives page navigation). */
+  try {
+    var cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+    if (cached && cached.published) {
+      var dismissed = Number(localStorage.getItem(DISM_KEY) || 0);
+      var shown = Number(localStorage.getItem(SHOWN_KEY) || 0);
+      if (cached.published > dismissed) {
+        if (cached.published > shown) localStorage.setItem(SHOWN_KEY, String(cached.published));
+        render(cached);
+      }
+    }
+  } catch(e){}
+
+  /* Manual close only — no auto-hide. Marks the current story dismissed. */
+  var closeBtn = document.getElementById('taToastClose');
+  if (closeBtn) closeBtn.addEventListener('click', function(){
+    var shown = Number(localStorage.getItem(SHOWN_KEY) || 0);
+    if (shown) localStorage.setItem(DISM_KEY, String(shown));
+    t.style.display = 'none';
+  });
+
+  setTimeout(poll, 4000);
+  setInterval(poll, 60000);
+})();
+</script>

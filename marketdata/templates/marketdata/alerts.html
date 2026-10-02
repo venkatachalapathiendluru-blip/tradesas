@@ -16,17 +16,17 @@
 .dir-PE{background:rgba(192,57,43,.12);color:var(--red);border:1px solid rgba(192,57,43,.3);}
 .dir-WAIT{background:rgba(240,194,70,.12);color:var(--gold);border:1px solid rgba(240,194,70,.3);}
 .strike-big{font-size:30px;font-weight:900;color:var(--t1);font-family:var(--mono);}
-.lvl-box{background:rgba(255,255,255,.03);border:1px solid var(--b);border-radius:8px;padding:8px 10px;text-align:center;}
+.lvl-box{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--b);border-radius:8px;padding:8px 10px;text-align:center;}
 .lvl-label{font-size:9px;text-transform:uppercase;letter-spacing:.8px;color:var(--t3);margin-bottom:3px;}
 .lvl-val{font-size:13px;font-weight:700;font-family:var(--mono);}
 .lvl-entry .lvl-val{color:var(--blue);}
 .lvl-t1 .lvl-val{color:var(--green);}
-.lvl-t2 .lvl-val{color:#00c853;font-size:15px;}
+.lvl-t2 .lvl-val{color:light-dark(#047857,#00c853);font-size:15px;}
 .lvl-sl .lvl-val{color:var(--red);}
-.conf-bar-wrap{height:5px;background:rgba(255,255,255,.07);border-radius:3px;}
+.conf-bar-wrap{height:5px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border-radius:3px;}
 .conf-bar{height:100%;border-radius:3px;transition:width .4s;}
 .sig-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;}
-.sig-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,.02);border:1px solid var(--b);font-size:11px;}
+.sig-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--b);font-size:11px;}
 .sig-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
 .sig-dot.good{background:var(--green);}
 .sig-dot.warn{background:var(--gold);}
@@ -38,13 +38,13 @@
 .sb-open{background:rgba(33,150,243,.15);color:var(--blue);}
 .sb-trig{background:rgba(240,194,70,.15);color:var(--gold);}
 .sb-t1{background:rgba(0,135,90,.15);color:var(--green);}
-.sb-t2{background:rgba(0,200,83,.2);color:#00c853;}
+.sb-t2{background:rgba(0,200,83,.2);color:light-dark(#047857,#00c853);}
 .sb-sl_h{background:rgba(192,57,43,.15);color:var(--red);}
-.sb-expi{background:rgba(255,255,255,.06);color:var(--t3);}
+.sb-expi{background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--t3);}
 .hist-tbl{width:100%;border-collapse:collapse;font-size:12px;}
-.hist-tbl thead th{background:rgba(255,255,255,.04);color:var(--t3);font-size:10px;text-transform:uppercase;letter-spacing:.6px;padding:8px 12px;border-bottom:1px solid var(--b);}
-.hist-tbl tbody td{padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.03);}
-.hist-tbl tbody tr:hover td{background:rgba(255,255,255,.02);}
+.hist-tbl thead th{background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);color:var(--t3);font-size:10px;text-transform:uppercase;letter-spacing:.6px;padding:8px 12px;border-bottom:1px solid var(--b);}
+.hist-tbl tbody td{padding:8px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));}
+.hist-tbl tbody tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);}
 .diag-box{background:rgba(240,194,70,.05);border:1px solid rgba(240,194,70,.2);border-radius:8px;padding:10px 14px;margin-top:10px;}
 .diag-title{font-size:10px;font-weight:700;text-transform:uppercase;color:var(--gold);margin-bottom:6px;letter-spacing:.6px;}
 .diag-line{font-size:11px;color:var(--t2);}
@@ -203,9 +203,9 @@
 
   <div style="display:flex;gap:6px;margin-top:12px;flex-wrap:wrap;">
     <button onclick="closeAlert({{ alert.id }},'TARGET2_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--green);background:rgba(0,135,90,.1);color:var(--green);font-size:11px;font-weight:700;cursor:pointer;">🎯 Target 2 Hit</button>
-    <button onclick="closeAlert({{ alert.id }},'TARGET1_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid rgba(0,135,90,.5);background:rgba(0,135,90,.06);color:#00c853;font-size:11px;font-weight:700;cursor:pointer;">T1 Hit</button>
+    <button onclick="closeAlert({{ alert.id }},'TARGET1_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid rgba(0,135,90,.5);background:rgba(0,135,90,.06);color:light-dark(#047857,#00c853);font-size:11px;font-weight:700;cursor:pointer;">T1 Hit</button>
     <button onclick="closeAlertPrompt({{ alert.id }},'SL_HIT')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--red);background:rgba(192,57,43,.08);color:var(--red);font-size:11px;font-weight:700;cursor:pointer;">❌ SL Hit</button>
-    <button onclick="closeAlert({{ alert.id }},'EXPIRED')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--b);background:rgba(255,255,255,.03);color:var(--t3);font-size:11px;cursor:pointer;">Expire</button>
+    <button onclick="closeAlert({{ alert.id }},'EXPIRED')" style="flex:1;min-width:100px;padding:7px;border-radius:7px;border:1px solid var(--b);background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);color:var(--t3);font-size:11px;cursor:pointer;">Expire</button>
   </div>
 </div>
 {% endfor %}
@@ -238,7 +238,7 @@
       <td style="font-family:var(--mono);font-weight:700;">{{ alert.strike }}</td>
       <td style="color:var(--blue);font-family:var(--mono);">{{ alert.entry_lo }}-{{ alert.entry_hi }}</td>
       <td style="color:var(--green);font-family:var(--mono);">{{ alert.target1 }}</td>
-      <td style="color:#00c853;font-family:var(--mono);">{{ alert.target2 }}</td>
+      <td style="color:light-dark(#047857,#00c853);font-family:var(--mono);">{{ alert.target2 }}</td>
       <td style="color:var(--red);font-family:var(--mono);">{{ alert.stop_loss }}</td>
       <td style="color:{% if alert.confidence >= 70 %}var(--green){% elif alert.confidence >= 55 %}var(--gold){% else %}var(--red){% endif %};">{{ alert.confidence }}%</td>
       <td style="color:var(--t2);">{{ alert.rr_ratio }}</td>

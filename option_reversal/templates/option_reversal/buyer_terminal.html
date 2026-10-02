@@ -10,7 +10,7 @@
 .rev-card.BUY_CE{border-color:rgba(0,135,90,.4);}
 .rev-card.BUY_PE{border-color:rgba(192,57,43,.4);}
 .rev-hdr{padding:14px 18px;cursor:pointer;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;transition:background .15s;}
-.rev-hdr:hover{background:rgba(255,255,255,.02);}
+.rev-hdr:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);}
 .rev-hdr.BUY_CE{background:rgba(0,135,90,.05);}
 .rev-hdr.BUY_PE{background:rgba(192,57,43,.05);}
 .rev-body{display:none;padding:16px 18px;border-top:1px solid var(--b);}
@@ -21,8 +21,8 @@
 .rev-strike{font-size:26px;font-weight:900;font-family:var(--mono);color:var(--t1);}
 .rev-pri{font-size:11px;color:var(--t2);}
 
-.skip-card{background:rgba(255,255,255,.015);border:1px solid var(--b);border-radius:10px;padding:10px 14px;margin-bottom:8px;opacity:.7;}
-.conf-ring{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;background:conic-gradient(var(--conf-c) calc(var(--conf-pct)*1%),rgba(255,255,255,.06) 0);flex-shrink:0;}
+.skip-card{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border:1px solid var(--b);border-radius:10px;padding:10px 14px;margin-bottom:8px;opacity:.7;}
+.conf-ring{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;background:conic-gradient(var(--conf-c) calc(var(--conf-pct)*1%),color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent) 0);flex-shrink:0;}
 
 /* ── Index tab ── */
 .idx-tab{padding:6px 18px;border-radius:20px;font-size:12px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .15s;}
@@ -42,9 +42,9 @@
 .sent-badge.neutral{background:var(--gold);color:#fff;}
 
 /* ── Capital input ── */
-.cap-input{background:rgba(255,255,255,.05);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;width:100px;font-family:var(--mono);}
+.cap-input{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;width:100px;font-family:var(--mono);}
 .cap-input:focus{outline:none;border-color:var(--blue);}
-.exp-select{background:rgba(255,255,255,.05);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;}
+.exp-select{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;}
 .exp-select:focus{outline:none;border-color:var(--blue);}
 </style>
 {% endblock %}
@@ -61,13 +61,13 @@
   </div>
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
     <!-- Capital input -->
-    <div style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:9px;padding:5px 10px;">
+    <div style="display:flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:9px;padding:5px 10px;">
       <i class="bi bi-wallet2" style="color:var(--blue);font-size:13px;"></i>
       <span style="font-size:11px;color:var(--t3);">₹</span>
       <input type="number" id="capitalInput" value="{{ user_capital }}" min="1000" max="10000000" step="1000" class="cap-input" style="width:80px;">
     </div>
     <!-- Expiry select -->
-    <div style="display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.04);border:1px solid var(--b);border-radius:9px;padding:5px 10px;">
+    <div style="display:flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:9px;padding:5px 10px;">
       <i class="bi bi-calendar-event" style="color:#ab47bc;font-size:13px;"></i>
       <select id="expirySelect" onchange="updateExpiry()" class="exp-select" style="background:transparent;border:none;padding:0;">
         {% for exp in available_expiries %}
@@ -123,19 +123,19 @@
     <span class="sent-badge {{ summary.trend_class }}">{{ summary.overall_trend }}</span>
   </div>
   <div class="grid-4" style="gap:8px;margin-bottom:10px;">
-    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+    <div style="text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-radius:8px;padding:8px;">
       <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Expected Move</div>
       <div style="font-size:16px;font-weight:800;color:{% if '+' in summary.expected_move|default:'' %}var(--green){% else %}var(--red){% endif %};">{{ summary.expected_move|default:"—" }}</div>
     </div>
-    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+    <div style="text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-radius:8px;padding:8px;">
       <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Volatility</div>
       <div style="font-size:16px;font-weight:800;color:#ab47bc;">{{ summary.volatility_label|default:"—" }}</div>
     </div>
-    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+    <div style="text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-radius:8px;padding:8px;">
       <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Rising</div>
       <div style="font-size:16px;font-weight:800;color:var(--green);">{{ summary.rising_count|default:0 }}</div>
     </div>
-    <div style="text-align:center;background:rgba(255,255,255,.05);border-radius:8px;padding:8px;">
+    <div style="text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-radius:8px;padding:8px;">
       <div style="font-size:10px;color:var(--t3);margin-bottom:3px;">Declining</div>
       <div style="font-size:16px;font-weight:800;color:var(--red);">{{ summary.declining_count|default:0 }}</div>
     </div>
@@ -152,9 +152,9 @@
 {% if momentum_days %}
 <style>
 /* ── Momentum Timeline ── */
-.mt-wrap{background:#0d1117;border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:18px;margin-bottom:16px;}
-.mt-title{font-size:13px;font-weight:800;color:#e2e8f0;margin-bottom:4px;display:flex;align-items:center;gap:8px;}
-.mt-sub{font-size:10px;color:#4b5563;margin-bottom:14px;}
+.mt-wrap{background:var(--card,#0d1117);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:14px;padding:18px;margin-bottom:16px;}
+.mt-title{font-size:13px;font-weight:800;color:var(--text,#e2e8f0);margin-bottom:4px;display:flex;align-items:center;gap:8px;}
+.mt-sub{font-size:10px;color:var(--muted,#4b5563);margin-bottom:14px;}
 
 /* Day strip */
 .mt-strip{display:flex;gap:2px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:#1e293b transparent;}
@@ -162,44 +162,44 @@
 .mt-strip::-webkit-scrollbar-thumb{background:#1e3a8a;border-radius:2px;}
 .mt-group{display:flex;flex-direction:column;gap:0;position:relative;}
 .mt-streak-label{font-size:8px;font-weight:800;text-align:center;padding:2px 4px;border-radius:3px 3px 0 0;white-space:nowrap;letter-spacing:.3px;}
-.mt-streak-label.bull{background:rgba(34,197,94,.15);color:#4ade80;}
-.mt-streak-label.bear{background:rgba(239,68,68,.12);color:#f87171;}
+.mt-streak-label.bull{background:rgba(34,197,94,.15);color:light-dark(#047857,#4ade80);}
+.mt-streak-label.bear{background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);}
 .mt-days-row{display:flex;gap:2px;}
 .mt-day{width:22px;height:32px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:700;cursor:pointer;transition:.1s;position:relative;flex-shrink:0;}
-.mt-day.bull{background:rgba(34,197,94,.25);color:#4ade80;border:1px solid rgba(34,197,94,.25);}
-.mt-day.bear{background:rgba(239,68,68,.2);color:#f87171;border:1px solid rgba(239,68,68,.2);}
-.mt-day.flat{background:rgba(100,116,139,.12);color:#64748b;border:1px solid rgba(100,116,139,.15);}
+.mt-day.bull{background:rgba(34,197,94,.25);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.25);}
+.mt-day.bear{background:rgba(239,68,68,.2);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2);}
+.mt-day.flat{background:rgba(100,116,139,.12);color:var(--muted,#64748b);border:1px solid rgba(100,116,139,.15);}
 .mt-day.bull:hover{background:rgba(34,197,94,.4);}
 .mt-day.bear:hover{background:rgba(239,68,68,.35);}
 .mt-day.reversal-point{outline:2px solid #f59e0b;outline-offset:-1px;}
 /* Arrow between groups */
-.mt-arrow{display:flex;align-items:flex-end;padding-bottom:2px;font-size:12px;color:#6b7280;flex-shrink:0;align-self:flex-end;height:32px;}
+.mt-arrow{display:flex;align-items:flex-end;padding-bottom:2px;font-size:12px;color:var(--muted,#6b7280);flex-shrink:0;align-self:flex-end;height:32px;}
 /* Date labels under days */
 .mt-date-row{display:flex;gap:2px;}
-.mt-date-lbl{width:22px;font-size:6px;color:#374151;text-align:center;white-space:nowrap;overflow:hidden;}
+.mt-date-lbl{width:22px;font-size:6px;color:light-dark(#374151,#64748B);text-align:center;white-space:nowrap;overflow:hidden;}
 
 /* Tooltip */
-.mt-tooltip{position:fixed;background:#1e293b;border:1px solid rgba(255,255,255,.12);border-radius:8px;padding:8px 12px;font-size:11px;color:#e2e8f0;z-index:9000;pointer-events:none;display:none;min-width:140px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+.mt-tooltip{position:fixed;background:var(--card-2,#1e293b);border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:8px;padding:8px 12px;font-size:11px;color:var(--text,#e2e8f0);z-index:9000;pointer-events:none;display:none;min-width:140px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
 
 /* Streak history table */
-.mt-history{margin-top:14px;border-top:1px solid rgba(255,255,255,.05);padding-top:12px;}
-.mt-history-title{font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
+.mt-history{margin-top:14px;border-top:1px solid var(--border,rgba(255,255,255,.05));padding-top:12px;}
+.mt-history-title{font-size:10px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;}
 .mt-streaks{display:flex;gap:6px;flex-wrap:wrap;}
 .mt-sk{border-radius:8px;padding:8px 12px;font-size:11px;border:1px solid;min-width:90px;position:relative;}
 .mt-sk.bull{background:rgba(34,197,94,.06);border-color:rgba(34,197,94,.15);}
 .mt-sk.bear{background:rgba(239,68,68,.05);border-color:rgba(239,68,68,.12);}
 .mt-sk.current::after{content:'NOW';position:absolute;top:-6px;right:6px;font-size:7px;font-weight:900;padding:1px 5px;border-radius:3px;background:#3b82f6;color:#fff;}
 .mt-sk-dir{font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px;}
-.mt-sk.bull .mt-sk-dir{color:#4ade80;}
-.mt-sk.bear .mt-sk-dir{color:#f87171;}
+.mt-sk.bull .mt-sk-dir{color:light-dark(#047857,#4ade80);}
+.mt-sk.bear .mt-sk-dir{color:light-dark(#B91C1C,#f87171);}
 .mt-sk-days{font-size:18px;font-weight:900;font-family:monospace;line-height:1;}
-.mt-sk.bull .mt-sk-days{color:#22c55e;}
-.mt-sk.bear .mt-sk-days{color:#ef4444;}
-.mt-sk-lbl{font-size:8px;color:#4b5563;margin-bottom:2px;}
+.mt-sk.bull .mt-sk-days{color:light-dark(#15803D,#22c55e);}
+.mt-sk.bear .mt-sk-days{color:light-dark(#B91C1C,#ef4444);}
+.mt-sk-lbl{font-size:8px;color:var(--muted,#4b5563);margin-bottom:2px;}
 .mt-sk-chg{font-size:10px;font-weight:700;margin-top:3px;}
-.mt-sk.bull .mt-sk-chg{color:#4ade80;}
-.mt-sk.bear .mt-sk-chg{color:#f87171;}
-.mt-sk-dates{font-size:8px;color:#374151;margin-top:2px;}
+.mt-sk.bull .mt-sk-chg{color:light-dark(#047857,#4ade80);}
+.mt-sk.bear .mt-sk-chg{color:light-dark(#B91C1C,#f87171);}
+.mt-sk-dates{font-size:8px;color:light-dark(#374151,#64748B);margin-top:2px;}
 
 /* Current streak alert */
 .mt-current-alert{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:9px;margin-bottom:12px;}
@@ -207,18 +207,18 @@
 .mt-current-alert.bear{background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.12);}
 .mt-ca-icon{font-size:20px;flex-shrink:0;}
 .mt-ca-label{font-size:12px;font-weight:800;}
-.mt-ca-label.bull{color:#4ade80;}
-.mt-ca-label.bear{color:#f87171;}
-.mt-ca-sub{font-size:10px;color:#6b7280;margin-top:1px;}
+.mt-ca-label.bull{color:light-dark(#047857,#4ade80);}
+.mt-ca-label.bear{color:light-dark(#B91C1C,#f87171);}
+.mt-ca-sub{font-size:10px;color:var(--muted,#6b7280);margin-top:1px;}
 .mt-ca-days{font-size:22px;font-weight:900;font-family:monospace;flex-shrink:0;}
-.mt-ca-days.bull{color:#22c55e;}
-.mt-ca-days.bear{color:#ef4444;}
+.mt-ca-days.bull{color:light-dark(#15803D,#22c55e);}
+.mt-ca-days.bear{color:light-dark(#B91C1C,#ef4444);}
 </style>
 
 <div class="mt-wrap">
   <div class="mt-title">
     📊 Momentum Shift Timeline
-    <span style="font-size:9px;font-weight:600;color:#374151;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);padding:2px 8px;border-radius:4px;">Last {{ momentum_days|length }} days</span>
+    <span style="font-size:9px;font-weight:600;color:light-dark(#374151,#64748B);background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));padding:2px 8px;border-radius:4px;">Last {{ momentum_days|length }} days</span>
   </div>
   <div class="mt-sub">Each block = 1 trading day · Green = Bullish · Red = Bearish · Yellow border = Momentum Shift</div>
 
@@ -236,7 +236,7 @@
       </div>
     </div>
     <div style="text-align:right;">
-      <div style="font-size:9px;color:#4b5563;">Days</div>
+      <div style="font-size:9px;color:var(--muted,#4b5563);">Days</div>
       <div style="font-size:11px;font-weight:700;color:{% if current_streak.direction == 'bull' %}#4ade80{% else %}#f87171{% endif %};">{{ current_streak.days }}</div>
     </div>
   </div>
@@ -264,14 +264,14 @@
 
   <!-- Pattern Insight -->
   {% if streak_history|length >= 3 %}
-  <div style="margin-top:14px;padding:10px 14px;background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.12);border-radius:8px;font-size:11px;color:#94a3b8;">
-    <b style="color:#60a5fa;">📐 Pattern Analysis:</b>
+  <div style="margin-top:14px;padding:10px 14px;background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.12);border-radius:8px;font-size:11px;color:var(--text-3,#94a3b8);">
+    <b style="color:light-dark(#1D4ED8,#60a5fa);">📐 Pattern Analysis:</b>
     Recent streaks:
     {% for sk in streak_history|slice:":5" %}
       <span style="color:{% if sk.direction == 'bull' %}#4ade80{% else %}#f87171{% endif %};font-weight:700;">{% if sk.direction == 'bull' %}▲{% else %}▼{% endif %}{{ sk.days }}d</span>{% if not forloop.last %} → {% endif %}
     {% endfor %}
     · {% if current_streak %}
-        {% if current_streak.days >= 4 %}Streak is <b style="color:#f59e0b;">extended</b> — watch for reversal signal in next 1-2 days.{% elif current_streak.days == 1 %}New streak just started — wait for Day 2 confirmation before trading.{% elif current_streak.days == 2 %}2-day confirmation in progress — valid reversal signal forming.{% else %}{{ current_streak.days }}-day streak — momentum confirmed, trade with direction.{% endif %}
+        {% if current_streak.days >= 4 %}Streak is <b style="color:light-dark(#B45309,#f59e0b);">extended</b> — watch for reversal signal in next 1-2 days.{% elif current_streak.days == 1 %}New streak just started — wait for Day 2 confirmation before trading.{% elif current_streak.days == 2 %}2-day confirmation in progress — valid reversal signal forming.{% else %}{{ current_streak.days }}-day streak — momentum confirmed, trade with direction.{% endif %}
       {% endif %}
   </div>
   {% endif %}
@@ -323,7 +323,7 @@
   <div class="rev-body" id="rev-body-{{ r.id }}">
     <!-- Market Expectation -->
     {% if r.expectation %}
-    <div style="padding:10px 12px;background:rgba(255,255,255,.02);border-radius:8px;margin-bottom:12px;border-left:3px solid {% if r.expectation.tone == 'Bullish' or 'Bullish' in r.expectation.tone %}var(--green){% elif r.expectation.tone == 'Bearish' or 'Bearish' in r.expectation.tone %}var(--red){% else %}var(--gold){% endif %};">
+    <div style="padding:10px 12px;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);border-radius:8px;margin-bottom:12px;border-left:3px solid {% if r.expectation.tone == 'Bullish' or 'Bullish' in r.expectation.tone %}var(--green){% elif r.expectation.tone == 'Bearish' or 'Bearish' in r.expectation.tone %}var(--red){% else %}var(--gold){% endif %};">
       <div style="font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);margin-bottom:4px;">{{ r.expectation.sentiment_emoji }} {{ r.expectation.tone }}</div>
       <div style="font-size:12px;color:var(--t1);">Today: {{ r.expectation.today }}</div>
       <div style="font-size:12px;color:var(--t2);margin-top:3px;">Tomorrow: {{ r.expectation.tomorrow }}</div>
@@ -383,7 +383,7 @@
     <!-- Confidence bar -->
     <div style="display:flex;align-items:center;gap:10px;margin-top:10px;">
       <div style="font-size:11px;color:var(--t3);">Confidence</div>
-      <div class="conf-track" style="flex:1;height:5px;background:rgba(255,255,255,.07);border-radius:5px;overflow:hidden;">
+      <div class="conf-track" style="flex:1;height:5px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border-radius:5px;overflow:hidden;">
         <div style="height:100%;border-radius:5px;background:{% if r.confidence_score >= 70 %}var(--green){% elif r.confidence_score >= 50 %}var(--gold){% else %}var(--red){% endif %};width:{{ r.confidence_score|default:0 }}%;"></div>
       </div>
       <div style="font-size:13px;font-weight:800;color:{% if r.confidence_score >= 70 %}var(--green){% elif r.confidence_score >= 50 %}var(--gold){% else %}var(--red){% endif %};">{{ r.confidence_score|floatformat:0 }}%</div>
@@ -490,9 +490,9 @@ function showTT(e, date, chg, close, dir) {
   const sign = parseFloat(chg) >= 0 ? '+' : '';
   const col = dir === 'bull' ? '#4ade80' : '#f87171';
   const arrow = dir === 'bull' ? '▲' : '▼';
-  _tt.innerHTML = `<div style="font-size:10px;color:#6b7280;margin-bottom:4px;">${date}</div>
+  _tt.innerHTML = `<div style="font-size:10px;color:var(--muted,#6b7280);margin-bottom:4px;">${date}</div>
     <div style="font-size:14px;font-weight:800;color:${col};">${arrow} ${sign}${chg}%</div>
-    <div style="font-size:11px;color:#94a3b8;">Close: ₹${parseFloat(close).toLocaleString('en-IN')}</div>`;
+    <div style="font-size:11px;color:var(--text-3,#94a3b8);">Close: ₹${parseFloat(close).toLocaleString('en-IN')}</div>`;
   _tt.style.display = 'block';
   _tt.style.left = (e.clientX + 12) + 'px';
   _tt.style.top  = (e.clientY - 10) + 'px';

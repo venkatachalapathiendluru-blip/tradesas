@@ -1,0 +1,113 @@
+<style>
+/* AI read block (kept self-contained so it renders correctly wherever this partial is included) */
+.nw-ai{margin-top:8px;border:1px solid rgba(16,185,129,.28);background:linear-gradient(135deg,rgba(16,185,129,.07),rgba(2,6,23,.28));border-radius:9px;padding:8px 10px}
+.nw-ai>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.nw-ai>summary::-webkit-details-marker{display:none}
+.nw-ai[open]>summary{margin-bottom:6px}
+.nw-ai-k{display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:800;letter-spacing:.4px;text-transform:uppercase;color:#34d399}
+.nw-ai-chip{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.4px;padding:2px 6px;border-radius:5px;background:rgba(148,163,184,.14);color:#cbd5e1;border:1px solid rgba(148,163,184,.2)}
+.nw-ai-body{display:grid;gap:6px}
+.nw-ai-body>p{margin:0;font-size:12px;line-height:1.55;color:#e2e8f0}
+.nw-ai-why{color:#cbd5e1}
+.nw-ai-assets{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-size:10px;color:#94a3b8}
+.nw-ai-note{margin-top:2px;font-size:9.5px;font-weight:600;color:#fbbf24;opacity:.9}
+.nw-ai-state{margin-top:8px;display:flex;align-items:center;gap:6px;font-size:10.5px;color:#94a3b8;padding:6px 9px;border:1px dashed rgba(148,163,184,.25);border-radius:8px;background:rgba(148,163,184,.05)}
+.nw-ai-state[data-ai-status="FAILED"],.nw-ai-state[data-ai-status="UNAVAILABLE"]{color:#fbbf24;border-color:rgba(251,191,36,.3)}
+.nw-ai-state[data-ai-status="SKIPPED"]{color:#64748b}
+</style>
+{% if articles %}
+<div class="nw-list">
+  {% for a in articles %}
+  <article class="nw-row {% if a.sentiment == 'BULLISH' %}row-bull{% elif a.sentiment == 'BEARISH' %}row-bear{% else %}row-neut{% endif %}" id="astArt{{ a.dom_key }}">
+    <div class="nw-bias" title="Rule-based keyword evidence for Indian indices (NIFTY/SENSEX) — independent of the AI read. {% if a.reason %}Evidence: {{ a.reason }}{% else %}No strong directional term for Indian indices.{% endif %}">
+      <span class="nw-bias-score">{% if a.score > 0 %}+{{ a.score|floatformat:1 }}{% else %}{{ a.score|floatformat:1 }}{% endif %}</span>
+      <span class="nw-bias-tag">{% if a.sentiment == 'BULLISH' %}▲ Bull{% elif a.sentiment == 'BEARISH' %}▼ Bear{% else %}● Neutral{% endif %}</span>
+    </div>
+
+    <div class="nw-body">
+      <div class="nw-title-row">
+        <h3 class="ast-art-title"><a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a></h3>
+        <div class="nw-badges">
+          {% if a.is_high_impact %}<span class="nw-badge hi" title="Flagged as market-moving">⚡ High impact</span>{% endif %}
+          {% if a.impact > 0 %}<span class="nw-badge imp {% if a.impact >= 60 %}hi{% elif a.impact >= 40 %}md{% else %}lo{% endif %}" title="Estimated market impact score (0–100)">Impact {{ a.impact }}</span>{% endif %}
+          {% if not a.is_market_relevant %}<span class="nw-badge gen" title="Not classified as a market signal — shown for completeness only">General</span>{% endif %}
+        </div>
+      </div>
+
+      <div class="nw-meta">
+        <span class="nw-src">{{ a.source }}</span>
+        {% if a.published_at %}<span class="nw-dot">·</span><span class="nw-time" title="{{ a.published_at|date:'d M Y, h:i A' }}">{{ a.published_at|timesince }} ago</span>{% endif %}
+        {% for cat in a.categories|slice:":3" %}<span class="nw-tag">{{ cat }}</span>{% endfor %}
+      </div>
+
+      {% if a.summary %}<p class="nw-summary ast-art-summary">{{ a.summary }}</p>{% endif %}
+
+      {% with ai=a.ai %}
+      {% if ai.status == 'COMPLETED' %}
+      <details class="nw-ai" data-ai-status="{{ ai.status }}">
+        <summary>
+          <span class="nw-ai-k"><i class="bi bi-stars"></i> AI read</span>
+          <span class="nw-ai-chip" title="Possible direction of impact — an interpretation, not a prediction">{{ ai.market_impact }}</span>
+          <span class="nw-ai-chip" title="How relevant this is to financial markets">Relevance {{ ai.market_relevance }}</span>
+          <span class="nw-ai-chip" title="What this headline is mainly about">{{ ai.category }}</span>
+          {% if ai.confidence and ai.confidence != 'UNKNOWN' %}<span class="nw-ai-chip" title="Qualitative confidence in the model's reading — not a probability">Conf. {{ ai.confidence }}</span>{% endif %}
+          {% if ai.is_localized %}<span class="nw-ai-chip" title="This summary has been translated">Localised{% if ai.localized_language %} · {{ ai.localized_language|upper }}{% endif %}</span>{% endif %}
+        </summary>
+        <div class="nw-ai-body">
+          <p>{{ ai.summary }}</p>
+          {% if ai.why_it_matters %}<p class="nw-ai-why"><b>Why it matters:</b> {{ ai.why_it_matters }}</p>{% endif %}
+          {% if ai.affected_assets %}<div class="nw-ai-assets"><b>Affected</b>{% for asset in ai.affected_assets %}<span class="nw-tag">{{ asset|default:"" }}</span>{% endfor %}</div>{% endif %}
+          <div class="nw-ai-note">AI analysis is informational only — not a trading signal.</div>
+        </div>
+      </details>
+      {% elif ai.status == 'PENDING' %}
+      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-hourglass-split"></i> AI read pending…</div>
+      {% elif ai.status == 'FAILED' %}
+      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-arrow-repeat"></i> AI read unavailable for this article — the rest of this news feed is unaffected.</div>
+      {% elif ai.status == 'SKIPPED' %}
+      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-dash-circle"></i> AI read not attempted for this article.</div>
+      {% elif ai.status == 'UNAVAILABLE' %}
+      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-slash-circle"></i> AI summaries are currently turned off. Headlines below are unchanged.</div>
+      {% endif %}
+      {% if ai.status and ai.status != 'COMPLETED' %}<div class="nw-ai-note">AI analysis is informational only — not a trading signal.</div>{% endif %}
+      {% endwith %}
+
+      <div class="ast-drawer nw-drawer" id="astDrawer{{ a.dom_key }}" style="display:none;">
+        <div class="ast-drawer-head">
+          <div class="ast-drawer-title"><i class="bi bi-stars"></i> AI Article Analysis <span class="ast-prov-tag">advisory only</span></div>
+          <span class="ast-drawer-sub">TradeAssist AI Engine</span>
+        </div>
+        <div class="ast-drawer-grid">
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">F&amp;O Bias Recommendation</span><div class="ast-drawer-cell-val" id="astBiasField{{ a.dom_key }}">—</div></div>
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">Sentiment Score</span><div class="ast-drawer-cell-val" id="astBiasScore{{ a.dom_key }}">—</div></div>
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">Affected Sectors</span><div class="ast-sectags" id="astBiasSectors{{ a.dom_key }}"><span class="ast-sectag">—</span></div></div>
+          <div class="ast-drawer-cell"><span class="ast-drawer-cell-label">Bias</span><div class="ast-drawer-cell-val" id="astBiasSent{{ a.dom_key }}">—</div></div>
+        </div>
+        <div class="ast-drawer-takeaway"><strong>Key Takeaway: </strong><span id="astBiasTake{{ a.dom_key }}">Loading…</span></div>
+        <div class="ast-drawer-rulenote" id="astRuleNote{{ a.dom_key }}" style="display:none;"><i class="bi bi-shield-exclamation"></i><span>AI engine offline — <b>Rule Watchdog</b> analysis active. Add a valid AI key for deeper option-buyer analysis.</span></div>
+        <div class="ast-prov" id="astBiasProv{{ a.dom_key }}">ARTICLE ADVISORY · NOT A TRADE DECISION · method: UNKNOWN · provider: UNKNOWN</div>
+      </div>
+    </div>
+
+    <div class="nw-act">
+      <button type="button" class="nw-btn" onclick="astBiasToggle('{{ a.dom_key }}')" id="astBiasBtn{{ a.dom_key }}" title="AI F&amp;O bias for this article (advisory)">
+        <i class="bi bi-stars"></i><span>F&amp;O bias</span><i class="bi bi-chevron-down" id="astBiasChev{{ a.dom_key }}"></i>
+      </button>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% if page_obj.has_other_pages %}
+<nav class="nw-pager" aria-label="News pages">
+  {% if page_obj.has_previous %}<a class="nw-pg ast-pg" href="#" data-page="{{ page_obj.previous_page_number }}" aria-label="Previous page">‹ Prev</a>{% endif %}
+  <span class="nw-pg-num">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="nw-pg ast-pg" href="#" data-page="{{ page_obj.next_page_number }}" aria-label="Next page">Next ›</a>{% endif %}
+</nav>
+{% endif %}
+{% else %}
+<div class="nw-empty">
+  <i class="bi bi-newspaper"></i>
+  <div class="nw-empty-t">No articles match</div>
+  <div class="nw-empty-s">No market-moving stories right now. Choose <b>All news</b> or clear filters to see the full feed.</div>
+</div>
+{% endif %}

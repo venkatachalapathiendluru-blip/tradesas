@@ -47,8 +47,14 @@ urlpatterns = [
     path("onboarding/", views.onboarding, name="onboarding"),
     # Token-based auth
     path("auth/token/", views.token_login, name="token_login"),
-    path("auth/token/form/", views.token_login_form, name="token_login_form"),
     path("api/token/regenerate/", views.regenerate_token, name="regenerate_token"),
+    # Password reset
+    path("forgot-password/", views.forgot_password, name="forgot_password"),
+    path(
+        "reset-password/<str:uidb64>/<str:token>/",
+        views.reset_password,
+        name="reset_password",
+    ),
     # PIN-based quick login
     path("auth/pin/", views.pin_login, name="pin_login"),
     path("api/pin/update/", views.update_login_pin, name="update_login_pin"),
@@ -71,6 +77,11 @@ urlpatterns = [
     path("api/events/", views.api_events, name="api_events"),
     # Admin Panel
     path("admin-panel/users/", views.admin_users, name="admin_users"),
+    path(
+        "admin-panel/users/action/",
+        views.admin_user_action,
+        name="admin_user_action",
+    ),
     path("admin-panel/revenue/", views.admin_revenue, name="admin_revenue"),
     path("admin-panel/pnl/", views.admin_pnl, name="admin_pnl"),
     # Referral System

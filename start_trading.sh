@@ -9,15 +9,11 @@ set -uo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
-# Use pyenv Python 3.10.14 (system python3.10 binary is corrupted/checksums mismatch)
-PYENV_PY="/home/venkat/.pyenv/versions/3.10.14/bin/python3.10"
-export PYTHONPATH="$DIR/.venv/lib/python3.10/site-packages"
+PYENV_PY="$DIR/venv/bin/python"
+export PYTHONPATH="$DIR/venv/lib/python3.10/site-packages"
 PYTHON="$PYENV_PY"
 CELERY="$PYENV_PY -m celery"
-# Verified direct entrypoint — required for startup_context.realtime_services_allowed()
-# to return TRUE (python -m daphne presents argv[0] as __main__.py → gate FALSE,
-# .venv/bin/daphne presents basename 'daphne' → gate TRUE, feeds start).
-DAPHNE="$DIR/.venv/bin/daphne"
+DAPHNE="$DIR/venv/bin/daphne"
 LOG="$DIR/logs"
 mkdir -p "$LOG"
 
@@ -39,7 +35,7 @@ echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━�
 
 # ── 0. Kill stale processes ───────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[0/6] Cleaning up stale processes...${RESET}"
+echo -e "${BOLD}[0/7] Cleaning up stale processes...${RESET}"
 fuser -k 8002/tcp 2>/dev/null && warn "Killed old Daphne (8002)" || true
 fuser -k 8003/tcp 2>/dev/null && warn "Killed old FastAPI (8003)" || true
 fuser -k 3000/tcp 2>/dev/null && warn "Killed old Vite (3000)" || true
@@ -49,7 +45,7 @@ ok "Clean"
 
 # ── 1. Redis ──────────────────────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[1/6] Redis...${RESET}"
+echo -e "${BOLD}[1/7] Redis...${RESET}"
 if "$PYTHON" -c "import redis; redis.Redis('localhost').ping()" 2>/dev/null; then
     ok "Already running"
 else
@@ -65,12 +61,12 @@ fi
 
 # ── 2. Django (Daphne ASGI + WebSocket) ──────────────────────────────────────
 echo ""
-echo -e "${BOLD}[2/6] Database migrations...${RESET}"
+echo -e "${BOLD}[2/7] Database migrations...${RESET}"
 "$PYTHON" manage.py migrate --noinput 2>&1 | tail -3 || warn "Migration issue (non-fatal)"
 ok "Migrations done"
 
 echo ""
-echo -e "${BOLD}[2/6] Django / Daphne (port $PORT)...${RESET}"
+echo -e "${BOLD}[2/7] Django / Daphne (port $PORT)...${RESET}"
 nohup $DAPHNE -b 0.0.0.0 -p "$PORT" trading_assistant.asgi:application \
     > "$LOG/django.log" 2>&1 &
 DJANGO_PID=$!
@@ -89,7 +85,7 @@ fi
 
 # ── 3. Celery worker + beat ───────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[3/6] Celery worker + beat (signals & Telegram alerts)...${RESET}"
+echo -e "${BOLD}[3/7] Celery worker + beat (signals & Telegram alerts)...${RESET}"
 rm -f celerybeat-schedule celerybeat-schedule.db 2>/dev/null || true
 # ONE authoritative Celery Beat scheduler (D3): refuse to start a second
 # beat process — duplicate beats would fire signals/warnings twice.
@@ -115,7 +111,7 @@ fi
 
 # ── 4. FastAPI (port 8003) ───────────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[4/6] FastAPI (port 8003)...${RESET}"
+echo -e "${BOLD}[4/7] FastAPI (port 8003)...${RESET}"
 nohup "$PYTHON" run_fastapi.py > "$LOG/fastapi.log" 2>&1 &
 FASTAPI_PID=$!
 echo "$FASTAPI_PID" > "$LOG/fastapi.pid"
@@ -133,7 +129,7 @@ fi
 
 # ── 5. Frontend Vite (port 3000) ──────────────────────────────────────────────
 echo ""
-echo -e "${BOLD}[5/6] Frontend Vite (port 3000)...${RESET}"
+echo -e "${BOLD}[5/7] Frontend Vite (port 3000)...${RESET}"
 if [ -d "frontend" ] && [ -f "frontend/package.json" ]; then
     nohup npm --prefix frontend run dev > /tmp/vite.log 2>&1 &
     VITE_PID=$!
@@ -151,9 +147,24 @@ else
     warn "frontend/ not found — skipping Vite (non-fatal)"
 fi
 
-# ── 6. Health check ───────────────────────────────────────────────────────────
+# ── 6. Cloudflare Tunnel (trad.sivround.com) ──────────────────────────────────
 echo ""
-echo -e "${BOLD}[6/6] Health Check ────────────────────────────${RESET}"
+echo -e "${BOLD}[6/7] Cloudflare Tunnel (https://trad.sivround.com)...${RESET}"
+if [ -x "$HOME/.local/bin/cloudflared" ]; then
+    bash "$DIR/scripts/start_tunnel.sh"
+    sleep 5
+    if pgrep -f "cloudflared tunnel --config.*trad" >/dev/null 2>&1; then
+        ok "Tunnel running → https://trad.sivround.com"
+    else
+        warn "Tunnel failed — check /tmp/cloudflared.log (run: cloudflared tunnel login to re-auth)"
+    fi
+else
+    warn "cloudflared not installed (~/.local/bin/cloudflared) — skipping tunnel"
+fi
+
+# ── 7. Health check ───────────────────────────────────────────────────────────
+echo ""
+echo -e "${BOLD}[7/7] Health Check ────────────────────────────${RESET}"
 
 DJANGO_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/" 2>/dev/null)
 if [ "$DJANGO_CODE" = "302" ] || [ "$DJANGO_CODE" = "200" ]; then
@@ -174,12 +185,17 @@ VITE_CODE=$(curl -s -o /dev/null -w "%{http_code}" "http://127.0.0.1:3000/" 2>/d
 CELERY_OK=$(grep -m1 "ready\|celery@" "$LOG/celery.log" 2>/dev/null || true)
 [ -n "$CELERY_OK" ] && ok "Celery ready" || info "Celery warming up..."
 
+PUBLIC_CODE=$(curl -s -o /dev/null -w "%{http_code}" --max-time 15 "https://trad.sivround.com/" 2>/dev/null)
+[ "$PUBLIC_CODE" = "302" ] || [ "$PUBLIC_CODE" = "200" ] && PUBLIC_CODE_TEXT="$PUBLIC_CODE" || PUBLIC_CODE_TEXT="?"
+[ "$PUBLIC_CODE" = "302" ] || [ "$PUBLIC_CODE" = "200" ] && ok "Tunnel URL responding (HTTP $PUBLIC_CODE_TEXT)" || warn "Tunnel URL HTTP $PUBLIC_CODE_TEXT"
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
 echo -e "${GREEN}${BOLD}  ✅ TradeAssist is LIVE${RESET}"
 echo ""
 echo -e "  ${BOLD}Local:${RESET}  http://127.0.0.1:$PORT/"
+echo -e "  ${BOLD}Public:${RESET} https://trad.sivround.com/   (Cloudflare Tunnel)"
 echo ""
 echo -e "  ${BOLD}Key pages:${RESET}"
 echo -e "     /marketdata/war-room/         Daily trade setup (renamed from daily-setup)"

@@ -15,32 +15,32 @@
 
 .sig-head{padding:16px 18px 12px;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .sig-body{padding:14px 18px}
-.sig-foot{padding:10px 18px;border-top:1px solid var(--border);background:rgba(0,0,0,.15)}
+.sig-foot{padding:10px 18px;border-top:1px solid var(--border);background:color-mix(in srgb,var(--shade-base,#000) 15%,transparent)}
 
-.idx-name{font-size:15px;font-weight:900;color:#fff;letter-spacing:.4px}
-.idx-spot{font-size:22px;font-weight:900;font-family:var(--mono);color:#fff;margin-top:2px}
+.idx-name{font-size:15px;font-weight:900;color:var(--text,#fff);letter-spacing:.4px}
+.idx-spot{font-size:22px;font-weight:900;font-family:var(--mono);color:var(--text,#fff);margin-top:2px}
 .idx-sub{font-size:11px;color:var(--muted-2);margin-top:3px}
 
 .dir-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;padding:4px 10px;border-radius:6px;letter-spacing:.3px}
 .dir-badge.ce{background:rgba(22,199,132,.1);color:var(--success)}
 .dir-badge.pe{background:rgba(255,77,109,.1);color:var(--danger)}
-.dir-badge.wait{background:rgba(255,255,255,.05);color:var(--muted)}
+.dir-badge.wait{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);color:var(--muted)}
 
 .conf-badge{font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid;margin-left:4px}
 .conf-high{border-color:rgba(22,199,132,.3);color:var(--success);background:rgba(22,199,132,.06)}
 .conf-med{border-color:rgba(245,165,36,.3);color:var(--warning);background:rgba(245,165,36,.06)}
-.conf-low{border-color:var(--border);color:var(--muted-2);background:rgba(255,255,255,.03)}
+.conf-low{border-color:var(--border);color:var(--muted-2);background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent)}
 
 .ltp-big{font-size:32px;font-weight:900;font-family:var(--mono);letter-spacing:-1px;line-height:1}
 
 /* Levels row */
 .levels-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
-.lev-box{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
+.lev-box{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center}
 .lev-val{font-size:14px;font-weight:800;font-family:var(--mono)}
 .lev-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);margin-top:3px}
 
 /* Confidence bar */
-.conf-bar-wrap{background:rgba(255,255,255,.05);border-radius:4px;height:5px;overflow:hidden}
+.conf-bar-wrap{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-radius:4px;height:5px;overflow:hidden}
 .conf-bar-fill{height:100%;border-radius:4px;transition:width .6s}
 
 /* Option chain */
@@ -49,10 +49,10 @@
 .oc-table{width:100%;border-collapse:collapse;font-size:11.5px}
 .oc-table th{padding:6px 10px;text-align:right;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted-2);border-bottom:1px solid var(--border);font-weight:600}
 .oc-table th.strike-col{text-align:center;color:var(--info)}
-.oc-table td{padding:6px 10px;text-align:right;border-bottom:1px solid rgba(255,255,255,.03);font-family:var(--mono)}
+.oc-table td{padding:6px 10px;text-align:right;border-bottom:1px solid var(--border,rgba(255,255,255,.03));font-family:var(--mono)}
 .oc-table td.strike-col{text-align:center;font-weight:700}
 .oc-table tr.atm td{background:rgba(59,130,246,.06)}
-.oc-table tr:hover td{background:rgba(255,255,255,.025)}
+.oc-table tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
 
 /* Backtest */
 .bt-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);overflow:hidden}
@@ -60,15 +60,15 @@
 .bt-table{width:100%;border-collapse:collapse;font-size:11.5px}
 .bt-table th{padding:6px 10px;text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:var(--muted-2);border-bottom:1px solid var(--border)}
 .bt-table th:not(:first-child){text-align:right}
-.bt-table td{padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.03);font-family:var(--mono)}
+.bt-table td{padding:6px 10px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));font-family:var(--mono)}
 .bt-table td:not(:first-child){text-align:right}
-.bt-table tr:hover td{background:rgba(255,255,255,.025)}
+.bt-table tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
 
 /* Lock overlay */
 .lock-wrap{position:relative;overflow:hidden;border-radius:inherit}
 .lock-blur{filter:blur(5px);pointer-events:none;user-select:none}
-.lock-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,15,28,.80);backdrop-filter:blur(2px);z-index:5;text-align:center;padding:16px}
-.lo-title{font-size:13px;font-weight:800;color:#fff;margin:8px 0 4px}
+.lock-overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--card,rgb(10,15,28)) 80%,transparent);backdrop-filter:blur(2px);z-index:5;text-align:center;padding:16px}
+.lo-title{font-size:13px;font-weight:800;color:var(--text,#fff);margin:8px 0 4px}
 .lo-sub{font-size:11px;color:var(--muted);margin-bottom:12px;line-height:1.5}
 .lo-btn{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;font-weight:800;font-size:12px;padding:8px 18px;border-radius:8px;text-decoration:none}
 .lo-btn:hover{opacity:.88}
@@ -77,7 +77,7 @@
 .sec-hdr{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);margin:20px 0 10px}
 
 /* Stats chips */
-.stat-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;background:rgba(255,255,255,.04);border:1px solid var(--border)}
+.stat-chip{display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border)}
 .stat-chip.g{color:var(--success)}
 .stat-chip.r{color:var(--danger)}
 .stat-chip.b{color:var(--info)}
@@ -93,7 +93,7 @@
 <!-- ── COMMAND CENTER HERO BANNER ── -->
 <div style="position:relative;border-radius:16px;overflow:hidden;margin-bottom:20px;border:1px solid rgba(59,130,246,.18)">
   <!-- Animated gradient background -->
-  <div style="position:absolute;inset:0;background:linear-gradient(135deg,rgba(15,23,42,.97) 0%,rgba(17,24,39,.95) 50%,rgba(10,15,28,.98) 100%)"></div>
+  <div style="position:absolute;inset:0;background:linear-gradient(135deg,color-mix(in srgb,var(--card,rgb(15,23,42)) 97%,transparent) 0%,color-mix(in srgb,var(--card,rgb(17,24,39)) 95%,transparent) 50%,color-mix(in srgb,var(--card,rgb(10,15,28)) 98%,transparent) 100%)"></div>
   <!-- Animated orbs -->
   <div style="position:absolute;top:-40px;right:-40px;width:180px;height:180px;background:radial-gradient(circle,rgba(59,130,246,.22),transparent 70%);border-radius:50%;animation:heroOrb1 8s ease-in-out infinite"></div>
   <div style="position:absolute;bottom:-30px;left:30%;width:120px;height:120px;background:radial-gradient(circle,rgba(139,92,246,.18),transparent 70%);border-radius:50%;animation:heroOrb2 10s ease-in-out infinite"></div>
@@ -112,25 +112,25 @@
     <div style="flex:1;min-width:200px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
         <div style="width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e;animation:pulse 2s infinite"></div>
-        <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:rgba(34,197,94,.8);font-family:var(--mono)">COMMAND CENTER · LIVE</span>
+        <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:light-dark(#15803D,rgba(34,197,94,.8));font-family:var(--mono)">COMMAND CENTER · LIVE</span>
       </div>
-      <div style="font-size:20px;font-weight:900;color:#f8fafc;letter-spacing:-.5px;line-height:1.1;margin-bottom:4px">
-        Good {% now "G" as h %}{% if h < 12 %}morning{% elif h < 17 %}afternoon{% else %}evening{% endif %}, {{ request.user.first_name|default:request.user.username }} 👋
+      <div style="font-size:20px;font-weight:900;color:var(--text,#f8fafc);letter-spacing:-.5px;line-height:1.1;margin-bottom:4px">
+        Good <span id="hero-greet">day</span>, {{ request.user.first_name|default:request.user.username }} 👋
       </div>
-      <div style="font-size:12px;color:#64748b;line-height:1.5" id="hero-quote">Markets open. Monitor your positions and signals.</div>
+      <div style="font-size:12px;color:var(--muted,#64748b);line-height:1.5" id="hero-quote">Markets open. Monitor your positions and signals.</div>
     </div>
     <!-- Middle: live KPIs -->
     <div style="display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0">
-      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
-        <div style="font-size:8.5px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">NIFTY</div>
-        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:#f8fafc" id="db-hero-nifty">—</div>
+      <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
+        <div style="font-size:8.5px;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">NIFTY</div>
+        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:var(--text,#f8fafc)" id="db-hero-nifty">—</div>
       </div>
-      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
-        <div style="font-size:8.5px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">INDIA VIX</div>
-        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:#f59e0b" id="db-hero-vix">{{ vix }}</div>
+      <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
+        <div style="font-size:8.5px;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">INDIA VIX</div>
+        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:light-dark(#B45309,#f59e0b)" id="db-hero-vix">{{ vix }}</div>
       </div>
-      <div style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
-        <div style="font-size:8.5px;color:#64748b;text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">SIGNAL</div>
+      <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
+        <div style="font-size:8.5px;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">SIGNAL</div>
         <div style="font-size:12px;font-weight:800;font-family:var(--mono);
           color:{% with d=market|get_item:"NIFTY" %}{% if d.signal.direction == "CE" %}#22c55e{% elif d.signal.direction == "PE" %}#ef4444{% else %}#f59e0b{% endif %}{% endwith %}">
           {% with d=market|get_item:"NIFTY" %}{{ d.signal.direction|default:"—" }}{% endwith %}
@@ -142,7 +142,7 @@
       <a href="/marketdata/war-room/" style="display:flex;align-items:center;gap:6px;padding:8px 14px;background:linear-gradient(135deg,#2563eb,#7c3aed);border-radius:8px;font-size:11px;font-weight:700;color:#fff;text-decoration:none;white-space:nowrap">
         <i class="bi bi-lightning-charge-fill"></i> War Room
       </a>
-      <a href="/option_chain/" style="display:flex;align-items:center;gap:6px;padding:8px 14px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:8px;font-size:11px;font-weight:700;color:#94a3b8;text-decoration:none;white-space:nowrap">
+      <a href="/option_chain/" style="display:flex;align-items:center;gap:6px;padding:8px 14px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.1));border-radius:8px;font-size:11px;font-weight:700;color:var(--text-3,#94a3b8);text-decoration:none;white-space:nowrap">
         <i class="bi bi-layers-half"></i> Option Chain
       </a>
     </div>
@@ -221,7 +221,7 @@
       {% if sub.is_pro %}
       <div class="levels-row">
         <div class="lev-box">
-          <div class="lev-val" style="color:#e2e8f0">{{ d.signal.entry_lo }}<br><span style="font-size:11px;color:var(--muted-2)">–{{ d.signal.entry_hi }}</span></div>
+          <div class="lev-val" style="color:var(--text,#e2e8f0)">{{ d.signal.entry_lo }}<br><span style="font-size:11px;color:var(--muted-2)">–{{ d.signal.entry_hi }}</span></div>
           <div class="lev-lbl">Entry</div>
         </div>
         <div class="lev-box" style="border-color:rgba(22,199,132,.15)">
@@ -229,7 +229,7 @@
           <div class="lev-lbl">Target 1</div>
         </div>
         <div class="lev-box" style="border-color:rgba(22,199,132,.1)">
-          <div class="lev-val" style="color:#4ade80">{{ d.signal.target2 }}</div>
+          <div class="lev-val" style="color:light-dark(#047857,#4ade80)">{{ d.signal.target2 }}</div>
           <div class="lev-lbl">Target 2</div>
         </div>
         <div class="lev-box" style="border-color:rgba(255,77,109,.15)">
@@ -244,7 +244,7 @@
           <div class="levels-row" style="margin:0">
             <div class="lev-box"><div class="lev-val">— · —</div><div class="lev-lbl">Entry</div></div>
             <div class="lev-box"><div class="lev-val" style="color:var(--success)">—</div><div class="lev-lbl">Target 1</div></div>
-            <div class="lev-box"><div class="lev-val" style="color:#4ade80">—</div><div class="lev-lbl">Target 2</div></div>
+            <div class="lev-box"><div class="lev-val" style="color:light-dark(#047857,#4ade80)">—</div><div class="lev-lbl">Target 2</div></div>
             <div class="lev-box"><div class="lev-val" style="color:var(--danger)">—</div><div class="lev-lbl">Stop Loss</div></div>
           </div>
         </div>
@@ -292,7 +292,7 @@
   {% for idx in indices %}{% with d=market|get_item:idx %}
   <div class="oc-card">
     <div class="oc-head">
-      <div style="font-size:12px;font-weight:700;color:#e2e8f0;display:flex;align-items:center;gap:8px">
+      <div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0);display:flex;align-items:center;gap:8px">
         <i class="bi bi-grid-3x3" style="color:var(--info)"></i> {{ idx }} Chain
         <span style="font-size:10px;color:var(--muted-2)">{{ d.expiry }}</span>
       </div>
@@ -315,7 +315,7 @@
         {% for r in d.chain %}
         <tr {% if r.is_atm %}class="atm"{% endif %}>
           <td class="{% if r.is_max_ce %}text-success font-bold{% else %}text-muted{% endif %}">
-            {% if r.call_oi_k %}{{ r.call_oi_k }}K{% else %}<span style="color:#374151">—</span>{% endif %}
+            {% if r.call_oi_k %}{{ r.call_oi_k }}K{% else %}<span style="color:light-dark(#374151,#64748B)">—</span>{% endif %}
           </td>
           <td>{{ r.call_ltp }}</td>
           <td style="color:var(--warning);font-size:10.5px">{{ r.call_iv }}%</td>
@@ -325,7 +325,7 @@
           <td style="color:var(--warning);font-size:10.5px">{{ r.put_iv }}%</td>
           <td>{{ r.put_ltp }}</td>
           <td class="{% if r.is_max_pe %}text-danger font-bold{% else %}text-muted{% endif %}">
-            {% if r.put_oi_k %}{{ r.put_oi_k }}K{% else %}<span style="color:#374151">—</span>{% endif %}
+            {% if r.put_oi_k %}{{ r.put_oi_k }}K{% else %}<span style="color:light-dark(#374151,#64748B)">—</span>{% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -367,7 +367,7 @@
   {% for idx in indices %}{% with d=market|get_item:idx %}
   <div class="bt-card">
     <div class="bt-head">
-      <div style="font-size:12px;font-weight:700;color:#e2e8f0">{{ idx }} Results</div>
+      <div style="font-size:12px;font-weight:700;color:var(--text,#e2e8f0)">{{ idx }} Results</div>
       <div style="display:flex;gap:6px">
         <span class="stat-chip g">{{ d.bt.wins }}W</span>
         <span class="stat-chip r">{{ d.bt.losses }}L</span>
@@ -388,7 +388,7 @@
               {{ t.direction }}
             </span>
           </td>
-          <td style="color:#e2e8f0">{{ t.entry }}</td>
+          <td style="color:var(--text,#e2e8f0)">{{ t.entry }}</td>
           <td style="color:{% if t.result == 'LOSS' %}var(--danger){% elif 'WIN' in t.result %}var(--success){% else %}var(--muted){% endif %}">{{ t.exit }}</td>
           <td style="font-weight:700;color:{% if t.pnl_pct > 0 %}var(--success){% elif t.pnl_pct < 0 %}var(--danger){% else %}var(--muted){% endif %}">
             {% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%
@@ -444,7 +444,7 @@
   {% for ql in quick_links %}
   <a href="{{ ql.url }}" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;display:flex;align-items:center;gap:10px;text-decoration:none;transition:border-color .15s" onmouseover="this.style.borderColor='rgba(59,130,246,.35)'" onmouseout="this.style.borderColor='var(--border)'">
     <span style="font-size:18px">{{ ql.icon }}</span>
-    <span style="font-size:12px;font-weight:600;color:#e2e8f0">{{ ql.label }}</span>
+    <span style="font-size:12px;font-weight:600;color:var(--text,#e2e8f0)">{{ ql.label }}</span>
     <i class="bi bi-chevron-right" style="margin-left:auto;font-size:10px;color:var(--muted-2)"></i>
   </a>
   {% endfor %}
@@ -480,8 +480,8 @@ setInterval(tick,1000);tick();
       function greekCard(label,val,sub,color){
         return `<div style="background:rgba(59,130,246,.07);border-radius:8px;padding:12px 6px;">
           <div style="font-size:1.15rem;font-weight:700;color:${color||'#e2e8f0'};font-family:'JetBrains Mono',monospace;">${val}</div>
-          <div style="font-size:.72rem;color:#64748b;margin-top:2px;">${label}</div>
-          ${sub?`<div style="font-size:.65rem;color:#475569;margin-top:1px;">${sub}</div>`:''}
+          <div style="font-size:.72rem;color:var(--muted,#64748b);margin-top:2px;">${label}</div>
+          ${sub?`<div style="font-size:.65rem;color:var(--muted,#475569);margin-top:1px;">${sub}</div>`:''}
         </div>`;
       }
       const dSign=net.delta>=0?'+':'';
@@ -506,6 +506,9 @@ setInterval(tick,1000);tick();
     'No signal today is better than a bad trade.',
     'Wait for the A+ setup. Let the rest go.',
   ];
+  const gh=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'})).getHours();
+  const ge=document.getElementById('hero-greet');
+  if(ge) ge.textContent=gh<12?'morning':gh<17?'afternoon':'evening';
   const q=document.getElementById('hero-quote');
   if(q) q.textContent=quotes[Math.floor(Math.random()*quotes.length)];
   fetch('/public/market/').then(r=>r.json()).then(d=>{

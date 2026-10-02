@@ -36,6 +36,7 @@ class TriggerSpec:
     target_price: float
     confidence: str = "HIGH"
     signal_ref: str = ""
+    target1_price: float | None = None
     fired: bool = False
     armed_at: float = field(default_factory=time.time)
 
@@ -70,6 +71,7 @@ class WSTrigger:
         target_price: float,
         confidence: str = "HIGH",
         signal_ref: str = "",
+        target1_price: float | None = None,
     ) -> None:
         with self._lock:
             self._trigger = TriggerSpec(
@@ -81,6 +83,7 @@ class WSTrigger:
                 entry_hi=entry_hi,
                 sl_price=sl_price,
                 target_price=target_price,
+                target1_price=target1_price,
                 confidence=confidence,
                 signal_ref=signal_ref,
             )
@@ -223,6 +226,7 @@ class WSTrigger:
                     entry_lo=ltp,
                     sl_price=spec.sl_price,
                     target_price=spec.target_price,
+                    target1_price=spec.target1_price,
                     confidence=spec.confidence,
                     signal_ref=spec.signal_ref,
                 )
@@ -267,6 +271,7 @@ def arm_trigger(
     target_price: float,
     confidence: str = "HIGH",
     signal_ref: str = "",
+    target1_price: float | None = None,
 ) -> bool:
     """
     Arm the global WebSocket trigger from signal engine.
@@ -299,5 +304,6 @@ def arm_trigger(
         target_price,
         confidence,
         signal_ref,
+        target1_price,
     )
     return True

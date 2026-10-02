@@ -130,3 +130,6 @@ page_home.txt
 *.sqlite3
 *.sqlite
 *.db
+
+# Checked-in MBIE test snapshot (recorded 5m bars/tape for 2026-09-22..25)
+!tests/fixtures/*.sqlite3

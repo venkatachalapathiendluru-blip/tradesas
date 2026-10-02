@@ -493,3 +493,44 @@ def sniper_api(request):
             "bias": sniper.bias,
         }
     )
+
+
+# ==========================================================
+# 🎯 INTRADAY SNIPER (first 5-minute candle strategy)
+# ==========================================================
+_CARD_INDEXES = ("NIFTY", "SENSEX", "BANKNIFTY")
+
+
+def _intraday_sniper_payload(index):
+    from sniper.intraday.engine import compute_intraday_sniper
+
+    return compute_intraday_sniper(index)
+
+
+@preview_for_non_pro
+def sniper_intraday_card(request, index="NIFTY"):
+    """Server-rendered Intraday Sniper signal card (polled by JS)."""
+    index = request.GET.get("index", index).upper()
+    if index not in _CARD_INDEXES:
+        index = "NIFTY"
+    payload = _intraday_sniper_payload(index)
+    return render(
+        request,
+        "sniper/intraday_sniper_card.html",
+        {
+            "active_nav": "sniper",
+            "index": index,
+            "card_indexes": _CARD_INDEXES,
+            "p": payload,
+            "provisional_on": bool(payload["focus_rules"]["provisional_enabled"]),
+        },
+    )
+
+
+def sniper_intraday_api(request):
+    """JSON endpoint for the Intraday Sniper strategy card."""
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in _CARD_INDEXES:
+        index = "NIFTY"
+    payload = _intraday_sniper_payload(index)
+    return JsonResponse(payload)

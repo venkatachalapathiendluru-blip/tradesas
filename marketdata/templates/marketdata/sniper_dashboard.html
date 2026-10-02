@@ -279,7 +279,7 @@
 <style>
 /* Basic page */
 body { font-family:'Inter',sans-serif; background:#f8f9fa; color:#111; }
-:root { --card-bg:#fff; --muted:#718096; --accent:#1f2937; }
+:root { --card-bg:#fff; }
 
 /* Bias Summary */
 .bias-summary-sticky {
@@ -289,7 +289,7 @@ body { font-family:'Inter',sans-serif; background:#f8f9fa; color:#111; }
   font-size:15px; transition:background 0.4s;
 }
 #dominant-bias { font-size:16px; font-weight:700; margin-bottom:6px; }
-.bias-progress { display:flex; height:10px; margin-top:8px; border-radius:6px; overflow:hidden; background:rgba(0,0,0,0.04); }
+.bias-progress { display:flex; height:10px; margin-top:8px; border-radius:6px; overflow:hidden; background:color-mix(in srgb,var(--shade-base,#000) 4%,transparent); }
 .bias-progress .bar { height:100%; transition:width 0.5s ease; }
 
 /* Bars */
@@ -298,7 +298,7 @@ body { font-family:'Inter',sans-serif; background:#f8f9fa; color:#111; }
 .neutral-bar { background:#a0aec0; width:0%; }
 .bias-summary-sticky.bull { background:#d4f7d4; color:#22543d; }
 .bias-summary-sticky.bear { background:#fed7d7; color:#742a2a; }
-.bias-summary-sticky.neutral { background:#edf2f7; color:#2d3748; }
+.bias-summary-sticky.neutral { background:#edf2f7; color:light-dark(#2d3748,#64748B); }
 
 
 /* Cards */
@@ -326,13 +326,13 @@ body { font-family:'Inter',sans-serif; background:#f8f9fa; color:#111; }
 /* Action chips */
 .action-buy { background:#c6f6d5; color:#22543d; padding:4px 8px; border-radius:8px; font-weight:700; }
 .action-avoid { background:#fed7d7; color:#742a2a; padding:4px 8px; border-radius:8px; font-weight:700; }
-.action-range { background:#e2e8f0; color:#2d3748; padding:4px 8px; border-radius:8px; font-weight:700; }
+.action-range { background:#e2e8f0; color:light-dark(#2d3748,#64748B); padding:4px 8px; border-radius:8px; font-weight:700; }
 
 
 .badge { padding:4px 8px; border-radius:6px; font-weight:600; font-size:12px; }
 .badge.bull { background:#d4f7d4; color:#22543d; }
 .badge.bear { background:#fed7d7; color:#742a2a; }
-.badge.neutral { background:#e2e8f0; color:#2d3748; }
+.badge.neutral { background:#e2e8f0; color:light-dark(#2d3748,#64748B); }
 
 .accordion-btn { background:#007bff; color:white; border:none; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:13px; }
 .accordion-btn:hover { background:#0056b3; }
@@ -381,10 +381,10 @@ body { font-family:'Inter',sans-serif; background:#f8f9fa; color:#111; }
 #studyChecklist li { margin:8px 0; }
 
 /* Dark mode */
-body.dark { background:#0b1220; color:#d1d5db; --card-bg:#0f1724; }
-body.dark .trades-table thead { background:#111827; color:#d1d5db; }
-body.dark .modal-panel { background:#071024; color:#d1d5db; }
-body.dark .badge.neutral { background:#1f2937; color:#e6eef6; }
+body.dark { background:var(--card,#0b1220); color:var(--text-2,#d1d5db); --card-bg:#0f1724; }
+body.dark .trades-table thead { background:var(--card,#111827); color:var(--text-2,#d1d5db); }
+body.dark .modal-panel { background:#071024; color:var(--text-2,#d1d5db); }
+body.dark .badge.neutral { background:var(--card-2,#1f2937); color:#e6eef6; }
 
 /* small screens */
 @media (max-width:700px) {

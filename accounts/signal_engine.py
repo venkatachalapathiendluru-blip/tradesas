@@ -492,6 +492,48 @@ def _get_reversal_bias(index):
 # ── MAIN SIGNAL COMPUTATION ───────────────────────────────────────────────────
 
 
+# Pre-existing news adjustment inputs. These are NOT new thresholds: they are
+# the same values the removed veto branches used, kept here so the disagreement
+# can still be reported and so a reader can see exactly where the advisory
+# boundary sits.
+NEWS_OPPOSES_CE_MAX = 25   # CE + news score below this = "strong opposition"
+NEWS_OPPOSES_PE_MIN = 75   # PE + news score above this = "strong opposition"
+NEWS_ADJ_STEP = 7          # ±1 point per this many news-score points
+NEWS_ADJ_MAX = 8           # hard bound on the adjustment, pre-existing
+
+
+def _news_adjustment(direction, news_score):
+    """Return ``(points, opposes)`` for the news-sentiment adjustment.
+
+    `points` is the pre-existing bounded score adjustment: news aligned with the
+    signal is a bonus, opposing news is a penalty, capped at ±NEWS_ADJ_MAX.
+
+    `opposes` reports whether the news score is past the strong-disagreement
+    boundary. It is ADVISORY INFORMATION ONLY. It used to be a hard veto that
+    discarded the entire consensus signal, which gave a single aggregate,
+    duplicate-sensitive 0-100 input veto authority over a 7-component
+    consensus that had already cleared its own VIX, expiry, whipsaw, OI-wall
+    and confidence gates. The disagreement is already expressed quantitatively
+    by `points` and in the operator log, so it must never again suppress the
+    signal. No threshold, weight or rule is changed by this function.
+    """
+    try:
+        news_score = float(news_score)
+    except (TypeError, ValueError):
+        return 0, False
+
+    if direction == "CE":
+        points = int((news_score - 50) / NEWS_ADJ_STEP)
+        opposes = news_score < NEWS_OPPOSES_CE_MAX
+    elif direction == "PE":
+        points = int((50 - news_score) / NEWS_ADJ_STEP)
+        opposes = news_score > NEWS_OPPOSES_PE_MIN
+    else:
+        return 0, False
+
+    return max(-NEWS_ADJ_MAX, min(NEWS_ADJ_MAX, points)), opposes
+
+
 def _compute_signal(index):
     """
     7-component consensus → one TradeSignal dict (or None).
@@ -698,23 +740,16 @@ def _compute_signal(index):
         news_score = get_news_sentiment_score()
         _bundle = get_news_intelligence()
         news_label = _bundle.get("sentiment", {}).get("label", "NEUTRAL")
-        # News aligned with signal → bonus; opposed → penalty
-        if direction == "CE":
-            news_adj = int((news_score - 50) / 7)  # +7 at 100, -7 at 0
-        elif direction == "PE":
-            news_adj = int((50 - news_score) / 7)  # +7 at 0, -7 at 100
-        news_adj = max(-8, min(8, news_adj))
-        # Block trade if news strongly contradicts direction
-        if direction == "CE" and news_score < 25:
+        news_adj, news_opposes = _news_adjustment(direction, news_score)
+        if news_opposes:
             logger.info(
-                "%s CE signal blocked — bearish news sentiment (%d)", index, news_score
+                "%s %s signal — strong opposing news sentiment (%d); "
+                "advisory only, %+d pt penalty applied (no veto)",
+                index,
+                direction,
+                news_score,
+                news_adj,
             )
-            return None
-        if direction == "PE" and news_score > 75:
-            logger.info(
-                "%s PE signal blocked — bullish news sentiment (%d)", index, news_score
-            )
-            return None
     except Exception:
         pass
 
@@ -969,6 +1004,7 @@ def _auto_resolve_previous(index: str, new_direction: str, current_spot: float) 
     are 5-10x leveraged vs spot, so we price the option at current spot).
     """
     pending = TradeSignal.objects.filter(
+            strategy_source="TREND",
         index=index,
         outcome="PENDING",
         direction__in=["CE", "PE"],
@@ -1078,6 +1114,7 @@ def _is_strike_ladder(index: str, direction: str, current_atm: int) -> bool:
     """
     today_same = list(
         TradeSignal.objects.filter(
+            strategy_source="TREND",
             index=index,
             direction=direction,
             generated_at__date=timezone.localdate(),
@@ -1107,6 +1144,7 @@ def _already_generated(index, direction, confidence_score, current_atm=None):
     step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
     pending = (
         TradeSignal.objects.filter(
+            strategy_source="TREND",
             index=index,
             outcome="PENDING",
             generated_at__date=timezone.localdate(),
@@ -1166,7 +1204,7 @@ def _already_generated(index, direction, confidence_score, current_atm=None):
 
     # Rolling cooldown — shorter after a LOSS so missed moves can be recaptured
     last_same_dir = (
-        TradeSignal.objects.filter(index=index, direction=direction)
+        TradeSignal.objects.filter(strategy_source="TREND", index=index, direction=direction)
         .order_by("-generated_at")
         .first()
     )
@@ -1225,6 +1263,7 @@ def _already_generated(index, direction, confidence_score, current_atm=None):
         .astimezone(_pytz_cap.utc)
     )
     today_signals = TradeSignal.objects.filter(
+            strategy_source="TREND",
         index=index,
         direction=direction,
         generated_at__gte=_today_start_cap,
@@ -1255,6 +1294,7 @@ def _is_whipsaw_reversal(index, new_direction, spot, confidence_score):
     opposite = "CE" if new_direction == "PE" else "PE"
     today_opp = list(
         TradeSignal.objects.filter(
+            strategy_source="TREND",
             index=index,
             direction=opposite,
             generated_at__date=timezone.localdate(),
@@ -1276,7 +1316,7 @@ def _is_whipsaw_reversal(index, new_direction, spot, confidence_score):
     _ist_ws = _pytz_ws.timezone("Asia/Kolkata")
     _now_ws = timezone.now().astimezone(_ist_ws)
     _first_signal_today = (
-        TradeSignal.objects.filter(index=index, generated_at__date=timezone.localdate())
+        TradeSignal.objects.filter(strategy_source="TREND", index=index, generated_at__date=timezone.localdate())
         .order_by("generated_at")
         .first()
     )
@@ -1318,7 +1358,7 @@ def _is_whipsaw_reversal(index, new_direction, spot, confidence_score):
 # ── ENTRY POINT ───────────────────────────────────────────────────────────────
 
 
-def generate_signals_now(rapid=False, index=None):
+def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
     """
     Generate signals for all indices, or one selected index, using the SINGLE
     master signal engine.
@@ -1682,6 +1722,7 @@ def generate_signals_now(rapid=False, index=None):
                 _dup = (
                     TradeSignal.objects.select_for_update()
                     .filter(
+                        strategy_source="TREND",
                         index=index,
                         direction=direction,
                         generated_at__gte=_cutoff_dedup,
@@ -1710,10 +1751,17 @@ def generate_signals_now(rapid=False, index=None):
                         "target2": float(sig["target2"] or 0),
                         "stop_loss": float(sig["stop_loss"] or 0),
                     }
+                    # ── Capture the full accepted-quote cache once ───────
+                    # The same payload is used for (a) LTP rescaling and
+                    # (b) extracting the immutable contract identity that
+                    # will flow downstream to buyer_setup → paper → exit.
+                    _dc = {}
+                    _row = {}
                     try:
                         from optionchain.data_cache import get as _dcg
 
-                        _row = ((_dcg(index) or {}).get("chain") or {}).get(
+                        _dc = _dcg(index) or {}
+                        _row = (_dc.get("chain") or {}).get(
                             int(sig["strike"])
                         ) or {}
                         _lltp = float(
@@ -1732,7 +1780,47 @@ def generate_signals_now(rapid=False, index=None):
                     except Exception:
                         pass
 
-                    TradeSignal.objects.create(
+                    # ── Immutable contract identity from the accepted quote ────
+                    # One authoritative identity captured here flows to:
+                    # buyer_setup → paper execution → entry provenance → exit.
+                    # These fields MUST NOT be re-resolved from a later cache
+                    # snapshot, nearest-expiry lookup, or browser selection.
+                    _sig_expiry = None
+                    _sig_ikey = ""
+                    _sig_esegment = ""
+                    _sig_lot = None
+                    _sig_q_observed = None
+                    _sig_q_age = None
+                    _sig_q_source = ""
+                    try:
+                        _exp_str = _dc.get("expiry") or ""
+                        if _exp_str:
+                            from datetime import datetime as _dt
+                            for _fmt in ("%d-%b-%Y", "%Y-%m-%d"):
+                                try:
+                                    _sig_expiry = _dt.strptime(_exp_str, _fmt).date()
+                                    break
+                                except ValueError:
+                                    continue
+                        _crow = (_dc.get("chain") or {}).get(int(sig["strike"])) or {}
+                        _sig_ikey = (
+                            _crow.get("call_instrument_key") if direction == "CE"
+                            else _crow.get("put_instrument_key")
+                        ) or ""
+                        if _sig_ikey and "|" in _sig_ikey:
+                            _sig_esegment = _sig_ikey.split("|")[0]
+                        from marketdata.models import get_index_config as _gic2
+                        _sig_lot = _gic2(index.upper()).get("lot_size")
+                        from optionchain.data_cache import get_age as _dga
+                        _sig_q_age = float(_dga(index) or 0)
+                        _sig_q_source = str(
+                            _dc.get("source") or _dc.get("data_source") or ""
+                        )
+                        _sig_q_observed = timezone.now()
+                    except Exception:
+                        pass
+
+                    _saved_signal = TradeSignal.objects.create(
                         index=index,
                         direction=direction,
                         confidence=confidence,
@@ -1757,9 +1845,19 @@ def generate_signals_now(rapid=False, index=None):
                         pattern_type=sig.get("quality_label", ""),
                         pattern_score=confidence_score,
                         event_risk="",
+                        # ── Immutable contract identity from accepted quote ──
+                        expiry=_sig_expiry,
+                        instrument_key=_sig_ikey,
+                        exchange_segment=_sig_esegment,
+                        lot_size=_sig_lot,
+                        quote_observed_at=_sig_q_observed,
+                        quote_age_s=_sig_q_age,
+                        quote_source=_sig_q_source,
                     )
                     _signal_saved = True
                     saved += 1
+                    if created_signal_ids is not None:
+                        created_signal_ids.append(_saved_signal.pk)
                     logger.info(
                         "Signal saved: %s %s [%s] score=%s VIX=%.1f grade=%s",
                         index,
@@ -1772,6 +1870,21 @@ def generate_signals_now(rapid=False, index=None):
             if not _signal_saved:
                 continue
 
+            # ── SHADOW-ONLY signal-context intelligence (advisory; never gates) ──
+            # Inspects the candidate's decision-time context AFTER the signal is
+            # canonical.  It runs asynchronously, records observations only, and
+            # can neither block nor alter this signal, AutoTrade, or execution.
+            if direction in ("CE", "PE"):
+                try:
+                    from django.conf import settings as _sc_settings
+
+                    if getattr(_sc_settings, "SIGNAL_CONTEXT_SHADOW_ENABLED", False):
+                        from marketdata.signal_context import evaluate_signal_context_task
+
+                        evaluate_signal_context_task.delay(signal_id=_saved_signal.pk)
+                except Exception as sc_err:
+                    logger.warning("Signal-context shadow dispatch failed: %s", sc_err)
+
             # ── Auto paper trade for ALL users (every signal, regardless of confidence) ──
             if direction in ("CE", "PE"):
                 try:
@@ -1781,10 +1894,14 @@ def generate_signals_now(rapid=False, index=None):
                         index=index,
                         strike=int(sig["strike"]),
                         option_type=direction,
-                        entry_price=float(sig["entry_lo"]),
-                        sl_price=float(sig["stop_loss"]),
-                        target_price=float(sig["target1"]),
-                        signal_ref=f"TradeSignal:{index}:{direction}",
+                        entry_price=float(_saved_signal.entry_lo),
+                        sl_price=float(_saved_signal.stop_loss),
+                        target_price=float(_saved_signal.target2),
+                        target1_price=float(_saved_signal.target1),
+                        signal_ref=f"TradeSignal:{_saved_signal.pk}",
+                        expiry=_sig_expiry.isoformat() if _sig_expiry else None,
+                        instrument_key=_sig_ikey,
+                        lot_size=_sig_lot,
                     )
                 except Exception as at_err:
                     logger.warning("Auto paper trade trigger failed: %s", at_err)
@@ -1798,11 +1915,17 @@ def generate_signals_now(rapid=False, index=None):
                         index=index,
                         strike=int(sig["strike"]),
                         option_type=direction,
-                        entry_price=float(sig["entry_lo"]),
-                        sl_price=float(sig["stop_loss"]),
-                        target_price=float(sig["target1"]),
+                        entry_price=float(_saved_signal.entry_lo),
+                        sl_price=float(_saved_signal.stop_loss),
+                        target_price=float(_saved_signal.target2),
+                        target1_price=float(_saved_signal.target1),
                         confidence=confidence,
-                        signal_ref=f"TradeSignal:{index}:{direction}",
+                        signal_ref=f"TradeSignal:{_saved_signal.pk}",
+                        entry_lo=float(_saved_signal.entry_lo),
+                        entry_hi=float(_saved_signal.entry_hi),
+                        expiry=_sig_expiry.isoformat() if _sig_expiry else None,
+                        instrument_key=_sig_ikey,
+                        lot_size=_sig_lot,
                     )
                 except Exception as at_err:
                     logger.warning("AutoTrade trigger failed: %s", at_err)

@@ -11,6 +11,7 @@ Auto-reconnects on disconnect. Falls back gracefully when token not available.
 import logging
 import threading
 import time
+from datetime import date
 from typing import Optional
 
 from optionchain import data_cache
@@ -25,7 +26,7 @@ INDEX_KEYS = {
 }
 
 ATM_RADIUS = 8  # strikes either side of ATM to subscribe
-RECONNECT_DELAY = 15      # seconds before first reconnect
+RECONNECT_DELAY = 3       # seconds before first reconnect
 MAX_RECONNECTS = 10       # before exponential back-off kicks in
 CIRCUIT_BREAKER_LIMIT = 20  # total failures before dead-man alert fires
 ALERT_INTERVAL = 600      # re-alert every 10 min while circuit is open
@@ -98,28 +99,31 @@ class UpstoxRealtimeFeed:
         return self._connected
 
     def resubscribe(self, instrument_keys: list[str], mode: str = "full"):
-        """Call this when ATM shifts — send updated subscription to WS.
-        Same mode split as on_open: spots full (≤50 quota), options ltpc."""
+        """Apply only subscription changes; Upstox retains removed keys otherwise."""
         if not self._ws_app or not self._connected:
             return
         try:
             import json
             import websocket as _ws
 
-            _spots = [k for k in instrument_keys if "_INDEX|" in k]
-            _opts = [k for k in instrument_keys if "_INDEX|" not in k]
-            for _mode, _keys in (("full", _spots), ("ltpc", _opts)):
-                if not _keys:
-                    continue
-                msg = {
-                    "guid": f"ws-feed-resub-{_mode}",
-                    "method": "sub",
-                    "data": {"mode": _mode, "instrumentKeys": _keys},
-                }
-                self._ws_app.send(
-                    json.dumps(msg).encode("utf-8"), opcode=_ws.ABNF.OPCODE_BINARY
-                )
-            self._subscribed_keys = set(instrument_keys)
+            wanted = set(instrument_keys)
+            removed = self._subscribed_keys - wanted
+            added = wanted - self._subscribed_keys
+            for method, changes in (("unsub", removed), ("sub", added)):
+                _spots = [k for k in changes if "_INDEX|" in k]
+                _opts = [k for k in changes if "_INDEX|" not in k]
+                for _mode, _keys in (("full", _spots), ("ltpc", _opts)):
+                    if not _keys:
+                        continue
+                    msg = {
+                        "guid": f"ws-feed-{method}-{time.monotonic_ns()}",
+                        "method": method,
+                        "data": {"mode": _mode, "instrumentKeys": _keys},
+                    }
+                    self._ws_app.send(
+                        json.dumps(msg).encode("utf-8"), opcode=_ws.ABNF.OPCODE_BINARY
+                    )
+            self._subscribed_keys = wanted
         except Exception as e:
             logger.debug("[WS-FEED] Resubscribe error: %s", e)
 
@@ -133,14 +137,14 @@ class UpstoxRealtimeFeed:
             self._auth_failed = False
             token = self._get_access_token()
             if not token:
-                logger.debug("[WS-FEED] No Upstox token yet — waiting 30s")
-                self._stop_event.wait(30)
+                logger.debug("[WS-FEED] No Upstox token yet — checking again in 2s")
+                self._stop_event.wait(2)
                 continue
 
             keys = self._build_instrument_keys()
             if not keys:
-                logger.debug("[WS-FEED] No instrument keys yet — waiting 15s")
-                self._stop_event.wait(15)
+                logger.debug("[WS-FEED] No instrument keys yet — checking again in 5s")
+                self._stop_event.wait(5)
                 continue
 
             logger.info(
@@ -500,21 +504,73 @@ class UpstoxRealtimeFeed:
             # UpstoxInstrumentCache has every key; subscribe ATM±RADIUS and
             # pre-register the reverse map so ticks resolve instantly.
             try:
-                from autotrade.services.instrument_lookup import get_instrument_key
-
-                for off in range(-ATM_RADIUS, ATM_RADIUS + 1):
-                    k_strike = int(atm + off * step)
-                    for side in ("CE", "PE"):
-                        ikey, _lot = get_instrument_key(index, k_strike, side)
-                        if ikey:
-                            keys.append(ikey)
-                            _key_map[ikey] = {
-                                "index": index,
-                                "strike": k_strike,
-                                "side": side.lower(),
-                            }
+                from autotrade.models import UpstoxInstrumentCache
+                strikes = [int(atm + off * step) for off in range(-ATM_RADIUS, ATM_RADIUS + 1)]
+                # One bounded query per index per subscription refresh. A
+                # per-strike lookup here would issue 102 DB queries every 10s.
+                records = UpstoxInstrumentCache.objects.filter(
+                    name=index,
+                    strike__in=strikes,
+                    instrument_type__in=("CE", "PE"),
+                    expiry__gte=date.today(),
+                ).order_by("expiry").values_list(
+                    "instrument_key", "strike", "instrument_type"
+                )
+                mapped = set()
+                for ikey, key_strike, key_side in records:
+                    identity = (int(float(key_strike)), key_side.upper())
+                    if identity in mapped:
+                        continue
+                    mapped.add(identity)
+                    keys.append(ikey)
+                    _key_map[ikey] = {
+                        "index": index,
+                        "strike": identity[0],
+                        "side": identity[1].lower(),
+                    }
             except Exception as _ik_exc:
                 logger.debug("[WS-FEED] instrument key lookup failed: %s", _ik_exc)
+
+        # Keep every currently open position on the broker tick stream even
+        # when it has moved outside the rolling ATM window.
+        try:
+            from autotrade.models import AutoTrade
+
+            for trade in AutoTrade.objects.filter(status="OPEN").only(
+                "index", "strike", "option_type", "instrument_token", "expiry"
+            ).iterator():
+                key = (trade.instrument_token or "").strip()
+                index = (trade.index or "").upper()
+                side = (trade.option_type or "").lower()
+                if not key and trade.expiry:
+                    # Resolve against the trade's immutable contract expiry;
+                    # nearest-expiry lookup can silently stream another option.
+                    from autotrade.models import UpstoxInstrumentCache
+
+                    key = (
+                        UpstoxInstrumentCache.objects.filter(
+                            name=index,
+                            strike=float(trade.strike),
+                            instrument_type=side.upper(),
+                            expiry=trade.expiry,
+                        )
+                        .values_list("instrument_key", flat=True)
+                        .first()
+                        or ""
+                    )
+                if (
+                    index in ("NIFTY", "SENSEX", "BANKNIFTY")
+                    and side in ("ce", "pe")
+                    and key.startswith(("NSE_FO|", "BSE_FO|"))
+                ):
+                    keys.append(key)
+                    _key_map[key] = {
+                        "index": index,
+                        "strike": int(trade.strike),
+                        "side": side,
+                    }
+        except Exception as exc:
+            logger.debug("[WS-FEED] open-position subscriptions unavailable: %s", exc)
 
         # Deduplicate
         return list(dict.fromkeys(k for k in keys if k))
@@ -534,7 +590,7 @@ class UpstoxRealtimeFeed:
         so subscriptions could not track the market even when they existed."""
         def _loop():
             while not self._stop_event.is_set():
-                self._stop_event.wait(180)
+                self._stop_event.wait(10)
                 if self._stop_event.is_set():
                     break
                 try:
@@ -654,14 +710,16 @@ def _ensure_publisher_thread():
     threading.Thread(target=_run, daemon=True, name="tick-publisher").start()
 
 
-def _publish_tick(index, spot=None, strike=None, side=None, ltp=None):
+def _publish_tick(index, spot=None, strike=None, side=None, ltp=None, instrument=None):
     payload = None
     with _push_lock:
-        buf = _push_buf.setdefault(index, {"spot": None, "ltps": {}})
+        buf = _push_buf.setdefault(index, {"spot": None, "ltps": {}, "instruments": {}})
         if spot is not None:
             buf["spot"] = spot
         if strike is not None and side and ltp:
             buf["ltps"].setdefault(int(strike), {})[side] = ltp
+            if instrument:
+                buf["instruments"][instrument] = ltp
         now = time.time()
         if now - _push_last.get(index, 0) >= _WS_PUSH_INTERVAL and (
             buf["ltps"] or buf["spot"] is not None
@@ -672,9 +730,10 @@ def _publish_tick(index, spot=None, strike=None, side=None, ltp=None):
                 "index": index,
                 "spot": buf["spot"],
                 "ltps": {str(k): v for k, v in buf["ltps"].items()},
+                "instruments": buf["instruments"],
                 "ts": round(now, 3),
             }
-            _push_buf[index] = {"spot": buf["spot"], "ltps": {}}
+            _push_buf[index] = {"spot": buf["spot"], "ltps": {}, "instruments": {}}
     if payload is None:
         return
     try:
@@ -707,6 +766,16 @@ def _update_cache_from_tick(
             if cached:
                 with data_cache._lock:
                     cached["spot"] = ltp
+                    step = STEP_MAP.get(idx, 50)
+                    cached["atm"] = round(ltp / step) * step
+                    prev_close = cached.get("prev_close") or cached.get("close")
+                    try:
+                        prev_close = float(prev_close)
+                    except (TypeError, ValueError):
+                        prev_close = 0
+                    if prev_close > 0:
+                        cached["change"] = ltp - prev_close
+                        cached["change_pct"] = (ltp - prev_close) / prev_close * 100
             # Notify VPIE listeners — zero-overhead when none registered
             if _tick_listeners:
                 import time as _t
@@ -734,13 +803,19 @@ def _update_cache_from_tick(
     strike = info["strike"]
     side = info["side"]  # "ce" or "pe"
 
+    # Fan out to browser listeners even if this strike is outside the cached
+    # display chain. Open positions still need their exact contract price.
+    _publish_tick(index, strike=strike, side=side, ltp=ltp, instrument=inst_key)
+
     cached = data_cache.get(index)
     if not cached:
+        _record_live_option_tick(inst_key, index, strike, side, ltp, broker_timestamp)
         return
 
     chain = cached.get("chain", {})
     row = chain.get(strike, chain.get(str(strike)))
     if row is None:
+        _record_live_option_tick(inst_key, index, strike, side, ltp, broker_timestamp)
         return
 
     # ltpc-mode ticks carry no depth/vol/oi — never overwrite the REST
@@ -765,13 +840,20 @@ def _update_cache_from_tick(
             if oi:
                 row["pe_oi"] = oi
 
-    _publish_tick(index, strike=strike, side=side, ltp=ltp)
-    from optionchain.live_ticks import normalize_tick, publish_tick
-    publish_tick(normalize_tick(
-        instrument=inst_key, index=index, ltp=ltp, source="upstox",
-        broker_timestamp=broker_timestamp, strike=strike, side=side,
-    ))
+    _record_live_option_tick(inst_key, index, strike, side, ltp, broker_timestamp)
 
+
+def _record_live_option_tick(inst_key, index, strike, side, ltp, broker_timestamp):
+    """Persist the canonical tick after cache mutation; Redis errors are isolated."""
+    try:
+        from optionchain.live_ticks import normalize_tick, publish_tick
+
+        publish_tick(normalize_tick(
+            instrument=inst_key, index=index, ltp=ltp, source="upstox",
+            broker_timestamp=broker_timestamp, strike=strike, side=side,
+        ))
+    except Exception as exc:
+        logger.debug("[WS-FEED] Canonical tick persistence failed: %s", exc)
 
 def _resolve_instrument(inst_key: str) -> Optional[dict]:
     """

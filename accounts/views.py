@@ -8,6 +8,7 @@ import urllib.parse
 import requests
 
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth import login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
@@ -20,6 +21,7 @@ from django.views.decorators.http import require_POST, require_GET
 from django_ratelimit.decorators import ratelimit
 
 from .models import UserProfile, Subscription, TradeSignal, APIToken
+from . import pin_security
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +42,18 @@ def _get_or_create_subscription(user):
     if created and not user.is_staff and not user.is_superuser:
         sub.start_trial(days=7)
     return sub
+
+
+def _normalize_in_phone(raw):
+    """Indian mobile → 10 digits ('+91 98765-43210' → '9876543210'); '' if invalid."""
+    import re as _re
+
+    digits = _re.sub(r"\D", "", raw or "")
+    if len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    elif len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    return digits if _re.fullmatch(r"[6-9]\d{9}", digits) else ""
 
 
 def _ensure_profile(user, google_id=None, avatar=None):
@@ -241,9 +255,13 @@ def register_page(request):
         email = request.POST.get("email", "").strip()
         password = request.POST.get("password", "").strip()
         password2 = request.POST.get("password2", "").strip()
+        raw_phone = request.POST.get("phone", "").strip()
+        phone = _normalize_in_phone(raw_phone)
 
         if not username or not email or not password:
             error = "Username, email and password are required."
+        elif raw_phone and not phone:
+            error = "Enter a valid 10-digit Indian mobile number."
         elif password != password2:
             error = "Passwords do not match."
         elif len(password) < 6:
@@ -262,7 +280,10 @@ def register_page(request):
                 user.last_name = parts[1] if len(parts) > 1 else ""
                 user.save()
             _get_or_create_subscription(user)
-            _ensure_profile(user)
+            _profile = _ensure_profile(user)
+            if phone:
+                _profile.phone = phone
+                _profile.save(update_fields=["phone"])
             login(request, user)
             from accounts.welcome_email import send_welcome_email, notify_admin_new_user
 
@@ -2261,9 +2282,179 @@ def strategy_builder(request):
 # ── Token Login ───────────────────────────────────────────────────────────────
 
 
+# ── Password reset ───────────────────────────────────────────────────────────
+# There was no way to recover a forgotten password at all: no reset view, no
+# reset template, nothing in the login card. A user who forgot their password
+# had to ask support for a manual fix.
+
+_RESET_VALIDITY_HOURS = 24
+
+
+@ensure_csrf_cookie
+def forgot_password(request):
+    """Email a time-limited reset link.
+
+    Always reports success, whether or not the address exists. A different
+    response for "no such user" turns this form into a way to harvest the
+    customer list.
+    """
+    if request.method != "POST":
+        return render(request, "accounts/password_reset.html", {"stage": "request"})
+
+    # Checked here rather than via the @ratelimit decorator: block=True answers
+    # a blocked browser POST with a bare 403 page, and "try again in a minute"
+    # is all the user is told. The PIN endpoint returns JSON 429; this one keeps
+    # the user on the form.
+    from django_ratelimit.core import is_ratelimited
+    limited = is_ratelimited(
+        request, group="forgot-password", key="ip", rate="5/m", method="POST",
+        increment=True,
+    )
+    if limited:
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "request", "error": "Too many reset requests. Please wait a minute and try again."},
+            status=429,
+        )
+
+    email = (request.POST.get("email") or "").strip().lower()
+    if email:
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user:
+            _send_password_reset_email(user, request)
+    return render(
+        request,
+        "accounts/password_reset.html",
+        {"stage": "sent", "sent": True, "email": email},
+    )
+
+
+@ensure_csrf_cookie
+def reset_password(request, uidb64, token):
+    """Set a new password from a reset link. Invalid links never render a form."""
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_str
+    from django.utils.http import urlsafe_base64_decode
+
+    try:
+        uid = force_str(urlsafe_base64_decode(uidb64))
+        user = User.objects.get(pk=uid)
+    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+        user = None
+
+    # default_token_generator also encodes the last password hash, so using a
+    # link after a password change invalidates it.
+    if user is None or not default_token_generator.check_token(user, token):
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "invalid"},
+        )
+
+    if request.method != "POST":
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "set", "uidb64": uidb64, "token": token},
+        )
+
+    pwd = request.POST.get("password") or ""
+    pwd2 = request.POST.get("password2") or ""
+    error = ""
+    if len(pwd) < 8:
+        error = "Password must be at least 8 characters."
+    elif pwd != pwd2:
+        error = "The two passwords do not match."
+    if error:
+        return render(
+            request,
+            "accounts/password_reset.html",
+            {"stage": "set", "uidb64": uidb64, "token": token, "error": error},
+        )
+
+    user.set_password(pwd)
+    user.save(update_fields=["password"])
+    # A reset means the old session may be compromised — end it, and end every
+    # other session too, then let them sign in with the new password.
+    _destroy_user_sessions(user)
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    from accounts.models import UserAuditLog
+    UserAuditLog.log("PASSWORD_CHANGED", user=user, request=request)
+    return render(request, "accounts/password_reset.html", {"stage": "done"})
+
+
+def _send_password_reset_email(user, request):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.core.mail import send_mail
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+
+    uid = urlsafe_base64_encode(force_bytes(user.pk))
+    tk = default_token_generator.make_token(user)
+    link = request.build_absolute_uri(f"/reset-password/{uid}/{tk}/")
+    from django.conf import settings
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    mins = _RESET_VALIDITY_HOURS * 60
+    try:
+        send_mail(
+            subject="Reset your TradeAssist Pro password",
+            message=(
+                f"Hi {user.first_name or user.username},\n\n"
+                f"Use the link below to choose a new password. "
+                f"It expires in {_RESET_VALIDITY_HOURS} hours ({mins} minutes) "
+                f"and can only be used once.\n\n"
+                f"{link}\n\n"
+                f"If you did not ask for this, you can ignore this email — "
+                f"your password has not changed."
+            ),
+            from_email=getattr(settings, "DEFAULT_FROM_EMAIL", "noreply@tradeassist.app"),
+            recipient_list=[user.email],
+            fail_silently=True,
+        )
+    except Exception as exc:  # never 500 the form on a mail outage
+        logger.warning("[RESET] could not send reset email to %s: %s", user.pk, exc)
+
+
+def _pin_lock_message(seconds: int) -> str:
+    """Human lockout copy. Minutes when it is long enough to matter."""
+    minutes = max(1, round(seconds / 60))
+    if minutes >= 2:
+        return (
+            f"Too many failed PIN attempts. Try again in {minutes} minutes, "
+            "or sign in with your password."
+        )
+    return f"Too many failed PIN attempts. Try again in {max(1, round(seconds))}s."
+
+
 @require_POST
 def pin_login(request):
-    """Quick login with email + PIN — returns session cookie."""
+    """Quick login with email + PIN — returns session cookie.
+
+    Rate limited per IP and locked per account (see accounts/pin_security) —
+    this endpoint hands out a full session from a 4-8 character secret, so it
+    needs the same protection as the password form, which it previously lacked.
+    """
+    # Checked here rather than via @ratelimit(block=True): block=True answers a
+    # JSON endpoint with a 403 HTML error page, which the sign-in card cannot
+    # read — it fell through to "Network error. Please try again." and the user
+    # never learned they were being throttled.
+    from django_ratelimit.core import is_ratelimited
+    if is_ratelimited(
+        request, group="pin-login", key="ip", rate="10/m", method="POST",
+        increment=True,
+    ):
+        return JsonResponse(
+            {
+                "error": "Too many PIN attempts from this network. Try again in a minute, or sign in with your password.",
+                "retry_after": 60,
+            },
+            status=429,
+        )
+
     try:
         body = json.loads(request.body)
         email = body.get("email", "").strip().lower()
@@ -2288,13 +2479,47 @@ def pin_login(request):
             raise User.DoesNotExist
         profile = user.profile
     except (User.DoesNotExist, UserProfile.DoesNotExist):
+        # Deliberately identical to the bad-PIN response below: telling the
+        # caller "no such account" would turn this into an account enumerator.
         return JsonResponse({"error": "Invalid credentials"}, status=401)
+
+    locked = pin_security.lock_remaining(user.pk)
+    if locked:
+        return JsonResponse(
+            {"error": _pin_lock_message(locked), "retry_after": locked},
+            status=429,
+        )
+
+    cool = pin_security.cooldown_remaining(user.pk)
+    if cool:
+        return JsonResponse(
+            {"error": f"Too many attempts. Wait {cool}s and try again.",
+             "retry_after": cool},
+            status=429,
+        )
 
     if not profile.login_pin_enabled or not profile.check_login_pin(pin):
+        count =         pin_security.register_failure(user.pk)
+        from accounts.models import UserAuditLog
+        UserAuditLog.log(
+            "LOGIN_FAIL", user=user, request=request,
+            detail={"method": "pin", "failures": count}, success=False,
+        )
+        if count >= pin_security.PIN_MAX_FAILURES:
+            return JsonResponse(
+                {"error": _pin_lock_message(pin_security.PIN_LOCK_SECONDS),
+                 "retry_after": pin_security.PIN_LOCK_SECONDS},
+                status=429,
+            )
         return JsonResponse({"error": "Invalid credentials"}, status=401)
 
+    pin_security.register_success(user.pk)
     _get_or_create_subscription(user)
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    from accounts.models import UserAuditLog
+    UserAuditLog.log(
+        "LOGIN_OK", user=user, request=request, detail={"method": "pin"}
+    )
     redirect_url = _safe_redirect_url(request)
     return JsonResponse({"ok": True, "redirect": redirect_url})
 
@@ -2366,39 +2591,6 @@ def regenerate_token(request):
     token_obj, _ = APIToken.objects.get_or_create(user=request.user)
     token_obj.regenerate()
     return JsonResponse({"ok": True, "token": token_obj.key})
-
-
-@require_POST
-def token_login_form(request):
-    """Form-based token login (non-AJAX fallback)."""
-    key = request.POST.get("token", "").strip()
-    if not key:
-        return render(
-            request,
-            "accounts/login.html",
-            {
-                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-                "error": "Please enter your API token.",
-                "active_tab": "token",
-            },
-        )
-    try:
-        token_obj = APIToken.objects.select_related("user").get(key=key, is_active=True)
-    except APIToken.DoesNotExist:
-        return render(
-            request,
-            "accounts/login.html",
-            {
-                "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
-                "error": "Invalid or inactive API token.",
-                "active_tab": "token",
-            },
-        )
-    token_obj.last_used = timezone.now()
-    token_obj.save(update_fields=["last_used"])
-    _get_or_create_subscription(token_obj.user)
-    login(request, token_obj.user, backend="django.contrib.auth.backends.ModelBackend")
-    return redirect(_safe_redirect_url(request))
 
 
 # ── Signal History / Listing Page ─────────────────────────────────────────────
@@ -2501,7 +2693,7 @@ def signals_page(request):
 
     # Server-side filters.
     _engine_f = request.GET.get("engine", "").strip().upper()
-    if _engine_f in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS"):
+    if _engine_f in ("TREND", "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "HARMONICS", "OCCHAIN", "NEWS"):
         _hist_qs = _hist_qs.filter(strategy_source=_engine_f)
     _side_f = request.GET.get("side", "").strip().upper()
     if _side_f in ("CE", "PE"):
@@ -2568,7 +2760,7 @@ def signals_page(request):
     _OUT_LBL = {
         "WIN_T2": "T2 Hit",
         "WIN_T1": "T1 Hit",
-        "LOSS": "SL Hit",
+        "LOSS": "Loss",
         "EXPIRED": "Expired",
         "PENDING": "Open",
     }
@@ -2622,7 +2814,17 @@ def signals_page(request):
             ),
             "gen_date": gen_ist.strftime("%Y-%m-%d"),
             "gen_iso": gen_ist.strftime("%Y-%m-%d %H:%M"),
-            "is_trading_day": _is_nse_trading_date(gen_ist.date()),
+            # TREND signals are generated only during the live session. Keep
+            # pre/post-session rows visible for audit, but out of performance
+            # figures (date-only filtering admitted synthetic/off-hours rows).
+            "is_trading_day": (
+                _is_nse_trading_date(gen_ist.date())
+                and (
+                    strategy != "TREND"
+                    or (gen_ist.hour, gen_ist.minute) >= (9, 30)
+                    and (gen_ist.hour, gen_ist.minute) <= (15, 25)
+                )
+            ),
             "time_str": gen_ist.strftime("%H:%M"),
             "weekday": gen_ist.strftime("%a"),
             "resolved_at_str": (
@@ -2819,7 +3021,7 @@ def signals_page(request):
     # Contract (2026-09-12): a day aggregates ONLY trading-day signals; DAY P&L is
     # the arithmetic sum of stored per-signal pnl_pct over that day's RESOLVED
     # rows (missing pnl skipped, never zeroed → all-missing day shows "—"); day
-    # win rate = wins ÷ (wins + SL hits + expired), same formula as the top bar.
+    # Win rate = wins ÷ (wins + losses + expired), same formula as the top bar.
     daily_sorted = sorted(
         (r for r in trading_rows),
         key=lambda r: r["gen_iso"],
@@ -3053,6 +3255,24 @@ def _admin_required(view_func):
     return _inner
 
 
+def _superuser_required(view_func):
+    """Stricter gate than _admin_required — superuser only.
+
+    Used for the mutating admin actions (activate/deactivate, staff toggle,
+    subscription changes, delete) on /admin-panel/users/.
+    """
+    @wraps(view_func)
+    def _inner(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return redirect(f"/login/?next={request.path}")
+        if not request.user.is_superuser:
+            messages.error(request, "Super admin access required for this action.")
+            return redirect("/dashboard/")
+        return view_func(request, *args, **kwargs)
+
+    return _inner
+
+
 # Admin display prices in ₹ (do NOT shadow PLAN_PRICES above — that is the
 # paise billing table used by razorpay_subscribe / coupon_validate).
 # Mirror the ACTIVE plans in accounts.models.Subscription (daily/monthly/
@@ -3106,10 +3326,19 @@ def admin_users(request):
 
     sub_map = _subscription_map()
     atp_map = {a.user_id: a for a in AutoTradeProfile.objects.all()}
+    phone_map, verified_ids = {}, set()
+    for _uid, _ph, _ver in UserProfile.objects.exclude(phone__isnull=True).exclude(
+        phone=""
+    ).values_list("user_id", "phone", "phone_verified"):
+        phone_map[_uid] = _ph
+        if _ver:
+            verified_ids.add(_uid)
 
     qs = User.objects.all().order_by("-date_joined")
     if q:
-        qs = qs.filter(Q(email__icontains=q) | Q(username__icontains=q))
+        qs = qs.filter(
+            Q(email__icontains=q) | Q(username__icontains=q) | Q(profile__phone__icontains=q)
+        )
     if plan_filter:
         ids = [uid for uid, s in sub_map.items() if s.plan == plan_filter]
         qs = qs.filter(id__in=ids)
@@ -3137,6 +3366,8 @@ def admin_users(request):
                 "id": u.id,
                 "email": u.email or u.username,
                 "username": u.username,
+                "phone": phone_map.get(u.id, ""),
+                "phone_verified": u.id in verified_ids,
                 "joined": joined_ist,
                 "last_login": last_login_ist,
                 "plan": sub.plan if sub else "free",
@@ -3179,9 +3410,158 @@ def admin_users(request):
             "plan_filter": plan_filter,
             "status_filter": status_filter,
             "q": q,
+            "is_super": request.user.is_superuser,
             "sub": None,
         },
     )
+
+
+# Valid values for the "action" field posted from the Actions column
+# (button labels live in admin_users.html — this is the server-side whitelist)
+ADMIN_USER_ACTIONS = frozenset(
+    {
+        "toggle_active",
+        "toggle_staff",
+        "toggle_superuser",
+        "grant_pro",
+        "cancel_sub",
+        "delete",
+    }
+)
+
+
+def _destroy_user_sessions(user):
+    """Force-logout a user on every session backend (db, cache, cached_db)."""
+    from importlib import import_module
+
+    from django.contrib.sessions.models import Session
+
+    try:
+        engine = import_module(settings.SESSION_ENGINE)
+        for row in Session.objects.filter(user_id=user.pk).only("session_key"):
+            engine.SessionStore(row.session_key).delete()
+    except Exception:
+        # Never let session cleanup block the admin action
+        pass
+
+
+@_superuser_required
+@require_POST
+def admin_user_action(request):
+    """Row-level user management from /admin-panel/users/ (superuser only)."""
+    action = request.POST.get("action", "")
+    back = request.POST.get("next") or "/admin-panel/users/"
+    if not url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}):
+        back = "/admin-panel/users/"
+
+    if action not in ADMIN_USER_ACTIONS:
+        messages.error(request, "Unknown action.")
+        return redirect(back)
+
+    try:
+        target = User.objects.get(pk=int(request.POST.get("user_id")))
+    except (User.DoesNotExist, TypeError, ValueError):
+        messages.error(request, "User not found.")
+        return redirect(back)
+
+    label = target.email or target.username
+    is_self = target.pk == request.user.pk
+
+    # ── self-protection: never let a super admin lock themselves out ──
+    if is_self and action in (
+        "toggle_active",
+        "toggle_staff",
+        "toggle_superuser",
+        "delete",
+    ):
+        messages.error(request, "You cannot apply that action to your own account.")
+        return redirect(back)
+
+    if action == "toggle_active":
+        target.is_active = not target.is_active
+        target.save(update_fields=["is_active"])
+        if target.is_active:
+            messages.success(request, f"{label} activated.")
+        else:
+            # Kick any live sessions — Django's auth backend only blocks new
+            # logins for inactive users, existing sessions survive otherwise.
+            _destroy_user_sessions(target)
+            messages.success(request, f"{label} deactivated and logged out.")
+
+    elif action == "toggle_staff":
+        if target.is_superuser:
+            messages.error(request, "Revoke Super Admin first, then change Staff.")
+            return redirect(back)
+        target.is_staff = not target.is_staff
+        target.save(update_fields=["is_staff"])
+        state = "granted" if target.is_staff else "revoked"
+        messages.success(request, f"Staff {state} for {label}.")
+
+    elif action == "toggle_superuser":
+        if target.is_superuser:
+            # Never leave the platform with zero super admins.
+            others = User.objects.filter(
+                is_superuser=True, is_active=True
+            ).exclude(pk=target.pk)
+            if not others.exists():
+                messages.error(
+                    request,
+                    f"{label} is the last active Super Admin — promote another "
+                    f"Super Admin before revoking this one.",
+                )
+                return redirect(back)
+            # Demotion steps down one level only — is_staff is left untouched so
+            # the account keeps read-only admin-panel access.
+            target.is_superuser = False
+            target.save(update_fields=["is_superuser"])
+            messages.success(request, f"Super Admin revoked for {label} (now Staff).")
+        else:
+            # is_staff gates Django admin login — a superuser without it cannot
+            # actually use the admin, so always set both when promoting.
+            target.is_superuser = True
+            target.is_staff = True
+            target.save(update_fields=["is_superuser", "is_staff"])
+            messages.success(request, f"{label} is now a Super Admin.")
+
+    elif action == "grant_pro":
+        sub, _ = Subscription.objects.get_or_create(
+            user=target, defaults={"plan": Subscription.PLAN_FREE}
+        )
+        plan = request.POST.get("plan") or Subscription.PLAN_MONTHLY
+        try:
+            days = int(request.POST.get("days") or 30)
+        except (TypeError, ValueError):
+            days = 30
+        days = max(1, min(days, 3650))
+        if plan not in dict(Subscription.PLAN_CHOICES):
+            plan = Subscription.PLAN_MONTHLY
+        sub.activate(plan, days=days)
+        sub.algo_slots = Subscription.ALGO_SLOTS_BY_PLAN.get(plan, 0)
+        sub.save(update_fields=["algo_slots", "updated_at"])
+        messages.success(request, f"{label} → {sub.plan} active for {days} days.")
+
+    elif action == "cancel_sub":
+        sub, created = Subscription.objects.get_or_create(
+            user=target, defaults={"plan": Subscription.PLAN_FREE}
+        )
+        if created:
+            messages.info(request, f"{label} has no subscription to cancel.")
+        else:
+            sub.plan = Subscription.PLAN_FREE
+            sub.status = Subscription.STATUS_CANCELLED
+            sub.active_until = None
+            sub.algo_slots = 0
+            sub.save(
+                update_fields=["plan", "status", "active_until", "algo_slots", "updated_at"]
+            )
+            messages.success(request, f"Subscription cancelled for {label}.")
+
+    elif action == "delete":
+        username = target.username
+        target.delete()
+        messages.success(request, f"User {username} and all related data deleted.")
+
+    return redirect(back)
 
 
 @_admin_required
@@ -3384,7 +3764,13 @@ def admin_pnl(request):
         losses_t = closed.filter(exit_reason="SL").count()
         gross_pnl = float(trades.aggregate(s=Sum("pnl"))["s"] or 0)
         brok = float(trades.aggregate(s=Sum("brokerage"))["s"] or 0)
-        net_pnl = float(trades.aggregate(s=Sum("net_pnl"))["s"] or gross_pnl - brok)
+        # Sum("net_pnl") silently SKIPS the NULL rows (every trade closed before
+        # net_pnl was persisted), so a mixed population reported a partial net.
+        # net_pnl_value() derives per row, which the aggregate cannot do.
+        net_pnl = round(
+            sum(t.net_pnl_value() for t in trades.only("pnl", "net_pnl", "brokerage", "taxes", "paper_trade")),
+            2,
+        )
         live_trades = trades.filter(paper_trade=False)
         sub = sub_map.get(u.id)
         user_pnl.append(

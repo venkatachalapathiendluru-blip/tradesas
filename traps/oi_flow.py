@@ -72,20 +72,28 @@ def take_snapshot(index: str) -> int:
             strike = int(float(strike_key))
         except (ValueError, TypeError):
             continue
+        # Immutable exact-contract identity per side, taken verbatim from the
+        # canonical cache. One strike row carries BOTH contracts, so each side's
+        # key is captured separately; the legacy singular `instrument_key` stays
+        # unpopulated. `cache_expiry_date` returns None when the row supplies no
+        # parseable expiry — identity is preserved as absent, never fabricated.
         snapshots.append(
             OISnapshot(
                 index=idx,
                 strike=strike,
                 timestamp=now,
                 spot=spot,
+                expiry=data_cache.cache_expiry_date(row.get("expiry")),
+                call_instrument_key=row.get("call_instrument_key") or "",
+                put_instrument_key=row.get("put_instrument_key") or "",
                 call_oi=int(row.get("ce_oi", 0) or 0),
                 put_oi=int(row.get("pe_oi", 0) or 0),
                 call_volume=int(row.get("call_vol", 0) or 0),
                 put_volume=int(row.get("put_vol", 0) or 0),
                 call_iv=float(row.get("ce_iv", 0) or 0),
                 put_iv=float(row.get("put_iv", 0) or 0),
-                call_ltp=float(row.get("ce_ltp", 0) or 0),
-                put_ltp=float(row.get("pe_ltp", 0) or 0),
+                call_ltp=float(row.get("ce", row.get("ce_ltp", 0)) or 0),
+                put_ltp=float(row.get("pe", row.get("pe_ltp", 0)) or 0),
                 call_bid=float(row.get("call_bid", 0) or 0),
                 call_ask=float(row.get("call_ask", 0) or 0),
                 put_bid=float(row.get("put_bid", 0) or 0),

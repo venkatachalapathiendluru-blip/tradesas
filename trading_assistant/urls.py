@@ -42,6 +42,9 @@ urlpatterns = [
     path("traps/", include("traps.urls", namespace="traps")),
     # Copy Trading
     path("copy-trading/", include("copytrade.urls", namespace="copytrade")),
+    # CAI — Continuous AI Improvement platform
+    path("cai/", include("cai.urls", namespace="cai")),
+    path("jarvis/", include("jarvis.urls", namespace="jarvis")),
     # Public API v1 (token-authenticated)
     path("api/v1/", include("publicapi.urls")),
 ]

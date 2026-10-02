@@ -12,10 +12,13 @@ No API key needed — uses public RSS feeds only.
 """
 
 import hashlib
+import html as _html
 import logging
 import re
 import calendar
-from datetime import datetime, timedelta
+import socket
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone as dt_timezone
 from typing import Optional
 
 import feedparser
@@ -108,7 +111,7 @@ BULLISH_KW = {
     "expanding": 1,
     "higher": 1,
     "outperform": 1,
-    "rebound": 1.5,
+    "rebound": 2,
     "strong earnings": 2,
     "breakout": 2.5,
     "hits high": 1.5,
@@ -122,31 +125,47 @@ BULLISH_KW = {
     "fed holds": 1,
     "fed holds steady": 1.5,
     # India macro bullish
-    "gift nifty": 2,
+    # (Removed "gift nifty": 2 — the instrument's NAME carried +2 bull, so
+    # "GIFT Nifty signals weak opening" scored BULLISH. GIFT Nifty is a
+    # TARGET proxy, handled by _EQUITY_TARGET_RE; its direction comes from
+    # the verb in the same clause. "gift nifty up" is explicit and stays.)
     "gift nifty up": 2.5,
     "good monsoon": 2.5,
     "normal monsoon": 2,
-    "gst collection": 1.5,
     "gst rises": 2,
     "pmi expansion": 2,
     "pmi rises": 1.5,
     "credit growth": 1.5,
     "banking rally": 2,
-    "gold rally": 1.5,
     "domestic inflow": 2,
     "sip inflow": 2,
     "mutual fund inflow": 2,
-    "retail investor": 1,
     "record dip": 1.5,
     "dii buying": 2.5,
-    "domestic institutional": 1.5,
-    "nai bhavishya": 1.5,
     "infrastructure push": 1.5,
     "manufacturing boom": 2,
     "exports rise": 1.5,
     "cad narrows": 1.5,
     "current account surplus": 2,
     "fiscal deficit narrows": 1.5,
+    "rate cuts": 2.5,
+    "repo rate cut": 3.5,
+    "cuts repo rate": 3.5,
+    "cuts rate": 2,
+    "cut rates": 2,
+    "cuts policy rate": 3.5,
+    "policy rate cut": 3,
+    "winning streak": 2.5,
+    "record close": 2.5,
+    "records high": 2.5,
+    "new highs": 2,
+    "bull market": 2.5,
+    "records a high": 2,
+    # Common move verbs that were missing (2026-09-30 audit: "Molbio soars 9%"
+    # was NEUTRAL while "Molbio rallies 9%" was BULLISH). Subject-dependent.
+    "jump": 2, "jumps": 2, "jumped": 2, "soars": 2, "soared": 2, "rallies": 2,
+    "rallied": 2, "rose": 1, "rebounds": 2, "rebounded": 2,
+    "upper circuit": 2, "bumper debut": 2,
 }
 
 BEARISH_KW = {
@@ -189,7 +208,6 @@ BEARISH_KW = {
     "trade war": 2.5,
     "geopolitical": 2,
     # Fed/macro bearish signals (US rate expectations → NIFTY headwinds)
-    "rate expectation": 2,
     "dollar rises": 2,
     "dollar strengthens": 2,
     "us bond yield": 1.5,
@@ -218,7 +236,6 @@ BEARISH_KW = {
     "industrial production falls": 2,
     "iip falls": 1.5,
     "cad widens": 2,
-    "current account deficit": 2,
     "fiscal deficit widens": 1.5,
     "gdp slowdown": 2.5,
     "gdp growth slows": 2,
@@ -232,17 +249,237 @@ BEARISH_KW = {
     "mutual fund outflow": 2,
     "sip outflow": 1.5,
     "retail selling": 1.5,
-    "gold surge": 1.5,
-    "gold price rises": 1,
     "inflation rises": 2,
-    "cpi inflation": 2,
-    "food inflation": 2.5,
-    "retail inflation": 2,
-    "wholesale inflation": 1.5,
-    "sbi": 1,
-    "prab": 1,
+    "tariffs": 2.5,
+    "losing streak": 2.5,
+    "new lows": 2,
+    "bear market": 2.5,
+    "hits a low": 2,
+    "records low": 2,
+    "raises repo rate": 2.5,
+    "repo rate hike": 3.5,
+    "hikes repo rate": 3.5,
+    "policy rate hike": 3.5,
+    # Missing move verbs (subject-dependent) and F&O positioning language
+    # ("worst September F&O series in 25 years … FII bearish bets" scored 0).
+    "dips": 1.5, "dipped": 1.5, "slumps": 2.5, "slumped": 2.5, "plunges": 3,
+    "plunged": 3, "lower circuit": 2, "bleed": 2, "bleeds": 2,
+    "bearish bets": 2.5, "worst f&o series": 2.5, "short positions": 2,
+    "shorts hit": 2,
 }
 
+# ── Negation handling ─────────────────────────────────────────────────────────
+# When one of these tokens appears within the short window BEFORE a sentiment
+# keyword, the keyword's contribution is FLIPPED. Fixes classics like
+# "no rate cut" (was netting BULLISH) and "rate-hike worries recede".
+NEGATORS = (
+    # "snapping an 8-day losing streak" ends the streak (2026-09-30 audit)
+    "snapping",
+    "snaps",
+    "snapped",
+    "not",
+    "no",
+    "without",
+    "unlikely",
+    "unlikely to",
+    "rules out",
+    "ruled out",
+    "rule out",
+    "fails",
+    "fails to",
+    "refuses",
+    "resists",
+    "recede",
+    "recedes",
+    "eases",
+    "eased",
+    "fades",
+    "doubt",
+    "doubts",
+    "damp",
+    "dampens",
+    "unwinds",
+    # "Trump exempts India from tariffs" is relief, not a tariff hit.
+    "exempts",
+    "exempted",
+)
+NEGATOR_WINDOW = 4  # tokens to look back before a keyword
+
+# ── Target-scoped direction (evidence-first) ─────────────────────────────────
+# The row score is DIRECTIONAL EVIDENCE FOR INDIAN INDICES (NIFTY/SENSEX),
+# not article sentiment. Two kinds of lexicon entries exist:
+#
+#  * MECHANISM terms ("fii selling", "repo rate cut", "rupee falls",
+#    "dollar strengthens", the crude cost-spike rule …) already encode their
+#    documented transmission to Indian indices; they count wherever they occur.
+#
+#  * SUBJECT-DEPENDENT terms below are generic price-move / tone words whose
+#    polarity belongs to whatever the clause is about. "Gold heads for monthly
+#    decline", "Euro falls", "Oil climbs", "Gold's record rally" are moves in
+#    OTHER assets; they only count when the SAME clause names an Indian-equity
+#    target (_EQUITY_TARGET_RE). No mapping from a non-equity move to NIFTY is
+#    created here — without a mechanism term the target stays NEUTRAL (0 pts).
+#
+# Removed from the lexicons (entity/topic names with no direction, proven on
+# live headlines — "GIFT Nifty signals weak opening" scored +2 BULL):
+#   "gift nifty", "sbi", "prab" (BANKING category words leaked into
+#   BEARISH_KW), "retail investor", "domestic institutional", "nai bhavishya",
+#   release labels whose direction depends on the print — "gst collection",
+#   "cpi inflation", "retail inflation", "wholesale inflation", "food
+#   inflation", "current account deficit", "rate expectation" (directional
+#   variants such as "inflation rises", "gst rises", "cad widens", "rate cut
+#   expectation", "fed hawkish" remain) — and the mutually
+#   contradictory gold pair "gold rally" (+) vs "gold surge"/"gold price
+#   rises" (−): the same move carried opposite NIFTY signs, so neither is an
+#   evidence-backed transmission.
+SUBJECT_DEPENDENT_KW = frozenset({
+    # bullish-side generic moves / tone
+    "record high", "all time high", "historic rally", "surge", "surges",
+    "surged", "rally", "gains", "bullish", "recovery", "rises", "climbs",
+    "upside", "bounce", "growth", "positive", "expansion", "expands",
+    "expanding", "higher", "outperform", "rebound", "breakout", "hits high",
+    "winning streak", "record close", "records high", "new highs",
+    "records a high",
+    # bearish-side generic moves / tone
+    "crash", "record low", "sell-off", "selloff", "bearish", "fall", "falls",
+    "fell", "falling", "drop", "drops", "dropped", "decline", "loss", "weak",
+    "slowdown", "lower", "underperform", "pressure", "concern", "uncertainty",
+    "losing streak", "new lows", "hits a low", "records low",
+    # geopolitical / trade TOPIC words: an event is not a direction. Audit
+    # 2026-09-30: 34/37 geopolitical-only Bear rows had no Indian-equity link
+    # ("God of War pre-orders", "US, China reach tariff cuts", "Iran open to
+    # diplomacy to end the war"). They keep their existing weight when the
+    # same clause names Indian equities ("Nifty falls as Iran sanctions raise
+    # risks for Indian equities").
+    "war", "conflict", "sanctions", "crisis", "tension", "geopolitical",
+    "tariff", "tariffs", "trade war",
+    # move verbs added 2026-09-30 — only Indian-equity moves count
+    "jump", "jumps", "jumped", "soars", "soared", "rallies", "rallied", "rose",
+    "rebounds", "rebounded", "dips", "dipped", "slumps", "slumped",
+    "plunges", "plunged", "bleed", "bleeds",
+})
+
+# Indian-equity targets. GIFT/SGX Nifty are index-futures proxies for NIFTY.
+_EQUITY_TARGET_RE = re.compile(
+    r"\b(nifty|sensex|bank ?nifty|finnifty|midcap|smallcap|dalal street|d-street|"
+    r"indian (?:equit(?:y|ies)|stocks?|shares|markets?)|stock ?markets?|"
+    r"share ?markets?|equit(?:y|ies)|stocks?|shares|indices|bourses?|markets?)\b"
+)
+# A bare "market(s)" preceded by one of these is NOT Indian equity.
+_NON_EQUITY_MARKET_RE = re.compile(
+    r"\b(oil|crude|gold|bullion|bond|bonds|debt|currency|forex|fx|commodity|"
+    r"commodities|metal|metals|energy|treasury|money|credit|housing|property|"
+    r"labou?r|jobs?|asian|global|world|us|u\.s\.|european|chinese|japanese)\s+markets?\b"
+    # "distillate stocks fell" = inventories, not equities
+    r"|\b(distillate|gasoline|crude|diesel|fuel|grain|wheat|sugar)\s+stocks?\b"
+)
+# Foreign equity venues: a clause naming these without an Indian index is a
+# global cue, not direct Indian-index evidence.
+_FOREIGN_EQUITY_RE = re.compile(
+    r"\b(wall street|dow|s&p|nasdaq|nikkei|kospi|hang seng|shanghai|ftse|dax|"
+    r"stoxx|asian|european|us stocks|u\.s\. stocks|global stocks|"
+    r"china|chinese|hong kong)\b"
+    # "US semiconductor shares", "American tech stocks", "U.S. shares"
+    r"|\b(?:us|u\.s\.|american)\s+(?:[a-z-]+\s+){0,2}(?:stocks?|shares|equit(?:y|ies))\b"
+)
+_INDIAN_EXPLICIT_RE = re.compile(
+    r"\b(nifty|sensex|bank ?nifty|dalal street|d-street|bse|nse)\b"
+)
+# Clause boundaries: punctuation plus conjunctions that introduce a new subject
+# ("Nifty falls AS crude surges", "… AFTER record high", "… AMID war fears").
+_CLAUSE_SPLIT_RE = re.compile(
+    r"[.!?;:|\n,]|\s[-–—]\s|\b(?:even as|as|while|but|amid|amidst|after|despite|"
+    r"though|although|whereas)\b"
+)
+
+
+def _clause_at(text: str, pos: int) -> str:
+    """The clause of `text` containing character `pos`."""
+    start, end = 0, len(text)
+    for m in _CLAUSE_SPLIT_RE.finditer(text):
+        if m.end() <= pos:
+            start = m.end()
+        elif m.start() > pos:
+            end = m.start()
+            break
+    return text[start:end]
+
+
+_SENTENCE_SPLIT_RE = re.compile(r"[.!?|\n]")
+
+
+def _sentence_at(text: str, pos: int) -> str:
+    start = max((m.end() for m in _SENTENCE_SPLIT_RE.finditer(text, 0, pos)), default=0)
+    m = _SENTENCE_SPLIT_RE.search(text, pos)
+    return text[start:m.start() if m else len(text)]
+
+
+def _clause_targets_indian_equity(clause: str, sentence: str = "") -> bool:
+    """True when the clause is about Indian equities (the scored target).
+
+    The foreign-venue check spans the whole sentence: in "European stocks edge
+    higher, tech shares lead gains" the second clause is still about Europe.
+    """
+    if _INDIAN_EXPLICIT_RE.search(clause):
+        return True
+    if _FOREIGN_EQUITY_RE.search(sentence or clause) and not _INDIAN_EXPLICIT_RE.search(sentence):
+        return False
+    cleaned = _NON_EQUITY_MARKET_RE.sub(" ", clause)
+    return bool(_EQUITY_TARGET_RE.search(cleaned))
+
+# ── Market relevance gate ─────────────────────────────────────────────────────
+# Strong non-market signals. If any of these groups matches AND the article
+# carries little/no market vocabulary it is FLAGGED as not market-relevant —
+# it can never be BULLISH/BEARISH and never counts toward market impact.
+NOISE_OVERRIDE_PATTERNS = [
+    ("SPORTS", r"cricket|asian games|olympics|olympic|world cup|badminton|hockey|football|soccer|tennis|golf|formula one|f1 |ipl|t20|medal|athlete|athletes|tournament|championship|fifa|grand prix|grand slam|kabaddi|kaboudi|\bodi\b|test match|playing xi|probable xi|live streaming|head-to-head"),
+    ("CRIME", r"pistol|burglar|burglary|theft|robber|robbery|murder|kidnap|police|cognizance|arrest|arrested|smuggl|jail|jail term|stole|snatch"),
+    ("ENTERTAINMENT", r"bollywood|tollywood|actor|actress|movie|film |singer|celebrity|serial |netflix|prime video|music video|box office"),
+    ("NATURE_WEATHER", r"rain |rainfall|flood|cyclone|heatwave|heat wave|temperature|weather|road |traffic"),
+    ("RELIGION_PERSONAL", r"temple|ritual|devotee|religious|church|mosque|couple|wedding"),
+    ("POLITICS", r"bjp|congress|party|election|panchayat|minister|chief minister|rajya sabha|lok sabha|politic|mamdani|sonia gandhi|voter roll|electoral roll|mayoral|opposition|verdict|appeal|lawsuit|litigation|court |judge|lawyer|tribunal"),
+]
+
+# Market vocabulary that overrides a noise hit — a "BJP + budget" or
+# "Trump + tariffs" story IS market-relevant, a "Trump praises X" is not.
+# Word-bounded (2026-10-01): bare substrings let "shared", "marketing",
+# "indexed" or "Stockholm" rescue a cricket/crime story from the noise gate.
+_NOISE_MARKET_GUARD = (
+    r"\b(?:nifty|sensex|banknifty|bank nifty|stocks?|shares?|equit(?:y|ies)|markets?|"
+    r"index|indices|fii|fpi|dii|rupee|inflation|rate cut|rate hike|gdp|pmi|ipos?|bse|nse|"
+    r"derivatives?|tariffs?|dollar|fed|crude|oil price|inflows?|"
+    r"outflows?|budget|dow jones|nasdaq|s&p 500|wall street|treasury|bond yields?|"
+    r"central bank|monetary|gst)\b"
+)
+
+# Positive market vocabulary — the gate that makes a headline "market relevant".
+MARKET_KW = {
+    "stock": 3, "stocks": 4, "shares": 4, "equity": 4, "equities": 4,
+    "market": 3, "markets": 4, "marketplace": 2, "index": 2, "indices": 3,
+    "nifty": 7, "nifty50": 7, "sensex": 7, "bank nifty": 7, "banknifty": 7,
+    "gift nifty": 7, "sgx nifty": 6, "bse": 5, "nse": 5,
+    "derivatives": 5, "futures": 4, "options": 4, "f&o": 5,
+    "ipo": 4, "listing": 3, "anchor investor": 3, "investor": 3, "investors": 3,
+    "trading": 3, "brokerage": 4, "brokers": 3, "analyst": 3, "analysts": 3,
+    "tariff": 4, "tariffs": 4, "import duty": 3, "import duties": 3,
+    "steel": 2, "exports": 2, "imports": 2,
+    "fii": 7, "fpi": 7, "dii": 6, "foreign institutional": 6, "foreign portfolio": 6,
+    "inflow": 4, "outflow": 4, "sell-off": 2, "selloff": 2, "crash": 2, "rally": 2,
+    "rupee": 5, "dollar": 4, "usd": 4, "dollar index": 5, "bond yield": 5,
+    "treasury yield": 5, "crude": 4, "crude oil": 5, "brent": 5, "wti": 4, "opec": 4,
+    "oil prices": 4, "petrol": 2, "diesel": 2,
+    "fed": 6, "federal reserve": 6, "fomc": 6, "powell": 6, "rate cut": 6,
+    "rate hike": 6, "repo rate": 6, "monetary policy": 6, "rbi": 6,
+    "inflation": 5, "cpi": 4, "gdp": 5, "pmi": 5, "gst collection": 5, "budget": 4,
+    "union budget": 5, "fiscal deficit": 5, "current account": 4, "trade deficit": 4,
+    "earnings": 4, "quarterly results": 4, "results": 3, "guidance": 3,
+    "bank": 3, "banks": 3, "banking": 4, "npa": 4, "bad loan": 4, "credit": 2,
+    "credit growth": 4, "liquidity": 3, "mutual fund": 4, "mutual funds": 4,
+    "sip": 4, "retail investor": 4, "retail investors": 4, "investment": 2,
+    "profit": 1, "revenue": 1, "revenues": 1, "quarter": 1,
+}
+
+# ── Impact weighting ──────────────────────────────────────────────────────────
 HIGH_IMPACT_KW = [
     "rbi",
     "monetary policy",
@@ -339,10 +576,64 @@ CATEGORY_PATTERNS = [
     ),
 ]
 
+# How much a story in each category can move the index (0–10).
+CATEGORY_IMPACT = {
+    "FED_POLICY": 9, "RBI_POLICY": 9,
+    "FII_FLOW": 8, "GEOPOLITICAL": 7.5, "TRADE_WAR": 7.5,
+    "US_MARKETS": 6.5, "DOMESTIC_MACRO": 6.5, "CRUDE_OIL": 6, "USD_INR": 6,
+    "BUDGET": 6, "MONSOON": 5, "GLOBAL_CUES": 5,
+    "BANKING": 4, "LIQUIDITY": 3, "EARNINGS": 3, "GOLD": 1.5,
+}
+# Categories whose impact applies to the WHOLE market (not single-stock/sector).
+MACRO_CATS = {
+    "FED_POLICY", "RBI_POLICY", "FII_FLOW", "GEOPOLITICAL", "TRADE_WAR",
+    "US_MARKETS", "DOMESTIC_MACRO", "CRUDE_OIL", "USD_INR", "BUDGET", "MONSOON",
+}
+IMPACT_HIGH_THRESHOLD = 60  # impact >= 60 ⇒ is_high_impact True
+
+# ── Semantic sentiment boundaries (single source of truth) ──────────────────────
+# Each threshold has a distinct semantic purpose. They are NOT unified because
+# they serve different product decisions:
+#   MARKET_MOOD_*        → the live gauge colour and label (what the market "feels")
+#   OPTION_VERDICT_*     → the option-buyer action recommendation (what to trade)
+#   NEWS_OPPOSES_*       → the trade-safety advisory boundary (risk guardrail)
+#   PREDICT_*            → the forward-looking predict engine (where NIFTY opens)
+#   UI_GAUGE_*           → the visual gauge colour bands (purely cosmetic)
+# These values are intentional and must not be unified without owner approval.
+
+# Market Mood (live gauge) — 4 bands + neutral middle
+MARKET_MOOD_STRONG_BULLISH = 70
+MARKET_MOOD_MILD_BULLISH = 57
+MARKET_MOOD_MILD_BEARISH = 43
+MARKET_MOOD_STRONG_BEARISH = 30
+
+# Option-Buyer Verdict (6h window, weighted counts + score)
+OPTION_VERDICT_BULLISH_SCORE = 57   # score >= 57 or edge >= 2 → BUY_CE
+OPTION_VERDICT_BEARISH_SCORE = 43   # score <= 43 or edge <= -2 → BUY_PE
+OPTION_VERDICT_EDGE_THRESHOLD = 2   # |bull-bear| >= 2 overrides neutral score
+
+# Trade-Safety Advisory (veto boundary, now advisory only)
+# Already defined in accounts.signal_engine as NEWS_OPPOSES_CE_MAX / NEWS_OPPOSES_PE_MIN
+# Kept here for cross-reference: CE veto < 25, PE veto > 75
+
+# Predict Engine (forward-looking open prediction)
+PREDICT_BULLISH_THRESHOLD = 58
+PREDICT_BEARISH_THRESHOLD = 42
+
+# UI Gauge colour bands (purely cosmetic)
+UI_GAUGE_BULLISH = 60
+UI_GAUGE_BEARISH = 40
+
+# Index-level equity mentions → big impact boost (whole-market story).
+INDEX_NAMES = (
+    "nifty", "sensex", "bank nifty", "banknifty", "gift nifty", "sgx nifty",
+    "bse", "nse",
+)
+
 # ── Sector Detection (NIFTY 50 sector classification) ───────────────────────
 SECTOR_PATTERNS = [
     ("FINANCIAL_SERVICES", r"sbi|hdfc bank|icici bank|axis bank|kotak mahindra|bajaj finance|bajaj finserv|aav fin|nbfc|banking|bank nifty|pnb|canara bank|union bank|financial service|fintech"),
-    ("IT", r"tcs|infosys|wipro|hcl tech|tech mahindra|it sector|information technology|software|tech stock|tech giant|digital|cloud computing|ai|artificial intelligence|cyber|it services"),
+    ("IT", r"tcs|infosys|wipro|hcl tech|tech mahindra|it sector|information technology|software|tech stock|tech giant|digital|cloud computing|\bai\b|artificial intelligence|cyber|it services"),
     ("OIL_GAS", r"reliance industries|reliance|ongc|oil india|bpcl|hpcl|indian oil|oil marketing|oil & gas|oil and gas|petrol|diesel|gas|lng|natural gas"),
     ("FMCG", r"hul|hindustan unilever|nestle|britannia|itc|fmcg|consumer goods|packaged food|dabur|marico|godrej consumer|colgate|fast moving"),
     ("AUTO", r"maruti|tata motors|mahindra|bajaj auto|hero motocorp|eicher motors|automobile|auto sales|vehicle sales|car sales|ev|electric vehicle|auto sector"),
@@ -372,57 +663,221 @@ SECTOR_WEIGHTS = {
     "AVIATION": 1,
 }
 
-CACHE_KEY_BUNDLE = "news_engine:bundle_v2"
-CACHE_KEY_SECTOR = "news_engine:sector_sentiment"
-CACHE_TTL = 60 * 8  # 8 minutes
+CACHE_KEY_BUNDLE = "news_engine:bundle_v3"
+CACHE_KEY_SECTOR = "news_engine:sector_sentiment_v3"
+CACHE_TTL = 60 * 4  # 4 minutes — refreshes news ~2x faster than the old 8 min
 
 
 # ── Core scoring ─────────────────────────────────────────────────────────────
 
 
+def _find_occurrences(text: str, kw: str) -> list:
+    """Return integer start positions of every occurrence of `kw` in `text`.
+
+    Single-word keywords match on word boundaries ("fell" does not match
+    "fellows"); multi-word phrases match anywhere as a substring.
+    """
+    if " " in kw.strip():
+        starts = []
+        idx = text.find(kw)
+        while idx != -1:
+            starts.append(idx)
+            idx = text.find(kw, idx + 1)
+        return starts
+    # "pre-war"/"post-war" name a time reference, not a war: "Crude flows hit
+    # 98% of pre-war level" scored −6 BEAR from two "war" hits.
+    return [
+        m.start()
+        for m in re.finditer(rf"(?<!pre-)(?<!post-)\b{re.escape(kw)}\b", text)
+    ]
+
+
+def _is_negated(text: str, pos: int) -> bool:
+    """True if a negator sits within NEGATOR_WINDOW tokens before `pos`."""
+    window = text[max(0, pos - 40):pos]
+    tokens = re.findall(r"[a-z0-9]+", window)[-NEGATOR_WINDOW:]
+    return any(t in NEGATORS for t in tokens)
+
+
 def _score(title: str, summary: str = "") -> tuple:
-    text = (title + " " + summary).lower()
-    bull = 0.0
-    bear = 0.0
-    for kw, v in BULLISH_KW.items():
-        if " " in kw.strip():
-            if kw in text:
-                bull += v
-        else:
-            if re.search(rf"\b{re.escape(kw)}\b", text):
-                bull += v
-    for kw, v in BEARISH_KW.items():
-        if " " in kw.strip():
-            if kw in text:
-                bear += v
-        else:
-            if re.search(rf"\b{re.escape(kw)}\b", text):
-                bear += v
-    net = bull - bear
+    # Newline, not space: the title's end is a clause boundary, otherwise
+    # "…after Record High" fused with the summary's "Stock market today…".
+    text = (title + "\n" + summary).lower()
+    # Compose directional evidence. Each keyword occurrence contributes toward
+    # the market direction it implies, FLIPPED when negated — e.g. "no rate
+    # cut" turns the bullish "rate cut" into bearish evidence.
+    directional = 0.0
     top = []
+
+    def _occurrences(kw):
+        # Subject-dependent words count only inside a clause about Indian
+        # equities — a move in gold/crude/euro is not NIFTY evidence.
+        hits = _find_occurrences(text, kw)
+        if kw in SUBJECT_DEPENDENT_KW:
+            hits = [
+                p for p in hits
+                if _clause_targets_indian_equity(_clause_at(text, p), _sentence_at(text, p))
+            ]
+        return hits
+
     for kw, v in BULLISH_KW.items():
-        if v >= 2:
-            if " " in kw.strip():
-                if kw in text:
-                    top.append(f"+{kw}")
+        for pos in _occurrences(kw):
+            if _is_negated(text, pos):
+                directional -= v * 0.9
             else:
-                if re.search(rf"\b{re.escape(kw)}\b", text):
+                directional += v
+                if v >= 2 and kw not in top:
                     top.append(f"+{kw}")
     for kw, v in BEARISH_KW.items():
-        if v >= 2:
-            if " " in kw.strip():
-                if kw in text:
-                    top.append(f"-{kw}")
+        for pos in _occurrences(kw):
+            if _is_negated(text, pos):
+                directional += v * 0.9
             else:
-                if re.search(rf"\b{re.escape(kw)}\b", text):
+                directional -= v
+                if v >= 2 and f"-{kw}" not in top:
                     top.append(f"-{kw}")
+
+    # Input-cost spikes ("Diesel prices surge", "crude oil record high") are
+    # inflationary margin pressure, NOT demand-driven optimism — but the generic
+    # BULLISH_KW words (surge/rally/record high) would mislabel them bullish and
+    # push the war-room verdict toward BUY_CE during exactly the wrong regime
+    # (2026-09-22: news verdict BUY_CE conf 90 on the day NIFTY fell 1.2%).
+    # Correct the bias when an energy/input-cost term precedes an "up" keyword,
+    # unless mitigated by a macro offset or negated ("fuel prices fall").
+    _cost_spike = re.search(
+        # \b…\b: "What's fuelling the rally" is not a fuel-price spike
+        # (2026-09-30: two stock-rally headlines scored -3 BEARISH).
+        r"\b(diesel|petrol|fuel|crude oil?|brent|wti|opec|lpg|cng|natural gas|"
+        r"oil prices|oil price|input costs?|gas prices?)\b"
+        r"(?:[^.!?\n]{0,40})"
+        r"(surge[sd]?|rally|record high|record rise|all-?time high|"
+        r"hits? (a )?record|record hit|jump[sd]?|soar[sd]?|spik[esd]*|rocket[sd]?|"
+        r"rise[sd]?|climb[sd]?)",
+        text,
+    )
+    _mitigated = re.search(
+        r"rate cut|repo rate cut|cuts rate|rate cuts|stimulus|fiscal package|good monsoon",
+        text,
+    )
+    if (
+        _cost_spike
+        and not _is_negated(text, _cost_spike.start(0) + 1)
+        and not _mitigated
+    ):
+        directional = min(directional - 3.0, -2.0)
+        if "-cost spike" not in top:
+            top.append("-cost spike")
+
+    net = round(directional, 1)
+
+    # Retrospective/editorial explainers carry hindsight, not a fresh market
+    # signal — demote them so "13 reasons the Nifty underperformed" can't be
+    # mislabelled BULLISH just because the wording mentions gains/recovery.
+    if re.search(
+        r"^why\b|explained|reasons why|why did |why the |why nifty|decoded|explainer|"
+        r"recap|round-?up|here's? why|here's? is |what to expect|things to know|"
+        r"morning digest|in 5 years|why the index|has underperformed|"
+        r"underperformed|could not deliver",
+        title.lower(),
+    ):
+        net = max(-1.5, min(1.5, net))
+
     if net >= 2:
         sentiment = "BULLISH"
     elif net <= -2:
         sentiment = "BEARISH"
     else:
         sentiment = "NEUTRAL"
-    return sentiment, round(net, 1), ", ".join(top[:3])
+    return sentiment, net, ", ".join(top[:3])
+
+
+def _relevance(title: str, summary: str = "", cats: tuple = (), secs: tuple = ()) -> tuple:
+    """Return (is_market_relevant, relevance_0_100).
+
+    The market-relevance GATE decides whether a headline is allowed to carry a
+    BULLISH/BEARISH label at all. Pure noise (sports, crime, entertainment,
+    politics, weather…) without market vocabulary is forced NEUTRAL and given
+    zero impact — it can still appear under "All News" but never as a signal.
+    """
+    text = (title + " " + summary).lower()
+
+    for _grp, pat in NOISE_OVERRIDE_PATTERNS:
+        if re.search(pat, text) and not re.search(_NOISE_MARKET_GUARD, text):
+            return False, 0
+
+    mscore = 0.0
+    for kw, w in MARKET_KW.items():
+        if " " in kw.strip():
+            if kw in text:
+                mscore += w
+        else:
+            if re.search(rf"\b{re.escape(kw)}\b", text):
+                mscore += w
+
+    if mscore < 2 and not cats and not secs:
+        return False, 0
+
+    relevance = min(95, 30 + mscore * 5 + len(cats) * 4 + len(secs) * 4)
+    return True, int(relevance)
+
+
+def _impact_article(a: dict) -> int:
+    """0–100 market-impact score for a single article.
+
+    Combines category weight (macro triggers beat single-stock news), sentiment
+    magnitude, market relevance, index-level mentions and recency. Routine
+    stock-tip lists and single-stock IPO chatter are hard-capped so they can
+    never be mistaken for market-moving events.
+    """
+    if not a.get("is_market_relevant", True):
+        return 0
+
+    text = (a.get("title", "") + " " + (a.get("summary") or "")).lower()
+    cats = set(a.get("categories") or [])
+    is_index = any(t in text for t in INDEX_NAMES)
+
+    # Routine equity-corner stories: "Stocks in news", "Stocks to buy",
+    # "Buy, Sell Or Hold", broker recommendations → very low impact.
+    if re.search(
+        r"buy, sell|stock recommendations|stocks in news|stocks to buy|"
+        r"stocks for |five stocks|three stocks|two stocks|two buys one sell|"
+        r"recommends |ask profit|stock picks|multibagger|top stocks|"
+        r"buy, sell or hold|stocks to watch",
+        text,
+    ):
+        cap = 30
+    elif re.search(r"ipo|initial public offering|anchor investor|public issue", text) and not is_index:
+        # Single-stock IPO/fundraise noise — keeps NSE/BSE-exchange stories above.
+        cap = 45
+    else:
+        cap = None
+
+    catw = max((CATEGORY_IMPACT.get(c, 1.2) for c in cats), default=1.2)
+    # Single-stock / sector-only stories move far less than whole-market macro.
+    if not is_index and not (cats & MACRO_CATS):
+        catw *= 0.5
+    # An article that carries no directional read is unlikely to move markets.
+    if a.get("sentiment") == "NEUTRAL" and not is_index and not (cats & MACRO_CATS):
+        catw *= 0.35
+
+    sent = min(abs(float(a.get("score") or 0)), 12)
+    rel = float(a.get("relevance") or 25)
+    feed_w = float(a.get("weight") or 1.5)
+
+    raw = catw * 6 + sent * 4 + rel * 0.15 + (7 if is_index else 0)
+    raw *= (0.85 + 0.1 * feed_w)  # trusted/high-frequency feeds get a small edge
+
+    if cap is not None:
+        raw = min(raw, cap)
+
+    pub = a.get("published_at")
+    if pub:
+        hrs = max(0, (timezone.now() - pub).total_seconds() / 3600)
+        rec = 1.0 if hrs < 3 else 0.88 if hrs < 8 else 0.72 if hrs < 20 else 0.55
+    else:
+        rec = 0.9
+
+    return int(max(0, min(100, raw * rec)))
 
 
 def _categories(title: str, summary: str = "") -> list:
@@ -456,29 +911,173 @@ def _parse_dt(entry) -> Optional[datetime]:
 # ── Main fetcher ──────────────────────────────────────────────────────────────
 
 
-def fetch_articles() -> list:
-    """Fetch articles from all RSS feeds with dedup and recency filtering."""
-    articles = []
-    seen = set()
-    cutoff = timezone.now() - timedelta(hours=36)
+# ── Source health (observability only) ───────────────────────────────────────
+# Per-feed outcome of the most recent fetch, used to tell the user whether the
+# board reflects a working feed set, a partial fetch, or a total outage. It is
+# DESCRIPTIVE ONLY: it carries no reliability weight, no trust ranking and no
+# scoring influence, and it never removes or downgrades an article. Whether a
+# feed should be trusted more than another is an unresolved product decision and
+# deliberately stays unimplemented.
+SOURCE_HEALTH = {
+    "rows": [],
+    "checked_at": None,
+    "sources_total": len(RSS_FEEDS),
+    "sources_ok": 0,
+    "sources_failed": 0,
+}
 
-    for feed_cfg in RSS_FEEDS:
-        try:
-            feed = feedparser.parse(
-                feed_cfg["url"],
-                request_headers={
-                    "User-Agent": "TradeAssist/2.0 (market intelligence bot)"
+# Deterministic, application-owned version stamp. Recorded on every persisted
+# news state/analysis row so a stored value can be traced back to the code that
+# produced it. Bump only when the computation actually changes.
+NEWS_STATE_VERSION = "news-state-v1"
+
+# Maximum number of NewsStateAudit rows retained. Purely a storage bound — it
+# is not a scoring or confidence threshold and has no market meaning.
+NEWS_STATE_RETENTION = 200
+
+# Sentinel used when sorting articles that have no publication time. It is a
+# fixed floor (not `now()`) so a missing timestamp never masquerades as the
+# freshest article and the ordering stays identical across reloads.
+UNKNOWN_PUBLISHED_FLOOR = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
+
+# The four distinct board states the UI must be able to show. They are derived
+# from observed data only — no threshold is invented here.
+NEWS_STATE_AVAILABLE = "NEWS AVAILABLE"
+NEWS_STATE_NO_RELEVANT = "NO RELEVANT NEWS"
+NEWS_STATE_UNAVAILABLE = "NEWS SOURCE UNAVAILABLE"
+NEWS_STATE_PARTIAL = "PARTIAL SOURCE FAILURE"
+
+
+def _set_source_health(rows: list) -> None:
+    ok = sum(1 for r in rows if r.get("status") == "OK")
+    SOURCE_HEALTH["rows"] = sorted(rows, key=lambda r: r.get("source") or "")
+    SOURCE_HEALTH["checked_at"] = timezone.now().isoformat()
+    SOURCE_HEALTH["sources_ok"] = ok
+    SOURCE_HEALTH["sources_failed"] = max(len(rows) - ok, 0)
+
+
+def get_source_health() -> dict:
+    """Return the last observed per-source fetch health (descriptive only)."""
+    return {
+        "checked_at": SOURCE_HEALTH["checked_at"],
+        "sources_total": SOURCE_HEALTH["sources_total"],
+        "sources_ok": SOURCE_HEALTH["sources_ok"],
+        "sources_failed": SOURCE_HEALTH["sources_failed"],
+        "rows": [dict(r) for r in SOURCE_HEALTH["rows"]],
+        "version": NEWS_STATE_VERSION,
+    }
+
+
+def classify_news_state(articles: list, health: Optional[dict] = None) -> str:
+    """
+    Decide which of the four board states applies, from observed data only.
+
+      * every configured source failed      -> NEWS SOURCE UNAVAILABLE
+      * some sources failed, some succeeded -> PARTIAL SOURCE FAILURE
+      * no article is market-relevant        -> NO RELEVANT NEWS
+      * otherwise                            -> NEWS AVAILABLE
+
+    No score threshold, article count threshold or source-reliability rule is
+    involved, so this cannot be mistaken for a confidence decision.
+    """
+    health = health or get_source_health()
+    total = int(health.get("sources_total") or 0)
+    ok = int(health.get("sources_ok") or 0)
+    failed = int(health.get("sources_failed") or 0)
+
+    # Source health is per-process memory: a process that never fetched reports
+    # ok=0/failed=0 ("no observation"), which must NOT read as "all failed".
+    # UNAVAILABLE requires an actual observed failure of every source.
+    if total and ok == 0 and failed > 0:
+        return NEWS_STATE_UNAVAILABLE
+    if failed > 0:
+        return NEWS_STATE_PARTIAL
+    if not any(a.get("is_market_relevant", True) for a in articles or []):
+        return NEWS_STATE_NO_RELEVANT
+    return NEWS_STATE_AVAILABLE
+
+
+def _fetch_feed(feed_cfg: dict):
+    """Fetch + parse a single RSS feed.
+
+    Returns (feed_cfg, feed, health) where health is a per-source observation
+    dict used for source-health reporting. The observation is descriptive only —
+    it records what happened to THIS fetch and never contributes a reliability
+    weight, score multiplier or trust ranking to any article.
+    """
+    name = feed_cfg["name"]
+    try:
+        feed = feedparser.parse(
+            feed_cfg["url"],
+            request_headers={
+                "User-Agent": "TradeAssist/2.0 (market intelligence bot)"
+            },
+        )
+        if feed.bozo and not feed.entries:
+            return (
+                None,
+                None,
+                {
+                    "source": name,
+                    "status": "FAILED",
+                    "detail": "unparseable response",
+                    "article_count": 0,
                 },
             )
-            if feed.bozo and not feed.entries:
-                continue
+        return (
+            feed_cfg,
+            feed,
+            {
+                "source": name,
+                "status": "OK",
+                "detail": "",
+                "article_count": len(feed.entries or []),
+            },
+        )
+    except Exception as e:
+        logger.debug("RSS fetch failed for %s: %s", name, e)
+        return (
+            None,
+            None,
+            {
+                "source": name,
+                # Exception CLASS only — never the message, which can contain
+                # internal hosts/URLs and is not needed to describe health.
+                "status": "FAILED",
+                "detail": type(e).__name__,
+                "article_count": 0,
+            },
+        )
 
+
+def fetch_articles() -> list:
+    """Fetch articles from all RSS feeds (concurrent) with dedup + recency filter."""
+    socket.setdefaulttimeout(12)  # bound each feed — no more long page hangs
+    cutoff = timezone.now() - timedelta(hours=36)
+
+    feed_sets = []
+    health_rows = []
+    health_by_source = {}
+    with ThreadPoolExecutor(max_workers=len(RSS_FEEDS)) as pool:
+        for cfg, feed, health in pool.map(_fetch_feed, RSS_FEEDS):
+            health_rows.append(health)
+            health_by_source[health["source"]] = health
+            if cfg and feed:
+                feed_sets.append((cfg, feed))
+
+    articles = []
+    seen = set()
+    for feed_cfg, feed in feed_sets:
+        try:
             for entry in feed.entries[:25]:
-                title = getattr(entry, "title", "").strip()
+                # Feeds deliver HTML-escaped text (e.g. "&amp;") and sometimes
+                # markup; normalise to plain text. Templates re-escape on output.
+                title = _html.unescape(getattr(entry, "title", "")).strip()
                 link = getattr(entry, "link", "")
                 summary = (
                     getattr(entry, "summary", "") or getattr(entry, "description", "")
-                )[:400]
+                )
+                summary = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", _html.unescape(summary))).strip()[:400]
                 if not title:
                     continue
 
@@ -494,59 +1093,96 @@ def fetch_articles() -> list:
                 sentiment, score, reason = _score(title, summary)
                 cats = _categories(title, summary)
                 secs = _sectors(title, summary)
-                hi = _high_impact(title, summary)
 
-                articles.append(
-                    {
-                        "title": title,
-                        "url": link,
-                        "source": feed_cfg["name"],
-                        "summary": summary,
-                        "published_at": pub_dt,
-                        "sentiment": sentiment,
-                        "score": score,
-                        "reason": reason,
-                        "categories": cats,
-                        "sectors": secs,
-                        "is_high_impact": hi,
-                        "weight": feed_cfg["weight"],
-                    }
-                )
+                rel_ok, rel = _relevance(title, summary, tuple(cats), tuple(secs))
+                if not rel_ok:
+                    # Non-market noise (sports/politics/crime/entertainment…)
+                    # is demoted to neutral so it can never masquerade as a
+                    # bullish/bearish market signal or count toward impact.
+                    sentiment, score, reason = "NEUTRAL", 0.0, ""
+
+                article = {
+                    "title": title,
+                    "url": link,
+                    "source": feed_cfg["name"],
+                    "summary": summary,
+                    "published_at": pub_dt,
+                    "sentiment": sentiment,
+                    "score": score,
+                    "reason": reason,
+                    "categories": cats,
+                    "sectors": secs,
+                    "is_market_relevant": rel_ok,
+                    "relevance": rel,
+                    "weight": feed_cfg["weight"],
+                }
+                article["impact"] = impact = _impact_article(article)
+                article["is_high_impact"] = impact >= IMPACT_HIGH_THRESHOLD
+                articles.append(article)
 
         except Exception as e:
-            logger.debug("RSS fetch failed for %s: %s", feed_cfg["name"], e)
+            # A feed that parsed but blew up while being processed produced no
+            # usable articles, so it must NOT stay reported as healthy — the
+            # board would otherwise claim full coverage it does not have.
+            logger.debug("RSS feed processing failed for %s: %s", feed_cfg["name"], e)
+            row = health_by_source.get(feed_cfg["name"])
+            if row is not None:
+                row["status"] = "FAILED"
+                row["detail"] = f"processing:{type(e).__name__}"
+                row["article_count"] = 0
 
-    articles.sort(key=lambda x: x.get("published_at") or timezone.now(), reverse=True)
+    # Published only after every feed has been fully processed, so the reported
+    # health reflects what actually reached the board.
+    _set_source_health(health_rows)
+
+    # Deterministic ordering: unknown publication time sorts LAST via a stable
+    # floor, never as "now". A missing timestamp previously became `now()`,
+    # which both fabricated recency and made the order differ on every render.
+    articles.sort(
+        key=lambda x: x.get("published_at") or UNKNOWN_PUBLISHED_FLOOR, reverse=True
+    )
     return articles[:80]
 
 
 def _compute_sentiment(articles: list) -> dict:
-    recent = articles[:25]
+    # Only market-relevant stories may shape the mood gauge — otherwise a
+    # sports medal or a political trial inflates/deflects the market read.
+    # The band limits the SCORE to a stable recent window so a single new
+    # headline can't flip the mood read; COUNTS deliberately cover every
+    # market-relevant story so the ▲/▼ tally always matches the BULLISH/
+    # BEARISH chips visible in the feed.
+    band = [a for a in articles[:60] if a.get("is_market_relevant", True)][:25]
+    relevant = [a for a in articles if a.get("is_market_relevant", True)]
+
     bull_count = bear_count = neutral_count = 0
     weighted_sum = total_weight = 0.0
 
-    for a in recent:
+    for a in band:
         w = a.get("weight", 1.0)
         if a["sentiment"] == "BULLISH":
-            bull_count += 1
             weighted_sum += a["score"] * w
         elif a["sentiment"] == "BEARISH":
-            bear_count += 1
             weighted_sum += a["score"] * w
+        total_weight += w
+
+    for a in relevant:
+        if a["sentiment"] == "BULLISH":
+            bull_count += 1
+        elif a["sentiment"] == "BEARISH":
+            bear_count += 1
         else:
             neutral_count += 1
-        total_weight += w
 
     avg = weighted_sum / max(total_weight, 1)
     score = int(max(0, min(100, 50 + avg * 5)))
 
-    if score >= 70:
+    if score >= MARKET_MOOD_STRONG_BULLISH:
         label = "BULLISH"
-    elif score >= 57:
+    elif score >= MARKET_MOOD_MILD_BULLISH:
         label = "MILDLY BULLISH"
-    elif score >= 43:
+    elif score >= MARKET_MOOD_MILD_BEARISH:
         label = "NEUTRAL"
-    elif score >= 30:
+    elif score >= MARKET_MOOD_STRONG_BEARISH:
         label = "MILDLY BEARISH"
     else:
         label = "BEARISH"
@@ -557,18 +1193,23 @@ def _compute_sentiment(articles: list) -> dict:
         "bull_count": bull_count,
         "bear_count": bear_count,
         "neutral_count": neutral_count,
-        "total": len(recent),
+        "total": len(relevant),
+        "market_relevant_total": len(relevant),
     }
 
 
 def _get_alert(articles: list) -> Optional[dict]:
     cutoff = timezone.now() - timedelta(hours=2)
     for a in articles:
-        if a["is_high_impact"]:
+        if a.get("is_high_impact") and a.get("is_market_relevant", True):
             pub = a.get("published_at")
             if pub and pub > cutoff:
                 return {
                     "title": a["title"][:120],
+                    # The article body, so the AI Intel action can analyse the
+                    # real text. Previously the sidebar passed the outlet name
+                    # in the summary slot and the LLM received no body.
+                    "summary": a.get("summary") or "",
                     "source": a["source"],
                     "sentiment": a["sentiment"],
                     "categories": a["categories"],
@@ -576,13 +1217,206 @@ def _get_alert(articles: list) -> Optional[dict]:
     return None
 
 
+# ── Option-Buyer Verdict ──────────────────────────────────────────────────────
+
+# Counts for the verdict are taken over this rolling window so a single new
+# headline can't flip the call every 60s poll — the decision stays stable and
+# actionable through the trading session.
+NEWS_VERDICT_WINDOW = timedelta(hours=6)
+
+
+def compute_option_verdict(articles: list, sentiment: Optional[dict] = None) -> dict:
+    """Turn live news counts into a priority-ordered option-buying decision.
+
+    Returns a BUY_CE / BUY_PE / WAIT call with a confidence %, bull:bear ratio
+    (over the last NEWS_VERDICT_WINDOW hours of market-relevant news) and an
+    actual trade setup so a trader can act on it without reading headlines.
+    """
+    now_ = timezone.now()
+    cutoff = now_ - NEWS_VERDICT_WINDOW
+    window = [
+        a
+        for a in articles[:80]
+        if a.get("is_market_relevant", True)
+        and (a.get("published_at") or now_) >= cutoff
+    ]
+    bull = sum(1 for a in window if a.get("sentiment") == "BULLISH")
+    bear = sum(1 for a in window if a.get("sentiment") == "BEARISH")
+    neutral = sum(1 for a in window if a.get("sentiment") == "NEUTRAL")
+    total = len(window)
+    score = int(float((sentiment or {}).get("score", 50)))
+
+    def _vote_weight(a: dict) -> float:
+        """Index-level / macro-category headlines count fully; single-stock and
+        sector-only stories count half — one broker recommendation must not
+        outvote macro risk in the option-side verdict (2026-09-22 review)."""
+        text = (a.get("title", "") + " " + (a.get("summary") or "")).lower()
+        if any(t in text for t in INDEX_NAMES):
+            return 1.0
+        if set(a.get("categories") or []) & MACRO_CATS:
+            return 1.0
+        return 0.5
+
+    bull = sum(_vote_weight(a) for a in window if a.get("sentiment") == "BULLISH")
+    bear = sum(_vote_weight(a) for a in window if a.get("sentiment") == "BEARISH")
+
+    edge = round(bull - bear, 1)
+    ratio = round(bull / max(bear, 1), 1)
+
+    # Stable, trade-ready decision table (priority order):
+    #   BULLISH → long call   ·  BEARISH → long put  ·  else → stay out.
+    if total < 3:
+        action, conf = "WAIT", 30
+        reason = (
+            f"Only {total} fresh market headlines in the last 6h — not enough "
+            "data to justify paying premium. Let the tape build first."
+        )
+    # A news-only trade call needs BOTH a directional score (outside the
+    # neutral band) AND a headline edge the same way. A 2-headline count edge
+    # on a neutral tape (2026-09-30: 4.0 vs 7.5 of 55 relevant, score 45) is
+    # noise — it showed BUY PUT all day while mood read NEUTRAL, the chain
+    # read BUY_CE and the War Room read CALL. Such cases are WAIT with a lean.
+    elif (
+        score >= OPTION_VERDICT_BULLISH_SCORE
+        and edge >= OPTION_VERDICT_EDGE_THRESHOLD
+        and bull >= bear
+    ):
+        action = "BUY_CE"
+        conf = min(90, 55 + max(edge, 0) * 4)
+        reason = (
+            f"Bullish headlines lead the 6h tape {bull}:{bear} (score {score}) — "
+            "demand-side momentum favours long calls over shorting premium."
+        )
+    elif (
+        score <= OPTION_VERDICT_BEARISH_SCORE
+        and edge <= -OPTION_VERDICT_EDGE_THRESHOLD
+        and bear >= bull
+    ):
+        action = "BUY_PE"
+        conf = min(90, 55 + max(-edge, 0) * 4)
+        reason = (
+            f"Bearish headlines lead the 6h tape {bull}:{bear} (score {score}) — "
+            "defensive tone favours long puts on any bounce."
+        )
+    elif abs(edge) >= OPTION_VERDICT_EDGE_THRESHOLD:
+        action, conf = "WAIT", 45
+        _lean = "bearish" if edge < 0 else "bullish"
+        reason = (
+            f"Headlines lean {_lean} ({bull} vs {bear}) but the overall score "
+            f"{score} is neutral — not enough for a news-only trade. Follow the "
+            "War Room / option chain for direction."
+        )
+    else:
+        action, conf = "WAIT", 45
+        reason = (
+            f"Sentiment is balanced ({bull} vs {bear}, score {score}) — no "
+            "clear market-moving edge. Avoid paying theta until news forces a leg."
+        )
+
+    setups = {
+        "BUY_CE": "Buy NIFTY ATM CALL on dips · SL = premium −30% · T1 = premium +35% · force-exit by 2:30 PM IST",
+        "BUY_PE": "Buy NIFTY ATM PUT on rallies · SL = premium −30% · T1 = premium +35% · force-exit by 2:30 PM IST",
+        "WAIT": "No fresh premium trade · wait for a 2+ headline edge · only use a straddle/strangle on event days",
+    }
+    # `conf` is a 0-100 advisory strength, so it must stay inside that domain.
+    # The `min(90, ...)` caps on the two score/edge branches above are
+    # pre-existing business caps and are left untouched; this is only the
+    # domain bound. It matters on the two count-edge branches, which compute
+    # `55 + edge*3` with no cap and could exceed 100 for a wide one-sided
+    # count edge, and it also guarantees a negative/malformed input can never
+    # emit a confidence outside 0-100. Clamped BEFORE `severity` so the
+    # STRONG/MODERATE/WEAK band (>=80 / >=60) always reads the same value the
+    # caller receives. No new threshold is introduced.
+    conf = max(0, min(100, int(round(conf))))
+    severity = "STRONG" if conf >= 80 else "MODERATE" if conf >= 60 else "WEAK"
+
+    return {
+        "action": action,
+        "action_label": "BUY CALL · CE" if action == "BUY_CE" else "BUY PUT · PE" if action == "BUY_PE" else "WAIT",
+        "bias": (
+            "Bullish" if action == "BUY_CE" else "Bearish" if action == "BUY_PE"
+            else "Bearish lean" if edge <= -OPTION_VERDICT_EDGE_THRESHOLD
+            else "Bullish lean" if edge >= OPTION_VERDICT_EDGE_THRESHOLD
+            else "Neutral"
+        ),
+        "conf_pct": conf,
+        "severity": severity,
+        "ratio": f"{ratio}:1",
+        "edge": edge,
+        "bull": bull,
+        "bear": bear,
+        "neutral": neutral,
+        "total": total,
+        "score": score,
+        "window_h": int(NEWS_VERDICT_WINDOW.total_seconds() // 3600),
+        "reason": reason,
+        "setup": setups[action],
+    }
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
+
+
+def build_news_state(articles: list, sentiment: dict, health: Optional[dict] = None):
+    """
+    Build the minimal, additive audit record for the current news state.
+
+    It records only values that were ACTUALLY computed, plus the source and
+    timing context needed to reconstruct them later:
+
+      state              one of the four explicit NEWS_STATE_* values
+      score              the existing 0-100 news sentiment score
+      score_label        the existing label for that score
+      article_refs       deterministic article identities that fed the state
+      source_count       how many distinct sources contributed articles
+      published_range    earliest/latest article publication time (or None)
+      source_health      per-source fetch outcome
+      version            deterministic application-owned version stamp
+      computed_at        when this record was produced
+
+    This is a reconstruction/observability record only. It introduces no
+    scoring behaviour, no new threshold, and it does NOT reinterpret the
+    existing confidence as a probability.
+    """
+    health = health or get_source_health()
+    refs = []
+    sources = set()
+    pubs = []
+    for a in articles or []:
+        if not a.get("is_market_relevant", True):
+            continue
+        ident = (a.get("url") or "").strip() or (a.get("title") or "").strip()
+        if ident:
+            refs.append(ident[:300])
+        src = (a.get("source") or "").strip()
+        if src:
+            sources.add(src)
+        pub = a.get("published_at")
+        if pub is not None:
+            pubs.append(pub)
+    return {
+        "state": classify_news_state(articles, health),
+        "score": int((sentiment or {}).get("score", 50)),
+        "score_label": (sentiment or {}).get("label", "NEUTRAL"),
+        "article_refs": refs,
+        "article_count": len(refs),
+        "source_count": len(sources),
+        "published_from": min(pubs).isoformat() if pubs else None,
+        "published_to": max(pubs).isoformat() if pubs else None,
+        "missing_publication_time_count": sum(
+            1 for a in articles or [] if a.get("published_at") is None
+        ),
+        "source_health": health,
+        "version": NEWS_STATE_VERSION,
+        "computed_at": timezone.now().isoformat(),
+    }
 
 
 def get_news_intelligence(force: bool = False) -> dict:
     """
     Main entry point — returns (cached) news intelligence bundle.
-    Structure: {articles, sentiment, high_impact_alert, news_sentiment_score, last_updated}
+    Structure: {articles, sentiment, high_impact_alert, news_sentiment_score,
+                last_updated, state, source_health, version}
     """
     if not force:
         cached = cache.get(CACHE_KEY_BUNDLE)
@@ -599,41 +1433,114 @@ def get_news_intelligence(force: bool = False) -> dict:
             for n in MarketNews.objects.filter(
                 published_dt__gte=timezone.now() - timedelta(hours=24)
             ).order_by("-published_dt")[:30]:
-                articles.append(
-                    {
-                        "title": n.title,
-                        "url": n.link or "",
-                        "source": n.source or "Archive",
-                        "summary": n.summary or "",
-                        "published_at": n.published_dt,
-                        "sentiment": (
-                            "BULLISH"
-                            if n.sentiment == "Positive"
-                            else "BEARISH" if n.sentiment == "Negative" else "NEUTRAL"
-                        ),
-                        "score": float(n.impact_score) * 5,
-                        "reason": "",
-                        "categories": list(n.sectors) if n.sectors else [],
-                        "is_high_impact": abs(float(n.impact_score)) > 0.5,
-                        "weight": 1.0,
-                    }
-                )
+                # DB stores UTC-naive datetimes (SQLite); attach UTC so template
+                # |date filters render the correct IST (+5:30) instead of 5.5h off.
+                _pub = n.published_dt
+                if _pub is not None and _pub.tzinfo is None:
+                    _pub = _pub.replace(tzinfo=pytz.UTC)
+                article = {
+                    "title": n.title,
+                    "url": n.link or "",
+                    "source": n.source or "Archive",
+                    "summary": n.summary or "",
+                    "published_at": _pub,
+                    "sentiment": (
+                        "BULLISH"
+                        if n.sentiment == "Positive"
+                        else "BEARISH" if n.sentiment == "Negative" else "NEUTRAL"
+                    ),
+                    "score": float(n.impact_score) * 5,
+                    "reason": "",
+                    # Legacy rows may hold category names in `sectors` (that is
+                    # what the old writer put there). Keep reading them so the
+                    # archive fallback does not lose category filtering, but
+                    # ALSO expose them as sectors only when they look like
+                    # sectors, and mark the provenance so the UI/audit can tell
+                    # archived rows from live RSS rows.
+                    "categories": list(n.sectors) if n.sectors else [],
+                    "sectors": [],
+                    "from_archive": True,
+                    "is_market_relevant": True,
+                    "relevance": 60,
+                    "weight": 1.0,
+                }
+                article["impact"] = impact = _impact_article(article)
+                article["is_high_impact"] = impact >= IMPACT_HIGH_THRESHOLD
+                articles.append(article)
         except Exception:
             pass
 
     sentiment = _compute_sentiment(articles)
     high_impact_alert = _get_alert(articles)
+    health = get_source_health()
+    state = build_news_state(articles, sentiment, health)
 
     bundle = {
         "articles": articles,
         "sentiment": sentiment,
         "high_impact_alert": high_impact_alert,
         "news_sentiment_score": sentiment["score"],
-        "last_updated": timezone.now().strftime("%H:%M IST"),
+        # timezone.now() is UTC; the label says IST, so convert (was 5h30 off).
+        "last_updated": timezone.now().astimezone(IST).strftime("%d %b %H:%M IST"),
         "total_count": len(articles),
+        # Observability additions (additive; no behaviour change).
+        "state": state["state"],
+        "source_health": health,
+        "version": NEWS_STATE_VERSION,
     }
     cache.set(CACHE_KEY_BUNDLE, bundle, CACHE_TTL)
+    _persist_news_state(state)
     return bundle
+
+
+def _persist_news_state(state: dict) -> bool:
+    """
+    Append one NewsStateAudit row for the state just computed.
+
+    Best-effort by design: persistence must never be able to break the news
+    feed, so any DB error is logged and swallowed. Retention is bounded so the
+    table cannot grow without limit.
+    """
+    try:
+        from marketdata.models import NewsStateAudit
+
+        _from = state.get("published_from")
+        _to = state.get("published_to")
+        NewsStateAudit.objects.create(
+            state=state.get("state") or "NEWS AVAILABLE",
+            score=state.get("score"),
+            score_label=state.get("score_label") or "",
+            article_count=state.get("article_count") or 0,
+            article_refs=state.get("article_refs") or [],
+            source_count=state.get("source_count") or 0,
+            published_from=_parse_iso_dt(_from),
+            published_to=_parse_iso_dt(_to),
+            missing_publication_time_count=state.get("missing_publication_time_count") or 0,
+            source_health=state.get("source_health") or {},
+            version=state.get("version") or NEWS_STATE_VERSION,
+            computed_at=_parse_iso_dt(state.get("computed_at")) or timezone.now(),
+        )
+        # Bounded retention — keep the most recent rows only.
+        _cut = NewsStateAudit.objects.order_by("-created_at").values_list(
+            "pk", flat=True
+        )[NEWS_STATE_RETENTION:]
+        if _cut:
+            NewsStateAudit.objects.filter(pk__in=list(_cut)).delete()
+        return True
+    except Exception as e:
+        logger.warning("News state audit persist skipped: %s", e)
+        return False
+
+
+def _parse_iso_dt(value):
+    if not value:
+        return None
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(value)
+    except (TypeError, ValueError):
+        return None
 
 
 def get_news_sentiment_score() -> int:
@@ -669,11 +1576,24 @@ def save_articles_to_db(articles: list) -> int:
                 title=title,
                 content=a.get("summary", ""),
                 source=a.get("source", ""),
-                published_dt=a.get("published_at") or timezone.now(),
+                # A genuinely missing publication time stays NULL. The old
+                # `or timezone.now()` back-filled it with the save time, which
+                # made an undated story look like it had just been published
+                # and permanently corrupted the recency ordering. NULL is
+                # renderable ("time not reported") and honest.
+                published_dt=a.get("published_at"),
                 link=a.get("url", ""),
                 sentiment=sent_map.get(a["sentiment"], "Neutral"),
                 impact_score=max(-1.0, min(1.0, a.get("score", 0) / 10)),
-                sectors=a.get("categories", []),
+                # `sectors` was being filled with the article's CATEGORIES
+                # (e.g. FED_POLICY), which is a different vocabulary from the
+                # sector list this field means. The archive read-back at
+                # get_news_intelligence() then used those categories as
+                # "categories" for the article. Categories are not recoverable
+                # from the legacy row, so they are no longer written here and
+                # the archive path treats a missing value as empty rather than
+                # reinterpreting sectors as categories.
+                sectors=a.get("sectors", []),
                 summary=a.get("reason", ""),
             )
             saved += 1
@@ -698,6 +1618,8 @@ def compute_sector_sentiment(force: bool = False) -> dict:
 
     sectors = {}
     for a in articles:
+        if not a.get("is_market_relevant", True):
+            continue
         for sec in a.get("sectors", []):
             if sec not in sectors:
                 sectors[sec] = {"articles": [], "total_score": 0.0, "count": 0}

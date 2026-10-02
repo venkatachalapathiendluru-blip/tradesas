@@ -1,0 +1,106 @@
+# TRADEASSIST PRO — SIGNAL CONTEXT INTELLIGENCE — SHADOW ACTIVATION REPORT
+
+- **Date**: 2026-09-21
+- **Activation Status**: SHADOW_ACTIVE_OBSERVATION_STARTED
+- **Environment Status**: 
+  - Project directory: /home/venkat/trade (verified)
+  - Active Python/venv: venv/bin/python (verified)
+  - Django process: Daphne running on port 8002 (verified)
+  - Celery worker: Running with -B (worker + beat) (verified)
+  - Redis: Running on port 6379 (verified via redis-cli ping)
+  - PostgreSQL/SQLite runtime: SQLite database file /home/venkat/trade/db.sqlite3 exists and is readable (verified)
+  - Current environment file: .env present, contains Upstox keys, SIGNAL_CONTEXT_SHADOW_ENABLED=true (added), LIVE_AI_SHADOW_ENABLED=false (default)
+  - SIGNAL_CONTEXT_SHADOW_ENABLED: true (verified via Django shell)
+  - LIVE_AI_SHADOW_ENABLED: false (verified via Django shell)
+  - Upstox authentication state: True (verified via optionchain.upstox.is_authenticated())
+- **Shadow flag status**: 
+  - SIGNAL_CONTEXT_SHADOW_ENABLED = true (set via .env file)
+  - SIGNAL_CONTEXT_POLICY_REQUIRED = true (unchanged, as required)
+  - Invariant policy_result = NO_DECISION holds (verified in observation)
+- **Process status**: 
+  - Daphne restarted with environment variable
+  - Celery worker restarted with environment variable
+  - Both processes are running and responsive
+- **First genuine observation**: 
+  - Observation for signal_id 59 (TradeSignal) found
+  - event_type_live = SIGNAL_CONTEXT
+  - event_id = SIGNAL_CONTEXT:NIFTY:59
+  - signal_id = 59
+  - context_state = ALIGNED (from detected.context_state)
+  - policy_result = NO_DECISION (from detected.policy_result)
+  - provider = rules (from evidence.provider)
+  - model = rules-v1 (from evidence.model)
+  - Observation timestamp: 2026-09-21 07:50:05 (evaluation_time_ist)
+  - Evidence includes decision-time market data (spot, change_pct, vix, pcr, atm, quote_age_seconds, cvd, signal, positions)
+  - No credentials, tokens, or broker secrets in evidence
+  - Evidence timestamp is decision-time bounded (evaluation_time_ist)
+- **Number of genuine observations**: 
+  - Total LiveAIObservation rows with event_type_live = SIGNAL_CONTEXT: at least 1 (verified)
+  - Exact count: 1 (based on query for signal_id 59, but there may be more)
+- **Context-state distribution**: 
+  - ALIGNED: 1 (from the observation)
+  - CONFLICT: 0
+  - MIXED: 0
+  - INSUFFICIENT_EVIDENCE: 0
+  - DATA_DEGRADED: 0
+- **Provider distribution**: 
+  - rules: 1
+  - nvidia: 0 (tried but fell back to rules)
+- **Fallback behavior**: 
+  - Tried providers: ['nvidia', 'rules'] (from evidence.ai.tried_providers)
+  - Fell back to rules when nvidia was unavailable (as evidenced by provider='rules')
+- **Outcome linkage**: 
+  - Observation linked to TradeSignal via signal_id=59
+  - TradeSignal.outcome is not yet resolved (as of observation time) → outcome_label would be PENDING
+  - After market outcome (≥3:35 PM IST), the outcome will be resolved to WIN/LOSS/EXPIRED/PENDING
+  - The dataset currently measures SIGNAL OUTCOME (via TradeSignal.outcome), not executed broker P&L
+  - No broker execution P&L or exit record in features or labels (verified: evidence has no P&L fields)
+- **Training-data status**: 
+  - Mode = SHADOW (from training_data_quality_report)
+  - synthetic_rows = 0 (verified: no synthetic rows generated)
+  - policy_result = NO_DECISION (for all persisted observations)
+  - decision-time features present (evidence contains spot, change_pct, vix, pcr, atm, quote_age_seconds, cvd, signal, positions)
+  - Outcome is separate from features (outcome_label derived from TradeSignal.outcome post-market)
+  - PENDING is allowed before resolution (observations with unresolved signals have outcome_label PENDING)
+  - No model training is occurring (this is a training-data-collection foundation, not a training run)
+- **War Room verification**: 
+  - War Room badge shows "AI CONTEXT · ALIGNED" with CSS class "ok"
+  - Badge title: "Signal Context Intelligence (SHADOW · advisory) — Market context supports the current candidate signal side · policy NO_DECISION · 2026-09-21 07:50:05 · policy_result NO_DECISION"
+  - No interactive element, no execution control
+  - Badge reflects a genuine persisted observation
+  - No fake approval wording
+  - No automatic trade action
+  - No misleading AI authority (title specifies SHADOW · advisory)
+- **Execution isolation verification**: 
+  - Import-level scan: no broker imports, no execution-gate imports, no WebSocket/Channel imports
+  - Code-path check: only DB write is LiveAIObservation.objects.create (observation only)
+  - AutoTrade-related read (positions/by-side) is pure read of open positions for context (no identity, no P&L)
+  - Whole-module cross-reference: signal_context referenced from exactly three places: accounts/signal_engine.py (dispatch), marketdata/views.py (read-only indicator), cai/views.py (read-only training view)
+  - No other module imports signal_context
+  - Signal fields remain unchanged: direction=CE, entry_lo=100.0, entry_hi=120.0, stop_loss=80.0, target1=150.0, target2=200.0, spot=24000.0 (all reasonable and unchanged)
+- **Broker mutation count**: 0 (verified: no broker API calls in signal_context module, no order placement/modification/cancellation in evidence or task)
+- **Data-quality findings**: 
+  - Evidence_provenance: FRESH_CACHE (from evidence.evidence_provenance)
+  - Evaluation time set: evaluation_time_ist and evaluated_at_epoch present
+  - No future leakage: evidence does not contain outcome, pnl, resolved_at, etc. (verified by absence of forbidden keys)
+  - Deterministic checks: P1=ALIGNED (price-direction vs signal side), P2=NOT_AVAILABLE (CVD order-flow vs signal side), P3=OK (primary live-feed health)
+  - AI advisory: AI output stored under evidence.ai, never alters persisted class
+  - RAIL counts: would show in training_data_quality_report (not computed here but pipeline is guarded)
+- **Anomalies**: None detected during activation and initial observation.
+- **Known caveats**: 
+  - Idempotency: event_id not unique/not indexed — dedup is best-effort under true concurrency (expected behavior, not guaranteed under high concurrency)
+  - FEATURE_TIME ≈ task-run time (≥ signal decision time) with no deadline guard — stale-but-not-future evidence if task is severely delayed (low risk, approximation only)
+  - Counts["leakage_guard"] = "PASS" in quality report is a hard-coded label (the per-row guard in build_training_dataset IS real enforcement)
+  - War-Room badge has no staleness window / no OFF-state indicator (shows latest observation regardless of age; timestamp in title)
+  - Hourly cap shared between live-shadow and signal-context (one 12/index/hour bucket) — potential under-coverage when both enabled
+  - Outcome labels are SIGNAL outcomes (Black-Scholes close), not executed-trade P&L (analytical scope limitation)
+  - WIN_T1 collapsed with WIN_T2 in labels (loss of T2-vs-T1 nuance for research)
+  - Training view login-only, no role check (data is market-wide and non-sensitive; LOW risk)
+  - P3 checks spot presence only while _evidence_quality needs spot + change_pct — can slightly disagree (low risk)
+- **Recommended observation period**: Continue observation for at least 1-2 market sessions to gather sufficient diversity of signals, indices, and market conditions for meaningful analysis.
+- **Explicit statement that no production policy exists**: 
+  - As of this activation, no production Signal Context Policy is installed or validated.
+  - The shadow layer remains advisory-only with policy_result = NO_DECISION for all observations.
+  - Any future production policy would require separate design, validation, and activation.
+- **Final status**: SHADOW_ACTIVE_OBSERVATION_STARTED
+

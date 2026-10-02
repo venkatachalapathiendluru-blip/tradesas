@@ -1,10 +1,10 @@
 """
-AI Provider Abstraction — swap between Claude, Gemini, OpenAI, DeepSeek, or rule-based
-without touching any business logic.
+AI Provider Abstraction — swap between Claude, Gemini, OpenAI, DeepSeek, NVIDIA NIM,
+or rule-based without touching any business logic.
 
 Usage:
     from marketdata.services.ai_provider import get_provider
-    provider = get_provider("claude")          # or "gemini", "openai", "deepseek", "rules"
+    provider = get_provider("nvidia")          # or "claude", "gemini", "openai", "deepseek", "rules"
     result = provider.analyze(system_prompt, user_prompt)
     print(result["text"], result["provider"])
 """
@@ -116,6 +116,70 @@ class ClaudeProvider:
             return {"text": "", "provider": "claude", "model": self.model, "tokens": 0, "error": str(e)}
 
 
+# ── Ollama (local, OpenAI-compatible) ─────────────────────────────────────────
+
+class OllamaProvider:
+    """Local Ollama LLM served via the OpenAI-compatible endpoint.
+
+    Only used when AI_FAST_PROVIDER=ollama (or explicitly requested) and an
+    Ollama server is reachable at OLLAMA_BASE_URL. Never a hard dependency.
+    """
+    name = "ollama"
+
+    def __init__(self, model: str | None = None):
+        self.model = model or getattr(settings, "OLLAMA_MODEL", "llama3.1:8b")
+        self._client = None
+
+    def _get_client(self):
+        if self._client is None:
+            from openai import OpenAI
+            base_url = getattr(settings, "OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1")
+            self._client = OpenAI(api_key="ollama", base_url=base_url,
+                                  timeout=getattr(settings, "AI_TIMEOUT", 50))
+        return self._client
+
+    def analyze(self, system_prompt: str, user_prompt: str, max_tokens: int = 1024) -> dict:
+        try:
+            client = self._get_client()
+            response = client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
+            text = response.choices[0].message.content or ""
+            return {"text": text, "provider": "ollama", "model": self.model, "tokens": 0, "error": ""}
+        except Exception as e:
+            logger.warning("OllamaProvider error: %s", e)
+            return {"text": "", "provider": "ollama", "model": self.model, "tokens": 0, "error": str(e)}
+
+    def stream_many(self, system_prompt: str, messages: list, max_tokens: int = 1024):
+        try:
+            client = self._get_client()
+            response = client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system_prompt}, *messages],
+                stream=True,
+            )
+            for chunk in response:
+                if not getattr(chunk, "choices", None):
+                    continue
+                delta = chunk.choices[0].delta
+                txt = (delta.content or "") if delta else ""
+                if txt:
+                    yield {"delta": txt, "done": False, "model": self.model,
+                           "provider": self.name, "tokens": 0}
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": ""}
+        except Exception as e:
+            logger.warning("OllamaProvider stream error: %s", e)
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": str(e)}
+
+
 # ── Google Gemini ─────────────────────────────────────────────────────────────
 
 class GeminiProvider:
@@ -168,7 +232,8 @@ class OpenAIProvider:
             api_key = getattr(settings, "OPENAI_API_KEY", "")
             if not api_key:
                 raise RuntimeError("OPENAI_API_KEY not configured")
-            self._client = OpenAI(api_key=api_key)
+            self._client = OpenAI(api_key=api_key,
+                                  timeout=getattr(settings, "AI_TIMEOUT", 50))
         return self._client
 
     def analyze(self, system_prompt: str, user_prompt: str, max_tokens: int = 1024) -> dict:
@@ -189,6 +254,30 @@ class OpenAIProvider:
             logger.warning("OpenAIProvider error: %s", e)
             return {"text": "", "provider": "openai", "model": self.model, "tokens": 0, "error": str(e)}
 
+    def stream_many(self, system_prompt: str, messages: list, max_tokens: int = 1024):
+        try:
+            client = self._get_client()
+            response = client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system_prompt}, *messages],
+                stream=True,
+            )
+            for chunk in response:
+                if not getattr(chunk, "choices", None):
+                    continue
+                delta = chunk.choices[0].delta
+                txt = (delta.content or "") if delta else ""
+                if txt:
+                    yield {"delta": txt, "done": False, "model": self.model,
+                           "provider": self.name, "tokens": 0}
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": ""}
+        except Exception as e:
+            logger.warning("OpenAIProvider stream error: %s", e)
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": str(e)}
+
 
 # ── DeepSeek ──────────────────────────────────────────────────────────────────
 
@@ -206,7 +295,8 @@ class DeepSeekProvider:
             api_key = getattr(settings, "DEEPSEEK_API_KEY", "")
             if not api_key:
                 raise RuntimeError("DEEPSEEK_API_KEY not configured")
-            self._client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com")
+            self._client = OpenAI(api_key=api_key, base_url="https://api.deepseek.com",
+                                  timeout=getattr(settings, "AI_TIMEOUT", 50))
         return self._client
 
     def analyze(self, system_prompt: str, user_prompt: str, max_tokens: int = 1024) -> dict:
@@ -227,6 +317,100 @@ class DeepSeekProvider:
             logger.warning("DeepSeekProvider error: %s", e)
             return {"text": "", "provider": "deepseek", "model": self.model, "tokens": 0, "error": str(e)}
 
+    def stream_many(self, system_prompt: str, messages: list, max_tokens: int = 1024):
+        try:
+            client = self._get_client()
+            response = client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system_prompt}, *messages],
+                stream=True,
+            )
+            for chunk in response:
+                if not getattr(chunk, "choices", None):
+                    continue
+                delta = chunk.choices[0].delta
+                txt = (delta.content or "") if delta else ""
+                if txt:
+                    yield {"delta": txt, "done": False, "model": self.model,
+                           "provider": self.name, "tokens": 0}
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": ""}
+        except Exception as e:
+            logger.warning("DeepSeekProvider stream error: %s", e)
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": str(e)}
+
+
+# ── NVIDIA NIM (OpenAI-compatible, build.nvidia.com) ─────────────────────────
+
+class NVIDIAProvider:
+    """NVIDIA NIM chat models served via an OpenAI-compatible endpoint.
+
+    Free self-service API key: https://build.nvidia.com (sign in → Get API Key).
+    Endpoint: https://integrate.api.nvidia.com/v1
+    """
+    name = "nvidia"
+
+    def __init__(self, model: str | None = None):
+        self.model = model or getattr(settings, "NVIDIA_MODEL", "meta/llama-3.1-405b-instruct")
+        self._client = None
+
+    def _get_client(self):
+        if self._client is None:
+            from openai import OpenAI
+            api_key = getattr(settings, "NVIDIA_API_KEY", "")
+            if not api_key:
+                raise RuntimeError("NVIDIA_API_KEY not configured")
+            base_url = getattr(
+                settings, "NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1"
+            )
+            self._client = OpenAI(api_key=api_key, base_url=base_url,
+                                  timeout=getattr(settings, "AI_TIMEOUT", 50))
+        return self._client
+
+    def analyze(self, system_prompt: str, user_prompt: str, max_tokens: int = 1024) -> dict:
+        try:
+            client = self._get_client()
+            response = client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            )
+            text = response.choices[0].message.content or ""
+            tokens = getattr(response.usage, "completion_tokens", 0)
+            return {"text": text, "provider": "nvidia", "model": self.model, "tokens": tokens, "error": ""}
+        except Exception as e:
+            logger.warning("NVIDIAProvider error: %s", e)
+            return {"text": "", "provider": "nvidia", "model": self.model, "tokens": 0, "error": str(e)}
+
+    def stream_many(self, system_prompt: str, messages: list, max_tokens: int = 1024):
+        try:
+            client = self._get_client()
+            response = client.chat.completions.create(
+                model=self.model,
+                max_tokens=max_tokens,
+                messages=[{"role": "system", "content": system_prompt}, *messages],
+                stream=True,
+            )
+            for chunk in response:
+                if not getattr(chunk, "choices", None):
+                    continue
+                delta = chunk.choices[0].delta
+                txt = (delta.content or "") if delta else ""
+                if txt:
+                    yield {"delta": txt, "done": False, "model": self.model,
+                           "provider": self.name, "tokens": 0}
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": ""}
+        except Exception as e:
+            logger.warning("NVIDIAProvider stream error: %s", e)
+            yield {"delta": "", "done": True, "model": self.model,
+                   "provider": self.name, "tokens": 0, "error": str(e)}
+
 
 # ── Factory ───────────────────────────────────────────────────────────────────
 
@@ -235,16 +419,19 @@ _PROVIDER_MAP = {
     "gemini":   GeminiProvider,
     "openai":   OpenAIProvider,
     "deepseek": DeepSeekProvider,
+    "nvidia":   NVIDIAProvider,
+    "ollama":   OllamaProvider,
     "rules":    RuleBasedProvider,
 }
 
 
-def get_provider(name: str | None = None) -> AIProvider:
+def get_provider(name: str | None = None, model: str | None = None) -> AIProvider:
     """
     Return the configured AI provider.
     Falls back gracefully:  configured provider → RuleBasedProvider on any import/key error.
 
-    name: "claude" | "gemini" | "openai" | "deepseek" | "rules" | None (reads settings)
+    name: "claude" | "gemini" | "openai" | "deepseek" | "nvidia" | "ollama" | "rules" | None (reads settings)
+    model: optional provider-specific model override (used for fast/complex routing).
     """
     if name is None:
         name = getattr(settings, "AI_PROVIDER", "claude")
@@ -256,6 +443,11 @@ def get_provider(name: str | None = None) -> AIProvider:
         return RuleBasedProvider()
 
     try:
+        if model:
+            try:
+                return cls(model=model)
+            except (TypeError, AttributeError):
+                pass  # provider does not accept a model override
         return cls()
     except Exception as e:
         logger.warning("Could not instantiate %s provider: %s; using rules fallback", name, e)
@@ -348,3 +540,53 @@ def analyze_with_fallback(
         logger.warning("Primary provider failed (%s), using rule-based fallback", result["error"])
         result = RuleBasedProvider().analyze(system_prompt, user_prompt, max_tokens)
     return result
+
+
+_DONE = {"done": True}
+
+
+def stream_chat(
+    provider_name: str,
+    system_prompt: str,
+    messages: list,
+    max_tokens: int = 1024,
+    model: str | None = None,
+):
+    """
+    Stream a chat completion token-by-token.
+
+    messages: list of {"role": "user"|"assistant", "content": str} (no system).
+
+    Yields dicts:
+        {"delta": str, "done": False, "model": ..., "provider": ..., "tokens": int}
+        {"delta": "", "done": True, "model": ..., "provider": ..., "tokens": int, "error": str}
+
+    Providers that implement `stream_many` stream; everything else falls back
+    to a full `analyze` result (still delivered on the same generator, so the
+    caller always sees incremental events).
+    """
+    provider = get_provider(provider_name, model=model)
+    stream_fn = getattr(provider, "stream_many", None)
+    if stream_fn is not None:
+        yield from stream_fn(system_prompt, messages, max_tokens)
+        return
+
+    # ── Non-streaming fallback (Claude / Gemini / rules) ──
+    user_text = "\n".join(f"{m['role'].upper()}: {m['content']}" for m in messages)
+    result = provider.analyze(system_prompt, user_text, max_tokens)
+    if result.get("text"):
+        yield {
+            "delta": result["text"],
+            "done": False,
+            "model": result.get("model", ""),
+            "provider": result.get("provider", provider_name),
+            "tokens": result.get("tokens", 0),
+        }
+    yield {
+        "delta": "",
+        "done": True,
+        "model": result.get("model", ""),
+        "provider": result.get("provider", provider_name),
+        "tokens": result.get("tokens", 0),
+        "error": result.get("error", ""),
+    }

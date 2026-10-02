@@ -200,6 +200,9 @@ def _get_user_kelly_inputs(user, index: str) -> dict:
         cutoff = timezone.now() - datetime.timedelta(days=90)
         qs = TradeSignal.objects.filter(
             index=index,
+            # Sizing statistics come from the execution-authoritative source
+            # only (TREND); secondary engines never place orders.
+            strategy_source="TREND",
             generated_at__gte=cutoff,
             outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
         ).exclude(pnl_pct__isnull=True)

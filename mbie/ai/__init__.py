@@ -36,6 +36,7 @@ from mbie.ai.gateway import (
     get_gateway,
 )
 from mbie.ai.providers import (
+    LocalProvider,
     NVIDIAProvider,
     RuleBasedProvider,
 )
@@ -51,5 +52,6 @@ __all__ = [
     "GatewayError",
     "get_gateway",
     "NVIDIAProvider",
+    "LocalProvider",
     "RuleBasedProvider",
 ]

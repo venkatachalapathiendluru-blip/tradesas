@@ -127,8 +127,17 @@ def build_buyer_setup(
     cache_payload: Mapping[str, Any] | None = None,
     cache_age_seconds: Optional[float] = None,
     direct: bool = False,
+    source_signal: Any = None,
 ) -> dict[str, Any]:
-    """Map existing War Room values into the canonical buyer contract."""
+    """Map existing War Room values into the canonical buyer contract.
+
+    Contract identity (audit 2026-09-17): when a ``source_signal`` TradeSignal
+    is provided, its persisted immutable identity FULLY OWNS the ``identity``
+    block. ``expiry``/``instrument_key``/``exchange_segment``/``lot_size`` are
+    never re-derived from the browser selection, the current nearest-expiry,
+    or the cache. If the signal has an unknown identity it stays absent — the
+    adaptor does not fabricate one.
+    """
     decision = decision or {}
     trade_plan = trade_plan or decision.get("short_term_trade") or {}
     side = (option_side or trade_plan.get("side") or "").upper() or None
@@ -155,16 +164,56 @@ def build_buyer_setup(
     ask = value("ask") if live_quote else None
     spread = (ask - bid) if bid is not None and ask is not None else None
 
+    # ── Immutable contract identity from the source signal ────────────────
+    # The source signal's own persisted expiry/instrument_key/segment/lot are
+    # authoritative. Browser-selected expiry (``expiry`` arg) must NEVER
+    # silently override the source signal's expiry.
+    _signal_id = getattr(source_signal, "pk", None)
+    _sig_expiry = getattr(source_signal, "expiry", None)
+    _sig_ikey = getattr(source_signal, "instrument_key", None)
+    _sig_eseg = getattr(source_signal, "exchange_segment", None)
+    _sig_lot = getattr(source_signal, "lot_size", None)
+    if _signal_id:
+        # The signal owns the identity — no cache/browser/knowledge-lookup.
+        identity_expiry = _sig_expiry
+        identity_ikey = _sig_ikey or ""
+        identity_eseg = _sig_eseg or ""
+        identity_lot = _sig_lot
+    else:
+        # No source signal: the cache row can carry genuinely-sourced identity
+        # facts, but only the *accepted quote's* key/expiry (never a "nearest
+        # expiry" reconstruction). Without a broker key we keep it absent.
+        identity_expiry = (expiry or (cache_payload or {}).get("expiry"))
+        identity_ikey = (
+            row.get("call_instrument_key" if prefix == "call" else "put_instrument_key")
+            if prefix else None
+        )
+        identity_eseg = (
+            identity_ikey.split("|")[0] if identity_ikey and "|" in str(identity_ikey) else ""
+        )
+        identity_lot = None
+
     return {
         "identity": {
+            "signal_id": _signal_id,
             "index": index,
             "spot": spot,
             "market_regime": market_regime or decision.get("market_regime"),
             "direction": direction or decision.get("direction"),
             "option_side": side,
             "strike": selected_strike,
-            "expiry": expiry,
+            "expiry": identity_expiry,
+            "instrument_key": identity_ikey or None,
+            "exchange_segment": identity_eseg or None,
+            "lot_size": identity_lot,
             "dte": dte,
+            # Explicit provenance of the identity block: does it come from an
+            # immutable signal, the accepted quote, or is it unavailable?
+            "identity_source": (
+                "SOURCE_SIGNAL" if _signal_id
+                else "ACCEPTED_QUOTE" if identity_ikey
+                else "UNAVAILABLE"
+            ),
         },
         "option_market_data": {
             "option_ltp": option_ltp,

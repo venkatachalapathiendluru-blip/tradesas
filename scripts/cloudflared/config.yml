@@ -1,0 +1,9 @@
+tunnel: 35e3f81c-4510-4637-981d-10474df19d1b
+credentials-file: /home/venkat/.cloudflared/35e3f81c-4510-4637-981d-10474df19d1b.json
+
+ingress:
+  - hostname: trad.sivround.com
+    service: http://127.0.0.1:8002
+  - hostname: trade.sivround.com
+    service: http://127.0.0.1:8002
+  - service: http_status:404

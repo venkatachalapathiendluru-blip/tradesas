@@ -1,4 +1,5 @@
 {% extends "marketdata/base_trading.html" %}
+{% load pnl_tags %}
 {% block title %}Portfolio — AutoTrade{% endblock %}
 {% block content %}
 <style>
@@ -6,65 +7,65 @@
   .pf-wrap{max-width:1200px}
 
   /* Broker bar */
-  .broker-bar{display:flex;align-items:center;gap:14px;background:#0f172a;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 18px;margin-bottom:18px;flex-wrap:wrap}
+  .broker-bar{display:flex;align-items:center;gap:14px;background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:10px;padding:10px 18px;margin-bottom:18px;flex-wrap:wrap}
   .broker-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.5);flex-shrink:0}
   .broker-dot.off{background:#6b7280;box-shadow:none}
-  .broker-sep{width:1px;height:24px;background:rgba(255,255,255,.07);flex-shrink:0}
+  .broker-sep{width:1px;height:24px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);flex-shrink:0}
 
   /* Page header */
   .pf-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px}
   .pf-heading{font-size:22px;font-weight:800;letter-spacing:-.5px}
-  .pf-subhead{font-size:11px;color:#6b7280;margin-top:2px}
+  .pf-subhead{font-size:11px;color:var(--text-muted);margin-top:2px}
 
   /* Mode toggle pill */
-  .mode-toggle{display:inline-flex;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.1);flex-shrink:0}
+  .mode-toggle{display:inline-flex;border-radius:8px;overflow:hidden;border:1px solid var(--border-2,rgba(255,255,255,.1));flex-shrink:0}
   [data-theme="light"] .mode-toggle{border-color:rgba(0,0,0,.1)}
   .mode-opt{padding:6px 16px;font-size:11px;font-weight:700;cursor:pointer;transition:.15s;border:none;font-family:inherit}
-  .mode-opt.virtual.active{background:rgba(59,130,246,.2);color:#60a5fa}
-  .mode-opt.live.active{background:rgba(239,68,68,.2);color:#f87171}
-  .mode-opt:not(.active){background:transparent;color:#4b5563}
+  .mode-opt.virtual.active{background:rgba(59,130,246,.2);color:light-dark(#1D4ED8,#60a5fa)}
+  .mode-opt.live.active{background:rgba(239,68,68,.2);color:light-dark(#B91C1C,#f87171)}
+  .mode-opt:not(.active){background:transparent;color:var(--text)}
 
   /* ── Overview 3-card row ─────────────────────── */
   .ov-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:22px}
   @media(max-width:860px){.ov-row{grid-template-columns:1fr}}
-  .ov-card{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:18px 20px;position:relative}
-  .ov-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#4b5563;margin-bottom:10px;display:flex;align-items:center;gap:6px}
+  .ov-card{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:18px 20px;position:relative}
+  .ov-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--muted,#4b5563);margin-bottom:10px;display:flex;align-items:center;gap:6px}
   .ov-main{font-size:26px;font-weight:900;font-family:'JetBrains Mono',monospace;margin-bottom:4px}
-  .ov-main.pos{color:#22c55e}.ov-main.neg{color:#ef4444}.ov-main.flat{color:#e2e8f0}.ov-main.blue{color:#60a5fa}
-  .ov-sub{font-size:11px;color:#6b7280;line-height:1.7}
-  .ov-sub b{color:#9ca3af;font-weight:600}
-  .ov-ts{font-size:9px;color:#374151;margin-top:10px;border-top:1px solid rgba(255,255,255,.05);padding-top:8px}
-  .live-tag{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(239,68,68,.12);color:#f87171;border:1px solid rgba(239,68,68,.25);letter-spacing:.5px}
-  .virt-tag{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.25);letter-spacing:.5px}
+  .ov-main.pos{color:light-dark(#15803D,#22c55e)}.ov-main.neg{color:light-dark(#B91C1C,#ef4444)}.ov-main.flat{color:var(--text,#e2e8f0)}.ov-main.blue{color:light-dark(#1D4ED8,#60a5fa)}
+  .ov-sub{font-size:11px;color:var(--muted,#6b7280);line-height:1.7}
+  .ov-sub b{color:var(--text-3,#9ca3af);font-weight:600}
+  .ov-ts{font-size:9px;color:light-dark(#374151,#64748B);margin-top:10px;border-top:1px solid var(--border,rgba(255,255,255,.05));padding-top:8px}
+  .live-tag{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.25);letter-spacing:.5px}
+  .virt-tag{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:800;padding:2px 8px;border-radius:10px;background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.25);letter-spacing:.5px}
   .ov-perf{display:flex;flex-direction:column;gap:6px;margin-top:10px}
   .ov-perf-row{display:flex;justify-content:space-between;align-items:center}
-  .ov-perf-lbl{font-size:10px;color:#6b7280}
+  .ov-perf-lbl{font-size:10px;color:var(--muted,#6b7280)}
   .ov-perf-val{font-size:11px;font-weight:700;font-family:monospace}
 
   /* Master buttons */
   .master-btns{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:18px;align-items:center;justify-content:flex-end}
   .mbtn{padding:6px 14px;border-radius:7px;font-size:11px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit}
-  .mbtn.sq{color:#f97316;border-color:rgba(249,115,22,.35);background:rgba(249,115,22,.08)}
+  .mbtn.sq{color:light-dark(#C2410C,#f97316);border-color:rgba(249,115,22,.35);background:rgba(249,115,22,.08)}
   .mbtn.sq:hover{background:rgba(249,115,22,.18)}
-  .mbtn.pa{color:#f59e0b;border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08)}
+  .mbtn.pa{color:light-dark(#B45309,#f59e0b);border-color:rgba(245,158,11,.35);background:rgba(245,158,11,.08)}
   .mbtn.pa:hover{background:rgba(245,158,11,.18)}
-  .mbtn.st{color:#ef4444;border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.08)}
+  .mbtn.st{color:light-dark(#B91C1C,#ef4444);border-color:rgba(239,68,68,.35);background:rgba(239,68,68,.08)}
   .mbtn.st:hover{background:rgba(239,68,68,.18)}
   .mbtn.dep{color:#fff;border-color:transparent;background:linear-gradient(135deg,#2563eb,#1d4ed8)}
   .mbtn.dep:hover{background:linear-gradient(135deg,#3b82f6,#2563eb)}
 
   /* ── My Positions list ───────────────────────── */
   .pos-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px}
-  .pos-title{font-size:13px;font-weight:800;color:#e2e8f0;display:flex;align-items:center;gap:6px}
-  .pos-count{font-size:11px;background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3);padding:1px 8px;border-radius:10px}
+  .pos-title{font-size:13px;font-weight:800;color:var(--text,#e2e8f0);display:flex;align-items:center;gap:6px}
+  .pos-count{font-size:11px;background:rgba(59,130,246,.15);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.3);padding:1px 8px;border-radius:10px}
   .fchips{display:flex;gap:5px;flex-wrap:wrap}
-  .fchip{padding:4px 12px;border-radius:20px;font-size:10px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#6b7280;cursor:pointer;transition:.15s;font-family:inherit}
-  .fchip:hover{background:rgba(255,255,255,.08);color:#9ca3af}
-  .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:#60a5fa}
+  .fchip{padding:4px 12px;border-radius:20px;font-size:10px;font-weight:700;border:1px solid var(--border-2,rgba(255,255,255,.1));background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);color:var(--muted,#6b7280);cursor:pointer;transition:.15s;font-family:inherit}
+  .fchip:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 8%,transparent);color:var(--text-3,#9ca3af)}
+  .fchip.active{background:rgba(59,130,246,.15);border-color:rgba(59,130,246,.4);color:light-dark(#1D4ED8,#60a5fa)}
 
   /* Strategy row */
   .pos-list{display:flex;flex-direction:column;gap:8px}
-  .pos-row{background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;transition:.15s;cursor:pointer}
+  .pos-row{background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:10px;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;transition:.15s;cursor:pointer}
   .pos-row:hover{border-color:rgba(59,130,246,.25);background:#131f35}
   .pos-row.running{border-left:3px solid #22c55e}
   .pos-row.waiting{border-left:3px solid #3b82f6}
@@ -79,47 +80,47 @@
   .pos-icon.def{background:rgba(59,130,246,.12)}
 
   .pos-info{flex:1;min-width:180px}
-  .pos-name{font-size:13px;font-weight:700;color:#e2e8f0;margin-bottom:3px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-  .pos-meta{font-size:10px;color:#4b5563}
+  .pos-name{font-size:13px;font-weight:700;color:var(--text,#e2e8f0);margin-bottom:3px;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+  .pos-meta{font-size:10px;color:var(--muted,#4b5563)}
 
   .state-chip{display:inline-flex;align-items:center;gap:3px;font-size:8px;font-weight:800;letter-spacing:.6px;padding:2px 7px;border-radius:10px}
-  .state-chip.running{background:rgba(34,197,94,.12);color:#4ade80;border:1px solid rgba(34,197,94,.3)}
-  .state-chip.waiting{background:rgba(59,130,246,.12);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
-  .state-chip.paused{background:rgba(245,158,11,.12);color:#fbbf24;border:1px solid rgba(245,158,11,.3)}
-  .state-chip.stopped{background:rgba(75,85,99,.12);color:#9ca3af;border:1px solid rgba(75,85,99,.3)}
+  .state-chip.running{background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80);border:1px solid rgba(34,197,94,.3)}
+  .state-chip.waiting{background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.3)}
+  .state-chip.paused{background:rgba(245,158,11,.12);color:light-dark(#B45309,#fbbf24);border:1px solid rgba(245,158,11,.3)}
+  .state-chip.stopped{background:rgba(75,85,99,.12);color:var(--text-3,#9ca3af);border:1px solid rgba(75,85,99,.3)}
 
   .pos-pnl{text-align:right;min-width:110px}
   .pos-today{font-size:18px;font-weight:900;font-family:'JetBrains Mono',monospace}
-  .pos-today.pos{color:#22c55e}.pos-today.neg{color:#ef4444}.pos-today.flat{color:#6b7280}
-  .pos-total{font-size:10px;color:#4b5563;margin-top:2px}
-  .pos-total-val{font-family:monospace;font-weight:700;color:#9ca3af}
+  .pos-today.pos{color:light-dark(#15803D,#22c55e)}.pos-today.neg{color:light-dark(#B91C1C,#ef4444)}.pos-today.flat{color:var(--muted,#6b7280)}
+  .pos-total{font-size:10px;color:var(--muted,#4b5563);margin-top:2px}
+  .pos-total-val{font-family:monospace;font-weight:700;color:var(--text-3,#9ca3af)}
 
   .pos-actions{display:flex;gap:5px;flex-shrink:0;flex-wrap:wrap}
   .pabtn{padding:4px 10px;border-radius:5px;font-size:10px;font-weight:700;border:1px solid;cursor:pointer;transition:.15s;font-family:inherit}
-  .pabtn.sq{color:#f97316;border-color:rgba(249,115,22,.3);background:transparent}
+  .pabtn.sq{color:light-dark(#C2410C,#f97316);border-color:rgba(249,115,22,.3);background:transparent}
   .pabtn.sq:hover{background:rgba(249,115,22,.12)}
-  .pabtn.pa{color:#f59e0b;border-color:rgba(245,158,11,.3);background:transparent}
+  .pabtn.pa{color:light-dark(#B45309,#f59e0b);border-color:rgba(245,158,11,.3);background:transparent}
   .pabtn.pa:hover{background:rgba(245,158,11,.12)}
-  .pabtn.rs{color:#22c55e;border-color:rgba(34,197,94,.3);background:transparent}
+  .pabtn.rs{color:light-dark(#15803D,#22c55e);border-color:rgba(34,197,94,.3);background:transparent}
   .pabtn.rs:hover{background:rgba(34,197,94,.12)}
-  .pabtn.st{color:#ef4444;border-color:rgba(239,68,68,.3);background:transparent}
+  .pabtn.st{color:light-dark(#B91C1C,#ef4444);border-color:rgba(239,68,68,.3);background:transparent}
   .pabtn.st:hover{background:rgba(239,68,68,.12)}
 
   /* Empty state */
-  .empty-state{text-align:center;padding:60px 20px;color:#4b5563;background:#111827;border:1px solid rgba(255,255,255,.05);border-radius:10px}
-  .empty-state h3{font-size:15px;font-weight:700;color:#6b7280;margin-bottom:8px}
+  .empty-state{text-align:center;padding:60px 20px;color:var(--muted,#4b5563);background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.05));border-radius:10px}
+  .empty-state h3{font-size:15px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:8px}
 
   /* Active position modal */
   .ap-overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9000;display:flex;align-items:center;justify-content:center;padding:20px}
-  .ap-modal{background:#111827;border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:24px;max-width:520px;width:100%;max-height:80vh;overflow-y:auto}
-  .ap-title{font-size:16px;font-weight:800;color:#f87171;margin-bottom:6px}
-  .ap-body{font-size:12px;color:#9ca3af;margin-bottom:14px;line-height:1.6}
+  .ap-modal{background:var(--card,#111827);border:1px solid rgba(239,68,68,.3);border-radius:14px;padding:24px;max-width:520px;width:100%;max-height:80vh;overflow-y:auto}
+  .ap-title{font-size:16px;font-weight:800;color:light-dark(#B91C1C,#f87171);margin-bottom:6px}
+  .ap-body{font-size:12px;color:var(--text-3,#9ca3af);margin-bottom:14px;line-height:1.6}
   .ap-tbl{width:100%;border-collapse:collapse;font-size:11px;margin-bottom:16px}
-  .ap-tbl th{color:#4b5563;padding:5px 8px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;font-size:9px;text-transform:uppercase}
-  .ap-tbl td{padding:8px 8px;border-bottom:1px solid rgba(255,255,255,.04);font-family:monospace}
+  .ap-tbl th{color:var(--muted,#4b5563);padding:5px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.06));text-align:left;font-size:9px;text-transform:uppercase}
+  .ap-tbl td{padding:8px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));font-family:monospace}
   .ap-foot{display:flex;gap:8px}
   .ap-sq{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:none;background:#ef4444;color:#fff;cursor:pointer;font-family:inherit}
-  .ap-cancel{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid rgba(255,255,255,.1);background:transparent;color:#6b7280;cursor:pointer;font-family:inherit}
+  .ap-cancel{flex:1;padding:10px;border-radius:8px;font-size:13px;font-weight:700;border:1px solid var(--border-2,rgba(255,255,255,.1));background:transparent;color:var(--muted,#6b7280);cursor:pointer;font-family:inherit}
 
   /* Toast */
   #pf-toast{position:fixed;bottom:24px;right:24px;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:9999;display:none}
@@ -133,46 +134,46 @@
   <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
     <div style="width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,#7c3aed,#4f46e5);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900;color:#fff">U</div>
     <div>
-      <div style="font-size:11px;font-weight:700;color:#e2e8f0">Upstox</div>
-      <div style="font-size:9px;color:#4b5563">Broker</div>
+      <div style="font-size:11px;font-weight:700;color:var(--text,#e2e8f0)">Upstox</div>
+      <div style="font-size:9px;color:var(--muted,#4b5563)">Broker</div>
     </div>
   </div>
   <div class="broker-sep"></div>
   {% if profile.is_connected %}
-    <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot"></span><span style="font-size:11px;font-weight:700;color:#4ade80">Connected</span></div>
+    <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot"></span><span style="font-size:11px;font-weight:700;color:light-dark(#047857,#4ade80)">Connected</span></div>
   {% else %}
-    <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot off"></span><span style="font-size:11px;font-weight:700;color:#6b7280">Not Connected</span></div>
+    <div style="display:flex;align-items:center;gap:5px"><span class="broker-dot off"></span><span style="font-size:11px;font-weight:700;color:var(--muted,#6b7280)">Not Connected</span></div>
   {% endif %}
   <div class="broker-sep"></div>
   {% if paper_mode %}
   <div>
-    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Virtual Balance</div>
-    <div style="font-size:13px;font-weight:800;font-family:monospace;color:#60a5fa" id="margin-display">₹{{ profile.virtual_balance|floatformat:0 }}</div>
+    <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px">Virtual Balance</div>
+    <div style="font-size:13px;font-weight:800;font-family:monospace;color:light-dark(#1D4ED8,#60a5fa)" id="margin-display">₹{{ profile.virtual_balance|floatformat:0 }}</div>
   </div>
   <div>
-    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Return</div>
+    <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px">Return</div>
     <div style="font-size:12px;font-weight:800;font-family:monospace;color:{% if summary.virtual_pnl_pct and summary.virtual_pnl_pct >= 0 %}#22c55e{% else %}#ef4444{% endif %}">
       {% if summary.virtual_pnl_pct %}{% if summary.virtual_pnl_pct >= 0 %}+{% endif %}{{ summary.virtual_pnl_pct }}%{% else %}0.0%{% endif %}
     </div>
   </div>
   {% else %}
   <div>
-    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Margin Available</div>
-    <div style="font-size:13px;font-weight:800;font-family:monospace;color:#e2e8f0" id="margin-display">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</div>
+    <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px">Margin Available</div>
+    <div style="font-size:13px;font-weight:800;font-family:monospace;color:var(--text,#e2e8f0)" id="margin-display">{% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}</div>
   </div>
   {% endif %}
   {% if profile.upstox_token_expiry %}
   <div class="broker-sep"></div>
   <div>
-    <div style="font-size:9px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Token Exp</div>
-    <div style="font-size:11px;font-weight:600;color:#9ca3af">{{ profile.upstox_token_expiry|date:"d M Y · g:i A" }}</div>
+    <div style="font-size:9px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px">Token Exp</div>
+    <div style="font-size:11px;font-weight:600;color:var(--text-3,#9ca3af)">{{ profile.upstox_token_expiry|date:"d M Y · g:i A" }}</div>
   </div>
   {% endif %}
   <div style="flex:1"></div>
   {% if profile.is_connected %}
-  <button onclick="refreshMargin()" id="refresh-margin-btn" style="background:transparent;border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit">↻ Refresh</button>
+  <button onclick="refreshMargin()" id="refresh-margin-btn" style="background:transparent;border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--muted,#6b7280);padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit">↻ Refresh</button>
   {% else %}
-  <a href="{% url 'autotrade:connect_upstox' %}" style="display:inline-flex;align-items:center;gap:4px;padding:5px 14px;border-radius:6px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.3);color:#a78bfa;font-size:11px;font-weight:700;text-decoration:none">Connect Upstox →</a>
+  <a href="{% url 'autotrade:connect_upstox' %}" style="display:inline-flex;align-items:center;gap:4px;padding:5px 14px;border-radius:6px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.3);color:light-dark(#6D28D9,#a78bfa);font-size:11px;font-weight:700;text-decoration:none">Connect Upstox →</a>
   {% endif %}
 </div>
 
@@ -188,20 +189,20 @@
       <button class="mode-opt live {% if not paper_mode %}active{% endif %}" onclick="setMode('LIVE')">🔴 Live</button>
     </div>
     <a href="{% url 'autotrade:deploy_strategy' %}" class="mbtn dep">+ Deploy Strategy</a>
-    <a href="{% url 'autotrade:dashboard' %}" style="font-size:11px;color:#4b5563;text-decoration:none">← AutoTrade</a>
+    <a href="{% url 'autotrade:dashboard' %}" style="font-size:11px;color:var(--text-secondary);text-decoration:none">← AutoTrade</a>
   </div>
 </div>
 
 <!-- ── KPI strip (redesigned — single compact row) ── -->
 <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px">
   <div class="kpi-tile">
-    <div class="kpi-lbl">Overall P&L {% if paper_mode %}<span class="virt-tag">VIRTUAL</span>{% else %}<span class="live-tag">LIVE</span>{% endif %}</div>
-    <div class="kpi-val {% if summary.gross_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if summary.gross_pnl >= 0 %}+{% endif %}₹{{ summary.gross_pnl|floatformat:0 }}</div>
-    <div class="kpi-sub">booked {% if summary.booked_pnl >= 0 %}+{% endif %}₹{{ summary.booked_pnl|floatformat:0 }} · running {% if summary.running_pnl >= 0 %}+{% endif %}₹{{ summary.running_pnl|floatformat:0 }}</div>
+    <div class="kpi-lbl">Overall P&amp;L (gross) {% if paper_mode %}<span class="virt-tag">VIRTUAL</span>{% else %}<span class="live-tag">LIVE</span>{% endif %}</div>
+    <div class="kpi-val {% if summary.gross_pnl >= 0 %}pos{% else %}neg{% endif %}">{{ summary.gross_pnl|inr }}</div>
+    <div class="kpi-sub">booked {{ summary.booked_pnl|inr }} · running {{ summary.running_pnl|inr }}</div>
   </div>
   <div class="kpi-tile">
     <div class="kpi-lbl">30-Day P&L</div>
-    <div class="kpi-val {% if stats_30d.total_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if stats_30d.total_pnl >= 0 %}+{% endif %}₹{{ stats_30d.total_pnl|floatformat:0 }}</div>
+    <div class="kpi-val {% if stats_30d.total_pnl >= 0 %}pos{% else %}neg{% endif %}">{{ stats_30d.total_pnl|inr }}</div>
     <div class="kpi-sub">{{ stats_30d.trades }} closed trade{{ stats_30d.trades|pluralize }}</div>
   </div>
   <div class="kpi-tile">
@@ -215,15 +216,15 @@
     <div class="kpi-sub">{{ summary.active_strategies }} strategies · {{ summary.open_positions }} open</div>
   </div>
   <div class="kpi-tile">
-    <div class="kpi-lbl">Cumulative P&L</div>
-    <div class="kpi-val {% if summary.cumulative_pnl >= 0 %}pos{% else %}neg{% endif %}">{% if summary.cumulative_pnl >= 0 %}+{% endif %}₹{{ summary.cumulative_pnl|floatformat:0 }}</div>
-    <div class="kpi-sub">{{ summary.total_trades_all }} total trades</div>
+    <div class="kpi-lbl">Cumulative P&amp;L</div>
+    <div class="kpi-val {% if summary.cumulative_pnl >= 0 %}pos{% else %}neg{% endif %}">{{ summary.cumulative_pnl|inr }}</div>
+    <div class="kpi-sub">{{ summary.total_trades_all }} total trades{% if summary.charges_paid %}<br>net of charges {{ summary.cumulative_net|inr }}{% endif %}</div>
   </div>
   {% if summary.best_deployment.id %}
-  <a class="kpi-tile" href="{% url 'autotrade:strategy_detail' summary.best_deployment.id %}" style="text-decoration:none;border-color:var(--green-glow)">
+  <a class="kpi-tile" href="{% url 'autotrade:strategy_detail' summary.best_deployment.id %}" style="text-decoration:none;border-color:var(--border-2)">
     <div class="kpi-lbl">Top Algo</div>
     <div style="font-size:12px;font-weight:800;color:var(--text-primary);margin:4px 0 2px;line-height:1.2">{{ summary.best_deployment.name|truncatechars:26 }}</div>
-    <div class="kpi-sub" style="color:var(--green);font-weight:800">+₹{{ summary.best_deployment.pnl|floatformat:0 }}</div>
+    <div class="kpi-sub" style="font-weight:800;color:{% if summary.best_deployment.pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">{{ summary.best_deployment.pnl|inr }} today</div>
   </a>
   {% endif %}
 </div>
@@ -241,13 +242,13 @@
 
   <!-- By engine -->
   <div style="background:var(--bg-card,#0f1623);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px 16px">
-    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#6b7280;margin-bottom:10px">₹ by Engine — 30d ({{ closed_30d_count }} closed)</div>
+    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted,#6b7280);margin-bottom:10px">₹ by Engine — 30d ({{ closed_30d_count }} closed)</div>
     {% for e in engine_attribution %}
-    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">
-      <span style="font-size:11px;font-weight:700;color:#e2e8f0;flex:1">{{ e.label }}</span>
-      <span style="font-size:9px;color:#6b7280">{{ e.trades }}t · {{ e.win_rate }}%</span>
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04))">
+      <span style="font-size:11px;font-weight:700;color:var(--text,#e2e8f0);flex:1">{{ e.label }}</span>
+      <span style="font-size:9px;color:var(--muted,#6b7280)">{{ e.trades }}t · {{ e.win_rate }}%</span>
       <span style="font-size:12px;font-weight:800;font-family:monospace;color:{% if e.pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
-        {% if e.pnl >= 0 %}+{% endif %}₹{{ e.pnl|floatformat:0 }}
+        {{ e.pnl|inr }}
       </span>
     </div>
     {% endfor %}
@@ -255,17 +256,17 @@
 
   <!-- By exit type -->
   <div style="background:var(--bg-card,#0f1623);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;padding:14px 16px">
-    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#6b7280;margin-bottom:10px">₹ by Exit Type — 30d</div>
+    <div style="font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--muted,#6b7280);margin-bottom:10px">₹ by Exit Type — 30d</div>
     {% for x in exit_attribution %}
-    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04)">
-      <span style="font-size:11px;font-weight:700;color:#e2e8f0;flex:1">{{ x.code }}</span>
-      <span style="font-size:9px;color:#6b7280">{{ x.trades }} trade{{ x.trades|pluralize }}</span>
+    <div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04))">
+      <span style="font-size:11px;font-weight:700;color:var(--text,#e2e8f0);flex:1">{{ x.code }}</span>
+      <span style="font-size:9px;color:var(--muted,#6b7280)">{{ x.trades }} trade{{ x.trades|pluralize }}</span>
       <span style="font-size:12px;font-weight:800;font-family:monospace;color:{% if x.pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">
-        {% if x.pnl >= 0 %}+{% endif %}₹{{ x.pnl|floatformat:0 }}
+        {{ x.pnl|inr }}
       </span>
     </div>
     {% endfor %}
-    <div style="font-size:8px;color:#4b5563;margin-top:8px">TARGET/TRAIL_SL should dominate; big SL/EOD numbers mean exits need work</div>
+    <div style="font-size:8px;color:var(--muted,#4b5563);margin-top:8px">TARGET/TRAIL_SL should dominate; big SL/EOD numbers mean exits need work</div>
   </div>
 
   <!-- Daily ledger (the actual "book") -->
@@ -295,11 +296,180 @@
 
 {% endif %}
 
-<!-- Master controls + section heading -->
+<!-- ── SIGNAL TRACKING (fired vs traded) ── -->
+{% if signal_coverage.fired %}
+<style>
+  .st-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:12px}
+  .st-grid>*{min-width:0}
+  .st-cards>*{min-width:0}
+  @media(max-width:900px){.st-grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:520px){.st-grid{grid-template-columns:1fr}}
+  .st-kpi{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:13px 15px}
+  .st-kpi-l{font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:7px}
+  .st-kpi-v{font-size:21px;font-weight:900;font-family:var(--mono);line-height:1.1}
+  .st-kpi-s{font-size:10px;color:var(--text-muted);margin-top:5px;line-height:1.5}
+  .st-cards{display:grid;grid-template-columns:1.35fr 1fr;gap:12px}
+  .st-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+  @media(max-width:980px){.st-cards{grid-template-columns:1fr}}
+  /* min-width:0 — grid/flex children default to min-width:auto, which lets a
+     wide table stretch the track and the whole page instead of scrolling */
+  .st-card{background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;min-width:0}
+  .st-card-t{font-size:9px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px}
+  /* 6 columns do not fit a phone — scroll inside the card instead of letting
+     the table push the whole page wider than the viewport */
+  .st-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;min-width:0}
+  .st-tbl{width:100%;min-width:430px;border-collapse:collapse;font-size:11px}
+  .st-tbl th{color:var(--text-muted);font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;text-align:left;padding:0 0 5px}
+  .st-tbl th.r,.st-tbl td.r{text-align:right}
+  .st-tbl td{padding:6px 0;border-top:1px solid var(--border);font-family:var(--mono)}
+  .st-tbl td.n{font-family:var(--sans);color:var(--text-primary);font-weight:700}
+  .st-bar{height:4px;border-radius:2px;background:var(--card-2);overflow:hidden;min-width:44px}
+  .st-bar i{display:block;height:100%;background:var(--blue);border-radius:2px}
+  .st-row{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:11px}
+  .st-row:first-of-type{border-top:none}
+  .st-row .n{font-weight:700;color:var(--text-primary);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* On a phone the badges squeeze the signal name into an unreadable stub —
+     give the name its own line and let the badges wrap underneath. Declared
+     after the rule above so it wins on equal specificity. */
+  @media(max-width:560px){.st-row{flex-wrap:wrap}.st-row .n{flex:1 0 100%}}
+  .st-pill{font-size:8px;font-weight:800;padding:2px 7px;border-radius:999px;letter-spacing:.4px;white-space:nowrap}
+  .st-pill.on{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+  .st-pill.off{background:var(--card-2);color:var(--text-muted);border:1px solid var(--border-2)}
+  .st-pill.warn{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+  .st-pill.win1{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+  .st-pill.win2{background:var(--green-bg);color:var(--green-2);border:1px solid var(--green-border)}
+  .st-pill.loss{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+  .st-pill.neut{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-border)}
+  .st-pill.active{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border)}
+  .st-note{font-size:9px;color:var(--text-muted);line-height:1.6;margin-top:9px;padding-top:8px;border-top:1px solid var(--border)}
+  .st-sec{margin:22px 0 12px;font-size:12px;font-weight:800;letter-spacing:-.2px;display:flex;align-items:center;gap:9px}
+  .st-sec span{font-size:9px;font-weight:600;color:var(--text-muted);letter-spacing:0}
+  .st-sec::after{content:"";flex:1;height:1px;background:var(--border)}
+</style>
+
+<div class="st-sec">Signal Tracking <span>signals fired vs traded — last {{ signal_coverage.days }}d · {{ signal_coverage.indexes|join:", " }}</span></div>
+
+<div class="st-grid">
+  <div class="st-kpi">
+    <div class="st-kpi-l">Signals Fired</div>
+    <div class="st-kpi-v" style="color:var(--text-primary)">{{ signal_coverage.fired }}</div>
+    <div class="st-kpi-s">{{ signal_coverage.fired_win_rate }}% hit rate on {{ signal_coverage.fired_wins }} winners</div>
+  </div>
+  <div class="st-kpi">
+    <div class="st-kpi-l">Traded</div>
+    <div class="st-kpi-v" style="color:var(--blue)">{{ signal_coverage.executed }}</div>
+    <div class="st-kpi-s">
+      {{ signal_coverage.coverage_pct }}% coverage
+      {% if signal_coverage.unlinked %}<br>{{ signal_coverage.unlinked }} trade{{ signal_coverage.unlinked|pluralize }} not linkable to a signal{% endif %}
+    </div>
+  </div>
+  <div class="st-kpi">
+    <div class="st-kpi-l">Skipped</div>
+    <div class="st-kpi-v" style="color:var(--text-secondary)">{{ signal_coverage.missed }}</div>
+    <div class="st-kpi-s">fired but never taken</div>
+  </div>
+  <div class="st-kpi">
+    <div class="st-kpi-l">Missed Winners</div>
+    <div class="st-kpi-v" style="color:{% if signal_coverage.missed_upside >= 0 %}var(--green){% else %}var(--red){% endif %}">{{ signal_coverage.missed_wins }}</div>
+    <div class="st-kpi-s">≈ ₹{{ signal_coverage.missed_upside|floatformat:0 }} not taken{% if signal_coverage.missed_wins %} (est. on entry band){% endif %}</div>
+  </div>
+</div>
+
+<div class="st-cards">
+  <!-- Per-engine: denominator + what we actually captured -->
+  <div class="st-card">
+    <div class="st-card-t">By Engine — fired vs traded</div>
+    <div class="st-scroll">
+    <table class="st-tbl">
+      <thead><tr>
+        <th>Engine</th><th class="r">Fired</th><th class="r">Traded</th>
+        <th class="r">Hit rate</th><th>Coverage</th><th class="r">Realized ₹</th>
+      </tr></thead>
+      <tbody>
+      {% for e in signal_coverage.engines %}
+        <tr>
+          <td class="n">{{ e.label }}</td>
+          <td class="r" style="color:var(--text-secondary)">{{ e.fired }}</td>
+          <td class="r" style="color:var(--text-primary);font-weight:700">{{ e.executed }}</td>
+          <td class="r" style="color:{% if e.win_rate >= 50 %}var(--green){% else %}var(--text-muted){% endif %}">{{ e.win_rate }}%</td>
+          <td>
+            <div style="display:flex;align-items:center;gap:6px">
+              <div class="st-bar"><i style="width:{% if e.coverage_pct > 100 %}100{% else %}{{ e.coverage_pct }}{% endif %}%"></i></div>
+              <span style="font-size:9px;color:var(--text-muted)">{{ e.coverage_pct }}%</span>
+            </div>
+          </td>
+          <td class="r" style="font-weight:800;color:{% if e.realized >= 0 %}var(--green){% else %}var(--red){% endif %}">
+            {% if e.realized_n %}{% if e.realized >= 0 %}+{% endif %}{{ e.realized|floatformat:0 }}{% else %}—{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    <div class="st-note">
+      Coverage = trades taken ÷ signals fired. A high hit rate with low coverage means the
+      good calls are being left on the table; a low hit rate with high coverage means too many
+      marginal entries.
+    </div>
+  </div>
+
+  <div class="st-col">
+    <!-- Fidelity: did the trade follow its signal? -->
+    <div class="st-card">
+      <div class="st-card-t">Execution Fidelity — signal vs trade</div>
+      {% if signal_coverage.fidelity_total %}
+        <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:9px">
+          <span style="font-size:20px;font-weight:900;font-family:var(--mono);color:{% if signal_coverage.fidelity_bad %}var(--amber){% else %}var(--green){% endif %}">{{ signal_coverage.fidelity_ok }}/{{ signal_coverage.fidelity_total }}</span>
+          <span style="font-size:10px;color:var(--text-muted)">trades moved with their signal</span>
+        </div>
+        <div style="height:5px;border-radius:3px;background:var(--card-2);overflow:hidden;margin-bottom:10px">
+          <i style="display:block;height:100%;width:{% widthratio signal_coverage.fidelity_ok signal_coverage.fidelity_total 100 %}%;background:{% if signal_coverage.fidelity_bad %}var(--amber){% else %}var(--green){% endif %}"></i>
+        </div>
+        {% for c in signal_coverage.contradictions %}
+        <div class="st-row">
+          <span class="n">{{ c.index }} {{ c.strike }} {{ c.direction }} · {{ c.source_label }}</span>
+          <span class="st-pill {{ c.outcome_css }}">{{ c.outcome_label }}</span>
+          <span class="st-pill warn">trade {{ c.trade_pnl_txt }}</span>
+        </div>
+        {% endfor %}
+        <div class="st-note">
+          A contradiction is a closed trade whose result opposed its signal (signal hit target,
+          trade lost — or the reverse). Fix these before adding size.
+        </div>
+      {% else %}
+        <div style="font-size:11px;color:var(--text-muted);line-height:1.7">
+          No closed trades in this window are linked to a resolved signal yet. Fidelity appears
+          once you trade signals that have closed out.
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Recent signals with taken/skipped state -->
+    <div class="st-card">
+      <div class="st-card-t">Recent Signals</div>
+      {% for s in signal_coverage.recent %}
+      <div class="st-row">
+        <span class="n">{{ s.index }} {{ s.strike }} {{ s.direction }} <span style="color:var(--text-muted);font-weight:500">· {{ s.source_label }}</span></span>
+        {% if s.pnl_pct is not None %}
+          <span style="font-family:var(--mono);font-size:10px;color:{% if s.pnl_pct >= 0 %}var(--green){% else %}var(--red){% endif %}">{% if s.pnl_pct >= 0 %}+{% endif %}{{ s.pnl_pct }}%</span>
+        {% endif %}
+        <span class="st-pill {{ s.outcome_css }}">{{ s.outcome_label }}</span>
+        <span class="st-pill {% if s.executed %}on{% else %}off{% endif %}">{% if s.executed %}TAKEN{% else %}SKIPPED{% endif %}</span>
+      </div>
+      {% endfor %}
+      <div class="st-note">
+        Missed-winner value uses the signal's own entry band and lot size — an estimate of
+        what was left on the table, not booked P&amp;L.
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
 <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
   <div class="pos-title">
     My Positions
-    <span class="pos-count">{% with total=deployments|length %}{{ total|add:standalone_open|length }}{% endwith %}</span>
+    <span class="pos-count">{{ position_count }}</span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
     <div class="fchips" id="filter-chips">
@@ -332,20 +502,26 @@
     <div class="pos-name">
       {{ t.index }} {{ t.strike }}{{ t.option_type }}
       <span class="state-chip running">● OPEN</span>
-      {% if t.paper_trade %}<span style="font-size:8px;color:#f59e0b;border:1px solid rgba(245,158,11,.3);padding:1px 5px;border-radius:4px;font-weight:700">PAPER</span>{% endif %}
+      {% if t.paper_trade %}<span style="font-size:8px;color:light-dark(#B45309,#f59e0b);border:1px solid rgba(245,158,11,.3);padding:1px 5px;border-radius:4px;font-weight:700">PAPER</span>{% endif %}
     </div>
     <div class="pos-meta">
       Entry ₹{{ t.entry_price }} · SL ₹{{ t.sl_price }} · T1 ₹{{ t.target_price }} · Qty {{ t.quantity }} · {{ t.created_at|date:"H:i" }} IST
     </div>
   </div>
   <div class="pos-pnl">
-    <div style="font-size:9px;color:#4b5563;text-align:right;margin-bottom:2px">
+    <div style="font-size:9px;color:var(--text-3);text-align:right;margin-bottom:2px">
       LTP {% if t.live_ltp %}₹{{ t.live_ltp }}{% else %}—{% endif %}
+      {% if t.half_exited %}<span title="T1 half already booked — marked on the remaining {{ t.remaining_open_qty }} qty"> · {{ t.remaining_open_qty }} qty open</span>{% endif %}
     </div>
+    {% if t.live_pnl != None %}
     <div class="pos-today {% if t.live_pnl > 0 %}pos{% elif t.live_pnl < 0 %}neg{% else %}flat{% endif %}">
-      {% if t.live_pnl >= 0 %}+{% endif %}₹{{ t.live_pnl|floatformat:0 }}
+      {{ t.live_pnl|inr }}
     </div>
     <div class="pos-total">P&L%: <span class="pos-total-val">{% if t.live_pnl_pct >= 0 %}+{% endif %}{{ t.live_pnl_pct|floatformat:1 }}%</span></div>
+    {% else %}
+    <div class="pos-today flat" title="No live quote for this contract — P&L is unknown, not zero">—</div>
+    <div class="pos-total">P&amp;L%: <span class="pos-total-val" style="color:var(--text-3)">no quote</span></div>
+    {% endif %}
   </div>
   <div class="pos-actions">
     <button class="pabtn sq" onclick="closeStandalone({{ t.id }}, this)">⚡ Close</button>
@@ -371,18 +547,18 @@
         <span class="state-chip {{ st }}">
           {% if st == 'running' %}● LIVE{% elif st == 'waiting' %}◷ WAITING{% elif st == 'paused' %}⏸ PAUSED{% else %}■ STOPPED{% endif %}
         </span>
-        {% if dep.paper_mode %}<span style="font-size:8px;color:#f59e0b;border:1px solid rgba(245,158,11,.3);padding:1px 5px;border-radius:4px;font-weight:700">VIRTUAL</span>{% endif %}
+        {% if dep.paper_mode %}<span style="font-size:8px;color:light-dark(#B45309,#f59e0b);border:1px solid rgba(245,158,11,.3);padding:1px 5px;border-radius:4px;font-weight:700">VIRTUAL</span>{% endif %}
       </div>
       <div class="pos-meta">{{ dep.get_strategy_type_display }} · {{ dep.index }} · Investment Multiplier: {{ dep.multiplier }}x{% if dep.paused_until %} · Resumes {{ dep.paused_until }}{% endif %}</div>
     </div>
 
     <!-- P&L -->
     <div class="pos-pnl">
-      <div style="font-size:9px;color:#4b5563;text-align:right;margin-bottom:2px">Today's P&L</div>
+      <div style="font-size:9px;color:var(--muted,#4b5563);text-align:right;margin-bottom:2px">Today's P&L</div>
       <div class="pos-today {% if tp > 0 %}pos{% elif tp < 0 %}neg{% else %}flat{% endif %}">
-        {% if tp >= 0 %}+{% endif %}₹{{ tp|floatformat:0 }}
+        {{ tp|inr }}
       </div>
-      <div class="pos-total">Total P&L: <span class="pos-total-val">{% if dep.total_pnl >= 0 %}+{% endif %}₹{{ dep.total_pnl|floatformat:0 }}</span></div>
+      <div class="pos-total">Total P&L: <span class="pos-total-val">{{ dep.total_pnl|inr }}</span></div>
     </div>
 
     <!-- Action buttons (stop propagation) -->
@@ -412,12 +588,12 @@
   <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px">
     <div class="pos-title">Order History</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-      <select id="oh-seg" onchange="loadOrders(1)" style="background:#111827;border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:5px 10px;border-radius:6px;font-size:11px;font-family:inherit;outline:none">
+      <select id="oh-seg" onchange="loadOrders(1)" style="background:var(--card,#111827);border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--text-3,#9ca3af);padding:5px 10px;border-radius:6px;font-size:11px;font-family:inherit;outline:none">
         <option value="">All Segments</option>
         <option value="options">Options</option>
         <option value="futures">Futures</option>
       </select>
-      <select id="oh-status" onchange="loadOrders(1)" style="background:#111827;border:1px solid rgba(255,255,255,.1);color:#9ca3af;padding:5px 10px;border-radius:6px;font-size:11px;font-family:inherit;outline:none">
+      <select id="oh-status" onchange="loadOrders(1)" style="background:var(--card,#111827);border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--text-3,#9ca3af);padding:5px 10px;border-radius:6px;font-size:11px;font-family:inherit;outline:none">
         <option value="">All Status</option>
         <option value="CLOSED">Closed</option>
         <option value="OPEN">Open</option>
@@ -425,36 +601,36 @@
       </select>
     </div>
   </div>
-  <div style="background:#111827;border:1px solid rgba(255,255,255,.07);border-radius:12px;overflow:hidden">
+  <div style="background:var(--card,#111827);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px;overflow:hidden">
     <table style="width:100%;border-collapse:collapse;font-size:12px">
       <thead>
         <tr>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)">Date</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)">Instrument</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:left;background:rgba(255,255,255,.02)">Dir</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;background:rgba(255,255,255,.02)">Entry</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;background:rgba(255,255,255,.02)">Exit</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;background:rgba(255,255,255,.02)">P&L</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;background:rgba(255,255,255,.02)">Status</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;background:rgba(255,255,255,.02)">Mode</th>
-          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:#374151;padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.05);text-align:center;background:rgba(255,255,255,.02)">Detail</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:left;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Date</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:left;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Instrument</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:left;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Dir</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:right;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Entry</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:right;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Exit</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:right;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">P&L</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Status</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Mode</th>
+          <th style="font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.4px;color:light-dark(#374151,#64748B);padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));text-align:center;background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)">Detail</th>
         </tr>
       </thead>
       <tbody id="oh-tbody">
-        <tr><td colspan="9" style="text-align:center;padding:30px;color:#374151;font-size:12px">Loading order history…</td></tr>
+        <tr><td colspan="9" style="text-align:center;padding:30px;color:light-dark(#374151,#64748B);font-size:12px">Loading order history…</td></tr>
       </tbody>
     </table>
     <!-- Pagination -->
-    <div id="oh-pagination" style="display:flex;justify-content:center;gap:6px;padding:12px;border-top:1px solid rgba(255,255,255,.05)"></div>
+    <div id="oh-pagination" style="display:flex;justify-content:center;gap:6px;padding:12px;border-top:1px solid var(--border,rgba(255,255,255,.05))"></div>
   </div>
 </div>
 
 <!-- Trade Detail Modal -->
 <div id="td-overlay" style="position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:none;align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)closeTd()">
-  <div style="background:#111827;border:1px solid rgba(59,130,246,.2);border-radius:14px;padding:26px;max-width:480px;width:100%;max-height:90vh;overflow-y:auto">
+  <div style="background:var(--card,#111827);border:1px solid rgba(59,130,246,.2);border-radius:14px;padding:26px;max-width:480px;width:100%;max-height:90vh;overflow-y:auto">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
-      <div style="font-size:16px;font-weight:800;color:#e2e8f0">Trade Detail</div>
-      <button onclick="closeTd()" style="background:rgba(255,255,255,.07);border:none;color:#6b7280;width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px">×</button>
+      <div style="font-size:16px;font-weight:800;color:var(--text,#e2e8f0)">Trade Detail</div>
+      <button onclick="closeTd()" style="background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);border:none;color:var(--muted,#6b7280);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:16px">×</button>
     </div>
     <div id="td-body">Loading…</div>
   </div>
@@ -465,7 +641,7 @@
   <div class="ap-modal">
     <div class="ap-title">⚠ Active Position Detected</div>
     <div class="ap-body">This strategy cannot be stopped while a position is active. Please square off this position first.</div>
-    <div id="ap-dep-name" style="font-size:11px;font-weight:700;color:#6b7280;margin-bottom:10px"></div>
+    <div id="ap-dep-name" style="font-size:11px;font-weight:700;color:var(--muted,#6b7280);margin-bottom:10px"></div>
     <table class="ap-tbl">
       <thead><tr><th>Instrument</th><th>Qty</th><th>Entry</th><th>P&L</th></tr></thead>
       <tbody id="ap-positions"></tbody>
@@ -584,109 +760,109 @@ function loadOrders(page){
   _ohPage=page||1;
   const seg=document.getElementById('oh-seg')?.value||'';
   const status=document.getElementById('oh-status')?.value||'';
-  document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:#374151;font-size:12px">Loading…</td></tr>';
+  document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:light-dark(#374151,#64748B);font-size:12px">Loading…</td></tr>';
   fetch(`/autotrade/api/order-history/?page=${_ohPage}&segment=${seg}&status=${status}&limit=15`)
     .then(r=>r.json()).then(d=>{
       if(!d.rows||!d.rows.length){
-        document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:#374151;font-size:12px">No orders found</td></tr>';
+        document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:light-dark(#374151,#64748B);font-size:12px">No orders found</td></tr>';
         document.getElementById('oh-pagination').innerHTML='';
         return;
       }
       document.getElementById('oh-tbody').innerHTML=d.rows.map(t=>`
         <tr style="cursor:pointer" onclick="showTd(${t.id})">
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);color:#4b5563;font-size:11px">${t.created_at}</td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04)">
-            <div style="font-weight:700;color:#e2e8f0;font-family:monospace">${t.instrument}</div>
-            <div style="font-size:9px;color:#374151">${t.strategy_name||''}</div>
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));color:var(--muted,#4b5563);font-size:11px">${t.created_at}</td>
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04))">
+            <div style="font-weight:700;color:var(--text,#e2e8f0);font-family:monospace">${t.instrument}</div>
+            <div style="font-size:9px;color:light-dark(#374151,#64748B)">${t.strategy_name||''}</div>
           </td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04)">
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04))">
             <span style="color:${t.direction==='up'?'#4ade80':'#f87171'};font-size:11px;font-weight:700">${t.direction==='up'?'▲ CE':'▼ PE'}</span>
           </td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:right;font-family:monospace;color:#9ca3af">₹${t.entry_price}</td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:right;font-family:monospace;color:#9ca3af">${t.exit_price?'₹'+t.exit_price:'—'}</td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:right">
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:right;font-family:monospace;color:var(--text-3,#9ca3af)">₹${t.entry_price}</td>
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:right;font-family:monospace;color:var(--text-3,#9ca3af)">${t.exit_price?'₹'+t.exit_price:'—'}</td>
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:right">
             <span style="color:${(t.pnl||0)>=0?'#4ade80':'#f87171'};font-family:monospace;font-weight:700">${(t.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(t.pnl||0))}</span>
             ${t.pnl_pct?`<div style="font-size:9px;color:${(t.pnl_pct||0)>=0?'#22c55e':'#ef4444'}">${(t.pnl_pct||0)>=0?'+':''}${t.pnl_pct}%</div>`:''}
           </td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center">
-            <span style="font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;${t.status_label==='Open'?'background:rgba(59,130,246,.1);color:#60a5fa;border:1px solid rgba(59,130,246,.2)':t.status_label==='Closed'?'background:rgba(100,116,139,.08);color:#64748b;border:1px solid rgba(100,116,139,.15)':'background:rgba(239,68,68,.08);color:#f87171;border:1px solid rgba(239,68,68,.15)'}">${t.status_label}</span>
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:center">
+            <span style="font-size:9px;font-weight:700;padding:2px 7px;border-radius:4px;${t.status_label==='Open'?'background:rgba(59,130,246,.1);color:light-dark(#1D4ED8,#60a5fa);border:1px solid rgba(59,130,246,.2)':t.status_label==='Closed'?'background:rgba(100,116,139,.08);color:var(--muted,#64748b);border:1px solid rgba(100,116,139,.15)':'background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.15)'}">${t.status_label}</span>
           </td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center">
-            ${t.paper_trade?'<span style="font-size:8px;color:#f59e0b;border:1px solid rgba(245,158,11,.2);padding:1px 5px;border-radius:3px">VIRTUAL</span>':'<span style="font-size:8px;color:#f87171;border:1px solid rgba(239,68,68,.2);padding:1px 5px;border-radius:3px">LIVE</span>'}
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:center">
+            ${t.paper_trade?'<span style="font-size:8px;color:light-dark(#B45309,#f59e0b);border:1px solid rgba(245,158,11,.2);padding:1px 5px;border-radius:3px">VIRTUAL</span>':'<span style="font-size:8px;color:light-dark(#B91C1C,#f87171);border:1px solid rgba(239,68,68,.2);padding:1px 5px;border-radius:3px">LIVE</span>'}
           </td>
-          <td style="padding:9px 14px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center">
-            <button onclick="event.stopPropagation();showTd(${t.id})" style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);color:#60a5fa;padding:3px 8px;border-radius:5px;font-size:10px;cursor:pointer">Detail</button>
+          <td style="padding:9px 14px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:center">
+            <button onclick="event.stopPropagation();showTd(${t.id})" style="background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2);color:light-dark(#1D4ED8,#60a5fa);padding:3px 8px;border-radius:5px;font-size:10px;cursor:pointer">Detail</button>
           </td>
         </tr>`).join('');
       // Pagination
       const pages=Math.ceil(d.total/15);
       let pg='';
       for(let i=1;i<=Math.min(pages,7);i++){
-        pg+=`<button onclick="loadOrders(${i})" style="padding:4px 10px;border-radius:5px;border:1px solid rgba(255,255,255,.1);background:${i===_ohPage?'rgba(59,130,246,.15)':'transparent'};color:${i===_ohPage?'#60a5fa':'#4b5563'};cursor:pointer;font-size:11px;font-family:inherit">${i}</button>`;
+        pg+=`<button onclick="loadOrders(${i})" style="padding:4px 10px;border-radius:5px;border:1px solid var(--border-2,rgba(255,255,255,.1));background:${i===_ohPage?'rgba(59,130,246,.15)':'transparent'};color:${i===_ohPage?'#60a5fa':'#4b5563'};cursor:pointer;font-size:11px;font-family:inherit">${i}</button>`;
       }
       document.getElementById('oh-pagination').innerHTML=pg;
-    }).catch(()=>{document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:#374151;font-size:12px">Failed to load orders</td></tr>';});
+    }).catch(()=>{document.getElementById('oh-tbody').innerHTML='<tr><td colspan="9" style="text-align:center;padding:24px;color:light-dark(#374151,#64748B);font-size:12px">Failed to load orders</td></tr>';});
 }
 
 // Trade detail modal
 function showTd(id){
   document.getElementById('td-overlay').style.display='flex';
-  document.getElementById('td-body').innerHTML='<div style="text-align:center;padding:30px;color:#374151;font-size:12px">Loading…</div>';
+  document.getElementById('td-body').innerHTML='<div style="text-align:center;padding:30px;color:light-dark(#374151,#64748B);font-size:12px">Loading…</div>';
   fetch(`/autotrade/api/trade/${id}/detail/`).then(r=>r.json()).then(d=>{
     document.getElementById('td-body').innerHTML=`
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
-        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Instrument</div>
-          <div style="font-size:14px;font-weight:800;font-family:monospace;color:#e2e8f0">${d.index} ${d.strike} ${d.option_type}</div>
+        <div style="background:var(--card,#0f172a);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Instrument</div>
+          <div style="font-size:14px;font-weight:800;font-family:monospace;color:var(--text,#e2e8f0)">${d.index} ${d.strike} ${d.option_type}</div>
         </div>
-        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">P&L</div>
+        <div style="background:var(--card,#0f172a);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">P&L</div>
           <div style="font-size:14px;font-weight:800;font-family:monospace;color:${(d.pnl||0)>=0?'#4ade80':'#f87171'}">${(d.pnl||0)>=0?'+':''}₹${Math.round(Math.abs(d.pnl||0))}</div>
         </div>
-        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Entry</div>
-          <div style="font-size:14px;font-weight:700;font-family:monospace;color:#60a5fa">₹${d.entry_price}</div>
+        <div style="background:var(--card,#0f172a);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Entry</div>
+          <div style="font-size:14px;font-weight:700;font-family:monospace;color:light-dark(#1D4ED8,#60a5fa)">₹${d.entry_price}</div>
         </div>
-        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Exit</div>
-          <div style="font-size:14px;font-weight:700;font-family:monospace;color:#9ca3af">${d.exit_price?'₹'+d.exit_price:'Open'}</div>
+        <div style="background:var(--card,#0f172a);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Exit</div>
+          <div style="font-size:14px;font-weight:700;font-family:monospace;color:var(--text-3,#9ca3af)">${d.exit_price?'₹'+d.exit_price:'Open'}</div>
         </div>
-        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">SL</div>
-          <div style="font-size:13px;font-weight:700;font-family:monospace;color:#f87171">₹${d.sl_price}</div>
+        <div style="background:var(--card,#0f172a);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">SL</div>
+          <div style="font-size:13px;font-weight:700;font-family:monospace;color:light-dark(#B91C1C,#f87171)">₹${d.sl_price}</div>
         </div>
-        <div style="background:#0f172a;border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#374151;text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Target</div>
-          <div style="font-size:13px;font-weight:700;font-family:monospace;color:#4ade80">₹${d.target_price}</div>
+        <div style="background:var(--card,#0f172a);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#374151,#64748B);text-transform:uppercase;letter-spacing:.4px;margin-bottom:3px">Target</div>
+          <div style="font-size:13px;font-weight:700;font-family:monospace;color:light-dark(#047857,#4ade80)">₹${d.target_price}</div>
         </div>
       </div>
-      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Qty: <b style="color:#9ca3af">${d.lots} lots × ${d.lot_size} = ${d.quantity} qty</b></div>
-      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Mode: <b style="color:${d.paper_trade?'#f59e0b':'#f87171'}">${d.paper_trade?'Virtual / Paper':'Live'}</b></div>
-      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Exit Reason: <b style="color:${d.exit_reason==='TARGET'?'#4ade80':d.exit_reason==='SL'?'#f87171':'#9ca3af'}">${d.exit_reason||'—'}</b></div>
-      <div style="font-size:11px;color:#4b5563;margin-bottom:6px">Opened: <b style="color:#9ca3af">${d.created_at}</b></div>
-      ${d.closed_at?`<div style="font-size:11px;color:#4b5563">Closed: <b style="color:#9ca3af">${d.closed_at}</b></div>`:''}
-      ${d.max_favorable_ltp?`<div style="font-size:11px;color:#4b5563">Max Favorable Move: <b style="color:#4ade80">₹${d.max_favorable_ltp}</b></div>`:''}
-      ${d.max_adverse_ltp?`<div style="font-size:11px;color:#4b5563">Max Adverse Move: <b style="color:#f87171">₹${d.max_adverse_ltp}</b></div>`:''}
+      <div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:6px">Qty: <b style="color:var(--text-3,#9ca3af)">${d.lots} lots × ${d.lot_size} = ${d.quantity} qty</b></div>
+      <div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:6px">Mode: <b style="color:${d.paper_trade?'#f59e0b':'#f87171'}">${d.paper_trade?'Virtual / Paper':'Live'}</b></div>
+      <div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:6px">Exit Reason: <b style="color:${d.exit_reason==='TARGET'?'#4ade80':d.exit_reason==='SL'?'#f87171':'#9ca3af'}">${d.exit_reason||'—'}</b></div>
+      <div style="font-size:11px;color:var(--muted,#4b5563);margin-bottom:6px">Opened: <b style="color:var(--text-3,#9ca3af)">${d.created_at}</b></div>
+      ${d.closed_at?`<div style="font-size:11px;color:var(--muted,#4b5563)">Closed: <b style="color:var(--text-3,#9ca3af)">${d.closed_at}</b></div>`:''}
+      ${d.max_favorable_ltp?`<div style="font-size:11px;color:var(--muted,#4b5563)">Max Favorable Move: <b style="color:light-dark(#047857,#4ade80)">₹${d.max_favorable_ltp}</b></div>`:''}
+      ${d.max_adverse_ltp?`<div style="font-size:11px;color:var(--muted,#4b5563)">Max Adverse Move: <b style="color:light-dark(#B91C1C,#f87171)">₹${d.max_adverse_ltp}</b></div>`:''}
       ${d.trigger_quote?`
-        <div style="margin-top:12px;background:#0f172a;border:1px solid rgba(59,130,246,.25);border-radius:7px;padding:11px 13px">
-          <div style="font-size:9px;color:#60a5fa;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">SL Trigger Quote</div>
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11px;color:#374151">
-            <div>Trigger LTP <b style="color:#f87171">₹${d.trigger_quote.ltp}</b></div>
-            <div>Quote Source <b style="color:#9ca3af">${d.trigger_quote.source||'—'}</b></div>
-            ${d.trigger_quote.bid?`<div>Bid <b style="color:#9ca3af">₹${d.trigger_quote.bid}</b></div>`:''}
-            ${d.trigger_quote.ask?`<div>Ask <b style="color:#9ca3af">₹${d.trigger_quote.ask}</b></div>`:''}
-            ${d.trigger_quote.mid?`<div>Mid <b style="color:#9ca3af">₹${d.trigger_quote.mid}</b></div>`:''}
-            ${d.trigger_quote.age_s!=null?`<div>Quote Age <b style="color:#9ca3af">${d.trigger_quote.age_s}s</b></div>`:''}
-            ${d.trigger_quote.received_at?`<div>Quote Time <b style="color:#9ca3af">${d.trigger_quote.received_at}</b></div>`:''}
-            ${d.trigger_quote.instrument_key?`<div>Instrument <b style="color:#9ca3af">${d.trigger_quote.instrument_key}</b></div>`:''}
+        <div style="margin-top:12px;background:var(--card,#0f172a);border:1px solid rgba(59,130,246,.25);border-radius:7px;padding:11px 13px">
+          <div style="font-size:9px;color:light-dark(#1D4ED8,#60a5fa);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">SL Trigger Quote</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:11px;color:light-dark(#374151,#64748B)">
+            <div>Trigger LTP <b style="color:light-dark(#B91C1C,#f87171)">₹${d.trigger_quote.ltp}</b></div>
+            <div>Quote Source <b style="color:var(--text-3,#9ca3af)">${d.trigger_quote.source||'—'}</b></div>
+            ${d.trigger_quote.bid?`<div>Bid <b style="color:var(--text-3,#9ca3af)">₹${d.trigger_quote.bid}</b></div>`:''}
+            ${d.trigger_quote.ask?`<div>Ask <b style="color:var(--text-3,#9ca3af)">₹${d.trigger_quote.ask}</b></div>`:''}
+            ${d.trigger_quote.mid?`<div>Mid <b style="color:var(--text-3,#9ca3af)">₹${d.trigger_quote.mid}</b></div>`:''}
+            ${d.trigger_quote.age_s!=null?`<div>Quote Age <b style="color:var(--text-3,#9ca3af)">${d.trigger_quote.age_s}s</b></div>`:''}
+            ${d.trigger_quote.received_at?`<div>Quote Time <b style="color:var(--text-3,#9ca3af)">${d.trigger_quote.received_at}</b></div>`:''}
+            ${d.trigger_quote.instrument_key?`<div>Instrument <b style="color:var(--text-3,#9ca3af)">${d.trigger_quote.instrument_key}</b></div>`:''}
             <div>Data Quality <b style="color:${d.trigger_quote.provenance==='REAL_LIVE'?'#4ade80':'#f59e0b'}">${d.trigger_quote.provenance||'—'}</b></div>
           </div>
         </div>
       `:''}
-      ${d.buy_order_id?`<div style="font-size:10px;color:#374151;margin-top:10px;font-family:monospace">Buy Order: ${d.buy_order_id}</div>`:''}
-      ${d.sl_order_id?`<div style="font-size:10px;color:#374151;font-family:monospace">SL Order: ${d.sl_order_id}</div>`:''}
+      ${d.buy_order_id?`<div style="font-size:10px;color:light-dark(#374151,#64748B);margin-top:10px;font-family:monospace">Buy Order: ${d.buy_order_id}</div>`:''}
+      ${d.sl_order_id?`<div style="font-size:10px;color:light-dark(#374151,#64748B);font-family:monospace">SL Order: ${d.sl_order_id}</div>`:''}
     `;
-  }).catch(()=>{document.getElementById('td-body').innerHTML='<div style="color:#f87171;padding:20px;text-align:center">Failed to load trade detail</div>';});
+  }).catch(()=>{document.getElementById('td-body').innerHTML='<div style="color:light-dark(#B91C1C,#f87171);padding:20px;text-align:center">Failed to load trade detail</div>';});
 }
 function closeTd(){document.getElementById('td-overlay').style.display='none';}
 

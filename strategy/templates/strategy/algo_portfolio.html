@@ -67,7 +67,7 @@
         </thead>
         <tbody>
           {% for t in open_trades %}
-          <tr style="border-top:1px solid rgba(255,255,255,.04);">
+          <tr style="border-top:1px solid var(--border,rgba(255,255,255,.04));">
             <td style="padding:8px 10px;color:var(--t1);font-weight:600;">{{ t.deployed_algo.algo.name }}</td>
             <td style="padding:8px 10px;text-align:right;color:var(--blue);">{{ t.index }}</td>
             <td style="padding:8px 10px;text-align:right;color:var(--t1);font-family:var(--mono);">{{ t.strike }}</td>
@@ -114,19 +114,19 @@
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px;">
-          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+          <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:7px;padding:7px;text-align:center;">
             <div style="font-size:8px;color:var(--t3);">Today</div>
             <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:{% if d.today_pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">{% if d.today_pnl >= 0 %}+{% endif %}₹{{ d.today_pnl|floatformat:0 }}</div>
           </div>
-          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+          <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:7px;padding:7px;text-align:center;">
             <div style="font-size:8px;color:var(--t3);">Total P&L</div>
             <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:{% if d.total_pnl >= 0 %}var(--green){% else %}var(--red){% endif %};">{% if d.total_pnl >= 0 %}+{% endif %}₹{{ d.total_pnl|floatformat:0 }}</div>
           </div>
-          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+          <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:7px;padding:7px;text-align:center;">
             <div style="font-size:8px;color:var(--t3);">Win Rate</div>
             <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:var(--blue);">{{ d.win_rate|floatformat:0 }}%</div>
           </div>
-          <div style="background:rgba(255,255,255,.03);border-radius:7px;padding:7px;text-align:center;">
+          <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border-radius:7px;padding:7px;text-align:center;">
             <div style="font-size:8px;color:var(--t3);">Trades</div>
             <div style="font-size:12px;font-weight:900;font-family:var(--mono);color:var(--t1);">{{ d.total_trades }}</div>
           </div>
@@ -135,7 +135,7 @@
         <div style="display:flex;gap:8px;">
           <a href="/strategy/algos/{{ d.algo.slug }}/" style="padding:6px 12px;border-radius:7px;border:1px solid var(--b);color:var(--t2);font-size:11px;font-weight:600;text-decoration:none;">View</a>
           {% if d.status == 'active' %}
-          <button onclick="toggleAlgo('{{ d.algo.slug }}','pause')" style="padding:6px 12px;border-radius:7px;border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.08);color:#f59e0b;font-size:11px;font-weight:600;cursor:pointer;">Pause</button>
+          <button onclick="toggleAlgo('{{ d.algo.slug }}','pause')" style="padding:6px 12px;border-radius:7px;border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.08);color:light-dark(#B45309,#f59e0b);font-size:11px;font-weight:600;cursor:pointer;">Pause</button>
           {% elif d.status == 'paused' %}
           <button onclick="toggleAlgo('{{ d.algo.slug }}','resume')" style="padding:6px 12px;border-radius:7px;border:1px solid rgba(34,197,94,.4);background:rgba(34,197,94,.08);color:var(--green);font-size:11px;font-weight:600;cursor:pointer;">Resume</button>
           {% endif %}
@@ -168,7 +168,7 @@
         </thead>
         <tbody>
           {% for t in recent_trades %}
-          <tr style="border-top:1px solid rgba(255,255,255,.04);">
+          <tr style="border-top:1px solid var(--border,rgba(255,255,255,.04));">
             <td style="padding:7px 8px;color:var(--t3);">{{ t.exit_time|date:"d M H:i" }}</td>
             <td style="padding:7px 8px;color:var(--t1);font-weight:600;">{{ t.deployed_algo.algo.name }}</td>
             <td style="padding:7px 8px;text-align:right;color:var(--blue);">{{ t.index }}</td>

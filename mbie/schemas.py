@@ -7,8 +7,6 @@ Synthetic/fallback data is explicitly labelled.
 """
 from __future__ import annotations
 
-print("DEBUG: mbie.schemas module loaded")
-
 import json
 from dataclasses import dataclass, field, asdict
 from datetime import datetime, date
@@ -33,6 +31,10 @@ class Provenance:
     is_synthetic: bool = False
     detail: str = ""
 
+    def to_dict(self) -> dict:
+        """Serialize provenance consistently wherever it is attached to evidence."""
+        return asdict(self)
+
 
 @dataclass(frozen=True)
 class FieldMeta:
@@ -42,7 +44,7 @@ class FieldMeta:
 
     def to_dict(self) -> dict:
         return {
-            "value": self.value,
+            "value": _serialize(self.value),
             "source": self.provenance.source,
             "observed_at": self.provenance.observed_at,
             "freshness": self.provenance.freshness,
@@ -272,11 +274,6 @@ class MarketState:
         """
         # Deserialize the input data to convert FieldMeta and Provenance dicts back to objects
         deserialized_data = _deserialize(data)
-        # Debug: Print what we got after deserialization
-        print(f"DEBUG: deserialized_data keys: {list(deserialized_data.keys())}")
-        print(f"DEBUG: deserialized_data['identity']: {deserialized_data.get('identity')}")
-        print(f"DEBUG: deserialized_data['price']: {deserialized_data.get('price')}")
-
         # Now construct the MarketState using the deserialized data
         # We need to handle each field appropriately since _deserialize returns raw dicts for dataclasses
         identity_data = deserialized_data.get('identity', {})
@@ -290,10 +287,6 @@ class MarketState:
         signal_context_data = deserialized_data.get('signal_context', {})
         data_quality_data = deserialized_data.get('data_quality', {})
 
-        # Debug: Print what we're extracting
-        print(f"DEBUG: identity_data: {identity_data}")
-        print(f"DEBUG: price_data: {price_data}")
-
         # Construct nested objects with proper type conversion
         identity = Identity(**identity_data) if identity_data else Identity()
         price = Price(**price_data) if price_data else Price()
@@ -305,10 +298,6 @@ class MarketState:
         institutional = Institutional(**institutional_data) if institutional_data else Institutional()
         signal_context = SignalContext(**signal_context_data) if signal_context_data else SignalContext()
         data_quality = DataQuality(**data_quality_data) if data_quality_data else DataQuality()
-
-        # Debug: Print what we constructed
-        print(f"DEBUG: constructed identity: {identity} (type: {type(identity)})")
-        print(f"DEBUG: constructed price: {price} (type: {type(price)})")
 
         result = cls(
             identity=identity,
@@ -322,9 +311,6 @@ class MarketState:
             signal_context=signal_context,
             data_quality=data_quality
         )
-        # Debug: Print the result
-        print(f"DEBUG: final result: {result}")
-        print(f"DEBUG: final result identity: {result.identity} (type: {type(result.identity)})")
         return result
 
 
@@ -364,7 +350,7 @@ def _deserialize(data: Any) -> Any:
         # Check if this looks like a FieldMeta
         if "value" in data and "source" in data and "freshness" in data:
             return FieldMeta(
-                value=data["value"],
+                value=_deserialize(data["value"]),
                 provenance=Provenance(
                     source=data["source"],
                     observed_at=data.get("observed_at"),

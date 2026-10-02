@@ -452,6 +452,30 @@
     }
     .mode-btn:hover:not(.active){color:var(--t2)}
 
+    /* Sign-in method tabs: Password | Quick PIN. Brokers (Zerodha, Upstox, Dhan,
+       Angel One) all put a PIN option one tap from the password field instead
+       of burying it in a small text link. */
+    .method-tabs{
+      display:flex;background:rgba(0,0,0,.5);
+      border-radius:10px;padding:3px;margin-bottom:16px;
+      border:1px solid rgba(255,255,255,.08);gap:3px;
+    }
+    .method-btn{
+      flex:1;padding:9px 0;text-align:center;
+      font-size:12.5px;font-weight:700;color:var(--t3);
+      cursor:pointer;border-radius:8px;transition:all .2s;
+      background:transparent;border:none;font-family:var(--body);
+    }
+    .method-btn.active{
+      background:linear-gradient(135deg,#8b5cf6,#6366f1);
+      color:#fff;box-shadow:0 4px 14px rgba(139,92,246,.35);
+    }
+    .method-btn:hover:not(.active){color:var(--t2)}
+    .lock-note{
+      display:flex;align-items:center;gap:6px;margin-top:10px;
+      font-size:10.5px;color:var(--t3);justify-content:center;
+    }
+
     /* Tabs */
     .login-tabs{
       display:flex;background:rgba(0,0,0,.55);border-radius:12px;
@@ -1088,6 +1112,16 @@
           </div>
           {% endif %}
 
+          <!-- Sign-in method tabs: Password | Quick PIN -->
+          <div class="method-tabs" role="tablist" aria-label="Sign-in method">
+            <button class="method-btn active" role="tab" aria-selected="true" id="tab-password" onclick="switchLoginMethod('password')">
+              <i class="bi bi-key-fill"></i> Password
+            </button>
+            <button class="method-btn" role="tab" aria-selected="false" id="tab-pin" onclick="switchLoginMethod('pin')">
+              <i class="bi bi-shield-lock-fill"></i> Quick PIN
+            </button>
+          </div>
+
           <!-- Password form (default) -->
           <div id="pane-password">
             <form method="post" action="/login/">
@@ -1099,7 +1133,10 @@
                        oninvalid="this.setCustomValidity('Enter your username or email')" oninput="this.setCustomValidity('')"/>
               </div>
               <div class="form-field">
-                <label class="form-label">Password</label>
+                <div style="display:flex;justify-content:space-between;align-items:baseline">
+                  <label class="form-label">Password</label>
+                  <a href="/forgot-password/" style="font-size:11px;color:var(--blue);text-decoration:none;font-weight:600">Forgot password?</a>
+                </div>
                 <input type="password" name="password" class="form-input" placeholder="••••••••"
                        required minlength="4" autocomplete="current-password"
                        oninvalid="this.setCustomValidity('Enter your password')" oninput="this.setCustomValidity('')"/>
@@ -1110,12 +1147,8 @@
             </form>
           </div>
 
-          <!-- PIN pane (hidden) -->
+          <!-- PIN pane -->
           <div id="pane-pin" style="display:none">
-            <div class="token-info" style="background:rgba(139,92,246,.07);border-color:rgba(139,92,246,.2)">
-              <i class="bi bi-shield-lock-fill" style="color:#8b5cf6"></i>
-              Quick login using your <strong>4–8 digit PIN</strong>. Set yours in <strong>Profile → Settings</strong>.
-            </div>
             <!-- Remembered-device row: returning users just enter the PIN -->
             <div id="pinRemembered" class="form-field" style="display:none">
               <label class="form-label">Signing in as</label>
@@ -1127,47 +1160,33 @@
             </div>
             <div class="form-field" id="pinEmailField">
               <label class="form-label">Email Address</label>
-              <input type="email" id="pinEmail" class="form-input" placeholder="your@email.com" onkeydown="if(event.key==='Enter')document.getElementById('pinInput').focus()"/>
+              <input type="email" id="pinEmail" class="form-input" placeholder="your@email.com" autocomplete="username" onkeydown="if(event.key==='Enter')document.getElementById('pinInput').focus()"/>
             </div>
             <div class="form-field">
               <label class="form-label">PIN</label>
               <div class="token-input-wrap">
-                <input type="password" id="pinInput" class="form-input" placeholder="Enter your PIN" maxlength="8" onkeydown="if(event.key==='Enter')doPinLogin()" style="letter-spacing:4px;font-size:20px;text-align:center"/>
-                <button type="button" class="token-toggle" onclick="togglePin()"><i class="bi bi-eye" id="pinEyeIcon"></i></button>
+                <input type="password" id="pinInput" class="form-input" placeholder="Enter your PIN" maxlength="8" inputmode="numeric" autocomplete="current-password" onkeydown="if(event.key==='Enter')doPinLogin()" style="letter-spacing:6px;font-size:22px;text-align:center"/>
+                <button type="button" class="token-toggle" onclick="togglePin()" aria-label="Show PIN"><i class="bi bi-eye" id="pinEyeIcon"></i></button>
               </div>
             </div>
             <p id="pin-error" style="color:#FCA5A5;font-size:11.5px;margin-bottom:10px;display:none"></p>
             <button onclick="doPinLogin()" id="pinBtn" class="btn-login" style="background:linear-gradient(135deg,#8b5cf6,#6366f1)">
               <i class="bi bi-shield-check"></i> Login with PIN
             </button>
-            <div style="text-align:center;margin-top:12px">
-              <a href="#" onclick="switchLoginMethod('password');return false" style="font-size:11.5px;color:var(--t3);text-decoration:underline;text-underline-offset:2px">← Back to password</a>
+            <div class="lock-note">
+              <i class="bi bi-shield-lock"></i> 5 wrong attempts locks the PIN for 15 minutes
+              &nbsp;·&nbsp; <a href="/forgot-password/" style="color:var(--t3);text-decoration:underline">Forgot password?</a>
+            </div>
+            <div class="token-info" style="margin-top:12px;background:rgba(139,92,246,.07);border-color:rgba(139,92,246,.2)">
+              <i class="bi bi-shield-lock-fill" style="color:#8b5cf6"></i>
+              No PIN yet? Set a 4–8 digit one in <strong>Profile → Settings</strong>.
             </div>
           </div>
 
-          <!-- Token pane (hidden) -->
-          <div id="pane-token" style="display:none">
-            <div class="token-info">
-              <i class="bi bi-info-circle-fill" style="color:var(--blue)"></i>
-              Find your API token in <strong>Profile → API Token</strong> after first login.
-            </div>
-            <div class="form-field">
-              <label class="form-label">API Token</label>
-              <div class="token-input-wrap">
-                <input type="password" id="tokenInput" class="form-input" placeholder="Paste your token here…" onkeydown="if(event.key==='Enter')doTokenLogin()"/>
-                <button type="button" class="token-toggle" onclick="toggleToken()"><i class="bi bi-eye" id="tokenEyeIcon"></i></button>
-              </div>
-            </div>
-            <p id="token-error" style="color:#FCA5A5;font-size:11.5px;margin-bottom:10px;display:none"></p>
-            <button onclick="doTokenLogin()" id="tokenBtn" class="btn-login" style="background:linear-gradient(135deg,var(--purple),var(--blue))">
-              <i class="bi bi-key-fill"></i> Login with Token
-            </button>
-            <div style="text-align:center;margin-top:12px">
-              <a href="#" onclick="switchLoginMethod('password');return false" style="font-size:11.5px;color:var(--t3);text-decoration:underline;text-underline-offset:2px">← Back to password</a>
-            </div>
-          </div>
-
-          <!-- Alternative sign-in options -->
+          <!-- Alternative sign-in options: Google only. The API-token browser
+               login was removed — a token is a developer credential, not a way
+               customers sign in, and no broker offers it on its login screen.
+               POST /auth/token/ still exists for API users (Profile → API). -->
           <div id="login-alt-section">
             {% if GOOGLE_CLIENT_ID %}
             <div class="divider">or</div>
@@ -1182,9 +1201,7 @@
             </a>
             {% endif %}
             <div style="text-align:center;margin-top:14px;font-size:11px;color:var(--t3)">
-              <a href="#" onclick="switchLoginMethod('pin');return false" style="color:var(--t3);text-decoration:underline;text-underline-offset:2px">Quick PIN login</a>
-              &nbsp;·&nbsp;
-              <a href="#" onclick="switchLoginMethod('token');return false" style="color:var(--t3);text-decoration:underline;text-underline-offset:2px">API Token</a>
+              <a href="/forgot-password/" style="color:var(--t3);text-decoration:underline;text-underline-offset:2px">Forgot password?</a>
             </div>
           </div>
 
@@ -2379,14 +2396,21 @@
     document.querySelector('.lc-sub').textContent = isReg ? 'Create account · Subscribe to access all signals' : 'Access live signals · Entry levels · Targets · Safety score';
   }
 
-  // ── Login method switch (password / pin / token) ──
+  // ── Login method switch (password / pin) ──
   function switchLoginMethod(method) {
-    ['password','pin','token'].forEach(function(m) {
+    if (['password','pin'].indexOf(method) < 0) method = 'password';
+    ['password','pin'].forEach(function(m) {
       var el = document.getElementById('pane-'+m);
       if (el) el.style.display = (m === method) ? 'block' : 'none';
+      var tab = document.getElementById('tab-'+m);
+      if (tab) {
+        tab.classList.toggle('active', m === method);
+        tab.setAttribute('aria-selected', m === method ? 'true' : 'false');
+      }
     });
+    // Google stays reachable from either method — it is a peer, not a fallback.
     var altSection = document.getElementById('login-alt-section');
-    if (altSection) altSection.style.display = (method === 'password') ? 'block' : 'none';
+    if (altSection) altSection.style.display = 'block';
     if (method === 'pin') pinApplyRemembered();
   }
 
@@ -2398,9 +2422,6 @@
       document.addEventListener('DOMContentLoaded', function(){ switchLoginMethod('pin'); });
     }
   })();
-
-  // Backward-compat alias
-  function switchTab(tab) { if (['password','pin','token'].indexOf(tab) >= 0) switchLoginMethod(tab); }
 
   // ── Register form ──
   function doRegister(e) {
@@ -2460,30 +2481,6 @@
       });
   }
 
-  function toggleToken() {
-    const inp = document.getElementById('tokenInput');
-    const ico = document.getElementById('tokenEyeIcon');
-    inp.type = inp.type === 'password' ? 'text' : 'password';
-    ico.className = inp.type === 'password' ? 'bi bi-eye' : 'bi bi-eye-slash';
-  }
-
-  function doTokenLogin() {
-    const key = document.getElementById('tokenInput').value.trim();
-    const errEl = document.getElementById('token-error');
-    const btn = document.getElementById('tokenBtn');
-    if (!key) { errEl.textContent='Please paste your API token first.'; errEl.style.display='block'; return; }
-    errEl.style.display='none';
-    btn.disabled=true;
-    btn.innerHTML='<i class="bi bi-hourglass-split"></i> Verifying…';
-    fetch('/auth/token/', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:key})})
-      .then(r=>r.json())
-      .then(data=>{
-        if(data.ok){btn.innerHTML='<i class="bi bi-check-lg"></i> Authenticated! Redirecting…';window.location.href=data.redirect||'/signals/';}
-        else{errEl.textContent=data.error||'Token login failed.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-key-fill"></i> Login with Token';}
-      })
-      .catch(()=>{errEl.textContent='Network error. Please try again.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-key-fill"></i> Login with Token';});
-  }
-
   // ── PIN login ──
   function togglePin() {
     const inp = document.getElementById('pinInput');
@@ -2531,22 +2528,39 @@
       .then(r=>r.json())
       .then(data=>{
         if(data.ok){
+          pinStopCountdown();
           try{ localStorage.setItem(PIN_KEY, email); }catch(e){}
           btn.innerHTML='<i class="bi bi-check-lg"></i> Authenticated! Redirecting…';window.location.href=data.redirect||'/signals/';
         }
-        else{errEl.textContent=data.error||'PIN login failed.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';}
+        else{
+          errEl.textContent=data.error||'PIN login failed.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';
+          if(data.retry_after) pinStartCountdown(data.retry_after);
+        }
       })
       .catch(()=>{errEl.textContent='Network error. Please try again.';errEl.style.display='block';btn.disabled=false;btn.innerHTML='<i class="bi bi-shield-check"></i> Login with PIN';});
   }
 
-  function handleGoogleResponse(response) {
-    fetch("/auth/google/",{method:"POST",headers:{"Content-Type":"application/json","X-CSRFToken":getCookie("csrftoken")},body:JSON.stringify({credential:response.credential})})
-      .then(r=>r.json())
-      .then(data=>{if(data.ok){window.location.href=data.redirect||"/signals/";}else{showGErr(data.error||"Google login failed");}})
-      .catch(()=>showGErr("Network error. Try password login above."));
+  // Lockout countdown — disables the button so the user cannot burn attempts
+  // against a locked account, and re-enables it when the wait is over.
+  var _pinCountdown = null;
+  function pinStartCountdown(seconds){
+    pinStopCountdown();
+    var btn = document.getElementById('pinBtn');
+    var errEl = document.getElementById('pin-error');
+    var left = Math.max(1, Math.round(seconds));
+    btn.disabled = true;
+    _pinCountdown = setInterval(function(){
+      left -= 1;
+      if(left <= 0){ pinStopCountdown(); return; }
+      btn.innerHTML = '<i class="bi bi-hourglass-split"></i> Locked — retry in ' + left + 's';
+      if(errEl) errEl.textContent = 'Too many failed attempts. Locked for ' + left + 's, or use your password.';
+    }, 1000);
   }
-
-  function showGErr(msg){const el=document.getElementById("g-error");if(el){el.textContent=msg;el.style.display="block";}}
+  function pinStopCountdown(){
+    if(_pinCountdown){ clearInterval(_pinCountdown); _pinCountdown = null; }
+    var btn = document.getElementById('pinBtn');
+    if(btn && btn.disabled) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-shield-check"></i> Login with PIN'; }
+  }
 
   function getCookie(name){let v=document.cookie.match("(^|;) ?"+name+"=([^;]*)(;|$)");return v?v[2]:"";}
 
@@ -2559,9 +2573,7 @@
     });
     const hash=window.location.hash;
     if(hash==='#register'||hash==='#signup')switchMode('register');
-    else if(hash==='#token')switchTab('token');
-    else if(hash==='#pin')switchTab('pin');
-    else if(hash==='#google')switchTab('google');
+    else if(hash==='#pin')switchLoginMethod('pin');
     // if server rendered with register error, show register panel
     {% if active_tab == 'register' %}switchMode('register');{% endif %}
 
@@ -2724,5 +2736,6 @@
     draw();
   })();
 </script>
+{% include 'marketdata/_news_alert_toast.html' %}
 </body>
 </html>

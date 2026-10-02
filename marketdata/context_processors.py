@@ -75,7 +75,11 @@ def header_ticker(request):
             prev = data.get("prev_close") or data.get("close")
             if spot:
                 pct = round((spot - prev) / prev * 100, 2) if prev else 0
-                out[f"hdr_{idx.lower()}"] = {"spot": round(spot, 2), "pct": pct}
+                out[f"hdr_{idx.lower()}"] = {
+                    "spot": round(spot, 2),
+                    "pct": pct,
+                    "prev_close": round(prev, 2) if prev else None,
+                }
         return out
     except Exception:
         return {}
@@ -113,6 +117,29 @@ def demo_user(request):
     }
 
 
+def news_counts(request):
+    """Injects news_counts {bull, bear, neutral, total} for the header NEWS chip.
+
+    Reads the shared cached news bundle (written by news_engine with a TTL), so
+    this never re-fetches RSS feeds on ordinary page loads.
+    """
+    try:
+        from marketdata.news_engine import get_news_intelligence
+
+        b = get_news_intelligence()
+        s = b.get("sentiment") or {}
+        return {
+            "news_counts": {
+                "bull": int(s.get("bull_count") or 0),
+                "bear": int(s.get("bear_count") or 0),
+                "neutral": int(s.get("neutral_count") or 0),
+                "total": int(b.get("total_count") or s.get("total") or 0),
+            }
+        }
+    except Exception:
+        return {"news_counts": {"bull": 0, "bear": 0, "neutral": 0, "total": 0}}
+
+
 def risk_agreement(request):
     """Injects risk_agreed bool and daily_modal_data so base_trading.html can show modals."""
     if not request.user.is_authenticated:
@@ -138,3 +165,16 @@ def risk_agreement(request):
         {"icon": "📓", "title": "Journal every trade", "body": "Open Trade Journal after every trade. Record entry/exit reason and emotion. Patterns in losses reveal edge improvements."},
     ]
     return {"risk_agreed": risk_agreed, "show_daily_modal": show_daily_modal, "daily_rules": daily_rules}
+
+
+def live_ai_shadow(request):
+    """Injects live_ai_shadow_enabled into every template (nav/panel gating).
+
+    Read-only state of the feature flag — never triggers analysis itself.
+    """
+    try:
+        from marketdata.live_ai_shadow import is_enabled
+
+        return {"live_ai_shadow_enabled": is_enabled()}
+    except Exception:
+        return {"live_ai_shadow_enabled": False}

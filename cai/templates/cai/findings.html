@@ -1,0 +1,81 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load cai_ui %}
+{% block title %}Findings — CAI Loop{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'cai/css/cai_ui.css' %}">
+
+<div class="cai-wrap">
+  <div class="cai-hdr">
+    <div>
+      <h1><i class="bi bi-clipboard2-data" style="color:var(--blue)"></i> Findings Ledger</h1>
+      <div class="sub">Evidence-backed observations from NVIDIA / Ollama / rules — triaged by humans, never auto-applied.</div>
+    </div>
+    <a href="{% url 'cai:dashboard' %}" class="cai-subnav"><i class="bi bi-arrow-left"></i> CAI Dashboard</a>
+  </div>
+
+  <details class="tech" open>
+    <summary><i class="bi bi-funnel"></i> Filters</summary>
+    <div class="body">
+      <div class="filters" style="display:flex;flex-direction:column;gap:10px;">
+        <div>
+          <div style="font-size:10px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;">Severity & type</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <a href="{% url 'cai:findings' %}{% if cur_status %}?status={{ cur_status }}{% endif %}" class="{% if not cur_type %}on{% endif %}">All types</a>
+            {% for key, label in types.items %}
+              <a href="{% url 'cai:findings' %}?type={{ key }}{% if cur_status %}&status={{ cur_status }}{% endif %}" class="{% if cur_type == key %}on{% endif %}">{{ label }}</a>
+            {% endfor %}
+          </div>
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;">Pipeline status</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <a href="{% url 'cai:findings' %}{% if cur_type %}?type={{ cur_type }}{% endif %}" class="{% if not cur_status %}on{% endif %}">Any status</a>
+            {% for key, label in statuses %}
+              <a href="{% url 'cai:findings' %}?status={{ key }}{% if cur_type %}&type={{ cur_type }}{% endif %}"
+                 class="{% if cur_status == key %}on{% endif %}" style="display:inline-flex;align-items:center;gap:5px;">
+                <span class="cai-badge st-{{ key }}">{{ label }}</span>
+              </a>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </details>
+
+  <div class="ftable-wrap">
+    <table class="ftable">
+      <thead>
+        <tr><th>Type</th><th>Severity</th><th>Finding</th><th>Index / Date</th><th>Status</th><th>Conf</th><th>Source</th></tr>
+      </thead>
+      <tbody>
+        {% for f in findings %}
+        <tr>
+          <td><span class="badge" style="background:rgba(148,163,184,.12);color:var(--text-3,#94A3B8)">{{ f.finding_type }}</span></td>
+          <td class="sev-{{ f.severity }}">{{ f.get_severity_display }}</td>
+          <td>
+            <a href="{% url 'cai:finding_detail' f.id %}">{{ f.title }}</a><br>
+            <span style="color:var(--muted-2);font-size:11px;">{{ f.summary|truncatechars:110 }}</span>
+          </td>
+          <td>{{ f.index }} · {{ f.session_date }}</td>
+          <td>
+            <span class="badge st-{{ f.status }}">{{ f.status|human_status }}</span>
+            <span class="meta-chip" style="margin-left:4px;">{{ f.status }}</span>
+          </td>
+          <td>{{ f|format_confidence }}</td>
+          <td style="color:var(--muted-2)"><span class="provider-flag {{ f.provider|default:'rules'|lower }}">{{ f.provider|default:"rules" }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7">
+          <div class="cai-empty">
+            <div class="t">No findings match</div>
+            <div class="s">Try clearing the filters, or trigger a new audit from the dashboard.</div>
+          </div>
+        </td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div style="font-size:10px;color:var(--muted-2);">Showing up to 200 latest findings. Findings are evidence-backed proposals — they never self-apply to production logic.</div>
+</div>
+{% endblock %}

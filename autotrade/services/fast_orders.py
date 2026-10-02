@@ -255,6 +255,7 @@ class FastExecEngine:
         confidence: str = "HIGH",
         signal_ref: str = "",
         idempotency_key: str = "",
+        target1_price: float | None = None,
     ) -> ExecResult:
         """Execute a single user's trade, async-safe.
 
@@ -280,6 +281,7 @@ class FastExecEngine:
             confidence,
             signal_ref,
             idempotency_key,
+            target1_price,
         )
 
     def _execute_for_user_sync(
@@ -296,6 +298,7 @@ class FastExecEngine:
         confidence: str = "HIGH",
         signal_ref: str = "",
         idempotency_key: str = "",
+        target1_price: float | None = None,
     ) -> ExecResult:
         from autotrade.models import AutoTrade
         from django.utils import timezone
@@ -435,7 +438,43 @@ class FastExecEngine:
         except Exception:
             pass
 
-        qty = profile.lots_per_trade * lot_size
+        from autotrade.services.buyer_protection import configured_lots
+
+        _lots = configured_lots(profile, entry_lo, sl_price, lot_size)
+        if _lots <= 0:
+            return ExecResult(
+                user.username,
+                False,
+                profile.paper_mode,
+                skip_reason="trading capital cannot fund 1 lot",
+            )
+        qty = _lots * lot_size
+
+        # Real-money gate: this bracket places SL + target SELL legs (each FULL
+        # qty) as soon as the LIMIT BUY is merely ACCEPTED, not filled — an
+        # unfilled BUY or a leftover leg can leave the account net-short, and
+        # the SL-limit band is only 0.5%. Live entries go through the guarded
+        # legacy path (market BUY → SL, force-close on SL failure) unless this
+        # is explicitly re-enabled.
+        from django.conf import settings as _dj_settings
+
+        if not profile.paper_mode and not getattr(_dj_settings, "AUTOTRADE_FAST_LIVE_BRACKET", False):
+            return ExecResult(
+                user.username, False, False,
+                skip_reason="fast live bracket disabled (AUTOTRADE_FAST_LIVE_BRACKET=False)",
+            )
+
+        # Shared cross-worker claim complements the DB guard (SQLite cannot
+        # provide select_for_update row locks for simultaneous engine signals).
+        from .quote_gate import claim_daily_contract
+
+        if not claim_daily_contract(user.pk, index, strike, option_type):
+            return ExecResult(
+                user.username,
+                False,
+                profile.paper_mode,
+                skip_reason=f"same-day contract already claimed: {index} {strike}{option_type}",
+            )
 
         # ── Paper mode: DB write only, no HTTP ───────────────────────────────
         if profile.paper_mode:
@@ -454,12 +493,17 @@ class FastExecEngine:
                 strike=strike,
                 option_type=option_type,
                 instrument_token=instrument_key or "",
-                lots=profile.lots_per_trade,
+                lots=_lots,
                 lot_size=lot_size,
                 quantity=qty,
                 entry_price=entry_lo,
                 sl_price=sl_price,
                 target_price=target_price,
+                t1_price=(
+                    float(target1_price)
+                    if target1_price is not None
+                    else round((float(entry_lo) + float(target_price)) / 2, 2)
+                ),
                 status="OPEN",
                 paper_trade=True,
                 signal_ref=signal_ref,
@@ -568,6 +612,26 @@ class FastExecEngine:
                 user.username, False, False, skip_reason="no instrument key"
             )
 
+        # Broker instrument: the Upstox key drives the quote feed; orders for
+        # Dhan must carry Dhan's numeric security_id (SEGMENT:SECURITY_ID).
+        _order_key = instrument_key
+        if profile.broker == "dhan":
+            from autotrade.services.dhan_instrument import (
+                find_dhan_instrument,
+                refresh_dhan_master,
+            )
+
+            _d_id, _d_seg, _d_lot = find_dhan_instrument(index, strike, option_type)
+            if not _d_id:
+                refresh_dhan_master()
+                _d_id, _d_seg, _d_lot = find_dhan_instrument(index, strike, option_type)
+            if not _d_id:
+                return ExecResult(
+                    user.username, False, False,
+                    skip_reason="Dhan instrument not found in scrip master",
+                )
+            _order_key = f"{_d_seg}:{_d_id}"
+
         # Durable intent BEFORE any broker call: a broker order is only ever
         # submitted after this AutoTrade row exists, so every outcome is
         # reconcileable and no retry can double-submit. Fail-closed on error —
@@ -578,13 +642,18 @@ class FastExecEngine:
                 index=index,
                 strike=strike,
                 option_type=option_type,
-                instrument_token=instrument_key,
-                lots=profile.lots_per_trade,
+                instrument_token=_order_key,
+                lots=_lots,
                 lot_size=lot_size,
                 quantity=qty,
                 entry_price=entry_lo,
                 sl_price=sl_price,
                 target_price=target_price,
+                t1_price=(
+                    float(target1_price)
+                    if target1_price is not None
+                    else round((float(entry_lo) + float(target_price)) / 2, 2)
+                ),
                 status="PENDING",
                 execution_state="SUBMITTING",
                 idempotency_key=request_key,
@@ -603,7 +672,7 @@ class FastExecEngine:
                 from autotrade.services.broker_adapter import get_broker_adapter
 
                 adapter = get_broker_adapter(profile)
-                buy_order_id = adapter.place_market_buy(instrument_key, qty)
+                buy_order_id = adapter.place_market_buy(_order_key, qty)
                 if not buy_order_id:
                     trade.execution_state = "REJECTED"
                     trade.status = "FAILED"
@@ -614,7 +683,7 @@ class FastExecEngine:
                     )
                 sl_limit = round(sl_price * 0.995, 2)
                 sl_order_id = adapter.place_sl_sell(
-                    instrument_key, qty, sl_price, sl_limit
+                    _order_key, qty, sl_price, sl_limit
                 )
                 try:
                     trade.buy_order_id = buy_order_id
@@ -816,6 +885,7 @@ class FastExecEngine:
         confidence: str = "HIGH",
         signal_ref: str = "",
         idempotency_key: str = "",
+        target1_price: float | None = None,
     ) -> list[ExecResult]:
         """Fan-out to all enabled users concurrently (not sequentially).
 
@@ -827,11 +897,18 @@ class FastExecEngine:
 
         # The profile ORM query must be async-safe too — this is awaited from a
         # running event loop (FastAPI / strategy engines).
-        profiles = await sync_to_async(
-            lambda: list(
-                AutoTradeProfile.objects.filter(enabled=True).select_related("user")
-            )
-        )()
+        from autotrade.services.signal_sources import profile_wants, source_for_signal_ref
+
+        def _load_profiles():
+            # Only users who ticked the engine behind a canonical signal ref.
+            src = source_for_signal_ref(signal_ref)
+            return [
+                p
+                for p in AutoTradeProfile.objects.filter(enabled=True).select_related("user")
+                if profile_wants(p, src)
+            ]
+
+        profiles = await sync_to_async(_load_profiles)()
         if not profiles:
             return []
 
@@ -849,6 +926,7 @@ class FastExecEngine:
                 confidence,
                 signal_ref,
                 idempotency_key,
+                target1_price,
             )
             for p in profiles
         ]
@@ -868,6 +946,10 @@ def run_fast_execute(
     target_price,
     confidence="HIGH",
     signal_ref="",
+    expiry=None,
+    instrument_key="",
+    lot_size=None,
+    target1_price=None,
 ) -> list[ExecResult]:
     """
     Sync entry point — wraps async engine for Celery / Django callers.
@@ -875,7 +957,14 @@ def run_fast_execute(
     """
     from autotrade.services.instrument_lookup import get_instrument_key
 
-    instrument_key, lot_size = get_instrument_key(index, strike, option_type)
+    # Prefer the accepted immutable contract identity passed from the signal
+    # engine. Only when absent (historical/manual callers) resolve from the
+    # instrument cache — that resolve is an execution-time decision, not the
+    # accepted contract.
+    if not instrument_key or not lot_size:
+        _found_key, _found_lot = get_instrument_key(index, strike, option_type)
+        instrument_key = instrument_key or _found_key
+        lot_size = lot_size or _found_lot
     if not instrument_key:
         logger.warning(
             "[FAST] No instrument key for %s %s %s", index, strike, option_type
@@ -883,7 +972,9 @@ def run_fast_execute(
         from autotrade.services.instrument_lookup import refresh_instruments
 
         refresh_instruments()
-        instrument_key, lot_size = get_instrument_key(index, strike, option_type)
+        _found_key, _found_lot = get_instrument_key(index, strike, option_type)
+        instrument_key = instrument_key or _found_key
+        lot_size = lot_size or _found_lot
 
     # Python 3.10+: asyncio.get_running_loop() raises RuntimeError when no loop is running.
     # In Celery workers (sync threads) there is no running loop — skip async path entirely
@@ -903,6 +994,7 @@ def run_fast_execute(
     coro = _engine.execute_all_users(
         instrument_key, lot_size, index, strike, option_type,
         entry_lo, sl_price, target_price, confidence, signal_ref,
+        target1_price=target1_price,
     )
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
         return pool.submit(asyncio.run, coro).result(timeout=10)

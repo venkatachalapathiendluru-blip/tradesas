@@ -41,3 +41,138 @@ from marketdata.analyst_tasks import (  # noqa: F401
     analyst_warmup_cache,
     analyst_morning_brief,
 )
+
+from marketdata.signal_context import evaluate_signal_context  # noqa: F401
+
+import logging
+
+from celery import shared_task
+
+logger = logging.getLogger(__name__)
+
+
+@shared_task(name="marketdata.refresh_news_engine")
+def refresh_news_engine():
+    """Prewarm the news-intelligence cache so /marketdata/news/ page loads
+    never block on the slow RSS fetch (runs every 3 min via celery beat).
+
+    After the existing engine fetches and scores the bundle, the same
+    normalized articles are shadow-ingested by the isolated News Analysis
+    system. A shadow failure is logged and swallowed — it must never change
+    the legacy refresh result.
+    """
+    try:
+        from marketdata.news_engine import (
+            get_news_intelligence,
+            compute_sector_sentiment,
+        )
+
+        bundle = get_news_intelligence(force=True)
+        compute_sector_sentiment(force=True)
+        _shadow_ingest_after_refresh(bundle)
+        _news_flow_after_refresh(bundle)
+        return "news cache warmed"
+    except Exception as e:  # keep the worker alive on any feed failure
+        return f"news warm failed: {e}"
+
+
+def _news_flow_after_refresh(bundle):
+    """Store the classified articles once, then let NVIDIA triage new ones.
+    Best-effort: never propagates (display/analysis layer only)."""
+    try:
+        from marketdata.news_flow import persist_articles
+
+        persist_articles(bundle.get("articles") or [])
+    except Exception as exc:
+        logger.warning("news_flow persist failed: %s", exc)
+        return
+    try:
+        classify_news_llm.delay()  # separate task: a slow LLM never blocks the refresh
+    except Exception as exc:
+        logger.warning("news_llm dispatch failed: %s", exc)
+    _news_ai_after_refresh()
+
+
+def _news_ai_after_refresh():
+    """Queue the News AI Intelligence pass for freshly stored articles.
+
+    Separate task on purpose: NVIDIA is slow, and an explanation must never
+    delay, block or fail the news refresh. A dispatch failure is logged only.
+    """
+    try:
+        analyze_news_ai.delay()
+    except Exception as exc:
+        logger.info("news_ai dispatch failed: %s", exc)
+
+
+@shared_task(name="marketdata.classify_news_llm", soft_time_limit=240, time_limit=270)
+def classify_news_llm():
+    """NVIDIA NIM triage of newly stored articles (advisory, cached per article)."""
+    from marketdata.news_llm import classify_pending
+
+    return classify_pending()
+
+
+@shared_task(
+    name="marketdata.analyze_news_ai",
+    # batch of NEWS_AI_BATCH_SIZE (6) sequential calls x NEWS_AI_TIMEOUT (90s)
+    soft_time_limit=600,
+    time_limit=660,
+    max_retries=0,
+)
+def analyze_news_ai():
+    """NVIDIA plain-language briefing for recently stored news articles.
+
+    INFORMATIONAL ONLY — writes ``NewsAIBriefing`` rows and nothing else.
+    Never creates a TradeSignal, never reaches an order, never reads a broker
+    token. Retries are bounded per article inside the service (MAX_ATTEMPTS),
+    so this task does not self-retry and can never loop forever.
+    """
+    from marketdata.news_ai.service import analyse_pending
+
+    return analyse_pending()
+
+
+@shared_task(
+    name="marketdata.localize_news_ai",
+    soft_time_limit=120,
+    time_limit=150,
+    max_retries=0,
+)
+def localize_news_ai(briefing_id, lang="en"):
+    """Translate one stored briefing into a user-selected language.
+
+    Fired only when a reader picks a language the summary is not cached in, so
+    switching language never blocks a page load on the model. Idempotent: an
+    already-translated language is a no-op.
+    """
+    from marketdata.news_ai.service import localize_summary
+
+    return localize_summary(briefing_id, lang)
+
+
+def _shadow_ingest_after_refresh(bundle):
+    """Shadow-only ingestion hook; any failure is logged, never propagated."""
+    from marketdata.news_analysis.config import SCORING_VERSION
+    from marketdata.news_analysis.ingestion import ingest_news_bundle
+
+    try:
+        ingest_news_bundle(bundle)
+    except Exception as exc:
+        logger.warning(
+            "shadow_ingest_failure stage=refresh_task exception=%s scoring_version=%s",
+            type(exc).__name__, SCORING_VERSION,
+        )
+
+
+@shared_task(name="marketdata.resolve_night_plans")
+def resolve_night_plans():
+    """Resolve yesterday's NightPlanLog outcomes so the swing-brief track record
+    stays accurate even when nobody visits the page (runs 5:00 PM IST Mon-Fri)."""
+    try:
+        from marketdata.views import _resolve_night_plan_outcomes
+
+        _resolve_night_plan_outcomes()
+        return "night plan outcomes resolved"
+    except Exception as e:  # keep the worker alive on any feed failure
+        return f"night plan resolve failed: {e}"

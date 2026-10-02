@@ -3,15 +3,15 @@
 {% block title %}Broker Setup — TradeAssist{% endblock %}
 
 {% block extra_head %}
-<script src="https://cdn.tailwindcss.com"></script>
-<script>
-  /* Tailwind utilities only — preflight OFF so the app design system is untouched */
-  tailwind.config = { corePlugins: { preflight: false } };
-</script>
+{% comment %} Tailwind utilities, compiled locally — cdn.tailwindcss.com no longer resolves.
+   Rebuild: frontend/node_modules/.bin/tailwindcss -c tailwind.pages.config.js
+            -o marketdata/static/marketdata/css/pages.css --minify {% endcomment %}
+<link rel="stylesheet" href="{% static 'marketdata/css/pages.css' %}">
 <style>
   @keyframes brk-pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
   .brk-dot-live { animation: brk-pulse 1.6s infinite; }
   .brk-gradient-text { background:linear-gradient(90deg,#60A5FA,#A78BFA,#34D399); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  [data-theme="light"] .brk-gradient-text { background-image:linear-gradient(90deg,#2563EB,#7C3AED,#059669); }
   .brk-card { transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease; }
   .brk-card:hover { transform:translateY(-3px); }
 </style>

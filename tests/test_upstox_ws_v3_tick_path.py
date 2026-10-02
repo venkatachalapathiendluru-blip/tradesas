@@ -301,14 +301,31 @@ class TestInstrumentSubscription:
         assert INDEX_KEYS["SENSEX"] == "BSE_INDEX|SENSEX"
 
     @pytest.mark.unit
+    @pytest.mark.django_db
     def test_build_keys_includes_all_three_indices_and_atm_options(
             self, monkeypatch):
+        # Option keys come from ONE bounded UpstoxInstrumentCache query per
+        # index (not per-strike get_instrument_key), so seed that boundary
+        # with the ATM±ATM_RADIUS window around each fake spot.
+        from autotrade.models import UpstoxInstrumentCache
+
         cache = _FakeChainCache()
         monkeypatch.setattr(upstox_ws.data_cache, "get", cache.get)
-        monkeypatch.setattr(
-            "autotrade.services.instrument_lookup.get_instrument_key",
-            _fake_get_instrument_key_exchange_specific(),
-        )
+        expiry = date.today() + timedelta(days=7)
+        for idx in ("NIFTY", "SENSEX", "BANKNIFTY"):
+            spot = cache.get(idx)["spot"]
+            step = upstox_ws.STEP_MAP[idx]
+            atm = round(spot / step) * step
+            prefix = "BSE_FO" if idx == "SENSEX" else "NSE_FO"
+            for off in range(-upstox_ws.ATM_RADIUS, upstox_ws.ATM_RADIUS + 1):
+                strike = int(atm + off * step)
+                for side in ("CE", "PE"):
+                    UpstoxInstrumentCache.objects.create(
+                        instrument_key=f"{prefix}|faked:{idx}:{strike}:{side}",
+                        exchange=prefix, name=idx, tradingsymbol=f"{idx}{strike}{side}",
+                        expiry=expiry, strike=float(strike), lot_size=65,
+                        instrument_type=side,
+                    )
         keys = upstox_ws.UpstoxRealtimeFeed()._build_instrument_keys()
 
         # 3 index spots + 17 strikes x 2 sides x 3 indices = 105

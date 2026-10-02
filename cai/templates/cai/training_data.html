@@ -1,0 +1,190 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load cai_ui %}
+{% block title %}Training Data — Signal Context Intelligence · CAI Loop — TradeAssist Pro{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'cai/css/cai_ui.css' %}">
+
+<div class="cai-wrap">
+  <div class="cai-hdr">
+    <div>
+      <h1><i class="bi bi-database" style="color:var(--blue)"></i> Signal-Context Training Data</h1>
+      <div class="sub">Derived, real decision-time observations · SHADOW only · policy {{ policy_result }} · leakage-guarded.</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <a href="{% url 'cai:dashboard' %}" class="cai-subnav"><i class="bi bi-cpu"></i> Dashboard</a>
+      <a href="{% url 'cai:findings' %}" class="cai-subnav"><i class="bi bi-list-ul"></i> Findings</a>
+      <a href="{% url 'cai:engine_status' %}" class="cai-subnav"><i class="bi bi-activity"></i> AI Engine</a>
+    </div>
+  </div>
+
+  <div class="cai-hero">
+    <div class="primary">
+      <div class="cai-card">
+        <div class="k">Collection mode</div>
+        <div class="v" style="font-size:18px;">SHADOW — NO execution authority</div>
+        <div class="d">Observations record what the context layer WOULD have said about a candidate signal. They never gate, block, or re-route trading. Effective policy_result is always {{ policy_result }} until a canonical policy is deliberately designed and validated.</div>
+      </div>
+    </div>
+    <div class="rail">
+      <div class="cai-card">
+        <div class="k">Labelled rows ({{ days }}d)</div>
+        <div class="v">{{ labelled_total }}</div>
+        <div class="d">Real observations whose signal outcome is resolved (WIN / LOSS / EXPIRED). Synthetic rows: {{ report.synthetic_rows }} · leakage guard: {{ report.leakage_guard }}</div>
+      </div>
+    </div>
+  </div>
+
+  <form method="get" class="run-form" style="margin-top:2px;">
+    <select name="index">
+      <option value="ALL" {% if index == 'ALL' %}selected{% endif %}>All indices</option>
+      <option value="NIFTY" {% if index == 'NIFTY' %}selected{% endif %}>NIFTY</option>
+      <option value="BANKNIFTY" {% if index == 'BANKNIFTY' %}selected{% endif %}>BANKNIFTY</option>
+      <option value="SENSEX" {% if index == 'SENSEX' %}selected{% endif %}>SENSEX</option>
+    </select>
+    <input type="number" name="days" value="{{ days }}" min="1" max="365" style="max-width:110px">
+    <button type="submit">Reload</button>
+  </form>
+
+  {# ── Dataset quality ────────────────────────────────────────────────────── #}
+  <div class="cai-grid">
+    <div class="cai-card">
+      <div class="k">Context-state distribution</div>
+      <div class="mini-row" style="margin-top:8px;flex-direction:column;align-items:flex-start;gap:6px;">
+        {% for state, n in report.by_context_state.items %}
+        <span style="display:flex;gap:8px;align-items:center;font-size:12px;">
+          <span class="pill">{{ state }}</span>
+          <span style="font-variant-numeric:tabular-nums;">{{ n }}</span>
+        </span>
+        {% empty %}
+        <span style="font-size:11px;color:var(--muted-2);">No observations collected yet — enable SIGNAL_CONTEXT_SHADOW_ENABLED and wait for live signals.</span>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="cai-card">
+      <div class="k">Outcome distribution</div>
+      <div class="mini-row" style="margin-top:8px;flex-direction:column;align-items:flex-start;gap:6px;">
+        {% for out, n in report.by_outcome.items %}
+        <span style="display:flex;gap:8px;align-items:center;font-size:12px;">
+          <span class="pill">{{ out }}</span>
+          <span style="font-variant-numeric:tabular-nums;">{{ n }}</span>
+        </span>
+        {% empty %}
+        <span style="font-size:11px;color:var(--muted-2);">None resolved yet (signals resolve at 3:35 PM IST).</span>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="cai-card">
+      <div class="k">Provider mix</div>
+      <div class="mini-row" style="margin-top:8px;flex-direction:column;align-items:flex-start;gap:6px;">
+        {% for p, n in report.by_provider.items %}
+        <span style="display:flex;gap:8px;align-items:center;font-size:12px;">
+          <span class="pill">{{ p }}</span>
+          <span style="font-variant-numeric:tabular-nums;">{{ n }}</span>
+        </span>
+        {% empty %}
+        <span style="font-size:11px;color:var(--muted-2);">—</span>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="cai-card">
+      <div class="k">Deterministic vs AI context</div>
+      <div class="d" style="margin-top:8px;">
+        agree: <strong>{{ report.ai_agreement.agree }}</strong> ·
+        disagree: <strong>{{ report.ai_agreement.disagree }}</strong> ·
+        AI absent (rules fallback): <strong>{{ report.ai_agreement.ai_absent }}</strong>
+      </div>
+      <div class="d" style="margin-top:6px;">
+        Conflict/Mixed before LOSS: <strong>{{ report.warning_on_loss.warned }}</strong>
+        / {{ report.warning_on_loss.total_losses }} losses
+      </div>
+    </div>
+  </div>
+
+  {# ── Observed context patterns (OBSERVED, not PROVEN) ─────────────────── #}
+  <div class="cai-panel">
+    <h3>Observed context cohorts <span class="h-count">{{ patterns|length }}</span></h3>
+    {% if patterns %}
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      {% for p in patterns %}
+      <div class="find-row">
+        <div class="meta">
+          <span class="meta-chip">{{ p.index }}</span>
+          <span class="pill">{{ p.context_state }}</span>
+          <span class="meta-chip">outcome {{ p.outcome }}</span>
+          <span class="meta-chip">{{ p.occurrences }} occurrences</span>
+          <span class="meta-chip">{{ p.share_pct }}% of {{ p.outcome }} rows</span>
+        </div>
+        <div style="font-size:11px;color:var(--amber-2,#F59E0B);">{{ p.note }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="cai-empty"><div class="t">No cohorts of ≥3 occurrences yet</div><div class="s">More labelled signal-context observations are needed.</div></div>
+    {% endif %}
+  </div>
+
+  {# ── Labelled rows ─────────────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3>Labelled signal-context rows <span class="h-count">{{ labelled|length }}</span></h3>
+    <div class="ftable-wrap">
+      <table class="ftable">
+        <thead>
+          <tr>
+            <th>Decision time (IST)</th>
+            <th>Index</th>
+            <th>Signal</th>
+            <th>Context</th>
+            <th>AI context</th>
+            <th>Policy</th>
+            <th>Provider</th>
+            <th>Outcome</th>
+            <th>CAI</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in labelled %}
+          <tr>
+            <td class="mono">{{ r.decision_time_ist }}</td>
+            <td>{{ r.index }}</td>
+            <td>#{{ r.signal_id }}</td>
+            <td><span class="pill">{{ r.context_status }}</span></td>
+            <td>{{ r.ai_context_state|default:"—" }}</td>
+            <td class="mono">{{ r.policy_result }}</td>
+            <td>{{ r.provider }}</td>
+            <td><span class="cai-badge st-{% if r.outcome_label == 'WIN' %}VALIDATED{% elif r.outcome_label == 'LOSS' %}BACKTEST_FAILED{% elif r.outcome_label == 'EXPIRED' %}PENDING{% else %}PENDING{% endif %}">{{ r.outcome_label }}</span></td>
+            <td>{{ r.cai_evaluation|human_status|default:"—" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="9"><div class="cai-empty"><div class="t">No labelled rows yet</div><div class="s">Real observations only — nothing is synthesised.</div></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {# ── Recent evaluations ────────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3>Recent signal-context evaluations</h3>
+    {% if recent %}
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      {% for o in recent %}
+      <div class="shadow-obs">
+        <div class="ev">
+          <span><span class="pill">{{ o.context_status }}</span> #{{ o.signal_id }} · {{ o.index }} @ {{ o.timestamp }}</span>
+          <span class="mono" style="font-size:10px;">{{ o.provider }}</span>
+        </div>
+        <div class="reason">{{ o.summary }}</div>
+        <div class="action">policy {{ o.policy_result }} · {{ o.review_action }}</div>
+      </div>
+      {% empty %}
+      <div class="cai-empty">No signal-context evaluations yet.</div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="cai-empty"><div class="t">Nothing collected yet</div><div class="s">Once SIGNAL_CONTEXT_SHADOW_ENABLED=true, each candidate CE/PE signal gets one evaluation at decision time.</div></div>
+    {% endif %}
+  </div>
+
+</div>
+{% endblock %}

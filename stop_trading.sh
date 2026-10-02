@@ -16,6 +16,8 @@ fuser -k 3000/tcp 2>/dev/null && echo "  ✅ Vite port 3000 freed (fuser)" || tr
 pkill -f "celery.*trading_assistant" 2>/dev/null && echo "  ✅ Celery stopped"  || echo "  Celery wasn't running"
 pkill -f "run_fastapi.py"            2>/dev/null && echo "  ✅ FastAPI stopped" || echo "  FastAPI wasn't running"
 pkill -f "vite"                      2>/dev/null && echo "  ✅ Vite stopped"      || echo "  Vite wasn't running"
+
+bash "$DIR/scripts/stop_tunnel.sh" || true
 # Note: feed producers (ao-cache-feed, upstox-ws-feed) are threads inside Daphne;
 # killing Daphne terminates them. No separate kill needed. Celery beat is part of
 # the `celery.*trading_assistant worker -B` process, killed above.

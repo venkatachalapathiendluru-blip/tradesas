@@ -44,6 +44,10 @@ def execute_futures_signal(
     user,
     profile,
     override_lots: Optional[int] = None,
+    force_paper: bool = False,
+    lot_size_override: Optional[int] = None,
+    instrument_key_override: str = "",
+    expiry_override=None,
 ) -> Tuple[bool, str, Optional[int]]:
     """
     Execute a futures signal for a single user.
@@ -53,6 +57,11 @@ def execute_futures_signal(
         user: Django User instance
         profile: autotrade.AutoTradeProfile instance
         override_lots: force specific lot count (else uses profile.futures_lots)
+        force_paper: always simulate, whatever profile.futures_paper_mode says
+            (Stock Scanner paper ticket). Paper needs no futures opt-in.
+        lot_size_override / instrument_key_override: exchange lot size and
+            contract key for stocks outside FUTURES_CONFIG (from the Upstox
+            instrument master), so every F&O stock sizes correctly.
 
     Returns:
         (success: bool, message: str, position_id: Optional[int])
@@ -70,8 +79,8 @@ def execute_futures_signal(
     if getattr(profile, "kill_switch", False):
         return False, "kill switch active", None
 
-    # --- Gate 2: futures enabled ---
-    if not profile.futures_enabled:
+    # --- Gate 2: futures enabled (live opt-in; forced paper needs none) ---
+    if not profile.futures_enabled and not force_paper:
         return False, "futures not enabled for this user", None
 
     # --- Gate 3: market hours (instrument-aware: MCX until 11:30 PM, currency until 5 PM) ---
@@ -91,9 +100,9 @@ def execute_futures_signal(
     instrument = _resolve_instrument(signal)
     cfg = get_futures_config(instrument)
     lots = override_lots or getattr(profile, "futures_lots", 1)
-    lot_size = cfg["lot_size"]
+    lot_size = int(lot_size_override or cfg["lot_size"])
     quantity = lots * lot_size
-    paper = profile.futures_paper_mode
+    paper = True if force_paper else profile.futures_paper_mode
 
     # --- Gate 6: daily loss limit ---
     profile.reset_daily_pnl_if_needed()
@@ -119,7 +128,7 @@ def execute_futures_signal(
         return False, f"already traded {instrument} today", None
 
     # --- Resolve LTP and prices ---
-    ikey = get_futures_instrument_key(instrument)
+    ikey = instrument_key_override or get_futures_instrument_key(instrument)
     ltp = get_futures_ltp(instrument, instrument_key=ikey or "")
 
     if not ltp or ltp <= 0:
@@ -230,7 +239,7 @@ def execute_futures_signal(
     from autotrade.futures_config import compute_required_margin as _cm
     margin_used = _cm(instrument, lots, entry_price)
 
-    expiry_date = _get_near_expiry(instrument)
+    expiry_date = expiry_override or _get_near_expiry(instrument)
 
     pos = FuturesPosition.objects.create(
         user=user,

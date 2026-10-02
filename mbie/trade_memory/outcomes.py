@@ -28,6 +28,32 @@ from mbie.trade_memory.models import TradeMemory
 
 logger = logging.getLogger("mbie.trade_memory.outcomes")
 
+#: Canonical option-leg type → underlying direction.  ``CE``/``PE`` are the only
+#: leg types with defined direction semantics.  Matching is exact and
+#: case-sensitive: an unrecognised, empty or padded code is NOT normalised into a
+#: side, because guessing a side would manufacture a direction the record does
+#: not contain.
+_OPTION_TYPE_DIRECTION: Dict[str, str] = {"CE": "UP", "PE": "DOWN"}
+
+
+def option_type_direction(trade_type: Optional[str]) -> Optional[str]:
+    """Direction of the underlying that ``trade_type`` bets on, or ``None``.
+
+    Single source of truth for the leg-type → direction mapping.  ``"CE"`` → UP
+    (a long call profits from a rising underlying), ``"PE"`` → DOWN.  Every other
+    value — ``None``, ``""``, a future leg such as ``"FUT"``, or any
+    unrecognised code — returns ``None``, meaning direction semantics are
+    UNDEFINED.  Callers must report UNKNOWN for an undefined direction and must
+    never fall back to "assume it is a put", which is how an unsupported leg
+    silently becomes a fabricated DIVERGENCE.
+
+    Used by :func:`_direction_was_correct` (so the outcome classifier and the
+    Phase 2A episode engine share one mapping) and by ``cai.episode``.
+    """
+    if not isinstance(trade_type, str):
+        return None
+    return _OPTION_TYPE_DIRECTION.get(trade_type)
+
 
 def _spot_for_timestamp(index: str, timestamp: datetime) -> Tuple[Optional[float], bool]:
     """
@@ -82,10 +108,12 @@ def _direction_was_correct(trade_memory: TradeMemory) -> Tuple[Optional[bool], b
         return None, False
 
     drift = close_spot - entry_spot
-    if trade_memory.trade_type == "CE":
+    direction = option_type_direction(trade_memory.trade_type)
+    if direction == "UP":
         return drift > 0, True
-    elif trade_memory.trade_type == "PE":
+    if direction == "DOWN":
         return drift < 0, True
+    # Undefined direction (unsupported/empty leg type) — never guessed.
     return None, False
 
 
@@ -132,7 +160,7 @@ def classify_trade_outcome(trade_memory: TradeMemory) -> Dict[str, Any]:
     if not net_pnl_known:
         unknowns.append("Net P&L not recorded — outcome cannot be definitively classified")
 
-    if trade_memory.trade_type not in ("CE", "PE"):
+    if option_type_direction(trade_memory.trade_type) is None:
         unknowns.append(f"Unsupported option type {trade_memory.trade_type!r} — direction semantics undefined")
 
     # ── Deterministic classification ────────────────────────────────────────

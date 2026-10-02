@@ -140,6 +140,9 @@ def vpie_card_view(request):
             "vpie_enabled": vpie_enabled,
             "index": idx,
             "vpie": data,
+            # Session tabs are rendered in this order. Kept here rather than
+            # split() in the template because Django has no `split` filter.
+            "vpie_sessions": ["5m", "15m", "30m", "day"],
             "has_data": data.get("has_data", False),
             "active_nav": "vpie",
         },

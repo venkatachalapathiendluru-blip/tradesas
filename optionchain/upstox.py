@@ -419,6 +419,9 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
             rows.append(
                 {
                     "strikePrice": strike,
+                    "expiry": exp_str,
+                    "call_instrument_key": ce.get("instrument_key"),
+                    "put_instrument_key": pe.get("instrument_key"),
                     "call_ltp": ce_ltp,
                     "put_ltp": pe_ltp,
                     "call_oi": ce_oi,

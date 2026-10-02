@@ -10,7 +10,7 @@
       <div style="font-size:13px;font-weight:700;color:var(--text-primary)">{{ sub.leader.display_name }}</div>
       <div style="font-size:9px;color:var(--text-muted);margin-top:2px">{{ sub.total_trades_copied }} trades copied · ₹{{ sub.realised_pnl|floatformat:0 }} P&L · {{ sub.status|title }}</div>
     </div>
-    <span style="font-size:8px;padding:2px 8px;border-radius:5px;font-weight:700;{% if sub.status == 'active' %}background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2){% else %}background:var(--bg-panel);color:var(--text-muted);border:1px solid var(--border){% endif %}">{{ sub.status|title }}</span>
+    <span style="font-size:8px;padding:2px 8px;border-radius:5px;font-weight:700;{% if sub.status == 'active' %}background:rgba(34,197,94,.12);color:light-dark(#15803D,#22c55e);border:1px solid rgba(34,197,94,.2){% else %}background:var(--bg-panel);color:var(--text-muted);border:1px solid var(--border){% endif %}">{{ sub.status|title }}</span>
   </div>
   {% endfor %}
   {% else %}

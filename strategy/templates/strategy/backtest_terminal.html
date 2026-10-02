@@ -4,7 +4,7 @@
 
 {% block extra_css %}
 <style>
-:root{--gold:#F59E0B;--gold-bg:rgba(245,158,11,.1);--purple:#A78BFA;--purple-bg:rgba(167,139,250,.1);--teal:#14B8A6;--teal-bg:rgba(20,184,166,.1);--r12:12px}
+:root{--gold-bg:rgba(245,158,11,.1);--purple-bg:rgba(167,139,250,.1);--teal-bg:rgba(20,184,166,.1);--r12:12px}
 .bt-page{padding:0 0 80px}
 
 /* Top control bar */
@@ -13,7 +13,7 @@
 .bt-run-btn{display:flex;align-items:center;gap:6px;padding:7px 16px;border-radius:20px;background:var(--blue);color:#fff;font-size:11px;font-weight:800;border:none;cursor:pointer;transition:.15s;white-space:nowrap}
 .bt-run-btn:hover{opacity:.85}
 .bt-run-btn:disabled{opacity:.4;cursor:not-allowed}
-.bt-spinner{width:13px;height:13px;border:2px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
+.bt-spinner{width:13px;height:13px;border:2px solid var(--border-3,rgba(255,255,255,.3));border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 
 .bt-body{padding:14px 16px}
@@ -75,13 +75,13 @@
 .tlog-count{font-size:9px;color:var(--t3);margin-left:auto}
 .tbl-wrap{overflow-x:auto;border-radius:10px;border:1px solid var(--b)}
 table{width:100%;border-collapse:collapse;font-size:10px}
-thead{background:rgba(255,255,255,.03)}
+thead{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent)}
 th{padding:6px 8px;text-align:left;font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:var(--t3);border-bottom:1px solid var(--b);white-space:nowrap}
-td{padding:6px 8px;border-bottom:1px solid rgba(255,255,255,.03);white-space:nowrap}
+td{padding:6px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));white-space:nowrap}
 tr:last-child td{border-bottom:none}
 tr.win td:first-child{border-left:2px solid var(--green)}
 tr.loss td:first-child{border-left:2px solid var(--red)}
-tr:hover td{background:rgba(255,255,255,.02)}
+tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent)}
 .t-mono{font-family:var(--mono);font-weight:700}
 
 /* Empty state */

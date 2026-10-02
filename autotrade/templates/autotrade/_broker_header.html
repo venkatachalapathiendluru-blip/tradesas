@@ -1,34 +1,34 @@
 {# Broker status bar — include at top of autotrade pages that need it #}
 {# Requires: profile (AutoTradeProfile) in context #}
-<div id="broker-hdr" style="display:flex;align-items:center;gap:12px;background:#0f172a;border:1px solid rgba(255,255,255,.06);border-radius:10px;padding:10px 16px;margin-bottom:16px;flex-wrap:wrap">
+<div id="broker-hdr" style="display:flex;align-items:center;gap:12px;background:var(--card,#0f172a);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:10px;padding:10px 16px;margin-bottom:16px;flex-wrap:wrap">
   {# Broker logo / name #}
   <div style="display:flex;align-items:center;gap:7px;flex-shrink:0">
     <div style="width:28px;height:28px;border-radius:6px;background:linear-gradient(135deg,#7c3aed,#4f46e5);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:#fff">U</div>
     <div>
-      <div style="font-size:11px;font-weight:700;color:#e2e8f0">Upstox</div>
-      <div style="font-size:9px;color:#4b5563;letter-spacing:.3px">Broker</div>
+      <div style="font-size:11px;font-weight:700;color:var(--text,#e2e8f0)">Upstox</div>
+      <div style="font-size:9px;color:var(--muted,#4b5563);letter-spacing:.3px">Broker</div>
     </div>
   </div>
 
-  <div style="width:1px;height:28px;background:rgba(255,255,255,.07);flex-shrink:0"></div>
+  <div style="width:1px;height:28px;background:color-mix(in srgb,var(--text,#FFFFFF) 7%,transparent);flex-shrink:0"></div>
 
   {# Connection status #}
   {% if profile.is_connected %}
   <div style="display:flex;align-items:center;gap:5px">
     <span style="width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 6px rgba(34,197,94,.5)"></span>
-    <span style="font-size:11px;font-weight:700;color:#4ade80">Connected</span>
+    <span style="font-size:11px;font-weight:700;color:light-dark(#047857,#4ade80)">Connected</span>
   </div>
   {% else %}
   <div style="display:flex;align-items:center;gap:5px">
     <span style="width:7px;height:7px;border-radius:50%;background:#6b7280"></span>
-    <span style="font-size:11px;font-weight:700;color:#6b7280">Not Connected</span>
+    <span style="font-size:11px;font-weight:700;color:var(--muted,#6b7280)">Not Connected</span>
   </div>
   {% endif %}
 
   {# Margin available #}
   <div style="flex-shrink:0">
-    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Margin Available</div>
-    <div style="font-size:13px;font-weight:800;font-family:monospace;color:#e2e8f0" id="margin-display">
+    <div style="font-size:10px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px">Margin Available</div>
+    <div style="font-size:13px;font-weight:800;font-family:monospace;color:var(--text,#e2e8f0)" id="margin-display">
       {% if profile.margin_available %}₹{{ profile.margin_available|floatformat:0 }}{% else %}—{% endif %}
     </div>
   </div>
@@ -36,8 +36,8 @@
   {# Token expiry #}
   {% if profile.upstox_token_expiry %}
   <div style="flex-shrink:0">
-    <div style="font-size:10px;color:#4b5563;text-transform:uppercase;letter-spacing:.3px">Token Exp</div>
-    <div style="font-size:11px;font-weight:600;color:#9ca3af">{{ profile.upstox_token_expiry|date:"d M Y · g:i A" }}</div>
+    <div style="font-size:10px;color:var(--muted,#4b5563);text-transform:uppercase;letter-spacing:.3px">Token Exp</div>
+    <div style="font-size:11px;font-weight:600;color:var(--text-3,#9ca3af)">{{ profile.upstox_token_expiry|date:"d M Y · g:i A" }}</div>
   </div>
   {% endif %}
 
@@ -45,18 +45,18 @@
 
   {# Refresh margin button #}
   {% if profile.is_connected %}
-  <button onclick="refreshMargin()" style="background:transparent;border:1px solid rgba(255,255,255,.1);color:#6b7280;padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;transition:.15s" id="refresh-margin-btn">
+  <button onclick="refreshMargin()" style="background:transparent;border:1px solid var(--border-2,rgba(255,255,255,.1));color:var(--muted,#6b7280);padding:5px 10px;border-radius:6px;font-size:10px;font-weight:700;cursor:pointer;font-family:inherit;transition:.15s" id="refresh-margin-btn">
     ↻ Refresh
   </button>
   {% else %}
-  <a href="{% url 'autotrade:connect_upstox' %}" style="display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:6px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.3);color:#a78bfa;font-size:11px;font-weight:700;text-decoration:none">
+  <a href="{% url 'autotrade:connect_upstox' %}" style="display:inline-flex;align-items:center;gap:4px;padding:5px 12px;border-radius:6px;background:rgba(124,58,237,.15);border:1px solid rgba(124,58,237,.3);color:light-dark(#6D28D9,#a78bfa);font-size:11px;font-weight:700;text-decoration:none">
     Connect Upstox →
   </a>
   {% endif %}
 
   {# Last refreshed #}
   {% if profile.margin_refreshed_at %}
-  <div style="font-size:9px;color:#374151">
+  <div style="font-size:9px;color:light-dark(#374151,#64748B)">
     Updated {{ profile.margin_refreshed_at|timesince }} ago
   </div>
   {% endif %}

@@ -20,6 +20,7 @@ urlpatterns = [
     path("exit/<int:trade_id>/", views.manual_exit, name="exit"),
     path("api/trades/", views.api_trades, name="api_trades"),
     path("open-trades/", views.positions_page, name="positions"),
+    path("orders/", views.orders_page, name="orders"),
     path("api/live-positions/", views.api_live_positions, name="api_live_positions"),
     path("api/position/<int:trade_id>/update-sl/", views.update_sl, name="update_sl"),
     path(
@@ -66,6 +67,8 @@ urlpatterns = [
     # ── Trader Profile ──────────────────────────────────────────────────────
     path("trader-profile/", views.my_account, name="my_account"),
     path("trader-profile/update/", views.account_update, name="account_update"),
+    path("trader-profile/trading-prefs/", views.trading_prefs_update, name="trading_prefs_update"),
+    path("trader-profile/notifications/", views.notifications_update, name="notifications_update"),
     # ── Support / Help ──────────────────────────────────────────────────────
     path("support/", views.contact_us, name="contact_us"),
     path("help/", views.faq, name="faq"),
@@ -182,6 +185,7 @@ urlpatterns = [
     path("api/futures/positions/", views.api_futures_positions, name="api_futures_positions"),
     path("api/futures/close/<int:pos_id>/", views.api_futures_close, name="api_futures_close"),
     path("api/futures/deploy/", views.api_futures_deploy, name="api_futures_deploy"),
+    path("api/futures/scanner-order/", views.api_scanner_futures_order, name="api_scanner_futures_order"),
     path("api/futures/instruments/", views.api_futures_instruments, name="api_futures_instruments"),
     # ── Strategy Marketplace (Phase 3) ──────────────────────────────────────
     path("futures/marketplace/", views.futures_marketplace, name="futures_marketplace"),

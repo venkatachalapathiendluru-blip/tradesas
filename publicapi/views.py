@@ -88,12 +88,18 @@ def api_signals(request):
     qs = TradeSignal.objects.order_by("-generated_at")
     if index in ("NIFTY", "SENSEX", "BANKNIFTY"):
         qs = qs.filter(index=index)
+    # Optional, additive filter; default remains all sources.
+    src = request.GET.get("strategy_source", "").upper()
+    if src in dict(TradeSignal.STRATEGY_SOURCE_CHOICES):
+        qs = qs.filter(strategy_source=src)
     signals = []
     for s in qs[:limit]:
         signals.append({
             "id": s.id,
             "index": s.index,
             "direction": s.direction,
+            "strategy_source": s.strategy_source,
+            "signal_type": s.signal_type,
             "confidence_score": s.confidence_score,
             "spot": float(s.spot) if s.spot else None,
             "strike": s.strike,

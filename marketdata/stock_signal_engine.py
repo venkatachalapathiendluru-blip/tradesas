@@ -1,5 +1,5 @@
 """
-Stock F&O Signal Engine — scans top 50 NSE F&O stocks.
+Stock F&O Signal Engine — scans every NSE F&O stock (Upstox master; top-50 fallback).
 
 Produces signals for:
   • Index options  (NIFTY CE/PE — existing)
@@ -263,6 +263,203 @@ STOCK_UNIVERSE: List[Dict] = [
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
 
+# ── Full NSE F&O stock list (Upstox instrument master) ───────────────────────
+# The curated STOCK_UNIVERSE above only covers 50 names and its lot sizes go
+# stale every time NSE revises them. The Upstox master lists every stock with
+# an F&O contract plus the live lot size, so it is the source of truth here.
+_FO_MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+_FO_MASTER_CACHE_KEY = "stock_engine:fo_master:v2"
+_FO_MASTER_TTL = 6 * 3600
+_fo_master_mem: Dict = {"data": None, "at": None}
+
+
+def _fo_stock_master() -> Dict[str, Dict]:
+    """
+    {SYMBOL: {"lot", "step", "expiry", "name"}} for every NSE stock with a
+    near-month future. Cached 6h (Django cache + process memory).
+    Returns {} if the master cannot be fetched — callers fall back to
+    STOCK_UNIVERSE.
+    """
+    now = datetime.datetime.now()
+    if _fo_master_mem["data"] is not None and (now - _fo_master_mem["at"]).total_seconds() < _FO_MASTER_TTL:
+        return _fo_master_mem["data"]
+
+    try:
+        from django.core.cache import cache
+
+        cached = cache.get(_FO_MASTER_CACHE_KEY)
+    except Exception:
+        cache, cached = None, None
+    if cached:
+        _fo_master_mem.update(data=cached, at=now)
+        return cached
+
+    try:
+        import gzip
+        import json
+        from collections import Counter
+
+        import requests
+
+        resp = requests.get(_FO_MASTER_URL, timeout=30)
+        resp.raise_for_status()
+        rows = json.loads(gzip.decompress(resp.content))
+    except Exception as e:
+        logger.warning("F&O stock master download failed: %s", e)
+        _fo_master_mem.update(data={}, at=now - datetime.timedelta(seconds=_FO_MASTER_TTL - 600))
+        return {}
+
+    today = datetime.date.today()
+    names: Dict[str, str] = {}
+    futs: Dict[str, Dict] = {}
+    strikes: Dict[tuple, set] = {}
+    for r in rows:
+        seg = r.get("segment")
+        if seg == "NSE_EQ":
+            names[r.get("trading_symbol")] = r.get("name") or ""
+            continue
+        if seg != "NSE_FO" or r.get("underlying_type") != "EQUITY":
+            continue
+        sym = r.get("underlying_symbol")
+        exp_ms = r.get("expiry")
+        if not sym or not exp_ms:
+            continue
+        exp = datetime.datetime.fromtimestamp(exp_ms / 1000).date()
+        if exp < today:
+            continue
+        itype = r.get("instrument_type")
+        if itype == "FUT":
+            cur = futs.get(sym)
+            if cur is None or exp < cur["expiry"]:
+                futs[sym] = {
+                    "lot": int(r.get("lot_size") or 0),
+                    "expiry": exp,
+                    "fut_key": r.get("instrument_key") or "",
+                }
+        elif itype == "CE":
+            strikes.setdefault((sym, exp), set()).add(float(r.get("strike_price") or 0))
+
+    master: Dict[str, Dict] = {}
+    for sym, f in futs.items():
+        ks = sorted(strikes.get((sym, f["expiry"]), ()))
+        diffs = [round(b - a, 2) for a, b in zip(ks, ks[1:]) if b > a]
+        step = Counter(diffs).most_common(1)[0][0] if diffs else None
+        if step and step == int(step):
+            step = int(step)
+        master[sym] = {
+            "lot": f["lot"],
+            "step": step,
+            "expiry": f["expiry"],
+            "fut_key": f["fut_key"],
+            "name": names.get(sym, ""),
+        }
+
+    if master:
+        try:
+            cache.set(_FO_MASTER_CACHE_KEY, master, _FO_MASTER_TTL)
+        except Exception:
+            pass
+    _fo_master_mem.update(data=master, at=now)
+    return master
+
+
+# ── Official NSE industry per stock (Nifty 500 constituents CSV) ─────────────
+_NSE_INDUSTRY_URL = "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"
+_NSE_INDUSTRY_CACHE_KEY = "stock_engine:nse_industry:v1"
+_NSE_INDUSTRY_TTL = 7 * 24 * 3600
+# Short, filter-friendly names for NSE's industry classification
+_INDUSTRY_SHORT = {
+    "Information Technology": "IT",
+    "Fast Moving Consumer Goods": "FMCG",
+    "Automobile and Auto Components": "Auto",
+    "Oil Gas & Consumable Fuels": "Oil & Gas",
+    "Metals & Mining": "Metals & Mining",
+    "Construction Materials": "Cement & Materials",
+    "Telecommunication": "Telecom",
+    "Healthcare": "Healthcare",
+}
+_nse_industry_mem: Dict = {"data": None, "at": None}
+
+
+def _nse_industry_map() -> Dict[str, str]:
+    """{SYMBOL: NSE industry} for Nifty 500 stocks. Cached 7 days; {} on failure."""
+    now = datetime.datetime.now()
+    if _nse_industry_mem["data"] is not None and (now - _nse_industry_mem["at"]).total_seconds() < 3600:
+        return _nse_industry_mem["data"]
+    try:
+        from django.core.cache import cache
+
+        cached = cache.get(_NSE_INDUSTRY_CACHE_KEY)
+    except Exception:
+        cache, cached = None, None
+    if cached:
+        _nse_industry_mem.update(data=cached, at=now)
+        return cached
+    try:
+        import csv
+        import io
+
+        import requests
+
+        resp = requests.get(_NSE_INDUSTRY_URL, headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
+        resp.raise_for_status()
+        data = {
+            (r.get("Symbol") or "").strip(): (r.get("Industry") or "").strip()
+            for r in csv.DictReader(io.StringIO(resp.text))
+            if r.get("Symbol")
+        }
+    except Exception as e:
+        logger.warning("NSE industry list download failed: %s", e)
+        data = {}
+    if data:
+        try:
+            cache.set(_NSE_INDUSTRY_CACHE_KEY, data, _NSE_INDUSTRY_TTL)
+        except Exception:
+            pass
+    _nse_industry_mem.update(data=data, at=now)
+    return data
+
+
+def _sector_for(sym: str, name: str, industry: str, fallback: str) -> str:
+    """One consistent sector taxonomy: NSE industry (banks split out)."""
+    is_bank = "BANK" in (name or "").upper() or sym.endswith("BANK") or sym.endswith("BK")
+    if industry == "Financial Services" or (not industry and is_bank):
+        return "Banking" if is_bank else "Financial Services"
+    if industry:
+        return _INDUSTRY_SHORT.get(industry, industry)
+    return fallback
+
+
+def _build_universe() -> List[Dict]:
+    """
+    Every NSE F&O stock. Curated entries keep their sector tag; lot size and
+    strike step always come from the live master when it is available.
+    Falls back to the curated STOCK_UNIVERSE if the master is unreachable.
+    """
+    master = _fo_stock_master()
+    if not master:
+        return [dict(m, name="") for m in STOCK_UNIVERSE]
+
+    curated = {m["sym"]: m for m in STOCK_UNIVERSE}
+    industry = _nse_industry_map()
+    universe = []
+    for sym in sorted(master):
+        info = master[sym]
+        base = curated.get(sym) or {"sym": sym, "yf": f"{sym}.NS", "sector": "Other"}
+        m = dict(base)
+        if info["lot"]:
+            m["lot"] = info["lot"]
+        if info["step"]:
+            m["step"] = info["step"]
+        m.setdefault("lot", 1)
+        m.setdefault("step", 10)
+        m["name"] = info.get("name", "")
+        if industry:
+            m["sector"] = _sector_for(sym, m["name"], industry.get(sym, ""), m["sector"])
+        universe.append(m)
+    return universe
+
+
 def _ema(values: List[float], span: int) -> List[float]:
     if not values or span <= 0:
         return values
@@ -315,31 +512,23 @@ def _atm_premium(spot: float, vix: float = 15.0, days: int = 7) -> float:
 
 
 def _next_expiry(symbol: str) -> datetime.date:
-    """Returns nearest monthly expiry (last Thursday of month)."""
-    today = datetime.date.today()
-    # Stock options are monthly — last Thursday
-    year, month = today.year, today.month
-    # find last Thursday of current month
-    import calendar
+    """Nearest monthly stock F&O expiry.
 
-    last_day = calendar.monthrange(year, month)[1]
-    for d in range(last_day, 0, -1):
-        if datetime.date(year, month, d).weekday() == 3:  # Thursday
-            expiry = datetime.date(year, month, d)
-            break
-    else:
-        expiry = today + datetime.timedelta(days=30)
-    if expiry <= today:
-        # move to next month
-        if month == 12:
-            year, month = year + 1, 1
-        else:
-            month += 1
-        last_day = __import__("calendar").monthrange(year, month)[1]
-        for d in range(last_day, 0, -1):
-            if datetime.date(year, month, d).weekday() == 3:
-                expiry = datetime.date(year, month, d)
-                break
+    Uses the real contract expiry from the Upstox instrument master when
+    available; otherwise the last Tuesday of the month (NSE moved stock F&O
+    expiry from Thursday to Tuesday), adjusted for NSE holidays.
+    """
+    today = datetime.date.today()
+    meta = _fo_stock_master().get(symbol.upper())
+    if meta and meta.get("expiry") and meta["expiry"] >= today:
+        return meta["expiry"]
+
+    from marketdata.expiry_calendar import last_weekday_of_month
+
+    expiry = last_weekday_of_month(today.year, today.month, 1)
+    if expiry < today:
+        y, m = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+        expiry = last_weekday_of_month(y, m, 1)
     return expiry
 
 
@@ -458,10 +647,10 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
         logger.error("yfinance not installed")
         return []
 
-    universe = STOCK_UNIVERSE
+    universe = _build_universe()
     if symbols:
         sym_set = {s.upper() for s in symbols}
-        universe = [s for s in STOCK_UNIVERSE if s["sym"] in sym_set]
+        universe = [s for s in universe if s["sym"] in sym_set]
 
     tickers = [s["yf"] for s in universe]
 
@@ -480,6 +669,7 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
         return []
 
     results = []
+    watch = []  # scanned stocks with no tradeable setup (shown dimmed in the screener)
     for meta in universe:
         sym = meta["sym"]
         yft = meta["yf"]
@@ -508,12 +698,34 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
             score = score_data["score"]
 
             if direction == "SIDEWAYS" or score < 50:
+                watch.append(
+                    {
+                        "symbol": sym,
+                        "name": meta.get("name", ""),
+                        "sector": meta["sector"],
+                        "direction": "NEUTRAL",
+                        "bias": direction,
+                        "score": score,
+                        "spot": round(closes[-1], 2),
+                        "chg_pct": score_data["chg_pct"],
+                        "rsi": score_data["rsi"],
+                        "atr_pct": score_data["atr_pct"],
+                        "vol_ratio": score_data["vol_ratio"],
+                        "ema20": score_data["ema20"],
+                        "lot": lot,
+                        "reason": "Sideways — no trend"
+                        if direction == "SIDEWAYS"
+                        else f"{direction.title()} but weak (score {score} < 50)",
+                    }
+                )
                 continue
 
             spot = round(closes[-1], 2)
             expiry = _next_expiry(sym)
             dte = (expiry - datetime.date.today()).days
-            strike = round(spot / step) * step
+            strike = round(round(spot / step) * step, 2)
+            if strike == int(strike):
+                strike = int(strike)
             prem = round(_atm_premium(spot, vix, max(dte, 1)), 1)
 
             sl_mult = 0.75
@@ -525,7 +737,7 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
             side = "CE" if direction == "BULLISH" else "PE"
 
             # Futures targets (% of spot)
-            sl_fut = round(spot * (0.985 if direction == "BEARISH" else 0.985), 1)
+            sl_fut = round(spot * (1.015 if direction == "BEARISH" else 0.985), 1)
             t1_fut = round(spot * (1.015 if direction == "BULLISH" else 0.985), 1)
             t2_fut = round(spot * (1.025 if direction == "BULLISH" else 0.975), 1)
 
@@ -534,6 +746,7 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
             results.append(
                 {
                     "symbol": sym,
+                    "name": meta.get("name", ""),
                     "sector": meta["sector"],
                     "direction": direction,
                     "side": side,
@@ -568,6 +781,9 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
                     "futures_t1": t1_fut,
                     "futures_t2": t2_fut,
                     "futures_lot": lot,
+                    "futures_sl_pct": round((sl_fut - spot) / spot * 100, 2) if spot else 0,
+                    "futures_t1_pct": round((t1_fut - spot) / spot * 100, 2) if spot else 0,
+                    "rr": round((t1 - prem) / (prem - sl), 2) if prem > sl else 0,
                 }
             )
 
@@ -576,7 +792,28 @@ def scan_stocks(symbols: Optional[List[str]] = None, vix: float = 15.0) -> List[
             continue
 
     results.sort(key=lambda x: x["score"], reverse=True)
+    if not symbols:
+        watch.sort(key=lambda x: x["symbol"])
+        try:
+            from django.core.cache import cache
+
+            cache.set(WATCH_CACHE_KEY, watch, 1800)
+        except Exception:
+            pass
     return results
+
+
+WATCH_CACHE_KEY = "stock_screener:watch"
+
+
+def get_watch_list() -> List[Dict]:
+    """Stocks from the last full scan that had no tradeable setup."""
+    try:
+        from django.core.cache import cache
+
+        return cache.get(WATCH_CACHE_KEY) or []
+    except Exception:
+        return []
 
 
 def top_stock_night_picks(n: int = 5) -> List[Dict]:
@@ -592,7 +829,18 @@ def top_stock_night_picks(n: int = 5) -> List[Dict]:
     except Exception:
         vix = 15.0
 
-    signals = scan_stocks(vix=vix)
+    # Reuse the screener's cached full scan when fresh (a full scan takes ~10s)
+    signals = None
+    try:
+        from django.core.cache import cache
+
+        _hit = cache.get("stock_screener:results")
+        if isinstance(_hit, dict):
+            signals = _hit.get("signals")
+    except Exception:
+        pass
+    if not signals:
+        signals = scan_stocks(vix=vix)
     # Filter: score >= 65 (grade B+), ATR >= 1.5
     filtered = [s for s in signals if s["score"] >= 65 and s["atr_pct"] >= 1.5]
     return filtered[:n]

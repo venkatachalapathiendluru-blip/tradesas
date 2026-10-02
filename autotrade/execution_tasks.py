@@ -26,7 +26,8 @@ def _is_market_hours() -> bool:
     if now.weekday() >= 5:
         return False
     h, m = now.hour, now.minute
-    return (h == 9 and m >= 15) or (10 <= h <= 14) or (h == 15 and m <= 30)
+    # NSE F&O closes 15:40 since 2026-08-03 (was 15:30).
+    return (h == 9 and m >= 15) or (10 <= h <= 14) or (h == 15 and m <= 40)
 
 
 def _guard_enabled() -> bool:

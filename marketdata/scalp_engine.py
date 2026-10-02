@@ -216,12 +216,18 @@ def compute_scalp_signal(
             blocks.append(
                 f"Outside scalp windows ({cur_time} IST) — wait for 9:15 AM or 12:00 PM"
             )
-    # Max pain pin risk: DTE≤1 and spot within 1 step of max pain → theta pin, both CE+PE decay
+    # Max pain pin risk: DTE≤1 and spot within 1 step of max pain → theta pin, both CE+PE decay.
+    # Yield to a CONFIRMED 5m breakout: on expiry morning the pin zone is exactly where the
+    # biggest breakouts start, so a strong directional impulse (|pct_5m| >= 0.15) means the
+    # breakout IS happening — let the score model decide, don't hard-block it.
     if dte <= 1 and max_pain and spot and abs(spot - max_pain) <= step:
-        blocks.append(
-            f"Max Pain pin risk: spot ₹{spot:.0f} near max pain {int(max_pain)} — "
-            "market makers defend this level, premium decays toward zero. Wait for breakout."
-        )
+        _pct_5m = _short_term_pct(index)
+        if abs(_pct_5m) < 0.15:
+            blocks.append(
+                f"Max Pain pin risk: spot ₹{spot:.0f} near max pain {int(max_pain)} — "
+                "market makers defend this level, premium decays toward zero. "
+                f"5m momentum {_pct_5m:+.2f}% (<0.15%) — wait for a confirmed breakout."
+            )
 
     if blocks:
         return {

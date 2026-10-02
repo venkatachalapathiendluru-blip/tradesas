@@ -1,0 +1,77 @@
+{% load static %}
+<section class="panel glass-card" id="live-ai-shadow-panel">
+  <div class="panel-head" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div style="display:flex;align-items:center;gap:8px;">
+      <span class="status-dot"></span>
+      <h3 style="font-size:13px;margin:0;letter-spacing:.4px;">🤖 Live AI Shadow</h3>
+      <span class="sb-plan-badge" style="font-size:9px;">ADVISORY</span>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <a href="{% url 'live_ai_panel_index' 'NIFTY' %}" style="text-decoration:none;font-size:10px;padding:2px 8px;border-radius:6px;{% if panel_index == 'NIFTY' %}background:var(--blue);color:#fff;{% else %}background:var(--s1);color:var(--muted);{% endif %}">NIFTY</a>
+      <a href="{% url 'live_ai_panel_index' 'SENSEX' %}" style="text-decoration:none;font-size:10px;padding:2px 8px;border-radius:6px;{% if panel_index == 'SENSEX' %}background:var(--blue);color:#fff;{% else %}background:var(--s1);color:var(--muted);{% endif %}">SENSEX</a>
+      <a href="{% url 'live_ai_panel_index' 'BANKNIFTY' %}" style="text-decoration:none;font-size:10px;padding:2px 8px;border-radius:6px;{% if panel_index == 'BANKNIFTY' %}background:var(--blue);color:#fff;{% else %}background:var(--s1);color:var(--muted);{% endif %}">BANKNIFTY</a>
+    </div>
+  </div>
+
+  <div style="margin-top:12px;">
+    {% if observations %}
+      <div style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow-y:auto;">
+        {% for o in observations %}
+        <div class="obs-row" style="padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:#0D1322aa;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span style="font-size:11px;font-weight:600;">
+              {{ o.event_type }}
+              {% if o.trigger and o.trigger != o.event_type %}<span class="muted" style="color:var(--muted);font-weight:400;"> ← {{ o.trigger }}</span>{% endif %}
+            </span>
+            <span style="font-size:10px;color:var(--muted);">{{ o.timestamp }}</span>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;">
+            <span class="grade-pill" style="font-size:10px;padding:1px 6px;border-radius:4px;background:var(--s1);">{{ o.context_status }}</span>
+            <span class="grade-pill" style="font-size:10px;padding:1px 6px;border-radius:4px;background:var(--s1);">{{ o.market_state }}</span>
+            <span class="grade-pill" style="font-size:10px;padding:1px 6px;border-radius:4px;background:var(--s1);">{{ o.position_context }}</span>
+            {% if o.reversal_risk %}<span class="grade-pill" style="font-size:10px;padding:1px 6px;border-radius:4px;background:var(--s1);color:{% if o.reversal_risk == 'HIGH' %}var(--red){% elif o.reversal_risk == 'MEDIUM' %}var(--amber-txt){% else %}var(--green){% endif %};">risk={{ o.reversal_risk }}</span>{% endif %}
+            <span class="grade-pill" style="font-size:10px;padding:1px 6px;border-radius:4px;background:var(--s1);color:var(--amber-txt);">{{ o.provider }}</span>
+          </div>
+          <div style="margin-top:6px;font-size:11px;color:var(--muted);">{{ o.evidence_summary }}</div>
+          <div style="margin-top:4px;font-size:10px;color:#8b93a7;">{{ o.reasoning }}</div>
+          {% if o.review_action and o.review_action != 'NO_ACTION' %}
+          <div style="margin-top:6px;font-size:10px;color:var(--amber-txt);">Review action: {{ o.review_action }}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div style="color:var(--muted);font-size:11px;padding:10px 0;">
+        No shadow observations yet for {{ panel_index|upper }}. The scanner runs every minute during market hours; only *meaningful* events reach the AI (never raw ticks).
+      </div>
+    {% endif %}
+  </div>
+
+  <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+    <span style="font-size:10px;color:var(--muted);">🛡 Shadow only — never places/cancels orders, never alters SL/targets.</span>
+    <button id="live-ai-refresh" style="margin-left:auto;font-size:10px;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:var(--s1);color:var(--blue);cursor:pointer;">↻</button>
+  </div>
+</section>
+
+<style>
+#live-ai-shadow-panel .status-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);}
+#live-ai-shadow-panel .muted{color:var(--muted);}
+#live-ai-shadow-panel.glass-card{background:linear-gradient(180deg,#10162466,#101624cc);border:1px solid var(--border);border-radius:12px;padding:12px 14px;}
+</style>
+<script>
+(function(){
+  var panel = document.getElementById('live-ai-shadow-panel');
+  if(!panel) return;
+  var btn = document.getElementById('live-ai-refresh');
+  if(btn){
+    btn.addEventListener('click', function(){
+      var url = "{% url 'live_ai_api' %}" + "?index={{ panel_index|upper }}";
+      fetch(url).then(function(r){return r.json();}).then(function(d){
+        if(d.observations && d.observations.length){
+          window.location.reload();
+        }
+      }).catch(function(){});
+    });
+  }
+})();
+</script>

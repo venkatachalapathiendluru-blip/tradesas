@@ -30,6 +30,17 @@ class EncryptedTextField(models.TextField):
         return name, path, args, kwargs
 
 
+# Signal engines a user can choose to auto-trade (TradeSignal.strategy_source).
+SIGNAL_SOURCE_CHOICES = [
+    ("TREND", "Trend (master engine)"),
+    ("SMARTMONEY", "Smart Money"),
+    ("VOLPROFILE", "Volume Profile"),
+    ("SCALP", "Quick Scalp"),
+    ("OCCHAIN", "Option-Chain OI"),
+    ("NIGHTPLAN", "Night Plan (overnight)"),
+]
+
+
 class AutoTradeProfile(models.Model):
     """Per-user auto-trade configuration and Upstox token."""
 
@@ -118,6 +129,24 @@ class AutoTradeProfile(models.Model):
         default="NIFTY,SENSEX",
         help_text="Comma-separated: NIFTY,SENSEX,BANKNIFTY",
     )
+    # Which signal engines this user auto-trades. TREND is the master engine
+    # (the only one that traded before this setting existed); the others are
+    # opt-in. Engine auto-weighting still blocks any engine whose rolling
+    # win rate is below 35%, whatever the user ticks.
+    signal_sources = models.CharField(
+        max_length=120,
+        default="TREND",
+        help_text="Comma-separated: " + ",".join(k for k, _ in SIGNAL_SOURCE_CHOICES),
+    )
+    # Position sizing: FIXED = lots_per_trade; CAPITAL = lots derived from
+    # trading_capital and risk_per_trade_pct for each trade's actual SL risk.
+    sizing_mode = models.CharField(
+        max_length=8,
+        choices=[("FIXED", "Fixed lots"), ("CAPITAL", "Based on capital")],
+        default="FIXED",
+    )
+    trading_capital = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    risk_per_trade_pct = models.DecimalField(max_digits=4, decimal_places=2, default=2)
     # War Room "Auto Paper" toggle — persisted per user so it survives
     # new tabs/sessions (previously sessionStorage-only, resetting to OFF).
     auto_paper_enabled = models.BooleanField(
@@ -262,6 +291,14 @@ class AutoTradeProfile(models.Model):
     def index_list(self):
         return [i.strip().upper() for i in self.indices.split(",") if i.strip()]
 
+    def source_list(self):
+        return [
+            s.strip().upper() for s in (self.signal_sources or "").split(",") if s.strip()
+        ]
+
+    def accepts_source(self, strategy_source):
+        return (strategy_source or "TREND").upper() in self.source_list()
+
 
 class AutoTrade(models.Model):
     """Single auto-executed trade (paper or live)."""
@@ -290,6 +327,34 @@ class AutoTrade(models.Model):
     index = models.CharField(max_length=16)  # NIFTY / SENSEX / BANKNIFTY
     strike = models.IntegerField()
     option_type = models.CharField(max_length=4)  # CE / PE
+
+    # ── Immutable exact-contract identity (forensic audit 2026-09-17) ───
+    # The trade was opened against ONE specific expiry/key. Persisting it here
+    # (from the accepted quote) lets exits/telemetry prove same-contract
+    # equality instead of independently re-resolving the nearest expiry.
+    expiry = models.DateField(
+        null=True, blank=True,
+        help_text="Exact contract expiry (IST date) the trade was filled against",
+    )
+    # Entry quote provenance: the actual accepted quote that set entry_price.
+    # Persisted at fill time — the audit found paper fills outside the signal
+    # entry zone AND blank instrument tokens on every row.
+    entry_quote_observed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Instant the accepted entry quote was observed (payload time)",
+    )
+    entry_quote_age_s = models.FloatField(
+        null=True, blank=True,
+        help_text="Cache-wrapper refresh age in seconds at entry fill",
+    )
+    entry_quote_source = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="Accepted entry quote source label (upstox / angelone / …)",
+    )
+    entry_quote_provenance = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="Accepted entry quote provenance (REAL_LIVE / FRESH_CACHE)",
+    )
 
     instrument_token = models.CharField(max_length=64, blank=True)
     lots = models.IntegerField(default=1)
@@ -510,6 +575,37 @@ class AutoTrade(models.Model):
             f"| {self.status} | {'PAPER' if self.paper_trade else 'LIVE'}"
         )
 
+    # ── Net P&L: one definition for every reader ────────────────────────────
+    # `net_pnl` is the persisted answer; this fallback exists because rows
+    # closed before net_pnl was ever written (all history) still have NULL and
+    # were previously shown as GROSS on every "net" surface — the calendar in
+    # analytics.py and the trade-memory bridge included.
+    #
+    # PAPER positions are never charged brokerage/taxes (the virtual-balance
+    # refund in tasks._close_trade returns cost + pnl with no charge), so net
+    # equals gross for them. LIVE positions subtract both charges.
+    def derived_net_pnl(self) -> float:
+        gross = float(self.pnl or 0)
+        if self.paper_trade:
+            return round(gross, 2)
+        return round(gross - float(self.brokerage or 0) - float(self.taxes or 0), 2)
+
+    def net_pnl_value(self) -> float:
+        """Net P&L to report. Persisted value wins; else derived from charges."""
+        if self.net_pnl is not None:
+            return float(self.net_pnl)
+        return self.derived_net_pnl()
+
+    def apply_net_pnl(self) -> float:
+        """Recompute net_pnl from the CURRENT pnl and persist it on save().
+
+        Called by every close path (tasks._close_trade and
+        api_views._close_trade_locally) so a closed trade always carries its
+        own net figure instead of leaving NULL for readers to guess at.
+        """
+        self.net_pnl = self.derived_net_pnl()
+        return float(self.net_pnl)
+
     def remaining_open_qty(self) -> int:
         """Open quantity still held by this position.
 
@@ -529,9 +625,9 @@ class AutoTrade(models.Model):
         legacy rows (``half_exited`` set, no fill field) on the floor-half rule.
         """
         if self.t1_exit_fill_qty_actual not in (None, 0):
-            return max(self.quantity - self.t1_exit_fill_qty_actual, 1)
+            return max(self.quantity - self.t1_exit_fill_qty_actual, 0)
         if self.half_exited:
-            return max(self.quantity - (self.quantity // 2), 1)
+            return max(self.quantity - (self.quantity // 2), 0)
         return self.quantity
 
 
@@ -1245,6 +1341,9 @@ class FundManagerProfile(models.Model):
     display_name = models.CharField(max_length=100)
     sebi_ra_number = models.CharField(max_length=30, blank=True, help_text="SEBI RA Registration Number")
     is_active = models.BooleanField(default=True)
+    # Live multi-client execution is unlocked ONLY by a superuser setting this
+    # in Django admin. Default False; never set by page visits or user input.
+    live_execution_approved = models.BooleanField(default=False)
     max_clients = models.IntegerField(default=10)
     created_at = models.DateTimeField(auto_now_add=True)
 

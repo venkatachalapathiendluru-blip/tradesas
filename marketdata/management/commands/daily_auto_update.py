@@ -49,7 +49,7 @@ def sync_market_data():
     warnings.filterwarnings("ignore")
     from marketdata.views import run_update
 
-    for index in ["NIFTY", "SENSEX"]:
+    for index in ["NIFTY", "SENSEX", "BANKNIFTY"]:
         try:
             result = run_update(auto=True, index=index)
             print(f"    {index}: {result}")

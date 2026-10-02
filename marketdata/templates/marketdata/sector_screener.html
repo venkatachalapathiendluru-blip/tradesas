@@ -11,7 +11,7 @@
 
 /* Sector nav items */
 .sp-sector{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;cursor:pointer;margin-bottom:4px;transition:all .15s;border:1.5px solid transparent;}
-.sp-sector:hover{background:rgba(255,255,255,.04);}
+.sp-sector:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);}
 .sp-sector.active{border-color:var(--blue);background:rgba(59,130,246,.08);}
 .sp-sector-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
 .sp-sector-dot.bull{background:var(--success);box-shadow:0 0 6px rgba(34,197,94,.4);}
@@ -26,9 +26,9 @@
 .st-table{width:100%;border-collapse:collapse;}
 .st-table th{padding:8px 10px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted-2);text-align:right;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg-card);}
 .st-table th:first-child{text-align:left;}
-.st-table td{padding:8px 10px;font-size:13px;font-weight:500;font-family:var(--mono);text-align:right;border-bottom:1px solid rgba(255,255,255,.04);}
+.st-table td{padding:8px 10px;font-size:13px;font-weight:500;font-family:var(--mono);text-align:right;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .st-table td:first-child{text-align:left;font-family:Inter,sans-serif;}
-.st-table tr:hover{background:rgba(255,255,255,.03);}
+.st-table tr:hover{background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);}
 .st-name{font-size:12px;font-weight:700;}
 .st-sym{font-size:9px;color:var(--muted-2);font-weight:500;}
 .chg-up{color:var(--success);}
@@ -47,7 +47,7 @@
 .sp-sel-sector{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:8px;font-size:13px;font-weight:800;text-transform:uppercase;margin-bottom:12px;}
 .sp-sel-sector.bull{background:rgba(22,199,132,.1);color:var(--success);}
 .sp-sel-sector.bear{background:rgba(255,77,109,.1);color:var(--danger);}
-.sp-sel-sector.neut{background:rgba(255,255,255,.04);color:var(--muted);}
+.sp-sel-sector.neut{background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);color:var(--muted);}
 
 /* Search */
 .sp-search{padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font-size:12px;width:100%;margin-bottom:10px;outline:none;}

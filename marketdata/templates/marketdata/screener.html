@@ -4,7 +4,7 @@
 
 {% block content %}
 <style>
-:root{--scr-bg:#0A0E1A;--scr-card:#0F172A;--scr-border:#1E293B;--scr-text:#F8FAFC;--scr-muted:#64748B;--bull:#22C55E;--bear:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;}
+:root{--scr-bg:var(--bg,#0A0E1A);--scr-card:var(--card,#0F172A);--scr-border:var(--card-2,#1E293B);--scr-text:var(--text,#F8FAFC);--scr-muted:var(--muted,#64748B);}
 
 /* Layout */
 .scr-wrap{padding:20px 24px 40px;max-width:1680px;margin:0 auto;}
@@ -13,7 +13,7 @@
 .scr-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:20px;}
 .scr-title{font-size:20px;font-weight:800;color:var(--scr-text);letter-spacing:-.3px;display:flex;align-items:center;gap:8px;}
 .scr-sub{font-size:11px;color:var(--scr-muted);margin-top:3px;}
-.live-badge{display:inline-flex;align-items:center;gap:4px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.2);border-radius:100px;padding:2px 8px;font-size:9px;font-weight:700;color:#22C55E;letter-spacing:.06em;}
+.live-badge{display:inline-flex;align-items:center;gap:4px;background:rgba(34,197,94,.12);border:1px solid rgba(34,197,94,.2);border-radius:100px;padding:2px 8px;font-size:9px;font-weight:700;color:light-dark(#15803D,#22C55E);letter-spacing:.06em;}
 .live-dot{width:5px;height:5px;background:#22C55E;border-radius:50%;animation:pulse-dot 1.4s ease-in-out infinite;}
 @keyframes pulse-dot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.4;transform:scale(.8)}}
 
@@ -28,7 +28,7 @@
 .scr-btn-primary:hover{background:rgba(59,130,246,.22);border-color:var(--blue);color:var(--blue);}
 .scr-btn-ghost{background:transparent;color:var(--scr-muted);border-color:var(--scr-border);}
 .scr-btn-ghost:hover{color:var(--scr-text);border-color:#475569;}
-.scr-btn-danger{background:rgba(239,68,68,.08);color:#EF4444;border-color:rgba(239,68,68,.2);}
+.scr-btn-danger{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#EF4444);border-color:rgba(239,68,68,.2);}
 #scr-scan-btn.scanning{opacity:.7;pointer-events:none;}
 #scr-scan-btn.scanning .spin{animation:spin .6s linear infinite;display:inline-block;}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -36,7 +36,7 @@
 /* KPI strip */
 .scr-kpi{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px;}
 .scr-kcard{background:var(--scr-card);border:1px solid var(--scr-border);border-radius:12px;padding:14px 18px;position:relative;overflow:hidden;}
-.scr-kcard::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.01),transparent);pointer-events:none;}
+.scr-kcard::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,color-mix(in srgb,var(--text,#FFFFFF) 1%,transparent),transparent);pointer-events:none;}
 .scr-kcard-label{font-size:9px;font-weight:700;color:var(--scr-muted);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px;}
 .scr-kcard-val{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;}
 .scr-kcard-sub{font-size:9px;color:var(--scr-muted);margin-top:3px;}
@@ -50,20 +50,121 @@
 .aplus-strip{background:linear-gradient(135deg,rgba(0,255,157,.06),rgba(34,197,94,.04));border:1px solid rgba(0,255,157,.18);border-radius:12px;padding:12px 18px;margin-bottom:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;}
 .aplus-label{font-size:10px;font-weight:800;color:#00FF9D;text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;}
 .aplus-chip{background:rgba(0,255,157,.1);border:1px solid rgba(0,255,157,.2);border-radius:6px;padding:3px 10px;font-size:10px;font-weight:700;color:#00FF9D;white-space:nowrap;}
-.aplus-chip.bear{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.2);color:#EF4444;}
+.aplus-chip.bear{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.2);color:light-dark(#B91C1C,#EF4444);}
 
 /* Controls bar */
 .scr-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;background:var(--scr-card);border:1px solid var(--scr-border);border-radius:12px;}
 .ctrl-sep{width:1px;height:20px;background:var(--scr-border);}
-.scr-search{display:flex;align-items:center;gap:6px;background:#0A0E1A;border:1px solid var(--scr-border);border-radius:8px;padding:5px 10px;min-width:160px;}
+.scr-search-clear{background:none;border:none;color:var(--scr-muted);cursor:pointer;font-size:11px;padding:0 2px;line-height:1;}
+.scr-search-clear:hover{color:var(--scr-text);}
+.scr-status-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.scr-mini-btn{font-size:10px;font-weight:700;padding:3px 10px;border-radius:6px;border:1px solid var(--scr-border);background:transparent;color:var(--text-3,#94A3B8);cursor:pointer;transition:all .12s;}
+.scr-mini-btn:hover{border-color:rgba(59,130,246,.35);color:var(--blue);}
+.sig-none{display:inline-block;padding:2px 7px;border-radius:5px;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--scr-muted);border:1px dashed var(--scr-border);}
+.scr-table tr.row-watch td{opacity:.62;}
+.scr-table tr.row-watch:hover td{opacity:.9;}
+.watch-reason{font-size:10px;color:var(--scr-muted);font-style:italic;}
+.dd{position:relative;}
+.dd-btn{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:8px;border:1px solid var(--scr-border);background:var(--bg,#0A0E1A);color:var(--text-3,#94A3B8);font-size:10.5px;font-weight:600;cursor:pointer;white-space:nowrap;transition:border-color .12s,color .12s;}
+.dd-btn:hover,.dd.open .dd-btn{border-color:rgba(59,130,246,.4);color:var(--scr-text);}
+.dd.has-sel .dd-btn{border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.08);}
+.dd-name{color:var(--scr-muted);font-weight:700;font-size:9px;text-transform:uppercase;letter-spacing:.07em;}
+.dd-val{color:var(--scr-text);font-weight:700;max-width:140px;overflow:hidden;text-overflow:ellipsis;}
+.dd.has-sel .dd-val{color:var(--blue);}
+.dd-caret{font-size:9px;color:var(--scr-muted);transition:transform .15s;}
+.dd.open .dd-caret{transform:rotate(180deg);}
+.dd-menu{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:60;min-width:200px;background:var(--scr-card,#101624);border:1px solid var(--scr-border);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.35);padding:6px;}
+.dd-menu-wide{min-width:240px;}
+.dd.open .dd-menu{display:block;}
+.dd-head{padding:2px 2px 6px;}
+.dd-search{width:100%;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:6px;padding:5px 8px;color:var(--scr-text);font-size:11px;outline:none;}
+.dd-search:focus{border-color:rgba(59,130,246,.45);}
+.dd-opts{max-height:260px;overflow-y:auto;}
+.dd-opt{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:6px;cursor:pointer;font-size:11px;color:var(--scr-text);user-select:none;}
+.dd-opt:hover{background:rgba(59,130,246,.08);}
+.dd-opt input{accent-color:#3B82F6;margin:0;cursor:pointer;}
+.dd-opt.zero .dd-txt{color:var(--scr-muted);}
+.dd-txt{flex:1;}
+.dd-txt small{color:var(--scr-muted);font-size:9.5px;}
+.dd-cnt{font-family:var(--mono,'JetBrains Mono',monospace);font-size:10px;color:var(--scr-muted);background:rgba(148,163,184,.08);border-radius:5px;padding:0 6px;}
+.dd-foot{display:flex;justify-content:space-between;border-top:1px solid var(--scr-border);margin-top:4px;padding:6px 4px 2px;}
+.dd-foot button{background:none;border:none;color:var(--blue);font-size:10px;font-weight:700;cursor:pointer;padding:2px 4px;}
+.dd-foot button:hover{text-decoration:underline;}
+.dd-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
+.flt-chips{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;padding-top:8px;border-top:1px dashed var(--scr-border);margin-top:2px;}
+.flt-chip{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:600;color:var(--scr-text);background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.25);border-radius:999px;padding:2px 4px 2px 9px;}
+.flt-chip b{color:var(--scr-muted);font-weight:700;}
+.flt-chip button{background:none;border:none;color:var(--scr-muted);cursor:pointer;font-size:11px;line-height:1;padding:1px 4px;border-radius:50%;}
+.flt-chip button:hover{color:var(--scr-text);background:rgba(148,163,184,.15);}
+.flt-chips .flt-clear{background:none;border:none;color:var(--blue);font-size:10px;font-weight:700;cursor:pointer;}
+@media(max-width:800px){.scr-search{width:100%;min-width:0;}.dd{width:100%;}.dd-btn{width:100%;justify-content:space-between;}.dd-menu{left:0;right:0;}.dd-val{max-width:none;}}
+.trade-neutral{color:var(--text-3,#94A3B8);border-color:var(--scr-border);background:transparent;}
+.trade-neutral:hover{color:var(--scr-text);border-color:rgba(148,163,184,.4);}
+.act-cell{display:flex;gap:5px;}
+.tk-overlay{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;}
+.tk-overlay[hidden]{display:none;}
+.tk{width:100%;max-width:460px;max-height:calc(100vh - 32px);overflow-y:auto;background:var(--scr-card,#101624);border:1px solid var(--scr-border);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45);padding:18px;color:var(--scr-text);}
+.tk-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
+.tk-sym{font-size:17px;font-weight:800;letter-spacing:-.2px;}
+.tk-sub{font-size:11px;color:var(--scr-muted);margin-top:2px;}
+.tk-x{background:none;border:none;color:var(--scr-muted);font-size:14px;cursor:pointer;padding:4px 6px;border-radius:6px;}
+.tk-x:hover{color:var(--scr-text);background:rgba(148,163,184,.12);}
+.tk-mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:10px;padding:4px;margin-bottom:10px;}
+.tk-mode-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;border-radius:7px;border:none;background:transparent;color:var(--scr-muted);font-size:12px;font-weight:700;cursor:pointer;}
+.tk-mode-btn small{font-weight:500;font-size:9.5px;opacity:.8;}
+.tk-mode-btn.active{background:rgba(59,130,246,.15);color:var(--scr-text);box-shadow:inset 0 0 0 1px rgba(59,130,246,.35);}
+.tk-mode-btn.locked{opacity:.55;cursor:help;}
+.tk-dot{width:7px;height:7px;border-radius:50%;}
+.tk-dot.paper{background:#3B82F6;}
+.tk-note{font-size:10.5px;line-height:1.5;color:var(--scr-muted);background:rgba(148,163,184,.06);border:1px solid var(--scr-border);border-radius:8px;padding:8px 10px;margin-bottom:10px;}
+.tk-note a{color:var(--blue);}
+.tk-optmsg{font-size:11.5px;line-height:1.55;color:var(--text-3,#94A3B8);}
+.tk-optmsg p{margin:8px 0 12px;}
+.tk-opt-line{font-family:var(--mono,'JetBrains Mono',monospace);font-size:12px;color:var(--scr-text);background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:8px;padding:8px 10px;}
+.tk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;}
+.tk-row>label,.tk-field>label{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--scr-muted);}
+.tk-seg{display:flex;gap:4px;}
+.tk-seg button{padding:6px 12px;border-radius:7px;border:1px solid var(--scr-border);background:transparent;color:var(--scr-muted);font-size:11px;font-weight:700;cursor:pointer;}
+.tk-seg button.on-long{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.4);color:var(--bull,#22C55E);}
+.tk-seg button.on-short{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.4);color:var(--bear,#EF4444);}
+.tk-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+.tk-field{display:flex;flex-direction:column;gap:5px;}
+.tk-field input{width:100%;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:7px;padding:7px 9px;color:var(--scr-text);font-size:12.5px;font-family:var(--mono,'JetBrains Mono',monospace);outline:none;}
+.tk-field input:focus{border-color:rgba(59,130,246,.5);}
+.tk-step{display:flex;gap:4px;}
+.tk-step button{width:30px;flex-shrink:0;border-radius:7px;border:1px solid var(--scr-border);background:transparent;color:var(--scr-text);font-size:14px;cursor:pointer;}
+.tk-step input{text-align:center;}
+.tk-static{padding:7px 9px;border:1px dashed var(--scr-border);border-radius:7px;font-size:12px;color:var(--text-3,#94A3B8);}
+.tk-hint{font-size:10px;color:var(--scr-muted);font-family:var(--mono,'JetBrains Mono',monospace);}
+.tk-hint.neg,.tk-sum .neg{color:var(--bear,#EF4444);}
+.tk-hint.pos,.tk-sum .pos{color:var(--bull,#22C55E);}
+.tk-sum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:9px;padding:10px 12px;margin-bottom:10px;}
+.tk-sum div{display:flex;justify-content:space-between;font-size:11px;}
+.tk-sum span{color:var(--scr-muted);}
+.tk-sum b{font-family:var(--mono,'JetBrains Mono',monospace);font-weight:700;}
+.tk-market{font-size:10.5px;color:var(--scr-muted);margin-bottom:10px;}
+.tk-market.closed{color:light-dark(#B45309,#FBBF24);}
+.tk-msg{font-size:11.5px;line-height:1.5;border-radius:8px;padding:8px 10px;margin-bottom:10px;}
+.tk-msg.ok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);color:var(--scr-text);}
+.tk-msg.err{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:var(--scr-text);}
+.tk-msg a{color:var(--blue);font-weight:700;}
+.tk-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;}
+.tk-link{font-size:11px;color:var(--blue);text-decoration:none;font-weight:600;}
+.tk-cancel{padding:8px 14px;border-radius:8px;border:1px solid var(--scr-border);background:transparent;color:var(--text-3,#94A3B8);font-size:11.5px;font-weight:700;cursor:pointer;}
+.tk-primary{padding:8px 16px;border-radius:8px;border:1px solid rgba(59,130,246,.5);background:#1D4ED8;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;}
+.tk-primary:hover{background:#2563EB;}
+.tk-primary:disabled{opacity:.5;cursor:not-allowed;}
+@media(max-width:480px){.tk-grid,.tk-sum{grid-template-columns:1fr;}.tk-foot{flex-direction:column-reverse;align-items:stretch;}.tk-foot>div{justify-content:flex-end;}}
+.trade-btn.copied{background:rgba(34,197,94,.15)!important;color:var(--bull)!important;}
+.scr-search{display:flex;align-items:center;gap:6px;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:8px;padding:5px 10px;min-width:230px;}
 .scr-search input{background:none;border:none;outline:none;color:var(--scr-text);font-size:11px;width:100%;}
 .scr-search input::placeholder{color:var(--scr-muted);}
 .filter-label{font-size:9px;font-weight:700;color:var(--scr-muted);text-transform:uppercase;letter-spacing:.08em;white-space:nowrap;}
-.filter-pill{padding:4px 12px;border-radius:7px;border:1px solid var(--scr-border);background:transparent;color:#94A3B8;font-size:10px;font-weight:600;cursor:pointer;transition:all .12s;white-space:nowrap;}
+.filter-pill{padding:4px 12px;border-radius:7px;border:1px solid var(--scr-border);background:transparent;color:var(--text-3,#94A3B8);font-size:10px;font-weight:600;cursor:pointer;transition:all .12s;white-space:nowrap;}
 .filter-pill:hover,.filter-pill.active{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.3);color:var(--blue);}
 .filter-pill.bull-active{background:rgba(34,197,94,.1);border-color:rgba(34,197,94,.25);color:var(--bull);}
 .filter-pill.bear-active{background:rgba(239,68,68,.1);border-color:rgba(239,68,68,.25);color:var(--bear);}
-.grade-pill{padding:3px 8px;border-radius:6px;border:1px solid var(--scr-border);background:transparent;color:#94A3B8;font-size:10px;font-weight:700;cursor:pointer;transition:all .12s;}
+.grade-pill{padding:3px 8px;border-radius:6px;border:1px solid var(--scr-border);background:transparent;color:var(--text-3,#94A3B8);font-size:10px;font-weight:700;cursor:pointer;transition:all .12s;}
 .grade-pill.active{background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.25);color:var(--amber);}
 
 /* Tabs */
@@ -74,11 +175,11 @@
 /* Table */
 .scr-table-wrap{background:var(--scr-card);border:1px solid var(--scr-border);border-radius:14px;overflow:hidden;}
 .scr-table{width:100%;border-collapse:collapse;font-size:12px;}
-.scr-table th{padding:9px 12px;text-align:left;font-size:8.5px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.09em;border-bottom:1px solid var(--scr-border);background:#0A0E1A;white-space:nowrap;cursor:pointer;user-select:none;transition:color .12s;}
-.scr-table th:hover{color:#94A3B8;}
+.scr-table th{padding:9px 12px;text-align:left;font-size:8.5px;font-weight:700;color:var(--muted,#475569);text-transform:uppercase;letter-spacing:.09em;border-bottom:1px solid var(--scr-border);background:var(--bg,#0A0E1A);white-space:nowrap;cursor:pointer;user-select:none;transition:color .12s;}
+.scr-table th:hover{color:var(--text-3,#94A3B8);}
 .scr-table th.sort-asc::after{content:' ▲';font-size:8px;color:var(--blue);}
 .scr-table th.sort-desc::after{content:' ▼';font-size:8px;color:var(--blue);}
-.scr-table td{padding:9px 12px;border-bottom:1px solid rgba(30,41,59,.5);vertical-align:middle;}
+.scr-table td{padding:9px 12px;border-bottom:1px solid var(--border-2,rgba(30,41,59,.5));vertical-align:middle;}
 .scr-table tr:last-child td{border-bottom:none;}
 .scr-table tr:hover td{background:rgba(59,130,246,.03);}
 .scr-table tr.row-aplus td{background:rgba(0,255,157,.025);}
@@ -86,7 +187,7 @@
 
 /* Symbol cell */
 .sym-cell{display:flex;align-items:center;gap:8px;}
-.sym-badge{width:34px;height:34px;border-radius:8px;background:#1E293B;display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:800;color:#94A3B8;flex-shrink:0;letter-spacing:-.2px;}
+.sym-badge{width:34px;height:34px;border-radius:8px;background:var(--card-2,#1E293B);display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:800;color:var(--text-3,#94A3B8);flex-shrink:0;letter-spacing:-.2px;}
 .sym-name{font-size:12px;font-weight:700;color:var(--scr-text);}
 .sym-sector{font-size:9px;color:var(--scr-muted);font-weight:500;margin-top:1px;}
 
@@ -99,12 +200,12 @@
 .gAp{background:rgba(0,255,157,.12);color:#00FF9D;border:1px solid rgba(0,255,157,.2);}
 .gA{background:rgba(34,197,94,.12);color:var(--bull);border:1px solid rgba(34,197,94,.2);}
 .gB{background:rgba(251,191,36,.12);color:var(--amber);border:1px solid rgba(251,191,36,.2);}
-.gC{background:rgba(249,115,22,.12);color:#F97316;border:1px solid rgba(249,115,22,.2);}
+.gC{background:rgba(249,115,22,.12);color:light-dark(#C2410C,#F97316);border:1px solid rgba(249,115,22,.2);}
 .gD{background:rgba(239,68,68,.12);color:var(--bear);border:1px solid rgba(239,68,68,.2);}
 
 /* Score bar */
 .score-wrap{display:flex;align-items:center;gap:6px;}
-.score-track{width:50px;height:5px;background:#1E293B;border-radius:4px;overflow:hidden;flex-shrink:0;}
+.score-track{width:50px;height:5px;background:var(--card-2,#1E293B);border-radius:4px;overflow:hidden;flex-shrink:0;}
 .score-fill{height:100%;border-radius:4px;transition:width .4s;}
 .score-num{font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;}
 
@@ -113,20 +214,20 @@
 .spot-chg{font-size:9px;font-weight:700;margin-top:1px;}
 .pos{color:var(--bull);}
 .neg{color:var(--bear);}
-.neu{color:#94A3B8;}
+.neu{color:var(--text-3,#94A3B8);}
 
 /* Level cells */
 .mono{font-family:'JetBrains Mono',monospace;font-size:11px;}
-.lvl-entry{color:#94A3B8;}
-.lvl-sl{color:#EF4444;font-weight:700;}
-.lvl-t1{color:#22C55E;font-weight:700;}
+.lvl-entry{color:var(--text-3,#94A3B8);}
+.lvl-sl{color:light-dark(#B91C1C,#EF4444);font-weight:700;}
+.lvl-t1{color:light-dark(#15803D,#22C55E);font-weight:700;}
 .lvl-t2{color:#00FF9D;font-weight:700;}
 
 /* RSI pill */
 .rsi-pill{display:inline-block;padding:2px 7px;border-radius:100px;font-size:9px;font-weight:700;font-variant-numeric:tabular-nums;}
 .rsi-os{background:rgba(34,197,94,.12);color:var(--bull);}
 .rsi-ob{background:rgba(239,68,68,.12);color:var(--bear);}
-.rsi-neu{background:rgba(148,163,184,.1);color:#94A3B8;}
+.rsi-neu{background:rgba(148,163,184,.1);color:var(--text-3,#94A3B8);}
 
 /* Vol chip */
 .vol-chip{font-size:10px;font-weight:700;font-variant-numeric:tabular-nums;}
@@ -159,14 +260,14 @@
 
 /* Status bar */
 .scr-status{display:flex;align-items:center;gap:10px;padding:8px 14px;background:rgba(59,130,246,.04);border:1px solid rgba(59,130,246,.1);border-radius:8px;margin-bottom:12px;font-size:10px;color:var(--scr-muted);}
-#scr-status-text{color:#94A3B8;}
+#scr-status-text{color:var(--text-3,#94A3B8);}
 .status-spinner{display:none;width:12px;height:12px;border:2px solid rgba(59,130,246,.2);border-top-color:var(--blue);border-radius:50%;animation:spin .6s linear infinite;}
 .status-spinner.show{display:block;}
 
 /* Empty state */
-.scr-empty{padding:48px 24px;text-align:center;color:#475569;}
+.scr-empty{padding:48px 24px;text-align:center;color:var(--muted,#475569);}
 .scr-empty-icon{font-size:32px;margin-bottom:12px;}
-.scr-empty-text{font-size:13px;font-weight:600;color:#94A3B8;}
+.scr-empty-text{font-size:13px;font-weight:600;color:var(--text-3,#94A3B8);}
 
 /* Pro gate */
 .scr-gate{background:var(--scr-card);border:1px solid var(--scr-border);border-radius:16px;padding:48px 32px;text-align:center;max-width:540px;margin:40px auto;}
@@ -185,7 +286,7 @@
 .scr-section-title{font-size:10px;font-weight:700;color:var(--scr-muted);text-transform:uppercase;letter-spacing:.12em;margin-bottom:10px;}
 
 /* Skeleton loading */
-.skeleton{background:linear-gradient(90deg,#1E293B 25%,#243044 50%,#1E293B 75%);background-size:200% 100%;animation:skeleton-shimmer 1.4s ease infinite;border-radius:4px;}
+.skeleton{background:linear-gradient(90deg,var(--card-2,#1E293B) 25%,#243044 50%,var(--card-2,#1E293B) 75%);background-size:200% 100%;animation:skeleton-shimmer 1.4s ease infinite;border-radius:4px;}
 @keyframes skeleton-shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
 /* Count badge */
@@ -207,7 +308,7 @@
         <span class="live-badge"><span class="live-dot"></span>LIVE</span>
       </div>
       <div class="scr-sub">
-        AI-powered signal scanner · Top 50 NSE F&amp;O stocks
+        AI-powered signal scanner · <span id="scr-universe">{{ universe_count|default:50 }}</span> NSE F&amp;O stocks scanned
         <span id="scr-updated">{% if cached_at %}· Updated {{ cached_at }}{% endif %}</span>
       </div>
     </div>
@@ -246,11 +347,9 @@
       <div class="scr-kcard-sub">high conviction</div>
     </div>
     <div class="scr-kcard">
-      <div class="scr-kcard-label">Bearish Bias</div>
-      <div class="scr-kcard-val kv-score" id="kpi-bias">
-        {% if total_signals > 0 %}{{ bear_count|add:0 }}{% else %}—{% endif %}
-      </div>
-      <div class="scr-kcard-sub" id="kpi-bias-sub">{% if total_signals > 0 %}of {{ total_signals }} signals{% else %}no data{% endif %}</div>
+      <div class="scr-kcard-label">Best Score</div>
+      <div class="scr-kcard-val kv-score" id="kpi-bias">—</div>
+      <div class="scr-kcard-sub" id="kpi-bias-sub">top setup</div>
     </div>
   </div>
 
@@ -272,7 +371,7 @@
   <div id="heatmap-section" class="heatmap-section" style="display:none;">
     <div style="background:var(--scr-card);border:1px solid var(--scr-border);border-radius:12px;padding:14px 18px;margin-bottom:14px;">
       <div class="heatmap-header">
-        <span style="font-size:11px;font-weight:700;color:#94A3B8;">Signal Heatmap — All Scanned Stocks</span>
+        <span style="font-size:11px;font-weight:700;color:var(--text-3,#94A3B8);">Signal Heatmap — All Scanned Stocks</span>
         <div style="display:flex;gap:10px;font-size:9px;font-weight:700;">
           <span><span style="display:inline-block;width:8px;height:8px;background:rgba(34,197,94,.3);border-radius:2px;margin-right:3px;"></span>BULLISH</span>
           <span><span style="display:inline-block;width:8px;height:8px;background:rgba(239,68,68,.3);border-radius:2px;margin-right:3px;"></span>BEARISH</span>
@@ -293,38 +392,58 @@
 
   <!-- ── CONTROLS ───────────────────────────────────── -->
   <div class="scr-controls">
-    <!-- Search -->
     <div class="scr-search">
       <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#64748B" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
-      <input type="text" id="scr-search" placeholder="Search symbol…" oninput="applyFilters()">
+      <input type="text" id="scr-search" placeholder="Search stock, company or sector…" oninput="applyFilters()" onkeydown="if(event.key==='Escape'){this.value='';applyFilters();}" autocomplete="off">
+      <button type="button" class="scr-search-clear" id="scr-search-clear" onclick="clearSearch()" aria-label="Clear search" style="display:none">✕</button>
     </div>
-    <div class="ctrl-sep"></div>
-    <!-- Direction -->
-    <span class="filter-label">DIR:</span>
-    <button class="filter-pill active" id="dir-all" onclick="setDir('')">All</button>
-    <button class="filter-pill" id="dir-bull" onclick="setDir('BULLISH')">📈 Bull</button>
-    <button class="filter-pill" id="dir-bear" onclick="setDir('BEARISH')">📉 Bear</button>
-    <div class="ctrl-sep"></div>
-    <!-- Grade -->
-    <span class="filter-label">GRADE:</span>
-    <button class="grade-pill active" id="grade-all" onclick="setGrade('')">All</button>
-    <button class="grade-pill" id="grade-aplus" onclick="setGrade('A+')">A+</button>
-    <button class="grade-pill" id="grade-a" onclick="setGrade('A')">A</button>
-    <button class="grade-pill" id="grade-b" onclick="setGrade('B')">B</button>
-    <!-- Sector pills (generated dynamically) -->
-    {% if all_sectors %}
-    <div class="ctrl-sep"></div>
-    <span class="filter-label">SECTOR:</span>
-    <button class="filter-pill active" id="sec-all" onclick="setSector('')">All</button>
-    {% for sec in all_sectors %}
-    <button class="filter-pill" id="sec-{{ sec }}" onclick="setSector('{{ sec }}')">{{ sec }}</button>
-    {% endfor %}
-    {% endif %}
-    <!-- Type tabs -->
+
+    <!-- Multi-select dropdowns (options + counts are built in JS from the table rows) -->
+    <div class="dd" data-facet="dir">
+      <button type="button" class="dd-btn" aria-haspopup="true" aria-expanded="false" onclick="ddToggle('dir')"><span class="dd-name">Signal</span><span class="dd-val">Setups</span><span class="dd-caret">▾</span></button>
+      <div class="dd-menu" role="menu"><div class="dd-opts"></div>
+        <div class="dd-foot"><button type="button" onclick="ddSelectAll('dir')">Select all</button><button type="button" onclick="ddClear('dir')">Clear</button></div></div>
+    </div>
+    <div class="dd" data-facet="grade">
+      <button type="button" class="dd-btn" aria-haspopup="true" aria-expanded="false" onclick="ddToggle('grade')"><span class="dd-name">Grade</span><span class="dd-val">All</span><span class="dd-caret">▾</span></button>
+      <div class="dd-menu" role="menu"><div class="dd-opts"></div>
+        <div class="dd-foot"><button type="button" onclick="ddSelectAll('grade')">Select all</button><button type="button" onclick="ddClear('grade')">Clear</button></div></div>
+    </div>
+    <div class="dd" data-facet="sector">
+      <button type="button" class="dd-btn" aria-haspopup="true" aria-expanded="false" onclick="ddToggle('sector')"><span class="dd-name">Sector</span><span class="dd-val">All</span><span class="dd-caret">▾</span></button>
+      <div class="dd-menu dd-menu-wide" role="menu">
+        <div class="dd-head"><input type="text" class="dd-search" placeholder="Find sector…" oninput="ddFilterOpts('sector', this.value)" autocomplete="off"></div>
+        <div class="dd-opts"></div>
+        <div class="dd-foot"><button type="button" onclick="ddSelectAll('sector')">Select all</button><button type="button" onclick="ddClear('sector')">Clear</button></div></div>
+    </div>
+    <div class="dd" data-facet="score">
+      <button type="button" class="dd-btn" aria-haspopup="true" aria-expanded="false" onclick="ddToggle('score')"><span class="dd-name">Min score</span><span class="dd-val">Any</span><span class="dd-caret">▾</span></button>
+      <div class="dd-menu" role="menu"><div class="dd-opts">
+        <label class="dd-opt"><input type="radio" name="dd-score" value="0" onchange="setMinScore(0)" checked><span class="dd-txt">Any</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-score" value="50" onchange="setMinScore(50)"><span class="dd-txt">50+ <small>(C and above)</small></span></label>
+        <label class="dd-opt"><input type="radio" name="dd-score" value="65" onchange="setMinScore(65)"><span class="dd-txt">65+ <small>(B and above)</small></span></label>
+        <label class="dd-opt"><input type="radio" name="dd-score" value="75" onchange="setMinScore(75)"><span class="dd-txt">75+ <small>(A and above)</small></span></label>
+      </div></div>
+    </div>
+    <div class="dd" data-facet="sort">
+      <button type="button" class="dd-btn" aria-haspopup="true" aria-expanded="false" onclick="ddToggle('sort')"><span class="dd-name">Sort</span><span class="dd-val">Score ↓</span><span class="dd-caret">▾</span></button>
+      <div class="dd-menu" role="menu"><div class="dd-opts">
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="score:-1" onchange="setSort('score',-1)" checked><span class="dd-txt">Score — high to low</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="rr:-1" onchange="setSort('rr',-1)"><span class="dd-txt">R:R — best first</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="vol_ratio:-1" onchange="setSort('vol_ratio',-1)"><span class="dd-txt">Volume surge — high to low</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="rsi:1" onchange="setSort('rsi',1)"><span class="dd-txt">RSI — low to high</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="rsi:-1" onchange="setSort('rsi',-1)"><span class="dd-txt">RSI — high to low</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="capital_1lot:1" onchange="setSort('capital_1lot',1)"><span class="dd-txt">Capital / lot — low to high</span></label>
+        <label class="dd-opt"><input type="radio" name="dd-sort" value="symbol:1" onchange="setSort('symbol',1)"><span class="dd-txt">Symbol A → Z</span></label>
+      </div></div>
+    </div>
+
     <div class="scr-tabs" style="margin-left:auto;">
       <div class="scr-tab active" id="tab-opts" onclick="setType('options')">Options CE/PE</div>
       <div class="scr-tab" id="tab-fut" onclick="setType('futures')">Futures L/S</div>
     </div>
+    <!-- Selected-filter chips -->
+    <div class="flt-chips" id="flt-chips" style="display:none"></div>
   </div>
 
   <!-- ── STATUS BAR ─────────────────────────────────── -->
@@ -334,8 +453,12 @@
       {% if signals %}Showing <strong id="row-count">{{ signals|length }}</strong> signals{% if cached_at %} · Scanned at {{ cached_at }}{% endif %}{% else %}No signals — click Scan Now{% endif %}
     </span>
     {% if error_msg %}
-    <span style="color:#EF4444;margin-left:auto;font-size:10px;">⚠ {{ error_msg }}</span>
+    <span style="color:light-dark(#B91C1C,#EF4444);font-size:10px;">⚠ {{ error_msg }}</span>
     {% endif %}
+    <div class="scr-status-actions">
+      <button type="button" class="scr-mini-btn" id="flt-reset" onclick="resetFilters()" style="display:none">✕ Reset filters</button>
+      <button type="button" class="scr-mini-btn" onclick="exportCSV()" title="Download the visible signals as CSV">⬇ Export CSV</button>
+    </div>
   </div>
 
   <!-- ── MAIN TABLE ─────────────────────────────────── -->
@@ -346,27 +469,31 @@
     <table class="scr-table" id="scr-options-table">
       <thead>
         <tr>
-          <th onclick="sortTable('symbol')">Stock</th>
+          <th data-col="symbol" onclick="sortTable('symbol')">Stock</th>
           <th>Signal</th>
-          <th onclick="sortTable('grade')">Grade</th>
-          <th onclick="sortTable('score')">Score</th>
-          <th onclick="sortTable('spot')">Spot / Chg%</th>
+          <th data-col="grade" onclick="sortTable('grade')">Grade</th>
+          <th data-col="score" onclick="sortTable('score')">Score</th>
+          <th data-col="spot" onclick="sortTable('spot')">Spot / Chg%</th>
           <th>Strike · Expiry</th>
-          <th onclick="sortTable('premium')">Premium</th>
+          <th data-col="premium" onclick="sortTable('premium')">Premium</th>
           <th>Entry Zone</th>
-          <th onclick="sortTable('sl')">SL</th>
-          <th onclick="sortTable('t1')">T1</th>
+          <th data-col="sl" onclick="sortTable('sl')">SL</th>
+          <th data-col="t1" onclick="sortTable('t1')">T1</th>
           <th>T2</th>
-          <th onclick="sortTable('capital_1lot')">Capital/lot</th>
-          <th onclick="sortTable('rsi')">RSI</th>
-          <th onclick="sortTable('vol_ratio')">Vol×</th>
-          <th>R:R</th>
+          <th data-col="capital_1lot" onclick="sortTable('capital_1lot')">Capital/lot</th>
+          <th data-col="rsi" onclick="sortTable('rsi')">RSI</th>
+          <th data-col="vol_ratio" onclick="sortTable('vol_ratio')">Vol×</th>
+          <th data-col="rr" onclick="sortTable('rr')">R:R</th>
           <th></th>
         </tr>
       </thead>
       <tbody id="opts-tbody">
         {% for s in signals %}
-        <tr data-dir="{{ s.direction }}" data-sym="{{ s.symbol }}" data-sector="{{ s.sector }}" data-grade="{{ s.grade }}"
+        <tr data-dir="{{ s.direction }}" data-sym="{{ s.symbol }}" data-name="{{ s.name|default:'' }}" data-sector="{{ s.sector }}" data-grade="{{ s.grade }}"
+            data-score="{{ s.score }}" data-spot="{{ s.spot }}" data-premium="{{ s.premium }}" data-sl="{{ s.sl }}" data-t1="{{ s.t1 }}"
+            data-capital_1lot="{{ s.capital_1lot }}" data-rsi="{{ s.rsi }}" data-vol_ratio="{{ s.vol_ratio }}" data-rr="{{ s.rr|default:0 }}"
+            data-lot="{{ s.lot }}" data-fspot="{{ s.futures_entry|default:s.spot }}" data-fsl_pct="{{ s.futures_sl_pct|default:'' }}" data-ft1_pct="{{ s.futures_t1_pct|default:'' }}" data-opt="{{ s.strike }} {{ s.side }} {{ s.expiry }}"
+            data-copy="{{ s.symbol }} {{ s.strike }} {{ s.side }} {{ s.expiry }} | Entry ₹{{ s.entry_lo }}–{{ s.entry_hi }} | SL ₹{{ s.sl }} | T1 ₹{{ s.t1 }} | T2 ₹{{ s.t2 }} | Lot {{ s.lot }}"
             class="{% if s.grade == 'A+' or s.grade == 'A' %}row-aplus{% endif %}">
           <td>
             <div class="sym-cell">
@@ -405,16 +532,16 @@
           </td>
           <td class="mono">
             <span style="font-weight:700;color:{% if s.direction == 'BULLISH' %}#22C55E{% else %}#EF4444{% endif %};">{{ s.strike }} {{ s.side }}</span><br>
-            <span style="font-size:9px;color:#64748B;">{{ s.expiry }} ({{ s.dte }}D)</span>
+            <span style="font-size:9px;color:var(--muted,#64748B);">{{ s.expiry }} ({{ s.dte }}D)</span>
           </td>
-          <td class="mono neu" style="color:#94A3B8;font-weight:600;">₹{{ s.premium }}</td>
+          <td class="mono neu" style="color:var(--text-3,#94A3B8);font-weight:600;">₹{{ s.premium }}</td>
           <td class="mono lvl-entry">₹{{ s.entry_lo }} – ₹{{ s.entry_hi }}</td>
           <td class="mono lvl-sl">₹{{ s.sl }}</td>
           <td class="mono lvl-t1">₹{{ s.t1 }}</td>
           <td class="mono lvl-t2">₹{{ s.t2 }}</td>
           <td>
             <div style="font-size:12px;font-weight:700;color:var(--scr-text);font-variant-numeric:tabular-nums;">₹{{ s.capital_1lot|floatformat:0 }}</div>
-            <div style="font-size:9px;color:#64748B;">{{ s.lot }} qty</div>
+            <div style="font-size:9px;color:var(--muted,#64748B);">{{ s.lot }} qty</div>
           </td>
           <td>
             <span class="rsi-pill {% if s.rsi < 40 %}rsi-os{% elif s.rsi > 65 %}rsi-ob{% else %}rsi-neu{% endif %}">
@@ -425,15 +552,32 @@
             {{ s.vol_ratio|floatformat:1 }}×
           </td>
           <td>
-            {% with rr=s.t1|floatformat:1 %}
-            <span class="rr-badge">1:{{ s.t1_profit_1lot|default:0 }}₹</span>
-            {% endwith %}
+            <span class="rr-badge">{% if s.rr %}1:{{ s.rr|floatformat:1 }}{% else %}—{% endif %}</span>
           </td>
           <td>
-            <a href="/marketdata/war-room/" class="trade-btn {% if s.direction == 'BULLISH' %}trade-bull{% else %}trade-bear{% endif %}">
-              Trade →
-            </a>
+            <div class="act-cell">
+              <button type="button" class="trade-btn {% if s.direction == 'BULLISH' %}trade-bull{% else %}trade-bear{% endif %}" onclick="openTicket(this,'options')" title="Paper / Live order ticket">Trade</button>
+              <button type="button" class="trade-btn trade-neutral" onclick="copyLevels(this)" title="Copy strike, entry, SL and targets to clipboard">Copy</button>
+            </div>
           </td>
+        </tr>
+        {% endfor %}
+        {% for w in watch %}
+        <tr class="row-watch" data-watch="1" data-dir="NEUTRAL" data-sym="{{ w.symbol }}" data-name="{{ w.name }}" data-sector="{{ w.sector }}" data-grade=""
+            data-score="{{ w.score }}" data-spot="{{ w.spot }}" data-rsi="{{ w.rsi }}" data-vol_ratio="{{ w.vol_ratio }}" style="display:none">
+          <td><div class="sym-cell"><div class="sym-badge">{{ w.symbol|slice:":3" }}</div><div><div class="sym-name">{{ w.symbol }}</div><div class="sym-sector">{{ w.name|default:w.sector|truncatechars:26 }}</div></div></div></td>
+          <td><span class="sig-none">NO SETUP</span></td>
+          <td><span class="grade-badge gD">—</span></td>
+          <td><span class="score-num" style="color:var(--scr-muted);">{{ w.score }}</span></td>
+          <td>
+            <div class="spot-main mono">₹{{ w.spot|floatformat:1 }}</div>
+            <div class="spot-chg {% if w.chg_pct >= 0 %}pos{% else %}neg{% endif %}">{% if w.chg_pct >= 0 %}▲{% else %}▼{% endif %}{{ w.chg_pct|floatformat:2 }}%</div>
+          </td>
+          <td colspan="7" class="watch-reason">{{ w.reason }} · Lot {{ w.lot }}</td>
+          <td><span class="rsi-pill {% if w.rsi < 40 %}rsi-os{% elif w.rsi > 65 %}rsi-ob{% else %}rsi-neu{% endif %}">{{ w.rsi|floatformat:0 }}</span></td>
+          <td class="vol-chip" style="color:#94A3B8;">{{ w.vol_ratio|floatformat:1 }}×</td>
+          <td>—</td>
+          <td></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -445,25 +589,28 @@
     <table class="scr-table" id="scr-futures-table">
       <thead>
         <tr>
-          <th onclick="sortTable('symbol')">Stock</th>
+          <th data-col="symbol" onclick="sortTable('symbol')">Stock</th>
           <th>Signal</th>
-          <th onclick="sortTable('grade')">Grade</th>
-          <th onclick="sortTable('spot')">Entry / Spot</th>
-          <th onclick="sortTable('futures_sl')">Stop Loss</th>
-          <th onclick="sortTable('futures_t1')">Target 1</th>
+          <th data-col="grade" onclick="sortTable('grade')">Grade</th>
+          <th data-col="spot" onclick="sortTable('spot')">Entry / Spot</th>
+          <th data-col="futures_sl" onclick="sortTable('futures_sl')">Stop Loss</th>
+          <th data-col="futures_t1" onclick="sortTable('futures_t1')">Target 1</th>
           <th>Target 2</th>
           <th>SL %</th>
           <th>T1 %</th>
-          <th onclick="sortTable('rsi')">RSI</th>
+          <th data-col="rsi" onclick="sortTable('rsi')">RSI</th>
           <th>EMA 20</th>
-          <th onclick="sortTable('atr_pct')">ATR%</th>
-          <th onclick="sortTable('vol_ratio')">Vol×</th>
+          <th data-col="atr_pct" onclick="sortTable('atr_pct')">ATR%</th>
+          <th data-col="vol_ratio" onclick="sortTable('vol_ratio')">Vol×</th>
           <th></th>
         </tr>
       </thead>
       <tbody id="fut-tbody">
         {% for s in signals %}
-        <tr data-dir="{{ s.direction }}" data-sym="{{ s.symbol }}" data-sector="{{ s.sector }}" data-grade="{{ s.grade }}"
+        <tr data-dir="{{ s.direction }}" data-sym="{{ s.symbol }}" data-name="{{ s.name|default:'' }}" data-sector="{{ s.sector }}" data-grade="{{ s.grade }}"
+            data-score="{{ s.score }}" data-spot="{{ s.futures_entry }}" data-futures_sl="{{ s.futures_sl }}" data-futures_t1="{{ s.futures_t1 }}"
+            data-rsi="{{ s.rsi }}" data-atr_pct="{{ s.atr_pct }}" data-vol_ratio="{{ s.vol_ratio }}"
+            data-lot="{{ s.futures_lot|default:s.lot }}" data-fspot="{{ s.futures_entry }}" data-fsl_pct="{{ s.futures_sl_pct|default:'' }}" data-ft1_pct="{{ s.futures_t1_pct|default:'' }}"
             class="{% if s.grade == 'A+' or s.grade == 'A' %}row-aplus{% endif %}">
           <td>
             <div class="sym-cell">
@@ -483,12 +630,12 @@
               {{ s.grade }}
             </span>
           </td>
-          <td class="mono" style="color:#94A3B8;">₹{{ s.futures_entry|floatformat:1 }}</td>
+          <td class="mono" style="color:var(--text-3,#94A3B8);">₹{{ s.futures_entry|floatformat:1 }}</td>
           <td class="mono lvl-sl">₹{{ s.futures_sl|floatformat:1 }}</td>
           <td class="mono lvl-t1">₹{{ s.futures_t1|floatformat:1 }}</td>
           <td class="mono lvl-t2">₹{{ s.futures_t2|floatformat:1 }}</td>
-          <td class="mono neg" style="font-size:10px;">-1.5%</td>
-          <td class="mono pos" style="font-size:10px;">+1.5%</td>
+          <td class="mono neg" style="font-size:10px;">{% if s.futures_sl_pct is not None %}{{ s.futures_sl_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
+          <td class="mono pos" style="font-size:10px;">{% if s.futures_t1_pct is not None %}{{ s.futures_t1_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
           <td>
             <span class="rsi-pill {% if s.rsi < 40 %}rsi-os{% elif s.rsi > 65 %}rsi-ob{% else %}rsi-neu{% endif %}">
               {{ s.rsi|floatformat:0 }}
@@ -500,10 +647,26 @@
             {{ s.vol_ratio|floatformat:1 }}×
           </td>
           <td>
-            <a href="#" class="trade-btn {% if s.direction == 'BULLISH' %}trade-bull{% else %}trade-bear{% endif %}">
-              Deploy →
-            </a>
+            <button type="button" class="trade-btn {% if s.direction == 'BULLISH' %}trade-bull{% else %}trade-bear{% endif %}" onclick="openTicket(this,'futures')" title="Paper / Live order ticket">
+              Trade
+            </button>
           </td>
+        </tr>
+        {% endfor %}
+        {% for w in watch %}
+        <tr class="row-watch" data-watch="1" data-dir="NEUTRAL" data-sym="{{ w.symbol }}" data-name="{{ w.name }}" data-sector="{{ w.sector }}" data-grade=""
+            data-score="{{ w.score }}" data-spot="{{ w.spot }}" data-rsi="{{ w.rsi }}" data-atr_pct="{{ w.atr_pct }}" data-vol_ratio="{{ w.vol_ratio }}"
+            data-lot="{{ w.lot }}" data-fspot="{{ w.spot }}" data-bias="{{ w.bias }}" style="display:none">
+          <td><div class="sym-cell"><div class="sym-badge">{{ w.symbol|slice:":3" }}</div><div><div class="sym-name">{{ w.symbol }}</div><div class="sym-sector">{{ w.name|default:w.sector|truncatechars:26 }}</div></div></div></td>
+          <td><span class="sig-none">NO SETUP</span></td>
+          <td><span class="grade-badge gD">—</span></td>
+          <td class="mono" style="color:var(--text-3,#94A3B8);">₹{{ w.spot|floatformat:1 }}</td>
+          <td colspan="5" class="watch-reason">{{ w.reason }} · Lot {{ w.lot }}</td>
+          <td><span class="rsi-pill {% if w.rsi < 40 %}rsi-os{% elif w.rsi > 65 %}rsi-ob{% else %}rsi-neu{% endif %}">{{ w.rsi|floatformat:0 }}</span></td>
+          <td class="mono neu">₹{{ w.ema20|floatformat:0 }}</td>
+          <td class="mono neu">{{ w.atr_pct|floatformat:1 }}%</td>
+          <td class="vol-chip" style="color:#94A3B8;">{{ w.vol_ratio|floatformat:1 }}×</td>
+          <td><button type="button" class="trade-btn trade-neutral" onclick="openTicket(this,'futures')">Trade</button></td>
         </tr>
         {% endfor %}
       </tbody>
@@ -514,7 +677,7 @@
     <div class="scr-empty">
       <div class="scr-empty-icon">🔍</div>
       <div class="scr-empty-text">No signals yet</div>
-      <div style="font-size:11px;color:#475569;margin-top:6px;">
+      <div style="font-size:11px;color:var(--muted,#475569);margin-top:6px;">
         {% if error_msg %}{{ error_msg }}{% else %}Click <strong>Scan Now</strong> to run a fresh scan{% endif %}
       </div>
       <button class="scr-btn scr-btn-primary" style="margin-top:16px;" onclick="scrForceRefresh()">↻ Scan Now</button>
@@ -537,9 +700,9 @@
         <tbody>
           {% for r in recent_db|slice:":40" %}
           <tr>
-            <td class="mono" style="color:#64748B;font-size:10px;">{{ r.scan_date|date:"d M" }}</td>
+            <td class="mono" style="color:var(--muted,#64748B);font-size:10px;">{{ r.scan_date|date:"d M" }}</td>
             <td><span class="sym-name">{{ r.symbol }}</span></td>
-            <td style="font-size:9px;color:#64748B;">{{ r.sector }}</td>
+            <td style="font-size:9px;color:var(--muted,#64748B);">{{ r.sector }}</td>
             <td>
               {% if r.direction == "BULLISH" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">CE</span>
               {% else %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">PE</span>{% endif %}
@@ -557,8 +720,8 @@
               {% if r.outcome == "WIN_T2" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">T2 Hit</span>
               {% elif r.outcome == "WIN_T1" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">T1 Hit</span>
               {% elif r.outcome == "LOSS" %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">Loss</span>
-              {% elif r.outcome == "EXPIRED" %}<span style="color:#94A3B8;font-size:9px;">Expired</span>
-              {% else %}<span style="color:#64748B;font-size:9px;">Pending</span>{% endif %}
+              {% elif r.outcome == "EXPIRED" %}<span style="color:var(--text-3,#94A3B8);font-size:9px;">Expired</span>
+              {% else %}<span style="color:var(--muted,#64748B);font-size:9px;">Pending</span>{% endif %}
             </td>
             <td class="mono {% if r.pnl_pct and r.pnl_pct > 0 %}pos{% elif r.pnl_pct and r.pnl_pct < 0 %}neg{% else %}neu{% endif %}">
               {% if r.pnl_pct %}{% if r.pnl_pct > 0 %}+{% endif %}{{ r.pnl_pct|floatformat:1 }}%{% else %}—{% endif %}
@@ -584,50 +747,135 @@
     <div class="scr-gate-plans">
       <div class="scr-gate-plan" style="border-color:rgba(59,130,246,.3);">
         <div class="scr-gate-plan-name">Pro</div>
-        <div class="scr-gate-plan-price">₹2,999<span style="font-size:12px;color:#64748B;">/mo</span></div>
+        <div class="scr-gate-plan-price">₹2,999<span style="font-size:12px;color:var(--muted,#64748B);">/mo</span></div>
         <div class="scr-gate-plan-desc">50 stock signals · Live scan · Telegram alerts</div>
       </div>
       <div class="scr-gate-plan" style="border-color:rgba(124,58,237,.3);">
         <div class="scr-gate-plan-name">Institutional</div>
-        <div class="scr-gate-plan-price">₹9,999<span style="font-size:12px;color:#64748B;">/mo</span></div>
+        <div class="scr-gate-plan-price">₹9,999<span style="font-size:12px;color:var(--muted,#64748B);">/mo</span></div>
         <div class="scr-gate-plan-desc">Everything + API access + 5 sub-accounts</div>
       </div>
     </div>
     <div style="background:var(--scr-bg);border:1px solid var(--scr-border);border-radius:10px;padding:14px;margin-bottom:20px;text-align:left;">
-      <div style="font-size:9px;font-weight:700;color:#475569;letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;">Sample Signals (demo)</div>
+      <div style="font-size:9px;font-weight:700;color:var(--muted,#475569);letter-spacing:.1em;text-transform:uppercase;margin-bottom:10px;">Sample Signals (demo)</div>
       {% for sym, dir, grade, score in demo_signals %}
       <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--scr-border);">
         <span style="font-size:12px;font-weight:700;color:var(--scr-text);">{{ sym }}</span>
         <span class="{% if dir == 'BULLISH' %}sig-bull{% else %}sig-bear{% endif %}">{% if dir == 'BULLISH' %}BUY CE{% else %}BUY PE{% endif %}</span>
         <span class="grade-badge {% if grade == 'A+' %}gAp{% elif grade == 'A' %}gA{% else %}gB{% endif %}">{{ grade }}</span>
-        <span style="font-size:10px;color:#64748B;font-variant-numeric:tabular-nums;">{{ score }}/100</span>
+        <span style="font-size:10px;color:var(--muted,#64748B);font-variant-numeric:tabular-nums;">{{ score }}/100</span>
       </div>
       {% empty %}
       <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--scr-border);">
-        <span style="font-size:12px;font-weight:700;color:var(--scr-text);">RELIANCE</span><span class="sig-bull">BUY CE</span><span class="grade-badge gAp">A+</span><span style="font-size:10px;color:#64748B;">87/100</span>
+        <span style="font-size:12px;font-weight:700;color:var(--scr-text);">RELIANCE</span><span class="sig-bull">BUY CE</span><span class="grade-badge gAp">A+</span><span style="font-size:10px;color:var(--muted,#64748B);">87/100</span>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--scr-border);">
-        <span style="font-size:12px;font-weight:700;color:var(--scr-text);">HDFCBANK</span><span class="sig-bear">BUY PE</span><span class="grade-badge gA">A</span><span style="font-size:10px;color:#64748B;">78/100</span>
+        <span style="font-size:12px;font-weight:700;color:var(--scr-text);">HDFCBANK</span><span class="sig-bear">BUY PE</span><span class="grade-badge gA">A</span><span style="font-size:10px;color:var(--muted,#64748B);">78/100</span>
       </div>
       <div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;">
-        <span style="font-size:12px;font-weight:700;color:var(--scr-text);">INFY</span><span class="sig-bull">BUY CE</span><span class="grade-badge gA">A</span><span style="font-size:10px;color:#64748B;">73/100</span>
+        <span style="font-size:12px;font-weight:700;color:var(--scr-text);">INFY</span><span class="sig-bull">BUY CE</span><span class="grade-badge gA">A</span><span style="font-size:10px;color:var(--muted,#64748B);">73/100</span>
       </div>
       {% endfor %}
-      <div style="margin-top:10px;font-size:10px;color:#475569;text-align:center;">+47 more signals hidden — upgrade to see all</div>
+      <div style="margin-top:10px;font-size:10px;color:var(--muted,#475569);text-align:center;">+47 more signals hidden — upgrade to see all</div>
     </div>
     <a href="/accounts/pricing/" class="upgrade-cta">🚀 Upgrade to Pro — ₹2,999/mo</a>
-    <div style="margin-top:10px;font-size:10px;color:#475569;">No lock-in · Cancel anytime · 7-day refund</div>
+    <div style="margin-top:10px;font-size:10px;color:var(--muted,#475569);">No lock-in · Cancel anytime · 7-day refund</div>
   </div>
   {% endif %}
+
+<!-- ── ORDER TICKET (Paper now · Live locked) ───────── -->
+<div class="tk-overlay" id="tk-overlay" hidden onclick="if(event.target===this)closeTicket()">
+  <div class="tk" role="dialog" aria-modal="true" aria-labelledby="tk-sym">
+    {% csrf_token %}
+    <div class="tk-head">
+      <div>
+        <div class="tk-sym" id="tk-sym">—</div>
+        <div class="tk-sub" id="tk-sub"></div>
+      </div>
+      <button type="button" class="tk-x" onclick="closeTicket()" aria-label="Close">✕</button>
+    </div>
+
+    <div class="tk-mode" role="radiogroup" aria-label="Trading mode">
+      <button type="button" class="tk-mode-btn active" id="tk-mode-paper" role="radio" aria-checked="true">
+        <span class="tk-dot paper"></span>Paper <small>virtual money</small>
+      </button>
+      <button type="button" class="tk-mode-btn locked" id="tk-mode-live" role="radio" aria-checked="false"
+              onclick="tkLiveInfo()" title="Live orders open after paper fills are verified in market hours">
+        🔒 Live <small>real money</small>
+      </button>
+    </div>
+    <div class="tk-note" id="tk-live-note" hidden>
+      Live orders from the scanner switch on after paper fills have been checked in a live session. Until then, live trading stays in
+      <a href="/autotrade/dashboard/">AutoTrade</a> with your broker safety checks.
+    </div>
+
+    <!-- options rows: stock-option execution is not wired yet -->
+    <div class="tk-optmsg" id="tk-optmsg" hidden>
+      <div class="tk-opt-line" id="tk-opt-line"></div>
+      <p>Placing <strong>stock option</strong> orders from the scanner is coming next — the paper engine needs live stock-option quotes to track SL and targets.</p>
+      <button type="button" class="tk-primary" onclick="tkSwitchToFutures()">Trade <span id="tk-opt-sym"></span> futures instead →</button>
+    </div>
+
+    <div id="tk-form">
+      <div class="tk-row">
+        <label>Side</label>
+        <div class="tk-seg">
+          <button type="button" id="tk-long" onclick="tkSetSide('LONG')">▲ Long / Buy</button>
+          <button type="button" id="tk-short" onclick="tkSetSide('SHORT')">▼ Short / Sell</button>
+        </div>
+      </div>
+      <div class="tk-grid">
+        <div class="tk-field">
+          <label for="tk-lots">Lots</label>
+          <div class="tk-step">
+            <button type="button" onclick="tkStep(-1)" aria-label="One lot less">−</button>
+            <input type="number" id="tk-lots" min="1" max="10" value="1" oninput="tkCalc()">
+            <button type="button" onclick="tkStep(1)" aria-label="One lot more">+</button>
+          </div>
+          <div class="tk-hint" id="tk-qty"></div>
+        </div>
+        <div class="tk-field">
+          <label>Price</label>
+          <div class="tk-static">Market</div>
+          <div class="tk-hint" id="tk-ref"></div>
+        </div>
+        <div class="tk-field">
+          <label for="tk-sl">Stop loss %</label>
+          <input type="number" id="tk-sl" min="0.2" max="10" step="0.1" oninput="tkCalc()">
+          <div class="tk-hint neg" id="tk-sl-px"></div>
+        </div>
+        <div class="tk-field">
+          <label for="tk-tgt">Target %</label>
+          <input type="number" id="tk-tgt" min="0.2" max="20" step="0.1" oninput="tkCalc()">
+          <div class="tk-hint pos" id="tk-tgt-px"></div>
+        </div>
+      </div>
+      <div class="tk-sum">
+        <div><span>Contract value</span><b id="tk-notional">—</b></div>
+        <div><span>Risk at SL</span><b class="neg" id="tk-risk">—</b></div>
+        <div><span>Reward at target</span><b class="pos" id="tk-reward">—</b></div>
+        <div><span>R:R</span><b id="tk-rr">—</b></div>
+      </div>
+      <div class="tk-market" id="tk-market"></div>
+      <div class="tk-msg" id="tk-msg" hidden></div>
+      <div class="tk-foot">
+        <a href="/autotrade/futures/" class="tk-link">Open positions →</a>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="tk-cancel" onclick="closeTicket()">Cancel</button>
+          <button type="button" class="tk-primary" id="tk-submit" onclick="tkSubmit()">Place paper order</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 </div><!-- /scr-wrap -->
 
 <script>
 // ── State ────────────────────────────────────────────────────────────────────
 var _scrState = {
-  dir: '',
-  sector: '',
-  grade: '',
+  f: {dir: [], grade: [], sector: []},   // multi-select facets; empty = no filter
+  minScore: 0,
   type: 'options',
   search: '',
   sortCol: 'score',
@@ -655,7 +903,7 @@ startCountdown(_ttl);
 // ── Auto-refresh ─────────────────────────────────────────────────────────────
 function scrAutoRefresh() {
   // During market hours poll every 5 min, off-hours every 15 min
-  var now = new Date();
+  var now = new Date(new Date().toLocaleString('en-US', {timeZone: 'Asia/Kolkata'}));
   var h = now.getHours(), min = now.getMinutes();
   var isMarketHours = (now.getDay() >= 1 && now.getDay() <= 5) &&
     ((h === 9 && min >= 15) || (h >= 10 && h <= 14) || (h === 15 && min <= 30));
@@ -676,7 +924,7 @@ function fetchSignals(force) {
 
   if (spinner) spinner.classList.add('show');
   if (scanBtn) scanBtn.classList.add('scanning');
-  if (statusTxt) statusTxt.textContent = 'Scanning 50 stocks…';
+  if (statusTxt) statusTxt.textContent = 'Scanning all F&O stocks…';
 
   var url = '/marketdata/api/screener/' + (force ? '?refresh=1' : '');
   fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
@@ -708,8 +956,7 @@ function updateUI(d) {
   setText('kpi-bull',  d.bull_count);
   setText('kpi-bear',  d.bear_count);
   setText('kpi-aplus', d.a_plus_count);
-  setText('kpi-bias',  d.bear_count);
-  setText('kpi-bias-sub', 'of ' + d.total + ' signals');
+  updateBestScore(d.signals);
 
   // Updated time
   if (d.cached_at) setText('scr-updated', '· Updated ' + d.cached_at);
@@ -717,8 +964,10 @@ function updateUI(d) {
   // Rebuild table body
   var optsTbody = document.getElementById('opts-tbody');
   var futTbody  = document.getElementById('fut-tbody');
-  if (optsTbody) optsTbody.innerHTML = renderOptionsRows(d.signals);
-  if (futTbody)  futTbody.innerHTML  = renderFuturesRows(d.signals);
+  if (optsTbody) optsTbody.innerHTML = renderOptionsRows(d.signals) + renderWatchRows(d.watch, 'options');
+  if (futTbody)  futTbody.innerHTML  = renderFuturesRows(d.signals) + renderWatchRows(d.watch, 'futures');
+  buildDropdowns();
+  setText('scr-universe', d.total + (d.watch || []).length);
 
   // Update heatmap
   updateHeatmap(d.signals);
@@ -755,27 +1004,33 @@ function chgCls(p)  { return p >= 0 ? 'pos' : 'neg'; }
 function esc(s)     { return String(s).replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
 function renderOptionsRows(signals) {
-  if (!signals || !signals.length) return '<tr><td colspan="16" class="scr-empty"><div class="scr-empty-icon">🔍</div><div class="scr-empty-text">No signals match filters</div></td></tr>';
+  if (!signals || !signals.length) return '';
   return signals.map(function(s) {
     var isAplus = s.grade === 'A+' || s.grade === 'A';
     var scoreC = scoreColor(s.score);
-    return '<tr data-dir="'+esc(s.direction)+'" data-sym="'+esc(s.symbol)+'" data-sector="'+esc(s.sector)+'" data-grade="'+esc(s.grade)+'"'+(isAplus?' class="row-aplus"':'')+'>'
+    var copy = s.symbol+' '+s.strike+' '+s.side+' '+s.expiry+' | Entry ₹'+s.entry_lo+'–'+s.entry_hi+' | SL ₹'+s.sl+' | T1 ₹'+s.t1+' | T2 ₹'+s.t2+' | Lot '+s.lot;
+    return '<tr data-dir="'+esc(s.direction)+'" data-sym="'+esc(s.symbol)+'" data-name="'+esc(s.name||'').replace(/"/g,'&quot;')+'" data-sector="'+esc(s.sector)+'" data-grade="'+esc(s.grade)+'"'
+      +' data-score="'+s.score+'" data-spot="'+s.spot+'" data-premium="'+s.premium+'" data-sl="'+s.sl+'" data-t1="'+s.t1+'" data-capital_1lot="'+s.capital_1lot+'" data-rsi="'+s.rsi+'" data-vol_ratio="'+s.vol_ratio+'" data-rr="'+(s.rr||0)+'"'
+      +' data-copy="'+esc(copy).replace(/"/g,'&quot;')+'"'
+      +' data-lot="'+s.lot+'" data-fspot="'+(s.futures_entry||s.spot)+'" data-fsl_pct="'+(s.futures_sl_pct!=null?s.futures_sl_pct:'')+'" data-ft1_pct="'+(s.futures_t1_pct!=null?s.futures_t1_pct:'')+'" data-opt="'+esc(s.strike+' '+s.side+' '+s.expiry)+'"'
+      +(isAplus?' class="row-aplus"':'')+'>'
       +'<td><div class="sym-cell"><div class="sym-badge">'+esc(s.symbol.slice(0,3))+'</div><div><div class="sym-name">'+esc(s.symbol)+'</div><div class="sym-sector">'+esc(s.sector)+'</div></div></div></td>'
       +'<td>'+(s.direction==='BULLISH'?'<span class="sig-bull">BUY CE</span>':'<span class="sig-bear">BUY PE</span>')+'</td>'
       +'<td><span class="grade-badge '+gradeCls(s.grade)+'">'+esc(s.grade)+'</span></td>'
       +'<td><div class="score-wrap"><div class="score-track"><div class="score-fill" style="width:'+s.score+'%;background:'+scoreC+';"></div></div><span class="score-num" style="color:'+scoreC+';">'+s.score+'</span></div></td>'
       +'<td><div class="spot-main mono">₹'+parseFloat(s.spot).toFixed(1)+'</div><div class="spot-chg '+chgCls(s.chg_pct)+'">'+chgSign(s.chg_pct)+parseFloat(s.chg_pct).toFixed(2)+'%</div></td>'
-      +'<td class="mono"><span style="font-weight:700;color:'+(s.direction==='BULLISH'?'#22C55E':'#EF4444')+';">'+esc(s.strike)+' '+esc(s.side)+'</span><br><span style="font-size:9px;color:#64748B;">'+esc(s.expiry)+' ('+s.dte+'D)</span></td>'
-      +'<td class="mono" style="color:#94A3B8;">₹'+s.premium+'</td>'
+      +'<td class="mono"><span style="font-weight:700;color:'+(s.direction==='BULLISH'?'#22C55E':'#EF4444')+';">'+esc(s.strike)+' '+esc(s.side)+'</span><br><span style="font-size:9px;color:var(--muted,#64748B);">'+esc(s.expiry)+' ('+s.dte+'D)</span></td>'
+      +'<td class="mono" style="color:var(--text-3,#94A3B8);">₹'+s.premium+'</td>'
       +'<td class="mono lvl-entry">₹'+s.entry_lo+' – ₹'+s.entry_hi+'</td>'
       +'<td class="mono lvl-sl">₹'+s.sl+'</td>'
       +'<td class="mono lvl-t1">₹'+s.t1+'</td>'
       +'<td class="mono lvl-t2">₹'+s.t2+'</td>'
-      +'<td><div style="font-size:12px;font-weight:700;color:#F8FAFC;font-variant-numeric:tabular-nums;">₹'+Math.round(s.capital_1lot)+'</div><div style="font-size:9px;color:#64748B;">'+s.lot+' qty</div></td>'
+      +'<td><div style="font-size:12px;font-weight:700;color:var(--text,#F8FAFC);font-variant-numeric:tabular-nums;">₹'+Math.round(s.capital_1lot)+'</div><div style="font-size:9px;color:var(--muted,#64748B);">'+s.lot+' qty</div></td>'
       +'<td><span class="rsi-pill '+rsiCls(s.rsi)+'">'+parseFloat(s.rsi).toFixed(0)+'</span></td>'
-      +'<td class="vol-chip '+(s.vol_ratio>=2?'pos':s.vol_ratio>=1.5?'" style="color:#FBBF24;':'neu')+'">'+parseFloat(s.vol_ratio).toFixed(1)+'×</td>'
-      +'<td><span class="rr-badge">1:1.4</span></td>'
-      +'<td><a href="/marketdata/war-room/" class="trade-btn '+(s.direction==='BULLISH'?'trade-bull':'trade-bear')+'">Trade →</a></td>'
+      +'<td class="vol-chip '+(s.vol_ratio>=2?'pos':s.vol_ratio>=1.5?'" style="color:light-dark(#B45309,#FBBF24);':'neu')+'">'+parseFloat(s.vol_ratio).toFixed(1)+'×</td>'
+      +'<td><span class="rr-badge">'+(s.rr?'1:'+parseFloat(s.rr).toFixed(1):'—')+'</span></td>'
+      +'<td><div class="act-cell"><button type="button" class="trade-btn '+(s.direction==='BULLISH'?'trade-bull':'trade-bear')+'" onclick="openTicket(this,\'options\')" title="Paper / Live order ticket">Trade</button>'
+      +'<button type="button" class="trade-btn trade-neutral" onclick="copyLevels(this)" title="Copy strike, entry, SL and targets to clipboard">Copy</button></div></td>'
       +'</tr>';
   }).join('');
 }
@@ -784,22 +1039,52 @@ function renderFuturesRows(signals) {
   if (!signals || !signals.length) return '';
   return signals.map(function(s) {
     var isAplus = s.grade === 'A+' || s.grade === 'A';
-    return '<tr data-dir="'+esc(s.direction)+'" data-sym="'+esc(s.symbol)+'" data-sector="'+esc(s.sector)+'" data-grade="'+esc(s.grade)+'"'+(isAplus?' class="row-aplus"':'')+'>'
+    return '<tr data-dir="'+esc(s.direction)+'" data-sym="'+esc(s.symbol)+'" data-name="'+esc(s.name||'').replace(/"/g,'&quot;')+'" data-sector="'+esc(s.sector)+'" data-grade="'+esc(s.grade)+'"'
+      +' data-score="'+s.score+'" data-spot="'+s.futures_entry+'" data-futures_sl="'+s.futures_sl+'" data-futures_t1="'+s.futures_t1+'" data-rsi="'+s.rsi+'" data-atr_pct="'+s.atr_pct+'" data-vol_ratio="'+s.vol_ratio+'"'
+      +' data-lot="'+(s.futures_lot||s.lot)+'" data-fspot="'+s.futures_entry+'" data-fsl_pct="'+(s.futures_sl_pct!=null?s.futures_sl_pct:'')+'" data-ft1_pct="'+(s.futures_t1_pct!=null?s.futures_t1_pct:'')+'"'
+      +(isAplus?' class="row-aplus"':'')+'>'
       +'<td><div class="sym-cell"><div class="sym-badge">'+esc(s.symbol.slice(0,3))+'</div><div><div class="sym-name">'+esc(s.symbol)+'</div><div class="sym-sector">'+esc(s.sector)+'</div></div></div></td>'
       +'<td>'+(s.direction==='BULLISH'?'<span class="sig-bull">LONG</span>':'<span class="sig-bear">SHORT</span>')+'</td>'
       +'<td><span class="grade-badge '+gradeCls(s.grade)+'">'+esc(s.grade)+'</span></td>'
-      +'<td class="mono" style="color:#94A3B8;">₹'+parseFloat(s.futures_entry).toFixed(1)+'</td>'
+      +'<td class="mono" style="color:var(--text-3,#94A3B8);">₹'+parseFloat(s.futures_entry).toFixed(1)+'</td>'
       +'<td class="mono lvl-sl">₹'+parseFloat(s.futures_sl).toFixed(1)+'</td>'
       +'<td class="mono lvl-t1">₹'+parseFloat(s.futures_t1).toFixed(1)+'</td>'
       +'<td class="mono lvl-t2">₹'+parseFloat(s.futures_t2).toFixed(1)+'</td>'
-      +'<td class="mono neg" style="font-size:10px;">-1.5%</td>'
-      +'<td class="mono pos" style="font-size:10px;">+1.5%</td>'
+      +'<td class="mono neg" style="font-size:10px;">'+(s.futures_sl_pct!=null?parseFloat(s.futures_sl_pct).toFixed(1)+'%':'—')+'</td>'
+      +'<td class="mono pos" style="font-size:10px;">'+(s.futures_t1_pct!=null?parseFloat(s.futures_t1_pct).toFixed(1)+'%':'—')+'</td>'
       +'<td><span class="rsi-pill '+rsiCls(s.rsi)+'">'+parseFloat(s.rsi).toFixed(0)+'</span></td>'
       +'<td class="mono neu">₹'+parseFloat(s.ema20).toFixed(0)+'</td>'
       +'<td class="mono '+(s.atr_pct>=2?'pos':'neu')+'">'+parseFloat(s.atr_pct).toFixed(1)+'%</td>'
-      +'<td class="vol-chip '+(s.vol_ratio>=2?'pos':s.vol_ratio>=1.5?'" style="color:#FBBF24;':'neu')+'">'+parseFloat(s.vol_ratio).toFixed(1)+'×</td>'
-      +'<td><a href="#" class="trade-btn '+(s.direction==='BULLISH'?'trade-bull':'trade-bear')+'">Deploy →</a></td>'
+      +'<td class="vol-chip '+(s.vol_ratio>=2?'pos':s.vol_ratio>=1.5?'" style="color:light-dark(#B45309,#FBBF24);':'neu')+'">'+parseFloat(s.vol_ratio).toFixed(1)+'×</td>'
+      +'<td><button type="button" class="trade-btn '+(s.direction==='BULLISH'?'trade-bull':'trade-bear')+'" onclick="openTicket(this,\'futures\')" title="Paper / Live order ticket">Trade</button></td>'
       +'</tr>';
+  }).join('');
+}
+
+function renderWatchRows(watch, type) {
+  if (!watch || !watch.length) return '';
+  return watch.map(function(w) {
+    var rsi = parseFloat(w.rsi), chg = parseFloat(w.chg_pct);
+    var head = '<tr class="row-watch" data-watch="1" data-dir="NEUTRAL" data-sym="'+esc(w.symbol)+'" data-name="'+esc(w.name||'').replace(/"/g,'&quot;')+'" data-sector="'+esc(w.sector)+'" data-grade=""'
+      +' data-score="'+w.score+'" data-spot="'+w.spot+'" data-rsi="'+w.rsi+'" data-atr_pct="'+w.atr_pct+'" data-vol_ratio="'+w.vol_ratio+'"'
+      +' data-lot="'+w.lot+'" data-fspot="'+w.spot+'" data-bias="'+esc(w.bias||'')+'" style="display:none">'
+      +'<td><div class="sym-cell"><div class="sym-badge">'+esc(w.symbol.slice(0,3))+'</div><div><div class="sym-name">'+esc(w.symbol)+'</div><div class="sym-sector">'+esc((w.name||w.sector||'').slice(0,26))+'</div></div></div></td>'
+      +'<td><span class="sig-none">NO SETUP</span></td><td><span class="grade-badge gD">—</span></td>';
+    var reason = '<span>'+esc(w.reason)+' · Lot '+w.lot+'</span>';
+    var rsiTd = '<td><span class="rsi-pill '+rsiCls(rsi)+'">'+rsi.toFixed(0)+'</span></td>';
+    var volTd = '<td class="vol-chip" style="color:#94A3B8;">'+parseFloat(w.vol_ratio).toFixed(1)+'×</td>';
+    if (type === 'options') {
+      return head
+        +'<td><span class="score-num" style="color:var(--scr-muted);">'+w.score+'</span></td>'
+        +'<td><div class="spot-main mono">₹'+parseFloat(w.spot).toFixed(1)+'</div><div class="spot-chg '+chgCls(chg)+'">'+chgSign(chg)+chg.toFixed(2)+'%</div></td>'
+        +'<td colspan="7" class="watch-reason">'+reason+'</td>'+rsiTd+volTd+'<td>—</td><td></td></tr>';
+    }
+    return head
+      +'<td class="mono" style="color:var(--text-3,#94A3B8);">₹'+parseFloat(w.spot).toFixed(1)+'</td>'
+      +'<td colspan="5" class="watch-reason">'+reason+'</td>'+rsiTd
+      +'<td class="mono neu">₹'+parseFloat(w.ema20).toFixed(0)+'</td>'
+      +'<td class="mono neu">'+parseFloat(w.atr_pct).toFixed(1)+'%</td>'+volTd
+      +'<td><button type="button" class="trade-btn trade-neutral" onclick="openTicket(this,\'futures\')">Trade</button></td></tr>';
   }).join('');
 }
 
@@ -831,57 +1116,300 @@ function updateAplusStrip(signals) {
 }
 
 // ── Client-side filtering ─────────────────────────────────────────────────────
+// Facets: dir (BULLISH / BEARISH / NEUTRAL=no setup), grade, sector — each multi-select.
+// Empty selection = no filter, except that NO SETUP rows stay hidden unless
+// "No setup" is ticked or the search names them.
+var _FACET_LABELS = {
+  dir: {BULLISH: 'Bullish · CE / Long', BEARISH: 'Bearish · PE / Short', NEUTRAL: 'No setup'},
+};
+var _DIR_DOT = {BULLISH: '#22C55E', BEARISH: '#EF4444', NEUTRAL: '#64748B'};
+var _GRADE_ORDER = ['A+', 'A', 'B', 'C', 'D'];
+
+function _searchTerm() {
+  var input = document.getElementById('scr-search');
+  return (input ? input.value : '').toLowerCase().trim();
+}
+
+function _rowVal(row, facet) {
+  if (facet === 'dir')    return row.dataset.dir || '';
+  if (facet === 'grade')  return row.dataset.grade || '';
+  if (facet === 'sector') return row.dataset.sector || '';
+  return '';
+}
+
+// Does the row pass every filter except `skip` (used for live per-option counts)?
+function _rowMatches(row, skip) {
+  var search = _searchTerm();
+  var isWatch = row.dataset.watch === '1';
+  if (search) {
+    var ns = search.replace(/\s+/g, '');
+    var sym = (row.dataset.sym || '').toLowerCase().replace(/\s+/g, '');
+    var name = (row.dataset.name || '').toLowerCase();
+    var sec = (row.dataset.sector || '').toLowerCase();
+    if (sym.indexOf(ns) < 0 && name.indexOf(search) < 0 && sec.indexOf(search) < 0) return false;
+  }
+  var f = _scrState.f;
+  if (skip !== 'dir') {
+    if (f.dir.length) { if (f.dir.indexOf(row.dataset.dir) < 0) return false; }
+    else if (isWatch && !search) return false;
+  }
+  if (skip !== 'grade' && f.grade.length && f.grade.indexOf(row.dataset.grade) < 0) return false;
+  if (skip !== 'sector' && f.sector.length && f.sector.indexOf(row.dataset.sector) < 0) return false;
+  if (_scrState.minScore && !isWatch && (parseFloat(row.dataset.score) || 0) < _scrState.minScore) return false;
+  return true;
+}
+
+function _activeTbody() {
+  return document.getElementById(_scrState.type === 'options' ? 'opts-tbody' : 'fut-tbody');
+}
+
 function applyFilters() {
-  var search  = (document.getElementById('scr-search') ? document.getElementById('scr-search').value : '').toLowerCase().trim();
-  var dir     = _scrState.dir;
-  var sector  = _scrState.sector;
-  var grade   = _scrState.grade;
-  var tbody   = _scrState.type === 'options' ? document.getElementById('opts-tbody') : document.getElementById('fut-tbody');
+  var search = _searchTerm();
+  var clr = document.getElementById('scr-search-clear');
+  if (clr) clr.style.display = search ? '' : 'none';
+  var tbody = _activeTbody();
   if (!tbody) return;
-  var rows = tbody.querySelectorAll('tr');
+  var rows = tbody.querySelectorAll('tr[data-sym]');
   var visible = 0;
   rows.forEach(function(row) {
-    var sym    = (row.dataset.sym    || '').toLowerCase();
-    var rDir   = row.dataset.dir    || '';
-    var rSec   = row.dataset.sector || '';
-    var rGrade = row.dataset.grade  || '';
-    var show = true;
-    if (search  && sym.indexOf(search) < 0) show = false;
-    if (dir     && rDir !== dir)             show = false;
-    if (sector  && rSec.toUpperCase() !== sector) show = false;
-    if (grade   && rGrade !== grade)         show = false;
+    var show = _rowMatches(row, null);
     row.style.display = show ? '' : 'none';
     if (show) visible++;
   });
   var rc = document.getElementById('row-count');
   if (rc) rc.textContent = visible;
+
+  var empty = tbody.querySelector('tr.flt-empty');
+  if (!visible) {
+    if (!empty) {
+      empty = document.createElement('tr');
+      empty.className = 'flt-empty';
+      empty.innerHTML = '<td colspan="16" class="scr-empty"><div class="scr-empty-icon">🔍</div><div class="scr-empty-text">No stocks match these filters</div><button type="button" class="scr-mini-btn" style="margin-top:12px" onclick="resetFilters()">✕ Reset filters</button></td>';
+      tbody.appendChild(empty);
+    }
+  } else if (empty) {
+    empty.remove();
+  }
+  updateFacetCounts();
+  renderChips();
+  saveFilters();
 }
 
-// ── Filter setters ────────────────────────────────────────────────────────────
-function setDir(v) {
-  _scrState.dir = v;
-  document.querySelectorAll('[id^="dir-"]').forEach(function(b){ b.classList.remove('active','bull-active','bear-active'); });
-  var id = v === 'BULLISH' ? 'dir-bull' : v === 'BEARISH' ? 'dir-bear' : 'dir-all';
-  var cls = v === 'BULLISH' ? 'bull-active' : v === 'BEARISH' ? 'bear-active' : 'active';
-  var btn = document.getElementById(id);
-  if (btn) btn.classList.add(cls);
+// ── Dropdown UI ──────────────────────────────────────────────────────────────
+function _allRows() {
+  return Array.from(document.querySelectorAll('#opts-tbody tr[data-sym]'));
+}
+
+function buildDropdowns() {
+  var rows = _allRows();
+  var vals = {dir: {}, grade: {}, sector: {}};
+  rows.forEach(function(r) {
+    ['dir', 'grade', 'sector'].forEach(function(fc) { var v = _rowVal(r, fc); if (v) vals[fc][v] = 1; });
+  });
+  var order = {
+    dir: ['BULLISH', 'BEARISH', 'NEUTRAL'],
+    grade: _GRADE_ORDER.filter(function(g) { return vals.grade[g]; }),
+    sector: Object.keys(vals.sector).sort(function(a, b) { return a === 'Other' ? 1 : b === 'Other' ? -1 : a.localeCompare(b); }),
+  };
+  ['dir', 'grade', 'sector'].forEach(function(fc) {
+    var box = document.querySelector('.dd[data-facet="' + fc + '"] .dd-opts');
+    if (!box) return;
+    // keep selections that still exist after a refresh
+    _scrState.f[fc] = _scrState.f[fc].filter(function(v) { return order[fc].indexOf(v) >= 0; });
+    box.innerHTML = order[fc].map(function(v) {
+      var label = (_FACET_LABELS[fc] && _FACET_LABELS[fc][v]) || (fc === 'grade' ? 'Grade ' + v : v);
+      var dot = fc === 'dir' ? '<span class="dd-dot" style="background:' + _DIR_DOT[v] + '"></span>' : '';
+      var checked = _scrState.f[fc].indexOf(v) >= 0 ? ' checked' : '';
+      return '<label class="dd-opt" data-v="' + esc(v) + '"><input type="checkbox" value="' + esc(v) + '"' + checked
+        + ' onchange="ddPick(\'' + fc + '\', this.value, this.checked)">' + dot
+        + '<span class="dd-txt">' + esc(label) + '</span><span class="dd-cnt">0</span></label>';
+    }).join('');
+  });
+}
+
+function updateFacetCounts() {
+  var rows = Array.from((_activeTbody() || document).querySelectorAll('tr[data-sym]'));
+  ['dir', 'grade', 'sector'].forEach(function(fc) {
+    var counts = {};
+    rows.forEach(function(r) {
+      if (!_rowMatches(r, fc)) return;
+      var v = _rowVal(r, fc);
+      counts[v] = (counts[v] || 0) + 1;
+    });
+    // "No setup" rows are hidden by default, but still worth counting in the Signal menu
+    if (fc === 'dir' && !_scrState.f.dir.length && !_searchTerm()) {
+      counts.NEUTRAL = rows.filter(function(r) {
+        return r.dataset.watch === '1' && (!_scrState.f.grade.length) &&
+          (!_scrState.f.sector.length || _scrState.f.sector.indexOf(r.dataset.sector) >= 0);
+      }).length;
+    }
+    document.querySelectorAll('.dd[data-facet="' + fc + '"] .dd-opt').forEach(function(o) {
+      var n = counts[o.dataset.v] || 0;
+      o.querySelector('.dd-cnt').textContent = n;
+      o.classList.toggle('zero', !n);
+    });
+    var sel = _scrState.f[fc];
+    var dd = document.querySelector('.dd[data-facet="' + fc + '"]');
+    if (!dd) return;
+    dd.classList.toggle('has-sel', sel.length > 0);
+    var txt;
+    if (!sel.length) txt = fc === 'dir' ? 'Setups' : 'All';
+    else if (sel.length === 1) txt = fc === 'dir' ? _FACET_LABELS.dir[sel[0]].split(' ·')[0] : sel[0];
+    else if (fc === 'grade') txt = sel.slice().sort(function(a, b) { return _GRADE_ORDER.indexOf(a) - _GRADE_ORDER.indexOf(b); }).join(', ');
+    else txt = sel.length + ' selected';
+    dd.querySelector('.dd-val').textContent = txt;
+  });
+  var sd = document.querySelector('.dd[data-facet="score"]');
+  if (sd) {
+    sd.classList.toggle('has-sel', _scrState.minScore > 0);
+    sd.querySelector('.dd-val').textContent = _scrState.minScore ? _scrState.minScore + '+' : 'Any';
+  }
+}
+
+function renderChips() {
+  var box = document.getElementById('flt-chips');
+  if (!box) return;
+  var chips = [];
+  var search = _searchTerm();
+  if (search) chips.push(['search', '', 'Search', '"' + search + '"']);
+  ['dir', 'grade', 'sector'].forEach(function(fc) {
+    _scrState.f[fc].forEach(function(v) {
+      var name = {dir: 'Signal', grade: 'Grade', sector: 'Sector'}[fc];
+      var label = fc === 'dir' ? _FACET_LABELS.dir[v].split(' ·')[0] : v;
+      chips.push([fc, v, name, label]);
+    });
+  });
+  if (_scrState.minScore) chips.push(['score', '', 'Score', _scrState.minScore + '+']);
+  if (!chips.length) { box.style.display = 'none'; box.innerHTML = ''; }
+  else {
+    box.style.display = 'flex';
+    box.innerHTML = chips.map(function(c) {
+      return '<span class="flt-chip"><b>' + c[2] + ':</b> ' + esc(c[3])
+        + '<button type="button" aria-label="Remove filter" onclick="removeChip(\'' + c[0] + '\', \'' + esc(c[1]).replace(/'/g, "\\'") + '\')">✕</button></span>';
+    }).join('') + '<button type="button" class="flt-clear" onclick="resetFilters()">Clear all</button>';
+  }
+  var rst = document.getElementById('flt-reset');
+  if (rst) rst.style.display = chips.length ? '' : 'none';
+}
+
+function removeChip(kind, v) {
+  if (kind === 'search') { clearSearch(); return; }
+  if (kind === 'score') { setMinScore(0); return; }
+  ddPick(kind, v, false);
+}
+
+function ddToggle(fc) {
+  var dd = document.querySelector('.dd[data-facet="' + fc + '"]');
+  if (!dd) return;
+  var open = !dd.classList.contains('open');
+  ddCloseAll();
+  if (open) {
+    dd.classList.add('open');
+    dd.querySelector('.dd-btn').setAttribute('aria-expanded', 'true');
+    var srch = dd.querySelector('.dd-search');
+    if (srch) { srch.value = ''; ddFilterOpts(fc, ''); setTimeout(function() { srch.focus(); }, 0); }
+  }
+}
+function ddCloseAll() {
+  document.querySelectorAll('.dd.open').forEach(function(d) {
+    d.classList.remove('open');
+    d.querySelector('.dd-btn').setAttribute('aria-expanded', 'false');
+  });
+}
+document.addEventListener('click', function(e) { if (!e.target.closest('.dd')) ddCloseAll(); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') ddCloseAll(); });
+
+function ddPick(fc, v, on) {
+  var sel = _scrState.f[fc];
+  var i = sel.indexOf(v);
+  if (on && i < 0) sel.push(v);
+  if (!on && i >= 0) sel.splice(i, 1);
+  var cb = document.querySelector('.dd[data-facet="' + fc + '"] input[value="' + v.replace(/"/g, '\\"') + '"]');
+  if (cb) cb.checked = on;
+  applyFilters();
+}
+function ddSelectAll(fc) {
+  _scrState.f[fc] = [];
+  document.querySelectorAll('.dd[data-facet="' + fc + '"] .dd-opt').forEach(function(o) {
+    if (o.style.display === 'none') return;   // respect the sector search box
+    _scrState.f[fc].push(o.dataset.v);
+    o.querySelector('input').checked = true;
+  });
+  applyFilters();
+}
+function ddClear(fc) {
+  _scrState.f[fc] = [];
+  document.querySelectorAll('.dd[data-facet="' + fc + '"] input').forEach(function(c) { c.checked = false; });
+  applyFilters();
+}
+function ddFilterOpts(fc, q) {
+  q = (q || '').toLowerCase().trim();
+  document.querySelectorAll('.dd[data-facet="' + fc + '"] .dd-opt').forEach(function(o) {
+    o.style.display = !q || o.dataset.v.toLowerCase().indexOf(q) >= 0 ? '' : 'none';
+  });
+}
+
+function setMinScore(n) {
+  _scrState.minScore = n;
+  var r = document.querySelector('input[name="dd-score"][value="' + n + '"]');
+  if (r) r.checked = true;
+  ddCloseAll();
   applyFilters();
 }
 
-function setSector(v) {
-  _scrState.sector = v ? v.toUpperCase() : '';
-  document.querySelectorAll('[id^="sec-"]').forEach(function(b){ b.classList.remove('active'); });
-  var btn = document.getElementById(v ? 'sec-' + v : 'sec-all');
-  if (btn) btn.classList.add('active');
+function setSort(col, dir) {
+  _scrState.sortCol = col;
+  _scrState.sortDir = -dir;     // sortTable flips when the column is unchanged
+  sortTable(col);
+  ddCloseAll();
+  saveFilters();
+}
+
+function clearSearch() {
+  var input = document.getElementById('scr-search');
+  if (input) { input.value = ''; input.focus(); }
   applyFilters();
 }
 
-function setGrade(v) {
-  _scrState.grade = v;
-  document.querySelectorAll('.grade-pill').forEach(function(b){ b.classList.remove('active'); });
-  var id = v ? 'grade-' + v.replace('+','plus') : 'grade-all';
-  var btn = document.getElementById(id);
-  if (btn) btn.classList.add('active');
+function resetFilters() {
+  var input = document.getElementById('scr-search');
+  if (input) input.value = '';
+  _scrState.f = {dir: [], grade: [], sector: []};
+  _scrState.minScore = 0;
+  document.querySelectorAll('.dd input[type="checkbox"]').forEach(function(c) { c.checked = false; });
+  var r = document.querySelector('input[name="dd-score"][value="0"]');
+  if (r) r.checked = true;
+  applyFilters();
+}
+
+// Remember filters per browser (convenience only — page works without it)
+var _FLT_KEY = 'stockScanner.filters.v2';
+function saveFilters() {
+  try {
+    var input = document.getElementById('scr-search');
+    localStorage.setItem(_FLT_KEY, JSON.stringify({
+      f: _scrState.f, minScore: _scrState.minScore, type: _scrState.type,
+      search: input ? input.value : '', sortCol: _scrState.sortCol, sortDir: _scrState.sortDir
+    }));
+  } catch (e) {}
+}
+function restoreFilters() {
+  var st = null;
+  try { st = JSON.parse(localStorage.getItem(_FLT_KEY) || 'null'); } catch (e) {}
+  if (st) {
+    if (st.f) _scrState.f = {dir: st.f.dir || [], grade: st.f.grade || [], sector: st.f.sector || []};
+    _scrState.minScore = st.minScore || 0;
+    var input = document.getElementById('scr-search');
+    if (input && st.search) input.value = st.search;
+    var r = document.querySelector('input[name="dd-score"][value="' + _scrState.minScore + '"]');
+    if (r) r.checked = true;
+  }
+  buildDropdowns();
+  if (st && st.type === 'futures' && document.getElementById('fut-table')) setType('futures');
+  if (st && st.sortCol && st.sortCol !== 'score') {
+    var sr = document.querySelector('input[name="dd-sort"][value="' + st.sortCol + ':' + st.sortDir + '"]');
+    if (sr) { sr.checked = true; setSort(st.sortCol, st.sortDir); }
+  }
   applyFilters();
 }
 
@@ -891,17 +1419,18 @@ function setType(v) {
   document.getElementById('tab-fut').classList.toggle('active',  v === 'futures');
   document.getElementById('opts-table').style.display = v === 'options' ? '' : 'none';
   document.getElementById('fut-table').style.display  = v === 'futures' ? '' : 'none';
+  if (_scrState.sortCol && _scrState.sortCol !== 'score') { _scrState.sortDir *= -1; sortTable(_scrState.sortCol); }
   applyFilters();
 }
 
 // ── Table sort ────────────────────────────────────────────────────────────────
 function sortTable(col) {
   if (_scrState.sortCol === col) { _scrState.sortDir *= -1; }
-  else { _scrState.sortCol = col; _scrState.sortDir = -1; }
+  else { _scrState.sortCol = col; _scrState.sortDir = (col === 'symbol') ? 1 : -1; }
 
   var tbody = document.getElementById(_scrState.type === 'options' ? 'opts-tbody' : 'fut-tbody');
   if (!tbody) return;
-  var rows = Array.from(tbody.querySelectorAll('tr'));
+  var rows = Array.from(tbody.querySelectorAll('tr[data-sym]'));
   rows.sort(function(a, b) {
     var va = getCellVal(a, col);
     var vb = getCellVal(b, col);
@@ -909,31 +1438,234 @@ function sortTable(col) {
     return _scrState.sortDir * (va - vb);
   });
   rows.forEach(function(r){ tbody.appendChild(r); });
+  var empty = tbody.querySelector('tr.flt-empty');
+  if (empty) tbody.appendChild(empty);
 
-  // Header indicators
+  var table = tbody.closest('table');
   document.querySelectorAll('.scr-table th').forEach(function(th){
     th.classList.remove('sort-asc','sort-desc');
   });
-  // Find the clicked header (simple approach via onclick attr)
-}
-
-function getCellVal(row, col) {
-  var d = row.dataset;
-  switch(col) {
-    case 'symbol': return d.sym || '';
-    case 'grade':  return d.grade || '';
-    default:
-      // Extract from td by looking for data attributes or text
-      var cells = row.querySelectorAll('td');
-      // Map column names to cell indices
-      var idxMap = {score:3,spot:4,premium:6,sl:8,t1:9,capital_1lot:11,rsi:12,vol_ratio:13,atr_pct:11,futures_sl:4,futures_t1:5};
-      var idx = idxMap[col];
-      if (idx !== undefined && cells[idx]) {
-        return parseFloat(cells[idx].textContent.replace(/[₹,%×]/g,'')) || 0;
-      }
-      return 0;
+  var th = table && table.querySelector('th[data-col="' + col + '"]');
+  if (th) th.classList.add(_scrState.sortDir === 1 ? 'sort-asc' : 'sort-desc');
+  var names = {score: 'Score', rr: 'R:R', vol_ratio: 'Vol×', rsi: 'RSI', capital_1lot: 'Capital', symbol: 'Symbol', grade: 'Grade',
+               spot: 'Spot', premium: 'Premium', sl: 'SL', t1: 'T1', atr_pct: 'ATR%', futures_sl: 'SL', futures_t1: 'T1'};
+  var sd = document.querySelector('.dd[data-facet="sort"]');
+  if (sd) {
+    sd.querySelector('.dd-val').textContent = (names[col] || col) + (_scrState.sortDir === 1 ? ' ↑' : ' ↓');
+    var radio = sd.querySelector('input[value="' + col + ':' + _scrState.sortDir + '"]');
+    sd.querySelectorAll('input').forEach(function(i) { i.checked = (i === radio); });
   }
 }
+
+var _GRADE_RANK = {'A+': 5, 'A': 4, 'B': 3, 'C': 2, 'D': 1};
+function getCellVal(row, col) {
+  var d = row.dataset;
+  if (col === 'symbol') return d.sym || '';
+  if (col === 'grade')  return _GRADE_RANK[d.grade] || 0;
+  return parseFloat(d[col]) || 0;
+}
+
+// ── Best score KPI ───────────────────────────────────────────────────────────
+function updateBestScore(signals) {
+  var best = null;
+  (signals || []).forEach(function(s){ if (best === null || s.score > best.score) best = s; });
+  setText('kpi-bias', best ? best.score : '—');
+  setText('kpi-bias-sub', best ? best.symbol + ' ' + best.side : 'no data');
+}
+function updateBestScoreFromRows() {
+  var best = null;
+  document.querySelectorAll('#opts-tbody tr[data-sym]').forEach(function(r){
+    var sc = parseFloat(r.dataset.score) || 0;
+    if (!best || sc > best.score) best = {score: sc, symbol: r.dataset.sym, side: r.dataset.dir === 'BULLISH' ? 'CE' : 'PE'};
+  });
+  updateBestScore(best ? [best] : []);
+}
+
+// ── Row actions ──────────────────────────────────────────────────────────────
+function copyLevels(btn) {
+  var row = btn.closest('tr');
+  var text = row ? row.dataset.copy : '';
+  if (!text) return;
+  var done = function() {
+    var old = btn.textContent;
+    btn.textContent = 'Copied ✓'; btn.classList.add('copied');
+    setTimeout(function(){ btn.textContent = old; btn.classList.remove('copied'); }, 1500);
+  };
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(done).catch(function(){ window.prompt('Copy levels:', text); });
+  } else {
+    window.prompt('Copy levels:', text);
+  }
+}
+
+function exportCSV() {
+  var tableId = _scrState.type === 'options' ? 'scr-options-table' : 'scr-futures-table';
+  var table = document.getElementById(tableId);
+  if (!table) return;
+  var clean = function(t){ return '"' + t.replace(/\s+/g, ' ').trim().replace(/"/g, '""') + '"'; };
+  var heads = Array.from(table.querySelectorAll('thead th')).slice(0, -1).map(function(th){ return clean(th.textContent); });
+  var lines = [heads.join(',')];
+  // NO SETUP rows use a merged reason cell, so they are left out of the export
+  table.querySelectorAll('tbody tr[data-sym]').forEach(function(r){
+    if (r.style.display === 'none' || r.dataset.watch === '1') return;
+    var cells = Array.from(r.querySelectorAll('td')).slice(0, -1).map(function(td){ return clean(td.textContent); });
+    lines.push(cells.join(','));
+  });
+  var blob = new Blob(['\ufeff' + lines.join('\n')], {type: 'text/csv;charset=utf-8'});
+  var a = document.createElement('a');
+  var ts = new Date().toISOString().slice(0, 10);
+  a.href = URL.createObjectURL(blob);
+  a.download = 'stock-scanner-' + _scrState.type + '-' + ts + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+}
+
+// ── Order ticket ─────────────────────────────────────────────────────────────
+var _SESSION_OPEN = {{ session_open|yesno:"true,false" }};
+var _SESSION_REASON = "{{ session_reason|escapejs }}";
+var _tk = null;
+
+function _fmtInr(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
+function _fmtPx(n)  { return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
+
+function openTicket(btn, kind) {
+  var r = btn.closest('tr');
+  if (!r) return;
+  var d = r.dataset;
+  var dir = d.dir === 'BEARISH' ? 'SHORT' : d.dir === 'BULLISH' ? 'LONG' : (d.bias === 'BEARISH' ? 'SHORT' : 'LONG');
+  var slp = Math.abs(parseFloat(d.fsl_pct)), tgp = Math.abs(parseFloat(d.ft1_pct));
+  _tk = {
+    sym: d.sym, name: d.name || '', side: dir,
+    spot: parseFloat(d.fspot || d.spot) || 0,
+    lot: parseInt(d.lot, 10) || 1,
+    sl: isFinite(slp) && slp > 0 ? slp : 1.5,
+    tgt: isFinite(tgp) && tgp > 0 ? tgp : 2.5,
+    isSetup: d.watch !== '1', opt: d.opt || ''
+  };
+  document.getElementById('tk-sym').textContent = _tk.sym + (kind === 'options' ? ' · Option' : ' · Futures');
+  document.getElementById('tk-sub').textContent = (_tk.name ? _tk.name + ' · ' : '') + 'Lot ' + _tk.lot.toLocaleString('en-IN')
+    + (_tk.isSetup ? '' : ' · no scanner setup — manual trade');
+  document.getElementById('tk-live-note').hidden = true;
+  var msg = document.getElementById('tk-msg'); msg.hidden = true; msg.className = 'tk-msg';
+  var isOpt = kind === 'options';
+  document.getElementById('tk-optmsg').hidden = !isOpt;
+  document.getElementById('tk-form').hidden = isOpt;
+  if (isOpt) {
+    document.getElementById('tk-opt-line').textContent = 'BUY ' + _tk.sym + ' ' + _tk.opt;
+    document.getElementById('tk-opt-sym').textContent = _tk.sym;
+  } else {
+    _tkFillForm();
+  }
+  var ov = document.getElementById('tk-overlay');
+  // Escape the page's stacking context so the fixed app header can't cover it
+  if (ov.parentNode !== document.body) document.body.appendChild(ov);
+  ov.hidden = false;
+  setTimeout(function() { (isOpt ? document.querySelector('#tk-optmsg .tk-primary') : document.getElementById('tk-submit')).focus(); }, 0);
+}
+
+function tkSwitchToFutures() {
+  document.getElementById('tk-sym').textContent = _tk.sym + ' · Futures';
+  document.getElementById('tk-optmsg').hidden = true;
+  document.getElementById('tk-form').hidden = false;
+  _tkFillForm();
+}
+
+function _tkFillForm() {
+  document.getElementById('tk-lots').value = 1;
+  document.getElementById('tk-sl').value = _tk.sl.toFixed(1);
+  document.getElementById('tk-tgt').value = _tk.tgt.toFixed(1);
+  tkSetSide(_tk.side);
+  var mk = document.getElementById('tk-market');
+  mk.textContent = _SESSION_OPEN ? 'Fills at the live futures price when you place the order.' : '⏸ ' + _SESSION_REASON;
+  mk.classList.toggle('closed', !_SESSION_OPEN);
+  var sb = document.getElementById('tk-submit');
+  sb.disabled = !_SESSION_OPEN;
+  sb.textContent = 'Place paper order';
+}
+
+function tkSetSide(side) {
+  _tk.side = side;
+  document.getElementById('tk-long').className = side === 'LONG' ? 'on-long' : '';
+  document.getElementById('tk-short').className = side === 'SHORT' ? 'on-short' : '';
+  tkCalc();
+}
+
+function tkStep(n) {
+  var el = document.getElementById('tk-lots');
+  el.value = Math.min(10, Math.max(1, (parseInt(el.value, 10) || 1) + n));
+  tkCalc();
+}
+
+function tkCalc() {
+  if (!_tk) return;
+  var lots = Math.min(10, Math.max(1, parseInt(document.getElementById('tk-lots').value, 10) || 1));
+  var sl = parseFloat(document.getElementById('tk-sl').value) || 0;
+  var tg = parseFloat(document.getElementById('tk-tgt').value) || 0;
+  var qty = lots * _tk.lot, px = _tk.spot, long = _tk.side === 'LONG';
+  var slPx = long ? px * (1 - sl / 100) : px * (1 + sl / 100);
+  var tgPx = long ? px * (1 + tg / 100) : px * (1 - tg / 100);
+  document.getElementById('tk-qty').textContent = qty.toLocaleString('en-IN') + ' qty';
+  document.getElementById('tk-ref').textContent = 'ref ' + _fmtPx(px);
+  document.getElementById('tk-sl-px').textContent = '≈ ' + _fmtPx(slPx);
+  document.getElementById('tk-tgt-px').textContent = '≈ ' + _fmtPx(tgPx);
+  document.getElementById('tk-notional').textContent = _fmtInr(px * qty);
+  document.getElementById('tk-risk').textContent = '−' + _fmtInr(px * sl / 100 * qty);
+  document.getElementById('tk-reward').textContent = '+' + _fmtInr(px * tg / 100 * qty);
+  document.getElementById('tk-rr').textContent = sl > 0 ? '1:' + (tg / sl).toFixed(2) : '—';
+}
+
+function tkLiveInfo() {
+  var n = document.getElementById('tk-live-note');
+  n.hidden = !n.hidden;
+}
+
+function closeTicket() {
+  document.getElementById('tk-overlay').hidden = true;
+  _tk = null;
+}
+document.addEventListener('keydown', function(e) {
+  if (e.key === 'Escape' && !document.getElementById('tk-overlay').hidden) closeTicket();
+});
+
+function tkSubmit() {
+  if (!_tk) return;
+  var sb = document.getElementById('tk-submit');
+  var msg = document.getElementById('tk-msg');
+  var csrf = document.querySelector('#tk-overlay [name=csrfmiddlewaretoken]');
+  sb.disabled = true; sb.textContent = 'Placing…';
+  fetch('/autotrade/api/futures/scanner-order/', {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf ? csrf.value : ''},
+    body: JSON.stringify({
+      mode: 'PAPER', symbol: _tk.sym, direction: _tk.side,
+      lots: parseInt(document.getElementById('tk-lots').value, 10) || 1,
+      sl_pct: parseFloat(document.getElementById('tk-sl').value),
+      target_pct: parseFloat(document.getElementById('tk-tgt').value)
+    })
+  })
+  .then(function(r) { return r.json().catch(function() { return {ok: false, error: 'Unexpected server response (' + r.status + ')'}; }); })
+  .then(function(d) {
+    msg.hidden = false;
+    if (d.ok) {
+      msg.className = 'tk-msg ok';
+      msg.innerHTML = '✓ ' + esc(d.message) + '<br><a href="/autotrade/futures/">View open positions →</a>';
+      sb.textContent = 'Placed ✓';
+    } else {
+      msg.className = 'tk-msg err';
+      msg.textContent = d.error || 'Order was not placed.';
+      sb.disabled = false; sb.textContent = 'Place paper order';
+    }
+  })
+  .catch(function() {
+    msg.hidden = false; msg.className = 'tk-msg err';
+    msg.textContent = 'Network error — order status unknown. Check open positions before retrying.';
+    sb.disabled = false; sb.textContent = 'Place paper order';
+  });
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+updateBestScoreFromRows();
+restoreFilters();
 
 // ── Heatmap toggle ────────────────────────────────────────────────────────────
 function toggleHeatmap() {

@@ -498,6 +498,7 @@ def option_chain(request):
             cache_payload=_quote_payload,
             cache_age_seconds=_quote_age,
             direct=_direct,
+            source_signal=master_signal,
         )
         _plan = buyer_setup["trade_plan"]
         _market = buyer_setup["option_market_data"]
@@ -525,47 +526,42 @@ def option_chain(request):
         }
 
     # ── Top Strike Rankings ──────────────────────────────────────────────
-    top_ce, top_pe = [], []
-    for r in option_data:
-        if atm_strike - step * 5 <= r["strikePrice"] <= atm_strike + step * 5:
-            ce_s = min(
-                100,
-                (
-                    r["call_oi_pct"] * 20
-                    + (r["call_oi"] / max(max_coi, 1)) * 30
-                    + max(0, 100 - r["call_iv_pct"]) * 0.15 * 20
-                    + r["ce_delta"] * 40
-                    if r["ce_delta"] >= 0
-                    else 0
-                ),
-            )
-            pe_s = min(
-                100,
-                r["put_oi_pct"] * 20
-                + (r["put_oi"] / max(max_poi, 1)) * 30
-                + max(0, 100 - r["put_iv_pct"]) * 0.15 * 20
-                + abs(r["pe_delta"]) * 40,
-            )
-            top_ce.append(
-                {
-                    "strike": int(r["strikePrice"]),
-                    "score": round(ce_s, 1),
-                    "ltp": r["call_ltp"],
-                    "oi": r["call_oi"],
-                    "iv": r["call_iv"],
-                }
-            )
-            top_pe.append(
-                {
-                    "strike": int(r["strikePrice"]),
-                    "score": round(pe_s, 1),
-                    "ltp": r["put_ltp"],
-                    "oi": r["put_oi"],
-                    "iv": r["put_iv"],
-                }
-            )
-    top_ce.sort(key=lambda x: x["score"], reverse=True)
-    top_pe.sort(key=lambda x: x["score"], reverse=True)
+    # Option writers defend strikes with the most open interest: the biggest
+    # CALL OI at/above spot caps the upside (resistance), the biggest PUT OI
+    # at/below spot floors the downside (support). The previous composite
+    # score multiplied a 0–100 percentage by 20, so every strike capped at
+    # 100 and the list came out in plain strike order.
+    _win = step * 12
+    _ce_rows = [r for r in option_data
+                if r.get("call_oi") and atm_strike <= r["strikePrice"] <= atm_strike + _win]
+    _pe_rows = [r for r in option_data
+                if r.get("put_oi") and atm_strike - _win <= r["strikePrice"] <= atm_strike]
+    _ce_max = max((r["call_oi"] for r in _ce_rows), default=0) or 1
+    _pe_max = max((r["put_oi"] for r in _pe_rows), default=0) or 1
+    top_ce = [
+        {
+            "strike": int(r["strikePrice"]),
+            "score": round(r["call_oi"] / _ce_max * 100, 1),
+            "ltp": r["call_ltp"],
+            "oi": r["call_oi"],
+            "iv": r["call_iv"],
+            "dist": int(r["strikePrice"] - underlying) if underlying else None,
+        }
+        for r in _ce_rows
+    ]
+    top_pe = [
+        {
+            "strike": int(r["strikePrice"]),
+            "score": round(r["put_oi"] / _pe_max * 100, 1),
+            "ltp": r["put_ltp"],
+            "oi": r["put_oi"],
+            "iv": r["put_iv"],
+            "dist": int(underlying - r["strikePrice"]) if underlying else None,
+        }
+        for r in _pe_rows
+    ]
+    top_ce.sort(key=lambda x: x["oi"], reverse=True)
+    top_pe.sort(key=lambda x: x["oi"], reverse=True)
     # Add breakeven to top strike items (can't do subtraction in Django templates)
     for item in top_ce:
         item["ce_breakeven"] = round(item["strike"] + item["ltp"])
@@ -767,6 +763,7 @@ def option_chain(request):
         _strat_labels = {
             "TREND": "Trend", "SCALP": "Scalp", "VOLPROFILE": "Vol Profile",
             "SMARTMONEY": "Smart Money", "NIGHTPLAN": "Night Plan", "HARMONICS": "Harmonics",
+            "OCCHAIN": "Option Chain", "NEWS": "News",
         }
         for s in (
             _TS_oc.objects.filter(

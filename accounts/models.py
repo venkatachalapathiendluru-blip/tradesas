@@ -25,6 +25,20 @@ class UserProfile(models.Model):
     # Quick-login PIN (hashed) — 4-8 chars, set by user in Profile → Settings
     login_pin_hash = models.CharField(max_length=256, blank=True, null=True)
     login_pin_enabled = models.BooleanField(default=False)
+    # Notification preferences (Trader Profile → Notifications). Critical
+    # safety alerts (positions that could not be closed) ignore these.
+    notify_signals = models.BooleanField(
+        default=True, help_text="Telegram signal broadcasts (entries, SL/target hits)"
+    )
+    notify_telegram = models.BooleanField(
+        default=True, help_text="Master switch for all non-critical Telegram messages"
+    )
+    notify_morning_digest = models.BooleanField(
+        default=True, help_text="9 AM morning digest email"
+    )
+    notify_order_alerts = models.BooleanField(
+        default=True, help_text="Telegram message when own AutoTrade opens / closes"
+    )
 
     def set_login_pin(self, raw_pin):
         self.login_pin_hash = make_password(raw_pin)
@@ -350,6 +364,44 @@ class TradeSignal(models.Model):
     atm = models.IntegerField()
     strike = models.IntegerField()
 
+    # ── Immutable exact-contract identity (forensic audit 2026-09-17) ───
+    # The signal is only actionable against ONE specific expiry/key. Without
+    # these fields a later consumer (resolution, paper auto-fill, UI quote)
+    # cannot prove it is looking at the same contract that generated the
+    # entry/target levels. Index+strike+side alone is NOT full identity.
+    expiry = models.DateField(
+        null=True, blank=True, db_index=True,
+        help_text="Exact contract expiry (IST date) the signal levels were built for",
+    )
+    exchange_segment = models.CharField(
+        max_length=16, blank=True, default="",
+        help_text="NSE_FO or BSE_FO — unambiguous exchange/segment",
+    )
+    instrument_key = models.CharField(
+        max_length=64, blank=True, default="", db_index=True,
+        help_text="Exact immutable instrument key (e.g. NSE_FO|69797) at generation",
+    )
+    lot_size = models.IntegerField(
+        null=True, blank=True,
+        help_text="Contract lot size in force at signal generation time",
+    )
+    # Accepted-premium quote provenance: when was the exact quote that the
+    # entry/target levels were computed from actually observed, and how old
+    # was the carrier cache at that instant. This is what makes the
+    # signal → buyer_setup → entry → exit chain auditable.
+    quote_observed_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Instant the accepted premium quote was observed (payload time)",
+    )
+    quote_age_s = models.FloatField(
+        null=True, blank=True,
+        help_text="Cache-wrapper refresh age in seconds at generation",
+    )
+    quote_source = models.CharField(
+        max_length=32, blank=True, default="",
+        help_text="Quote source label (upstox / angelone / …)", 
+    )
+
     entry_lo = models.FloatField()
     entry_hi = models.FloatField()
     target1 = models.FloatField()
@@ -370,7 +422,8 @@ class TradeSignal(models.Model):
     is_sent_telegram = models.BooleanField(default=False)
 
     # Signal type — MAIN (swing, 1-session hold) or SCALP (quick 10–20 pt, 15 min)
-    SIGNAL_TYPE_CHOICES = [("MAIN", "Main Swing"), ("SCALP", "Scalp")]
+    # NEWS is written at runtime by marketdata.secondary_signal_tasks (NEWS engine).
+    SIGNAL_TYPE_CHOICES = [("MAIN", "Main Swing"), ("SCALP", "Scalp"), ("NEWS", "News")]
     signal_type = models.CharField(
         max_length=10, choices=SIGNAL_TYPE_CHOICES, default="MAIN"
     )
@@ -384,6 +437,12 @@ class TradeSignal(models.Model):
         ("SMARTMONEY", "Smart Money Signal"),
         ("NIGHTPLAN", "Long-Time Signal"),
         ("HARMONICS", "Harmonics Signal"),
+        # OCCHAIN has been written at runtime by marketdata.oc_chain_engine
+        # since it shipped but was never declared here, so it never appeared in
+        # the signal-log filter and rendered as a raw "OCCHAIN" string in the
+        # option-chain quick-execute menu.
+        ("OCCHAIN", "Option Chain Signal"),
+        ("NEWS", "News Signal"),
     ]
     strategy_source = models.CharField(
         max_length=20,

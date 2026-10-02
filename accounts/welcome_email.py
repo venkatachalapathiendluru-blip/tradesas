@@ -141,7 +141,10 @@ def send_welcome_email(user):
             send_mail(
                 subject="Welcome to TradeAssist — Your F&O Edge Starts Here ⚡",
                 message=WELCOME_TEXT.format(first_name=first_name),
-                html_message=WELCOME_HTML.format(first_name=first_name),
+                # .replace, not .format: the inline CSS braces ({margin:0…})
+                # made .format raise KeyError('margin') — no welcome email
+                # was ever delivered.
+                html_message=WELCOME_HTML.replace("{first_name}", first_name),
                 from_email=getattr(
                     settings, "DEFAULT_FROM_EMAIL", "noreply@tradeassist.app"
                 ),

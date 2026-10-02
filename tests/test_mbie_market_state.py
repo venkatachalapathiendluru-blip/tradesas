@@ -95,7 +95,7 @@ def data_cache_for(index="NIFTY", **overrides):
         "total_call_oi": 1200000,
         "total_put_oi": 980000,
         "source": "upstox",
-        "ts": "2026-09-10T14:30:00",
+        "ts": datetime.now(timezone.utc).isoformat(),
         "chain": {},
     }
     d.update(overrides)
@@ -392,6 +392,7 @@ class TestSnapshotIntegration:
         mocks["_get_stability"].return_value = {"score": 80, "label": "STABLE"}
 
         fixed_now = datetime(2026, 9, 10, 12, 0, 0, tzinfo=timezone.utc)
+        mocks["_dc_get"].return_value["ts"] = fixed_now.isoformat()
         ms1 = snapshot("NIFTY", now=fixed_now)
         ms2 = snapshot("NIFTY", now=fixed_now)
 

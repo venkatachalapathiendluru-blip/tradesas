@@ -26,7 +26,7 @@ from typing import Any, Dict, Optional, Tuple
 
 logger = logging.getLogger("copytrade.trade_memory_bridge")
 
-_LOT_FALLBACK = {"NIFTY": 65, "SENSEX": 10, "BANKNIFTY": 15}
+_LOT_FALLBACK = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}
 
 
 def _lot_size(index: str) -> int:

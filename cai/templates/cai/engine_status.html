@@ -1,0 +1,77 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load cai_ui %}
+{% block title %}Engine Status — CAI Loop{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'cai/css/cai_ui.css' %}">
+
+<div class="cai-wrap" style="max-width:980px;">
+  <div class="cai-hdr">
+    <div>
+      <h1><i class="bi bi-activity" style="color:var(--blue)"></i> AI Engine Status</h1>
+      <div class="sub">Provider reachability · when all AI providers fail, deterministic rules keep the loop running.</div>
+    </div>
+    <a href="{% url 'cai:dashboard' %}" class="cai-subnav"><i class="bi bi-arrow-left"></i> CAI Dashboard</a>
+  </div>
+
+  <div class="cai-panel">
+    <h3>Providers</h3>
+    <div class="prov" style="background:transparent;border:none;padding:0;">
+      <div class="row">
+        <div><b>NVIDIA NIM</b> (primary)</div>
+        <div class="mono">
+          {% if health.nvidia.available %}
+            <span class="health-badge ready">● Ready</span>
+          {% else %}
+            <span class="health-badge unavailable">● Unavailable</span>
+          {% endif %}
+          {% if health.nvidia.model %} · {{ health.nvidia.model }}{% endif %}
+          {% if health.nvidia.detail %}<span style="color:var(--muted-2);"> — {{ health.nvidia.detail }}</span>{% endif %}
+        </div>
+      </div>
+      <div class="row">
+        <div><b>Ollama local</b> (fallback)</div>
+        <div class="mono">
+          {% if health.ollama.available %}
+            <span class="health-badge ready">● Ready</span>
+          {% elif health.ollama.configured %}
+            <span class="health-badge unavailable">● Configured but unavailable</span>
+          {% else %}
+            <span class="health-badge degraded">● Not configured</span>
+          {% endif %}
+          {% if health.ollama.model %} · {{ health.ollama.model }}{% endif %}
+        </div>
+      </div>
+      <div class="row">
+        <div style="color:var(--muted-2);font-size:12px;">When both fail, the deterministic <b>rules</b> engine produces findings instead — the loop never stalls.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cai-panel">
+    <h3>Recent provider calls <span class="h-count">{{ last_calls|length }}</span></h3>
+    <div class="ftable-wrap">
+      <table class="ftable">
+        <thead><tr><th>Time</th><th>Type</th><th>Provider</th><th>Model</th><th>Status</th><th>Latency</th><th>Detail</th></tr></thead>
+        <tbody>
+          {% for c in last_calls %}
+          <tr>
+            <td class="mono">{{ c.created_at|date:"d M H:i:s" }}</td>
+            <td>{{ c.call_type|human_status }}</td>
+            <td>{{ c.provider|default:"—" }}</td>
+            <td class="mono">{{ c.model|default:"—" }}</td>
+            <td>{% if c.success %}<span class="health-badge ready">OK</span>{% else %}<span class="health-badge unavailable">FAIL</span>{% endif %}</td>
+            <td class="mono">{{ c.latency_ms|floatformat:0 }}ms</td>
+            <td style="color:var(--muted-2);font-size:11px;">{{ c.error_category|default:"" }}{% if c.error_detail %}: {{ c.error_detail }}{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="7">
+            <div class="cai-empty"><div class="t">No AI calls yet</div><div class="s">Provider calls are logged as audits run. When rules-only audits run, the provider is left blank.</div></div>
+          </td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}

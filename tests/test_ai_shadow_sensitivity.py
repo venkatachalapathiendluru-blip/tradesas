@@ -40,6 +40,7 @@ import pytest
 from marketdata import master_signal_engine as _mse
 from tests.ai_shadow_helpers import (
     LIVE_DATA_BUILDERS,
+    pinned_datetime_module,
     ai_vote,
     build_deterministic_field,
     confidence_label,
@@ -545,6 +546,9 @@ class TestRealEngineParity:
         for name in LIVE_DATA_BUILDERS:
             monkeypatch.setattr(_mse, name, lambda *a, **k: None)
         monkeypatch.setattr(_mse, "_is_market_hours", lambda: True)
+        # The helper path is evaluated for TUESDAY; pin the engine's wall clock
+        # to the same weekday so the Wednesday penalty cannot diverge them.
+        monkeypatch.setattr(_mse, "dt", pinned_datetime_module())
 
     def _engine_call(self, cs):
         return _mse.compute_master_signal(

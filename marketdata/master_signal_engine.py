@@ -59,6 +59,8 @@ _MARKET_STRUCTURE_KEYS = {
     "gex",
     "trap",
     "tre",
+    "storm",
+    "overnight",
 }
 
 
@@ -2015,8 +2017,34 @@ def _build_macro_news_signal() -> Optional[dict]:
         from marketdata.news_engine import get_news_intelligence
 
         bundle = get_news_intelligence()
-        cats = bundle.get("categories", {})
-        score = bundle.get("score", 50)
+        # Contract fix (no new semantics, no new weights, no new thresholds):
+        # get_news_intelligence() returns
+        #   {articles, sentiment, high_impact_alert, news_sentiment_score,
+        #    last_updated, total_count}
+        # It has never returned a top-level "categories" tally or a top-level
+        # "score". Reading those keys always produced {} and 50, so
+        # active_macro was always [] and this weight-8 signal could never fire.
+        #
+        # Both inputs are now read from the canonical keys that already exist:
+        #   * the 0-100 mood score -> bundle["news_sentiment_score"]
+        #     (equivalently bundle["sentiment"]["score"])
+        #   * the per-category tally -> counted from each article's existing
+        #     "categories" list. Every threshold below (>=2 macro categories,
+        #     deviation <= -10 / >= 10) and the _W["macro_news"] = 8 weight are
+        #     unchanged. If the canonical score is absent the signal stays
+        #     silent rather than assuming a neutral 50.
+        score_raw = bundle.get("news_sentiment_score")
+        if score_raw is None:
+            return None
+        try:
+            score = float(score_raw)
+        except (TypeError, ValueError):
+            return None
+
+        cats: dict = {}
+        for _art in bundle.get("articles") or []:
+            for _cat in _art.get("categories") or []:
+                cats[_cat] = cats.get(_cat, 0) + 1
 
         macro_cats = {
             "FED_POLICY",
@@ -2040,7 +2068,7 @@ def _build_macro_news_signal() -> Optional[dict]:
                 "BEARISH",
                 " + ".join(active_macro[:2]),
                 f"Macro bearish news active: {', '.join(active_macro)}. "
-                f"News sentiment {score}/100 — institutional risk-off triggered.",
+                f"News sentiment {score:g}/100 — institutional risk-off triggered.",
             )
         if len(active_macro) >= 2 and deviation >= 10:
             return _sig(
@@ -2049,7 +2077,7 @@ def _build_macro_news_signal() -> Optional[dict]:
                 "BULLISH",
                 " + ".join(active_macro[:2]),
                 f"Macro bullish news: {', '.join(active_macro)}. "
-                f"News sentiment {score}/100 — risk-on environment.",
+                f"News sentiment {score:g}/100 — risk-on environment.",
             )
         return None
     except Exception:
@@ -2593,6 +2621,30 @@ def missed_entry_recovery(
 # ─────────────────────────────────────────────────────────────────
 
 
+def _build_storm_day_signal(index: str) -> Optional[dict]:
+    """
+    #25 — Storm-Day / Overnight-OI pre-load.
+
+    Phase A (pre-open): reads the last completed session's stored full option
+    chain (OISnapshot) → evening structural lean (weight ±6).
+    Phase B (live, confirmed): early-session storm confirmation (gap + no
+    reclaim + velocity/break) → STRONG directional signal (weight ±12) that
+    decisively flips the master engine toward PE/CE.
+    """
+    try:
+        from marketdata.storm_day import sub_signal as _storm_sub_signal
+
+        return _storm_sub_signal(index)
+    except Exception as exc:
+        logger.debug("storm_day sub_signal %s failed: %s", index, exc)
+        return None
+
+
+# ─────────────────────────────────────────────────────────────────
+# compute_master_signal — aggregate all sub-signals
+# ─────────────────────────────────────────────────────────────────
+
+
 def compute_master_signal(
     index: str,
     spot: float,
@@ -2708,6 +2760,7 @@ def compute_master_signal(
         _build_tre_signal(
             index
         ),  # #24: Trade Readiness Engine (MSE+IDE+VPIE consensus, second opinion)
+        _build_storm_day_signal(index),  # #25: Storm-Day (overnight OI pre-load + live storm confirmation)
     ]
     signals = [s for s in raw if s is not None]
 
@@ -3606,6 +3659,21 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
         },
     ]
 
+    signal_instrument_key = ""
+    signal_exchange_segment = ""
+    try:
+        signal_row = chain.get(int(strike), {}) or {}
+        signal_instrument_key = str(
+            signal_row.get(
+                "call_instrument_key" if trade_side == "CE" else "put_instrument_key"
+            )
+            or ""
+        ).strip()
+        if "|" in signal_instrument_key:
+            signal_exchange_segment = signal_instrument_key.split("|", 1)[0]
+    except Exception:
+        pass
+
     signal.update(
         {
             "index": index,
@@ -3618,6 +3686,8 @@ def generate_trade_signal_for_index(index: str) -> Optional[dict]:
             "pcr": pcr,
             "dte": dte,
             "expiry": expiry,
+            "instrument_key": signal_instrument_key,
+            "exchange_segment": signal_exchange_segment,
             "trade_side": trade_side,
             "strike": strike,
             "premium": premium,

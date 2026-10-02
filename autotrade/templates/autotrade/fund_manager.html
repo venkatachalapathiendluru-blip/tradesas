@@ -16,13 +16,13 @@
 .client-table { width:100%; border-collapse:collapse; font-size:.85rem; }
 .client-table th { background:rgba(59,130,246,.08); color:var(--muted); font-weight:600; font-size:.72rem;
   text-transform:uppercase; letter-spacing:.06em; padding:.7rem 1rem; text-align:left; }
-.client-table td { padding:.75rem 1rem; border-bottom:1px solid rgba(255,255,255,.04); vertical-align:middle; }
-.client-table tr:hover td { background:rgba(255,255,255,.02); }
+.client-table td { padding:.75rem 1rem; border-bottom:1px solid var(--border,rgba(255,255,255,.04)); vertical-align:middle; }
+.client-table tr:hover td { background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); }
 
 .status-badge { display:inline-block; padding:.2rem .7rem; border-radius:20px; font-size:.72rem; font-weight:600; }
-.status-active   { background:rgba(34,197,94,.12); color:#22c55e; border:1px solid rgba(34,197,94,.25); }
-.status-paused   { background:rgba(234,179,8,.12);  color:#eab308; border:1px solid rgba(234,179,8,.25); }
-.status-terminated { background:rgba(239,68,68,.12); color:#ef4444; border:1px solid rgba(239,68,68,.25); }
+.status-active   { background:rgba(34,197,94,.12); color:light-dark(#15803D,#22c55e); border:1px solid rgba(34,197,94,.25); }
+.status-paused   { background:rgba(234,179,8,.12);  color:light-dark(#B45309,#eab308); border:1px solid rgba(234,179,8,.25); }
+.status-terminated { background:rgba(239,68,68,.12); color:light-dark(#B91C1C,#ef4444); border:1px solid rgba(239,68,68,.25); }
 
 .broker-chip { display:inline-block; padding:.15rem .55rem; border-radius:6px; font-size:.7rem; font-weight:700;
   background:rgba(59,130,246,.12); color:var(--blue); border:1px solid rgba(59,130,246,.2); text-transform:uppercase; }
@@ -38,7 +38,7 @@
 
 .trade-hist-table { width:100%; border-collapse:collapse; font-size:.83rem; }
 .trade-hist-table th { background:rgba(59,130,246,.06); color:var(--muted); font-size:.7rem; text-transform:uppercase; padding:.6rem .9rem; }
-.trade-hist-table td { padding:.65rem .9rem; border-bottom:1px solid rgba(255,255,255,.04); }
+.trade-hist-table td { padding:.65rem .9rem; border-bottom:1px solid var(--border,rgba(255,255,255,.04)); }
 
 .fm-section { background:var(--s1); border:1px solid var(--border); border-radius:12px; padding:1.5rem; margin-bottom:1.5rem; }
 .section-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:1.2rem; }
@@ -176,6 +176,11 @@
         <input type="number" name="strike" placeholder="e.g. 24000" step="50"
                style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;font-size:.85rem;width:100%;">
       </div>
+      <div class="form-group" style="flex:1;min-width:110px;">
+        <label>Signal ID</label>
+        <input type="number" name="signal_id" placeholder="TradeSignal id" min="1" required
+               style="background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;font-size:.85rem;width:100%;">
+      </div>
       <div class="form-group" style="flex:0;min-width:80px;">
         <label>Ref Lots</label>
         <input type="number" name="lots" value="1" min="1"
@@ -259,9 +264,9 @@
           <td>{{ t.clients_filled }}/{{ t.clients_total }}</td>
           <td>
             <span style="padding:.2rem .7rem;border-radius:20px;font-size:.72rem;font-weight:600;
-              {% if t.status == 'complete' %}background:rgba(34,197,94,.12);color:#22c55e;border:1px solid rgba(34,197,94,.2);
-              {% elif t.status == 'partial' %}background:rgba(234,179,8,.12);color:#eab308;border:1px solid rgba(234,179,8,.2);
-              {% else %}background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.2);{% endif %}">
+              {% if t.status == 'complete' %}background:rgba(34,197,94,.12);color:light-dark(#15803D,#22c55e);border:1px solid rgba(34,197,94,.2);
+              {% elif t.status == 'partial' %}background:rgba(234,179,8,.12);color:light-dark(#B45309,#eab308);border:1px solid rgba(234,179,8,.2);
+              {% else %}background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#ef4444);border:1px solid rgba(239,68,68,.2);{% endif %}">
               {{ t.status|title }}
             </span>
           </td>

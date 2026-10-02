@@ -10,19 +10,19 @@
 .plan-row{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--b);}
 .plan-row:last-child{border-bottom:none;}
 .plan-pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase;}
-.pill-monthly,.pill-pro{background:rgba(59,130,246,.15);color:#60a5fa;}
-.pill-yearly{background:rgba(34,197,94,.15);color:#4ade80;}
-.pill-daily{background:rgba(234,179,8,.15);color:#facc15;}
-.pill-free{background:rgba(100,116,139,.15);color:#94a3b8;}
+.pill-monthly,.pill-pro{background:rgba(59,130,246,.15);color:light-dark(#1D4ED8,#60a5fa);}
+.pill-yearly{background:rgba(34,197,94,.15);color:light-dark(#047857,#4ade80);}
+.pill-daily{background:rgba(234,179,8,.15);color:light-dark(#B45309,#facc15);}
+.pill-free{background:rgba(100,116,139,.15);color:var(--text-3,#94a3b8);}
 .rev-panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;margin-bottom:20px;}
 .rev-panel-hdr{padding:14px 18px;font-weight:700;font-size:14px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;}
 .adm-table{width:100%;border-collapse:collapse;font-size:13px;}
 .adm-table th{background:var(--bg-card);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:10px 14px;text-align:left;border-bottom:2px solid var(--b);}
 .adm-table td{padding:10px 14px;border-bottom:1px solid var(--b);}
 .adm-table tr:hover td{background:rgba(59,130,246,.04);}
-.st-active{color:#4ade80;}
-.st-trial{color:#facc15;}
-.st-expired,.st-cancelled{color:#f87171;}
+.st-active{color:light-dark(#047857,#4ade80);}
+.st-trial{color:light-dark(#B45309,#facc15);}
+.st-expired,.st-cancelled{color:light-dark(#B91C1C,#f87171);}
 .mrr-highlight{background:linear-gradient(135deg,rgba(59,130,246,.12),rgba(139,92,246,.08));border-color:rgba(59,130,246,.3);}
 @media(max-width:800px){.rev-grid{grid-template-columns:repeat(2,1fr);}}
 {% endblock %}
@@ -43,17 +43,17 @@
 <!-- MRR / ARR -->
 <div class="rev-grid">
   <div class="rev-kpi mrr-highlight">
-    <div class="rev-kpi-val" style="color:#60a5fa;">₹{{ mrr|floatformat:0 }}</div>
+    <div class="rev-kpi-val" style="color:light-dark(#1D4ED8,#60a5fa);">₹{{ mrr|floatformat:0 }}</div>
     <div class="rev-kpi-lbl">MRR (Monthly Recurring)</div>
     <div class="rev-kpi-sub">Current run-rate from active plans</div>
   </div>
   <div class="rev-kpi">
-    <div class="rev-kpi-val" style="color:#a78bfa;">₹{{ arr|floatformat:0 }}</div>
+    <div class="rev-kpi-val" style="color:light-dark(#6D28D9,#a78bfa);">₹{{ arr|floatformat:0 }}</div>
     <div class="rev-kpi-lbl">ARR (Annual Run Rate)</div>
     <div class="rev-kpi-sub">MRR × 12</div>
   </div>
   <div class="rev-kpi">
-    <div class="rev-kpi-val" style="color:#4ade80;">{{ active_total }}</div>
+    <div class="rev-kpi-val" style="color:light-dark(#047857,#4ade80);">{{ active_total }}</div>
     <div class="rev-kpi-lbl">Active Paid Subscribers</div>
     <div class="rev-kpi-sub">{{ trial_total }} in trial · {{ churned_total }} churned</div>
   </div>
@@ -84,7 +84,7 @@
         <div style="font-size:11px;color:var(--muted);">active subs</div>
       </div>
       <div style="text-align:right;min-width:80px;">
-        <div style="font-family:var(--mono);font-weight:700;font-size:14px;{% if ps.revenue > 0 %}color:#4ade80;{% else %}color:var(--muted);{% endif %}">
+        <div style="font-family:var(--mono);font-weight:700;font-size:14px;{% if ps.revenue > 0 %}color:light-dark(#047857,#4ade80);{% else %}color:var(--muted);{% endif %}">
           {% if ps.revenue > 0 %}₹{{ ps.revenue }}{% else %}—{% endif %}
         </div>
         <div style="font-size:11px;color:var(--muted);">period rev.</div>
@@ -96,10 +96,10 @@
       <span style="font-weight:700;font-size:13px;">Total Active Paid</span>
       <span></span>
       <div style="text-align:right;">
-        <span style="font-family:var(--mono);font-weight:800;font-size:16px;color:#60a5fa;">{{ active_total }}</span>
+        <span style="font-family:var(--mono);font-weight:800;font-size:16px;color:light-dark(#1D4ED8,#60a5fa);">{{ active_total }}</span>
       </div>
       <div style="text-align:right;">
-        <span style="font-family:var(--mono);font-weight:800;font-size:14px;color:#4ade80;">₹{{ mrr|floatformat:0 }}<span style="font-size:11px;color:var(--muted);">/mo</span></span>
+        <span style="font-family:var(--mono);font-weight:800;font-size:14px;color:light-dark(#047857,#4ade80);">₹{{ mrr|floatformat:0 }}<span style="font-size:11px;color:var(--muted);">/mo</span></span>
       </div>
     </div>
   </div>
@@ -109,19 +109,19 @@
     <div class="rev-panel-hdr">Subscriber Health</div>
     <div style="padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px;">
       <div style="text-align:center;padding:14px;background:rgba(34,197,94,.07);border-radius:10px;">
-        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#4ade80;">{{ active_total }}</div>
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:light-dark(#047857,#4ade80);">{{ active_total }}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:4px;">Active Paid</div>
       </div>
       <div style="text-align:center;padding:14px;background:rgba(234,179,8,.07);border-radius:10px;">
-        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#facc15;">{{ trial_total }}</div>
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:light-dark(#B45309,#facc15);">{{ trial_total }}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:4px;">In Trial</div>
       </div>
       <div style="text-align:center;padding:14px;background:rgba(248,113,113,.07);border-radius:10px;">
-        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#f87171;">{{ churned_total }}</div>
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:light-dark(#B91C1C,#f87171);">{{ churned_total }}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:4px;">Churned</div>
       </div>
       <div style="text-align:center;padding:14px;background:rgba(59,130,246,.07);border-radius:10px;">
-        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:#60a5fa;">{{ new_this_month }}</div>
+        <div style="font-size:24px;font-weight:800;font-family:var(--mono);color:light-dark(#1D4ED8,#60a5fa);">{{ new_this_month }}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:4px;">New This Month</div>
       </div>
     </div>
@@ -131,7 +131,7 @@
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:12px;">
           <span style="color:var(--muted);">Monthly Pro</span><span style="font-family:var(--mono);font-weight:700;">₹2,999 / mo</span>
           <span style="color:var(--muted);">Yearly Pro</span><span style="font-family:var(--mono);font-weight:700;">₹27,999 / yr</span>
-          <span style="color:var(--muted);">Annual savings</span><span style="font-family:var(--mono);font-weight:700;color:#4ade80;">22%</span>
+          <span style="color:var(--muted);">Annual savings</span><span style="font-family:var(--mono);font-weight:700;color:light-dark(#047857,#4ade80);">22%</span>
         </div>
       </div>
     </div>

@@ -6,61 +6,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>🎯 Option Trading Terminal - {{ index|default:"NIFTY" }}</title>
 
-  <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tailwind CSS — compiled locally (cdn.tailwindcss.com no longer resolves).
+       Theme (primary/success/danger, Inter, fade-in/slide-up) lives in
+       tailwind.reversal.config.js. Rebuild:
+       frontend/node_modules/.bin/tailwindcss -c tailwind.reversal.config.js
+         -o option_reversal/static/option_reversal/css/reversal.css --minify -->
+  <link rel="stylesheet" href="{% static 'option_reversal/css/reversal.css' %}">
 
   <!-- Font Awesome -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
   <!-- Google Fonts -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-
-  <!-- Custom Tailwind Config -->
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            primary: {
-              50: '#f0f4ff',
-              100: '#e0e9ff',
-              500: '#667eea',
-              600: '#5568d3',
-              700: '#4c5fc7',
-            },
-            success: {
-              50: '#f0fdf4',
-              500: '#10b981',
-              600: '#059669',
-            },
-            danger: {
-              50: '#fef2f2',
-              500: '#ef4444',
-              600: '#dc2626',
-            }
-          },
-          fontFamily: {
-            sans: ['Inter', 'sans-serif'],
-          },
-          animation: {
-            'fade-in': 'fadeIn 0.5s ease-in',
-            'slide-up': 'slideUp 0.5s ease-out',
-            'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
-          },
-          keyframes: {
-            fadeIn: {
-              '0%': { opacity: '0' },
-              '100%': { opacity: '1' },
-            },
-            slideUp: {
-              '0%': { transform: 'translateY(20px)', opacity: '0' },
-              '100%': { transform: 'translateY(0)', opacity: '1' },
-            },
-          },
-        },
-      },
-    }
-  </script>
 
   <style>
     body {
@@ -657,5 +614,6 @@
     });
   </script>
 
+{% include 'marketdata/_news_alert_toast.html' %}
 </body>
 </html>

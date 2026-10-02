@@ -121,9 +121,14 @@ def capture_orderflow(index: str) -> int:
         if abs(strike - atm) > radius:
             continue
 
-        for side, ltp_k, bid_k, ask_k, vol_k, oi_k, iv_k in [
-            ("CE", "ce", "call_bid", "call_ask", "call_vol", "ce_oi", "ce_iv"),
-            ("PE", "pe", "put_bid", "put_ask", "put_vol", "pe_oi", "put_iv"),
+        # Immutable exact-contract identity, taken verbatim from the canonical
+        # cache. `cache_expiry_date` returns None when the provider supplied no
+        # parseable expiry — identity is preserved as absent, never fabricated.
+        expiry_date = data_cache.cache_expiry_date(row.get("expiry"))
+
+        for side, ltp_k, bid_k, ask_k, vol_k, oi_k, iv_k, key_k in [
+            ("CE", "ce", "call_bid", "call_ask", "call_vol", "ce_oi", "ce_iv", "call_instrument_key"),
+            ("PE", "pe", "put_bid", "put_ask", "put_vol", "pe_oi", "put_iv", "put_instrument_key"),
         ]:
             ltp = float(row.get(ltp_k, 0) or 0)
             bid = float(row.get(bid_k, 0) or 0)
@@ -164,6 +169,8 @@ def capture_orderflow(index: str) -> int:
                     strike=strike,
                     side=side,
                     timestamp=now,
+                    expiry=expiry_date,
+                    instrument_key=row.get(key_k) or "",
                     ltp=ltp,
                     bid=bid,
                     ask=ask,

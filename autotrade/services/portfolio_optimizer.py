@@ -212,6 +212,7 @@ def compute_kelly_sizing(user, index: str, cfg=None) -> int:
             ago = timezone.now() - datetime.timedelta(days=30)
             resolved = list(TradeSignal.objects.filter(
                 index=index.upper(),
+                strategy_source="TREND",  # execution-authoritative source only
                 generated_at__gte=ago,
                 outcome__in=("WIN_T1", "WIN_T2", "LOSS", "EXPIRED"),
             ).values("outcome", "pnl_pct"))

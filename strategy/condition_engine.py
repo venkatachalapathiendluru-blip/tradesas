@@ -92,8 +92,12 @@ class ConditionEngine:
             from accounts.models import TradeSignal
 
             sig = (
+                # Execution-adjacent: only the primary (TREND) source is an
+                # execution authority; secondary engines incl. NEWS are
+                # evidence only (see secondary_signal_tasks._gated_create).
                 TradeSignal.objects.filter(
-                    index=self.index, valid_until__gte=timezone.now()
+                    index=self.index, valid_until__gte=timezone.now(),
+                    strategy_source="TREND", direction__in=["CE", "PE"],
                 )
                 .order_by("-created_at")
                 .first()

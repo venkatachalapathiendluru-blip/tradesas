@@ -34,6 +34,12 @@ from autotrade.services import order_reconciliation as rec
 from autotrade.services import execution_guard as eg
 from autotrade.services import live_readiness as lr
 
+
+@pytest.fixture(autouse=True)
+def _fast_live_bracket_enabled(settings):
+    """These tests pin the fast bracket's mechanics; it is off by default."""
+    settings.AUTOTRADE_FAST_LIVE_BRACKET = True
+
 _UTC = _dt.timezone.utc
 _FIXED_NOW = _dt.datetime(2026, 9, 8, 5, 30, 0, tzinfo=_UTC)  # 11:00 IST Tue
 
@@ -46,7 +52,10 @@ class FakeProfile:
     min_confidence = "LOW"
     max_open_trades = 5
     virtual_balance = 500000.0
-    user = SimpleNamespace(username="u1", id=1)
+    # Real Django users expose BOTH id and pk (pk is the primary-key accessor,
+    # id its value). fast_orders uses user.pk for the daily-contract claim and
+    # user.id for idempotency-key scoping — the double must expose both.
+    user = SimpleNamespace(username="u1", id=1, pk=1)
     username = "u1"
 
     def __init__(self, **kw):
@@ -168,6 +177,23 @@ def env(monkeypatch):
     # broker exactly once — mirroring the futures_gate fixture.
     monkeypatch.setattr(eg, "pre_trade_gate", lambda _i, paper_trade=False: (True, ""))
     monkeypatch.setattr(lr, "live_readiness", lambda _u, _p: (True, []))
+    # Isolate the REAL Redis-backed daily-contract claim so these broker-
+    # counting tests decide reachability via the quote gate + idempotency
+    # claim alone. Same in-memory pattern as test_forensic_collection_fixes
+    # (and test_day1_fixes): first claim per user/contract wins, later ones
+    # are refused — hermetic, no cross-run Redis state.
+    daily_claims = set()
+
+    def _claim_daily_contract(user_id, index, strike, option_type):
+        claim = (user_id, index, strike, option_type)
+        if claim in daily_claims:
+            return False
+        daily_claims.add(claim)
+        return True
+
+    monkeypatch.setattr(
+        "autotrade.services.quote_gate.claim_daily_contract", _claim_daily_contract
+    )
     db = CapturedDB()
     monkeypatch.setattr("autotrade.models.AutoTrade", db)
     broker = {"buy": 0, "sl": 0, "target": 0}
@@ -675,3 +701,107 @@ def test_ws_diagnostics_defaults():
 
     d = upstox_ws.ws_diagnostics()
     assert "reconnects" in d and "success_resets" in d
+
+
+# ── daily-contract claim semantics (real function, isolated cache) ──────────
+
+
+class _FakeCache:
+    """Mirrors django.core.cache.cache for ``add`` semantics only."""
+
+    def __init__(self, fail_add=False):
+        self.values = {}
+        self.timeouts = {}
+        self.fail_add = fail_add
+
+    def add(self, key, value, timeout=None):
+        if self.fail_add:
+            raise RuntimeError("redis down")
+        if key in self.values:
+            return False
+        self.values[key] = value
+        self.timeouts[key] = timeout
+        return True
+
+
+def _daily_contract_key(user_id, index, strike, option_type):
+    """Re-derive the exact Redis key claim_daily_contract builds (proves the
+    user/index/strike/option-type components actually participate)."""
+    import hashlib
+
+    from django.utils import timezone
+
+    identity = "|".join((
+        str(user_id),
+        timezone.localdate().isoformat(),
+        str(index or "").upper(),
+        str(strike),
+        str(option_type or "").upper(),
+    ))
+    return "execution:daily-contract:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
+
+
+def _install_fake_cache(monkeypatch, **kw):
+    fake = _FakeCache(**kw)
+    monkeypatch.setattr("django.core.cache.cache", fake)
+    return fake
+
+
+def test_claim_first_call_same_day_succeeds(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert _daily_contract_key(1, "NIFTY", 23650, "CE") in fake.values
+
+
+def test_claim_identical_same_day_duplicate_rejected(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is False
+
+
+def test_claim_different_contract_no_collision(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert qg.claim_daily_contract(1, "NIFTY", 23800, "CE") is True
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "PE") is True
+    assert len(fake.values) == 3
+
+
+def test_claim_key_scopes_user(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert qg.claim_daily_contract(2, "NIFTY", 23650, "CE") is True
+    assert _daily_contract_key(1, "NIFTY", 23650, "CE") in fake.values
+    assert _daily_contract_key(2, "NIFTY", 23650, "CE") in fake.values
+
+
+def test_claim_key_scopes_index(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert qg.claim_daily_contract(1, "SENSEX", 23650, "CE") is True
+    assert _daily_contract_key(1, "SENSEX", 23650, "CE") in fake.values
+
+
+def test_claim_key_scopes_strike(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert qg.claim_daily_contract(1, "NIFTY", 23800, "CE") is True
+    assert _daily_contract_key(1, "NIFTY", 23800, "CE") in fake.values
+
+
+def test_claim_key_scopes_option_type(monkeypatch):
+    fake = _install_fake_cache(monkeypatch)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "PE") is True
+    assert _daily_contract_key(1, "NIFTY", 23650, "PE") in fake.values
+
+
+def test_claim_cache_failure_fail_closed_and_explicit_ttl(monkeypatch):
+    fake = _install_fake_cache(monkeypatch, fail_add=True)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is False  # never crash → reserve
+    assert _daily_contract_key(1, "NIFTY", 23650, "CE") not in fake.values
+    # The TTL policy is explicit on the add call (no default-timeout reliance).
+    good = _FakeCache()
+    monkeypatch.setattr("django.core.cache.cache", good)
+    assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
+    assert good.timeouts[_daily_contract_key(1, "NIFTY", 23650, "CE")] == 172800

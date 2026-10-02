@@ -1,6 +1,9 @@
 from django.urls import path
 from django.views.generic import RedirectView
 from . import views
+from . import ai_studio_views
+from .news_analysis.api import news_analysis_v2_api
+from .news_ai.api import news_ai_api
 from django.conf import settings
 
 urlpatterns = [
@@ -19,10 +22,18 @@ urlpatterns = [
     # Summary popup (multi-language)
     path("summary_api", views.summary_api, name="summary_api"),
     path("news/", views.news_page, name="news_page"),
+    path("news/board/", views.news_board_ajax, name="news_board_ajax"),
+    path("news/predict/api/", views.news_predict_api, name="news_predict_api"),
     path("news/sector-sentiment/", views.sector_sentiment_view, name="sector_sentiment"),
     path("sector-screener/", views.sector_screener_view, name="sector_screener"),
     path("news/update/", views.update_news, name="update_news"),
+    path("news/ai/analyze-news/", ai_studio_views.ai_analyze_news, name="ai_analyze_news"),
+    path("news/ai/sentiment-stats/", ai_studio_views.news_sentiment_stats, name="news_sentiment_stats"),
+    path("news/ai/latest-alert/", ai_studio_views.latest_news_alert, name="latest_news_alert"),
     path("api/news/", views.news_api, name="news_api"),
+    path("api/news/v2/", news_analysis_v2_api, name="news_analysis_v2_api"),
+    # News AI Intelligence — read-only, informational summaries (never a signal)
+    path("api/news-ai/", news_ai_api, name="news_ai_api"),
     path("set_language/", views.set_language, name="set_language"),
     # Index Pulse (live multi-index monitor)
     path("index-pulse/", views.market_monitor, name="market_monitor"),
@@ -145,7 +156,7 @@ urlpatterns = [
     path("api/screener/", views.screener_data_api, name="screener_data_api"),
 
     # ── Legacy URL redirects (permanent — keeps old bookmarks working) ──────
-    path("daily-setup/",    RedirectView.as_view(url="/marketdata/war-room/",       permanent=True)),
+    path("daily-setup/",    RedirectView.as_view(url="/marketdata/war-room/",       permanent=True, query_string=True)),
     path("daily-setup/<path:rest>", RedirectView.as_view(url="/marketdata/war-room/", permanent=True)),
     path("terminal/",       RedirectView.as_view(url="/marketdata/trade-terminal/", permanent=True)),
     path("night-plan/",     RedirectView.as_view(url="/marketdata/swing-brief/",    permanent=True)),
@@ -225,6 +236,7 @@ from . import ai_chat_views
 urlpatterns += [
     path("ai-chat/", ai_chat_views.ai_chat_page, name="ai_chat"),
     path("ai-chat/api/", ai_chat_views.ai_chat_api, name="ai_chat_api"),
+    path("ai-chat/context/", ai_chat_views.ai_chat_context, name="ai_chat_context"),
 ]
 
 # ── 0DTE War Room ─────────────────────────────────────────────────────────────
@@ -233,4 +245,14 @@ from . import zero_dte_views
 urlpatterns += [
     path("0dte/", zero_dte_views.zero_dte_page, name="zero_dte"),
     path("0dte/api/", zero_dte_views.zero_dte_api, name="zero_dte_api"),
+]
+
+# ── Live AI Shadow (advisory-only; views self-gate on the flag) ───────────────
+from . import live_shadow_views
+
+urlpatterns += [
+    path("live-ai/panel/", live_shadow_views.live_ai_panel, name="live_ai_panel"),
+    path("live-ai/panel/<str:index>/", live_shadow_views.live_ai_panel, name="live_ai_panel_index"),
+    path("live-ai/api/", live_shadow_views.live_ai_api, name="live_ai_api"),
+    path("live-ai/trigger/", live_shadow_views.live_ai_trigger, name="live_ai_trigger"),
 ]

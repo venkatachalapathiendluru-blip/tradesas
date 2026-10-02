@@ -12,8 +12,8 @@
 .status-btn{padding:7px 14px;border-radius:8px;border:1px solid;font-size:12px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
 .btn-paper{background:rgba(59,130,246,.12);border-color:rgba(59,130,246,.4);color:var(--blue)}
 .btn-live{background:rgba(34,197,94,.12);border-color:rgba(34,197,94,.4);color:var(--green)}
-.btn-pause{background:rgba(240,194,70,.1);border-color:rgba(240,194,70,.35);color:#fbbf24}
-.btn-archive{background:rgba(255,255,255,.05);border-color:var(--b);color:var(--t3)}
+.btn-pause{background:rgba(240,194,70,.1);border-color:rgba(240,194,70,.35);color:light-dark(#B45309,#fbbf24)}
+.btn-archive{background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border-color:var(--b);color:var(--t3)}
 .bt-row{padding:10px 12px;border-bottom:1px solid var(--b);font-size:12px;display:flex;justify-content:space-between;align-items:center}
 </style>
 {% endblock %}
@@ -63,7 +63,7 @@
           {% if live_eval.passed %}
           <span style="padding:4px 12px;background:rgba(34,197,94,.15);border:1px solid rgba(34,197,94,.4);border-radius:20px;font-size:11px;font-weight:700;color:var(--green)">ENTRY SIGNAL ACTIVE</span>
           {% else %}
-          <span style="padding:4px 12px;background:rgba(255,255,255,.06);border:1px solid var(--b);border-radius:20px;font-size:11px;font-weight:700;color:var(--t3)">WAITING</span>
+          <span style="padding:4px 12px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border:1px solid var(--b);border-radius:20px;font-size:11px;font-weight:700;color:var(--t3)">WAITING</span>
           {% endif %}
         </div>
         {% for label in condition_labels %}
@@ -73,7 +73,7 @@
         </div>
         {% endfor %}
         {% if live_eval %}
-        <div style="font-size:11px;color:var(--t3);margin-top:8px;padding:8px;background:rgba(0,0,0,.2);border-radius:6px;font-family:monospace">{{ live_eval.reason }}</div>
+        <div style="font-size:11px;color:var(--t3);margin-top:8px;padding:8px;background:color-mix(in srgb,var(--shade-base,#000) 20%,transparent);border-radius:6px;font-family:monospace">{{ live_eval.reason }}</div>
         {% endif %}
       </div>
 

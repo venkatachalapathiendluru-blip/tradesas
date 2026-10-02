@@ -8,8 +8,9 @@ must never break a trade close (same fail-soft contract as auto_journal).
 
 Facts mapping (documented decisions):
   - gross_pnl   = AutoTrade.pnl (the engine's recorded gross P&L)
-  - net_pnl     = AutoTrade.net_pnl when recorded; otherwise gross − brokerage
-                  for LIVE trades, gross for PAPER (simulated) trades
+  - net_pnl     = AutoTrade.net_pnl_value() — the persisted net_pnl when
+                  recorded, else gross − brokerage for LIVE and gross for
+                  PAPER (paper is never charged)
   - symbol      = f"{index}{strike}{option_type}" — a *derived* identifier
                   (AutoTrade stores no broker-instrument symbol); never claimed
                   to be the broker's own symbol
@@ -27,6 +28,8 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, Optional, Tuple
 
+from trading_assistant.signal_ref import canonical_signal_id
+
 logger = logging.getLogger("autotrade.trade_memory_bridge")
 
 
@@ -37,6 +40,12 @@ def _decimal(value) -> Optional[Any]:
         return float(value)
     except (TypeError, ValueError):
         return None
+
+
+# Implementation lives in trading_assistant.signal_ref: this module may not
+# import engine modules, and autotrade.signal_tracking needs the same rule.
+# Alias kept for existing importers.
+_canonical_signal_id = canonical_signal_id
 
 
 def _execution_data(trade) -> Dict[str, Any]:
@@ -55,13 +64,10 @@ def _execution_data(trade) -> Dict[str, Any]:
         entry_cost = round(entry_price_actual * entry_qty_actual, 2)
 
     gross_pnl = _decimal(trade.pnl) or 0.0
-    net_pnl = _decimal(trade.net_pnl)
-    if net_pnl is None:
-        if live:
-            brokerage = _decimal(trade.brokerage) or 20.0
-            net_pnl = round(gross_pnl - brokerage, 2)
-        else:
-            net_pnl = round(gross_pnl, 2)
+    # net_pnl_value() is the single definition: persisted net_pnl when present,
+    # else gross − brokerage for live and gross for paper (paper is never
+    # charged). Reading the raw column here reported NULL for all history.
+    net_pnl = trade.net_pnl_value()
 
     pnl_pct = 0.0
     if entry_cost:
@@ -79,9 +85,9 @@ def _execution_data(trade) -> Dict[str, Any]:
 
     residual_open_qty = None
     if trade.status == "CLOSED":
-        # A CLOSED AutoTrade is fully flat (EOD square-off / manual / SL) —
-        # residual open qty is genuinely 0, not remaining_open_qty() (which is
-        # the SL-sizing helper and never returns 0).
+        # A CLOSED AutoTrade is fully flat (EOD square-off / manual / SL).
+        # Pinned explicitly rather than inferred, so a CLOSED row can never be
+        # mis-sized by a full broker-confirmed T1 fill.
         residual_open_qty = 0
     elif trade.status == "OPEN":
         residual_open_qty = int(trade.remaining_open_qty())
@@ -121,7 +127,7 @@ def _execution_data(trade) -> Dict[str, Any]:
         "gross_pnl": gross_pnl,
         "net_pnl": net_pnl,
         "pnl_pct": pnl_pct,
-        "signal_id": trade.signal_ref or None,
+        "signal_id": _canonical_signal_id(trade),
         "trap_episode_ids": [],
         # Phase 8 fields
         "source_system": "autotrade",
@@ -169,7 +175,7 @@ def _confirmed_facts(trade) -> Dict[str, Any]:
         "residual_open_qty": 0 if trade.status == "CLOSED" else None,
         "exit_value": _decimal(trade.exit_price),
         "gross_pnl": _decimal(trade.pnl),
-        "net_pnl": _decimal(trade.net_pnl),
+        "net_pnl": trade.net_pnl_value(),
         "pnl_pct": None,  # pnl_pct is not a broker fact; left untouched.
     }
 

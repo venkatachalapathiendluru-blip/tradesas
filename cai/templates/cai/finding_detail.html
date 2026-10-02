@@ -1,0 +1,205 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static %}
+{% load cai_ui %}
+{% block title %}{{ finding.title }} — CAI Loop{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'cai/css/cai_ui.css' %}">
+
+<div class="cai-wrap" style="max-width:1000px;">
+  <a class="cai-back" href="{% url 'cai:findings' %}">← Findings ledger</a>
+
+  <div class="cai-detail-title">
+    <span class="sev-{{ finding.severity }}">{{ finding.get_severity_display }}</span> · {{ finding.title }}
+  </div>
+
+  {% if finding.status|needs_attention %}
+  <div class="sev-banner {{ finding.severity }}">
+    <i class="bi bi-exclamation-triangle"></i>
+    Needs attention — status <b>{{ finding.status|human_status }}</b> (<span class="mono">{{ finding.status }}</span>). Move it forward through validation below.
+  </div>
+  {% endif %}
+
+  {# ── lifecycle sequence ────────────────────────────────────────────── #}
+  <div>
+    <div class="k" style="font-size:10px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em;margin:2px 0 4px;">Lifecycle</div>
+    <div class="lifecycle" aria-label="Finding lifecycle">
+      {% for step in lifecycle_before %}
+        <div class="step">{{ step }}</div>
+      {% endfor %}
+      <div class="step curr">{{ finding.status|human_status }}</div>
+      {% for step in lifecycle_after %}
+        <div class="step">{{ step }}</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="kv">
+    <div class="kvc"><div class="k">Type</div><div class="v">{{ finding.finding_type }}</div></div>
+    <div class="kvc"><div class="k">Status</div><div class="v"><span class="cai-badge st-{{ finding.status }}">{{ finding.status|human_status }}</span> <span class="meta-chip">{{ finding.status }}</span></div></div>
+    <div class="kvc"><div class="k">Index</div><div class="v">{{ finding.index }}</div></div>
+    <div class="kvc"><div class="k">Session</div><div class="v">{{ finding.session_date }}</div></div>
+    <div class="kvc"><div class="k">Confidence</div><div class="v"{% if finding.is_confidence_unspecified %} title="{{ finding.confidence_basis }}"{% endif %}>{{ finding|format_confidence }}</div></div>
+    <div class="kvc"><div class="k">Source</div><div class="v"><span class="provider-flag {{ finding.provider|default:'rules'|lower }}">{{ finding.provider|default:"rules" }}</span> · {{ finding.model|default:"v1" }}</div></div>
+    <div class="kvc"><div class="k">Recurring?</div><div class="v">{{ finding.is_recurring|yesno:"Yes,No" }} ({{ finding.occurrences|default:1 }}×)</div></div>
+    <div class="kvc"><div class="k">Prod change?</div><div class="v">{{ finding.requires_production_change|yesno:"Required,Proposal only" }}</div></div>
+  </div>
+
+  {# ── 1. MARKETS / CONTEXT ──────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3><i class="bi bi-globe2"></i> Market context</h3>
+    {% if finding.regime or finding.time_window %}
+    <div class="mini-row">
+      {% if finding.regime %}<span class="meta-chip">regime: {{ finding.regime }}</span>{% endif %}
+      {% if finding.time_window %}<span class="meta-chip">window: {{ finding.time_window }}</span>{% endif %}
+    </div>
+    {% else %}
+    <div class="s">No regime/time-window captured for this finding.</div>
+    {% endif %}
+
+    {% if finding.related_signal %}
+    <div style="margin-top:10px;">
+      <div class="k" style="font-size:10px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em;">Related signal</div>
+      <div class="v">#{{ finding.related_signal.id }} · {{ finding.related_signal.direction }} @ {{ finding.related_signal.strike }} · outcome {{ finding.related_signal.outcome }}</div>
+    </div>
+    {% endif %}
+
+    {% if finding.missed_opportunity %}
+    <div style="margin-top:10px;">
+      <div class="k" style="font-size:10px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em;">Missed opportunity</div>
+      <div class="v">#{{ finding.missed_opportunity.id }} · {{ finding.missed_opportunity.direction|upper }} · {{ finding.missed_opportunity.window_start }}→{{ finding.missed_opportunity.window_end }} · move {{ finding.missed_opportunity.move_pct }}%</div>
+    </div>
+    {% endif %}
+  </div>
+
+  {# ── 2. WHAT HAPPENED ──────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3><i class="bi bi-chat-left-text"></i> 1 · What happened</h3>
+    <div style="font-size:13px;color:var(--text-2,#CBD5E1);line-height:1.55;">{{ finding.summary }}</div>
+  </div>
+
+  {# ── 3. AI ANALYSIS ────────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3><i class="bi bi-stars"></i> 2 · AI analysis</h3>
+    {% if finding.ai_report %}
+      <details class="tech">
+        <summary>Full AI report ({{ finding.model|default:"—" }}{% if finding.provider %} · {{ finding.provider }}{% endif %})</summary>
+        <div class="body"><pre class="ev" style="max-height:420px;">{{ finding.ai_report }}</pre></div>
+      </details>
+    {% else %}
+      <div class="cai-empty"><div class="s">No AI narrative was produced (fallback to deterministic rules).</div></div>
+    {% endif %}
+  </div>
+
+  {# ── 4. HYPOTHESIS ─────────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3><i class="bi bi-lightbulb"></i> 3 · Research hypothesis</h3>
+    <div style="font-size:13px;color:var(--text-2,#CBD5E1);">{{ finding.hypothesis|default:"—" }}</div>
+    {% if finding.proposal %}
+    <details class="tech" style="margin-top:10px;">
+      <summary>Proposed parameter change</summary>
+      <div class="body">
+        <pre class="ev">{{ finding.proposal|pprint }}</pre>
+        <div style="font-size:10px;color:var(--muted-2);">A proposal, never applied automatically — it must pass validation and a human decision.</div>
+      </div>
+    </details>
+    {% endif %}
+  </div>
+
+  {# ── 5. NEXT ACTION ────────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3><i class="bi bi-list-check"></i> 4 · Action items
+      <span class="h-count">{{ actions|length }}</span>
+    </h3>
+    {% for a in actions %}
+      <div class="find-row" style="margin-bottom:8px;">
+        <div class="t" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          {{ a.title }}
+          <span class="cai-badge st-{{ a.status }}">{{ a.status|human_status }}</span>
+          {% if a.requires_human %}<span class="meta-chip">requires human approval</span>{% endif %}
+        </div>
+        <div class="s">{{ a.action_type }}{% if a.verdict %} · verdict: {{ a.verdict }}{% endif %}</div>
+        {% if a.hypothesis %}<div class="s">{{ a.hypothesis }}</div>{% endif %}
+        {% if a.result_summary %}<div class="s">{{ a.result_summary }}</div>{% endif %}
+      </div>
+    {% empty %}
+      <div class="cai-empty"><div class="s">No action items yet.</div></div>
+    {% endfor %}
+  </div>
+
+  {# ── 6. VALIDATION ─────────────────────────────────────────────────── #}
+  <div class="cai-panel">
+    <h3><i class="bi bi-check2-square"></i> 5 · Validation
+      <span class="h-count">{{ validation_requests|length }}</span>
+    </h3>
+
+    {% if validations %}
+    <div class="k" style="font-size:10px;font-weight:700;color:var(--muted-2);text-transform:uppercase;letter-spacing:.08em;margin:0 0 8px;">Completed backtests</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;">
+      {% for v in validations %}
+      <div class="find-row">
+        <div class="t" style="font-size:12px;">Verdict: {{ v.get_verdict_display }}</div>
+        <div class="s">{{ v.index }} · {{ v.period_days }}d · {{ v.run_method }} · {{ v.data_quality }}</div>
+        {% if v.note %}<div class="s">{{ v.note }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if not has_open_request and finding.status != "CLOSED" %}
+    <form method="POST" action="{% url 'cai:create_validation' finding.id %}" style="margin-bottom:12px;">
+      {% csrf_token %}
+      <button type="submit" class="vbtn primary"><i class="bi bi-play-circle"></i> Create validation request</button>
+      <span style="font-size:11px;color:var(--muted-2);margin-left:8px;">Creates a reviewable request for a supported baseline-vs-variant comparison; it does not change live strategy settings.</span>
+    </form>
+    {% endif %}
+
+    {% for vr in validation_requests %}
+      <div class="find-row" style="margin-bottom:8px;border-left:3px solid rgba(148,163,184,.3);">
+        <div class="t" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          {{ vr.request_id }}
+          <span class="cai-badge st-{{ vr.status }}">{{ vr.status|human_status }}</span>
+          <span class="meta-chip">{{ vr.index }} · {{ vr.window_days }}d window</span>
+        </div>
+        <div class="s">Proposal: <code>{{ vr.variant_params|pprint }}</code> vs baseline <code>{{ vr.baseline_params|pprint }}</code></div>
+        {% if vr.failure_reason %}<div class="s" style="color:light-dark(#B91C1C,#FF6B6B);">{{ vr.failure_reason }}</div>{% endif %}
+        {% if vr.backtest_validation %}
+          <div class="s" style="color:light-dark(#1D4ED8,#3B82F6);">Engine verdict: {{ vr.backtest_validation.get_verdict_display }} · deltas {{ vr.backtest_validation.deltas|pprint }}</div>
+        {% endif %}
+        {% if vr.note %}<div class="s">{{ vr.note|linebreaksbr }}</div>{% endif %}
+        {% if vr.status == "PENDING" or vr.status == "BACKTEST_FAILED" %}
+          <form method="POST" action="{% url 'cai:run_validation' vr.request_id %}" style="margin-top:6px;">
+            {% csrf_token %}
+            <button type="submit" class="vbtn primary"><i class="bi bi-play-fill"></i> Queue backtest</button>
+          </form>
+        {% elif vr.status == "HUMAN_REVIEW" or vr.status == "PAPER_VALIDATION" %}
+          <div style="margin-top:8px;padding:10px 12px;border:1px solid rgba(167,139,250,.3);border-radius:10px;background:rgba(167,139,250,.08);">
+            <div style="font-size:11px;font-weight:700;color:light-dark(#6D28D9,#A78BFA);margin-bottom:8px;">
+              <i class="bi bi-person-check"></i> Human decision required — the engine verdict above is advisory:
+            </div>
+            <form method="POST" action="{% url 'cai:human_decision' vr.request_id %}" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              {% csrf_token %}
+              <input type="text" name="note" value="" placeholder="decision note (optional)" class="vbtn" style="width:220px;background:#0B1120;">
+              <button type="submit" name="status" value="VALIDATED" class="vbtn green">Approve → Validated</button>
+              <button type="submit" name="status" value="PAPER_VALIDATION" class="vbtn violet">Paper validation</button>
+              <button type="submit" name="status" value="REJECTED" class="vbtn red">Rejected</button>
+              <button type="submit" name="status" value="BLOCKED" class="vbtn red">Blocked</button>
+            </form>
+            <div style="font-size:10px;color:var(--muted-2);margin-top:6px;">Decision applies to backend status <span class="mono">{{ vr.status }}</span>; the label above is presentation-only.</div>
+          </div>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div class="cai-empty"><div class="s">No validation requests — create one above to prove or disprove the hypothesis.</div></div>
+    {% endfor %}
+  </div>
+
+  {# ── 7. TECHNICAL DETAILS (collapsible) ────────────────────────────── #}
+  <details class="tech">
+    <summary><i class="bi bi-terminal"></i> Technical details — evidence bundle</summary>
+    <div class="body">
+      <pre class="ev" style="max-height:none;">{{ finding.evidence|pprint }}</pre>
+      <div style="font-size:10px;color:var(--muted-2);">Raw deterministic evidence this finding rests on. Provenance fields identify the source of every value.</div>
+    </div>
+  </details>
+</div>
+{% endblock %}

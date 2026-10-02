@@ -129,7 +129,8 @@ def _build_price(index: str, now) -> Price:
         return Price()
 
     ts = dc.get("ts", "")
-    freshness = _freshness_from_age(age_s)
+    from optionchain.quote_provenance import payload_age
+    freshness = _freshness_from_age(payload_age(dc, age_s, now=now))
 
     ltp = dc.get("spot")
     chg = dc.get("change_pct")
@@ -189,7 +190,7 @@ def _compute_atr(index: str) -> Optional[float]:
 
 def _build_market_structure(index: str) -> MarketStructure:
     mse = _safe(_get_mse, index)
-    if mse is None:
+    if mse is None or mse.get("candle_count") == 0:
         return MarketStructure()
 
     ts = mse.get("index", index)
@@ -272,7 +273,8 @@ def _build_options(index: str, now) -> Options:
     # price, so staleness must be threaded through `_dc_get_age` instead of
     # being hardcoded FRESH (MBIE report §12 limitation #1).
     age_s = _safe(_dc_get_age, index)
-    freshness = _freshness_from_age(age_s)
+    from optionchain.quote_provenance import payload_age
+    freshness = _freshness_from_age(payload_age(dc, age_s, now=now))
 
     return Options(
         pcr=_present(dc.get("pcr"), source="optionchain.data_cache", observed_at=ts, freshness=freshness),

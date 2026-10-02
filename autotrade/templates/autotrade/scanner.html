@@ -3,10 +3,10 @@
 
 {% block content %}
 <style>
-:root{--green:#22C55E;--red:#EF4444;--blue:#3B82F6;--amber:#F59E0B;--purple:#A78BFA;--bg-card:#101624;--text-muted:#64748B;--radius:10px}
+:root{--radius:10px}
 *{box-sizing:border-box}
 .sc-header{display:flex;align-items:center;justify-content:space-between;padding:16px 0 12px;border-bottom:1px solid rgba(59,130,246,.15);margin-bottom:16px;flex-wrap:wrap;gap:10px}
-.sc-title{font-size:22px;font-weight:800;color:#fff}.sc-title span{color:var(--blue)}
+.sc-title{font-size:22px;font-weight:800;color:var(--text,#fff)}.sc-title span{color:var(--blue)}
 .sc-meta{font-size:11px;color:var(--text-muted);margin-top:2px}
 .sc-controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .filter-btn{padding:5px 12px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid rgba(59,130,246,.2);background:rgba(59,130,246,.06);color:var(--text-muted);text-decoration:none}
@@ -22,7 +22,7 @@
 .stat-l{font-size:10px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;margin-top:2px}
 
 /* Section header */
-.sec-title{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 0 6px;border-bottom:1px solid rgba(255,255,255,.05);margin-bottom:10px;display:flex;align-items:center;gap:8px}
+.sec-title{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:8px 0 6px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));margin-bottom:10px;display:flex;align-items:center;gap:8px}
 .sec-badge{padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700}
 
 /* Scanner grid */
@@ -34,21 +34,21 @@
 .scan-card.wait{border-left:3px solid rgba(100,116,139,.3)}
 
 .card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
-.inst-name{font-size:13px;font-weight:800;color:#fff;font-family:'JetBrains Mono',monospace}
+.inst-name{font-size:13px;font-weight:800;color:var(--text,#fff);font-family:'JetBrains Mono',monospace}
 .dir-badge{padding:3px 8px;border-radius:99px;font-size:10px;font-weight:800}
 .dir-long{background:rgba(34,197,94,.15);color:var(--green);border:1px solid rgba(34,197,94,.25)}
 .dir-short{background:rgba(239,68,68,.15);color:var(--red);border:1px solid rgba(239,68,68,.25)}
 .dir-wait{background:rgba(100,116,139,.12);color:var(--text-muted);border:1px solid rgba(100,116,139,.2)}
 
 .score-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
-.score-bar-bg{flex:1;height:5px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden}
+.score-bar-bg{flex:1;height:5px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:99px;overflow:hidden}
 .score-bar{height:100%;border-radius:99px;transition:width .3s}
 .score-val{font-size:12px;font-weight:800;font-family:'JetBrains Mono',monospace;min-width:30px;text-align:right}
 .grade-chip{padding:2px 6px;border-radius:4px;font-size:10px;font-weight:800}
 .grade-Ap{background:rgba(34,197,94,.15);color:var(--green)}
-.grade-A{background:rgba(34,197,94,.1);color:#86efac}
+.grade-A{background:rgba(34,197,94,.1);color:light-dark(#047857,#86efac)}
 .grade-B{background:rgba(245,158,11,.1);color:var(--amber)}
-.grade-C{background:rgba(239,68,68,.08);color:#fca5a5}
+.grade-C{background:rgba(239,68,68,.08);color:light-dark(#B91C1C,#fca5a5)}
 .grade-D{background:rgba(100,116,139,.1);color:var(--text-muted)}
 
 .levels-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:6px}
@@ -61,9 +61,9 @@
 .cond-off{background:rgba(100,116,139,.3)}
 
 .wait-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
-.wait-card{background:rgba(16,22,36,.7);border:1px solid rgba(100,116,139,.1);border-radius:8px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between}
+.wait-card{background:color-mix(in srgb,var(--card,rgb(16,22,36)) 70%,transparent);border:1px solid rgba(100,116,139,.1);border-radius:8px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between}
 .wc-name{font-size:12px;font-weight:700;font-family:'JetBrains Mono',monospace;color:var(--text-muted)}
-.wc-score{font-size:11px;color:rgba(100,116,139,.6)}
+.wc-score{font-size:11px;color:light-dark(#64748B,rgba(100,116,139,.6))}
 
 .empty-state{text-align:center;padding:40px;color:var(--text-muted);font-size:13px}
 @media(max-width:600px){.scan-grid{grid-template-columns:1fr}}

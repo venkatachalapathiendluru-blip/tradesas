@@ -21,7 +21,7 @@ import hashlib
 import json
 from typing import Any, Dict, List, Optional, Tuple
 
-from mbie.schemas import MarketState
+from mbie.schemas import MarketState, _serialize
 from mbie.temporal.context import (
     assess_material_change,
     compute_state_deltas,
@@ -95,8 +95,8 @@ def trigger_metadata(assessment: MaterialChangeAssessment) -> Dict[str, Any]:
             {
                 "domain": d.domain,
                 "field": d.field,
-                "previous": d.previous,
-                "current": d.current,
+                "previous": _serialize(d.previous),
+                "current": _serialize(d.current),
                 "change_type": d.change_type,
             }
             for d in assessment.triggering_deltas

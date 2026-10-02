@@ -1,5 +1,28 @@
+import copy
+import os
+
 import pytest
 from decimal import Decimal
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _isolated_test_cache():
+    """Run every test against a separate Redis DB, never the live app cache.
+
+    Several tests call ``cache.clear()``. With the default settings that hit
+    redis db 2 — the same cache the running app uses — which wiped the live
+    Upstox access token (and every cached quote) whenever the suite ran, so a
+    freshly connected feed silently fell back to synthetic data. Same backend
+    (django-redis) so Redis-only helpers still work; different DB + prefix.
+    """
+    from django.conf import settings
+    from django.test import override_settings
+
+    caches = copy.deepcopy(settings.CACHES)
+    caches["default"]["LOCATION"] = os.getenv("TEST_REDIS_URL", "redis://localhost:6379/15")
+    caches["default"]["KEY_PREFIX"] = "ta_test"
+    with override_settings(CACHES=caches):
+        yield
 
 
 @pytest.fixture

@@ -273,7 +273,7 @@ def test_compute_coverage_expected_observed_via_canonical_calendar(monkeypatch):
     assert cov["observed_minutes"] == 2
     assert cov["missing_minutes"] == 373
     assert cov["status"] == "PARTIAL"
-    assert cov["gaps"][0] == {"start": "09:17", "end": "15:30"}
+    assert cov["gaps"][0] == {"start": "09:17", "end": "15:29"}
 
 
 def test_compute_coverage_non_trading_day_is_zero(monkeypatch):

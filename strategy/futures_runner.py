@@ -322,18 +322,48 @@ def _process_deployment(dep, plugins: dict) -> bool:
 
 def _execute_option_signal(dep, signal, market_data, profile, plugin_name) -> bool:
     """
-    Place an ATM option BUY for a CE_BUY/PE_BUY deployment.
+    Place the signal's exact option BUY for a CE_BUY/PE_BUY deployment.
 
     Paper: creates the AutoTrade directly (deployment FK set, so P&L
     attribution and vault live-stats finally see bot trades) and debits the
-    virtual balance like quick_execute does.
-    Live: routes through execute_auto_trade so every live gate applies
-    (can_trade caps, buyer protection, live readiness, margin).
+    virtual balance like quick_execute does. Live option-bot execution stays
+    disabled until a user-scoped executor can preserve the deployment identity.
     """
-    from autotrade.models import AutoTrade
+    from autotrade.models import AutoTrade, AutoTradeProfile
 
     index = dep.index or "NIFTY"
-    side = "CE" if (signal.direction or "").upper() == "BUY" else "PE"
+    if str(getattr(signal, "direction", "") or "").upper() != "BUY":
+        _record_dep_status(dep, plugin_name, False, "option bots only accept BUY signals")
+        return False
+    deployment_side = "PE" if dep.strategy_type == "PE_BUY" else "CE"
+    signal_side = str(getattr(signal, "option_type", "") or "").upper()
+    if signal_side and signal_side not in ("CE", "PE"):
+        _record_dep_status(dep, plugin_name, False, "invalid signal option side")
+        return False
+    if signal_side and signal_side != deployment_side:
+        _record_dep_status(
+            dep,
+            plugin_name,
+            False,
+            f"side conflict: deployment {deployment_side}, signal {signal_side}",
+        )
+        return False
+    side = signal_side or deployment_side
+
+    import pytz
+
+    now_ist = timezone.now().astimezone(pytz.timezone("Asia/Kolkata"))
+    entry_clock = (now_ist.hour, now_ist.minute)
+    if now_ist.weekday() >= 5 or entry_clock < (9, 20) or entry_clock > (14, 30):
+        _record_dep_status(
+            dep, plugin_name, False, "entry skipped outside the 09:20-14:30 window"
+        )
+        return False
+    if not dep.paper_mode:
+        _record_dep_status(
+            dep, plugin_name, False, "live option-bot execution is disabled pending scoped execution"
+        )
+        return False
 
     try:
         from marketdata.models import get_index_config
@@ -344,77 +374,200 @@ def _execute_option_signal(dep, signal, market_data, profile, plugin_name) -> bo
         step, lot = 50, 65
 
     spot = float(market_data.get("spot") or 0)
-    atm = int(round(spot / step) * step)
+    strike = int(
+        getattr(signal, "strike", 0)
+        or market_data.get("atm")
+        or (round(spot / step) * step if spot > 0 else 0)
+    )
+    if strike <= 0:
+        _record_dep_status(dep, plugin_name, False, "signal has no executable strike")
+        return False
 
-    prem = 0.0
-    try:
-        from optionchain.data_cache import get as dc_get
+    from optionchain.data_cache import cache_expiry_date
 
-        oc = dc_get(index) or {}
-        prem = float(oc.get("atm_ce" if side == "CE" else "atm_pe") or 0)
-    except Exception:
-        pass
-    if not prem or prem <= 0:
+    signal_meta = getattr(signal, "meta", None) or {}
+    signal_expiry = cache_expiry_date(signal_meta.get("expiry"))
+    instrument_key = str(signal_meta.get("instrument_key") or "").strip()
+    if not signal_expiry or not instrument_key:
+        _record_dep_status(dep, plugin_name, False, "signal contract identity unavailable")
+        return False
+
+    from autotrade.services.instrument_lookup import get_instrument_key
+    from autotrade.tasks import _quote_from_paper_cache
+
+    resolved_key, key_lot = get_instrument_key(index, strike, side)
+    if not resolved_key or str(resolved_key).strip() != instrument_key:
+        _record_dep_status(dep, plugin_name, False, "signal contract is no longer available")
+        return False
+    if key_lot:
+        lot = int(key_lot)
+    prem, quote_meta = _quote_from_paper_cache(
+        index, strike, side, instrument_key=instrument_key
+    )
+    quote_meta = quote_meta or {}
+    quote_key = str(quote_meta.get("instrument_key") or "").strip()
+    if not prem or not quote_key:
+        reason = quote_meta.get("reason") or "fresh quote unavailable"
         _record_dep_status(
-            dep, plugin_name, False, "signal fired but no live ATM premium — entry skipped"
+            dep, plugin_name, False, f"signal fired but {reason} — entry skipped"
+        )
+        return False
+    if quote_key != str(instrument_key).strip():
+        _record_dep_status(dep, plugin_name, False, "quote instrument key mismatch")
+        return False
+    quote_sources = {
+        str(quote_meta.get("data_source") or "").strip().lower(),
+        str(quote_meta.get("source") or "").strip().lower(),
+    } - {""}
+    if (
+        "synthetic" in quote_sources
+        or len(quote_sources) != 1
+        or not quote_sources.issubset({"upstox", "angelone", "broker"})
+        or quote_meta.get("provenance") not in {"REAL_LIVE", "FRESH_CACHE"}
+        or quote_meta.get("identity_verified") is not True
+    ):
+        _record_dep_status(dep, plugin_name, False, "quote provenance is not trusted")
+        return False
+    prem = float(prem)
+
+    entry_lo = float(signal_meta.get("entry_lo") or 0)
+    entry_hi = float(signal_meta.get("entry_hi") or 0)
+    if (entry_lo > 0 or entry_hi > 0) and not 0 < entry_lo <= entry_hi:
+        _record_dep_status(dep, plugin_name, False, "invalid signal entry zone")
+        return False
+    if entry_lo > 0 and not entry_lo <= prem <= entry_hi:
+        _record_dep_status(
+            dep,
+            plugin_name,
+            False,
+            f"fresh premium ₹{prem:.1f} outside signal entry zone {entry_lo:.1f}-{entry_hi:.1f}",
         )
         return False
 
+    from autotrade.services.target_levels import resolve_target_levels
+    from autotrade.tasks import _rescale_levels_if_incoherent
+
+    signal_targets = list(getattr(signal, "targets", []) or [])
+    signal_entry = float(getattr(signal, "entry_price", 0) or prem)
+    signal_sl = float(getattr(signal, "stop_loss", 0) or prem * 0.75)
+    signal_t2 = float(signal_targets[-1] if signal_targets else prem * 1.35)
+    sl_price, target_price, _ = _rescale_levels_if_incoherent(
+        prem, signal_entry, signal_sl, signal_t2
+    )
+    signal_t1 = float(signal_targets[0]) if signal_targets else 0
+    try:
+        t1_price, target_price = resolve_target_levels(
+            entry_price=prem,
+            target2_price=target_price,
+            target1_price=signal_t1,
+            entry_lo=entry_lo or None,
+            entry_hi=entry_hi or None,
+        )
+    except (TypeError, ValueError) as exc:
+        _record_dep_status(
+            dep, plugin_name, False, f"invalid signal levels for live quote: {exc}"
+        )
+        return False
+    if not 0 < sl_price < prem < t1_price < target_price:
+        _record_dep_status(
+            dep, plugin_name, False, "incoherent SL or targets for live quote"
+        )
+        return False
+
+    quote_expiry = cache_expiry_date(quote_meta.get("expiry"))
+    if not quote_expiry:
+        from autotrade.models import UpstoxInstrumentCache
+
+        instrument_expiry = (
+            UpstoxInstrumentCache.objects.filter(instrument_key=instrument_key)
+            .values_list("expiry", flat=True)
+            .first()
+        )
+        quote_expiry = cache_expiry_date(instrument_expiry)
+    if not quote_expiry or quote_expiry != signal_expiry:
+        _record_dep_status(dep, plugin_name, False, "quote expiry does not match signal")
+        return False
+    expiry = signal_expiry
     lots = max(int(dep.multiplier or 1), 1)
     qty = lots * lot
     cost = round(prem * qty, 2)
     ref = f"BOT:{dep.id}:{plugin_name}"[:64]
+    observed_at = quote_meta.get("received_at") or None
+    quote_age = quote_meta.get("age_s")
+    quote_source = quote_meta.get("data_source") or quote_meta.get("source") or ""
+    quote_provenance = quote_meta.get("provenance") or ""
 
-    if dep.paper_mode:
-        vbal = float(profile.virtual_balance or 0)
-        if vbal < cost:
-            _record_dep_status(
-                dep, plugin_name, False,
-                f"signal fired but virtual balance ₹{vbal:,.0f} < cost ₹{cost:,.0f}",
+    allowed, reason = profile.can_trade()
+    if not allowed:
+        _record_dep_status(dep, plugin_name, False, f"risk gate: {reason}")
+        return False
+    open_count = AutoTrade.objects.filter(
+        user=dep.user, status__in=("OPEN", "PENDING")
+    ).count()
+    if open_count >= int(profile.max_open_trades or 1):
+        _record_dep_status(dep, plugin_name, False, "max open trades limit reached")
+        return False
+
+    from django.db import IntegrityError, OperationalError, transaction
+    from django.db.models import F
+
+    from autotrade.services.quote_gate import claim_daily_contract
+
+    if not claim_daily_contract(dep.user.id, index, strike, side):
+        _record_dep_status(dep, plugin_name, False, "daily contract already claimed")
+        return False
+
+    try:
+        with transaction.atomic():
+            if AutoTrade.objects.filter(
+                user=dep.user,
+                deployment=dep,
+                created_at__date=timezone.localdate(),
+            ).exists():
+                raise ValueError("deployment already traded today")
+            updated = AutoTradeProfile.objects.filter(
+                pk=profile.pk,
+                virtual_balance__gte=cost,
+            ).update(virtual_balance=F("virtual_balance") - cost)
+            if not updated:
+                raise ValueError(
+                    f"virtual balance is below cost ₹{cost:,.0f}"
+                )
+            AutoTrade.objects.create(
+                user=dep.user,
+                index=index,
+                strike=strike,
+                option_type=side,
+                instrument_token=instrument_key,
+                expiry=expiry,
+                lots=lots,
+                lot_size=lot,
+                quantity=qty,
+                product_type="MIS",
+                entry_price=round(prem, 2),
+                sl_price=round(sl_price, 2),
+                t1_price=round(t1_price, 2),
+                target_price=round(target_price, 2),
+                status="OPEN",
+                paper_trade=True,
+                deployment=dep,
+                signal_ref=ref,
+                entry_quote_observed_at=observed_at,
+                entry_quote_age_s=float(quote_age) if quote_age is not None else None,
+                entry_quote_source=str(quote_source),
+                entry_quote_provenance=str(quote_provenance),
+                notes=f"bot dep:{dep.id} {plugin_name}: {(signal.rationale or '')[:80]}",
             )
-            return False
-        AutoTrade.objects.create(
-            user=dep.user,
-            index=index,
-            strike=atm,
-            option_type=side,
-            instrument_token="",
-            lots=lots,
-            lot_size=lot,
-            quantity=qty,
-            product_type="MIS",
-            entry_price=round(prem, 2),
-            sl_price=round(prem * 0.75, 2),
-            target_price=round(prem * 1.35, 2),
-            status="OPEN",
-            paper_trade=True,
-            deployment=dep,
-            signal_ref=ref,
-            notes=f"bot dep:{dep.id} {plugin_name}: {(signal.rationale or '')[:80]}",
-        )
-        profile.virtual_balance = round(vbal - cost, 2)
-        profile.save(update_fields=["virtual_balance"])
-    else:
-        from autotrade.tasks import execute_auto_trade
-
-        execute_auto_trade.delay(
-            index=index,
-            strike=atm,
-            option_type=side,
-            entry_price=prem,
-            sl_price=round(prem * 0.75, 2),
-            target_price=round(prem * 1.35, 2),
-            confidence="MEDIUM",
-            signal_ref=ref,
-            strategy_source="BOT",
-        )
+    except (IntegrityError, OperationalError, ValueError) as exc:
+        _record_dep_status(dep, plugin_name, False, f"paper execution rejected: {exc}")
+        return False
 
     dep.state = "RUNNING"
     dep.total_trades = (dep.total_trades or 0) + 1
     dep.save(update_fields=["state", "total_trades"])
     logger.info(
         "[FUTURES RUNNER] OPTION BOT dep=%d %s %s %d x%d @ ₹%.1f (%s)",
-        dep.id, index, side, atm, qty, prem, "paper" if dep.paper_mode else "LIVE",
+        dep.id, index, side, strike, qty, prem, "paper" if dep.paper_mode else "LIVE",
     )
     return True
 

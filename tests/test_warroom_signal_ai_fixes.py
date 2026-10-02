@@ -86,11 +86,11 @@ class TestSignalStateApiTradeAction:
             "direction": "BULLISH",
             "conf_pct": 55,
             "confidence": 55.0,
-            "quality_grade": "D",
+            "quality_grade": "B",
             "premium": 110.0,
             "spot": 23650,
             "vix": 15.2,
-            "pcr": 0.85,
+            "pcr": 0.9,
             "dte": 3,
             "gift_nifty_change_pct": 0.2,
             "strike": 23650,
@@ -232,10 +232,20 @@ def test_track_live_resolves_with_chain_ltp(monkeypatch):
     monkeypatch.setattr(
         "optionchain.data_cache.get",
         lambda index: {
-            "chain": {23650: {"ce": 250.0, "pe": 0.0}},
+            "source": "upstox",
+            "data_source": "upstox",
+            "chain": {
+                23650: {
+                    "ce": 250.0,
+                    "pe": 0.0,
+                    "expiry": "17-Sep-2026",
+                    "call_instrument_key": "NSE_FO|23650",
+                }
+            },
             "signal": {"premium": 110.0},
         },
     )
+    monkeypatch.setattr("optionchain.data_cache.get_age", lambda index: 0.0)
 
     sig = TradeSignal.objects.create(
         index="NIFTY",
@@ -245,6 +255,8 @@ def test_track_live_resolves_with_chain_ltp(monkeypatch):
         spot=23650.0,
         atm=23650,
         strike=23650,
+        expiry="2026-09-17",
+        instrument_key="NSE_FO|23650",
         entry_lo=100.0,
         entry_hi=120.0,
         target1=150.0,

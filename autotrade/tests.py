@@ -17,7 +17,7 @@ import pytz
 from asgiref.sync import sync_to_async
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import TestCase, TransactionTestCase
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.utils import timezone as dj_tz
 from unittest.mock import patch
 
@@ -177,6 +177,7 @@ class _FakeBrokerAdapter:
         return True
 
 
+@patch("autotrade.tasks._live_entry_window_open", new=lambda: True)
 class LiveOrderLifecycleIdempotencyTests(TestCase):
     """P0-2: a live broker BUY is submitted only after a durable AutoTrade
     intent row exists, and a retry / duplicate request / concurrent worker of
@@ -186,6 +187,11 @@ class LiveOrderLifecycleIdempotencyTests(TestCase):
     KEY = "NIFTY:23650:CE:sig-1"  # date appended at runtime
 
     def setUp(self):
+        # Same-day contract claims persist in (isolated, see conftest) Redis
+        # across runs and would skip every re-run on the same day.
+        from django.core.cache import cache
+
+        cache.clear()
         self.user = User.objects.create_user("charlie", password="x")
         self.profile = AutoTradeProfile.objects.create(
             user=self.user,
@@ -388,6 +394,7 @@ FAST_NOW = dj_tz.make_aware(
 )
 
 
+@override_settings(AUTOTRADE_FAST_LIVE_BRACKET=True)
 class FastPathIdempotencyLiveTests(TransactionTestCase):
     """Closure-mission limitation #1 (fast path): the FastExecEngine must have
     the same durable-intent + idempotency guarantees as the legacy live path —

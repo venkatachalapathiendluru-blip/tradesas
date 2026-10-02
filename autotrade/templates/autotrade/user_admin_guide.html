@@ -5,12 +5,12 @@
 
 {% block extra_css %}
 /* ── Color tokens ── */
-:root{--adm:#8B5CF6;--pro:#3B82F6;--free:#22C55E;--warn:#F59E0B;--red:#EF4444;}
+:root{--adm:light-dark(#6D28D9,#8B5CF6);--pro:light-dark(#1D4ED8,#3B82F6);--free:light-dark(#15803D,#22C55E);}
 
 /* ── Hero ── */
 .ug-hero{background:linear-gradient(135deg,rgba(59,130,246,.1),rgba(139,92,246,.07));border:1px solid rgba(59,130,246,.25);border-radius:18px;padding:32px;margin-bottom:24px;position:relative;overflow:hidden;}
-.ug-hero h1{font-size:28px;font-weight:900;color:#F8FAFC;margin:0 0 8px;}
-.ug-hero p{color:#94A3B8;font-size:14px;margin:0;line-height:1.7;}
+.ug-hero h1{font-size:28px;font-weight:900;color:var(--text,#F8FAFC);margin:0 0 8px;}
+.ug-hero p{color:var(--text-3,#94A3B8);font-size:14px;margin:0;line-height:1.7;}
 
 /* ── Role cards ── */
 .role-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:28px;}
@@ -19,68 +19,68 @@
 .role-card.pro  {border-color:#3B82F6;background:rgba(59,130,246,.06);}
 .role-card.free {border-color:#22C55E;background:rgba(34,197,94,.06);}
 .role-badge{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:.5px;margin-bottom:12px;}
-.role-badge.admin{background:rgba(139,92,246,.2);color:#A78BFA;}
-.role-badge.pro  {background:rgba(59,130,246,.2);color:#60A5FA;}
-.role-badge.free {background:rgba(34,197,94,.2);color:#4ADE80;}
-.role-title{font-size:17px;font-weight:800;color:#F8FAFC;margin:0 0 4px;}
-.role-sub  {font-size:12px;color:#64748B;margin:0 0 14px;}
-.cred-box{background:rgba(0,0,0,.25);border-radius:8px;padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:12px;}
-.cred-box .lbl{color:#64748B;font-size:10px;letter-spacing:.5px;text-transform:uppercase;}
-.cred-box .val{color:#F8FAFC;font-weight:600;}
+.role-badge.admin{background:rgba(139,92,246,.2);color:light-dark(#6D28D9,#A78BFA);}
+.role-badge.pro  {background:rgba(59,130,246,.2);color:light-dark(#1D4ED8,#60A5FA);}
+.role-badge.free {background:rgba(34,197,94,.2);color:light-dark(#047857,#4ADE80);}
+.role-title{font-size:17px;font-weight:800;color:var(--text,#F8FAFC);margin:0 0 4px;}
+.role-sub  {font-size:12px;color:var(--muted,#64748B);margin:0 0 14px;}
+.cred-box{background:color-mix(in srgb,var(--shade-base,#000) 25%,transparent);border-radius:8px;padding:10px 12px;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:12px;}
+.cred-box .lbl{color:var(--muted,#64748B);font-size:10px;letter-spacing:.5px;text-transform:uppercase;}
+.cred-box .val{color:var(--text,#F8FAFC);font-weight:600;}
 .access-list{list-style:none;padding:0;margin:0;}
-.access-list li{font-size:12px;padding:3px 0;display:flex;align-items:flex-start;gap:6px;color:#94A3B8;}
-.access-list .yes{color:#22C55E;}
-.access-list .no {color:#EF4444;}
-.access-list .lim{color:#F59E0B;}
+.access-list li{font-size:12px;padding:3px 0;display:flex;align-items:flex-start;gap:6px;color:var(--text-3,#94A3B8);}
+.access-list .yes{color:light-dark(#15803D,#22C55E);}
+.access-list .no {color:light-dark(#B91C1C,#EF4444);}
+.access-list .lim{color:light-dark(#B45309,#F59E0B);}
 
 /* ── Section cards ── */
 .ug-section{background:var(--bg-card);border:1px solid var(--b2);border-radius:14px;padding:22px 26px;margin-bottom:20px;}
-.ug-section h2{font-size:15px;font-weight:800;color:#F1F5F9;margin:0 0 16px;display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid rgba(255,255,255,.06);}
+.ug-section h2{font-size:15px;font-weight:800;color:var(--text,#F1F5F9);margin:0 0 16px;display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--border,rgba(255,255,255,.06));}
 .ug-section h2 i{color:var(--accent);}
 
 /* ── Flow diagram ── */
 .flow-row{display:flex;gap:0;align-items:stretch;margin:8px 0;}
 .flow-node{flex:1;border-radius:10px;padding:14px 10px;text-align:center;position:relative;}
-.flow-node::after{content:'→';position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:#334155;font-size:18px;font-weight:700;z-index:1;}
+.flow-node::after{content:'→';position:absolute;right:-12px;top:50%;transform:translateY(-50%);color:var(--muted,#334155);font-size:18px;font-weight:700;z-index:1;}
 .flow-node:last-child::after{display:none;}
 .fn-admin{background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.25);}
 .fn-pro  {background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);}
 .fn-green{background:rgba(34,197,94,.12); border:1px solid rgba(34,197,94,.25);}
 .fn-amber{background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.25);}
 .flow-node-icon{font-size:20px;margin-bottom:6px;}
-.flow-node-title{font-size:11px;font-weight:700;color:#F1F5F9;margin-bottom:3px;}
-.flow-node-desc{font-size:10px;color:#64748B;line-height:1.4;}
+.flow-node-title{font-size:11px;font-weight:700;color:var(--text,#F1F5F9);margin-bottom:3px;}
+.flow-node-desc{font-size:10px;color:var(--muted,#64748B);line-height:1.4;}
 
 /* ── Step list ── */
 .step-list{counter-reset:step;}
-.step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid rgba(255,255,255,.04);}
+.step{display:flex;gap:14px;padding:14px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
 .step:last-child{border-bottom:none;}
 .step-num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12px;flex-shrink:0;margin-top:1px;}
 .step-num.admin{background:#8B5CF6;}
 .step-num.pro  {background:#3B82F6;}
 .step-num.green{background:#22C55E;}
 .step-num.amber{background:#F59E0B;}
-.step-content h4{font-size:13px;font-weight:700;color:#F1F5F9;margin:0 0 4px;}
-.step-content p{font-size:12px;color:#64748B;margin:0;line-height:1.5;}
-.step-content code{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);border-radius:4px;padding:1px 6px;font-size:11px;color:#93C5FD;font-family:'JetBrains Mono',monospace;}
-.step-content a{color:#60A5FA;}
+.step-content h4{font-size:13px;font-weight:700;color:var(--text,#F1F5F9);margin:0 0 4px;}
+.step-content p{font-size:12px;color:var(--muted,#64748B);margin:0;line-height:1.5;}
+.step-content code{background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.2);border-radius:4px;padding:1px 6px;font-size:11px;color:light-dark(#1D4ED8,#93C5FD);font-family:'JetBrains Mono',monospace;}
+.step-content a{color:light-dark(#1D4ED8,#60A5FA);}
 
 /* ── Access matrix table ── */
 .matrix-table{width:100%;border-collapse:collapse;}
-.matrix-table th{padding:10px 14px;font-size:11px;color:#64748B;text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--b2);text-align:center;}
+.matrix-table th{padding:10px 14px;font-size:11px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.4px;border-bottom:1px solid var(--b2);text-align:center;}
 .matrix-table th:first-child{text-align:left;}
-.matrix-table td{padding:10px 14px;font-size:12px;border-bottom:1px solid rgba(255,255,255,.04);text-align:center;}
-.matrix-table td:first-child{text-align:left;color:#F1F5F9;font-weight:600;}
-.matrix-table tr:hover td{background:rgba(255,255,255,.02);}
-.m-yes{color:#22C55E;font-weight:700;font-size:15px;}
-.m-no {color:#EF4444;font-weight:700;font-size:15px;}
-.m-lim{color:#F59E0B;font-weight:600;font-size:11px;}
+.matrix-table td{padding:10px 14px;font-size:12px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));text-align:center;}
+.matrix-table td:first-child{text-align:left;color:var(--text,#F1F5F9);font-weight:600;}
+.matrix-table tr:hover td{background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent);}
+.m-yes{color:light-dark(#15803D,#22C55E);font-weight:700;font-size:15px;}
+.m-no {color:light-dark(#B91C1C,#EF4444);font-weight:700;font-size:15px;}
+.m-lim{color:light-dark(#B45309,#F59E0B);font-weight:600;font-size:11px;}
 
 /* ── URL reference ── */
 .url-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;}
-.url-item{background:rgba(15,23,42,.5);border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:10px 14px;}
-.url-path{font-family:'JetBrains Mono',monospace;font-size:11px;color:#60A5FA;margin-bottom:3px;}
-.url-desc{font-size:11px;color:#64748B;}
+.url-item{background:color-mix(in srgb,var(--card,rgb(15,23,42)) 50%,transparent);border:1px solid var(--border,rgba(255,255,255,.06));border-radius:8px;padding:10px 14px;}
+.url-path{font-family:'JetBrains Mono',monospace;font-size:11px;color:light-dark(#1D4ED8,#60A5FA);margin-bottom:3px;}
+.url-desc{font-size:11px;color:var(--muted,#64748B);}
 
 /* ── Alert boxes ── */
 .alert{border-radius:10px;padding:12px 16px;margin:12px 0;display:flex;gap:10px;align-items:flex-start;}
@@ -89,17 +89,17 @@
 .alert-success{background:rgba(34,197,94,.08); border:1px solid rgba(34,197,94,.2);}
 .alert-purple {background:rgba(139,92,246,.08);border:1px solid rgba(139,92,246,.2);}
 .alert i{font-size:14px;margin-top:1px;flex-shrink:0;}
-.alert-info i   {color:#3B82F6;} .alert-warn i   {color:#F59E0B;}
-.alert-success i{color:#22C55E;} .alert-purple i  {color:#8B5CF6;}
-.alert p{font-size:13px;color:#94A3B8;margin:0;line-height:1.5;}
+.alert-info i   {color:light-dark(#1D4ED8,#3B82F6);} .alert-warn i   {color:light-dark(#B45309,#F59E0B);}
+.alert-success i{color:light-dark(#15803D,#22C55E);} .alert-purple i  {color:light-dark(#6D28D9,#8B5CF6);}
+.alert p{font-size:13px;color:var(--text-3,#94A3B8);margin:0;line-height:1.5;}
 
 /* ── Tab system ── */
 .ug-tabs{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap;}
-.ug-tab{padding:8px 18px;border-radius:8px;border:1px solid var(--b2);background:var(--bg-card);color:#64748B;font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;}
-.ug-tab:hover,.ug-tab.active{border-color:var(--b);color:#F1F5F9;background:rgba(59,130,246,.1);}
-.ug-tab.t-admin:hover,.ug-tab.t-admin.active{border-color:#8B5CF6;color:#A78BFA;background:rgba(139,92,246,.1);}
-.ug-tab.t-pro:hover,.ug-tab.t-pro.active{border-color:#3B82F6;color:#60A5FA;background:rgba(59,130,246,.1);}
-.ug-tab.t-free:hover,.ug-tab.t-free.active{border-color:#22C55E;color:#4ADE80;background:rgba(34,197,94,.1);}
+.ug-tab{padding:8px 18px;border-radius:8px;border:1px solid var(--b2);background:var(--bg-card);color:var(--muted,#64748B);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;}
+.ug-tab:hover,.ug-tab.active{border-color:var(--b);color:var(--text,#F1F5F9);background:rgba(59,130,246,.1);}
+.ug-tab.t-admin:hover,.ug-tab.t-admin.active{border-color:#8B5CF6;color:light-dark(#6D28D9,#A78BFA);background:rgba(139,92,246,.1);}
+.ug-tab.t-pro:hover,.ug-tab.t-pro.active{border-color:#3B82F6;color:light-dark(#1D4ED8,#60A5FA);background:rgba(59,130,246,.1);}
+.ug-tab.t-free:hover,.ug-tab.t-free.active{border-color:#22C55E;color:light-dark(#047857,#4ADE80);background:rgba(34,197,94,.1);}
 .ug-pane{display:none;} .ug-pane.active{display:block;}
 
 /* ── Responsive ── */
@@ -116,7 +116,7 @@
 
 <!-- HERO -->
 <div class="ug-hero">
-  <h1><i class="fa-solid fa-users-gear" style="color:#3B82F6;margin-right:10px;"></i>User & Admin Guide</h1>
+  <h1><i class="fa-solid fa-users-gear" style="color:light-dark(#1D4ED8,#3B82F6);margin-right:10px;"></i>User & Admin Guide</h1>
   <p>Complete reference for all roles — Platform Admin, Pro Trader, and Free User. Learn how to navigate every feature, test the full trading flow, and understand what each role can access.</p>
 </div>
 
@@ -510,13 +510,13 @@
       <thead>
         <tr>
           <th style="text-align:left;">Feature / Page</th>
-          <th style="color:#A78BFA;"><i class="fa-solid fa-shield-halved"></i> Admin</th>
-          <th style="color:#60A5FA;"><i class="fa-solid fa-bolt"></i> Pro</th>
-          <th style="color:#4ADE80;"><i class="fa-solid fa-seedling"></i> Free</th>
+          <th style="color:light-dark(#6D28D9,#A78BFA);"><i class="fa-solid fa-shield-halved"></i> Admin</th>
+          <th style="color:light-dark(#1D4ED8,#60A5FA);"><i class="fa-solid fa-bolt"></i> Pro</th>
+          <th style="color:light-dark(#047857,#4ADE80);"><i class="fa-solid fa-seedling"></i> Free</th>
         </tr>
       </thead>
       <tbody>
-        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Market Data</td></tr>
+        <tr><td colspan="4" style="color:var(--muted,#64748B);font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Market Data</td></tr>
         <tr><td>Daily Setup / War Room</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
         <tr><td>Option Chain (live)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
         <tr><td>Safety Score</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
@@ -525,7 +525,7 @@
         <tr><td>Backtest Engine</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
         <tr><td>Night Plan</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
 
-        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">AutoTrade</td></tr>
+        <tr><td colspan="4" style="color:var(--muted,#64748B);font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">AutoTrade</td></tr>
         <tr><td>Algo Vault (browse)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
         <tr><td>Deploy Algo (paper)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
         <tr><td>Deploy Algo (live)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
@@ -537,12 +537,12 @@
         <tr><td>Strategy Guide</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-yes">✓</td></tr>
         <tr><td>Risk Dashboard</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-lim">View</td></tr>
 
-        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Alerts & Communication</td></tr>
+        <tr><td colspan="4" style="color:var(--muted,#64748B);font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Alerts & Communication</td></tr>
         <tr><td>Telegram Alerts</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
         <tr><td>Email Digest (9 AM)</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
         <tr><td>Smart Alerts</td><td class="m-yes">✓</td><td class="m-yes">✓</td><td class="m-no">✗</td></tr>
 
-        <tr><td colspan="4" style="color:#64748B;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Admin Only</td></tr>
+        <tr><td colspan="4" style="color:var(--muted,#64748B);font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:14px 14px 4px;">Admin Only</td></tr>
         <tr><td>Django Admin (/admin/)</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
         <tr><td>User Management</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
         <tr><td>Revenue Dashboard</td><td class="m-yes">✓</td><td class="m-no">✗</td><td class="m-no">✗</td></tr>
@@ -561,7 +561,7 @@
     <h2><i class="fa-solid fa-diagram-project"></i> Complete Trading Signal → Execution Flow</h2>
 
     <div style="margin-bottom:16px;">
-      <strong style="font-size:13px;color:#F1F5F9;">Phase 1 — Signal Generation (Every 5 min, 9:15 AM – 3:25 PM, Mon-Fri)</strong>
+      <strong style="font-size:13px;color:var(--text,#F1F5F9);">Phase 1 — Signal Generation (Every 5 min, 9:15 AM – 3:25 PM, Mon-Fri)</strong>
     </div>
     <div class="flow-row">
       <div class="flow-node fn-pro"><div class="flow-node-icon">📡</div><div class="flow-node-title">Data Fetch</div><div class="flow-node-desc">Upstox API: spot, VIX, PCR, OI, option chain</div></div>
@@ -571,7 +571,7 @@
     </div>
 
     <div style="margin:20px 0 16px;">
-      <strong style="font-size:13px;color:#F1F5F9;">Phase 2 — Algo Execution (Triggered per signal, per deployment)</strong>
+      <strong style="font-size:13px;color:var(--text,#F1F5F9);">Phase 2 — Algo Execution (Triggered per signal, per deployment)</strong>
     </div>
     <div class="flow-row">
       <div class="flow-node fn-admin"><div class="flow-node-icon">🔌</div><div class="flow-node-title">Plugin Called</div><div class="flow-node-desc">Strategy plugin generate_signal() runs</div></div>
@@ -581,7 +581,7 @@
     </div>
 
     <div style="margin:20px 0 16px;">
-      <strong style="font-size:13px;color:#F1F5F9;">Phase 3 — Exit & Resolution (3:35 PM daily)</strong>
+      <strong style="font-size:13px;color:var(--text,#F1F5F9);">Phase 3 — Exit & Resolution (3:35 PM daily)</strong>
     </div>
     <div class="flow-row">
       <div class="flow-node fn-amber"><div class="flow-node-icon">🏁</div><div class="flow-node-title">3:28 PM</div><div class="flow-node-desc">Force-close all open positions (EOD)</div></div>
@@ -646,19 +646,19 @@
       <div class="url-item"><div class="url-path">/market-intelligence/trade-plans/</div><div class="url-desc">AI-generated trade plans (Pro subscribers)</div></div>
 
       <div class="url-item" style="border-color:rgba(139,92,246,.3);">
-        <div class="url-path" style="color:#A78BFA;">/admin/</div>
+        <div class="url-path" style="color:light-dark(#6D28D9,#A78BFA);">/admin/</div>
         <div class="url-desc">Django Admin — superusers only</div>
       </div>
       <div class="url-item" style="border-color:rgba(139,92,246,.3);">
-        <div class="url-path" style="color:#A78BFA;">/admin-panel/users/</div>
+        <div class="url-path" style="color:light-dark(#6D28D9,#A78BFA);">/admin-panel/users/</div>
         <div class="url-desc">Custom user management — staff only</div>
       </div>
       <div class="url-item" style="border-color:rgba(139,92,246,.3);">
-        <div class="url-path" style="color:#A78BFA;">/admin-panel/revenue/</div>
+        <div class="url-path" style="color:light-dark(#6D28D9,#A78BFA);">/admin-panel/revenue/</div>
         <div class="url-desc">Revenue analytics — staff only</div>
       </div>
       <div class="url-item" style="border-color:rgba(139,92,246,.3);">
-        <div class="url-path" style="color:#A78BFA;">/marketdata/upstox/auth/</div>
+        <div class="url-path" style="color:light-dark(#6D28D9,#A78BFA);">/marketdata/upstox/auth/</div>
         <div class="url-desc">Platform Upstox auth (daily reconnect) — staff only</div>
       </div>
     </div>

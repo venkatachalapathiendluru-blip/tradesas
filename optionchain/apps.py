@@ -12,6 +12,12 @@ class OptionchainConfig(AppConfig):
     name = "optionchain"
 
     def ready(self):
+        # Always (every process type): never let a broker SDK write
+        # credentials to disk in its error logs.
+        from optionchain.log_redaction import install as _install_redaction
+
+        _install_redaction()
+
         # Start the live-data feed only when serving HTTP — not during
         # management commands (migrate, check, shell, test), Celery
         # workers/beat, pytest, or the FastAPI REST process.  The single

@@ -125,22 +125,80 @@ def _answer_callback(callback_id: str, text: str = ""):
         pass
 
 
+MUTED_CACHE_KEY = "tg_muted_chat_ids"
+
+
+def muted_chat_ids() -> set:
+    """Chat IDs whose owner turned off Telegram or signal alerts on the
+    Trader Profile page. Cached 60s; the settings save clears the cache.
+    Fail-open (empty set) so a DB hiccup never silences everyone."""
+    try:
+        from django.core.cache import cache
+
+        cached = cache.get(MUTED_CACHE_KEY)
+        if cached is not None:
+            return set(cached)
+        from django.db.models import Q
+
+        from accounts.models import UserProfile
+
+        ids = {
+            str(c)
+            for c in UserProfile.objects.exclude(telegram_chat_id="")
+            .exclude(telegram_chat_id__isnull=True)
+            .filter(Q(notify_telegram=False) | Q(notify_signals=False))
+            .values_list("telegram_chat_id", flat=True)
+        }
+        cache.set(MUTED_CACHE_KEY, list(ids), 60)
+        return ids
+    except Exception:
+        return set()
+
+
 def broadcast(text: str, parse_mode: str = "HTML"):
-    """Send to all registered chat IDs."""
+    """Send to all registered chat IDs (except users who muted alerts)."""
     _ensure_prefs_loaded()
     with _prefs_lock:
         ids = list(_chat_prefs.keys())
+    muted = muted_chat_ids()
     for cid in ids:
-        send(cid, text, parse_mode)
+        if cid not in muted:
+            send(cid, text, parse_mode)
 
 
 def broadcast_to_index(index: str, text: str, parse_mode: str = "HTML"):
-    """Send only to users subscribed to this index."""
+    """Send only to users subscribed to this index (except muted users)."""
     _ensure_prefs_loaded()
     with _prefs_lock:
         targets = [cid for cid, subs in _chat_prefs.items() if index in subs]
+    muted = muted_chat_ids()
     for cid in targets:
-        send(cid, text, parse_mode)
+        if cid not in muted:
+            send(cid, text, parse_mode)
+
+
+def notify_user(user, text: str, kind: str = "order", parse_mode: str = "HTML") -> bool:
+    """
+    Telegram message to ONE user, honouring their notification settings.
+      kind="order"    → needs notify_telegram AND notify_order_alerts
+      kind="critical" → always sent (positions that could not be closed etc.)
+    Returns True when a message was sent.
+    """
+    try:
+        from accounts.models import UserProfile
+
+        p = UserProfile.objects.filter(user=user).first()
+        if not p or not p.telegram_chat_id:
+            return False
+        if kind != "critical":
+            if not p.notify_telegram:
+                return False
+            if kind == "order" and not p.notify_order_alerts:
+                return False
+        return bool(send(p.telegram_chat_id, text, parse_mode))
+    except Exception as e:
+        logger.warning("notify_user failed for %s: %s", getattr(user, "pk", user), e)
+        return False
 
 
 # ── Subscription / preference management ──────────────────────────────────────

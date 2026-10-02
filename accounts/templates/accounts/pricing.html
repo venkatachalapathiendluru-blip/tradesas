@@ -580,5 +580,6 @@ function toast(msg, ok) {
 function cookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");return v?v[2]:"";}
 function fq(el){el.closest('.fqi').classList.toggle('open');}
 </script>
+{% include 'marketdata/_news_alert_toast.html' %}
 </body>
 </html>

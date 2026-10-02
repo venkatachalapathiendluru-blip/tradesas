@@ -138,3 +138,29 @@ class DailyPnLSnapshotAdmin(admin.ModelAdmin):
     list_filter = ["date"]
     search_fields = ["user__username"]
     date_hierarchy = "date"
+
+
+from .models import FundManagerProfile  # noqa: E402
+
+
+@admin.register(FundManagerProfile)
+class FundManagerProfileAdmin(admin.ModelAdmin):
+    """Only superusers may view/change fund-manager approval."""
+    list_display = ["display_name", "user", "is_active", "live_execution_approved", "created_at"]
+    list_filter = ["live_execution_approved", "is_active"]
+    search_fields = ["user__username", "display_name"]
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    def has_delete_permission(self, request, obj=None):
+        return request.user.is_superuser

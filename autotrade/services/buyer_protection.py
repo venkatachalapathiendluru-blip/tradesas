@@ -179,15 +179,74 @@ def pre_trade_checks(index: str, strike: int, option_type: str, entry_price: flo
     return entry_chase_guard(index, strike, option_type, entry_price, entry_hi)
 
 
+# Capital-based sizing (AutoTradeProfile.sizing_mode == "CAPITAL")
+CAPITAL_MARGIN_BUFFER = 1.25   # same buffer as the live margin check
+CAPITAL_MAX_LOTS = 20          # hard ceiling whatever the capital
+DEFAULT_SL_PCT = 25.0          # SL distance assumed when a trade's SL is unusable
+
+
+def recommend_lots(capital, risk_pct, max_open_trades, premium, lot_size, sl_pct=DEFAULT_SL_PCT) -> dict:
+    """
+    Lots a ``capital`` account should buy at ``premium`` — the smaller of
+      * risk:  capital × risk_pct% ÷ (premium × sl_pct% × lot_size)
+      * cash:  (capital ÷ max_open_trades) ÷ (premium × lot_size × 1.25)
+    capped at CAPITAL_MAX_LOTS. ``lots`` is 0 when one lot does not fit.
+    """
+    capital = max(float(capital or 0), 0.0)
+    premium = float(premium or 0)
+    lot_size = int(lot_size or 0)
+    slots = max(int(max_open_trades or 1), 1)
+    cost_per_lot = premium * lot_size
+    risk_per_lot = cost_per_lot * float(sl_pct or DEFAULT_SL_PCT) / 100.0
+    if capital <= 0 or cost_per_lot <= 0 or risk_per_lot <= 0:
+        return {"lots": 0, "by_risk": 0, "by_cash": 0, "cost_per_lot": round(cost_per_lot),
+                "risk_per_lot": round(risk_per_lot), "risk_budget": 0}
+    risk_budget = capital * float(risk_pct or 0) / 100.0
+    by_risk = int(risk_budget // risk_per_lot)
+    by_cash = int((capital / slots) // (cost_per_lot * CAPITAL_MARGIN_BUFFER))
+    return {
+        "lots": max(0, min(by_risk, by_cash, CAPITAL_MAX_LOTS)),
+        "by_risk": by_risk,
+        "by_cash": by_cash,
+        "cost_per_lot": round(cost_per_lot),
+        "risk_per_lot": round(risk_per_lot),
+        "risk_budget": round(risk_budget),
+    }
+
+
+def configured_lots(profile, entry_price: float, sl_price: float, lot_size: int) -> int:
+    """
+    The user's lot ceiling for THIS trade: lots_per_trade in FIXED mode, the
+    capital recommendation (using the trade's real SL distance) in CAPITAL
+    mode. 0 means the account cannot afford one lot — skip the trade.
+    """
+    fixed = max(int(getattr(profile, "lots_per_trade", 1) or 1), 1)
+    if getattr(profile, "sizing_mode", "FIXED") != "CAPITAL":
+        return fixed
+    try:
+        if float(profile.trading_capital or 0) <= 0:
+            return fixed  # CAPITAL mode without a capital figure → fall back
+        entry = float(entry_price or 0)
+        sl = float(sl_price or 0)
+        sl_pct = (entry - sl) / entry * 100 if entry > 0 and 0 < sl < entry else DEFAULT_SL_PCT
+        return recommend_lots(
+            profile.trading_capital, profile.risk_per_trade_pct, profile.max_open_trades,
+            entry, lot_size, sl_pct,
+        )["lots"]
+    except Exception:
+        return fixed
+
+
 def risk_based_lots(profile, entry_price: float, sl_price: float, lot_size: int) -> int:
     """
     Lots sized so one full SL hit costs at most daily_loss_limit / 3,
-    capped at the user's configured lots_per_trade (never sizes UP beyond
-    what the user asked for), floored at 1 lot so a small account still
-    trades its minimum unit.
+    capped at the user's configured lots (lots_per_trade, or the capital
+    recommendation in CAPITAL mode — never sizes UP beyond that), floored at
+    1 lot so a small account still trades its minimum unit. Callers must
+    check configured_lots() == 0 (capital can't afford a lot) themselves.
     """
     try:
-        max_lots = max(int(profile.lots_per_trade or 1), 1)
+        max_lots = max(configured_lots(profile, entry_price, sl_price, lot_size), 1)
         entry_price = float(entry_price or 0)
         sl_price = float(sl_price or 0)
         lot_size = int(lot_size or 0)

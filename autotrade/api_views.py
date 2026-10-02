@@ -21,6 +21,12 @@ from .analytics import (
 _IST = pytz.timezone("Asia/Kolkata")
 
 
+class _DuplicatePaperContract(Exception):
+    """Raised inside quick_execute's atomic block when the same contract has
+    already been paper-opened today for this user. Raising (not returning)
+    rolls the profile debit back with the wire-lock held."""
+
+
 def _ist_now():
     return timezone.now().astimezone(_IST)
 
@@ -103,7 +109,7 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
     DB row CLOSED. Raises if the broker exit fails, so callers never record
     a phantom close while the position is still open at the broker.
     """
-    from .tasks import _ltp_from_cache
+    from .tasks import _ltp_from_cache, _stale_mark_for_trade
 
     ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
 
@@ -112,7 +118,19 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
 
         _execute_live_market_exit(trade, float(ltp) if ltp else None)
 
-    exit_price = float(ltp) if ltp else float(trade.entry_price or 0)
+    mark_source = None
+    if ltp:
+        exit_price = float(ltp)
+    else:
+        # No quote: closing at `entry_price` booked a fabricated flat ₹0 on a
+        # position that may be deeply underwater. Fall back to the last mark we
+        # really observed, and refuse to book a price we never had.
+        exit_price, mark_source = _stale_mark_for_trade(trade)
+        if not exit_price:
+            raise ValueError(
+                f"trade {trade.id}: no live quote and no recorded mark — "
+                "cannot close without fabricating a price"
+            )
     # P&L consistency: any confirmed T1 half already sits in trade.pnl; close
     # only the remaining open quantity (remaining_open_qty handles partial T1
     # fills precisely, not just the floor-half rule).
@@ -126,21 +144,39 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
     trade.exit_reason = exit_reason
     trade.exit_price = exit_price
     trade.pnl = pnl
+    trade.apply_net_pnl()
     trade.closed_at = timezone.now()
-    trade.save(
-        update_fields=["status", "exit_reason", "exit_price", "pnl", "closed_at"]
-    )
+    fields = ["status", "exit_reason", "exit_price", "pnl", "net_pnl", "closed_at"]
+    if mark_source:
+        trade.notes = (
+            (trade.notes or "")
+            + f" | {exit_reason} close at stale mark {exit_price:.2f} ({mark_source}) — no live quote"
+        ).strip()
+        trade.exit_trigger_ltp = exit_price
+        trade.exit_trigger_source = mark_source
+        trade.exit_trigger_data_source = "stale_mark"
+        trade.exit_trigger_provenance = "STALE_MARK"
+        fields += ["notes", "exit_trigger_ltp", "exit_trigger_source",
+                   "exit_trigger_data_source", "exit_trigger_provenance"]
+    trade.save(update_fields=fields)
 
-    if trade.paper_trade:
-        try:
-            profile = AutoTradeProfile.objects.get(user=trade.user)
+    # Accounting MUST match tasks._close_trade exactly. This path previously
+    # credited `exit_price * quantity` to the virtual balance and added to
+    # `daily_pnl` directly, which (a) diverged from `cost + pnl` once a T1 half
+    # had been booked — that first half was never credited here — and (b)
+    # bypassed record_trade_result(), so no day reset, no trades_today, no
+    # consecutive-losses and no daily-loss circuit on manual closes.
+    try:
+        profile = AutoTradeProfile.objects.get(user=trade.user)
+        profile.record_trade_result(pnl)
+        if trade.paper_trade:
+            cost = float(trade.entry_price or 0) * int(trade.quantity or 0)
             profile.virtual_balance = round(
-                float(profile.virtual_balance) + exit_price * int(trade.quantity or 0), 2
+                float(profile.virtual_balance) + cost + pnl, 2
             )
-            profile.daily_pnl = round(float(profile.daily_pnl) + pnl, 2)
-            profile.save(update_fields=["virtual_balance", "daily_pnl"])
-        except Exception:
-            pass
+            profile.save(update_fields=["virtual_balance"])
+    except Exception:
+        pass
 
     # Auto-journal: every closed trade writes its own diary entry (fail-soft)
     try:
@@ -287,9 +323,14 @@ def close_trade(request, trade_id):
     try:
         pnl = _close_trade_locally(trade)
     except Exception as e:
-        # Broker exit failed — trade stays OPEN (still open at the broker)
+        # Either the broker exit failed or there was no defensible price to
+        # close at. In both cases the trade stays OPEN — still open at the
+        # broker, or unpriced and awaiting reconciliation. Never a phantom CLOSED.
         return JsonResponse(
-            {"ok": False, "error": f"Broker exit failed: {e}. Position still open."},
+            {
+                "ok": False,
+                "error": f"Close failed: {e}. Position still open — no price was fabricated.",
+            },
             status=502,
         )
 
@@ -889,6 +930,25 @@ def quick_execute(request):
     paper = bool(data.get("paper", True))
     signal_ref = data.get("signal_ref") or "MANUAL"
 
+    # Resolve a source ID server-side; client labels/prices are not authority.
+    source_signal = None
+    paper_idempotency_key = None
+    if signal_ref.upper().startswith("WAR_ROOM_AUTO:"):
+        from accounts.models import TradeSignal
+        from .services.signal_entry import validate_signal_entry, InvalidSignalEntry
+        try:
+            prefix, source, signal_id = signal_ref.split(":")
+            source_signal = TradeSignal.objects.get(pk=int(signal_id))
+            validate_signal_entry(source_signal, source=source, index=index,
+                                  strike=strike, side=option_type)
+        except (ValueError, TradeSignal.DoesNotExist) as exc:
+            return JsonResponse({"ok": False, "error": str(exc)}, status=409)
+        if not paper:
+            return JsonResponse({"ok": False, "error": "Automatic paper signals cannot route to live execution."}, status=400)
+        paper_idempotency_key = f"paper-signal:{request.user.pk}:{source_signal.pk}"
+        if AutoTrade.objects.filter(user=request.user, signal_ref=signal_ref, paper_trade=True).exists():
+            return JsonResponse({"ok": False, "error": "This signal has already been executed."}, status=409)
+
     # Night Plan is an overnight/multi-day signal → route it as NRML so it
     # survives eod_close_all (which only squares MIS trades) and can carry
     # overnight. Everything else stays intraday MIS.
@@ -932,6 +992,75 @@ def quick_execute(request):
         defaults={"paper_mode": True, "enabled": False},
     )
 
+    # WAR_ROOM_AUTO respects the profile's confidence floor (HIGH = HIGH
+    # signals only, MEDIUM = MEDIUM+HIGH). Manual clicks are never blocked
+    # — an explicit human click outranks the setting, same as engine weight.
+    if (
+        signal_ref.upper().startswith("WAR_ROOM_AUTO:")
+        and (profile.min_confidence or "HIGH") == "HIGH"
+        and (source_signal.confidence or "").upper() != "HIGH"
+    ):
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": (
+                    f"{signal_ref.split(':')[1].upper()} auto-execution skipped — "
+                    f"signal confidence {source_signal.confidence.upper()} is below "
+                    "your minimum (HIGH). You can still execute manually."
+                ),
+            },
+            status=400,
+        )
+
+    # Profile risk limits. The War Room's browser auto-paper and every LIVE
+    # order must obey the same limits as the AutoTrade engine (2026-09-30:
+    # WAR_ROOM_AUTO opened SENSEX on a NIFTY-only profile and held 2 positions
+    # with max_open_trades=1, which then blocked the engine's own signals).
+    # Manual PAPER clicks stay unrestricted — practice only.
+    _is_auto = signal_ref.upper().startswith("WAR_ROOM_AUTO:")
+    if _is_auto:
+        # Same engine auto-disable rule as the AutoTrade engine and the War
+        # Room hero: an engine below 35% over >=10 decided signals is not
+        # auto-executed (VOLPROFILE was 0/11 on 2026-09-30 and still fired).
+        try:
+            from .services.engine_weights import apply_weight_to_lots
+
+            _src = signal_ref.split(":")[1].upper()
+            _w_lots, _w_info = apply_weight_to_lots(1, _src, index)
+            if _w_lots <= 0:
+                return JsonResponse(
+                    {"ok": False, "error": f"{_src} auto-execution disabled: {_w_info.get('reason', '')}"},
+                    status=400,
+                )
+        except (IndexError, ImportError):
+            pass
+    if _is_auto or not paper:
+        _ct_ok, _ct_reason = profile.can_trade()
+        if not _ct_ok:
+            return JsonResponse({"ok": False, "error": _ct_reason}, status=400)
+        if index not in profile.index_list():
+            return JsonResponse(
+                {"ok": False, "error": f"{index} is not in your AutoTrade indices ({profile.indices})."},
+                status=400,
+            )
+        _open_n = AutoTrade.objects.filter(
+            user=request.user, status__in=["OPEN", "PENDING"], paper_trade=paper
+        ).count()
+        if _open_n >= int(profile.max_open_trades or 1):
+            return JsonResponse(
+                {"ok": False, "error": f"Max open trades ({profile.max_open_trades}) reached."},
+                status=400,
+            )
+        _max_lots = max(int(profile.lots_per_trade or 1), 1)
+        if lots > _max_lots:
+            if _is_auto:
+                lots = _max_lots
+            else:
+                return JsonResponse(
+                    {"ok": False, "error": f"{lots} lots exceeds your limit of {_max_lots} lot(s) per trade."},
+                    status=400,
+                )
+
     # Live execution must use the exact canonical broker quote. The client
     # price remains request metadata only and is never an execution fallback.
     _live_instrument_key = ""
@@ -954,66 +1083,124 @@ def quick_execute(request):
             return JsonResponse({"ok": False, "error": "Live quote unavailable or stale."}, status=409)
         entry_price = _live_quote.ltp
 
-    # Always fill at the CURRENT price. The caller's entry_price is the
-    # signal's generation-time premium — minutes old by the time the user
-    # clicks Buy (user-reported: fills lagging the live tape). Tiered cache
-    # first (WS-fed, sub-ms, 180s freshness guard); the REST chain fetch
-    # (seconds) only as fallback; caller's price only as a last resort.
-    from .tasks import _ltp_from_cache, _get_live_ltp
-
-    _live_now = _ltp_from_cache(index, strike, option_type)
-    if not _live_now:
-        _live_now = _get_live_ltp(index, strike, option_type)
-    if _live_now:
-        entry_price = float(_live_now)
-    elif not paper:
-        return JsonResponse({"ok": False, "error": "Live quote unavailable."}, status=409)
-    elif not entry_price:
-        return JsonResponse(
-            {
-                "ok": False,
-                "error": "Could not fetch live price. Market may be closed or Upstox not connected."
-            },
-            status=400,
+    # Keep the accepted exact live quote. Never overwrite it with a cache
+    # fallback, and never fill paper from a caller-supplied historical price.
+    # When the executing source carries an immutable contract identity it is
+    # passed through so the quote gate enforces exact-contract matching.
+    entry_meta = {}
+    if paper:
+        from .tasks import _quote_from_paper_cache
+        _src_ikey = (source_signal.instrument_key if source_signal else None) or None
+        _live_now, entry_meta = _quote_from_paper_cache(
+            index, strike, option_type, instrument_key=_src_ikey
         )
+        if not _live_now or not entry_meta.get("instrument_key"):
+            return JsonResponse({"ok": False, "error": "Fresh quote with exact contract identity unavailable."}, status=409)
+        entry_price = float(_live_now)
+        if source_signal:
+            try:
+                validate_signal_entry(source_signal, source=source, index=index,
+                                      strike=strike, side=option_type, ltp=entry_price)
+            except InvalidSignalEntry as exc:
+                return JsonResponse({"ok": False, "error": str(exc)}, status=409)
 
     sl_price = round(entry_price * (1 - sl_pct / 100), 2)
     target_price = round(entry_price * (1 + target_pct / 100), 2)
+    target1_price = None
+    if source_signal:
+        # The signal is the canonical contract/levels authority for this
+        # automatic paper trade; do not replace its targets with UI defaults.
+        sl_price = float(source_signal.stop_loss or sl_price)
+        try:
+            from .services.target_levels import resolve_target_levels
+
+            target1_price, target_price = resolve_target_levels(
+                entry_price=entry_price,
+                target1_price=source_signal.target1,
+                target2_price=source_signal.target2,
+                entry_lo=source_signal.entry_lo,
+                entry_hi=source_signal.entry_hi,
+                overnight=(product_type == "NRML"),
+            )
+        except (TypeError, ValueError) as exc:
+            return JsonResponse({"ok": False, "error": f"Invalid signal targets: {exc}"}, status=409)
+        if sl_price <= 0 or sl_price >= entry_price:
+            return JsonResponse({"ok": False, "error": "Signal stop-loss is invalid for the live entry quote."}, status=409)
+    else:
+        # A manual single-target order still gets a distinct T1 partial exit.
+        target1_price = round((entry_price + target_price) / 2, 2)
     qty = lots * lot_size
     cost = round(entry_price * qty, 2)
 
     if paper:
-        vbal = float(profile.virtual_balance)
-        if vbal < cost:
-            return JsonResponse(
-                {
-                    "ok": False,
-                    "error": f"Insufficient virtual balance ₹{vbal:,.0f}. Need ₹{cost:,.0f}. Top up in AutoTrade Settings."
-                },
-                status=400,
-            )
+        from django.db import transaction, IntegrityError, OperationalError
+        from django.db.models import F
+        try:
+            with transaction.atomic():
+                if signal_ref.upper().startswith("WAR_ROOM_AUTO:"):
+                    from .services.quote_gate import claim_daily_contract
 
-        trade = AutoTrade.objects.create(
-            user=request.user,
-            index=index,
-            strike=strike,
-            option_type=option_type,
-            instrument_token="",
-            lots=lots,
-            lot_size=lot_size,
-            quantity=qty,
-            product_type=product_type,
-            entry_price=entry_price,
-            sl_price=sl_price,
-            target_price=target_price,
-            status="OPEN",
-            execution_state="FILLED",
-            paper_trade=True,
-            signal_ref=signal_ref,
-            notes="Manual paper trade via one-click execute",
-        )
-        profile.virtual_balance = round(vbal - cost, 2)
-        profile.save(update_fields=["virtual_balance"])
+                    if not claim_daily_contract(request.user.pk, index, strike, option_type):
+                        raise _DuplicatePaperContract(
+                            "An automatic trade already claimed this contract today."
+                        )
+                # Conditional debit is also the SQLite write lock; a retry can
+                # never create a trade without reserving its capital.
+                changed = AutoTradeProfile.objects.filter(pk=profile.pk, virtual_balance__gte=cost).update(
+                    virtual_balance=F("virtual_balance") - cost
+                )
+                if not changed:
+                    return JsonResponse({"ok": False, "error": "Insufficient virtual balance."}, status=400)
+                # Strike-level same-day dedup INSIDE the atomic block, now that
+                # the profile-row write lock is held. Prevents the war-room
+                # Auto-Paper poller opening the same contract once per engine
+                # source (SMARTMONEY+SCALP+OCCHAIN on one strike = 3 trades).
+                # The signal_ref fast-path above still gives the exact message
+                # for an identical replay; this catches same-strike cousins.
+                if signal_ref.upper().startswith("WAR_ROOM_AUTO:"):
+                    if AutoTrade.objects.filter(
+                        user=request.user,
+                        index=index,
+                        strike=strike,
+                        option_type=option_type,
+                        paper_trade=True,
+                        created_at__date=timezone.now().date(),
+                    ).exists():
+                        # Raise (not return) so the atomic block rolls the
+                        # profile debit back — the dup check intentionally runs
+                        # AFTER the write lock so concurrent racers see each
+                        # other's committed creates.
+                        raise _DuplicatePaperContract(
+                            "A paper trade is already open on this contract today."
+                        )
+                if source_signal:
+                    source_signal.refresh_from_db()
+                    validate_signal_entry(source_signal, source=source, index=index,
+                                          strike=strike, side=option_type, ltp=entry_price)
+                trade = AutoTrade.objects.create(
+                    user=request.user, index=index, strike=strike, option_type=option_type,
+                    instrument_token=entry_meta["instrument_key"],
+                    expiry=(
+                        (source_signal.expiry if source_signal and source_signal.expiry else None)
+                        or entry_meta.get("expiry")
+                    ),
+                    idempotency_key=paper_idempotency_key,
+                    lots=lots, lot_size=lot_size, quantity=qty, product_type=product_type,
+                    entry_price=entry_price, sl_price=sl_price, target_price=target_price,
+                    t1_price=target1_price,
+                    status="OPEN", execution_state="FILLED", paper_trade=True,
+                    signal_ref=signal_ref,
+                    entry_quote_observed_at=entry_meta.get("received_at") or None,
+                    entry_quote_age_s=entry_meta.get("age_s") or 0,
+                    entry_quote_source=entry_meta.get("data_source") or entry_meta.get("source") or "upstox",
+                    entry_quote_provenance=entry_meta.get("provenance") or "FRESH_CACHE",
+                    notes="Paper entry quote: " + json.dumps(entry_meta, default=str, sort_keys=True),
+                )
+                profile.refresh_from_db(fields=["virtual_balance"])
+        except _DuplicatePaperContract as _dup_exc:
+            return JsonResponse({"ok": False, "error": str(_dup_exc)}, status=409)
+        except (IntegrityError, OperationalError, ValueError) as exc:
+            return JsonResponse({"ok": False, "error": "Entry not accepted: duplicate, changed signal, or database busy."}, status=409)
 
         return JsonResponse(
             {
@@ -1023,6 +1210,7 @@ def quick_execute(request):
                 "message": f"Paper trade opened: {index} {strike}{option_type} @ ₹{entry_price:.2f}",
                 "entry": entry_price,
                 "sl": sl_price,
+                "target1": target1_price,
                 "target": target_price,
                 "vbal_remaining": float(profile.virtual_balance),
             }
@@ -1110,6 +1298,7 @@ def quick_execute(request):
             strike=strike,
             option_type=option_type,
             instrument_token=instrument_key,
+            expiry=(source_signal.expiry if source_signal and source_signal.expiry else None),
             lots=lots,
             lot_size=lot_size,
             quantity=qty,
@@ -1117,6 +1306,7 @@ def quick_execute(request):
             entry_price=entry_price,
             sl_price=sl_price,
             target_price=target_price,
+            t1_price=target1_price,
             status="BROKER_FAILED",
             execution_state="UNKNOWN",
             idempotency_key=_idempotency_key,
@@ -1137,6 +1327,7 @@ def quick_execute(request):
         strike=strike,
         option_type=option_type,
         instrument_token=instrument_key,
+        expiry=(source_signal.expiry if source_signal and source_signal.expiry else None),
         lots=lots,
         lot_size=lot_size,
         quantity=qty,
@@ -1144,12 +1335,17 @@ def quick_execute(request):
         entry_price=entry_price,
         sl_price=sl_price,
         target_price=target_price,
+        t1_price=target1_price,
         buy_order_id=order_id,
         status="OPEN",
         execution_state="ACCEPTED",
         idempotency_key=_idempotency_key,
         paper_trade=False,
         signal_ref=signal_ref,
+        entry_quote_observed_at=_live_quote.received_at or None,
+        entry_quote_age_s=_live_quote.age_s or 0,
+        entry_quote_source=_live_quote.source or "upstox",
+        entry_quote_provenance="REAL_LIVE",
         notes=(
             "One-click live trade via quick-execute | "
             f"quote_source={_live_quote.source} quote_age_s={_live_quote.age_s:.3f}"
@@ -1164,6 +1360,7 @@ def quick_execute(request):
             "message": f"Live order placed: {index} {strike}{option_type} @ market",
             "entry": entry_price,
             "sl": sl_price,
+            "target1": target1_price,
             "target": target_price,
         }
     )

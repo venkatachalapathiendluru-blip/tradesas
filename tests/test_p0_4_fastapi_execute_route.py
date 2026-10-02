@@ -31,6 +31,12 @@ from unittest.mock import patch
 from autotrade.models import AutoTrade, AutoTradeProfile
 from autotrade.services.fast_orders import AsyncUpstoxClient, OrderResult
 
+
+@pytest.fixture(autouse=True)
+def _fast_live_bracket_enabled(settings):
+    """These tests pin the fast bracket's mechanics; it is off by default."""
+    settings.AUTOTRADE_FAST_LIVE_BRACKET = True
+
 # transaction=True: the engine runs ORM on a loop-free worker thread via
 # sync_to_async (SQLite + TestCase-style transactions lock the table — same
 # reason FastPathIdempotencyLiveTests uses TransactionTestCase).
@@ -40,6 +46,20 @@ API_KEY = "p04-route-test-key"
 
 # Fixed market-hours IST time so the engine's time gate never interferes.
 FAST_NOW = datetime.datetime(2026, 9, 8, 11, 0, tzinfo=pytz.timezone("Asia/Kolkata"))
+
+
+@pytest.fixture(autouse=True)
+def isolated_cache(settings):
+    # The default cache is the live app's Redis; the engine's daily-contract and
+    # idempotency claims would otherwise persist across runs (failing reruns on
+    # the same day) and leak test claims into the running system's cache.
+    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                                   "LOCATION": "p04-route-tests"}}
+    from django.core.cache import cache
+
+    cache.clear()
+    yield
+    cache.clear()
 
 
 @pytest.fixture

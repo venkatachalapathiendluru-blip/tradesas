@@ -128,6 +128,8 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
         return False, msg
 
     # Cancel old SL if it exists (ignore errors — may already be dead)
+    old_sl_order_id = trade.sl_order_id
+    old_sl_price = float(trade.sl_price or 0)
     if trade.sl_order_id:
         try:
             svc.cancel_order(trade.sl_order_id)
@@ -147,12 +149,54 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
     # Guarded via getattr so trade-like stand-ins (tests) keep using .quantity.
     _remaining = getattr(trade, "remaining_open_qty", None)
     qty = _remaining() if callable(_remaining) else trade.quantity
+    if qty <= 0:
+        # Fully exited per broker-confirmed fills -- there is nothing left to
+        # protect, and a 0-quantity SL order is a rejected/invalid order.
+        return True, "fully exited (remaining qty 0) — no SL needed"
+
+    _product = "D" if (trade.product_type or "MIS") == "NRML" else "I"
+
+    def _restore_old_sl(reason_detail: str):
+        """
+        The old SL was already cancelled, so a failed replacement leaves the
+        position UNPROTECTED. Try to re-establish protection at the previous
+        level; if that also fails, clear the stale order id and raise a loud
+        note so the software-SL fallback and the monitor both know.
+        """
+        restored = ""
+        if old_sl_order_id and old_sl_price > 0:
+            try:
+                resp2 = svc.place_sl_sell(
+                    trade.instrument_token, qty, old_sl_price,
+                    round(old_sl_price * 0.97, 2), product=_product,
+                )
+                if resp2.get("status") == "success":
+                    restored = resp2["data"]["order_id"]
+            except Exception as restore_exc:
+                logger.critical(
+                    "Trade %d: SL RESTORE FAILED after %s — position may be "
+                    "UNPROTECTED: %s", trade.id, reason_detail, restore_exc,
+                )
+        note = (
+            f" | SL RECREATE FAILED ({reason_detail})"
+            + (f"; prior SL restored → {restored}" if restored
+               else "; RESTORE FAILED — POSITION MAY BE UNPROTECTED")
+        )
+        trade.sl_order_id = restored
+        trade.sl_verified = bool(restored)
+        trade.notes = (trade.notes or "") + note
+        trade.save(update_fields=["sl_order_id", "sl_verified", "notes"])
+        if not restored:
+            logger.critical(
+                "Trade %d: NO broker SL for an open position after failed recreation "
+                "(%s). Manual intervention required.", trade.id, reason_detail,
+            )
+        return restored
 
     try:
         # Match the position's product: an NRML position needs an NRML ("D")
         # SL order — an intraday "I" sell against a "D" position would open
         # a fresh short instead of exiting the carry position.
-        _product = "D" if (trade.product_type or "MIS") == "NRML" else "I"
         resp = svc.place_sl_sell(
             trade.instrument_token, qty, sl_price, sl_limit, product=_product
         )
@@ -185,9 +229,11 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
         else:
             err = str(resp.get("message", resp))[:200]
             logger.error("Trade %d: SL recreation rejected: %s", trade.id, err)
+            _restore_old_sl(f"rejected: {err}")
             return False, err
     except Exception as e:
         logger.error("Trade %d: SL recreation exception: %s", trade.id, e)
+        _restore_old_sl(f"exception: {str(e)[:120]}")
         return False, str(e)
 
 

@@ -6,6 +6,10 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
+# COPY-TRADE LIVE ACTIVATION REQUIRES SEPARATE OWNER APPROVAL.
+COPY_LIVE_EXECUTION_ENABLED = False
+
+
 @shared_task(name="copytrade.copy_trade_signal", bind=True, max_retries=2)
 def copy_trade_signal(self, signal_id: int):
     """
@@ -47,7 +51,14 @@ def copy_trade_signal(self, signal_id: int):
                     max_lots = int(float(sub.max_capital) / max(signal.entry_lo * lot_size, 1))
                     lots = min(lots, max(1, max_lots))
 
-                is_paper = sub.paper_mode or follower_profile.paper_mode
+                # Live copy routing has never functioned (the instrument lookup
+                # below is called with a wrong signature) and is explicitly
+                # disabled until the owner approves activation. Do NOT "fix"
+                # the call without also flipping this flag deliberately.
+                is_paper = (
+                    sub.paper_mode or follower_profile.paper_mode
+                    or not COPY_LIVE_EXECUTION_ENABLED
+                )
                 order_id = ""
                 sl_order_id = ""
                 if not is_paper and follower_profile.is_connected:

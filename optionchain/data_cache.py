@@ -253,18 +253,46 @@ def get_age(index: str) -> float:
     Redis-stamped timestamp so Celery workers see the same age as Daphne.
     """
     key = index.upper()
+    from optionchain.quote_provenance import payload_age
+
     t = _last_refresh.get(key, 0)
     if t:
-        return time.time() - t
+        age = payload_age(_cache.get(key), time.time() - t)
+        return age if age is not None else 999.0
     try:
         from django.core.cache import cache as _rc
 
         ts = _rc.get(_REDIS_PREFIX + key + ":ts")
         if ts:
-            return time.time() - float(ts)
+            payload = _rc.get(_REDIS_PREFIX + key) or _cache.get(key)
+            age = payload_age(payload, time.time() - float(ts))
+            return age if age is not None else 999.0
     except Exception:
         pass
     return 999.0
+
+
+def cache_expiry_date(value) -> Optional[datetime.date]:
+    """Convert the canonical cache expiry value to a ``datetime.date``.
+
+    Tape-capture producers (``traps.cvd_engine`` / ``traps.oi_flow``) use this
+    to persist the exact expiry the canonical cache provides. It reuses the
+    existing upstox ``_normalise_expiry`` (%d-%b-%Y / %Y-%m-%d / %d-%m-%Y /
+    %b-%d-%Y) so the conversion is identical to the producer that built the
+    chain. Returns ``None`` when the cache does not supply a parseable expiry —
+    capture then preserves NULL rather than deriving/fabricating an identity.
+    """
+    if not value:
+        return None
+    from optionchain.upstox import _normalise_expiry
+
+    norm = _normalise_expiry(str(value))
+    if not norm:
+        return None
+    try:
+        return datetime.date.fromisoformat(norm)
+    except ValueError:
+        return None
 
 
 def _signal_side(signal: dict | None) -> str:
@@ -422,6 +450,7 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
             pass
 
         option_data = None
+        quote_observed_at = None
         spot = 0.0
         pcr = 1.0
         max_pain = 0
@@ -461,6 +490,7 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
                     _chain = _ut.fetch_option_chain(index, expiry)
                     if _chain:
                         option_data, spot, pcr, max_pain = _chain
+                        quote_observed_at = _dt2.datetime.now(_dt2.timezone.utc).isoformat()
                         source = "upstox"
                         _ok = True
 
@@ -486,6 +516,7 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
                     if _ao:
                         _ao_data, spot2, _, pcr, max_pain, _, _ = _ao
                         option_data = _ao_data
+                        quote_observed_at = _dt2.datetime.now(_dt2.timezone.utc).isoformat()
                         spot = spot or spot2
                         source = "angelone"
                         _ok = True
@@ -571,6 +602,9 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
             if not k:
                 continue
             chain_map[k] = {
+                "expiry": row.get("expiry") or expiry,
+                "call_instrument_key": row.get("call_instrument_key"),
+                "put_instrument_key": row.get("put_instrument_key"),
                 "ce": round(float(row.get("call_ltp") or 0), 2),
                 "pe": round(float(row.get("put_ltp") or 0), 2),
                 "ce_oi": int(row.get("call_oi") or 0),
@@ -781,6 +815,10 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
 
         payload = {
             "ts": now_ts,
+            "observed_at": quote_observed_at,
+            "day_open": day_open,
+            "day_high": day_high,
+            "day_low": day_low,
             "status": _market_status(),
             "spot": _s,
             "change": _chg,

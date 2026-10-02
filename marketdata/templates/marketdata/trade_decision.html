@@ -32,7 +32,7 @@
 .verdict-badge.NEUTRAL { color:var(--gold); }
 .verdict-icon { font-size:48px;opacity:.15;position:absolute;right:24px;top:18px; }
 
-.conf-bar-wrap { background:rgba(255,255,255,.06);border-radius:99px;height:8px;width:100%;margin-top:10px;overflow:hidden; }
+.conf-bar-wrap { background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:99px;height:8px;width:100%;margin-top:10px;overflow:hidden; }
 .conf-bar { height:100%;border-radius:99px;transition:width .8s ease; }
 .conf-bar.BULLISH { background:linear-gradient(90deg,#00c853,#69f0ae); }
 .conf-bar.BEARISH { background:linear-gradient(90deg,#f44336,#ff5252); }
@@ -41,7 +41,7 @@
 .conf-pill { display:inline-block;padding:3px 12px;border-radius:20px;font-size:11px;font-weight:800;letter-spacing:.4px; }
 .conf-pill.HIGH { background:rgba(0,200,83,.15);color:var(--green);border:1px solid rgba(0,200,83,.3); }
 .conf-pill.MEDIUM { background:rgba(240,194,70,.12);color:var(--gold);border:1px solid rgba(240,194,70,.3); }
-.conf-pill.LOW { background:rgba(255,255,255,.06);color:var(--t3);border:1px solid var(--b); }
+.conf-pill.LOW { background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--t3);border:1px solid var(--b); }
 
 /* ── Trade cards ── */
 .trade-grid { display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px; }
@@ -58,7 +58,7 @@
 .trade-title.PE { color:var(--red); }
 .trade-prem { font-size:32px;font-weight:900;font-family:var(--mono);letter-spacing:-1px; }
 
-.trade-row { display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.04); }
+.trade-row { display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04)); }
 .trade-row:last-child { border-bottom:none; }
 .trade-lbl { font-size:11px;color:var(--t3); }
 .trade-val { font-size:12px;font-weight:700;font-family:var(--mono);color:var(--t1); }
@@ -72,15 +72,15 @@
 /* ── Signal table ── */
 .signals-wrap { background:var(--bg-panel);border:1.5px solid var(--b);border-radius:16px;padding:0;overflow:hidden;margin-bottom:20px; }
 .sig-hdr { padding:12px 18px;border-bottom:1px solid var(--b);font-size:11px;font-weight:800;color:var(--t2);letter-spacing:.5px;display:flex;gap:10px;align-items:center; }
-.sig-row { display:grid;grid-template-columns:130px 90px 80px 1fr;gap:0;align-items:center;padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.04); }
+.sig-row { display:grid;grid-template-columns:130px 90px 80px 1fr;gap:0;align-items:center;padding:10px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.04)); }
 .sig-row:last-child { border-bottom:none; }
-.sig-row:hover { background:rgba(255,255,255,.02); }
+.sig-row:hover { background:color-mix(in srgb,var(--text,#FFFFFF) 2%,transparent); }
 .sig-name { font-size:12px;font-weight:700;color:var(--t1); }
 .sig-value { font-size:11px;font-family:var(--mono);color:var(--t2);font-weight:600; }
 .sig-bias { font-size:10px;font-weight:800;padding:2px 8px;border-radius:6px;text-align:center;letter-spacing:.3px; }
 .sig-bias.BULLISH { background:rgba(0,200,83,.12);color:var(--green); }
 .sig-bias.BEARISH { background:rgba(244,67,54,.12);color:var(--red); }
-.sig-bias.NEUTRAL  { background:rgba(255,255,255,.06);color:var(--t3); }
+.sig-bias.NEUTRAL  { background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);color:var(--t3); }
 .sig-reason { font-size:11px;color:var(--t3);padding-left:12px;line-height:1.4; }
 @media(max-width:600px){
   .sig-row { grid-template-columns:110px 80px 70px 1fr;gap:0; }
@@ -89,7 +89,7 @@
 
 /* ── Score bar ── */
 .score-bar-wrap { display:flex;align-items:center;gap:10px;margin:14px 0; }
-.score-bar-bg { flex:1;height:10px;background:rgba(255,255,255,.06);border-radius:99px;overflow:hidden;display:flex; }
+.score-bar-bg { flex:1;height:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 6%,transparent);border-radius:99px;overflow:hidden;display:flex; }
 .score-bar-bull { background:var(--green);height:100%;transition:width .6s ease;border-radius:99px 0 0 99px; }
 .score-bar-bear { background:var(--red);height:100%;transition:width .6s ease;border-radius:0 99px 99px 0; }
 .score-num { font-size:11px;font-weight:700;font-family:var(--mono);min-width:32px;text-align:center; }
@@ -98,7 +98,7 @@
 
 /* ── Level table ── */
 .levels-wrap { background:var(--bg-panel);border:1.5px solid var(--b);border-radius:16px;overflow:hidden;margin-bottom:20px; }
-.lev-row { display:flex;align-items:center;padding:9px 18px;border-bottom:1px solid rgba(255,255,255,.04);gap:12px; }
+.lev-row { display:flex;align-items:center;padding:9px 18px;border-bottom:1px solid var(--border,rgba(255,255,255,.04));gap:12px; }
 .lev-row:last-child { border-bottom:none; }
 .lev-price { font-size:14px;font-weight:800;font-family:var(--mono);min-width:80px; }
 .lev-label { font-size:11px;color:var(--t3);flex:1; }
@@ -129,7 +129,7 @@
 .exp-btn { padding:5px 14px;border-radius:20px;font-size:11px;font-weight:700;border:1.5px solid var(--b);color:var(--t2);text-decoration:none;transition:all .18s;display:inline-flex;align-items:center;gap:5px;white-space:nowrap; }
 .exp-btn:hover { border-color:var(--blue);color:var(--blue); }
 .exp-btn.active { border-color:var(--blue);background:var(--blue);color:#fff; }
-.exp-btn .exp-dte { font-size:9px;background:rgba(255,255,255,.12);border-radius:4px;padding:1px 5px;font-family:var(--mono); }
+.exp-btn .exp-dte { font-size:9px;background:color-mix(in srgb,var(--text,#FFFFFF) 12%,transparent);border-radius:4px;padding:1px 5px;font-family:var(--mono); }
 .exp-btn.active .exp-dte { background:rgba(255,255,255,.25); }
 .exp-btn.near .exp-dte { background:rgba(239,83,80,.2);color:var(--red); }
 .exp-btn.active.near .exp-dte { background:rgba(255,255,255,.25);color:#fff; }

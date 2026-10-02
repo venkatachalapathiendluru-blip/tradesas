@@ -1,0 +1,64 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}JARVIS — TradeAssist Pro{% endblock %}
+{% block content %}
+<style>
+  .jv-wrap{max-width:900px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+  .jv-log{display:flex;flex-direction:column;gap:10px;min-height:240px}
+  .jv-msg{border:1px solid rgba(148,163,184,.18);border-radius:10px;padding:10px 12px;background:var(--s1,#101624);white-space:pre-wrap;font-size:13px;line-height:1.5}
+  .jv-msg.me{align-self:flex-end;background:rgba(59,130,246,.12);max-width:80%}
+  .jv-meta{font-size:10px;color:var(--muted-2,#64748B);margin-top:6px}
+  .jv-facts{margin-top:6px}
+  .jv-facts pre{max-height:260px;overflow:auto;font-size:11px;font-family:'JetBrains Mono',monospace}
+  .jv-form{display:flex;gap:8px}
+  .jv-form input{flex:1;min-width:0;padding:10px;border-radius:8px;border:1px solid rgba(148,163,184,.25);background:#0B1120;color:inherit}
+  .jv-form button{padding:10px 16px;border-radius:8px;border:0;background:var(--blue,#3B82F6);color:#fff;font-weight:700}
+  .jv-sugg{display:flex;flex-wrap:wrap;gap:6px}
+  .jv-sugg button{font-size:11px;padding:5px 9px;border-radius:999px;border:1px solid rgba(148,163,184,.25);background:transparent;color:inherit}
+</style>
+<div class="jv-wrap">
+  <div>
+    <h1 style="font-size:20px;margin:0;">JARVIS</h1>
+    <div style="font-size:12px;color:var(--muted-2,#64748B);">Operator interface over TradeAssist's deterministic research engines. It explains facts; it never trades or changes strategy.</div>
+  </div>
+  <div class="jv-sugg" id="jv-sugg">
+    <button type="button">What happened to today's trades?</button>
+    <button type="button">Why did this trade lose?</button>
+    <button type="button">Show recurring failure patterns</button>
+    <button type="button">What candidates were generated?</button>
+    <button type="button">What candidates are in shadow?</button>
+    <button type="button">Did the algorithm improve?</button>
+    <button type="button">Show CAI health</button>
+  </div>
+  <div class="jv-log" id="jv-log" aria-live="polite"></div>
+  <form class="jv-form" id="jv-form">
+    {% csrf_token %}
+    <input id="jv-q" type="text" maxlength="2000" placeholder="Ask JARVIS…" autocomplete="off">
+    <button type="submit">Ask</button>
+  </form>
+</div>
+<script>
+(function(){
+  const log=document.getElementById('jv-log'), q=document.getElementById('jv-q');
+  const csrf=document.querySelector('[name=csrfmiddlewaretoken]').value;
+  function add(text, cls, meta, facts){
+    const d=document.createElement('div'); d.className='jv-msg '+(cls||'');
+    d.textContent=text;
+    if(meta){const m=document.createElement('div'); m.className='jv-meta'; m.textContent=meta; d.appendChild(m);}
+    if(facts){const det=document.createElement('details'); det.className='jv-facts';
+      const s=document.createElement('summary'); s.textContent='Deterministic facts'; det.appendChild(s);
+      const p=document.createElement('pre'); p.textContent=JSON.stringify(facts,null,1); det.appendChild(p); d.appendChild(det);}
+    log.appendChild(d); d.scrollIntoView({block:'end'});
+  }
+  async function ask(text){
+    add(text,'me');
+    try{
+      const r=await fetch('{% url "jarvis:ask" %}',{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify({question:text})});
+      const j=await r.json();
+      add(j.answer||'No answer.','',[j.tool?('tool: '+j.tool):'',j.source?('source: '+j.source):''].filter(Boolean).join(' · '),j.facts);
+    }catch(e){ add('Request failed.','', ''); }
+  }
+  document.getElementById('jv-form').addEventListener('submit',e=>{e.preventDefault(); const t=q.value.trim(); if(t){q.value=''; ask(t);}});
+  document.querySelectorAll('#jv-sugg button').forEach(b=>b.addEventListener('click',()=>ask(b.textContent)));
+})();
+</script>
+{% endblock %}

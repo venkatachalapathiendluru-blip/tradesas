@@ -2,68 +2,194 @@
 {% block title %}Users — Admin{% endblock %}
 
 {% block extra_css %}
-.adm-kpi{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:18px 22px;display:flex;flex-direction:column;gap:4px;}
-.adm-kpi-val{font-size:28px;font-weight:800;font-family:var(--mono);}
-.adm-kpi-lbl{font-size:11px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.6px;}
-.adm-kpi-sub{font-size:12px;color:var(--muted);}
-.adm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;}
-.adm-table{width:100%;border-collapse:collapse;font-size:13px;}
-.adm-table th{background:var(--bg-card);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:10px 12px;text-align:left;border-bottom:2px solid var(--b);}
-.adm-table td{padding:10px 12px;border-bottom:1px solid var(--b);vertical-align:middle;}
-.adm-table tr:hover td{background:rgba(59,130,246,.04);}
-.plan-badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;text-transform:uppercase;}
-.pb-monthly,.pb-pro{background:rgba(59,130,246,.15);color:#60a5fa;}
-.pb-yearly{background:rgba(34,197,94,.15);color:#4ade80;}
-.pb-daily{background:rgba(234,179,8,.15);color:#facc15;}
-.pb-free{background:rgba(100,116,139,.15);color:#94a3b8;}
-.st-active{color:#4ade80;}
-.st-trial{color:#facc15;}
-.st-expired,.st-cancelled{color:#f87171;}
-.mode-live{color:#4ade80;font-weight:700;}
-.mode-paper{color:var(--muted);}
+/* ══════════════════════════════════════════════════════════════
+   ADMIN · USERS — page theme layer
+   Every colour resolves to a design-system token so the page
+   follows the global dark/light toggle automatically.
+   ══════════════════════════════════════════════════════════════ */
+.adm-page{
+  /* Accent pair tuned for readability on each theme surface */
+  --adm-blue-t:light-dark(#1D4ED8,#93C5FD);  --adm-green-t:light-dark(#047857,#86EFAC); --adm-red-t:light-dark(#B91C1C,#FCA5A5);
+  --adm-amber-t:light-dark(#B45309,#FCD34D); --adm-purple-t:light-dark(#6D28D9,#C4B5FD); --adm-slate-t:#CBD5E1;
+  --adm-accent:var(--blue);
+  --adm-btn:var(--blue-2);          /* white label stays ≥4.5:1 in both themes */
+  -webkit-font-smoothing:antialiased;
+  -moz-osx-font-smoothing:grayscale;
+}
+[data-theme="light"] .adm-page{
+  --adm-blue-t:#1D4ED8;  --adm-green-t:#15803D; --adm-red-t:#B91C1C;
+  --adm-amber-t:#92400E; --adm-purple-t:#6D28D9; --adm-slate-t:#475569;
+}
+/* Light theme ships a cyan-ended gradient table header globally — deepen it
+   here so the 10px uppercase labels keep AA contrast. */
+[data-theme="light"] .adm-page .adm-table th{
+  background:linear-gradient(135deg,#4338CA 0%,#6D28D9 60%,#7C3AED 100%)!important;
+  color:#FFFFFF!important;
+}
+
+/* ── KPI cards ─────────────────────────────────────────────── */
+.adm-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px;}
+.adm-kpi{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--border-2);
+  border-radius:var(--radius);padding:16px 18px 15px;display:flex;flex-direction:column;gap:2px;
+  box-shadow:var(--shadow-sm);transition:border-color var(--transition),transform var(--transition);}
+.adm-kpi::before{content:"";position:absolute;inset:0 0 auto 0;height:2px;
+  background:linear-gradient(90deg,var(--k-accent,var(--blue)),transparent 85%);opacity:.9;}
+.adm-kpi:hover{border-color:var(--border-3);transform:translateY(-2px);}
+.adm-kpi-val{font-family:var(--mono);font-size:30px;font-weight:800;line-height:1.1;
+  letter-spacing:-.5px;color:var(--k-accent,var(--text));font-variant-numeric:tabular-nums;}
+.adm-kpi-lbl{font-size:10.5px;color:var(--text-3);font-weight:700;text-transform:uppercase;letter-spacing:.8px;}
+.adm-kpi-sub{font-size:12px;color:var(--text-3);font-weight:500;}
+
+/* ── Table ─────────────────────────────────────────────────── */
+.tbl-wrap{background:var(--card);border:1px solid var(--border-2);border-radius:var(--radius);
+  overflow-x:auto;box-shadow:var(--shadow-sm);}
+.adm-table{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;}
+.adm-table th{background:var(--card-2);color:var(--text-3);font-size:10.5px;font-weight:700;
+  letter-spacing:.7px;text-transform:uppercase;padding:11px 10px;text-align:left;white-space:nowrap;
+  border-bottom:1px solid var(--border-2);}
+.adm-table td{padding:10px 10px;border-bottom:1px solid var(--border);vertical-align:middle;color:var(--text-2);}
+.adm-table tbody tr:last-child td{border-bottom:none;}
+.adm-table tbody tr:nth-child(even) td{background:rgba(127,160,220,.035);}
+.adm-table tbody tr:hover td{background:var(--blue-bg);}
+.adm-table .num{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px;color:var(--text-2);}
+.adm-table .num-strong{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13.5px;font-weight:700;}
+.adm-table .who{color:var(--text);font-weight:600;}
+.adm-table .who-sub{font-size:11px;color:var(--text-3);font-family:var(--mono);}
+.c-pos{color:var(--adm-green-t);}
+.c-neg{color:var(--adm-red-t);}
+.c-mut{color:var(--text-3);}
+
+/* plan badge */
+.plan-badge{display:inline-block;padding:2px 9px;border-radius:var(--radius-full);font-size:10px;
+  font-weight:700;letter-spacing:.5px;text-transform:uppercase;border:1px solid transparent;}
+.pb-monthly,.pb-pro{background:var(--blue-bg);color:var(--adm-blue-t);border-color:var(--blue-border);}
+.pb-yearly{background:var(--green-bg);color:var(--adm-green-t);border-color:var(--green-border);}
+.pb-daily{background:var(--amber-bg);color:var(--adm-amber-t);border-color:var(--amber-border);}
+.pb-lifetime{background:var(--purple-bg);color:var(--adm-purple-t);border-color:var(--purple-border);}
+.pb-free,.pb-none{background:rgba(148,163,184,.12);color:var(--adm-slate-t);border-color:var(--border-2);}
+
+/* status dot */
+.st{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:none;
+  box-shadow:0 0 0 3px color-mix(in srgb,currentColor 18%,transparent);}
+.st-active{color:var(--adm-green-t);}
+.st-trial{color:var(--adm-amber-t);}
+.st-expired,.st-cancelled{color:var(--adm-red-t);}
+
+.chip-staff{background:var(--purple-bg);color:var(--adm-purple-t);border:1px solid var(--purple-border);
+  border-radius:6px;padding:1px 7px;font-size:10px;font-weight:700;letter-spacing:.3px;}
+.chip-super{background:var(--amber-bg);color:var(--adm-amber-t);border:1px solid var(--amber-border);
+  border-radius:6px;padding:1px 7px;font-size:10px;font-weight:700;letter-spacing:.3px;}
+.mode-live{color:var(--adm-green-t);font-weight:700;font-size:12.5px;}
+.mode-paper{color:var(--text-3);font-size:12.5px;}
+.on-txt{color:var(--adm-green-t);font-weight:700;font-size:12.5px;}
+
+/* ── Filters + nav ─────────────────────────────────────────── */
 .adm-filter{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
-.adm-filter input,.adm-filter select{background:var(--bg-panel);border:1px solid var(--b);color:var(--t1);border-radius:8px;padding:7px 12px;font-size:13px;}
-.adm-filter input{min-width:220px;}
+.adm-filter input,.adm-filter select{background:var(--card);border:1px solid var(--border-2);color:var(--text);
+  border-radius:var(--radius-sm);padding:8px 12px;font-size:13px;transition:border-color var(--transition);}
+.adm-filter input{min-width:230px;}
+.adm-filter input::placeholder{color:var(--text-3);opacity:.75;}
+.adm-filter input:focus,.adm-filter select:focus{outline:none;border-color:var(--blue);
+  box-shadow:0 0 0 3px var(--blue-bg);}
 .adm-filter select{cursor:pointer;}
-.adm-filter button{background:var(--blue);color:#fff;border:none;border-radius:8px;padding:7px 16px;font-size:13px;cursor:pointer;}
-.chip-staff{background:rgba(168,85,247,.2);color:#c084fc;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:700;}
-.chip-super{background:rgba(251,146,60,.2);color:#fb923c;border-radius:6px;padding:1px 6px;font-size:10px;font-weight:700;}
-.tbl-wrap{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;}
+.adm-filter button{background:var(--adm-btn);color:#fff;border:none;border-radius:var(--radius-sm);
+  padding:8px 18px;font-size:13px;font-weight:600;cursor:pointer;transition:background var(--transition);}
+.adm-filter button:hover{filter:brightness(1.12);}
+.adm-filter .clear{color:var(--text-3);font-size:13px;text-decoration:none;}
+.adm-filter .clear:hover{color:var(--text);}
+
+.adm-nav{display:flex;gap:8px;flex-wrap:wrap;}
+.adm-navbtn{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:var(--radius-sm);
+  border:1px solid var(--border-2);background:var(--card);color:var(--text-2);font-size:12.5px;font-weight:600;
+  text-decoration:none;transition:var(--transition);}
+.adm-navbtn:hover{border-color:var(--blue-border);background:var(--blue-bg);color:var(--adm-blue-t);transform:translateY(-1px);}
+.adm-navbtn.on{border-color:var(--blue-border);background:var(--blue-bg);color:var(--adm-blue-t);}
+
+.adm-table tr.row-off td{opacity:.45;}
+.adm-table tr.row-off td.act-cell-td{opacity:1;}
+.off-chip{color:var(--adm-red-t);font-size:10px;font-weight:800;letter-spacing:.6px;
+  border:1px solid var(--red-border);background:var(--red-bg);border-radius:5px;padding:1px 5px;}
+
+/* ── Row action buttons (icon-only + CSS tooltip) ──────────── */
+.act-cell{display:flex;gap:4px;align-items:center;justify-content:flex-end;flex-wrap:nowrap;}
+.act-form{display:inline-flex;position:relative;}
+.act-btn{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;
+  background:var(--card-2);border:1px solid var(--border-2);color:var(--text-3);border-radius:7px;
+  cursor:pointer;padding:0;font-size:13px;line-height:1;transition:var(--transition);}
+.act-btn:hover{background:var(--blue-bg);border-color:var(--blue-border);color:var(--adm-blue-t);transform:translateY(-1px);}
+.act-btn:active{transform:translateY(0);}
+.act-btn.danger:hover{background:var(--red-bg);border-color:var(--red-border);color:var(--adm-red-t);}
+.act-btn.warn:hover{background:var(--amber-bg);border-color:var(--amber-border);color:var(--adm-amber-t);}
+.act-btn.ok:hover{background:var(--green-bg);border-color:var(--green-border);color:var(--adm-green-t);}
+.act-btn[disabled]{opacity:.28;cursor:not-allowed;transform:none;}
+.act-btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+.act-sep{width:1px;height:18px;background:var(--border-2);margin:0 3px;}
+
+/* tooltip — right-anchored so it never extends past the last column */
+.act-form .tip{position:absolute;bottom:calc(100% + 8px);right:0;transform:translateY(4px);
+  background:var(--bg-sub);border:1px solid var(--border-3);color:var(--text);font-size:11px;font-weight:600;
+  letter-spacing:.2px;padding:5px 9px;border-radius:7px;white-space:nowrap;opacity:0;pointer-events:none;
+  transition:opacity .14s ease,transform .14s ease;z-index:80;box-shadow:var(--shadow-lg);}
+.act-form .tip::after{content:"";position:absolute;top:100%;right:9px;
+  border:5px solid transparent;border-top-color:var(--border-3);}
+.act-form.tip-down .tip{bottom:auto;top:calc(100% + 8px);transform:translateY(-4px);}
+.act-form.tip-down .tip::after{top:auto;bottom:100%;border-top-color:transparent;border-bottom-color:var(--border-3);}
+.act-form:hover .tip,.act-form:focus-within .tip{opacity:1;transform:translateY(0);}
+
+/* grant-plan popover */
+.grant-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:90;display:none;flex-direction:column;gap:8px;
+  width:212px;padding:12px;background:var(--bg-sub);border:1px solid var(--border-3);border-radius:10px;
+  box-shadow:var(--shadow-xl);}
+.grant-menu.open{display:flex;}
+.grant-menu label{font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-3);}
+.grant-menu select,.grant-menu input{width:100%;background:var(--card);border:1px solid var(--border-2);
+  color:var(--text);border-radius:7px;padding:7px 8px;font-size:12.5px;}
+.grant-menu select{cursor:pointer;}
+.grant-apply{background:var(--adm-btn);color:#fff;border:none;border-radius:7px;padding:8px;
+  font-size:12.5px;font-weight:600;cursor:pointer;transition:background var(--transition);}
+.grant-apply:hover{filter:brightness(1.12);}
+
+/* Progressive disclosure — lowest-value columns drop first on narrow screens */
+@media(max-width:1500px){.c-id,.c-signals,.c-joined{display:none;}}
+@media(max-width:1300px){.c-last,.c-until{display:none;}}
 @media(max-width:900px){.adm-grid{grid-template-columns:repeat(2,1fr);}}
 {% endblock %}
 
 {% block content %}
+<div class="adm-page">
 <div class="page-header" style="margin-bottom:20px;">
   <div>
-    <h1 style="font-size:22px;font-weight:800;margin:0;">User Management</h1>
-    <p style="color:var(--muted);font-size:13px;margin:4px 0 0;">All registered users · subscriptions · trading activity</p>
+    <h1 style="font-size:22px;font-weight:800;margin:0;color:var(--text);">User Management</h1>
+    <p style="color:var(--text-3);font-size:13px;margin:4px 0 0;">All registered users · subscriptions · trading activity{% if not is_super %} · <span style="color:var(--adm-amber-t);">read-only — super admin required for actions</span>{% endif %}</p>
   </div>
-  <div style="display:flex;gap:8px;">
-    <a href="/admin-panel/revenue/" class="btn btn-sm btn-outline">Revenue</a>
-    <a href="/admin-panel/pnl/" class="btn btn-sm btn-outline">P&amp;L</a>
-    <a href="/admin/" class="btn btn-sm btn-outline">Django Admin</a>
+  <div class="adm-nav">
+    <a href="/admin-panel/revenue/" class="adm-navbtn"><i class="bi bi-graph-up-arrow"></i> Revenue</a>
+    <a href="/admin-panel/pnl/" class="adm-navbtn"><i class="bi bi-cash-stack"></i> P&amp;L</a>
+    <a href="/admin-panel/users/" class="adm-navbtn on"><i class="bi bi-people"></i> Users</a>
+    <a href="/admin/" class="adm-navbtn"><i class="bi bi-sliders"></i> Django Admin</a>
   </div>
 </div>
 
 <!-- KPIs -->
 <div class="adm-grid">
-  <div class="adm-kpi">
+  <div class="adm-kpi" style="--k-accent:var(--text);">
     <div class="adm-kpi-val">{{ total_users }}</div>
     <div class="adm-kpi-lbl">Total Users</div>
     <div class="adm-kpi-sub">All registered</div>
   </div>
-  <div class="adm-kpi">
-    <div class="adm-kpi-val" style="color:#60a5fa;">{{ pro_users }}</div>
+  <div class="adm-kpi" style="--k-accent:var(--adm-blue-t);">
+    <div class="adm-kpi-val">{{ pro_users }}</div>
     <div class="adm-kpi-lbl">Pro Subscribers</div>
     <div class="adm-kpi-sub">Active paid plans</div>
   </div>
-  <div class="adm-kpi">
-    <div class="adm-kpi-val" style="color:#facc15;">{{ trial_users }}</div>
+  <div class="adm-kpi" style="--k-accent:var(--adm-amber-t);">
+    <div class="adm-kpi-val">{{ trial_users }}</div>
     <div class="adm-kpi-lbl">Trial Users</div>
     <div class="adm-kpi-sub">In trial period</div>
   </div>
-  <div class="adm-kpi">
-    <div class="adm-kpi-val" style="color:#94a3b8;">{{ free_users }}</div>
+  <div class="adm-kpi" style="--k-accent:var(--adm-slate-t);">
+    <div class="adm-kpi-val">{{ free_users }}</div>
     <div class="adm-kpi-lbl">Free Users</div>
     <div class="adm-kpi-sub">No active subscription</div>
   </div>
@@ -71,7 +197,7 @@
 
 <!-- Filters -->
 <form method="GET" class="adm-filter">
-  <input type="text" name="q" value="{{ q }}" placeholder="Search by email / username…">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search by email / username / phone…">
   <select name="plan">
     <option value="">All Plans</option>
     <option value="free" {% if plan_filter == 'free' %}selected{% endif %}>Free</option>
@@ -86,7 +212,7 @@
     <option value="cancelled" {% if status_filter == 'cancelled' %}selected{% endif %}>Cancelled</option>
   </select>
   <button type="submit">Filter</button>
-  {% if q or plan_filter or status_filter %}<a href="/admin-panel/users/" style="color:var(--muted);font-size:13px;text-decoration:none;">✕ Clear</a>{% endif %}
+  {% if q or plan_filter or status_filter %}<a href="/admin-panel/users/" class="clear">✕ Clear</a>{% endif %}
 </form>
 
 <!-- Table -->
@@ -94,67 +220,284 @@
   <table class="adm-table">
     <thead>
       <tr>
-        <th>#</th>
+        <th class="c-id">#</th>
         <th>Email / Username</th>
-        <th>Joined</th>
-        <th>Last Login</th>
+        <th class="c-joined">Joined</th>
+        <th class="c-last">Last Login</th>
         <th>Plan</th>
         <th>Status</th>
-        <th>Active Until</th>
-        <th>Signals Today</th>
+        <th class="c-until">Active Until</th>
+        <th class="c-signals">Signals Today</th>
         <th>Trades</th>
         <th>P&amp;L (₹)</th>
         <th>AutoTrade</th>
         <th>Mode</th>
         <th>Role</th>
+        {% if is_super %}<th>Actions</th>{% endif %}
       </tr>
     </thead>
     <tbody>
       {% for r in rows %}
-      <tr>
-        <td style="color:var(--muted);font-family:var(--mono);">{{ r.id }}</td>
+      <tr class="{% if not r.is_active %}row-off{% endif %}">
+        <td class="c-id num c-mut">{{ r.id }}</td>
         <td>
-          <div style="font-weight:600;">{{ r.email }}</div>
-          {% if r.email != r.username %}<div style="font-size:11px;color:var(--muted);">@{{ r.username }}</div>{% endif %}
+          <div class="who">{{ r.email }}</div>
+          {% if r.email != r.username %}<div class="who-sub">@{{ r.username }}</div>{% endif %}
+          <div class="who-sub">{% if r.phone %}📞 <a href="tel:+91{{ r.phone }}" style="color:inherit">{{ r.phone }}</a>{% if r.phone_verified %} ✓{% endif %}{% else %}No phone{% endif %}</div>
         </td>
-        <td style="font-family:var(--mono);font-size:12px;">{{ r.joined }}</td>
-        <td style="font-family:var(--mono);font-size:12px;">{{ r.last_login }}</td>
+        <td class="c-joined num">{{ r.joined }}</td>
+        <td class="c-last num">{{ r.last_login }}</td>
         <td><span class="plan-badge pb-{{ r.plan }}">{{ r.plan }}</span></td>
         <td>
-          {% if r.status == 'active' %}<span class="st-active">● Active</span>
-          {% elif r.status == 'trial' %}<span class="st-trial">● Trial</span>
-          {% elif r.status == 'expired' %}<span class="st-expired">● Expired</span>
-          {% elif r.status == 'cancelled' %}<span class="st-expired">● Cancelled</span>
-          {% else %}<span style="color:var(--muted);">{{ r.status }}</span>{% endif %}
+          {% if r.status == 'active' %}<span class="st st-active">Active</span>
+          {% elif r.status == 'trial' %}<span class="st st-trial">Trial</span>
+          {% elif r.status == 'expired' %}<span class="st st-expired">Expired</span>
+          {% elif r.status == 'cancelled' %}<span class="st st-cancelled">Cancelled</span>
+          {% else %}<span class="c-mut">{{ r.status }}</span>{% endif %}
         </td>
-        <td style="font-size:12px;color:var(--muted);">{{ r.active_until }}</td>
-        <td style="font-family:var(--mono);text-align:center;">
-          {% if r.signals_today > 0 %}<span style="color:var(--blue);font-weight:700;">{{ r.signals_today }}</span>{% else %}0{% endif %}
+        <td class="c-until num">{{ r.active_until }}</td>
+        <td class="c-signals num" style="text-align:center;">
+          {% if r.signals_today > 0 %}<span class="c-pos">{{ r.signals_today }}</span>{% else %}<span class="c-mut">0</span>{% endif %}
         </td>
-        <td style="font-family:var(--mono);text-align:center;">{{ r.trade_count }}</td>
-        <td style="font-family:var(--mono);font-weight:700;
-          {% if r.pnl > 0 %}color:#4ade80;{% elif r.pnl < 0 %}color:#f87171;{% else %}color:var(--muted);{% endif %}">
+        <td class="num" style="text-align:center;">{{ r.trade_count }}</td>
+        <td class="num-strong" style="{% if r.pnl > 0 %}color:var(--adm-green-t);{% elif r.pnl < 0 %}color:var(--adm-red-t);{% else %}color:var(--text-3);{% endif %}">
           {% if r.pnl != 0 %}{% if r.pnl > 0 %}+{% endif %}₹{{ r.pnl|floatformat:0 }}{% else %}—{% endif %}
         </td>
         <td style="text-align:center;">
-          {% if r.autotrade %}<span style="color:#4ade80;font-size:12px;">✓ On</span>{% else %}<span style="color:var(--muted);font-size:12px;">Off</span>{% endif %}
+          {% if r.autotrade %}<span class="on-txt">✓ On</span>{% else %}<span class="c-mut">Off</span>{% endif %}
         </td>
         <td>
           {% if r.broker_mode == 'LIVE' %}<span class="mode-live">LIVE</span>
           {% elif r.broker_mode == 'Paper' %}<span class="mode-paper">Paper</span>
-          {% else %}<span style="color:var(--muted);">—</span>{% endif %}
+          {% else %}<span class="c-mut">—</span>{% endif %}
         </td>
         <td>
           {% if r.is_superuser %}<span class="chip-super">Super</span>
           {% elif r.is_staff %}<span class="chip-staff">Staff</span>
-          {% else %}<span style="color:var(--muted);font-size:11px;">User</span>{% endif %}
+          {% else %}<span class="c-mut" style="font-size:11.5px;">User</span>{% endif %}
         </td>
+        {% if is_super %}
+        <td class="act-cell-td">
+          <div class="act-cell">
+            {% if not r.is_active %}<span class="off-chip" title="Account disabled — cannot log in">OFF</span>{% endif %}
+
+            {# Activate / Deactivate #}
+            <form class="act-form" method="POST" action="{% url 'accounts:admin_user_action' %}">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ r.id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="action" value="toggle_active">
+              <button class="act-btn {% if r.is_active %}warn{% else %}ok{% endif %}" type="submit"
+                      aria-label="{% if r.is_active %}Deactivate{% else %}Activate{% endif %} {{ r.email }}"
+                      {% if r.id == user.id %}disabled{% endif %}>
+                <i class="bi {% if r.is_active %}bi-person-x{% else %}bi-person-check{% endif %}"></i>
+                <span class="tip">{% if r.is_active %}Deactivate{% else %}Activate{% endif %} {{ r.email }}{% if r.id == user.id %} · own account{% endif %}</span>
+              </button>
+            </form>
+
+            {# Staff toggle — hidden for superusers (use Revoke Super Admin first) #}
+            {% if not r.is_superuser %}
+            <form class="act-form" method="POST" action="{% url 'accounts:admin_user_action' %}">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ r.id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="action" value="toggle_staff">
+              <button class="act-btn" type="submit"
+                      aria-label="{% if r.is_staff %}Revoke staff{% else %}Make staff{% endif %}: {{ r.email }}"
+                      {% if r.id == user.id %}disabled{% endif %}>
+                <i class="bi {% if r.is_staff %}bi-shield-slash{% else %}bi-shield-fill-check{% endif %}"></i>
+                <span class="tip">{% if r.is_staff %}Revoke Staff{% else %}Make Staff{% endif %} · read-only access{% if r.id == user.id %} · own account{% endif %}</span>
+              </button>
+            </form>
+            {% endif %}
+
+            {# Super Admin toggle — full control over users, subscriptions and Django admin #}
+            <form class="act-form" method="POST" action="{% url 'accounts:admin_user_action' %}"
+                  {% if r.is_superuser %}data-confirm="Revoke Super Admin for {{ r.email|escapejs }}? They drop to Staff (read-only admin panel)."{% endif %}>
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ r.id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="action" value="toggle_superuser">
+              <button class="act-btn {% if r.is_superuser %}warn{% else %}ok{% endif %}" type="submit"
+                      aria-label="{% if r.is_superuser %}Revoke super admin{% else %}Make super admin{% endif %}: {{ r.email }}"
+                      {% if r.id == user.id %}disabled{% endif %}>
+                <i class="bi {% if r.is_superuser %}bi-shield-fill-x{% else %}bi-shield-fill-check{% endif %}"></i>
+                <span class="tip">{% if r.is_superuser %}Revoke Super Admin{% else %}Make Super Admin{% endif %}{% if r.id == user.id %} · own account{% else %} · full control{% endif %}</span>
+              </button>
+            </form>
+
+            {# Grant Pro — plan + days chosen in the popover #}
+            <form class="act-form" method="POST" action="{% url 'accounts:admin_user_action' %}">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ r.id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="action" value="grant_pro">
+              <input type="hidden" name="plan" value="monthly" data-plan>
+              <input type="hidden" name="days" value="30" data-days>
+              <button class="act-btn ok" type="button" data-grant-toggle aria-haspopup="true"
+                      aria-expanded="false" aria-label="Grant a paid plan: {{ r.email }}">
+                <i class="bi bi-gem"></i>
+                <span class="tip">Grant paid plan{% if r.plan == 'free' %} · currently Free{% endif %}</span>
+              </button>
+              <div class="grant-menu" data-grant-menu>
+                <label>Plan</label>
+                <select data-plan-select>
+                  <option value="daily">Day Pass — ₹299/day</option>
+                  <option value="monthly" selected>Monthly — ₹2,999/mo</option>
+                  <option value="yearly">Yearly — ₹27,999/yr</option>
+                  <option value="lifetime">Lifetime — ₹44,999</option>
+                  <option value="free">Free (revoke)</option>
+                </select>
+                <label>Days</label>
+                <input type="number" data-days-input value="30" min="1" max="3650" step="1">
+                <button class="grant-apply" type="submit">Apply to {{ r.email|truncatechars:18 }}</button>
+              </div>
+            </form>
+
+            <span class="act-sep"></span>
+
+            {# Cancel subscription #}
+            {% if r.status != '—' %}
+            <form class="act-form" method="POST" action="{% url 'accounts:admin_user_action' %}"
+                  data-confirm="Cancel the subscription for {{ r.email|escapejs }}? Pro access ends immediately.">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ r.id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="action" value="cancel_sub">
+              <button class="act-btn warn" type="submit" aria-label="Cancel subscription: {{ r.email }}">
+                <i class="bi bi-calendar-x"></i>
+                <span class="tip">Cancel Subscription · {{ r.plan }}{% if r.active_until != '—' %} till {{ r.active_until }}{% endif %}</span>
+              </button>
+            </form>
+            {% endif %}
+
+            {# Delete user + all related data #}
+            <form class="act-form" method="POST" action="{% url 'accounts:admin_user_action' %}"
+                  data-confirm="Delete {{ r.email|escapejs }}? All trades, subscription and billing data are removed. This cannot be undone.">
+              {% csrf_token %}
+              <input type="hidden" name="user_id" value="{{ r.id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="hidden" name="action" value="delete">
+              <button class="act-btn danger" type="submit" aria-label="Delete {{ r.email }}"
+                      {% if r.id == user.id %}disabled{% endif %}>
+                <i class="bi bi-trash3"></i>
+                <span class="tip">Delete user &amp; all data{% if r.id == user.id %} · own account{% endif %}</span>
+              </button>
+            </form>
+          </div>
+        </td>
+        {% endif %}
       </tr>
       {% empty %}
-      <tr><td colspan="13" style="text-align:center;color:var(--muted);padding:32px;">No users found</td></tr>
+      <tr><td colspan="{% if is_super %}14{% else %}13{% endif %}" style="text-align:center;padding:40px 16px;">
+        <i class="bi bi-person-x" style="font-size:26px;color:var(--text-3);display:block;margin-bottom:8px;"></i>
+        <div style="color:var(--text-2);font-weight:600;">No users match these filters</div>
+        <div style="color:var(--text-3);font-size:12.5px;margin-top:3px;">Clear the search or pick a different plan / status.</div>
+      </td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
-<div style="margin-top:10px;font-size:12px;color:var(--muted);">{{ rows|length }} user{{ rows|length|pluralize }} shown</div>
+<div style="margin-top:10px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-3);">
+  <span>{{ rows|length }} user{{ rows|length|pluralize }} shown{% if q or plan_filter or status_filter %} · filtered{% endif %}</span>
+  {% if is_super %}<span>Hover an icon for details · destructive actions ask for confirmation</span>{% endif %}
+</div>
+</div><!-- /.adm-page -->
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  "use strict";
+
+  var forms = Array.prototype.slice.call(document.querySelectorAll(".act-form"));
+  if (!forms.length) return;
+
+  /* ── Tooltips: flip below the button when there is no room above ── */
+  function placeTip(form) {
+    var btn = form.querySelector(".act-btn");
+    if (!btn) return;
+    var host = form.closest(".tbl-wrap") || form.closest("table");
+    var top = host.getBoundingClientRect().top;
+    var r = btn.getBoundingClientRect();
+    form.classList.toggle("tip-down", r.top - top < 60);
+  }
+  forms.forEach(function (f) {
+    f.addEventListener("mouseenter", function () { placeTip(f); });
+    f.addEventListener("focusin", function () { placeTip(f); });
+  });
+
+  /* ── Grant-plan popover ── */
+  function closeMenus(except) {
+    document.querySelectorAll(".grant-menu.open").forEach(function (m) {
+      if (m === except) return;
+      m.classList.remove("open");
+      var t = m.parentElement.querySelector("[data-grant-toggle]");
+      if (t) t.setAttribute("aria-expanded", "false");
+    });
+  }
+  document.querySelectorAll("[data-grant-toggle]").forEach(function (toggle) {
+    toggle.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var menu = toggle.parentElement.querySelector("[data-grant-menu]");
+      if (!menu) return;
+      var willOpen = !menu.classList.contains("open");
+      closeMenus(menu);
+      menu.classList.toggle("open", willOpen);
+      toggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      if (willOpen) {
+        placeTip(toggle.parentElement);
+        var sel = menu.querySelector("[data-plan-select]");
+        var host = document.querySelector(".tbl-wrap");
+        if (sel && host) {
+          var mb = menu.getBoundingClientRect();
+          var hb = host.getBoundingClientRect();
+          if (mb.bottom > hb.bottom) {           // flip above when it would clip
+            menu.style.top = "auto";
+            menu.style.bottom = "calc(100% + 6px)";
+          }
+        }
+        if (sel) sel.focus();
+      }
+    });
+  });
+  document.addEventListener("click", function () { closeMenus(null); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") closeMenus(null);
+  });
+
+  /* Sync popover inputs into the hidden fields the server reads */
+  document.querySelectorAll(".grant-menu").forEach(function (menu) {
+    var form = menu.parentElement;
+    var sel = menu.querySelector("[data-plan-select]");
+    var days = menu.querySelector("[data-days-input]");
+    var hPlan = form.querySelector("[data-plan]");
+    var hDays = form.querySelector("[data-days]");
+    sel.addEventListener("change", function () { hPlan.value = sel.value; });
+    form.addEventListener("submit", function () {
+      hPlan.value = sel.value;
+      hDays.value = days.value || 30;
+    });
+  });
+
+  /* ── Confirmations for destructive actions (data-confirm on the form) ── */
+  document.querySelectorAll("form[data-confirm]").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      if (!window.confirm(form.dataset.confirm)) e.preventDefault();
+    });
+  });
+
+  /* ── Double-submit guard (skipped when a confirm() was cancelled) ── */
+  document.querySelectorAll(".act-form").forEach(function (form) {
+    form.addEventListener("submit", function (e) {
+      if (e.defaultPrevented) return;
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn && !btn.disabled) {
+        btn.disabled = true;
+        btn.style.opacity = ".5";
+      }
+    });
+  });
+})();
+</script>
 {% endblock %}

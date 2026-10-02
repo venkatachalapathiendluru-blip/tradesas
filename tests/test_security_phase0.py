@@ -50,7 +50,7 @@ class TestSecretKeyFailClosed:
             env[k] = "sqlite:///db.sqlite3-test" if k == "DATABASE_URL" else k.lower() + "-test-placeholder"
         proc = subprocess.run(
             [
-                os.path.join(os.path.dirname(__file__), "..", ".venv", "bin", "python"),
+                sys.executable,
                 "-c",
                 "import trading_assistant.settings as s; print('IMPORTED'); print(bool(s.SECRET_KEY))",
             ],
