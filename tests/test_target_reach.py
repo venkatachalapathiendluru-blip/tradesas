@@ -48,3 +48,75 @@ def test_gated_create_applies_cap_but_not_to_nightplan(db, monkeypatch):
     npl = TradeSignal.objects.get(strategy_source="NIGHTPLAN")
     assert vp.target1 < 930            # capped (also by the existing +22% clamp, then range)
     assert npl.target1 == 982          # overnight swing keeps its own room
+
+
+# ── very-high-quality (multi-engine agreement) signals get more room ─────────
+
+def _sig(source, side="PE", conf="HIGH", minutes_ago=5, index="BANKNIFTY"):
+    import datetime
+
+    from django.utils import timezone
+
+    from accounts.models import TradeSignal
+
+    row = TradeSignal.objects.create(
+        index=index, direction=side, confidence=conf, strategy_source=source, outcome="PENDING",
+        spot=54450, atm=54400, strike=54400, entry_lo=800, entry_hi=820, target1=900, target2=990,
+        stop_loss=700, valid_until=timezone.now(),
+    )
+    TradeSignal.objects.filter(pk=row.pk).update(generated_at=timezone.now() - datetime.timedelta(minutes=minutes_ago))
+
+
+def test_relaxed_cap_gives_more_room_but_never_exceeds_the_engine_target():
+    base = cap_targets_to_range(805, 817, 982.0, 1216.0, 54450, 14.4)
+    hq = cap_targets_to_range(805, 817, 982.0, 1216.0, 54450, 14.4, confluence=True)
+    assert hq[0] > base[0] and hq[1] > base[1]            # more room than a normal signal
+    assert hq[0] <= 982.0 and hq[1] <= 1216.0             # never above what the engine asked for
+    assert hq[0] > 817 and hq[1] > hq[0]
+
+
+def test_reachable_targets_are_not_touched_even_for_high_quality():
+    assert cap_targets_to_range(128, 132, 157.3, 195.0, 22422, 14.4, confluence=True) == (157.3, 195.0)
+
+
+def test_two_different_high_engines_make_a_very_high_quality_signal(db):
+    from marketdata.target_reach import confluence_engines
+
+    _sig("VOLPROFILE")
+    assert confluence_engines("BANKNIFTY", "PE", "SCALP", "HIGH") == 2
+    _sig("SMARTMONEY")
+    assert confluence_engines("BANKNIFTY", "PE", "SCALP", "HIGH") == 3
+
+
+def test_agreement_must_be_same_side_recent_high_and_from_another_engine(db):
+    from marketdata.target_reach import confluence_engines
+
+    _sig("VOLPROFILE", side="CE")                       # other side
+    _sig("SMARTMONEY", minutes_ago=45)                  # too old
+    _sig("OCCHAIN", conf="MEDIUM")                      # not HIGH
+    _sig("NIGHTPLAN")                                   # overnight thesis, different horizon
+    _sig("SCALP")                                       # same engine as the candidate
+    _sig("VOLPROFILE", index="NIFTY")                   # other index
+    assert confluence_engines("BANKNIFTY", "PE", "SCALP", "HIGH") == 1
+    assert confluence_engines("BANKNIFTY", "PE", "TREND", "MEDIUM") == 1     # candidate itself not HIGH
+
+
+def test_gated_create_extends_targets_only_when_engines_agree(db, monkeypatch):
+    from accounts.models import TradeSignal
+    from marketdata import secondary_signal_tasks as t
+
+    monkeypatch.setattr(t, "gate_allows_signal", lambda *a: True)
+    monkeypatch.setattr("marketdata.signal_tier_gate.tier_blocked", lambda *a: (False, ""))
+    monkeypatch.setattr("marketdata.signal_quality_gate.confirm_signal_quality",
+                        lambda *a, **k: {"verdict": "OK", "note": ""})
+
+    def make(src):
+        t._gated_create("BANKNIFTY", "PE", 54400, 811, 805, 817, 650, 982, 1216, 14.4, 1.0, 54450, 54400,
+                        "HIGH", 70, "x", src, src, "r")
+        return TradeSignal.objects.filter(strategy_source=src).latest("id")
+
+    alone = make("SCALP")
+    _sig("SMARTMONEY")                                   # a second engine now agrees
+    agreed = make("VOLPROFILE")
+    assert agreed.target1 > alone.target1 and agreed.target2 > alone.target2
+    assert "very high quality" in agreed.reason and "very high quality" not in alone.reason

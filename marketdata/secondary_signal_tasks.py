@@ -407,9 +407,12 @@ def _gated_create(
     # mid, keeping T1 > entry_hi, T2 > T1, SL < entry_lo (see helper).
     sl, t1, t2 = _clamp_intraday_targets(strategy_source, entry_lo, entry_hi, sl, t1, t2)
     if strategy_source != "NIGHTPLAN":
-        from marketdata.target_reach import cap_targets_to_range
+        from marketdata.target_reach import CONFLUENCE_MIN, cap_targets_to_range, confluence_engines
 
-        t1, t2 = cap_targets_to_range(entry_lo, entry_hi, t1, t2, spot, vix)
+        _n_eng = confluence_engines(index, side, strategy_source, confidence)
+        t1, t2 = cap_targets_to_range(entry_lo, entry_hi, t1, t2, spot, vix, confluence=_n_eng >= CONFLUENCE_MIN)
+        if _n_eng >= CONFLUENCE_MIN:
+            reason += f" | very high quality: {_n_eng} engines agree"
 
     qc = confirm_signal_quality(
         index, label, side, strike, entry_lo, entry_hi, sl, t1, vix, pcr or 1.0, reason

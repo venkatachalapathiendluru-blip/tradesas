@@ -1771,12 +1771,16 @@ def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
                     # range; keep T1/T2 within what the VIX-implied range can
                     # deliver. Lowers targets only. See marketdata/target_reach.
                     try:
-                        from marketdata.target_reach import cap_targets_to_range
+                        from marketdata.target_reach import (
+                            CONFLUENCE_MIN, cap_targets_to_range, confluence_engines,
+                        )
 
+                        _n_eng = confluence_engines(index, direction, "TREND", confidence)
                         _lvl["target1"], _lvl["target2"] = cap_targets_to_range(
                             _lvl["entry_lo"], _lvl["entry_hi"],
                             _lvl["target1"], _lvl["target2"],
                             sig.get("spot"), sig.get("vix"),
+                            confluence=_n_eng >= CONFLUENCE_MIN,
                         )
                     except Exception:
                         pass
