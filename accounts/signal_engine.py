@@ -1766,6 +1766,21 @@ def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
                     except Exception:
                         pass
 
+                    # Reachability cap: a fixed-% target on a high-premium
+                    # option (BANKNIFTY monthly ~Rs800) can need half a day's
+                    # range; keep T1/T2 within what the VIX-implied range can
+                    # deliver. Lowers targets only. See marketdata/target_reach.
+                    try:
+                        from marketdata.target_reach import cap_targets_to_range
+
+                        _lvl["target1"], _lvl["target2"] = cap_targets_to_range(
+                            _lvl["entry_lo"], _lvl["entry_hi"],
+                            _lvl["target1"], _lvl["target2"],
+                            sig.get("spot"), sig.get("vix"),
+                        )
+                    except Exception:
+                        pass
+
                     # ── Immutable contract identity from the accepted quote ────
                     # One authoritative identity captured here flows to:
                     # buyer_setup → paper execution → entry provenance → exit.

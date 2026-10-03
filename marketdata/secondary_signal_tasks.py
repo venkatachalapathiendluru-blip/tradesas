@@ -406,6 +406,10 @@ def _gated_create(
     # VOLPROFILE +35% → 8%. Cap T1 at ~+22% and T2 at ~+50% above the entry
     # mid, keeping T1 > entry_hi, T2 > T1, SL < entry_lo (see helper).
     sl, t1, t2 = _clamp_intraday_targets(strategy_source, entry_lo, entry_hi, sl, t1, t2)
+    if strategy_source != "NIGHTPLAN":
+        from marketdata.target_reach import cap_targets_to_range
+
+        t1, t2 = cap_targets_to_range(entry_lo, entry_hi, t1, t2, spot, vix)
 
     qc = confirm_signal_quality(
         index, label, side, strike, entry_lo, entry_hi, sl, t1, vix, pcr or 1.0, reason
