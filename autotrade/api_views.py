@@ -1935,3 +1935,68 @@ def tradingview_webhook(request):
             "was submitted. Use AutoTrade's canonical gateway for execution."
         ),
     })
+
+
+
+# ── In-app trade alerts (toast) ──────────────────────────────────────────────
+_ALERT_WINDOW_H = 12      # never replay events older than this
+_ALERT_LIMIT = 20
+
+
+@login_required
+@require_GET
+def trade_alerts(request):
+    """GET /autotrade/api/trade-alerts/?after=<epoch ms>
+
+    The caller's OWN trades only, as events: ``OPEN`` when a trade is created
+    and ``CLOSE`` when it is closed. Pull-based and stateless (no table): the
+    browser keeps the cursor, so a page opened after a trade still shows it.
+    Honours UserProfile.notify_order_alerts (default on).
+    """
+    import datetime as _dt
+
+    from accounts.models import UserProfile
+
+    now = timezone.now()
+    try:
+        after_ms = int(request.GET.get("after") or 0)
+    except (TypeError, ValueError):
+        after_ms = 0
+    floor = now - _dt.timedelta(hours=_ALERT_WINDOW_H)
+    after = max(_dt.datetime.fromtimestamp(after_ms / 1000, tz=_dt.timezone.utc), floor) if after_ms else floor
+    up = UserProfile.objects.filter(user=request.user).only("notify_order_alerts").first()
+    if up is not None and not up.notify_order_alerts:
+        return JsonResponse({"ok": True, "events": [], "now": int(now.timestamp() * 1000), "enabled": False})
+
+    from django.db.models import Q
+
+    trades = (
+        AutoTrade.objects.filter(user=request.user)
+        .filter(Q(created_at__gt=after) | Q(closed_at__gt=after))
+        .order_by("-created_at")[:_ALERT_LIMIT]
+    )
+    events = []
+    for t in trades:
+        mode = "Paper" if t.paper_trade else "Live"
+        leg = f"{t.index} {t.strike} {t.option_type}"
+        if t.created_at > after:
+            events.append({
+                "id": f"{t.id}:OPEN", "event": "OPEN", "tone": "open",
+                "ts": int(t.created_at.timestamp() * 1000),
+                "title": f"{mode} trade opened · {leg}",
+                "detail": f"Qty {t.quantity} ({t.lots} lot{'s' if t.lots != 1 else ''}) @ ₹{float(t.entry_price):,.2f}"
+                          f" · SL ₹{float(t.sl_price):,.2f} · Target ₹{float(t.target_price):,.2f}",
+                "url": "/autotrade/open-trades/",
+            })
+        if t.closed_at and t.closed_at > after:
+            pnl = float(t.pnl or 0)
+            events.append({
+                "id": f"{t.id}:CLOSE", "event": "CLOSE", "tone": "win" if pnl >= 0 else "loss",
+                "ts": int(t.closed_at.timestamp() * 1000),
+                "title": f"{mode} trade closed · {leg}",
+                "detail": f"Exit ₹{float(t.exit_price or 0):,.2f} ({t.exit_reason or '-'}) · "
+                          f"P&L {'+' if pnl >= 0 else '-'}₹{abs(pnl):,.0f}",
+                "url": "/autotrade/orders/",
+            })
+    events.sort(key=lambda e: e["ts"])
+    return JsonResponse({"ok": True, "events": events, "now": int(now.timestamp() * 1000), "enabled": True})

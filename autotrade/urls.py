@@ -135,6 +135,7 @@ urlpatterns = [
     ),
     # ── Order history + trade detail ────────────────────────────────────────
     path("api/order-history/", api_views.order_history, name="api_order_history"),
+    path("api/trade-alerts/", api_views.trade_alerts, name="api_trade_alerts"),
     path(
         "api/trade/<int:trade_id>/detail/",
         api_views.trade_detail,

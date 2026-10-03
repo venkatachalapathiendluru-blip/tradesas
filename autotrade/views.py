@@ -2969,7 +2969,7 @@ _NOTIFICATION_PREFS = [
     ("notify_signals", "Trade Signals", "Telegram alert when a new signal fires, plus its SL / target hits"),
     ("notify_telegram", "Telegram Alerts", "Master switch — off silences every non-critical Telegram message"),
     ("notify_morning_digest", "Morning Digest Email", "Daily signal overview email at 9 AM (Pro)"),
-    ("notify_order_alerts", "AutoTrade Order Alerts", "Telegram message when your own trade opens or closes"),
+    ("notify_order_alerts", "AutoTrade Order Alerts", "Pop-up on every page and a Telegram message when your own trade opens or closes"),
 ]
 
 

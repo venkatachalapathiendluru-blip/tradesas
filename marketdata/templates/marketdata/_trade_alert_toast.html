@@ -1,0 +1,94 @@
+{% comment %}
+Per-user trade alerts — include just before </body>, next to the news toast.
+Polls /autotrade/api/trade-alerts/ (the caller's OWN trades only).
+
+  • A toast appears when one of your trades opens or closes.
+  • Stays until closed (like the news toast); un-dismissed alerts re-appear on
+    every page, so a trade is never missed by navigating.
+  • Closing marks everything up to that event dismissed, per user, in this browser.
+  • First visit shows only the last 30 minutes, never a flood of history.
+  • Off when "AutoTrade Order Alerts" is unticked on the Trader Profile page.
+{% endcomment %}
+{% if user.is_authenticated %}
+<div id="taTradeToasts" aria-live="polite" style="position:fixed;top:72px;right:16px;z-index:99998;display:flex;flex-direction:column;gap:8px;max-width:360px;width:calc(100vw - 32px);pointer-events:none;"></div>
+<script>
+(function () {
+  if (window.__taTradeToastInit) return;
+  window.__taTradeToastInit = true;
+  var box = document.getElementById('taTradeToasts');
+  if (!box) return;
+  var UID = '{{ user.pk }}';
+  var KEY = 'ta_trade_alert_dismissed:' + UID;
+  var MAX = 4;
+  var shown = {};                      // event id -> element currently on screen
+  var seen = {};                       // event ids already rendered this page-load (never re-render)
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, String(v)); } catch (e) {} return null; }
+  var dismissed = Number(store(KEY) || 0) || (Date.now() - 30 * 60 * 1000);
+
+  var TONES = {
+    open: { bar: '#3b82f6', ico: '▶', ink: '#3b82f6' },
+    win:  { bar: '#22c55e', ico: '✓', ink: '#22c55e' },
+    loss: { bar: '#ef4444', ico: '✕', ink: '#ef4444' }
+  };
+
+  function el(tag, css, text) {
+    var n = document.createElement(tag);
+    if (css) n.style.cssText = css;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+
+  function dismiss(ev, node) {
+    dismissed = Math.max(dismissed, ev.ts);
+    store(KEY, dismissed);
+    // everything up to this event is dismissed: drop all toasts at or before it
+    Object.keys(shown).forEach(function (id) {
+      if (shown[id]._ts <= dismissed) { shown[id].remove(); delete shown[id]; }
+    });
+  }
+
+  function render(ev) {
+    if (seen[ev.id] || ev.ts <= dismissed) return;
+    seen[ev.id] = true;
+    var t = TONES[ev.tone] || TONES.open;
+    var card = el('div', 'pointer-events:auto;display:flex;gap:10px;align-items:flex-start;padding:10px 10px 10px 12px;border-radius:12px;' +
+      'background:var(--card,#101624);border:1px solid var(--border-2,#1e293b);border-left:4px solid ' + t.bar + ';' +
+      'box-shadow:0 12px 40px rgba(0,0,0,.45);font-family:Inter,system-ui,sans-serif;');
+    card._ts = ev.ts;
+    card.appendChild(el('div', 'flex:0 0 auto;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;' +
+      'font-size:14px;font-weight:900;color:#101624;background:' + t.bar + ';', t.ico));
+    var body = el('div', 'flex:1;min-width:0;');
+    var link = el('a', 'display:block;font-size:12.5px;font-weight:700;line-height:1.4;color:var(--text,#e2e8f0);text-decoration:none;', ev.title);
+    link.href = ev.url || '#';
+    body.appendChild(link);
+    body.appendChild(el('div', 'margin-top:3px;font-size:11.5px;line-height:1.5;color:var(--text-2,#cbd5e1);', ev.detail));
+    body.appendChild(el('div', 'margin-top:4px;font-size:10px;color:var(--muted,#64748b);font-family:"JetBrains Mono",monospace;',
+      new Date(ev.ts).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) + ' IST'));
+    card.appendChild(body);
+    var x = el('button', 'border:none;background:none;color:var(--muted,#64748b);font-size:16px;line-height:1;cursor:pointer;padding:2px 4px;', '×');
+    x.type = 'button'; x.title = 'Dismiss';
+    x.addEventListener('click', function () { dismiss(ev, card); });
+    card.appendChild(x);
+    shown[ev.id] = card;
+    box.appendChild(card);
+    while (box.children.length > MAX) {                 // keep the newest MAX
+      var first = box.firstChild; if (first._ts == null) break;
+      Object.keys(shown).forEach(function (id) { if (shown[id] === first) delete shown[id]; });
+      first.remove();
+    }
+  }
+
+  function poll() {
+    if (document.hidden) return;
+    fetch('/autotrade/api/trade-alerts/?after=' + dismissed, { credentials: 'same-origin', cache: 'no-store',
+                                                                headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.ok) d.events.forEach(render); })
+      .catch(function () { /* silent: retry next tick */ });
+  }
+  poll();
+  setInterval(poll, 10000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+})();
+</script>
+{% endif %}
