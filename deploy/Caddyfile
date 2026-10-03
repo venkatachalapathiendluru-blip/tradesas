@@ -1,0 +1,13 @@
+# Automatic HTTPS (Let's Encrypt) + WebSocket proxy to Daphne. SITE_DOMAIN comes from .env.prod.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy web:8002 {
+		# live tick WebSockets (/ws/...) need long-lived upgraded connections
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+}

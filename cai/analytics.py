@@ -491,7 +491,7 @@ def evaluate_live_observations(session_date=None, index="ALL", persist=True, lim
 
             audit_run, _ = AIAuditRun.objects.get_or_create(
                 session_date=session_date, index=idx,
-                defaults={"trigger": "LIVE_OBSERVATIONS", "status": "PENDING"},
+                defaults={"trigger": "LIVE_OBS", "status": "PENDING"},
             )
 
         for obs in session_rows:

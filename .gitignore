@@ -133,3 +133,8 @@ page_home.txt
 
 # Checked-in MBIE test snapshot (recorded 5m bars/tape for 2026-09-22..25)
 !tests/fixtures/*.sqlite3
+# price-action shadow-test records (runtime data)
+logs/*.jsonl
+
+# Production env (real secrets)
+.env.prod

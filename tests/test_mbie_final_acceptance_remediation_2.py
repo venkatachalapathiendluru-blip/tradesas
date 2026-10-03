@@ -252,6 +252,16 @@ def seed_recorded_history(days=None) -> int:
             continue
         _LAST_SEED_STATUS.setdefault("copied", {})[label] = len(rows)
 
+    # PostgreSQL does not advance a sequence for rows inserted with explicit
+    # ids (SQLite does implicitly), so the next ``create()`` would collide.
+    if connection.vendor == "postgresql":
+        from django.core.management.color import no_style
+
+        seeded = {m for _label, m, _rows, _cols in _seed_rows(days)}
+        with connection.cursor() as cur:
+            for sql in connection.ops.sequence_reset_sql(no_style(), list(seeded)):
+                cur.execute(sql)
+
     from marketdata.models import MarketRecord
     present = MarketRecord.objects.filter(date__in=days, interval="5m").count()
     _LAST_SEED_STATUS["present_5m"] = present
