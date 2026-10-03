@@ -31,7 +31,7 @@ from django.template.loader import get_template
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SKIP_DIRS = {"node_modules", "staticfiles", ".git", "venv", "frontend", "dist"}
 # 1.3MB scraped third-party artifact, not a first-party template.
-SKIP_FILES = {"groww_option_chain.html"}
+SKIP_FILES = set()
 
 
 def _first_party_templates():
