@@ -135,8 +135,17 @@ def expiry_frequency(index: Optional[str]) -> str:
 
 
 def is_nse_holiday(d: date) -> bool:
-    """True if *d* is a weekend or an NSE trading holiday."""
-    return d.weekday() >= 5 or d in NSE_HOLIDAYS
+    """True if *d* is a weekend or an NSE trading holiday — the verified
+    static list OR the live exchange calendar (marketdata.holidays), so a
+    newly announced holiday also moves expiries without a code change."""
+    if d.weekday() >= 5 or d in NSE_HOLIDAYS:
+        return True
+    try:
+        from marketdata.holidays import is_market_holiday
+
+        return is_market_holiday(d)
+    except Exception:
+        return False
 
 
 def is_trading_day(d: date) -> bool:

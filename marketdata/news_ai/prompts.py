@@ -90,6 +90,9 @@ LOCALIZE_SYSTEM_PROMPT = (
 def build_localize_prompt(text: str, language_name: str) -> str:
     return (
         f"Translate the following text into {language_name}. "
+        f"Write every word in the {language_name} script only — never mix in "
+        "letters from Hindi, Bengali, Tamil, Malayalam or any other Indian "
+        "script. Company names, tickers and numbers may stay in English. "
         "Output only the translation.\n\n"
         f"TEXT: {(text or '').strip()[:config.SUMMARY_MAX_CHARS]}"
     )

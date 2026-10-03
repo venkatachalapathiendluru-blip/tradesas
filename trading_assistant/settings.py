@@ -212,7 +212,6 @@ INSTALLED_APPS = [
     "django.contrib.humanize",
     "dashboard",
     "marketdata",
-    "option_reversal",
     "optionchain",
     "sniper",
     "accounts",  # SaaS auth + subscriptions + signals
@@ -397,6 +396,12 @@ LIVE_AI_SHADOW_MAX_PER_INDEX_HOUR = int(os.getenv("LIVE_AI_SHADOW_MAX_PER_INDEX_
 SIGNAL_CONTEXT_SHADOW_ENABLED = os.getenv("SIGNAL_CONTEXT_SHADOW_ENABLED", "false").lower() == "true"
 # FastExec LIMIT-BUY bracket for REAL money (WS zone-touch / FastAPI / algos).
 # Off: it places full-qty SL + target SELLs before the BUY fills (net-short risk).
+# Per-user risk defaults. A user's own daily profit goal / loss limit overrides
+# these; "Reset to system" on the Trader Profile page restores them.
+# Default daily goal is 0 = none: trades simply exit at each signal's own
+# T1/T2 and stop loss. A user's own goal adds a rupee cap on top of that.
+AUTOTRADE_DEFAULT_DAILY_TARGET = int(os.getenv("AUTOTRADE_DEFAULT_DAILY_TARGET", "0"))
+AUTOTRADE_DEFAULT_DAILY_LOSS = int(os.getenv("AUTOTRADE_DEFAULT_DAILY_LOSS", "3000"))
 AUTOTRADE_FAST_LIVE_BRACKET = os.getenv("AUTOTRADE_FAST_LIVE_BRACKET", "false").lower() == "true"
 # :doc-only: no canonical signal-gating policy is installed yet.  Until one is
 # deliberately designed and validated, every signal-context evaluation reports
@@ -609,6 +614,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketdata.refresh_news_engine",
         "schedule": crontab(minute="*/3"),
     },
+    # Store Telugu (NEWS_AI_PRETRANSLATE_LANGS) for relevant stories whose
+    # on-arrival translation failed — every 10 min, capped per run.
+    "pretranslate-news-sweep": {
+        "task": "marketdata.pretranslate_news_sweep",
+        "schedule": crontab(minute="*/10"),
+    },
     # Signal generation — every 5 min during market hours Mon–Fri
     # 9:30–9:55 AM: match the signal engine's 9:30 hard gate and allow the
     # opening range to settle before using live premiums.
@@ -690,6 +701,24 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": crontab(minute=15, hour=16, day_of_week="1-5"),
     },
     # NSE BHAV copy download — 4:30 PM IST, Mon–Fri (after market close + bhavcopy publish delay)
+    # Price-action SHADOW test: records what the engine would signal, trades nothing.
+    "price-action-shadow-scan": {
+        "task": "marketdata.price_action_shadow_scan",
+        "schedule": crontab(minute="*/5", hour="9-14", day_of_week="1-5"),
+    },
+    "price-action-shadow-resolve": {
+        "task": "marketdata.price_action_shadow_resolve",
+        "schedule": crontab(minute=50, hour=15, day_of_week="1-5"),
+    },
+    "price-action-shadow-resolve-morning": {
+        "task": "marketdata.price_action_shadow_resolve",
+        "schedule": crontab(minute=20, hour=8, day_of_week="1-5"),
+    },
+    # Official exchange holiday calendar (Upstox) — before the 08:45 jobs
+    "refresh-market-holidays": {
+        "task": "marketdata.refresh_market_holidays",
+        "schedule": crontab(minute=15, hour=8),
+    },
     "download-nse-bhav-daily": {
         "task": "marketdata.tasks.download_nse_bhav",
         "schedule": crontab(minute=30, hour=16, day_of_week="1-5"),

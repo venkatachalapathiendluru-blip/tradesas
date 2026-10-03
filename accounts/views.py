@@ -1346,11 +1346,6 @@ def main_dashboard(request):
             "url": f"/option-chain/?index={active_index}",
         },
         {
-            "icon": "🔄",
-            "label": "Reversal Signals",
-            "url": f"/reversal-signals/?index={active_index}",
-        },
-        {
             "icon": "🕯️",
             "label": "Pattern Scanner",
             "url": f"/marketdata/candle-scanner/?index={active_index}",
@@ -3663,137 +3658,146 @@ def admin_revenue(request):
 
 @_admin_required
 def admin_pnl(request):
-    from accounts.models import TradeSignal, Subscription
+    """Platform P&L for admins: signal quality per engine and index, and real
+    money (LIVE) kept apart from simulated (PAPER) P&L per user.
+
+    Definitions match the rest of the product: win rate = wins / (wins +
+    losses) — EXPIRED and still-open signals are not decided and WAIT rows are
+    not trades; a trade is won/lost by the sign of its P&L whatever exited it
+    (TARGET, TRAIL_SL, EOD, TIMESTOP …), and every number follows the chosen
+    period."""
+    from collections import defaultdict
+    import datetime
+
+    import pytz
+
+    from accounts.models import TradeSignal
     from autotrade.models import AutoTrade, AutoTradeProfile
+    from autotrade.services.broker_accounts import connected_brokers, label as broker_label
+    from autotrade.services.engine_weights import get_engine_weight
+    from autotrade.signal_tracking import OUTCOME_CSS, OUTCOME_LABEL, source_label
     from django.contrib.auth.models import User
-    import pytz, datetime
 
     ist = pytz.timezone("Asia/Kolkata")
-
-    days = int(request.GET.get("days", 30))
+    try:
+        days = int(request.GET.get("days", 30))
+    except ValueError:
+        days = 30
+    days = days if days in (7, 30, 90) else 30
     cutoff = timezone.now() - datetime.timedelta(days=days)
 
-    # --- Signal P&L (platform-wide, no user FK) ---
-    OUTCOME_CSS = {
-        "WIN_T2": "win2",
-        "WIN_T1": "win1",
-        "LOSS": "loss",
-        "EXPIRED": "neut",
-        "PENDING": "active",
-    }
-    OUTCOME_LABEL = {
-        "WIN_T2": "T2 Hit",
-        "WIN_T1": "T1 Hit",
-        "LOSS": "Loss",
-        "EXPIRED": "Expired",
-        "PENDING": "Open",
-    }
+    WIN = ("WIN_T1", "WIN_T2")
 
-    index_stats = []
-    for idx in ["NIFTY", "SENSEX", "BANKNIFTY"]:
-        qs = TradeSignal.objects.filter(index=idx, generated_at__gte=cutoff)
-        total = qs.count()
-        wins = qs.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-        t2 = qs.filter(outcome="WIN_T2").count()
-        losses = qs.filter(outcome="LOSS").count()
-        expired = qs.filter(outcome="EXPIRED").count()
-        pending = qs.filter(outcome="PENDING").count()
-        avg_pnl = qs.exclude(pnl_pct=None).aggregate(a=Avg("pnl_pct"))["a"] or 0
-        avg_win = (
-            qs.filter(outcome__in=["WIN_T1", "WIN_T2"])
-            .exclude(pnl_pct=None)
-            .aggregate(a=Avg("pnl_pct"))["a"]
-            or 0
-        )
-        avg_loss = (
-            qs.filter(outcome="LOSS")
-            .exclude(pnl_pct=None)
-            .aggregate(a=Avg("pnl_pct"))["a"]
-            or 0
-        )
-        wr = round(wins / total * 100, 1) if total else 0
-        index_stats.append(
-            {
-                "index": idx,
-                "total": total,
-                "wins": wins,
-                "t2": t2,
-                "losses": losses,
-                "expired": expired,
-                "pending": pending,
-                "win_rate": wr,
-                "avg_pnl": round(avg_pnl, 1),
-                "avg_win": round(avg_win, 1),
-                "avg_loss": round(avg_loss, 1),
-            }
-        )
+    def _signal_block(rows):
+        wins = sum(1 for r in rows if r["outcome"] in WIN)
+        losses = sum(1 for r in rows if r["outcome"] == "LOSS")
+        expired = sum(1 for r in rows if r["outcome"] == "EXPIRED")
+        pending = sum(1 for r in rows if r["outcome"] == "PENDING")
+        resolved = [r["pnl_pct"] for r in rows if r["pnl_pct"] is not None]
+        decided = wins + losses
+        return {
+            "fired": len(rows), "wins": wins, "losses": losses, "expired": expired,
+            "pending": pending,
+            "t2": sum(1 for r in rows if r["outcome"] == "WIN_T2"),
+            # An EXPIRED signal touched neither stop nor target; it closed at
+            # whatever the premium was. Split by sign so flat expiries are not
+            # silently read as losses (or wins).
+            "expired_up": sum(1 for r in rows if r["outcome"] == "EXPIRED" and (r["pnl_pct"] or 0) > 0),
+            "expired_down": sum(1 for r in rows if r["outcome"] == "EXPIRED" and (r["pnl_pct"] or 0) < 0),
+            "win_rate": round(wins / decided * 100, 1) if decided else None,
+            "win_rate_all": round(wins / (decided + expired) * 100, 1) if (decided + expired) else None,
+            "avg_pnl": round(sum(resolved) / len(resolved), 1) if resolved else None,
+        }
 
-    # Recent signals table
+    sig_rows = list(
+        TradeSignal.objects.filter(generated_at__gte=cutoff, direction__in=["CE", "PE"])
+        .values("id", "generated_at", "index", "direction", "strike", "entry_lo", "entry_hi",
+                "target1", "stop_loss", "outcome", "pnl_pct", "confidence", "strategy_source")
+    )
+    signals = _signal_block(sig_rows)
+
+    by_engine = defaultdict(list)
+    by_index = defaultdict(list)
+    for r in sig_rows:
+        by_engine[(r["strategy_source"] or "TREND").upper()].append(r)
+        by_index[r["index"]].append(r)
+    engine_stats = []
+    for src, rows in by_engine.items():
+        w = get_engine_weight(src)
+        engine_stats.append({
+            "source": src, "label": source_label(src), **_signal_block(rows),
+            "weight": w.get("weight", 1.0), "blocked": float(w.get("weight", 1.0)) <= 0,
+        })
+    engine_stats.sort(key=lambda e: -e["fired"])
+    index_stats = [{"index": idx, **_signal_block(by_index.get(idx, []))}
+                   for idx in ("NIFTY", "SENSEX", "BANKNIFTY")]
+
     recent_signals = []
-    for s in TradeSignal.objects.filter(generated_at__gte=cutoff).order_by(
-        "-generated_at"
-    )[:50]:
-        recent_signals.append(
-            {
-                "date": s.generated_at.astimezone(ist).strftime("%-d %b %H:%M"),
-                "index": s.index,
-                "direction": s.direction,
-                "strike": s.strike,
-                "entry_lo": s.entry_lo,
-                "target1": s.target1,
-                "stop_loss": s.stop_loss,
-                "outcome": s.outcome,
-                "outcome_css": OUTCOME_CSS.get(s.outcome, "neut"),
-                "outcome_label": OUTCOME_LABEL.get(s.outcome, "—"),
-                "pnl_pct": round(s.pnl_pct, 1) if s.pnl_pct is not None else None,
-                "grade": s.confidence,
-                "vix": s.vix,
-                "pcr": s.pcr,
-            }
-        )
+    for r in sorted(sig_rows, key=lambda x: x["generated_at"], reverse=True)[:50]:
+        recent_signals.append({
+            "date": r["generated_at"].astimezone(ist).strftime("%d %b %H:%M"),
+            "index": r["index"], "direction": r["direction"], "strike": r["strike"],
+            "engine": source_label(r["strategy_source"]),
+            "entry": f"{r['entry_lo']:.1f}–{r['entry_hi']:.1f}" if r["entry_lo"] and r["entry_hi"] else "—",
+            "target1": r["target1"], "stop_loss": r["stop_loss"],
+            "confidence": r["confidence"] or "—",
+            "outcome_css": OUTCOME_CSS.get(r["outcome"], "neut"),
+            "outcome_label": OUTCOME_LABEL.get(r["outcome"], r["outcome"] or "—"),
+            "pnl_pct": round(r["pnl_pct"], 1) if r["pnl_pct"] is not None else None,
+        })
 
-    # --- Per-user AutoTrade P&L ---
+    # ── Per user: LIVE (real money) and PAPER kept apart, period-filtered ──
     sub_map = _subscription_map()
-    user_pnl = []
-    for u in User.objects.filter(autotrade_profile__isnull=False).select_related():
-        atp = AutoTradeProfile.objects.filter(user=u).first()
-        trades = AutoTrade.objects.filter(user=u)
-        total_trades = trades.count()
-        closed = trades.filter(status="CLOSED")
-        wins_t = closed.filter(exit_reason="TARGET").count()
-        losses_t = closed.filter(exit_reason="SL").count()
-        gross_pnl = float(trades.aggregate(s=Sum("pnl"))["s"] or 0)
-        brok = float(trades.aggregate(s=Sum("brokerage"))["s"] or 0)
-        # Sum("net_pnl") silently SKIPS the NULL rows (every trade closed before
-        # net_pnl was persisted), so a mixed population reported a partial net.
-        # net_pnl_value() derives per row, which the aggregate cannot do.
-        net_pnl = round(
-            sum(t.net_pnl_value() for t in trades.only("pnl", "net_pnl", "brokerage", "taxes", "paper_trade")),
-            2,
-        )
-        live_trades = trades.filter(paper_trade=False)
-        sub = sub_map.get(u.id)
-        user_pnl.append(
-            {
-                "email": u.email or u.username,
-                "plan": sub.plan if sub else "free",
-                "mode": "LIVE" if atp and not atp.paper_mode else "Paper",
-                "broker": atp.active_broker_label if atp else "—",
-                "enabled": atp.enabled if atp else False,
-                "total_trades": total_trades,
-                "live_trades": live_trades.count(),
-                "wins": wins_t,
-                "losses": losses_t,
-                "gross_pnl": gross_pnl,
-                "net_pnl": net_pnl,
-                "brokerage": brok,
-            }
-        )
+    trades_by_user = defaultdict(list)
+    for t in AutoTrade.objects.filter(status="CLOSED", closed_at__gte=cutoff).only(
+        "user_id", "paper_trade", "pnl", "net_pnl", "brokerage", "taxes", "entry_price", "quantity"
+    ):
+        trades_by_user[t.user_id].append(t)
+    open_by_user = defaultdict(int)
+    for uid in AutoTrade.objects.filter(status="OPEN").values_list("user_id", flat=True):
+        open_by_user[uid] += 1
 
-    # Totals
-    total_sig = sum(s["total"] for s in index_stats)
-    total_wins = sum(s["wins"] for s in index_stats)
-    overall_wr = round(total_wins / total_sig * 100, 1) if total_sig else 0
+    def _money(trades):
+        pnl = sum(float(t.pnl or 0) for t in trades)
+        invested = sum(float(t.entry_price or 0) * (t.quantity or 0) for t in trades)
+        return {
+            "trades": len(trades),
+            "wins": sum(1 for t in trades if float(t.pnl or 0) > 0),
+            "losses": sum(1 for t in trades if float(t.pnl or 0) < 0),
+            "invested": round(invested, 2),
+            "received": round(invested + pnl, 2),
+            "pnl": round(pnl, 2),
+            "net": round(sum(t.net_pnl_value() for t in trades), 2),
+            "charges": round(pnl - sum(t.net_pnl_value() for t in trades), 2),
+        }
+
+    user_pnl = []
+    for prof in AutoTradeProfile.objects.select_related("user").filter(user__is_active=True):
+        u = prof.user
+        trades = trades_by_user.get(u.id, [])
+        live = _money([t for t in trades if not t.paper_trade])
+        paper = _money([t for t in trades if t.paper_trade])
+        conn = connected_brokers(prof)
+        sub = sub_map.get(u.id)
+        user_pnl.append({
+            "email": u.email or u.username,
+            "username": u.username,
+            "plan": "admin" if (u.is_superuser or u.is_staff) and not sub else (sub.plan if sub else "free"),
+            "mode": "LIVE" if not prof.paper_mode else "Paper",
+            "broker": broker_label(conn[0]) if conn else "—",
+            "enabled": prof.enabled,
+            "open": open_by_user.get(u.id, 0),
+            "live": live,
+            "paper": paper,
+        })
+    user_pnl.sort(key=lambda r: (-abs(r["live"]["pnl"]), -r["paper"]["trades"]))
+
+    totals = {
+        "live": _money([t for ts in trades_by_user.values() for t in ts if not t.paper_trade]),
+        "paper": _money([t for ts in trades_by_user.values() for t in ts if t.paper_trade]),
+        "live_users": sum(1 for r in user_pnl if r["mode"] == "LIVE"),
+        "users": len(user_pnl),
+    }
 
     return render(
         request,
@@ -3801,12 +3805,12 @@ def admin_pnl(request):
         {
             "active_nav": "admin_pnl",
             "days": days,
+            "signals": signals,
+            "engine_stats": engine_stats,
             "index_stats": index_stats,
             "recent_signals": recent_signals,
             "user_pnl": user_pnl,
-            "total_sig": total_sig,
-            "total_wins": total_wins,
-            "overall_wr": overall_wr,
+            "totals": totals,
             "sub": None,
         },
     )

@@ -112,6 +112,12 @@ def _process_one(dep):
         _check_strategy_exit(dep, strategy, existing_algo_trade or existing_auto_trade)
         return
 
+    # No NEW entry on a weekend / exchange holiday (exits above still run).
+    from marketdata.holidays import closed_day_reason
+
+    if closed_day_reason():
+        return
+
     # 3. Max 1 trade per day per deployment
     trade_exists = (
         AlgoTrade.objects.filter(

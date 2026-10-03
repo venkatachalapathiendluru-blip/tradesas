@@ -51,6 +51,39 @@ from celery import shared_task
 logger = logging.getLogger(__name__)
 
 
+@shared_task(name="marketdata.refresh_market_holidays", ignore_result=True)
+def refresh_market_holidays():
+    """Pull the official exchange holiday calendar (Upstox) every morning so
+    order gates and session badges pick up newly announced holidays."""
+    from marketdata.holidays import refresh
+
+    n = refresh()
+    return f"{n} F&O holidays cached" if n else "Upstox unavailable — kept previous calendar"
+
+
+@shared_task(name="marketdata.price_action_shadow_scan", ignore_result=True)
+def price_action_shadow_scan():
+    """Record what the price-action engine would signal (no trades, no signals,
+    no database writes — see marketdata/price_action_shadow.py)."""
+    import datetime as _dt
+    import time as _time
+
+    from marketdata.price_action_shadow import IST, run_scan
+
+    now = _dt.datetime.now(IST)
+    if now.minute % 5 == 0 and now.second < 8:
+        _time.sleep(8 - now.second)         # let the closing 1-minute candle finalise
+    return f"{run_scan()} shadow setups recorded"
+
+
+@shared_task(name="marketdata.price_action_shadow_resolve", ignore_result=True)
+def price_action_shadow_resolve():
+    """Score recorded shadow setups against the real 1-minute candles."""
+    from marketdata.price_action_shadow import resolve_pending
+
+    return f"{resolve_pending()} shadow setups resolved"
+
+
 @shared_task(name="marketdata.refresh_news_engine")
 def refresh_news_engine():
     """Prewarm the news-intelligence cache so /marketdata/news/ page loads
@@ -138,6 +171,9 @@ def analyze_news_ai():
     soft_time_limit=120,
     time_limit=150,
     max_retries=0,
+    # 2 model calls per task → ≤24 req/min, leaving NVIDIA free-tier headroom
+    # (≈40/min) for the news analysis + other AI jobs sharing the key.
+    rate_limit="12/m",
 )
 def localize_news_ai(briefing_id, lang="en"):
     """Translate one stored briefing into a user-selected language.
@@ -149,6 +185,15 @@ def localize_news_ai(briefing_id, lang="en"):
     from marketdata.news_ai.service import localize_summary
 
     return localize_summary(briefing_id, lang)
+
+
+@shared_task(name="marketdata.pretranslate_news_sweep", soft_time_limit=60, time_limit=90)
+def pretranslate_news_sweep():
+    """Store translations for recent relevant stories that are still missing
+    one (e.g. the on-arrival translation hit a rate limit)."""
+    from marketdata.news_ai.service import pretranslate_sweep
+
+    return f"queued {pretranslate_sweep()} translations"
 
 
 def _shadow_ingest_after_refresh(bundle):

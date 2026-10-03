@@ -39,13 +39,10 @@ def _mode(request):
 # ── Mode toggle ────────────────────────────────────────────────────────────────
 
 
-@login_required
-@require_POST
-def set_trading_mode(request):
-    data = json.loads(request.body)
-    mode = data.get("mode", "VIRTUAL")
-    request.session["trading_mode"] = mode
-    return JsonResponse({"mode": mode})
+# NOTE: the real trading-mode flip lives in go_live() / switch_to_virtual(),
+# which change AutoTradeProfile.paper_mode + every deployment and are gated by
+# live_readiness(). This endpoint only sets the session view-filter and must
+# never be used to arm live trading. Defined once, at the bottom of the file.
 
 
 # ── Portfolio summary ──────────────────────────────────────────────────────────
@@ -705,6 +702,8 @@ def refresh_margin(request):
 
 @login_required
 def order_history(request):
+    import pytz
+
     from .models import AutoTrade
 
     page = int(request.GET.get("page", 1))
@@ -748,11 +747,26 @@ def order_history(request):
             )
             live_ltp = float(t.exit_price) if t.exit_price else None
 
+        # Money in / money out. spent = premium paid for the whole position;
+        # received = everything sold back = spent + realised P&L (t.pnl already
+        # includes a T1 half booked earlier). Open trades have no "received".
+        _ist = pytz.timezone("Asia/Kolkata")
+        _spent = round(float(t.entry_price or 0) * (t.quantity or 0), 2)
+        _received = (
+            round(_spent + float(t.pnl or 0), 2) if t.status == "CLOSED" else None
+        )
+        _entry_dt = t.created_at.astimezone(_ist) if t.created_at else None
+        _exit_dt = t.closed_at.astimezone(_ist) if t.closed_at else None
+
         rows.append(
             {
                 "id": t.id,
                 "direction": direction,
                 "instrument": f"{t.index} {t.strike} {t.option_type}",
+                "entry_time": _entry_dt.strftime("%d %b %H:%M") if _entry_dt else "",
+                "exit_time": _exit_dt.strftime("%d %b %H:%M") if _exit_dt else "",
+                "spent": _spent,
+                "received": _received,
                 "index": t.index,
                 "strike": t.strike,
                 "option_type": t.option_type,
@@ -775,8 +789,9 @@ def order_history(request):
                 "pnl_pct": live_pnl_pct,
                 "ltp": live_ltp,
                 "paper_trade": t.paper_trade,
-                "created_at": t.created_at.strftime("%d %b %Y"),
-                "created_time": t.created_at.strftime("%I:%M %p"),
+                # IST — strftime on the aware UTC value printed 5h30m early.
+                "created_at": _entry_dt.strftime("%d %b %Y") if _entry_dt else "",
+                "created_time": _entry_dt.strftime("%I:%M %p") if _entry_dt else "",
                 "exit_reason": t.exit_reason,
             }
         )
@@ -855,6 +870,21 @@ def trade_detail(request, trade_id):
 @login_required
 @require_POST
 def deployment_restart(request, dep_id):
+    """Per-bot Stop / Restart.
+
+    POST body (JSON): {action: "stop" | "restart"}
+
+    ``action=stop`` sets state=STOPPED. That blocks NEW entries only —
+    ``run_algo_engine`` picks up ``state__in=["WAITING", "RUNNING"]``, while
+    ``monitor_positions`` and ``monitor_open_futures`` scan open trades
+    independently of deployment state, so an already-open position keeps its
+    broker SL and software SL. This is what the UI promises ("Open positions
+    stay open — no new orders will be placed"), so it must NOT be blocked on
+    open positions.
+
+    ``action=restart`` re-arms to WAITING and is still blocked while a position
+    is open, since restarting a bot that is mid-trade is ambiguous.
+    """
     from .models import StrategyDeployment
 
     try:
@@ -862,17 +892,44 @@ def deployment_restart(request, dep_id):
     except StrategyDeployment.DoesNotExist:
         return JsonResponse({"error": "Not found"}, status=404)
 
-    if dep.has_open_positions():
+    try:
+        body = json.loads(request.body or b"{}")
+    except Exception:
+        return JsonResponse({"error": "Invalid JSON"}, status=400)
+    # No action sent -> legacy restart semantics (the route is named .../restart/).
+    action = (body.get("action") or "restart").lower()
+
+    if action == "stop":
+        if dep.state == "STOPPED":
+            return JsonResponse({"status": "STOPPED", "ok": True, "already": True})
+        dep.state = "STOPPED"
+        dep.stopped_at = timezone.now()
+        dep.save(update_fields=["state", "stopped_at"])
         return JsonResponse(
-            {"error": "Square off open positions first", "blocked": True}, status=400
+            {
+                "status": "STOPPED",
+                "ok": True,
+                "message": "Stopped — no new orders will be placed.",
+                "open_positions": dep.open_trades().count(),
+            }
         )
 
-    dep.state = "WAITING"
-    dep.stopped_at = None
-    dep.paused_at = None
-    dep.paused_until = None
-    dep.save(update_fields=["state", "stopped_at", "paused_at", "paused_until"])
-    return JsonResponse({"status": "WAITING", "ok": True})
+    if action in ("restart", "start", "resume"):
+        if dep.has_open_positions():
+            return JsonResponse(
+                {"error": "Square off open positions first", "blocked": True}, status=400
+            )
+        dep.state = "WAITING"
+        dep.stopped_at = None
+        dep.paused_at = None
+        dep.paused_until = None
+        dep.save(update_fields=["state", "stopped_at", "paused_at", "paused_until"])
+        return JsonResponse({"status": "WAITING", "ok": True})
+
+    # Fail closed: an unrecognised action must never silently re-arm the bot.
+    return JsonResponse(
+        {"error": f"Unknown action '{action}' — use 'stop' or 'restart'"}, status=400
+    )
 
 
 # ── One-click quick execute (from option chain / signal cards) ────────────────
@@ -892,6 +949,16 @@ def _entries_allowed_now():
     now = _tz.now().astimezone(_pytz.timezone("Asia/Kolkata"))
     if now.weekday() >= 5:
         return False, "Market closed (weekend). Orders can be placed 9:15 AM – 3:25 PM IST, Mon–Fri."
+    # Exchange holiday (official calendar, see marketdata.holidays) — this gate
+    # used to check only weekends + hours and took orders on 2026-10-02.
+    from marketdata.holidays import holiday_name
+
+    _hol = holiday_name(now.date())
+    if _hol:
+        from marketdata.holidays import GENERIC_NAME
+
+        _lbl = "" if _hol == GENERIC_NAME else f" — {_hol}"
+        return False, f"Market closed today{_lbl} (exchange holiday). Orders are not accepted."
     mins = now.hour * 60 + now.minute
     if not (555 <= mins <= 925):  # 9:15 – 15:25
         return False, (
@@ -1535,14 +1602,18 @@ def pnl_summary(request):
 @login_required
 @require_POST
 def set_trading_mode(request):
-    """Store virtual/live preference in session."""
+    """Store the virtual/live view-filter in the session.
+
+    This is DISPLAY-ONLY: it changes which deployments the pages list, nothing
+    more. Arming real trading requires go_live() (readiness-gated).
+    """
     try:
-        body = json.loads(request.body)
+        body = json.loads(request.body or b"{}")
         mode = body.get("mode", "VIRTUAL")
         if mode not in ("VIRTUAL", "LIVE"):
             return JsonResponse({"ok": False, "error": "Invalid mode"}, status=400)
         request.session["trading_mode"] = mode
-        return JsonResponse({"ok": True, "mode": mode})
+        return JsonResponse({"ok": True, "mode": mode, "display_only": True})
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=400)
 
@@ -1605,10 +1676,14 @@ def go_live(request):
 
         # Switch all deployments to live mode
         StrategyDeployment.objects.filter(user=request.user).update(paper_mode=False)
+        # Keep the session view-filter in sync, otherwise pages that read
+        # session["trading_mode"] (e.g. active-bots) still list paper bots.
+        request.session["trading_mode"] = "LIVE"
 
         return JsonResponse(
             {
                 "ok": True,
+                "mode": "LIVE",
                 "message": "You are now LIVE. Real orders will be placed on next signal.",
             }
         )
@@ -1666,7 +1741,10 @@ def switch_to_virtual(request):
         profile.paper_mode = True
         profile.save(update_fields=["paper_mode"])
         StrategyDeployment.objects.filter(user=request.user).update(paper_mode=True)
-        return JsonResponse({"ok": True, "message": "Switched to Virtual mode"})
+        request.session["trading_mode"] = "VIRTUAL"
+        return JsonResponse(
+            {"ok": True, "mode": "VIRTUAL", "message": "Switched to Virtual mode"}
+        )
     except Exception as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=500)
 

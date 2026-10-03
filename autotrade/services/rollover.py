@@ -70,6 +70,11 @@ def _rollover_position(pos) -> bool:
 
     Returns True on success, False on failure.
     """
+    from marketdata.holidays import closed_day_reason
+
+    if closed_day_reason():
+        return False  # exchange closed — roll on the next trading day
+
     from autotrade.services.futures_orders import (
         get_futures_instrument_key,
         get_futures_ltp,

@@ -90,6 +90,11 @@ def _execute_copy_for_subscriber(leader_pos, sub) -> bool:
     Open a proportional FuturesPosition for a single subscriber.
     Returns True on success.
     """
+    from marketdata.holidays import closed_day_reason
+
+    if closed_day_reason():
+        return False
+
     from autotrade.models import AutoTradeProfile, FuturesPosition
     from autotrade.futures_config import get_futures_config
 

@@ -147,6 +147,74 @@
       </div>
     </div>
 
+    <!-- Daily goal & loss limit -->
+    <div class="acc-card" id="daily-goal">
+      <div class="acc-card-hdr">Daily Goal &amp; Loss Limit</div>
+      <div class="acc-body">
+        {% if goal.reached %}
+        <div style="padding:9px 12px;border-radius:8px;margin-bottom:12px;font-size:12px;font-weight:700;background:rgba(34,197,94,.12);color:light-dark(#047857,#4ade80)">
+          Goal reached today (+₹{{ goal.pnl|floatformat:0 }}). No new trades until tomorrow; open trades are still managed.
+        </div>
+        {% endif %}
+        <div style="font-size:12px;color:var(--text-3,#9ca3af);margin-bottom:12px;line-height:1.5">
+          AutoTrade stops opening new trades for you today when realised P&amp;L reaches the goal <b>or</b> falls to the loss limit.
+          Using {% if goal.custom %}<b>your own goal</b>{% elif goal.system_target %}<b>the platform default</b> (goal ₹{{ goal.system_target }}){% else %}<b>the system default</b>: no daily cap — each trade exits at its signal's own Target 1 / Target 2 or Stop Loss{% endif %}.
+          Today: <b style="color:{% if goal.pnl >= 0 %}light-dark(#047857,#4ade80){% else %}light-dark(#B91C1C,#f87171){% endif %}">{% if goal.pnl >= 0 %}+{% else %}−{% endif %}₹{{ goal.pnl|floatformat:0 }}</b>
+        </div>
+        <form method="post" action="{% url 'autotrade:daily_goal_update' %}" id="goalForm">
+          {% csrf_token %}
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div class="acc-field">
+              <div class="acc-lbl">Daily goal — stop at profit (₹)</div>
+              <input class="acc-input" id="gl-target" type="number" name="daily_target" min="100" step="100" value="{% if goal.target %}{{ goal.target }}{% endif %}" placeholder="System default: signal targets">
+            </div>
+            <div class="acc-field">
+              <div class="acc-lbl">Daily loss limit — stop at loss (₹)</div>
+              <input class="acc-input" id="gl-loss" type="number" name="daily_loss" min="500" step="100" value="{{ goal.loss }}">
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="acc-btn">Save goal &amp; limit</button>
+            <button type="submit" name="action" value="reset" class="acc-btn ghost" formnovalidate
+                    onclick="return confirm('Go back to the system default? Trades use each signal\'s own targets and stop loss, with a daily loss limit of ₹{{ goal.system_loss }}.')">Reset to system default</button>
+          </div>
+        </form>
+
+        <div class="acc-lbl" style="margin-top:20px">Calculator — what these numbers mean for you</div>
+        <div id="gl-calc" style="overflow-x:auto"></div>
+        <div id="gl-note" style="font-size:10px;color:var(--muted,#6b7280);margin-top:8px;line-height:1.5"></div>
+        {{ goal_rows|json_script:"gl-rows" }}
+        <script>
+        (function () {
+          var rows = JSON.parse(document.getElementById('gl-rows').textContent || '[]');
+          var tg = document.getElementById('gl-target'), ls = document.getElementById('gl-loss');
+          var out = document.getElementById('gl-calc'), note = document.getElementById('gl-note');
+          function inr(v) { return '₹' + Math.round(v).toLocaleString('en-IN'); }
+          function paint() {
+            var T = parseFloat(tg.value) || 0, L = parseFloat(ls.value) || 0;
+            if (!rows.length) { out.innerHTML = '<div class="c-mut" style="font-size:11px">Select at least one index and set your lots to see the calculator.</div>'; note.textContent = ''; return; }
+            var h = '<table class="rec-tbl"><thead><tr><th>Index</th><th>1 winning trade</th><th>1 losing trade</th><th>Wins to reach goal</th><th>Losses to hit limit</th><th>Win rate to break even</th></tr></thead><tbody>';
+            rows.forEach(function (r) {
+              var wins = r.win > 0 && T > 0 ? Math.ceil(T / r.win) : '—';
+              var losses = r.loss > 0 && L > 0 ? Math.ceil(L / r.loss) : '—';
+              var be = (r.win + r.loss) > 0 ? Math.round(r.loss / (r.win + r.loss) * 100) + '%' : '—';
+              h += '<tr><td><b>' + r.index + '</b> <span class="c-mut">' + r.lots + ' lot' + (r.lots > 1 ? 's' : '') + ' · ' + r.qty + ' qty</span></td>' +
+                '<td style="color:light-dark(#047857,#4ade80)">+' + inr(r.win) + ' <span class="c-mut" style="display:block">at T1 (+' + r.t1_pct + '%)</span></td>' +
+                '<td style="color:light-dark(#B91C1C,#f87171)">−' + inr(r.loss) + ' <span class="c-mut" style="display:block">at stop (−' + r.sl_pct + '%)</span></td>' +
+                '<td><b>' + wins + '</b></td><td><b>' + losses + '</b></td><td>' + be + '</td></tr>';
+            });
+            out.innerHTML = h + '</tbody></table>';
+            var rr = (L > 0 && T > 0) ? (T / L).toFixed(2) : '—';
+            note.textContent = (T > 0 ? 'Goal ' + inr(T) + ' vs loss limit ' + inr(L) + ' = ' + rr + ' : 1. ' : 'No daily goal: each trade exits at its signal\'s own targets or stop loss; the day stops at the loss limit ' + inr(L) + '. ') +
+              (T > 0 && L > 0 && T < L ? 'Your goal is smaller than your loss limit — one bad day can erase several good ones. ' : '') +
+              'Estimates use the live (or last) ATM premium, your lot size and each index\'s typical stop; real fills, costs and partial exits differ.';
+          }
+          tg.addEventListener('input', paint); ls.addEventListener('input', paint); paint();
+        })();
+        </script>
+      </div>
+    </div>
+
     <!-- AutoTrade settings -->
     <div class="acc-card">
       <div class="acc-card-hdr">AutoTrade Risk Settings</div>

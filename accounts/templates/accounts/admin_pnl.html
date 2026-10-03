@@ -1,216 +1,217 @@
 {% extends "marketdata/base_trading.html" %}
+{% load pnl_tags %}
 {% block title %}P&L Dashboard — Admin{% endblock %}
-
-{% block extra_css %}
-.pnl-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px;}
-.pnl-kpi{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:18px 22px;}
-.pnl-kpi-val{font-size:28px;font-weight:800;font-family:var(--mono);}
-.pnl-kpi-lbl{font-size:11px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.6px;margin-top:4px;}
-.pnl-kpi-sub{font-size:12px;color:var(--muted);margin-top:2px;}
-.idx-card{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;padding:18px;}
-.idx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:24px;}
-.idx-name{font-weight:800;font-size:15px;margin-bottom:12px;font-family:var(--mono);}
-.idx-stat{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.04));}
-.idx-stat:last-child{border-bottom:none;}
-.idx-stat-k{color:var(--muted);}
-.idx-stat-v{font-weight:700;font-family:var(--mono);}
-.win-bar{height:6px;background:var(--b);border-radius:3px;margin-top:10px;overflow:hidden;}
-.win-bar-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#4ade80,#22c55e);}
-.adm-table{width:100%;border-collapse:collapse;font-size:13px;}
-.adm-table th{background:var(--bg-card);color:var(--muted);font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;padding:10px 12px;text-align:left;border-bottom:2px solid var(--b);}
-.adm-table td{padding:9px 12px;border-bottom:1px solid var(--b);vertical-align:middle;}
-.adm-table tr:hover td{background:rgba(59,130,246,.04);}
-.out-win2{background:rgba(34,197,94,.15);color:light-dark(#047857,#4ade80);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
-.out-win1{background:rgba(34,197,94,.1);color:light-dark(#047857,#86efac);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
-.out-loss{background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#f87171);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
-.out-neut{background:rgba(100,116,139,.12);color:var(--text-3,#94a3b8);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
-.out-active{background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60a5fa);padding:2px 8px;border-radius:8px;font-size:10px;font-weight:700;}
-.panel{background:var(--bg-panel);border:1px solid var(--b);border-radius:12px;overflow:hidden;margin-bottom:20px;}
-.panel-hdr{padding:14px 18px;font-weight:700;font-size:14px;border-bottom:1px solid var(--b);display:flex;justify-content:space-between;align-items:center;}
-.day-btn{padding:5px 12px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid var(--b);color:var(--muted);text-decoration:none;background:transparent;}
-.day-btn.act{border-color:var(--blue);color:#fff;background:var(--blue);}
-@media(max-width:800px){.pnl-grid,.idx-grid{grid-template-columns:repeat(2,1fr);}}
-{% endblock %}
-
 {% block content %}
-<div class="page-header" style="margin-bottom:20px;">
-  <div>
-    <h1 style="font-size:22px;font-weight:800;margin:0;">P&amp;L Dashboard</h1>
-    <p style="color:var(--muted);font-size:13px;margin:4px 0 0;">Signal performance · AutoTrade P&amp;L · all users</p>
-  </div>
-  <div style="display:flex;gap:8px;align-items:center;">
-    <a href="?days=7" class="day-btn {% if days == 7 %}act{% endif %}">7D</a>
-    <a href="?days=30" class="day-btn {% if days == 30 %}act{% endif %}">30D</a>
-    <a href="?days=90" class="day-btn {% if days == 90 %}act{% endif %}">90D</a>
-    <a href="/admin-panel/users/" class="btn btn-sm btn-outline" style="margin-left:8px;">Users</a>
-    <a href="/admin-panel/revenue/" class="btn btn-sm btn-outline">Revenue</a>
-  </div>
-</div>
+<style>
+/* Admin P&L — same language as the user P&L Book: theme tokens for profit /
+   loss, signed amounts, real money (LIVE) never mixed with PAPER. */
+.ap{--ap-up:var(--green,#16A34A);--ap-dn:var(--red,#DC2626);--ap-warn:var(--amber,#B45309);--ap-acc:var(--blue,#2563EB);--ap-line:var(--border,rgba(127,127,127,.18));display:flex;flex-direction:column;gap:18px}
+.ap .up{color:var(--ap-up)!important} .ap .dn{color:var(--ap-dn)!important} .ap .warn{color:var(--ap-warn)!important} .ap .flat{color:var(--text-muted)!important}
+.ap-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.ap h1{font-size:22px;font-weight:800;letter-spacing:-.4px;color:var(--text-primary);margin:0}
+.ap-sub{font-size:13px;color:var(--text-muted);margin-top:4px}
+.ap-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ap-seg{display:inline-flex;border:1px solid var(--ap-line);border-radius:9px;overflow:hidden}
+.ap-seg a{padding:7px 14px;font-size:12.5px;font-weight:700;color:var(--text-secondary);text-decoration:none}
+.ap-seg a.on{background:var(--ap-acc);color:#fff}
+.ap-link{padding:7px 12px;border:1px solid var(--ap-line);border-radius:9px;font-size:12.5px;font-weight:700;color:var(--text-secondary);text-decoration:none;background:var(--bg-card)}
+.ap-kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+@media(max-width:1100px){.ap-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:620px){.ap-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ap-kpi{background:var(--bg-card);border:1px solid var(--ap-line);border-radius:12px;padding:14px 16px;min-width:0}
+.ap-kpi-l{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em}
+.ap-kpi-v{font-size:23px;font-weight:800;font-family:var(--mono);margin:6px 0 2px;color:var(--text-primary);font-variant-numeric:tabular-nums}
+.ap-kpi-s{font-size:12px;color:var(--text-muted)}
+.ap-kpi.live{border-color:color-mix(in srgb,var(--ap-dn) 30%,var(--ap-line))}
+.ap-card{background:var(--bg-card);border:1px solid var(--ap-line);border-radius:12px;min-width:0}
+.ap-card-h{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:14px 16px;border-bottom:1px solid var(--ap-line)}
+.ap-card-t{font-size:15px;font-weight:800;color:var(--text-primary)}
+.ap-card-d{font-size:12px;color:var(--text-muted);margin-top:2px}
+.ap-two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px}
+@media(max-width:1000px){.ap-two{grid-template-columns:1fr}}
+.ap-scroll{overflow-x:auto}
+table.ap-tbl{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.ap-tbl th{text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);background:var(--bg-card);padding:10px 12px;border-bottom:1px solid var(--ap-line);white-space:nowrap}
+.ap-tbl th.grp{text-align:center;border-bottom:none;padding-bottom:0;color:var(--text-secondary)}
+.ap-tbl td{padding:10px 12px;border-bottom:1px solid var(--ap-line);color:var(--text-secondary);white-space:nowrap}
+.ap-tbl tr:last-child td{border-bottom:none}
+.ap-tbl .r{text-align:right} .ap-tbl .c{text-align:center} .ap-tbl .mono{font-family:var(--mono)}
+.ap-tbl .sep{border-left:1px solid var(--ap-line)}
+table.ap-users th,table.ap-users td{padding-left:8px;padding-right:8px}
+table.ap-users td:first-child,table.ap-users th:first-child{padding-left:14px}
+table.ap-users .ap-name{max-width:190px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+.ap-tbl .sm{display:block;font-size:11px;color:var(--text-muted);margin-top:2px}
+.ap-name{font-weight:700;color:var(--text-primary)}
+.ap-pnl{font-weight:800;font-family:var(--mono)}
+.ap-badge{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--ap-line);color:var(--text-muted)}
+.ap-badge.win2,.ap-badge.win1{color:var(--ap-up);border-color:color-mix(in srgb,var(--ap-up) 40%,transparent)}
+.ap-badge.loss{color:var(--ap-dn);border-color:color-mix(in srgb,var(--ap-dn) 40%,transparent)}
+.ap-badge.active{color:var(--ap-acc);border-color:color-mix(in srgb,var(--ap-acc) 40%,transparent)}
+.ap-badge.live{color:var(--ap-dn);border-color:color-mix(in srgb,var(--ap-dn) 40%,transparent)}
+.ap-bar{display:inline-block;width:70px;height:6px;border-radius:3px;background:color-mix(in srgb,var(--text-primary) 10%,transparent);vertical-align:middle;margin-right:6px;overflow:hidden}
+.ap-bar i{display:block;height:100%;background:var(--ap-up)}
+.ap-side{font-weight:700;font-size:12px}
+.ap-empty{text-align:center;padding:28px;color:var(--text-muted);font-size:13px}
+</style>
 
-<!-- Overall KPIs -->
-<div class="pnl-grid">
-  <div class="pnl-kpi">
-    <div class="pnl-kpi-val">{{ total_sig }}</div>
-    <div class="pnl-kpi-lbl">Total Signals ({{ days }}D)</div>
-    <div class="pnl-kpi-sub">NIFTY + SENSEX + BANKNIFTY</div>
-  </div>
-  <div class="pnl-kpi">
-    <div class="pnl-kpi-val" style="color:light-dark(#047857,#4ade80);">{{ total_wins }}</div>
-    <div class="pnl-kpi-lbl">Winning Signals</div>
-    <div class="pnl-kpi-sub">T1 + T2 hits combined</div>
-  </div>
-  <div class="pnl-kpi">
-    <div class="pnl-kpi-val" style="{% if overall_wr >= 55 %}color:light-dark(#047857,#4ade80);{% elif overall_wr >= 45 %}color:light-dark(#B45309,#facc15);{% else %}color:light-dark(#B91C1C,#f87171);{% endif %}">{{ overall_wr }}%</div>
-    <div class="pnl-kpi-lbl">Overall Win Rate</div>
-    <div class="pnl-kpi-sub">Across all 3 indices</div>
-  </div>
-</div>
+<div class="ap">
 
-<!-- Per-Index Stats -->
-<div class="idx-grid">
-  {% for s in index_stats %}
-  <div class="idx-card">
-    <div class="idx-name">{{ s.index }}</div>
-    <div class="win-bar">
-      <div class="win-bar-fill" style="width:{{ s.win_rate }}%"></div>
+  <div class="ap-head">
+    <div>
+      <h1>P&amp;L Dashboard</h1>
+      <div class="ap-sub">Signal quality and trading results across all users · last {{ days }} days. Real-money (Live) results are always shown apart from Paper.</div>
     </div>
-    <div style="font-size:20px;font-weight:800;font-family:var(--mono);margin:10px 0 4px;
-      {% if s.win_rate >= 55 %}color:light-dark(#047857,#4ade80);{% elif s.win_rate >= 45 %}color:light-dark(#B45309,#facc15);{% else %}color:light-dark(#B91C1C,#f87171);{% endif %}">
-      {{ s.win_rate }}% WR
+    <div class="ap-tools">
+      <div class="ap-seg" role="group" aria-label="Period">
+        <a href="?days=7" class="{% if days == 7 %}on{% endif %}">7D</a>
+        <a href="?days=30" class="{% if days == 30 %}on{% endif %}">30D</a>
+        <a href="?days=90" class="{% if days == 90 %}on{% endif %}">90D</a>
+      </div>
+      <a class="ap-link" href="/admin-panel/users/">Users</a>
+      <a class="ap-link" href="/admin-panel/revenue/">Revenue</a>
     </div>
-    <div class="idx-stat"><span class="idx-stat-k">Total signals</span><span class="idx-stat-v">{{ s.total }}</span></div>
-    <div class="idx-stat"><span class="idx-stat-k">Wins (T1+T2)</span><span class="idx-stat-v" style="color:light-dark(#047857,#4ade80);">{{ s.wins }}</span></div>
-    <div class="idx-stat"><span class="idx-stat-k">T2 Hits</span><span class="idx-stat-v" style="color:light-dark(#047857,#34d399);">{{ s.t2 }}</span></div>
-    <div class="idx-stat"><span class="idx-stat-k">Losses</span><span class="idx-stat-v" style="color:light-dark(#B91C1C,#f87171);">{{ s.losses }}</span></div>
-    <div class="idx-stat"><span class="idx-stat-k">Expired</span><span class="idx-stat-v" style="color:var(--muted);">{{ s.expired }}</span></div>
-    <div class="idx-stat"><span class="idx-stat-k">Avg P&amp;L</span>
-      <span class="idx-stat-v" style="{% if s.avg_pnl > 0 %}color:light-dark(#047857,#4ade80);{% elif s.avg_pnl < 0 %}color:light-dark(#B91C1C,#f87171);{% endif %}">
-        {% if s.avg_pnl > 0 %}+{% endif %}{{ s.avg_pnl }}%
-      </span>
+  </div>
+
+  <!-- ── Headline numbers ── -->
+  <div class="ap-kpis">
+    <div class="ap-kpi">
+      <div class="ap-kpi-l">Signals fired</div>
+      <div class="ap-kpi-v">{{ signals.fired }}</div>
+      <div class="ap-kpi-s"><span class="up">{{ signals.wins }} won</span> · <span class="dn">{{ signals.losses }} lost</span> · {{ signals.expired }} expired ({{ signals.expired_up }} ended up, {{ signals.expired_down }} down) · {{ signals.pending }} open</div>
     </div>
-    <div class="idx-stat"><span class="idx-stat-k">Avg Win</span><span class="idx-stat-v" style="color:light-dark(#047857,#86efac);">+{{ s.avg_win }}%</span></div>
-    <div class="idx-stat"><span class="idx-stat-k">Avg Loss</span><span class="idx-stat-v" style="color:light-dark(#B91C1C,#f87171);">{{ s.avg_loss }}%</span></div>
+    <div class="ap-kpi">
+      <div class="ap-kpi-l">Signal win rate</div>
+      <div class="ap-kpi-v {% if signals.win_rate is None %}flat{% elif signals.win_rate >= 55 %}up{% elif signals.win_rate >= 45 %}warn{% else %}dn{% endif %}">{% if signals.win_rate is None %}—{% else %}{{ signals.win_rate }}%{% endif %}</div>
+      <div class="ap-kpi-s">wins ÷ (wins + losses){% if signals.win_rate_all is not None %} · {{ signals.win_rate_all }}% counting expired{% endif %}</div>
+    </div>
+    <div class="ap-kpi live">
+      <div class="ap-kpi-l">Live P&amp;L · real money</div>
+      <div class="ap-kpi-v {% if totals.live.pnl > 0 %}up{% elif totals.live.pnl < 0 %}dn{% endif %}">{{ totals.live.pnl|inr }}</div>
+      <div class="ap-kpi-s">{{ totals.live.trades }} trades · invested {{ totals.live.invested|rupees }}</div>
+    </div>
+    <div class="ap-kpi">
+      <div class="ap-kpi-l">Paper P&amp;L</div>
+      <div class="ap-kpi-v {% if totals.paper.pnl > 0 %}up{% elif totals.paper.pnl < 0 %}dn{% endif %}">{{ totals.paper.pnl|inr }}</div>
+      <div class="ap-kpi-s">{{ totals.paper.trades }} trades · invested {{ totals.paper.invested|rupees }}</div>
+    </div>
+    <div class="ap-kpi">
+      <div class="ap-kpi-l">Users trading live</div>
+      <div class="ap-kpi-v">{{ totals.live_users }}<span style="font-size:14px;color:var(--text-muted)"> / {{ totals.users }}</span></div>
+      <div class="ap-kpi-s">profiles in Live mode</div>
+    </div>
   </div>
-  {% endfor %}
-</div>
 
-<!-- AutoTrade P&L by User -->
-<div class="panel">
-  <div class="panel-hdr">
-    <span>AutoTrade P&amp;L — Per User</span>
-    <span style="font-size:12px;color:var(--muted);">{{ user_pnl|length }} profiles</span>
+  <!-- ── Signal quality: by engine + by index ── -->
+  <div class="ap-two">
+    <div class="ap-card">
+      <div class="ap-card-h"><div><div class="ap-card-t">Signals by engine</div><div class="ap-card-d">An engine under 35% win rate (10+ decided signals) is blocked from auto-trading.</div></div></div>
+      <div class="ap-scroll">
+        <table class="ap-tbl no-vb" aria-label="Signals by engine">
+          <thead><tr><th>Engine</th><th class="r">Fired</th><th class="r">Won</th><th class="r">Lost</th><th class="r">Expired</th><th>Win rate</th><th class="r">Avg P&amp;L</th><th class="c">Auto-trade</th></tr></thead>
+          <tbody>
+          {% for e in engine_stats %}
+          <tr>
+            <td class="ap-name">{{ e.label }}</td>
+            <td class="r mono">{{ e.fired }}</td>
+            <td class="r mono up">{{ e.wins }}</td>
+            <td class="r mono dn">{{ e.losses }}</td>
+            <td class="r mono">{{ e.expired }}</td>
+            <td class="mono">{% if e.win_rate is None %}<span class="flat">—</span>{% else %}<span class="ap-bar"><i style="width:{{ e.win_rate }}%"></i></span><span class="{% if e.win_rate >= 55 %}up{% elif e.win_rate >= 45 %}warn{% else %}dn{% endif %}">{{ e.win_rate }}%</span>{% endif %}</td>
+            <td class="r mono {% if e.avg_pnl > 0 %}up{% elif e.avg_pnl < 0 %}dn{% endif %}">{% if e.avg_pnl is None %}—{% else %}{% if e.avg_pnl > 0 %}+{% endif %}{{ e.avg_pnl }}%{% endif %}</td>
+            <td class="c">{% if e.blocked %}<span class="ap-badge loss">Blocked</span>{% elif e.weight < 1 %}<span class="ap-badge">{{ e.weight|floatformat:2 }}× size</span>{% else %}<span class="ap-badge win1">Full size</span>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="8" class="ap-empty">No signals in this period.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="ap-card">
+      <div class="ap-card-h"><div><div class="ap-card-t">Signals by index</div><div class="ap-card-d">Same definitions as the engine table.</div></div></div>
+      <div class="ap-scroll">
+        <table class="ap-tbl no-vb" aria-label="Signals by index">
+          <thead><tr><th>Index</th><th class="r">Fired</th><th class="r">Won</th><th class="r">Lost</th><th class="r">Win rate</th><th class="r">Avg P&amp;L</th></tr></thead>
+          <tbody>
+          {% for s in index_stats %}
+          <tr>
+            <td class="ap-name">{{ s.index }}</td>
+            <td class="r mono">{{ s.fired }}</td>
+            <td class="r mono up">{{ s.wins }}</td>
+            <td class="r mono dn">{{ s.losses }}</td>
+            <td class="r mono">{% if s.win_rate is None %}<span class="flat">—</span>{% else %}<span class="{% if s.win_rate >= 55 %}up{% elif s.win_rate >= 45 %}warn{% else %}dn{% endif %}">{{ s.win_rate }}%</span>{% endif %}</td>
+            <td class="r mono {% if s.avg_pnl > 0 %}up{% elif s.avg_pnl < 0 %}dn{% endif %}">{% if s.avg_pnl is None %}—{% else %}{% if s.avg_pnl > 0 %}+{% endif %}{{ s.avg_pnl }}%{% endif %}</td>
+          </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
-  {% if user_pnl %}
-  <table class="adm-table">
-    <thead>
-      <tr>
-        <th>Email</th>
-        <th>Plan</th>
-        <th>Mode</th>
-        <th>Broker</th>
-        <th>AutoTrade</th>
-        <th>Total Trades</th>
-        <th>Live Trades</th>
-        <th>Wins</th>
-        <th>Losses</th>
-        <th>Gross P&amp;L (₹)</th>
-        <th>Brokerage (₹)</th>
-        <th>Net P&amp;L (₹)</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for r in user_pnl %}
-      <tr>
-        <td style="font-weight:600;">{{ r.email }}</td>
-        <td><span style="font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);">{{ r.plan }}</span></td>
-        <td>
-          {% if r.mode == 'LIVE' %}<span style="color:light-dark(#047857,#4ade80);font-weight:700;font-size:12px;">● LIVE</span>
-          {% else %}<span style="color:var(--muted);font-size:12px;">Paper</span>{% endif %}
-        </td>
-        <td style="font-size:12px;">{{ r.broker }}</td>
-        <td style="text-align:center;">
-          {% if r.enabled %}<span style="color:light-dark(#047857,#4ade80);font-size:12px;">✓ On</span>{% else %}<span style="color:var(--muted);font-size:12px;">Off</span>{% endif %}
-        </td>
-        <td style="font-family:var(--mono);text-align:center;">{{ r.total_trades }}</td>
-        <td style="font-family:var(--mono);text-align:center;color:{% if r.live_trades > 0 %}#60a5fa{% else %}var(--muted){% endif %};">{{ r.live_trades }}</td>
-        <td style="font-family:var(--mono);text-align:center;color:light-dark(#047857,#4ade80);">{{ r.wins }}</td>
-        <td style="font-family:var(--mono);text-align:center;color:light-dark(#B91C1C,#f87171);">{{ r.losses }}</td>
-        <td style="font-family:var(--mono);font-weight:700;
-          {% if r.gross_pnl > 0 %}color:light-dark(#047857,#4ade80);{% elif r.gross_pnl < 0 %}color:light-dark(#B91C1C,#f87171);{% else %}color:var(--muted);{% endif %}">
-          {% if r.gross_pnl != 0 %}{% if r.gross_pnl > 0 %}+{% endif %}₹{{ r.gross_pnl|floatformat:0 }}{% else %}—{% endif %}
-        </td>
-        <td style="font-family:var(--mono);color:light-dark(#B91C1C,#f87171);">
-          {% if r.brokerage > 0 %}₹{{ r.brokerage|floatformat:0 }}{% else %}—{% endif %}
-        </td>
-        <td style="font-family:var(--mono);font-weight:800;
-          {% if r.net_pnl > 0 %}color:light-dark(#047857,#4ade80);{% elif r.net_pnl < 0 %}color:light-dark(#B91C1C,#f87171);{% else %}color:var(--muted);{% endif %}">
-          {% if r.net_pnl != 0 %}{% if r.net_pnl > 0 %}+{% endif %}₹{{ r.net_pnl|floatformat:0 }}{% else %}—{% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <div style="padding:32px;text-align:center;color:var(--muted);">No AutoTrade profiles found.</div>
-  {% endif %}
-</div>
 
-<!-- Recent Signals Table -->
-<div class="panel">
-  <div class="panel-hdr">
-    <span>Signal Log — Last {{ days }} Days</span>
-    <span style="font-size:12px;color:var(--muted);">{{ recent_signals|length }} signals shown</span>
+  <!-- ── Users: LIVE and PAPER side by side, never summed ── -->
+  <div class="ap-card">
+    <div class="ap-card-h"><div><div class="ap-card-t">Users</div><div class="ap-card-d">Closed trades in the period. Invested = entry × qty; received = invested + P&amp;L. Net is after brokerage and taxes.</div></div><div class="ap-card-d">{{ user_pnl|length }} users</div></div>
+    <div class="ap-scroll">
+      <table class="ap-tbl ap-users no-vb" aria-label="P&L per user">
+        <thead>
+          <tr><th colspan="5"></th><th class="grp sep" colspan="5">Live · real money</th><th class="grp sep" colspan="3">Paper</th></tr>
+          <tr>
+            <th>User</th><th>Plan</th><th>Mode</th><th>Broker</th><th class="c">Open now</th>
+            <th class="r sep">Trades</th><th class="r">Won / lost</th><th class="r">Invested</th><th class="r">P&amp;L</th><th class="r">Net</th>
+            <th class="r sep">Trades</th><th class="r">Won / lost</th><th class="r">P&amp;L</th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for r in user_pnl %}
+        <tr>
+          <td><span class="ap-name">{{ r.email }}</span>{% if r.email != r.username %}<span class="sm">@{{ r.username }}</span>{% endif %}</td>
+          <td><span class="ap-badge">{{ r.plan|upper }}</span></td>
+          <td>{% if r.mode == 'LIVE' %}<span class="ap-badge live">● Live</span>{% else %}<span class="flat">Paper</span>{% endif %}{% if not r.enabled %}<span class="sm">AutoTrade off</span>{% endif %}</td>
+          <td>{{ r.broker }}</td>
+          <td class="c mono">{% if r.open %}{{ r.open }}{% else %}<span class="flat">0</span>{% endif %}</td>
+          <td class="r mono sep">{{ r.live.trades }}</td>
+          <td class="r mono">{% if r.live.trades %}<span class="up">{{ r.live.wins }}</span> / <span class="dn">{{ r.live.losses }}</span>{% else %}<span class="flat">—</span>{% endif %}</td>
+          <td class="r mono">{% if r.live.trades %}{{ r.live.invested|rupees }}{% else %}<span class="flat">—</span>{% endif %}</td>
+          <td class="r">{% if r.live.trades %}<span class="ap-pnl {% if r.live.pnl > 0 %}up{% elif r.live.pnl < 0 %}dn{% else %}flat{% endif %}">{{ r.live.pnl|inr }}</span>{% else %}<span class="flat">—</span>{% endif %}</td>
+          <td class="r">{% if r.live.trades %}<span class="ap-pnl {% if r.live.net > 0 %}up{% elif r.live.net < 0 %}dn{% else %}flat{% endif %}">{{ r.live.net|inr }}</span>{% if r.live.charges %}<span class="sm">charges {{ r.live.charges|rupees }}</span>{% endif %}{% else %}<span class="flat">—</span>{% endif %}</td>
+          <td class="r mono sep">{{ r.paper.trades }}</td>
+          <td class="r mono">{% if r.paper.trades %}<span class="up">{{ r.paper.wins }}</span> / <span class="dn">{{ r.paper.losses }}</span>{% else %}<span class="flat">—</span>{% endif %}</td>
+          <td class="r">{% if r.paper.trades %}<span class="ap-pnl {% if r.paper.pnl > 0 %}up{% elif r.paper.pnl < 0 %}dn{% else %}flat{% endif %}">{{ r.paper.pnl|inr }}</span>{% else %}<span class="flat">—</span>{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="13" class="ap-empty">No AutoTrade profiles yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
-  <div style="overflow-x:auto;">
-  <table class="adm-table">
-    <thead>
-      <tr>
-        <th>Date</th>
-        <th>Index</th>
-        <th>Dir</th>
-        <th>Strike</th>
-        <th>Entry Lo</th>
-        <th>Target 1</th>
-        <th>Stop Loss</th>
-        <th>Grade</th>
-        <th>VIX</th>
-        <th>PCR</th>
-        <th>Result</th>
-        <th>P&amp;L %</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for s in recent_signals %}
-      <tr>
-        <td style="font-family:var(--mono);font-size:11px;white-space:nowrap;">{{ s.date }}</td>
-        <td style="font-weight:700;font-size:12px;">{{ s.index }}</td>
-        <td>
-          {% if s.direction == 'CE' %}<span style="color:light-dark(#047857,#4ade80);font-weight:700;font-size:12px;">▲ CE</span>
-          {% elif s.direction == 'PE' %}<span style="color:light-dark(#B91C1C,#f87171);font-weight:700;font-size:12px;">▼ PE</span>
-          {% else %}<span style="color:var(--muted);font-size:12px;">WAIT</span>{% endif %}
-        </td>
-        <td style="font-family:var(--mono);font-size:12px;">{{ s.strike }}</td>
-        <td style="font-family:var(--mono);font-size:12px;">{{ s.entry_lo|floatformat:0 }}</td>
-        <td style="font-family:var(--mono);font-size:12px;color:light-dark(#047857,#4ade80);">{{ s.target1|floatformat:0 }}</td>
-        <td style="font-family:var(--mono);font-size:12px;color:light-dark(#B91C1C,#f87171);">{{ s.stop_loss|floatformat:0 }}</td>
-        <td style="font-weight:700;font-size:12px;
-          {% if s.grade == 'A+' or s.grade == 'A' %}color:light-dark(#047857,#4ade80);
-          {% elif s.grade == 'B' %}color:light-dark(#B45309,#facc15);
-          {% elif s.grade == 'C' %}color:light-dark(#C2410C,#fb923c);
-          {% else %}color:light-dark(#B91C1C,#f87171);{% endif %}">{{ s.grade }}</td>
-        <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">{{ s.vix|default:"—"|floatformat:1 }}</td>
-        <td style="font-family:var(--mono);font-size:11px;color:var(--muted);">{{ s.pcr|default:"—"|floatformat:2 }}</td>
-        <td><span class="out-{{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
-        <td style="font-family:var(--mono);font-weight:700;
-          {% if s.pnl_pct and s.pnl_pct > 0 %}color:light-dark(#047857,#4ade80);{% elif s.pnl_pct and s.pnl_pct < 0 %}color:light-dark(#B91C1C,#f87171);{% else %}color:var(--muted);{% endif %}">
-          {% if s.pnl_pct is not None %}{% if s.pnl_pct > 0 %}+{% endif %}{{ s.pnl_pct }}%{% else %}—{% endif %}
-        </td>
-      </tr>
-      {% empty %}
-      <tr><td colspan="12" style="text-align:center;color:var(--muted);padding:28px;">No signals in this period</td></tr>
-      {% endfor %}
-    </tbody>
-  </table>
+
+  <!-- ── Signal log ── -->
+  <div class="ap-card">
+    <div class="ap-card-h"><div><div class="ap-card-t">Signal log</div><div class="ap-card-d">Latest {{ recent_signals|length }} signals in the period.</div></div></div>
+    <div class="ap-scroll">
+      <table class="ap-tbl no-vb" aria-label="Signal log">
+        <thead><tr><th>Time</th><th>Contract</th><th>Engine</th><th>Confidence</th><th class="r">Entry</th><th class="r">Target 1</th><th class="r">Stop loss</th><th class="c">Result</th><th class="r">P&amp;L</th></tr></thead>
+        <tbody>
+        {% for s in recent_signals %}
+        <tr>
+          <td class="mono">{{ s.date }}</td>
+          <td><span class="ap-name mono">{{ s.index }} {{ s.strike }}</span> <span class="ap-side {% if s.direction == 'CE' %}up{% else %}dn{% endif %}">{{ s.direction }}</span></td>
+          <td>{{ s.engine }}</td>
+          <td><span class="{% if s.confidence == 'HIGH' %}up{% elif s.confidence == 'MEDIUM' %}warn{% else %}flat{% endif %}">{{ s.confidence|title }}</span></td>
+          <td class="r mono">{{ s.entry }}</td>
+          <td class="r mono">{{ s.target1|floatformat:1 }}</td>
+          <td class="r mono">{{ s.stop_loss|floatformat:1 }}</td>
+          <td class="c"><span class="ap-badge {{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
+          <td class="r mono {% if s.pnl_pct > 0 %}up{% elif s.pnl_pct < 0 %}dn{% endif %}">{% if s.pnl_pct is None %}<span class="flat">—</span>{% else %}{% if s.pnl_pct > 0 %}+{% endif %}{{ s.pnl_pct }}%{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="9" class="ap-empty">No signals in this period.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
   </div>
 </div>
 {% endblock %}

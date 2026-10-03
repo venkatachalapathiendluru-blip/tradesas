@@ -275,7 +275,7 @@ def get_signal_coverage(
     for row in signals.values(
         "id", "strategy_source", "generated_at", "index", "direction", "strike",
         "entry_lo", "entry_hi", "target1", "target2", "stop_loss", "outcome",
-        "pnl_pct", "lot_size", "signal_type",
+        "pnl_pct", "lot_size", "signal_type", "confidence",
     ):
         fired_ids[row["id"]] = row
 
@@ -350,6 +350,10 @@ def get_signal_coverage(
             continue
         missed_upside += mid * float(lot) * (float(sig["pnl_pct"] or 0) / 100.0)
 
+    skip_reasons = _skip_reason_breakdown(
+        user, paper_mode, [fired_ids[sid] for sid in missed_ids], cutoff
+    )
+
     engines = []
     for src, row in by_source.items():
         ex = exec_by_source.get(src, {})
@@ -413,4 +417,143 @@ def get_signal_coverage(
         "contradictions": bad[:5],
         "engines": engines,
         "recent": recent,
+        "skip_reasons": skip_reasons,
     }
+
+
+# ── Why a fired signal was not traded (per user) ─────────────────────────────
+SKIP_ENGINE = "Engine not selected in your Trader Profile"
+SKIP_CONFIDENCE = "Below your minimum confidence"
+SKIP_DUPLICATE = "Same contract already traded that day"
+SKIP_MAX_OPEN = "Max open trades reached at that moment"
+SKIP_MARKET_GATE = "Blocked by a live check (quote, chase guard, risk gate)"
+
+
+def _skip_reason_breakdown(user, paper_mode, missed_rows, cutoff) -> List[Dict[str, Any]]:
+    """Explain the user's missed signals with the SAME rules the fan-outs use,
+    rebuilt from stored data: engine selection, min confidence, same-contract
+    dedupe and open-position count at signal time. Whatever those rules do
+    not explain was stopped by a market-time check (stale/unverified quote,
+    chase guard, IV/event blackout, kill switch, loss limit) that leaves no
+    stored row — reported as one bucket, never guessed further.
+    Uses the user's CURRENT settings, which may differ from past ones."""
+    from autotrade.models import AutoTradeProfile
+
+    profile = AutoTradeProfile.objects.filter(user=user).first()
+    if profile is None or not missed_rows:
+        return []
+    sources = set(profile.source_list())
+    max_open = int(profile.max_open_trades or 0)
+    trades = list(
+        AutoTrade.objects.filter(
+            user=user, paper_trade=paper_mode, created_at__gte=cutoff - dt.timedelta(days=1)
+        ).values("index", "strike", "option_type", "created_at", "closed_at")
+    )
+    buckets: Dict[str, Dict[str, Any]] = {}
+    for sig in missed_rows:
+        g = sig["generated_at"]
+        src = (sig["strategy_source"] or "TREND").upper()
+        if src not in sources:
+            reason = SKIP_ENGINE
+        elif profile.min_confidence == "HIGH" and (sig.get("confidence") or "").upper() != "HIGH":
+            reason = SKIP_CONFIDENCE
+        elif any(
+            t["index"] == sig["index"] and t["strike"] == sig["strike"]
+            and t["option_type"] == sig["direction"] and t["created_at"] <= g
+            and t["created_at"].astimezone(IST).date() == g.astimezone(IST).date()
+            for t in trades
+        ):
+            reason = SKIP_DUPLICATE
+        elif max_open and sum(
+            1 for t in trades
+            if t["created_at"] <= g and (t["closed_at"] is None or t["closed_at"] > g)
+        ) >= max_open:
+            reason = SKIP_MAX_OPEN
+        else:
+            reason = SKIP_MARKET_GATE
+        b = buckets.setdefault(reason, {"reason": reason, "count": 0, "wins": 0})
+        b["count"] += 1
+        if sig["outcome"] in _WIN_OUTCOMES:
+            b["wins"] += 1
+    return sorted(buckets.values(), key=lambda b: -b["count"])
+
+
+# ── Signal performance: money in / money out per signal and per engine ──────
+def get_signal_performance(user, paper_mode: bool = True, days: int = 30, limit: int = 25) -> Dict[str, Any]:
+    """For each closed trade: the signal behind it (engine, time, the
+    signal's own result) and the trade's money — invested (entry × qty),
+    received (invested + realised P&L, a T1 half included) and P&L.
+    Rolled up per engine. Engine comes from the LINKED signal's
+    strategy_source (non-TREND engines also write TradeSignal refs now);
+    trades without a signal (manual, option chain, bots) fall back to the
+    ref label."""
+    cutoff = timezone.now() - dt.timedelta(days=days)
+    trades = list(
+        AutoTrade.objects.filter(
+            user=user, paper_trade=paper_mode, status="CLOSED", closed_at__gte=cutoff
+        ).order_by("-created_at")
+    )
+    sig_ids = {}
+    for t in trades:
+        canon = canonical_signal_id(t)
+        if canon and str(canon).isdigit():
+            sig_ids[t.pk] = int(canon)
+    signals = {
+        s["id"]: s
+        for s in TradeSignal.objects.filter(id__in=set(sig_ids.values())).values(
+            "id", "generated_at", "strategy_source", "outcome", "pnl_pct", "confidence"
+        )
+    }
+
+    rows: List[Dict[str, Any]] = []
+    engines: Dict[str, Dict[str, Any]] = {}
+    for t in trades:
+        sig = signals.get(sig_ids.get(t.pk))
+        engine = source_label(sig["strategy_source"]) if sig else engine_label_from_ref(t.signal_ref)
+        invested = round(float(t.entry_price or 0) * (t.quantity or 0), 2)
+        pnl = round(float(t.pnl or 0), 2)
+        received = round(invested + pnl, 2)
+        sig_time = sig["generated_at"].astimezone(IST) if sig else None
+        rows.append({
+            "trade_id": t.id,
+            "engine": engine,
+            "contract": f"{t.index} {t.strike} {t.option_type}",
+            "signal_time": sig_time.strftime("%d %b %H:%M") if sig_time else "—",
+            "signal_result": OUTCOME_LABEL.get(sig["outcome"], sig["outcome"]) if sig else "No signal",
+            "signal_css": OUTCOME_CSS.get(sig["outcome"], "neut") if sig else "neut",
+            "signal_pnl_pct": _pct(sig["pnl_pct"]) if sig else None,
+            "entry_time": t.created_at.astimezone(IST).strftime("%d %b %H:%M") if t.created_at else "—",
+            "exit_time": t.closed_at.astimezone(IST).strftime("%d %b %H:%M") if t.closed_at else "—",
+            "exit_reason": t.exit_reason or "",
+            "invested": invested,
+            "received": received,
+            "pnl": pnl,
+            "pnl_pct": _pct(pnl / invested * 100) if invested else None,
+        })
+        e = engines.setdefault(engine, {"engine": engine, "trades": 0, "wins": 0, "losses": 0,
+                                        "invested": 0.0, "received": 0.0, "pnl": 0.0})
+        e["trades"] += 1
+        e["invested"] += invested
+        e["received"] += received
+        e["pnl"] += pnl
+        if pnl > 0:
+            e["wins"] += 1
+        elif pnl < 0:
+            e["losses"] += 1
+    eng_list = []
+    for e in engines.values():
+        decided = e["wins"] + e["losses"]
+        e["win_rate"] = _pct(e["wins"] / decided * 100) if decided else 0.0
+        e["return_pct"] = _pct(e["pnl"] / e["invested"] * 100) if e["invested"] else None
+        for k in ("invested", "received", "pnl"):
+            e[k] = round(e[k], 2)
+        eng_list.append(e)
+    eng_list.sort(key=lambda e: -e["pnl"])
+    totals = {
+        "trades": len(rows),
+        "invested": round(sum(r["invested"] for r in rows), 2),
+        "received": round(sum(r["received"] for r in rows), 2),
+        "pnl": round(sum(r["pnl"] for r in rows), 2),
+    }
+    totals["return_pct"] = _pct(totals["pnl"] / totals["invested"] * 100) if totals["invested"] else None
+    return {"days": days, "engines": eng_list, "rows": rows[:limit], "totals": totals}

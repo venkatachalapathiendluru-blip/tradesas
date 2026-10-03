@@ -35,6 +35,39 @@ def source_for_signal_ref(signal_ref) -> str | None:
         return "TREND"
 
 
+def confidence_for_signal_ref(signal_ref) -> str | None:
+    """TradeSignal.confidence (HIGH/MEDIUM/LOW) of a canonical ref; None otherwise."""
+    ref = str(signal_ref or "")
+    if not ref.startswith("TradeSignal:"):
+        return None
+    try:
+        from accounts.models import TradeSignal
+
+        conf = (
+            TradeSignal.objects.filter(pk=int(ref.split(":", 1)[1]))
+            .values_list("confidence", flat=True)
+            .first()
+        )
+        return (conf or "").upper() or None
+    except Exception:
+        return None
+
+
+def paper_skip_reason(profile, index: str, confidence: str | None) -> str:
+    """Per-user settings the automatic PAPER fan-out must honour, exactly as
+    the live/fast paths already do: the user's indices, minimum confidence and
+    the can_trade() master gate (kill switch, daily loss limit, loss streak,
+    trades/day). '' means the user takes this signal."""
+    if index.upper() not in profile.index_list():
+        return f"{index} not in {profile.user.username}'s indices"
+    if profile.min_confidence == "HIGH" and confidence and confidence != "HIGH":
+        return f"confidence {confidence} below {profile.user.username}'s minimum HIGH"
+    ok, why = profile.can_trade()
+    if not ok:
+        return why
+    return ""
+
+
 def profile_wants(profile, source: str | None) -> bool:
     """True when ``profile`` should receive an automatic trade from ``source``."""
     if source is None:

@@ -25,3 +25,25 @@ def inr(value, places=0):
     # U+2212 MINUS SIGN, not a hyphen — it aligns with digit width in the
     # monospace numerals and does not read as a separator.
     return "\u2212\u20b9{:,.{p}f}".format(-n, p=int(places))
+
+
+@register.filter
+def rupees(value):
+    """Unsigned rupee amount with Indian digit grouping: 129252.75 -> "₹1,29,253".
+    For money that is not a profit/loss (invested, received, balances)."""
+    try:
+        n = int(round(float(value)))
+    except (TypeError, ValueError):
+        return "—"
+    sign = "-" if n < 0 else ""
+    s = str(abs(n))
+    if len(s) > 3:
+        head, tail = s[:-3], s[-3:]
+        groups = []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        if head:
+            groups.insert(0, head)
+        s = ",".join(groups) + "," + tail
+    return f"{sign}₹{s}"

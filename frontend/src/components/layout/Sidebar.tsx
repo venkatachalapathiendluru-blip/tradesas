@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom'
 import {
   Activity, BarChart3, Brain, Crosshair, Database, Gauge, History,
-  LayoutDashboard, Moon, Monitor, Radar, RotateCcw, ShieldCheck, Sparkles,
+  LayoutDashboard, Moon, Monitor, Radar, ShieldCheck, Sparkles,
   Target, UserRound, Workflow,
 } from 'lucide-react'
 
@@ -24,7 +24,6 @@ const GROUPS: NavGroup[] = [
       { to: '/app/decision', icon: Target, label: 'Trade Decision', hint: 'Entry, stop and targets' },
       { to: '/app/option-chain', icon: BarChart3, label: 'Option Chain', hint: 'OI, Greeks and max pain' },
       { to: '/app/sniper', icon: Crosshair, label: 'Sniper Levels', hint: 'Precision levels' },
-      { to: '/app/reversals', icon: RotateCcw, label: 'Reversals', hint: 'Turning-point setups' },
     ],
   },
   {

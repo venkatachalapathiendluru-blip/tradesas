@@ -83,6 +83,7 @@ urlpatterns = [
     path("trade-terminal/", views.unified_daily_setup, name="terminal"),
     path("api/live-setup/", views.live_setup_api, name="live_setup_api"),
     path("api/signal-state/", views.signal_state_api, name="signal_state_api"),
+    path("api/price-action-shadow/", views.price_action_shadow_api, name="price_action_shadow_api"),
     path("api/realtime/", views.realtime_api, name="realtime_api"),
     path("fetch-daily-data/", views.fetch_daily_data_api, name="fetch_daily_data_api"),
     path(

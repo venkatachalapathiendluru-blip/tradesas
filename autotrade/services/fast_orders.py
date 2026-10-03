@@ -372,6 +372,13 @@ class FastExecEngine:
         _ist = timezone.now().astimezone(_tz.timezone("Asia/Kolkata"))
         _ist_min = _ist.hour * 60 + _ist.minute
 
+        # Gate 0: closed day — weekend or exchange holiday
+        from marketdata.holidays import closed_day_reason
+
+        _closed = closed_day_reason(_ist.date())
+        if _closed:
+            return ExecResult(user.username, False, profile.paper_mode, skip_reason=_closed)
+
         # Gate 1: Time gate — no trades in first 5 min (9:15-9:20) or last 30 min
         if _ist_min < 9 * 60 + 20:
             return ExecResult(

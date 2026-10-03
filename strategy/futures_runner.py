@@ -332,6 +332,12 @@ def _execute_option_signal(dep, signal, market_data, profile, plugin_name) -> bo
     from autotrade.models import AutoTrade, AutoTradeProfile
 
     index = dep.index or "NIFTY"
+    from marketdata.holidays import closed_day_reason
+
+    _closed = closed_day_reason()
+    if _closed:
+        _record_dep_status(dep, plugin_name, False, _closed)
+        return False
     if str(getattr(signal, "direction", "") or "").upper() != "BUY":
         _record_dep_status(dep, plugin_name, False, "option bots only accept BUY signals")
         return False

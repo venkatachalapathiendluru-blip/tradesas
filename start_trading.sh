@@ -206,7 +206,6 @@ echo -e "     /marketdata/candle-scanner/    Pattern detection (renamed from pat
 echo -e "     /marketdata/index-pulse/       Market monitor (renamed from monitor)"
 echo -e "     /signal-log/                Signal history (single merged log)"
 echo -e "     /sniper/dashboard/             Sniper dashboard"
-echo -e "     /reversal-signals/             Option reversals (renamed)"
 echo -e "     /option-chain/                 Option chain (renamed from option_chain)"
 echo -e "     /market-intelligence/trade-plans/   Trade plans"
 echo -e "     /autotrade/portfolio/          AutoTrade P&L book"

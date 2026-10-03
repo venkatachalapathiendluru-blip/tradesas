@@ -95,6 +95,73 @@ def _macd(closes: List[float]) -> Dict:
     }
 
 
+_UPSTOX_INDEX_KEYS = {
+    "NIFTY": "NSE_INDEX|Nifty 50",
+    "BANKNIFTY": "NSE_INDEX|Nifty Bank",
+    "SENSEX": "BSE_INDEX|SENSEX",
+}
+
+
+def _upstox_daily_candles(index: str, days: int = 90) -> List[Dict]:
+    """Daily index candles from Upstox (platform token), oldest first."""
+    try:
+        import datetime as _d
+        from urllib.parse import quote
+
+        import requests
+        from django.core.cache import cache as _c
+
+        key = _UPSTOX_INDEX_KEYS.get(index.upper())
+        token = _c.get("upstox_access_token")
+        if not key or not token:
+            return []
+        to = _d.date.today()
+        frm = to - _d.timedelta(days=days)
+        r = requests.get(
+            f"https://api.upstox.com/v2/historical-candle/{quote(key, safe='')}/day/{to}/{frm}",
+            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            timeout=10,
+        )
+        if r.status_code != 200:
+            return []
+        rows = sorted((r.json().get("data") or {}).get("candles") or [], key=lambda x: x[0])
+        return [
+            {"date": x[0][:10], "open": float(x[1]), "high": float(x[2]),
+             "low": float(x[3]), "close": float(x[4]), "volume": int(x[5] or 0)}
+            for x in rows if len(x) >= 6
+        ]
+    except Exception as exc:
+        logger.warning("Upstox daily candles failed for %s: %s", index, exc)
+        return []
+
+
+def get_daily_candles(index: str) -> List[Dict]:
+    """Daily candles for ``index`` (cached 30 min under nightplan:candles:<IDX>).
+
+    Angel One first, Upstox as fallback — Angel One returns nothing for
+    BANKNIFTY, and the cache was only filled when a Night Plan happened to be
+    built, which left the secondary-engine trend guards silently disabled
+    (no candles → no EMA20 → guard skipped) for most of the session."""
+    from django.core.cache import cache as _c
+
+    key = f"nightplan:candles:{index}"
+    candles = _c.get(key)
+    if candles:
+        return candles
+    candles = []
+    try:
+        from optionchain.angelone import fetch_historical_candles
+
+        candles = fetch_historical_candles(index, "ONE_DAY", 60) or []
+    except Exception as exc:
+        logger.debug("Angel One daily candles failed for %s: %s", index, exc)
+    if len(candles) < 20:
+        candles = _upstox_daily_candles(index) or candles
+    if candles:
+        _c.set(key, candles, 1800)  # 30-min TTL
+    return candles
+
+
 def _compute_technicals(candles: List[Dict]) -> Dict:
     if not candles or len(candles) < 10:
         return {}
@@ -834,14 +901,7 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
 
     # ── 1. Historical candles (cached 30min — daily candles change slowly) ──
 
-    _candles_key = f"nightplan:candles:{index}"
-    candles = _cache.get(_candles_key)
-    if candles is None:
-        from optionchain.angelone import fetch_historical_candles
-
-        candles = fetch_historical_candles(index, "ONE_DAY", 60)
-        if candles:
-            _cache.set(_candles_key, candles, 1800)  # 30-min TTL
+    candles = get_daily_candles(index)
     tech = _compute_technicals(candles or [])
 
     # ── 2. v2 signal engine output (from data_cache) ────────────

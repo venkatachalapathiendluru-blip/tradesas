@@ -113,9 +113,15 @@ def _live_entry_window_open() -> bool:
     """New real-money MIS entries only 09:20–14:30 IST (weekdays)."""
     import pytz
 
+    from marketdata.holidays import is_market_holiday
+
     now = timezone.now().astimezone(pytz.timezone("Asia/Kolkata"))
     mins = now.hour * 60 + now.minute
-    return now.weekday() < 5 and 9 * 60 + 20 <= mins <= 14 * 60 + 30
+    return (
+        now.weekday() < 5
+        and 9 * 60 + 20 <= mins <= 14 * 60 + 30
+        and not is_market_holiday(now.date())
+    )
 
 
 # ── Signal fan-out ────────────────────────────────────────────────────────────
@@ -463,6 +469,14 @@ def _execute_for_user(
 
     user = profile.user
     is_paper = profile.paper_mode
+
+    # ── Closed day (weekend / exchange holiday) — paper AND live ──────────
+    from marketdata.holidays import closed_day_reason
+
+    _closed = closed_day_reason()
+    if _closed:
+        logger.info("%s: no new entry — %s", user.username, _closed)
+        return
 
     # ── Live entry window 9:20–14:30 IST (same gate as the fast path) ──────
     # Signals run until 15:20; a real-money MIS entry after 14:30 has no room
@@ -1083,6 +1097,12 @@ def paper_trade_signal(
     switch contracts mid-lifecycle.
     """
     from .models import AutoTradeProfile, AutoTrade
+    from marketdata.holidays import closed_day_reason
+
+    _closed = closed_day_reason()
+    if _closed:
+        logger.info("paper_trade_signal: skipped — %s", _closed)
+        return f"skipped: {_closed}"
 
     # Use IndexConfig as single source of truth for lot sizes; the explicitly
     # passed signal identity wins when present (contract accepted by the engine).
@@ -1236,9 +1256,15 @@ def paper_trade_signal(
         AutoTradeProfile.objects.get_or_create(user_id=user.pk)
 
     from .services.buyer_protection import configured_lots
-    from .services.signal_sources import profile_wants, source_for_signal_ref
+    from .services.signal_sources import (
+        confidence_for_signal_ref,
+        paper_skip_reason,
+        profile_wants,
+        source_for_signal_ref,
+    )
 
     _sig_source = source_for_signal_ref(signal_ref)
+    _sig_conf = confidence_for_signal_ref(signal_ref)
 
     created = 0
     for profile in AutoTradeProfile.objects.filter(user__is_active=True).select_related(
@@ -1249,6 +1275,12 @@ def paper_trade_signal(
 
         # Only engines this user ticked (TREND by default — unchanged behaviour).
         if not profile_wants(profile, _sig_source):
+            continue
+        # Each user's own settings — indices, min confidence, risk gates —
+        # used to be ignored here (every user got every index's paper trade).
+        _skip = paper_skip_reason(profile, index, _sig_conf)
+        if _skip:
+            logger.info("paper_trade_signal: %s skip — %s", profile.user.username, _skip)
             continue
         lots = configured_lots(profile, live_ltp, live_sl, lot_size)
         if lots <= 0:
@@ -2171,6 +2203,9 @@ def _check_trade(trade):
             if trade.paper_trade:
                 # ── PAPER T1: exact legacy simulated booking (strategy unchanged) ──
                 trade.half_exited = True
+                # When the half was booked — the Orders ledger showed the
+                # paper T1 leg at the ENTRY time because nothing recorded it.
+                trade.t1_exit_submitted_at = timezone.now()
                 # Trail SL to cost + 5% buffer so the second half is risk-free
                 trail_sl = round(entry * 1.05, 2)
                 trade.trailing_sl_price = trail_sl
@@ -2180,7 +2215,10 @@ def _check_trade(trade):
                     + f" | T1 HIT @{ltp:.1f}: booked {half_qty} lots, trail SL→{trail_sl:.1f}"
                 )
                 trade.save(
-                    update_fields=["half_exited", "trailing_sl_price", "pnl", "notes"]
+                    update_fields=[
+                        "half_exited", "t1_exit_submitted_at",
+                        "trailing_sl_price", "pnl", "notes",
+                    ]
                 )
                 logger.info(
                     "Trade %d — T1 partial exit: %d lots at ₹%.1f, trail SL→%.1f",

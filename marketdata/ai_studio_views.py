@@ -217,9 +217,47 @@ def latest_news_alert(request):
                     __import__("pytz").timezone("Asia/Kolkata")
                 ).strftime("%H:%M IST"),
             }
+            if alert:
+                _attach_alert_translation(request, a, alert)
             break
 
     return JsonResponse({"ok": True, "alert": alert})
+
+
+def _attach_alert_translation(request, article, alert):
+    """Add the stored translated AI summary to the alert for the reader's
+    language. Read-only on the hot path; if the translation is not stored yet
+    it is queued with priority so the next poll (≤60s) carries it."""
+    try:
+        from marketdata.news_ai.config import LANGUAGES_NATIVE, normalise_language
+
+        lang = normalise_language(request.session.get("language", "en"))
+        if lang == "en":
+            return
+        from marketdata.models import NewsAIBriefing
+        from marketdata.news_flow import article_key
+
+        briefing = (
+            NewsAIBriefing.objects.select_related("item")
+            .filter(item__key=article.get("key") or article_key(article))
+            .first()
+        )
+        if not briefing or briefing.status != NewsAIBriefing.STATUS_COMPLETED:
+            return
+        text = ((briefing.localized or {}).get(lang) or "").strip()
+        if text:
+            alert["summary_local"] = text[:420]
+            alert["lang"] = lang
+            alert["lang_native"] = LANGUAGES_NATIVE.get(lang, lang)
+        else:
+            from django.core.cache import cache
+            from marketdata.news_ai.service import queue_localizations
+
+            # one dispatch per story+language, not one per poll per viewer
+            if cache.add(f"news_ai:alert_tx:{briefing.pk}:{lang}", "1", 300):
+                queue_localizations([briefing], lang)
+    except Exception as exc:
+        logger.debug("alert translation attach failed: %s", exc)
 
 
 @require_GET

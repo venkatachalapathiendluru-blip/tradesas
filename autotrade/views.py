@@ -384,7 +384,21 @@ def settings_view(request):
         profile.max_open_trades = max(1, min(5, int(request.POST.get("max_trades", 2))))
         profile.daily_loss_limit = max(500, float(request.POST.get("loss_limit", 3000)))
         profile.min_confidence = request.POST.get("confidence", "HIGH")
-        profile.paper_mode = request.POST.get("paper_mode") == "1"
+        _want_paper = request.POST.get("paper_mode") == "1"
+        if profile.paper_mode and not _want_paper:
+            # Paper → Live only when the account can really trade: active
+            # subscription, risk disclosure, connected broker, kill switch off.
+            from .services.live_readiness import live_readiness
+
+            _ready, _issues = live_readiness(request.user, profile)
+            if not _ready:
+                _want_paper = True
+                messages.error(
+                    request,
+                    "Still in Paper mode — before going live: "
+                    + " ".join(i["msg"] for i in _issues),
+                )
+        profile.paper_mode = _want_paper
         profile.max_consecutive_losses = max(
             1, min(10, int(request.POST.get("max_consecutive_losses", 3)))
         )
@@ -399,12 +413,20 @@ def settings_view(request):
             return redirect("autotrade:my_account")
         return redirect("autotrade:settings")
 
+    from .services.broker_accounts import account_summary, change_block_reason
+    from .services.live_readiness import live_readiness
+
+    _ready, _issues = live_readiness(request.user, profile)
     return render(
         request,
         "autotrade/settings.html",
         {
             "profile": profile,
             "active_nav": "autotrade",
+            "account": account_summary(profile),
+            "change_block": change_block_reason(request.user),
+            "live_ready": _ready,
+            "live_issues": _issues,
         },
     )
 
@@ -422,6 +444,13 @@ def connect_upstox(request):
     """
     import os
     from urllib.parse import urlencode
+
+    from .services.broker_accounts import connect_block_reason as _cbr
+
+    _why = _cbr(_get_or_create_profile(request.user), "upstox", {})
+    if _why:
+        messages.error(request, _why)
+        return redirect("autotrade:settings")
 
     api_key = os.environ.get("UPSTOX_API_KEY", "")
     redirect_uri = os.environ.get("UPSTOX_REDIRECT_URI", "")
@@ -489,15 +518,48 @@ def upstox_callback(request):
     return redirect("autotrade:settings")
 
 
-@login_required
-def disconnect_upstox(request):
+# Secrets wiped on disconnect — the session token AND the stored login
+# credentials, so nothing that can trade the account stays on the platform.
+_BROKER_SECRET_FIELDS = {
+    "kite": ["kite_api_secret"],
+    "fyers": ["fyers_app_secret"],
+    "angelone": ["angel_one_pin", "angel_one_totp_secret"],
+    "icici": ["icici_api_secret"],
+}
+
+
+def _disconnect_broker(request, broker):
+    """Disconnect ``broker`` for the signed-in user (see
+    services/broker_accounts.py). POST only; refused while a live position is
+    open; wipes token + stored secrets; never re-points orders at another
+    broker (the old code reset profile.broker to "upstox", silently routing
+    live orders to a different account if an Upstox token was still stored)."""
+    from .services.broker_accounts import BROKERS, change_block_reason, label
+
     profile = _get_or_create_profile(request.user)
-    profile.upstox_access_token = ""
-    profile.enabled = False
-    profile.save(update_fields=["upstox_access_token", "enabled"])
-    messages.success(request, "Upstox account disconnected. AutoTrade disabled.")
+    why = change_block_reason(request.user)
+    if why:
+        messages.error(request, why)
+        return redirect("autotrade:settings")
+    cfg = BROKERS[broker]
+    fields = [cfg["token"], cfg["since"]]
+    setattr(profile, cfg["token"], "")
+    setattr(profile, cfg["since"], None)
+    for f in _BROKER_SECRET_FIELDS.get(broker, []):
+        setattr(profile, f, "")
+        fields.append(f)
+    if not profile.paper_mode:
+        profile.enabled = False  # live AutoTrade has no broker now
+        fields.append("enabled")
+    profile.save(update_fields=fields)
+    messages.success(request, f"{label(broker)} disconnected. Stored credentials removed.")
     return redirect("autotrade:settings")
 
+
+@login_required
+@require_POST
+def disconnect_upstox(request):
+    return _disconnect_broker(request, "upstox")
 
 # ── Kite (Zerodha) OAuth ──────────────────────────────────────────────────────
 
@@ -514,6 +576,12 @@ def connect_kite(request):
     api_secret = (
         request.POST.get("kite_api_secret", "").strip() or profile.kite_api_secret
     )
+    from .services.broker_accounts import connect_block_reason as _cbr
+
+    _why = _cbr(profile, "kite", {"kite_api_key": api_key})
+    if _why:
+        messages.error(request, _why)
+        return redirect("autotrade:settings")
 
     if request.method == "POST":
         if not api_key:
@@ -564,19 +632,9 @@ def kite_callback(request):
 
 
 @login_required
+@require_POST
 def disconnect_kite(request):
-    profile = _get_or_create_profile(request.user)
-    profile.kite_access_token = ""
-    profile.kite_connected_at = None
-    if profile.broker == "kite":
-        profile.broker = "upstox"
-        profile.enabled = False
-    profile.save(
-        update_fields=["kite_access_token", "kite_connected_at", "broker", "enabled"]
-    )
-    messages.success(request, "Zerodha Kite disconnected.")
-    return redirect("autotrade:settings")
-
+    return _disconnect_broker(request, "kite")
 
 # ── Dhan connect ──────────────────────────────────────────────────────────────
 
@@ -591,6 +649,12 @@ def connect_dhan(request):
 
     if not client_id or not access_token:
         messages.error(request, "Both Dhan Client ID and Access Token are required.")
+        return redirect("autotrade:settings")
+    from .services.broker_accounts import connect_block_reason as _cbr
+
+    _why = _cbr(profile, "dhan", {"dhan_client_id": client_id})
+    if _why:
+        messages.error(request, _why)
         return redirect("autotrade:settings")
 
     # Validate the token against the Dhan API BEFORE activating the broker —
@@ -636,19 +700,9 @@ def _validate_dhan_token(client_id: str, access_token: str) -> bool:
 
 
 @login_required
+@require_POST
 def disconnect_dhan(request):
-    profile = _get_or_create_profile(request.user)
-    profile.dhan_access_token = ""
-    profile.dhan_connected_at = None
-    if profile.broker == "dhan":
-        profile.broker = "upstox"
-        profile.enabled = False
-    profile.save(
-        update_fields=["dhan_access_token", "dhan_connected_at", "broker", "enabled"]
-    )
-    messages.success(request, "Dhan account disconnected.")
-    return redirect("autotrade:settings")
-
+    return _disconnect_broker(request, "dhan")
 
 # ── Set active broker ─────────────────────────────────────────────────────────
 
@@ -656,13 +710,35 @@ def disconnect_dhan(request):
 @login_required
 @require_POST
 def set_active_broker(request):
+    """Point orders at a CONNECTED broker. Accepts all six brokers (it used to
+    reject Fyers / Angel One / ICICI), refuses a broker with no session, and
+    refuses while a live position is open (its exit would go elsewhere).
+    Form posts get a redirect + message; AJAX callers keep the JSON reply."""
+    from .services.broker_accounts import BROKERS, change_block_reason, is_connected, label
+
     profile = _get_or_create_profile(request.user)
-    broker = request.POST.get("broker", "upstox")
-    if broker not in ("upstox", "kite", "dhan"):
-        return JsonResponse({"ok": False, "error": "Invalid broker"})
+    broker = request.POST.get("broker", "")
+    if broker not in BROKERS:
+        err = "Unknown broker."
+    elif not is_connected(profile, broker):
+        err = f"{label(broker)} is not connected — connect it first."
+    elif profile.broker != broker and change_block_reason(request.user):
+        err = change_block_reason(request.user)
+    else:
+        err = ""
+    wants_json = request.headers.get("X-Requested-With") == "XMLHttpRequest" or \
+        "application/json" in request.headers.get("Accept", "")
+    if err:
+        if wants_json:
+            return JsonResponse({"ok": False, "error": err}, status=400)
+        messages.error(request, err)
+        return redirect("autotrade:settings")
     profile.broker = broker
     profile.save(update_fields=["broker"])
-    return JsonResponse({"ok": True, "broker": broker})
+    if wants_json:
+        return JsonResponse({"ok": True, "broker": broker})
+    messages.success(request, f"Orders will now go to {label(broker)}.")
+    return redirect("autotrade:settings")
 
 
 # ── Toggle enable/disable ─────────────────────────────────────────────────────
@@ -944,6 +1020,61 @@ def _group_position_dicts(positions):
     return out
 
 
+def _trade_row(t, ltp=None):
+    """One trade in the shared trade-table format (P&L Book, Orders, Open
+    Trades): opened / contract / qty / buy / closed / sell / spent /
+    received / P&L / status. Open trades are marked to ``ltp`` when a genuine
+    quote is given (P&L includes any T1 half already booked)."""
+    import pytz as _pz
+
+    ist = _pz.timezone("Asia/Kolkata")
+    entry = float(t.entry_price or 0)
+    qty = t.quantity or 0
+    spent = round(entry * qty, 2)
+    is_open = t.status == "OPEN"
+    if is_open:
+        pnl = (
+            round((float(ltp) - entry) * t.remaining_open_qty() + float(t.pnl or 0), 2)
+            if ltp else None
+        )
+        received = None
+        sell = round(float(ltp), 2) if ltp else None
+    else:
+        pnl = round(float(t.pnl or 0), 2)
+        received = round(spent + pnl, 2)
+        sell = float(t.exit_price) if t.exit_price is not None else None
+    return {
+        "id": t.pk,
+        "entry_time": t.created_at.astimezone(ist).strftime("%d %b %H:%M") if t.created_at else "—",
+        "exit_time": t.closed_at.astimezone(ist).strftime("%d %b %H:%M") if t.closed_at else "",
+        "entry_day": t.created_at.astimezone(ist).date() if t.created_at else None,
+        "contract": f"{t.index} {t.strike} {t.option_type}",
+        "option_type": t.option_type,
+        "paper": t.paper_trade,
+        "strategy": _strategy_label_from_ref(t.signal_ref),
+        "qty": qty,
+        "entry_price": entry,
+        "exit_price": sell,
+        "spent": spent,
+        "received": received,
+        "pnl": pnl,
+        "pnl_pct": round(pnl / spent * 100, 1) if (pnl is not None and spent) else None,
+        "is_open": is_open,
+        "status_label": "Open" if is_open else (t.exit_reason or t.status.title()),
+        "legs": [],
+    }
+
+
+def _with_trade_money(trades):
+    """Attach spent / received (₹) to closed trades for the history tables:
+    spent = entry × qty; received = spent + realised P&L (a T1 half sold
+    earlier is already inside pnl)."""
+    for t in trades:
+        t.spent_rs = round(float(t.entry_price or 0) * (t.quantity or 0), 2)
+        t.received_rs = round(t.spent_rs + float(t.pnl or 0), 2)
+    return trades
+
+
 @login_required
 @ensure_csrf_cookie
 def positions_page(request):
@@ -1016,6 +1147,12 @@ def positions_page(request):
                 t.created_at.astimezone(_IST).strftime("%H:%M IST")
                 if t.created_at
                 else ""
+            )
+            # Cash out for the whole position, and what the still-open qty is
+            # worth at the live mark (None without a genuine quote).
+            t.spent_rs = round(entry * (t.quantity or 0), 2)
+            t.value_now_rs = (
+                round(t.live_ltp * t.remaining_open_qty(), 2) if t.live_ltp is not None else None
             )
             t.strategy_label = _strategy_label_from_ref(t.signal_ref)
             # Two-sided progress: position of LTP/entry/T1 on the SL→T2 span,
@@ -1118,7 +1255,11 @@ def positions_page(request):
             "active_nav": "positions",
             "profile": profile,
             "open_trades": grouped_open_trades,
-            "closed_trades": list(closed_qs),
+            "closed_trades": _with_trade_money(list(closed_qs)),
+            "closed_trade_groups": [
+                {"day": None, "label": "", "is_today": False, "pnl": None,
+                 "trades": [_trade_row(t) for t in closed_qs]}
+            ] if closed_qs else [],
             "summary": {
                 "total_invested": round(total_invested, 2),
                 "total_pnl_rs": round(total_pnl_rs, 2) if total_pnl_rs is not None else None,
@@ -1155,6 +1296,8 @@ def _norm_order_state(raw: str) -> str:
 def orders_page(request):
     """Orders ledger — every executed order leg (entry, T1 book, final exit)
     for the user's auto-trades, with broker order ids, fills and P&L."""
+    from datetime import timedelta
+
     import pytz
 
     _IST = pytz.timezone("Asia/Kolkata")
@@ -1261,7 +1404,10 @@ def orders_page(request):
                 if (t.t1_exit_fill_qty_actual and t1px is not None) or t.half_exited
                 else "UNKNOWN"
             )
-            t1time = (t.t1_exit_submitted_at or t.created_at)
+            # Older paper T1 bookings never stored their time — show it as
+            # unknown (sorted just after the entry), never as the entry time.
+            t1_time_known = t.t1_exit_submitted_at is not None
+            t1time = t.t1_exit_submitted_at or (t.created_at + timedelta(seconds=1))
             iso1, short1, day_key1, day_label1 = _ist(t1time)
             rows.append({
                 "kind": "EXIT_T1", "side": "SELL", "sort_time": t1time,
@@ -1275,6 +1421,7 @@ def orders_page(request):
                 "state": _norm_order_state(t1st), "order_id": t.t1_exit_order_id,
                 "trade_id": t.pk, "paper": t.paper_trade, "trade_status": t.status,
                 "exit_reason": "T1 BOOK", "pnl_rs": t1pnl, "unreal_rs": None,
+                "time_unknown": not t1_time_known,
                 "strategy": _strategy_label_from_ref(t.signal_ref),
                 "sl_price": float(t.sl_price) if t.sl_price else None,
                 "tgt_price": float(t.target_price) if t.target_price else None,
@@ -1306,6 +1453,31 @@ def orders_page(request):
                 "tgt_price": float(t.target_price) if t.target_price else None,
                 "is_expiry_day": bool(t.expiry and day_key2 == t.expiry.isoformat()),
             })
+
+    # ── Money per leg and per trade ───────────────────────────────────────
+    # amount = cash that leg moved (BUY paid / SELL received). Trade totals:
+    # spent = entry × qty; received = spent + realised P&L (includes a T1
+    # half already sold). Open trades have no "received" yet.
+    _trade_money = {}
+    for t in trades:
+        _sp = round(float(t.entry_price or 0) * (t.quantity or 0), 2)
+        _et = t.created_at.astimezone(_IST).strftime("%d %b %H:%M") if t.created_at else "—"
+        _xt = t.closed_at.astimezone(_IST).strftime("%d %b %H:%M") if t.closed_at else "—"
+        _trade_money[t.pk] = {
+            "trade_spent": _sp,
+            "trade_received": round(_sp + float(t.pnl or 0), 2) if t.status == "CLOSED" else None,
+            "trade_pnl": round(float(t.pnl or 0), 2) if t.status == "CLOSED" else None,
+            "trade_entry_time": _et,
+            "trade_exit_time": _xt,
+        }
+    for r in rows:
+        _q = r["fill_qty"] if r["fill_qty"] is not None else r["qty"]
+        r["amount"] = round(float(r["price"]) * _q, 2) if r["price"] and _q else None
+        # Signed cash flow: money out on BUY, money in on SELL.
+        r["amount_signed"] = (
+            None if r["amount"] is None else (-r["amount"] if r["side"] == "BUY" else r["amount"])
+        )
+        r.update(_trade_money.get(r["trade_id"], {}))
 
     # ── Filters ───────────────────────────────────────────────────────────
     if status_f == "open":
@@ -1350,6 +1522,33 @@ def orders_page(request):
     for group in day_groups:
         group["booked_pnl"] = round(group["booked_pnl"], 2)
 
+    # ── Trade view: one row per trade, same columns as the P&L Book; each
+    # trade carries its order legs (entry / T1 / exit) as expandable detail.
+    _legs_by_trade = {}
+    for r in rows:
+        _legs_by_trade.setdefault(r["trade_id"], []).append(r)
+    trade_groups = []
+    for t in trades:  # newest first
+        legs = _legs_by_trade.get(t.pk)
+        if not legs:
+            continue  # every leg filtered out
+        tr = _trade_row(t, ltp_by_trade.get(t.pk))
+        tr["legs"] = sorted(legs, key=lambda r: r["sort_time"] or timezone.now())
+        day = tr["entry_day"]
+        if not trade_groups or trade_groups[-1]["day"] != day:
+            trade_groups.append({
+                "day": day,
+                "label": "Today" if day == _today else (day.strftime("%a, %d %b %Y") if day else "—"),
+                "is_today": day == _today,
+                "trades": [],
+                "pnl": 0.0,
+            })
+        trade_groups[-1]["trades"].append(tr)
+        if tr["pnl"] is not None and not tr["is_open"]:
+            trade_groups[-1]["pnl"] += tr["pnl"]
+    for g in trade_groups:
+        g["pnl"] = round(g["pnl"], 2)
+
     # ── KPIs ──────────────────────────────────────────────────────────────
     today_rows = [r for r in rows if r["is_short"]]
     filled_today = sum(1 for r in today_rows if r["state"] == "FILLED")
@@ -1381,6 +1580,7 @@ def orders_page(request):
             "active_nav": "orders",
             "orders": rows,
             "day_groups": day_groups,
+            "trade_groups": trade_groups,
             "trade_count": len(trades),
             "filters": {
                 "status": status_f, "mode": mode_f, "scope": scope_f, "q": q,
@@ -1483,6 +1683,7 @@ def _position_provenance(trade, *, ltp=None, quote_meta=None):
     return None, "UNAVAILABLE", "", None
 
 
+@login_required
 def api_live_positions(request):
     import pytz
 
@@ -1568,6 +1769,7 @@ def api_live_positions(request):
                     "expiry": t.expiry.isoformat() if t.expiry else "",
                     "instrument_token": t.instrument_token or "",
                     "lots": t.lots,
+                    "lot_size": t.lot_size,
                     "quantity": t.remaining_open_qty(),
                     "original_quantity": t.quantity,
                     "entry_price": entry,
@@ -2080,9 +2282,10 @@ def portfolio_page(request):
     # Signals fired vs traded for this user's own indices (no user FK exists on
     # TradeSignal, so scope by the profile's index list or it credits them with
     # signals they never trade).
-    from .signal_tracking import get_signal_coverage
+    from .signal_tracking import get_signal_coverage, get_signal_performance
 
     profile = _get_or_create_profile(request.user)
+    signal_performance = get_signal_performance(request.user, paper_mode=paper, days=30)
     signal_coverage = get_signal_coverage(
         request.user,
         paper_mode=paper,
@@ -2107,6 +2310,7 @@ def portfolio_page(request):
             "stats_30d": stats_30d,
             "closed_30d_count": len(closed_30d),
             "signal_coverage": signal_coverage,
+            "signal_performance": signal_performance,
             "position_count": position_count,
         },
     )
@@ -2552,6 +2756,13 @@ def my_algos(request):
             "total_pnl": round(total_pnl, 2),
             "total_trades": total_trades,
             "paper_mode": paper,
+            # Bots that exist only in the OTHER mode. Without this the empty
+            # state claims "No Algos Deployed Yet" when the user simply has all
+            # their bots in the other (e.g. paper vs live) bucket.
+            "other_mode_count": StrategyDeployment.objects.filter(
+                user=request.user, paper_mode=not paper
+            ).count(),
+            "other_mode_label": "Live" if paper else "Virtual",
         },
     )
 
@@ -2740,6 +2951,16 @@ def my_account(request):
             "notif_rows": _notification_rows(user_profile),
             "calc_capital": int(capital),
             "lot_recs": _lot_recommendations(profile, capital) if capital > 0 else [],
+            "goal_rows": _goal_calc_rows(profile),
+            "goal": {
+                "target": int(profile.effective_daily_target()),
+                "custom": profile.target_is_custom,
+                "system_target": int(profile.system_daily_target()),
+                "system_loss": int(profile.system_daily_loss_limit()),
+                "loss": int(profile.daily_loss_limit),
+                "pnl": float(profile.daily_pnl or 0) if profile.pnl_reset_date == timezone.now().date() else 0.0,
+                "reached": profile.target_reached() if profile.pnl_reset_date == timezone.now().date() else False,
+            },
         },
     )
 
@@ -2817,6 +3038,76 @@ def trading_prefs_update(request):
         ]
     )
     messages.success(request, "Signal sources and sizing saved.")
+    return redirect("autotrade:my_account")
+
+
+def _goal_calc_rows(profile):
+    """Per-index numbers the daily goal/loss calculator needs: what one trade
+    of the user's configured size earns at T1 (+35%) or loses at its stop."""
+    capital = float(profile.trading_capital or 0) or 100000.0
+    rows = []
+    for r in _lot_recommendations(profile, capital):
+        if r["index"] not in profile.index_list() or not r.get("lot_size") or not r.get("premium"):
+            continue
+        lots = r["lots"] if profile.sizing_mode == "CAPITAL" and r.get("lots") else max(int(profile.lots_per_trade or 1), 1)
+        qty = lots * r["lot_size"]
+        rows.append({
+            "index": r["index"], "lots": lots, "qty": qty, "premium": r["premium"],
+            "sl_pct": r["sl_pct"], "t1_pct": 35.0,
+            "win": round(r["premium"] * 0.35 * qty, 0),
+            "loss": round(r["premium"] * r["sl_pct"] / 100 * qty, 0),
+        })
+    return rows
+
+
+@login_required
+@require_POST
+def daily_goal_update(request):
+    """Trader Profile → Daily goal & loss limit. ``action=reset`` returns both
+    to the platform defaults. Only ever touches the caller's own profile."""
+    from decimal import Decimal, InvalidOperation
+
+    profile = _get_or_create_profile(request.user)
+    today = timezone.now().date()
+    if request.POST.get("action") == "reset":
+        profile.daily_profit_target = None
+        profile.daily_loss_limit = Decimal(str(profile.system_daily_loss_limit()))
+        fields = ["daily_profit_target", "daily_loss_limit", "updated_at"]
+        _g = profile.system_daily_target()
+        messages.success(
+            request,
+            "Reset to system default: "
+            + (f"goal ₹{_g:,.0f}" if _g else "no daily cap (signal targets & stop loss)")
+            + f", daily loss limit ₹{profile.system_daily_loss_limit():,.0f}.",
+        )
+    else:
+        raw_target = (request.POST.get("daily_target") or "").strip()
+        try:
+            target = Decimal(raw_target) if raw_target else None   # blank = system default
+            loss = Decimal(request.POST.get("daily_loss") or "")
+        except InvalidOperation:
+            messages.error(request, "Daily goal and loss limit must be numbers.")
+            return redirect("autotrade:my_account")
+        if target is not None and not (Decimal("100") <= target <= Decimal("1000000")):
+            messages.error(request, "Daily goal must be between ₹100 and ₹10,00,000 (or blank for the system default).")
+            return redirect("autotrade:my_account")
+        if not (Decimal("500") <= loss <= Decimal("1000000")):
+            messages.error(request, "Daily loss limit must be between ₹500 and ₹10,00,000.")
+            return redirect("autotrade:my_account")
+        profile.daily_profit_target = target
+        profile.daily_loss_limit = loss
+        fields = ["daily_profit_target", "daily_loss_limit", "updated_at"]
+        messages.success(
+            request,
+            (f"Saved: stop for the day at +₹{target:,.0f} or −₹{loss:,.0f}." if target is not None
+             else f"Saved: system default goal (signal targets), stop for the day at −₹{loss:,.0f}."),
+        )
+    # A goal raised above today's P&L un-latches the stop; a lower one keeps it.
+    profile.reset_daily_pnl_if_needed()
+    if profile.target_reached_on == today and float(profile.daily_pnl) < profile.effective_daily_target():
+        profile.target_reached_on = None
+        fields.append("target_reached_on")
+    profile.save(update_fields=fields)
     return redirect("autotrade:my_account")
 
 
@@ -3327,6 +3618,12 @@ def connect_fyers(request):
     profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
     app_id = profile.fyers_app_id or request.POST.get("app_id", "")
     app_secret = request.POST.get("app_secret", "")
+    from .services.broker_accounts import connect_block_reason as _cbr
+
+    _why = _cbr(profile, "fyers", {"fyers_app_id": app_id})
+    if _why:
+        messages.error(request, _why)
+        return redirect("autotrade:settings")
     if request.method == "POST":
         if app_id:
             profile.fyers_app_id = app_id
@@ -3388,6 +3685,12 @@ def fyers_callback(request):
 def connect_angel_one(request):
     """Generate Angel One session using SmartAPI credentials + TOTP."""
     profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
+    from .services.broker_accounts import connect_block_reason as _cbr
+
+    _why = _cbr(profile, "angelone", {"angel_one_api_key": request.POST.get("api_key", ""), "angel_one_client_id": request.POST.get("client_id", "")})
+    if _why:
+        messages.error(request, _why)
+        return redirect("autotrade:settings")
     if request.method == "POST":
         profile.angel_one_api_key = request.POST.get("api_key", "").strip()
         profile.angel_one_client_id = request.POST.get("client_id", "").strip()
@@ -3415,15 +3718,9 @@ def connect_angel_one(request):
 
 
 @login_required
+@require_POST
 def disconnect_angel_one(request):
-    profile = AutoTradeProfile.objects.get(user=request.user)
-    profile.angel_one_access_token = ""
-    if profile.broker == "angelone":
-        profile.broker = "upstox"
-    profile.save()
-    messages.success(request, "Angel One disconnected.")
-    return redirect("/autotrade/broker-setup/")
-
+    return _disconnect_broker(request, "angelone")
 
 # ── ICICI Breeze ─────────────────────────────────────────────────────────────
 
@@ -3431,6 +3728,12 @@ def disconnect_angel_one(request):
 def connect_icici(request):
     """Save ICICI Breeze credentials and redirect to ICICI auth."""
     profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
+    from .services.broker_accounts import connect_block_reason as _cbr
+
+    _why = _cbr(profile, "icici", {"icici_api_key": request.POST.get("api_key", "")})
+    if _why:
+        messages.error(request, _why)
+        return redirect("autotrade:settings")
     if request.method == "POST":
         profile.icici_api_key = request.POST.get("api_key", "").strip()
         profile.icici_api_secret = request.POST.get("api_secret", "").strip()
@@ -3469,26 +3772,14 @@ def icici_callback(request):
 
 
 @login_required
+@require_POST
 def disconnect_icici(request):
-    profile = AutoTradeProfile.objects.get(user=request.user)
-    profile.icici_access_token = ""
-    if profile.broker == "icici":
-        profile.broker = "upstox"
-    profile.save()
-    messages.success(request, "ICICI Breeze disconnected.")
-    return redirect("/autotrade/broker-setup/")
-
+    return _disconnect_broker(request, "icici")
 
 @login_required
+@require_POST
 def disconnect_fyers(request):
-    profile = AutoTradeProfile.objects.get(user=request.user)
-    profile.fyers_access_token = ""
-    if profile.broker == "fyers":
-        profile.broker = "upstox"
-    profile.save()
-    messages.success(request, "Fyers disconnected.")
-    return redirect("/autotrade/broker-setup/")
-
+    return _disconnect_broker(request, "fyers")
 
 # ── Fund Manager Mode ─────────────────────────────────────────────────────────
 

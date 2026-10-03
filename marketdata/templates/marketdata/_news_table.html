@@ -44,7 +44,7 @@
 
       {% with ai=a.ai %}
       {% if ai.status == 'COMPLETED' %}
-      <details class="nw-ai" data-ai-status="{{ ai.status }}">
+      <details class="nw-ai" data-ai-status="{{ ai.status }}"{% if ai.is_localized %} open{% endif %}>
         <summary>
           <span class="nw-ai-k"><i class="bi bi-stars"></i> AI read</span>
           <span class="nw-ai-chip" title="Possible direction of impact — an interpretation, not a prediction">{{ ai.market_impact }}</span>
@@ -52,6 +52,7 @@
           <span class="nw-ai-chip" title="What this headline is mainly about">{{ ai.category }}</span>
           {% if ai.confidence and ai.confidence != 'UNKNOWN' %}<span class="nw-ai-chip" title="Qualitative confidence in the model's reading — not a probability">Conf. {{ ai.confidence }}</span>{% endif %}
           {% if ai.is_localized %}<span class="nw-ai-chip" title="This summary has been translated">Localised{% if ai.localized_language %} · {{ ai.localized_language|upper }}{% endif %}</span>{% endif %}
+          {% if ai.translating %}<span class="nw-ai-chip nw-ai-translating" title="The translation is being generated — it appears here automatically within about a minute">⏳ Translating to {{ ai.language_native }}…</span>{% endif %}
         </summary>
         <div class="nw-ai-body">
           <p>{{ ai.summary }}</p>

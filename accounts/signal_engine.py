@@ -472,20 +472,6 @@ def _get_option_chain_data(index):
 
 
 def _get_reversal_bias(index):
-    try:
-        from option_reversal.models import OptionReversal
-
-        rev = (
-            OptionReversal.objects.filter(index=index)
-            .order_by("-reversal_date", "-updated_at")
-            .first()
-        )
-        if rev:
-            bias = getattr(rev, "momentum_bias", "NEUTRAL")
-            score = float(getattr(rev, "pri_score", 0) or 0)
-            return bias, score
-    except Exception as e:
-        logger.debug(f"Reversal bias fetch failed for {index}: {e}")
     return "NEUTRAL", 0.0
 
 

@@ -20,6 +20,7 @@ Behaviour (per user request):
         <button type="button" id="taToastClose" title="Close" style="border:none;background:none;color:var(--muted,#64748b);font-size:16px;line-height:1;cursor:pointer;padding:2px 4px;">&times;</button>
       </div>
       <a id="taToastLink" href="#" target="_blank" rel="noopener" style="display:block;margin-top:4px;font-size:12px;font-weight:600;line-height:1.45;color:var(--text,#e2e8f0);text-decoration:none;">&nbsp;</a>
+      <div id="taToastLocal" style="display:none;margin-top:6px;font-size:12px;line-height:1.55;color:var(--text-2,#cbd5e1);border-top:1px dashed var(--border-2,#1e293b);padding-top:6px;"></div>
       <div style="margin-top:6px;font-size:10px;color:var(--muted,#64748b);font-family:'JetBrains Mono',monospace;">
         <span id="taToastSrc">—</span>&nbsp;·&nbsp;<span id="taToastTime">—</span>
       </div>
@@ -41,6 +42,11 @@ Behaviour (per user request):
     var bear = a.sentiment === 'BEARISH';
     var link = document.getElementById('taToastLink');
     if (link) { link.href = a.url || '#'; link.textContent = a.title || ''; }
+    var loc = document.getElementById('taToastLocal');
+    if (loc) {
+      if (a.summary_local) { loc.textContent = a.summary_local; loc.lang = a.lang || ''; loc.style.display = 'block'; }
+      else { loc.textContent = ''; loc.style.display = 'none'; }
+    }
     var sb = document.getElementById('taToastSrc');
     if (sb) sb.textContent = a.source || '';
     var tm = document.getElementById('taToastTime');

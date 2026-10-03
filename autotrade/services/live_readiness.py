@@ -45,7 +45,9 @@ def live_readiness(user, profile) -> tuple[bool, list[dict]]:
         from accounts.models import Subscription
 
         sub = Subscription.objects.filter(user=user).first()
-        if not (sub and sub.is_active):
+        # Admins have full access even without a Subscription row.
+        _admin = bool(getattr(user, "is_superuser", False) or getattr(user, "is_staff", False))
+        if not _admin and not (sub and sub.is_active):
             issues.append({
                 "code": "subscription",
                 "step": "subscribe",

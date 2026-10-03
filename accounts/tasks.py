@@ -102,10 +102,9 @@ def send_telegram_alerts():
         return
 
     # Get all Pro users with Telegram set up
-    pro_sub_ids = Subscription.objects.filter(
-        status="active",
-        plan__in=["monthly", "yearly"],
-    ).values_list("user_id", flat=True)
+    from .models import entitled_user_ids
+
+    pro_sub_ids = entitled_user_ids()
 
     chat_ids = (
         UserProfile.objects.filter(
@@ -482,12 +481,37 @@ def resolve_signal_outcomes():
 
             entry_mid = (sig.entry_lo + sig.entry_hi) / 2
 
+            # ── Real-candle replay (first touch) ─────────────────────────────
+            # The contract's actual 1-minute path decides when available, with
+            # the live tracker's first-touch rules. The close-based logic below
+            # cannot see a target hit intraday: 2026-10-01 22400PE / 22350PE hit
+            # T1 by 12:56 / 13:43, faded by the close, and were booked LOSS.
+            # Overnight NIGHTPLAN holds are excluded (single-day replay).
+            replay = None
+            if not is_nightplan:
+                try:
+                    from .signal_replay import replay_signal
+
+                    replay = replay_signal(sig, res_date)
+                except Exception as _rp_exc:
+                    logger.warning("Replay failed for signal %s: %s", sig.id, _rp_exc)
+                    replay = None
+
             # ── Intraday SL check (before using close price) ──────────────────
             # If the option hit SL intraday before recovering, it's a real LOSS
             # regardless of the favourable closing price.
-            sl_hit_intraday, worst_opt_price = _check_intraday_sl_hit(sig, res_date)
+            sl_hit_intraday, worst_opt_price = (
+                (False, None) if replay else _check_intraday_sl_hit(sig, res_date)
+            )
 
-            if sl_hit_intraday and close_val >= sig.target1:
+            if replay:
+                outcome = replay["outcome"]
+                observed_close = close_val
+                close_val = float(replay["exit_price"])  # exit at the level touched
+                direction_note = ""
+                if outcome == "LOSS":
+                    sig.failure_reason = "SL_HIT"
+            elif sl_hit_intraday and close_val >= sig.target1:
                 # Stop-hunt pattern: SL hit then market reversed
                 observed_close = close_val
                 outcome = "LOSS"
@@ -576,6 +600,15 @@ def resolve_signal_outcomes():
                     f"EOD{backdated}: Expired without T1/SL. "
                     f"Premium ₹{close_val:.0f} vs entry ₹{entry_mid:.0f} @ {gen_time}."
                 )
+
+            if replay:
+                sig.resolution_note = (
+                    f"REPLAY{backdated}: {replay['note']} — first touch on the "
+                    f"contract's real 1-min candles. Entry ₹{entry_mid:.0f}, "
+                    f"exit ₹{close_val:.1f}; close-based estimate was ₹{observed_close:.0f}."
+                )
+                if outcome == "LOSS":
+                    update_fields.append("failure_reason")
 
             # Post-mortem failure analysis for LOSS
             if outcome == "LOSS" and not getattr(sig, "failure_reason", None):
@@ -930,11 +963,16 @@ def morning_email_digest():
     lines.append(f"\nLogin to see full details: {site_url}/signals/")
     body = "\n".join(lines)
 
+    from django.contrib.auth.models import User as _U
+
+    from .models import entitled_user_ids
+
     emails = (
-        Subscription.objects.filter(status="active", plan__in=["monthly", "yearly"])
+        _U.objects.filter(id__in=entitled_user_ids())
+        .exclude(email="")
         # Trader Profile → Notifications → Morning Digest Email (no profile = on)
-        .exclude(user__profile__notify_morning_digest=False)
-        .values_list("user__email", flat=True)
+        .exclude(profile__notify_morning_digest=False)
+        .values_list("email", flat=True)
     )
 
     for email in emails:
@@ -1425,7 +1463,10 @@ def fetch_market_news():
     try:
         from marketdata.news_engine import get_news_intelligence, save_articles_to_db
 
-        bundle = get_news_intelligence(force=True)
+        # Reuse the bundle marketdata.refresh_news_engine force-fetched (every
+        # 3 min, 4-min cache). Forcing here too fetched every RSS provider
+        # twice per cycle; a missing/expired bundle still triggers a fetch.
+        bundle = get_news_intelligence(force=False)
         saved = save_articles_to_db(bundle["articles"])
         score = bundle["news_sentiment_score"]
         alert = bundle.get("high_impact_alert")

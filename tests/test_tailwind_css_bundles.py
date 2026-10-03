@@ -1,13 +1,10 @@
 """No template may load Tailwind from cdn.tailwindcss.com.
 
 The Tailwind Play CDN host no longer resolves, so any template that still
-references it renders completely unstyled. Three templates hit this
-(/autotrade/broker-setup/, /option-reversals/listing/, and the orphaned
-option_reversal/reversal_list.html) and now use locally compiled CSS instead:
+references it renders completely unstyled. Templates that hit this now use
+locally compiled CSS instead:
 
   marketdata/static/marketdata/css/pages.css      <- tailwind.pages.config.js
-  option_reversal/static/option_reversal/css/reversal.css
-                                                   <- tailwind.reversal.config.js
 
 This test is the tripwire: it greps template source, so it also catches a CDN
 tag reintroduced inside a conditional or a template no view renders yet.
@@ -59,7 +56,6 @@ def test_no_template_loads_dead_tailwind_cdn():
     "css_path",
     [
         "marketdata/static/marketdata/css/pages.css",
-        "option_reversal/static/option_reversal/css/reversal.css",
     ],
 )
 def test_local_tailwind_bundles_exist_and_are_nontrivial(css_path):

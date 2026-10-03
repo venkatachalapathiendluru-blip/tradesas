@@ -195,10 +195,10 @@ def _counter_trend_reversal_blocked(index, side):
         from django.utils import timezone as _tzl
 
         from marketdata.models import MarketRecord
-        from marketdata.night_engine import _compute_technicals
+        from marketdata.night_engine import _compute_technicals, get_daily_candles
         from optionchain.data_cache import get as _dc_get
 
-        tech = cache.get(f"nightplan:candles:{index}")
+        tech = get_daily_candles(index)
         ema20 = _compute_technicals(tech).get("ema20") if tech else None
         spot = float((_dc_get(index) or {}).get("spot") or 0)
         if not ema20 or not spot:
@@ -227,6 +227,52 @@ def _counter_trend_reversal_blocked(index, side):
             return True
     except Exception as exc:
         logger.debug("[SECONDARY] reversal guard skipped for %s: %s", index, exc)
+    return False
+
+
+_CHASE_EXTREME_FRAC = 0.20   # top/bottom fifth of the day's range counts as "at the extreme"
+
+
+def _counter_trend_chase_blocked(index, side):
+    """Counter-trend side bought INTO the day's extreme.
+
+    Complements _counter_trend_reversal_blocked (counter-trend once price is
+    >=0.3% OFF the extreme). Loss audit 2026-10-02 over 157 resolved signals
+    (real 1-min candles): a CE bought in the top 20% of the day's range while
+    the index sits below its daily EMA20 (or PE in the bottom 20% while above
+    it) went 2W / 13L / 21 expired, sum P&L -169%; the same chase WITH the
+    daily trend went 64% WR. Typical case: 2026-10-01 10:35 BANKNIFTY +0.9%
+    from the open at the day high, four CE signals, three stopped out as the
+    index faded to -0.24%. With-trend signals are never touched. Missing data
+    -> not blocked here (the other layers still apply)."""
+    try:
+        from marketdata.night_engine import _compute_technicals, get_daily_candles
+        from optionchain.data_cache import get as _dc_get
+
+        ema20 = _compute_technicals(get_daily_candles(index)).get("ema20")
+        live = _dc_get(index) or {}
+        spot = float(live.get("spot") or 0)
+        hi = float(live.get("day_high") or 0)
+        lo = float(live.get("day_low") or 0)
+        if not ema20 or not spot or not hi or not lo or hi <= lo:
+            return False
+        ema20 = float(ema20)
+        counter = (side == "CE" and spot < ema20 * 0.998) or (
+            side == "PE" and spot > ema20 * 1.002
+        )
+        if not counter:
+            return False
+        pos = (spot - lo) / (hi - lo)
+        at_extreme = pos >= 1 - _CHASE_EXTREME_FRAC if side == "CE" else pos <= _CHASE_EXTREME_FRAC
+        if at_extreme:
+            logger.info(
+                "[SECONDARY] chase guard: %s %s blocked — counter-trend (spot %.0f vs "
+                "EMA20 %.0f) and at %.0f%% of the day range",
+                index, side, spot, ema20, pos * 100,
+            )
+            return True
+    except Exception as exc:
+        logger.debug("[SECONDARY] chase guard skipped for %s: %s", index, exc)
     return False
 
 
@@ -275,6 +321,10 @@ def gate_allows_signal(index, side, strategy_source):
         return False
     if strategy_source in ("NIGHTPLAN", "HARMONICS"):
         return True
+    # Intraday engines only — the loss audit behind it covered SCALP /
+    # VOLPROFILE / SMARTMONEY / OCCHAIN; overnight theses were not in it.
+    if _counter_trend_chase_blocked(index, side):
+        return False
     try:
         from marketdata.scalp_engine import _short_term_pct
 
@@ -341,6 +391,13 @@ def _gated_create(
     from marketdata.signal_quality_gate import confirm_signal_quality
 
     if not gate_allows_signal(index, side, strategy_source):
+        return False
+
+    from marketdata.signal_tier_gate import tier_blocked
+
+    _blocked, _why = tier_blocked(strategy_source, confidence)
+    if _blocked:
+        logger.info("[SECONDARY] %s %s skipped by tier gate: %s", strategy_source, index, _why)
         return False
 
     # Target reality clamp (intraday engines only; NIGHTPLAN exempt — it

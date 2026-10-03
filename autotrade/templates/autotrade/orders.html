@@ -1,4 +1,5 @@
 {% extends "marketdata/base_trading.html" %}
+{% load pnl_tags %}
 {% block title %}Orders — TradeAssist Pro{% endblock %}
 {% block content %}
 <style>
@@ -143,6 +144,8 @@ tr.ot-detail td{padding:0;background:var(--card)!important;border-bottom:1px sol
 .ot-empty i{font-size:30px;color:var(--text-3)}
 .ot-empty h3{font-size:14px;font-weight:800;color:var(--text-2);margin:0}
 .ot-empty p{font-size:11.5px;line-height:1.6;color:var(--muted);margin:0}
+.ot-amt{font-family:'JetBrains Mono',monospace;font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.ot-amt.buy{color:var(--red,#ef4444)} .ot-amt.sell{color:var(--green,#22c55e)}
 </style>
 
 <div class="ot-term">
@@ -170,14 +173,14 @@ tr.ot-detail td{padding:0;background:var(--card)!important;border-bottom:1px sol
     <div class="ot-metric"><span class="m-lbl">Orders</span><span class="m-val">{{ kpis.total }}</span><span class="m-sub">{{ kpis.filled }} filled · {{ kpis.working }} working</span></div>
     <div class="ot-metric"><span class="m-lbl">Open</span><span class="m-val">{{ kpis.open }}</span><span class="m-sub">{{ kpis.paper_open }} paper · {{ kpis.live_open }} live</span></div>
     <div class="ot-metric"><span class="m-lbl">Filled Today</span><span class="m-val em">{{ kpis.filled_today }}</span><span class="m-sub">filled order legs</span></div>
-    <div class="ot-metric"><span class="m-lbl">Booked Today · Gross</span><span class="m-val {% if kpis.booked_today > 0 %}up{% elif kpis.booked_today < 0 %}dn{% else %}{% endif %}">{% if kpis.booked_today > 0 %}+{% endif %}₹{{ kpis.booked_today|floatformat:2 }}</span><span class="m-sub">closed + T1 legs · before costs</span></div>
-    <div class="ot-metric net"><span class="m-lbl">Total P&amp;L · Gross</span><span class="m-val {% if kpis.net_pnl > 0 %}up{% elif kpis.net_pnl < 0 %}dn{% else %}{% endif %}">{% if kpis.net_pnl > 0 %}+{% endif %}₹{{ kpis.net_pnl|floatformat:2 }}</span><span class="m-sub">booked ₹{{ kpis.booked_pnl }} · open MTM ₹{{ kpis.unreal_pnl }} · before costs</span></div>
-    <div class="ot-metric"><span class="m-lbl">Invested</span><span class="m-val em">₹{{ kpis.invested }}</span><span class="m-sub">open positions @ entry</span></div>
+    <div class="ot-metric"><span class="m-lbl">Booked Today · Gross</span><span class="m-val {% if kpis.booked_today > 0 %}up{% elif kpis.booked_today < 0 %}dn{% else %}{% endif %}">{{ kpis.booked_today|inr }}</span><span class="m-sub">closed + T1 legs · before costs</span></div>
+    <div class="ot-metric net"><span class="m-lbl">Total P&amp;L · Gross</span><span class="m-val {% if kpis.net_pnl > 0 %}up{% elif kpis.net_pnl < 0 %}dn{% else %}{% endif %}">{{ kpis.net_pnl|inr }}</span><span class="m-sub">booked {{ kpis.booked_pnl|inr }} · open {{ kpis.unreal_pnl|inr }} · before costs</span></div>
+    <div class="ot-metric"><span class="m-lbl">In open positions</span><span class="m-val em">₹{{ kpis.invested|floatformat:0 }}</span><span class="m-sub">money still in open trades, at entry</span></div>
   </div>
 
   <!-- ══ Filter toolbar ══ -->
   <div class="ot-toolbar" role="toolbar" aria-label="Filter orders">
-    <a href="?{% if filters.mode %}mode={{ filters.mode }}&{% endif %}{% if filters.scope %}scope={{ filters.scope }}{% endif %}" class="ot-chip {% if not filters.status %}active{% endif %}" title="All order legs">All <span class="cnt">{{ orders|length }}</span></a>
+    <a href="?{% if filters.mode %}mode={{ filters.mode }}&{% endif %}{% if filters.scope %}scope={{ filters.scope }}{% endif %}" class="ot-chip {% if not filters.status %}active{% endif %}" title="All trades">All <span class="cnt">{{ trade_count }}</span></a>
     <a href="?status=open{% if filters.mode %}&mode={{ filters.mode }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.status == 'open' %}active{% endif %}">Open</a>
     <a href="?status=closed{% if filters.mode %}&mode={{ filters.mode }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.status == 'closed' %}active{% endif %}">Closed</a>
     <a href="?mode=paper{% if filters.status %}&status={{ filters.status }}{% endif %}{% if filters.scope %}&scope={{ filters.scope }}{% endif %}" class="ot-chip {% if filters.mode == 'paper' %}active{% endif %}">Paper</a>
@@ -195,97 +198,13 @@ tr.ot-detail td{padding:0;background:var(--card)!important;border-bottom:1px sol
 
   <!-- ══ Orders table ══ -->
   <div class="ot-scroll" id="ot-scroll">
-    {% if orders %}
-    <div class="ot-wrap">
-    <table class="ot-table" aria-label="Executed order legs">
-      <colgroup>
-        <col style="width:6%"><col style="width:8%"><col style="width:23%">
-        <col style="width:7%"><col style="width:6%"><col style="width:9%">
-        <col style="width:8%"><col style="width:6%"><col style="width:15%"><col style="width:12%">
-      </colgroup>
-      <thead>
-        <tr>
-          <th scope="col">Time</th>
-          <th scope="col">Type</th>
-          <th scope="col">Instrument</th>
-          <th scope="col" class="ctr">Side</th>
-          <th scope="col" class="num">Qty</th>
-          <th scope="col" class="num">Price</th>
-          <th scope="col">Status</th>
-          <th scope="col">Mode</th>
-          <th scope="col">Strategy</th>
-          <th scope="col" class="num">P&amp;L · Gross</th>
-        </tr>
-      </thead>
-      <tbody>
-      {% for day in day_groups %}
-        <tr class="dayrow"><td colspan="10">
-          <div class="ot-day">
-            <span class="dline"></span>
-            <span class="dlbl {% if day.is_today %}today{% endif %}">{{ day.label }}</span>
-            <span class="dline"></span>
-            <span class="day-pnl {% if day.booked_legs %}{% if day.booked_pnl > 0 %}up{% elif day.booked_pnl < 0 %}dn{% endif %}{% endif %}" title="Recorded realized P&amp;L from exit legs on this day; open-position MTM is excluded">
-              <span class="pnl-label">Booked Gross</span>
-              {% if day.booked_legs %}<span class="pnl-value">{% if day.booked_pnl > 0 %}+{% endif %}₹{{ day.booked_pnl|floatformat:2 }}</span>{% else %}<span class="pnl-value">—</span>{% endif %}
-              <span class="pnl-count">{{ day.booked_legs }} leg{{ day.booked_legs|pluralize }}</span>
-            </span>
-          </div>
-        </td></tr>
-      {% for o in day.orders %}
-        <tr class="ot-row" data-tradeid="{{ o.trade_id }}" tabindex="0" role="button" aria-expanded="false" aria-label="Order detail">
-          <td class="sticky-l"><span class="ot-tm">{% if o.is_short %}<span class="today-dot" title="Today"></span>{% endif %}{{ o.time_iso|slice:"11:16" }}</span></td>
-          <td><span class="ot-leg {% if o.kind == 'ENTRY' %}entry{% elif o.kind == 'EXIT_T1' %}t1{% else %}exit{% endif %}" title="{% if o.kind == 'ENTRY' %}Entry order{% elif o.kind == 'EXIT_T1' %}T1 partial book{% else %}Exit order{% endif %}">{% if o.kind == 'ENTRY' %}ENTRY{% elif o.kind == 'EXIT_T1' %}T1{% else %}EXIT{% endif %}</span></td>
-          <td title="{% if o.trade_status == 'OPEN' %}Open position — quote provenance: {{ o.prov_status|default:'UNAVAILABLE' }}{% else %}Closed trade{% endif %}"><span class="ot-instr">{% if o.trade_status == 'OPEN' %}<a href="/autotrade/open-trades/" title="View position in Open Trades">{{ o.instrument }}</a>{% else %}{{ o.instrument }}{% endif %}</span> <span class="ot-instr-exp">{% if o.expiry_label and o.expiry_label != '—' %}· {{ o.expiry_label|slice:"0:6" }} '{{ o.expiry_label|slice:"7:9" }}{% else %}· —{% endif %}{% if o.is_expiry_day %}<span class="exp-flag">EXP</span>{% endif %}</span></td>
-          <td class="ctr"><span class="ot-side {{ o.side|lower }}">{{ o.side }}</span></td>
-          <td class="num"><span class="ot-cost">{% if o.fill_qty is not None %}{{ o.fill_qty }}{% if o.fill_qty != o.qty %}<span class="fill-part">/{{ o.qty }}</span>{% endif %}{% elif o.state == 'FILLED' %}{{ o.qty }}{% else %}<span class="gry">—/{{ o.qty }}</span>{% endif %}</span></td>
-          <td class="num"><span class="ot-cost {% if not o.price %}gry{% endif %}">{% if o.price %}₹{{ o.price|floatformat:2 }}{% else %}—{% endif %}</span></td>
-          <td><span class="ot-st st-{{ o.state|lower }}" title="Order state: {{ o.state }}">{{ o.state }}{% if o.state == 'PARTIAL' %} FILL{% endif %}</span></td>
-          <td><span class="ot-mode {{ o.paper|yesno:'paper,live' }}" title="{% if o.paper %}Paper (simulated){% else %}Live (broker){% endif %}">{{ o.paper|yesno:"PAPER,LIVE" }}</span></td>
-          <td><span class="ot-strat" title="{{ o.strategy }}{% if o.exit_reason %}{% if o.strategy %} · {% endif %}{{ o.exit_reason }}{% endif %}">{{ o.strategy|default:"—" }}{% if o.exit_reason and o.kind != 'EXIT_T1' %}<span class="ot-reason">· {{ o.exit_reason }}</span>{% endif %}</span></td>
-          <td class="num">
-            {% if o.pnl_rs is not None %}
-              <span class="ot-pnl {% if o.pnl_rs > 0 %}up{% elif o.pnl_rs < 0 %}dn{% else %}flat{% endif %}">{% if o.pnl_rs > 0 %}+{% endif %}₹{{ o.pnl_rs|floatformat:2 }}</span>
-            {% elif o.unreal_rs is not None %}
-              <span title="Unrealised (mark-to-market)"><span class="ot-pnl-lbl">MTM</span><span class="ot-pnl {% if o.unreal_rs > 0 %}up{% elif o.unreal_rs < 0 %}dn{% else %}flat{% endif %}">{% if o.unreal_rs > 0 %}+{% endif %}₹{{ o.unreal_rs|floatformat:2 }}</span></span>
-            {% else %}<span class="ot-pnl flat" title="{% if o.kind == 'ENTRY' %}Entry leg; realized P&amp;L appears on the exit leg.{% elif o.kind == 'EXIT_T1' %}T1 fill is not confirmed or its fill details were not recorded.{% else %}P&amp;L is unavailable for this order leg.{% endif %}">—</span>{% endif %}
-            <i class="bi bi-chevron-down ot-chev" aria-hidden="true"></i>
-          </td>
-        </tr>
-        <tr class="ot-detail" style="display:none"><td colspan="10">
-          <div class="ot-detail-panel">
-            <div class="ot-d-row"><span class="k">Broker ID</span><span class="v">{{ o.order_id|default:"—" }}</span></div>
-            <div class="ot-d-row"><span class="k">Trade</span><span class="v">#{{ o.trade_id }}</span></div>
-            <div class="ot-d-row"><span class="k">Ordered</span><span class="v">{{ o.qty }}</span></div>
-            <div class="ot-d-row"><span class="k">Filled</span><span class="v">{% if o.fill_qty is not None %}{{ o.fill_qty }}{% elif o.state == 'FILLED' %}{{ o.qty }}{% else %}— (ordered {{ o.qty }}){% endif %}</span></div>
-            <div class="ot-d-row"><span class="k">Price</span><span class="v">{% if o.price %}₹{{ o.price|floatformat:2 }}{% else %}—{% endif %}</span></div>
-            {% if o.sl_price %}<div class="ot-d-row"><span class="k">SL</span><span class="v amb">₹{{ o.sl_price|floatformat:2 }}</span></div>{% endif %}
-            {% if o.tgt_price %}<div class="ot-d-row"><span class="k">TGT</span><span class="v">₹{{ o.tgt_price|floatformat:2 }}</span></div>{% endif %}
-            {% if o.ltp %}<div class="ot-d-row"><span class="k">LTP</span><span class="v live">₹{{ o.ltp|floatformat:2 }}</span></div>{% endif %}
-            {% if o.trade_status == 'OPEN' %}<div class="ot-d-row"><span class="k">Quote</span><span class="v amb">{{ o.prov_status|default:'UNAVAILABLE' }}</span></div>{% endif %}
-            <div class="ot-d-row"><span class="k">Strategy</span><span class="v">{{ o.strategy|default:"—" }}</span></div>
-            <div class="ot-d-row"><span class="k">Reason</span><span class="v">{{ o.exit_reason|default:"—" }}</span></div>
-            <div class="ot-d-row"><span class="k">Filled At</span><span class="v">{{ o.time_iso }}</span></div>
-          </div>
-        </td></tr>
-      {% endfor %}
-      {% endfor %}
-      </tbody>
-    </table>
-    </div>
-    {% else %}
-    <div class="ot-empty">
-      <i class="bi bi-receipt-cutoff"></i>
-      <h3>No orders found</h3>
-      <p>No auto-trade order legs match these filters yet.<br>Orders appear here as soon as the execution engine places the first entry.<br>Try changing the filters, or clearing the search.</p>
-    </div>
-    {% endif %}
+    {% include "autotrade/_trade_table.html" with tt_groups=trade_groups tt_empty="No trades match these filters yet. Trades appear here as soon as the first entry is placed." %}
   </div>
 
   <!-- ══ Footer note ══ -->
   <div class="ot-note">
     <i class="bi bi-info-circle"></i>
-    <span>Last <b>{{ trade_count }}</b> auto-trades expanded into <b>{{ orders|length }}</b> visible order legs. Marks update every 60 s.</span>
-    <span class="ml"><b>Strategy:</b> {{ orders.0.strategy|default:"—" }}</span>
+    <span>Last <b>{{ trade_count }}</b> trades · tap a trade to see its orders (entry, T1 half, exit) with broker order IDs. Open trades update every 60 s.</span>
   </div>
 
 </div>
@@ -324,7 +243,7 @@ tr.ot-detail td{padding:0;background:var(--card)!important;border-bottom:1px sol
   });
 
   /* Auto-refresh — previous behaviour: reload every 1 minute */
-  if (document.querySelector('tr.ot-row')) {
+  if (document.querySelector('tr.tt-row')) {
     setInterval(function(){ otRefresh(); }, 60000);
   }
 })();

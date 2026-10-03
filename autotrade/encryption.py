@@ -41,8 +41,11 @@ def encrypt_token(plaintext: str) -> str:
     try:
         return _get_fernet().encrypt(plaintext.encode("utf-8")).decode("ascii")
     except Exception as exc:
-        logger.error("Token encryption failed: %s", exc)
-        return plaintext  # return plaintext on error rather than losing the token
+        # FAIL CLOSED: a broker secret must never reach the database in plain
+        # text. (It used to "return plaintext" here.) The save fails loudly and
+        # the user simply reconnects.
+        logger.error("Token encryption failed — refusing to store plaintext: %s", exc)
+        raise RuntimeError("Broker credential encryption failed; not saved.") from exc
 
 
 def decrypt_token(ciphertext: str) -> str:

@@ -66,6 +66,12 @@ def execute_futures_signal(
     Returns:
         (success: bool, message: str, position_id: Optional[int])
     """
+    from marketdata.holidays import closed_day_reason
+
+    _closed = closed_day_reason()
+    if _closed:
+        return False, _closed, None
+
     from autotrade.models import FuturesPosition
     from autotrade.futures_config import get_futures_config, compute_required_margin
     from autotrade.services.futures_orders import (
@@ -110,6 +116,8 @@ def execute_futures_signal(
     loss_limit = float(getattr(profile, "daily_loss_limit", 3000))
     if daily_pnl <= -loss_limit:
         return False, f"daily loss limit ₹{loss_limit:,.0f} reached", None
+    if callable(getattr(profile, "target_reached", None)) and profile.target_reached():
+        return False, f"daily profit target ₹{profile.effective_daily_target():,.0f} reached", None
 
     # --- Gate 7: max open positions ---
     max_open = getattr(profile, "max_open_trades", DEFAULT_MAX_OPEN)

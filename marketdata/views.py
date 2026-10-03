@@ -3775,9 +3775,7 @@ def _attach_news_ai(request, articles):
             ]
             if keys:
                 briefs = NewsAIBriefing.objects.filter(item__key__in=set(keys))
-                queue_localizations(
-                    [b for b in briefs if not b.has_language(lang)], lang
-                )
+                queue_localizations(list(briefs), lang)
     except Exception as exc:
         logger.warning("news AI attach failed: %s", exc)
         for a in articles:
@@ -3961,7 +3959,10 @@ def news_page(request):
     # refresh=1 (the Refresh button) force-fetches RSS instead of returning
     # the up-to-8-min-old cached bundle — otherwise clicking Refresh shows
     # nothing new and looks broken.
-    force_refresh = request.GET.get("refresh") == "1"
+    # Honoured only for a signed-in session, same as news_board_ajax — an
+    # anonymous ?refresh=1 would let anyone force a fan-out to every RSS
+    # provider on each request.
+    force_refresh = request.GET.get("refresh") == "1" and request.user.is_authenticated
     try:
         from marketdata.news_engine import get_news_intelligence
 
@@ -3987,6 +3988,22 @@ def news_page(request):
     filtered = _news_filter_articles(
         articles, sentiment_filter, category_filter, keyword, impact_filter
     )
+
+    # Chip counts must match what clicking the chip lists: same category /
+    # keyword / high-impact mode, only the sentiment varies. (The header's
+    # bull/bear counts cover ALL stories, so "Bearish 8" used to list only
+    # the 5–6 high-impact ones with no hint that the rest were hidden.)
+    sentiment_counts = {
+        _s: len(_news_filter_articles(articles, _s, category_filter, keyword, impact_filter))
+        for _s in ("BULLISH", "BEARISH", "NEUTRAL")
+    }
+    impact_hidden_count = 0
+    if impact_filter:
+        impact_hidden_count = max(
+            0,
+            len(_news_filter_articles(articles, sentiment_filter, category_filter, keyword, False))
+            - len(filtered),
+        )
 
     # ── Sort: Latest (default) or Impact-weighted, then paginate ─────────────
     sort_mode = request.GET.get("sort", "latest")
@@ -4146,6 +4163,9 @@ def news_page(request):
     # Read of already-stored briefings. A page load never calls the model: a
     # missing translation is queued as a background job, not rendered inline.
     ai_lang, news_ai_enabled = _attach_news_ai(request, page_articles)
+    _ai_done = [a for a in page_articles if (a.get("ai") or {}).get("status") == "COMPLETED"]
+    ai_localized_count = sum(1 for a in _ai_done if a["ai"].get("is_localized"))
+    ai_translatable_count = len(_ai_done)
 
     context = {
         "active_nav": "news",
@@ -4153,6 +4173,8 @@ def news_page(request):
         "ai_lang": ai_lang,
         "ai_languages": _ai_language_choices(),
         "news_ai_enabled": news_ai_enabled,
+        "ai_localized_count": ai_localized_count,
+        "ai_translatable_count": ai_translatable_count,
         "articles": page_articles,
         "page_obj": page_obj,
         "all_articles": articles[:80],
@@ -4163,6 +4185,8 @@ def news_page(request):
         "verdict": verdict,
         "war_room_check": war_room_check,
         "sentiment_filter": sentiment_filter,
+        "sentiment_counts": sentiment_counts,
+        "impact_hidden_count": impact_hidden_count,
         "category_filter": category_filter,
         "keyword": keyword,
         "impact_filter": impact_filter,
@@ -7030,8 +7054,6 @@ def _detect_traps_and_reversals(
     """
     from datetime import date as _date, timedelta
     from marketdata.models import MarketRecord, SniperLevel
-    from option_reversal.models import OptionReversal
-
     today = _date.today()
     step = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}.get(index, 50)
     atm = round(spot / step) * step
@@ -7088,15 +7110,8 @@ def _detect_traps_and_reversals(
 
     csigs = _candle_signals(candles_5m) if candles_5m else []
 
-    # ── Historical reversal accuracy for this index ────────────────
-    revs = OptionReversal.objects.filter(
-        index=index,
-        direction_correct__isnull=False,
-        reversal_date__gte=today - timedelta(days=90),
-    )
-    hist_total = revs.count()
-    hist_win = revs.filter(direction_correct=True).count()
-    hist_acc = round(hist_win / hist_total * 100, 1) if hist_total else 75.0
+    # ── Historical reversal accuracy (default — no reversal data) ──
+    hist_acc = 75.0
 
     # How often do confirmed reversals follow trap breakouts?
     # Approximation from historical data: breakouts above resistance
@@ -7796,20 +7811,7 @@ def _generate_multitf_predictions(
     t1h = _trend(c1h)
     t1d = _trend(c1d)
 
-    # Latest confirmed reversal for this index
-    from option_reversal.models import OptionReversal
-    from datetime import timedelta
-
-    rev = (
-        OptionReversal.objects.filter(
-            index=index,
-            reversal_date__gte=today - timedelta(days=5),
-            direction_correct__isnull=True,
-        )
-        .order_by("-reversal_date")
-        .first()
-    )
-    rev_signal = rev.momentum_bias if rev else None  # BUY_CE / BUY_PE
+    rev_signal = None
 
     if t1h == "UP" and t1d == "UP":
         lt_dir, lt_conf = "CE", 82
@@ -8088,6 +8090,30 @@ def _score10(v):
     if v > 10:
         return round(v / 10, 1)
     return round(v, 1)
+
+
+@login_required
+def price_action_shadow_api(request):
+    """GET /marketdata/api/price-action-shadow/?index=NIFTY
+    Read-only view of the price-action SHADOW test (never traded). Cached 60s
+    so page polling cannot re-read the log files on every request."""
+    from django.core.cache import cache
+
+    index = (request.GET.get("index") or "NIFTY").upper()
+    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+        return JsonResponse({"ok": False, "error": "bad index"}, status=400)
+    key = f"pa_shadow_summary:{index}"
+    data = cache.get(key)
+    if data is None:
+        try:
+            from marketdata import price_action_shadow as _pas
+
+            data = _pas.summary(index)
+        except Exception:
+            logger.exception("price-action shadow summary failed")
+            data = {"index": index, "recorded": 0, "resolved": 0, "net_r": None, "recent": []}
+        cache.set(key, data, 60)
+    return JsonResponse({"ok": True, **data})
 
 
 @login_required
@@ -8946,12 +8972,9 @@ def daily_trade_setup(request):
     )
 
     # ── 8. Recent reversals & patterns ────────────────────────────
-    from option_reversal.models import OptionReversal
     from .models import CandlestickPattern
 
-    recent_reversals = OptionReversal.objects.filter(
-        index__in=([index] if index != "SENSEX" else ["NIFTY", "SENSEX"])
-    ).order_by("-reversal_date")[:4]
+    recent_reversals = []
 
     recent_patterns = (
         CandlestickPattern.objects.filter(
@@ -17416,9 +17439,19 @@ def upstox_callback(request):
 
             user = User.objects.get(id=user_id)
             profile, _ = AutoTradeProfile.objects.get_or_create(user=user)
+            from autotrade.services.broker_accounts import (
+                connect_block_reason,
+                upstox_account_taken,
+            )
+
+            _why = connect_block_reason(profile, "upstox") or upstox_account_taken(user, token)
+            if _why:
+                messages.error(request, _why)
+                return redirect("/autotrade/broker-setup/")
             profile.upstox_access_token = token
             profile.upstox_connected_at = _tz.now()
-            profile.save(update_fields=["upstox_access_token", "upstox_connected_at"])
+            profile.broker = "upstox"  # one broker per user — the connected one is the order broker
+            profile.save(update_fields=["upstox_access_token", "upstox_connected_at", "broker"])
             _sync_upstox_token(token, skip_user_id=user.id)
             # Re-establish session — it can drop during the external OAuth redirect
             if not request.user.is_authenticated:

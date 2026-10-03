@@ -231,7 +231,7 @@
 
 /* History table */
 .section-hdr{font-size:12px;font-weight:800;color:var(--text-3);text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--border)}
-.hist-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;box-shadow:var(--shadow-sm)}
+.hist-wrap{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow-x:auto;box-shadow:var(--shadow-sm)}
 .hist-table{width:100%;border-collapse:collapse}
 .hist-table th{font-size:9px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px;padding:8px 12px;border-bottom:1px solid var(--border);text-align:left;background:var(--card-2)}
 /* Beat the global light-mode gradient th rule — keep headers quiet & readable */
@@ -517,7 +517,8 @@
     </td>
     <td class="num">
       <div class="tbl-position">+ {{ t.quantity }}</div>
-      <div class="tbl-small" id="time-{{ t.id }}">{{ t.created_ist }} · {{ t.lots }} original lot{{ t.lots|pluralize }} · {{ t.quantity }} open qty</div>
+      <div class="tbl-small" id="time-{{ t.id }}">Entered {{ t.created_ist }} · {{ t.lots }} original lot{{ t.lots|pluralize }} · {{ t.quantity }} open qty</div>
+      <div class="tbl-small" id="money-{{ t.id }}">Spent ₹{{ t.spent_rs|floatformat:0 }}{% if t.value_now_rs is not None %} · Value now ₹{{ t.value_now_rs|floatformat:0 }}{% endif %}{% if t.half_exited %} · T1 half booked{% endif %}</div>
     </td>
     <td class="num">
       <div class="tbl-price" id="avg-{{ t.id }}">₹{{ t.entry_price|floatformat:2 }}</div>
@@ -612,41 +613,10 @@
   </div>
 {% endif %}
 
-<!-- TRADE HISTORY -->
-{% if closed_trades %}
+<!-- TRADE HISTORY — same table as P&L Book and Orders -->
+{% if closed_trade_groups %}
 <div class="section-hdr">Recent Closed Trades (Last 15)</div>
-<div class="hist-wrap">
-<table class="hist-table">
-  <thead>
-    <tr>
-      <th>Instrument</th>
-      <th>Entry</th>
-      <th>Exit</th>
-      <th>P&L</th>
-      <th>Reason</th>
-      <th>Mode</th>
-      <th>Time</th>
-    </tr>
-  </thead>
-  <tbody>
-    {% for t in closed_trades %}
-    <tr>
-      <td style="color:var(--text);font-weight:700">{{ t.index }} {{ t.strike }} {{ t.option_type }}</td>
-      <td>₹{{ t.entry_price|floatformat:2 }}</td>
-      <td>{% if t.exit_price %}₹{{ t.exit_price|floatformat:2 }}{% else %}—{% endif %}</td>
-      <td style="{% if t.pnl >= 0 %}color:var(--green){% else %}color:var(--red){% endif %};font-weight:800">
-        {% if t.pnl >= 0 %}+{% endif %}₹{{ t.pnl|floatformat:0 }}
-      </td>
-      <td>
-        <span class="hist-outcome outcome-{{ t.exit_reason|default:'MANUAL' }}">{{ t.exit_reason|default:"MANUAL" }}</span>
-      </td>
-      <td style="font-size:10px">{% if t.paper_trade %}<span style="color:var(--amber)">Virtual</span>{% else %}<span style="color:var(--green)">Live</span>{% endif %}</td>
-      <td style="font-size:10px">{% if t.closed_at %}{{ t.closed_at|date:"d M H:i" }}{% endif %}</td>
-    </tr>
-    {% endfor %}
-  </tbody>
-</table>
-</div>
+{% include "autotrade/_trade_table.html" with tt_groups=closed_trade_groups %}
 {% endif %}
 
 <div id="pos-toast"></div>
@@ -669,6 +639,18 @@
   </div>
 </div>
 
+<script>
+/* Cash view for an open position: premium paid for the whole position and
+   what the still-open quantity is worth at the live mark. */
+function posMoneyText(p){
+  var origQty = (p.lots && p.lot_size) ? p.lots * p.lot_size : p.quantity;
+  var spent = (p.entry_price || 0) * (origQty || 0);
+  var txt = 'Spent ₹' + Math.round(spent).toLocaleString('en-IN');
+  if (p.ltp != null) txt += ' · Value now ₹' + Math.round(p.ltp * (p.quantity || 0)).toLocaleString('en-IN');
+  if (p.half_exited) txt += ' · T1 half booked';
+  return txt;
+}
+</script>
 <script>
 var _posData = {};  // trade_id → position dict
 var _countdown = 5;
@@ -921,7 +903,9 @@ function updateCards(positions) {
     var t1InpNow = document.getElementById('tgt-inp-' + id);
     if (t1InpNow && document.activeElement !== t1InpNow) t1InpNow.value = p.target_price.toFixed(2);
     var timeNow = document.getElementById('time-' + id);
-    if (timeNow) timeNow.textContent = (p.created_at || '') + ' · ' + p.lots + ' original lot' + (p.lots === 1 ? '' : 's') + ' · ' + p.quantity + ' open qty';
+    if (timeNow) timeNow.textContent = 'Entered ' + (p.created_at || '') + ' · ' + p.lots + ' original lot' + (p.lots === 1 ? '' : 's') + ' · ' + p.quantity + ' open qty';
+    var moneyNow = document.getElementById('money-' + id);
+    if (moneyNow) moneyNow.textContent = posMoneyText(p);
 
     var ltpEl = document.getElementById('ltp-' + id);
     if (ltpEl) {
@@ -1050,7 +1034,7 @@ function buildCard(p) {
     +   '<div class="tbl-subchips">' + chips + '</div>'
     +   '<div class="tbl-small" id="quote-meta-' + p.id + '">' + esc(p.quote_source || '—') + (p.quote_age_s != null ? ' · ' + p.quote_age_s + 's ago' : '') + '</div>'
     + '</div></td>'
-    + '<td class="num"><div class="tbl-position">+ ' + p.quantity + '</div><div class="tbl-small" id="time-' + p.id + '">' + esc(p.created_at || '') + ' · ' + lots + ' original lot' + (lots === 1 ? '' : 's') + ' · ' + p.quantity + ' open qty</div></td>'
+    + '<td class="num"><div class="tbl-position">+ ' + p.quantity + '</div><div class="tbl-small" id="time-' + p.id + '">Entered ' + esc(p.created_at || '') + ' · ' + lots + ' original lot' + (lots === 1 ? '' : 's') + ' · ' + p.quantity + ' open qty</div><div class="tbl-small" id="money-' + p.id + '">' + esc(posMoneyText(p)) + '</div></td>'
     + '<td class="num"><div class="tbl-price" id="avg-' + p.id + '">₹' + p.entry_price.toFixed(2) + '</div></td>'
     + '<td class="num">' + ltpCell + '</td>'
     + '<td class="num">' + pnlHtml + '</td>'

@@ -1855,6 +1855,49 @@ window.sgtSummarize();
 {% endif %}
 
 <div class="wr-sigrow">
+<!-- PRICE ACTION · SHADOW — display only. Reads /marketdata/api/price-action-shadow/;
+     creates no signal, no order, and is not an AutoTrade source. -->
+<div class="sc" id="wr-pashadow">
+  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+    <span class="sc-title">Price action · shadow test</span>
+    <span class="wr-chip warn" title="Recorded and scored forward, but NOT traded: not yet proven better than random timing.">Not traded</span>
+    <span id="pas-tally" class="sc-note" style="margin-left:auto"></span>
+  </div>
+  <div id="pas-body" style="font-size:12px;color:var(--text-muted)">Loading…</div>
+</div>
+<script>
+(function () {
+  var IDX = '{{ index|escapejs }}';
+  function esc(v) { return String(v == null ? '—' : v).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function n(v) { return v == null ? '—' : (+v).toFixed(1); }
+  function paint(d) {
+    var body = document.getElementById('pas-body'), tally = document.getElementById('pas-tally');
+    if (!body) return;
+    tally.textContent = d.resolved ? (d.resolved + ' scored · net ' + (d.net_r > 0 ? '+' : '') + d.net_r + 'R/trade') : (d.recorded + ' recorded · none scored yet');
+    if (!d.recent || !d.recent.length) {
+      body.textContent = 'No setup recorded yet. The scanner runs every 5 min during market hours (9:30–14:30).';
+      return;
+    }
+    var h = '<table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="color:var(--text-muted);text-align:left"><th>Candle (IST)</th><th>Setup</th><th>Side</th><th>Entry</th><th>Stop</th><th>T1</th><th>Result</th></tr></thead><tbody>';
+    d.recent.forEach(function (r) {
+      var col = r.direction === 'CE' ? 'var(--green)' : 'var(--red)';
+      var res = r.outcome === 'OPEN' ? 'Pending' : esc(r.outcome) + (r.r != null ? ' ' + (r.r > 0 ? '+' : '') + n(r.r) + 'R' : '');
+      h += '<tr><td>' + esc(r.time) + '</td><td>' + esc(r.setup) + (r.strict_ok ? ' ★' : '') + '</td><td style="color:' + col + ';font-weight:700">' + esc(r.direction) +
+        '</td><td>' + n(r.entry) + '</td><td>' + n(r.stop) + '</td><td>' + n(r.t1) + '</td><td>' + res + '</td></tr>';
+    });
+    body.innerHTML = h + '</tbody></table><div style="margin-top:6px;font-size:11px">Index points, not option premium. ★ = daily and 15-min trend agree.</div>';
+  }
+  function poll() {
+    if (!document.getElementById('wr-pashadow')) return;
+    fetch('/marketdata/api/price-action-shadow/?index=' + encodeURIComponent(IDX), { headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.ok) paint(d); })
+      .catch(function () { var b = document.getElementById('pas-body'); if (b) b.textContent = 'Shadow data unavailable.'; });
+  }
+  poll();
+  setInterval(poll, 120000);
+})();
+</script>
 <!-- ═══════════════════════════════════════════════════════════════
      INTRADAY SNIPER (first 5-min candle · workbook strategy)
      Self-contained: reads /sniper/intraday/api/ only; signal-only.

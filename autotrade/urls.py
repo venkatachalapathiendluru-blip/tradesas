@@ -68,6 +68,7 @@ urlpatterns = [
     path("trader-profile/", views.my_account, name="my_account"),
     path("trader-profile/update/", views.account_update, name="account_update"),
     path("trader-profile/trading-prefs/", views.trading_prefs_update, name="trading_prefs_update"),
+    path("trader-profile/daily-goal/", views.daily_goal_update, name="daily_goal_update"),
     path("trader-profile/notifications/", views.notifications_update, name="notifications_update"),
     # ── Support / Help ──────────────────────────────────────────────────────
     path("support/", views.contact_us, name="contact_us"),

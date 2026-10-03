@@ -46,16 +46,10 @@ RSS_FEEDS = [
         "url": "https://www.livemint.com/rss/markets",
         "weight": 1.8,
     },
-    {
-        "name": "Business Standard",
-        "url": "https://www.business-standard.com/rss/markets-106.rss",
-        "weight": 1.8,
-    },
-    {
-        "name": "Financial Express",
-        "url": "https://www.financialexpress.com/market/feed/",
-        "weight": 1.5,
-    },
+    # Removed 2026-10-02 (failed every fetch):
+    #   Business Standard — 403 for every non-browser client (bot block; not
+    #     bypassed by faking a browser UA).
+    #   Financial Express — /feed/ returns 410 Gone; the site has no RSS feed.
     {
         "name": "NDTV Profit",
         "url": "https://feeds.feedburner.com/ndtvprofit-latest",
@@ -73,12 +67,13 @@ RSS_FEEDS = [
     },
     {
         "name": "CNBC TV18",
-        "url": "https://www.cnbctv18.com/rss/market/",
+        # /rss/market/ now serves an HTML page; feeds moved to /commonfeeds/.
+        "url": "https://www.cnbctv18.com/commonfeeds/v1/cne/rss/market.xml",
         "weight": 2.0,
     },
     {
         "name": "CNBC TV18 Economy",
-        "url": "https://www.cnbctv18.com/rss/economy/",
+        "url": "https://www.cnbctv18.com/commonfeeds/v1/cne/rss/economy.xml",
         "weight": 1.8,
     },
 ]
@@ -845,16 +840,26 @@ def _impact_article(a: dict) -> int:
         r"buy, sell or hold|stocks to watch",
         text,
     ):
-        cap = 30
+        # Exception: if the article has strong directional sentiment and
+        # high relevance, it may still be market-moving for options.
+        has_strong_sentiment = abs(float(a.get("score") or 0)) >= 3
+        has_high_relevance = float(a.get("relevance") or 0) >= 70
+        if has_strong_sentiment and has_high_relevance:
+            cap = None  # Allow full scoring for sentiment-driven stock moves
+        else:
+            cap = 40  # Reduced from 30: still limits pure stock-pick noise
     elif re.search(r"ipo|initial public offering|anchor investor|public issue", text) and not is_index:
-        # Single-stock IPO/fundraise noise — keeps NSE/BSE-exchange stories above.
-        cap = 45
+        # Single-stock IPO/fundraise noise — keep cap but raise it.
+        cap = 55  # Raised from 45: IPOs can move sentiment
     else:
         cap = None
 
     catw = max((CATEGORY_IMPACT.get(c, 1.2) for c in cats), default=1.2)
     # Single-stock / sector-only stories move far less than whole-market macro.
-    if not is_index and not (cats & MACRO_CATS):
+    # But if the article has strong directional sentiment and high relevance,
+    # it can still move market sentiment for options buyers — keep impact meaningful.
+    is_single_stock = not is_index and not (cats & MACRO_CATS)
+    if is_single_stock and not (abs(float(a.get("score") or 0)) >= 3 and float(a.get("relevance") or 0) >= 70):
         catw *= 0.5
     # An article that carries no directional read is unlikely to move markets.
     if a.get("sentiment") == "NEUTRAL" and not is_index and not (cats & MACRO_CATS):
@@ -948,22 +953,43 @@ NEWS_STATE_UNAVAILABLE = "NEWS SOURCE UNAVAILABLE"
 NEWS_STATE_PARTIAL = "PARTIAL SOURCE FAILURE"
 
 
+# Shared copy of SOURCE_HEALTH. The RSS fetch runs in Celery (refresh every
+# 3 min) while the page is served by Daphne, so a process-local dict left the
+# page permanently on "no observation" — it showed NEWS AVAILABLE while half
+# the feeds were failing. TTL is a few refresh cycles: a missing key again
+# means "not observed", never "all failed".
+SOURCE_HEALTH_CACHE_KEY = "news_engine:source_health_v1"
+SOURCE_HEALTH_CACHE_TTL = 60 * 15
+
+
 def _set_source_health(rows: list) -> None:
     ok = sum(1 for r in rows if r.get("status") == "OK")
     SOURCE_HEALTH["rows"] = sorted(rows, key=lambda r: r.get("source") or "")
     SOURCE_HEALTH["checked_at"] = timezone.now().isoformat()
     SOURCE_HEALTH["sources_ok"] = ok
     SOURCE_HEALTH["sources_failed"] = max(len(rows) - ok, 0)
+    try:
+        cache.set(SOURCE_HEALTH_CACHE_KEY, dict(SOURCE_HEALTH), SOURCE_HEALTH_CACHE_TTL)
+    except Exception:
+        pass
 
 
 def get_source_health() -> dict:
-    """Return the last observed per-source fetch health (descriptive only)."""
+    """Return the last observed per-source fetch health (descriptive only) —
+    the newest of this process's own fetch and the shared copy."""
+    snap = SOURCE_HEALTH
+    try:
+        shared = cache.get(SOURCE_HEALTH_CACHE_KEY)
+        if shared and (shared.get("checked_at") or "") > (snap.get("checked_at") or ""):
+            snap = shared
+    except Exception:
+        pass
     return {
-        "checked_at": SOURCE_HEALTH["checked_at"],
-        "sources_total": SOURCE_HEALTH["sources_total"],
-        "sources_ok": SOURCE_HEALTH["sources_ok"],
-        "sources_failed": SOURCE_HEALTH["sources_failed"],
-        "rows": [dict(r) for r in SOURCE_HEALTH["rows"]],
+        "checked_at": snap["checked_at"],
+        "sources_total": len(RSS_FEEDS),
+        "sources_ok": snap["sources_ok"],
+        "sources_failed": snap["sources_failed"],
+        "rows": [dict(r) for r in snap["rows"]],
         "version": NEWS_STATE_VERSION,
     }
 
@@ -1007,11 +1033,12 @@ def _fetch_feed(feed_cfg: dict):
     """
     name = feed_cfg["name"]
     try:
+        # feedparser's own identity (an honest RSS-reader UA). The custom
+        # "TradeAssist/2.0 (market intelligence bot)" string was 403-blocked
+        # by MoneyControl's CDN; we do not impersonate a browser.
         feed = feedparser.parse(
             feed_cfg["url"],
-            request_headers={
-                "User-Agent": "TradeAssist/2.0 (market intelligence bot)"
-            },
+            request_headers={"User-Agent": feedparser.USER_AGENT},
         )
         if feed.bozo and not feed.entries:
             return (

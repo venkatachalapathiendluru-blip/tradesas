@@ -121,6 +121,16 @@ class AutoTradeProfile(models.Model):
     lots_per_trade = models.IntegerField(default=1)
     max_open_trades = models.IntegerField(default=2)
     daily_loss_limit = models.DecimalField(max_digits=8, decimal_places=2, default=3000)
+    # Daily profit goal. NULL = follow the platform default
+    # (settings.AUTOTRADE_DEFAULT_DAILY_TARGET); a number is this user's own goal.
+    # Once realised P&L reaches it, new entries stop for the rest of the day.
+    daily_profit_target = models.DecimalField(
+        max_digits=8, decimal_places=2, null=True, blank=True,
+        help_text="Own daily profit goal in rupees; empty = platform default",
+    )
+    # Latch: the day the goal was reached. Keeps trading stopped even if a
+    # trade closing later in the day pulls realised P&L back under the goal.
+    target_reached_on = models.DateField(null=True, blank=True)
     min_confidence = models.CharField(
         max_length=8, choices=CONF_CHOICES, default="HIGH"
     )
@@ -252,6 +262,42 @@ class AutoTradeProfile(models.Model):
         self.reset_daily_pnl_if_needed()
         return float(self.daily_pnl) > -float(self.daily_loss_limit)
 
+    # ── Daily profit goal ────────────────────────────────────────────────────
+    @staticmethod
+    def system_daily_target() -> float:
+        from django.conf import settings
+
+        return max(float(getattr(settings, "AUTOTRADE_DEFAULT_DAILY_TARGET", 0) or 0), 0.0)
+
+    @staticmethod
+    def system_daily_loss_limit() -> float:
+        from django.conf import settings
+
+        return max(float(getattr(settings, "AUTOTRADE_DEFAULT_DAILY_LOSS", 3000) or 3000), 500.0)
+
+    @property
+    def target_is_custom(self) -> bool:
+        return self.daily_profit_target is not None
+
+    def effective_daily_target(self) -> float:
+        """Rupee goal in force for this user (0 = no goal)."""
+        if self.daily_profit_target is not None:
+            return max(float(self.daily_profit_target), 0.0)
+        return self.system_daily_target()
+
+    def target_reached(self) -> bool:
+        """True once today's realised P&L met the goal (latched for the day)."""
+        self.reset_daily_pnl_if_needed()
+        today = timezone.now().date()
+        if self.target_reached_on == today:
+            return True
+        goal = self.effective_daily_target()
+        if goal > 0 and float(self.daily_pnl) >= goal:
+            self.target_reached_on = today
+            self.save(update_fields=["target_reached_on"])
+            return True
+        return False
+
     def within_consecutive_loss_limit(self):
         return self.consecutive_losses < self.max_consecutive_losses
 
@@ -268,6 +314,12 @@ class AutoTradeProfile(models.Model):
             )
         if not self.within_loss_limit():
             return False, f"Daily loss limit ₹{self.daily_loss_limit} reached"
+        if self.target_reached():
+            return (
+                False,
+                f"Daily profit target ₹{self.effective_daily_target():,.0f} reached — "
+                "trading resumes tomorrow",
+            )
         if not self.within_consecutive_loss_limit():
             return (
                 False,
@@ -287,6 +339,7 @@ class AutoTradeProfile(models.Model):
         else:
             self.consecutive_losses = 0
         self.save(update_fields=["trades_today", "daily_pnl", "consecutive_losses"])
+        self.target_reached()  # latch the moment the goal is met
 
     def index_list(self):
         return [i.strip().upper() for i in self.indices.split(",") if i.strip()]

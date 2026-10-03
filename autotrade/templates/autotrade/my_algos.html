@@ -264,9 +264,20 @@
   {% else %}
   <div class="empty-state">
     <div class="empty-icon">🤖</div>
+    {% if other_mode_count %}
+    <div class="empty-title">No {{ paper_mode|yesno:"Virtual,Live" }} Bots</div>
+    <div class="empty-sub">
+      You have {{ other_mode_count }} bot{{ other_mode_count|pluralize }} running in
+      <b>{{ other_mode_label }}</b> mode. Switch modes to see {{ other_mode_count|pluralize:"it,them" }}.
+    </div>
+    <button class="ma-btn" onclick="setMode('{% if paper_mode %}live{% else %}virtual{% endif %}')">
+      Switch to {{ other_mode_label }} mode →
+    </button>
+    {% else %}
     <div class="empty-title">No Algos Deployed Yet</div>
     <div class="empty-sub">Deploy an algo from the marketplace to start automated trading.<br>Algos observe market signals every 5 minutes and trade automatically.</div>
     <a href="{% url 'autotrade:prebuilt_overview' %}" class="ma-btn">Browse Algo Marketplace</a>
+    {% endif %}
   </div>
   {% endif %}
 
@@ -393,13 +404,43 @@ function showCountdown(target, el) {
 updateMarketStatus();
 setInterval(updateMarketStatus, 1000);
 
-// ── Mode toggle ────────────────────────────────────────
+// ── Mode toggle ────────────────────────────────────────────────────────
+// Goes through go_live / switch_to_virtual — the endpoints that actually flip
+// AutoTradeProfile.paper_mode + every deployment. set-mode is display-only and
+// used to leave this list empty ("no algos") while paper bots still existed.
 function setMode(m) {
-  document.getElementById('btn-virtual').classList.toggle('active', m==='virtual');
-  document.getElementById('btn-live').classList.toggle('active', m==='live');
-  // reload page with mode set in session via API
-  fetch('/autotrade/api/set-mode/', {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({mode: m==='live'?'LIVE':'VIRTUAL'})})
-    .then(()=> location.reload()).catch(()=>{});
+  var live = m === 'live';
+  var btnLive = document.getElementById('btn-live');
+  var btnVirt = document.getElementById('btn-virtual');
+  var prev = btnLive.classList.contains('active') ? 'live' : 'virtual';
+  if (live === (prev === 'live')) return;
+
+  if (live && !confirm('⚠️ Switch to LIVE trading?\n\nReal money will be used for orders placed on high-confidence signals.\n\nMake sure your broker account has sufficient funds.')) return;
+  if (!live && !confirm('Switch to Virtual/Paper mode? No real orders will be placed.')) return;
+
+  btnLive.disabled = btnVirt.disabled = true;
+  var url = live ? '/autotrade/api/go-live/' : '/autotrade/api/switch-virtual/';
+  fetch(url, {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({confirm:true})})
+    .then(r=>r.json().then(d=>({httpOk:r.ok, d:d})))
+    .then(function(res){
+      btnLive.disabled = btnVirt.disabled = false;
+      if(res.httpOk && res.d.ok){ toast(res.d.message || 'Mode switched'); setTimeout(()=>location.reload(), 1200); }
+      else {
+        // revert the toggle so it always reflects the real persisted mode
+        btnLive.classList.toggle('active', prev==='live');
+        btnVirt.classList.toggle('active', prev==='virtual');
+        toast('⛔ ' + (res.d.error || 'Mode switch failed'), false);
+        if(res.d.step === 'broker' || res.d.step === 'connect') {
+          setTimeout(()=>{ location.href = '/autotrade/broker-setup/'; }, 1800);
+        }
+      }
+    })
+    .catch(()=>{
+      btnLive.disabled = btnVirt.disabled = false;
+      btnLive.classList.toggle('active', prev==='live');
+      btnVirt.classList.toggle('active', prev==='virtual');
+      toast('Network error', false);
+    });
 }
 
 // ── P&L auto-refresh ──────────────────────────────────
@@ -433,7 +474,10 @@ function doStop() {
   if(!stopDepId) return;
   fetch(`/autotrade/api/deployment/${stopDepId}/restart/`, {method:'POST', headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'}, body: JSON.stringify({action:'stop'})})
     .then(r=>r.json()).then(d=>{
-      if(d.ok||d.status) { toast('Strategy stopped'); closeStop(); setTimeout(()=>location.reload(), 1000); }
+      if(d.ok){
+        toast(d.open_positions ? 'Stopped — ' + d.open_positions + ' open position(s) still monitored' : 'Strategy stopped');
+        closeStop(); setTimeout(()=>location.reload(), 1000);
+      }
       else { toast(d.error||'Error', false); closeStop(); }
     }).catch(()=>{ toast('Network error', false); closeStop(); });
 }

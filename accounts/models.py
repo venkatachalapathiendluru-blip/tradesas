@@ -81,6 +81,26 @@ class TrialGuard(models.Model):
         return f"TrialGuard({self.user.email}, flagged={self.flagged})"
 
 
+def entitled_user_ids():
+    """IDs of active users with full (Pro) access: a paid plan or a running
+    trial (Subscription.is_active), plus every superuser/staff account even
+    without a Subscription row. Alert fan-outs used raw status="active" +
+    plan in (monthly, yearly) filters, which dropped trial, lifetime, daily
+    and institutional subscribers and admins."""
+    ids = set(
+        User.objects.filter(is_active=True)
+        .filter(models.Q(is_superuser=True) | models.Q(is_staff=True))
+        .values_list("id", flat=True)
+    )
+    for sub in Subscription.objects.select_related("user").filter(user__is_active=True):
+        try:
+            if sub.is_active:
+                ids.add(sub.user_id)
+        except Exception:
+            continue
+    return ids
+
+
 class Subscription(models.Model):
     # ── Active billing plans ───────────────────────────────────────────────────
     PLAN_FREE      = "free"

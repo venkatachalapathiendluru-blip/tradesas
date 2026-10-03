@@ -1201,18 +1201,19 @@ def notify_ai_eod_summary(summaries: list, trade_date) -> None:
     date_str = trade_date.strftime("%d %b %Y") if hasattr(trade_date, "strftime") else str(trade_date)
 
     try:
-        from accounts.models import UserProfile, Subscription
+        from accounts.models import UserProfile, entitled_user_ids
 
-        # Fetch Pro telegram IDs
-        pro_users = (
-            Subscription.objects.filter(
-                status="active",
-                plan__in=("monthly", "yearly", "lifetime"),
-            )
-            .select_related("user__userprofile")
-            .values_list("user__userprofile__telegram_chat_id", flat=True)
-        )
-        pro_chat_ids = [cid for cid in pro_users if cid]
+        # Pro telegram IDs (paid, trial, admins). The old filter joined
+        # `user__userprofile`, but the reverse accessor is `profile`, so it
+        # raised and nobody got the EOD summary.
+        pro_chat_ids = [
+            cid
+            for cid in UserProfile.objects.filter(user_id__in=entitled_user_ids())
+            .exclude(telegram_chat_id__isnull=True)
+            .exclude(telegram_chat_id="")
+            .values_list("telegram_chat_id", flat=True)
+            if cid
+        ]
     except Exception as e:
         logger.warning("notify_ai_eod_summary: could not fetch Pro users: %s", e)
         pro_chat_ids = []

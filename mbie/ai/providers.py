@@ -112,6 +112,8 @@ class NVIDIAProvider:
             payload["temperature"] = request.temperature
         if request.max_tokens is not None:
             payload["max_tokens"] = request.max_tokens
+        if getattr(request, "enable_thinking", None) is not None:
+            payload["chat_template_kwargs"] = {"enable_thinking": bool(request.enable_thinking)}
 
         headers = {
             "Authorization": f"Bearer {self._api_key}",

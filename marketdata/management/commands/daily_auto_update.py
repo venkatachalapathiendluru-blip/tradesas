@@ -63,19 +63,6 @@ def compute_sniper_levels():
     compute_and_store_sniper()
 
 
-def detect_reversals():
-    from option_reversal.views import detect_option_reversals
-
-    for index in ["NIFTY", "SENSEX"]:
-        try:
-            result = detect_option_reversals(
-                index, interval="1d", min_confirmation_bars=2
-            )
-            print(f"    {index}: {len(result)} new signals")
-        except Exception as e:
-            print(f"    {index} reversal error: {e}")
-
-
 def track_outcomes():
     call_command("track_signal_outcomes", verbosity=0)
 
@@ -150,13 +137,11 @@ class Command(BaseCommand):
             _step("Market data sync", sync_market_data)
             print("\n[2] Compute sniper levels...")
             _step("Sniper levels", compute_sniper_levels)
-            print("\n[3] Detect reversal signals...")
-            _step("Reversal detection", detect_reversals)
-            print("\n[4] Evaluate signal outcomes...")
+            print("\n[3] Evaluate signal outcomes...")
             _step("Outcome tracking", track_outcomes)
-            print("\n[5] Scan candlestick patterns...")
+            print("\n[4] Scan candlestick patterns...")
             _step("Pattern scan", scan_patterns)
-            print("\n[6] Generate next-day trade plans...")
+            print("\n[5] Generate next-day trade plans...")
             _step("Trade plan", generate_trade_plan)
 
         elif mode == "full":
@@ -165,9 +150,7 @@ class Command(BaseCommand):
             _step("Market data sync", sync_market_data)
             print("\n[2] Compute sniper levels...")
             _step("Sniper levels", compute_sniper_levels)
-            print("\n[3] Detect reversal signals...")
-            _step("Reversal detection", detect_reversals)
-            print("\n[4] Evaluate signal outcomes...")
+            print("\n[3] Evaluate signal outcomes...")
             _step("Outcome tracking", track_outcomes)
             print("\n[5] Scan candlestick patterns...")
             _step("Pattern scan", scan_patterns)

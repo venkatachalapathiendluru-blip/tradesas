@@ -22,7 +22,31 @@ def _isolated_test_cache():
     caches["default"]["LOCATION"] = os.getenv("TEST_REDIS_URL", "redis://localhost:6379/15")
     caches["default"]["KEY_PREFIX"] = "ta_test"
     with override_settings(CACHES=caches):
+        # django-ratelimit counters live in this (persistent) cache. Without a
+        # reset they carry over between pytest runs: after a few full-suite runs
+        # in the same hour the 120/h AI-chat limit is spent and ~40 tests get a
+        # 403 page instead of JSON.
+        from django.core.cache import cache
+
+        try:
+            cache.delete_pattern("rl:*")
+        except Exception:
+            pass
         yield
+
+
+@pytest.fixture(autouse=True)
+def _trading_day_for_order_paths(request, monkeypatch):
+    """Order paths refuse new trades on weekends / exchange holidays
+    (marketdata.holidays.closed_day_reason). Tests must not depend on the date
+    the suite happens to run on, so the closed-day gate reports "open" unless
+    a test opts in with @pytest.mark.real_calendar."""
+    if request.node.get_closest_marker("real_calendar"):
+        yield
+        return
+    monkeypatch.setattr("marketdata.holidays.closed_day_reason", lambda day=None: "")
+    monkeypatch.setattr("marketdata.holidays.holiday_name", lambda d: "")
+    yield
 
 
 @pytest.fixture

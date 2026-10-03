@@ -81,11 +81,17 @@ def _ui_payload(briefing, lang: str) -> dict:
         "confidence": briefing.confidence,
         "affected_assets": briefing.affected_assets or [],
         "summary": briefing.summary_for(lang),
-        "why_it_matters": briefing.why_it_matters,
+        "why_it_matters": (
+            ((briefing.localized or {}).get(_why_key(lang)) or "").strip()
+            if localized else ""
+        ) or briefing.why_it_matters,
         "analyzed_at": briefing.analyzed_at,
         "prompt_version": briefing.prompt_version,
         "is_localized": localized,
         "localized_language": lang if localized else "",
+        # Reader picked a language whose translation is still being generated
+        "translating": lang != "en" and not localized and status == NewsAIBriefing.STATUS_COMPLETED,
+        "language_native": config.LANGUAGES_NATIVE.get(lang, lang),
     }
     if status == NewsAIBriefing.STATUS_COMPLETED and not payload["summary"]:
         payload["status"] = "PENDING"
@@ -331,6 +337,7 @@ def analyse_pending(limit: int = None, lookback_h: int = config.DEFAULT_LOOKBACK
             continue
         if status == NewsAIBriefing.STATUS_COMPLETED:
             out["completed"] += 1
+            out["translations_queued"] = out.get("translations_queued", 0) + pretranslate(item)
         elif status == NewsAIBriefing.STATUS_SKIPPED:
             out["skipped"] += 1
         else:
@@ -340,10 +347,93 @@ def analyse_pending(limit: int = None, lookback_h: int = config.DEFAULT_LOOKBACK
 
 # ── Localisation (lazy, cached per language) ─────────────────────────────────
 
-def localize_summary(briefing_id: int, lang: str) -> bool:
-    """Translate an existing briefing into *lang* and cache it. No-op if present.
+# Unicode block per target language. Indic letters outside the target block
+# mean the model drifted into another script (seen: Hindi/Bengali/Malayalam
+# words inside Telugu output).
+_SCRIPT_BLOCKS = {
+    "hi": (0x0900, 0x097F),
+    "ta": (0x0B80, 0x0BFF),
+    "te": (0x0C00, 0x0C7F),
+    "kn": (0x0C80, 0x0CFF),
+    "ml": (0x0D00, 0x0D7F),
+}
 
-    Called from a background task only. Returns True when a new translation was
+
+def _script_ok(text: str, code: str, min_share: float = 1.0) -> bool:
+    """True when the Indic letters in *text* are (almost) all in *code*'s script."""
+    block = _SCRIPT_BLOCKS.get(code)
+    if not block:
+        return True
+    lo, hi = block
+    indic = [ch for ch in text if 0x0900 <= ord(ch) <= 0x0DFF]
+    if not indic:
+        return False
+    in_target = sum(1 for ch in indic if lo <= ord(ch) <= hi)
+    return in_target / len(indic) >= min_share
+
+
+def _looks_degenerate(text: str) -> bool:
+    """True for looping output, e.g. one word repeated over and over."""
+    words = text.split()
+    if len(words) < 6:
+        return False
+    run = best = 1
+    for a, b in zip(words, words[1:]):
+        run = run + 1 if a == b else 1
+        best = max(best, run)
+    return best >= 4 or len(set(words)) / len(words) < 0.4
+
+
+def _why_key(code: str) -> str:
+    """Key for the translated "why it matters" text inside ``localized``."""
+    return f"{code}:why"
+
+
+def needs_localization(briefing, code: str) -> bool:
+    """True while the summary or the "why it matters" text lacks *code*."""
+    if not briefing.has_language(code):
+        return True
+    return bool((briefing.why_it_matters or "").strip()) and not (
+        (briefing.localized or {}).get(_why_key(code)) or ""
+    ).strip()
+
+
+def _translate(text: str, code: str) -> str:
+    """Translate *text* into *code*; "" when every attempt fails validation.
+
+    Reasoning is switched off: with it on, Nemotron spent the whole token
+    budget "thinking" and ~half the translations came back empty. Up to three
+    attempts cover a transient empty reply, output drifting into another
+    script, or a repetition loop.
+    """
+    for attempt in (1, 2, 3):
+        try:
+            out, _, _ = generate(
+                prompts.LOCALIZE_SYSTEM_PROMPT,
+                prompts.build_localize_prompt(text, config.LANGUAGES[code]),
+                max_tokens=600,
+                thinking=False,
+            )
+        except NewsAIUnavailable as exc:
+            logger.warning("news_ai: localisation %s unavailable, attempt %d (%s)", code, attempt, str(exc)[:80])
+            if "rate_limit" in str(exc) and attempt < 3:
+                import time
+
+                time.sleep(8 * attempt)   # NVIDIA free tier ≈40 req/min, shared
+            continue
+        candidate = " ".join(out.split())[: config.SUMMARY_MAX_CHARS].strip()
+        if candidate and _script_ok(candidate, code) and not _looks_degenerate(candidate):
+            return candidate
+        logger.warning("news_ai: localisation %s rejected, attempt %d (wrong script / empty / loop)", code, attempt)
+    return ""
+
+
+def localize_summary(briefing_id: int, lang: str) -> bool:
+    """Translate a briefing's summary and "why it matters" into *lang*.
+
+    Called from a background task only. Each part is cached as soon as it
+    succeeds, so a partial failure is retried on the next page view without
+    redoing the part that already worked. Returns True when anything new was
     stored.
     """
     code = config.normalise_language(lang)
@@ -355,33 +445,103 @@ def localize_summary(briefing_id: int, lang: str) -> bool:
         return False
     if briefing.status != NewsAIBriefing.STATUS_COMPLETED or not briefing.summary_en:
         return False
-    if briefing.has_language(code):
+    if not needs_localization(briefing, code):
         return False
 
+    localized = dict(briefing.localized or {})
+    stored = False
     try:
-        text, _, _ = generate(
-            prompts.LOCALIZE_SYSTEM_PROMPT,
-            prompts.build_localize_prompt(briefing.summary_en, config.LANGUAGES[code]),
-            max_tokens=400,
-        )
-    except NewsAIUnavailable as exc:
-        logger.info("news_ai: localisation unavailable (%s)", str(exc)[:80])
-        return False
+        if not briefing.has_language(code):
+            text = _translate(briefing.summary_en, code)
+            if text:
+                localized[code] = text
+                stored = True
+        why = (briefing.why_it_matters or "").strip()
+        if why and not (localized.get(_why_key(code)) or "").strip():
+            text = _translate(why, code)
+            if text:
+                localized[_why_key(code)] = text
+                stored = True
     except Exception as exc:
         logger.warning("news_ai: localisation raised (%s)", type(exc).__name__)
+    if not stored:
         return False
-
-    translated = " ".join(text.split())[: config.SUMMARY_MAX_CHARS].strip()
-    if not translated:
-        return False
-    localized = dict(briefing.localized or {})
-    localized[code] = translated
     try:
         with transaction.atomic():
             NewsAIBriefing.objects.filter(pk=briefing.pk).update(localized=localized)
     except IntegrityError:
         return False
     return True
+
+
+def pretranslate_languages() -> list:
+    """Languages every relevant new story is translated into on arrival.
+
+    settings.NEWS_AI_PRETRANSLATE_LANGS (default ["te"]); [] turns it off and
+    translation falls back to on-demand (first reader in that language).
+    """
+    from django.conf import settings
+
+    langs = getattr(settings, "NEWS_AI_PRETRANSLATE_LANGS", ["te"]) or []
+    return [c for c in (config.normalise_language(x) for x in langs) if c != "en"]
+
+
+def pretranslate(item, force: bool = False) -> int:
+    """Queue stored translations for a freshly analysed story.
+
+    Only market-relevant stories (NewsFlowItem.is_market_relevant, or AI
+    relevance HIGH/MEDIUM) are translated up front — ~1,400 stories a day
+    arrive and most are not market news, so translating all of them would
+    double the model calls for text nobody reads. *force* skips that filter
+    (used for the story currently shown in the site-wide alert).
+    """
+    try:
+        briefing = NewsAIBriefing.objects.filter(item=item).first()
+    except Exception:
+        return 0
+    if not briefing or briefing.status != NewsAIBriefing.STATUS_COMPLETED:
+        return 0
+    relevant = bool(getattr(item, "is_market_relevant", False)) or (
+        briefing.market_relevance in ("HIGH", "MEDIUM")
+    )
+    if not (relevant or force):
+        return 0
+    return sum(queue_localizations([briefing], code) for code in pretranslate_languages())
+
+
+def pretranslate_sweep(hours: int = 24, limit: int = 30) -> int:
+    """Queue missing translations for recent market-relevant stories.
+
+    Runs every 10 min (beat). Catches stories whose on-arrival translation
+    failed (rate limit, provider down) so every relevant story ends up stored
+    in each pretranslate language without anyone opening the page. *limit*
+    keeps one sweep inside the NVIDIA rate budget.
+    """
+    from datetime import timedelta
+
+    from django.db.models import Q
+    from django.utils import timezone
+
+    langs = pretranslate_languages()
+    if not langs or not is_enabled():
+        return 0
+    recent = (
+        NewsAIBriefing.objects.select_related("item")
+        .filter(status=NewsAIBriefing.STATUS_COMPLETED,
+                item__first_seen__gte=timezone.now() - timedelta(hours=hours))
+        .filter(Q(item__is_market_relevant=True) | Q(market_relevance__in=("HIGH", "MEDIUM")))
+        .order_by("-item__first_seen")
+    )
+    queued = 0
+    for code in langs:
+        todo = []
+        for b in recent.iterator():
+            if needs_localization(b, code):
+                todo.append(b)
+                if len(todo) >= limit:
+                    break
+        queued += queue_localizations(todo, code)
+    return queued
 
 
 def queue_localizations(briefings, lang: str) -> int:
@@ -395,7 +555,7 @@ def queue_localizations(briefings, lang: str) -> int:
         return 0
     queued = 0
     for briefing in briefings or []:
-        if briefing.has_language(code):
+        if not needs_localization(briefing, code):
             continue
         try:
             from marketdata.tasks import localize_news_ai
