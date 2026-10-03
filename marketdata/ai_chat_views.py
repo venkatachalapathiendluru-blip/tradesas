@@ -36,9 +36,11 @@ from django.views.decorators.http import require_POST, require_GET
 from marketdata.ai_chat_data import (
     build_briefing_answer,
     build_greeting,
+    build_help_answer,
     build_market_context_block,
     build_pnl_answer,
     build_positions_answer,
+    build_project_info_answer,
     build_risk_answer,
     build_signal_answer,
     build_sizing_answer,
@@ -133,6 +135,12 @@ def _instant_answer(routed: dict, user, text: str):
         snap = collect_market_snapshot()
         yield from _stream_plain(build_greeting(lang, snap.get("phase", "…")))
 
+    elif intent == "PROJECT_INFO":
+        yield from _stream_plain(build_project_info_answer(lang))
+
+    elif intent == "HELP":
+        yield from _stream_plain(build_help_answer(lang))
+
     elif intent == "GLOSSARY":
         snap = collect_market_snapshot()
         term = text.lower()
@@ -201,6 +209,8 @@ def _instant_answer(routed: dict, user, text: str):
 _STATUS_FOR_INTENT = {
     "GREETING": "…",
     "GLOSSARY": "…",
+    "PROJECT_INFO": "Loading project info…",
+    "HELP": "Loading help…",
     "USER_PNL": "Fetching your closed trades for that day…",
     "USER_TRADES": "Loading your trades…",
     "USER_POSITIONS": "Checking your open positions…",

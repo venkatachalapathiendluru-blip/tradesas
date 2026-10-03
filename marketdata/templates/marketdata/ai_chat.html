@@ -143,6 +143,14 @@
         <div class="msg-role">TradeAssist AI</div>
         <div class="msg-text" style="background:none;border:none;padding:0;">
           <div class="quick-grid" id="quick-grid">
+            <button class="qp-card" type="button" data-q="What is this project?">
+              <span class="qp-ic">ⓘ</span><span class="qp-t">About this platform</span>
+              <span class="qp-d">What TradeAssist Pro does and how it works.</span>
+            </button>
+            <button class="qp-card" type="button" data-q="Help">
+              <span class="qp-ic">?</span><span class="qp-t">Help</span>
+              <span class="qp-d">Everything I can help you with.</span>
+            </button>
             <button class="qp-card" type="button" data-q="Give me today's briefing">
               <span class="qp-ic">☀</span><span class="qp-t">Today's briefing</span>
               <span class="qp-d">Market + signals + your P&L in one look.</span>
@@ -201,6 +209,14 @@
   </div>
 </div>
 
+<!-- ══ Floating action bar ══ -->
+<div id="chat-fab" style="position:fixed;bottom:20px;right:20px;display:flex;gap:8px;z-index:1000;">
+  <button id="clear-chat-btn" title="Clear conversation" style="background:var(--card);border:1px solid var(--border-2);color:var(--t2);border-radius:10px;padding:8px 12px;font-size:11px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:5px;transition:.15s;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:14px;height:14px;"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"/></svg>
+    Clear
+  </button>
+</div>
+
 <script>
 (function () {
   'use strict';
@@ -214,6 +230,57 @@
   var _streamOn = {{ ai_stream_enabled|yesno:"true,false" }};
   var _fastModel = '{{ ai_fast_model }}';
   var _mainModel = '{{ ai_model }}';
+  var _lastIntent = '';
+
+  // ── localStorage persistence ──
+  var _storageKey = 'tradeassist_chat_history';
+  function saveHistory() {
+    try { localStorage.setItem(_storageKey, JSON.stringify(_history.slice(-20))); } catch (e) {}
+  }
+  function loadHistory() {
+    try {
+      var raw = localStorage.getItem(_storageKey);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          _history = parsed;
+          _history.forEach(function (m) {
+            appendMsg(m.role, esc(m.content).replace(/\n/g, '<br>'));
+          });
+        }
+      }
+    } catch (e) {}
+  }
+  function clearHistory() {
+    _history = [];
+    try { localStorage.removeItem(_storageKey); } catch (e) {}
+    wrap.innerHTML = '';
+    var welcome = document.createElement('div');
+    welcome.className = 'msg assistant';
+    welcome.innerHTML = '<div class="msg-avatar">AI</div><div class="msg-body">' +
+      '<div class="msg-role">TradeAssist AI</div>' +
+      '<div class="msg-text" style="background:none;border:none;padding:0;">' +
+      '<div class="quick-grid" id="quick-grid">' +
+      '<button class="qp-card" type="button" data-q="What is this project?"><span class="qp-ic">ⓘ</span><span class="qp-t">About this platform</span><span class="qp-d">What TradeAssist Pro does and how it works.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Help"><span class="qp-ic">?</span><span class="qp-t">Help</span><span class="qp-d">Everything I can help you with.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Give me today\'s briefing"><span class="qp-ic">☀</span><span class="qp-t">Today\'s briefing</span><span class="qp-d">Market + signals + your P&L in one look.</span></button>' +
+      '<button class="qp-card" type="button" data-q="What was my P&L yesterday?"><span class="qp-ic">₹</span><span class="qp-t">My P&amp;L</span><span class="qp-d">Yesterday\'s trades, wins/losses, report.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Risk check"><span class="qp-ic">⚠</span><span class="qp-t">Risk check</span><span class="qp-d">Open positions, limits, paper mode.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Review my recent trades"><span class="qp-ic">▤</span><span class="qp-t">Review trades</span><span class="qp-d">Recent closed trades and why they won/lost.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Why did my last trade lose?"><span class="qp-ic">◎</span><span class="qp-t">Why did it lose?</span><span class="qp-d">Episode evidence: divergence, MFE/MAE, decision quality.</span></button>' +
+      '<button class="qp-card" type="button" data-q="Show recurring failure patterns"><span class="qp-ic">↻</span><span class="qp-t">Failure patterns</span><span class="qp-d">Recurring patterns, lessons and learning candidates.</span></button>' +
+      '</div></div></div>';
+    wrap.appendChild(welcome);
+    var qg = $('quick-grid');
+    if (qg) {
+      qg.addEventListener('click', function (e) {
+        var btn = e.target.closest('.qp-card');
+        if (!btn) return;
+        input.value = btn.getAttribute('data-q');
+        sendMessage();
+      });
+    }
+  }
 
   var $ = function (id) { return document.getElementById(id); };
   var wrap = $('chat-messages');
@@ -340,6 +407,56 @@
     return div;
   }
 
+  // ── Feedback buttons ──
+  function appendFeedback(el) {
+    var holder = el.querySelector('.msg-text');
+    if (!holder) return;
+    var fb = document.createElement('div');
+    fb.style.cssText = 'display:flex;gap:6px;margin-top:8px;';
+    fb.innerHTML = '<button class="fb-btn" data-fb="up" title="Helpful" style="background:var(--card);border:1px solid var(--border-2);color:var(--t3);border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;">👍</button>' +
+      '<button class="fb-btn" data-fb="down" title="Not helpful" style="background:var(--card);border:1px solid var(--border-2);color:var(--t3);border-radius:6px;padding:3px 8px;font-size:10px;cursor:pointer;">👎</button>';
+    holder.appendChild(fb);
+    fb.addEventListener('click', function (e) {
+      var btn = e.target.closest('.fb-btn');
+      if (!btn) return;
+      fb.innerHTML = '<span style="font-size:10px;color:var(--t3);">Thanks for feedback!</span>';
+    });
+  }
+
+  // ── Suggested follow-ups ──
+  function appendSuggestions(el, intent) {
+    var suggestions = {
+      "PROJECT_INFO": ["Give me today's briefing", "What is VIX?", "Help"],
+      "HELP": ["What was my P&L yesterday?", "Risk check", "Explain the latest NIFTY signal"],
+      "GREETING": ["Give me today's briefing", "What is this platform?"],
+      "GLOSSARY": ["What is PCR?", "Explain Delta", "What is Max Pain?"],
+      "USER_PNL": ["Risk check", "Review my trades", "Give me today's briefing"],
+      "USER_TRADES": ["Why did my last trade lose?", "Risk check", "Show failure patterns"],
+      "USER_POSITIONS": ["Risk check", "What is my P&L today?"],
+      "USER_RISK": ["What was my P&L yesterday?", "Review my trades"],
+      "POSITION_SIZING": ["What was my P&L yesterday?", "Risk check"],
+      "MARKET_CONTEXT": ["Give me today's briefing", "Explain the latest signal"],
+      "SIGNAL_ANALYSIS": ["Why did it lose?", "What is my P&L?", "Risk check"],
+      "BRIEFING": ["Risk check", "Review my trades", "What is VIX?"],
+    };
+    var items = suggestions[intent] || ["Give me today's briefing", "Help", "Risk check"];
+    var holder = el.querySelector('.msg-text');
+    if (!holder) return;
+    var sug = document.createElement('div');
+    sug.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;';
+    items.forEach(function (q) {
+      var btn = document.createElement('button');
+      btn.textContent = q;
+      btn.style.cssText = 'background:var(--card);border:1px solid var(--border-2);color:var(--blue);border-radius:6px;padding:4px 10px;font-size:10px;font-weight:600;cursor:pointer;transition:.12s;';
+      btn.addEventListener('click', function () {
+        input.value = q;
+        sendMessage();
+      });
+      sug.appendChild(btn);
+    });
+    holder.appendChild(sug);
+  }
+
   // ── Streaming bubble ──
   function showStreamBubble() {
     var div = document.createElement('div');
@@ -376,6 +493,11 @@
     _pendingFacts = null;
     var txt = _streamMd.trim();
     _history.push({ role: 'assistant', content: txt || '(no response)' });
+    if (_streamEl) {
+      appendFeedback(_streamEl);
+      appendSuggestions(_streamEl, _lastIntent);
+    }
+    saveHistory();
     _streamEl = null;
     _streamMd = '';
   }
@@ -420,6 +542,7 @@
     switch (ev.type) {
       case 'meta':
         setBadge(ev.provider, ev.model);
+        _lastIntent = ev.intent || '';
         metaLine('<span class="streaming-dot"></span> ' + (ev.provider || '') + (ev.model ? ' · ' + ev.model.split('/').pop() : '') +
           ' · ' + (ev.route === 'instant' ? 'instant data answer' : ev.route) +
           (ev.intent ? ' · ' + ev.intent : ''));
@@ -681,11 +804,22 @@
     if (open && !panel.hasChildNodes()) loadContext(true);
   });
 
+  // ── Clear chat ──
+  var clearBtn = $('clear-chat-btn');
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function () {
+      if (confirm('Clear the entire conversation?')) {
+        clearHistory();
+      }
+    });
+  }
+
   // ── Init ──
   document.addEventListener('DOMContentLoaded', function () {
     setBadge('{{ ai_provider }}', '{{ ai_model }}');
     var fast = '{{ ai_fast_model }}';
     metaLine((fast ? 'fast model: ' + fast + ' · ' : '') + 'streaming: ' + (_streamOn ? 'on' : 'off'));
+    loadHistory();
     loadContext(false);
     setInterval(function () { loadContext(false); }, 30000);
     var touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;

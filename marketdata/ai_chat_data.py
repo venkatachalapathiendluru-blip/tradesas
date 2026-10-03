@@ -122,6 +122,32 @@ _GREET_WORDS = {
     "how are you", "hy", "yo", "good morning", "good evening", "gm", "morning",
 }
 
+_PROJECT_WORDS = [
+    "what is this project", "what is this app", "what is this platform",
+    "what is tradeassist", "what is trade assist", "about this project",
+    "about this app", "about tradeassist", "about trade assist",
+    "what does this do", "what can you do", "what can this do",
+    "how does this work", "how does this app work", "how does tradeassist work",
+    "what is this", "whats this", "what's this", "about this",
+    "project info", "project details", "app info", "app details",
+    "what is this website", "what is this tool", "what is this platform",
+    "tell me about this", "tell me about tradeassist", "tell me about this project",
+    "what are the features", "what features", "what do you offer",
+    "what is this for", "what is this used for", "what is the purpose",
+    "what is this about", "what is this all about", "what is this place",
+    "what is this site", "what is this page", "what is this dashboard",
+    "what is this system", "what is this software", "what is this application",
+    "what is this service", "what is this product", "what is this solution",
+]
+
+_HELP_WORDS = [
+    "help", "help me", "can you help", "can u help", "i need help",
+    "what can you do", "what can u do", "what do you do", "what do u do",
+    "what can you help with", "what can u help with",
+    "what can you help me with", "what can u help me with",
+    "what can you do for me", "what can u do for me",
+]
+
 _PNL_WORDS = ["pnl", "p&l", "p/l", "p an l", "p a l", "profit", "loss", "profit/loss",
               "net pnl", "biggest loss", "gross", "లాభం", "నష్టం"]
 _TRADE_WORDS = ["trade", "trades", "order", "orders", "took", "ஆర్డర్", "ఆర్డర్లు"]
@@ -191,6 +217,14 @@ def classify_intent(text: str, history=None) -> dict:
     if any(w in t for w in _GREET_WORDS) and len(t.split()) <= 8:
         if not (_word_in(t, _PNL_WORDS) or _word_in(t, _TRADE_WORDS) or _has(t, _SIGNAL_WORDS)):
             return _route("GREETING", 0, date_off, idx, lang, needs)
+
+    # ── Project info / about this platform ──
+    if _word_in(t, _PROJECT_WORDS) and not _word_in(t, _PNL_WORDS) and not _word_in(t, _TRADE_WORDS):
+        return _route("PROJECT_INFO", 0, date_off, idx, lang, needs)
+
+    # ── Help / capabilities ──
+    if _word_in(t, _HELP_WORDS) and not _word_in(t, _PNL_WORDS) and not _word_in(t, _TRADE_WORDS):
+        return _route("HELP", 0, date_off, idx, lang, needs)
 
     # ── Glossary (definition questions) ──
     if any(w in t for w in ("what is", "explain", "meaning")) and _has(
@@ -779,6 +813,56 @@ def build_greeting(lang: str, phase: str) -> list:
             "",
             "Try: *\"What was my P&L yesterday?\"* or *\"Explain the latest NIFTY signal.\"*",
         ]
+    return lines
+
+
+def build_project_info_answer(lang: str) -> list:
+    lines = [
+        "### TradeAssist Pro — AI Trading Analyst",
+        "",
+        "I'm the AI assistant built into **TradeAssist Pro**, an Indian F&O option-buyer signal platform.",
+        "",
+        "**What this platform does:**",
+        "- Generates **CE/PE signals** for NIFTY, SENSEX, and BANKNIFTY using OI, PCR, VIX, EMA, and momentum analysis",
+        "- Provides a **Daily Setup** page with entry zones, stop-loss, targets, and a 6-gate safety checklist",
+        "- Tracks your **P&L, open positions, and risk limits** in real-time",
+        "- Offers **AutoTrade** (paper/live) with SL trailing and EOD force-close",
+        "- Includes **Sniper** entry levels, **Trap Detection** (SMC/CVD/GEX), and **Backtesting**",
+        "",
+        "**What I can help with:**",
+        "- *\"What was my P&L yesterday?\"* — your trading performance",
+        "- *\"Explain the latest NIFTY signal\"* — signal breakdown with entry/SL/targets",
+        "- *\"Risk check\"* — open positions, exposure, and daily limit status",
+        "- *\"What is VIX / PCR / Max Pain?\"* — glossary with live values",
+        "- *\"Give me today's briefing\"* — market + signals + your P&L in one view",
+        "- *\"How many lots should I buy?\"* — position sizing math",
+        "",
+        "Everything I tell you is **data-first** — pulled from your account and live market feeds. No guesswork.",
+    ]
+    return lines
+
+
+def build_help_answer(lang: str) -> list:
+    lines = [
+        "### How I Can Help",
+        "",
+        "**Your Account:**",
+        "- *\"What was my P&L yesterday?\"* / *\"Show my recent trades\"*",
+        "- *\"Risk check\"* — open positions, exposure, daily limit",
+        "",
+        "**Signals & Market:**",
+        "- *\"Explain the latest NIFTY signal\"* — entry, SL, targets, grade",
+        "- *\"Why did my last trade lose?\"* — failure analysis",
+        "- *\"Give me today's briefing\"* — market + signals + P&L",
+        "- *\"What's the market doing?\"* — live spot, VIX, PCR, Max Pain",
+        "",
+        "**Learning:**",
+        "- *\"What is VIX?\"* / *\"Explain PCR\"* / *\"What is Delta?\"* — glossary",
+        "- *\"How many lots should I buy?\"* — position sizing",
+        "",
+        "**Quick Actions:**",
+        "Use the suggestion chips above, or just type your question in English or Telugu.",
+    ]
     return lines
 
 
