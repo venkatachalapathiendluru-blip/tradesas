@@ -14,7 +14,8 @@ alerts the owner when any of these degrade:
   1. Market data feed staleness (data_cache.get_age per index)
   2. Upstox platform token death (is_authenticated) — intraday, not just 9AM
   3. Position monitor heartbeat  (set by autotrade.monitor_positions)
-  4. Secondary signal engine heartbeat (set by generate_secondary_signals)
+  4. Secondary signal engine heartbeat (set by generate_secondary_signals),
+     main signal engine (generate_trade_signals) and the 1-second fast exit check
   5. System cron liveness (intraday.log mtime — daily_auto_update chain)
 
 Each distinct issue alerts at most once per 2 hours (cache-throttled).
@@ -41,6 +42,8 @@ _IST = pytz.timezone("Asia/Kolkata")
 FEED_STALE_SECS = 600        # 10 min without a data refresh = feed problem
 MONITOR_STALE_SECS = 300     # monitor runs every 60s; 5 min gap = dead
 SECONDARY_STALE_SECS = 1200  # secondary engines run every 5 min; 20 min = dead
+MAIN_SIGNAL_STALE_SECS = 1200  # accounts.generate_trade_signals, every 5 min 9:20-15:25
+FAST_EXIT_STALE_SECS = 180     # autotrade.fast_exit_check runs every 1 s — stops/targets
 CRON_STALE_SECS = 1500       # intraday cron runs every 5 min; 25 min = dead
 ALERT_THROTTLE_SECS = 7200   # one alert per distinct issue per 2 h
 
@@ -89,6 +92,10 @@ def _check_issues(now_ist) -> list[str]:
          "🫀 Position monitor (SL/target checks) has not run"),
         ("hb:secondary_signals", SECONDARY_STALE_SECS,
          "🫀 Secondary signal engines have not run"),
+        ("hb:trade_signals", MAIN_SIGNAL_STALE_SECS,
+         "🫀 Main signal engine (generate_trade_signals) has not run"),
+        ("hb:fast_exit_check", FAST_EXIT_STALE_SECS,
+         "🛑 Fast exit checker (1-second SL/target) has not run — open positions are unprotected"),
     ):
         last = cache.get(key)
         if last is None:

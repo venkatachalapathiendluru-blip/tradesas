@@ -290,3 +290,16 @@ def open_outlook_grade_task():
     from marketdata.open_outlook_log import grade_pending
 
     return grade_pending()
+
+
+@shared_task(name="marketdata.beat_heartbeat")
+def beat_heartbeat_task():
+    """Every minute: a plain Redis key (no Django prefix) that the external
+    deploy/healthcheck.sh reads to prove Celery beat + a worker are alive."""
+    import os
+    import time
+
+    import redis
+
+    redis.Redis.from_url(os.getenv("REDIS_URL", "redis://localhost:6379/0")).set("ta:beat_hb", int(time.time()), ex=3600)
+    return "ok"

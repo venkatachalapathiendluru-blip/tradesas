@@ -21,6 +21,15 @@ def generate_trade_signals(rapid=False, index=None):
     """
     from .signal_engine import generate_signals_now
 
+    # Heartbeat for marketdata.pipeline_watchdog — the main engine had none
+    try:
+        import time as _hb_time
+        from django.core.cache import cache as _hb_cache
+
+        _hb_cache.set("hb:trade_signals", _hb_time.time(), 7200)
+    except Exception:
+        pass
+
     created_signal_ids = []
     count = generate_signals_now(
         rapid=rapid, index=index, created_signal_ids=created_signal_ids

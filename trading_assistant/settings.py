@@ -753,6 +753,11 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketdata.tasks.download_nse_bhav",
         "schedule": crontab(minute=30, hour=16, day_of_week="1-5"),
     },
+    # Liveness key for the external cron health check (deploy/healthcheck.sh)
+    "beat-heartbeat": {
+        "task": "marketdata.beat_heartbeat",
+        "schedule": crontab(minute="*"),
+    },
     # News page open-outlook track record: log the pre-open call, grade it after the open
     "open-outlook-log": {
         "task": "marketdata.open_outlook_log",
