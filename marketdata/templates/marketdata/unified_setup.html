@@ -174,7 +174,17 @@
 .live-grp{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:20px;border:1px dashed color-mix(in srgb,var(--amber,#F59E0B) 45%,transparent);background:color-mix(in srgb,var(--amber,#F59E0B) 4%,transparent)}
 .live-grp-note{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:var(--text-2,#CBD5E1);padding:4px 6px}
 .live-grp-note b{color:var(--text,#F1F5F9)}
-.live-grp-note .lg-ico{flex:0 0 auto;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--amber,#F59E0B) 15%,transparent);color:var(--amber,#F59E0B)}
+.live-grp-note{flex-wrap:wrap}.live-grp-note>div{flex:1 1 260px}
+.oh-card{padding:14px 16px;border-radius:18px;border:1px solid color-mix(in srgb,var(--green,#22C55E) 35%,transparent);background:color-mix(in srgb,var(--green,#22C55E) 4%,var(--bg-card,#101624))}
+.oh-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.oh-title{font-size:13px;font-weight:700;color:var(--text,#F1F5F9)}
+.oh-badge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.oh-badge.fixed{background:color-mix(in srgb,var(--green,#22C55E) 15%,transparent);color:var(--green,#22C55E)}
+.oh-badge.live{background:color-mix(in srgb,var(--amber,#F59E0B) 16%,transparent);color:var(--amber,#F59E0B);flex:0 0 auto}
+.oh-facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--text-2,#CBD5E1);margin-bottom:10px}
+.oh-facts b{color:var(--text-muted,#94A3B8);font-weight:600;margin-right:4px}
+.oh-pivots{border:0!important;background:none!important;padding:0!important}
+.oh-pivots .ctx-pivots{flex:1 1 100%;min-width:0}
 .live-grp-note .lg-warn{display:block;margin-top:3px;color:var(--amber-txt,#F59E0B);font-weight:600}
 .live-grp>.hero,.live-grp>.wr-context{margin:0!important}
 @media(max-width:768px){.live-grp{padding:8px;border-radius:14px}}.ctx-asof{font-weight:500;text-transform:none;letter-spacing:0;opacity:.75}
@@ -1537,13 +1547,27 @@ setInterval(function () {
 </script>
 
 {% if engine_bias_ctx %}
-<!-- ═══ OFF-HOURS: everything that depends on live prices in one card, one note ═══ -->
+<!-- ═══ OFF-HOURS 1/2: VALID NOW — fixed until the open, safe to plan with ═══ -->
+<section class="oh-card oh-fixed" id="oh-fixed">
+  <div class="oh-head">
+    <span class="oh-badge fixed"><i class="bi bi-check2-circle"></i> Valid now</span>
+    <span class="oh-title">Fixed for {{ engine_bias_ctx.opens|cut:" at 9:15 AM" }}'s session — plan with these</span>
+  </div>
+  <div class="oh-facts">
+    <span><b>Expiry</b> {% if dte == 0 %}today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span>
+    <span><b>Opens</b> {{ engine_bias_ctx.opens }}</span>
+    <span><b>Levels from</b> {{ engine_bias_ctx.as_of }}</span>
+  </div>
+  <div class="ctx-strip oh-pivots">{% include "marketdata/_wr_pivots.html" %}</div>
+</section>
+
+<!-- ═══ OFF-HOURS 2/2: LIVE ONLY — last-session prices, all update from 9:15 ═══ -->
 <div class="live-grp" id="live-grp">
   <div class="live-grp-note" role="note">
-    <span class="lg-ico"><i class="bi bi-clock-history"></i></span>
+    <span class="oh-badge live"><i class="bi bi-broadcast"></i> Live only</span>
     <div>
-      <b>Market closed — this is a plan, not a live call.</b>
-      Everything in this card uses prices from {{ engine_bias_ctx.as_of }}. When the market opens {{ engine_bias_ctx.opens }}, the premium, entry checks, VIX, PCR and levels update live, and the signal and engine scores refresh from 9:20 AM — the call can change.
+      <b>Works only when the market is live — these are {{ engine_bias_ctx.as_of }} prices.</b>
+      From {{ engine_bias_ctx.opens }} the premium, entry checks, VIX, PCR and the rest update live; the signal and engine scores refresh from 9:20 AM. The call can change — don't trade on it before then.
       {% if engine_bias_ctx.conflict %}<span class="lg-warn">Right now {{ engine_bias_ctx.against }}.</span>{% endif %}
     </div>
   </div>
@@ -1981,24 +2005,7 @@ window.focusExpiry=function(btn){
 </div>
 
 <div class="ctx-strip" id="market-context-strip">
-  <div class="ctx-sec ctx-pivots" title="Classic floor pivots from the last completed session. 'Reached' = share of sessions whose range touched that level ({{ pivot_stats.days|default:'—' }} sessions of {{ index }} history).">
-    <div class="ctx-head"><span class="ctx-lbl">Today's pivot levels</span>{% if pivot %}<span class="ctx-note">from {{ pivot.date|date:"d M" }} · H {{ pivot.high|floatformat:0 }} · L {{ pivot.low|floatformat:0 }} · C {{ pivot.close|floatformat:0 }}</span>{% endif %}</div>
-    {% if pivot %}
-    <div class="lvl-strip">
-      <div class="lv res"><span class="ll">R2 · stretch</span><span class="lv">{{ pivot.R2|floatformat:0 }}</span>{% if pivot_stats.touch_R2 %}<span class="lh">reached {{ pivot_stats.touch_R2 }}%</span>{% endif %}</div>
-      <div class="lv res"><span class="ll">R1 · resistance</span><span class="lv">{{ pivot.R1|floatformat:0 }}</span>{% if pivot_stats.touch_R1 %}<span class="lh">reached {{ pivot_stats.touch_R1 }}%</span>{% endif %}</div>
-      <div class="lv piv"><span class="ll">PP · pivot</span><span class="lv">{{ pivot.P|floatformat:0 }}</span>{% if pivot_stats.touch_PP %}<span class="lh">traded through {{ pivot_stats.touch_PP }}%</span>{% endif %}</div>
-      <div class="lv sup"><span class="ll">S1 · support</span><span class="lv">{{ pivot.S1|floatformat:0 }}</span>{% if pivot_stats.touch_S1 %}<span class="lh">reached {{ pivot_stats.touch_S1 }}%</span>{% endif %}</div>
-      <div class="lv sup"><span class="ll">S2 · stretch</span><span class="lv">{{ pivot.S2|floatformat:0 }}</span>{% if pivot_stats.touch_S2 %}<span class="lh">reached {{ pivot_stats.touch_S2 }}%</span>{% endif %}</div>
-    </div>
-    {% if pivot_stats.open_above %}
-    <div class="pv-rule" id="pivot-rule" data-pp="{{ pivot.P|floatformat:0 }}" data-above="{{ pivot_stats.open_above }}" data-below="{{ pivot_stats.open_below }}" data-index="{{ index }}" data-open="{{ day_open|default:'' }}">
-      {% if day_open %}{% if day_open > pivot.P %}<b class="up">Opened above PP</b> ({{ day_open|floatformat:0 }} &gt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed above PP on {{ pivot_stats.open_above }}% of such days.{% else %}<b class="dn">Opened below PP</b> ({{ day_open|floatformat:0 }} &lt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed below PP on {{ pivot_stats.open_below }}% of such days.{% endif %}
-      {% else %}<b>Watch the 9:15 open:</b> above PP {{ pivot.P|floatformat:0 }} → closed above it {{ pivot_stats.open_above }}% of days · below → closed below {{ pivot_stats.open_below }}%.{% endif %}
-    </div>
-    {% endif %}
-    {% else %}<div class="ctx-note">Pivot levels unavailable — no completed daily candle yet.</div>{% endif %}
-  </div>
+  {% if not engine_bias_ctx %}{% include "marketdata/_wr_pivots.html" %}{% endif %}
   <div class="ctx-sec ctx-breadth" title="Bull vs bear score from the signal engine (0–10 each). This is the engine's own read of trend, OI and momentum — not stock advance/decline breadth.">
     <div class="ctx-head"><span class="ctx-lbl">Engine bias{% if engine_bias_ctx %} <span class="ctx-asof">· {{ engine_bias_ctx.as_of }}</span>{% endif %}</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}{% if engine_bias_ctx %} stale{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
     <div class="ctx-bar"><span class="ctx-tag">Bull</span><div class="ctx-track"><div class="ctx-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div><b class="up">{{ decision.bull_score|default:0|floatformat:1 }}</b></div>
