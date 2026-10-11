@@ -12481,13 +12481,13 @@ def unified_daily_setup(request):
                     _gn_in_session = False
                 _conditions.append(
                     {
-                        "label": "Day change" if _gn_in_session else "GIFT est.",
+                        "label": "Day change" if _gn_in_session else "US-implied open",
                         "met": _gn_aligned,
                         "value": _gn_val,
                         "detail": (
                             _gn_detail.replace("GIFT Nifty", "NIFTY day change")
                             if _gn_in_session
-                            else _gn_detail.replace("GIFT Nifty", "GIFT est. (½ × US futures move, not the live GIFT quote)")
+                            else _gn_detail.replace("GIFT Nifty", "US-implied open (½ × US futures move, not the GIFT Nifty quote)")
                         ),
                     }
                 )
@@ -12904,7 +12904,7 @@ def unified_daily_setup(request):
                 },
                 {
                     # pre-market path: 0.5 × US-futures move, not the GIFT quote
-                    "label": "GIFT est.",
+                    "label": "US-implied open",
                     "met": _gn_ok_pm,
                     "value": _gn_val_str,
                     "detail": _gn_det_str,

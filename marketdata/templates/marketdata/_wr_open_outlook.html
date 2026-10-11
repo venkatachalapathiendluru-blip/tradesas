@@ -54,8 +54,8 @@
       {% if p.since_close_quotes %}
       <div class="oo-quotes oo-quotes-lvl">
         {% if p.open_est %}
-        <div class="oo-q oo-q-gift" title="GIFT Nifty estimate: {{ index }} close {{ p.open_est.close|intcomma }} × implied gap {{ p.gift_nifty.pct|floatformat:2 }}%. The live GIFT Nifty quote (NSE IX) needs a paid feed.">
-          <span>GIFT Nifty est.{% if index != 'NIFTY' %} · {{ index }}{% endif %}</span>
+        <div class="oo-q oo-q-gift" title="Not the GIFT Nifty quote. Our estimate: {{ index }} close {{ p.open_est.close|intcomma }} × (½ × the US-futures move since India's close = {{ p.gift_nifty.pct|floatformat:2 }}%). Real GIFT Nifty (NSE IX) also prices news and Asia — check it before the open; it needs a paid feed to show here.">
+          <span>US-implied open{% if index != 'NIFTY' %} · {{ index }}{% endif %}</span>
           <b class="mono">{{ p.open_est.level|intcomma }}</b>
           <em class="mono {% if p.open_est.pts > 0 %}up{% elif p.open_est.pts < 0 %}dn{% endif %}">{% if p.open_est.pts > 0 %}+{% endif %}{{ p.open_est.pts }} · {% if p.gift_nifty.pct > 0 %}+{% endif %}{{ p.gift_nifty.pct|floatformat:2 }}%</em>
           <i class="oo-fav {{ p.open_est.favours|default:'none'|lower }}">{% if p.open_est.favours %}{{ p.open_est.favours }} ↑{% else %}Neutral{% endif %}</i>

@@ -34,7 +34,8 @@ def apply(p, news_lean=None):
         label = "MILD GAP-UP" if up else "MILD GAP-DOWN"
     else:
         label = "GAP-UP EXPECTED" if up else "GAP-DOWN EXPECTED"
-    notes = ["From US futures since the close — the news is not in this number."]
+    notes = ["From US futures since the close only — not the GIFT Nifty quote, and the news is not in "
+             "this number. Check real GIFT Nifty before 9:15."]
     if FLAT_BELOW <= a < MILD_BELOW:
         notes.append(f"{mv:+.2f}% is small — gap estimates have missed by about {MILD_BELOW:.1f}% on average.")
     lean = str(news_lean or "").upper()
