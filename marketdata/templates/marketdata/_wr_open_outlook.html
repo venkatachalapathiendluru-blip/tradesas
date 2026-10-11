@@ -18,12 +18,14 @@
     <div class="oo-cell oo-call">
       <span class="oo-k">Expected open</span>
       {% if p.ok %}
-      <div class="oo-dir" id="nxf-direction">{{ p.direction_label }}</div>
+      <div class="oo-dir" id="nxf-direction">{{ p.display_label|default:p.direction_label }}</div>
       <div class="oo-move mono" id="nxf-move">{% if p.predicted_move > 0 %}+{% endif %}{{ p.predicted_move|floatformat:2 }}% move</div>
       <div class="oo-gauge" role="img" aria-label="Predicted open {{ p.predicted_move|floatformat:2 }} percent on a scale from gap-down to gap-up">
         <div class="oo-track"><i class="oo-zone"></i><span class="oo-marker" id="oo-marker"></span></div>
         <div class="oo-scale"><span>Gap down</span><span>Flat</span><span>Gap up</span></div>
       </div>
+      <p class="oo-call-note{% if p.display_conflict %} warn{% endif %}" id="nxf-note"{% if not p.display_note %} hidden{% endif %}>{{ p.display_note }}</p>
+      {% if wr_open_record %}<p class="oo-call-rec">Track record: gap call right {{ wr_open_record.hit }} of {{ wr_open_record.n }} opens{% if wr_open_record.mae is not None %} · average miss {{ wr_open_record.mae|floatformat:2 }}%{% endif %} · <a href="/marketdata/news/track-record/?index={{ index }}">details</a></p>{% endif %}
       {% else %}
       <div class="oo-dir">—</div>
       <div class="oo-move" id="nxf-card-body">Prediction unavailable — {{ p.reason|default:"retrying…" }}</div>
@@ -34,7 +36,7 @@
     <div class="oo-cell">
       <span class="oo-k">{% if s.mode == 'OPENED' %}News that set today's open{% else %}News since the close{% endif %}</span>
       {% if s %}
-      <span class="oo-lean {{ s.read.direction|lower }}">{% if s.read.direction == 'BULLISH' %}▲ Bullish open{% elif s.read.direction == 'BEARISH' %}▼ Bearish open{% elif s.read.direction == 'MIXED' %}● Mixed open{% else %}● Flat open{% endif %}</span>
+      <span class="oo-lean {% if s.lean == 'BULLISH' %}bullish{% elif s.lean == 'BEARISH' %}bearish{% else %}mixed{% endif %}">{% if s.lean == 'BULLISH' %}▲ Bullish news{% elif s.lean == 'BEARISH' %}▼ Bearish news{% elif s.lean == 'MIXED' %}● Mixed news{% else %}● No clear lean{% endif %}</span>
       <div class="oo-split" role="img" aria-label="{{ s.counts.bear }} bearish and {{ s.counts.bull }} bullish of {{ s.counts.major }} major stories">
         <i class="b" style="flex:{{ s.counts.bear|default:0 }}"></i><i class="u" style="flex:{{ s.counts.bull|default:0 }}"></i>
       </div>

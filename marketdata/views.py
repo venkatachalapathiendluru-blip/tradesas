@@ -15737,6 +15737,21 @@ def unified_daily_setup(request):
             wr_news_predict["favour_tally"] = {"CE": _fv.count("CE"), "PE": _fv.count("PE")}
     except Exception:
         pass
+    # Honest closed-market wording for the expected open + the gap call's record
+    wr_open_record = None
+    try:
+        from marketdata.open_call_label import apply as _oc_label
+
+        wr_news_predict = _oc_label(wr_news_predict, (since_close or {}).get("lean"))
+        if (wr_news_predict or {}).get("display_label"):
+            from marketdata.open_outlook_log import track_record as _oc_tr
+
+            _tr = _oc_tr(index, limit=30)
+            if _tr.get("gap_n"):
+                wr_open_record = {"hit": round(_tr["gap_hit"] * _tr["gap_n"] / 100), "n": _tr["gap_n"],
+                                  "mae": _tr.get("gap_mae")}
+    except Exception as _oc_exc:
+        logger.debug("open call label skipped: %s", _oc_exc)
 
     # Off-hours the engine's bull/bear score is its read of the LAST SESSION's
     # trend, OI and momentum — it never sees news or global moves since the
@@ -15799,6 +15814,7 @@ def unified_daily_setup(request):
             "gift_nifty_source": gift_nifty_source,
             "wr_news_predict": wr_news_predict,
             "engine_bias_ctx": engine_bias_ctx,
+            "wr_open_record": wr_open_record,
             "fii_net": net_flow,
             "dii_net": dii_net_flow,
             "decision": decision,

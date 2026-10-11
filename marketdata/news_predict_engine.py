@@ -534,6 +534,13 @@ def predict_signal_json(request) -> dict:
     """Django view helper -> JSON-serializable payload for the war-room poll."""
     index = (request.GET.get("index") or "NIFTY").upper()
     payload = predict_signal(index, force=request.GET.get("force") == "1")
+    try:   # honest closed-market wording (display only) — marketdata/open_call_label.py
+        from marketdata.news_since_close import build as _nsc
+        from marketdata.open_call_label import apply as _label
+
+        payload = _label(payload, (_nsc(index=index) or {}).get("lean"))
+    except Exception:
+        pass
     return payload
 
 
