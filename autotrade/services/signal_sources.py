@@ -111,6 +111,10 @@ def dispatch_opted_in_signal(sig) -> bool:
         return False  # fan-outs fail closed without exact contract identity
     if str(sig.reason or "").startswith("[DUP-CONTRACT #"):
         return False  # same contract another engine already called (secondary_signal_tasks)
+    from autotrade.services.engine_stage import allows as _stage_allows
+
+    if not _stage_allows(src, live=False)[0]:
+        return False  # shadow engine: graded, never traded (services/engine_stage.py)
     if not opted_in_profiles_exist(src):
         return False
 

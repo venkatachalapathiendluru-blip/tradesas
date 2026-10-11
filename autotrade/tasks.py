@@ -200,6 +200,15 @@ def execute_auto_trade(
         )
         return 0
 
+    # ── Engine stage: a SHADOW engine places nothing, paper or live ─────────
+    from .services.engine_stage import allows as _stage_allows
+
+    _ok_any, _why_any = _stage_allows(strategy_source, live=False)
+    if not _ok_any:
+        logger.info("execute_auto_trade skipped for %s %s%s (%s): %s",
+                    index, strike, option_type, strategy_source, _why_any)
+        return 0
+
     # ── Fast async execution path ─────────────────────────────────────────────
     try:
         from .services.fast_orders import run_fast_execute
@@ -491,6 +500,15 @@ def _execute_for_user(
     if _closed:
         logger.info("%s: no new entry — %s", user.username, _closed)
         return
+
+    # ── Engine stage: real money only for LIVE-stage engines ─────────────
+    if not is_paper:
+        from .services.engine_stage import allows as _stage_allows
+
+        _ok_live, _why_live = _stage_allows(strategy_source, live=True)
+        if not _ok_live:
+            logger.info("%s: live entry blocked for %s — %s", user.username, strategy_source, _why_live)
+            return
 
     # ── Live entry window 9:20–14:30 IST (same gate as the fast path) ──────
     # Signals run until 15:20; a real-money MIS entry after 14:30 has no room
@@ -1244,6 +1262,13 @@ def paper_trade_signal(
             index, _w_info["reason"],
         )
         return "engine auto-disabled by win-rate weight"
+    # Engine stage: SHADOW engines are graded, never traded (services/engine_stage.py)
+    from .services.engine_stage import allows as _stage_allows
+
+    _ok_stage, _why_stage = _stage_allows(_src_for_ref(signal_ref) or "TREND", live=False)
+    if not _ok_stage:
+        logger.info("[ENGINE STAGE] paper_trade_signal skipped for %s: %s", index, _why_stage)
+        return f"engine in shadow: {_why_stage}"
 
     _fill_meta = {}
     if _canonical:

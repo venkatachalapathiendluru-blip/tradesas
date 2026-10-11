@@ -30,6 +30,10 @@ def _isolated_test_cache():
 
         try:
             cache.delete_pattern("rl:*")
+            # Same-day contract claims (quote_gate.claim_daily_contract) also
+            # persist: a second run on the same day saw every test contract as
+            # "already claimed" and the live-order idempotency tests failed.
+            cache.delete_pattern("execution:daily-contract:*")
         except Exception:
             pass
         yield
@@ -152,4 +156,18 @@ def _paper_fills_exact_by_default(request):
     from django.test import override_settings
 
     with override_settings(PAPER_FILL_REALISM=False):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _engine_stages_open_by_default(request):
+    """Execution tests exercise order plumbing for every engine; the engine
+    stage rules (autotrade/services/engine_stage.py) are tested explicitly
+    with @pytest.mark.engine_stage."""
+    if request.node.get_closest_marker("engine_stage"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("autotrade.services.engine_stage.allows", return_value=(True, "test: stages open")):
         yield

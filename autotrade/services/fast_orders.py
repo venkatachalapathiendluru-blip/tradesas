@@ -540,6 +540,14 @@ class FastExecEngine:
             )
             return ExecResult(user.username, True, True, total_ms=ms)
 
+        # ── Engine stage: real money only for LIVE-stage engines ─────────────
+        from autotrade.services.engine_stage import allows as _stage_allows
+        from autotrade.services.signal_sources import source_for_signal_ref
+
+        _ok_live, _why_live = _stage_allows(source_for_signal_ref(signal_ref) or "TREND", live=True)
+        if not _ok_live:
+            return ExecResult(user.username, False, False, skip_reason=f"engine not live-ready: {_why_live}")
+
         # ── Live mode: async bracket order ───────────────────────────────────
         # FAIL-CLOSED gate stack — every live order must pass ALL of these:
         #   1. Execution guard (WS heartbeat, Redis chain freshness, circuit breakers)
