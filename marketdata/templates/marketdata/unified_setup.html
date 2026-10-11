@@ -170,6 +170,9 @@
 .ctx-lbl{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
 .ctx-dir{font-size:11px;font-weight:700}
 .ctx-dir.bull{color:var(--green)}.ctx-dir.bear{color:var(--red)}.ctx-dir.neut{color:var(--amber)}
+.ctx-dir.stale{opacity:.6}.ctx-asof{font-weight:500;text-transform:none;letter-spacing:0;opacity:.75}
+.ctx-note.ctx-stale{margin-top:8px;line-height:1.5}.ctx-note.ctx-stale.warn{color:var(--amber-txt,#F59E0B);border-left:2px solid var(--amber,#F59E0B);padding-left:8px}
+.pg .ctx-bar:has(~ .ctx-stale) .ctx-fill{opacity:.55}
 .ctx-bar{display:flex;align-items:center;gap:5px}
 .ctx-bar b{font-size:11px;font-weight:700;min-width:22px;text-align:right}
 .ctx-track{flex:1;height:5px;border-radius:999px;background:var(--bg-deep);overflow:hidden}
@@ -1645,9 +1648,14 @@ window.focusExpiry=function(btn){
   <div class="hero-verdict" id="ai-verdict">{{ st.verdict_text }}</div>
   {% elif decision.direction == "BULLISH" or decision.direction == "BEARISH" or decision.direction == "SIDEWAYS" %}
   <div class="hero-verdict" id="ai-verdict">
+    {% if engine_bias_ctx and decision.direction != "SIDEWAYS" %}
+    Engine read at {{ engine_bias_ctx.as_of }}: {{ decision.direction|lower }}{% if decision.direction == "BULLISH" and decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% elif decision.direction == "BEARISH" and decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %} — built from the last session, not a call for the open.
+    {% if engine_bias_ctx.conflict %}{{ engine_bias_ctx.against|capfirst }}; wait for the 9:30 confirmation before buying {% if decision.direction == "BULLISH" %}CALLS{% else %}PUTS{% endif %}.{% else %}{{ engine_bias_ctx.since }}{% endif %}
+    {% else %}
     {% if decision.direction == "BULLISH" %}Bullish bias{% if decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% endif %} — {{ selected_index }} favours buying CALLS.{% endif %}
     {% if decision.direction == "BEARISH" %}Bearish bias{% if decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %} — {{ selected_index }} favours buying PUTS.{% endif %}
     {% if decision.direction == "SIDEWAYS" %}Sideways — no clear directional edge. Be cautious.{% endif %}
+    {% endif %}
     {% if decision.ai_analyst_note %}<div class="hero-note">🤖 {{ decision.ai_analyst_note }}</div>{% endif %}
   </div>
   {% endif %}
@@ -1974,10 +1982,16 @@ window.focusExpiry=function(btn){
     {% else %}<div class="ctx-note">Pivot levels unavailable — no completed daily candle yet.</div>{% endif %}
   </div>
   <div class="ctx-sec ctx-breadth" title="Bull vs bear score from the signal engine (0–10 each). This is the engine's own read of trend, OI and momentum — not stock advance/decline breadth.">
-    <div class="ctx-head"><span class="ctx-lbl">Engine bias</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
+    <div class="ctx-head"><span class="ctx-lbl">Engine bias{% if engine_bias_ctx %} <span class="ctx-asof">· {{ engine_bias_ctx.as_of }}</span>{% endif %}</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}{% if engine_bias_ctx %} stale{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
     <div class="ctx-bar"><span class="ctx-tag">Bull</span><div class="ctx-track"><div class="ctx-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div><b class="up">{{ decision.bull_score|default:0|floatformat:1 }}</b></div>
     <div class="ctx-bar"><span class="ctx-tag">Bear</span><div class="ctx-track"><div class="ctx-fill bear" style="width:{{ decision.bear_score|default:0|floatformat:0 }}0%"></div></div><b class="dn">{{ decision.bear_score|default:0|floatformat:1 }}</b></div>
-    {% if not decision.bull_score and not decision.bear_score %}<div class="ctx-note">Scores fill in after the first engine run (9:20 AM).</div>{% endif %}
+    {% if engine_bias_ctx and decision.bull_score or engine_bias_ctx and decision.bear_score %}
+    <div class="ctx-note ctx-stale{% if engine_bias_ctx.conflict %} warn{% endif %}">
+      {% if engine_bias_ctx.conflict %}<b>Not a call for the open.</b> {% endif %}This is the engine's read of the last session's trend, OI and momentum — it does not include news or global moves since the close.
+      {% if engine_bias_ctx.conflict %}Here it disagrees: {{ engine_bias_ctx.against }}.{% else %}{{ engine_bias_ctx.since }}{% endif %}
+      {{ engine_bias_ctx.resume }}.
+    </div>
+    {% elif not decision.bull_score and not decision.bear_score %}<div class="ctx-note">Scores fill in after the first engine run (9:20 AM).</div>{% endif %}
   </div>
   {% if sector_perf %}
   <div class="ctx-sec ctx-sectors" title="Live % change for each NIFTY sectoral index, best first. Context only — it shows which sectors are leading or lagging, it is not a trade signal and it does not include small-cap breadth.">

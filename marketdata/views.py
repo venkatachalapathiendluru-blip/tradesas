@@ -15736,6 +15736,23 @@ def unified_daily_setup(request):
     except Exception:
         pass
 
+    # Off-hours the engine's bull/bear score is its read of the LAST SESSION's
+    # trend, OI and momentum — it never sees news or global moves since the
+    # close. 2026-10-12 04:44: "Engine bias BULLISH 6.2 · favours buying CALLS"
+    # sat beside a 20-0 bearish news read and a FLAT expected open, so a
+    # customer read Friday's score as a call for Monday. Label it as last
+    # session and say when the since-close evidence disagrees. Display only.
+    engine_bias_ctx = None
+    try:
+        from marketdata.engine_bias_context import build as _ebc_build
+
+        engine_bias_ctx = _ebc_build(
+            decision.get("direction"), news_lean=_closed_news_lean,
+            open_read=wr_news_predict, now=_now_ist,
+        )
+    except Exception as _ebc_exc:
+        logger.debug("engine bias context skipped: %s", _ebc_exc)
+
     _page_ctx = (
         {
             "active_nav": "daily",
@@ -15779,6 +15796,7 @@ def unified_daily_setup(request):
             "gift_nifty_price": gift_nifty_price,
             "gift_nifty_source": gift_nifty_source,
             "wr_news_predict": wr_news_predict,
+            "engine_bias_ctx": engine_bias_ctx,
             "fii_net": net_flow,
             "dii_net": dii_net_flow,
             "decision": decision,
