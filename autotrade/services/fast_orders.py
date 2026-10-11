@@ -485,6 +485,16 @@ class FastExecEngine:
 
         # ── Paper mode: DB write only, no HTTP ───────────────────────────────
         if profile.paper_mode:
+            # Book at what a real buy would pay (ask / LTP + spread), not the
+            # bottom of the entry zone — that was always the best case.
+            from autotrade.services.paper_fill import entry_fill
+            from autotrade.tasks import _quote_from_paper_cache
+
+            try:
+                _q, _qm = _quote_from_paper_cache(index, strike, option_type, instrument_key=instrument_key or None)
+            except Exception:
+                _q, _qm = None, {}
+            entry_lo = entry_fill(_q, _qm) if _q else entry_fill(entry_lo, {})
             cost = round(entry_lo * qty, 2)
             vbal = float(profile.virtual_balance)
             if vbal < cost:

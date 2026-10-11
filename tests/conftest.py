@@ -139,3 +139,17 @@ def sample_signal_kwargs():
         "drawdown_pct": Decimal("15.0"),
         "reversal_date": date.today(),
     }
+
+
+@pytest.fixture(autouse=True)
+def _paper_fills_exact_by_default(request):
+    """Accounting tests assert exact LTP-based P&L; realistic paper fills
+    (autotrade/services/paper_fill.py, bid/ask + stop slippage) are tested
+    explicitly with @pytest.mark.paper_fill_realism."""
+    if request.node.get_closest_marker("paper_fill_realism"):
+        yield
+        return
+    from django.test import override_settings
+
+    with override_settings(PAPER_FILL_REALISM=False):
+        yield

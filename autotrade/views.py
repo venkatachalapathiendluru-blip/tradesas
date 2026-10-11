@@ -832,6 +832,10 @@ def manual_exit(request, trade_id):
     # P&L consistency: any confirmed T1 half already sits in trade.pnl; close
     # only the remaining open quantity (remaining_open_qty handles partial T1
     # fills precisely, not just the floor-half rule).
+    if trade.paper_trade:
+        from .services.paper_fill import exit_fill
+
+        exit_price = exit_fill(exit_price, {}, "MANUAL") or exit_price     # sells at the bid
     remaining_qty = trade.remaining_open_qty()
     pnl = round(float(trade.pnl) + (exit_price - float(trade.entry_price)) * remaining_qty, 2)
     trade.status = "CLOSED"

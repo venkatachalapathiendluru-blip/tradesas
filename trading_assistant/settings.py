@@ -1306,3 +1306,6 @@ if importlib.util.find_spec("rest_framework") is not None:
 # user's request. autotrade.end_paper_algo_test stops these PAPER deployments
 # on/after `end`. Remove this block (and the beat entry) once reviewed.
 PAPER_ALGO_TEST = {"user": "venkat", "start": "2026-10-09", "end": "2026-11-09"}
+
+# Paper trades fill at bid/ask + stop slippage (autotrade/services/paper_fill.py)
+PAPER_FILL_REALISM = os.getenv("PAPER_FILL_REALISM", "1") != "0"

@@ -1263,6 +1263,10 @@ def paper_trade_signal(
         live_ltp = _get_live_ltp(index, strike, option_type) or float(entry_price)
         if live_ltp <= 0:
             live_ltp = float(entry_price)
+    # A real buy pays the ask (services/paper_fill.py) — not the last trade
+    from .services.paper_fill import entry_fill as _paper_entry_fill
+
+    live_ltp = _paper_entry_fill(live_ltp, _fill_meta) or live_ltp
     # Signal levels are absolute — keep them only while they still make sense
     # for the actual fill; rescale otherwise (see helper docstring).
     live_sl, live_t2, _rescaled = _rescale_levels_if_incoherent(
@@ -2328,10 +2332,13 @@ def _check_trade_inner(trade):
                 # Trail SL to cost + 5% buffer so the second half is risk-free
                 trail_sl = round(entry * 1.05, 2)
                 trade.trailing_sl_price = trail_sl
-                trade.pnl = round(float(trade.pnl) + (ltp - entry) * half_qty, 2)
+                from .services.paper_fill import exit_fill as _paper_exit_fill
+
+                _t1_px = _paper_exit_fill(ltp, quote_meta, "T1") or ltp     # sells at the bid
+                trade.pnl = round(float(trade.pnl) + (_t1_px - entry) * half_qty, 2)
                 trade.notes = (
                     (trade.notes or "")
-                    + f" | T1 HIT @{ltp:.1f}: booked {half_qty} lots, trail SL→{trail_sl:.1f}"
+                    + f" | T1 HIT @{ltp:.1f} (filled {_t1_px:.1f}): booked {half_qty} lots, trail SL→{trail_sl:.1f}"
                 )
                 trade.save(
                     update_fields=[
@@ -2563,6 +2570,11 @@ def _close_trade(trade, exit_price: float, reason: str, quote_meta: dict | None 
     # from the broker-confirmed fill quantity for live, or the simulated fill
     # for paper). Only the REMAINING open qty is still open — use
     # remaining_open_qty() so partial/exact fills are accounted precisely.
+    if trade.paper_trade:
+        # A real sell gets the bid; stop orders fill below the trigger
+        from .services.paper_fill import exit_fill as _paper_exit_fill
+
+        exit_price = _paper_exit_fill(exit_price, quote_meta, reason) or exit_price
     remaining_qty = trade.remaining_open_qty()
     remaining_pnl = round((exit_price - float(trade.entry_price)) * remaining_qty, 2)
     # trade.pnl already holds any first/T1-half P&L from booking
