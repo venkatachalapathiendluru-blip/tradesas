@@ -39,3 +39,9 @@ def test_agreeing_evidence_is_not_a_conflict():
 def test_gap_against_engine_is_a_conflict():
     c = build("BEARISH", None, {"direction": "GAP_UP", "predicted_move": 0.5}, _t(12, 8, 0))
     assert c["conflict"] and "gap-up" in c["against"]
+
+
+def test_next_open_wording():
+    assert build("BULLISH", None, None, _t(12, 4, 44))["opens"] == "today at 9:15 AM"
+    assert build("BULLISH", None, None, _t(12, 16, 0))["opens"] == "tomorrow at 9:15 AM"
+    assert build("BULLISH", None, None, _t(10, 12, 0))["opens"] == "Mon 12 Oct at 9:15 AM"   # Saturday

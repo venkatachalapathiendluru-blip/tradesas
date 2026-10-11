@@ -39,6 +39,18 @@ def last_session(now: _dt.datetime) -> _dt.date:
     return d
 
 
+def next_open(now: _dt.datetime) -> _dt.date:
+    """The next session whose 9:15 open is still ahead."""
+    d = now.date()
+    if not (_session_open(d) and now.hour * 60 + now.minute < OPEN_MIN):
+        d += _dt.timedelta(days=1)
+    for _ in range(10):
+        if _session_open(d):
+            return d
+        d += _dt.timedelta(days=1)
+    return d
+
+
 def is_live(now: _dt.datetime) -> bool:
     m = now.hour * 60 + now.minute
     return _session_open(now.date()) and OPEN_MIN <= m < CLOSE_MIN
@@ -61,9 +73,9 @@ def build(engine_direction, news_lean=None, open_read=None, now=None):
     as_of = "today's close" if sess == now.date() else f"{sess:%a %d %b} close"
     open_dir = (open_read or {}).get("direction")
     move = (open_read or {}).get("predicted_move")
-    next_open = _OPEN_TXT.get(open_dir)
-    if next_open and move is not None:
-        next_open += f" ({float(move):+.2f}%)"
+    open_txt = _OPEN_TXT.get(open_dir)
+    if open_txt and move is not None:
+        open_txt += f" ({float(move):+.2f}%)"
 
     eng = _side(engine_direction)
     news = _side(news_lean)
@@ -78,12 +90,20 @@ def build(engine_direction, news_lean=None, open_read=None, now=None):
     parts = []
     if news_lean:
         parts.append(f"news since the close: {str(news_lean).lower()}")
-    if next_open:
-        parts.append(f"expected {next_open}")
+    if open_txt:
+        parts.append(f"expected {open_txt}")
     since = ("Since the close — " + " · ".join(parts) + ".") if parts else ""
+    nxt = next_open(now)
+    if nxt == now.date():
+        opens = "today at 9:15 AM"
+    elif nxt == now.date() + _dt.timedelta(days=1):
+        opens = "tomorrow at 9:15 AM"
+    else:
+        opens = f"{nxt:%a %d %b} at 9:15 AM"
     return {
+        "opens": opens,
         "as_of": as_of,
-        "next_open": next_open,
+        "next_open": open_txt,
         "news_lean": news_lean,
         "conflict": conflict,
         "against": " and ".join(against),

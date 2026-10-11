@@ -170,7 +170,14 @@
 .ctx-lbl{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px}
 .ctx-dir{font-size:11px;font-weight:700}
 .ctx-dir.bull{color:var(--green)}.ctx-dir.bear{color:var(--red)}.ctx-dir.neut{color:var(--amber)}
-.ctx-dir.stale{opacity:.6}.ctx-asof{font-weight:500;text-transform:none;letter-spacing:0;opacity:.75}
+.ctx-dir.stale{opacity:.6}
+.live-grp{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:20px;border:1px dashed color-mix(in srgb,var(--amber,#F59E0B) 45%,transparent);background:color-mix(in srgb,var(--amber,#F59E0B) 4%,transparent)}
+.live-grp-note{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:var(--text-2,#CBD5E1);padding:4px 6px}
+.live-grp-note b{color:var(--text,#F1F5F9)}
+.live-grp-note .lg-ico{flex:0 0 auto;width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:color-mix(in srgb,var(--amber,#F59E0B) 15%,transparent);color:var(--amber,#F59E0B)}
+.live-grp-note .lg-warn{display:block;margin-top:3px;color:var(--amber-txt,#F59E0B);font-weight:600}
+.live-grp>.hero,.live-grp>.wr-context{margin:0!important}
+@media(max-width:768px){.live-grp{padding:8px;border-radius:14px}}.ctx-asof{font-weight:500;text-transform:none;letter-spacing:0;opacity:.75}
 .ctx-note.ctx-stale{margin-top:8px;line-height:1.5}.ctx-note.ctx-stale.warn{color:var(--amber-txt,#F59E0B);border-left:2px solid var(--amber,#F59E0B);padding-left:8px}
 .pg .ctx-bar:has(~ .ctx-stale) .ctx-fill{opacity:.55}
 .ctx-bar{display:flex;align-items:center;gap:5px}
@@ -1529,6 +1536,18 @@ setInterval(function () {
 })();
 </script>
 
+{% if engine_bias_ctx %}
+<!-- ═══ OFF-HOURS: everything that depends on live prices in one card, one note ═══ -->
+<div class="live-grp" id="live-grp">
+  <div class="live-grp-note" role="note">
+    <span class="lg-ico"><i class="bi bi-clock-history"></i></span>
+    <div>
+      <b>Market closed — this is a plan, not a live call.</b>
+      Everything in this card uses prices from {{ engine_bias_ctx.as_of }}. When the market opens {{ engine_bias_ctx.opens }}, the premium, entry checks, VIX, PCR and levels update live, and the signal and engine scores refresh from 9:20 AM — the call can change.
+      {% if engine_bias_ctx.conflict %}<span class="lg-warn">Right now {{ engine_bias_ctx.against }}.</span>{% endif %}
+    </div>
+  </div>
+{% endif %}
 <!-- ═══════════════════════════════════════════════════════════════
      HERO — AI TRADE DECISION  (45% viewport)
      ═══════════════════════════════════════════════════════════════ -->
@@ -1649,8 +1668,7 @@ window.focusExpiry=function(btn){
   {% elif decision.direction == "BULLISH" or decision.direction == "BEARISH" or decision.direction == "SIDEWAYS" %}
   <div class="hero-verdict" id="ai-verdict">
     {% if engine_bias_ctx and decision.direction != "SIDEWAYS" %}
-    Engine read at {{ engine_bias_ctx.as_of }}: {{ decision.direction|lower }}{% if decision.direction == "BULLISH" and decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% elif decision.direction == "BEARISH" and decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %} — built from the last session, not a call for the open.
-    {% if engine_bias_ctx.conflict %}{{ engine_bias_ctx.against|capfirst }}; wait for the 9:30 confirmation before buying {% if decision.direction == "BULLISH" %}CALLS{% else %}PUTS{% endif %}.{% else %}{{ engine_bias_ctx.since }}{% endif %}
+    Last session's engine read: {{ decision.direction|lower }}{% if decision.direction == "BULLISH" and decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% elif decision.direction == "BEARISH" and decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %}.{% if engine_bias_ctx.conflict %} Confirm after 9:30 before buying {% if decision.direction == "BULLISH" %}CALLS{% else %}PUTS{% endif %}.{% endif %}
     {% else %}
     {% if decision.direction == "BULLISH" %}Bullish bias{% if decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% endif %} — {{ selected_index }} favours buying CALLS.{% endif %}
     {% if decision.direction == "BEARISH" %}Bearish bias{% if decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %} — {{ selected_index }} favours buying PUTS.{% endif %}
@@ -1985,12 +2003,7 @@ window.focusExpiry=function(btn){
     <div class="ctx-head"><span class="ctx-lbl">Engine bias{% if engine_bias_ctx %} <span class="ctx-asof">· {{ engine_bias_ctx.as_of }}</span>{% endif %}</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}{% if engine_bias_ctx %} stale{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
     <div class="ctx-bar"><span class="ctx-tag">Bull</span><div class="ctx-track"><div class="ctx-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div><b class="up">{{ decision.bull_score|default:0|floatformat:1 }}</b></div>
     <div class="ctx-bar"><span class="ctx-tag">Bear</span><div class="ctx-track"><div class="ctx-fill bear" style="width:{{ decision.bear_score|default:0|floatformat:0 }}0%"></div></div><b class="dn">{{ decision.bear_score|default:0|floatformat:1 }}</b></div>
-    {% if engine_bias_ctx and decision.bull_score or engine_bias_ctx and decision.bear_score %}
-    <div class="ctx-note ctx-stale{% if engine_bias_ctx.conflict %} warn{% endif %}">
-      {% if engine_bias_ctx.conflict %}<b>Not a call for the open.</b> {% endif %}This is the engine's read of the last session's trend, OI and momentum — it does not include news or global moves since the close.
-      {% if engine_bias_ctx.conflict %}Here it disagrees: {{ engine_bias_ctx.against }}.{% else %}{{ engine_bias_ctx.since }}{% endif %}
-      {{ engine_bias_ctx.resume }}.
-    </div>
+    {% if engine_bias_ctx %}{% if engine_bias_ctx.conflict %}<div class="ctx-note ctx-stale warn">Disagrees with the news since the close.</div>{% endif %}
     {% elif not decision.bull_score and not decision.bear_score %}<div class="ctx-note">Scores fill in after the first engine run (9:20 AM).</div>{% endif %}
   </div>
   {% if sector_perf %}
@@ -2014,6 +2027,7 @@ window.focusExpiry=function(btn){
   {% endif %}
 </div>
 </section>
+{% if engine_bias_ctx %}</div><!-- /live-grp -->{% endif %}
 
 <!-- ═══ SIGNALS FIRST: strategy table → cross-index top buys → sniper & news ═══ -->
 {% if signal_cards %}
