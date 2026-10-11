@@ -208,6 +208,13 @@ def execute_auto_trade(
         logger.info("execute_auto_trade skipped for %s %s%s (%s): %s",
                     index, strike, option_type, strategy_source, _why_any)
         return 0
+    # Calibrated confidence: skip a well-sampled, losing engine × hour × VIX cell
+    from accounts.confidence_calibration import should_block as _calib_block
+
+    _blk, _why_blk = _calib_block(strategy_source, vix=_current_vix_or_none())
+    if _blk:
+        logger.info("execute_auto_trade skipped for %s %s%s: %s", index, strike, option_type, _why_blk)
+        return 0
 
     # ── Fast async execution path ─────────────────────────────────────────────
     try:
@@ -1119,6 +1126,16 @@ def _execute_for_user(
 # ── Auto paper trade for ALL users on every signal ────────────────────────────
 
 
+def _current_vix_or_none():
+    try:
+        from optionchain import data_cache
+
+        v = (data_cache.get("NIFTY") or {}).get("vix")
+        return float(v) if v else None
+    except Exception:
+        return None
+
+
 @shared_task(name="autotrade.paper_trade_signal", bind=True, max_retries=0)
 def paper_trade_signal(
     self,
@@ -1269,6 +1286,12 @@ def paper_trade_signal(
     if not _ok_stage:
         logger.info("[ENGINE STAGE] paper_trade_signal skipped for %s: %s", index, _why_stage)
         return f"engine in shadow: {_why_stage}"
+    from accounts.confidence_calibration import should_block as _calib_block
+
+    _blk, _why_blk = _calib_block(_src_for_ref(signal_ref) or "TREND", vix=_current_vix_or_none())
+    if _blk:
+        logger.info("[CALIBRATION] paper_trade_signal skipped for %s: %s", index, _why_blk)
+        return f"calibration: {_why_blk}"
 
     _fill_meta = {}
     if _canonical:

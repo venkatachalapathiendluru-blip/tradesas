@@ -171,3 +171,16 @@ def _engine_stages_open_by_default(request):
 
     with patch("autotrade.services.engine_stage.allows", return_value=(True, "test: stages open")):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _calibration_gate_open_by_default(request):
+    """Execution tests are not about the calibration gate
+    (accounts/confidence_calibration.py); it is tested with @pytest.mark.calibration."""
+    if request.node.get_closest_marker("calibration"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("accounts.confidence_calibration.should_block", return_value=(False, "test: gate open")):
+        yield
