@@ -1634,10 +1634,10 @@ window.focusExpiry=function(btn){
   </div>
 {% if news_caution %}
   <div class="news-caution" id="news-caution" role="note">
-    <b><i class="bi bi-exclamation-triangle-fill"></i> News against this call</b>
+    <b><i class="bi bi-exclamation-triangle-fill"></i> Careful — the news says the opposite</b>
     <span>{{ news_caution.text }}</span>
     {% if news_caution.actions %}<ol class="nc-actions">{% for a in news_caution.actions %}<li>{{ a }}</li>{% endfor %}</ol>{% endif %}
-    <details class="nc-heads"><summary>Top headlines</summary>
+    <details class="nc-heads"><summary>See the headlines</summary>
     <ul>{% for n in news_caution.items %}<li>{% if n.url %}<a href="{{ n.url }}" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}{% if n.source %} <small>· {{ n.source }}</small>{% endif %}</li>{% endfor %}</ul></details>
   </div>
   {% endif %}

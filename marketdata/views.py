@@ -15681,11 +15681,13 @@ def unified_daily_setup(request):
         _nc_side = ((buyer_setup or {}).get("identity") or {}).get("option_side") or ""
         news_caution = news_against_call(_nc_side)
         if news_caution:
-            from marketdata.news_caution import intraday_actions
+            from marketdata.news_caution import intraday_actions, intraday_headline
 
+            _nc_name = {"NIFTY": "NIFTY", "BANKNIFTY": "BANKNIFTY", "SENSEX": "SENSEX"}.get(index, index)
+            news_caution["text"] = intraday_headline(_nc_side, news_caution["count"], _nc_name)
             news_caution["actions"] = intraday_actions(
                 _nc_side, pivot, (buyer_setup or {}).get("trade_plan"),
-                (expert_plan or {}).get("lot_risk"),
+                (expert_plan or {}).get("lot_risk"), _nc_name,
             )
     except Exception:
         news_caution = None

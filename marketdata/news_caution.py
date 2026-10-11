@@ -29,8 +29,21 @@ def _rupees(v):
         return None
 
 
-def intraday_actions(side, pivot=None, trade_plan=None, lot_risk=None):
-    """War Room: how to trade a CE / PE when strong news points the other way."""
+def intraday_headline(side, count, index_name="the index"):
+    """War Room: one plain-English line saying what the warning is about."""
+    if side not in ("CE", "PE"):
+        return ""
+    mood, buy = ("bad", "CALL") if side == "CE" else ("good", "PUT")
+    n = f"{count} big headline{'s' if count != 1 else ''}"
+    return (f"The news right now is {mood} for {index_name} ({n}), but this signal says buy a {buy}. "
+            "The signal doesn't read the news, so play it safe:")
+
+
+def intraday_actions(side, pivot=None, trade_plan=None, lot_risk=None, index_name="the index"):
+    """War Room: how to trade a CE / PE when strong news points the other way.
+
+    Plain English for customers (2026-10-12): same levels, no jargon
+    (no CPR / S1 / theta / IV crush)."""
     if side not in ("CE", "PE"):
         return []
     pivot, tp = pivot or {}, trade_plan or {}
@@ -38,31 +51,25 @@ def intraday_actions(side, pivot=None, trade_plan=None, lot_risk=None):
     # Confirmation = the CPR edge in the call's favour; skip = S1 / R1 against it
     confirm = _lvl(pivot.get("TC") if ce else pivot.get("BC"))
     skip = _lvl(pivot.get("S1") if ce else pivot.get("R1"))
-    above, below = ("above", "below") if ce else ("below", "above")
     out = []
     if confirm:
         out.append(
-            f"Wait for proof — don't buy at 9:15. Buy the {side} only if the index holds "
-            f"{above} {confirm} (CPR {'top' if ce else 'bottom'}) after 9:30; news-driven "
-            "opens often reverse in the first 15 minutes."
+            f"Don't buy at 9:15. Wait till 9:30 and buy only if {index_name} stays "
+            f"{'above' if ce else 'below'} {confirm}."
         )
     if skip:
-        out.append(
-            f"Skip the trade if the index trades {below} {skip} ({'S1' if ce else 'R1'}) — "
-            f"the news is winning and the {side} premium will bleed."
-        )
+        out.append(f"If {index_name} {'falls below' if ce else 'rises above'} {skip}, skip this trade.")
     out.append(
-        "Use half your usual lots"
-        + (f" — each lot risks {_rupees(lot_risk)} to the stop." if lot_risk else " on a news-risk day.")
+        "Buy half your normal quantity"
+        + (f" — one lot can lose {_rupees(lot_risk)}." if lot_risk else ".")
     )
     hi = _prem(tp.get("entry_max"))
     if hi:
-        out.append(f"Don't chase — no entry above {hi}; a news reversal hurts most when you paid up.")
+        out.append(f"Don't pay more than {hi} for the option.")
     t1 = _prem(tp.get("target_1"))
-    out.append(
-        (f"Book half at T1 {t1}, trail the rest to cost. " if t1 else "")
-        + "If the move hasn't come by 10:30, exit — on news days theta and IV crush work against buyers."
-    )
+    if t1:
+        out.append(f"At {t1}, sell half and move your stop loss up to your buy price.")
+    out.append("No move by 10:30? Exit — the option loses value while you wait.")
     return out
 
 
