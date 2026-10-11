@@ -58,7 +58,7 @@ table.tt-legtbl{width:100%;border-collapse:collapse;font-size:12px}
       <td class="r mono">{% if t.exit_price is not None %}₹{{ t.exit_price|floatformat:2 }}{% if t.is_open %}<span class="sm">live</span>{% endif %}{% else %}—{% endif %}</td>
       <td class="r mono">{{ t.spent|rupees }}</td>
       <td class="r mono">{% if t.received is not None %}{{ t.received|rupees }}{% else %}<span class="flat">—</span>{% endif %}</td>
-      <td class="r">{% if t.pnl is not None %}<span class="tt-pnl {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% else %}flat{% endif %}">{{ t.pnl|inr }}</span>{% if t.pnl_pct is not None %}<span class="sm {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% endif %}">{% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%</span>{% endif %}{% if t.is_open %}<span class="sm">running</span>{% endif %}{% else %}<span class="flat">—</span>{% endif %}</td>
+      <td class="r">{% if t.pnl is not None %}<span class="tt-pnl {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% else %}flat{% endif %}">{{ t.pnl|inr }}</span>{% if t.pnl_pct is not None %}<span class="sm {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% endif %}">{% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%</span>{% endif %}{% if t.is_open %}<span class="sm">running</span>{% endif %}{% if t.peak_pnl %}<span class="sm" title="Best open profit this trade reached before it closed">best {{ t.peak_pnl|inr }}</span>{% endif %}{% else %}<span class="flat">—</span>{% endif %}</td>
       <td class="c"><span class="tt-badge{% if t.is_open %} open{% endif %}">{{ t.status_label }}</span>{% if t.legs %}<span class="tt-chev" aria-hidden="true">▼</span>{% endif %}</td>
     </tr>
     {% if t.legs %}

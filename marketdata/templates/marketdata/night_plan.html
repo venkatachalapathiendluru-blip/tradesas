@@ -1,525 +1,504 @@
 {% extends "marketdata/base_trading.html" %}
-{% load static %}
+{% load static humanize %}
 {% block title %}Swing Brief — TradeAssist Pro{% endblock %}
 {% block content %}
 
 <style>
-  body,html{background:var(--bg,#050816) !important;margin:0;padding:0;height:100%;}
-  .main-content{padding:0 !important;padding-top:var(--hdr-h,56px) !important;background:var(--bg,#050816) !important;display:flex;flex-direction:column;align-items:stretch;}
-  #np-root{flex:1;display:flex;flex-direction:column;padding:clamp(12px,2vw,20px);gap:16px;overflow:hidden;}
-  .np-top{display:flex;gap:clamp(12px,2vw,20px);flex:1;min-height:0;}
-  .np-left{flex:1 1 65%;display:flex;flex-direction:column;min-height:0;}
-  .np-right{flex:1 1 35%;display:flex;flex-direction:column;gap:12px;min-height:0;}
+  body,html{background:var(--bg,#050816)!important;margin:0;padding:0}
+  .main-content{padding:0!important;padding-top:var(--hdr-h,56px)!important;background:var(--bg,#050816)!important}
+  #sb{--up:light-dark(#15803D,#22C55E);--dn:light-dark(#B91C1C,#EF4444);--amber:light-dark(#B45309,#F59E0B);--blue:light-dark(#1D4ED8,#60A5FA);
+      --line:var(--border-2,#1E293B);--panel:var(--card,#0F172A);--sunk:light-dark(#F1F5F9,color-mix(in srgb,var(--panel) 70%,#000));
+      max-width:1360px;margin:0 auto;padding:clamp(12px,2vw,24px);display:flex;flex-direction:column;gap:16px;color:var(--text-2,#CBD5E1)}
+  #sb .mono{font-family:'JetBrains Mono',ui-monospace,monospace;font-variant-numeric:tabular-nums}
+  #sb .up{color:var(--up)} #sb .dn{color:var(--dn)} #sb .amber{color:var(--amber)}
+  .sb-k{font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted,#64748B)}
+  .sb-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+  .sb-card>.sb-k{display:block;margin-bottom:12px}
 
-  .np-card{background:var(--card,#0F172A);border:1px solid var(--border-2,#1E293B);border-radius:18px;overflow:hidden;display:flex;flex-direction:column;flex:1;transition:transform .15s ease,box-shadow .2s ease;box-shadow:0 4px 24px -8px rgba(0,0,0,.4);}
-  .np-card:hover{transform:translateY(-2px);box-shadow:0 8px 32px -8px rgba(0,0,0,.5);}
-  .np-hr{height:1px;background:var(--card-2,#1E293B);}
+  /* header */
+  .sb-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .sb-head h1{font-size:clamp(18px,2.4vw,24px);font-weight:800;color:var(--text,#F8FAFC);margin:0;letter-spacing:-.02em}
+  .sb-head p{font-size:12px;color:var(--muted,#94A3B8);margin:4px 0 0}
+  .sb-tabs{display:inline-flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+  .sb-tabs a{padding:6px 14px;border-radius:7px;font-size:12px;font-weight:700;color:var(--muted,#94A3B8);text-decoration:none}
+  .sb-tabs a.on{background:rgba(59,130,246,.16);color:var(--blue)}
 
-  .np-conf{display:flex;align-items:center;gap:14px;padding:6px 4px;}
-  .np-conf-pct{font-size:clamp(20px,3vw,28px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em;}
-  .np-conf-track{flex:1;height:8px;border-radius:999px;background:var(--card-2,rgba(15,23,42,.45));overflow:hidden;box-shadow:inset 0 0 0 1px rgba(255,255,255,.05);}
-  .np-conf-fill{height:100%;border-radius:999px;transition:width .8s cubic-bezier(.22,.61,.36,1);}
-  .np-conf-labels{display:flex;justify-content:space-between;margin-top:4px;}
-  .np-conf-labels span{font-size:9px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#64748B);}
+  /* phase strip */
+  .sb-phase{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+  .sb-phase .dot{width:10px;height:10px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 4px rgba(96,165,250,.15);flex-shrink:0}
+  .sb-phase.ENTRY .dot{background:var(--up);box-shadow:0 0 0 4px rgba(34,197,94,.15)}
+  .sb-phase.EXIT .dot{background:var(--amber);box-shadow:0 0 0 4px rgba(245,158,11,.15)}
+  .sb-phase b{font-size:14px;color:var(--text,#F8FAFC)}
+  .sb-phase .hint{font-size:12px;color:var(--muted,#94A3B8)}
+  .sb-phase .meta{margin-left:auto;font-size:11px;color:var(--muted,#64748B);text-align:right}
 
-  .np-lg{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--border-2,#1E293B);border-radius:12px;overflow:hidden;border:1px solid var(--border-2,#1E293B);}
-  .np-lc{padding:12px 14px;background:var(--card,#0F172A);}
-  .np-ll{font-size:9px;font-weight:700;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px;}
-  .np-lv{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;}
+  /* alerts */
+  .sb-alerts{display:flex;flex-direction:column;gap:8px}
+  .sb-alert{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;border:1px solid;font-size:12.5px;line-height:1.5}
+  .sb-alert i{font-size:16px;line-height:1.2}
+  .sb-alert b{color:var(--text,#F8FAFC)}
+  .sb-alert.bad{background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.3)} .sb-alert.bad i{color:var(--dn)}
+  .sb-alert.warn{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.3)} .sb-alert.warn i{color:var(--amber)}
 
-  .np-breakeven{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding:8px 12px;border-radius:10px;background:color-mix(in srgb,var(--shade-base,#000) 15%,transparent);border:1px solid var(--border-2,rgba(30,41,59,.5));}
-  .np-be-l{font-size:9px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.06em;font-weight:600;}
-  .np-be-v{font-size:13px;font-weight:700;color:var(--text-2,#CBD5E1);font-variant-numeric:tabular-nums;}
+  /* layout */
+  .sb-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:start}
+  .sb-col{display:flex;flex-direction:column;gap:16px;min-width:0}
 
-  .np-pnl{display:flex;align-items:center;justify-content:space-between;padding:12px 22px;font-size:11px;background:color-mix(in srgb,var(--shade-base,#000) 12%,transparent);}
-  .np-pnl strong{font-weight:800;}
-  .np-pnl-d{color:color-mix(in srgb,var(--text,#F8FAFC) 6%,transparent);}
+  /* position card */
+  .sb-pos{border-left:4px solid var(--line)}
+  .sb-pos.CE{border-left-color:var(--up)} .sb-pos.PE{border-left-color:var(--dn)}
+  .sb-pos-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .sb-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;background:var(--sunk);color:var(--text-3,#94A3B8);border:1px solid var(--line)}
+  .sb-chip.CE{background:rgba(34,197,94,.12);color:var(--up);border-color:rgba(34,197,94,.3)}
+  .sb-chip.PE{background:rgba(239,68,68,.12);color:var(--dn);border-color:rgba(239,68,68,.3)}
+  .sb-chip.hot{color:var(--amber);border-color:rgba(245,158,11,.35)}
+  .sb-title{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .sb-title h2{margin:0;font-size:clamp(22px,3vw,30px);font-weight:800;color:var(--text,#F8FAFC);letter-spacing:-.02em}
+  .sb-prem{text-align:right}
+  .sb-prem .mono{font-size:22px;font-weight:800;color:var(--text,#F8FAFC)}
+  .sb-prem small{display:block;font-size:10px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.08em}
 
-  .np-foot{display:flex;align-items:center;justify-content:space-between;padding:12px 22px;background:#0A0F1E;border-top:1px solid var(--border-2,#1E293B);margin-top:auto;}
-  .np-grade{font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;}
-  .np-paper{font-size:9px;letter-spacing:.2em;color:var(--muted,#475569);font-weight:700;text-transform:uppercase;}
+  .sb-ladder{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:16px 0 12px}
+  .sb-step{border-radius:10px;padding:10px 12px;background:var(--sunk);border:1px solid var(--line)}
+  .sb-step span{display:block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted,#64748B)}
+  .sb-step b{display:block;font-size:16px;margin-top:3px;color:var(--text,#F8FAFC)}
+  .sb-step small{font-size:11px;color:var(--muted,#94A3B8)}
+  .sb-step.sl{border-color:rgba(239,68,68,.35)} .sb-step.sl b{color:var(--dn)}
+  .sb-step.en{border-color:rgba(96,165,250,.35)}
+  .sb-step.t1 b,.sb-step.t2 b{color:var(--up)} .sb-step.t1{border-color:rgba(34,197,94,.3)}
 
-  /* Grade colors */
-  .g-c{--g:#FF5252;}
-  .g-b{--g:light-dark(#B45309,#FFB300);}
-  .g-a{--g:light-dark(#047857,#00E676);}
-  .g-ap{--g:#00FF9D;}
-  .ac-c{color:var(--g);}
-  .ac-bg{background:color-mix(in srgb,var(--g) 12%,transparent);color:var(--g);border:1px solid color-mix(in srgb,var(--g) 16%,transparent);}
-  .ac-fill{background:var(--g);}
+  .sb-money{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;padding:10px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+  .sb-money span{color:var(--muted,#94A3B8)} .sb-money b{color:var(--text,#F8FAFC)}
 
-  /* Side panels */
-  .np-panel{background:var(--card,#0F172A);border:1px solid var(--border-2,#1E293B);border-radius:16px;padding:18px;}
-  .np-panel-title{font-size:9px;font-weight:800;letter-spacing:.15em;color:var(--muted,#64748B);text-transform:uppercase;margin-bottom:14px;}
-  .np-sr{display:flex;align-items:center;justify-content:space-between;padding:5px 0;}
-  .np-sl{font-size:10px;color:var(--muted,#94A3B8);font-weight:600;text-transform:uppercase;letter-spacing:.04em;}
-  .np-sv{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text,#F8FAFC);}
+  .sb-tr-toggle{margin-top:8px;background:none;border:1px solid var(--border,#1E293B);border-radius:6px;color:var(--muted,#94A3B8);font-size:11.5px;padding:4px 10px;cursor:pointer}
+  .sb-conf{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;align-items:center;margin-top:12px}
+  .sb-conf .pct{font-size:26px;font-weight:800;color:var(--text,#F8FAFC);grid-row:span 2}
+  .sb-bar{height:6px;border-radius:3px;background:var(--sunk);overflow:hidden}
+  .sb-bar i{display:block;height:100%;background:var(--blue);border-radius:3px}
+  .sb-conf small{font-size:11.5px;color:var(--muted,#94A3B8)}
+  .sb-note{margin-top:10px;font-size:12px;line-height:1.5;color:var(--amber);display:flex;gap:6px}
 
-  .np-gr{display:flex;align-items:center;justify-content:space-between;padding:5px 0;}
-  .np-gl{display:flex;align-items:center;gap:8px;min-width:0;}
-  .np-gv{font-size:9px;color:var(--muted,#94A3B8);font-family:monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-  .np-gm{font-size:12px;font-weight:800;flex-shrink:0;}
-  .np-gm.pass{color:light-dark(#15803D,#22C55E);}
-  .np-gm.fail{color:light-dark(#B91C1C,#EF4444);}
+  .sb-wait{text-align:center;padding:36px 20px}
+  .sb-wait h2{font-size:18px;color:var(--text,#F8FAFC);margin:8px 0 6px}
+  .sb-wait p{font-size:13px;color:var(--muted,#94A3B8);margin:0 auto;max-width:460px;line-height:1.6}
 
-  .np-scenario{display:flex;height:6px;border-radius:6px;overflow:hidden;gap:1px;margin-top:8px;}
-  .np-sc-bar{transition:flex .5s ease;}
-  .np-sc-labels{display:flex;justify-content:space-between;margin-top:2px;font-size:8px;font-family:monospace;color:var(--muted,#64748B);}
+  /* evidence */
+  .sb-ev{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sb-ev li{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;background:var(--sunk)}
+  .sb-ev .m{width:20px;height:20px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--line);color:var(--muted,#94A3B8)}
+  .sb-ev .for .m{background:rgba(34,197,94,.16);color:var(--up)}
+  .sb-ev .against .m{background:rgba(239,68,68,.16);color:var(--dn)}
+  .sb-ev b{display:block;font-size:12px;color:var(--text,#F8FAFC)}
+  .sb-ev small{font-size:11px;color:var(--muted,#94A3B8)}
+  .sb-ev-sum{font-size:12px;margin-bottom:10px;color:var(--muted,#94A3B8)} .sb-ev-sum b{color:var(--text,#F8FAFC)}
+  .sb-scn{margin-top:14px}
+  .sb-scn-bar{display:flex;height:8px;border-radius:4px;overflow:hidden;gap:2px;margin:6px 0 4px}
+  .sb-scn-bar i{display:block}
+  .sb-scn-lbl{display:flex;justify-content:space-between;font-size:11px}
 
-  .np-cond{display:flex;align-items:center;justify-content:space-between;margin-top:14px;padding-top:14px;border-top:1px solid var(--border-2,#1E293B);}
-  .np-cond-l{font-size:10px;color:var(--muted,#94A3B8);text-transform:uppercase;letter-spacing:.05em;font-weight:600;}
-  .np-cond-v{font-size:13px;font-weight:800;}
+  /* levels + rules */
+.news-caution{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);font-size:12.5px;line-height:1.45}
+.news-caution b{display:block;color:#F59E0B;margin-bottom:2px}
+.news-caution ul{margin:2px 0 0;padding-left:18px;font-size:12px}
+.news-caution .nc-actions{margin:6px 0 8px;padding-left:20px;list-style:decimal}
+.news-caution .nc-actions li{margin:3px 0;display:list-item}
+.news-caution .nc-actions li::marker{color:#F59E0B;font-weight:700}
+.news-caution .nc-why{display:block;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted,#94A3B8)}
+.news-caution li{margin:2px 0}
+.news-caution a{color:inherit;text-decoration:underline;text-decoration-color:rgba(245,158,11,.5)}
+.news-caution small{color:var(--text-muted,#94A3B8)}
+  .sb-lv{width:100%;border-collapse:collapse;font-size:12.5px}
+  .sb-lv td{padding:6px 0;border-bottom:1px dashed var(--line)}
+  .sb-lv td:last-child{text-align:right}
+  .sb-lv .r{color:var(--dn)} .sb-lv .s{color:var(--up)} .sb-lv .p{color:var(--text-2,#CBD5E1)}
+  .sb-lv tr.spot td{border-bottom:1px solid var(--blue);color:var(--blue);font-weight:700}
+  .sb-rules{margin:0;padding-left:18px;font-size:12.5px;line-height:1.55}
+  .sb-rules li{margin-bottom:6px}
 
-  /* Wait state */
-  .np-wait{background:var(--card,#0F172A);border:1px solid var(--border-2,#1E293B);border-radius:20px;padding:clamp(28px,4vw,48px) clamp(16px,4vw,24px);text-align:center;max-width:420px;margin:auto;box-shadow:0 10px 120px -40px rgba(59,130,246,.6);}
-  .np-wait-icon{width:44px;height:44px;margin:0 auto 14px;border-radius:50%;background:radial-gradient(120% 120% at 50% 0%,rgba(59,130,246,.22),rgba(15,23,42,.9));display:flex;align-items:center;justify-content:center;border:1px solid rgba(59,130,246,.35);}
+  /* overnight monitor */
+  .om-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .om-sides{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .om-sides button{background:none;border:0;color:var(--muted,#64748B);font-size:11px;font-weight:700;padding:5px 9px;cursor:pointer}
+  .om-sides button.on{background:rgba(59,130,246,.16);color:var(--blue)}
+  .om-pos{font-size:12px;color:var(--muted,#94A3B8);margin-bottom:10px} .om-pos b{color:var(--text,#E2E8F0)}
+  .om-verdict{border-radius:12px;padding:12px 14px;font-size:12.5px;line-height:1.5;border:1px solid}
+  .om-verdict b{display:block;font-size:17px;letter-spacing:.01em;margin-bottom:3px}
+  .om-verdict.good{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.3)} .om-verdict.good b{color:var(--up)}
+  .om-verdict.bad{background:rgba(239,68,68,.08);border-color:rgba(239,68,68,.3)} .om-verdict.bad b{color:var(--dn)}
+  .om-verdict.warn{background:rgba(245,158,11,.08);border-color:rgba(245,158,11,.3)} .om-verdict.warn b{color:var(--amber)}
+  .om-verdict.neutral{background:var(--sunk);border-color:var(--line)} .om-verdict.neutral b{color:var(--text,#E2E8F0)}
+  .om-gap{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 8px;font-size:12px;color:var(--muted,#64748B)}
+  .om-gap b{font-family:'JetBrains Mono',monospace;font-size:20px}
+  .om-cues{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
+  .om-cue{display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-bottom:1px dashed var(--line)}
+  .om-cue span{color:var(--text-3,#94A3B8)} .om-cue b{font-family:'JetBrains Mono',monospace;font-size:12px}
+  .om-cue.idle b{color:var(--muted,#64748B);font-weight:500}
+  .om-up{color:var(--up)} .om-dn{color:var(--dn)}
+  .om-w{margin-top:8px;font-size:11.5px;line-height:1.45;color:var(--amber)}
+  .om-foot{margin-top:10px;font-size:10px;color:var(--muted,#64748B);line-height:1.5}
 
-  /* Track record */
-  .np-tr{background:var(--card,#0F172A);border:1px solid var(--border-2,#1E293B);border-radius:16px;padding:18px;margin-top:16px;}
-  .np-tr-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px;}
-  .np-tr-title{font-size:9px;font-weight:800;letter-spacing:.15em;color:var(--muted,#64748B);text-transform:uppercase;}
-  .np-tr-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;}
-  .np-tr-chip{background:#0A0F1E;border:1px solid var(--border-2,#1E293B);border-radius:10px;padding:10px 14px;min-width:78px;}
-  .np-tr-chip .k{font-size:8px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.08em;font-weight:700;}
-  .np-tr-chip .v{font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;margin-top:3px;color:var(--text,#F8FAFC);}
-  .np-tr-table{width:100%;border-collapse:collapse;}
-  .np-tr-table th{font-size:8px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.08em;text-align:left;padding:8px 10px;border-bottom:1px solid var(--border-2,#1E293B);font-weight:700;}
-  .np-tr-table td{font-size:11px;padding:10px;border-bottom:1px solid var(--border-2,rgba(30,41,59,.6));color:var(--text-2,#CBD5E1);font-variant-numeric:tabular-nums;vertical-align:middle;}
-  .np-tr-table tr:hover td{background:rgba(59,130,246,.04);}
-  .np-badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap;}
-  .b-win{background:rgba(34,197,94,.12);color:light-dark(#15803D,#22C55E);border:1px solid rgba(34,197,94,.25);}
-  .b-loss{background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#EF4444);border:1px solid rgba(239,68,68,.25);}
-  .b-warn{background:rgba(245,158,11,.12);color:light-dark(#B45309,#F59E0B);border:1px solid rgba(245,158,11,.25);}
-  .b-neut{background:rgba(100,116,139,.12);color:var(--text-3,#94A3B8);border:1px solid rgba(100,116,139,.25);}
-  .b-live{background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60A5FA);border:1px solid rgba(59,130,246,.25);}
+  /* snapshot */
+  .sb-snap{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .sb-snap div{background:var(--sunk);border-radius:10px;padding:8px 10px}
+  .sb-snap span{display:block;font-size:10px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.06em}
+  .sb-snap b{font-size:14px;color:var(--text,#F8FAFC)}
 
-  @media(max-width:720px){
-    #np-root{flex-direction:column;overflow-y:auto;gap:12px;}
-    .np-top{flex-direction:column;gap:12px;}
-    .np-left,.np-right{width:100%;}
+  /* picks */
+  .sb-pick{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}
+  .sb-pick b{color:var(--text,#F8FAFC)} .sb-pick small{display:block;font-size:10.5px;color:var(--muted,#94A3B8)}
+
+  /* track record */
+  .sb-tr-chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  .sb-tr-chip{background:var(--sunk);border:1px solid var(--line);border-radius:10px;padding:8px 14px;min-width:76px}
+  .sb-tr-chip span{display:block;font-size:10px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+  .sb-tr-chip b{font-size:18px;color:var(--text,#F8FAFC)}
+  .sb-tr{width:100%;border-collapse:collapse}
+  .sb-tr th{font-size:10px;color:var(--muted,#64748B);text-transform:uppercase;letter-spacing:.06em;text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);font-weight:700}
+  .sb-tr td{font-size:12px;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .sb-tr td.why{font-size:11px;color:var(--muted,#64748B);max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .np-badge{display:inline-block;padding:2px 9px;border-radius:6px;font-size:10px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;border:1px solid}
+  .b-win{background:rgba(34,197,94,.12);color:var(--up);border-color:rgba(34,197,94,.25)}
+  .b-loss{background:rgba(239,68,68,.12);color:var(--dn);border-color:rgba(239,68,68,.25)}
+  .b-warn{background:rgba(245,158,11,.12);color:var(--amber);border-color:rgba(245,158,11,.25)}
+  .b-neut{background:rgba(100,116,139,.12);color:var(--text-3,#94A3B8);border-color:rgba(100,116,139,.25)}
+  .b-live{background:rgba(59,130,246,.12);color:var(--blue);border-color:rgba(59,130,246,.25)}
+  .sb-foot{margin-top:10px;font-size:10.5px;color:var(--muted,#64748B);line-height:1.6}
+
+  @media(max-width:980px){.sb-grid{grid-template-columns:1fr}}
+  @media(max-width:768px){.main-content{padding-bottom:72px!important}}
+  @media(max-width:600px){
+    #sb{padding:12px 16px}
+    .sb-ladder{grid-template-columns:1fr 1fr}
+    .sb-ev{grid-template-columns:1fr}
+    .sb-snap{grid-template-columns:1fr 1fr}
+    .sb-phase .meta{margin-left:0;text-align:left}
   }
 </style>
 
-{# ── storm chip styles (mirror daily-setup) ── #}
-<style>
-.np-chip{display:inline-block;padding:1px 6px;border-radius:6px;
-  background:rgba(239,68,68,.18);border:1px solid rgba(239,68,68,.3);
-  font-size:9px;font-weight:700;color:light-dark(#B91C1C,#FCA5A5);}
-.np-storm{border:1px solid rgba(239,68,68,.32);
-  background:linear-gradient(135deg,rgba(239,68,68,.13),rgba(239,68,68,.02));}
-</style>
+<div id="sb">
 
-<div id="np-root" style="flex-direction:column;gap:0;">
-{% if storm_watch %}
-<div style="display:flex;align-items:stretch;gap:12px;
-     background:linear-gradient(135deg,rgba(239,68,68,.16),rgba(239,68,68,.03));
-     border:1px solid rgba(239,68,68,.32);border-radius:14px;padding:14px 16px;
-     margin-bottom:14px;">
-  <div style="flex:1;min-width:0;">
-    <div style="font-size:9px;font-weight:800;letter-spacing:.12em;color:light-dark(#B91C1C,#F87171);
-         text-transform:uppercase;margin-bottom:4px;">⚡ Storm-Day Watch — Night Hold</div>
-    <div style="font-size:13px;font-weight:700;color:var(--text,#F8FAFC);line-height:1.4;">
-      {{ storm_watch.headline }}</div>
-    <div style="font-size:10px;color:var(--text-3,#94A3B8);margin-top:5px;">
-      Lean → {{ storm_watch.side }} · {{ storm_watch.strength }}
-      <span class="np-chip">{{ storm_watch.gates }}/{{ storm_watch.total }} gates</span>
+  {# ── Header ─────────────────────────────────────────────── #}
+  <div class="sb-head">
+    <div>
+      <h1>Swing Brief · {{ index }}</h1>
+      <p>{% if plan.plan_for_label %}Overnight option plan for {{ plan.plan_for_label }}{% else %}Overnight option plan{% endif %} · built at 3:00 PM, graded at the next close</p>
     </div>
-  </div>
-  <div style="display:flex;align-items:center;font-size:24px;">🌩️</div>
-</div>
-{% endif %}
-
-{# ── Header ── #}
-<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px;">
-  <div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
-      <h1 style="font-size:clamp(14px,2.2vw,20px);font-weight:800;color:var(--text,#F8FAFC);margin:0;letter-spacing:-.02em;">Swing Brief</h1>
-      <span style="padding:2px 8px;border-radius:999px;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;background:rgba(59,130,246,.14);color:light-dark(#1D4ED8,#60A5FA);border:1px solid rgba(59,130,246,.25);">NIGHT PLAN</span>
-    </div>
-    <p style="font-size:11px;color:var(--muted,#94A3B8);margin:0;">Overnight option plan generated around 3 PM IST • Auto-resolved at 5:00 PM next day</p>
+    <nav class="sb-tabs" aria-label="Index">
+      {% for idx in indices %}<a href="?index={{ idx }}" class="{% if idx == index %}on{% endif %}">{{ idx }}</a>{% endfor %}
+    </nav>
   </div>
 
-  {# ── Index tab switcher ── #}
-  <div style="display:flex;gap:6px;flex-wrap:wrap;">
-    {% for idx in indices %}
-    <a href="?index={{ idx }}"
-       style="display:inline-flex;align-items:center;gap:5px;
-              padding:6px 14px;border-radius:999px;font-size:11px;font-weight:700;
-              letter-spacing:.06em;text-transform:uppercase;text-decoration:none;
-              transition:background .15s,color .15s,border-color .15s,transform .12s ease;
-              {% if idx == index %}
-                background:rgba(59,130,246,.18);border:1px solid rgba(59,130,246,.45);color:light-dark(#1D4ED8,#60A5FA);
-              {% else %}
-                background:var(--card,#0F172A);border:1px solid var(--border-2,#1E293B);color:var(--muted,#94A3B8);
-              {% endif %}">
-      {% if idx == index %}<span style="width:6px;height:6px;border-radius:50%;background:#3B82F6;display:inline-block;"></span>{% endif %}
-      {{ idx }}
-    </a>
-    {% endfor %}
+  {# ── Where are we in the overnight workflow ─────────────── #}
+  {% if sb %}
+  <div class="sb-phase {{ sb.phase.code }}">
+    <span class="dot"></span>
+    <div><b>{{ sb.phase.label }}</b> <span class="hint">· {{ sb.phase.hint }}</span></div>
+    <div class="meta">{% if plan.generated_at %}Plan computed {{ plan.generated_at }}{% endif %}{% if plan.session_context %}<br>{{ plan.session_context }}{% endif %}</div>
   </div>
-</div>
+  {% endif %}
 
-{% if plan.macro_event %}
-<div style="
-  margin:0 0 14px;
-  padding:16px 20px;
-  border-radius:14px;
-  background:{% if plan.macro_event.urgency == 'danger' %}linear-gradient(135deg,rgba(239,68,68,.14),rgba(239,68,68,.03)){% else %}linear-gradient(135deg,rgba(245,158,11,.12),rgba(245,158,11,.02)){% endif %};
-  border:1px solid {% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.35){% else %}rgba(245,158,11,.30){% endif %};
-  display:flex;align-items:flex-start;gap:16px;
-">
-  <div style="
-    flex-shrink:0;width:40px;height:40px;border-radius:12px;
-    background:{% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.2){% else %}rgba(245,158,11,.18){% endif %};
-    display:flex;align-items:center;justify-content:center;
-    font-size:18px;
-  ">{% if plan.macro_event.flag == 'FOMC' %}🏛{% else %}🏦{% endif %}</div>
-  <div style="flex:1;min-width:0;">
-    <div style="
-      font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;
-      color:{% if plan.macro_event.urgency == 'danger' %}#EF4444{% else %}#F59E0B{% endif %};
-      margin-bottom:4px;
-    ">{{ plan.macro_event.label }}</div>
-    <div style="font-size:12px;color:var(--text-2,#CBD5E1);line-height:1.6;">{{ plan.macro_event.note }}</div>
+  {# ── Alerts: things that change the risk of holding tonight ── #}
+  {% if plan.macro_event or storm_watch or sb.expiry_tomorrow or sb.scenario.mixed or plan.expiry_day_next_expiry %}
+  <div class="sb-alerts">
+    {% if plan.macro_event %}
+    <div class="sb-alert {% if plan.macro_event.urgency == 'danger' %}bad{% else %}warn{% endif %}">
+      <i class="bi bi-bank"></i>
+      <div><b>{{ plan.macro_event.label }}</b> — {{ plan.macro_event.note }}</div>
+    </div>
+    {% endif %}
+    {% if sb.expiry_tomorrow %}
+    <div class="sb-alert warn">
+      <i class="bi bi-hourglass-split"></i>
+      <div><b>This option expires tomorrow ({{ plan.expiry }}).</b> Time decay is fastest on expiry day — if the open doesn't go your way, exit early instead of waiting for the stop.</div>
+    </div>
+    {% endif %}
+    {% if sb.scenario.mixed %}
+    <div class="sb-alert warn">
+      <i class="bi bi-shuffle"></i>
+      <div><b>Mixed evidence.</b> The engine's own scenario odds lean the other way ({{ sb.scenario.bull }}% up vs {{ sb.scenario.bear }}% down). Treat this as a low-conviction call — smaller size.</div>
+    </div>
+    {% endif %}
+    {% if plan.expiry_day_next_expiry %}
+    <div class="sb-alert warn">
+      <i class="bi bi-calendar-event"></i>
+      <div><b>Expiry day.</b> Today's options expire at 3:30 PM — exit any overnight position from yesterday by 2:30 PM. Tonight's plan uses the {{ plan.expiry }} expiry.</div>
+    </div>
+    {% endif %}
+    {% if storm_watch %}
+    <div class="sb-alert bad">
+      <i class="bi bi-cloud-lightning-rain"></i>
+      <div><b>Storm-Day watch:</b> {{ storm_watch.headline }} · lean {{ storm_watch.side }} · {{ storm_watch.strength }} ({{ storm_watch.gates }}/{{ storm_watch.total }} gates)</div>
+    </div>
+    {% endif %}
   </div>
-  <div style="
-    flex-shrink:0;padding:5px 12px;border-radius:8px;font-size:9px;font-weight:800;
-    letter-spacing:.1em;text-transform:uppercase;
-    background:{% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.18){% else %}rgba(245,158,11,.15){% endif %};
-    color:{% if plan.macro_event.urgency == 'danger' %}#EF4444{% else %}#F59E0B{% endif %};
-    border:1px solid {% if plan.macro_event.urgency == 'danger' %}rgba(239,68,68,.3){% else %}rgba(245,158,11,.25){% endif %};
-    white-space:nowrap;
-  ">{{ plan.risk_level }} RISK</div>
-</div>
-{% endif %}
+  {% endif %}
 
-{# ── Overnight hold result card (shown on expiry day) ── #}
-{% if plan.expiry_day_next_expiry %}
-<div style="margin:0 0 14px;padding:16px 20px;border-radius:14px;background:linear-gradient(135deg,rgba(239,68,68,.10),rgba(239,68,68,.02));border:1px solid rgba(239,68,68,.25);display:flex;align-items:flex-start;gap:16px;">
-  <div style="flex-shrink:0;width:40px;height:40px;border-radius:12px;background:rgba(239,68,68,.15);display:flex;align-items:center;justify-content:center;font-size:18px;">📊</div>
-  <div style="flex:1;min-width:0;">
-    <div style="font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:light-dark(#B91C1C,#EF4444);margin-bottom:6px;">OVERNIGHT RESULT — Check Your Position Now</div>
-    <div style="font-size:12px;color:var(--text-2,#CBD5E1);line-height:1.7;">
-      Yesterday's swing brief → <strong style="color:var(--text,#F8FAFC);">BUY PE</strong> (expiry, ATM ~{{ plan.atm }}).<br>
-      Today is <strong style="color:light-dark(#B45309,#FCD34D);">expiry day</strong> — your PE expires at <strong>3:30 PM</strong>.<br>
-      Current spot: <strong style="color:var(--text,#F8FAFC);">{{ plan.spot }}</strong> &nbsp;·&nbsp; ATM: <strong>{{ plan.atm }}</strong> &nbsp;·&nbsp; Max Pain: <strong>{{ plan.max_pain }}</strong>
-    </div>
-    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
-      <span style="padding:4px 12px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(239,68,68,.18);color:light-dark(#B91C1C,#EF4444);border:1px solid rgba(239,68,68,.3);">Exit by 2:30 PM — no overnight holds on expiry day</span>
-      <span style="padding:4px 12px;border-radius:6px;font-size:10px;font-weight:700;background:rgba(59,130,246,.12);color:light-dark(#1D4ED8,#60A5FA);border:1px solid rgba(59,130,246,.25);">Tonight's NEW plan below uses {{ plan.expiry }}</span>
-    </div>
-  </div>
-</div>
-{% endif %}
+  <div class="sb-grid">
 
-<div class="np-top">
-{% if plan.error or plan.trade_permission == "WAIT" or not plan.trade %}
-    <div class="np-wait">
-      <div class="np-wait-icon">
-        <svg style="width:18px;height:18px;color:var(--text-2,#CBD5E1);" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-        </svg>
-      </div>
-      <h2 style="font-size:15px;font-weight:700;color:var(--text,#F8FAFC);margin:0 0 6px;">No Active Signal</h2>
-      <p style="font-size:12px;color:var(--muted,#94A3B8);margin:0;line-height:1.6;">{{ plan.error|default:"Market is closed or no setup available." }}</p>
-      <div style="margin-top:18px;font-size:9px;color:var(--muted,#475569);text-transform:uppercase;letter-spacing:.12em;font-weight:700;">{{ plan.index|default:"NIFTY" }} · SWING BRIEF</div>
-    </div>
-  {% else %}
-    {% with t=plan.trade c=plan.confidence|default:0 %}
+    {# ═══ Left: the position and why ═══════════════════════ #}
+    <div class="sb-col">
 
-    {# ── Left: Signal Card ── #}
-    {% if c <= 50 %}<div class="np-left g-c">{% elif c <= 65 %}<div class="np-left g-b">{% elif c <= 80 %}<div class="np-left g-a">{% else %}<div class="np-left g-ap">{% endif %}
-      <div class="np-card">
-        <div style="padding:20px 22px 14px;">
-          {% if plan.expiry_day_next_expiry %}
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;padding:6px 12px;background:rgba(251,191,36,.10);border:1px solid rgba(251,191,36,.30);border-radius:8px;">
-            <span style="font-size:11px;">📅</span>
-            <span style="font-size:10px;font-weight:700;color:light-dark(#B45309,#FCD34D);letter-spacing:.04em;text-transform:uppercase;">Expiry Day — Today's options expire at 3:30 PM · Tonight's plan uses {{ plan.expiry }}</span>
-          </div>
-          {% elif plan.is_expiry_day %}
-          <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;padding:6px 12px;background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:8px;">
-            <span style="font-size:11px;">⚡</span>
-            <span style="font-size:10px;font-weight:700;color:light-dark(#B45309,#FCD34D);letter-spacing:.06em;text-transform:uppercase;">Expiry Day — Intraday Signal · Exit by 3:20 PM</span>
-          </div>
-          {% endif %}
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-            <span class="ac-bg" style="padding:5px 12px;border-radius:6px;font-size:11px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;">
-              {% if 'BUY_CE' in plan.trade_permission or t.side == 'CE' %}BUY CALL{% else %}BUY PUT{% endif %}
-            </span>
-            <span class="ac-c" style="font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em;">1:{{ t.rr }}</span>
-          </div>
-          <h2 style="font-size:clamp(16px,2.4vw,22px);font-weight:800;color:var(--text,#F8FAFC);margin:0;letter-spacing:-.03em;">{{ plan.index }} {{ t.strike }} {{ t.side }}</h2>
-          <div style="display:flex;align-items:center;gap:10px;margin-top:6px;flex-wrap:wrap;">
-            <span style="font-size:11px;color:var(--muted,#94A3B8);font-weight:500;">
-              {% if plan.expiry %}Exp {{ plan.expiry }}{% endif %} · Lot {{ t.lot }}
-              {% if plan.is_expiry_day and not plan.expiry_day_next_expiry %}<span style="color:light-dark(#B45309,#FCD34D);font-weight:700;"> · TODAY'S EXPIRY</span>{% endif %}
-            </span>
-            {% if t.prem %}
-            <span style="display:inline-flex;align-items:center;gap:5px;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.25);border-radius:6px;padding:3px 10px;">
-              <span style="font-size:9px;color:light-dark(#1D4ED8,#60A5FA);font-weight:700;text-transform:uppercase;letter-spacing:.08em;">Live</span>
-              <span style="font-size:13px;font-weight:800;color:var(--text,#F8FAFC);font-variant-numeric:tabular-nums;">₹{{ t.prem }}</span>
-            </span>
-            {% endif %}
-          </div>
+      {% with h=sb.hero %}
+      {% if h %}
+      <section class="sb-card sb-pos {{ h.side }}">
+        <div class="sb-pos-top">
+          <span class="sb-chip {{ h.side }}">{% if h.side == 'CE' %}BUY CALL{% else %}BUY PUT{% endif %}</span>
+          {% if h.source == 'logged' %}<span class="sb-chip" title="Recorded by the 3:00 PM plan — this is the position that is tracked and graded">Logged {{ h.logged_on|date:"d M" }} · 3 PM</span>
+          {% else %}<span class="sb-chip">Live plan</span>{% endif %}
+          {% if plan.expiry %}<span class="sb-chip {% if sb.expiry_tomorrow %}hot{% endif %}">Exp {{ plan.expiry }}{% if plan.dte is not None %} · {{ plan.dte }}d{% endif %}</span>{% endif %}
+          {% if plan.risk_level %}<span class="sb-chip {% if plan.risk_level == 'HIGH' %}hot{% endif %}">{{ plan.risk_level|title }} risk</span>{% endif %}
+        </div>
+        <div class="sb-title">
+          <h2>{{ index }} <span class="mono">{{ h.strike }}</span> {{ h.side }}</h2>
+          {% if h.prem %}<div class="sb-prem"><small>Last premium</small><span class="mono">₹{{ h.prem }}</span></div>{% endif %}
         </div>
 
-        <div class="np-hr"></div>
-
-        <div style="padding:12px 20px;">
-          <div class="np-conf">
-            <span class="np-conf-pct ac-c">{{ c }}%</span>
-            <div style="flex:1;">
-              <div class="np-conf-track"><div class="np-conf-fill ac-fill" style="width:{{ c }}%;"></div></div>
-              <div class="np-conf-labels">
-                <span style="color:{% if c <= 33 %}var(--g){% else %}#475569{% endif %};">Low</span>
-                <span style="color:{% if c > 33 and c <= 66 %}var(--g){% else %}#475569{% endif %};">Med</span>
-                <span style="color:{% if c > 66 %}var(--g){% else %}#475569{% endif %};">High</span>
-              </div>
-            </div>
-          </div>
+        <div class="sb-ladder">
+          <div class="sb-step sl"><span>Stop loss</span><b class="mono">₹{{ h.sl|default:"—" }}</b><small>{% if h.sl_pct is not None %}{{ h.sl_pct }}% · exit fully{% else %}exit fully{% endif %}</small></div>
+          <div class="sb-step en"><span>Entry zone</span><b class="mono">₹{{ h.entry_lo }}–{{ h.entry_hi }}</b><small>don't chase above</small></div>
+          <div class="sb-step t1"><span>Target 1</span><b class="mono">₹{{ h.t1|default:"—" }}</b><small>{% if h.t1_pct is not None %}+{{ h.t1_pct }}% · {% endif %}book half</small></div>
+          <div class="sb-step t2"><span>Target 2</span><b class="mono">{% if h.t2 %}₹{{ h.t2 }}{% else %}—{% endif %}</b><small>{% if h.t2_pct is not None %}+{{ h.t2_pct }}% · {% endif %}trail the rest</small></div>
         </div>
 
-        <div class="np-hr"></div>
-
-        <div style="padding:14px 22px;">
-          <div class="np-lg">
-            <div class="np-lc"><div class="np-ll">Entry</div><div class="np-lv" style="color:var(--text,#F8FAFC);font-size:13px;">₹{{ t.entry_lo }} – {{ t.entry_hi }}</div></div>
-            <div class="np-lc"><div class="np-ll">Stop Loss</div><div class="np-lv" style="color:light-dark(#B91C1C,#EF4444);font-size:13px;">₹{{ t.sl }}</div></div>
-            <div class="np-lc"><div class="np-ll">Target 1</div><div class="np-lv" style="color:light-dark(#15803D,#22C55E);font-size:13px;">₹{{ t.t1 }}</div></div>
-            <div class="np-lc"><div class="np-ll">Target 2</div><div class="np-lv" style="color:light-dark(#15803D,#22C55E);font-size:13px;">₹{{ t.t2 }}</div></div>
-          </div>
-          {% if t.breakeven %}
-          <div class="np-breakeven" style="margin-top:10px;padding:8px 12px;">
-            <span class="np-be-l">Breakeven</span>
-            <span class="np-be-v" style="font-size:13px;">₹{{ t.breakeven|floatformat:0 }}</span>
-          </div>
-          {% endif %}
+        <div class="sb-money">
+          {% if h.lot %}<span>Per lot ({{ h.lot }})</span>{% endif %}
+          {% if h.risk_lot is not None %}<span>Risk <b class="dn mono">−₹{{ h.risk_lot|intcomma }}</b></span>{% endif %}
+          {% if h.t1_lot is not None %}<span>At T1 <b class="up mono">+₹{{ h.t1_lot|intcomma }}</b></span>{% endif %}
+          {% if h.t2_lot is not None %}<span>At T2 <b class="up mono">+₹{{ h.t2_lot|intcomma }}</b></span>{% endif %}
+          {% if h.capital %}<span>Capital <b class="mono">₹{{ h.capital|intcomma }}</b></span>{% endif %}
+          {% if h.breakeven %}<span>Breakeven spot <b class="mono">{{ h.breakeven|floatformat:0|intcomma }}</b></span>{% endif %}
+          {% if h.rr %}<span>R:R <b class="mono">1:{{ h.rr }}</b></span>{% endif %}
         </div>
 
-        <div class="np-hr"></div>
-
-        <div class="np-pnl" style="padding:12px 22px;">
-          <span>Capital <strong style="color:var(--text,#F8FAFC);font-size:12px;">₹{{ t.capital|floatformat:0 }}</strong></span>
-          <span class="np-pnl-d">·</span>
-          <span>Risk <strong style="color:light-dark(#B91C1C,#EF4444);font-size:12px;" id="risk-val" data-lo="{{ t.entry_lo }}" data-sl="{{ t.sl }}" data-lot="{{ t.lot }}" data-side="{{ t.side }}">—</strong></span>
-          <span class="np-pnl-d">·</span>
-          <span>Potential <strong style="color:light-dark(#15803D,#22C55E);font-size:12px;" id="pot-val" data-hi="{{ t.entry_hi }}" data-t2="{{ t.t2 }}" data-lot="{{ t.lot }}" data-side="{{ t.side }}">—</strong></span>
-        </div>
-
-        <div class="np-foot" style="padding:12px 22px;">
-          {% if c <= 50 %}<span class="ac-c np-grade">Grade C</span>
-          {% elif c <= 65 %}<span class="ac-c np-grade">Grade B</span>
-          {% elif c <= 80 %}<span class="ac-c np-grade">Grade A</span>
-          {% else %}<span class="ac-c np-grade">Grade A+</span>
-          {% endif %}
-          <span class="np-paper">[ PAPER TRADE ]</span>
-        </div>
-      </div>
-    </div>
-
-    {# ── Right: Market + Quality ── #}
-    <div class="np-right">
-
-      {# Market Snapshot #}
-      <div class="np-panel">
-        <div class="np-panel-title">Market Snapshot</div>
-        <div class="np-sr"><span class="np-sl">VIX</span><span class="np-sv" style="color:{% if plan.vix %}{% if plan.vix > 22 %}#EF4444{% elif plan.vix < 14 %}#FFB300{% else %}#22C55E{% endif %}{% endif %};">{{ plan.vix|default:"—" }}</span></div>
-        <div class="np-sr"><span class="np-sl">PCR</span><span class="np-sv">{{ plan.pcr|default:"—" }}</span></div>
-        <div class="np-sr"><span class="np-sl">Spot</span><span class="np-sv">{{ plan.spot|default:"—" }}</span></div>
-        <div class="np-sr"><span class="np-sl">ATM</span><span class="np-sv">{{ plan.atm|default:"—" }}</span></div>
-        <div class="np-sr"><span class="np-sl">Max Pain</span><span class="np-sv">{{ plan.max_pain|default:"—" }}</span></div>
-        <div class="np-sr"><span class="np-sl">DTE</span><span class="np-sv">{{ plan.dte|default:"—" }}{% if plan.dte %}d{% endif %}</span></div>
-      </div>
-
-      {# Signal Quality #}
-      <div class="np-panel">
-        <div class="np-panel-title">Signal Quality</div>
-
-        <div class="np-gr">
-          <div class="np-gl"><span class="np-sl">Trend</span><span class="np-gv">{{ plan.direction_bias|default:"—" }}</span></div>
-          <span class="np-gm {% if 'BULL' in plan.direction_bias and t.side == 'CE' or 'BEAR' in plan.direction_bias and t.side == 'PE' %}pass{% else %}fail{% endif %}">
-            {% if 'BULL' in plan.direction_bias and t.side == 'CE' or 'BEAR' in plan.direction_bias and t.side == 'PE' %}✓{% else %}✗{% endif %}
-          </span>
-        </div>
-
-        {% with vix_pass=plan.vix|default:99 %}
-        <div class="np-gr">
-          <div class="np-gl"><span class="np-sl">VIX</span><span class="np-gv">{{ plan.vix|default:"—" }}</span></div>
-          <span class="np-gm {% if plan.vix and plan.vix < 18 %}pass{% else %}fail{% endif %}">
-            {% if plan.vix and plan.vix < 18 %}✓{% else %}✗{% endif %}
-          </span>
-        </div>
-        {% endwith %}
-
-        <div class="np-gr">
-          <div class="np-gl"><span class="np-sl">PCR</span><span class="np-gv">{{ plan.pcr|default:"—" }}</span></div>
-          <span class="np-gm {% if plan.pcr %}{% if t.side == 'CE' and plan.pcr < 1.2 or t.side == 'PE' and plan.pcr > 0.8 %}pass{% else %}fail{% endif %}{% else %}fail{% endif %}">
-            {% if plan.pcr %}{% if t.side == 'CE' and plan.pcr < 1.2 or t.side == 'PE' and plan.pcr > 0.8 %}✓{% else %}✗{% endif %}{% else %}✗{% endif %}
-          </span>
-        </div>
-
-        {% with flow_dir=plan.eod.smart_money_direction|default:"" %}
-        <div class="np-gr">
-          <div class="np-gl"><span class="np-sl">Flow</span><span class="np-gv">{% if flow_dir %}{{ flow_dir }}{% else %}—{% endif %}</span></div>
-          <span class="np-gm {% if flow_dir %}{% if t.side == 'CE' and 'BULL' in flow_dir or t.side == 'PE' and 'BEAR' in flow_dir %}pass{% else %}fail{% endif %}{% else %}fail{% endif %}">
-            {% if flow_dir %}{% if t.side == 'CE' and 'BULL' in flow_dir or t.side == 'PE' and 'BEAR' in flow_dir %}✓{% else %}✗{% endif %}{% else %}✗{% endif %}
-          </span>
-        </div>
-        {% endwith %}
-
-        {% with regime=plan.market_regime|default:"" strength=plan.eod.closing_strength|default:"" %}
-        <div class="np-gr">
-          <div class="np-gl"><span class="np-sl">Structure</span><span class="np-gv">{% if regime %}{{ regime }}{% elif strength %}{{ strength }}{% else %}—{% endif %}</span></div>
-          <span class="np-gm {% if regime and t.side == 'CE' and 'BULL' in regime or regime and t.side == 'PE' and 'BEAR' in regime or not regime and 'REVERSAL' in strength %}pass{% else %}fail{% endif %}">
-            {% if regime and t.side == 'CE' and 'BULL' in regime or regime and t.side == 'PE' and 'BEAR' in regime or not regime and 'REVERSAL' in strength %}✓{% else %}✗{% endif %}
-          </span>
-        </div>
-        {% endwith %}
-
-        <div class="np-cond">
-          <span class="np-cond-l">Conditions</span>
-          <span class="np-cond-v" id="cond-count">—/5</span>
-        </div>
-      </div>
-
-      <!-- Stock Night Picks — inside right panel -->
-      {% if stock_night_picks %}
-      <div class="np-panel" style="background:linear-gradient(135deg,rgba(124,58,237,.1),rgba(37,99,235,.07));border-color:rgba(124,58,237,.25);">
-        <div class="np-panel-title" style="color:light-dark(#6D28D9,#A78BFA);display:flex;align-items:center;justify-content:space-between;">
-          <span>Stock Overnight Picks</span>
-          <span style="font-size:9px;font-weight:700;opacity:.85;">AI SCAN</span>
-        </div>
-        {% for s in stock_night_picks %}
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 4px;border-bottom:1px solid var(--border-2,rgba(30,41,59,.45));">
-          <div>
-            <div style="font-size:11px;font-weight:700;color:var(--text,#F8FAFC);">{{ s.symbol }}</div>
-            <div style="font-size:9px;color:var(--muted,#94A3B8);">{{ s.sector }} · RSI {{ s.rsi|floatformat:0 }}</div>
-          </div>
-          {% if s.direction == "BULLISH" %}
-            <span style="background:rgba(34,197,94,.12);color:light-dark(#15803D,#22C55E);border:1px solid rgba(34,197,94,.25);padding:2px 8px;border-radius:6px;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;">CE</span>
+        {% with o=sb.odds %}
+        <div class="sb-conf">
+          {% if o %}
+          <span class="pct mono">{{ o.win }}%</span>
+          <div class="sb-bar" title="Chance of a move in the call's favour"><i style="width:{{ o.win }}%"></i></div>
+          <small>Chance of an {{ o.move }} move by the open (engine scenario · {{ o.flat }}% sideways, {{ o.against }}% {{ o.other }} — sideways loses premium too) ·
+            {% if history_stats.win_rate is not None %}real record <b>{{ history_stats.win_rate }}%</b> wins over {{ history_stats.trades }} overnight call{{ history_stats.trades|pluralize }}{% else %}no graded calls yet{% endif %}
+            {% if h.confidence %}<br>Engine score {{ h.confidence }}{% if h.source == 'logged' %} at 3 PM{% endif %} measures the day's trend, not the overnight odds.{% endif %}</small>
           {% else %}
-            <span style="background:rgba(239,68,68,.12);color:light-dark(#B91C1C,#EF4444);border:1px solid rgba(239,68,68,.25);padding:2px 8px;border-radius:6px;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;">PE</span>
+          <span class="pct mono">{{ h.confidence|default:0 }}%</span>
+          <div class="sb-bar" title="Engine score"><i style="width:{{ h.confidence|default:0 }}%"></i></div>
+          <small>Engine score{% if h.source == 'logged' %} at 3 PM{% endif %} — the day's trend, not the overnight odds ·
+            {% if history_stats.win_rate is not None %}real record <b>{{ history_stats.win_rate }}%</b> wins over {{ history_stats.trades }} overnight call{{ history_stats.trades|pluralize }}{% else %}no graded calls yet{% endif %}</small>
           {% endif %}
-          <div style="text-align:right;">
-            <div style="font-size:10px;font-weight:800;color:{% if s.direction == 'BULLISH' %}#22C55E{% else %}#EF4444{% endif %};">{{ s.grade }}/{{ s.score }}</div>
-            <div style="font-size:9px;color:var(--muted,#94A3B8);">₹{{ s.spot|floatformat:0 }}</div>
-          </div>
         </div>
-        {% endfor %}
-        <a href="/marketdata/stock-scanner/" style="display:flex;align-items:center;justify-content:center;gap:4px;margin-top:12px;color:light-dark(#6D28D9,#BFB2FF);font-size:10px;font-weight:700;text-decoration:none;">View All →</a>
-      </div>
+        {% endwith %}
+        {% if h.drift %}<p class="sb-note"><i class="bi bi-info-circle"></i>{{ h.drift }}</p>{% endif %}
+        {% with news_caution=sb.news_caution %}{% if news_caution %}
+        <div class="news-caution" id="news-caution" role="note">
+          <b><i class="bi bi-exclamation-triangle-fill"></i> News against this call</b>
+          <span>{{ news_caution.text }}</span>
+    {% if news_caution.actions %}<ol class="nc-actions">{% for a in news_caution.actions %}<li>{{ a }}</li>{% endfor %}</ol>{% endif %}
+    <span class="nc-why">Headlines</span>
+          <ul>{% for n in news_caution.items %}<li>{% if n.url %}<a href="{{ n.url }}" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}{% if n.source %} <small>· {{ n.source }}</small>{% endif %}</li>{% endfor %}</ul>
+        </div>
+        {% endif %}{% endwith %}
+      </section>
       {% else %}
-      <div class="np-panel" style="text-align:center;padding:16px;">
-        <div style="font-size:9px;font-weight:800;color:var(--muted,#475569);margin-bottom:6px;letter-spacing:.12em;text-transform:uppercase;">STOCK PICKS — PRO</div>
-        <div style="font-size:11px;color:var(--muted,#94A3B8);margin-bottom:12px;line-height:1.6;">AI-scanned overnight picks from 50 F&amp;O stocks</div>
-        <a href="/pricing/" style="display:inline-block;padding:7px 18px;border-radius:8px;background:linear-gradient(135deg,#7C3AED,#3B82F6);color:#fff;font-size:10px;font-weight:800;text-decoration:none;box-shadow:0 10px 80px -40px #7C3AED;">Upgrade to Pro →</a>
-      </div>
+      <section class="sb-card sb-wait">
+        <i class="bi bi-moon-stars" style="font-size:26px;color:var(--blue)"></i>
+        <h2>No overnight trade</h2>
+        <p>{{ plan.error|default:plan.wait_reason|default:"The evidence doesn't favour holding an option overnight. Not trading is a position too." }}</p>
+      </section>
+      {% endif %}
+      {% endwith %}
+
+      {% if sb.evidence %}
+      <section class="sb-card">
+        <span class="sb-k">Why this call</span>
+        <p class="sb-ev-sum"><b>{{ sb.evidence_for }} of {{ sb.evidence_counted }}</b> directional inputs support the {{ sb.hero.side }}{% if sb.evidence_against %} · <b class="dn">{{ sb.evidence_against }}</b> against{% endif %}{% if plan.wait_reason %} · deciding rule: <b>{{ plan.wait_reason }}</b>{% endif %}</p>
+        <ul class="sb-ev">
+          {% for e in sb.evidence %}
+          <li class="{{ e.state }}">
+            <span class="m">{% if e.state == 'for' %}✓{% elif e.state == 'against' %}✕{% else %}–{% endif %}</span>
+            <div><b>{{ e.label }} · <span class="mono">{{ e.value }}</span></b><small>{{ e.text }}</small></div>
+          </li>
+          {% endfor %}
+        </ul>
+        {% if sb.scenario %}
+        <div class="sb-scn">
+          <span class="sb-k">Engine scenario for the next session</span>
+          <div class="sb-scn-bar" role="img" aria-label="Up {{ sb.scenario.bull }}%, sideways {{ sb.scenario.flat }}%, down {{ sb.scenario.bear }}%">
+            <i style="flex:{{ sb.scenario.bull }};background:var(--up)"></i>
+            <i style="flex:{{ sb.scenario.flat }};background:var(--muted,#64748B)"></i>
+            <i style="flex:{{ sb.scenario.bear }};background:var(--dn)"></i>
+          </div>
+          <div class="sb-scn-lbl mono"><span class="up">Up {{ sb.scenario.bull }}%</span><span>Sideways {{ sb.scenario.flat }}%</span><span class="dn">Down {{ sb.scenario.bear }}%</span></div>
+        </div>
+        {% endif %}
+      </section>
       {% endif %}
 
+      {% if sb.levels or sb.rules %}
+      <section class="sb-card">
+        <span class="sb-k">Tomorrow's open — playbook</span>
+        <div class="sb-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px">
+          {% if sb.levels %}
+          <table class="sb-lv">
+            {% for l in sb.levels %}<tr{% if l.kind == 'spot' %} class="spot"{% endif %}><td>{{ l.label }}</td><td class="mono {{ l.kind }}">{{ l.value }}</td></tr>{% endfor %}
+          </table>
+          {% endif %}
+          {% if sb.rules %}
+          <ol class="sb-rules">{% for r in sb.rules %}<li>{{ r }}</li>{% endfor %}</ol>
+          {% endif %}
+        </div>
+      </section>
+      {% endif %}
     </div>
 
-    {% endwith %}
-  {% endif %}
-</div>{# end inner flex row #}
+    {# ═══ Right: live overnight check + context ══════════════ #}
+    <div class="sb-col">
 
-<!-- ── Track Record — auto-resolved history + accuracy ── -->
-<div class="np-tr">
-  <div class="np-tr-head">
-    <span class="np-tr-title">Track Record — {{ index }} Swing Briefs</span>
-    <span style="font-size:9px;color:var(--muted,#64748B);">Last {{ history_stats.total }} plans · auto-resolved 5:00 PM IST</span>
-  </div>
+      <section class="sb-card" id="om-card">
+        <div class="om-head">
+          <span class="sb-k">Overnight check · live</span>
+          <span class="om-sides" role="group" aria-label="Position side">
+            <button type="button" data-side="" class="on" title="Use the Swing Brief's own side">Plan</button>
+            <button type="button" data-side="CE">I hold CE</button>
+            <button type="button" data-side="PE">I hold PE</button>
+          </span>
+        </div>
+        <div id="om-pos" class="om-pos"></div>
+        <div id="om-verdict" class="om-verdict neutral"><b>Checking global markets…</b></div>
+        <div class="om-gap"><span>Implied {{ index }} gap at open</span><b id="om-gap">—</b></div>
+        <div id="om-cues" class="om-cues"></div>
+        <div id="om-warn"></div>
+        <div class="om-foot" id="om-foot">Moves measured from the Indian close · refreshes every 5 min</div>
+      </section>
 
-  <div class="np-tr-chips">
-    <div class="np-tr-chip"><div class="k">Win rate</div>
-      <div class="v" style="color:{% if history_stats.win_rate is None %}#64748B{% elif history_stats.win_rate >= 60 %}#22C55E{% elif history_stats.win_rate >= 40 %}#F59E0B{% else %}#EF4444{% endif %};">
-        {% if history_stats.win_rate is not None %}{{ history_stats.win_rate }}%{% else %}—{% endif %}
-      </div>
-    </div>
-    <div class="np-tr-chip"><div class="k">Wins</div><div class="v" style="color:light-dark(#15803D,#22C55E);">{{ history_stats.wins }}</div></div>
-    <div class="np-tr-chip"><div class="k">SL hit</div><div class="v" style="color:light-dark(#B91C1C,#EF4444);">{{ history_stats.sl }}</div></div>
-    <div class="np-tr-chip"><div class="k">Gap inv.</div><div class="v" style="color:light-dark(#B45309,#F59E0B);">{{ history_stats.gap }}</div></div>
-    <div class="np-tr-chip"><div class="k">Expired</div><div class="v" style="color:var(--text-3,#94A3B8);">{{ history_stats.expired }}</div></div>
-    <div class="np-tr-chip"><div class="k">Pending</div><div class="v" style="color:light-dark(#1D4ED8,#60A5FA);">{{ history_stats.pending }}</div></div>
-    <div class="np-tr-chip"><div class="k">No trade</div><div class="v" style="color:var(--muted,#64748B);">{{ history_stats.wait }}</div></div>
-  </div>
+      <section class="sb-card">
+        <span class="sb-k">At the close</span>
+        <div class="sb-snap">
+          <div><span>Spot</span><b class="mono">{{ plan.spot|floatformat:0|default:"—" }}</b></div>
+          <div><span title="Open to close of the last session">Open→close</span><b class="mono {% if plan.tech.day_change_pct >= 0 %}up{% else %}dn{% endif %}">{% if plan.tech.day_change_pct is not None %}{{ plan.tech.day_change_pct }}%{% else %}—{% endif %}</b></div>
+          <div><span>VIX</span><b class="mono">{{ plan.vix|default:"—" }}</b></div>
+          <div><span>PCR</span><b class="mono">{{ plan.pcr|default:"—" }}</b></div>
+          <div><span>Max pain</span><b class="mono">{{ plan.max_pain|floatformat:0|default:"—" }}</b></div>
+          <div><span>RSI</span><b class="mono">{{ plan.tech.rsi|default:"—" }}</b></div>
+        </div>
+      </section>
 
-  {% if history %}
-  <div style="overflow-x:auto;">
-    <table class="np-tr-table">
-      <thead>
-        <tr>
-          <th>Date</th><th>Call</th><th>Conf</th><th>Entry → SL → T1</th><th>Gap</th><th>Outcome</th><th>Why</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for h in history %}
-        <tr>
-          <td>{{ h.date|date:"d M" }}</td>
-          <td style="font-weight:800;color:{% if h.side == 'CE' %}#22C55E{% elif h.side == 'PE' %}#EF4444{% else %}#64748B{% endif %};">
-            {% if h.side %}{{ h.strike }} {{ h.side }}{% else %}{{ h.permission|default:"WAIT" }}{% endif %}
-          </td>
-          <td>{{ h.confidence }}%</td>
-          <td style="font-size:10px;color:var(--text-3,#94A3B8);">{{ h.entry_lo|default:"—" }} → {{ h.stop_loss|default:"—" }} → {{ h.target1|default:"—" }}</td>
-          <td style="color:{% if h.gap_pct is None %}#64748B{% elif h.gap_pct > 0 %}#22C55E{% else %}#EF4444{% endif %};">
-            {% if h.gap_pct is not None %}{{ h.gap_pct|floatformat:2 }}%{% else %}—{% endif %}
-          </td>
-          <td>
-            {% if h.outcome == "HIT_TARGET" %}<span class="np-badge b-win">T1 Hit</span>
-            {% elif h.outcome == "STOP_HUNT" %}<span class="np-badge b-warn">Stop Hunt</span>
-            {% elif h.outcome == "HIT_SL" %}<span class="np-badge b-loss">SL Hit</span>
-            {% elif h.outcome == "GAP_INVALIDATED" %}<span class="np-badge b-loss">Gap Inv.</span>
-            {% elif h.outcome == "EXPIRED" %}<span class="np-badge b-neut">Expired</span>
-            {% elif h.outcome == "PENDING" %}<span class="np-badge b-live">Pending</span>
-            {% elif h.outcome == "WAIT" %}<span class="np-badge b-neut">No Trade</span>
-            {% else %}<span class="np-badge b-neut">{{ h.outcome }}</span>{% endif %}
-          </td>
-          <td style="font-size:10px;color:var(--muted,#64748B);max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"
-              title="{{ h.failure_note|default:h.notes|default:'' }}">
-            {{ h.failure_note|default:h.notes|default:"—" }}
-          </td>
-        </tr>
+      {% if stock_night_picks %}
+      <section class="sb-card">
+        <span class="sb-k">Stock overnight picks</span>
+        {% for s in stock_night_picks %}
+        <div class="sb-pick">
+          <div><b>{{ s.symbol }}</b><small>{{ s.sector }} · RSI {{ s.rsi|floatformat:0 }}</small></div>
+          <span class="sb-chip {% if s.direction == 'BULLISH' %}CE{% else %}PE{% endif %}">{% if s.direction == 'BULLISH' %}CE{% else %}PE{% endif %}</span>
+          <div style="text-align:right"><b class="mono">{{ s.grade }}/{{ s.score }}</b><small>₹{{ s.spot|floatformat:0 }}</small></div>
+        </div>
         {% endfor %}
-      </tbody>
-    </table>
+        <a href="/marketdata/stock-scanner/" style="display:block;margin-top:10px;font-size:12px;font-weight:700;color:var(--blue);text-decoration:none">Open stock scanner →</a>
+      </section>
+      {% endif %}
+    </div>
   </div>
-  {% else %}
-  <div style="text-align:center;padding:16px;font-size:11px;color:var(--muted,#475569);">
-    No plans logged yet — history builds automatically each trading day this page is visited.
-  </div>
-  {% endif %}
 
-  <div style="margin-top:10px;font-size:9px;color:var(--muted,#475569);line-height:1.7;">
-    Wins = T1 hit or Stop Hunt (direction correct) · Gap Inv. = opened &gt;0.5% against the call ·
-    Expired = neither SL nor T1 reached by close · SL Hit = premium closed at/under stop.
-  </div>
-</div>
+  {# ── Track record ───────────────────────────────────────── #}
+  <section class="sb-card">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <span class="sb-k">Track record · {{ index }}</span>
+      <span style="font-size:11px;color:var(--muted,#64748B)">Last {{ history_stats.total }} plans{% if history_stats.excluded %} · {{ history_stats.excluded }} excluded{% endif %} · graded 5:00 PM IST</span>
+    </div>
+    <div class="sb-tr-chips">
+      <div class="sb-tr-chip"><span>Win rate</span><b class="mono {% if history_stats.win_rate is None %}{% elif history_stats.win_rate >= 60 %}up{% elif history_stats.win_rate >= 40 %}amber{% else %}dn{% endif %}">{% if history_stats.win_rate is not None %}{{ history_stats.win_rate }}%{% else %}—{% endif %}</b></div>
+      <div class="sb-tr-chip"><span>Wins</span><b class="mono up">{{ history_stats.wins }}</b></div>
+      <div class="sb-tr-chip"><span>SL hit</span><b class="mono dn">{{ history_stats.sl }}</b></div>
+      <div class="sb-tr-chip"><span>Gap inv.</span><b class="mono amber">{{ history_stats.gap }}</b></div>
+      <div class="sb-tr-chip"><span>Expired</span><b class="mono">{{ history_stats.expired }}</b></div>
+      <div class="sb-tr-chip"><span>Open</span><b class="mono">{{ history_stats.pending }}</b></div>
+    </div>
+    {% if history %}
+    <div style="overflow-x:auto">
+      <table class="sb-tr">
+        <thead><tr><th>Date</th><th>Call</th><th>Conf</th><th>Entry → SL → T1</th><th>Gap</th><th>Result</th><th>Why</th></tr></thead>
+        <tbody>
+          {% for h in history %}
+          <tr{% if "[EXCLUDED" in h.notes %} class="sb-tr-ex" hidden{% endif %}>
+            <td>{{ h.date|date:"d M" }}</td>
+            <td class="mono" style="font-weight:800;color:{% if h.side == 'CE' %}var(--up){% elif h.side == 'PE' %}var(--dn){% else %}var(--muted,#64748B){% endif %}">{% if h.side %}{{ h.strike }} {{ h.side }}{% else %}{{ h.permission|default:"WAIT" }}{% endif %}</td>
+            <td class="mono">{{ h.confidence }}%</td>
+            <td class="mono" style="font-size:11px;color:var(--text-3,#94A3B8)">{{ h.entry_lo|default:"—" }} → {{ h.stop_loss|default:"—" }} → {{ h.target1|default:"—" }}</td>
+            <td class="mono {% if h.gap_pct is None %}{% elif h.gap_pct > 0 %}up{% else %}dn{% endif %}">{% if h.gap_pct is not None %}{{ h.gap_pct|floatformat:2 }}%{% else %}—{% endif %}</td>
+            <td>
+              {% if "[EXCLUDED" in h.notes %}<span class="np-badge b-neut" title="Not counted in the win rate">Excluded</span>
+              {% elif h.outcome == "HIT_TARGET" %}<span class="np-badge b-win">T1 hit</span>
+              {% elif h.outcome == "STOP_HUNT" %}<span class="np-badge b-warn">Stop hunt</span>
+              {% elif h.outcome == "HIT_SL" %}<span class="np-badge b-loss">SL hit</span>
+              {% elif h.outcome == "GAP_INVALIDATED" %}<span class="np-badge b-loss">Gap inv.</span>
+              {% elif h.outcome == "EXPIRED" %}<span class="np-badge b-neut">Expired</span>
+              {% elif h.outcome == "PENDING" %}<span class="np-badge b-live">Open</span>
+              {% elif h.outcome == "WAIT" %}<span class="np-badge b-neut">No trade</span>
+              {% else %}<span class="np-badge b-neut">{{ h.outcome }}</span>{% endif %}
+            </td>
+            <td class="why" title="{% if '[EXCLUDED' in h.notes %}{{ h.notes }}{% else %}{{ h.failure_note|default:h.notes|default:'' }}{% endif %}">{% if "[EXCLUDED" in h.notes %}{{ h.notes }}{% else %}{{ h.failure_note|default:h.notes|default:"—" }}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if history_stats.excluded %}<button type="button" class="sb-tr-toggle" onclick="document.querySelectorAll('.sb-tr-ex').forEach(function(r){r.hidden=!r.hidden});this.textContent=this.textContent.indexOf('Show')===0?'Hide {{ history_stats.excluded }} excluded':'Show {{ history_stats.excluded }} excluded (bad data, not counted)'">Show {{ history_stats.excluded }} excluded (bad data, not counted)</button>{% endif %}
+    {% else %}
+    <p style="text-align:center;font-size:12px;color:var(--muted,#64748B)">No plans logged yet — the 3:00 PM plan is logged automatically each trading day.</p>
+    {% endif %}
+    <p class="sb-foot">
+      Win = T1 hit · Stop hunt = SL filled, then price recovered — counted as SL hit (the trade booked the loss) · Gap inv. = opened &gt;0.5% against the call · Expired = neither SL nor T1 by the close ·
+      Each row is the plan as of 3:00–3:30 PM IST · Excluded = logged from stale pre-market data or on a holiday, not counted.
+    </p>
+  </section>
 </div>
 
 <script>
+/* The fixed header grows a ticker row on small screens; keep the page below it. */
 (function(){
-  var r=document.getElementById('risk-val');
-  if(r){
-    var lo=parseFloat(r.dataset.lo)||0;
-    var sl=parseFloat(r.dataset.sl)||0;
-    var lot=parseInt(r.dataset.lot)||1;
-    var risk=(lo-sl)*lot;  // entry_lo > sl for both CE and PE premiums
-    r.textContent='₹'+Math.round(Math.max(risk,0)).toLocaleString();
+  var hd=document.querySelector('header'),mc=document.querySelector('.main-content');
+  if(!hd||!mc)return;
+  function fit(){mc.style.setProperty('padding-top',Math.ceil(hd.getBoundingClientRect().bottom)+'px','important');}
+  fit();window.addEventListener('resize',fit);
+})();
+</script>
+<script>
+/* Overnight check — /marketdata/api/overnight-monitor/ */
+(function(){
+  var card=document.getElementById('om-card');if(!card)return;
+  var IDX='{{ index }}',side='',PLAN_SIDE='{{ sb.hero.side|default:"" }}';
+  try{side=localStorage.getItem('om-side-'+IDX)||'';}catch(e){}
+  function esc(t){var d=document.createElement('div');d.textContent=t==null?'':String(t);return d.innerHTML;}
+  function pc(v){return v==null?'—':(v>0?'+':'')+Number(v).toFixed(2)+'%';}
+  function cls(v){return v>0?'om-up':(v<0?'om-dn':'');}
+  function mark(){card.querySelectorAll('.om-sides button').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-side')===side);});}
+  function render(d){
+    var p=d.position,v=d.verdict;
+    document.getElementById('om-pos').innerHTML=p
+      ?(d.side&&d.side!==p.side
+        ?'Reading for your own <b>'+esc(d.side)+'</b> — the Swing Brief call is '+esc(p.strike)+' '+esc(p.side)+' (its SL/T1 don\'t apply to you)'
+        :'Tracking <b>'+esc(p.strike)+' '+esc(p.side)+'</b> from '+esc(p.date)+' · SL ₹'+esc(p.stop_loss)+' · T1 ₹'+esc(p.target1))
+      :(d.locked?esc(d.message):'No open Swing Brief position — pick the side you hold.');
+    var ve=document.getElementById('om-verdict');
+    if(v){ve.className='om-verdict '+v.tone;ve.innerHTML='<b>'+esc(v.label)+' · '+esc(d.side)+'</b>'+esc(v.advice);}
+    else if(d.implied_gap_pct==null){ve.className='om-verdict neutral';ve.innerHTML='<b>Waiting for global markets</b>No market has traded since the Indian close yet.';}
+    else{ve.className='om-verdict neutral';ve.innerHTML='<b>Pick your side</b>Choose “I hold CE” or “I hold PE” for a hold / exit-early read.';}
+    var g=document.getElementById('om-gap');g.textContent=pc(d.implied_gap_pct);g.className=cls(d.implied_gap_pct);
+    document.getElementById('om-cues').innerHTML=(d.cues||[]).map(function(c){
+      return '<div class="om-cue'+(c.moved?'':' idle')+'" title="'+(c.moved?'Last trade '+esc(c.at):'Not traded since the Indian close')+'"><span>'+esc(c.name)+'</span><b class="'+(c.moved?cls(c.pct):'')+'">'+(c.moved?pc(c.pct):'closed')+'</b></div>';
+    }).join('');
+    var macro={% if plan.macro_event %}true{% else %}false{% endif %};
+    document.getElementById('om-warn').innerHTML=(d.warnings||[]).filter(function(w){return !(macro&&/MPC|FOMC|FED|RBI/i.test(w));}).map(function(w){return '<div class="om-w">'+esc(w)+'</div>';}).join('');
+    document.getElementById('om-foot').textContent='Moves since '+d.since+' · updated '+d.updated+' · implied gap ≈ 0.5 × global move (rough estimate) · refreshes every 5 min';
   }
-  var p=document.getElementById('pot-val');
-  if(p){
-    var hi=parseFloat(p.dataset.hi)||0;
-    var t2=parseFloat(p.dataset.t2)||0;
-    var lot=parseInt(p.dataset.lot)||1;
-    var pot=(t2-hi)*lot;  // t2 > entry_hi for both CE and PE premiums
-    p.textContent='₹'+Math.round(Math.max(pot,0)).toLocaleString();
+  function load(){
+    var s=side||PLAN_SIDE;  /* "Plan" = the Swing Brief's own side, logged or live */
+    fetch('/marketdata/api/overnight-monitor/?index='+IDX+(s?'&side='+s:''))
+      .then(function(r){return r.json();})
+      .then(function(d){if(d.error){document.getElementById('om-verdict').innerHTML='<b>Unavailable</b>'+esc(d.error);return;}render(d);})
+      .catch(function(){});
   }
-
-  var cc=document.getElementById('cond-count');
-  if(cc){
-    var passes=document.querySelectorAll('.np-gm.pass').length;
-    cc.textContent=passes+'/5';
-    cc.style.color=passes>=3?'#22C55E':'#FFB300';
-  }
+  card.querySelectorAll('.om-sides button').forEach(function(b){b.addEventListener('click',function(){
+    side=b.getAttribute('data-side');try{localStorage.setItem('om-side-'+IDX,side);}catch(e){}mark();load();});});
+  mark();load();setInterval(load,300000);
 })();
 </script>
 {% endblock %}

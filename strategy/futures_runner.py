@@ -305,7 +305,12 @@ def _process_deployment(dep, plugins: dict) -> bool:
     from autotrade.services.futures_executor import execute_futures_signal
     lots = getattr(dep, "futures_lots", None) or profile.futures_lots or dep.multiplier or 1
 
-    success, msg, pos_id = execute_futures_signal(signal, user, profile, override_lots=lots)
+    # A paper deployment must never reach the broker, whatever the profile's
+    # futures_paper_mode says — the executor otherwise decides live/paper from
+    # the profile alone (2026-10-09, before deploying all algos in paper).
+    success, msg, pos_id = execute_futures_signal(
+        signal, user, profile, override_lots=lots, force_paper=bool(dep.paper_mode)
+    )
 
     if success:
         dep.state = "RUNNING"

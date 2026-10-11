@@ -10,7 +10,7 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DEBUG = os.getenv("DEBUG", "True").lower() in ("true", "1", "yes")
+DEBUG = os.getenv("DEBUG", "False").lower() in ("true", "1", "yes")
 
 # ── Production safety: crash loudly if config is missing ──
 _PRODUCTION_LIKE = os.getenv("PRODUCTION_LIKE", "false").lower() == "true"
@@ -337,6 +337,10 @@ AI_STREAM_ENABLED = os.getenv("AI_STREAM_ENABLED", "true").lower() == "true"
 # impact on signals, execution, or any existing functionality.
 # ==========================================================
 CAI_ENABLED = os.getenv("CAI_ENABLED", "true").lower() == "true"
+
+# Exit v2 (tighter post-T1 trail + protect-winner, autotrade/services/trailing_sl.py)
+# runs on PAPER trades always; LIVE trades only when this is switched on.
+EXIT_V2_LIVE = os.getenv("EXIT_V2_LIVE", "false").lower() == "true"
 # Primary reasoning engine. "nvidia" (NIM) is default; "local" (Ollama)
 # and "rules" (deterministic fallback) are supported.
 CAI_PRIMARY_PROVIDER = os.getenv("CAI_PRIMARY_PROVIDER", "nvidia")
@@ -691,6 +695,19 @@ CELERY_BEAT_SCHEDULE = {
     },
     # Night plan outcome resolution — 5:00 PM IST Mon–Fri (yfinance daily data
     # for today is available by then; keeps NightPlanLog track record fresh)
+    # Telugu market digest (NVIDIA) — once per slot, never regenerated
+    "news-digest-pre-market": {
+        "task": "marketdata.generate_news_digest",
+        "schedule": crontab(minute=45, hour=8, day_of_week="1-5"),
+    },
+    "news-digest-midday": {
+        "task": "marketdata.generate_news_digest",
+        "schedule": crontab(minute=30, hour=12, day_of_week="1-5"),
+    },
+    "news-digest-post-market": {
+        "task": "marketdata.generate_news_digest",
+        "schedule": crontab(minute=0, hour=16, day_of_week="1-5"),
+    },
     "resolve-night-plans": {
         "task": "marketdata.resolve_night_plans",
         "schedule": crontab(minute=0, hour=17, day_of_week="1-5"),
@@ -699,6 +716,19 @@ CELERY_BEAT_SCHEDULE = {
     "refresh-fii-dii-daily": {
         "task": "marketdata.tasks.refresh_fii_dii",
         "schedule": crontab(minute=15, hour=16, day_of_week="1-5"),
+    },
+    # Morning catch-up before the open (idempotent update_or_create): the 4:15
+    # PM run missed 7 & 8 Oct 2026, leaving the War Room "FII+DII flow" check
+    # on 6 Oct data (+2128 Cr) while FIIs sold 12,943 Cr on 8 Oct.
+    # One-month paper test of all pre-built algos (PAPER_ALGO_TEST below):
+    # stops them after the close on the end date; no-op before that.
+    "end-paper-algo-test": {
+        "task": "autotrade.end_paper_algo_test",
+        "schedule": crontab(minute=0, hour=16, day_of_week="1-5"),
+    },
+    "refresh-fii-dii-morning": {
+        "task": "marketdata.tasks.refresh_fii_dii",
+        "schedule": crontab(minute=40, hour=8, day_of_week="1-5"),
     },
     # NSE BHAV copy download — 4:30 PM IST, Mon–Fri (after market close + bhavcopy publish delay)
     # Price-action SHADOW test: records what the engine would signal, trades nothing.
@@ -723,12 +753,31 @@ CELERY_BEAT_SCHEDULE = {
         "task": "marketdata.tasks.download_nse_bhav",
         "schedule": crontab(minute=30, hour=16, day_of_week="1-5"),
     },
+    # News page open-outlook track record: log the pre-open call, grade it after the open
+    "open-outlook-log": {
+        "task": "marketdata.open_outlook_log",
+        "schedule": crontab(minute=10, hour=9, day_of_week="1-5"),
+    },
+    "open-outlook-grade": {
+        "task": "marketdata.open_outlook_grade",
+        "schedule": crontab(minute=20, hour=10, day_of_week="1-5"),
+    },
+    # Weekly signal quality report — Sunday 7 AM (read-only, logs/signal_quality/)
+    "weekly-signal-quality-report": {
+        "task": "accounts.signal_quality_report_weekly",
+        "schedule": crontab(minute=0, hour=7, day_of_week="0"),
+    },
     # Weekly backtest refresh — Sunday 6 AM (uses latest BHAV data)
     "weekly-backtest-refresh": {
         "task": "marketdata.tasks.run_all_backtests",
         "schedule": crontab(minute=0, hour=6, day_of_week="0"),
     },
     # End-of-day report — 3:45 PM IST, Mon–Fri
+    # Account-sharing watch: flags paid accounts used by several people (owner Telegram)
+    "sharing-watch-daily": {
+        "task": "accounts.sharing_watch",
+        "schedule": crontab(minute=30, hour=20),
+    },
     "eod-daily-report": {
         "task": "accounts.eod_report",
         "schedule": crontab(minute=50, hour=15, day_of_week="1-5"),
@@ -748,6 +797,12 @@ CELERY_BEAT_SCHEDULE = {
     "autotrade-monitor-positions": {
         "task": "autotrade.monitor_positions",
         "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
+    },
+    # Fast SL / target / trail check — every 1 s (task exits outside market hours)
+    "autotrade-fast-exit-check": {
+        "task": "autotrade.fast_exit_check",
+        "schedule": 1.0,
+        "options": {"expires": 2},
     },
     # ── Realtime AI plane (Phase 7) ──────────────────────────────────────────
     # Humanized realtime insight — every 60s during market hours. The task
@@ -1117,7 +1172,7 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ==========================================================
 # logs/ only holds *.log files (gitignored) — git never creates empty dirs,
 # so a fresh checkout (e.g. Render's build) has no logs/ at all and the
-# RotatingFileHandler below fails with FileNotFoundError before Django even
+# file handler below fails with FileNotFoundError before Django even
 # finishes booting.
 os.makedirs(BASE_DIR / "logs", exist_ok=True)
 
@@ -1142,12 +1197,15 @@ LOGGING = {
             # Use JSON in production, verbose in development
             "formatter": "verbose" if DEBUG else "json",
         },
-        # Rotating file handler — keeps last 7 days of logs, 10MB per file
+        # WatchedFileHandler, not RotatingFileHandler: Daphne, every Celery
+        # worker and FastAPI all write this file, and RotatingFileHandler is not
+        # multi-process safe — each process rotated on its own, cascading 7
+        # rotations in 3 minutes (2026-10-09) and overwriting the backups with
+        # fragments. Rotation is done externally by logrotate
+        # (deploy/logrotate.conf); WatchedFileHandler reopens the new file.
         "file": {
-            "class": "logging.handlers.RotatingFileHandler",
+            "class": "logging.handlers.WatchedFileHandler",
             "filename": os.path.join(BASE_DIR, "logs", "django.log"),
-            "maxBytes": 10 * 1024 * 1024,  # 10 MB
-            "backupCount": 7,
             "formatter": "verbose" if DEBUG else "json",
         },
     },
@@ -1238,3 +1296,8 @@ if importlib.util.find_spec("rest_framework") is not None:
             "apikey": "2000/hour",
         },
     }
+
+# One-month paper test of every pre-built algo, started 2026-10-09 at the
+# user's request. autotrade.end_paper_algo_test stops these PAPER deployments
+# on/after `end`. Remove this block (and the beat entry) once reviewed.
+PAPER_ALGO_TEST = {"user": "venkat", "start": "2026-10-09", "end": "2026-11-09"}

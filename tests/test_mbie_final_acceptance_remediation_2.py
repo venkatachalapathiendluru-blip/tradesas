@@ -202,6 +202,13 @@ def _model_kwargs(model, row, cols):
             value = parse_datetime(value) or parse_date(value)
             if value is None:
                 continue
+            # Django's SQLite backend stores aware datetimes as naive UTC text;
+            # left naive, the ORM read them as Asia/Kolkata and shifted every
+            # seeded bar 5h30m early (and warned ~15k times per suite run).
+            if internal == "DateTimeField" and getattr(value, "tzinfo", 1) is None:
+                from datetime import timezone as _dt_tz
+
+                value = value.replace(tzinfo=_dt_tz.utc)
         kwargs[key] = value
     return kwargs
 

@@ -27,6 +27,7 @@ Usage:
     result = predict_signal("NIFTY", force=True)  # bypass cache
 """
 
+import logging
 import datetime
 import json
 from typing import Optional
@@ -43,6 +44,8 @@ from .news_engine import (
 # Owner decision: a NEWS-labelled signal needs at least this many relevant
 # articles (a single headline is an anecdote, not news flow).
 NEWS_MIN_RELEVANT_ARTICLES = 2
+
+logger = logging.getLogger(__name__)
 
 KEY_PREFIX = "nxf_pred:v1"
 CACHE_TTL = 90  # seconds — predictive read, keep it fresh but cheap
@@ -99,6 +102,68 @@ def _futures_context():
     return _fetch_global_markets() or {}, _fetch_gift_nifty_live()
 
 
+_SINCE_CLOSE_NAMES = {"dow": "Dow fut", "sp500": "S&P 500 fut", "nasdaq": "Nasdaq fut"}
+# Shown on the War Room opening card as price · points · % since the close
+_SINCE_CLOSE_SHOW = ("Dow fut", "S&P 500 fut", "Nasdaq fut", "Nikkei 225", "Hang Seng",
+                     "Crude oil", "Brent crude", "USD/INR")
+# Which option side a move favours for Indian indices (display only).
+# Equity cues move with NIFTY; oil and a weaker rupee hurt it. Below the
+# threshold the move is noise.
+_FAVOUR_RULES = {"risk": (0.10, +1), "oil": (0.50, -1), "fx": (0.10, -1)}
+
+
+def favours(group, pct):
+    """'CE' / 'PE' / None — the side a move of ``pct`` % in ``group`` helps."""
+    thr, sign = _FAVOUR_RULES.get(group, (None, 0))
+    if thr is None or pct is None or abs(pct) < thr:
+        return None
+    return "CE" if pct * sign > 0 else "PE"
+
+
+def _quote_group(name, kind):
+    if name == "USD/INR":
+        return "fx"
+    return "oil" if "rude" in name else ("risk" if kind == "risk" else "info")
+
+
+def _since_close_futures(index):
+    """Global risk moves since the Indian close (overnight_monitor), or None.
+
+    Off-hours only. The US futures "change_pct" is the full-day change, part of
+    which happened while India was still trading and is already in the close —
+    on 2026-10-11 it read GAP-UP +0.31% while the moves since 15:30 IST implied
+    only +0.09%.
+    """
+    from marketdata.overnight_monitor import build_monitor
+
+    last_key = f"{KEY_PREFIX}:sc_last:{index.upper()}"
+    mon = build_monitor(index)
+    risk = [c for c in mon.get("cues") or [] if c.get("kind") == "risk" and c.get("moved")]
+    if not risk or mon.get("implied_gap_pct") is None:
+        # A quote fetch can blip; fall back to the last good reading for the
+        # same close rather than the full-day change (2026-10-11 10:56: the
+        # card flipped FLAT +0.09% → GAP-UP +0.31% for one refresh).
+        last = cache.get(last_key)
+        return last if last and last.get("since") == mon.get("since") else None
+    res = {
+        "delta": round(sum(c["pct"] for c in risk) / len(risk), 2),
+        "implied": mon["implied_gap_pct"],
+        "by_name": {c["name"]: c["pct"] for c in mon.get("cues") or [] if c.get("moved")},
+        "since": mon.get("since", ""),
+        "quotes": [
+            {"name": c["name"], "price": c.get("price"), "ref": c.get("ref"), "pct": c["pct"],
+             "chg": round(c["price"] - c["ref"], 2) if c.get("price") is not None and c.get("ref") is not None else None,
+             "kind": c.get("kind"), "group": _quote_group(c["name"], c.get("kind")),
+             "favours": favours(_quote_group(c["name"], c.get("kind")), c["pct"])}
+            for n in _SINCE_CLOSE_SHOW for c in mon.get("cues") or []
+            # Asian markets only once they have traded since India's close
+            if c["name"] == n and (c.get("moved") or n not in ("Nikkei 225", "Hang Seng"))
+        ],
+    }
+    cache.set(last_key, res, 3 * 24 * 3600)
+    return res
+
+
 def _top_headlines(articles):
     """Top 3 market-relevant bullish & bearish headlines by impact score."""
     bulls, bears = [], []
@@ -151,7 +216,9 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
     Returns a dict ready for both the war-room template and the JSON API.
     Then later: never raises; returns a degraded payload on any failure.
     """
-    key = f"{KEY_PREFIX}:{index.upper()}"
+    # Market state in the key: an off-hours (since-close) read must never be
+    # served once the session opens — the NEWS engine saves signals from it.
+    key = f"{KEY_PREFIX}:{index.upper()}:{'live' if _market_open() else 'closed'}"
     if not force:
         hit = cache.get(key)
         if hit:
@@ -195,6 +262,46 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
         gift_pct = float(gn.get("pct") or 0.0) if gn else None
         gift_is_estimate = bool(gn and gn.get("is_estimate", True))
         gift_src = (gn or {}).get("source", "")
+
+        # Market closed: measure the global move from the Indian close, not the
+        # US full-day change. In session nothing changes (NEWS signals are only
+        # saved 09:30–15:15, so this never feeds a trade).
+        futures_basis = "day change"
+        since_close_quotes = None
+        if not mkt_open:
+            try:
+                sc = _since_close_futures(index.upper())
+            except Exception as exc:
+                logger.warning("news predict: since-close moves unavailable: %s", exc)
+                sc = None
+            if sc:
+                futures_delta = sc["delta"]
+                futures_bias = (
+                    "BULLISH" if futures_delta > 0.15 else "BEARISH" if futures_delta < -0.15 else "MIXED"
+                )
+                for k, name in _SINCE_CLOSE_NAMES.items():
+                    if futures.get(k) and name in sc["by_name"]:
+                        pct = sc["by_name"][name]
+                        futures[k]["change_pct"] = pct
+                        futures[k]["trend"] = "▲" if pct > 0 else "▼" if pct < 0 else "—"
+                if gift_pct is None or gift_is_estimate:
+                    gift_pct, gift_is_estimate, gift_src = sc["implied"], True, "Since-close est."
+                futures_basis = f"since India close ({sc['since']})"
+                since_close_quotes = list(sc.get("quotes") or []) or None
+                # India's own crude benchmark (MCX, ₹/bbl) from Upstox, when logged in
+                try:
+                    from marketdata.mcx_quotes import crude_quote
+
+                    mcx = crude_quote()
+                except Exception:
+                    mcx = None
+                if mcx and since_close_quotes is not None:
+                    at = next((i for i, q in enumerate(since_close_quotes) if q["group"] == "oil"), len(since_close_quotes))
+                    since_close_quotes.insert(at, {
+                        "name": "MCX crude", "price": mcx["price"], "ref": round(mcx["price"] - mcx["chg"], 1),
+                        "chg": mcx["chg"], "pct": mcx["pct"], "kind": "warn", "group": "oil", "inr": True,
+                        "favours": favours("oil", mcx["pct"]), "note": f"{mcx['symbol']} · last session",
+                    })
 
         # Predicted NIFTY move: Gift Nifty is the market's own read of the
         # US-session carryover; fall back to the 0.5x futures proxy.
@@ -336,7 +443,9 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
             },
             "futures_delta": round(futures_delta, 2),
             "futures_bias": futures_bias,
+            "futures_basis": futures_basis,
             "futures": futures,
+            "since_close_quotes": since_close_quotes,
             "gift_nifty": (
                 {"pct": round(gift_pct, 2), "is_estimate": gift_is_estimate, "source": gift_src}
                 if gift_pct is not None

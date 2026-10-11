@@ -292,7 +292,6 @@ def _estimate_premium(
     spot: float, strike: int, vix: float, dte: int, opt_type: str
 ) -> float:
     """Quick Black-Scholes premium estimate."""
-    import math
 
     S, K = spot, float(strike)
     T = max(dte, 1) / 365.0

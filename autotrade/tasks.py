@@ -172,6 +172,16 @@ def execute_auto_trade(
     _entry_lo = entry_lo or entry_price
     _entry_hi = entry_hi or round(entry_price * 1.03, 2)
 
+    # Intraday stop cap — every paper/live path below starts from this stop
+    # (the fill-time rescale keeps its ratio to entry). NIGHTPLAN exempt.
+    from .services.stop_cap import MAX_INTRADAY_SL_PCT, cap_stop
+
+    _capped_sl = cap_stop(entry_price, sl_price, strategy_source)
+    if _capped_sl != sl_price:
+        logger.info("%s %s%s: stop capped %s → %s (max %s%% below entry %s)",
+                    index, strike, option_type, sl_price, _capped_sl, MAX_INTRADAY_SL_PCT, entry_price)
+        sl_price = _capped_sl
+
     # ── Canonical-signal identity gate (FAIL CLOSED) ────────────────────────
     # The signal engine persists expiry + instrument_key on the TradeSignal it
     # accepted. If that identity is missing, the downstream paths would
@@ -446,6 +456,10 @@ def _get_live_ltp(index, strike, option_type):
     return None
 
 
+# Max simultaneous open trades per user on one index+direction, across all engines.
+MAX_OPEN_PER_INDEX_SIDE = 1
+
+
 def _execute_for_user(
     profile,
     instrument_key,
@@ -481,8 +495,11 @@ def _execute_for_user(
     # ── Live entry window 9:20–14:30 IST (same gate as the fast path) ──────
     # Signals run until 15:20; a real-money MIS entry after 14:30 has no room
     # before the 15:20 broker square-off and breaks the "exit by 2:30" rule.
-    if not is_paper and product_type == "MIS" and not _live_entry_window_open():
-        logger.info("%s: live entry outside 09:20–14:30 IST — skipped", user.username)
+    # Paper follows the same window: 3 paper entries after 14:30 (30 Sep–9 Oct)
+    # were trades live would never take, so paper P&L overstated live results.
+    if product_type == "MIS" and not _live_entry_window_open():
+        logger.info("%s: %s entry outside 09:20–14:30 IST — skipped",
+                    user.username, "paper" if is_paper else "live")
         return
 
     # ── Data freshness / circuit breaker gate (live trades only) ────────────
@@ -627,6 +644,23 @@ def _execute_for_user(
         if open_count >= _locked.max_open_trades:
             logger.info(
                 "%s: max open trades (%d) reached", user.username, _locked.max_open_trades
+            )
+            return
+
+        # Cross-strategy exposure cap: several engines often fire on the same
+        # index within minutes. Allow at most MAX_OPEN_PER_INDEX_SIDE open
+        # trades per index+direction, and never hold CE and PE on one index.
+        _same_idx = AutoTrade.objects.filter(user=user, index=index, status="OPEN")
+        if _same_idx.filter(option_type=option_type).count() >= MAX_OPEN_PER_INDEX_SIDE:
+            logger.info(
+                "%s: %s %s exposure cap (%d open) — skipping %s",
+                user.username, index, option_type, MAX_OPEN_PER_INDEX_SIDE, strategy_source,
+            )
+            return
+        if _same_idx.exclude(option_type=option_type).exists():
+            logger.info(
+                "%s: opposite-side %s trade open — skipping %s %s (%s)",
+                user.username, index, index, option_type, strategy_source,
             )
             return
 
@@ -1398,6 +1432,46 @@ def paper_trade_signal(
 # ── Position monitor (every 60s) ─────────────────────────────────────────────
 
 
+def _time_now():
+    import time
+
+    return time.time()
+
+
+@shared_task(name="autotrade.fast_exit_check", ignore_result=True, expires=2)
+def fast_exit_check():
+    """SL / target / trail check for open option trades every 1 s.
+
+    monitor_positions runs once a minute — option premiums move several %
+    inside a minute, so targets touched between checks were missed and stops
+    were noticed only after the premium had fallen well past them
+    (2026-10-08: trail 177.87 filled at 163.70; protected stop 203.20 filled
+    at 195.60). Prices come from the realtime Redis tick (REAL_LIVE), so a
+    faster check sees genuinely newer prices. Drawdown limits and futures stay
+    on the 60 s monitor.
+    """
+    if not _is_market_hours():
+        return "outside market hours"
+    from django.core.cache import cache as _c
+
+    if not _c.add("fast_exit_check:run", 1, 15):
+        return "previous run still active"
+    _c.set("hb:fast_exit_check", _time_now(), 3600)
+    try:
+        from .models import AutoTrade
+
+        n = 0
+        for trade in AutoTrade.objects.filter(status="OPEN").select_related("user__autotrade_profile"):
+            try:
+                _check_trade(trade)
+                n += 1
+            except Exception as exc:
+                logger.error("fast_exit_check trade %d: %s", trade.id, exc)
+        return f"checked {n}"
+    finally:
+        _c.delete("fast_exit_check:run")
+
+
 @shared_task(name="autotrade.monitor_positions", acks_late=True)
 def monitor_positions():
     """
@@ -1540,7 +1614,8 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
         trade.pnl = pnl
         trade.exit_reason = exit_reason
         trade.closed_at = timezone.now()
-        _fields = ["status", "exit_price", "pnl", "exit_reason", "closed_at"]
+        trade.apply_net_pnl()
+        _fields = ["status", "exit_price", "pnl", "exit_reason", "closed_at", "net_pnl"]
         if quote_meta:
             _apply_quote_telemetry(trade, quote_meta)
             for _f in (
@@ -1665,15 +1740,16 @@ def _send_drawdown_alert(user, reason: str, daily_pnl: float,
                     "They may still be OPEN at the broker — close them manually NOW."
                 )
             )
-            msg = (
-                f"⚠️ AutoTrade STOPPED — {user.first_name or user.username}\n"
-                f"Reason: {reason}\n"
-                f"Daily P&L: ₹{daily_pnl:,.0f}\n"
-                f"{closed_line}\n"
-                f"Re-enable at /autotrade/broker-setup/"
+            from accounts.telegram_format import card, esc, row, signed_inr
+
+            msg = card(
+                f"AutoTrade stopped · {user.first_name or user.username}",
+                [row("Reason ", reason), row("Daily P&L", signed_inr(daily_pnl), bold_value=True), "", esc(closed_line)],
+                footer="Re-enable at /autotrade/broker-setup/",
+                emoji="⚠️",
             )
             # Unclosed positions are a must-know; a plain stop follows prefs.
-            notify_user(user, msg, kind="critical" if unclosed else "order", parse_mode="")
+            notify_user(user, msg, kind="critical" if unclosed else "order")
     except Exception as exc:  # noqa: BLE001
         logger.warning("[DRAWDOWN] Alert send failed: %s", exc)
 
@@ -2118,7 +2194,41 @@ def _verify_pending_t1_exits() -> dict:
     return counts
 
 
+_LIVE_STATE_FIELDS = [
+    "status", "half_exited", "trailing_sl_price", "trail_high_water", "pnl", "quantity",
+    "exit_price", "exit_reason", "closed_at", "max_favorable_ltp", "max_adverse_ltp",
+    "t1_exit_submitted_at", "sl_order_id", "notes",
+]
+
+
 def _check_trade(trade):
+    """Evaluate one open trade (SL / T1 / T2 / trail / time-stop).
+
+    Called by the 60 s monitor AND the 3 s fast_exit_check, so it holds a
+    per-trade lock and re-reads the row: two runs can never book T1 twice or
+    close the same trade twice.
+    """
+    from django.core.cache import cache as _lk
+
+    key = f"chk_trade:{trade.pk}"
+    if not _lk.add(key, 1, 30):
+        return
+    try:
+        # Re-read only the state that changes while a trade is open, so a
+        # caller holding an older copy can't re-book T1 / re-close; a full
+        # refresh would also drop the cached user/profile objects.
+        try:
+            trade.refresh_from_db(fields=_LIVE_STATE_FIELDS)
+        except Exception:
+            return
+        if trade.status != "OPEN":
+            return
+        _check_trade_inner(trade)
+    finally:
+        _lk.delete(key)
+
+
+def _check_trade_inner(trade):
     ltp, quote_meta = _ltp_and_quote(trade)
 
     if not ltp:
@@ -2149,6 +2259,15 @@ def _check_trade(trade):
         publish_positions_for_user(trade.user_id)
     except Exception:
         pass
+    # Exit v2: a trade that has been up 15% gets its stop lifted to entry
+    # before the time-stop / SL checks below read it (services/trailing_sl.py).
+    try:
+        from .services.trailing_sl import protect_winner
+
+        protect_winner(trade, ltp)
+    except Exception as _pw_exc:
+        logger.debug("protect_winner failed for trade %d: %s", trade.id, _pw_exc)
+
     sl = float(trade.trailing_sl_price or trade.sl_price)
     tgt = float(trade.target_price)
     entry = float(trade.entry_price)
@@ -3281,16 +3400,28 @@ def refresh_live_margins():
     from django.utils import timezone
 
     updated = 0
+    # Every connected Upstox account, not only enabled LIVE ones — a user who
+    # connected but trades manually still needs a current balance on the page.
+    from .services.broker_account import is_connected, refresh_funds
+
+    for profile in AutoTradeProfile.objects.filter(broker="upstox").select_related("user"):
+        if not is_connected(profile):
+            continue
+        try:
+            if refresh_funds(profile, force=True)["ok"]:
+                updated += 1
+        except Exception as exc:
+            logger.warning("Margin refresh failed for %s: %s", profile.user.username, exc)
     for profile in AutoTradeProfile.objects.filter(
         paper_mode=False, enabled=True
-    ).select_related("user"):
+    ).exclude(broker="upstox").select_related("user"):
         try:
             from .services.broker_adapter import get_broker_adapter
 
             adapter = get_broker_adapter(profile)
             margins = adapter.get_margins()
             margin = margins.get("available")
-            if margin is not None:
+            if margin:   # adapters return 0 on failure — never store that as a balance
                 profile.margin_available = margin
                 profile.margin_refreshed_at = timezone.now()
                 profile.save(update_fields=["margin_available", "margin_refreshed_at"])
@@ -3630,19 +3761,39 @@ def notify_trade_event(trade_id: int, event: str):
     t = AutoTrade.objects.select_related("user").filter(pk=trade_id).first()
     if not t:
         return "missing"
-    mode = "PAPER" if t.paper_trade else "LIVE"
-    leg = f"{t.index} {t.strike} {t.option_type}"
-    if event == "OPEN":
-        msg = (
-            f"🟢 {mode} trade opened: {leg}\n"
-            f"Qty {t.quantity} ({t.lots} lot{'s' if t.lots != 1 else ''}) @ ₹{float(t.entry_price):.2f}\n"
-            f"SL ₹{float(t.sl_price):.2f} · Target ₹{float(t.target_price):.2f}"
-        )
-    else:
-        pnl = float(t.pnl or 0)
-        msg = (
-            f"{'✅' if pnl >= 0 else '🔴'} {mode} trade closed: {leg}\n"
-            f"Exit ₹{float(t.exit_price or 0):.2f} ({t.exit_reason or '-'}) · "
-            f"P&L ₹{pnl:,.0f}"
-        )
-    return "sent" if notify_user(t.user, msg, kind="order", parse_mode="") else "skipped"
+    from accounts.telegram_format import fmt_trade_event
+
+    msg = fmt_trade_event(t, event)
+    return "sent" if notify_user(t.user, msg, kind="order") else "skipped"
+
+
+@shared_task(name="autotrade.end_paper_algo_test")
+def end_paper_algo_test():
+    """Stop the one-month paper test of every pre-built algo (settings.PAPER_ALGO_TEST).
+
+    Runs daily after the close; a no-op until the end date. Only touches PAPER
+    deployments of pre-built algos made on/after the test start — the bots stay
+    listed (STOPPED) with their trades and P&L for review.
+    """
+    import datetime as _d
+
+    from django.conf import settings as _s
+
+    from .models import StrategyDeployment
+
+    cfg = getattr(_s, "PAPER_ALGO_TEST", None)
+    if not cfg:
+        return "no paper algo test configured"
+    today = timezone.localdate()
+    end = _d.date.fromisoformat(cfg["end"])
+    if today < end:
+        return f"paper algo test running until {end}"
+    n = StrategyDeployment.objects.filter(
+        user__username=cfg["user"],
+        paper_mode=True,
+        algo__isnull=False,
+        deployed_at__date__gte=_d.date.fromisoformat(cfg["start"]),
+        state__in=["WAITING", "RUNNING", "PAUSED"],
+    ).update(state="STOPPED", stopped_at=timezone.now())
+    logger.warning("[PAPER ALGO TEST] ended %s — stopped %d deployments", end, n)
+    return f"stopped {n} paper test deployments"

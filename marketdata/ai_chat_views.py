@@ -248,7 +248,6 @@ def _briefing_text(user, text: str):
     on = target_date_from(text)
     pnl = get_user_pnl_summary(user, on)
     pos = user_open_positions(user)
-    from marketdata.ai_chat_data import build_briefing_answer
     data = {
         "market": snap,
         "signals": snap.get("signals", []),

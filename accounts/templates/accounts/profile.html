@@ -107,14 +107,29 @@
         <input id="pf-phone" type="tel" name="phone" value="{{ profile.phone|default:'' }}" placeholder="+91 98765 43210" class="pf-input"/>
       </div>
       <div class="pf-field">
-        <label for="pf-tg">Telegram Chat ID <small>(message @userinfobot to get your ID)</small></label>
-        <input id="pf-tg" type="text" name="telegram_chat_id" value="{{ profile.telegram_chat_id|default:'' }}" placeholder="123456789" class="pf-input"/>
+        <label>Telegram alerts</label>
+        {% if profile.telegram_chat_id %}
+        <div style="font-size:13px;color:var(--green)">Connected to your private Telegram chat.</div>
+        {% else %}
+        <div style="font-size:13px;color:var(--muted)">Not connected.</div>
+        {% endif %}
         {% if not sub.is_pro %}
         <span style="font-size:12px;color:var(--amber)">Telegram alerts are a Pro feature.</span>
         {% endif %}
+        <span style="display:block;font-size:12px;color:var(--muted);margin-top:4px">One Telegram account per TradeAssist account; groups and channels are not supported.</span>
       </div>
       <button type="submit" class="pf-btn primary">Save Settings</button>
     </form>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <form method="post" action="{% url 'accounts:telegram_link' %}">{% csrf_token %}
+        <button type="submit" class="pf-btn primary">{% if profile.telegram_chat_id %}Reconnect Telegram{% else %}Connect Telegram{% endif %}</button>
+      </form>
+      {% if profile.telegram_chat_id %}
+      <form method="post" action="{% url 'accounts:telegram_unlink' %}">{% csrf_token %}
+        <button type="submit" class="pf-btn">Disconnect</button>
+      </form>
+      {% endif %}
+    </div>
   </div>
 
   <!-- API Token -->

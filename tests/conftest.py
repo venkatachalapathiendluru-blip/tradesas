@@ -35,6 +35,42 @@ def _isolated_test_cache():
         yield
 
 
+@pytest.fixture(scope="session")
+def django_db_setup(django_db_setup, django_db_blocker):
+    """Drop the test DB cleanly even when a background thread leaked a session.
+
+    WS-trigger / fast-exit code runs in plain threads that open their own DB
+    connection and never close it, so DROP DATABASE at teardown failed with
+    "test_tradeassist is being accessed by other users" and the test DB was
+    left behind. Only sessions on the *test* database are terminated.
+    """
+    yield
+    from django.db import connection
+
+    if connection.vendor != "postgresql":
+        return
+    with django_db_blocker.unblock():
+        try:
+            with connection.cursor() as cur:
+                cur.execute(
+                    "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
+                    "WHERE datname = current_database() AND pid <> pg_backend_pid()"
+                )
+        except Exception:
+            pass
+
+
+@pytest.fixture(autouse=True)
+def _fresh_telegram_caches():
+    """Telegram entitlement / mute lists are cached for a minute in production;
+    tests must never see another test's copy."""
+    from django.core.cache import cache
+
+    for k in ("tg_entitled_ids", "tg_muted_chat_ids"):
+        cache.delete(k)
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _trading_day_for_order_paths(request, monkeypatch):
     """Order paths refuse new trades on weekends / exchange holidays

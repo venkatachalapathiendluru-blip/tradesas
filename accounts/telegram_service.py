@@ -48,23 +48,52 @@ _last_update_id = 0
 
 # ── Core send functions ────────────────────────────────────────────────────────
 def send(chat_id, text: str, parse_mode: str = "HTML") -> bool:
+    """Send one message. Never raises.
+
+    * legacy ``parse_mode="Markdown"`` callers are converted to safe HTML (the
+      Telegram Markdown parser rejects any stray _ * ` in dynamic text);
+    * HTTP 400 on HTML -> resent as plain text instead of dropping the alert;
+    * HTTP 429 -> waits the advised time (max 5 s) and retries;
+    * HTTP 403 (user blocked the bot) -> chat is skipped for a day.
+    """
     if not BOT_TOKEN:
         return False
-    try:
-        r = _req.post(
-            f"{API_BASE}/sendMessage",
-            json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": parse_mode,
-                "disable_web_page_preview": True,
-            },
-            timeout=8,
-        )
-        return r.status_code == 200
-    except Exception as e:
-        logger.warning("Telegram send failed: %s", e)
+    from accounts import telegram_access as _acc
+    from accounts import telegram_format as _fmt
+
+    if _acc.is_blocked(chat_id):
         return False
+    if parse_mode == "Markdown":
+        text, parse_mode = _fmt.markdown_to_html(text), "HTML"
+    payload = {"chat_id": chat_id, "text": text, "disable_web_page_preview": True}
+    if parse_mode:
+        payload["parse_mode"] = parse_mode
+    for _ in range(3):
+        try:
+            r = _req.post(f"{API_BASE}/sendMessage", json=payload, timeout=8)
+        except Exception as e:
+            logger.warning("Telegram send failed: %s", e)
+            return False
+        if r.status_code == 200:
+            return True
+        try:
+            body = r.json()
+        except Exception:
+            body = {}
+        desc = str(body.get("description", ""))
+        if r.status_code == 429:
+            time.sleep(min(float((body.get("parameters") or {}).get("retry_after", 1)), 5))
+            continue
+        if r.status_code == 403:
+            _acc.mark_blocked(chat_id)
+            logger.warning("Telegram chat %s blocked the bot - paused for 24h", chat_id)
+            return False
+        if r.status_code == 400 and payload.get("parse_mode") and "parse" in desc.lower():
+            payload = {"chat_id": chat_id, "text": _fmt.strip_tags(text), "disable_web_page_preview": True}
+            continue
+        logger.warning("Telegram send rejected for %s: HTTP %s %s", chat_id, r.status_code, desc[:120])
+        return False
+    return False
 
 
 def _send_keyboard(
@@ -155,26 +184,30 @@ def muted_chat_ids() -> set:
         return set()
 
 
+def _fan_out(index, text: str, parse_mode: str):
+    """One watermarked copy per recipient (owner chat gets the plain text)."""
+    from accounts import telegram_access as _acc
+    from accounts.sharing_risk import watermark_tag
+    from accounts.telegram_format import apply_watermark
+
+    sent = set()
+    for cid, uid in _acc.recipients(index, with_users=True):
+        body = apply_watermark(text, watermark_tag(uid)) if parse_mode == "HTML" else text
+        send(cid, body, parse_mode)
+        sent.add(cid)
+    owner = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
+    if owner and owner not in sent:
+        send(owner, text, parse_mode)
+
+
 def broadcast(text: str, parse_mode: str = "HTML"):
-    """Send to all registered chat IDs (except users who muted alerts)."""
-    _ensure_prefs_loaded()
-    with _prefs_lock:
-        ids = list(_chat_prefs.keys())
-    muted = muted_chat_ids()
-    for cid in ids:
-        if cid not in muted:
-            send(cid, text, parse_mode)
+    """Send to every entitled, linked chat, each copy watermarked (see telegram_access)."""
+    _fan_out(None, text, parse_mode)
 
 
 def broadcast_to_index(index: str, text: str, parse_mode: str = "HTML"):
-    """Send only to users subscribed to this index (except muted users)."""
-    _ensure_prefs_loaded()
-    with _prefs_lock:
-        targets = [cid for cid, subs in _chat_prefs.items() if index in subs]
-    muted = muted_chat_ids()
-    for cid in targets:
-        if cid not in muted:
-            send(cid, text, parse_mode)
+    """Send only to entitled chats subscribed to this index, each copy watermarked."""
+    _fan_out(index, text, parse_mode)
 
 
 def notify_user(user, text: str, kind: str = "order", parse_mode: str = "HTML") -> bool:
@@ -235,16 +268,17 @@ def _load_prefs_from_db():
 
 
 def _get_user_indices(chat_id: str) -> set:
-    _ensure_prefs_loaded()
-    with _prefs_lock:
-        return set(_chat_prefs.get(str(chat_id), {"NIFTY", "SENSEX"}))
+    from accounts import telegram_access as _acc
+
+    prof = _acc.chat_profile(chat_id)
+    if prof is None:
+        return {"NIFTY", "SENSEX"}
+    return _acc.user_indices(prof) & VALID_INDICES
 
 
 def _set_user_indices(chat_id: str, indices: set):
-    """Update in-memory prefs and persist to DB."""
+    """Persist the chosen indices on the linked profile."""
     indices = indices & VALID_INDICES
-    with _prefs_lock:
-        _chat_prefs[str(chat_id)] = indices
     try:
         from accounts.models import UserProfile
 
@@ -257,26 +291,10 @@ def _set_user_indices(chat_id: str, indices: set):
 
 
 def _register_chat_id(chat_id: str, username: str = ""):
-    """Save a new chat_id with default NIFTY + SENSEX subscriptions."""
-    with _prefs_lock:
-        if str(chat_id) in _chat_prefs:
-            return
-    with _prefs_lock:
-        _chat_prefs[str(chat_id)] = {"NIFTY", "SENSEX"}
-    try:
-        from django.contrib.auth.models import User
-        from accounts.models import UserProfile
-
-        superusers = User.objects.filter(is_superuser=True).order_by("id")
-        if superusers.exists():
-            profile, _ = UserProfile.objects.get_or_create(user=superusers.first())
-            profile.telegram_chat_id = str(chat_id)
-            if not profile.telegram_indices:
-                profile.telegram_indices = "NIFTY,SENSEX"
-            profile.save(update_fields=["telegram_chat_id", "telegram_indices"])
-            logger.info("Saved Telegram chat_id %s for superuser", chat_id)
-    except Exception as e:
-        logger.warning("Could not save chat_id: %s", e)
+    """Retired. Chats were auto-registered here (and the first superuser's chat id
+    was overwritten) for anyone who sent /start. Linking now happens only through
+    the logged-in website (telegram_access.link_chat)."""
+    logger.info("Ignoring unlinked /start from chat %s", chat_id)
 
 
 # ── Inline keyboard builders ───────────────────────────────────────────────────
@@ -675,10 +693,71 @@ WELCOME = (
 
 
 # ── Command handler ────────────────────────────────────────────────────────────
-def handle_command(chat_id: str, text: str, username: str = ""):
+def esc_site(url: str) -> str:
+    return str(url).replace("&", "&amp;").replace("<", "&lt;")
+
+
+def _site() -> str:
+    try:
+        from django.conf import settings
+
+        return str(getattr(settings, "SITE_URL", "") or "").rstrip("/")
+    except Exception:
+        return ""
+
+
+def _authorized(chat_id):
+    """(profile | None, allowed). Allowed = linked to an account with an active
+    plan (or admin), or the owner chat from the environment."""
+    from accounts import telegram_access as _acc
+
+    prof = _acc.chat_profile(chat_id)
+    if _acc.is_owner_chat(chat_id):
+        return prof, True
+    if prof is None:
+        return None, False
+    return prof, _acc.is_entitled(prof.user)
+
+
+_LINK_FAIL = {
+    "bad_token": "⚠️ That link expired or was already used. Start again from <b>Profile → Connect Telegram</b>.",
+    "not_private": "⚠️ Link TradeAssist in a <b>private chat</b> with the bot, not in a group or channel.",
+    "taken": "⚠️ This Telegram account is already linked to another TradeAssist account. Each account needs its own Telegram.",
+}
+
+
+def handle_command(chat_id: str, text: str, username: str = "", chat_type: str = "private"):
+    from accounts import telegram_access as _acc
+
     parts = (text or "").strip().split()
+    if not parts:
+        return
     cmd = parts[0].lower().split("@")[0]
     args = parts[1:]
+
+    # /start <token>: the ONLY way a chat gets linked (token issued to a logged-in user).
+    if cmd in ("/start", "start") and args:
+        ok, code = _acc.link_chat(args[0], chat_id, chat_type)
+        if not ok:
+            send(chat_id, _LINK_FAIL.get(code, _LINK_FAIL["bad_token"]))
+            return
+        send(chat_id, "✅ <b>Telegram connected</b> to your TradeAssist account.")
+        prof, allowed = _authorized(chat_id)
+        if allowed:
+            send(chat_id, WELCOME)
+            kb_text, kb = _subscription_keyboard_data(_get_user_indices(chat_id))
+            _send_keyboard(chat_id, kb_text, kb)
+        else:
+            send(chat_id, f"⭐ Your plan doesn't include Telegram alerts yet. Upgrade at {esc_site(_site())}/pricing/ to start receiving them.")
+        return
+
+    prof, allowed = _authorized(chat_id)
+    if not allowed:
+        if prof is None:
+            send(chat_id, "🔒 <b>This bot is private.</b>\nSign in on the website, open <b>Profile → Connect Telegram</b> and tap the link there to receive your alerts.\n" + esc_site(_site()) + "/profile/")
+        else:
+            send(chat_id, f"⭐ <b>Your plan doesn't include Telegram alerts.</b>\nUpgrade at {esc_site(_site())}/pricing/ to receive signals and trade alerts here.")
+        return
 
     if cmd in ("/start", "start"):
         _register_chat_id(chat_id, username)
@@ -758,6 +837,9 @@ def handle_callback(
     callback_id: str, chat_id: str, data: str, username: str = "", msg_id: int = None
 ):
     _answer_callback(callback_id)
+    _prof, _allowed = _authorized(chat_id)
+    if not _allowed:
+        return                                   # unlinked / lapsed chats cannot change settings
 
     if data.startswith("toggle_"):
         index = data[7:].upper()
@@ -1154,17 +1236,42 @@ def _poll_loop():
             time.sleep(10)
 
 
+def _rate_limited(chat_id: str, limit: int = 20) -> bool:
+    """More than ``limit`` commands a minute from one chat are ignored."""
+    try:
+        from django.core.cache import cache
+
+        key = f"tg_rl:{chat_id}"
+        n = cache.get(key) or 0
+        cache.set(key, n + 1, 60)
+        return n >= limit
+    except Exception:
+        return False
+
+
 def _handle_update(upd: dict):
     """Dispatch a single Telegram update."""
     msg = upd.get("message", {})
     cb = upd.get("callback_query", {})
 
     if msg:
-        chat_id = str(msg["chat"]["id"])
+        chat = msg.get("chat", {})
+        chat_id = str(chat.get("id", ""))
         username = msg.get("from", {}).get("username", "")
         text = msg.get("text", "")
-        if text and text.startswith("/"):
-            handle_command(chat_id, text, username)
+        if not chat_id or not (text and text.startswith("/")):
+            return
+        if _rate_limited(chat_id):
+            return
+        if chat.get("type") != "private":
+            # Alerts are never delivered to groups or channels (one paid account must not
+            # feed a whole group). Say so once a minute, then stay silent.
+            from django.core.cache import cache
+
+            if cache.add(f"tg_group_note:{chat_id}", 1, 60):
+                send(chat_id, "ℹ️ TradeAssist works only in a private chat with the bot.")
+            return
+        handle_command(chat_id, text, username, chat.get("type", "private"))
 
     elif cb:
         from_info = cb.get("from", {})

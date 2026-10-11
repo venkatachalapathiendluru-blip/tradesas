@@ -344,6 +344,89 @@ def fetch_market_quotes(index: str) -> Optional[dict]:
         return None
 
 
+# ── Sector performance (NIFTY sectoral indices) ───────────────────────────────
+# Symbols verified live on the Upstox v2 quotes endpoint; indices Upstox does
+# not carry (Private Bank, Financial Services, Consumer Durables, India
+# Defence) are deliberately absent rather than rendered as dead tiles.
+SECTOR_INDICES = (
+    ("Nifty Bank", "Bank"),
+    ("Nifty IT", "IT"),
+    ("Nifty Auto", "Auto"),
+    ("Nifty Pharma", "Pharma"),
+    ("Nifty FMCG", "FMCG"),
+    ("Nifty Metal", "Metal"),
+    ("Nifty Energy", "Energy"),
+    ("Nifty PSU Bank", "PSU Bank"),
+    ("Nifty Realty", "Realty"),
+    ("Nifty Media", "Media"),
+)
+
+
+def fetch_sector_performance() -> list:
+    """
+    Live % change for every NIFTY sectoral index we can quote.
+
+    One batched ``/market-quote/quotes`` call. Returns a list of
+    ``{"key", "label", "symbol", "ltp", "change", "change_pct"}`` sorted by
+    ``change_pct`` (best first) so the caller can render a heatmap in strength
+    order. ``[]`` when the provider is unreachable or not authorised — callers
+    must treat that as "no data", never as "flat".
+    """
+    hdrs = _headers()
+    if not hdrs:
+        return []
+
+    try:
+        s = _session()
+        r = s.get(
+            f"{BASE_URL}/market-quote/quotes",
+            params=[("symbol", f"NSE_INDEX|{sym}") for sym, _ in SECTOR_INDICES],
+            headers=hdrs,
+            timeout=5,
+        )
+        raw = r.json()
+        if raw.get("status") != "success":
+            _check_for_invalid_token(raw)
+            logger.debug("Upstox sector quotes error: %s", raw)
+            return []
+
+        rows = []
+        for symbol, label in SECTOR_INDICES:
+            val = (raw.get("data") or {}).get(f"NSE_INDEX:{symbol}")
+            if not val:
+                continue
+            ltp = float(val.get("last_price") or 0)
+            if not ltp:
+                continue
+            # Same Upstox quirk fetch_market_quotes handles: ohlc.close can
+            # equal last_price, so net_change is the reliable percentage base.
+            net_change = float(val.get("net_change") or 0)
+            prev_close = round(ltp - net_change, 2)
+            if not prev_close:
+                ohlc_close = float((val.get("ohlc") or {}).get("close") or 0)
+                prev_close = ohlc_close if ohlc_close and ohlc_close != ltp else ltp
+                net_change = round(ltp - prev_close, 2)
+            rows.append(
+                {
+                    "key": symbol.replace("Nifty ", "").replace(" ", "_").upper(),
+                    "label": label,
+                    "symbol": symbol,
+                    "ltp": round(ltp, 2),
+                    "change": round(net_change, 2),
+                    "change_pct": round(net_change / prev_close * 100, 2)
+                    if prev_close
+                    else 0.0,
+                }
+            )
+
+        rows.sort(key=lambda x: x["change_pct"], reverse=True)
+        return rows
+
+    except Exception as e:
+        logger.debug("Upstox fetch_sector_performance error: %s", e)
+        return []
+
+
 # ── Option chain ──────────────────────────────────────────────────────────────
 def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
     """

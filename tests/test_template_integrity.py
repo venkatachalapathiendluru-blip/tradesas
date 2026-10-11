@@ -134,10 +134,10 @@ def test_regression_pages_render(url_path, client, django_user_model):
         # The storm-chip CSS must be a real <style> sibling of the div. When it
         # was nested inside the start tag the browser emitted the rules as
         # visible text and .np-chip/.np-storm never applied.
-        assert '<div id="np-root" style=' in body, (
-            "np-root start tag is malformed — a <style> block is nested inside it"
+        assert '<div id="sb">' in body, (
+            "sb root start tag is malformed — a <style> block is nested inside it"
         )
-        assert "<style>\n.np-chip{" in body, "np-chip CSS block was not emitted"
+        assert "<style>\n  body,html{" in body, "page CSS block was not emitted"
     else:
         # The old template's session-tab loop used `|split`, a Jinja filter that
         # does not exist in Django, so this view 500'd at parse time. The tab

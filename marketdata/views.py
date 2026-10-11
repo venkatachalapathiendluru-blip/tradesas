@@ -46,6 +46,7 @@ from django.db.models import Q, Count
 from django.core.cache import cache
 from django.contrib.auth.decorators import login_required
 from accounts.decorators import pro_required, preview_for_non_pro
+from accounts.signal_pnl import average_pnl, display_pnl, displayable_pnls, pnl_basis
 
 from .models import (
     MarketRecord,
@@ -1621,7 +1622,7 @@ def build_live_daily_snapshot(index, previous_close=None):
 
 
 from concurrent.futures import ThreadPoolExecutor  # for parallel speed-up
-from datetime import datetime, date, time as dt_time2
+from datetime import time as dt_time2
 import pytz
 
 
@@ -2198,8 +2199,7 @@ def update_sniper_last_30days():
 
 
 # marketdata/utils.py
-from datetime import datetime, timezone
-import math
+from datetime import timezone
 
 
 def estimate_profit_for_option(entry_price, current_price, position="long", qty=1):
@@ -2417,11 +2417,7 @@ def sniper_dashboard(request):
     )
 
 
-from datetime import date
-from .models import SniperLevel
 
-from datetime import date
-from django.http import JsonResponse
 
 
 def sniper_api(request):
@@ -2470,12 +2466,7 @@ def sniper_api(request):
     return JsonResponse(payload)
 
 
-from django.shortcuts import render
-from django.core.paginator import Paginator
-from django.http import JsonResponse
 from .models import MarketSnapshot, MarketSignal
-from django.db.models import Q
-from datetime import datetime, date
 
 
 @preview_for_non_pro
@@ -2643,23 +2634,12 @@ def latest_snapshot_time(request):
 
 
 # marketdata/views.py
-from django.shortcuts import render, redirect
-from django.core.paginator import Paginator
-from django.core.cache import cache
-from datetime import date, timedelta
-from .models import MarketRecord
-from django.contrib import messages
 from .session_classification import (
     SESSION_CLASSIFICATION_VERSION,
     apply_classification,
     classify_series,
 )
 
-from django.shortcuts import render, redirect
-from django.contrib import messages
-from django.core.cache import cache
-from datetime import date, timedelta
-from django.core.paginator import Paginator
 
 
 def _is_index_expiry_day(index, d):
@@ -2826,6 +2806,17 @@ def record_list(request, index, template="marketdata/record_list.html"):
     _snip_bear.sort(key=lambda r: r.snip_pc)
     top_bull_days = _snip_bull[:5]
     top_bear_days = _snip_bear[:5]
+    # Counts/averages for the Top Days cards must describe the same (filtered)
+    # sessions the cards list — they showed all-time totals ("1YEAR · 1384 days").
+    _snip_n = len(all_records)
+    snip_stats = {
+        "bull_days": len(_snip_bull),
+        "bear_days": len(_snip_bear),
+        "bull_pct": round(len(_snip_bull) / _snip_n * 100, 1) if _snip_n else 0,
+        "bear_pct": round(len(_snip_bear) / _snip_n * 100, 1) if _snip_n else 0,
+        "avg_ce": round(sum(r.snip_pc for r in _snip_bull) / len(_snip_bull), 2) if _snip_bull else 0,
+        "avg_pe": round(abs(sum(r.snip_pc for r in _snip_bear) / len(_snip_bear)), 2) if _snip_bear else 0,
+    }
     # Pre-compute bar widths (capped 0-100, scaled so 5% = 100%)
     for _r in top_bull_days:
         _r.snip_bar = min(100, round(abs(_r.snip_pc) / 5 * 100))
@@ -3083,40 +3074,27 @@ def record_list(request, index, template="marketdata/record_list.html"):
         else ""
     )
 
-    # Transition probabilities: after each bull/bear streak ends, what comes next?
-    _after_bull_bull = _after_bull_bear = _after_bull_neut = 0
-    _after_bear_bull = _after_bear_bear = _after_bear_neut = 0
-    for i in range(len(_streaks) - 1):
-        curr_dir = _streaks[i][0]
-        next_dir = _streaks[i + 1][0]
-        if curr_dir == "B":
-            if next_dir == "B":
-                _after_bull_bull += 1
-            elif next_dir == "E":
-                _after_bull_bear += 1
-            else:
-                _after_bull_neut += 1
-        elif curr_dir == "E":
-            if next_dir == "B":
-                _after_bear_bull += 1
-            elif next_dir == "E":
-                _after_bear_bear += 1
-            else:
-                _after_bear_neut += 1
-
-    _total_bull_trans = _after_bull_bull + _after_bull_bear + _after_bull_neut
-    _total_bear_trans = _after_bear_bull + _after_bear_bear + _after_bear_neut
+    # Next-day odds. The old "after a streak ends, what comes next" count was
+    # true by construction — a streak ends exactly when the direction changes —
+    # so it always read Continues 0% / Reverses 100%, and _predict_today turned
+    # that into "90% historical confidence" (2026-10-09: "bull likely → CE
+    # bias" after a 2-day bear streak whose real next-day odds are 50/50).
+    # Measure day-level transitions instead: after a bull day, how often is the
+    # next day bull / bear.
+    _dirs = [x[0] for x in _seq]
+    _after_bull = [b for a, b in zip(_dirs, _dirs[1:]) if a == "B"]
+    _after_bear = [b for a, b in zip(_dirs, _dirs[1:]) if a == "E"]
     _bull_continues_pct = (
-        round(_after_bull_bull / _total_bull_trans * 100) if _total_bull_trans else 0
+        round(_after_bull.count("B") / len(_after_bull) * 100) if _after_bull else 0
     )
     _bull_reverses_pct = (
-        round(_after_bull_bear / _total_bull_trans * 100) if _total_bull_trans else 0
+        round(_after_bull.count("E") / len(_after_bull) * 100) if _after_bull else 0
     )
     _bear_continues_pct = (
-        round(_after_bear_bear / _total_bear_trans * 100) if _total_bear_trans else 0
+        round(_after_bear.count("E") / len(_after_bear) * 100) if _after_bear else 0
     )
     _bear_reverses_pct = (
-        round(_after_bear_bull / _total_bear_trans * 100) if _total_bear_trans else 0
+        round(_after_bear.count("B") / len(_after_bear) * 100) if _after_bear else 0
     )
 
     # Current streak (last N days from the most recent record going backwards)
@@ -3128,51 +3106,38 @@ def record_list(request, index, template="marketdata/record_list.html"):
         else:
             break
 
-    # Today's bias prediction based on current streak vs historical average
-    def _predict_today(
-        cur_dir, cur_len, avg_bull, avg_bear, bull_cont, bear_cont, bull_rev, bear_rev
-    ):
-        if cur_dir == "B":
-            remaining = avg_bull - cur_len
-            if remaining > 0.5:
-                return (
-                    "BULLISH",
-                    min(95, int(bull_cont + remaining * 8)),
-                    f"Bull streak day {cur_len} of avg {avg_bull} — {remaining:.1f} more bullish days likely",
-                )
-            else:
-                return (
-                    "BEARISH",
-                    min(90, int(bull_rev + (cur_len - avg_bull) * 6)),
-                    f"Bull streak day {cur_len} exceeds avg {avg_bull} — reversal zone, bear likely",
-                )
-        elif cur_dir == "E":
-            remaining = avg_bear - cur_len
-            if remaining > 0.5:
-                return (
-                    "BEARISH",
-                    min(95, int(bear_cont + remaining * 8)),
-                    f"Bear streak day {cur_len} of avg {avg_bear} — {remaining:.1f} more bearish days likely",
-                )
-            else:
-                return (
-                    "BULLISH",
-                    min(90, int(bear_rev + (cur_len - avg_bear) * 6)),
-                    f"Bear streak day {cur_len} exceeds avg {avg_bear} — reversal zone, bull likely",
-                )
-        else:
-            return "NEUTRAL", 45, "Neutral day — no clear directional momentum"
+    # Today's bias: of all past streaks in the current direction that reached
+    # the current length, how many ran one more day. The ongoing streak is
+    # excluded (its outcome is what we are predicting). Below 55% either way,
+    # or with fewer than 30 past cases, there is no edge — say so.
+    _PRED_MIN_CASES, _PRED_MIN_EDGE = 30, 55
 
-    _today_dir, _today_conf, _today_reason = _predict_today(
-        _cur_dir,
-        _cur_len,
-        _avg_bull_streak,
-        _avg_bear_streak,
-        _bull_continues_pct,
-        _bear_continues_pct,
-        _bull_reverses_pct,
-        _bear_reverses_pct,
-    )
+    def _predict_today(cur_dir, cur_len):
+        if cur_dir not in ("B", "E") or cur_len < 1:
+            return "NEUTRAL", 50, "Neutral day — no clear directional momentum"
+        _word = "bullish" if cur_dir == "B" else "bearish"
+        _done = [s[1] for s in _streaks[:-1] if s[0] == cur_dir]
+        _reached = [n for n in _done if n >= cur_len]
+        if len(_reached) < _PRED_MIN_CASES:
+            return (
+                "NEUTRAL", 50,
+                f"{cur_len} {_word} days in a row — too few past cases "
+                f"({len(_reached)}) to read an edge",
+            )
+        _cont = round(sum(1 for n in _reached if n > cur_len) / len(_reached) * 100)
+        _same = "BULLISH" if cur_dir == "B" else "BEARISH"
+        _opp = "BEARISH" if cur_dir == "B" else "BULLISH"
+        _base = (
+            f"After {cur_len} {_word} day{'s' if cur_len > 1 else ''} in a row, "
+            f"the next day was {_word} {_cont}% of the time ({len(_reached)} cases)"
+        )
+        if _cont >= _PRED_MIN_EDGE:
+            return _same, _cont, _base + " — streak tends to continue"
+        if 100 - _cont >= _PRED_MIN_EDGE:
+            return _opp, 100 - _cont, _base + " — streak tends to reverse"
+        return "NEUTRAL", max(_cont, 100 - _cont), _base + " — no edge, coin flip"
+
+    _today_dir, _today_conf, _today_reason = _predict_today(_cur_dir, _cur_len)
 
     # Recent 20 streaks for the visual timeline (with dates)
     _recent_streaks = []
@@ -3393,6 +3358,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
         "hist_index": index,
         "weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
         "top_bull_days": top_bull_days,
+        "snip_stats": snip_stats,
         "top_bear_days": top_bear_days,
         "current_streak": current_streak,
         "date_from": date_from_raw,
@@ -3803,11 +3769,137 @@ def set_language(request):
     return redirect(request.META.get("HTTP_REFERER", "/"))
 
 
+NEWS_SIGNALS_SINCE = datetime(2026, 10, 8)   # re-enabled after the label audit
+
+
+@login_required
+def news_bullets(request):
+    """/marketdata/news/bullets/?lang=te — every market story of the last 24 h
+    as one simple line in the reader's language, grouped by theme. Only stored
+    AI summaries are used (no model call); missing translations are queued."""
+    from marketdata.news_ai import bullets as _nb
+    from marketdata.news_ai.config import LANGUAGES_NATIVE, normalise_language
+    from marketdata.news_ai.digest import DIGEST_LANGS
+
+    lang = request.GET.get("lang")
+    if lang not in DIGEST_LANGS + ("en",):
+        sess = normalise_language(request.session.get("language", "en"))
+        lang = sess if sess in DIGEST_LANGS else "te"
+    data = _nb.build(lang)
+    langs = [(c, LANGUAGES_NATIVE.get(c, c)) for c in ("te", "ta", "hi", "kn", "ml", "en")]
+    return render(request, "marketdata/_news_bullets.html", {"b": data, "langs": langs})
+
+
+def _news_digest(ai_lang):
+    """Market digest for the reader's AI language (marketdata/news_ai/digest.py).
+
+    Indian-language readers get their language (generated once per slot, on
+    demand); English readers get Telugu by default with an English toggle (the
+    English original is stored in every digest). Never waits on NVIDIA.
+    """
+    try:
+        from marketdata.news_ai import digest as _dg
+
+        lang = ai_lang if ai_lang in _dg.DIGEST_LANGS else "te"
+        _dg.ensure_due("te")
+        if lang != "te":
+            _dg.ensure_due(lang)
+        row, note = _dg.latest(lang), ""
+        if lang != "te":
+            te_row = _dg.latest("te")
+            stale = row is None or (te_row is not None and row.completed_at < te_row.completed_at)
+            if stale and te_row is not None:
+                queued = _dg.ensure_translation_of(te_row, lang)
+                row, lang = te_row, "te"
+                note = ("This language is being prepared — showing Telugu for now." if queued
+                        else "Not available in this language yet — showing Telugu.")
+        if row is None:
+            return {"pending": "తెలుగు మార్కెట్ సారాంశం తయారవుతోంది — కొన్ని నిమిషాల్లో ఇక్కడ కనిపిస్తుంది."}
+        lab = _dg.LABELS[lang]
+        en = (row.content or {}).get("en") or {}
+        return {
+            "lang": lang, "content": row.content, "en": en,
+            "title": lab["title"], "watch": lab["watch"], "bias": lab["bias"].get(row.content.get("bias"), ""),
+            "en_bias": _dg.LABELS["en"]["bias"].get(en.get("bias"), ""),
+            "slot": lab["slots"].get(row.slot, row.slot) + " · " + row.date.strftime("%d %b"),
+            "foot": lab["foot"].format(n=row.article_count),
+            "en_foot": _dg.LABELS["en"]["foot"].format(n=row.article_count),
+            "model": row.model_name, "at": localtime(row.completed_at) if row.completed_at else None,
+            "note": note,
+            # A summary from before the latest news (e.g. Friday morning's on Sunday) is labelled and folded
+            "stale": bool(row.completed_at and (now() - row.completed_at).total_seconds() > 12 * 3600),
+        }
+    except Exception as exc:
+        logger.warning("news digest failed: %s", exc)
+        return None
+
+
+def _news_signal_panel(verdict):
+    """News call → price confirmation → generated NEWS signals → track record.
+
+    The confirmation rule is the signal engine's own (secondary_signal_tasks:
+    last-hour NIFTY move must agree, NEWS only 09:45-14:30), so what the page
+    says "confirmed" is exactly what can turn into a NEWS signal.
+    """
+    from accounts.models import TradeSignal
+
+    out = {"confirm": None, "today": [], "record": None}
+    side = {"BUY_CE": "CE", "BUY_PE": "PE"}.get((verdict or {}).get("action"))
+    try:
+        import pytz as _pz
+        from marketdata.secondary_signal_tasks import _HOUR_MOM_MIN, _NEWS_WINDOW, _hour_momentum_pct
+
+        _n = datetime.now(_pz.timezone("Asia/Kolkata"))
+        _m = _n.hour * 60 + _n.minute
+        if not _is_market_open_ist():
+            out["confirm"] = {"state": "closed", "text": "Market closed — price confirmation runs 09:45–2:30 PM."}
+        elif not _NEWS_WINDOW[0] <= _m < _NEWS_WINDOW[1]:
+            out["confirm"] = {"state": "window", "text": "Outside 09:45–2:30 PM — no news signals in the opening swing or near the close."}
+        elif side:
+            pct = _hour_momentum_pct("NIFTY")
+            if pct is None:
+                out["confirm"] = {"state": "unknown", "text": "Price data unavailable right now."}
+            else:
+                ok = pct >= _HOUR_MOM_MIN if side == "CE" else pct <= -_HOUR_MOM_MIN
+                out["confirm"] = {
+                    "state": "yes" if ok else "no", "pct": round(pct, 2),
+                    "text": (f"NIFTY last hour {pct:+.2f}% — {'confirms' if ok else 'does not confirm'} the "
+                             f"{'CALL' if side == 'CE' else 'PUT'}. " + ("A NEWS signal can fire." if ok else "Wait — news alone is not a trade.")),
+                }
+        else:
+            out["confirm"] = {"state": "wait", "text": "No news edge — nothing to confirm."}
+    except Exception as exc:
+        logger.debug("news signal confirm failed: %s", exc)
+
+    try:
+        today = localtime(now()).date()
+        out["today"] = [
+            {"t": localtime(s.generated_at).strftime("%H:%M"), "index": s.index, "side": s.direction,
+             "strike": s.strike, "outcome": s.outcome, "pnl": s.pnl_pct}
+            for s in TradeSignal.objects.filter(strategy_source="NEWS", generated_at__date=today).order_by("-generated_at")[:5]
+        ]
+        since = make_aware(NEWS_SIGNALS_SINCE)
+        done = list(TradeSignal.objects.filter(strategy_source="NEWS", generated_at__gte=since)
+                    .exclude(outcome="PENDING").values_list("outcome", flat=True))
+        wins = sum(1 for o in done if o in ("WIN_T1", "WIN_T2"))
+        out["record"] = {"n": len(done), "wins": wins, "rate": round(wins / len(done) * 100) if done else None}
+    except Exception as exc:
+        logger.debug("news signal record failed: %s", exc)
+    return out
+
+
 def _news_filter_articles(
-    articles, sentiment_filter="", category_filter="", keyword="", impact_filter=True
+    articles, sentiment_filter="", category_filter="", keyword="", impact_filter=True,
+    market_only=False,
 ):
-    """Apply the news-page filters (shared by the rendered page and the AJAX board)."""
+    """Apply the news-page filters (shared by the rendered page and the AJAX board).
+
+    market_only drops stories the engine marked not market-relevant (local
+    politics, civic news) — the page default; ``?all=1`` shows them.
+    """
     filtered = articles
+    if market_only:
+        filtered = [a for a in filtered if a.get("is_market_relevant", True)]
     if sentiment_filter in ("BULLISH", "BEARISH", "NEUTRAL"):
         filtered = [a for a in filtered if a["sentiment"] == sentiment_filter]
     if category_filter:
@@ -3827,6 +3919,31 @@ def _news_filter_articles(
             if a.get("is_high_impact") and a.get("is_market_relevant", True)
         ]
     return filtered
+
+
+def _news_default_high_impact() -> bool:
+    """Default feed mode when the URL carries no explicit `impact` parameter.
+
+    During the live session the trader wants market movers (high-impact only).
+    After the 3:30 PM close most fresh evening/overnight stories score low/mid
+    impact, so defaulting to high-impact-only would hide them — the exact
+    "no news after market close / only morning headlines" complaint. Outside
+    market hours we therefore default to the full feed, newest first.
+    """
+    return _is_market_open_ist()
+
+
+def _news_show_all(request) -> bool:
+    """``?all=1`` includes non-market stories; the default feed hides them."""
+    return request.GET.get("all") == "1"
+
+
+def _news_impact_from_request(request) -> bool:
+    """`impact` param wins when clearly 1/0; otherwise the time-aware default."""
+    _imp = request.GET.get("impact")
+    if _imp in ("0", "1"):
+        return _imp == "1"
+    return _news_default_high_impact()
 
 
 from datetime import timezone as _dt_timezone
@@ -3943,6 +4060,54 @@ def _news_vs_war_room(verdict, index="NIFTY"):
     return dict(wr, news_side=news_side, state=state)
 
 
+def _outlook_record(index):
+    try:
+        from marketdata.open_outlook_log import track_record
+
+        return track_record(index, limit=30)
+    except Exception:
+        return None
+
+
+@login_required
+def news_track_record(request):
+    """/marketdata/news/track-record/ — every logged open call, per index."""
+    from marketdata.open_outlook_log import INDICES, track_record
+
+    index = (request.GET.get("index") or "NIFTY").upper()
+    if index not in INDICES:
+        index = "NIFTY"
+    return render(request, "marketdata/news_track_record.html",
+                  {"t": track_record(index, limit=250), "index": index, "indices": INDICES,
+                   "active_nav": "news"})
+
+
+def _claude_queue():
+    try:
+        from marketdata.news_verdict import stats
+
+        return stats()
+    except Exception:
+        return None
+
+
+def _news_with_verdicts(intel):
+    """Display copy of the bundle with Claude's reads applied (news_verdict).
+    The bundle itself keeps the code score — trading engines read that."""
+    articles, sentiment = intel["articles"], intel["sentiment"]
+    try:
+        # Live feed + stored stories still in effect (news_effect): a story keeps
+        # counting until its effect expires, not until a feed drops it.
+        from marketdata.news_effect import display_feed
+        from marketdata.news_engine import _compute_sentiment
+
+        merged, active = display_feed(articles)
+        return merged, _compute_sentiment(active)
+    except Exception as exc:
+        logger.warning("news verdict overlay failed: %s", exc)
+        return articles, sentiment
+
+
 def news_page(request):
     """
     Market News Intelligence Dashboard — live RSS feed + sentiment analysis.
@@ -3952,8 +4117,10 @@ def news_page(request):
     sentiment_filter = request.GET.get("sentiment", "").upper()
     category_filter = request.GET.get("category", "")
     keyword = request.GET.get("keyword", "")
-    # Market-moving (high-impact) news is the DEFAULT view; pass impact=0 for all news.
-    impact_filter = request.GET.get("impact", "1") == "1"
+    # Market-moving (high-impact) news is the DEFAULT during the live session;
+    # after the close we default to the full feed so evening/overnight
+    # headlines are never hidden (explicit ?impact=1 / ?impact=0 always wins).
+    impact_filter = _news_impact_from_request(request)
 
     # ── Live news from RSS (primary source) ───────────────────────────────
     # refresh=1 (the Refresh button) force-fetches RSS instead of returning
@@ -3967,8 +4134,7 @@ def news_page(request):
         from marketdata.news_engine import get_news_intelligence
 
         intel = get_news_intelligence(force=force_refresh)
-        articles = intel["articles"]
-        sentiment_data = intel["sentiment"]
+        articles, sentiment_data = _news_with_verdicts(intel)
         high_impact_alert = intel.get("high_impact_alert")
         last_updated = intel.get("last_updated", "—")
     except Exception as e:
@@ -3986,7 +4152,8 @@ def news_page(request):
 
     # ── Apply filters ──────────────────────────────────────────────────────
     filtered = _news_filter_articles(
-        articles, sentiment_filter, category_filter, keyword, impact_filter
+        articles, sentiment_filter, category_filter, keyword, impact_filter,
+        market_only=not _news_show_all(request),
     )
 
     # Chip counts must match what clicking the chip lists: same category /
@@ -3994,14 +4161,16 @@ def news_page(request):
     # bull/bear counts cover ALL stories, so "Bearish 8" used to list only
     # the 5–6 high-impact ones with no hint that the rest were hidden.)
     sentiment_counts = {
-        _s: len(_news_filter_articles(articles, _s, category_filter, keyword, impact_filter))
+        _s: len(_news_filter_articles(articles, _s, category_filter, keyword, impact_filter,
+                                      market_only=not _news_show_all(request)))
         for _s in ("BULLISH", "BEARISH", "NEUTRAL")
     }
     impact_hidden_count = 0
     if impact_filter:
         impact_hidden_count = max(
             0,
-            len(_news_filter_articles(articles, sentiment_filter, category_filter, keyword, False))
+            len(_news_filter_articles(articles, sentiment_filter, category_filter, keyword, False,
+                                      market_only=not _news_show_all(request)))
             - len(filtered),
         )
 
@@ -4144,6 +4313,17 @@ def news_page(request):
         verdict = None
     war_room_check = _news_vs_war_room(verdict, "NIFTY")
 
+    # ── Concrete option-buyer trade plan (verdict → strike/premium/SL/T1/T2) ──
+    # Same story as the verdict card but with actual numbers a buyer can plan
+    # around. Live chain spot when open, last-close + Black-Scholes estimate
+    # off-hours (see news_engine.build_option_trade_plan). WAIT → no plan.
+    try:
+        from marketdata.news_engine import build_option_trade_plan
+
+        trade_plan = build_option_trade_plan(verdict, opt_snapshot, "NIFTY")
+    except Exception:
+        trade_plan = None
+
     from marketdata.news_engine import (
         UI_GAUGE_BULLISH,
         UI_GAUGE_BEARISH,
@@ -4159,6 +4339,34 @@ def news_page(request):
         logger.warning("news flow summary failed: %s", _nf_exc)
         news_flow = None
 
+    # ── Close → open window (display only) ────────────────────────────────
+    # Every major story from the last close to the next open, re-scored with
+    # the current rules, with a read of how it sets up the open.
+    # marketdata/news_since_close.py; prewarmed by marketdata.refresh_news_engine.
+    try:
+        from marketdata.news_since_close import build as _since_close
+
+        since_close = _since_close()
+    except Exception as _sc_exc:
+        logger.warning("news since close failed: %s", _sc_exc)
+        since_close = None
+
+    # Option-buyer cockpit — what matters right now (pre-open / live / after
+    # close / weekend). Admins can preview a phase with ?at=2026-10-12T09:40.
+    try:
+        from marketdata.news_cockpit import build as _cockpit
+
+        _at = None
+        if request.user.is_superuser and request.GET.get("at"):
+            import datetime as _dtc
+            import pytz as _pzc
+
+            _at = _pzc.timezone("Asia/Kolkata").localize(_dtc.datetime.fromisoformat(request.GET["at"]))
+        cockpit = _cockpit(since_close=since_close, feed=articles, now=_at)
+    except Exception as _ck_exc:
+        logger.warning("news cockpit failed: %s", _ck_exc)
+        cockpit = None
+
     # ── News AI Intelligence (informational only, never a trading signal) ─────
     # Read of already-stored briefings. A page load never calls the model: a
     # missing translation is queued as a background job, not rendered inline.
@@ -4167,9 +4375,29 @@ def news_page(request):
     ai_localized_count = sum(1 for a in _ai_done if a["ai"].get("is_localized"))
     ai_translatable_count = len(_ai_done)
 
+    news_signal = _news_signal_panel(verdict)
+
+    dg = _news_digest(ai_lang)
+
+    try:
+        from marketdata.news_themes import build_themes
+
+        news_themes = build_themes(articles)
+    except Exception as _th_exc:
+        logger.warning("news themes failed: %s", _th_exc)
+        news_themes = []
+
     context = {
         "active_nav": "news",
+        "news_themes": news_themes,
+        "news_signal": news_signal,
+        "dg": dg,
+        "show_all": _news_show_all(request),
         "flow": news_flow,
+        "since_close": since_close,
+        "claude_queue": _claude_queue(),
+        "cockpit": cockpit,
+        "outlook_record": _outlook_record("NIFTY"),
         "ai_lang": ai_lang,
         "ai_languages": _ai_language_choices(),
         "news_ai_enabled": news_ai_enabled,
@@ -4183,6 +4411,7 @@ def news_page(request):
         "last_updated": last_updated,
         "ai_commentary": _m_commentary,
         "verdict": verdict,
+        "trade_plan": trade_plan,
         "war_room_check": war_room_check,
         "sentiment_filter": sentiment_filter,
         "sentiment_counts": sentiment_counts,
@@ -4252,7 +4481,7 @@ def news_board_ajax(request):
     sentiment_filter = request.GET.get("sentiment", "").upper()
     category_filter = request.GET.get("category", "")
     keyword = request.GET.get("keyword", "")
-    impact_filter = request.GET.get("impact", "1") == "1"
+    impact_filter = _news_impact_from_request(request)
     sort_mode = request.GET.get("sort", "latest")
     if sort_mode not in ("impact", "latest"):
         sort_mode = "latest"
@@ -4265,8 +4494,7 @@ def news_board_ajax(request):
         )
 
         intel = get_news_intelligence(force=force)
-        articles = intel["articles"]
-        sentiment_data = intel["sentiment"]
+        articles, sentiment_data = _news_with_verdicts(intel)
         high_impact_alert = intel.get("high_impact_alert")
         last_updated = intel.get("last_updated", "—")
     except Exception:
@@ -4282,7 +4510,8 @@ def news_board_ajax(request):
         )
 
     filtered = _news_filter_articles(
-        articles, sentiment_filter, category_filter, keyword, impact_filter
+        articles, sentiment_filter, category_filter, keyword, impact_filter,
+        market_only=not _news_show_all(request),
     )
     filtered = _news_sort_articles(filtered, sort_mode)
     # Stable per-article DOM identity (see _news_dom_keys).
@@ -4295,6 +4524,37 @@ def news_board_ajax(request):
         page_obj = paginator.page(1)
 
     verdict = compute_option_verdict(articles, sentiment_data)
+
+    # ── Option-buyer trade plan for the live poll (mirrors news_page) ────────
+    # Board needs a matching opt_snapshot so the plan uses live spot during
+    # the session and the last-close + BS estimate after hours.
+    try:
+        from optionchain.data_cache import get as _dc_get_b
+
+        _nb = _dc_get_b("NIFTY") or {}
+        _board_snap = (
+            {
+                "spot": _nb.get("spot"),
+                "vix": _nb.get("vix"),
+                "atm": _nb.get("atm"),
+            }
+            if _nb.get("spot")
+            else None
+        )
+    except Exception:
+        _board_snap = None
+    try:
+        from marketdata.news_engine import build_option_trade_plan
+
+        trade_plan = build_option_trade_plan(verdict, _board_snap, "NIFTY")
+        trade_plan_html = (
+            render_to_string("marketdata/_option_trade_plan.html", {"tp": trade_plan})
+            if trade_plan
+            else ""
+        )
+    except Exception:
+        trade_plan = None
+        trade_plan_html = ""
 
     # Stored AI briefings only — the AJAX refresh must never call the model.
     board_ai_lang, board_ai_enabled = _attach_news_ai(request, page_obj.object_list)
@@ -4348,6 +4608,8 @@ def news_board_ajax(request):
             "ok": True,
             "sentiment": dict(sentiment_data),
             "verdict": verdict,
+            "trade_plan": trade_plan,
+            "trade_plan_html": trade_plan_html,
             "war_room_check": _news_vs_war_room(verdict, "NIFTY"),
             "alert": high_impact_alert,
             "table_html": table_html,
@@ -4370,6 +4632,7 @@ def news_board_ajax(request):
     )
 
 
+@__import__("marketdata.live_lock", fromlist=["x"]).locked_json("news_predict")
 def news_predict_api(request):
     """AJAX endpoint — NEWS x FUTURES predict for the war-room card.
 
@@ -4379,6 +4642,32 @@ def news_predict_api(request):
     from marketdata.news_predict_engine import predict_signal_json
 
     return JsonResponse(predict_signal_json(request))
+
+
+@login_required
+def news_position_api(request):
+    """News page · "My position until the open" — reprices the user's own
+    CE/PE at the next open under gap scenarios (marketdata/position_outlook).
+    Display only; the position is typed by the user, nothing is stored."""
+    from marketdata.position_outlook import build
+
+    def _num(k, cast=float):
+        try:
+            v = request.GET.get(k)
+            return cast(v) if v not in (None, "") else None
+        except (TypeError, ValueError):
+            return None
+
+    index = (request.GET.get("index") or "NIFTY").upper()
+    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+        index = "NIFTY"
+    try:
+        out = build(index=index, side=request.GET.get("side"), strike=_num("strike", int),
+                    entry=_num("entry"), lots=_num("lots", int))
+    except Exception as exc:
+        logger.warning("news_position_api failed: %s", exc)
+        out = {"ok": False, "reason": "Could not compute the outlook right now."}
+    return JsonResponse(out)
 
 
 def sector_sentiment_view(request):
@@ -4473,6 +4762,19 @@ def sector_screener_view(request):
         "last_updated": sector_data.get("last_updated", "—") if "sector_data" in dir() else "—",
     }
     return render(request, "marketdata/sector_screener.html", context)
+
+
+def news_counts_api(request):
+    """Header NEWS chip counts (▲bull ▼bear) for the 60s header poll.
+
+    Same numbers as the ``news_counts`` context processor, so the chip can
+    update without a page reload when new stories arrive. Reads the cached
+    bundle only — never fetches RSS — so, like the news page and
+    ``news_board_ajax``, it is readable without a login.
+    """
+    from marketdata.context_processors import news_counts
+
+    return JsonResponse(news_counts(request)["news_counts"])
 
 
 @login_required
@@ -4982,7 +5284,6 @@ def pattern_detection_page(request):
     )
 
     # Pattern type counts for summary
-    from django.db.models import Count
 
     pattern_counts = (
         patterns.values("pattern_type").annotate(count=Count("id")).order_by("-count")
@@ -5448,6 +5749,32 @@ STRATEGY_LABELS = {
 }
 
 
+def _view_signal_identity(index, strike, side):
+    """
+    Contract identity (expiry / instrument_key / segment / lot) for a TradeSignal
+    saved from this view. Uses the same lookup as the Celery secondary path —
+    without it the row can never be executed or resolved (2026-10-05..09: every
+    view-saved SCALP/OCCHAIN/SMARTMONEY/VOLPROFILE/NIGHTPLAN signal stuck PENDING).
+    Empty values stay fail-closed; nothing is fabricated.
+    """
+    try:
+        from optionchain import data_cache as _id_dc
+        from marketdata.secondary_signal_tasks import _identity_from_cache
+
+        _exp, _key, _seg, _lot = _identity_from_cache(
+            index, _id_dc.get(index) or {}, strike, side
+        )
+    except Exception as _id_exc:
+        logger.debug("view signal identity lookup failed for %s: %s", index, _id_exc)
+        return {}
+    return {
+        "expiry": _exp,
+        "instrument_key": _key or "",
+        "exchange_segment": _seg or "",
+        "lot_size": _lot,
+    }
+
+
 def _latest_signal_fired_at(
     index, strategy_source, direction, now_ist, strike=None, entry_lo=None
 ):
@@ -5515,7 +5842,7 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
     from django.core.cache import cache as _cache
     import datetime as _dt
 
-    _ck = f"ds_stratstats:{index}:{strategy_source}"
+    _ck = f"ds_stratstats_v2:{index}:{strategy_source}"
     cached = _cache.get(_ck)
     if cached is not None:
         return cached
@@ -5555,10 +5882,9 @@ def _strategy_win_rate(index, strategy_source, now_ist, days=30):
 
         _wins = sum(row.outcome in ("WIN_T1", "WIN_T2") for row in _rows)
         _losses = sum(row.outcome == "LOSS" for row in _rows)
-        _pnls = [
-            float(row.pnl_pct) for row in _rows if row.pnl_pct is not None
-        ]
-        _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
+        # Same population rule as the Signal Log table: P&L beyond the display
+        # limit is excluded from the average, so table and summary agree.
+        _avg_pnl = average_pnl(row.pnl_pct for row in _rows)
         result = {
             "strategy_source": strategy_source,
             "label": STRATEGY_LABELS.get(strategy_source, strategy_source),
@@ -6407,7 +6733,7 @@ def _finalize_signal_cards(cards, index=None):
                             # not an instruction to buy
                             "outcome_label": _OUT_LBL.get(_last.outcome or "", ""),
                             "outcome_color": _OUT_CLR.get(_last.outcome or "", "var(--text-muted)"),
-                            "outcome_pnl": _last.pnl_pct,
+                            "outcome_pnl": display_pnl(_last.pnl_pct),
                         }
                     )
                 else:
@@ -7469,10 +7795,10 @@ def _detect_traps_and_reversals(
 
     # Historical accuracy signal
     psychology["signal_reliability"] = {
-        "label": f"System Accuracy: {hist_acc}%",
+        "label": f"Baseline Accuracy: {hist_acc}%",
         "color": "green" if hist_acc >= 75 else "gold" if hist_acc >= 60 else "red",
         "signal": (
-            f"Last 90-day {index} reversal signal accuracy: {hist_acc}% ({hist_win}/{hist_total} correct). "
+            f"Baseline {index} reversal accuracy estimate: {hist_acc}% (default, not yet measured from live outcomes). "
             f"{'High confidence — system is reading this market well.' if hist_acc >= 75 else 'Moderate confidence — use smaller position sizes.' if hist_acc >= 60 else 'Low accuracy period — trade with extra caution.'}"
         ),
         "action": (
@@ -7885,6 +8211,7 @@ def _generate_multitf_predictions(
     return {"short_term": short_term, "long_term": long_term}
 
 
+@__import__("marketdata.live_lock", fromlist=["x"]).locked_json("live_setup")
 def live_setup_api(request):
     """
     Fast JSON endpoint for real-time polling on the daily setup page.
@@ -8092,6 +8419,24 @@ def _score10(v):
     return round(v, 1)
 
 
+def _side_scores10(sig):
+    """(bull, bear) on the 0–10 UI scale for a War Room signal dict.
+
+    Master-engine scores are COUNTS of bullish / bearish sub-signals; with 11
+    bullish of 17 the ">10 means 0–100" rule in _score10 showed bull 1.1 vs
+    bear 2.0 — the opposite of the call (2026-10-11). Counts become the share
+    of all sub-signals; other engines keep _score10."""
+    if sig.get("score_scale") == "count":
+        total = int(sig.get("signals_total") or 0)
+        if total <= 0:
+            return 0.0, 0.0
+        return tuple(
+            round(min(float(sig.get(k) or 0), total) / total * 10, 1)
+            for k in ("bull_score", "bear_score")
+        )
+    return _score10(sig.get("bull_score", 0)), _score10(sig.get("bear_score", 0))
+
+
 @login_required
 def price_action_shadow_api(request):
     """GET /marketdata/api/price-action-shadow/?index=NIFTY
@@ -8117,6 +8462,7 @@ def price_action_shadow_api(request):
 
 
 @login_required
+@__import__("marketdata.live_lock", fromlist=["x"]).locked_json("state")
 def signal_state_api(request):
     """
     GET /marketdata/api/signal-state/?index=NIFTY
@@ -8258,7 +8604,7 @@ def signal_state_api(request):
         _sq_t2 = _sq.filter(outcome="WIN_T2").count()
         _sq_losses = _sq.filter(outcome="LOSS").count()
         _sq_exp = _sq.filter(outcome="EXPIRED").count()
-        _pnls = [float(p) for p in _sq.values_list("pnl_pct", flat=True) if p is not None]
+        _pnls = displayable_pnls(_sq.values_list("pnl_pct", flat=True))
         _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
         _avg_win = round(sum(p for p in _pnls if p > 0) / max(sum(1 for p in _pnls if p > 0), 1), 1)
         _avg_loss = round(sum(p for p in _pnls if p < 0) / max(sum(1 for p in _pnls if p < 0), 1), 1)
@@ -8293,6 +8639,8 @@ def signal_state_api(request):
         ).order_by("-generated_at")[:15])
     _outcome_css = {"WIN_T2": "win2", "WIN_T1": "win1", "LOSS": "loss", "EXPIRED": "neut", "PENDING": "active"}
     _outcome_label = {"WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit", "LOSS": "Loss", "EXPIRED": "Expired", "PENDING": "Open"}
+    from accounts.signal_grading import is_ungraded as _sg_ungraded
+
     recent_signals = []
     for rs in recent_raw:
         _oc = rs.outcome or "PENDING"
@@ -8306,9 +8654,11 @@ def signal_state_api(request):
             "target1": float(rs.target1 or 0),
             "target2": float(rs.target2 or 0),
             "outcome": _oc,
-            "outcome_css": _outcome_css.get(_oc, "active"),
-            "outcome_label": _outcome_label.get(_oc, "Open"),
-            "pnl_pct": None if rs.pnl_pct is None else float(rs.pnl_pct),
+            "outcome_css": "neut" if _sg_ungraded(rs) else _outcome_css.get(_oc, "active"),
+            "outcome_label": "Not graded" if _sg_ungraded(rs) else _outcome_label.get(_oc, "Open"),
+            "pnl_pct": display_pnl(rs.pnl_pct),
+            "exit_price": None if rs.exit_price is None else float(rs.exit_price),
+            "pnl_basis": pnl_basis(rs.entry_lo, rs.entry_hi, rs.exit_price, rs.pnl_pct) if _oc != "PENDING" else "",
             "is_win": _oc in ("WIN_T1", "WIN_T2"),
             "is_loss": _oc == "LOSS",
             "strategy_source": rs.strategy_source or "TREND",
@@ -8366,7 +8716,7 @@ def signal_state_api(request):
                     "outcome": _pc,
                     "outcome_css": _outcome_css.get(_pc, "active"),
                     "outcome_label": _outcome_label.get(_pc, "Open"),
-                    "pnl_pct": float(_ps.pnl_pct or 0) if _ps.pnl_pct else 0,
+                    "pnl_pct": (display_pnl(_ps.pnl_pct) if _ps.pnl_pct else 0),
                     "prem": float(_ps.entry_lo or 0),
                     "sl": float(_ps.stop_loss or 0),
                     "t1": float(_ps.target1 or 0),
@@ -8538,6 +8888,13 @@ def signal_state_api(request):
     conditions = _build_conditions(_side, conf_pct, grade, vix, pcr, dte, _global_bias, net_flow, dii_net_flow)
     _cmet = sum(1 for c in conditions if c["met"])
     _setup_gate = _cmet >= 4
+    # Outside 9:15–15:30 IST the gate is held (same rule as the page render):
+    # the checks use yesterday's chain and orders cannot be placed.
+    _now_gate = _dt.datetime.now(_pytz.timezone("Asia/Kolkata"))
+    _gate_mins = _now_gate.hour * 60 + _now_gate.minute
+    _premarket_hold = not (_now_gate.weekday() < 5 and 555 <= _gate_mins <= 930)
+    if _premarket_hold:
+        _setup_gate = False
     # DB-fallback re-anchor + gate enforcement: the stored pre-open TREND
     # signal's levels (entry/SL/T1 from a ~54 prem estimate) go stale within
     # minutes, so when the gate clears we re-derive them from the LIVE premium
@@ -8623,6 +8980,7 @@ def signal_state_api(request):
             "conditions_met": _cmet,
             "conditions_total": len(conditions),
             "setup_gate": _setup_gate,
+            "premarket_hold": _premarket_hold,
             "lot_risk": ep["lot_risk"],
             "lot_t1": ep["lot_t1"],
             "lot_t2": ep["lot_t2"],
@@ -10346,15 +10704,9 @@ def _rbi_event_check():
     except Exception:
         _today = _dt2.date.today()
 
-    _rbi_dates = [
-        _dt2.date(2026, 2, 7),
-        _dt2.date(2026, 4, 9),
-        _dt2.date(2026, 6, 5),
-        _dt2.date(2026, 8, 6),
-        _dt2.date(2026, 10, 8),
-        _dt2.date(2026, 12, 4),
-    ]
-    for rd in sorted(_rbi_dates):
+    from accounts.market_events import event_dates
+
+    for rd in event_dates("RBI_MPC"):
         days_to = (rd - _today).days
         if 0 <= days_to <= 4:
             if days_to == 0:
@@ -10842,6 +11194,45 @@ def _fetch_crude_oil():
     if result:
         cache.set(_ck, result, timeout=300)
     return result
+
+
+def _fetch_sector_performance():
+    """
+    Live sectoral-index performance for the war-room heatmap. Cached 90s.
+
+    Returns a list of tile dicts ordered best-first, each carrying
+    ``change_pct`` plus the colour class the template needs. An empty list
+    means "unavailable" — the template hides the strip rather than drawing an
+    all-grey row that would read as a genuinely flat market.
+    """
+    _ck = "sector_perf_v1"
+    _hit = cache.get(_ck)
+    if _hit:
+        return _hit
+    rows = []
+    try:
+        from optionchain import upstox as _up
+
+        for row in _up.fetch_sector_performance() or []:
+            pct = row["change_pct"]
+            rows.append(
+                {
+                    "key": row["key"],
+                    "label": row["label"],
+                    "symbol": row["symbol"],
+                    "ltp": row["ltp"],
+                    "change": row["change"],
+                    "change_pct": pct,
+                    "trend": "▲" if pct > 0 else ("▼" if pct < 0 else "—"),
+                    "color": "bull" if pct > 0.05 else ("bear" if pct < -0.05 else "neutral"),
+                    "strength_pct": round(min(abs(pct), 2.0) / 2.0 * 100),
+                }
+            )
+    except Exception:
+        rows = []
+    if rows:
+        cache.set(_ck, rows, timeout=90)
+    return rows
 
 
 def _compute_signal_learning(index, direction, quality_grade):
@@ -11621,12 +12012,13 @@ def unified_daily_setup(request):
     # so the total wall-clock wait is ≤ 8 s, not 5 × 8 s.
     from concurrent.futures import ThreadPoolExecutor, TimeoutError as _FTE
 
-    _pool2 = ThreadPoolExecutor(max_workers=5)
+    _pool2 = ThreadPoolExecutor(max_workers=6)
     _f_rbi = _pool2.submit(_rbi_event_check)
     _f_bn = _pool2.submit(_fetch_banknifty_data)
     _f_co = _pool2.submit(_fetch_crude_oil)
     _f_gm = _pool2.submit(_fetch_global_markets)
     _f_gn = _pool2.submit(_fetch_gift_nifty_live)
+    _f_sec = _pool2.submit(_fetch_sector_performance)
     _pool2.shutdown(wait=False)  # don't block on slow threads after timeout
 
     # 2-second timeout: cache hits are instant; slow external APIs degrade gracefully
@@ -11650,6 +12042,10 @@ def unified_daily_setup(request):
         _gn_data = _f_gn.result(timeout=2)
     except Exception:
         _gn_data = None
+    try:
+        sector_perf = _f_sec.result(timeout=2)
+    except Exception:
+        sector_perf = []
     gift_nifty_pct, gift_nifty_is_live = _gift_nifty_live(live_pct, global_markets)
     # Use NSE/estimated Gift Nifty data from parallel fetch
     if _gn_data and _gn_data.get("price"):
@@ -11664,6 +12060,33 @@ def unified_daily_setup(request):
             else None
         )
         gift_nifty_source = "Est."
+
+    # Off-hours the GIFT estimate / global bias above come from the US
+    # full-day change, part of which India already priced in — the entry
+    # checks read "Global BULLISH · GIFT +0.31%" while the News × Futures card
+    # (since-close moves) read FLAT +0.09% (2026-10-11). Use the since-close
+    # moves and the close→open news lean when the market is shut, so every
+    # card on the page reads the same numbers. Display / entry-checks only.
+    _closed_global_bias = None
+    _closed_news_lean = None
+    try:
+        import pytz as _pz_cl, datetime as _dt_cl
+        _cl_now = _dt_cl.datetime.now(_pz_cl.timezone("Asia/Kolkata"))
+        _cl_m = _cl_now.hour * 60 + _cl_now.minute
+        if not (_cl_now.weekday() < 5 and 555 <= _cl_m <= 930):
+            from marketdata.news_predict_engine import _since_close_futures
+            _scf = _since_close_futures(index)
+            if _scf:
+                if not gift_nifty_is_live:
+                    gift_nifty_pct = _scf["implied"]
+                _closed_global_bias = (
+                    "BULLISH" if _scf["delta"] > 0.15
+                    else "BEARISH" if _scf["delta"] < -0.15 else "MIXED"
+                )
+            from marketdata.news_since_close import build as _nsc_build
+            _closed_news_lean = ((_nsc_build(index=index) or {}).get("read") or {}).get("direction")
+    except Exception as _cl_exc:
+        logger.debug("since-close entry checks skipped: %s", _cl_exc)
 
     # ── 6. FII net flow ──────────────────────────────────────────────
     net_flow = 0.0
@@ -11756,6 +12179,9 @@ def unified_daily_setup(request):
                 "market_regime": _ms.get("net_lean", "NEUTRAL"),
                 "bull_score": _ms.get("bull_score", 0),
                 "bear_score": _ms.get("bear_score", 0),
+                # counts of sub-signals — see _side_scores10
+                "score_scale": "count",
+                "signals_total": len(_ms.get("signals") or []),
                 "premium": float(_ms.get("entry_lo") or 0),
                 "action_message": _ms_no_tr or _ms.get("ai_coach", ""),
                 "scenarios": _ms.get("scenarios"),
@@ -11951,7 +12377,7 @@ def unified_daily_setup(request):
             )
 
             # Live conditions checklist
-            _gb = (
+            _gb = _closed_global_bias or (
                 (global_markets or {}).get("global_bias", "NEUTRAL")
                 if global_markets
                 else "NEUTRAL"
@@ -12043,12 +12469,26 @@ def unified_daily_setup(request):
                     )
                 else:
                     _gn_detail = f"GIFT Nifty {gift_nifty_pct:+.2f}% — gap opposes {_side} direction"
+                # Not the real GIFT Nifty (that feed is paid): before 9:15 it is
+                # 0.5 × the US-futures move, in session it is NIFTY's own day
+                # change (_gift_nifty_live). Label it for what it is.
+                try:
+                    import pytz as _pz_gn, datetime as _dtm_gn
+                    _gn_now = _dtm_gn.datetime.now(_pz_gn.timezone("Asia/Kolkata"))
+                    _gn_m = _gn_now.hour * 60 + _gn_now.minute
+                    _gn_in_session = _gn_now.weekday() < 5 and 555 <= _gn_m <= 930
+                except Exception:
+                    _gn_in_session = False
                 _conditions.append(
                     {
-                        "label": "GIFT Nifty",
+                        "label": "Day change" if _gn_in_session else "GIFT est.",
                         "met": _gn_aligned,
                         "value": _gn_val,
-                        "detail": _gn_detail,
+                        "detail": (
+                            _gn_detail.replace("GIFT Nifty", "NIFTY day change")
+                            if _gn_in_session
+                            else _gn_detail.replace("GIFT Nifty", "GIFT est. (½ × US futures move, not the live GIFT quote)")
+                        ),
                     }
                 )
             # News sentiment as additional condition
@@ -12057,11 +12497,17 @@ def unified_daily_setup(request):
                 _ns_live = _nss_live()
                 _ns_ok = (_side == "CE" and _ns_live >= 50) or (_side == "PE" and _ns_live <= 50)
                 _ns_label = "BULLISH" if _ns_live >= 60 else ("BEARISH" if _ns_live <= 40 else "NEUTRAL")
+                _ns_detail = f"News mood {_ns_live}/100 {'— supports ' + _side + ' ✓' if _ns_ok else '— against direction ✗'}"
+                if _closed_news_lean:
+                    # Market shut: the close→open lean is what the next open faces
+                    _ns_label = _closed_news_lean
+                    _ns_ok = (_side == "CE" and _ns_label == "BULLISH") or (_side == "PE" and _ns_label == "BEARISH")
+                    _ns_detail = f"News since the close leans {_ns_label.lower()} {'— supports ' + _side + ' ✓' if _ns_ok else '— against ' + _side + ' ✗'}"
                 _conditions.append({
                     "label": "News Sentiment",
                     "met": _ns_ok,
                     "value": _ns_label,
-                    "detail": f"News mood {_ns_live}/100 {'— supports ' + _side + ' ✓' if _ns_ok else '— against direction ✗'}",
+                    "detail": _ns_detail,
                 })
             except Exception:
                 pass
@@ -12265,8 +12711,7 @@ def unified_daily_setup(request):
                 _bull_pts += 1
 
         # Engine lean from overnight scores
-        _vt_bull = _score10(v2_signal.get("bull_score", 0))
-        _vt_bear = _score10(v2_signal.get("bear_score", 0))
+        _vt_bull, _vt_bear = _side_scores10(v2_signal)
         # Scores are 0-10 display scale; demand a 20-pt (0-100) dominance edge
         if _vt_bear * 10 > _vt_bull * 10 + 20:
             _bear_pts += 1
@@ -12396,7 +12841,7 @@ def unified_daily_setup(request):
                 30, min(48, 32 + (_bear_pts + _bull_pts) * 3)
             )  # always Grade D, never claims trade-ready
 
-            _gb_pm = (
+            _gb_pm = _closed_global_bias or (
                 (global_markets or {}).get("global_bias", "NEUTRAL")
                 if global_markets
                 else "NEUTRAL"
@@ -12458,7 +12903,8 @@ def unified_daily_setup(request):
                     ),
                 },
                 {
-                    "label": "GIFT Nifty",
+                    # pre-market path: 0.5 × US-futures move, not the GIFT quote
+                    "label": "GIFT est.",
                     "met": _gn_ok_pm,
                     "value": _gn_val_str,
                     "detail": _gn_det_str,
@@ -12686,8 +13132,7 @@ def unified_daily_setup(request):
         )
         short_term_trade.setdefault("today_is_expiry", True)
 
-    _raw_bull = _score10(v2_signal.get("bull_score", 0))
-    _raw_bear = _score10(v2_signal.get("bear_score", 0))
+    _raw_bull, _raw_bear = _side_scores10(v2_signal)
     decision = {
         "direction": direction,
         "trade_permission": _trade_perm,
@@ -12809,7 +13254,7 @@ def unified_daily_setup(request):
 
     # ── 11b. Signal prediction tracking stats (30-day) ───────────────
     signal_stats = None
-    _sigstats_ck = f"ds_sigstats:{index}"
+    _sigstats_ck = f"ds_sigstats_v2:{index}"
     signal_stats = cache.get(_sigstats_ck)
     if signal_stats is None:
         try:
@@ -12829,11 +13274,7 @@ def unified_daily_setup(request):
                 _sq_t2 = _sq.filter(outcome="WIN_T2").count()
                 _sq_losses = _sq.filter(outcome="LOSS").count()
                 _sq_exp = _sq.filter(outcome="EXPIRED").count()
-                _pnls = [
-                    float(p)
-                    for p in _sq.values_list("pnl_pct", flat=True)
-                    if p is not None
-                ]
+                _pnls = displayable_pnls(_sq.values_list("pnl_pct", flat=True))
                 _avg_pnl = round(sum(_pnls) / len(_pnls), 1) if _pnls else None
                 _avg_win = round(
                     sum(p for p in _pnls if p > 0)
@@ -13267,7 +13708,7 @@ def unified_daily_setup(request):
             no_trade_reason = _guard_reason
 
         # recent_signals = last 30 signals across ALL strategies (unified history), 60s cache
-        _rs_ck = f"ds_recent_sigs_v2:{index}"
+        _rs_ck = f"ds_recent_sigs_v3:{index}"
         _rs_cached = cache.get(_rs_ck)
         if _rs_cached:  # treat empty list [] same as None — forces DB re-query
             recent_signals = _rs_cached
@@ -13289,6 +13730,8 @@ def unified_daily_setup(request):
                 "PENDING": "Open",
                 "EXPIRED": "Expired",
             }
+            from accounts.signal_grading import is_ungraded as _sg_ungraded
+
             for _s in _all_recent:
                 _iw = _s.outcome in ("WIN_T1", "WIN_T2")
                 _il = _s.outcome == "LOSS"
@@ -13305,15 +13748,17 @@ def unified_daily_setup(request):
                         "target1": _s.target1 or "",
                         "target2": _s.target2 or "",
                         "outcome": _s.outcome,
-                        "outcome_css": _OUTCOME_CSS.get(_s.outcome, "neut"),
-                        "outcome_label": _OUTCOME_LABEL.get(
+                        "outcome_css": "neut" if _sg_ungraded(_s) else _OUTCOME_CSS.get(_s.outcome, "neut"),
+                        "outcome_label": "Not graded" if _sg_ungraded(_s) else _OUTCOME_LABEL.get(
                             _s.outcome, _s.outcome or "—"
                         ),
                         "resolved": _s.resolved_at is not None,
                         "note": (_s.resolution_note or _s.failure_reason or "")[:80],
                         "is_win": _iw,
                         "is_loss": _il,
-                        "pnl_pct": _s.pnl_pct,
+                        "pnl_pct": display_pnl(_s.pnl_pct),
+                        "exit_price": None if _s.exit_price is None else float(_s.exit_price),
+                        "pnl_basis": pnl_basis(_s.entry_lo, _s.entry_hi, _s.exit_price, _s.pnl_pct) if _s.outcome != "PENDING" else "",
                         "strategy_source": _s.strategy_source or "TREND",
                         "strategy_label": STRATEGY_LABELS.get(
                             _s.strategy_source, "AI Trend Signal"
@@ -13807,6 +14252,7 @@ def unified_daily_setup(request):
                         signal_type="SCALP",
                         strategy_source="SMARTMONEY",
                         reason=_sm_reason,
+                        **_view_signal_identity(index, _sm_strike, _sm_side),
                     )
                 else:
                     logger.info(
@@ -13897,6 +14343,9 @@ def unified_daily_setup(request):
                                 signal_type="MAIN",
                                 strategy_source="NIGHTPLAN",
                                 reason=_np_reason,
+                                **_view_signal_identity(
+                                    index, _np_trade.get("strike", atm), _np_side
+                                ),
                             )
                         else:
                             logger.info(
@@ -13982,6 +14431,9 @@ def unified_daily_setup(request):
                                 signal_type="MAIN",
                                 strategy_source="HARMONICS",
                                 reason=_hm_reason,
+                                **_view_signal_identity(
+                                    index, _hm_trade.get("strike", atm), _hm_side
+                                ),
                             )
                         else:
                             logger.info(
@@ -14361,6 +14813,15 @@ def unified_daily_setup(request):
             short_term_trade.get("setup_gate")
         ) and short_term_trade["conditions_met"] >= 4
 
+    # Before 9:15 (and after the close) every check runs on yesterday's chain
+    # and a premium that will gap at the open, and orders cannot be placed —
+    # so the gate must never read "SAFE TO ENTER" (2026-10-09 08:30: "6/9 SAFE
+    # TO ENTER" on the 151.5 closing premium). Display-only; AutoTrade does
+    # not read setup_gate.
+    if short_term_trade and session_phase.get("phase") in ("PRE_OPEN", "CLOSED"):
+        short_term_trade["setup_gate"] = False
+        short_term_trade["premarket_hold"] = True
+
     # ── Previous Day Volume Profile signal ────────────────────────────────
     pdvp_signal = {}
     _pdvp_ck = f"ds_pdvp:{index}:{_now_ist.date()}"
@@ -14454,6 +14915,7 @@ def unified_daily_setup(request):
                                 signal_type="SCALP",
                                 strategy_source="VOLPROFILE",
                                 reason=_vp_reason,
+                                **_view_signal_identity(index, _vp_strike, _vp_side),
                             )
                         else:
                             logger.info(
@@ -14587,6 +15049,7 @@ def unified_daily_setup(request):
                                 signal_type="SCALP",
                                 strategy_source="SCALP",
                                 reason=_sc_reason,
+                                **_view_signal_identity(index, _sc_strike, _sc_side),
                             )
                         else:
                             logger.info(
@@ -14686,7 +15149,8 @@ def unified_daily_setup(request):
                         f"OC {oc_signal.get('score', 0)}/10 — ATM OI "
                         f"{int(oc_signal.get('ce_oichg', 0) or 0):+}/"
                         f"{int(oc_signal.get('pe_oichg', 0) or 0):+}",
-                    ),
+                        **_view_signal_identity(index, _oc_strike2, _oc_side2),
+                    )
                 ):
                     logger.info("OCCHAIN %s %s %s saved via view path", index, _oc_side2, _oc_strike2)
         except Exception as _oce:
@@ -15209,6 +15673,32 @@ def unified_daily_setup(request):
 
     _publish_war_room_hero(index, decision, buyer_setup)
 
+    # Display-only caution: strong news against the hero's side (never
+    # changes the signal — see news_engine.news_against_call).
+    try:
+        from marketdata.news_engine import news_against_call
+
+        _nc_side = ((buyer_setup or {}).get("identity") or {}).get("option_side") or ""
+        news_caution = news_against_call(_nc_side)
+        if news_caution:
+            from marketdata.news_caution import intraday_actions
+
+            news_caution["actions"] = intraday_actions(
+                _nc_side, pivot, (buyer_setup or {}).get("trade_plan"),
+                (expert_plan or {}).get("lot_risk"),
+            )
+    except Exception:
+        news_caution = None
+
+    # Close → open news (display only) — marketdata/news_since_close.py
+    try:
+        from marketdata.news_since_close import build as _since_close
+
+        since_close = _since_close(index=index)
+    except Exception as _sc_exc:
+        logger.warning("war room since close failed: %s", _sc_exc)
+        since_close = None
+
     _tpl = (
         "marketdata/terminal.html"
         if (request.resolver_match and request.resolver_match.url_name == "terminal")
@@ -15231,10 +15721,22 @@ def unified_daily_setup(request):
         wr_news_predict = _wr_np(index)
     except Exception:
         wr_news_predict = None
+    # Market shut: the estimated open as an index level (close × implied gap)
+    try:
+        _gp = ((wr_news_predict or {}).get("gift_nifty") or {}).get("pct")
+        if wr_news_predict and wr_news_predict.get("since_close_quotes") and _gp is not None and spot:
+            _lvl = float(spot) * (1 + float(_gp) / 100)
+            from marketdata.news_predict_engine import favours as _np_fav
 
-    return render(
-        request,
-        _tpl,
+            wr_news_predict["open_est"] = {"close": round(float(spot)), "level": round(_lvl), "pts": round(_lvl - float(spot)),
+                                           "favours": _np_fav("risk", float(_gp))}
+        if wr_news_predict and wr_news_predict.get("since_close_quotes"):
+            _fv = [q.get("favours") for q in wr_news_predict["since_close_quotes"]]
+            wr_news_predict["favour_tally"] = {"CE": _fv.count("CE"), "PE": _fv.count("PE")}
+    except Exception:
+        pass
+
+    _page_ctx = (
         {
             "active_nav": "daily",
             "index": index,
@@ -15270,6 +15772,7 @@ def unified_daily_setup(request):
             "rbi_event": rbi_event,
             "banknifty": banknifty,
             "crude_oil": crude_oil,
+            "sector_perf": sector_perf,
             "global_markets": global_markets,
             "gift_nifty_pct": gift_nifty_pct,
             "gift_nifty_is_live": gift_nifty_is_live,
@@ -15283,6 +15786,8 @@ def unified_daily_setup(request):
             "next_week_trade": next_week_trade,
             "today_is_expiry": _today_is_expiry,
             "buyer_setup": buyer_setup,
+            "news_caution": news_caution,
+            "since_close": since_close,
             "pivot": pivot,
             "pivot_stats": _pivot_backtest(index),
             # VIX-implied 1-day move: median NIFTY high-low range matched
@@ -15430,8 +15935,17 @@ def unified_daily_setup(request):
             # Live AI Shadow (advisory; off until LIVE_AI_SHADOW_ENABLED=true)
             "live_ai_shadow_enabled": _lsh_enabled(),
             "live_ai_shadow_obs": _lsh_latest(index, limit=8) if _lsh_enabled() else [],
-        },
+        }
     )
+    from marketdata.live_lock import lock_page_context, viewer_locked
+
+    if viewer_locked(request, index=index):
+        _page_ctx = lock_page_context(_page_ctx)     # live signals are for paid plans only
+    elif request.user.is_authenticated:
+        from accounts.sharing_risk import watermark_tag
+
+        _page_ctx["wm_tag"] = watermark_tag(request.user.pk)   # leak-tracing ID, shown in the footer
+    return render(request, _tpl, _page_ctx)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -15805,7 +16319,6 @@ Be specific with numbers. Do not give generic advice. Reference the actual data 
 
 def _estimate_option_premium(spot, strike, side, dte, vix=15.0):
     """Estimate option premium using Black-Scholes (no scipy dependency)."""
-    import math
 
     if dte <= 0 or spot <= 0 or strike <= 0:
         if side == "CE":
@@ -16028,7 +16541,7 @@ def _next_nse_trading_day(from_date):
     return d
 
 
-def _save_night_plan_log(plan, index):
+def _save_night_plan_log(plan, index, force=False):
     """Upsert today's plan into NightPlanLog (one row per weekday per index).
 
     Weekend visits (Sat/Sun) do NOT create new log entries — the Friday entry
@@ -16037,11 +16550,23 @@ def _save_night_plan_log(plan, index):
     """
     from marketdata.models import NightPlanLog
     import datetime
+    import pytz
 
-    today = datetime.date.today()
+    now_ist = datetime.datetime.now(pytz.timezone("Asia/Kolkata"))
+    today = now_ist.date()
 
-    # Skip weekends — no separate log entry needed
-    if today.weekday() >= 5:  # 5=Sat, 6=Sun
+    # Skip weekends and exchange holidays (2026-10-02 Gandhi Jayanti got a row)
+    from marketdata.holidays import closed_day_reason
+
+    if closed_day_reason(today):
+        return
+
+    # The overnight plan is the one available at the 3 PM entry window.
+    # Saving on any page view logged pre-market / intraday plans built on the
+    # previous session's data (rows created 04:53–07:18 IST, Sep–Oct 2026) and
+    # graded them as tonight's call. Only 15:00–15:30 IST views may write;
+    # accounts.night_plan_alert (15:00) writes the official row.
+    if not (force or 900 <= now_ist.hour * 60 + now_ist.minute <= 930):
         return
 
     trade = plan.get("trade") or {}
@@ -16126,10 +16651,11 @@ def night_plan_view(request):
 
     history = list(NightPlanLog.objects.filter(index=index).order_by("-date")[:14])
 
-    # Track-record stats for the panel — wins = target hit + stop-hunt
-    # (direction was right), losses = SL hit / gap invalidated / expired.
-    _wins = sum(1 for h in history if h.outcome in ("HIT_TARGET", "STOP_HUNT"))
-    _sl = sum(1 for h in history if h.outcome == "HIT_SL")
+    # Track-record stats for the panel — wins = target hit; losses = SL hit
+    # (a stop-hunt is an SL hit: the stop fills before the recovery, so the
+    # trade booked a loss) / gap invalidated / expired.
+    _wins = sum(1 for h in history if h.outcome == "HIT_TARGET")
+    _sl = sum(1 for h in history if h.outcome in ("HIT_SL", "STOP_HUNT"))
     _gap = sum(1 for h in history if h.outcome == "GAP_INVALIDATED")
     _exp = sum(1 for h in history if h.outcome == "EXPIRED")
     _pend = sum(1 for h in history if h.outcome == "PENDING")
@@ -16146,6 +16672,7 @@ def night_plan_view(request):
         "pending": _pend,
         "wait": _wait,
         "win_rate": _win_rate,
+        "excluded": sum(1 for h in history if "[EXCLUDED" in (h.notes or "")),
     }
 
     # Top stock picks for overnight holding (Pro+ feature, cached)
@@ -16177,9 +16704,74 @@ def night_plan_view(request):
         "stock_night_picks": stock_night_picks,
         "storm_watch": _storm_watch_card(index),
     }
+    try:
+        from marketdata.swing_brief_ui import build_view_model
+
+        ctx["sb"] = build_view_model(plan, index)
+    except Exception as exc:
+        logger.warning("swing brief view-model failed: %s", exc)
+        ctx["sb"] = None
     return render(request, "marketdata/night_plan.html", ctx)
 
 
+def feed_health_api(request):
+    """
+    /marketdata/api/feed-health/ — staff only. Live-data speed from inside the
+    web process that runs the Upstox feed (the FastAPI diagnostics endpoint
+    runs in a different process and never sees these ticks).
+
+      exchange_to_server — Upstox last-trade time → tick received here (ms)
+      publish            — tick received → persisted to Redis (ms)
+      server_push        — batch built → sent to browsers' channel group (ms)
+    """
+    if not (request.user.is_authenticated and request.user.is_staff):
+        return JsonResponse({"error": "staff only"}, status=403)
+    from optionchain import live_ticks, upstox_ws
+
+    return JsonResponse({
+        "feed": upstox_ws.ws_diagnostics(),
+        "push": {"interval_ms": int(upstox_ws._WS_PUSH_INTERVAL * 1000),
+                 "sent": upstox_ws._push_ok, "errors": upstox_ws._push_err,
+                 "queue": upstox_ws._pub_queue.qsize()},
+        "persister": {"async": upstox_ws._persist_async, "backlog": upstox_ws.persister_backlog()},
+        "latency_ms": live_ticks.latency_report(),
+        "ticks": live_ticks.diagnostics(),
+    })
+
+
+def overnight_monitor_api(request):
+    """
+    /marketdata/api/overnight-monitor/?index=SENSEX[&side=PE]
+    Live after-hours check for the Swing Brief position: global moves since the
+    Indian close, implied gap, and hold / exit-early advice (see
+    marketdata/overnight_monitor.py). ``side`` lets a user check their own CE/PE.
+    """
+    from marketdata.live_lock import LOCK_MESSAGE, viewer_locked
+    from marketdata.overnight_monitor import build_monitor
+
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "BANKNIFTY", "SENSEX"):
+        index = "NIFTY"
+    side = request.GET.get("side", "").upper()
+    side = side if side in ("CE", "PE") else ""
+    locked = viewer_locked(request, index=index)
+    try:
+        data = build_monitor(index, side=side or None)
+    except Exception as exc:
+        logger.warning("overnight_monitor_api error: %s", exc)
+        return JsonResponse({"error": "Global market data unavailable"}, status=503)
+    if locked:
+        # The plan's side and levels are Pro content; cues and a verdict for a
+        # side the user picked themselves are not.
+        data["position"] = None
+        if not side:
+            data["side"] = data["verdict"] = None
+        data["locked"] = True
+        data["message"] = LOCK_MESSAGE
+    return JsonResponse(data)
+
+
+@__import__("marketdata.live_lock", fromlist=["x"]).locked_json("night_plan")
 def night_plan_api(request):
     """
     /marketdata/api/night-plan/ — JSON endpoint for night plan.
@@ -16629,6 +17221,7 @@ def signal_chart_api(request):
             "pnl_pct",
             "vix",
             "pcr",
+            "strategy_source",
         )
     )
 
@@ -16686,6 +17279,7 @@ def signal_chart_api(request):
                 "shape": shape,
                 "text": label,
                 "size": 1 if out in ("LOSS", "EXPIRED") else 2,
+                "source": s["strategy_source"] or "TREND",
             }
         )
 
@@ -16931,13 +17525,18 @@ def historical_data_api(request):
     try:
         from .models import MarketRecord
 
+        # `days` is calendar time ("1Y" = 365 days). Slicing the last N rows
+        # returned N *sessions* — "1Y" spanned ~17 months and the chart's
+        # period return/high/low were computed over the wrong window.
+        _since = _hdt.date.today() - _hdt.timedelta(days=days)
         records = list(
-            MarketRecord.objects.filter(index=index, interval="1d")
-            .order_by("-date")[:days]
+            MarketRecord.objects.filter(index=index, interval="1d", date__gte=_since)
+            .order_by("-date")
             .values("date", "open", "high", "low", "close", "volume")
         )
-        # Use DB data only if it covers ≥ 80% of the requested period
-        if len(records) >= int(days * 0.8):
+        # Use DB data only if it covers ≥ 80% of the expected sessions
+        # (~5 trading days per 7 calendar days, before holidays).
+        if len(records) >= int(days * 5 / 7 * 0.8):
             data = [
                 {
                     "date": str(r["date"]),
@@ -17131,9 +17730,9 @@ def signal_history(request):
             if entry_mid and s.stop_loss and entry_mid > s.stop_loss
             else 0
         )
-        pnl = s.pnl_pct
-        if pnl is not None and abs(pnl) > 200:
-            pnl = None
+        from accounts.signal_pnl import display_pnl as _display_pnl
+
+        pnl = _display_pnl(s.pnl_pct)      # the one display rule (|P&L| > 200 is hidden)
         gen_ist = s.generated_at.astimezone(_ist)
         row = {
             "id": s.id,
@@ -17172,12 +17771,17 @@ def signal_history(request):
         jrow["date"] = gen_ist.strftime("%d %b '%y %H:%M")
         rows_json_list.append(jrow)
 
-    resolved = [r for r in rows if r["outcome"] not in ("PENDING",)]
+    # Combined totals count one trade idea once: a second engine's call on the
+    # same contract within 30 min is tagged [DUP-CONTRACT #id] and left out
+    # here (per-engine stats below still include it).
+    _dup_ids = {x.id for x in qs if str(x.reason or "").startswith("[DUP-CONTRACT #")}
+    _rows_c = [r for r in rows if r["id"] not in _dup_ids]
+    resolved = [r for r in _rows_c if r["outcome"] not in ("PENDING",)]
     wins_list = [r for r in resolved if r["is_win"]]
     losses_list = [r for r in resolved if r["is_loss"]]
     expired_list = [r for r in resolved if r["outcome"] == "EXPIRED"]
-    active_count = sum(1 for r in rows if r["outcome"] == "PENDING")
-    total = len(rows)
+    active_count = sum(1 for r in _rows_c if r["outcome"] == "PENDING")
+    total = len(_rows_c)
     total_closed = total - active_count
     wins = len(wins_list)
     losses = len(losses_list)
@@ -17285,7 +17889,6 @@ def signal_history_reset(request):
     from accounts.models import TradeSignal as _TS
 
     deleted, _ = _TS.objects.all().delete()
-    from django.contrib import messages
 
     messages.success(
         request,
@@ -17453,6 +18056,14 @@ def upstox_callback(request):
             profile.broker = "upstox"  # one broker per user — the connected one is the order broker
             profile.save(update_fields=["upstox_access_token", "upstox_connected_at", "broker"])
             _sync_upstox_token(token, skip_user_id=user.id)
+            # Show the real balance right away instead of a stale figure from
+            # before the reconnect (best effort; Upstox funds is closed 00–05:30).
+            try:
+                from autotrade.services.broker_account import refresh_funds
+
+                refresh_funds(profile, force=True)
+            except Exception as _fx:
+                logger.warning("post-connect funds refresh failed: %s", _fx)
             # Re-establish session — it can drop during the external OAuth redirect
             if not request.user.is_authenticated:
                 auth_login(
@@ -17524,7 +18135,7 @@ def discipline_page(request):
 def _compute_stop_hunt_data(index="NIFTY"):
     """Compute stop hunt / liquidity sweep data from intraday candles.
     Returns liquidity zones, detected sweeps, and context for the radar page."""
-    import warnings, math
+    import warnings
 
     warnings.filterwarnings("ignore")
 

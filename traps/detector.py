@@ -471,7 +471,6 @@ def detect_all_traps(index: str) -> List[Dict]:
 def save_signals(index: str, raw_signals: List[Dict]):
     """Persist detected signals to TrapSignal, expiring old ones first."""
     from .models import TrapSignal
-    from datetime import timedelta
 
     if not raw_signals:
         return

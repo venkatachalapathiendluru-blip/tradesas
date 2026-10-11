@@ -366,15 +366,9 @@ class SafetyEngineViewSet(viewsets.ReadOnlyModelViewSet):
 def _is_rbi_event_day():
     from datetime import date
 
-    _rbi_dates = {
-        date(2026, 2, 7),
-        date(2026, 4, 9),
-        date(2026, 6, 5),
-        date(2026, 8, 6),
-        date(2026, 10, 8),
-        date(2026, 12, 4),
-    }
-    return date.today() in _rbi_dates
+    from accounts.market_events import event_dates
+
+    return date.today() in set(event_dates("RBI_MPC"))
 
 
 def _compute_live_safety(index):

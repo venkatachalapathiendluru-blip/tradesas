@@ -40,6 +40,14 @@ def _poll(monkeypatch, side="CE", global_markets=None, raise_gm=False):
     monkeypatch.setattr(views, "_fetch_global_markets", fake_gm)
     n = get_user_model().objects.count()
     user = get_user_model().objects.create_user(username=f"gc_user_{n}", password="pw")
+    import datetime as _d
+
+    from accounts.models import Subscription
+    from django.utils import timezone as _tz
+
+    # live conditions are a paid feature (marketdata.live_lock): the poll is read by a paying viewer
+    Subscription.objects.update_or_create(
+        user=user, defaults={"plan": "monthly", "status": "active", "active_until": _tz.now() + _d.timedelta(days=5)})
     req = RequestFactory().get("/marketdata/api/signal-state/?index=NIFTY")
     req.user = user
     data = json.loads(views.signal_state_api(req).content.decode())

@@ -269,17 +269,19 @@ class TestMoveExtremes:
         trade.refresh_from_db()
         assert float(trade.max_favorable_ltp) == 120.00
 
-        with patch.object(tasks, "_ltp_and_quote", return_value=(115.00, {**LIVE_META, "ltp": 115.00})):
+        # 118 stays above the 116.24 stop (115 used to close the trade, and the
+        # next assertion only passed because closed trades kept updating).
+        with patch.object(tasks, "_ltp_and_quote", return_value=(118.00, {**LIVE_META, "ltp": 118.00})):
             tasks._check_trade(trade)
         trade.refresh_from_db()
         assert float(trade.max_favorable_ltp) == 120.00  # unchanged
-        assert float(trade.max_adverse_ltp) == 115.00  # updated
+        assert float(trade.max_adverse_ltp) == 118.00  # updated
 
         with patch.object(tasks, "_ltp_and_quote", return_value=(125.00, {**LIVE_META, "ltp": 125.00})):
             tasks._check_trade(trade)
         trade.refresh_from_db()
         assert float(trade.max_favorable_ltp) == 125.00  # updated
-        assert float(trade.max_adverse_ltp) == 115.00  # unchanged
+        assert float(trade.max_adverse_ltp) == 118.00  # unchanged
 
     def test_extremes_not_overwritten_after_close(self, user_and_profile):
         """Once a trade is CLOSED, _check_trade exits early — extremes are frozen."""

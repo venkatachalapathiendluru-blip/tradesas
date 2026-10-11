@@ -87,3 +87,15 @@ DEFAULT_LOOKBACK_H = 72
 # Bounded retry. After this many failed attempts an article is parked as
 # SKIPPED so a misconfigured provider can never cause an infinite loop.
 MAX_ATTEMPTS = 3
+
+# Bounded retry for TRANSLATION (same protection, separate budget). After this
+# many failed localisations a (briefing, language) pair is skipped by
+# ``pretranslate_sweep`` for LOCALIZE_RETRY_COOLDOWN_MIN so a permanently
+# untranslatable story (provider keeps returning the wrong script, or the free
+# NVIDIA tier is rate limited) cannot be re-queued every 10 minutes forever.
+LOCALIZE_MAX_FAILURES = 3
+LOCALIZE_RETRY_COOLDOWN_MIN = 360
+# Hard stop: after this many failures the pair is given up for good (English
+# is shown). Without it a story the model keeps mixing German/French into was
+# retried every cooldown — ~3k rejected NVIDIA calls/day for Telugu (2026-10).
+LOCALIZE_GIVE_UP_FAILURES = 6

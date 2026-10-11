@@ -67,8 +67,10 @@ ok "Migrations done"
 
 echo ""
 echo -e "${BOLD}[2/7] Django / Daphne (port $PORT)...${RESET}"
+# stdout goes to its own file: django.log is written by Django's file handler,
+# and sharing it truncated it on every start and duplicated every line.
 nohup $DAPHNE -b 0.0.0.0 -p "$PORT" trading_assistant.asgi:application \
-    > "$LOG/django.log" 2>&1 &
+    >> "$LOG/daphne.log" 2>&1 &
 DJANGO_PID=$!
 echo "$DJANGO_PID" > "$LOG/django.pid"
 for i in $(seq 1 15); do
@@ -78,8 +80,8 @@ done
 if kill -0 "$DJANGO_PID" 2>/dev/null; then
     ok "Running (PID $DJANGO_PID)"
 else
-    fail "Django failed — check $LOG/django.log"
-    tail -20 "$LOG/django.log"
+    fail "Django failed — check $LOG/daphne.log"
+    tail -20 "$LOG/daphne.log"
     exit 1
 fi
 
@@ -112,7 +114,7 @@ fi
 # ── 4. FastAPI (port 8003) ───────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}[4/7] FastAPI (port 8003)...${RESET}"
-nohup "$PYTHON" run_fastapi.py > "$LOG/fastapi.log" 2>&1 &
+nohup "$PYTHON" run_fastapi.py >> "$LOG/fastapi.log" 2>&1 &
 FASTAPI_PID=$!
 echo "$FASTAPI_PID" > "$LOG/fastapi.pid"
 for i in $(seq 1 15); do

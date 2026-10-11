@@ -122,11 +122,36 @@ def _pretty(token: str) -> str:
     return (token or "").replace("_", " ").replace("-", " ").strip().title()
 
 
+_TS_SOURCE_CACHE: dict = {}
+
+
+def _tradesignal_source(ref: str) -> str:
+    """strategy_source of a TradeSignal ref (immutable → memoised; a failed
+    lookup falls back to TREND and is not cached)."""
+    hit = _TS_SOURCE_CACHE.get(ref)
+    if hit:
+        return hit
+    try:
+        from accounts.models import TradeSignal
+
+        src = (
+            TradeSignal.objects.filter(pk=int(ref.split(":", 1)[1]))
+            .values_list("strategy_source", flat=True)
+            .first()
+        )
+    except Exception:
+        return "TREND"
+    src = _norm_source(src or "TREND")
+    if len(_TS_SOURCE_CACHE) < 20000:
+        _TS_SOURCE_CACHE[ref] = src
+    return src
+
+
 def engine_label_from_ref(signal_ref: str) -> str:
     """Human label for the engine that opened a trade, parsed from signal_ref.
 
-    Pure string logic — no DB access, so it is safe in list comprehensions over
-    hundreds of trades. Returns "Manual" for an unrecognized or empty ref.
+    String parsing, plus one memoised lookup per TradeSignal ref (its engine is
+    on the signal row). Returns "Manual" for an unrecognized or empty ref.
     """
     ref = (signal_ref or "").strip()
     if not ref:
@@ -161,10 +186,12 @@ def engine_label_from_ref(signal_ref: str) -> str:
     if prefix in _CHANNEL_LABELS:
         return _CHANNEL_LABELS[prefix]
 
-    # TradeSignal:<pk> is written only by the TREND executor
-    # (accounts/signal_engine.py paper_trade_signal / execute_auto_trade).
+    # TradeSignal:<pk> is written by the TREND executor AND by the opt-in
+    # multi-strategy dispatch (services/signal_sources.dispatch_opted_in_signal),
+    # so the engine must come from the signal row. Assuming TREND labelled
+    # VOLPROFILE/SCALP losses "Trend Signal" on the positions page (2026-10-07).
     if prefix == "TRADESIGNAL":
-        return source_label("TREND")
+        return source_label(_tradesignal_source(ref))
 
     if prefix == "SIGNAL":
         # Celery executor fallback, ref written without a pk — engine unknown.

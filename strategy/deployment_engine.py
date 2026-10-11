@@ -409,6 +409,7 @@ def _check_strategy_exit(dep, strategy, trade):
         auto_trade.status = "CLOSED"
         auto_trade.exit_reason = exit_reason
         auto_trade.closed_at = timezone.now()
+        auto_trade.apply_net_pnl()
         auto_trade.save()
 
     logger.info(

@@ -673,28 +673,29 @@ def refresh_margin(request):
     if not profile.upstox_access_token:
         return JsonResponse({"error": "Broker not connected"}, status=400)
 
-    try:
-        import requests as _req
+    # Shared with the Open Trades broker card: a closed funds window (00:00–
+    # 05:30 IST, HTTP 423) or an expired token is reported, never saved as ₹0.
+    from .services.broker_account import refresh_funds
 
-        resp = _req.get(
-            "https://api.upstox.com/v2/user/get-funds-and-margin",
-            headers={
-                "Authorization": f"Bearer {profile.upstox_access_token}",
-                "Accept": "application/json",
-            },
-            timeout=5,
-        )
-        data = resp.json()
-        equity = data.get("data", {}).get("equity", {})
-        available = equity.get("available_margin") or equity.get("net", 0)
-        profile.margin_available = available
-        profile.margin_refreshed_at = timezone.now()
-        profile.save(update_fields=["margin_available", "margin_refreshed_at"])
+    funds = refresh_funds(profile, force=True)
+    if funds["ok"]:
         return JsonResponse(
-            {"margin": float(available), "margin_str": f"₹{float(available):,.2f}"}
+            {"margin": funds["available"], "margin_str": f"₹{funds['available']:,.2f}"}
         )
-    except Exception as e:
-        return JsonResponse({"error": str(e)}, status=500)
+    last = float(profile.margin_available) if profile.margin_available is not None else None
+    return JsonResponse(
+        {"error": funds["message"], "code": funds["code"], "last_known": last},
+        status=401 if funds["code"] == "token_expired" else 503,
+    )
+
+
+@login_required
+def broker_account(request):
+    """/autotrade/api/broker-account/ — live balance + Upstox positions
+    (services/broker_account.py). ``?refresh=1`` bypasses the funds cache."""
+    from .services.broker_account import snapshot
+
+    return JsonResponse(snapshot(request.user, force=request.GET.get("refresh") == "1"))
 
 
 # ── Order History ─────────────────────────────────────────────────────────────

@@ -295,6 +295,17 @@ body{font-family:'Inter',system-ui,sans-serif}
 .sp-reason{font-size:12px;line-height:1.5;color:var(--t2);margin-top:8px}
 .sp-note{font-size:11.5px;line-height:1.45;color:var(--t3);margin-top:8px;display:flex;gap:6px}
 .sp-note.warn{color:var(--gold)}
+.sp-pulse .bp-type{font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--surface);color:var(--t2);text-transform:none;letter-spacing:0}
+.sp-pulse .bp-type.up{background:var(--green2);color:var(--green)} .sp-pulse .bp-type.dn{background:var(--red2);color:var(--red)} .sp-pulse .bp-type.rng{color:var(--gold)}
+.bp-bias{font-family:var(--mono);font-size:17px;font-weight:800;color:var(--t2);margin:2px 0 8px}
+.bp-bias.ce{color:var(--green)} .bp-bias.pe{color:var(--red)} .bp-bias.wait{color:var(--gold)}
+.bp-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.bp-grid div{background:var(--surface);border-radius:6px;padding:5px 8px;display:flex;flex-direction:column}
+.bp-grid span{font-size:10.5px;color:var(--t3)} .bp-grid b{font-family:var(--mono);font-size:13px;color:var(--t1)}
+.bp-grid b.up{color:var(--green)} .bp-grid b.dn{color:var(--red)}
+.bp-pos{display:flex;align-items:center;gap:6px;margin-top:8px;font-family:var(--mono);font-size:10.5px;color:var(--t3)}
+.bp-track{flex:1;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--red2),var(--surface),var(--green2));position:relative}
+.bp-track i{position:absolute;top:-3px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:var(--t1);left:50%}
 .sp-plan.ref{opacity:.92}
 .sp-plan.ref .sp-lvls b{color:var(--t2)!important}
 .sp-out{font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:999px;text-transform:none;letter-spacing:0}
@@ -455,6 +466,7 @@ body{font-family:'Inter',system-ui,sans-serif}
       <button class="pop-b d-on" id="vl-mp" onclick="toggleLevel('mp',this)"><span class="pop-dot" style="background:var(--purple)"></span>Max Pain</button>
       <button class="pop-b d-on" id="vl-ce" onclick="toggleLevel('ce',this)"><span class="pop-dot" style="background:var(--red)"></span>CE Wall</button>
       <button class="pop-b d-on" id="vl-pe" onclick="toggleLevel('pe',this)"><span class="pop-dot" style="background:var(--green)"></span>PE Wall</button>
+      <button class="pop-b d-on" id="vl-trend" onclick="toggleTrendOnly(this)" title="Hide markers from the supporting engines (SCALP, OCCHAIN, …)"><span class="pop-dot" style="background:var(--gold)"></span>Main signals only</button>
     </div>
   </div>
 
@@ -507,6 +519,22 @@ body{font-family:'Inter',system-ui,sans-serif}
   <!-- ═══ RIGHT SIGNAL PANEL ═══ -->
   <div id="sig-card">
     <div class="sc-inner">
+
+      <!-- 0 · Buyer pulse: today's intraday read (context, not a signal) -->
+      <section class="sp-pulse" id="bp-sec">
+        <div class="sp-k sp-k-row"><span>Buyer pulse · today</span><span class="bp-type" id="bp-type">—</span></div>
+        <div class="bp-bias" id="bp-bias">Loading…</div>
+        <div class="bp-grid">
+          <div><span>From open</span><b id="bp-open">—</b></div>
+          <div><span>Last hour</span><b id="bp-hour">—</b></div>
+          <div><span>Day range</span><b id="bp-range">—</b></div>
+          <div><span>Move used</span><b id="bp-used">—</b></div>
+        </div>
+        <div class="bp-pos" title="Where spot sits in today's low–high range">
+          <span class="bp-lo" id="bp-lo">—</span><div class="bp-track"><i id="bp-dot"></i></div><span class="bp-hi" id="bp-hi">—</span>
+        </div>
+        <p class="sp-note" id="bp-note"></p>
+      </section>
 
       <!-- 1 · Live engine decision (what to do NOW) -->
       {% with act=d.action_code %}
@@ -1281,9 +1309,19 @@ function toggleLevel(name,btn){
 }
 
 /* Algo signal markers (entries from all strategies, coloured by outcome) */
+/* Main (TREND) engine markers only by default: on 7 Oct every engine's
+   CE/PE markers stacked on the same bars and hid the price action. */
+var SIG_MAIN_ONLY=true;
 function applySigMarkers(){
   var ms=getMainSeries();if(!ms||!ms.setMarkers)return;
-  try{ms.setMarkers(_sigMarkers||[]);}catch(e){}
+  var list=(_sigMarkers||[]).filter(function(m){return !SIG_MAIN_ONLY||!m.source||m.source==='TREND';});
+  try{ms.setMarkers(list);}catch(e){}
+}
+function toggleTrendOnly(btn){
+  SIG_MAIN_ONLY=!SIG_MAIN_ONLY;
+  if(btn)btn.classList.toggle('d-on',SIG_MAIN_ONLY);
+  applySigMarkers();
+  closePops();
 }
 
 /* ════════════════════════════════════════════════════════════════
@@ -1787,11 +1825,74 @@ document.addEventListener('DOMContentLoaded',function(){
   tick();setInterval(tick,1e3);
 })();
 
+/* ── Buyer pulse ───────────────────────────────────────────────────────
+   Intraday read for option buyers, from today's 5m candles + live spot.
+   Thresholds mirror the engine guards (marketdata/secondary_signal_tasks.py):
+   last-hour move must agree with the side (>= 0.05%), and a day range under
+   0.6% with VIX under 15 is a range day where breakouts fail and premiums
+   decay. It reads the day from the OPEN, not yesterday's close: on 7 Oct the
+   −0.7% gap said "PE" while the tape went up until noon, then down. */
+(function(){
+  var IDX='{{ index }}';
+  function set(id,txt,cls){var e=document.getElementById(id);if(!e)return;e.textContent=txt;if(cls!==undefined)e.className=cls;}
+  function pc(v){return (v>=0?'+':'')+v.toFixed(2)+'%';}
+  function render(bars){
+    var rt=window._lastRT||{};
+    var spot=Number(rt.spot)||(bars.length?bars[bars.length-1].close:0);
+    if(!bars.length||!spot){set('bp-bias','Market closed · no bars today','bp-bias');return;}
+    var open=bars[0].open,hi=-1e12,lo=1e12;
+    bars.forEach(function(b){if(b.high>hi)hi=b.high;if(b.low<lo)lo=b.low;});
+    hi=Math.max(hi,spot);lo=Math.min(lo,spot);
+    var fromOpen=(spot/open-1)*100;
+    var ref=bars[Math.max(0,bars.length-13)].close, hour=bars.length>=6?(spot/ref-1)*100:null;
+    var rng=(hi-lo)/spot*100, vix=Number(rt.vix)||0;
+    var exp=(rt.straddle&&rt.spot)?rt.straddle/rt.spot*100:null;
+    var pos=hi>lo?(spot-lo)/(hi-lo):.5;
+    set('bp-open',pc(fromOpen),fromOpen>=0?'up':'dn');
+    set('bp-hour',hour===null?'—':pc(hour),hour===null?'':(hour>=0?'up':'dn'));
+    set('bp-range',rng.toFixed(2)+'%');
+    set('bp-used',exp?Math.round(rng/exp*100)+'% of ±'+exp.toFixed(1)+'%':'—');
+    set('bp-lo',Math.round(lo));set('bp-hi',Math.round(hi));
+    var dot=document.getElementById('bp-dot');if(dot)dot.style.left=(pos*100).toFixed(0)+'%';
+    var rangeDay=rng<0.6&&vix>0&&vix<15&&bars.length>=12;
+    var type,tcls;
+    if(rangeDay){type='RANGE DAY';tcls='bp-type rng';}
+    else if(fromOpen>=0.25){type='TRENDING UP';tcls='bp-type up';}
+    else if(fromOpen<=-0.25){type='TRENDING DOWN';tcls='bp-type dn';}
+    else{type='TWO-WAY';tcls='bp-type rng';}
+    set('bp-type',type,tcls);
+    var bias,bcls,note;
+    if(hour===null){bias='WAIT · opening';bcls='bp-bias wait';note='Under 30 min of bars — let the opening range form before buying.';}
+    else if(hour>=0.05&&fromOpen>-0.1){bias='CE side favoured';bcls='bp-bias ce';note='Last hour and the open both point up.';}
+    else if(hour<=-0.05&&fromOpen<0.1){bias='PE side favoured';bcls='bp-bias pe';note='Last hour and the open both point down.';}
+    else if(hour>=0.05){bias='CE · counter-trend';bcls='bp-bias wait';note='Bouncing, but still below the open — smaller size, quick T1.';}
+    else if(hour<=-0.05){bias='PE · counter-trend';bcls='bp-bias wait';note='Fading, but still above the open — smaller size, quick T1.';}
+    else{bias='NO SIDE · flat hour';bcls='bp-bias wait';note='Flat last hour: buyers lost on every such signal in the Oct audit — premiums decay.';}
+    if(rangeDay)note+=' Range day: breakouts fail, book T1 fast.';
+    if(pos>=0.85&&bcls==='bp-bias ce')note+=' Spot is near the day high — avoid chasing.';
+    if(pos<=0.15&&bcls==='bp-bias pe')note+=' Spot is near the day low — avoid chasing.';
+    set('bp-bias',bias,bcls);set('bp-note','ⓘ '+note);
+  }
+  var _bars=[];
+  function load(){
+    fetch('/marketdata/api/signal-chart/?index='+IDX+'&interval=5').then(function(r){return r.ok?r.json():null;}).then(function(d){
+      if(!d||!d.candles)return;
+      var last=d.candles.length?istDate(d.candles[d.candles.length-1].time):null;
+      if(!last)return;
+      var key=last.toISOString().slice(0,10);
+      _bars=d.candles.filter(function(c){return istDate(c.time).toISOString().slice(0,10)===key;});
+      render(_bars);
+    }).catch(function(){});
+  }
+  load();setInterval(load,60e3);setInterval(function(){if(_bars.length)render(_bars);},5e3);
+})();
+
 /* ── Real-time price polling ── */
 (function(){
   var IDX='{{ index }}';
   function applyRT(d){
     if(!d||d.index!==IDX)return;
+    window._lastRT=d;
     var spot=d.spot,pct=d.change_pct||0,isUp=pct>=0;
     var ts=document.getElementById('tb-spot');if(ts)ts.textContent='₹'+(spot||0).toLocaleString('en-IN',{maximumFractionDigits:0});
     var tc=document.getElementById('tb-chg');if(tc){tc.textContent=(isUp?'+':'')+pct.toFixed(2)+'%';tc.className='tb-chg '+(isUp?'up':'dn');}

@@ -1,4 +1,5 @@
 import logging
+import re
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -838,6 +839,7 @@ def manual_exit(request, trade_id):
     trade.exit_reason = "MANUAL"
     trade.pnl = pnl
     trade.closed_at = timezone.now()
+    trade.apply_net_pnl()      # manual closes left net_pnl NULL/0 (₹30,175 hidden, 30 Sep–9 Oct)
     trade.save()
 
     # Restore virtual balance for paper trades
@@ -1061,6 +1063,13 @@ def _trade_row(t, ltp=None):
         "pnl_pct": round(pnl / spent * 100, 1) if (pnl is not None and spent) else None,
         "is_open": is_open,
         "status_label": "Open" if is_open else (t.exit_reason or t.status.title()),
+        # Best open profit the trade reached (monitor's max_favorable_ltp), so a
+        # closed row shows what was on the table vs what was banked.
+        "peak_pnl": (
+            round((float(t.max_favorable_ltp) - entry) * qty)
+            if (not is_open and t.max_favorable_ltp and float(t.max_favorable_ltp) > entry and qty)
+            else None
+        ),
         "legs": [],
     }
 
@@ -1270,8 +1279,31 @@ def positions_page(request):
                 "today_pnl": booked_today,
             },
             "mode": _mode,
+            "perf": _positions_performance(request),
+            "broker_card": _broker_card_enabled(profile),
         },
     )
+
+
+def _broker_card_enabled(profile):
+    try:
+        from .services.broker_account import is_connected
+
+        return is_connected(profile)
+    except Exception:
+        return False
+
+
+def _positions_performance(request):
+    """Closed-trade performance + lessons for the Open Trades page
+    (services/performance.py). ``?period=today|7d|30d``; never breaks the page."""
+    try:
+        from .services.performance import compute
+
+        return compute(request.user, request.GET.get("period", "7d"))
+    except Exception as exc:
+        logger.warning("positions performance failed: %s", exc)
+        return None
 
 
 _PSTATE_NORM = {
@@ -2665,7 +2697,9 @@ def prebuilt_deploy(request, slug):
         "EQUITY":             "FUTURES_L",
     }
     strategy_type = _CATEGORY_TO_STYPE.get(algo.category, "CE_BUY")
-    dep_index = (algo.index or "NIFTY").split(",")[0].strip().upper()
+    # Multi-index algos are stored "A,B" or "A/B/C" ("NIFTY/SENSEX/BANKNIFTY"
+    # overflowed the 20-char index column → 500 on Deploy).
+    dep_index = re.split(r"[,/]", algo.index or "NIFTY")[0].strip().upper() or "NIFTY"
 
     dep = StrategyDeployment.objects.create(
         user=request.user,

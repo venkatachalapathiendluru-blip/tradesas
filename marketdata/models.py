@@ -2257,6 +2257,124 @@ class NewsFlowItem(models.Model):
         return f"{self.sentiment} {self.title[:60]}"
 
 
+class OpenOutlookLog(models.Model):
+    """One row per index per session: what the News page predicted for the
+    open (logged 9:10 IST) and what actually happened (graded 10:20 IST).
+    marketdata/open_outlook_log.py — the News page track record.
+    """
+
+    STATUS_PENDING = "PENDING"
+    STATUS_GRADED = "GRADED"
+    STATUS_NO_DATA = "NO_DATA"
+    STATUS_CHOICES = [(STATUS_PENDING, "Waiting for the open"), (STATUS_GRADED, "Graded"),
+                      (STATUS_NO_DATA, "No market data")]
+
+    index = models.CharField(max_length=10)
+    session_date = models.DateField()                 # the open being predicted
+    window_start = models.DateTimeField()             # previous Indian close
+    logged_at = models.DateTimeField()
+    source = models.CharField(max_length=10, default="live")   # live / backfill
+
+    # Prediction (as shown before the open)
+    news_lean = models.CharField(max_length=8, default="NONE")  # BULLISH/BEARISH/MIXED/NONE
+    bull_count = models.IntegerField(default=0)
+    bear_count = models.IntegerField(default=0)
+    major_count = models.IntegerField(default=0)
+    bull_weight = models.FloatField(default=0.0)
+    bear_weight = models.FloatField(default=0.0)
+    claude_share = models.FloatField(default=0.0)     # share of major stories read by Claude
+    implied_gap_pct = models.FloatField(null=True, blank=True)
+    gap_call = models.CharField(max_length=8, default="")       # UP / FLAT / DOWN (from implied gap)
+    predict_label = models.CharField(max_length=24, blank=True, default="")
+    predict_conf = models.IntegerField(null=True, blank=True)
+    predict_option = models.CharField(max_length=12, blank=True, default="")
+    read_direction = models.CharField(max_length=8, blank=True, default="")
+    read_text = models.CharField(max_length=300, blank=True, default="")
+    top_stories = models.JSONField(default=list, blank=True)
+
+    # Outcome
+    prev_close = models.FloatField(null=True, blank=True)
+    open_price = models.FloatField(null=True, blank=True)
+    open_gap_pct = models.FloatField(null=True, blank=True)
+    price_1015 = models.FloatField(null=True, blank=True)
+    move_1015_pct = models.FloatField(null=True, blank=True)    # 10:15 vs previous close
+    first_hour_pct = models.FloatField(null=True, blank=True)   # 10:15 vs the open
+    day_close_pct = models.FloatField(null=True, blank=True)
+    gap_call_ok = models.BooleanField(null=True, blank=True)
+    lean_ok = models.BooleanField(null=True, blank=True)
+    gap_error = models.FloatField(null=True, blank=True)        # |implied - actual| in % points
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    graded_at = models.DateTimeField(null=True, blank=True)
+    notes = models.CharField(max_length=300, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        unique_together = [("index", "session_date")]
+        ordering = ["-session_date", "index"]
+
+    def __str__(self):
+        return f"{self.index} {self.session_date} lean={self.news_lean} gap={self.implied_gap_pct}"
+
+
+class NewsVerdict(models.Model):
+    """Claude's read of one stored story (marketdata/news_verdict.py).
+
+    Until Claude reads a story it is PENDING and every display path uses the
+    code-core score; once CLAUDE_DONE, Claude's sentiment / score / impact are
+    what the News page, close→open read, position panel and news caution show.
+    Trading engines keep the code score (display-only boundary, 2026-10-11).
+    Reader is claude-cli today, anthropic-api later — same contract.
+    """
+
+    STATUS_PENDING = "PENDING"
+    STATUS_DONE = "CLAUDE_DONE"
+    STATUS_SKIPPED = "SKIPPED"
+    STATUS_STALE = "STALE"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending — code score in use"),
+        (STATUS_DONE, "Read by Claude"),
+        (STATUS_SKIPPED, "Skipped — not worth a read"),
+        (STATUS_STALE, "Stale — story changed, re-read"),
+    ]
+
+    item = models.OneToOneField("NewsFlowItem", on_delete=models.CASCADE, related_name="verdict")
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+
+    # Claude's read (empty / null until CLAUDE_DONE)
+    sentiment = models.CharField(max_length=8, blank=True, default="")      # BULLISH / BEARISH / NEUTRAL
+    score = models.FloatField(null=True, blank=True)                          # -5 … +5 for Indian indices
+    impact = models.PositiveSmallIntegerField(null=True, blank=True)          # 0 … 100
+    confidence = models.CharField(max_length=8, blank=True, default="")      # HIGH / MEDIUM / LOW
+    horizon = models.CharField(max_length=12, blank=True, default="")        # INTRADAY / NEXT_OPEN / DAYS / WEEKS
+    market_relevant = models.BooleanField(null=True, blank=True)
+    indices = models.JSONField(default=list, blank=True)
+    sectors = models.JSONField(default=list, blank=True)
+    option_note = models.CharField(max_length=200, blank=True, default="")
+    reason = models.CharField(max_length=300, blank=True, default="")
+
+    # Code-core snapshot when queued (for comparison / audit)
+    code_sentiment = models.CharField(max_length=8, blank=True, default="")
+    code_score = models.FloatField(default=0.0)
+    code_impact = models.IntegerField(default=0)
+    title_hash = models.CharField(max_length=40, blank=True, default="")
+
+    # Provenance
+    reader = models.CharField(max_length=20, blank=True, default="")        # claude-cli / anthropic-api
+    model_name = models.CharField(max_length=80, blank=True, default="")
+    prompt_version = models.CharField(max_length=20, blank=True, default="")
+    batch = models.CharField(max_length=40, blank=True, default="")
+    read_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["status", "-created_at"], name="nverdict_status_created_idx")]
+
+    def __str__(self):
+        return f"{self.status} {self.sentiment or self.code_sentiment} {self.item_id}"
+
+
 class NewsAIBriefing(models.Model):
     """News AI Intelligence — plain-language EXPLANATION of one stored article.
 
@@ -2347,3 +2465,44 @@ class NewsAIBriefing(models.Model):
             return bool((self.summary_en or "").strip())
         return bool(((self.localized or {}).get(code) or "").strip())
 
+
+
+class NewsDigest(models.Model):
+    """NVIDIA-written market digest of ALL market news for one slot, in one
+    language (Telugu first) — for traders who won't read 50 headlines.
+
+    Generated ONCE per (date, slot, lang): a COMPLETED row is never rebuilt.
+    Same contract as NewsAIBriefing — information only: plain-language what
+    happened / likely market effect / what to watch. No orders, no strikes, no
+    probabilities, and no link to any signal or execution model.
+    """
+
+    SLOT_PRE = "PRE_MARKET"
+    SLOT_MID = "MIDDAY"
+    SLOT_POST = "POST_MARKET"
+    SLOT_CHOICES = [(SLOT_PRE, "Pre-market 8:45"), (SLOT_MID, "Midday 12:30"), (SLOT_POST, "Post-market 4:00")]
+    STATUS_CHOICES = [("PENDING", "Pending"), ("COMPLETED", "Completed"), ("FAILED", "Failed")]
+
+    date = models.DateField(db_index=True)
+    slot = models.CharField(max_length=12, choices=SLOT_CHOICES)
+    lang = models.CharField(max_length=5, default="te")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default="PENDING", db_index=True)
+    # {"headline", "overall", "bias", "themes": [{"title", "what", "effect", "direction"}], "watch": [...]}
+    content = models.JSONField(default=dict, blank=True)
+    article_count = models.PositiveIntegerField(default=0)
+    article_titles = models.JSONField(default=list, blank=True)
+    provider = models.CharField(max_length=40, blank=True, default="")
+    model_name = models.CharField(max_length=120, blank=True, default="")
+    attempts = models.PositiveIntegerField(default=0)
+    last_error = models.CharField(max_length=200, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-date", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["date", "slot", "lang"], name="news_digest_unique_slot"),
+        ]
+
+    def __str__(self):
+        return f"{self.date} {self.slot} {self.lang} {self.status}"

@@ -37,11 +37,6 @@ RSS_FEEDS = [
         "weight": 2.0,
     },
     {
-        "name": "MoneyControl",
-        "url": "https://www.moneycontrol.com/rss/MCtopnews.xml",
-        "weight": 2.0,
-    },
-    {
         "name": "LiveMint",
         "url": "https://www.livemint.com/rss/markets",
         "weight": 1.8,
@@ -50,6 +45,8 @@ RSS_FEEDS = [
     #   Business Standard — 403 for every non-browser client (bot block; not
     #     bypassed by faking a browser UA).
     #   Financial Express — /feed/ returns 410 Gone; the site has no RSS feed.
+    # Removed 2026-10-11: MoneyControl — MCtopnews.xml answers 200 but only
+    #   serves items dated 2016 (frozen archive); its other feeds return 403.
     {
         "name": "NDTV Profit",
         "url": "https://feeds.feedburner.com/ndtvprofit-latest",
@@ -75,6 +72,21 @@ RSS_FEEDS = [
         "name": "CNBC TV18 Economy",
         "url": "https://www.cnbctv18.com/commonfeeds/v1/cne/rss/economy.xml",
         "weight": 1.8,
+    },
+    # Global / geopolitical coverage (Iran war, oil, Russia). Added 2026-10-11
+    # in place of Al Jazeera, whose terms forbid automated/commercial use. The
+    # relevance gate keeps only stories with a market link (_GEO_MARKET_RE).
+    {
+        "name": "ET World News",
+        "market_only": True,
+        "url": "https://economictimes.indiatimes.com/news/international/world-news/rssfeeds/858478126.cms",
+        "weight": 1.2,
+    },
+    {
+        "name": "The Hindu International",
+        "market_only": True,
+        "url": "https://www.thehindu.com/news/international/feeder/default.rss",
+        "weight": 1.0,
     },
 ]
 
@@ -161,9 +173,50 @@ BULLISH_KW = {
     "jump": 2, "jumps": 2, "jumped": 2, "soars": 2, "soared": 2, "rallies": 2,
     "rallied": 2, "rose": 1, "rebounds": 2, "rebounded": 2,
     "upper circuit": 2, "bumper debut": 2,
+    # Pre-open gap calls — the day's opening direction for NIFTY/SENSEX
+    # (2026-10-09 audit: "D-Street poised for positive start as GIFT Nifty
+    # signals gains" scored BEARISH, "GIFT Nifty indicates start in green" 0).
+    "positive start": 2.5, "positive opening": 2.5, "start in green": 2.5,
+    "green opening": 2.5, "higher start": 2.5, "higher opening": 2.5,
+    "gap-up": 2.5, "gap up": 2.5,
+    # "open higher/in green" — subject-dependent (Indian-equity clause only, so
+    # "Gold opens higher" is not NIFTY evidence); Asia stays explicit, as below.
+    "open in green": 2.5, "opens in green": 2.5, "open in the green": 2.5,
+    "open higher": 2.5, "opens higher": 2.5,
+    "asian stocks open higher": 2, "asian shares open higher": 2, "asian markets open higher": 2,
 }
 
 BEARISH_KW = {
+    # Tightening wording from the 2026-10-07 RBI hike day (all scored 0 before):
+    # "RBI repo hike filters through", "New RBI Hike Cycle", "hawkish pivot".
+    # Equity-market risk-off wording (2026-10-08 audit: scored 0). Bond-yield
+    # moves are deliberately NOT here — a non-equity move carries no NIFTY
+    # direction without an Indian-equity clause (test_news_directional_integrity).
+    "dollar climbs": 1.5,
+    # Pre-open gap calls, mirroring the bullish set (2026-10-09 audit).
+    "negative start": 2.5, "negative opening": 2.5, "start in red": 2.5,
+    "red opening": 2.5, "lower start": 2.5, "lower opening": 2.5,
+    "weak start": 2.5, "weak opening": 2.5, "gap-down": 2.5, "gap down": 2.5,
+    "open in red": 2.5, "opens in red": 2.5, "open in the red": 2.5,
+    "open lower": 2.5, "opens lower": 2.5,
+    "asian stocks open lower": 2, "asian shares open lower": 2, "asian markets open lower": 2,
+    "asian stocks drop": 2,
+    "asian stocks fall": 2,
+    "asian markets fall": 2,
+    "wall street ends lower": 2,
+    "us market ends lower": 2,
+    "oil gains": 1,
+    "repo hike": 3,
+    "rbi hike": 2.5,
+    "hike cycle": 2,
+    "hawkish stance": 2,
+    "hawkish pivot": 2.5,
+    "calibrated tightening": 2,
+    "monetary tightening": 2,
+    "raise loan rates": 1.5,
+    "raises lending rate": 1.5,
+    "bonds tumble": 1.5,
+    "rupee breaches": 1.5,
     "crash": 3,
     "market crash": 3,
     "bloodbath": 3,
@@ -270,6 +323,7 @@ BEARISH_KW = {
 NEGATORS = (
     # "snapping an 8-day losing streak" ends the streak (2026-09-30 audit)
     "snapping",
+    "snap",   # plural subject: "Indian stock markets snap 8-week losing streak" (2026-10-11)
     "snaps",
     "snapped",
     "not",
@@ -340,6 +394,9 @@ SUBJECT_DEPENDENT_KW = frozenset({
     "fell", "falling", "drop", "drops", "dropped", "decline", "loss", "weak",
     "slowdown", "lower", "underperform", "pressure", "concern", "uncertainty",
     "losing streak", "new lows", "hits a low", "records low",
+    # opening calls — only an Indian-equity clause carries NIFTY direction
+    "open in green", "opens in green", "open in the green", "open higher", "opens higher",
+    "open in red", "opens in red", "open in the red", "open lower", "opens lower",
     # geopolitical / trade TOPIC words: an event is not a direction. Audit
     # 2026-09-30: 34/37 geopolitical-only Bear rows had no Indian-equity link
     # ("God of War pre-orders", "US, China reach tariff cuts", "Iran open to
@@ -432,6 +489,11 @@ NOISE_OVERRIDE_PATTERNS = [
     ("ENTERTAINMENT", r"bollywood|tollywood|actor|actress|movie|film |singer|celebrity|serial |netflix|prime video|music video|box office"),
     ("NATURE_WEATHER", r"rain |rainfall|flood|cyclone|heatwave|heat wave|temperature|weather|road |traffic"),
     ("RELIGION_PERSONAL", r"temple|ritual|devotee|religious|church|mosque|couple|wedding"),
+    # 2026-10-08 audit: a captain's health update, a US execution story and a
+    # plane hit by lightning were "market relevant" (crash / AVIATION hits).
+    ("PERSONAL_ACCIDENT", r"health is improving|hospitali[sz]ed|\bexecution\b|death row|\bdied\b|\bdies\b|\bkilled\b|injured|accident|lightning|search and rescue"),
+    # 2026-10-11: world feeds carry astrology columns ("money story for 4 zodiac signs").
+    ("ASTROLOGY", r"horoscope|zodiac|astrolog|retrograde|tarot|\bnew moon\b|\bfull moon\b"),
     ("POLITICS", r"bjp|congress|party|election|panchayat|minister|chief minister|rajya sabha|lok sabha|politic|mamdani|sonia gandhi|voter roll|electoral roll|mayoral|opposition|verdict|appeal|lawsuit|litigation|court |judge|lawyer|tribunal"),
 ]
 
@@ -445,6 +507,61 @@ _NOISE_MARKET_GUARD = (
     r"derivatives?|tariffs?|dollar|fed|crude|oil price|inflows?|"
     r"outflows?|budget|dow jones|nasdaq|s&p 500|wall street|treasury|bond yields?|"
     r"central bank|monetary|gst)\b"
+)
+
+_GEO_MARKET_RE = (
+    r"\b(india|indian|pakistan|china|chinese|taiwan|russia|ukraine|iran|israel|gaza|middle east|"
+    r"gulf|saudi|opec|oil|crude|strait|red sea|nato|united states|u\.s\.|us-|sanctions on|"
+    r"riyadh|yemen|houthis?|hormuz|iraq|kuwait|qatar|uae|lebanon|hezbollah|tankers?)\b"
+)
+
+# Military escalation EVENTS (not topic words; "trade war escalates" stays neutral) — an attack/strike/blast in a region that
+# moves crude or Indian risk appetite is bearish even without an Indian-equity
+# word (2026-10-11: "tanker exploded … Hormuz", "Russian attacks kill 20 in
+# Ukraine" read NEUTRAL). Bare "war" stays subject-dependent (2026-09-30 audit:
+# "God of War", "Iran open to diplomacy to end the war").
+_ESCALATION_RE = (
+    r"\b(?:(?<!heart )(?<!panic )attacks?|attacked|strikes? on|struck|missiles?|air ?strikes?|"
+    r"drone (?:attacks?|strikes?)|bombs?|bombing|bombed|shelling|"
+    r"explo(?:ded|sion|sions)|hit(?:s|ting)? (?:a )?mine|blockade|invasion|invade[sd]?|"
+    r"with rockets|fires? rockets|rocket (?:fire|attacks?|barrage)|kill(?:s|ed)?|"
+    # casualty updates: "US Troop Death Toll In Iran War Climbs To 21 … 860 Wounded"
+    r"death toll|casualt(?:y|ies)|wounded|"
+    # "Riyadh Airport Hit Again, Evacuated" (2026-10-11) — a target that was hit
+    r"(?:airports?|ports?|refiner(?:y|ies)|oil ?fields?|terminals?|bases?|tankers?|"
+    r"embassy|ships?|vessels?|pipelines?)\s+(?:was |were |is |are )?(?:hit|struck|targeted)|"
+    r"hit again)\b"
+)
+def _war_escalation(title: str) -> bool:
+    """An attack / strike / blast in a region that moves crude or Indian risk
+    appetite (title only — summaries recap old events)."""
+    t = (title or "").lower()
+    m = re.search(_ESCALATION_RE, t)
+    return bool(
+        m and re.search(_GEO_MARKET_RE, t)
+        and not re.search(_DEESCALATION_RE, t)
+        # "port hit by cyclone" is a disaster, not a war event
+        and not re.search(r"\b(?:cyclone|storm|typhoon|hurricane|floods?|rains?|earthquake|quake|tsunami)\b", t)
+        and not _is_negated(t, m.start())
+    )
+
+
+# Talks/truce headlines are de-escalation (a trade "deal" is not) — never forced bearish by this rule.
+_DEESCALATION_RE = (
+    r"\b(?:ceasefire|truce|peace|talks|diplomac\w*|de-?escalat\w*|"
+    r"negotiat\w*|mediat\w*)\b"
+)
+
+# A lone SECTOR tag ("airport" → AVIATION, "internet" → IT, "video post" →
+# MEDIA) is market news only alongside a company/market fact — a figure,
+# shares, orders, sales, a deal (2026-10-11 audit: protests, a missile strike
+# and a politician's tweet led the F&O feed on sector tags alone).
+_CORP_SIGNAL_RE = (
+    r"\d\s?%|₹|\brs\.?\s?\d|\bcrores?\b|\bcr\b|\bbillion\b|\bmillion\b|\bshares?\b|"
+    r"\borders?\b|\bsales\b|\bcapacity\b|\bipo\b|\bltd\b|\blimited\b|\byoy\b|"
+    r"\bq[1-4]\b|\bh[12]\b|\bcontracts?\b|\bdeal\b|\bacqui|\bmerger\b|\bstake\b|"
+    r"\bcosts?\b|\bdemand\b|\binvestments?\b|\bprices?\b|\btariffs?\b|"
+    r"\bsells?\b|\bsold\b|\blaunch(?:es|ed)?\b|\bunits\b"
 )
 
 # Positive market vocabulary — the gate that makes a headline "market relevant".
@@ -532,22 +649,35 @@ CATEGORY_PATTERNS = [
     ),
     (
         "FED_POLICY",
-        r"federal reserve|fed rate|fomc|powell|rate hike|rate cut|fed meeting|rate expectation|interest rate|fed pause|higher for longer",
+        # Fed-specific only: the generic "rate hike|rate cut|interest rate"
+        # tagged every RBI story as FED_POLICY (11 on the 2026-10-07 RBI hike day).
+        r"federal reserve|\bfed\b|fomc|powell|us rate|us interest rate|treasury yield|higher for longer",
     ),
-    ("RBI_POLICY", r"rbi|reserve bank|monetary policy|repo rate|mpc"),
+    # Word-bounded: bare "rbi" matched inside other words and tagged a US
+    # execution story RBI_POLICY (2026-10-08).
+    ("RBI_POLICY", r"\b(rbi|reserve bank of india|monetary policy|repo rate|mpc)\b"),
     ("CRUDE_OIL", r"crude oil|brent|wti|oil prices|opec"),
     ("USD_INR", r"dollar|usd.?inr|rupee|currency|forex|dollar index|dxy"),
-    ("GEOPOLITICAL", r"war|conflict|tension|sanction|military|ceasefire|invasion"),
-    ("TRADE_WAR", r"trade war|tariff|trump|china.?us|us.?china|import duty"),
+    # Word-bounded: bare "war" matched "award", "towards", "software"
+    # (2026-10-07: "PC Jeweller Q2 update" led the Geopolitics theme).
+    ("GEOPOLITICAL", r"\b(wars?|conflicts?|tensions?|sanctions?|military|ceasefire|invasion|"
+                     r"tankers?|hormuz|houthis?|missiles?|air ?strikes?|drone (?:attacks?|strikes?)|shelling|"
+                     r"rockets?|retaliat\w*)\b"),
+    # Bare "trump" tagged every Trump headline (US student-visa fees) TRADE_WAR.
+    ("TRADE_WAR", r"trade war|tariff|china.?us|us.?china|import duty|trade deal"),
     (
         "FII_FLOW",
         r"fii|fpi|foreign institutional|foreign portfolio|net buy|net sell|outflow|inflow",
     ),
-    ("EARNINGS", r"quarterly results|q[1-4] results|earnings|profit|revenue|ebitda"),
+    # Results wording, not any "revenue"/"profit" ("e-Sevai revenue certificate").
+    # "earnings" alone, but not a worker's "day's earnings" (2026-10-11 audit).
+    ("EARNINGS", r"quarterly results|\bq[1-4] (results|update|earnings|numbers)|\bq[1-4]fy|"
+                 r"(?<!day's )(?<!day’s )(?<!daily )earnings|net profit|"
+                 r"profit (rises|falls|jumps|drops|surges|declines|up|down)|revenue (grows|rises|falls|jumps|up|down)|ebitda"),
     ("BUDGET", r"budget|fiscal deficit|disinvestment|union budget"),
     (
         "MONSOON",
-        r"monsoon|rainfall|drought|kharif|rabi|crop yield|agriculture output|food grain",
+        r"monsoon|rainfall|(?<!deal )(?<!ipo )(?<!funding )drought|kharif|rabi|crop yield|agriculture output|food grain",
     ),
     (
         "DOMESTIC_MACRO",
@@ -629,9 +759,9 @@ INDEX_NAMES = (
 SECTOR_PATTERNS = [
     ("FINANCIAL_SERVICES", r"sbi|hdfc bank|icici bank|axis bank|kotak mahindra|bajaj finance|bajaj finserv|aav fin|nbfc|banking|bank nifty|pnb|canara bank|union bank|financial service|fintech"),
     ("IT", r"tcs|infosys|wipro|hcl tech|tech mahindra|it sector|information technology|software|tech stock|tech giant|digital|cloud computing|\bai\b|artificial intelligence|cyber|it services"),
-    ("OIL_GAS", r"reliance industries|reliance|ongc|oil india|bpcl|hpcl|indian oil|oil marketing|oil & gas|oil and gas|petrol|diesel|gas|lng|natural gas"),
+    ("OIL_GAS", r"reliance industries|reliance|ongc|oil india|bpcl|hpcl|indian oil|oil marketing|oil & gas|oil and gas|petrol|diesel|lng|natural gas"),   # bare "gas" tagged toxic-gas accident news
     ("FMCG", r"hul|hindustan unilever|nestle|britannia|itc|fmcg|consumer goods|packaged food|dabur|marico|godrej consumer|colgate|fast moving"),
-    ("AUTO", r"maruti|tata motors|mahindra|bajaj auto|hero motocorp|eicher motors|automobile|auto sales|vehicle sales|car sales|ev|electric vehicle|auto sector"),
+    ("AUTO", r"maruti|tata motors|mahindra|bajaj auto|hero motocorp|eicher motors|automobile|auto sales|vehicle sales|car sales|evs?\b|electric vehicle|auto sector"),
     ("PHARMA", r"sun pharma|dr reddy|cipla|divi lab|lupin|pharma|drug|medicine|clinical trial|healthcare|hospital|biotech"),
     ("METALS", r"tata steel|hindalco|jsw steel|jindal steel|vedanta|coal india|metal|steel|aluminum|copper|iron ore|mining"),
     ("POWER", r"ntpc|power grid|adani power|tata power|power|electricity|renewable|solar|wind energy|energy sector"),
@@ -694,6 +824,18 @@ def _is_negated(text: str, pos: int) -> bool:
     return any(t in NEGATORS for t in tokens)
 
 
+# Negation that FOLLOWS the keyword: "rate cuts are 'off the table'" scored
+# +5 BULLISH on the 2026-10-07 hike day. Checked within the same clause only.
+POST_NEGATORS_RE = re.compile(r"^[^.;:!?\n]{0,30}?\b(off the table|ruled out|unlikely|not likely|on hold)\b")
+
+
+def _is_post_negated(text: str, end: int) -> bool:
+    return bool(POST_NEGATORS_RE.search(text[end:end + 60]))
+
+
+_FIGURATIVE_DROUGHT_RE = re.compile(r"\b(deal|deals|ipo|ipos|funding|listing|listings)\s+$")
+
+
 def _score(title: str, summary: str = "") -> tuple:
     # Newline, not space: the title's end is a clause boundary, otherwise
     # "…after Record High" fused with the summary's "Stock market today…".
@@ -708,6 +850,14 @@ def _score(title: str, summary: str = "") -> tuple:
         # Subject-dependent words count only inside a clause about Indian
         # equities — a move in gold/crude/euro is not NIFTY evidence.
         hits = _find_occurrences(text, kw)
+        if kw in ("upgrade", "upgrades"):
+            # Infrastructure "upgrade costs/work" is not a rating upgrade
+            # (2026-10-11: "power grid … drives up upgrade costs" scored +2).
+            hits = [p for p in hits if not re.match(r"s?\s+(?:costs?|works?|bills?)\b", text[p + len(kw):p + len(kw) + 12])]
+        if kw == "drought":
+            # Figurative "deal/IPO drought" is not a rainfall risk (2026-10-09:
+            # "Japan Deal Drought Cuts IPO Fundraising" scored −2.5 BEAR).
+            hits = [p for p in hits if not _FIGURATIVE_DROUGHT_RE.search(text[max(0, p - 12):p])]
         if kw in SUBJECT_DEPENDENT_KW:
             hits = [
                 p for p in hits
@@ -715,22 +865,30 @@ def _score(title: str, summary: str = "") -> tuple:
             ]
         return hits
 
-    for kw, v in BULLISH_KW.items():
+    # Longest phrase wins: "rate cuts" must not also count "rate cut", and
+    # "repo rate hike" must not also count "rate hike" (each headline was
+    # scored twice for one idea).
+    taken = []
+
+    def _free(pos, length):
+        if any(pos < e and pos + length > b for b, e in taken):
+            return False
+        taken.append((pos, pos + length))
+        return True
+
+    lexicon = [(kw, v, 1) for kw, v in BULLISH_KW.items()] + [(kw, v, -1) for kw, v in BEARISH_KW.items()]
+    lexicon.sort(key=lambda x: -len(x[0]))
+    for kw, v, sign in lexicon:
         for pos in _occurrences(kw):
-            if _is_negated(text, pos):
-                directional -= v * 0.9
+            if not _free(pos, len(kw)):
+                continue
+            if _is_negated(text, pos) or _is_post_negated(text, pos + len(kw)):
+                directional -= sign * v * 0.9
             else:
-                directional += v
-                if v >= 2 and kw not in top:
-                    top.append(f"+{kw}")
-    for kw, v in BEARISH_KW.items():
-        for pos in _occurrences(kw):
-            if _is_negated(text, pos):
-                directional += v * 0.9
-            else:
-                directional -= v
-                if v >= 2 and f"-{kw}" not in top:
-                    top.append(f"-{kw}")
+                directional += sign * v
+                tag = f"{'+' if sign > 0 else '-'}{kw}"
+                if v >= 2 and tag not in top:
+                    top.append(tag)
 
     # Input-cost spikes ("Diesel prices surge", "crude oil record high") are
     # inflationary margin pressure, NOT demand-driven optimism — but the generic
@@ -742,7 +900,7 @@ def _score(title: str, summary: str = "") -> tuple:
     _cost_spike = re.search(
         # \b…\b: "What's fuelling the rally" is not a fuel-price spike
         # (2026-09-30: two stock-rally headlines scored -3 BEARISH).
-        r"\b(diesel|petrol|fuel|crude oil?|brent|wti|opec|lpg|cng|natural gas|"
+        r"\b(diesel|petrol|fuel|crude(?: oil)?|brent|wti|opec|lpg|cng|natural gas|"
         r"oil prices|oil price|input costs?|gas prices?)\b"
         r"(?:[^.!?\n]{0,40})"
         r"(surge[sd]?|rally|record high|record rise|all-?time high|"
@@ -754,14 +912,28 @@ def _score(title: str, summary: str = "") -> tuple:
         r"rate cut|repo rate cut|cuts rate|rate cuts|stimulus|fiscal package|good monsoon",
         text,
     )
+    # A cost spike that appears only in the summary must not overturn a title
+    # that itself calls Indian equities higher (2026-10-09: "D-Street poised for
+    # positive start…" was forced BEARISH by a crude line in its recap).
+    _title_overrides = (
+        _cost_spike is not None
+        and _cost_spike.start(0) > len(title)
+        and _score(title)[1] > 0
+    )
     if (
         _cost_spike
         and not _is_negated(text, _cost_spike.start(0) + 1)
         and not _mitigated
+        and not _title_overrides
     ):
         directional = min(directional - 3.0, -2.0)
         if "-cost spike" not in top:
             top.append("-cost spike")
+
+    if _war_escalation(title):
+        directional = min(directional - 2.5, -2.5)
+        if "-war escalation" not in top:
+            top.append("-war escalation")
 
     net = round(directional, 1)
 
@@ -773,6 +945,16 @@ def _score(title: str, summary: str = "") -> tuple:
         r"recap|round-?up|here's? why|here's? is |what to expect|things to know|"
         r"morning digest|in 5 years|why the index|has underperformed|"
         r"underperformed|could not deliver",
+        title.lower(),
+    ):
+        net = max(-1.5, min(1.5, net))
+    # Roundups / stock-pick lists carry no market direction of their own —
+    # "Stocks in news: TCS, Adani…" and "Pre-market action: trade setup" were
+    # BEARISH −2 off one "fell" in the summary (2026-10-08 audit).
+    if re.search(
+        r"^stocks? in (the )?news|stocks? to (watch|buy)|stock recommendations|recommends (\w+ )?stocks|"
+        r"buy,? sell,? or hold|pre-market action|trade setup|trading guide|top picks|ask profit|"
+        r"stocks? that will be in focus|live updates",
         title.lower(),
     ):
         net = max(-1.5, min(1.5, net))
@@ -795,6 +977,14 @@ def _relevance(title: str, summary: str = "", cats: tuple = (), secs: tuple = ()
     zero impact — it can still appear under "All News" but never as a signal.
     """
     text = (title + " " + summary).lower()
+    # A worker's "day's earnings" is not corporate earnings
+    text = re.sub(r"\b(?:day['’]s|daily) earnings\b", "", text)
+
+    # A war escalation is market news even when it reads like a casualty
+    # story — "Missile strikes Riyadh airport; 12 killed" was dropped by the
+    # PERSONAL_ACCIDENT ("killed") noise rule (2026-10-11).
+    if _war_escalation(title):
+        return True, min(95, 60 + 4 * len(cats) + 4 * len(secs))
 
     for _grp, pat in NOISE_OVERRIDE_PATTERNS:
         if re.search(pat, text) and not re.search(_NOISE_MARKET_GUARD, text):
@@ -810,6 +1000,16 @@ def _relevance(title: str, summary: str = "", cats: tuple = (), secs: tuple = ()
                 mscore += w
 
     if mscore < 2 and not cats and not secs:
+        return False, 0
+    # A lone GEOPOLITICAL tag (war / military / sanctions) is market news only
+    # with a market word or a geography/commodity that moves Indian indices —
+    # "soldiers killed in Nigeria" is not (2026-10-08 audit).
+    if (
+        list(cats) == ["GEOPOLITICAL"] and not secs and mscore < 2
+        and not re.search(_GEO_MARKET_RE, text)
+    ):
+        return False, 0
+    if not cats and secs and mscore < 2 and not re.search(_CORP_SIGNAL_RE, text):
         return False, 0
 
     relevance = min(95, 30 + mscore * 5 + len(cats) * 4 + len(secs) * 4)
@@ -892,7 +1092,9 @@ def _categories(title: str, summary: str = "") -> list:
 
 def _sectors(title: str, summary: str = "") -> list:
     text = (title + " " + summary).lower()
-    return [sec for sec, pat in SECTOR_PATTERNS if re.search(pat, text)]
+    # Leading word boundary: "ev" matched inside "revenue"/"level" (→ AUTO) on
+    # 2026-10-07. Start-only so stems still match ("pharma" → "pharmaceutical").
+    return [sec for sec, pat in SECTOR_PATTERNS if re.search(rf"\b(?:{pat})", text)]
 
 
 def _high_impact(title: str, summary: str = "") -> bool:
@@ -1023,6 +1225,24 @@ def classify_news_state(articles: list, health: Optional[dict] = None) -> str:
     return NEWS_STATE_AVAILABLE
 
 
+# A feed that still answers 200 but has published nothing for this long is
+# frozen, not healthy (MoneyControl MCtopnews served only 2016 items). Long
+# enough that a normal weekend / holiday gap never trips it.
+FEED_STALE_HOURS = 72
+
+
+def _entry_time(entry) -> Optional[datetime]:
+    """Publication time from the entry itself, or None (no now() fallback)."""
+    for field in ("published_parsed", "updated_parsed"):
+        t = getattr(entry, field, None)
+        if t:
+            try:
+                return datetime.utcfromtimestamp(calendar.timegm(t)).replace(tzinfo=pytz.UTC)
+            except Exception:
+                pass
+    return None
+
+
 def _fetch_feed(feed_cfg: dict):
     """Fetch + parse a single RSS feed.
 
@@ -1051,14 +1271,26 @@ def _fetch_feed(feed_cfg: dict):
                     "article_count": 0,
                 },
             )
+        # Not every feed lists newest first (CNBC TV18 mixes them), and only
+        # the first 25 entries are read — sort so the latest stories are kept.
+        feed.entries = sorted(
+            feed.entries or [],
+            key=lambda e: _entry_time(e) or UNKNOWN_PUBLISHED_FLOOR,
+            reverse=True,
+        )
+        newest = _entry_time(feed.entries[0]) if feed.entries else None
+        if newest and timezone.now() - newest > timedelta(hours=FEED_STALE_HOURS):
+            status, detail = "STALE", f"no new items since {newest:%Y-%m-%d %H:%M} UTC"
+        else:
+            status, detail = "OK", ""
         return (
             feed_cfg,
             feed,
             {
                 "source": name,
-                "status": "OK",
-                "detail": "",
-                "article_count": len(feed.entries or []),
+                "status": status,
+                "detail": detail,
+                "article_count": len(feed.entries),
             },
         )
     except Exception as e:
@@ -1077,10 +1309,25 @@ def _fetch_feed(feed_cfg: dict):
         )
 
 
+# Newest-first cap on the bundle. 80 fitted 36 h; a weekend window (Fri 15:30
+# → Mon 09:15 ≈ 66 h) needs more room or Friday stories fall off the end.
+ARTICLE_CAP = 300
+
+
 def fetch_articles() -> list:
     """Fetch articles from all RSS feeds (concurrent) with dedup + recency filter."""
     socket.setdefaulttimeout(12)  # bound each feed — no more long page hangs
     cutoff = timezone.now() - timedelta(hours=36)
+    # Over a weekend / holiday the window must reach back to the last Indian
+    # close: a 36 h window dropped Friday-evening stories on Sunday (bearish
+    # count 9 → 6 between morning and evening, 2026-10-11) while the
+    # position they affect was still open.
+    try:
+        from marketdata.overnight_monitor import last_india_close
+
+        cutoff = min(cutoff, last_india_close() - timedelta(hours=1))
+    except Exception:
+        pass
 
     feed_sets = []
     health_rows = []
@@ -1122,6 +1369,14 @@ def fetch_articles() -> list:
                 secs = _sectors(title, summary)
 
                 rel_ok, rel = _relevance(title, summary, tuple(cats), tuple(secs))
+                # World feeds are mostly non-market stories; storing them would
+                # push Indian market news out of the 80-article bundle. Keep
+                # only stories with a market category or market vocabulary
+                # (a loose sector tag alone let a celebrity's island purchase in).
+                if feed_cfg.get("market_only") and not (
+                    rel_ok and (cats or re.search(_NOISE_MARKET_GUARD, (title + " " + summary).lower()))
+                ):
+                    continue
                 if not rel_ok:
                     # Non-market noise (sports/politics/crime/entertainment…)
                     # is demoted to neutral so it can never masquerade as a
@@ -1168,7 +1423,7 @@ def fetch_articles() -> list:
     articles.sort(
         key=lambda x: x.get("published_at") or UNKNOWN_PUBLISHED_FLOOR, reverse=True
     )
-    return articles[:80]
+    return articles[:ARTICLE_CAP]
 
 
 def _compute_sentiment(articles: list) -> dict:
@@ -1250,6 +1505,7 @@ def _get_alert(articles: list) -> Optional[dict]:
 # headline can't flip the call every 60s poll — the decision stays stable and
 # actionable through the trading session.
 NEWS_VERDICT_WINDOW = timedelta(hours=6)
+THEME_VOTE_CAP = 3.0   # max verdict votes one theme (category) can add per side
 
 
 def compute_option_verdict(articles: list, sentiment: Optional[dict] = None) -> dict:
@@ -1284,8 +1540,22 @@ def compute_option_verdict(articles: list, sentiment: Optional[dict] = None) -> 
             return 1.0
         return 0.5
 
-    bull = sum(_vote_weight(a) for a in window if a.get("sentiment") == "BULLISH")
-    bear = sum(_vote_weight(a) for a in window if a.get("sentiment") == "BEARISH")
+    # One event, many write-ups: on the 2026-10-07 RBI hike ten outlets'
+    # versions of the same story were ten bearish votes → "BUY PUT 90/100
+    # STRONG". Votes are pooled by the story's primary category and each
+    # category contributes at most THEME_VOTE_CAP per side.
+    def _side_votes(side):
+        pools = {}
+        for i, a in enumerate(window):
+            if a.get("sentiment") != side:
+                continue
+            cats = [c for c in (a.get("categories") or []) if c in CATEGORY_IMPACT]
+            key = max(cats, key=lambda c: CATEGORY_IMPACT[c]) if cats else i   # uncategorised: own vote
+            pools[key] = pools.get(key, 0.0) + _vote_weight(a)
+        return round(sum(min(v, THEME_VOTE_CAP) for v in pools.values()), 1)
+
+    bull = _side_votes("BULLISH")
+    bear = _side_votes("BEARISH")
 
     edge = round(bull - bear, 1)
     ratio = round(bull / max(bear, 1), 1)
@@ -1381,6 +1651,114 @@ def compute_option_verdict(articles: list, sentiment: Optional[dict] = None) -> 
     }
 
 
+def build_option_trade_plan(verdict: dict, opt_snapshot: Optional[dict] = None, index="NIFTY"):
+    """Turn the news option-buyer verdict into a concrete, trade-ready plan.
+
+    The verdict only says "BUY CE/PE"; this adds the actual numbers a buyer
+    needs — strike (ATM on the canonical step), evolved-ATM premium, SL/T1/T2
+    in price AND per-lot rupee terms, and R:R — using the same conventions as
+    the daily-setup page (SL = premium -25%, T1 = +35%, T2 = +65%, force-exit
+    intraday).
+
+    Spot + premium come from the live chain snapshot when the market is open;
+    off-hours (cold chain cache) it falls back to the last stored daily close
+    + a Black-Scholes ATM estimate + the canonical NSE expiry calendar, so the
+    page stays a useful next-session planner instead of a dead card. The
+    `source` field says which path was used so nobody mistakes an estimate for
+    a live quote. WAIT verdicts produce no plan (None).
+
+    Returns None when there is no actionable direction or no spot to build on.
+    """
+    if not verdict or verdict.get("action") not in ("BUY_CE", "BUY_PE"):
+        return None
+    side = "CE" if verdict["action"] == "BUY_CE" else "PE"
+
+    spot = None
+    if opt_snapshot and opt_snapshot.get("spot"):
+        try:
+            spot = float(opt_snapshot.get("spot"))
+        except (TypeError, ValueError):
+            spot = None
+        source = "live"
+        try:
+            vix = float(opt_snapshot.get("vix") or 0) or 15.0
+        except (TypeError, ValueError):
+            vix = 15.0
+    else:
+        source = "estimated"
+        vix = 15.0
+        try:
+            from marketdata.models import MarketRecord
+
+            rec = (
+                MarketRecord.objects.filter(index=index.upper(), interval="1d")
+                .order_by("-date")
+                .first()
+            )
+            if rec and rec.close:
+                spot = float(rec.close)
+        except Exception:
+            spot = None
+    if not spot or spot <= 0:
+        return None
+
+    try:
+        from marketdata.models import get_index_config, get_next_expiry
+
+        cfg = get_index_config(index.upper())
+        step = int(cfg.get("strike_step") or 50)
+        lot = int(cfg.get("lot_size") or 65)
+        expiry = get_next_expiry(index.upper())
+    except Exception:
+        return None
+    dte = max((expiry - timezone.localdate()).days, 1)
+    atm = int(round(spot / step) * step)
+
+    try:
+        from marketdata.harmonics_engine import _atm_premium_estimate
+
+        prem = round(max(float(_atm_premium_estimate(spot, vix, dte)), 30.0), 1)
+    except Exception:
+        prem = None
+    if not prem:
+        return None
+
+    entry_lo = round(prem * 0.95, 1)
+    entry_hi = round(prem * 1.05, 1)
+    stop_loss = round(prem * 0.75, 1)
+    target1 = round(prem * 1.35, 1)
+    target2 = round(prem * 1.65, 1)
+    risk = prem - stop_loss
+    rr = round((target1 - prem) / risk, 2) if risk else 0.0
+
+    return {
+        "index": index.upper(),
+        "side": side,
+        "action_key": verdict["action"],
+        "source": source,
+        "spot": round(spot, 2),
+        "atm": atm,
+        "expiry_date": expiry,
+        "dte": dte,
+        "vix_used": round(vix, 1),
+        "premium": prem,
+        "entry_lo": entry_lo,
+        "entry_hi": entry_hi,
+        "stop_loss": stop_loss,
+        "target1": target1,
+        "target2": target2,
+        "capital_lot": round(prem * lot),
+        "risk_lot": round(risk * lot),
+        "t1_gain_lot": round((target1 - prem) * lot),
+        "rr": rr,
+        "note": (
+            "LIVE chain premium — recheck strike liquidity before entry."
+            if source == "live"
+            else "ESTIMATED off-hours (last close + Black-Scholes). Confirm premium at the open before bidding."
+        ),
+    }
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 
@@ -1436,6 +1814,62 @@ def build_news_state(articles: list, sentiment: dict, health: Optional[dict] = N
         "source_health": health,
         "version": NEWS_STATE_VERSION,
         "computed_at": timezone.now().isoformat(),
+    }
+
+
+# Strong-headline cut for the "news against this call" caution — the level at
+# which a single story is labelled directional with conviction (a war
+# escalation scores −2.5, an input-cost spike −3).
+NEWS_AGAINST_MIN_SCORE = 2.5
+
+
+def news_against_call(side: str, articles: Optional[list] = None, limit: int = 3) -> Optional[dict]:
+    """Strong market news pointing AGAINST a CE / PE call, or None.
+
+    DISPLAY ONLY (2026-10-11): War Room / Swing Brief show it as a caution
+    beside the call. It never changes a signal, confidence or trade level —
+    feeding news into the engines is a separate, backtested decision.
+    Reads the cached bundle only (Celery refreshes it every 3 min), so a page
+    view never triggers an RSS fetch.
+    """
+    if side not in ("CE", "PE"):
+        return None
+    if articles is None:
+        try:
+            articles = (cache.get(CACHE_KEY_BUNDLE) or {}).get("articles") or []
+            try:   # display-only caution: Claude's read once done (news_verdict)
+                from marketdata.news_verdict import overlay
+
+                articles = overlay(articles)
+            except Exception:
+                pass
+        except Exception:
+            return None
+    against_dir, for_dir = ("BEARISH", "BULLISH") if side == "CE" else ("BULLISH", "BEARISH")
+    strong = [
+        a for a in articles
+        if a.get("is_market_relevant") and abs(float(a.get("score") or 0)) >= NEWS_AGAINST_MIN_SCORE
+    ]
+    against = [a for a in strong if a.get("sentiment") == against_dir]
+    supporting = [a for a in strong if a.get("sentiment") == for_dir]
+    if len(against) <= len(supporting):
+        return None
+    against.sort(key=lambda a: (-(a.get("impact") or 0), -abs(float(a.get("score") or 0))))
+    word = "bearish" if side == "CE" else "bullish"
+    n = len(against)
+    return {
+        "side": side,
+        "count": n,
+        "supporting": len(supporting),
+        "text": (
+            f"{n} strong {word} headline{'s' if n != 1 else ''} against this {side}"
+            + (f" (vs {len(supporting)} supporting)" if supporting else "")
+            + ". The signal doesn't use news — trade it with these rules:"
+        ),
+        "items": [
+            {"title": a.get("title", ""), "url": a.get("url", ""), "source": a.get("source", "")}
+            for a in against[:limit]
+        ],
     }
 
 

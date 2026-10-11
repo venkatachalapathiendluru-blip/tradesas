@@ -138,14 +138,16 @@ def test_loss_note_below_entry_low_not_stop_loss_hit():
     from accounts.tasks import resolve_signal_outcomes
     from datetime import date
 
-    sig = _pending_signal(entry_lo=100, entry_hi=110, sl=80, t1=140, t2=170)
+    # SL 95 sits inside the 12% intraday cap (mid 105 → ≥92.4); close 97 is
+    # between SL and entry_lo
+    sig = _pending_signal(entry_lo=100, entry_hi=110, sl=95, t1=140, t2=170)
     future_exp = date(2026, 10, 5)
 
     with patch("optionchain.services._fetch_live_spot_and_vix",
                return_value=(23000.0, 13.0)), \
          patch("optionchain.services._next_expiry", return_value=future_exp), \
          patch("accounts.tasks._check_intraday_sl_hit", return_value=(False, None)), \
-         patch("accounts.tasks._live_strike_ltp", return_value=90.0):
+         patch("accounts.tasks._live_strike_ltp", return_value=97.0):
         resolve_signal_outcomes()
 
     sig.refresh_from_db()

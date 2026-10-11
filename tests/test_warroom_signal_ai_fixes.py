@@ -36,7 +36,18 @@ from marketdata.signal_guard import check_cache_health
 _FIXED_IST = _dt.datetime(2026, 9, 10, 11, 0, tzinfo=_dt.timezone(_dt.timedelta(hours=5, minutes=30)))
 
 
-class _FakeDt(_dt.datetime):
+class _FakeDtMeta(type):
+    # Real datetimes must still pass isinstance(x, datetime.datetime) while the
+    # module attribute is patched — otherwise Django's DateTimeField treats them
+    # as plain dates, truncates them to naive midnight (and warns).
+    def __instancecheck__(cls, obj):
+        return isinstance(obj, _REAL_DATETIME)
+
+
+_REAL_DATETIME = _dt.datetime
+
+
+class _FakeDt(_dt.datetime, metaclass=_FakeDtMeta):
     """datetime.datetime.now() that reports a fixed in-market IST time.
 
     _finalize_signal_cards freezes all ACTIVE cards to WAIT history when the
@@ -123,6 +134,14 @@ class TestSignalStateApiTradeAction:
             lambda index: self._engine_signal_conf55(),
         )
         user = get_user_model().objects.create_user(username="poll_test", password="pw")
+        # live signals are a paid feature (marketdata.live_lock): this test is about a PAID viewer
+        import datetime as _d
+
+        from accounts.models import Subscription
+        from django.utils import timezone as _tz
+
+        Subscription.objects.update_or_create(
+            user=user, defaults={"plan": "monthly", "status": "active", "active_until": _tz.now() + _d.timedelta(days=5)})
         req = RequestFactory().get("/marketdata/api/signal-state/?index=NIFTY")
         req.user = user
 

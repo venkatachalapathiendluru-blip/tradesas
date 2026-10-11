@@ -17,13 +17,18 @@ urlpatterns = [
     path("sensex/", RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="sensex_list"),
     # Historical OHLCV data listing with filters (NIFTY/SENSEX/BANKNIFTY)
     path("history/", views.history_view, name="history_view"),
-    path("accordion/<int:rec_id>/<str:interval>/",
-        RedirectView.as_view(url="/marketdata/war-room/", permanent=True), name="accordion_view"),
+    # Session-row 1H/30M drill-down on the History page. Was pointed at a
+    # permanent War Room redirect in 5ad8ba5, so the row injected the whole
+    # War Room page instead of the bars (2026-10-09).
+    path("accordion/<int:rec_id>/<str:interval>/", views.accordion_view, name="accordion_view"),
     # Summary popup (multi-language)
     path("summary_api", views.summary_api, name="summary_api"),
     path("news/", views.news_page, name="news_page"),
     path("news/board/", views.news_board_ajax, name="news_board_ajax"),
+    path("news/bullets/", views.news_bullets, name="news_bullets"),
     path("news/predict/api/", views.news_predict_api, name="news_predict_api"),
+    path("news/position/api/", views.news_position_api, name="news_position_api"),
+    path("news/track-record/", views.news_track_record, name="news_track_record"),
     path("news/sector-sentiment/", views.sector_sentiment_view, name="sector_sentiment"),
     path("sector-screener/", views.sector_screener_view, name="sector_screener"),
     path("news/update/", views.update_news, name="update_news"),
@@ -31,6 +36,7 @@ urlpatterns = [
     path("news/ai/sentiment-stats/", ai_studio_views.news_sentiment_stats, name="news_sentiment_stats"),
     path("news/ai/latest-alert/", ai_studio_views.latest_news_alert, name="latest_news_alert"),
     path("api/news/", views.news_api, name="news_api"),
+    path("api/news-counts/", views.news_counts_api, name="news_counts_api"),
     path("api/news/v2/", news_analysis_v2_api, name="news_analysis_v2_api"),
     # News AI Intelligence — read-only, informational summaries (never a signal)
     path("api/news-ai/", news_ai_api, name="news_ai_api"),
@@ -125,6 +131,8 @@ urlpatterns = [
     # ── Swing Brief (overnight hold plan) ──────────────────────────
     path("swing-brief/", views.night_plan_view, name="night_plan"),
     path("api/night-plan/", views.night_plan_api, name="night_plan_api"),
+    path("api/overnight-monitor/", views.overnight_monitor_api, name="overnight_monitor_api"),
+    path("api/feed-health/", views.feed_health_api, name="feed_health_api"),
     # ── Strategy Lab (backtest engine) ──────────────────────────────
     path("strategy-lab/", views.backtest_view, name="backtest"),
     path("api/backtest/run/", views.backtest_run_api, name="backtest_run_api"),

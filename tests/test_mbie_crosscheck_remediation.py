@@ -308,7 +308,7 @@ def test_volume_z_falls_back_to_tape_volume_when_index_volume_is_zero():
 
 
 def test_cvd_net_z_is_emitted_and_leak_safe():
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timezone
 
     from mbie.similarity import _cvd_net_z
 

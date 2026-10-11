@@ -109,6 +109,8 @@ def dispatch_opted_in_signal(sig) -> bool:
         return False
     if not sig.expiry or not str(sig.instrument_key or "").strip():
         return False  # fan-outs fail closed without exact contract identity
+    if str(sig.reason or "").startswith("[DUP-CONTRACT #"):
+        return False  # same contract another engine already called (secondary_signal_tasks)
     if not opted_in_profiles_exist(src):
         return False
 

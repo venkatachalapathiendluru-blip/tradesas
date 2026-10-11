@@ -450,7 +450,8 @@ def test_crude_cost_spike_rule_unchanged():
 def test_gift_nifty_weak_opening_bear_rests_on_index_evidence():
     sent, pts, reason = _score(GIFT_WEAK_TITLE, GIFT_WEAK_SUMMARY)
     assert sent == "BEARISH"
-    assert pts == -2 * news_engine.BEARISH_KW["weak"]   # two "weak" hits on Sensex/Nifty
+    # "weak opening" (title) + "weak start" (summary): pre-open gap calls on Sensex/Nifty
+    assert pts == -(news_engine.BEARISH_KW["weak opening"] + news_engine.BEARISH_KW["weak start"])
     assert "geopolitical" not in reason
 
 
@@ -461,3 +462,51 @@ def test_d_street_summary_evidence_still_scores():
     )
     title = "D-Street set for a cautious opening as GIFT Nifty signals muted start"
     assert _score(title, summary) == ("BEARISH", -news_engine.BEARISH_KW["fell"], "-fell")
+
+
+# ── pre-open gap calls (2026-10-09 audit) ────────────────────────────────────
+
+
+def test_positive_start_headline_not_flipped_by_summary_crude_recap():
+    # Title calls the open higher; the summary recaps yesterday's crude jump.
+    # The summary-only cost spike must not overturn the title (was −2.5 BEARISH).
+    sent, pts, reason = _score(
+        "D-Street poised for positive start as GIFT Nifty signals gains",
+        "Benchmark indices encountered significant pressure as both US bond yields "
+        "and crude oil prices climbed above $104 per barrel.",
+    )
+    assert sent == "BULLISH" and pts > 0
+    assert "cost spike" not in reason
+
+
+def test_gap_call_phrases_are_symmetric():
+    assert _score("Nifty set for positive start")[0] == "BULLISH"
+    assert _score("Nifty set for negative start")[0] == "BEARISH"
+    assert (news_engine.BULLISH_KW["gap-up"] == news_engine.BEARISH_KW["gap-down"])
+
+
+def test_title_cost_spike_still_bearish_despite_gap_call_elsewhere():
+    # The override relaxation applies only to a summary-only spike.
+    assert _score("Crude oil prices surge, GIFT Nifty signals positive start")[0] != "BULLISH"
+
+
+def test_open_in_green_counts_only_for_indian_equity():
+    assert _score("Nifty, Sensex set to open in green")[1] > 0
+    assert _score("Sensex, Nifty likely to open lower")[0] == "BEARISH"
+    assert _score("Gold opens higher on Fed bets")[1] == 0     # not NIFTY evidence
+
+
+def test_asian_stocks_open_lower_is_bearish_cue():
+    assert _score("Asian stocks open lower as AI spending doubts hit Wall Street")[0] == "BEARISH"
+
+
+def test_crude_spikes_without_oil_word_is_cost_spike():
+    # `crude oil?` only matched "crude oi…"; "crude spikes" scored 0 (2026-10-09).
+    sent, _, reason = _score("Wall St turns lower as crude spikes, chip stocks weigh")
+    assert sent == "BEARISH" and "cost spike" in reason
+
+
+def test_figurative_deal_drought_is_not_rainfall_risk():
+    assert _score("Japan Deal Drought Cuts IPO Fundraising to Lowest in 14 Years")[1] == 0
+    assert "MONSOON" not in news_engine._categories("Japan Deal Drought Cuts IPO Fundraising")
+    assert _score("Monsoon drought hits kharif sowing")[0] == "BEARISH"

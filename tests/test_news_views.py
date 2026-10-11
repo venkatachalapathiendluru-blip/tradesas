@@ -471,6 +471,21 @@ def test_ai_analyze_fallback_is_provenance_marked(auth_client, monkeypatch):
     assert data["authoritative_for_trading"] is False
 
 
+def test_ai_analyze_allows_anonymous_rule_only(client):
+    """Guests on the public news page must get rule-based analysis, never a redirect."""
+    resp = client.post(
+        reverse("ai_analyze_news"),
+        data='{"headline": "Nifty rallies", "summary": "Broad buying."}',
+        content_type="application/json",
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["fallback"] is True
+    assert data["provenance"]["method"] == "RULE_WATCHDOG"
+    assert data["authoritative_for_trading"] is False
+    assert data["scope"] == "ARTICLE ADVISORY"
+
+
 def test_ai_analyze_requires_headline(auth_client):
     resp = auth_client.post(
         reverse("ai_analyze_news"),
@@ -485,3 +500,168 @@ def test_ai_analyze_rejects_invalid_json(auth_client):
         reverse("ai_analyze_news"), data="not json", content_type="application/json"
     )
     assert resp.status_code == 400
+
+
+# ── after-market-close visibility (time-aware feed default) ─────────────────
+
+
+def test_news_impact_default_is_all_news_after_hours(monkeypatch):
+    """With no ?impact= param after the close, the full feed (not high-impact
+    only) must be the default so evening/overnight stories are never hidden."""
+    from django.test import RequestFactory
+
+    from marketdata import views
+
+    monkeypatch.setattr(views, "_is_market_open_ist", lambda: False)
+    req = RequestFactory().get("/marketdata/news/")
+    assert views._news_impact_from_request(req) is False
+    assert views._news_default_high_impact() is False
+
+
+def test_news_impact_default_is_high_impact_during_hours(monkeypatch):
+    from django.test import RequestFactory
+
+    from marketdata import views
+
+    monkeypatch.setattr(views, "_is_market_open_ist", lambda: True)
+    req = RequestFactory().get("/marketdata/news/")
+    assert views._news_impact_from_request(req) is True
+    assert views._news_default_high_impact() is True
+
+
+def test_news_explicit_impact_param_overrides_time_default(monkeypatch):
+    from django.test import RequestFactory
+
+    from marketdata import views
+
+    monkeypatch.setattr(views, "_is_market_open_ist", lambda: True)
+    assert views._news_impact_from_request(
+        RequestFactory().get("/marketdata/news/?impact=0")
+    ) is False
+    monkeypatch.setattr(views, "_is_market_open_ist", lambda: False)
+    assert views._news_impact_from_request(
+        RequestFactory().get("/marketdata/news/?impact=1")
+    ) is True
+
+
+# ── option-buyer trade plan (verdict → concrete strike/premium/SL/T1/T2) ────
+
+
+class _PlanRec:
+    close = 22776.10
+
+
+class _PlanQuery:
+    def filter(self, *a, **k):
+        return self
+
+    def order_by(self, *a, **k):
+        return self
+
+    def first(self):
+        return _PlanRec()
+
+
+class _PlanEmpty:
+    def first(self):
+        return None
+
+
+class _PlanMarketRecord:
+    def __init__(self, q):
+        self.objects = q
+
+
+def test_trade_plan_none_for_wait_or_no_spot(monkeypatch):
+    """WAIT verdicts and missing spot must yield no plan — nothing to act on."""
+    from marketdata import models
+    from marketdata.news_engine import build_option_trade_plan
+
+    assert build_option_trade_plan({"action": "WAIT"}, None, "NIFTY") is None
+
+    monkeypatch.setattr(
+        models, "MarketRecord", _PlanMarketRecord(_PlanEmpty())
+    )
+    assert build_option_trade_plan({"action": "BUY_CE"}, None, "NIFTY") is None
+
+
+def test_trade_plan_estimated_off_hours_uses_last_close(monkeypatch):
+    """Cold chain cache → last stored NIFTY daily close + BS estimate, with the
+    plan clearly marked ESTIMATED so nobody mistakes it for a live quote."""
+    from marketdata import models
+    from marketdata.news_engine import build_option_trade_plan
+
+    monkeypatch.setattr(models, "MarketRecord", _PlanMarketRecord(_PlanQuery()))
+
+    plan = build_option_trade_plan({"action": "BUY_CE"}, None, "NIFTY")
+
+    assert plan is not None
+    assert plan["source"] == "estimated"
+    assert plan["side"] == "CE"
+    assert plan["spot"] == 22776.10
+    assert plan["atm"] > 0 and plan["atm"] % 50 == 0  # NIFTY 50-step
+    assert plan["premium"] >= 30.0
+    # Same conventions as the daily-setup page.
+    assert plan["stop_loss"] == round(plan["premium"] * 0.75, 1)
+    assert plan["target1"] == round(plan["premium"] * 1.35, 1)
+    assert plan["target2"] == round(plan["premium"] * 1.65, 1)
+    assert plan["risk_lot"] > 0
+    assert plan["t1_gain_lot"] > 0
+    assert plan["rr"] == 1.4
+
+
+def test_trade_plan_live_uses_chain_snapshot():
+    """Warm chain cache → live spot/vix drive the premium, tagged LIVE."""
+    from marketdata.news_engine import build_option_trade_plan
+
+    plan = build_option_trade_plan(
+        {"action": "BUY_PE", "action_label": "BUY PUT · PE"},
+        {"spot": 22790.5, "vix": 13.8},
+        "NIFTY",
+    )
+    assert plan is not None
+    assert plan["source"] == "live"
+    assert plan["side"] == "PE"
+    assert plan["spot"] == 22790.5
+    assert plan["vix_used"] == 13.8
+
+
+# ── Live header count + in-place filters (2026-10-09 redesign) ───────────────
+
+
+def test_news_counts_api_returns_header_counts(auth_client, monkeypatch):
+    bundle = {
+        "articles": [],
+        "sentiment": {"bull_count": 3, "bear_count": 5, "neutral_count": 40},
+        "total_count": 48,
+    }
+    monkeypatch.setattr(news_engine, "get_news_intelligence", lambda force=False: bundle)
+    resp = auth_client.get(reverse("news_counts_api"))
+    assert resp.status_code == 200
+    assert resp.json() == {"bull": 3, "bear": 5, "neutral": 40, "total": 48}
+
+
+def test_news_counts_api_is_public_like_the_board(db, monkeypatch):
+    # The news page and board are public; a login redirect here made the header
+    # poll silently fail for signed-out viewers (2026-10-09 browser check).
+    bundle = {"articles": [], "sentiment": {"bull_count": 1, "bear_count": 2, "neutral_count": 3}, "total_count": 6}
+    monkeypatch.setattr(news_engine, "get_news_intelligence", lambda force=False: bundle)
+    resp = Client().get(reverse("news_counts_api"))
+    assert resp.status_code == 200 and resp.json()["bear"] == 2
+    # Cached read only: a refresh param must never force an RSS fetch.
+    calls = []
+    monkeypatch.setattr(news_engine, "get_news_intelligence", lambda force=False: calls.append(force) or bundle)
+    Client().get(reverse("news_counts_api") + "?refresh=1")
+    assert calls == [False]
+
+
+def test_news_page_feed_and_header_hooks_present(auth_client):
+    html = auth_client.get(reverse("news_page")).content.decode()
+    # Header chip carries ids so the 60s poll can update it without a reload.
+    for hook in ('id="tkNewsBull"', 'id="tkNewsBear"', 'id="mtNewsBull"', 'id="mtNewsBear"'):
+        assert hook in html
+    # The filter bar lives inside the swappable feed card (in-place filters).
+    feed_at = html.find('id="nwFeed"')
+    assert feed_at != -1
+    assert html.find('class="nw-filterbar"', feed_at) != -1
+    assert html.find('class="nw-search"', feed_at) != -1

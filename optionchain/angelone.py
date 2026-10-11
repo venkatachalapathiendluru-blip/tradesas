@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import threading
+import re
 import time
 import datetime
 import requests
@@ -79,6 +80,17 @@ def _get_credentials() -> Optional[Dict]:
 _login_lock = threading.Lock()  # single-flight: never queue behind another login
 _login_failed_at = 0.0  # last failed attempt (epoch)
 _LOGIN_BACKOFF = 120  # seconds to skip attempts after a failure
+_AUTH_FAIL_BACKOFF = 30 * 60  # rejected credentials won't fix themselves in 2 min
+_LOGIN_FAIL_KEY = "angelone:login_failed"
+
+
+def _mark_login_failed(seconds):
+    try:
+        from django.core.cache import cache as _dj_cache
+
+        _dj_cache.set(_LOGIN_FAIL_KEY, 1, seconds)
+    except Exception:
+        pass
 
 
 def _login() -> Optional[object]:
@@ -98,6 +110,16 @@ def _login() -> Optional[object]:
 
     if now - _login_failed_at < _LOGIN_BACKOFF:
         return None  # recent failure — don't hammer a broken path
+    # Shared across processes: with ~11 Daphne/Celery processes each keeping its
+    # own 120 s back-off, rejected credentials were retried several times a
+    # minute (account-lock risk). A credentials rejection backs off for 30 min.
+    try:
+        from django.core.cache import cache as _dj_cache
+
+        if _dj_cache.get(_LOGIN_FAIL_KEY):
+            return None
+    except Exception:
+        pass
 
     if not _login_lock.acquire(blocking=False):
         return None  # another thread is importing/logging in — don't wait for it
@@ -115,9 +137,12 @@ def _login() -> Optional[object]:
             logger.info("Angel One SmartAPI session established.")
             return obj
         _login_failed_at = time.time()
-        logger.warning("Angel One login failed: %s", resp.get("message"))
+        _msg = str(resp.get("message") or "")
+        _mark_login_failed(_AUTH_FAIL_BACKOFF if re.search(r"invalid|totp|password|credential", _msg, re.I) else _LOGIN_BACKOFF)
+        logger.warning("Angel One login failed: %s", _msg)
     except Exception as e:
         _login_failed_at = time.time()
+        _mark_login_failed(_LOGIN_BACKOFF)
         logger.debug("Angel One login error: %s", e)
     finally:
         _login_lock.release()

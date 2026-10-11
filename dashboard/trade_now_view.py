@@ -375,8 +375,32 @@ def live_price_api(request):
     return JsonResponse(result)
 
 
+_TRADE_NOW_CACHE_KEY = "trade_now_api:payload"
+_TRADE_NOW_CACHE_TTL = 8  # page polls every 10 s; payload is the same for all users
+_trade_now_lock = threading.Lock()
+
+
 @require_GET
 def trade_now_api(request):
+    # Each build makes ~7 blocking yfinance calls (1–5 s), so every open tab
+    # shares one cached payload and concurrent misses wait for one rebuild.
+    from django.core.cache import cache
+    from django.http import HttpResponse
+
+    body = cache.get(_TRADE_NOW_CACHE_KEY)
+    if body is None:
+        with _trade_now_lock:
+            body = cache.get(_TRADE_NOW_CACHE_KEY)
+            if body is None:
+                resp = _build_trade_now(request)
+                if resp.status_code != 200:
+                    return resp
+                body = resp.content
+                cache.set(_TRADE_NOW_CACHE_KEY, body, _TRADE_NOW_CACHE_TTL)
+    return HttpResponse(body, content_type="application/json")
+
+
+def _build_trade_now(request):
     try:
         import yfinance as yf
         import pandas as pd
@@ -458,15 +482,18 @@ def trade_now_api(request):
                 h_today = h5.tail(20)
 
             c5 = h_today["Close"]
+            # yfinance baseline first; the live quote below refines it
+            open_ = float(h_today["Open"].iloc[0])
+            day_hi = float(h_today["High"].max())
+            day_lo = float(h_today["Low"].min())
+            prev_close = float(h1d["Close"].iloc[-2]) if len(h1d) > 1 else None
             # Use get_index_quote for freshest spot price (NSE API for NIFTY/BNF)
             try:
                 from marketdata.free_live_data import get_index_quote
 
                 q = get_index_quote(name)
                 spot = float(q.get("price", 0)) or float(c5.iloc[-1])
-                prev_close = float(q.get("prev_close", 0)) or (
-                    float(h1d["Close"].iloc[-2]) if len(h1d) > 1 else spot
-                )
+                prev_close = float(q.get("prev_close", 0)) or prev_close
                 # Also update day hi/lo from live data
                 if q.get("high"):
                     day_hi = max(day_hi, float(q["high"]))
@@ -483,10 +510,8 @@ def trade_now_api(request):
                     if not h1m_today.empty
                     else float(c5.iloc[-1])
                 )
-            open_ = float(h_today["Open"].iloc[0])
-            day_hi = float(h_today["High"].max())
-            day_lo = float(h_today["Low"].min())
-            prev_close = float(h1d["Close"].iloc[-2]) if len(h1d) > 1 else spot
+            if not prev_close:
+                prev_close = spot
 
             gap = spot - prev_close
             gap_pct = gap / prev_close * 100
@@ -757,12 +782,6 @@ def trade_now_api(request):
 
             # ── Trigger levels for WAIT state ──────────────────────────────
             # When WAIT, tell user exactly what price to watch to enter
-            trigger_ce = (
-                int(oc_resistance) if "oc_resistance" in dir() else int(atm + step * 2)
-            )
-            trigger_pe = (
-                int(oc_support) if "oc_support" in dir() else int(atm - step * 2)
-            )
             # Simple: resistance = trigger for CE, support = trigger for PE
             trigger_ce = int(atm + step)
             trigger_pe = int(atm - step)

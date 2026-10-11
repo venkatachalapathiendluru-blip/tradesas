@@ -120,6 +120,22 @@ def _news_flow_after_refresh(bundle):
         logger.warning("news_flow persist failed: %s", exc)
         return
     try:
+        # New stories wait for Claude's read (marketdata/news_verdict.py);
+        # the code score stands in until then.
+        from marketdata.news_verdict import enqueue as _verdict_enqueue
+
+        _verdict_enqueue()
+    except Exception as exc:
+        logger.warning("news verdict enqueue failed: %s", exc)
+    try:
+        # Close → open window for the News page, rebuilt from the rows just stored
+        from marketdata.news_since_close import build as _since_close
+
+        for _idx in ("NIFTY", "BANKNIFTY", "SENSEX"):   # News page + War Room tabs
+            _since_close(index=_idx, force=True)
+    except Exception as exc:
+        logger.warning("news since close prewarm failed: %s", exc)
+    try:
         classify_news_llm.delay()  # separate task: a slow LLM never blocks the refresh
     except Exception as exc:
         logger.warning("news_llm dispatch failed: %s", exc)
@@ -187,6 +203,22 @@ def localize_news_ai(briefing_id, lang="en"):
     return localize_summary(briefing_id, lang)
 
 
+@shared_task(
+    name="marketdata.pretranslate_news_ai",
+    soft_time_limit=120,
+    time_limit=150,
+    max_retries=0,
+    # Background pre-translation (on arrival + 10-min sweep). Own rate bucket
+    # so it never queues ahead of a reader's language switch; 6/m + the
+    # reader's 12/m ≈ 36 calls/min, inside the NVIDIA free tier (~40/min).
+    rate_limit="6/m",
+)
+def pretranslate_news_ai(briefing_id, lang="te"):
+    from marketdata.news_ai.service import localize_summary
+
+    return localize_summary(briefing_id, lang)
+
+
 @shared_task(name="marketdata.pretranslate_news_sweep", soft_time_limit=60, time_limit=90)
 def pretranslate_news_sweep():
     """Store translations for recent relevant stories that are still missing
@@ -210,6 +242,26 @@ def _shadow_ingest_after_refresh(bundle):
         )
 
 
+@shared_task(name="marketdata.generate_news_digest", bind=True, max_retries=2,
+             soft_time_limit=240, time_limit=300)
+def generate_news_digest(self, lang="te", date=None, slot=None):
+    """Market digest for the slot that is due (08:45 / 12:30 / 16:00), or for an
+    explicit (date, slot) — a reader's language for the digest already on
+    screen. Generated once per slot+language (marketdata/news_ai/digest.py); a
+    failed NVIDIA call retries after 10 minutes, up to MAX_ATTEMPTS."""
+    import datetime as _d
+
+    from marketdata.news_ai import digest
+
+    due = (_d.date.fromisoformat(date), slot) if date and slot else digest.due_slot()
+    if not due:
+        return "no slot due"
+    row = digest.build(*due, lang=lang)
+    if row.status == "FAILED" and row.attempts < digest.MAX_ATTEMPTS:
+        raise self.retry(countdown=600)
+    return f"{row.date} {row.slot} {row.status}"
+
+
 @shared_task(name="marketdata.resolve_night_plans")
 def resolve_night_plans():
     """Resolve yesterday's NightPlanLog outcomes so the swing-brief track record
@@ -221,3 +273,20 @@ def resolve_night_plans():
         return "night plan outcomes resolved"
     except Exception as e:  # keep the worker alive on any feed failure
         return f"night plan resolve failed: {e}"
+
+
+@shared_task(name="marketdata.open_outlook_log")
+def open_outlook_log_task():
+    """09:10 IST weekdays — store the News page's pre-open call per index
+    (marketdata/open_outlook_log.py). Display/track record only."""
+    from marketdata.open_outlook_log import log_session
+
+    return log_session()
+
+
+@shared_task(name="marketdata.open_outlook_grade")
+def open_outlook_grade_task():
+    """10:20 IST weekdays — grade the pre-open calls against the actual open."""
+    from marketdata.open_outlook_log import grade_pending
+
+    return grade_pending()

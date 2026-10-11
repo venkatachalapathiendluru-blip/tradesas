@@ -525,6 +525,23 @@ class TradeSignal(models.Model):
     def __str__(self):
         return f"{self.index} {self.direction} [{self.confidence}] @ {self.generated_at:%Y-%m-%d %H:%M}"
 
+    def save(self, *args, **kwargs):
+        # Intraday stop cap (autotrade/services/stop_cap.py) — on creation only,
+        # so every save path (master engine, secondary engines, views) publishes
+        # the same stop the algo trades; history is never rewritten.
+        if self._state.adding and self.direction in ("CE", "PE") and self.stop_loss:
+            try:
+                from autotrade.services.stop_cap import MAX_INTRADAY_SL_PCT, cap_signal_stop
+
+                capped = cap_signal_stop(self.entry_lo, self.entry_hi, self.stop_loss, self.strategy_source)
+                if capped != self.stop_loss:
+                    self.reason = (self.reason or "") + (
+                        f" | stop capped at {MAX_INTRADAY_SL_PCT:g}%: ₹{float(self.stop_loss):g} → ₹{float(capped):g}")
+                    self.stop_loss = capped
+            except Exception:
+                pass
+        super().save(*args, **kwargs)
+
     @property
     def confidence_color(self):
         return {"HIGH": "green", "MEDIUM": "yellow", "LOW": "red"}.get(

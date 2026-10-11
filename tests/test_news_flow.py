@@ -57,6 +57,24 @@ def test_mixed_news_gives_no_edge():
     assert news_flow.summarize()["bias"] == "MIXED / NO EDGE"
 
 
+@pytest.mark.django_db
+def test_near_even_split_across_many_stories_has_no_edge():
+    # 6 vs 5: the absolute edge clears the threshold but is a ~50/50 split
+    news_flow.persist_articles(
+        [_art(f"bull{i}", sent="BULLISH") for i in range(6)]
+        + [_art(f"bear{i}", sent="BEARISH") for i in range(5)]
+    )
+    assert news_flow.summarize()["bias"] == "MIXED / NO EDGE"
+
+
+@pytest.mark.django_db
+def test_clear_majority_still_leans():
+    news_flow.persist_articles(
+        [_art(f"bull{i}", sent="BULLISH") for i in range(4)] + [_art("bear0", sent="BEARISH")]
+    )
+    assert news_flow.summarize()["bias"] == "BULLISH"
+
+
 def test_json_extraction_ignores_small_inner_arrays():
     txt = 'thinking ["NIFTY"] ... [{"i":1,"indices":["NIFTY"]},{"i":2}] done'
     assert news_llm._extract_json_array(txt) == [{"i": 1, "indices": ["NIFTY"]}, {"i": 2}]

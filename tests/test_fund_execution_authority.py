@@ -186,7 +186,7 @@ def test_stale_resolved_or_expired_signal_rejected(authorized, client_with_profi
 
 
 def test_valid_trend_signal_orders_with_stop_from_same_signal(authorized, client_with_profile, guards_pass):
-    trend = _signal(source="TREND", sl=100.0)
+    trend = _signal(source="TREND", sl=135.0)        # within the 12% intraday cap (mid 150 → ≥132)
     # A newer NEWS row for the same contract with a different SL must be ignored.
     _signal(source="NEWS", sl=7.0, signal_type="NEWS")
     r = _post(authorized, signal_id=trend.pk, lots=1)
@@ -194,7 +194,7 @@ def test_valid_trend_signal_orders_with_stop_from_same_signal(authorized, client
     assert r.json()["filled"] == 1
     guards_pass.place_market_buy.assert_called_once()
     args = guards_pass.place_sl_sell.call_args.args
-    assert args[2] == 100.0  # trigger from the authorizing TREND signal
+    assert args[2] == 135.0  # trigger from the authorizing TREND signal
 
 
 def test_client_without_own_broker_profile_is_skipped(authorized, manager, guards_pass):

@@ -19,6 +19,53 @@ logger = logging.getLogger(__name__)
 # Trail at N% below the highest premium seen (e.g. 20 = 20% below HWM)
 TRAIL_DISTANCE_PCT = 20
 
+# ── Exit v2 (2026-10-08) ─────────────────────────────────────────────────────
+# Closed-trade capture analysis (services/performance.py): trailing-stop exits
+# kept 18% of the best move — after T1 the stop sat at cost+5% until the
+# premium reached +50%, so +25% → +45% → fade exited at +5%. Time-stop exits:
+# 3 trades up ₹8.4k at best closed at −₹6.8k.
+#   * trail starts right after T1, 12% below the high-water mark
+#   * before T1, a trade that has been up PROTECT_AT_PCT moves its stop to entry
+# Paper trades always; live trades only with settings.EXIT_V2_LIVE = True.
+V2_TRAIL_DISTANCE_PCT = 12
+PROTECT_AT_PCT = 15
+# Stop moves to entry + this %. Was 0 (break-even): a SENSEX PE up 17.7% then
+# exited 4% BELOW entry after slippage (2026-10-08). +5% covers charges and
+# keeps a small win when a runner fades.
+PROTECT_LOCK_PCT = 5
+
+
+def exit_v2_active(trade) -> bool:
+    if trade.paper_trade:
+        return True
+    from django.conf import settings
+
+    return bool(getattr(settings, "EXIT_V2_LIVE", False))
+
+
+def protect_winner(trade, current_ltp: float) -> Tuple[bool, str]:
+    """Before T1: once the premium has been PROTECT_AT_PCT above entry, lift
+    the stop to entry so a trade that was green cannot end as a loss."""
+    if trade.half_exited or not exit_v2_active(trade):
+        return False, "not applicable"
+    entry = float(trade.entry_price)
+    best = max(float(trade.max_favorable_ltp or 0), float(current_ltp or 0))
+    if not entry or best < entry * (1 + PROTECT_AT_PCT / 100):
+        return False, "not up enough yet"
+    lock = round(entry * (1 + PROTECT_LOCK_PCT / 100), 2)
+    current_stop = float(trade.trailing_sl_price or trade.sl_price or 0)
+    if current_stop >= lock:
+        return False, "stop already at/above entry"
+    trade.trailing_sl_price = Decimal(str(lock)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    trade.notes = (trade.notes or "") + (
+        f" | PROTECT: was up {round((best / entry - 1) * 100)}% (best ₹{best:.1f}) → stop to entry ₹{lock:.1f}"
+    )
+    trade.save(update_fields=["trailing_sl_price", "notes"])
+    logger.info("Trade %d: winner protected — stop ₹%.1f → ₹%.1f (best ₹%.1f)", trade.id, current_stop, lock, best)
+    if not trade.paper_trade:
+        _promote_on_broker(trade, lock)
+    return True, f"Stop moved to entry ₹{lock:.2f}"
+
 # Minimum improvement required to bother updating the broker SL (₹)
 # Prevents excessive SL order cancellations/replacements for tiny gains
 # For cheap OTM options, uses % of entry with a floor
@@ -47,7 +94,11 @@ def update_trailing_sl(trade, current_ltp: float) -> Tuple[bool, str]:
     if current <= entry:
         return False, "LTP below entry — no trail"
 
-    trail_activation = entry * 1.5  # 50% profit on remaining half
+    v2 = exit_v2_active(trade)
+    distance_pct = V2_TRAIL_DISTANCE_PCT if v2 else TRAIL_DISTANCE_PCT
+    # v1 waited for +50% on the remaining half; v2 trails from T1 onwards
+    # (the clamp below keeps the cost+5% lock as the floor).
+    trail_activation = entry if v2 else entry * 1.5
     if current < trail_activation:
         return False, f"LTP {current:.1f} below trail activation {trail_activation:.1f}"
 
@@ -60,7 +111,7 @@ def update_trailing_sl(trade, current_ltp: float) -> Tuple[bool, str]:
         hwm = current
 
     # Compute new trailing SL: HWM minus trail distance
-    trail_buffer = hwm * TRAIL_DISTANCE_PCT / 100
+    trail_buffer = hwm * distance_pct / 100
     new_trail = round(hwm - trail_buffer, 2)
 
     # Clamp: never go below the previous trailing SL
@@ -97,7 +148,7 @@ def update_trailing_sl(trade, current_ltp: float) -> Tuple[bool, str]:
     )
     note = (
         f" | Trail ₹{current_trail:.1f}→₹{new_trail:.1f} "
-        f"(HWM ₹{hwm:.1f}, -{TRAIL_DISTANCE_PCT}% dist, +{improvement:.1f} gain)"
+        f"(HWM ₹{hwm:.1f}, -{distance_pct}% dist, +{improvement:.1f} gain)"
     )
     trade.notes = (trade.notes or "") + note
     trade.save(update_fields=["trail_high_water", "trailing_sl_price", "notes"])

@@ -128,6 +128,7 @@ urlpatterns = [
     path("api/pnl-calendar/", api_views.pnl_calendar, name="api_pnl_calendar"),
     # ── Broker ──────────────────────────────────────────────────────────────
     path("api/broker-status/", api_views.broker_status, name="api_broker_status"),
+    path("api/broker-account/", api_views.broker_account, name="api_broker_account"),
     path(
         "api/broker-refresh-margin/",
         api_views.refresh_margin,

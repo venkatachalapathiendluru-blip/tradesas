@@ -45,6 +45,7 @@ def run_predict(articles, **overrides):
         "futures_delta": 0.4,
         "gift": (0.3, True, "test"),
         "mkt_open": True,
+        "since_close": None,
     }
     cfg.update(overrides)
 
@@ -69,6 +70,7 @@ def run_predict(articles, **overrides):
              npe, "_futures_context",
              return_value=(gm, _gift_ctx(cfg["gift"])),
          ), \
+         mock.patch.object(npe, "_since_close_futures", return_value=cfg["since_close"]) as _sc, \
          mock.patch.object(npe.cache, "get", return_value=None), \
          mock.patch.object(npe.cache, "set", return_value=None):
         return npe.predict_signal(force=True)
@@ -219,3 +221,75 @@ def test_strong_bearish_reads_buy_pe():
     )
     assert result["option"] == "BUY_PE"
     assert result["direction"] == "DOWN"
+
+
+
+# ── Off-hours gap uses moves since the Indian close (2026-10-11) ─────────────
+
+SINCE = {"delta": 0.18, "implied": 0.09, "since": "09 Oct 15:30 IST",
+         "by_name": {"Dow fut": 0.70, "S&P 500 fut": 0.16, "Nasdaq fut": -0.35}}
+
+
+def test_closed_market_uses_since_close_moves_not_day_change():
+    r = run_predict([article()], mkt_open=False, futures_delta=0.62,
+                    gift=(0.31, True, "NSE+US Est."), since_close=SINCE)
+    assert r["futures_delta"] == 0.18 and r["predicted_move"] == 0.09
+    assert r["gift_nifty"]["source"] == "Since-close est."
+    assert r["direction"] == "FLAT" and r["futures_basis"].startswith("since India close")
+
+
+def test_closed_market_keeps_a_real_gift_quote():
+    r = run_predict([article()], mkt_open=False, gift=(0.4, False, "NSE Live"), since_close=SINCE)
+    assert r["gift_nifty"]["pct"] == 0.4 and r["futures_delta"] == 0.18
+
+
+def test_open_market_is_unchanged():
+    r = run_predict([article()], mkt_open=True, futures_delta=0.62, since_close=SINCE)
+    assert r["futures_delta"] == 0.62 and r["futures_basis"] == "day change"
+
+
+def test_closed_market_without_since_close_data_falls_back():
+    r = run_predict([article()], mkt_open=False, futures_delta=0.62, gift=(0.31, True, "x"))
+    assert r["futures_delta"] == 0.62 and r["predicted_move"] == 0.31
+
+
+def test_cache_key_separates_open_and_closed_reads():
+    keys = []
+    with mock.patch.object(npe.cache, "get", side_effect=lambda k: keys.append(k)), \
+         mock.patch.object(npe, "_market_open", return_value=False), \
+         mock.patch.object(npe, "get_news_intelligence", side_effect=RuntimeError):
+        npe.predict_signal("NIFTY")
+    with mock.patch.object(npe.cache, "get", side_effect=lambda k: keys.append(k)), \
+         mock.patch.object(npe, "_market_open", return_value=True), \
+         mock.patch.object(npe, "get_news_intelligence", side_effect=RuntimeError):
+        npe.predict_signal("NIFTY")
+    assert keys[0].endswith(":closed") and keys[1].endswith(":live")
+
+
+def test_since_close_blip_reuses_last_good_reading():
+    from unittest import mock
+    from django.core.cache import cache
+    from marketdata import news_predict_engine as npe
+
+    cache.delete(f"{npe.KEY_PREFIX}:sc_last:NIFTY")
+    good = {"since": "09 Oct 15:30 IST", "implied_gap_pct": 0.09, "cues": [
+        {"name": "Dow fut", "pct": 0.7, "moved": True, "kind": "risk"},
+        {"name": "Nasdaq fut", "pct": -0.35, "moved": True, "kind": "risk"}]}
+    blip = {"since": "09 Oct 15:30 IST", "implied_gap_pct": None, "cues": []}
+    with mock.patch("marketdata.overnight_monitor.build_monitor", return_value=good):
+        first = npe._since_close_futures("NIFTY")
+    with mock.patch("marketdata.overnight_monitor.build_monitor", return_value=blip):
+        assert npe._since_close_futures("NIFTY") == first
+    # A different close → the old reading doesn't apply
+    with mock.patch("marketdata.overnight_monitor.build_monitor", return_value=dict(blip, since="12 Oct 15:30 IST")):
+        assert npe._since_close_futures("NIFTY") is None
+
+
+def test_favours_side_per_cue():
+    from marketdata.news_predict_engine import favours
+
+    assert favours("risk", 0.7) == "CE" and favours("risk", -0.35) == "PE"
+    assert favours("oil", 1.32) == "PE" and favours("oil", -0.8) == "CE"
+    assert favours("oil", 0.29) is None            # below the oil noise threshold
+    assert favours("fx", 0.3) == "PE" and favours("fx", 0.05) is None
+    assert favours("info", 2.0) is None

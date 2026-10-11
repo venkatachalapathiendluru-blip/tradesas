@@ -1,0 +1,61 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Account sharing — Admin{% endblock %}
+{% block content %}
+<style>
+.sh{max-width:1100px;margin:0 auto;padding:6px 4px 40px}
+.sh h1{font-size:22px;font-weight:800;margin:0;color:var(--text-primary)}
+.sh-sub{font-size:13px;color:var(--text-muted);margin:4px 0 14px;line-height:1.5}
+.sh-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.sh-seg{display:inline-flex;border:1px solid var(--border,#2a3350);border-radius:9px;overflow:hidden}
+.sh-seg a{padding:7px 14px;font-size:12.5px;font-weight:700;color:var(--text-secondary);text-decoration:none}
+.sh-seg a.on{background:var(--blue,#2563EB);color:#fff}
+.sh-card{background:var(--bg-card);border:1px solid var(--border,#2a3350);border-radius:12px;overflow-x:auto}
+.sh table{width:100%;border-collapse:collapse;font-size:13px}
+.sh th{text-align:left;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--text-muted);padding:10px 12px;border-bottom:1px solid var(--border,#2a3350)}
+.sh td{padding:10px 12px;border-bottom:1px solid var(--border,#2a3350);color:var(--text-secondary);white-space:nowrap}
+.sh tr:last-child td{border-bottom:none}
+.sh .r{text-align:right;font-family:var(--mono)}
+.sh-score{font-weight:800;font-family:var(--mono)}
+.sh-hi{color:var(--red,#DC2626)} .sh-mid{color:var(--amber,#B45309)} .sh-lo{color:var(--green,#16A34A)}
+.sh-flag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;margin:1px 3px 1px 0;border-radius:999px;border:1px solid var(--border,#2a3350)}
+.sh-empty{padding:26px;text-align:center;color:var(--text-muted)}
+.sh form{display:flex;gap:6px}
+.sh input{padding:7px 10px;border:1px solid var(--border,#2a3350);border-radius:8px;background:var(--bg-card);color:var(--text-primary);font-family:var(--mono);text-transform:uppercase;width:130px}
+.sh button{padding:7px 12px;border-radius:8px;border:1px solid var(--border,#2a3350);background:transparent;color:var(--text-primary);font-weight:700;cursor:pointer}
+</style>
+<div class="sh">
+  <h1>Account sharing</h1>
+  <div class="sh-sub">Paid accounts used from many networks or devices, with constant logins or fast network changes, last {{ days }} days. This only <b>flags</b>; you decide whether to warn, require re-verification or suspend.
+    Score ≥ 40 is listed as suspicious. Alerts carry a per-account <b>ID</b>: paste an ID from a leaked message below to find its account.</div>
+  <div class="sh-tools">
+    <div class="sh-seg">
+      <a href="?days=3" class="{% if days == 3 %}on{% endif %}">3D</a><a href="?days=7" class="{% if days == 7 %}on{% endif %}">7D</a>
+      <a href="?days=14" class="{% if days == 14 %}on{% endif %}">14D</a><a href="?days=30" class="{% if days == 30 %}on{% endif %}">30D</a>
+    </div>
+    <form method="get"><input type="hidden" name="days" value="{{ days }}"><input name="tag" placeholder="Leaked ID" maxlength="12" value="{{ lookup.tag|default:'' }}"><button type="submit">Find account</button></form>
+    {% if lookup %}
+      <span style="font-size:13px;color:var(--text-primary)">{% if lookup.user %}ID <b>{{ lookup.tag }}</b> → <b>{{ lookup.user.username }}</b> ({{ lookup.user.email }}){% else %}No account has ID {{ lookup.tag }}.{% endif %}</span>
+    {% endif %}
+  </div>
+  <div class="sh-card">
+    {% if rows %}
+    <table>
+      <thead><tr><th>Account</th><th class="r">Score</th><th class="r">Logins</th><th class="r">Networks</th><th class="r">Devices</th><th class="r">Per day</th><th class="r">Hops</th><th>Why</th><th>ID</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+      <tr>
+        <td><b style="color:var(--text-primary)">{{ r.username }}</b><div style="font-size:11px;color:var(--text-muted)">{{ r.email }}</div></td>
+        <td class="r"><span class="sh-score {% if r.score >= 70 %}sh-hi{% elif r.suspicious %}sh-mid{% else %}sh-lo{% endif %}">{{ r.score }}</span></td>
+        <td class="r">{{ r.logins }}</td><td class="r">{{ r.networks }}</td><td class="r">{{ r.devices }}</td><td class="r">{{ r.per_day }}</td><td class="r">{{ r.hops }}</td>
+        <td>{% for f in r.flags %}<span class="sh-flag">{{ f }}</span>{% empty %}<span style="color:var(--text-muted)">normal</span>{% endfor %}</td>
+        <td style="font-family:var(--mono)">{{ r.tag }}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div class="sh-empty">No paid-account logins in the last {{ days }} days.</div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

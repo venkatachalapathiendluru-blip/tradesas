@@ -1,0 +1,82 @@
+{% comment %} Option-buyer cockpit — marketdata/news_cockpit.py. Changes with the market phase. {% endcomment %}
+{% with c=cockpit %}{% if c %}
+<section class="nw-card nck nck-{{ c.phase|lower }}" id="nwCockpit" aria-label="What matters now">
+  <div class="nck-head">
+    <span class="nck-phase">{% if c.phase == 'LIVE' %}<i class="nck-dot"></i> Live{% elif c.phase == 'PRE_OPEN' %}☀ Pre-open{% elif c.phase == 'POST_CLOSE' %}☾ After the close{% else %}⏸ Market closed{% endif %}</span>
+    <h2 class="nck-title">{{ c.title }}</h2>
+    <span class="nck-clock" data-target="{{ c.target_iso }}"><b class="mono" id="nckCountdown">{{ c.countdown }}</b> {{ c.target_label }}</span>
+  </div>
+  <div class="nck-cards">
+    {% for k in c.cards %}
+    <div class="nck-card {{ k.tone }}"><span>{{ k.k }}</span><b>{{ k.v }}</b>{% if k.sub %}<small>{{ k.sub }}</small>{% endif %}</div>
+    {% endfor %}
+  </div>
+  <div class="nck-body">
+    <div>
+      <span class="nck-h">{% if c.phase == 'LIVE' %}Right now{% elif c.phase == 'PRE_OPEN' %}Before 9:15{% elif c.phase == 'POST_CLOSE' %}Tonight{% else %}Before the next open{% endif %}</span>
+      <ol class="nck-list">{% for x in c.checklist %}<li>{{ x }}</li>{% endfor %}</ol>
+    </div>
+    <div>
+      {% if c.phase == 'LIVE' %}
+      <span class="nck-h">News since the open · by impact</span>
+      {% if c.stories %}<ul class="nck-stories">{% for a in c.stories %}
+        <li class="{% if a.sentiment == 'BULLISH' %}up{% elif a.sentiment == 'BEARISH' %}dn{% endif %}"><span class="m">{% if a.sentiment == 'BULLISH' %}▲{% elif a.sentiment == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+          <div><a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.title }}</a><small>{{ a.published_at|date:"H:i" }} · {{ a.source }}{% if a.impact %} · impact {{ a.impact }}{% endif %}</small>
+          {% if a.claude_note %}<em>{{ a.claude_note }}</em>{% endif %}</div></li>{% endfor %}</ul>
+      {% else %}<p class="nck-muted">No market story since 9:15 yet — the open was set by the news below.</p>{% endif %}
+      {% else %}
+      <span class="nck-h">Events ahead</span>
+      {% if c.events_today or c.events_next %}<ul class="nck-ev">
+        {% for e in c.events_today %}<li><b>Today</b><span>{{ e.title }}</span><i class="sev-{{ e.severity|lower }}">{{ e.severity|lower }}</i></li>{% endfor %}
+        {% for e in c.events_next %}<li><b>{{ e.date|date:"D d M" }}</b><span>{{ e.title }}</span><i class="sev-{{ e.severity|lower }}">{{ e.severity|lower }}</i></li>{% endfor %}
+      </ul>{% else %}<p class="nck-muted">No scheduled events in the next 7 days.</p>{% endif %}
+      {% endif %}
+    </div>
+  </div>
+</section>
+<style>
+.nck{border-top:3px solid var(--nx-ac)!important;position:relative;overflow:hidden}
+.nck-live{border-top-color:var(--nx-up)!important}.nck-pre_open{border-top-color:var(--nx-wn)!important}
+.nck-post_close,.nck-closed_day{border-top-color:var(--nx-ai)!important}
+.nck-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.nck-phase{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font:800 11px var(--sans,inherit);letter-spacing:.06em;text-transform:uppercase;background:var(--nx-sub);color:var(--nx-t2)}
+.nck-live .nck-phase{background:var(--nx-up-bg);color:var(--nx-up)}.nck-pre_open .nck-phase{background:var(--nx-wn-bg);color:var(--nx-wn)}
+.nck-post_close .nck-phase,.nck-closed_day .nck-phase{background:var(--nx-ai-bg);color:var(--nx-ai)}
+.nck-dot{width:8px;height:8px;border-radius:50%;background:currentColor;color:var(--nx-up);animation:nxPing 2s infinite}
+.nck-title{margin:0;font:800 17px var(--sans,inherit);letter-spacing:-.01em;color:var(--nx-t1)}
+.nck-clock{margin-left:auto;font-size:12px;color:var(--nx-t3)}.nck-clock b{font-size:15px;color:var(--nx-t1)}
+.nck-cards{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--nx-card-bd);border-bottom:1px solid var(--nx-card-bd)}
+.nck-card{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-left:1px solid var(--nx-card-bd)}
+.nck-card:first-child{border-left:0;padding-left:0}
+.nck-card span{font:700 10.5px var(--sans,inherit);letter-spacing:.07em;text-transform:uppercase;color:var(--nx-t3)}
+.nck-card b{font:800 19px var(--mono,monospace);color:var(--nx-t1)}
+.nck-card small{font-size:11.5px;line-height:1.35;color:var(--nx-t3)}
+.nck-card.up b{color:var(--nx-up)}.nck-card.dn b{color:var(--nx-dn)}.nck-card.wn b{color:var(--nx-wn)}
+.nck-body{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;margin-top:12px}
+.nck-h{display:block;margin-bottom:6px;font:800 11px var(--sans,inherit);letter-spacing:.07em;text-transform:uppercase;color:var(--nx-t2)}
+.nck-list{margin:0;padding-left:20px;list-style:decimal}
+.nck-list li{display:list-item;margin:5px 0;font-size:13px;line-height:1.45;color:var(--nx-t1)}
+.nck-list li::marker{font-weight:800;color:var(--nx-ac)}
+.nck-stories,.nck-ev{list-style:none;margin:0;padding:0}
+.nck-stories li{display:flex;gap:8px;padding:6px 0;border-bottom:1px dashed var(--nx-card-bd);font-size:12.5px}
+.nck-stories .m{flex-shrink:0;font-weight:800;color:var(--nx-t3)}.nck-stories li.up .m{color:var(--nx-up)}.nck-stories li.dn .m{color:var(--nx-dn)}
+.nck-stories a{color:var(--nx-t1);text-decoration:none}.nck-stories a:hover{color:var(--nx-ac)}
+.nck-stories small{display:block;font-size:11px;color:var(--nx-t3)}
+.nck-stories em{display:block;font-style:normal;font-size:11.5px;color:var(--nx-ai)}
+.nck-ev li{display:grid;grid-template-columns:86px 1fr auto;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px dashed var(--nx-card-bd);font-size:12.5px}
+.nck-ev b{font:700 11.5px var(--mono,monospace);color:var(--nx-t2)}.nck-ev span{color:var(--nx-t1)}
+.nck-ev i{font-style:normal;font-size:10.5px;font-weight:800;text-transform:uppercase;padding:1px 7px;border-radius:999px;background:var(--nx-sub);color:var(--nx-t3)}
+.nck-ev i.sev-high{background:var(--nx-dn-bg);color:var(--nx-dn)}.nck-ev i.sev-medium{background:var(--nx-wn-bg);color:var(--nx-wn)}
+.nck-muted{margin:0;font-size:12.5px;color:var(--nx-t3)}
+@media (max-width:900px){.nck-cards{grid-template-columns:1fr 1fr}.nck-card:nth-child(3){border-left:0;padding-left:0}.nck-body{grid-template-columns:1fr}.nck-clock{margin-left:0}}
+</style>
+<script>
+(function(){
+  var el=document.querySelector('#nwCockpit .nck-clock'), out=document.getElementById('nckCountdown');
+  if(!el||!out) return; var target=new Date(el.dataset.target).getTime();
+  function tick(){ var s=Math.max(0,Math.floor((target-Date.now())/1000)), d=Math.floor(s/86400), h=Math.floor(s%86400/3600), m=Math.floor(s%3600/60);
+    out.textContent=d?(d+'d '+h+'h'):h?(h+'h '+String(m).padStart(2,'0')+'m'):(m+'m '+String(s%60).padStart(2,'0')+'s'); }
+  tick(); setInterval(tick,1000);
+})();
+</script>
+{% endif %}{% endwith %}

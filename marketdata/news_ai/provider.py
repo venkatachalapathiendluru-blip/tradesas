@@ -71,7 +71,7 @@ def get_gateway():
     return gateway
 
 
-def generate(system: str, user: str, *, max_tokens: int = 700, thinking=None) -> tuple:
+def generate(system: str, user: str, *, max_tokens: int = 700, thinking=None, timeout=None) -> tuple:
     """Run one completion. Returns ``(text, provider, model)``.
 
     Provider failures surface as :class:`NewsAIUnavailable` so the caller can
@@ -87,7 +87,7 @@ def generate(system: str, user: str, *, max_tokens: int = 700, thinking=None) ->
         user_input=user,
         temperature=0.2,
         max_tokens=max_tokens,
-        timeout=get_timeout(),
+        timeout=timeout or get_timeout(),
         enable_thinking=thinking,
     )
     try:

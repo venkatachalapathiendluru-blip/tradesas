@@ -162,7 +162,8 @@ class TestSlScenario:
         _run_check(trade, ltp=125.00)  # above T1, below T2
         assert trade.status == "OPEN"
         assert trade.half_exited is True
-        assert float(trade.trailing_sl_price) == 105.00  # cost + 5%
+        # Exit v2 (paper): trail starts at T1, 12% below HWM 125 = 110 (> cost+5%)
+        assert float(trade.trailing_sl_price) == 110.00
         assert abs(float(trade.pnl) - (125.00 - 100.00) * 32) < 0.01  # floor(65/2)
 
     def test_t1_then_target_full_close_uses_remaining_qty(self, user_and_profile, monkeypatch):
@@ -199,12 +200,12 @@ class TestSlScenario:
         user, _ = user_and_profile
         trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
         _run_check(trade, ltp=118.00)  # T1 books 32, trail → 105
-        _run_check(trade, ltp=132.00)  # past T2 → runner, trail = max(115, 112.2) = 115
+        _run_check(trade, ltp=132.00)  # past T2 → runner; v2 trail 12% below 132 = 116.16 (> T1 lock 115)
         assert trade.status == "OPEN"
-        assert float(trade.trailing_sl_price) == 115.00
-        _run_check(trade, ltp=200.00)  # new high → trail = 170
+        assert float(trade.trailing_sl_price) == 116.16
+        _run_check(trade, ltp=200.00)  # new high → v2 trail 12% below 200 = 176 (runner's own 15% = 170)
         assert trade.status == "OPEN"
-        assert float(trade.trailing_sl_price) == 170.00
+        assert float(trade.trailing_sl_price) == 176.00
         assert float(trade.trail_high_water) == 200.00
         _run_check(trade, ltp=169.00)  # breach → TRAIL_SL on remaining 33
         assert trade.status == "CLOSED"
@@ -245,9 +246,9 @@ class TestSlScenario:
         user, _ = user_and_profile
         trade = _make_trade(user, entry="100.00", sl="90.00", target="200.00", t1="120.00")
         _run_check(trade, ltp=125.00)  # T1, trail → 105
-        _run_check(trade, ltp=180.00)  # above 1.5x entry → trail 20% below HWM = 144
+        _run_check(trade, ltp=180.00)  # v2: 12% below HWM 180 = 158.4 (v1 was 20% → 144)
         assert trade.status == "OPEN"
-        assert float(trade.trailing_sl_price) == 144.00
+        assert float(trade.trailing_sl_price) == 158.40
 
     def test_time_stop_exits_stagnant_mis_position(self, user_and_profile, monkeypatch):
         """>45-min position, no move, above SL, below +3% → TIMESTOP (MIS only)."""

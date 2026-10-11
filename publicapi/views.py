@@ -83,9 +83,21 @@ def api_signals(request):
     if err:
         return err
     from accounts.models import TradeSignal
+    from accounts.telegram_access import is_entitled
+    from django.utils import timezone as _tz
+    import datetime as _dt
+
     index = request.GET.get("index", "").upper()
-    limit = min(int(request.GET.get("limit", 20)), 100)
+    try:
+        limit = max(1, min(int(request.GET.get("limit", 20)), 100))
+    except (TypeError, ValueError):
+        limit = 20
     qs = TradeSignal.objects.order_by("-generated_at")
+    # Live signals are the paid product. Free / lapsed keys still work, but only see
+    # signals at least 24h old (enough to evaluate the track record, useless to trade).
+    delayed = not is_entitled(user)
+    if delayed:
+        qs = qs.filter(generated_at__lte=_tz.now() - _dt.timedelta(hours=24))
     if index in ("NIFTY", "SENSEX", "BANKNIFTY"):
         qs = qs.filter(index=index)
     # Optional, additive filter; default remains all sources.
@@ -112,7 +124,11 @@ def api_signals(request):
             "pnl_pct": float(s.pnl_pct) if s.pnl_pct else None,
             "generated_at": s.generated_at.isoformat(),
         })
-    return JsonResponse({"signals": signals, "count": len(signals)})
+    body = {"signals": signals, "count": len(signals)}
+    if delayed:
+        body["delayed_24h"] = True
+        body["note"] = "Free and lapsed keys see signals older than 24 hours. Upgrade for live signals."
+    return JsonResponse(body)
 
 
 @ratelimit(key="ip", rate="120/h", method="GET", block=True)

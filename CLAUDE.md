@@ -616,15 +616,18 @@ The trailing stop-loss has two phases:
 - Sets `half_exited = True`
 
 **Phase 2 — Continuous Trail** (in `autotrade/services/trailing_sl.py:update_trailing_sl`):
-- Activates when LTP >= `entry × 1.5` (50% profit on remaining half)
+- **Exit v2 (paper always; live only with `EXIT_V2_LIVE=true`)**: trails from T1 onwards, **12% below HWM** (`V2_TRAIL_DISTANCE_PCT`), floored at the cost+5% lock
+- v1 (live while `EXIT_V2_LIVE` is off): activates at LTP >= `entry × 1.5`, **20% below HWM** (`TRAIL_DISTANCE_PCT = 20`)
 - Maintains `trail_high_water` — the highest premium seen since trailing activated
-- Trail distance: **20% below HWM** (`TRAIL_DISTANCE_PCT = 20`)
 - Min improvement step: **₹5.0** (`MIN_TRAIL_STEP`) — prevents broker API churn
 - For live trades: also calls `recreate_sl_order` to update broker SL via Upstox API
 
+
+**Protect winner** (`trailing_sl.protect_winner`, exit v2, before T1): once the premium has been ≥ +15% (`PROTECT_AT_PCT`, from `max_favorable_ltp`), the stop moves to entry +5% (`PROTECT_LOCK_PCT`) — a trade that was green can't end as a time-stop/SL loss. Why: 2026-10-07 capture analysis — trailing exits kept 18% of the best move; 3 time-stop trades up ₹8.4k closed at −₹6.8k.
+
 **Key files:**
 - `autotrade/services/trailing_sl.py` — continuous trailing logic
-- `autotrade/tasks.py:_check_trade()` — hook point (runs every 60s via `monitor_positions`)
+- `autotrade/tasks.py:_check_trade()` — hook point; runs every **1 s** via `autotrade.fast_exit_check` (exits) and every 60 s via `monitor_positions` (also drawdown + futures). Per-trade lock prevents double booking.
 - `autotrade/models.py:AutoTrade` — `trail_high_water` field (added in migration 0016)
 
 ## Common Patterns & Gotchas
@@ -725,11 +728,18 @@ nohup venv/bin/daphne -b 0.0.0.0 -p 8002 trading_assistant.asgi:application > /t
 
 ## Subscription Tiers
 
-| Plan | Price | Signals | Features |
-|---|---|---|---|
-| Free | ₹0 | 3/day | Option chain, Pattern scanner |
-| Pro Monthly | ₹99/mo | Unlimited | All signals, Telegram, Sniper, Safety, AutoTrade |
-| Pro Yearly | ₹999/yr | Unlimited | All Pro features, priority support |
+Source of truth: `accounts/views.py` → `PLAN_PRICES` (Razorpay amounts).
+
+| Plan | Price | Notes |
+|---|---|---|
+| Free | ₹0 | Limited signals, option chain |
+| Daily | ₹299/day | Pro features for a day |
+| Monthly | ₹2,999/mo | All signals, Telegram, Sniper, Safety, AutoTrade |
+| Yearly | ₹27,999/yr | Same as Monthly |
+| Lifetime | ₹44,999 once | Same as Monthly |
+| Legacy starter/pro/institutional | various | Kept for existing subscribers |
+
+**Telegram alerts** (`accounts/telegram_access.py`): a chat is linked only through the one-time deep link started from the logged-in site (Profile → Connect Telegram); private chats only; one Telegram chat per account; alerts go only to linked chats of users with an active plan who left Telegram + signal alerts on. The bot ignores everyone else.
 
 Subscription model: `accounts.Subscription` — `is_pro` property checks plan + status + expiry.
 

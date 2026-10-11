@@ -100,3 +100,47 @@ def test_channels_tick_payload_uses_string_strike_keys(monkeypatch):
     _, payload = outbound.get_nowait()
 
     assert list(payload["ltps"]) == ["23650"]
+
+
+def test_prefer_ipv4_forces_a_records_over_aaaa(monkeypatch):
+    """The feeder host resolves to IPv6 first; on a blackholed IPv6 route the
+    connect hangs until it times out and the whole live feed stays dead."""
+    import socket as socket_mod
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        return [
+            (socket_mod.AF_INET6, 1, 6, "", ("2406:da1a::1", port)),
+            (socket_mod.AF_INET, 1, 6, "", ("10.0.0.5", port)),
+        ]
+
+    monkeypatch.setattr(socket_mod, "getaddrinfo", fake_getaddrinfo)
+    with upstox_ws._prefer_ipv4():
+        assert socket_mod.getaddrinfo("wsfeeder-api.upstox.com", 443) == [
+            (socket_mod.AF_INET, 1, 6, "", ("10.0.0.5", 443))
+        ]
+    # Restored on exit so the rest of the process is untouched.
+    assert socket_mod.getaddrinfo is fake_getaddrinfo
+
+
+def test_prefer_ipv4_falls_back_when_host_has_no_a_record(monkeypatch):
+    """An IPv6-only host must still resolve — never regress that case."""
+    import socket as socket_mod
+
+    def fake_getaddrinfo(host, port, *args, **kwargs):
+        return [(socket_mod.AF_INET6, 1, 6, "", ("2406:da1a::1", port))]
+
+    monkeypatch.setattr(socket_mod, "getaddrinfo", fake_getaddrinfo)
+    with upstox_ws._prefer_ipv4():
+        assert socket_mod.getaddrinfo("v6-only.example", 443) == [
+            (socket_mod.AF_INET6, 1, 6, "", ("2406:da1a::1", 443))
+        ]
+
+
+def test_prefer_ipv4_restores_resolver_when_body_raises(monkeypatch):
+    import socket as socket_mod
+
+    monkeypatch.setattr(socket_mod, "getaddrinfo", lambda *a, **k: [])
+    with pytest.raises(RuntimeError):
+        with upstox_ws._prefer_ipv4():
+            raise RuntimeError("boom")
+    assert socket_mod.getaddrinfo("host", 443) == []

@@ -6,6 +6,8 @@ import requests
 
 from celery import shared_task
 
+from .signal_pnl import signal_pnl_pct
+
 logger = logging.getLogger(__name__)
 
 
@@ -96,63 +98,52 @@ def send_telegram_alerts():
         confidence="HIGH",
         is_sent_telegram=False,
         generated_at__gte=cutoff,
-    )
+    ).exclude(reason__startswith="[DUP-CONTRACT #")   # same contract already alerted
 
     if not signals.exists():
         return
 
-    # Get all Pro users with Telegram set up
-    from .models import entitled_user_ids
+    # Recipients = linked private chats of users with an ACTIVE plan (or admins)
+    # who left Telegram + signal alerts on, per index (see telegram_access).
+    from .telegram_access import mark_blocked, recipients
+    from .telegram_format import fmt_signal_row, strip_tags
 
-    pro_sub_ids = entitled_user_ids()
-
-    chat_ids = (
-        UserProfile.objects.filter(
-            user_id__in=pro_sub_ids,
-            telegram_chat_id__isnull=False,
-        )
-        .exclude(telegram_chat_id="")
-        .values_list("telegram_chat_id", flat=True)
-    )
-
-    if not chat_ids:
+    if not recipients():
         return
 
+    from autotrade.signal_tracking import source_label
+
     for signal in signals:
-        emoji = "🟢" if signal.direction == "CE" else "🔴"
-        from autotrade.signal_tracking import source_label
-        msg = (
-            f"{emoji} *{signal.index} {signal.direction} Signal*\n"
-            f"Source: *{source_label(signal.strategy_source)}* "
-            f"({signal.strategy_source} · {signal.signal_type} · #{signal.pk})\n"
-            f"Confidence: *{signal.confidence}* ({signal.confidence_score}/100)\n\n"
-            f"Strike: `{signal.strike}`\n"
-            f"Entry: `{signal.entry_lo} – {signal.entry_hi}`\n"
-            f"Target 1: `{signal.target1}`\n"
-            f"Target 2: `{signal.target2}`\n"
-            f"Stop Loss: `{signal.stop_loss}`\n\n"
-            f"Reason: {signal.reason}\n"
-            f"VIX: {signal.vix:.1f} | PCR: {signal.pcr:.2f}"
-        )
+        chat_ids = recipients(signal.index)
+        if not chat_ids:
+            continue                      # nobody follows this index; stays unsent until the cutoff
+        msg = fmt_signal_row(signal, f"{source_label(signal.strategy_source)} ({signal.strategy_source} · {signal.signal_type})")
         delivered = 0
-        for chat_id in chat_ids:
+        from .sharing_risk import watermark_tag
+        from .telegram_format import apply_watermark
+
+        for chat_id, uid in recipients(signal.index, with_users=True):
+            msg_w = apply_watermark(msg, watermark_tag(uid))       # per-account leak tracing
             try:
+                payload = {"chat_id": chat_id, "text": msg_w, "parse_mode": "HTML", "disable_web_page_preview": True}
                 resp = requests.post(
-                    f"https://api.telegram.org/bot{bot_token}/sendMessage",
-                    json={
-                        "chat_id": chat_id,
-                        "text": msg,
-                        "parse_mode": "Markdown",
-                    },
-                    timeout=5,
+                    f"https://api.telegram.org/bot{bot_token}/sendMessage", json=payload, timeout=5,
                 )
-                if getattr(resp, "status_code", None) == 200:
-                    delivered += 1
-                else:
-                    logger.warning(
-                        "Telegram send rejected for %s: HTTP %s",
-                        chat_id, getattr(resp, "status_code", None),
+                code = getattr(resp, "status_code", None)
+                if code == 400:
+                    # Telegram refused the markup: resend as plain text instead of dropping the alert.
+                    payload = {"chat_id": chat_id, "text": strip_tags(msg_w), "disable_web_page_preview": True}
+                    resp = requests.post(
+                        f"https://api.telegram.org/bot{bot_token}/sendMessage", json=payload, timeout=5,
                     )
+                    code = getattr(resp, "status_code", None)
+                if code == 200:
+                    delivered += 1
+                elif code == 403:
+                    mark_blocked(chat_id)       # user blocked the bot: stop retrying for a day
+                    logger.warning("Telegram chat %s blocked the bot", chat_id)
+                else:
+                    logger.warning("Telegram send rejected for %s: HTTP %s", chat_id, code)
             except Exception as e:
                 logger.warning(f"Telegram send failed for {chat_id}: {e}")
 
@@ -387,10 +378,8 @@ def resolve_signal_outcomes():
         direction__in=["CE", "PE"],
     )
 
-    if not pending.exists():
-        return "No pending signals"
-
-    _record_event_move(today)
+    if pending.exists():
+        _record_event_move(today)
 
     resolved = 0
     for sig in pending:
@@ -405,9 +394,27 @@ def resolve_signal_outcomes():
             if is_nightplan and is_today:
                 continue
 
+            # The algo's own result decides when a trade was placed on this
+            # signal (half at T1, trail, time stop) — see signal_grading.
+            from .signal_grading import apply_grade, grade_from_path, grade_from_trade, linked_trade
+
+            _tr = linked_trade(sig)
+            _tg = grade_from_trade(sig, _tr) if _tr is not None else None
+            if _tg:
+                apply_grade(sig, _tg)
+                resolved += 1
+                continue
+
             if not getattr(sig, "expiry", None) or not getattr(
                 sig, "instrument_key", ""
             ):
+                # No contract identity: replay on recorded 5-min prices (the
+                # expiry is inferred from the snapshots), never a guess.
+                _pg = grade_from_path(sig)
+                if _pg:
+                    apply_grade(sig, _pg)
+                    resolved += 1
+                    continue
                 sig.resolution_note = (
                     "Outcome unresolved: exact contract identity is missing. "
                     "No expiry, premium, or outcome was inferred."
@@ -436,6 +443,11 @@ def resolve_signal_outcomes():
                 # Backdated: use yfinance close for that date
                 spot, sigma = _spot_at_close(sig, sig_date)
                 if spot is None:
+                    _pg = grade_from_path(sig)
+                    if _pg:
+                        apply_grade(sig, _pg)
+                        resolved += 1
+                        continue
                     # Still can't get data — skip for now
                     logger.warning(
                         f"No historical spot for {sig.index} {sig_date} — skipping signal {sig.id}"
@@ -545,11 +557,9 @@ def resolve_signal_outcomes():
             else:
                 exit_val = close_val
 
-            pnl = (
-                round((exit_val - entry_mid) / entry_mid * 100, 1)
-                if entry_mid > 0
-                else 0
-            )
+            pnl = signal_pnl_pct(sig.entry_lo, sig.entry_hi, round(exit_val, 1))   # from the STORED (1-dp) exit price
+            if pnl is None:          # unusable entry range: stored 0 before, unchanged
+                pnl = 0
 
             update_fields = [
                 "outcome",
@@ -633,7 +643,24 @@ def resolve_signal_outcomes():
         except Exception as e:
             logger.warning(f"Outcome resolve failed for signal {sig.id}: {e}")
 
-    return f"Resolved {resolved} signals"
+    # Signals the live tracker closed intraday are regraded on their trade's
+    # actual result once that trade has closed.
+    regraded = 0
+    try:
+        from .signal_grading import NOTE_TRADE, apply_grade, grade_from_trade, linked_trade
+
+        recent = (TradeSignal.objects.filter(generated_at__date__gte=cutoff)
+                  .exclude(outcome="PENDING").exclude(resolution_note__startswith=NOTE_TRADE))
+        for sig in recent:
+            _tr = linked_trade(sig)
+            _tg = grade_from_trade(sig, _tr) if _tr is not None else None
+            if _tg:
+                apply_grade(sig, _tg)
+                regraded += 1
+    except Exception as e:
+        logger.warning("Trade-truth regrade pass failed: %s", e)
+
+    return f"Resolved {resolved} signals, regraded {regraded} on trade results"
 
 
 @shared_task(name="accounts.track_live_signal_outcomes")
@@ -689,6 +716,10 @@ def track_live_signal_outcomes():
                 continue
 
             entry_mid = (sig.entry_lo + sig.entry_hi) / 2
+
+            def _pl(x, _s=sig):          # canonical P&L for the note text
+                return signal_pnl_pct(_s.entry_lo, _s.entry_hi, round(float(x), 1)) or 0.0
+
             outcome = None
             failure_reason = ""
             resolution_note = ""
@@ -698,13 +729,13 @@ def track_live_signal_outcomes():
                 outcome = "WIN_T2"
                 resolution_note = (
                     f"T2 HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≥ T2 ₹{sig.target2:.0f}. "
-                    f"P&L: +{(live_ltp-entry_mid)/entry_mid*100:.1f}%"
+                    f"P&L: +{_pl(live_ltp):.1f}%"
                 )
             elif live_ltp >= sig.target1:
                 outcome = "WIN_T1"
                 resolution_note = (
                     f"T1 HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≥ T1 ₹{sig.target1:.0f}. "
-                    f"P&L: +{(live_ltp-entry_mid)/entry_mid*100:.1f}%"
+                    f"P&L: +{_pl(live_ltp):.1f}%"
                 )
             elif live_ltp <= sig.stop_loss:
                 if _in_opening_range:
@@ -722,7 +753,7 @@ def track_live_signal_outcomes():
                     failure_reason = "SL_HIT"
                     resolution_note = (
                         f"SL HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≤ SL ₹{sig.stop_loss:.0f}. "
-                        f"P&L: {(sig.stop_loss-entry_mid)/entry_mid*100:.1f}%"
+                        f"P&L: {_pl(sig.stop_loss):.1f}%"
                     )
 
             if outcome:
@@ -733,11 +764,9 @@ def track_live_signal_outcomes():
                     )  # exit at SL, not the live LTP which may be below SL
                 else:
                     exit_ltp = live_ltp
-                pnl = (
-                    round((exit_ltp - entry_mid) / entry_mid * 100, 1)
-                    if entry_mid > 0
-                    else 0
-                )
+                pnl = signal_pnl_pct(sig.entry_lo, sig.entry_hi, round(exit_ltp, 1))   # from the STORED (1-dp) exit price
+                if pnl is None:          # unusable entry range: stored 0 before, unchanged
+                    pnl = 0
                 sig.outcome = outcome
                 sig.exit_price = round(exit_ltp, 1)
                 sig.pnl_pct = pnl
@@ -795,11 +824,9 @@ def track_live_signal_outcomes():
         _sc.outcome = "EXPIRED"
         _sc.resolved_at = timezone.now()
         _sc.exit_price = round(_exit_ltp, 1)
-        _sc.pnl_pct = (
-            round((_exit_ltp - _entry_mid) / _entry_mid * 100, 1)
-            if _entry_mid > 0
-            else 0
-        )
+        _sc.pnl_pct = signal_pnl_pct(_sc.entry_lo, _sc.entry_hi, round(_exit_ltp, 1))   # from the STORED (1-dp) exit price
+        if _sc.pnl_pct is None:          # unusable entry range: stored 0 before, unchanged
+            _sc.pnl_pct = 0
         _sc.resolution_note = (
             f"Scalp auto-expired after {int(_age_min)}min — T1 not reached in hold "
             f"window. Exit ₹{_exit_ltp:.0f} ({_sc.pnl_pct:+.1f}%)"
@@ -919,7 +946,7 @@ def check_upstox_auth():
 
         _req.post(
             f"https://api.telegram.org/bot{bot_token}/sendMessage",
-            json={"chat_id": chat_id, "text": msg, "parse_mode": "Markdown"},
+            json={"chat_id": chat_id, "text": __import__("accounts.telegram_format", fromlist=["x"]).markdown_to_html(msg), "parse_mode": "HTML"},
             timeout=8,
         )
         logger.warning("Upstox not connected at 9:00 AM — Telegram alert sent")
@@ -1007,6 +1034,11 @@ def night_plan_alert():
     for index in ("NIFTY", "SENSEX"):
         try:
             plan = compute_night_plan(index)
+            # Log the plan users are actually sent, as the day's official row.
+            if not plan.get("error"):
+                from marketdata.views import _save_night_plan_log
+
+                _save_night_plan_log(plan, index, force=True)
             _send_night_plan_notification(index, plan)
             results.append(
                 f"{index}: {plan.get('direction_bias')} {plan.get('trade_permission')} {plan.get('confidence')}%"
@@ -1014,6 +1046,17 @@ def night_plan_alert():
         except Exception as e:
             logger.error("night_plan_alert [%s]: %s", index, e)
             results.append(f"{index}: ERROR {e}")
+
+    # BANKNIFTY has a Swing Brief tab but no alert — log its 3 PM plan anyway
+    # so its track record exists (it only got rows from 15:00–15:30 page views).
+    try:
+        plan = compute_night_plan("BANKNIFTY")
+        if not plan.get("error"):
+            from marketdata.views import _save_night_plan_log
+
+            _save_night_plan_log(plan, "BANKNIFTY", force=True)
+    except Exception as e:
+        logger.error("night_plan_alert [BANKNIFTY log]: %s", e)
 
     return " | ".join(results)
 
@@ -1632,10 +1675,9 @@ def resolve_stock_signal_outcomes():
                     sig.outcome = "EXPIRED"
                     sig.exit_price = round(close_price, 2)
 
-                if entry_mid > 0:
-                    sig.pnl_pct = round(
-                        (float(sig.exit_price) - entry_mid) / entry_mid * 100, 1
-                    )
+                _stock_pnl = signal_pnl_pct(sig.entry_lo, sig.entry_hi, sig.exit_price)
+                if _stock_pnl is not None:
+                    sig.pnl_pct = _stock_pnl
 
                 from django.utils import timezone
 
@@ -1704,8 +1746,18 @@ def db_backup():
                     "PGPASSWORD": db.get("PASSWORD", ""),
                     "PGDATABASE": db.get("NAME", ""),
                 }
+                dump_args = ["--format=plain", "--no-acl", "--no-owner", pg_env["PGDATABASE"]]
+                # pg_dump refuses a newer server (host client 14 vs Docker
+                # postgres:16 — every backup failed 2026-10-03..09). When the DB
+                # runs in Docker, dump with the server's own pg_dump instead.
+                container = __import__("os").getenv("PG_BACKUP_DOCKER_CONTAINER", "").strip()
+                if container:
+                    cmd = ["docker", "exec", "-e", "PGPASSWORD", container,
+                           "pg_dump", "-U", pg_env["PGUSER"], *dump_args]
+                else:
+                    cmd = ["pg_dump", *dump_args]
                 proc = subprocess.run(
-                    ["pg_dump", "--format=plain", "--no-acl", "--no-owner", pg_env["PGDATABASE"]],
+                    cmd,
                     capture_output=True, env={**__import__("os").environ, **pg_env}, timeout=300,
                 )
                 if proc.returncode != 0:
@@ -1757,6 +1809,10 @@ def deliver_webhook(webhook_id: int, event: str, payload: dict) -> dict:
         wh = OutboundWebhook.objects.get(pk=webhook_id, is_active=True)
     except OutboundWebhook.DoesNotExist:
         return {"skipped": True, "reason": "webhook not found or inactive"}
+    from accounts.telegram_access import entitled_ids
+
+    if wh.user_id not in entitled_ids():          # plan lapsed after the delivery was queued
+        return {"skipped": True, "reason": "plan not active"}
 
     body = json.dumps({"event": event, "data": payload, "timestamp": timezone.now().isoformat()})
 
@@ -1790,6 +1846,48 @@ def fire_webhook_event(event: str, payload: dict) -> None:
     Called from signal generation and autotrade at the appropriate moment.
     """
     from accounts.models import OutboundWebhook
-    for wh in OutboundWebhook.objects.filter(is_active=True):
+    # Webhooks stream live signals to an external URL, so they are a paid feature:
+    # free, expired and trial-lapsed accounts must never receive them. (Before this
+    # check, any registered account got every signal pushed to its own URL.)
+    from accounts.telegram_access import entitled_ids
+
+    allowed = entitled_ids()
+    for wh in OutboundWebhook.objects.filter(is_active=True, user_id__in=allowed):
         if wh.subscribes_to(event):
             deliver_webhook.delay(wh.pk, event, payload)
+
+
+
+@shared_task(name="accounts.sharing_watch", max_retries=0, ignore_result=True)
+def sharing_watch():
+    """Daily: message the owner the paid accounts that look shared by several people.
+    Flags only; the admin page /admin-panel/sharing/ has the detail and the decision is human."""
+    import os
+
+    from django.core.cache import cache
+    from django.utils import timezone
+
+    from .sharing_risk import sharing_report
+    from .telegram_format import card, esc, row
+
+    rows = [r for r in sharing_report(days=7) if r["suspicious"]]
+    if not rows:
+        return "none"
+    owner = os.environ.get("TELEGRAM_OWNER_CHAT_ID", "").strip()
+    if not owner or not cache.add(f"sharing_watch_sent:{timezone.now().date()}", 1, 23 * 3600):
+        return f"{len(rows)} flagged (not sent)"
+    body = [row(f"{r['username'][:18]:18s}", f"score {r['score']} · " + ", ".join(r["flags"])) for r in rows[:8]]
+    from accounts.telegram_service import send
+
+    send(owner, card(f"{len(rows)} account(s) may be shared", body, footer="Details: /admin-panel/sharing/", emoji="🕵️"))
+    return f"{len(rows)} flagged"
+
+
+@shared_task(name="accounts.signal_quality_report_weekly")
+def signal_quality_report_weekly():
+    """Sunday: write the read-only signal quality report (30 days) to
+    logs/signal_quality/<date>.md — re-run the 2026-10-11 analysis on fresh
+    data before changing any engine rule."""
+    from .signal_quality_report import save_report
+
+    return save_report(30)

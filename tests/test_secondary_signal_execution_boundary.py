@@ -287,8 +287,10 @@ def test_news_signal_levels_are_coherent_after_the_intraday_clamp(monkeypatch):
 
     _run_index_with_chain(monkeypatch)
     sig = TradeSignal.objects.get(strategy_source="NEWS")
-    # SL -30% of the 150 ATM premium, kept as authored
-    assert sig.stop_loss == 105.0
+    # SL authored at -30% of the 150 ATM premium, capped to 12% below the
+    # entry-zone mid on save (autotrade/services/stop_cap.py)
+    mid = (sig.entry_lo + sig.entry_hi) / 2
+    assert sig.stop_loss == round(mid * 0.88, 1) and "stop capped at 12%" in sig.reason
     # T1 authored at +35% but clamped to the reachable intraday band
     assert sig.entry_lo < sig.target1 < sig.target2
     assert sig.target1 <= 183.1

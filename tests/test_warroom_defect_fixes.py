@@ -419,7 +419,7 @@ def test_eod_resolution_keeps_signal_without_contract_identity_pending(monkeypat
     result = resolve_signal_outcomes()
 
     signal.refresh_from_db()
-    assert result == "Resolved 0 signals"
+    assert result.startswith("Resolved 0 signals")
     assert signal.outcome == "PENDING"
     assert "exact contract identity is missing" in signal.resolution_note
 
@@ -472,7 +472,7 @@ def test_eod_resolution_requires_fresh_exact_ltp_for_current_signal(monkeypatch)
     result = resolve_signal_outcomes()
 
     signal.refresh_from_db()
-    assert result == "Resolved 0 signals"
+    assert result.startswith("Resolved 0 signals")
     assert signal.outcome == "PENDING"
     assert "exact-contract LTP was unavailable" in signal.resolution_note
 

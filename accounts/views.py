@@ -875,7 +875,7 @@ def _get_trade_now_panel():
     accounts/signal_engine.py.
     """
     try:
-        from optionchain.services import fetch_option_chain
+        from optionchain.services import fetch_option_chain_cached
 
         candidates = []
         summaries = []
@@ -896,7 +896,7 @@ def _get_trade_now_panel():
             pcr  = float(sig.pcr or 1.0)
 
             try:
-                data, _, _, _, max_pain, step, _ = fetch_option_chain(index=idx)
+                data, _, _, _, max_pain, step, _ = fetch_option_chain_cached(index=idx)
                 valid_ce = [x for x in data if x.get("call_oi", 0) > 0]
                 valid_pe = [x for x in data if x.get("put_oi", 0) > 0]
                 max_ce = max(valid_ce, key=lambda x: x["call_oi"]) if valid_ce else {}
@@ -1116,7 +1116,7 @@ def main_dashboard(request):
     """All-in-one dashboard: live prices, signals, backtest, LTP, prediction."""
     from .signal_engine import _compute_signal, _get_option_chain_data
     from .backtest import run_backtest
-    from optionchain.services import _fetch_live_spot_and_vix, fetch_option_chain
+    from optionchain.services import _fetch_live_spot_and_vix, fetch_option_chain_cached
 
     active_index = request.GET.get("index", "NIFTY")
     indices = ["NIFTY", "SENSEX"]  # focused on main indices
@@ -1223,7 +1223,7 @@ def main_dashboard(request):
             sig = None
 
         try:
-            data, _, expiries, pcr, max_pain, step, _ = fetch_option_chain(index=idx)
+            data, _, expiries, pcr, max_pain, step, _ = fetch_option_chain_cached(index=idx)
             atm = round(spot / step) * step
             has_oi = any(r["call_oi"] > 0 or r["put_oi"] > 0 for r in data)
             if has_oi:
@@ -1912,11 +1912,11 @@ def profile(request):
         if action == "regenerate_token":
             token_obj.regenerate()
             return redirect("accounts:profile")
-        phone = request.POST.get("phone", "").strip()
-        telegram = request.POST.get("telegram_chat_id", "").strip()
-        profile.phone = phone
-        profile.telegram_chat_id = telegram
-        profile.save()
+        # The Telegram chat id is NOT user-editable any more: it is set only by the
+        # one-time deep link (telegram_link) so nobody can point alerts at a group
+        # or at someone else's chat.
+        profile.phone = request.POST.get("phone", "").strip()
+        profile.save(update_fields=["phone"])
         return redirect("accounts:profile")
     return render(
         request,
@@ -1928,6 +1928,28 @@ def profile(request):
             "active_nav": "profile",
         },
     )
+
+
+@login_required
+@require_POST
+def telegram_link(request):
+    """Start linking Telegram: issue a one-time token and send the user to the bot."""
+    from accounts import telegram_access as acc
+
+    url = acc.deep_link(acc.create_link_token(request.user))
+    if not url:
+        messages.error(request, "Telegram is not configured on this server yet.")
+        return redirect("accounts:profile")
+    return redirect(url)
+
+
+@login_required
+@require_POST
+def telegram_unlink(request):
+    from accounts import telegram_access as acc
+
+    messages.success(request, "Telegram disconnected." if acc.unlink_user(request.user) else "Telegram was not connected.")
+    return redirect("accounts:profile")
 
 
 # ── Performance Analytics ──────────────────────────────────────────────────────
@@ -1942,7 +1964,6 @@ def performance_analytics(request):
     from .models import MarketEvent
     from .market_events import get_upcoming_events
     from datetime import timedelta
-    from django.db.models import Count, Avg
 
     sub = _get_or_create_subscription(request.user)
 
@@ -2759,6 +2780,8 @@ def signals_page(request):
         "EXPIRED": "Expired",
         "PENDING": "Open",
     }
+    from .signal_grading import is_ungraded as _sg_ungraded
+
     def _summarise_rows(pop_rows):
         pop_rows = list(pop_rows)
         pop_resolved = [r for r in pop_rows if r["outcome"] != "PENDING"]
@@ -2791,9 +2814,9 @@ def signals_page(request):
             if entry_mid and h.stop_loss and entry_mid > h.stop_loss
             else 0
         )
-        pnl = h.pnl_pct
-        if pnl is not None and abs(pnl) > 200:
-            pnl = None
+        from accounts.signal_pnl import display_pnl as _display_pnl
+
+        pnl = _display_pnl(h.pnl_pct)      # the one display rule (|P&L| > 200 is hidden)
         gen_ist = h.generated_at.astimezone(_ist)
         strategy, population_class, population_label = _classify_signal_population(
             h.strategy_source
@@ -2848,8 +2871,8 @@ def signals_page(request):
             "vix": round(h.vix or 0, 1),
             "pcr": round(h.pcr or 0, 2),
             "outcome": h.outcome,
-            "outcome_css": _OUT_CSS.get(h.outcome, "neut"),
-            "outcome_label": _OUT_LBL.get(h.outcome, h.outcome or "—"),
+            "outcome_css": "neut" if _sg_ungraded(h) else _OUT_CSS.get(h.outcome, "neut"),
+            "outcome_label": "Not graded" if _sg_ungraded(h) else _OUT_LBL.get(h.outcome, h.outcome or "—"),
             "pnl_pct": pnl,
             "exit_price": h.exit_price,
             "note": (h.resolution_note or h.failure_reason or "")[:120],
@@ -3657,6 +3680,27 @@ def admin_revenue(request):
 
 
 @_admin_required
+def admin_sharing(request):
+    """Accounts most likely shared between several people (see accounts/sharing_risk)."""
+    from accounts.sharing_risk import sharing_report, user_for_tag
+
+    try:
+        days = int(request.GET.get("days", 7))
+    except (TypeError, ValueError):
+        days = 7
+    days = days if days in (3, 7, 14, 30) else 7
+    rows = sharing_report(days=days)
+    tag = (request.GET.get("tag") or "").strip().upper()
+    found = None
+    if tag:
+        u = user_for_tag(tag)
+        found = {"tag": tag, "user": u}
+    return render(request, "accounts/admin_sharing.html", {
+        "rows": rows, "days": days, "suspicious": [r for r in rows if r["suspicious"]], "lookup": found, "active_nav": "admin",
+    })
+
+
+@_admin_required
 def admin_pnl(request):
     """Platform P&L for admins: signal quality per engine and index, and real
     money (LIVE) kept apart from simulated (PAPER) P&L per user.
@@ -4154,7 +4198,12 @@ def webhook_save(request):
         return HttpResponseNotAllowed(["POST"])
 
     from accounts.models import OutboundWebhook
+    from accounts.telegram_access import is_entitled
     from django.contrib import messages
+
+    if not is_entitled(request.user):
+        messages.error(request, "Webhooks are part of the paid plans. Upgrade to stream signals to your own systems.")
+        return redirect("accounts:webhooks")
 
     wh_id  = request.POST.get("webhook_id")
     name   = request.POST.get("name", "").strip()[:80]

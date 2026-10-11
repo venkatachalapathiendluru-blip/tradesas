@@ -178,8 +178,10 @@ class NoDirectiveOutputTests(_RecordedHistoryMixin, TestCase):
         self.assertEqual(dropped["volume_z"]["code"], "SOURCE_SUBSTITUTED")
         self.assertIn("volume_z", fs["dims_coverage"],
                       "a dropped dim must still report its coverage")
-        self.assertEqual(fs["dims_coverage"]["volume_z"]["train_observed"], 20)
-        self.assertEqual(fs["dims_coverage"]["volume_z"]["oos_observed"], 0)
+        # 106/29 since the recorded tape is seeded as UTC; the old 20/0 came from
+        # the tape being misread as IST, 5h30m out of line with the bars.
+        self.assertEqual(fs["dims_coverage"]["volume_z"]["train_observed"], 106)
+        self.assertEqual(fs["dims_coverage"]["volume_z"]["oos_observed"], 29)
 
     def test_every_dimension_reconciles_against_its_own_denominator(self):
         """A dim's numbers must add up under the rule that actually governs it.

@@ -704,6 +704,25 @@ def _try_groww_sensex(
     return option_data, spot, all_expiries, pcr, max_pain_strike, step, note
 
 
+def fetch_option_chain_cached(index: str = "NIFTY", ttl: int = 60):
+    """fetch_option_chain with a short shared cache, for summary panels.
+
+    The dashboard fetched NIFTY + SENSEX chains from NSE on every page load
+    (~1.4 s per view, also after hours). Panels that only show walls / a few
+    strikes can reuse a result up to ``ttl`` seconds old.
+    """
+    from django.core.cache import cache
+
+    key = f"oc_summary:{(index or 'NIFTY').upper()}"
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    result = fetch_option_chain(index=index)
+    if result and result[0]:
+        cache.set(key, result, ttl)
+    return result
+
+
 # ── Main entry point ────────────────────────────────────────────────────────
 def fetch_option_chain(
     index: str = "NIFTY",

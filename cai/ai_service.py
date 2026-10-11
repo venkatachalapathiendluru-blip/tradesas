@@ -208,6 +208,14 @@ def _reason(system, user, call_type, structured=None):
 
     primary = getattr(settings, "CAI_PRIMARY_PROVIDER", "nvidia")
     outcome = _call_provider(primary, system, user, call_type)
+    # "provider_unavailable" fails in <1s (12 of 38 NVIDIA failures, 2026-10) and
+    # is usually transient, so one quick retry is cheap. Timeouts take minutes
+    # and are not retried.
+    if not outcome["success"] and outcome["error_category"] == "provider_unavailable":
+        import time
+
+        time.sleep(5)
+        outcome = _call_provider(primary, system, user, call_type)
     if outcome["success"]:
         parsed = parse_ai_json(outcome["text"])
         findings = (

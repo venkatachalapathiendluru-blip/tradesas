@@ -104,7 +104,9 @@ def _make_signal(direction="CE", outcome="LOSS", entry_lo=100.0, entry_hi=120.0,
         stop_loss=stop_loss, strategy_source="TREND", outcome=outcome,
         trap_type="", failure_reason="", pnl_pct=-9.0, signal_type="MAIN", vix=14.0, pcr=0.9,
     )
-    TradeSignal.objects.filter(pk=sig.pk).update(generated_at=_ist_spec(D, at))
+    # stop_loss via update(): a pre-cap historical row keeps its authored stop
+    # (TradeSignal.save caps new intraday stops at 12% — stop_cap.py)
+    TradeSignal.objects.filter(pk=sig.pk).update(generated_at=_ist_spec(D, at), stop_loss=stop_loss)
     return TradeSignal.objects.get(pk=sig.pk)
 
 

@@ -87,10 +87,9 @@ def get_regime_summary(index: str = "NIFTY", days: int = 30) -> list[dict]:
     Aggregate: how many observations of each regime in the last N days,
     and what's the average stability score.
     """
-    from django.db.models import Count, Avg
+    from django.db.models import Count
 
     cutoff = date.today() - timedelta(days=days)
-    from django.db.models import Count
 
     cutoff = date.today() - timedelta(days=days)
     qs = RegimeRecord.objects.filter(index=index.upper(), date__gte=cutoff)

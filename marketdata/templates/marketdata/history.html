@@ -883,7 +883,7 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
     </div>
     <div>
       <div style="font-size:13px;font-weight:800;color:var(--text);">Pattern Intelligence</div>
-      <div style="font-size:10px;color:var(--muted-2);">{% if f_is_filtered %}{{ f_total }} filtered sessions{% else %}{{ f_total }} sessions · all records{% endif %} · {{ total_streaks }} streak runs</div>
+      <div style="font-size:10px;color:var(--muted-2);">{% if f_is_filtered %}{{ f_total }} filtered sessions{% else %}{{ f_total }} sessions · all records{% endif %} · streak odds use full history ({{ total_streaks }} runs)</div>
     </div>
     <!-- Fullscreen toggle -->
     <button onclick="togglePIFullscreen()" id="piFsBtn" title="Full screen"
@@ -903,7 +903,7 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
       </div>
       <div style="font-size:10px;font-weight:700;margin-top:2px;
         {% if today_dir == 'BULLISH' %}color:var(--success);{% elif today_dir == 'BEARISH' %}color:var(--danger);{% else %}color:var(--muted-2);{% endif %}">
-        {{ today_conf }}% historical confidence
+        {% if today_dir == 'NEUTRAL' %}no edge · coin flip{% else %}{{ today_conf }}% of past cases{% endif %}
       </div>
     </div>
   </div>
@@ -981,12 +981,12 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
         </a>
         <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(34,197,94,.07);border-radius:8px;">
           <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--success);line-height:1;">{{ bull_continues_pct }}<span style="font-size:12px;">%</span></div>
-          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;">Continues</div>
+          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;" title="Next trading day went the same way">Next day same</div>
         </div>
       </div>
       {% if max_bull_label %}<div style="font-size:9px;color:light-dark(#15803D,rgba(34,197,94,.6));margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bull_label }}</div>{% endif %}
       <div style="display:flex;justify-content:space-between;font-size:10px;padding-top:8px;border-top:1px solid rgba(34,197,94,.1);">
-        <span style="color:var(--muted-2);">Reverses bear</span><b style="color:var(--danger);">{{ bull_reverses_pct }}%</b>
+        <span style="color:var(--muted-2);" title="After a bullish day, the next day closed lower">Next day bearish</span><b style="color:var(--danger);">{{ bull_reverses_pct }}%</b>
       </div>
     </div>
     <!-- Bear streak -->
@@ -1006,12 +1006,12 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
         </a>
         <div style="flex:1;text-align:center;padding:8px 4px;background:rgba(239,68,68,.07);border-radius:8px;">
           <div style="font-size:24px;font-weight:900;font-family:var(--mono);color:var(--danger);line-height:1;">{{ bear_continues_pct }}<span style="font-size:12px;">%</span></div>
-          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;">Continues</div>
+          <div style="font-size:9px;color:var(--muted-2);margin-top:3px;" title="Next trading day went the same way">Next day same</div>
         </div>
       </div>
       {% if max_bear_label %}<div style="font-size:9px;color:light-dark(#B91C1C,rgba(239,68,68,.6));margin-bottom:7px;"><i class="bi bi-calendar3" style="font-size:8px;"></i> Max: {{ max_bear_label }}</div>{% endif %}
       <div style="display:flex;justify-content:space-between;font-size:10px;padding-top:8px;border-top:1px solid rgba(239,68,68,.1);">
-        <span style="color:var(--muted-2);">Reverses bull</span><b style="color:var(--success);">{{ bear_reverses_pct }}%</b>
+        <span style="color:var(--muted-2);" title="After a bearish day, the next day closed higher">Next day bullish</span><b style="color:var(--success);">{{ bear_reverses_pct }}%</b>
       </div>
     </div>
   </div>
@@ -1122,7 +1122,7 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
         <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--success);">Top Bullish Days</div>
         <div style="font-size:10px;color:var(--muted-2);margin-top:1px;">Biggest BUY CE moves · {{ filter_option|upper }}</div>
       </div>
-      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(34,197,94,.12);color:var(--success);border:1px solid rgba(34,197,94,.25);">{{ bullish_days }} days</span>
+      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(34,197,94,.12);color:var(--success);border:1px solid rgba(34,197,94,.25);" title="Sessions up more than 0.3% in this view">{{ snip_stats.bull_days }} days</span>
     </div>
     <div style="padding:10px 14px;">
       {% if top_bull_days %}
@@ -1153,8 +1153,8 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
     </div>
     <!-- Bull summary footer -->
     <div style="padding:8px 16px;border-top:1px solid rgba(34,197,94,.1);display:flex;gap:16px;font-size:10px;">
-      <span style="color:var(--muted-2);">Avg CE move: <b style="color:var(--success);">+{{ avg_ce_move }}%</b></span>
-      <span style="color:var(--muted-2);">Bull days: <b style="color:var(--success);">{{ bullish_percent }}%</b></span>
+      <span style="color:var(--muted-2);">Avg CE move: <b style="color:var(--success);">+{{ snip_stats.avg_ce }}%</b></span>
+      <span style="color:var(--muted-2);">Bull days: <b style="color:var(--success);">{{ snip_stats.bull_pct }}%</b></span>
     </div>
   </div>
 
@@ -1166,7 +1166,7 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
         <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:var(--danger);">Top Bearish Days</div>
         <div style="font-size:10px;color:var(--muted-2);margin-top:1px;">Biggest BUY PE moves · {{ filter_option|upper }}</div>
       </div>
-      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(239,68,68,.1);color:var(--danger);border:1px solid rgba(239,68,68,.25);">{{ bearish_days }} days</span>
+      <span style="margin-left:auto;padding:3px 10px;border-radius:20px;font-size:10px;font-weight:700;background:rgba(239,68,68,.1);color:var(--danger);border:1px solid rgba(239,68,68,.25);" title="Sessions down more than 0.3% in this view">{{ snip_stats.bear_days }} days</span>
     </div>
     <div style="padding:10px 14px;">
       {% if top_bear_days %}
@@ -1197,8 +1197,8 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
     </div>
     <!-- Bear summary footer -->
     <div style="padding:8px 16px;border-top:1px solid rgba(239,68,68,.1);display:flex;gap:16px;font-size:10px;">
-      <span style="color:var(--muted-2);">Avg PE move: <b style="color:var(--danger);">-{{ avg_pe_move }}%</b></span>
-      <span style="color:var(--muted-2);">Bear days: <b style="color:var(--danger);">{{ bearish_percent }}%</b></span>
+      <span style="color:var(--muted-2);">Avg PE move: <b style="color:var(--danger);">-{{ snip_stats.avg_pe }}%</b></span>
+      <span style="color:var(--muted-2);">Bear days: <b style="color:var(--danger);">{{ snip_stats.bear_pct }}%</b></span>
     </div>
   </div>
 
@@ -1218,8 +1218,7 @@ details.clf-legend summary{cursor:pointer;font-size:11px}
       {% if current_streak.type == 'bull' %}Bullish Streak{% elif current_streak.type == 'bear' %}Bearish Streak{% else %}Neutral Streak{% endif %}
     </div>
     <div style="font-size:10px;color:var(--muted-2);margin-top:1px;">
-      {% if current_streak.type == 'bull' %}Market has been consistently bullish — CE bias holds.
-      {% elif current_streak.type == 'bear' %}Market has been consistently bearish — PE bias holds.
+      {% if current_streak.type == 'bull' or current_streak.type == 'bear' %}{{ today_reason }}.
       {% else %}Market ranging — no clear directional bias.{% endif %}
     </div>
   </div>
@@ -1687,7 +1686,7 @@ function toggleAccordion(recId,interval,btn){
   accRow.style.display='table-row';
   _activeAcc={id:recId,interval,btn};
   accBody.innerHTML='<div class="acc-loading"><i class="bi bi-arrow-clockwise spinning"></i> Loading '+interval.toUpperCase()+' data…</div>';
-  fetch('/marketdata/accordion/'+recId+'/'+interval+'/')
+  fetch('/marketdata/accordion/'+recId+'/'+interval+'/?v=2')  // ?v=2: skip browsers' cached 301 from the old redirect
     .then(r=>r.text()).then(html=>{accBody.innerHTML=html;})
     .catch(()=>{accBody.innerHTML='<div class="acc-loading" style="color:var(--danger);">Failed to load.</div>';});
 }

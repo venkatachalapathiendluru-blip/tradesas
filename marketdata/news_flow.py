@@ -21,6 +21,11 @@ from marketdata.news_horizon import (
 
 logger = logging.getLogger(__name__)
 
+# The absolute edge threshold was sized for a handful of headlines; with 100+
+# active stories a 52.7 vs 47.6 split cleared it and read "BULLISH". A lean
+# also needs the edge to be at least this share of the total weight.
+FLOW_MIN_EDGE_SHARE = 0.20
+
 
 def _key(a: dict) -> str:
     basis = (a.get("url") or "").strip() or f"{(a.get('title') or '').strip().lower()}|{a.get('source') or ''}"
@@ -124,7 +129,8 @@ def summarize(now=None) -> dict:
     edge = round(bull_w - bear_w, 1)
     if bull_w + bear_w == 0:
         bias, why = "NO ACTIVE NEWS", "No market-relevant story is still inside its effect window."
-    elif abs(edge) < OPTION_VERDICT_EDGE_THRESHOLD:
+    elif (abs(edge) < OPTION_VERDICT_EDGE_THRESHOLD
+          or abs(edge) < FLOW_MIN_EDGE_SHARE * (bull_w + bear_w)):
         bias, why = "MIXED / NO EDGE", "Bullish and bearish stories roughly cancel — news gives no directional edge."
     elif edge > 0:
         bias, why = "BULLISH", "Active, not-yet-faded stories lean bullish."

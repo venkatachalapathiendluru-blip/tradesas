@@ -953,7 +953,7 @@ def oi_patterns_api(request):
 
     Returns the 4-quadrant OI pattern classification for the current chain.
     """
-    from optionchain.services import classify_oi_patterns, summarize_oi_patterns, fetch_option_chain
+    from optionchain.services import classify_oi_patterns, summarize_oi_patterns
 
     index = request.GET.get("index", "NIFTY").upper()
     try:

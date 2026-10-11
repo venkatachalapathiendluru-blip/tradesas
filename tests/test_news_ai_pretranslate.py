@@ -40,7 +40,9 @@ def _done(item, relevance="HIGH", **kw):
 
 @pytest.fixture
 def dispatched():
-    with patch("marketdata.tasks.localize_news_ai.delay") as d:
+    # Background pre-translation has its own task (own rate bucket) since
+    # 2026-10-08 so it never queues ahead of a reader's language switch.
+    with patch("marketdata.tasks.pretranslate_news_ai.delay") as d:
         yield d
 
 
@@ -103,6 +105,75 @@ def test_localize_rejects_mixed_script_and_loops():
     assert "te" not in (b.localized or {})
 
 
+@pytest.mark.django_db
+def test_permanent_failure_is_parked_after_max_failures():
+    """A story the provider cannot translate must stop being re-queued."""
+    from marketdata.news_ai import config
+
+    b = _done(_one("Untranslatable"))
+    bad = "అడ్డంగా " * 8
+    for _ in range(config.LOCALIZE_MAX_FAILURES):
+        replies = iter([(bad, "nvidia", "m")] * 6)
+        with patch("marketdata.news_ai.service.generate", side_effect=lambda *a, **k: next(replies)):
+            assert service.localize_summary(b.pk, "te") is False
+
+    b.refresh_from_db()
+    assert b.localized[service._fail_key("te")]["n"] == config.LOCALIZE_MAX_FAILURES
+    # Parked: the sweep no longer sees it as missing work.
+    assert service.needs_localization(b, "te") is False
+
+
+@pytest.mark.django_db
+def test_failure_cooldown_expires_so_the_sweep_retries():
+    """After the cooldown the pair is retried again (never permanently lost)."""
+    import datetime
+
+    from django.utils import timezone
+
+    from marketdata.news_ai import config
+
+    b = _done(_one("Cooldown expiry"))
+    stale = (timezone.now() - datetime.timedelta(
+        minutes=config.LOCALIZE_RETRY_COOLDOWN_MIN + 10)).isoformat()
+    b.localized = {service._fail_key("te"): {"n": config.LOCALIZE_MAX_FAILURES, "at": stale}}
+    b.save(update_fields=["localized"])
+    b.refresh_from_db()
+    assert service.needs_localization(b, "te") is True
+
+
+@pytest.mark.django_db
+def test_pair_is_given_up_after_hard_failure_cap():
+    """Past the give-up cap the cooldown no longer re-opens the pair."""
+    import datetime
+
+    from django.utils import timezone
+
+    from marketdata.news_ai import config
+
+    b = _done(_one("Given up"))
+    stale = (timezone.now() - datetime.timedelta(
+        minutes=config.LOCALIZE_RETRY_COOLDOWN_MIN + 10)).isoformat()
+    b.localized = {service._fail_key("te"): {"n": config.LOCALIZE_GIVE_UP_FAILURES, "at": stale}}
+    b.save(update_fields=["localized"])
+    b.refresh_from_db()
+    assert service.needs_localization(b, "te") is False
+
+
+@pytest.mark.django_db
+def test_successful_translation_clears_the_failure_counter():
+    from marketdata.news_ai import config
+
+    b = _done(_one("Recovers"))
+    b.localized = {service._fail_key("te"): {"n": 2, "at": "2026-01-01T00:00:00+00:00"}}
+    b.save(update_fields=["localized"])
+    replies = iter([(TE_SUMMARY, "nvidia", "m"), (TE_WHY, "nvidia", "m")])
+    with patch("marketdata.news_ai.service.generate", side_effect=lambda *a, **k: next(replies)):
+        assert service.localize_summary(b.pk, "te") is True
+    b.refresh_from_db()
+    assert b.localized["te"] == TE_SUMMARY
+    assert service._fail_key("te") not in b.localized
+
+
 def _alert_bundle(item):
     from django.utils import timezone
 
@@ -129,8 +200,15 @@ def test_alert_carries_stored_telugu_for_telugu_reader(dispatched):
     assert alert["summary_local"] == TE_SUMMARY and alert["lang"] == "te"
 
 
+@pytest.fixture
+def reader_dispatched():
+    with patch("marketdata.tasks.localize_news_ai.delay") as d:
+        yield d
+
+
 @pytest.mark.django_db
-def test_alert_queues_missing_translation_and_english_reader_unaffected(dispatched):
+def test_alert_queues_missing_translation_and_english_reader_unaffected(reader_dispatched):
+    dispatched = reader_dispatched   # a reader polling the alert → fast reader task
     from django.core.cache import cache
     from marketdata.news_engine import CACHE_KEY_BUNDLE
 

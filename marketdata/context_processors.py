@@ -69,8 +69,10 @@ def header_ticker(request):
         from optionchain.data_cache import get as _dc_get
 
         out = {}
-        for idx in ("NIFTY", "SENSEX"):
+        for idx in ("NIFTY", "BANKNIFTY", "SENSEX"):
             data = _dc_get(idx) or {}
+            if idx == "NIFTY" and data.get("vix"):
+                out["hdr_vix"] = round(float(data["vix"]), 2)
             spot = data.get("spot") or data.get("ltp")
             prev = data.get("prev_close") or data.get("close")
             if spot:
@@ -78,6 +80,7 @@ def header_ticker(request):
                 out[f"hdr_{idx.lower()}"] = {
                     "spot": round(spot, 2),
                     "pct": pct,
+                    "chg": round(spot - prev, 2) if prev else 0,
                     "prev_close": round(prev, 2) if prev else None,
                 }
         return out
@@ -128,6 +131,27 @@ def news_counts(request):
 
         b = get_news_intelligence()
         s = b.get("sentiment") or {}
+        # Same numbers as the News page: Claude's reads applied (news_verdict).
+        # Cached per bundle refresh + verdict submit, so a page load stays cheap.
+        try:
+            from django.core.cache import cache
+
+            from marketdata.news_verdict import generation, overlay
+
+            ck = f"news_counts:claude:v3:{b.get('last_updated')}:{generation()}"
+            hit = cache.get(ck)
+            if hit is None:
+                from marketdata.news_engine import _compute_sentiment
+
+                # Same feed as the News page: live + stored stories still in effect
+                from marketdata.news_effect import display_feed
+
+                merged, active = display_feed(b.get("articles") or [])
+                hit = _compute_sentiment(active) if merged else {}
+                cache.set(ck, hit, 300)
+            s = hit or s
+        except Exception:
+            pass
         return {
             "news_counts": {
                 "bull": int(s.get("bull_count") or 0),

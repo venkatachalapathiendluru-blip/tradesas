@@ -527,6 +527,7 @@ def sniper_intraday_card(request, index="NIFTY"):
     )
 
 
+@__import__("marketdata.live_lock", fromlist=["x"]).locked_json("sniper")
 def sniper_intraday_api(request):
     """JSON endpoint for the Intraday Sniper strategy card."""
     index = request.GET.get("index", "NIFTY").upper()

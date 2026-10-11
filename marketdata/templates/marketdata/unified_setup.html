@@ -178,6 +178,25 @@
 .ctx-fill.bear{background:linear-gradient(90deg,var(--red),#DC2626)}
 .ctx-tag{font-size:11px;color:var(--text-muted)}
 
+/* ── Sector heatmap ── */
+.ctx-sectors{grid-column:1/-1}
+.sec-heat{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px}
+.sec-tile{position:relative;display:flex;flex-direction:column;gap:2px;padding:7px 9px;border-radius:8px;
+  border:1px solid var(--border);background:var(--bg-surface-2);overflow:hidden}
+.sec-tile .st-bar{position:absolute;left:0;top:0;bottom:0;width:3px}
+.sec-tile .st-lbl{font:600 10.5px var(--sans);color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec-tile .st-pct{font:800 15px var(--mono);line-height:1.1}
+.sec-tile .st-sub{font:500 9.5px var(--mono);color:var(--text-muted)}
+.sec-tile.up{background:var(--green-soft);border-color:rgba(34,197,94,.28)}
+.sec-tile.up .st-pct{color:var(--green)}.sec-tile.up .st-bar{background:var(--green)}
+.sec-tile.down{background:var(--red-soft);border-color:rgba(239,68,68,.28)}
+.sec-tile.down .st-pct{color:var(--red)}.sec-tile.down .st-bar{background:var(--red)}
+.sec-tile.flat{opacity:.72}
+.sec-legend{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--text-muted)}
+.sec-lg{width:9px;height:9px;border-radius:2px;display:inline-block}
+.sec-lg.g{background:var(--green)}.sec-lg.r{background:var(--red)}.sec-lg.n{background:var(--text-muted);opacity:.4}
+@media(max-width:768px){.sec-heat{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}.sec-tile .st-pct{font-size:13.5px}}
+
 /* ═══════════════════════════════════════════════════════════════
    ALERT BANNERS
    ═══════════════════════════════════════════════════════════════ */
@@ -259,6 +278,16 @@
 .hero-verdict{padding:10px 14px;background:var(--bg-surface);border-radius:var(--radius-md);
   border-left:3px solid var(--blue);margin-bottom:16px;font-size:12px;line-height:1.6;color:var(--text-secondary)}
 .hero-verdict strong{color:var(--text-primary)}
+.news-caution{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(245,158,11,.35);background:rgba(245,158,11,.08);font-size:12.5px;line-height:1.45}
+.news-caution b{display:block;color:#F59E0B;margin-bottom:2px}
+.news-caution ul{margin:2px 0 0;padding-left:18px;font-size:12px}
+.news-caution .nc-actions{margin:6px 0 8px;padding-left:20px;list-style:decimal}
+.news-caution .nc-actions li{margin:3px 0;display:list-item}
+.news-caution .nc-actions li::marker{color:#F59E0B;font-weight:700}
+.news-caution .nc-why{display:block;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text-muted,#94A3B8)}
+.news-caution li{margin:2px 0}
+.news-caution a{color:inherit;text-decoration:underline;text-decoration-color:rgba(245,158,11,.5)}
+.news-caution small{color:var(--text-muted,#94A3B8)}
 
 /* KPI grid inside hero */
 .hero-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
@@ -1272,9 +1301,22 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
     <span id="phase-label">LIVE</span>
   </span>
   <span class="countdown" id="countdown-timer"></span>
+  {% if buyer_setup %}
+  <span class="wr-feed {% if buyer_setup.provenance.provenance == 'FRESH_CACHE' %}ok{% else %}warn{% endif %}" id="feed-banner" role="status"
+        title="Option data{% if buyer_setup.provenance.source %} · Source: {{ buyer_setup.provenance.source }}{% endif %}{% if data_timestamp %} · Updated {{ data_timestamp }}{% endif %}">
+    <i aria-hidden="true"></i><span id="feed-state">{% if buyer_setup.provenance.provenance == 'FRESH_CACHE' %}Live data{% elif buyer_setup.provenance.provenance == 'SYNTHETIC' %}Estimated{% else %}{{ buyer_setup.provenance.provenance|default:"Unknown"|capfirst }}{% endif %}</span>
+    <span id="feed-detail">{% if buyer_setup.provenance.source %}{{ buyer_setup.provenance.source }}{% endif %}</span>
+  </span>
+  {% endif %}
 </div>
 
 
+{% if live_locked %}
+<div class="alert-banner info" id="live-lock-banner" role="note">
+  <div style="flex:1"><strong>Pro feature</strong><br><span class="ab-text">{{ live_lock_message }} {% if user.is_authenticated %}Upgrade to unlock entry, stop loss and targets.{% else %}Sign in or start a trial to unlock entry, stop loss and targets.{% endif %}</span></div>
+  <a href="/pricing/" class="wr-btn wr-btn-primary">See plans</a>
+</div>
+{% endif %}
 <!-- ═══ WARNINGS ═══ -->
 <div class="alert-banner warn" id="upstox-banner"{% if upstox_authenticated %} hidden{% endif %}>
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
@@ -1284,16 +1326,6 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
 </div>
 {% if data_warning %}
 <div class="alert-banner warn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><div style="flex:1"><strong>Data Notice</strong><br><span class="ab-text">{{ data_warning }}</span></div></div>
-{% endif %}
-{% if buyer_setup %}
-<div class="alert-banner slim {% if buyer_setup.provenance.provenance == 'FRESH_CACHE' %}success{% else %}warn{% endif %}" id="feed-banner">
-  <strong>Option data:</strong>
-  <span id="feed-state">{% if buyer_setup.provenance.provenance == 'FRESH_CACHE' %}Fresh live feed{% elif buyer_setup.provenance.provenance == 'SYNTHETIC' %}Estimated (not live){% else %}{{ buyer_setup.provenance.provenance|default:"Unknown"|capfirst }}{% endif %}</span>
-  <span class="ab-text" id="feed-detail">{% if buyer_setup.provenance.source %}· Source: {{ buyer_setup.provenance.source }}{% endif %}{% if data_timestamp %} · Updated {{ data_timestamp }}{% endif %}{% if buyer_setup.limitations %} · Live premium unavailable for this snapshot{% endif %}</span>
-</div>
-{% endif %}
-{% if is_weekend_day %}
-<div class="alert-banner warn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><div style="flex:1"><strong>Weekend</strong><br><span class="ab-text">Markets closed. Showing last available data.</span></div></div>
 {% endif %}
 {% if show_eod_resolution %}
 <div class="alert-banner success"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><polyline points="20 6 9 17 4 12"/></svg><span>EOD Resolution Complete</span></div>
@@ -1366,6 +1398,133 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
 <!-- ═══ 2-COLUMN WAR ROOM LAYOUT ═══ -->
 <div class="wr-layout" id="wr-layout">
 <div class="wr-left">
+
+<!-- ═══ OPENING OUTLOOK — gap up / flat / gap down + close→open news (first card) ═══ -->
+{% include "marketdata/_wr_open_outlook.html" %}
+<script>
+window.__nxfIdx = '{{ index }}';
+// Gauge: predicted open on a −1% … +1% scale (clamped), animated in
+function ooMarker() {
+  var card = document.getElementById('wr-nxf'), m = document.getElementById('oo-marker');
+  if (!card || !m) return;
+  var v = parseFloat(card.getAttribute('data-move')) || 0;
+  var pos = Math.max(2, Math.min(98, (v + 1) / 2 * 100));
+  requestAnimationFrame(function () { m.style.left = pos + '%'; });
+}
+document.addEventListener('DOMContentLoaded', ooMarker);
+function nxfRefresh() {
+  var url = '/marketdata/news/predict/api/?index=' + encodeURIComponent(window.__nxfIdx) + '&force=1';
+  fetch(url, { headers: {'X-Requested-With': 'XMLHttpRequest'} })
+    .then(function (r) { return r.json(); })
+    .then(function (p) { if (p && p.ok) buildNxf(p); })
+    .catch(function () {});
+}
+function buildNxf(p) {
+  var dirColor = '#F59E0B';
+  if (p.direction === 'UP' || p.direction === 'GAP_UP') dirColor = 'var(--green, #22C55E)';
+  else if (p.direction === 'DOWN' || p.direction === 'GAP_DOWN') dirColor = 'var(--red, #EF4444)';
+  document.getElementById('nxf-direction').textContent = p.direction_label;
+  document.getElementById('nxf-move').textContent = (p.predicted_move > 0 ? '+' : '') + p.predicted_move.toFixed(2) + '% move';
+  document.getElementById('nxf-conf').textContent = p.conf_pct + '%';
+  var bar = document.getElementById('nxf-confbar');
+  bar.style.width = p.conf_pct + '%';
+  bar.className = p.conf_pct >= 60 ? 'hi' : p.conf_pct >= 45 ? 'mid' : 'lo';
+  var opt = document.getElementById('nxf-option');
+  opt.textContent = p.option_label;
+  opt.className = 'oo-opt ' + ({ BUY_CE: 'up', BUY_PE: 'dn', STRADDLE: 'ac' }[p.option] || 'wn');
+  var card = document.getElementById('wr-nxf');
+  if (card) {
+    card.classList.remove('oo-up', 'oo-dn', 'oo-flat');
+    card.classList.add(/UP/.test(p.direction) ? 'oo-up' : /DOWN/.test(p.direction) ? 'oo-dn' : 'oo-flat');
+    card.setAttribute('data-move', p.predicted_move);
+    ooMarker();
+  }
+  document.getElementById('nxf-severity').textContent = p.severity + ' · Score ' + p.score + '/100';
+  var hz = document.getElementById('nxfHorizon'); if (hz) hz.textContent = p.horizon;
+  var updated = document.getElementById('nxfUpdated'); if (updated) updated.textContent = p.updated;
+  // gates
+  var gt = document.getElementById('nxf-gates');
+  if (gt) {
+    var html = '';
+    (p.gates || []).forEach(function (g) {
+      var ok = !!(p.gate_vals && p.gate_vals[g.key]);
+      html += '<span class="nxf-gate ' + (ok ? 'ok' : 'no') + '" data-key="' + g.key + '"><span>' + g.label + '</span><b>' + (ok ? '✓' : '✗') + '</b></span>';
+    });
+    gt.innerHTML = html;
+  }
+  document.getElementById('nxf-takeaway').textContent = p.takeaway;
+  document.getElementById('nxf-setup').textContent = '▶ ' + p.setup;
+  var nst = document.getElementById('nxf-setup-top'); if (nst) nst.textContent = '▶ ' + p.setup;
+}
+setInterval(function () {
+  if (document.getElementById('wr-nxf')) {
+    var url = '/marketdata/news/predict/api/?index=' + encodeURIComponent(window.__nxfIdx);
+    fetch(url, { headers: {'X-Requested-With': 'XMLHttpRequest'} }).then(function (r) { return r.json(); }).then(function (p) { if (p && p.ok) buildNxf(p); }).catch(function () {});
+  }
+}, 90000);
+</script>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     SECTION: Upcoming Events Calendar
+     ═══════════════════════════════════════════════════════════════ -->
+<div class="sc" id="events-section">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+    <div style="display:flex;align-items:center;gap:8px">
+      <div class="sc-icon" style="background:rgba(139,92,246,.1);color:#8b5cf6">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      </div>
+      <span class="sc-title">Upcoming events</span>
+    </div>
+    <span class="sc-note" id="events-count-label">Loading…</span>
+  </div>
+  <div id="events-list" style="display:flex;flex-direction:column;gap:6px">
+    <div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">Loading events…</div>
+  </div>
+</div>
+<script>
+(function(){
+  fetch('/marketdata/api/events/?days=30')
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      var el = document.getElementById('events-list');
+      var lbl = document.getElementById('events-count-label');
+      if(lbl) lbl.textContent = data.count + ' in next 30 days';
+      if(!data.events || !data.events.length){
+        // Nothing scheduled — hide the card instead of showing an empty box.
+        var sec = document.getElementById('events-section');
+        if(sec) sec.style.display = 'none';
+        return;
+      }
+      var html = '';
+      var typeIcons = {
+        'rbi': '🏦', 'fomc': '🇺🇸', 'budget': '📋',
+        'earnings': '📊', 'expiry': '⏰', 'holiday': '🏖️', 'data': '📈'
+      };
+      data.events.forEach(function(ev){
+        var icon = typeIcons[ev.event_type] || '📅';
+        var daysText = ev.days_away === 0 ? '<span style="color:var(--wr-down);font-weight:700">TODAY</span>'
+                     : ev.days_away === 1 ? '<span style="color:var(--wr-warn);font-weight:700">Tomorrow</span>'
+                     : '<span style="color:var(--text-muted)">in ' + ev.days_away + 'd</span>';
+        html += '<div style="background:var(--wr-surface-2);border:1px solid var(--border);border-left:3px solid ' + ev.impact_color + ';border-radius:6px;padding:8px 10px;cursor:pointer" onclick="this.querySelector(\'.ev-note\').classList.toggle(\'hidden\')">'
+          + '<div style="display:flex;align-items:center;gap:8px;justify-content:space-between">'
+          + '<div style="display:flex;align-items:center;gap:6px;min-width:0">'
+          + '<span style="font-size:14px">' + icon + '</span>'
+          + '<div style="min-width:0">'
+          + '<div style="font-size:12px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + ev.title + '</div>'
+          + '<div style="font-size:12px;color:var(--text-muted);margin-top:1px">' + ev.date + ' · ' + ev.event_type_label + '</div>'
+          + '</div></div>'
+          + '<div style="flex-shrink:0;text-align:right">' + daysText + '</div>'
+          + '</div>';
+        if(ev.strategy_note){
+          html += '<div class="ev-note hidden" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);line-height:1.5">' + ev.strategy_note + '</div>';
+        }
+        html += '</div>';
+      });
+      el.innerHTML = html;
+    })
+    .catch(function(){ /* silently fail */ });
+})();
+</script>
 
 <!-- ═══════════════════════════════════════════════════════════════
      HERO — AI TRADE DECISION  (45% viewport)
@@ -1470,6 +1629,15 @@ window.focusExpiry=function(btn){
     </div>
     {% endif %}
   </div>
+{% if news_caution %}
+  <div class="news-caution" id="news-caution" role="note">
+    <b><i class="bi bi-exclamation-triangle-fill"></i> News against this call</b>
+    <span>{{ news_caution.text }}</span>
+    {% if news_caution.actions %}<ol class="nc-actions">{% for a in news_caution.actions %}<li>{{ a }}</li>{% endfor %}</ol>{% endif %}
+    <details class="nc-heads"><summary>Top headlines</summary>
+    <ul>{% for n in news_caution.items %}<li>{% if n.url %}<a href="{{ n.url }}" target="_blank" rel="noopener noreferrer">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}{% if n.source %} <small>· {{ n.source }}</small>{% endif %}</li>{% endfor %}</ul></details>
+  </div>
+  {% endif %}
 
   </div>
   <div class="hero-side">
@@ -1484,10 +1652,11 @@ window.focusExpiry=function(btn){
   </div>
   {% endif %}
 
+
   {% if st.conditions %}
   <div class="hero-gates">
     <span class="wr-label">Entry checks</span>
-    <span class="gate-pill {% if st.setup_gate %}safe{% else %}warn{% endif %}" id="gate-status">{{ st.conditions_met|default:0 }}/{{ st.conditions_total|default:6 }} {% if st.setup_gate %}SAFE TO ENTER{% else %}WAIT{% endif %}</span>
+    <span class="gate-pill {% if st.setup_gate %}safe{% else %}warn{% endif %}" id="gate-status">{{ st.conditions_met|default:0 }}/{{ st.conditions_total|default:6 }} {% if st.setup_gate %}SAFE TO ENTER{% elif st.premarket_hold %}PRE-MARKET · confirm after 9:30{% else %}WAIT{% endif %}</span>
   </div>
   <div class="reason-grid" id="conditions-list">
     {% for c in st.conditions %}{% if not c.met %}
@@ -1768,6 +1937,70 @@ window.focusExpiry=function(btn){
 {% endif %}
 
 
+<!-- ═══ MARKET CONTEXT — levels & volatility, right under the trade card ═══ -->
+<section class="wr-context">
+<div class="wr-context-h"><span>Market context</span><small>Levels, volatility and engine bias for {{ index }}</small></div>
+<!-- ═══ MARKET STRIP — each tile's claim is backed by the stored history ═══ -->
+<div class="kpi-meter">
+  <div class="km" title="India VIX — the market's fear gauge. Under 15 = calm, cheaper options; over 20 = nervous, costly options.{% if vix_advice %} {{ vix_advice }}{% endif %}"><span class="km-lbl">VIX</span><span class="km-val" id="kpi-vix">{{ vix|default:"--" }}</span><span class="km-sub {% if vix_state == 'low' %}up{% elif vix_state == 'high' %}down{% else %}neutral{% endif %}">{% if vix_state == 'low' %}Calm{% elif vix_state == 'high' %}High fear{% else %}Normal{% endif %}</span></div>
+  <div class="km km-accent" title="How far {{ index }} is likely to travel today, from VIX. Backtest 2011–2026: the median high-to-low range matched VIX ÷ √252 in every VIX regime, and the close stayed within this distance of the previous close on ~78% of days."><span class="km-lbl">Expected range</span><span class="km-val" id="kpi-exprange">{% if exp_range_pts %}{{ exp_range_pts }} pts{% else %}--{% endif %}</span><span class="km-sub neutral">{% if exp_range_pct %}≈ {{ exp_range_pct }}% today{% endif %}</span></div>
+  <div class="km" data-val="{{ dte }}" title="Days till expiry. 0 = options expire at 3:30 PM today (fast time decay)."><span class="km-lbl">DTE</span><div class="km-val" id="ai-dte">{{ dte }}</div><span class="km-sub {% if dte <= 1 %}down{% else %}neutral{% endif %}">{% if dte == 0 %}Expiry today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span></div>
+  {% if iv_rank is not None %}<div class="km" title="Where today's VIX sits in its own 1-year range (0 = 1-year low, 100 = 1-year high). Low = option premiums are cheap for buyers."><span class="km-lbl">VIX rank · 1y</span><span class="km-val">{{ iv_rank }}%</span><span class="km-sub {% if iv_rank < 30 %}up{% elif iv_rank >= 70 %}down{% else %}neutral{% endif %}">{% if iv_rank < 30 %}Options cheap{% elif iv_rank >= 70 %}Options expensive{% else %}Fair price{% endif %}</span></div>{% endif %}
+  <div class="km" title="Put/Call open-interest ratio. Describes positioning only — in our May–Sep 2026 option-chain backtest, 'PCR > 1 ⇒ up' was right 52% of days (no real edge), so it is not shown as bullish/bearish."><span class="km-lbl">PCR</span><span class="km-val" id="kpi-pcr">{{ pcr|default:"--" }}</span><span class="km-sub neutral" id="kpi-pcr-sub">{% if pcr %}{% if pcr >= 1.2 %}Put-heavy{% elif pcr <= 0.8 %}Call-heavy{% else %}Balanced{% endif %}{% endif %}</span></div>
+  <div class="km" title="Strike where option buyers lose the most. Context only: in our May–Sep 2026 backtest NIFTY's expiry close moved toward max pain in just 8 of 36 cases (22%) — don't treat it as a target."><span class="km-lbl">Max pain</span><span class="km-val" id="kpi-maxpain">{{ max_pain|floatformat:0|default:"--" }}</span><span class="km-sub neutral">Context only</span></div>
+  <div class="km" title="At-the-money strike — the strike closest to the current price."><span class="km-lbl">ATM</span><span class="km-val" id="kpi-atm">{{ atm|floatformat:0|default:"--" }}</span><span class="km-sub neutral">Nearest strike</span></div>
+  <div class="km" title="Cost of buying the ATM call + ATM put together — the move the option market is pricing in until expiry."><span class="km-lbl">ATM straddle</span><span class="km-val" id="kpi-straddle">{% if straddle %}{{ straddle|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub neutral">CE <span id="kpi-ce-prem">{% if atm_ce_ltp %}{{ atm_ce_ltp|floatformat:1 }}{% else %}--{% endif %}</span> · PE <span id="kpi-pe-prem">{% if atm_pe_ltp %}{{ atm_pe_ltp|floatformat:1 }}{% else %}--{% endif %}</span></span></div>
+  <div class="km" title="Bank Nifty — banks often lead the market mood."><span class="km-lbl">Bank Nifty</span><span class="km-val" id="kpi-banknifty">{% if banknifty %}{{ banknifty.price|floatformat:0 }}{% else %}--{% endif %}</span><span id="kpi-banknifty-sub" class="km-sub {% if banknifty and banknifty.color == 'bull' %}up{% elif banknifty and banknifty.color == 'bear' %}down{% else %}neutral{% endif %}">{% if banknifty %}{{ banknifty.trend }}{{ banknifty.change_pct|floatformat:1 }}%{% endif %}</span></div>
+  <div class="km" title="Crude oil — affects inflation and market mood."{% if not crude_oil %} hidden{% endif %}><span class="km-lbl">Crude</span><span class="km-val" id="kpi-crude">{% if crude_oil %}{{ crude_oil.price|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub {% if crude_oil and crude_oil.change_pct > 0 %}up{% elif crude_oil and crude_oil.change_pct < 0 %}down{% else %}neutral{% endif %}">{% if crude_oil %}{{ crude_oil.trend }}{{ crude_oil.change_pct|floatformat:1 }}%{% endif %}</span></div>
+</div>
+
+<div class="ctx-strip" id="market-context-strip">
+  <div class="ctx-sec ctx-pivots" title="Classic floor pivots from the last completed session. 'Reached' = share of sessions whose range touched that level ({{ pivot_stats.days|default:'—' }} sessions of {{ index }} history).">
+    <div class="ctx-head"><span class="ctx-lbl">Today's pivot levels</span>{% if pivot %}<span class="ctx-note">from {{ pivot.date|date:"d M" }} · H {{ pivot.high|floatformat:0 }} · L {{ pivot.low|floatformat:0 }} · C {{ pivot.close|floatformat:0 }}</span>{% endif %}</div>
+    {% if pivot %}
+    <div class="lvl-strip">
+      <div class="lv res"><span class="ll">R2 · stretch</span><span class="lv">{{ pivot.R2|floatformat:0 }}</span>{% if pivot_stats.touch_R2 %}<span class="lh">reached {{ pivot_stats.touch_R2 }}%</span>{% endif %}</div>
+      <div class="lv res"><span class="ll">R1 · resistance</span><span class="lv">{{ pivot.R1|floatformat:0 }}</span>{% if pivot_stats.touch_R1 %}<span class="lh">reached {{ pivot_stats.touch_R1 }}%</span>{% endif %}</div>
+      <div class="lv piv"><span class="ll">PP · pivot</span><span class="lv">{{ pivot.P|floatformat:0 }}</span>{% if pivot_stats.touch_PP %}<span class="lh">traded through {{ pivot_stats.touch_PP }}%</span>{% endif %}</div>
+      <div class="lv sup"><span class="ll">S1 · support</span><span class="lv">{{ pivot.S1|floatformat:0 }}</span>{% if pivot_stats.touch_S1 %}<span class="lh">reached {{ pivot_stats.touch_S1 }}%</span>{% endif %}</div>
+      <div class="lv sup"><span class="ll">S2 · stretch</span><span class="lv">{{ pivot.S2|floatformat:0 }}</span>{% if pivot_stats.touch_S2 %}<span class="lh">reached {{ pivot_stats.touch_S2 }}%</span>{% endif %}</div>
+    </div>
+    {% if pivot_stats.open_above %}
+    <div class="pv-rule" id="pivot-rule" data-pp="{{ pivot.P|floatformat:0 }}" data-above="{{ pivot_stats.open_above }}" data-below="{{ pivot_stats.open_below }}" data-index="{{ index }}" data-open="{{ day_open|default:'' }}">
+      {% if day_open %}{% if day_open > pivot.P %}<b class="up">Opened above PP</b> ({{ day_open|floatformat:0 }} &gt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed above PP on {{ pivot_stats.open_above }}% of such days.{% else %}<b class="dn">Opened below PP</b> ({{ day_open|floatformat:0 }} &lt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed below PP on {{ pivot_stats.open_below }}% of such days.{% endif %}
+      {% else %}<b>Watch the 9:15 open:</b> above PP {{ pivot.P|floatformat:0 }} → closed above it {{ pivot_stats.open_above }}% of days · below → closed below {{ pivot_stats.open_below }}%.{% endif %}
+    </div>
+    {% endif %}
+    {% else %}<div class="ctx-note">Pivot levels unavailable — no completed daily candle yet.</div>{% endif %}
+  </div>
+  <div class="ctx-sec ctx-breadth" title="Bull vs bear score from the signal engine (0–10 each). This is the engine's own read of trend, OI and momentum — not stock advance/decline breadth.">
+    <div class="ctx-head"><span class="ctx-lbl">Engine bias</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
+    <div class="ctx-bar"><span class="ctx-tag">Bull</span><div class="ctx-track"><div class="ctx-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div><b class="up">{{ decision.bull_score|default:0|floatformat:1 }}</b></div>
+    <div class="ctx-bar"><span class="ctx-tag">Bear</span><div class="ctx-track"><div class="ctx-fill bear" style="width:{{ decision.bear_score|default:0|floatformat:0 }}0%"></div></div><b class="dn">{{ decision.bear_score|default:0|floatformat:1 }}</b></div>
+    {% if not decision.bull_score and not decision.bear_score %}<div class="ctx-note">Scores fill in after the first engine run (9:20 AM).</div>{% endif %}
+  </div>
+  {% if sector_perf %}
+  <div class="ctx-sec ctx-sectors" title="Live % change for each NIFTY sectoral index, best first. Context only — it shows which sectors are leading or lagging, it is not a trade signal and it does not include small-cap breadth.">
+    <div class="ctx-head">
+      <span class="ctx-lbl">Sector performance</span>
+      <span class="sec-legend"><span class="sec-lg g"></span>up<span class="sec-lg n"></span>flat<span class="sec-lg r"></span>down · sorted best first</span>
+    </div>
+    <div class="sec-heat">
+      {% for s in sector_perf %}
+      <div class="sec-tile {% if s.change_pct > 0.05 %}up{% elif s.change_pct < -0.05 %}down{% else %}flat{% endif %}"
+           title="{{ s.symbol }} · {{ s.ltp|floatformat:2 }} · {{ s.change|floatformat:2 }} ({{ s.change_pct|floatformat:2 }}%)">
+        <span class="st-bar" style="opacity:{{ s.strength_pct }}%"></span>
+        <span class="st-lbl">{{ s.label }}</span>
+        <span class="st-pct">{{ s.change_pct|floatformat:2 }}%</span>
+        <span class="st-sub">{{ s.trend }} {{ s.change|floatformat:0 }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+</section>
+
 <!-- ═══ SIGNALS FIRST: strategy table → cross-index top buys → sniper & news ═══ -->
 {% if signal_cards %}
 <!-- ── Strategy signals — live engines in a comparison table, waiting engines
@@ -1982,188 +2215,9 @@ window.sgtSummarize();
 })();
 </script>
 
-<!-- ═══════════════════════════════════════════════════════════════
-     NEWS × FUTURES SIGNAL (separate news-first predict engine)
-     ═══════════════════════════════════════════════════════════════ -->
-<div class="sc" id="wr-nxf">
-  <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
-    <div class="sc-icon" style="background:rgba(34,197,94,.12);color:var(--green)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 15 4-6 4 3 5-7"/></svg></div>
-    <span class="sc-title">News × Futures signal</span>
-    {% if wr_news_predict.ok %}
-    <span id="nxfHorizon" style="font-size:11px;font-weight:700;padding:2px 7px;border-radius:4px;margin-left:auto;background:var(--blue-soft, rgba(59,130,246,.12));color:var(--blue)">{{ wr_news_predict.horizon }}</span>
-    {% endif %}
-    <button onclick="nxfRefresh()" title="Refresh news×futures prediction" style="display:flex;align-items:center;gap:5px;padding:4px 8px;font-size:11px;font-weight:700;border:1px solid var(--border);border-radius:6px;background:var(--bg-surface-2);color:var(--text-muted);cursor:pointer">⟳ <span id="nxfUpdated">{{ wr_news_predict.updated|default:"—" }}</span></button>
-  </div>
-
-  {% if wr_news_predict.ok %}
-  <div id="nxf-card-body">
-    <div id="nxf-top" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--radius-md);background:var(--bg-gradient, var(--bg-surface-2));border:1px solid var(--border);margin-bottom:8px">
-      <div style="min-width:118px">
-        <div style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.6px">Predicted</div>
-        <div id="nxf-direction" style="font-size:16px;font-weight:900;font-family:var(--mono);color:var(--amber)">{{ wr_news_predict.direction_label }}</div>
-        <div id="nxf-move" style="font-size:11px;font-weight:800;font-family:var(--mono);color:var(--text-secondary)">{{ wr_news_predict.predicted_move|floatformat:2 }}% move</div>
-      </div>
-      <div style="flex:1;display:flex;flex-direction:column;gap:5px">
-        <div style="display:flex;align-items:baseline;justify-content:space-between">
-          <span style="font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px">Confidence</span>
-          <span id="nxf-conf" style="font-size:13px;font-weight:900;font-family:var(--mono);color:var(--text-primary)">{{ wr_news_predict.conf_pct }}%</span>
-        </div>
-        <div style="height:7px;border-radius:999px;background:var(--bg-deep, rgba(10,14,26,.6));overflow:hidden">
-          <div id="nxf-confbar" style="height:100%;border-radius:999px;background:linear-gradient(90deg,{% if wr_news_predict.conf_pct >= 60 %}#22C55E,#16A34A{% elif wr_news_predict.conf_pct >= 45 %}#F59E0B,#D97706{% else %}#EF4444,#DC2626{% endif %});width:{{ wr_news_predict.conf_pct }}%;transition:width 1s ease"></div>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <span id="nxf-option" style="font-size:11px;font-weight:800;padding:2px 8px;border-radius:4px;{% if wr_news_predict.option == 'BUY_CE' %}background:rgba(34,197,94,.12);color:var(--green){% elif wr_news_predict.option == 'BUY_PE' %}background:rgba(239,68,68,.12);color:var(--red){% elif wr_news_predict.option == 'STRADDLE' %}background:rgba(59,130,246,.12);color:var(--blue){% else %}background:rgba(245,158,11,.12);color:var(--wr-warn){% endif %}">{{ wr_news_predict.option_label }}</span>
-          <span id="nxf-severity" style="font-size:11px;font-weight:700;color:var(--text-muted)">{{ wr_news_predict.severity }} · Score {{ wr_news_predict.score }}/100</span>
-        </div>
-      </div>
-    </div>
-
-    <!-- Confluence gates -->
-    <div id="nxf-gates" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-      {% for g in wr_news_predict.gates %}
-        {% for k, v in wr_news_predict.gate_vals.items %}{% if k == g.key %}
-        <span class="nxf-gate" data-key="{{ k }}" style="display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid {% if v %}rgba(34,197,94,.35){% else %}rgba(239,68,68,.35){% endif %};background:{% if v %}rgba(34,197,94,.08){% else %}rgba(239,68,68,.08){% endif %};color:{% if v %}var(--green){% else %}var(--red){% endif %}"><span>{{ g.label }}</span><b>{% if v %}✓{% else %}✗{% endif %}</b></span>
-        {% endif %}{% endfor %}{% endfor %}
-    </div>
-
-    <!-- Futures strip + gift + news edge -->
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-bottom:8px">
-      <div class="w-stat"><span class="ws-label" style="min-width:0">Dow Fut</span><span class="ws-sub" style="margin-left:auto;{% if wr_news_predict.futures.dow.change_pct > 0 %}color:var(--green){% elif wr_news_predict.futures.dow.change_pct < 0 %}color:var(--red){% endif %}">{% if wr_news_predict.futures.dow.change_pct is not None %}{{ wr_news_predict.futures.dow.trend }}{{ wr_news_predict.futures.dow.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
-      <div class="w-stat"><span class="ws-label" style="min-width:0">S&P Fut</span><span class="ws-sub" style="margin-left:auto;{% if wr_news_predict.futures.sp500.change_pct > 0 %}color:var(--green){% elif wr_news_predict.futures.sp500.change_pct < 0 %}color:var(--red){% endif %}">{% if wr_news_predict.futures.sp500.change_pct is not None %}{{ wr_news_predict.futures.sp500.trend }}{{ wr_news_predict.futures.sp500.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
-      <div class="w-stat"><span class="ws-label" style="min-width:0">Nasdaq</span><span class="ws-sub" style="margin-left:auto;{% if wr_news_predict.futures.nasdaq.change_pct > 0 %}color:var(--green){% elif wr_news_predict.futures.nasdaq.change_pct < 0 %}color:var(--red){% endif %}">{% if wr_news_predict.futures.nasdaq.change_pct is not None %}{{ wr_news_predict.futures.nasdaq.trend }}{{ wr_news_predict.futures.nasdaq.change_pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
-      <div class="w-stat"><span class="ws-label" style="min-width:0">Gift Nifty</span><span class="ws-sub" style="margin-left:auto;{% if wr_news_predict.gift_nifty.pct > 0 %}color:var(--green){% elif wr_news_predict.gift_nifty.pct < 0 %}color:var(--red){% endif %}">{% if wr_news_predict.gift_nifty %}{{ wr_news_predict.gift_nifty.pct|floatformat:2 }}%{% else %}—{% endif %}</span></div>
-      <div class="w-stat"><span class="ws-label" style="min-width:0">News {{ wr_news_predict.news_edge.window_h }}h</span><span class="ws-sub" style="margin-left:auto;color:{% if wr_news_predict.news_edge.edge > 0 %}var(--green){% elif wr_news_predict.news_edge.edge < 0 %}var(--red){% else %}var(--text-muted){% endif %}">{{ wr_news_predict.news_edge.bull }}↑:↓{{ wr_news_predict.news_edge.bear }}</span></div>
-    </div>
-
-    {% if wr_news_predict.friction %}
-    <div style="display:flex;align-items:flex-start;gap:6px;padding:6px 9px;border-radius:6px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.25);margin-bottom:8px">
-      <span style="font-size:11px">⚠️</span><span style="font-size:12px;color:var(--red);line-height:1.4" title="{{ wr_news_predict.friction.title }}">Opposing headline: “{{ wr_news_predict.friction.title|truncatechars:80 }}” — trail tight if you enter</span>
-    </div>
-    {% endif %}
-
-    <div id="nxf-setup-top" class="nxf-setup">▶ {{ wr_news_predict.setup }}</div>
-    <details class="nxf-more">
-    <summary>Why — takeaway &amp; headlines</summary>
-    <div id="nxf-takeaway" style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;margin:8px 0">{{ wr_news_predict.takeaway }}</div>
-
-    <!-- Top headlines (transparency: what the news layer actually saw) -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      <div>
-        <div style="font-size:11px;font-weight:800;letter-spacing:1px;color:var(--green);margin-bottom:4px">▲ BULL HEADLINES</div>
-        {% for h in wr_news_predict.top_bulls %}
-        <div style="font-size:11px;color:var(--text-secondary);line-height:1.35;padding:2px 0;border-bottom:1px dashed var(--border)">{{ h.title }} <span style="color:var(--text-muted)">({{ h.score }})</span></div>
-        {% empty %}<div style="font-size:11px;color:var(--text-muted)">None in window</div>{% endfor %}
-      </div>
-      <div>
-        <div style="font-size:11px;font-weight:800;letter-spacing:1px;color:var(--red);margin-bottom:4px">▼ BEAR HEADLINES</div>
-        {% for h in wr_news_predict.top_bears %}
-        <div style="font-size:11px;color:var(--text-secondary);line-height:1.35;padding:2px 0;border-bottom:1px dashed var(--border)">{{ h.title }} <span style="color:var(--text-muted)">({{ h.score }})</span></div>
-        {% empty %}<div style="font-size:11px;color:var(--text-muted)">None in window</div>{% endfor %}
-      </div>
-    </div>
-    <div id="nxf-setup" hidden>▶ {{ wr_news_predict.setup }}</div>
-    </details>
-  </div>
-  {% else %}
-  <div id="nxf-card-body" style="font-size:12px;color:var(--text-muted);padding:8px 0">News×futures prediction unavailable — {{ wr_news_predict.reason|default:"retrying…" }}</div>
-  {% endif %}
-</div>
-
-<script>
-window.__nxfIdx = '{{ index }}';
-function nxfRefresh() {
-  var url = '/marketdata/news/predict/api/?index=' + encodeURIComponent(window.__nxfIdx) + '&force=1';
-  fetch(url, { headers: {'X-Requested-With': 'XMLHttpRequest'} })
-    .then(function (r) { return r.json(); })
-    .then(function (p) { if (p && p.ok) buildNxf(p); })
-    .catch(function () {});
-}
-function buildNxf(p) {
-  var dirColor = '#F59E0B';
-  if (p.direction === 'UP' || p.direction === 'GAP_UP') dirColor = 'var(--green, #22C55E)';
-  else if (p.direction === 'DOWN' || p.direction === 'GAP_DOWN') dirColor = 'var(--red, #EF4444)';
-  document.getElementById('nxf-direction').textContent = p.direction_label;
-  document.getElementById('nxf-direction').style.color = dirColor;
-  document.getElementById('nxf-move').textContent = (p.predicted_move > 0 ? '+' : '') + p.predicted_move.toFixed(2) + '% move';
-  document.getElementById('nxf-conf').textContent = p.conf_pct + '%';
-  var bar = document.getElementById('nxf-confbar');
-  bar.style.width = p.conf_pct + '%';
-  bar.style.background = 'linear-gradient(90deg, ' + (p.conf_pct >= 60 ? '#22C55E,#16A34A' : p.conf_pct >= 45 ? '#F59E0B,#D97706' : '#EF4444,#DC2626') + ')';
-  var opt = document.getElementById('nxf-option');
-  opt.textContent = p.option_label;
-  var css = { BUY_CE: 'rgba(34,197,94,.12);color:var(--green)', BUY_PE: 'rgba(239,68,68,.12);color:var(--red)', STRADDLE: 'rgba(59,130,246,.12);color:var(--blue)' }[p.option] || 'rgba(245,158,11,.12);color:var(--wr-warn)';
-  opt.style.background = css.split(';')[0]; opt.style.color = css.split(';')[1];
-  document.getElementById('nxf-severity').textContent = p.severity + ' · Score ' + p.score + '/100';
-  var hz = document.getElementById('nxfHorizon'); if (hz) hz.textContent = p.horizon;
-  var updated = document.getElementById('nxfUpdated'); if (updated) updated.textContent = p.updated;
-  // gates
-  var gt = document.getElementById('nxf-gates');
-  if (gt) {
-    var html = '';
-    (p.gates || []).forEach(function (g) {
-      var ok = !!(p.gate_vals && p.gate_vals[g.key]);
-      html += '<span class="nxf-gate" data-key="' + g.key + '" style="display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid ' + (ok ? 'rgba(34,197,94,.35)' : 'rgba(239,68,68,.35)') + ';background:' + (ok ? 'rgba(34,197,94,.08)' : 'rgba(239,68,68,.08)') + ';color:' + (ok ? 'var(--green)' : 'var(--red)') + '"><span>' + g.label + '</span><b>' + (ok ? '✓' : '✗') + '</b></span>';
-    });
-    gt.innerHTML = html;
-  }
-  document.getElementById('nxf-takeaway').textContent = p.takeaway;
-  document.getElementById('nxf-setup').textContent = '▶ ' + p.setup;
-  var nst = document.getElementById('nxf-setup-top'); if (nst) nst.textContent = '▶ ' + p.setup;
-}
-setInterval(function () {
-  if (document.getElementById('wr-nxf')) {
-    var url = '/marketdata/news/predict/api/?index=' + encodeURIComponent(window.__nxfIdx);
-    fetch(url, { headers: {'X-Requested-With': 'XMLHttpRequest'} }).then(function (r) { return r.json(); }).then(function (p) { if (p && p.ok) buildNxf(p); }).catch(function () {});
-  }
-}, 90000);
-</script>
 
 </div>
 
-<!-- ═══ MARKET CONTEXT — reference data, below the signals ═══ -->
-<section class="wr-context">
-<div class="wr-context-h"><span>Market context</span><small>Levels, volatility and engine bias for {{ index }}</small></div>
-<!-- ═══ MARKET STRIP — each tile's claim is backed by the stored history ═══ -->
-<div class="kpi-meter">
-  <div class="km" title="India VIX — the market's fear gauge. Under 15 = calm, cheaper options; over 20 = nervous, costly options.{% if vix_advice %} {{ vix_advice }}{% endif %}"><span class="km-lbl">VIX</span><span class="km-val" id="kpi-vix">{{ vix|default:"--" }}</span><span class="km-sub {% if vix_state == 'low' %}up{% elif vix_state == 'high' %}down{% else %}neutral{% endif %}">{% if vix_state == 'low' %}Calm{% elif vix_state == 'high' %}High fear{% else %}Normal{% endif %}</span></div>
-  <div class="km km-accent" title="How far {{ index }} is likely to travel today, from VIX. Backtest 2011–2026: the median high-to-low range matched VIX ÷ √252 in every VIX regime, and the close stayed within this distance of the previous close on ~78% of days."><span class="km-lbl">Expected range</span><span class="km-val" id="kpi-exprange">{% if exp_range_pts %}{{ exp_range_pts }} pts{% else %}--{% endif %}</span><span class="km-sub neutral">{% if exp_range_pct %}≈ {{ exp_range_pct }}% today{% endif %}</span></div>
-  <div class="km" data-val="{{ dte }}" title="Days till expiry. 0 = options expire at 3:30 PM today (fast time decay)."><span class="km-lbl">DTE</span><div class="km-val" id="ai-dte">{{ dte }}</div><span class="km-sub {% if dte <= 1 %}down{% else %}neutral{% endif %}">{% if dte == 0 %}Expiry today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span></div>
-  {% if iv_rank is not None %}<div class="km" title="Where today's VIX sits in its own 1-year range (0 = 1-year low, 100 = 1-year high). Low = option premiums are cheap for buyers."><span class="km-lbl">VIX rank · 1y</span><span class="km-val">{{ iv_rank }}%</span><span class="km-sub {% if iv_rank < 30 %}up{% elif iv_rank >= 70 %}down{% else %}neutral{% endif %}">{% if iv_rank < 30 %}Options cheap{% elif iv_rank >= 70 %}Options expensive{% else %}Fair price{% endif %}</span></div>{% endif %}
-  <div class="km" title="Put/Call open-interest ratio. Describes positioning only — in our May–Sep 2026 option-chain backtest, 'PCR > 1 ⇒ up' was right 52% of days (no real edge), so it is not shown as bullish/bearish."><span class="km-lbl">PCR</span><span class="km-val" id="kpi-pcr">{{ pcr|default:"--" }}</span><span class="km-sub neutral" id="kpi-pcr-sub">{% if pcr %}{% if pcr >= 1.2 %}Put-heavy{% elif pcr <= 0.8 %}Call-heavy{% else %}Balanced{% endif %}{% endif %}</span></div>
-  <div class="km" title="Strike where option buyers lose the most. Context only: in our May–Sep 2026 backtest NIFTY's expiry close moved toward max pain in just 8 of 36 cases (22%) — don't treat it as a target."><span class="km-lbl">Max pain</span><span class="km-val" id="kpi-maxpain">{{ max_pain|floatformat:0|default:"--" }}</span><span class="km-sub neutral">Context only</span></div>
-  <div class="km" title="At-the-money strike — the strike closest to the current price."><span class="km-lbl">ATM</span><span class="km-val" id="kpi-atm">{{ atm|floatformat:0|default:"--" }}</span><span class="km-sub neutral">Nearest strike</span></div>
-  <div class="km" title="Cost of buying the ATM call + ATM put together — the move the option market is pricing in until expiry."><span class="km-lbl">ATM straddle</span><span class="km-val" id="kpi-straddle">{% if straddle %}{{ straddle|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub neutral">CE <span id="kpi-ce-prem">{% if atm_ce_ltp %}{{ atm_ce_ltp|floatformat:1 }}{% else %}--{% endif %}</span> · PE <span id="kpi-pe-prem">{% if atm_pe_ltp %}{{ atm_pe_ltp|floatformat:1 }}{% else %}--{% endif %}</span></span></div>
-  <div class="km" title="Bank Nifty — banks often lead the market mood."><span class="km-lbl">Bank Nifty</span><span class="km-val" id="kpi-banknifty">{% if banknifty %}{{ banknifty.price|floatformat:0 }}{% else %}--{% endif %}</span><span id="kpi-banknifty-sub" class="km-sub {% if banknifty and banknifty.color == 'bull' %}up{% elif banknifty and banknifty.color == 'bear' %}down{% else %}neutral{% endif %}">{% if banknifty %}{{ banknifty.trend }}{{ banknifty.change_pct|floatformat:1 }}%{% endif %}</span></div>
-  <div class="km" title="Crude oil — affects inflation and market mood."><span class="km-lbl">Crude</span><span class="km-val" id="kpi-crude">{% if crude_oil %}{{ crude_oil.price|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub {% if crude_oil and crude_oil.change_pct > 0 %}up{% elif crude_oil and crude_oil.change_pct < 0 %}down{% else %}neutral{% endif %}">{% if crude_oil %}{{ crude_oil.trend }}{{ crude_oil.change_pct|floatformat:1 }}%{% endif %}</span></div>
-</div>
-
-<div class="ctx-strip" id="market-context-strip">
-  <div class="ctx-sec ctx-pivots" title="Classic floor pivots from the last completed session. 'Reached' = share of sessions whose range touched that level ({{ pivot_stats.days|default:'—' }} sessions of {{ index }} history).">
-    <div class="ctx-head"><span class="ctx-lbl">Today's pivot levels</span>{% if pivot %}<span class="ctx-note">from {{ pivot.date|date:"d M" }} · H {{ pivot.high|floatformat:0 }} · L {{ pivot.low|floatformat:0 }} · C {{ pivot.close|floatformat:0 }}</span>{% endif %}</div>
-    {% if pivot %}
-    <div class="lvl-strip">
-      <div class="lv res"><span class="ll">R2 · stretch</span><span class="lv">{{ pivot.R2|floatformat:0 }}</span>{% if pivot_stats.touch_R2 %}<span class="lh">reached {{ pivot_stats.touch_R2 }}%</span>{% endif %}</div>
-      <div class="lv res"><span class="ll">R1 · resistance</span><span class="lv">{{ pivot.R1|floatformat:0 }}</span>{% if pivot_stats.touch_R1 %}<span class="lh">reached {{ pivot_stats.touch_R1 }}%</span>{% endif %}</div>
-      <div class="lv piv"><span class="ll">PP · pivot</span><span class="lv">{{ pivot.P|floatformat:0 }}</span>{% if pivot_stats.touch_PP %}<span class="lh">traded through {{ pivot_stats.touch_PP }}%</span>{% endif %}</div>
-      <div class="lv sup"><span class="ll">S1 · support</span><span class="lv">{{ pivot.S1|floatformat:0 }}</span>{% if pivot_stats.touch_S1 %}<span class="lh">reached {{ pivot_stats.touch_S1 }}%</span>{% endif %}</div>
-      <div class="lv sup"><span class="ll">S2 · stretch</span><span class="lv">{{ pivot.S2|floatformat:0 }}</span>{% if pivot_stats.touch_S2 %}<span class="lh">reached {{ pivot_stats.touch_S2 }}%</span>{% endif %}</div>
-    </div>
-    {% if pivot_stats.open_above %}
-    <div class="pv-rule" id="pivot-rule" data-pp="{{ pivot.P|floatformat:0 }}" data-above="{{ pivot_stats.open_above }}" data-below="{{ pivot_stats.open_below }}" data-index="{{ index }}" data-open="{{ day_open|default:'' }}">
-      {% if day_open %}{% if day_open > pivot.P %}<b class="up">Opened above PP</b> ({{ day_open|floatformat:0 }} &gt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed above PP on {{ pivot_stats.open_above }}% of such days.{% else %}<b class="dn">Opened below PP</b> ({{ day_open|floatformat:0 }} &lt; {{ pivot.P|floatformat:0 }}) — {{ index }} closed below PP on {{ pivot_stats.open_below }}% of such days.{% endif %}
-      {% else %}<b>Watch the 9:15 open:</b> above PP {{ pivot.P|floatformat:0 }} → closed above it {{ pivot_stats.open_above }}% of days · below → closed below {{ pivot_stats.open_below }}%.{% endif %}
-    </div>
-    {% endif %}
-    {% else %}<div class="ctx-note">Pivot levels unavailable — no completed daily candle yet.</div>{% endif %}
-  </div>
-  <div class="ctx-sec ctx-breadth" title="Bull vs bear score from the signal engine (0–10 each). This is the engine's own read of trend, OI and momentum — not stock advance/decline breadth.">
-    <div class="ctx-head"><span class="ctx-lbl">Engine bias</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
-    <div class="ctx-bar"><span class="ctx-tag">Bull</span><div class="ctx-track"><div class="ctx-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div><b class="up">{{ decision.bull_score|default:0|floatformat:1 }}</b></div>
-    <div class="ctx-bar"><span class="ctx-tag">Bear</span><div class="ctx-track"><div class="ctx-fill bear" style="width:{{ decision.bear_score|default:0|floatformat:0 }}0%"></div></div><b class="dn">{{ decision.bear_score|default:0|floatformat:1 }}</b></div>
-    {% if not decision.bull_score and not decision.bear_score %}<div class="ctx-note">Scores fill in after the first engine run (9:20 AM).</div>{% endif %}
-  </div>
-</div>
-</section>
 <!-- ═══════════════════════════════════════════════════════════════
      SECTION: Analytics (tabbed)
      ═══════════════════════════════════════════════════════════════ -->
@@ -2216,6 +2270,7 @@ setInterval(function () {
         <option value="neut">Expired</option>
       </select>
     </div>
+    <p class="sig-day-note" id="sig-day-note" aria-live="polite"></p>
     <div class="sig-table is-collapsed" id="sig-table-wrap"{% if not recent_signals %} style="display:none"{% endif %}>
       <table>
         <thead><tr><th>Date</th><th>Signal</th><th>Strategy</th><th>Entry</th><th>SL</th><th>T1</th><th class="col-t2">T2</th><th>Result</th><th>P&amp;L</th></tr></thead>
@@ -2230,14 +2285,14 @@ setInterval(function () {
             <td>{{ s.target1|floatformat:1 }}</td>
             <td class="col-t2">{{ s.target2|floatformat:1 }}</td>
             <td><span class="so {{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
-            <td class="pnl{% if s.pnl_pct is not None and s.pnl_pct > 0 %} pnl-up{% elif s.pnl_pct is not None and s.pnl_pct < 0 %} pnl-dn{% endif %}">{% if s.pnl_pct is not None %}{{ s.pnl_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
+            <td class="pnl{% if s.pnl_pct is not None and s.pnl_pct > 0 %} pnl-up{% elif s.pnl_pct is not None and s.pnl_pct < 0 %} pnl-dn{% endif %}"{% if s.pnl_basis %} title="{{ s.pnl_basis }}"{% endif %}>{% if s.pnl_pct is not None %}{{ s.pnl_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
-    <button type="button" class="wr-btn wr-btn-ghost sig-more" id="sig-more-btn" onclick="var w=document.getElementById('sig-table-wrap');var c=w.classList.toggle('is-collapsed');this.textContent=c?'Show all signals':'Show fewer';"{% if recent_signals|length <= 12 %} hidden{% endif %}>Show all signals</button>
-    <div class="empty-state" id="sig-empty"{% if recent_signals %} style="display:none"{% endif %}><div class="empty-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></div><div>No signals in the last {{ signal_stats.period|default:"30" }} days.</div></div>
+    <button type="button" class="wr-btn wr-btn-ghost sig-more" id="sig-more-btn" onclick="var w=document.getElementById('sig-table-wrap');var c=w.classList.toggle('is-collapsed');this.textContent=c?'Show all signals (30 days)':'Show only '+(w.dataset.focusLabel||'the latest day');window.sigMarkDay&&window.sigMarkDay();"{% if recent_signals|length <= 12 %} hidden{% endif %}>Show all signals (30 days)</button>
+    <div class="empty-state" id="sig-empty"{% if recent_signals %} style="display:none"{% endif %}><div class="empty-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></div><div>No signals in the last {{ signal_stats.period|default:"30"|cut:"d" }} days.</div></div>
   </div>
 
   <div class="tab-pane" id="tab-post-mkt">
@@ -2284,7 +2339,7 @@ setInterval(function () {
           <div class="vp-lv is-poc" title="Point of Control — the single price with the most volume. Price tends to be pulled back to it."><span>POC · magnet</span><b>{{ frvp.poc }}</b><small>{% if frvp.dist_poc.above %}spot {{ frvp.dist_poc.pts }} pts above{% else %}spot {{ frvp.dist_poc.pts|stringformat:"d"|cut:"-" }} pts below{% endif %}</small></div>
           <div class="vp-lv" title="Value Area High — top of the value zone. Often acts as resistance."><span>VAH · resistance</span><b>{{ frvp.vah }}</b><small>{% if frvp.dist_vah.above %}spot {{ frvp.dist_vah.pts }} pts above{% else %}spot {{ frvp.dist_vah.pts|stringformat:"d"|cut:"-" }} pts below{% endif %}</small></div>
         </div>
-        {% if frvp.proximity_note %}<div class="vp-note">{{ frvp.proximity_note }}</div>{% endif %}
+        {% if frvp.proximity_note %}<div class="vp-note">{{ frvp.proximity_note.msg|default:frvp.proximity_note }}</div>{% endif %}
       </div>
       {% endif %}
       {# trap_signal — no longer displayed on this page #}
@@ -2305,69 +2360,7 @@ setInterval(function () {
 
 
 
-<!-- ═══════════════════════════════════════════════════════════════
-     SECTION: Upcoming Events Calendar
-     ═══════════════════════════════════════════════════════════════ -->
-<div class="sc" id="events-section">
-  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-    <div style="display:flex;align-items:center;gap:8px">
-      <div class="sc-icon" style="background:rgba(139,92,246,.1);color:#8b5cf6">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-      </div>
-      <span class="sc-title">Upcoming events</span>
-    </div>
-    <span class="sc-note" id="events-count-label">Loading…</span>
-  </div>
-  <div id="events-list" style="display:flex;flex-direction:column;gap:6px">
-    <div style="text-align:center;padding:20px;color:var(--text-muted);font-size:12px">Loading events…</div>
-  </div>
-</div>
-<script>
-(function(){
-  fetch('/marketdata/api/events/?days=30')
-    .then(function(r){ return r.json(); })
-    .then(function(data){
-      var el = document.getElementById('events-list');
-      var lbl = document.getElementById('events-count-label');
-      if(lbl) lbl.textContent = data.count + ' in next 30 days';
-      if(!data.events || !data.events.length){
-        // Nothing scheduled — hide the card instead of showing an empty box.
-        var sec = document.getElementById('events-section');
-        if(sec) sec.style.display = 'none';
-        return;
-      }
-      var html = '';
-      var typeIcons = {
-        'rbi': '🏦', 'fomc': '🇺🇸', 'budget': '📋',
-        'earnings': '📊', 'expiry': '⏰', 'holiday': '🏖️', 'data': '📈'
-      };
-      data.events.forEach(function(ev){
-        var icon = typeIcons[ev.event_type] || '📅';
-        var daysText = ev.days_away === 0 ? '<span style="color:var(--wr-down);font-weight:700">TODAY</span>'
-                     : ev.days_away === 1 ? '<span style="color:var(--wr-warn);font-weight:700">Tomorrow</span>'
-                     : '<span style="color:var(--text-muted)">in ' + ev.days_away + 'd</span>';
-        html += '<div style="background:var(--wr-surface-2);border:1px solid var(--border);border-left:3px solid ' + ev.impact_color + ';border-radius:6px;padding:8px 10px;cursor:pointer" onclick="this.querySelector(\'.ev-note\').classList.toggle(\'hidden\')">'
-          + '<div style="display:flex;align-items:center;gap:8px;justify-content:space-between">'
-          + '<div style="display:flex;align-items:center;gap:6px;min-width:0">'
-          + '<span style="font-size:14px">' + icon + '</span>'
-          + '<div style="min-width:0">'
-          + '<div style="font-size:12px;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + ev.title + '</div>'
-          + '<div style="font-size:12px;color:var(--text-muted);margin-top:1px">' + ev.date + ' · ' + ev.event_type_label + '</div>'
-          + '</div></div>'
-          + '<div style="flex-shrink:0;text-align:right">' + daysText + '</div>'
-          + '</div>';
-        if(ev.strategy_note){
-          html += '<div class="ev-note hidden" style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border);font-size:11px;color:var(--text-muted);line-height:1.5">' + ev.strategy_note + '</div>';
-        }
-        html += '</div>';
-      });
-      el.innerHTML = html;
-    })
-    .catch(function(){ /* silently fail */ });
-})();
-</script>
-
-
+{% if wm_tag %}<div id="wm-tag" title="Signals are licensed to one account. This ID identifies yours if signals are shared." style="margin-top:10px;font-size:11px;color:var(--text-muted);text-align:right;font-family:var(--mono);opacity:.7">Licensed to your account · ID {{ wm_tag }}</div>{% endif %}
 </div><!-- /wr-footer-panel -->
 </div><!-- /wr-layout -->
 
@@ -2507,9 +2500,10 @@ if (window.lucide) window.lucide.createIcons();
     var fb=$("feed-banner"),fs=$("feed-state"),fd=$("feed-detail");
     if(!fb||!q||q.feed_live===undefined)return;
     var live=!!q.feed_live,src={upstox:"Upstox",angelone:"Angel One",angel:"Angel One",synthetic:"model estimate"}[q.feed_source]||q.feed_source;
-    fb.className="alert-banner slim "+(live?"success":"warn");
-    if(fs)fs.textContent=live?"Live":"Estimated (not live)";
-    if(fd)fd.textContent="· Source: "+src+(q.data_age_s!=null?" · updated "+Math.round(q.data_age_s)+"s ago":"")+(live?"":(f&&f.upstox_authenticated===false?" · log in to Upstox for live prices":" · waiting for live option prices"));
+    fb.className="wr-feed "+(live?"ok":"warn");
+    if(fs)fs.textContent=live?"Live data":"Estimated";
+    if(fd)fd.textContent=src+(q.data_age_s!=null?" · "+Math.round(q.data_age_s)+"s ago":"");
+    fb.title="Option data · Source: "+src+(q.data_age_s!=null?" · updated "+Math.round(q.data_age_s)+"s ago":"")+(live?"":(f&&f.upstox_authenticated===false?" · log in to Upstox for live prices":" · waiting for live option prices"));
     if(_feedWasLive===false&&live)pollSig();   // feed just went live → refresh the trade card now
     _feedWasLive=live;
   }
@@ -2609,7 +2603,7 @@ if (window.lucide) window.lucide.createIcons();
     var cl=$("conditions-list");
     if(cl&&d.conditions&&d.conditions.length){cl.innerHTML="";d.conditions.forEach(function(c){var i=document.createElement("div");i.className="reason-chip "+(c.met?"met":"unmet");i.setAttribute("data-label",c.label);i.innerHTML='<span class="rc-icon">'+(c.met?"✓":"✗")+'</span><span>'+c.label+'</span>'+(c.value?'<span class="text-muted text-xs">'+c.value+"</span>":"");cl.appendChild(i)})}
     var gs=$("gate-status");
-    if(gs&&d.conditions_met!==undefined&&d.conditions_total!==undefined){gs.textContent=d.conditions_met+"/"+d.conditions_total+" "+(d.setup_gate?"SAFE TO ENTER":"WAIT");gs.className="gate-pill "+(d.setup_gate?"safe":"warn")}
+    if(gs&&d.conditions_met!==undefined&&d.conditions_total!==undefined){gs.textContent=d.conditions_met+"/"+d.conditions_total+" "+(d.setup_gate?"SAFE TO ENTER":(d.premarket_hold?"PRE-MARKET · confirm after 9:30":"WAIT"));gs.className="gate-pill "+(d.setup_gate?"safe":"warn")}
     // P&L strip
     var pl=$("pnl-loss");if(pl&&d.lot_risk!==undefined){pl.textContent="−₹"+Number(d.lot_risk).toFixed(0);pl.parentElement.hidden=!(Number(d.lot_risk)>0);}
     var pt=$("pnl-t1");if(pt&&d.lot_t1!==undefined){pt.textContent="+₹"+Number(d.lot_t1).toFixed(0);pt.parentElement.hidden=!(Number(d.lot_t1)>0);}
@@ -2735,7 +2729,7 @@ if (window.lucide) window.lucide.createIcons();
           +'<td>'+(s.target1?s.target1.toFixed(1):'--')+'</td>'
           +'<td class="col-t2">'+(s.target2?s.target2.toFixed(1):'--')+'</td>'
           +'<td><span class="so '+s.outcome_css+'">'+s.outcome_label+'</span></td>'
-          +'<td class="pnl'+(s.pnl_pct>0?' pnl-up':s.pnl_pct<0?' pnl-dn':'')+'">'+(s.pnl_pct!==null&&s.pnl_pct!==undefined?s.pnl_pct.toFixed(1)+"%":"—")+'</td>';
+          +'<td class="pnl'+(s.pnl_pct>0?' pnl-up':s.pnl_pct<0?' pnl-dn':'')+'"'+(s.pnl_basis?' title="'+String(s.pnl_basis).replace(/"/g,'&quot;')+'"':'')+'>'+(s.pnl_pct!==null&&s.pnl_pct!==undefined?s.pnl_pct.toFixed(1)+"%":"—")+'</td>';
         tbody.appendChild(tr);
       });
       // Hide empty state, show table
@@ -3167,7 +3161,37 @@ window.executeTradeNow = function(){
 })();
 
 // ── Signal search/filter ──────────────────────────────────────
+// Signal log shows one day by default: today while the market is live, the
+// last session otherwise. "Show all" expands to the 30-day list.
+window.sigMarkDay = function(){
+  var wrap = document.getElementById('sig-table-wrap'), note = document.getElementById('sig-day-note'),
+      more = document.getElementById('sig-more-btn');
+  var rows = [].slice.call(document.querySelectorAll('#sig-table-body tr'));
+  if (!wrap) return;
+  var dayOf = function(r){ return ((r.cells[0] || {}).textContent || '').trim().slice(0, 6); };
+  var p = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kolkata', weekday:'short', hour:'numeric', minute:'numeric', hour12:false}).formatToParts(new Date()), o = {};
+  p.forEach(function(x){ o[x.type] = x.value; });
+  var m = parseInt(o.hour, 10) * 60 + parseInt(o.minute, 10);
+  var live = ['Mon','Tue','Wed','Thu','Fri'].indexOf(o.weekday) >= 0 && m >= 555 && m <= 930;
+  var today = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Kolkata', day:'2-digit', month:'short'}).format(new Date());
+  var focus = live ? today : (rows.length ? dayOf(rows[0]) : '');
+  var n = 0;
+  rows.forEach(function(r){ var old = dayOf(r) !== focus; r.classList.toggle('sig-old', old); if (!old) n++; });
+  wrap.classList.toggle('sig-none', n === 0);
+  wrap.dataset.focusLabel = live ? "today's" : focus;
+  var collapsed = wrap.classList.contains('is-collapsed');
+  if (note) {
+    note.innerHTML = !collapsed ? 'All signals · last 30 days'
+      : live ? (n ? '<span class="live-dot"></span> Today · ' + n + ' signal' + (n === 1 ? '' : 's') + ' so far'
+                  : '<span class="live-dot"></span> No signals yet today — engines scan every 5 min from 9:20 AM')
+      : (focus ? 'Market closed · last session <b>' + focus + '</b> · ' + n + ' signal' + (n === 1 ? '' : 's') : '');
+  }
+  if (more) more.hidden = rows.length === n;
+};
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ window.sigMarkDay(); });
+else window.sigMarkDay();
 window.filterSigTable = function(q){
+  if (window.sigMarkDay) window.sigMarkDay();
   var out = (document.getElementById('sig-filter-outcome')||{}).value || '';
   var strat = (document.getElementById('sig-filter-strategy')||{}).value || '';
   var rows = document.querySelectorAll('#sig-table-body tr');
@@ -3198,9 +3222,9 @@ var STRATEGY_INFO = {
   TREND: {
     title: 'Short-Term Signal — Strategy Overview',
     engine: 'F&O Trend Signal — scored every 5 minutes using OI flow, PCR, EMA20 trend, RSI momentum, India VIX, and GIFT Nifty direction. Resolves same-day — this is the "short" timeframe card, as opposed to the overnight Long-Time signal.',
-    entry: 'Buy ATM option when 4+ of 6 conditions are met. Enter within the Entry Zone only — never chase above the upper band.',
-    risk: 'Hard stop at –25% of premium. Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.',
-    grades: 'A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Win rate varies: A+ ≈ 70%, D ≈ 35%.'
+    entry: 'Buy the ATM option only when Entry checks read SAFE TO ENTER (4+ checks passing, live session only — held as PRE-MARKET before 9:15). Enter within the Entry Zone only — never chase above the upper band.',
+    risk: 'Hard stop at –{{ decision.short_term_trade.sl_pct|default:15 }}% of premium (the Stop loss box on the card). Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.',
+    grades: 'A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Actual win rate: see the 30-day record on the card.'
   },
   SCALP: {
     title: 'Quick Scalp Signal — Strategy Overview',
@@ -3415,15 +3439,15 @@ window.execOtherSetup = function(btn){
       </div>
       <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid var(--green)">
         <strong style="color:var(--text-primary)">Entry Rule</strong><br>
-        <span id="info-modal-entry">Buy ATM option when 4+ of 6 conditions are met. Enter within the Entry Zone only — never chase above the upper band.</span>
+        <span id="info-modal-entry">Buy the ATM option only when Entry checks read SAFE TO ENTER (4+ checks passing, live session only — held as PRE-MARKET before 9:15). Enter within the Entry Zone only — never chase above the upper band.</span>
       </div>
       <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid var(--red)">
         <strong style="color:var(--text-primary)">Risk Management</strong><br>
-        <span id="info-modal-risk">Hard stop at –25% of premium. Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.</span>
+        <span id="info-modal-risk">Hard stop at –{{ decision.short_term_trade.sl_pct|default:15 }}% of premium (the Stop loss box on the card). Sell 50% at T1, trail SL to cost. Exit ALL positions by 2:30 PM — no overnight F&O holds.</span>
       </div>
       <div style="padding:10px;background:var(--bg-surface-2);border-radius:8px;border-left:2px solid #F59E0B">
         <strong style="color:var(--text-primary)">Grades</strong><br>
-        <span id="info-modal-grades">A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Win rate varies: A+ ≈ 70%, D ≈ 35%.</span>
+        <span id="info-modal-grades">A+/A = high conviction · B = moderate · C = speculative · D = avoid or very small size. Actual win rate: see the 30-day record on the card.</span>
       </div>
       <a id="info-modal-link" href="#" style="display:none;font-size:11px;font-weight:700;color:var(--blue);text-decoration:none;padding:8px 10px;background:var(--blue-soft);border:1px solid var(--blue-glow);border-radius:8px;text-align:center"></a>
     </div>
@@ -3698,7 +3722,11 @@ window.execOtherSetup = function(btn){
 .pg .sig-table th,html[data-theme="light"] .pg .sig-table th{font:700 11px var(--sans)!important;letter-spacing:.05em!important;padding:9px 12px!important;color:var(--wr-text-3)!important;background:var(--wr-surface-2)!important}
 .pg .sig-table td{padding:9px 12px!important;font:500 12.5px var(--mono)!important;color:var(--wr-text-2)}
 .pg .sig-table tbody tr:hover td{background:var(--wr-surface-2)!important}
-.pg .sig-table.is-collapsed:not(.is-filtered) tbody tr:nth-child(n+13){display:none}
+.pg .sig-table.is-collapsed:not(.is-filtered) tbody tr.sig-old{display:none}
+.pg .sig-table.is-collapsed.sig-none:not(.is-filtered){display:none!important}
+.pg .sig-day-note{margin:10px 0 8px;font-size:12.5px;color:var(--wr-text-3);display:flex;align-items:center;gap:6px}
+.pg .sig-day-note b{color:var(--wr-text)}
+.pg .sig-day-note .live-dot{width:7px;height:7px;border-radius:50%;background:var(--wr-up);color:var(--wr-up);animation:wrPing 2s infinite}
 .pg .strat-tag{display:inline-block;font:600 11.5px var(--sans);padding:3px 9px;border-radius:999px;background:var(--wr-accent-bg);color:var(--wr-accent);white-space:nowrap}
 .pg .sd{font:700 11px var(--sans)!important;padding:2px 7px!important}
 .pg .sd.ce{background:var(--wr-up-bg)!important;color:var(--wr-up)!important;border:1px solid var(--wr-up-bd)!important}
@@ -3921,6 +3949,203 @@ window.execOtherSetup = function(btn){
   .pg .vp-levels{grid-template-columns:1fr}
 }
 </style>
+<!-- ═══ WAR ROOM DESIGN LAYER (v7) — opening outlook, motion, polish ═══
+     Ships after v6 and builds on its --wr-* tokens (light + dark). Motion is
+     decorative only and switches off under prefers-reduced-motion. -->
+<style>
+.pg{--wr-glow-up:0 0 0 1px var(--wr-up-bd),0 10px 30px -12px rgba(34,197,94,.35);--wr-glow-dn:0 0 0 1px var(--wr-down-bd),0 10px 30px -12px rgba(240,82,82,.35);--wr-glow-ac:0 0 0 1px var(--wr-accent-bd),0 10px 30px -12px rgba(59,130,246,.35);--wr-ease:cubic-bezier(.22,1,.36,1)}
+
+/* ── Card system: one radius, one border, a quiet lift on hover ── */
+.pg .sc,.pg .hero,.pg .wr-context{transition:border-color .25s var(--wr-ease),box-shadow .25s var(--wr-ease),transform .25s var(--wr-ease)}
+.pg .sc:hover{border-color:var(--wr-border-strong)!important;box-shadow:0 12px 32px -18px rgba(2,6,23,.55)!important}
+.pg .sc-title{font:700 14.5px/1.2 var(--sans)!important;letter-spacing:-.01em;color:var(--wr-text)!important}
+
+/* Entrance: cards rise in, staggered by --i (set by JS) */
+@keyframes wrRise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.pg .wr-reveal{animation:wrRise .6s var(--wr-ease) both;animation-delay:calc(var(--i,0) * 70ms)}
+
+/* Hero: a slow light sweep along the top edge = "live" without noise */
+@keyframes wrSweep{from{background-position:-200% 0}to{background-position:200% 0}}
+.pg .hero{position:relative;overflow:hidden}
+.pg .hero>.wr-sweep{position:absolute;left:0;right:0;top:0;height:3px;pointer-events:none;background:linear-gradient(90deg,transparent 0,rgba(255,255,255,.55) 50%,transparent 100%) no-repeat;background-size:40% 100%;animation:wrSweep 4.5s linear infinite;mix-blend-mode:overlay}
+.pg .hero.hero-buy{box-shadow:var(--wr-glow-up)!important}
+.pg .hero.hero-sell{box-shadow:var(--wr-glow-dn)!important}
+.pg .hero-kpi{transition:transform .2s var(--wr-ease),border-color .2s}
+.pg .hero-kpi:hover{transform:translateY(-2px)}
+.pg .hero-main{display:flex;flex-direction:column;gap:12px}
+
+/* Bars grow in once */
+@keyframes wrGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.pg .idle-bar-fill,.pg .oo-bar i,.pg .sgt-conf i{transform-origin:left;animation:wrGrow 1s var(--wr-ease) both .25s}
+
+/* Live dots breathe */
+@keyframes wrPing{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.pg .hs-dot,.pg .wr-live-dot{animation:wrPing 2s infinite}
+
+/* ── Opening outlook ── */
+.pg .oo{position:relative;overflow:hidden;padding:18px 20px!important}
+.pg .oo::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.9;background:radial-gradient(600px 160px at 12% 0,var(--oo-tint,transparent),transparent 70%)}
+.pg .oo.oo-up{--oo-tint:var(--wr-up-bg);--oo-c:var(--wr-up);border-top:3px solid var(--wr-up)!important}
+.pg .oo.oo-dn{--oo-tint:var(--wr-down-bg);--oo-c:var(--wr-down);border-top:3px solid var(--wr-down)!important}
+.pg .oo.oo-flat{--oo-tint:var(--wr-warn-bg);--oo-c:var(--wr-warn);border-top:3px solid var(--wr-warn)!important}
+.pg .oo>*{position:relative}
+.pg .oo-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.pg .oo-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--oo-tint);color:var(--oo-c);flex-shrink:0}
+.pg .oo-title{display:flex;flex-direction:column;gap:2px;min-width:0}
+.pg .oo-title small{font-size:11.5px;color:var(--wr-text-3)}
+.pg .oo-refresh{margin-left:auto;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:8px;border:1px solid var(--wr-border);background:var(--wr-surface-2);color:var(--wr-text-3);font:600 11.5px var(--mono);cursor:pointer;transition:color .2s,border-color .2s}
+.pg .oo-refresh:hover{color:var(--wr-accent);border-color:var(--wr-accent-bd)}
+.pg .oo-refresh.spin span:first-child{display:inline-block;animation:spin .8s linear infinite}
+.pg .oo-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pg .oo-global{grid-column:1/-1}
+.pg .oo-k-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.pg .oo-tally{font:700 12px var(--mono);color:var(--wr-text-3)}
+.pg .oo-fav{align-self:flex-start;margin-top:3px;padding:1px 7px;border-radius:999px;font:800 10.5px var(--sans);font-style:normal;letter-spacing:.03em;background:var(--wr-border);color:var(--wr-text-3)}
+.pg .oo-fav.ce{background:var(--wr-up-bg);color:var(--wr-up)}.pg .oo-fav.pe{background:var(--wr-down-bg);color:var(--wr-down)}
+.pg .oo-cell{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:12px;background:var(--wr-surface-2);border:1px solid var(--wr-border);min-width:0}
+.pg .oo-k{font:700 10.5px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--wr-text-3)}
+.pg .oo-dir{font:800 clamp(20px,2.4vw,26px)/1.1 var(--mono);letter-spacing:-.01em;color:var(--oo-c)}
+.pg .oo-move{font:700 12.5px var(--mono);color:var(--wr-text-2)}
+.pg .oo-gauge{margin-top:4px}
+.pg .oo-track{position:relative;height:8px;border-radius:999px;background:linear-gradient(90deg,var(--wr-down) 0,var(--wr-down-bg) 38%,var(--wr-warn-bg) 50%,var(--wr-up-bg) 62%,var(--wr-up) 100%)}
+.pg .oo-zone{position:absolute;left:42.5%;width:15%;top:-3px;bottom:-3px;border-left:1px dashed var(--wr-border-strong);border-right:1px dashed var(--wr-border-strong)}
+.pg .oo-marker{position:absolute;top:50%;left:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--wr-surface);border:3px solid var(--oo-c);box-shadow:0 0 0 4px var(--oo-tint),0 2px 8px rgba(0,0,0,.35);transition:left 1.2s var(--wr-ease)}
+.pg .oo-scale{display:flex;justify-content:space-between;margin-top:6px;font:600 10.5px var(--sans);color:var(--wr-text-3)}
+.pg .oo-quotes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pg .oo-q{display:flex;flex-direction:column;gap:1px;padding:6px 8px;border-radius:8px;background:var(--wr-surface);border:1px solid var(--wr-border)}
+.pg .oo-q span{font-size:11px;color:var(--wr-text-3)}
+.pg .oo-q b{font-size:14px}
+.pg .oo-q-gift{border-color:var(--wr-accent-bd)}
+.pg .oo-q em{font-style:normal;font-size:11.5px;font-weight:600;color:var(--wr-text-3)}
+.pg .oo-quotes-lvl{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+@media (min-width:981px){.pg .oo-quotes-lvl{grid-template-columns:repeat(4,1fr)}}
+.pg .oo-quotes-lvl .oo-q b{font-size:15px;color:var(--wr-text)}
+.pg .oo-q-oil{border-style:dashed}
+.pg .oo-note{margin:2px 0 0;font-size:11px;line-height:1.4;color:var(--wr-text-3)}
+.pg .oo-lean{align-self:flex-start;padding:4px 12px;border-radius:999px;font:800 13px var(--sans);background:var(--wr-warn-bg);color:var(--wr-warn)}
+.pg .oo-lean.bearish{background:var(--wr-down-bg);color:var(--wr-down)}
+.pg .oo-lean.bullish{background:var(--wr-up-bg);color:var(--wr-up)}
+.pg .oo-split{display:flex;gap:2px;height:8px;border-radius:999px;overflow:hidden;background:var(--wr-border)}
+.pg .oo-split i{display:block;transform-origin:left;animation:wrGrow 1s var(--wr-ease) both .35s}
+.pg .oo-split .b{background:var(--wr-down)}.pg .oo-split .u{background:var(--wr-up)}
+.pg .oo-counts{font-size:12px;color:var(--wr-text-3)}
+.pg .oo-read{margin:12px 0 0;font-size:13px;line-height:1.5;color:var(--wr-text-2)}
+/* running ticker */
+@keyframes wrTape{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.pg .oo-ticker{margin-top:12px;border-radius:10px;border:1px solid var(--wr-border);background:var(--wr-surface-2);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.pg .oo-tape{display:flex;width:max-content;animation:wrTape 55s linear infinite}
+.pg .oo-ticker:hover .oo-tape,.pg .oo-ticker:focus-within .oo-tape{animation-play-state:paused}
+.pg .oo-tape ul{display:flex;margin:0;padding:0;list-style:none}
+.pg .oo-tape li{display:flex;align-items:baseline;gap:7px;padding:9px 22px 9px 0;white-space:nowrap;font-size:12.5px;color:var(--wr-text-2)}
+.pg .oo-tape li::after{content:"";width:4px;height:4px;border-radius:50%;background:var(--wr-border-strong);margin-left:22px;align-self:center}
+.pg .oo-tape .m{font-weight:800;color:var(--wr-text-3)}
+.pg .oo-tape li.dn .m{color:var(--wr-down)}.pg .oo-tape li.up .m{color:var(--wr-up)}
+.pg .oo-tape a{color:inherit;text-decoration:none}.pg .oo-tape a:hover{color:var(--wr-accent);text-decoration:underline}
+.pg .oo-tape small{font-size:11px;color:var(--wr-text-3)}
+.pg .oo-foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+.pg .oo-conf{display:flex;align-items:center;gap:10px;flex:1;min-width:220px}
+.pg .oo-bar{flex:1;height:6px;border-radius:999px;background:var(--wr-border);overflow:hidden}
+.pg .oo-bar i{display:block;height:100%;border-radius:999px;transition:width 1s var(--wr-ease)}
+.pg .oo-bar i.hi{background:var(--wr-up)}.pg .oo-bar i.mid{background:var(--wr-warn)}.pg .oo-bar i.lo{background:var(--wr-down)}
+.pg .oo-opt{padding:4px 10px;border-radius:999px;font:800 11.5px var(--sans);background:var(--wr-warn-bg);color:var(--wr-warn)}
+.pg .oo-opt.up{background:var(--wr-up-bg);color:var(--wr-up)}.pg .oo-opt.dn{background:var(--wr-down-bg);color:var(--wr-down)}.pg .oo-opt.ac{background:var(--wr-accent-bg);color:var(--wr-accent)}
+.pg .oo-sev{font-size:11.5px;color:var(--wr-text-3)}
+.pg .oo-setup{margin:10px 0 8px;font:600 13px/1.45 var(--sans);color:var(--wr-accent)}
+.pg .oo-gates{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.pg .nxf-gate{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font:700 11px var(--sans);border:1px solid var(--wr-border)}
+.pg .nxf-gate.ok{border-color:var(--wr-up-bd);background:var(--wr-up-bg);color:var(--wr-up)}
+.pg .nxf-gate.no{border-color:var(--wr-down-bd);background:var(--wr-down-bg);color:var(--wr-down)}
+.pg .oo-take{font-size:12.5px;line-height:1.5;color:var(--wr-text-2);margin:6px 0 10px}
+.pg .oo-heads{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pg .oo-heads p{margin:4px 0 0;padding-bottom:4px;border-bottom:1px dashed var(--wr-border);font-size:12px;line-height:1.4;color:var(--wr-text-2)}
+.pg .oo-heads small,.pg .oo-heads .muted{color:var(--wr-text-3)}
+.pg .oo-more{display:inline-block;margin-top:10px;font:700 12px var(--sans);color:var(--wr-accent)!important;text-decoration:none}
+.pg .oo-more:hover{text-decoration:underline}
+
+/* ── News caution (inside the hero, under the price boxes) ── */
+.pg .news-caution{margin-top:0;padding:12px 14px;border-radius:12px;border:1px solid var(--wr-warn-bd);background:var(--wr-warn-bg);color:var(--wr-text-2)}
+.pg .news-caution>b{color:var(--wr-warn);font-size:13px;margin-bottom:4px}
+.pg .news-caution .nc-actions li::marker{color:var(--wr-warn)}
+.pg .nc-heads{margin-top:6px}
+.pg .nc-heads summary{cursor:pointer;font:700 11.5px var(--sans);color:var(--wr-text-3);list-style:none}
+.pg .nc-heads summary::-webkit-details-marker{display:none}
+.pg .nc-heads summary::before{content:"▸ "}.pg .nc-heads[open] summary::before{content:"▾ "}
+
+/* Opening outlook = ONE card: sections split by hairlines, no inner boxes */
+.pg .oo-grid{gap:0!important;border-top:1px solid var(--wr-border);border-bottom:1px solid var(--wr-border)}
+.pg .oo-cell{background:none!important;border:0!important;border-radius:0!important;padding:14px 0!important}
+.pg .oo-call{padding-right:20px!important}
+.pg .oo-grid>.oo-cell:nth-child(2){padding-left:20px!important;border-left:1px solid var(--wr-border)!important}
+.pg .oo-global{border-top:1px solid var(--wr-border)!important}
+.pg .oo-quotes{gap:0!important}
+.pg .oo-q{background:none!important;border:0!important;border-radius:0!important;padding:8px 14px!important;border-left:1px solid var(--wr-border)!important}
+.pg .oo-quotes-lvl .oo-q:nth-child(4n+1){border-left:0!important;padding-left:0!important}
+.pg .oo-q-gift b{color:var(--wr-accent)!important}
+.pg .oo-ticker{border:0!important;border-radius:0!important;background:none!important;border-bottom:1px solid var(--wr-border)!important;margin-top:0!important}
+.pg .oo-read{margin:12px 0!important}
+@media (max-width:980px){.pg .oo-quotes-lvl .oo-q:nth-child(4n+1){border-left:1px solid var(--wr-border)!important;padding-left:14px!important}.pg .oo-quotes-lvl .oo-q:nth-child(2n+1){border-left:0!important;padding-left:0!important}.pg .oo-quotes-lvl{grid-template-columns:1fr 1fr!important}}
+@media (max-width:760px){.pg .oo-call{padding-right:0!important}.pg .oo-grid>.oo-cell:nth-child(2){padding-left:0!important;border-left:0!important;border-top:1px solid var(--wr-border)!important}}
+
+/* Header option-data chip (replaces the full-width feed banner) */
+.pg .wr-feed{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--wr-border);background:var(--wr-surface-2);font:600 11.5px var(--sans);color:var(--wr-text-2);white-space:nowrap;cursor:default}
+.pg .wr-feed i{width:7px;height:7px;border-radius:50%;background:var(--wr-warn);color:var(--wr-warn)}
+.pg .wr-feed.ok i{background:var(--wr-up);color:var(--wr-up);animation:wrPing 2s infinite}
+.pg .wr-feed.ok{border-color:var(--wr-up-bd)}.pg .wr-feed.warn{border-color:var(--wr-warn-bd);color:var(--wr-warn)}
+.pg .wr-feed #feed-detail{font:500 11px var(--mono);color:var(--wr-text-3)}
+@media (max-width:640px){.pg .wr-feed #feed-detail{display:none}}
+@media (prefers-reduced-motion:reduce){.pg .wr-feed.ok i{animation:none}}
+
+/* Sector heat: 10 sectors as two even rows of 5 on desktop (was 9 + 1 orphan) */
+@media (min-width:981px){.pg .sec-heat{grid-template-columns:repeat(5,1fr)!important}}
+@media (max-width:760px){.pg .oo-grid{grid-template-columns:1fr}}
+@media (max-width:640px){.pg .oo-quotes-lvl{grid-template-columns:1fr 1fr}.pg .oo{padding:14px!important}.pg .oo-grid{grid-template-columns:1fr}.pg .oo-heads{grid-template-columns:1fr}.pg .oo-refresh #nxfUpdated{display:none}}
+
+@media (prefers-reduced-motion:reduce){
+  .pg .wr-reveal,.pg .idle-bar-fill,.pg .oo-bar i,.pg .oo-split i,.pg .sgt-conf i,.pg .hs-dot,.pg .wr-live-dot{animation:none!important}
+  .pg .hero>.wr-sweep{display:none}
+  .pg .oo-tape{animation:none;width:auto;flex-wrap:wrap}.pg .oo-tape ul[aria-hidden]{display:none}.pg .oo-tape ul{flex-wrap:wrap}.pg .oo-tape li{white-space:normal}
+  .pg .oo-marker{transition:none}
+}
+</style>
+<script>
+(function () {
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function init() {
+    var pg = document.querySelector('.pg') || document;
+    // Staggered entrance for the main cards
+    if (!reduce) {
+      var cards = pg.querySelectorAll('.wr-left > .sc, .wr-left > .hero, .wr-left > .wr-sigrow > .sc, .wr-left > .sgt-wrap, .wr-context, .wr-left ~ * .sc');
+      Array.prototype.forEach.call(cards, function (c, i) { c.style.setProperty('--i', Math.min(i, 8)); c.classList.add('wr-reveal'); });
+    }
+    // A light sweep along the hero's top edge
+    var hero = document.getElementById('main-signal-card');
+    if (hero && !hero.querySelector('.wr-sweep')) { var sw = document.createElement('i'); sw.className = 'wr-sweep'; sw.setAttribute('aria-hidden', 'true'); hero.appendChild(sw); }
+    // Price boxes count up to their value once
+    if (!reduce) {
+      // (entry-lo-val is read by the in-zone check, so it is never animated)
+      ['sl-val', 't1-val', 't2-val'].forEach(function (id) {
+        var el = document.getElementById(id); if (!el) return;
+        var end = parseFloat(el.textContent); if (!isFinite(end) || end <= 0) return;
+        var t0 = null, dur = 900, last = null;
+        function step(t) {
+          if (last !== null && el.textContent !== last) return;   // a live poll wrote a newer value
+          t0 = t0 || t; var k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+          last = el.textContent = (k < 1 ? end * e : end).toFixed(1);
+          if (k < 1) requestAnimationFrame(step);
+        }
+        requestAnimationFrame(step);
+      });
+    }
+    // Refresh button spins while the outlook reloads
+    var rb = document.querySelector('.oo-refresh');
+    if (rb && window.nxfRefresh && !rb.dataset.wrBound) {
+      rb.dataset.wrBound = '1';
+      rb.addEventListener('click', function () { rb.classList.add('spin'); setTimeout(function () { rb.classList.remove('spin'); }, 1200); });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>
 
 
 

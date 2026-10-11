@@ -1,0 +1,93 @@
+{# Close → open news window — marketdata/news_since_close.py (display only) #}
+{% with s=since_close %}
+<section class="nw-card nw-sc {{ s.read.direction|lower }}" id="nwSinceClose" aria-label="News from the close to the open">
+  <div class="nw-card-h">
+    <span class="nw-k"><i class="bi bi-moon-stars"></i> {% if s.mode == 'OPENED' %}News that set today's open{% else %}Close → open · what the next open faces{% endif %}</span>
+    <span class="nw-pill {% if s.read.direction == 'BULLISH' %}up{% elif s.read.direction == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if s.read.direction == 'BULLISH' %}▲ Bullish open{% elif s.read.direction == 'BEARISH' %}▼ Bearish open{% elif s.read.direction == 'MIXED' %}● Mixed open{% else %}● Flat open{% endif %}</span>
+  </div>
+  <p class="nw-sc-win">{{ s.window_label }}{% if s.mode == 'OVERNIGHT' %} · {{ s.hours }} h of news so far{% endif %}</p>
+
+  <p class="nw-sc-read">{{ s.read.text }}</p>
+
+  <div class="nw-sc-stats">
+    <div><b>{{ s.counts.major }}</b><span>major stories</span></div>
+    <div><b class="dn">{{ s.counts.bear }}</b><span>bearish</span></div>
+    <div><b class="up">{{ s.counts.bull }}</b><span>bullish</span></div>
+    <div><b class="{% if s.gap_pct > 0 %}up{% elif s.gap_pct < 0 %}dn{% endif %}">{% if s.gap_pct is not None %}{% if s.gap_pct > 0 %}+{% endif %}{{ s.gap_pct|floatformat:2 }}%{% else %}—{% endif %}</b><span>implied NIFTY gap</span></div>
+    <div><b>{{ s.counts.relevant }}</b><span>market stories read</span></div>
+  </div>
+
+  {% if s.themes or s.sectors %}
+  <div class="nw-sc-grid">
+    {% if s.themes %}
+    <div>
+      <span class="nw-sc-h">What it's about</span>
+      <ul class="nw-sc-themes">
+        {% for t in s.themes %}
+        <li><span class="nw-pill {% if t.direction == 'BULLISH' %}up{% elif t.direction == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if t.direction == 'BULLISH' %}▲{% elif t.direction == 'BEARISH' %}▼{% else %}●{% endif %} {{ t.label }} · {{ t.count }}</span>{% if t.note %}<small>{{ t.note }}</small>{% endif %}</li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% if s.sectors %}
+    <div>
+      <span class="nw-sc-h">Sectors in focus at the open</span>
+      <div class="nw-sc-secs">{% for x in s.sectors %}<span class="nw-pill {% if x.direction == 'BULLISH' %}up{% else %}dn{% endif %}">{% if x.direction == 'BULLISH' %}▲{% else %}▼{% endif %} {{ x.name }}</span>{% endfor %}</div>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if s.timeline %}
+  <span class="nw-sc-h">Major stories since the close</span>
+  <div id="nwScTl" class="nw-sc-tl">
+  {% for d in s.timeline %}
+  <div class="nw-sc-day">{{ d.label }}{% if d.tag %} <small>· {{ d.tag }}</small>{% endif %}</div>
+  <ul class="nw-drivers nw-sc-list">
+    {% for a in d.items %}
+    <li>
+      <span class="nw-dir {% if a.sentiment == 'BULLISH' %}up{% elif a.sentiment == 'BEARISH' %}dn{% endif %}">{% if a.sentiment == 'BULLISH' %}▲{% elif a.sentiment == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+      <div>
+        {% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>{% else %}<span>{{ a.title }}</span>{% endif %}
+        <div class="nw-drv-meta">{{ a.time }} IST · {{ a.source }}{% if a.what %} · {{ a.what }}{% endif %}</div>
+        {% if a.claude_note %}<div class="nw-sc-note"><i class="bi bi-stars"></i> {{ a.claude_note }}</div>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  </div>
+  <button type="button" class="nw-sc-more" id="nwScMore" hidden></button>
+  <script>
+  (function(){
+    var tl=document.getElementById('nwScTl'), btn=document.getElementById('nwScMore'), SHOW=8;
+    if(!tl||!btn) return;
+    var items=[].slice.call(tl.querySelectorAll('li'));
+    if(items.length<=SHOW) return;
+    function apply(open){
+      items.forEach(function(li,i){ li.hidden=!open && i>=SHOW; });
+      tl.querySelectorAll('.nw-sc-day').forEach(function(day){
+        var ul=day.nextElementSibling, any=ul && [].some.call(ul.children,function(li){return !li.hidden;});
+        day.hidden=!any; if(ul) ul.hidden=!any;
+      });
+      btn.textContent=open?'Show the top 8 only':'Show all '+items.length+' major stories';
+      btn.setAttribute('aria-expanded',open?'true':'false');
+    }
+    btn.hidden=false; var open=false; apply(false);
+    btn.addEventListener('click',function(){open=!open; apply(open);});
+  })();
+  </script>
+  {% else %}
+  <p class="nw-muted">No major market story since the close yet.</p>
+  {% endif %}
+
+  {% if s.recaps %}
+  <details class="nw-sc-recap">
+    <summary>{{ s.counts.recap }} recap{{ s.counts.recap|pluralize }} of the last session — already in the closing price, not counted</summary>
+    <ul>{% for a in s.recaps %}<li>{% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener noreferrer">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %} <small>· {{ a.time }}</small></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+
+  <p class="nw-muted nw-sm" style="margin-top:8px">Implied gap ≈ 0.5 × global moves since the close (rough). News is context, not a trade signal — confirm with GIFT Nifty before 9:15 and the first 15-minute candle.</p>
+</section>
+{% endwith %}

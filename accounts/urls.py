@@ -24,6 +24,8 @@ urlpatterns = [
     path("pricing/", views.pricing, name="pricing"),
     path("guide/", views.user_guide, name="guide"),
     path("profile/", views.profile, name="profile"),
+    path("telegram/link/", views.telegram_link, name="telegram_link"),
+    path("telegram/unlink/", views.telegram_unlink, name="telegram_unlink"),
     path("webhooks/", views.webhooks_page, name="webhooks"),
     path("webhooks/save/", views.webhook_save, name="webhook_save"),
     path("webhooks/<int:wh_id>/delete/", views.webhook_delete, name="webhook_delete"),
@@ -84,6 +86,7 @@ urlpatterns = [
     ),
     path("admin-panel/revenue/", views.admin_revenue, name="admin_revenue"),
     path("admin-panel/pnl/", views.admin_pnl, name="admin_pnl"),
+    path("admin-panel/sharing/", views.admin_sharing, name="admin_sharing"),
     # Referral System
     path("referral/", views.referral_dashboard, name="referral_dashboard"),
     path("referral/validate/<str:code>/", views.referral_code_validate, name="referral_code_validate"),

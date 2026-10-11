@@ -84,7 +84,7 @@ class PricingPlanAdmin(admin.ModelAdmin):
     )
 
 
-from accounts.models import Coupon, ReferralCode, ReferralSignup, UserAuditLog
+from accounts.models import ReferralCode, ReferralSignup, UserAuditLog
 
 
 @admin.register(ReferralCode)

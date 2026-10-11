@@ -1,0 +1,29 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Open Call Track Record — TradeAssist{% endblock %}
+{% block extra_css %}
+:root{--nx-card-bd:rgba(148,163,184,.16);--nx-up:#22C55E;--nx-up-bg:rgba(34,197,94,.12);--nx-dn:#F43F5E;--nx-dn-bg:rgba(244,63,94,.12);
+  --nx-wn:#F59E0B;--nx-ac:#3B82F6;--nx-t1:#F1F5F9;--nx-t2:#CBD5E1;--nx-t3:#94A3B8}
+[data-theme="light"]{--nx-card-bd:#E2E8F0;--nx-up:#15803D;--nx-up-bg:#ECFDF3;--nx-dn:#BE123C;--nx-dn-bg:#FFF1F2;--nx-wn:#B45309;
+  --nx-ac:#1D4ED8;--nx-t1:#0F172A;--nx-t2:#334155;--nx-t3:#64748B}
+.tr-page{max-width:1100px;margin:0 auto;padding:16px}
+.tr-page h1{font-size:22px;margin:0 0 4px;color:var(--nx-t1)}
+.tr-page .lead{color:var(--nx-t3);font-size:13px;margin:0 0 14px}
+.tr-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:10px;border:1px solid var(--nx-card-bd);margin-bottom:14px}
+.tr-tabs a{padding:6px 14px;border-radius:8px;font:700 12.5px var(--sans,inherit);color:var(--nx-t2);text-decoration:none}
+.tr-tabs a.on{background:var(--nx-ac);color:#fff}
+.nw-card{background:var(--card,#111827);border:1px solid var(--nx-card-bd);border-radius:16px;padding:16px}
+.nw-card-h{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.nw-k{font:700 12px var(--sans,inherit);letter-spacing:.07em;text-transform:uppercase;color:var(--nx-t2)}
+.nw-pill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:rgba(148,163,184,.12)}
+.nw-pill.up{background:var(--nx-up-bg);color:var(--nx-up)}.nw-pill.dn{background:var(--nx-dn-bg);color:var(--nx-dn)}.nw-pill.warn{color:var(--nx-wn)}
+.nw-muted{color:var(--nx-t3)}.nw-sm{font-size:12px}
+{% endblock %}
+{% block content %}
+<div class="tr-page">
+  <h1>Open call track record</h1>
+  <p class="lead">Every pre-open call the News page made — the close → open news lean and the implied gap — against what the index actually did. <a href="/marketdata/news/">Back to News</a></p>
+  <nav class="tr-tabs" aria-label="Index">{% for ix in indices %}<a href="?index={{ ix }}" class="{% if ix == index %}on{% endif %}">{{ ix }}</a>{% endfor %}</nav>
+  {% with outlook_record=t tr_slice=":250" tr_full=True %}{% include "marketdata/_news_track_record.html" %}{% endwith %}
+  {% if not t.rows %}<p class="nw-muted">No sessions logged yet — the first call is logged at 9:10 AM on the next trading day.</p>{% endif %}
+</div>
+{% endblock %}

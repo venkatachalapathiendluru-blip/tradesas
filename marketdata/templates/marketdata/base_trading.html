@@ -34,6 +34,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- Indian-language text (AI summaries, digest, alerts): Inter has no Indic glyphs and the
+     system fallback rendered Telugu small and cramped. unicode-range subsets → a browser only
+     downloads a script that is actually on screen. -->
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet"></noscript>
 <link href="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.css" rel="stylesheet">
@@ -54,6 +58,26 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
   document.documentElement.setAttribute('data-theme', saved);
 })();
 </script>
+<style>
+:root{--sans:'Inter','Noto Sans Telugu','Noto Sans Tamil','Noto Sans Devanagari','Noto Sans Kannada','Noto Sans Malayalam',ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+:lang(te),:lang(ta),:lang(hi),:lang(kn),:lang(ml){line-height:1.75}
+/* Header ticker v2 (option-buyer header, 2026-10-08) */
+.tkr-tag{font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;text-transform:none;letter-spacing:0;background:rgba(148,163,184,.15);color:#cbd5e1}
+.tkr-tag.cheap{background:rgba(16,185,129,.15);color:#34d399}
+.tkr-tag.costly{background:rgba(244,63,94,.15);color:#fb7185}
+.tkr-tag.normal{background:rgba(59,130,246,.15);color:#93c5fd}
+[data-theme="light"] .tkr-tag{color:#334155}
+[data-theme="light"] .tkr-tag.cheap{color:#047857}[data-theme="light"] .tkr-tag.costly{color:#be123c}[data-theme="light"] .tkr-tag.normal{color:#1d4ed8}
+[data-theme="light"] [data-theme="light"] .tkr-news{text-decoration:none}
+.tkr-news.bear{border-color:rgba(244,63,94,.35)!important}.tkr-news.bull{border-color:rgba(16,185,129,.35)!important}
+@keyframes tkrNewsPulse{0%{box-shadow:0 0 0 0 rgba(59,130,246,.75);background-color:rgba(59,130,246,.28)}100%{box-shadow:0 0 0 10px rgba(59,130,246,0);background-color:transparent}}
+.tkr-news-new{animation:tkrNewsPulse 1.6s ease-out 2;border-radius:8px}
+@media(prefers-reduced-motion:reduce){.tkr-news-new{animation:none;outline:1px solid rgba(59,130,246,.7)}}
+.tkr-glob .glob-bias{text-transform:capitalize}
+.hdr-ticker{gap:6px!important}
+.hdr-ticker .tkr-chip{gap:5px;padding:5px 8px}
+@media(max-width:1500px){.hdr-clock{display:none!important}}
+</style>
 </head>
 <body>
 <!-- Background grid + ambient glow (NiftyPulse technique) -->
@@ -78,44 +102,54 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="hdr-ticker no-scrollbar">
         <div class="tkr-chip">
           <span class="tkr-sym">NIFTY</span>
-          {% if hdr_nifty %}<span class="tkr-val" id="tk-nifty-v" data-prev-close="{{ hdr_nifty.prev_close|default:'' }}">₹{{ hdr_nifty.spot|floatformat:2|intcomma }}</span>
-          <span class="tkr-chg {% if hdr_nifty.pct >= 0 %}up{% else %}dn{% endif %}" id="tk-nifty-c">
-            {% if hdr_nifty.pct >= 0 %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="height:10px;width:10px"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>+{% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="height:10px;width:10px"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 7 17 17 7 17"/></svg>{% endif %}{{ hdr_nifty.pct|floatformat:2 }}%
-          </span>{% else %}<span class="tkr-val" id="tk-nifty-v">—</span><span class="tkr-chg" id="tk-nifty-c">—</span>{% endif %}
+          {% if hdr_nifty %}<span class="tkr-val" id="tk-nifty-v" data-prev-close="{{ hdr_nifty.prev_close|default:'' }}">{{ hdr_nifty.spot|floatformat:0|intcomma }}</span>
+          <span class="tkr-chg {% if hdr_nifty.chg >= 0 %}up{% else %}dn{% endif %}" id="tk-nifty-c" title="{{ hdr_nifty.pct|floatformat:2 }}%">{% if hdr_nifty.chg >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_nifty.chg|floatformat:0|cut:"-" }}</span>
+          {% else %}<span class="tkr-val" id="tk-nifty-v">—</span><span class="tkr-chg" id="tk-nifty-c"></span>{% endif %}
+        </div>
+        <div class="tkr-chip">
+          <span class="tkr-sym" title="BANKNIFTY">BANK</span>
+          {% if hdr_banknifty %}<span class="tkr-val" id="tk-banknifty-v" data-prev-close="{{ hdr_banknifty.prev_close|default:'' }}">{{ hdr_banknifty.spot|floatformat:0|intcomma }}</span>
+          <span class="tkr-chg {% if hdr_banknifty.chg >= 0 %}up{% else %}dn{% endif %}" id="tk-banknifty-c" title="{{ hdr_banknifty.pct|floatformat:2 }}%">{% if hdr_banknifty.chg >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_banknifty.chg|floatformat:0|cut:"-" }}</span>
+          {% else %}<span class="tkr-val" id="tk-banknifty-v">—</span><span class="tkr-chg" id="tk-banknifty-c"></span>{% endif %}
         </div>
         <div class="tkr-chip">
           <span class="tkr-sym">SENSEX</span>
-          {% if hdr_sensex %}<span class="tkr-val" id="tk-sensex-v" data-prev-close="{{ hdr_sensex.prev_close|default:'' }}">₹{{ hdr_sensex.spot|floatformat:2|intcomma }}</span>
-          <span class="tkr-chg {% if hdr_sensex.pct >= 0 %}up{% else %}dn{% endif %}" id="tk-sensex-c">
-            {% if hdr_sensex.pct >= 0 %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="height:10px;width:10px"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>+{% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="height:10px;width:10px"><line x1="7" y1="7" x2="17" y2="17"/><polyline points="17 7 17 17 7 17"/></svg>{% endif %}{{ hdr_sensex.pct|floatformat:2 }}%
-          </span>{% else %}<span class="tkr-val" id="tk-sensex-v">—</span><span class="tkr-chg" id="tk-sensex-c">—</span>{% endif %}
+          {% if hdr_sensex %}<span class="tkr-val" id="tk-sensex-v" data-prev-close="{{ hdr_sensex.prev_close|default:'' }}">{{ hdr_sensex.spot|floatformat:0|intcomma }}</span>
+          <span class="tkr-chg {% if hdr_sensex.chg >= 0 %}up{% else %}dn{% endif %}" id="tk-sensex-c" title="{{ hdr_sensex.pct|floatformat:2 }}%">{% if hdr_sensex.chg >= 0 %}▲ +{% else %}▼ {% endif %}{{ hdr_sensex.chg|floatformat:0|cut:"-" }}</span>
+          {% else %}<span class="tkr-val" id="tk-sensex-v">—</span><span class="tkr-chg" id="tk-sensex-c"></span>{% endif %}
         </div>
 
-        <a class="tkr-chip" href="/marketdata/news/" title="News sentiment counts today" style="text-decoration:none;">
-          <span class="tkr-sym">NEWS</span>
-          <span class="tkr-chg up">▲ {{ news_counts.bull }}</span>
-          <span class="tkr-chg dn">▼ {{ news_counts.bear }}</span>
-          <span class="tkr-val" style="font-size:11px;color:var(--muted, #94a3b8);">● {{ news_counts.neutral }} N</span>
+        <!-- India VIX: what an option buyer pays for premium -->
+        <div class="tkr-chip tkr-vix" title="India VIX — below 13 premiums are cheap, above 18 they are costly">
+          <span class="tkr-sym">VIX</span>
+          <span class="tkr-val" id="tk-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:2 }}{% else %}—{% endif %}</span>
+          <span class="tkr-tag" id="tk-vix-c" data-vix="{{ hdr_vix|default:'' }}">—</span>
+        </div>
+
+        <!-- News lean today (cached bundle) — click for the themes view -->
+        <a class="tkr-chip tkr-news {% if news_counts.bear > news_counts.bull %}bear{% elif news_counts.bull > news_counts.bear %}bull{% endif %}" href="/marketdata/news/" id="tkNews"
+           data-bull="{{ news_counts.bull }}" data-bear="{{ news_counts.bear }}" data-total="{{ news_counts.total }}"
+           title="Market news today: {{ news_counts.bull }} bullish · {{ news_counts.bear }} bearish · {{ news_counts.neutral }} neutral — open the News page">
+          <span class="tkr-sym">News</span><span class="tkr-chg up" id="tkNewsBull">▲{{ news_counts.bull }}</span><span class="tkr-chg dn" id="tkNewsBear">▼{{ news_counts.bear }}</span>
         </a>
 
-        <div class="glob-chip">
-          <span class="glob-lbl">Global</span>
-          <span class="glob-bias {% if hdr_global.global_bias == 'BEARISH' %}bear{% elif hdr_global.global_bias == 'MIXED' %}mixed{% endif %}">{% if hdr_global.global_bias %}{{ hdr_global.global_bias }}{% else %}—{% endif %}</span>
-          <span class="glob-item"><span>Dow</span><b class="{% if hdr_global.dow and hdr_global.dow.change_pct >= 0 %}up{% else %}dn{% endif %}">{% if hdr_global.dow %}{{ hdr_global.dow.trend }}{{ hdr_global.dow.change_pct|floatformat:2 }}%{% else %}—{% endif %}</b></span>
-          <span class="glob-item"><span>S&amp;P 500</span><b class="{% if hdr_global.sp500 and hdr_global.sp500.change_pct >= 0 %}up{% else %}dn{% endif %}">{% if hdr_global.sp500 %}{{ hdr_global.sp500.trend }}{{ hdr_global.sp500.change_pct|floatformat:2 }}%{% else %}—{% endif %}</b></span>
-          <span class="glob-item"><span>Nasdaq</span><b class="{% if hdr_global.nasdaq and hdr_global.nasdaq.change_pct >= 0 %}up{% else %}dn{% endif %}">{% if hdr_global.nasdaq %}{{ hdr_global.nasdaq.trend }}{{ hdr_global.nasdaq.change_pct|floatformat:2 }}%{% else %}—{% endif %}</b></span>
+        <!-- Global: one bias pill; Dow / S&P / Nasdaq in the tooltip -->
+        <div class="tkr-chip tkr-glob"
+             title="{% if hdr_global %}Dow {{ hdr_global.dow.change_pct|default:'—' }}% · S&P 500 {{ hdr_global.sp500.change_pct|default:'—' }}% · Nasdaq {{ hdr_global.nasdaq.change_pct|default:'—' }}% (US futures / last session){% else %}US markets — no data yet{% endif %}">
+          <span class="tkr-sym">Global</span>
+          <span class="glob-bias {% if hdr_global.global_bias == 'BEARISH' %}bear{% elif hdr_global.global_bias == 'MIXED' %}mixed{% endif %}">{% if hdr_global.global_bias %}{{ hdr_global.global_bias|lower }}{% else %}—{% endif %}</span>
+          {% if hdr_global.global_bias_pct is not None and hdr_global %}<span class="tkr-chg {% if hdr_global.global_bias_pct >= 0 %}up{% else %}dn{% endif %}">{% if hdr_global.global_bias_pct >= 0 %}+{% endif %}{{ hdr_global.global_bias_pct|floatformat:2 }}%</span>{% endif %}
         </div>
+
+
+
       </div>
 
       <div class="hdr-right">
-        <button class="btn-ai-studio" onclick="window.location='/marketdata/news/'" title="Launch AI Image Generator Studio">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.6a2 2 0 0 0 1.3 1.3L20.8 12l-5.6 1.9a2 2 0 0 0-1.3 1.3L12 20.8l-1.9-5.6a2 2 0 0 0-1.3-1.3L3.2 12l5.6-1.9a2 2 0 0 0 1.3-1.3z"/></svg>
-          <span class="lbl-lg">AI Image Studio</span><span class="lbl-sm">AI Studio</span>
-        </button>
 
         <button class="btn-broker" onclick="window.location='/marketdata/upstox/auth/'" title="Broker Status">
           <span class="pl"><span class="pg"></span><span class="pd"></span></span>
-          <span>{% if upstox_authenticated %}Connected: Upstox{% else %}Connect Broker{% endif %}</span>
+          <span>{% if upstox_authenticated %}Upstox{% else %}Connect broker{% endif %}</span>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
 
@@ -139,10 +173,12 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
     <!-- Mobile sub-ticker strip -->
     <div class="hdr-m-tick no-scrollbar">
-      <span class="mt-sym">NIFTY</span><span class="mt-val" id="mt-nifty-v">{% if hdr_nifty %}₹{{ hdr_nifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_nifty.pct >= 0 %}up{% else %}dn{% endif %}" id="mt-nifty-c">{% if hdr_nifty %}{% if hdr_nifty.pct >= 0 %}+{% endif %}{{ hdr_nifty.pct|floatformat:2 }}%{% else %}—{% endif %}</span>
-      <span class="mt-sym">SENSEX</span><span class="mt-val" id="mt-sensex-v">{% if hdr_sensex %}₹{{ hdr_sensex.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_sensex.pct >= 0 %}up{% else %}dn{% endif %}" id="mt-sensex-c">{% if hdr_sensex %}{% if hdr_sensex.pct >= 0 %}+{% endif %}{{ hdr_sensex.pct|floatformat:2 }}%{% else %}—{% endif %}</span>
-      <span class="mt-global"><span class="g {% if hdr_global.global_bias == 'BEARISH' %}bear{% endif %}">GLOBAL: {% if hdr_global.global_bias %}{{ hdr_global.global_bias }}{% else %}—{% endif %}</span></span>
-      <span class="mt-news">NEWS <span class="u">▲ {{ news_counts.bull }}</span> <span class="d">▼ {{ news_counts.bear }}</span> <span class="g">● {{ news_counts.neutral }} N</span></span>
+      <span class="mt-sym">NIFTY</span><span class="mt-val" id="mt-nifty-v">{% if hdr_nifty %}{{ hdr_nifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_nifty.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-nifty-c">{% if hdr_nifty %}{% if hdr_nifty.chg >= 0 %}+{% endif %}{{ hdr_nifty.chg|floatformat:0 }}{% endif %}</span>
+      <span class="mt-sym">BANK</span><span class="mt-val" id="mt-banknifty-v">{% if hdr_banknifty %}{{ hdr_banknifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_banknifty.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-banknifty-c">{% if hdr_banknifty %}{% if hdr_banknifty.chg >= 0 %}+{% endif %}{{ hdr_banknifty.chg|floatformat:0 }}{% endif %}</span>
+      <span class="mt-sym">SENSEX</span><span class="mt-val" id="mt-sensex-v">{% if hdr_sensex %}{{ hdr_sensex.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_sensex.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-sensex-c">{% if hdr_sensex %}{% if hdr_sensex.chg >= 0 %}+{% endif %}{{ hdr_sensex.chg|floatformat:0 }}{% endif %}</span>
+      <span class="mt-sym">VIX</span><span class="mt-val" id="mt-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:1 }}{% else %}—{% endif %}</span>
+      <span class="mt-news" id="mtNews">NEWS <span class="u" id="mtNewsBull">▲{{ news_counts.bull }}</span> <span class="d" id="mtNewsBear">▼{{ news_counts.bear }}</span></span>
+      <span class="mt-global"><span class="g {% if hdr_global.global_bias == 'BEARISH' %}bear{% endif %}">GLOBAL {% if hdr_global.global_bias %}{{ hdr_global.global_bias|lower }}{% else %}—{% endif %}</span></span>
     </div>
   </header>
 
@@ -847,7 +883,8 @@ window.RT = (function(){
   function emit(e,d){ (_handlers[e]||[]).forEach(fn=>fn(d)); }
   function fmt(n){ return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2}); }
 
-  function setChg(idVal, idChg, val, pct){
+  // Header shows the change in POINTS (the % stays in the tooltip).
+  function setChg(idVal, idChg, val, pct, pts){
     const v=document.getElementById(idVal), c=document.getElementById(idChg);
     if(v){
       const prevVal = _prevPrices[idVal];
@@ -855,46 +892,44 @@ window.RT = (function(){
         flashEl(v, val - prevVal);
       }
       _prevPrices[idVal] = val;
-      v.textContent='₹'+fmt(val);
+      v.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
     }
     if(c){
       const up=(pct||0)>=0;
-      c.textContent=(up?'▲ +':'▼ ')+Math.abs(pct||0).toFixed(2)+'%';
+      const p0=(pts!=null)?pts:(Number(c.dataset.prev)?val-Number(c.dataset.prev):null);
+      c.textContent=(up?'▲ +':'▼ ')+(p0!=null?Math.round(Math.abs(p0)).toLocaleString('en-IN'):Math.abs(pct||0).toFixed(2)+'%');
+      c.title=(pct||0).toFixed(2)+'%';
       c.className=(c.classList.contains('tkr-chg')?'tkr-chg':'chg')+' '+(up?'up':'dn');
     }
-    const suffix=idVal==='tk-nifty-v'?'nifty':idVal==='tk-sensex-v'?'sensex':null;
+    const suffix=(idVal.match(/^tk-(nifty|banknifty|sensex)-v$/)||[])[1];
     if(suffix){
       const mv=document.getElementById('mt-'+suffix+'-v'), mc=document.getElementById('mt-'+suffix+'-c');
-      if(mv)mv.textContent='₹'+Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
-      if(mc){const up=(pct||0)>=0;mc.textContent=(up?'+':'')+(pct||0).toFixed(2)+'%';mc.className='mt-chg '+(up?'up':'dn');}
+      if(mv)mv.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
+      if(mc){const up=(pct||0)>=0;mc.textContent=(pts!=null?(up?'+':'−')+Math.round(Math.abs(pts)).toLocaleString('en-IN'):(up?'+':'')+(pct||0).toFixed(2)+'%');mc.className='mt-chg '+(up?'up':'dn');}
     }
   }
 
   function update(d){
     const tk=d.ticker||{};
-    const NI=tk['NIFTY']||{}, SX=tk['SENSEX']||{};
-    if(NI.spot) setChg('tk-nifty-v','tk-nifty-c',NI.spot,NI.pct);
-    if(SX.spot) setChg('tk-sensex-v','tk-sensex-c',SX.spot,SX.pct);
-    if(d.index==='NIFTY'){
-      const vv=document.getElementById('tk-vix-v'), vc=document.getElementById('tk-vix-c');
-      if(vv&&d.vix) vv.textContent=d.vix.toFixed(2);
-      if(vc&&d.vix){
-        vc.textContent=d.vix>20?'HIGH':d.vix<13?'LOW':'NORMAL';
-        vc.className='chg '+(d.vix>20?'dn':d.vix<13?'up':'neu');
-      }
-      // GIFT Nifty
-      const gPct=d.gift_nifty_pct;
-      if(gPct!=null){
-        const chip=document.getElementById('tk-gift-chip');
-        const gv=document.getElementById('tk-gift-v');
-        const gc=document.getElementById('tk-gift-c');
-        if(chip) chip.style.display='';
-        if(gv) gv.textContent=(gPct>=0?'+':'')+gPct.toFixed(2)+'%';
-        if(gc){ gc.textContent=gPct>=0?'GAP UP':'GAP DN'; gc.className='chg '+(gPct>=0?'up':'dn'); }
-      }
-    }
+    [['NIFTY','nifty'],['BANKNIFTY','banknifty'],['SENSEX','sensex']].forEach(function(p){
+      const q=tk[p[0]]||{}; if(q.spot) setChg('tk-'+p[1]+'-v','tk-'+p[1]+'-c',q.spot,q.pct,q.change);
+    });
+    if(d.index==='NIFTY'&&d.vix) setVix(d.vix);
     emit('realtime', d);
   }
+
+  /* India VIX → premium cost label for option buyers */
+  function setVix(v){
+    v=Number(v); if(!v) return;
+    const vv=document.getElementById('tk-vix-v'), vc=document.getElementById('tk-vix-c'), mv=document.getElementById('mt-vix-v');
+    if(vv) vv.textContent=v.toFixed(2);
+    if(mv) mv.textContent=v.toFixed(1);
+    if(vc){
+      const lbl=v<13?['cheap','cheap']:v>18?['costly','costly']:['normal','normal'];
+      vc.textContent=lbl[1]; vc.className='tkr-tag '+lbl[0];
+    }
+  }
+  const _v0=document.getElementById('tk-vix-c'); if(_v0&&_v0.dataset.vix) setVix(_v0.dataset.vix);
 
   let _idx='NIFTY';
   function setIndex(idx){ _idx=idx; }
@@ -908,6 +943,39 @@ window.RT = (function(){
   return { on, setIndex, fmt };
 })();
 
+/* Header NEWS chip — live counts without a reload. Polls the cached bundle
+   every 60s (paused while the tab is hidden) and briefly highlights the chip
+   when the counts change. The News page's own board poll also feeds it. */
+(function(){
+  var chip=document.getElementById('tkNews'); if(!chip||!window.fetch) return;
+  var last={bull:+chip.dataset.bull||0,bear:+chip.dataset.bear||0,total:+chip.dataset.total||0};
+  function set(id,txt){var el=document.getElementById(id); if(el) el.textContent=txt;}
+  window.taSetNewsCounts=function(c){
+    if(!c) return;
+    var bull=+c.bull||0, bear=+c.bear||0, total=(c.total!=null)?(+c.total||0):last.total;
+    var changed=bull!==last.bull||bear!==last.bear||total>last.total;
+    set('tkNewsBull','▲'+bull); set('tkNewsBear','▼'+bear);
+    set('mtNewsBull','▲'+bull); set('mtNewsBear','▼'+bear);
+    chip.classList.toggle('bull',bull>bear); chip.classList.toggle('bear',bear>bull);
+    chip.title='Market news today: '+bull+' bullish · '+bear+' bearish'+(c.neutral!=null?' · '+c.neutral+' neutral':'')+' — open the News page';
+    if(changed){
+      [chip,document.getElementById('mtNews')].forEach(function(el){
+        if(!el) return; el.classList.remove('tkr-news-new'); void el.offsetWidth; el.classList.add('tkr-news-new');
+      });
+    }
+    last={bull:bull,bear:bear,total:total};
+  };
+  function poll(){
+    if(document.hidden) return;
+    fetch('/marketdata/api/news-counts/',{credentials:'same-origin',cache:'no-store'})
+      .then(function(r){return r.ok?r.json():null;})
+      .then(function(d){ if(d) window.taSetNewsCounts(d); })
+      .catch(function(){});
+  }
+  setInterval(poll,60000);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden) poll(); });
+})();
+
 /* Push index spot ticks directly into the shared header ticker. */
 (function(){
   var proto=location.protocol==='https:'?'wss://':'ws://';
@@ -916,15 +984,16 @@ window.RT = (function(){
     var key=index.toLowerCase(), val=Number(d.spot), value=document.getElementById('tk-'+key+'-v');
     if(value){
       var prev=Number(value.getAttribute('data-prev-close'));
-      value.textContent='₹'+Number(val).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+      value.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
       if(prev>0){
         var pct=(val-prev)/prev*100, chg=document.getElementById('tk-'+key+'-c');
-        if(chg){chg.textContent=(pct>=0?'▲ +':'▼ ')+Math.abs(pct).toFixed(2)+'%';chg.className='tkr-chg '+(pct>=0?'up':'dn');}
+        var pts=val-prev;
+        if(chg){chg.textContent=(pts>=0?'▲ +':'▼ ')+Math.round(Math.abs(pts)).toLocaleString('en-IN');chg.title=pct.toFixed(2)+'%';chg.className='tkr-chg '+(pts>=0?'up':'dn');}
         var mobile=document.getElementById('mt-'+key+'-c');
-        if(mobile){mobile.textContent=(pct>=0?'+':'')+pct.toFixed(2)+'%';mobile.className='mt-chg '+(pct>=0?'up':'dn');}
+        if(mobile){mobile.textContent=(pts>=0?'+':'−')+Math.round(Math.abs(pts)).toLocaleString('en-IN');mobile.className='mt-chg '+(pts>=0?'up':'dn');}
       }
       var mobileValue=document.getElementById('mt-'+key+'-v');
-      if(mobileValue)mobileValue.textContent='₹'+Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
+      if(mobileValue)mobileValue.textContent=Number(val).toLocaleString('en-IN',{maximumFractionDigits:0});
     }
   }
   ['NIFTY','SENSEX','BANKNIFTY'].forEach(function(index){

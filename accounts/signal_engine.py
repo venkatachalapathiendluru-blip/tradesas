@@ -1037,7 +1037,9 @@ def _auto_resolve_previous(index: str, new_direction: str, current_spot: float) 
                 outcome = (
                     "EXPIRED"  # premium between entry and SL — not a clean win/loss
                 )
-            opt_pnl = round((live_prem - entry_mid) / entry_mid * 100, 1)
+            from accounts.signal_pnl import signal_pnl_pct
+
+            opt_pnl = signal_pnl_pct(sig.entry_lo, sig.entry_hi, live_prem)
             prem_note = f"Option premium ₹{live_prem:.0f} vs entry ₹{entry_mid:.0f}."
         else:
             # Fallback: direction-based binary (old logic) — less accurate
@@ -1824,6 +1826,35 @@ def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
                         _sig_q_observed = timezone.now()
                     except Exception:
                         pass
+
+                    # Durable identity fallback — a stale/absent live cache
+                    # otherwise saves this signal with no expiry or instrument
+                    # key, after which it can never be executed (AutoTrade
+                    # fail-closes on unknown contracts) nor resolved to a
+                    # win/loss. The daily-refreshed instrument master survives
+                    # the feed outages that cost the live cache its identity.
+                    # Synthetic chains stay excluded: their premiums were
+                    # fabricated by Black-Scholes and are not tradable quotes.
+                    if not _sig_expiry or not _sig_ikey:
+                        try:
+                            from autotrade.services.instrument_lookup import (
+                                resolve_contract_identity as _rci,
+                            )
+
+                            _fx = _rci(
+                                index,
+                                sig["strike"],
+                                direction,
+                                expiry=_sig_expiry,
+                                source=_sig_q_source,
+                            )
+                            if _fx[1]:
+                                _sig_expiry = _sig_expiry or _fx[0]
+                                _sig_ikey = _fx[1]
+                                _sig_esegment = _sig_esegment or _fx[2]
+                                _sig_lot = _sig_lot or _fx[3]
+                        except Exception:
+                            pass
 
                     _saved_signal = TradeSignal.objects.create(
                         index=index,

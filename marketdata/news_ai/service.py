@@ -15,7 +15,9 @@ Nothing here runs on the HTTP request path.
 """
 from __future__ import annotations
 
+import datetime
 import logging
+import re
 
 from django.conf import settings
 from django.core.cache import cache
@@ -359,6 +361,13 @@ _SCRIPT_BLOCKS = {
 }
 
 
+# Other languages leaking into a translation: accented Latin (French/Spanish/
+# German), Arabic, Japanese/Chinese/Korean — "trésorరీ రెండimientos",
+# "సమーストోర్" in stored Telugu summaries (2026-10-08). _script_ok only
+# compares Indic scripts with each other, so these slipped through.
+_FOREIGN_RE = re.compile(r"[\u00C0-\u024F\u0600-\u06FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
+
+
 def _script_ok(text: str, code: str, min_share: float = 1.0) -> bool:
     """True when the Indic letters in *text* are (almost) all in *code*'s script."""
     block = _SCRIPT_BLOCKS.get(code)
@@ -389,8 +398,53 @@ def _why_key(code: str) -> str:
     return f"{code}:why"
 
 
+def _fail_key(code: str) -> str:
+    """Key for the failed-localisation counter inside ``localized``.
+
+    Sibling of the text keys (``te`` / ``te:why``) so it is never mistaken for
+    a translation: ``has_language`` / ``summary_for`` only ever read the bare
+    code, and ``_ui_payload`` ignores it.
+    """
+    return f"{code}:fail"
+
+
+def _localize_parked(briefing, code: str) -> bool:
+    """True while this (briefing, language) is inside its failure cooldown.
+
+    A provider that cannot produce a script-valid translation would otherwise
+    be retried on every 10-minute sweep indefinitely.
+    """
+    raw = (briefing.localized or {}).get(_fail_key(code))
+    if not isinstance(raw, dict):
+        return False
+    failures = int(raw.get("n") or 0)
+    if failures >= config.LOCALIZE_GIVE_UP_FAILURES:
+        return True
+    if failures < config.LOCALIZE_MAX_FAILURES:
+        return False
+    try:
+        last = datetime.datetime.fromisoformat(str(raw.get("at") or ""))
+    except ValueError:
+        return False
+    if timezone.is_naive(last):
+        last = timezone.make_aware(last, datetime.timezone.utc)
+    return timezone.now() - last < datetime.timedelta(
+        minutes=config.LOCALIZE_RETRY_COOLDOWN_MIN
+    )
+
+
+def _note_localize_failure(localized: dict, code: str) -> None:
+    """Bump the failure counter for *code* inside the ``localized`` dict."""
+    key = _fail_key(code)
+    raw = localized.get(key)
+    failures = int(raw.get("n") or 0) + 1 if isinstance(raw, dict) else 1
+    localized[key] = {"n": failures, "at": timezone.now().isoformat()}
+
+
 def needs_localization(briefing, code: str) -> bool:
     """True while the summary or the "why it matters" text lacks *code*."""
+    if _localize_parked(briefing, code):
+        return False
     if not briefing.has_language(code):
         return True
     return bool((briefing.why_it_matters or "").strip()) and not (
@@ -398,7 +452,7 @@ def needs_localization(briefing, code: str) -> bool:
     ).strip()
 
 
-def _translate(text: str, code: str) -> str:
+def _translate(text: str, code: str, max_chars: int = None) -> str:
     """Translate *text* into *code*; "" when every attempt fails validation.
 
     Reasoning is switched off: with it on, Nemotron spent the whole token
@@ -421,8 +475,9 @@ def _translate(text: str, code: str) -> str:
 
                 time.sleep(8 * attempt)   # NVIDIA free tier ≈40 req/min, shared
             continue
-        candidate = " ".join(out.split())[: config.SUMMARY_MAX_CHARS].strip()
-        if candidate and _script_ok(candidate, code) and not _looks_degenerate(candidate):
+        candidate = " ".join(out.split())[: (max_chars or config.SUMMARY_MAX_CHARS)].strip()
+        if (candidate and _script_ok(candidate, code) and not _looks_degenerate(candidate)
+                and not _FOREIGN_RE.search(candidate)):
             return candidate
         logger.warning("news_ai: localisation %s rejected, attempt %d (wrong script / empty / loop)", code, attempt)
     return ""
@@ -450,20 +505,30 @@ def localize_summary(briefing_id: int, lang: str) -> bool:
 
     localized = dict(briefing.localized or {})
     stored = False
+    failed_code = None
     try:
         if not briefing.has_language(code):
             text = _translate(briefing.summary_en, code)
             if text:
                 localized[code] = text
+                localized.pop(_fail_key(code), None)   # recovered — clear the counter
                 stored = True
+            else:
+                failed_code = code
         why = (briefing.why_it_matters or "").strip()
         if why and not (localized.get(_why_key(code)) or "").strip():
             text = _translate(why, code)
             if text:
                 localized[_why_key(code)] = text
                 stored = True
+            elif failed_code is None:
+                failed_code = code
     except Exception as exc:
         logger.warning("news_ai: localisation raised (%s)", type(exc).__name__)
+        failed_code = failed_code or code
+    if failed_code is not None:
+        _note_localize_failure(localized, failed_code)
+        stored = True   # the counter itself must be persisted
     if not stored:
         return False
     try:
@@ -471,7 +536,7 @@ def localize_summary(briefing_id: int, lang: str) -> bool:
             NewsAIBriefing.objects.filter(pk=briefing.pk).update(localized=localized)
     except IntegrityError:
         return False
-    return True
+    return failed_code is None
 
 
 def pretranslate_languages() -> list:
@@ -506,7 +571,7 @@ def pretranslate(item, force: bool = False) -> int:
     )
     if not (relevant or force):
         return 0
-    return sum(queue_localizations([briefing], code) for code in pretranslate_languages())
+    return sum(queue_localizations([briefing], code, background=True) for code in pretranslate_languages())
 
 
 def pretranslate_sweep(hours: int = 24, limit: int = 30) -> int:
@@ -540,11 +605,11 @@ def pretranslate_sweep(hours: int = 24, limit: int = 30) -> int:
                 todo.append(b)
                 if len(todo) >= limit:
                     break
-        queued += queue_localizations(todo, code)
+        queued += queue_localizations(todo, code, background=True)
     return queued
 
 
-def queue_localizations(briefings, lang: str) -> int:
+def queue_localizations(briefings, lang: str, background: bool = False) -> int:
     """Dispatch background localisation jobs for briefs missing *lang*.
 
     Fired from the News page so a language switch never blocks on the provider.
@@ -558,9 +623,12 @@ def queue_localizations(briefings, lang: str) -> int:
         if not needs_localization(briefing, code):
             continue
         try:
-            from marketdata.tasks import localize_news_ai
+            # Reader-triggered jobs and the background sweep use separate
+            # tasks (separate rate buckets): a reader's language switch was
+            # waiting 1-2 min behind 19+ sweep translations (2026-10-08).
+            from marketdata.tasks import localize_news_ai, pretranslate_news_ai
 
-            localize_news_ai.delay(briefing.pk, code)
+            (pretranslate_news_ai if background else localize_news_ai).delay(briefing.pk, code)
             queued += 1
         except Exception as exc:  # broker down must not break the page
             logger.info("news_ai: localisation dispatch failed (%s)", type(exc).__name__)

@@ -145,6 +145,18 @@ def test_telegram_failure_does_not_mark_sent(telegram_setup):
 
 # ── public API provenance / copy-trade activation guard ────────────────────
 
+def _paid_user(name):
+    import datetime as _d
+
+    from accounts.models import Subscription
+    from django.utils import timezone as _tz
+
+    u = get_user_model().objects.create_user(name, f"{name}@example.com", "pw")
+    Subscription.objects.update_or_create(
+        user=u, defaults={"plan": "monthly", "status": "active", "active_until": _tz.now() + _d.timedelta(days=5)})
+    return u
+
+
 @pytest.mark.django_db
 def test_public_api_exposes_provenance_and_keeps_all_sources():
     import json
@@ -156,7 +168,7 @@ def test_public_api_exposes_provenance_and_keeps_all_sources():
     trend = _sig("TREND")
     req = RequestFactory().get("/api/v1/signals/", {"index": "NIFTY"})
     req.META["REMOTE_ADDR"] = "127.0.0.9"
-    with patch.object(pv, "_authenticate", return_value=(object(), object(), None)):
+    with patch.object(pv, "_authenticate", return_value=(_paid_user("api_src"), object(), None)):   # live feed is a paid feature
         rows = json.loads(pv.api_signals(req).content)["signals"]
     by_id = {r["id"]: r for r in rows}
     assert by_id[news.pk]["strategy_source"] == "NEWS"
@@ -218,7 +230,7 @@ def test_public_api_optional_source_filter_default_all():
     def call(**q):
         req = RequestFactory().get("/api/v1/signals/", q)
         req.META["REMOTE_ADDR"] = "127.0.0.8"
-        with patch.object(pv, "_authenticate", return_value=(object(), object(), None)):
+        with patch.object(pv, "_authenticate", return_value=(_paid_user(f"api_src_f{len(q)}{id(q)}"), object(), None)):
             return {r["id"] for r in json.loads(pv.api_signals(req).content)["signals"]}
     assert {n.pk, t.pk} <= call()
     assert call(strategy_source="NEWS") == {n.pk}

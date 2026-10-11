@@ -1,0 +1,117 @@
+{% comment %} News page · My position until the open — marketdata/position_outlook.py via
+/marketdata/news/position/api/. The position is typed by the user and kept only in
+this browser (localStorage); nothing is stored or traded. {% endcomment %}
+<section class="nw-card np-card" id="nwPosition" aria-label="My position until the open">
+  <div class="np-head">
+    <span class="nw-k"><i class="bi bi-briefcase"></i> My position · until the open</span>
+    <small class="np-sub">Holding an option overnight? See what the open does to it — estimate, not advice.</small>
+  </div>
+  <form class="np-form" id="npForm" autocomplete="off">
+    <div class="np-seg" role="radiogroup" aria-label="Option side">
+      <label><input type="radio" name="side" value="CE"><span>CE</span></label>
+      <label><input type="radio" name="side" value="PE" checked><span>PE</span></label>
+    </div>
+    <label class="np-f"><span>Index</span>
+      <select name="index"><option>NIFTY</option><option>BANKNIFTY</option><option>SENSEX</option></select></label>
+    <label class="np-f"><span>Strike</span><input name="strike" type="number" inputmode="numeric" step="50" placeholder="22450" required></label>
+    <label class="np-f"><span>Entry ₹ <i>(optional)</i></span><input name="entry" type="number" inputmode="decimal" step="0.05" placeholder="close"></label>
+    <label class="np-f"><span>Lots <i>(optional)</i></span><input name="lots" type="number" inputmode="numeric" min="1" step="1" placeholder="1"></label>
+    <button type="submit" class="nw-btn np-go"><i class="bi bi-calculator"></i> Check</button>
+  </form>
+  <div id="npOut" class="np-out" aria-live="polite"><p class="np-hint">Enter the option you hold — e.g. NIFTY 22450 PE — to see its estimated price at the open, what helps or hurts it, and an exit plan.</p></div>
+</section>
+<style>
+.np-card{border-left:3px solid var(--blue,#3B82F6);margin-bottom:14px}
+.np-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.np-sub{font-size:11.5px;color:var(--nw-muted,var(--text-3))}
+.np-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.np-seg{display:inline-flex;border:1px solid var(--border-2);border-radius:9px;overflow:hidden}
+.np-seg label{cursor:pointer}.np-seg input{position:absolute;opacity:0;pointer-events:none}
+.np-seg span{display:block;padding:8px 16px;font:800 13px var(--mono,monospace);color:var(--text-2)}
+.np-seg input:checked+span{background:var(--blue,#3B82F6);color:#fff}
+.np-seg input:focus-visible+span{outline:2px solid var(--blue,#3B82F6);outline-offset:-2px}
+.np-f{display:flex;flex-direction:column;gap:3px;font-size:11px;font-weight:700;color:var(--text-2);letter-spacing:.03em}
+.np-f i{font-weight:500;font-style:normal;color:var(--nw-muted,var(--text-3))}
+.np-f input,.np-f select{width:120px;padding:7px 9px;border-radius:8px;border:1px solid var(--border-2);background:var(--bg-sub);color:var(--text);font:600 13px var(--mono,monospace)}
+.np-go{height:36px}
+.np-out{margin-top:12px}
+.np-hint{margin:0;font-size:12.5px;color:var(--nw-muted,var(--text-3))}
+.np-verdict{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;margin-bottom:12px;border:1px solid var(--border-2)}
+.np-verdict b{display:block;font-size:13.5px}
+.np-verdict.good{border-color:rgba(34,197,94,.4);background:rgba(34,197,94,.08)}.np-verdict.good b{color:var(--up,#22C55E)}
+.np-verdict.bad{border-color:rgba(239,68,68,.4);background:rgba(239,68,68,.08)}.np-verdict.bad b{color:var(--dn,#EF4444)}
+.np-verdict.warn{border-color:rgba(245,158,11,.4);background:rgba(245,158,11,.08)}.np-verdict.warn b{color:#F59E0B}
+.np-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0;border-top:1px solid var(--border-2);border-bottom:1px solid var(--border-2);margin-bottom:12px}
+.np-facts>div{padding:9px 12px;border-left:1px solid var(--border-2)}.np-facts>div:first-child{border-left:0;padding-left:0}
+.np-facts span{display:block;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--nw-muted,var(--text-3))}
+.np-facts b{font:800 16px var(--mono,monospace)}
+.np-facts small{display:block;font-size:11px;color:var(--nw-muted,var(--text-3))}
+.np-grid{display:grid;grid-template-columns:1.2fr 1fr;gap:16px}
+.np-h{display:block;margin:0 0 6px;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--text-2)}
+.np-tbl{width:100%;border-collapse:collapse;font:600 12.5px var(--mono,monospace)}
+.np-tbl th{font:700 10.5px var(--sans,inherit);letter-spacing:.05em;text-transform:uppercase;color:var(--nw-muted,var(--text-3));text-align:right;padding:4px 6px;border-bottom:1px solid var(--border-2)}
+.np-tbl th:first-child,.np-tbl td:first-child{text-align:left}
+.np-tbl td{text-align:right;padding:6px;border-bottom:1px dashed var(--border-2)}
+.np-tbl tr.hl td{background:rgba(59,130,246,.10)}
+.np-tbl .tag{font:700 10px var(--sans,inherit);padding:1px 6px;border-radius:999px;background:var(--bg-sub);color:var(--text-2);margin-left:4px}
+.np-list{list-style:none;margin:0 0 10px;padding:0}
+.np-list li{display:flex;gap:7px;padding:4px 0;font-size:12.5px;line-height:1.4}
+.np-list li::before{flex-shrink:0;font-weight:800}
+.np-list.h li::before{content:"✓";color:var(--up,#22C55E)}.np-list.x li::before{content:"✕";color:var(--dn,#EF4444)}
+.np-plan{margin:0;padding-left:20px;list-style:decimal}
+.np-plan li{display:list-item;margin:5px 0;font-size:13px;line-height:1.45}
+.np-plan li::marker{color:var(--blue,#3B82F6);font-weight:800}
+.np-note{margin:10px 0 0;font-size:11px;color:var(--nw-muted,var(--text-3));line-height:1.45}
+.up{color:var(--up,#22C55E)}.dn{color:var(--dn,#EF4444)}
+@media (max-width:820px){.np-grid{grid-template-columns:1fr}.np-f input,.np-f select{width:100px}}
+</style>
+<script>
+(function(){
+  var form=document.getElementById('npForm'), out=document.getElementById('npOut'), KEY='nw_position_v1';
+  if(!form) return;
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function num(v,d){return Number(v).toLocaleString('en-IN',{maximumFractionDigits:d==null?0:d,minimumFractionDigits:d||0});}
+  function sgn(v,d){return (v>0?'+':'')+num(v,d);}
+  try{var saved=JSON.parse(localStorage.getItem(KEY)||'null');
+    if(saved){['index','strike','entry','lots'].forEach(function(k){if(saved[k]!=null&&form[k])form[k].value=saved[k];});
+      var r=form.querySelector('input[name=side][value="'+saved.side+'"]'); if(r) r.checked=true;}}catch(e){}
+  function render(d){
+    if(!d.ok){out.innerHTML='<p class="np-hint">'+esc(d.reason)+'</p>';return;}
+    var v=d.verdict||{}, rows='';
+    d.scenarios.forEach(function(s){
+      var lbl=(s.gap>0?'+':'')+s.gap.toFixed(2)+'%'+(s.implied?'<span class="tag">implied</span>':'')+(s.flat?'<span class="tag">flat</span>':'');
+      rows+='<tr class="'+(s.implied?'hl':'')+'"><td>'+lbl+'</td><td>'+num(s.spot)+'</td><td>₹'+num(s.premium,1)+'</td><td class="'+(s.pct>=0?'up':'dn')+'">'+sgn(s.pct,1)+'%</td>'
+        +(d.lots?'<td class="'+(s.rupees>=0?'up':'dn')+'">'+(s.rupees>=0?'+':'−')+'₹'+num(Math.abs(s.rupees))+'</td>':'')+'</tr>';
+    });
+    var li=function(a,c){return a.length?'<ul class="np-list '+c+'">'+a.map(function(x){return'<li>'+esc(x)+'</li>';}).join('')+'</ul>':'<p class="np-hint">None.</p>';};
+    out.innerHTML=
+      '<div class="np-verdict '+esc(v.tone)+'"><div><b>'+esc(v.label)+'</b><span>'+esc(v.text)+'</span></div></div>'
+      +'<div class="np-facts">'
+      +'<div><span>'+esc(d.index)+' '+d.strike+' '+esc(d.side)+'</span><b>₹'+num(d.close.premium,2)+'</b><small>close · '+esc(d.close.at)+'</small></div>'
+      +'<div><span>At a flat open</span><b class="dn">₹'+num(d.flat_premium,1)+'</b><small>'+sgn(d.decay_pct,1)+'% · time decay alone</small></div>'
+      +'<div><span>Break-even open</span><b>'+(d.breakeven_open?('≈'+num(d.breakeven_open)):'—')+'</b><small>'+(d.side==='PE'?'NIFTY at or below':'NIFTY at or above').replace('NIFTY',esc(d.index))+' · vs '+esc(d.basis_label)+' ₹'+num(d.basis,2)+'</small></div>'
+      +'<div><span>Expiry</span><b>'+esc(d.expiry)+'</b><small>'+d.dte_open+' days left at '+esc(d.open_at)+'</small></div>'
+      +'<div><span>Strike vs close</span><b>'+esc(d.moneyness)+'</b><small>'+num(d.distance)+' pts from '+num(d.close.spot)+'</small></div>'
+      +'</div>'
+      +'<div class="np-grid"><div><span class="np-h">If '+esc(d.index)+' opens at…</span>'
+      +'<table class="np-tbl no-vb"><thead><tr><th>Gap</th><th>'+esc(d.index)+'</th><th>Premium</th><th>vs '+esc(d.basis_label)+'</th>'+(d.lots?'<th>P&amp;L ('+d.lots+'×'+d.lot+')</th>':'')+'</tr></thead><tbody>'+rows+'</tbody></table>'
+      +'<span class="np-h" style="margin-top:12px">Open plan</span><ol class="np-plan">'+d.plan.map(function(x){return'<li>'+esc(x)+'</li>';}).join('')+'</ol></div>'
+      +'<div><span class="np-h">Helps your '+esc(d.side)+'</span>'+li(d.helps,'h')+'<span class="np-h">Hurts your '+esc(d.side)+'</span>'+li(d.hurts,'x')
+      +(d.pivots&&d.pivots.PP?'<span class="np-h">Levels (last session)</span><p class="np-hint" style="font-family:var(--mono,monospace)">R2 '+num(d.pivots.R2)+' · R1 '+num(d.pivots.R1)+' · PP '+num(d.pivots.PP)+' · S1 '+num(d.pivots.S1)+' · S2 '+num(d.pivots.S2)+'</p>':'')
+      +'</div></div>'
+      +'<p class="np-note">'+esc(d.model_note)+' Global moves measured since '+esc(d.since||'the close')+'. Re-check GIFT Nifty around 8:45 and Asian markets from 5:30 AM.</p>';
+  }
+  function run(){
+    var fd=new FormData(form), q={side:fd.get('side'),index:fd.get('index'),strike:fd.get('strike'),entry:fd.get('entry'),lots:fd.get('lots')};
+    if(!q.strike) return;
+    try{localStorage.setItem(KEY,JSON.stringify(q));}catch(e){}
+    out.innerHTML='<p class="np-hint">Checking…</p>';
+    var p=new URLSearchParams(); Object.keys(q).forEach(function(k){if(q[k])p.set(k,q[k]);});
+    fetch('/marketdata/news/position/api/?'+p.toString(),{credentials:'same-origin'}).then(function(r){return r.json();}).then(render)
+      .catch(function(){out.innerHTML='<p class="np-hint">Could not load — try again.</p>';});
+  }
+  form.addEventListener('submit',function(e){e.preventDefault();run();});
+  if(form.strike.value) run();
+  setInterval(function(){ if(form.strike.value && !document.hidden) run(); }, 300000);   // global cues refresh every 5 min
+})();
+</script>

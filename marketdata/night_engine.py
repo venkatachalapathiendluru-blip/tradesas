@@ -647,7 +647,7 @@ def _risk_rules(
     if trade_permission in ("BUY_CE", "BUY_PE"):
         side = trade_permission.replace("BUY_", "")
         rules.append(
-            f"Buy {side} only within the entry zone — avoid chasing above entry_hi."
+            f"Buy {side} only within the entry zone — avoid chasing above the top of the entry zone."
         )
         rules.append("Set hard stop-loss in your broker app — do NOT hold without SL.")
 
@@ -760,14 +760,9 @@ def _macro_event_check() -> Optional[Dict]:
     ]
 
     # ── RBI MPC 2026 statement dates ──
-    _rbi_statement_dates = [
-        datetime.date(2026, 2, 7),
-        datetime.date(2026, 4, 9),
-        datetime.date(2026, 6, 5),
-        datetime.date(2026, 8, 6),
-        datetime.date(2026, 10, 8),
-        datetime.date(2026, 12, 4),
-    ]
+    from accounts.market_events import event_dates
+
+    _rbi_statement_dates = event_dates("RBI_MPC")
 
     # Check if holding tonight → statement lands overnight or next open
     for fd in sorted(_fomc_statement_dates):
@@ -864,6 +859,35 @@ def _risk_level(
 # ── Main entry point ───────────────────────────────────────────────────────
 
 
+# Long enough to span weekends and holiday runs; the session tag, not the TTL,
+# decides whether a frozen copy is still current.
+FROZEN_PLAN_TTL = 60 * 60 * 24 * 6
+
+
+def _freeze_state(now_ist):
+    """(in_session, session_tag) for the overnight-plan freeze.
+
+    in_session uses the exchange calendar, not the weekday: a holiday
+    "session" recomputed on stale data and overwrote the good frozen plan.
+    session_tag is the trading day whose plan is current — today while in
+    session, else the last session that closed.
+    """
+    from marketdata.holidays import is_trading_day
+    from marketdata.overnight_monitor import last_india_close
+
+    mins = now_ist.hour * 60 + now_ist.minute
+    in_session = is_trading_day(now_ist.date()) and 555 <= mins <= 935  # 9:15–15:35
+    tag = now_ist.date() if in_session else last_india_close(now_ist).date()
+    return in_session, tag.isoformat()
+
+
+def _valid_frozen(frozen, session_tag):
+    """The frozen plan if it belongs to ``session_tag`` (untagged legacy copies pass)."""
+    if frozen and frozen.get("frozen_session", session_tag) == session_tag:
+        return frozen
+    return None
+
+
 def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Dict:
     """
     Returns the complete overnight holding plan dict.
@@ -891,12 +915,20 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
     import pytz as _np_pytz
 
     _now_ist = datetime.datetime.now(_np_pytz.timezone("Asia/Kolkata"))
-    _mins_ist = _now_ist.hour * 60 + _now_ist.minute
-    _in_session = _now_ist.weekday() < 5 and 555 <= _mins_ist <= 935  # 9:15–15:35
+    _in_session, _session_tag = _freeze_state(_now_ist)
     _frozen_key = f"night_plan_frozen:{index}"
     if not _in_session:
-        _frozen = _cache.get(_frozen_key)
+        _frozen = _valid_frozen(_cache.get(_frozen_key), _session_tag)
         if _frozen:
+            # Trade levels stay frozen at the session's plan; the event alert
+            # is calendar-based, so refresh it (a frozen copy kept "RBI
+            # decision TOMORROW" after the 2026-10-07 date fix).
+            _frozen = dict(_frozen)
+            _old_ev, _new_ev = _frozen.get("macro_event"), _macro_event_check()
+            _rules = [r for r in (_frozen.get("risk_rules") or []) if not _old_ev or r != _old_ev.get("note")]
+            if _new_ev:
+                _rules.insert(0, _new_ev["note"])
+            _frozen.update(macro_event=_new_ev, risk_rules=_rules)
             return _frozen
 
     # ── 1. Historical candles (cached 30min — daily candles change slowly) ──
@@ -1330,7 +1362,13 @@ def compute_night_plan(index: str = "NIFTY", gift_nifty_pct: float = None) -> Di
 
     # In-session computes freeze themselves (last write before 15:35 wins) so
     # the overnight plan stays FIXED until the next session instead of
-    # flip-flopping on stale data at night. 20h TTL spans weekend nights too.
-    if _in_session:
-        _cache.set(_frozen_key, plan, 60 * 60 * 20)
+    # flip-flopping on stale data at night. The old 20h TTL expired on
+    # Saturday, so weekend views recomputed from whichever chain source
+    # answered (PCR 1.13 → 1.27, 2026-10-11). Now it lasts until the next
+    # session (6 days covers long holiday runs; the session tag guards
+    # staleness). A closed-market compute only gets here when no valid copy
+    # exists (cold cache / older session), so it is frozen too — the plan
+    # at least stops moving until the next session.
+    plan["frozen_session"] = _session_tag
+    _cache.set(_frozen_key, plan, FROZEN_PLAN_TTL)
     return plan

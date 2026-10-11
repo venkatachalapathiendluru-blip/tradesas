@@ -76,7 +76,6 @@ def generate_trade_plan():
 def scan_patterns():
     from marketdata.models import MarketRecord, CandlestickPattern
     from marketdata.pattern_detector import PatternDetector
-    from datetime import date
 
     today = date.today()
     for index in ["NIFTY", "SENSEX"]:

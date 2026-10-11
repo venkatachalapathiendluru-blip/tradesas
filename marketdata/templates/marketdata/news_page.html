@@ -105,6 +105,8 @@
 .nw-h1 span{font-weight:500;color:var(--text-3);font-size:17px}
 .nw-sub{font-size:13px;color:var(--text-3)}
 .nw-top-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nw-cq{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:11.5px;color:var(--text-2);background:rgba(139,92,246,.10);border:1px solid rgba(139,92,246,.3)}
+.nw-cq i,.nw-cq b{color:light-dark(#6D28D9,#C4B5FD)}
 .nw-top-r form label{font-size:11px!important}
 .nw-top-r select{font-size:12px!important;padding:6px 8px!important;border-radius:8px!important}
 .nw-btn{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--border-3);background:var(--card);color:var(--text-2);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
@@ -119,7 +121,67 @@
 
 /* cockpit */
 .nw-cockpit{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr);gap:14px;align-items:stretch}
+.nb-open span{font-weight:700}
+.nb-dlg{position:fixed;inset:0;margin:auto;width:min(860px,96vw);max-height:88vh;padding:0;border:1px solid var(--border-2,#1E293B);border-radius:16px;background:var(--card,#0F172A);color:var(--text-2,#CBD5E1)}
+.nb-dlg::backdrop{background:rgba(2,6,23,.65)}
+.nb-dlg-h{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 18px;background:var(--card,#0F172A);border-bottom:1px solid var(--border-2,#1E293B)}
+.nb-dlg-h b{font-size:17px;color:var(--text,#F8FAFC)} .nb-dlg-h span{display:flex;gap:8px;align-items:center}
+#nbBody{padding:6px 18px 18px;overflow:auto;max-height:calc(88vh - 60px)}
+.nb-sum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;margin:10px 0}
+.nb-sum .up{color:light-dark(#15803D,#22C55E)} .nb-sum .dn{color:light-dark(#B91C1C,#EF4444)}
+.nb-langs{margin-left:auto;display:inline-flex;border:1px solid var(--border-2,#1E293B);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.nb-langs button{background:none;border:0;color:var(--muted,#94A3B8);font-size:12px;font-weight:700;padding:4px 9px;cursor:pointer}
+.nb-langs button.on{background:rgba(59,130,246,.16);color:light-dark(#1D4ED8,#60A5FA)}
+.nb-note{font-size:12.5px;color:var(--amber,#F59E0B);margin:6px 0}
+.nb-g h3{font-size:14px;font-weight:800;margin:16px 0 6px;color:var(--text,#F8FAFC)} .nb-g h3 em{font-style:normal;font-weight:600;color:var(--muted,#64748B);font-size:12px}
+.nb-g ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.nb-g li{display:flex;gap:10px;align-items:flex-start;padding:8px 6px;border-bottom:1px dashed var(--border-2,#1E293B);font-size:15px;line-height:1.75}
+.nb-d{flex-shrink:0;width:16px;text-align:center;font-weight:800}
+.nb-g li.bullish .nb-d{color:light-dark(#15803D,#22C55E)} .nb-g li.bearish .nb-d{color:light-dark(#B91C1C,#EF4444)} .nb-g li.neutral .nb-d{color:var(--muted,#64748B)}
+.nb-t small{display:block;font-size:11px;color:var(--muted,#64748B);line-height:1.4}
+.nb-t a{text-decoration:none;color:light-dark(#1D4ED8,#60A5FA);font-size:12px}
+.nb-g li.en .nb-t{color:var(--muted,#94A3B8)}
+.nb-foot{font-size:11px;color:var(--muted,#64748B);margin:14px 0 0}
+.nw-dg{border-left:4px solid var(--amber);margin-bottom:14px}
+.nw-dg.bullish{border-left-color:light-dark(#15803D,#22C55E)} .nw-dg.bearish{border-left-color:light-dark(#B91C1C,#EF4444)}
+.nw-dg-tabs{display:inline-flex;border:1px solid var(--border-2,#1E293B);border-radius:8px;overflow:hidden}
+.nw-dg-tabs button{background:none;border:0;color:var(--muted,#94A3B8);font-size:12.5px;font-weight:700;padding:5px 12px;cursor:pointer}
+.nw-dg-tabs button.on{background:rgba(59,130,246,.16);color:light-dark(#1D4ED8,#60A5FA)}
+.nw-dg-note{font-size:12px;color:var(--amber,#F59E0B);margin:8px 0 0}
+.nw-dg-top{display:flex;align-items:flex-start;gap:10px;margin:12px 0 6px}
+.nw-dg-top .nw-pill{flex-shrink:0;margin-top:4px}
+.nw-dg-head{font-size:17px;font-weight:700;line-height:1.5;margin:0;color:var(--text,#F8FAFC)}
+.nw-dg-overall{font-size:14.5px;line-height:1.7;margin:0 0 12px;color:var(--text-2,#CBD5E1);max-width:110ch}
+/* Themes as compact rows: direction · theme · what happened · → impact */
+.nw-dg-themes{display:flex;flex-direction:column;border:1px solid var(--border-2,#1E293B);border-radius:10px;overflow:hidden}
+.nw-dg-t{display:grid;grid-template-columns:22px minmax(160px,.8fr) 1.3fr 1.3fr;gap:4px 16px;align-items:start;padding:9px 14px;
+  border-left:3px solid var(--muted,#64748B);background:color-mix(in srgb,var(--card,#0F172A) 85%,transparent)}
+.nw-dg-t + .nw-dg-t{border-top:1px solid var(--border-2,#1E293B)}
+.nw-dg-t:nth-child(even){background:color-mix(in srgb,var(--card-2,#1E293B) 45%,transparent)}
+.nw-dg-t.bullish{border-left-color:light-dark(#15803D,#22C55E)} .nw-dg-t.bearish{border-left-color:light-dark(#B91C1C,#EF4444)}
+.nw-dg-dir{font-size:12px;line-height:1.6;color:var(--muted,#64748B)}
+.nw-dg-t.bullish .nw-dg-dir{color:light-dark(#15803D,#22C55E)} .nw-dg-t.bearish .nw-dg-dir{color:light-dark(#B91C1C,#EF4444)}
+.nw-dg-t b{font-size:13.5px;line-height:1.6;color:var(--text,#F8FAFC)}
+.nw-dg-t p{font-size:13px;line-height:1.6;margin:0;color:var(--text-2,#CBD5E1)}
+.nw-dg-t p.eff{color:var(--text,#F8FAFC);font-weight:600}
+.nw-dg-t p:empty{display:none}
+.nw-dg-t p.eff{grid-column:4}
+/* What to watch — one line of chips */
+.nw-dg-watch{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:12px}
+.nw-dg-watch ul{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0;padding:0}
+.nw-dg-watch li{font-size:12.5px;line-height:1.4;padding:4px 10px;border-radius:999px;border:1px solid var(--border-3,#334155);background:var(--card-2,#1E293B);color:var(--text,#F8FAFC)}
+@media(max-width:900px){.nw-dg-t{grid-template-columns:22px 1fr}.nw-dg-t p,.nw-dg-t p.eff{grid-column:2}}
+.nw-dg-foot{font-size:11.5px;color:var(--muted,#64748B);margin:10px 0 0}
+.nw-dg .nw-card-h{flex-wrap:wrap;gap:8px}
+@media(max-width:600px){.nw-dg-head{font-size:16px}.nw-dg-overall{font-size:14px}.nw-dg-top{flex-direction:column;gap:6px}}
 .nw-verdict{border-left:4px solid var(--amber)}
+.nw-ns{margin-top:12px;padding-top:10px;border-top:1px dashed var(--border-2,#1E293B);font-size:12.5px;line-height:1.5}
+.nw-ns-confirm{display:flex;gap:7px;align-items:flex-start;margin:4px 0;color:var(--text-2,#CBD5E1)}
+.nw-ns-confirm.yes i{color:light-dark(#15803D,#22C55E)} .nw-ns-confirm.no i{color:light-dark(#B91C1C,#EF4444)}
+.nw-ns-confirm.closed i,.nw-ns-confirm.window i,.nw-ns-confirm.wait i,.nw-ns-confirm.unknown i{color:var(--muted,#64748B)}
+.nw-ns-list{list-style:none;margin:6px 0;padding:0;font-size:12px}
+.nw-ns-list .up{color:light-dark(#15803D,#22C55E)} .nw-ns-list .dn{color:light-dark(#B91C1C,#EF4444)}
+.nw-ns-rec{font-size:11.5px;color:var(--muted,#94A3B8)}
 .nw-verdict[data-action="BUY_CE"]{border-left-color:var(--green)}
 .nw-verdict[data-action="BUY_PE"]{border-left-color:var(--red)}
 .nw-vd-main{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:10px 0 8px}
@@ -131,6 +193,20 @@
 .nw-vd-reason{font-size:13px;line-height:1.5;color:var(--text-2);margin:8px 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .nw-vd-setup{display:flex;gap:10px;align-items:baseline;font-size:13px;font-weight:600;color:var(--text);background:var(--bg-sub);border-radius:9px;padding:8px 10px}
 .nw-vd-setup .nw-l{flex-shrink:0}
+/* Concrete option-buyer trade plan strip (build_option_trade_plan) */
+.nw-tp{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:linear-gradient(180deg,rgba(59,130,246,.06),transparent)}
+.nw-tp-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.nw-tp-head .nw-l{font-size:12px;font-weight:700;letter-spacing:.02em}
+.nw-tp-tag{flex-shrink:0;font-size:9px;font-weight:800;letter-spacing:.08em;border-radius:4px;padding:2px 6px}
+.nw-tp-tag.ok{color:#22c55e;background:rgba(34,197,94,.12)}
+.nw-tp-tag.warn{color:var(--amber-txt);background:rgba(245,158,11,.12)}
+.nw-tp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px 10px}
+.nw-tp-grid>div{display:flex;flex-direction:column;gap:1px;font-size:12px}
+.nw-tp-grid b{font-family:var(--font-mono);font-size:13px}
+.nw-tp-rows{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;margin-top:10px;padding-top:8px;border-top:1px dashed var(--line);font-size:12px}
+.nw-tp-rows>div{display:flex;justify-content:space-between;gap:8px;color:var(--nw-muted)}
+.nw-tp-rows b{font-family:var(--font-mono);font-size:12px;color:var(--text)}
+.nw-tp-note{margin:8px 0 0;font-size:11px;color:var(--nw-muted);line-height:1.45}
 .nw-vd-wr{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;font-size:12.5px;color:var(--text-2);margin-top:8px;padding:8px 10px;border-radius:9px;border:1px solid var(--border)}
 .nw-vd-wr[data-state="CONFLICT"]{border-color:var(--red);color:var(--text)}
 .nw-vd-wr[data-state="ALIGNED"]{border-color:var(--green)}
@@ -161,6 +237,20 @@
 
 /* main split */
 .nw-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+.nw-themes{margin-bottom:0}
+.nw-th-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:12px}
+.nw-th{border:1px solid var(--border-2,#1E293B);border-left:3px solid var(--muted,#64748B);border-radius:12px;padding:12px 14px;min-width:0}
+.nw-th.up{border-left-color:light-dark(#15803D,#22C55E)} .nw-th.dn{border-left-color:light-dark(#B91C1C,#EF4444)}
+.nw-th header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nw-th-name{font-size:15px;font-weight:800;color:var(--text,#F8FAFC);text-decoration:none}
+.nw-th-name:hover{text-decoration:underline}
+.nw-th-meta{font-size:11.5px;color:var(--muted,#94A3B8);margin-top:2px}
+.nw-th-meta .up{color:light-dark(#15803D,#22C55E)} .nw-th-meta .dn{color:light-dark(#B91C1C,#EF4444)}
+.nw-th-note{font-size:12.5px;line-height:1.5;margin:8px 0;color:var(--text-2,#CBD5E1)}
+.nw-th ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px}
+.nw-th li{display:flex;gap:6px;font-size:12px;line-height:1.4}
+.nw-th li a{color:var(--text-2,#CBD5E1);text-decoration:none} .nw-th li a:hover{color:var(--text,#F8FAFC);text-decoration:underline}
+.nw-today{color:light-dark(#B45309,#F59E0B)}
 .nw-feed{padding:0;overflow:hidden}
 .nw-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-bottom:1px solid var(--border)}
 .nw-chips{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
@@ -170,6 +260,10 @@
 .nw-chip:hover{border-color:var(--blue);color:var(--text)}
 .nw-chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
 .nw-chip.on em{color:rgba(255,255,255,.8)}
+/* The site-wide `a:not(.btn)…:hover{color:blue}` outranks `.nw-chip.on`, so a
+   hovered active chip (right after clicking it) went blue-on-blue. */
+#nwFeed .nw-chip.on,#nwFeed .nw-chip.on:hover{color:#fff}
+#nwFeed .nw-chip:not(.on):hover{color:var(--text)}
 .nw-chip.bull:not(.on){color:var(--green)} .nw-chip.bear:not(.on){color:var(--red)}
 .nw-search{display:flex;align-items:center;gap:7px;height:32px;padding:0 11px;border-radius:9px;border:1px solid var(--border-3);background:var(--card);flex:1 1 170px;min-width:170px;max-width:300px;margin:0 0 0 auto}
 .nw-search i{color:var(--muted);font-size:13px}
@@ -182,6 +276,23 @@
 .nw-pmeta{font-size:12px;color:var(--text-3);font-family:var(--mono)}
 
 .nw-subbar{position:relative}
+/* Filters stay on screen while reading the feed (clip, not hidden: hidden
+   would make the card a scroll container and break position:sticky). */
+.nw-feed{overflow:clip}
+.nw-filterbar{position:sticky;top:var(--hdr-h,56px);z-index:20;background:var(--card);border-radius:14px 14px 0 0;transition:box-shadow .15s}
+.nw-filterbar.stuck{border-radius:0;box-shadow:0 8px 18px -8px rgba(0,0,0,.45)}
+@media(max-width:768px){.nw-filterbar{top:calc(var(--hdr-h,52px) + 28px)}.nw-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.nw-chips::-webkit-scrollbar{display:none}.nw-chip{flex-shrink:0}}
+.nw-feed.nw-loading #astBoard,.nw-feed.nw-loading .nw-hidden-note{opacity:.45;pointer-events:none;transition:opacity .15s}
+.nw-search-x{color:var(--muted);text-decoration:none;font-size:12px;line-height:1;padding:2px 4px;border-radius:4px}
+.nw-search-x:hover{color:var(--text);background:var(--card-2)}
+.nw-new-pill{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--hdr-h,56px) + 10px);z-index:1001;display:none;align-items:center;gap:6px;
+  padding:6px 14px;border-radius:999px;border:1px solid rgba(59,130,246,.5);background:var(--blue,#3B82F6);color:#fff;font-size:12px;font-weight:700;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.nw-new-pill.on{display:inline-flex}
+/* AI summary fold — collapsed shows only the bias + headline line */
+.nw-dg-fold{margin-left:auto;border:1px solid var(--border-3);background:transparent;color:var(--text-3);border-radius:7px;font-size:11px;font-weight:600;padding:3px 9px;cursor:pointer}
+.nw-dg-fold:hover{color:var(--text);background:var(--card-2)}
+.nw-dg.folded .nw-dg-v > :not(.nw-dg-top),.nw-dg.folded .nw-dg-note{display:none}
+.nw-dg.folded .nw-dg-top{margin-bottom:0}
 .nw-subbar .ast-flash{position:absolute;right:14px;bottom:-11px;z-index:2;margin:0}
 .nw-subbar .ast-flash:not(.on){display:none}
 .nw .nw-ai-state[data-ai-status="PENDING"]{border:none;background:none;padding:0;margin-top:6px;font-size:11.5px;color:var(--muted)}
@@ -232,6 +343,15 @@
 .nw .nw-hidden-note a:hover{text-decoration:underline}
 .nw .nw-ai-note{font-size:11px;font-weight:500;color:var(--muted);opacity:1}
 .nw .nw-ai-body>p{margin:0;color:var(--text)} .nw .nw-ai-body{display:block} .nw .nw-ai{padding:0}
+/* Compact story rows (2026-10-09): a closed AI read is one slim line, the
+   pending/unavailable notes lose their boxes, and the per-row disclaimer under
+   a status note is dropped (it still shows inside an opened AI read). */
+.nw .nw-ai:not([open]){border-color:transparent;background:none}
+.nw .nw-ai:not([open]) summary{padding:2px 0}
+.nw .nw-ai-state{border:none;background:none;padding:0;margin-top:6px;font-size:11.5px}
+.nw .nw-ai-state + .nw-ai-note{display:none}
+.nw .nw-ai-chip.dir-bullish{color:var(--em);background:rgba(16,185,129,.1)}
+.nw .nw-ai-chip.dir-bearish{color:var(--rose);background:rgba(244,63,94,.1)}
 .nw-act{padding-top:1px}
 .nw-drawer{margin-top:10px}
 .nw-pager{display:flex;align-items:center;justify-content:center;gap:12px;padding:12px;border-top:1px solid var(--border)}
@@ -244,7 +364,10 @@
 .nw-empty-s{font-size:13px}
 
 /* context rail */
-.nw-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:calc(var(--hdr-h,56px) + 12px);max-height:calc(100vh - var(--hdr-h,56px) - 24px);overflow-y:auto;scrollbar-width:thin}
+/* Sticky without an inner scrollbar: when the rail is taller than the viewport,
+   JS (fitSideRail) moves `top` up so it scrolls with the page until its last
+   card is visible, then sticks — no card is hidden below the fold. */
+.nw-side{display:flex;flex-direction:column;gap:14px;position:sticky;align-self:start;top:calc(var(--hdr-h,56px) + 12px)}
 .nw-pill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--bg-sub)}
 .nw-pill.up{background:var(--green-bg)} .nw-pill.dn{background:var(--red-bg)} .nw-pill.warn{background:var(--amber-bg)}
 .nw-drivers,.nw-events,.nw-sectors{list-style:none;margin:6px 0 0;padding:0}
@@ -252,6 +375,29 @@
 .nw-drivers a,.nw-drivers span{color:var(--text)}
 .nw-drivers a:hover{color:var(--blue)}
 .nw-dir{font-weight:800;flex-shrink:0;width:14px;color:var(--text-3)}
+.nw-sc{margin-top:12px}
+.nw-sc.bearish{border-left:3px solid var(--red,#EF4444)} .nw-sc.bullish{border-left:3px solid var(--green,#22C55E)} .nw-sc.mixed{border-left:3px solid var(--amber,#F59E0B)}
+.nw-sc-win{margin:2px 0 0;font-size:12px;color:var(--text-3)}
+.nw-sc-read{margin:8px 0 10px;font-size:14px;font-weight:600;line-height:1.45;color:var(--text)}
+.nw-sc-stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.nw-sc-stats>div{background:var(--bg-sub);border-radius:10px;padding:8px 10px;min-width:0}
+.nw-sc-stats b{display:block;font-family:var(--mono,monospace);font-size:17px}
+.nw-sc-stats b.up{color:var(--green,#22C55E)} .nw-sc-stats b.dn{color:var(--red,#EF4444)}
+.nw-sc-stats span{font-size:11px;color:var(--text-3)}
+.nw-sc-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-bottom:10px}
+.nw-sc-h{display:block;font-size:10.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--text-3);margin:4px 0 6px}
+.nw-sc-themes{list-style:none;margin:0;padding:0}
+.nw-sc-themes li{margin:0 0 8px;font-size:12.5px;line-height:1.4}
+.nw-sc-themes small{display:block;color:var(--text-2,var(--text));margin-top:3px}
+.nw-sc-secs{display:flex;flex-wrap:wrap;gap:6px}
+.nw-sc-day{margin-top:10px;font-size:12px;font-weight:700;color:var(--text)}
+.nw-sc-day small{font-weight:500;color:var(--text-3)}
+.nw-sc-list{margin-top:2px}
+.nw-sc-recap{margin-top:10px;font-size:12.5px}
+.nw-sc-recap summary{cursor:pointer;color:var(--text-3)}
+.nw-sc-recap ul{margin:6px 0 0;padding-left:18px}
+.nw-sc-recap small{color:var(--text-3)}
+@media (max-width:720px){.nw-sc-stats{grid-template-columns:repeat(3,minmax(0,1fr))}.nw-sc-grid{grid-template-columns:minmax(0,1fr)}}
 .nw-drv-meta{font-size:11px;color:var(--text-3);margin-top:3px;display:flex;align-items:center;gap:5px;font-family:var(--mono)}
 .nw-fade{display:inline-block;width:40px;height:4px;border-radius:2px;background:linear-gradient(90deg,var(--blue) var(--p),var(--border-2) var(--p))}
 .nw-more{margin-top:8px}
@@ -286,6 +432,136 @@
   .nw-row{grid-template-columns:1fr;gap:8px}.nw-bias{flex-direction:row;justify-content:flex-start}.nw-title-row{flex-direction:column;gap:6px}.nw-badges{justify-content:flex-start}
   .nw-search{min-width:0;width:100%}.nw-h1{font-size:20px}.nw-pmeta{margin-left:0}}
 
+/* ═══ NEWS PAGE DESIGN LAYER v2 — one token set for dark + light, polish, motion ═══
+   Ships last in extra_css so it wins over the older passes. Motion switches off
+   under prefers-reduced-motion. */
+:root{
+  --nx-bg-glow:rgba(59,130,246,.10);
+  --nx-card:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,0) 120px),var(--card,#111827);
+  --nx-card-bd:rgba(148,163,184,.14); --nx-card-bd-h:rgba(148,163,184,.28);
+  --nx-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 10px 30px -18px rgba(0,0,0,.65);
+  --nx-shadow-h:0 1px 0 rgba(255,255,255,.06) inset,0 18px 40px -20px rgba(0,0,0,.75);
+  --nx-up:#22C55E; --nx-up-bg:rgba(34,197,94,.12); --nx-up-bd:rgba(34,197,94,.35);
+  --nx-dn:#F43F5E; --nx-dn-bg:rgba(244,63,94,.12); --nx-dn-bd:rgba(244,63,94,.35);
+  --nx-wn:#F59E0B; --nx-wn-bg:rgba(245,158,11,.12); --nx-wn-bd:rgba(245,158,11,.35);
+  --nx-ac:#3B82F6; --nx-ac-bg:rgba(59,130,246,.14); --nx-ac-bd:rgba(59,130,246,.4);
+  --nx-ai:#A78BFA; --nx-ai-bg:rgba(139,92,246,.14); --nx-ai-bd:rgba(139,92,246,.38);
+  --nx-t1:#F1F5F9; --nx-t2:#CBD5E1; --nx-t3:#94A3B8; --nx-sub:rgba(148,163,184,.08);
+  --nx-ease:cubic-bezier(.22,1,.36,1);
+}
+[data-theme="light"]{
+  --nx-bg-glow:rgba(59,130,246,.07);
+  --nx-card:linear-gradient(180deg,#FFFFFF,#FFFFFF 120px),#FFFFFF;
+  --nx-card-bd:#E2E8F0; --nx-card-bd-h:#CBD5E1;
+  --nx-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -16px rgba(15,23,42,.18);
+  --nx-shadow-h:0 2px 4px rgba(15,23,42,.05),0 14px 32px -16px rgba(15,23,42,.24);
+  --nx-up:#15803D; --nx-up-bg:#ECFDF3; --nx-up-bd:#A7E8BF;
+  --nx-dn:#BE123C; --nx-dn-bg:#FFF1F2; --nx-dn-bd:#FECDD3;
+  --nx-wn:#B45309; --nx-wn-bg:#FFFBEB; --nx-wn-bd:#FDE68A;
+  --nx-ac:#1D4ED8; --nx-ac-bg:#EFF6FF; --nx-ac-bd:#BFDBFE;
+  --nx-ai:#6D28D9; --nx-ai-bg:#F5F3FF; --nx-ai-bd:#DDD6FE;
+  --nx-t1:#0F172A; --nx-t2:#334155; --nx-t3:#64748B; --nx-sub:#F1F5F9;
+}
+
+/* Page: a quiet glow behind the header */
+.nw-top{position:relative}
+.nw-top::before{content:"";position:absolute;inset:-40px 0 auto 0;height:220px;z-index:-1;pointer-events:none;
+  background:radial-gradient(600px 180px at 18% 30%,var(--nx-bg-glow),transparent 70%)}
+.nw-top h1,.nw-top .nw-title{letter-spacing:-.02em}
+.nw-top h1 b,.nw-top h1 strong{background:linear-gradient(90deg,var(--nx-t1),var(--nx-ac));-webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* Cards */
+.nw-card{background:var(--nx-card)!important;border:1px solid var(--nx-card-bd)!important;border-radius:16px!important;
+  box-shadow:var(--nx-shadow)!important;transition:border-color .25s var(--nx-ease),box-shadow .25s var(--nx-ease),transform .25s var(--nx-ease)}
+.nw-card:hover{border-color:var(--nx-card-bd-h)!important;box-shadow:var(--nx-shadow-h)!important}
+.nw-k{color:var(--nx-t2)!important;letter-spacing:.08em}
+
+/* Entrance: cards rise in, staggered */
+@keyframes nxRise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.nx-reveal{animation:nxRise .55s var(--nx-ease) both;animation-delay:calc(var(--i,0)*60ms)}
+
+/* Live dots breathe */
+@keyframes nxPing{0%{box-shadow:0 0 0 0 currentColor}70%{box-shadow:0 0 0 7px transparent}100%{box-shadow:0 0 0 0 transparent}}
+.nw-live-dot,.nw-kicker .dot,.nw-eyebrow i.dot{animation:nxPing 2s infinite}
+
+/* Filter chips: pills with count badges */
+.nw-chip{border-radius:999px!important;border:1px solid var(--nx-card-bd)!important;background:var(--nx-sub)!important;color:var(--nx-t2)!important;
+  font-weight:700!important;transition:all .2s var(--nx-ease)}
+.nw-chip:hover{border-color:var(--nx-ac-bd)!important;color:var(--nx-t1)!important;transform:translateY(-1px)}
+.nw-chip.on{background:var(--nx-ac)!important;border-color:var(--nx-ac)!important;color:#fff!important;box-shadow:0 6px 16px -8px var(--nx-ac)}
+.nw-chip.bull{color:var(--nx-up)!important}.nw-chip.bear{color:var(--nx-dn)!important}
+.nw-chip.bull.on{background:var(--nx-up)!important;border-color:var(--nx-up)!important;color:#fff!important}
+.nw-chip.bear.on{background:var(--nx-dn)!important;border-color:var(--nx-dn)!important;color:#fff!important}
+.nw-chip em{font-style:normal;margin-left:4px;padding:0 6px;border-radius:999px;background:rgba(127,127,127,.16);font-size:.92em}
+
+/* Story rows: accent bar + calm neutrals */
+.nw-row{position:relative;transition:background .2s var(--nx-ease)}
+.nw-row:hover{background:var(--nx-sub)}
+.nw-row::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:transparent}
+.nw-row.row-bull::before{background:linear-gradient(180deg,var(--nx-up),transparent)}
+.nw-row.row-bear::before{background:linear-gradient(180deg,var(--nx-dn),transparent)}
+.nw-row.row-neut{opacity:.86}.nw-row.row-neut:hover{opacity:1}
+.nw-bias-score{font-variant-numeric:tabular-nums}
+.row-bull .nw-bias-score{color:var(--nx-up)!important}.row-bear .nw-bias-score{color:var(--nx-dn)!important}
+.row-bull .nw-bias-tag{background:var(--nx-up-bg)!important;color:var(--nx-up)!important;border:1px solid var(--nx-up-bd)}
+.row-bear .nw-bias-tag{background:var(--nx-dn-bg)!important;color:var(--nx-dn)!important;border:1px solid var(--nx-dn-bd)}
+.nw-vsrc.claude{color:var(--nx-ai)!important;background:var(--nx-ai-bg)!important;border-color:var(--nx-ai-bd)!important}
+.nw-claude-note{padding:6px 10px;border-radius:8px;background:var(--nx-ai-bg);border:1px solid var(--nx-ai-bd);color:var(--nx-t2)}
+.nw-claude-note b,.nw-claude-note i{color:var(--nx-ai)!important}
+/* Claude has read it: the older AI direction chip would only contradict it */
+.has-claude .nw-ai-chip[class*="dir-"]{display:none}
+.has-claude .nw-ai summary .nw-ai-k::after{content:" · summary";font-weight:500;color:var(--nx-t3)}
+.nw-ai-chip{border-radius:6px!important}
+[data-theme="light"] .nw-ai-chip{background:#F8FAFC!important;border-color:#E2E8F0!important;color:#475569!important}
+[data-theme="light"] .nw-ai-chip.dir-bullish{background:var(--nx-up-bg)!important;color:var(--nx-up)!important;border-color:var(--nx-up-bd)!important}
+[data-theme="light"] .nw-ai-chip.dir-bearish{background:var(--nx-dn-bg)!important;color:var(--nx-dn)!important;border-color:var(--nx-dn-bd)!important}
+.nw-badge.imp.hi{background:var(--nx-dn-bg)!important;color:var(--nx-dn)!important}
+.nw-badge.hi{box-shadow:0 0 0 1px var(--nx-wn-bd) inset}
+
+/* Close → open: timeline polish + Claude notes + show-more */
+.nw-sc-list li{border-radius:8px;transition:background .2s}
+.nw-sc-list li:hover{background:var(--nx-sub)}
+.nw-sc-note{margin-top:3px;font-size:12px;line-height:1.4;color:var(--nx-ai)}
+[data-theme="light"] .nw-sc-note{color:#5B21B6}
+.nw-sc-more{margin:6px 0 4px;padding:7px 14px;border-radius:999px;border:1px solid var(--nx-card-bd);background:var(--nx-sub);
+  color:var(--nx-ac);font:700 12.5px var(--sans,inherit);cursor:pointer;transition:all .2s}
+.nw-sc-more:hover{border-color:var(--nx-ac-bd);background:var(--nx-ac-bg)}
+
+/* Stale AI summary */
+.nw-dg.stale{opacity:.92}
+.nw-dg-stale{display:flex;gap:6px;align-items:center;margin:8px 0 0;padding:6px 10px;border-radius:8px;font-size:12px;
+  background:var(--nx-wn-bg);border:1px solid var(--nx-wn-bd);color:var(--nx-wn)}
+
+/* Position panel: tables follow the theme (light mode picked up a blue global header) */
+.np-tbl thead th,.np-tbl thead tr{background:transparent!important;background-image:none!important;color:var(--nx-t3)!important;border-color:var(--nx-card-bd)!important}
+.np-tbl tbody td,.np-tbl tbody tr{background-image:none!important}
+.nw-sc-tl [hidden]{display:none!important}
+.np-tbl tr.hl td{background:var(--nx-ac-bg)!important}
+.np-tbl td{color:var(--nx-t1)}
+.np-verdict.warn{background:var(--nx-wn-bg)!important;border-color:var(--nx-wn-bd)!important}.np-verdict.warn b{color:var(--nx-wn)!important}
+.np-verdict.good{background:var(--nx-up-bg)!important;border-color:var(--nx-up-bd)!important}.np-verdict.good b{color:var(--nx-up)!important}
+.np-verdict.bad{background:var(--nx-dn-bg)!important;border-color:var(--nx-dn-bd)!important}.np-verdict.bad b{color:var(--nx-dn)!important}
+.np-card .up{color:var(--nx-up)!important}.np-card .dn{color:var(--nx-dn)!important}
+
+/* Sector mood bars: semantic colours with contrast in both themes */
+.nw-sec-bar{background:var(--nx-sub)!important;border-radius:999px;overflow:hidden}
+.nw-sec-bar span{border-radius:999px;transform-origin:left;animation:nxGrow 1s var(--nx-ease) both .2s}
+.nw-sec-bar .bullish,.nw-sec-bar .positive{background:linear-gradient(90deg,var(--nx-up),#4ADE80)!important}
+.nw-sec-bar .bearish,.nw-sec-bar .negative{background:linear-gradient(90deg,var(--nx-dn),#FB7185)!important}
+.nw-sec-bar .neutral,.nw-sec-bar .mixed{background:linear-gradient(90deg,var(--nx-wn),#FBBF24)!important}
+.nw-sec-v.bullish,.nw-sec-v.positive{color:var(--nx-up)!important}.nw-sec-v.bearish,.nw-sec-v.negative{color:var(--nx-dn)!important}
+.nw-sec-v.neutral,.nw-sec-v.mixed{color:var(--nx-wn)!important}
+@keyframes nxGrow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Pills used across the cards */
+.nw-pill.up{background:var(--nx-up-bg)!important;color:var(--nx-up)!important}
+.nw-pill.dn{background:var(--nx-dn-bg)!important;color:var(--nx-dn)!important}
+.nw-pill.warn{background:var(--nx-wn-bg)!important;color:var(--nx-wn)!important}
+
+@media (prefers-reduced-motion:reduce){
+  .nx-reveal,.nw-sec-bar span,.nw-live-dot,.nw-kicker .dot{animation:none!important}
+  .nw-chip:hover{transform:none}
+}
 {% endblock %}
 
 {% block content %}
@@ -306,6 +582,8 @@
       <p class="nw-sub" id="pgSub">{{ market_relevant_count }} market-relevant articles · {{ high_impact_count }} high-impact · Updated {{ last_updated }}</p>
     </div>
     <div class="nw-top-r">
+      {% if claude_queue %}<span class="nw-cq" title="Stories Claude has read vs still waiting. Until read, a story uses the code-core score. Read with: manage.py news_review pending / submit">
+        <i class="bi bi-stars"></i> Claude read <b>{{ claude_queue.done }}</b> · pending <b>{{ claude_queue.waiting }}</b>{% if claude_queue.last_read %} · last {{ claude_queue.last_read }}{% endif %}</span>{% endif %}
       {% if news_state %}<span id="astNewsState" class="ast-state-pill {% if news_state == 'NEWS AVAILABLE' %}ok{% elif news_state == 'NO RELEVANT NEWS' %}neutral{% elif news_state == 'PARTIAL SOURCE FAILURE' %}warn{% else %}down{% endif %}">{{ news_state }}</span>{% else %}<span id="astNewsState" class="ast-state-pill" style="display:none;"></span>{% endif %}
       {% if news_ai_enabled %}
             <form method="post" action="{% url 'set_language' %}" style="display:flex;align-items:center;gap:6px;">
@@ -319,11 +597,68 @@
               <noscript><button type="submit" class="btn-ghost">Set</button></noscript>
             </form>
             {% endif %}
+      <button type="button" class="nw-btn nb-open" id="nbOpen" title="Every market story of the last 24 hours as one simple line, in your language">
+        <i class="bi bi-list-ul"></i><span lang="te">అన్ని వార్తలు · సులభంగా</span>
+      </button>
       <button type="button" class="nw-btn primary" onclick="astPollBoard(true)" title="Fetch the latest headlines without reloading the page">
         <i class="bi bi-arrow-clockwise"></i><span>Refresh</span>
       </button>
     </div>
   </header>
+
+  {% include "marketdata/_news_cockpit.html" %}
+  {% if cockpit.phase != 'LIVE' %}{% include "marketdata/_news_position.html" %}{% endif %}
+  {% comment %} Market shut: the close → open window is what the next open faces — shown before the rolling-feed cards (6 h edge / mood), which age out over a weekend {% endcomment %}
+  {% if since_close and since_close.mode == 'OVERNIGHT' %}{% include "marketdata/_news_since_close.html" %}{% include "marketdata/_news_track_record.html" %}{% endif %}
+
+  <dialog class="nb-dlg" id="nbDlg" aria-label="All news in simple bullets">
+    <div class="nb-dlg-h">
+      <b id="nbTitle" lang="te">అన్ని వార్తలు · సులభంగా</b>
+      <span>
+        <button type="button" class="nw-btn" id="nbCopy"><i class="bi bi-clipboard"></i> <span id="nbCopyT">కాపీ</span></button>
+        <button type="button" class="nw-icon-btn" id="nbClose" aria-label="Close"><i class="bi bi-x-lg"></i></button>
+      </span>
+    </div>
+    <div id="nbBody"><p class="nb-note">…</p></div>
+  </dialog>
+  <script>
+  (function(){
+    var dlg=document.getElementById('nbDlg'), body=document.getElementById('nbBody');
+    if(!dlg) return;
+    function load(lang){
+      body.innerHTML='<p class="nb-note">…</p>';
+      fetch('/marketdata/news/bullets/'+(lang?'?lang='+lang:''),{credentials:'same-origin'})
+        .then(function(r){return r.text();})
+        .then(function(h){body.innerHTML=h;
+          var titleBtn=body.querySelector('.nb-langs button.on');
+          var t=document.getElementById('nbTitle'); var nb=body.querySelector('.nb');
+          if(nb) t.setAttribute('lang', nb.getAttribute('lang'));
+          body.querySelectorAll('.nb-langs button').forEach(function(b){b.addEventListener('click',function(){load(b.dataset.lang);});});
+        }).catch(function(){body.innerHTML='<p class="nb-note">Could not load — try again.</p>';});
+    }
+    document.getElementById('nbOpen').addEventListener('click',function(){
+      if(dlg.showModal) dlg.showModal(); else dlg.setAttribute('open','');
+      load(null);
+    });
+    document.getElementById('nbClose').addEventListener('click',function(){dlg.close();});
+    dlg.addEventListener('click',function(e){if(e.target===dlg) dlg.close();});
+    document.getElementById('nbCopy').addEventListener('click',function(){
+      var lines=[document.getElementById('nbTitle').textContent.trim(),''];
+      body.querySelectorAll('.nb-g').forEach(function(g){
+        lines.push('*'+g.querySelector('h3').childNodes[0].textContent.trim()+'*');
+        g.querySelectorAll('li').forEach(function(li){
+          var d=li.querySelector('.nb-d').textContent.trim(), t=li.querySelector('.nb-t').childNodes[0].textContent.trim();
+          lines.push(d+' '+t);
+        });
+        lines.push('');
+      });
+      var txt=lines.join('\n').trim(), btn=document.getElementById('nbCopyT');
+      (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(function(){
+        var old=btn.textContent; btn.textContent='✓'; setTimeout(function(){btn.textContent=old;},1500);
+      }).catch(function(){});
+    });
+  })();
+  </script>
 
   <!-- ═══ Trade cockpit: decision · mood · live chain ═══ -->
   <section class="nw-cockpit">
@@ -339,11 +674,12 @@
         <div class="nw-vd-bias" id="vdBias">{{ verdict.bias|capfirst }} bias · {{ verdict.severity }}</div>
       </div>
       <div class="nw-vd-stats">
-        <div><span class="nw-l">Score</span><b id="vdConf">{{ verdict.conf_pct }}/100</b></div>
+        <div><span class="nw-l">Confidence</span><b id="vdConf">{{ verdict.conf_pct }}/100</b></div>
         <div><span class="nw-l">Bull : Bear · {{ verdict.window_h }}h</span><b><span class="up">▲{{ verdict.bull }}</span> <span class="nw-muted">vs</span> <span class="dn">▼{{ verdict.bear }}</span></b></div>
       </div>
       <p class="nw-vd-reason" id="vdReason">{{ verdict.reason }}</p>
-      <div class="nw-vd-setup"><span class="nw-l">Setup</span><span id="vdSetup">{{ verdict.setup }}</span></div>
+      {% if trade_plan %}<div id="astPlan">{% include "marketdata/_option_trade_plan.html" with tp=trade_plan %}</div>{% endif %}
+      {% if not trade_plan %}<div class="nw-vd-setup"><span class="nw-l">Setup</span><span id="vdSetup">{{ verdict.setup }}</span></div>{% endif %}
       {% with w=war_room_check %}
       <div class="nw-vd-wr" id="vdWarRoom" data-state="{{ w.state|default:'NONE' }}">
         {% if w %}
@@ -355,6 +691,16 @@
         {% endif %}
       </div>
       {% endwith %}
+      {% with ns=news_signal %}{% if ns %}
+      <div class="nw-ns">
+        <div class="nw-l">News signal · price check</div>
+        {% if ns.confirm %}<div class="nw-ns-confirm {{ ns.confirm.state }}"><i class="bi {% if ns.confirm.state == 'yes' %}bi-check-circle-fill{% elif ns.confirm.state == 'no' %}bi-x-circle{% else %}bi-clock{% endif %}"></i>{{ ns.confirm.text }}</div>{% endif %}
+        {% if ns.today %}
+        <ul class="nw-ns-list">{% for g in ns.today %}<li><b class="{% if g.side == 'CE' %}up{% else %}dn{% endif %}">{{ g.index }} {{ g.strike }} {{ g.side }}</b> · {{ g.t }} · {% if g.outcome == 'PENDING' %}open{% else %}{{ g.outcome|lower|cut:"win_" }}{% if g.pnl is not None %} {{ g.pnl|floatformat:1 }}%{% endif %}{% endif %}</li>{% endfor %}</ul>
+        {% endif %}
+        <div class="nw-ns-rec">Record since 8 Oct: {% if ns.record.n %}<b>{{ ns.record.wins }}/{{ ns.record.n }} won ({{ ns.record.rate }}%)</b>{% else %}no graded news signals yet{% endif %} · record-only, not auto-traded unless you add News as a source.</div>
+      </div>
+      {% endif %}{% endwith %}
     </div>
     {% else %}
     <div class="nw-card nw-verdict"><div class="nw-card-h"><span class="nw-k">News-based option decision</span></div><p class="nw-muted" style="margin-top:10px">Not enough fresh headlines to form a decision yet.</p></div>
@@ -447,12 +793,93 @@
             </div>
             {% endif %}
 
+
+  {% if since_close and since_close.mode != 'OVERNIGHT' %}{% include "marketdata/_news_since_close.html" %}{% include "marketdata/_news_track_record.html" %}{% endif %}
+  {% if cockpit.phase == 'LIVE' %}{% include "marketdata/_news_position.html" %}{% endif %}
+
+  <!-- ═══ Market digest (NVIDIA, generated once per slot & language) — marketdata/news_ai/digest.py ═══ -->
+  {% if dg.content %}
+  <section class="nw-card nw-dg {{ dg.content.bias|lower }}{% if dg.stale %} stale{% endif %}" id="nwDigest" aria-label="{{ dg.title }}"{% if dg.stale %} data-stale="1"{% endif %}>
+    <div class="nw-card-h">
+      <span class="nw-k"><i class="bi bi-stars"></i> AI market summary · {{ dg.slot }}</span>
+      <span class="nw-dg-tabs" role="group" aria-label="Language">
+        <button type="button" class="on" data-v="local">{% if dg.lang == 'te' %}తెలుగు{% elif dg.lang == 'ta' %}தமிழ்{% elif dg.lang == 'hi' %}हिन्दी{% elif dg.lang == 'kn' %}ಕನ್ನಡ{% else %}മലയാളം{% endif %}</button>
+        {% if dg.en.headline %}<button type="button" data-v="en">English</button>{% endif %}
+      </span>
+      <button type="button" class="nw-dg-fold" id="nwDgFold" aria-expanded="true" title="Show only the headline">Collapse</button>
+    </div>
+    {% if dg.note %}<p class="nw-dg-note">{{ dg.note|default:"" }}</p>{% endif %}
+    {% if dg.stale %}<p class="nw-dg-stale"><i class="bi bi-clock-history"></i> Written {{ dg.at|date:"D d M, H:i" }} IST — older than the latest news. Read the close → open section above for what has changed since.</p>{% endif %}
+
+    <div class="nw-dg-v" data-v="local" lang="{{ dg.lang }}">
+      {% with c=dg.content %}
+      <div class="nw-dg-top"><span class="nw-pill {% if c.bias == 'BULLISH' %}up{% elif c.bias == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if c.bias == 'BULLISH' %}▲{% elif c.bias == 'BEARISH' %}▼{% else %}●{% endif %} {{ dg.bias|default:"" }}</span>
+        <h2 class="nw-dg-head">{{ c.headline }}</h2></div>
+      <p class="nw-dg-overall">{{ c.overall }}</p>
+      {% if c.themes %}<div class="nw-dg-themes">{% for t in c.themes %}
+        <div class="nw-dg-t {{ t.direction|lower }}">
+          <span class="nw-dg-dir" aria-hidden="true">{% if t.direction == 'BULLISH' %}▲{% elif t.direction == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+          <b>{{ t.title }}</b>
+          <p>{{ t.what|default:"" }}</p>
+          <p class="eff">{% if t.effect %}→ {{ t.effect }}{% endif %}</p>
+        </div>{% endfor %}</div>{% endif %}
+      {% if c.watch %}<div class="nw-dg-watch"><span class="nw-l">{{ dg.watch|default:"" }}</span><ul>{% for w in c.watch %}<li>{{ w|default:"" }}</li>{% endfor %}</ul></div>{% endif %}
+      <p class="nw-dg-foot">{{ dg.foot|default:"" }} · {{ dg.model|default:"NVIDIA" }} · {{ dg.at|date:"d M, H:i" }} IST</p>
+      {% endwith %}
+    </div>
+
+    {% if dg.en.headline %}
+    <div class="nw-dg-v" data-v="en" lang="en" hidden>
+      {% with c=dg.en %}
+      <div class="nw-dg-top"><span class="nw-pill {% if c.bias == 'BULLISH' %}up{% elif c.bias == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if c.bias == 'BULLISH' %}▲{% elif c.bias == 'BEARISH' %}▼{% else %}●{% endif %} {{ dg.en_bias|default:"" }}</span>
+        <h2 class="nw-dg-head">{{ c.headline }}</h2></div>
+      <p class="nw-dg-overall">{{ c.overall }}</p>
+      {% if c.themes %}<div class="nw-dg-themes">{% for t in c.themes %}
+        <div class="nw-dg-t {{ t.direction|lower }}">
+          <span class="nw-dg-dir" aria-hidden="true">{% if t.direction == 'BULLISH' %}▲{% elif t.direction == 'BEARISH' %}▼{% else %}●{% endif %}</span>
+          <b>{{ t.title }}</b>
+          <p>{{ t.what|default:"" }}</p>
+          <p class="eff">{% if t.effect %}→ {{ t.effect }}{% endif %}</p>
+        </div>{% endfor %}</div>{% endif %}
+      {% if c.watch %}<div class="nw-dg-watch"><span class="nw-l">What to watch</span><ul>{% for w in c.watch %}<li>{{ w|default:"" }}</li>{% endfor %}</ul></div>{% endif %}
+      <p class="nw-dg-foot">{{ dg.en_foot|default:"" }} · {{ dg.model|default:"NVIDIA" }} · {{ dg.at|date:"d M, H:i" }} IST</p>
+      {% endwith %}
+    </div>
+    {% endif %}
+  </section>
+  <script>
+  (function(){
+    var card=document.getElementById('nwDigest'); if(!card) return;
+    function show(v){
+      card.querySelectorAll('.nw-dg-v').forEach(function(p){p.hidden=p.dataset.v!==v;});
+      card.querySelectorAll('.nw-dg-tabs button').forEach(function(b){b.classList.toggle('on',b.dataset.v===v);});
+      try{localStorage.setItem('nw-dg-view',v);}catch(e){}
+    }
+    card.querySelectorAll('.nw-dg-tabs button').forEach(function(b){b.addEventListener('click',function(){show(b.dataset.v);});});
+    var fold=document.getElementById('nwDgFold');
+    function setFold(on){
+      card.classList.toggle('folded',on);
+      if(fold){fold.textContent=on?'Expand':'Collapse';fold.setAttribute('aria-expanded',on?'false':'true');}
+      try{localStorage.setItem('nw-dg-folded',on?'1':'0');}catch(e){}
+    }
+    if(fold) fold.addEventListener('click',function(){setFold(!card.classList.contains('folded'));});
+    try{if(localStorage.getItem('nw-dg-folded')==='1') setFold(true);}catch(e){}
+    if(card.dataset.stale) setFold(true);   // an old summary starts folded
+    try{var v=localStorage.getItem('nw-dg-view'); if(v&&card.querySelector('.nw-dg-v[data-v="'+v+'"]')) show(v);}catch(e){}
+  })();
+  </script>
+  {% elif dg.pending %}
+  <section class="nw-card nw-dg" lang="te"><p class="nw-muted" style="margin:0">{{ dg.pending|default:"" }}</p></section>
+  {% endif %}
+
   <!-- ═══ Feed + context rail ═══ -->
   <section class="nw-main">
-    <div class="nw-card nw-feed">
+    <button type="button" class="nw-new-pill" id="nwNewPill" aria-live="polite"><i class="bi bi-arrow-up"></i> New stories</button>
+    <div class="nw-card nw-feed" id="nwFeed" data-impact="{{ impact_filter|yesno:'1,0' }}">
+      <div class="nw-filterbar">
       <div class="nw-toolbar">
         <div class="nw-chips">
-          <a href="?impact=1{% if sort_mode == 'impact' %}&sort=impact{% endif %}{% if sentiment_filter %}&sentiment={{ sentiment_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="nw-chip {% if impact_filter %}on{% endif %}" title="Only stories flagged as market-moving (default view)">⚡ High impact</a>
+          <a href="?impact=1{% if sort_mode == 'impact' %}&sort=impact{% endif %}{% if sentiment_filter %}&sentiment={{ sentiment_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="nw-chip {% if impact_filter %}on{% endif %}" title="Only stories flagged as market-moving (the default during market hours)">⚡ High impact</a>
           <a href="?impact=0{% if sort_mode == 'impact' %}&sort=impact{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="nw-chip {% if not sentiment_filter and not category_filter and not impact_filter %}on{% endif %}" title="Every story from the feed (no market-signal filter)">All news</a>
           <a href="{% if sort_mode == 'impact' %}?sort=impact&{% else %}?{% endif %}sentiment=BULLISH{% if not impact_filter %}&impact=0{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="nw-chip bull {% if sentiment_filter == 'BULLISH' %}on{% endif %}">▲ Bullish <em>{{ sentiment_counts.BULLISH }}</em></a>
           <a href="{% if sort_mode == 'impact' %}?sort=impact&{% else %}?{% endif %}sentiment=BEARISH{% if not impact_filter %}&impact=0{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="nw-chip bear {% if sentiment_filter == 'BEARISH' %}on{% endif %}">▼ Bearish <em>{{ sentiment_counts.BEARISH }}</em></a>
@@ -478,9 +905,18 @@
           {% if sort_mode == 'impact' %}<input type="hidden" name="sort" value="impact">{% endif %}
           <i class="bi bi-search"></i>
           <input type="text" name="keyword" placeholder="Search headlines…" value="{{ keyword }}" aria-label="Search headlines">
+          {% if keyword %}<a class="nw-search-x" href="?{% if not impact_filter %}impact=0{% endif %}{% if sentiment_filter %}&sentiment={{ sentiment_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if sort_mode == 'impact' %}&sort=impact{% endif %}" title="Clear search" aria-label="Clear search">✕</a>{% endif %}
         </form>
       </div>
-      {% if impact_hidden_count %}
+      </div>
+      {% if not show_all and non_market_count %}
+      <div class="nw-hidden-note">
+        <i class="bi bi-eye-slash"></i>
+        {{ non_market_count|default:0 }} non-market stor{{ non_market_count|pluralize:"y,ies" }} (politics, local news) hidden —
+        <a href="?all=1&impact=0{% if sort_mode == 'impact' %}&sort=impact{% endif %}{% if keyword %}&keyword={{ keyword|urlencode }}{% endif %}">show everything</a>
+      </div>
+      {% endif %}
+            {% if impact_hidden_count %}
       <div class="nw-hidden-note">
         <i class="bi bi-funnel"></i>
         {{ impact_hidden_count|default:0 }} more {% if sentiment_filter %}{{ sentiment_filter|lower }} {% endif %}stor{{ impact_hidden_count|pluralize:"y,ies" }} hidden by <b>⚡ High impact</b> —
@@ -539,10 +975,11 @@
       <div class="nw-card">
         <div class="nw-card-h"><span class="nw-k">Event risk · next 14 days</span></div>
         <ul class="nw-events">
+          {% now "Y-m-d" as today_s %}
           {% for ev in upcoming_events|slice:":6" %}
           <li>
             <div class="nw-ev-date"><b>{{ ev.date|date:"d" }}</b><span>{{ ev.date|date:"M" }}</span></div>
-            <div class="nw-ev-body"><div class="nw-ev-t">{{ ev.title }}</div><div class="nw-muted nw-sm">{{ ev.event_type }}</div></div>
+            <div class="nw-ev-body"><div class="nw-ev-t">{{ ev.title }}</div><div class="nw-muted nw-sm">{% if ev.date|date:"Y-m-d" == today_s %}<b class="nw-today">Today</b> · {% endif %}{{ ev.event_type }}</div></div>
             <span class="nw-sev {{ ev.severity|lower }}">{% if ev.severity == 'HIGH' %}High{% elif ev.severity == 'MEDIUM' %}Med{% else %}Low{% endif %}</span>
           </li>
           {% endfor %}
@@ -567,11 +1004,50 @@
     </aside>
   </section>
 
+  {% if news_themes %}
+  <!-- ═══ Today's themes — the day's story, grouped (marketdata/news_themes.py) ═══ -->
+  <section class="nw-card nw-themes" aria-label="Today's themes">
+    <div class="nw-card-h">
+      <span class="nw-k"><i class="bi bi-diagram-3"></i> Today's themes · what is moving the market</span>
+      <span class="nw-muted nw-xs">Last 24h · market stories only · each story counted once</span>
+    </div>
+    <div class="nw-th-grid">
+      {% for t in news_themes %}
+      <article class="nw-th {% if t.direction == 'BULLISH' %}up{% elif t.direction == 'BEARISH' %}dn{% endif %}">
+        <header>
+          <a class="nw-th-name" href="?category={{ t.category }}&impact=0" title="Show these {{ t.count }} stories">{{ t.label }}</a>
+          <span class="nw-pill {% if t.direction == 'BULLISH' %}up{% elif t.direction == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if t.direction == 'BULLISH' %}▲ Bullish{% elif t.direction == 'BEARISH' %}▼ Bearish{% else %}● Mixed{% endif %}</span>
+        </header>
+        <div class="nw-th-meta">{{ t.count }} stories · <span class="up">▲{{ t.bull }}</span> <span class="dn">▼{{ t.bear }}</span></div>
+        <p class="nw-th-note">{{ t.note }}</p>
+        <ul>
+          {% for a in t.lead %}
+          <li><span class="nw-dir {% if a.sentiment == 'BULLISH' %}up{% elif a.sentiment == 'BEARISH' %}dn{% endif %}">{% if a.sentiment == 'BULLISH' %}▲{% elif a.sentiment == 'BEARISH' %}▼{% else %}●{% endif %}</span>{% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a>{% else %}{{ a.title }}{% endif %}</li>
+          {% endfor %}
+        </ul>
+      </article>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+
   <p class="nw-foot">News is direction context only — not a trade instruction. Always confirm with the option chain and price action before entering.</p>
 </div>
 {% endblock %}
 
 {% block extra_js %}
+<script>
+(function(){
+  var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function init(){ if(reduce) return;
+    var cards=document.querySelectorAll(".nw-card");
+    Array.prototype.forEach.call(cards,function(c,i){c.style.setProperty("--i",Math.min(i,10));c.classList.add("nx-reveal");});
+  }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",init); else init();
+})();
+</script>
+
 <script>
 (function(){
   var CSRF = '{{ csrf_token }}';
@@ -748,6 +1224,7 @@
        ONLY if it is still the newest request, so a slow page-2 response can
        never overwrite a fast page-3 one.
      hidden — polling pauses while the tab is not visible. */
+  var astImpactMode = {{ impact_filter|yesno:"1,0" }};  /* server-decided feed mode */
   var astState = { lastNewest: 0, lastHtml: null, openKey: null, _ft: null, seq: 0, inflight: null, hidden: false };
 
   function astBoardUrl(opts){
@@ -830,6 +1307,7 @@
     astSet('ctBear', sent.bear_count);
     astSet('ctNeut', sent.neutral_count);
     astSet('ctTotal', total != null ? total : sent.market_relevant_total);
+    if (window.taSetNewsCounts) window.taSetNewsCounts({ bull: sent.bull_count, bear: sent.bear_count, neutral: sent.neutral_count });
     if (highImpact != null) astSet('ctHighImpact', highImpact);
   }
 
@@ -864,6 +1342,16 @@
     astSet('vdSetup', v.setup);
   }
 
+  /* Concrete option trade plan (strike / premium / SL / T1 / T2) — refreshed
+     from the server-rendered strip so the numbers and LIVE/EST tag stay in
+     sync with the 60s poll. Empty html means no plan (WAIT / no spot). */
+  function astRenderPlan(html){
+    var el = document.getElementById('astPlan');
+    if (!el) return;
+    if (html && html.trim()) { el.innerHTML = html; el.style.display = ''; }
+    else { el.innerHTML = ''; el.style.display = 'none'; }
+  }
+
   function astRenderWarRoom(w){
     var el = document.getElementById('vdWarRoom');
     if (!el || !w) return;
@@ -885,8 +1373,10 @@
   function astRenderAlert(a){
     var banner = document.getElementById('astHighImpact');
     if (!banner) return;
-    var sp = new URLSearchParams(window.location.search);
-    var impactView = sp.get('impact') !== '0';   /* default view is High Impact */
+    /* The feed mode is server-decided and time-aware (high-impact during the
+       live session, full feed after the close), so the banner must follow the
+       rendered default instead of guessing from the URL. */
+    var impactView = astImpactMode === 1;
     if (!a || impactView) { banner.style.display = 'none'; return; }
     var bear = a.sentiment === 'BEARISH';
     banner.className = 'ast-alert ' + (a.sentiment === 'BULLISH' ? 'bull' : bear ? 'bear' : 'neut');
@@ -957,7 +1447,7 @@
        analysis stays attached to the same article across a live re-render. */
     if (wasOpen) astBiasToggle(wasOpen, true);
 
-    astFlash('🔃 Updated · live feed');
+    if (isNewest || opts.force) astFlash('🔃 Updated · live feed');
     if (d.page_meta != null) astSet('astPgeMeta', d.page_meta);
   }
 
@@ -968,6 +1458,7 @@
       astRenderCounts(d.sentiment, d.market_total, d.high_impact_total);
       astRenderState(d);
       astRenderVerdict(d.verdict);
+      astRenderPlan(d.trade_plan_html);
       astRenderWarRoom(d.war_room_check);
       astRenderAlert(d.alert);
       astSet('pgSub', d.market_total + ' market-relevant articles · ' +
@@ -976,7 +1467,9 @@
       /* lastHtml must be reset on an explicit refresh so a forced re-render
          always lands even when the server markup is unchanged. */
       if (refresh) astState.lastHtml = null;
+      var fresh = d.newest_ts != null && astState.lastNewest > 0 && d.newest_ts > astState.lastNewest;
       astRenderBoard(d, { force: !!refresh });
+      if (fresh) nwNewPill();
     }, function(){ /* transient — keep old values until next poll */ });
   }
   window.astPollBoard = astPollBoard;
@@ -1012,11 +1505,98 @@
     astGoPage(link.getAttribute('data-page'));
   });
 
-  /* Back / Forward: re-render the page the user actually navigated to,
+  /* In-place filters — chips, sort, theme names, "show all" notes and the
+     search box used to be full-page links, so every filter reloaded the page
+     and dropped the reader at the top, far above the feed. The same URL is
+     now fetched in the background and only the feed card (toolbar + notes +
+     table) is swapped, so the markup is identical to a normal load and the
+     scroll position stays on the feed. Any failure falls back to navigation. */
+  function nwHdrH(){
+    var h = document.querySelector('.app-hdr');
+    return h ? h.getBoundingClientRect().height : 56;
+  }
+  function nwFeedNav(url, opts){
+    opts = opts || {};
+    var feed = document.getElementById('nwFeed');
+    if (!feed || !window.fetch || !window.DOMParser) { window.location.href = url; return; }
+    if (astState.inflight) { try { astState.inflight.abort(); } catch (e) {} }
+    var mySeq = ++astState.seq;   /* a poll that started earlier must not overwrite the new filter */
+    feed.classList.add('nw-loading');
+    fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function(r){ return r.ok ? r.text() : Promise.reject(r.status); })
+      .then(function(html){
+        if (mySeq !== astState.seq) return;
+        var nf = new DOMParser().parseFromString(html, 'text/html').getElementById('nwFeed');
+        if (!nf) throw new Error('no feed');
+        feed.innerHTML = nf.innerHTML;
+        feed.setAttribute('data-impact', nf.getAttribute('data-impact') || '0');
+        astImpactMode = nf.getAttribute('data-impact') === '1' ? 1 : 0;
+        astState.lastHtml = null; astState.openKey = null;
+        if (opts.push !== false) window.history.pushState({ nwFeed: 1 }, '', url);
+        /* Keep the first results in view, just under the sticky header. */
+        var top = feed.getBoundingClientRect().top - nwHdrH() - 8;
+        if (top < 0 || top > window.innerHeight * 0.6) window.scrollTo({ top: window.scrollY + top, behavior: 'smooth' });
+        if (opts.focusSearch) {
+          var inp = feed.querySelector('.nw-search input[name="keyword"]');
+          if (inp) { inp.focus(); var n = inp.value.length; try { inp.setSelectionRange(n, n); } catch (e) {} }
+        }
+        nwStick();
+      })
+      .catch(function(){ if (mySeq === astState.seq) window.location.href = url; })
+      .then(function(){ feed.classList.remove('nw-loading'); });
+  }
+  window.nwFeedNav = nwFeedNav;
+
+  document.addEventListener('click', function(e){
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="?"]') : null;
+    if (!a) return;
+    if (!a.closest('#nwFeed .nw-filterbar, #nwFeed .nw-hidden-note, .nw-th-name')) return;
+    e.preventDefault();
+    nwFeedNav(new URL(a.getAttribute('href'), window.location.href).toString());
+  });
+  document.addEventListener('submit', function(e){
+    var f = e.target;
+    if (!f || !f.classList || !f.classList.contains('nw-search')) return;
+    e.preventDefault();
+    var url = new URL(window.location.pathname, window.location.href);
+    new FormData(f).forEach(function(v, k){ if (String(v).trim() !== '') url.searchParams.set(k, String(v).trim()); });
+    nwFeedNav(url.toString(), { focusSearch: true });
+  });
+
+  /* "New stories" pill — shown when the live poll adds stories while the
+     reader is scrolled away from the top of the feed. */
+  function nwNewPill(){
+    var pill = document.getElementById('nwNewPill'), feed = document.getElementById('nwFeed');
+    if (!pill || !feed) return;
+    if (feed.getBoundingClientRect().top >= nwHdrH()) return;   /* top of feed already visible */
+    pill.classList.add('on');
+  }
+  (function(){
+    var pill = document.getElementById('nwNewPill');
+    if (!pill) return;
+    pill.addEventListener('click', function(){
+      pill.classList.remove('on');
+      var feed = document.getElementById('nwFeed');
+      if (feed) window.scrollTo({ top: window.scrollY + feed.getBoundingClientRect().top - nwHdrH() - 8, behavior: 'smooth' });
+    });
+    window.addEventListener('scroll', function(){
+      var feed = document.getElementById('nwFeed');
+      if (feed && pill.classList.contains('on') && feed.getBoundingClientRect().top >= nwHdrH()) pill.classList.remove('on');
+    }, { passive: true });
+  })();
+
+  /* Shadow under the filter bar only while it is pinned */
+  function nwStick(){
+    var bar = document.querySelector('#nwFeed .nw-filterbar');
+    if (bar) bar.classList.toggle('stuck', bar.getBoundingClientRect().top <= nwHdrH() + 1 && window.scrollY > 0);
+  }
+  window.addEventListener('scroll', nwStick, { passive: true });
+
+  /* Back / Forward: restore the filters + page the user navigated to,
      without a full reload and without pushing a new history entry. */
   window.addEventListener('popstate', function(){
-    var sp = new URLSearchParams(window.location.search);
-    astGoPage(sp.get('page') || '1', { silent: true });
+    nwFeedNav(window.location.href, { push: false });
   });
 
   /* Visibility-aware polling — ONE interval only. It skips the fetch while the
@@ -1034,6 +1614,22 @@
   setTimeout(function(){ astPollBoard(false); }, 2000);
   setInterval(function(){ astPollBoard(false); }, 60000);
 
+})();
+
+// Keep the right rail sticky without clipping it (see .nw-side CSS).
+(function fitSideRail(){
+  const rail = document.querySelector('.nw-side');
+  if (!rail) return;
+  const hdr = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--hdr-h')) || 56;
+  const fit = () => {
+    const room = window.innerHeight - hdr - 24;
+    rail.style.top = rail.offsetHeight > room
+      ? (window.innerHeight - rail.offsetHeight - 12) + 'px'
+      : (hdr + 12) + 'px';
+  };
+  fit();
+  window.addEventListener('resize', fit);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe(rail);
 })();
 </script>
 {% endblock %}

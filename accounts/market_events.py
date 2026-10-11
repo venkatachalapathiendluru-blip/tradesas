@@ -429,6 +429,13 @@ def _check_max_pain_pull(sig):
 #  3. EVENT SEEDER  (run once via management command or post-migrate signal)
 # ─────────────────────────────────────────────────────────────────────────────
 
+def event_dates(event_type):
+    """Sorted dates of one event type from _EVENTS_2026 — the single source for
+    RBI MPC dates (night_engine / api_views used to keep their own copies and
+    had Oct 2026 as the 8th; the hike was announced on 7 Oct)."""
+    return sorted(d for d, et, *_ in _EVENTS_2026 if et == event_type)
+
+
 _EVENTS_2026 = [
     # ── RBI MPC dates (announced dates for 2026) ──
     (

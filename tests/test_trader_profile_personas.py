@@ -213,12 +213,15 @@ class TestNotificationPersonas:
         yield
         cache.delete(MUTED_CACHE_KEY)
 
-    def test_broadcast_skips_muted_users(self):
+    def test_broadcast_skips_muted_users(self, monkeypatch):
         from accounts import telegram_service as ts
 
-        _user("loud", chat_id="111")
-        _user("nosignals", chat_id="222", notify_signals=False)
-        _user("notelegram", chat_id="333", notify_telegram=False)
+        monkeypatch.delenv("TELEGRAM_OWNER_CHAT_ID", raising=False)   # not the real owner from .env
+        # alerts only go to users with an active plan, so all three have one;
+        # the mute switches are what is being tested.
+        _user("loud", pro=True, chat_id="111")
+        _user("nosignals", pro=True, chat_id="222", notify_signals=False)
+        _user("notelegram", pro=True, chat_id="333", notify_telegram=False)
         with ts._prefs_lock:
             ts._chat_prefs.clear()
             ts._chat_prefs.update({"111": {"NIFTY"}, "222": {"NIFTY"}, "333": {"NIFTY"}})

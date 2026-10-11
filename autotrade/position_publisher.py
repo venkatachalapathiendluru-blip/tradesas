@@ -100,8 +100,6 @@ def _build_position_data(trade: AutoTrade):
 
 def publish_positions_for_user(user_id: int):
     """Push current positions for a single user via their WS group."""
-    from asgiref.sync import async_to_sync
-    from channels.layers import get_channel_layer
 
     trades = AutoTrade.objects.filter(user_id=user_id, status="OPEN").select_related("user")
     positions = [_build_position_data(t) for t in trades]

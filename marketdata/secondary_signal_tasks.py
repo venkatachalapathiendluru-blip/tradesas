@@ -59,6 +59,24 @@ def _dte_from_cache(dc) -> int:
     return 5
 
 
+DUP_CONTRACT_TAG = "[DUP-CONTRACT #"
+DUP_CONTRACT_WINDOW_MIN = 30
+
+
+def _same_contract_signal(index, side, strike, strategy_source, now_ist):
+    """Another engine's signal on the SAME contract in the last 30 min.
+    18 of 89 signals (5–9 Oct) re-signalled a contract another engine had just
+    called — one trade idea, alerted and counted twice."""
+    from accounts.models import TradeSignal
+
+    return (TradeSignal.objects.filter(
+        index=index, direction=side, strike=strike,
+        generated_at__gte=(now_ist - datetime.timedelta(minutes=DUP_CONTRACT_WINDOW_MIN)).astimezone(pytz.utc))
+        .exclude(strategy_source=strategy_source).exclude(strategy_source="NIGHTPLAN")
+        .exclude(reason__startswith=DUP_CONTRACT_TAG)
+        .order_by("generated_at").first())
+
+
 def _dup_exists(index, side, strategy_source, now_ist, window):
     from accounts.models import TradeSignal
 
@@ -137,6 +155,31 @@ def _identity_from_cache(index, dc, strike, side):
         lot_size = get_index_config(index).get("lot_size")
     except Exception:
         pass
+
+    # The live cache can be stale (feed outage) or synthetic (Black-Scholes
+    # fallback priced because no genuine quote existed). A missing identity
+    # makes the signal unexecutable and unresolvable, so fall back to the
+    # daily-refreshed instrument master — but only for a genuine chain, since
+    # synthetic premiums do not correspond to a real tradable contract.
+    if not expiry_date or not instrument_key:
+        try:
+            from autotrade.services.instrument_lookup import resolve_contract_identity
+
+            _fx = resolve_contract_identity(
+                index,
+                strike,
+                side,
+                expiry=expiry_date,
+                source=(dc or {}).get("source") or "",
+            )
+            if _fx[1]:
+                expiry_date = _fx[0] or expiry_date
+                instrument_key = _fx[1]
+                exchange_segment = _fx[2] or exchange_segment
+                lot_size = _fx[3] or lot_size
+        except Exception:
+            pass
+
     return expiry_date, instrument_key, exchange_segment, lot_size
 
 
@@ -180,7 +223,96 @@ _MOMENTUM_TIDE_MIN = 0.05  # min 15-min % impulse required for CE / PE respectiv
 
 
 _REVERSAL_OFF_EXTREME_PCT = 0.30   # counter-trend side blocked this far off the day's extreme
-_CONFLICT_WINDOW_MIN = 10          # no opposite-side signal on the same index within this window
+# 2026-10 audit (91 resolved signals): VOLPROFILE won 70% inside 10:00-13:00 but
+# 7% (avg -17%) before 10:00 / after 13:00; SMARTMONEY lost all day. Allow these
+# engines only in the stable mid-session window (minutes from midnight IST).
+_MIDSESSION_ONLY = {"VOLPROFILE", "SMARTMONEY"}
+_MIDSESSION_START, _MIDSESSION_END = 600, 780
+_CONFLICT_WINDOW_MIN = 60          # no opposite-side signal on the same index within this window
+# 2026-10-07 audit: SMARTMONEY CE (10:35/11:20/12:23) vs SCALP/OCCHAIN PE (10:55/12:35) on
+# SENSEX contradicted each other inside 10-60 min; one side always lost on a flat day.
+_BLOCKED_SOURCES: set = set()
+# NEWS re-enabled 2026-10-08 after the label audit (roundups neutral, noise out,
+# one event can't vote 10×). Its 3 earlier signals all fired 09:30-10:05 into
+# the opening swing and lost 30%: NEWS may only fire 09:45-14:30, and like every
+# intraday engine it needs the last hour's price move to agree (hour-momentum
+# guard). Record-only unless a user opts in to NEWS as an auto-trade source.
+_NEWS_WINDOW = (585, 870)
+_RANGE_DAY_MAX_PCT = 0.6           # day range below this % of spot ...
+_RANGE_DAY_MAX_VIX = 15.0          # ... with VIX below this = range day: breakouts are fake-outs
+
+
+_HOUR_MOM_MIN = 0.05   # last-hour % move that must agree with the side (CE up / PE down)
+
+
+def _hour_momentum_pct(index):
+    """% change of the index over the last ~60 min (5m bars, cached 2 min).
+    None when data is missing -> the guard lets the signal through."""
+    key = f"hour_mom:{index}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    try:
+        import yfinance as yf
+
+        t = {"NIFTY": "^NSEI", "SENSEX": "^BSESN", "BANKNIFTY": "^NSEBANK"}.get(index)
+        df = yf.download(t, period="1d", interval="5m", progress=False, auto_adjust=True)
+        if df is None or len(df) < 6:
+            return None
+        close = df["Close"].squeeze()
+        pct = float(close.iloc[-1] / close.iloc[max(-13, -len(close))] - 1) * 100
+        cache.set(key, pct, 120)
+        return pct
+    except Exception:
+        return None
+
+
+def _hour_momentum_blocked(index, side):
+    """2026-10 audit of 86 resolved signals vs real 5m candles: last-hour momentum
+    agreeing with the side won 42% (n=67); against it 18% (n=11); flat 0% (n=8,
+    avg -17.9%). Intraday engines now need the last hour to agree."""
+    pct = _hour_momentum_pct(index)
+    if pct is None:
+        return False
+    agrees = pct >= _HOUR_MOM_MIN if side == "CE" else pct <= -_HOUR_MOM_MIN
+    if not agrees:
+        logger.info("[SECONDARY] hour-momentum guard: %s %s blocked - last hour %+.2f%%", index, side, pct)
+    return not agrees
+
+
+def _range_day_blocked(index):
+    """Breakout/breakdown engines lose on tight low-VIX range days (2026-10-07: NIFTY
+    22,547-22,717, VAL 'breakdown' fired 3x, all stopped). Missing data -> not blocked."""
+    try:
+        from optionchain.data_cache import get as _dc_get
+
+        d = _dc_get(index) or {}
+        spot, hi, lo = (float(d.get(k) or 0) for k in ("spot", "day_high", "day_low"))
+        vix = float(d.get("vix") or 99)
+        if not (spot and hi and lo and hi > lo):
+            return False
+        rng = (hi - lo) / spot * 100
+        if rng < _RANGE_DAY_MAX_PCT and vix < _RANGE_DAY_MAX_VIX:
+            logger.info("[SECONDARY] range-day guard: %s range %.2f%% VIX %.1f - breakout blocked", index, rng, vix)
+            return True
+    except Exception as exc:
+        logger.debug("[SECONDARY] range-day guard skipped for %s: %s", index, exc)
+    return False
+
+
+def _breakout_already_tried(index, side, strategy_source):
+    """One breakout idea per index+side per day unless the earlier one won."""
+    from accounts.models import TradeSignal
+    from django.utils import timezone as _tz
+
+    try:
+        return TradeSignal.objects.filter(
+            index=index, direction=side, strategy_source=strategy_source,
+            generated_at__date=_tz.localdate(),
+        ).exclude(outcome__in=("WIN_T1", "WIN_T2")).exists()
+    except Exception as exc:
+        logger.warning("[SECONDARY] repeat guard failed CLOSED for %s: %s", index, exc)
+        return True
 
 
 def _counter_trend_reversal_blocked(index, side):
@@ -312,6 +444,12 @@ def gate_allows_signal(index, side, strategy_source):
     Fails CLOSED on any data/exception (owner decision): a signal we don't fire
     is free; one fired on missing data is not. Secondary rows are evidence only.
     """
+    if strategy_source in _BLOCKED_SOURCES:
+        return False
+    if strategy_source == "VOLPROFILE" and (
+        _range_day_blocked(index) or _breakout_already_tried(index, side, strategy_source)
+    ):
+        return False
     if not _tape_alignment_ok(index, side):
         return False
     # Layer 0 — all engines (NIGHTPLAN/HARMONICS included).
@@ -321,9 +459,21 @@ def gate_allows_signal(index, side, strategy_source):
         return False
     if strategy_source in ("NIGHTPLAN", "HARMONICS"):
         return True
+    if strategy_source == "NEWS":
+        _n = datetime.datetime.now(pytz.timezone("Asia/Kolkata"))
+        if not _NEWS_WINDOW[0] <= _n.hour * 60 + _n.minute < _NEWS_WINDOW[1]:
+            logger.info("[SECONDARY] NEWS %s blocked - outside 09:45-14:30 window", index)
+            return False
+    if strategy_source in _MIDSESSION_ONLY:
+        _n = datetime.datetime.now(pytz.timezone("Asia/Kolkata"))
+        if not _MIDSESSION_START <= _n.hour * 60 + _n.minute < _MIDSESSION_END:
+            logger.info("[SECONDARY] %s %s blocked - outside 10:00-13:00 window", strategy_source, index)
+            return False
     # Intraday engines only — the loss audit behind it covered SCALP /
     # VOLPROFILE / SMARTMONEY / OCCHAIN; overnight theses were not in it.
     if _counter_trend_chase_blocked(index, side):
+        return False
+    if _hour_momentum_blocked(index, side):
         return False
     try:
         from marketdata.scalp_engine import _short_term_pct
@@ -422,6 +572,18 @@ def _gated_create(
         return False
     if qc["verdict"] == "CAUTION":
         reason += f" | AI caution: {qc['note']}"
+
+    # Same contract already called by another engine: keep this engine's row
+    # (per-engine record, confluence count) but tag it — no AutoTrade
+    # dispatch, no Telegram alert, left out of combined stats.
+    if strategy_source != "NIGHTPLAN":
+        try:
+            _first = _same_contract_signal(index, side, strike, strategy_source,
+                                           datetime.datetime.now(pytz.timezone("Asia/Kolkata")))
+        except Exception:
+            _first = None
+        if _first is not None:
+            reason = f"{DUP_CONTRACT_TAG}{_first.id} {_first.strategy_source}] " + reason
 
     TradeSignal.objects.create(
         index=index,
