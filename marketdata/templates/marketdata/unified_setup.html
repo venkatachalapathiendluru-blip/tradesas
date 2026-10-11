@@ -171,23 +171,33 @@
 .ctx-dir{font-size:11px;font-weight:700}
 .ctx-dir.bull{color:var(--green)}.ctx-dir.bear{color:var(--red)}.ctx-dir.neut{color:var(--amber)}
 .ctx-dir.stale{opacity:.6}
-.live-grp{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:20px;border:1px dashed color-mix(in srgb,var(--amber,#F59E0B) 45%,transparent);background:color-mix(in srgb,var(--amber,#F59E0B) 4%,transparent)}
-.live-grp-note{display:flex;gap:10px;align-items:flex-start;font-size:12.5px;line-height:1.55;color:var(--text-2,#CBD5E1);padding:4px 6px}
-.live-grp-note b{color:var(--text,#F1F5F9)}
-.live-grp-note{flex-wrap:wrap}.live-grp-note>div{flex:1 1 260px}
-.oh-card{padding:14px 16px;border-radius:18px;border:1px solid color-mix(in srgb,var(--green,#22C55E) 35%,transparent);background:color-mix(in srgb,var(--green,#22C55E) 4%,var(--bg-card,#101624))}
-.oh-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-.oh-title{font-size:13px;font-weight:700;color:var(--text,#F1F5F9)}
-.oh-badge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 9px;border-radius:999px;white-space:nowrap}
+/* Off-hours: one card, two parts (Valid now / Live only) */
+.oh-wrap{display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:20px;background:var(--bg-card,#101624);border:1px solid var(--border,rgba(255,255,255,.08));box-shadow:var(--shadow-card,none)}
+.oh-top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap;padding:2px 4px 4px}
+.oh-kicker{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--text-muted,#94A3B8)}
+.oh-kicker i{margin-right:4px}
+.oh-h{font-size:17px;font-weight:800;color:var(--text,#F1F5F9);margin-top:2px}
+.oh-legend{display:flex;gap:6px}
+.oh-badge{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;padding:4px 10px;border-radius:999px;white-space:nowrap;flex:0 0 auto}
 .oh-badge.fixed{background:color-mix(in srgb,var(--green,#22C55E) 15%,transparent);color:var(--green,#22C55E)}
-.oh-badge.live{background:color-mix(in srgb,var(--amber,#F59E0B) 16%,transparent);color:var(--amber,#F59E0B);flex:0 0 auto}
-.oh-facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--text-2,#CBD5E1);margin-bottom:10px}
-.oh-facts b{color:var(--text-muted,#94A3B8);font-weight:600;margin-right:4px}
-.oh-pivots{border:0!important;background:none!important;padding:0!important}
-.oh-pivots .ctx-pivots{flex:1 1 100%;min-width:0}
-.live-grp-note .lg-warn{display:block;margin-top:3px;color:var(--amber-txt,#F59E0B);font-weight:600}
+.oh-badge.live{background:color-mix(in srgb,var(--amber,#F59E0B) 16%,transparent);color:var(--amber,#F59E0B)}
+.oh-part,.live-grp{border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.oh-fixed{border:1px solid color-mix(in srgb,var(--green,#22C55E) 30%,transparent);background:color-mix(in srgb,var(--green,#22C55E) 4%,transparent)}
+.live-grp{border:1px solid color-mix(in srgb,var(--amber,#F59E0B) 32%,transparent);background:color-mix(in srgb,var(--amber,#F59E0B) 3%,transparent)}
+.oh-part-h{display:flex;align-items:flex-start;gap:10px;font-size:12.5px;line-height:1.5;color:var(--text-2,#CBD5E1)}
+.oh-part-h b{color:var(--text,#F1F5F9)}
+.oh-part-h .lg-warn{font-style:normal;font-weight:700;color:var(--amber-txt,#F59E0B)}
+.oh-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.oh-fact{padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--text,#FFFFFF) 3%,transparent);border:1px solid var(--border,rgba(255,255,255,.06))}
+.oh-fact span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--text-muted,#94A3B8)}
+.oh-fact b{font:700 14px 'JetBrains Mono',monospace;color:var(--text,#F1F5F9)}
+.oh-fact small{font-size:11px;margin-left:4px}.oh-fact small.up{color:var(--green,#22C55E)}.oh-fact small.dn{color:var(--red,#EF4444)}
+.oh-live-tag{font-style:normal;font-size:9px;font-weight:800;padding:1px 5px;border-radius:4px;margin-left:4px;background:color-mix(in srgb,var(--green,#22C55E) 18%,transparent);color:var(--green,#22C55E);vertical-align:1px}
+.oh-pivots{border:0!important;background:none!important;padding:0!important;margin:0!important;box-shadow:none!important}
+.oh-pivots .ctx-pivots{flex:1 1 100%;min-width:0;padding:0!important;border:0!important;background:none!important}
 .live-grp>.hero,.live-grp>.wr-context{margin:0!important}
-@media(max-width:768px){.live-grp{padding:8px;border-radius:14px}}.ctx-asof{font-weight:500;text-transform:none;letter-spacing:0;opacity:.75}
+.live-grp>.wr-context{padding-top:2px}
+@media(max-width:768px){.oh-wrap{padding:10px;gap:10px;border-radius:16px}.oh-part,.live-grp{padding:8px}.oh-legend{display:none}.oh-part-h{flex-direction:column;gap:6px}}.ctx-asof{font-weight:500;text-transform:none;letter-spacing:0;opacity:.75}
 .ctx-note.ctx-stale{margin-top:8px;line-height:1.5}.ctx-note.ctx-stale.warn{color:var(--amber-txt,#F59E0B);border-left:2px solid var(--amber,#F59E0B);padding-left:8px}
 .pg .ctx-bar:has(~ .ctx-stale) .ctx-fill{opacity:.55}
 .ctx-bar{display:flex;align-items:center;gap:5px}
@@ -1547,29 +1557,31 @@ setInterval(function () {
 </script>
 
 {% if engine_bias_ctx %}
-<!-- ═══ OFF-HOURS 1/2: VALID NOW — fixed until the open, safe to plan with ═══ -->
-<section class="oh-card oh-fixed" id="oh-fixed">
-  <div class="oh-head">
-    <span class="oh-badge fixed"><i class="bi bi-check2-circle"></i> Valid now</span>
-    <span class="oh-title">Fixed for {{ engine_bias_ctx.opens|cut:" at 9:15 AM" }}'s session — plan with these</span>
-  </div>
-  <div class="oh-facts">
-    <span><b>Expiry</b> {% if dte == 0 %}today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span>
-    <span><b>Opens</b> {{ engine_bias_ctx.opens }}</span>
-    <span><b>Levels from</b> {{ engine_bias_ctx.as_of }}</span>
-  </div>
-  <div class="ctx-strip oh-pivots">{% include "marketdata/_wr_pivots.html" %}</div>
-</section>
-
-<!-- ═══ OFF-HOURS 2/2: LIVE ONLY — last-session prices, all update from 9:15 ═══ -->
-<div class="live-grp" id="live-grp">
-  <div class="live-grp-note" role="note">
-    <span class="oh-badge live"><i class="bi bi-broadcast"></i> Live only</span>
+<!-- ═══ OFF-HOURS — one card, two parts: what holds now · what needs a live market ═══ -->
+<section class="oh-wrap" id="oh-wrap">
+  <header class="oh-top">
     <div>
-      <b>Works only when the market is live — these are {{ engine_bias_ctx.as_of }} prices.</b>
-      From {{ engine_bias_ctx.opens }} the premium, entry checks, VIX, PCR and the rest update live; the signal and engine scores refresh from 9:20 AM. The call can change — don't trade on it before then.
-      {% if engine_bias_ctx.conflict %}<span class="lg-warn">Right now {{ engine_bias_ctx.against }}.</span>{% endif %}
+      <div class="oh-kicker"><i class="bi bi-moon-stars"></i> Market closed · {{ selected_index }}</div>
+      <div class="oh-h">Before the open — opens {{ engine_bias_ctx.opens }}</div>
     </div>
+  </header>
+
+  <!-- Part 1 — valid now -->
+  <div class="oh-part oh-fixed" id="oh-fixed">
+    <div class="oh-part-h"><span class="oh-badge fixed">✓ Valid now</span><span>Plan with these — expiry and levels are fixed until the open; crude trades live</span></div>
+    <div class="oh-facts">
+      <div class="oh-fact"><span>Expiry</span><b>{% if dte == 0 %}Today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</b></div>
+      <div class="oh-fact"><span>Levels from</span><b>{{ engine_bias_ctx.as_of|capfirst }}</b></div>
+      {% if crude_oil %}<div class="oh-fact"><span>Crude <em class="oh-live-tag">live</em></span><b>{{ crude_oil.price|floatformat:1 }} <small class="{% if crude_oil.change_pct > 0 %}up{% elif crude_oil.change_pct < 0 %}dn{% endif %}">{{ crude_oil.trend }}{{ crude_oil.change_pct|floatformat:1|cut:"-" }}%</small></b></div>{% endif %}
+    </div>
+    <div class="ctx-strip oh-pivots">{% include "marketdata/_wr_pivots.html" %}</div>
+  </div>
+
+  <!-- Part 2 — live only -->
+  <div class="live-grp" id="live-grp">
+  <div class="oh-part-h live" role="note">
+    <span class="oh-badge live">● Live only</span>
+    <span><b>{{ engine_bias_ctx.as_of|capfirst }} prices — they update from {{ engine_bias_ctx.opens }}</b> (signal and scores from 9:20). The call can change; don't trade on it before then.{% if engine_bias_ctx.conflict %} <em class="lg-warn">Right now {{ engine_bias_ctx.against }}.</em>{% endif %}</span>
   </div>
 {% endif %}
 <!-- ═══════════════════════════════════════════════════════════════
@@ -1994,14 +2006,14 @@ window.focusExpiry=function(btn){
 <div class="kpi-meter">
   <div class="km" title="India VIX — the market's fear gauge. Under 15 = calm, cheaper options; over 20 = nervous, costly options.{% if vix_advice %} {{ vix_advice }}{% endif %}"><span class="km-lbl">VIX</span><span class="km-val" id="kpi-vix">{{ vix|default:"--" }}</span><span class="km-sub {% if vix_state == 'low' %}up{% elif vix_state == 'high' %}down{% else %}neutral{% endif %}">{% if vix_state == 'low' %}Calm{% elif vix_state == 'high' %}High fear{% else %}Normal{% endif %}</span></div>
   <div class="km km-accent" title="How far {{ index }} is likely to travel today, from VIX. Backtest 2011–2026: the median high-to-low range matched VIX ÷ √252 in every VIX regime, and the close stayed within this distance of the previous close on ~78% of days."><span class="km-lbl">Expected range</span><span class="km-val" id="kpi-exprange">{% if exp_range_pts %}{{ exp_range_pts }} pts{% else %}--{% endif %}</span><span class="km-sub neutral">{% if exp_range_pct %}≈ {{ exp_range_pct }}% today{% endif %}</span></div>
-  <div class="km" data-val="{{ dte }}" title="Days till expiry. 0 = options expire at 3:30 PM today (fast time decay)."><span class="km-lbl">DTE</span><div class="km-val" id="ai-dte">{{ dte }}</div><span class="km-sub {% if dte <= 1 %}down{% else %}neutral{% endif %}">{% if dte == 0 %}Expiry today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span></div>
+  <div class="km" data-val="{{ dte }}"{% if engine_bias_ctx %} hidden{% endif %} title="Days till expiry. 0 = options expire at 3:30 PM today (fast time decay)."><span class="km-lbl">DTE</span><div class="km-val" id="ai-dte">{{ dte }}</div><span class="km-sub {% if dte <= 1 %}down{% else %}neutral{% endif %}">{% if dte == 0 %}Expiry today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span></div>
   {% if iv_rank is not None %}<div class="km" title="Where today's VIX sits in its own 1-year range (0 = 1-year low, 100 = 1-year high). Low = option premiums are cheap for buyers."><span class="km-lbl">VIX rank · 1y</span><span class="km-val">{{ iv_rank }}%</span><span class="km-sub {% if iv_rank < 30 %}up{% elif iv_rank >= 70 %}down{% else %}neutral{% endif %}">{% if iv_rank < 30 %}Options cheap{% elif iv_rank >= 70 %}Options expensive{% else %}Fair price{% endif %}</span></div>{% endif %}
   <div class="km" title="Put/Call open-interest ratio. Describes positioning only — in our May–Sep 2026 option-chain backtest, 'PCR > 1 ⇒ up' was right 52% of days (no real edge), so it is not shown as bullish/bearish."><span class="km-lbl">PCR</span><span class="km-val" id="kpi-pcr">{{ pcr|default:"--" }}</span><span class="km-sub neutral" id="kpi-pcr-sub">{% if pcr %}{% if pcr >= 1.2 %}Put-heavy{% elif pcr <= 0.8 %}Call-heavy{% else %}Balanced{% endif %}{% endif %}</span></div>
   <div class="km" title="Strike where option buyers lose the most. Context only: in our May–Sep 2026 backtest NIFTY's expiry close moved toward max pain in just 8 of 36 cases (22%) — don't treat it as a target."><span class="km-lbl">Max pain</span><span class="km-val" id="kpi-maxpain">{{ max_pain|floatformat:0|default:"--" }}</span><span class="km-sub neutral">Context only</span></div>
   <div class="km" title="At-the-money strike — the strike closest to the current price."><span class="km-lbl">ATM</span><span class="km-val" id="kpi-atm">{{ atm|floatformat:0|default:"--" }}</span><span class="km-sub neutral">Nearest strike</span></div>
   <div class="km" title="Cost of buying the ATM call + ATM put together — the move the option market is pricing in until expiry."><span class="km-lbl">ATM straddle</span><span class="km-val" id="kpi-straddle">{% if straddle %}{{ straddle|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub neutral">CE <span id="kpi-ce-prem">{% if atm_ce_ltp %}{{ atm_ce_ltp|floatformat:1 }}{% else %}--{% endif %}</span> · PE <span id="kpi-pe-prem">{% if atm_pe_ltp %}{{ atm_pe_ltp|floatformat:1 }}{% else %}--{% endif %}</span></span></div>
   <div class="km" title="Bank Nifty — banks often lead the market mood."><span class="km-lbl">Bank Nifty</span><span class="km-val" id="kpi-banknifty">{% if banknifty %}{{ banknifty.price|floatformat:0 }}{% else %}--{% endif %}</span><span id="kpi-banknifty-sub" class="km-sub {% if banknifty and banknifty.color == 'bull' %}up{% elif banknifty and banknifty.color == 'bear' %}down{% else %}neutral{% endif %}">{% if banknifty %}{{ banknifty.trend }}{{ banknifty.change_pct|floatformat:1 }}%{% endif %}</span></div>
-  <div class="km" title="Crude oil — affects inflation and market mood."{% if not crude_oil %} hidden{% endif %}><span class="km-lbl">Crude</span><span class="km-val" id="kpi-crude">{% if crude_oil %}{{ crude_oil.price|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub {% if crude_oil and crude_oil.change_pct > 0 %}up{% elif crude_oil and crude_oil.change_pct < 0 %}down{% else %}neutral{% endif %}">{% if crude_oil %}{{ crude_oil.trend }}{{ crude_oil.change_pct|floatformat:1 }}%{% endif %}</span></div>
+  <div class="km" title="Crude oil — affects inflation and market mood."{% if not crude_oil or engine_bias_ctx %} hidden{% endif %}><span class="km-lbl">Crude</span><span class="km-val" id="kpi-crude">{% if crude_oil %}{{ crude_oil.price|floatformat:1 }}{% else %}--{% endif %}</span><span class="km-sub {% if crude_oil and crude_oil.change_pct > 0 %}up{% elif crude_oil and crude_oil.change_pct < 0 %}down{% else %}neutral{% endif %}">{% if crude_oil %}{{ crude_oil.trend }}{{ crude_oil.change_pct|floatformat:1 }}%{% endif %}</span></div>
 </div>
 
 <div class="ctx-strip" id="market-context-strip">
@@ -2034,7 +2046,7 @@ window.focusExpiry=function(btn){
   {% endif %}
 </div>
 </section>
-{% if engine_bias_ctx %}</div><!-- /live-grp -->{% endif %}
+{% if engine_bias_ctx %}</div><!-- /live-grp --></section><!-- /oh-wrap -->{% endif %}
 
 <!-- ═══ SIGNALS FIRST: strategy table → cross-index top buys → sniper & news ═══ -->
 {% if signal_cards %}
