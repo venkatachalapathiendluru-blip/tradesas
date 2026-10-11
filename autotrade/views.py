@@ -5567,3 +5567,16 @@ def user_admin_guide(request):
         "page_title": "User & Admin Guide",
         "users_data": users_data,
     })
+
+
+# ── Algo health (staff) — is the algo running, and is it any good? ──────────
+@login_required
+def algo_health(request):
+    if not request.user.is_staff:
+        return redirect("/autotrade/")
+    from .algo_health import build, replay
+
+    if request.GET.get("refresh") == "replay":
+        replay(refresh=True)
+        return redirect("algo_health")
+    return render(request, "autotrade/algo_health.html", {"h": build()})

@@ -205,6 +205,7 @@ urlpatterns = [
     path("api/portfolio-optimize/", views.api_portfolio_optimize, name="api_portfolio_optimize"),
     # ── Phase 6: Risk Dashboard + Conditional Orders + Attribution ──────────
     path("risk/", views.risk_dashboard, name="risk_dashboard"),
+    path("health/", views.algo_health, name="algo_health"),
     path("api/risk-summary/", views.api_risk_summary, name="api_risk_summary"),
     path("api/performance-attribution/", views.api_performance_attribution, name="api_performance_attribution"),
     # ── Phase 7: Scalp Scanner + Smart Alerts + API Key Management ──────────

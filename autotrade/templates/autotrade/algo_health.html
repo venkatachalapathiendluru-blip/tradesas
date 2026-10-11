@@ -1,0 +1,125 @@
+{% extends "marketdata/base_trading.html" %}
+{% block title %}Algo Health — StrykeX{% endblock %}
+
+{% block extra_css %}
+.ah{max-width:1200px;margin:0 auto;padding:18px 0 40px}
+.ah-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.ah-title{font-size:22px;font-weight:800;color:var(--text,#F1F5F9)}
+.ah-sub{font-size:12px;color:var(--text-muted,#94A3B8);margin-top:2px}
+.ah-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700}
+.ah-pill.ok{background:rgba(34,197,94,.12);color:var(--green,#22C55E)}
+.ah-pill.bad{background:rgba(239,68,68,.12);color:var(--red,#EF4444)}
+.ah-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.ah-kpi,.ah-card{background:var(--bg-card,#101624);border:1px solid var(--border,rgba(255,255,255,.07));border-radius:12px}
+.ah-kpi{padding:14px 16px}
+.ah-kv{font:800 22px 'JetBrains Mono',monospace;color:var(--text,#F1F5F9)}
+.ah-kl{font-size:10.5px;color:var(--text-muted,#94A3B8);text-transform:uppercase;letter-spacing:.5px;margin-top:3px}
+.ah-card{padding:16px;margin-bottom:16px;overflow-x:auto}
+.ah-card h2{font-size:14px;font-weight:800;margin:0 0 4px;color:var(--text,#F1F5F9)}
+.ah-card .ah-note{font-size:11.5px;color:var(--text-muted,#94A3B8);margin:0 0 12px;line-height:1.5}
+.ah-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.ah-t th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--text-muted,#94A3B8);padding:6px 8px;border-bottom:1px solid var(--border,rgba(255,255,255,.07));background:none!important}
+.ah-t td{padding:8px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));color:var(--text-2,#CBD5E1);vertical-align:top}
+.ah-t td.n{font-family:'JetBrains Mono',monospace;text-align:right;white-space:nowrap}
+.ah-t th.n{text-align:right}
+.ah-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:middle}
+.ah-dot.ok{background:var(--green,#22C55E);box-shadow:0 0 0 3px rgba(34,197,94,.15)}
+.ah-dot.idle{background:#64748B}
+.ah-dot.down{background:var(--red,#EF4444);box-shadow:0 0 0 3px rgba(239,68,68,.18);animation:ahP 1.4s infinite}
+@keyframes ahP{50%{opacity:.35}}
+.ah-stage{font-size:10.5px;font-weight:800;padding:3px 8px;border-radius:6px;letter-spacing:.4px}
+.ah-stage.LIVE{background:rgba(34,197,94,.14);color:var(--green,#22C55E)}
+.ah-stage.PAPER{background:rgba(59,130,246,.14);color:var(--blue,#3B82F6)}
+.ah-stage.SHADOW{background:rgba(148,163,184,.14);color:#94A3B8}
+.pos{color:var(--green,#22C55E)!important}.neg{color:var(--red,#EF4444)!important}
+.ah-why{font-size:11.5px;color:var(--text-muted,#94A3B8);max-width:420px}
+.ah-two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ah-alert{font:12px 'JetBrains Mono',monospace;color:var(--text-2,#CBD5E1);padding:6px 0;border-bottom:1px solid var(--border,rgba(255,255,255,.05))}
+.ah-btn{font-size:12px;font-weight:700;color:var(--blue,#3B82F6);text-decoration:none}
+@media (max-width:900px){.ah-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ah-two{grid-template-columns:1fr}}
+{% endblock %}
+
+{% block content %}
+<div class="ah">
+  <div class="ah-head">
+    <div>
+      <div class="ah-title">Algo Health</div>
+      <div class="ah-sub">{{ h.now }} · {% if h.hb.market_open %}market open{% else %}market closed — intraday jobs idle{% endif %}</div>
+    </div>
+    {% if h.hb.down %}<span class="ah-pill bad">● {{ h.hb.down }} job{{ h.hb.down|pluralize }} down</span>
+    {% else %}<span class="ah-pill ok">● All jobs running</span>{% endif %}
+  </div>
+
+  <div class="ah-grid">
+    <div class="ah-kpi"><div class="ah-kv">{{ h.positions.open }}</div><div class="ah-kl">Open positions</div></div>
+    <div class="ah-kpi"><div class="ah-kv">{{ h.positions.today }}</div><div class="ah-kl">Trades today ({{ h.positions.live_today }} live)</div></div>
+    <div class="ah-kpi"><div class="ah-kv {% if h.positions.closed_today_pnl > 0 %}pos{% elif h.positions.closed_today_pnl < 0 %}neg{% endif %}">₹{{ h.positions.closed_today_pnl }}</div><div class="ah-kl">Closed P&amp;L today</div></div>
+    <div class="ah-kpi"><div class="ah-kv">{{ h.engines.global.1 }}</div><div class="ah-kl">Graded signals (90 d)</div></div>
+  </div>
+
+  <div class="ah-two">
+    <div class="ah-card">
+      <h2>Jobs</h2>
+      <p class="ah-note">Heartbeats written by each job. The external cron check (every 2 min) alerts on Telegram when Daphne, Celery, beat or Redis stop.</p>
+      <table class="ah-t no-vb">
+        <tr><th>Job</th><th>Last run</th><th class="n">Stale after</th></tr>
+        {% for r in h.hb.rows %}
+        <tr><td><span class="ah-dot {{ r.state }}"></span>{{ r.label }}</td><td>{{ r.age }}{% if r.state == "idle" %} · idle{% endif %}</td><td class="n">{{ r.stale_min }} min</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    <div class="ah-card">
+      <h2>Recent alerts</h2>
+      <p class="ah-note">From logs/healthcheck.log (newest first).</p>
+      {% for a in h.alerts %}<div class="ah-alert">{{ a }}</div>{% empty %}<div class="ah-note">No alerts recorded.</div>{% endfor %}
+    </div>
+  </div>
+
+  <div class="ah-card">
+    <h2>Engines</h2>
+    <p class="ah-note">SHADOW engines are graded but never traded. PAPER earns LIVE with ≥ 60 paper trades, net &gt; 0, profit factor ≥ 1.3 and drawdown ≤ 40 % of gross profit. Win chance is calibrated from the engine's own graded record, shrunk toward the all-engine rate.</p>
+    <table class="ah-t no-vb">
+      <tr><th>Engine</th><th>Stage</th><th class="n">Graded</th><th class="n">Avg %</th><th class="n">PF</th><th class="n">Paper trades</th><th class="n">Paper net</th><th class="n">Win chance</th><th>Why</th></tr>
+      {% for e in h.engines.rows %}
+      <tr>
+        <td><b>{{ e.engine }}</b></td>
+        <td><span class="ah-stage {{ e.stage }}">{{ e.stage }}</span></td>
+        <td class="n">{{ e.sig_n|default_if_none:"—" }}</td>
+        <td class="n {% if e.sig_avg > 0 %}pos{% elif e.sig_avg < 0 %}neg{% endif %}">{{ e.sig_avg|default_if_none:"—" }}</td>
+        <td class="n">{{ e.sig_pf|default_if_none:"—" }}</td>
+        <td class="n">{{ e.paper_n|default_if_none:"—" }}</td>
+        <td class="n {% if e.paper_net > 0 %}pos{% elif e.paper_net < 0 %}neg{% endif %}">{% if e.paper_net is not None %}₹{{ e.paper_net }}{% else %}—{% endif %}</td>
+        <td class="n">{% if e.win_p is not None %}{{ e.win_p }}%{% else %}—{% endif %}</td>
+        <td class="ah-why">{{ e.reason }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="ah-two">
+    <div class="ah-card">
+      <h2>Exit rules replay · last 30 days</h2>
+      <p class="ah-note">Real signals re-run on recorded 5-min premiums, with bid/ask fills, stop slippage and charges per lot. Approximate — moves between marks are missed. {% if h.replay.at %}Computed {{ h.replay.at }} · {% endif %}<a class="ah-btn" href="?refresh=replay">Recompute</a></p>
+      <table class="ah-t no-vb">
+        <tr><th>Rules</th><th class="n">Trades</th><th class="n">Win %</th><th class="n">Net ₹</th><th class="n">PF</th><th class="n">Max DD ₹</th></tr>
+        {% for r in h.replay.rows %}
+        <tr><td>{{ r.preset }}</td><td class="n">{{ r.n|default:0 }}</td><td class="n">{{ r.win_rate|default:"—" }}</td>
+          <td class="n {% if r.net_rs > 0 %}pos{% elif r.net_rs < 0 %}neg{% endif %}">{{ r.net_rs|default:"—" }}</td>
+          <td class="n">{{ r.pf|default:"—" }}</td><td class="n">{{ r.max_dd_rs|default:"—" }}</td></tr>
+        {% empty %}<tr><td colspan="6">{{ h.replay.error|default:"No replayable signals." }}</td></tr>{% endfor %}
+      </table>
+    </div>
+    <div class="ah-card">
+      <h2>Win chance by time and VIX</h2>
+      <p class="ah-note">A trade is skipped only when a cell has ≥ 20 graded signals and a win chance under 40 %. Smaller cells are shown, not enforced.</p>
+      <table class="ah-t no-vb">
+        <tr><th>Engine</th><th>Time</th><th>VIX</th><th class="n">Wins / n</th><th class="n">Win chance</th></tr>
+        {% for c in h.engines.cells|slice:":14" %}
+        <tr><td>{{ c.engine }}</td><td>{{ c.hour }}</td><td>{{ c.vix }}</td><td class="n">{{ c.wins }} / {{ c.n }}</td>
+          <td class="n {% if c.n >= 20 and c.p < 40 %}neg{% endif %}">{{ c.p }}%</td></tr>
+        {% empty %}<tr><td colspan="5">No graded signals yet.</td></tr>{% endfor %}
+      </table>
+    </div>
+  </div>
+</div>
+{% endblock %}
