@@ -1309,3 +1309,12 @@ PAPER_ALGO_TEST = {"user": "venkat", "start": "2026-10-09", "end": "2026-11-09"}
 
 # Paper trades fill at bid/ask + stop slippage (autotrade/services/paper_fill.py)
 PAPER_FILL_REALISM = os.getenv("PAPER_FILL_REALISM", "1") != "0"
+
+# Engine stages (autotrade/services/engine_stage.py). Real money needs an engine
+# in LIVE stage; until its paper record meets the go-live rules, the owner can
+# unlock named engines here — a deliberate, visible switch, empty by default:
+#   ENGINE_LIVE=TREND            (comma-separated; only these may place live orders)
+ENGINE_STAGE_OVERRIDES = {
+    e.strip().upper(): "LIVE"
+    for e in os.getenv("ENGINE_LIVE", "").split(",") if e.strip()
+}
