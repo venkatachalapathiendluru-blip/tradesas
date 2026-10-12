@@ -12069,7 +12069,7 @@ def unified_daily_setup(request):
     # card on the page reads the same numbers. Display / entry-checks only.
     _closed_global_bias = None
     _closed_news_lean = None
-    _gift_is_real = False     # True when gift_nifty_pct is real GIFT Nifty (Upstox)
+    _gift_is_real = False     # True when gift_nifty_pct is real GIFT Nifty (NSE IX / Upstox)
     try:
         import pytz as _pz_cl, datetime as _dt_cl
         _cl_now = _dt_cl.datetime.now(_pz_cl.timezone("Asia/Kolkata"))

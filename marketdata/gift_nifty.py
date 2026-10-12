@@ -37,24 +37,60 @@ def _get(path, params=None):
     return _session().get(f"https://api.upstox.com/v2/{path}", params=params, headers=hdrs, timeout=8).json()
 
 
+NSEIX_URL = "https://www.nseix.com/api/market-rate?type=derivatives"
+
+
+def _nseix_quote():
+    """Near-month GIFT Nifty future from NSE IX's own public market-rate feed.
+
+    Upstox's GIFT feed stops around midnight IST (2026-10-12: last trade Fri
+    23:58 while GIFT traded until 02:30), so the exchange's feed is primary."""
+    import requests
+
+    r = requests.get(NSEIX_URL, timeout=8, headers={
+        "User-Agent": "Mozilla/5.0", "Accept": "application/json", "Referer": "https://www.nseix.com/"})
+    rows = [x for x in (r.json() or {}).get("data") or []
+            if x.get("SYMBOL") == "NIFTY" and x.get("INSTRUMENTTYPE") == "FUTIDX" and x.get("LASTPRICE")]
+    if not rows:
+        return None
+    # Near month = earliest expiry (the GIFT Nifty quote everyone shows)
+    row = min(rows, key=lambda x: _dt.datetime.strptime(x["EXPIRYDATE"], "%d-%b-%Y"))
+    at = IST.localize(_dt.datetime.strptime(row["TIMESTMP"], "%d-%b-%Y %H:%M:%S")) if row.get("TIMESTMP") else None
+    return {"price": float(row["LASTPRICE"]), "day_chg": float(row.get("DAYCHANGE_1") or row.get("DAYCHANGE") or 0),
+            "at": at, "feed": "NSE IX"}
+
+
+def _upstox_quote():
+    raw = _get("market-quote/quotes", [("instrument_key", KEY)])
+    q = next(iter((raw or {}).get("data", {}).values()), None)
+    if not q or not q.get("last_price"):
+        return None
+    ltt = q.get("last_trade_time")
+    at = _dt.datetime.fromtimestamp(int(ltt) / 1000, IST) if ltt else None
+    return {"price": float(q["last_price"]), "day_chg": float(q.get("net_change") or 0), "at": at, "feed": "Upstox"}
+
+
 def live_quote():
-    """{price, day_chg, at (IST datetime of last trade)} or None."""
-    hit = cache.get("gift_nifty:quote:v1")
+    """{price, day_chg, at (IST datetime of last trade), feed} or None.
+
+    NSE IX first; Upstox as fallback; whichever traded more recently wins."""
+    hit = cache.get("gift_nifty:quote:v2")
     if hit:
         return hit
-    try:
-        raw = _get("market-quote/quotes", [("instrument_key", KEY)])
-        q = next(iter((raw or {}).get("data", {}).values()), None)
-        if not q or not q.get("last_price"):
-            return None
-        ltt = q.get("last_trade_time")
-        at = _dt.datetime.fromtimestamp(int(ltt) / 1000, IST) if ltt else None
-        out = {"price": float(q["last_price"]), "day_chg": float(q.get("net_change") or 0), "at": at}
-        cache.set("gift_nifty:quote:v1", out, QUOTE_TTL)
-        return out
-    except Exception as exc:
-        logger.debug("GIFT Nifty quote failed: %s", exc)
+    found = []
+    for fn in (_nseix_quote, _upstox_quote):
+        try:
+            q = fn()
+            if q:
+                found.append(q)
+        except Exception as exc:
+            logger.debug("GIFT Nifty quote via %s failed: %s", fn.__name__, exc)
+    if not found:
         return None
+    floor = IST.localize(_dt.datetime(2000, 1, 1))
+    out = max(found, key=lambda q: q["at"] or floor)
+    cache.set("gift_nifty:quote:v2", out, QUOTE_TTL)
+    return out
 
 
 def price_at(ts):
@@ -93,5 +129,5 @@ def since_close(close_ts):
         "price": round(q["price"], 1), "ref": round(ref, 1), "pts": round(pts, 1),
         "pct": round(pts / ref * 100, 2), "day_chg": q["day_chg"],
         "at": at, "at_label": at.strftime("%a %d %b %H:%M") if at else "",
-        "source": "GIFT Nifty (Upstox)",
+        "source": f"GIFT Nifty ({q.get('feed', 'Upstox')})",
     }

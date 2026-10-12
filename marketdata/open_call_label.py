@@ -35,7 +35,7 @@ def apply(p, news_lean=None):
     else:
         label = "GAP-UP EXPECTED" if up else "GAP-DOWN EXPECTED"
     src = ((p.get("gift_nifty") or {}).get("source") or "")
-    if "Upstox" in src:
+    if src.startswith("GIFT Nifty ("):
         notes = ["From real GIFT Nifty since India's close — it already prices the US session, news and Asia."]
     else:
         notes = ["From US futures since the close only — not the GIFT Nifty quote, and the news is not in "

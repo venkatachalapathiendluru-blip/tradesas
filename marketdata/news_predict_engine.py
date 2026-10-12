@@ -160,7 +160,7 @@ def _since_close_futures(index):
             if c["name"] == n and (c.get("moved") or n not in ("Nikkei 225", "Hang Seng"))
         ],
     }
-    # overnight_monitor already swaps in real GIFT Nifty (Upstox) when available
+    # overnight_monitor already swaps in real GIFT Nifty (NSE IX / Upstox) when available
     res["implied_us"] = mon.get("implied_us_pct", res["implied"])
     if mon.get("gift"):
         res["gift"] = mon["gift"]
@@ -292,7 +292,7 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
                         futures[k]["trend"] = "▲" if pct > 0 else "▼" if pct < 0 else "—"
                 if sc.get("gift"):
                     # Real GIFT Nifty move since India's close (marketdata/gift_nifty.py)
-                    gift_pct, gift_is_estimate, gift_src = sc["implied"], False, "GIFT Nifty (Upstox)"
+                    gift_pct, gift_is_estimate, gift_src = sc["implied"], False, sc["gift"].get("source") or "GIFT Nifty"
                 elif gift_pct is None or gift_is_estimate:
                     gift_pct, gift_is_estimate, gift_src = sc["implied"], True, "Since-close est."
                 futures_basis = f"since India close ({sc['since']})"
