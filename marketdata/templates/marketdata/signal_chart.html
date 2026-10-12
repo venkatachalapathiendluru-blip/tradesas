@@ -259,7 +259,7 @@
     <span class="sc-leg"><span style="color:light-dark(#B91C1C,#EF4444);font-size:13px">▼</span> PE (red = put)</span>
     <span class="sc-leg"><span style="font-size:10px">▲T1&nbsp;▲T2</span> Win — bright arrow</span>
     <span class="sc-leg"><span style="font-size:11px">●</span> SL Hit — dim circle</span>
-    <span class="sc-leg"><span style="font-size:11px;opacity:.5">●</span> Expired — faded circle</span>
+    <span class="sc-leg"><span style="font-size:11px;opacity:.5">●</span> Exit at time — faded circle (green profit / red loss)</span>
     <span class="sc-leg" id="vp-legend" style="display:none">
       <span style="display:inline-block;width:10px;height:10px;background:#EAB308;border-radius:2px;opacity:.8"></span> POC
       <span style="display:inline-block;width:10px;height:10px;background:#14B8A6;border-radius:2px;opacity:.6;margin-left:6px"></span> Value Area
@@ -696,7 +696,8 @@
       WIN_T2: { lbl:'★★ T2 Hit', bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
       WIN_T1: { lbl:'★ T1 Hit',  bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
       LOSS:   { lbl:'✗ SL Hit',  bg:'rgba(239,68,68,.18)',   fg:'#EF4444' },
-      EXPIRED:{ lbl:'Expired',   bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' },
+      EXPIRED: sig.pnl > 0 ? { lbl:'Profit at exit', bg:'rgba(34,197,94,.18)', fg:'#22C55E' }
+                           : { lbl:'Loss at exit',   bg:'rgba(239,68,68,.18)', fg:'#EF4444' },
       PENDING:{ lbl:'Open',      bg:'rgba(96,165,250,.15)',  fg:'#60A5FA' },
     }[sig.outcome] || { lbl:sig.outcome, bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' };
     var pnlStr = sig.pnl !== 0 ? (sig.pnl > 0 ? ' +' : ' ') + sig.pnl + '%' : '';
@@ -803,8 +804,8 @@
     document.getElementById('sd-t2').textContent     = sig.target2;
     document.getElementById('sd-conf').textContent   = sig.conf + '%';
     const outEl  = document.getElementById('sd-out');
-    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:'Expired', PENDING:'Open'};
-    const cssCls = {WIN_T2:'win2',       WIN_T1:'win1',     LOSS:'loss',     EXPIRED:'neut',   PENDING:'neut'};
+    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:(sig.pnl > 0 ? 'Profit at exit' : 'Loss at exit'), PENDING:'Open'};
+    const cssCls = {WIN_T2:'win2',       WIN_T1:'win1',     LOSS:'loss',     EXPIRED:(sig.pnl > 0 ? 'win1' : 'loss'), PENDING:'neut'};
     outEl.textContent  = (labels[sig.outcome] || sig.outcome) + (sig.pnl !== 0 ? '  ' + (sig.pnl > 0 ? '+' : '') + sig.pnl + '%' : '');
     outEl.className    = 'sc-strip-out ' + (cssCls[sig.outcome] || 'neut');
     document.getElementById('sc-strip').classList.add('show');

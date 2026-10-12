@@ -1634,7 +1634,7 @@ window.focusExpiry=function(btn){
     <span class="hs-dot"></span>
     <strong>Market closed</strong>
     <span style="font-size:11px;color:var(--text-muted)">· Showing last signal · {{ st.db_date }}</span>
-    <span class="so {{ st.db_outcome|lower }}" style="margin-left:auto">{% if st.db_outcome == 'WIN_T1' %}T1 Hit{% elif st.db_outcome == 'WIN_T2' %}T2 Hit{% elif st.db_outcome == 'LOSS' %}Loss{% elif st.db_outcome == 'EXPIRED' %}Expired{% else %}Open{% endif %}</span>
+    <span class="so {% if st.db_outcome == 'EXPIRED' %}{% if 'Profit' in st.db_outcome_label %}win_t1{% else %}loss{% endif %}{% else %}{{ st.db_outcome|lower }}{% endif %}" style="margin-left:auto">{{ st.db_outcome_label|default:"Open" }}</span>
   </div>
   {% elif st.premarket_mode %}
   <div class="hero-status is-pre">
@@ -2287,7 +2287,6 @@ window.sgtSummarize();
       <div class="stat-nub g"><span class="sn-val">{{ signal_stats.win_rate|floatformat:0|default:0 }}%</span><span class="sn-lbl">Trend WR</span></div>
       <div class="stat-nub g"><span class="sn-val">{{ signal_stats.wins|default:0 }}</span><span class="sn-lbl">Wins</span></div>
       <div class="stat-nub r"><span class="sn-val">{{ signal_stats.losses|default:0 }}</span><span class="sn-lbl">Losses</span></div>
-      <div class="stat-nub n"><span class="sn-val">{{ signal_stats.expired|default:0 }}</span><span class="sn-lbl">Expired</span></div>
       <div class="stat-nub n"><span class="sn-val">{% if signal_stats.avg_pnl is not None %}{{ signal_stats.avg_pnl|floatformat:1 }}%{% else %}—{% endif %}</span><span class="sn-lbl">Avg P&amp;L</span></div>
     </div>
     <!-- Per-strategy 30-day scorecard (rebuilt by upSigHist) -->
@@ -2320,7 +2319,6 @@ window.sgtSummarize();
         <option value="win">Wins</option>
         <option value="loss">Losses</option>
         <option value="active">Open</option>
-        <option value="neut">Expired</option>
       </select>
     </div>
     <p class="sig-day-note" id="sig-day-note" aria-live="polite"></p>
@@ -2746,7 +2744,6 @@ if (window.lucide) window.lucide.createIcons();
       html+='<div class="stat-nub g"><span class="sn-val">'+(ss.win_rate||0)+'%</span><span class="sn-lbl">Trend WR</span></div>';
       html+='<div class="stat-nub g"><span class="sn-val">'+(ss.wins||0)+'</span><span class="sn-lbl">Wins</span></div>';
       html+='<div class="stat-nub r"><span class="sn-val">'+(ss.losses||0)+'</span><span class="sn-lbl">Losses</span></div>';
-      html+='<div class="stat-nub n"><span class="sn-val">'+(ss.expired||0)+'</span><span class="sn-lbl">Expired</span></div>';
       html+='<div class="stat-nub n"><span class="sn-val">'+(ss.avg_pnl!==undefined&&ss.avg_pnl!==null?ss.avg_pnl+"%":"—")+'</span><span class="sn-lbl">Avg P&amp;L</span></div>';
       strip.innerHTML=html;
     }

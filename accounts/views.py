@@ -22,6 +22,7 @@ from django_ratelimit.decorators import ratelimit
 
 from .models import UserProfile, Subscription, TradeSignal, APIToken
 from . import pin_security
+from accounts.signal_grading import is_loss as _sg_is_loss, is_win as _sg_is_win, outcome_view as _sg_outcome_view
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,10 @@ def public_signals_preview(request):
     }
     data = []
     for s in signals:
-        lbl, css = oc_map.get(s.outcome, ("—", "neut"))
+        lbl, css = (_sg_outcome_view(s.outcome, s.pnl_pct) if s.outcome == "EXPIRED"
+                    else oc_map.get(s.outcome, ("—", "neut")))
+        if s.outcome == "EXPIRED":
+            css = "win" if css.startswith("win") else "loss"
         pnl = round(float(s.pnl_pct), 1) if s.pnl_pct is not None else None
         # Sanity guard: a resolution computed against bad data (e.g. the
         # pre-rescale stale-level signals) can claim ±100% — never show an
@@ -961,9 +965,10 @@ def _today_signal_stats(index):
         today = timezone.localdate()
         signals = TradeSignal.objects.filter(index=index, generated_at__date=today)
         total = signals.count()
-        wins = signals.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-        losses = signals.filter(outcome="LOSS").count()
-        expired = signals.filter(outcome="EXPIRED").count()
+        _rows = list(signals.values_list("outcome", "pnl_pct"))
+        wins = sum(1 for o, p in _rows if _sg_is_win(o, p))
+        losses = sum(1 for o, p in _rows if _sg_is_loss(o, p))
+        expired = 0   # time exits count as wins/losses by their P&L
         pending = signals.filter(outcome="PENDING").count()
         resolved_to_date = wins + losses + expired
         win_rate = (
@@ -2003,9 +2008,10 @@ def performance_analytics(request):
     )
 
     total = resolved.count()
-    wins = resolved.filter(outcome__in=["WIN_T1", "WIN_T2"]).count()
-    losses = resolved.filter(outcome="LOSS").count()
-    expired = resolved.filter(outcome="EXPIRED").count()
+    _rows = list(resolved.values_list("outcome", "pnl_pct"))
+    wins = sum(1 for o, p in _rows if _sg_is_win(o, p))
+    losses = sum(1 for o, p in _rows if _sg_is_loss(o, p))
+    expired = 0   # time exits count as wins/losses by their P&L
     win_rate = round(wins / total * 100, 1) if total else 0
 
     avg_win_pnl = (
@@ -2741,12 +2747,14 @@ def signals_page(request):
     if _side_f in ("CE", "PE"):
         _hist_qs = _hist_qs.filter(direction=_side_f)
     _result_f = request.GET.get("result", "").strip().lower()
+    from django.db.models import Q as _Q
+
+    # A time exit (EXPIRED) is a win or a loss by its P&L — no separate bucket
     if _result_f == "win":
-        _hist_qs = _hist_qs.filter(outcome__in=["WIN_T1", "WIN_T2"])
+        _hist_qs = _hist_qs.filter(_Q(outcome__in=["WIN_T1", "WIN_T2"]) | _Q(outcome="EXPIRED", pnl_pct__gt=0))
     elif _result_f == "loss":
-        _hist_qs = _hist_qs.filter(outcome="LOSS")
-    elif _result_f == "expired":
-        _hist_qs = _hist_qs.filter(outcome="EXPIRED")
+        _hist_qs = _hist_qs.filter(_Q(outcome="LOSS") | _Q(outcome="EXPIRED", pnl_pct__lte=0)
+                                   | _Q(outcome="EXPIRED", pnl_pct__isnull=True))
     elif _result_f == "active":
         _hist_qs = _hist_qs.filter(outcome="PENDING")
     _q_f = request.GET.get("q", "").strip()
@@ -2813,7 +2821,7 @@ def signals_page(request):
         pop_resolved = [r for r in pop_rows if r["outcome"] != "PENDING"]
         pop_wins = sum(1 for r in pop_resolved if r["is_win"])
         pop_losses = sum(1 for r in pop_resolved if r["is_loss"])
-        pop_expired = sum(1 for r in pop_resolved if r["outcome"] == "EXPIRED")
+        pop_expired = 0   # time exits are already in wins/losses (is_win / is_loss)
         pop_pnls = [
             r["pnl_pct"] for r in pop_resolved if r["pnl_pct"] is not None
         ]
@@ -2897,13 +2905,13 @@ def signals_page(request):
             "vix": round(h.vix or 0, 1),
             "pcr": round(h.pcr or 0, 2),
             "outcome": h.outcome,
-            "outcome_css": "neut" if _sg_ungraded(h) else _OUT_CSS.get(h.outcome, "neut"),
-            "outcome_label": "Not graded" if _sg_ungraded(h) else _OUT_LBL.get(h.outcome, h.outcome or "—"),
+            "outcome_css": "neut" if _sg_ungraded(h) else (_sg_outcome_view(h.outcome, h.pnl_pct)[1] if h.outcome == "EXPIRED" else _OUT_CSS.get(h.outcome, "neut")),
+            "outcome_label": "Not graded" if _sg_ungraded(h) else (_sg_outcome_view(h.outcome, h.pnl_pct)[0] if h.outcome == "EXPIRED" else _OUT_LBL.get(h.outcome, h.outcome or "—")),
             "pnl_pct": pnl,
             "exit_price": h.exit_price,
             "note": (h.resolution_note or h.failure_reason or "")[:120],
-            "is_win": h.outcome in ("WIN_T1", "WIN_T2"),
-            "is_loss": h.outcome == "LOSS",
+            "is_win": _sg_is_win(h.outcome, h.pnl_pct),
+            "is_loss": _sg_is_loss(h.outcome, h.pnl_pct),
         }
 
     all_rows = [_make_row(h) for h in historical]
@@ -3056,8 +3064,7 @@ def signals_page(request):
             _seen_dates[dk]["wins"] += 1
         if r["is_loss"]:
             _seen_dates[dk]["losses"] += 1
-        if r["outcome"] == "EXPIRED":
-            _seen_dates[dk]["expired"] += 1
+        # (time exits are counted in wins/losses above)
         if r["outcome"] == "PENDING":
             _seen_dates[dk]["actives"] += 1
 
@@ -3759,9 +3766,9 @@ def admin_pnl(request):
     WIN = ("WIN_T1", "WIN_T2")
 
     def _signal_block(rows):
-        wins = sum(1 for r in rows if r["outcome"] in WIN)
-        losses = sum(1 for r in rows if r["outcome"] == "LOSS")
-        expired = sum(1 for r in rows if r["outcome"] == "EXPIRED")
+        wins = sum(1 for r in rows if _sg_is_win(r["outcome"], r["pnl_pct"]))
+        losses = sum(1 for r in rows if _sg_is_loss(r["outcome"], r["pnl_pct"]))
+        expired = 0   # time exits count as wins/losses by their P&L
         pending = sum(1 for r in rows if r["outcome"] == "PENDING")
         resolved = [r["pnl_pct"] for r in rows if r["pnl_pct"] is not None]
         decided = wins + losses
@@ -3811,8 +3818,8 @@ def admin_pnl(request):
             "entry": f"{r['entry_lo']:.1f}–{r['entry_hi']:.1f}" if r["entry_lo"] and r["entry_hi"] else "—",
             "target1": r["target1"], "stop_loss": r["stop_loss"],
             "confidence": r["confidence"] or "—",
-            "outcome_css": OUTCOME_CSS.get(r["outcome"], "neut"),
-            "outcome_label": OUTCOME_LABEL.get(r["outcome"], r["outcome"] or "—"),
+            "outcome_css": _sg_outcome_view(r["outcome"], r["pnl_pct"])[1] if r["outcome"] == "EXPIRED" else OUTCOME_CSS.get(r["outcome"], "neut"),
+            "outcome_label": _sg_outcome_view(r["outcome"], r["pnl_pct"])[0] if r["outcome"] == "EXPIRED" else OUTCOME_LABEL.get(r["outcome"], r["outcome"] or "—"),
             "pnl_pct": round(r["pnl_pct"], 1) if r["pnl_pct"] is not None else None,
         })
 

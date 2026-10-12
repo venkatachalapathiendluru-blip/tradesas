@@ -558,7 +558,7 @@ body{font-family:'Inter',system-ui,sans-serif}
           <span>{% if st.from_db %}Last signal · {{ st.db_date }}{% else %}Trade plan{% endif %}</span>
           {% if st.from_db and st.db_outcome %}
           <span class="sp-out {% if st.db_outcome == 'WIN_T1' or st.db_outcome == 'WIN_T2' %}win{% elif st.db_outcome == 'LOSS' %}loss{% else %}neut{% endif %}">
-            {% if st.db_outcome == 'WIN_T2' %}T2 hit{% elif st.db_outcome == 'WIN_T1' %}T1 hit{% elif st.db_outcome == 'LOSS' %}Loss{% elif st.db_outcome == 'EXPIRED' %}Expired{% else %}Open{% endif %}
+            {{ st.db_outcome_label|default:"Open" }}
           </span>
           {% endif %}
         </div>

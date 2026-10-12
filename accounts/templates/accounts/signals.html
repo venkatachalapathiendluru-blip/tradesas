@@ -521,7 +521,7 @@
     <div class="sl-ix-chip">
       <span class="ix-n">{{ s.index }}</span>
       <span class="ix-pnl {% if s.total_pnl >= 0 %}g{% else %}r{% endif %}">{% if s.total_pnl >= 0 %}+{% endif %}{{ s.total_pnl|floatformat:-1 }}%</span>
-      <span class="ix-m">CANON T{{ s.total }} · W{{ s.wins }} · L{{ s.losses }} · E{{ s.expired }}{% if s.active %} · {{ s.active }}A{% endif %}</span>
+      <span class="ix-m">CANON T{{ s.total }} · W{{ s.wins }} · L{{ s.losses }}{% if s.active %} · {{ s.active }}A{% endif %}</span>
       <span class="ix-wr">CANON WR {{ s.win_rate }}%</span>
       {% if s.supporting_total %}<span class="ix-m">SUPPORT {{ s.supporting_total }}</span>{% endif %}
     </div>
@@ -530,14 +530,13 @@
 {% else %}
   <div class="perf-bar">
     <div class="pf-item" title="Canonical TREND trading signals in the selected window. Supporting/research rows remain in the table but are counted separately."><span class="pf-lbl">Canonical Signals</span><span class="pf-val">{{ canonical_stats.total }}</span></div>
-    <div class="pf-item" title="Canonical TREND closed signals only: T2 Hit + T1 Hit + Loss + Expired."><span class="pf-lbl">Canonical Resolved</span><span class="pf-val">{{ total_closed }}</span></div>
+    <div class="pf-item" title="Canonical TREND closed signals only: T2 Hit + T1 Hit + Loss."><span class="pf-lbl">Canonical Resolved</span><span class="pf-val">{{ total_closed }}</span></div>
     <div class="pf-sep"></div>
     <div class="pf-item" title="T2 Hit + T1 Hit"><span class="pf-lbl">Wins</span><span class="pf-val g">{{ wins }}</span></div>
-    <div class="pf-item" title="Signals resolved as losses; this does not necessarily mean the stop-loss level was hit."><span class="pf-lbl">Losses</span><span class="pf-val r">{{ losses }}</span></div>
-    <div class="pf-item" title="Closed between entry and SL at market close"><span class="pf-lbl">Expired</span><span class="pf-val">{{ expired }}</span></div>
+    <div class="pf-item" title="Stop loss hit, or closed in loss at the exit time"><span class="pf-lbl">Losses</span><span class="pf-val r">{{ losses }}</span></div>
     <div class="pf-item" title="Still open — awaiting the 3:35 PM resolution"><span class="pf-lbl">Open</span><span class="pf-val" style="color:light-dark(#1D4ED8,#60A5FA);">{{ active }}</span></div>
     <div class="pf-sep"></div>
-    <div class="pf-wr" title="Canonical win rate = TREND wins ÷ (TREND wins + TREND losses + TREND expired). Open and supporting/research signals are excluded from this denominator.">
+    <div class="pf-wr" title="Canonical win rate = TREND wins ÷ (TREND wins + TREND losses). Open and supporting/research signals are excluded from this denominator.">
       <span class="pf-lbl">Canonical win rate</span>
       <span class="wr-bar"><span class="wr-fill" style="width:{{ win_rate }}%"></span></span>
       <span class="wr-num {% if win_rate >= 50 %}g{% else %}r{% endif %}">{{ win_rate }}%</span>
@@ -571,7 +570,6 @@
       <option value="">Result: All</option>
       <option value="win" {% if f_result == 'win' %}selected{% endif %}>Win</option>
       <option value="loss" {% if f_result == 'loss' %}selected{% endif %}>Loss</option>
-      <option value="expired" {% if f_result == 'expired' %}selected{% endif %}>Expired</option>
       <option value="active" {% if f_result == 'active' %}selected{% endif %}>Open</option>
     </select>
     <select name="side" onchange="this.form.submit()" aria-label="Filter by side">
@@ -619,7 +617,7 @@
     <div class="table-wrap" style="border:none;border-radius:0;margin:0;">
       <table>
         <thead>
-          <tr><th scope="col">Engine</th><th scope="col" class="r">Signals</th><th scope="col" class="r">Wins</th><th scope="col" class="r">SL</th><th scope="col" class="r">Expired</th><th scope="col" class="r">Open</th><th scope="col" class="r">Win rate</th><th scope="col" class="r">Avg P&amp;L</th></tr>
+          <tr><th scope="col">Engine</th><th scope="col" class="r">Signals</th><th scope="col" class="r">Wins</th><th scope="col" class="r">SL</th><th scope="col" class="r">Open</th><th scope="col" class="r">Win rate</th><th scope="col" class="r">Avg P&amp;L</th></tr>
         </thead>
         <tbody>
           {% for st in strategy_stats %}
@@ -628,7 +626,6 @@
             <td class="r">{{ st.total }}</td>
             <td class="r eng-num {% if st.wins > 0 %}g{% else %}n{% endif %}">{{ st.wins }}</td>
             <td class="r eng-num {% if st.losses > 0 %}r{% else %}n{% endif %}">{{ st.losses }}</td>
-            <td class="r">{{ st.expired }}</td>
             <td class="r">{{ st.active }}</td>
             <td class="r">{% if st.decided %}{{ st.win_rate }}%{% else %}—{% endif %}</td>
             <td class="r {% if st.has_pnl %}{% if st.avg_pnl >= 0 %}eng-num g{% else %}eng-num r{% endif %}{% else %}n{% endif %}">{% if st.has_pnl %}{{ st.avg_pnl }}%{% else %}—{% endif %}</td>
@@ -639,7 +636,7 @@
         </tbody>
       </table>
     </div>
-    <div class="eng-note">Figures derive exclusively from stored signal values in the selected window. Win rate = wins ÷ (wins + losses + expired). Avg P&amp;L = mean of stored per-signal P&amp;L (missing values skipped). Engines with no signals this window show 0 counts and — for undefined stats.</div>
+    <div class="eng-note">Figures derive exclusively from stored signal values in the selected window. Win rate = wins ÷ (wins + losses). Avg P&amp;L = mean of stored per-signal P&amp;L (missing values skipped). Engines with no signals this window show 0 counts and — for undefined stats.</div>
   </details>
 </div><!-- /pane-engines -->
 
@@ -675,7 +672,6 @@
               <span class="day-pills">
                 <span class="day-pill win">{{ d.wins }}W</span>
                 <span class="day-pill loss">{{ d.losses }}L</span>
-                <span class="day-pill">{{ d.expired }}E</span>
                 {% if d.actives %}<span class="day-pill act">{{ d.actives }}A</span>{% endif %}
               </span>
             </td>
@@ -751,16 +747,15 @@
   <span class="leg-item"><span class="leg-dot win2"></span>T2 Hit</span>
   <span class="leg-item"><span class="leg-dot win1"></span>T1 Hit</span>
   <span class="leg-item"><span class="leg-dot loss"></span>Loss</span>
-  <span class="leg-item"><span class="leg-dot neut"></span>Expired</span>
   <span class="leg-item"><span class="leg-dot act"></span>Open</span>
-  <span class="tbl-def" style="margin-left:auto;">P&amp;L = stored entry-mid → resolution (never recomputed to T1) · Win rate = wins ÷ (wins + losses + expired) · Σ Signal P&amp;L = sum of stored per-trade P&amp;L% · R:R = (T1 − entry) ÷ (entry − SL), server-computed</span>
+  <span class="tbl-def" style="margin-left:auto;">P&amp;L = stored entry-mid → resolution (never recomputed to T1) · Win rate = wins ÷ (wins + losses) · Σ Signal P&amp;L = sum of stored per-trade P&amp;L% · R:R = (T1 − entry) ÷ (entry − SL), server-computed</span>
 </div>
 
 <div class="mob-list">
   {% if grouped %}
     {% for d in days %}
     <div class="mob-day">
-      <div class="mob-day-hdr">{{ d.date_str }} · {{ d.weekday }}<span class="mob-pills"><span class="w">{{ d.wins }}W</span><span class="l">{{ d.losses }}L</span><span>{{ d.expired }}E</span>{% if d.actives %}<span style="color:light-dark(#1D4ED8,#60A5FA);">{{ d.actives }}A</span>{% endif %}</span></div>
+      <div class="mob-day-hdr">{{ d.date_str }} · {{ d.weekday }}<span class="mob-pills"><span class="w">{{ d.wins }}W</span><span class="l">{{ d.losses }}L</span>{% if d.actives %}<span style="color:light-dark(#1D4ED8,#60A5FA);">{{ d.actives }}A</span>{% endif %}</span></div>
       {% for r in d.rows %}
       <div class="mob-card" onclick="openModal({{ r.id }})">
         <div class="mob-l1">
@@ -816,7 +811,7 @@
   {% endif %}
 </div>
 
-  <p class="tbl-def">Signals auto-resolve at 3:35 PM IST. <b>T2 Hit</b> / <b>T1 Hit</b> mark target-reached closes, <b>Expired</b> means the position closed between entry and SL at expiry, and <b>Open</b> is still being tracked. Every level, outcome, exit, and P&amp;L above is the stored server-side record — the browser never recomputes any value. Tap any row for the full record.</p>
+  <p class="tbl-def">Signals auto-resolve at 3:35 PM IST. <b>T2 Hit</b> / <b>T1 Hit</b> mark target-reached closes, <b>SL Hit</b> a stop-loss close, <b>Profit / Loss at exit</b> a close at the exit time with neither hit (counted as a win or loss by its P&amp;L), and <b>Open</b> is still being tracked. Every level, outcome, exit, and P&amp;L above is the stored server-side record — the browser never recomputes any value. Tap any row for the full record.</p>
   </div><!-- /pane-signals -->
 </form>
 
@@ -825,19 +820,18 @@
     <div class="dpf-hdr">
       <span class="dpf-title"><span class="dpf-t">DAILY PERFORMANCE</span>{% if filtered %}<span class="fchip" title="Daily figures reflect the active filters above">FILTERED</span>{% endif %}</span>
       <button type="button" class="dpf-toggle" id="dpf-toggle" aria-expanded="true">Collapse ▴</button>
-      <div class="dpf-sub">In-session signals only, newest day first. Day P&amp;L = Σ stored per-signal P&amp;L (missing values are never zeroed). Win rate = wins ÷ (wins + losses + expired). Click a day to expand its signals.</div>
+      <div class="dpf-sub">In-session signals only, newest day first. Day P&amp;L = Σ stored per-signal P&amp;L (missing values are never zeroed). Win rate = wins ÷ (wins + losses). Click a day to expand its signals.</div>
     </div>
     <div class="dpf-body" id="dpf-body">
-      <div class="dayp-head"><span class="h-day">Day</span><span class="h-c" title="Wins">Wins</span><span class="h-c" title="Resolved losses (not necessarily stop-loss hits)">Loss</span><span class="h-c" title="Expired">Exp</span><span class="h-c" title="Open / pending">Open</span><span class="h-wr">Win Rate</span><span class="h-pnl">Day P&amp;L</span></div>
+      <div class="dayp-head"><span class="h-day">Day</span><span class="h-c" title="Wins">Wins</span><span class="h-c" title="Resolved losses (not necessarily stop-loss hits)">Loss</span><span class="h-c" title="Open / pending">Open</span><span class="h-wr">Win Rate</span><span class="h-pnl">Day P&amp;L</span></div>
       {% for d in daily_perf %}
       <details class="dayp-item" data-date="{{ d.date }}"{% if forloop.first %} open{% endif %}>
         <summary class="dayp-sum" aria-label="Expand or collapse {{ d.date_long }}">
           <span class="dp-day"><span class="dp-date">{{ d.weekday }} {{ d.date_str }}</span><span class="dp-day-n">{{ d.signals }} signal{{ d.signals|pluralize }}</span></span>
           <span class="dp-num dp-w" data-lbl="W" title="Wins">{{ d.wins }}</span>
           <span class="dp-num dp-l" data-lbl="L" title="Resolved losses (not necessarily stop-loss hits)">{{ d.losses }}</span>
-          <span class="dp-num dp-e" data-lbl="E" title="Expired">{{ d.expired }}</span>
           <span class="dp-num dp-o" data-lbl="O" title="Open / pending">{{ d.open }}</span>
-          <span class="dp-num dp-wr {% if d.win_rate >= 50 %}g{% else %}r{% endif %}" data-lbl="WR" title="Win rate = wins ÷ (wins + losses + expired)">{{ d.win_rate }}%</span>
+          <span class="dp-num dp-wr {% if d.win_rate >= 50 %}g{% else %}r{% endif %}" data-lbl="WR" title="Win rate = wins ÷ (wins + losses)">{{ d.win_rate }}%</span>
           <span class="dp-pnl-c">
             <span class="dp-num dp-pnl {% if d.day_pnl is not None and d.day_pnl >= 0 %}pos{% elif d.day_pnl is not None %}neg{% else %}na{% endif %}" data-lbl="P&amp;L">{% if d.day_pnl is not None %}{% if d.day_pnl >= 0 %}+{% endif %}{{ d.day_pnl|floatformat:-1 }}%{% else %}—{% endif %}</span>
             {% if d.day_pnl is not None %}<span class="dp-bar" aria-hidden="true"><span class="dp-bar-fill {% if d.day_pnl >= 0 %}pos{% else %}neg{% endif %}" style="width:{{ d.bar_pct }}%"></span></span>{% endif %}
@@ -1051,9 +1045,9 @@ document.addEventListener('DOMContentLoaded', function () {
     exitEl.textContent = (r.exit_price !== null && r.exit_price !== undefined) ? r.exit_price : '—';
     resEl.textContent = r.resolved_at_str || '—';
     let basis = '';
-    if (r.outcome_css === 'win2') { ob.className = 'm-ob success'; ot.textContent = 'T2 Hit'; ot.style.color = 'var(--green-2)'; basis = 'Expired above Target 2 — closed at market close resolution.'; }
-    else if (r.outcome_css === 'win1') { ob.className = 'm-ob success'; ot.textContent = 'T1 Hit'; ot.style.color = 'var(--green)'; basis = 'Expired above Target 1 — closed at market close resolution.'; }
-    else if (r.outcome_css === 'loss') { ob.className = 'm-ob failure'; ot.textContent = 'Loss'; ot.style.color = 'var(--red)'; basis = 'Signal resolved as a loss. See the resolution note for the recorded reason.'; }
+    if (r.outcome_css === 'win2') { ob.className = 'm-ob success'; ot.textContent = r.outcome_label || 'T2 Hit'; ot.style.color = 'var(--green-2)'; basis = 'Target 2 reached.'; }
+    else if (r.outcome_css === 'win1') { ob.className = 'm-ob success'; ot.textContent = r.outcome_label || 'T1 Hit'; ot.style.color = 'var(--green)'; basis = (r.outcome === 'EXPIRED') ? 'Neither stop nor target hit — closed in profit at the exit time.' : 'Target 1 reached.'; }
+    else if (r.outcome_css === 'loss') { ob.className = 'm-ob failure'; ot.textContent = r.outcome_label || 'SL Hit'; ot.style.color = 'var(--red)'; basis = (r.outcome === 'EXPIRED') ? 'Neither stop nor target hit — closed in loss at the exit time.' : 'Stop loss hit. See the resolution note for the recorded reason.'; }
     else if (r.outcome_css === 'active') {
       ob.className = 'm-ob neutral'; ot.textContent = 'Open'; ot.style.color = 'var(--info)';
       op.textContent = '—'; op.className = 'm-out-pnl neu';

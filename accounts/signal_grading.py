@@ -193,3 +193,37 @@ def is_ungraded(sig, now=None):
         nxt = _next_session(day)
         return bool(nxt) and now.date() > nxt
     return now.date() > day
+
+
+# ── Display: only wins and losses (2026-10-12, owner's choice) ──────────────
+# A signal that hit neither stop nor target by its exit time is stored as
+# EXPIRED (the engines, calibration and stages read its pnl_pct). Pages show it
+# by the result it actually had at the exit: in profit = a win, else a loss.
+EXIT_WIN_LABEL = "Profit at exit"
+EXIT_LOSS_LABEL = "Loss at exit"
+OUTCOME_LABELS = {"WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit", "LOSS": "SL Hit", "PENDING": "Open"}
+OUTCOME_CSS = {"WIN_T2": "win2", "WIN_T1": "win1", "LOSS": "loss", "PENDING": "active"}
+
+
+def exit_is_win(pnl):
+    try:
+        return float(pnl) > 0
+    except (TypeError, ValueError):
+        return False
+
+
+def is_win(outcome, pnl=None):
+    """WIN_T1/WIN_T2, or EXPIRED that closed in profit."""
+    return outcome in ("WIN_T1", "WIN_T2") or (outcome == "EXPIRED" and exit_is_win(pnl))
+
+
+def is_loss(outcome, pnl=None):
+    """LOSS, or EXPIRED that closed flat/in loss."""
+    return outcome == "LOSS" or (outcome == "EXPIRED" and not exit_is_win(pnl))
+
+
+def outcome_view(outcome, pnl=None):
+    """(label, css) with no 'Expired': a time exit shows as profit or loss."""
+    if outcome == "EXPIRED":
+        return (EXIT_WIN_LABEL, "win1") if exit_is_win(pnl) else (EXIT_LOSS_LABEL, "loss")
+    return OUTCOME_LABELS.get(outcome, "Open"), OUTCOME_CSS.get(outcome, "active")

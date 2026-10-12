@@ -59,17 +59,20 @@ def test_access_is_admin_only(client):
 
 
 @pytest.mark.django_db
-def test_win_rate_excludes_expired_and_open(client):
+def test_time_exits_count_as_wins_or_losses_open_excluded(client):
+    """12 Oct (owner's choice): no 'expired' — a time exit is a win if it
+    closed in profit, else a loss. Open signals stay out of the win rate."""
     for _ in range(2):
         _signal("WIN_T1", 20)
     _signal("LOSS", -20)
-    for _ in range(5):
-        _signal("EXPIRED", 1)
+    for _ in range(4):
+        _signal("EXPIRED", 1)       # closed in profit at the exit → wins
+    _signal("EXPIRED", -3)          # closed in loss → a loss
     _signal("PENDING")
     client.force_login(_admin())
     s = client.get(URL).context["signals"]
-    assert (s["fired"], s["wins"], s["losses"], s["expired"], s["pending"]) == (9, 2, 1, 5, 1)
-    assert s["win_rate"] == round(2 / 3 * 100, 1)                   # not 2/9
+    assert (s["fired"], s["wins"], s["losses"], s["expired"], s["pending"]) == (9, 6, 2, 0, 1)
+    assert s["win_rate"] == round(6 / 8 * 100, 1)                   # not 6/9
 
 
 @pytest.mark.django_db

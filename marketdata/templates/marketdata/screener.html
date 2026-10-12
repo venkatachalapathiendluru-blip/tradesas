@@ -720,7 +720,7 @@
               {% if r.outcome == "WIN_T2" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">T2 Hit</span>
               {% elif r.outcome == "WIN_T1" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">T1 Hit</span>
               {% elif r.outcome == "LOSS" %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">Loss</span>
-              {% elif r.outcome == "EXPIRED" %}<span style="color:var(--text-3,#94A3B8);font-size:9px;">Expired</span>
+              {% elif r.outcome == "EXPIRED" %}{% if r.pnl_pct and r.pnl_pct > 0 %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">Profit at exit</span>{% else %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">Loss at exit</span>{% endif %}
               {% else %}<span style="color:var(--muted,#64748B);font-size:9px;">Pending</span>{% endif %}
             </td>
             <td class="mono {% if r.pnl_pct and r.pnl_pct > 0 %}pos{% elif r.pnl_pct and r.pnl_pct < 0 %}neg{% else %}neu{% endif %}">

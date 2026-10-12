@@ -406,9 +406,8 @@
     <div class="sb-tr-chips">
       <div class="sb-tr-chip"><span>Win rate</span><b class="mono {% if history_stats.win_rate is None %}{% elif history_stats.win_rate >= 60 %}up{% elif history_stats.win_rate >= 40 %}amber{% else %}dn{% endif %}">{% if history_stats.win_rate is not None %}{{ history_stats.win_rate }}%{% else %}—{% endif %}</b></div>
       <div class="sb-tr-chip"><span>Wins</span><b class="mono up">{{ history_stats.wins }}</b></div>
-      <div class="sb-tr-chip"><span>SL hit</span><b class="mono dn">{{ history_stats.sl }}</b></div>
+      <div class="sb-tr-chip"><span>SL / loss</span><b class="mono dn">{{ history_stats.sl }}</b></div>
       <div class="sb-tr-chip"><span>Gap inv.</span><b class="mono amber">{{ history_stats.gap }}</b></div>
-      <div class="sb-tr-chip"><span>Expired</span><b class="mono">{{ history_stats.expired }}</b></div>
       <div class="sb-tr-chip"><span>Open</span><b class="mono">{{ history_stats.pending }}</b></div>
     </div>
     {% if history %}
@@ -429,7 +428,7 @@
               {% elif h.outcome == "STOP_HUNT" %}<span class="np-badge b-warn">Stop hunt</span>
               {% elif h.outcome == "HIT_SL" %}<span class="np-badge b-loss">SL hit</span>
               {% elif h.outcome == "GAP_INVALIDATED" %}<span class="np-badge b-loss">Gap inv.</span>
-              {% elif h.outcome == "EXPIRED" %}<span class="np-badge b-neut">Expired</span>
+              {% elif h.outcome == "EXPIRED" %}{% if h.exit_win %}<span class="np-badge b-win">Profit at exit</span>{% else %}<span class="np-badge b-loss">Loss at exit</span>{% endif %}
               {% elif h.outcome == "PENDING" %}<span class="np-badge b-live">Open</span>
               {% elif h.outcome == "WAIT" %}<span class="np-badge b-neut">No trade</span>
               {% else %}<span class="np-badge b-neut">{{ h.outcome }}</span>{% endif %}
@@ -445,7 +444,7 @@
     <p style="text-align:center;font-size:12px;color:var(--muted,#64748B)">No plans logged yet — the 3:00 PM plan is logged automatically each trading day.</p>
     {% endif %}
     <p class="sb-foot">
-      Win = T1 hit · Stop hunt = SL filled, then price recovered — counted as SL hit (the trade booked the loss) · Gap inv. = opened &gt;0.5% against the call · Expired = neither SL nor T1 by the close ·
+      Win = T1 hit · Stop hunt = SL filled, then price recovered — counted as SL hit (the trade booked the loss) · Gap inv. = opened &gt;0.5% against the call · Profit / Loss at exit = neither SL nor T1 by the exit, counted by its P&amp;L ·
       Each row is the plan as of 3:00–3:30 PM IST · Excluded = logged from stale pre-market data or on a holiday, not counted.
     </p>
   </section>

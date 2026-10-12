@@ -106,16 +106,17 @@ class TestAccountsSignalLog:
     def test_win_rate_uses_resolved_population_including_expired(
         self, client, pro_user, resolved_main_history
     ):
-        """6W + 2L + 18E = 26 resolved; WR = 6/26 = 23.1% (NOT 6/8 = 75%)."""
+        """6W + 2L + 18 time exits in profit (+0.4%) → 24 wins / 2 losses of 26
+        (12 Oct: no 'expired' — a time exit counts by its P&L)."""
         client.force_login(pro_user)
         resp = client.get("/signal-log/?index=NIFTY")
         assert resp.status_code == 200
         hs = resp.context["hist_stats"]
         assert hs["total"] == 26
-        assert hs["wins"] == 6
+        assert hs["wins"] == 24
         assert hs["losses"] == 2
-        assert hs["expired"] == 18
-        assert hs["win_rate"] == 23.1
+        assert hs["expired"] == 0
+        assert hs["win_rate"] == 92.3
 
     @pytest.mark.django_db
     def test_win_rate_zero_when_no_resolved(self, client, pro_user, fixed_now):
@@ -165,7 +166,8 @@ class TestAccountsSignalLog:
     def test_expired_is_distinct_state_with_live_pnl(
         self, client, pro_user, fixed_now
     ):
-        """EXPIRED carries a real signed pnl_pct and is never a win/loss."""
+        """A time exit (stored EXPIRED) keeps its signed pnl_pct and shows as a
+        win or a loss by it — never a separate 'Expired' state."""
         _make_signal(
             outcome="EXPIRED",
             generated_at=fixed_now - timedelta(days=1),
@@ -180,12 +182,12 @@ class TestAccountsSignalLog:
         resp = client.get("/signal-log/?index=NIFTY")
         assert resp.status_code == 200
         hs = resp.context["hist_stats"]
-        assert hs["expired"] == 2
-        assert hs["wins"] == 0
-        assert hs["losses"] == 0
+        assert hs["expired"] == 0
+        assert hs["wins"] == 1
+        assert hs["losses"] == 1
         exp = [r for r in resp.context["history_rows"] if r["outcome"] == "EXPIRED"]
         assert {r["pnl_pct"] for r in exp} == {-3.9, 13.4}
-        assert exp[0]["outcome_label"] == "Expired"
+        assert {r["outcome_label"] for r in exp} == {"Loss at exit", "Profit at exit"}
         assert "-3.9%" in resp.content.decode()
         assert "+13.4%" in resp.content.decode()
 
@@ -234,7 +236,7 @@ class TestAccountsSignalLog:
         assert resp.context["canonical_stats"]["wins"] == 1
         assert resp.context["canonical_stats"]["expired"] == 0
         assert resp.context["supporting_stats"]["total_closed"] == 1
-        assert resp.context["supporting_stats"]["expired"] == 1
+        assert resp.context["supporting_stats"]["losses"] == 1     # time exit at −3% = a loss
         assert resp.context["hist_stats"]["win_rate"] == 100.0
 
     def test_signal_population_classification_contract(self):
@@ -306,12 +308,12 @@ class TestAccountsSignalLog:
         resp = client.get("/signal-log/?index=NIFTY")
         assert resp.status_code == 200
         stats = resp.context["canonical_stats"]
-        assert stats["wins"] == 1
+        assert stats["wins"] == 2          # the +2% time exit is a win
         assert stats["losses"] == 1
-        assert stats["expired"] == 1
+        assert stats["expired"] == 0
         assert stats["active"] == 1
         assert stats["total_closed"] == 3
-        assert stats["win_rate"] == 33
+        assert stats["win_rate"] == 67
 
     @pytest.mark.django_db
     def test_historical_pnl_values_remain_unchanged_by_population_split(
@@ -345,7 +347,7 @@ class TestAccountsSignalLog:
 
     @pytest.mark.django_db
     def test_today_stats_includes_expired_in_denominator(self, pro_user, fixed_now):
-        """1W/2L/1E today -> WR = 25 (not 1/3 = 33)."""
+        """1W/2L + a +1% time exit today -> 2W/2L, WR = 50."""
         from accounts.views import _today_signal_stats
 
         _make_signal(outcome="WIN_T1", generated_at=fixed_now, pnl_pct=5.0)
@@ -353,10 +355,10 @@ class TestAccountsSignalLog:
         _make_signal(outcome="LOSS", generated_at=fixed_now, pnl_pct=-5.0)
         _make_signal(outcome="EXPIRED", generated_at=fixed_now, pnl_pct=1.0)
         stats = _today_signal_stats("NIFTY")
-        assert stats["wins"] == 1
+        assert stats["wins"] == 2
         assert stats["losses"] == 2
-        assert stats["expired"] == 1
-        assert stats["win_rate"] == 25
+        assert stats["expired"] == 0
+        assert stats["win_rate"] == 50
 
 
 class TestMarketdataRedirect:
@@ -385,7 +387,7 @@ class TestUnifiedMergedHistory:
     def test_unified_win_rate_matches_convention(
         self, client, pro_user, resolved_main_history
     ):
-        """6W + 2L + 18E = 26 resolved; WR = 6/26 = 23 (canonical view)."""
+        """6W + 2L + 18 profitable time exits = 24W / 2L of 26; WR 92."""
         client.force_login(pro_user)
         resp = client.get("/signal-log/?index=NIFTY")
         assert resp.status_code == 200
@@ -393,10 +395,10 @@ class TestUnifiedMergedHistory:
         assert ctx["total"] == 26
         assert ctx["total_closed"] == 26
         assert ctx["active"] == 0
-        assert ctx["wins"] == 6
+        assert ctx["wins"] == 24
         assert ctx["losses"] == 2
-        assert ctx["expired"] == 18
-        assert ctx["win_rate"] == 23  # integer; float 23.1 lives in hist_stats
+        assert ctx["expired"] == 0
+        assert ctx["win_rate"] == 92  # integer; float 92.3 lives in hist_stats
 
     @pytest.mark.django_db
     def test_strategy_stats_win_rate_includes_expired(
@@ -408,10 +410,10 @@ class TestUnifiedMergedHistory:
         trend = next(
             s for s in resp.context["strategy_stats"] if s["strategy"] == "TREND"
         )
-        assert trend["wins"] == 6
+        assert trend["wins"] == 24
         assert trend["losses"] == 2
-        assert trend["expired"] == 18
-        assert trend["win_rate"] == 23
+        assert trend["expired"] == 0
+        assert trend["win_rate"] == 92
 
     @pytest.mark.django_db
     def test_unified_win_rate_zero_when_no_resolved(
@@ -731,7 +733,7 @@ class TestCalculationConsistency:
         assert ctx["active"] == 1
         assert ctx["total_closed"] == ctx["wins"] + ctx["losses"] + ctx["expired"]
         assert ctx["total"] == ctx["total_closed"] + ctx["active"]
-        assert ctx["win_rate"] == round(4 / 7 * 100)
+        assert ctx["win_rate"] == round(5 / 7 * 100)     # the +1% time exit is a win
 
     @pytest.mark.django_db
     def test_outlier_pnl_over_200_guarded_in_display(
@@ -842,9 +844,9 @@ class TestDailyPerformanceContract:
         latest = dp[0]
         older = dp[1]
         assert latest["signals"] == 4
-        assert latest["wins"] == 1 and latest["losses"] == 1
-        assert latest["expired"] == 1 and latest["open"] == 1
-        assert latest["win_rate"] == round(1 / 3 * 100)
+        assert latest["wins"] == 2 and latest["losses"] == 1     # +0.5% time exit = win
+        assert latest["expired"] == 0 and latest["open"] == 1
+        assert latest["win_rate"] == round(2 / 3 * 100)
         assert latest["day_pnl"] == round(12.0 - 8.0 + 0.5, 1)
         assert older["signals"] == 2
         assert older["wins"] == 1 and older["losses"] == 1
