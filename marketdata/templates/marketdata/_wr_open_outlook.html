@@ -67,10 +67,11 @@
           <b class="mono">{% if q.inr %}₹{{ q.price|floatformat:0|intcomma }}{% elif q.group == 'oil' %}${{ q.price|floatformat:2 }}{% elif q.group == 'fx' %}₹{{ q.price|floatformat:2 }}{% else %}{{ q.price|floatformat:0|intcomma }}{% endif %}</b>
           <em class="mono {% if q.favours == 'CE' %}up{% elif q.favours == 'PE' %}dn{% endif %}">{% if q.chg > 0 %}+{% endif %}{% if q.group == 'oil' and not q.inr or q.group == 'fx' %}{{ q.chg|floatformat:2 }}{% else %}{{ q.chg|floatformat:0|intcomma }}{% endif %} · {% if q.pct > 0 %}+{% endif %}{{ q.pct|floatformat:2 }}%</em>
           <i class="oo-fav {{ q.favours|default:'none'|lower }}">{% if q.favours %}{{ q.favours }} ↑{% else %}Neutral{% endif %}</i>
+          {% if q.pct_us is not None %}<small class="oo-q-us" title="Change since Friday's US close (4 PM New York) — the figure most market sites show. The number above is since India's close, which also includes Friday's US session.">{% if q.pct_us > 0 %}+{% endif %}{{ q.pct_us|floatformat:2 }}% since US close</small>{% endif %}
         </div>
         {% endfor %}
       </div>
-      <p class="oo-note">Change since India's close ({{ p.futures_basis|cut:"since India close ("|cut:")" }}); MCX crude is its last session. <b class="up">CE ↑</b> = the move helps calls, <b class="dn">PE ↑</b> = helps puts — US / Asian markets up help CE; oil up and a weaker rupee help PE.</p>
+      <p class="oo-note">Big number = change since India's close ({{ p.futures_basis|cut:"since India close ("|cut:")" }}), which includes Friday's US session; the small line on US futures is the change since the US close, as most market sites show it. MCX crude is its last session. <b class="up">CE ↑</b> = the move helps calls, <b class="dn">PE ↑</b> = helps puts — US / Asian markets up help CE; oil up and a weaker rupee help PE.</p>
       {% elif p.ok %}
       <div class="oo-quotes">
         {% for name, q in p.futures.items %}{% if name == 'dow' or name == 'sp500' or name == 'nasdaq' %}

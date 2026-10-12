@@ -56,6 +56,27 @@ def last_india_close(now=None):
     return IST.localize(_dt.datetime.combine(day, _dt.time(15, 30)))
 
 
+US_FUTURES = ("ES=F", "NQ=F", "YM=F")
+
+
+def last_us_close(now=None):
+    """16:00 New York of the most recent US weekday session that has closed.
+
+    Market sites quote US futures' change from here (2026-10-12: a user's
+    table read Dow +0.17% vs our +0.86% since India's close — both right,
+    different starting points), so the War Room shows it beside ours."""
+    import pytz
+
+    ny = pytz.timezone("America/New_York")
+    now = (now or _dt.datetime.now(IST)).astimezone(ny)
+    day = now.date()
+    if now.hour < 16:
+        day -= _dt.timedelta(days=1)
+    while day.weekday() >= 5:
+        day -= _dt.timedelta(days=1)
+    return ny.localize(_dt.datetime.combine(day, _dt.time(16, 0))).astimezone(IST)
+
+
 def open_position(index):
     """Latest unresolved Swing Brief trade for ``index`` (None if none)."""
     from marketdata.models import NightPlanLog
@@ -71,7 +92,8 @@ def _moves_since(close_ts):
     """{ticker: % change since close_ts}. Missing / not-yet-traded tickers are omitted."""
     from django.core.cache import cache
 
-    key = f"overnight_moves:v2:{close_ts:%Y%m%d}"
+    key = f"overnight_moves:v3:{close_ts:%Y%m%d}"
+    us_close = last_us_close()
     hit = cache.get(key)
     if hit is not None:
         return hit
@@ -100,6 +122,11 @@ def _moves_since(close_ts):
                     "at": idx[-1].strftime("%d %b %H:%M"),
                     "moved": idx[-1] > close_ts,
                 }
+                # Display only: change since the US cash close (what market sites show)
+                if t in US_FUTURES and us_close > close_ts:
+                    at_us = close[idx <= us_close]
+                    if not at_us.empty:
+                        out[t]["pct_us"] = round((last / float(at_us.iloc[-1]) - 1) * 100, 2)
             except Exception:
                 continue
     except Exception as exc:
@@ -146,7 +173,7 @@ def build_monitor(index, side=None, now=None):
         if not m:
             continue
         cues.append({"name": name, "pct": m["pct"], "at": m["at"], "kind": kind, "moved": m["moved"],
-                     "price": m.get("price"), "ref": m.get("ref")})
+                     "price": m.get("price"), "ref": m.get("ref"), "pct_us": m.get("pct_us")})
         if kind == "risk" and m["moved"]:
             risk.append(m["pct"])
 
