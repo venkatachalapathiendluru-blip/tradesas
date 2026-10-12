@@ -176,3 +176,13 @@ def test_paper_stop_capped_against_the_actual_fill():
     # NIGHTPLAN is exempt; no source = old behaviour
     assert _rescale_levels_if_incoherent(105.52, 98.9, 90.7, 115.1, "NIGHTPLAN")[0] == 90.7
     assert _rescale_levels_if_incoherent(105.52, 98.9, 90.7, 115.1)[0] == 90.7
+
+
+def test_scalp_stop_never_tighter_than_8pct():
+    """12 Oct: a SCALP stop 4 % below entry was noise; minimum is now 8 %."""
+    from autotrade.services.stop_cap import cap_stop
+
+    assert cap_stop(104.62, 100.4, "SCALP") == round(104.62 * 0.92, 1)   # widened
+    assert cap_stop(100.0, 90.0, "SCALP") == 90.0                          # 10 %: inside the band
+    assert cap_stop(100.0, 70.0, "SCALP") == 88.0                          # still capped at 12 %
+    assert cap_stop(104.62, 100.4, "TREND") == 100.4                       # other engines unchanged

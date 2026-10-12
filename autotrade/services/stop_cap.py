@@ -12,11 +12,20 @@ from __future__ import annotations
 MAX_INTRADAY_SL_PCT = 12.0
 EXEMPT_SOURCES = ("NIGHTPLAN",)
 
+# Minimum stop distance per engine (2026-10-12). Quick Scalp placed stops 4-7 %
+# below entry — inside a ₹100 option's normal noise: 3 of its 4 SL exits that
+# day/week later reached T1 (12 Oct 22500 PE: stopped at −4 %, then ran to
+# ₹196 vs T1 ₹114). 30-day replay, TREND+SCALP HIGH+MEDIUM: an 8 % minimum cut
+# stop-outs 11 → 7, win 58 → 62.5 %, net +₹8.6k → +₹12.3k, same max drawdown.
+MIN_SL_PCT = {"SCALP": 8.0}
+
 
 def cap_stop(entry, sl, strategy_source="", pct=MAX_INTRADAY_SL_PCT):
-    """``sl`` raised to at most ``pct`` % below ``entry``; unchanged when
-    already tighter, exempt, or the inputs are unusable."""
-    if str(strategy_source or "").upper() in EXEMPT_SOURCES:
+    """Bound ``sl`` to the allowed band below ``entry``: never more than
+    ``pct`` % (the cap) and, for engines in MIN_SL_PCT, never closer than
+    their minimum. Unchanged when exempt or the inputs are unusable."""
+    src = str(strategy_source or "").upper()
+    if src in EXEMPT_SOURCES:
         return sl
     try:
         e, s = float(entry), float(sl)
@@ -25,7 +34,12 @@ def cap_stop(entry, sl, strategy_source="", pct=MAX_INTRADAY_SL_PCT):
     if e <= 0 or s <= 0 or s >= e:
         return sl
     floor = round(e * (1 - pct / 100), 1)
-    return floor if floor > s else sl
+    out = floor if floor > s else sl
+    if src in MIN_SL_PCT:
+        widest_allowed = round(e * (1 - MIN_SL_PCT[src] / 100), 1)
+        if float(out) > widest_allowed:
+            out = widest_allowed
+    return out
 
 
 def cap_signal_stop(entry_lo, entry_hi, sl, strategy_source=""):

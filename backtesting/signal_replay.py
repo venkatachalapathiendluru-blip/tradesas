@@ -42,11 +42,14 @@ class ExitRules:
     spread_pct: float = 0.5       # half-spread when no bid/ask recorded
     stop_slip_pct: float = 1.0
     max_sl_pct: float = 12.0      # the live 12 % stop cap
+    min_sl_pct: float = 0.0       # widen stops tighter than this (0 = off)
+    scalp_min_sl_pct: float = 8.0 # Quick Scalp minimum, as live (stop_cap.MIN_SL_PCT)
 
 
 PRESETS = {
     "current": ExitRules(),
     "no_half": ExitRules(name="no_half", half_at_t1=False),
+    "scalp_tight_stops": ExitRules(name="scalp_tight_stops", scalp_min_sl_pct=0.0),
     "wide_stop_20": ExitRules(name="wide_stop_20", max_sl_pct=20.0),
     "no_trail": ExitRules(name="no_trail", trail_pct=0.0),
     "no_protect": ExitRules(name="no_protect", protect_at_pct=0.0),
@@ -127,6 +130,8 @@ def simulate(path, levels, r: ExitRules):
         sl, t1, t2 = entry * (1 - r.sl_pct / 100), entry * (1 + r.t1_pct / 100), entry * (1 + r.t2_pct / 100)
     else:
         sl, t1, t2 = levels["sl"], levels["t1"], levels.get("t2") or levels["t1"] * 1.25
+    if r.min_sl_pct:
+        sl = min(sl, entry * (1 - r.min_sl_pct / 100))        # never tighter than min
     sl = max(sl, entry * (1 - r.max_sl_pct / 100))            # live stop cap
     lock = entry * 1.05
     stop, t1_hit, half_done, booked, high, orders = sl, False, False, 0.0, entry, 2
@@ -183,6 +188,8 @@ def replay_signal(sig, r: ExitRules, lot_sizes=None):
     levels = {"sl": _f(sig.stop_loss), "t1": _f(sig.target1), "t2": _f(sig.target2)}
     if not (levels["sl"] and levels["t1"]):
         levels = None
+    if r.scalp_min_sl_pct and (sig.strategy_source or "") == "SCALP":
+        r = replace(r, min_sl_pct=max(r.min_sl_pct, r.scalp_min_sl_pct))
     res = simulate(path, levels, r)
     if not res:
         return None

@@ -536,7 +536,7 @@ class TradeSignal(models.Model):
                 capped = cap_signal_stop(self.entry_lo, self.entry_hi, self.stop_loss, self.strategy_source)
                 if capped != self.stop_loss:
                     self.reason = (self.reason or "") + (
-                        f" | stop capped at {MAX_INTRADAY_SL_PCT:g}%: ₹{float(self.stop_loss):g} → ₹{float(capped):g}")
+                        f" | stop {'capped at ' + format(MAX_INTRADAY_SL_PCT, 'g') + '%' if float(capped) > float(self.stop_loss) else 'widened to the engine minimum'}: ₹{float(self.stop_loss):g} → ₹{float(capped):g}")
                     self.stop_loss = capped
             except Exception:
                 pass
