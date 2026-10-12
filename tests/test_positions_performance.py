@@ -63,3 +63,27 @@ def test_open_trades_page_renders_results(client):
     client.force_login(u)
     html = client.get("/autotrade/open-trades/?period=30d").content.decode()
     assert "Your results" in html and "Profit captured" in html and "best +₹" in html
+
+
+@pytest.mark.django_db
+def test_capture_counts_the_t1_half_and_skips_shadow_engines():
+    """12 Oct: trailing exits showed 24% kept (every unit at the final exit) when
+    the T1 half made it 54%; a shadow engine's losses drove the tips."""
+    from django.core.cache import cache
+
+    cache.delete_pattern("engine_stage:*")
+    u = User.objects.create_user("perf_user3", password="x")
+    ref = f"TradeSignal:{_sig('TREND').pk}"
+    for _ in range(3):   # half booked at 130, rest out at 104: real pnl (30*32 + 4*33)
+        t = _trade(u, ref, 100, 104, 140, "TRAIL_SL")
+        AutoTrade.objects.filter(pk=t.pk).update(pnl=Decimal(30 * 32 + 4 * 33), net_pnl=Decimal(30 * 32 + 4 * 33),
+                                                 half_exited=True)
+    vp = f"TradeSignal:{_sig('VOLPROFILE').pk}"
+    for _ in range(3):
+        _trade(u, vp, 100, 80, 105, "TIMESTOP", hour=9)
+    p = compute(u, "7d")
+    rows = {r["code"]: r for r in p["capture"]["rows"]}
+    assert rows["TRAIL_SL"]["got"] == 3 * (30 * 32 + 4 * 33)
+    texts = " ".join(l["text"] for l in p["lessons"])
+    assert "Volume Profile: 3 trades" in texts and "now in shadow" in texts
+    assert "Time-stop exits" not in texts and "Entries at" not in texts

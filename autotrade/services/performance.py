@@ -116,7 +116,13 @@ def compute(user, period="7d", paper=None, now=None):
         c = cap[t.exit_reason or "OTHER"]
         c["n"] += 1
         c["peak"] += (hi - e) * q
-        c["got"] += (x - e) * q
+        # Real booked P&L: a T1 half sold higher is in t.pnl. (x - e) * q priced
+        # every unit at the final exit — 12 Oct it showed trailing exits keeping
+        # 24% of the best move when they really kept 54%.
+        try:
+            c["got"] += float(t.pnl) if t.pnl is not None else (x - e) * q
+        except (TypeError, ValueError):
+            c["got"] += (x - e) * q
     if cap:
         peak = sum(c["peak"] for c in cap.values())
         got = sum(c["got"] for c in cap.values())
@@ -133,8 +139,71 @@ def compute(user, period="7d", paper=None, now=None):
     out["by_strategy"] = _group_rows(trades, lambda t: t._src)
     out["by_time"] = _group_rows(trades, _bucket, order=[b[2] for b in TIME_BUCKETS] + ["Outside session", "Unknown"])
     out["by_index"] = _group_rows(trades, lambda t: t.index)
-    out["lessons"] = _lessons(out)
+
+    # Tips only from engines that still trade. A shadow engine's old losses
+    # (Volume Profile −₹6,954 on 7 Oct) were driving 3 of 4 tips — advice to fix
+    # what the engine stages already stopped. Tables above keep every trade.
+    active, shadowed = _split_by_stage(trades)
+    if shadowed and active:
+        sub = compute_lessons_input(active)
+        out["lessons"] = _lessons(sub)
+        names = sorted({t._src for t in shadowed})
+        net = round(sum(t._net for t in shadowed))
+        out["lessons"] = (out["lessons"][:3] + [{"tone": "info", "text": (
+            f"{', '.join(names)}: {len(shadowed)} trade{'s' if len(shadowed) != 1 else ''}, net {_rs(net)} — "
+            "now in shadow (graded, not traded), so left out of these tips.")}])
+    else:
+        out["lessons"] = _lessons(out)
     return out
+
+
+def _split_by_stage(trades):
+    """(active, shadowed) by the engine's current stage (engine_stage.py)."""
+    try:
+        from autotrade.services.engine_stage import SHADOW, stage_info
+        from autotrade.services.signal_sources import source_for_signal_ref
+    except Exception:
+        return trades, []
+    active, shadowed, stage = [], [], {}
+    for t in trades:
+        src = source_for_signal_ref(t.signal_ref) if (t.signal_ref or "").startswith("TradeSignal:") else None
+        if src and src not in stage:
+            try:
+                stage[src] = stage_info(src)["stage"]
+            except Exception:
+                stage[src] = None
+        (shadowed if src and stage.get(src) == SHADOW else active).append(t)
+    return active, shadowed
+
+
+def compute_lessons_input(trades):
+    """The parts of compute() that _lessons() reads, for a subset of trades."""
+    pnl = [t._net for t in trades]
+    wins = [p for p in pnl if p > 0]
+    losses = [p for p in pnl if p <= 0]
+    cap = defaultdict(lambda: {"n": 0, "peak": 0.0, "got": 0.0})
+    for t in trades:
+        try:
+            e, hi, x, q = float(t.entry_price), float(t.max_favorable_ltp or 0), float(t.exit_price or 0), int(t.quantity or 0)
+        except (TypeError, ValueError):
+            continue
+        if hi <= e or not q or not x:
+            continue
+        c = cap[t.exit_reason or "OTHER"]
+        c["n"] += 1
+        c["peak"] += (hi - e) * q
+        c["got"] += float(t.pnl) if t.pnl is not None else (x - e) * q
+    rows = [{"reason": EXIT_LABELS.get(k, k.title()), "code": k, "n": c["n"], "peak": round(c["peak"]),
+             "got": round(c["got"]), "pct": round(c["got"] / c["peak"] * 100) if c["peak"] else None}
+            for k, c in cap.items()]
+    return {
+        "avg_win": round(sum(wins) / len(wins)) if wins else 0,
+        "avg_loss": round(sum(losses) / len(losses)) if losses else 0,
+        "capture": {"rows": rows},
+        "by_strategy": _group_rows(trades, lambda t: t._src),
+        "by_time": _group_rows(trades, _bucket, order=[b[2] for b in TIME_BUCKETS] + ["Outside session", "Unknown"]),
+        "by_index": _group_rows(trades, lambda t: t.index),
+    }
 
 
 def _rs(v):

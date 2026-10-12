@@ -710,7 +710,7 @@
 
   {% if perf.lessons %}
   <ul class="pf-lessons">
-    {% for l in perf.lessons %}<li class="{{ l.tone }}"><i class="bi {% if l.tone == 'bad' %}bi-exclamation-triangle{% else %}bi-check-circle{% endif %}"></i>{{ l.text }}</li>{% endfor %}
+    {% for l in perf.lessons %}<li class="{{ l.tone }}"><i class="bi {% if l.tone == 'bad' %}bi-exclamation-triangle{% elif l.tone == 'info' %}bi-info-circle{% else %}bi-check-circle{% endif %}"></i>{{ l.text }}</li>{% endfor %}
   </ul>
   {% endif %}
 
