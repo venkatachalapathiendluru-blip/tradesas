@@ -440,7 +440,7 @@
   </div>
   <div class="bk-kpis">
     <div><span>Available balance</span><b id="bk-bal">—</b><small id="bk-bal-note"></small></div>
-    <div><span>Margin used</span><b id="bk-used">—</b><small>at the broker</small></div>
+    <div><span>Margin used</span><b id="bk-used">—</b><small id="bk-used-note">at the broker</small></div>
     <div><span>Day P&amp;L (broker)</span><b id="bk-pnl">—</b><small id="bk-pnl-split"></small></div>
     <div><span>Open at broker</span><b id="bk-open">—</b><small id="bk-open-note">positions</small></div>
   </div>
@@ -533,7 +533,7 @@
      the day actually has P&L points (a giant empty canvas was the page) -->
 <div id="mtm-chart-wrap" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-md);padding:14px 16px;margin-bottom:12px;display:none">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-    <div style="font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;">Today's P&L Journey</div>
+    <div style="font-size:9px;color:var(--text-muted);text-transform:uppercase;letter-spacing:.05em;" title="Trades placed by AutoTrade / the War Room (paper and live). Your own Upstox trades are in the card above.">Today's P&L journey · app trades only (paper + live)</div>
     <div style="font-size:9px;color:var(--text-muted);" id="mtm-chart-stats">—</div>
   </div>
   <!-- Chart.js with maintainAspectRatio:false MUST live in a fixed-height
@@ -766,7 +766,11 @@
   function render(d){
     if(!d.connected){msg('Upstox is not connected. <a href="/autotrade/broker-setup/">Connect Upstox</a>',true);return;}
     var f=d.funds||{},p=d.positions||{},notes=[];
-    if(f.ok){set('bk-bal',rs(f.available));set('bk-bal-note','live from Upstox');set('bk-used',rs(f.used));}
+    if(f.ok){set('bk-bal',rs(f.available));set('bk-bal-note','live from Upstox');
+      // Upstox reports used margin < 0 after option SELLs (sale proceeds credited);
+      // shown as '−₹1,07,315' it read like a loss (12 Oct). Show the amount + what it is.
+      set('bk-used',rs(Math.abs(f.used||0)));
+      set('bk-used-note',(f.used||0)<0?'credit · sale proceeds':'at the broker');}
     else{set('bk-bal',f.last_known!=null?rs(f.last_known):'—');set('bk-bal-note',f.last_known_at?'last known · '+esc(f.last_known_at):'not fetched yet');set('bk-used','—');notes.push(esc(f.message));}
     if(p.ok){
       set('bk-pnl',rs(p.day_pnl,true),p.day_pnl>0?'up':p.day_pnl<0?'dn':'');
