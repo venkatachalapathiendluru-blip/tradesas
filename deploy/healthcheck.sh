@@ -14,7 +14,14 @@ issues=()
 
 # 1. Web server
 code=$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://127.0.0.1:8002/ || true)
-case "$code" in 200|301|302) ;; *) issues+=("🌐 Daphne (port 8002) not answering (HTTP ${code:-none}) — pages and APIs are down");; esac
+# Two consecutive failures (~2 min) before alerting — a deliberate restart
+# takes a few seconds and paged the owner at 04:54 on 12 Oct.
+case "$code" in
+  200|301|302) rm -f "$STATE/daphne.fail" ;;
+  *) if [ -f "$STATE/daphne.fail" ]; then
+       issues+=("🌐 Daphne (port 8002) not answering (HTTP ${code:-none}) — pages and APIs are down")
+     else touch "$STATE/daphne.fail"; fi ;;
+esac
 
 # 2. Exactly one Celery master (children's parent is a celery pid)
 mapfile -t rows < <(ps -eo pid=,ppid=,args= | grep "[c]elery -A trading_assistant worker")
