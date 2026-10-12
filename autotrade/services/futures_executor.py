@@ -37,6 +37,7 @@ MIN_CONFIDENCE = 45
 
 # Max concurrent open futures positions per user
 DEFAULT_MAX_OPEN = 3
+MAX_ENTRY_DEVIATION = 0.05   # signal entry vs futures LTP
 
 
 def execute_futures_signal(
@@ -141,6 +142,19 @@ def execute_futures_signal(
 
     if not ltp or ltp <= 0:
         return False, f"could not get LTP for {instrument}", None
+
+    # --- Gate 8b: the signal's price must be a FUTURES price ---
+    # 9-12 Oct: Iron Condor deployments sent their net credit (₹54-131) here;
+    # it was booked as a short-futures entry vs LTP 22,560 / 55,269, stopped
+    # out in the same minute and logged -₹14-16 lakh paper losses that tripped
+    # the daily loss limit. Anything >5% from the futures LTP is rejected.
+    if signal.entry_price and signal.entry_price > 0 and abs(float(signal.entry_price) - ltp) / ltp > MAX_ENTRY_DEVIATION:
+        logger.warning(
+            "[FUTURES] rejected %s: signal price ₹%.2f is not a futures price (LTP ₹%.2f) — %s",
+            instrument, float(signal.entry_price), ltp, getattr(signal, "strategy_name", "") or "",
+        )
+        return False, (f"signal price ₹{float(signal.entry_price):,.2f} is not a {instrument} price "
+                       f"(LTP ₹{ltp:,.2f}) — option/spread strategy cannot run as futures"), None
 
     entry_price = float(signal.entry_price) if signal.entry_price > 0 else ltp
     sl_price = float(signal.stop_loss) if signal.stop_loss > 0 else _default_sl(entry_price, signal.direction)

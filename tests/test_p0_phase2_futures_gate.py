@@ -413,3 +413,17 @@ def test_copytrade_guard_exception_blocked(monkeypatch, cp):
     monkeypatch.setattr(eg, "pre_trade_gate", boom)
     _, adapter = cp.drive([_copy_sub(paper=False, connected=True)])
     assert adapter.buy_calls == 0 and adapter.sl_calls == 0
+
+
+def test_option_spread_credit_is_not_a_futures_price(monkeypatch, fut):
+    """12 Oct: an Iron Condor's net credit (₹54) was booked as a short-futures
+    entry vs LTP ~18,000 and logged a -₹14 lakh paper loss. Rejected now."""
+    ok, msg, pos_id = fut.exec_signal(signal_kw={"direction": "SELL", "entry_price": 54.17,
+                                                 "stop_loss": 81.26, "primary_target": 32.5})
+    assert ok is False and "not a" in msg and pos_id is None
+    assert fut.broker["market_order"] == 0 and not fut.objs.created
+
+
+def test_futures_price_within_band_still_trades(monkeypatch, fut):
+    ok, msg, _ = fut.exec_signal(signal_kw={"entry_price": 18050.0})
+    assert ok is True and fut.broker["market_order"] == 1
