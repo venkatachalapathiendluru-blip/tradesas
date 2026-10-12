@@ -15735,7 +15735,9 @@ def unified_daily_setup(request):
             wr_news_predict["open_est"] = {"close": round(float(spot)), "level": round(_lvl), "pts": round(_lvl - float(spot)),
                                            "favours": _np_fav("risk", float(_gp))}
         if wr_news_predict and wr_news_predict.get("since_close_quotes"):
-            _fv = [q.get("favours") for q in wr_news_predict["since_close_quotes"]]
+            # Count the badge each tile shows (US futures: since the US close)
+            _fv = [q.get("favours_us") if q.get("pct_us") is not None else q.get("favours")
+                   for q in wr_news_predict["since_close_quotes"]]
             wr_news_predict["favour_tally"] = {"CE": _fv.count("CE"), "PE": _fv.count("PE")}
     except Exception:
         pass

@@ -154,6 +154,8 @@ def _since_close_futures(index):
             {"name": c["name"], "price": c.get("price"), "ref": c.get("ref"), "pct": c["pct"],
              "chg": round(c["price"] - c["ref"], 2) if c.get("price") is not None and c.get("ref") is not None else None,
              "kind": c.get("kind"), "group": _quote_group(c["name"], c.get("kind")), "pct_us": c.get("pct_us"),
+             "chg_us": c.get("chg_us"),
+             "favours_us": favours(_quote_group(c["name"], c.get("kind")), c["pct_us"]) if c.get("pct_us") is not None else None,
              "favours": favours(_quote_group(c["name"], c.get("kind")), c["pct"])}
             for n in _SINCE_CLOSE_SHOW for c in mon.get("cues") or []
             # Asian markets only once they have traded since India's close

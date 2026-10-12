@@ -92,7 +92,7 @@ def _moves_since(close_ts):
     """{ticker: % change since close_ts}. Missing / not-yet-traded tickers are omitted."""
     from django.core.cache import cache
 
-    key = f"overnight_moves:v3:{close_ts:%Y%m%d}"
+    key = f"overnight_moves:v4:{close_ts:%Y%m%d}"
     us_close = last_us_close()
     hit = cache.get(key)
     if hit is not None:
@@ -127,6 +127,7 @@ def _moves_since(close_ts):
                     at_us = close[idx <= us_close]
                     if not at_us.empty:
                         out[t]["pct_us"] = round((last / float(at_us.iloc[-1]) - 1) * 100, 2)
+                        out[t]["chg_us"] = round(last - float(at_us.iloc[-1]), 2)
             except Exception:
                 continue
     except Exception as exc:
@@ -174,7 +175,8 @@ def build_monitor(index, side=None, now=None):
         if not m:
             continue
         cues.append({"name": name, "pct": m["pct"], "at": m["at"], "kind": kind, "moved": m["moved"],
-                     "price": m.get("price"), "ref": m.get("ref"), "pct_us": m.get("pct_us")})
+                     "price": m.get("price"), "ref": m.get("ref"), "pct_us": m.get("pct_us"),
+                     "chg_us": m.get("chg_us")})
         if kind == "risk" and m["moved"]:
             risk.append(m["pct"])
 
