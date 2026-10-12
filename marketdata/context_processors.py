@@ -6,7 +6,22 @@ from .market_utils import get_market_session
 def market_session(request):
     """Adds `market_session` dict to every template context."""
     try:
-        return {"market_session": get_market_session()}
+        ms = dict(get_market_session())
+        if not ms.get("is_live"):
+            # Which close the page's prices come from (off-hours labels)
+            try:
+                import datetime as _d
+
+                import pytz
+
+                from marketdata.engine_bias_context import last_session
+
+                now = _d.datetime.now(pytz.timezone("Asia/Kolkata"))
+                sess = last_session(now)
+                ms["data_asof"] = "today's close" if sess == now.date() else f"{sess:%a %d %b} close"
+            except Exception:
+                ms["data_asof"] = "last close"
+        return {"market_session": ms}
     except Exception:
         return {
             "market_session": {

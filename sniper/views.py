@@ -192,6 +192,36 @@ def _estimate_atm_premium(index, atm, option_data):
     return defaults.get(index, 80)
 
 
+def _side_premium(index, atm, side):
+    """Real ATM premium for one side from the live/last option-chain cache,
+    else a Black-Scholes estimate with the real days to expiry. None if neither."""
+    try:
+        from optionchain import data_cache
+
+        row = ((data_cache.get(index) or {}).get("chain") or {})
+        row = row.get(str(int(atm))) or row.get(int(atm)) or row.get(float(atm)) or {}
+        v = float(row.get("ce" if side == "CE" else "pe") or 0)
+        if v >= 1:
+            return round(v, 2)
+    except Exception:
+        pass
+    try:
+        import datetime as _d
+
+        from marketdata.expiry_calendar import next_expiry
+        from marketdata.models_indicators import VIXIndicator
+        from optionchain.services import _bs_price
+
+        vix_row = VIXIndicator.objects.order_by("-date").first()
+        sigma = float(vix_row.vix_value) / 100 if vix_row else 0.14
+        days = max((next_expiry(index) - _d.date.today()).days, 0.5)
+        ce, pe, _iv = _bs_price(float(atm), float(atm), days / 365, 0.065, sigma)
+        v = ce if side == "CE" else pe
+        return round(float(v), 2) if v and v >= 1 else None
+    except Exception:
+        return None
+
+
 def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False):
     today = date.today()
     record_date = record_date or today
@@ -287,8 +317,10 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
         SniperTrade.objects.filter(sniper=sniper).delete()
         for side in ["CE", "PE"]:
             action = assign_action(side, sniper, close_price, bias)
-            # Use real premium for entry/SL/target, not sniper_val fractions
-            entry = atm_premium
+            # Each side's OWN premium. Both rows used one number (the larger
+            # of CE/PE, or a 5-day VIX guess): 12 Oct showed CE and PE both
+            # ₹147.47 while the chain had CE ₹137 / PE ₹75.
+            entry = _side_premium(index, atm, side) or atm_premium
             sl = round(entry * 0.75, 2)  # 25% stop loss
             t1 = round(entry * 1.35, 2)  # 35% target 1
             t2 = round(entry * 1.65, 2)  # 65% target 2

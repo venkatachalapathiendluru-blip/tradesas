@@ -112,7 +112,7 @@
     <div style="flex:1;min-width:200px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
         <div style="width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 8px #22c55e;animation:pulse 2s infinite"></div>
-        <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:light-dark(#15803D,rgba(34,197,94,.8));font-family:var(--mono)">COMMAND CENTER · LIVE</span>
+        <span style="font-size:9px;font-weight:800;letter-spacing:1.5px;text-transform:uppercase;color:light-dark(#15803D,rgba(34,197,94,.8));font-family:var(--mono)">COMMAND CENTER · {% if market_session.is_live %}LIVE{% else %}MARKET CLOSED · {{ market_session.data_asof|upper }} DATA{% endif %}</span>
       </div>
       <div style="font-size:20px;font-weight:900;color:var(--text,#f8fafc);letter-spacing:-.5px;line-height:1.1;margin-bottom:4px">
         Good <span id="hero-greet">day</span>, {{ request.user.first_name|default:request.user.username }} 👋
@@ -123,7 +123,7 @@
     <div style="display:flex;gap:10px;flex-wrap:wrap;flex-shrink:0">
       <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
         <div style="font-size:8.5px;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">NIFTY</div>
-        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:var(--text,#f8fafc)" id="db-hero-nifty">—</div>
+        <div style="font-size:15px;font-weight:800;font-family:var(--mono);color:var(--text,#f8fafc)" id="db-hero-nifty">{% with d=market|get_item:"NIFTY" %}{% if d.spot %}{{ d.spot }}{% else %}—{% endif %}{% endwith %}</div>
       </div>
       <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.08));border-radius:10px;padding:10px 14px;text-align:center;min-width:80px">
         <div style="font-size:8.5px;color:var(--muted,#64748b);text-transform:uppercase;letter-spacing:.5px;margin-bottom:3px">INDIA VIX</div>
@@ -191,6 +191,7 @@
           <span class="conf-badge {% if d.signal.confidence == 'HIGH' %}conf-high{% elif d.signal.confidence == 'MEDIUM' %}conf-med{% else %}conf-low{% endif %}">
             {{ d.signal.confidence }} {{ d.signal.confidence_score }}/100
           </span>
+          {% if not market_session.is_live %}<span class="conf-badge conf-low" title="Last session's signal — new signals from 9:30 AM">{{ market_session.data_asof }}</span>{% endif %}
           {% endif %}
         </div>
         <div class="idx-spot" id="spot-{{ idx }}">{{ d.spot|floatformat:1 }}</div>
@@ -318,11 +319,11 @@
             {% if r.call_oi_k %}{{ r.call_oi_k }}K{% else %}<span style="color:light-dark(#374151,#64748B)">—</span>{% endif %}
           </td>
           <td>{{ r.call_ltp }}</td>
-          <td style="color:var(--warning);font-size:10.5px">{{ r.call_iv }}%</td>
+          <td style="color:var(--warning);font-size:10.5px">{% if r.call_iv %}{{ r.call_iv }}%{% else %}—{% endif %}</td>
           <td class="strike-col" style="{% if r.is_atm %}color:var(--info);font-weight:900{% else %}color:#cbd5e1{% endif %}">
             {{ r.strike }}{% if r.is_atm %} ◀{% endif %}
           </td>
-          <td style="color:var(--warning);font-size:10.5px">{{ r.put_iv }}%</td>
+          <td style="color:var(--warning);font-size:10.5px">{% if r.put_iv %}{{ r.put_iv }}%{% else %}—{% endif %}</td>
           <td>{{ r.put_ltp }}</td>
           <td class="{% if r.is_max_pe %}text-danger font-bold{% else %}text-muted{% endif %}">
             {% if r.put_oi_k %}{{ r.put_oi_k }}K{% else %}<span style="color:light-dark(#374151,#64748B)">—</span>{% endif %}
@@ -518,13 +519,19 @@ setInterval(tick,1000);tick();
   }).catch(()=>{});
 })();
 
-// Next signal countdown
-let cd=20*60;
+// Next signal: the engine runs every 5 min, 9:30-15:25 IST (it was a fake
+// 20-minute loop that ran even when the market was shut)
 const ns=document.getElementById('next-signal');
-setInterval(()=>{
-  cd=cd>0?cd-1:20*60;
-  if(ns)ns.textContent=Math.floor(cd/60).toString().padStart(2,'0')+':'+( cd%60).toString().padStart(2,'0');
-},1000);
+const MKT_LIVE={% if market_session.is_live %}true{% else %}false{% endif %};
+function nextSignal(){
+  if(!ns)return;
+  const t=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+  const m=t.getHours()*60+t.getMinutes();
+  if(!MKT_LIVE||m<570||m>=925){ns.textContent=(MKT_LIVE&&m<570)?'9:30 AM':'next session 9:30 AM';return;}
+  const left=(5-(m%5))*60-t.getSeconds();
+  ns.textContent=Math.floor(left/60).toString().padStart(2,'0')+':'+(left%60).toString().padStart(2,'0');
+}
+nextSignal();setInterval(nextSignal,1000);
 
 // LTP fetch
 const targets=[
@@ -564,8 +571,12 @@ async function fetchLtps(){
         prev[t.index]=d.ltp;el.textContent='₹'+ltp;
       }
       if(tel){
-        const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
-        tel.textContent=now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        // Say where the price came from: the option chain, or a model estimate
+        if(d.source==='estimate'){tel.textContent='estimate · no chain quote';}
+        else{
+          const now=new Date(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+          tel.textContent='chain · '+now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        }
       }
     }catch(e){}
   }

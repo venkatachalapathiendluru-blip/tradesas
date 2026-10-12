@@ -522,7 +522,7 @@ body{font-family:'Inter',system-ui,sans-serif}
 
       <!-- 0 · Buyer pulse: today's intraday read (context, not a signal) -->
       <section class="sp-pulse" id="bp-sec">
-        <div class="sp-k sp-k-row"><span>Buyer pulse · today</span><span class="bp-type" id="bp-type">—</span></div>
+        <div class="sp-k sp-k-row"><span>Buyer pulse · {% if market_session.is_live %}today{% else %}{{ market_session.data_asof }}{% endif %}</span><span class="bp-type" id="bp-type">—</span></div>
         <div class="bp-bias" id="bp-bias">Loading…</div>
         <div class="bp-grid">
           <div><span>From open</span><b id="bp-open">—</b></div>
@@ -539,7 +539,7 @@ body{font-family:'Inter',system-ui,sans-serif}
       <!-- 1 · Live engine decision (what to do NOW) -->
       {% with act=d.action_code %}
       <section class="sp-dec {% if act == 'BUY_CE' %}ce{% elif act == 'BUY_PE' %}pe{% else %}wait{% endif %}">
-        <div class="sp-k">Engine decision · now</div>
+        <div class="sp-k">Engine decision · {% if market_session.is_live %}now{% else %}{{ market_session.data_asof }} — updates from 9:30 AM{% endif %}</div>
         <div class="sp-act">{% if act == 'BUY_CE' %}BUY CALL{% elif act == 'BUY_PE' %}BUY PUT{% else %}WAIT{% endif %}</div>
         <div class="sp-conf">
           <span><b>{{ d.conf_pct|default:"—" }}%</b> confidence</span>

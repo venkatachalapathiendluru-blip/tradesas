@@ -1408,8 +1408,32 @@ def live_ltp_api(request):
             atm = round(spot / step) * step
             strike = atm + step if direction == "CE" else atm - step
 
-        ce_ltp, pe_ltp, iv = _bs_price(spot, strike, T, 0.065, sigma)
-        ltp = ce_ltp if direction == "CE" else pe_ltp
+        # Real premium first: the option-chain quote for this exact strike.
+        # This endpoint used to return ONLY a Black-Scholes price (with the
+        # caller's dte, hard-coded 5 on the dashboard) labelled "live" —
+        # 2026-10-12 it showed 22500 CE ₹172.4 while the chain traded ₹137.
+        real, meta = None, {}
+        if direction in ("CE", "PE"):
+            try:
+                from autotrade.tasks import _quote_from_paper_cache
+
+                real, meta = _quote_from_paper_cache(index, int(strike), direction)
+            except Exception:
+                real = None
+        if real:
+            ltp, iv, source = float(real), None, "chain"
+        else:
+            # Estimate with the real days to expiry, not the caller's guess
+            try:
+                from marketdata.expiry_calendar import next_expiry
+
+                days = (next_expiry(index) - _dt.now().date()).days
+                is_expiry = days <= 0
+                T = (mins_left / (365 * 24 * 60)) if is_expiry else max(days, 0.5) / 365
+            except Exception:
+                pass
+            ce_ltp, pe_ltp, iv = _bs_price(spot, strike, T, 0.065, sigma)
+            ltp, source = (ce_ltp if direction == "CE" else pe_ltp), "estimate"
 
         return JsonResponse(
             {
@@ -1419,7 +1443,9 @@ def live_ltp_api(request):
                 "strike": strike,
                 "direction": direction,
                 "ltp": round(ltp, 2),
-                "iv": round(iv, 2),
+                "source": source,
+                "age_s": round(float(meta.get("age_s") or 0)) if source == "chain" else None,
+                "iv": round(iv, 2) if iv is not None else None,
                 "vix": round(vix, 2),
                 "is_expiry": is_expiry,
                 "mins_left": mins_left if is_expiry else None,
