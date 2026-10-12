@@ -165,3 +165,14 @@ def test_report_builds_on_empty_db():
 
     text = build_report(7)
     assert "Signal quality report" in text and "No graded signals" in text and "No closed trades" in text
+
+
+def test_paper_stop_capped_against_the_actual_fill():
+    """12 Oct: NIFTY 22400 PE zone 98.9-107.2, stop 90.7, paper fill 105.52 → 14% risk."""
+    from autotrade.tasks import _rescale_levels_if_incoherent
+
+    sl, tgt, _ = _rescale_levels_if_incoherent(105.52, 98.9, 90.7, 115.1, "TREND")
+    assert sl == round(105.52 * 0.88, 1) and tgt == 115.1
+    # NIGHTPLAN is exempt; no source = old behaviour
+    assert _rescale_levels_if_incoherent(105.52, 98.9, 90.7, 115.1, "NIGHTPLAN")[0] == 90.7
+    assert _rescale_levels_if_incoherent(105.52, 98.9, 90.7, 115.1)[0] == 90.7

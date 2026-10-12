@@ -402,7 +402,7 @@ def _legacy_execute(
             logger.error("Legacy execute failed for %s: %s", profile.user.username, exc)
 
 
-def _rescale_levels_if_incoherent(live_entry, sig_entry, sig_sl, sig_target):
+def _rescale_levels_if_incoherent(live_entry, sig_entry, sig_sl, sig_target, strategy_source=None):
     """
     Paper trades fill at live LTP but signals carry ABSOLUTE SL/target levels
     computed from the signal premium. When the fill deviates from the signal
@@ -416,8 +416,25 @@ def _rescale_levels_if_incoherent(live_entry, sig_entry, sig_sl, sig_target):
     behaviour). Otherwise rescale SL/target to the fill preserving the
     signal's relative distances — identical R:R, coherent levels.
 
+    With ``strategy_source`` the stop is also capped at 12% below the ACTUAL
+    fill (stop_cap): the cap ran on the zone's bottom, so a fill near the top
+    of the zone carried more — 12 Oct NIFTY 22400 PE filled ₹105.52 with the
+    ₹90.70 stop = 14% risk.
+
     Returns (sl, target, rescaled: bool).
     """
+    sl, target, rescaled = _rescale_levels_raw(live_entry, sig_entry, sig_sl, sig_target)
+    if strategy_source is not None:
+        try:
+            from .services.stop_cap import cap_stop
+
+            sl = cap_stop(float(live_entry), sl, strategy_source)
+        except Exception:
+            pass
+    return sl, target, rescaled
+
+
+def _rescale_levels_raw(live_entry, sig_entry, sig_sl, sig_target):
     try:
         live_entry, sig_entry = float(live_entry), float(sig_entry)
         sig_sl, sig_target = float(sig_sl), float(sig_target)
@@ -720,7 +737,7 @@ def _execute_for_user(
             # Signal levels are absolute — keep them only while they still make
             # sense for the actual fill; rescale otherwise (see helper docstring).
             live_sl, live_t2, _rescaled = _rescale_levels_if_incoherent(
-                actual_entry, entry_price, sl_price, target_price
+                actual_entry, entry_price, sl_price, target_price, strategy_source or ""
             )
             if target1_price is not None:
                 _, live_t1, _ = _rescale_levels_if_incoherent(
@@ -1318,7 +1335,7 @@ def paper_trade_signal(
     # Signal levels are absolute — keep them only while they still make sense
     # for the actual fill; rescale otherwise (see helper docstring).
     live_sl, live_t2, _rescaled = _rescale_levels_if_incoherent(
-        live_ltp, entry_price, sl_price, target_price
+        live_ltp, entry_price, sl_price, target_price, _src_for_ref(signal_ref) or "TREND"
     )
     if target1_price is not None:
         _, live_t1, _ = _rescale_levels_if_incoherent(
