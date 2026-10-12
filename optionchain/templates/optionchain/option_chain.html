@@ -801,6 +801,7 @@
       <span class="oc-wait-score-lbl" title="How favourable VIX, IV, premium, PCR and OI trend are for option BUYERS. It does not pick a direction.">Option prices for buyers · not a direction</span>
       <span class="oc-wait-score-val">{{ buyer_score }}<small>/100</small></span>
       <span class="oc-wait-score-grade">{% if buyer_score >= 75 %}Excellent{% elif buyer_score >= 60 %}Good{% elif buyer_score >= 45 %}Fair{% elif buyer_score >= 30 %}Weak{% else %}Poor{% endif %}</span>
+      {% if buyer_theta_note %}<span class="oc-wait-score-lbl" style="display:block;color:var(--amber-txt,#F59E0B)">{{ buyer_theta_note }}</span>{% endif %}
     </div>
   </div>
   {% endif %}
@@ -829,10 +830,10 @@
       <div class="oc-kpi-val" style="color:{% if vix > 22 %}var(--oc-pe){% elif vix < 14 %}#fbbf24{% else %}var(--oc-ce){% endif %};">{{ vix }}</div>
       <div class="oc-kpi-sub">{% if vix > 22 %}Elevated{% elif vix < 14 %}Low IV{% else %}Normal{% endif %}</div>
     </div>
-    <div class="oc-kpi-card {% if pcr > 1.2 %}green-acc{% elif pcr < 0.8 %}red-acc{% else %}blue-acc{% endif %}">
+    <div class="oc-kpi-card blue-acc" title="Put/Call open-interest ratio — positioning, not a direction. In our May–Sep 2026 backtest 'PCR > 1 ⇒ up' was right 52% of days, so it is not labelled bullish/bearish.">
       <div class="oc-kpi-lbl">PCR</div>
-      <div class="oc-kpi-val" style="color:{% if pcr > 1.2 %}var(--oc-ce){% elif pcr < 0.8 %}var(--oc-pe){% else %}var(--t1){% endif %};">{{ pcr|floatformat:2 }}</div>
-      <div class="oc-kpi-sub">{{ sentiment }}</div>
+      <div class="oc-kpi-val" style="color:var(--t1);">{{ pcr|floatformat:2 }}</div>
+      <div class="oc-kpi-sub">{% if pcr >= 1.2 %}Put-heavy{% elif pcr <= 0.8 %}Call-heavy{% else %}Balanced{% endif %} · positioning</div>
     </div>
     <div class="oc-kpi-card amber-acc">
       <div class="oc-kpi-lbl">Max Pain</div>

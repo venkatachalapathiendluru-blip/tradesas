@@ -57,7 +57,7 @@
             <a href="{% url 'cai:finding_detail' f.id %}">{{ f.title }}</a><br>
             <span style="color:var(--muted-2);font-size:11px;">{{ f.summary|truncatechars:110 }}</span>
           </td>
-          <td>{{ f.index }} · {{ f.session_date }}</td>
+          <td>{{ f.index }}{% if f.session_date %} · {{ f.session_date }}{% endif %}</td>
           <td>
             <span class="badge st-{{ f.status }}">{{ f.status|human_status }}</span>
             <span class="meta-chip" style="margin-left:4px;">{{ f.status }}</span>

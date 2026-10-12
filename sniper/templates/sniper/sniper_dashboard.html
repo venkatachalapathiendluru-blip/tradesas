@@ -95,7 +95,7 @@
   <div class="sn-hero-kpi">
     <div class="sn-hero-lbl">{{ index }} Spot</div>
     <div class="sn-hero-val" id="rt-sniper-spot">₹{{ live.spot|floatformat:0 }}</div>
-    <div class="sn-hero-sub">Live price</div>
+    <div class="sn-hero-sub">{% if market_session.is_live %}Live price{% else %}{{ market_session.data_asof|capfirst }}{% endif %}</div>
   </div>
   <div class="sn-hero-kpi">
     <div class="sn-hero-lbl">ATM Strike</div>
@@ -119,30 +119,20 @@
     <div class="sn-hero-sub">PCR: {{ live.pcr }}</div>
   </div>
   {% endif %}
-  {% if live.direction != 'WAIT' %}
   <div class="sn-hero-kpi">
-    <div class="sn-hero-lbl">Live Signal</div>
+    <div class="sn-hero-lbl">Main call · War Room</div>
     <div>
-      <span class="sn-sig-pill {% if live.direction == 'CE' %}ce{% else %}pe{% endif %}">
-        {% if live.direction == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}
+      {% if main_call %}
+      <span class="sn-sig-pill {% if main_call.side == 'CE' %}ce{% else %}pe{% endif %}">
+        {% if main_call.side == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}{% if main_call.strike %} {{ main_call.strike }}{% endif %}
       </span>
-      {% if live.premium %}
-      <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">₹{{ live.premium|floatformat:0 }} premium · {{ live.confidence }}</div>
+      <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">{% if main_call.stale %}last session · {% endif %}{{ main_call.when }}{% if main_call.conf %} · {{ main_call.conf|floatformat:0 }}%{% endif %} · <a href="/marketdata/war-room/" style="color:var(--info)">open</a></div>
+      {% else %}
+      <span class="sn-sig-pill" style="opacity:.7">WAIT</span>
+      <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">No main-engine call · <a href="/marketdata/war-room/" style="color:var(--info)">War Room</a></div>
       {% endif %}
     </div>
   </div>
-  {% endif %}
-  {% if live.premium %}
-  <div class="sn-hero-kpi">
-    <div class="sn-hero-lbl">T1 / T2</div>
-    <div style="font-size:13px;font-weight:700;font-family:var(--mono);">
-      <span style="color:var(--success);">₹{{ live.t1|floatformat:0 }}</span>
-      <span style="color:var(--muted-2);margin:0 4px;">/</span>
-      <span style="color:var(--success);">₹{{ live.t2|floatformat:0 }}</span>
-    </div>
-    <div style="font-size:10px;font-family:var(--mono);color:var(--danger);margin-top:2px;">SL ₹{{ live.sl|floatformat:0 }}</div>
-  </div>
-  {% endif %}
 </div>
 {% endif %}
 

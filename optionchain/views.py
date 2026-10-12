@@ -401,10 +401,11 @@ def option_chain(request):
         + iv_score * 0.15
     )
 
+    # Grades describe option prices, not a direction (it used to say STRONG BUY)
     if buyer_score >= 75:
-        buyer_grade = "STRONG BUY"
+        buyer_grade = "FAVOURABLE"
     elif buyer_score >= 60:
-        buyer_grade = "BUY"
+        buyer_grade = "GOOD"
     elif buyer_score >= 45:
         buyer_grade = "NEUTRAL"
     elif buyer_score >= 30:
@@ -458,6 +459,16 @@ def option_chain(request):
     except Exception:
         dte_val = None
 
+    # Time decay near expiry: the components above ignore it, so 12 Oct (1 DTE)
+    # read "83/100 Excellent" under the page's own "high theta decay" banner.
+    buyer_theta_note = ""
+    if dte_val is not None and dte_val <= 2:
+        _tf = {0: 0.6, 1: 0.8, 2: 0.9}[dte_val]
+        buyer_score = buyer_score * _tf
+        buyer_theta_note = (
+            "Expiry today — time decay is fastest" if dte_val == 0
+            else f"{dte_val} day{'s' if dte_val > 1 else ''} to expiry — time decay cuts this score"
+        )
     primary_trade = None
     buyer_setup = None
     if master_signal:
@@ -630,13 +641,14 @@ def option_chain(request):
 
     # ── AI Explanation ────────────────────────────────────────────────────
     parts = []
+    # PCR is positioning, not a direction (backtest: 'PCR > 1 ⇒ up' right 52%)
     if sentiment == "Bullish":
         parts.append(
-            f"Market showing bullish bias with PCR at {pcr:.2f} (put writing dominance)."
+            f"PCR {pcr:.2f} — put writers dominate (positioning, not a direction call)."
         )
     elif sentiment == "Bearish":
         parts.append(
-            f"Market showing bearish bias with PCR at {pcr:.2f} (call writing dominance)."
+            f"PCR {pcr:.2f} — call writers dominate (positioning, not a direction call)."
         )
     else:
         parts.append(
@@ -834,6 +846,7 @@ def option_chain(request):
             "step": step,
             # Buyer Decision Terminal fields
             "buyer_score": round(buyer_score),
+            "buyer_theta_note": buyer_theta_note,
             "buyer_grade": buyer_grade,
             "primary_trade": primary_trade,
             "buyer_setup": buyer_setup,

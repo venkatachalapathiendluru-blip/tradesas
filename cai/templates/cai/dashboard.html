@@ -158,7 +158,7 @@
         <div class="s">{{ f.summary|truncatechars:160 }}</div>
         <div class="meta">
           <span class="meta-chip">{{ f.finding_type }}</span>
-          <span class="meta-chip">{{ f.index }} · {{ f.session_date }}</span>
+          <span class="meta-chip">{{ f.index }}{% if f.session_date %} · {{ f.session_date }}{% endif %}</span>
           <span class="cai-badge st-{{ f.status }}">{{ f.status|human_status }}</span>
           <span class="meta-chip">conf {{ f|format_confidence }}</span>
         </div>
@@ -178,7 +178,7 @@
       <div class="s">{{ f.summary|truncatechars:160 }}</div>
       <div class="meta">
         <span class="meta-chip">{{ f.finding_type }}</span>
-        <span class="meta-chip">{{ f.index }} · {{ f.session_date }}</span>
+        <span class="meta-chip">{{ f.index }}{% if f.session_date %} · {{ f.session_date }}{% endif %}</span>
         <span class="cai-badge st-{{ f.status }}">{{ f.status|human_status }}</span>
         <span class="meta-chip">source {{ f.provider|default:"rules" }}</span>
         {% if f.is_recurring %}<span class="meta-chip">recurring ×{{ f.occurrences }}</span>{% endif %}

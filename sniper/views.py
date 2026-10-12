@@ -321,7 +321,10 @@ def compute_sniper_for_index(record_date=None, index="NIFTY", force_update=False
             # of CE/PE, or a 5-day VIX guess): 12 Oct showed CE and PE both
             # ₹147.47 while the chain had CE ₹137 / PE ₹75.
             entry = _side_premium(index, atm, side) or atm_premium
-            sl = round(entry * 0.75, 2)  # 25% stop loss
+            # Platform stop rule: never more than 12% below entry (stop_cap)
+            from autotrade.services.stop_cap import cap_stop
+
+            sl = cap_stop(entry, round(entry * 0.75, 2))
             t1 = round(entry * 1.35, 2)  # 35% target 1
             t2 = round(entry * 1.65, 2)  # 65% target 2
             SniperTrade.objects.create(
@@ -460,6 +463,29 @@ def sniper_dashboard(request, index="NIFTY"):
     except Exception:
         pass
 
+    # One call per page: the platform's main engine (War Room), not the quick
+    # cache signal — 12 Oct the Sniper said BUY PE beside the War Room's BUY CALL.
+    main_call = None
+    try:
+        from django.core.cache import cache as _c
+
+        h = _c.get(f"wr:hero:{index.upper()}") or {}
+        if h.get("side") in ("CE", "PE"):
+            main_call = {"side": h["side"], "strike": h.get("strike"), "conf": h.get("conf_pct"),
+                         "when": f"today {h.get('at', '')}".strip(), "stale": bool(h.get("premarket"))}
+        else:
+            from accounts.models import TradeSignal
+            from django.utils import timezone as _tz
+
+            ts = (TradeSignal.objects.filter(index=index.upper(), signal_type="MAIN", direction__in=["CE", "PE"])
+                  .exclude(reason__startswith="[DUP-CONTRACT #").order_by("-generated_at").first())
+            if ts:
+                at = _tz.localtime(ts.generated_at)
+                main_call = {"side": ts.direction, "strike": ts.strike, "conf": ts.confidence_score,
+                             "when": at.strftime("%a %d %b %H:%M"), "stale": at.date() != _tz.localdate()}
+    except Exception:
+        main_call = None
+
     sniper_list = []
     for s in snipers:
         trades = s.trades.all()
@@ -502,6 +528,7 @@ def sniper_dashboard(request, index="NIFTY"):
             "days": days,
             "index": index,
             "live": live,
+            "main_call": main_call,
         },
     )
 
