@@ -1163,7 +1163,6 @@ html .wr-btn-grad:hover{background:rgba(109,61,245,.22)!important;filter:none!im
 html:not([data-theme="light"]) .nav-item.active{background:linear-gradient(90deg,rgba(109,61,245,.24),rgba(109,61,245,.07))!important;color:#F8FAFC!important;border:1px solid rgba(139,92,246,.32);border-left:3px solid #8B5CF6}
 
 /* ── SIGNAL-ONLY: drop non-signal clutter, crystal-clear type ── */
-.reason-chip[data-label="GIFT Nifty"]{display:none}
 .reason-grid{gap:3px;margin-bottom:8px}
 .reason-chip{font-size:11px;font-weight:600;padding:5px 8px;border-radius:6px}
 .reason-chip .rc-icon{width:13px;height:13px;font-size:11px}
@@ -1576,11 +1575,10 @@ setInterval(function () {
 
   <!-- Part 1 — valid now -->
   <div class="oh-part oh-fixed" id="oh-fixed">
-    <div class="oh-part-h"><span class="oh-badge fixed">✓ Valid now</span><span>Plan with these — expiry and levels are fixed until the open; crude trades live</span></div>
+    <div class="oh-part-h"><span class="oh-badge fixed">✓ Valid now</span><span>Plan with these — expiry and levels are fixed until the open</span></div>
     <div class="oh-facts">
       <div class="oh-fact"><span>Expiry</span><b>{% if dte == 0 %}Today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</b></div>
       <div class="oh-fact"><span>Levels from</span><b>{{ engine_bias_ctx.as_of|capfirst }}</b></div>
-      {% if crude_oil %}<div class="oh-fact"><span>Crude <em class="oh-live-tag">live</em></span><b>{{ crude_oil.price|floatformat:1 }} <small class="{% if crude_oil.change_pct > 0 %}up{% elif crude_oil.change_pct < 0 %}dn{% endif %}">{{ crude_oil.trend }}{{ crude_oil.change_pct|floatformat:1|cut:"-" }}%</small></b></div>{% endif %}
     </div>
     <div class="ctx-strip oh-pivots">{% include "marketdata/_wr_pivots.html" %}</div>
   </div>
