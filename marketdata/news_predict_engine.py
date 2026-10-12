@@ -160,6 +160,10 @@ def _since_close_futures(index):
             if c["name"] == n and (c.get("moved") or n not in ("Nikkei 225", "Hang Seng"))
         ],
     }
+    # overnight_monitor already swaps in real GIFT Nifty (Upstox) when available
+    res["implied_us"] = mon.get("implied_us_pct", res["implied"])
+    if mon.get("gift"):
+        res["gift"] = mon["gift"]
     cache.set(last_key, res, 3 * 24 * 3600)
     return res
 
@@ -268,6 +272,8 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
         # saved 09:30–15:15, so this never feeds a trade).
         futures_basis = "day change"
         since_close_quotes = None
+        gift_real = None
+        implied_us = None
         if not mkt_open:
             try:
                 sc = _since_close_futures(index.upper())
@@ -284,10 +290,15 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
                         pct = sc["by_name"][name]
                         futures[k]["change_pct"] = pct
                         futures[k]["trend"] = "▲" if pct > 0 else "▼" if pct < 0 else "—"
-                if gift_pct is None or gift_is_estimate:
+                if sc.get("gift"):
+                    # Real GIFT Nifty move since India's close (marketdata/gift_nifty.py)
+                    gift_pct, gift_is_estimate, gift_src = sc["implied"], False, "GIFT Nifty (Upstox)"
+                elif gift_pct is None or gift_is_estimate:
                     gift_pct, gift_is_estimate, gift_src = sc["implied"], True, "Since-close est."
                 futures_basis = f"since India close ({sc['since']})"
                 since_close_quotes = list(sc.get("quotes") or []) or None
+                gift_real = sc.get("gift")
+                implied_us = sc.get("implied_us")
                 # India's own crude benchmark (MCX, ₹/bbl) from Upstox, when logged in
                 try:
                     from marketdata.mcx_quotes import crude_quote
@@ -446,6 +457,8 @@ def predict_signal(index: str = "NIFTY", force: bool = False) -> dict:
             "futures_basis": futures_basis,
             "futures": futures,
             "since_close_quotes": since_close_quotes,
+            "gift_real": gift_real,
+            "implied_us": implied_us,
             "gift_nifty": (
                 {"pct": round(gift_pct, 2), "is_estimate": gift_is_estimate, "source": gift_src}
                 if gift_pct is not None

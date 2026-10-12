@@ -53,7 +53,15 @@
       </div>
       {% if p.since_close_quotes %}
       <div class="oo-quotes oo-quotes-lvl">
-        {% if p.open_est %}
+        {% if p.gift_real %}
+        <div class="oo-q oo-q-gift" title="Real GIFT Nifty (NSE IX) from Upstox. {{ p.gift_real.ref }} at India's close → {{ p.gift_real.price }} now. Last trade {{ p.gift_real.at_label }} IST; GIFT reopens 6:30 AM IST on trading days. NIFTY usually opens near this % move.">
+          <span>GIFT Nifty <em class="oo-live-dot">live</em></span>
+          <b class="mono">{{ p.gift_real.price|floatformat:1|intcomma }}</b>
+          <em class="mono {% if p.gift_real.pts > 0 %}up{% elif p.gift_real.pts < 0 %}dn{% endif %}">{% if p.gift_real.pts > 0 %}+{% endif %}{{ p.gift_real.pts|floatformat:0 }} · {% if p.gift_real.pct > 0 %}+{% endif %}{{ p.gift_real.pct|floatformat:2 }}%</em>
+          <i class="oo-fav {% if p.gift_real.pct >= 0.2 %}ce{% elif p.gift_real.pct <= -0.2 %}pe{% else %}none{% endif %}">{% if p.gift_real.pct >= 0.2 %}CE ↑{% elif p.gift_real.pct <= -0.2 %}PE ↑{% else %}Neutral{% endif %}</i>
+          <small class="oo-q-us">last trade {{ p.gift_real.at_label }}{% if p.implied_us is not None %} · US-only est. {% if p.implied_us > 0 %}+{% endif %}{{ p.implied_us|floatformat:2 }}%{% endif %}</small>
+        </div>
+        {% elif p.open_est %}
         <div class="oo-q oo-q-gift" title="Not the GIFT Nifty quote. Our estimate: {{ index }} close {{ p.open_est.close|intcomma }} × (½ × the US-futures move since India's close = {{ p.gift_nifty.pct|floatformat:2 }}%). Real GIFT Nifty (NSE IX) also prices news and Asia — check it before the open; it needs a paid feed to show here.">
           <span>US-implied open{% if index != 'NIFTY' %} · {{ index }}{% endif %}</span>
           <b class="mono">{{ p.open_est.level|intcomma }}</b>

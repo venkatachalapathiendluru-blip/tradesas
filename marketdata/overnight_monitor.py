@@ -158,6 +158,7 @@ def _verdict(aligned, side):
 
 def build_monitor(index, side=None, now=None):
     """Payload for the overnight card. ``side`` overrides the plan's side (CE/PE)."""
+    is_now = now is None or abs((_dt.datetime.now(IST) - now).total_seconds()) < 600
     now = now or _dt.datetime.now(IST)
     pos = open_position(index)
     side = (side or "").upper() or (pos.side if pos else "")
@@ -178,6 +179,19 @@ def build_monitor(index, side=None, now=None):
             risk.append(m["pct"])
 
     implied = round(GAP_BETA * sum(risk) / len(risk), 2) if risk else None
+    implied_us, gift = implied, None
+    if is_now:
+        # Real GIFT Nifty since India's close (Upstox) beats ½ × US futures:
+        # it already prices the US session, news and Asia (2026-10-12: US
+        # estimate +0.23% vs real GIFT −0.13%). Live reads only.
+        try:
+            from marketdata.gift_nifty import since_close as _gift_since
+
+            gift = _gift_since(close_ts)
+        except Exception:
+            gift = None
+        if gift:
+            implied = gift["pct"]
     warnings = []
     crude = moves.get("CL=F", {}).get("pct")
     if crude is not None and crude >= 1.5:
@@ -201,6 +215,8 @@ def build_monitor(index, side=None, now=None):
         "updated": now.strftime("%H:%M IST"),
         "cues": cues,
         "implied_gap_pct": implied,
+        "implied_us_pct": implied_us,
+        "gift": {k: v for k, v in gift.items() if k != "at"} if gift else None,
         "warnings": warnings,
         "position": None,
         "verdict": None,

@@ -12069,6 +12069,7 @@ def unified_daily_setup(request):
     # card on the page reads the same numbers. Display / entry-checks only.
     _closed_global_bias = None
     _closed_news_lean = None
+    _gift_is_real = False     # True when gift_nifty_pct is real GIFT Nifty (Upstox)
     try:
         import pytz as _pz_cl, datetime as _dt_cl
         _cl_now = _dt_cl.datetime.now(_pz_cl.timezone("Asia/Kolkata"))
@@ -12079,6 +12080,7 @@ def unified_daily_setup(request):
             if _scf:
                 if not gift_nifty_is_live:
                     gift_nifty_pct = _scf["implied"]
+                    _gift_is_real = bool(_scf.get("gift"))
                 _closed_global_bias = (
                     "BULLISH" if _scf["delta"] > 0.15
                     else "BEARISH" if _scf["delta"] < -0.15 else "MIXED"
@@ -12481,13 +12483,13 @@ def unified_daily_setup(request):
                     _gn_in_session = False
                 _conditions.append(
                     {
-                        "label": "Day change" if _gn_in_session else "US-implied open",
+                        "label": "Day change" if _gn_in_session else ("GIFT Nifty" if _gift_is_real else "US-implied open"),
                         "met": _gn_aligned,
                         "value": _gn_val,
                         "detail": (
                             _gn_detail.replace("GIFT Nifty", "NIFTY day change")
                             if _gn_in_session
-                            else _gn_detail.replace("GIFT Nifty", "US-implied open (½ × US futures move, not the GIFT Nifty quote)")
+                            else _gn_detail.replace("GIFT Nifty", "GIFT Nifty since India's close" if _gift_is_real else "US-implied open (½ × US futures move, not the GIFT Nifty quote)")
                         ),
                     }
                 )
@@ -12904,7 +12906,7 @@ def unified_daily_setup(request):
                 },
                 {
                     # pre-market path: 0.5 × US-futures move, not the GIFT quote
-                    "label": "US-implied open",
+                    "label": "GIFT Nifty" if _gift_is_real else "US-implied open",
                     "met": _gn_ok_pm,
                     "value": _gn_val_str,
                     "detail": _gn_det_str,
