@@ -1055,6 +1055,7 @@ def _trade_row(t, ltp=None):
         "exit_time": t.closed_at.astimezone(ist).strftime("%d %b %H:%M") if t.closed_at else "",
         "entry_day": t.created_at.astimezone(ist).date() if t.created_at else None,
         "contract": f"{t.index} {t.strike} {t.option_type}",
+        "contract_base": f"{t.index} {t.strike}",   # the side shows as its own badge
         "option_type": t.option_type,
         "paper": t.paper_trade,
         "strategy": _strategy_label_from_ref(t.signal_ref),

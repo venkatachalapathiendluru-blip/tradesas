@@ -50,7 +50,7 @@ table.tt-legtbl{width:100%;border-collapse:collapse;font-size:12px}
     {% for t in g.trades %}
     <tr class="tt-row{% if t.legs %} has-legs{% endif %}"{% if t.legs %} tabindex="0" role="button" aria-expanded="false" onclick="ttToggle(this)" onkeydown="if(event.key==='Enter'){ttToggle(this)}"{% endif %}>
       <td class="mono">{{ t.entry_time }}</td>
-      <td><span class="tt-ins">{{ t.contract }}</span><span class="tt-side {{ t.option_type|lower }}">{{ t.option_type }}</span>
+      <td><span class="tt-ins">{{ t.contract_base|default:t.contract }}</span> <span class="tt-side {{ t.option_type|lower }}">{{ t.option_type }}</span>
         <span class="sm">{% if t.paper %}Virtual{% else %}Live{% endif %}{% if t.strategy and t.strategy != "Manual" %} · {{ t.strategy }}{% endif %}</span></td>
       <td class="r mono">{{ t.qty }}</td>
       <td class="r mono">₹{{ t.entry_price|floatformat:2 }}</td>
