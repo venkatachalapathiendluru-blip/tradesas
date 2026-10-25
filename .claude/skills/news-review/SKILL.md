@@ -64,6 +64,12 @@ company or country in the headline.
 - **Bullish:** ceasefire / de-escalation; crude falling; rupee strengthening; FII
   buying; rate cuts or dovish guidance; strong US/Asia; good macro data; heavyweight
   beats / upgrades; reforms, tax cuts, big inflows.
+- **Score relief as big as the threat it removes.** A threat lifted (tariff waived,
+  sanctions paused, ceasefire, crude falling back) moves the open as much as the threat
+  would have — "100% US tariffs on India waived" is +3 / impact ~70, not +2 / 50. On 18 Oct
+  2026 bullish relief stories sat at impact 40–50 while matching bearish ones got 60–85,
+  so the high-impact list showed 13 bearish vs 1 bullish. Score the same event once at full
+  impact; duplicate coverage of it gets a lower impact so it is not counted three times.
 - **Neutral means no direction at all** (score within ±0.5). If a story leans either
   way — even slightly — call it BULLISH or BEARISH and let a LOW impact say how little
   it matters. Session recaps keep their direction (a +1.3% rally recap is BULLISH)

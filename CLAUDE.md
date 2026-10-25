@@ -24,8 +24,15 @@ venv/bin/python manage.py makemigrations && venv/bin/python manage.py migrate
 # Django shell
 venv/bin/python manage.py shell
 
-# Celery (signals, alerts, autotrade monitoring)
-nohup venv/bin/celery -A trading_assistant worker -B --loglevel=warning --logfile=logs/celery.log &
+# Celery (signals, alerts, autotrade monitoring) — main worker+beat (queue celery)
+# and the dedicated exits worker (queue exits: SL/target/EOD). Starts only missing
+# roles, reaps orphans, refuses duplicates. Status: bash scripts/celery_ctl.sh status
+CELERY_DEDICATED_EXIT_QUEUE=1 bash scripts/celery_ctl.sh start
+
+# Health snapshot (web, DB, Redis, workers per queue, backlog, heartbeats, exit drops)
+venv/bin/python manage.py service_health --no-web
+# Paper-validation preflight / daily evidence (docs/PAPER_VALIDATION_CHECKLIST.md)
+venv/bin/python manage.py paper_validation preflight
 
 # Frontend React (Vite dev server, port 5173)
 cd frontend && npm run dev
@@ -424,6 +431,10 @@ REDIS_URL=redis://localhost:6379/0
 UPSTOX_API_KEY=
 UPSTOX_API_SECRET=
 UPSTOX_REDIRECT_URI=http://127.0.0.1:8002/marketdata/upstox/callback/
+# API ORDERS must come from a registered static IP (SEBI retail-algo rules).
+# Proxy on a static-IP server (free: Oracle Always Free VM) — order calls only.
+# Setup: docs/UPSTOX_STATIC_IP.md · check: manage.py upstox_ip_check
+UPSTOX_ORDER_PROXY=
 
 # Google OAuth
 GOOGLE_CLIENT_ID=
@@ -441,6 +452,19 @@ RAZORPAY_PLAN_MONTHLY_ID=
 # Email
 SMTP_USER=
 SMTP_PASSWORD=
+
+# Option-buyer focus (default true): hides the Fund Manager menu and drops the
+# copy-trade beat job (settings.NON_BUYER_BEAT_TASKS). Futures TRADING code was
+# deleted outright on 20 Oct 2026 (see "Option buyers only" below).
+BUYER_FOCUS=true
+
+# Public track record + success-ratio baseline (trial data erased 20 Oct 2026)
+TRACKING_START=2026-10-20
+
+# Business details, SEBI RA number, legal review and PLAN PRICES are NOT env
+# vars: edit them in Django Admin → Site settings (accounts.SiteSettings,
+# one row). Bracketed values are dummies; legal pages show them as "to be
+# filled". Razorpay charges and every pricing page read the same prices.
 ```
 
 ---
@@ -627,8 +651,45 @@ The trailing stop-loss has two phases:
 
 **Key files:**
 - `autotrade/services/trailing_sl.py` — continuous trailing logic
-- `autotrade/tasks.py:_check_trade()` — hook point; runs every **1 s** via `autotrade.fast_exit_check` (exits) and every 60 s via `monitor_positions` (also drawdown + futures). Per-trade lock prevents double booking.
+- `autotrade/tasks.py:_check_trade()` — hook point; runs every **1 s** via `autotrade.fast_exit_check` (exits) and every 60 s via `monitor_positions` (also drawdown). Per-trade lock prevents double booking.
 - `autotrade/models.py:AutoTrade` — `trail_high_water` field (added in migration 0016)
+
+## Option buyers only (20 Oct 2026)
+
+Futures trading was removed: futures views/templates (war room, marketplace,
+creator, PMS, managed algo, portfolio optimizer), services (executor, copy,
+monitor, audit, orders, rollover), conditional orders, futures tasks/beat
+entries, the scanner's futures ticket, the webhook's futures path (now 410).
+`strategy/futures_runner.py` keeps its name but runs OPTION bots only.
+Kept on purpose: `autotrade/futures_config.py` and index-futures instrument
+lookups (`candle_service.get_instrument_key_for_futures`) — index futures
+VOLUME feeds the option signals. The `FuturesPosition` / `FuturesAuditLog` /
+`ConditionalOrder` / `StrategyListing` models and `futures_*` profile fields
+still exist (dropping them needs an approved migration); nothing writes them.
+
+## Entry-time gate (21 Oct 2026)
+
+A signal can be right at 10:00 and wrong to enter at 10:10. Every entry path —
+manual, live AutoTrade (`_legacy_execute`) and PAPER (`paper_trade_signal` via
+`_paper_entry_gate`) — runs `buyer_protection.pre_trade_checks`: event/IV gate
+→ `entry_chase_guard` (premium above the signal's entry-zone top, collapsed, or
+wide spread) → `resistance_room_guard` (CE with call wall ≤ 1 strike above
+spot / PE with put wall ≤ 1 strike below; stale chain → fail-open). Paper used
+to skip all of this and rescale levels to a chased fill. The War Room hero
+shows the same verdict (`entry_timing_view`): buy-up-to, valid till, next wall.
+Tests open the paper gate by default (conftest); mark `@pytest.mark.paper_entry_gate`
+to apply it.
+
+## Points display (20 Oct 2026)
+
+Every buyer surface shows premium points ("entry 100 → T1 155 = +55 pts"):
+`accounts/signal_pnl.py` `points()` / `signal_points()` / `fmt_points()` and
+template tags `{% load points_tags %}` → `{% pts entry price %}`,
+`{% sig_pts entry_lo entry_hi level %}`, `{{ n|points_text }}`. Signals use
+the entry-range midpoint (same base as the P&L %); trades use the fill. Used
+on Signal Log (+ "Points captured" total), War Room hero + history, landing
+track record, trade tables / P&L Book, Night Plan and Telegram alerts. New
+pages showing levels should use these, not their own arithmetic.
 
 ## Common Patterns & Gotchas
 
