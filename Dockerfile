@@ -20,7 +20,9 @@ COPY . .
 RUN python manage.py collectstatic --noinput 2>/dev/null || true
 
 # Non-root user for security
-RUN useradd -m -u 1000 appuser && chown -R appuser:appuser /app
+# staticfiles must exist (owned by appuser) so the compose `static` volume is created
+# writable for collectstatic; the build-time collectstatic above exits without SECRET_KEY.
+RUN useradd -m -u 1000 appuser && mkdir -p /app/staticfiles && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8002

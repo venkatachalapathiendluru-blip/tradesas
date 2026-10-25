@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Production VM health check (25 Oct 2026) — replaces the 24 Oct one-liner that
+# only logged "/health/ != 200 or a container not Up" and alerted nobody.
+# Installed as /usr/local/bin/tradeassist-healthcheck, run by root from
+# /etc/cron.d/tradeassist every 2 minutes, output to /var/log/tradeassist-health.log.
+#
+# Watches what the laptop monitor (deploy/prod_monitor.sh) cannot see from
+# outside: containers + restarts, Celery beat heartbeat, disk, memory,
+# PostgreSQL connection headroom (24 Oct 18:01 IST: 100/100, 1,197 refusals,
+# /health/ 503) and backup freshness — so production is watched even when the
+# laptop is off.
+#
+# Telegram is optional: TELEGRAM_BOT_TOKEN / TELEGRAM_OWNER_CHAT_ID in
+# /etc/tradeassist/alert.env (root 600, sendMessage only — never polls, so it
+# cannot clash with a bot that does). Without it every issue is still logged.
+# Each issue alerts after two consecutive bad runs, reminders back off
+# 30 min → 6 h, and a one-shot "recovered" message follows.
+#
+# Test overrides: TA_APP_DIR, TA_STATE_DIR, TA_ALERT_ENV, TA_BACKUP_DIR,
+# TA_PROD_URL, TA_DF_PCT, TA_MEM_AVAIL_PCT, HEALTHCHECK_DRY=1.
+set -u
+APP="${TA_APP_DIR:-/opt/tradeassist}"
+STATE="${TA_STATE_DIR:-/var/lib/tradeassist-health}"; mkdir -p "$STATE"; chmod 700 "$STATE" 2>/dev/null
+# One run at a time: a hung Docker call must not pile up cron runs.
+exec 9>"$STATE/.lock"
+flock -n 9 || { echo "$(date '+%F %T') previous health check still running — skipped"; exit 0; }
+ALERT_ENV="${TA_ALERT_ENV:-/etc/tradeassist/alert.env}"
+BACKUPS="${TA_BACKUP_DIR:-/opt/tradeassist-backups}"
+kv() { grep -E "^$1=" "$2" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '"'"'"; }
+URL="${TA_PROD_URL:-https://$(kv SITE_DOMAIN "$APP/.env.prod" | awk '{print $1}')}"
+TOKEN="$(kv TELEGRAM_BOT_TOKEN "$ALERT_ENV")"; CHAT="$(kv TELEGRAM_OWNER_CHAT_ID "$ALERT_ENV")"
+C=(docker compose -f "$APP/docker-compose.prod.yml" --env-file "$APP/.env.prod")
+# Every Docker call is time-boxed; a timeout reads as "bad" for that check.
+dc() { timeout "${DOCKER_TIMEOUT_S:-20}" "${C[@]}" "$@" </dev/null; }
+ts="$(date '+%F %T')"
+issues=(); clear=()
+
+# bad <key> <message>: count a bad run; report from the 2nd consecutive one.
+bad() {
+  local n; n=$(( $(cat "$STATE/fail.$1" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STATE/fail.$1"
+  [ "$n" -ge 2 ] && issues+=("$1|$2")
+}
+good() { rm -f "$STATE/fail.$1"; clear+=("$1"); }
+
+# 1. Public site (Caddy → web → DB + Redis)
+body=$(curl -s -m 15 -w '\n%{http_code}' "$URL/health/" 2>/dev/null); rc=$?
+code="${body##*$'\n'}"
+if [ $rc -ne 0 ] || [ "$code" != 200 ]; then bad site "🛑 $URL/health/ failed (curl $rc, HTTP ${code:-none})"; else good site; fi
+
+# 2. Containers: all five Up, healthchecks not unhealthy, no new restarts
+for svc in web worker db redis caddy; do
+  cid=$(dc ps -q "$svc" 2>/dev/null)
+  if [ -z "$cid" ]; then bad "ctr_$svc" "🧱 container $svc is not running"; continue; fi
+  read -r running health restarts <<<"$(timeout "${DOCKER_TIMEOUT_S:-20}" docker inspect -f '{{.State.Running}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}} {{.RestartCount}}' "$cid" 2>/dev/null)"
+  last=$(cat "$STATE/restarts.$svc" 2>/dev/null || echo "$restarts"); echo "$restarts" > "$STATE/restarts.$svc"
+  if [ "$running" != true ] || [ "$health" = unhealthy ]; then bad "ctr_$svc" "🧱 container $svc running=$running health=$health"
+  elif [ "${restarts:-0}" -gt "${last:-0}" ] 2>/dev/null; then issues+=("restart_$svc|🔁 container $svc restarted ($last → $restarts) — check: docker logs tradeassist-$svc-1")
+  else good "ctr_$svc"; fi
+done
+
+# 3. Celery beat heartbeat (marketdata.beat_heartbeat writes ta:beat_hb every minute)
+hb=$(dc exec -T redis redis-cli get ta:beat_hb 2>/dev/null | tr -dc '0-9')
+if [ -z "$hb" ] || [ $(( $(date +%s) - hb )) -gt 300 ]; then
+  bad beat "⏱️ Celery beat heartbeat $([ -z "$hb" ] && echo missing || echo "$(( ($(date +%s) - hb) / 60 )) min old") — scheduled jobs (signals, outcome resolution, EOD close) are not running"
+else good beat; fi
+
+# 4. PostgreSQL connection headroom — a read-only session (server-enforced)
+pg=$(dc exec -T -e PGOPTIONS="-c default_transaction_read_only=on" db psql -U tradeassist -d tradeassist -At -c \
+  "select count(*), current_setting('max_connections') from pg_stat_activity" 2>/dev/null)
+used="${pg%%|*}"; max="${pg##*|}"
+if [[ "$used" =~ ^[0-9]+$ ]] && [[ "$max" =~ ^[0-9]+$ ]] && [ "$max" -gt 0 ]; then
+  if [ $(( used * 100 / max )) -ge "${PG_CONN_WARN_PCT:-80}" ]; then bad pgconn "🗄️ PostgreSQL connections $used/$max — new requests will be refused soon"; else good pgconn; fi
+else bad pgconn "🗄️ PostgreSQL connection count unreadable (db down, or out of connections?)"; fi
+
+# 5. Disk and memory
+dpct="${TA_DF_PCT:-$(df --output=pcent / | tail -1 | tr -dc '0-9')}"
+if [ "${dpct:-0}" -ge "${DISK_WARN_PCT:-85}" ]; then bad disk "💽 disk / is ${dpct}% full"; else good disk; fi
+mpct="${TA_MEM_AVAIL_PCT:-$(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{print int(a*100/t)}' /proc/meminfo)}"
+if [ "${mpct:-100}" -le "${MEM_WARN_AVAIL_PCT:-10}" ]; then bad mem "🧠 only ${mpct}% memory available (no swap)"; else good mem; fi
+
+# 6. Nightly backup fresh (02:00 job) — newest ta_*.sql.gz younger than 26 h and non-trivial
+newest=$(ls -t "$BACKUPS"/ta_*.sql.gz 2>/dev/null | head -1)
+if [ -z "$newest" ]; then bad backup "💾 no database backup found in $BACKUPS"
+else
+  age_h=$(( ($(date +%s) - $(stat -c %Y "$newest")) / 3600 )); size=$(stat -c %s "$newest")
+  if [ "$age_h" -ge 26 ] || [ "$size" -lt 10240 ]; then bad backup "💾 latest backup $(basename "$newest") is ${age_h} h old, ${size} bytes — nightly backup failing (/var/log/tradeassist-backup.log)"
+  else good backup; fi
+fi
+
+send() {
+  echo "$ts ALERT $1"
+  if [ -z "${HEALTHCHECK_DRY:-}" ] && [ -n "$TOKEN" ] && [ -n "$CHAT" ]; then
+    # Token + chat id reach curl as a config on stdin, never argv (visible in ps).
+    printf 'url = "https://api.telegram.org/bot%s/sendMessage"\ndata-urlencode = "chat_id=%s"\n' "$TOKEN" "$CHAT" \
+      | curl -s -m 10 -K - --data-urlencode "text=TradeAssist PRODUCTION VM · ${ts}
+$1" >/dev/null || echo "$ts telegram send failed"
+  fi
+}
+
+for item in "${issues[@]}"; do
+  key="${item%%|*}"; msg="${item#*|}"; f="$STATE/alert.$key"
+  n=0; [ -f "$f" ] && n=$(cat "$f" 2>/dev/null); [[ "$n" =~ ^[0-9]+$ ]] || n=0
+  wait_s=$(( 1800 << (n > 4 ? 4 : n) )); [ "$wait_s" -gt 21600 ] && wait_s=21600
+  if [ -f "$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$f") )) -lt "$wait_s" ]; then continue; fi
+  if [ -f "$f" ]; then echo $((n + 1)) > "$f"; else echo 0 > "$f"; fi
+  send "$msg"
+done
+for key in "${clear[@]}"; do
+  [ -f "$STATE/alert.$key" ] && rm -f "$STATE/alert.$key" && send "✅ recovered: ${key/ctr_/container }"
+done
+exit 0

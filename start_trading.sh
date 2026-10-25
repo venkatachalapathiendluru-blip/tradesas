@@ -19,6 +19,11 @@ mkdir -p "$LOG"
 
 PORT=8002
 
+# Exit tasks (SL/target/EOD) get their own queue + worker so slow AI tasks on
+# the main pool cannot delay them (trading_assistant/celery_routing.py). Set
+# before Daphne so every publisher routes the same way. 0 = old single queue.
+export CELERY_DEDICATED_EXIT_QUEUE="${CELERY_DEDICATED_EXIT_QUEUE:-1}"
+
 # ── Colour helpers ────────────────────────────────────────────────────────────
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'
 BLUE='\033[0;34m'; BOLD='\033[1m'; RESET='\033[0m'
@@ -40,7 +45,20 @@ fuser -k 8002/tcp 2>/dev/null && warn "Killed old Daphne (8002)" || true
 fuser -k 8003/tcp 2>/dev/null && warn "Killed old FastAPI (8003)" || true
 fuser -k 3000/tcp 2>/dev/null && warn "Killed old Vite (3000)" || true
 pkill -f "celery.*trading_assistant" 2>/dev/null && warn "Killed old Celery" || true
-sleep 1
+# Celery's warm shutdown finishes running tasks first (11–40 s typical; up to
+# ~150 s when an NVIDIA translation task is running — its hard limit). The
+# old `sleep 1` let step 3 see the still-exiting beat, refuse to start a second
+# one and exit — leaving NO Celery and never starting FastAPI/Vite
+# (16 Oct 2026 09:53: workers down until 12:21). Wait for a real exit.
+for _i in $(seq 1 200); do
+    pgrep -f "[c]elery -A trading_assistant worker" >/dev/null 2>&1 || break
+    sleep 1
+done
+if pgrep -f "[c]elery -A trading_assistant worker" >/dev/null 2>&1; then
+    warn "Celery still shutting down after 200 s — forcing stop (all worker processes, no orphan beat)"
+    pkill -9 -f "[c]elery -A trading_assistant worker" 2>/dev/null || true
+    sleep 2
+fi
 ok "Clean"
 
 # ── 1. Redis ──────────────────────────────────────────────────────────────────
@@ -88,28 +106,35 @@ fi
 # ── 3. Celery worker + beat ───────────────────────────────────────────────────
 echo ""
 echo -e "${BOLD}[3/7] Celery worker + beat (signals & Telegram alerts)...${RESET}"
-rm -f celerybeat-schedule celerybeat-schedule.db 2>/dev/null || true
-# ONE authoritative Celery Beat scheduler (D3): refuse to start a second
-# beat process — duplicate beats would fire signals/warnings twice.
-if pgrep -f "celery.*(worker -B|[[:space:]]beat)" >/dev/null 2>&1; then
-    fail "A Celery beat scheduler is already running — refusing to start a second one (D3)."
-    fail "Stop it first: bash stop_trading.sh  (or: pkill -f 'celery.*beat')"
-    exit 1
+# ONE authoritative Celery Beat scheduler (D3): duplicate beats would fire
+# signals/warnings twice, so a second one is never started.
+#
+# The check is scoped to THIS project ("-A trading_assistant"). The old generic
+# pattern "celery.*(worker -B|[[:space:]]beat)" also matched the OTHER app on
+# this box (fundflow's "celery -A app.workers.celery_app worker -B") and its
+# false positive aborted the whole startup on 22 Oct 2026 09:10 — the run died
+# here, so FastAPI (8003), Vite (3000) and the tunnel never came up.
+#
+# scripts/celery_ctl.sh (below) is the authority: it starts ONLY the missing
+# roles, reaps orphans and refuses while any role is duplicated — so an
+# already-running beat is reused, never doubled.
+if pgrep -f "[c]elery -A trading_assistant (worker -B|beat)" >/dev/null 2>&1; then
+    info "Celery beat for this project is already running — reusing it (no second beat, D3)"
 fi
-nohup $CELERY -A trading_assistant worker -B \
-    --loglevel=warning \
-    --logfile="$LOG/celery.log" \
-    > /dev/null 2>&1 &
-CELERY_PID=$!
-echo "$CELERY_PID" > "$LOG/celery.pid"
-sleep 4
-if kill -0 "$CELERY_PID" 2>/dev/null; then
-    ok "Running (PID $CELERY_PID)"
+# Lid close / idle suspended the host in market hours (15, 16, 19 Oct) and
+# every user's exits stopped. Hold a sleep inhibitor while the platform runs.
+if KA_OUT=$(bash "$DIR/scripts/keep_awake.sh" start); then ok "$KA_OUT"; else warn "$KA_OUT"; fi
+# Main worker + beat (queue celery) and, with the exit queue on, the exits
+# worker (queue exits). celery_ctl.sh starts only missing roles, never twice.
+if CTL_OUT=$(bash "$DIR/scripts/celery_ctl.sh" start); then
+    while IFS= read -r line; do ok "$line"; done <<< "$CTL_OUT"
 else
-    fail "Celery failed — check $LOG/celery.log"
+    while IFS= read -r line; do fail "$line"; done <<< "$CTL_OUT"
+    fail "Celery failed — check $LOG/celery.log and $LOG/celery_exits.log"
     tail -20 "$LOG/celery.log"
     exit 1
 fi
+CELERY_PID=$(cat "$LOG/celery.pid" 2>/dev/null)
 
 # ── 4. FastAPI (port 8003) ───────────────────────────────────────────────────
 echo ""

@@ -18,10 +18,11 @@ pkill -f "run_fastapi.py"            2>/dev/null && echo "  ✅ FastAPI stopped"
 pkill -f "vite"                      2>/dev/null && echo "  ✅ Vite stopped"      || echo "  Vite wasn't running"
 
 bash "$DIR/scripts/stop_tunnel.sh" || true
+bash "$DIR/scripts/keep_awake.sh" stop || true
 # Note: feed producers (ao-cache-feed, upstox-ws-feed) are threads inside Daphne;
 # killing Daphne terminates them. No separate kill needed. Celery beat is part of
 # the `celery.*trading_assistant worker -B` process, killed above.
 
-rm -f logs/django.pid logs/celery.pid logs/fastapi.pid logs/vite.pid 2>/dev/null
+rm -f logs/django.pid logs/celery.pid logs/celery_exits.pid logs/fastapi.pid logs/vite.pid 2>/dev/null
 
 echo "Done."
