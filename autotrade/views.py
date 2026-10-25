@@ -376,44 +376,134 @@ def dashboard(request):
 # ── Settings ──────────────────────────────────────────────────────────────────
 
 
-@pro_required
-def settings_view(request):
-    profile = _get_or_create_profile(request.user)
+def _has_plan_access(user) -> bool:
+    """Same rule as accounts.decorators.pro_required (staff, trial or paid)."""
+    if user.is_staff or user.is_superuser:
+        return True
+    try:
+        return bool(user.subscription.is_active)
+    except Exception:
+        return False
 
-    if request.method == "POST":
-        profile.lots_per_trade = max(1, int(request.POST.get("lots", 1)))
-        profile.max_open_trades = max(1, min(5, int(request.POST.get("max_trades", 2))))
-        profile.daily_loss_limit = max(500, float(request.POST.get("loss_limit", 3000)))
-        profile.min_confidence = request.POST.get("confidence", "HIGH")
-        _want_paper = request.POST.get("paper_mode") == "1"
-        if profile.paper_mode and not _want_paper:
-            # Paper → Live only when the account can really trade: active
-            # subscription, risk disclosure, connected broker, kill switch off.
-            from .services.live_readiness import live_readiness
 
-            _ready, _issues = live_readiness(request.user, profile)
-            if not _ready:
-                _want_paper = True
-                messages.error(
-                    request,
-                    "Still in Paper mode — before going live: "
-                    + " ".join(i["msg"] for i in _issues),
-                )
-        profile.paper_mode = _want_paper
-        profile.max_consecutive_losses = max(
-            1, min(10, int(request.POST.get("max_consecutive_losses", 3)))
-        )
-        profile.max_trades_per_day = max(
-            1, min(20, int(request.POST.get("max_trades_per_day", 5)))
-        )
-        indices_raw = request.POST.getlist("indices")
-        profile.indices = ",".join(i.upper() for i in indices_raw if i) or "NIFTY"
-        profile.save()
-        messages.success(request, "Settings saved successfully.")
-        if request.POST.get("return_to") == "my_account":
-            return redirect("autotrade:my_account")
+# Appended to every "connected" message: a connection never turns trading on.
+CONNECTED_NOT_TRADING = (
+    " AutoTrade is still off — connecting a broker never starts trading. "
+    "Turn AutoTrade on yourself when you are ready (Paper mode by default)."
+)
+
+
+def _broker_unavailable(request, broker):
+    """Redirect back with the reason when this server cannot connect ``broker``."""
+    from .services.broker_accounts import unavailable_reason
+
+    why = unavailable_reason(broker)
+    if why:
+        messages.error(request, why)
         return redirect("autotrade:settings")
+    return None
 
+
+@login_required
+def settings_view(request):
+    """Broker Setup. Any signed-in user may view it and connect a broker —
+    new users need to see how it works before they pay. Saving trading mode
+    and limits stays a plan/trial feature (_save_settings)."""
+    if request.method == "POST":
+        return _save_settings(request)
+    return _render_settings(request, _get_or_create_profile(request.user))
+
+
+def _clean_settings_form(post):
+    """Validate the Broker Setup form → (values, error). Numbers keep their
+    documented bounds (the form's min/max; out-of-range numbers are clamped
+    into them as before); a value that is not a finite number, an unknown
+    confidence or an unknown index is refused and nothing is saved."""
+    import math
+
+    from .models import AutoTradeProfile
+
+    def _num(name, default, cast, lo, hi):
+        raw = post.get(name)
+        if raw in (None, ""):
+            raw = default
+        try:
+            v = cast(raw)
+        except (TypeError, ValueError):
+            raise ValueError(name)
+        if isinstance(v, float) and not math.isfinite(v):
+            raise ValueError(name)
+        return max(lo, min(hi, v))
+
+    labels = {"lots": "Lots per trade", "max_trades": "Max open trades",
+              "loss_limit": "Daily loss limit", "max_trades_per_day": "Max trades per day",
+              "max_consecutive_losses": "Pause after losses in a row"}
+    try:
+        values = {
+            "lots_per_trade": _num("lots", 1, int, 1, 10),
+            "max_open_trades": _num("max_trades", 2, int, 1, 5),
+            # Same range as Trader Profile → daily loss limit (daily_goal_update).
+            "daily_loss_limit": _num("loss_limit", 3000, float, 500, 1_000_000),
+            "max_consecutive_losses": _num("max_consecutive_losses", 3, int, 1, 10),
+            "max_trades_per_day": _num("max_trades_per_day", 5, int, 1, 20),
+        }
+    except ValueError as exc:
+        return None, f"{labels.get(str(exc), str(exc))} must be a valid number. Nothing was saved."
+
+    confidence = post.get("confidence") or "HIGH"
+    if confidence not in dict(AutoTradeProfile.CONF_CHOICES):
+        return None, "Unknown signal confidence choice. Nothing was saved."
+    allowed = AutoTradeProfile.INDEX_CHOICES.split(",")
+    indices = [i.strip().upper() for i in post.getlist("indices") if i and i.strip()]
+    unknown = [i for i in indices if i not in allowed]
+    if unknown:
+        return None, f"Unknown index {unknown[0][:20]!r} — choose from {', '.join(allowed)}. Nothing was saved."
+    values["min_confidence"] = confidence
+    values["indices"] = ",".join(dict.fromkeys(indices)) or "NIFTY"
+    if post.get("carry_forward", "0") not in ("0", "1") or post.get("paper_mode", "1") not in ("0", "1"):
+        return None, "Unknown setting value. Nothing was saved."
+    # Only Broker Setup has the carry-forward radios; Trader Profile posts to
+    # the same view without them, and must not silently turn hold-past-session off.
+    if "carry_forward" in post:
+        values["carry_forward"] = post.get("carry_forward") == "1"
+    return values, ""
+
+
+@pro_required
+def _save_settings(request):
+    profile = _get_or_create_profile(request.user)
+    values, error = _clean_settings_form(request.POST)
+    if error:
+        messages.error(request, error)
+        return redirect("autotrade:settings")
+    # Only an explicit paper_mode=0 asks for Live; a missing field means Paper
+    # (both real forms always send it — a partial request must not go Live).
+    _want_paper = request.POST.get("paper_mode", "1") != "0"
+    if profile.paper_mode and not _want_paper:
+        # Paper → Live only when the account can really trade: active
+        # subscription, risk disclosure, connected broker, kill switch off,
+        # and a broker the live order path supports.
+        from .services.live_readiness import live_switch_readiness
+
+        _ready, _issues = live_switch_readiness(request.user, profile)
+        if not _ready:
+            _want_paper = True
+            messages.error(
+                request,
+                "Still in Paper mode — before going live: "
+                + " ".join(i["msg"] for i in _issues),
+            )
+    for field, value in values.items():
+        setattr(profile, field, value)
+    profile.paper_mode = _want_paper
+    profile.save()
+    messages.success(request, "Settings saved successfully.")
+    if request.POST.get("return_to") == "my_account":
+        return redirect("autotrade:my_account")
+    return redirect("autotrade:settings")
+
+
+def _render_settings(request, profile):
     from .services.broker_accounts import account_summary, change_block_reason
     from .services.live_readiness import live_readiness
 
@@ -428,6 +518,8 @@ def settings_view(request):
             "change_block": change_block_reason(request.user),
             "live_ready": _ready,
             "live_issues": _issues,
+            "can_save": _has_plan_access(request.user),
+            "callback_base": request.build_absolute_uri("/autotrade/"),
         },
     )
 
@@ -463,6 +555,16 @@ def connect_upstox(request):
     if not redirect_uri:
         messages.error(request, "UPSTOX_REDIRECT_URI not set in .env — cannot connect.")
         return redirect("autotrade:settings")
+
+    # Start on the callback host so the state cookie and the callback share a session.
+    from marketdata.views import upstox_callback_host_redirect
+
+    host_redirect = upstox_callback_host_redirect(request, redirect_uri)
+    if host_redirect is not None:
+        return host_redirect
+    _na = _broker_unavailable(request, "upstox")
+    if _na:
+        return _na
 
     # Warn when running locally but redirect_uri points to production — token won't come back here
     current_host = request.get_host().split(":")[0]
@@ -571,6 +673,10 @@ def connect_kite(request):
     import os
     from urllib.parse import urlencode
 
+    _na = _broker_unavailable(request, "kite")
+    if _na:
+        return _na
+
     profile = _get_or_create_profile(request.user)
 
     api_key = request.POST.get("kite_api_key", "").strip() or profile.kite_api_key
@@ -610,6 +716,9 @@ def connect_kite(request):
 @login_required
 def kite_callback(request):
     """Exchange Kite request_token for access_token."""
+    _na = _broker_unavailable(request, "kite")
+    if _na:
+        return _na
     request_token = request.GET.get("request_token", "")
     if not request_token:
         messages.error(request, "Kite auth failed — no request token received.")
@@ -626,9 +735,10 @@ def kite_callback(request):
         profile.kite_connected_at = timezone.now()
         profile.broker = "kite"
         profile.save(update_fields=["kite_access_token", "kite_connected_at", "broker"])
-        messages.success(request, "Zerodha Kite account connected successfully!")
+        messages.success(request, "Zerodha Kite connected." + CONNECTED_NOT_TRADING)
     except Exception as e:
-        messages.error(request, f"Kite session error: {e}")
+        logger.warning("Kite session error for user %s: %s", request.user.id, type(e).__name__)
+        messages.error(request, "Zerodha did not complete the login. Nothing was connected — try again.")
     return redirect("autotrade:settings")
 
 
@@ -644,6 +754,9 @@ def disconnect_kite(request):
 @require_POST
 def connect_dhan(request):
     """Dhan uses token-based auth (no OAuth) — user pastes their client ID and token."""
+    _na = _broker_unavailable(request, "dhan")
+    if _na:
+        return _na
     profile = _get_or_create_profile(request.user)
     client_id = request.POST.get("dhan_client_id", "").strip()
     access_token = request.POST.get("dhan_access_token", "").strip()
@@ -680,9 +793,7 @@ def connect_dhan(request):
             "broker",
         ]
     )
-    messages.success(
-        request, "Dhan account connected! AutoTrade will now use Dhan for orders."
-    )
+    messages.success(request, "Dhan connected." + CONNECTED_NOT_TRADING)
     return redirect("autotrade:settings")
 
 
@@ -785,8 +896,71 @@ def kill_switch_view(request):
         profile.save(
             update_fields=["kill_switch", "kill_switch_reason", "consecutive_losses"]
         )
+        # Also lift the cache fallback block (rms._disable_entries). Live
+        # positions left by the emergency stop still block entries until closed.
+        from django.core.cache import cache
+
+        from .services.live_policy import KILL_FALLBACK_KEY
+
+        cache.delete(KILL_FALLBACK_KEY.format(uid=request.user.pk))
         messages.success(request, "Kill switch reset. AutoTrade can resume.")
     return redirect("autotrade:settings")
+
+
+# ── Day-end close: 10-second cancel popup ─────────────────────────────────────
+# The automated close (autotrade.eod_close_all) runs at 3:24 PM IST, strictly
+# before Upstox's ~3:25 PM MIS auto square-off. The popup opens 10 seconds
+# earlier so the user can cancel and carry their positions past the session.
+
+EOD_CLOSE_HOUR = 15
+EOD_CLOSE_MINUTE = 24
+EOD_POPUP_LEAD_SECONDS = 10
+
+
+def _eod_close_when():
+    """(today's close instant, now) in the server's IST timezone."""
+    now = timezone.localtime()
+    close = now.replace(
+        hour=EOD_CLOSE_HOUR, minute=EOD_CLOSE_MINUTE, second=0, microsecond=0
+    )
+    return close, now
+
+
+@login_required
+def eod_close_status(request):
+    """Tell the browser whether/when to show the 10-second cancel popup."""
+    profile = _get_or_create_profile(request.user)
+    has_open = AutoTrade.objects.filter(user=request.user, status="OPEN").exists()
+    close, now = _eod_close_when()
+    skipped_today = profile.eod_close_skip_date == timezone.localdate()
+    is_weekday = now.weekday() < 5
+    close_ms = int(close.timestamp() * 1000)
+    hour12 = EOD_CLOSE_HOUR - 12 if EOD_CLOSE_HOUR > 12 else EOD_CLOSE_HOUR
+    return JsonResponse(
+        {
+            "ok": True,
+            "active": bool(
+                is_weekday and has_open and not profile.carry_forward and not skipped_today
+            ),
+            "has_open": bool(has_open),
+            "carry_forward": bool(profile.carry_forward),
+            "skipped": bool(skipped_today),
+            "close_ms": close_ms,
+            "popup_at_ms": close_ms - EOD_POPUP_LEAD_SECONDS * 1000,
+            "now_ms": int(now.timestamp() * 1000),
+            "close_label": f"{hour12}:{EOD_CLOSE_MINUTE:02d} PM",
+        }
+    )
+
+
+@login_required
+@require_POST
+def eod_close_cancel(request):
+    """Cancel today's automated day-end close for this user only."""
+    profile = _get_or_create_profile(request.user)
+    profile.eod_close_skip_date = timezone.localdate()
+    profile.save(update_fields=["eod_close_skip_date"])
+    return JsonResponse({"ok": True, "skipped": True})
 
 
 # ── Manual exit ───────────────────────────────────────────────────────────────
@@ -825,9 +999,22 @@ def manual_exit(request, trade_id):
                     status=409,
                 )
             exit_price = float(ltp)
-            _execute_live_market_exit(trade, exit_price)
+            _live = _execute_live_market_exit(trade, exit_price)
         except Exception as exc:
             return JsonResponse({"ok": False, "error": str(exc)})
+        from .services.live_exit import ExitResult
+
+        if isinstance(_live, ExitResult):
+            # Upstox: closed on broker evidence — book the broker's fill price
+            # (or leave it unresolved), not the quote the button was pressed at.
+            from .tasks import _close_trade
+
+            _close_trade(trade, _live.exit_price, "MANUAL")
+            trade.refresh_from_db(fields=["pnl", "exit_price"])
+            return JsonResponse({
+                "ok": True, "pnl": float(trade.pnl or 0),
+                "exit_price": float(trade.exit_price) if trade.exit_price is not None else None,
+            })
 
     # P&L consistency: any confirmed T1 half already sits in trade.pnl; close
     # only the remaining open quantity (remaining_open_qty handles partial T1
@@ -837,7 +1024,7 @@ def manual_exit(request, trade_id):
 
         exit_price = exit_fill(exit_price, {}, "MANUAL") or exit_price     # sells at the bid
     remaining_qty = trade.remaining_open_qty()
-    pnl = round(float(trade.pnl) + (exit_price - float(trade.entry_price)) * remaining_qty, 2)
+    pnl = round(float(trade.pnl) + (exit_price - trade.pnl_entry_price()) * remaining_qty, 2)
     trade.status = "CLOSED"
     trade.exit_price = exit_price
     trade.exit_reason = "MANUAL"
@@ -1381,7 +1568,7 @@ def orders_page(request):
 
     rows = []
     for t in trades:
-        entry = float(t.entry_price)
+        entry = t.pnl_entry_price()      # live: broker fill once confirmed (same basis as booked P&L)
         qty = t.quantity
         fmt = f"{t.index} {t.strike} {t.option_type}"
         is_open = t.status == "OPEN"
@@ -1943,6 +2130,55 @@ def update_sl(request, trade_id):
             from .services.broker_adapter import get_broker_adapter
 
             adapter = get_broker_adapter(profile)
+            from .services.broker_adapter import UpstoxAdapter
+
+            if isinstance(adapter, UpstoxAdapter):
+                # Shared stop replacement (services.live_protection): the old
+                # stop is retired on confirmed evidence only, an unclear
+                # placement is never placed twice, a refused one restores the
+                # old level; size = min(local remaining, broker held).
+                from .services.live_protection import ops_for_adapter, replace_stop
+
+                held = adapter.position_qty(trade.instrument_token)
+                if held is None or held <= 0:
+                    return JsonResponse(
+                        {"ok": False, "error": "Broker position not confirmed (unreadable, not listed or flat); "
+                                               "stop not changed."},
+                        status=409,
+                    )
+                state, detail = replace_stop(
+                    trade, ops_for_adapter(adapter, trade.instrument_token, trade.product_type or "MIS"),
+                    new_sl, min(trade.remaining_open_qty(), held),
+                    restore_trigger=old_sl if trade.sl_order_id else None, reason="manual SL update",
+                )
+                if state != "REPLACED":
+                    return JsonResponse(
+                        {"ok": False, "error": {
+                            "KEPT": "Existing broker stop could not be confirmed cancelled; no change made.",
+                            "TRIGGERED": "Existing broker stop has executed; no new stop placed.",
+                            "RESTORED": "New broker stop was rejected; prior stop was restored.",
+                            "UNKNOWN": "Broker reply unclear — no second stop sent; the protector "
+                                       "adopts or places it. Verify protection.",
+                            "BLOCKED": "Broker books don't allow a stop change now (an exit SELL may be "
+                                       "working or unresolved); no change made.",
+                        }.get(state, "New broker stop failed; verify position protection immediately."),
+                         "detail": str(detail)[:160]},
+                        status=502,
+                    )
+                sl_field = "trailing_sl_price" if trade.trailing_sl_price else "sl_price"
+                setattr(trade, sl_field, new_sl)
+                # sl_verified stays as replace_stop left it: True only when the
+                # broker's book lists the new stop working.
+                trade.save(update_fields=[sl_field])
+                return JsonResponse({"ok": True, "new_sl": new_sl, "old_sl": old_sl,
+                                     "verified": bool(trade.sl_verified)})
+
+            from .services.live_policy import broker_live_block
+
+            _broker_block = broker_live_block(profile)
+            if _broker_block:
+                return JsonResponse({"ok": False, "error": _broker_block}, status=409)
+
             old_order_id = trade.sl_order_id
             if old_order_id and not adapter.cancel_order(old_order_id):
                 return JsonResponse(
@@ -2065,6 +2301,13 @@ def average_position(request, trade_id):
             status=400,
         )
 
+    if not trade.paper_trade:
+        # Live averaging stays blocked until an unclear/partial add (tag TAA)
+        # is reconciled and the stop follows the confirmed broker quantity.
+        from .services.live_policy import live_path_block
+
+        return JsonResponse({"ok": False, "error": live_path_block("averaging")}, status=409)
+
     lot_size = int(trade.lot_size or 0)
     if lot_size <= 0:
         return JsonResponse({"ok": False, "error": "Lot size missing for this position."}, status=400)
@@ -2106,16 +2349,48 @@ def average_position(request, trade_id):
 
         from .services.upstox_orders import UpstoxOrderService
 
+        from .services.order_fill_verifier import verify_fill
+        from .services.order_outcome import UNKNOWN, classify_reply, order_tag
+
         svc = UpstoxOrderService(profile.upstox_access_token)
         result = svc.place_market_buy(
             instrument_key,
             add_qty,
             product="D" if trade.product_type == "NRML" else "I",
+            tag=order_tag("A", trade.id),
         )
-        if result.get("status") != "success":
+        order_id, outcome = classify_reply(result)
+        if not order_id:
+            if outcome == UNKNOWN:
+                # May exist (and fill) at the broker: never read as "failed".
+                trade.notes = (trade.notes or "") + (
+                    f" | AVERAGE BUY UNKNOWN (tag {order_tag('A', trade.id)}) — record and stop NOT "
+                    "resized; reconcile from the broker before any further order"
+                )
+                trade.save(update_fields=["notes"])
+                logger.critical("Trade %s: averaging BUY outcome unknown — manual reconciliation", trade.id)
+                return JsonResponse(
+                    {"ok": False, "error": "Broker reply unclear — the add order may exist. Check the broker "
+                                           "before retrying; nothing was re-sent."},
+                    status=502,
+                )
             err = result.get("errors") or result.get("message", "Order failed")
             return JsonResponse({"ok": False, "error": str(err)}, status=502)
-        order_id = result.get("order_id") or result.get("data", {}).get("order_id") or ""
+        # Fold in only a broker-confirmed fill, at the broker's price.
+        fill = verify_fill(svc, order_id, add_qty)
+        if fill.status != "FILLED" or not fill.fill_price:
+            trade.notes = (trade.notes or "") + (
+                f" | AVERAGE BUY {order_id} {fill.status} ({fill.filled_qty}/{add_qty}) — record and stop "
+                "NOT resized; reconcile from the broker"
+            )
+            trade.save(update_fields=["notes"])
+            logger.critical("Trade %s: averaging BUY %s not confirmed filled (%s)", trade.id, order_id, fill.status)
+            return JsonResponse(
+                {"ok": False, "error": f"Add order {order_id} not confirmed filled ({fill.status}); "
+                                       "position record unchanged — check the broker."},
+                status=502,
+            )
+        fill_price = float(fill.fill_price)
 
     old_qty = int(trade.quantity or 0)
     old_entry = float(trade.entry_price or 0)
@@ -2139,6 +2414,20 @@ def average_position(request, trade_id):
     ).strip()
     trade.save(update_fields=["lots", "quantity", "entry_price", "sl_price", "target_price", "notes"])
 
+    stop_note = ""
+    if not trade.paper_trade:
+        # The broker stop still covers only the old quantity: resize it to the
+        # new size/level through the shared safe replacement.
+        from .services.sl_protector import recreate_sl_order
+        from .services.upstox_orders import UpstoxOrderService
+
+        ok_stop, stop_detail = recreate_sl_order(
+            UpstoxOrderService(profile.upstox_access_token), trade, reason=f"averaged +{add_qty}",
+        )
+        if not ok_stop:
+            stop_note = f" Broker stop NOT resized ({stop_detail}) — verify protection."
+            logger.critical("Trade %s: stop not resized after averaging: %s", trade.id, stop_detail)
+
     return JsonResponse(
         {
             "ok": True,
@@ -2151,7 +2440,8 @@ def average_position(request, trade_id):
             "entry_price": float(trade.entry_price),
             "sl_price": float(trade.sl_price),
             "target_price": float(trade.target_price),
-            "message": f"Averaged {trade.index} {trade.strike}{trade.option_type}: +{add_lots} lot @ ₹{fill_price:.2f}",
+            "message": f"Averaged {trade.index} {trade.strike}{trade.option_type}: +{add_lots} lot @ ₹{fill_price:.2f}"
+                       + stop_note,
         }
     )
 
@@ -2283,14 +2573,17 @@ def portfolio_page(request):
         x["pnl"] = round(x["pnl"], 0)
 
     # Daily LEDGER (newest first): only days with activity — date, trades,
-    # W/L, booked ₹, and running cumulative ₹ over the 30-day window.
+    # W/L, money invested (entry × qty, as Signal performance), booked ₹,
+    # return on that money, and running cumulative ₹ over the 30-day window.
     _day_rows = {}
     for t in closed_30d:
         dk = t.closed_at.astimezone(_IST).date()
-        r = _day_rows.setdefault(dk, {"date": dk, "trades": 0, "wins": 0, "losses": 0, "pnl": 0.0})
+        r = _day_rows.setdefault(dk, {"date": dk, "trades": 0, "wins": 0, "losses": 0, "pnl": 0.0,
+                                      "invested": 0.0})
         r["trades"] += 1
         pnl = float(t.net_pnl_value() or 0)
         r["pnl"] += pnl
+        r["invested"] += float(t.entry_price or 0) * (t.quantity or 0)
         if pnl > 0:
             r["wins"] += 1
         elif pnl < 0:
@@ -2301,10 +2594,23 @@ def portfolio_page(request):
         r = _day_rows[dk]
         _cum += r["pnl"]
         r["cum"] = round(_cum, 0)
+        r["return_pct"] = round(r["pnl"] / r["invested"] * 100, 1) if r["invested"] else None
         r["pnl"] = round(r["pnl"], 0)
+        r["invested"] = round(r["invested"], 0)
+        r["received"] = r["invested"] + r["pnl"]       # from the shown figures, so the row adds up
         r["date_str"] = dk.strftime("%a %d %b")
         daily_ledger.append(r)
     daily_ledger.reverse()
+    _shown = daily_ledger[:14]
+    _inv = sum(d["invested"] for d in _shown)
+    _pnl = sum(d["pnl"] for d in _shown)
+    daily_ledger_totals = {
+        "days": len(_shown), "trades": sum(d["trades"] for d in _shown),
+        "wins": sum(d["wins"] for d in _shown), "losses": sum(d["losses"] for d in _shown),
+        "invested": _inv, "received": round(_inv + _pnl, 0), "pnl": _pnl,
+        "return_pct": round(_pnl / _inv * 100, 1) if _inv else None,
+        "green_days": sum(1 for d in _shown if d["pnl"] > 0),
+    }
 
     _wins_30d = sum(1 for t in closed_30d if float(t.net_pnl_value() or 0) > 0)
     _losses_30d = sum(1 for t in closed_30d if float(t.net_pnl_value() or 0) < 0)
@@ -2344,6 +2650,7 @@ def portfolio_page(request):
             "engine_attribution": engine_attribution,
             "exit_attribution": exit_attribution,
             "daily_ledger": daily_ledger[:14],
+            "daily_ledger_totals": daily_ledger_totals,
             "stats_30d": stats_30d,
             "closed_30d_count": len(closed_30d),
             "signal_coverage": signal_coverage,
@@ -2678,6 +2985,11 @@ def prebuilt_detail(request, slug):
     )
 
 
+# Bot types that buy/sell index options, and the indices with a live chain.
+BOT_OPTION_TYPES = ("CE_BUY", "PE_BUY", "STRADDLE", "STRANGLE")
+BOT_OPTION_INDICES = ("NIFTY", "BANKNIFTY", "SENSEX")
+
+
 @login_required
 @require_POST
 def prebuilt_deploy(request, slug):
@@ -2705,6 +3017,37 @@ def prebuilt_deploy(request, slug):
     # Multi-index algos are stored "A,B" or "A/B/C" ("NIFTY/SENSEX/BANKNIFTY"
     # overflowed the 20-char index column → 500 on Deploy).
     dep_index = re.split(r"[,/]", algo.index or "NIFTY")[0].strip().upper() or "NIFTY"
+    # The deployer may pick the index (needed for basket algos: MULTI, STOCKS).
+    if str(data.get("index") or "").strip():
+        dep_index = str(data["index"]).strip().upper()
+
+    # Only deploy bots the runner can trade. 16 Oct 2026: 20 of 59 paper bots
+    # (MULTI / STOCKS / IT STOCKS / NIFTY MIDCAP / FINNIFTY) could never trade —
+    # strategy/futures_runner skips them every 5 min.
+    from .futures_config import ALL_INSTRUMENTS
+
+    if strategy_type in BOT_OPTION_TYPES:
+        if dep_index not in BOT_OPTION_INDICES:
+            return JsonResponse({"ok": False, "error": (
+                f"Option bots need a live option chain — choose one of {', '.join(BOT_OPTION_INDICES)} "
+                f"(this algo is listed for '{algo.index}')."), "choices": list(BOT_OPTION_INDICES)}, status=400)
+    elif f"{dep_index}_FUT" not in ALL_INSTRUMENTS:
+        return JsonResponse({"ok": False, "error": (
+            f"No tradable futures contract for '{dep_index}' — choose a single index or stock."),
+            "choices": sorted(i[:-4] for i in ALL_INSTRUMENTS if i.endswith("_FUT"))}, status=400)
+
+    # One active copy per algo × index × mode: identical bots chase the same
+    # contract, and only one entry per user/contract/day is allowed
+    # (quote_gate.claim_daily_contract) — the copies can never trade.
+    _dup = StrategyDeployment.objects.filter(
+        user=request.user, algo=algo, index=dep_index, paper_mode=paper,
+        state__in=["WAITING", "RUNNING", "PAUSED"],
+    ).first()
+    if _dup:
+        return JsonResponse({"ok": False, "error": (
+            f"Already deployed: '{_dup.name}' on {dep_index} ({'paper' if paper else 'live'}, #{_dup.id}). "
+            "A second identical bot cannot trade — the same contract is allowed once per day."),
+            "dep_id": _dup.id}, status=409)
 
     dep = StrategyDeployment.objects.create(
         user=request.user,
@@ -3484,6 +3827,14 @@ def api_multi_leg_deploy(request, strategy_id):
         return JsonResponse({"ok": False, "error": "Already deployed"})
 
     if not strat.paper_mode:
+        # Deny by default: the live leg loop below has no entry lock, kill
+        # re-check, stop or Paper-mode check, and allows SELL legs.
+        from .services.live_policy import live_path_block
+
+        _ml_block = live_path_block("multi_leg")
+        if _ml_block:
+            return JsonResponse({"ok": False, "error": _ml_block}, status=409)
+
         from .models import AutoTradeProfile
         from .services.live_readiness import live_readiness
 
@@ -3654,6 +4005,9 @@ def algo_leaderboard(request):
 @login_required
 def connect_fyers(request):
     """Initiate Fyers OAuth2 flow."""
+    _na = _broker_unavailable(request, "fyers")
+    if _na:
+        return _na
     profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
     app_id = profile.fyers_app_id or request.POST.get("app_id", "")
     app_secret = request.POST.get("app_secret", "")
@@ -3681,13 +4035,17 @@ def connect_fyers(request):
             auth_url = session.generate_authcode()
             return redirect(auth_url)
         except Exception as e:
-            messages.error(request, f"Fyers auth error: {e}")
-    return render(request, "autotrade/settings.html", {"profile": profile, "broker_tab": "fyers"})
+            logger.warning("Fyers auth error for user %s: %s", request.user.id, type(e).__name__)
+            messages.error(request, "Could not start the Fyers login. Check the App ID and secret.")
+    return redirect("autotrade:settings")
 
 
 @login_required
 def fyers_callback(request):
     """Handle Fyers OAuth2 callback."""
+    _na = _broker_unavailable(request, "fyers")
+    if _na:
+        return _na
     auth_code = request.GET.get("auth_code", "")
     if not auth_code:
         messages.error(request, "Fyers auth failed — no auth code received.")
@@ -3710,11 +4068,12 @@ def fyers_callback(request):
             profile.fyers_connected_at = timezone.now()
             profile.broker = "fyers"
             profile.save()
-            messages.success(request, "✅ Fyers connected successfully!")
+            messages.success(request, "Fyers connected." + CONNECTED_NOT_TRADING)
         else:
-            messages.error(request, f"Fyers token error: {response}")
+            messages.error(request, "Fyers did not issue a session. Nothing was connected — try again.")
     except Exception as e:
-        messages.error(request, f"Fyers callback error: {e}")
+        logger.warning("Fyers callback error for user %s: %s", request.user.id, type(e).__name__)
+        messages.error(request, "Fyers did not complete the login. Nothing was connected — try again.")
     return redirect("/autotrade/broker-setup/")
 
 
@@ -3723,6 +4082,9 @@ def fyers_callback(request):
 @login_required
 def connect_angel_one(request):
     """Generate Angel One session using SmartAPI credentials + TOTP."""
+    _na = _broker_unavailable(request, "angelone")
+    if _na:
+        return _na
     profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
     from .services.broker_accounts import connect_block_reason as _cbr
 
@@ -3735,7 +4097,8 @@ def connect_angel_one(request):
         profile.angel_one_client_id = request.POST.get("client_id", "").strip()
         profile.angel_one_pin = request.POST.get("mpin", "").strip()
         profile.angel_one_totp_secret = request.POST.get("totp_secret", "").strip()
-        profile.save()
+        # Saved only after Angel One accepts them: a failed attempt must not
+        # leave an MPIN + TOTP secret stored on the platform.
         try:
             from SmartApi import SmartConnect
             import pyotp
@@ -3748,11 +4111,12 @@ def connect_angel_one(request):
                 profile.angel_one_connected_at = timezone.now()
                 profile.broker = "angelone"
                 profile.save()
-                messages.success(request, "✅ Angel One connected successfully!")
+                messages.success(request, "Angel One connected." + CONNECTED_NOT_TRADING)
             else:
-                messages.error(request, f"Angel One login failed: {data.get('message','Unknown error')}")
+                messages.error(request, f"Angel One login failed: {str(data.get('message') or 'Unknown error')[:120]}. Nothing was saved.")
         except Exception as e:
-            messages.error(request, f"Angel One error: {e}")
+            logger.warning("Angel One login error for user %s: %s", request.user.id, type(e).__name__)
+            messages.error(request, "Angel One login failed. Nothing was saved — check the details and try again.")
     return redirect("/autotrade/broker-setup/")
 
 
@@ -3766,6 +4130,9 @@ def disconnect_angel_one(request):
 @login_required
 def connect_icici(request):
     """Save ICICI Breeze credentials and redirect to ICICI auth."""
+    _na = _broker_unavailable(request, "icici")
+    if _na:
+        return _na
     profile, _ = AutoTradeProfile.objects.get_or_create(user=request.user)
     from .services.broker_accounts import connect_block_reason as _cbr
 
@@ -3784,13 +4151,17 @@ def connect_icici(request):
             if auth_url:
                 return redirect(auth_url)
         except Exception as e:
-            messages.error(request, f"ICICI Breeze error: {e}")
+            logger.warning("ICICI Breeze error for user %s: %s", request.user.id, type(e).__name__)
+            messages.error(request, "Could not start the ICICI login.")
     return redirect("/autotrade/broker-setup/")
 
 
 @login_required
 def icici_callback(request):
     """Handle ICICI Breeze session token callback."""
+    _na = _broker_unavailable(request, "icici")
+    if _na:
+        return _na
     session_token = request.GET.get("apisession", "") or request.GET.get("session_token", "")
     if not session_token:
         messages.error(request, "ICICI session token not received.")
@@ -3804,9 +4175,10 @@ def icici_callback(request):
         profile.icici_connected_at = timezone.now()
         profile.broker = "icici"
         profile.save()
-        messages.success(request, "✅ ICICI Breeze connected successfully!")
+        messages.success(request, "ICICI Breeze connected." + CONNECTED_NOT_TRADING)
     except Exception as e:
-        messages.error(request, f"ICICI callback error: {e}")
+        logger.warning("ICICI callback error for user %s: %s", request.user.id, type(e).__name__)
+        messages.error(request, "ICICI did not complete the login. Nothing was connected — try again.")
     return redirect("/autotrade/broker-setup/")
 
 
@@ -3909,6 +4281,13 @@ def api_fund_execute(request):
     _auth_ok, _auth_reason = fund_live_execution_authorized(request.user, fm_profile)
     if not _auth_ok:
         return JsonResponse({"ok": False, "error": _auth_reason}, status=403)
+    # Client orders get no per-client trade record (only the aggregate
+    # FundTrade), so no fill confirmation, reconciliation or stop protection.
+    from autotrade.services.live_policy import live_path_block
+
+    _fund_block = live_path_block("fund_manager")
+    if _fund_block:
+        return JsonResponse({"ok": False, "error": _fund_block}, status=409)
 
     from accounts.models import TradeSignal
     from .api_views import _entries_allowed_now
@@ -3950,6 +4329,7 @@ def api_fund_execute(request):
     from autotrade.services.broker_adapter import get_broker_adapter
     from autotrade.services.instrument_lookup import get_instrument_key
     from autotrade.services.quote_gate import claim_idempotency, get_live_quote
+    from autotrade.services.order_outcome import SubmissionUncertain
     from marketdata.models import get_index_config
 
     try:
@@ -3986,6 +4366,7 @@ def api_fund_execute(request):
 
     filled = 0
     errors = []
+    uncertain = []
     for client in clients:
         try:
             # Ownership: only the client user's OWN connected broker profile is
@@ -4015,8 +4396,16 @@ def api_fund_execute(request):
             sl_trigger = float(signal.stop_loss)
             try:
                 adapter.place_sl_sell(instrument_key, qty, sl_trigger, round(sl_trigger * 0.97, 2))
+            except SubmissionUncertain as sl_exc:
+                uncertain.append(f"{client.client_name}: BUY placed, SL outcome UNKNOWN ({sl_exc}) — "
+                                 "check the broker before placing another stop")
+                logger.critical("Fund trade %s client %s: SL outcome unknown", fund_trade.id, client.id)
             except Exception as sl_exc:
                 errors.append(f"{client.client_name}: BUY placed but SL FAILED: {sl_exc}")
+        except SubmissionUncertain as e:
+            # The BUY may exist (and have filled) at the broker — not a failure.
+            uncertain.append(f"{client.client_name}: BUY outcome UNKNOWN ({e}) — check the broker; not re-sent")
+            logger.critical("Fund trade %s client %s: BUY outcome unknown", fund_trade.id, client.id)
         except Exception as e:
             errors.append(f"{client.client_name}: {e}")
 
@@ -4030,6 +4419,7 @@ def api_fund_execute(request):
         "filled": filled,
         "total": len(clients),
         "errors": errors,
+        "uncertain": uncertain,
     })
 
 
@@ -4426,141 +4816,7 @@ def api_mtm_chart(request):
     })
 
 
-# ── Futures War Room ──────────────────────────────────────────────────────────
-
-@login_required
-def futures_war_room(request):
-    """
-    Futures trading cockpit. Shows:
-    - Open FuturesPosition records (live MTM)
-    - Strategy deployment status (which plugins are running)
-    - Today's closed futures trades P&L
-    - Available strategy plugins
-    """
-    from autotrade.models import FuturesPosition, StrategyDeployment, AutoTradeProfile
-    from autotrade.futures_config import FUTURES_CONFIG
-    from django.utils import timezone
-    import pytz
-
-    today = timezone.now().astimezone(pytz.timezone("Asia/Kolkata")).date()
-
-    try:
-        profile = request.user.autotrade_profile
-    except AutoTradeProfile.DoesNotExist:
-        profile = None
-
-    open_positions = (
-        FuturesPosition.objects.filter(user=request.user, status="OPEN")
-        .order_by("-opened_at")
-    )
-
-    today_closed = (
-        FuturesPosition.objects.filter(
-            user=request.user, status__in=["CLOSED", "ROLLED"],
-            closed_at__date=today,
-        )
-        .order_by("-closed_at")
-    )
-
-    active_deployments = (
-        StrategyDeployment.objects.filter(
-            user=request.user,
-            strategy_type__in=["FUTURES_L", "FUTURES_S", "CUSTOM"],
-            state__in=["WAITING", "RUNNING"],
-        )
-        .order_by("-deployed_at")
-    )
-
-    # Today P&L summary
-    realized_pnl = sum(float(p.realized_pnl or 0) for p in today_closed)
-    unrealized_pnl = sum(float(p.unrealized_pnl or 0) for p in open_positions)
-    total_pnl = realized_pnl + unrealized_pnl
-
-    # Available plugins
-    available_plugins = [
-        {"name": "Opening Range Breakout", "slug": "opening_range_breakout", "desc": "Breakout above/below 9:15–9:30 range with volume confirm"},
-        {"name": "VWAP Cross", "slug": "vwap_cross", "desc": "Buy above VWAP / Sell below VWAP with RSI confirmation"},
-        {"name": "Wyckoff", "slug": "wyckoff", "desc": "Accumulation/Distribution phases — Spring, SOS, LPS signals"},
-        {"name": "Smart Money", "slug": "smart_money", "desc": "CVD, OB, FVG-based institutional footprint signals"},
-    ]
-
-    ctx = {
-        "open_positions": open_positions,
-        "today_closed": today_closed,
-        "active_deployments": active_deployments,
-        "available_plugins": available_plugins,
-        "futures_config": FUTURES_CONFIG,
-        "profile": profile,
-        "realized_pnl": realized_pnl,
-        "unrealized_pnl": unrealized_pnl,
-        "total_pnl": total_pnl,
-        "futures_enabled": profile.futures_enabled if profile else False,
-        "futures_paper_mode": profile.futures_paper_mode if profile else True,
-        "page_title": "Futures War Room",
-    }
-    return render(request, "autotrade/futures_war_room.html", ctx)
-
-
-@login_required
-def api_futures_positions(request):
-    """JSON: current open FuturesPositions with live MTM."""
-    from autotrade.models import FuturesPosition
-    from autotrade.services.futures_orders import get_futures_ltp
-
-    positions = list(
-        FuturesPosition.objects.filter(user=request.user, status="OPEN")
-        .order_by("-opened_at")
-    )
-
-    data = []
-    for pos in positions:
-        ltp = get_futures_ltp(pos.instrument, instrument_key=pos.instrument_key or "")
-        entry = float(pos.entry_price)
-        ltp = float(ltp) if ltp else entry
-        diff = ltp - entry
-        dm = 1 if pos.direction == "LONG" else -1
-        unrealized = round(diff * dm * pos.quantity, 2)
-        pnl_pct = round(diff * dm / entry * 100, 2) if entry else 0
-
-        data.append({
-            "id": pos.id,
-            "instrument": pos.instrument,
-            "direction": pos.direction,
-            "lots": pos.lots,
-            "lot_size": pos.lot_size,
-            "entry_price": entry,
-            "sl_price": float(pos.sl_price),
-            "target_price": float(pos.target_price),
-            "ltp": round(ltp, 2),
-            "unrealized_pnl": unrealized,
-            "pnl_pct": pnl_pct,
-            "margin_used": float(pos.margin_used or 0),
-            "strategy_name": pos.strategy_name,
-            "paper_trade": pos.paper_trade,
-            "opened_at": pos.opened_at.strftime("%H:%M:%S"),
-            "expiry": str(pos.expiry) if pos.expiry else "",
-        })
-
-    return JsonResponse({"positions": data, "count": len(data)})
-
-
-@login_required
-def api_futures_close(request, pos_id):
-    """POST: manually close a FuturesPosition."""
-    if request.method != "POST":
-        return JsonResponse({"error": "POST required"}, status=405)
-
-    from autotrade.models import FuturesPosition
-    from autotrade.services.futures_executor import close_futures_position
-
-    try:
-        pos = FuturesPosition.objects.get(id=pos_id, user=request.user, status="OPEN")
-    except FuturesPosition.DoesNotExist:
-        return JsonResponse({"error": "Position not found"}, status=404)
-
-    success = close_futures_position(pos, exit_reason="MANUAL")
-    return JsonResponse({"success": success, "pos_id": pos_id})
-
+# ── NSE session state (used by the stock scanner ticket) ─────────────────────
 
 def _nse_session_open():
     """(is_open, reason) — weekday, not an NSE holiday, 9:15–15:30 IST."""
@@ -4575,389 +4831,6 @@ def _nse_session_open():
     if not ((9, 15) <= (now.hour, now.minute) <= (15, 30)):
         return False, "Market is closed — orders are accepted 9:15 AM to 3:30 PM IST."
     return True, ""
-
-
-@login_required
-@require_POST
-def api_scanner_futures_order(request):
-    """Stock Scanner order ticket → PAPER stock-futures position.
-
-    Goes through the canonical futures executor (kill switch, daily loss
-    limit, max open positions, one-per-instrument-per-day) with
-    force_paper=True, so it can never reach the broker. LIVE is rejected
-    here on purpose until paper fills have been verified in market hours.
-    """
-    import json
-
-    try:
-        body = json.loads(request.body or b"{}")
-    except Exception:
-        return JsonResponse({"ok": False, "error": "Invalid request"}, status=400)
-
-    if (body.get("mode") or "PAPER").upper() != "PAPER":
-        return JsonResponse(
-            {"ok": False, "error": "Live trading from the Stock Scanner is not enabled yet — use Paper."},
-            status=403,
-        )
-
-    sym = (body.get("symbol") or "").upper().strip()
-    side = (body.get("direction") or "").upper()
-    try:
-        lots = int(body.get("lots", 1))
-        sl_pct = abs(float(body.get("sl_pct")))
-        tgt_pct = abs(float(body.get("target_pct")))
-    except (TypeError, ValueError):
-        return JsonResponse({"ok": False, "error": "Lots, SL % and target % must be numbers"}, status=400)
-    if side not in ("LONG", "SHORT"):
-        return JsonResponse({"ok": False, "error": "Direction must be LONG or SHORT"}, status=400)
-    if not 1 <= lots <= 10:
-        return JsonResponse({"ok": False, "error": "Lots must be between 1 and 10"}, status=400)
-    if not (0.2 <= sl_pct <= 10 and 0.2 <= tgt_pct <= 20):
-        return JsonResponse({"ok": False, "error": "SL must be 0.2–10% and target 0.2–20%"}, status=400)
-
-    _open, _why = _nse_session_open()
-    if not _open:
-        return JsonResponse({"ok": False, "error": _why}, status=400)
-
-    from marketdata.stock_signal_engine import _fo_stock_master
-
-    meta = _fo_stock_master().get(sym)
-    if not meta or not meta.get("fut_key"):
-        return JsonResponse({"ok": False, "error": f"No near-month future found for {sym}"}, status=400)
-
-    profile = AutoTradeProfile.objects.filter(user=request.user).first()
-    if not profile:
-        return JsonResponse({"ok": False, "error": "No trading profile — open AutoTrade settings once to create it."}, status=400)
-
-    instrument = f"{sym}_FUT"
-    from autotrade.services.futures_orders import get_futures_ltp
-
-    ltp = get_futures_ltp(instrument, instrument_key=meta["fut_key"])
-    if not ltp or ltp <= 0:
-        return JsonResponse({"ok": False, "error": f"No live price for {sym} futures — check the Upstox connection."}, status=400)
-    ltp = float(ltp)
-    if side == "LONG":
-        sl, tgt = ltp * (1 - sl_pct / 100), ltp * (1 + tgt_pct / 100)
-    else:
-        sl, tgt = ltp * (1 + sl_pct / 100), ltp * (1 - tgt_pct / 100)
-
-    from strategy.base import SignalResult
-    from autotrade.services.futures_executor import execute_futures_signal
-
-    signal = SignalResult(
-        direction="BUY" if side == "LONG" else "SELL",
-        index=sym,
-        entry_price=round(ltp, 2),
-        stop_loss=round(sl, 2),
-        targets=[round(tgt, 2)],
-        confidence=100,  # manual order — the automation confidence gate does not apply
-        rationale=f"Stock Scanner manual paper {side} {sym}",
-        meta={"futures_instrument": instrument, "source": "stock_scanner"},
-    )
-    ok, msg, pos_id = execute_futures_signal(
-        signal, request.user, profile,
-        override_lots=lots,
-        force_paper=True,
-        lot_size_override=meta["lot"],
-        instrument_key_override=meta["fut_key"],
-        expiry_override=meta.get("expiry"),
-    )
-    if not ok:
-        return JsonResponse({"ok": False, "error": msg}, status=400)
-    return JsonResponse({
-        "ok": True,
-        "mode": "PAPER",
-        "position_id": pos_id,
-        "message": f"PAPER {side} {sym} FUT · {lots} lot × {meta['lot']} @ ₹{ltp:,.2f} · SL ₹{sl:,.2f} · Target ₹{tgt:,.2f}",
-    })
-
-
-
-@login_required
-def api_futures_deploy(request):
-    """POST: deploy a strategy plugin as a StrategyDeployment."""
-    if request.method != "POST":
-        return JsonResponse({"error": "POST required"}, status=405)
-
-    import json
-    from autotrade.models import StrategyDeployment
-
-    try:
-        body = json.loads(request.body)
-    except Exception:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-    plugin = body.get("plugin", "").strip()
-    instrument = body.get("instrument", "NIFTY_FUT").strip()
-    lots = int(body.get("lots", 1))
-    paper = body.get("paper", True)
-
-    if not plugin:
-        return JsonResponse({"error": "plugin required"}, status=400)
-
-    dep = StrategyDeployment.objects.create(
-        user=request.user,
-        name=f"{plugin.upper()}|{instrument}|{lots}L",
-        strategy_type="FUTURES_L",
-        index=instrument.replace("_FUT", ""),
-        multiplier=lots,
-        state="WAITING",
-        paper_mode=paper,
-        strategy_plugin=plugin,
-        futures_instrument=instrument,
-        futures_lots=lots,
-    )
-
-    return JsonResponse({
-        "success": True,
-        "deployment_id": dep.id,
-        "name": dep.name,
-        "state": dep.state,
-    })
-
-
-@login_required
-def futures_marketplace(request):
-    """Browse published futures strategy listings."""
-    from autotrade.models import StrategyListing, StrategySubscription
-
-    listings = StrategyListing.objects.filter(
-        status="active", is_approved=True
-    ).select_related("creator").order_by("-total_subscribers", "-avg_monthly_pnl_pct")
-
-    my_sub_listing_ids = set(
-        StrategySubscription.objects.filter(
-            subscriber=request.user, status__in=("active", "paused")
-        ).values_list("listing_id", flat=True)
-    )
-
-    return render(request, "autotrade/futures_marketplace.html", {
-        "listings": listings,
-        "my_sub_listing_ids": my_sub_listing_ids,
-        "active_nav": "futures_marketplace",
-        "page_title": "Futures Strategy Marketplace",
-    })
-
-
-@login_required
-def futures_creator_dashboard(request):
-    """Creator dashboard — publish strategies, see subscribers and revenue."""
-    from autotrade.models import StrategyListing, StrategyDeployment, StrategyRevenue
-    from django.db.models import Sum
-
-    my_listings = StrategyListing.objects.filter(creator=request.user).order_by("-created_at")
-    my_deployments = StrategyDeployment.objects.filter(
-        user=request.user,
-        strategy_type__in=["FUTURES_L", "FUTURES_S", "CUSTOM"],
-    ).exclude(listing__isnull=False)  # exclude already-published ones
-
-    total_revenue = StrategyRevenue.objects.filter(
-        listing__creator=request.user
-    ).aggregate(t=Sum("creator_share"))["t"] or 0
-
-    return render(request, "autotrade/futures_creator.html", {
-        "my_listings": my_listings,
-        "my_deployments": my_deployments,
-        "total_revenue": total_revenue,
-        "active_nav": "futures_creator",
-        "page_title": "Creator Dashboard",
-    })
-
-
-@login_required
-def api_futures_publish(request):
-    """POST: publish a StrategyDeployment to the marketplace as a StrategyListing."""
-    import json
-    from autotrade.models import StrategyDeployment, StrategyListing
-
-    if request.method != "POST":
-        return JsonResponse({"error": "POST required"}, status=405)
-    try:
-        body = json.loads(request.body)
-    except Exception:
-        return JsonResponse({"error": "Invalid JSON"}, status=400)
-
-    dep_id = body.get("deployment_id")
-    if not dep_id:
-        return JsonResponse({"error": "deployment_id required"}, status=400)
-
-    dep = StrategyDeployment.objects.filter(id=dep_id, user=request.user).first()
-    if not dep:
-        return JsonResponse({"error": "Deployment not found"}, status=404)
-
-    if hasattr(dep, "listing"):
-        return JsonResponse({"error": "Already published"}, status=400)
-
-    listing = StrategyListing.objects.create(
-        creator=request.user,
-        deployment=dep,
-        title=body.get("title", dep.name),
-        tagline=body.get("tagline", ""),
-        description=body.get("description", ""),
-        instrument=dep.futures_instrument or "NIFTY_FUT",
-        monthly_price=body.get("monthly_price", 0),
-        min_capital=body.get("min_capital", 50000),
-        status="active",
-    )
-
-    return JsonResponse({
-        "success": True,
-        "listing_id": listing.id,
-        "title": listing.title,
-    })
-
-
-@login_required
-def api_futures_subscribe(request, listing_id):
-    """POST: subscribe to a strategy listing."""
-    import json
-    from autotrade.models import StrategyListing, StrategySubscription
-
-    if request.method != "POST":
-        return JsonResponse({"error": "POST required"}, status=405)
-
-    listing = StrategyListing.objects.filter(
-        id=listing_id, status="active", is_approved=True
-    ).first()
-    if not listing:
-        return JsonResponse({"error": "Listing not found"}, status=404)
-
-    if listing.creator == request.user:
-        return JsonResponse({"error": "Cannot subscribe to your own listing"}, status=400)
-
-    try:
-        body = json.loads(request.body) if request.body else {}
-    except Exception:
-        body = {}
-
-    sub, created = StrategySubscription.objects.get_or_create(
-        subscriber=request.user,
-        listing=listing,
-        defaults={
-            "paper_mode": body.get("paper_mode", True),
-            "risk_multiplier": float(body.get("risk_multiplier", 1.0)),
-            "max_capital": float(body.get("max_capital", 50000)),
-        },
-    )
-    if not created:
-        sub.status = "active"
-        sub.save(update_fields=["status", "updated_at"])
-
-    # Update subscriber count
-    listing.total_subscribers = StrategySubscription.objects.filter(
-        listing=listing, status="active"
-    ).count()
-    listing.save(update_fields=["total_subscribers"])
-
-    return JsonResponse({"success": True, "created": created, "sub_id": sub.id})
-
-
-@login_required
-def api_futures_unsubscribe(request, sub_id):
-    """POST: cancel a strategy subscription."""
-    from autotrade.models import StrategySubscription
-
-    if request.method != "POST":
-        return JsonResponse({"error": "POST required"}, status=405)
-
-    sub = StrategySubscription.objects.filter(
-        id=sub_id, subscriber=request.user
-    ).first()
-    if not sub:
-        return JsonResponse({"error": "Subscription not found"}, status=404)
-
-    sub.status = "cancelled"
-    sub.save(update_fields=["status", "updated_at"])
-
-    sub.listing.total_subscribers = StrategySubscription.objects.filter(
-        listing=sub.listing, status="active"
-    ).count()
-    sub.listing.save(update_fields=["total_subscribers"])
-
-    return JsonResponse({"success": True})
-
-
-@login_required
-def api_futures_instruments(request):
-    """GET: return all tradeable instruments grouped by category for the war room deploy form."""
-    from autotrade.futures_config import get_all_instruments, is_instrument_trading_now
-
-    categories = get_all_instruments()
-    # Annotate each instrument with live trading status
-    for cat_list in categories.values():
-        for item in cat_list:
-            item["trading_now"] = is_instrument_trading_now(item["key"])
-
-    return JsonResponse({"categories": categories})
-
-
-# ── Phase 4: PMS Audit Trail ──────────────────────────────────────────────────
-
-@login_required
-def pms_audit_trail(request):
-    """
-    PMS-compliant futures audit trail.
-    Shows all FuturesAuditLog events; admin sees all users, regular user sees own events.
-    Supports CSV export via ?export=csv.
-    """
-    from autotrade.models import FuturesAuditLog
-
-    qs = FuturesAuditLog.objects.select_related("user", "position")
-    if not request.user.is_staff:
-        qs = qs.filter(user=request.user)
-
-    # Filters
-    event_type = request.GET.get("event_type", "")
-    instrument = request.GET.get("instrument", "")
-    date_from = request.GET.get("date_from", "")
-    date_to = request.GET.get("date_to", "")
-
-    if event_type:
-        qs = qs.filter(event_type=event_type)
-    if instrument:
-        qs = qs.filter(instrument__icontains=instrument)
-    if date_from:
-        qs = qs.filter(timestamp__date__gte=date_from)
-    if date_to:
-        qs = qs.filter(timestamp__date__lte=date_to)
-
-    # CSV export
-    if request.GET.get("export") == "csv":
-        import csv
-        from django.http import HttpResponse
-        response = HttpResponse(content_type="text/csv")
-        response["Content-Disposition"] = 'attachment; filename="futures_audit.csv"'
-        writer = csv.writer(response)
-        writer.writerow(["Timestamp", "Event", "User", "Instrument", "Direction",
-                         "Lots", "Price", "Paper", "Detail"])
-        for row in qs[:10000]:
-            writer.writerow([
-                row.timestamp.strftime("%Y-%m-%d %H:%M:%S"),
-                row.event_type,
-                row.user.username if row.user else "",
-                row.instrument,
-                row.direction,
-                row.lots,
-                row.price,
-                row.is_paper,
-                row.detail,
-            ])
-        return response
-
-    events = qs[:500]
-    event_types = [e[0] for e in FuturesAuditLog.EVENT_CHOICES]
-
-    return render(request, "autotrade/pms_audit.html", {
-        "active_nav": "pms_audit",
-        "page_title": "PMS Audit Trail",
-        "events": events,
-        "event_types": event_types,
-        "filter_event_type": event_type,
-        "filter_instrument": instrument,
-        "filter_date_from": date_from,
-        "filter_date_to": date_to,
-        "total_events": qs.count(),
-    })
 
 
 # ── Phase 4: White-Label Tenant Setup ─────────────────────────────────────────
@@ -5003,245 +4876,18 @@ def white_label_setup(request):
     })
 
 
-# ── Phase 4: Managed Algo ─────────────────────────────────────────────────────
-
-@login_required
-def managed_algo_dashboard(request):
-    """
-    Managed Algo dashboard for fund managers.
-    Subscribe all ManagedClients to a StrategyListing with one click.
-    """
-    from autotrade.models import (
-        FundManagerProfile, ManagedClient, ManagedAlgoConfig,
-        StrategyListing, StrategySubscription,
-    )
-
-    fm_profile = FundManagerProfile.objects.filter(user=request.user).first()
-    if fm_profile is None:
-        return JsonResponse({"error": "Fund-manager profile required."}, status=403)
-
-    if request.method == "POST" and request.content_type == "application/json":
-        import json
-        data = json.loads(request.body)
-        action = data.get("action")
-
-        if action == "start_managed_algo":
-            listing_id = data.get("listing_id")
-            perf_fee = int(data.get("performance_fee_pct", 20))
-            try:
-                listing = StrategyListing.objects.get(id=listing_id, status="active", is_approved=True)
-            except StrategyListing.DoesNotExist:
-                return JsonResponse({"error": "Listing not found or not approved"}, status=404)
-
-            cfg, created = ManagedAlgoConfig.objects.get_or_create(
-                fund_manager=fm_profile, listing=listing,
-                defaults={"performance_fee_pct": perf_fee},
-            )
-            if not created:
-                cfg.status = "active"
-                cfg.performance_fee_pct = perf_fee
-                cfg.save(update_fields=["status", "performance_fee_pct"])
-
-            # Auto-subscribe all active managed clients to this listing
-            clients = fm_profile.managed_clients.filter(is_active=True, status="active")
-            subscribed = 0
-            for client in clients:
-                if client.client_user:
-                    sub, sub_created = StrategySubscription.objects.get_or_create(
-                        subscriber=client.client_user,
-                        listing=listing,
-                        defaults={
-                            "status": "active",
-                            "risk_multiplier": client.risk_multiplier,
-                            "max_capital": float(client.allocated_capital),
-                            "paper_mode": True,
-                        },
-                    )
-                    if not sub_created and sub.status == "cancelled":
-                        sub.status = "active"
-                        sub.save(update_fields=["status"])
-                    if sub_created:
-                        subscribed += 1
-
-            listing.total_subscribers = StrategySubscription.objects.filter(
-                listing=listing, status="active"
-            ).count()
-            listing.save(update_fields=["total_subscribers"])
-
-            # Write audit event
-            try:
-                from autotrade.services.futures_audit import write_audit_event
-                write_audit_event(
-                    "MANAGED_START", user=request.user,
-                    instrument=listing.instrument,
-                    detail={"listing_id": listing_id, "clients_subscribed": subscribed,
-                            "perf_fee_pct": perf_fee},
-                )
-            except Exception:
-                pass
-
-            return JsonResponse({
-                "success": True,
-                "subscribed": subscribed,
-                "config_id": cfg.id,
-                "message": f"Managed algo started. {subscribed} new client subscriptions created.",
-            })
-
-        if action == "stop_managed_algo":
-            config_id = data.get("config_id")
-            cfg = ManagedAlgoConfig.objects.filter(id=config_id, fund_manager=fm_profile).first()
-            if not cfg:
-                return JsonResponse({"error": "Config not found"}, status=404)
-            cfg.status = "stopped"
-            from django.utils import timezone
-            cfg.stopped_at = timezone.now()
-            cfg.save(update_fields=["status", "stopped_at"])
-            try:
-                from autotrade.services.futures_audit import write_audit_event
-                write_audit_event(
-                    "MANAGED_STOP", user=request.user,
-                    instrument=cfg.listing.instrument,
-                    detail={"config_id": config_id, "listing_id": cfg.listing_id},
-                )
-            except Exception:
-                pass
-            return JsonResponse({"success": True})
-
-        return JsonResponse({"error": "unknown action"}, status=400)
-
-    my_configs = ManagedAlgoConfig.objects.filter(
-        fund_manager=fm_profile
-    ).select_related("listing").order_by("-started_at")
-
-    available_listings = StrategyListing.objects.filter(
-        status="active", is_approved=True
-    ).order_by("-win_rate")
-
-    clients = fm_profile.managed_clients.filter(is_active=True)
-    total_aum = sum(float(c.allocated_capital) for c in clients)
-
-    return render(request, "autotrade/managed_algo.html", {
-        "active_nav": "managed_algo",
-        "page_title": "Managed Algo",
-        "fm_profile": fm_profile,
-        "my_configs": my_configs,
-        "available_listings": available_listings,
-        "clients": clients,
-        "total_aum": total_aum,
-    })
-
-
-# ── Phase 5: Portfolio Optimizer ──────────────────────────────────────────────
-
-@login_required
-def portfolio_optimizer_view(request):
-    """Portfolio optimizer — Kelly sizing, drawdown guard, correlation risk, ML weights."""
-    from autotrade.models import PortfolioOptConfig, MLFeatureWeight
-    from autotrade.services.portfolio_optimizer import get_portfolio_health
-
-    cfg, _ = PortfolioOptConfig.objects.get_or_create(user=request.user)
-
-    if request.method == "POST":
-        action = request.POST.get("action")
-        if action == "update_config":
-            cfg.kelly_fraction = float(request.POST.get("kelly_fraction", 0.25))
-            cfg.max_drawdown_pct = float(request.POST.get("max_drawdown_pct", 15.0))
-            cfg.drawdown_halt_pct = float(request.POST.get("drawdown_halt_pct", 25.0))
-            cfg.max_corr_positions = int(request.POST.get("max_corr_positions", 3))
-            cfg.reference_capital = float(request.POST.get("reference_capital", 100000))
-            cfg.enabled = request.POST.get("enabled") == "on"
-            cfg.save()
-            messages.success(request, "Optimizer settings saved.")
-        return redirect("/autotrade/portfolio-optimizer/")
-
-    health = get_portfolio_health(request.user)
-
-    # ML feature weights overview
-    ml_weights = MLFeatureWeight.objects.filter(
-        index="NIFTY"
-    ).order_by("feature_name", "bucket")[:50]
-
-    # Weight stats for dashboard
-    total_weights = MLFeatureWeight.objects.filter(index="NIFTY").count()
-    last_trained = MLFeatureWeight.objects.filter(
-        index="NIFTY"
-    ).order_by("-last_trained").values_list("last_trained", flat=True).first()
-
-    return render(request, "autotrade/portfolio_optimizer.html", {
-        "active_nav": "portfolio_optimizer",
-        "page_title": "Portfolio Optimizer",
-        "cfg": cfg,
-        "health": health,
-        "ml_weights": ml_weights,
-        "total_weights": total_weights,
-        "last_trained": last_trained,
-    })
-
-
-@login_required
-def api_portfolio_optimize(request):
-    """GET: return JSON health + Kelly recommendations for AJAX refresh."""
-    from autotrade.services.portfolio_optimizer import get_portfolio_health
-    health = get_portfolio_health(request.user)
-    return JsonResponse(health)
-
-
-# ── Phase 6: Risk Dashboard + Conditional Orders + Performance Attribution ─────
+# ── Phase 6: Risk Dashboard + Performance Attribution ─────────────────────────
 
 @login_required
 def risk_dashboard(request):
     """
-    Advanced Risk Dashboard — VaR, stress scenarios, Greeks, attribution, conditional orders.
+    Risk Dashboard for option buyers — VaR, stress scenarios, Greeks and P&L
+    attribution of closed option trades. (Conditional orders were futures-only
+    and were removed with futures trading, 20 Oct 2026.)
     """
-    from autotrade.models import ConditionalOrder, PortfolioRiskSnapshot
+    from autotrade.models import PortfolioRiskSnapshot
     from autotrade.services.risk_engine import get_risk_summary
     from autotrade.services.performance_attribution import get_attribution_report
-
-    # Handle conditional order creation
-    if request.method == "POST" and request.content_type == "application/json":
-        import json
-        data = json.loads(request.body)
-        action = data.get("action")
-
-        if action == "create_conditional_order":
-            from autotrade.models import ConditionalOrder as CO
-            from django.utils import timezone
-            import datetime
-
-            # Parse optional expiry
-            expires_at = None
-            if data.get("expires_minutes"):
-                expires_at = timezone.now() + datetime.timedelta(minutes=int(data["expires_minutes"]))
-
-            # Parse optional trigger time
-            trigger_time = None
-            if data.get("trigger_time"):
-                try:
-                    trigger_time = datetime.time.fromisoformat(data["trigger_time"])
-                except ValueError:
-                    return JsonResponse({"error": "Invalid trigger_time format (use HH:MM)"}, status=400)
-
-            order = CO.objects.create(
-                user=request.user,
-                instrument=data.get("instrument", "NIFTY_FUT"),
-                direction=data.get("direction", "LONG"),
-                lots=int(data.get("lots", 1)),
-                trigger_type=data.get("trigger_type", "SPOT_ABOVE"),
-                trigger_price=float(data.get("trigger_price", 0)),
-                trigger_time=trigger_time,
-                paper_mode=data.get("paper_mode", True),
-                expires_at=expires_at,
-            )
-            return JsonResponse({"success": True, "order_id": order.id})
-
-        if action == "cancel_conditional_order":
-            order_id = data.get("order_id")
-            ConditionalOrder.objects.filter(
-                id=order_id, user=request.user, status="pending"
-            ).update(status="cancelled")
-            return JsonResponse({"success": True})
-
-        return JsonResponse({"error": "unknown action"}, status=400)
 
     # Risk summary (live)
     risk = get_risk_summary(request.user)
@@ -5253,23 +4899,12 @@ def risk_dashboard(request):
     period = int(request.GET.get("days", 30))
     attribution = get_attribution_report(request.user, days=period)
 
-    # Conditional orders
-    cond_orders = ConditionalOrder.objects.filter(
-        user=request.user
-    ).order_by("-created_at")[:50]
-
-    # Instrument choices for the create form
-    from autotrade.futures_config import ALL_INSTRUMENTS
-    instruments = list(ALL_INSTRUMENTS.keys())
-
     return render(request, "autotrade/risk_dashboard.html", {
         "active_nav": "risk_dashboard",
         "page_title": "Risk Dashboard",
         "risk": risk,
         "last_snap": last_snap,
         "attribution": attribution,
-        "cond_orders": cond_orders,
-        "instruments": instruments,
         "period": period,
     })
 

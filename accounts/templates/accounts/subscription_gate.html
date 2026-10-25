@@ -1,7 +1,7 @@
 {% extends 'marketdata/base_trading.html' %}
 {% load static %}
 
-{% block title %}Unlock {{ feature_name }} — StrykeX{% endblock %}
+{% block title %}Unlock {{ feature_name }} — TradeAssist Pro{% endblock %}
 
 {% block extra_css %}
 .gate-wrap{min-height:70vh;display:flex;align-items:center;justify-content:center;padding:40px 16px;}
@@ -73,11 +73,11 @@
       <div class="trial-headline">Start your 7-day free trial</div>
       <div class="trial-sub">No credit card required. Full access to every feature for 7 days.</div>
       <div class="trial-perks">
-        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Unlimited signals</div>
-        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> 57 algo strategies</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Unlimited calls + exact levels</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Target + SL on Upstox positions</div>
         <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> AutoTrade (paper)</div>
         <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Telegram alerts</div>
-        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Strategy Lab backtest</div>
+        <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Public track record (incl. losses)</div>
         <div class="trial-perk"><i class="bi bi-check-circle-fill"></i> Live option chain</div>
       </div>
       <form method="post" action="/api/start-trial/">
@@ -100,19 +100,19 @@
       <div class="plan-row">
         <div class="plan-opt">
           <div class="po-name">Monthly</div>
-          <div class="po-price">₹2,999</div>
+          <div class="po-price">₹{{ price.monthly }}</div>
           <div class="po-per">/month</div>
         </div>
         <div class="plan-opt feat">
           <div class="po-badge">⭐ Best Value</div>
           <div class="po-name">Yearly</div>
-          <div class="po-price">₹27,999</div>
+          <div class="po-price">₹{{ price.yearly }}</div>
           <div class="po-per">/year</div>
-          <div class="po-save">Save ₹7,989</div>
+          <div class="po-save">Save ₹{{ price.yearly_save }}</div>
         </div>
         <div class="plan-opt">
           <div class="po-name">Lifetime</div>
-          <div class="po-price">₹44,999</div>
+          <div class="po-price">₹{{ price.lifetime }}</div>
           <div class="po-per">one-time</div>
         </div>
       </div>
@@ -125,7 +125,7 @@
   </div>
 
   <div class="gate-footer">
-    <span>🔒 Secure payments via Razorpay</span>
+    <span>🔒 Secure payments via Razorpay · <a href="/#track-record">Track record</a> · Not SEBI-registered advice</span>
     <span>Questions? <a href="/autotrade/support/">Talk to us</a></span>
   </div>
 

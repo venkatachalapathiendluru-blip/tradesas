@@ -381,3 +381,30 @@ def test_run_update_rejects_genuinely_stale_daily_feed():
     assert "Existing records preserved" in msg
     # Stale daily data is rejected: nothing from the stale/gapped feed is written.
     assert MarketRecord.objects.filter(index="NIFTY").count() == 0
+
+@pytest.mark.django_db
+def test_run_update_keeps_a_stored_daily_candle_the_fetch_does_not_replace():
+    """22 Oct 2026: each 5-min run fetched 21 Oct intraday bars but no 21 Oct 1d
+    row, and the delete-by-date wiped the stored 21 Oct candle — pivots fell
+    back to 19 Oct. Intraday rows are still replaced; the daily candle stays."""
+    from marketdata.models import MarketRecord
+    from marketdata.views import run_update
+
+    with _mock_market() as expected:
+        day_b = expected - timedelta(days=2)
+        frames = _volume_frames(expected)
+        frames["1d"] = frames["1d"][frames["1d"].index.date != day_b]
+        MarketRecord.objects.create(index="NIFTY", date=day_b, interval="1d",
+                                    open=1, high=3, low=1, close=2, points=0)
+        MarketRecord.objects.create(index="NIFTY", date=day_b, interval="30m",
+                                    hour=datetime(2000, 1, 1, 15, 0).time(),
+                                    open=1, high=1, low=1, close=1, points=0)
+        with patch("marketdata.views.yf.Ticker", new=lambda sym: _FakeTicker(sym, frames)):
+            msg = run_update(auto=False, index="NIFTY", _days_override=5)
+
+    assert msg.startswith("✅ NIFTY synced")
+    kept = MarketRecord.objects.get(index="NIFTY", interval="1d", date=day_b)
+    assert float(kept.close) == 2
+    assert MarketRecord.objects.filter(index="NIFTY", interval="30m", date=day_b).count() == 2
+    nxt = MarketRecord.objects.get(index="NIFTY", interval="1d", date=expected - timedelta(days=1))
+    assert float(nxt.points) == 26150.0 - 2                 # moves from the kept candle

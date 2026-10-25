@@ -579,7 +579,7 @@
         Open <b>AI read</b> on any story to read it.
       </p>
       {% endif %}
-      <p class="nw-sub" id="pgSub">{{ market_relevant_count }} market-relevant articles · {{ high_impact_count }} high-impact · Updated {{ last_updated }}</p>
+      <p class="nw-sub" id="pgSub">{{ market_relevant_count }} stories affecting today · {{ high_impact_count }} high-impact · Updated {{ last_updated }}</p>
     </div>
     <div class="nw-top-r">
       {% if claude_queue %}<span class="nw-cq" title="Stories Claude has read vs still waiting. Until read, a story uses the code-core score. Read with: manage.py news_review pending / submit">
@@ -606,9 +606,12 @@
     </div>
   </header>
 
+  {% include "marketdata/_news_bottom_line.html" %}
   {% include "marketdata/_news_cockpit.html" %}
   {% if cockpit.phase != 'LIVE' %}{% include "marketdata/_news_position.html" %}{% endif %}
   {% comment %} Market shut: the close → open window is what the next open faces — shown before the rolling-feed cards (6 h edge / mood), which age out over a weekend {% endcomment %}
+  {# Shown once the session has a NIFTY move to compare the news with — before the open it only said "Open pending" #}
+  {% if news_day and news_day.move_pct is not None %}{% include "marketdata/_news_day_effect.html" %}{% endif %}
   {% if since_close and since_close.mode == 'OVERNIGHT' %}{% include "marketdata/_news_since_close.html" %}{% include "marketdata/_news_track_record.html" %}{% endif %}
 
   <dialog class="nb-dlg" id="nbDlg" aria-label="All news in simple bullets">
@@ -661,13 +664,14 @@
   </script>
 
   <!-- ═══ Trade cockpit: decision · mood · live chain ═══ -->
-  <section class="nw-cockpit">
+  <section class="nw-cockpit" id="nwDecision" data-fold="closed" data-fold-sum="Last 6 h of headlines: {% if verdict %}{{ verdict.action_label|default:verdict.action }}{% else %}—{% endif %}{% if opt_snapshot.signal_label %} · option chain: {{ opt_snapshot.signal_label }}{% endif %} · {{ positive_count }}▲ {{ negative_count }}▼ affecting today">
+    <div class="nw-fold-h"><span class="nw-k"><i class="bi bi-sliders"></i> Headlines · mood · option chain</span></div>
 
     {% if verdict %}
     <div class="nw-card nw-verdict" id="astVerdict" data-action="{{ verdict.action }}">
       <div class="nw-card-h">
-        <span class="nw-k">News-based option decision</span>
-        <i class="bi bi-info-circle nw-help" title="Arithmetic score from headline counts, futures and Gift Nifty — not a calibrated probability. Counts update every 60s; the decision only flips on a real edge."></i>
+        <span class="nw-k">Headline balance · last 6 hours</span>
+        <i class="bi bi-info-circle nw-help" title="Short-window check: only the last 6 hours of headlines (plus futures and GIFT Nifty). The read for the open is the top card. Arithmetic score from headline counts, futures and Gift Nifty — not a calibrated probability. Counts update every 60s; the decision only flips on a real edge."></i>
       </div>
       <div class="nw-vd-main">
         <div class="ast-vd-action {% if verdict.action == 'BUY_CE' %}vd-buy{% elif verdict.action == 'BUY_PE' %}vd-sell{% else %}vd-wait{% endif %}" id="vdAction">{{ verdict.action_label|default:verdict.action }}</div>
@@ -684,7 +688,7 @@
       <div class="nw-vd-wr" id="vdWarRoom" data-state="{{ w.state|default:'NONE' }}">
         {% if w %}
           <span class="nw-l">War Room · NIFTY</span>
-          <b>{% if w.side == 'CE' %}BUY CALL{% elif w.side == 'PE' %}BUY PUT{% else %}WAIT{% endif %}{% if w.premarket %} (pre-market watch){% endif %}</b>
+          <b>{% if w.action_code == 'BUY_CE' or w.action_code == 'BUY_PE' %}{% if w.side == 'CE' %}BUY CALL{% elif w.side == 'PE' %}BUY PUT{% else %}WAIT{% endif %}{% elif w.side %}{% if w.side == 'CE' %}CALL{% else %}PUT{% endif %} setup · WAIT{% if w.grade %} (grade {{ w.grade }}{% if w.conf_pct is not None %} · {{ w.conf_pct }}%{% endif %}){% endif %}{% else %}WAIT{% endif %}{% if w.premarket %} (pre-market watch){% endif %}</b>
           <span>{% if w.state == 'CONFLICT' %}Conflict — news alone is not a trade. Follow the War Room gate or stay out.{% elif w.state == 'ALIGNED' %}Aligned — news supports the War Room side.{% elif w.state == 'WR_WAIT' %}War Room says WAIT — do not buy premium on headlines alone.{% else %}News neutral — War Room call stands on price/OI.{% endif %} · {{ w.at }}</span>
         {% else %}
           <span class="nw-l">War Room · NIFTY</span><span>Open the <a href="/marketdata/war-room/">War Room</a> to cross-check — never trade on news alone.</span>
@@ -703,13 +707,13 @@
       {% endif %}{% endwith %}
     </div>
     {% else %}
-    <div class="nw-card nw-verdict"><div class="nw-card-h"><span class="nw-k">News-based option decision</span></div><p class="nw-muted" style="margin-top:10px">Not enough fresh headlines to form a decision yet.</p></div>
+    <div class="nw-card nw-verdict"><div class="nw-card-h"><span class="nw-k">Headline balance · last 6 hours</span></div><p class="nw-muted" style="margin-top:10px">Not enough fresh headlines to form a decision yet.</p></div>
     {% endif %}
 
     <div class="nw-card nw-mood">
       <div class="nw-card-h">
-        <span class="nw-k">Market mood</span>
-        <i class="bi bi-info-circle nw-help" title="60–100 bullish (CE-friendly) · 40–60 neutral, wait for breakout · 0–40 bearish (PE-friendly). Never trade on news alone — confirm with the option chain and price action."></i>
+        <span class="nw-k">Stories affecting today</span>
+        <i class="bi bi-info-circle nw-help" title="Market stories still in effect for today with impact 20+, weighted by impact and recency. 60–100 bullish (CE-friendly) · 40–60 neutral, wait for breakout · 0–40 bearish (PE-friendly). Never trade on news alone — confirm with the option chain and price action."></i>
       </div>
       <div class="nw-mood-row">
         <div class="nw-gauge">
@@ -730,12 +734,12 @@
         <div><b class="up" id="ctBull">{{ positive_count }}</b><span>Bullish</span></div>
         <div><b class="dn" id="ctBear">{{ negative_count }}</b><span>Bearish</span></div>
         <div><b id="ctNeut">{{ neutral_count }}</b><span>Neutral</span></div>
-        <div><b class="info" id="ctTotal">{{ market_relevant_count }}</b><span>Relevant</span></div>
+        <div title="Market stories still in effect for today's session with a real impact — recaps, priced-in and no-effect stories are left out"><b class="info" id="ctTotal">{{ market_relevant_count }}</b><span>Affecting today</span></div>
         <div title="Articles flagged as market-moving — a different population from Relevant"><b class="warn" id="ctHighImpact">{{ high_impact_count }}</b><span>High impact</span></div>
       </div>
     </div>
 
-    <div class="nw-card nw-chain">
+    <div class="nw-card nw-chain" id="nwChain">
       <div class="nw-card-h">
         <span class="nw-k">NIFTY option chain · live</span>
         <a class="nw-link" href="/option-chain/">Open chain <i class="bi bi-arrow-right"></i></a>
@@ -752,10 +756,12 @@
         <div title="Highest put OI = downside support"><span class="nw-l">PE wall</span><b class="up">{{ opt_snapshot.pe_wall|default:"—" }}</b></div>
       </div>
       <div class="nw-chain-sig">
-        <span class="nw-sig {% if opt_snapshot.signal == 'BUY_CE' or opt_snapshot.signal == 'BUY' %}buy{% elif opt_snapshot.signal == 'BUY_PE' or opt_snapshot.signal == 'SELL' %}sell{% else %}wait{% endif %}">{{ opt_snapshot.signal|default:"—" }}</span>
-        <span class="nw-sig-meta">{% if opt_snapshot.signal_conf %}{{ opt_snapshot.signal_conf }}% conf · {% endif %}{% if opt_snapshot.signal_regime %}{{ opt_snapshot.signal_regime|title }}{% endif %}{% if opt_snapshot.vix %} · VIX {{ opt_snapshot.vix }}{% endif %}{% if opt_snapshot.expiry %} · Exp {{ opt_snapshot.expiry }}{% endif %}</span>
+        {% if opt_snapshot.signal_label %}<span class="nw-sig {{ opt_snapshot.signal_css }}">{{ opt_snapshot.signal_label }}</span>
+        {% else %}<span class="nw-sig {% if opt_snapshot.signal == 'BUY_CE' or opt_snapshot.signal == 'BUY' %}buy{% elif opt_snapshot.signal == 'BUY_PE' or opt_snapshot.signal == 'SELL' %}sell{% else %}wait{% endif %}">{{ opt_snapshot.signal|default:"—" }}</span>{% endif %}
+        <span class="nw-sig-meta">{% if cockpit.phase != 'LIVE' %}At the close · {% endif %}{% if opt_snapshot.signal_conf %}{{ opt_snapshot.signal_conf }}% conf · {% endif %}{% if opt_snapshot.signal_regime %}{{ opt_snapshot.signal_regime|title }}{% endif %}{% if opt_snapshot.vix %} · VIX {{ opt_snapshot.vix }}{% endif %}{% if opt_snapshot.expiry %} · Exp {{ opt_snapshot.expiry }}{% endif %}</span>
       </div>
       {% if opt_snapshot.signal_reason %}<p class="nw-sig-why">{{ opt_snapshot.signal_reason }}</p>{% endif %}
+      {% if opt_snapshot.move_pts %}<p class="nw-sig-why nw-move" title="ATM straddle = the move the market is pricing to expiry">Market is pricing a <b>±{{ opt_snapshot.move_pts }} pt</b> (±{{ opt_snapshot.move_pct }}%) move to expiry{% if opt_snapshot.expiry %} ({{ opt_snapshot.expiry }}){% endif %}.{% if opt_snapshot.ce_cost and opt_snapshot.pe_cost %} An ATM call (₹{{ opt_snapshot.ce_cost }}) or put (₹{{ opt_snapshot.pe_cost }}) held to expiry profits only beyond {{ opt_snapshot.atm }} ± its premium — buyers need the move to come early.{% endif %}</p>{% endif %}
       {% else %}
       <p class="nw-muted" style="margin-top:10px">Live chain unavailable. Connect Upstox for spot, PCR, walls and the chain signal.</p>
       <a class="nw-btn" href="/marketdata/upstox/auth/" style="margin-top:8px">Connect Upstox</a>
@@ -799,19 +805,19 @@
 
   <!-- ═══ Market digest (NVIDIA, generated once per slot & language) — marketdata/news_ai/digest.py ═══ -->
   {% if dg.content %}
-  <section class="nw-card nw-dg {{ dg.content.bias|lower }}{% if dg.stale %} stale{% endif %}" id="nwDigest" aria-label="{{ dg.title }}"{% if dg.stale %} data-stale="1"{% endif %}>
+  <section class="nw-card nw-dg {{ dg.content.bias|lower }}{% if dg.stale %} stale{% endif %}" id="nwDigest" aria-label="{{ dg.title }}"{% if dg.stale %} data-stale="1"{% endif %} data-fold="closed" data-fold-sum="{% if dg.stale %}From {{ dg.at|date:'D H:i' }} — older than the latest news · {% endif %}{% if dg.prefer == 'en' %}{{ dg.en.headline }}{% else %}{{ dg.content.headline }}{% endif %}">
     <div class="nw-card-h">
       <span class="nw-k"><i class="bi bi-stars"></i> AI market summary · {{ dg.slot }}</span>
       <span class="nw-dg-tabs" role="group" aria-label="Language">
-        <button type="button" class="on" data-v="local">{% if dg.lang == 'te' %}తెలుగు{% elif dg.lang == 'ta' %}தமிழ்{% elif dg.lang == 'hi' %}हिन्दी{% elif dg.lang == 'kn' %}ಕನ್ನಡ{% else %}മലയാളം{% endif %}</button>
-        {% if dg.en.headline %}<button type="button" data-v="en">English</button>{% endif %}
+        <button type="button"{% if dg.prefer != 'en' %} class="on"{% endif %} data-v="local">{% if dg.lang == 'te' %}తెలుగు{% elif dg.lang == 'ta' %}தமிழ்{% elif dg.lang == 'hi' %}हिन्दी{% elif dg.lang == 'kn' %}ಕನ್ನಡ{% else %}മലയാളം{% endif %}</button>
+        {% if dg.en.headline %}<button type="button"{% if dg.prefer == 'en' %} class="on"{% endif %} data-v="en">English</button>{% endif %}
       </span>
-      <button type="button" class="nw-dg-fold" id="nwDgFold" aria-expanded="true" title="Show only the headline">Collapse</button>
     </div>
     {% if dg.note %}<p class="nw-dg-note">{{ dg.note|default:"" }}</p>{% endif %}
     {% if dg.stale %}<p class="nw-dg-stale"><i class="bi bi-clock-history"></i> Written {{ dg.at|date:"D d M, H:i" }} IST — older than the latest news. Read the close → open section above for what has changed since.</p>{% endif %}
+    {% if dg.content.bias == 'BULLISH' and negative_count > positive_count or dg.content.bias == 'BEARISH' and positive_count > negative_count %}<p class="nw-dg-stale nw-dg-mismatch"><i class="bi bi-exclamation-triangle"></i> This summary reads <b>{{ dg.content.bias|lower }}</b>, but the scored stories lean the other way ({{ positive_count }} bullish · {{ negative_count }} bearish). It covers a sample of stories and may be built around one company. For direction, use the bottom line at the top.</p>{% endif %}
 
-    <div class="nw-dg-v" data-v="local" lang="{{ dg.lang }}">
+    <div class="nw-dg-v" data-v="local" lang="{{ dg.lang }}"{% if dg.prefer == 'en' %} hidden{% endif %}>
       {% with c=dg.content %}
       <div class="nw-dg-top"><span class="nw-pill {% if c.bias == 'BULLISH' %}up{% elif c.bias == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if c.bias == 'BULLISH' %}▲{% elif c.bias == 'BEARISH' %}▼{% else %}●{% endif %} {{ dg.bias|default:"" }}</span>
         <h2 class="nw-dg-head">{{ c.headline }}</h2></div>
@@ -829,7 +835,7 @@
     </div>
 
     {% if dg.en.headline %}
-    <div class="nw-dg-v" data-v="en" lang="en" hidden>
+    <div class="nw-dg-v" data-v="en" lang="en"{% if dg.prefer != 'en' %} hidden{% endif %}>
       {% with c=dg.en %}
       <div class="nw-dg-top"><span class="nw-pill {% if c.bias == 'BULLISH' %}up{% elif c.bias == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if c.bias == 'BULLISH' %}▲{% elif c.bias == 'BEARISH' %}▼{% else %}●{% endif %} {{ dg.en_bias|default:"" }}</span>
         <h2 class="nw-dg-head">{{ c.headline }}</h2></div>
@@ -863,8 +869,6 @@
       try{localStorage.setItem('nw-dg-folded',on?'1':'0');}catch(e){}
     }
     if(fold) fold.addEventListener('click',function(){setFold(!card.classList.contains('folded'));});
-    try{if(localStorage.getItem('nw-dg-folded')==='1') setFold(true);}catch(e){}
-    if(card.dataset.stale) setFold(true);   // an old summary starts folded
     try{var v=localStorage.getItem('nw-dg-view'); if(v&&card.querySelector('.nw-dg-v[data-v="'+v+'"]')) show(v);}catch(e){}
   })();
   </script>
@@ -896,7 +900,7 @@
           <a href="?sort=latest{% if not impact_filter %}&impact=0{% endif %}{% if sentiment_filter %}&sentiment={{ sentiment_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="{% if sort_mode == 'latest' %}on{% endif %}">Latest</a>
           <a href="?sort=impact{% if not impact_filter %}&impact=0{% endif %}{% if sentiment_filter %}&sentiment={{ sentiment_filter }}{% endif %}{% if category_filter %}&category={{ category_filter }}{% endif %}{% if keyword %}&keyword={{ keyword }}{% endif %}" class="{% if sort_mode == 'impact' %}on{% endif %}">Most impact</a>
         </div>
-        {% if articles %}<span id="astPgeMeta" class="nw-pmeta">Showing {{ page_obj.start_index }}-{{ page_obj.end_index }} of {{ page_obj.paginator.count }} · Page {{ page_obj.number }}/{{ page_obj.paginator.num_pages }}</span>{% else %}<span id="astPgeMeta" class="nw-pmeta" style="display:none;"></span>{% endif %}
+        {% if articles %}<span id="astPgeMeta" class="nw-pmeta">Showing {{ page_obj.paginator.count }} articles</span>{% else %}<span id="astPgeMeta" class="nw-pmeta" style="display:none;"></span>{% endif %}
         <span id="astFlash" class="ast-flash"></span>
   <form method="GET" class="nw-search">
           {% if sentiment_filter %}<input type="hidden" name="sentiment" value="{{ sentiment_filter }}">{% endif %}
@@ -912,7 +916,7 @@
       {% if not show_all and non_market_count %}
       <div class="nw-hidden-note">
         <i class="bi bi-eye-slash"></i>
-        {{ non_market_count|default:0 }} non-market stor{{ non_market_count|pluralize:"y,ies" }} (politics, local news) hidden —
+        {{ non_market_count|default:0 }} stor{{ non_market_count|pluralize:"y,ies" }} hidden — not market news, already in the price, or no effect on today —
         <a href="?all=1&impact=0{% if sort_mode == 'impact' %}&sort=impact{% endif %}{% if keyword %}&keyword={{ keyword|urlencode }}{% endif %}">show everything</a>
       </div>
       {% endif %}
@@ -940,36 +944,9 @@
         <div style="margin-top:10px;" id="astIntelBody"><span class="nw-muted nw-sm">Loading…</span></div>
       </div>
 
-      {% if flow %}
-      <div class="nw-card">
-        <div class="nw-card-h">
-          <span class="nw-k">Active market drivers</span>
-          <span class="nw-pill {% if flow.bias == 'BULLISH' %}up{% elif flow.bias == 'BEARISH' %}dn{% else %}warn{% endif %}" title="Weighted news read — stories fade with age. ▲ {{ flow.bull_weight }} vs ▼ {{ flow.bear_weight }}">{{ flow.bias }}</span>
-        </div>
-        <p class="nw-muted nw-sm" style="margin:6px 0 4px">{{ flow.why }}</p>
-        {% if flow.active %}
-        <ul class="nw-drivers">
-          {% for a in flow.active|slice:":6" %}
-          <li>
-            <span class="nw-dir {% if a.direction == 'BULLISH' %}up{% elif a.direction == 'BEARISH' %}dn{% endif %}">{% if a.direction == 'BULLISH' %}▲{% elif a.direction == 'BEARISH' %}▼{% else %}●{% endif %}</span>
-            <div>
-              {% if a.url %}<a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a>{% else %}<span>{{ a.title }}</span>{% endif %}
-              <div class="nw-drv-meta">{{ a.age_h }}h old · {{ a.days_left }}d left · <span class="nw-fade" style="--p:{{ a.fade_pct }}%"></span> {{ a.fade_pct }}%</div>
-            </div>
-          </li>
-          {% endfor %}
-        </ul>
-        {% else %}<p class="nw-muted nw-sm">No stories are inside their effect window.</p>{% endif %}
-        <details class="nw-more">
-          <summary>Headline counts by window</summary>
-          <table class="nw-wtbl no-vb">
-            <thead><tr><th>Window</th><th>Rel.</th><th class="up">▲</th><th class="dn">▼</th><th>⚡</th></tr></thead>
-            <tbody>{% for w in flow.windows %}<tr><td>{{ w.label }}</td><td>{{ w.relevant }}</td><td class="up">{{ w.bull }}</td><td class="dn">{{ w.bear }}</td><td>{{ w.high_impact }}</td></tr>{% endfor %}</tbody>
-          </table>
-          <p class="nw-muted nw-sm">{{ flow.stored_total }} stories stored · {{ flow.llm_done }} AI-checked. Counts come from stored history, so they don't jump on refresh.</p>
-        </details>
-      </div>
-      {% endif %}
+      {% comment %}"Active market drivers" (news_flow fading-weight model) removed 16 Oct: a fifth
+         verdict, listing stories up to 64 h old that the feed treats as priced in.
+         The close → open section and the feed are the single read.{% endcomment %}
 
       {% if upcoming_events %}
       <div class="nw-card">
@@ -1225,7 +1202,7 @@
        never overwrite a fast page-3 one.
      hidden — polling pauses while the tab is not visible. */
   var astImpactMode = {{ impact_filter|yesno:"1,0" }};  /* server-decided feed mode */
-  var astState = { lastNewest: 0, lastHtml: null, openKey: null, _ft: null, seq: 0, inflight: null, hidden: false };
+  var astState = { lastNewest: 0, lastHtml: null, lastDayHtml: null, openKey: null, _ft: null, seq: 0, inflight: null, hidden: false };
 
   function astBoardUrl(opts){
     opts = opts || {};
@@ -1307,7 +1284,8 @@
     astSet('ctBear', sent.bear_count);
     astSet('ctNeut', sent.neutral_count);
     astSet('ctTotal', total != null ? total : sent.market_relevant_total);
-    if (window.taSetNewsCounts) window.taSetNewsCounts({ bull: sent.bull_count, bear: sent.bear_count, neutral: sent.neutral_count });
+    // Header chip counts market-moving stories only — refresh it from its own endpoint
+    if (window.taPollNewsCounts) window.taPollNewsCounts();
     if (highImpact != null) astSet('ctHighImpact', highImpact);
   }
 
@@ -1355,7 +1333,11 @@
   function astRenderWarRoom(w){
     var el = document.getElementById('vdWarRoom');
     if (!el || !w) return;
+    var buy = w.action_code === 'BUY_CE' || w.action_code === 'BUY_PE';
     var side = w.side === 'CE' ? 'BUY CALL' : w.side === 'PE' ? 'BUY PUT' : 'WAIT';
+    /* A side with action WAIT is a setup the War Room has not called yet. */
+    if (!buy && w.side) side = (w.side === 'CE' ? 'CALL' : 'PUT') + ' setup \u00B7 WAIT' +
+      (w.grade ? ' (grade ' + w.grade + (w.conf_pct != null ? ' \u00B7 ' + w.conf_pct + '%' : '') + ')' : '');
     var msg = {
       CONFLICT: 'Conflict \u2014 news alone is not a trade. Follow the War Room gate or stay out.',
       ALIGNED: 'Aligned \u2014 news supports the War Room side.',
@@ -1449,6 +1431,15 @@
 
     if (isNewest || opts.force) astFlash('🔃 Updated · live feed');
     if (d.page_meta != null) astSet('astPgeMeta', d.page_meta);
+
+    /* "Yesterday close → today close" card lives above the table, outside
+       astBoard — swap its HTML in place so the NIFTY move/verdict refresh
+       with the poll without disturbing an open drawer or a text selection. */
+    if (d.news_day_html != null && d.news_day_html !== astState.lastDayHtml) {
+      var dayEl = document.getElementById('nwDayCard');
+      if (dayEl && d.news_day_html) dayEl.outerHTML = d.news_day_html;
+      astState.lastDayHtml = d.news_day_html;
+    }
   }
 
   function astPollBoard(refresh){
@@ -1461,7 +1452,7 @@
       astRenderPlan(d.trade_plan_html);
       astRenderWarRoom(d.war_room_check);
       astRenderAlert(d.alert);
-      astSet('pgSub', d.market_total + ' market-relevant articles · ' +
+      astSet('pgSub', d.market_total + ' stories affecting today · ' +
         (d.high_impact_total != null ? d.high_impact_total + ' high-impact · ' : '') +
         'Updated ' + d.last_updated);
       /* lastHtml must be reset on an explicit refresh so a forced re-render

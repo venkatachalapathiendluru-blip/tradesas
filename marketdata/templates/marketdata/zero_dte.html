@@ -249,8 +249,9 @@
               style="width:44px;background:color-mix(in srgb,var(--text,#FFFFFF) 5%,transparent);border:1px solid var(--border-2,rgba(255,255,255,.12));border-radius:5px;color:var(--text,#e2e8f0);font-size:12px;font-weight:700;padding:4px 6px">
           </label>
           <label style="display:flex;align-items:center;gap:5px;font-size:10px;color:light-dark(#B45309,#fbbf24);font-weight:800;cursor:pointer">
-            <input id="z-paper" type="checkbox" checked> PAPER
+            <input id="z-paper" type="checkbox" checked{% if account_is_paper %} disabled aria-describedby="z-paper-note"{% endif %}> PAPER
           </label>
+          {% if account_is_paper %}<a id="z-paper-note" href="/autotrade/broker-setup/" style="font-size:10px;color:var(--muted,#6b7280)" title="Account is in Paper mode — switch it to Live in Broker Setup (after every live requirement is met) to place live orders.">Live needs Live account mode →</a>{% endif %}
         </div>
         <div id="z-exec-result" style="display:none;margin-top:8px;padding:8px 12px;border-radius:8px;font-size:11px;font-weight:700"></div>
         <div style="margin-top:6px;font-size:9px;color:var(--muted,#6b7280)">
@@ -377,7 +378,7 @@ function zdteShowResult(msg, ok) {
 
 function zdteExecute(side) {
   if (!ZDTE.strike) { zdteShowResult('No live ATM strike — market data unavailable', false); return; }
-  var paper = document.getElementById('z-paper').checked;
+  var paper = {{ account_is_paper|yesno:"true,false" }} || document.getElementById('z-paper').checked;
   var lots = Math.max(1, parseInt(document.getElementById('z-lots').value) || 1);
 
   var warn = '';

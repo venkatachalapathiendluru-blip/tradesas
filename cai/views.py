@@ -7,7 +7,9 @@ import logging
 import datetime
 
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
+# Internal research loop: staff only (any registered user could queue audits and
+# backtests or record the human validation decision).
+from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib import messages
 from django.db.models import Case, IntegerField, Value, When
 from django.http import HttpResponseRedirect
@@ -20,7 +22,7 @@ from cai import ai_service, analytics
 logger = logging.getLogger(__name__)
 
 
-@login_required
+@staff_member_required
 def dashboard(request):
     """Overview: latest audit run per index, open findings, top action items."""
     import datetime
@@ -156,7 +158,7 @@ def dashboard(request):
     )
 
 
-@login_required
+@staff_member_required
 def findings(request):
     """Filterable findings ledger (severity / type / status)."""
     from cai.models import AIFinding
@@ -182,7 +184,7 @@ def findings(request):
     )
 
 
-@login_required
+@staff_member_required
 def finding_detail(request, finding_id):
     from cai.models import AIFinding, ActionItem, BacktestValidation, ValidationRequest
 
@@ -218,7 +220,7 @@ def finding_detail(request, finding_id):
     )
 
 
-@login_required
+@staff_member_required
 def create_validation(request, finding_id):
     """Manual trigger — create a durable backtest-validation request for a finding."""
     from cai.models import AIFinding
@@ -235,7 +237,7 @@ def create_validation(request, finding_id):
     return HttpResponseRedirect(reverse("cai:finding_detail", args=[finding_id]))
 
 
-@login_required
+@staff_member_required
 def run_validation(request, request_id):
     """Queue the deterministic backtest so it cannot block a web request."""
     from cai.models import ValidationRequest
@@ -261,7 +263,7 @@ def run_validation(request, request_id):
     return HttpResponseRedirect(reverse("cai:finding_detail", args=[finding_id]))
 
 
-@login_required
+@staff_member_required
 def human_decision(request, request_id):
     """Human-only gate on a validation request (VALIDATED / REJECTED / PAPER_VALIDATION)."""
     from cai.models import ValidationRequest
@@ -280,7 +282,7 @@ def human_decision(request, request_id):
     return HttpResponseRedirect(reverse("cai:finding_detail", args=[finding_id]))
 
 
-@login_required
+@staff_member_required
 def engine_status(request):
     from cai.models import EngineCallLog
 
@@ -295,7 +297,7 @@ def engine_status(request):
     )
 
 
-@login_required
+@staff_member_required
 def training_data(request):
     """READ-ONLY Signal-Context training-data quality view (real data only).
 
@@ -346,7 +348,7 @@ def training_data(request):
     )
 
 
-@login_required
+@staff_member_required
 def run_audit(request):
     """Queue a manual session audit; provider calls must not hold the web request."""
     if request.method != "POST":

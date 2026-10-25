@@ -433,7 +433,23 @@ def event_dates(event_type):
     """Sorted dates of one event type from _EVENTS_2026 — the single source for
     RBI MPC dates (night_engine / api_views used to keep their own copies and
     had Oct 2026 as the 8th; the hike was announced on 7 Oct)."""
-    return sorted(d for d, et, *_ in _EVENTS_2026 if et == event_type)
+    return sorted(d for d, et, *_ in _all_events_2026() if et == event_type)
+
+
+def _monthly_expiries_2026():
+    """NIFTY monthly expiry = last Tuesday of the month, holiday-adjusted
+    (SEBI Sep 2025 rule, marketdata.expiry_calendar). The seed used to list
+    last THURSDAYS (29 Oct instead of 27 Oct, etc.) and re-created them on
+    every startup. Computed lazily — module import never reads the DB."""
+    from marketdata.expiry_calendar import last_weekday_of_month
+
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return [(last_weekday_of_month(2026, m, 1), "EXPIRY_MONTHLY",
+             f"NIFTY Monthly Expiry — {months[m - 1]} 2026", "MEDIUM", "VOLATILE") for m in range(1, 13)]
+
+
+def _all_events_2026():
+    return list(_EVENTS_2026) + _monthly_expiries_2026()
 
 
 _EVENTS_2026 = [
@@ -879,91 +895,7 @@ _EVENTS_2026 = [
     (date(2026, 5, 29), "INDIA_GDP", "India GDP Q4 FY26 Data", "MEDIUM", "VOLATILE"),
     (date(2026, 8, 28), "INDIA_GDP", "India GDP Q1 FY27 Data", "MEDIUM", "VOLATILE"),
     (date(2026, 11, 27), "INDIA_GDP", "India GDP Q2 FY27 Data", "MEDIUM", "VOLATILE"),
-    # ── Monthly F&O Expiry (last Thursday of each month) ──
-    (
-        date(2026, 1, 29),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Jan 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 2, 26),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Feb 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 3, 26),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Mar 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 4, 30),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Apr 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 5, 28),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — May 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 6, 25),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Jun 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 7, 30),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Jul 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 8, 27),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Aug 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 9, 24),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Sep 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 10, 29),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Oct 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 11, 26),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Nov 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
-    (
-        date(2026, 12, 24),
-        "EXPIRY_MONTHLY",
-        "NIFTY Monthly Expiry — Dec 2026",
-        "MEDIUM",
-        "VOLATILE",
-    ),
+    # Monthly F&O expiries are computed, not listed — see _monthly_expiries_2026().
 ]
 
 
@@ -975,7 +907,7 @@ def seed_2026_events():
     from .models import MarketEvent
 
     created = 0
-    for event_date, etype, title, severity, bias in _EVENTS_2026:
+    for event_date, etype, title, severity, bias in _all_events_2026():
         _, new = MarketEvent.objects.get_or_create(
             date=event_date,
             event_type=etype,

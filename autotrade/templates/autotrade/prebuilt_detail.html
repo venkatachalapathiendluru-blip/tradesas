@@ -697,6 +697,14 @@
       <div class="dep-val">₹{{ algo.min_investment|floatformat:0 }}</div>
     </div>
 
+    {% if algo.index != "NIFTY" and algo.index != "BANKNIFTY" and algo.index != "SENSEX" %}
+    <div class="dep-field">
+      <div class="dep-lbl">Index to trade <span style="font-weight:500;opacity:.7">(listed for {{ algo.index }} — a bot trades one index)</span></div>
+      <select id="dep-index" class="dep-step-input" style="width:100%;text-align:left">
+        <option value="NIFTY">NIFTY</option><option value="BANKNIFTY">BANKNIFTY</option><option value="SENSEX">SENSEX</option>
+      </select>
+    </div>
+    {% endif %}
     <div class="dep-field">
       <div class="dep-lbl">Investment Multiplier</div>
       <div class="dep-stepper">
@@ -810,9 +818,10 @@ function submitDeploy(){
   if(!document.getElementById('dep-agree-chk').checked){toast('Please accept the disclaimer','err');return;}
   const m=parseInt(document.getElementById('multiplier').value||1);
   const btn=document.getElementById('dep-submit-btn'); btn.textContent='Deploying…'; btn.disabled=true;
-  fetch(`/autotrade/pre-built/${SLUG}/deploy/`,{
+  fetch(`/autotrade/algo-vault/${SLUG}/deploy/`,{
     method:'POST',headers:{'X-CSRFToken':CSRF,'Content-Type':'application/json'},
-    body:JSON.stringify({multiplier:m,order_type:curOrderType})
+    body:JSON.stringify(Object.assign({multiplier:m,order_type:curOrderType},
+      document.getElementById('dep-index')?{index:document.getElementById('dep-index').value}:{}))
   }).then(r=>r.json()).then(d=>{
     if(d.ok){toast('Strategy deployed! Redirecting…','ok');setTimeout(()=>location.href=d.redirect,1200);}
     else{toast(d.error||'Deploy failed','err');btn.textContent='Deploy';btn.disabled=false;}

@@ -92,3 +92,63 @@ def test_evidence_pcr_vix_and_close_rule():
     assert ev["PCR"] == "for" and ev["VIX"] == "na" and ev["Day trend"] == "na"
     assert {e["label"]: e["state"] for e in ui.evidence_for(plan, "PE")}["PCR"] == "against"
     assert {e["label"]: e["state"] for e in ui.evidence_for(dict(plan, pcr=0.9), "CE")}["PCR"] == "na"
+
+
+# ── 19 Oct 2026: expiry and levels relative to NOW, not to the 3 PM plan ──
+
+MON = IST.localize(datetime.datetime(2026, 10, 19, 7, 0))   # Monday, before the open
+FRI_NIGHT = IST.localize(datetime.datetime(2026, 10, 16, 21, 0))
+_OPEN = patch("marketdata.holidays.closed_day_reason", lambda d=None: "")
+
+
+def test_expiry_today_on_the_expiry_morning():
+    with _OPEN:
+        info = ui._expiry_info({"expiry": "19-OCT-2026", "dte": 3}, MON)
+    assert info["today"] and info["days"] == 0
+    assert ui._expiry_rule(info).startswith("Expires today")
+
+
+def test_weekend_hold_into_monday_expiry_is_next_session():
+    """A Friday plan for a Monday expiry is dte=3 in calendar days — but no session in between."""
+    with _OPEN:
+        info = ui._expiry_info({"expiry": "19-OCT-2026", "dte": 3}, FRI_NIGHT)
+    assert info["next_session"] and not info["today"]
+    assert "next session" in ui._expiry_rule(info)
+
+
+def test_expiry_rule_left_alone_when_days_remain():
+    with _OPEN:
+        info = ui._expiry_info({"expiry": "22-OCT-2026"}, MON)
+    assert info["days"] == 3 and ui._expiry_rule(info) is None
+
+
+@pytest.mark.parametrize("now,label", [(MON, "Today's open"), (FRI_NIGHT, "Monday's open"),
+                                       (IST.localize(datetime.datetime(2026, 10, 19, 20, 0)), "Tomorrow's open")])
+def test_open_label(now, label):
+    with _OPEN:
+        assert ui._open_label("HOLD", now) == label
+
+
+@pytest.mark.django_db
+def test_holding_levels_use_the_session_that_just_closed():
+    """Friday 16 Oct: H 23149.85 L 22914.3 C 23119 → PP 23061 (the plan had Thursday's 22897)."""
+    from marketdata.models import MarketRecord
+
+    MarketRecord.objects.create(index="NIFTY", interval="1d", date=datetime.date(2026, 10, 16),
+                                open=23065.1, high=23149.85, low=22914.3, close=23119.0, points=0)
+    plan = dict(PLAN, expiry="19-OCT-2026", spot=23110.75,
+                key_levels={"pivot": 22897, "resistance": 23157, "support": 22738, "max_pain": 23050})
+    weekend_cal = patch("marketdata.holidays.closed_day_reason",
+                        lambda d=None: "weekend" if d and d.weekday() >= 5 else "")
+    with weekend_cal, patch.object(ui, "open_position", lambda idx: None):
+        vm = ui.build_view_model(plan, "NIFTY", now=MON)
+    lv = {r["label"]: r["value"] for r in vm["levels"]}
+    assert (lv["Pivot"], lv["Resistance 1"], lv["Support 1"]) == (23061, 23208, 22972)
+    assert lv["Max pain"] == 23050  # OI/max-pain levels untouched
+    assert vm["levels_from"] == "Pivots from the Fri 16 Oct close"
+
+
+def test_pre_open_hint_says_today():
+    with _OPEN:
+        assert "today's 9:15 open" in ui.phase_for(MON)[2]
+        assert "today" not in ui.phase_for(FRI_NIGHT)[2]

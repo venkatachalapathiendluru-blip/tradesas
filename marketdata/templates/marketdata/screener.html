@@ -101,60 +101,7 @@
 .trade-neutral{color:var(--text-3,#94A3B8);border-color:var(--scr-border);background:transparent;}
 .trade-neutral:hover{color:var(--scr-text);border-color:rgba(148,163,184,.4);}
 .act-cell{display:flex;gap:5px;}
-.tk-overlay{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.6);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;}
-.tk-overlay[hidden]{display:none;}
 .tk{width:100%;max-width:460px;max-height:calc(100vh - 32px);overflow-y:auto;background:var(--scr-card,#101624);border:1px solid var(--scr-border);border-radius:14px;box-shadow:0 24px 60px rgba(0,0,0,.45);padding:18px;color:var(--scr-text);}
-.tk-head{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;}
-.tk-sym{font-size:17px;font-weight:800;letter-spacing:-.2px;}
-.tk-sub{font-size:11px;color:var(--scr-muted);margin-top:2px;}
-.tk-x{background:none;border:none;color:var(--scr-muted);font-size:14px;cursor:pointer;padding:4px 6px;border-radius:6px;}
-.tk-x:hover{color:var(--scr-text);background:rgba(148,163,184,.12);}
-.tk-mode{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:10px;padding:4px;margin-bottom:10px;}
-.tk-mode-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;border-radius:7px;border:none;background:transparent;color:var(--scr-muted);font-size:12px;font-weight:700;cursor:pointer;}
-.tk-mode-btn small{font-weight:500;font-size:9.5px;opacity:.8;}
-.tk-mode-btn.active{background:rgba(59,130,246,.15);color:var(--scr-text);box-shadow:inset 0 0 0 1px rgba(59,130,246,.35);}
-.tk-mode-btn.locked{opacity:.55;cursor:help;}
-.tk-dot{width:7px;height:7px;border-radius:50%;}
-.tk-dot.paper{background:#3B82F6;}
-.tk-note{font-size:10.5px;line-height:1.5;color:var(--scr-muted);background:rgba(148,163,184,.06);border:1px solid var(--scr-border);border-radius:8px;padding:8px 10px;margin-bottom:10px;}
-.tk-note a{color:var(--blue);}
-.tk-optmsg{font-size:11.5px;line-height:1.55;color:var(--text-3,#94A3B8);}
-.tk-optmsg p{margin:8px 0 12px;}
-.tk-opt-line{font-family:var(--mono,'JetBrains Mono',monospace);font-size:12px;color:var(--scr-text);background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:8px;padding:8px 10px;}
-.tk-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;}
-.tk-row>label,.tk-field>label{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--scr-muted);}
-.tk-seg{display:flex;gap:4px;}
-.tk-seg button{padding:6px 12px;border-radius:7px;border:1px solid var(--scr-border);background:transparent;color:var(--scr-muted);font-size:11px;font-weight:700;cursor:pointer;}
-.tk-seg button.on-long{background:rgba(34,197,94,.14);border-color:rgba(34,197,94,.4);color:var(--bull,#22C55E);}
-.tk-seg button.on-short{background:rgba(239,68,68,.14);border-color:rgba(239,68,68,.4);color:var(--bear,#EF4444);}
-.tk-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
-.tk-field{display:flex;flex-direction:column;gap:5px;}
-.tk-field input{width:100%;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:7px;padding:7px 9px;color:var(--scr-text);font-size:12.5px;font-family:var(--mono,'JetBrains Mono',monospace);outline:none;}
-.tk-field input:focus{border-color:rgba(59,130,246,.5);}
-.tk-step{display:flex;gap:4px;}
-.tk-step button{width:30px;flex-shrink:0;border-radius:7px;border:1px solid var(--scr-border);background:transparent;color:var(--scr-text);font-size:14px;cursor:pointer;}
-.tk-step input{text-align:center;}
-.tk-static{padding:7px 9px;border:1px dashed var(--scr-border);border-radius:7px;font-size:12px;color:var(--text-3,#94A3B8);}
-.tk-hint{font-size:10px;color:var(--scr-muted);font-family:var(--mono,'JetBrains Mono',monospace);}
-.tk-hint.neg,.tk-sum .neg{color:var(--bear,#EF4444);}
-.tk-hint.pos,.tk-sum .pos{color:var(--bull,#22C55E);}
-.tk-sum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:9px;padding:10px 12px;margin-bottom:10px;}
-.tk-sum div{display:flex;justify-content:space-between;font-size:11px;}
-.tk-sum span{color:var(--scr-muted);}
-.tk-sum b{font-family:var(--mono,'JetBrains Mono',monospace);font-weight:700;}
-.tk-market{font-size:10.5px;color:var(--scr-muted);margin-bottom:10px;}
-.tk-market.closed{color:light-dark(#B45309,#FBBF24);}
-.tk-msg{font-size:11.5px;line-height:1.5;border-radius:8px;padding:8px 10px;margin-bottom:10px;}
-.tk-msg.ok{background:rgba(34,197,94,.1);border:1px solid rgba(34,197,94,.3);color:var(--scr-text);}
-.tk-msg.err{background:rgba(239,68,68,.1);border:1px solid rgba(239,68,68,.3);color:var(--scr-text);}
-.tk-msg a{color:var(--blue);font-weight:700;}
-.tk-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;}
-.tk-link{font-size:11px;color:var(--blue);text-decoration:none;font-weight:600;}
-.tk-cancel{padding:8px 14px;border-radius:8px;border:1px solid var(--scr-border);background:transparent;color:var(--text-3,#94A3B8);font-size:11.5px;font-weight:700;cursor:pointer;}
-.tk-primary{padding:8px 16px;border-radius:8px;border:1px solid rgba(59,130,246,.5);background:#1D4ED8;color:#fff;font-size:11.5px;font-weight:700;cursor:pointer;}
-.tk-primary:hover{background:#2563EB;}
-.tk-primary:disabled{opacity:.5;cursor:not-allowed;}
-@media(max-width:480px){.tk-grid,.tk-sum{grid-template-columns:1fr;}.tk-foot{flex-direction:column-reverse;align-items:stretch;}.tk-foot>div{justify-content:flex-end;}}
 .trade-btn.copied{background:rgba(34,197,94,.15)!important;color:var(--bull)!important;}
 .scr-search{display:flex;align-items:center;gap:6px;background:var(--bg,#0A0E1A);border:1px solid var(--scr-border);border-radius:8px;padding:5px 10px;min-width:230px;}
 .scr-search input{background:none;border:none;outline:none;color:var(--scr-text);font-size:11px;width:100%;}
@@ -440,7 +387,6 @@
 
     <div class="scr-tabs" style="margin-left:auto;">
       <div class="scr-tab active" id="tab-opts" onclick="setType('options')">Options CE/PE</div>
-      <div class="scr-tab" id="tab-fut" onclick="setType('futures')">Futures L/S</div>
     </div>
     <!-- Selected-filter chips -->
     <div class="flt-chips" id="flt-chips" style="display:none"></div>
@@ -492,7 +438,7 @@
         <tr data-dir="{{ s.direction }}" data-sym="{{ s.symbol }}" data-name="{{ s.name|default:'' }}" data-sector="{{ s.sector }}" data-grade="{{ s.grade }}"
             data-score="{{ s.score }}" data-spot="{{ s.spot }}" data-premium="{{ s.premium }}" data-sl="{{ s.sl }}" data-t1="{{ s.t1 }}"
             data-capital_1lot="{{ s.capital_1lot }}" data-rsi="{{ s.rsi }}" data-vol_ratio="{{ s.vol_ratio }}" data-rr="{{ s.rr|default:0 }}"
-            data-lot="{{ s.lot }}" data-fspot="{{ s.futures_entry|default:s.spot }}" data-fsl_pct="{{ s.futures_sl_pct|default:'' }}" data-ft1_pct="{{ s.futures_t1_pct|default:'' }}" data-opt="{{ s.strike }} {{ s.side }} {{ s.expiry }}"
+            data-lot="{{ s.lot }}" data-opt="{{ s.strike }} {{ s.side }} {{ s.expiry }}"
             data-copy="{{ s.symbol }} {{ s.strike }} {{ s.side }} {{ s.expiry }} | Entry ₹{{ s.entry_lo }}–{{ s.entry_hi }} | SL ₹{{ s.sl }} | T1 ₹{{ s.t1 }} | T2 ₹{{ s.t2 }} | Lot {{ s.lot }}"
             class="{% if s.grade == 'A+' or s.grade == 'A' %}row-aplus{% endif %}">
           <td>
@@ -556,7 +502,7 @@
           </td>
           <td>
             <div class="act-cell">
-              <button type="button" class="trade-btn {% if s.direction == 'BULLISH' %}trade-bull{% else %}trade-bear{% endif %}" onclick="openTicket(this,'options')" title="Paper / Live order ticket">Trade</button>
+              
               <button type="button" class="trade-btn trade-neutral" onclick="copyLevels(this)" title="Copy strike, entry, SL and targets to clipboard">Copy</button>
             </div>
           </td>
@@ -584,94 +530,6 @@
     </table>
     </div>
 
-    <!-- Futures Table -->
-    <div id="fut-table" style="display:none;">
-    <table class="scr-table" id="scr-futures-table">
-      <thead>
-        <tr>
-          <th data-col="symbol" onclick="sortTable('symbol')">Stock</th>
-          <th>Signal</th>
-          <th data-col="grade" onclick="sortTable('grade')">Grade</th>
-          <th data-col="spot" onclick="sortTable('spot')">Entry / Spot</th>
-          <th data-col="futures_sl" onclick="sortTable('futures_sl')">Stop Loss</th>
-          <th data-col="futures_t1" onclick="sortTable('futures_t1')">Target 1</th>
-          <th>Target 2</th>
-          <th>SL %</th>
-          <th>T1 %</th>
-          <th data-col="rsi" onclick="sortTable('rsi')">RSI</th>
-          <th>EMA 20</th>
-          <th data-col="atr_pct" onclick="sortTable('atr_pct')">ATR%</th>
-          <th data-col="vol_ratio" onclick="sortTable('vol_ratio')">Vol×</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="fut-tbody">
-        {% for s in signals %}
-        <tr data-dir="{{ s.direction }}" data-sym="{{ s.symbol }}" data-name="{{ s.name|default:'' }}" data-sector="{{ s.sector }}" data-grade="{{ s.grade }}"
-            data-score="{{ s.score }}" data-spot="{{ s.futures_entry }}" data-futures_sl="{{ s.futures_sl }}" data-futures_t1="{{ s.futures_t1 }}"
-            data-rsi="{{ s.rsi }}" data-atr_pct="{{ s.atr_pct }}" data-vol_ratio="{{ s.vol_ratio }}"
-            data-lot="{{ s.futures_lot|default:s.lot }}" data-fspot="{{ s.futures_entry }}" data-fsl_pct="{{ s.futures_sl_pct|default:'' }}" data-ft1_pct="{{ s.futures_t1_pct|default:'' }}"
-            class="{% if s.grade == 'A+' or s.grade == 'A' %}row-aplus{% endif %}">
-          <td>
-            <div class="sym-cell">
-              <div class="sym-badge">{{ s.symbol|slice:":3" }}</div>
-              <div>
-                <div class="sym-name">{{ s.symbol }}</div>
-                <div class="sym-sector">{{ s.sector }}</div>
-              </div>
-            </div>
-          </td>
-          <td>
-            {% if s.direction == "BULLISH" %}<span class="sig-bull">LONG</span>
-            {% else %}<span class="sig-bear">SHORT</span>{% endif %}
-          </td>
-          <td>
-            <span class="grade-badge {% if s.grade == 'A+' %}gAp{% elif s.grade == 'A' %}gA{% elif s.grade == 'B' %}gB{% elif s.grade == 'C' %}gC{% else %}gD{% endif %}">
-              {{ s.grade }}
-            </span>
-          </td>
-          <td class="mono" style="color:var(--text-3,#94A3B8);">₹{{ s.futures_entry|floatformat:1 }}</td>
-          <td class="mono lvl-sl">₹{{ s.futures_sl|floatformat:1 }}</td>
-          <td class="mono lvl-t1">₹{{ s.futures_t1|floatformat:1 }}</td>
-          <td class="mono lvl-t2">₹{{ s.futures_t2|floatformat:1 }}</td>
-          <td class="mono neg" style="font-size:10px;">{% if s.futures_sl_pct is not None %}{{ s.futures_sl_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
-          <td class="mono pos" style="font-size:10px;">{% if s.futures_t1_pct is not None %}{{ s.futures_t1_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
-          <td>
-            <span class="rsi-pill {% if s.rsi < 40 %}rsi-os{% elif s.rsi > 65 %}rsi-ob{% else %}rsi-neu{% endif %}">
-              {{ s.rsi|floatformat:0 }}
-            </span>
-          </td>
-          <td class="mono neu">₹{{ s.ema20|floatformat:0 }}</td>
-          <td class="mono {% if s.atr_pct >= 2 %}pos{% else %}neu{% endif %}">{{ s.atr_pct|floatformat:1 }}%</td>
-          <td class="vol-chip" style="color:{% if s.vol_ratio >= 2 %}#22C55E{% elif s.vol_ratio >= 1.5 %}#FBBF24{% else %}#94A3B8{% endif %};">
-            {{ s.vol_ratio|floatformat:1 }}×
-          </td>
-          <td>
-            <button type="button" class="trade-btn {% if s.direction == 'BULLISH' %}trade-bull{% else %}trade-bear{% endif %}" onclick="openTicket(this,'futures')" title="Paper / Live order ticket">
-              Trade
-            </button>
-          </td>
-        </tr>
-        {% endfor %}
-        {% for w in watch %}
-        <tr class="row-watch" data-watch="1" data-dir="NEUTRAL" data-sym="{{ w.symbol }}" data-name="{{ w.name }}" data-sector="{{ w.sector }}" data-grade=""
-            data-score="{{ w.score }}" data-spot="{{ w.spot }}" data-rsi="{{ w.rsi }}" data-atr_pct="{{ w.atr_pct }}" data-vol_ratio="{{ w.vol_ratio }}"
-            data-lot="{{ w.lot }}" data-fspot="{{ w.spot }}" data-bias="{{ w.bias }}" style="display:none">
-          <td><div class="sym-cell"><div class="sym-badge">{{ w.symbol|slice:":3" }}</div><div><div class="sym-name">{{ w.symbol }}</div><div class="sym-sector">{{ w.name|default:w.sector|truncatechars:26 }}</div></div></div></td>
-          <td><span class="sig-none">NO SETUP</span></td>
-          <td><span class="grade-badge gD">—</span></td>
-          <td class="mono" style="color:var(--text-3,#94A3B8);">₹{{ w.spot|floatformat:1 }}</td>
-          <td colspan="5" class="watch-reason">{{ w.reason }} · Lot {{ w.lot }}</td>
-          <td><span class="rsi-pill {% if w.rsi < 40 %}rsi-os{% elif w.rsi > 65 %}rsi-ob{% else %}rsi-neu{% endif %}">{{ w.rsi|floatformat:0 }}</span></td>
-          <td class="mono neu">₹{{ w.ema20|floatformat:0 }}</td>
-          <td class="mono neu">{{ w.atr_pct|floatformat:1 }}%</td>
-          <td class="vol-chip" style="color:#94A3B8;">{{ w.vol_ratio|floatformat:1 }}×</td>
-          <td><button type="button" class="trade-btn trade-neutral" onclick="openTicket(this,'futures')">Trade</button></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    </div>
 
     {% else %}
     <div class="scr-empty">
@@ -720,7 +578,7 @@
               {% if r.outcome == "WIN_T2" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">T2 Hit</span>
               {% elif r.outcome == "WIN_T1" %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">T1 Hit</span>
               {% elif r.outcome == "LOSS" %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">Loss</span>
-              {% elif r.outcome == "EXPIRED" %}{% if r.pnl_pct and r.pnl_pct > 0 %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">Profit at exit</span>{% else %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">Loss at exit</span>{% endif %}
+              {% elif r.outcome == "EXPIRED" %}{% if r.pnl_pct and r.pnl_pct > 0 %}<span class="sig-bull" style="font-size:8px;padding:2px 7px;">Time exit (profit)</span>{% else %}<span class="sig-bear" style="font-size:8px;padding:2px 7px;">Time exit (loss)</span>{% endif %}
               {% else %}<span style="color:var(--muted,#64748B);font-size:9px;">Pending</span>{% endif %}
             </td>
             <td class="mono {% if r.pnl_pct and r.pnl_pct > 0 %}pos{% elif r.pnl_pct and r.pnl_pct < 0 %}neg{% else %}neu{% endif %}">
@@ -740,7 +598,7 @@
     <div class="scr-gate-icon">📊</div>
     <div class="scr-gate-title">Stock F&amp;O Screener</div>
     <div class="scr-gate-sub">
-      Scan 50 NSE F&amp;O stocks for high-conviction CE/PE and Futures signals,
+      Scan 50 NSE F&amp;O stocks for high-conviction CE/PE option signals,
       powered by RSI, EMA, volume surge &amp; AI confidence scoring.
       Auto-refreshes every 5 minutes during market hours.
     </div>
@@ -784,91 +642,6 @@
   {% endif %}
 
 <!-- ── ORDER TICKET (Paper now · Live locked) ───────── -->
-<div class="tk-overlay" id="tk-overlay" hidden onclick="if(event.target===this)closeTicket()">
-  <div class="tk" role="dialog" aria-modal="true" aria-labelledby="tk-sym">
-    {% csrf_token %}
-    <div class="tk-head">
-      <div>
-        <div class="tk-sym" id="tk-sym">—</div>
-        <div class="tk-sub" id="tk-sub"></div>
-      </div>
-      <button type="button" class="tk-x" onclick="closeTicket()" aria-label="Close">✕</button>
-    </div>
-
-    <div class="tk-mode" role="radiogroup" aria-label="Trading mode">
-      <button type="button" class="tk-mode-btn active" id="tk-mode-paper" role="radio" aria-checked="true">
-        <span class="tk-dot paper"></span>Paper <small>virtual money</small>
-      </button>
-      <button type="button" class="tk-mode-btn locked" id="tk-mode-live" role="radio" aria-checked="false"
-              onclick="tkLiveInfo()" title="Live orders open after paper fills are verified in market hours">
-        🔒 Live <small>real money</small>
-      </button>
-    </div>
-    <div class="tk-note" id="tk-live-note" hidden>
-      Live orders from the scanner switch on after paper fills have been checked in a live session. Until then, live trading stays in
-      <a href="/autotrade/dashboard/">AutoTrade</a> with your broker safety checks.
-    </div>
-
-    <!-- options rows: stock-option execution is not wired yet -->
-    <div class="tk-optmsg" id="tk-optmsg" hidden>
-      <div class="tk-opt-line" id="tk-opt-line"></div>
-      <p>Placing <strong>stock option</strong> orders from the scanner is coming next — the paper engine needs live stock-option quotes to track SL and targets.</p>
-      <button type="button" class="tk-primary" onclick="tkSwitchToFutures()">Trade <span id="tk-opt-sym"></span> futures instead →</button>
-    </div>
-
-    <div id="tk-form">
-      <div class="tk-row">
-        <label>Side</label>
-        <div class="tk-seg">
-          <button type="button" id="tk-long" onclick="tkSetSide('LONG')">▲ Long / Buy</button>
-          <button type="button" id="tk-short" onclick="tkSetSide('SHORT')">▼ Short / Sell</button>
-        </div>
-      </div>
-      <div class="tk-grid">
-        <div class="tk-field">
-          <label for="tk-lots">Lots</label>
-          <div class="tk-step">
-            <button type="button" onclick="tkStep(-1)" aria-label="One lot less">−</button>
-            <input type="number" id="tk-lots" min="1" max="10" value="1" oninput="tkCalc()">
-            <button type="button" onclick="tkStep(1)" aria-label="One lot more">+</button>
-          </div>
-          <div class="tk-hint" id="tk-qty"></div>
-        </div>
-        <div class="tk-field">
-          <label>Price</label>
-          <div class="tk-static">Market</div>
-          <div class="tk-hint" id="tk-ref"></div>
-        </div>
-        <div class="tk-field">
-          <label for="tk-sl">Stop loss %</label>
-          <input type="number" id="tk-sl" min="0.2" max="10" step="0.1" oninput="tkCalc()">
-          <div class="tk-hint neg" id="tk-sl-px"></div>
-        </div>
-        <div class="tk-field">
-          <label for="tk-tgt">Target %</label>
-          <input type="number" id="tk-tgt" min="0.2" max="20" step="0.1" oninput="tkCalc()">
-          <div class="tk-hint pos" id="tk-tgt-px"></div>
-        </div>
-      </div>
-      <div class="tk-sum">
-        <div><span>Contract value</span><b id="tk-notional">—</b></div>
-        <div><span>Risk at SL</span><b class="neg" id="tk-risk">—</b></div>
-        <div><span>Reward at target</span><b class="pos" id="tk-reward">—</b></div>
-        <div><span>R:R</span><b id="tk-rr">—</b></div>
-      </div>
-      <div class="tk-market" id="tk-market"></div>
-      <div class="tk-msg" id="tk-msg" hidden></div>
-      <div class="tk-foot">
-        <a href="/autotrade/futures/" class="tk-link">Open positions →</a>
-        <div style="display:flex;gap:8px">
-          <button type="button" class="tk-cancel" onclick="closeTicket()">Cancel</button>
-          <button type="button" class="tk-primary" id="tk-submit" onclick="tkSubmit()">Place paper order</button>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
 </div><!-- /scr-wrap -->
 
 <script>
@@ -963,9 +736,7 @@ function updateUI(d) {
 
   // Rebuild table body
   var optsTbody = document.getElementById('opts-tbody');
-  var futTbody  = document.getElementById('fut-tbody');
   if (optsTbody) optsTbody.innerHTML = renderOptionsRows(d.signals) + renderWatchRows(d.watch, 'options');
-  if (futTbody)  futTbody.innerHTML  = renderFuturesRows(d.signals) + renderWatchRows(d.watch, 'futures');
   buildDropdowns();
   setText('scr-universe', d.total + (d.watch || []).length);
 
@@ -1012,7 +783,7 @@ function renderOptionsRows(signals) {
     return '<tr data-dir="'+esc(s.direction)+'" data-sym="'+esc(s.symbol)+'" data-name="'+esc(s.name||'').replace(/"/g,'&quot;')+'" data-sector="'+esc(s.sector)+'" data-grade="'+esc(s.grade)+'"'
       +' data-score="'+s.score+'" data-spot="'+s.spot+'" data-premium="'+s.premium+'" data-sl="'+s.sl+'" data-t1="'+s.t1+'" data-capital_1lot="'+s.capital_1lot+'" data-rsi="'+s.rsi+'" data-vol_ratio="'+s.vol_ratio+'" data-rr="'+(s.rr||0)+'"'
       +' data-copy="'+esc(copy).replace(/"/g,'&quot;')+'"'
-      +' data-lot="'+s.lot+'" data-fspot="'+(s.futures_entry||s.spot)+'" data-fsl_pct="'+(s.futures_sl_pct!=null?s.futures_sl_pct:'')+'" data-ft1_pct="'+(s.futures_t1_pct!=null?s.futures_t1_pct:'')+'" data-opt="'+esc(s.strike+' '+s.side+' '+s.expiry)+'"'
+      +' data-lot="'+s.lot+'" data-opt="'+esc(s.strike+' '+s.side+' '+s.expiry)+'"'
       +(isAplus?' class="row-aplus"':'')+'>'
       +'<td><div class="sym-cell"><div class="sym-badge">'+esc(s.symbol.slice(0,3))+'</div><div><div class="sym-name">'+esc(s.symbol)+'</div><div class="sym-sector">'+esc(s.sector)+'</div></div></div></td>'
       +'<td>'+(s.direction==='BULLISH'?'<span class="sig-bull">BUY CE</span>':'<span class="sig-bear">BUY PE</span>')+'</td>'
@@ -1029,34 +800,8 @@ function renderOptionsRows(signals) {
       +'<td><span class="rsi-pill '+rsiCls(s.rsi)+'">'+parseFloat(s.rsi).toFixed(0)+'</span></td>'
       +'<td class="vol-chip '+(s.vol_ratio>=2?'pos':s.vol_ratio>=1.5?'" style="color:light-dark(#B45309,#FBBF24);':'neu')+'">'+parseFloat(s.vol_ratio).toFixed(1)+'×</td>'
       +'<td><span class="rr-badge">'+(s.rr?'1:'+parseFloat(s.rr).toFixed(1):'—')+'</span></td>'
-      +'<td><div class="act-cell"><button type="button" class="trade-btn '+(s.direction==='BULLISH'?'trade-bull':'trade-bear')+'" onclick="openTicket(this,\'options\')" title="Paper / Live order ticket">Trade</button>'
+      +'<td><div class="act-cell">'
       +'<button type="button" class="trade-btn trade-neutral" onclick="copyLevels(this)" title="Copy strike, entry, SL and targets to clipboard">Copy</button></div></td>'
-      +'</tr>';
-  }).join('');
-}
-
-function renderFuturesRows(signals) {
-  if (!signals || !signals.length) return '';
-  return signals.map(function(s) {
-    var isAplus = s.grade === 'A+' || s.grade === 'A';
-    return '<tr data-dir="'+esc(s.direction)+'" data-sym="'+esc(s.symbol)+'" data-name="'+esc(s.name||'').replace(/"/g,'&quot;')+'" data-sector="'+esc(s.sector)+'" data-grade="'+esc(s.grade)+'"'
-      +' data-score="'+s.score+'" data-spot="'+s.futures_entry+'" data-futures_sl="'+s.futures_sl+'" data-futures_t1="'+s.futures_t1+'" data-rsi="'+s.rsi+'" data-atr_pct="'+s.atr_pct+'" data-vol_ratio="'+s.vol_ratio+'"'
-      +' data-lot="'+(s.futures_lot||s.lot)+'" data-fspot="'+s.futures_entry+'" data-fsl_pct="'+(s.futures_sl_pct!=null?s.futures_sl_pct:'')+'" data-ft1_pct="'+(s.futures_t1_pct!=null?s.futures_t1_pct:'')+'"'
-      +(isAplus?' class="row-aplus"':'')+'>'
-      +'<td><div class="sym-cell"><div class="sym-badge">'+esc(s.symbol.slice(0,3))+'</div><div><div class="sym-name">'+esc(s.symbol)+'</div><div class="sym-sector">'+esc(s.sector)+'</div></div></div></td>'
-      +'<td>'+(s.direction==='BULLISH'?'<span class="sig-bull">LONG</span>':'<span class="sig-bear">SHORT</span>')+'</td>'
-      +'<td><span class="grade-badge '+gradeCls(s.grade)+'">'+esc(s.grade)+'</span></td>'
-      +'<td class="mono" style="color:var(--text-3,#94A3B8);">₹'+parseFloat(s.futures_entry).toFixed(1)+'</td>'
-      +'<td class="mono lvl-sl">₹'+parseFloat(s.futures_sl).toFixed(1)+'</td>'
-      +'<td class="mono lvl-t1">₹'+parseFloat(s.futures_t1).toFixed(1)+'</td>'
-      +'<td class="mono lvl-t2">₹'+parseFloat(s.futures_t2).toFixed(1)+'</td>'
-      +'<td class="mono neg" style="font-size:10px;">'+(s.futures_sl_pct!=null?parseFloat(s.futures_sl_pct).toFixed(1)+'%':'—')+'</td>'
-      +'<td class="mono pos" style="font-size:10px;">'+(s.futures_t1_pct!=null?parseFloat(s.futures_t1_pct).toFixed(1)+'%':'—')+'</td>'
-      +'<td><span class="rsi-pill '+rsiCls(s.rsi)+'">'+parseFloat(s.rsi).toFixed(0)+'</span></td>'
-      +'<td class="mono neu">₹'+parseFloat(s.ema20).toFixed(0)+'</td>'
-      +'<td class="mono '+(s.atr_pct>=2?'pos':'neu')+'">'+parseFloat(s.atr_pct).toFixed(1)+'%</td>'
-      +'<td class="vol-chip '+(s.vol_ratio>=2?'pos':s.vol_ratio>=1.5?'" style="color:light-dark(#B45309,#FBBF24);':'neu')+'">'+parseFloat(s.vol_ratio).toFixed(1)+'×</td>'
-      +'<td><button type="button" class="trade-btn '+(s.direction==='BULLISH'?'trade-bull':'trade-bear')+'" onclick="openTicket(this,\'futures\')" title="Paper / Live order ticket">Trade</button></td>'
       +'</tr>';
   }).join('');
 }
@@ -1084,7 +829,7 @@ function renderWatchRows(watch, type) {
       +'<td colspan="5" class="watch-reason">'+reason+'</td>'+rsiTd
       +'<td class="mono neu">₹'+parseFloat(w.ema20).toFixed(0)+'</td>'
       +'<td class="mono neu">'+parseFloat(w.atr_pct).toFixed(1)+'%</td>'+volTd
-      +'<td><button type="button" class="trade-btn trade-neutral" onclick="openTicket(this,\'futures\')">Trade</button></td></tr>';
+      +'<td>—</td></tr>';
   }).join('');
 }
 
@@ -1405,7 +1150,6 @@ function restoreFilters() {
     if (r) r.checked = true;
   }
   buildDropdowns();
-  if (st && st.type === 'futures' && document.getElementById('fut-table')) setType('futures');
   if (st && st.sortCol && st.sortCol !== 'score') {
     var sr = document.querySelector('input[name="dd-sort"][value="' + st.sortCol + ':' + st.sortDir + '"]');
     if (sr) { sr.checked = true; setSort(st.sortCol, st.sortDir); }
@@ -1416,9 +1160,7 @@ function restoreFilters() {
 function setType(v) {
   _scrState.type = v;
   document.getElementById('tab-opts').classList.toggle('active', v === 'options');
-  document.getElementById('tab-fut').classList.toggle('active',  v === 'futures');
   document.getElementById('opts-table').style.display = v === 'options' ? '' : 'none';
-  document.getElementById('fut-table').style.display  = v === 'futures' ? '' : 'none';
   if (_scrState.sortCol && _scrState.sortCol !== 'score') { _scrState.sortDir *= -1; sortTable(_scrState.sortCol); }
   applyFilters();
 }
@@ -1518,149 +1260,6 @@ function exportCSV() {
   a.download = 'stock-scanner-' + _scrState.type + '-' + ts + '.csv';
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
-}
-
-// ── Order ticket ─────────────────────────────────────────────────────────────
-var _SESSION_OPEN = {{ session_open|yesno:"true,false" }};
-var _SESSION_REASON = "{{ session_reason|escapejs }}";
-var _tk = null;
-
-function _fmtInr(n) { return '₹' + Math.round(n).toLocaleString('en-IN'); }
-function _fmtPx(n)  { return '₹' + n.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2}); }
-
-function openTicket(btn, kind) {
-  var r = btn.closest('tr');
-  if (!r) return;
-  var d = r.dataset;
-  var dir = d.dir === 'BEARISH' ? 'SHORT' : d.dir === 'BULLISH' ? 'LONG' : (d.bias === 'BEARISH' ? 'SHORT' : 'LONG');
-  var slp = Math.abs(parseFloat(d.fsl_pct)), tgp = Math.abs(parseFloat(d.ft1_pct));
-  _tk = {
-    sym: d.sym, name: d.name || '', side: dir,
-    spot: parseFloat(d.fspot || d.spot) || 0,
-    lot: parseInt(d.lot, 10) || 1,
-    sl: isFinite(slp) && slp > 0 ? slp : 1.5,
-    tgt: isFinite(tgp) && tgp > 0 ? tgp : 2.5,
-    isSetup: d.watch !== '1', opt: d.opt || ''
-  };
-  document.getElementById('tk-sym').textContent = _tk.sym + (kind === 'options' ? ' · Option' : ' · Futures');
-  document.getElementById('tk-sub').textContent = (_tk.name ? _tk.name + ' · ' : '') + 'Lot ' + _tk.lot.toLocaleString('en-IN')
-    + (_tk.isSetup ? '' : ' · no scanner setup — manual trade');
-  document.getElementById('tk-live-note').hidden = true;
-  var msg = document.getElementById('tk-msg'); msg.hidden = true; msg.className = 'tk-msg';
-  var isOpt = kind === 'options';
-  document.getElementById('tk-optmsg').hidden = !isOpt;
-  document.getElementById('tk-form').hidden = isOpt;
-  if (isOpt) {
-    document.getElementById('tk-opt-line').textContent = 'BUY ' + _tk.sym + ' ' + _tk.opt;
-    document.getElementById('tk-opt-sym').textContent = _tk.sym;
-  } else {
-    _tkFillForm();
-  }
-  var ov = document.getElementById('tk-overlay');
-  // Escape the page's stacking context so the fixed app header can't cover it
-  if (ov.parentNode !== document.body) document.body.appendChild(ov);
-  ov.hidden = false;
-  setTimeout(function() { (isOpt ? document.querySelector('#tk-optmsg .tk-primary') : document.getElementById('tk-submit')).focus(); }, 0);
-}
-
-function tkSwitchToFutures() {
-  document.getElementById('tk-sym').textContent = _tk.sym + ' · Futures';
-  document.getElementById('tk-optmsg').hidden = true;
-  document.getElementById('tk-form').hidden = false;
-  _tkFillForm();
-}
-
-function _tkFillForm() {
-  document.getElementById('tk-lots').value = 1;
-  document.getElementById('tk-sl').value = _tk.sl.toFixed(1);
-  document.getElementById('tk-tgt').value = _tk.tgt.toFixed(1);
-  tkSetSide(_tk.side);
-  var mk = document.getElementById('tk-market');
-  mk.textContent = _SESSION_OPEN ? 'Fills at the live futures price when you place the order.' : '⏸ ' + _SESSION_REASON;
-  mk.classList.toggle('closed', !_SESSION_OPEN);
-  var sb = document.getElementById('tk-submit');
-  sb.disabled = !_SESSION_OPEN;
-  sb.textContent = 'Place paper order';
-}
-
-function tkSetSide(side) {
-  _tk.side = side;
-  document.getElementById('tk-long').className = side === 'LONG' ? 'on-long' : '';
-  document.getElementById('tk-short').className = side === 'SHORT' ? 'on-short' : '';
-  tkCalc();
-}
-
-function tkStep(n) {
-  var el = document.getElementById('tk-lots');
-  el.value = Math.min(10, Math.max(1, (parseInt(el.value, 10) || 1) + n));
-  tkCalc();
-}
-
-function tkCalc() {
-  if (!_tk) return;
-  var lots = Math.min(10, Math.max(1, parseInt(document.getElementById('tk-lots').value, 10) || 1));
-  var sl = parseFloat(document.getElementById('tk-sl').value) || 0;
-  var tg = parseFloat(document.getElementById('tk-tgt').value) || 0;
-  var qty = lots * _tk.lot, px = _tk.spot, long = _tk.side === 'LONG';
-  var slPx = long ? px * (1 - sl / 100) : px * (1 + sl / 100);
-  var tgPx = long ? px * (1 + tg / 100) : px * (1 - tg / 100);
-  document.getElementById('tk-qty').textContent = qty.toLocaleString('en-IN') + ' qty';
-  document.getElementById('tk-ref').textContent = 'ref ' + _fmtPx(px);
-  document.getElementById('tk-sl-px').textContent = '≈ ' + _fmtPx(slPx);
-  document.getElementById('tk-tgt-px').textContent = '≈ ' + _fmtPx(tgPx);
-  document.getElementById('tk-notional').textContent = _fmtInr(px * qty);
-  document.getElementById('tk-risk').textContent = '−' + _fmtInr(px * sl / 100 * qty);
-  document.getElementById('tk-reward').textContent = '+' + _fmtInr(px * tg / 100 * qty);
-  document.getElementById('tk-rr').textContent = sl > 0 ? '1:' + (tg / sl).toFixed(2) : '—';
-}
-
-function tkLiveInfo() {
-  var n = document.getElementById('tk-live-note');
-  n.hidden = !n.hidden;
-}
-
-function closeTicket() {
-  document.getElementById('tk-overlay').hidden = true;
-  _tk = null;
-}
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape' && !document.getElementById('tk-overlay').hidden) closeTicket();
-});
-
-function tkSubmit() {
-  if (!_tk) return;
-  var sb = document.getElementById('tk-submit');
-  var msg = document.getElementById('tk-msg');
-  var csrf = document.querySelector('#tk-overlay [name=csrfmiddlewaretoken]');
-  sb.disabled = true; sb.textContent = 'Placing…';
-  fetch('/autotrade/api/futures/scanner-order/', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf ? csrf.value : ''},
-    body: JSON.stringify({
-      mode: 'PAPER', symbol: _tk.sym, direction: _tk.side,
-      lots: parseInt(document.getElementById('tk-lots').value, 10) || 1,
-      sl_pct: parseFloat(document.getElementById('tk-sl').value),
-      target_pct: parseFloat(document.getElementById('tk-tgt').value)
-    })
-  })
-  .then(function(r) { return r.json().catch(function() { return {ok: false, error: 'Unexpected server response (' + r.status + ')'}; }); })
-  .then(function(d) {
-    msg.hidden = false;
-    if (d.ok) {
-      msg.className = 'tk-msg ok';
-      msg.innerHTML = '✓ ' + esc(d.message) + '<br><a href="/autotrade/futures/">View open positions →</a>';
-      sb.textContent = 'Placed ✓';
-    } else {
-      msg.className = 'tk-msg err';
-      msg.textContent = d.error || 'Order was not placed.';
-      sb.disabled = false; sb.textContent = 'Place paper order';
-    }
-  })
-  .catch(function() {
-    msg.hidden = false; msg.className = 'tk-msg err';
-    msg.textContent = 'Network error — order status unknown. Check open positions before retrying.';
-    sb.disabled = false; sb.textContent = 'Place paper order';
-  });
 }
 
 // ── Init ─────────────────────────────────────────────────────────────────────

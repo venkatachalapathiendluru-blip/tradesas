@@ -579,6 +579,11 @@ class MarketEvent(models.Model):
     event_type = models.CharField(max_length=20, choices=EVENT_TYPE_CHOICES)
     title = models.CharField(max_length=200)
     severity = models.CharField(max_length=10, choices=SEVERITY_CHOICES, default="HIGH")
+    release_time = models.TimeField(
+        null=True,
+        blank=True,
+        help_text="Release time in IST (e.g. 18:00). Blank = the standard time for this event type, if any.",
+    )
     expected_bias = models.CharField(
         max_length=20,
         default="VOLATILE",
@@ -995,3 +1000,98 @@ class OutboundWebhook(models.Model):
 
     def subscribes_to(self, event: str) -> bool:
         return event in self.event_list
+
+
+# ── Site settings (admin-editable, one row) ──────────────────────────────────
+# Business, compliance and price details the owner edits in Django Admin →
+# "Site settings" instead of .env (20 Oct 2026). Seeded with BRACKETED dummy
+# values ("[Company name]"); public pages treat any bracketed value as missing
+# and show "to be filled" — a placeholder is never presented as a real fact.
+
+def is_placeholder(value) -> bool:
+    v = str(value or "").strip()
+    return not v or (v.startswith("[") and v.endswith("]"))
+
+
+def _validate_sebi_ra(value):
+    import re
+
+    from django.core.exceptions import ValidationError
+
+    v = str(value or "").strip()
+    if is_placeholder(v) or re.fullmatch(r"INH\d{9}", v):
+        return
+    raise ValidationError("Enter the SEBI RA number exactly as issued (INH followed by 9 digits), "
+                          "or leave the [placeholder]. A made-up number must never be shown publicly.")
+
+
+class SiteSettings(models.Model):
+    """Singleton (pk=1). Read through get_site_settings(); cache cleared on save."""
+
+    brand = models.CharField(max_length=80, default="TradeAssist Pro")
+    company_name = models.CharField(max_length=160, default="[Registered company name]")
+    address = models.TextField(default="[Registered office address]")
+    support_email = models.EmailField(default="support@tradeassist.in")
+    support_phone = models.CharField(max_length=40, default="[Support phone]")
+    grievance_officer = models.CharField(max_length=120, default="[Grievance officer name]")
+    jurisdiction = models.CharField(max_length=80, default="[City for courts]",
+                                    help_text="City whose courts have jurisdiction (Terms §9)")
+
+    sebi_ra_number = models.CharField(
+        max_length=20, default="[INH000000000]", validators=[_validate_sebi_ra],
+        help_text="SEBI Research Analyst registration (INH + 9 digits). Required before charging for "
+                  "buy/sell calls. While it is a [placeholder], the site says content is education only.")
+
+    legal_reviewed = models.BooleanField(default=False, help_text="Tick once a lawyer has reviewed the legal pages")
+    legal_reviewed_by = models.CharField(max_length=120, blank=True, default="")
+    legal_reviewed_on = models.DateField(null=True, blank=True)
+    legal_updated = models.DateField(default=timezone.localdate, help_text="'Last updated' date on legal pages")
+
+    price_monthly = models.PositiveIntegerField(default=2999, help_text="₹ per month (Razorpay charges this)")
+    price_yearly = models.PositiveIntegerField(default=27999, help_text="₹ per year (Razorpay charges this)")
+    price_lifetime = models.PositiveIntegerField(default=44999, help_text="₹ one-time (Razorpay charges this)")
+
+    # Razorpay plan ids created per (plan, amount) — a price change must never
+    # reuse a plan created at the old amount.
+    razorpay_plan_ids = models.JSONField(default=dict, blank=True, editable=False)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Site settings"
+        verbose_name_plural = "Site settings"
+
+    def __str__(self):
+        return "Site settings"
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+        from django.core.cache import cache
+
+        cache.delete(SITE_SETTINGS_CACHE_KEY)
+
+    @property
+    def missing(self):
+        """Fields still holding a placeholder (shown to staff on legal pages)."""
+        names = ("company_name", "address", "support_phone", "grievance_officer", "jurisdiction", "sebi_ra_number")
+        return [n for n in names if is_placeholder(getattr(self, n))]
+
+    def plan_price_paise(self, plan):
+        return {"monthly": self.price_monthly, "yearly": self.price_yearly,
+                "lifetime": self.price_lifetime}.get(plan, 0) * 100
+
+
+SITE_SETTINGS_CACHE_KEY = "site_settings:v1"
+
+
+def get_site_settings():
+    """The settings row (created with dummy values on first use); cached 60 s."""
+    from django.core.cache import cache
+
+    hit = cache.get(SITE_SETTINGS_CACHE_KEY)
+    if hit is not None:
+        return hit
+    obj, _ = SiteSettings.objects.get_or_create(pk=1)
+    cache.set(SITE_SETTINGS_CACHE_KEY, obj, 60)
+    return obj

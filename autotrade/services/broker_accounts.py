@@ -44,6 +44,60 @@ def label(broker: str) -> str:
     return BROKERS.get(broker, {}).get("label", broker.title())
 
 
+# What each connection lets TradeAssist do — shown before the user authorises.
+PERMISSIONS = {
+    "upstox": "Read funds and positions; place, change and exit orders only while AutoTrade is on in Live mode.",
+    "kite": "Read funds and positions; place, change and exit orders only while AutoTrade is on in Live mode.",
+    "dhan": "Read funds and positions; place, change and exit orders only while AutoTrade is on in Live mode.",
+    "fyers": "Read funds and positions; place, change and exit orders only while AutoTrade is on in Live mode.",
+    "angelone": "Log in to your account each day (MPIN + TOTP) to read funds and place orders while AutoTrade is on in Live mode.",
+    "icici": "Read funds and positions; place, change and exit orders only while AutoTrade is on in Live mode.",
+}
+
+# Python SDK each broker's connect/session code imports on this server.
+_SDKS = {"kite": ["kiteconnect"], "dhan": ["dhanhq"], "fyers": ["fyers_apiv3"],
+         "angelone": ["SmartApi", "pyotp"], "icici": ["breeze_connect"]}
+
+
+def unavailable_reason(broker: str) -> str:
+    """Why this server cannot connect ``broker`` now ('' = it can).
+
+    A tile that leads to a crash or a config error is worse than an honest
+    "not available yet": Upstox needs the platform app keys (the user logs in
+    through TradeAssist's registered app), the others need their SDK
+    installed, and ICICI's login step was never finished (the Breeze SDK has
+    no ``customer_detail`` login URL)."""
+    import importlib.util
+    import os
+
+    if broker not in BROKERS:
+        return "Unknown broker."
+    if broker == "icici":
+        return "ICICI Direct login is not finished in TradeAssist yet."
+    if broker == "upstox":
+        missing = [k for k in ("UPSTOX_API_KEY", "UPSTOX_API_SECRET", "UPSTOX_REDIRECT_URI")
+                   if not os.environ.get(k)]
+        if missing:
+            return "Upstox login is not set up on this server yet — the administrator must add the TradeAssist Upstox app."
+        return ""
+    for mod in _SDKS.get(broker, []):
+        if importlib.util.find_spec(mod) is None:
+            return f"{label(broker)} is not available on this server yet."
+    return ""
+
+
+def session_expired(broker: str, since) -> bool:
+    """Daily-login brokers: a session from an earlier IST day has ended
+    (the page has always said tokens end at midnight)."""
+    if broker not in DAILY_LOGIN or since is None:
+        return False
+    import pytz
+    from django.utils import timezone
+
+    ist = pytz.timezone("Asia/Kolkata")
+    return since.astimezone(ist).date() < timezone.now().astimezone(ist).date()
+
+
 def is_connected(profile, broker: str) -> bool:
     cfg = BROKERS.get(broker)
     return bool(cfg and getattr(profile, cfg["token"], ""))
@@ -130,9 +184,15 @@ def account_summary(profile) -> Dict:
         "since": since,
         "account_masked": masked,
         "daily_login": broker in DAILY_LOGIN,
+        "expired": bool(broker) and session_expired(broker, since),
         "active_mismatch": bool(broker) and profile.broker != broker,
         "extra_connected": connected[1:],
-        "brokers": [{"key": k, "label": v["label"], "logo": logo(k)} for k, v in BROKERS.items()],
+        # Available brokers first; the rest stay listed with the reason.
+        "brokers": sorted(
+            ({"key": k, "label": v["label"], "logo": logo(k), "why": unavailable_reason(k),
+              "permissions": PERMISSIONS.get(k, "")} for k, v in BROKERS.items()),
+            key=lambda b: bool(b["why"]),
+        ),
     }
 
 

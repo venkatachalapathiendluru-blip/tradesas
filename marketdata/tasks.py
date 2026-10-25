@@ -84,6 +84,40 @@ def price_action_shadow_resolve():
     return f"{resolve_pending()} shadow setups resolved"
 
 
+@shared_task(name="marketdata.sync_vix_closes")
+def sync_vix_closes():
+    """Store India VIX daily closes in VIXIndicator (marketdata/vix_history.py) —
+    52 readers fell back to defaults while the table was empty (2026-10-16)."""
+    from marketdata.vix_history import sync
+
+    return f"vix closes written: {sync('1mo')}"
+
+
+STOCK_NIGHT_PICKS_KEY = "night_plan:stock_picks"            # fresh copy, 1 h
+STOCK_NIGHT_PICKS_LAST_KEY = "night_plan:stock_picks:last"   # last good, 24 h
+STOCK_NIGHT_PICKS_LOCK = "night_plan:stock_picks:refreshing"
+
+
+@shared_task(name="marketdata.refresh_stock_night_picks")
+def refresh_stock_night_picks():
+    """Build the Night Plan's stock overnight picks off the request path.
+    top_stock_night_picks takes ~12 s (20 Oct 2026); the page used to build it
+    inline whenever the 1 h cache expired, so the first visitor each hour waited."""
+    from django.core.cache import cache
+
+    try:
+        from marketdata.stock_signal_engine import top_stock_night_picks
+
+        picks = top_stock_night_picks(n=5)
+        cache.set(STOCK_NIGHT_PICKS_KEY, picks, 3600)
+        cache.set(STOCK_NIGHT_PICKS_LAST_KEY, picks, 86400)
+        return f"stock night picks: {len(picks)}"
+    except Exception as e:
+        return f"stock night picks failed: {e}"
+    finally:
+        cache.delete(STOCK_NIGHT_PICKS_LOCK)
+
+
 @shared_task(name="marketdata.refresh_news_engine")
 def refresh_news_engine():
     """Prewarm the news-intelligence cache so /marketdata/news/ page loads
@@ -136,7 +170,10 @@ def _news_flow_after_refresh(bundle):
     except Exception as exc:
         logger.warning("news since close prewarm failed: %s", exc)
     try:
-        classify_news_llm.delay()  # separate task: a slow LLM never blocks the refresh
+        from django.conf import settings
+
+        if getattr(settings, "NEWS_LLM_ENABLED", False):
+            classify_news_llm.delay()  # separate task: a slow LLM never blocks the refresh
     except Exception as exc:
         logger.warning("news_llm dispatch failed: %s", exc)
     _news_ai_after_refresh()
@@ -156,7 +193,13 @@ def _news_ai_after_refresh():
 
 @shared_task(name="marketdata.classify_news_llm", soft_time_limit=240, time_limit=270)
 def classify_news_llm():
-    """NVIDIA NIM triage of newly stored articles (advisory, cached per article)."""
+    """NVIDIA NIM triage of newly stored articles (advisory, cached per article).
+    Off unless NEWS_LLM_ENABLED (21 Oct 2026: NVIDIA removed — model 404, rate
+    limits; each run could hold a main-queue worker up to 270 s every 3 min)."""
+    from django.conf import settings
+
+    if not getattr(settings, "NEWS_LLM_ENABLED", False):
+        return "news_llm disabled"
     from marketdata.news_llm import classify_pending
 
     return classify_pending()

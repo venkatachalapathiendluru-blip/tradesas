@@ -1,9 +1,10 @@
 """
 Portfolio Risk Engine — VaR, stress scenarios, Greeks aggregation.
 
-No external risk library. Parametric VaR uses 30-day DailyPnL history.
-Stress scenarios apply delta-based P&L impact to open FuturesPosition rows.
-Greeks aggregate from AutoTrade (options via Black-Scholes) + FuturesPosition (delta=±1).
+No external risk library. Parametric VaR uses 30-day DailyPnL history
+(falls back to closed option trades' daily P&L). Stress scenarios and Greeks
+cover open option positions (AutoTrade). Futures trading was removed
+(20 Oct 2026) — the platform is for option buyers.
 
 All functions are read-only. No DB writes here — callers handle snapshot creation.
 """
@@ -51,16 +52,17 @@ def compute_portfolio_var(user, confidence_99: bool = True, lookback_days: int =
         )
 
         if len(pnls) < 5:
-            # Not enough history — use futures realized P&L instead
-            from autotrade.models import FuturesPosition
+            # Not enough history — use closed option trades' P&L per day
             from django.db.models import Sum
-            pnls_fp = list(
-                FuturesPosition.objects.filter(user=user, status="CLOSED")
-                .values_list("realized_pnl", flat=True)[:lookback_days]
+            from django.db.models.functions import TruncDate
+
+            from autotrade.models import AutoTrade
+            pnls = list(
+                AutoTrade.objects.filter(user=user, status="CLOSED", closed_at__date__gte=cutoff)
+                .annotate(d=TruncDate("closed_at")).values("d").annotate(t=Sum("pnl"))
+                .order_by("d").values_list("t", flat=True)
             )
-            if pnls_fp:
-                pnls = [float(p) for p in pnls_fp]
-            else:
+            if len(pnls) < 5:
                 return {"var_99": 0.0, "var_95": 0.0}
 
         returns = [float(p) for p in pnls]
@@ -87,15 +89,10 @@ def compute_portfolio_var(user, confidence_99: bool = True, lookback_days: int =
 
 def compute_stress_scenarios(user) -> Dict[str, float]:
     """
-    Compute P&L impact for six spot-move scenarios across all open FuturesPosition rows.
+    Compute P&L impact for six spot-move scenarios across open option positions.
 
-    Methodology (delta approximation — no full repricing):
-        For each FuturesPosition:
-          delta_sign = +1 (LONG) or -1 (SHORT)
-          P&L_impact = delta_sign × lots × lot_size × spot × shock_pct
-
-    For options (AutoTrade): uses stored delta from last Greeks calculation if available,
-    otherwise falls back to delta = 0.5 × delta_sign (ATM assumption).
+    Delta approximation (no full repricing): delta = 0.5 × (+1 CE / −1 PE),
+    the ATM assumption; P&L_impact = delta × qty × spot × shock_pct.
 
     VIX spike scenario: options-only, uses vega × Δσ (Δσ = 5pp = 0.05).
     """
@@ -103,28 +100,8 @@ def compute_stress_scenarios(user) -> Dict[str, float]:
     results["stress_vix_spike"] = 0.0
 
     try:
-        from autotrade.models import FuturesPosition, AutoTrade
+        from autotrade.models import AutoTrade
         from optionchain import data_cache
-
-        # ── Futures positions ──────────────────────────────────────────────────
-        open_futures = FuturesPosition.objects.filter(user=user, status="OPEN")
-        for pos in open_futures:
-            delta_sign = 1.0 if pos.direction == "LONG" else -1.0
-            lot_size = pos.lot_size or 65
-            lots = pos.lots or 1
-            entry = float(pos.entry_price or 0)
-
-            # Get current spot from cache; fall back to entry price
-            try:
-                idx = pos.instrument.replace("_FUT", "").replace("_MCX", "")
-                dc = data_cache.get(idx)
-                spot = float(dc["spot"]) if dc and dc.get("spot") else entry
-            except Exception:
-                spot = entry
-
-            for scenario_key, shock in _STRESS_SCENARIOS.items():
-                pnl_impact = delta_sign * lots * lot_size * spot * shock
-                results[scenario_key] += pnl_impact
 
         # ── Options positions (AutoTrade) ──────────────────────────────────────
         open_options = AutoTrade.objects.filter(user=user, status="OPEN")
@@ -176,15 +153,12 @@ def _approx_vega(S: float, K: float, T: float, sigma: float) -> float:
 
 def aggregate_portfolio_greeks(user) -> Dict[str, float]:
     """
-    Net portfolio Greeks across open AutoTrade (options) + FuturesPosition (futures).
-
-    Futures: delta = ±1 × lots × lot_size, theta=0, vega=0, gamma=0.
-    Options: full BS Greeks per position.
+    Net portfolio Greeks across open option positions (full BS Greeks each).
     """
     net = {"delta": 0.0, "theta": 0.0, "vega": 0.0, "gamma": 0.0}
 
     try:
-        from autotrade.models import AutoTrade, FuturesPosition
+        from autotrade.models import AutoTrade
         from optionchain import data_cache
 
         # Options Greeks
@@ -209,13 +183,6 @@ def aggregate_portfolio_greeks(user) -> Dict[str, float]:
         except ImportError:
             pass
 
-        # Futures delta (delta = ±lot_size per lot)
-        open_futures = FuturesPosition.objects.filter(user=user, status="OPEN")
-        for pos in open_futures:
-            delta_sign = 1.0 if pos.direction == "LONG" else -1.0
-            lot_size = pos.lot_size or 65
-            # Futures delta in index points — 1 futures contract = 1 index point × lot_size
-            net["delta"] += delta_sign * (pos.lots or 1) * lot_size * 0.01  # scaled to match option delta units
 
     except Exception as exc:
         logger.debug("aggregate_portfolio_greeks failed: %s", exc)
@@ -230,22 +197,28 @@ def get_risk_summary(user) -> dict:
     Combine VaR + stress scenarios + Greeks into a single risk dict for the dashboard.
     """
     try:
-        from autotrade.models import FuturesPosition, AutoTrade
-        from django.db.models import Sum
+        from autotrade.models import AutoTrade
+        from autotrade.tasks import _ltp_from_cache
 
         var_data = compute_portfolio_var(user)
         stress = compute_stress_scenarios(user)
         greeks = aggregate_portfolio_greeks(user)
 
-        open_futures = FuturesPosition.objects.filter(user=user, status="OPEN")
-        open_options = AutoTrade.objects.filter(user=user, status="OPEN")
-        total_open = open_futures.count() + open_options.count()
-
-        margin_agg = open_futures.aggregate(total=Sum("margin_used"))
-        total_margin = float(margin_agg["total"] or 0)
-
-        unrealized_agg = open_futures.aggregate(total=Sum("unrealized_pnl"))
-        total_unrealized = float(unrealized_agg["total"] or 0)
+        open_options = list(AutoTrade.objects.filter(user=user, status="OPEN"))
+        total_open = len(open_options)
+        # An option buyer's "margin" is the premium paid; unrealised P&L uses
+        # the WS-fed LTP cache only (no network call on a dashboard load).
+        total_margin = total_unrealized = 0.0
+        for t in open_options:
+            qty, entry = t.quantity or 0, float(t.entry_price or 0)
+            total_margin += entry * qty
+            try:
+                ltp = float(_ltp_from_cache(t.index, t.strike, t.option_type) or 0)
+            except Exception:
+                ltp = 0.0
+            if ltp > 0:
+                total_unrealized += (ltp - entry) * qty
+        total_margin, total_unrealized = round(total_margin, 2), round(total_unrealized, 2)
 
         return {
             **var_data,

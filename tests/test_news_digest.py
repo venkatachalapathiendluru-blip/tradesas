@@ -24,8 +24,9 @@ ARTS = [{"title": f"Headline {i}", "is_market_relevant": True, "published_at": N
 
 
 @pytest.fixture(autouse=True)
-def _env(db):
+def _env(db, settings):
     cache.clear()
+    settings.NEWS_AI_ENABLED = True     # these tests describe the AI-on page; .env has it off since 21 Oct
     with patch.object(digest, "_articles", return_value=ARTS):
         yield
 
@@ -125,3 +126,27 @@ def test_english_reader_gets_telugu_with_english_toggle():
 ])
 def test_clean_local_rejects_foreign_scripts(text, ok):
     assert digest._clean_local(text, "ta") is ok
+
+
+def test_stale_summary_is_hidden_when_news_ai_is_off(settings):
+    """21 Oct 2026: NVIDIA removed → news AI off → 20 Oct's summary would sit on
+    the page for days; nothing replaces it. Hidden instead (also no endless
+    'being prepared')."""
+    import datetime as dt
+    from types import SimpleNamespace
+    from unittest.mock import patch as _p
+
+    from django.utils import timezone
+
+    from marketdata import views
+
+    old = SimpleNamespace(completed_at=timezone.now() - dt.timedelta(hours=33), content={"bias": "BEARISH"},
+                          slot="pre_market", date=dt.date(2026, 10, 20), article_count=40, model_name="m")
+    settings.NEWS_AI_ENABLED = False
+    with _p("marketdata.news_ai.digest.ensure_due"), _p("marketdata.news_ai.digest.latest", return_value=old):
+        assert views._news_digest("en") is None
+    with _p("marketdata.news_ai.digest.ensure_due"), _p("marketdata.news_ai.digest.latest", return_value=None):
+        assert views._news_digest("en") is None
+    settings.NEWS_AI_ENABLED = True                     # AI on: still shown, labelled stale
+    with _p("marketdata.news_ai.digest.ensure_due"), _p("marketdata.news_ai.digest.latest", return_value=old):
+        assert views._news_digest("en")["stale"] is True

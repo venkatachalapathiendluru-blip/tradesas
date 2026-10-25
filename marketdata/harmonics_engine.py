@@ -39,6 +39,17 @@ _PATTERNS = [
 ]
 
 
+# BC retracement of AB. Classic 0.382–0.886; up to 1.13 is accepted (C slightly
+# undercutting/overshooting A, as on NIFTY 1–8 Oct 2026) but scores lower.
+_BC_AB = (0.382, 1.13)
+_BC_AB_CLASSIC_HI = 0.886
+# Daily fractal sizes tried in order: the widest that yields a valid X-A-B-C
+# wins. A 5-bar fractal alone missed the 22 Sep–8 Oct 2026 NIFTY structure
+# (swings 2–3 days apart) and kept matching August swings.
+_LOOKBACKS = (5, 3, 2)
+_PRZ_OVERSHOOT = 0.03  # of XA — price this far past the PRZ means the pattern failed
+
+
 def _get_daily_candles(index: str, max_days: int = 100) -> List[Dict]:
     """
     MarketRecord stores frequent intraday snapshots under one row per
@@ -151,6 +162,66 @@ def _match_pattern(x: float, a: float, b: float, d_current: float) -> Optional[T
     return None
 
 
+def find_setup(candles: List[Dict], price: float) -> Optional[Dict]:
+    """Latest X-A-B-C structure that fits a pattern, and where `price` (the
+    developing D) sits: COMPLETING (inside the PRZ) or FORMING (between C and
+    the PRZ). None when no lookback gives a valid structure or the pattern
+    already failed (price beyond X / past the PRZ). `candles` newest-first.
+    """
+    chron = list(reversed(candles))
+    for lb in _LOOKBACKS:
+        swings = _find_swings(candles, lookback=lb)
+        if len(swings) < 4:
+            continue
+        x, a, b, c = swings[-4:]
+        types = (x[2], a[2], b[2], c[2])
+        if types == ("L", "H", "L", "H"):
+            bias = "BULLISH"
+        elif types == ("H", "L", "H", "L"):
+            bias = "BEARISH"
+        else:
+            continue
+        xa, ab, bc = a[1] - x[1], b[1] - a[1], c[1] - b[1]
+        if not xa or not ab:
+            continue
+        ab_xa, bc_ab = abs(ab / xa), abs(bc / ab)
+        if not (_BC_AB[0] <= bc_ab <= _BC_AB[1]):
+            continue
+        for name, params in _PATTERNS:
+            lo1, hi1 = params["ab_xa"]
+            if not (lo1 <= ab_xa <= hi1):
+                continue
+            lo2, hi2 = params["d_xa"]
+            # D measured from A against XA (see _match_pattern); a bearish
+            # pattern's D lies above A, a bullish one's below.
+            d_now = (a[1] - price) / xa
+            prz = sorted((a[1] - lo2 * xa, a[1] - hi2 * xa))
+            if d_now > hi2 + _PRZ_OVERSHOOT:
+                return None  # ran through the PRZ — pattern failed
+            if hi2 < 1 and ((bias == "BEARISH" and price > x[1]) or (bias == "BULLISH" and price < x[1])):
+                return None  # retracement pattern invalid beyond X
+            status = "COMPLETING" if lo2 <= d_now <= hi2 else ("FORMING" if d_now > 0 else None)
+            if status is None:
+                continue  # price back beyond C — no developing D leg
+            mid1 = (lo1 + hi1) / 2
+            fit = 1 - min(abs(ab_xa - mid1) / ((hi1 - lo1) / 2), 1)
+            if status == "COMPLETING":
+                mid2 = (lo2 + hi2) / 2
+                fit = (fit + 1 - min(abs(d_now - mid2) / ((hi2 - lo2) / 2), 1)) / 2
+            if bc_ab > _BC_AB_CLASSIC_HI:
+                fit *= 0.6  # C undercut/overshot A — weaker structure
+            return {
+                "pattern": name, "params": params, "bias": bias, "status": status,
+                "lookback": lb, "fit": round(fit, 3),
+                "x": (str(chron[x[0]]["date"]), x[1]), "a": (str(chron[a[0]]["date"]), a[1]),
+                "b": (str(chron[b[0]]["date"]), b[1]), "c": (str(chron[c[0]]["date"]), c[1]),
+                "ab_xa": round(ab_xa, 3), "bc_ab": round(bc_ab, 3), "d_xa_now": round(d_now, 3),
+                "prz": (round(prz[0], 1), round(prz[1], 1)),
+                "cd_bc_at_prz": round(abs((prz[0] + prz[1]) / 2 - c[1]) / abs(bc), 2) if bc else None,
+            }
+    return None
+
+
 def _atm_premium_estimate(spot: float, vix: float, dte: int = 5) -> float:
     """Off-market-hours ATM premium fallback (same formula used elsewhere)."""
     days = max(dte, 1)
@@ -183,30 +254,7 @@ def detect_harmonic_pattern(index: str) -> Dict:
     if len(candles) < 30:
         return {"action": "WAIT", "side": None, "reason": "Not enough daily history for swing analysis", "trade": None}
 
-    swings = _find_swings(candles, lookback=5)
-    if len(swings) < 4:
-        return {"action": "WAIT", "side": None, "reason": "No clear swing structure yet", "trade": None}
-
-    x, a, b, c = swings[-4:]
-    current_price = list(reversed(candles))[-1]["close"]
-
-    # Must strictly alternate — bullish setup is L,H,L,H (D completes as a low);
-    # bearish setup is H,L,H,L (D completes as a high).
-    types = (x[2], a[2], b[2], c[2])
-    if types == ("L", "H", "L", "H"):
-        bias = "BULLISH"
-    elif types == ("H", "L", "H", "L"):
-        bias = "BEARISH"
-    else:
-        return {"action": "WAIT", "side": None, "reason": "Swings not alternating cleanly", "trade": None}
-
-    match = _match_pattern(x[1], a[1], b[1], current_price)
-    if not match:
-        return {"action": "WAIT", "side": None, "reason": "No harmonic pattern completing at current price", "trade": None}
-
-    pattern_name, params, fit = match
-    confidence = int(round(55 + fit * 30))  # 55-85
-
+    # Live spot during the session (the developing D), else the last daily close.
     try:
         from optionchain import data_cache
 
@@ -216,6 +264,33 @@ def detect_harmonic_pattern(index: str) -> Dict:
         chain = cached.get("chain", {}) or {}
     except Exception:
         spot, vix, chain = 0.0, 15.0, {}
+    current_price = spot or list(reversed(candles))[-1]["close"]
+
+    setup = find_setup(candles, current_price)
+    if not setup:
+        return {"action": "WAIT", "side": None, "reason": "No harmonic pattern completing at current price", "trade": None}
+
+    bias = setup["bias"]
+    at_d_side = "PE" if bias == "BEARISH" else "CE"
+    lo, hi = setup["prz"]
+    weak = " (C undercut A — weaker)" if setup["bc_ab"] > _BC_AB_CLASSIC_HI else ""
+    if setup["status"] == "FORMING":
+        gap = round(lo - current_price) if bias == "BEARISH" else round(current_price - hi)
+        leg_side = "CE" if bias == "BEARISH" else "PE"
+        return {
+            "action": "WAIT", "side": None, "trade": None,
+            "pattern_name": setup["pattern"], "status": "FORMING", "setup": setup,
+            "leg_side": leg_side, "at_d_side": at_d_side,
+            "reason": (
+                f"{bias.title()} {setup['pattern']} forming{weak} — D zone {lo:,.0f}–{hi:,.0f}, "
+                f"price {current_price:,.0f} ({abs(gap)} pts away). Leg toward D favours {leg_side}; "
+                f"look for {at_d_side} only on rejection inside the zone; "
+                f"invalid {'above' if bias == 'BEARISH' else 'below'} X {setup['x'][1]:,.0f}."
+            ),
+        }
+
+    pattern_name, params, fit = setup["pattern"], setup["params"], setup["fit"]
+    confidence = int(round(55 + fit * 30))  # 55-85
 
     if not spot:
         spot = current_price  # daily close fallback when live feed unavailable
@@ -253,5 +328,10 @@ def detect_harmonic_pattern(index: str) -> Dict:
         "trade": trade,
         "pattern_name": pattern_name,
         "confidence": confidence,
-        "reason": f"{pattern_name} pattern completing {bias.lower()} at D — {confidence}% fit",
+        "status": "COMPLETING",
+        "setup": setup,
+        "reason": (
+            f"{pattern_name} pattern completing {bias.lower()} at D{weak} — {confidence}% fit · "
+            f"zone {lo:,.0f}–{hi:,.0f}; invalid {'above' if bias == 'BEARISH' else 'below'} {hi if bias == 'BEARISH' else lo:,.0f}"
+        ),
     }

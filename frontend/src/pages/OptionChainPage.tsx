@@ -4,6 +4,7 @@ import { SignalCard } from '../components/trading/SignalCard'
 import { ThetaWarnBanner } from '../components/trading/ExpiryBadge'
 import { ProDeskRail } from '../components/trading/ProDeskRail'
 import { useStore } from '../store'
+import { formatVix } from '../lib/vix'
 
 export function OptionChainPage() {
   const { index } = useStore()
@@ -24,7 +25,7 @@ export function OptionChainPage() {
           <div className="flex gap-3 flex-wrap">
             {[
               { l: 'Spot',   v: `₹${meta.spot.toLocaleString('en-IN',{maximumFractionDigits:1})}` },
-              { l: 'VIX',   v: meta.vix.toFixed(2) },
+              { l: 'VIX',   v: formatVix(meta) },
               { l: 'PCR',   v: meta.pcr.toFixed(2) },
               { l: 'Expiry',v: meta.expiry },
             ].map(({ l, v }) => (

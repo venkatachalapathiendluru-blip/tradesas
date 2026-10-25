@@ -1,4 +1,5 @@
 import { useRealtime } from '../../api/realtime'
+import { formatVix, vixTextClass, vixTitle } from '../../lib/vix'
 import { Activity, TrendingUp, TrendingDown, Minus, AlertTriangle } from 'lucide-react'
 
 const REGIMES: Record<string, { label: string; icon: any; color: string; desc: string }> = {
@@ -53,7 +54,7 @@ export function MarketRegimeWidget() {
         <div className="text-[10px] text-slate-500 border-t border-white/5 pt-2 mt-auto space-y-1">
           <div className="flex justify-between">
             <span>VIX</span>
-            <span className={`font-mono font-bold ${data.vix > 20 ? 'text-red-400' : data.vix < 13 ? 'text-green-400' : 'text-slate-300'}`}>{data.vix.toFixed(2)}</span>
+            <span title={vixTitle(data)} className={`font-mono font-bold ${vixTextClass(data, { normal: 'text-slate-300' })}`}>{formatVix(data)}</span>
           </div>
           <div className="flex justify-between">
             <span>PCR</span>

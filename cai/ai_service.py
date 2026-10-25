@@ -296,10 +296,14 @@ def engine_health() -> dict:
     nvidia = NVIDIAProvider()
     local = LocalProvider()
     nv = nvidia.health()
-    nv_probe = _safe_probe(lambda: nvidia.probe())
+    # Probe NVIDIA only when it is the configured engine (a page load used to
+    # make a live call to a model that no longer exists — 21 Oct 2026).
+    nv_probe = (_safe_probe(lambda: nvidia.probe())
+                if str(getattr(settings, "CAI_PRIMARY_PROVIDER", "")).lower() == "nvidia" else None)
     local_health = local.health()
     local_probe = _safe_probe(lambda: local.probe()) if local_health.available else local_health
     return {
+        "primary": str(getattr(settings, "CAI_PRIMARY_PROVIDER", "")).lower() or "rules",
         "nvidia": {
             "configured": nv.available,
             "available": nv_probe.available if nv_probe else nv.available,

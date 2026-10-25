@@ -101,6 +101,10 @@ CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", REDIS_URL)
 CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "redis://localhost:6379/1")
 CELERY_TIMEZONE = os.getenv("TIMEZONE", "Asia/Kolkata")
 CELERY_TASK_ALWAYS_EAGER = os.getenv("CELERY_TASK_ALWAYS_EAGER", "False") == "True"
+# Exit tasks on their own queue + worker when CELERY_DEDICATED_EXIT_QUEUE=1 (C-4)
+from trading_assistant.celery_routing import exit_task_routes as _exit_task_routes
+
+CELERY_TASK_ROUTES = _exit_task_routes()
 
 # ── Redis cache backend (L2 — persists across restarts, shared across workers) ──
 CACHES = {
@@ -147,6 +151,12 @@ MARKET_DATA_RECOVERY_WAIT_SECONDS = int(
 # CAI research window needs 10-20 sessions; 45 calendar days preserves far more
 # while keeping the SQLite dev DB bounded.
 RETAIN_OPTION_TAPE_DAYS = int(os.getenv("RETAIN_OPTION_TAPE_DAYS", "45"))
+# TradeSignal history (accounts.cleanup_old_signals). Was a hardcoded 7 days:
+# backtests, "30-day" signal stats and AutoTrade.signal_ref links all lost
+# their source after a week (15 Oct 2026: 64 signals left, paper trades
+# pointing at deleted ids). ~10 platform-wide signals a day — keep a year.
+# 0 = never delete.
+RETAIN_SIGNALS_DAYS = int(os.getenv("RETAIN_SIGNALS_DAYS", "365"))
 # Producer freshness ceiling for tape consumers. The data_cache feed refreshes
 # every ~15 s; a 180 s gap means the producer (Daphne) is down/stalled and any
 # rows written from that stale cache would be fabricated market memory.
@@ -341,9 +351,29 @@ CAI_ENABLED = os.getenv("CAI_ENABLED", "true").lower() == "true"
 # Exit v2 (tighter post-T1 trail + protect-winner, autotrade/services/trailing_sl.py)
 # runs on PAPER trades always; LIVE trades only when this is switched on.
 EXIT_V2_LIVE = os.getenv("EXIT_V2_LIVE", "false").lower() == "true"
+# Cross-engine pause after a loss (marketdata.secondary_signal_tasks.loss_cooldown_blocks):
+# no new intraday signal on an index+side for LOSS_COOLDOWN_MIN after ANY engine's
+# signal there lost. "shadow" only logs [LOSS-COOLDOWN] would-block lines; "on"
+# blocks; "off" skips it. Shadow by default — 18 Oct review: 8 signals, too few.
+LOSS_COOLDOWN_MODE = os.getenv("LOSS_COOLDOWN_MODE", "shadow").strip().lower()
+LOSS_COOLDOWN_MIN = int(os.getenv("LOSS_COOLDOWN_MIN", "30"))
+# Day-direction guard (marketdata.secondary_signal_tasks.day_direction_blocks):
+# no intraday CE while spot is DAY_DIRECTION_GUARD_PCT % below today's open, no PE
+# while that far above it. "on" blocks, "shadow" only logs, "off" skips.
+# 20 Oct review: 10 counter-day signals 8–19 Oct → 0 wins, −106%.
+DAY_DIRECTION_GUARD_MODE = os.getenv("DAY_DIRECTION_GUARD_MODE", "on").strip().lower()
+DAY_DIRECTION_GUARD_PCT = float(os.getenv("DAY_DIRECTION_GUARD_PCT", "0.15"))
 # Primary reasoning engine. "nvidia" (NIM) is default; "local" (Ollama)
 # and "rules" (deterministic fallback) are supported.
 CAI_PRIMARY_PROVIDER = os.getenv("CAI_PRIMARY_PROVIDER", "nvidia")
+# Provider for the per-signal context shadow (marketdata.signal_context), which
+# runs on the main Celery queue during market hours. "rules" skips the AI call.
+# 20 Oct 2026: NVIDIA 38/72 calls succeeded (~57 s each, failures held 30 s),
+# and its observations graded no more useful than the rules fallback.
+SIGNAL_CONTEXT_PROVIDER = os.getenv("SIGNAL_CONTEXT_PROVIDER", "") or CAI_PRIMARY_PROVIDER
+# NVIDIA headline triage (marketdata.news_llm). Off by default since NVIDIA was
+# removed on 21 Oct 2026 (model 404, rate limits, worker-slot holds).
+NEWS_LLM_ENABLED = os.getenv("NEWS_LLM_ENABLED", "false").lower() in ("true", "1", "yes")
 # When the primary provider fails, "local" is tried, then rule-based.
 CAI_ALLOW_LOCAL_FALLBACK = os.getenv("CAI_ALLOW_LOCAL_FALLBACK", "true").lower() == "true"
 # Max findings a single audit run may auto-create (safety cap).
@@ -492,6 +522,8 @@ TEMPLATES = [
                 "marketdata.context_processors.header_global",
                 "marketdata.context_processors.news_counts",
                 "marketdata.context_processors.demo_user",
+                "accounts.context_processors.site_prices",
+                "accounts.context_processors.account_trade_mode",
             ],
         },
     },
@@ -521,7 +553,12 @@ if dj_database_url:
     DATABASES = {
         "default": dj_database_url.config(
             default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-            conn_max_age=60,   # 60s: safe for PostgreSQL without pgBouncer; avoids stale connections under load
+            # 0 = close at the end of each request. Under Daphne (ASGI) every
+            # request runs in a fresh thread, so a persistent connection is
+            # never reused and lingers until GC: a burst exhausted PostgreSQL
+            # (prod, 24 Oct 18:01 IST; reproduced locally — peak 99 vs 29 with
+            # 0 plus asgi_limits; Django ticket #33497).
+            conn_max_age=int(os.getenv("DB_CONN_MAX_AGE", "0")),
             conn_health_checks=True,
         )
     }
@@ -614,6 +651,12 @@ CELERY_BEAT_SCHEDULE = {
     # News intelligence prewarm — every 3 min (news cache TTL is 4 min), so
     # /marketdata/news/ page loads always hit warm cache (RSS fetch is ~12s,
     # ten feeds fetched concurrently).
+    # India VIX daily close → VIXIndicator (risk checks, night plan, safety
+    # score read it; it was empty until 2026-10-16).
+    "sync-vix-closes": {
+        "task": "marketdata.sync_vix_closes",
+        "schedule": crontab(hour=15, minute=50, day_of_week="mon-fri"),
+    },
     "refresh-news-engine": {
         "task": "marketdata.refresh_news_engine",
         "schedule": crontab(minute="*/3"),
@@ -683,7 +726,7 @@ CELERY_BEAT_SCHEDULE = {
             minute="*/5", hour="9,10,11,12,13,14,15", day_of_week="1-5"
         ),
     },
-    # Daily cleanup — 4:00 PM IST, Mon–Fri (keep last 7 days only)
+    # Daily cleanup — 4:00 PM IST, Mon–Fri (keep RETAIN_SIGNALS_DAYS, default 365)
     "cleanup-old-signals-daily": {
         "task": "accounts.cleanup_old_signals",
         "schedule": crontab(minute=0, hour=16, day_of_week="1-5"),
@@ -809,6 +852,14 @@ CELERY_BEAT_SCHEDULE = {
         "schedule": 1.0,
         "options": {"expires": 2},
     },
+    # Position guardian — read-only Telegram warnings for Upstox positions
+    # (no stop-loss / premium −30%/−50% / day loss limit). Exact 09:15–15:30
+    # window + NSE holidays checked inside the task. Never places orders.
+    "autotrade-position-guardian": {
+        "task": "autotrade.position_guardian",
+        "schedule": crontab(minute="*", hour="9-15", day_of_week="1-5"),
+        "options": {"expires": 50},
+    },
     # ── Realtime AI plane (Phase 7) ──────────────────────────────────────────
     # Humanized realtime insight — every 60s during market hours. The task
     # re-uses the Phase 2 material-change assessment as its ONLY generation
@@ -884,35 +935,19 @@ CELERY_BEAT_SCHEDULE = {
         "task": "autotrade.refresh_vault_live_stats",
         "schedule": crontab(minute=10, hour=16, day_of_week="1-5"),
     },
-    # EOD close all open positions at 3:15 PM (Upstox F&O auto square-off is 3:25 PM since 2026-09-11)
+    # EOD close all open positions at 3:24 PM — strictly before Upstox's
+    # ~3:25 PM F&O auto square-off (a hard safety invariant; running at 3:25
+    # would fail tests/test_live_safety_gates.py and risk a naked short).
+    # Users with carry_forward on, or who cancelled the 10-second close popup
+    # (3:23:50), are skipped; an expiring NRML option is still force-closed.
     "autotrade-eod-close": {
         "task": "autotrade.eod_close_all",
-        "schedule": crontab(minute=15, hour=15, day_of_week="1-5"),
-    },
-    # Roll futures positions approaching expiry (2 days before expiry, at 3:00 PM)
-    "autotrade-futures-rollover": {
-        "task": "autotrade.check_futures_rollover",
-        "schedule": crontab(minute=0, hour=15, day_of_week="1-5"),
-    },
-    # Refresh marketplace leaderboard from live FuturesPosition P&L — 4:05 PM daily
-    "autotrade-futures-leaderboard": {
-        "task": "autotrade.compute_futures_leaderboard",
-        "schedule": crontab(minute=5, hour=16, day_of_week="1-5"),
-    },
-    # PMS-compliant EOD snapshot of all open futures positions — 4:10 PM daily
-    "autotrade-pms-eod-snapshot": {
-        "task": "autotrade.pms_eod_snapshot",
-        "schedule": crontab(minute=10, hour=16, day_of_week="1-5"),
+        "schedule": crontab(minute=24, hour=15, day_of_week="1-5"),
     },
     # Phase 5: ML feature weight retraining — every Sunday at 7 AM
     "autotrade-retrain-ml-weights": {
         "task": "autotrade.retrain_ml_weights",
         "schedule": crontab(minute=0, hour=7, day_of_week="0"),
-    },
-    # Phase 6: Conditional order checks — every 60s during market hours (Mon-Fri 9:15-15:30)
-    "autotrade-conditional-orders": {
-        "task": "autotrade.check_conditional_orders_all",
-        "schedule": crontab(minute="*/1", hour="9-15", day_of_week="1-5"),
     },
     # Phase 6: Portfolio risk snapshot — every 30 min during market hours + EOD
     "autotrade-risk-snapshot": {
@@ -1160,6 +1195,19 @@ CELERY_BEAT_SCHEDULE = {
     },
 }
 
+# Buyer focus (20 Oct 2026): the platform is for index OPTION BUYERS. The
+# copy-trading job is switched off and Fund Manager is hidden from the menu
+# (base_trading.html); BUYER_FOCUS=false in .env brings them back. Futures
+# trading itself was deleted the same day (CLAUDE.md "Option buyers only").
+BUYER_FOCUS = os.getenv("BUYER_FOCUS", "true").lower() in ("true", "1", "yes")
+NON_BUYER_BEAT_TASKS = {
+    "copytrade.resolve_copied_trades",
+}
+if BUYER_FOCUS:
+    CELERY_BEAT_SCHEDULE = {
+        k: v for k, v in CELERY_BEAT_SCHEDULE.items() if v.get("task") not in NON_BUYER_BEAT_TASKS
+    }
+
 LANGUAGE_CODE = "en-us"
 TIME_ZONE = os.getenv("TIMEZONE", "Asia/Kolkata")
 
@@ -1318,3 +1366,22 @@ ENGINE_STAGE_OVERRIDES = {
     e.strip().upper(): "LIVE"
     for e in os.getenv("ENGINE_LIVE", "").split(",") if e.strip()
 }
+TRACKING_START = os.getenv("TRACKING_START", "2026-10-20")  # public track record + success ratio baseline (trial data erased 20 Oct 2026)
+
+# Legal / contact details and plan prices: Django Admin → Site settings
+# (accounts.SiteSettings) — no longer .env (20 Oct 2026).
+
+# Upstox API orders must come from a registered static IP (SEBI retail-algo
+# rules). Set to an HTTP proxy on a static-IP server, e.g.
+# http://user:pass@<static-ip>:8888 — only ORDER calls use it. Empty = direct.
+UPSTOX_ORDER_PROXY = os.getenv("UPSTOX_ORDER_PROXY", "")
+# The public IP the owner REGISTERED in the Upstox app. Not proof by itself:
+# in production a live entry also needs a fresh `manage.py upstox_ip_check
+# --record` showing the order route really leaves from this IP
+# (live_policy.order_egress_block).
+UPSTOX_ORDER_EGRESS_IP = os.getenv("UPSTOX_ORDER_EGRESS_IP", "").strip()
+# Same rule as SECRET_KEY above: production unless DEBUG on and not PRODUCTION_LIKE.
+IS_PRODUCTION = (not DEBUG) or _PRODUCTION_LIKE
+# service_health checks FastAPI (port 8003) only where it is deployed; the
+# hosted compose stack runs none, so set SERVICE_HEALTH_FASTAPI=false there.
+SERVICE_HEALTH_FASTAPI = os.getenv("SERVICE_HEALTH_FASTAPI", "true").lower() in ("true", "1", "yes")

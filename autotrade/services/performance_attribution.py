@@ -2,7 +2,9 @@
 Performance Attribution — P&L breakdown by strategy, instrument, regime, time, weekday.
 
 Called by the Risk Dashboard to explain WHERE profits and losses come from.
-All functions are read-only DB queries over FuturesPosition (closed rows).
+All functions are read-only DB queries over closed option trades (AutoTrade).
+It read closed FuturesPosition rows until futures trading was removed (20 Oct 2026),
+so option buyers always saw an empty report.
 """
 
 from __future__ import annotations
@@ -16,33 +18,37 @@ logger = logging.getLogger(__name__)
 
 def get_attribution_report(user, days: int = 30) -> dict:
     """
-    Full attribution report for the last N days of closed FuturesPosition rows.
+    Full attribution report for the last N days of closed option trades.
 
     Returns:
     {
-        "by_strategy":   [{"label": "ORB", "trades": 12, "win_rate": 58.3, "total_pnl": 4200, "avg_pnl": 350}],
-        "by_instrument": [{"label": "NIFTY_FUT", ...}],
-        "by_regime":     [{"label": "TREND_UP", ...}],
-        "by_time":       [{"label": "morning", ...}],
+        "by_strategy":   [{"label": "TREND", "trades": 12, "win_rate": 58.3, "total_pnl": 4200, "avg_pnl": 350}],
+        "by_instrument": [{"label": "NIFTY CE", ...}],
+        "by_time":       [{"label": "Morning (9-11)", ...}],
         "by_weekday":    [{"label": "Monday", ...}],
         "summary":       {"total_trades": N, "total_pnl": X, "win_rate": Y}
     }
     """
     try:
-        from autotrade.models import FuturesPosition
+        from accounts.models import TradeSignal
+        from accounts.signal_grading import signal_id_from_ref
+        from autotrade.models import AutoTrade
+        from autotrade.services.engine_stage import trade_engine
         from django.utils import timezone
 
         cutoff = timezone.now() - timedelta(days=days)
-        closed = list(
-            FuturesPosition.objects.filter(
-                user=user,
-                status="CLOSED",
-                closed_at__gte=cutoff,
-            ).values(
-                "strategy_name", "instrument", "direction",
-                "lots", "realized_pnl", "closed_at", "entry_price",
-            )
-        )
+        trades = list(AutoTrade.objects.filter(user=user, status="CLOSED", closed_at__gte=cutoff))
+        sids = {t.id: signal_id_from_ref(t.signal_ref) for t in trades}
+        src = dict(TradeSignal.objects.filter(id__in=[i for i in sids.values() if i])
+                   .values_list("id", "strategy_source"))
+        # Net of charges where recorded — what the buyer actually kept.
+        closed = [{
+            "strategy_name": trade_engine(t.signal_ref, src.get(sids[t.id])),
+            "instrument": f"{t.index} {t.option_type}",
+            "direction": t.option_type,
+            "realized_pnl": float(t.net_pnl if t.net_pnl is not None else t.pnl or 0),
+            "closed_at": t.closed_at,
+        } for t in trades]
 
         if not closed:
             return _empty_report()

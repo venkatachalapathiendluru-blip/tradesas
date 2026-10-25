@@ -197,6 +197,23 @@ class WSTrigger:
         """
         t0 = time.perf_counter()
         try:
+            # Re-check the entry gates at FIRE time (21 Oct 2026): the trigger is
+            # armed when the signal passes them, but fires minutes later when the
+            # LTP enters the zone — the window, signal validity, chase and
+            # resistance can all have changed by then.
+            from autotrade.services.buyer_protection import pre_trade_checks
+            from autotrade.tasks import _automated_entry_block, _signal_entry_hi
+
+            why = _automated_entry_block(spec.signal_ref)
+            if not why:
+                ok, why = pre_trade_checks(spec.index, spec.strike, spec.option_type, ltp,
+                                           _signal_entry_hi(spec.signal_ref))
+                why = None if ok else why
+            if why:
+                logger.warning("[WS-TRIGGER] %s %s%s not fired: %s",
+                               spec.index, spec.strike, spec.option_type, why)
+                return
+
             from autotrade.services.fast_orders import _engine
             from autotrade.services.instrument_lookup import get_instrument_key
 

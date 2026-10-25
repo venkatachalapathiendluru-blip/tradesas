@@ -1,0 +1,175 @@
+{% extends "marketdata/base_trading.html" %}
+{% load static humanize %}
+{% block title %}{{ index }} — Last 30 Days Intraday (5m + 15m) — TradeAssist{% endblock %}
+{% block extra_css %}
+.page-hdr{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
+.page-title{font-size:20px;font-weight:800;letter-spacing:-.2px;}
+.page-sub{font-size:12px;color:var(--muted-2);margin-top:4px;}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap;}
+.btn{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg-card);font-size:12px;font-weight:700;cursor:pointer;transition:.15s ease;white-space:nowrap;}
+.btn:hover{border-color:var(--primary);box-shadow:0 0 0 1px color-mix(in srgb,var(--primary) 20%,transparent) inset;}
+.btn-primary{background:var(--primary);border-color:var(--primary);color:#fff;}
+.btn-ghost{background:transparent;}
+.stat-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px;}
+@media(max-width:980px){.stat-bar{grid-template-columns:repeat(3,1fr);}}
+@media(max-width:560px){.stat-bar{grid-template-columns:repeat(2,1fr);}}
+.stat-card{background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px 14px;}
+.stat-lbl{font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);font-weight:700;}
+.stat-val{font-size:18px;font-weight:800;margin-top:4px;font-family:var(--mono);}
+.filter-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg-card);margin-bottom:14px;flex-wrap:wrap;}
+.filter-chips{display:flex;gap:6px;flex-wrap:wrap;}
+.chip{padding:5px 9px;border-radius:999px;border:1px solid var(--border);font-size:11px;font-weight:700;background:rgba(255,255,255,.03);}
+.chip.on{background:var(--primary);border-color:var(--primary);color:#fff;}
+.table-wrap{background:var(--bg-card);border:1px solid var(--border);border-radius:14px;overflow:auto;max-height:78vh;box-shadow:0 10px 40px -20px rgba(0,0,0,.4);}
+table.candles{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;}
+.candles thead th{position:sticky;top:0;background:var(--bg-surface);border-bottom:1px solid var(--border);padding:8px 10px;text-align:left;font-weight:800;font-size:10px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted-2);z-index:2;}
+.candles tbody td{padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.05);font-family:var(--mono);}
+.candles tbody tr:nth-child(odd){background:rgba(255,255,255,.02);}
+.candles tbody tr:hover{background:rgba(59,130,246,.08);}
+.tf-5m{color:var(--primary);font-weight:800;}
+.tf-15m{color:var(--warning);font-weight:800;}
+.copy-block{margin-top:14px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:12px;}
+.copy-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;}
+.copy-head h3{font-size:13px;font-weight:800;margin:0;}
+.copy-note{font-size:11px;color:var(--muted-2);}
+textarea.csv{width:100%;min-height:160px;background:var(--bg-surface);border:1px solid var(--border);border-radius:10px;padding:10px;font-family:var(--mono);font-size:11px;line-height:1.5;resize:vertical;color:var(--text);}
+.empty{padding:24px;text-align:center;color:var(--muted-2);}
+{% endblock %}
+{% block content %}
+<div class="page-hdr">
+  <div>
+    <div class="page-title">{{ index }} — Last 30 Days Intraday (5m + 15m)</div>
+    <div class="page-sub">Date range: {{ date_range_label }} • Optimized for option buyers (copy-paste ready)</div>
+  </div>
+  <div class="btn-group">
+    <a href="/marketdata/history/?index={{ index }}&filter=1year" class="btn btn-ghost">← Back to Session History</a>
+    <button class="btn" onclick="copyCSV()">Copy CSV</button>
+    <button class="btn" onclick="openModal()">Expand Full Table</button>
+    <button class="btn btn-primary" onclick="selectAllCSV()">Select All CSV</button>
+  </div>
+</div>
+
+<div class="stat-bar">
+  <div class="stat-card">
+    <div class="stat-lbl">Date Range</div>
+    <div class="stat-val" style="font-size:13px;line-height:1.25">{{ date_range_label }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">5m Candles</div>
+    <div class="stat-val">{{ candles_5m_count|intcomma }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">15m Candles</div>
+    <div class="stat-val">{{ candles_15m_count|intcomma }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Combined Rows</div>
+    <div class="stat-val">{{ combined_count|intcomma }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-lbl">Timeframe</div>
+    <div class="stat-val" style="font-size:14px">5m + 15m (one table)</div>
+  </div>
+</div>
+
+<div class="filter-bar">
+  <div class="filter-chips">
+    <span class="chip on">Last 30 Days</span>
+    <span class="chip">Intraday OHLC</span>
+    <span class="chip">Ready to Copy-Paste</span>
+    <span class="chip">Option Buyer View</span>
+  </div>
+  <div class="page-sub">Ordered by Date → Time → Timeframe</div>
+</div>
+
+<div class="table-wrap">
+  <table class="candles">
+    <thead>
+      <tr><th>Date</th><th>Time (IST)</th><th>TF</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr>
+    </thead>
+    <tbody>
+      {% for r in combined %}
+      <tr><td>{{ r.date }}</td><td>{{ r.time }}</td><td><span class="tf-{{ r.tf }}">{{ r.tf }}</span></td><td>{{ r.o|floatformat:2 }}</td><td>{{ r.h|floatformat:2 }}</td><td>{{ r.l|floatformat:2 }}</td><td>{{ r.c|floatformat:2 }}</td></tr>
+      {% empty %}
+      <tr><td colspan="7" class="empty">No intraday candles found for last 30 days ({{ index }}). Run data sync or check if 5m/15m records exist.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="copy-block">
+  <div class="copy-head">
+    <h3>Copy-Paste CSV (Excel / Google Sheets)</h3>
+    <div class="copy-note">Headers: Date,Time,TF,Open,High,Low,Close</div>
+  </div>
+  <textarea id="csvArea" class="csv" spellcheck="false">{{ csv_block }}</textarea>
+  <div class="btn-group" style="margin-top:10px">
+    <button class="btn" onclick="copyCSV()">Copy to Clipboard</button>
+    <button class="btn btn-ghost" onclick="downloadCSV()">Download CSV</button>
+  </div>
+</div>
+
+<script>
+function copyCSV(){
+  const el=document.getElementById('csvArea'); el.select();
+  try{ document.execCommand('copy'); }catch(e){}
+}
+function selectAllCSV(){ const el=document.getElementById('csvArea'); el.select(); el.focus(); }
+function downloadCSV(){
+  const el=document.getElementById('csvArea');
+  const blob=new Blob([el.value],{type:'text/csv;charset=utf-8;'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download='{{ index }}_last30d_5m15m_{{ date_from }}_to_{{ date_to }}.csv';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
+}
+</script>
+{% endblock %}
+
+<!-- Expand Modal -->
+<div id="expandModal" class="modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(4px);z-index:1000;align-items:center;justify-content:center;padding:16px;">
+  <div style="background:var(--bg-card);border:1px solid var(--border);border-radius:16px;width:min(96vw,1400px);max-height:92vh;display:flex;flex-direction:column;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border);gap:12px;">
+      <div>
+        <div style="font-size:15px;font-weight:800;">{{ index }} — Last 30 Days (5m + 15m) — Full View</div>
+        <div style="font-size:11px;color:var(--muted-2);margin-top:2px;">{{ date_range_label }} • {{ combined_count|intcomma }} rows</div>
+      </div>
+      <div class="btn-group">
+        <button class="btn" onclick="copyCSV2()">Copy CSV</button>
+        <button class="btn btn-ghost" onclick="downloadCSV()">Download CSV</button>
+        <button class="btn btn-ghost" onclick="closeModal()">Close ✕</button>
+      </div>
+    </div>
+    <div style="padding:12px 18px 18px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:12px;">
+      <div class="table-wrap" style="max-height:none;flex:1;">
+        <table class="candles">
+          <thead>
+            <tr><th>Date</th><th>Time (IST)</th><th>TF</th><th>Open</th><th>High</th><th>Low</th><th>Close</th></tr>
+          </thead>
+          <tbody>
+            {% for r in combined %}
+            <tr><td>{{ r.date }}</td><td>{{ r.time }}</td><td><span class="tf-{{ r.tf }}">{{ r.tf }}</span></td><td>{{ r.o|floatformat:2 }}</td><td>{{ r.h|floatformat:2 }}</td><td>{{ r.l|floatformat:2 }}</td><td>{{ r.c|floatformat:2 }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <textarea id="csvArea2" class="csv" spellcheck="false" style="min-height:120px;">{{ csv_block }}</textarea>
+    </div>
+  </div>
+</div>
+<script>
+function openModal(){
+  const m=document.getElementById('expandModal');
+  if(m){ m.style.display='flex'; document.body.style.overflow='hidden'; }
+}
+function closeModal(){
+  const m=document.getElementById('expandModal');
+  if(m){ m.style.display='none'; document.body.style.overflow=''; }
+}
+document.getElementById('expandModal')?.addEventListener('click',function(e){ if(e.target===this){ closeModal(); }});
+document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ closeModal(); }});
+function copyCSV2(){
+  const el=document.getElementById('csvArea2'); el.select();
+  try{ document.execCommand('copy'); }catch(e){}
+}
+</script>

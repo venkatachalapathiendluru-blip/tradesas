@@ -665,3 +665,23 @@ def test_news_page_feed_and_header_hooks_present(auth_client):
     assert feed_at != -1
     assert html.find('class="nw-filterbar"', feed_at) != -1
     assert html.find('class="nw-search"', feed_at) != -1
+
+
+def test_header_counts_only_market_moving_news(db, monkeypatch):
+    """Impact < 30 (recaps, op-eds, stock-pick lists) stays in the feed but not the header tally."""
+    from django.core.cache import cache
+
+    from marketdata import context_processors as cp
+    from marketdata import news_effect
+
+    def art(sent, impact, relevant=True):
+        return {"title": f"{sent} {impact}", "sentiment": sent, "score": 1.0 if sent == "BULLISH" else -1.0,
+                "impact": impact, "is_market_relevant": relevant}
+
+    active = [art("BULLISH", 60), art("BEARISH", 55), art("BEARISH", 30), art("BULLISH", 20),
+              art("BEARISH", 25), art("NEUTRAL", 10), art("BEARISH", 70, relevant=False)]
+    bundle = {"articles": [{"title": "x"}], "sentiment": {}, "total_count": 154, "last_updated": "t-hdr"}
+    monkeypatch.setattr(news_engine, "get_news_intelligence", lambda force=False: bundle)
+    monkeypatch.setattr(news_effect, "display_feed", lambda arts, now=None: (active, active))
+    cache.clear()
+    assert cp.news_counts(None)["news_counts"] == {"bull": 1, "bear": 2, "neutral": 0, "total": 3}

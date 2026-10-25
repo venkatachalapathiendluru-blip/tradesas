@@ -1,0 +1,90 @@
+{% load points_tags %}{# Credibility block for the official-call track record (accounts.track_record.build). Needs `track` in context. #}
+<style>
+  .trc { background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:12px 16px; margin-bottom:12px; }
+  .trc-hd { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:8px; }
+  .trc-t { font-size:11px; font-weight:800; text-transform:uppercase; letter-spacing:.9px; color:var(--muted); }
+  .trc-since { font-size:10px; font-family:var(--mono); color:var(--muted-2); }
+  .trc-note { font-size:12.5px; line-height:1.45; padding:8px 10px; border-radius:8px; margin-bottom:10px; border:1px solid var(--border); color:var(--text); }
+  .trc-note.early { background:var(--amber-bg); border-color:var(--amber-border); color:var(--amber-txt); font-weight:600; }
+  .trc-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+  .trc-k { display:flex; flex-direction:column; gap:3px; min-width:0; }
+  .trc-l { font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:.9px; color:var(--muted); }
+  .trc-v { font-size:17px; font-weight:800; font-family:var(--mono); color:var(--text); line-height:1.15; }
+  .trc-v.g { color:var(--success); } .trc-v.r { color:var(--danger); }
+  .trc-s { font-size:10.5px; font-family:var(--mono); color:var(--muted-2); }
+  .trc-tbl { width:100%; border-collapse:collapse; margin-top:12px; font-size:12px; font-family:var(--mono); }
+  .trc-tbl th { text-align:right; font-size:9.5px; font-weight:800; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); padding:5px 6px; border-bottom:1px solid var(--border); }
+  .trc-tbl td { text-align:right; padding:5px 6px; border-bottom:1px solid var(--border); color:var(--text); }
+  .trc-tbl th:first-child, .trc-tbl td:first-child { text-align:left; }
+  .trc .trc-tbl td.g { color:var(--success); } .trc .trc-tbl td.r { color:var(--danger); }
+  .trc-foot { font-size:10px; color:var(--muted-2); margin-top:8px; line-height:1.5; }
+  @media (max-width:600px){ .trc-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .trc-tbl .trc-opt { display:none; } }
+</style>
+<section class="trc" aria-label="Official call track record">
+  <div class="trc-hd">
+    <span class="trc-t">Official-call track record · how much to trust it</span>
+    <span class="trc-since">all indices · since {{ track.since|date:"j M Y" }}</span>
+  </div>
+  <div class="trc-note{% if track.is_early %} early{% endif %}">{{ track.sample_note }}{% if track.is_early %} The 95% range below shows how far the true win rate could still be from what you see; judge only after {{ track.sample_min }}+ calls.{% endif %}</div>
+  <div class="trc-grid">
+    <div class="trc-k" title="Official calls closed at a stop, a target or the time exit. Open calls are not counted either way.">
+      <span class="trc-l">Resolved calls</span>
+      <span class="trc-v">{{ track.resolved }}</span>
+      <span class="trc-s">{{ track.days_covered }} trading day{{ track.days_covered|pluralize }} · {{ track.open }} open{% if track.ungraded %} · {{ track.ungraded }} not graded{% endif %}</span>
+    </div>
+    <div class="trc-k" title="Wins ÷ resolved calls. The range is the 95% Wilson interval: where the true win rate plausibly lies given this few calls.">
+      <span class="trc-l">Win rate</span>
+      <span class="trc-v">{% if track.win_rate is not None %}{{ track.win_rate }}%{% else %}—{% endif %}</span>
+      <span class="trc-s">{% if track.win_rate_lo is not None %}95% range {{ track.win_rate_lo }}–{{ track.win_rate_hi }}%{% else %}no resolved calls yet{% endif %}</span>
+    </div>
+    <div class="trc-k" title="Average result of the winning calls: premium points (exit − entry-range midpoint, per unit) and %.">
+      <span class="trc-l">Avg win</span>
+      <span class="trc-v g">{% if track.avg_win_pts is not None %}{{ track.avg_win_pts|points_text }}{% else %}—{% endif %}</span>
+      <span class="trc-s">{% if track.avg_win_pct is not None %}{% if track.avg_win_pct > 0 %}+{% endif %}{{ track.avg_win_pct }}% premium{% endif %}</span>
+    </div>
+    <div class="trc-k" title="Average result of the losing calls (stop hit, or closed in loss at the time exit).">
+      <span class="trc-l">Avg loss</span>
+      <span class="trc-v r">{% if track.avg_loss_pts is not None %}{{ track.avg_loss_pts|points_text }}{% else %}—{% endif %}</span>
+      <span class="trc-s">{% if track.avg_loss_pct is not None %}{{ track.avg_loss_pct }}% premium{% endif %}</span>
+    </div>
+    <div class="trc-k" title="Points won ÷ points lost across resolved calls. Above 1 = more gained than given back.">
+      <span class="trc-l">Profit factor</span>
+      <span class="trc-v {% if track.profit_factor is not None %}{% if track.profit_factor >= 1 %}g{% else %}r{% endif %}{% endif %}">{% if track.profit_factor is not None %}{{ track.profit_factor }}{% else %}—{% endif %}</span>
+      <span class="trc-s">{% if track.profit_factor is None and track.resolved %}no losing points yet{% else %}points won ÷ points lost{% endif %}</span>
+    </div>
+    <div class="trc-k" title="Largest fall in cumulative points from a previous high, taking the calls in the order they were made.">
+      <span class="trc-l">Max drawdown</span>
+      <span class="trc-v r">{% if track.max_drawdown_pts %}−{{ track.max_drawdown_pts }} pts{% elif track.max_drawdown_pts is not None %}0 pts{% else %}—{% endif %}</span>
+      <span class="trc-s">peak-to-trough, cumulative points</span>
+    </div>
+    <div class="trc-k" title="Longest run of losing calls in a row, and the most points one losing run gave back.">
+      <span class="trc-l">Worst losing streak</span>
+      <span class="trc-v r">{{ track.worst_losing_streak }} in a row</span>
+      <span class="trc-s">{% if track.worst_losing_streak_pts %}{{ track.worst_losing_streak_pts|points_text }} worst run{% else %}no losses yet{% endif %}</span>
+    </div>
+    <div class="trc-k" title="Sum of premium points over all resolved calls (per unit; × lot size = ₹).">
+      <span class="trc-l">Points captured</span>
+      <span class="trc-v {% if track.points_total is not None %}{% if track.points_total >= 0 %}g{% else %}r{% endif %}{% endif %}">{% if track.points_total is not None %}{{ track.points_total|points_text }}{% else %}—{% endif %}</span>
+      <span class="trc-s">{% if track.net_pnl_pct is not None %}Σ {% if track.net_pnl_pct > 0 %}+{% endif %}{{ track.net_pnl_pct }}% premium P&amp;L{% endif %}</span>
+    </div>
+  </div>
+  {% if track.by_index %}
+  <table class="trc-tbl">
+    <thead><tr><th>Index</th><th title="Resolved calls (+ still open)">Resolved</th><th>W / L</th><th>Win rate</th><th class="trc-opt">95% range</th><th class="trc-opt">PF</th><th>Points</th></tr></thead>
+    <tbody>
+    {% for r in track.by_index %}
+      <tr>
+        <td>{{ r.index }}</td>
+        <td>{{ r.resolved }}{% if r.open %}<span style="color:var(--muted-2)"> +{{ r.open }}</span>{% endif %}</td>
+        <td>{{ r.wins }} / {{ r.losses }}</td>
+        <td>{% if r.win_rate is not None %}{{ r.win_rate }}%{% else %}—{% endif %}</td>
+        <td class="trc-opt">{% if r.win_rate_lo is not None %}{{ r.win_rate_lo }}–{{ r.win_rate_hi }}%{% else %}—{% endif %}</td>
+        <td class="trc-opt">{% if r.profit_factor is not None %}{{ r.profit_factor }}{% else %}—{% endif %}</td>
+        <td class="{% if r.points_total is not None %}{% if r.points_total >= 0 %}g{% else %}r{% endif %}{% endif %}">{% if r.points_total is not None %}{{ r.points_total|points_text }}{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <div class="trc-foot">Official calls only (one open call per index), every win and loss, from {{ track.since|date:"j M Y" }}. Paper-traded at recorded market prices, before charges. Points are premium points per unit from the entry-range midpoint; × lot size = ₹ (lot sizes differ by index, so the all-index total is not rupees). Past results do not guarantee future returns.</div>
+</section>

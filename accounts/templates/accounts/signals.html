@@ -1,4 +1,5 @@
 {% extends 'marketdata/base_trading.html' %}
+{% load points_tags humanize %}
 {% load static %}
 
 {% block title %}{% if show_all %}ALL Indices{% else %}{{ index }}{% endif %} Signal Log · TradeAssist Pro{% endblock %}
@@ -54,7 +55,10 @@
 
   /* ALL-mode: per-index isolated chips (stats never blended) */
   .sl-all-chips { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:8px; margin-bottom:12px; }
-  .sl-ix-chip { background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:9px 12px; }
+  .backing { display:block; font-family:var(--mono); font-size:10px; font-weight:700; margin-top:3px; color:var(--muted); }
+.backing.backed { color:light-dark(#15803D,#4ADE80); }
+.backing.conflict { color:light-dark(#B45309,#FBBF24); }
+.sl-ix-chip { background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:9px 12px; }
   .sl-ix-chip .ix-n { font-family:var(--mono); font-weight:800; font-size:12px; color:light-dark(#C2410C,#F97316); letter-spacing:.4px; }
   .sl-ix-chip .ix-m { display:block; font-size:10.5px; font-family:var(--mono); color:var(--muted); margin:3px 0 2px; }
   .sl-ix-chip .ix-wr { font-size:10px; font-weight:800; font-family:var(--mono); color:var(--info); }
@@ -499,7 +503,7 @@
 <div class="sl-hdr">
   <div class="sl-hdr-l">
     <div class="sl-title">Signal Log <span class="sl-idx">{{ index }}</span></div>
-    <div class="sl-sub">{{ window }}{% if window != 'ALL' %}D{% endif %} · {{ total_records }} AUDIT ROWS · CANONICAL STATS SEPARATED</div>
+    <div class="sl-sub">{{ window }}{% if window != 'ALL' %}D{% endif %} · {% if calls == 'official' %}{{ total_records }} OFFICIAL CALLS · ONE OPEN CALL PER INDEX{% else %}{{ total_records }} AUDIT ROWS · ALL ENGINES · CANONICAL STATS SEPARATED{% endif %}</div>
   </div>
   <div class="sl-meta">
     {% if demo_count %}<span class="demo-chip" title="Demo / non-trading-day records — shown verbatim below, excluded from every performance figure">DEMO {{ demo_count }}</span>{% endif %}
@@ -521,37 +525,58 @@
     <div class="sl-ix-chip">
       <span class="ix-n">{{ s.index }}</span>
       <span class="ix-pnl {% if s.total_pnl >= 0 %}g{% else %}r{% endif %}">{% if s.total_pnl >= 0 %}+{% endif %}{{ s.total_pnl|floatformat:-1 }}%</span>
-      <span class="ix-m">CANON T{{ s.total }} · W{{ s.wins }} · L{{ s.losses }}{% if s.active %} · {{ s.active }}A{% endif %}</span>
-      <span class="ix-wr">CANON WR {{ s.win_rate }}%</span>
+      <span class="ix-m">{% if calls == 'official' %}CALLS{% else %}CANON{% endif %} T{{ s.total }} · W{{ s.wins }} · L{{ s.losses }}{% if s.active %} · {{ s.active }}A{% endif %}</span>
+      <span class="ix-wr">{% if calls == 'official' %}WR{% else %}CANON WR{% endif %} {{ s.win_rate }}%</span>
+      <span class="ix-m" title="Points captured by closed calls: total · CE · PE">PTS <b class="{% if s.points_total >= 0 %}g{% else %}r{% endif %}">{{ s.points_total|points_text }}</b> · CE <b class="{% if s.points_ce >= 0 %}g{% else %}r{% endif %}">{{ s.points_ce|points_text }}</b> · PE <b class="{% if s.points_pe >= 0 %}g{% else %}r{% endif %}">{{ s.points_pe|points_text }}</b></span>
       {% if s.supporting_total %}<span class="ix-m">SUPPORT {{ s.supporting_total }}</span>{% endif %}
     </div>
     {% endfor %}
+    <div class="sl-ix-chip" title="Raw sum of premium points across all three indices. Lot sizes differ (NIFTY 65, SENSEX 20, BANKNIFTY 30), so points are not rupees — use each index card for ₹.">
+      <span class="ix-n">ALL</span>
+      <span class="ix-pnl {% if canonical_stats.points_total >= 0 %}g{% else %}r{% endif %}">{{ canonical_stats.points_total|points_text }}</span>
+      <span class="ix-m">CE <b class="{% if canonical_stats.points_ce >= 0 %}g{% else %}r{% endif %}">{{ canonical_stats.points_ce|points_text }}</b> · PE <b class="{% if canonical_stats.points_pe >= 0 %}g{% else %}r{% endif %}">{{ canonical_stats.points_pe|points_text }}</b></span>
+      <span class="ix-wr">POINTS CAPTURED</span>
+    </div>
   </div>
 {% else %}
   <div class="perf-bar">
+    {% if calls == 'official' %}
+    <div class="pf-item" title="Official calls in the selected window: one open call per index, from engines that paper-trade. Other engines' signals are research — switch Calls to 'All engine signals' to see them."><span class="pf-lbl">Official Calls</span><span class="pf-val">{{ canonical_stats.total }}</span></div>
+    <div class="pf-item" title="Official calls closed: T2 Hit + T1 Hit + Loss."><span class="pf-lbl">Resolved</span><span class="pf-val">{{ total_closed }}</span></div>
+    {% else %}
     <div class="pf-item" title="Canonical TREND trading signals in the selected window. Supporting/research rows remain in the table but are counted separately."><span class="pf-lbl">Canonical Signals</span><span class="pf-val">{{ canonical_stats.total }}</span></div>
     <div class="pf-item" title="Canonical TREND closed signals only: T2 Hit + T1 Hit + Loss."><span class="pf-lbl">Canonical Resolved</span><span class="pf-val">{{ total_closed }}</span></div>
+    {% endif %}
     <div class="pf-sep"></div>
     <div class="pf-item" title="T2 Hit + T1 Hit"><span class="pf-lbl">Wins</span><span class="pf-val g">{{ wins }}</span></div>
     <div class="pf-item" title="Stop loss hit, or closed in loss at the exit time"><span class="pf-lbl">Losses</span><span class="pf-val r">{{ losses }}</span></div>
     <div class="pf-item" title="Still open — awaiting the 3:35 PM resolution"><span class="pf-lbl">Open</span><span class="pf-val" style="color:light-dark(#1D4ED8,#60A5FA);">{{ active }}</span></div>
     <div class="pf-sep"></div>
     <div class="pf-wr" title="Canonical win rate = TREND wins ÷ (TREND wins + TREND losses). Open and supporting/research signals are excluded from this denominator.">
-      <span class="pf-lbl">Canonical win rate</span>
+      <span class="pf-lbl">{% if calls == 'official' %}Win rate{% else %}Canonical win rate{% endif %}</span>
       <span class="wr-bar"><span class="wr-fill" style="width:{{ win_rate }}%"></span></span>
       <span class="wr-num {% if win_rate >= 50 %}g{% else %}r{% endif %}">{{ win_rate }}%</span>
     </div>
     <div class="pf-sep"></div>
-    <div class="pf-item" title="Sum of stored per-signal P&amp;L percentages for canonical TREND rows in the selected window. This is not portfolio return, account return, or rupee profit."><span class="pf-lbl">Σ Canonical P&amp;L</span><span class="pf-val {% if total_pnl >= 0 %}g{% else %}r{% endif %}">{% if total_pnl >= 0 %}+{% endif %}{{ total_pnl|floatformat:-1 }}%</span></div>
+    <div class="pf-item" title="Sum of stored per-signal P&amp;L percentages for canonical TREND rows in the selected window. This is not portfolio return, account return, or rupee profit."><span class="pf-lbl">Σ {% if calls == 'official' %}Calls{% else %}Canonical{% endif %} P&amp;L</span><span class="pf-val {% if total_pnl >= 0 %}g{% else %}r{% endif %}">{% if total_pnl >= 0 %}+{% endif %}{{ total_pnl|floatformat:-1 }}%</span></div>
+    <div class="pf-item" title="Option premium points captured by the closed calls in this window (exit − entry, per unit). Multiply by the lot size for rupees: e.g. +55 pts × 65 = ₹3,575 per NIFTY lot."><span class="pf-lbl">Points captured</span><span class="pf-val {% if canonical_stats.points_total >= 0 %}g{% else %}r{% endif %}">{{ canonical_stats.points_total|points_text }}</span></div>
+    <div class="pf-item" title="Points captured by closed CALL (CE) signals in this window."><span class="pf-lbl">CE points</span><span class="pf-val {% if canonical_stats.points_ce >= 0 %}g{% else %}r{% endif %}">{{ canonical_stats.points_ce|points_text }}</span></div>
+    <div class="pf-item" title="Points captured by closed PUT (PE) signals in this window."><span class="pf-lbl">PE points</span><span class="pf-val {% if canonical_stats.points_pe >= 0 %}g{% else %}r{% endif %}">{{ canonical_stats.points_pe|points_text }}</span></div>
     <div class="pf-sep"></div>
+    {% if calls == 'official' %}
+    <div class="pf-item" title="Engine signals that were not official calls (research engines, stacked or duplicate signals). Shown under Calls: All engine signals."><span class="pf-lbl">Not called</span><span class="pf-val">{{ not_called_total }}</span></div>
+    {% else %}
     <div class="pf-item" title="Supporting/research rows visible in the audit table but excluded from canonical trading performance."><span class="pf-lbl">Support/Research</span><span class="pf-val">{{ supporting_stats.total|add:research_stats.total }}</span></div>
+    {% endif %}
   </div>
 {% endif %}
 
 <div class="perf-note">
-  <span>Top metrics are canonical TREND trading performance. Supporting/research rows stay visible in the Signal Log audit table and engine tab, but do not enter canonical win rate.</span>
+  {% if calls == 'official' %}<span>Showing official calls only — the one trade per index you would have been told to take. The Engines tab still reports every engine.</span>{% else %}<span>Top metrics are canonical TREND trading performance. Supporting/research rows stay visible in the Signal Log audit table and engine tab, but do not enter canonical win rate.</span>{% endif %}
   {% if filtered %}<span class="fchip" title="A window, search, result, side or engine filter above is active — these figures reflect the filtered set.">FILTERED</span>{% endif %}
 </div>
+
+{% if track %}{% include "accounts/_track_record_credibility.html" %}{% endif %}
 
 <form id="sl-form" method="get" action="/signal-log/">
   <input type="hidden" name="sort" id="sl-sort" value="{{ sort }}">
@@ -560,6 +585,10 @@
 
   <div class="sl-filters">
     <input type="search" name="q" value="{{ f_q }}" placeholder="Search strike / engine / note…" aria-label="Search signals">
+    <select name="calls" onchange="this.form.submit()" aria-label="Which signals">
+      <option value="official" {% if calls == 'official' %}selected{% endif %}>Official calls ({{ official_total }})</option>
+      <option value="all" {% if calls == 'all' %}selected{% endif %}>All engine signals ({{ all_total }})</option>
+    </select>
     <select name="index" onchange="this.form.submit()" aria-label="Index">
       <option value="NIFTY" {% if index == 'NIFTY' and not show_all %}selected{% endif %}>NIFTY</option>
       <option value="SENSEX" {% if index == 'SENSEX' and not show_all %}selected{% endif %}>SENSEX</option>
@@ -673,6 +702,8 @@
                 <span class="day-pill win">{{ d.wins }}W</span>
                 <span class="day-pill loss">{{ d.losses }}L</span>
                 {% if d.actives %}<span class="day-pill act">{{ d.actives }}A</span>{% endif %}
+                <span class="day-pill" title="Capital to buy 1 lot of every signal this day (entry-zone midpoint × lot size)">CAPITAL ₹{{ d.capital|intcomma }}</span>
+                {% if d.has_pnl %}<span class="day-pill {% if d.pnl_rs >= 0 %}win{% else %}loss{% endif %}" title="Profit/loss of the closed signals at 1 lot each (points × lot size). Open signals are not counted yet. Before brokerage and taxes.">P&amp;L {% if d.pnl_rs >= 0 %}+{% else %}−{% endif %}₹{{ d.pnl_abs|intcomma }}{% if d.pnl_ret is not None %} ({% if d.pnl_ret >= 0 %}+{% endif %}{{ d.pnl_ret }}%){% endif %}</span>{% endif %}
               </span>
             </td>
           </tr>
@@ -682,17 +713,17 @@
             <td class="th-time r">{{ r.time_str }}</td>
             {% if show_all %}<td class="sl-index">{{ r.index }}</td>{% endif %}
             <td><div class="sl-sig"><span class="dir-badge {{ r.direction }}">{{ r.direction }}</span><span class="sl-strike">{{ r.strike }}</span></div></td>
-            <td><span class="eng-chip" data-e="{{ r.strategy_label }}" title="{{ r.population_class }}">{{ r.strategy_label }} · {{ r.population_label }}</span></td>
+            <td><span class="eng-chip" data-e="{{ r.strategy_label }}" title="{{ r.population_class }}">{{ r.strategy_label }} · {{ r.population_label }}</span>{% if r.backing %}<span class="backing {{ r.backing_css }}" title="Other engines on this index in the 15 min before this signal">{% if r.backing_css == 'backed' %}✓ {{ r.backing_n }} agree{% elif r.backing_css == 'conflict' %}⚠ conflict{% else %}alone{% endif %}</span>{% endif %}</td>
             <td class="lvl lvl-entry r">{% if r.entry_lo or r.entry_hi %}{{ r.entry_lo|floatformat:-1 }} – {{ r.entry_hi|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
-            <td class="lvl lvl-sl r">{% if r.stop_loss %}{{ r.stop_loss|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
-            <td class="lvl lvl-t1 r">{% if r.target1 %}{{ r.target1|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
+            <td class="lvl lvl-sl r">{% if r.stop_loss %}{{ r.stop_loss|floatformat:-1 }}{% if r.sl_pts is not None %}<span class="pts-sub {% if r.sl_pts > 0 %}pnl-pos{% elif r.sl_pts < 0 %}pnl-neg{% endif %}">{{ r.sl_pts|points_text }}</span>{% endif %}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
+            <td class="lvl lvl-t1 r">{% if r.target1 %}{{ r.target1|floatformat:-1 }}{% if r.t1_pts is not None %}<span class="pts-sub {% if r.t1_pts > 0 %}pnl-pos{% elif r.t1_pts < 0 %}pnl-neg{% endif %}">{{ r.t1_pts|points_text }}</span>{% endif %}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
             <td class="lvl lvl-t2 r col-sec">{% if r.target2 %}{{ r.target2|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
             <td class="rr-val r col-sec">{% if r.rr_ratio %}{{ r.rr_ratio|floatformat:-1 }}{% else %}—{% endif %}</td>
-            <td class="r col-sec"><span class="conf-cell"><span class="conf-pill"><span class="conf-fill {% if r.confidence >= 70 %}h{% elif r.confidence >= 45 %}m{% else %}l{% endif %}" style="width:{{ r.confidence }}%"></span></span><span class="conf-num">{{ r.confidence }}</span></span></td>
+            <td class="r col-sec"><span class="conf-cell"><span class="conf-pill"><span class="conf-fill {% if r.confidence >= 70 %}h{% elif r.confidence >= 45 %}m{% else %}l{% endif %}" style="width:{{ r.confidence }}%"></span></span><span class="conf-num" title="Engine score {{ r.confidence }}/100 — not a win chance.{% if r.win_chance is not None %} This engine's graded record at this time of day and VIX: wins about {{ r.win_chance }}% of the time.{% endif %}">{{ r.confidence }}{% if r.win_chance is not None %}<small style="display:block;font-size:9px;font-weight:600;opacity:.75;">wins ~{{ r.win_chance }}%</small>{% endif %}</span></span></td>
             <td class="vlx r col-sec col-sec2">{% if r.vix %}{{ r.vix|floatformat:-1 }}{% else %}—{% endif %}</td>
             <td class="vlx r col-sec col-sec2">{% if r.pcr %}{{ r.pcr|floatformat:2 }}{% else %}—{% endif %}</td>
             <td class="c">{% if r.outcome_css == 'active' %}<span class="outcome active"><span class="blink-dot"></span>Open</span>{% else %}<span class="outcome {{ r.outcome_css }}">{{ r.outcome_label }}</span>{% endif %}</td>
-            <td class="{% if r.pnl_pct is None %}pnl-na{% else %}r {% if r.pnl_pct >= 0 %}pnl-pos{% else %}pnl-neg{% endif %}{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% endif %}</td>
+            <td class="{% if r.pnl_pct is None %}pnl-na{% else %}r {% if r.pnl_pct >= 0 %}pnl-pos{% else %}pnl-neg{% endif %}{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% if r.points is not None %}<span class="pts-sub {% if r.points > 0 %}pnl-pos{% elif r.points < 0 %}pnl-neg{% endif %}">{{ r.points|points_text }}</span>{% endif %}{% endif %}</td>
             <td class="c"><button type="button" class="row-btn" title="View signal details" aria-label="View signal details" onclick="event.stopPropagation();openModal({{ r.id }});">▤</button></td>
           </tr>
           {% endfor %}
@@ -704,17 +735,17 @@
             <td class="th-time r">{{ r.time_str }}</td>
             {% if show_all %}<td class="sl-index">{{ r.index }}</td>{% endif %}
             <td><div class="sl-sig"><span class="dir-badge {{ r.direction }}">{{ r.direction }}</span><span class="sl-strike">{{ r.strike }}</span></div></td>
-            <td><span class="eng-chip" data-e="{{ r.strategy_label }}" title="{{ r.population_class }}">{{ r.strategy_label }} · {{ r.population_label }}</span></td>
+            <td><span class="eng-chip" data-e="{{ r.strategy_label }}" title="{{ r.population_class }}">{{ r.strategy_label }} · {{ r.population_label }}</span>{% if r.backing %}<span class="backing {{ r.backing_css }}" title="Other engines on this index in the 15 min before this signal">{% if r.backing_css == 'backed' %}✓ {{ r.backing_n }} agree{% elif r.backing_css == 'conflict' %}⚠ conflict{% else %}alone{% endif %}</span>{% endif %}</td>
             <td class="lvl lvl-entry r">{% if r.entry_lo or r.entry_hi %}{{ r.entry_lo|floatformat:-1 }} – {{ r.entry_hi|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
-            <td class="lvl lvl-sl r">{% if r.stop_loss %}{{ r.stop_loss|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
-            <td class="lvl lvl-t1 r">{% if r.target1 %}{{ r.target1|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
+            <td class="lvl lvl-sl r">{% if r.stop_loss %}{{ r.stop_loss|floatformat:-1 }}{% if r.sl_pts is not None %}<span class="pts-sub {% if r.sl_pts > 0 %}pnl-pos{% elif r.sl_pts < 0 %}pnl-neg{% endif %}">{{ r.sl_pts|points_text }}</span>{% endif %}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
+            <td class="lvl lvl-t1 r">{% if r.target1 %}{{ r.target1|floatformat:-1 }}{% if r.t1_pts is not None %}<span class="pts-sub {% if r.t1_pts > 0 %}pnl-pos{% elif r.t1_pts < 0 %}pnl-neg{% endif %}">{{ r.t1_pts|points_text }}</span>{% endif %}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
             <td class="lvl lvl-t2 r col-sec">{% if r.target2 %}{{ r.target2|floatformat:-1 }}{% else %}<span class="lvl-na">—</span>{% endif %}</td>
             <td class="rr-val r col-sec">{% if r.rr_ratio %}{{ r.rr_ratio|floatformat:-1 }}{% else %}—{% endif %}</td>
-            <td class="r col-sec"><span class="conf-cell"><span class="conf-pill"><span class="conf-fill {% if r.confidence >= 70 %}h{% elif r.confidence >= 45 %}m{% else %}l{% endif %}" style="width:{{ r.confidence }}%"></span></span><span class="conf-num">{{ r.confidence }}</span></span></td>
+            <td class="r col-sec"><span class="conf-cell"><span class="conf-pill"><span class="conf-fill {% if r.confidence >= 70 %}h{% elif r.confidence >= 45 %}m{% else %}l{% endif %}" style="width:{{ r.confidence }}%"></span></span><span class="conf-num" title="Engine score {{ r.confidence }}/100 — not a win chance.{% if r.win_chance is not None %} This engine's graded record at this time of day and VIX: wins about {{ r.win_chance }}% of the time.{% endif %}">{{ r.confidence }}{% if r.win_chance is not None %}<small style="display:block;font-size:9px;font-weight:600;opacity:.75;">wins ~{{ r.win_chance }}%</small>{% endif %}</span></span></td>
             <td class="vlx r col-sec col-sec2">{% if r.vix %}{{ r.vix|floatformat:-1 }}{% else %}—{% endif %}</td>
             <td class="vlx r col-sec col-sec2">{% if r.pcr %}{{ r.pcr|floatformat:2 }}{% else %}—{% endif %}</td>
             <td class="c">{% if r.outcome_css == 'active' %}<span class="outcome active"><span class="blink-dot"></span>Open</span>{% else %}<span class="outcome {{ r.outcome_css }}">{{ r.outcome_label }}</span>{% endif %}</td>
-            <td class="{% if r.pnl_pct is None %}pnl-na{% else %}r {% if r.pnl_pct >= 0 %}pnl-pos{% else %}pnl-neg{% endif %}{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% endif %}</td>
+            <td class="{% if r.pnl_pct is None %}pnl-na{% else %}r {% if r.pnl_pct >= 0 %}pnl-pos{% else %}pnl-neg{% endif %}{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% if r.points is not None %}<span class="pts-sub {% if r.points > 0 %}pnl-pos{% elif r.points < 0 %}pnl-neg{% endif %}">{{ r.points|points_text }}</span>{% endif %}{% endif %}</td>
             <td class="c"><button type="button" class="row-btn" title="View signal details" aria-label="View signal details" onclick="event.stopPropagation();openModal({{ r.id }});">▤</button></td>
           </tr>
           {% endfor %}
@@ -764,7 +795,7 @@
           <span class="dir-badge {{ r.direction }}">{{ r.direction }}</span>
           <span class="mob-strike">{{ r.strike }}</span>
           {% if r.outcome_css == 'active' %}<span class="outcome active mob-out"><span class="blink-dot"></span>Open</span>{% else %}<span class="outcome {{ r.outcome_css }} mob-out">{{ r.outcome_label }}</span>{% endif %}
-          <span class="mob-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pnl-pos{% elif r.pnl_pct is not None %}pnl-neg{% else %}pnl-na{% endif %}" style="margin-left:auto;">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% endif %}</span>
+          <span class="mob-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pnl-pos{% elif r.pnl_pct is not None %}pnl-neg{% else %}pnl-na{% endif %}" style="margin-left:auto;">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% if r.points is not None %} · {{ r.points|points_text }}{% endif %}{% endif %}</span>
         </div>
         <details class="mob-more" onclick="event.stopPropagation()">
           <summary>More ▾</summary>
@@ -793,7 +824,7 @@
         <span class="dir-badge {{ r.direction }}">{{ r.direction }}</span>
         <span class="mob-strike">{{ r.strike }}</span>
         {% if r.outcome_css == 'active' %}<span class="outcome active mob-out"><span class="blink-dot"></span>Open</span>{% else %}<span class="outcome {{ r.outcome_css }} mob-out">{{ r.outcome_label }}</span>{% endif %}
-        <span class="mob-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pnl-pos{% elif r.pnl_pct is not None %}pnl-neg{% else %}pnl-na{% endif %}" style="margin-left:auto;">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% endif %}</span>
+        <span class="mob-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pnl-pos{% elif r.pnl_pct is not None %}pnl-neg{% else %}pnl-na{% endif %}" style="margin-left:auto;">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% if r.points is not None %} · {{ r.points|points_text }}{% endif %}{% endif %}</span>
       </div>
       <div class="mob-l2">
         <span><b class="lvl-entry">ENTRY</b> {{ r.entry_lo|floatformat:-1 }}–{{ r.entry_hi|floatformat:-1 }}</span>
@@ -811,7 +842,7 @@
   {% endif %}
 </div>
 
-  <p class="tbl-def">Signals auto-resolve at 3:35 PM IST. <b>T2 Hit</b> / <b>T1 Hit</b> mark target-reached closes, <b>SL Hit</b> a stop-loss close, <b>Profit / Loss at exit</b> a close at the exit time with neither hit (counted as a win or loss by its P&amp;L), and <b>Open</b> is still being tracked. Every level, outcome, exit, and P&amp;L above is the stored server-side record — the browser never recomputes any value. Tap any row for the full record.</p>
+  <p class="tbl-def">Signals auto-resolve at 3:35 PM IST. <b>T2 Hit</b> / <b>T1 Hit</b> mark target-reached closes, <b>SL Hit</b> a stop-loss close, <b>Time exit (profit / loss)</b> a close at the exit time with neither hit (counted as a win or loss by its P&amp;L), and <b>Open</b> is still being tracked. Every level, outcome, exit, and P&amp;L above is the stored server-side record — the browser never recomputes any value. Tap any row for the full record.</p>
   </div><!-- /pane-signals -->
 </form>
 
@@ -847,7 +878,7 @@
             <span class="dp-v sl">{{ r.stop_loss|floatformat:-1 }}</span>
             <span class="dp-v t1">{{ r.target1|floatformat:-1 }}</span>
             <span class="dp-res"><span class="outcome {{ r.outcome_css }}">{{ r.outcome_label }}</span></span>
-            <span class="dp-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pos{% elif r.pnl_pct is not None %}neg{% else %}na{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% endif %}</span>
+            <span class="dp-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pos{% elif r.pnl_pct is not None %}neg{% else %}na{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% if r.points is not None %} · {{ r.points|points_text }}{% endif %}{% endif %}</span>
           </div>
           {% endfor %}
         </div>
@@ -876,7 +907,7 @@
             <td class="r">{{ r.stop_loss|floatformat:-1 }}</td>
             <td class="r">{{ r.target1|floatformat:-1 }}</td>
             <td class="c"><span class="outcome {{ r.outcome_css }}">{{ r.outcome_label }}</span></td>
-            <td class="r dp-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pos{% elif r.pnl_pct is not None %}neg{% else %}na{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% endif %}</td>
+            <td class="r dp-pnl {% if r.pnl_pct is not None and r.pnl_pct >= 0 %}pos{% elif r.pnl_pct is not None %}neg{% else %}na{% endif %}">{% if r.pnl_pct is None %}—{% else %}{% if r.pnl_pct >= 0 %}+{% endif %}{{ r.pnl_pct|floatformat:-1 }}%{% if r.points is not None %}<span class="pts-sub {% if r.points > 0 %}pnl-pos{% elif r.points < 0 %}pnl-neg{% endif %}">{{ r.points|points_text }}</span>{% endif %}{% endif %}</td>
             <td class="c"><span class="demo-tag">DEMO</span></td>
           </tr>
           {% endfor %}

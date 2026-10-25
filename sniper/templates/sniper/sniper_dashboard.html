@@ -126,7 +126,7 @@
       <span class="sn-sig-pill {% if main_call.side == 'CE' %}ce{% else %}pe{% endif %}">
         {% if main_call.side == 'CE' %}▲ BUY CE{% else %}▼ BUY PE{% endif %}{% if main_call.strike %} {{ main_call.strike }}{% endif %}
       </span>
-      <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">{% if main_call.stale %}last session · {% endif %}{{ main_call.when }}{% if main_call.conf %} · {{ main_call.conf|floatformat:0 }}%{% endif %} · <a href="/marketdata/war-room/" style="color:var(--info)">open</a></div>
+      <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">{% if main_call.stale %}last session · {% endif %}{{ main_call.when }}{% if main_call.conf %} · {{ main_call.conf|floatformat:0 }}%{% elif main_call.win %} · engine wins ~{{ main_call.win }}%{% endif %} · <a href="/marketdata/war-room/" style="color:var(--info)">open</a></div>
       {% else %}
       <span class="sn-sig-pill" style="opacity:.7">WAIT</span>
       <div style="font-size:10px;color:var(--muted-2);margin-top:5px;">No main-engine call · <a href="/marketdata/war-room/" style="color:var(--info)">War Room</a></div>
@@ -149,9 +149,9 @@
     </div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <div style="font-size:10px;font-family:var(--mono);">
-        <span style="color:var(--danger);">▲ {{ s.upper }}</span>
+        <span style="color:var(--danger);">▲ {{ s.upper|floatformat:0 }}</span>
         <span style="color:var(--muted-2);margin:0 5px;">|</span>
-        <span style="color:var(--success);">▼ {{ s.lower }}</span>
+        <span style="color:var(--success);">▼ {{ s.lower|floatformat:0 }}</span>
       </div>
       <span class="sn-bias-badge {% if s.bias == 'Bullish' %}bull{% elif s.bias == 'Bearish' %}bear{% else %}neut{% endif %}">
         {% if s.bias == 'Bullish' %}▲{% elif s.bias == 'Bearish' %}▼{% else %}—{% endif %} {{ s.bias }}

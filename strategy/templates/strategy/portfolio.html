@@ -44,13 +44,13 @@
   <div class="kill-banner">
     <div>
       <div style="font-size:13px;font-weight:700;color:var(--red)"><i class="bi bi-stop-circle-fill"></i> Emergency Kill Switch</div>
-      <div style="font-size:11px;color:var(--t3);margin-top:2px">Instantly closes ALL open positions and disables AutoTrade</div>
+      <div style="font-size:11px;color:var(--t3);margin-top:2px">Disables new entries, cancels pending app BUY orders, closes paper trades. Live positions stay open under their stops</div>
     </div>
     <form method="post" action="{% url 'strategy:kill_switch' %}">
       {% csrf_token %}
       <button type="submit"
         style="padding:9px 22px;background:var(--red);color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;letter-spacing:.3px"
-        onclick="return confirm('ACTIVATE KILL SWITCH?\n\nThis will immediately:\n• Close ALL open option trades\n• Close ALL open futures positions\n• Disable AutoTrade for your account\n\nThis cannot be undone. Proceed?')">
+        onclick="return confirm('ACTIVATE KILL SWITCH?\n\nThis will:\n• Disable AutoTrade and all new entries\n• Cancel this app\'s pending BUY orders at the broker\n• Close open PAPER trades at a live quote\n\nLIVE positions are NOT sold - they stay open under their stops. Proceed?')">
         <i class="bi bi-x-octagon-fill"></i> KILL ALL POSITIONS
       </button>
     </form>

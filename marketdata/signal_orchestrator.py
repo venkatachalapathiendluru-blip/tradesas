@@ -325,6 +325,7 @@ def orchestrate(index: str = "NIFTY"):
     unified = unified_compute(
         spot=spot,
         vix=float(vix or 15),
+        vix_available=bool(record and record.vix),
         pcr=float(pcr or 1),
         max_pain=0,
         ce_wall_oi=0,

@@ -71,7 +71,7 @@ def test_feed_hides_non_market_by_default(client):
     with patch("marketdata.news_engine.get_news_intelligence", return_value=intel):
         page = client.get("/marketdata/news/?impact=0").content.decode()
         full = client.get("/marketdata/news/?impact=0&all=1").content.decode()
-    assert "Civic story" not in page and "non-market stor" in page
+    assert "Civic story" not in page and "hidden — not market news" in page
     assert "Civic story" in full
 
 

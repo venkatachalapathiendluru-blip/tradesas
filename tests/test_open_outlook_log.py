@@ -93,3 +93,33 @@ def test_pages_render(client, django_user_model):
     r = client.get("/marketdata/news/track-record/?index=NIFTY")
     assert r.status_code == 200 and b"Open call track record" in r.content and b"nw-tr-tbl" in r.content
     assert client.get("/marketdata/news/track-record/?index=BAD").status_code == 200
+
+
+def test_lean_is_also_graded_at_the_close_and_one_sidedness_counted():
+    """21 Oct 2026 NIFTY: bearish lean, +0.26 % at 10:15 (wrong), −0.34 % at the
+    close (right). The record shows both, and a lean stuck on one side."""
+    from marketdata.open_outlook_log import grade, track_record
+
+    for i, (p1015, close) in enumerate([(100.26, 99.66), (99.0, 98.0), (101.0, 101.5)]):
+        r = _row(session_date=dt.date(2026, 10, 1) + dt.timedelta(days=i), notes="No intraday data for this session")
+        grade(r, {"prev_close": 100.0, "open": 100.5, "p1015": p1015, "close": close}).save()
+        assert r.notes == ""                                   # stale failure note cleared
+    t = track_record("NIFTY")
+    assert t["lean_hit"] == 33 and t["lean_close_hit"] == 67 and t["lean_close_n"] == 3
+    assert t["lean_side"] == "BEARISH" and t["lean_side_n"] == t["lean_sides_n"] == 3
+
+
+def test_bottom_line_says_when_the_lean_has_no_edge():
+    from marketdata.views import _lean_record_note, _news_bottom_line
+
+    rec = {"lean_side": "BEARISH", "lean_side_n": 11, "lean_sides_n": 11, "lean_close_hit": 48}
+    note = _lean_record_note(rec)
+    assert note == ("Track record: the news lean was bearish on 11 of 11 logged sessions, right 48% "
+                    "by the close — background, not a direction.")
+    assert _lean_record_note(dict(rec, lean_sides_n=5)) == ""                       # too few sessions
+    assert _lean_record_note({"lean_side": "BEARISH", "lean_side_n": 6, "lean_sides_n": 10,
+                              "lean_close_hit": 70}) == ""                           # two-sided and right
+    sc = {"lean": "BEARISH", "mode": "OVERNIGHT", "read": {"direction": "BEARISH", "text": "News leans bearish."}}
+    b = _news_bottom_line({"phase": "PRE_OPEN"}, sc, {}, {}, {}, record=rec)
+    assert b["text"].startswith("News leans bearish. Track record:")
+    assert _news_bottom_line({"phase": "PRE_OPEN"}, sc, {}, {}, {})["text"] == "News leans bearish."

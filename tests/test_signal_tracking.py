@@ -296,8 +296,10 @@ def test_portfolio_page_exposes_signal_coverage(user, monkeypatch):
         ("WAR_ROOM_AUTO:SCALP:12", "Quick Scalp"),
         ("WAR_ROOM_AUTO:NIGHTPLAN:9", "Night Plan"),
         ("WAR_ROOM_AUTO:HARMONICS:5", "Harmonics"),
-        # only the TREND executor writes a bare TradeSignal pk
-        ("TradeSignal:182", "Trend Signal"),
+        # a bare TradeSignal pk takes its engine from the signal row; with no
+        # readable row the engine is unknown, never assumed TREND (C-2). The
+        # TREND-row case is in tests/test_engine_attribution.py.
+        ("TradeSignal:182", "Unknown engine"),
         # option-chain quick execute passes the *display* label, not the enum
         ("OC_ALGO:Vol Profile", "Volume Profile"),
         ("OC_ALGO:Smart Money", "Smart Money"),

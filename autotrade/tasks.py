@@ -4,7 +4,7 @@ AutoTrade Celery tasks.
 execute_auto_trade   — called by signal engine; fans out to all enabled users
 monitor_positions    — runs every 60s; checks SL/target for paper + live trades
 refresh_instruments  — runs daily at 8:45 AM; refreshes Upstox instrument cache
-eod_close_all        — runs at 3:15 PM; closes any open positions before market close
+eod_close_all        — runs at 3:24 PM; closes open positions before the broker square-off
 """
 
 import hashlib
@@ -48,6 +48,82 @@ def _is_canonical_signal_ref(signal_ref) -> bool:
     reference) keep the historical lookup behaviour.
     """
     return str(signal_ref or "").startswith("TradeSignal:")
+
+
+def _automated_entry_block(signal_ref):
+    """Why an automated entry must not open now, or None: stale/resolved
+    signal, SL/target monitor down, or event protection (blackout or event
+    calendar unreadable — buyer_protection.event_entry_gate)."""
+    why = _signal_entry_closed_reason(signal_ref)
+    if why:
+        return why
+    from .services.buyer_protection import opening_window_gate
+
+    ok, why = opening_window_gate()
+    if not ok:
+        return why
+    from .services.execution_guard import check_exit_monitor
+
+    ok, why = check_exit_monitor()
+    if not ok:
+        return why
+    from .services.buyer_protection import event_entry_gate
+
+    ok, why = event_entry_gate()
+    return None if ok else why
+
+
+def _signal_entry_hi(signal_ref):
+    """The signal's entry-zone top (float) for a canonical TradeSignal ref, else
+    None — the chase guard then uses its default zone (signal price + 8 %)."""
+    if not _is_canonical_signal_ref(signal_ref):
+        return None
+    try:
+        from accounts.models import TradeSignal
+
+        v = (TradeSignal.objects.filter(pk=int(str(signal_ref).split(":", 1)[1]))
+             .values_list("entry_hi", flat=True).first())
+        return float(v) if v else None
+    except Exception:
+        return None
+
+
+def _paper_entry_gate(index, strike, option_type, entry_price, signal_ref):
+    """Reason the paper entry must not open now, or None — pre_trade_checks
+    with the signal's own entry-zone top. A gate error blocks (fail-closed),
+    the same as the live fan-out."""
+    try:
+        from .services.buyer_protection import pre_trade_checks
+
+        ok, why = pre_trade_checks(index, strike, option_type, entry_price, _signal_entry_hi(signal_ref))
+    except Exception as exc:
+        return f"entry gate error (fail-closed): {exc}"
+    return None if ok else why
+
+
+def _signal_entry_closed_reason(signal_ref):
+    """Why a TradeSignal-bound entry may no longer open, or None.
+
+    Same freshness rules as the War Room path (services/signal_entry): today's
+    session, still PENDING, inside valid_until, SCALP < 15 min. A message that
+    sat in the queue while workers were down (14 Oct: the 09:44 SCALP opened
+    paper trades at 11:06) is dropped instead of filled at an unrelated price.
+    """
+    if not _is_canonical_signal_ref(signal_ref):
+        return None
+    from accounts.models import TradeSignal
+    from .services.signal_entry import InvalidSignalEntry, validate_signal_entry
+
+    try:
+        sig = TradeSignal.objects.get(pk=int(str(signal_ref).split(":", 1)[1]))
+    except (TradeSignal.DoesNotExist, ValueError):
+        return None
+    try:
+        validate_signal_entry(sig, source=sig.strategy_source, index=sig.index,
+                              strike=sig.strike, side=sig.direction)
+    except InvalidSignalEntry as exc:
+        return str(exc)
+    return None
 
 
 # ── Time-stop (theta-bleed) exit ─────────────────────────────────────────────
@@ -178,8 +254,13 @@ def execute_auto_trade(
 
     _capped_sl = cap_stop(entry_price, sl_price, strategy_source)
     if _capped_sl != sl_price:
-        logger.info("%s %s%s: stop capped %s → %s (max %s%% below entry %s)",
-                    index, strike, option_type, sl_price, _capped_sl, MAX_INTRADAY_SL_PCT, entry_price)
+        # The band both caps a wide stop and widens one tighter than the
+        # engine minimum (SCALP) — say which; the stored stop is later rescaled
+        # to the actual fill, so it can differ from this pre-fill value.
+        logger.info("%s %s%s: stop %s %s → %s (band: max %s%% below entry %s; pre-fill)",
+                    index, strike, option_type,
+                    "tightened" if float(_capped_sl) > float(sl_price) else "widened",
+                    sl_price, _capped_sl, MAX_INTRADAY_SL_PCT, entry_price)
         sl_price = _capped_sl
 
     # ── Canonical-signal identity gate (FAIL CLOSED) ────────────────────────
@@ -198,6 +279,11 @@ def execute_auto_trade(
             expiry or "none",
             str(instrument_key or "").strip() or "none",
         )
+        return 0
+
+    _closed_why = _automated_entry_block(signal_ref)
+    if _closed_why:
+        logger.warning("execute_auto_trade skipped for %s: %s", signal_ref, _closed_why)
         return 0
 
     # ── Engine stage: a SHADOW engine places nothing, paper or live ─────────
@@ -353,7 +439,8 @@ def _legacy_execute(
     try:
         from .services.buyer_protection import pre_trade_checks
 
-        _gate_ok, _gate_reason = pre_trade_checks(index, strike, option_type, entry_price)
+        _gate_ok, _gate_reason = pre_trade_checks(index, strike, option_type, entry_price,
+                                                  _signal_entry_hi(signal_ref))
         if not _gate_ok:
             logger.warning(
                 "[BUYER GUARD] %s %s%s blocked for all users: %s",
@@ -525,6 +612,14 @@ def _execute_for_user(
         logger.info("%s: no new entry — %s", user.username, _closed)
         return
 
+    # ── Event protection (shared gate; fails closed) — paper AND live ─────
+    from .services.buyer_protection import event_entry_gate
+
+    _ev_ok, _ev_reason = event_entry_gate()
+    if not _ev_ok:
+        logger.warning("%s: no new entry — %s", user.username, _ev_reason)
+        return
+
     # ── Engine stage: real money only for LIVE-stage engines ─────────────
     if not is_paper:
         from .services.engine_stage import allows as _stage_allows
@@ -643,7 +738,7 @@ def _execute_for_user(
     _fill_meta = {}
     _fill_ltp = None
     if is_paper and _is_canonical_signal_ref(signal_ref):
-        _fill_ltp, _fill_meta = _quote_from_paper_cache(
+        _fill_ltp, _fill_meta = _entry_quote(
             index, strike, option_type, instrument_key=instrument_key
         )
         if not _fill_ltp or _fill_meta.get("identity_verified") is not True:
@@ -989,33 +1084,44 @@ def _execute_for_user(
 
     # 3. Durable intent BEFORE the broker call. IntegrityError (existing key)
     #    or any other DB failure here means NO broker order is ever submitted.
+    #    The profile row lock + broker / unsettled-trade / same-contract checks
+    #    are shared with every live entry path (services.live_policy).
     _t1 = round((float(entry_price) + float(target_price)) / 2, 2)
     try:
-        trade = AutoTrade.objects.create(
-            user=user,
-            index=index,
-            strike=strike,
-            option_type=option_type,
-            instrument_token=_order_key,
-            expiry=expiry,
-            lots=_lots,
-            product_type=product_type,
-            lot_size=lot_size,
-            quantity=qty,
-            entry_price=entry_price,
-            sl_price=sl_price,
-            target_price=target_price,
-            t1_price=_t1,
-            status="PENDING",
-            execution_state="SUBMITTING",
-            idempotency_key=request_key,
-            paper_trade=False,
-            signal_ref=signal_ref or "",
-            entry_quote_observed_at=quote.received_at or None,
-            entry_quote_age_s=quote.age_s or 0,
-            entry_quote_source=quote.source or profile.broker or "upstox",
-            entry_quote_provenance="REAL_LIVE",
-        )
+        from django.db import transaction as _tx
+
+        from .services.live_policy import lock_live_entry
+
+        with _tx.atomic():
+            _block = lock_live_entry(profile, index, strike, option_type)
+            if _block:
+                logger.warning("%s: live entry refused — %s", user.username, _block)
+                return
+            trade = AutoTrade.objects.create(
+                user=user,
+                index=index,
+                strike=strike,
+                option_type=option_type,
+                instrument_token=_order_key,
+                expiry=expiry,
+                lots=_lots,
+                product_type=product_type,
+                lot_size=lot_size,
+                quantity=qty,
+                entry_price=entry_price,
+                sl_price=sl_price,
+                target_price=target_price,
+                t1_price=_t1,
+                status="PENDING",
+                execution_state="SUBMITTING",
+                idempotency_key=request_key,
+                paper_trade=False,
+                signal_ref=signal_ref or "",
+                entry_quote_observed_at=quote.received_at or None,
+                entry_quote_age_s=quote.age_s or 0,
+                entry_quote_source=quote.source or profile.broker or "upstox",
+                entry_quote_provenance="REAL_LIVE",
+            )
     except Exception as _intent_exc:
         logger.error(
             "%s: durable intent create failed (%s) — broker NOT called",
@@ -1026,8 +1132,27 @@ def _execute_for_user(
     # 4. Submit BUY. Any exception (timeout / EOF / connection drop) means the
     #    broker MIGHT have accepted the order → mark UNKNOWN and return WITHOUT
     #    re-raising, so Celery autoretry never re-submits a duplicate BUY.
+    from .services.order_outcome import order_tag
+
+    _buy_tag = order_tag("B", trade.id)
+    trade.notes = (trade.notes or "") + f" | tag={_buy_tag}"
     try:
-        buy_order_id = adapter.place_market_buy(_order_key, qty, product=product_type)
+        trade.save(update_fields=["notes"])   # the tag is on record before the order exists
+    except Exception as _tag_exc:
+        logger.error("%s: could not record order tag (%s) — broker NOT called", user.username, _tag_exc)
+        return
+    from .services.live_policy import kill_recheck
+
+    _kill = kill_recheck(user.pk)
+    if _kill:
+        # Nothing was sent: the intent row is closed as FAILED, not left pending.
+        trade.status, trade.execution_state = "FAILED", "CANCELLED"
+        trade.notes = (trade.notes or "") + f" | {_kill}"
+        trade.save(update_fields=["status", "execution_state", "notes"])
+        logger.warning("%s: %s", user.username, _kill)
+        return
+    try:
+        buy_order_id = adapter.place_market_buy(_order_key, qty, product=product_type, tag=_buy_tag)
     except Exception as exc:
         trade.execution_state = "UNKNOWN"
         trade.status = "BROKER_FAILED"
@@ -1077,57 +1202,12 @@ def _execute_for_user(
             pass
         return
 
-    # Place SL order immediately after BUY.
-    # CRITICAL: if SL placement fails, force-close the position immediately.
-    # A live F&O position with no broker-side stop is unacceptably dangerous.
-    sl_limit = round(float(sl_price) * 0.97, 2)
-    sl_placed = False
-    try:
-        sl_order_id = adapter.place_sl_sell(
-            _order_key, qty, float(sl_price), sl_limit, product=product_type
-        )
-        if sl_order_id:
-            trade.sl_order_id = sl_order_id
-            trade.save(update_fields=["sl_order_id"])
-            sl_placed = True
-        else:
-            logger.critical(
-                "SL REJECTED by broker for trade %d (%s %s%s) — forcing market close",
-                trade.id, index, strike, option_type,
-            )
-    except Exception as exc:
-        logger.critical(
-            "SL EXCEPTION for trade %d: %s — forcing market close", trade.id, exc
-        )
+    # Broker-side stop right after the BUY. Refused → closed at market;
+    # unclear reply → looked up in the order book first, never doubled and
+    # never blindly sold (live_protection.place_entry_stop, audit B2).
+    from .services.live_protection import place_entry_stop
 
-    if not sl_placed:
-        # Never leave a live position without a stop — exit immediately at market
-        try:
-            adapter.place_market_sell(_order_key, qty, product=product_type)
-            trade.status = "CLOSED"
-            # "SL_FAIL" fits exit_reason max_length=8 (old value was 20 chars
-            # and would overflow on PostgreSQL)
-            trade.exit_reason = "SL_FAIL"
-            trade.closed_at = timezone.now()
-            trade.notes = "SL placement failed — position force-closed at market immediately"
-            trade.save(update_fields=["status", "exit_reason", "closed_at", "notes"])
-            logger.critical(
-                "Trade %d force-closed at market after SL failure — user %s",
-                trade.id, user.username,
-            )
-        except Exception as close_exc:
-            # Both SL and force-close failed — this MUST alert a human
-            trade.notes = (
-                f"URGENT: SL failed AND force-close failed! "
-                f"Live position OPEN with no stop. Manual broker action required. "
-                f"SL error recorded in logs. Close_err={str(close_exc)[:200]}"
-            )
-            trade.save(update_fields=["notes"])
-            logger.critical(
-                "EMERGENCY: Trade %d has NO STOP and force-close failed: %s. "
-                "MANUAL BROKER ACTION REQUIRED for user %s",
-                trade.id, close_exc, user.username,
-            )
+    place_entry_stop(adapter, trade, _order_key, qty, sl_price, product=product_type)
 
     logger.info(
         "%s: LIVE trade opened %s %s %s via %s, order=%s",
@@ -1189,6 +1269,21 @@ def paper_trade_signal(
     if _closed:
         logger.info("paper_trade_signal: skipped — %s", _closed)
         return f"skipped: {_closed}"
+    _closed_why = _automated_entry_block(signal_ref)
+    if _closed_why:
+        logger.warning("paper_trade_signal skipped for %s: %s", signal_ref, _closed_why)
+        return f"skipped: {_closed_why}"
+
+    # Same entry-time gate as live AutoTrade and manual entries (21 Oct 2026):
+    # paper used to fill at the live price whatever had happened since the
+    # signal — chasing a premium that ran past the zone, or buying into the
+    # wall — then rescale the levels, so the virtual record included entries
+    # live trading would have refused.
+    _gate_reason = _paper_entry_gate(index, strike, option_type, entry_price, signal_ref)
+    if _gate_reason:
+        logger.warning("paper_trade_signal skipped for %s %s%s (%s): %s",
+                       index, strike, option_type, signal_ref, _gate_reason)
+        return f"skipped: {_gate_reason}"
 
     # Use IndexConfig as single source of truth for lot sizes; the explicitly
     # passed signal identity wins when present (contract accepted by the engine).
@@ -1312,7 +1407,7 @@ def paper_trade_signal(
 
     _fill_meta = {}
     if _canonical:
-        _fill_ltp, _fill_meta = _quote_from_paper_cache(
+        _fill_ltp, _fill_meta = _entry_quote(
             index, strike, option_type, instrument_key=instrument_key
         )
         if not _fill_ltp or _fill_meta.get("identity_verified") is not True:
@@ -1536,6 +1631,12 @@ def fast_exit_check():
                 n += 1
             except Exception as exc:
                 logger.error("fast_exit_check trade %d: %s", trade.id, exc)
+        try:  # targets watched alongside a stop resting at Upstox (broker_exit)
+            from .services.broker_exit import check_watched_targets
+
+            check_watched_targets()
+        except Exception as exc:
+            logger.error("fast_exit_check watched targets: %s", exc)
         return f"checked {n}"
     finally:
         _c.delete("fast_exit_check:run")
@@ -1578,15 +1679,7 @@ def monitor_positions():
         except Exception as exc:
             logger.error("Monitor error trade %d: %s", trade.id, exc)
 
-    # ── Futures positions monitor ─────────────────────────────────────────────
-    futures_summary = "futures: skipped"
-    try:
-        from autotrade.services.futures_monitor import monitor_open_futures
-        futures_summary = monitor_open_futures()
-    except Exception as exc:
-        logger.error("[FUTURES MON] monitor_open_futures failed: %s", exc)
-
-    return f"checked {open_trades.count()} options trades, closed {closed} | {futures_summary}"
+    return f"checked {open_trades.count()} options trades, closed {closed}"
 
 
 def _enforce_drawdown_limits():
@@ -1698,15 +1791,30 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
         return True
 
     # ── Live: place the exit first, then settle the local record ──
-    if remaining_qty <= 0:
-        _cancel_sl_best_effort(trade, exit_reason)
-        _close_trade(trade, float(trade.entry_price), exit_reason)
-        return True
-
     from .models import AutoTradeProfile
-    from .services.upstox_orders import UpstoxOrderService
+    from .services.broker_adapter import UpstoxAdapter, get_broker_adapter
 
     prof = AutoTradeProfile.objects.filter(user=trade.user).first()
+    if prof and not isinstance(get_broker_adapter(prof), UpstoxAdapter):
+        # This app can't read other brokers' books: no SELL through the
+        # Upstox service (wrong account) and never CLOSED on an accepted one.
+        logger.critical(
+            "Trade %d [%s]: broker %s exit can't be confirmed here — manual broker action; "
+            "NOT marking CLOSED.", trade.id, exit_reason, prof.broker,
+        )
+        return False
+    if remaining_qty <= 0 and prof and prof.upstox_access_token:
+        # Nothing open on the record: the shared routine retires this trade's
+        # resting orders on confirmed evidence before the record closes.
+        from .services.live_exit import CLOSED, exit_live_position
+
+        res = exit_live_position(trade, get_broker_adapter(prof), kind="X")
+        if res.state != CLOSED:
+            logger.critical("Trade %d [%s]: %s — %s; trade left OPEN.", trade.id, exit_reason, res.state, res.detail)
+            return False
+        _close_trade(trade, res.exit_price, exit_reason)
+        return True
+
     if not prof or not prof.upstox_access_token:
         logger.critical(
             "Trade %d [%s]: no live broker token; position may still be OPEN. "
@@ -1722,33 +1830,18 @@ def _close_trade_market(trade, exit_reason: str = "DRAWDOWN"):
         )
         return False
 
-    resp = UpstoxOrderService(prof.upstox_access_token).place_market_sell(
-        trade.instrument_token, remaining_qty, (trade.product_type or "I").upper()
-    )
-    if resp.get("status") != "success":
+    # Shared routine: broker-held quantity, no second SELL after an unclear
+    # one, fill confirmed before CLOSED (services.live_exit).
+    from .services.live_exit import CLOSED, exit_live_position
+
+    res = exit_live_position(trade, get_broker_adapter(prof), kind="X")
+    if res.state != CLOSED:
         logger.critical(
-            "Trade %d [%s]: broker rejected exit %s; SL left in place and trade "
-            "left OPEN.", trade.id, exit_reason, resp,
+            "Trade %d [%s]: live exit %s — %s; trade left OPEN.",
+            trade.id, exit_reason, res.state, res.detail,
         )
         return False
-    exit_order_id = (resp.get("data") or {}).get("order_id") or resp.get("order_id")
-
-    # "accepted" != "filled". Do not report the book flat, and do not retire the
-    # SL, until the broker confirms the quantity actually traded.
-    svc = UpstoxOrderService(prof.upstox_access_token)
-    fill = verify_fill(svc, exit_order_id, remaining_qty) if exit_order_id else None
-    if fill is None or fill.status != "FILLED":
-        logger.critical(
-            "Trade %d [%s]: exit order %s not confirmed filled "
-            "(status=%s filled=%s/%s); SL left in place and trade left OPEN.",
-            trade.id, exit_reason, exit_order_id or "(none)",
-            getattr(fill, "status", "ERROR"), getattr(fill, "filled_qty", 0),
-            remaining_qty,
-        )
-        return False
-
-    _cancel_sl_best_effort(trade, exit_reason)
-    _close_trade(trade, float(fill.fill_price or ltp), exit_reason)
+    _close_trade(trade, res.exit_price, exit_reason)
     return True
 
 
@@ -1960,6 +2053,17 @@ def _book_second_half(trade):
     trade.save(update_fields=["half_exited", "trailing_sl_price", "notes"])
 
 
+def _pnl_basis_note(trade) -> str:
+    """Marker when live P&L is booked before the broker confirmed the entry
+    fill price: that booking used the decision quote, so live_policy keeps
+    new live entries refused until it is settled by hand."""
+    from .services.live_policy import PNL_BASIS_MARK
+
+    if trade.paper_trade or (trade.fill_price_actual is not None and float(trade.fill_price_actual) > 0):
+        return ""
+    return f" | {PNL_BASIS_MARK}: booked from the decision quote (entry fill price not confirmed)"
+
+
 def _confirm_t1_fill(token, trade, expected_qty: int) -> str:
     """Poll the broker for the T1 exit order fill; persist broker-confirmed
     facts; book P&L ONLY from the confirmed fill; re-size the passive SL.
@@ -2001,10 +2105,10 @@ def _confirm_t1_fill(token, trade, expected_qty: int) -> str:
             trade.t1_exit_fill_qty_actual = filled
             trade.t1_exit_fill_price_actual = price
             trade.t1_exit_is_partial = False
-            trade.pnl = round(float(trade.pnl) + (price - entry) * filled, 2)
+            trade.pnl = round(float(trade.pnl) + (price - trade.pnl_entry_price()) * filled, 2)
             trade.notes = (trade.notes or "") + (
                 f" | T1 FILLED {filled} @ ₹{price:.2f}"
-            )
+            ) + _pnl_basis_note(trade)
             # Trail SL to cost + 5% BEFORE resizing so recreate_sl_order uses the
             # trailing level for the remaining half.
             trade.trailing_sl_price = round(entry * 1.05, 2)
@@ -2031,10 +2135,10 @@ def _confirm_t1_fill(token, trade, expected_qty: int) -> str:
         trade.t1_exit_fill_price_actual = price
         trade.t1_exit_is_partial = True
         if filled > 0 and price > 0:
-            trade.pnl = round(float(trade.pnl) + (price - entry) * filled, 2)
+            trade.pnl = round(float(trade.pnl) + (price - trade.pnl_entry_price()) * filled, 2)
             trade.notes = (trade.notes or "") + (
                 f" | T1 PARTIAL {filled}/{expected_qty} @ ₹{price:.2f}"
-            )
+            ) + _pnl_basis_note(trade)
         else:
             trade.notes = (trade.notes or "") + (
                 f" | T1 PARTIAL {filled}/{expected_qty} (no fill price facts)"
@@ -2156,6 +2260,25 @@ def _handle_live_t1_exit(token, trade) -> str:
     if not _cancel_fast_target_bracket(trade, profile):
         return "SKIPPED"
 
+    # Gate 5b — shared exit safety (services.live_exit.exit_preflight): broker
+    # positions + order book readable, held ≥ the T1 quantity, no exit SELL of
+    # this trade working, unresolved or already filled.
+    try:
+        from .services.broker_adapter import UpstoxAdapter, get_broker_adapter
+        from .services.live_exit import exit_preflight
+
+        _t1_adapter = get_broker_adapter(profile)
+        if not isinstance(_t1_adapter, UpstoxAdapter):
+            _t1_note(trade, "T1 DEFERRED: this broker's books can't be read — no T1 SELL")
+            return "SKIPPED"
+        _pf_ok, _pf_reason = exit_preflight(trade, _t1_adapter, expected_qty)
+        if not _pf_ok:
+            _t1_note(trade, f"T1 DEFERRED: {_pf_reason}")
+            return "SKIPPED"
+    except Exception as exc:  # noqa: BLE001
+        _t1_note(trade, f"T1 DEFERRED (fail-closed exit preflight): {exc}")
+        return "SKIPPED"
+
     # Gate 6 — idempotency: one T1 SELL per trade, ever.
     _idem = f"AUTOTRADET1:{trade.id}:filled{trade.t1_exit_fill_qty_actual or 0}"
     try:
@@ -2173,8 +2296,11 @@ def _handle_live_t1_exit(token, trade) -> str:
         from .services.broker_adapter import get_broker_adapter
 
         adapter = get_broker_adapter(profile)
+        from .services.order_outcome import order_tag
+
         exit_order_id = adapter.place_market_sell(
-            trade.instrument_token, expected_qty, product=trade.product_type or "MIS"
+            trade.instrument_token, expected_qty, product=trade.product_type or "MIS",
+            tag=order_tag("T", trade.id),
         )
     except Exception as exc:  # noqa: BLE001
         # Ambiguous (broker may or may not have accepted) → UNKNOWN, no blind
@@ -2350,6 +2476,7 @@ def _check_trade_inner(trade):
     # trailing logic below owns everything at or under the stop).
     # NRML overnight swings are exempt — a 45-minute stagnation rule makes
     # no sense on a multi-day hold.
+    _exit_attempted = False
     if not trade.half_exited and ltp > sl and trade.product_type != "NRML":
         try:
             _age_min = (timezone.now() - trade.created_at).total_seconds() / 60.0
@@ -2372,16 +2499,23 @@ def _check_trade_inner(trade):
                         trade.id, _tape, trade.option_type, _age_min, ltp, entry,
                     )
                 else:
-                    if not trade.paper_trade:
-                        _execute_live_market_exit(trade, ltp)
+                    _exit_attempted = not trade.paper_trade
+                    _live = _execute_live_market_exit(trade, ltp) if not trade.paper_trade else None
                     # "TIMESTOP" (8 chars): AutoTrade.exit_reason is max_length=8
-                    _close_trade(trade, ltp, "TIMESTOP", quote_meta=quote_meta)
+                    _close_trade(trade, _live_exit_price(_live, ltp), "TIMESTOP", quote_meta=quote_meta)
                     logger.info(
                         "Trade %d — TIME_STOP after %.0f min: LTP ₹%.1f vs entry ₹%.1f (< +%d%%)",
                         trade.id, _age_min, ltp, entry, TIME_STOP_MIN_GAIN_PCT,
                     )
                     return
         except Exception as _ts_exc:
+            if _exit_attempted:
+                # A live exit was attempted and is not confirmed (or failed):
+                # nothing else may SELL this tick — T1 / target / stop logic
+                # below would send a second SELL next to it.
+                logger.error("Trade %d — time-stop exit not confirmed (%s); no further exit logic this cycle",
+                             trade.id, _ts_exc)
+                return
             logger.debug("Time-stop check failed for trade %d: %s", trade.id, _ts_exc)
 
     # ── Partial booking at T1 (50% exit, SL trails to cost) ──────────
@@ -2507,8 +2641,9 @@ def _check_trade_inner(trade):
         # (The market exit cancels any SL order that does still exist, so
         # there's no double-fill risk same-day.)
         try:
-            _execute_live_market_exit(trade, ltp)
-            _close_trade(trade, ltp, "TRAIL_SL" if trade.trailing_sl_price else "SL", quote_meta=quote_meta)
+            _live = _execute_live_market_exit(trade, ltp)
+            _close_trade(trade, _live_exit_price(_live, ltp), "TRAIL_SL" if trade.trailing_sl_price else "SL",
+                         quote_meta=quote_meta)
         except Exception as exc:
             logger.error("NRML software SL exit failed for trade %d: %s", trade.id, exc)
     elif (
@@ -2518,8 +2653,8 @@ def _check_trade_inner(trade):
     ):
         # Live trade: trailing SL breached — cancel SL order and close in DB
         try:
-            _execute_live_market_exit(trade, ltp)
-            _close_trade(trade, ltp, "TRAIL_SL", quote_meta=quote_meta)
+            _live = _execute_live_market_exit(trade, ltp)
+            _close_trade(trade, _live_exit_price(_live, ltp), "TRAIL_SL", quote_meta=quote_meta)
         except Exception as exc:
             logger.error("Trail SL live exit failed for trade %d: %s", trade.id, exc)
 
@@ -2527,8 +2662,17 @@ def _check_trade_inner(trade):
 def _t2_exit_or_ride(trade, ltp: float, t1: float, quote_meta=None) -> None:
     """LTP is at/above T2. Close as before, unless the half-exited runner is
     trend-aligned — then ratchet its trail (max of T1 and RUNNER_TRAIL_PCT
-    below the high) and keep it open; exit as TRAIL_SL once LTP breaches it."""
-    if trade.half_exited and trade.product_type != "NRML" and _tape_supports(trade):
+    below the high) and keep it open; exit as TRAIL_SL once LTP breaches it.
+
+    Exit v2 trades (paper always; live with EXIT_V2_LIVE) ride past T2 without
+    the tape check — reaching T2 is itself the trend. 21 Oct 2026 replay, 69
+    signals / 9 sessions on 1-min premiums: closing at T2 −132 % summed vs
+    riding +102 %; riding lost 1–8 % on 7 trades and gained 16–138 % on 6
+    (21 Oct: SENSEX 74000PE closed at T2 ₹399 at 11:31, the fall ran 3 h more).
+    The runner's stop never drops below T1, so the give-back is bounded."""
+    from .services.trailing_sl import exit_v2_active
+
+    if trade.half_exited and trade.product_type != "NRML" and (exit_v2_active(trade) or _tape_supports(trade)):
         from decimal import Decimal, ROUND_HALF_UP
 
         hwm = max(float(trade.trail_high_water or 0), ltp)
@@ -2556,81 +2700,78 @@ def _t2_exit_or_ride(trade, ltp: float, t1: float, quote_meta=None) -> None:
 
                 _promote_on_broker(trade, new_trail)
             return
-        if _exit_trade_for_target(trade, ltp):
-            _close_trade(trade, ltp, "TRAIL_SL", quote_meta=quote_meta)
+        _ok, _px = _exit_trade_for_target(trade, ltp)
+        if _ok:
+            _close_trade(trade, _px, "TRAIL_SL", quote_meta=quote_meta)
         return
-    if _exit_trade_for_target(trade, ltp):
-        _close_trade(trade, ltp, "TARGET", quote_meta=quote_meta)
+    _ok, _px = _exit_trade_for_target(trade, ltp)
+    if _ok:
+        _close_trade(trade, _px, "TARGET", quote_meta=quote_meta)
 
 
-def _exit_trade_for_target(trade, ltp: float) -> bool:
+def _exit_trade_for_target(trade, ltp: float) -> tuple[bool, float | None]:
+    """(exit confirmed, price to book). Paper: (True, ltp). Live: the
+    broker-evidenced price once the exit is confirmed; (False, None) keeps
+    the trade OPEN for the next cycle."""
     if trade.paper_trade:
-        return True
+        return True, ltp
     try:
-        _execute_live_market_exit(trade, ltp)
-        return True
+        return True, _live_exit_price(_execute_live_market_exit(trade, ltp), ltp)
     except Exception as exc:
         logger.error("Target live exit failed for trade %d: %s", trade.id, exc)
-        return False
+        return False, None
 
 
-def _execute_live_market_exit(trade, ltp: float | None = None) -> str:
-    """Cancel protective SL and send broker-side market SELL for a live trade."""
+def _execute_live_market_exit(trade, ltp: float | None = None):
+    """Exit a live trade at the broker.
+
+    Upstox: the shared routine (services.live_exit) — returns its ExitResult
+    only when the broker proves the position closed (confirmed fill, or a
+    listed zero position); anything else raises ExitNotConfirmed so every
+    caller keeps the trade OPEN and retries. The result's exit_price is the
+    broker-evidenced fill average (None = unresolved, never invented).
+
+    Other brokers (no order-book / positions read here): nothing is sent;
+    ExitNotConfirmed(BLOCKED) — the trade stays OPEN for manual action."""
     if trade.paper_trade:
         return ""
 
     profile = trade.user.autotrade_profile
-    from .services.broker_adapter import get_broker_adapter
+    from .services.broker_adapter import UpstoxAdapter, get_broker_adapter
 
     adapter = get_broker_adapter(profile)
-    if trade.sl_order_id:
-        # FAIL CLOSED: an unconfirmed cancel usually means the broker SL has
-        # already executed. Selling again would open a naked short. Abort —
-        # every caller keeps the trade OPEN and retries next minute, while the
-        # broker SL still protects it or the reconciler books its fill.
-        try:
-            _cancelled = bool(adapter.cancel_order(trade.sl_order_id))
-        except Exception as exc:
-            _cancelled = False
-            logger.warning(
-                "Could not cancel SL order %s for trade %d before exit: %s",
-                trade.sl_order_id,
-                trade.id,
-                exc,
-            )
-        if not _cancelled:
-            raise RuntimeError(
-                f"SL order {trade.sl_order_id} cancel not confirmed — exit SELL "
-                "withheld (SL may have filled; no naked short)"
-            )
+    if isinstance(adapter, UpstoxAdapter):
+        from .services.live_exit import CLOSED, ExitNotConfirmed, exit_live_position
 
-    qty = trade.remaining_open_qty()
-    if qty <= 0:
-        # Nothing left open per broker-confirmed fills. Placing a 0-qty market
-        # sell would be rejected by the broker (or, worse, mis-attributed).
-        logger.info(
-            "trade %d: exit skipped — remaining_open_qty is 0 (already fully exited)",
-            trade.id,
-        )
-        _close_trade(trade, float(trade.entry_price or 0), "FULLY_EXITED")
-        return
+        result = exit_live_position(trade, adapter, kind="X")
+        if result.state != CLOSED:
+            raise ExitNotConfirmed(result)
+        return result
 
-    order_id = adapter.place_market_sell(
-        trade.instrument_token, qty, product=trade.product_type or "MIS"
-    )
-    if not order_id:
-        raise RuntimeError("market sell returned empty order_id")
+    # Other brokers: this app can't read their order book or positions, so
+    # an exit fill can never be confirmed — no SELL is sent and the trade is
+    # never marked CLOSED on an accepted one. Live entry is blocked for them
+    # (services.live_policy); this only fires for a position opened earlier.
+    from .services.live_exit import BLOCKED, ExitNotConfirmed, ExitResult
 
-    trade.notes = (
-        (trade.notes or "")
-        + f" | EXIT SELL {order_id}"
-        + (f" @ltp {float(ltp):.2f}" if ltp else "")
-    )
-    trade.save(update_fields=["notes"])
-    return order_id
+    logger.critical("Trade %d: live exit for broker %s can't be confirmed — manual broker action",
+                    trade.id, getattr(profile, "broker", "?"))
+    raise ExitNotConfirmed(ExitResult(BLOCKED, detail=f"broker {getattr(profile, 'broker', '?')}: exit fills "
+                                                      "can't be confirmed here — manual broker action"))
 
 
-def _close_trade(trade, exit_price: float, reason: str, quote_meta: dict | None = None):
+def _live_exit_price(result, ltp):
+    """Price to book a live exit at: the broker-evidenced fill average for a
+    shared-routine result (None = unresolved), else the caller's LTP (other
+    brokers' accepted-sell path)."""
+    from .services.live_exit import ExitResult
+
+    return result.exit_price if isinstance(result, ExitResult) else ltp
+
+
+def _close_trade(trade, exit_price: float | None, reason: str, quote_meta: dict | None = None):
+    if exit_price is None:
+        return _close_live_unpriced(trade, reason)
     # When T1 partial exit occurred, its P&L already sits in trade.pnl (booked
     # from the broker-confirmed fill quantity for live, or the simulated fill
     # for paper). Only the REMAINING open qty is still open — use
@@ -2641,7 +2782,7 @@ def _close_trade(trade, exit_price: float, reason: str, quote_meta: dict | None 
 
         exit_price = _paper_exit_fill(exit_price, quote_meta, reason) or exit_price
     remaining_qty = trade.remaining_open_qty()
-    remaining_pnl = round((exit_price - float(trade.entry_price)) * remaining_qty, 2)
+    remaining_pnl = round((exit_price - trade.pnl_entry_price()) * remaining_qty, 2)
     # trade.pnl already holds any first/T1-half P&L from booking
     pnl = round(float(trade.pnl) + remaining_pnl, 2)
 
@@ -2709,6 +2850,29 @@ def _close_trade(trade, exit_price: float, reason: str, quote_meta: dict | None 
         capture_autotrade(trade)
     except Exception:
         pass
+
+
+def _close_live_unpriced(trade, reason: str):
+    """The broker proves the live position closed but not at what price (no
+    tagged fills covering the remainder). Record the position state — CLOSED
+    — and leave exit_price empty and the remainder's P&L unbooked rather than
+    invent a price. The daily P&L / loss limit does not include it until the
+    price is reconciled by hand."""
+    if trade.paper_trade:
+        raise ValueError(f"trade {trade.id}: paper close needs a price")
+    trade.status = "CLOSED"
+    trade.exit_price = None
+    trade.exit_reason = reason
+    trade.closed_at = timezone.now()
+    trade.notes = (trade.notes or "") + (
+        " | EXIT PRICE UNRESOLVED: broker shows the position closed; the remaining "
+        "quantity's fill price/P&L is not booked (not in daily P&L) — reconcile from the broker"
+    )
+    trade.save(update_fields=["status", "exit_price", "exit_reason", "closed_at", "notes"])
+    logger.critical(
+        "Trade %d closed (%s) with exit price UNRESOLVED — P&L for the remainder not booked; "
+        "daily loss limit excludes it until reconciled", trade.id, reason,
+    )
 
 
 def _dec_or_0(value):
@@ -2880,6 +3044,21 @@ def _ltp_and_quote(trade):
             trade.index, trade.strike, trade.option_type,
             instrument_key=trade.instrument_token or None,
         )
+
+
+def _entry_quote(index: str, strike: int, option_type: str, *, instrument_key=None):
+    """Quote a PAPER ENTRY may fill at — REAL_LIVE only, the same bar live
+    orders use (api_views: "Live quote unavailable or stale" → no trade).
+
+    The data_cache tier (FRESH_CACHE) stays valid for display and exits, but
+    not for entries: on 2026-10-14 09:45 the live gate rejected NSE_FO|47149
+    and the cache row carried ₹244.5 while the contract traded ~₹120, so trade
+    #213 booked a −51% "loss" (−₹8,117) the market never printed. A paper
+    result is only evidence if it could have been filled live."""
+    ltp, meta = _quote_from_paper_cache(index, strike, option_type, instrument_key=instrument_key)
+    if ltp and (meta or {}).get("provenance") != "REAL_LIVE":
+        return None, {**(meta or {}), "reason": "entry_requires_live_quote:" + str((meta or {}).get("provenance") or "unknown")}
+    return ltp, meta
 
 
 def _ltp_from_cache(index: str, strike: int, option_type: str):
@@ -3077,7 +3256,15 @@ def refresh_vault_live_stats(self):
                     algo=algo, state__in=["WAITING", "RUNNING"]
                 ).values("user").distinct().count()
             )
-            fields = {"deployed_users": real_users}
+            # Unverified figures are cleared every run: the seed script once
+            # wrote marketing numbers (60 % WR, +265 % 1y) that the cards then
+            # labelled "(live)". Only the block below may set them again.
+            fields = {
+                "deployed_users": real_users,
+                "win_rate": 0, "profit_factor": 0, "max_drawdown": 0,
+                "return_6m": 0, "return_1y": 0, "return_2y": 0, "return_3y": 0, "dm_return": 0,
+                "is_highest_win_rate": False, "is_most_profitable": False, "is_most_deployed": False,
+            }
 
             closed = list(
                 AutoTrade.objects.filter(
@@ -3186,6 +3373,25 @@ def _nrml_trades_expiring_today():
     return ids
 
 
+def _eod_skip_user_ids():
+    """
+    Users whose positions eod_close_all must leave alone:
+    - carry_forward=True (asked to hold past the session), or
+    - eod_close_skip_date == today (cancelled today's 10-second close popup).
+
+    Expiring NRML options are still force-closed regardless (see caller) —
+    a long option cannot be carried into settlement.
+    """
+    from django.db.models import Q
+    from .models import AutoTradeProfile
+
+    return set(
+        AutoTradeProfile.objects.filter(
+            Q(carry_forward=True) | Q(eod_close_skip_date=timezone.localdate())
+        ).values_list("user_id", flat=True)
+    )
+
+
 @shared_task(name="autotrade.eod_close_all", acks_late=True)
 def eod_close_all():
     from .models import AutoTrade
@@ -3197,10 +3403,23 @@ def eod_close_all():
     # expiry day (or if the instrument is unknown, after a 4-day max hold)
     # it is force-closed with everything else.
     _nrml_expiring_ids = _nrml_trades_expiring_today()
+    _skip_user_ids = _eod_skip_user_ids()
 
-    open_trades = AutoTrade.objects.filter(status="OPEN", paper_trade=True).filter(
-        ~models.Q(product_type="NRML") | models.Q(id__in=_nrml_expiring_ids)
-    )
+    def _eod_queryset(paper):
+        # NRML carries overnight (except on its expiry day). Users who chose
+        # carry-forward, or cancelled today's 10-second close popup, are left
+        # alone — but an expiring NRML option is still closed no matter what,
+        # because it cannot be carried into settlement.
+        base = AutoTrade.objects.filter(status="OPEN", paper_trade=paper).filter(
+            ~models.Q(product_type="NRML") | models.Q(id__in=_nrml_expiring_ids)
+        )
+        must_close = list(base.filter(id__in=_nrml_expiring_ids))
+        optional = list(
+            base.exclude(id__in=_nrml_expiring_ids).exclude(user_id__in=_skip_user_ids)
+        )
+        return must_close + optional
+
+    open_trades = _eod_queryset(True)
     closed = 0
     for trade in open_trades:
         ltp = _ltp_for_trade(trade)
@@ -3251,12 +3470,9 @@ def eod_close_all():
             )
 
     # Close live positions via each user's active broker (NRML carries
-    # overnight, except on its expiry day — same rule as the paper loop)
-    live_trades = list(
-        AutoTrade.objects.filter(status="OPEN", paper_trade=False).filter(
-            ~models.Q(product_type="NRML") | models.Q(id__in=_nrml_expiring_ids)
-        )
-    )
+    # overnight, except on its expiry day — same rule as the paper loop).
+    # Carry-forward users and today's popup-cancellers are skipped too.
+    live_trades = _eod_queryset(False)
     live_closed = 0
     for trade in live_trades:
         try:
@@ -3272,76 +3488,23 @@ def eod_close_all():
             # the broker while the app reported the trade flat. It also fell back
             # to `entry_price` when no LTP was available, which booked a fake
             # 0% P&L on a position that was never actually closed.
-            qty = trade.remaining_open_qty()
-            if qty <= 0:
-                # Nothing left open (fully or partially booked already). Just
-                # retire the stale SL and settle the record.
-                if trade.sl_order_id:
-                    try:
-                        adapter.cancel_order(trade.sl_order_id)
-                    except Exception as cancel_exc:
-                        logger.warning("EOD: could not cancel SL %s for trade %d: %s",
-                                       trade.sl_order_id, trade.id, cancel_exc)
-                _close_trade(trade, float(trade.entry_price), "EOD")
-                live_closed += 1
-                continue
+            from .services.broker_adapter import UpstoxAdapter
 
-            # Genuine, gate-validated quote. Fail closed when unavailable rather
-            # than inventing an exit price.
-            ltp = _t1_gate_ltp(trade) or None
-            if not ltp or ltp <= 0:
+            if not isinstance(adapter, UpstoxAdapter):
+                # No SELL through another broker's account and never CLOSED on
+                # an accepted one: this app can't read their books.
                 raise RuntimeError(
-                    "no gate-validated LTP for EOD exit; refusing to mark a live "
-                    "position CLOSED without a broker exit"
+                    f"broker {profile.broker}: EOD exit fills can't be confirmed here — manual broker action"
                 )
+            # Shared routine (prices from broker fills, no quote needed): broker-held
+            # quantity, no second SELL after an unclear one, fill confirmed before
+            # CLOSED; a record with nothing open only retires its resting orders.
+            from .services.live_exit import CLOSED, exit_live_position
 
-            # NRML expiring trades are force-closed with everything else, so the
-            # exit must carry the position's REAL product. Hardcoding "I" would
-            # send an intraday sell against a carry-forward (NRML) holding.
-            product = (trade.product_type or "I").upper()
-
-            resp = UpstoxOrderService(profile.upstox_access_token).place_market_sell(
-                trade.instrument_token, qty, product
-            )
-            if resp.get("status") != "success":
-                raise RuntimeError(f"broker rejected EOD exit: {resp}")
-            exit_order_id = (resp.get("data") or {}).get("order_id") or resp.get("order_id")
-
-            # An ACCEPTED order is not a FILLED one. Treating "accepted" as
-            # "closed" would report the book flat while the position is still
-            # live at the broker, and retiring the SL first would strip the only
-            # remaining protection. Confirm the fill before doing either.
-            svc = UpstoxOrderService(profile.upstox_access_token)
-            fill = verify_fill(svc, exit_order_id, qty) if exit_order_id else None
-            if fill is None or fill.status != "FILLED":
-                detail = (
-                    f"status={fill.status} filled={fill.filled_qty}/{qty}"
-                    if fill else "no order id returned"
-                )
-                raise RuntimeError(
-                    f"EOD exit order {exit_order_id or '(none)'} not confirmed filled "
-                    f"({detail}); SL left in place and position left OPEN"
-                )
-            exit_price = float(fill.fill_price or ltp)
-
-            # Fill confirmed. Now the SL can be retired, otherwise it would be a
-            # naked SELL against a closed position. A cancel failure here is
-            # surfaced, not swallowed, because it leaves a live naked SL.
-            sl_cancel_failed = None
-            if trade.sl_order_id:
-                try:
-                    ok = adapter.cancel_order(trade.sl_order_id)
-                    if ok is False:
-                        sl_cancel_failed = trade.sl_order_id
-                except Exception as cancel_exc:
-                    sl_cancel_failed = f"{trade.sl_order_id} ({cancel_exc})"
-            if sl_cancel_failed:
-                logger.critical(
-                    "EOD: SL cancel FAILED for trade %d (sl_order_id=%s) — a naked "
-                    "SL may be live against a now-closed position. Verify manually.",
-                    trade.id, sl_cancel_failed,
-                )
-            _close_trade(trade, exit_price, "EOD")
+            res = exit_live_position(trade, adapter, kind="X")
+            if res.state != CLOSED:
+                raise RuntimeError(f"EOD live exit {res.state}: {res.detail}")
+            _close_trade(trade, res.exit_price, "EOD")
             live_closed += 1
         except Exception as exc:
             logger.error("EOD close live trade %d: %s", trade.id, exc)
@@ -3365,18 +3528,7 @@ def eod_close_all():
             except Exception:
                 pass
 
-    # Also close all open FuturesPosition records
-    futures_closed = 0
-    try:
-        from autotrade.services.futures_monitor import eod_close_all_futures
-        futures_closed = eod_close_all_futures(exit_reason="EOD")
-    except Exception as exc:
-        logger.error("[EOD] Futures close failed: %s", exc)
-
-    return (
-        f"EOD closed {closed} paper + {live_closed}/{len(live_trades)} live options "
-        f"+ {futures_closed} futures"
-    )
+    return f"EOD closed {closed} paper + {live_closed}/{len(live_trades)} live options"
 
 
 # ── Push live position updates via WebSocket ─────────────────────────────────
@@ -3510,141 +3662,6 @@ def refresh_live_margins():
     return f"Margin refreshed for {updated} live profiles"
 
 
-# ── Futures contract rollover ─────────────────────────────────────────────────
-
-
-@shared_task(name="autotrade.compute_futures_leaderboard")
-def compute_futures_leaderboard():
-    """
-    Compute live performance stats for all active StrategyListings from
-    real FuturesPosition realized P&L (not seeded data).
-    Runs daily at 4:05 PM IST.
-
-    Also refreshes AlgoLeaderboardEntry for the leaderboard page.
-    """
-    try:
-        from autotrade.models import StrategyListing, AlgoLeaderboardEntry, FuturesPosition
-        from django.db.models import Sum, Count, Q
-        from django.utils import timezone as tz
-        import pytz
-        import datetime
-
-        today = tz.now().astimezone(pytz.timezone("Asia/Kolkata")).date()
-        updated = 0
-
-        for listing in StrategyListing.objects.filter(status="active", is_approved=True):
-            if not listing.deployment_id:
-                continue
-
-            dep_id = listing.deployment_id
-            prefix = f"dep:{dep_id}:"
-
-            # All closed positions for this deployment (leader's own, not copies)
-            closed = FuturesPosition.objects.filter(
-                strategy_name__startswith=prefix,
-                status="CLOSED",
-            ).exclude(strategy_name__startswith="COPY:")
-
-            total = closed.count()
-            if total == 0:
-                continue
-
-            wins = closed.filter(realized_pnl__gt=0).count()
-            win_rate = round((wins / total) * 100, 1)
-            total_pnl = float(closed.aggregate(s=Sum("realized_pnl"))["s"] or 0)
-            avg_pnl = round(total_pnl / total, 2)
-
-            # Compute max drawdown: peak_to_trough on cumulative realized_pnl
-            cumulative = 0
-            peak = 0
-            max_dd = 0
-            for p in closed.order_by("closed_at").values_list("realized_pnl", flat=True):
-                cumulative += float(p)
-                if cumulative > peak:
-                    peak = cumulative
-                drawdown = (peak - cumulative)
-                if drawdown > max_dd:
-                    max_dd = drawdown
-
-            # As % of min_capital (proxy for deployed capital)
-            min_cap = float(listing.min_capital) or 50000
-            max_dd_pct = round(max_dd / min_cap * 100, 2) if min_cap else 0
-
-            # Monthly avg P&L %
-            months_live = max(1, (today - listing.created_at.date()).days / 30)
-            avg_monthly_pnl_pct = round((total_pnl / min_cap / months_live) * 100, 2) if min_cap else 0
-
-            listing.total_trades = total
-            listing.win_rate = win_rate
-            listing.avg_monthly_pnl_pct = avg_monthly_pnl_pct
-            listing.max_drawdown_pct = max_dd_pct
-            listing.save(update_fields=[
-                "total_trades", "win_rate", "avg_monthly_pnl_pct",
-                "max_drawdown_pct", "updated_at"
-            ])
-
-            # Upsert into AlgoLeaderboardEntry for the leaderboard UI
-            AlgoLeaderboardEntry.objects.update_or_create(
-                name=f"MP:{listing.title}",
-                defaults={
-                    "index": listing.instrument.replace("_FUT", "").replace("_MCX", ""),
-                    "strategy_type": "Futures Marketplace",
-                    "total_trades": total,
-                    "win_rate": win_rate,
-                    "avg_return_pct": avg_pnl,
-                    "max_drawdown_pct": max_dd_pct,
-                    "verified": True,
-                    "description": listing.tagline or listing.title,
-                    "algo_id": None,
-                },
-            )
-            updated += 1
-
-        logger.info("[LEADERBOARD] Updated %d listing stats", updated)
-        return f"leaderboard: {updated} listings updated"
-
-    except Exception as exc:
-        logger.error("[LEADERBOARD] compute_futures_leaderboard failed: %s", exc)
-        return f"leaderboard failed: {exc}"
-
-
-@shared_task(name="autotrade.pms_eod_snapshot")
-def pms_eod_snapshot():
-    """
-    PMS-compliant EOD snapshot (4:10 PM Mon–Fri).
-
-    Writes one FuturesAuditLog EOD_SNAPSHOT row per open position so there
-    is an immutable record of the position state at market close — required
-    for SEBI Portfolio Management Services audit trail.
-    """
-    try:
-        from autotrade.models import FuturesPosition
-        from autotrade.services.futures_audit import write_audit_event
-
-        open_positions = FuturesPosition.objects.filter(status="OPEN").select_related("user")
-        count = 0
-        for pos in open_positions:
-            write_audit_event(
-                "EOD_SNAPSHOT",
-                position=pos,
-                price=float(pos.entry_price),
-                detail={
-                    "unrealized_pnl": float(pos.unrealized_pnl or 0),
-                    "sl_price": float(pos.sl_price or 0),
-                    "target_price": float(pos.target_price or 0),
-                    "lots": pos.lots,
-                    "paper": pos.paper_trade,
-                },
-            )
-            count += 1
-
-        logger.info("[PMS EOD] Snapshotted %d open futures positions.", count)
-        return f"pms_eod_snapshot: {count} positions"
-    except Exception as exc:
-        logger.error("[PMS EOD] pms_eod_snapshot failed: %s", exc)
-        return f"pms_eod_snapshot failed: {exc}"
-
-
 @shared_task(name="autotrade.retrain_ml_weights")
 def retrain_ml_weights():
     """
@@ -3677,26 +3694,6 @@ def retrain_ml_weights():
         return f"retrain_ml_weights failed: {exc}"
 
 
-@shared_task(name="autotrade.check_conditional_orders_all")
-def check_conditional_orders_all():
-    """
-    Phase 6: Check all PENDING ConditionalOrder rows for all users.
-    Fires any whose trigger condition is currently met.
-    Runs every 60s during market hours (9:15 AM – 3:30 PM Mon–Fri).
-    Single-fire: a triggered order moves to status='triggered' and won't re-fire.
-    """
-    try:
-        from autotrade.services.conditional_orders import check_all_pending
-
-        n = check_all_pending()
-        if n:
-            logger.info("[COND ORDERS] %d conditional order(s) triggered", n)
-        return f"check_conditional_orders_all: {n} triggered"
-    except Exception as exc:
-        logger.error("[COND ORDERS] check_conditional_orders_all failed: %s", exc)
-        return f"check_conditional_orders_all failed: {exc}"
-
-
 @shared_task(name="autotrade.refresh_risk_snapshot")
 def refresh_risk_snapshot():
     """
@@ -3705,13 +3702,13 @@ def refresh_risk_snapshot():
     Creates one snapshot row per user per run.
     """
     try:
-        from autotrade.models import FuturesPosition, PortfolioRiskSnapshot
+        from autotrade.models import AutoTrade, PortfolioRiskSnapshot
         from autotrade.services.risk_engine import get_risk_summary
         from django.contrib.auth.models import User
 
-        # Find users with open futures positions
+        # Users with open option positions (futures trading removed 20 Oct 2026)
         user_ids = (
-            FuturesPosition.objects.filter(status="OPEN")
+            AutoTrade.objects.filter(status="OPEN")
             .values_list("user_id", flat=True)
             .distinct()
         )
@@ -3805,22 +3802,6 @@ def reset_api_key_quotas():
         return f"reset_api_key_quotas failed: {exc}"
 
 
-@shared_task(name="autotrade.check_futures_rollover")
-def check_futures_rollover():
-    """
-    Check and roll futures positions approaching expiry.
-    Runs at 3:00 PM Mon–Fri. Rolls positions expiring within 2 days.
-    """
-    try:
-        from autotrade.services.rollover import check_and_rollover
-        result = check_and_rollover()
-        logger.info("[ROLLOVER] %s", result)
-        return result
-    except Exception as exc:
-        logger.error("[ROLLOVER] Task failed: %s", exc)
-        return f"rollover failed: {exc}"
-
-
 # ── Per-user order alerts (Trader Profile → Notifications) ───────────────────
 @shared_task(name="autotrade.notify_trade_event", max_retries=0, ignore_result=True)
 def notify_trade_event(trade_id: int, event: str):
@@ -3874,3 +3855,7 @@ def end_paper_algo_test():
     ).update(state="STOPPED", stopped_at=timezone.now())
     logger.warning("[PAPER ALGO TEST] ended %s — stopped %d deployments", end, n)
     return f"stopped {n} paper test deployments"
+
+
+# Read-only Telegram warnings for Upstox positions (no stop / drawdown / day loss).
+from autotrade.services.position_guardian import position_guardian  # noqa: E402,F401

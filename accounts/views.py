@@ -227,6 +227,7 @@ def login_page(request):
         {
             "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
             "error": error,
+            "track": _public_track_record(),
             "features": [
                 "Live CE/PE trade calls",
                 "OI heatmap & Max Pain",
@@ -308,6 +309,7 @@ def register_page(request):
             {
                 "GOOGLE_CLIENT_ID": settings.GOOGLE_CLIENT_ID,
                 "error": error,
+                "track": _public_track_record(),
                 "active_tab": "register",
             },
         )
@@ -335,10 +337,15 @@ def google_auth(request):
             timeout=8,
         )
         info = resp.json()
-    except Exception as e:
-        return JsonResponse({"error": f"Could not reach Google: {e}"}, status=502)
+    except Exception:
+        logger.warning("google_auth: tokeninfo request failed", exc_info=True)
+        return JsonResponse({"error": "Could not reach Google"}, status=502)
 
     if "error_description" in info or "error" in info:
+        return JsonResponse({"error": "Google verification failed"}, status=401)
+    # tokeninfo validates Google's signature, not the audience: a token minted
+    # for ANY other site's client ID would otherwise log its holder in here.
+    if not settings.GOOGLE_CLIENT_ID or info.get("aud") != settings.GOOGLE_CLIENT_ID:
         return JsonResponse({"error": "Google verification failed"}, status=401)
 
     email = info.get("email", "").strip()
@@ -347,30 +354,9 @@ def google_auth(request):
     if info.get("email_verified") != "true":
         return JsonResponse({"error": "Google email not verified"}, status=401)
 
-    google_id = info.get("sub", "")
-    name = info.get("name", email.split("@")[0])
-    avatar = info.get("picture", "")
-    first = info.get("given_name", name)
-    last = info.get("family_name", "")
-
-    # Get or create user
-    user = None
-    created = False
-    profile = UserProfile.objects.filter(google_id=google_id).first()
-    if profile:
-        user = profile.user
-    else:
-        user, created = User.objects.get_or_create(
-            email=email,
-            defaults={"username": email, "first_name": first, "last_name": last},
-        )
-        if not created:
-            user.first_name = user.first_name or first
-            user.last_name = user.last_name or last
-            user.save()
-
-    _ensure_profile(user, google_id=google_id, avatar=avatar)
-    _get_or_create_subscription(user)
+    user, created, err = _google_account_for(info)
+    if err:
+        return JsonResponse({"error": _GOOGLE_LINK_MESSAGES[err]}, status=409)
 
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     if created:
@@ -380,6 +366,59 @@ def google_auth(request):
         notify_admin_new_user(user)
         return JsonResponse({"ok": True, "redirect": "/signals/?welcome=1"})
     return JsonResponse({"ok": True, "redirect": "/signals/"})
+
+
+_GOOGLE_LINK_MESSAGES = {
+    "link_required": "An account with this email already exists. Sign in with your password.",
+    "account_conflict": "This email belongs to an account linked to a different Google login.",
+    "no_subject": "Google verification failed",
+}
+
+
+def _google_account_for(info):
+    """(user, created, error_code) for a verified Google identity.
+
+    Never silently attaches a Google identity to an account someone else may
+    control: an existing account with a usable password (registered without
+    email verification) or one already linked to another Google ID is
+    refused. Only accounts without a password (created by Google sign-in or
+    by an admin) are linked by email.
+    """
+    google_id = (info.get("sub") or "").strip()
+    if not google_id:
+        return None, False, "no_subject"
+    email = (info.get("email") or "").strip()
+    name = info.get("name", email.split("@")[0])
+    first = info.get("given_name", name)
+    last = info.get("family_name", "")
+
+    profile = UserProfile.objects.filter(google_id=google_id).select_related("user").first()
+    created = False
+    if profile:
+        user = profile.user
+    else:
+        matches = list(User.objects.filter(email__iexact=email)[:2])
+        if len(matches) > 1:
+            return None, False, "account_conflict"
+        if matches:
+            user = matches[0]
+            linked = UserProfile.objects.filter(user=user).values_list("google_id", flat=True).first()
+            if linked and linked != google_id:
+                return None, False, "account_conflict"
+            if user.has_usable_password():
+                return None, False, "link_required"
+            user.first_name = user.first_name or first
+            user.last_name = user.last_name or last
+            user.save()
+        else:
+            user = User.objects.create_user(
+                username=email, email=email, first_name=first, last_name=last
+            )  # no password: Google is this account's only sign-in
+            created = True
+
+    _ensure_profile(user, google_id=google_id, avatar=info.get("picture", ""))
+    _get_or_create_subscription(user)
+    return user, created, None
 
 
 def google_login_redirect(request):
@@ -422,7 +461,10 @@ def google_login_callback(request):
     """Handle Google OAuth2 callback — exchange code, get user info, log in."""
     error = request.GET.get("error")
     if error:
-        return redirect(f"/login/?google_error={error}")
+        # Fixed codes only — never reflect provider text into the login page.
+        return redirect(
+            "/login/?google_error=" + ("cancelled" if error == "access_denied" else "provider_error")
+        )
 
     code = request.GET.get("code", "")
     state = request.GET.get("state", "")
@@ -463,9 +505,7 @@ def google_login_callback(request):
         return redirect("/login/?google_error=token_exchange_failed")
 
     if "error" in token_data:
-        return redirect(
-            f"/login/?google_error={token_data.get('error', 'token_error')}"
-        )
+        return redirect("/login/?google_error=token_error")
 
     id_token = token_data.get("id_token", "")
     if not id_token:
@@ -496,28 +536,9 @@ def google_login_callback(request):
     if not email or info.get("email_verified") not in (True, "true"):
         return redirect("/login/?google_error=email_not_verified")
 
-    google_id = info.get("sub", "")
-    name = info.get("name", email.split("@")[0])
-    avatar = info.get("picture", "")
-    first = info.get("given_name", name)
-    last = info.get("family_name", "")
-
-    profile = UserProfile.objects.filter(google_id=google_id).first()
-    created = False
-    if profile:
-        user = profile.user
-    else:
-        user, created = User.objects.get_or_create(
-            email=email,
-            defaults={"username": email, "first_name": first, "last_name": last},
-        )
-        if not created:
-            user.first_name = user.first_name or first
-            user.last_name = user.last_name or last
-            user.save()
-
-    _ensure_profile(user, google_id=google_id, avatar=avatar)
-    _get_or_create_subscription(user)
+    user, created, err = _google_account_for(info)
+    if err:
+        return redirect(f"/login/?google_error={err}")
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session['show_daily_modal'] = True
     if created:
@@ -1116,11 +1137,58 @@ def _iv_defaults():
 # ── Main Dashboard ────────────────────────────────────────────────────────────
 
 
+def _dash_signal_record(idx, days=30):
+    """{wins, losses, win_rate, avg_pnl_pct, trades[]} from graded TREND
+    signals — the same rows the Signal Log counts as canonical."""
+    import datetime as _d
+
+    import pytz
+    from django.core.cache import cache as _c
+    from django.utils import timezone as _tz
+
+    key = f"dash_sigrec:{idx}:{days}"
+    hit = _c.get(key)
+    if hit is not None:
+        return hit
+    ist = pytz.timezone("Asia/Kolkata")
+    qs = (TradeSignal.objects.filter(index=idx, strategy_source="TREND",
+                                     generated_at__gte=_tz.now() - _d.timedelta(days=days),
+                                     outcome__in=["WIN_T1", "WIN_T2", "LOSS", "EXPIRED"],
+                                     pnl_pct__isnull=False)
+          .exclude(reason__startswith="[DUP-CONTRACT #").order_by("-generated_at"))
+    trades, wins, losses, pnls = [], 0, 0, []
+    for s in qs[:60]:
+        pnl = round(float(s.pnl_pct), 1)
+        win, loss = _sg_is_win(s.outcome, pnl), _sg_is_loss(s.outcome, pnl)
+        wins += win
+        losses += loss
+        pnls.append(pnl)
+        label, _css = _sg_outcome_view(s.outcome, pnl)
+        trades.append({
+            "date": s.generated_at.astimezone(ist).strftime("%Y-%m-%d %H:%M"),
+            "direction": s.direction,
+            "entry": round(float(s.entry_hi or s.entry_lo or 0), 1),
+            "exit": round(float(s.exit_price), 1) if s.exit_price else "—",
+            "pnl_pct": pnl,
+            "result": s.outcome if s.outcome != "EXPIRED" else ("EXIT_WIN" if win else "EXIT_LOSS"),
+            "label": label,
+        })
+    n = wins + losses
+    out = {
+        "wins": wins, "losses": losses,
+        "win_rate": round(wins / n * 100, 1) if n else 0,
+        "avg_pnl_pct": round(sum(pnls) / len(pnls), 1) if pnls else 0,
+        "trades": trades,
+        "source": "graded signals",
+    }
+    _c.set(key, out, 300)
+    return out
+
+
 @login_required
 def main_dashboard(request):
     """All-in-one dashboard: live prices, signals, backtest, LTP, prediction."""
     from .signal_engine import _compute_signal, _get_option_chain_data
-    from .backtest import run_backtest
     from optionchain.services import _fetch_live_spot_and_vix, fetch_option_chain_cached
 
     active_index = request.GET.get("index", "NIFTY")
@@ -1133,40 +1201,13 @@ def main_dashboard(request):
 
     for idx in indices:
         spot, vix = _fetch_live_spot_and_vix(idx)
-        # run_backtest does 30 days of yfinance downloads + BS pricing —
-        # ~15s per index. Running it inline made this page take 35s+ (users
-        # reported LOGIN as slow — this is the first page many land on).
-        # Backtest stats change once a day at most: cache per calendar day.
+        # Real graded record of this index's main (Trend) signals, last 30
+        # days — replaces the accounts.backtest replay, which booked every
+        # trade at a fixed −50% / +50% / +100% (live plans use ~−12% / +18%)
+        # and showed buyers "Avg +36%" beside a real record near +2%.
+        bt = _dash_signal_record(idx)
+
         from django.core.cache import cache as _dcache
-        from django.utils import timezone as _tzd
-
-        _bt_key = f"dash_bt:{idx}:{_tzd.localdate()}"
-        _bt_stale_key = f"dash_bt_stale:{idx}"
-        bt = _dcache.get(_bt_key)
-        if bt is None:
-            # Stale-while-revalidate: serve the last computed stats instantly
-            # (they change once a day at most) and refresh in a background
-            # thread — never block the first visitor of the day on yfinance.
-            bt = _dcache.get(_bt_stale_key)
-            if bt is not None:
-                import threading as _thr_bt
-
-                def _refresh_bt(_idx=idx, _key=_bt_key, _skey=_bt_stale_key):
-                    try:
-                        _fresh = run_backtest(index=_idx, days=30)
-                    except Exception:
-                        return
-                    _dcache.set(_key, _fresh, 12 * 3600)
-                    _dcache.set(_skey, _fresh, 7 * 24 * 3600)
-
-                # Soft lock: stops concurrent requests spawning duplicate runs
-                _dcache.set(_bt_key, bt, 600)
-                _thr_bt.Thread(target=_refresh_bt, daemon=True).start()
-            else:
-                # True cold start (no stale copy yet) — compute inline once
-                bt = run_backtest(index=idx, days=30)
-                _dcache.set(_bt_key, bt, 12 * 3600)
-                _dcache.set(_bt_stale_key, bt, 7 * 24 * 3600)
 
         # Use master signal engine (same as daily-setup page) to avoid direction
         # mismatch. Read the war-room's cached result (ds_mse:{idx}) instead of
@@ -1562,13 +1603,12 @@ def pricing(request):
         "Risk Gauge · Safety Score",
         "Live AutoTrade (Upstox / Kite / Dhan)",
         "20 Algo slots (live broker execution)",
-        "Copy Trading · Multi-leg builder",
+        "Multi-leg builder",
         "Swing Brief · Night Plan",
         "50 NSE stock screener signals",
         "Instant Telegram + morning email digest",
         "Events Calendar · 90-day backtest",
         "Trade Journal · PCR Chart · IV Rank",
-        "TradingView & Chartink webhooks",
         "Strategy builder (no-code)",
         "Algo Vault (46 pre-built strategies)",
     ]
@@ -1626,6 +1666,50 @@ PLAN_DAYS = {
     "pro": 35, "pro_year": 370,
     "institutional": 35, "inst_year": 370,
 }
+
+
+def _plan_amount(plan):
+    """Paise to charge for ``plan``: the price set in Admin → Site settings for
+    monthly / yearly / lifetime, else PLAN_PRICES (legacy plans). The pricing
+    pages read the same settings, so the amount charged is the amount shown."""
+    try:
+        from accounts.models import get_site_settings
+
+        return get_site_settings().plan_price_paise(plan) or PLAN_PRICES[plan]
+    except Exception:
+        return PLAN_PRICES[plan]
+
+
+def _razorpay_plan_id(client, plan, amount):
+    """Razorpay plan for (plan, amount). A Razorpay plan has a fixed amount, so a
+    price changed in Admin gets a new plan; ids are kept in SiteSettings so a
+    cache flush or restart never reuses a plan created at an old price. The
+    RAZORPAY_PLAN_<PLAN>_ID env value is used only at the default price."""
+    from accounts.models import SiteSettings
+
+    env_id = os.environ.get(f"RAZORPAY_PLAN_{plan.upper()}_ID", "").strip()
+    if env_id and amount == PLAN_PRICES.get(plan):
+        return env_id
+    key = f"{plan}:{amount}"
+    row, _ = SiteSettings.objects.get_or_create(pk=1)
+    if row.razorpay_plan_ids.get(key):
+        return row.razorpay_plan_ids[key]
+    rzp_plan = client.plan.create(
+        {
+            "period": "yearly" if plan in ("yearly", "pro_year", "inst_year", "starter_year") else "monthly",
+            "interval": 1,
+            "item": {
+                "name": PLAN_NAMES[plan],
+                "amount": amount,
+                "currency": "INR",
+                "description": f"TradeAssist {PLAN_NAMES[plan]}",
+            },
+        }
+    )
+    row.razorpay_plan_ids[key] = rzp_plan["id"]
+    row.save(update_fields=["razorpay_plan_ids", "updated_at"])
+    logger.info(f"Created Razorpay plan {plan} @ {amount} paise: {rzp_plan['id']}")
+    return rzp_plan["id"]
 
 
 def _get_razorpay_client():
@@ -1705,7 +1789,7 @@ def razorpay_subscribe(request):
             descs = {
                 "lifetime": "Lifetime Access — pay once, use forever",
             }
-            base_amount = PLAN_PRICES[plan]
+            base_amount = _plan_amount(plan)
             if coupon_obj:
                 discount = coupon_obj.compute_discount_paise(base_amount)
                 final_amount = max(base_amount - discount, 100)  # min ₹1
@@ -1748,25 +1832,8 @@ def razorpay_subscribe(request):
             except Exception:
                 pass
 
-        env_key = f"RAZORPAY_PLAN_{plan.upper()}_ID"
-        rzp_plan_id = os.environ.get(env_key, "").strip()
-
-        if not rzp_plan_id:
-            rzp_plan = client.plan.create(
-                {
-                    "period": "yearly" if plan in ("yearly", "pro_year", "inst_year", "starter_year") else "monthly",
-                    "interval": 1,
-                    "item": {
-                        "name": PLAN_NAMES[plan],
-                        "amount": PLAN_PRICES[plan],
-                        "currency": "INR",
-                        "description": f"TradeAssist {PLAN_NAMES[plan]}",
-                    },
-                }
-            )
-            rzp_plan_id = rzp_plan["id"]
-            os.environ[env_key] = rzp_plan_id
-            logger.info(f"Created Razorpay plan {plan}: {rzp_plan_id}")
+        amount = _plan_amount(plan)
+        rzp_plan_id = _razorpay_plan_id(client, plan, amount)
 
         subscription = client.subscription.create(
             {
@@ -1784,7 +1851,7 @@ def razorpay_subscribe(request):
                 "subscription_id": subscription["id"],
                 "key_id": settings.RAZORPAY_KEY_ID,
                 "plan": plan,
-                "amount": PLAN_PRICES[plan],
+                "amount": amount,
                 "name": "TradeAssist Pro",
                 "description": PLAN_NAMES[plan],
                 "prefill_email": user.email,
@@ -1866,10 +1933,16 @@ def razorpay_webhook(request):
     raw_body = request.body
     signature = request.headers.get("X-Razorpay-Signature", "")
 
-    if webhook_secret and signature:
-        mac = hmac.new(webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(mac, signature):
-            return JsonResponse({"error": "Invalid signature"}, status=400)
+    # Fail closed (24 Oct 2026): an unsigned request — or any request while no
+    # webhook secret is configured — used to skip verification entirely, so
+    # anyone could POST "subscription.activated" and grant a paid plan.
+    if not webhook_secret:
+        return JsonResponse({"error": "Webhook not configured"}, status=503)
+    if not signature:
+        return JsonResponse({"error": "Missing signature"}, status=400)
+    mac = hmac.new(webhook_secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(mac, signature):
+        return JsonResponse({"error": "Invalid signature"}, status=400)
 
     try:
         payload = json.loads(raw_body)
@@ -2225,9 +2298,20 @@ def send_otp_api(request):
 
     from accounts.trial_guard import send_phone_otp
 
+    from accounts.sms_service import sms_configured
+
     phone = request.POST.get("phone", "").strip()
     if not phone:
         return JsonResponse({"ok": False, "error": "Phone number required"}, status=400)
+    # Validate before the rate limit so a typo doesn't cost a 60 s lockout.
+    if not _normalize_in_phone(phone):
+        return JsonResponse({"ok": False, "error": "Enter a valid 10-digit Indian mobile number."}, status=400)
+    if not sms_configured():
+        logger.error("send_otp_api: SMS provider not configured (FAST2SMS_API_KEY missing)")
+        return JsonResponse(
+            {"ok": False, "error": "SMS verification is temporarily unavailable. Please try again later."},
+            status=503,
+        )
 
     # Rate-limit: one OTP request per 60 seconds per session
     rk = f"otp_rate:{request.user.pk}"
@@ -2238,7 +2322,8 @@ def send_otp_api(request):
 
     sent = send_phone_otp(phone)
     if not sent:
-        return JsonResponse({"ok": False, "error": "Could not send OTP. Check the number and try again."}, status=400)
+        # Provider detail (status code/message, masked number) is logged in sms_service.
+        return JsonResponse({"ok": False, "error": "Could not send OTP right now. Please try again in a minute."}, status=502)
     return JsonResponse({"ok": True, "message": "OTP sent to your mobile number"})
 
 
@@ -2671,6 +2756,8 @@ _SIGNAL_STRATEGY_LABELS = {
     "SMARTMONEY": "Smart Money",
     "NIGHTPLAN": "Night Plan",
     "HARMONICS": "Harmonics",
+    "OCCHAIN": "Option Chain",
+    "NEWS": "News",
 }
 
 # Alias used by the signals_page per-engine table (same canonical label set).
@@ -2678,7 +2765,7 @@ _STRAT_LABELS = _SIGNAL_STRATEGY_LABELS
 
 _RESEARCH_STRATEGIES = {"HARMONICS"}
 _SUPPORTING_STRATEGIES = {
-    "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN",
+    "SCALP", "VOLPROFILE", "SMARTMONEY", "NIGHTPLAN", "OCCHAIN", "NEWS",
 }
 
 
@@ -2800,6 +2887,33 @@ def signals_page(request):
     _MAX_ROWS = 1000
     historical = list(_hist_qs[:_MAX_ROWS])
 
+    # Official calls (accounts.official_call): the one open call per index from
+    # a callable engine — what a subscriber is told to trade. Default view;
+    # "all" shows every engine's signal for research. Judged on the full
+    # index-days of the shown rows, so page filters cannot change the verdict.
+    _calls = "all" if request.GET.get("calls", "").strip().lower() == "all" else "official"
+    _official = set()
+    _consensus = {}
+    try:
+        from .official_call import official_ids as _official_ids
+
+        _days = {h.generated_at.astimezone(_ist).date() for h in historical}
+        if _days:
+            _ctx_qs = TradeSignal.objects.filter(
+                direction__in=["CE", "PE"],
+                generated_at__date__gte=min(_days), generated_at__date__lte=max(_days),
+            )
+            if not show_all:
+                _ctx_qs = _ctx_qs.filter(index=index)
+            _ctx_list = list(_ctx_qs)
+            _official = _official_ids(_ctx_list)
+            from .official_call import consensus_map as _consensus_map
+
+            _consensus = _consensus_map(_ctx_list)
+    except Exception:
+        logger.warning("signal log: official-call lookup failed", exc_info=True)
+        _calls = "all"
+
     _OUT_CSS = {
         "WIN_T2": "win2",
         "WIN_T1": "win1",
@@ -2826,8 +2940,19 @@ def signals_page(request):
             r["pnl_pct"] for r in pop_resolved if r["pnl_pct"] is not None
         ]
         pop_decided = pop_wins + pop_losses + pop_expired
+        pop_points = [r["points"] for r in pop_resolved if r.get("points") is not None]
         return {
             "total": len(pop_rows),
+            # Premium points captured across closed calls (per unit; × lot = ₹)
+            "points_total": round(sum(pop_points), 1) if pop_points else 0,
+            "points_avg": round(sum(pop_points) / len(pop_points), 1) if pop_points else 0,
+            "points_won": round(sum(p for p in pop_points if p > 0), 1),
+            "points_lost": round(sum(p for p in pop_points if p < 0), 1),
+            # Split by side — CE (calls) vs PE (puts) — same closed rows
+            "points_ce": round(sum(r["points"] for r in pop_resolved
+                                   if r.get("points") is not None and r["direction"] == "CE"), 1),
+            "points_pe": round(sum(r["points"] for r in pop_resolved
+                                   if r.get("points") is not None and r["direction"] == "PE"), 1),
             "total_closed": pop_decided,
             "wins": pop_wins,
             "losses": pop_losses,
@@ -2840,6 +2965,15 @@ def signals_page(request):
             "has_pnl": bool(pop_pnls),
         }
 
+    def _backing_fields(c):
+        """Engine consensus chip for the row (accounts.official_call)."""
+        if c is None:
+            return {"backing": "", "backing_css": ""}
+        from .official_call import consensus_text
+
+        css = "conflict" if c["conflict"] else ("backed" if c["agree"] else "alone")
+        return {"backing": consensus_text(c), "backing_css": css, "backing_n": len(c["agree"])}
+
     def _make_row(h):
         entry_mid = ((h.entry_lo or 0) + (h.entry_hi or 0)) / 2
         t1 = h.target1 or 0
@@ -2849,8 +2983,12 @@ def signals_page(request):
             else 0
         )
         from accounts.signal_pnl import display_pnl as _display_pnl
+        from accounts.signal_pnl import signal_points as _sig_pts
 
         pnl = _display_pnl(h.pnl_pct)      # the one display rule (|P&L| > 200 is hidden)
+        # Points captured ("entered 100, exited 155 → +55 pts"): same entry as
+        # the P&L %, and hidden exactly when the % is hidden.
+        _pts = _sig_pts(h.entry_lo, h.entry_hi, h.exit_price) if pnl is not None else None
         gen_ist = h.generated_at.astimezone(_ist)
         strategy, population_class, population_label = _classify_signal_population(
             h.strategy_source
@@ -2902,17 +3040,41 @@ def signals_page(request):
             "target2": round(h.target2 or 0, 1),
             "rr_ratio": rr,
             "confidence": h.confidence_score or 50,
+            "win_chance": _win_chance(strategy, h.generated_at, h.vix),
             "vix": round(h.vix or 0, 1),
             "pcr": round(h.pcr or 0, 2),
             "outcome": h.outcome,
             "outcome_css": "neut" if _sg_ungraded(h) else (_sg_outcome_view(h.outcome, h.pnl_pct)[1] if h.outcome == "EXPIRED" else _OUT_CSS.get(h.outcome, "neut")),
             "outcome_label": "Not graded" if _sg_ungraded(h) else (_sg_outcome_view(h.outcome, h.pnl_pct)[0] if h.outcome == "EXPIRED" else _OUT_LBL.get(h.outcome, h.outcome or "—")),
             "pnl_pct": pnl,
+            "points": _pts,
+            **_backing_fields(_consensus.get(h.id)),
+            "t1_pts": _sig_pts(h.entry_lo, h.entry_hi, h.target1),
+            "t2_pts": _sig_pts(h.entry_lo, h.entry_hi, h.target2),
+            "sl_pts": _sig_pts(h.entry_lo, h.entry_hi, h.stop_loss),
             "exit_price": h.exit_price,
             "note": (h.resolution_note or h.failure_reason or "")[:120],
             "is_win": _sg_is_win(h.outcome, h.pnl_pct),
             "is_loss": _sg_is_loss(h.outcome, h.pnl_pct),
+            "is_official": h.id in _official,
         }
+
+    # Engine score ≠ win chance: show each engine's calibrated record next to it
+    # (accounts.confidence_calibration) so a "91" isn't read as a 91% win chance.
+    try:
+        from accounts.confidence_calibration import calibrate as _calib, table as _calib_tbl
+
+        _ctbl = _calib_tbl()
+    except Exception:
+        _ctbl = None
+
+    def _win_chance(strategy, at, vix):
+        if not _ctbl or strategy in ("", "UNKNOWN"):
+            return None
+        try:
+            return round(_calib(strategy, at, vix, tbl=_ctbl)["p"] * 100)
+        except Exception:
+            return None
 
     all_rows = [_make_row(h) for h in historical]
 
@@ -2922,8 +3084,11 @@ def signals_page(request):
     # otherwise non-genuine artifact. Such rows are rendered verbatim in their own
     # subdued section and are excluded from EVERY trading-day performance figure —
     # the genuine win-rate / Σ P&L never sees them. No data is mutated.
-    trading_rows = [r for r in all_rows if r["is_trading_day"]]
+    trading_rows_all = [r for r in all_rows if r["is_trading_day"]]
     demo_rows = [r for r in all_rows if not r["is_trading_day"]]
+    # Everything on the page follows the calls view except the engine tab,
+    # which always reports every engine (research).
+    trading_rows = [r for r in trading_rows_all if _calls == "all" or r["is_official"]]
 
     # ── Server-side pagination. Stats cover the whole window; the table page
     # carries a continuous S.No so the sequence never falsely resets at 1.
@@ -2958,6 +3123,8 @@ def signals_page(request):
     canonical_rows = [
         r for r in trading_rows if r["population_class"] == "CANONICAL_TRADING"
     ]
+    if _calls == "official":
+        canonical_rows = list(trading_rows)   # top-line = the official calls shown
     supporting_rows = [
         r for r in trading_rows if r["population_class"] == "SUPPORTING_SIGNAL"
     ]
@@ -3006,7 +3173,7 @@ def signals_page(request):
     _by_strat = {
         _k: _zero_eng(_k, _lbl) for _k, _lbl in _SIGNAL_STRATEGY_LABELS.items()
     }
-    for r in trading_rows:
+    for r in trading_rows_all:
         st = _by_strat.setdefault(
             r["strategy"], _zero_eng(r["strategy"], r["strategy_label"])
         )
@@ -3044,6 +3211,18 @@ def signals_page(request):
     )
 
     # ── Group by day for the daily-history view ──
+    _lot_cache = {}
+
+    def _day_lot(ix):
+        if ix not in _lot_cache:
+            try:
+                from marketdata.models import get_index_config
+
+                _lot_cache[ix] = int(get_index_config(ix)["lot_size"])
+            except Exception:
+                _lot_cache[ix] = {"NIFTY": 65, "SENSEX": 20, "BANKNIFTY": 30}.get(ix, 0)
+        return _lot_cache[ix]
+
     days = []
     _seen_dates = {}
     for r in rows:
@@ -3057,9 +3236,22 @@ def signals_page(request):
                 "losses": 0,
                 "expired": 0,
                 "actives": 0,
+                "capital": 0.0,
+                "pnl_rs": 0.0,
+                "closed_capital": 0.0,
+                "has_pnl": False,
             }
             days.append(_seen_dates[dk])
         _seen_dates[dk]["rows"].append(r)
+        # Day money (1 lot per signal): capital = entry-zone midpoint × lot;
+        # P&L ₹ = points captured × lot, closed rows only.
+        _lot = _day_lot(r["index"])
+        _cap = (r["entry_lo"] + r["entry_hi"]) / 2 * _lot
+        _seen_dates[dk]["capital"] += _cap
+        if r["outcome"] != "PENDING" and r["points"] is not None:
+            _seen_dates[dk]["pnl_rs"] += r["points"] * _lot
+            _seen_dates[dk]["closed_capital"] += _cap
+            _seen_dates[dk]["has_pnl"] = True
         if r["is_win"]:
             _seen_dates[dk]["wins"] += 1
         if r["is_loss"]:
@@ -3067,6 +3259,14 @@ def signals_page(request):
         # (time exits are counted in wins/losses above)
         if r["outcome"] == "PENDING":
             _seen_dates[dk]["actives"] += 1
+
+    for _d in days:
+        _d["capital"] = round(_d["capital"])
+        _d["pnl_rs"] = round(_d["pnl_rs"])
+        _d["pnl_abs"] = abs(_d["pnl_rs"])
+        _d["pnl_ret"] = (
+            round(_d["pnl_rs"] / _d["closed_capital"] * 100, 1) if _d["closed_capital"] else None
+        )
 
     # ── DAILY PERFORMANCE — full trading-day population, newest day first ──
     # Contract (2026-09-12): a day aggregates ONLY trading-day signals; DAY P&L is
@@ -3201,7 +3401,8 @@ def signals_page(request):
         for _ix in ("NIFTY", "SENSEX", "BANKNIFTY"):
             _sub = [r for r in trading_rows if r["index"] == _ix]
             _canon_sub = [
-                r for r in _sub if r["population_class"] == "CANONICAL_TRADING"
+                r for r in _sub
+                if _calls == "official" or r["population_class"] == "CANONICAL_TRADING"
             ]
             _support_sub = [
                 r for r in _sub if r["population_class"] != "CANONICAL_TRADING"
@@ -3217,6 +3418,9 @@ def signals_page(request):
                     "active": _s["active"],
                     "win_rate": _s["win_rate"],
                     "total_pnl": _s["total_pnl"],
+                    "points_total": _s["points_total"],
+                    "points_ce": _s["points_ce"],
+                    "points_pe": _s["points_pe"],
                     "supporting_total": len(_support_sub),
                 }
             )
@@ -3226,6 +3430,8 @@ def signals_page(request):
         "accounts/signals.html",
         {
             "active_nav": "signals_hist",
+            # Official-call track record + credibility block (accounts.track_record)
+            "track": _public_track_record(),
             "index": index,
             "indices": ["NIFTY", "SENSEX", "BANKNIFTY"],
             "signals": visible_signals,
@@ -3264,6 +3470,10 @@ def signals_page(request):
             "window": _window,
             "f_q": _q_f,
             "f_engine": _engine_f,
+            "calls": _calls,
+            "official_total": sum(1 for r in trading_rows_all if r["is_official"]),
+            "all_total": len(trading_rows_all),
+            "not_called_total": sum(1 for r in trading_rows_all if not r["is_official"]),
             "f_side": _side_f,
             "f_result": _result_f,
             # Daily-performance / trading-day refinement (2026-09-12)
@@ -3984,7 +4194,12 @@ def events_calendar(request):
     import datetime
 
     today = timezone.now().date()
-    month_offset = int(request.GET.get("month", 0))
+    # Month offset from the current month; a malformed value used to 500 and a
+    # huge one looped once per month — fall back to 0 and clamp to ±24.
+    try:
+        month_offset = max(-24, min(24, int(request.GET.get("month", 0))))
+    except (TypeError, ValueError):
+        month_offset = 0
     view_date = today.replace(day=1)
     if month_offset > 0:
         for _ in range(month_offset):
@@ -4011,16 +4226,17 @@ def events_calendar(request):
     weeks = cal.monthdayscalendar(view_date.year, view_date.month)
 
     # ── Algo layer ────────────────────────────────────────────────────────
-    # What the AUTO engine does on each event day (mirrors
-    # buyer_protection.iv_event_entry_gate + market_events score penalty):
-    #   HIGH   → auto entries blocked all day
-    #   MEDIUM → confidence penalty, trading allowed
+    # What the AUTO engine does on each event day (buyer_protection.event_gate_status):
+    #   HIGH   → automated entries (and War Room live orders) blocked all day
+    #   MEDIUM → not blocked. No live confidence penalty: the event penalty in
+    #            accounts/signal_engine._compute_signal is not on the live path
+    #            (master_signal_engine) — 2026-10-14 audit; the page said otherwise.
     #   LOW    → no algo impact
     def _algo_action(ev):
         if ev.severity == "HIGH":
             return "AUTO BLOCKED", "blocked", "Auto engine takes no fresh entries this day"
         if ev.severity == "MEDIUM":
-            return "CONF PENALTY", "penalty", "Engine trades with a confidence-score penalty"
+            return "CAUTION", "penalty", "Not blocked — the engine applies no event penalty; expect volatility"
         return "NO IMPACT", "normal", "No algo behaviour change"
 
     # Materialize first: annotating a queryset's instances is lost when the
@@ -4041,16 +4257,40 @@ def events_calendar(request):
         and MarketEvent.objects.filter(date=today, severity="MEDIUM").exists()
     )
 
-    # Weekly 0DTE days in the viewed month (NIFTY expires Tue, SENSEX Thu)
+    # Weekly 0DTE days in the viewed month (NIFTY Tue, SENSEX Thu) — holiday-
+    # adjusted: an expiry on an exchange holiday moves to the previous trading
+    # day (20 Oct 2026 Dussehra → NIFTY expires Mon 19 Oct). Holidays are shown.
     _days_in_month = _cal.monthrange(view_date.year, view_date.month)[1]
     zdte_tuesdays = set()
     zdte_thursdays = set()
+    market_holidays = {}
+    try:
+        from marketdata.expiry_calendar import next_expiry as _next_exp
+        from marketdata.holidays import holiday_name as _hol_name
+    except Exception:
+        _next_exp = _hol_name = None
     for d in range(1, _days_in_month + 1):
-        wd = datetime.date(view_date.year, view_date.month, d).weekday()
-        if wd == 1:
-            zdte_tuesdays.add(d)
-        elif wd == 3:
-            zdte_thursdays.add(d)
+        dd = datetime.date(view_date.year, view_date.month, d)
+        wd = dd.weekday()
+        if _next_exp is None:
+            if wd == 1:
+                zdte_tuesdays.add(d)
+            elif wd == 3:
+                zdte_thursdays.add(d)
+            continue
+        if wd >= 5:
+            continue
+        try:
+            _hn = _hol_name(dd)
+            if _hn:
+                market_holidays[d] = _hn
+                continue
+            if _next_exp("NIFTY", today=dd) == dd:
+                zdte_tuesdays.add(d)
+            if _next_exp("SENSEX", today=dd) == dd:
+                zdte_thursdays.add(d)
+        except Exception:
+            pass
 
     context = {
         "active_nav": "events_calendar",
@@ -4067,6 +4307,7 @@ def events_calendar(request):
         "today_penalty": today_penalty,
         "zdte_tuesdays": zdte_tuesdays,
         "zdte_thursdays": zdte_thursdays,
+        "market_holidays": market_holidays,
     }
     return render(request, "accounts/events_calendar.html", context)
 
@@ -4293,3 +4534,10 @@ def webhook_test(request, wh_id: int):
         wh.pk, "test.ping", {"message": "StrykeX webhook test ping"}
     )
     return JsonResponse({"ok": result.get("ok", False), "status": result.get("status")})
+
+
+def _public_track_record():
+    """Official-call results since TRACKING_START for the landing page."""
+    from accounts.track_record import public_track_record
+
+    return public_track_record()

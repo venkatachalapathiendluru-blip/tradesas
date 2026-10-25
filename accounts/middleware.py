@@ -17,6 +17,7 @@ class DemoUserMiddleware:
         "/logout/",
         "/login/",
         "/accounts/login/",
+        "/marketdata/history/",
     }
     ALLOWED_PREFIXES = (
         "/static/",

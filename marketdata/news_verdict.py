@@ -293,6 +293,47 @@ def effective_for_item(item, rescored: dict) -> dict:
     return _apply(rescored, v)
 
 
+# ── Code-score audit against Claude's reads ─────────────────────────────────
+# Claude's reads are the labelled set for the keyword scorer: every rule change
+# in news_engine can be measured here without another Claude call.
+# A read with |score| < AGREE_MIN_SCORE (or a skip) counts as "no index effect".
+AGREE_MIN_SCORE = 1.0
+
+
+def code_agreement(limit_mismatches=40):
+    """Re-score every Claude-read story with the CURRENT rules and compare."""
+    from collections import Counter
+
+    from marketdata.models import NewsVerdict
+    from marketdata.news_since_close import _rescore
+
+    cm, bad = Counter(), []
+    rows = NewsVerdict.objects.filter(status__in=[NewsVerdict.STATUS_DONE, NewsVerdict.STATUS_SKIPPED])
+    for v in rows.select_related("item").iterator():
+        if v.status == NewsVerdict.STATUS_SKIPPED or abs(v.score or 0) < AGREE_MIN_SCORE:
+            truth = "NEUTRAL"
+        else:
+            truth = v.sentiment
+        a = _rescore(v.item)
+        cm[(truth, a["sentiment"])] += 1
+        if a["sentiment"] != "NEUTRAL" and a["sentiment"] != truth:
+            bad.append({"id": v.item_id, "code": a["sentiment"], "code_score": a["score"], "rules": a["reason"],
+                        "claude": truth, "claude_score": v.score, "title": v.item.title[:160]})
+    called = sum(n for (t, c), n in cm.items() if c != "NEUTRAL")
+    right = cm[("BULLISH", "BULLISH")] + cm[("BEARISH", "BEARISH")]
+    directional = sum(n for (t, c), n in cm.items() if t != "NEUTRAL")
+    return {
+        "stories": sum(cm.values()), "code_calls": called, "right": right,
+        "flipped": cm[("BULLISH", "BEARISH")] + cm[("BEARISH", "BULLISH")],
+        "no_effect_called": cm[("NEUTRAL", "BULLISH")] + cm[("NEUTRAL", "BEARISH")],
+        "false_bearish": sum(n for (t, c), n in cm.items() if c == "BEARISH" and t != "BEARISH"),
+        "precision_pct": round(100 * right / called, 1) if called else None,
+        "recall_pct": round(100 * right / directional, 1) if directional else None,
+        "matrix": {f"{t}->{c}": n for (t, c), n in sorted(cm.items())},
+        "mismatches": sorted(bad, key=lambda b: -abs(b["code_score"]))[:limit_mismatches],
+    }
+
+
 # ── Status for the page / CLI ───────────────────────────────────────────────
 
 STATS_KEY = "news_verdict:stats:v1"

@@ -121,8 +121,8 @@
 
   {% if p.ok %}
   <div class="oo-foot">
-    <div class="oo-conf">
-      <span class="oo-k">Confidence</span>
+    <div class="oo-conf" title="How many of the engine's inputs (news, US futures, GIFT Nifty, news score, no opposing headline) point the same way — 50 plus 8 per agreeing input. Not a probability: see the gap-call track record above for how often the open call was right.">
+      <span class="oo-k">Inputs agree</span>
       <div class="oo-bar"><i id="nxf-confbar" class="{% if p.conf_pct >= 60 %}hi{% elif p.conf_pct >= 45 %}mid{% else %}lo{% endif %}" style="width:{{ p.conf_pct }}%"></i></div>
       <b class="mono" id="nxf-conf">{{ p.conf_pct }}%</b>
     </div>

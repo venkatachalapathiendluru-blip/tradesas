@@ -2,13 +2,13 @@
 page's pre-open call match the open? Logged 09:10 IST, graded 10:20 IST. {% endcomment %}
 {% with t=outlook_record tr_slice=tr_slice|default:":8" %}
 {% if t and t.rows %}
-<section class="nw-card nw-tr" id="nwTrack" aria-label="Open outlook track record">
+<section class="nw-card nw-tr" id="nwTrack" aria-label="Open outlook track record" data-fold="closed" data-fold-sum="News lean right {% if t.lean_hit is not None %}{{ t.lean_hit }}%{% else %}—{% endif %} · gap call right {% if t.gap_hit is not None %}{{ t.gap_hit }}%{% else %}—{% endif %} — context, not a signal">
   <div class="nw-card-h">
     <span class="nw-k"><i class="bi bi-clipboard-data"></i> Track record · {{ t.index }} open calls</span>
     {% if not tr_full %}<a class="nw-tr-all" href="/marketdata/news/track-record/?index={{ t.index }}">Full history →</a>{% endif %}
   </div>
   <div class="nw-tr-stats">
-    <div><span>News lean right</span><b class="{% if t.lean_hit is None %}{% elif t.lean_hit >= 60 %}up{% elif t.lean_hit >= 45 %}wn{% else %}dn{% endif %}">{% if t.lean_hit is not None %}{{ t.lean_hit }}%{% else %}—{% endif %}</b><small>{{ t.lean_n }} session{{ t.lean_n|pluralize }}{% if t.lean_skipped %} · {{ t.lean_skipped }} mixed, not graded{% endif %}</small></div>
+    <div><span>News lean right</span><b class="{% if t.lean_hit is None %}{% elif t.lean_hit >= 60 %}up{% elif t.lean_hit >= 45 %}wn{% else %}dn{% endif %}">{% if t.lean_hit is not None %}{{ t.lean_hit }}%{% else %}—{% endif %}</b><small>at 10:15 · {{ t.lean_n }} session{{ t.lean_n|pluralize }}{% if t.lean_close_hit is not None %} · <b>{{ t.lean_close_hit }}%</b> by the close{% endif %}{% if t.lean_side and t.lean_sides_n >= 8 %} · {{ t.lean_side|lower }} on {{ t.lean_side_n }} of {{ t.lean_sides_n }}{% endif %}{% if t.lean_skipped %} · {{ t.lean_skipped }} mixed, not graded{% endif %}</small></div>
     <div><span>Gap call right</span><b class="{% if t.gap_hit is None %}{% elif t.gap_hit >= 60 %}up{% elif t.gap_hit >= 45 %}wn{% else %}dn{% endif %}">{% if t.gap_hit is not None %}{{ t.gap_hit }}%{% else %}—{% endif %}</b><small>{{ t.gap_n }} session{{ t.gap_n|pluralize }} · up/flat/down</small></div>
     <div><span>Avg gap error</span><b>{% if t.gap_mae is not None %}{{ t.gap_mae }}%{% else %}—{% endif %}</b><small>implied vs actual open</small></div>
     <div><span>Waiting</span><b>{{ t.pending }}</b><small>graded at 10:20 AM</small></div>
@@ -23,7 +23,7 @@ page's pre-open call match the open? Logged 09:10 IST, graded 10:20 IST. {% endc
           <td><span class="nw-pill {% if r.news_lean == 'BULLISH' %}up{% elif r.news_lean == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if r.news_lean == 'BULLISH' %}▲ Bullish{% elif r.news_lean == 'BEARISH' %}▼ Bearish{% elif r.news_lean == 'MIXED' %}● Mixed{% else %}● None{% endif %}</span> <small>{{ r.bear_count }}▼ {{ r.bull_count }}▲</small></td>
           <td class="mono">{% if r.implied_gap_pct is not None %}{% if r.implied_gap_pct > 0 %}+{% endif %}{{ r.implied_gap_pct|floatformat:2 }}% <small>{{ r.gap_call|lower }}</small>{% else %}—{% endif %}</td>
           <td class="mono {% if r.open_gap_pct > 0 %}up{% elif r.open_gap_pct < 0 %}dn{% endif %}">{% if r.open_gap_pct is not None %}{% if r.open_gap_pct > 0 %}+{% endif %}{{ r.open_gap_pct|floatformat:2 }}%{% elif r.status == 'PENDING' %}<small>after 9:15</small>{% else %}—{% endif %}</td>
-          <td class="mono {% if r.move_1015_pct > 0 %}up{% elif r.move_1015_pct < 0 %}dn{% endif %}">{% if r.move_1015_pct is not None %}{% if r.move_1015_pct > 0 %}+{% endif %}{{ r.move_1015_pct|floatformat:2 }}%{% else %}—{% endif %}</td>
+          <td class="mono {% if r.move_1015_pct > 0 %}up{% elif r.move_1015_pct < 0 %}dn{% endif %}">{% if r.move_1015_pct is not None %}{% if r.move_1015_pct > 0 %}+{% endif %}{{ r.move_1015_pct|floatformat:2 }}%{% else %}—{% endif %}{% if r.day_close_pct is not None %} <small class="{% if r.day_close_pct > 0 %}up{% elif r.day_close_pct < 0 %}dn{% endif %}">close {% if r.day_close_pct > 0 %}+{% endif %}{{ r.day_close_pct|floatformat:2 }}%</small>{% endif %}</td>
           <td>{% if r.gap_call_ok is True %}<span class="nw-tr-ok">✓</span>{% elif r.gap_call_ok is False %}<span class="nw-tr-no">✕</span>{% else %}<span class="nw-tr-na">–</span>{% endif %}</td>
           <td>{% if r.lean_ok is True %}<span class="nw-tr-ok">✓</span>{% elif r.lean_ok is False %}<span class="nw-tr-no">✕</span>{% else %}<span class="nw-tr-na" title="Mixed / no lean — not graded">–</span>{% endif %}</td>
         </tr>
@@ -31,7 +31,7 @@ page's pre-open call match the open? Logged 09:10 IST, graded 10:20 IST. {% endc
       </tbody>
     </table>
   </div>
-  <p class="nw-muted nw-sm nw-tr-foot">The pre-open call is logged at 9:10 AM and graded at 10:20 AM. <b>Lean</b> is right when {{ t.index }} at 10:15 is on the leaned side of the previous close (±0.10%). <b>Gap call</b> is right when the open lands in the predicted band (up / flat ±0.15% / down). "Rebuilt" rows were reconstructed from stored news after the fact.</p>
+  <p class="nw-muted nw-sm nw-tr-foot">The pre-open call is logged at 9:10 AM and graded at 10:20 AM. <b>Lean</b> is right when {{ t.index }} at 10:15 is on the leaned side of the previous close (±0.10%); the "by the close" figure checks the day's close the same way. <b>Gap call</b> is right when the open lands in the predicted band (up / flat ±0.15% / down). "Rebuilt" rows were reconstructed from stored news after the fact.</p>
 </section>
 <style>
 /* Open-outlook track record */

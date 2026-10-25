@@ -37,6 +37,38 @@ def latest_signal_session():
     return evidence.session_day()
 
 
+CATCHUP_LOOKBACK_DAYS = 10
+CATCHUP_MAX_SESSIONS = 3
+
+
+def missed_audit_sessions(before, lookback_days=CATCHUP_LOOKBACK_DAYS, limit=CATCHUP_MAX_SESSIONS):
+    """Recent trading sessions (strictly before *before*) with no DONE audit
+    for every index — the scheduled audit only looks at one session, so a day
+    the machine/Celery was down at 16:10 stayed unaudited forever (8 and 13
+    Oct 2026). Oldest first, at most *limit*."""
+    from cai.models import AIAuditRun
+    from marketdata.expiry_calendar import is_trading_day
+
+    days = [before - datetime.timedelta(days=k) for k in range(1, lookback_days + 1)]
+    days = [d for d in days if is_trading_day(d)]
+    done = {}
+    for d, idx in AIAuditRun.objects.filter(session_date__in=days, status="DONE").values_list("session_date", "index"):
+        done.setdefault(d, set()).add(idx)
+    missing = [d for d in days if not set(INDEXES) <= done.get(d, set())]
+    # Only sessions whose signals still exist: auditing a day whose signals were
+    # purged (7-day retention until 15 Oct 2026) would invent a "zero signals —
+    # pipeline broken" finding. The same-day audit still flags real empty days.
+    from accounts.models import TradeSignal
+
+    have = {
+        dt_.date() if hasattr(dt_, "date") else dt_
+        for dt_ in TradeSignal.objects.filter(
+            generated_at__date__in=missing).values_list("generated_at__date", flat=True)
+    }
+    missing = [d for d in missing if d in have]
+    return sorted(missing)[-limit:] if limit else sorted(missing)
+
+
 def run_session_audit(session_date=None, index="ALL", trigger="SCHEDULED") -> list:
     """Run the full audit for one or all indices on *session_date*.
 

@@ -102,6 +102,10 @@ BULLISH_KW = {
     "gains": 2,
     "bullish": 2,
     "fii buying": 2.5,
+    # "FIIs buy ₹2,000 crore of Indian shares" — flow verbs, not just "fii buying"
+    "fiis buy": 2.5, "fpis buy": 2.5, "fiis bought": 2.5, "fpis bought": 2.5,
+    "fiis turn buyers": 2.5, "fpis turn buyers": 2.5, "fiis net buyers": 2.5, "fpis net buyers": 2.5,
+    "fpis pump in": 2.5, "fiis pump in": 2.5, "fpis invest": 2, "fiis invest": 2,
     "rate cut": 2.5,
     "gdp growth": 2,
     "beat estimates": 2,
@@ -145,7 +149,7 @@ BULLISH_KW = {
     "credit growth": 1.5,
     "banking rally": 2,
     "domestic inflow": 2,
-    "sip inflow": 2,
+    "sip inflow": 1,   # monthly structural flow, not a next-session driver (2026-10-16 audit)
     "mutual fund inflow": 2,
     "record dip": 1.5,
     "dii buying": 2.5,
@@ -155,6 +159,18 @@ BULLISH_KW = {
     "cad narrows": 1.5,
     "current account surplus": 2,
     "fiscal deficit narrows": 1.5,
+    # 2026-10-16 CE-side audit: bullish transmissions the lexicon lacked
+    "trade deficit narrows": 2, "deficit narrows": 1.5, "deficit narrowed": 1.5,
+    "current account deficit narrows": 2, "bop surplus": 1.5, "posts surplus": 1.5,
+    "exports jump": 2, "exports surge": 2, "exports grow": 1.5,
+    "raises india's growth forecast": 2.5, "raises india’s growth forecast": 2.5,
+    "raises growth forecast": 2, "growth forecast raised": 2, "upgrades india": 2,
+    # RBI defending the rupee = less FII-exit pressure
+    "rupee support": 2, "support the rupee": 2, "supporting the rupee": 2, "supports rupee": 2,
+    "ease rupee pressure": 2, "eases rupee pressure": 2, "dollar window": 2, "dollar needs of": 1.5,
+    # more fuel supply / supply worries easing — India imports ~85 % of its crude
+    "eases supply concerns": 2, "ease supply concerns": 2, "supply concerns ease": 2,
+    "supply worries ease": 2, "eases supply fears": 2,
     "rate cuts": 2.5,
     "repo rate cut": 3.5,
     "cuts repo rate": 3.5,
@@ -229,6 +245,13 @@ BEARISH_KW = {
     "sell-off": 2.5,
     "selloff": 2.5,
     "fii selling": 2.5,
+    # 2026-10-16: "FIIs sell ₹1,305 crore of Indian shares…" read BULLISH off "rally"
+    "fiis sell": 2.5, "fpis sell": 2.5, "fiis sold": 2.5, "fpis sold": 2.5,
+    "fiis net sellers": 2.5, "fpis net sellers": 2.5, "fiis dump": 2.5, "fpis dump": 2.5,
+    # 2026-10-18: "FPIs pull out Rs 52,100 cr from equities in Oct" read NEUTRAL
+    "fpis pull out": 2.5, "fiis pull out": 2.5, "fpis pulled out": 2.5, "fiis pulled out": 2.5,
+    "fpis withdraw": 2.5, "fiis withdraw": 2.5, "fpis withdrew": 2.5, "fiis withdrew": 2.5,
+    "fpi outflow": 2.5, "fpi selling": 2.5,
     "recession": 2.5,
     "rate hike": 2,
     "inflation surge": 2,
@@ -351,6 +374,13 @@ NEGATORS = (
     # "Trump exempts India from tariffs" is relief, not a tariff hit.
     "exempts",
     "exempted",
+    # "Nifty bucks global AI selloff" — the index defied the move (2026-10-16)
+    "bucks",
+    "bucked",
+    "defies",
+    "defied",
+    "shrugs",
+    "shrugged",
 )
 NEGATOR_WINDOW = 4  # tokens to look back before a keyword
 
@@ -394,6 +424,8 @@ SUBJECT_DEPENDENT_KW = frozenset({
     "fell", "falling", "drop", "drops", "dropped", "decline", "loss", "weak",
     "slowdown", "lower", "underperform", "pressure", "concern", "uncertainty",
     "losing streak", "new lows", "hits a low", "records low",
+    # "US bull market nears fourth anniversary" is not NIFTY (2026-10-16)
+    "bull market", "bear market",
     # opening calls — only an Indian-equity clause carries NIFTY direction
     "open in green", "opens in green", "open in the green", "open higher", "opens higher",
     "open in red", "opens in red", "open in the red", "open lower", "opens lower",
@@ -432,7 +464,7 @@ _FOREIGN_EQUITY_RE = re.compile(
     r"stoxx|asian|european|us stocks|u\.s\. stocks|global stocks|"
     r"china|chinese|hong kong)\b"
     # "US semiconductor shares", "American tech stocks", "U.S. shares"
-    r"|\b(?:us|u\.s\.|american)\s+(?:[a-z-]+\s+){0,2}(?:stocks?|shares|equit(?:y|ies))\b"
+    r"|\b(?:us|u\.s\.|american)\s+(?:[a-z-]+\s+){0,2}(?:stocks?|shares|equit(?:y|ies)|bull market|bear market)\b"
 )
 _INDIAN_EXPLICIT_RE = re.compile(
     r"\b(nifty|sensex|bank ?nifty|dalal street|d-street|bse|nse)\b"
@@ -540,6 +572,9 @@ def _war_escalation(title: str) -> bool:
     return bool(
         m and re.search(_GEO_MARKET_RE, t)
         and not re.search(_DEESCALATION_RE, t)
+        # "Hormuz remains open, 97% of ships cross safely despite Iran attacks" is
+        # reassurance; "pilot recounts cockpit attack" is a retrospective (2026-10-18)
+        and not re.search(r"\b(?:remains? open|reopen\w*|safely|recounts?|recalls?|remembers?|anniversary)\b", t)
         # "port hit by cyclone" is a disaster, not a war event
         and not re.search(r"\b(?:cyclone|storm|typhoon|hurricane|floods?|rains?|earthquake|quake|tsunami)\b", t)
         and not _is_negated(t, m.start())
@@ -790,7 +825,10 @@ SECTOR_WEIGHTS = {
 
 CACHE_KEY_BUNDLE = "news_engine:bundle_v3"
 CACHE_KEY_SECTOR = "news_engine:sector_sentiment_v3"
-CACHE_TTL = 60 * 4  # 4 minutes — refreshes news ~2x faster than the old 8 min
+# Freshness comes from refresh_news_engine (force=True every 3 min). The TTL
+# only decides when a PAGE must fetch every feed itself (seconds): at 4 min one
+# late refresh made the next News/War Room visitor wait (20 Oct 2026).
+CACHE_TTL = 60 * 10
 
 
 # ── Core scoring ─────────────────────────────────────────────────────────────
@@ -826,13 +864,181 @@ def _is_negated(text: str, pos: int) -> bool:
 
 # Negation that FOLLOWS the keyword: "rate cuts are 'off the table'" scored
 # +5 BULLISH on the 2026-10-07 hike day. Checked within the same clause only.
+# "AI stock selloff eases as investors buy on dips" (2026-10-16) read −5 BEAR.
 POST_NEGATORS_RE = re.compile(r"^[^.;:!?\n]{0,30}?\b(off the table|ruled out|unlikely|not likely|on hold)\b")
+# …but only right after the keyword: "open higher as oil eases" is still higher.
+POST_EASE_RE = re.compile(r"^\s+(?:further\s+|sharply\s+|slightly\s+|somewhat\s+)?(eases|eased|abates|abated|subsides|subsided|fades|faded)\b")
 
 
 def _is_post_negated(text: str, end: int) -> bool:
-    return bool(POST_NEGATORS_RE.search(text[end:end + 60]))
+    return bool(POST_NEGATORS_RE.search(text[end:end + 60]) or POST_EASE_RE.search(text[end:end + 30]))
 
 
+# ── Index scope (title-level) ────────────────────────────────────────────────
+# The score is evidence for NIFTY/SENSEX, so a story has to be ABOUT the index
+# to carry a direction. 2026-10-16 audit vs 5,147 Claude reads: 97 of the 272
+# code direction calls were stories with no index effect — single-stock moves
+# ("Bandhan Bank shares jump 8%"), outlook/opinion pieces ("Ahead of Market:
+# 10 things…", "Will Nifty extend…?"), foreign markets ("TSX … rate hike bets")
+# — and falling crude / a firmer rupee read BEARISH from war/outflow words.
+# Stock-specific: shares/results of a company or a small-cap basket, with no
+# market-wide word, no global/sector-wide wording and no index heavyweight.
+_COMPANY_SCOPE_RE = re.compile(
+    r"\b(shares?|stocks?|share price|scrip|q[1-4] results?|q[1-4]fy\d*|net profit|"
+    r"standalone|consolidated|order (?:win|book)|multibaggers?)\b|"
+    r"\b(?:skyrockets?|zooms?|soars?|jumps?|surges?|tanks?|slumps?|plunges?|crash(?:es)?|rall(?:y|ies)|"
+    r"tumbles?|sinks?)\s+(?:up to\s+|over\s+|nearly\s+)?\d+(?:\.\d+)?\s?%"
+)
+_MARKET_WIDE_RE = re.compile(
+    r"^stocks\b|\b(india['’]s|nifty|nifty ?50|sensex|bank ?nifty|dalal street|d-street|markets?|indices|benchmarks?|"
+    r"indian (?:stocks|shares|equit\w+)|broader market|fiis?|fpis?|foreign (?:investors?|portfolio)|"
+    r"domestic investors|mutual funds?|sip|"
+    # global cues and heavy-sector moves are index evidence
+    r"us|u\.s\.|american|asian|asia|wall street|nasdaq|s&p|dow|kospi|nikkei|"
+    r"(?:global|world) (?:stocks|shares|markets?|equit\w+|sell-?off|rout|cues)|"
+    r"(?:chip|chips|ai|tech)[- ]stocks?|sell-?offs?|routs?|"
+    r"(?:it|tech|ai|banking|psu bank|financial) (?:stocks|shares)|bank stocks|rupee|"
+    # NIFTY heavyweights (≈45% of the index)
+    r"reliance|hdfc bank|icici bank|infosys|tcs|hcl ?tech|sbi|state bank|kotak (?:mahindra )?bank|axis bank|l&t|"
+    r"larsen|bharti airtel|airtel)\b"
+)
+# Previews, wraps and commentary: no new market fact of their own.
+_COMMENTARY_RE = re.compile(
+    r"^(ahead of market|weekly market outlook|earnings tracker)|"
+    r"(?:^|:\s*)(will|can|could|is|are|should|does|do)\b[^?:]*\?\s*$|"
+    r"\b(calls? for|urges?|prefers|picks|bullish on|bearish on|points to|may|might|outlook for|"
+    r"decod(?:e|ed|es|ing)|won['’]t (?:materially )?derail)\b|"
+    # "<claim>, says <someone>" / "<claim>, X says"
+    r",\s*(?:says|said|say)\b|\bsays\s*$|\bsays (?:\w+['’]s|research|analysts?|experts?)\b"
+)
+# Commentary by a policy maker is news, not opinion.
+_POLICY_ACTOR_RE = re.compile(
+    r"\b(rbi|reserve bank|governor|mpc|fed|federal reserve|powell|fomc|sebi|finance ministry|"
+    r"finance minister|government|cabinet|opec|fiis?|fpis?)\b"
+)
+# Foreign central banks / currencies / single foreign sectors with no India link.
+_FOREIGN_SCOPE_RE = re.compile(
+    r"\b(boe|bank of england|ecb|boj|bank of japan|tsx|yuan|yen|copper|telecom stocks|"
+    r"singapore|eurozone|uk interest rates|japanese government bond|ukraine)\b"
+)
+_INDIA_LINK_RE = re.compile(
+    r"\b(india|indian|nifty|sensex|rupee|dalal street|d-street|fiis?|fpis?|gift nifty|crude|oil|"
+    r"brent|opec|fed|federal reserve|powell|wall street|nasdaq|s&p|dow|asian|asia)\b"
+)
+# Transmission mechanisms named in the title decide the direction outright.
+_CRUDE_DOWN_RE = re.compile(
+    r"\b(crude(?: oil)?|oil(?: prices?)?|brent|wti)\b[^.;:|\n]{0,25}?\b(dips?|dipped|falls?|fell|"
+    r"slips?|slipped|eases?|eased|ticks? lower|declines?|declined|retreats?|drops?|dropped|"
+    r"slides?|slid|tumbles?|plunges?|plunged|cools?|lower)\b"
+)
+_RUPEE_UP_RE = re.compile(
+    r"\b(?:rupee|indian currency)\b[^.;:|\n]{0,25}?\b(strengthens|jumps|gains|rises|climbs|rallies|recovers|firms|"
+    r"appreciates|surges|opens stronger|rebounds|edges higher|edges up|extends gains)\b|"
+    r"\brupee['’]s (?:sharpest |biggest |best )?(?:rally|gain|rebound)\b"
+)
+# "IMF raises India's FY27 growth forecast to 7%" / "Moody's cuts India growth outlook"
+_GROWTH_UP_RE = re.compile(r"\b(raises?|raised|upgrades?|upgraded|lifts?|ups)\b[^.;:|\n]{0,30}?\bgrowth (?:forecast|outlook|projection|estimate)")
+_GROWTH_DOWN_RE = re.compile(r"\b(cuts?|lowers?|lowered|downgrades?|downgraded|trims?|slashes?)\b[^.;:|\n]{0,30}?\bgrowth (?:forecast|outlook|projection|estimate)")
+_RUPEE_DOWN_RE = re.compile(
+    r"\brupee\b[^.;:|\n]{0,25}?\b(weakens|falls|slips|slumps|drops|depreciates|tumbles|plunges|"
+    r"hits (?:a )?(?:record|fresh|new|all-time) low|record low)\b"
+)
+
+
+_PREVIEW_RE = re.compile(r"^(stock market (?:outlook|today|live)|ahead of market|nifty outlook)")
+
+
+def _lead_subject(t: str, m) -> bool:
+    """The match opens its headline segment ("Crude oil dips…", "X: Rupee
+    jumps…"), not a side note ("Asian stocks drop…, oil edges lower")."""
+    seg_start = max(t.rfind(":", 0, m.start()), t.rfind("|", 0, m.start())) + 1
+    prefix = t[seg_start:m.start()]
+    # "Indian Rupee strengthens…", "RBI measures spark rupee's sharpest rally" — a
+    # short lead-in is fine; a second clause ("Asian stocks drop…, oil edges lower") is not.
+    return not re.search(r"[,;]|\s[-–—]\s|\b(?:as|amid|while|after|but|and|with)\b", prefix) and len(prefix.split()) <= 4
+
+
+# "Sensex, Nifty muted a day after sharp rally…" — a flat session carries no direction.
+_FLAT_INDEX_RE = re.compile(
+    r"(?<!gift )\b(sensex|nifty)\b[^.;:|\n]{0,25}?\b(muted|flat|range-?bound|subdued|unchanged|end flat|close flat)\b"
+)
+# "market value/cap" and "amid a muted market" are not market-wide subjects
+_NOT_MARKET_WIDE_RE = re.compile(r"\bmarket (?:value|cap\w*)\b|\bm-?cap\b|\bamid (?:an? )?\w+ market\b")
+
+
+_DEESCALATION_EVENT_RE = re.compile(
+    r"\b(ceasefire|truce|peace deal|peace stance|peace plan|de-?escalat\w*|"
+    r"not (?:seeking to |looking to |planning to )?attack|will not (?:resume )?(?:military )?strikes?|"
+    r"won['’]t (?:resume )?(?:military )?strikes?|rules? out (?:an? )?(?:attack|strike|military action))"
+)
+
+
+def _deescalation(title: str) -> bool:
+    """A ceasefire / truce / "won't attack" in a region that moves crude or
+    Indian risk appetite — bullish for Indian indices (title only)."""
+    t = (title or "").lower()
+    return bool(_DEESCALATION_EVENT_RE.search(t) and re.search(_GEO_MARKET_RE, t)
+                and not _war_escalation(title)
+                # a truce in trouble is not relief: "…'Energy Truce' Comes Under Cloud",
+                # "Zelenskyy urges U.S. to ensure Russia respects energy ceasefire"
+                and not re.search(r"\b(collapses?|collapsed|breaks? down|violat\w*|ends?|ended|over|cloud|doubts?|"
+                                  r"at risk|threat\w*|fragile|shaky|strain\w*|respects?|urges?|spike|tops)\b", t))
+
+
+def _index_scope(title: str, net: float, top: list) -> float:
+    """Cap ``net`` below the label threshold when the title is not about the
+    index; set the direction when the title names crude/rupee moving."""
+    t = (title or "").lower()
+    crude_down = _CRUDE_DOWN_RE.search(t)
+    rupee_up, rupee_down = _RUPEE_UP_RE.search(t), _RUPEE_DOWN_RE.search(t)
+    # An explicit index move in the title outranks a crude/rupee line beside it.
+    index_move = _INDIAN_EXPLICIT_RE.search(t)
+    crude_down = crude_down if crude_down and _lead_subject(t, crude_down) and not _is_negated(t, crude_down.start(2)) else None
+    rupee_up = rupee_up if rupee_up and _lead_subject(t, rupee_up) else None
+    rupee_down = rupee_down if rupee_down and _lead_subject(t, rupee_down) else None
+    # "Rupee rises to intra-day high, then slips" / "recovers…, but dollar demand persists"
+    if (rupee_up and rupee_down) or ((rupee_up or rupee_down) and re.search(r"\b(but|then)\b", t)):
+        rupee_up = rupee_down = None
+    if (crude_down or rupee_up) and not index_move:
+        for tag in ("-cost spike", "-war escalation"):
+            if tag in top:
+                top.remove(tag)
+        top.insert(0, "+crude falls" if crude_down else "+rupee firms")
+        return max(net, 2.0)
+    if rupee_down and not index_move:
+        top.insert(0, "-rupee weakens")
+        return min(net, -2.0)
+    if re.search(r"\bindia", t) and not index_move:
+        if _GROWTH_UP_RE.search(t) and not _GROWTH_DOWN_RE.search(t):
+            top.insert(0, "+india growth upgrade")
+            return max(net, 2.0)
+        if _GROWTH_DOWN_RE.search(t) and not _GROWTH_UP_RE.search(t):
+            top.insert(0, "-india growth cut")
+            return min(net, -2.0)
+    if _war_escalation(title):
+        return net
+    if _deescalation(title):
+        top.insert(0, "+de-escalation")
+        return max(net, 2.0)
+    scope = None
+    if _COMPANY_SCOPE_RE.search(t) and not _MARKET_WIDE_RE.search(_NOT_MARKET_WIDE_RE.sub(" ", t)):
+        scope = "stock-specific"
+    elif _FLAT_INDEX_RE.search(t):
+        scope = "flat session"
+    elif _COMMENTARY_RE.search(t) and not _POLICY_ACTOR_RE.search(t):
+        scope = "commentary"
+    elif _FOREIGN_SCOPE_RE.search(t) and not _INDIA_LINK_RE.search(t):
+        scope = "foreign market"
+    if scope and abs(net) > 1.5:
+        top.insert(0, f"={scope}")
+        return 1.5 if net > 0 else -1.5
+    return net
+
+
+_NPA_BETTER_RE = re.compile(
+    r"\b(fell|falls?|declin\w*|lower|drops?|dropped|eased?|improv\w*|better|stable|reduc\w*|"
+    r"came down|moderat\w*|down to|down from)\b"
+)
 _FIGURATIVE_DROUGHT_RE = re.compile(r"\b(deal|deals|ipo|ipos|funding|listing|listings)\s+$")
 
 
@@ -858,6 +1064,17 @@ def _score(title: str, summary: str = "") -> tuple:
             # Figurative "deal/IPO drought" is not a rainfall risk (2026-10-09:
             # "Japan Deal Drought Cuts IPO Fundraising" scored −2.5 BEAR).
             hits = [p for p in hits if not _FIGURATIVE_DROUGHT_RE.search(text[max(0, p - 12):p])]
+        if kw in ("npa", "npas", "non-performing asset"):
+            # Bank results quote NPAs every quarter; only a worsening counts
+            # (2026-10-18: "Axis Bank … net profit jumps 38%" read −10 BEAR off
+            # "gross and net NPA ratios fell").
+            hits = [p for p in hits if not _NPA_BETTER_RE.search(text[max(0, p - 60):p + 90])]
+            # A results story's summary always quotes NPA figures — routine, not a signal
+            if re.search(r"\bq[1-4]\b|\bresults?\b|\bquarter", text[:len(title)]):
+                hits = [p for p in hits if p < len(title)]
+        if kw in ("dips", "dip"):
+            # "investors buy on dips" is buying, not a fall (2026-10-16)
+            hits = [p for p in hits if not re.search(r"\bbuy(?:ing)? (?:on|the) $", text[max(0, p - 12):p])]
         if kw in SUBJECT_DEPENDENT_KW:
             hits = [
                 p for p in hits
@@ -941,7 +1158,7 @@ def _score(title: str, summary: str = "") -> tuple:
     # signal — demote them so "13 reasons the Nifty underperformed" can't be
     # mislabelled BULLISH just because the wording mentions gains/recovery.
     if re.search(
-        r"^why\b|explained|reasons why|why did |why the |why nifty|decoded|explainer|"
+        r"(?:^|:\s*)why\b|explained|reasons why|why did |why the |why nifty|decoded|explainer|"
         r"recap|round-?up|here's? why|here's? is |what to expect|things to know|"
         r"morning digest|in 5 years|why the index|has underperformed|"
         r"underperformed|could not deliver",
@@ -958,6 +1175,14 @@ def _score(title: str, summary: str = "") -> tuple:
         title.lower(),
     ):
         net = max(-1.5, min(1.5, net))
+
+    net = _index_scope(title, net, top)
+    # Pre-open previews ("Stock market outlook today, 12 Oct: Sensex, Nifty
+    # prediction…") carry a direction only when the headline itself calls one;
+    # a "positive start" line deep in the cue list is not the story.
+    if summary and abs(net) > 1.5 and _PREVIEW_RE.search(title.lower()) and abs(_score(title)[1]) < 2:
+        top.insert(0, "=preview")
+        net = 1.5 if net > 0 else -1.5
 
     if net >= 2:
         sentiment = "BULLISH"
@@ -983,7 +1208,7 @@ def _relevance(title: str, summary: str = "", cats: tuple = (), secs: tuple = ()
     # A war escalation is market news even when it reads like a casualty
     # story — "Missile strikes Riyadh airport; 12 killed" was dropped by the
     # PERSONAL_ACCIDENT ("killed") noise rule (2026-10-11).
-    if _war_escalation(title):
+    if _war_escalation(title) or _deescalation(title):
         return True, min(95, 60 + 4 * len(cats) + 4 * len(secs))
 
     for _grp, pat in NOISE_OVERRIDE_PATTERNS:

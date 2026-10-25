@@ -131,9 +131,19 @@ def test_page_inventory_is_not_empty():
     assert len(PAGES) > 150, f"only resolved {len(PAGES)} page URLs — walker broke?"
 
 
+# Pages whose correct answer WITHOUT a credential is 503 "not configured".
+# The sweep removes the credential so the result never depends on a real key
+# in .env: url -> env var the view reads.
+UNCONFIGURED_503 = {
+    "/marketdata/upstox/auth/": "UPSTOX_API_KEY",   # optionchain.upstox._creds()
+}
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("url", PAGES)
-def test_page_renders(url, client, django_user_model):
+def test_page_renders(url, client, django_user_model, monkeypatch):
+    if url in UNCONFIGURED_503:
+        monkeypatch.delenv(UNCONFIGURED_503[url], raising=False)
     user = django_user_model.objects.create_user(
         username="url_smoke_admin",
         email="url_smoke@example.com",
@@ -150,6 +160,10 @@ def test_page_renders(url, client, django_user_model):
 
     status = response.status_code
     is_html = "html" in response.headers.get("Content-Type", "")
+
+    if url in UNCONFIGURED_503:
+        assert status == 503, f"{url} without {UNCONFIGURED_503[url]} -> {status}, expected 503"
+        return
 
     if status >= 500:
         pytest.fail(f"{url} -> {status}")
@@ -184,3 +198,39 @@ def test_page_renders(url, client, django_user_model):
         if path and path not in valid:
             missing.append(ref)
     assert not missing, f"{url} references missing static files: {sorted(missing)}"
+
+
+# ── Upstox platform auth: explicit credential behaviour (no key, no network) ──
+
+@pytest.fixture
+def staff_client(client, django_user_model):
+    """Platform Upstox auth is staff-only (tests/test_upstox_platform_oauth.py)."""
+    staff = django_user_model.objects.create_user("upx_staff", password="pw-for-tests-only", is_staff=True)
+    client.force_login(staff)
+    return client
+
+
+def test_upstox_auth_without_api_key_is_503_not_configured(staff_client, monkeypatch):
+    """Missing UPSTOX_API_KEY must answer 503 'not set' — never a redirect with
+    an empty client_id and never an exception."""
+    client = staff_client
+    monkeypatch.delenv("UPSTOX_API_KEY", raising=False)
+    response = client.get("/marketdata/upstox/auth/", follow=False)
+    assert response.status_code == 503
+    assert b"UPSTOX_API_KEY not set" in response.content
+
+
+def test_upstox_auth_with_test_key_redirects_to_upstox_login(staff_client, monkeypatch):
+    """With a (test-only) key the view only builds the authorize URL locally
+    and redirects; no request leaves the process."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from optionchain.upstox import AUTH_URL
+
+    client = staff_client
+    monkeypatch.setenv("UPSTOX_API_KEY", "test-only-upstox-key")
+    response = client.get("/marketdata/upstox/auth/", follow=False)
+    assert response.status_code == 302
+    loc = urlsplit(response["Location"])
+    assert f"{loc.scheme}://{loc.netloc}{loc.path}" == AUTH_URL
+    assert parse_qs(loc.query)["client_id"] == ["test-only-upstox-key"]

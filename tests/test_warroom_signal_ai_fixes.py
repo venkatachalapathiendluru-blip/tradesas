@@ -182,6 +182,9 @@ class TestSignalStateApiTradeAction:
             "marketdata.master_signal_engine.generate_trade_signal_for_index",
             lambda index: self._engine_signal_conf55(),
         )
+        # FII/DII source test, not the paywall (tests/test_live_lock.py): pin the
+        # market closed so this free user isn't locked out between 09:15 and 15:30.
+        monkeypatch.setattr("marketdata.live_lock.market_live_now", lambda now=None: False)
         user = django_user_model.objects.create_user(username="poll_test2", password="pw")
         req = RequestFactory().get("/marketdata/api/signal-state/?index=NIFTY")
         req.user = user
@@ -303,6 +306,8 @@ def test_cache_health_reads_global_markets_v4(monkeypatch):
         "global_markets_v4": {"global_bias": "BULLISH"},
     }
     monkeypatch.setattr("django.core.cache.cache", cache)
+    from optionchain import vix as _V
+
     monkeypatch.setattr(
         "optionchain.data_cache.get",
         lambda index: {
@@ -310,8 +315,9 @@ def test_cache_health_reads_global_markets_v4(monkeypatch):
             "spot": 23650.0,
             "pcr": 0.85,
             "atm_ce": 45.0,
-            "vix": 15.2,
             "max_pain": 23600.0,
+            # current reading with source + observation time (optionchain/vix.py)
+            **_V.payload_fields(_V.reading(15.2, "upstox", _V._clock())),
         },
     )
 

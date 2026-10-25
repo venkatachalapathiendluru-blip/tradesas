@@ -1,7 +1,8 @@
 """
 management command: backtest_strategies
 
-Runs all registered BaseStrategy plugins against 90 days of historical data
+SIMULATION ONLY — not a backtest of the real plugins (see the warning printed by
+handle()). Approximates registered BaseStrategy plugins against 90 days of data
 (NIFTY / BANKNIFTY / SENSEX via yfinance) and prints a performance table.
 
 Usage:
@@ -1067,6 +1068,10 @@ class Command(BaseCommand):
         parser.add_argument("--plugin", type=str, default=None,   help="Run only this plugin slug")
 
     def handle(self, *args, **options):
+        self.stderr.write(self.style.WARNING(
+            "SIMULATION, NOT A BACKTEST OF THE LIVE BOTS: daily bars, re-implemented rules "
+            "(not the real plugins), synthetic PCR (random noise) and randomised option-seller "
+            "outcomes. Do not use these figures as performance evidence or show them to users."))
         days   = options["days"]
         index  = options["index"].upper()
         only   = options["plugin"]

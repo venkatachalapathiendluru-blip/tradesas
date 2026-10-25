@@ -1,6 +1,6 @@
 {# Close → open news window — marketdata/news_since_close.py (display only) #}
 {% with s=since_close %}
-<section class="nw-card nw-sc {{ s.read.direction|lower }}" id="nwSinceClose" aria-label="News from the close to the open">
+<section class="nw-card nw-sc {{ s.read.direction|lower }}" id="nwSinceClose" aria-label="News from the close to the open" data-fold="open" data-fold-sum="{{ s.read.direction|lower|capfirst }} · {{ s.counts.bear }}▼ {{ s.counts.bull }}▲ major stories{% if s.gap_pct is not None %} · implied open {% if s.gap_pct > 0 %}+{% endif %}{{ s.gap_pct|floatformat:2 }}%{% endif %}">
   <div class="nw-card-h">
     <span class="nw-k"><i class="bi bi-moon-stars"></i> {% if s.mode == 'OPENED' %}News that set today's open{% else %}Close → open · what the next open faces{% endif %}</span>
     <span class="nw-pill {% if s.read.direction == 'BULLISH' %}up{% elif s.read.direction == 'BEARISH' %}dn{% else %}warn{% endif %}">{% if s.read.direction == 'BULLISH' %}▲ Bullish open{% elif s.read.direction == 'BEARISH' %}▼ Bearish open{% elif s.read.direction == 'MIXED' %}● Mixed open{% else %}● Flat open{% endif %}</span>

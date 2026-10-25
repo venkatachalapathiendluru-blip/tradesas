@@ -326,7 +326,7 @@ def test_news_paper_true_remains_subject_to_existing_guards(user):
          patch("autotrade.services.engine_weights.get_engine_weight", return_value={"weight": 1}), \
          patch("autotrade.tasks._quote_from_paper_cache", return_value=(105, {
              "instrument_key": "NSE_FO|123", "ltp": 105,
-             "age_s": 1, "provenance": "FRESH_CACHE",
+             "age_s": 1, "provenance": "REAL_LIVE",
          })):
         first = quick_execute(_news_autotrade_request(user, signal, paper=True))
         second = quick_execute(_news_autotrade_request(user, signal, paper=True))

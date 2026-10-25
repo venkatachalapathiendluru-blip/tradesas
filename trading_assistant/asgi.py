@@ -20,12 +20,14 @@ from django.core.asgi import get_asgi_application
 from channels.routing import ProtocolTypeRouter, URLRouter
 from channels.auth import AuthMiddlewareStack
 import accounts.routing
+from trading_assistant.asgi_limits import HttpConcurrencyLimit
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "trading_assistant.settings")
 
 application = ProtocolTypeRouter(
     {
-        "http": get_asgi_application(),
+        # Caps in-flight HTTP requests (= DB connections) — see asgi_limits.
+        "http": HttpConcurrencyLimit(get_asgi_application()),
         "websocket": AuthMiddlewareStack(
             URLRouter(accounts.routing.websocket_urlpatterns)
         ),

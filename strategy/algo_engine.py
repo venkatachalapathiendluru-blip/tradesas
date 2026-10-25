@@ -76,8 +76,8 @@ def run_algo_engine(self):
         except Exception as e:
             logger.error("[ALGO ENGINE] Strategy deployment error: %s", e)
 
-        # Run futures strategy plugins (ORB, VWAP, Wyckoff, SmartMoney)
-        futures_result = "futures runner: skipped"
+        # Option bot plugins (ORB, VWAP, Wyckoff, SmartMoney → CE/PE buys)
+        futures_result = "option bots: skipped"
         try:
             from strategy.futures_runner import run_all_futures_strategies
             futures_result = run_all_futures_strategies()

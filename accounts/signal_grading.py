@@ -71,7 +71,7 @@ def grade_from_trade(sig, trade):
     else:
         # time stop / EOD / manual / trail before T1: neither T1 nor SL
         outcome = "EXPIRED"
-    return {"outcome": outcome, "pnl_pct": ret,
+    return {"outcome": outcome, "pnl_pct": ret, "exit_price": exit_px or None,
             "note": f"{NOTE_TRADE} #{trade.id}: exit {reason} at ₹{exit_px:g}, {ret:+.1f}% blended]"}
 
 
@@ -134,18 +134,18 @@ def grade_from_path(sig, now=None):
     hit_t1 = None
     for ts, p in path:
         if hit_t1 is None and p <= sl:
-            return {"outcome": "LOSS", "pnl_pct": round((sl / entry - 1) * 100, 1),
+            return {"outcome": "LOSS", "pnl_pct": round((sl / entry - 1) * 100, 1), "exit_price": sl,
                     "note": f"{NOTE_PATH}: SL ₹{sl:g} touched {ts.astimezone(IST):%H:%M} (5-min marks)]"}
         if hit_t1 is None and p >= t1:
             hit_t1 = ts
         if hit_t1 is not None and t2 and p >= t2:
-            return {"outcome": "WIN_T2", "pnl_pct": round((t2 / entry - 1) * 100, 1),
+            return {"outcome": "WIN_T2", "pnl_pct": round((t2 / entry - 1) * 100, 1), "exit_price": t2,
                     "note": f"{NOTE_PATH}: T2 ₹{t2:g} touched {ts.astimezone(IST):%H:%M}]"}
     if hit_t1 is not None:
-        return {"outcome": "WIN_T1", "pnl_pct": round((t1 / entry - 1) * 100, 1),
+        return {"outcome": "WIN_T1", "pnl_pct": round((t1 / entry - 1) * 100, 1), "exit_price": t1,
                 "note": f"{NOTE_PATH}: T1 ₹{t1:g} touched {hit_t1.astimezone(IST):%H:%M}]"}
     last = path[-1][1]
-    return {"outcome": "EXPIRED", "pnl_pct": round((last / entry - 1) * 100, 1),
+    return {"outcome": "EXPIRED", "pnl_pct": round((last / entry - 1) * 100, 1), "exit_price": last,
             "note": f"{NOTE_PATH}: neither SL nor T1 by {end:%H:%M}; marked at ₹{last:g}]"}
 
 
@@ -164,18 +164,31 @@ def best_grade(sig, now=None):
 
 
 def apply_grade(sig, grade, keep_previous=True):
-    """Write ``grade`` onto ``sig``; the previous outcome stays in the note."""
+    """Write ``grade`` onto ``sig``; the previous outcome stays in the note.
+
+    ``exit_price`` follows the grade when the grade carries one, so a regrade
+    cannot leave e.g. EXPIRED +2.5 % next to an exit price equal to the stop
+    (S418, 2026-10-13 audit H-2); the replaced exit price is kept in the note.
+    """
     from django.utils import timezone
 
     prev = ""
     if keep_previous and sig.outcome not in ("PENDING", grade["outcome"]):
-        prev = f" (was {sig.outcome} {sig.pnl_pct if sig.pnl_pct is not None else ''})".rstrip()
+        prev = f" (was {sig.outcome} {sig.pnl_pct if sig.pnl_pct is not None else ''}".rstrip()
+        if sig.exit_price is not None and grade.get("exit_price") is not None \
+                and _f(sig.exit_price) != _f(grade["exit_price"]):
+            prev += f" exit ₹{_f(sig.exit_price):g}"
+        prev += ")"
+    fields = ["outcome", "pnl_pct", "resolution_note", "resolved_at"]
     sig.outcome = grade["outcome"]
     sig.pnl_pct = grade["pnl_pct"]
+    if grade.get("exit_price") is not None:
+        sig.exit_price = round(float(grade["exit_price"]), 2)
+        fields.append("exit_price")
     sig.resolution_note = (grade["note"] + prev)[:2000]
     if not sig.resolved_at:
         sig.resolved_at = timezone.now()
-    sig.save(update_fields=["outcome", "pnl_pct", "resolution_note", "resolved_at"])
+    sig.save(update_fields=fields)
 
 
 def is_ungraded(sig, now=None):
@@ -199,8 +212,8 @@ def is_ungraded(sig, now=None):
 # A signal that hit neither stop nor target by its exit time is stored as
 # EXPIRED (the engines, calibration and stages read its pnl_pct). Pages show it
 # by the result it actually had at the exit: in profit = a win, else a loss.
-EXIT_WIN_LABEL = "Profit at exit"
-EXIT_LOSS_LABEL = "Loss at exit"
+EXIT_WIN_LABEL = "Time exit (profit)"
+EXIT_LOSS_LABEL = "Time exit (loss)"
 OUTCOME_LABELS = {"WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit", "LOSS": "SL Hit", "PENDING": "Open"}
 OUTCOME_CSS = {"WIN_T2": "win2", "WIN_T1": "win1", "LOSS": "loss", "PENDING": "active"}
 

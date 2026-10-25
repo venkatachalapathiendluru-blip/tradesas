@@ -11,7 +11,8 @@ Rules:
   * a failed or unavailable funds call never overwrites the stored balance —
     the last known value is shown with its time and the reason;
   * positions are cached briefly per user (Upstox rate limits);
-  * read-only — never places or modifies orders.
+  * read-only — never places or modifies orders (exit actions live in
+    services/broker_exit.py).
 """
 from __future__ import annotations
 
@@ -150,6 +151,47 @@ def fetch_positions(profile):
     return out
 
 
+def fetch_pending_orders(profile):
+    """Orders still waiting at Upstox (target / stop-loss / unfilled limits)."""
+    from autotrade.services.broker_exit import DONE
+
+    key = f"broker_orders:{profile.user_id}"
+    hit = cache.get(key)
+    if hit is not None:
+        return hit
+    try:
+        resp = _svc(profile)._get("/order/retrieve-all")
+    except Exception:  # noqa: BLE001
+        resp = {"status": "error"}
+    if resp.get("status") != "success":
+        code, msg = _reason(resp)
+        out = {"ok": False, "code": code, "message": msg, "rows": []}
+    else:
+        rows = []
+        for o in resp.get("data") or []:
+            if str(o.get("status") or "").lower() in DONE:
+                continue
+            otype = (o.get("order_type") or "").upper()
+            side = (o.get("transaction_type") or "").upper()
+            rows.append({
+                "order_id": o.get("order_id") or "",
+                "instrument_key": o.get("instrument_token") or "",
+                "symbol": o.get("trading_symbol") or o.get("tradingsymbol") or "",
+                "side": side,
+                "order_type": otype,
+                "kind": ("Stop-loss" if otype in ("SL", "SL-M") else "Target" if otype == "LIMIT" else otype.title())
+                        if side == "SELL" else f"Buy {otype.lower()}",
+                "qty": int(o.get("pending_quantity") if o.get("pending_quantity") is not None else o.get("quantity") or 0),
+                "price": float(o.get("price") or 0),
+                "trigger": float(o.get("trigger_price") or 0),
+                "status": o.get("status") or "",
+                "placed": str(o.get("order_timestamp") or "")[11:16],
+            })
+        out = {"ok": True, "code": "", "message": "", "rows": rows}
+    cache.set(key, out, POSITIONS_TTL)
+    return out
+
+
 def fetch_holdings(profile):
     """Demat holdings (shares/ETFs) — separate from F&O positions."""
     key = f"broker_holdings:{profile.user_id}"
@@ -178,6 +220,22 @@ def fetch_holdings(profile):
     return out
 
 
+def _live_watches(profile, orders):
+    """Targets the app watches next to a resting stop; one whose stop is no
+    longer waiting (filled / cancelled in the Upstox app) is dropped."""
+    from autotrade.services import broker_exit as bx
+
+    w = bx.watches(profile.user_id)
+    if not w or not orders.get("ok"):
+        return {k: v["target"] for k, v in w.items()}
+    waiting = {o["order_id"] for o in orders.get("rows") or []}
+    for key, v in list(w.items()):
+        if v.get("sl_order_id") not in waiting:
+            bx._save_watch(profile.user_id, key, None)
+            w.pop(key)
+    return {k: v["target"] for k, v in w.items()}
+
+
 def snapshot(user, force=False):
     """Everything the page's broker card needs, as JSON-safe data."""
     from autotrade.models import AutoTradeProfile
@@ -185,7 +243,10 @@ def snapshot(user, force=False):
     profile = AutoTradeProfile.objects.filter(user=user).first()
     if not is_connected(profile):
         return {"connected": False}
+    if force:
+        cache.delete_many([f"broker_positions:{profile.user_id}", f"broker_orders:{profile.user_id}"])
     funds = refresh_funds(profile, force=force)
+    orders = fetch_pending_orders(profile)
     last = profile.margin_available
     return {
         "connected": True,
@@ -199,5 +260,7 @@ def snapshot(user, force=False):
             ),
         },
         "positions": fetch_positions(profile),
+        "orders": orders,
+        "watches": _live_watches(profile, orders),
         "holdings": fetch_holdings(profile),
     }

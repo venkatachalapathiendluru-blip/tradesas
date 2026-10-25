@@ -178,7 +178,7 @@
   {% endif %}
   <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">VIX</span>
-    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if vix < 14 %}var(--green){% elif vix < 18 %}var(--amber){% else %}var(--red){% endif %};">{{ vix|floatformat:1 }}</span>
+    <span style="font-family:var(--mono);font-size:16px;font-weight:900;color:{% if not vix %}var(--t3){% elif vix < 14 %}var(--green){% elif vix < 18 %}var(--amber){% else %}var(--red){% endif %};">{% if vix %}{{ vix|floatformat:1 }}{% elif vix_info.vix_close_display %}{{ vix_info.vix_close_display }} <small style="font-size:9px;color:var(--t3);">{{ vix_info.vix_close_label }}</small>{% else %}N/A{% endif %}</span>
   </div>
   <div style="background:color-mix(in srgb,var(--text,#FFFFFF) 4%,transparent);border:1px solid var(--b);border-radius:8px;padding:6px 12px;">
     <span style="font-size:9px;color:var(--t3);display:block;margin-bottom:1px;">PCR</span>

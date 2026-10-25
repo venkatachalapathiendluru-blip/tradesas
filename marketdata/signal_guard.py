@@ -252,10 +252,16 @@ def check_cache_health(index: str) -> dict[str, Any]:
             "age_s": age,
             "label": "OI Data",
         }
+        # VIX has its own provenance (optionchain/vix.py): report ITS age and
+        # status, not the chain cache's — the chain can be fresh while VIX is not.
+        from optionchain import vix as _vixmod
+
+        _vf = _vixmod.display_fields(_vixmod.from_payload(dc))
         health["vix"] = {
-            "status": "FRESH" if dc.get("vix") else "MISSING",
-            "age_s": age,
+            "status": {"available": "FRESH", "stale": "STALE"}.get(_vf["vix_status"], "MISSING"),
+            "age_s": _vf["vix_age_s"],
             "label": "VIX",
+            "source": _vf["vix_source"],
         }
         health["max_pain"] = {
             "status": "FRESH" if dc.get("max_pain") else "MISSING",

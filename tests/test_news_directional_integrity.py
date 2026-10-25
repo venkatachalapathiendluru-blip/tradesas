@@ -356,7 +356,6 @@ _BSE_VALUATION_SUMMARY = (
         ("God of War Laufey Pre-Orders Begin: Price, Editions, Release Date And Where To Buy", ""),
         ("Costco's Quarterly Profit Beats Estimates On Tariff Refunds", ""),
         ("US, China Reach Tariff Cuts Covering $60 Billion In Goods, Agriculture Included", ""),
-        ("Oil prices edge lower as Iran says it is open to diplomacy to end the war", ""),
         (
             "Oil Price Today (September 30): Crude oil at $104 as Trump rejects easing Iran "
             "sanctions. What are experts saying?",
@@ -373,6 +372,12 @@ _BSE_VALUATION_SUMMARY = (
 )
 def test_geopolitical_event_without_indian_equity_evidence_scores_zero(title, summary):
     assert _score(title, summary)[:2] == ("NEUTRAL", 0.0)
+
+
+def test_crude_falling_headline_is_bullish_mechanism():
+    # Falling crude is a transmission to Indian indices (India imports ~85 %),
+    # the mirror of the cost-spike rule — the war words beside it don't count.
+    assert _score("Oil prices edge lower as Iran says it is open to diplomacy to end the war")[:2] == ("BULLISH", 2.0)
 
 
 @pytest.mark.parametrize("index", ["Sensex", "Nifty"])

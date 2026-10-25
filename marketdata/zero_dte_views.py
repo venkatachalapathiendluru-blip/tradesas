@@ -170,6 +170,7 @@ def zero_dte_page(request):
     # Pull live data from caches
     spot = 0.0
     vix = 17.0
+    _live_vix = False
     pcr = 1.0
     atm_premium = 0.0
     atm_strike = 0
@@ -183,17 +184,21 @@ def zero_dte_page(request):
         spot = float(oc.get("spot", 0) or oc.get("underlying", 0) or 0)
         pcr = float(oc.get("pcr", 1.0) or 1.0)
         max_pain = float(oc.get("max_pain", 0) or 0)
-        if oc.get("vix"):
+        if oc.get("vix"):          # current reading only (0.0 = stale/unavailable)
             vix = float(oc["vix"])
+            _live_vix = True
     except Exception:
         pass
 
-    try:
-        from marketdata.models_indicators import VIXIndicator
-        row = VIXIndicator.objects.order_by("-date").first()
-        vix = float(row.vix_value) if row else 17.0
-    except Exception:
-        pass
+    # Daily DB value only when there is no current reading — it used to
+    # overwrite the live VIX every time, showing a past value as current.
+    if not _live_vix:
+        try:
+            from marketdata.models_indicators import VIXIndicator
+            row = VIXIndicator.objects.order_by("-date").first()
+            vix = float(row.vix_value) if row else 17.0
+        except Exception:
+            pass
 
     try:
         from marketdata.models import get_index_config

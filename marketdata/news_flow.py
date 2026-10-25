@@ -71,7 +71,8 @@ def summarize(now=None) -> dict:
     """Stable windowed counts + active (still-effective) market drivers."""
     now = now or timezone.now()
     cutoff = now - timedelta(hours=WINDOWS[-1][1])
-    items = list(NewsFlowItem.objects.filter(first_seen__gte=cutoff - timedelta(days=1)))
+    # excerpt (up to 4 kB of article text per row) is never read here.
+    items = list(NewsFlowItem.objects.filter(first_seen__gte=cutoff - timedelta(days=1)).defer("excerpt"))
     items = [i for i in items if (i.published_at or i.first_seen) >= cutoff]
     # One vote per headline: the same story syndicated under different URLs is
     # stored as separate rows and was counted/weighted twice. Exact normalised

@@ -28,7 +28,9 @@ def phase_for(now):
     if trading and 600 <= mins < 900:
         return ("PLAN", "Plan forms at 3:00 PM",
                 "Below is a live preview — the official plan is logged at 3:00 PM.")
-    return ("HOLD", "Holding overnight", "Watch the live global check; act at tomorrow's open.")
+    if trading and mins < 555:
+        return ("HOLD", "Holding overnight", "Watch the live global check; act at today's 9:15 open.")
+    return ("HOLD", "Holding overnight", "Watch the live global check; act at the next open.")
 
 
 def _pct(v, ref):
@@ -214,6 +216,65 @@ def key_levels(plan):
     return out
 
 
+def _expiry_info(plan, now):
+    """Expiry relative to NOW, not to when the plan was computed.
+
+    plan["dte"] is calendar days at 3 PM: a Friday plan for a Monday expiry
+    says 3 — and on Monday the chip still read "3d" and the rule "Expiry in 3
+    days" (19 Oct 2026) while the option expired that day.
+    """
+    try:
+        exp = _dt.datetime.strptime(str(plan.get("expiry") or ""), "%d-%b-%Y").date()
+    except ValueError:
+        return None
+    from marketdata.engine_bias_context import next_open
+
+    today = now.date()
+    nxt = next_open(now)
+    return {
+        "date": exp,
+        "days": (exp - today).days,
+        "today": exp == today,
+        "next_session": exp == nxt and exp != today,
+    }
+
+
+def _expiry_rule(info):
+    if info["today"]:
+        return "Expires today — time decay is fastest now. Exit by 10:30 AM if T1 is not hit; don't carry it into the afternoon."
+    if info["next_session"]:
+        return (f"Expires at the next session ({info['date']:%a %d %b}) — the overnight hold has no time to recover. "
+                "Exit by 10:30 AM if T1 is not hit.")
+    return None
+
+
+def _open_label(code, now):
+    """'Today's open' before 9:15 / during the opening window, else the next
+    session's day ("Tomorrow's" or "Monday's" over a weekend)."""
+    from marketdata.engine_bias_context import next_open
+
+    nxt = next_open(now)
+    if code == "EXIT" or nxt == now.date():
+        return "Today's open"
+    if nxt == now.date() + _dt.timedelta(days=1):
+        return "Tomorrow's open"
+    return f"{nxt:%A}'s open"
+
+
+def session_pivots(index, session_date):
+    """Classic floor pivots from a completed session's daily OHLC, or None."""
+    from marketdata.models import MarketRecord
+
+    r = (MarketRecord.objects.filter(index=index, interval="1d", date=session_date)
+         .values("high", "low", "close").first())
+    if not r or not (r["high"] and r["low"] and r["close"]):
+        return None
+    h, lo, c = float(r["high"]), float(r["low"]), float(r["close"])
+    pp = (h + lo + c) / 3
+    return {"pivot": pp, "resistance": 2 * pp - lo, "support": 2 * pp - h,
+            "resistance_strong": pp + (h - lo), "support_strong": pp - (h - lo)}
+
+
 def _news_caution(side, phase=None, hero=None, levels=None):
     """Display-only: strong news against the overnight call (never changes it),
     with what an option buyer should do about it."""
@@ -239,8 +300,25 @@ def build_view_model(plan, index, now=None):
     hero = build_hero(plan, index, code, logged)
     side = hero["side"] if hero else None
     dte = plan.get("dte")
+    exp = _expiry_info(plan, now)
     evidence = evidence_for(plan, side)
-    levels = key_levels(plan)
+    # Holding / at the open: the next open's pivots come from the session that
+    # just closed. The engine's are from the session BEFORE it (built at 3 PM,
+    # before that day closed) — 19 Oct 2026 the brief showed Thursday's pivot
+    # 22,897 for Monday instead of Friday's 23,061.
+    levels_from = None
+    lv_plan = plan
+    if code in ("HOLD", "EXIT"):
+        try:
+            _sess = last_india_close(now).date()
+            _pv = session_pivots(index, _sess)
+        except Exception:
+            _pv = None
+        if _pv:
+            lv_plan = dict(plan, key_levels=dict(plan.get("key_levels") or {}, **_pv))
+            levels_from = f"Pivots from the {_sess:%a %d %b} close"
+    levels = key_levels(lv_plan)
+    _exp_rule = _expiry_rule(exp) if exp else None
     scenario = scenario_for(plan, side)
     return {
         "phase": {"code": code, "label": label, "hint": hint},
@@ -249,9 +327,16 @@ def build_view_model(plan, index, now=None):
         "scenario": scenario,
         "odds": odds_for(scenario, side),
         "levels": levels,
-        "expiry_tomorrow": bool(hero) and dte is not None and dte <= 1 and not plan.get("is_expiry_day"),
+        "expiry_tomorrow": bool(hero) and (
+            (exp["today"] or exp["next_session"]) if exp
+            else dte is not None and dte <= 1 and not plan.get("is_expiry_day")
+        ),
+        "expiry": exp,
+        "levels_from": levels_from,
+        "open_label": _open_label(code, now),
         # The macro note is already the top alert; don't repeat it in the playbook.
-        "rules": [r for r in (plan.get("risk_rules") or [])
+        "rules": [(_exp_rule if _exp_rule and (r.startswith("Expiry in ") or r.startswith("EXPIRY tomorrow")) else r)
+                  for r in (plan.get("risk_rules") or [])
                   if r and r != ((plan.get("macro_event") or {}).get("note"))
                   # Already holding: "buy only within the entry zone" no longer applies
                   and not (code in ("HOLD", "EXIT") and r.startswith("Buy "))][:6],

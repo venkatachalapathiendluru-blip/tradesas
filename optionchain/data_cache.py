@@ -455,6 +455,9 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
         pcr = 1.0
         max_pain = 0
         vix = 0.0
+        from optionchain import vix as _vixmod
+
+        _vix_upstox = _vixmod.NONE
         spot_change = 0.0
         spot_change_pct = 0.0
         day_open = day_high = day_low = None
@@ -498,7 +501,9 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
                     _mq = _ut.fetch_market_quotes(index)
                     if _mq:
                         spot = _mq.get("spot") or spot
-                        vix = _mq.get("vix", 0.0)
+                        _vix_upstox = _vixmod.reading(
+                            _mq.get("vix"), "upstox", _mq.get("vix_observed_at")
+                        )
                         spot_change = _mq.get("change", 0.0)
                         spot_change_pct = _mq.get("change_pct", 0.0)
                         day_open = _mq.get("open")
@@ -540,14 +545,34 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
         if option_data is None:
             return
 
-        # ── Spot + VIX fallback (NSE allIndices if not got from Upstox) ──
-        if not spot or not vix:
+        # ── Spot fallback (NSE allIndices / yfinance if not got from Upstox) ──
+        if not spot:
             try:
-                spot2, vix2 = _fetch_live_spot_and_vix(index)
+                spot2, _unused_vix = _fetch_live_spot_and_vix(index)
                 spot = spot or spot2
-                vix = vix or vix2
             except Exception:
                 pass
+
+        # ── VIX with provenance (optionchain/vix.py) ─────────────────────────
+        # Newest valid reading among: this refresh's Upstox quote, the NSE
+        # fallback (only consulted when Upstox gave no current VIX), and the
+        # previous payload's reading carried with its ORIGINAL time — so a
+        # failed refresh ages it to "stale" instead of re-stamping it current.
+        _vix_cands = [_vix_upstox]
+        if _vix_upstox.status() != _vixmod.AVAILABLE:
+            try:
+                from optionchain.services import fetch_fallback_vix_reading
+
+                _vix_cands.append(fetch_fallback_vix_reading())
+            except Exception:
+                pass
+        _vix_cands.append(_vixmod.from_payload(_cache.get(index.upper())))
+        _vix_reading = max(
+            (c for c in _vix_cands if c.value is not None),
+            key=lambda c: c.observed_at, default=_vixmod.NONE,
+        )
+        _vix_fields = _vixmod.payload_fields(_vix_reading)
+        vix = _vix_fields["vix"]          # 0.0 unless available (existing "missing" convention)
 
         if not spot:
             return
@@ -757,6 +782,7 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
             unified = unified_compute(
                 spot=spot,
                 vix=float(vix or 15),
+                vix_available=bool(vix),
                 pcr=float(pcr or 1),
                 max_pain=int(max_pain or 0),
                 ce_wall_oi=cwo,
@@ -825,7 +851,7 @@ def _refresh_one(index: str, gen: Optional[int] = None) -> None:
             "change_pct": _pct,
             "prev_close": _pc,
             "atm": atm,
-            "vix": round(vix, 1),
+            **_vix_fields,                 # vix, vix_status, vix_source, vix_observed_at, vix_age_s, vix_last
             "pcr": round(pcr, 2),
             "max_pain": int(max_pain),
             "expiry": expiry,
@@ -969,6 +995,7 @@ def _compute_signal(
         atm=atm,
         pcr=float(pcr or 0),
         vix=float(vix or 15),
+        vix_available=bool(vix),  # 0.0 = stale/unavailable → no VIX vote
         step=step,
         chain_map=chain_map or {},
         max_pain=max_pain or 0,

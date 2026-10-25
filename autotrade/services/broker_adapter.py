@@ -23,17 +23,17 @@ class BrokerAdapter:
 
     # ── core order operations ────────────────────────────────────────────────
 
-    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         """Place a market BUY order; returns broker order_id."""
         raise NotImplementedError
 
-    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         """Place a market SELL order; returns broker order_id."""
         raise NotImplementedError
 
     def place_sl_sell(
         self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
-        product: str = "MIS",
+        product: str = "MIS", tag: str | None = None,
     ) -> str:
         """Place a stop-loss SELL order; returns broker order_id."""
         raise NotImplementedError
@@ -53,6 +53,21 @@ class BrokerAdapter:
         """Return list of open positions."""
         raise NotImplementedError
 
+    def position_qty(self, instrument_key: str) -> int | None:
+        """Net quantity the broker holds in one contract; None when positions
+        are unreadable OR no row lists the contract (a missing row never
+        means flat). Adapters without it raise NotImplementedError."""
+        raise NotImplementedError
+
+    def working_orders(self, instrument_key: str, side: str) -> list | None:
+        """Today's not-yet-terminal orders on one contract and side; None if
+        the order book is unreadable."""
+        raise NotImplementedError
+
+    def order_book(self) -> tuple[bool, list]:
+        """(ok, today's order rows). Adapters without it raise NotImplementedError."""
+        raise NotImplementedError
+
 
 # ── Upstox ──────────────────────────────────────────────────────────────────
 
@@ -64,33 +79,47 @@ class UpstoxAdapter(BrokerAdapter):
         from autotrade.services.upstox_orders import UpstoxOrderService
         return UpstoxOrderService(self.profile.upstox_access_token)
 
-    def _order_id(self, result: dict) -> str:
-        return str(result.get("order_id") or result.get("data", {}).get("order_id") or "")
+    @staticmethod
+    def _order_id(result: dict) -> str:
+        """Broker order id, or "" when the order was definitely not placed
+        (never sent / refused). Raises SubmissionUncertain when the broker may
+        hold it — a timeout or 5xx is not a rejection (audit B1)."""
+        from autotrade.services.order_outcome import UNKNOWN, SubmissionUncertain
+
+        if not isinstance(result, dict):
+            raise SubmissionUncertain("unreadable broker reply")
+        data = result.get("data") if isinstance(result.get("data"), dict) else {}
+        order_id = str(result.get("order_id") or data.get("order_id") or "")
+        if order_id:
+            return order_id
+        if result.get("status") == "success" or result.get("outcome") == UNKNOWN:
+            raise SubmissionUncertain(str(result.get("message") or "accepted without an order id")[:200])
+        return ""
 
     @staticmethod
     def _product_code(product: str) -> str:
         # Upstox v2: "I" = intraday (MIS), "D" = delivery/carry-forward (NRML)
         return "D" if (product or "MIS").upper() == "NRML" else "I"
 
-    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         result = self._service().place_market_buy(
-            instrument_key, qty, product=self._product_code(product)
+            instrument_key, qty, product=self._product_code(product), tag=tag
         )
         return self._order_id(result)
 
-    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         result = self._service().place_market_sell(
-            instrument_key, qty, product=self._product_code(product)
+            instrument_key, qty, product=self._product_code(product), tag=tag
         )
         return self._order_id(result)
 
     def place_sl_sell(
         self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
-        product: str = "MIS",
+        product: str = "MIS", tag: str | None = None,
     ) -> str:
         result = self._service().place_sl_sell(
             instrument_key, qty, trigger_price, limit_price,
-            product=self._product_code(product),
+            product=self._product_code(product), tag=tag,
         )
         return self._order_id(result)
 
@@ -120,6 +149,21 @@ class UpstoxAdapter(BrokerAdapter):
         except Exception:
             return []
 
+    def position_qty(self, instrument_key: str) -> int | None:
+        from autotrade.services.order_outcome import held_quantity
+
+        ok, rows = self._service().get_positions_checked()
+        return held_quantity(rows, instrument_key) if ok else None
+
+    def working_orders(self, instrument_key: str, side: str) -> list | None:
+        from autotrade.services.order_outcome import working_orders
+
+        ok, rows = self.order_book()
+        return working_orders(rows, instrument_key, side) if ok else None
+
+    def order_book(self) -> tuple[bool, list]:
+        return self._service().get_order_book_checked()
+
 
 # ── Kite (Zerodha) ──────────────────────────────────────────────────────────
 
@@ -144,7 +188,7 @@ class KiteAdapter(BrokerAdapter):
             else KiteConnect.PRODUCT_MIS
         )
 
-    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         from kiteconnect import KiteConnect
 
         kite = self._kite()
@@ -165,7 +209,7 @@ class KiteAdapter(BrokerAdapter):
         )
         return str(order_id)
 
-    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         from kiteconnect import KiteConnect
 
         kite = self._kite()
@@ -187,7 +231,7 @@ class KiteAdapter(BrokerAdapter):
 
     def place_sl_sell(
         self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
-        product: str = "MIS",
+        product: str = "MIS", tag: str | None = None,
     ) -> str:
         from kiteconnect import KiteConnect
 
@@ -288,7 +332,7 @@ class DhanAdapter(BrokerAdapter):
             return getattr(DhanHQ, "MARGIN", "MARGIN")
         return DhanHQ.INTRA
 
-    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
@@ -304,7 +348,7 @@ class DhanAdapter(BrokerAdapter):
         )
         return str(result.get("data", {}).get("orderId", ""))
 
-    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS") -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, product: str = "MIS", tag: str | None = None) -> str:
         from dhanhq import dhanhq as DhanHQ
 
         dhan = self._dhan()
@@ -322,7 +366,7 @@ class DhanAdapter(BrokerAdapter):
 
     def place_sl_sell(
         self, instrument_key: str, qty: int, trigger_price: float, limit_price: float,
-        product: str = "MIS",
+        product: str = "MIS", tag: str | None = None,
     ) -> str:
         from dhanhq import dhanhq as DhanHQ
 
@@ -397,7 +441,7 @@ class FyersAdapter(BrokerAdapter):
         # Convert Upstox-style key or plain symbol to Fyers format: NSE:NIFTY26JULCE23500
         return instrument_key if ":" in instrument_key else f"NSE:{instrument_key}"
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, tag: str | None = None) -> str:
         data = {
             "symbol": self._fyers_symbol(instrument_key),
             "qty": qty,
@@ -413,7 +457,7 @@ class FyersAdapter(BrokerAdapter):
         result = self._client().place_order(data=data)
         return str(result.get("id", ""))
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, tag: str | None = None) -> str:
         data = {
             "symbol": self._fyers_symbol(instrument_key),
             "qty": qty,
@@ -429,7 +473,7 @@ class FyersAdapter(BrokerAdapter):
         result = self._client().place_order(data=data)
         return str(result.get("id", ""))
 
-    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float) -> str:
+    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float, tag: str | None = None) -> str:
         data = {
             "symbol": self._fyers_symbol(instrument_key),
             "qty": qty,
@@ -522,13 +566,13 @@ class AngelOneAdapter(BrokerAdapter):
         result = self._smartapi().placeOrder(order)
         return str(result.get("data", {}).get("orderid", ""))
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, tag: str | None = None) -> str:
         return self._angel_order(instrument_key, qty, "BUY")
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, tag: str | None = None) -> str:
         return self._angel_order(instrument_key, qty, "SELL")
 
-    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float) -> str:
+    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float, tag: str | None = None) -> str:
         return self._angel_order(instrument_key, qty, "SELL", "STOPLOSS_LIMIT", limit_price, trigger_price)
 
     def cancel_order(self, order_id: str) -> bool:
@@ -579,7 +623,7 @@ class ICICIBreezeAdapter(BrokerAdapter):
         )
         return breeze
 
-    def place_market_buy(self, instrument_key: str, qty: int) -> str:
+    def place_market_buy(self, instrument_key: str, qty: int, tag: str | None = None) -> str:
         result = self._breeze().place_order(
             stock_code=instrument_key,
             exchange_code="NFO",
@@ -592,7 +636,7 @@ class ICICIBreezeAdapter(BrokerAdapter):
         )
         return str(result.get("Success", {}).get("order_id", ""))
 
-    def place_market_sell(self, instrument_key: str, qty: int) -> str:
+    def place_market_sell(self, instrument_key: str, qty: int, tag: str | None = None) -> str:
         result = self._breeze().place_order(
             stock_code=instrument_key,
             exchange_code="NFO",
@@ -605,7 +649,7 @@ class ICICIBreezeAdapter(BrokerAdapter):
         )
         return str(result.get("Success", {}).get("order_id", ""))
 
-    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float) -> str:
+    def place_sl_sell(self, instrument_key: str, qty: int, trigger_price: float, limit_price: float, tag: str | None = None) -> str:
         result = self._breeze().place_order(
             stock_code=instrument_key,
             exchange_code="NFO",

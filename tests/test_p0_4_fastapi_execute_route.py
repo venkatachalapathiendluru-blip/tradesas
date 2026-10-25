@@ -33,9 +33,13 @@ from autotrade.services.fast_orders import AsyncUpstoxClient, OrderResult
 
 
 @pytest.fixture(autouse=True)
-def _fast_live_bracket_enabled(settings):
-    """These tests pin the fast bracket's mechanics; it is off by default."""
+def _fast_live_bracket_enabled(settings, monkeypatch):
+    """These tests pin the fast bracket's mechanics; it is off by default and
+    blocked in code (live_policy) — both are lifted here only."""
     settings.AUTOTRADE_FAST_LIVE_BRACKET = True
+    from autotrade.services import live_policy
+
+    monkeypatch.delitem(live_policy.BLOCKED_LIVE_PATHS, "fast_engine")
 
 # transaction=True: the engine runs ORM on a loop-free worker thread via
 # sync_to_async (SQLite + TestCase-style transactions lock the table — same

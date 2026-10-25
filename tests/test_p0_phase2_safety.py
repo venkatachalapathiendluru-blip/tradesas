@@ -36,9 +36,13 @@ from autotrade.services import live_readiness as lr
 
 
 @pytest.fixture(autouse=True)
-def _fast_live_bracket_enabled(settings):
-    """These tests pin the fast bracket's mechanics; it is off by default."""
+def _fast_live_bracket_enabled(settings, monkeypatch):
+    """These tests pin the fast bracket's mechanics; it is off by default and
+    blocked in code (live_policy) — both are lifted here only."""
     settings.AUTOTRADE_FAST_LIVE_BRACKET = True
+    from autotrade.services import live_policy
+
+    monkeypatch.delitem(live_policy.BLOCKED_LIVE_PATHS, "fast_engine")
 
 _UTC = _dt.timezone.utc
 _FIXED_NOW = _dt.datetime(2026, 9, 8, 5, 30, 0, tzinfo=_UTC)  # 11:00 IST Tue
@@ -552,10 +556,17 @@ def test_reconcile_recovers_broker_found_order(monkeypatch):
             return _Q()
 
     monkeypatch.setattr("autotrade.models.AutoTrade", _Objects())
-    monkeypatch.setattr(
-        rec, "search_recent_buy",
-        lambda profile, ik, qty: {"order_id": "REC1", "tag": "TA_FAST"},
-    )
+    trade.created_at = _FIXED_NOW
+    trade.user_id = 1
+    monkeypatch.setattr("django.utils.timezone.now", lambda: _FIXED_NOW)
+    # This trade's tagged BUY in today's documented order book, still
+    # working, nothing filled. (A quantity-only match is never adopted.)
+    from autotrade.services.order_outcome import order_tag
+
+    monkeypatch.setattr(rec, "_broker_books", lambda profile: (True, [{
+        "order_id": "REC1", "tag": order_tag("B", trade.id), "instrument_token": "NSE_FO|1",
+        "transaction_type": "BUY", "status": "open", "filled_quantity": 0, "quantity": 65,
+    }], True, []))
     assert rec.reconcile_unknown_submissions() == 1
     assert trade.buy_order_id == "REC1"
     assert trade.execution_state == "ACCEPTED"
@@ -582,7 +593,10 @@ def test_reconcile_leaves_unknown_when_broker_empty(monkeypatch):
             return _Q()
 
     monkeypatch.setattr("autotrade.models.AutoTrade", _Objects())
-    monkeypatch.setattr(rec, "search_recent_buy", lambda *a, **k: None)
+    trade.created_at = _FIXED_NOW
+    trade.user_id = 1
+    monkeypatch.setattr("django.utils.timezone.now", lambda: _FIXED_NOW)
+    monkeypatch.setattr(rec, "_broker_books", lambda profile: (True, [], True, []))
     assert rec.reconcile_unknown_submissions() == 0
     assert trade.execution_state == "UNKNOWN"
 
@@ -805,3 +819,17 @@ def test_claim_cache_failure_fail_closed_and_explicit_ttl(monkeypatch):
     monkeypatch.setattr("django.core.cache.cache", good)
     assert qg.claim_daily_contract(1, "NIFTY", 23650, "CE") is True
     assert good.timeouts[_daily_contract_key(1, "NIFTY", 23650, "CE")] == 172800
+
+
+def test_live_bracket_blocked_in_code_even_with_setting_on(monkeypatch, env):
+    """rev3: AUTOTRADE_FAST_LIVE_BRACKET=True alone no longer re-enables the
+    live bracket (full-qty SL + target SELLs before the BUY fills)."""
+    from autotrade.services import live_policy
+
+    monkeypatch.setitem(live_policy.BLOCKED_LIVE_PATHS, "fast_engine",
+                        "fast-engine live bracket is blocked (test)")
+    monkeypatch.setattr(qg, "get_live_quote", lambda ik, idx: _quote())
+    monkeypatch.setattr(qg, "claim_idempotency", lambda *a, **k: True)
+    r = env.run_engine()
+    assert r.success is False and "blocked" in r.skip_reason
+    assert env.broker["buy"] == env.broker["sl"] == env.broker["target"] == 0

@@ -47,3 +47,42 @@ def test_time_exit_and_fills():
 def test_charges_are_plausible():
     c = round_trip_charges(100 * 65, 110 * 65)
     assert 50 < c < 80
+
+
+# ── robustness verdict ──────────────────────────────────────────────────────
+from backtesting.signal_replay import robustness  # noqa: E402
+
+
+def _trades(per_day, days, start=dt.date(2026, 8, 3)):
+    out, d = [], start
+    for i in range(days):
+        for v in per_day(i):
+            out.append({"date": (d + dt.timedelta(days=i)).isoformat(), "net_rs": v, "pnl_pct": v / 100,
+                        "charges_rs": 50})
+    return out
+
+
+def test_one_good_week_is_not_proven():
+    # 84 trades, positive overall, but the whole first half loses (the 15 Oct case)
+    tr = _trades(lambda i: [-300, -200] if i < 21 else [900, 700], 42)
+    assert sum(t["net_rs"] for t in tr) > 0
+    rb = robustness(tr)
+    assert rb["verdict"] == "NOT PROVEN"
+    assert any(r.startswith("first half") for r in rb["reasons"])
+
+
+def test_consistent_edge_with_enough_data_is_proven():
+    tr = _trades(lambda i: [400, -100], 45)
+    rb = robustness(tr)
+    assert rb["verdict"] == "PROVEN" and rb["reasons"] == [] and rb["sessions"] == 45
+    assert rb["first_half"]["net_rs"] > 0 and rb["second_half"]["net_rs"] > 0
+
+
+def test_too_few_sessions_and_trades_are_named():
+    rb = robustness(_trades(lambda i: [500, 300], 10))
+    assert rb["verdict"] == "NOT PROVEN"
+    assert "20 trades (need 60)" in rb["reasons"] and "10 sessions (need 40)" in rb["reasons"]
+
+
+def test_no_trades():
+    assert robustness([])["verdict"] == "NO DATA"

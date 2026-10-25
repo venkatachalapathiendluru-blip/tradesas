@@ -18,15 +18,19 @@
     <h3>Providers</h3>
     <div class="prov" style="background:transparent;border:none;padding:0;">
       <div class="row">
-        <div><b>NVIDIA NIM</b> (primary)</div>
+        <div><b>NVIDIA NIM</b>{% if health.primary == "nvidia" %} (primary){% else %} — not used{% endif %}</div>
         <div class="mono">
-          {% if health.nvidia.available %}
+          {% if health.primary != "nvidia" %}
+            <span class="health-badge unavailable">● Off</span> · switched off 21 Oct 2026; the loop runs on deterministic rules ({{ health.primary }})
+          {% elif health.nvidia.available %}
             <span class="health-badge ready">● Ready</span>
           {% else %}
             <span class="health-badge unavailable">● Unavailable</span>
           {% endif %}
+          {% if health.primary == "nvidia" %}
           {% if health.nvidia.model %} · {{ health.nvidia.model }}{% endif %}
           {% if health.nvidia.detail %}<span style="color:var(--muted-2);"> — {{ health.nvidia.detail }}</span>{% endif %}
+          {% endif %}
         </div>
       </div>
       <div class="row">

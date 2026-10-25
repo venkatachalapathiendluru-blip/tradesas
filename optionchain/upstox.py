@@ -12,12 +12,13 @@ Data functions:
   - is_authenticated()                 → bool
 
 Instrument keys (Upstox format):
-  NSE_INDEX|Nifty 50 / NSE_INDEX|Nifty Bank / BSE_INDEX|SENSEX / NSE_INDEX|India Vix
+  NSE_INDEX|Nifty 50 / NSE_INDEX|Nifty Bank / BSE_INDEX|SENSEX / NSE_INDEX|India VIX
 """
 
 from __future__ import annotations
 
 import os
+import time
 import math
 import logging
 import datetime
@@ -40,7 +41,10 @@ INDEX_KEY = {
     "BANKNIFTY": "NSE_INDEX|Nifty Bank",
     "SENSEX": "BSE_INDEX|SENSEX",
 }
-VIX_KEY = "NSE_INDEX|India Vix"
+# Exact key from the Upstox instrument master (NSE.json.gz: segment NSE_INDEX,
+# trading_symbol "INDIA VIX"). It was "India Vix", which never returned a
+# quote — VIX then came from a self-referencing cache fallback (2026-10-14).
+VIX_KEY = "NSE_INDEX|India VIX"
 
 STEP_MAP = {"NIFTY": 50, "BANKNIFTY": 100, "SENSEX": 100}
 
@@ -58,13 +62,25 @@ LOT_MAP = {"NIFTY": 65, "BANKNIFTY": 30, "SENSEX": 20}
 
 
 # ── Credentials ───────────────────────────────────────────────────────────────
+_DEV_REDIRECT_URI = "http://127.0.0.1:8002/marketdata/upstox/callback/"
+
+
 def _creds() -> dict:
+    # The localhost callback is a development default only: in production a
+    # missing UPSTOX_REDIRECT_URI stays "" so login refuses with a clear
+    # configuration error instead of sending Upstox a localhost redirect.
+    try:
+        from django.conf import settings
+
+        _prod = bool(getattr(settings, "IS_PRODUCTION", True))
+    except Exception:
+        _prod = True
     return {
         "api_key": os.environ.get("UPSTOX_API_KEY", "").strip(),
         "api_secret": os.environ.get("UPSTOX_API_SECRET", "").strip(),
         "redirect_uri": os.environ.get(
             "UPSTOX_REDIRECT_URI",
-            "http://127.0.0.1:8002/marketdata/upstox/callback/",
+            "" if _prod else _DEV_REDIRECT_URI,
         ).strip(),
     }
 
@@ -214,21 +230,25 @@ def _check_for_invalid_token(response_json: dict) -> bool:
 
 
 # ── Auth URL + code exchange ──────────────────────────────────────────────────
-def auth_redirect_url() -> str:
+def auth_redirect_url(state: Optional[str] = None) -> str:
     c = _creds()
-    return f"{AUTH_URL}?" + urlencode(
-        {
-            "response_type": "code",
-            "client_id": c["api_key"],
-            "redirect_uri": c["redirect_uri"],
-        }
-    )
+    params = {
+        "response_type": "code",
+        "client_id": c["api_key"],
+        "redirect_uri": c["redirect_uri"],
+    }
+    if state:
+        params["state"] = state  # Upstox returns it unchanged to the callback
+    return f"{AUTH_URL}?" + urlencode(params)
 
 
 def exchange_code(code: str) -> Optional[str]:
     c = _creds()
     if not c["api_key"]:
         logger.error("UPSTOX_API_KEY not configured")
+        return None
+    if not c["redirect_uri"]:
+        logger.error("UPSTOX_REDIRECT_URI not configured")
         return None
     try:
         r = requests.post(
@@ -279,7 +299,11 @@ def _headers() -> Optional[dict]:
 def fetch_market_quotes(index: str) -> Optional[dict]:
     """
     Returns dict:
-      {"spot", "change", "change_pct", "open", "high", "low", "prev_close", "vix"}
+      {"spot", "change", "change_pct", "open", "high", "low", "prev_close",
+       "vix", "vix_observed_at"}
+    "vix" is present only when Upstox returned a finite positive VIX quote;
+    "vix_observed_at" is the quote's own time (last_trade_time / timestamp)
+    in epoch seconds, else the time the response was received.
     """
     hdrs = _headers()
     if not hdrs:
@@ -300,16 +324,28 @@ def fetch_market_quotes(index: str) -> Optional[dict]:
             logger.debug("Upstox quotes error: %s", raw)
             return None
 
+        received_at = time.time()
         data = raw.get("data", {})
         result: dict = {}
         for key, val in data.items():
+            if "VIX" in str(key).upper() or str(val.get("instrument_token") or "") == VIX_KEY:
+                from optionchain.vix import epoch_from_provider_ts, validate
+
+                _v = validate(val.get("last_price"))
+                if _v is None:
+                    logger.warning("Upstox VIX quote rejected: last_price=%r", val.get("last_price"))
+                    continue
+                result["vix"] = _v
+                result["vix_observed_at"] = (
+                    epoch_from_provider_ts(val.get("last_trade_time"))
+                    or epoch_from_provider_ts(val.get("timestamp"))
+                    or received_at
+                )
+                continue
             ohlc = val.get("ohlc", {})
             ltp = float(val.get("last_price") or 0)
             if not ltp:
                 continue
-
-            if "Vix" in key or "VIX" in key.upper():
-                result["vix"] = ltp
             else:
                 # Upstox ohlc.close may equal last_price (their API quirk).
                 # Prefer net_change field directly when available.
@@ -515,6 +551,11 @@ def fetch_option_chain(index: str, expiry: str) -> Optional[tuple]:
                     "pe_delta": round(float(pe_g.get("delta") or 0), 4),
                     "vega": round(float(ce_g.get("vega") or 0), 4),
                     "theta": round(float(ce_g.get("theta") or 0), 4),
+                    # Keys the option-chain template reads (theta/gamma columns
+                    # were blank: only "theta" was set). "theta" kept for callers.
+                    "ce_theta": round(float(ce_g.get("theta") or 0), 2),
+                    "pe_theta": round(float(pe_g.get("theta") or 0), 2),
+                    "gamma": round(float(ce_g.get("gamma") or 0), 6),
                     "straddle": round(ce_ltp + pe_ltp, 2),
                     "call_volume": int(ce_md.get("volume") or 0),
                     "put_volume": int(pe_md.get("volume") or 0),

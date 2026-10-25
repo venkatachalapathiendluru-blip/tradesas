@@ -111,9 +111,16 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
     ltp = _ltp_from_cache(trade.index, trade.strike, trade.option_type)
 
     if not trade.paper_trade:
-        from .tasks import _execute_live_market_exit
+        from .services.live_exit import ExitResult
+        from .tasks import _close_trade, _execute_live_market_exit
 
-        _execute_live_market_exit(trade, float(ltp) if ltp else None)
+        _live = _execute_live_market_exit(trade, float(ltp) if ltp else None)
+        if isinstance(_live, ExitResult):
+            # Upstox: the broker confirmed the close — book its fill price
+            # (or leave it unresolved), never a quote or stale mark.
+            _close_trade(trade, _live.exit_price, exit_reason)
+            trade.refresh_from_db(fields=["pnl"])
+            return float(trade.pnl or 0)   # unresolved price: the remainder is not booked
 
     mark_source = None
     if ltp:
@@ -137,7 +144,7 @@ def _close_trade_locally(trade, exit_reason="MANUAL"):
         exit_price = exit_fill(exit_price, {}, exit_reason) or exit_price   # sells at the bid
     remaining_qty = trade.remaining_open_qty()
     pnl = round(
-        float(trade.pnl or 0) + (exit_price - float(trade.entry_price or 0)) * remaining_qty,
+        float(trade.pnl or 0) + (exit_price - trade.pnl_entry_price()) * remaining_qty,
         2,
     )
 
@@ -335,7 +342,11 @@ def close_trade(request, trade_id):
             status=502,
         )
 
-    return JsonResponse({"ok": True, "pnl": pnl, "exit_price": float(trade.exit_price)})
+    return JsonResponse({
+        "ok": True, "pnl": pnl,
+        # None = broker confirmed the close but not its fill price (unresolved)
+        "exit_price": float(trade.exit_price) if trade.exit_price is not None else None,
+    })
 
 
 @login_required
@@ -702,6 +713,57 @@ def broker_account(request):
     return JsonResponse(snapshot(request.user, force=request.GET.get("refresh") == "1"))
 
 
+@login_required
+@require_POST
+def broker_exit_order(request):
+    """/autotrade/api/broker-exit/ — target / stop-loss / exit now / cancel for a
+    position held at Upstox (services/broker_exit.py does every safety check).
+    Body: {action: target|stop|modify|unwatch|exit|cancel, instrument_key,
+    price?, order_id?}"""
+    from .services import broker_exit as bx
+
+    try:
+        body = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Bad request."}, status=400)
+    action = body.get("action")
+    key = str(body.get("instrument_key") or "")
+    profile = AutoTradeProfile.objects.filter(user=request.user).first()
+    try:
+        if not key:
+            raise bx.ExitError("Missing contract.")
+        if action in ("target", "stop"):
+            try:
+                price = float(body.get("price"))
+            except (TypeError, ValueError):
+                raise bx.ExitError("Enter a price.")
+            out = (bx.set_target if action == "target" else bx.set_stop)(profile, key, price)
+        elif action == "modify":
+            try:
+                price = float(body.get("price"))
+            except (TypeError, ValueError):
+                raise bx.ExitError("Enter a price.")
+            out = bx.modify(profile, key, str(body.get("order_id") or ""), price)
+        elif action == "unwatch":
+            bx._svc(profile)
+            out = bx.unwatch(profile, key)
+        elif action == "exit":
+            out = bx.exit_now(profile, key)
+        elif action == "cancel":
+            out = bx.cancel(profile, key, str(body.get("order_id") or ""))
+        else:
+            raise bx.ExitError("Unknown action.")
+    except bx.ExitError as exc:
+        return JsonResponse({"ok": False, "error": str(exc)}, status=400)
+    except bx.ExitUncertain as exc:
+        return JsonResponse({"ok": False, "error": str(exc), "uncertain": True}, status=409)
+    except Exception:  # noqa: BLE001 - never leak a traceback to the page
+        logging.getLogger(__name__).exception("broker exit %s failed for user %s", action, request.user.pk)
+        return JsonResponse({"ok": False, "error": "Something went wrong — check Upstox before retrying."},
+                            status=500)
+    return JsonResponse(out)
+
+
 # ── Order History ─────────────────────────────────────────────────────────────
 
 
@@ -1064,6 +1126,22 @@ def quick_execute(request):
         defaults={"paper_mode": True, "enabled": False},
     )
 
+    # The account's Paper/Live mode (Broker Setup) is the authority. A
+    # per-order "paper": false — a checkbox or a crafted request — can never
+    # turn a Paper account's order into a real one.
+    if not paper and profile.paper_mode:
+        return JsonResponse(
+            {
+                "ok": False,
+                "error": (
+                    "Your account is in Paper mode, so live orders are refused. To trade live, "
+                    "switch the account to Live in Broker Setup once every live requirement is met."
+                ),
+                "step": "broker_setup",
+            },
+            status=409,
+        )
+
     # WAR_ROOM_AUTO respects the profile's confidence floor (HIGH = HIGH
     # signals only, MEDIUM = MEDIUM+HIGH). Manual clicks are never blocked
     # — an explicit human click outranks the setting, same as engine weight.
@@ -1107,6 +1185,16 @@ def quick_execute(request):
         except (IndexError, ImportError):
             pass
     if _is_auto or not paper:
+        from .services.execution_guard import check_exit_monitor
+
+        _em_ok, _em_reason = check_exit_monitor()
+        if not _em_ok:
+            return JsonResponse({"ok": False, "error": _em_reason}, status=503)
+        from .services.buyer_protection import event_entry_gate
+
+        _ev_ok, _ev_reason = event_entry_gate()
+        if not _ev_ok:
+            return JsonResponse({"ok": False, "error": _ev_reason}, status=409)
         _ct_ok, _ct_reason = profile.can_trade()
         if not _ct_ok:
             return JsonResponse({"ok": False, "error": _ct_reason}, status=400)
@@ -1138,6 +1226,19 @@ def quick_execute(request):
     _live_instrument_key = ""
     _live_quote = None
     if not paper:
+        # A live order's stop is explicit and inside the cap every other live
+        # path uses (stop_cap.py) — rejected, never a silent default or a
+        # silently tightened stop (audit B2).
+        if data.get("sl_pct") in (None, ""):
+            return JsonResponse({"ok": False, "error": "A live order needs an explicit stop-loss (sl_pct)."}, status=400)
+        if product_type == "MIS":
+            from .services.stop_cap import MAX_INTRADAY_SL_PCT
+
+            if sl_pct > MAX_INTRADAY_SL_PCT:
+                return JsonResponse(
+                    {"ok": False, "error": f"Stop-loss {sl_pct:g}% is wider than the {MAX_INTRADAY_SL_PCT:g}% intraday cap."},
+                    status=400,
+                )
         _idempotency_key = str(data.get("idempotency_key") or "").strip()
         if not _idempotency_key:
             return JsonResponse({"ok": False, "error": "Idempotency key required."}, status=400)
@@ -1161,9 +1262,9 @@ def quick_execute(request):
     # passed through so the quote gate enforces exact-contract matching.
     entry_meta = {}
     if paper:
-        from .tasks import _quote_from_paper_cache
+        from .tasks import _entry_quote
         _src_ikey = (source_signal.instrument_key if source_signal else None) or None
-        _live_now, entry_meta = _quote_from_paper_cache(
+        _live_now, entry_meta = _entry_quote(
             index, strike, option_type, instrument_key=_src_ikey
         )
         if not _live_now or not entry_meta.get("instrument_key"):
@@ -1321,6 +1422,14 @@ def quick_execute(request):
             status=400,
         )
 
+    # Entry-timing checks (chase / collapsed premium / spread / wall room):
+    # every other live path runs them; manual live did not (audit B2).
+    from .services.buyer_protection import pre_trade_checks
+
+    _bp_ok, _bp_reason = pre_trade_checks(index, strike, option_type, entry_price)
+    if not _bp_ok:
+        return JsonResponse({"ok": False, "error": _bp_reason}, status=409)
+
     if not profile.upstox_access_token:
         return JsonResponse(
             {"ok": False, "error": "Upstox not connected. Go to AutoTrade → Settings to connect."},
@@ -1342,7 +1451,17 @@ def quick_execute(request):
     from .services.upstox_orders import UpstoxOrderService
 
     svc = UpstoxOrderService(profile.upstox_access_token)
-    available = svc.get_available_margin()
+    # Margin from an explicit funds success only — a failed call is not ₹0.
+    from .execution_tasks import _funds_probe_failure
+
+    _funds = svc._get("/user/get-funds-and-margin", {"segment": "SEC"})
+    _funds_fail = _funds_probe_failure(_funds)
+    if _funds_fail:
+        return JsonResponse(
+            {"ok": False, "error": f"Broker funds unavailable ({_funds_fail}) — order not sent."},
+            status=503,
+        )
+    available = float(_funds["data"]["equity"].get("available_margin") or 0)
     if available < cost * 1.25:
         return JsonResponse(
             {
@@ -1352,19 +1471,24 @@ def quick_execute(request):
             status=400,
         )
 
-    result = svc.place_market_buy(
-        instrument_key, qty, product="D" if product_type == "NRML" else "I"
-    )
-    if result.get("status") != "success":
-        err = result.get("errors") or result.get("message", "Order failed")
-        return JsonResponse({"ok": False, "error": str(err)}, status=502)
+    # One live entry per contract at a time, across every live entry path
+    # (services.live_policy): the profile row is locked while the broker,
+    # unsettled live trades (any contract) and open/unsettled trades on this
+    # contract are checked and this request's durable intent is written, so
+    # two concurrent requests can't both reach the broker. The lock is
+    # released before the broker call.
+    from django.db import transaction
 
-    order_id = result.get("order_id") or result.get("data", {}).get("order_id")
-    if not order_id:
-        # Broker accepted the submission but returned no id — the order may or
-        # may not exist. Record an UNKNOWN submission for reconciliation; the
-        # idempotency claim stays PENDING so no blind retry can double-submit.
-        AutoTrade.objects.create(
+    from .services.live_policy import lock_live_entry
+
+    with transaction.atomic():
+        _block = lock_live_entry(profile, index, strike, option_type)
+        if _block:
+            return JsonResponse({"ok": False, "error": _block}, status=409)
+
+        # Durable intent BEFORE the broker call, as the automatic path does, so a
+        # lost reply can always be reconciled and never re-submitted (audit B2).
+        trade = AutoTrade.objects.create(
             user=request.user,
             index=index,
             strike=strike,
@@ -1379,49 +1503,69 @@ def quick_execute(request):
             sl_price=sl_price,
             target_price=target_price,
             t1_price=target1_price,
-            status="BROKER_FAILED",
-            execution_state="UNKNOWN",
+            status="PENDING",
+            execution_state="SUBMITTING",
             idempotency_key=_idempotency_key,
             paper_trade=False,
             signal_ref=signal_ref,
-            notes="uncertain_submission | broker accepted but returned no order id",
+            entry_quote_observed_at=_live_quote.received_at or None,
+            entry_quote_age_s=_live_quote.age_s or 0,
+            entry_quote_source=_live_quote.source or "upstox",
+            entry_quote_provenance="REAL_LIVE",
+            notes=(
+                "One-click live trade via quick-execute | "
+                f"quote_source={_live_quote.source} quote_age_s={_live_quote.age_s:.3f}"
+            ),
         )
+
+    from .services.order_outcome import order_tag
+
+    _buy_tag = order_tag("B", trade.id)
+    trade.notes += f" | tag={_buy_tag}"
+    trade.save(update_fields=["notes"])
+    from .services.live_policy import kill_recheck
+
+    _kill = kill_recheck(request.user.pk)
+    if _kill:
+        trade.status, trade.execution_state = "FAILED", "CANCELLED"
+        trade.notes += f" | {_kill}"
+        trade.save(update_fields=["status", "execution_state", "notes"])
+        return JsonResponse({"ok": False, "error": _kill}, status=409)
+    from .services.broker_adapter import UpstoxAdapter
+    from .services.order_outcome import SubmissionUncertain
+
+    result = svc.place_market_buy(
+        instrument_key, qty, product="D" if product_type == "NRML" else "I", tag=_buy_tag
+    )
+    try:
+        order_id = UpstoxAdapter._order_id(result)
+    except SubmissionUncertain as exc:
+        trade.status, trade.execution_state = "BROKER_FAILED", "UNKNOWN"
+        trade.notes += f" | uncertain_submission | {str(exc)[:200]}"
+        trade.save(update_fields=["status", "execution_state", "notes"])
         return JsonResponse(
             {
                 "ok": False,
-                "error": "Broker accepted the request but did not return an order id. Submitting again is disabled until reconciliation.",
+                "error": "Broker outcome unclear — the order may exist. Submitting again is disabled until reconciliation.",
             },
             status=502,
         )
-    trade = AutoTrade.objects.create(
-        user=request.user,
-        index=index,
-        strike=strike,
-        option_type=option_type,
-        instrument_token=instrument_key,
-        expiry=(source_signal.expiry if source_signal and source_signal.expiry else None),
-        lots=lots,
-        lot_size=lot_size,
-        quantity=qty,
-        product_type=product_type,
-        entry_price=entry_price,
-        sl_price=sl_price,
-        target_price=target_price,
-        t1_price=target1_price,
-        buy_order_id=order_id,
-        status="OPEN",
-        execution_state="ACCEPTED",
-        idempotency_key=_idempotency_key,
-        paper_trade=False,
-        signal_ref=signal_ref,
-        entry_quote_observed_at=_live_quote.received_at or None,
-        entry_quote_age_s=_live_quote.age_s or 0,
-        entry_quote_source=_live_quote.source or "upstox",
-        entry_quote_provenance="REAL_LIVE",
-        notes=(
-            "One-click live trade via quick-execute | "
-            f"quote_source={_live_quote.source} quote_age_s={_live_quote.age_s:.3f}"
-        ),
+    if not order_id:
+        err = result.get("errors") or result.get("message", "Order failed")
+        trade.status, trade.execution_state = "FAILED", "REJECTED"
+        trade.notes += " | BUY rejected by broker"
+        trade.save(update_fields=["status", "execution_state", "notes"])
+        return JsonResponse({"ok": False, "error": str(err)}, status=502)
+
+    trade.buy_order_id = order_id
+    trade.status, trade.execution_state = "OPEN", "ACCEPTED"
+    trade.save(update_fields=["buy_order_id", "status", "execution_state"])
+
+    # Broker-side stop right after the BUY (audit B2: manual live trades had none).
+    from .services.live_protection import PROTECTED, place_entry_stop
+
+    protection = place_entry_stop(
+        UpstoxAdapter(profile), trade, instrument_key, qty, sl_price, product=product_type
     )
     return JsonResponse(
         {
@@ -1429,14 +1573,18 @@ def quick_execute(request):
             "trade_id": trade.id,
             "paper": False,
             "order_id": order_id,
-            "message": f"Live order placed: {index} {strike}{option_type} @ market",
+            "protection": protection,
+            "message": (
+                f"Live order placed: {index} {strike}{option_type} @ market"
+                if protection == PROTECTED
+                else f"Live order placed but its stop is {protection} — see the trade notes"
+            ),
             "entry": entry_price,
             "sl": sl_price,
             "target1": target1_price,
             "target": target_price,
         }
     )
-
 
 @login_required
 @require_GET
@@ -1642,10 +1790,11 @@ def go_live(request):
 
         # Full readiness gate — same checks the execution path enforces
         # (subscription, risk agreement, broker-correct token, kill switch),
-        # so a user can never flip LIVE into a state that silently no-ops.
-        from .services.live_readiness import live_readiness
+        # so a user can never flip LIVE into a state that silently no-ops —
+        # including a connected broker the live order path refuses.
+        from .services.live_readiness import live_switch_readiness
 
-        _ready, _issues = live_readiness(request.user, profile)
+        _ready, _issues = live_switch_readiness(request.user, profile)
         if not _ready:
             first = _issues[0]
             return JsonResponse(
@@ -1694,8 +1843,13 @@ def go_live(request):
         )
     except AutoTradeProfile.DoesNotExist:
         return JsonResponse({"ok": False, "error": "Profile not found"}, status=404)
-    except Exception as e:
-        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+    except Exception:
+        # Internal detail goes to the log, never to the browser.
+        logging.getLogger(__name__).exception("go_live failed for user %s", request.user.id)
+        return JsonResponse(
+            {"ok": False, "error": "Could not switch to Live — still in Paper mode. Try again or contact support."},
+            status=500,
+        )
 
 
 @login_required
@@ -1704,8 +1858,25 @@ def activate_all_algos(request):
     """Enable algo trading + start all paused/stopped deployments."""
     from .models import AutoTradeProfile, StrategyDeployment
 
+    from .views import _has_plan_access
+
+    # Same boundary as the AutoTrade dashboard that hosts this button
+    # (@pro_required: staff, trial or paid) — the API must not be a way round it.
+    if not _has_plan_access(request.user):
+        return JsonResponse(
+            {"ok": False, "error": "AutoTrade needs an active plan or trial.", "step": "subscribe"},
+            status=403,
+        )
     try:
         profile = AutoTradeProfile.objects.get(user=request.user)
+        # can_trade() refuses every entry while the kill switch is on, so
+        # "enabled" would be a false promise; clearing it stays a separate step.
+        if profile.kill_switch:
+            return JsonResponse(
+                {"ok": False, "error": "Kill switch is active — clear it in Settings before enabling AutoTrade.",
+                 "step": "settings"},
+                status=409,
+            )
         profile.enabled = True
         profile.save(update_fields=["enabled"])
 
@@ -1731,8 +1902,9 @@ def activate_all_algos(request):
         )
     except AutoTradeProfile.DoesNotExist:
         return JsonResponse({"ok": False, "error": "Profile not found"}, status=404)
-    except Exception as e:
-        return JsonResponse({"ok": False, "error": str(e)}, status=500)
+    except Exception:
+        logging.getLogger(__name__).exception("activate_all failed for user %s", request.user.id)
+        return JsonResponse({"ok": False, "error": "Could not enable AutoTrade. Try again."}, status=500)
 
 
 @login_required

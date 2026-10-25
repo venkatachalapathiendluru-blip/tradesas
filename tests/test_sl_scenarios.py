@@ -117,8 +117,10 @@ class TestSlScenario:
         assert trade.status == "OPEN"
         assert trade.exit_price is None
 
-    def test_target_hit_closes_with_profit(self, user_and_profile):
-        """LTP >= target → TARGET exit at that LTP, profit booked, refunded."""
+    def test_target_hit_closes_with_profit(self, user_and_profile, monkeypatch):
+        """LTP >= target → TARGET exit at that LTP, profit booked, refunded.
+        (Exit v2 off: with it on, paper rides past T2 — see the runner tests.)"""
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
         user, profile = user_and_profile
         trade = _make_trade(user, entry="105.25", sl="94.73", target="130.00")
         vbal_before = float(profile.virtual_balance)
@@ -171,6 +173,8 @@ class TestSlScenario:
         from autotrade import tasks
 
         monkeypatch.setattr(tasks, "_mtf_tape", lambda index: None)  # no trend → plain T2 exit
+        # exit v2 off (a live trade without EXIT_V2_LIVE): paper always rides past T2
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
         user, profile = user_and_profile
         trade = _make_trade(user, entry="100.00", sl="90.00", target="150.00", t1="120.00")
         _run_check(trade, ltp=125.00)  # T1 books 32
@@ -231,12 +235,30 @@ class TestSlScenario:
         from autotrade import tasks
 
         monkeypatch.setattr(tasks, "_mtf_tape", lambda index: "BULLISH")  # PE position
+        monkeypatch.setattr("autotrade.services.trailing_sl.exit_v2_active", lambda t: False)
         user, _ = user_and_profile
         trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
         _run_check(trade, ltp=118.00)
         _run_check(trade, ltp=132.00)
         assert trade.status == "CLOSED"
         assert trade.exit_reason == "TARGET"
+
+    def test_paper_runner_rides_past_t2_even_against_the_tape(self, user_and_profile, monkeypatch):
+        """Exit v2 (paper): reaching T2 is the trend — the runner rides on its
+        trail instead of closing (21 Oct 2026: SENSEX 74000PE closed at T2
+        ₹399 while the fall ran 3 more hours)."""
+        from autotrade import tasks
+
+        monkeypatch.setattr(tasks, "_mtf_tape", lambda index: "BULLISH")  # PE position, tape disagrees
+        user, _ = user_and_profile
+        trade = _make_trade(user, entry="100.00", sl="90.00", target="130.00", t1="115.00")
+        _run_check(trade, ltp=118.00)
+        _run_check(trade, ltp=132.00)
+        assert trade.status == "OPEN" and float(trade.trailing_sl_price) >= 115.00   # never below T1
+        _run_check(trade, ltp=250.00)
+        _run_check(trade, ltp=215.00)                                           # 12 % below 250 = 220
+        assert trade.status == "CLOSED" and trade.exit_reason == "TRAIL_SL"
+        assert abs(float(trade.pnl) - ((118.00 - 100.00) * 32 + (215.00 - 100.00) * 33)) < 0.01
 
     def test_trail_runs_after_t1_tick(self, user_and_profile, monkeypatch):
         """Continuous trail updates on ticks after the T1 tick (was dead code)."""

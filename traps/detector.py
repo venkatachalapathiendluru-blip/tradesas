@@ -475,6 +475,17 @@ def save_signals(index: str, raw_signals: List[Dict]):
     if not raw_signals:
         return
 
+    # Page views (War Room, Run Now) also call this. Off-session the candles
+    # are the last session's, so a "trap" saved now is a stale BUY shown as
+    # ACTIVE on a weekend/holiday (18 Oct 2026, Sunday). Save only in session.
+    try:
+        from marketdata.holidays import entry_block_reason
+
+        if entry_block_reason():
+            return
+    except Exception:
+        pass
+
     now = timezone.now()
 
     # Expire signals older than 45 min

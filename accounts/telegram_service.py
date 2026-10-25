@@ -30,6 +30,7 @@ import time
 import datetime
 
 import requests as _req
+from optionchain import vix as _vixmod
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,26 @@ _last_update_id = 0
 
 
 # ── Core send functions ────────────────────────────────────────────────────────
+
+
+def _pts(entry, level):
+    """'+55 pts' from entry to level (accounts.signal_pnl); '—' when unknown."""
+    from accounts.signal_pnl import fmt_points, points
+
+    try:
+        return fmt_points(points(float(entry or 0), float(level or 0))) or "—"
+    except (TypeError, ValueError):
+        return "—"
+
+def _vix_txt(payload):
+    """VIX for a message: the current reading to 1 dp, else 'N/A' — a 0 or a
+    stale value is never sent as today's VIX (optionchain/vix.py)."""
+    try:
+        f = _vixmod.display_fields(_vixmod.from_payload(payload))
+        return _vixmod.format_value(f["vix"], f["vix_status"], 1)
+    except Exception:
+        return "N/A"
+
 def send(chat_id, text: str, parse_mode: str = "HTML") -> bool:
     """Send one message. Never raises.
 
@@ -420,11 +441,11 @@ def fmt_entry_signal(alert) -> str:
         f"<b>ENTRY ZONE</b>",
         f"  {_r(entry_lo, 1)} – {_r(entry_hi, 1)}",
         "",
-        f"<b>STOP LOSS:</b>  {_r(sl, 1)}  <i>({pct(sl):.0f}%)</i>",
+        f"<b>STOP LOSS:</b>  {_r(sl, 1)}  <i>({pct(sl):.0f}% · {_pts(entry_mid, sl)})</i>",
         "",
         f"<b>TARGETS</b>",
-        f"  T1 {_r(t1, 1)}  <i>(+{pct(t1):.0f}%)</i>  → Book 50%",
-        f"  T2 {_r(t2, 1)}  <i>(+{pct(t2):.0f}%)</i>  → Exit full",
+        f"  T1 {_r(t1, 1)}  <i>(+{pct(t1):.0f}% · {_pts(entry_mid, t1)})</i>  → Book 50%",
+        f"  T2 {_r(t2, 1)}  <i>(+{pct(t2):.0f}% · {_pts(entry_mid, t2)})</i>  → Exit full",
         "",
         f"<b>CONFIDENCE:</b>  {conf_int}%",
         f"<code>{bar}</code>",
@@ -524,7 +545,7 @@ def fmt_target_hit(alert, level: str, current_price: float) -> str:
             f"<b>INDEX:</b>    {idx}",
             f"<b>POSITION:</b> {strike} {side}",
             f"<b>HIT AT:</b>   {_r(current_price, 1)}",
-            f"<b>GAIN:</b>     +{gain_pct:.1f}%",
+            f"<b>GAIN:</b>     +{gain_pct:.1f}%  ·  {_pts(entry_hi, current_price)}",
             "",
         ]
         + action_lines
@@ -568,14 +589,14 @@ def fmt_setup_summary(index: str, data: dict) -> str:
             f"{be_icon} <b>Bias: {bias}</b>  ·  {cl}  ·  {conf}%",
             "",
             f"  Spot      <b>{_r(data.get('spot', 0), 0)}</b>",
-            f"  VIX       <b>{data.get('vix', 0):.1f}</b>",
+            f"  VIX       <b>{_vix_txt(data)}</b>",
             f"  PCR       <b>{data.get('pcr', 0):.2f}</b>",
             f"  Max Pain  <b>{data.get('max_pain', 0):,}</b>",
             "",
             trade_line,
-            f"  Stop Loss   <b>{_r(sl, 2)}</b>",
-            f"  Target 1    <b>{_r(t1, 2)}</b>",
-            f"  Target 2    <b>{_r(t2, 2)}</b>",
+            f"  Stop Loss   <b>{_r(sl, 2)}</b>  ({_pts(prem, sl)})",
+            f"  Target 1    <b>{_r(t1, 2)}</b>  ({_pts(prem, t1)})",
+            f"  Target 2    <b>{_r(t2, 2)}</b>  ({_pts(prem, t2)})",
             f"  Break-even  <b>{be:,.0f}</b>",
             "",
             f"  🧱 Resistance  <b>{ce_w:,}</b>  ·  🛡 Support  <b>{pe_w:,}</b>",
@@ -613,7 +634,7 @@ def fmt_status(index: str = "NIFTY") -> str:
                 "━" * 24,
                 f"  Spot     <b>{_r(data['spot'], 0)}</b>",
                 f"  ATM      <b>{data['atm']:,}</b>",
-                f"  VIX      <b>{data['vix']:.1f}</b>",
+                f"  VIX      <b>{_vix_txt(data)}</b>",
                 f"  PCR      <b>{data['pcr']:.2f}</b>",
                 f"  Max Pain <b>{data['max_pain']:,}</b>",
                 "",
@@ -910,7 +931,7 @@ def fmt_master_prediction(index: str) -> str:
                 return (
                     f"<b>🔮 {index} Prediction  —  {now_str}</b>\n"
                     f"━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                    f"Spot: <b>{_r(dc.get('spot', 0), 0)}</b>  VIX: <b>{dc.get('vix', 0):.1f}</b>\n"
+                    f"Spot: <b>{_r(dc.get('spot', 0), 0)}</b>  VIX: <b>{_vix_txt(dc)}</b>\n"
                     f"Signal: <b>WAIT</b> — market too neutral, no clear edge.\n"
                     f"PCR {dc.get('pcr', 0):.2f} · Max Pain {dc.get('max_pain', 0):,}\n"
                     f"<i>Try again after 10:30 AM when noise settles.</i>"
@@ -950,13 +971,13 @@ def fmt_master_prediction(index: str) -> str:
         f"",
         f"  Entry  <b>{_r(entry_lo, 1)} – {_r(entry_hi, 1)}</b>",
         f"  SL     <b>{_r(stop_loss, 1)}</b>  ({round((entry_lo - stop_loss) / entry_lo * 100, 0):.0f}% risk)",
-        f"  T1     <b>{_r(t1, 1)}</b>  T2 <b>{_r(t2, 1)}</b>",
+        f"  T1     <b>{_r(t1, 1)}</b> ({_pts((entry_lo + entry_hi) / 2, t1)})  T2 <b>{_r(t2, 1)}</b> ({_pts((entry_lo + entry_hi) / 2, t2)})",
         f"",
         f"  Confidence  <b>{conf_score}%</b> [{conf}]",
         f"  {conf_bar}",
         f"  Grade   {grade_emoji} <b>{grade}</b> — {glabel}",
         f"",
-        f"  Spot {_r(spot, 0)}  ·  VIX {vix:.1f}  ·  PCR {pcr:.2f}  ·  DTE {dte}d",
+        f"  Spot {_r(spot, 0)}  ·  VIX {_vixmod.format_value(vix, sig.get('vix_status', 'available'), 1)}  ·  PCR {pcr:.2f}  ·  DTE {dte}d",
     ]
 
     # 3 scenarios

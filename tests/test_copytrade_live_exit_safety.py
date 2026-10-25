@@ -596,3 +596,66 @@ class TestCopyTradePaperExit:
         assert ct.exit_price == 112.5
         expected_pct = ((112.5 - 150.0) / 150.0) * 100  # -25.0
         assert abs((ct.pnl or 0) - expected_pct) < 0.01
+
+@pytest.mark.django_db
+class TestCopyTradeFollowerStopRetired:
+    """rev3: the follower's broker stop is retired on confirmed evidence
+    BEFORE the exit SELL — a stop left on a flat position sells it short."""
+
+    def _run(self, monkeypatch, ct, adapter, fill_status="FILLED"):
+        from copytrade.tasks import resolve_copied_trades
+        from autotrade.services.order_fill_verifier import FillResult
+
+        _mock_gate(monkeypatch)
+        _mock_quote(monkeypatch)
+        _mock_instrument(monkeypatch)
+        _mock_lot_size(monkeypatch, 65)
+        with patch("autotrade.services.broker_adapter.get_broker_adapter", return_value=adapter), \
+             patch("autotrade.services.order_fill_verifier.verify_fill",
+                   return_value=FillResult(order_id="SELL_1", status=fill_status, filled_qty=65,
+                                           fill_price=200.0)), \
+             patch("autotrade.services.quote_gate.claim_idempotency", return_value=True):
+            resolve_copied_trades()
+        ct.refresh_from_db()
+
+    def _adapter(self, cancel_ok=True, book_status=None):
+        from unittest.mock import MagicMock
+
+        adapter = MagicMock()
+        calls = []
+        adapter.cancel_order.side_effect = lambda oid: calls.append(("cancel", oid)) or cancel_ok
+        adapter.place_market_sell.side_effect = lambda *a, **k: calls.append(("sell", a[0])) or "SELL_1"
+        rows = [{"order_id": "FSL-1", "status": book_status}] if book_status else []
+        adapter.order_book.return_value = (True, rows)
+        adapter.calls = calls
+        return adapter
+
+    def test_stop_cancelled_before_the_sell(self, monkeypatch, copied_trade_setup, resolved_signal):
+        ct = _make_live_copied_trade(copied_trade_setup)
+        ct.sl_order_id = "FSL-1"
+        ct.save(update_fields=["sl_order_id"])
+        adapter = self._adapter(cancel_ok=True)
+        self._run(monkeypatch, ct, adapter)
+        assert adapter.calls == [("cancel", "FSL-1"), ("sell", "NSE_FO|46341")]
+        assert ct.sl_order_id == ""
+        assert ct.status == "closed" and ct.exit_execution_state == "FILLED"
+
+    def test_stop_cancel_unconfirmed_sends_no_sell(self, monkeypatch, copied_trade_setup, resolved_signal):
+        ct = _make_live_copied_trade(copied_trade_setup)
+        ct.sl_order_id = "FSL-1"
+        ct.save(update_fields=["sl_order_id"])
+        adapter = self._adapter(cancel_ok=False, book_status="trigger pending")
+        self._run(monkeypatch, ct, adapter)
+        adapter.place_market_sell.assert_not_called()
+        assert ct.sl_order_id == "FSL-1" and ct.status == "open"
+        assert ct.exit_execution_state == "FAILED" and "not cancelled" in ct.resolution_note
+
+    def test_stop_already_executed_sends_no_sell(self, monkeypatch, copied_trade_setup, resolved_signal):
+        ct = _make_live_copied_trade(copied_trade_setup)
+        ct.sl_order_id = "FSL-1"
+        ct.save(update_fields=["sl_order_id"])
+        adapter = self._adapter(cancel_ok=False, book_status="complete")
+        self._run(monkeypatch, ct, adapter)
+        adapter.place_market_sell.assert_not_called()
+        assert ct.status == "open" and ct.exit_execution_state == "UNKNOWN"
+        assert "executed" in ct.resolution_note

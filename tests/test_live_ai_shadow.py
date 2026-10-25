@@ -286,7 +286,9 @@ def test_failover_primary_then_local_then_rules(monkeypatch):
         return _fail_outcome(provider)
 
     monkeypatch.setattr("marketdata.live_ai_shadow._shadow_call", _shadow_call)
-    with override_settings(CAI_ALLOW_LOCAL_FALLBACK=True):
+    # Pin the primary: the chain is what is under test, not today's .env choice
+    # (NVIDIA was switched off in .env on 21 Oct 2026).
+    with override_settings(CAI_ALLOW_LOCAL_FALLBACK=True, CAI_PRIMARY_PROVIDER="nvidia"):
         obs = analyze_with_chain(_rapid_event(), {"evidence": {}, "provenance": {}})
     assert calls == ["nvidia", "local"]
     assert obs["provider"] == "rules"

@@ -64,7 +64,10 @@ def compute_sniper_levels():
 
 
 def track_outcomes():
-    call_command("track_signal_outcomes", verbosity=0)
+    # track_signal_outcomes graded the retired option_reversal app's signals and
+    # was removed with it (fd689ed); the step failed every evening since.
+    # TradeSignal outcomes are resolved by accounts.resolve_signal_outcomes (15:35).
+    print("    reversal outcome tracking retired — TradeSignal outcomes resolve at 15:35 via Celery")
 
 
 def generate_trade_plan():

@@ -19,6 +19,7 @@ import datetime
 import logging
 
 import pytz
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -537,8 +538,15 @@ def discover_patterns(index: str, days: int = 90, min_occurrences: int = 3) -> l
     return candidates[:20]
 
 
-def build_pattern_bundle(index: str, days: int = 90, min_occurrences: int = 3) -> dict:
-    """Wrapper used by the AI reasoning prompt for pattern discovery."""
+def build_pattern_bundle(index: str, days: int = 90, min_occurrences: int | None = None) -> dict:
+    """Wrapper used by the AI reasoning prompt for pattern discovery.
+
+    Cohorts need ``CAI_PATTERN_MIN_N`` signals (default 20). At 3 the AI wrote
+    findings from 4-9 signal cohorts ("11h bucket 0% win, n=4") — 276
+    findings, none validated by 20 Oct 2026; a 4-signal win rate is noise.
+    """
+    if min_occurrences is None:
+        min_occurrences = int(getattr(settings, "CAI_PATTERN_MIN_N", 20))
     return {
         "index": index,
         "window_days": days,

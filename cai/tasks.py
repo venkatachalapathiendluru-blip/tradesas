@@ -27,6 +27,15 @@ def run_session_audit(self, session_date=None, index="ALL", trigger="SCHEDULED")
     runs = analytics.run_session_audit(
         session_date=session_date, index=index, trigger=trigger
     )
+    # Scheduled run: also audit recent sessions that were missed (machine or
+    # Celery down at 16:10). Manual / dated runs audit only what was asked.
+    if session_date is None and trigger == "SCHEDULED" and index == "ALL" and runs:
+        try:
+            for d in analytics.missed_audit_sessions(runs[0].session_date):
+                logger.info("cai: catch-up audit for missed session %s", d)
+                runs += analytics.run_session_audit(session_date=d, index="ALL", trigger="SCHEDULED")
+        except Exception:  # noqa: BLE001 — catch-up must never break the day's audit
+            logger.exception("cai: catch-up audit failed")
     task_id = getattr(getattr(self, "request", None), "id", "") or ""
     if task_id and runs:
         from cai.models import AIAuditRun

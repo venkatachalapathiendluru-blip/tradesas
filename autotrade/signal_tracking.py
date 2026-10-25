@@ -54,6 +54,8 @@ _DISPLAY_LABELS = {
     "HARMONICS": "Harmonics",
     "OCCHAIN": "Option Chain",
     "NEWS": "News",
+    # Signal row deleted or unreadable — never relabelled as TREND (C-2)
+    "UNKNOWN": "Unknown engine",
 }
 
 _WIN_OUTCOMES = ("WIN_T1", "WIN_T2")
@@ -126,8 +128,9 @@ _TS_SOURCE_CACHE: dict = {}
 
 
 def _tradesignal_source(ref: str) -> str:
-    """strategy_source of a TradeSignal ref (immutable → memoised; a failed
-    lookup falls back to TREND and is not cached)."""
+    """strategy_source of a TradeSignal ref (immutable → memoised). A failed
+    lookup is UNKNOWN and not cached; a missing row or blank source is UNKNOWN
+    (it used to read as TREND, mislabelling deleted signals' trades — C-2)."""
     hit = _TS_SOURCE_CACHE.get(ref)
     if hit:
         return hit
@@ -140,8 +143,8 @@ def _tradesignal_source(ref: str) -> str:
             .first()
         )
     except Exception:
-        return "TREND"
-    src = _norm_source(src or "TREND")
+        return "UNKNOWN"
+    src = _norm_source(src) if str(src or "").strip() else "UNKNOWN"
     if len(_TS_SOURCE_CACHE) < 20000:
         _TS_SOURCE_CACHE[ref] = src
     return src

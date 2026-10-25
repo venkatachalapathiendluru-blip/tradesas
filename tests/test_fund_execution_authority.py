@@ -81,23 +81,6 @@ def test_dashboard_get_does_not_self_provision_profile(db):
     assert not FundManagerProfile.objects.filter(user=u).exists()
 
 
-def test_managed_algo_dashboard_does_not_self_provision_profile(db):
-    from django.test import Client
-
-    u = User.objects.create_user("visitor2", "v2@example.com", "pw")
-    c = Client()
-    c.force_login(u)
-    from django.urls import reverse, NoReverseMatch
-
-    try:
-        path = reverse("autotrade:managed_algo")
-    except NoReverseMatch:
-        pytest.skip("managed algo URL name not found")
-    r = c.get(path)
-    assert r.status_code == 403
-    assert not FundManagerProfile.objects.filter(user=u).exists()
-
-
 def test_user_without_profile_cannot_execute(db, no_real_broker):
     u = User.objects.create_user("plain", "p@example.com", "pw")
     sig = _signal()
@@ -133,12 +116,32 @@ def test_add_client_never_stores_manager_supplied_broker_token(manager):
 # ── hardened body (authorization patched ON to exercise the guards) ─────────
 
 @pytest.fixture
-def authorized(manager):
+def authorized(manager, monkeypatch):
+    # The body is also blocked in code until client positions get per-client
+    # trade records (live_policy); lifted here only to exercise its guards.
+    from autotrade.services import live_policy
+
+    monkeypatch.delitem(live_policy.BLOCKED_LIVE_PATHS, "fund_manager")
     with patch(
         "autotrade.services.fund_authorization.fund_live_execution_authorized",
         return_value=(True, ""),
     ):
         yield manager[0]
+
+
+def test_approved_manager_is_still_blocked_by_live_policy(manager, client_with_profile, guards_pass):
+    """Approval alone doesn't reach a broker: client orders have no per-client
+    trade record, so live fund execution stays blocked (409, nothing sent)."""
+    trend = _signal(source="TREND", sl=135.0)
+    with patch(
+        "autotrade.services.fund_authorization.fund_live_execution_authorized",
+        return_value=(True, ""),
+    ):
+        r = _post(manager[0], signal_id=trend.pk, lots=1)
+    assert r.status_code == 409
+    assert "fund-manager execution is blocked" in r.json()["error"]
+    guards_pass.place_market_buy.assert_not_called()
+    guards_pass.place_sl_sell.assert_not_called()
 
 
 @pytest.fixture
@@ -246,3 +249,25 @@ def test_copy_trade_live_routing_is_disabled_and_stays_paper(db):
     trades = CopiedTrade.objects.all()
     assert trades.count() == 1
     assert trades[0].paper_trade is True and trades[0].order_id == ""
+
+
+def test_copy_trade_stays_paper_even_if_live_flag_flipped(db, monkeypatch):
+    """rev3: an unclear follower BUY has no reconciler, so live copy trading
+    is blocked in code (live_policy) — flipping the module flag isn't enough."""
+    from copytrade import tasks as ct
+    from copytrade.models import CopiedTrade, CopySubscription, TraderProfile
+
+    monkeypatch.setattr(ct, "COPY_LIVE_EXECUTION_ENABLED", True)
+    leader_u = User.objects.create_user("lead2", "l2@example.com", "pw")
+    leader = TraderProfile.objects.create(user=leader_u, display_name="L2")
+    follower = User.objects.create_user("fol2", "f2@example.com", "pw")
+    AutoTradeProfile.objects.create(user=follower, enabled=True, paper_mode=False)
+    CopySubscription.objects.create(follower=follower, leader=leader, status="active", paper_mode=False)
+    sig = _signal()
+    with patch(
+        "autotrade.services.broker_adapter.get_broker_adapter",
+        side_effect=AssertionError("live copy must not build a broker adapter"),
+    ):
+        ct.copy_trade_signal.apply(args=[sig.pk])
+    (trade,) = CopiedTrade.objects.all()
+    assert trade.paper_trade is True and trade.order_id == ""

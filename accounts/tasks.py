@@ -91,7 +91,7 @@ def generate_trade_signals(rapid=False, index=None):
     retry_jitter=True,
 )
 def send_telegram_alerts():
-    """Send latest HIGH-confidence signals to all subscribed Telegram users."""
+    """Send the latest official calls to all subscribed Telegram users."""
     from .models import TradeSignal, UserProfile, Subscription
     from django.utils import timezone
     from datetime import timedelta
@@ -101,15 +101,21 @@ def send_telegram_alerts():
         logger.info("TELEGRAM_BOT_TOKEN not set — skipping Telegram delivery")
         return
 
-    # Latest unsent HIGH signals
+    # Latest unsent official calls — one open call per index, callable engines
+    # only (accounts.official_call). Was: every HIGH signal of any engine,
+    # shadow engines included; the HIGH label did not predict outcomes.
     cutoff = timezone.now() - timedelta(minutes=25)
     signals = TradeSignal.objects.filter(
-        confidence="HIGH",
+        direction__in=["CE", "PE"],
         is_sent_telegram=False,
         generated_at__gte=cutoff,
     ).exclude(reason__startswith="[DUP-CONTRACT #")   # same contract already alerted
+    from .official_call import _callable_engines, is_official
 
-    if not signals.exists():
+    _engines = _callable_engines()
+    signals = [s for s in signals if is_official(s, _engines)]
+
+    if not signals:
         return
 
     # Recipients = linked private chats of users with an ACTIVE plan (or admins)
@@ -127,6 +133,12 @@ def send_telegram_alerts():
         if not chat_ids:
             continue                      # nobody follows this index; stays unsent until the cutoff
         msg = fmt_signal_row(signal, f"{source_label(signal.strategy_source)} ({signal.strategy_source} · {signal.signal_type})")
+        try:   # what the other engines say (display only — official_call.consensus_map)
+            from .official_call import consensus_for, consensus_text
+
+            msg += f"\n🧭 {consensus_text(consensus_for(signal))}"
+        except Exception:
+            logger.warning("telegram: consensus line failed for signal %s", signal.id, exc_info=True)
         delivered = 0
         from .sharing_risk import watermark_tag
         from .telegram_format import apply_watermark
@@ -563,6 +575,9 @@ def resolve_signal_outcomes():
             # ~0 by expiry when the strategy's actual max loss was the SL (~25%).
             if outcome == "LOSS":
                 exit_val = max(close_val, float(sig.stop_loss or 0))
+            elif outcome == "WIN_T2":
+                # Symmetric with the loss rule: a resting T2 order exits at T2.
+                exit_val = min(close_val, float(sig.target2))
             else:
                 exit_val = close_val
 
@@ -702,11 +717,14 @@ def track_live_signal_outcomes():
     _in_opening_range = now_ist.hour == 9 and now_ist.minute < 55
 
     today = now_ist.date()
+    # NIGHTPLAN is an overnight hold: resolve_signal_outcomes leaves it PENDING
+    # on its own day and settles it after the next session. Tracking it live
+    # booked S433 (13 Oct 2026) as WIN_T1 +42% at 14:35 the same afternoon.
     pending = TradeSignal.objects.filter(
         generated_at__date=today,
         outcome="PENDING",
         direction__in=["CE", "PE"],
-    )
+    ).exclude(strategy_source="NIGHTPLAN")
     if not pending.exists():
         return "No PENDING signals today"
 
@@ -738,7 +756,7 @@ def track_live_signal_outcomes():
                 outcome = "WIN_T2"
                 resolution_note = (
                     f"T2 HIT LIVE at {now_str}: LTP ₹{live_ltp:.0f} ≥ T2 ₹{sig.target2:.0f}. "
-                    f"P&L: +{_pl(live_ltp):.1f}%"
+                    f"Booked at T2. P&L: +{_pl(min(live_ltp, sig.target2)):.1f}%"
                 )
             elif live_ltp >= sig.target1:
                 outcome = "WIN_T1"
@@ -771,6 +789,11 @@ def track_live_signal_outcomes():
                     exit_ltp = (
                         sig.stop_loss
                     )  # exit at SL, not the live LTP which may be below SL
+                elif outcome == "WIN_T2":
+                    # Same resting-order assumption as the stop: a T2 sell order
+                    # fills at T2, not at whatever later price the tracker saw.
+                    # 15 Oct 2026 #457: T2 ₹328 was booked at ₹529 (+141.8 %).
+                    exit_ltp = min(live_ltp, float(sig.target2))
                 else:
                     exit_ltp = live_ltp
                 pnl = signal_pnl_pct(sig.entry_lo, sig.entry_hi, round(exit_ltp, 1))   # from the STORED (1-dp) exit price
@@ -908,16 +931,22 @@ def _record_event_move(today):
 @shared_task(name="accounts.cleanup_old_signals")
 def cleanup_old_signals():
     """
-    Run daily at 4:00 PM IST — keep last 7 days of signals, delete older rows.
-    Prevents unbounded DB growth as the platform scales to 100K users.
+    Run daily at 4:00 PM IST — delete signals older than RETAIN_SIGNALS_DAYS
+    (default 365; 0 = keep all). Signals are platform-wide (~10 a day), not
+    per user; the old hardcoded 7 days erased the backtest/track-record
+    history and orphaned AutoTrade.signal_ref links.
     """
     from .models import TradeSignal
+    from django.conf import settings
     from django.utils import timezone
     from datetime import timedelta
 
-    cutoff = timezone.now() - timedelta(days=7)
+    days = int(getattr(settings, "RETAIN_SIGNALS_DAYS", 365) or 0)
+    if days <= 0:
+        return "Signal retention disabled — nothing deleted"
+    cutoff = timezone.now() - timedelta(days=days)
     deleted, _ = TradeSignal.objects.filter(generated_at__lt=cutoff).delete()
-    logger.info(f"Cleanup: deleted {deleted} signals older than 7 days")
+    logger.info(f"Cleanup: deleted {deleted} signals older than {days} days")
     return f"Deleted {deleted} old signals"
 
 
@@ -1205,8 +1234,14 @@ def run_all_backtests():
                 "trades": result.get("total_trades", 0),
                 "run_id": run.pk if run else None,
             }
-            # Cache win rate for signal engine (7-day TTL, refreshed weekly)
-            cache.set(f"backtest_wr_{idx}", acc / 100, timeout=7 * 24 * 3600)
+            # Cache win rate (signal-engine context, 7-day TTL). A run with no
+            # trades is a data failure, not a 0 % strategy: 18 Oct 2026 ran
+            # with the network down and cached 0.0 for SENSEX/BANKNIFTY.
+            if result.get("total_trades"):
+                cache.set(f"backtest_wr_{idx}", acc / 100, timeout=7 * 24 * 3600)
+            else:
+                logger.warning("Backtest %s: no trades — win rate not cached", idx)
+                continue
             logger.info("Backtest %s: %.1f%% win rate cached", idx, acc)
         except Exception as e:
             logger.error("Backtest failed [%s]: %s", idx, e)
@@ -1274,9 +1309,10 @@ def run_single_backtest(index: str, days: int = 90):
 
         cache.set(f"backtest:result:{index}:{days}", result, timeout=3600)
         cache.set(f"backtest:run_id:{index}:{days}", run.pk, timeout=3600)
-        cache.set(
-            f"backtest_wr_{index}", result["accuracy_pct"] / 100, timeout=7 * 24 * 3600
-        )
+        if result.get("total_trades"):   # no trades = data failure, not 0 % (see run_all_backtests)
+            cache.set(
+                f"backtest_wr_{index}", result["accuracy_pct"] / 100, timeout=7 * 24 * 3600
+            )
         return {"run_id": run.pk, "accuracy": result["accuracy_pct"]}
     except Exception as e:
         run.status = "FAILED"
@@ -1781,8 +1817,15 @@ def db_backup():
             logger.warning("[BACKUP] %s", result["error"])
             return result
 
-        # Prune: keep last 30 files
-        backups = sorted(backup_dir.iterdir(), key=lambda p: p.stat().st_mtime)
+        # Prune: keep the last 30 NIGHTLY files of this backend's series only.
+        # Manual snapshots (db_before_*, pg_before_*, env backups) and the other
+        # backend's files share this folder and were being pruned by age with
+        # them (24 Oct 2026) — never touched now.
+        import re as _re
+
+        _nightly = _re.compile(r"^db_\d{8}\.sqlite3$" if "sqlite3" in engine else r"^db_\d{8}\.sql\.gz$")
+        backups = sorted((p for p in backup_dir.iterdir() if p.is_file() and _nightly.match(p.name)),
+                         key=lambda p: p.stat().st_mtime)
         to_delete = backups[:-30] if len(backups) > 30 else []
         for old in to_delete:
             old.unlink(missing_ok=True)

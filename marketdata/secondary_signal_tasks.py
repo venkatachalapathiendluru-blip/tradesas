@@ -408,6 +408,46 @@ def _counter_trend_chase_blocked(index, side):
     return False
 
 
+def day_direction_blocks(index, side, strategy_source=""):
+    """No CE on a red day, no PE on a green day (spot vs today's open).
+
+    The tape/tide/hour-momentum guards look at the last 5–60 min, so a bounce
+    inside a falling day passes them all. 2026-10-19: NIFTY open 23,151 →
+    close 22,889; TREND/OCCHAIN/SMARTMONEY bought CE at 09:40–10:50 on bounces
+    0.2–0.6% below the open — 5 of 5 stopped out. Review of 93 resolved signals
+    (8–19 Oct): against the day by ≥0.15% → 0/10 wins, −106%; with the day →
+    56% wins, +585%. Shared by TREND (accounts.signal_engine) and
+    gate_allows_signal. Missing data -> not blocked (the other layers apply).
+    """
+    from django.conf import settings
+
+    mode = getattr(settings, "DAY_DIRECTION_GUARD_MODE", "on")
+    if mode not in ("on", "shadow"):
+        return False
+    pct_min = float(getattr(settings, "DAY_DIRECTION_GUARD_PCT", 0.15))
+    try:
+        from optionchain.data_cache import get as _dc_get
+
+        live = _dc_get(index) or {}
+        spot = float(live.get("spot") or 0)
+        day_open = float(live.get("day_open") or 0)
+        if not spot or not day_open:
+            return False
+        from_open = (spot / day_open - 1) * 100
+    except Exception as exc:
+        logger.debug("[DAY-DIRECTION] skipped for %s: %s", index, exc)
+        return False
+    against = from_open <= -pct_min if side == "CE" else from_open >= pct_min
+    if not against:
+        return False
+    logger.info(
+        "[DAY-DIRECTION] %s %s %s %s — spot %.0f is %+.2f%% from open %.0f",
+        "BLOCKED" if mode == "on" else "would block (shadow)",
+        strategy_source, index, side, spot, from_open, day_open,
+    )
+    return mode == "on"
+
+
 def _opposite_side_recent(index, side):
     """Never issue CE and PE on the same index within minutes of each other
     (2026-09-30 14:00:08 SCALP PE and 14:00:09 NIGHTPLAN CE, same strike)."""
@@ -431,6 +471,59 @@ def _opposite_side_recent(index, side):
     except Exception as exc:
         logger.debug("[SECONDARY] conflict guard skipped for %s: %s", index, exc)
     return False
+
+
+def recent_loss(index, side, at, minutes):
+    """Latest intraday signal on index+side (any engine, NIGHTPLAN excluded)
+    that resolved as a loss — LOSS, or a time exit at/below entry — in the
+    `minutes` before `at`. Shared by the live gate and the replay
+    (backtesting.signal_replay.loss_cooldown_split)."""
+    from accounts.models import TradeSignal
+    from django.db.models import Q
+
+    return (
+        TradeSignal.objects.filter(
+            index=index,
+            direction=side,
+            resolved_at__gte=at - datetime.timedelta(minutes=minutes),
+            resolved_at__lt=at,
+        )
+        .filter(Q(outcome="LOSS") | Q(outcome="EXPIRED", pnl_pct__lte=0))
+        .exclude(strategy_source="NIGHTPLAN")
+        .order_by("-resolved_at")
+        .first()
+    )
+
+
+def loss_cooldown_blocks(index, side, strategy_source=""):
+    """Cross-engine pause after a loss. The per-engine guards (TREND cooldown,
+    _engine_cold_today) let a second engine re-buy the side that just lost:
+    8–16 Oct 2026, 8 such re-entries within 30 min → 1 win, −63% (e.g. 14 Oct
+    SENSEX CE: SCALP+SMARTMONEY stopped 12:25, TREND bought again 12:45, lost).
+    settings.LOSS_COOLDOWN_MODE: "on" blocks, "shadow" only logs, "off" skips.
+    Decide on "on" with: manage.py replay_signals --loss-cooldown 30
+    """
+    from django.conf import settings
+    from django.utils import timezone as _tz
+
+    mode = getattr(settings, "LOSS_COOLDOWN_MODE", "shadow")
+    if mode not in ("on", "shadow"):
+        return False
+    minutes = int(getattr(settings, "LOSS_COOLDOWN_MIN", 30))
+    try:
+        lost = recent_loss(index, side, _tz.now(), minutes)
+    except Exception as exc:
+        logger.warning("[LOSS-COOLDOWN] check failed for %s %s: %s", index, side, exc)
+        return mode == "on"  # fail closed only when enforcing
+    if lost is None:
+        return False
+    logger.info(
+        "[LOSS-COOLDOWN] %s %s %s %s — %s #%d lost at %s (%s min pause)",
+        "BLOCKED" if mode == "on" else "would block (shadow)",
+        strategy_source, index, side, lost.strategy_source, lost.id,
+        lost.resolved_at.astimezone(_IST).strftime("%H:%M"), minutes,
+    )
+    return mode == "on"
 
 
 def gate_allows_signal(index, side, strategy_source):
@@ -473,6 +566,8 @@ def gate_allows_signal(index, side, strategy_source):
     # VOLPROFILE / SMARTMONEY / OCCHAIN; overnight theses were not in it.
     if _counter_trend_chase_blocked(index, side):
         return False
+    if day_direction_blocks(index, side, strategy_source):
+        return False
     if _hour_momentum_blocked(index, side):
         return False
     try:
@@ -495,6 +590,9 @@ def gate_allows_signal(index, side, strategy_source):
             return False
     except Exception as exc:
         logger.warning("[SECONDARY] tide guard failed CLOSED for %s: %s", index, exc)
+        return False
+    # Last, so a shadow "would block" line means every other guard passed.
+    if loss_cooldown_blocks(index, side, strategy_source):
         return False
     return True
 
@@ -585,6 +683,17 @@ def _gated_create(
         if _first is not None:
             reason = f"{DUP_CONTRACT_TAG}{_first.id} {_first.strategy_source}] " + reason
 
+    # Stored VIX is a current provider reading or 0 (unknown), never a default.
+    try:
+        from optionchain import data_cache as _vdc
+        from optionchain import vix as _vixmod
+
+        _vix_status = _vixmod.status_of(_vdc.get(index))
+    except Exception:
+        _vix_status = "unavailable"
+    if _vix_status != "available":
+        reason = _vixmod.vix_note(_vix_status) + " " + reason
+
     TradeSignal.objects.create(
         index=index,
         direction=side,
@@ -599,7 +708,7 @@ def _gated_create(
         target2=t2,
         stop_loss=sl,
         pcr=pcr or 1.0,
-        vix=vix,
+        vix=vix if _vix_status == "available" else 0.0,
         outcome="PENDING",
         signal_type=signal_type,
         strategy_source=strategy_source,
@@ -641,7 +750,11 @@ def _run_index(index: str, now_ist) -> list[str]:
             index, source or "unknown", data_age,
         )
         return saved
-    vix = float(dc.get("vix", 15) or 15)
+    # Current provider VIX only (optionchain/vix.py); otherwise the existing
+    # 15 default, labelled on each saved signal by _gated_create.
+    from optionchain import vix as _vixmod
+
+    vix, _vix_status = _vixmod.for_decision(dc, 15.0)
     pcr = float(dc.get("pcr", 1.0) or 1.0)
     live_pct = float(dc.get("change_pct", 0) or 0)
     atm_ce = float(dc.get("atm_ce", 0) or 0)
@@ -684,6 +797,7 @@ def _run_index(index: str, now_ist) -> list[str]:
                 atm_ce_ltp=atm_ce, atm_pe_ltp=atm_pe, dte=dte,
                 ist_hour=now_ist.hour, ist_min=now_ist.minute,
                 ce_wall=ce_wall, pe_wall=pe_wall, max_pain=max_pain,
+                vix_available=(_vix_status == _vixmod.AVAILABLE),
             )
             cache.set(ck, sig, 60)
         if sig and sig.get("action") in ("BUY_CE", "BUY_PE"):

@@ -23,6 +23,14 @@ from marketdata.models import NewsAIBriefing
 from marketdata.news_ai import service
 from tests.test_news_ai_intelligence import _brief, _one
 
+
+@pytest.fixture(autouse=True)
+def _news_ai_on(settings):
+    """Pin News AI ON for the layer under test, independent of .env
+    (switched off there on 21 Oct 2026 when NVIDIA was removed)."""
+    settings.NEWS_AI_ENABLED = True
+    settings.NEWS_AI_PROVIDER = "nvidia"
+
 TE_SUMMARY = "భారత మార్కెట్లు ఈ రోజు పడిపోయాయి ఎందుకంటే బాండ్ రాబడులు పెరిగాయి"
 TE_WHY = "వడ్డీ రేట్లు పెరిగితే షేర్ల విలువలు తగ్గుతాయి"
 
@@ -180,7 +188,7 @@ def _alert_bundle(item):
     return {
         "articles": [{
             "key": item.key, "title": item.title, "url": "https://x", "source": "ET",
-            "sentiment": "BEARISH", "is_high_impact": True, "score": -5,
+            "sentiment": "BEARISH", "is_high_impact": True, "score": -5, "impact": 70,
             "published_at": timezone.now(),
         }]
     }
@@ -265,3 +273,26 @@ def test_rate_limit_backs_off_before_retry():
             patch("time.sleep") as slept:
         assert service._translate("Markets fell.", "te") == TE_SUMMARY
     slept.assert_called_once_with(8)
+
+
+def test_timed_out_provider_is_not_retried_within_the_task():
+    """Three ~90 s timeouts overran the 150 s hard limit and got the worker killed."""
+    from marketdata.news_ai.provider import NewsAIUnavailable
+
+    with patch("marketdata.news_ai.service.generate", side_effect=NewsAIUnavailable("timeout")) as gen:
+        assert service._translate("Markets fell.", "te") == ""
+    assert gen.call_count == 1
+
+
+def test_stray_sibling_script_letters_are_repaired():
+    """16 Oct: Bengali প inside Telugu "పরికరిస్తోంది" failed the whole translation."""
+    bad = "బొన్ఫిగ్లీోలి ట్రాన్స్‌మిషన్స్ ₹2,534 కోట్లు సేకరించడానికి পరికరిస్తోంది, ఇది ప్రోమోటర్ వాటాను తగ్గిస్తుంది."
+    fixed = service._repair_script(bad, "te")
+    assert "పరికరిస్తోంది" in fixed and service._script_ok(fixed, "te")
+    with patch("marketdata.news_ai.service.generate", return_value=(bad, "nvidia", "m")):
+        assert service._translate("Bonfiglioli plans to raise Rs 2,534 crore.", "te") == fixed
+
+
+def test_mostly_wrong_script_is_not_repaired():
+    bengali = "বাজার আজ নিচে খুলতে পারে কারণ বিশ্ব বাজার দুর্বল"
+    assert service._repair_script(bengali, "te") == bengali and not service._script_ok(bengali, "te")

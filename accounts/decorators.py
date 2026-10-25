@@ -17,12 +17,16 @@ def pro_required(view_func):
             return redirect(f"/login/?next={request.path}")
         if request.user.is_staff or request.user.is_superuser:
             return view_func(request, *args, **kwargs)
+        # Only the subscription LOOKUP is guarded. The view runs outside the
+        # try: an error inside it used to be swallowed and shown to a paying
+        # user as the paywall, hiding the real failure.
         try:
             sub = request.user.subscription
-            if sub.is_active:   # trial OR paid — full access
-                return view_func(request, *args, **kwargs)
+            active = bool(sub.is_active)   # trial OR paid — full access
         except Exception:
-            sub = None
+            sub, active = None, False
+        if active:
+            return view_func(request, *args, **kwargs)
         return _render_subscription_gate(request, sub)
     return wrapper
 
@@ -39,10 +43,11 @@ def preview_for_non_pro(view_func):
         if request.user.is_staff or request.user.is_superuser:
             return view_func(request, *args, **kwargs)
         try:
-            if request.user.subscription.is_active:
-                return view_func(request, *args, **kwargs)
+            active = bool(request.user.subscription.is_active)
         except Exception:
-            pass
+            active = False
+        if active:   # view outside the try — same reason as pro_required
+            return view_func(request, *args, **kwargs)
         return _render_locked_preview(request)
     return wrapper
 
@@ -62,7 +67,6 @@ def _render_subscription_gate(request, sub):
         "/autotrade/algo-vault/single/": ("Algo Vault",  "Deploy a single algorithm in paper or live mode."),
         "/autotrade/algo-vault/combo/":  ("Algo Bundle",  "Run multiple correlated strategies as one portfolio."),
         "/autotrade/broker-setup/":   ("Broker Setup",    "Connect Upstox, Kite, or Dhan and go live."),
-        "/autotrade/futures/":        ("Futures War Room","Trade NIFTY, BANKNIFTY, MCX futures with full analytics."),
         "/autotrade/risk/":           ("Risk Dashboard",  "Daily drawdown, exposure limits, and risk metrics."),
         "/autotrade/scanner/":        ("Stock Scanner",   "Momentum screener across 50+ F&O stocks."),
         "/autotrade/alerts/":         ("Smart Alerts",    "Custom price, VIX, and PCR alert rules."),

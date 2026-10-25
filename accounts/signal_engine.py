@@ -70,13 +70,21 @@ SIGNAL_END_MINUTE = 920     # 3:20 PM IST
 
 
 def _india_holidays():
-    """Return set of India NSE holidays for current year."""
-    try:
-        import holidays as hols
+    """NSE trading holidays {date: name} — the canonical exchange calendar
+    (marketdata.holidays, also used by the order gates).
 
-        return hols.India(state="MH")  # Maharashtra / NSE
+    It used ``holidays.India(state="MH")`` — Maharashtra *public* holidays,
+    not the NSE calendar: on 15 Oct 2026 it said "Dussehra" (NSE: 20 Oct), so
+    the main engine logged "Market closed / holiday — skipping signal
+    generation" all session and the Signal Log filed the day as non-trading.
+    It also missed NSE holidays (20 Oct, 10 Nov, 24 Nov 2026).
+    """
+    try:
+        from marketdata.holidays import get_holidays
+
+        return get_holidays()
     except Exception:
-        return set()
+        return {}
 
 
 def _market_open():
@@ -1239,6 +1247,12 @@ def _already_generated(index, direction, confidence_score, current_atm=None):
             )
             return True
 
+    # Cross-engine pause after any engine's loss on this index+side
+    from marketdata.secondary_signal_tasks import loss_cooldown_blocks
+
+    if loss_cooldown_blocks(index, direction, "TREND"):
+        return True
+
     # Hard daily cap: max 5 signals per index+direction per day
     # Increased from 3 — captures strong trend continuations on high-WR days
     import pytz as _pytz_cap
@@ -1580,6 +1594,23 @@ def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
             except Exception as _wse:
                 logger.debug("Whipsaw check error for %s: %s", index, _wse)
 
+            # Provider guard — the signal's PCR, OI walls and premiums all come
+            # from the data cache; a model-estimate ("synthetic") or untagged
+            # chain must never become a saved signal (alerts, track record).
+            try:
+                from optionchain import data_cache as _src_dc
+                from autotrade.services.quote_gate import TRUSTED_SOURCES as _trusted
+
+                _feed_src = str((_src_dc.get(index) or {}).get("source") or "").strip().lower()
+            except Exception:
+                _feed_src, _trusted = "", frozenset()
+            if _feed_src not in _trusted:
+                logger.warning(
+                    "No genuine market feed for %s (source=%s) — signal NOT saved.",
+                    index, _feed_src or "none",
+                )
+                continue
+
             # Live data guard — signals require real option premiums.
             # Try: (1) data_cache  (2) Upstox direct API  (3) skip signal
             _ltp_ce = None
@@ -1683,6 +1714,14 @@ def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
                     continue
             except Exception as _rg_err:
                 logger.debug("Reversal guard check failed (non-critical): %s", _rg_err)
+
+            # ── Day-direction guard: no CE on a red day / PE on a green day ──
+            # The daily-context votes (FII, global, backtest, history) stay
+            # bullish all session, so TREND bought CE into 19 Oct's fall.
+            from marketdata.secondary_signal_tasks import day_direction_blocks
+
+            if day_direction_blocks(index, direction, "TREND"):
+                continue
 
             # ── Auto-resolve any PENDING signal in the opposite direction ──
             try:
@@ -1874,8 +1913,14 @@ def generate_signals_now(rapid=False, index=None, created_signal_ids=None):
                         reversal_bias="",
                         reversal_score=0,
                         pcr=sig["pcr"],
-                        vix=sig["vix"],
-                        reason=sig.get("ai_coach", "")[:500],
+                        # Stored VIX is a provider reading or 0 (unknown) — never
+                        # the engine's default; the reason says when VIX was missing.
+                        vix=sig["vix"] if sig.get("vix_status", "available") == "available" else 0.0,
+                        reason=(
+                            (f"[VIX {sig.get('vix_status')}: VIX-based checks used the engine default] "
+                             if sig.get("vix_status", "available") != "available" else "")
+                            + sig.get("ai_coach", "")
+                        )[:500],
                         is_premium=confidence == "HIGH",
                         valid_until=timezone.now() + timedelta(minutes=22),
                         pattern_type=sig.get("quality_label", ""),

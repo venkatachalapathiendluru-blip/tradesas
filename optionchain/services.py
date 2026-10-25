@@ -58,10 +58,15 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
 
     try:
         from optionchain import data_cache as _dc_sv
+        from optionchain import vix as _vixmod
 
         _d = _dc_sv.get(index) or {}
         _spot0 = float(_d.get("spot") or 0)
-        _vix0 = float(_d.get("vix") or 0)
+        # Only a VIX whose provenance shows it is current. Returning the
+        # cache's own VIX unconditionally made data_cache republish one old
+        # value forever (14.4 on 12-13 Oct while NSE closed at 15.25 / 14.04).
+        _r0 = _vixmod.from_payload(_d)
+        _vix0 = _r0.value if _r0.status() == _vixmod.AVAILABLE else 0.0
         if _spot0 and _vix0:
             _svc_cache.set(_ck, (_spot0, _vix0), 20)
             return _spot0, _vix0
@@ -117,23 +122,73 @@ def _fetch_live_spot_and_vix(index: str) -> Tuple[float, float]:
             with _w.catch_warnings():
                 _w.simplefilter("ignore")
                 _fi = _yf.Ticker("^INDIAVIX").fast_info
-                return float(getattr(_fi, "last_price", 0) or 18.0)
+                # 0.0 = missing (no invented 18.0)
+                return float(getattr(_fi, "last_price", 0) or 0.0)
 
         spot = _run_with_deadline(_spot_lookup, _deadline)
-        vix = _run_with_deadline(_vix_lookup, _deadline)
+        vix = _run_with_deadline(_vix_lookup, _deadline) or 0.0
         if spot:
             _svc_cache.set(_ck, (spot, vix), 20)
             return spot, vix
     except Exception as e:
         logger.debug("yfinance fallback failed: %s", e)
 
-    # Hardcoded realistic defaults (better than 0). Cached briefly too —
+    # Hardcoded spot defaults (better than 0). Cached briefly too —
     # when every source is down, repeating the 10s walk per caller only
-    # multiplies the pain without changing the answer.
+    # multiplies the pain without changing the answer. VIX is 0.0 (missing):
+    # an invented 18.0 used to reach snapshots as if it were a reading.
     defaults = {"NIFTY": 23650, "SENSEX": 75300, "BANKNIFTY": 57000}
-    _res = (float(defaults.get(index.upper(), 23650)), 18.0)
+    _res = (float(defaults.get(index.upper(), 23650)), 0.0)
     _svc_cache.set(_ck, _res, 20)
     return _res
+
+
+
+def fetch_fallback_vix_reading():
+    """India VIX from NSE allIndices with provenance, or optionchain.vix.NONE.
+
+    NSE stamps the snapshot to the minute ("13-Oct-2026 15:30", IST); the
+    observation time is taken as the end of that minute, never later than the
+    moment the response arrived. A missing/unparseable stamp means freshness
+    cannot be verified → NONE. yfinance is not used: it gives no quote time.
+    Never reads the option-chain cache (that was the self-referencing loop).
+    """
+    import datetime as _dt
+    import time as _time
+
+    import pytz
+
+    from django.core.cache import cache as _svc_cache
+
+    from optionchain import vix as _vixmod
+
+    # Memoised 20 s like spot_vix: data_cache refreshes every ~3 s and must not
+    # hit NSE on every cycle while Upstox has no VIX.
+    _hit = _svc_cache.get("vix_fallback:nse")
+    if _hit:
+        return _vixmod.reading(*_hit)
+    try:
+        received = _time.time()
+        r = requests.get(NSE_ALL_INDICES_API, headers=NSE_HEADERS, timeout=5)
+        body = r.json()
+        row = next((x for x in body.get("data", []) if x.get("index") == "INDIA VIX"), None)
+        if row is None:
+            return _vixmod.NONE
+        try:
+            stamp = pytz.timezone("Asia/Kolkata").localize(
+                _dt.datetime.strptime(str(body.get("timestamp")), "%d-%b-%Y %H:%M")).timestamp()
+        except (TypeError, ValueError):
+            logger.warning("NSE India VIX has no usable timestamp (%r) — not used", body.get("timestamp"))
+            return _vixmod.NONE
+        rd = _vixmod.reading(row.get("last"), "nse", min(received, stamp + 60))
+        if rd.value is None:
+            logger.warning("NSE India VIX rejected: last=%r", row.get("last"))
+        else:
+            _svc_cache.set("vix_fallback:nse", (rd.value, rd.source, rd.observed_at), 20)
+        return rd
+    except Exception as e:
+        logger.debug("NSE VIX fetch failed: %s", e)
+        return _vixmod.NONE
 
 
 # ── NSE live option chain (curl_cffi with browser impersonation) ───────────
@@ -262,18 +317,12 @@ def _next_expiry(index: str, n: int = 0, from_date: datetime.date = None) -> dat
                 month, year = 1, year + 1
         return found[n]
 
-    # Weekly (NIFTY=Tuesday, SENSEX=Thursday)
-    exp_wd = EXPIRY_WEEKDAY.get(idx, 1)
-    days_ahead = (exp_wd - today.weekday()) % 7
-    if days_ahead == 0:
-        # Today IS the scheduled expiry weekday: n=0→today, n=1→+7d, ...
-        raw = today + datetime.timedelta(weeks=n)
-    else:
-        # Normal case: next scheduled expiry is days_ahead away, then +n more weeks
-        base_date = today + datetime.timedelta(days=days_ahead)
-        raw = base_date + datetime.timedelta(weeks=n)
-    # Shift to previous trading day if raw falls on a holiday
-    return _prev_trading_day(raw)
+    # Weekly (NIFTY=Tuesday, SENSEX=Thursday): the canonical calendar, which
+    # also skips a holiday expiry weekday's already-expired contract (this
+    # copy returned Mon 19 Oct on holiday Tue 20 Oct 2026).
+    from marketdata.expiry_calendar import next_expiry
+
+    return next_expiry(idx, n, today=today)
 
 
 def _expiry_list(index: str, count: int = 4) -> List[str]:

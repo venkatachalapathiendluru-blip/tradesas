@@ -1,5 +1,6 @@
 import { useRealtime } from '../api/realtime'
 import { useStore } from '../store'
+import { dailySetupVixHealth, formatVix, vixTitle } from '../lib/vix'
 import { Shield, Target, AlertTriangle, Brain, Activity } from 'lucide-react'
 
 const REGIME_COLORS: Record<string, string> = {
@@ -196,7 +197,7 @@ function MarketHealthCard({ data }: { data: any }) {
         <span className="text-label text-slate-500">Market Health</span>
       </div>
       <div className="space-y-3">
-        <HealthRow label="VIX" value={data.vix?.toFixed(2)} status={data.vix > 20 ? 'danger' : data.vix < 14 ? 'good' : 'normal'} />
+        <HealthRow label="VIX" value={formatVix(data)} status={dailySetupVixHealth(data)} title={vixTitle(data)} />
         <HealthRow label="PCR" value={data.pcr?.toFixed(2)} status={data.pcr > 1.2 ? 'good' : data.pcr < 0.8 ? 'danger' : 'normal'} />
         <HealthRow label="Change" value={`${data.change_pct > 0 ? '+' : ''}${data.change_pct?.toFixed(2)}%`} status={Math.abs(data.change_pct || 0) > 1 ? 'danger' : 'normal'} />
         <HealthRow label="Status" value={data.status} status={data.status === 'live' ? 'good' : 'normal'} />
@@ -205,10 +206,10 @@ function MarketHealthCard({ data }: { data: any }) {
   )
 }
 
-function HealthRow({ label, value, status }: { label: string; value: string; status: 'good' | 'normal' | 'danger' }) {
-  const dotColor = status === 'good' ? 'bg-green-400' : status === 'danger' ? 'bg-red-400' : 'bg-yellow-400'
+function HealthRow({ label, value, status, title }: { label: string; value: string; status: 'good' | 'normal' | 'danger' | 'unavailable'; title?: string }) {
+  const dotColor = status === 'good' ? 'bg-green-400' : status === 'danger' ? 'bg-red-400' : status === 'unavailable' ? 'bg-slate-500' : 'bg-yellow-400'
   return (
-    <div className="flex items-center justify-between text-sm">
+    <div className="flex items-center justify-between text-sm" title={title}>
       <div className="flex items-center gap-2">
         <span className={`w-1.5 h-1.5 rounded-full ${dotColor}`} />
         <span className="text-slate-400">{label}</span>

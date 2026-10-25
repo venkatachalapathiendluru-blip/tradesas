@@ -1,4 +1,5 @@
 import { useRealtime } from '../../api/realtime'
+import { formatVix, vixTextClass } from '../../lib/vix'
 import { Zap } from 'lucide-react'
 
 export function ChartSyncWidget() {
@@ -20,7 +21,7 @@ export function ChartSyncWidget() {
       {/* Sync data bubbles */}
       {data && (
         <div className="flex items-center gap-2 text-[10px] font-mono">
-          <SyncChip label="VIX" value={data.vix.toFixed(2)} color={data.vix > 20 ? 'text-red-400' : data.vix < 13 ? 'text-green-400' : 'text-slate-300'} />
+          <SyncChip label="VIX" value={formatVix(data)} color={vixTextClass(data, { normal: 'text-slate-300' })} />
           <SyncChip label="PCR" value={data.pcr.toFixed(2)} />
           <SyncChip label="Spot" value={`₹${data.spot.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`} color="text-white" />
           <SyncChip label="ATM" value={data.atm.toLocaleString()} color="text-blue-300" />

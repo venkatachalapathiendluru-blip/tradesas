@@ -194,6 +194,15 @@ def latest_news_alert(request):
         bundle = None
 
     articles = (bundle or {}).get("articles") or []
+    # Same population as the News page: Claude's reads applied, re-served old
+    # stories dated by first sight, only stories affecting today (16 Oct: the
+    # toast showed a Ukraine-aid story Claude had read as no effect).
+    try:
+        from marketdata.news_effect import display_feed
+
+        _merged, articles = display_feed(articles)
+    except Exception:
+        pass
     cutoff = timezone.now() - timezone.timedelta(hours=6)
     alert = None
 

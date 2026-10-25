@@ -66,15 +66,17 @@ def table(refresh=False):
     g = [0, 0]
     eng, cell = {}, {}
     for src, at, vix, pnl in rows:
-        e = (src or "TREND").upper()
+        e = str(src or "").strip().upper()
         win = 1 if float(pnl) > 0 else 0
+        g[0] += win
+        g[1] += 1
+        if not e:   # unknown engine (C-2): counts toward the global prior only, never TREND
+            continue
         c = (e, hour_bucket(at), vix_regime(vix))
         for bucket, key in ((eng, e), (cell, c)):
             bucket.setdefault(key, [0, 0])
             bucket[key][0] += win
             bucket[key][1] += 1
-        g[0] += win
-        g[1] += 1
     gp = _shrink(g[0], g[1], 0.5)
     out = {"global": (g[0], g[1], round(gp, 3)), "engine": {}, "cell": {}}
     for e, (w, n) in eng.items():

@@ -172,7 +172,8 @@ def _split_by_stage(trades):
                 stage[src] = stage_info(src)["stage"]
             except Exception:
                 stage[src] = None
-        (shadowed if src and stage.get(src) == SHADOW else active).append(t)
+        # UNKNOWN attribution (deleted signal) is not an engine in shadow — keep it
+        (shadowed if src and src != "UNKNOWN" and stage.get(src) == SHADOW else active).append(t)
     return active, shadowed
 
 

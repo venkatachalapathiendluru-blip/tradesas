@@ -10,6 +10,7 @@ Auto-reconnects on disconnect. Falls back gracefully when token not available.
 
 import logging
 import socket
+import os
 import threading
 import time
 from contextlib import contextmanager
@@ -34,35 +35,65 @@ CIRCUIT_BREAKER_LIMIT = 20  # total failures before dead-man alert fires
 ALERT_INTERVAL = 600      # re-alert every 10 min while circuit is open
 
 
-@contextmanager
-def _prefer_ipv4():
-    """Resolve the feed host over IPv4 for the duration of the block.
+_FAMILY_TTL = 300  # seconds a probed address family stays preferred
+_FAMILY_PROBE_TIMEOUT = 2.0
+_family_cache: dict = {}
 
-    Upstox's feeder (``wsfeeder-api.upstox.com``) publishes AAAA records, and
-    on a host whose IPv6 route is blackholed ``getaddrinfo`` hands the socket
-    library the IPv6 address first — the TCP connect then hangs until it times
-    out, so every reconnect failed with ``[Errno 110] Connection timed out`` and
-    the whole live feed stayed dead even though IPv4 works fine.
 
-    Prefixing the resolver with an IPv4-only lookup fixes it without touching
-    system resolver config. Falls back to the untouched result when a host has
-    no A record, so nothing regresses on IPv6-only networks.
-    """
-    original = socket.getaddrinfo
-
-    def ipv4_first(host, port, *args, **kwargs):
+def _reachable_family(host, addrinfo, timeout=_FAMILY_PROBE_TIMEOUT):
+    """First address family (resolver order) that accepts a TCP connect, or
+    None. Cached per host for _FAMILY_TTL so reconnects don't re-probe."""
+    hit = _family_cache.get(host)
+    if hit and time.time() - hit[1] < _FAMILY_TTL:
+        return hit[0]
+    found, tried = None, set()
+    for entry in addrinfo:
+        fam = entry[0]
+        if fam in tried:
+            continue
+        tried.add(fam)
+        probe = socket.socket(fam, socket.SOCK_STREAM)
+        probe.settimeout(timeout)
         try:
-            resolved = original(host, port, *args, **kwargs)
-        except Exception:
-            return original(host, port, *args, **kwargs)
-        ipv4 = [entry for entry in resolved if entry[0] == socket.AF_INET]
-        return ipv4 or resolved
+            probe.connect(entry[4])
+            found = fam
+            break
+        except OSError:
+            continue
+        finally:
+            probe.close()
+    _family_cache[host] = (found, time.time())
+    return found
 
-    socket.getaddrinfo = ipv4_first
+
+@contextmanager
+def _prefer_reachable_family():
+    """Order the feed host's addresses so a reachable family is tried first.
+
+    One of the two routes is sometimes blackholed on this host: IPv6 earlier
+    (every feed reconnect hung with ``[Errno 110]``), IPv4 on 19 Oct 2026. The
+    old fix swapped ``socket.getaddrinfo`` for an IPv4-only resolver for the
+    whole ``run_forever`` — i.e. process-wide, forever — so when IPv4 broke
+    every Upstox REST call in Daphne hung too and pages took 30–60 s.
+    This patches only websocket-client's own lookup and picks the family by
+    probing, so neither failure mode can leak into the rest of the process.
+    """
+    from websocket import _http as _ws_http
+
+    original = _ws_http._get_addrinfo_list
+
+    def ordered(hostname, port, is_secure, proxy):
+        addrinfo, need_tunnel, auth = original(hostname, port, is_secure, proxy)
+        fam = _reachable_family(hostname, addrinfo)
+        if fam is not None:
+            addrinfo = [a for a in addrinfo if a[0] == fam] + [a for a in addrinfo if a[0] != fam]
+        return addrinfo, need_tunnel, auth
+
+    _ws_http._get_addrinfo_list = ordered
     try:
         yield
     finally:
-        socket.getaddrinfo = original
+        _ws_http._get_addrinfo_list = original
 
 # Process-lifetime WS health counters (Step 15 diagnostics).
 _ws_reconnects = 0
@@ -85,6 +116,71 @@ def ws_diagnostics() -> dict:
         "last_error": _ws_last_error,
         "status": "HEALTHY" if _ws_state == "CONNECTED" else _ws_state,
     }
+
+
+# ── Single-leader lock (one Upstox WebSocket per account) ──────────────────────
+# 2026-10-15 05:20–05:24: Daphne was started several times within a minute;
+# every HTTP process opened its own Upstox WebSocket with the same token, Upstox
+# dropped them, the reconnect storm followed and from 05:24 every handshake was
+# refused with 403 for the rest of the day (REST kept working). Paper entries
+# need REAL_LIVE ticks, so no paper trade could open all session. Only the
+# process holding this key may connect; others stand by. Redis errors fail
+# OPEN (connect as before) so the lock can never be the reason the feed is off.
+WS_LEADER_KEY = "upstox_ws:leader"
+WS_LEADER_TTL_S = 90
+WS_LEADER_RENEW_S = 30
+
+
+def _leader_id() -> str:
+    import socket
+
+    return f"{socket.gethostname()}:{os.getpid()}"
+
+
+def _leader_redis():
+    from django_redis import get_redis_connection
+
+    return get_redis_connection("default")
+
+
+def acquire_ws_leader() -> bool:
+    """True when this process holds (or just took) the feed lock."""
+    try:
+        r = _leader_redis()
+        me = _leader_id()
+        if r.set(WS_LEADER_KEY, me, nx=True, ex=WS_LEADER_TTL_S):
+            return True
+        cur = r.get(WS_LEADER_KEY)
+        cur = cur.decode() if isinstance(cur, bytes) else cur
+        if cur == me:
+            r.expire(WS_LEADER_KEY, WS_LEADER_TTL_S)
+            return True
+        return False
+    except Exception as exc:
+        logger.debug("[WS-FEED] leader lock unavailable (%s) — connecting anyway", type(exc).__name__)
+        return True
+
+
+def renew_ws_leader() -> None:
+    try:
+        r = _leader_redis()
+        cur = r.get(WS_LEADER_KEY)
+        cur = cur.decode() if isinstance(cur, bytes) else cur
+        if cur == _leader_id():
+            r.expire(WS_LEADER_KEY, WS_LEADER_TTL_S)
+    except Exception:
+        pass
+
+
+def release_ws_leader() -> None:
+    try:
+        r = _leader_redis()
+        cur = r.get(WS_LEADER_KEY)
+        cur = cur.decode() if isinstance(cur, bytes) else cur
+        if cur == _leader_id():
+            r.delete(WS_LEADER_KEY)
+    except Exception:
+        pass
 
 
 class UpstoxRealtimeFeed:
@@ -120,11 +216,17 @@ class UpstoxRealtimeFeed:
         )
         self._thread.start()
         self._start_resub_timer()
+        threading.Thread(target=self._renew_leader_loop, name="upstox-ws-leader", daemon=True).start()
         logger.info("[WS-FEED] Started background thread")
+
+    def _renew_leader_loop(self):
+        while not self._stop_event.wait(WS_LEADER_RENEW_S):
+            renew_ws_leader()
 
     def stop(self):
         self._stop_event.set()
         self._disconnect()
+        release_ws_leader()
         logger.info("[WS-FEED] Stopped")
 
     @property
@@ -179,6 +281,14 @@ class UpstoxRealtimeFeed:
                 logger.debug("[WS-FEED] No instrument keys yet — checking again in 5s")
                 self._stop_event.wait(5)
                 continue
+
+            if not acquire_ws_leader():
+                if not getattr(self, "_standby_logged", False):
+                    logger.info("[WS-FEED] Another process holds the Upstox feed — standing by")
+                    self._standby_logged = True
+                self._stop_event.wait(WS_LEADER_RENEW_S)
+                continue
+            self._standby_logged = False
 
             logger.info(
                 "[WS-FEED] Connecting (%d keys, reconnect #%d)",
@@ -326,7 +436,7 @@ class UpstoxRealtimeFeed:
             on_close=on_close,
         )
         sslopt = {"cert_reqs": ssl.CERT_NONE, "check_hostname": False}
-        with _prefer_ipv4():
+        with _prefer_reachable_family():
             self._ws_app.run_forever(sslopt=sslopt, ping_interval=20, ping_timeout=10)
 
     def _disconnect(self):

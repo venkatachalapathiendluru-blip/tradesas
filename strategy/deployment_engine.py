@@ -225,6 +225,14 @@ def _process_one(dep):
 
     instrument_key, _ = _instrument_key(index, atm, option_type)
 
+    # Event protection (shared gate; fails closed) — before any record or order
+    from autotrade.services.buyer_protection import event_entry_gate
+
+    _ev_ok, _ev_reason = event_entry_gate()
+    if not _ev_ok:
+        logger.warning("[DEPLOY ENGINE] %s entry blocked: %s", dep.user.username, _ev_reason)
+        return
+
     # 7. Create AlgoTrade record
     notes = f"strategy:{dep.id}:{strategy.id}"
     trade = AlgoTrade.objects.create(

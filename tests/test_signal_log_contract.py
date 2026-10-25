@@ -109,7 +109,7 @@ class TestAccountsSignalLog:
         """6W + 2L + 18 time exits in profit (+0.4%) → 24 wins / 2 losses of 26
         (12 Oct: no 'expired' — a time exit counts by its P&L)."""
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         hs = resp.context["hist_stats"]
         assert hs["total"] == 26
@@ -121,7 +121,7 @@ class TestAccountsSignalLog:
     @pytest.mark.django_db
     def test_win_rate_zero_when_no_resolved(self, client, pro_user, fixed_now):
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         hs = resp.context["hist_stats"]
         assert hs["total"] == 0
@@ -140,7 +140,7 @@ class TestAccountsSignalLog:
             pnl_pct=71.4,
         )
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         row = resp.context["history_rows"][0]
         assert row["pnl_pct"] == 71.4  # NOT (110-76)/76 = 44.7
@@ -155,7 +155,7 @@ class TestAccountsSignalLog:
             pnl_pct=10.0,
         )
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         row = resp.context["history_rows"][0]
         assert row["target2"] == 150.0
@@ -179,7 +179,7 @@ class TestAccountsSignalLog:
             pnl_pct=13.4,
         )
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         hs = resp.context["hist_stats"]
         assert hs["expired"] == 0
@@ -187,7 +187,7 @@ class TestAccountsSignalLog:
         assert hs["losses"] == 1
         exp = [r for r in resp.context["history_rows"] if r["outcome"] == "EXPIRED"]
         assert {r["pnl_pct"] for r in exp} == {-3.9, 13.4}
-        assert {r["outcome_label"] for r in exp} == {"Loss at exit", "Profit at exit"}
+        assert {r["outcome_label"] for r in exp} == {"Time exit (loss)", "Time exit (profit)"}
         assert "-3.9%" in resp.content.decode()
         assert "+13.4%" in resp.content.decode()
 
@@ -205,7 +205,7 @@ class TestAccountsSignalLog:
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=-6.0,
                      strategy_source="SCALP")
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         for key in ("scalp_signals_today", "scalp_history_rows", "scalp_stats"):
             assert key not in resp.context
@@ -229,7 +229,7 @@ class TestAccountsSignalLog:
                      outcome="EXPIRED", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=-3.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         assert len(resp.context["rows"]) == 2
         assert resp.context["canonical_stats"]["total_closed"] == 1
@@ -267,7 +267,7 @@ class TestAccountsSignalLog:
         _make_signal(strategy_source="future_engine", outcome="WIN_T1",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=20.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         assert resp.context["canonical_stats"]["wins"] == 0
         assert resp.context["canonical_stats"]["losses"] == 1
@@ -285,7 +285,7 @@ class TestAccountsSignalLog:
         _make_signal(strategy_source="future_engine", outcome="EXPIRED",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=12.5)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         row = resp.context["rows"][0]
         assert row["strategy"] == "FUTURE_ENGINE"
         assert row["population_class"] == "UNKNOWN_SIGNAL"
@@ -305,7 +305,7 @@ class TestAccountsSignalLog:
         _make_signal(strategy_source="TREND", outcome="PENDING",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=None)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         stats = resp.context["canonical_stats"]
         assert stats["wins"] == 2          # the +2% time exit is a win
@@ -325,7 +325,7 @@ class TestAccountsSignalLog:
                      outcome="EXPIRED", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=None)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         pnls = {r["strategy"]: r["pnl_pct"] for r in resp.context["rows"]}
         assert pnls["TREND"] == 71.4
@@ -339,7 +339,7 @@ class TestAccountsSignalLog:
         _make_signal(index="SENSEX", outcome="WIN_T1",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=9.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         assert resp.context["hist_stats"]["total"] == 1
         assert resp.context["hist_stats"]["wins"] == 1
@@ -389,7 +389,7 @@ class TestUnifiedMergedHistory:
     ):
         """6W + 2L + 18 profitable time exits = 24W / 2L of 26; WR 92."""
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         ctx = resp.context
         assert ctx["total"] == 26
@@ -405,7 +405,7 @@ class TestUnifiedMergedHistory:
         self, client, pro_user, resolved_main_history
     ):
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         trend = next(
             s for s in resp.context["strategy_stats"] if s["strategy"] == "TREND"
@@ -420,7 +420,7 @@ class TestUnifiedMergedHistory:
         self, client, pro_user, fixed_now
     ):
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         assert resp.context["total"] == 0
         assert resp.context["total_closed"] == 0
@@ -431,7 +431,7 @@ class TestUnifiedMergedHistory:
         _make_signal(index="NIFTY", outcome="WIN_T1",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=5.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         assert resp.context["total"] == 1
         assert all(r["index"] == "NIFTY" for r in resp.context["rows"])
@@ -443,7 +443,7 @@ class TestUnifiedMergedHistory:
             username="trial_user", password="pw"
         )
         client.force_login(user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 302
         assert "/pricing/" in resp["Location"]
 
@@ -463,7 +463,7 @@ class TestUnifiedControls:
         _make_signal(strike=18100, outcome="LOSS",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=-4.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&sort=strike&sdir=asc")
+        resp = client.get("/signal-log/?index=NIFTY&sort=strike&sdir=asc&calls=all")
         assert resp.status_code == 200
         strikes = [r["strike"] for r in resp.context["rows"]]
         assert strikes == [18100, 18500]
@@ -477,7 +477,7 @@ class TestUnifiedControls:
         _make_signal(outcome="PENDING", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=None)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&sort=pnl&sdir=desc")
+        resp = client.get("/signal-log/?index=NIFTY&sort=pnl&sdir=desc&calls=all")
         assert resp.status_code == 200
         pnls = [r["pnl_pct"] for r in resp.context["rows"]]
         assert pnls == [20.0, 3.0, None]
@@ -489,7 +489,7 @@ class TestUnifiedControls:
         _make_signal(outcome="LOSS", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=-6.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&result=win")
+        resp = client.get("/signal-log/?index=NIFTY&result=win&calls=all")
         assert {r["outcome"] for r in resp.context["rows"]} == {"WIN_T1"}
         assert resp.context["f_result"] == "win"
 
@@ -500,7 +500,7 @@ class TestUnifiedControls:
         _make_signal(direction="PE", outcome="LOSS",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=-6.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&side=CE")
+        resp = client.get("/signal-log/?index=NIFTY&side=CE&calls=all")
         assert {r["direction"] for r in resp.context["rows"]} == {"CE"}
 
     @pytest.mark.django_db
@@ -512,7 +512,7 @@ class TestUnifiedControls:
                      outcome="LOSS", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=-6.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&engine=SCALP")
+        resp = client.get("/signal-log/?index=NIFTY&engine=SCALP&calls=all")
         assert len(resp.context["rows"]) == 1
         assert resp.context["rows"][0]["strategy"] == "SCALP"
 
@@ -523,7 +523,7 @@ class TestUnifiedControls:
         _make_signal(outcome="LOSS", generated_at=fixed_now - timedelta(days=20),
                      pnl_pct=-4.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&window=7")
+        resp = client.get("/signal-log/?index=NIFTY&window=7&calls=all")
         assert len(resp.context["rows"]) == 1
         assert resp.context["rows"][0]["pnl_pct"] == 5.0
         assert resp.context["window"] == "7"
@@ -535,7 +535,7 @@ class TestUnifiedControls:
         _make_signal(strike=18100, outcome="LOSS",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=-4.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&q=18100")
+        resp = client.get("/signal-log/?index=NIFTY&q=18100&calls=all")
         assert len(resp.context["rows"]) == 1
         assert resp.context["rows"][0]["strike"] == 18100
 
@@ -545,8 +545,8 @@ class TestUnifiedControls:
             _make_signal(outcome="WIN_T1", generated_at=fixed_now - timedelta(days=1),
                          pnl_pct=5.0)
         client.force_login(pro_user)
-        page1 = client.get("/signal-log/?index=NIFTY&limit=3&page=1")
-        page2 = client.get("/signal-log/?index=NIFTY&limit=3&page=2")
+        page1 = client.get("/signal-log/?index=NIFTY&limit=3&page=1&calls=all")
+        page2 = client.get("/signal-log/?index=NIFTY&limit=3&page=2&calls=all")
         assert page1.status_code == page2.status_code == 200
         assert [r["sno"] for r in page1.context["rows"]] == [1, 2, 3]
         assert [r["sno"] for r in page2.context["rows"]] == [4, 5, 6]
@@ -566,7 +566,7 @@ class TestUnifiedControls:
                      outcome="LOSS", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=-4.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=ALL")
+        resp = client.get("/signal-log/?index=ALL&calls=all")
         assert resp.status_code == 200
         assert resp.context["show_all"] is True
         assert {r["index"] for r in resp.context["rows"]} == {"NIFTY", "SENSEX"}
@@ -618,7 +618,7 @@ class TestCalculationConsistency:
         _seed("EXPIRED", 85.0, round((85 - 78) / 78 * 100, 1))
 
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         rows = {r["id"]: r for r in resp.context["rows"]}
         for r in rows.values():
@@ -652,7 +652,7 @@ class TestCalculationConsistency:
         )
         assert s.exit_price is None and s.resolved_at is None
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         assert resp.status_code == 200
         body = resp.content.decode()
         assert "T1 Hit" in body
@@ -669,7 +669,7 @@ class TestCalculationConsistency:
         _make_signal(outcome="EXPIRED", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=None, exit_price=None)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         body = resp.content.decode()
         assert "Expired" in body
         row = resp.context["rows"][0]
@@ -683,7 +683,7 @@ class TestCalculationConsistency:
         _make_signal(outcome="PENDING", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=None)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         body = resp.content.decode()
         assert "Open" in body
         assert resp.context["rows"][0]["outcome_label"] == "Open"
@@ -705,7 +705,7 @@ class TestCalculationConsistency:
         _make_signal(outcome="EXPIRED",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=0.4)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         ctx = resp.context
         assert ctx["total_pnl"] == round(3 * 12.0 + 2 * -8.0 + 0.4, 1)  # 20.4
         assert ctx["hist_stats"]["avg_pnl"] == round(20.4 / 6, 1)
@@ -726,7 +726,7 @@ class TestCalculationConsistency:
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=1.0)
         _make_signal(outcome="PENDING", generated_at=fixed_now, pnl_pct=None)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         ctx = resp.context
         assert ctx["total"] == 8
         assert ctx["total_closed"] == 7
@@ -746,7 +746,7 @@ class TestCalculationConsistency:
         _make_signal(outcome="LOSS", generated_at=fixed_now - timedelta(days=1),
                      pnl_pct=-5.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY")
+        resp = client.get("/signal-log/?index=NIFTY&calls=all")
         rows = resp.context["rows"]
         by_out = {r["outcome"]: r for r in rows}
         assert by_out["WIN_T1"]["pnl_pct"] is None
@@ -764,7 +764,7 @@ class TestCalculationConsistency:
         _make_signal(direction="PE", outcome="WIN_T1",
                      generated_at=fixed_now - timedelta(days=1), pnl_pct=80.0)
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=NIFTY&sort=pnl&sdir=desc")
+        resp = client.get("/signal-log/?index=NIFTY&sort=pnl&sdir=desc&calls=all")
         pnls = [r["pnl_pct"] for r in resp.context["rows"]]
         assert pnls == [80.0, 3.0]
         assert resp.context["rows"][0]["direction"] == "PE"
@@ -791,7 +791,7 @@ class TestCalculationConsistency:
                 generated_at=_yday,
             )
         client.force_login(pro_user)
-        resp = client.get("/signal-log/?index=ALL")
+        resp = client.get("/signal-log/?index=ALL&calls=all")
         rows = resp.context["rows"]
         assert {r["index"] for r in rows} == {"NIFTY", "SENSEX", "BANKNIFTY"}
         assert all(r["outcome_label"] == "T1 Hit" for r in rows)
@@ -816,7 +816,7 @@ class TestDailyPerformanceContract:
 
     def _fetch(self, client, pro_user, **qs):
         client.force_login(pro_user)
-        url = "/signal-log/?index=NIFTY"
+        url = "/signal-log/?index=NIFTY&calls=all"
         if qs:
             url += "&" + "&".join(f"{k}={v}" for k, v in qs.items())
         resp = client.get(url)
@@ -941,3 +941,29 @@ class TestDailyPerformanceContract:
         after_signals = body.split('id="pane-signals"')[1][:30]
         assert "hidden" in after_daily
         assert "hidden" not in after_signals
+
+
+class TestOfficialCallsView:
+    @pytest.mark.django_db
+    def test_default_view_shows_only_official_calls(self, client, pro_user, fixed_now):
+        """Default = one open call per index from callable engines; the
+        engine tab still reports every engine."""
+        t0 = fixed_now - timedelta(minutes=20)        # 09:40 IST, inside TREND hours
+        first = _make_signal(strategy_source="TREND", generated_at=t0, outcome="LOSS", pnl_pct=-10.0,
+                             resolved_at=t0 + timedelta(minutes=30))
+        _make_signal(strategy_source="SCALP", direction="PE", generated_at=t0 + timedelta(minutes=10),
+                     outcome="WIN_T1", pnl_pct=8.0)                      # stacked while first open
+        _make_signal(strategy_source="VOLPROFILE", generated_at=t0 + timedelta(minutes=40),
+                     outcome="WIN_T1", pnl_pct=30.0)                     # shadow engine
+        after = _make_signal(strategy_source="SCALP", generated_at=t0 + timedelta(minutes=45),
+                             outcome="WIN_T1", pnl_pct=6.0)
+        client.force_login(pro_user)
+        resp = client.get("/signal-log/?index=NIFTY")
+        assert resp.status_code == 200
+        assert resp.context["calls"] == "official"
+        assert {r["id"] for r in resp.context["rows"]} == {first.id, after.id}
+        assert resp.context["canonical_stats"]["wins"] == 1 and resp.context["canonical_stats"]["losses"] == 1
+        assert resp.context["official_total"] == 2 and resp.context["not_called_total"] == 2
+        engines = {s["strategy"]: s["total"] for s in resp.context["strategy_stats"]}
+        assert engines["VOLPROFILE"] == 1 and engines["SCALP"] == 2
+        assert len(client.get("/signal-log/?index=NIFTY&calls=all").context["rows"]) == 4

@@ -255,6 +255,34 @@ def _get_trip_count(r, name: str) -> int:
         return 0
 
 
+# ── Exit monitor liveness ─────────────────────────────────────────────────────
+# autotrade.fast_exit_check (every 1 s) is what enforces SL/target. 14 Oct: the
+# War Room page opened a paper trade while Celery was down; nothing watched its
+# stop for 82 min and a ₹21/unit stop became a ₹125/unit loss (−₹8,117).
+EXIT_MONITOR_HB_KEY = "hb:fast_exit_check"
+EXIT_MONITOR_STALE_S = 180  # same limit as algo_health / watchdog_tasks
+
+
+def check_exit_monitor() -> Tuple[bool, str]:
+    """(ok, reason). False when the SL/target checker has not run recently."""
+    if not _is_enabled():
+        return True, ""
+    try:
+        from django.core.cache import cache
+
+        raw = cache.get(EXIT_MONITOR_HB_KEY)
+        if raw is None:
+            return False, "SL/target monitor is not running — no new entries until it is"
+        age = time.time() - float(raw)
+        if age > EXIT_MONITOR_STALE_S:
+            return False, (f"SL/target monitor last ran {age:.0f}s ago "
+                           f"(limit {EXIT_MONITOR_STALE_S}s) — no new entries until it is back")
+        return True, ""
+    except Exception as e:
+        logger.debug("check_exit_monitor error: %s", e)
+        return False, "SL/target monitor check unavailable"
+
+
 # ── Master pre-trade gate ─────────────────────────────────────────────────────
 
 

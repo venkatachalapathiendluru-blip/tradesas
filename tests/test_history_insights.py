@@ -6,14 +6,16 @@ from types import SimpleNamespace
 from marketdata.history_insights import compute_buyer_insights
 
 
-def _rec(d, pct, rng=200, gap=0, stype=None, trend="MOD", close=24000.0):
+def _rec(d, pct, rng=200, gap=0, stype=None, trend="MOD", close=24000.0, is_expiry=False):
     pts = close * pct / 100
+    prev_close = close - pts
     if stype is None:
         stype = "CE" if pct > 0.3 else ("PE" if pct < -0.3 else "SIDEWAYS")
     return SimpleNamespace(
         date=d, close=close, points=pts, pct_change=pct, range_pts=rng,
         day_range_pct=rng / close * 100, gap_pts=gap, trend_quality=trend,
-        session_type=stype,
+        session_type=stype, prev_close=prev_close, open=prev_close + gap,
+        high=close + rng / 2, low=close - rng / 2, vix=None, is_expiry=is_expiry,
     )
 
 
@@ -41,20 +43,14 @@ def test_weekends_are_ignored():
     assert b["sessions"] == 1
 
 
-def test_expiry_weekday_per_index():
-    week = [_rec(MON + timedelta(days=i), 0.5) for i in range(5)]
-    nifty = {w["name"]: w["is_expiry_day"] for w in compute_buyer_insights(week, "NIFTY")["by_weekday"]}
-    sensex = {w["name"]: w["is_expiry_day"] for w in compute_buyer_insights(week, "SENSEX")["by_weekday"]}
-    assert nifty["Tue"] and not nifty["Thu"]
-    assert sensex["Thu"] and not sensex["Tue"]
-
-
-def test_banknifty_expiry_is_monthly_last_tuesday():
-    last_tue = date(2026, 9, 29)          # last Tuesday of Sep 2026
-    mid_tue = date(2026, 9, 15)
-    b = compute_buyer_insights([_rec(last_tue, 0.5), _rec(mid_tue, 0.5)], "BANKNIFTY")
-    assert b["expiry"]["sessions"] == 1
-    assert b["non_expiry"]["sessions"] == 1
+def test_expiry_comes_from_record_not_weekday():
+    # Expiry weekdays changed over the years (NIFTY Thu → Tue in Sep 2025), so
+    # the caller tags each record from the era-aware calendar.
+    week = [_rec(MON + timedelta(days=i), 0.5, is_expiry=(i == 3)) for i in range(5)]
+    b = compute_buyer_insights(week, "NIFTY")
+    flags = {w["name"]: w["is_expiry_day"] for w in b["by_weekday"]}
+    assert flags["Thu"] and not flags["Tue"]
+    assert b["expiry"]["sessions"] == 1 and b["non_expiry"]["sessions"] == 4
 
 
 def test_gap_detection_uses_previous_close():
@@ -65,12 +61,22 @@ def test_gap_detection_uses_previous_close():
     assert b["gap_up_pct"] == 50.0 and b["gap_dn_pct"] == 0.0
 
 
-def test_best_and_worst_day_need_five_sessions():
+def test_best_and_worst_day_need_twenty_sessions():
     recs = []
-    for wk in range(5):
+    for wk in range(20):
         base = MON + timedelta(days=7 * wk)
         recs.append(_rec(base, 1.0))                        # Mon always tradable
         recs.append(_rec(base + timedelta(days=3), 0.1))    # Thu always flat
     b = compute_buyer_insights(recs, "NIFTY")
     assert b["best_day"] == "Mon"
     assert b["worst_day"] == "Thu"
+
+
+def test_best_and_worst_day_suppressed_below_twenty_sessions():
+    recs = []
+    for wk in range(5):
+        base = MON + timedelta(days=7 * wk)
+        recs.append(_rec(base, 1.0))
+        recs.append(_rec(base + timedelta(days=3), 0.1))
+    b = compute_buyer_insights(recs, "NIFTY")
+    assert b["best_day"] is None and b["worst_day"] is None

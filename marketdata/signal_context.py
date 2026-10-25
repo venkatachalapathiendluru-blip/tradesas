@@ -109,7 +109,8 @@ def _call(provider: str, system: str, user: str) -> Dict[str, Any]:
 
 
 def _provider_name() -> str:
-    return str(getattr(settings, "CAI_PRIMARY_PROVIDER", "nvidia"))
+    return str(getattr(settings, "SIGNAL_CONTEXT_PROVIDER", None)
+               or getattr(settings, "CAI_PRIMARY_PROVIDER", "nvidia"))
 
 
 # ── Decision-time evidence builder ───────────────────────────────────────────
@@ -487,13 +488,18 @@ def analyze_signal_context(signal, evidence_bundle: Dict[str, Any]) -> Dict[str,
     outcome: Dict[str, Any] = {"provider": "rules", "model": "rules-v1"}
     tried = [_provider_name()]
 
-    primary = _call(_provider_name(), system, user)
+    if _provider_name() == "rules":   # no AI call — straight to the deterministic rules
+        primary = {"success": False, "error_category": "disabled"}
+        tried = []
+    else:
+        primary = _call(_provider_name(), system, user)
     if primary.get("success"):
         parsed = validate_signal_context(_parse_model_json(primary.get("text") or ""))
         outcome = primary
     else:
-        logger.warning("signal_context: primary %s failed — %s", _provider_name(), primary.get("error_category", primary.get("error_detail", "?")))
-        if getattr(settings, "CAI_ALLOW_LOCAL_FALLBACK", True):
+        if tried:
+            logger.warning("signal_context: primary %s failed — %s", _provider_name(), primary.get("error_category", primary.get("error_detail", "?")))
+        if tried and getattr(settings, "CAI_ALLOW_LOCAL_FALLBACK", True):
             tried.append("local")
             local = _call("local", system, user)
             if local.get("success"):

@@ -229,7 +229,7 @@
       </div>
       <div class="dep-stat">
         <div class="dep-stat-v" style="color:{% if dep.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.running_pnl >= 0 %}+{% endif %}₹{{ dep.running_pnl|floatformat:0 }}</div>
-        <div class="dep-stat-l">Running P&amp;L</div>
+        <div class="dep-stat-l" title="Marked at the last quote — not an executable price">Running P&amp;L · indicative</div>
       </div>
       <div class="dep-stat">
         <div class="dep-stat-v" style="color:{% if dep.net_pct >= 0 %}#4ade80{% else %}#f87171{% endif %};">{% if dep.net_pct >= 0 %}+{% endif %}{{ dep.net_pct|floatformat:1 }}%</div>

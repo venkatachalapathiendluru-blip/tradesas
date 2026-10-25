@@ -231,8 +231,10 @@ def test_prompt_version_change_allows_a_single_reanalysis():
 
 
 @pytest.mark.django_db
-def test_refresh_task_dispatches_the_ai_pass_without_blocking_on_it():
+def test_refresh_task_dispatches_the_ai_pass_without_blocking_on_it(settings):
     from marketdata import tasks
+
+    settings.NEWS_LLM_ENABLED = True   # headline triage is off by default since 21 Oct 2026
 
     with (
         patch("marketdata.news_engine.get_news_intelligence", return_value={"articles": []}),
@@ -244,6 +246,26 @@ def test_refresh_task_dispatches_the_ai_pass_without_blocking_on_it():
         tasks.refresh_news_engine()
     triage.assert_called_once()
     ai.assert_called_once()
+
+
+def test_headline_triage_is_off_by_default(settings):
+    """NVIDIA removed 21 Oct 2026: the refresh no longer queues the NVIDIA
+    headline triage, and the task itself is a no-op while disabled."""
+    from marketdata import tasks
+
+    settings.NEWS_LLM_ENABLED = False
+    with (
+        patch("marketdata.news_engine.get_news_intelligence", return_value={"articles": []}),
+        patch("marketdata.news_engine.compute_sector_sentiment", return_value={}),
+        patch("marketdata.news_flow.persist_articles", return_value=0),
+        patch.object(tasks.classify_news_llm, "delay") as triage,
+        patch.object(tasks.analyze_news_ai, "delay"),
+    ):
+        tasks.refresh_news_engine()
+    triage.assert_not_called()
+    with patch("marketdata.news_llm.classify_pending") as cp:
+        assert tasks.classify_news_llm() == "news_llm disabled"
+    cp.assert_not_called()
 
 
 @pytest.mark.django_db
@@ -627,6 +649,14 @@ def test_lookback_window_bounds_the_work_queue():
 # The cross-worker claim is a Redis SET-NX and the test cache is a real,
 # persistent Redis (db 15). Clear the claim namespace per test so a previous
 # run can never make these assertions order-dependent.
+
+
+@pytest.fixture(autouse=True)
+def _news_ai_on(settings):
+    """These tests exercise the News AI layer itself, so pin it ON with its
+    provider — independent of .env (switched off there on 21 Oct 2026)."""
+    settings.NEWS_AI_ENABLED = True
+    settings.NEWS_AI_PROVIDER = "nvidia"
 
 
 @pytest.fixture(autouse=True)

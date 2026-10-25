@@ -1,8 +1,8 @@
 {% extends "marketdata/base_trading.html" %}
 {% load static %}
+{% load points_tags %}
 {% block title %}{{ index }} Signal — TradeAssist{% endblock %}
 {% block extra_head %}
-<script src="https://unpkg.com/lucide@0.468.0"></script>
 {% endblock %}
 {% block extra_css %}
 <style>
@@ -171,6 +171,7 @@
 .ctx-dir{font-size:11px;font-weight:700}
 .ctx-dir.bull{color:var(--green)}.ctx-dir.bear{color:var(--red)}.ctx-dir.neut{color:var(--amber)}
 .ctx-dir.stale{opacity:.6}
+.sgt-badge{font-style:normal;font-size:9px;font-weight:700;padding:1px 5px;border-radius:999px;background:var(--amber-bg,rgba(245,158,11,.15));color:var(--amber,#F59E0B);margin-left:2px}
 .oo-call-note{margin:8px 0 0;font-size:11.5px;line-height:1.5;color:var(--text-muted,#94A3B8)}
 .oo-call-note.warn{color:var(--amber-txt,#F59E0B);font-weight:600}
 .oo-q-us{display:block;grid-column:1/-1;font-size:10.5px;color:var(--text-muted,#94A3B8);font-family:'JetBrains Mono',monospace;margin-top:2px}
@@ -899,6 +900,11 @@ html[data-theme="light"] .fetch-btn{background:linear-gradient(135deg,#6D3DF5,#8
 .hero-index{font-size:12px;letter-spacing:.02em}
 #rt-opt-ltp{color:#22D3EE;font-size:22px;letter-spacing:.02em;text-shadow:0 0 16px rgba(34,211,238,.4);padding:0 6px;border-left:2px solid rgba(34,211,238,.35)}
 
+.entry-timing{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;margin:10px 0 4px;padding:9px 12px;border-radius:10px;font-size:12.5px;border:1px solid}
+.entry-timing.et-ok{background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.35);color:var(--text-primary)}
+.entry-timing.et-wait{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.45);color:var(--text-primary)}
+.entry-timing>b{font-size:13px}.entry-timing.et-ok>b{color:var(--green,#22c55e)}.entry-timing.et-wait>b{color:var(--amber-txt,#f59e0b)}
+.entry-timing span{color:var(--text-muted)}.entry-timing span b{color:var(--text-primary);font-family:var(--mono)}
 /* Targets / Stop Loss / Entry — eye-catching value colors */
 #entry-lo-val{color:#A78BFA;text-shadow:0 0 12px rgba(139,92,246,.35)}
 #sl-val{color:#FB7185;text-shadow:0 0 12px rgba(244,63,94,.4)}
@@ -1331,11 +1337,13 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
       {% if live_pct %}{{ live_pct|floatformat:2 }}%{% endif %}
     </span>
   </div>
-  <span class="session-pill live" id="session-phase">
+  {% if is_market_holiday %}{% firstof "weekend" as ph_cls %}{% firstof "HOLIDAY" as ph_lbl %}{% elif session_phase.label == "Weekend" %}{% firstof "weekend" as ph_cls %}{% firstof "WEEKEND" as ph_lbl %}{% elif session_phase.phase == "PRE_OPEN" %}{% firstof "closed" as ph_cls %}{% firstof "PRE-OPEN" as ph_lbl %}{% elif session_phase.phase == "CLOSED" %}{% firstof "closed" as ph_cls %}{% firstof "CLOSED" as ph_lbl %}{% else %}{% firstof "live" as ph_cls %}{% firstof "LIVE" as ph_lbl %}{% endif %}
+  <span class="session-pill {{ ph_cls }}" id="session-phase">
     <span class="pulse-dot green" id="phase-dot"></span>
-    <span id="phase-label">LIVE</span>
+    <span id="phase-label">{{ ph_lbl }}</span>
   </span>
   <span class="countdown" id="countdown-timer"></span>
+  {% include "marketdata/_opening_width_badge.html" with ow_index=index %}
   {% if buyer_setup %}
   <span class="wr-feed {% if buyer_setup.provenance.provenance == 'FRESH_CACHE' %}ok{% else %}warn{% endif %}" id="feed-banner" role="status"
         title="Option data{% if buyer_setup.provenance.source %} · Source: {{ buyer_setup.provenance.source }}{% endif %}{% if data_timestamp %} · Updated {{ data_timestamp }}{% endif %}">
@@ -1418,9 +1426,10 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
     <span class="wr-label">Trade mode</span>
     <div class="wr-seg">
       <button id="mode-btn-paper" onclick="setTradeMode('paper')" style="background:var(--blue);color:#fff">Paper</button>
-      <button id="mode-btn-live" onclick="setTradeMode('live')" style="background:transparent;color:var(--text-muted)">Live</button>
+      <button id="mode-btn-live" onclick="setTradeMode('live')" style="background:transparent;color:var(--text-muted)"{% if account_is_paper %} disabled aria-disabled="true" title="Account is in Paper mode — switch it to Live in Broker Setup (after every live requirement is met) to place live orders."{% endif %}>Live</button>
     </div>
     <span id="trade-mode-label">Paper trades use virtual balance · No real money at risk</span>
+    {% if account_is_paper %}<a href="/autotrade/broker-setup/" style="font-size:11px;color:var(--text-muted)" title="Account is in Paper mode — switch it to Live in Broker Setup (after every live requirement is met) to place live orders.">Live needs Live account mode →</a>{% endif %}
     <a href="/autotrade/open-trades/" class="wr-btn wr-btn-ghost" style="margin-left:auto">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
       Open trades
@@ -1678,21 +1687,29 @@ window.focusExpiry=function(btn){
     <div class="hero-kpi kpi-sl">
       <span class="hk-label">Stop loss</span>
       <span class="hk-value" id="sl-val">{{ buyer_setup.trade_plan.stop_loss|floatformat:1|default:"--" }}</span>
-      <span class="hk-sub">{{ st.sl_pct|default:25 }}%<span class="lot-amt"{% if not expert_plan.lot_risk %} hidden{% endif %}> · <b id="pnl-loss">−₹{{ expert_plan.lot_risk|floatformat:0|default:"0" }}</b>/lot</span></span>
+      <span class="hk-sub"><span id="sl-pts">{% sig_pts buyer_setup.trade_plan.entry_min buyer_setup.trade_plan.entry_max buyer_setup.trade_plan.stop_loss %}</span> · {{ st.sl_pct|default:25 }}%<span class="lot-amt"{% if not expert_plan.lot_risk %} hidden{% endif %}> · <b id="pnl-loss">−₹{{ expert_plan.lot_risk|floatformat:0|default:"0" }}</b>/lot</span></span>
     </div>
     <div class="hero-kpi kpi-t1">
       <span class="hk-label">Target 1</span>
       <span class="hk-value" id="t1-val">{{ buyer_setup.trade_plan.target_1|floatformat:1|default:"--" }}</span>
-      <span class="hk-sub">+{{ st.t1_pct|default:35 }}%<span class="lot-amt"{% if not expert_plan.lot_t1 %} hidden{% endif %}> · <b id="pnl-t1">+₹{{ expert_plan.lot_t1|floatformat:0|default:"0" }}</b>/lot</span></span>
+      <span class="hk-sub"><span id="t1-pts">{% sig_pts buyer_setup.trade_plan.entry_min buyer_setup.trade_plan.entry_max buyer_setup.trade_plan.target_1 %}</span> · +{{ st.t1_pct|default:35 }}%<span class="lot-amt"{% if not expert_plan.lot_t1 %} hidden{% endif %}> · <b id="pnl-t1">+₹{{ expert_plan.lot_t1|floatformat:0|default:"0" }}</b>/lot</span></span>
     </div>
     {% if heroGrade != 'D' and heroGrade != 'D+' %}
     <div class="hero-kpi kpi-t2">
       <span class="hk-label">Target 2</span>
       <span class="hk-value" id="t2-val">{{ buyer_setup.trade_plan.target_2|floatformat:1|default:"--" }}</span>
-      <span class="hk-sub">+{{ st.t2_pct|default:65 }}%<span class="lot-amt"{% if not expert_plan.lot_t2 %} hidden{% endif %}> · <b id="pnl-t2">+₹{{ expert_plan.lot_t2|floatformat:0|default:"0" }}</b>/lot</span></span>
+      <span class="hk-sub"><span id="t2-pts">{% sig_pts buyer_setup.trade_plan.entry_min buyer_setup.trade_plan.entry_max buyer_setup.trade_plan.target_2 %}</span> · +{{ st.t2_pct|default:65 }}%<span class="lot-amt"{% if not expert_plan.lot_t2 %} hidden{% endif %}> · <b id="pnl-t2">+₹{{ expert_plan.lot_t2|floatformat:0|default:"0" }}</b>/lot</span></span>
     </div>
     {% endif %}
   </div>
+{% if entry_timing and entry_timing.buy_upto %}
+  <div class="entry-timing {% if entry_timing.ok %}et-ok{% else %}et-wait{% endif %}" role="note">
+    <b>{% if entry_timing.ok %}✓{% else %}⏸{% endif %} {{ entry_timing.verdict }}</b>
+    <span>Buy only up to <b>₹{{ entry_timing.buy_upto }}</b></span>
+    {% if entry_timing.valid_till %}<span>Valid till <b>{{ entry_timing.valid_till }}</b></span>{% endif %}
+    {% if entry_timing.wall %}<span>Next {{ entry_timing.wall_word }} <b>{{ entry_timing.wall }}</b> ({{ entry_timing.wall_pts }} pts away)</span>{% endif %}
+  </div>
+{% endif %}
 {% if news_caution %}
   <div class="news-caution" id="news-caution" role="note">
     <b><i class="bi bi-exclamation-triangle-fill"></i> Careful — the news says the opposite</b>
@@ -1710,7 +1727,7 @@ window.focusExpiry=function(btn){
   {% elif decision.direction == "BULLISH" or decision.direction == "BEARISH" or decision.direction == "SIDEWAYS" %}
   <div class="hero-verdict" id="ai-verdict">
     {% if engine_bias_ctx and decision.direction != "SIDEWAYS" %}
-    Last session's engine read: {{ decision.direction|lower }}{% if decision.direction == "BULLISH" and decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% elif decision.direction == "BEARISH" and decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %}.{% if engine_bias_ctx.conflict %} Confirm after 9:30 before buying {% if decision.direction == "BULLISH" %}CALLS{% else %}PUTS{% endif %}.{% endif %}
+    Last session's engine read: {{ decision.engine_lean|default:decision.direction|lower }} (bull {{ decision.bull_score|default:0|floatformat:1 }} · bear {{ decision.bear_score|default:0|floatformat:1 }} /10).{% if st and decision.engine_lean and decision.engine_lean != "NEUTRAL" and decision.engine_lean != decision.direction %} The pre-market plan leans the other way — confirm after 9:30.{% elif engine_bias_ctx.conflict %} Confirm after 9:30 before buying {% if decision.direction == "BULLISH" %}CALLS{% else %}PUTS{% endif %}.{% endif %}
     {% else %}
     {% if decision.direction == "BULLISH" %}Bullish bias{% if decision.bull_score %} ({{ decision.bull_score|floatformat:1 }}/10){% endif %} — {{ selected_index }} favours buying CALLS.{% endif %}
     {% if decision.direction == "BEARISH" %}Bearish bias{% if decision.bear_score %} ({{ decision.bear_score|floatformat:1 }}/10){% endif %} — {{ selected_index }} favours buying PUTS.{% endif %}
@@ -1756,7 +1773,7 @@ window.focusExpiry=function(btn){
     </div>
     <div class="hf-item"{% if not expert_plan.capital_needed %} hidden{% endif %}><span>Capital / lot</span><b id="ep-capital">₹{{ expert_plan.capital_needed|floatformat:0|default:"0" }}</b></div>
     <div class="hf-item"{% if not expert_plan.rr %} hidden{% endif %}><span>Risk : Reward</span><b id="ep-rr">{{ expert_plan.rr|floatformat:1|default:"--" }}</b></div>
-    <div class="hf-item"><span>Exit by</span><b id="ep-exit-time">{{ expert_plan.exit_time|default:"2:30 PM" }}</b></div>
+    <div class="hf-item"><span>Exit by</span><b id="ep-exit-time">{{ expert_plan.exit_time|default:"3:30 PM" }}</b></div>
     {% if expert_plan.exit_rule %}<div class="hf-rule">{{ expert_plan.exit_rule }}</div>{% endif %}
   </div>
 
@@ -1826,7 +1843,7 @@ window.focusExpiry=function(btn){
 
   <div class="hero-verdict">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:inline;vertical-align:middle;margin-right:4px"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-    <strong>AI Verdict:</strong> Same {{ nw.side }} bias as today's 0DTE — but {{ nw.dte }} days give price time to recover, so the normal 25% SL is far less likely to get stopped out than on expiry day.
+    <strong>AI Verdict:</strong> Same {{ nw.side }} bias as today's 0DTE — but {{ nw.dte }} days give price time to recover, so the {{ nw.sl_pct|default:20 }}% stop is far less likely to get stopped out than on expiry day.
   </div>
 
   <div class="hero-kpis">
@@ -1838,17 +1855,17 @@ window.focusExpiry=function(btn){
     <div class="hero-kpi kpi-sl">
       <span class="hk-label">Stop Loss</span>
       <span class="hk-value">{{ nw.sl|floatformat:1 }}</span>
-      <span class="hk-sub">{{ nw.sl_pct }}% risk</span>
+      <span class="hk-sub">{% sig_pts nw.entry_lo nw.entry_hi nw.sl %} · {{ nw.sl_pct }}% risk</span>
     </div>
     <div class="hero-kpi kpi-t1">
       <span class="hk-label">Target 1</span>
       <span class="hk-value">{{ nw.t1|floatformat:1 }}</span>
-      <span class="hk-sub">{{ nw.t1_pct }}% gain</span>
+      <span class="hk-sub">{% sig_pts nw.entry_lo nw.entry_hi nw.t1 %} · {{ nw.t1_pct }}% gain</span>
     </div>
     <div class="hero-kpi kpi-t2">
       <span class="hk-label">Target 2</span>
       <span class="hk-value">{{ nw.t2|floatformat:1 }}</span>
-      <span class="hk-sub">{{ nw.t2_pct }}% gain</span>
+      <span class="hk-sub">{% sig_pts nw.entry_lo nw.entry_hi nw.t2 %} · {{ nw.t2_pct }}% gain</span>
     </div>
   </div>
 
@@ -1888,8 +1905,8 @@ window.focusExpiry=function(btn){
     <span class="ex-div"></span>
     <div class="ex"><span style="color:var(--text-muted)">R:R</span><span class="ex-val">{{ nw.rr|floatformat:1 }}</span></div>
     <span class="ex-div"></span>
-    <div class="ex"><span style="color:var(--text-muted)">Exit</span><span class="ex-val">2:30 PM</span></div>
-    <span class="text-muted text-sm" style="margin-left:auto">Sell ½ at T1 · Trail SL to cost · Exit ALL by 2:30 PM</span>
+    <div class="ex"><span style="color:var(--text-muted)">Exit</span><span class="ex-val">{{ expert_plan.exit_time|default:"3:30 PM" }}</span></div>
+    <span class="text-muted text-sm" style="margin-left:auto">{{ expert_plan.exit_rule|default:"Sell ½ at T1 · Trail SL to cost · Exit ALL by 3:30 PM" }}</span>
   </div>
 </div>
 {% endwith %}
@@ -2010,7 +2027,7 @@ window.focusExpiry=function(btn){
 <div class="wr-context-h"><span>Market context</span><small>Levels, volatility and engine bias for {{ index }}</small></div>
 <!-- ═══ MARKET STRIP — each tile's claim is backed by the stored history ═══ -->
 <div class="kpi-meter">
-  <div class="km" title="India VIX — the market's fear gauge. Under 15 = calm, cheaper options; over 20 = nervous, costly options.{% if vix_advice %} {{ vix_advice }}{% endif %}"><span class="km-lbl">VIX</span><span class="km-val" id="kpi-vix">{{ vix|default:"--" }}</span><span class="km-sub {% if vix_state == 'low' %}up{% elif vix_state == 'high' %}down{% else %}neutral{% endif %}">{% if vix_state == 'low' %}Calm{% elif vix_state == 'high' %}High fear{% else %}Normal{% endif %}</span></div>
+  <div class="km" title="India VIX — the market's fear gauge. Under 15 = calm, cheaper options; over 20 = nervous, costly options.{% if vix_advice %} {{ vix_advice }}{% endif %} · {{ vix_info.status_label }}"><span class="km-lbl">VIX</span><span class="km-val" id="kpi-vix" data-vix-status="{{ vix_info.vix_status }}">{% if vix_info.vix_close_display %}{{ vix_info.vix_close_display }}{% else %}{{ vix_info.vix_display|default:"N/A" }}{% endif %}</span><span class="km-sub {% if vix_info.vix_status != 'available' %}neutral{% elif vix_info.state == 'LOW' %}up{% elif vix_info.state == 'HIGH' or vix_info.state == 'EXTREME' %}down{% else %}neutral{% endif %}">{% if vix_info.vix_close_label %}{{ vix_info.vix_close_label }}{% elif vix_info.vix_status != 'available' %}{{ vix_info.vix_status|default:"unavailable"|title }}{% elif vix_info.state == 'LOW' %}Calm{% elif vix_info.state == 'HIGH' or vix_info.state == 'EXTREME' %}High fear{% else %}Normal{% endif %}</span></div>
   <div class="km km-accent" title="How far {{ index }} is likely to travel today, from VIX. Backtest 2011–2026: the median high-to-low range matched VIX ÷ √252 in every VIX regime, and the close stayed within this distance of the previous close on ~78% of days."><span class="km-lbl">Expected range</span><span class="km-val" id="kpi-exprange">{% if exp_range_pts %}{{ exp_range_pts }} pts{% else %}--{% endif %}</span><span class="km-sub neutral">{% if exp_range_pct %}≈ {{ exp_range_pct }}% today{% endif %}</span></div>
   <div class="km" data-val="{{ dte }}"{% if engine_bias_ctx %} hidden{% endif %} title="Days till expiry. 0 = options expire at 3:30 PM today (fast time decay)."><span class="km-lbl">DTE</span><div class="km-val" id="ai-dte">{{ dte }}</div><span class="km-sub {% if dte <= 1 %}down{% else %}neutral{% endif %}">{% if dte == 0 %}Expiry today{% elif dte == 1 %}1 day left{% else %}{{ dte }} days left{% endif %}</span></div>
   {% if iv_rank is not None %}<div class="km" title="Where today's VIX sits in its own 1-year range (0 = 1-year low, 100 = 1-year high). Low = option premiums are cheap for buyers."><span class="km-lbl">VIX rank · 1y</span><span class="km-val">{{ iv_rank }}%</span><span class="km-sub {% if iv_rank < 30 %}up{% elif iv_rank >= 70 %}down{% else %}neutral{% endif %}">{% if iv_rank < 30 %}Options cheap{% elif iv_rank >= 70 %}Options expensive{% else %}Fair price{% endif %}</span></div>{% endif %}
@@ -2025,7 +2042,7 @@ window.focusExpiry=function(btn){
 <div class="ctx-strip" id="market-context-strip">
   {% if not engine_bias_ctx %}{% include "marketdata/_wr_pivots.html" %}{% endif %}
   <div class="ctx-sec ctx-breadth" title="Bull vs bear score from the signal engine (0–10 each). This is the engine's own read of trend, OI and momentum — not stock advance/decline breadth.">
-    <div class="ctx-head"><span class="ctx-lbl">Engine bias{% if engine_bias_ctx %} <span class="ctx-asof">· {{ engine_bias_ctx.as_of }}</span>{% endif %}</span><span class="ctx-dir {% if decision.direction == 'BULLISH' %}bull{% elif decision.direction == 'BEARISH' %}bear{% else %}neut{% endif %}{% if engine_bias_ctx %} stale{% endif %}" id="ctx-dir">{{ decision.direction|default:"NEUTRAL"|capfirst }}</span></div>
+    <div class="ctx-head"><span class="ctx-lbl">Engine bias{% if engine_bias_ctx %} <span class="ctx-asof">· {{ engine_bias_ctx.as_of }}</span>{% endif %}</span>{% with el=decision.engine_lean|default:decision.direction %}<span class="ctx-dir {% if el == 'BULLISH' %}bull{% elif el == 'BEARISH' %}bear{% else %}neut{% endif %}{% if engine_bias_ctx %} stale{% endif %}" id="ctx-dir" title="From the scores below: a lead of 1 point or more out of 10 is a lean, otherwise neutral.">{{ el|default:"NEUTRAL"|capfirst }}</span>{% endwith %}</div>
     <div class="ctx-bar"><span class="ctx-tag">Bull</span><div class="ctx-track"><div class="ctx-fill bull" style="width:{{ decision.bull_score|default:0|floatformat:0 }}0%"></div></div><b class="up">{{ decision.bull_score|default:0|floatformat:1 }}</b></div>
     <div class="ctx-bar"><span class="ctx-tag">Bear</span><div class="ctx-track"><div class="ctx-fill bear" style="width:{{ decision.bear_score|default:0|floatformat:0 }}0%"></div></div><b class="dn">{{ decision.bear_score|default:0|floatformat:1 }}</b></div>
     {% if engine_bias_ctx %}{% if engine_bias_ctx.conflict %}<div class="ctx-note ctx-stale warn">Disagrees with the news since the close.</div>{% endif %}
@@ -2089,7 +2106,7 @@ window.focusExpiry=function(btn){
 </table></div>
 <div class="sgt-waiting">
   <span class="sgt-wl">Waiting</span>
-  {% for sc in signal_cards %}{% if sc.status != 'ACTIVE' %}<button type="button" class="sgt-wchip" data-reason="{{ sc.wait_reason }}" title="{{ sc.wait_reason }} · checked {{ sc.checked_at }} IST" onclick="showSigInfoModal('{{ sc.strategy_source }}')">{{ sc.strategy_label|cut:" Signal" }}{% if sc.win_rate_count %} <b>{{ sc.win_rate }}% WR</b>{% endif %}</button>{% endif %}{% endfor %}
+  {% for sc in signal_cards %}{% if sc.status != 'ACTIVE' %}<button type="button" class="sgt-wchip" data-reason="{{ sc.wait_reason }}" title="{{ sc.wait_reason }} · checked {{ sc.checked_at }} IST" onclick="showSigInfoModal('{{ sc.strategy_source }}')">{{ sc.strategy_label|cut:" Signal" }}{% if sc.badge %} <i class="sgt-badge">{{ sc.badge }}</i>{% endif %}{% if sc.win_rate_count %} <b>{{ sc.win_rate }}% WR</b>{% endif %}</button>{% endif %}{% endfor %}
   <span class="sgt-wreason"></span>
 </div>
 </div>
@@ -2320,6 +2337,10 @@ window.sgtSummarize();
         <option value="loss">Losses</option>
         <option value="active">Open</option>
       </select>
+      <select id="sig-filter-calls" class="wr-select" onchange="filterSigTable(document.getElementById('sig-search').value)" aria-label="Filter official calls">
+        <option value="">All signals</option>
+        <option value="official">Official calls only</option>
+      </select>
     </div>
     <p class="sig-day-note" id="sig-day-note" aria-live="polite"></p>
     <div class="sig-table is-collapsed" id="sig-table-wrap"{% if not recent_signals %} style="display:none"{% endif %}>
@@ -2327,16 +2348,16 @@ window.sgtSummarize();
         <thead><tr><th>Date</th><th>Signal</th><th>Strategy</th><th>Entry</th><th>SL</th><th>T1</th><th class="col-t2">T2</th><th>Result</th><th>P&amp;L</th></tr></thead>
         <tbody id="sig-table-body">
           {% for s in recent_signals %}
-          <tr data-dir="{{ s.direction }}" data-strike="{{ s.strike }}" data-outcome="{{ s.outcome_css }}" data-strategy="{{ s.strategy_source }}">
+          <tr data-dir="{{ s.direction }}" data-strike="{{ s.strike }}" data-outcome="{{ s.outcome_css }}" data-strategy="{{ s.strategy_source }}" data-official="{% if s.is_official %}1{% elif s.is_official is False %}0{% endif %}"{% if s.is_official is False %} class="sig-watch"{% endif %}>
             <td style="color:var(--text-muted)">{{ s.date }}</td>
             <td><span class="sd {% if s.direction == 'CE' %}ce{% elif s.direction == 'PE' %}pe{% endif %}">{{ s.direction }}</span> <span style="font-weight:700;color:var(--text-primary)">{{ s.strike }}</span></td>
-            <td><span class="strat-tag">{{ s.strategy_label }}</span></td>
+            <td><span class="strat-tag">{{ s.strategy_label }}</span>{% if s.is_official %} <span class="call-tag" title="The one official call for this index — sent as an alert and counted in the track record">Call</span>{% elif s.is_official is False %} <span class="watch-tag" title="Engine idea only — not an official call (opening window before 09:55, a second idea while a call was open, or a non-callable engine). Not alerted, not in the track record.">Watch only</span>{% endif %}</td>
             <td>{{ s.entry_lo|floatformat:1 }}–{{ s.entry_hi|floatformat:1 }}</td>
             <td>{{ s.stop_loss|floatformat:1 }}</td>
             <td>{{ s.target1|floatformat:1 }}</td>
             <td class="col-t2">{{ s.target2|floatformat:1 }}</td>
             <td><span class="so {{ s.outcome_css }}">{{ s.outcome_label }}</span></td>
-            <td class="pnl{% if s.pnl_pct is not None and s.pnl_pct > 0 %} pnl-up{% elif s.pnl_pct is not None and s.pnl_pct < 0 %} pnl-dn{% endif %}"{% if s.pnl_basis %} title="{{ s.pnl_basis }}"{% endif %}>{% if s.pnl_pct is not None %}{{ s.pnl_pct|floatformat:1 }}%{% else %}—{% endif %}</td>
+            <td class="pnl{% if s.pnl_pct is not None and s.pnl_pct > 0 %} pnl-up{% elif s.pnl_pct is not None and s.pnl_pct < 0 %} pnl-dn{% endif %}"{% if s.pnl_basis %} title="{{ s.pnl_basis }}"{% endif %}>{% if s.pnl_pct is not None %}{{ s.pnl_pct|floatformat:1 }}%{% if s.exit_price is not None %} <span style="display:block;font-size:10.5px">{% sig_pts s.entry_lo s.entry_hi s.exit_price %}</span>{% endif %}{% else %}—{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
@@ -2521,9 +2542,6 @@ window.sgtSummarize();
 
 </div><!-- /.pg -->
 
-<script>
-if (window.lucide) window.lucide.createIcons();
-</script>
 {% endblock %}
 
 {% block extra_js %}
@@ -2533,6 +2551,12 @@ if (window.lucide) window.lucide.createIcons();
   window.WR_CFG={isLive:{{ is_market_closed|yesno:"false,true" }},index:'{{ index|escapejs }}',csrf:'{{ csrf_token|escapejs }}',signalUrl:'/marketdata/api/signal-state/',quoteUrl:'/marketdata/api/live-quotes/',resolveUrl:'/marketdata/force-generate-signal/',nightPlanUrl:'/marketdata/api/night-plan/'};
   var CFG=window.WR_CFG;
   var $=function(id){return document.getElementById(id)};
+  function setKpiVix(el,v,st){
+    // Only a current reading is a number; stale/unavailable read "N/A" (never 0, never "calm").
+    if(!el)return;
+    if(st!=="available"||!(Number(v)>0)){el.textContent="N/A";el.dataset.vixStatus=st||"unavailable";return;}
+    el.textContent=Number(v).toFixed(1);el.dataset.vixStatus="available";
+  }
   // IST trading window check — guards against polling drill-down on pages left
   // open across close/evening/weekend (backend already returns cached results;
   // this additionally stops the XHRs entirely).
@@ -2592,7 +2616,7 @@ if (window.lucide) window.lucide.createIcons();
     var se=$("rt-live-spot"),ce=$("rt-spot-chg"),ks=$("kpi-vix"),kp=$("kpi-pcr");
     if(q.value!==undefined&&se)se.textContent=Number(q.value).toFixed(0);
     if(q.change_pct!==undefined&&ce){ce.textContent=(q.change_pct>0?"+":"")+q.change_pct.toFixed(2)+"%";ce.className="spot-change "+(q.change_pct>0?"up":"down")}
-    if(d.vix!==undefined&&ks&&d.vix)ks.textContent=Number(d.vix).toFixed(1);
+    setKpiVix(ks,d.vix,d.vix_status);
     upKpis(q,d);upFeed(q,d.feed);
     // NOTE: rt-opt-ltp is owned by pollSig (signal strike's LTP) — writing
     // q.atm_ce here painted the ATM strike's premium over a different-strike
@@ -2650,6 +2674,12 @@ if (window.lucide) window.lucide.createIcons();
     if(t1&&d.target1!==undefined)t1.textContent=Number(d.target1).toFixed(1);
     var t2=$("t2-val");
     if(t2&&d.target2!==undefined)t2.textContent=Number(d.target2).toFixed(1);
+    // Points from the planned entry (range midpoint — same as the P&L %)
+    var _lo=Number(d.entry_lo),_hi=Number(d.entry_hi!==undefined?d.entry_hi:d.entry_lo),_mid=(_lo+_hi)/2;
+    function _pts(id,lvl){var e=$(id);if(!e||lvl===undefined||!(_mid>0))return;var v=Math.round((Number(lvl)-_mid)*100)/100;
+      var t=(v>0?"+":v<0?"−":"")+String(Math.abs(v)).replace(/\.0+$/,"")+" pts";
+      e.innerHTML='<span class="pts" style="color:'+(v>0?"#22c55e":v<0?"#ef4444":"inherit")+';font-weight:700;white-space:nowrap">'+t+'</span>';}
+    _pts("sl-pts",d.stop_loss);_pts("t1-pts",d.target1);_pts("t2-pts",d.target2);
     // Conditions checklist
     var cl=$("conditions-list");
     if(cl&&d.conditions&&d.conditions.length){cl.innerHTML="";d.conditions.forEach(function(c){var i=document.createElement("div");i.className="reason-chip "+(c.met?"met":"unmet");i.setAttribute("data-label",c.label);i.innerHTML='<span class="rc-icon">'+(c.met?"✓":"✗")+'</span><span>'+c.label+'</span>'+(c.value?'<span class="text-muted text-xs">'+c.value+"</span>":"");cl.appendChild(i)})}
@@ -2672,7 +2702,9 @@ if (window.lucide) window.lucide.createIcons();
     // Spot in signal state for hero card
     var ss=$("hero-spot");if(ss&&d.spot)ss.textContent=Number(d.spot).toFixed(0);
     // KPI extras — VIX, PCR from signal state (live-quotes also sets these)
-    var kpx=$("kpi-vix");if(kpx&&d.vix)kpx.textContent=Number(d.vix).toFixed(1);
+    // signal-state's vix is the engine input (its default when VIX is missing):
+    // it may only paint the tile when it says the reading is current.
+    if(d.vix_status==="available")setKpiVix($("kpi-vix"),d.vix,d.vix_status);
     var kpp=$("kpi-pcr");if(kpp&&d.pcr)kpp.textContent=Number(d.pcr).toFixed(2);
     // Update signal history and stats
     upSigHist(d);
@@ -2720,7 +2752,7 @@ if (window.lucide) window.lucide.createIcons();
     html+='<tr class="sgt-none"><td colspan="9">No engine has a live signal for '+CFG.index+' right now.</td></tr></tbody></table></div>';
     html+='<div class="sgt-waiting"><span class="sgt-wl">Waiting</span>';
     waits.forEach(function(sc){
-      html+='<button type="button" class="sgt-wchip" data-reason="'+esc(sc.wait_reason)+'" title="'+esc(sc.wait_reason)+' · checked '+esc(sc.checked_at)+' IST" onclick="showSigInfoModal(\''+sc.strategy_source+'\')">'+short(sc.strategy_label)+(sc.win_rate_count?' <b>'+sc.win_rate+'% WR</b>':'')+'</button>';
+      html+='<button type="button" class="sgt-wchip" data-reason="'+esc(sc.wait_reason)+'" title="'+esc(sc.wait_reason)+' · checked '+esc(sc.checked_at)+' IST" onclick="showSigInfoModal(\''+sc.strategy_source+'\')">'+short(sc.strategy_label)+(sc.badge?' <i class="sgt-badge">'+esc(sc.badge)+'</i>':'')+(sc.win_rate_count?' <b>'+sc.win_rate+'% WR</b>':'')+'</button>';
     });
     html+='<span class="sgt-wreason"></span></div>';
     grid.innerHTML=html;
@@ -2770,10 +2802,12 @@ if (window.lucide) window.lucide.createIcons();
         tr.dataset.strike=s.strike||'';
         tr.dataset.outcome=s.outcome_css||'';
         tr.dataset.strategy=s.strategy_source||'TREND';
+        tr.dataset.official=s.is_official===true?'1':(s.is_official===false?'0':'');
+        if(s.is_official===false)tr.className='sig-watch';
         var stratLbl=s.strategy_label||STRAT_LABELS[s.strategy_source]||'AI Trend Signal';
         tr.innerHTML='<td style="color:var(--text-muted)">'+s.date+'</td>'
           +'<td><span class="sd '+(s.direction==="CE"?"ce":s.direction==="PE"?"pe":"")+'">'+s.direction+'</span> <span style="font-weight:700;color:var(--text-primary)">'+s.strike+'</span></td>'
-          +'<td><span class="strat-tag">'+stratLbl+'</span></td>'
+          +'<td><span class="strat-tag">'+stratLbl+'</span>'+(s.is_official===true?' <span class="call-tag">Call</span>':s.is_official===false?' <span class="watch-tag">Watch only</span>':'')+'</td>'
           +'<td>'+(s.entry_lo?s.entry_lo.toFixed(1):'--')+'–'+(s.entry_hi?s.entry_hi.toFixed(1):'--')+'</td>'
           +'<td>'+(s.stop_loss?s.stop_loss.toFixed(1):'--')+'</td>'
           +'<td>'+(s.target1?s.target1.toFixed(1):'--')+'</td>'
@@ -2998,7 +3032,10 @@ if (window.lucide) window.lucide.createIcons();
 
 // ── Paper / Live Mode Toggle ──────────────────────────────────
 (function(){
-  var mode = (sessionStorage.getItem('tradeMode')||'paper');
+  // A Paper account never starts in (or switches to) Live — the server
+  // refuses those orders too (H1); this keeps the screen honest.
+  window.ACCOUNT_IS_PAPER = {{ account_is_paper|yesno:"true,false" }};
+  var mode = window.ACCOUNT_IS_PAPER ? 'paper' : (sessionStorage.getItem('tradeMode')||'paper');
   window._currentTradeMode = mode;
   function applyMode(m){
     var pb=document.getElementById('mode-btn-paper');
@@ -3019,6 +3056,11 @@ if (window.lucide) window.lucide.createIcons();
     window._currentTradeMode=m;
   }
   window.setTradeMode = function(m){
+    if(m==='live' && window.ACCOUNT_IS_PAPER){
+      var lbl=document.getElementById('trade-mode-label');
+      if(lbl) lbl.textContent='Account is in Paper mode — switch it to Live in Broker Setup first.';
+      return;
+    }
     if(m==='live'){
       var ok = confirm('Switch to LIVE mode? Real orders will be placed via your Upstox account. Are you sure?');
       if(!ok) return;
@@ -3244,11 +3286,12 @@ window.filterSigTable = function(q){
   if (window.sigMarkDay) window.sigMarkDay();
   var out = (document.getElementById('sig-filter-outcome')||{}).value || '';
   var strat = (document.getElementById('sig-filter-strategy')||{}).value || '';
+  var calls = (document.getElementById('sig-filter-calls')||{}).value || '';
   var rows = document.querySelectorAll('#sig-table-body tr');
   var any = false;
   // A search/filter shows every match — the 12-row preview only applies unfiltered.
   var wrap = document.getElementById('sig-table-wrap');
-  if (wrap) wrap.classList.toggle('is-filtered', !!((q||'').trim() || out || strat));
+  if (wrap) wrap.classList.toggle('is-filtered', !!((q||'').trim() || out || strat || calls));
   rows.forEach(function(row){
     var dir = (row.dataset.dir||'').toLowerCase();
     var strike = (row.dataset.strike||'').toLowerCase();
@@ -3257,7 +3300,7 @@ window.filterSigTable = function(q){
     var ql = (q||'').toLowerCase().trim();
     var textOk = !ql || dir.includes(ql) || strike.includes(ql);
     var outOk = !out || outcome === out || (out === 'win' && (outcome === 'win1' || outcome === 'win2'));
-    var stratOk = !strat || strategy === strat;
+    var stratOk = (!strat || strategy === strat) && (!calls || row.dataset.official === '1');
     row.style.display = (textOk && outOk && stratOk) ? '' : 'none';
     if(textOk && outOk && stratOk) any = true;
   });
@@ -3778,6 +3821,10 @@ window.execOtherSetup = function(btn){
 .pg .sig-day-note b{color:var(--wr-text)}
 .pg .sig-day-note .live-dot{width:7px;height:7px;border-radius:50%;background:var(--wr-up);color:var(--wr-up);animation:wrPing 2s infinite}
 .pg .strat-tag{display:inline-block;font:600 11.5px var(--sans);padding:3px 9px;border-radius:999px;background:var(--wr-accent-bg);color:var(--wr-accent);white-space:nowrap}
+.pg .call-tag,.pg .watch-tag{display:inline-block;font:700 10.5px var(--sans);padding:2px 7px;border-radius:999px;white-space:nowrap;vertical-align:1px}
+.pg .call-tag{background:rgba(34,197,94,.14);color:var(--green,#22C55E)}
+.pg .watch-tag{background:rgba(148,163,184,.14);color:var(--text-muted)}
+.pg tr.sig-watch td{opacity:.62}
 .pg .sd{font:700 11px var(--sans)!important;padding:2px 7px!important}
 .pg .sd.ce{background:var(--wr-up-bg)!important;color:var(--wr-up)!important;border:1px solid var(--wr-up-bd)!important}
 .pg .sd.pe{background:var(--wr-down-bg)!important;color:var(--wr-down)!important;border:1px solid var(--wr-down-bd)!important}

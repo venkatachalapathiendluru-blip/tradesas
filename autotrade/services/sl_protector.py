@@ -127,23 +127,7 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
         logger.error(msg)
         return False, msg
 
-    # Cancel old SL if it exists (ignore errors — may already be dead)
-    old_sl_order_id = trade.sl_order_id
-    old_sl_price = float(trade.sl_price or 0)
-    if trade.sl_order_id:
-        try:
-            svc.cancel_order(trade.sl_order_id)
-        except Exception as e:
-            logger.debug(
-                "Trade %d: cancel old SL %s failed (expected if dead): %s",
-                trade.id,
-                trade.sl_order_id,
-                e,
-            )
-
-    # Determine the correct SL price
     sl_price = float(trade.trailing_sl_price or trade.sl_price)
-    sl_limit = round(sl_price * 0.97, 2)  # 3% below trigger for guaranteed fill
     # P0-3: protect only the CURRENT OPEN quantity. If the position has booked
     # a T1 half-exit, a full-size SL would oversell (net-short) the position.
     # Guarded via getattr so trade-like stand-ins (tests) keep using .quantity.
@@ -154,87 +138,49 @@ def recreate_sl_order(svc, trade, reason: str = "") -> Tuple[bool, str]:
         # protect, and a 0-quantity SL order is a rejected/invalid order.
         return True, "fully exited (remaining qty 0) — no SL needed"
 
+    # The broker-held quantity caps the stop too (partial fills, an exit that
+    # already went through): a stop larger than the position sells it short.
+    # replace_stop runs the shared stop guard first (positions listed and
+    # held, no working / unresolved exit SELL, own tagged stop adopted).
+
+    # Match the position's product: an NRML position needs an NRML ("D")
+    # SL order — an intraday "I" sell against a "D" position would open
+    # a fresh short instead of exiting the carry position.
     _product = "D" if (trade.product_type or "MIS") == "NRML" else "I"
 
-    def _restore_old_sl(reason_detail: str):
-        """
-        The old SL was already cancelled, so a failed replacement leaves the
-        position UNPROTECTED. Try to re-establish protection at the previous
-        level; if that also fails, clear the stale order id and raise a loud
-        note so the software-SL fallback and the monitor both know.
-        """
-        restored = ""
-        if old_sl_order_id and old_sl_price > 0:
-            try:
-                resp2 = svc.place_sl_sell(
-                    trade.instrument_token, qty, old_sl_price,
-                    round(old_sl_price * 0.97, 2), product=_product,
-                )
-                if resp2.get("status") == "success":
-                    restored = resp2["data"]["order_id"]
-            except Exception as restore_exc:
-                logger.critical(
-                    "Trade %d: SL RESTORE FAILED after %s — position may be "
-                    "UNPROTECTED: %s", trade.id, reason_detail, restore_exc,
-                )
-        note = (
-            f" | SL RECREATE FAILED ({reason_detail})"
-            + (f"; prior SL restored → {restored}" if restored
-               else "; RESTORE FAILED — POSITION MAY BE UNPROTECTED")
-        )
-        trade.sl_order_id = restored
-        trade.sl_verified = bool(restored)
-        trade.notes = (trade.notes or "") + note
-        trade.save(update_fields=["sl_order_id", "sl_verified", "notes"])
-        if not restored:
-            logger.critical(
-                "Trade %d: NO broker SL for an open position after failed recreation "
-                "(%s). Manual intervention required.", trade.id, reason_detail,
-            )
-        return restored
+    # The old stop is retired only on confirmed evidence and the new one is
+    # never placed twice; a refused replacement restores the previous level
+    # (live_protection.replace_stop, audit B6).
+    from autotrade.services.live_protection import ops_for_service, replace_stop
 
-    try:
-        # Match the position's product: an NRML position needs an NRML ("D")
-        # SL order — an intraday "I" sell against a "D" position would open
-        # a fresh short instead of exiting the carry position.
-        resp = svc.place_sl_sell(
-            trade.instrument_token, qty, sl_price, sl_limit, product=_product
-        )
-        if resp.get("status") == "success":
-            new_sl_id = resp["data"]["order_id"]
-            trade.sl_order_id = new_sl_id
-            trade.sl_recreated_count = (trade.sl_recreated_count or 0) + 1
-            trade.sl_verified = True
-            note = (
-                f" | SL recreated #{trade.sl_recreated_count} "
-                f"@ ₹{sl_price:.2f} → {new_sl_id}: {reason}"
-            )
-            trade.notes = (trade.notes or "") + note
-            trade.save(
-                update_fields=[
-                    "sl_order_id",
-                    "sl_recreated_count",
-                    "sl_verified",
-                    "notes",
-                ]
-            )
-            logger.info(
-                "Trade %d: SL recreated at ₹%.2f → order %s (%s)",
-                trade.id,
-                sl_price,
-                new_sl_id,
-                reason,
-            )
-            return True, new_sl_id
-        else:
-            err = str(resp.get("message", resp))[:200]
-            logger.error("Trade %d: SL recreation rejected: %s", trade.id, err)
-            _restore_old_sl(f"rejected: {err}")
-            return False, err
-    except Exception as e:
-        logger.error("Trade %d: SL recreation exception: %s", trade.id, e)
-        _restore_old_sl(f"exception: {str(e)[:120]}")
-        return False, str(e)
+    restore = float(trade.sl_price or 0) if trade.sl_order_id else None
+    state, detail = replace_stop(
+        trade, ops_for_service(svc, trade.instrument_token, _product), sl_price, qty,
+        restore_trigger=restore or None, reason=reason,
+    )
+    if state != "REPLACED":
+        # RESTORED: replace_stop marks it verified only if the book lists it working.
+        logger.error("Trade %d: SL recreation %s: %s", trade.id, state, detail)
+        return False, f"{state}: {detail}"
+    new_sl_id = detail
+    trade.sl_recreated_count = (trade.sl_recreated_count or 0) + 1
+    # sl_verified was set by replace_stop only if the book lists the stop working;
+    # otherwise the next protector pass verifies it (check_sl_order_status ACTIVE).
+    trade.notes = (trade.notes or "") + (
+        f" | SL recreated #{trade.sl_recreated_count} @ ₹{sl_price:.2f} → {new_sl_id}: {reason}"
+    )
+    trade.save(update_fields=["sl_order_id", "sl_recreated_count", "sl_verified", "notes"])
+    logger.info("Trade %d: SL recreated at ₹%.2f → order %s (%s)", trade.id, sl_price, new_sl_id, reason)
+    return True, new_sl_id
+
+
+def _broker_held(svc, trade):
+    """Broker net quantity for the trade's contract; None when positions are
+    unreadable or the contract isn't listed (never read as flat)."""
+    from autotrade.services.order_outcome import held_quantity
+
+    ok, positions = svc.get_positions_checked()
+    return held_quantity(positions, trade.instrument_token) if ok else None
 
 
 # ── Trailing SL promotion ─────────────────────────────────────────────────────
@@ -267,6 +213,58 @@ def promote_trailing_sl_on_broker(svc, trade) -> Tuple[bool, str]:
 
 
 # ── Per-trade protection ──────────────────────────────────────────────────────
+
+
+def _other_trades_stops(trade) -> tuple[set, set]:
+    """(stop order ids, trade ids) of OTHER open live trades on the contract."""
+    try:
+        from autotrade.models import AutoTrade
+
+        rows = AutoTrade.objects.filter(
+            user_id=trade.user_id, paper_trade=False, status="OPEN",
+            instrument_token=trade.instrument_token,
+        ).exclude(pk=trade.pk).values_list("id", "sl_order_id")
+        return {str(sl) for _i, sl in rows if sl}, {int(i) for i, _sl in rows}
+    except Exception:  # noqa: BLE001 - stand-in trades in tests
+        return set(), set()
+
+
+def _stop_placement_blocked(svc, trade):
+    """Never place a stop blind (audit B6). A result to stop at, or None when
+    placing a stop is safe — the shared ``live_protection.stop_guard``:
+    positions unreadable / not listed / malformed / flat, order book
+    unreadable, an exit SELL working, an exit SELL whose reply was lost and
+    which the book doesn't list (the position then stays without a new stop
+    until that SELL is confirmed at the broker — critical log, manual), or an
+    unattributed working stop → no stop. This trade's own tagged stop already
+    working (an unclear reply) is adopted."""
+    from autotrade.services.live_protection import ops_for_service, stop_guard
+
+    _product = "D" if (trade.product_type or "MIS") == "NRML" else "I"
+    guard = stop_guard(trade, ops_for_service(svc, trade.instrument_token, _product))
+    if not guard.ok:
+        return SLProtectResult(trade_id=trade.id, action="SKIPPED", detail=guard.detail)
+    if guard.own_stop:
+        trade.sl_order_id = guard.own_stop
+        trade.save(update_fields=["sl_order_id"])
+        return SLProtectResult(trade_id=trade.id, action="VERIFIED", detail=f"adopted working stop {guard.own_stop}")
+    return None
+
+
+def _stop_oversized(svc, trade) -> str:
+    """Reason to resize a working stop that would sell more than the broker
+    holds (a partial fill on the entry or an exit), else ""."""
+    from autotrade.services.order_outcome import filled_of, order_row
+
+    held = _broker_held(svc, trade)
+    if not held or held <= 0:
+        return ""
+    ok, book = svc.get_order_book_checked()
+    row = order_row(book, trade.sl_order_id) if ok else None
+    if not row:
+        return ""
+    pending = int(row.get("quantity") or 0) - filled_of(row)
+    return f"stop pending {pending} > broker-held {held}" if pending > held else ""
 
 
 def protect_trade(svc, trade) -> SLProtectResult:
@@ -304,6 +302,9 @@ def protect_trade(svc, trade) -> SLProtectResult:
 
     # No SL order ID at all → create one now
     if not trade.sl_order_id:
+        blocked = _stop_placement_blocked(svc, trade)
+        if blocked:
+            return blocked
         ok, detail = recreate_sl_order(svc, trade, "No SL order ID in DB")
         return SLProtectResult(
             trade_id=trade.id,
@@ -315,6 +316,10 @@ def protect_trade(svc, trade) -> SLProtectResult:
     sl_status = check_sl_order_status(svc, trade.sl_order_id)
 
     if sl_status.status == "ACTIVE":
+        _resize = _stop_oversized(svc, trade)
+        if _resize:
+            ok, detail = recreate_sl_order(svc, trade, f"resize: {_resize}")
+            return SLProtectResult(trade_id=trade.id, action="RECREATED" if ok else "ERROR", detail=detail)
         if not trade.sl_verified:
             trade.sl_verified = True
             trade.save(update_fields=["sl_verified"])
@@ -330,7 +335,10 @@ def protect_trade(svc, trade) -> SLProtectResult:
             detail="SL triggered; reconciler will close DB record",
         )
 
-    # SL is CANCELLED/REJECTED/ERROR → recreate it
+    # SL is CANCELLED/REJECTED/ERROR → recreate it (not on a flat position)
+    blocked = _stop_placement_blocked(svc, trade)
+    if blocked:
+        return blocked
     ok, detail = recreate_sl_order(svc, trade, f"SL was {sl_status.status}")
     return SLProtectResult(
         trade_id=trade.id,

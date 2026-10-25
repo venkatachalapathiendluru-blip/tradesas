@@ -199,7 +199,7 @@ def get_portfolio_summary(user, paper_mode=False):
                 # against the entry price counted that booked profit a second
                 # time (a half-exited position showed ~2x its real open P&L).
                 open_qty = t.remaining_open_qty()
-                return (float(ltp) - float(t.entry_price)) * open_qty
+                return (float(ltp) - t.pnl_entry_price()) * open_qty
             return float(t.pnl or 0)
 
         running_pnl = sum(_live_pnl(t) for t in open_trades)

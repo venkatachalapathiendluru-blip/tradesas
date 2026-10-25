@@ -2,6 +2,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 from . import views
 from . import api_views as accounts_api
+from . import legal_views
 
 app_name = "accounts"
 
@@ -22,6 +23,12 @@ urlpatterns = [
     path("signal-log/", views.signals_page, name="signals"),
     path("signals/", RedirectView.as_view(url="/signal-log/", permanent=True)),
     path("pricing/", views.pricing, name="pricing"),
+    # Legal & contact (public) — required before taking paid subscriptions
+    path("terms/", legal_views.legal_page, {"slug": "terms"}, name="legal_terms"),
+    path("privacy/", legal_views.legal_page, {"slug": "privacy"}, name="legal_privacy"),
+    path("refund/", legal_views.legal_page, {"slug": "refund"}, name="legal_refund"),
+    path("risk-disclosure/", legal_views.legal_page, {"slug": "risk-disclosure"}, name="legal_risk"),
+    path("contact/", legal_views.legal_page, {"slug": "contact"}, name="legal_contact"),
     path("guide/", views.user_guide, name="guide"),
     path("profile/", views.profile, name="profile"),
     path("telegram/link/", views.telegram_link, name="telegram_link"),

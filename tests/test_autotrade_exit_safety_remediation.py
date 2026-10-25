@@ -125,37 +125,26 @@ class EodCloseAllSafetyTests(TestCase):
              patch(
                  "autotrade.services.order_fill_verifier.verify_fill",
                  return_value=_FakeOrderSvc.fill,
-             ), \
-             patch(
-                 "autotrade.services.futures_monitor.eod_close_all_futures",
-                 return_value=0,
              ):
             return tasks.eod_close_all()
 
-    def test_eod_places_a_real_broker_sell(self):
+    # rev3: _FakeAdapter is not an Upstox adapter. EOD used to send its SELL
+    # through UpstoxOrderService (the wrong account) and close on the fill;
+    # now a broker whose books this app can't read gets nothing sent and the
+    # trade is never closed (live entry is blocked for such brokers). The
+    # Upstox EOD path is covered in tests/test_live_order_ambiguity.py.
+    def test_eod_non_upstox_broker_sends_no_sell_and_stays_unclosed(self):
         trade = _trade(self.user, sl_order_id="SL-1")
         self._run()
         trade.refresh_from_db()
-        # A real SELL was placed...
-        self.assertEqual(len(_FakeOrderSvc.placed), 1)
-        self.assertEqual(_FakeOrderSvc.placed[0]["qty"], 65)
-        # ...the SL was retired only after the fill...
-        self.assertEqual(self.adapter.cancelled, ["SL-1"])
-        # ...and only then is the trade closed.
-        self.assertEqual(trade.status, "CLOSED")
-        self.assertEqual(trade.exit_reason, "EOD")
-        self.assertIsNotNone(trade.closed_at)
+        self.assertEqual(_FakeOrderSvc.placed, [])
+        self.assertEqual(self.adapter.cancelled, [])       # its stop is kept
+        self.assertEqual(trade.status, "BROKER_FAILED")
+        self.assertIsNone(trade.closed_at)
+        self.assertIsNone(trade.exit_price)
+        self.assertIn("can't be confirmed", trade.notes)
 
-    def test_eod_uses_the_real_fill_price_not_the_quote(self):
-        trade = _trade(self.user, sl_order_id="SL-1")
-        self._run()
-        trade.refresh_from_db()
-        # quote was 110.0, actual fill was 110.0 -> P&L on 65 qty from 100 entry
-        self.assertAlmostEqual(trade.exit_price, 110.0, places=2)
-        self.assertAlmostEqual(trade.pnl, (110.0 - 100.0) * 65, places=1)
-
-    def test_eod_sends_nrml_product_for_expiring_nrml_trade(self):
-        """Finding D: a hardcoded "I" would mis-sell a carry-forward holding."""
+    def test_eod_non_upstox_nrml_expiring_trade_sends_no_sell(self):
         trade = _trade(self.user, product_type="NRML", sl_order_id=None)
         with patch("autotrade.tasks._nrml_trades_expiring_today", return_value=[trade.id]), \
              patch("autotrade.tasks._t1_gate_ltp", return_value=90.0), \
@@ -163,13 +152,12 @@ class EodCloseAllSafetyTests(TestCase):
                    return_value=self.adapter), \
              patch("autotrade.services.upstox_orders.UpstoxOrderService", _FakeOrderSvc), \
              patch("autotrade.services.order_fill_verifier.verify_fill",
-                   return_value=_FakeOrderSvc.fill), \
-             patch("autotrade.services.futures_monitor.eod_close_all_futures",
-                   return_value=0):
+                   return_value=_FakeOrderSvc.fill):
             from autotrade import tasks
             tasks.eod_close_all()
-        self.assertEqual(len(_FakeOrderSvc.placed), 1)
-        self.assertEqual(_FakeOrderSvc.placed[0]["product"], "NRML")
+        trade.refresh_from_db()
+        self.assertEqual(_FakeOrderSvc.placed, [])
+        self.assertNotEqual(trade.status, "CLOSED")
 
     def test_eod_leaves_trade_open_when_exit_is_never_filled(self):
         """Finding E: accepted != filled. Book must not report flat."""
@@ -204,9 +192,7 @@ class EodCloseAllSafetyTests(TestCase):
              patch("autotrade.tasks._t1_gate_ltp", return_value=None), \
              patch("autotrade.services.broker_adapter.get_broker_adapter",
                    return_value=self.adapter), \
-             patch("autotrade.services.upstox_orders.UpstoxOrderService", _FakeOrderSvc), \
-             patch("autotrade.services.futures_monitor.eod_close_all_futures",
-                   return_value=0):
+             patch("autotrade.services.upstox_orders.UpstoxOrderService", _FakeOrderSvc):
             from autotrade import tasks
             tasks.eod_close_all()
         trade.refresh_from_db()
@@ -222,11 +208,12 @@ class EodCloseAllSafetyTests(TestCase):
         self._run()
         self.assertEqual(_FakeOrderSvc.placed, [])
 
-    def test_eod_partial_exit_sells_only_the_remainder(self):
+    def test_eod_non_upstox_partial_remainder_sends_no_sell(self):
         trade = _trade(self.user, quantity=65, t1_exit_fill_qty_actual=30, sl_order_id=None)
         self._run()
-        self.assertEqual(len(_FakeOrderSvc.placed), 1)
-        self.assertEqual(_FakeOrderSvc.placed[0]["qty"], 35)
+        trade.refresh_from_db()
+        self.assertEqual(_FakeOrderSvc.placed, [])
+        self.assertNotEqual(trade.status, "CLOSED")
 
 
 class DrawdownKillSwitchSafetyTests(TestCase):
@@ -257,17 +244,21 @@ class DrawdownKillSwitchSafetyTests(TestCase):
             tasks._enforce_drawdown_limits()
             return alert
 
-    def test_kill_switch_sends_a_broker_sell_for_live_trades(self):
+    def test_kill_switch_non_upstox_broker_sends_no_sell_and_reports_unclosed(self):
+        """rev3: no SELL through UpstoxOrderService for another broker's
+        position; the user is told it is still open. (Upstox path: tests in
+        test_live_order_ambiguity.py — drawdown waits for the fill.)"""
         trade = _trade(self.user, sl_order_id="SL-1")
-        alert = self._run()
+        with self.assertLogs("autotrade.tasks", "CRITICAL") as logs:
+            alert = self._run()
+        self.assertTrue(any("can't be confirmed here" in m for m in logs.output), logs.output)
         self.profile.refresh_from_db()
         self.assertFalse(self.profile.enabled)
-        self.assertEqual(len(_FakeOrderSvc.placed), 1)
+        self.assertEqual(_FakeOrderSvc.placed, [])
         trade.refresh_from_db()
-        self.assertEqual(trade.status, "CLOSED")
-        # Alert must not claim everything closed if anything failed.
+        self.assertEqual(trade.status, "OPEN")
         _args, kwargs = alert.call_args
-        self.assertEqual(kwargs.get("unclosed_trade_ids"), [])
+        self.assertEqual(list(kwargs.get("unclosed_trade_ids") or []), [trade.id])
 
     def test_kill_switch_reports_the_trade_as_unclosed_when_exit_unfilled(self):
         trade = _trade(self.user, sl_order_id="SL-1")
@@ -340,14 +331,13 @@ class SlOrderGuardTests(TestCase):
         self.assertFalse(svc.called)
 
     def test_order_guard_rejects_zero_quantity(self):
-        """The market-exit path must refuse to size a 0-qty order."""
+        """The market-exit path never sizes its own SELL: every live exit goes
+        through the shared routine (min(unsold remainder, broker held); a
+        record with nothing open sends no SELL)."""
         src = inspect.getsource(__import__("autotrade.tasks", fromlist=["x"]))
-        # _close_trade_market must gate on remaining_open_qty before selling.
         body = src.split("def _close_trade_market")[1].split("\ndef ")[0]
-        guard_idx = body.find("remaining_qty <= 0")
-        sell_idx = body.find("place_market_sell")
-        self.assertNotEqual(guard_idx, -1, "no qty<=0 guard in _close_trade_market")
-        self.assertLess(guard_idx, sell_idx, "guard must precede the broker sell")
+        self.assertIn("exit_live_position", body)
+        self.assertNotIn("place_market_sell", body)
 
 
 class SlRestoreOnFailureTests(TestCase):
@@ -365,18 +355,31 @@ class SlRestoreOnFailureTests(TestCase):
         kw.setdefault("sl_order_id", "OLD-SL")
         return _trade(self.user, **kw)
 
+    class _Reads:
+        """Broker reads the replacement now checks first (audit B6): the
+        position is listed long 65 and the order book reads OK."""
+
+        def get_positions_checked(self):
+            return True, [{"instrument_token": "NSE_FO|46341", "quantity": 65, "product": "I"}]
+
+        def get_order_book_checked(self):
+            return True, []
+
+        def get_order_status(self, oid):
+            return {"status": "error"}
+
     def test_rejected_replacement_restores_the_previous_stop(self):
         from autotrade.services import sl_protector
 
         t = self._trade()
         calls = []
 
-        class Svc:
+        class Svc(self._Reads):
             def cancel_order(self, oid):
                 calls.append(("cancel", oid))
-                return True
+                return {"status": "success"}   # the real service returns the reply dict
 
-            def place_sl_sell(self, key, qty, trigger, limit, product="MIS"):
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
                 calls.append(("place", trigger))
                 if trigger == 90.0:  # the trailing replacement is rejected
                     return {"status": "error", "message": "margin insufficient"}
@@ -387,43 +390,75 @@ class SlRestoreOnFailureTests(TestCase):
         t.refresh_from_db()
         # The old stop is live again and the record points at a real order.
         self.assertEqual(t.sl_order_id, "RESTORED-SL")
-        self.assertTrue(t.sl_verified)
+        # rev6: accepted is not working — verified only once the book lists it
+        self.assertFalse(t.sl_verified)
         self.assertIn(("place", 80.0), calls)
         self.assertIn("prior SL restored", t.notes)
 
-    def test_exception_in_replacement_restores_the_previous_stop(self):
+    def test_exception_in_replacement_is_not_answered_with_a_second_stop(self):
+        """An exception while placing the replacement is an UNCLEAR outcome —
+        the new stop may exist. Restoring the old level then could leave two
+        working stops (a short), so nothing is re-placed: the record shows no
+        stop and the protector adopts the tagged one or places one next cycle
+        (audit B6, defect 4). Was: restore the previous stop."""
         from autotrade.services import sl_protector
 
         t = self._trade()
+        placed = []
 
-        class Svc:
+        class Svc(self._Reads):
             def cancel_order(self, oid):
-                return True
+                return {"status": "success"}
 
-            def place_sl_sell(self, key, qty, trigger, limit, product="MIS"):
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
+                placed.append(trigger)
                 if trigger == 90.0:
                     raise RuntimeError("broker timeout")
                 return {"status": "success", "data": {"order_id": "RESTORED-SL"}}
 
         ok, _msg = sl_protector.recreate_sl_order(Svc(), t, reason="trail")
         self.assertFalse(ok)
+        self.assertEqual(placed, [90.0])          # no restore placed after an unclear attempt
         t.refresh_from_db()
-        self.assertEqual(t.sl_order_id, "RESTORED-SL")
-        self.assertTrue(t.sl_verified)
+        # Never left pointing at the cancelled old stop; flagged for the protector.
+        self.assertEqual(t.sl_order_id, "")
+        self.assertIn("STOP UNKNOWN", t.notes)
+
+    def test_unknown_replacement_outcome_is_not_restored(self):
+        from autotrade.services import sl_protector
+
+        t = self._trade()
+        placed = []
+
+        class Svc(self._Reads):
+            def cancel_order(self, oid):
+                return {"status": "success"}
+
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
+                placed.append(trigger)
+                return {"status": "error", "message": "Request timed out", "outcome": "UNKNOWN"}
+
+        with self.assertLogs("autotrade.services.live_protection", level="CRITICAL"):
+            ok, _msg = sl_protector.recreate_sl_order(Svc(), t, reason="trail")
+        self.assertFalse(ok)
+        self.assertEqual(placed, [90.0])
+        t.refresh_from_db()
+        self.assertEqual(t.sl_order_id, "")
+        self.assertIn("STOP UNKNOWN", t.notes)
 
     def test_restore_failure_clears_stale_id_and_warns(self):
         from autotrade.services import sl_protector
 
         t = self._trade()
 
-        class Svc:
+        class Svc(self._Reads):
             def cancel_order(self, oid):
-                return True
+                return {"status": "success"}
 
-            def place_sl_sell(self, key, qty, trigger, limit, product="MIS"):
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
                 return {"status": "error", "message": "rejected"}
 
-        with self.assertLogs("autotrade.services.sl_protector", level="CRITICAL"):
+        with self.assertLogs("autotrade.services.live_protection", level="CRITICAL"):
             ok, _msg = sl_protector.recreate_sl_order(Svc(), t, reason="trail")
         self.assertFalse(ok)
         t.refresh_from_db()
@@ -438,11 +473,11 @@ class SlRestoreOnFailureTests(TestCase):
 
         t = self._trade()
 
-        class Svc:
+        class Svc(self._Reads):
             def cancel_order(self, oid):
-                return True
+                return {"status": "success"}
 
-            def place_sl_sell(self, key, qty, trigger, limit, product="MIS"):
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
                 return {"status": "success", "data": {"order_id": "NEW-SL"}}
 
         ok, order_id = sl_protector.recreate_sl_order(Svc(), t, reason="trail")
@@ -450,6 +485,31 @@ class SlRestoreOnFailureTests(TestCase):
         self.assertEqual(order_id, "NEW-SL")
         t.refresh_from_db()
         self.assertEqual(t.sl_order_id, "NEW-SL")
+        self.assertFalse(t.sl_verified)        # rev6: not listed working yet
+
+    def test_replacement_listed_working_is_verified(self):
+        from autotrade.services import sl_protector
+
+        t = self._trade()
+        placed = []
+
+        class Svc(self._Reads):
+            def cancel_order(self, oid):
+                return {"status": "success"}
+
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
+                placed.append(tag)
+                return {"status": "success", "data": {"order_id": "NEW-SL"}}
+
+            def get_order_book_checked(self):
+                rows = [{"order_id": "NEW-SL", "status": "trigger pending", "tag": placed[0],
+                         "transaction_type": "SELL", "order_type": "SL", "quantity": 65,
+                         "filled_quantity": 0, "instrument_token": "NSE_FO|46341"}] if placed else []
+                return True, rows
+
+        ok, _ = sl_protector.recreate_sl_order(Svc(), t, reason="trail")
+        self.assertTrue(ok)
+        t.refresh_from_db()
         self.assertTrue(t.sl_verified)
 
     def test_restore_uses_the_matching_product(self):
@@ -459,11 +519,11 @@ class SlRestoreOnFailureTests(TestCase):
         t = self._trade(product_type="NRML")
         products = []
 
-        class Svc:
+        class Svc(self._Reads):
             def cancel_order(self, oid):
-                return True
+                return {"status": "success"}
 
-            def place_sl_sell(self, key, qty, trigger, limit, product="MIS"):
+            def place_sl_sell(self, key, qty, trigger, limit, product="MIS", tag=None):
                 products.append(product)
                 if trigger == 90.0:
                     return {"status": "error", "message": "nope"}

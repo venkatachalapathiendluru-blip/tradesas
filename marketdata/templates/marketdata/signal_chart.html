@@ -696,8 +696,8 @@
       WIN_T2: { lbl:'★★ T2 Hit', bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
       WIN_T1: { lbl:'★ T1 Hit',  bg:'rgba(34,197,94,.18)',   fg:'#22C55E' },
       LOSS:   { lbl:'✗ SL Hit',  bg:'rgba(239,68,68,.18)',   fg:'#EF4444' },
-      EXPIRED: sig.pnl > 0 ? { lbl:'Profit at exit', bg:'rgba(34,197,94,.18)', fg:'#22C55E' }
-                           : { lbl:'Loss at exit',   bg:'rgba(239,68,68,.18)', fg:'#EF4444' },
+      EXPIRED: sig.pnl > 0 ? { lbl:'Time exit (profit)', bg:'rgba(34,197,94,.18)', fg:'#22C55E' }
+                           : { lbl:'Time exit (loss)',   bg:'rgba(239,68,68,.18)', fg:'#EF4444' },
       PENDING:{ lbl:'Open',      bg:'rgba(96,165,250,.15)',  fg:'#60A5FA' },
     }[sig.outcome] || { lbl:sig.outcome, bg:'rgba(107,114,128,.18)', fg:'#9CA3AF' };
     var pnlStr = sig.pnl !== 0 ? (sig.pnl > 0 ? ' +' : ' ') + sig.pnl + '%' : '';
@@ -804,7 +804,7 @@
     document.getElementById('sd-t2').textContent     = sig.target2;
     document.getElementById('sd-conf').textContent   = sig.conf + '%';
     const outEl  = document.getElementById('sd-out');
-    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:(sig.pnl > 0 ? 'Profit at exit' : 'Loss at exit'), PENDING:'Open'};
+    const labels = {WIN_T2:'T2 Hit ★★', WIN_T1:'T1 Hit ★', LOSS:'SL Hit ✗', EXPIRED:(sig.pnl > 0 ? 'Time exit (profit)' : 'Time exit (loss)'), PENDING:'Open'};
     const cssCls = {WIN_T2:'win2',       WIN_T1:'win1',     LOSS:'loss',     EXPIRED:(sig.pnl > 0 ? 'win1' : 'loss'), PENDING:'neut'};
     outEl.textContent  = (labels[sig.outcome] || sig.outcome) + (sig.pnl !== 0 ? '  ' + (sig.pnl > 0 ? '+' : '') + sig.pnl + '%' : '');
     outEl.className    = 'sc-strip-out ' + (cssCls[sig.outcome] || 'neut');

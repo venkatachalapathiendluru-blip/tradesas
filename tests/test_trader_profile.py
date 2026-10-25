@@ -264,7 +264,7 @@ def test_paper_fanout_respects_signal_sources(user, sources, expected):
     sig = _make_signal()
     with patch.object(
         tasks, "_quote_from_paper_cache",
-        return_value=(112.0, {"identity_verified": True}),
+        return_value=(112.0, {"identity_verified": True, "provenance": "REAL_LIVE"}),
     ), patch(
         "autotrade.services.engine_weights.get_engine_weight",
         return_value={"weight": 1.0, "reason": "test"},

@@ -86,8 +86,10 @@ def _path_with_quotes(index, strike, side, expiry, start, end):
     return [(t, float(ltp), float(b or 0) or None, float(a or 0) or None) for t, ltp, b, a in rows if ltp]
 
 
-def load_signals(days=30, engines=None, until=None):
-    """Real signals, one per contract per day, DUP-CONTRACT rows dropped."""
+def load_signals(days=30, engines=None, until=None, per_contract=True):
+    """Real signals, one per contract per day, DUP-CONTRACT rows dropped.
+    per_contract=False keeps a later re-entry on the same contract (the loss
+    pause study needs them — TREND re-buying a strike another engine lost on)."""
     from django.utils import timezone
 
     from accounts.models import TradeSignal
@@ -101,7 +103,7 @@ def load_signals(days=30, engines=None, until=None):
     seen, out = set(), []
     for s in qs:
         key = (s.index, s.strike, s.direction, s.generated_at.astimezone(IST).date())
-        if key in seen:
+        if per_contract and key in seen:
             continue
         seen.add(key)
         out.append(s)
@@ -198,7 +200,9 @@ def replay_signal(sig, r: ExitRules, lot_sizes=None):
     charges = round_trip_charges(res["entry"] * lot, res["exit_avg"] * lot, res["orders"])
     res.update({"signal_id": sig.id, "engine": sig.strategy_source or "TREND", "index": sig.index,
                 "contract": f"{sig.strike}{sig.direction}", "at": t0.strftime("%d %b %H:%M"),
-                "hour": t0.hour, "lot": lot, "gross_rs": round(gross, 2), "charges_rs": charges,
+                "date": t0.date().isoformat(),
+                "hour": t0.hour, "time": t0.strftime("%H:%M"), "side": sig.direction,
+                "lot": lot, "gross_rs": round(gross, 2), "charges_rs": charges,
                 "net_rs": round(gross - charges, 2)})
     return res
 
@@ -220,13 +224,89 @@ def summarise(rows):
             "charges_rs": round(sum(x["charges_rs"] for x in rows))}
 
 
-def run(days=30, engines=None, rules=None, until=None):
+# ── Robustness (is a better number real, or one good week?) ─────────────────
+# 15 Oct 2026: a 1-min replay of 84 paper entries found wider stops +7.6 % a
+# trade overall — and negative in the first half of the period. Every exit
+# change should clear this bar before it ships.
+ROBUST_MIN_TRADES = 60
+ROBUST_MIN_SESSIONS = 40
+ROBUST_MIN_T = 2.0
+
+
+def robustness(trades):
+    """PROVEN only when the result holds in BOTH halves of the period (split
+    by session date), is statistically strong (t ≥ 2 on net ₹ per trade) and
+    rests on enough trades and sessions. Otherwise NOT PROVEN with reasons."""
+    import math
+    import statistics as st
+
+    if not trades:
+        return {"verdict": "NO DATA", "reasons": ["no replayed trades"], "sessions": 0}
+    sessions = sorted({t["date"] for t in trades})
+    nets = [t["net_rs"] for t in trades]
+    sd = st.pstdev(nets) if len(nets) > 1 else 0.0
+    t_stat = round(st.mean(nets) / (sd / math.sqrt(len(nets))), 2) if sd else 0.0
+    split = sessions[len(sessions) // 2]
+    first = [t for t in trades if t["date"] < split]
+    second = [t for t in trades if t["date"] >= split]
+    h1, h2 = summarise(first), summarise(second)
+    reasons = []
+    if len(trades) < ROBUST_MIN_TRADES:
+        reasons.append(f"{len(trades)} trades (need {ROBUST_MIN_TRADES})")
+    if len(sessions) < ROBUST_MIN_SESSIONS:
+        reasons.append(f"{len(sessions)} sessions (need {ROBUST_MIN_SESSIONS})")
+    if not h1.get("n") or h1["net_rs"] <= 0:
+        reasons.append(f"first half ₹{h1.get('net_rs', 0):,} (must be > 0)")
+    if not h2.get("n") or h2["net_rs"] <= 0:
+        reasons.append(f"second half ₹{h2.get('net_rs', 0):,} (must be > 0)")
+    if t_stat < ROBUST_MIN_T:
+        reasons.append(f"t = {t_stat} (need ≥ {ROBUST_MIN_T})")
+    return {"verdict": "PROVEN" if not reasons else "NOT PROVEN", "reasons": reasons,
+            "sessions": len(sessions), "t_stat": t_stat, "split": split,
+            "first_half": h1, "second_half": h2}
+
+
+def graded_rows(days=30, engines=None, until=None):
+    """Resolved signals as replay-shaped rows scored by their graded outcome
+    (net_rs = the graded P&L %). Covers every signal, including those with no
+    recorded premium path; no charges or fills."""
+    rows = []
+    for s in load_signals(days, engines, until, per_contract=False):
+        if s.outcome == "PENDING" or s.pnl_pct is None:
+            continue
+        t0 = s.generated_at.astimezone(IST)
+        rows.append({"signal_id": s.id, "engine": s.strategy_source or "TREND", "index": s.index,
+                     "contract": f"{s.strike}{s.direction}", "at": t0.strftime("%d %b %H:%M"),
+                     "date": t0.date().isoformat(), "hour": t0.hour, "exit_reason": s.outcome,
+                     "pnl_pct": float(s.pnl_pct), "net_rs": float(s.pnl_pct), "charges_rs": 0})
+    return rows
+
+
+def loss_cooldown_split(trades, minutes=30):
+    """(kept, paused): paused = trades the live cross-engine loss pause
+    (secondary_signal_tasks.loss_cooldown_blocks) would have refused — another
+    signal on the same index+side lost in the `minutes` before this one.
+    Pausing pays only if `paused` loses money; robustness() of the paused
+    trades with net flipped is the PROVEN test for switching the pause on."""
+    from accounts.models import TradeSignal
+    from marketdata.secondary_signal_tasks import recent_loss
+
+    sigs = TradeSignal.objects.in_bulk([t["signal_id"] for t in trades])
+    kept, paused = [], []
+    for t in trades:
+        s = sigs.get(t["signal_id"])
+        hit = s is not None and recent_loss(s.index, s.direction, s.generated_at, minutes)
+        (paused if hit else kept).append(t)
+    return kept, paused
+
+
+def run(days=30, engines=None, rules=None, until=None, per_contract=True):
     """{rules, overall, by_engine, by_hour, trades, skipped} for one rule set."""
     from marketdata.models import get_index_config
 
     r = rules or PRESETS["current"]
     lots = {i: int(get_index_config(i).get("lot_size") or 0) or None for i in ("NIFTY", "BANKNIFTY", "SENSEX")}
-    sigs = load_signals(days, engines, until)
+    sigs = load_signals(days, engines, until, per_contract)
     trades, skipped = [], 0
     for s in sigs:
         try:
@@ -244,6 +324,7 @@ def run(days=30, engines=None, rules=None, until=None):
     rd = asdict(r)
     rd["exit_time"] = r.exit_time.strftime("%H:%M")
     return {"rules": rd, "signals": len(sigs), "skipped": skipped, "overall": summarise(trades),
+            "robust": robustness(trades),
             "by_engine": {k: summarise(v) for k, v in sorted(by_engine.items())},
             "by_hour": {k: summarise(v) for k, v in sorted(by_hour.items())}, "trades": trades}
 
@@ -252,6 +333,51 @@ def compare(days=30, engines=None, presets=None, until=None):
     names = presets or list(PRESETS)
     return [{"preset": n, **{k: v for k, v in run(days, engines, PRESETS[n], until).items() if k != "trades"}}
             for n in names]
+
+
+# ── Entry filters (21 Oct 2026) ─────────────────────────────────────────────
+# Filters on the signals that were produced — the honest kind (see module
+# docstring). Each is judged by the same robustness() bar as the exit presets,
+# so a candidate rule goes live only once it is PROVEN on its own data, not on
+# the few sessions it was invented from. "official" = accounts.official_call.
+FILTERS = {
+    "all_signals": lambda t: True,
+    "official": lambda t: t["official"],
+    "after_0955": lambda t: t["time"] >= "09:55",
+    "official_after_0955": lambda t: t["official"] and t["time"] >= "09:55",
+    "skip_11_13": lambda t: not ("11:00" <= t["time"] < "13:00"),
+    "pe_only": lambda t: t["side"] == "PE",
+    "ce_only": lambda t: t["side"] == "CE",
+    "backed": lambda t: t["backed"],                  # ≥ 1 other engine agreed (official_call.consensus_map)
+    "official_backed": lambda t: t["official"] and t["backed"],
+}
+
+
+def compare_filters(days=30, engines=None, rules=None, until=None, names=None):
+    """[{filter, overall, robust, beats_all}] — the same replayed trades kept
+    or dropped by each entry filter. beats_all = more net ₹ than no filter."""
+    from django.utils import timezone
+
+    from accounts.models import TradeSignal
+    from accounts.official_call import consensus_map, official_ids
+
+    res = run(days, engines, rules, until, per_contract=False)
+    sigs = load_signals(days, None, until, per_contract=False)
+    official = official_ids(sigs)
+    end = until or timezone.now()
+    # every engine's signal in the window — DUP-CONTRACT rows are agreement too
+    cons = consensus_map(list(TradeSignal.objects.filter(
+        generated_at__gte=end - _dt.timedelta(days=days), generated_at__lte=end, direction__in=["CE", "PE"])))
+    trades = [{**t, "official": t["signal_id"] in official,
+               "backed": bool(cons.get(t["signal_id"], {}).get("agree"))} for t in res["trades"]]
+    base = summarise(trades).get("net_rs", 0)
+    out = []
+    for name in names or list(FILTERS):
+        kept = [t for t in trades if FILTERS[name](t)]
+        o = summarise(kept)
+        out.append({"filter": name, "overall": o, "robust": robustness(kept),
+                    "beats_all": bool(o.get("n")) and o["net_rs"] > base})
+    return out
 
 
 def custom(base="current", **overrides):

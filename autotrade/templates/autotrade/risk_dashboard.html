@@ -50,18 +50,6 @@
 .attr-pnl{font-size:11px;font-family:'JetBrains Mono',monospace;min-width:70px;text-align:right;font-weight:700}
 .attr-wr{font-size:10px;color:var(--text-muted);min-width:40px;text-align:right}
 
-/* Conditional orders */
-.co-card{background:var(--bg-card);border:1px solid rgba(59,130,246,.1);border-radius:var(--radius);margin-bottom:16px;overflow:hidden}
-.co-card h3{font-size:11px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px;padding:12px 16px;border-bottom:1px solid var(--border,rgba(255,255,255,.05));margin:0}
-.co-table{width:100%;border-collapse:collapse;font-size:12px}
-.co-table th{font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:.4px;padding:8px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.06));text-align:left}
-.co-table td{padding:9px 12px;border-bottom:1px solid var(--border,rgba(255,255,255,.03));vertical-align:middle}
-.co-table tr:last-child td{border-bottom:none}
-.status-pending{background:rgba(245,158,11,.12);color:light-dark(#B45309,#f59e0b);border:1px solid rgba(245,158,11,.2)}
-.status-triggered{background:rgba(34,197,94,.12);color:light-dark(#15803D,#22c55e);border:1px solid rgba(34,197,94,.2)}
-.status-cancelled,.status-expired,.status-failed{background:rgba(100,116,139,.12);color:var(--text-muted)}
-.status-badge{padding:2px 7px;border-radius:99px;font-size:10px;font-weight:700}
-
 /* Create order form */
 .create-form{background:rgba(59,130,246,.05);border:1px solid rgba(59,130,246,.15);border-radius:8px;padding:14px 16px;margin:12px 16px}
 .create-form h4{font-size:11px;font-weight:700;color:var(--blue);text-transform:uppercase;letter-spacing:.5px;margin:0 0 10px}
@@ -91,7 +79,7 @@
 <div class="rd-header">
   <div>
     <div class="rd-title">Risk <span>Dashboard</span></div>
-    <div class="rd-subtitle">VaR · Stress testing · Greeks · Performance attribution · Conditional orders</div>
+    <div class="rd-subtitle">VaR · Stress testing · Greeks · Performance attribution</div>
   </div>
   <button class="btn-refresh" onclick="refreshRisk()">↻ Live Refresh</button>
 </div>
@@ -115,7 +103,7 @@
          style="color:{% if risk.total_unrealized_pnl >= 0 %}var(--green){% else %}var(--red){% endif %}">
       ₹{{ risk.total_unrealized_pnl|floatformat:0 }}
     </div>
-    <div class="kl">Unrealized P&L</div>
+    <div class="kl" title="Marked at the last quote — not an executable price">Unrealized P&L · indicative</div>
   </div>
 </div>
 
@@ -277,156 +265,12 @@
     </div>
   </div>
   {% else %}
-  <div class="empty-state">No closed futures trades in the last {{ period }} days.</div>
+  <div class="empty-state">No closed trades in the last {{ period }} days.</div>
   {% endif %}
   </div>
-</div>
-
-<!-- Conditional orders -->
-<div class="co-card">
-  <div class="sec-hdr">
-    <h2>Conditional Orders</h2>
-    <span style="font-size:11px;color:var(--text-muted)">Auto-fire when trigger condition is met</span>
-  </div>
-
-  <!-- Create form -->
-  <div class="create-form">
-    <h4>+ New Conditional Order</h4>
-    <div class="form-row">
-      <div class="fg" style="min-width:130px">
-        <label>Instrument</label>
-        <select id="co-inst">
-          {% for inst in instruments %}<option value="{{ inst }}">{{ inst }}</option>{% endfor %}
-        </select>
-      </div>
-      <div class="fg" style="width:90px">
-        <label>Direction</label>
-        <select id="co-dir"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select>
-      </div>
-      <div class="fg" style="width:60px">
-        <label>Lots</label>
-        <input type="number" id="co-lots" value="1" min="1" max="50">
-      </div>
-      <div class="fg" style="min-width:130px">
-        <label>Trigger Type</label>
-        <select id="co-type" onchange="toggleTime()">
-          <option value="SPOT_ABOVE">Spot Above</option>
-          <option value="SPOT_BELOW">Spot Below</option>
-          <option value="PREMIUM_ABOVE">Premium Above</option>
-          <option value="PREMIUM_BELOW">Premium Below</option>
-          <option value="TIME_REACHED">Time Reached</option>
-        </select>
-      </div>
-      <div class="fg" id="price-wrap" style="width:100px">
-        <label>Trigger Price</label>
-        <input type="number" id="co-price" value="0" step="0.5">
-      </div>
-      <div class="fg" id="time-wrap" style="width:90px;display:none">
-        <label>Time (IST)</label>
-        <input type="time" id="co-time" value="09:20">
-      </div>
-      <div class="fg" style="width:80px">
-        <label>Expires (min)</label>
-        <input type="number" id="co-expires" value="390" min="5" max="9999">
-      </div>
-      <div class="fg" style="width:70px">
-        <label>Mode</label>
-        <select id="co-paper">
-          <option value="true">Paper</option>
-          <option value="false">Live</option>
-        </select>
-      </div>
-      <button class="btn-add" onclick="createOrder()">+ Add</button>
-    </div>
-    <div id="co-msg" style="margin-top:6px;font-size:11px;display:none"></div>
-  </div>
-
-  <!-- Orders table -->
-  {% if cond_orders %}
-  <table class="co-table">
-    <thead>
-      <tr><th>Instrument</th><th>Dir</th><th>Lots</th><th>Trigger</th><th>Price</th><th>Mode</th><th>Status</th><th>Created</th><th></th></tr>
-    </thead>
-    <tbody>
-      {% for co in cond_orders %}
-      <tr>
-        <td style="font-weight:700;font-family:'JetBrains Mono',monospace">{{ co.instrument }}</td>
-        <td style="color:{% if co.direction == 'LONG' %}var(--green){% else %}var(--red){% endif %};font-weight:700">{{ co.direction }}</td>
-        <td>{{ co.lots }}</td>
-        <td style="color:var(--blue)">{{ co.trigger_type }}</td>
-        <td style="font-family:'JetBrains Mono',monospace">
-          {% if co.trigger_type == 'TIME_REACHED' %}{{ co.trigger_time }}{% else %}{{ co.trigger_price }}{% endif %}
-        </td>
-        <td>{% if co.paper_mode %}<span style="color:var(--amber);font-size:10px;font-weight:700">PAPER</span>{% else %}<span style="color:var(--green);font-size:10px;font-weight:700">LIVE</span>{% endif %}</td>
-        <td><span class="status-badge status-{{ co.status }}">{{ co.status|upper }}</span></td>
-        <td style="color:var(--text-muted);font-size:11px">{{ co.created_at|date:"d M H:i" }}</td>
-        <td>
-          {% if co.status == 'pending' %}
-          <button class="btn-cancel-co" onclick="cancelOrder({{ co.id }}, this)">Cancel</button>
-          {% endif %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <div class="empty-state">No conditional orders yet. Add one above to auto-trigger a trade when conditions are met.</div>
-  {% endif %}
 </div>
 
 <script>
-function getCsrf() { var c=document.cookie.match(/csrftoken=([^;]+)/); return c?c[1]:''; }
-
-function toggleTime() {
-  var type = document.getElementById('co-type').value;
-  document.getElementById('price-wrap').style.display = type === 'TIME_REACHED' ? 'none' : '';
-  document.getElementById('time-wrap').style.display = type === 'TIME_REACHED' ? '' : 'none';
-}
-
-function createOrder() {
-  var msg = document.getElementById('co-msg');
-  var type = document.getElementById('co-type').value;
-  var payload = {
-    action: 'create_conditional_order',
-    instrument: document.getElementById('co-inst').value,
-    direction: document.getElementById('co-dir').value,
-    lots: parseInt(document.getElementById('co-lots').value),
-    trigger_type: type,
-    trigger_price: parseFloat(document.getElementById('co-price').value) || 0,
-    trigger_time: type === 'TIME_REACHED' ? document.getElementById('co-time').value : null,
-    expires_minutes: parseInt(document.getElementById('co-expires').value) || 390,
-    paper_mode: document.getElementById('co-paper').value === 'true',
-  };
-  fetch('/autotrade/risk/', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
-    body: JSON.stringify(payload),
-  })
-  .then(r => r.json())
-  .then(data => {
-    if (data.success) {
-      msg.style.display = 'block'; msg.style.color = 'var(--green)';
-      msg.textContent = '✓ Order #' + data.order_id + ' created. Refreshing…';
-      setTimeout(() => location.reload(), 1500);
-    } else {
-      msg.style.display = 'block'; msg.style.color = 'var(--red)';
-      msg.textContent = 'Error: ' + (data.error || 'unknown');
-    }
-  })
-  .catch(e => { msg.style.display='block'; msg.style.color='var(--red)'; msg.textContent='Network error: '+e; });
-}
-
-function cancelOrder(id, btn) {
-  btn.disabled = true; btn.textContent = '…';
-  fetch('/autotrade/risk/', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/json', 'X-CSRFToken': getCsrf()},
-    body: JSON.stringify({action: 'cancel_conditional_order', order_id: id}),
-  })
-  .then(r => r.json())
-  .then(data => { if (data.success) location.reload(); else { btn.disabled=false; btn.textContent='Cancel'; } });
-}
-
 function refreshRisk() {
   fetch('/autotrade/api/risk-summary/')
     .then(r => r.json())

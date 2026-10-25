@@ -84,6 +84,10 @@ export interface RealtimeData {
   change: number
   change_pct: number
   vix: number
+  vix_status?: 'available' | 'stale' | 'unavailable'
+  vix_source?: string | null
+  vix_observed_at?: number | null
+  vix_age_s?: number | null
   pcr: number
   atm: number
   expiry: string
@@ -152,6 +156,10 @@ export interface WarRoomData extends RealtimeData {
 
 export interface OptionChainMeta {
   index: string; spot: number; atm: number; vix: number; pcr: number
+  vix_status?: 'available' | 'stale' | 'unavailable'
+  vix_source?: string | null
+  vix_observed_at?: number | null
+  vix_age_s?: number | null
   expiry: string; max_pain: number; ce_wall: number; pe_wall: number
   signal: Signal
 }

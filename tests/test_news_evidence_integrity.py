@@ -117,14 +117,33 @@ def telegram_setup(db, monkeypatch):
 def test_telegram_message_names_source_and_marks_sent_on_success(telegram_setup):
     from accounts.tasks import send_telegram_alerts
 
-    sig = _sig("NEWS")
+    sig = _sig("SCALP")
     with patch("accounts.tasks.requests.post") as post:
         post.return_value.status_code = 200
         send_telegram_alerts()
     text = post.call_args.kwargs["json"]["text"]
-    assert "Source:" in text and "NEWS" in text and f"#{sig.pk}" in text
+    assert "Source:" in text and "SCALP" in text and f"#{sig.pk}" in text
     sig.refresh_from_db()
     assert sig.is_sent_telegram is True
+
+
+@pytest.mark.django_db
+def test_telegram_sends_only_official_calls(telegram_setup):
+    """Shadow engines and a second signal on an index with an open call are
+    not alerted (accounts.official_call)."""
+    from accounts.tasks import send_telegram_alerts
+
+    news = _sig("NEWS")                      # shadow engine: research only
+    first = _sig("TREND")
+    stacked = _sig("SCALP", direction="PE")  # NIFTY already has an open call
+    with patch("accounts.tasks.requests.post") as post:
+        post.return_value.status_code = 200
+        send_telegram_alerts()
+    texts = [c.kwargs["json"]["text"] for c in post.call_args_list]
+    assert len(texts) == 1 and f"#{first.pk}" in texts[0]
+    for s, sent in ((news, False), (first, True), (stacked, False)):
+        s.refresh_from_db()
+        assert s.is_sent_telegram is sent
 
 
 @pytest.mark.django_db

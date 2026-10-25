@@ -82,3 +82,23 @@ def test_build_reads_stored_rows_rescored_and_skips_recaps_and_pre_close():
     assert r["lean"] == "BEARISH" and r["read"]["direction"] == "BEARISH"
     assert r["window_label"].startswith("Fri 09 Oct 03:30 PM → Mon 12 Oct 09:15 AM")
     assert [x["title"] for x in r["latest"]] == titles and r["latest"][0]["day"] == "Sat 10 Oct"
+
+
+@pytest.mark.django_db
+def test_story_in_the_last_minutes_before_the_close_counts_for_the_next_open():
+    """21 Oct 2026: 'Ship attacked near the Strait of Hormuz' at 15:26 was left
+    out of the close → open read (window started 15:30)."""
+    cache.clear()
+    for i, (t, p) in enumerate([
+        ("US Iran war: Ship attacked near Strait of Hormuz, missile strike", _at(9, 15, 26)),   # 4 min before close
+        ("Iran war escalates, missile strikes on Saudi oil field", _at(9, 15, 5)),            # 25 min — priced
+    ]):
+        NewsFlowItem.objects.create(key=f"late{i}", title=t, url=f"http://late/{i}", source="T",
+                                    published_at=p, sentiment="NEUTRAL", score=0, impact=0,
+                                    is_market_relevant=False, categories=[], horizon_days=1)
+    with patch("marketdata.overnight_monitor.build_monitor", return_value={"implied_gap_pct": 0.0, "cues": []}):
+        r = sc.build(now=_at(10, 10, 0), force=True)
+    items = [i for d in r["timeline"] for i in d["items"]]
+    assert [i["title"] for i in items] == ["US Iran war: Ship attacked near Strait of Hormuz, missile strike"]
+    assert items[0]["time"] == "15:26 · before the close"
+    assert r["window_label"].startswith("Fri 09 Oct 03:30 PM")

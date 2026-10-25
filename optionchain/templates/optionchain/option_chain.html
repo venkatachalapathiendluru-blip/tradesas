@@ -175,7 +175,15 @@
 .oc-wait-left{display:flex;align-items:center;gap:12px;min-width:0;}
 .oc-wait-info{min-width:0;}
 .oc-wait-title{font-size:14px;font-weight:800;color:light-dark(#B45309,#fbbf24);line-height:1.2;}
-.oc-wait-sub{font-size:10px;color:var(--t3);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.oc-wait-sub{font-size:10px;color:var(--t3);line-height:1.4;}
+.oc-wait-walls{margin-top:3px;white-space:normal;}
+.oc-wait-walls b{color:var(--t1);font-family:var(--mono);}
+.oc-call-list{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:6px;}
+.oc-call-lbl{font-size:8.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--t3);}
+.oc-call{font-size:10px;font-family:var(--mono);padding:2px 7px;border-radius:6px;border:1px solid var(--border,rgba(148,163,184,.25));color:var(--t2,#cbd5e1);}
+.oc-call.win{color:var(--oc-ce,#22C55E);border-color:rgba(34,197,94,.35);}
+.oc-call.loss{color:var(--oc-pe,#EF4444);border-color:rgba(239,68,68,.35);}
+.oc-call.open{color:#60a5fa;border-color:rgba(59,130,246,.35);}
 .oc-wait-score{display:flex;align-items:center;gap:10px;flex-shrink:0;}
 .oc-wait-score-lbl{font-size:8.5px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;color:var(--t3);}
 .oc-wait-score-val{font-size:24px;font-weight:900;font-family:var(--mono);color:light-dark(#B45309,#fbbf24);line-height:1;}
@@ -793,8 +801,21 @@
     <div class="oc-wait-left">
       <span class="oc-dir-badge WAIT">WAIT</span>
       <div class="oc-wait-info">
-        <div class="oc-wait-title">No Clear Setup</div>
-        <div class="oc-wait-sub">OI / PCR signals are mixed or conditions not favourable — wait for a directional edge before entry.</div>
+        <div class="oc-wait-title">{{ call_status.headline|default:"No open call" }}</div>
+        <div class="oc-wait-sub">{{ call_status.detail }}</div>
+        {% if call_wall or put_wall %}
+        <div class="oc-wait-sub oc-wait-walls">
+          {% if call_wall %}Upside wall <b>{{ call_wall.strike }}</b> (most call OI{% if call_wall.dist is not None %}, {{ call_wall.dist }} pts away{% endif %}){% endif %}{% if call_wall and put_wall %} · {% endif %}{% if put_wall %}Floor <b>{{ put_wall.strike }}</b> (most put OI{% if put_wall.dist is not None %}, {{ put_wall.dist }} pts away{% endif %}){% endif %}
+        </div>
+        {% endif %}
+        {% if call_status.calls %}
+        <div class="oc-call-list">
+          <span class="oc-call-lbl">Today's calls</span>
+          {% for c in call_status.calls %}
+          <span class="oc-call {{ c.css }}">{{ c.time }} {{ c.side }} {{ c.strike }} · {{ c.result }}{% if c.pnl_pct is not None %} {% if c.pnl_pct > 0 %}+{% endif %}{{ c.pnl_pct|floatformat:0 }}%{% endif %}</span>
+          {% endfor %}
+        </div>
+        {% endif %}
       </div>
     </div>
     <div class="oc-wait-score">
@@ -825,10 +846,11 @@
       <div class="oc-kpi-val" style="color:var(--t1);">{{ underlying|floatformat:1 }}</div>
       <div class="oc-kpi-sub">ATM {{ atm_strike }}</div>
     </div>
-    <div class="oc-kpi-card {% if vix > 22 %}red-acc{% elif vix < 14 %}amber-acc{% else %}green-acc{% endif %}">
+    {# Only a current reading gets a number and a low/normal/elevated tone; stale/unavailable shows N/A + status. #}
+    <div class="oc-kpi-card {% if vix_info.tone == 'high' %}red-acc{% elif vix_info.tone == 'low' %}amber-acc{% elif vix_info.tone == 'normal' %}green-acc{% endif %}" title="{{ vix_info.status_label }}" data-vix-status="{{ vix_info.vix_status }}">
       <div class="oc-kpi-lbl">India VIX</div>
-      <div class="oc-kpi-val" style="color:{% if vix > 22 %}var(--oc-pe){% elif vix < 14 %}#fbbf24{% else %}var(--oc-ce){% endif %};">{{ vix }}</div>
-      <div class="oc-kpi-sub">{% if vix > 22 %}Elevated{% elif vix < 14 %}Low IV{% else %}Normal{% endif %}</div>
+      <div class="oc-kpi-val" style="color:{% if vix_info.tone == 'high' %}var(--oc-pe){% elif vix_info.tone == 'low' %}#fbbf24{% elif vix_info.tone == 'normal' %}var(--oc-ce){% else %}var(--oc-muted,#94a3b8){% endif %};">{% if vix_info.vix_close_display %}{{ vix_info.vix_close_display }}{% else %}{{ vix_info.vix_display|default:"N/A" }}{% endif %}</div>
+      <div class="oc-kpi-sub">{% if vix_info.tone == 'high' %}Elevated{% elif vix_info.tone == 'low' %}Low IV{% elif vix_info.tone == 'normal' %}Normal{% elif vix_info.vix_close_label %}{{ vix_info.vix_close_label }}{% else %}{{ vix_info.vix_status|default:"unavailable"|title }}{% endif %}</div>
     </div>
     <div class="oc-kpi-card blue-acc" title="Put/Call open-interest ratio — positioning, not a direction. In our May–Sep 2026 backtest 'PCR > 1 ⇒ up' was right 52% of days, so it is not labelled bullish/bearish.">
       <div class="oc-kpi-lbl">PCR</div>
@@ -902,9 +924,9 @@
       <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.pcr_score }}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.pcr_score }}%;"></div></div>
     </div>
-    <div class="oc-cock-item {% if score_components.vix_score >= 60 %}cock-green{% elif score_components.vix_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
+    <div class="oc-cock-item {% if vix_info.vix_status != 'available' %}{% elif score_components.vix_score >= 60 %}cock-green{% elif score_components.vix_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
       <div class="oc-cock-lbl">VIX Score</div>
-      <div class="oc-cock-room"><span class="oc-cock-val">{{ score_components.vix_score }}</span></div>
+      <div class="oc-cock-room"><span class="oc-cock-val">{% if vix_info.vix_status == 'available' %}{{ score_components.vix_score }}{% else %}N/A{% endif %}</span></div>
       <div class="oc-cock-bar"><div class="oc-cock-fill" style="width:{{ score_components.vix_score }}%;"></div></div>
     </div>
     <div class="oc-cock-item {% if score_components.trend_score >= 60 %}cock-green{% elif score_components.trend_score >= 35 %}cock-amber{% else %}cock-red{% endif %}">
@@ -1321,6 +1343,7 @@ function _updateQELevels() {
 }
 
 function _setQEMode(paper) {
+  if (!paper && {{ account_is_paper|yesno:"true,false" }}) paper = true;  // Paper account: Live locked
   _qeState.paper = paper;
   document.getElementById('qeModePaper').classList.toggle('selected', paper);
   document.getElementById('qeModeLive').classList.toggle('selected', !paper);
@@ -1489,10 +1512,11 @@ function filterChain(mode, btn) {
       <div class="qe-mode-btn qe-mode-paper selected" id="qeModePaper" onclick="_setQEMode(true)">
         📋 Paper Trade
       </div>
-      <div class="qe-mode-btn qe-mode-live" id="qeModeLive" onclick="_setQEMode(false)">
+      <div class="qe-mode-btn qe-mode-live" id="qeModeLive" onclick="_setQEMode(false)"{% if account_is_paper %} aria-disabled="true" style="opacity:.45;cursor:not-allowed" title="Account is in Paper mode — switch it to Live in Broker Setup (after every live requirement is met) to place live orders."{% endif %}>
         ⚡ Live Trade
       </div>
     </div>
+    {% if account_is_paper %}<div style="font-size:11px;color:var(--text-muted,#6b7280);margin:-4px 0 8px">Live orders need Live account mode — <a href="/autotrade/broker-setup/">Broker Setup</a>.</div>{% endif %}
 
     <button class="qe-confirm-btn qe-confirm-paper" id="qeConfirmBtn" onclick="submitQE()">
       📋 Open Paper Trade

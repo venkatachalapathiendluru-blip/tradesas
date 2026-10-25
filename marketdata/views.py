@@ -36,7 +36,7 @@ from django.utils.timezone import now, make_aware, localtime
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
 from django.views.decorators.cache import cache_page
 from django.views.decorators.http import require_GET, require_POST
-from django.core.paginator import Paginator, PageNotAnInteger, EmptyPage
+from django.core.paginator import Paginator
 from django.template.loader import render_to_string
 from django.http import JsonResponse, HttpResponse, HttpResponseBadRequest
 from django.conf import settings
@@ -470,15 +470,19 @@ def realtime_api(request):
         try:
             from optionchain.services import _fetch_live_spot_and_vix
 
-            spot, vix = _fetch_live_spot_and_vix(index)
+            spot, _unverified_vix = _fetch_live_spot_and_vix(index)
         except Exception:
-            spot, vix = 0, 17.0
+            spot = 0
+        # VIX only with provenance (NSE fallback reading) — no invented 17.0.
+        from optionchain import vix as _vixmod
+
+        _vf = _vixmod.display_fields(_vixmod.best_reading(None))
         return JsonResponse(
             {
                 "status": "warming",
                 "index": index,
                 "spot": spot,
-                "vix": vix,
+                **_vf,
                 "ts": datetime.now().strftime("%H:%M:%S"),
                 "age_s": 999,
                 "ms": round((_time.perf_counter() - t0) * 1000, 1),
@@ -508,6 +512,8 @@ def realtime_api(request):
                     "ce_delta": row["ce_delta"],
                 }
             )
+
+    from optionchain import vix as _vixmod_rt
 
     # ── Ticker strip data (NIFTY + BANKNIFTY + SENSEX spots) ─────────────────
     ticker = {}
@@ -543,7 +549,8 @@ def realtime_api(request):
             "change_pct": float(data.get("change_pct") or 0),
             "prev_close": data.get("prev_close"),
             "atm": atm,
-            "vix": data["vix"],
+            # vix (0.0 unless current) + vix_status/source/observed/display
+            **_vixmod_rt.display_fields(_vixmod_rt.from_payload(data)),
             "pcr": data["pcr"],
             "max_pain": data["max_pain"],
             "expiry": data["expiry"],
@@ -569,14 +576,19 @@ def realtime_api(request):
     )
 
 
+@login_required
 def summary_api(request):
     date_str = request.GET.get("date")
     index = request.GET.get("index", "NIFTY").upper()
     if not date_str:
         return JsonResponse({"error": "Missing date"}, status=400)
+    try:
+        rec_date = date.fromisoformat(date_str)
+    except ValueError:
+        return JsonResponse({"error": "Bad date"}, status=400)
 
     record = MarketRecord.objects.filter(
-        index=index, date=date_str, interval="1d"
+        index=index, date=rec_date, interval="1d"
     ).first()
     if not record:
         return JsonResponse(
@@ -589,13 +601,26 @@ def summary_api(request):
     spot = float(record.close)
     atm = round(spot / step) * step
     vix = float(record.vix) if record.vix else None
-    pcr = float(record.pcr) if record.pcr else 0
+    # PCR is never stored for past sessions — report it as missing, not 0.
+    pcr = float(record.pcr) if record.pcr else None
 
     # VIX interpretation from stored value
     vix_trend, vix_state, vix_advice, vix_color = _vix_interpretation(vix, None)
 
-    # PCR interpretation
-    pcr_signal, pcr_label, pcr_desc, pcr_color = _pcr_interpretation(pcr)
+    if pcr is not None:
+        pcr_signal, pcr_label, pcr_desc, pcr_color = _pcr_interpretation(pcr)
+    else:
+        pcr_label, pcr_desc, pcr_color = "Not stored", "PCR is not stored for past sessions.", "gray"
+
+    # True previous close (stored `points` can be zero/stale on gap rows).
+    prev_close = (
+        MarketRecord.objects.filter(index=index, interval="1d", date__lt=rec_date)
+        .order_by("-date")
+        .values_list("close", flat=True)
+        .first()
+    )
+    prev_close = float(prev_close) if prev_close is not None else spot - float(record.points or 0)
+    change = round(spot - prev_close, 2)
 
     # Pivot levels — computed from THIS record's OHLC
     h, lo, c = float(record.high), float(record.low), float(record.close)
@@ -626,37 +651,64 @@ def summary_api(request):
         for i in range(1, 5)
     ]
 
-    # Days to expiry from this record date (holiday-adjusted)
-    # NIFTY/BANKNIFTY=Tuesday (weekday=1), SENSEX=Thursday (weekday=3)
-    from optionchain.services import _prev_trading_day as _ptd
+    # The session's own implied move (what the day was priced for, from the
+    # previous close) — only when that day's VIX is actually stored.
+    day_range = round(h - lo, 2)
+    implied_raw = prev_close * vix / 100 / _math.sqrt(252) if (vix and prev_close) else None
+    implied_move = round(implied_raw) if implied_raw else None
+    beat_implied = (day_range >= implied_raw) if implied_raw else None
 
-    rec_date = record.date
-    if index == "SENSEX":
-        exp_wd = 3  # Thursday
-    else:
-        exp_wd = 1  # Tuesday (NIFTY / BANKNIFTY)
-    days_fwd = (exp_wd - rec_date.weekday()) % 7 or 7
-    raw_expiry = rec_date + timedelta(days=days_fwd)
-    adjusted_expiry = _ptd(raw_expiry)
-    dte = (adjusted_expiry - rec_date).days or 7
+    # Expiry of the contract cycle this date belongs to, from the era-aware
+    # historical schedule (NIFTY was Thursday until Sep 2025, etc.).
+    _stored = MarketRecord.objects.filter(index=index, interval="1d").values_list("date", flat=True)
+    _exp_sorted = sorted(_history_expiry_set(index, _stored))
+    adjusted_expiry = _cycle_expiry(index, rec_date, _exp_sorted)
+    dte = (adjusted_expiry - rec_date).days
     expiry_date = str(adjusted_expiry)
+    is_expiry = adjusted_expiry == rec_date
 
-    # Trade plan from computed data
-    trade_plan = _generate_trade_plan(
-        index=index,
-        spot=spot,
-        pcr=pcr,
-        max_pain=0,
-        top_call_oi=top_call_oi,
-        top_put_oi=top_put_oi,
-        vix=vix,
-        vix_trend=vix_trend,
-        step=step,
+    # The platform's own recorded CE/PE signals for that day (not a
+    # reconstructed plan — the old synthetic plan said BUY PE for every date).
+    signals = []
+    try:
+        import pytz as _pytz
+        from accounts.models import TradeSignal
+
+        _ist = _pytz.timezone("Asia/Kolkata")
+        _sig_qs = (
+            TradeSignal.objects.filter(
+                index=index, generated_at__date=rec_date, direction__in=("CE", "PE")
+            )
+            .order_by("-generated_at")[:10]
+        )
+        for s in _sig_qs:
+            _label, _css = _sg_outcome_view(s.outcome, s.pnl_pct)
+            signals.append(
+                {
+                    "time": s.generated_at.astimezone(_ist).strftime("%H:%M"),
+                    "direction": s.direction,
+                    "strike": s.strike,
+                    "entry_lo": s.entry_lo,
+                    "entry_hi": s.entry_hi,
+                    "stop_loss": s.stop_loss,
+                    "target1": s.target1,
+                    "target2": s.target2,
+                    "confidence": s.confidence,
+                    "outcome": s.outcome,
+                    "outcome_label": _label,
+                    "outcome_css": _css,
+                    "pnl_pct": round(s.pnl_pct, 1) if s.pnl_pct is not None else None,
+                }
+            )
+    except Exception as _sig_exc:
+        logger.warning("summary_api signals failed: %s", _sig_exc)
+    signals_note = (
+        "" if signals else f"No CE/PE signals were recorded for {index} on {rec_date:%d %b %Y}."
     )
 
-    # FII/DII from stored record
-    fii_net = float(record.fii_net)
-    dii_net = float(record.dii_net)
+    # FII/DII from stored record (sparse — often missing)
+    fii_net = float(record.fii_net or 0)
+    dii_net = float(record.dii_net or 0)
     net_flow = fii_net + dii_net
     flow_bias = "Bullish" if net_flow > 0 else "Bearish"
     flow_strength = (
@@ -665,8 +717,7 @@ def summary_api(request):
         else "Moderate" if abs(net_flow) > 500 else "Weak"
     )
 
-    # Overall bias from price action
-    overall_bias = record.calculated_decision
+    overall_bias = "Bullish" if change > 0 else ("Bearish" if change < 0 else "Neutral")
 
     return JsonResponse(
         {
@@ -674,12 +725,9 @@ def summary_api(request):
             "index": index,
             "spot": spot,
             "atm": atm,
-            "change": float(record.points),
-            "pct_change": (
-                round(float(record.points) / (spot - float(record.points)) * 100, 2)
-                if (spot - float(record.points))
-                else 0
-            ),
+            "prev_close": round(prev_close, 2),
+            "change": change,
+            "pct_change": round(change / prev_close * 100, 2) if prev_close else 0,
             "overall_bias": overall_bias,
             "vix": vix,
             "vix_trend": vix_trend,
@@ -692,6 +740,9 @@ def summary_api(request):
             "vix_lower_1d": round(spot - daily_move, 0),
             "vix_upper_wk": round(spot + weekly_move, 0),
             "vix_lower_wk": round(spot - weekly_move, 0),
+            "implied_move": implied_move,
+            "day_range": day_range,
+            "beat_implied": beat_implied,
             "pcr": pcr,
             "pcr_label": pcr_label,
             "pcr_desc": pcr_desc,
@@ -701,12 +752,14 @@ def summary_api(request):
             "top_put_oi": top_put_oi,
             "dte": dte,
             "expiry_date": expiry_date,
+            "is_expiry": is_expiry,
             "fii_net": fii_net,
             "dii_net": dii_net,
             "net_flow": net_flow,
             "flow_bias": flow_bias,
             "flow_strength": flow_strength,
-            "trade_plan": trade_plan,
+            "signals": signals,
+            "signals_note": signals_note,
             "oc_note": f"Historical data — OI from VIX-implied levels. VIX={vix_eff:.1f} → daily ±{daily_move}, weekly ±{weekly_move}.",
         }
     )
@@ -825,30 +878,13 @@ def live_quotes_api(request):
         externals["usd_inr"] = yahoo_quote("INR=X", "USD/INR")
         externals["crude"] = yahoo_quote("CL=F", "Crude Oil")
 
-    # VIX: WS/chain cache first (free), then NSE — CACHED 20s. The old code
-    # made a blocking 4s NSE call on EVERY 5-second poll, which alone made
-    # every quote on screen lag the tape.
-    vix_val = _dc_vix
-    if not vix_val:
-        from django.core.cache import cache as _vx_cache
+    # VIX: the chain cache's current reading, else the NSE fallback reading
+    # (provenance + 20 s memo, optionchain.vix.best_reading). The old NSE call
+    # here had no timestamp, so off-hours it showed the last close as current.
+    from optionchain import vix as _vixmod
 
-        vix_val = _vx_cache.get("lq_vix") or 0.0
-        if not vix_val:
-            try:
-                import requests as _req
-
-                _nse_h = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-                _r = _req.get(
-                    "https://www.nseindia.com/api/allIndices", headers=_nse_h, timeout=4
-                )
-                for row in _r.json().get("data", []):
-                    if row.get("index") == "INDIA VIX":
-                        vix_val = float(row.get("last") or 0)
-                        break
-                if vix_val:
-                    _vx_cache.set("lq_vix", vix_val, 20)
-            except Exception:
-                pass
+    _vx = _vixmod.display_fields(_vixmod.best_reading(_odc.get(indices[0]) if indices else None))
+    vix_val = _vx["vix"]
 
     elapsed_ms = round((time.perf_counter() - started_at) * 1000, 2)
     return JsonResponse(
@@ -858,7 +894,7 @@ def live_quotes_api(request):
             "server_processing_ms": elapsed_ms,
             "quotes": formatted,
             "externals": externals,
-            "vix": vix_val,
+            **_vx,
             "feed": {"upstox_authenticated": _lq_upstox_auth()},
         }
     )
@@ -920,17 +956,11 @@ def kpi_api(request):
         d = _odc.get(idx)
         if d:
             result[key] = d.get("spot", 0)
-            if idx == "NIFTY":
-                result["vix"] = d.get("vix", 0)
-    if not result["vix"]:
-        try:
-            from marketdata.models_indicators import VIXIndicator
+    # VIX with provenance (optionchain/vix.py). The old fallback read the
+    # newest VIXIndicator row — a past daily value — and returned it as current.
+    from optionchain import vix as _vixmod
 
-            row = VIXIndicator.objects.order_by("-date").first()
-            if row:
-                result["vix"] = float(row.vix_value)
-        except Exception:
-            pass
+    result.update(_vixmod.api_fields(_odc.get("NIFTY")))
     return JsonResponse(result)
 
 
@@ -1863,18 +1893,21 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
         (r for r in records if r["interval"] == "1d"), key=lambda r: r["date"]
     )
     if _daily_rows:
-        _prev_close = (
+        # Stored candles count too: the fetch can skip a session whose stored
+        # (rebuilt) candle is kept, and 22 Oct must move from 21 Oct, not 19 Oct.
+        _closes = dict(
             MarketRecord.objects.filter(
-                index=index, interval="1d", date__lt=_daily_rows[0]["date"]
-            )
-            .order_by("-date")
-            .values_list("close", flat=True)
-            .first()
+                index=index, interval="1d",
+                date__gte=_daily_rows[0]["date"] - timedelta(days=15),
+                date__lte=_daily_rows[-1]["date"],
+            ).values_list("date", "close")
         )
+        _closes.update({r["date"]: r["close"] for r in _daily_rows})
         for _daily in _daily_rows:
-            if _prev_close is not None:
+            _before = [d for d in _closes if d < _daily["date"]]
+            if _before:
+                _prev_close = _closes[max(_before)]
                 _daily["points"] = round(float(_daily["close"]) - float(_prev_close), 2)
-            _prev_close = _daily["close"]
 
     for r in records:
         date_val = r["date"]
@@ -1903,8 +1936,15 @@ def run_update(auto=False, index="NIFTY", _days_override=None):
             )
         )
 
+    # Only replace a stored daily candle when this fetch brings one for that
+    # date. A short fetch can carry yesterday's intraday bars without
+    # yesterday's 1d row (Yahoo's 1d lags); deleting by date alone wiped the
+    # rebuilt 21 Oct candle every 5 min on 22 Oct, so pivots fell back to 19 Oct.
+    _daily_dates = {r.date for r in replacement_rows if r.interval == "1d"}
     with transaction.atomic():
-        MarketRecord.objects.filter(index=index, date__in=fetched_dates).delete()
+        MarketRecord.objects.filter(index=index, date__in=fetched_dates).filter(
+            ~Q(interval="1d") | Q(date__in=_daily_dates)
+        ).delete()
         MarketRecord.objects.bulk_create(replacement_rows, ignore_conflicts=True)
 
     daily_count = sum(1 for r in replacement_rows if r.interval == "1d")
@@ -2644,15 +2684,143 @@ from .session_classification import (
 
 
 def _is_index_expiry_day(index, d):
-    from marketdata.history_insights import EXPIRY_WEEKDAY, MONTHLY_ONLY
+    """Era-aware scheduled expiry check for a single date (holiday-adjusted via
+    the exchange calendar). Pages with many dates use _history_expiry_set."""
+    from marketdata.expiry_calendar import prev_trading_day, scheduled_expiry_on_or_after
 
-    wd = EXPIRY_WEEKDAY.get(index, 1)
-    if d.weekday() != wd:
+    try:
+        return prev_trading_day(scheduled_expiry_on_or_after(index, d)) == d
+    except Exception:
         return False
-    return (d + timedelta(days=7)).month != d.month if index in MONTHLY_ONLY else True
+
+
+def _history_expiry_set(index, stored_dates):
+    """Expiry days among the stored daily dates (era-aware schedule).
+
+    historical_expiry_dates rolls a missing scheduled expiry back onto the
+    previous stored date, which is right for a past holiday but wrong for the
+    still-running cycle: on a Friday the next Tuesday is simply not stored yet,
+    and the rollback would tag that Friday. Drop such tags unless the exchange
+    calendar confirms the rollback."""
+    from marketdata.expiry_calendar import (
+        historical_expiry_dates,
+        prev_trading_day,
+        scheduled_expiry_on_or_after,
+    )
+
+    dates = list(stored_dates)
+    out = historical_expiry_dates(index, dates)
+    if dates:
+        last = max(dates)
+        raw = scheduled_expiry_on_or_after(index, last)
+        if raw > last:
+            confirmed = prev_trading_day(raw)
+            out = {
+                e for e in out
+                if scheduled_expiry_on_or_after(index, e) != raw or e == confirmed
+            }
+    return out
+
+
+def _cycle_expiry(index, d, expiry_sorted):
+    """Expiry of the contract cycle containing ``d``: the first known expiry
+    on/after ``d``; for a cycle not stored yet, the scheduled one."""
+    import bisect
+
+    i = bisect.bisect_left(expiry_sorted, d)
+    if i < len(expiry_sorted):
+        return expiry_sorted[i]
+    from marketdata.expiry_calendar import prev_trading_day, scheduled_expiry_on_or_after
+
+    return max(prev_trading_day(scheduled_expiry_on_or_after(index, d)), d)
+
+
+def _history_market_open(today_ist):
+    """Live session for the history page: the refresh window AND an exchange
+    trading day (a weekday holiday must not mark a candle provisional)."""
+    if not _is_market_open_ist():
+        return False
+    try:
+        from marketdata.expiry_calendar import is_trading_day
+
+        return is_trading_day(today_ist)
+    except Exception:
+        return True
+
+
+def _live_vix():
+    """India VIX from the fresh option-chain cache, or None."""
+    try:
+        from optionchain import data_cache as _odc
+
+        for _idx in ("NIFTY", "SENSEX", "BANKNIFTY"):
+            _d = _odc.get(_idx)
+            if _d and float(_d.get("vix") or 0) > 0 and _odc.get_age(_idx) <= 300:
+                return float(_d["vix"])
+    except Exception:
+        pass
+    return None
+
+
+_HISTORY_CSV_HEADERS = [
+    "Date", "Weekday", "Expiry", "Open", "High", "Low", "Close", "Prev Close",
+    "Pts", "Pct Chg", "Range Pts", "Range Pct", "Gap Pts", "Gap Pct", "VIX",
+    "VIX Implied Move", "Range Beat Implied", "Session Move", "Sentiment",
+    "Trend Quality", "FII Net", "DII Net", "Provisional",
+]
+
+
+def _history_csv_response(index, records, enrich):
+    """Stream the full filtered set (newest first) as CSV."""
+    import csv
+    from django.http import StreamingHttpResponse
+
+    class _Echo:
+        def write(self, value):
+            return value
+
+    def _num(v, nd=2):
+        if v is None or v == "":
+            return ""
+        try:
+            return f"{float(v):.{nd}f}"
+        except (TypeError, ValueError):
+            return ""
+
+    def _yn(v):
+        return "" if v is None else ("Yes" if v else "No")
+
+    def _rows():
+        w = csv.writer(_Echo())
+        yield w.writerow(_HISTORY_CSV_HEADERS)
+        for r in records:
+            enrich(r)
+            yield w.writerow([
+                r.date.isoformat(), r.date.strftime("%a"), _yn(r.is_expiry_week),
+                _num(r.open), _num(r.high), _num(r.low), _num(r.close), _num(r.prev_close),
+                _num(r.points), _num(r.pct_change), _num(r.range_pts, 0), _num(r.day_range_pct),
+                _num(r.gap_pts), _num(r.gap_pct), _num(r.vix) if r.vix else "",
+                _num(r.implied_move, 0), _yn(r.beat_implied), r.session_type,
+                r.net_direction, r.trend_quality,
+                _num(r.fii_net) if r.fii_net else "", _num(r.dii_net) if r.dii_net else "",
+                _yn(r.is_provisional),
+            ])
+
+    if records:
+        _from, _to = records[-1].date.isoformat(), records[0].date.isoformat()
+    else:
+        _from = _to = "none"
+    resp = StreamingHttpResponse(_rows(), content_type="text/csv")
+    resp["Content-Disposition"] = (
+        f'attachment; filename="{index}_session_history_{_from}_{_to}.csv"'
+    )
+    return resp
 
 
 def record_list(request, index, template="marketdata/record_list.html"):
+    # The Session History page (history.html) drops several legacy sections;
+    # skip their queries there but keep them for record_list.html.
+    is_history = template.endswith("history.html")
     filter_option = request.GET.get("filter", "all")
     # Support separate `sentiment` param so date+sentiment filters can combine
     sentiment_param = request.GET.get("sentiment", "all")
@@ -2667,6 +2835,16 @@ def record_list(request, index, template="marketdata/record_list.html"):
             else "all"
         )
     page_number = request.GET.get("page", 1)
+
+    # Weekday (`day`) combines with the period chip — "Mondays in the last
+    # year" — instead of replacing it. Legacy ?filter=monday still works
+    # (= every Monday in the data).
+    _WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday")
+    day = request.GET.get("day", "").strip().lower()
+    if filter_option in _WEEKDAYS:
+        day, filter_option = filter_option, "all"
+    if day not in _WEEKDAYS:
+        day = ""
 
     # Date range filter (from / to)
     date_from_raw = request.GET.get("date_from", "").strip()
@@ -2691,6 +2869,9 @@ def record_list(request, index, template="marketdata/record_list.html"):
     # Refresh only this index. Keep the live session fetch short so today's
     # provisional candle can update promptly; do a longer refresh after close.
     if request.method == "POST" and "update_data" in request.POST:
+        # A sync hits the data vendors and rewrites shared rows — staff only.
+        if not request.user.is_staff:
+            return JsonResponse({"error": "Staff only"}, status=403)
         import uuid, threading
 
         job_id = uuid.uuid4().hex
@@ -2726,22 +2907,31 @@ def record_list(request, index, template="marketdata/record_list.html"):
         return JsonResponse({"job_id": job_id, "index": index})
 
     # ✅ Auto update (for background or scheduler)
-    if request.GET.get("auto_update") == "1":
+    if request.GET.get("auto_update") == "1" and request.user.is_staff:
         run_update(auto=True, index=index)
 
     # === Base queryset ===
-    qs = (
-        MarketRecord.objects.filter(interval="1d", index=index)
-        .order_by("-date")
-        .prefetch_related("patterns")
-    )
-    today = date.today()
+    qs = MarketRecord.objects.filter(interval="1d", index=index).order_by("-date")
+    if not is_history:
+        qs = qs.prefetch_related("patterns")
+    import pytz as _pytz
+
+    today = datetime.now(_pytz.timezone("Asia/Kolkata")).date()
+    market_open = _history_market_open(today)
 
     # === Date filters ===
     if filter_option == "today":
         qs = qs.filter(date=today)
     elif filter_option == "yesterday":
-        qs = qs.filter(date=today - timedelta(days=1))
+        # Previous trading session in the data — calendar yesterday is empty
+        # on Mondays and after holidays.
+        _prev_session = (
+            MarketRecord.objects.filter(interval="1d", index=index, date__lt=today)
+            .order_by("-date")
+            .values_list("date", flat=True)
+            .first()
+        )
+        qs = qs.filter(date=_prev_session) if _prev_session else qs.none()
     elif filter_option == "week":
         start_of_week = today - timedelta(days=today.weekday())
         qs = qs.filter(date__gte=start_of_week, date__lte=today)
@@ -2753,15 +2943,9 @@ def record_list(request, index, template="marketdata/record_list.html"):
         qs = qs.filter(date__gte=today - timedelta(days=180), date__lte=today)
     elif filter_option == "1year":
         qs = qs.filter(date__gte=today - timedelta(days=365), date__lte=today)
-    elif filter_option in ["monday", "tuesday", "wednesday", "thursday", "friday"]:
-        weekday_map = {
-            "monday": 2,
-            "tuesday": 3,
-            "wednesday": 4,
-            "thursday": 5,
-            "friday": 6,
-        }
-        qs = qs.filter(date__week_day=weekday_map[filter_option])
+    if day:
+        # Django week_day: 1 = Sunday … 7 = Saturday
+        qs = qs.filter(date__week_day=_WEEKDAYS.index(day) + 2)
 
     # Date range override (takes priority over period chip when set)
     if date_from_obj:
@@ -2775,20 +2959,81 @@ def record_list(request, index, template="marketdata/record_list.html"):
     # Stored daily points can be zero on the first date of a short sync window.
     # Recompute them from the neighboring closes so the move, trend filters,
     # summaries and listing agree with the actual daily OHLC records.
+    # The previous close is the prior TRADING SESSION in the full series, not
+    # the prior row of the filtered list — a weekday view (every Monday) used
+    # the previous Monday's close and showed weekly changes (21 Sep 2026:
+    # +0.29% shown as −1.53%).
     if all_records:
-        oldest_date = all_records[-1].date  # queryset is newest first
-        previous_close = (
+        _closes = list(
             MarketRecord.objects.filter(
-                index=index, interval="1d", date__lt=oldest_date
+                index=index, interval="1d", date__lte=all_records[0].date
             )
-            .order_by("-date")
-            .values_list("close", flat=True)
-            .first()
+            .order_by("date")
+            .values_list("date", "close")
         )
-        for rec in reversed(all_records):
+        _prev_close_by_date = {
+            _closes[i][0]: _closes[i - 1][1] for i in range(1, len(_closes))
+        }
+        for rec in all_records:
+            previous_close = _prev_close_by_date.get(rec.date)
             if previous_close is not None:
                 rec.points = round(float(rec.close) - float(previous_close), 2)
-            previous_close = rec.close
+
+    # Always show the real last-traded date in the header (not affected by filters)
+    _last_alltime = (
+        MarketRecord.objects.filter(interval="1d", index=index)
+        .order_by("-date")
+        .first()
+    )
+    last_alltime_date = _last_alltime.date if _last_alltime else None
+    # Today's candle while the session is live is still moving: show it, but
+    # keep it out of every statistic.
+    provisional_date = (
+        today if market_open and last_alltime_date == today else None
+    )
+
+    # Period rows (period chip + date range) before sentiment/pattern filters —
+    # the buyer playbook describes the period, not the filtered subset.
+    period_records = list(all_records)
+
+    # All-history ascending series + deterministic classification, built ONCE
+    # (all-time summary, streaks, playbook, era-aware expiry tags).
+    # classify_series derives each day's previous close from the actual
+    # preceding stored close — never the stored `points` field, which can be
+    # zero/stale on gap-boundary or legacy rows.
+    _rows_asc = sorted(
+        list(
+            MarketRecord.objects.filter(interval="1d", index=index).only(
+                "date", "close", "open", "high", "low", "vix"
+            )
+        ),
+        key=lambda r: r.date,
+    )
+    _clfs = classify_series(_rows_asc)
+    _expiry_set = _history_expiry_set(index, [r.date for r in _rows_asc])
+
+    def _enrich(rec):
+        """Display fields shared by the table rows and the CSV export."""
+        close_f = float(rec.close)
+        prev_close_f = close_f - float(rec.points or 0)
+        # Shared deterministic classifier (single source of truth for Session
+        # Move vs Sentiment, see marketdata/session_classification.py).
+        apply_classification(rec, previous_close=prev_close_f)
+        rec.prev_close = prev_close_f
+        # Era-aware expiry tag. Attribute name kept for template compat.
+        rec.is_expiry_week = rec.date in _expiry_set
+        rec.is_provisional = provisional_date is not None and rec.date == provisional_date
+        rec.gap_pct = (
+            round(rec.gap_pts / prev_close_f * 100, 2)
+            if rec.gap_pts is not None and prev_close_f
+            else None
+        )
+        _v = float(rec.vix) if rec.vix else None
+        _implied = prev_close_f * _v / 100 / math.sqrt(252) if _v and prev_close_f else None
+        rec.implied_move = round(_implied) if _implied else None
+        rec.beat_implied = (
+            (float(rec.high) - float(rec.low)) >= _implied if _implied else None
+        )
 
     # ── Bullish/Bearish Snippets (computed before trend filter) ──
     _snip_bull, _snip_bear = [], []
@@ -2803,28 +3048,34 @@ def record_list(request, index, template="marketdata/record_list.html"):
             _snip_bull.append(_r)
         elif _pc < -0.3:
             _snip_bear.append(_r)
-    _snip_bull.sort(key=lambda r: r.snip_pc, reverse=True)
-    _snip_bear.sort(key=lambda r: r.snip_pc)
-    top_bull_days = _snip_bull[:5]
-    top_bear_days = _snip_bear[:5]
-    # Counts/averages for the Top Days cards must describe the same (filtered)
-    # sessions the cards list — they showed all-time totals ("1YEAR · 1384 days").
-    _snip_n = len(all_records)
-    snip_stats = {
-        "bull_days": len(_snip_bull),
-        "bear_days": len(_snip_bear),
-        "bull_pct": round(len(_snip_bull) / _snip_n * 100, 1) if _snip_n else 0,
-        "bear_pct": round(len(_snip_bear) / _snip_n * 100, 1) if _snip_n else 0,
-        "avg_ce": round(sum(r.snip_pc for r in _snip_bull) / len(_snip_bull), 2) if _snip_bull else 0,
-        "avg_pe": round(abs(sum(r.snip_pc for r in _snip_bear) / len(_snip_bear)), 2) if _snip_bear else 0,
-    }
-    # Pre-compute bar widths (capped 0-100, scaled so 5% = 100%)
-    for _r in top_bull_days:
-        _r.snip_bar = min(100, round(abs(_r.snip_pc) / 5 * 100))
-    for _r in top_bear_days:
-        _r.snip_bar = min(100, round(abs(_r.snip_pc) / 5 * 100))
-    # Current streak from most recent records
+    if is_history:
+        # history.html no longer renders the Top Days cards.
+        top_bull_days, top_bear_days, snip_stats = [], [], {}
+    else:
+        _snip_bull.sort(key=lambda r: r.snip_pc, reverse=True)
+        _snip_bear.sort(key=lambda r: r.snip_pc)
+        top_bull_days = _snip_bull[:5]
+        top_bear_days = _snip_bear[:5]
+        # Counts/averages for the Top Days cards must describe the same (filtered)
+        # sessions the cards list — they showed all-time totals ("1YEAR · 1384 days").
+        _snip_n = len(all_records)
+        snip_stats = {
+            "bull_days": len(_snip_bull),
+            "bear_days": len(_snip_bear),
+            "bull_pct": round(len(_snip_bull) / _snip_n * 100, 1) if _snip_n else 0,
+            "bear_pct": round(len(_snip_bear) / _snip_n * 100, 1) if _snip_n else 0,
+            "avg_ce": round(sum(r.snip_pc for r in _snip_bull) / len(_snip_bull), 2) if _snip_bull else 0,
+            "avg_pe": round(abs(sum(r.snip_pc for r in _snip_bear) / len(_snip_bear)), 2) if _snip_bear else 0,
+        }
+        # Pre-compute bar widths (capped 0-100, scaled so 5% = 100%)
+        for _r in top_bull_days:
+            _r.snip_bar = min(100, round(abs(_r.snip_pc) / 5 * 100))
+        for _r in top_bear_days:
+            _r.snip_bar = min(100, round(abs(_r.snip_pc) / 5 * 100))
+    # Current streak from most recent records (provisional candle excluded)
     for _r in all_records:
+        if is_history and _r.date == provisional_date:
+            continue
         _pc = getattr(_r, "snip_pc", 0)
         _st = "bull" if _pc > 0.3 else ("bear" if _pc < -0.3 else "neut")
         if _streak_type is None:
@@ -2836,8 +3087,8 @@ def record_list(request, index, template="marketdata/record_list.html"):
             break
     current_streak = {"count": _streak_count, "type": _streak_type or "neut"}
 
-    # NEW: Pattern Detection (if requested)
-    if scan_patterns == "1":
+    # NEW: Pattern Detection (if requested; history.html has no pattern UI)
+    if scan_patterns == "1" and not is_history:
         from .pattern_detector import PatternDetector
         from .models import CandlestickPattern
 
@@ -2860,9 +3111,11 @@ def record_list(request, index, template="marketdata/record_list.html"):
     if pattern_filter:
         from .models import CandlestickPattern
 
-        pattern_record_ids = CandlestickPattern.objects.filter(
-            pattern_type=pattern_filter
-        ).values_list("record_id", flat=True)
+        pattern_record_ids = set(
+            CandlestickPattern.objects.filter(
+                pattern_type=pattern_filter, record__index=index
+            ).values_list("record_id", flat=True)
+        )
         all_records = [r for r in all_records if r.id in pattern_record_ids]
 
     # === Trend filter ===
@@ -2873,9 +3126,29 @@ def record_list(request, index, template="marketdata/record_list.html"):
     elif trend_filter == "neutral":
         all_records = [r for r in all_records if r.calculated_decision == "Neutral"]
 
+    # === CSV export: the FULL filtered set (all pages), same filters ===
+    if is_history and request.GET.get("export") == "csv":
+        return _history_csv_response(index, all_records, _enrich)
+
     # === Pagination ===
-    paginator = Paginator(all_records, 25)
+    # A weekday view lists every matching session on one page (a year of
+    # Mondays is ~50 rows) — page-by-page Mondays hid the pattern.
+    paginator = Paginator(all_records, min(max(len(all_records), 25), 800) if day else 25)
     page_obj = paginator.get_page(page_number)
+
+    # Which intraday sets exist for the page dates (accordion reads 1h / 30m) —
+    # one query instead of a 1H/30M button that opens an empty table.
+    page_dates = [r.date for r in page_obj]
+    _intraday = defaultdict(set)
+    for _d, _iv in (
+        MarketRecord.objects.filter(
+            index=index, date__in=page_dates, interval__in=("1h", "30m")
+        )
+        .order_by()
+        .values_list("date", "interval")
+        .distinct()
+    ):
+        _intraday[_d].add(_iv)
 
     # === Compute bias and percentages ===
     from .models import CandlestickPattern
@@ -2893,38 +3166,24 @@ def record_list(request, index, template="marketdata/record_list.html"):
             for field in ("fii_buy", "fii_sell", "fii_net", "dii_buy", "dii_sell", "dii_net")
         )
 
-        # Use prefetched patterns (no extra queries)
-        rec.detected_patterns = rec.patterns.all()
-        rec.has_warning = any(p.is_current for p in rec.detected_patterns)
+        if is_history:
+            rec.detected_patterns = []
+            rec.has_warning = False
+        else:
+            # Use prefetched patterns (no extra queries)
+            rec.detected_patterns = rec.patterns.all()
+            rec.has_warning = any(p.is_current for p in rec.detected_patterns)
 
-        # Computed display fields — shared deterministic classifier (single
-        # source of truth for Session Move vs Sentiment, see
-        # marketdata/session_classification.py).
-        close_f = float(rec.close)
-        prev_close_f = close_f - float(rec.points or 0)
-        apply_classification(rec, previous_close=prev_close_f)
-        # Expiry-day badge. SEBI Oct-2024: NIFTY weekly Tue, SENSEX weekly Thu,
-        # BANKNIFTY monthly (last Tue). Attribute name kept for template compat.
-        rec.is_expiry_week = _is_index_expiry_day(index, rec.date)
+        _enrich(rec)
+        rec.has_hourly = "1h" in _intraday.get(rec.date, ())
+        rec.has_m30 = "30m" in _intraday.get(rec.date, ())
+        rec.has_intraday = rec.has_hourly or rec.has_m30
         # Trade plans for this date (attached after trade_plans_by_date is built below)
         rec.day_trade_plans = []
 
     # === All-time summary (always full dataset, never filtered) ===
-    # Build the full ascending daily series + deterministic classification ONCE
-    # (reused by the streak analysis below). classify_series derives each day's
-    # previous close from the actual preceding stored close — never the stored
-    # `points` field, which can be zero/stale on gap-boundary or legacy rows.
-    # This keeps the summary/streak stats consistent with the row-level display.
-    _rows_asc = sorted(
-        list(
-            MarketRecord.objects.filter(interval="1d", index=index).only(
-                "date", "close", "open", "high", "low"
-            )
-        ),
-        key=lambda r: r.date,
-    )
-    _clfs = classify_series(_rows_asc)
-
+    # Uses the ascending series classified above (_rows_asc/_clfs), consistent
+    # with the row-level display.
     alltime_cache_key = f"summary_alltime:{index}"
     summary = cache.get(alltime_cache_key)
 
@@ -2985,24 +3244,21 @@ def record_list(request, index, template="marketdata/record_list.html"):
         cache.set(alltime_cache_key, summary, 900)
 
     last = all_records[0] if all_records else None
-    # Always show the real last-traded date in the header (not affected by filters)
-    _last_alltime = (
-        MarketRecord.objects.filter(interval="1d", index=index)
-        .order_by("-date")
-        .first()
-    )
-    last_alltime_date = _last_alltime.date if _last_alltime else None
 
     # === Filtered summary + streak pattern analysis ===
     # Use ALL records sorted ascending for streak analysis (streak needs full
     # history context) — the same ascending series classified for the all-time
     # summary above. Direction comes from the deterministic net direction (sign
     # of the actual close-to-close move), never from stored points.
-    _all_sorted = _rows_asc
+    # The live provisional candle is excluded: its direction can still flip.
+    _streak_pairs = [
+        (r, c) for r, c in zip(_rows_asc, _clfs)
+        if not (is_history and r.date == provisional_date)
+    ]
 
     # Build direction sequence from net move sign (+ bull, - bear, 0 neutral)
     _seq = []
-    for _r, _clf in zip(_all_sorted, _clfs):
+    for _r, _clf in _streak_pairs:
         _nd = _clf["net_direction"]
         if _nd == "Bullish":
             _d = "B"
@@ -3167,7 +3423,11 @@ def record_list(request, index, template="marketdata/record_list.html"):
 
     # Filtered working records for count/avg stats
     _f_working = sorted(
-        [r for r in all_records if r.date.weekday() < 5], key=lambda r: r.date
+        [
+            r for r in all_records
+            if r.date.weekday() < 5 and not (is_history and r.date == provisional_date)
+        ],
+        key=lambda r: r.date,
     )
     _f_total = len(_f_working)
     _f_pts_pos, _f_pts_neg = [], []
@@ -3223,7 +3483,7 @@ def record_list(request, index, template="marketdata/record_list.html"):
         else ("BEARISH" if _f_bear > _f_bull else "NEUTRAL")
     )
     _f_is_filtered = bool(
-        filter_option != "all" or trend_filter != "all" or date_from_raw or date_to_raw
+        day or filter_option != "all" or trend_filter != "all" or date_from_raw or date_to_raw
     )
 
     filtered_summary = {
@@ -3266,82 +3526,154 @@ def record_list(request, index, template="marketdata/record_list.html"):
         "max_bear_label": _max_bear_label,
     }
 
-    # Pattern statistics — single query, aggregated in Python
-    _BULLISH_PTYPES = {
-        "Hammer",
-        "Morning Star",
-        "Bullish Engulfing",
-        "Three White Soldiers",
-    }
-    _BEARISH_PTYPES = {
-        "Shooting Star",
-        "Evening Star",
-        "Bearish Engulfing",
-        "Three Black Crows",
-    }
-    from .models import CandlestickPattern
-
-    _pqs = CandlestickPattern.objects.filter(record__index=index).values(
-        "pattern_type", "success"
-    )
-    total_p = bull_p = bear_p = total_out = succ_out = 0
-    for row in _pqs:
-        total_p += 1
-        pt = row["pattern_type"]
-        if pt in _BULLISH_PTYPES:
-            bull_p += 1
-        elif pt in _BEARISH_PTYPES:
-            bear_p += 1
-        if row["success"] is not None:
-            total_out += 1
-            if row["success"]:
-                succ_out += 1
+    # Pattern statistics + inline trade plans — record_list.html only
+    # (history.html dropped both sections; skip the queries there).
     pattern_stats = {
-        "total_patterns": total_p,
-        "bullish_patterns": bull_p,
-        "bearish_patterns": bear_p,
-        "success_rate": round(succ_out / total_out * 100, 1) if total_out else 0,
+        "total_patterns": 0,
+        "bullish_patterns": 0,
+        "bearish_patterns": 0,
+        "success_rate": 0,
     }
-
-    # Trade plans grouped by date — for the inline trade row in the table
-    page_dates = [r.date for r in page_obj]
-    _plans_qs = (
-        TradePlan.objects.filter(created_at__date__in=page_dates)
-        .prefetch_related("options")
-        .order_by("-created_at")
-    )
     trade_plans_by_date = {}
-    for tp in _plans_qs:
-        d = tp.created_at.date()
-        trade_plans_by_date.setdefault(d, []).append(tp)
-    for rec in page_obj:
-        rec.day_trade_plans = trade_plans_by_date.get(rec.date, [])
+    if not is_history:
+        # Pattern statistics — single query, aggregated in Python
+        _BULLISH_PTYPES = {
+            "Hammer",
+            "Morning Star",
+            "Bullish Engulfing",
+            "Three White Soldiers",
+        }
+        _BEARISH_PTYPES = {
+            "Shooting Star",
+            "Evening Star",
+            "Bearish Engulfing",
+            "Three Black Crows",
+        }
+        _pqs = CandlestickPattern.objects.filter(record__index=index).values(
+            "pattern_type", "success"
+        )
+        total_p = bull_p = bear_p = total_out = succ_out = 0
+        for row in _pqs:
+            total_p += 1
+            pt = row["pattern_type"]
+            if pt in _BULLISH_PTYPES:
+                bull_p += 1
+            elif pt in _BEARISH_PTYPES:
+                bear_p += 1
+            if row["success"] is not None:
+                total_out += 1
+                if row["success"]:
+                    succ_out += 1
+        pattern_stats = {
+            "total_patterns": total_p,
+            "bullish_patterns": bull_p,
+            "bearish_patterns": bear_p,
+            "success_rate": round(succ_out / total_out * 100, 1) if total_out else 0,
+        }
 
-    # Option-buyer playbook for the filtered period (history page only).
+        # Trade plans grouped by date — for the inline trade row in the table
+        _plans_qs = (
+            TradePlan.objects.filter(created_at__date__in=page_dates)
+            .prefetch_related("options")
+            .order_by("-created_at")
+        )
+        for tp in _plans_qs:
+            d = tp.created_at.date()
+            trade_plans_by_date.setdefault(d, []).append(tp)
+        for rec in page_obj:
+            rec.day_trade_plans = trade_plans_by_date.get(rec.date, [])
+
+    # Option-buyer playbook for the PERIOD (period chip + date range, before
+    # sentiment/pattern filters), live provisional candle excluded.
     buyer_insights = None
-    if template.endswith("history.html"):
+    day_story = None
+    if is_history:
         try:
             from marketdata.history_insights import compute_buyer_insights
 
             from types import SimpleNamespace
 
             # Reuse the all-history classification (true previous close per
-            # day) for every session in the filtered period — not just the
-            # 25 rows on the current table page.
-            _clf_by_date = {r.date: c for r, c in zip(_rows_asc, _clfs)}
+            # day) for every session in the period — not just the 25 rows on
+            # the current table page.
+            _pair_by_date = {r.date: (r, c) for r, c in zip(_rows_asc, _clfs)}
             _period = []
-            for _r in all_records:
-                _c = _clf_by_date.get(_r.date)
-                if _c:
-                    _period.append(SimpleNamespace(date=_r.date, close=_r.close, **{
-                        k: _c.get(k) for k in (
-                            "session_type", "points", "pct_change", "range_pts",
-                            "day_range_pct", "gap_pts", "trend_quality",
-                        )
-                    }))
-            buyer_insights = compute_buyer_insights(_period, index=index)
+            for _r in period_records:
+                if _r.date == provisional_date:
+                    continue
+                _pair = _pair_by_date.get(_r.date)
+                if not _pair:
+                    continue
+                _row, _c = _pair
+                _period.append(SimpleNamespace(
+                    date=_row.date,
+                    open=float(_row.open),
+                    high=float(_row.high),
+                    low=float(_row.low),
+                    close=float(_row.close),
+                    prev_close=_c.get("previous_close"),
+                    vix=float(_row.vix) if _row.vix else None,
+                    is_expiry=_row.date in _expiry_set,
+                    **{k: _c.get(k) for k in (
+                        "session_type", "points", "pct_change", "range_pts",
+                        "day_range_pct", "gap_pts", "trend_quality",
+                    )},
+                ))
+            # "Days like today": the live session while open, else the latest
+            # completed one.
+            _done = [r for r in _rows_asc if r.date != provisional_date]
+            _latest = _done[-1] if _done else None
+            _ctx_vix = _live_vix() if market_open else None
+            if _ctx_vix is None:
+                # VIX is missing on some recent rows; a value from the last
+                # few sessions still places today in the right regime.
+                _ctx_vix = next(
+                    (float(r.vix) for r in reversed(_done[-5:]) if r.vix), None
+                )
+            _ctx_date = today if market_open or _latest is None else _latest.date
+            today_ctx = {
+                "vix": _ctx_vix,
+                "date": _ctx_date,
+                "is_expiry": _cycle_expiry(index, _ctx_date, sorted(_expiry_set)) == _ctx_date,
+                "weekday": _ctx_date.weekday(),
+            }
+            buyer_insights = compute_buyer_insights(
+                _period, index=index, today_ctx=today_ctx
+            )
+            if day:
+                from marketdata.history_insights import weekday_story
+
+                # Previous trading session's type for each date (holidays included)
+                _prev_type = {
+                    _rows_asc[i].date: _clfs[i - 1].get("session_type")
+                    for i in range(1, len(_rows_asc))
+                }
+                day_story = weekday_story(_period, _prev_type, day.capitalize())
         except Exception as _bi_exc:
             logger.warning("history buyer insights failed: %s", _bi_exc)
+
+    # Query strings for links that must keep the active filters.
+    _keep = request.GET.copy()
+    for _k in ("page", "export"):
+        _keep.pop(_k, None)
+    base_qs = _keep.urlencode()
+    from django.http import QueryDict
+
+    _range = QueryDict(mutable=True)
+    if date_from_raw:
+        _range["date_from"] = date_from_raw
+    if date_to_raw:
+        _range["date_to"] = date_to_raw
+    if trend_filter != "all":
+        _range["sentiment"] = trend_filter
+    qs_keep_range = _range.urlencode()
+    active_filter_count = (
+        int(bool(day))
+        + int(filter_option != "all")
+        + int(bool(date_from_raw or date_to_raw))
+        + int(trend_filter != "all")
+        + int(bool(pattern_filter))
+    )
 
     context = {
         "index": index,
@@ -3366,6 +3698,15 @@ def record_list(request, index, template="marketdata/record_list.html"):
         "date_to": date_to_raw,
         "last_alltime_date": last_alltime_date,
         "session_class_version": SESSION_CLASSIFICATION_VERSION,
+        "market_open": market_open,
+        "provisional_date": provisional_date,
+        "base_qs": base_qs,
+        "qs_keep_range": qs_keep_range,
+        "active_filter_count": active_filter_count,
+        "day": day,
+        "day_name": day.capitalize(),
+        "day_qs": f"&day={day}" if day else "",
+        "day_story": day_story,
         **summary,
         **filtered_summary,
     }
@@ -3556,6 +3897,8 @@ def bulk_backfill_view(request):
     """Trigger a background fetch of up to 15 years of daily data for an index."""
     if request.method != "POST":
         return JsonResponse({"error": "POST only"}, status=405)
+    if not request.user.is_staff:
+        return JsonResponse({"error": "Staff only"}, status=403)
     import uuid, threading
 
     index = request.POST.get("index", "NIFTY").upper()
@@ -3578,6 +3921,216 @@ def backfill_status_view(request):
     return JsonResponse(data)
 
 
+def _intraday_30d_view(request, index):
+    """Raw 5m + 15m intraday table for the last 30 days (``filter=30d&mode=full``).
+
+    No writer ever stored ``interval="15m"`` rows, which is why this page showed
+    "15M Candles: 0". 15-minute candles are now aggregated from stored 5m rows,
+    and only when all three 5m components of a 09:15-aligned slot exist."""
+    import pytz
+    from datetime import datetime, timedelta
+
+    ist = pytz.timezone("Asia/Kolkata")
+    today = datetime.now(ist).date()
+    start_dt = today - timedelta(days=29)
+    qs5 = list(
+        MarketRecord.objects.filter(index=index, interval="5m", date__gte=start_dt, date__lte=today)
+        .exclude(hour__isnull=True).order_by("-date", "hour")[:4000]
+    )
+    from marketdata.opening_candles import ohlc_valid
+
+    combined = []
+    by_slot = {}
+    seen = set()
+    for r in qs5:
+        if (r.date, r.hour) in seen:
+            continue  # duplicate stored row — keep the first
+        seen.add((r.date, r.hour))
+        mins = r.hour.hour * 60 + r.hour.minute - (9 * 60 + 15)
+        combined.append({"dt": datetime.combine(r.date, r.hour), "date": r.date.strftime("%Y-%m-%d"),
+                         "time": r.hour.strftime("%H:%M"), "tf": "5m", "o": float(r.open),
+                         "h": float(r.high), "l": float(r.low), "c": float(r.close)})
+        if mins >= 0 and mins % 5 == 0:
+            by_slot.setdefault((r.date, mins // 15), {})[mins % 15] = r
+    n15 = 0
+    for (d, slot), parts in sorted(by_slot.items()):
+        if set(parts) != {0, 5, 10}:
+            continue  # never build a 15m candle from a partial slot
+        a, b, c = parts[0], parts[5], parts[10]
+        if not all(ohlc_valid(float(x.open), float(x.high), float(x.low), float(x.close)) for x in (a, b, c)):
+            continue
+        combined.append({"dt": datetime.combine(d, a.hour), "date": d.strftime("%Y-%m-%d"),
+                         "time": a.hour.strftime("%H:%M"), "tf": "15m", "o": float(a.open),
+                         "h": float(max(a.high, b.high, c.high)), "l": float(min(a.low, b.low, c.low)),
+                         "c": float(c.close)})
+        n15 += 1
+    combined.sort(key=lambda x: (x["dt"], x["tf"] == "15m"))  # 5m row before its 15m slot
+    csv_lines = ["Date,Time,TF,Open,High,Low,Close"]
+    for row in combined:
+        csv_lines.append(f"{row['date']},{row['time']},{row['tf']},{row['o']:.2f},{row['h']:.2f},{row['l']:.2f},{row['c']:.2f}")
+    ctx = {
+        "index": index, "filter_option": "30d", "mode": "full",
+        "date_from": start_dt.strftime("%Y-%m-%d"), "date_to": today.strftime("%Y-%m-%d"),
+        "date_range_label": f"{start_dt.strftime('%d %b %Y')} – {today.strftime('%d %b %Y')}",
+        "combined": combined, "combined_count": len(combined),
+        "candles_5m_count": len(seen), "candles_15m_count": n15,
+        "csv_block": "\n".join(csv_lines), "active_nav": "history", "hist_index": index,
+    }
+    return render(request, "marketdata/history_optionbuyer.html", ctx)
+
+
+def _opening_candle_params(request):
+    """Validated table filters for the opening-candle page/API/CSV."""
+    from marketdata.opening_candles import TF_ORDER
+
+    tf = request.GET.get("tf", "").upper()
+    tf = tf if tf in TF_ORDER else ""
+    status = request.GET.get("status", "").upper()
+    status = status if status in ("VALID", "INCOMPLETE", "MISSING", "INVALID") else ""
+    out = {"tf": tf, "status": status, "date_from": None, "date_to": None}
+    for key in ("date_from", "date_to"):
+        raw = request.GET.get(key, "").strip()
+        try:
+            out[key] = date.fromisoformat(raw) if raw else None
+        except ValueError:
+            out[key] = None
+    return out
+
+
+def _opening_candle_report(index):
+    from marketdata.opening_candle_backtest import stored_summary
+    from marketdata.opening_candles import build_report
+
+    bt = stored_summary(index)
+    report = build_report(index, expansion=(bt or {}).get("expansion", {}).get("all"))
+    report["backtest"] = bt
+    return report
+
+
+def _opening_candle_view(request, index):
+    """Opening Candle Intelligence (``filter=30d``): first 1M/3M/5M/15M candles
+    of the latest 30 sessions and what the market did after them. Analytical
+    only — never feeds signals or AutoTrade."""
+    from urllib.parse import urlencode
+
+    from marketdata.opening_candles import CSV_HEADERS, TIMEFRAMES, csv_row, filter_records
+
+    report = _opening_candle_report(index)
+    f = _opening_candle_params(request)
+    rows = filter_records(report["records"], **f)
+
+    if request.GET.get("export") == "csv":
+        import csv
+        import io
+
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(CSV_HEADERS)
+        for r in rows:
+            w.writerow(csv_row(r))
+        sm = report["summary"]
+        resp = HttpResponse(buf.getvalue(), content_type="text/csv")
+        resp["Content-Disposition"] = (
+            f'attachment; filename="{index}_opening_candles_{sm["from"] or "none"}_{sm["to"] or "none"}.csv"'
+        )
+        return resp
+
+    params = {"index": index, "filter": "30d"}
+    for key in ("tf", "status"):
+        if f[key]:
+            params[key] = f[key]
+    for key in ("date_from", "date_to"):
+        if f[key]:
+            params[key] = f[key].isoformat()
+    paginator = Paginator(rows, 40)  # 10 sessions × 4 timeframes per page
+    page = paginator.get_page(request.GET.get("page", 1))
+    shown = {s: sum(r["status"] == s for r in rows) for s in ("VALID", "INCOMPLETE", "MISSING", "INVALID")}
+    ctx = {
+        "index": index,
+        "report": report,
+        "snap": report["snapshot"],
+        "stats": report["stats"],
+        "ev": report["evidence"],
+        "summary": report["summary"],
+        "cfg": report["config"],
+        "page_obj": page,
+        "filters": f,
+        "shown_counts": shown,
+        "shown_total": len(rows),
+        "base_qs": urlencode(params),
+        "tf_choices": [t for t, _ in TIMEFRAMES],
+        "session_dates": report["sessions"],
+        "bt": report.get("backtest"),
+        "active_nav": "history",
+        "hist_index": index,
+    }
+    return render(request, "marketdata/opening_candle_intel.html", ctx)
+
+
+def _jsonable(obj):
+    from datetime import date as _d, datetime as _dt
+
+    if isinstance(obj, dict):
+        return {k: _jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v) for v in obj]
+    if isinstance(obj, (_d, _dt)):
+        return obj.isoformat()
+    return obj
+
+
+@login_required
+def opening_width_api(request):
+    """Small JSON for the trade terminal's opening-range badge: today's 15M
+    opening range vs the previous 20 sessions plus the 2022–26 backtest buckets.
+    Same builder as Opening Candle Intelligence; analytical only."""
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        return JsonResponse({"error": "index must be NIFTY, SENSEX or BANKNIFTY"}, status=400)
+    # The report re-analyses 30 sessions of 1-minute bars (~0.4-0.6 s) and the
+    # War Room + Terminal call this on every load. Today's bars are cached 30 s
+    # underneath (load_today_bars), so 30 s here changes nothing visible.
+    ck = f"opening_width_api:v1:{index}"
+    hit = cache.get(ck)
+    if hit is not None:
+        return JsonResponse(hit)
+    report = _opening_candle_report(index)
+    snap = report["snapshot"]
+    c15 = next((c for c in snap["cards"] if c["tf"] == "15M"), None) or {}
+    buckets = ((report.get("backtest") or {}).get("expansion") or {}).get("all") or []
+    payload = _jsonable({
+        "index": index,
+        "date": snap["date"],
+        "is_today": snap.get("is_today"),
+        "live": snap.get("live"),
+        "status": c15.get("status"),
+        "ready_at": c15.get("end"),
+        "reason": c15.get("reason") or snap.get("error") or "",
+        "width": report.get("width"),
+        "buckets": [{k: b.get(k) for k in ("bucket", "n", "median_ratio", "expanded_pct", "median_rest_pts")}
+                    for b in buckets],
+    })
+    cache.set(ck, payload, 30)
+    return JsonResponse(payload)
+
+
+@login_required
+def opening_candles_api(request):
+    """JSON for Opening Candle Intelligence — same builder as the page."""
+    from marketdata.opening_candles import filter_records
+
+    index = request.GET.get("index", "NIFTY").upper()
+    if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
+        return JsonResponse({"error": "index must be NIFTY, SENSEX or BANKNIFTY"}, status=400)
+    report = _opening_candle_report(index)
+    f = _opening_candle_params(request)
+    rows = filter_records(report["records"], **f)
+    payload = {k: report[k] for k in ("index", "generated_at", "summary", "stats", "evidence", "snapshot", "context", "config")}
+    payload["filters"] = f
+    payload["records"] = rows
+    return JsonResponse(_jsonable(payload))
+
+
 @login_required
 @ensure_csrf_cookie
 def history_view(request):
@@ -3585,7 +4138,23 @@ def history_view(request):
     index = request.GET.get("index", "NIFTY").upper()
     if index not in ("NIFTY", "SENSEX", "BANKNIFTY"):
         index = "NIFTY"
-    # Default to 1 year when neither filter nor date range is specified
+    filter_option = request.GET.get("filter", "all")
+
+    if filter_option == "30d":
+        mode = request.GET.get("mode", "intel").strip()  # intel|full|first
+        if mode == "full":
+            return _intraday_30d_view(request, index)
+        if mode == "first":
+            # history_firstcandle.html never existed — the quick view is the
+            # opening-candle page itself.
+            from django.shortcuts import redirect
+
+            return redirect(f"/marketdata/history/?index={index}&filter=30d")
+        return _opening_candle_view(request, index)
+
+    # Every other filter is the Session History page. Default to 1 year when
+    # neither filter nor date range is specified (restored from HEAD — the
+    # 2026-10-14 views.py recovery dropped this branch and the page 500'd).
     has_filter = (
         "filter" in request.GET
         or "date_from" in request.GET
@@ -3597,6 +4166,8 @@ def history_view(request):
 
         return redirect(f"/marketdata/history/?index={index}&filter=1year")
     return record_list(request, index=index, template="marketdata/history.html")
+
+
 
 
 def decide_trend_from_fii_dii(fii_net, dii_net, price_points):
@@ -3814,6 +4385,16 @@ def _news_digest(ai_lang):
                 row, lang = te_row, "te"
                 note = ("This language is being prepared — showing Telugu for now." if queued
                         else "Not available in this language yet — showing Telugu.")
+        # News AI off (NVIDIA removed 21 Oct 2026): nothing will write or
+        # replace a summary, so "being prepared" would never come true and a
+        # stale one would sit there for days (20 Oct's bearish read was still
+        # shown on 21 Oct evening). Hide both; the close → open section
+        # carries the current read.
+        from marketdata.news_ai.provider import is_enabled as _ai_on
+
+        stale = bool(row and row.completed_at and (now() - row.completed_at).total_seconds() > 12 * 3600)
+        if (row is None or stale) and not _ai_on():
+            return None
         if row is None:
             return {"pending": "తెలుగు మార్కెట్ సారాంశం తయారవుతోంది — కొన్ని నిమిషాల్లో ఇక్కడ కనిపిస్తుంది."}
         lab = _dg.LABELS[lang]
@@ -3827,8 +4408,10 @@ def _news_digest(ai_lang):
             "en_foot": _dg.LABELS["en"]["foot"].format(n=row.article_count),
             "model": row.model_name, "at": localtime(row.completed_at) if row.completed_at else None,
             "note": note,
+            # The reader chose English: open the English version (Telugu stays one tab away)
+            "prefer": "en" if ai_lang not in _dg.DIGEST_LANGS and en.get("headline") else "local",
             # A summary from before the latest news (e.g. Friday morning's on Sunday) is labelled and folded
-            "stale": bool(row.completed_at and (now() - row.completed_at).total_seconds() > 12 * 3600),
+            "stale": stale,
         }
     except Exception as exc:
         logger.warning("news digest failed: %s", exc)
@@ -3889,6 +4472,35 @@ def _news_signal_panel(verdict):
     return out
 
 
+def _news_counts_today(a) -> bool:
+    """Shown and counted by default: market news that still affects today's
+    session (news_effect.affects_today). Rows from the raw bundle without the
+    flag fall back to market relevance."""
+    return bool(a.get("affects_today", a.get("is_market_relevant", True)))
+
+
+def _news_today_alert(active, now=None):
+    """The high-impact card: the newest directional story affecting today with
+    impact >= 60, published since the last session close (Claude's read, not
+    the raw keyword bundle — which on 16 Oct showed a Ukraine-aid story)."""
+    try:
+        from marketdata.overnight_monitor import last_india_close
+
+        from django.utils import timezone as _djtz
+
+        since = last_india_close(now or _djtz.now())
+    except Exception:
+        since = None
+    for a in active or []:
+        pub = a.get("published_at")
+        if (a.get("impact") or 0) >= 60 and a.get("sentiment") in ("BULLISH", "BEARISH") \
+                and (since is None or (pub and pub >= since)):
+            return {"title": (a.get("title") or "")[:120], "summary": a.get("summary") or "",
+                    "source": a.get("source") or "", "sentiment": a.get("sentiment"),
+                    "categories": list(a.get("categories") or [])}
+    return None
+
+
 def _news_filter_articles(
     articles, sentiment_filter="", category_filter="", keyword="", impact_filter=True,
     market_only=False,
@@ -3900,7 +4512,7 @@ def _news_filter_articles(
     """
     filtered = articles
     if market_only:
-        filtered = [a for a in filtered if a.get("is_market_relevant", True)]
+        filtered = [a for a in filtered if _news_counts_today(a)]
     if sentiment_filter in ("BULLISH", "BEARISH", "NEUTRAL"):
         filtered = [a for a in filtered if a["sentiment"] == sentiment_filter]
     if category_filter:
@@ -3917,7 +4529,7 @@ def _news_filter_articles(
         filtered = [
             a
             for a in filtered
-            if a.get("is_high_impact") and a.get("is_market_relevant", True)
+            if a.get("is_high_impact") and _news_counts_today(a)
         ]
     return filtered
 
@@ -4042,6 +4654,149 @@ def _publish_war_room_hero(index, decision, buyer_setup):
         pass
 
 
+def _news_expected_move(spot, straddle, atm_ce=None, atm_pe=None):
+    """What the ATM straddle says about the move to expiry, for an option buyer.
+
+    The straddle price is the move the market is paying for. An ATM option
+    bought now is in profit at expiry only beyond strike ± its own premium.
+    """
+    try:
+        spot, straddle = float(spot or 0), float(straddle or 0)
+    except (TypeError, ValueError):
+        return {}
+    if spot <= 0 or straddle <= 0:
+        return {}
+    out = {"move_pts": round(straddle), "move_pct": round(straddle / spot * 100, 2)}
+    for k, v in (("ce_cost", atm_ce), ("pe_cost", atm_pe)):
+        try:
+            if v and float(v) > 0:
+                out[k] = round(float(v), 1)
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def _news_chain_call(sig):
+    """Readable chain-signal badge for an option buyer.
+
+    The chain engine can carry action_code BUY_PE while its own direction is
+    WAIT (LOW confidence, no premium/SL) — that is a lean, not a buy. Showing
+    the raw code as "Buy Put" told buyers to enter a trade nobody called.
+    """
+    sig = sig if isinstance(sig, dict) else {}
+    code = sig.get("action_code") or ""
+    side = "CALL" if code == "BUY_CE" else "PUT" if code == "BUY_PE" else ""
+    if not side:
+        return {"signal_label": "WAIT", "signal_css": "wait"}
+    called = (
+        (sig.get("direction") or "").upper() != "WAIT"
+        and (sig.get("confidence_label") or "").upper() != "LOW"
+    )
+    if called:
+        return {"signal_label": f"BUY {side}", "signal_css": "buy" if side == "CALL" else "sell"}
+    return {
+        "signal_label": f"{side} lean · WAIT",
+        "signal_css": "wait",
+        "signal_reason": f"Chain leans {side} but the engine has not called a trade "
+                         f"(confidence {(sig.get('confidence_label') or 'low').lower()}, no entry/SL) — "
+                         "don't buy on the lean alone.",
+    }
+
+
+def _lean_record_note(record):
+    """'News lean was bearish on 11 of 11 logged sessions, right 48% by the
+    close — background, not a direction.' when the open-outlook record shows
+    no edge (≥ 8 leaned sessions, and one-sided ≥ 80 % or right < 55 %).
+    22 Oct 2026: bearish 33/33 index-days since 30 Sep, right 16/33 by the close."""
+    r = record or {}
+    n, side_n, hit = r.get("lean_sides_n") or 0, r.get("lean_side_n") or 0, r.get("lean_close_hit")
+    if n < 8 or not r.get("lean_side"):
+        return ""
+    one_sided = side_n / n >= 0.8
+    if not one_sided and (hit is None or hit >= 55):
+        return ""
+    txt = f"Track record: the news lean was {r['lean_side'].lower()} on {side_n} of {n} logged sessions"
+    if hit is not None:
+        txt += f", right {hit}% by the close"
+    return txt + " — background, not a direction."
+
+
+def _news_bottom_line(cockpit, since_close, verdict, opt_snapshot, war_room, record=None):
+    """The page's one answer, in two separate lines (display only):
+
+    1. What the news means — the close→open read (news lean + global implied
+       gap), the same read the close→open section shows. Before 16 Oct the
+       card's headline was the War Room's call, beside an "Overnight news:
+       Bearish" chip that disagreed with the "Mixed" read below it.
+    2. Whether any engine called a trade (War Room / option chain) — the only
+       thing with an entry, stop and target. The 6-hour keyword "news decision"
+       is not a trade call and is no longer listed here.
+    """
+    phase = (cockpit or {}).get("phase") or ""
+    sc = since_close or {}
+    snap = opt_snapshot or {}
+    wr = war_room or {}
+
+    read = sc.get("read") or {}
+    ndir = (read.get("direction") or sc.get("lean") or "").upper()
+    word = {"BULLISH": "BULLISH", "BEARISH": "BEARISH", "MIXED": "MIXED"}.get(ndir, "NO EDGE")
+    tone = {"BULLISH": "up", "BEARISH": "dn"}.get(ndir, "wn")
+    text = read.get("text") or "No clear cue from the news since the last close."
+    if (sc.get("lean") or "").upper() in ("BULLISH", "BEARISH"):
+        _note = _lean_record_note(record)
+        if _note:
+            text = f"{text} {_note}"
+    when = "for the open" if phase in ("PRE_OPEN", "POST_CLOSE", "CLOSED_DAY") or sc.get("mode") == "OVERNIGHT" else "today"
+    k = f"What the news means {when}"
+
+    calls = []        # (source, side) where a trade was actually called
+    if wr.get("action_code") in ("BUY_CE", "BUY_PE"):
+        calls.append(("War Room", wr["action_code"][-2:]))
+    if (snap.get("signal_label") or "").startswith("BUY "):
+        calls.append(("Option chain", "CE" if snap["signal_label"].endswith("CALL") else "PE"))
+    sides = {x for _, x in calls}
+    news_side = {"BULLISH": "CE", "BEARISH": "PE"}.get(ndir, "")
+    if len(sides) == 1:
+        side = next(iter(sides))
+        call = "BUY CALL" if side == "CE" else "BUY PUT"
+        trade = f"{' + '.join(x for x, _ in calls)} called {call} — use its entry, stop and target, not the headlines."
+        if news_side and news_side != side:
+            trade += " The news leans the other way: size down."
+        trade_tone = "up" if side == "CE" else "dn"
+    elif len(sides) > 1:
+        trade = "The War Room and the option chain disagree on the side — stay out until they agree."
+        trade_tone = "wn"
+    else:
+        trade = "No engine has called a trade. Nothing to buy on news alone."
+        trade_tone = "wn"
+    if phase in ("POST_CLOSE", "CLOSED_DAY", "PRE_OPEN") or sc.get("mode") == "OVERNIGHT":
+        trade += " Confirm with GIFT Nifty and the first 15-minute candle."
+
+    def _tone(v):
+        v = (v or "").upper()
+        return "dn" if ("PUT" in v or v.endswith("PE")) else "up" if ("CALL" in v or v.endswith("CE")) else ""
+
+    chips = []
+    gap = sc.get("gap_pct")
+    if isinstance(gap, (int, float)):
+        chips.append({"k": "Implied open", "v": f"{gap:+.2f}%", "sub": "global moves since the close",
+                      "tone": "up" if gap > 0.1 else "dn" if gap < -0.1 else "", "href": "#nwSinceClose"})
+    if wr:
+        wv = {"BUY_CE": "BUY CALL", "BUY_PE": "BUY PUT"}.get(wr.get("action_code"))
+        if not wv:
+            wv = (("CALL" if wr.get("side") == "CE" else "PUT") + " setup · WAIT") if wr.get("side") else "WAIT"
+        chips.append({"k": "War Room call", "v": wv, "tone": _tone(wr.get("action_code")) or "wn", "href": "#vdWarRoom"})
+    if snap.get("signal_label"):
+        chips.append({"k": "Option chain", "v": snap["signal_label"],
+                      "tone": _tone(snap["signal_label"]) if snap["signal_label"].startswith("BUY") else "wn",
+                      "href": "#nwChain"})
+    if snap.get("move_pts"):
+        chips.append({"k": "Priced move", "v": f"±{snap['move_pts']} pt", "tone": "",
+                      "sub": f"to {snap['expiry']}" if snap.get("expiry") else "", "href": "#nwChain"})
+    return {"k": k, "word": word, "tone": tone, "text": text, "trade": trade, "trade_tone": trade_tone,
+            "chips": chips}
+
+
 def _news_vs_war_room(verdict, index="NIFTY"):
     """News sentiment is context, not a second trade call. Compare the news
     verdict to the War Room hero and say plainly which one to follow."""
@@ -4092,7 +4847,7 @@ def _claude_queue():
         return None
 
 
-def _news_with_verdicts(intel):
+def _news_with_verdicts(intel, out=None):
     """Display copy of the bundle with Claude's reads applied (news_verdict).
     The bundle itself keeps the code score — trading engines read that."""
     articles, sentiment = intel["articles"], intel["sentiment"]
@@ -4103,6 +4858,8 @@ def _news_with_verdicts(intel):
         from marketdata.news_engine import _compute_sentiment
 
         merged, active = display_feed(articles)
+        if out is not None:   # never write into the shared (cached) bundle
+            out["alert"] = _news_today_alert(active)
         return merged, _compute_sentiment(active)
     except Exception as exc:
         logger.warning("news verdict overlay failed: %s", exc)
@@ -4135,8 +4892,9 @@ def news_page(request):
         from marketdata.news_engine import get_news_intelligence
 
         intel = get_news_intelligence(force=force_refresh)
-        articles, sentiment_data = _news_with_verdicts(intel)
-        high_impact_alert = intel.get("high_impact_alert")
+        _today = {}
+        articles, sentiment_data = _news_with_verdicts(intel, _today)
+        high_impact_alert = _today["alert"] if "alert" in _today else intel.get("high_impact_alert")
         last_updated = intel.get("last_updated", "—")
     except Exception as e:
         logger.warning("News engine failed in view: %s", e)
@@ -4184,19 +4942,19 @@ def news_page(request):
     # this instead of forloop.counter for row/drawer/biasCache keys.
     _news_dom_keys(filtered)
 
-    # ── Pagination (12 per page — keeps DOM/JS light for faster loads) ──────
-    paginator = Paginator(filtered, 12)
-    try:
-        page_obj = paginator.page(request.GET.get("page", 1))
-    except (PageNotAnInteger, EmptyPage):
-        page_obj = paginator.page(1)
+    # ── No pagination: every matching article renders in a single page ─────
+    paginator = Paginator(filtered, max(len(filtered), 1))
+    page_obj = paginator.page(1)
     page_articles = page_obj.object_list
 
     # ── Economic calendar (upcoming events) ────────────────────────────────
     try:
         from accounts.market_events import get_upcoming_events
 
-        upcoming_events = list(get_upcoming_events(days=14))
+        # Expiries come from the calendar in the cockpit's "Events ahead" — the
+        # DB expiry rows here disagreed with it (holiday moves, weeklies).
+        upcoming_events = [e for e in get_upcoming_events(days=14)
+                           if not str(getattr(e, "event_type", "")).startswith("EXPIRY")]
     except Exception:
         upcoming_events = []
 
@@ -4233,6 +4991,10 @@ def news_page(request):
                 "signal_regime": _sig.get("regime") or _sig.get("market_regime") or _uni.get("market_regime"),
                 "signal_reason": _sig.get("action_message") or _uni.get("reason") or _sig.get("wait_reason"),
             }
+            opt_snapshot.update(_news_expected_move(_n.get("spot"), _n.get("straddle"),
+                                                    _n.get("atm_ce"), _n.get("atm_pe")))
+            if _sig:
+                opt_snapshot.update(_news_chain_call(_sig))
     except Exception:
         opt_snapshot = None
 
@@ -4335,7 +5097,20 @@ def news_page(request):
         from marketdata.news_flow import persist_articles, summarize
 
         persist_articles(articles)
-        news_flow = summarize()
+        # summarize() loads every stored row of the last 8 days (~6k, 0.17 s);
+        # reuse it until a story arrives, a verdict changes or the minute
+        # turns (window decay), whichever is first.
+        from django.utils import timezone as _dj_tz
+
+        from marketdata.models import NewsFlowItem
+        from marketdata.news_verdict import generation
+
+        _last = NewsFlowItem.objects.order_by("-id").values_list("id", flat=True).first()
+        _nf_key = f"news_flow:summary:v1:{generation()}:{_last}:{_dj_tz.now():%Y%m%d%H%M}"
+        news_flow = cache.get(_nf_key)
+        if news_flow is None:
+            news_flow = summarize()
+            cache.set(_nf_key, news_flow, 90)
     except Exception as _nf_exc:
         logger.warning("news flow summary failed: %s", _nf_exc)
         news_flow = None
@@ -4352,6 +5127,17 @@ def news_page(request):
         logger.warning("news since close failed: %s", _sc_exc)
         since_close = None
 
+    # ── "Yesterday close → today close" card (display only) ────────────────
+    # Count of bullish/bearish news since yesterday's close and how NIFTY
+    # followed it. Additive — nothing here changes the cards above/below.
+    try:
+        from marketdata.news_since_close import build_day as _news_day_build
+
+        news_day = _news_day_build()
+    except Exception as _nd_exc:
+        logger.warning("news day window failed: %s", _nd_exc)
+        news_day = None
+
     # Option-buyer cockpit — what matters right now (pre-open / live / after
     # close / weekend). Admins can preview a phase with ?at=2026-10-12T09:40.
     try:
@@ -4367,6 +5153,15 @@ def news_page(request):
     except Exception as _ck_exc:
         logger.warning("news cockpit failed: %s", _ck_exc)
         cockpit = None
+
+    # ── One bottom line for an option buyer (display only) ─────────────────
+    outlook_record = _outlook_record("NIFTY")
+    try:
+        bottom_line = _news_bottom_line(cockpit, since_close, verdict, opt_snapshot, war_room_check,
+                                        record=outlook_record)
+    except Exception as _bl_exc:
+        logger.warning("news bottom line failed: %s", _bl_exc)
+        bottom_line = None
 
     # ── News AI Intelligence (informational only, never a trading signal) ─────
     # Read of already-stored briefings. A page load never calls the model: a
@@ -4396,9 +5191,10 @@ def news_page(request):
         "show_all": _news_show_all(request),
         "flow": news_flow,
         "since_close": since_close,
+        "news_day": news_day,
         "claude_queue": _claude_queue(),
         "cockpit": cockpit,
-        "outlook_record": _outlook_record("NIFTY"),
+        "outlook_record": outlook_record,
         "ai_lang": ai_lang,
         "ai_languages": _ai_language_choices(),
         "news_ai_enabled": news_ai_enabled,
@@ -4414,6 +5210,7 @@ def news_page(request):
         "verdict": verdict,
         "trade_plan": trade_plan,
         "war_room_check": war_room_check,
+        "bottom_line": bottom_line,
         "sentiment_filter": sentiment_filter,
         "sentiment_counts": sentiment_counts,
         "impact_hidden_count": impact_hidden_count,
@@ -4429,19 +5226,18 @@ def news_page(request):
         "negative_count": sentiment_data.get("bear_count", negative_count),
         "neutral_count": sentiment_data.get("neutral_count", 0),
         "total_articles": len(articles),
-        "market_relevant_count": sum(
-            1 for a in articles if a.get("is_market_relevant", True)
-        ),
+        # Stories that affect today's session (in effect, impact >= 20) — not
+        # every market story still in the feed (16 Oct: 184 "relevant" incl.
+        # 14 Oct US CPI already traded through on 15 Oct).
+        "market_relevant_count": sum(1 for a in articles if _news_counts_today(a)),
         # Separate from market_relevant_count: this is the market-moving subset
         # only. The two must not be presented as the same denominator.
         "high_impact_count": sum(
             1
             for a in articles
-            if a.get("is_high_impact") and a.get("is_market_relevant", True)
+            if a.get("is_high_impact") and _news_counts_today(a)
         ),
-        "non_market_count": sum(
-            1 for a in articles if not a.get("is_market_relevant", True)
-        ),
+        "non_market_count": sum(1 for a in articles if not _news_counts_today(a)),
         # UI gauge colour bands (cosmetic only)
         "ui_gauge_bullish": UI_GAUGE_BULLISH,
         "ui_gauge_bearish": UI_GAUGE_BEARISH,
@@ -4486,7 +5282,6 @@ def news_board_ajax(request):
     sort_mode = request.GET.get("sort", "latest")
     if sort_mode not in ("impact", "latest"):
         sort_mode = "latest"
-    page = request.GET.get("page", 1)
 
     try:
         from marketdata.news_engine import (
@@ -4495,8 +5290,9 @@ def news_board_ajax(request):
         )
 
         intel = get_news_intelligence(force=force)
-        articles, sentiment_data = _news_with_verdicts(intel)
-        high_impact_alert = intel.get("high_impact_alert")
+        _today = {}
+        articles, sentiment_data = _news_with_verdicts(intel, _today)
+        high_impact_alert = _today["alert"] if "alert" in _today else intel.get("high_impact_alert")
         last_updated = intel.get("last_updated", "—")
     except Exception:
         # Exception text is never returned to the client — it can leak internal
@@ -4518,11 +5314,8 @@ def news_board_ajax(request):
     # Stable per-article DOM identity (see _news_dom_keys).
     _news_dom_keys(filtered)
 
-    paginator = Paginator(filtered, 12)
-    try:
-        page_obj = paginator.page(page)
-    except (PageNotAnInteger, EmptyPage):
-        page_obj = paginator.page(1)
+    paginator = Paginator(filtered, max(len(filtered), 1))
+    page_obj = paginator.page(1)
 
     verdict = compute_option_verdict(articles, sentiment_data)
 
@@ -4560,6 +5353,20 @@ def news_board_ajax(request):
     # Stored AI briefings only — the AJAX refresh must never call the model.
     board_ai_lang, board_ai_enabled = _attach_news_ai(request, page_obj.object_list)
 
+    # "Yesterday close → today close" card — rendered live so a poll updates
+    # the NIFTY move/verdict without a page reload (same 90 s data window).
+    news_day_html = ""
+    try:
+        from marketdata.news_since_close import build_day as _news_day_build
+
+        news_day = _news_day_build()
+        if news_day:
+            news_day_html = render_to_string(
+                "marketdata/_news_day_effect.html", {"news_day": news_day}
+            )
+    except Exception as _nd_exc:
+        logger.warning("news day card failed: %s", _nd_exc)
+
     board_ctx = {
         "articles": page_obj.object_list,
         "page_obj": page_obj,
@@ -4574,7 +5381,7 @@ def news_board_ajax(request):
     }
     table_html = render_to_string("marketdata/_news_table.html", board_ctx)
 
-    market_total = sum(1 for a in articles if a.get("is_market_relevant", True))
+    market_total = sum(1 for a in articles if _news_counts_today(a))
     newest_ts = None
     for a in articles:
         if a.get("is_market_relevant") and a.get("published_at"):
@@ -4587,7 +5394,7 @@ def news_board_ajax(request):
     high_impact_total = sum(
         1
         for a in articles
-        if a.get("is_high_impact") and a.get("is_market_relevant", True)
+        if a.get("is_high_impact") and _news_counts_today(a)
     )
     source_health = {}
     news_state = ""
@@ -4614,6 +5421,7 @@ def news_board_ajax(request):
             "war_room_check": _news_vs_war_room(verdict, "NIFTY"),
             "alert": high_impact_alert,
             "table_html": table_html,
+            "news_day_html": news_day_html,
             "last_updated": str(last_updated),
             # Three clearly separated denominators.
             "market_total": market_total,
@@ -4624,10 +5432,7 @@ def news_board_ajax(request):
             "source_health": source_health,
             "state_version": state_version,
             "page_meta": (
-                f"Showing {page_obj.start_index()}-{page_obj.end_index()} of "
-                f"{paginator.count} · Page {page_obj.number}/{paginator.num_pages}"
-                if filtered
-                else ""
+                f"Showing {paginator.count} articles" if filtered else ""
             ),
         }
     )
@@ -5655,6 +6460,25 @@ def _fetch_live_fii_dii():
     return None, None
 
 
+def _vix_info_for(index):
+    """Display fields for the VIX KPI tile (optionchain.vix): value text or
+    'N/A', status, source and observation time — from the chain cache's
+    current reading, else the NSE fallback reading."""
+    try:
+        from optionchain import data_cache as _vdc
+        from optionchain import vix as _vixmod
+
+        f = _vixmod.display_fields(_vixmod.best_reading(_vdc.get(index)))
+        f["status_label"] = _vixmod.status_label(f)
+        # Existing VIX bands (_vix_interpretation) only for a current reading.
+        f["state"] = (_vix_interpretation(f["vix"], None)[1]
+                      if f["vix_status"] == _vixmod.AVAILABLE else "UNAVAILABLE")
+        return f
+    except Exception:
+        return {"vix": 0.0, "vix_status": "unavailable", "vix_display": "N/A",
+                "status_label": "unavailable — no current India VIX reading"}
+
+
 def _vix_interpretation(vix, vix_change):
     """Return (trend, state, advice, color) for VIX."""
     if vix is None:
@@ -6388,6 +7212,7 @@ def get_live_signal_cards(index, sig=None, spot=0, vix=15, pcr=1.0, dte=5, gift_
                     else harmonics_signal.get("reason")
                     or "No harmonic pattern completing at current price"
                 ),
+                "badge": "forming" if harmonics_signal.get("status") == "FORMING" else "",
                 "checked_at": _now_ist.strftime("%H:%M"),
             }
         )
@@ -6745,13 +7570,21 @@ def _finalize_signal_cards(cards, index=None):
                             "win_rate", "win_rate_count", "avg_pnl",
                         )
                     }
+                    # A forming harmonic is read from daily candles — still
+                    # valid before the open, so keep its D-zone note.
+                    _forming = c.get("badge") == "forming"
+                    _forming_reason = c.get("wait_reason")
                     c.clear()
                     c.update(keep)
                     c["status"] = "WAIT"
                     c["wait_reason"] = (
-                        "Market closed — no signal fired in recent sessions. "
+                        _forming_reason
+                        if _forming
+                        else "Market closed — no signal fired in recent sessions. "
                         "Engines resume scanning at 9:20 AM."
                     )
+                    if _forming:
+                        c["badge"] = "forming"
                     c["checked_at"] = now_ist.strftime("%H:%M")
         except Exception as _fz_exc:
             logger.debug("closed-market card freeze failed: %s", _fz_exc)
@@ -8529,8 +9362,8 @@ def signal_state_api(request):
             "t1_pct": t1_pct,
             "t2_pct": t2_pct,
             "rr": round(t1_pct / sl_pct, 1) if sl_pct else 1.4,
-            "exit_time": "2:30 PM",
-            "exit_rule": "Sell \u00bd at T1 \u00b7 Trail SL to cost \u00b7 Exit ALL by 2:30 PM",
+            "exit_time": "3:30 PM",
+            "exit_rule": "Sell \u00bd at T1 \u00b7 Trail SL to cost \u00b7 Exit ALL by 3:30 PM",
         }
 
     def _build_conditions(side, conf_pct, grade, vix, pcr, dte, global_bias, net_flow, dii_net_flow):
@@ -8644,6 +9477,12 @@ def signal_state_api(request):
     _outcome_label = {"WIN_T2": "T2 Hit", "WIN_T1": "T1 Hit", "LOSS": "Loss", "EXPIRED": "Expired", "PENDING": "Open"}
     from accounts.signal_grading import is_ungraded as _sg_ungraded
 
+    try:
+        from accounts.official_call import official_ids as _off_ids
+
+        _official = _off_ids(recent_raw)
+    except Exception:
+        _official = None
     recent_signals = []
     for rs in recent_raw:
         _oc = rs.outcome or "PENDING"
@@ -8666,6 +9505,7 @@ def signal_state_api(request):
             "is_loss": _sg_is_loss(_oc, rs.pnl_pct),
             "strategy_source": rs.strategy_source or "TREND",
             "strategy_label": STRATEGY_LABELS.get(rs.strategy_source, "AI Trend Signal"),
+            "is_official": None if _official is None else rs.id in _official,
         })
 
     # Per-strategy latest id (for multi-source auto-paper-execute) + live win-rate snippets
@@ -11821,7 +12661,12 @@ def unified_daily_setup(request):
     vix_change = 0.0
     if not vix:
         _vix_item = (all_idx or {}).get("INDIA VIX", {})
-        vix = float(_vix_item.get("last", 0) or 0) or 15.0
+        vix = float(_vix_item.get("last", 0) or 0)
+        if not vix:
+            # Off-session the last genuine close beats an invented 15.0.
+            from optionchain import vix as _vixmod_c
+            _vlast = _vixmod_c.validate(_dc.get("vix_last"))
+            vix = _vlast if (_vlast and not _vixmod_c._session_open()) else 15.0
         vix_change = float(_vix_item.get("variation", 0) or 0)
     else:
         # VIX change from the already-fetched all_idx (cache hit — no extra network call)
@@ -12414,7 +13259,10 @@ def unified_daily_setup(request):
             _vix_f = float(vix or 15)
             _vix_nozone = 15.0 <= _vix_f <= 18.0
             _vix_label = "VIX sweet spot" if not _vix_nozone else "VIX no-man zone"
-            if _vix_f < 15:
+            if not vix:  # default 15 → unmet as before; say why instead of printing a value
+                _vix_label = "VIX unavailable"
+                _vix_detail = "VIX unavailable — no current reading, not counted"
+            elif _vix_f < 15:
                 _vix_detail = f"VIX {vix:.1f} < 15 — cheap options, 55% WR zone. Ideal for buyers."
             elif _vix_f > 18:
                 _vix_detail = f"VIX {vix:.1f} > 18 — premium expansion zone, 45% WR. Use strict SL."
@@ -12424,7 +13272,7 @@ def unified_daily_setup(request):
                 {
                     "label": _vix_label,
                     "met": not _vix_nozone,
-                    "value": f"{vix:.1f}",
+                    "value": f"{vix:.1f}" if vix else "N/A",
                     "detail": _vix_detail,
                 },
                 {
@@ -12852,7 +13700,8 @@ def unified_daily_setup(request):
                 if global_markets
                 else "NEUTRAL"
             )
-            _vix_safe_pm = float(vix or 15) < 18
+            # No current VIX → not met (the default 15 used to count as "VIX < 18" ✓)
+            _vix_safe_pm = bool(vix) and float(vix) < 18
             _pcr_ok_pm = (_pcr_v < 1.0) if _pm_side == "PE" else (_pcr_v > 0.9)
             _global_ok_pm = (
                 _gb_pm in ("BEARISH", "MIXED", "NEUTRAL")
@@ -12881,9 +13730,11 @@ def unified_daily_setup(request):
                 {
                     "label": "VIX < 18",
                     "met": _vix_safe_pm,
-                    "value": f"{vix:.1f}",
+                    "value": f"{vix:.1f}" if vix else "N/A",
                     "detail": (
-                        f"VIX {vix:.1f} — low volatility, options cheap"
+                        "VIX unavailable — no current reading, not counted"
+                        if not vix
+                        else f"VIX {vix:.1f} — low volatility, options cheap"
                         if _vix_safe_pm
                         else f"VIX {vix:.1f} — elevated risk"
                     ),
@@ -13139,8 +13990,14 @@ def unified_daily_setup(request):
         short_term_trade.setdefault("today_is_expiry", True)
 
     _raw_bull, _raw_bear = _side_scores10(v2_signal)
+    # The engine's own lean, from its scores. `direction` can be the
+    # pre-market plan's side (news/GIFT/global) — 19 Oct 2026 the Engine bias
+    # box said BEARISH beside Bull 5.3 / Bear 1.2.
+    _gap = float(_raw_bull or 0) - float(_raw_bear or 0)
+    engine_lean = "BULLISH" if _gap >= 1.0 else ("BEARISH" if _gap <= -1.0 else "NEUTRAL")
     decision = {
         "direction": direction,
+        "engine_lean": engine_lean,
         "trade_permission": _trade_perm,
         "action_code": _trade_perm,
         "action_message": v2_signal.get("action_message", ""),
@@ -13255,8 +14112,8 @@ def unified_daily_setup(request):
             "capital_needed": round(_p * _lot, 0),
             "sl_pct": _sl_p,
             "rr": short_term_trade.get("rr", "1:2.0"),
-            "exit_time": "2:30 PM",
-            "exit_rule": "Sell ½ at T1 · Trail SL to cost · Exit ALL by 2:30 PM",
+            "exit_time": "3:30 PM",
+            "exit_rule": "Sell ½ at T1 · Trail SL to cost · Exit ALL by 3:30 PM",
         }
 
     # ── 11b. Signal prediction tracking stats (30-day) ───────────────
@@ -13585,9 +14442,10 @@ def unified_daily_setup(request):
                 )
                 _sync_conds = [
                     {
-                        "label": "VIX sweet spot" if not _vix_nz_sync else "VIX no-man zone",
+                        "label": ("VIX unavailable" if not vix else
+                                  "VIX sweet spot" if not _vix_nz_sync else "VIX no-man zone"),
                         "met": not _vix_nz_sync,
-                        "value": f"{float(vix or 15):.1f}",
+                        "value": f"{float(vix):.1f}" if vix else "N/A",
                         "detail": "VIX <15 or >18 preferred for option buyers",
                     },
                     {
@@ -13667,8 +14525,8 @@ def unified_daily_setup(request):
                         "capital_needed": round(_ep_sync["prem"] * _lot, 0),
                         "sl_pct": _db_sl_p,
                         "rr": short_term_trade["rr"],
-                        "exit_time": "2:30 PM",
-                        "exit_rule": "Sell ½ at T1 · Trail SL to cost · Exit ALL by 2:30 PM",
+                        "exit_time": "3:30 PM",
+                        "exit_rule": "Sell ½ at T1 · Trail SL to cost · Exit ALL by 3:30 PM",
                     }
                     if decision:
                         _dir_map2 = {"CE": "BULLISH", "PE": "BEARISH"}
@@ -13716,7 +14574,7 @@ def unified_daily_setup(request):
             no_trade_reason = _guard_reason
 
         # recent_signals = last 30 signals across ALL strategies (unified history), 60s cache
-        _rs_ck = f"ds_recent_sigs_v3:{index}"
+        _rs_ck = f"ds_recent_sigs_v4:{index}"
         _rs_cached = cache.get(_rs_ck)
         if _rs_cached:  # treat empty list [] same as None — forces DB re-query
             recent_signals = _rs_cached
@@ -13739,6 +14597,17 @@ def unified_daily_setup(request):
                 "EXPIRED": "Expired",
             }
             from accounts.signal_grading import is_ungraded as _sg_ungraded
+
+            # Official = the one call per index that alerts and the track
+            # record use (after 09:55). The rest are engine ideas, shown as
+            # "watch only" so they are not read as system losses.
+            try:
+                from accounts.official_call import official_ids as _off_ids
+
+                _all_recent = list(_all_recent)
+                _official = _off_ids(_all_recent)
+            except Exception:
+                _official = None
 
             for _s in _all_recent:
                 _iw = _sg_is_win(_s.outcome, _s.pnl_pct)
@@ -13771,6 +14640,7 @@ def unified_daily_setup(request):
                         "strategy_label": STRATEGY_LABELS.get(
                             _s.strategy_source, "AI Trend Signal"
                         ),
+                        "is_official": None if _official is None else _s.id in _official,
                     }
                 )
             cache.set(_rs_ck, recent_signals, 60)
@@ -15506,7 +16376,8 @@ def unified_daily_setup(request):
             "NIGHTPLAN",
             (night_plan_signal or {}).get("wait_reason") if night_plan_signal else None,
         ),
-        _card("HARMONICS", (harmonics_signal or {}).get("reason") if harmonics_signal else None),
+        dict(_card("HARMONICS", (harmonics_signal or {}).get("reason") if harmonics_signal else None),
+             badge="forming" if (harmonics_signal or {}).get("status") == "FORMING" else ""),
         _card("OCCHAIN", (oc_signal or {}).get("no_trade") if oc_signal else None),
     ]
     _stamp_live_ltp(signal_cards, index)
@@ -15679,6 +16550,21 @@ def unified_daily_setup(request):
     except Exception:
         buyer_setup = None
 
+    # When-to-enter strip on the hero card: the same rules the automated entry
+    # gate applies (buy-up-to, validity, wall in the way) — 21 Oct 2026.
+    entry_timing = None
+    try:
+        _stt = (decision or {}).get("short_term_trade") or {}
+        if _stt.get("side") in ("CE", "PE"):
+            from autotrade.services.buyer_protection import entry_timing_view
+
+            entry_timing = entry_timing_view(
+                index, _stt.get("side"), premium=_stt.get("prem"),
+                entry_max=((buyer_setup or {}).get("trade_plan") or {}).get("entry_max") or _stt.get("entry_hi"),
+                valid_until=getattr(_src_signal, "valid_until", None) if _src_signal else None)
+    except Exception:
+        entry_timing = None
+
     _publish_war_room_hero(index, decision, buyer_setup)
 
     # Display-only caution: strong news against the hero's side (never
@@ -15774,7 +16660,7 @@ def unified_daily_setup(request):
         from marketdata.engine_bias_context import build as _ebc_build
 
         engine_bias_ctx = _ebc_build(
-            decision.get("direction"), news_lean=_closed_news_lean,
+            decision.get("engine_lean") or decision.get("direction"), news_lean=_closed_news_lean,
             open_read=wr_news_predict, now=_now_ist,
         )
     except Exception as _ebc_exc:
@@ -15832,6 +16718,7 @@ def unified_daily_setup(request):
             "next_week_trade": next_week_trade,
             "today_is_expiry": _today_is_expiry,
             "buyer_setup": buyer_setup,
+            "entry_timing": entry_timing,
             "news_caution": news_caution,
             "since_close": since_close,
             "pivot": pivot,
@@ -15842,6 +16729,7 @@ def unified_daily_setup(request):
                 round(float(spot) * float(vix) / 1587.45) if spot and vix else None
             ),
             "exp_range_pct": round(float(vix) / 15.8745, 2) if vix else None,
+            "vix_info": _vix_info_for(index),
             "day_open": (_odc_day_open(index) if spot else None),
             "range_zones": (v2_signal or {}).get("range_zones"),
             "expert_plan": expert_plan,
@@ -16731,19 +17619,24 @@ def night_plan_view(request):
     }
 
     # Top stock picks for overnight holding (Pro+ feature, cached)
-    stock_night_picks = []
-    _snp_key = "night_plan:stock_picks"
-    _snp_cached = cache.get(_snp_key)
-    if _snp_cached:
-        stock_night_picks = _snp_cached
-    else:
-        try:
-            from marketdata.stock_signal_engine import top_stock_night_picks
+    # Built in the background (~12 s): serve the fresh copy, else the last good
+    # one, and queue one refresh — never make the visitor wait for it.
+    from marketdata.tasks import (
+        STOCK_NIGHT_PICKS_KEY,
+        STOCK_NIGHT_PICKS_LAST_KEY,
+        STOCK_NIGHT_PICKS_LOCK,
+        refresh_stock_night_picks,
+    )
 
-            stock_night_picks = top_stock_night_picks(n=5)
-            cache.set(_snp_key, stock_night_picks, 3600)
-        except Exception as _snp_e:
-            logger.warning("stock night picks error: %s", _snp_e)
+    stock_night_picks = cache.get(STOCK_NIGHT_PICKS_KEY)
+    if stock_night_picks is None:
+        stock_night_picks = cache.get(STOCK_NIGHT_PICKS_LAST_KEY) or []
+        if cache.add(STOCK_NIGHT_PICKS_LOCK, 1, 300):
+            try:
+                refresh_stock_night_picks.delay()
+            except Exception as _snp_e:
+                cache.delete(STOCK_NIGHT_PICKS_LOCK)
+                logger.warning("stock night picks refresh not queued: %s", _snp_e)
 
     ctx = {
         "plan": plan,
@@ -17957,14 +18850,86 @@ def signal_history_reset(request):
 # ═══════════════════════════════════════════════════════════════
 
 
+# Platform data-feed OAuth (one token shared by every user's prices). Only
+# staff may replace it — documented as staff-only in user_admin_guide.html but
+# previously unenforced, and the callback accepted any code without a state,
+# so anyone reaching the callback could swap in their own Upstox account.
+PLATFORM_OAUTH_SALT = "upstox-platform-oauth-state"
+PLATFORM_OAUTH_SESSION_KEY = "upstox_platform_oauth_state"
+PLATFORM_OAUTH_MAX_AGE = 600
+
+
+def upstox_callback_host_redirect(request, redirect_uri):
+    """Redirect to this same URL on the UPSTOX_REDIRECT_URI host, or None.
+
+    The OAuth state lives in the session cookie of the host that starts the
+    flow; Upstox always returns to the redirect_uri host. Starting on another
+    host (localhost vs 127.0.0.1, or the ngrok domain) means the callback sees
+    a different session and rejects the state as a mismatch.
+    """
+    from urllib.parse import urlsplit
+
+    local = ("127.0.0.1", "localhost")
+    target = urlsplit(redirect_uri or "")
+    here = request.get_host()
+    # Only between the local aliases of this machine (localhost <-> 127.0.0.1).
+    if target.netloc == here or target.hostname not in local or here.split(":")[0] not in local:
+        return None
+    return redirect(f"{target.scheme}://{target.netloc}{request.get_full_path()}")
+
+
+def _is_platform_upstox_admin(user) -> bool:
+    return bool(user.is_authenticated and (user.is_staff or user.is_superuser))
+
+
+def _platform_upstox_forbidden(request):
+    """Non-staff users reach /marketdata/upstox/auth/ from "Connect Upstox"
+    links. Explain the two connections instead of a bare 403 line: market
+    data is the administrator's, the personal broker is in Broker Setup."""
+    return _upstox_feed_page(request, status=403)
+
+
+def _upstox_feed_page(request, error="", status=403):
+    from django.shortcuts import render as _render
+
+    return _render(
+        request,
+        "marketdata/upstox_feed_info.html",
+        {"error": error, "active_nav": "autotrade"},
+        status=status,
+    )
+
+
+@login_required
 def upstox_auth(request):
-    """Redirect user to Upstox OAuth login page."""
+    """Redirect a staff user to Upstox login for the platform data-feed token.
+
+    A random, signed, single-use ``state`` is stored in this session and sent
+    to Upstox; upstox_callback accepts the code only with that exact state
+    (CSRF / replay / cross-user protection).
+    """
+    import secrets
+
+    from django.core import signing
+
     from optionchain.upstox import auth_redirect_url, _creds
 
+    if not _is_platform_upstox_admin(request.user):
+        return _platform_upstox_forbidden(request)
     creds = _creds()
     if not creds.get("api_key"):
         return HttpResponse("UPSTOX_API_KEY not set in .env", status=503)
-    return redirect(auth_redirect_url())
+    if not creds.get("redirect_uri"):
+        return HttpResponse("UPSTOX_REDIRECT_URI not set in .env", status=503)
+    host_redirect = upstox_callback_host_redirect(request, creds.get("redirect_uri"))
+    if host_redirect is not None:
+        return host_redirect
+    state = signing.dumps(
+        {"kind": "platform", "uid": request.user.id, "nonce": secrets.token_urlsafe(24)},
+        salt=PLATFORM_OAUTH_SALT,
+    )
+    request.session[PLATFORM_OAUTH_SESSION_KEY] = state
+    return redirect(auth_redirect_url(state))
 
 
 def _upstox_account_id(token):
@@ -18014,10 +18979,14 @@ def upstox_callback(request):
     """
     Handle Upstox OAuth callback — exchange code for access token.
 
-    Two cases based on `state` param:
-      signed state (issued by connect_upstox) → store token per-user in AutoTradeProfile
-      anything else (no/unsigned state)       → store in global cache (platform data feed)
+    Two cases based on `state` param, both signed, session-bound and single-use:
+      per-user state (issued by connect_upstox) → store token in that user's AutoTradeProfile
+      platform state (issued by upstox_auth)    → store in global cache (platform data feed),
+                                                  staff only
+    A missing or unrecognised state is rejected — it used to fall through to
+    the platform flow, letting any visitor replace the shared token.
     """
+    from django.utils.html import escape
     from optionchain.upstox import exchange_code
     import os, requests as _req
 
@@ -18025,44 +18994,84 @@ def upstox_callback(request):
     state = request.GET.get("state", "")
     error = request.GET.get("error", "")
 
+    from django.core import signing
+
     if error:
-        return HttpResponse(f"Upstox auth failed: {error}", status=400)
+        # The user declined (or Upstox refused) on Upstox's page. For a
+        # personal connection whose state this session issued, go back to
+        # Broker Setup with a plain message; nothing is stored either way.
+        if request.user.is_authenticated and state:
+            try:
+                signing.loads(state, salt="upstox-oauth-state", max_age=600)
+                if request.session.get("autotrade_oauth_state") == state:
+                    from django.contrib import messages
+
+                    request.session.pop("autotrade_oauth_state", None)
+                    messages.error(request, "Upstox login was cancelled or declined. Nothing was connected.")
+                    return redirect("/autotrade/broker-setup/")
+            except signing.BadSignature:
+                pass
+        return _upstox_feed_page(request, f"Upstox auth failed: {error[:200]}", status=400)  # template escapes
     if not code:
-        return HttpResponse("No code received from Upstox.", status=400)
+        return _upstox_feed_page(request, "No code received from Upstox.", status=400)
+    if not state:
+        return _upstox_feed_page(
+            request, "Missing Upstox OAuth state — start the connection again from Broker Setup.", status=400
+        )
 
     # ── AutoTrade per-user flow ───────────────────────────────────────────────
     # The state is a signed token issued by connect_upstox() for THIS session.
     # We must NEVER trust a raw user_id embedded in an attacker-supplied state —
     # that was an OAuth-callback IDOR / account-takeover vector. Instead the
     # user id is signed with our SECRET_KEY and bound to this browser session.
-    from django.core import signing
-
-    oauth_payload = None
-    if state:
+    oauth_payload = platform_payload = None
+    try:
+        oauth_payload = signing.loads(
+            state, salt="upstox-oauth-state", max_age=600
+        )
+    except signing.BadSignature:  # covers SignatureExpired too
         try:
-            oauth_payload = signing.loads(
-                state, salt="upstox-oauth-state", max_age=600
+            platform_payload = signing.loads(
+                state, salt=PLATFORM_OAUTH_SALT, max_age=PLATFORM_OAUTH_MAX_AGE
             )
-        except signing.BadSignature:  # covers SignatureExpired too
-            return HttpResponse("Invalid or expired Upstox state.", status=400)
+        except signing.BadSignature:
+            return _upstox_feed_page(
+                request, "Invalid or expired Upstox state — start the connection again from Broker Setup.", status=400
+            )
 
     if oauth_payload is not None:
         from django.contrib import messages
 
         user_id = oauth_payload.get("uid")
         if user_id is None:
-            return HttpResponse("Invalid upstox state payload.", status=400)
+            return _upstox_feed_page(request, "Invalid Upstox state payload.", status=400)
 
         # Secondary binding: the state must match the exact one issued to, and
         # stored in, this browser session by connect_upstox().
+        # A second (duplicate/replayed) callback finds the state already used.
         stored_state = request.session.pop("autotrade_oauth_state", None)
         if stored_state is None or stored_state != state:
-            return HttpResponse("Upstox OAuth state mismatch.", status=400)
+            return _upstox_feed_page(
+                request,
+                "Upstox OAuth state mismatch — this login link was already used or belongs to "
+                "another session. Check Broker Setup; start again there if needed.",
+                status=400,
+            )
 
         # Defense in depth: even with a valid signature, if the browser is
         # already authenticated, the state's uid must be the logged-in user.
         if request.user.is_authenticated and request.user.id != int(user_id):
-            return HttpResponse("Upstox OAuth user mismatch.", status=400)
+            return _upstox_feed_page(request, "Upstox OAuth user mismatch.", status=400)
+        # The state lives in this session, so a session that still holds it
+        # but is not signed in belongs to a user the auth backend refuses
+        # (e.g. deactivated). Never exchange the code or log anyone in here.
+        if not request.user.is_authenticated:
+            return _upstox_feed_page(
+                request,
+                "Your TradeAssist session is not signed in — sign in, then connect Upstox again "
+                "from Broker Setup. Nothing was connected.",
+                status=400,
+            )
 
         api_key = os.environ.get("UPSTOX_API_KEY", "")
         api_secret = os.environ.get("UPSTOX_API_SECRET", "")
@@ -18092,7 +19101,6 @@ def upstox_callback(request):
 
             from autotrade.models import AutoTradeProfile
             from django.contrib.auth.models import User
-            from django.contrib.auth import login as auth_login
             from django.utils import timezone as _tz
 
             user = User.objects.get(id=user_id)
@@ -18119,18 +19127,23 @@ def upstox_callback(request):
                 refresh_funds(profile, force=True)
             except Exception as _fx:
                 logger.warning("post-connect funds refresh failed: %s", _fx)
-            # Re-establish session — it can drop during the external OAuth redirect
-            if not request.user.is_authenticated:
-                auth_login(
-                    request, user, backend="django.contrib.auth.backends.ModelBackend"
-                )
-            messages.success(request, "Upstox account connected! AutoTrade is ready.")
+            from autotrade.views import CONNECTED_NOT_TRADING
+
+            messages.success(request, "Upstox connected." + CONNECTED_NOT_TRADING)
         except Exception as exc:
-            messages.error(request, f"AutoTrade Upstox connect error: {exc}")
+            logger.warning("AutoTrade Upstox connect error: %s", type(exc).__name__)
+            messages.error(request, "Upstox connection failed. Nothing was connected — try again from Broker Setup.")
 
         return redirect("/autotrade/broker-setup/")
 
-    # ── Platform data feed flow (normal daily auth) ───────────────────────────
+    # ── Platform data feed flow (normal daily auth, staff only) ───────────────
+    from django.utils.crypto import constant_time_compare
+
+    stored_state = request.session.pop(PLATFORM_OAUTH_SESSION_KEY, None)  # single use
+    if not stored_state or not constant_time_compare(stored_state, state):
+        return HttpResponse("Upstox OAuth state mismatch.", status=400)
+    if not _is_platform_upstox_admin(request.user) or platform_payload.get("uid") != request.user.id:
+        return _platform_upstox_forbidden(request)
     token = exchange_code(code)
     if token:
         from django.contrib import messages

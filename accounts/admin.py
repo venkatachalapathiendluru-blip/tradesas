@@ -1,6 +1,6 @@
 from django.contrib import admin
 from .models import (UserProfile, Subscription, TradeSignal, EventCalendar, PricingPlan,
-                     TrialGuard, TradeJournalEntry, MarketEvent, APIToken, Coupon)
+                     TrialGuard, TradeJournalEntry, MarketEvent, APIToken, Coupon, SiteSettings)
 
 
 @admin.register(UserProfile)
@@ -160,7 +160,7 @@ class TradeJournalEntryAdmin(admin.ModelAdmin):
 
 @admin.register(MarketEvent)
 class MarketEventAdmin(admin.ModelAdmin):
-    list_display = ["title", "date", "event_type", "severity", "expected_bias"]
+    list_display = ["title", "date", "release_time", "event_type", "severity", "expected_bias"]
     list_filter = ["event_type", "severity", "expected_bias"]
     search_fields = ["title", "notes"]
     date_hierarchy = "date"
@@ -176,3 +176,37 @@ class APITokenAdmin(admin.ModelAdmin):
     def key_preview(self, obj):
         return obj.key[:16] + "…" if obj.key else "—"
     key_preview.short_description = "API Key"
+
+
+@admin.register(SiteSettings)
+class SiteSettingsAdmin(admin.ModelAdmin):
+    """One row: business details, SEBI registration, legal review, plan prices."""
+
+    fieldsets = (
+        ("Business details (legal pages, Razorpay activation)", {
+            "fields": ("brand", "company_name", "address", "support_email", "support_phone",
+                       "grievance_officer", "jurisdiction"),
+            "description": "Values in [brackets] are dummies — public pages show them as “to be filled”.",
+        }),
+        ("SEBI registration", {"fields": ("sebi_ra_number",)}),
+        ("Legal review", {"fields": ("legal_reviewed", "legal_reviewed_by", "legal_reviewed_on", "legal_updated")}),
+        ("Plan prices (₹) — Razorpay charges exactly these", {
+            "fields": ("price_monthly", "price_yearly", "price_lifetime"),
+            "description": "Changing a price creates a new Razorpay plan at the new amount for new "
+                           "subscriptions; existing subscribers keep their current plan.",
+        }),
+    )
+    readonly_fields = ()
+
+    def has_add_permission(self, request):
+        return not SiteSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        from django.shortcuts import redirect
+
+        from accounts.models import get_site_settings
+
+        return redirect("admin:accounts_sitesettings_change", get_site_settings().pk)

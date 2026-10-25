@@ -105,7 +105,7 @@
   <div class="pc {% if sub and sub.plan == 'monthly' %}cur{% endif %}" style="border-color:#3b82f644;background:#3b82f606;">
     {% if sub and sub.plan == 'monthly' %}<div class="cur-bdg">CURRENT</div>{% endif %}
     <div class="pnm" style="color:light-dark(#1D4ED8,#3b82f6);">Monthly</div>
-    <div class="pamtw"><span class="pamt" style="color:light-dark(#1D4ED8,#3b82f6);">₹2,999</span><span class="pper">/mo</span></div>
+    <div class="pamtw"><span class="pamt" style="color:light-dark(#1D4ED8,#3b82f6);">₹{{ price.monthly }}</span><span class="pper">/mo</span></div>
     <div class="pbill">Billed monthly · cancel anytime</div>
     <ul class="flist">
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>Full access every month</li>
@@ -113,7 +113,7 @@
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>20 Algo slots (live)</li>
     </ul>
     <a href="/pricing/" target="_blank" class="pcta {% if not is_active %}primary{% endif %}">
-      {% if sub and sub.plan == 'monthly' %}Manage{% else %}Subscribe — ₹2,999/mo{% endif %}
+      {% if sub and sub.plan == 'monthly' %}Manage{% else %}Subscribe — ₹{{ price.monthly }}/mo{% endif %}
     </a>
   </div>
 
@@ -121,16 +121,16 @@
   <div class="pc {% if sub and sub.plan == 'yearly' %}cur{% endif %}" style="border-color:#8b5cf699;background:#8b5cf608;box-shadow:{% if not sub or not sub.is_pro %}0 0 0 1px rgba(139,92,246,.15){% endif %};">
     {% if sub and sub.plan == 'yearly' %}<div class="cur-bdg">CURRENT</div>{% endif %}
     <div class="pnm" style="color:light-dark(#6D28D9,#8b5cf6);">Yearly <span style="font-size:8px;background:#8b5cf622;border:1px solid #8b5cf644;padding:1px 6px;border-radius:8px;color:light-dark(#6D28D9,#8b5cf6);">BEST VALUE</span></div>
-    <div class="pamtw"><span class="pamt" style="color:light-dark(#6D28D9,#8b5cf6);">₹27,999</span><span class="pper">/yr</span></div>
-    <div class="pbill">₹2,333/mo equivalent</div>
-    <div class="psave">Save ₹7,989 vs monthly</div>
+    <div class="pamtw"><span class="pamt" style="color:light-dark(#6D28D9,#8b5cf6);">₹{{ price.yearly }}</span><span class="pper">/yr</span></div>
+    <div class="pbill">₹{{ price.yearly_month }}/mo equivalent</div>
+    <div class="psave">Save ₹{{ price.yearly_save }} vs monthly</div>
     <ul class="flist">
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>Full access for 12 months</li>
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>All features included</li>
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>20 Algo slots (live)</li>
     </ul>
     <a href="/pricing/" target="_blank" class="pcta primary">
-      {% if sub and sub.plan == 'yearly' %}Manage{% else %}Subscribe — ₹27,999/yr{% endif %}
+      {% if sub and sub.plan == 'yearly' %}Manage{% else %}Subscribe — ₹{{ price.yearly }}/yr{% endif %}
     </a>
   </div>
 
@@ -138,16 +138,16 @@
   <div class="pc {% if sub and sub.plan == 'lifetime' %}cur{% endif %}" style="border-color:#f59e0b44;background:#f59e0b06;">
     {% if sub and sub.plan == 'lifetime' %}<div class="cur-bdg">CURRENT</div>{% endif %}
     <div class="pnm" style="color:light-dark(#B45309,#f59e0b);">Lifetime</div>
-    <div class="pamtw"><span class="pamt" style="color:light-dark(#B45309,#f59e0b);font-size:20px;">₹44,999</span><span class="pper">once</span></div>
+    <div class="pamtw"><span class="pamt" style="color:light-dark(#B45309,#f59e0b);font-size:20px;">₹{{ price.lifetime }}</span><span class="pper">once</span></div>
     <div class="pbill">Pay once · access forever</div>
-    <div class="psave">Break even at 19 months</div>
+    <div class="psave">Break even at {{ price.lifetime_breakeven_months }} months</div>
     <ul class="flist">
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>Permanent access</li>
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>All future features free</li>
       <li class="fi y"><i class="bi bi-check-circle-fill"></i>Unlimited Algo slots</li>
     </ul>
     <a href="/pricing/" target="_blank" class="pcta {% if not is_active %}primary{% endif %}">
-      {% if sub and sub.plan == 'lifetime' %}Active — Lifetime{% else %}Buy Lifetime — ₹44,999{% endif %}
+      {% if sub and sub.plan == 'lifetime' %}Active — Lifetime{% else %}Buy Lifetime — ₹{{ price.lifetime }}{% endif %}
     </a>
   </div>
 

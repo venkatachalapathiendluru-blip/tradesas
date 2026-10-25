@@ -60,9 +60,12 @@
       <div style="font-size:11px;color:var(--t3)">Draft</div>
     </div>
     <div style="background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.25);border-radius:10px;padding:12px;text-align:center">
-      <a href="{% url 'strategy:kill_switch' %}" class="kill-btn" onclick="return confirm('ACTIVATE KILL SWITCH? All open positions will be closed immediately.')">
-        <i class="bi bi-stop-circle-fill"></i> KILL SWITCH
-      </a>
+      <form method="post" action="{% url 'strategy:kill_switch' %}" style="margin:0">
+        {% csrf_token %}
+        <button type="submit" class="kill-btn" onclick="return confirm('ACTIVATE KILL SWITCH? New entries stop and paper trades close. LIVE positions are NOT sold.')">
+          <i class="bi bi-stop-circle-fill"></i> KILL SWITCH
+        </button>
+      </form>
     </div>
   </div>
 

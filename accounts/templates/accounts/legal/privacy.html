@@ -1,0 +1,18 @@
+{% extends "accounts/legal/_base.html" %}
+{% block body %}
+<p>This policy explains what {{ L.brand }} collects and why, in line with India's Digital Personal Data Protection Act, 2023.</p>
+<h2>What we collect</h2>
+<ul><li><strong>Account:</strong> name, email, phone (if given), login method (password or Google).</li>
+<li><strong>Billing:</strong> plan, payment status and Razorpay references. Card/UPI details are handled by Razorpay; we never see or store them.</li>
+<li><strong>Broker (optional):</strong> the access token your broker issues after you log in to the broker, stored encrypted, used only to place the orders you configure. We never ask for or store your broker password or OTP.</li>
+<li><strong>Alerts (optional):</strong> your Telegram chat ID once you link it from your profile.</li>
+<li><strong>Usage &amp; security:</strong> log-in records, device/IP information, and trades placed through the Service, to secure accounts, prevent trial abuse and show your P&amp;L.</li></ul>
+<h2>How we use it</h2>
+<p>To run your account, deliver alerts, process payments, provide support, keep the Service secure and meet legal obligations. We do not sell your personal data and do not use it for third-party advertising.</p>
+<h2>Who we share it with</h2>
+<p>Only processors needed to run the Service — payment (Razorpay), messaging (Telegram, email), hosting and error monitoring — and authorities when the law requires.</p>
+<h2>Retention and your rights</h2>
+<p>We keep data while your account is active and as required by law (e.g. billing records). You can access, correct or delete your account from your profile or by writing to {{ L.email }}; account deletion removes broker tokens and personal data except records we must retain by law.</p>
+<h2>Contact</h2>
+<p>Grievance Officer: {% if L.grievance_officer %}{{ L.grievance_officer }}{% else %}<span class="fill">name — to be filled</span>{% endif %}, <a href="mailto:{{ L.email }}">{{ L.email }}</a>.</p>
+{% endblock %}

@@ -381,6 +381,36 @@ def _script_ok(text: str, code: str, min_share: float = 1.0) -> bool:
     return in_target / len(indic) >= min_share
 
 
+# Stray letters from a sibling Indic script ("పরికరిస్తోంది" — Bengali প inside
+# Telugu) failed 323 Telugu translations in two days (16 Oct audit). The Indic
+# Unicode blocks share one layout (ISCII), so the same letter in the target
+# block is a fixed offset away. Repaired only when strays are a small share.
+REPAIR_MAX_SHARE = 0.05
+
+
+def _repair_script(text: str, code: str) -> str:
+    """Move a few stray sibling-script letters into *code*'s block; else unchanged."""
+    import unicodedata
+
+    block = _SCRIPT_BLOCKS.get(code)
+    if not block:
+        return text
+    lo, hi = block
+    indic = [ch for ch in text if 0x0900 <= ord(ch) <= 0x0DFF]
+    stray = [ch for ch in indic if not lo <= ord(ch) <= hi]
+    if not stray or len(stray) > REPAIR_MAX_SHARE * len(indic):
+        return text
+    out = []
+    for ch in text:
+        cp = ord(ch)
+        if 0x0900 <= cp <= 0x0DFF and not lo <= cp <= hi:
+            mapped = lo + (cp - 0x0900) % 0x80
+            if unicodedata.name(chr(mapped), ""):
+                ch = chr(mapped)
+        out.append(ch)
+    return "".join(out)
+
+
 def _looks_degenerate(text: str) -> bool:
     """True for looping output, e.g. one word repeated over and over."""
     words = text.split()
@@ -474,8 +504,14 @@ def _translate(text: str, code: str, max_chars: int = None) -> str:
                 import time
 
                 time.sleep(8 * attempt)   # NVIDIA free tier ≈40 req/min, shared
-            continue
+                continue
+            # A timed-out / down provider is not retried inside this task: each
+            # timeout is ~90 s, so three of them overran the 150 s hard limit and
+            # the worker process was SIGKILLed (16 Oct: 16 kills). The sweep
+            # retries later.
+            return ""
         candidate = " ".join(out.split())[: (max_chars or config.SUMMARY_MAX_CHARS)].strip()
+        candidate = _repair_script(candidate, code)
         if (candidate and _script_ok(candidate, code) and not _looks_degenerate(candidate)
                 and not _FOREIGN_RE.search(candidate)):
             return candidate

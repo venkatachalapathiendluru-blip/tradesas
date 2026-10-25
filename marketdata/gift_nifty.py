@@ -120,6 +120,10 @@ def since_close(close_ts):
     q = live_quote()
     if not q:
         return None
+    # A quote last traded before India's close says nothing about the move
+    # since it (22 Oct 2026: a 20 Oct quote stuck in cache read "+1.23%").
+    if q.get("at") and q["at"] <= close_ts:
+        return None
     ref = price_at(close_ts)
     if not ref:
         return None

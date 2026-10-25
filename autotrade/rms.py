@@ -221,84 +221,254 @@ def _get_user_kelly_inputs(user, index: str) -> dict:
         return {"win_rate": 50.0, "avg_win": 25.0, "avg_loss": -20.0, "source": "defaults"}
 
 
-def _cancel_broker_orders(user) -> int:
-    """Cancel live open orders on broker side. Returns count of cancelled orders."""
+def _cancel_broker_orders(user) -> dict:
+    """Cancel this app's working BUY orders at the broker and verify the result
+    from a fresh order book.
+
+    Only BUYs are cancelled: a working SELL is a stop or target protecting an
+    open position, and cancelling it without selling the position would leave
+    it unprotected. Only this app's own BUYs (``TA`` tag, or a buy order id
+    recorded on one of this user's live trades) are touched.
+
+    Returns {"attempted", "cancelled", "verified", "errors", "skipped"} —
+    ``verified`` is True only when a fresh order book read after the cancels
+    shows none of them still working (or there was nothing to cancel)."""
     from autotrade.models import AutoTrade
+    from autotrade.services.live_policy import broker_live_block
+    from autotrade.services.order_outcome import is_working, order_row
 
-    cancelled = 0
-    try:
-        profile = user.autotrade_profile
-        if profile.paper_mode or not profile.upstox_access_token:
-            return 0
+    out = {"attempted": 0, "cancelled": 0, "verified": False, "errors": [], "skipped": ""}
+    profile = getattr(user, "autotrade_profile", None)
+    if profile is None:
+        out.update(verified=True, skipped="no AutoTrade profile")
+        return out
+    live_rows = AutoTrade.objects.filter(user=user, paper_trade=False).exclude(
+        status__in=("CLOSED", "FAILED", "CANCELLED"))
+    if profile.paper_mode and not live_rows.exists():
+        out.update(verified=True, skipped="paper mode, no live trades")
+        return out
+    _broker_block = broker_live_block(profile)
+    if _broker_block:
+        out["errors"].append(f"cannot cancel at the broker: {_broker_block}")
+        return out
+    if not profile.upstox_access_token:
+        out["errors"].append("no Upstox token — broker orders not checked or cancelled")
+        return out
 
-        from autotrade.services.upstox_orders import UpstoxOrderService
+    from autotrade.services.upstox_orders import UpstoxOrderService
 
-        svc = UpstoxOrderService(profile.upstox_access_token)
-        # Cancel all open orders for the user
-        open_orders = svc.get_open_orders()
-        for order in open_orders or []:
-            oid = str(order.get("order_id") or order.get("id") or "")
-            if oid:
-                try:
-                    svc.cancel_order(oid)
-                    cancelled += 1
-                except Exception:
-                    pass
-    except Exception:
-        pass
-    return cancelled
+    svc = UpstoxOrderService(profile.upstox_access_token)
+    own_ids = {str(i) for i in live_rows.exclude(buy_order_id="").values_list("buy_order_id", flat=True)}
+    ok, book = svc.get_order_book_checked()
+    if not ok:
+        out["errors"].append("order book unreadable — no orders cancelled; check the broker")
+        return out
+    targets = [
+        str(o.get("order_id")) for o in book
+        if o.get("order_id") and is_working(o)
+        and str(o.get("transaction_type") or "").upper() == "BUY"
+        and (str(o.get("tag") or "").startswith("TA") or str(o.get("order_id")) in own_ids)
+    ]
+    for oid in targets:
+        out["attempted"] += 1
+        resp = svc.cancel_order(oid)
+        if isinstance(resp, dict) and resp.get("status") == "success":
+            out["cancelled"] += 1
+        else:
+            out["errors"].append(f"cancel {oid}: {str((resp or {}).get('message') if isinstance(resp, dict) else resp)[:120]}")
+    if not targets:
+        out["verified"] = True
+        return out
+    ok2, book2 = svc.get_order_book_checked()
+    if not ok2:
+        out["errors"].append("order book unreadable after cancel — cancels not verified")
+        return out
+    # missing from the fresh book counts as not verified
+    still = [oid for oid in targets if order_row(book2, oid) is None or is_working(order_row(book2, oid))]
+    if still:
+        out["errors"].append(f"still working at the broker: {', '.join(still)}")
+    out["verified"] = not still and out["cancelled"] == len(targets)
+    return out
 
 
 def run_emergency_stop(user) -> dict:
-    """Cancel live broker orders, close all DB positions, disable autotrade."""
-    from autotrade.models import AutoTrade, FuturesPosition, KillSwitchLog
-    from django.utils import timezone
+    """Emergency stop, in three separate steps, reporting what really happened:
 
-    broker_cancelled = 0
-    options_closed = 0
-    futures_closed = 0
+    1. Disable new entries — always, first, and durable: AutoTrade off and the
+       kill switch set (every live entry path refuses while it is set).
+    2. Cancel this app's working BUY orders at the broker, verified from a
+       fresh order book (``_cancel_broker_orders``). Stops/targets are kept.
+    3. Positions: a PAPER trade is closed at a real quote through the normal
+       paper close (no quote → it stays OPEN). A LIVE position is NOT sold —
+       there is no approved emergency-liquidation policy — and is never marked
+       CLOSED here: it stays OPEN, managed by its stop / exits / day-end close,
+       and is marked ``KILL_UNRESOLVED`` so no new live entry is taken until
+       it is confirmed closed at the broker.
+    Futures positions are not touched (futures trading was removed).
 
-    # 1. Cancel live broker orders first (prevent fills during DB update)
-    broker_cancelled = _cancel_broker_orders(user)
+    Fail-closed (24 Oct 2026): the entry block is written with retries and
+    read back; if it can't be confirmed in the database a cache fallback flag
+    is set (``live_policy`` honours both) and the failure is alerted. A second
+    concurrent run only re-applies step 1 and reports "already in progress".
+    Nothing here ever raises to the caller."""
+    from autotrade.models import AutoTrade, KillSwitchLog
+    from autotrade.services.live_policy import KILL_UNRESOLVED_MARK
+    from autotrade.services.safety_alerts import safety_alert
 
-    # 2. Close all option auto-trades
-    for t in AutoTrade.objects.filter(user=user, status="OPEN"):
-        t.status = "CLOSED"
-        t.exit_reason = "KILL"
-        t.notes = "Kill switch activated"
-        t.closed_at = timezone.now()
-        t.save(update_fields=["status", "exit_reason", "notes", "closed_at"])
-        options_closed += 1
+    errors = []
+    # 1. entries off — persisted and confirmed, before anything else
+    entries_disabled = _disable_entries(user, errors)
+    if not entries_disabled:
+        safety_alert(
+            f"kill_failed:{user.pk}",
+            f"KILL SWITCH for user {user.pk} could NOT be confirmed in the database ({'; '.join(errors)[:200]}). "
+            "A cache fallback block was attempted. Check the database NOW and set kill_switch in Django admin; "
+            "no new live entries should be taken until it shows as set.",
+            user=user,
+        )
 
-    # 3. Close all futures positions
-    for pos in FuturesPosition.objects.filter(user=user, status="OPEN"):
-        pos.status = "CLOSED"
-        pos.exit_reason = "KILL"
-        pos.notes = "Kill switch activated"
-        pos.closed_at = timezone.now()
-        pos.save(update_fields=["status", "exit_reason", "notes", "closed_at"])
-        futures_closed += 1
+    from django.core.cache import cache
 
-    # 4. Disable autotrade
+    run_key = f"kill_run:{user.pk}"
+    if cache.add(run_key, 1, 120) is False:
+        return {
+            "entries_disabled": entries_disabled, "in_progress": True,
+            "options_closed": 0, "futures_closed": 0, "paper_left_open": [], "live_left_open": [],
+            "live_unprotected": [], "broker_orders_attempted": 0, "broker_orders_cancelled": 0,
+            "broker_cancel_verified": False,
+            "errors": errors + ["another kill-switch run is already in progress — this run only re-applied the entry block"],
+            "total": 0,
+        }
     try:
-        profile = user.autotrade_profile
-        profile.enabled = False
-        profile.futures_enabled = False
-        profile.save(update_fields=["enabled", "futures_enabled"])
-    except Exception:
-        pass
+        return _emergency_steps(user, entries_disabled, errors, AutoTrade, KillSwitchLog,
+                                KILL_UNRESOLVED_MARK, safety_alert)
+    finally:
+        cache.delete(run_key)
 
-    # 5. Log it
-    KillSwitchLog.objects.create(
-        user=user,
-        reason="Manual kill switch",
-        options_closed=options_closed,
-        futures_closed=futures_closed,
-    )
+
+def _disable_entries(user, errors) -> bool:
+    """Write AutoTrade off + kill switch, read it back; fallback flag if unconfirmed."""
+    import time as _time
+
+    from autotrade.models import AutoTradeProfile
+    from autotrade.services.live_policy import KILL_FALLBACK_KEY
+
+    for attempt in range(3):
+        try:
+            AutoTradeProfile.objects.filter(user=user).update(
+                enabled=False, kill_switch=True, kill_switch_reason="Emergency stop (kill switch)",
+            )
+            row = AutoTradeProfile.objects.filter(user=user).values_list("kill_switch", "enabled").first()
+            if row is None:
+                errors.append("no AutoTrade profile — nothing to trade with")
+                return True
+            if row[0] and not row[1]:
+                return True
+            errors.append("kill switch write not visible on read-back")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"kill switch write failed (attempt {attempt + 1}): {str(exc)[:120]}")
+        _time.sleep(0.2 * (attempt + 1))
+    try:
+        from django.core.cache import cache
+
+        cache.set(KILL_FALLBACK_KEY.format(uid=user.pk), 1, None)
+        if cache.get(KILL_FALLBACK_KEY.format(uid=user.pk)):
+            errors.append("database block unconfirmed — cache fallback block set")
+        else:
+            errors.append("database block unconfirmed AND cache fallback could not be set")
+    except Exception as exc:  # noqa: BLE001
+        errors.append(f"cache fallback failed: {str(exc)[:120]}")
+    return False
+
+
+def _emergency_steps(user, entries_disabled, errors, AutoTrade, KillSwitchLog, KILL_UNRESOLVED_MARK,
+                     safety_alert) -> dict:
+    # 2. broker BUY orders
+    try:
+        broker = _cancel_broker_orders(user)
+    except Exception as exc:  # noqa: BLE001 - reported, never hidden
+        logger.exception("emergency stop: broker cancel failed for user %s", user.pk)
+        broker = {"attempted": 0, "cancelled": 0, "verified": False,
+                  "errors": [f"broker cancel failed: {str(exc)[:160]}"], "skipped": ""}
+
+    # 3. positions
+    from autotrade.tasks import _close_trade_market
+
+    paper_closed, paper_open, live_open, close_errors, unprotected = 0, [], [], [], []
+    try:
+        rows = list(AutoTrade.objects.filter(user=user).exclude(status__in=("CLOSED", "FAILED", "CANCELLED")))
+    except Exception as exc:  # noqa: BLE001
+        rows = []
+        close_errors.append(f"open trades could not be read: {str(exc)[:120]} — check positions at the broker")
+    for t in rows:
+        if t.paper_trade:
+            if t.status != "OPEN":
+                paper_open.append(t.id)
+                continue
+            try:
+                closed = _close_trade_market(t, "MANUAL")
+            except Exception as exc:  # noqa: BLE001
+                closed = False
+                close_errors.append(f"paper trade #{t.id}: {str(exc)[:120]}")
+            if closed:
+                t.refresh_from_db(fields=["notes"])
+                t.notes = (t.notes or "") + " | Kill switch: paper position closed at a live quote"
+                t.save(update_fields=["notes"])
+                paper_closed += 1
+            else:
+                paper_open.append(t.id)
+            continue
+        live_open.append(t.id)
+        if not (t.sl_order_id and t.sl_verified):
+            unprotected.append(t.id)
+        if KILL_UNRESOLVED_MARK not in (t.notes or ""):
+            t.notes = (t.notes or "") + (
+                f" | {KILL_UNRESOLVED_MARK}: kill switch did not sell this live position (no liquidation "
+                "policy) — it stays OPEN under its stop/exits; no new live entries until it is closed"
+            )
+            try:
+                t.save(update_fields=["notes"])
+            except Exception as exc:  # noqa: BLE001
+                close_errors.append(f"live trade #{t.id}: marker not saved ({str(exc)[:80]})")
+
+    if live_open or not broker["verified"] or close_errors:
+        safety_alert(
+            f"kill_result:{user.pk}",
+            f"Kill switch for user {user.pk}: live positions NOT sold {live_open} "
+            f"(without a confirmed stop: {unprotected}); app BUY cancels {broker['cancelled']}/"
+            f"{broker['attempted']} verified={broker['verified']}. "
+            + ("Problems: " + "; ".join(broker["errors"] + close_errors)[:300] + ". " if broker["errors"] or close_errors else "")
+            + "Exit or protect the live positions in the Upstox app if needed.",
+            user=user,
+        )
+    if live_open or not broker["verified"]:
+        logger.critical(
+            "EMERGENCY STOP user %s: live positions left open %s; broker cancels verified=%s errors=%s",
+            user.pk, live_open, broker["verified"], broker["errors"],
+        )
+
+    try:
+        KillSwitchLog.objects.create(
+            user=user,
+            reason=("Manual kill switch — paper closed %d, live left open %s, broker cancels %d/%d verified=%s"
+                    % (paper_closed, live_open, broker["cancelled"], broker["attempted"], broker["verified"]))[:255],
+            options_closed=paper_closed,
+            futures_closed=0,
+        )
+    except Exception as exc:  # noqa: BLE001
+        close_errors.append(f"kill-switch log not written: {str(exc)[:80]}")
 
     return {
-        "options_closed": options_closed,
-        "futures_closed": futures_closed,
-        "broker_orders_cancelled": broker_cancelled,
-        "total": options_closed + futures_closed,
+        "entries_disabled": entries_disabled,
+        "in_progress": False,
+        "live_unprotected": unprotected,
+        "options_closed": paper_closed,
+        "futures_closed": 0,
+        "paper_left_open": paper_open,
+        "live_left_open": live_open,
+        "broker_orders_attempted": broker["attempted"],
+        "broker_orders_cancelled": broker["cancelled"],
+        "broker_cancel_verified": broker["verified"],
+        "errors": errors + broker["errors"] + close_errors,
+        "total": paper_closed,
     }

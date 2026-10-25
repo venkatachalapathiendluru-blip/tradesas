@@ -3,6 +3,7 @@
   manage.py news_review stats
   manage.py news_review pending [--limit 40] [--relevant-only]   # JSON on stdout
   manage.py news_review submit FILE.json [--model NAME]          # or '-' for stdin
+  manage.py news_review agreement [--show 40]   # current keyword rules vs Claude's reads
 
 Submit format (one object per story; see .claude/skills/news-review/SKILL.md):
   {"verdicts": [{"id": 9703, "sentiment": "BEARISH", "score": -2.5, "impact": 70,
@@ -31,6 +32,8 @@ class Command(BaseCommand):
         s.add_argument("file")
         s.add_argument("--model", default="")
         s.add_argument("--reader", default="claude-cli")
+        g = sub.add_parser("agreement", help="score every Claude-read story with the current rules and compare")
+        g.add_argument("--show", type=int, default=40, help="mismatches to list")
 
     def handle(self, *args, **opts):
         from marketdata import news_verdict as nv
@@ -48,6 +51,16 @@ class Command(BaseCommand):
                          f"{'' if r['code']['market_relevant'] else ' general'}"} for r in rows]
             self.stdout.write(json.dumps({"prompt_version": nv.PROMPT_VERSION, "count": len(rows),
                                           "stories": rows}, ensure_ascii=False, indent=1))
+        elif act == "agreement":
+            r = nv.code_agreement(limit_mismatches=opts["show"])
+            self.stdout.write(
+                f"{r['stories']} Claude-read stories · code called a direction on {r['code_calls']}: "
+                f"{r['right']} right, {r['flipped']} opposite, {r['no_effect_called']} on stories with no index effect\n"
+                f"precision {r['precision_pct']}% · recall {r['recall_pct']}% · "
+                f"false BEARISH (PE) calls {r['false_bearish']}")
+            for b in r["mismatches"]:
+                self.stdout.write(f"  {b['code'][:4]} {b['code_score']:+.1f} vs Claude {b['claude'][:4]} "
+                                  f"{(b['claude_score'] or 0):+.1f} [{b['rules']}] {b['title']}")
         elif act == "submit":
             raw = sys.stdin.read() if opts["file"] == "-" else open(opts["file"], encoding="utf-8").read()
             try:

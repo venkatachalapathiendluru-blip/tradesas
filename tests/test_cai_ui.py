@@ -26,7 +26,7 @@ User = get_user_model()
 
 @pytest.fixture
 def client():
-    u = User.objects.create_user("cai_ui", "cai_ui@example.com", "pw")
+    u = User.objects.create_user("cai_ui", "cai_ui@example.com", "pw", is_staff=True)  # CAI is staff-only
     c = Client()
     c.force_login(u)
     return c

@@ -16,8 +16,17 @@ import logging
 logger = logging.getLogger(__name__)
 
 
+UNKNOWN_SOURCE = "UNKNOWN"
+
+
 def source_for_signal_ref(signal_ref) -> str | None:
-    """strategy_source of a ``TradeSignal:<id>`` ref; None for other refs."""
+    """strategy_source of a ``TradeSignal:<id>`` ref; None for other refs.
+
+    UNKNOWN_SOURCE when the ref is canonical but the row is missing, the id is
+    malformed, the source is blank or the lookup fails. It used to return
+    TREND there (C-2), so a vanished signal fanned out and was graded as TREND.
+    UNKNOWN fails closed: no profile ticks it and engine_stage shadows it.
+    """
     ref = str(signal_ref or "")
     if not ref.startswith("TradeSignal:"):
         return None
@@ -29,10 +38,13 @@ def source_for_signal_ref(signal_ref) -> str | None:
             .values_list("strategy_source", flat=True)
             .first()
         )
-        return (src or "TREND").upper()
     except Exception as exc:
         logger.warning("signal source lookup failed for %s: %s", ref, exc)
-        return "TREND"
+        return UNKNOWN_SOURCE
+    if not str(src or "").strip():
+        logger.warning("signal source unknown for %s (row missing or blank source)", ref)
+        return UNKNOWN_SOURCE
+    return str(src).strip().upper()
 
 
 def confidence_for_signal_ref(signal_ref) -> str | None:
@@ -107,15 +119,23 @@ def dispatch_opted_in_signal(sig) -> bool:
     src = (getattr(sig, "strategy_source", "") or "TREND").upper()
     if src == "TREND" or sig.direction not in ("CE", "PE") or sig.outcome != "PENDING":
         return False
+    # Each skip below is logged: these returns used to be silent, so "why did
+    # this War Room signal not execute?" needed a log/DB reconstruction.
+    _tag = f"[SIGNAL SOURCES] {src} TradeSignal:{getattr(sig, 'pk', '?')} not dispatched"
     if not sig.expiry or not str(sig.instrument_key or "").strip():
+        logger.info("%s — no exact contract identity", _tag)
         return False  # fan-outs fail closed without exact contract identity
     if str(sig.reason or "").startswith("[DUP-CONTRACT #"):
+        logger.info("%s — duplicate contract: %s", _tag, str(sig.reason).split("]")[0].lstrip("["))
         return False  # same contract another engine already called (secondary_signal_tasks)
     from autotrade.services.engine_stage import allows as _stage_allows
 
-    if not _stage_allows(src, live=False)[0]:
+    _stage_ok, _stage_why = _stage_allows(src, live=False)
+    if not _stage_ok:
+        logger.info("%s — engine stage: %s", _tag, _stage_why)
         return False  # shadow engine: graded, never traded (services/engine_stage.py)
     if not opted_in_profiles_exist(src):
+        logger.info("%s — no active user has ticked %s", _tag, src)
         return False
 
     from autotrade.tasks import execute_auto_trade, paper_trade_signal

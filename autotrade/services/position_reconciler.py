@@ -42,28 +42,23 @@ class ReconcileResult:
 
 def _normalize_instrument_id(raw) -> str:
     """
-    Normalize an instrument identifier to a comparable token.
+    Comparable ``EXCHANGE|TOKEN`` (upper-case) for broker-vs-DB matching.
 
-    Upstox can return the identifier in two shapes:
-      pipe format   "NSE_FO|46341"   (what fast_orders stores in
-                                      AutoTrade.instrument_token)
-      bare numeric   "46341"          (what the positions API may return)
-
-    Extract the numeric token from either shape so broker-vs-DB matching is
-    format-agnostic. Empty input stays empty.
+    The exchange is kept so NSE_FO|123 never equals BSE_FO|123 (the numeric
+    token alone is not unique across exchanges). Upstox documents
+    ``instrument_token`` in pipe form for positions and orders; a bare token
+    can't be attributed safely and normalizes to "" (never matches — a
+    missing match blocks decisions instead of reading as flat).
     """
-    if not raw:
-        return ""
-    s = str(raw).strip()
-    if "|" in s:
-        s = s.rsplit("|", 1)[-1]
-    return s
+    from autotrade.services.order_outcome import contract_id
+
+    return contract_id(raw)
 
 
 def _parse_broker_positions(rows: list) -> Dict[str, BrokerPosition]:
     """
     Parse the list returned by svc.get_positions() into a dict keyed by
-    instrument_token (normalized to the numeric token).
+    instrument_token (normalized to EXCHANGE|TOKEN).
     Only MIS (intraday) positions are considered.
     """
     positions: Dict[str, BrokerPosition] = {}
@@ -117,12 +112,18 @@ def reconcile_user(profile) -> ReconcileResult:
         result.errors.append(f"Broker service creation failed: {e}")
         return result
 
-    # Fetch broker position list (already unwrapped by get_positions)
+    # Fetch broker position list; ok=False keeps a failed read from looking
+    # like "no positions" (checked read, audit B1).
     try:
-        broker_rows = svc.get_positions()
+        positions_ok, broker_rows = svc.get_positions_checked()
         broker_by_key = _parse_broker_positions(broker_rows)
     except Exception as e:
         result.errors.append(f"get_positions failed: {e}")
+        return result
+    if not positions_ok:
+        # No per-trade decision on an unreadable book: an empty list would
+        # otherwise make every open trade look "missing at the broker".
+        result.errors.append("broker positions unreadable — reconciliation skipped")
         return result
 
     open_trades = list(
@@ -138,7 +139,30 @@ def reconcile_user(profile) -> ReconcileResult:
             logger.error(err)
             result.errors.append(err)
 
+    if positions_ok:
+        _report_untracked_positions(profile, broker_rows, result)
     return result
+
+
+def _report_untracked_positions(profile, rows, result: ReconcileResult) -> None:
+    """Broker holdings with no local live trade — e.g. a fill whose BUY reply
+    was lost (audit B1/B2). Alert only; never trade on them."""
+    from autotrade.models import AutoTrade
+
+    tracked = {
+        _normalize_instrument_id(k)
+        for k in AutoTrade.objects.filter(
+            user=profile.user, paper_trade=False, status__in=("OPEN", "PENDING", "BROKER_FAILED")
+        ).values_list("instrument_token", flat=True)
+    }
+    for row in rows or []:
+        raw = row.get("instrument_token") or row.get("instrument_key") or ""
+        qty = int(row.get("quantity") or 0)
+        if qty and _normalize_instrument_id(raw) not in tracked:
+            msg = (f"UNTRACKED broker position: {qty} x {raw} (user {profile.user_id}) has no local "
+                   "live trade — manual review, no automatic action")
+            logger.critical(msg)
+            result.alerts.append(msg)
 
 
 def _reconcile_trade(
@@ -146,21 +170,34 @@ def _reconcile_trade(
 ) -> None:
     from autotrade.models import AutoTrade
 
-    # Brokers return numeric instrument tokens while the DB stores the full
-    # "EXCHANGE|TOKEN" key — normalize both sides before matching (P1 fix).
+    # Both sides normalized to EXCHANGE|TOKEN (case-insensitive); the exchange
+    # is kept so NSE_FO|123 never matches BSE_FO|123. No match → the trade is
+    # treated as not listed (Case 2/3), never as flat.
     broker_pos = broker_by_key.get(_normalize_instrument_id(trade.instrument_token))
 
     # ── Case 1: Broker says qty=0 → position squared off externally ──────────
+    # Closed through the shared exit routine: it retires this trade's resting
+    # stop (confirmed) and books the broker's own fill price — or leaves the
+    # price unresolved — instead of the LTP / entry price.
     if broker_pos is not None and broker_pos.quantity == 0:
-        ltp = broker_pos.ltp or float(trade.entry_price)
+        from autotrade.services.broker_adapter import UpstoxAdapter
+        from autotrade.services.live_exit import CLOSED, exit_live_position
+
+        res = exit_live_position(trade, UpstoxAdapter(trade.user.autotrade_profile), kind="X")
+        if res.state != CLOSED:
+            msg = (f"[Reconciler] Trade {trade.id}: broker qty=0 but not closed — {res.state}: {res.detail}")
+            logger.critical(msg)
+            result.alerts.append(msg)
+            return
+        price = res.exit_price
         msg = (
             f"[Reconciler] Trade {trade.id} ({trade.index} {trade.strike} "
             f"{trade.option_type}): broker qty=0 — closed externally. "
-            f"DB closing at ₹{ltp:.2f}."
+            + (f"DB closing at broker fill ₹{price:.2f}." if price else "Exit price UNRESOLVED.")
         )
         logger.warning(msg)
         result.alerts.append(msg)
-        _close_trade_from_reconciler(trade, ltp, "MANUAL")
+        _close_trade_from_reconciler(trade, price, "MANUAL")
         result.corrected += 1
         return
 
@@ -172,6 +209,17 @@ def _reconcile_trade(
             if isinstance(data, list):
                 data = data[0] if data else {}
             order_status = str(data.get("status", "")).lower()
+            _filled = int(data.get("filled_quantity") or 0)
+            if order_status in ("rejected", "cancelled") and _filled > 0:
+                # A cancelled order can still have filled part — never "unfilled".
+                msg = (
+                    f"[Reconciler] Trade {trade.id}: buy order {trade.buy_order_id} was "
+                    f"{order_status} after filling {_filled} — not marked FAILED; contract "
+                    "not listed in broker positions — manual review"
+                )
+                logger.critical(msg)
+                result.alerts.append(msg)
+                return
             if order_status in ("rejected", "cancelled"):
                 msg = (
                     f"[Reconciler] Trade {trade.id}: buy order "

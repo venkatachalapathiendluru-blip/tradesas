@@ -179,7 +179,7 @@ def test_paper_entry_is_persistently_idempotent(entry_request):
     with patch('autotrade.api_views._entries_allowed_now', return_value=(True,'')), \
          patch('autotrade.services.engine_weights.get_engine_weight', return_value={'weight':1}), \
          patch('autotrade.tasks._quote_from_paper_cache', return_value=(105, {
-             'instrument_key':'NSE_FO|123', 'ltp':105, 'age_s':1, 'provenance':'FRESH_CACHE',
+             'instrument_key':'NSE_FO|123', 'ltp':105, 'age_s':1, 'provenance':'REAL_LIVE',
          })):
         assert quick_execute(request()).status_code == 200
         assert quick_execute(request()).status_code == 409
@@ -219,7 +219,7 @@ def test_war_room_auto_dedups_same_strike_across_signals():
     with patch('autotrade.api_views._entries_allowed_now', return_value=(True,'')), \
          patch('autotrade.services.engine_weights.get_engine_weight', return_value={'weight':1}), \
          patch('autotrade.tasks._quote_from_paper_cache', return_value=(105, {
-             'instrument_key':'NSE_FO|123', 'ltp':105, 'age_s':1, 'provenance':'FRESH_CACHE',
+             'instrument_key':'NSE_FO|123', 'ltp':105, 'age_s':1, 'provenance':'REAL_LIVE',
          })):
         assert do_execute(signals[0]).status_code == 200
         assert do_execute(signals[1]).status_code == 409
@@ -451,7 +451,7 @@ def test_quick_execute_persists_expiry_and_entry_quote_from_source():
         'instrument_key': 'NSE_FO|42424', 'expiry': '22-SEP-2026',
         'source': 'upstox', 'data_source': 'upstox',
         'received_at': '2026-09-17T10:05:00+05:30', 'age_s': 2.0,
-        'provenance': 'FRESH_CACHE', 'identity_verified': True,
+        'provenance': 'REAL_LIVE', 'identity_verified': True,
     }
     r = RequestFactory().post('/autotrade/api/quick-execute/', data=json.dumps({
         'index': 'NIFTY', 'strike': 23250, 'option_type': 'CE', 'entry_price': 105,
@@ -466,8 +466,23 @@ def test_quick_execute_persists_expiry_and_entry_quote_from_source():
     trade = AutoTrade.objects.get(user=user, index='NIFTY', strike=23250)
     assert trade.instrument_token == 'NSE_FO|42424'
     assert trade.entry_quote_source == 'upstox'
-    assert trade.entry_quote_provenance == 'FRESH_CACHE'
+    assert trade.entry_quote_provenance == 'REAL_LIVE'
     assert float(trade.entry_quote_age_s) == 2.0
+
+    # A cache-tier quote is display/exit data, not an entry fill (trade #213,
+    # 14 Oct: cache ₹244.5 vs ~₹120 traded) — the same order is now refused.
+    AutoTrade.objects.all().delete()
+    r2 = RequestFactory().post('/autotrade/api/quick-execute/', data=json.dumps({
+        'index': 'NIFTY', 'strike': 23250, 'option_type': 'CE', 'entry_price': 105,
+        'paper': True, 'signal_ref': f'WAR_ROOM_AUTO:TREND:{sig.pk}',
+    }), content_type='application/json')
+    r2.user = user
+    with patch('autotrade.api_views._entries_allowed_now', return_value=(True, '')), \
+         patch('autotrade.services.engine_weights.get_engine_weight', return_value={'weight': 1}), \
+         patch('autotrade.services.quote_gate.claim_daily_contract', return_value=True), \
+         patch('autotrade.tasks._quote_from_paper_cache', return_value=(105, {**entry_meta, 'provenance': 'FRESH_CACHE'})):
+        assert quick_execute(r2).status_code == 409
+    assert not AutoTrade.objects.filter(user=user).exists()
 
 
 @pytest.mark.django_db

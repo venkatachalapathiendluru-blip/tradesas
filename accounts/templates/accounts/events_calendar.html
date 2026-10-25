@@ -66,6 +66,8 @@
 /* 0DTE expiry markers in calendar cells */
 .zdte-tag{display:inline-block;font-size:7px;font-weight:800;padding:1px 4px;border-radius:3px;background:rgba(168,85,247,.12);color:light-dark(#6D28D9,#c084fc);border:1px solid rgba(168,85,247,.25);margin-bottom:2px;text-decoration:none}
 
+.hol-tag{display:inline-block;font-size:7px;font-weight:800;padding:1px 4px;border-radius:3px;background:rgba(148,163,184,.14);color:light-dark(#475569,#cbd5e1);border:1px solid rgba(148,163,184,.3);margin-bottom:2px}
+
 /* Algo status banner */
 .algo-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:var(--radius-md);margin-bottom:14px;font-size:11px;font-weight:700}
 .algo-banner.ok{background:rgba(34,197,94,.07);border:1px solid rgba(34,197,94,.22);color:light-dark(#15803D,#22c55e)}
@@ -84,9 +86,9 @@
   <!-- ── ALGO STATUS — what the engine does about these events ── -->
   <div class="algo-banner {% if today_blocked %}blocked{% elif today_penalty %}warn{% else %}ok{% endif %}">
     {% if today_blocked %}
-      🚫 TODAY: auto entries BLOCKED — HIGH-impact event day (manual trading still available)
+      🚫 TODAY: auto entries and War Room live orders BLOCKED — HIGH-impact event day (manual paper practice still available)
     {% elif today_penalty %}
-      ⚠ TODAY: engine trades with a confidence penalty — MEDIUM-impact event day
+      ⚠ TODAY: MEDIUM-impact event day — auto trading is not blocked and no event penalty is applied; expect volatility
     {% else %}
       ✓ TODAY: no event restrictions — engine trades normally
     {% endif %}
@@ -136,6 +138,7 @@
       {% with date_str=view_date.year|stringformat:"d"|add:"-"|add:view_date.month|stringformat:"d"|add:"-"|add:day|stringformat:"d" %}
       <div class="cal-day {% if view_date.year == today.year and view_date.month == today.month and day == today.day %}today-cell{% endif %}">
         <div class="cal-day-num">{{ day }}</div>
+        {% for hd, hn in market_holidays.items %}{% if hd == day %}<div class="hol-tag" title="Exchange holiday — market closed">🚫 Holiday · {{ hn|truncatechars:14 }}</div>{% endif %}{% endfor %}
         {% if day in zdte_tuesdays %}<a href="/marketdata/0dte/?index=NIFTY" class="zdte-tag" title="NIFTY weekly expiry — 0DTE War Room">⚡ NIFTY 0DTE</a>{% endif %}
         {% if day in zdte_thursdays %}<a href="/marketdata/0dte/?index=SENSEX" class="zdte-tag" title="SENSEX weekly expiry — 0DTE War Room">⚡ SENSEX 0DTE</a>{% endif %}
         {% for key, ev_list in events_by_date.items %}

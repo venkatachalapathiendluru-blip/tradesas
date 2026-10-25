@@ -91,6 +91,12 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
 .bs-dlg-x:hover{color:var(--text-primary)}
 .bs-dlg-body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px}
 .bs-dlg-body .bs-form{border:none;padding:0}
+.bs-how{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--text-secondary);line-height:1.5}
+.bs-how b{color:var(--text-primary)}
+.bs-tile.off{cursor:not-allowed;opacity:.62}
+.bs-tile.off:hover{border-color:var(--bs-line);box-shadow:none;transform:none}
+.bs-perm{display:flex;gap:8px;font-size:12.5px;line-height:1.5;color:var(--text-secondary);padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--bs-acc) 6%,transparent)}
+.bs-code{font-family:'JetBrains Mono',monospace;font-size:11.5px;word-break:break-all;color:var(--text-primary)}
 </style>
 
 <div class="bs">
@@ -102,13 +108,31 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
       <div class="bs-sub">Connect the one broker account AutoTrade should trade, choose Paper or Live, and set your safety limits.</div>
     </div>
     <div class="bs-chips">
-      <span class="bs-chip"><span class="bs-dot {% if account.connected %}up{% else %}warn{% endif %}"></span>Broker <b>{% if account.connected %}{{ account.label }}{% else %}not connected{% endif %}</b></span>
+      <span class="bs-chip"><span class="bs-dot {% if account.connected and not account.expired %}up{% elif account.expired %}dn{% else %}warn{% endif %}"></span>Broker <b>{% if account.connected %}{{ account.label }}{% if account.expired %} · session expired{% endif %}{% else %}not connected{% endif %}</b></span>
       <span class="bs-chip"><span class="bs-dot {% if profile.paper_mode %}warn{% else %}dn{% endif %}"></span>Mode <b>{% if profile.paper_mode %}Paper{% else %}Live{% endif %}</b></span>
     </div>
   </div>
 
+  {% if not account.connected %}
+  <!-- ── New-user guide: what this page is (and is not) ── -->
+  <section class="bs-card" aria-labelledby="bs-how-t">
+    <div class="bs-card-h">
+      <div class="bs-card-t" id="bs-how-t">How broker setup works</div>
+    </div>
+    <div class="bs-body">
+      <ol class="bs-how">
+        <li><b>You're signed in.</b> Signals, prices and the option chain already work — no broker needed.</li>
+        <li><b>Market data is separate.</b> The platform data feed is managed by the administrator; you never connect it.</li>
+        <li><b>Your broker is optional and yours alone.</b> Connect one only to let AutoTrade place orders on your own account. Or start with Paper Trading — no broker at all.</li>
+        <li><b>You approve access on the broker's site.</b> Each broker below says what the connection allows before you log in there.</li>
+        <li><b>Connecting never starts trading.</b> AutoTrade stays off until you switch it on, and Live needs its own checklist (Step 2).</li>
+      </ol>
+    </div>
+  </section>
+  {% endif %}
+
   {% for msg in messages %}
-  <div class="bs-msg {% if msg.level == 25 %}ok{% else %}err{% endif %}" role="status"><i class="bi bi-{% if msg.level == 25 %}check-circle-fill{% else %}exclamation-circle-fill{% endif %}"></i><span>{{ msg }}</span></div>
+  <div class="bs-msg {% if msg.level == 25 %}ok{% elif msg.level == 30 %}warn{% else %}err{% endif %}" role="{% if msg.level >= 40 %}alert{% else %}status{% endif %}"><i class="bi bi-{% if msg.level == 25 %}check-circle-fill{% else %}exclamation-circle-fill{% endif %}"></i><span>{{ msg }}</span></div>
   {% endfor %}
 
   <div class="bs-grid">
@@ -131,6 +155,12 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
             {% if account.daily_login %}<div class="bs-acct-meta">Session ends at midnight — reconnect each trading morning before 9:15 AM.</div>{% endif %}
           </div>
         </div>
+
+        {% if account.expired %}
+        <div class="bs-msg err" role="alert"><i class="bi bi-clock-history"></i>
+          <span><b>Session expired.</b> {{ account.label }} sessions last one trading day. Reconnect below to use broker features today — your settings are kept.</span>
+        </div>
+        {% endif %}
 
         {% if account.active_mismatch %}
         <div class="bs-msg warn"><i class="bi bi-exclamation-triangle-fill"></i>
@@ -170,12 +200,20 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
             <span class="bs-tile-sub">Practice with virtual money · no broker needed</span>
           </button>
           {% for b in account.brokers %}
-          <button type="button" class="bs-tile" data-name="{{ b.label|lower }} {{ b.key }}" onclick="bsShow('{{ b.key }}')">
+          {% if b.why %}
+          <button type="button" class="bs-tile off" data-name="{{ b.label|lower }} {{ b.key }}" aria-disabled="true" title="{{ b.why }}">
+            <span class="bs-tile-logo"><img src="{% static b.logo %}" alt="" onerror="this.style.display='none'"></span>
+            <span class="bs-tile-name">{{ b.label }}</span>
+            <span class="bs-tile-sub">Not available yet · {{ b.why }}</span>
+          </button>
+          {% else %}
+          <button type="button" class="bs-tile" data-name="{{ b.label|lower }} {{ b.key }}" data-perm="{{ b.permissions }}" onclick="bsShow('{{ b.key }}')">
             {% if b.key == 'upstox' %}<span class="bs-tile-badge">Best supported</span>{% endif %}
             <span class="bs-tile-logo"><img src="{% static b.logo %}" alt="" onerror="this.style.display='none'"></span>
             <span class="bs-tile-name">{{ b.label }}</span>
             <span class="bs-tile-sub">{% if b.key == 'dhan' %}Access token{% elif b.key == 'angelone' %}SmartAPI · MPIN + TOTP{% else %}Log in on {{ b.label }}{% endif %}</span>
           </button>
+          {% endif %}
           {% endfor %}
         </div>
         <div class="bs-empty" id="bs-none" hidden>No broker matches your search.</div>
@@ -249,8 +287,20 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
               <option value="MEDIUM" {% if profile.min_confidence == "MEDIUM" %}selected{% endif %}>MEDIUM and HIGH</option>
             </select></div>
         </div>
+        <div class="bs-field"><label>Day-end close</label>
+          <div class="bs-idx">
+            <label><input type="radio" name="carry_forward" value="0" {% if not profile.carry_forward %}checked{% endif %}> Auto-close at day end (3:24 PM)</label>
+            <label><input type="radio" name="carry_forward" value="1" {% if profile.carry_forward %}checked{% endif %}> Carry forward past the session</label>
+          </div>
+          <div class="bs-note">Carry-forward skips the automatic day-end square-off, so positions are held overnight. A 10-second popup at <b>3:23:50 PM</b> lets you cancel today's close without changing this setting. Note: a <b>live MIS</b> position is still squared off by your broker at its own cutoff — carry-forward is guaranteed for Paper and NRML positions.</div>
+        </div>
         <div class="bs-note">Choose signal engines and capital-based sizing in <a href="{% url 'autotrade:my_account' %}#trading-prefs" style="color:var(--bs-acc)">Trader Profile</a>.</div>
+        {% if can_save %}
         <button class="bs-btn primary block" type="submit" onclick="return bsLiveConfirm(this.form)"><i class="bi bi-check-lg"></i> Save mode &amp; limits</button>
+        {% else %}
+        <div class="bs-msg warn" role="note"><i class="bi bi-lock"></i><span>Saving trading mode and limits needs an active plan or free trial. You can still connect a broker now. <a href="/pricing/" style="color:inherit;font-weight:700">See plans</a></span></div>
+        <button class="bs-btn primary block" type="submit" disabled><i class="bi bi-lock"></i> Save mode &amp; limits</button>
+        {% endif %}
         <div class="bs-note">Automated trading can lose money quickly. Start in Paper mode, use a loss limit you can afford, and remember intraday positions are closed automatically before the market closes. TradeAssist is not SEBI registered; you are responsible for your trades.</div>
       </div>
     </form>
@@ -265,6 +315,7 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
     <button type="button" class="bs-dlg-x" onclick="document.getElementById('bs-dialog').close()" aria-label="Close">×</button>
   </div>
   <div class="bs-dlg-body">
+      <div class="bs-perm" id="bs-dlg-perm" hidden><i class="bi bi-info-circle" aria-hidden="true"></i><span><b>This connection allows TradeAssist to:</b> <span id="bs-dlg-perm-t"></span> Connecting does not turn AutoTrade on.</span></div>
       <!-- Connect forms: one visible at a time -->
       <div class="bs-form" id="bs-form-upstox" hidden>
         <div class="bs-note">You'll be sent to <b>Upstox</b> to log in. TradeAssist never sees your Upstox password.</div>
@@ -272,7 +323,7 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
       </div>
       <form class="bs-form" id="bs-form-kite" method="post" action="{% url 'autotrade:connect_kite' %}" hidden>
         {% csrf_token %}
-        <div class="bs-note">Needs your own Kite Connect app (developers.kite.trade). You'll then log in on Zerodha's site.</div>
+        <div class="bs-note">Needs your own Kite Connect app (developers.kite.trade) with this redirect URL: <span class="bs-code">{{ callback_base }}kite/callback/</span>. You'll then log in on Zerodha's site.</div>
         <div class="bs-field"><label for="kite_api_key">Kite API key</label><input class="bs-input" id="kite_api_key" name="kite_api_key" autocomplete="off" required></div>
         <div class="bs-field"><label for="kite_api_secret">Kite API secret</label><input class="bs-input" id="kite_api_secret" type="password" name="kite_api_secret" autocomplete="new-password" required></div>
         <button class="bs-btn primary block" type="submit">Continue to Zerodha login</button>
@@ -286,7 +337,7 @@ dialog.bs-dialog::backdrop{background:rgba(10,14,26,.55)}
       </form>
       <form class="bs-form" id="bs-form-fyers" method="post" action="{% url 'autotrade:connect_fyers' %}" hidden>
         {% csrf_token %}
-        <div class="bs-note">Needs your own Fyers API app (myapi.fyers.in). You'll then log in on Fyers' site.</div>
+        <div class="bs-note">Needs your own Fyers API app (myapi.fyers.in) with this redirect URL: <span class="bs-code">{{ callback_base }}fyers/callback/</span>. You'll then log in on Fyers' site.</div>
         <div class="bs-field"><label for="fyers_app_id">App ID</label><input class="bs-input" id="fyers_app_id" name="app_id" autocomplete="off" required></div>
         <div class="bs-field"><label for="fyers_app_secret">App secret</label><input class="bs-input" id="fyers_app_secret" type="password" name="app_secret" autocomplete="new-password" required></div>
         <button class="bs-btn primary block" type="submit">Continue to Fyers login</button>
@@ -321,6 +372,9 @@ function bsShow(b){
   var tile = document.querySelector('.bs-tile[onclick*="\'' + b + '\'"]');
   var img = tile ? tile.querySelector('img') : document.querySelector('.bs-acct .bs-logo img');
   var name = tile ? tile.querySelector('.bs-tile-name').textContent : '';
+  var perm = tile ? (tile.dataset.perm || '') : '';
+  document.getElementById('bs-dlg-perm-t').textContent = perm;
+  document.getElementById('bs-dlg-perm').hidden = !perm;
   document.getElementById('bs-dlg-logo').src = img ? img.src : '';
   document.getElementById('bs-dlg-title').textContent = name ? 'Connect ' + name : 'Update credentials';
   var dlg = document.getElementById('bs-dialog');

@@ -28,26 +28,31 @@
 .nw-badge.store{color:light-dark(#6D28D9,#C4B5FD);background:rgba(139,92,246,.10);border:1px solid rgba(139,92,246,.3)}
 .nw-claude-note{margin:6px 0 0;font-size:12.5px;line-height:1.45;color:var(--text-2)}
 .nw-claude-note b{color:light-dark(#6D28D9,#C4B5FD)}
+/* Presentation only: headline gets the full width, badges sit under it */
+.nw .nw-title-row{flex-direction:column;align-items:stretch;gap:6px}
+.nw .nw-badges{justify-content:flex-start;flex-shrink:1}
+/* No-edge stories (neutral, impact < 20) stay listed but step back visually */
+.nw-row.low-edge>*{opacity:.55;transition:opacity .15s}
+.nw-row.low-edge:hover>*,.nw-row.low-edge:focus-within>*{opacity:1}
+.nw-row.low-edge .ast-art-title{font-size:13.5px}
 </style>
 {% if articles %}
 <div class="nw-list">
   {% for a in articles %}
-  <article class="nw-row {% if a.sentiment == 'BULLISH' %}row-bull{% elif a.sentiment == 'BEARISH' %}row-bear{% else %}row-neut{% endif %}{% if a.verdict_source == 'claude' %} has-claude{% endif %}" id="astArt{{ a.dom_key }}">
+  <article class="nw-row {% if a.sentiment == 'BULLISH' %}row-bull{% elif a.sentiment == 'BEARISH' %}row-bear{% else %}row-neut{% endif %}{% if a.verdict_source == 'claude' %} has-claude{% endif %}{% if a.sentiment != 'BULLISH' and a.sentiment != 'BEARISH' and a.impact < 20 %} low-edge{% endif %}" id="astArt{{ a.dom_key }}">
     <div class="nw-bias" title="{% if a.verdict_source == 'claude' %}Claude's read for Indian indices{% if a.claude_reason %}: {{ a.claude_reason }}{% endif %}{% if a.code_score is not None %} · code score was {{ a.code_score|floatformat:1 }} {{ a.code_sentiment|lower }}{% endif %}{% else %}Code-core score (keyword rules) — Claude hasn't read this story yet. {% if a.reason %}Evidence: {{ a.reason }}{% endif %}{% endif %}">
       <span class="nw-bias-score">{% if a.score > 0 %}+{{ a.score|floatformat:1 }}{% else %}{{ a.score|floatformat:1 }}{% endif %}</span>
       <span class="nw-bias-tag">{% if a.sentiment == 'BULLISH' %}▲ Bull{% elif a.sentiment == 'BEARISH' %}▼ Bear{% else %}● Neutral{% endif %}</span>
-      {% if a.verdict_source == 'claude' %}<span class="nw-vsrc claude">Claude ✓</span>{% elif a.claude_status %}<span class="nw-vsrc code">Code · Claude pending</span>{% endif %}
+      {% if a.verdict_source == 'claude' %}<span class="nw-vsrc claude">Claude ✓</span>{% elif a.claude_status %}<span class="nw-vsrc code" title="Keyword rules only — Claude hasn't read this story yet">Keyword score</span>{% endif %}
     </div>
 
     <div class="nw-body">
       <div class="nw-title-row">
         <h3 class="ast-art-title"><a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.title }}</a></h3>
         <div class="nw-badges">
-          {% if a.is_high_impact %}<span class="nw-badge hi" title="Flagged as market-moving">⚡ High impact</span>{% endif %}
-          {% if a.impact > 0 %}<span class="nw-badge imp {% if a.impact >= 60 %}hi{% elif a.impact >= 40 %}md{% else %}lo{% endif %}" title="Estimated market impact score (0–100)">Impact {{ a.impact }}</span>{% endif %}
+          {% if a.impact > 0 %}<span class="nw-badge imp {% if a.impact >= 60 %}hi{% elif a.impact >= 40 %}md{% else %}lo{% endif %}" title="Market impact 0–100 · 60+ moves NIFTY at the open">{% if a.impact >= 60 %}⚡ {% endif %}Impact {{ a.impact }}</span>{% endif %}
           {% if not a.is_market_relevant %}<span class="nw-badge gen" title="Not classified as a market signal — shown for completeness only">General</span>{% endif %}
-          {% if a.effect_label and a.is_market_relevant %}<span class="nw-badge eff{% if not a.in_effect %} done{% endif %}" title="How long this story keeps counting: {{ a.effect_sessions }} trading session{{ a.effect_sessions|pluralize }} from its first session (bigger stories last longer). It stays in the bullish/bearish counts until then, even after the news source drops it.">{% if a.in_effect %}⏳ Effect {{ a.effect_label }}{% else %}Effect over{% endif %}</span>{% endif %}
-          {% if a.from_store %}<span class="nw-badge store" title="No longer in the source's live feed — kept because its effect has not expired">Earlier · still in effect</span>{% endif %}
+          {% if a.is_market_relevant and a.effect_sessions and a.effect_sessions > 1 and a.in_effect %}<span class="nw-badge eff" title="A multi-day story: it keeps counting for {{ a.effect_sessions }} trading sessions">Counts {{ a.effect_label }}</span>{% elif a.effect_label and not a.in_effect %}<span class="nw-badge eff done" title="Its session has traded — already in the price, not counted">In the price</span>{% endif %}
         </div>
       </div>
 
@@ -61,7 +66,9 @@
       {% if a.verdict_source == 'claude' and a.claude_note %}<p class="nw-claude-note"><i class="bi bi-stars"></i> <b>Claude:</b> {{ a.claude_note }}{% if a.claude_horizon %} <span class="nw-tag">{{ a.claude_horizon }}</span>{% endif %}</p>{% endif %}
 
       {% with ai=a.ai %}
-      {% if ai.status == 'COMPLETED' %}
+      {% if a.verdict_source == 'claude' %}
+      {% if ai.status == 'COMPLETED' and ai.is_localized %}<p class="nw-summary" lang="{{ ai.localized_language|lower }}">{{ ai.summary }}</p>{% endif %}
+      {% elif ai.status == 'COMPLETED' %}
       <details class="nw-ai" data-ai-status="{{ ai.status }}"{% if ai.is_localized %} open{% endif %}>
         <summary>
           <span class="nw-ai-k"><i class="bi bi-stars"></i> AI read</span>
@@ -79,16 +86,7 @@
           <div class="nw-ai-note">AI analysis is informational only — not a trading signal.</div>
         </div>
       </details>
-      {% elif ai.status == 'PENDING' %}
-      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-hourglass-split"></i> AI read pending…</div>
-      {% elif ai.status == 'FAILED' %}
-      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-arrow-repeat"></i> AI read unavailable for this article — the rest of this news feed is unaffected.</div>
-      {% elif ai.status == 'SKIPPED' %}
-      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-dash-circle"></i> AI read not attempted for this article.</div>
-      {% elif ai.status == 'UNAVAILABLE' %}
-      <div class="nw-ai-state" data-ai-status="{{ ai.status }}"><i class="bi bi-slash-circle"></i> AI summaries are currently turned off. Headlines below are unchanged.</div>
       {% endif %}
-      {% if ai.status and ai.status != 'COMPLETED' %}<div class="nw-ai-note">AI analysis is informational only — not a trading signal.</div>{% endif %}
       {% endwith %}
 
       <div class="ast-drawer nw-drawer" id="astDrawer{{ a.dom_key }}" style="display:none;">
@@ -116,13 +114,6 @@
   </article>
   {% endfor %}
 </div>
-{% if page_obj.has_other_pages %}
-<nav class="nw-pager" aria-label="News pages">
-  {% if page_obj.has_previous %}<a class="nw-pg ast-pg" href="#" data-page="{{ page_obj.previous_page_number }}" aria-label="Previous page">‹ Prev</a>{% endif %}
-  <span class="nw-pg-num">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
-  {% if page_obj.has_next %}<a class="nw-pg ast-pg" href="#" data-page="{{ page_obj.next_page_number }}" aria-label="Next page">Next ›</a>{% endif %}
-</nav>
-{% endif %}
 {% else %}
 <div class="nw-empty">
   <i class="bi bi-newspaper"></i>
@@ -140,3 +131,4 @@
   </div>
 </div>
 {% endif %}
+<p class="nw-ai-note" style="margin:10px 4px 0">Scores and AI notes are informational only — not a trading signal. A trade needs an engine call with entry, stop and target.</p>

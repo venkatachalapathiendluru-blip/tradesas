@@ -206,14 +206,15 @@ def next_expiry(
     # Weekly (NIFTY=Tuesday, SENSEX=Thursday)
     exp_wd = expiry_weekday(idx)
     days_ahead = (exp_wd - today.weekday()) % 7
-    if days_ahead == 0:
-        # Today IS the scheduled expiry weekday: n=0 -> today, n=1 -> +7d, ...
-        raw = today + timedelta(weeks=n)
-    else:
-        # Next scheduled expiry is days_ahead away, then +n more weeks.
-        raw = today + timedelta(days=days_ahead) + timedelta(weeks=n)
-    # Shift to previous trading day if raw falls on a holiday.
-    return prev_trading_day(raw)
+    # Next scheduled expiry weekday (today if today is that weekday).
+    first = today + timedelta(days=days_ahead)
+    # Today is the expiry weekday but a holiday: that week's contract already
+    # expired on the previous trading day — the nearest one is next week.
+    # (Tue 20 Oct 2026 returned Mon 19 Oct; pages fetched a dead chain.)
+    if prev_trading_day(first) < today:
+        first += timedelta(weeks=1)
+    # Shift to previous trading day if the nth expiry falls on a holiday.
+    return prev_trading_day(first + timedelta(weeks=n))
 
 
 def expiry_list(
@@ -291,3 +292,107 @@ def fallback_dte(index: Optional[str], today: Optional[date] = None) -> int:
     today = today or _today()
     exp_wd = expiry_weekday(index)
     return (exp_wd - today.weekday()) % 7 or 7
+
+# ── Historical expiry schedule (Session History / research only) ──────────
+# The live rules above describe TODAY's contracts. Historical analysis needs
+# the rule that applied ON that date — tagging every Tuesday since 2011 as a
+# NIFTY expiry mislabelled ~14 years of history. Eras (exchange circulars;
+# secondary sources checked 2026-10-14):
+#   NIFTY     monthly last Thu → weekly Thu (Feb 2019) → weekly Tue (1 Sep 2025)
+#   SENSEX    weekly Fri → weekly Tue (Jan 2025) → weekly Thu (1 Sep 2025)
+#   BANKNIFTY weekly Thu → weekly Wed (Sep 2023) → monthly last Wed (weekly
+#             dropped Nov 2024) → monthly last Thu (Jan 2025) → monthly last
+#             Tue (1 Sep 2025)
+# Each entry: (effective_from, weekday, "weekly" | "monthly"); newest last.
+HISTORICAL_EXPIRY_RULES = {
+    "NIFTY": [
+        (date(2000, 1, 1), 3, "monthly"),
+        (date(2019, 2, 11), 3, "weekly"),
+        (date(2025, 9, 1), 1, "weekly"),
+    ],
+    "SENSEX": [
+        (date(2000, 1, 1), 4, "weekly"),
+        (date(2025, 1, 1), 1, "weekly"),
+        (date(2025, 9, 1), 3, "weekly"),
+    ],
+    "BANKNIFTY": [
+        (date(2000, 1, 1), 3, "weekly"),
+        (date(2023, 9, 4), 2, "weekly"),
+        (date(2024, 11, 20), 2, "monthly"),
+        (date(2025, 1, 1), 3, "monthly"),
+        (date(2025, 9, 1), 1, "monthly"),
+    ],
+}
+
+
+def expiry_rule_on(index: Optional[str], d: date):
+    """(weekday, frequency) of the expiry schedule in force on date ``d``."""
+    rules = HISTORICAL_EXPIRY_RULES.get(_norm_index(index), HISTORICAL_EXPIRY_RULES["NIFTY"])
+    wd, freq = rules[0][1], rules[0][2]
+    for start, r_wd, r_freq in rules:
+        if d >= start:
+            wd, freq = r_wd, r_freq
+    return wd, freq
+
+
+def _raw_expiry_with_rule(d: date, wd: int, freq: str) -> date:
+    if freq == "weekly":
+        return d + timedelta(days=(wd - d.weekday()) % 7)
+    year, month = d.year, d.month
+    for _ in range(2):
+        last_day = _cal.monthrange(year, month)[1]
+        end = date(year, month, last_day)
+        raw = end - timedelta(days=(end.weekday() - wd) % 7)
+        if raw >= d:
+            return raw
+        month += 1
+        if month > 12:
+            month, year = 1, year + 1
+    return raw
+
+
+def scheduled_expiry_on_or_after(index: Optional[str], d: date) -> date:
+    """Raw (not holiday-adjusted) scheduled expiry of the contract cycle that
+    ``d`` belongs to. A rule change applies to contracts EXPIRING on/after its
+    effective date, so the rule is the one in force on the expiry date."""
+    raw = _raw_expiry_with_rule(d, *expiry_rule_on(index, d))
+    if expiry_rule_on(index, raw) != expiry_rule_on(index, d):
+        # Old-rule expiry lands past a switch: the cycle belongs to the new
+        # rule, whose first expiry is on/after its effective date.
+        rules = HISTORICAL_EXPIRY_RULES.get(_norm_index(index), HISTORICAL_EXPIRY_RULES["NIFTY"])
+        start = max(r[0] for r in rules if r[0] <= raw)
+        raw = _raw_expiry_with_rule(max(d, start), *expiry_rule_on(index, raw))
+    return raw
+
+
+def historical_expiry_dates(index: Optional[str], trading_dates) -> set:
+    """Expiry days among ``trading_dates`` (the dates the exchange actually
+    traded, e.g. stored daily candles). A scheduled expiry that was a holiday
+    rolls back to the previous date in ``trading_dates`` (same cycle, ≤4 days
+    back) — this works for years the static holiday list does not cover."""
+    days = sorted(set(trading_dates))
+    present = set(days)
+    last = days[-1] if days else None
+    out = set()
+    seen = set()
+    for d in days:
+        raw = scheduled_expiry_on_or_after(index, d)
+        if raw in seen:
+            continue
+        seen.add(raw)
+        if raw > last:
+            # Cycle not finished in the data yet. Only a known holiday on the
+            # scheduled day moves expiry earlier — otherwise the rollback
+            # would tag the newest stored session as an expiry.
+            if not is_nse_holiday(raw):
+                continue
+            raw = prev_trading_day(raw)
+        cand = raw
+        for _ in range(5):
+            if cand in present:
+                out.add(cand)
+                break
+            if cand.year >= 2025 and not is_nse_holiday(cand):
+                break  # a missing trading day is a data gap, not a holiday
+            cand -= timedelta(days=1)
+    return out

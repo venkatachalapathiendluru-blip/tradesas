@@ -61,6 +61,8 @@ urlpatterns = [
     # 📊 HISTORICAL DATA API (React page)
     # =============================
     path("api/historical/", views.historical_data_api, name="historical_data_api"),
+    path("api/opening-candles/", views.opening_candles_api, name="opening_candles_api"),
+    path("api/opening-width/", views.opening_width_api, name="opening_width_api"),
     path("api/intraday/", views.intraday_candle_api, name="intraday_candle_api"),
     # =============================
     # 📊 PATTERN DETECTION APIS
@@ -264,4 +266,12 @@ urlpatterns += [
     path("live-ai/panel/<str:index>/", live_shadow_views.live_ai_panel, name="live_ai_panel_index"),
     path("live-ai/api/", live_shadow_views.live_ai_api, name="live_ai_api"),
     path("live-ai/trigger/", live_shadow_views.live_ai_trigger, name="live_ai_trigger"),
+]
+
+# ── CE–PE Meeting Point (research / display only) ────────────────────────────
+from . import meet_point_views  # noqa: E402
+
+urlpatterns += [
+    path("meet-point/", meet_point_views.meet_point_page, name="meet_point"),
+    path("api/meet-point/", meet_point_views.meet_point_api, name="meet_point_api"),
 ]

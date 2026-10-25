@@ -10,14 +10,18 @@ from marketdata.news_engine import _score
     [
         # "fuelling/fueling" is figurative — not a fuel-price spike
         ("Upper circuit bonanza! STL Networks, Sterlite Tech rally 5% - What's fuelling surge",
-         "STL Networks and Sterlite Technologies shares rose nearly 5%", "BULLISH"),
+         # small-cap pair, no index scope (2026-10-16 index-scope rule)
+         "STL Networks and Sterlite Technologies shares rose nearly 5%", "NEUTRAL"),
         ("Sun TV Share Price On A September Sprint: Up Over 30% In A Month, What's Fueling The Rally?",
          "", "NEUTRAL"),
         # real fuel-price spikes stay bearish
         ("Diesel prices surge to record high", "", "BEARISH"),
         # common move verbs
-        ("STL Networks shares jump 5% after emerging as L1 bidder for RailTel contract", "", "BULLISH"),
-        ("Molbio Diagnostics Stock Soars 9% As It Becomes Jefferies Top Med Tech Pick", "", "BULLISH"),
+        # A single small-cap's move carries no index direction (index-scope
+        # rule, 2026-10-16 audit vs Claude reads) — the move verb still scores,
+        # but the label stays NEUTRAL.
+        ("STL Networks shares jump 5% after emerging as L1 bidder for RailTel contract", "", "NEUTRAL"),
+        ("Molbio Diagnostics Stock Soars 9% As It Becomes Jefferies Top Med Tech Pick", "", "NEUTRAL"),
         ("Stock Market Today Live: Sensex Jumps 250 Points, Nifty Pares Early Losses", "", "BULLISH"),
         ("TCS, Wipro, other IT stocks rebound up to 6%, snapping 8-day losing streak", "", "BULLISH"),
         # index positioning language

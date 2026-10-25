@@ -109,11 +109,12 @@ def test_trade_lifecycle_paths(db):
         _tick(t, ltp); print(f"  ltp {ltp:>5} -> {_state(t)}")
     assert t.half_exited and t.status == "CLOSED" and t.exit_reason == "TRAIL_SL" and float(t.exit_price) >= 108   # never worse than cost after T1
 
-    print("== PATH 2: straight to final target ==")
+    print("== PATH 2: through the final target — paper runner rides, then trails out ==")
     t = mk()
-    for ltp in (121, 136):
+    for ltp in (121, 136, 160, 139):
         _tick(t, ltp); print(f"  ltp {ltp:>5} -> {_state(t)}")
-    assert t.status == "CLOSED" and t.exit_reason == "TARGET"
+    # exit v2 (21 Oct 2026): no flat close at T2; the trail (12 % below 160 = 140.8) closes it
+    assert t.status == "CLOSED" and t.exit_reason == "TRAIL_SL" and float(t.exit_price) >= 135
 
     print("== PATH 3: stop loss ==")
     t = mk()

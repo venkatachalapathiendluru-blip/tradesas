@@ -5,6 +5,7 @@ Docs: /api/v1/
 """
 import datetime
 from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 from django.utils import timezone
 from django_ratelimit.decorators import ratelimit
@@ -68,7 +69,6 @@ def api_docs(request):
             "GET /api/v1/backtest/":                "Latest backtest results",
             "GET /api/v1/events/":                  "Upcoming high-impact market events",
             "GET /api/v1/scanner/":                 "Live multi-instrument scalp scanner results [Phase 7]",
-            "GET /api/v1/futures/positions/":       "Your open futures positions [Pro+]",
             "GET /api/v1/risk/":                    "Portfolio risk summary (VaR, Greeks) [Institutional]",
             "GET /api/v1/token/":                   "Your API key info and usage stats",
         },
@@ -308,26 +308,6 @@ def api_scanner(request):
 
 
 @require_GET
-def api_futures_positions(request):
-    """GET /api/v1/futures/positions/ — caller's open futures positions [Pro+]."""
-    user, api_key, err = _authenticate(request)
-    if err:
-        return err
-    if api_key and api_key.tier == "free":
-        return JsonResponse({"error": "Futures positions require Trader plan or above"}, status=403)
-    from autotrade.models import FuturesPosition
-    positions = FuturesPosition.objects.filter(user=user, status="OPEN").values(
-        "id", "instrument", "direction", "lots", "lot_size",
-        "entry_price", "unrealized_pnl", "strategy_name", "created_at",
-    )
-    data = []
-    for p in positions:
-        p["created_at"] = p["created_at"].isoformat()
-        data.append(p)
-    return JsonResponse({"positions": data, "count": len(data)})
-
-
-@require_GET
 def api_risk_summary(request):
     """GET /api/v1/risk/ — portfolio risk summary [Institutional]."""
     user, api_key, err = _authenticate(request)
@@ -368,4 +348,205 @@ def api_key_info(request):
         "is_rate_limited": api_key.is_rate_limited,
         "last_used_at": api_key.last_used_at.isoformat() if api_key.last_used_at else None,
         "key_prefix": api_key.key[:12] + "…",
+    })
+
+
+@require_GET
+def api_paper_summary(request):
+    """GET /api/v1/paper/summary/ — the caller's PAPER account value, read-only.
+
+    Used by the FundFlow practice platform as its treasury figure. Paper only by
+    design: live balances are never exposed here, and nothing is ever written.
+    """
+    user, api_key, err = _authenticate(request)
+    if err:
+        return err
+    from autotrade.analytics import get_portfolio_summary
+    from autotrade.models import AutoTrade, AutoTradeProfile
+
+    profile = AutoTradeProfile.objects.filter(user=user).first()
+    if profile is None:
+        return JsonResponse({"error": "No auto-trade profile for this account"}, status=404)
+    summary = get_portfolio_summary(user, paper_mode=True)
+    # Opening a paper trade moves its cost out of virtual_balance, so equity adds the
+    # cost of what is still open back, plus its running (mark-to-market) P&L.
+    open_cost = sum(
+        float(t.entry_price or 0) * t.remaining_open_qty()
+        for t in AutoTrade.objects.filter(user=user, paper_trade=True, status="OPEN")
+    )
+    virtual_balance = float(profile.virtual_balance)
+    return JsonResponse({
+        "paper": True,
+        "currency": "INR",
+        "virtual_balance": round(virtual_balance, 2),
+        "virtual_balance_initial": round(float(profile.virtual_balance_initial), 2),
+        "open_positions": summary["open_positions"],
+        "open_cost": round(open_cost, 2),
+        "running_pnl": summary["running_pnl"],
+        "equity": round(virtual_balance + open_cost + summary["running_pnl"], 2),
+        "cumulative_net_pnl": summary["cumulative_net"],
+        "as_of": timezone.now().isoformat(),
+    })
+
+
+# ── FundFlow advisory portal ────────────────────────────────────────────────
+# The client's money stays in the client's own broker account. FundFlow reads
+# the account's value and daily P&L, and can only ever STOP the algo — starting
+# it, sizing it and switching paper to live stay with the client, here.
+
+_ADVISORY_MAX_DAYS = 370
+
+
+def _advisory_profile(request):
+    user, _key, err = _authenticate(request)
+    if err:
+        return None, None, err
+    from autotrade.models import AutoTradeProfile
+
+    profile = AutoTradeProfile.objects.filter(user=user).first()
+    if profile is None:
+        return None, None, JsonResponse({"error": "No auto-trade profile for this account"}, status=404)
+    return user, profile, None
+
+
+@require_GET
+def api_advisory_account(request):
+    """GET /api/v1/advisory/account/ — mode, broker link, capital and today's P&L."""
+    user, profile, err = _advisory_profile(request)
+    if err:
+        return err
+    from autotrade.analytics import get_portfolio_summary
+    from autotrade.models import AutoTrade
+
+    paper = bool(profile.paper_mode)
+    summary = get_portfolio_summary(user, paper_mode=paper)
+    open_cost = sum(
+        float(t.entry_price or 0) * t.remaining_open_qty()
+        for t in AutoTrade.objects.filter(user=user, paper_trade=paper, status="OPEN")
+    )
+    if paper:
+        cash = float(profile.virtual_balance)
+        cash_as_of = timezone.now()
+    else:
+        # Broker funds as last refreshed from the broker; None until the first refresh.
+        cash = float(profile.margin_available) if profile.margin_available is not None else None
+        cash_as_of = profile.margin_refreshed_at
+    equity = None if cash is None else round(cash + open_cost + summary["running_pnl"], 2)
+    return JsonResponse({
+        "paper": paper,
+        "currency": "INR",
+        "broker": profile.broker or None,
+        "broker_connected": bool(profile.is_connected),
+        "algo_enabled": bool(profile.enabled),
+        "cash": None if cash is None else round(cash, 2),
+        "cash_as_of": cash_as_of.isoformat() if cash_as_of else None,
+        "open_positions": summary["open_positions"],
+        "open_cost": round(open_cost, 2),
+        "running_pnl": summary["running_pnl"],
+        "equity": equity,
+        "today_booked_net_pnl": summary["booked_net_today"],
+        "as_of": timezone.now().isoformat(),
+    })
+
+
+@require_GET
+def api_advisory_daily(request):
+    """GET /api/v1/advisory/daily/?from=YYYY-MM-DD&to=YYYY-MM-DD — net P&L per day.
+
+    Days come from the 15:45 snapshot; today (if in range) is computed live from
+    closed trades and marked final=false.
+    """
+    user, profile, err = _advisory_profile(request)
+    if err:
+        return err
+    from autotrade.analytics import _ist_now, get_pnl_calendar
+    from autotrade.models import DailyPnLSnapshot
+
+    today = _ist_now().date()
+    try:
+        start = datetime.date.fromisoformat(request.GET.get("from") or str(today))
+        end = datetime.date.fromisoformat(request.GET.get("to") or str(today))
+    except ValueError:
+        return JsonResponse({"error": "from/to must be YYYY-MM-DD"}, status=400)
+    if end < start or (end - start).days > _ADVISORY_MAX_DAYS:
+        return JsonResponse({"error": f"Range must be 0-{_ADVISORY_MAX_DAYS} days"}, status=400)
+    paper = bool(profile.paper_mode)
+    days = {
+        s.date: {
+            "date": s.date.isoformat(),
+            "gross_pnl": float(s.gross_pnl),
+            "net_pnl": float(s.net_pnl),
+            "charges": float(s.brokerage) + float(s.taxes),
+            "trades": s.trades_count,
+            "final": s.date < today,
+        }
+        for s in DailyPnLSnapshot.objects.filter(
+            user=user, paper_mode=paper, date__gte=start, date__lte=end
+        )
+    }
+    if start <= today <= end:
+        live = get_pnl_calendar(user, paper_mode=paper, year=today.year, month=today.month).get(today)
+        if live:
+            days[today] = {
+                "date": today.isoformat(),
+                "gross_pnl": live["gross"],
+                "net_pnl": live["net"],
+                "charges": round(live["gross"] - live["net"], 2),
+                "trades": live["trades"],
+                "final": False,
+            }
+    return JsonResponse({
+        "paper": paper,
+        "currency": "INR",
+        "days": [days[d] for d in sorted(days)],
+    })
+
+
+@csrf_exempt
+@require_POST
+def api_advisory_pause(request):
+    """POST /api/v1/advisory/pause/ {"reason": "...", "close_positions": false}
+
+    Stops new entries for this account. With close_positions, open trades are
+    also exited at market (live: a real broker SELL; a trade stays OPEN if the
+    broker refuses). There is deliberately no matching "resume" endpoint.
+    """
+    import json
+
+    user, profile, err = _advisory_profile(request)
+    if err:
+        return err
+    try:
+        body = json.loads(request.body or b"{}")
+    except ValueError:
+        return JsonResponse({"error": "Body must be JSON"}, status=400)
+    reason = str(body.get("reason") or "Paused by FundFlow")[:200]
+    close_positions = body.get("close_positions") is True
+
+    from autotrade.models import AutoTrade, KillSwitchLog
+    from autotrade.tasks import _close_trade_market
+
+    was_enabled = bool(profile.enabled or profile.futures_enabled)
+    profile.enabled = False
+    profile.futures_enabled = False
+    profile.save(update_fields=["enabled", "futures_enabled"])
+
+    closed, failed = 0, []
+    if close_positions:
+        for trade in AutoTrade.objects.filter(user=user, status="OPEN"):
+            try:
+                if _close_trade_market(trade, exit_reason="KILL"):
+                    closed += 1
+                else:
+                    failed.append(trade.id)
+            except Exception:  # noqa: BLE001 - report, never half-raise mid-loop
+                failed.append(trade.id)
+    KillSwitchLog.objects.create(
+        user=user, reason=f"FundFlow: {reason}"[:255], options_closed=closed
+    )
+    return JsonResponse({
+        "paused": True,
+        "was_enabled": was_enabled,
+        "positions_closed": closed,
+        "positions_failed": failed,
     })

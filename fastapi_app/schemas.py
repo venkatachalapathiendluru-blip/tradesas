@@ -1,7 +1,7 @@
 """Pydantic v2 response schemas for all FastAPI endpoints."""
 
 from __future__ import annotations
-from typing import Any
+from typing import Optional, Any
 from pydantic import BaseModel
 
 # ── Realtime ──────────────────────────────────────────────────────────────────
@@ -70,6 +70,12 @@ class RealtimeResponse(BaseModel):
     change: float = 0.0  # day's point change
     change_pct: float = 0.0  # day's % change
     vix: float
+    # VIX provenance (optionchain/vix.py): vix is 0.0 unless vix_status == "available"
+    vix_status: str = "unavailable"
+    vix_display: str = "N/A"
+    vix_source: Optional[str] = None
+    vix_observed_at: Optional[float] = None
+    vix_age_s: Optional[float] = None
     pcr: float
     atm: int
     expiry: str = ""
@@ -119,6 +125,12 @@ class OptionChainMeta(BaseModel):
     spot: float
     atm: int
     vix: float
+    # VIX provenance (optionchain/vix.py): vix is 0.0 unless vix_status == "available"
+    vix_status: str = "unavailable"
+    vix_display: str = "N/A"
+    vix_source: Optional[str] = None
+    vix_observed_at: Optional[float] = None
+    vix_age_s: Optional[float] = None
     pcr: float
     expiry: str = ""
     max_pain: int = 0

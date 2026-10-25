@@ -44,6 +44,23 @@ COLLAPSE_FLOOR_PCT = 0.85
 # real depth data is present in the chain rows.
 MAX_SPREAD_PCT = 0.03
 
+# Opening noise window: no AUTOMATED entry before this IST time. Same boundary
+# the live outcome tracker already treats as the stop-hunt zone (accounts.tasks
+# track_live_signal_outcomes: minute < 55). 8–19 Oct signals made 09:30–09:45
+# won 30.8 % (n=13, avg −7.6 %) vs 52.9 % / +24.2 % for 09:46–10:30; on 21 Oct
+# the 09:30–09:40 calls went 1 win / 5 losses after the gap-up faded.
+OPENING_NOISE_END = (9, 55)
+
+# Resistance room at ENTRY time: block a CE when the call wall (heaviest call
+# OI above ATM) is this many strike steps or fewer above spot — PE mirror with
+# the put wall. Same "critical" threshold the signal engine penalises at signal
+# time (accounts.signal_engine OI_WALL_CRITICAL); re-checked here because the
+# market can run into the wall between the signal and the fill (owner's case:
+# 10:00 CE call, 10:10 spot already under resistance → buying the top).
+WALL_MIN_STEPS = 1.0
+# Chain older than this is not evidence — fail open, like the chase guard.
+WALL_MAX_AGE_S = 120
+
 # IV rank above which fresh option BUYING is blocked (premium too rich).
 IV_RANK_BLOCK = 80
 # Same VIX→rank normalisation as marketdata.master_signal_engine
@@ -156,27 +173,105 @@ def iv_event_entry_gate() -> Tuple[bool, str]:
             f"IV-crush risk for buyers. Consider a debit spread instead."
         )
 
+    return event_entry_gate()
+
+
+# ── Event protection — one gate for every automated entry path ───────────────
+EVENT_CLEAR, EVENT_BLACKOUT, EVENT_UNAVAILABLE = "clear", "blackout", "unavailable"
+EVENT_UNAVAILABLE_REASON = "event calendar unavailable — automated entries blocked until it can be read"
+
+
+def event_gate_status() -> Tuple[str, str]:
+    """(status, reason) from today's MarketEvent calendar.
+
+    clear       calendar read; no HIGH-impact event today
+    blackout    calendar read; HIGH-impact event today → no fresh auto entries
+                all day (existing rule; MEDIUM/LOW never block)
+    unavailable calendar could not be read → FAIL CLOSED. 14 Oct 2026: a
+                missing column made every lookup raise and the old except
+                branch allowed entries, silently disabling the blackout.
+    """
     try:
         from accounts.market_events import get_today_event_risk
 
         risk = get_today_event_risk()
-        if risk.get("has_event") and risk.get("severity") == "HIGH":
-            return False, (
-                f"event blackout: {risk.get('title') or risk.get('label')} today — "
-                f"no fresh auto entries on HIGH-impact event days"
-            )
     except Exception as exc:
-        logger.debug("Event risk check failed (fail-open): %s", exc)
+        # Exception class only — DB errors can carry SQL / connection details.
+        logger.error("[EVENT GATE] %s (%s)", EVENT_UNAVAILABLE_REASON, type(exc).__name__)
+        return EVENT_UNAVAILABLE, EVENT_UNAVAILABLE_REASON
+    if risk.get("has_event") and risk.get("severity") == "HIGH":
+        return EVENT_BLACKOUT, (
+            f"event blackout: {risk.get('title') or risk.get('label')} today — "
+            f"no fresh auto entries on HIGH-impact event days"
+        )
+    return EVENT_CLEAR, ""
 
+
+def event_entry_gate() -> Tuple[bool, str]:
+    """(ok, reason) for automated entries: allowed only when the calendar was
+    read and shows no HIGH-impact event today."""
+    status, reason = event_gate_status()
+    return status == EVENT_CLEAR, reason
+
+
+def opening_window_gate(now=None) -> Tuple[bool, str]:
+    """(ok, reason). Blocks automated entries before OPENING_NOISE_END IST —
+    the opening push after a gap regularly reverses (stop-hunt zone)."""
+    import datetime as _dt
+
+    import pytz
+
+    now = (now or _dt.datetime.now(pytz.timezone("Asia/Kolkata"))).astimezone(pytz.timezone("Asia/Kolkata"))
+    h, m = OPENING_NOISE_END
+    if (now.hour, now.minute) < (h, m) and now.hour >= 9:
+        return False, (f"opening window: no automated entry before {h:02d}:{m:02d} IST — "
+                       "early signals are tracked, not traded")
+    return True, ""
+
+
+def resistance_room_guard(index: str, option_type: str) -> Tuple[bool, str]:
+    """(ok, reason). Blocks a fresh buy when the market is already at the wall:
+    CE with the call wall ≤ WALL_MIN_STEPS strikes above spot, PE with the put
+    wall ≤ WALL_MIN_STEPS strikes below. Stale or missing chain → fail-open."""
+    try:
+        from marketdata.models import get_index_config
+        from optionchain import data_cache
+
+        dc = data_cache.get(index) or {}
+        if not dc or data_cache.get_age(index) > WALL_MAX_AGE_S:
+            return True, ""
+        spot = float(dc.get("spot") or 0)
+        step = float(get_index_config(index).get("strike_step") or 50)
+        side = (option_type or "").upper()
+        if side == "CE":
+            wall = float(dc.get("ce_wall") or 0)
+            room = (wall - spot) / step if wall and spot else None
+            what, word = "call wall (resistance)", "above"
+        elif side == "PE":
+            wall = float(dc.get("pe_wall") or 0)
+            room = (spot - wall) / step if wall and spot else None
+            what, word = "put wall (support)", "below"
+        else:
+            return True, ""
+        if room is not None and room <= WALL_MIN_STEPS:
+            return False, (f"resistance guard: {what} {wall:.0f} is only {abs(wall - spot):.0f} pts "
+                           f"{word} spot {spot:.0f} — little room to target, likely to stall here")
+    except Exception as exc:  # never block on a lookup error
+        logger.debug("resistance_room_guard(%s %s) failed: %s", index, option_type, exc)
     return True, ""
 
 
 def pre_trade_checks(index: str, strike: int, option_type: str, entry_price: float, entry_hi: float = None) -> Tuple[bool, str]:
-    """Signal-level gate bundle — run ONCE per signal, before the per-user loop."""
+    """Signal-level gate bundle — run ONCE per signal, before the per-user loop.
+    Event/IV gate → chase guard (premium ran past the zone) → resistance room
+    at entry time. Used by manual, live AutoTrade and paper entries alike."""
     ok, reason = iv_event_entry_gate()
     if not ok:
         return False, reason
-    return entry_chase_guard(index, strike, option_type, entry_price, entry_hi)
+    ok, reason = entry_chase_guard(index, strike, option_type, entry_price, entry_hi)
+    if not ok:
+        return False, reason
+    return resistance_room_guard(index, option_type)
 
 
 # Capital-based sizing (AutoTradeProfile.sizing_mode == "CAPITAL")
@@ -258,3 +353,63 @@ def risk_based_lots(profile, entry_price: float, sl_price: float, lot_size: int)
         return max(1, min(max_lots, sized))
     except Exception:
         return max(int(getattr(profile, "lots_per_trade", 1) or 1), 1)
+
+
+def entry_timing_view(index: str, side: str, premium=None, entry_max=None, valid_until=None) -> dict:
+    """What the signal card shows about WHEN to enter — the same rules the
+    automated entry gate applies, from cached data only (no network on a page
+    load): buy-up-to price, validity, the wall in the trade's way and a verdict.
+    {buy_upto, valid_till, wall, wall_pts, wall_word, ok, verdict}."""
+    import datetime as _dt
+
+    import pytz
+
+    out = {"buy_upto": None, "valid_till": None, "wall": None, "wall_pts": None, "wall_word": "",
+           "ok": True, "verdict": ""}
+    side = (side or "").upper()
+    if side not in ("CE", "PE"):
+        return out
+    try:
+        out["buy_upto"] = round(float(entry_max) * CHASE_TOLERANCE, 2) if entry_max else None
+    except (TypeError, ValueError):
+        pass
+    if valid_until:
+        try:
+            out["valid_till"] = valid_until.astimezone(pytz.timezone("Asia/Kolkata")).strftime("%H:%M")
+            if valid_until <= _dt.datetime.now(pytz.utc):
+                out.update(ok=False, verdict="Entry window closed — wait for a fresh signal")
+        except Exception:
+            pass
+    try:
+        from optionchain import data_cache
+
+        dc = data_cache.get(index) or {}
+        if dc and data_cache.get_age(index) <= WALL_MAX_AGE_S:
+            spot = float(dc.get("spot") or 0)
+            wall = float(dc.get("ce_wall" if side == "CE" else "pe_wall") or 0)
+            if spot and wall:
+                out.update(wall=int(wall), wall_pts=round(abs(wall - spot)),
+                           wall_word="resistance" if side == "CE" else "support")
+    except Exception:
+        pass
+    if out["ok"]:
+        try:
+            if out["buy_upto"] and premium and float(premium) > out["buy_upto"]:
+                out.update(ok=False, verdict=f"Don't chase — premium ₹{float(premium):.1f} is above the "
+                                             f"entry zone (buy only up to ₹{out['buy_upto']:.1f})")
+        except (TypeError, ValueError):
+            pass
+    if out["ok"]:
+        ok, why = resistance_room_guard(index, side)
+        if not ok:
+            out.update(ok=False, verdict="Wait — " + why.split(": ", 1)[-1])
+    if out["ok"] and out["buy_upto"]:
+        try:
+            from marketdata.live_lock import market_live_now
+
+            live = market_live_now()
+        except Exception:
+            live = True
+        out["verdict"] = "Entry OK now" if live else "Market closed — this is the plan for the open"
+        out["market_open"] = live
+    return out

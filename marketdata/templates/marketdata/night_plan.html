@@ -1,4 +1,5 @@
 {% extends "marketdata/base_trading.html" %}
+{% load points_tags %}
 {% load static humanize %}
 {% block title %}Swing Brief — TradeAssist Pro{% endblock %}
 {% block content %}
@@ -209,7 +210,7 @@
     {% if sb.expiry_tomorrow %}
     <div class="sb-alert warn">
       <i class="bi bi-hourglass-split"></i>
-      <div><b>This option expires tomorrow ({{ plan.expiry }}).</b> Time decay is fastest on expiry day — if the open doesn't go your way, exit early instead of waiting for the stop.</div>
+      <div><b>This option expires {% if sb.expiry.today %}today{% elif sb.expiry.next_session %}at the next session{% else %}tomorrow{% endif %} ({{ plan.expiry }}).</b> Time decay is fastest on expiry day — if the open doesn't go your way, exit early instead of waiting for the stop.</div>
     </div>
     {% endif %}
     {% if sb.scenario.mixed %}
@@ -245,7 +246,7 @@
           <span class="sb-chip {{ h.side }}">{% if h.side == 'CE' %}BUY CALL{% else %}BUY PUT{% endif %}</span>
           {% if h.source == 'logged' %}<span class="sb-chip" title="Recorded by the 3:00 PM plan — this is the position that is tracked and graded">Logged {{ h.logged_on|date:"d M" }} · 3 PM</span>
           {% else %}<span class="sb-chip">Live plan</span>{% endif %}
-          {% if plan.expiry %}<span class="sb-chip {% if sb.expiry_tomorrow %}hot{% endif %}">Exp {{ plan.expiry }}{% if plan.dte is not None %} · {{ plan.dte }}d{% endif %}</span>{% endif %}
+          {% if plan.expiry %}<span class="sb-chip {% if sb.expiry_tomorrow %}hot{% endif %}">Exp {{ plan.expiry }}{% if sb.expiry %} · {% if sb.expiry.today %}expires today{% elif sb.expiry.next_session %}next session{% elif sb.expiry.days >= 0 %}{{ sb.expiry.days }}d{% endif %}{% elif plan.dte is not None %} · {{ plan.dte }}d{% endif %}</span>{% endif %}
           {% if plan.risk_level %}<span class="sb-chip {% if plan.risk_level == 'HIGH' %}hot{% endif %}">{{ plan.risk_level|title }} risk</span>{% endif %}
         </div>
         <div class="sb-title">
@@ -254,10 +255,10 @@
         </div>
 
         <div class="sb-ladder">
-          <div class="sb-step sl"><span>Stop loss</span><b class="mono">₹{{ h.sl|default:"—" }}</b><small>{% if h.sl_pct is not None %}{{ h.sl_pct }}% · exit fully{% else %}exit fully{% endif %}</small></div>
+          <div class="sb-step sl"><span>Stop loss</span><b class="mono">₹{{ h.sl|default:"—" }}</b><small>{% sig_pts h.entry_lo h.entry_hi h.sl %}{% if h.sl_pct is not None %} · {{ h.sl_pct }}%{% endif %} · exit fully</small></div>
           <div class="sb-step en"><span>Entry zone</span><b class="mono">₹{{ h.entry_lo }}–{{ h.entry_hi }}</b><small>don't chase above</small></div>
-          <div class="sb-step t1"><span>Target 1</span><b class="mono">₹{{ h.t1|default:"—" }}</b><small>{% if h.t1_pct is not None %}+{{ h.t1_pct }}% · {% endif %}book half</small></div>
-          <div class="sb-step t2"><span>Target 2</span><b class="mono">{% if h.t2 %}₹{{ h.t2 }}{% else %}—{% endif %}</b><small>{% if h.t2_pct is not None %}+{{ h.t2_pct }}% · {% endif %}trail the rest</small></div>
+          <div class="sb-step t1"><span>Target 1</span><b class="mono">₹{{ h.t1|default:"—" }}</b><small>{% sig_pts h.entry_lo h.entry_hi h.t1 %}{% if h.t1_pct is not None %} · +{{ h.t1_pct }}%{% endif %} · book half</small></div>
+          <div class="sb-step t2"><span>Target 2</span><b class="mono">{% if h.t2 %}₹{{ h.t2 }}{% else %}—{% endif %}</b><small>{% if h.t2 %}{% sig_pts h.entry_lo h.entry_hi h.t2 %} · {% endif %}{% if h.t2_pct is not None %}+{{ h.t2_pct }}% · {% endif %}trail the rest</small></div>
         </div>
 
         <div class="sb-money">
@@ -334,7 +335,7 @@
 
       {% if sb.levels or sb.rules %}
       <section class="sb-card">
-        <span class="sb-k">Tomorrow's open — playbook</span>
+        <span class="sb-k">{{ sb.open_label|default:"Tomorrow's open" }} — playbook{% if sb.levels_from %} <small style="font-weight:500;text-transform:none;letter-spacing:0">· {{ sb.levels_from }}</small>{% endif %}</span>
         <div class="sb-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px">
           {% if sb.levels %}
           <table class="sb-lv">
@@ -428,7 +429,7 @@
               {% elif h.outcome == "STOP_HUNT" %}<span class="np-badge b-warn">Stop hunt</span>
               {% elif h.outcome == "HIT_SL" %}<span class="np-badge b-loss">SL hit</span>
               {% elif h.outcome == "GAP_INVALIDATED" %}<span class="np-badge b-loss">Gap inv.</span>
-              {% elif h.outcome == "EXPIRED" %}{% if h.exit_win %}<span class="np-badge b-win">Profit at exit</span>{% else %}<span class="np-badge b-loss">Loss at exit</span>{% endif %}
+              {% elif h.outcome == "EXPIRED" %}{% if h.exit_win %}<span class="np-badge b-win">Time exit (profit)</span>{% else %}<span class="np-badge b-loss">Time exit (loss)</span>{% endif %}
               {% elif h.outcome == "PENDING" %}<span class="np-badge b-live">Open</span>
               {% elif h.outcome == "WAIT" %}<span class="np-badge b-neut">No trade</span>
               {% else %}<span class="np-badge b-neut">{{ h.outcome }}</span>{% endif %}
@@ -444,7 +445,7 @@
     <p style="text-align:center;font-size:12px;color:var(--muted,#64748B)">No plans logged yet — the 3:00 PM plan is logged automatically each trading day.</p>
     {% endif %}
     <p class="sb-foot">
-      Win = T1 hit · Stop hunt = SL filled, then price recovered — counted as SL hit (the trade booked the loss) · Gap inv. = opened &gt;0.5% against the call · Profit / Loss at exit = neither SL nor T1 by the exit, counted by its P&amp;L ·
+      Win = T1 hit · Stop hunt = SL filled, then price recovered — counted as SL hit (the trade booked the loss) · Gap inv. = opened &gt;0.5% against the call · Time exit (profit / loss) = neither SL nor T1 by the exit, counted by its P&amp;L ·
       Each row is the plan as of 3:00–3:30 PM IST · Excluded = logged from stale pre-market data or on a holiday, not counted.
     </p>
   </section>

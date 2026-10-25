@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo, useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { RefreshCw } from 'lucide-react'
+import { isVixReading } from '../lib/vix'
 
 /* ─── Helpers ─── */
 
@@ -112,7 +113,7 @@ function WaitState({ plan, index: idx }: { plan?: Plan; index: string }) {
 
 function MarketSnapshot({ plan }: { plan: Plan }) {
   const items = [
-    { label: 'VIX', value: plan.vix ?? '—', accent: plan.vix != null ? (plan.vix > 22 ? '#EF4444' : plan.vix < 14 ? '#FFB300' : '#22C55E') : undefined },
+    { label: 'VIX', value: isVixReading(plan.vix) ? plan.vix : 'N/A', accent: isVixReading(plan.vix) ? (plan.vix > 22 ? '#EF4444' : plan.vix < 14 ? '#FFB300' : '#22C55E') : undefined },
     { label: 'PCR', value: plan.pcr ?? '—' },
     { label: 'Spot', value: plan.spot ?? '—' },
     { label: 'ATM', value: plan.atm ?? '—' },
@@ -148,8 +149,8 @@ function SignalQuality({ plan, isBull }: { plan: Plan; isBull: boolean }) {
     },
     {
       label: 'VIX',
-      value: plan.vix ?? '—',
-      pass: plan.vix != null && plan.vix < 18,
+      value: isVixReading(plan.vix) ? plan.vix : 'N/A',
+      pass: isVixReading(plan.vix) && plan.vix < 18,     // a missing VIX never "passes"
     },
     {
       label: 'PCR',

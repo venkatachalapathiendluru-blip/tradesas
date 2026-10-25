@@ -481,13 +481,30 @@ def sniper_dashboard(request, index="NIFTY"):
                   .exclude(reason__startswith="[DUP-CONTRACT #").order_by("-generated_at").first())
             if ts:
                 at = _tz.localtime(ts.generated_at)
-                main_call = {"side": ts.direction, "strike": ts.strike, "conf": ts.confidence_score,
+                # Raw engine score (e.g. 91) is not a win chance — show the
+                # engine's calibrated record instead (confidence_calibration).
+                try:
+                    from accounts.confidence_calibration import calibrate as _calib
+
+                    _win = round(_calib(ts.strategy_source or "TREND", ts.generated_at, ts.vix)["p"] * 100)
+                except Exception:
+                    _win = None
+                main_call = {"side": ts.direction, "strike": ts.strike, "win": _win,
                              "when": at.strftime("%a %d %b %H:%M"), "stale": at.date() != _tz.localdate()}
     except Exception:
         main_call = None
 
+    try:
+        from marketdata.holidays import is_trading_day as _is_td
+    except Exception:
+        _is_td = None
+
     sniper_list = []
     for s in snipers:
+        # Weekend/holiday rows are rebuilt from the last session's data —
+        # nothing to trade, so they only add noise for a buyer.
+        if _is_td is not None and not _is_td(s.date):
+            continue
         trades = s.trades.all()
 
         # DYNAMIC LIVE TRADES for today's record

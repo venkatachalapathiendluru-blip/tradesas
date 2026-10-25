@@ -104,24 +104,38 @@ def log_session(now=None):
 # ── Market data for grading ─────────────────────────────────────────────────
 
 _INTRA_CACHE: dict = {}
+_INTRA_TTL_S = 600
 
 
 def _intraday(index):
-    """5-minute bars for the last ~60 days (one download per index per run)."""
-    if index in _INTRA_CACHE:
-        return _INTRA_CACHE[index]
+    """5-minute bars for the last ~60 days, cached for _INTRA_TTL_S.
+
+    The cache used to live for the whole worker process: a failed download
+    stayed None until a restart and a good one was reused on later days
+    (missing their bars). 15 Oct 2026: an empty download (tz-naive index)
+    crashed tz_convert and the day's call was never graded."""
+    import time
+
+    hit = _INTRA_CACHE.get(index)
+    if hit and time.monotonic() - hit[0] < _INTRA_TTL_S:
+        return hit[1]
     try:
         import yfinance as yf
 
         df = yf.download(YF[index], period="60d", interval="5m", progress=False, auto_adjust=False)
+        if df is None or df.empty:
+            logger.warning("open outlook: no intraday data for %s (empty download)", index)
+            return None
         if hasattr(df.columns, "levels"):
             df.columns = df.columns.get_level_values(0)
+        if df.index.tz is None:
+            df.index = df.index.tz_localize("UTC")
         df.index = df.index.tz_convert(_ist())
-        _INTRA_CACHE[index] = df
-    except Exception as exc:
+        _INTRA_CACHE[index] = (time.monotonic(), df)
+        return df
+    except Exception as exc:  # failures are not cached — the next run retries
         logger.warning("open outlook: intraday data failed for %s: %s", index, exc)
-        _INTRA_CACHE[index] = None
-    return _INTRA_CACHE[index]
+        return None
 
 
 def session_prices(index, day):
@@ -164,7 +178,12 @@ def grade(row, prices):
     row.gap_error = (round(abs(row.implied_gap_pct - row.open_gap_pct), 2)
                      if row.implied_gap_pct is not None else None)
     row.status, row.graded_at = OpenOutlookLog.STATUS_GRADED, timezone.now()
+    if row.notes == "No intraday data for this session":   # left from a failed earlier try
+        row.notes = ""
     return row
+
+
+RETRY_NO_DATA_DAYS = 5
 
 
 def grade_pending(now=None):
@@ -174,7 +193,13 @@ def grade_pending(now=None):
     ist = _ist()
     now = (now or timezone.now()).astimezone(ist)
     n = 0
-    for row in OpenOutlookLog.objects.filter(status=OpenOutlookLog.STATUS_PENDING):
+    # NO_DATA rows from the last few days are retried: one failed download at
+    # 10:20 (15 Oct 2026, empty yfinance frame) used to leave the day
+    # ungraded forever although the 60-day 5-min history still had it.
+    retry_from = now.date() - _dt.timedelta(days=RETRY_NO_DATA_DAYS)
+    rows = OpenOutlookLog.objects.filter(status=OpenOutlookLog.STATUS_PENDING) | OpenOutlookLog.objects.filter(
+        status=OpenOutlookLog.STATUS_NO_DATA, session_date__gte=retry_from)
+    for row in rows:
         if row.session_date > now.date() or (row.session_date == now.date() and now.time() < GRADE_AFTER):
             continue
         grade(row, session_prices(row.index, row.session_date))
@@ -259,11 +284,21 @@ def track_record(index="NIFTY", limit=30):
     lean_n = [r for r in graded if r.lean_ok is not None]
     errs = [r.gap_error for r in graded if r.gap_error is not None]
     pct = lambda xs, f: round(sum(1 for r in xs if f(r)) / len(xs) * 100) if xs else None
+    # The lean graded at the CLOSE as well as 10:15 (22 Oct 2026: on 21 Oct the
+    # bearish lean was wrong at 10:15, +0.26 %, and right by the close, −0.34 %).
+    leaned = [r for r in graded if r.news_lean in ("BULLISH", "BEARISH") and r.day_close_pct is not None]
+    _sign = lambda r: 1 if r.news_lean == "BULLISH" else -1
+    sides = [r.news_lean for r in graded if r.news_lean in ("BULLISH", "BEARISH")]
+    top = max(set(sides), key=sides.count) if sides else None
     return {
         "index": index, "rows": rows, "graded": len(graded),
         "gap_hit": pct(gap_n, lambda r: r.gap_call_ok), "gap_n": len(gap_n),
         "lean_hit": pct(lean_n, lambda r: r.lean_ok), "lean_n": len(lean_n),
         "lean_skipped": len(graded) - len(lean_n),
+        "lean_close_hit": pct(leaned, lambda r: _sign(r) * r.day_close_pct >= LEAN_BAND),
+        "lean_close_n": len(leaned),
+        # same side every session ⇒ the lean is not telling days apart
+        "lean_side": top, "lean_side_n": sides.count(top) if top else 0, "lean_sides_n": len(sides),
         "gap_mae": round(sum(errs) / len(errs), 2) if errs else None,
         "pending": sum(1 for r in rows if r.status == OpenOutlookLog.STATUS_PENDING),
     }

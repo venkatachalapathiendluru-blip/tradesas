@@ -23,10 +23,12 @@ def get_market_session():
     """
     import pytz
 
+    # NSE trading calendar (marketdata.holidays), not the generic national
+    # holiday list: holidays.India put Dussehra on 15 Oct 2026 (NSE: 20 Oct).
     try:
-        import holidays as hol
+        from marketdata.holidays import get_holidays
 
-        in_holidays = hol.India(years=datetime.now().year)
+        in_holidays = get_holidays()
     except Exception:
         in_holidays = {}
 
@@ -429,9 +431,15 @@ def _build_trade_now(request):
     }
 
     # ── VIX ──────────────────────────────────────────────────────────────────
+    # No data (empty frame, feed outage, no network) → VIX is reported as
+    # UNAVAILABLE. Never substitute a made-up value: it used to read 18.0
+    # "NORMAL", and an empty frame (IndexError) or a network error raised
+    # through to HTTP 500.
     try:
         vt = yf.Ticker("^INDIAVIX")
         vh = vt.history(period="2d", interval="1d")
+        if vh is None or vh.empty or "Close" not in vh:
+            raise ValueError("no India VIX data returned")
         vix = float(vh["Close"].iloc[-1])
         vix_prev = float(vh["Close"].iloc[-2]) if len(vh) > 1 else vix
         result["vix"] = {
@@ -444,10 +452,16 @@ def _build_trade_now(request):
                 else "NORMAL" if vix < 20 else "HIGH" if vix < 25 else "EXTREME"
             ),
         }
-    except (ValueError, TypeError, KeyError):
-        result["vix"] = {"value": 18.0, "state": "NORMAL", "rising": False}
+    except Exception as _vix_err:  # empty frame, parse error, network/feed failure
+        result["vix"] = {
+            "value": None,
+            "state": "UNAVAILABLE",
+            "rising": None,
+            "available": False,
+            "error": str(_vix_err)[:100],
+        }
 
-    vix_val = result["vix"]["value"]
+    vix_val = result["vix"]["value"]  # None when VIX is unavailable
 
     # ── Indices ───────────────────────────────────────────────────────────────
     def _lot_for(idx):
@@ -639,7 +653,9 @@ def _build_trade_now(request):
                 signals.append(("bear", "Gap down — no recovery, sellers in control"))
 
             # VIX
-            if vix_val > 22:
+            if vix_val is None:
+                signals.append(("neu", "VIX unavailable — volatility not assessed"))
+            elif vix_val > 22:
                 signals.append(
                     ("bear", f"VIX {vix_val} HIGH — options expensive, keep size small")
                 )
@@ -678,17 +694,23 @@ def _build_trade_now(request):
                 color = "yellow"
                 wait_msg = "Signals mixed. Wait for clearer setup."
 
-            # Strike and premium
+            # Strike and premium. The VIX-based placeholder needs a real VIX;
+            # without one the premium stays 0 until real option-chain data
+            # (below) fills it — premium_source says which applies.
             if direction == "BUY CE":
                 strike = atm + step
                 # Use ATM CE as proxy for premium (we'll get from OC)
-                base_prem = max(vix_val * spot / 100 * 0.004, step * 0.3)
+                base_prem = max(vix_val * spot / 100 * 0.004, step * 0.3) if vix_val is not None else 0
             elif direction == "BUY PE":
                 strike = atm - step
-                base_prem = max(vix_val * spot / 100 * 0.004, step * 0.3)
+                base_prem = max(vix_val * spot / 100 * 0.004, step * 0.3) if vix_val is not None else 0
             else:
                 strike = atm
                 base_prem = 0
+            premium_source = (
+                "none" if direction not in ("BUY CE", "BUY PE")
+                else "vix_estimate" if base_prem else "unavailable"
+            )
 
             # Entry / target / SL (will be overwritten by real OC data below)
             entry_low = round(base_prem * 0.9)
@@ -807,6 +829,7 @@ def _build_trade_now(request):
                 "pnl_t2": int(pnl_t2),
                 "pnl_sl": int(pnl_sl),
                 "wait_msg": wait_msg,
+                "premium_source": premium_source,
                 "atm": int(atm),
                 "hold_time": hold_time,
                 "exit_by": exit_by,
@@ -848,7 +871,15 @@ def _build_trade_now(request):
                 real_spot = ind_data.get("price", spot)
                 s_step = ind_data.get("step", 100)
                 real_atm = round(real_spot / s_step) * s_step
-                vix_v = result["vix"].get("value", 18) / 100
+                _vix_now = result["vix"].get("value")
+                if _vix_now is None:
+                    # The SENSEX premium below is a VIX-based estimate; with no
+                    # VIX there is nothing honest to estimate from.
+                    result["option_chain"][idx] = {
+                        "error": "VIX unavailable — SENSEX premium not estimated"
+                    }
+                    continue
+                vix_v = _vix_now / 100
                 # ATM premium: Black-Scholes approximation for 6-day expiry (26 May)
                 T_days = 6 / 252
                 # Formula: S * σ * sqrt(T) * 0.4 for ATM option
@@ -890,6 +921,7 @@ def _build_trade_now(request):
                     tr["pnl_t1"] = int((tr["target1"] - ea) * lot_s)
                     tr["pnl_t2"] = int((tr["target2"] - ea) * lot_s)
                     tr["pnl_sl"] = int((tr["sl"] - ea) * lot_s)
+                    tr["premium_source"] = "vix_estimate"
                 continue  # skip NIFTY OC enrichment for SENSEX
 
             top_ce = sorted(rows, key=lambda x: x["call_oi"], reverse=True)
@@ -934,6 +966,7 @@ def _build_trade_now(request):
                     tr["pnl_t1"] = int((tr["target1"] - ea) * lot)
                     tr["pnl_t2"] = int((tr["target2"] - ea) * lot)
                     tr["pnl_sl"] = int((tr["sl"] - ea) * lot)
+                    tr["premium_source"] = "option_chain"
 
                 # PCR signal
                 if pcr > 1.15:

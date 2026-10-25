@@ -15,6 +15,14 @@ Promotion rules (settings may override):
   PAPER  -> LIVE  : >= 60 paper trades (one per signal), net P&L > 0,
                     profit factor >= 1.3, max drawdown <= 40 % of gross profit
 Settings: ENGINE_PAPER_DEFAULT (set), ENGINE_STAGE_OVERRIDES ({engine: stage}).
+
+Attribution (C-2, 2026-10-13): a paper trade counts toward an engine only when
+its engine is known — named in its own ref (``WAR_ROOM_AUTO:<ENGINE>:<id>``)
+or read from its TradeSignal row. A deleted row, a blank or unrecognised
+source, or a ref that disagrees with its row is UNKNOWN: excluded from every
+engine's record and reported as ``paper["unattributed"]``. It used to default
+to TREND — 12 of TREND's 27 paper trades (₹13,259 of ₹14,902) were deleted
+signals of unknown engine, feeding the PAPER -> LIVE rule.
 """
 from __future__ import annotations
 
@@ -28,6 +36,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 SHADOW, PAPER, LIVE = "SHADOW", "PAPER", "LIVE"
+UNKNOWN = "UNKNOWN"   # attribution could not be established — never an engine
 PAPER_DEFAULT = {"TREND", "SCALP"}
 LOOKBACK_DAYS = 90
 PROMOTE_PAPER = {"n": 30, "pf": 1.2}
@@ -55,8 +64,31 @@ def _signal_record(engine):
             "pf": round(_profit_factor(pnls), 2) if pnls else None}
 
 
+def trade_engine(signal_ref, row_source) -> str:
+    """Engine of a paper trade, or UNKNOWN — never a guess.
+
+    ``row_source`` is the strategy_source of the ref's TradeSignal row (None
+    when the row is gone). An engine named in the ref itself
+    (WAR_ROOM_AUTO:<ENGINE>:<id>) was recorded when the trade was placed and
+    must agree with the row when both exist.
+    """
+    ref = str(signal_ref or "")
+    row = str(row_source or "").strip().upper() or None
+    named = None
+    if ref.startswith("WAR_ROOM_AUTO:"):
+        parts = ref.split(":")
+        named = parts[1].upper() if len(parts) == 3 else None
+        if named not in ENGINES:
+            return UNKNOWN
+    if named and row and named != row:
+        return UNKNOWN
+    eng = named or row
+    return eng if eng in ENGINES else UNKNOWN
+
+
 def _paper_record(engine):
-    """One paper trade per signal (the paper accounts copy each signal)."""
+    """One paper trade per signal (the paper accounts copy each signal);
+    trades of unknown engine are excluded and counted as ``unattributed``."""
     from accounts.signal_grading import signal_id_from_ref
     from accounts.models import TradeSignal
     from autotrade.models import AutoTrade
@@ -69,8 +101,10 @@ def _paper_record(engine):
         if sid and sid not in ids:
             ids[sid] = t
     src = dict(TradeSignal.objects.filter(id__in=list(ids)).values_list("id", "strategy_source"))
+    eng_of = {sid: trade_engine(t.signal_ref, src.get(sid)) for sid, t in ids.items()}
+    unattributed = sum(1 for e in eng_of.values() if e == UNKNOWN)
     pnls = [float(t.net_pnl if t.net_pnl is not None else t.pnl or 0)
-            for sid, t in ids.items() if (src.get(sid) or "TREND") == engine]
+            for sid, t in ids.items() if eng_of[sid] == engine]
     peak = eq = dd = 0.0
     for p in pnls:
         eq += p
@@ -78,15 +112,20 @@ def _paper_record(engine):
         dd = max(dd, peak - eq)
     gross = sum(p for p in pnls if p > 0)
     return {"n": len(pnls), "net": round(sum(pnls)), "pf": round(_profit_factor(pnls), 2) if pnls else None,
-            "max_dd": round(dd), "dd_share": round(dd / gross, 2) if gross else None}
+            "max_dd": round(dd), "dd_share": round(dd / gross, 2) if gross else None,
+            "unattributed": unattributed}
 
 
 def stage_info(engine):
     """{stage, reason, signals, paper, live_ready} for ``engine`` (cached)."""
     eng = (engine or "TREND").upper()
+    if eng == UNKNOWN:        # unattributable signal: graded, never traded
+        return {"engine": eng, "stage": SHADOW, "live_ready": False, "signals": None, "paper": None,
+                "reason": "engine attribution unknown (signal row missing or unreadable) — not traded"}
     overrides = getattr(settings, "ENGINE_STAGE_OVERRIDES", {}) or {}
     paper_default = set(getattr(settings, "ENGINE_PAPER_DEFAULT", PAPER_DEFAULT))
-    key = f"engine_stage:v1:{eng}:{overrides.get(eng, '')}:{eng in paper_default}"
+    # v2: records from before the C-2 attribution fix counted unknown trades as TREND
+    key = f"engine_stage:v2:{eng}:{overrides.get(eng, '')}:{eng in paper_default}"
     if eng in overrides:      # explicit setting wins — no record lookup needed
         return {"engine": eng, "stage": overrides[eng], "reason": "set in ENGINE_STAGE_OVERRIDES",
                 "signals": None, "paper": None, "live_ready": overrides[eng] == LIVE}
@@ -97,7 +136,8 @@ def stage_info(engine):
         sig, paper = _signal_record(eng), _paper_record(eng)
     except Exception as exc:
         logger.warning("engine stage lookup failed for %s: %s", eng, exc)
-        sig, paper = {"n": 0, "avg": None, "pf": None}, {"n": 0, "net": 0, "pf": None, "max_dd": 0, "dd_share": None}
+        sig, paper = ({"n": 0, "avg": None, "pf": None},
+                      {"n": 0, "net": 0, "pf": None, "max_dd": 0, "dd_share": None, "unattributed": None})
 
     live_ready = (paper["n"] >= GO_LIVE["n"] and paper["net"] > 0 and (paper["pf"] or 0) >= GO_LIVE["pf"]
                   and (paper["dd_share"] is not None and paper["dd_share"] <= GO_LIVE["max_dd_share"]))

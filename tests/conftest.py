@@ -174,6 +174,50 @@ def _engine_stages_open_by_default(request):
 
 
 @pytest.fixture(autouse=True)
+def _opening_window_open_by_default(request):
+    """Execution tests run at any clock time; the 09:15–09:55 automated-entry
+    block (buyer_protection.opening_window_gate, 21 Oct 2026) and the matching
+    official-call exclusion are tested with @pytest.mark.opening_window."""
+    if request.node.get_closest_marker("opening_window"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("autotrade.services.buyer_protection.opening_window_gate", return_value=(True, "")), \
+         patch("accounts.official_call._in_opening_window", return_value=False):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _paper_entry_gate_open_by_default(request):
+    """Paper fan-out tests are not about the entry-time gate added 21 Oct 2026
+    (autotrade.tasks._paper_entry_gate: chase + resistance room) — it reads live
+    chain data, which tests must not depend on. Tested with
+    @pytest.mark.paper_entry_gate."""
+    if request.node.get_closest_marker("paper_entry_gate"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("autotrade.tasks._paper_entry_gate", return_value=None):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _order_egress_gate_open_by_default(request):
+    """Tests run with DEBUG off, i.e. as production; live-entry tests are not
+    about the order-IP verification (live_policy.order_egress_block, 25 Oct
+    2026). Tested with @pytest.mark.order_egress_gate."""
+    if request.node.get_closest_marker("order_egress_gate"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("autotrade.services.live_policy.order_egress_block", return_value=""):
+        yield
+
+
+@pytest.fixture(autouse=True)
 def _calibration_gate_open_by_default(request):
     """Execution tests are not about the calibration gate
     (accounts/confidence_calibration.py); it is tested with @pytest.mark.calibration."""
@@ -183,4 +227,31 @@ def _calibration_gate_open_by_default(request):
     from unittest.mock import patch
 
     with patch("accounts.confidence_calibration.should_block", return_value=(False, "test: gate open")):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _exit_monitor_alive_by_default(request):
+    """Entry tests assume the SL/target checker is running; the liveness gate
+    (execution_guard.check_exit_monitor) is tested with @pytest.mark.exit_monitor."""
+    if request.node.get_closest_marker("exit_monitor"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("autotrade.services.execution_guard.check_exit_monitor", return_value=(True, "")):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def _event_gate_clear_by_default(request):
+    """Entry tests must not depend on the seeded event calendar for the day
+    the suite runs; the shared event gate (buyer_protection.event_gate_status)
+    is tested with @pytest.mark.event_gate."""
+    if request.node.get_closest_marker("event_gate"):
+        yield
+        return
+    from unittest.mock import patch
+
+    with patch("autotrade.services.buyer_protection.event_gate_status", return_value=("clear", "")):
         yield

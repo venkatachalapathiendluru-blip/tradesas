@@ -415,3 +415,40 @@ def test_inr_filter_places_can_be_overridden():
     from autotrade.templatetags.pnl_tags import inr
 
     assert inr(1234.567, 2) == "+\u20b91,234.57"
+
+
+@pytest.mark.django_db
+def test_day_by_day_shows_money_invested_and_return(user_and_profile, monkeypatch):
+    """Owner, 21 Oct 2026: "show day-wise profit or loss and how much money
+    invested". Invested = entry × qty summed over the day's closed trades
+    (same base as Signal performance); received = invested + net P&L."""
+    import datetime as dt
+
+    from django.test import RequestFactory
+    from django.utils import timezone
+
+    from accounts.models import Subscription
+    from autotrade import views as at_views
+
+    user, _ = user_and_profile
+    Subscription.objects.create(user=user, plan=Subscription.PLAN_MONTHLY, status="active").activate(
+        Subscription.PLAN_MONTHLY, days=30)
+    now = timezone.now()
+    _make_trade(user, entry="100", status="CLOSED", net_pnl=Decimal("650"), closed_at=now)
+    _make_trade(user, entry="200", status="CLOSED", net_pnl=Decimal("-1300"), closed_at=now)
+    _make_trade(user, entry="50", status="CLOSED", net_pnl=Decimal("325"), closed_at=now - dt.timedelta(days=2))
+
+    captured = {}
+    monkeypatch.setattr(at_views, "render", lambda req, t, ctx: (captured.update(ctx), "ok")[1])
+    request = RequestFactory().get("/autotrade/pnl-book/")
+    request.user = user
+    request.session = {}
+    at_views.portfolio_page(request)
+
+    today, earlier = captured["daily_ledger"][0], captured["daily_ledger"][1]
+    assert today["invested"] == 19500 and today["pnl"] == -650 and today["received"] == 18850
+    assert today["return_pct"] == pytest.approx(-3.3, abs=0.05)
+    assert earlier["invested"] == 3250 and earlier["return_pct"] == 10.0
+    t = captured["daily_ledger_totals"]
+    assert (t["days"], t["trades"], t["invested"], t["pnl"], t["green_days"]) == (2, 3, 22750, -325, 1)
+    assert t["received"] == 22425

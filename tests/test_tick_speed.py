@@ -31,8 +31,14 @@ def test_tick_inside_window_is_flushed_without_a_newer_tick(fresh, monkeypatch):
     upstox_ws._publish_tick("NIFTY", strike=22600, side="pe", ltp=151.5)   # held: inside 100ms
     assert fresh.empty()
     upstox_ws._ensure_flusher_thread()
-    _, payload = fresh.get(timeout=1.0)                                  # trailing flush delivers it
-    assert payload["ltps"]["22600"]["pe"] == 151.5
+    # Trailing flush delivers it. A flusher thread left running by an earlier
+    # test can push its own stale payload into the queue first — skip those.
+    deadline = time.monotonic() + 1.0
+    got = None
+    while got != 151.5 and time.monotonic() < deadline:
+        _, payload = fresh.get(timeout=max(deadline - time.monotonic(), 0.01))
+        got = (payload.get("ltps") or {}).get("22600", {}).get("pe")
+    assert got == 151.5
 
 
 def test_unchanged_spot_is_not_re_sent(fresh):

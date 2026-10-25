@@ -1,0 +1,60 @@
+{% comment %}
+Opening-range width badge — today's 15M opening range (09:15–09:30) vs the
+previous 20 sessions, from /marketdata/api/opening-width/ (same calculation as
+Opening Candle Intelligence and the 2022–26 backtest). Describes the DAY TYPE,
+never a direction. Used by the trade terminal and the War Room.
+Usage: {% include "marketdata/_opening_width_badge.html" with ow_index=index %}
+{% endcomment %}
+<style>
+.ow-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:4px;border:1px solid var(--border,rgba(148,163,184,.2));color:var(--t2,var(--muted,#94a3b8));font-size:10px;cursor:help;white-space:nowrap}
+.ow-badge .ow-v{font-family:var(--mono,'JetBrains Mono',monospace);font-weight:700;color:var(--t1,var(--text,inherit))}
+.ow-badge .ow-st{font-weight:800;letter-spacing:.03em}
+.ow-badge .ow-p{color:var(--t3,var(--muted,#64748b))}
+.ow-badge.narrow{border-color:rgba(245,158,11,.45);background:rgba(245,158,11,.08)}.ow-badge.narrow .ow-st{color:var(--amber-txt,#f59e0b)}
+.ow-badge.wide{border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.08)}.ow-badge.wide .ow-st{color:var(--blue,#3b82f6)}
+.ow-badge.normal .ow-st{color:var(--t1,var(--text,inherit))}
+.ow-badge.old{opacity:.7}
+</style>
+<span id="ow-badge" class="ow-badge" data-index="{{ ow_index|default:'NIFTY' }}" title="Opening range width — loading">Opening 15M <strong class="ow-v">…</strong></span>
+<script>
+(function(){
+  var el=document.getElementById('ow-badge');if(!el)return;
+  var idx=el.getAttribute('data-index')||'NIFTY',timer=null;
+  function hm(iso){return iso?iso.slice(11,16):'09:30';}
+  function dm(iso){var m=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];return +iso.slice(8,10)+' '+m[+iso.slice(5,7)-1];}
+  function render(d){
+    var w=d.width,b={};(d.buckets||[]).forEach(function(x){b[x.bucket.split(' ')[0]]=x;});
+    el.className='ow-badge';
+    if(!w){
+      var forming=d.is_today&&d.status!=='VALID';
+      el.innerHTML='Opening 15M <strong class="ow-v">'+(forming?'forming · ready '+hm(d.ready_at):'ready 09:30')+'</strong>';
+      el.title=forming?'Today\'s 15-minute opening candle closes at 09:30 IST.'
+        :'Today\'s 15-minute opening range appears at 09:30 IST.'+(d.reason?' ('+d.reason+')':'');
+      return;
+    }
+    var key=w.state==='NARROW'?'narrow':w.state==='WIDE'?'wide':'middle',bk=b[key];
+    var lbl=w.state==='NARROW'?'NARROW · quieter day likely':w.state==='WIDE'?'WIDE · active day likely':'NORMAL';
+    el.classList.add(w.state.toLowerCase());if(!d.is_today)el.classList.add('old');
+    el.innerHTML='Opening 15M'+(d.is_today?'':' ('+dm(d.date)+')')+' <strong class="ow-v">'+Math.round(w.range)+' pts</strong>'+
+      ' <span class="ow-st">'+lbl+'</span> <span class="ow-p">'+w.pct+'th pct</span>';
+    el.title='15M opening range '+Math.round(w.range)+' pts on '+dm(d.date)+' — wider than '+w.pct+'% of the previous '+w.n+
+      ' sessions (their median: '+Math.round(w.median_prev)+' pts).'+
+      (bk?'\nBacktest 2022–26 ('+d.index+', '+bk.n+' such days): rest of the day moved a median ×'+bk.median_ratio+
+          ' of a normal range ('+bk.median_rest_pts+' pts) and was bigger than usual on '+bk.expanded_pct+'% of days.':'')+
+      '\nNarrow < 30th pct, wide ≥ 70th pct. Day type only — the direction is still a coin flip.';
+  }
+  function schedule(d){
+    clearTimeout(timer);
+    /* fast while today's candle is forming, slow once it is known */
+    timer=setTimeout(load,d&&d.is_today&&d.status!=='VALID'?30e3:d&&d.is_today?600e3:120e3);
+  }
+  function load(){
+    fetch('/marketdata/api/opening-width/?index='+encodeURIComponent(idx),{credentials:'same-origin'})
+      .then(function(r){return r.ok?r.json():Promise.reject(r.status);})
+      .then(function(d){render(d);schedule(d);})
+      .catch(function(){schedule(null);});
+  }
+  window.loadOpeningWidth=load;
+  load();
+})();
+</script>

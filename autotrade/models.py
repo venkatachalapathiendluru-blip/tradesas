@@ -235,6 +235,23 @@ class AutoTradeProfile(models.Model):
         help_text="Reason trading is paused (auto-set when limits hit)",
     )
 
+    # ── Day-end handling ──────────────────────────────────────────────────────
+    # carry_forward=True: this user's positions are NOT force-closed by
+    # eod_close_all — they are held past the session. (A live MIS position is
+    # still squared off by the broker at its own cutoff; carry-forward is only
+    # guaranteed for paper and NRML positions.)
+    carry_forward = models.BooleanField(
+        default=False,
+        help_text="Hold positions past the session instead of auto-closing at 3:24 PM",
+    )
+    # Set when the user cancels the 10-second "closing all positions" popup.
+    # eod_close_all leaves that user's positions alone for the rest of the day.
+    eod_close_skip_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Date on which the user cancelled the EOD auto-close",
+    )
+
     def reset_daily_pnl_if_needed(self):
         today = timezone.now().date()
         if self.pnl_reset_date != today:
@@ -414,7 +431,7 @@ class AutoTrade(models.Model):
     lot_size = models.IntegerField(default=65)
     quantity = models.IntegerField(default=65)  # lots × lot_size
 
-    # MIS = intraday, force-squared by eod_close_all at 3:28 PM.
+    # MIS = intraday, force-squared by eod_close_all at 3:24 PM.
     # NRML = overnight carry (Night Plan swing trades) — exempt from EOD
     # close and the intraday time-stop; broker DAY SL orders die at close,
     # so monitor_positions enforces the SL in software from the next session.
@@ -658,6 +675,22 @@ class AutoTrade(models.Model):
         """
         self.net_pnl = self.derived_net_pnl()
         return float(self.net_pnl)
+
+    def pnl_entry_price(self) -> float:
+        """Entry price realized P&L is measured from.
+
+        A live trade's ``entry_price`` is the quote the decision was taken
+        at; what was actually paid is the broker's average fill
+        (``fill_price_actual``, set by verify_pending_fills). P&L — and so
+        the daily loss limit — is measured from the fill once the broker has
+        confirmed it, so entry slippage is not left out. Without a confirmed
+        fill (and for paper trades, whose entry_price IS the simulated fill)
+        it falls back to ``entry_price``; live_policy refuses new live
+        entries while P&L was booked on that unconfirmed basis.
+        """
+        if not self.paper_trade and self.fill_price_actual is not None and float(self.fill_price_actual) > 0:
+            return float(self.fill_price_actual)
+        return float(self.entry_price or 0)
 
     def remaining_open_qty(self) -> int:
         """Open quantity still held by this position.

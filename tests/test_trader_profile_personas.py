@@ -66,7 +66,7 @@ def _run_paper_fanout(sig, ltp=112.0):
     from autotrade import tasks
 
     with patch.object(tasks, "_quote_from_paper_cache",
-                      return_value=(ltp, {"identity_verified": True})), patch(
+                      return_value=(ltp, {"identity_verified": True, "provenance": "REAL_LIVE"})), patch(
         "autotrade.services.engine_weights.get_engine_weight",
         return_value={"weight": 1.0, "reason": "test"},
     ):
@@ -282,14 +282,12 @@ class TestNotificationPersonas:
             assert on_commit.call_count == 1
         finally:
             for fn in (sigmod.create_default_autotrade_profile,
-                       sigmod.enable_futures_execution_on_deploy,
                        sigmod.dispatch_opted_in_signal_sources,
                        sigmod.queue_trade_order_alert):
                 post_save.disconnect(fn)
             from autotrade.models import AutoTrade, StrategyDeployment
             from accounts.models import TradeSignal
             post_save.disconnect(sigmod.create_default_autotrade_profile, sender=User)
-            post_save.disconnect(sigmod.enable_futures_execution_on_deploy, sender=StrategyDeployment)
             post_save.disconnect(sigmod.dispatch_opted_in_signal_sources, sender=TradeSignal)
             post_save.disconnect(sigmod.queue_trade_order_alert, sender=AutoTrade)
 

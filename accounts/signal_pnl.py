@@ -88,3 +88,32 @@ def pnl_basis(entry_lo, entry_hi, exit_price, stored_pnl=None):
     if pnl is not None and display_pnl(stored_pnl if stored_pnl is not None else pnl) is None:
         text += "  (hidden: beyond the 200% display limit)"
     return text
+
+
+# ── Points (premium points gained / lost) ────────────────────────────────────
+# What traders say: "entered 100, target 155 → +55 points". Same entry as the
+# P&L % above (range midpoint for signals; the actual fill for trades), so
+# points and % always agree. Points are per unit of premium; × lot size = ₹.
+
+def points(entry, price):
+    """price − entry, rounded to 2 dp; None when either is missing / entry ≤ 0."""
+    e, p = _num(entry), _num(price)
+    if e is None or p is None or e <= 0 or p < 0:
+        return None
+    return round(p - e, 2)
+
+
+def signal_points(entry_lo, entry_hi, price):
+    """Points from a signal's planned entry (range midpoint) to ``price`` —
+    its exit, a target or the stop."""
+    return points(entry_mid(entry_lo, entry_hi), price)
+
+
+def fmt_points(pts, unit=True):
+    """'+55 pts' / '+12.5 pts' / '−20 pts' (true minus sign); '' for None."""
+    if pts is None:
+        return ""
+    v = round(float(pts), 2)
+    body = f"{abs(v):.2f}".rstrip("0").rstrip(".") or "0"
+    sign = "+" if v > 0 else ("−" if v < 0 else "")
+    return f"{sign}{body}{' pts' if unit else ''}"

@@ -480,7 +480,7 @@
         </div>
         <div class="pnl-kpi">
           <div class="pnl-kpi-v" style="color:{% if stats.running_pnl >= 0 %}#4ade80{% else %}#f87171{% endif %}">{% if stats.running_pnl >= 0 %}+{% endif %}₹{{ stats.running_pnl|floatformat:0 }}</div>
-          <div class="pnl-kpi-l">Running P&L</div>
+          <div class="pnl-kpi-l" title="Marked at the last quote — not an executable price">Running P&L · indicative</div>
         </div>
         <div class="pnl-kpi">
           <div class="pnl-kpi-v" style="color:light-dark(#1D4ED8,#60a5fa)">{{ stats.active_deps }}</div>
@@ -587,7 +587,7 @@
       <div class="gw-sum-val blue">₹{{ paper_stats.invested|default:"0"|floatformat:0 }}</div>
     </div>
     <div class="gw-sum-item">
-      <div class="gw-sum-label">Running P&L</div>
+      <div class="gw-sum-label" title="Marked at the last quote — not an executable price">Running P&L · indicative</div>
       <div class="gw-sum-val {% if paper_stats.running_pnl >= 0 %}profit{% else %}loss{% endif %}">
         {% if paper_stats.running_pnl >= 0 %}+{% endif %}₹{{ paper_stats.running_pnl|floatformat:0 }}
       </div>
@@ -920,7 +920,9 @@ function getCookie(n){let v=document.cookie.match("(^|;) ?"+n+"=([^;]*)(;|$)");r
 fetch('/marketdata/api/kpi/').then(r=>r.json()).then(d=>{
   if(d.nifty_spot){const v=parseFloat(d.nifty_spot);document.getElementById('mktN').textContent='₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});}
   if(d.sensex_spot){const v=parseFloat(d.sensex_spot);document.getElementById('mktS').textContent='₹'+v.toLocaleString('en-IN',{maximumFractionDigits:2});}
-  if(d.vix){const v=parseFloat(d.vix);document.getElementById('mktV').textContent=v.toFixed(2);document.getElementById('mktVc').style.color=v<15?'#4ade80':v<20?'#f59e0b':'#f87171';}
+  // Only a current VIX (vix_status 'available') is a number with a low/high colour.
+  if(d.vix_status==='available'&&d.vix>0){const v=parseFloat(d.vix);document.getElementById('mktV').textContent=v.toFixed(2);document.getElementById('mktVc').style.color=v<15?'#4ade80':v<20?'#f59e0b':'#f87171';}
+  else{document.getElementById('mktV').textContent='N/A';document.getElementById('mktV').title='India VIX '+(d.vix_status||'unavailable');}
 }).catch(()=>{});
 </script>
 {% endblock %}

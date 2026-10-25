@@ -1,21 +1,22 @@
 """
 strategy/futures_runner.py
 
-Futures Strategy Plugin Runner.
+Strategy Plugin Runner for OPTION bots (module name kept for imports).
 
-Bridges the gap between BaseStrategy plugins (ORB, VWAP, Wyckoff, SmartMoney)
-and the FuturesExecutor. Called every 5 minutes by run_algo_engine.
+Bridges BaseStrategy plugins (ORB, VWAP, Wyckoff, SmartMoney) and option
+execution. Called every 5 minutes by run_algo_engine. Futures trading was
+removed on 20 Oct 2026 (option-buyer platform): FUTURES_L/S and CUSTOM
+deployments are no longer evaluated and nothing here opens a futures position.
 
 Execution flow:
-    1. Load all StrategyDeployment records with strategy_type in
-       (FUTURES_L, FUTURES_S, CUSTOM) and state in (WAITING, RUNNING).
+    1. Load StrategyDeployment records with an option strategy_type
+       (CE_BUY, PE_BUY; STRADDLE/STRANGLE signal-only) in WAITING/RUNNING.
     2. For each deployment, resolve the assigned strategy plugin from
        the strategy_plugin field (e.g. "orb", "vwap_cross", "wyckoff").
     3. Build market_data dict: spot, VIX, PCR, VPIE, MSE, 5m candles.
     4. Call plugin.generate_signal(market_data) → SignalResult.
-    5. If actionable: call futures_executor.execute_futures_signal().
-    6. Update deployment state: WAITING → RUNNING (position opened),
-       RUNNING → check open position for exit.
+    5. If actionable: buy the option (_execute_option_signal).
+    6. Exits are owned by monitor_positions (AutoTrade SL/target/EOD).
 
 Design:
     - No strategy plugin imports Django models.
@@ -150,16 +151,13 @@ def run_all_futures_strategies() -> str:
 
     deployments = list(
         StrategyDeployment.objects.filter(
-            strategy_type__in=[
-                "FUTURES_L", "FUTURES_S", "CUSTOM",
-                "CE_BUY", "PE_BUY", "STRADDLE", "STRANGLE",
-            ],
+            strategy_type__in=["CE_BUY", "PE_BUY", "STRADDLE", "STRANGLE"],
             state__in=["WAITING", "RUNNING"],
         ).select_related("user__autotrade_profile")
     )
 
     if not deployments:
-        return "no active futures strategy deployments"
+        return "no active option bot deployments"
 
     executed = 0
     skipped = 0
@@ -174,7 +172,7 @@ def run_all_futures_strategies() -> str:
         except Exception as exc:
             logger.error("[FUTURES RUNNER] Error for deployment %d: %s", dep.id, exc)
 
-    return f"futures strategies: {executed} executed, {skipped} skipped"
+    return f"option bots: {executed} executed, {skipped} skipped"
 
 
 def _record_dep_status(dep, plugin_name: str, actionable: bool, rationale: str):
@@ -201,7 +199,7 @@ def _record_dep_status(dep, plugin_name: str, actionable: bool, rationale: str):
 
 def _process_deployment(dep, plugins: dict) -> bool:
     """Process a single StrategyDeployment. Returns True if a trade was placed."""
-    from autotrade.models import FuturesPosition, AutoTradeProfile
+    from autotrade.models import AutoTradeProfile
 
     user = dep.user
     try:
@@ -209,14 +207,9 @@ def _process_deployment(dep, plugins: dict) -> bool:
     except AutoTradeProfile.DoesNotExist:
         return False
 
-    # CE_BUY / PE_BUY deployments are OPTION bots (Algo Vault "Option Buy"
-    # algos). They buy options, not futures — so they must not be gated by
-    # futures_enabled, and their trades live in AutoTrade (monitored by
-    # monitor_positions), not FuturesPosition.
+    # CE_BUY / PE_BUY deployments buy options; their trades live in AutoTrade
+    # (monitored by monitor_positions). STRADDLE/STRANGLE are signal-only.
     is_option_bot = dep.strategy_type in ("CE_BUY", "PE_BUY")
-
-    if not is_option_bot and not profile.futures_enabled:
-        return False
 
     if is_option_bot:
         from autotrade.models import AutoTrade
@@ -232,18 +225,6 @@ def _process_deployment(dep, plugins: dict) -> bool:
                 dep.state = "WAITING"
                 dep.save(update_fields=["state"])
             return False
-        open_pos = None
-    else:
-        # Check if there's already an open position for this deployment
-        open_pos = FuturesPosition.objects.filter(
-            user=user, status="OPEN",
-            strategy_name__startswith=f"dep:{dep.id}:"
-        ).first()
-
-    if open_pos:
-        # Position is open — check if it should be closed by strategy exit rules
-        _check_strategy_exit(dep, open_pos, plugins)
-        return False
 
     # Resolve plugin
     plugin_name = _resolve_plugin_name(dep)
@@ -258,6 +239,15 @@ def _process_deployment(dep, plugins: dict) -> bool:
     # Build market data
     index = dep.index or "NIFTY"
     instrument = getattr(dep, "futures_instrument", None) or f"{index}_FUT"
+    from autotrade.futures_config import ALL_INSTRUMENTS
+
+    if instrument not in ALL_INSTRUMENTS:
+        # A basket "index" (MULTI, STOCKS, IT STOCKS, NIFTY MIDCAP) has no
+        # contract; get_futures_config used to swap in NIFTY_FUT defaults
+        # (16 Oct: 76 warnings every 5 min from 19 such paper deployments).
+        _record_dep_status(dep, plugin_name, False,
+                           f"no tradable contract for '{index}' — pick a single index for this bot")
+        return False
     market_data = _build_market_data(index, instrument)
     if not market_data.get("spot"):
         return False
@@ -287,41 +277,31 @@ def _process_deployment(dep, plugins: dict) -> bool:
     except Exception:
         pass  # validate_entry is optional
 
+    # Event protection (shared gate; fails closed) — option and futures bots
+    from autotrade.services.buyer_protection import event_entry_gate
+
+    _ev_ok, _ev_reason = event_entry_gate()
+    if not _ev_ok:
+        _record_dep_status(dep, plugin_name, False, _ev_reason)
+        return False
+
+    # Option-SELLING bots (straddle / strangle / iron condor) have no executor:
+    # they used to fall through to the futures executor and book a SHORT
+    # NIFTY_FUT "entered" at the condor credit (₹54.13) and exited at ~22,500
+    # (FuturesPosition #1–#4). Keep evaluating and showing the signal; never
+    # open a position until a real multi-leg paper executor exists.
+    if dep.strategy_type in ("STRADDLE", "STRANGLE"):
+        _record_dep_status(dep, plugin_name, False,
+                           "signal only — option-selling (straddle/condor) bots are not executed yet "
+                           f"(multi-leg execution not implemented): {getattr(signal, 'rationale', '')}"[:160])
+        return False
+
     # Option bots execute as ATM option buys, not futures positions
     if is_option_bot:
         return _execute_option_signal(dep, signal, market_data, profile, plugin_name)
 
-    # Override signal index with deployment index
-    signal.index = index
-    signal.meta = signal.meta or {}
-    signal.meta["futures_instrument"] = instrument
-    signal.meta["deployment_id"] = dep.id
-
-    # Inject deployment ID into strategy_name for tracking
-    original_rationale = signal.rationale or plugin_name
-    signal.rationale = f"dep:{dep.id}:{original_rationale}"[:100]
-
-    # Execute via futures executor
-    from autotrade.services.futures_executor import execute_futures_signal
-    lots = getattr(dep, "futures_lots", None) or profile.futures_lots or dep.multiplier or 1
-
-    # A paper deployment must never reach the broker, whatever the profile's
-    # futures_paper_mode says — the executor otherwise decides live/paper from
-    # the profile alone (2026-10-09, before deploying all algos in paper).
-    success, msg, pos_id = execute_futures_signal(
-        signal, user, profile, override_lots=lots, force_paper=bool(dep.paper_mode)
-    )
-
-    if success:
-        dep.state = "RUNNING"
-        dep.save(update_fields=["state"])
-        logger.info(
-            "[FUTURES RUNNER] dep=%d plugin=%s → pos=%s msg=%s",
-            dep.id, plugin_name, pos_id, msg,
-        )
-        return True
-
-    logger.debug("[FUTURES RUNNER] dep=%d not executed: %s", dep.id, msg)
+    # No other executor: futures trading was removed (20 Oct 2026).
+    _record_dep_status(dep, plugin_name, False, "not executed — only option bots run on this platform")
     return False
 
 
@@ -583,42 +563,6 @@ def _execute_option_signal(dep, signal, market_data, profile, plugin_name) -> bo
     return True
 
 
-def _check_strategy_exit(dep, pos, plugins: dict) -> None:
-    """Ask the plugin if the open position should be exited."""
-    from autotrade.services.futures_orders import get_futures_ltp
-    from autotrade.services.futures_executor import close_futures_position
-
-    plugin_name = _resolve_plugin_name(dep)
-    plugin = plugins.get(plugin_name)
-    if not plugin:
-        return
-
-    ltp = get_futures_ltp(pos.instrument, instrument_key=pos.instrument_key or "")
-    if not ltp:
-        return
-
-    position_dict = {
-        "instrument": pos.instrument,
-        "direction": pos.direction,
-        "entry_price": float(pos.entry_price),
-        "current_ltp": ltp,
-        "unrealized_pnl": float(pos.unrealized_pnl),
-        "vpie": _get_vpie(dep.index or "NIFTY"),
-    }
-
-    try:
-        exit_rules = plugin.get_exit_rules(position_dict)
-    except Exception:
-        return
-
-    if exit_rules.get("exit_now"):
-        reason = exit_rules.get("exit_reason", "STRATEGY_EXIT")
-        close_futures_position(pos, exit_reason=reason[:16], exit_price=float(ltp))
-        dep.state = "WAITING"
-        dep.save(update_fields=["state"])
-        logger.info("[FUTURES RUNNER] Strategy exit dep=%d pos=%d reason=%s", dep.id, pos.id, reason)
-
-
 def _resolve_plugin_name(dep) -> str:
     """
     Determine which plugin to use for a deployment.
@@ -725,16 +669,8 @@ def _build_market_data(index: str, instrument: str) -> dict:
         except Exception:
             pass
 
-    else:
-        # Stock futures / MCX / Currency — get LTP from Upstox market-quotes
-        try:
-            from autotrade.services.futures_orders import get_futures_ltp
-            ltp = get_futures_ltp(instrument, instrument_key="")
-            if ltp:
-                data["spot"] = float(ltp)
-                data["atm"] = int(ltp)
-        except Exception as exc:
-            logger.debug("[FUTURES RUNNER] LTP fetch failed for %s: %s", instrument, exc)
+    # Other instruments (stock futures / MCX / currency) get no spot: only
+    # index option bots run since futures trading was removed (20 Oct 2026).
 
     # VIX always from Redis (useful context for all instruments)
     try:
@@ -747,7 +683,95 @@ def _build_market_data(index: str, instrument: str) -> dict:
     # 5m candles — instrument-aware
     data["candles_5m"] = _get_5m_candles(index, instrument)
 
+    if category == "index":
+        _fill_live_context(data, index)
+
     return data
+
+
+def _fill_live_context(data: dict, index: str) -> None:
+    """Real inputs the plugins expect but never received (16 Oct 2026): nothing
+    wrote ``vpie:/mse:/wyckoff:<INDEX>`` or ``vix_value``, so VWAP/volume-profile
+    bots could never fire and every bot saw VIX 15.0."""
+    # Volume profile (POC/VAH/VAL) from the VPIE engine itself.
+    if not data.get("vpie"):
+        try:
+            from marketdata.services.volume_profile_engine import get_vpie_result
+
+            v = get_vpie_result(index)
+            if v and v.get("has_data"):
+                data["vpie"] = dict(v)
+        except Exception as exc:
+            logger.debug("[FUTURES RUNNER] VPIE unavailable for %s: %s", index, exc)
+    # VWAP from the futures contract's volume, shifted by the current basis so
+    # spot-denominated plugins compare like with like (index spot has no volume).
+    try:
+        vp = dict(data.get("vpie") or {})
+        if not vp.get("vwap"):
+            vw = _basis_adjusted_vwap(data.get("candles_5m") or [], float(data.get("spot") or 0))
+            if vw:
+                vp.update(vw)
+                data["vpie"] = vp
+    except Exception as exc:
+        logger.debug("[FUTURES RUNNER] VWAP unavailable for %s: %s", index, exc)
+    # Opening range (09:15–09:30) for ORB — it read mse["or_high"/"or_low"],
+    # which nothing wrote, so ORB bots could never fire.
+    try:
+        mse = dict(data.get("mse") or {})
+        if not mse.get("or_high"):
+            orng = _opening_range(data.get("candles_5m") or [], float(data.get("spot") or 0))
+            if orng:
+                mse.update(orng)
+                data["mse"] = mse
+    except Exception as exc:
+        logger.debug("[FUTURES RUNNER] opening range unavailable for %s: %s", index, exc)
+    # VIX: the chain's current reading only; otherwise keep the default and say so.
+    try:
+        from optionchain import data_cache as _dc
+        from optionchain import vix as _vixmod
+
+        v, st = _vixmod.for_decision(_dc.get(index), float(data.get("vix") or 15.0))
+        data["vix"] = v
+        data["vix_available"] = st == _vixmod.AVAILABLE
+    except Exception:
+        data["vix_available"] = False
+
+
+def _opening_range(candles: list, spot: float) -> dict:
+    """{"or_high", "or_low"} of the three 5m bars 09:15/09:20/09:25, in spot
+    terms (minus the latest futures−spot basis). {} until all three exist."""
+    first = [c for c in candles if any(f"{t}:00" in str(c.get("time", "")) for t in ("09:15", "09:20", "09:25"))]
+    if len(first) < 3 or spot <= 0 or not candles:
+        return {}
+    basis = float(candles[-1]["close"]) - spot
+    return {"or_high": round(max(float(c["high"]) for c in first) - basis, 2),
+            "or_low": round(min(float(c["low"]) for c in first) - basis, 2),
+            "or_source": "futures_5m_basis_adjusted"}
+
+
+def _basis_adjusted_vwap(candles: list, spot: float) -> dict:
+    """{"vwap", "std_dev", "vwap_source"} from volume-bearing 5m futures bars,
+    expressed in spot terms (minus the latest futures−spot basis). {} if the
+    candles carry no volume or there is no spot."""
+    import math
+
+    from strategy.plugins.utils import vwap_from_candles
+
+    bars = [c for c in candles if float(c.get("volume") or 0) > 0]
+    if not bars or spot <= 0:
+        return {}
+    vwap = vwap_from_candles(bars)
+    if not vwap:
+        return {}
+    num = den = 0.0
+    for c in bars:
+        tp = (float(c["high"]) + float(c["low"]) + float(c["close"])) / 3
+        vol = float(c["volume"])
+        num += vol * (tp - vwap) ** 2
+        den += vol
+    basis = float(bars[-1]["close"]) - spot
+    return {"vwap": round(vwap - basis, 2), "std_dev": round(math.sqrt(num / den), 2) if den else 0.0,
+            "vwap_source": "futures_5m_basis_adjusted"}
 
 
 def _get_5m_candles(index: str, instrument: str = "") -> list:

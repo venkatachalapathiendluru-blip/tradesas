@@ -56,7 +56,7 @@ def _state(day, hh, mm, spot, freshness="FRESH"):
 def _user(name="hist_trader"):
     from django.contrib.auth.models import User
 
-    return User.objects.create_user(name, password="x")
+    return User.objects.create_user(name, password="x", is_staff=True)  # CAI is staff-only
 
 
 def _trade(user, day, symbol, points=FALLING, *, seed_state=True, stale=False, **over):

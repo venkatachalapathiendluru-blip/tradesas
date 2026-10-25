@@ -1,8 +1,8 @@
-{% load pnl_tags %}
+{% load pnl_tags points_tags %}
 {% comment %}
 Shared trade table — the same columns everywhere (P&L Book renders the same
 layout from /autotrade/api/order-history/): Opened · Contract · Qty · Buy price
-· Closed · Sell price · Spent · Received · P&L · Status.
+· Closed · Sell price (+ points) · Spent · Received · P&L · Status.
 Context: tt_groups = [{label, is_today, pnl, trades: [_trade_row(...)]}],
          tt_empty  = message when there is nothing to show.
 Trades that carry order legs (Orders page) expand to show each leg.
@@ -55,7 +55,7 @@ table.tt-legtbl{width:100%;border-collapse:collapse;font-size:12px}
       <td class="r mono">{{ t.qty }}</td>
       <td class="r mono">₹{{ t.entry_price|floatformat:2 }}</td>
       <td class="mono">{% if t.exit_time %}{{ t.exit_time }}{% elif t.is_open %}<span class="flat">still open</span>{% else %}—{% endif %}</td>
-      <td class="r mono">{% if t.exit_price is not None %}₹{{ t.exit_price|floatformat:2 }}{% if t.is_open %}<span class="sm">live</span>{% endif %}{% else %}—{% endif %}</td>
+      <td class="r mono">{% if t.exit_price is not None %}₹{{ t.exit_price|floatformat:2 }}<span class="sm">{% pts t.entry_price t.exit_price %}</span>{% if t.is_open %}<span class="sm">live</span>{% endif %}{% else %}—{% endif %}</td>
       <td class="r mono">{{ t.spent|rupees }}</td>
       <td class="r mono">{% if t.received is not None %}{{ t.received|rupees }}{% else %}<span class="flat">—</span>{% endif %}</td>
       <td class="r">{% if t.pnl is not None %}<span class="tt-pnl {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% else %}flat{% endif %}">{{ t.pnl|inr }}</span>{% if t.pnl_pct is not None %}<span class="sm {% if t.pnl > 0 %}up{% elif t.pnl < 0 %}dn{% endif %}">{% if t.pnl_pct > 0 %}+{% endif %}{{ t.pnl_pct }}%</span>{% endif %}{% if t.is_open %}<span class="sm">running</span>{% endif %}{% if t.peak_pnl %}<span class="sm" title="Best open profit this trade reached before it closed">best {{ t.peak_pnl|inr }}</span>{% endif %}{% else %}<span class="flat">—</span>{% endif %}</td>

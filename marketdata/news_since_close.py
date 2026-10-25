@@ -26,6 +26,10 @@ MAX_STORIES = 40
 LEAN_MIN_SHARE = 0.20    # same rule as news_flow.FLOW_MIN_EDGE_SHARE
 LEAN_MIN_EDGE = 2.5      # one strong story's worth
 GAP_CUE_PCT = 0.2        # overnight_monitor.FAVOUR_PCT
+# A story in the last minutes of the session is barely in the closing price:
+# 21 Oct 2026, "ship attacked near the Strait of Hormuz" (15:26, impact 70)
+# fell 4 min before the close and was left out of the next open's read.
+LATE_SESSION_MIN = 15
 
 # Recaps of the session that just closed ("Market wrap: top gainers", "Sensex,
 # Nifty rebound 1%", "Rupee posts weekly fall") describe moves already in the
@@ -162,7 +166,7 @@ def build(now=None, index="NIFTY", force=False):
 
     now = (now or _dt.datetime.now(IST)).astimezone(IST)
     start, end, mode = window_for(now)
-    key = f"news_since_close:v4:{_vgen()}:{index}:{start:%Y%m%d}:{mode}"
+    key = f"news_since_close:v5:{_vgen()}:{index}:{start:%Y%m%d}:{mode}"
     hit = None if force else cache.get(key)
     if hit and (mode == "OPENED"            # the pre-open window is fixed once the market opens
                 or (now - hit["built_at"]).total_seconds() < CACHE_TTL):
@@ -173,7 +177,8 @@ def build(now=None, index="NIFTY", force=False):
 
     from marketdata.news_verdict import effective_for_item
 
-    rows = (NewsFlowItem.objects.filter(published_at__gte=start, published_at__lt=end)
+    late_from = start - _dt.timedelta(minutes=LATE_SESSION_MIN)
+    rows = (NewsFlowItem.objects.filter(published_at__gte=late_from, published_at__lt=end)
             .select_related("verdict").order_by("published_at"))
     seen, stories = set(), []
     for it in rows.iterator():
@@ -229,7 +234,8 @@ def build(now=None, index="NIFTY", force=False):
         p = a["published_at"].astimezone(IST)
         days[p.date()].append({
             "title": a["title"], "url": a["url"], "source": a["source"],
-            "time": p.strftime("%H:%M"), "sentiment": a["sentiment"],
+            "time": p.strftime("%H:%M") + (" · before the close" if p < start else ""),
+            "sentiment": a["sentiment"],
             "score": a["score"], "impact": a["impact"],
             "claude_note": a.get("claude_note") or "",
             "what": ", ".join([LABELS.get(c, c.replace("_", " ").title()) for c in a["categories"][:2]]
@@ -270,6 +276,196 @@ def build(now=None, index="NIFTY", force=False):
     }
     try:
         cache.set(key, out, 60 * 60 * 24 * 4)
+    except Exception:
+        pass
+    return out
+
+
+# ── "Yesterday close → today close" day-window card (2026-10-13) ─────────────
+# A fixed window: news published after the previous session's close up to the
+# close of today's session, plus how the market actually moved in that window
+# and whether it followed the news lean. Additive — the close→open card above is
+# untouched. Counts cover every market-relevant story (so the ▲/▼ tallies read
+# like the feed); the lean is computed from the strong (major) stories only.
+
+DAY_WINDOW_TTL = 90          # live NIFTY move refreshes within 90 s
+FLAT_DAY_BAND = 0.15         # % — a move this small is "flat", whatever the lean
+
+VERDICT_LABEL = {
+    "PENDING": "Open pending",
+    "FLAT": "Flat effect",
+    "ALIGNED": "News followed",
+    "CONFLICT": "News ignored",
+    "MIXED": "Mixed cues",
+}
+
+
+def day_window(now):
+    """(start, end) of the day card window in IST.
+
+    Trading day → previous session's 15:30 close → today's 15:30 close.
+    Weekend/holiday → last closed session's 15:30 → next session's 15:30.
+    """
+    from marketdata.holidays import is_trading_day
+    from marketdata.overnight_monitor import IST, last_india_close
+
+    now = now.astimezone(IST)
+    day = now.date()
+
+    def next_close(d):
+        x = d
+        for _ in range(60):
+            if is_trading_day(x):
+                return IST.localize(_dt.datetime.combine(x, _dt.time(15, 30)))
+            x += _dt.timedelta(days=1)
+
+    if is_trading_day(day):
+        prev = day - _dt.timedelta(days=1)
+        for _ in range(400):
+            if is_trading_day(prev):
+                break
+            prev -= _dt.timedelta(days=1)
+        start = IST.localize(_dt.datetime.combine(prev, _dt.time(15, 30)))
+        return start, next_close(day)
+    return last_india_close(now), next_close(day)
+
+
+def _day_move(now, end, index):
+    """NIFTY's move (prev close → now/close) for the day window, or None."""
+    from marketdata.holidays import is_trading_day
+    from marketdata.overnight_monitor import IST
+
+    now = now.astimezone(IST)
+    day = now.date()
+    trading = is_trading_day(day)
+    live = trading and _dt.time(9, 15) <= now.time() < _dt.time(15, 30)
+    closed = trading and now.time() >= _dt.time(15, 30)
+    if not (live or closed):
+        return None
+    try:
+        from optionchain.data_cache import get as _dc
+
+        _n = _dc(index) or {}
+        cp = _n.get("change_pct")
+        if _n.get("spot") and cp is not None:
+            return round(float(cp), 2)
+    except Exception:
+        pass
+    if closed:
+        try:
+            from marketdata.open_outlook_log import session_prices
+
+            p = session_prices(index, end.date())
+            if p and p.get("prev_close"):
+                return round((p["close"] / p["prev_close"] - 1) * 100, 2)
+        except Exception:
+            pass
+    return None
+
+
+def session_verdict(lean, move_pct, flat=FLAT_DAY_BAND):
+    """Did the day follow the news lean? PENDING/FLAT/ALIGNED/CONFLICT/MIXED."""
+    if move_pct is None:
+        return {
+            "verdict": "PENDING", "verdict_label": VERDICT_LABEL["PENDING"], "verdict_css": "warn",
+            "read": {"direction": "PENDING",
+                     "text": "Market hasn't opened yet — the count since yesterday's close is live; the effect lands as the session trades."},
+        }
+    if abs(move_pct) < flat:
+        return {
+            "verdict": "FLAT", "verdict_label": VERDICT_LABEL["FLAT"], "verdict_css": "warn",
+            "read": {"direction": "FLAT",
+                     "text": f"NIFTY {move_pct:+.2f}% — flat despite a {lean.lower() if lean in ('BULLISH', 'BEARISH') else 'news'} lean. Headlines are background noise until a real break."},
+        }
+    if lean in ("BULLISH", "BEARISH"):
+        hit = (lean == "BEARISH" and move_pct < 0) or (lean == "BULLISH" and move_pct > 0)
+        if hit:
+            return {
+                "verdict": "ALIGNED", "verdict_label": VERDICT_LABEL["ALIGNED"],
+                "verdict_css": "up" if lean == "BULLISH" else "dn",
+                "read": {"direction": lean,
+                         "text": f"NIFTY {move_pct:+.2f}% — {lean.lower()} news followed through today. The lean proved out; respect the move, don't chase."},
+            }
+        return {
+            "verdict": "CONFLICT", "verdict_label": VERDICT_LABEL["CONFLICT"], "verdict_css": "warn",
+            "read": {"direction": lean,
+                     "text": f"NIFTY {move_pct:+.2f}% against a {lean.lower()} lean — headlines were noise today and the market ignored them."},
+        }
+    return {
+        "verdict": "MIXED", "verdict_label": VERDICT_LABEL["MIXED"], "verdict_css": "warn",
+        "read": {"direction": "MIXED",
+                 "text": f"News carried no single lean, yet NIFTY moved {move_pct:+.2f}% — other drivers set today's tone."},
+    }
+
+
+def build_day(now=None, index="NIFTY", force=False, move_pct=None):
+    """Yesterday close → today close: counts + lean + how the market followed."""
+    from marketdata.overnight_monitor import IST
+
+    now = (now or _dt.datetime.now(IST)).astimezone(IST)
+    start, end = day_window(now)
+    key = f"news_day:v2:{_vgen()}:{index}:{start:%Y%m%d}:{end:%Y%m%d}"
+    hit = None if force else cache.get(key)
+    if hit and (now - hit["built_at"]).total_seconds() < DAY_WINDOW_TTL:
+        return hit
+
+    from marketdata.models import NewsFlowItem
+    from marketdata.news_verdict import effective_for_item
+
+    rows = (NewsFlowItem.objects.filter(published_at__gte=start, published_at__lt=end)
+            .select_related("verdict").order_by("published_at"))
+    seen, stories = set(), []
+    for it in rows.iterator():
+        t = " ".join((it.title or "").lower().split())
+        if t in seen:
+            continue
+        seen.add(t)
+        stories.append(effective_for_item(it, _rescore(it)))
+
+    from marketdata.news_effect import AFFECT_MIN_IMPACT
+
+    # Same population as the page's counts: market news with a real impact
+    # (16 Oct: this card showed 48 "neutral" — recaps and impact-5 asides).
+    driving = [a for a in stories if a["is_market_relevant"] and not is_recap(a["title"])
+               and (a.get("impact") or 0) >= AFFECT_MIN_IMPACT]
+    major = [a for a in driving if is_major(a)]
+    lean, bull_w, bear_w = news_lean(major)
+    bull = sum(1 for a in driving if a["sentiment"] == "BULLISH")
+    bear = sum(1 for a in driving if a["sentiment"] == "BEARISH")
+    move = move_pct if move_pct is not None else _day_move(now, end, index)
+    v = session_verdict(lean, move)
+
+    ist = IST
+    try:
+        ordered = sorted(major, key=lambda a: a["published_at"] or ist.localize(_dt.datetime(1970, 1, 1)),
+                         reverse=True)
+    except Exception:
+        ordered = sorted(major, key=lambda a: a.get("published_at") or _dt.datetime.now(ist), reverse=True)
+    latest = []
+    for a in ordered[:3]:
+        pub = a.get("published_at")
+        latest.append({
+            "title": a["title"], "url": a.get("url") or "",
+            "sentiment": a["sentiment"], "impact": a.get("impact"),
+            "time": pub.astimezone(ist).strftime("%H:%M") if pub else "",
+            "claude": a.get("verdict_source") == "claude",
+        })
+
+    out = {
+        "start": start, "end": end, "move_pct": move,
+        "window_label": f"{start:%a %d %b %I:%M %p} → {end:%a %d %b %I:%M %p}",
+        "counts": {
+            "bullish": bull, "bearish": bear, "neutral": len(driving) - bull - bear,
+            "major": len(major),
+            "claude": sum(1 for a in major if a.get("verdict_source") == "claude"),
+        },
+        "lean": lean, "bull_w": bull_w, "bear_w": bear_w,
+        "verdict": v["verdict"], "verdict_label": v["verdict_label"],
+        "verdict_css": v["verdict_css"], "read": v["read"],
+        "latest": latest, "built_at": now,
+    }
+    try:
+        cache.set(key, out, 60 * 60 * 4)
     except Exception:
         pass
     return out

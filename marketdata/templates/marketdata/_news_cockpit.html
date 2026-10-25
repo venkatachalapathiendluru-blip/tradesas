@@ -1,6 +1,6 @@
 {% comment %} Option-buyer cockpit — marketdata/news_cockpit.py. Changes with the market phase. {% endcomment %}
 {% with c=cockpit %}{% if c %}
-<section class="nw-card nck nck-{{ c.phase|lower }}" id="nwCockpit" aria-label="What matters now">
+<section class="nw-card nck nck-{{ c.phase|lower }}" id="nwCockpit" aria-label="What matters now" data-fold="open" data-fold-sum="{% for k in c.cards|slice:':3' %}{{ k.k|lower|capfirst }} {{ k.v }}{% if not forloop.last %} · {% endif %}{% endfor %}">
   <div class="nck-head">
     <span class="nck-phase">{% if c.phase == 'LIVE' %}<i class="nck-dot"></i> Live{% elif c.phase == 'PRE_OPEN' %}☀ Pre-open{% elif c.phase == 'POST_CLOSE' %}☾ After the close{% else %}⏸ Market closed{% endif %}</span>
     <h2 class="nck-title">{{ c.title }}</h2>
@@ -27,8 +27,8 @@
       {% else %}
       <span class="nck-h">Events ahead</span>
       {% if c.events_today or c.events_next %}<ul class="nck-ev">
-        {% for e in c.events_today %}<li><b>Today</b><span>{{ e.title }}</span><i class="sev-{{ e.severity|lower }}">{{ e.severity|lower }}</i></li>{% endfor %}
-        {% for e in c.events_next %}<li><b>{{ e.date|date:"D d M" }}</b><span>{{ e.title }}</span><i class="sev-{{ e.severity|lower }}">{{ e.severity|lower }}</i></li>{% endfor %}
+        {% for e in c.events_today %}<li><b>Today</b><span>{{ e.title }}{% if e.release %} · {{ e.release }}{% endif %}</span><i class="sev-{{ e.severity|lower }}">{{ e.severity|lower }}</i></li>{% endfor %}
+        {% for e in c.events_next %}<li><b>{{ e.date|date:"D d M" }}</b><span>{{ e.title }}{% if e.release %} · {{ e.release }}{% endif %}</span><i class="sev-{{ e.severity|lower }}">{{ e.severity|lower }}</i></li>{% endfor %}
       </ul>{% else %}<p class="nck-muted">No scheduled events in the next 7 days.</p>{% endif %}
       {% endif %}
     </div>

@@ -31,20 +31,24 @@ def _trade():
     )
 
 
-@pytest.mark.parametrize("cancel", [False, RuntimeError("order already complete")])
-def test_exit_sell_withheld_when_sl_cancel_unconfirmed(cancel):
+@pytest.mark.parametrize("cancel", [False, True, RuntimeError("order already complete")])
+def test_non_upstox_exit_sends_nothing_and_never_closes(cancel):
+    """A broker whose books this app can't read: no cancel, no SELL, the trade
+    is never CLOSED on an accepted order (was: cancel → SELL → closed)."""
+    from autotrade.services.live_exit import BLOCKED, ExitNotConfirmed
+
     ad = _Adapter(cancel)
     with mock.patch("autotrade.services.broker_adapter.get_broker_adapter", return_value=ad):
-        with pytest.raises(RuntimeError, match="cancel not confirmed"):
+        with pytest.raises(ExitNotConfirmed) as exc:
             tasks._execute_live_market_exit(_trade(), 100.0)
-    assert ad.sells == 0  # no second SELL → no naked short
+    assert exc.value.result.state == BLOCKED
+    assert ad.sells == 0
 
 
-def test_exit_sells_after_confirmed_cancel():
-    ad = _Adapter(True)
-    with mock.patch("autotrade.services.broker_adapter.get_broker_adapter", return_value=ad):
-        assert tasks._execute_live_market_exit(_trade(), 100.0) == "SELL-1"
-    assert ad.sells == 1
+def test_fast_live_bracket_blocked_in_code():
+    from autotrade.services.live_policy import live_path_block
+
+    assert "fast-engine live bracket is blocked" in live_path_block("fast_engine")
 
 
 @pytest.mark.parametrize(

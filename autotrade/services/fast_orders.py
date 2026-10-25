@@ -18,6 +18,13 @@ from asgiref.sync import sync_to_async
 logger = logging.getLogger(__name__)
 
 BASE = "https://api.upstox.com/v2"
+
+
+def _order_proxy():
+    """Static-IP order proxy (UPSTOX_ORDER_PROXY) or None — see upstox_orders.order_proxy."""
+    from .upstox_orders import order_proxy
+
+    return order_proxy() or None
 TIMEOUT = aiohttp.ClientTimeout(total=5, connect=2)
 
 
@@ -49,6 +56,25 @@ class OrderResult:
     order_id: str = ""
     error: str = ""
     latency_ms: float = 0.0
+    # order_outcome: ACCEPTED / REJECTED / NOT_SENT / UNKNOWN ("" = not
+    # classified, e.g. test stand-ins — the error text decides then).
+    outcome: str = ""
+
+
+def _order_result(result: dict, ms: float) -> OrderResult:
+    """ACCEPTED only with an order id; an unclear reply is UNKNOWN, never a
+    refusal (audit B1)."""
+    from autotrade.services.order_outcome import ACCEPTED, classify_reply
+
+    order_id, outcome = classify_reply(result)
+    if order_id:
+        return OrderResult(True, order_id, latency_ms=ms, outcome=ACCEPTED)
+    return OrderResult(
+        False,
+        error=str(result.get("errors") or result.get("message", "")) if isinstance(result, dict) else str(result),
+        latency_ms=ms,
+        outcome=outcome,
+    )
 
 
 @dataclass
@@ -65,6 +91,15 @@ class ExecResult:
 class AsyncUpstoxClient:
     """Thin async wrapper around Upstox v2 REST API."""
 
+    # Set by the caller to the AutoTrade id so every leg carries its per-trade
+    # tag (order_outcome.order_tag) and can be found after a lost reply.
+    trade_id: int | None = None
+
+    def _tag(self, kind: str, legacy: str) -> str:
+        from autotrade.services.order_outcome import order_tag
+
+        return order_tag(kind, self.trade_id) if self.trade_id else legacy
+
     def __init__(self, token: str):
         self._headers = {
             "Authorization": f"Bearer {token}",
@@ -75,26 +110,42 @@ class AsyncUpstoxClient:
     async def _post(
         self, session: aiohttp.ClientSession, path: str, payload: dict
     ) -> dict:
+        from autotrade.services.order_outcome import NOT_SENT, UNKNOWN, classify_http
+
         t0 = time.perf_counter()
         try:
             async with session.post(
-                f"{BASE}{path}", json=payload, headers=self._headers, timeout=TIMEOUT
+                f"{BASE}{path}", json=payload, headers=self._headers, timeout=TIMEOUT,
+                proxy=_order_proxy(),
             ) as r:
-                data = await r.json(content_type=None)
+                try:
+                    data = await r.json(content_type=None)
+                except Exception:  # noqa: BLE001 - unreadable body
+                    data = None
                 ms = (time.perf_counter() - t0) * 1000
+                if not isinstance(data, dict):
+                    return {"status": "error", "message": f"unreadable reply (HTTP {r.status})",
+                            "outcome": UNKNOWN if r.status < 400 else classify_http(r.status)}
                 logger.debug("POST %s → %dms status=%s", path, ms, data.get("status"))
+                if data.get("status") != "success" and r.status >= 400:
+                    data.setdefault("outcome", classify_http(r.status))
                 return data
         except asyncio.TimeoutError:
-            return {"status": "error", "message": "timeout"}
+            # The request may have reached the broker: the order may exist.
+            return {"status": "error", "message": "timeout", "outcome": UNKNOWN}
+        except aiohttp.ClientConnectorError as e:
+            # No connection to the proxy/broker was made — nothing was sent.
+            return {"status": "error", "message": str(e), "outcome": NOT_SENT}
         except Exception as e:
-            return {"status": "error", "message": str(e)}
+            return {"status": "error", "message": str(e), "outcome": UNKNOWN}
 
     async def _get(
         self, session: aiohttp.ClientSession, path: str, params: dict = None
     ) -> dict:
         try:
             async with session.get(
-                f"{BASE}{path}", params=params, headers=self._headers, timeout=TIMEOUT
+                f"{BASE}{path}", params=params, headers=self._headers, timeout=TIMEOUT,
+                proxy=_order_proxy(),
             ) as r:
                 return await r.json(content_type=None)
         except Exception as e:
@@ -126,7 +177,7 @@ class AsyncUpstoxClient:
                 "product": "I",
                 "validity": "DAY",
                 "price": round(price, 2),
-                "tag": "TA_FAST",
+                "tag": self._tag("B", "TA_FAST"),
                 "instrument_token": instrument_token,
                 "order_type": "LIMIT",
                 "transaction_type": "BUY",
@@ -135,14 +186,7 @@ class AsyncUpstoxClient:
                 "is_amo": False,
             },
         )
-        ms = (time.perf_counter() - t0) * 1000
-        if result.get("status") == "success":
-            return OrderResult(True, result["data"]["order_id"], latency_ms=ms)
-        return OrderResult(
-            False,
-            error=str(result.get("errors") or result.get("message", "")),
-            latency_ms=ms,
-        )
+        return _order_result(result, (time.perf_counter() - t0) * 1000)
 
     async def place_sl_sell(
         self,
@@ -162,7 +206,7 @@ class AsyncUpstoxClient:
                 "product": "I",
                 "validity": "DAY",
                 "price": round(limit, 2),
-                "tag": "TA_SL",
+                "tag": self._tag("S", "TA_SL"),
                 "instrument_token": instrument_token,
                 "order_type": "SL",
                 "transaction_type": "SELL",
@@ -171,14 +215,7 @@ class AsyncUpstoxClient:
                 "is_amo": False,
             },
         )
-        ms = (time.perf_counter() - t0) * 1000
-        if result.get("status") == "success":
-            return OrderResult(True, result["data"]["order_id"], latency_ms=ms)
-        return OrderResult(
-            False,
-            error=str(result.get("errors") or result.get("message", "")),
-            latency_ms=ms,
-        )
+        return _order_result(result, (time.perf_counter() - t0) * 1000)
 
     async def place_target_sell(
         self,
@@ -197,7 +234,7 @@ class AsyncUpstoxClient:
                 "product": "I",
                 "validity": "DAY",
                 "price": round(price, 2),
-                "tag": "TA_TGT",
+                "tag": self._tag("G", "TA_TGT"),
                 "instrument_token": instrument_token,
                 "order_type": "LIMIT",
                 "transaction_type": "SELL",
@@ -206,14 +243,7 @@ class AsyncUpstoxClient:
                 "is_amo": False,
             },
         )
-        ms = (time.perf_counter() - t0) * 1000
-        if result.get("status") == "success":
-            return OrderResult(True, result["data"]["order_id"], latency_ms=ms)
-        return OrderResult(
-            False,
-            error=str(result.get("errors") or result.get("message", "")),
-            latency_ms=ms,
-        )
+        return _order_result(result, (time.perf_counter() - t0) * 1000)
 
     async def cancel_order(self, session: aiohttp.ClientSession, order_id: str) -> bool:
         try:
@@ -222,6 +252,7 @@ class AsyncUpstoxClient:
                 params={"order_id": order_id},
                 headers=self._headers,
                 timeout=TIMEOUT,
+                proxy=_order_proxy(),
             ) as r:
                 data = await r.json(content_type=None)
                 return data.get("status") == "success"
@@ -379,6 +410,13 @@ class FastExecEngine:
         if _closed:
             return ExecResult(user.username, False, profile.paper_mode, skip_reason=_closed)
 
+        # Gate 0b: event protection (shared gate; fails closed) — paper AND live
+        from autotrade.services.buyer_protection import event_entry_gate
+
+        _ev_ok, _ev_reason = event_entry_gate()
+        if not _ev_ok:
+            return ExecResult(user.username, False, profile.paper_mode, skip_reason=_ev_reason)
+
         # Gate 1: Time gate — no trades in first 5 min (9:15-9:20) or last 30 min
         if _ist_min < 9 * 60 + 20:
             return ExecResult(
@@ -401,14 +439,22 @@ class FastExecEngine:
         try:
             from optionchain import data_cache as _dc
 
+            from optionchain import vix as _vixmod
+
             _dc_data = _dc.get(index) or {}
-            _vix = float(_dc_data.get("vix") or 15)
+            # Missing VIX keeps its existing effect (default 15 → inside the
+            # zone → skip) but the reason no longer claims a VIX reading.
+            _vix, _vix_status = _vixmod.for_decision(_dc_data, 15.0)
             if 15.0 <= _vix <= 18.0 and index.upper() in ("SENSEX", "BANKNIFTY"):
                 return ExecResult(
                     user.username,
                     False,
                     profile.paper_mode,
-                    skip_reason=f"VIX no-man zone {_vix:.1f} (15–18): {index} backtest 26% WR — skip",
+                    skip_reason=(
+                        f"VIX no-man zone {_vix:.1f} (15–18): {index} backtest 26% WR — skip"
+                        if _vix_status == _vixmod.AVAILABLE else
+                        f"VIX {_vix_status}: no-man-zone filter applied with the default 15.0 — skip"
+                    ),
                 )
         except Exception:
             pass
@@ -461,14 +507,20 @@ class FastExecEngine:
         # qty) as soon as the LIMIT BUY is merely ACCEPTED, not filled — an
         # unfilled BUY or a leftover leg can leave the account net-short, and
         # the SL-limit band is only 0.5%. Live entries go through the guarded
-        # legacy path (market BUY → SL, force-close on SL failure) unless this
-        # is explicitly re-enabled.
+        # legacy path (market BUY → SL, force-close on SL failure). Blocked in
+        # code (services.live_policy) until the bracket is redesigned; the
+        # AUTOTRADE_FAST_LIVE_BRACKET setting alone no longer re-enables it.
         from django.conf import settings as _dj_settings
 
-        if not profile.paper_mode and not getattr(_dj_settings, "AUTOTRADE_FAST_LIVE_BRACKET", False):
+        from .live_policy import live_path_block
+
+        _fast_block = live_path_block("fast_engine")
+        if not profile.paper_mode and (
+            _fast_block or not getattr(_dj_settings, "AUTOTRADE_FAST_LIVE_BRACKET", False)
+        ):
             return ExecResult(
                 user.username, False, False,
-                skip_reason="fast live bracket disabled (AUTOTRADE_FAST_LIVE_BRACKET=False)",
+                skip_reason=_fast_block or "fast live bracket disabled (AUTOTRADE_FAST_LIVE_BRACKET=False)",
             )
 
         # Shared cross-worker claim complements the DB guard (SQLite cannot
@@ -488,13 +540,34 @@ class FastExecEngine:
             # Book at what a real buy would pay (ask / LTP + spread), not the
             # bottom of the entry zone — that was always the best case.
             from autotrade.services.paper_fill import entry_fill
-            from autotrade.tasks import _quote_from_paper_cache
+            from autotrade.tasks import _entry_quote
 
             try:
-                _q, _qm = _quote_from_paper_cache(index, strike, option_type, instrument_key=instrument_key or None)
+                _q, _qm = _entry_quote(index, strike, option_type, instrument_key=instrument_key or None)
             except Exception:
                 _q, _qm = None, {}
-            entry_lo = entry_fill(_q, _qm) if _q else entry_fill(entry_lo, {})
+            if not _q:
+                # No live quote → no paper fill, as a live order would be
+                # refused. Filling at the zone bottom booked prices that may
+                # never have traded.
+                return ExecResult(
+                    user.username,
+                    False,
+                    True,
+                    skip_reason=f"no live quote for {index} {strike}{option_type} ({_qm.get('reason') or 'unavailable'})",
+                )
+            entry_lo = entry_fill(_q, _qm)
+            # Stop cap (stop_cap.py) against the ACTUAL fill, as the Celery
+            # paper paths do since cf1a410: the caller capped against the zone
+            # bottom, so a fill near the top of the zone carried more risk
+            # (S421, 12 Oct: fill 105.52, stop 90.7 = 14%).
+            try:
+                from autotrade.services.signal_sources import source_for_signal_ref
+                from autotrade.services.stop_cap import cap_stop
+
+                sl_price = cap_stop(entry_lo, sl_price, source_for_signal_ref(signal_ref) or "TREND")
+            except Exception as _cap_exc:
+                logger.warning("[FAST] paper stop cap failed for %s: %s", user.username, _cap_exc)
             cost = round(entry_lo * qty, 2)
             vbal = float(profile.virtual_balance)
             if vbal < cost:
@@ -769,6 +842,7 @@ class FastExecEngine:
             )
 
         client = AsyncUpstoxClient(_live_token)
+        client.trade_id = trade.id
 
         # Broke HTTP bracket runs on a short-lived private event loop inside
         # this loop-free worker thread (see ``execute_for_user``). Margin +
@@ -796,7 +870,14 @@ class FastExecEngine:
             )
 
         if not buy.success:
-            _ambiguous = "timeout" in (buy.error or "").lower() or "eof" in (buy.error or "").lower()
+            from autotrade.services.order_outcome import NOT_SENT, REJECTED
+
+            # Only a definite refusal / unsent request is a failure; anything
+            # else may exist at the broker (the outcome-less fallback keeps the
+            # previous text match for unclassified results).
+            _ambiguous = buy.outcome not in (REJECTED, NOT_SENT) if buy.outcome else (
+                "timeout" in (buy.error or "").lower() or "eof" in (buy.error or "").lower()
+            )
             trade.execution_state = "UNKNOWN" if _ambiguous else "REJECTED"
             trade.status = "BROKER_FAILED" if _ambiguous else "FAILED"
             trade.notes = (trade.notes or "") + (

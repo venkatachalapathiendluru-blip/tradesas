@@ -86,14 +86,101 @@ def _expiry(index, now):
         return None, None
 
 
+# Scheduled release times (public calendars). US data is fixed in New York
+# time, so the IST time moves with US daylight saving (CPI 18:00 IST in
+# Oct, 19:00 IST in Dec). Types without a fixed time are left out.
+RELEASE_TIMES = {
+    "US_CPI": ("America/New_York", _dt.time(8, 30)),
+    "US_NFP": ("America/New_York", _dt.time(8, 30)),
+    "US_FED": ("America/New_York", _dt.time(14, 0)),
+    "RBI_MPC": ("Asia/Kolkata", _dt.time(10, 0)),
+    "INDIA_CPI": ("Asia/Kolkata", _dt.time(16, 0)),
+    "INDIA_GDP": ("Asia/Kolkata", _dt.time(16, 0)),
+    "INDIA_BUDGET": ("Asia/Kolkata", _dt.time(11, 0)),
+}
+
+
+def event_release(event_type, day, release_time=None):
+    """(IST datetime, 'pre_open' | 'session' | 'after_close') or (None, None).
+
+    ``release_time`` (MarketEvent.release_time, IST) wins over the standard
+    time for the event type."""
+    spec = ("Asia/Kolkata", release_time) if release_time else RELEASE_TIMES.get(event_type or "")
+    if not spec or not day:
+        return None, None
+    from zoneinfo import ZoneInfo
+
+    at = _dt.datetime.combine(day, spec[1], tzinfo=ZoneInfo(spec[0])).astimezone(ZoneInfo("Asia/Kolkata"))
+    if at.date() > day:
+        return at, "after_close"
+    t = at.time()
+    return at, ("pre_open" if t < OPEN else "session" if t <= CLOSE else "after_close")
+
+
+def _release_text(at, when):
+    if at is None:
+        return ""
+    hm = at.strftime("%-I:%M %p").replace(":00 ", " ")
+    return f"{hm} IST" + (" (next day)" if when == "after_close" and at.time() < OPEN else "")
+
+
 def _events(now, days=7):
     try:
         from accounts.market_events import get_upcoming_events
 
-        return [{"date": e.date, "title": e.title, "severity": e.severity, "type": e.event_type}
-                for e in get_upcoming_events(days)]
+        out = []
+        for e in get_upcoming_events(days):
+            if e.event_type in ("EXPIRY_MONTHLY", "EXPIRY_WEEKLY"):
+                continue  # seeded under the old Thursday rule — _expiry_events computes them
+            at, when = event_release(e.event_type, e.date, getattr(e, "release_time", None))
+            out.append({"date": e.date, "title": e.title, "severity": e.severity, "type": e.event_type,
+                        "release": _release_text(at, when), "when": when})
+        return out
     except Exception:
         return []
+
+
+def _expiry_events(day, days=7):
+    """F&O expiries in the next ``days`` days from the holiday-aware expiry
+    calendar (NIFTY weekly Tue, SENSEX weekly Thu, BANKNIFTY monthly), one
+    line per date. The events table only held monthly macro dates, so the
+    box read "No scheduled events" on a SENSEX expiry day."""
+    try:
+        from marketdata.expiry_calendar import expiry_weekday, last_weekday_of_month, next_expiry
+
+        by_date = {}
+        for idx in ("NIFTY", "SENSEX", "BANKNIFTY"):
+            for n in range(3):
+                d = next_expiry(idx, n, today=day)
+                if d > day + _dt.timedelta(days=days):
+                    break
+                wd = expiry_weekday(idx)
+                monthly = idx == "BANKNIFTY" or d == last_weekday_of_month(d.year, d.month, wd)
+                label = f"{idx} {'monthly' if monthly else 'weekly'}"
+                if d.weekday() != wd:
+                    label += " (moved — holiday)"
+                by_date.setdefault(d, []).append((label, monthly))
+        return [{"date": d, "title": "Expiry: " + " · ".join(l for l, _ in items),
+                 "severity": "HIGH" if any(m for _, m in items) else "MEDIUM",
+                 "type": "EXPIRY", "release": "", "when": "session"}
+                for d, items in sorted(by_date.items())]
+    except Exception:
+        return []
+
+
+def _event_line(e):
+    """One checklist line that says WHEN the number lands relative to the session."""
+    t = e["title"]
+    if e.get("type") == "EXPIRY":
+        return (f"{t} today — expiring options lose time value fastest in the afternoon; "
+                "next-week contracts decay slower.")
+    if e.get("when") == "after_close":
+        return (f"{t} — out at {e['release']}, after the close: it moves tomorrow's open, not today's "
+                "session. A buy held overnight carries the event.")
+    if e.get("when") == "pre_open":
+        return f"{t} — out at {e['release']}, before the open: already in the opening price."
+    at = f" at {e['release']}" if e.get("release") else ""
+    return f"Event today: {t}{at} — size down or wait for the number before buying."
 
 
 def _today_log(index, day):
@@ -130,8 +217,12 @@ def build(since_close=None, feed=None, index="NIFTY", now=None):
     lean = (sc.get("read") or {}).get("direction") or sc.get("lean") or "NONE"
     gap = sc.get("gap_pct")
     exp, dte = _expiry(index, now)
-    events = _events(now)
+    events = sorted(_events(now) + _expiry_events(now.date()), key=lambda e: e["date"])
     today_ev = [e for e in events if e["date"] == now.date()]
+    if phase == "POST_CLOSE":
+        # After 15:30 today's expiries and in-session releases are over; only
+        # numbers still due tonight (e.g. US data) belong in "Events ahead".
+        today_ev = [e for e in today_ev if e.get("when") == "after_close"]
     nxt = next_open(now)
     cards, checklist, stories = [], [], []
 
@@ -216,8 +307,8 @@ def build(since_close=None, feed=None, index="NIFTY", now=None):
                 "No position? Don't pre-decide a direction tonight; the first 15 minutes decide.",
             ]
     if today_ev and phase in ("PRE_OPEN", "LIVE"):
-        checklist.insert(0, "Event today: " + "; ".join(e["title"] for e in today_ev[:2])
-                         + " — size down or wait for the number before buying.")
+        for e in reversed(today_ev[:2]):
+            checklist.insert(0, _event_line(e))
     upcoming = [e for e in events if e["date"] > now.date()][:4]
     return {
         "phase": phase, "title": title, "now": now,

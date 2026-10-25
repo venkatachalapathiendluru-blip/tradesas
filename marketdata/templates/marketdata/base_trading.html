@@ -37,7 +37,8 @@
 <!-- Indian-language text (AI summaries, digest, alerts): Inter has no Indic glyphs and the
      system fallback rendered Telugu small and cramped. unicode-range subsets → a browser only
      downloads a script that is actually on screen. -->
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+{# Regional-language fonts are only needed after a language switch — load without blocking first paint. #}
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="preload" as="style" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet"></noscript>
 <link href="https://cdn.jsdelivr.net/npm/nprogress@0.2.0/nprogress.css" rel="stylesheet">
@@ -120,22 +121,22 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
         </div>
 
         <!-- India VIX: what an option buyer pays for premium -->
-        <div class="tkr-chip tkr-vix" title="India VIX — below 13 premiums are cheap, above 18 they are costly">
+        <div class="tkr-chip tkr-vix" id="tk-vix" title="India VIX — below 13 premiums are cheap, above 18 they are costly · {{ hdr_vix_label|default:'unavailable' }}">
           <span class="tkr-sym">VIX</span>
-          <span class="tkr-val" id="tk-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:2 }}{% else %}—{% endif %}</span>
-          <span class="tkr-tag" id="tk-vix-c" data-vix="{{ hdr_vix|default:'' }}">—</span>
+          <span class="tkr-val" id="tk-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:2 }}{% else %}N/A{% endif %}</span>
+          <span class="tkr-tag" id="tk-vix-c" data-vix="{{ hdr_vix|default:'' }}" data-vix-status="{{ hdr_vix_status|default:'unavailable' }}" data-vix-close="{{ hdr_vix_close|default:'' }}" data-vix-close-at="{{ hdr_vix_close_at|default:'' }}">{% if hdr_vix %}—{% else %}{{ hdr_vix_status|default:'unavailable' }}{% endif %}</span>
         </div>
 
         <!-- News lean today (cached bundle) — click for the themes view -->
         <a class="tkr-chip tkr-news {% if news_counts.bear > news_counts.bull %}bear{% elif news_counts.bull > news_counts.bear %}bull{% endif %}" href="/marketdata/news/" id="tkNews"
            data-bull="{{ news_counts.bull }}" data-bear="{{ news_counts.bear }}" data-total="{{ news_counts.total }}"
-           title="Market news today: {{ news_counts.bull }} bullish · {{ news_counts.bear }} bearish · {{ news_counts.neutral }} neutral — open the News page">
+           title="Market-moving news (impact ≥ 30): {{ news_counts.bull }} bullish · {{ news_counts.bear }} bearish · {{ news_counts.neutral }} neutral — open the News page">
           <span class="tkr-sym">News</span><span class="tkr-chg up" id="tkNewsBull">▲{{ news_counts.bull }}</span><span class="tkr-chg dn" id="tkNewsBear">▼{{ news_counts.bear }}</span>
         </a>
 
         <!-- Global: one bias pill; Dow / S&P / Nasdaq in the tooltip -->
         <div class="tkr-chip tkr-glob"
-             title="{% if hdr_global %}Dow {{ hdr_global.dow.change_pct|default:'—' }}% · S&P 500 {{ hdr_global.sp500.change_pct|default:'—' }}% · Nasdaq {{ hdr_global.nasdaq.change_pct|default:'—' }}% (US futures / last session){% else %}US markets — no data yet{% endif %}">
+             title="{% if hdr_global.since_close %}Global markets since India's close ({{ hdr_global.since_label }} IST): {{ hdr_global.since_text }}. Average risk move {{ hdr_global.global_bias_pct }}% — about half of it shows up in NIFTY's open.{% elif hdr_global %}Dow {{ hdr_global.dow.change_pct|default:'—' }}% · S&P 500 {{ hdr_global.sp500.change_pct|default:'—' }}% · Nasdaq {{ hdr_global.nasdaq.change_pct|default:'—' }}% (US futures / last session){% else %}US markets — no data yet{% endif %}">
           <span class="tkr-sym">Global</span>
           <span class="glob-bias {% if hdr_global.global_bias == 'BEARISH' %}bear{% elif hdr_global.global_bias == 'MIXED' %}mixed{% endif %}">{% if hdr_global.global_bias %}{{ hdr_global.global_bias|lower }}{% else %}—{% endif %}</span>
           {% if hdr_global.global_bias_pct is not None and hdr_global %}<span class="tkr-chg {% if hdr_global.global_bias_pct >= 0 %}up{% else %}dn{% endif %}">{% if hdr_global.global_bias_pct >= 0 %}+{% endif %}{{ hdr_global.global_bias_pct|floatformat:2 }}%</span>{% endif %}
@@ -147,7 +148,8 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
 
       <div class="hdr-right">
 
-        <button class="btn-broker" onclick="window.location='/marketdata/upstox/auth/'" title="Broker Status">
+        {# Staff: platform data-feed login. Everyone else: their own broker. #}
+        <button class="btn-broker" onclick="window.location='{% if request.user.is_staff or request.user.is_superuser %}/marketdata/upstox/auth/{% else %}/autotrade/broker-setup/{% endif %}'" title="Broker Status">
           <span class="pl"><span class="pg"></span><span class="pd"></span></span>
           <span>{% if upstox_authenticated %}Upstox{% else %}Connect broker{% endif %}</span>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -176,7 +178,7 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="mt-sym">NIFTY</span><span class="mt-val" id="mt-nifty-v">{% if hdr_nifty %}{{ hdr_nifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_nifty.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-nifty-c">{% if hdr_nifty %}{% if hdr_nifty.chg >= 0 %}+{% endif %}{{ hdr_nifty.chg|floatformat:0 }}{% endif %}</span>
       <span class="mt-sym">BANK</span><span class="mt-val" id="mt-banknifty-v">{% if hdr_banknifty %}{{ hdr_banknifty.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_banknifty.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-banknifty-c">{% if hdr_banknifty %}{% if hdr_banknifty.chg >= 0 %}+{% endif %}{{ hdr_banknifty.chg|floatformat:0 }}{% endif %}</span>
       <span class="mt-sym">SENSEX</span><span class="mt-val" id="mt-sensex-v">{% if hdr_sensex %}{{ hdr_sensex.spot|floatformat:0|intcomma }}{% else %}—{% endif %}</span><span class="mt-chg {% if hdr_sensex.chg >= 0 %}up{% else %}dn{% endif %}" id="mt-sensex-c">{% if hdr_sensex %}{% if hdr_sensex.chg >= 0 %}+{% endif %}{{ hdr_sensex.chg|floatformat:0 }}{% endif %}</span>
-      <span class="mt-sym">VIX</span><span class="mt-val" id="mt-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:1 }}{% else %}—{% endif %}</span>
+      <span class="mt-sym">VIX</span><span class="mt-val" id="mt-vix-v">{% if hdr_vix %}{{ hdr_vix|floatformat:1 }}{% else %}N/A{% endif %}</span>
       <span class="mt-news" id="mtNews">NEWS <span class="u" id="mtNewsBull">▲{{ news_counts.bull }}</span> <span class="d" id="mtNewsBear">▼{{ news_counts.bear }}</span></span>
       <span class="mt-global"><span class="g {% if hdr_global.global_bias == 'BEARISH' %}bear{% endif %}">GLOBAL {% if hdr_global.global_bias %}{{ hdr_global.global_bias|lower }}{% else %}—{% endif %}</span></span>
     </div>
@@ -280,31 +282,14 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-crosshair"></i></div>
       <span class="nav-label">Sniper Levels</span>
     </a>
+    <a href="/marketdata/meet-point/" class="nav-item {% if active_nav == 'meet_point' %}active{% endif %}" data-tip="CE–PE Meeting Point · ATM premium breakout tracker (research, not a call)">
+      <div class="nav-ico"><i class="bi bi-intersect"></i></div>
+      <span class="nav-label">Meeting Point</span>
+    </a>
     <a href="/marketdata/stock-scanner/" class="nav-item {% if active_nav == 'screener' %}active{% endif %}" data-tip="Top 50 NSE F&amp;O stocks · CE/PE setups · grade, entry, SL, targets">
       <div class="nav-ico"><i class="bi bi-graph-up-arrow"></i></div>
       <span class="nav-label">Stock Scanner</span>
     </a>
-    {% with fu=request.resolver_match.url_name %}
-    <div class="nav-item {% if fu == 'futures_war_room' or fu == 'futures_marketplace' or fu == 'futures_creator' %}active{% endif %}" style="cursor:pointer" onclick="toggleSubMenu('futures-sub','futures-arrow')" data-tip="Index &amp; stock futures · war room · strategy marketplace">
-      <div class="nav-ico"><i class="bi bi-bar-chart-line-fill"></i></div>
-      <span class="nav-label">Futures</span>
-      <i class="bi bi-chevron-down" id="futures-arrow" style="font-size:9px;color:var(--muted-2);transition:transform .2s;margin-left:auto"></i>
-    </div>
-    <div class="sb-sub" id="futures-sub" style="display:{% if fu == 'futures_war_room' or fu == 'futures_marketplace' or fu == 'futures_creator' %}block{% else %}none{% endif %}">
-      <a href="/autotrade/futures/" class="nav-item {% if fu == 'futures_war_room' %}active{% endif %}" data-tip="Futures War Room · live positions · deploy">
-        <div class="nav-ico"><i class="bi bi-lightning-fill"></i></div>
-        <span class="nav-label">War Room</span>
-      </a>
-      <a href="/autotrade/futures/marketplace/" class="nav-item {% if fu == 'futures_marketplace' %}active{% endif %}" data-tip="Browse &amp; subscribe to futures strategies">
-        <div class="nav-ico"><i class="bi bi-shop"></i></div>
-        <span class="nav-label">Marketplace</span>
-      </a>
-      <a href="/autotrade/futures/creator/" class="nav-item {% if fu == 'futures_creator' %}active{% endif %}" data-tip="Publish your futures strategies">
-        <div class="nav-ico"><i class="bi bi-person-workspace"></i></div>
-        <span class="nav-label">Creator</span>
-      </a>
-    </div>
-    {% endwith %}
 
     <!-- 0DTE War Room removed from nav (2026-07-10): manual expiry-day
          scalping cockpit. URL still works; expiry-day protections live in
@@ -369,6 +354,7 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <div class="nav-ico"><i class="bi bi-robot"></i></div>
       <span class="nav-label">AutoTrade</span>
     </a>
+    {% if request.user.is_staff %}
     <div class="nav-item {% if active_nav == 'cai' %}active{% endif %}" style="cursor:pointer" onclick="toggleSubMenu('cai-sub','cai-arrow')" data-tip="Continuous AI Improvement — NVIDIA + Ollama learning loop">
       <div class="nav-ico"><i class="bi bi-cpu"></i></div>
       <span class="nav-label">CAI Loop</span>
@@ -393,6 +379,7 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
         <span class="nav-label">Training Data</span>
       </a>
     </div>
+    {% endif %}
     <div class="nav-item {% if active_nav == 'prebuilt_overview' or active_nav == 'prebuilt_individual' or active_nav == 'prebuilt_bundled' %}active{% endif %}" style="cursor:pointer" onclick="toggleSubMenu('prebuilt-sub','prebuilt-arrow')" data-tip="Pre-built strategies ready to deploy">
       <div class="nav-ico"><i class="bi bi-box-seam-fill"></i></div>
       <span class="nav-label">Algo Vault</span>
@@ -430,11 +417,13 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
       <span class="nav-label">Backtest Terminal</span>
       <span class="nav-badge" style="background:rgba(139,92,246,.15);color:light-dark(#6D28D9,#8B5CF6);border:1px solid rgba(139,92,246,.3);">BETA</span>
     </a>
+    {% if not buyer_focus %}{# option-buyer focus hides fund manager #}
     <a href="/autotrade/fund-manager/" class="nav-item {% if active_nav == 'fund_manager' %}active{% endif %}" data-tip="Manage capital allocation across algos">
       <div class="nav-ico"><i class="bi bi-briefcase-fill"></i></div>
       <span class="nav-label">Fund Manager</span>
       <span class="nav-badge" style="background:rgba(234,179,8,.15);color:light-dark(#B45309,#eab308);border:1px solid rgba(234,179,8,.3);font-size:.6rem;padding:.1rem .4rem;border-radius:4px;">RA</span>
     </a>
+    {% endif %}
     <a href="/autotrade/risk/" class="nav-item {% if active_nav == 'risk_dashboard' %}active{% endif %}" data-tip="VaR · stress tests · Greeks · conditional orders · attribution">
       <div class="nav-ico"><i class="bi bi-shield-exclamation"></i></div>
       <span class="nav-label">Risk Dashboard</span>
@@ -638,10 +627,10 @@ NProgress.configure({ showSpinner: false, speed: 250, trickleSpeed: 80 });
     <i class="bi bi-exclamation-triangle-fill"></i>
     <div>
       <div style="font-weight:700;font-size:12px">Upstox not connected — prices are estimated</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:2px">Live prices, bid/ask, and OI require Upstox auth. Reconnect each morning before 9:15 AM.</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:2px">{% if request.user.is_staff or request.user.is_superuser %}Live prices, bid/ask, and OI require Upstox auth. Reconnect each morning before 9:15 AM.{% else %}The platform data feed is reconnected by the administrator — nothing for you to do.{% endif %}</div>
     </div>
   </div>
-  <a href="/marketdata/upstox/auth/" class="btn btn-sm" style="background:var(--warning);color:#000;border-color:transparent">Connect Upstox</a>
+  <a href="/marketdata/upstox/auth/" class="btn btn-sm" style="background:var(--warning);color:#000;border-color:transparent">{% if request.user.is_staff or request.user.is_superuser %}Connect Upstox{% else %}What this means{% endif %}</a>
 </div>
 
 <!-- Expiry warning handled per-page (unified_setup.html etc.) -->
@@ -914,22 +903,49 @@ window.RT = (function(){
     [['NIFTY','nifty'],['BANKNIFTY','banknifty'],['SENSEX','sensex']].forEach(function(p){
       const q=tk[p[0]]||{}; if(q.spot) setChg('tk-'+p[1]+'-v','tk-'+p[1]+'-c',q.spot,q.pct,q.change);
     });
-    if(d.index==='NIFTY'&&d.vix) setVix(d.vix);
+    if(d.index==='NIFTY') setVix(d.vix, d.vix_status, d.vix_source, d.vix_observed_ist);
     emit('realtime', d);
   }
 
   /* India VIX → premium cost label for option buyers */
-  function setVix(v){
-    v=Number(v); if(!v) return;
-    const vv=document.getElementById('tk-vix-v'), vc=document.getElementById('tk-vix-c'), mv=document.getElementById('mt-vix-v');
+  /* Only a CURRENT reading (vix_status 'available') is shown as a number and
+     labelled cheap/normal/costly. Stale or unavailable → "N/A" + status: a 0 or
+     an old value is never presented as today's VIX (2026-10-14). */
+  function _vixSessionOpen(){
+    const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',weekday:'short',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date());
+    const g=k=>(p.find(x=>x.type===k)||{}).value, wd=g('weekday'), m=Number(g('hour'))*60+Number(g('minute'));
+    return wd!=='Sat' && wd!=='Sun' && m>=555 && m<=930;
+  }
+  function setVix(v, st, src, at){
+    v=Number(v);
+    const vv=document.getElementById('tk-vix-v'), vc=document.getElementById('tk-vix-c'), mv=document.getElementById('mt-vix-v'), chip=document.getElementById('tk-vix');
+    if(st===undefined && v>0) st='available';            /* legacy payload without status */
+    if(st!=='available' || !(v>0)){
+      /* Outside the session a stale reading is just the last close — show it
+         labelled "close" (never as today's live VIX). In the session: N/A. */
+      const c0=document.getElementById('tk-vix-c'), cv=c0?Number(c0.dataset.vixClose):0;
+      if(st==='stale' && cv>0 && !_vixSessionOpen()){
+        if(vv) vv.textContent=cv.toFixed(2);
+        if(mv) mv.textContent=cv.toFixed(1);
+        if(vc){ vc.textContent='close'; vc.className='tkr-tag'; }
+        if(chip) chip.title='India VIX — last close '+cv.toFixed(2)+(c0.dataset.vixCloseAt?' at '+c0.dataset.vixCloseAt:'')+' · live value from 9:15';
+        return;
+      }
+      if(vv) vv.textContent='N/A';
+      if(mv) mv.textContent='N/A';
+      if(vc){ vc.textContent=st||'unavailable'; vc.className='tkr-tag unavailable'; }
+      if(chip) chip.title='India VIX — '+(st||'unavailable')+(at?' · last '+at:'');
+      return;
+    }
     if(vv) vv.textContent=v.toFixed(2);
     if(mv) mv.textContent=v.toFixed(1);
     if(vc){
       const lbl=v<13?['cheap','cheap']:v>18?['costly','costly']:['normal','normal'];
       vc.textContent=lbl[1]; vc.className='tkr-tag '+lbl[0];
     }
+    if(chip && src) chip.title='India VIX — '+src+(at?' · '+at:'');
   }
-  const _v0=document.getElementById('tk-vix-c'); if(_v0&&_v0.dataset.vix) setVix(_v0.dataset.vix);
+  const _v0=document.getElementById('tk-vix-c'); if(_v0) setVix(_v0.dataset.vix, _v0.dataset.vixStatus);
 
   let _idx='NIFTY';
   function setIndex(idx){ _idx=idx; }
@@ -945,7 +961,9 @@ window.RT = (function(){
 
 /* Header NEWS chip — live counts without a reload. Polls the cached bundle
    every 60s (paused while the tab is hidden) and briefly highlights the chip
-   when the counts change. The News page's own board poll also feeds it. */
+   when the counts change. Counts are market-moving stories only (impact >= 30,
+   context_processors.news_counts); the News page asks for a refresh via
+   taPollNewsCounts rather than pushing its unfiltered feed totals. */
 (function(){
   var chip=document.getElementById('tkNews'); if(!chip||!window.fetch) return;
   var last={bull:+chip.dataset.bull||0,bear:+chip.dataset.bear||0,total:+chip.dataset.total||0};
@@ -957,7 +975,7 @@ window.RT = (function(){
     set('tkNewsBull','▲'+bull); set('tkNewsBear','▼'+bear);
     set('mtNewsBull','▲'+bull); set('mtNewsBear','▼'+bear);
     chip.classList.toggle('bull',bull>bear); chip.classList.toggle('bear',bear>bull);
-    chip.title='Market news today: '+bull+' bullish · '+bear+' bearish'+(c.neutral!=null?' · '+c.neutral+' neutral':'')+' — open the News page';
+    chip.title='Market-moving news (impact ≥ 30): '+bull+' bullish · '+bear+' bearish'+(c.neutral!=null?' · '+c.neutral+' neutral':'')+' — open the News page';
     if(changed){
       [chip,document.getElementById('mtNews')].forEach(function(el){
         if(!el) return; el.classList.remove('tkr-news-new'); void el.offsetWidth; el.classList.add('tkr-news-new');
@@ -972,6 +990,7 @@ window.RT = (function(){
       .then(function(d){ if(d) window.taSetNewsCounts(d); })
       .catch(function(){});
   }
+  window.taPollNewsCounts=poll;
   setInterval(poll,60000);
   document.addEventListener('visibilitychange',function(){ if(!document.hidden) poll(); });
 })();
@@ -1745,5 +1764,6 @@ if('serviceWorker' in navigator){
 </script>
 {% include 'marketdata/_news_alert_toast.html' %}
 {% include 'marketdata/_trade_alert_toast.html' %}
+{% include 'autotrade/_eod_close_popup.html' %}
 </body>
 </html>

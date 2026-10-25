@@ -63,13 +63,15 @@ def test_auto_entry_rejected_when_max_open_reached(user):
 
 @pytest.mark.django_db
 def test_live_manual_lots_above_limit_rejected(user):
+    # A Live account — a Paper account's live request is refused earlier (H1).
+    AutoTradeProfile.objects.filter(user=user).update(paper_mode=False)
     resp = _post(user, "NIFTY", "MANUAL", paper=False, lots=11)
     assert resp.status_code == 400 and b"exceeds your limit" in resp.content
 
 
 @pytest.mark.django_db
 def test_kill_switch_blocks_live_manual(user):
-    AutoTradeProfile.objects.filter(user=user).update(kill_switch=True)
+    AutoTradeProfile.objects.filter(user=user).update(kill_switch=True, paper_mode=False)
     resp = _post(user, "NIFTY", "MANUAL", paper=False)
     assert resp.status_code == 400 and b"Kill switch" in resp.content
 

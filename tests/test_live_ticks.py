@@ -102,45 +102,58 @@ def test_channels_tick_payload_uses_string_strike_keys(monkeypatch):
     assert list(payload["ltps"]) == ["23650"]
 
 
-def test_prefer_ipv4_forces_a_records_over_aaaa(monkeypatch):
-    """The feeder host resolves to IPv6 first; on a blackholed IPv6 route the
-    connect hangs until it times out and the whole live feed stays dead."""
+V6 = (10, 1, 6, "", ("2406:da1a::1", 443))   # AF_INET6 == 10 on Linux
+V4 = (2, 1, 6, "", ("10.0.0.5", 443))        # AF_INET == 2
+
+
+def _ws_lookup(monkeypatch, addrinfo, reachable):
+    """Run websocket-client's lookup inside the context with a fake resolver
+    and a fake TCP probe that only connects for `reachable` families."""
+    from websocket import _http as ws_http
+
+    monkeypatch.setattr(ws_http, "_get_addrinfo_list", lambda h, p, s, x: (list(addrinfo), False, None))
+
+    class FakeSock:
+        def __init__(self, fam, *_):
+            self.fam = fam
+
+        def settimeout(self, _):
+            pass
+
+        def connect(self, _):
+            if self.fam not in reachable:
+                raise OSError(110, "timed out")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(upstox_ws.socket, "socket", FakeSock)
+    upstox_ws._family_cache.clear()
+    with upstox_ws._prefer_reachable_family():
+        return ws_http._get_addrinfo_list("wsfeeder-api.upstox.com", 443, True, None)[0]
+
+
+def test_feed_uses_ipv4_when_ipv6_is_blackholed(monkeypatch):
+    """Earlier failure: AAAA first, IPv6 route dead → every reconnect hung."""
+    assert _ws_lookup(monkeypatch, [V6, V4], reachable={2})[0] == V4
+
+
+def test_feed_uses_ipv6_when_ipv4_is_blackholed(monkeypatch):
+    """19 Oct 2026: IPv4 to Upstox timed out; the old IPv4-only patch broke the feed."""
+    assert _ws_lookup(monkeypatch, [V4, V6], reachable={10})[0] == V6
+
+
+def test_feed_keeps_resolver_order_when_nothing_probes(monkeypatch):
+    assert _ws_lookup(monkeypatch, [V6, V4], reachable=set()) == [V6, V4]
+
+
+def test_feed_context_never_touches_process_resolver(monkeypatch):
+    """The old patch replaced socket.getaddrinfo for the whole Daphne process,
+    so a dead IPv4 route hung every Upstox REST call (pages took 30-60 s)."""
     import socket as socket_mod
+    from websocket import _http as ws_http
 
-    def fake_getaddrinfo(host, port, *args, **kwargs):
-        return [
-            (socket_mod.AF_INET6, 1, 6, "", ("2406:da1a::1", port)),
-            (socket_mod.AF_INET, 1, 6, "", ("10.0.0.5", port)),
-        ]
-
-    monkeypatch.setattr(socket_mod, "getaddrinfo", fake_getaddrinfo)
-    with upstox_ws._prefer_ipv4():
-        assert socket_mod.getaddrinfo("wsfeeder-api.upstox.com", 443) == [
-            (socket_mod.AF_INET, 1, 6, "", ("10.0.0.5", 443))
-        ]
-    # Restored on exit so the rest of the process is untouched.
-    assert socket_mod.getaddrinfo is fake_getaddrinfo
-
-
-def test_prefer_ipv4_falls_back_when_host_has_no_a_record(monkeypatch):
-    """An IPv6-only host must still resolve — never regress that case."""
-    import socket as socket_mod
-
-    def fake_getaddrinfo(host, port, *args, **kwargs):
-        return [(socket_mod.AF_INET6, 1, 6, "", ("2406:da1a::1", port))]
-
-    monkeypatch.setattr(socket_mod, "getaddrinfo", fake_getaddrinfo)
-    with upstox_ws._prefer_ipv4():
-        assert socket_mod.getaddrinfo("v6-only.example", 443) == [
-            (socket_mod.AF_INET6, 1, 6, "", ("2406:da1a::1", 443))
-        ]
-
-
-def test_prefer_ipv4_restores_resolver_when_body_raises(monkeypatch):
-    import socket as socket_mod
-
-    monkeypatch.setattr(socket_mod, "getaddrinfo", lambda *a, **k: [])
-    with pytest.raises(RuntimeError):
-        with upstox_ws._prefer_ipv4():
-            raise RuntimeError("boom")
-    assert socket_mod.getaddrinfo("host", 443) == []
+    before, ws_before = socket_mod.getaddrinfo, ws_http._get_addrinfo_list
+    with upstox_ws._prefer_reachable_family():
+        assert socket_mod.getaddrinfo is before
+    assert ws_http._get_addrinfo_list is ws_before

@@ -35,6 +35,12 @@ from django.test.utils import override_settings
 
 pytestmark = [pytest.mark.django_db]
 
+
+@pytest.fixture(autouse=True)
+def _ai_provider(settings):
+    """These tests exercise the AI chain; production .env may set rules."""
+    settings.SIGNAL_CONTEXT_PROVIDER = "nvidia"
+
 User = get_user_model()
 
 VALID_AI = {
@@ -536,7 +542,7 @@ def test_discover_context_patterns_observed_wording(monkeypatch):
 def test_cai_training_data_view_read_only():
     from marketdata.models import LiveAIObservation
 
-    u = User.objects.create_user("sc_td", "sc_td@example.com", "pw")
+    u = User.objects.create_user("sc_td", "sc_td@example.com", "pw", is_staff=True)  # CAI is staff-only
     c = Client()
     c.force_login(u)
     before = LiveAIObservation.objects.count()
@@ -569,3 +575,16 @@ def test_latest_context_indicator_mapping(monkeypatch):
     assert ind["signal_id"] == sig.pk
     assert ind["policy_result"] == "NO_DECISION"
     assert latest_context_indicator("BANKNIFTY") is None
+
+def test_rules_provider_makes_no_ai_call(monkeypatch, settings):
+    """SIGNAL_CONTEXT_PROVIDER=rules → straight to the deterministic rules."""
+    from marketdata.signal_context import analyze_signal_context
+
+    settings.SIGNAL_CONTEXT_PROVIDER = "rules"
+
+    def _boom(*a, **k):
+        raise AssertionError("AI provider called")
+
+    monkeypatch.setattr("marketdata.signal_context._call", _boom)
+    out = analyze_signal_context(_signal(), {"evidence": {}, "provenance": {}})
+    assert out["provider"] == "rules" and out["tried_providers"] == ["rules"]

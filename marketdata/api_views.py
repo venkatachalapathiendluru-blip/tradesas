@@ -391,6 +391,9 @@ def _compute_live_safety(index):
             return None
 
         vix = float(data.get("vix") or 0)
+        from optionchain import vix as _vixmod
+
+        _vix_status = _vixmod.status_of(data)       # score maths unchanged; only the TEXT depends on it
         pcr = float(data.get("pcr") or 1.0)
         signal = data.get("signal") or {}
         confidence = int(signal.get("confidence") or 50)
@@ -500,7 +503,10 @@ def _compute_live_safety(index):
             negatives.append(
                 f"Low daily movement ({atr_pct_str}) — options may not pay off"
             )
-        if vix_score >= 70:
+        if _vix_status != _vixmod.AVAILABLE:
+            # Never describe a missing VIX as "0.0 … IV crush risk" (low volatility).
+            negatives.append(f"VIX {_vix_status} — VIX check not evaluated on a current reading")
+        elif vix_score >= 70:
             positives.append(f"VIX {vix:.1f} in sweet spot (13–22) for option buying")
         elif vix_score < 50:
             negatives.append(f"VIX {vix:.1f} outside safe range — IV crush risk")
@@ -551,6 +557,7 @@ def _compute_live_safety(index):
             "overall_score": overall,
             "atr_score": atr_score,
             "vix_score": vix_score,
+            "vix_status": _vix_status,
             "iv_score": iv_score,
             "oi_score": oi_score,
             "structure_score": structure_score,

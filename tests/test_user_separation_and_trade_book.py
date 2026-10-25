@@ -47,7 +47,7 @@ def _fanout(sig):
     from autotrade import tasks
 
     with patch.object(tasks, "_quote_from_paper_cache",
-                      return_value=(710.0, {"identity_verified": True})), \
+                      return_value=(710.0, {"identity_verified": True, "provenance": "REAL_LIVE"})), \
             patch("autotrade.services.engine_weights.get_engine_weight",
                   return_value={"weight": 1.0, "reason": "t"}):
         tasks.paper_trade_signal.run(
