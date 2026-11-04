@@ -108,6 +108,37 @@ class StormDayEngineTests(SimpleTestCase):
                 self.assertIn(key, gate)
             self.assertIsInstance(gate["met"], bool)
 
+    @patch(
+        "marketdata.storm_day._live",
+        return_value={
+            "spot": 23848.0,
+            "day_open": 23846.0,
+            "prev_close": 23447.9,
+            "change_pct": 1.71,
+            "pcr": 1.45,
+            "max_pain": 23880.0,
+            "age_s": 30,
+        },
+    )
+    @patch("marketdata.storm_day._velocity", return_value=None)
+    @patch(
+        "marketdata.storm_day._prev_session",
+        return_value={
+            "date": "2026-09-23",
+            "close": 23447.9,
+            "low": 23300.0,
+            "high": 23843.0,
+        },
+    )
+    def test_bull_storm_headline_says_bull(self, _prev, _vel, _live):
+        # 2026-10-27 War Room showed "BEAR STORM — CE confirmed" beside "Lean → CE".
+        # Gates are only evaluated while the market is open, so fix that, not the clock.
+        with patch("marketdata.storm_day._market_open", return_value=True):
+            st = storm_state("NIFTY")
+        self.assertTrue(st["confirmed"])
+        self.assertEqual(st["side"], "CE")
+        self.assertTrue(st["headline"].startswith("BULL STORM — CE confirmed"))
+
 
 class StormDaySubSignalTests(SimpleTestCase):
     """sub_signal() — #25 contract: quiet/flat day → None (never fabricate a

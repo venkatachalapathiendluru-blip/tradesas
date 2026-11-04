@@ -233,7 +233,7 @@ def storm_state(index: str) -> dict:
         "strength": "STRONG" if (confirmed and level >= 2) else ("MODERATE" if confirmed else "OFF"),
         "gates": gates,
         "headline": (
-            f"BEAR STORM — {('PE' if side == 'PE' else 'CE')} confirmed ({level}/6 gates)"
+            f"{'BEAR' if side == 'PE' else 'BULL'} STORM — {('PE' if side == 'PE' else 'CE')} confirmed ({level}/6 gates)"
             if confirmed
             else "No storm confirmed"
         ),

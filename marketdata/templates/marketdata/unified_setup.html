@@ -1337,7 +1337,7 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
       {% if live_pct %}{{ live_pct|floatformat:2 }}%{% endif %}
     </span>
   </div>
-  {% if is_market_holiday %}{% firstof "weekend" as ph_cls %}{% firstof "HOLIDAY" as ph_lbl %}{% elif session_phase.label == "Weekend" %}{% firstof "weekend" as ph_cls %}{% firstof "WEEKEND" as ph_lbl %}{% elif session_phase.phase == "PRE_OPEN" %}{% firstof "closed" as ph_cls %}{% firstof "PRE-OPEN" as ph_lbl %}{% elif session_phase.phase == "CLOSED" %}{% firstof "closed" as ph_cls %}{% firstof "CLOSED" as ph_lbl %}{% else %}{% firstof "live" as ph_cls %}{% firstof "LIVE" as ph_lbl %}{% endif %}
+  {% if is_market_holiday %}{% firstof "weekend" as ph_cls %}{% firstof "HOLIDAY" as ph_lbl %}{% elif session_phase.label == "Weekend" %}{% firstof "weekend" as ph_cls %}{% firstof "WEEKEND" as ph_lbl %}{% elif session_phase.phase == "PRE_OPEN" %}{% firstof "closed" as ph_cls %}{% firstof "PRE-OPEN" as ph_lbl %}{% elif session_phase.phase == "CLOSED" %}{% firstof "closed" as ph_cls %}{% firstof "CLOSED" as ph_lbl %}{% else %}{% firstof "live" as ph_cls %}{% firstof "OPEN" as ph_lbl %}{% endif %}
   <span class="session-pill {{ ph_cls }}" id="session-phase">
     <span class="pulse-dot green" id="phase-dot"></span>
     <span id="phase-label">{{ ph_lbl }}</span>
@@ -1361,12 +1361,15 @@ html:not([data-theme="light"]) .hero,.sc,.ssr-card,.signal-card{box-shadow:0 1px
 </div>
 {% endif %}
 <!-- ═══ WARNINGS ═══ -->
+{# Only staff can reconnect the platform feed; everyone else sees base_trading's "nothing for you to do" banner. #}
+{% if request.user.is_staff or request.user.is_superuser %}
 <div class="alert-banner warn" id="upstox-banner"{% if upstox_authenticated %} hidden{% endif %}>
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
   <div style="flex:1"><strong>Upstox login required</strong><br><span class="ab-text">Live data needs a fresh Upstox login each morning before 9:15 AM.</span></div>
   <a href="{% url 'upstox_auth' %}" class="wr-btn wr-btn-warn">Connect</a>
   <button class="ab-close" onclick="this.parentElement.style.display='none'" aria-label="Dismiss">✕</button>
 </div>
+{% endif %}
 {% if data_warning %}
 <div class="alert-banner warn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg><div style="flex:1"><strong>Data Notice</strong><br><span class="ab-text">{{ data_warning }}</span></div></div>
 {% endif %}
@@ -2563,8 +2566,8 @@ window.sgtSummarize();
   function WR_LIVE(){var p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"numeric",minute:"numeric",hour12:false}).formatToParts(new Date()),o={};p.forEach(function(x){o[x.type]=x.value});var liveW=(["Mon","Tue","Wed","Thu","Fri"]).indexOf(o.weekday)>=0,t=parseInt(o.hour,10)*60+parseInt(o.minute,10);return liveW&&t>=555&&t<=930}
 
   function upCountdown(){var e=$("countdown-timer");if(!e)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),d=i.getDay();if(d===0||d===6){e.textContent="Opens Mon 9:15 AM";return}var t=h*60+m;if(t<555){var w=555-t;e.textContent="Opens in "+(w>=60?Math.floor(w/60)+"h ":"")+(w%60)+"m"}else if(t>=930){e.textContent=(d===5?"Opens Mon 9:15 AM":"Opens 9:15 AM")}else{var r=930-t;e.textContent="Closes in "+Math.floor(r/60)+"h "+(r%60)+"m"}}
-  function upPhase(){var b=$("session-phase"),l=$("phase-label");if(!b||!l)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),d=i.getDay();if(d===0||d===6){b.className="session-pill weekend";l.textContent="WEEKEND";return}{% if is_market_holiday %}b.className="session-pill weekend";l.textContent="HOLIDAY";return;{% endif %}var t=h*60+m;if(t<555){b.className="session-pill closed";l.textContent="PRE-OPEN"}else if(t>=930){b.className="session-pill closed";l.textContent="CLOSED"}else{b.className="session-pill live";l.textContent="LIVE"}}
-  function upMktDot(){var f=$("wr-open-trades-fab"),s=$("wr-fab-state");if(!f||!s)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),day=i.getDay(),live=false,label="CLOSED";if(day>0&&day<6){var t=h*60+m;if(t>=555&&t<930){live=true;label="LIVE"}else if(t<555){label="PRE-OPEN"}}else{label="WEEKEND"}f.classList.toggle("wr-live",live);s.textContent=label}
+  function upPhase(){var b=$("session-phase"),l=$("phase-label");if(!b||!l)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),d=i.getDay();if(d===0||d===6){b.className="session-pill weekend";l.textContent="WEEKEND";return}{% if is_market_holiday %}b.className="session-pill weekend";l.textContent="HOLIDAY";return;{% endif %}var t=h*60+m;if(t<555){b.className="session-pill closed";l.textContent="PRE-OPEN"}else if(t>=930){b.className="session-pill closed";l.textContent="CLOSED"}else{b.className="session-pill live";l.textContent="OPEN"}}
+  function upMktDot(){var f=$("wr-open-trades-fab"),s=$("wr-fab-state");if(!f||!s)return;var n=new Date(),i=new Date(n.toLocaleString("en-US",{timeZone:"Asia/Kolkata"})),h=i.getHours(),m=i.getMinutes(),day=i.getDay(),live=false,label="CLOSED";if(day>0&&day<6){var t=h*60+m;if(t>=555&&t<930){live=true;label="OPEN"}else if(t<555){label="PRE-OPEN"}}else{label="WEEKEND"}f.classList.toggle("wr-live",live);s.textContent=label}
 
   // Poll fast in market hours, slowly otherwise — decided every tick, not at
   // page load, so a page opened pre-market goes live at 9:15 by itself.

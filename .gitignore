@@ -144,3 +144,6 @@ logs/*.jsonl
 
 # Dated report folders (logs/signal_quality/, logs/YYYY-MM-DD/)
 logs/*/
+
+# Runtime logs
+logs/

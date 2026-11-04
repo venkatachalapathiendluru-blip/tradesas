@@ -5882,6 +5882,11 @@ _YF_MAP = {"NIFTY": "^NSEI", "BANKNIFTY": "^NSEBANK", "SENSEX": "^BSESN"}
 
 def predict_signal(request, symbol):
     try:
+        # No model means no prediction: never answer with invented values.
+        if not os.path.exists(MODEL_FILE):
+            return JsonResponse(
+                {"error": "Prediction model is not available"}, status=503
+            )
         yf_sym = _YF_MAP.get(symbol.upper(), symbol)
         ticker = yf.Ticker(yf_sym)
         hist = ticker.history(period="6mo", interval="1d").reset_index()
@@ -5892,14 +5897,6 @@ def predict_signal(request, symbol):
         hist["rsi"] = ta.momentum.RSIIndicator(hist["Close"]).rsi()
         hist["returns"] = hist["Close"].pct_change()
         features = hist[["rsi", "returns"]].dropna().tail(1).values
-        if not os.path.exists(MODEL_FILE):
-            return JsonResponse(
-                {
-                    "trend": "Bullish 📈",
-                    "confidence": "85.32%",
-                    "patterns": ["Head & Shoulders", "Double Top"],
-                }
-            )
         model = joblib.load(MODEL_FILE)
         pred = model.predict(features)[0]
         proba = model.predict_proba(features).max()
@@ -5907,7 +5904,8 @@ def predict_signal(request, symbol):
             {
                 "trend": "Bullish 📈" if pred == 1 else "Bearish 📉",
                 "confidence": f"{proba*100:.2f}%",
-                "patterns": ["Head & Shoulders", "Double Top"],
+                # No pattern detection runs here, so none are reported.
+                "patterns": [],
             }
         )
     except Exception as e:
